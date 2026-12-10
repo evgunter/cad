@@ -355,6 +355,105 @@ mod real_bodies {
         }
     }
 
+    /// **A gap whose least is a tie differentiates through the tie.** The
+    /// crossing ridges, the wedge prism 0.1 into the strut and its apex
+    /// raised by a toleranced `k` (nominal 0.05, off the prism's symmetry,
+    /// so the gap moves with it): the strut is read against
+    /// the ridge's link, and its lowest offset is where the prism's two
+    /// faces stand equally far, a kink, so the tie moves with `k`. The
+    /// Dual pass's `∂g/∂k` is held to a central difference of the f64
+    /// gap. Red if the tie's parameter is held fixed as `k` moves.
+    #[test]
+    fn a_gap_at_a_tie_differentiates_through_it() {
+        use editor_core::stackup::{SensitivityOutcome, sensitivities};
+        use editor_core::{Dimension, Distribution, DocEdit, Formula, FreeVar};
+        use editor_core::{UnitSym, VarDecl, VarName};
+        let build = |k: f64| {
+            let doc = ProfileDoc::empty_derived("gap-cells-real-tie", Tol::witness());
+            let (doc, _) = crate::fixture::step(
+                doc,
+                DocEdit::DeclareVar {
+                    name: VarName::from_static("k"),
+                    def: VarDecl::Free(FreeVar::Continuous {
+                        dim: Dimension::Length,
+                        value: k,
+                        display_unit: UnitSym::canonical_for(Dimension::Length),
+                        distribution: Some(Distribution::Uniform {
+                            lo: -1e-4,
+                            hi: 1e-4,
+                        }),
+                    }),
+                },
+            );
+            let (doc, a) = extrude(doc, vec![poly(&SQUARE)], 1.0);
+            let lit = |v: f64| len(v);
+            let prism = LoopProgram::polygon_expr([
+                [
+                    lit(0.0),
+                    Formula::named(VarName::from_static("k"), Dimension::Length),
+                ],
+                [lit(1.0), lit(-0.3)],
+                [lit(1.0), lit(0.3)],
+            ]);
+            let (doc, w) = extrude(doc, vec![prism], 2.0);
+            let (doc, pa) = place(doc, a);
+            let frame = Frame::rotate_by_turns_then_translate(
+                [1.0, 0.0, 0.0],
+                Turns::new(1, 4).expect("a quarter"),
+                [0.9, 2.0, 0.5],
+                crate::fixture::band(),
+            )
+            .expect("x is a direction");
+            let (doc, pw) = in_world(doc, w, &frame);
+            let ca = vpiece(&doc, a, 0, 2);
+            let apex = vpiece(&doc, w, 0, 0);
+            let strut = SitedRef::new(pa, ename(a, RoleSeg::LateralEdge(ca)));
+            let ridge = SitedRef::new(pw, ename(w, RoleSeg::LateralEdge(apex)));
+            crate::fixture::measure_node(
+                &doc,
+                MeasurePrimitive::Gap { outer: 0, inner: 1 },
+                vec![ridge, strut],
+            )
+        };
+        let read = |k: f64| {
+            let (doc, m) = build(k);
+            match corpus::eval::<f64>(&doc).nodes.get(&m) {
+                Some(NodeResult::Ok(v)) => match &v.payload {
+                    ValuePayload::Measure { value, .. } => *value,
+                    other => panic!("a measure, not {}", other.kind_name()),
+                },
+                other => panic!("k {k}: the gap refused {other:?}"),
+            }
+        };
+        let k0 = 0.05;
+        let nominal = read(k0);
+        assert!(nominal < 0.0, "the strut is in the prism: {nominal}");
+        let step = 1e-6;
+        let fd = (read(k0 + step) - read(k0 - step)) / (2.0 * step);
+        assert!(fd.abs() > 1e-4, "the gap moves with k: {fd}");
+        let (doc, m) = build(k0);
+        let var = doc.output(m, 0).expect("a measure defines its value");
+        let entries = sensitivities(
+            &doc,
+            var,
+            None,
+            None,
+            false,
+            None,
+            &editor_core::Stop::default(),
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("the Dual pass refused {e:?}"));
+        assert_eq!(entries.len(), 1, "one toleranced input");
+        match entries[0].outcome {
+            SensitivityOutcome::Derivative { value, .. } => assert!(
+                (value - fd).abs() < 1e-6,
+                "∂g/∂k reads {value}, the central difference {fd}"
+            ),
+            ref other => panic!("{other:?}"),
+        }
+    }
+
     /// **Two real ridges whose lines meet read, in both seats, about any
     /// axis.** The wedge prism turned a quarter turn about 24 axes off the
     /// coordinate ones, placed so its apex ridge passes through
