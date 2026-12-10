@@ -1276,18 +1276,13 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                     size,
                 ))
             });
-            [
-                Some(geom::pole_form::sphere_meridian(
-                    center,
-                    radius.size(),
-                    geom_core::UnitVec3::held(axis),
-                    geom_core::UnitVec3::held(radial),
-                )),
-                parallel,
-            ]
-            .into_iter()
-            .flatten()
-            .collect()
+            // Directions not unit to rounding have no meridian to offer.
+            let meridian = geom_core::UnitVec3::stated(axis)
+                .zip(geom_core::UnitVec3::stated(radial))
+                .map(|(axis, radial)| {
+                    geom::pole_form::sphere_meridian(center, radius.size(), axis, radial)
+                });
+            [meridian, parallel].into_iter().flatten().collect()
         }
         Surface::Torus {
             frame: carrier_frame,
@@ -1312,18 +1307,22 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                         size,
                     ))
                 });
-            [
-                Some(geom::pole_form::sphere_meridian(
+            // The tube circle at `p`'s azimuth on the torus chart's own
+            // seam, as normalize's band-seam tube circle reads it: `θ = 0`
+            // at the radial point, `θ = π/2` along the axis, its normal
+            // `radial × axis`, unit by the pair's squareness.
+            let tube_circle = Curve3::Circle(geom::Circle::new(
+                geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                     center + radial * major_radius,
-                    ring.minor(),
-                    geom_core::UnitVec3::held(axis),
-                    geom_core::UnitVec3::held(radial),
+                    geom_core::UnitVec3::held(radial.cross(axis)),
+                    radial,
                 )),
-                parallel,
-            ]
-            .into_iter()
-            .flatten()
-            .collect()
+                ring.minor(),
+            ));
+            [Some(tube_circle), parallel]
+                .into_iter()
+                .flatten()
+                .collect()
         }
         Surface::Plane { .. }
         | Surface::Spindle { .. }

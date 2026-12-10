@@ -215,8 +215,8 @@ pub(crate) enum RimRouting {
 /// property of the rim, and the caller has no rim until this function
 /// returns one. (The wedge screen and the material arm after it read a
 /// different quantity, the faces' wedge, which the caller levers at the
-/// faces' reach, `crate::wedge_reach`, as every reader of it does.) `ra.radius +
-/// rb.radius` is that diameter for any pair whose radii agree, and a
+/// faces' reach, `crate::wedge_reach`, as every reader of it does.) `ra.radius() +
+/// rb.radius()` is that diameter for any pair whose radii agree, and a
 /// pair whose radii disagree is about to be rejected on the radius
 /// margin regardless.
 ///
