@@ -2,10 +2,12 @@
 id: region-ray-exhausted-folds-an-arcs-unsettled-reading
 kind: issue
 title: RegionRefusal::RayExhausted folds an arc's unsettled reading (a per-edge limit) into the walk's exhaustion, so the solid door routes it as GRAZED with the move recourse
-status: open
+status: review
 opened: 2026-11-25
 priority: P1
 cost: M
+pr: 8919
+branch: inside/region-arc-unsettled
 ---
 
 
