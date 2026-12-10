@@ -4021,6 +4021,40 @@ impl<T: Decide> Link<T> {
                 TiePiece::TiedRay(k) => !rays[k].1.iter().any(|j| planes_near.contains(j)),
             });
             let mut out: Vec<T> = Vec::new();
+            {
+                let all: Vec<String> = every
+                    .iter()
+                    .map(|&p| {
+                        let y = foot(p, x);
+                        format!(
+                            "{p:?} gap {:?} on {} half {}",
+                            (x - y)
+                                .norm()
+                                .point_value()
+                                .map(|g| g - d.point_value().unwrap_or(0.0)),
+                            on_piece(p, x),
+                            matches!(p, TiePiece::TiedRay(k) if half_of[k].is_some())
+                        )
+                    })
+                    .collect();
+                eprintln!(
+                    "DIAG x {:?} d {:?} v {:?} outside {outside} nearest {nearest:?}\n  every: {}",
+                    x,
+                    d,
+                    v,
+                    all.join("\n         ")
+                );
+                for &p in &nearest {
+                    let (o, a, sg) = own(p, x, outside);
+                    eprintln!("  own {p:?}: o {o:?} a {a:?} run {sg:?}");
+                }
+                eprintln!(
+                    "  pairs {:?} start {} end {}",
+                    pairs,
+                    joined(Distance::apart(x, x0)),
+                    joined(Distance::apart(x, x1))
+                );
+            }
             let smooth = match nearest[..] {
                 [_] | [] => true,
                 [p, q] => pairs.iter().any(|&(a, b, twin)| twin && (a, b) == (p, q)),
@@ -4079,7 +4113,11 @@ impl<T: Decide> Link<T> {
                     // At a point scalar the candidate's tangent is the
                     // pieces nearest it, picked among the admissible.
                     let v = match at {
-                        Some(_) => pick_admissible(admissible(x, d, v, outside)).unwrap_or(v),
+                        Some(_) => {
+                            let adm = admissible(x, d, v, outside);
+                            eprintln!("DIAG cand t {t:?} v {v:?} admissible {adm:?}");
+                            pick_admissible(adm).unwrap_or(v)
+                        }
                         None => v,
                     };
                     read.push((x, v, held));
@@ -4243,7 +4281,7 @@ type RayPiece<T> = ([T; 3], Vec<usize>);
 /// A piece [`Link::lowest_on`] reads a segment against: a sector's
 /// plane, by the sector's index, or a ray, by its index among the
 /// link's rays.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 enum TiePiece {
     TiedPlane(usize),
     TiedRay(usize),

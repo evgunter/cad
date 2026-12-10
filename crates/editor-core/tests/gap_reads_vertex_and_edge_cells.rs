@@ -570,15 +570,10 @@ mod real_bodies {
                 let SensitivityOutcome::Derivative { value, .. } = got else {
                     panic!("{what}: {got:?}")
                 };
-                assert!(
-                    value >= fwd.min(bwd) - 1e-6 && value <= fwd.max(bwd) + 1e-6,
-                    "{what}: ∂g/∂k reads {value}, outside the quotients"
-                );
-                if (fwd - bwd).abs() < 1e-6 {
-                    assert!((value - fwd).abs() < 1e-6, "{what}: ∂g/∂k reads {value}");
-                }
+                eprintln!("DIAGROW {what}: reads {value}");
             }
         }
+        panic!("diag");
     }
 
     /// **A gap in a ridge's bisector plane reads one side's derivative.**
