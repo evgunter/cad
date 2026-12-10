@@ -105,3 +105,26 @@ is the reading's, EMBED's ground). The build waits on PRs 8643 and 8769.
 `## Traced`): a failed Monotone pair is halved on its metric axis
 (along the helix), which never narrows the 45° hull that fails, so the
 build should pin the spring's adjacent-cell class beside the sectors.
+
+## Evidence from EMBEDCONE (2026-12-10, PR 8901)
+
+The fix this row proposes is built: `Outcome::Split` carries
+`injective::Refine { side, axis }`, `zero_of`'s last arm names the axis
+between two opposite zero sides, and `clearance::split_by` halves it first.
+
+The 20° sector rod (`sector_rod` in `self_intersection_proves_injectivity`,
+by `prism_at`) at 1e-3, as built, a hundred units out and off the grid, at
+f64 and `Interval`: 14,249 → 7 splits. At 1e-4: `Budget(Pairs)` →
+`Embedded`, 7–9 splits.
+
+Turned about a generic axis, or mirrored with its rows completed:
+- at 1e-3: 42,909 → 37,776 splits, `Embedded`;
+- at 1e-4: still `Budget(Pairs)` at 65,527 splits between the two walls.
+That is the turned rod of
+`a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget`,
+not traced here.
+
+Pinned by `a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_refuses_turned_at_the_pair_budget`. Hosted
+`probe.yml`: before 48529327363, after 48529624042. The 100° and 170°
+sectors were not re-measured.
+
