@@ -146,3 +146,13 @@ main on this ground).
   rows merged; the dead clip and run-merge removed; the class (a
   refusal with no spans silently reads unlocated, `certify_located`)
   filed as an issue.
+- 2026-12-10 — PR 8922 review (Opus 5.5, single FULL):
+  APPROVE-WITH-FIXES, two MAJORs, both taken: the chart arm divides a
+  straddle by an upper bound on its denominator (shrinking it into the
+  band, a sliver decided unproved), and a one-signed enclosure whose
+  near end is in the band still decides Zero. Plus every minor (an
+  enclosure escalation keeps its enclosure and a typed tube-failure
+  mark; `read_crossing`'s Pinched fold restricted to straddles; docs;
+  tracker hand-off with the chart-tube row re-banded P0). The class (a
+  two-end enclosure decision hand-written per site) is filed, not fixed
+  here. Given two MAJORs, the same reviewer re-reads the fix pass.
