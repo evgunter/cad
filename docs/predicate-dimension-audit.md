@@ -2126,6 +2126,56 @@ Flagged, NOT fixed here (dispositions):
   site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `props::lifted_pass_rows`.
 
+- **F49** (added by ATREST's curved-count unit)
+  `conic_anchored_root_side` — `geom/src/curves/conic.rs`
+  `anchored_roots`: which sign of the square root an arc-held conic's
+  roots about its anchor are solved with. In `t = tan(φ/2)`, `φ` the
+  angle from the anchor, the height is `(h − 2P)·t² + 2Q·t + h = 0`,
+  read as the roots `w/(h − 2P)` and `h/w`,
+  `w = −(Q ± √disc)`, `disc = Q² − (h − 2P)·h`; the sign is read on
+  the slope `Q` at the anchor, so that `w` adds the two magnitudes.
+  **This row is the one home of why the sign is no reading.**
+
+  *Either sign solves the same two roots.* `w₊·w₋ = (h − 2P)·h`, so
+  `w₊/(h − 2P) = h/w₋` and `h/w₊ = w₋/(h − 2P)`: the two sides give one
+  pair, exchanged, and the pair is put falling then rising afterwards
+  on the slope at each. No outcome is a reading, only a conditioning.
+
+  *What the conditioning costs where `Q` is undecided.* At a tie the
+  side `Q ≤ 0` takes is taken, `w = √disc − Q`. `Q` is then within its
+  enclosure of zero, so `w` is `√disc` widened by that enclosure, and a
+  root reads to `|Q|`'s enclosure relative to `√disc`. **Typically**
+  `√disc` is far the larger and the roots read tight (the frustum
+  below: `Q` straddles `±1e-15` beside `√disc` of order 1). **It is not
+  an invariant**: with `h = 1e-12`, `P = 1` and `Q` straddling `±1e-3`,
+  `√disc ≈ 1.4e-6`, `w` straddles zero and a root reads a whole turn.
+  That enclosure is sound but loose (the members' roots lie within
+  about `|Q|` of the anchor), and neither side does better there: both
+  `w` straddle zero. A caller reads it as it reads any wide enclosure,
+  by refusing or escalating, never by a wrong decision. Where `disc` is
+  near zero too, the two sides are the same number.
+
+  *Why it is not logged.* Read through `select_le_zero`, an `Interval`
+  `Q` straddling zero took both sides' hull, a `w` across zero, and
+  each root's enclosure most of the turn, however tight `√disc` was: a
+  frustum split through its base reads its section ellipse, anchored
+  where its height over the base plane crests, against the base rim,
+  and refused on `curve_pair_pose_root_gap` with a gap enclosure of
+  `[0, 2.97]`; through its cap, against the chord, on
+  `curve_pair_pose_level_arc`. Logged, the pick would escalate there
+  with a cue no box answers: any enclosure of a slope that is zero
+  straddles it. `f64` keeps its old side wherever `Q` is decided, and
+  an exact zero takes the side it took.
+
+  **Carried as `k_stats::choose(.., "F49")`**, its tie taking the side
+  `Q ≤ 0` takes. Its K samples still reach the sink under
+  `conic_anchored_root_side`. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move. Rows: `geom`
+  `curves::conic::door_rows::roots_symmetric_about_the_anchor_read_tight_where_its_slope_straddles_zero`
+  and `curves::conic::door_rows::a_straddling_slope_encloses_every_members_roots`;
+  `sweep` `self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_holds_in_every_placement`
+  and `self_intersection_proves_injectivity::a_cone_cut_out_through_its_cap_settles_its_census_in_every_placement`.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved

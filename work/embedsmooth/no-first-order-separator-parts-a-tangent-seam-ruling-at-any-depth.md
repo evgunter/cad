@@ -64,3 +64,50 @@ refuse `Uncertified Departure at edge` once the corner point is named,
 `measure/reflex-unshared-clip/buckets.tsv` on
 `origin/embedchart/reflex-unshared-clip-measure`.
 
+
+## 2026-12-10: a third witness, the bracket turned and mirrored (EMBEDSMOOTH lane bracket)
+
+This witness is [`band_mixed_corner`]'s bored bracket, every edge
+filleted at `0.249`, read on `embedsmooth/bracket` with the bracket's
+sphere windows capped at their poles (option A,
+`three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced`),
+at `f64`, in a release build. As built, a hundred units off and off
+the dyadic grid, it is Embedded within the default budget; as built
+the receipt is 6,067 discharged / 5,818 splits. Turned about a generic
+axis and mirrored, it refuses:
+
+| pose | budget | verdict | discharged / splits |
+|---|---:|---|---|
+| turned | 65,536 | `Budget(Pairs)` on plane 4v1 × band 31v1 | 45,127 / 65,126 |
+| mirrored | 65,536 | `Budget(Pairs)` on 4v1 × 31v1 | 45,578 / 65,092 |
+| turned | 1,048,576 | `Uncertified Departure`, plane 1v1 × cylinder 27v1 across the tangent line 46v1, depth 40 | 205,996 / 205,759 |
+| mirrored | 1,048,576 | the same | 202,595 / 202,352 |
+
+The 1M exit is this row's signature: a plane against a cylinder across
+the ruling they are tangent along, refused by the departure arm at the
+depth floor. The lean was not read on the bracket.
+
+A probe in the turned pose counted the splits per pair. The pairs that
+split most are, in the touching branch, the plate's side-wall planes
+against their own fillet bands across their tangent lines:
+
+| pair | touching-branch splits |
+|---|---:|
+| 5v1 × 35v1, 5v1 × 24v1, 3v1 × 27v1, 3v1 × 26v1 | ≈ 32,057 each |
+| 4v1 × 31v1, 4v1 × 25v1 | 16,057 each |
+| 7v5 × 62v1 | 13,597 |
+| 7v5 × 47v1 | 9,069 |
+
+The distance branch split only 13,654 times in all, on band pairs
+`0.002` apart (25v1 × 31v1, 26v1 × 27v1, 24v1 × 35v1).
+
+**As built against turned.** As built, the same seams discharge and
+the whole bracket costs 5,818 splits. Turned or mirrored, each seam
+pair runs to the floor. As built, the side walls are axis planes.
+Why that frame discharges them was not traced. The bracket's row
+`the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_placed`
+(`crates/sweep/tests/self_intersection_proves_injectivity.rs`) pins the
+turned and mirrored poses at their `Budget(Pairs)` refusal and points
+here.
+
+[`band_mixed_corner`]: ../../crates/sweep/tests/band_mixed_corner.rs
