@@ -176,3 +176,24 @@ Filed the unit `a-split-names-the-axis-…` (P1, M) and parked the rate ground
 EMBEDWALK's log (its P1 thin-tube row is the same fix; its draft PR 8769 also
 edits `clearance.rs`). The needle funnel row rides in the unit's measure: its
 refusal is a `Budget(Pairs)` beside the apex, possibly the same axis.
+
+## 2026-12-10 — PR 8840 landed (EMBEDCONE orchestrator)
+
+Merged at `d5d716ee27` (gate green, CI 48532636563). The single reviewer's
+confirmation pass was APPROVE-WITH-FIXES and every fix landed but one: dropping
+`c1_chart`'s guard reds no row, because across a crease the spline jet reads the
+second derivative too wide for the centred form to narrow anything (run
+48530673258); the guard states the premise and the row says so. Accepted. The
+crossing guard for the centred form is two arm-level cells in `rates_on_rows`
+(the program rule's "crossing beside it" at unit level); the body-level crossing
+stays the open P2 row, now noted. Census row reopened with S/A (split-axis unit,
+in flight) and D/E (traced) left. Filed by the lane: the non-dyadic sliver pose
+(P1, E). EMBEDSMOOTH told of its moved bracket pin on its log.
+
+## 2026-12-10 — PR 8901 (split-axis) to review (EMBEDCONE orchestrator)
+
+Head `2bf498be3f`, `gate ok` green. S's sliver past its pair budget, the 20°
+rod's stored poses Embedded in under 10 splits, no ask moved toward refusal, no
+guard row slowed. Review: single FULL, Fable 5.2 (an axis moves cost only; the
+risk is a `Local` pattern silently narrowed to `Local(None)`, and EMBEDWALK's
+`split_by`). Not a dual-tier unit, so not in the second-reviewer population.
