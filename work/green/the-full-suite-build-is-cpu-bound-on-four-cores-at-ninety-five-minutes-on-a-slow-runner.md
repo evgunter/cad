@@ -2,10 +2,11 @@
 id: the-full-suite-build-is-cpu-bound-on-four-cores-at-ninety-five-minutes-on-a-slow-runner
 kind: issue
 title: The nightly's full-suite build is CPU-bound on one 4-core runner, so a slow runner still takes 95 of its 120 minutes
-status: open
+status: dispatched
 opened: 2026-11-22
-priority: P2
-cost: M
+priority: P0
+cost: E
+branch: green/nightly-build-timeout
 ---
 
 
