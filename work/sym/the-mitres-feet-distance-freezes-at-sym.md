@@ -219,6 +219,62 @@ and the exported DAG (`dags.txt`) are in the lane's scratch directory,
 `~/.local/share/cad-work/sym-mitre-measure/scratch/`, on the measuring
 machine.
 
+## 2026-12-10 — built in the kernel (`sym/lowterms`)
+
+The design below, built in `crates/geom-core/src/sym/form.rs` (the
+normal form) and `crates/geom-core/src/sym/gcd.rs` (the GCD), measured
+on the exported DAG (`dags.txt` above) replayed through the kernel's
+own walks (`plain_form` / `early_form`, `SymRules::shipped()`) by a
+probe-only test on branch `sym/lowterms-dagprobe2` (never merged), on
+hosted CI at the test profile (opt-level 1). Each line is a row's two
+roots (feet gap, chords) through both walks.
+
+| build | budget | rows proved (early walk) | largest early form (num, den) | largest product, pairs | s/row |
+|---|---|---|---|---|---|
+| step 1: root relation in the product, keyed denominators, trial division, budget split | 256 | 0/8 (10 nodes freeze) | 221, 90 | 2,916 | 0.09 |
+| step 1 | 512 | 0/8 (10 freeze) | 457, 61 | 47,961 | 14.6 |
+| step 1 | 4096 | 8/8 | 758, 61 | 30,810 | 3.1 |
+| step 2: + new key split by root arguments | 256 / 4096 | as step 1 | as step 1 | as step 1 | as step 1 |
+| step 3: + square-free split and GCD per key | 256 | 0/8 (10 freeze) | 246, 90 | 5,184 | 0.35–0.45 |
+| step 3 | 384 | 0/8 (10 freeze) | 369, 158 | 3,025 | 0.6–0.97 |
+| step 3 | 448, 512, 768, 4096 | **8/8** | **395, 78** | **30,810** | 0.52–1.10 (512) |
+
+- **Step 3 is what fits the door**: the forms the walk holds fall from
+  758 to 395 terms a half, and every row proves from 448 terms up. The
+  denominator is the replay's 78; the numerator is 395 against its
+  276, and the representations differ in one place: the replay made
+  denominators root-free and the kernel does not (below).
+- **Step 2 moved nothing on these rows** in the kernel: the root
+  argument split finds no key the square-free split does not, because
+  a root below the line is its own key here (below). It is not shipped
+  as a separate pass; the square-free split subsumes it.
+- **Denominators are NOT rationalised** (the recorded choice). The
+  first cut made them root-free by conjugates, as the replay did; it
+  cost 9 shipped rows (rule D's halves and pushforward, rule F's
+  `D = 0` edge, `arc`'s vertex gap, `m10_10_r2`'s rule D box, the
+  kept-atom shapes): those rules read `1/|t|` and `1/sqrt(1+X²)` as
+  written. A root below the line is a key of its own, whose square the
+  settle step turns over (`1/s² = X.den/X.num`), and `N/s` becomes
+  `(N/X.num)·s·X.den` wherever `X.num` divides `N`.
+- **The GCD** (`gcd.rs`): a modular dense-recursive Brown GCD over
+  Z/p for primes below 2⁶², images combined by CRT and rational
+  reconstruction, the result verified by exact division over Q; a
+  constant image proves the pair coprime and exits. Square-free split
+  by `gcd(f, ∂f)`. Chosen over a PRS over Q (coefficient swell past
+  the 256-bit ring) and FLINT (C/LGPL). Two exact shortcuts skip it: a
+  key sharing no indeterminate with the numerator, and a linear key
+  (irreducible, so a failed division is its answer).
+- **The budget split**: `max_terms` bounds a held half after
+  reduction; `SymBudget::max_work() = 128 · max_terms` bounds a
+  product's term pairs and the GCD/division work, failing typed. 128
+  is the mitre's ratio (30,810 pairs at 395 terms, ×78) rounded to a
+  power of two, so the door at 512 terms affords 65,536 pairs. A
+  square whose reduction is past the budget is held (the atom's power
+  kept, as the retry ladder's kept atom keeps it) rather than freezing
+  the node: freezing lost `the_kept_atom_shapes_close_without_the_ladder…`.
+- **The door's budget is 512** (`coincide/replay.rs`), derived above:
+  448 is the measured threshold.
+
 ## The design (weighed 2026-12-10, three designers, two rounds)
 
 **What is wrong.** The cause is the representation, not the 512-term
