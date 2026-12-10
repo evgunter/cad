@@ -51258,10 +51258,7 @@ mod focal_rows {
             let (u, v) = stored(&row, t);
             let dir = add(
                 mul(alpha.cos(), axis),
-                mul(
-                    alpha.sin(),
-                    add(mul(u.cos(), u_ref), mul(u.sin(), v_ref)),
-                ),
+                mul(alpha.sin(), add(mul(u.cos(), u_ref), mul(u.sin(), v_ref))),
             );
             let miss = sub(add(apex, mul(v, dir)), e_at(t));
             assert!(
@@ -51334,9 +51331,7 @@ mod focal_rows {
             edges: vec![(0, 0), (1, 1)],
             vertices: vec![vertex(1)],
         };
-        let mut out = vec![format!(
-            "tangency at {tv}, the second cone's row {row_p:?}"
-        )];
+        let mut out = vec![format!("tangency at {tv}, the second cone's row {row_p:?}")];
         let mut wrong = 0;
         for (what, at) in [
             ("vertex at the tangency", tv),
