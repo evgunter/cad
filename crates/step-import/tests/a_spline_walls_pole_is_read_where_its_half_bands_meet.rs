@@ -12,9 +12,18 @@ fn fixture(path: &str) -> String {
 #[test]
 fn probe_the_spline_dome() {
     let tol = Tol::witness();
-    let imported = import_step(&fixture("spline-pole/dome.step"), &ImportOptions::default(), tol)
-        .unwrap_or_else(|e| panic!("the dome imports: {e_at}", e_at = e.render()));
-    let StepImport::Solid { body, normalizations, .. } = imported else {
+    let imported = import_step(
+        &fixture("spline-pole/dome.step"),
+        &ImportOptions::default(),
+        tol,
+    )
+    .unwrap_or_else(|e| panic!("the dome imports: {e_at}", e_at = e.render()));
+    let StepImport::Solid {
+        body,
+        normalizations,
+        ..
+    } = imported
+    else {
         panic!("the dome is a solid");
     };
     let b = &*body;
