@@ -58,6 +58,16 @@ pub fn start<T>(faces: usize) {
     ));
 }
 
+pub fn held<T>(records: usize) {
+    write(&format!(
+        "RECORDS\t{}\t{}\t{}\t{}\n",
+        bin(),
+        test_name(),
+        std::any::type_name::<T>(),
+        records
+    ));
+}
+
 pub fn log<T: geom_core::Real>(body: &Body<T>, faces: usize, r: &EmbeddingReport, secs: f64) {
     let (verdict, named): (String, Vec<FaceKey>) = match &r.verdict {
         Embedding::Embedded => ("Embedded".into(), vec![]),
