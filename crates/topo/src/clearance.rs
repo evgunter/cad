@@ -5718,7 +5718,7 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
 /// `a_notched_rod_holds_across_its_reflex_corners_in_every_pose` and
 /// `a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim`
 /// (too much).
-const LEAN: f64 = 1.5;
+const LEAN: f64 = 1.0;
 
 /// **Where a touching split of two cells cuts `cell` of `root` on the axis it
 /// halves**: at the line on that axis of one of the
