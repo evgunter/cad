@@ -3604,7 +3604,12 @@ fn present<'a: 'h, 'h>(
 /// **The corners of a plane face's part of a cell**, the whole part: the
 /// images of the corners of the rectangles presenting it with nothing
 /// held out for a shared cell ([`present_plane`] with no near edge or
-/// vertex). It depends on the one cell alone, so it may be read against
+/// vertex), each cut to the face's side of a curve it is read across
+/// ([`face_side_of`]). A cell whose one boundary feature is a curved edge
+/// is read by that curve alone with the curve as its zero
+/// ([`present_curved`]), the reading that names the face's side of it;
+/// what the zero is shared with is not read. It depends on the one cell
+/// alone, so it may be read against
 /// any other, sharing something with it or not. Each rectangle's image
 /// holds the face's points in its piece, and a plane's chart is affine,
 /// so that image is the parallelogram its four corners span: every
@@ -3619,21 +3624,63 @@ pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<Vec<Po
     if !bounded || !matches!(piece.surface, Surface::Plane { .. }) {
         return None;
     }
-    let read = present_plane(piece, &[], &[], band).ok()?;
+    let read = match (piece.local.edges.as_slice(), piece.local.vertices.is_empty()) {
+        (&[e], true) if curved_wall(piece.surface, piece.boundary, e) => {
+            present_curved(piece, e, None, &[e], &[], band)
+        }
+        _ => present_plane(piece, &[], &[], band),
+    }
+    .ok()?;
     Some(
         read.pieces()
-            .iter()
+            .into_iter()
             .flat_map(|p| {
-                [
-                    (p.x.0, p.y.0),
-                    (p.x.1, p.y.0),
-                    (p.x.0, p.y.1),
-                    (p.x.1, p.y.1),
-                ]
-                .map(|(x, y)| p.image((x, x), (y, y)))
+                face_side_of(p, (piece.u, piece.v))
+                    .into_iter()
+                    .flat_map(|(x, y)| {
+                        [(x.0, y.0), (x.1, y.0), (x.0, y.1), (x.1, y.1)]
+                            .map(|(a, b)| p.image((a, a), (b, b)))
+                    })
             })
             .collect(),
     )
+}
+
+/// **What of a presented rectangle holds the face's part of `cell`**:
+/// the rectangle, but for a curve read alone ([`present_curved`]: no
+/// vertex, no run on, not through a corner), whose zero names the face's
+/// side. There each column holds one point of the curve, inside the
+/// curve's reach over the columns ([`sliced`], as [`graph_read`] reads
+/// it), and a point of the cell across it in its column is off the face
+/// (step 3 of [`present_curved`]'s argument). So the part lies in the
+/// columns times the cell's rows on the face's side of that reach.
+/// `None` where those rows are empty: the cell lies wholly across the
+/// curve.
+fn face_side_of(
+    p: &Presented<'_>,
+    cell: ((f64, f64), (f64, f64)),
+) -> Option<((f64, f64), (f64, f64))> {
+    let whole = Some((p.x, p.y));
+    let Zero::Curve(side, c) = &p.zero else {
+        return whole;
+    };
+    if c.past.is_some() || c.run.is_some() || p.corner || !matches!(p.map, Map::Chart) {
+        return whole;
+    }
+    let axis = side.axis();
+    let Some(g) = sliced(c.form.chart(), axis, c.t).filter(|g| Real::is_bounded(*g)) else {
+        return whole;
+    };
+    let (lo, hi) = axis.of(cell);
+    let rows = if *side == Side::of(axis, true) {
+        (lo.max(g.lo()), hi)
+    } else {
+        (lo, hi.min(g.hi()))
+    };
+    (rows.0 <= rows.1).then(|| match axis {
+        Axis::U => (rows, p.y),
+        Axis::V => (p.x, rows),
+    })
 }
 
 /// **Whether a presentation has a side read by its chart curve's
@@ -26734,6 +26781,64 @@ mod presentation_rows {
         assert_eq!(side(true, true), Some(Side::XHi), "inside the circle");
         assert_eq!(side(false, true), Some(Side::XLo), "the rim run backward");
         assert_eq!(side(true, false), Some(Side::XLo), "the sense flipped");
+    }
+
+    /// **A plane face's part of a cell beside its curved rim stops at the
+    /// curve** ([`plane_part_corners`]). The [`disk`] of radius `0.7`,
+    /// the face inside it, in cells at the top of the rim, where the curve
+    /// is a graph over `u` and the face lies below it: a cell across the
+    /// rim reads its part up to the curve's reach over its columns, `v ≤
+    /// 0.7`, holding every point of the face sampled in the cell; a cell
+    /// wholly outside the rim, the rim in its ball, reads an empty part.
+    /// Red if the part is the presentation's whole rectangle, which
+    /// reaches the cell's top `v = 0.702` and holds the outside cell.
+    #[test]
+    fn a_plane_part_beside_a_curved_rim_stops_at_the_curve() {
+        let s = floor();
+        let b = disk(0.7, Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)), true, true);
+        let part = |u: (f64, f64), v: (f64, f64)| {
+            let local = Local::of(&b, chart_ball(&s, u, v), band());
+            assert_eq!(local.edges, vec![0], "the rim is in reach of {u:?} × {v:?}");
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u,
+                v,
+                local: &local,
+                ball: chart_ball(&s, u, v),
+            };
+            plane_part_corners(&piece, band())
+        };
+        let (u, v) = ((-0.0014, 0.0014), (0.697, 0.702));
+        let across = part(u, v).expect("the cell across the rim is read");
+        assert!(!across.is_empty(), "the face has points in {u:?} × {v:?}");
+        let top = across.iter().map(|p| p.y.hi()).fold(f64::MIN, f64::max);
+        assert!(
+            top <= 0.7 + 1e-12,
+            "the part stops at the rim, not at the cell's top 0.702: {top}"
+        );
+        let (lo, hi) = across
+            .iter()
+            .fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p.y.lo()), hi.max(p.y.hi())));
+        for i in 0..=20 {
+            for j in 0..=20 {
+                let x = u.0 + (u.1 - u.0) * f64::from(i) / 20.0;
+                let y = v.0 + (v.1 - v.0) * f64::from(j) / 20.0;
+                if x * x + y * y < 0.49 {
+                    assert!(
+                        lo <= y && y <= hi,
+                        "the face's point ({x}, {y}) lies in the part's {lo}..{hi}"
+                    );
+                }
+            }
+        }
+        let outside = part((-0.005, 0.005), (0.7015, 0.7115)).expect("the cell is read");
+        assert!(
+            outside.is_empty(),
+            "a cell wholly outside the rim holds no part: {outside:?}"
+        );
     }
 
     /// **A rim folded on itself is a cusp; across it, an annulus
