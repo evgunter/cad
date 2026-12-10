@@ -454,6 +454,89 @@ mod real_bodies {
         }
     }
 
+    /// **A gap whose least is a triple point forfeits its sensitivity.**
+    /// A cube's corner `0.02` inside the block's `+x/+y` strut on both
+    /// sides, its corner's `x` toleranced (`k`, nominal 0): the strut is
+    /// read against the corner's link, and its lowest offset is where the
+    /// corner's three faces stand equally far (its `x` and `y` faces all
+    /// along the strut), which has no derivative. The Dual pass forfeits
+    /// it, and the stackup reports the entry degraded (ERROR-DESIGN E9).
+    /// Red if a derivative is read there.
+    #[test]
+    fn a_gap_at_a_triple_point_reports_its_tangent_degraded() {
+        use editor_core::stackup::{SensitivityOutcome, sensitivities};
+        use editor_core::{Dimension, Distribution, DocEdit, Formula, FreeVar};
+        use editor_core::{UnitSym, VarDecl, VarName};
+        let doc = ProfileDoc::empty_derived("gap-cells-real-triple", Tol::witness());
+        let (doc, _) = crate::fixture::step(
+            doc,
+            DocEdit::DeclareVar {
+                name: VarName::from_static("k"),
+                def: VarDecl::Free(FreeVar::Continuous {
+                    dim: Dimension::Length,
+                    value: 0.0,
+                    display_unit: UnitSym::canonical_for(Dimension::Length),
+                    distribution: Some(Distribution::Uniform {
+                        lo: -1e-4,
+                        hi: 1e-4,
+                    }),
+                }),
+            },
+        );
+        let (doc, a) = extrude(doc, vec![poly(&SQUARE)], 1.0);
+        let lit = |v: f64| len(v);
+        let cube = LoopProgram::polygon_expr([
+            [
+                Formula::named(VarName::from_static("k"), Dimension::Length),
+                lit(0.0),
+            ],
+            [lit(1.0), lit(0.0)],
+            [lit(1.0), lit(1.0)],
+            [lit(0.0), lit(1.0)],
+        ]);
+        let (doc, b) = extrude(doc, vec![cube], 1.0);
+        let (doc, pa) = place(doc, a);
+        let (doc, pb) = in_world(doc, b, &at([0.98, 0.98, 0.5]));
+        let ca = vpiece(&doc, a, 0, 2);
+        let cb = vpiece(&doc, b, 0, 0);
+        let strut = SitedRef::new(pa, ename(a, RoleSeg::LateralEdge(ca)));
+        let tip = SitedRef::new(pb, vname(b, RoleSeg::CapVertex(CapEnd::Start, cb)));
+        let (doc, m) = crate::fixture::measure_node(
+            &doc,
+            MeasurePrimitive::Gap { outer: 0, inner: 1 },
+            vec![tip, strut],
+        );
+        match corpus::eval::<f64>(&doc).nodes.get(&m) {
+            Some(NodeResult::Ok(v)) => match &v.payload {
+                ValuePayload::Measure { value, .. } => assert!(
+                    (value + 0.02).abs() < 1e-9,
+                    "the strut is 0.02 into the cube: {value}"
+                ),
+                other => panic!("a measure, not {}", other.kind_name()),
+            },
+            other => panic!("the gap refused {other:?}"),
+        }
+        let var = doc.output(m, 0).expect("a measure defines its value");
+        let entries = sensitivities(
+            &doc,
+            var,
+            None,
+            None,
+            false,
+            None,
+            &editor_core::Stop::default(),
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("the Dual pass refused {e:?}"));
+        assert_eq!(entries.len(), 1, "one toleranced input");
+        match entries[0].outcome {
+            SensitivityOutcome::TangentDegraded { tangent } => {
+                assert!(!tangent.is_finite(), "a forfeit is non-finite: {tangent}")
+            }
+            ref other => panic!("a triple point's tangent is undecided, not {other:?}"),
+        }
+    }
+
     /// **Two real ridges whose lines meet read, in both seats, about any
     /// axis.** The wedge prism turned a quarter turn about 24 axes off the
     /// coordinate ones, placed so its apex ridge passes through

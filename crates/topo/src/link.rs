@@ -127,7 +127,12 @@ const LINK_BALL: &str = "link_offset_ball";
 /// K name: a point's distance from the piece of a link's boundary it is
 /// nearest, and two points of a segment's distance apart, in metres
 /// ([`Link::lowest_on`]'s ties, [`Link::touches`]' rays), each a norm
-/// ([`metric::Distance::apart`]).
+/// ([`metric::Distance::apart`]); and, for [`Link::lowest_on`]'s
+/// derivative at a candidate, a piece's carrier's foot against the
+/// sphere of the candidate's distance (whether the piece is nearest it,
+/// and whether two pieces tie at the segment's ends and middle), and
+/// the segment's run along the unit line from a piece's foot to the
+/// candidate (which way the piece's distance runs).
 const LINK_TIE: &str = "link_offset_tie";
 /// K name: a point of a link's boundary, or the lowest of a segment of
 /// it, against a sphere's or a cylinder's carrier, in metres — on the
@@ -3730,23 +3735,21 @@ impl<T: Decide> Link<T> {
     /// signed distance from the ball's sphere; it refuses the
     /// segment only where no read candidate is that near.
     ///
-    /// **Its derivative.** At a point scalar every candidate is read as
-    /// the point it is, so a least at a piece's nearest point carries the
-    /// offset's derivative there, the envelope's. A least where two
-    /// pieces stand equally far is a kink, where the offset still moves
-    /// along the segment, so there the candidate moves along their tie:
-    /// where the pieces nearest it (their carriers' feet on the sphere of
-    /// its distance, on the pieces) include a crossing pair whose
-    /// distances run decidedly opposite ways along the segment (a kink),
-    /// the candidate takes that tie's motion, the Newton step of the
-    /// pair's squared distances equated (its value rounding's, kept out,
-    /// and its tangent the implicit derivative, a convex combination of
-    /// the two pieces' own). A pair crosses unless its tie is a double
-    /// root (a tangent touch, where the envelope is smooth) or holds at
-    /// both ends and the middle (its pieces equally far along the whole
-    /// segment, which moves no tie); a candidate at contact keeps the
-    /// offset's derivative. Where more than two pieces are nearest the
-    /// least has no derivative, and the first kinked pair's is read.
+    /// **Its derivative.** At a point scalar a candidate is read as the
+    /// point it is, and carries a tangent only where one is decided. With
+    /// one piece nearest it, it keeps the offset's there (the envelope's).
+    /// With exactly two, off them, crossing (neither a double root nor
+    /// tied at both ends and the middle) and their distances running
+    /// decidedly opposite ways along the segment, the least is a kink
+    /// moving along their tie, and the candidate takes the tie's motion:
+    /// the Newton step of their squared distances equated, its value
+    /// rounding's, kept out. Anywhere else (three pieces nearest or more,
+    /// two at contact, two whose runs the band does not part, two tied
+    /// along the segment) the derivative is undecided and the candidate
+    /// forfeits its tangent (ERROR-DESIGN E9), a non-finite one a stackup
+    /// reports as degraded. A piece is nearest where its carrier's foot is
+    /// on the sphere of the candidate's distance and on the piece; a ray
+    /// in a nearest plane is that plane's.
     ///
     /// Its cost is cubic in the link's pieces: the ties are pairs, and a
     /// point candidate is read against every piece for its nearest ones.
@@ -3783,28 +3786,18 @@ impl<T: Decide> Link<T> {
         // coefficients.
         let w = x0 - self.cone.p;
         let apex = [e.norm_squared(), two * w.dot(e), w.norm_squared()];
-        // Each plane's offset from x(t), as [t, 1], and where the
-        // segment's line meets it within the band.
-        let mut planes: Vec<([T; 2], Option<Point3<T>>)> = Vec::new();
-        // Each ray's line, the planes it lies in, and where the segment's
-        // line meets it within the band.
+        // Each plane's offset from x(t), as [t, 1].
+        let mut planes: Vec<[T; 2]> = Vec::new();
+        // Each ray's line: its squared distance from x(t), as [t², t, 1],
+        // and the planes it lies in.
         let mut rays: Vec<RayPiece<T>> = Vec::new();
-        // The point of the segment at `t`, where it meets the piece whose
-        // nearest point to it `foot` gives within the band; `None` where
-        // it stands decidedly off.
         let on_segment = |t: T| x0 + e * t.max(T::zero()).min(T::one());
-        let meets = |t: T, foot: &dyn Fn(Point3<T>) -> Point3<T>| {
-            let x = on_segment(t);
-            on_foot(x, foot(x), point, band).then_some(x)
-        };
         // Each ray once: an edge's ray is a bound of both its faces'
         // sectors.
         let mut kept: Vec<(Point3<T>, Vec3<T>, Point3<T>)> = Vec::new();
         for s in &self.cone.sectors {
             let w = x0 - s.apex;
-            let (o1, o0) = (s.outward.dot(e), s.outward.dot(w));
-            let foot = |x: Point3<T>| x - s.outward * s.outward.dot(x - s.apex);
-            planes.push(([o1, o0], meets(-o0 / o1, &foot)));
+            planes.push([s.outward.dot(e), s.outward.dot(w)]);
             let last = s.wedges.len().saturating_sub(1);
             for (k, &(a, b)) in s.wedges.iter().enumerate() {
                 let ends = if k == last { vec![a, b] } else { vec![a] };
@@ -3827,77 +3820,9 @@ impl<T: Decide> Link<T> {
                     let u = UnitVec3::squared(r - s.apex);
                     let (wp, ep) = (w - u.get() * u.get().dot(w), e - u.get() * u.get().dot(e));
                     let f = [ep.norm_squared(), two * wp.dot(ep), wp.norm_squared()];
-                    let ruling = geom::Line {
-                        origin: s.apex,
-                        dir: u,
-                    };
-                    let foot = |x: Point3<T>| ruling.foot(x);
-                    rays.push((f, lies_in, meets(-f[1] / (two * f[0]), &foot)));
+                    rays.push((f, lies_in));
                 }
             }
-        }
-        let squared = |[o1, o0]: [T; 2]| [o1.powi(2), two * o0 * o1, o0.powi(2)];
-        // Two pieces the segment's line meets at one point, within the
-        // band's zero, tie only there: a double root already a candidate
-        // (where each meets it), which rounding would scatter about it.
-        // Only what `joined` joins is pruned.
-        let apart = |x: Option<Point3<T>>, y: Option<Point3<T>>| match (x, y) {
-            (Some(x), Some(y)) => !joined(Distance::apart(x, y)),
-            _ => true,
-        };
-        let mut ts = vec![T::zero(), T::one(), -apex[1] / (two * apex[0])];
-        for &([o1, o0], _) in &planes {
-            ts.push(-o0 / o1);
-        }
-        for (f, _, _) in &rays {
-            ts.push(-f[1] / (two * f[0]));
-        }
-        // Every pair of pieces that can stand equally far, and whether
-        // its tie is a double root.
-        let mut pairs: Vec<(TiePiece, TiePiece, bool)> = Vec::new();
-        for (i, &([a1, a0], _)) in planes.iter().enumerate() {
-            for (j, &([b1, b0], _)) in planes.iter().enumerate().skip(i + 1) {
-                ts.extend([-(a0 - b0) / (a1 - b1), -(a0 + b0) / (a1 + b1)]);
-                pairs.push((TiePiece::TiedPlane(i), TiePiece::TiedPlane(j), false));
-            }
-        }
-        let mut quadratics: Vec<(TiePiece, TiePiece)> = Vec::new();
-        for (j, &(_, at)) in planes.iter().enumerate() {
-            for (k, (_, lies_in, meets)) in rays.iter().enumerate() {
-                if !lies_in.contains(&j) && apart(at, *meets) {
-                    quadratics.push((TiePiece::TiedPlane(j), TiePiece::TiedRay(k)));
-                }
-            }
-        }
-        for (i, (_, _, x)) in rays.iter().enumerate() {
-            for (k, (_, _, y)) in rays.iter().enumerate().skip(i + 1) {
-                if apart(*x, *y) {
-                    quadratics.push((TiePiece::TiedRay(i), TiePiece::TiedRay(k)));
-                }
-            }
-        }
-        // A piece's squared distance from `x(t)`, as [t², t, 1].
-        let squared_distance = |piece: TiePiece| match piece {
-            TiePiece::TiedPlane(j) => squared(planes[j].0),
-            TiePiece::TiedRay(k) => rays[k].0,
-        };
-        for (p, q) in quadratics {
-            let (f, g) = (squared_distance(p), squared_distance(q));
-            let (a, b, c) = (f[0] - g[0], f[1] - g[1], f[2] - g[2]);
-            let r = (b.powi(2) - T::from_f64(4.0) * a * c).max(T::zero()).sqrt();
-            let roots = [(-b + r) / (two * a), (-b - r) / (two * a)];
-            // Two roots within the band's zero of each other along the
-            // segment, decided, are one double root, taken in closed form:
-            // its square root is all rounding.
-            let twin = roots.iter().all(|t| !t.is_poison() && t.is_bounded())
-                && joined(Distance::apart(on_segment(roots[0]), on_segment(roots[1])));
-            if twin {
-                ts.push(-b / (two * a));
-            } else {
-                ts.extend(roots);
-                ts.extend([two * c / (-b + r), two * c / (-b - r)]);
-            }
-            pairs.push((p, q, twin));
         }
         // A piece's carrier's nearest point to `x`, and whether that is a
         // point of the piece: over a wedge of a plane's sector, ahead of
@@ -3928,6 +3853,87 @@ impl<T: Decide> Link<T> {
                 ahead(c, r, x, rd) != Some(Sign::Negative)
             }
         };
+        // Where the segment's line is nearest a piece's carrier (a plane's
+        // crossing, a ray's nearest point), and there the point of the
+        // segment, where it meets the piece within the band; `None` where
+        // it stands decidedly off.
+        let nearest_t = |piece: TiePiece| match piece {
+            TiePiece::TiedPlane(j) => -planes[j][1] / planes[j][0],
+            TiePiece::TiedRay(k) => -rays[k].0[1] / (two * rays[k].0[0]),
+        };
+        let meets = |piece: TiePiece| {
+            let x = on_segment(nearest_t(piece));
+            on_foot(x, foot(piece, x), point, band).then_some(x)
+        };
+        let every: Vec<TiePiece> = (0..planes.len())
+            .map(TiePiece::TiedPlane)
+            .chain((0..rays.len()).map(TiePiece::TiedRay))
+            .collect();
+        let met: Vec<Option<Point3<T>>> = every.iter().map(|&piece| meets(piece)).collect();
+        let met_at = |piece: TiePiece| match piece {
+            TiePiece::TiedPlane(j) => met[j],
+            TiePiece::TiedRay(k) => met[planes.len() + k],
+        };
+        let squared = |[o1, o0]: [T; 2]| [o1.powi(2), two * o0 * o1, o0.powi(2)];
+        // Two pieces the segment's line meets at one point, within the
+        // band's zero, tie only there: a double root already a candidate
+        // (where each meets it), which rounding would scatter about it.
+        // Only what `joined` joins is pruned.
+        let apart = |x: Option<Point3<T>>, y: Option<Point3<T>>| match (x, y) {
+            (Some(x), Some(y)) => !joined(Distance::apart(x, y)),
+            _ => true,
+        };
+        let mut ts = vec![T::zero(), T::one(), -apex[1] / (two * apex[0])];
+        ts.extend(every.iter().map(|&piece| nearest_t(piece)));
+        // Every pair of pieces that can stand equally far, and whether
+        // its tie is a double root.
+        let mut pairs: Vec<(TiePiece, TiePiece, bool)> = Vec::new();
+        for (i, &[a1, a0]) in planes.iter().enumerate() {
+            for (j, &[b1, b0]) in planes.iter().enumerate().skip(i + 1) {
+                ts.extend([-(a0 - b0) / (a1 - b1), -(a0 + b0) / (a1 + b1)]);
+                pairs.push((TiePiece::TiedPlane(i), TiePiece::TiedPlane(j), false));
+            }
+        }
+        let mut quadratics: Vec<(TiePiece, TiePiece)> = Vec::new();
+        for j in 0..planes.len() {
+            for (k, (_, lies_in)) in rays.iter().enumerate() {
+                let (p, q) = (TiePiece::TiedPlane(j), TiePiece::TiedRay(k));
+                if !lies_in.contains(&j) && apart(met_at(p), met_at(q)) {
+                    quadratics.push((p, q));
+                }
+            }
+        }
+        for i in 0..rays.len() {
+            for k in i + 1..rays.len() {
+                let (p, q) = (TiePiece::TiedRay(i), TiePiece::TiedRay(k));
+                if apart(met_at(p), met_at(q)) {
+                    quadratics.push((p, q));
+                }
+            }
+        }
+        // A piece's squared distance from `x(t)`, as [t², t, 1].
+        let squared_distance = |piece: TiePiece| match piece {
+            TiePiece::TiedPlane(j) => squared(planes[j]),
+            TiePiece::TiedRay(k) => rays[k].0,
+        };
+        for (p, q) in quadratics {
+            let (f, g) = (squared_distance(p), squared_distance(q));
+            let (a, b, c) = (f[0] - g[0], f[1] - g[1], f[2] - g[2]);
+            let r = (b.powi(2) - T::from_f64(4.0) * a * c).max(T::zero()).sqrt();
+            let roots = [(-b + r) / (two * a), (-b - r) / (two * a)];
+            // Two roots within the band's zero of each other along the
+            // segment, decided, are one double root, taken in closed form:
+            // its square root is all rounding.
+            let twin = roots.iter().all(|t| !t.is_poison() && t.is_bounded())
+                && joined(Distance::apart(on_segment(roots[0]), on_segment(roots[1])));
+            if twin {
+                ts.push(-b / (two * a));
+            } else {
+                ts.extend(roots);
+                ts.extend([two * c / (-b + r), two * c / (-b - r)]);
+            }
+            pairs.push((p, q, twin));
+        }
         // Whether `x` stands `d` from a piece's carrier, within the band:
         // its foot on the sphere of radius `d` about `x`.
         let at_distance = |piece: TiePiece, x: Point3<T>, d: T| {
@@ -3937,21 +3943,7 @@ impl<T: Decide> Link<T> {
                 None => joined(Distance::apart(x, y)),
             }
         };
-        // A pair tied at both ends and the middle ties along the whole
-        // segment (its squared distances differ by a quadratic): no
-        // place of its tie moves with the segment, and its root is
-        // rounding's.
         let mid = on_segment(T::from_f64(0.5));
-        let crossings: Vec<(TiePiece, TiePiece)> = pairs
-            .into_iter()
-            .filter(|&(p, q, twin)| {
-                !twin
-                    && ![x0, mid, x1]
-                        .into_iter()
-                        .all(|y| at_distance(q, y, (y - foot(p, y)).norm()))
-            })
-            .map(|(p, q, _)| (p, q))
-            .collect();
         // Which way a piece's distance runs along the segment, at `x` off
         // it: the segment's run along the unit direction from the
         // piece's foot to `x`.
@@ -3959,29 +3951,66 @@ impl<T: Decide> Link<T> {
             let n = (x - foot(piece, x)).normalize();
             metric::sign_as(LINK_TIE, Distance::of(x + e, x, n), band)
         };
-        // The motion of `x(t)` along the tie of a pair of crossing pieces
-        // nearest `x` there, `x` off them, whose distances run decidedly
-        // opposite ways (a kink of the envelope, one rising as the other
-        // falls): the Newton step of their squared distances equated,
-        // its value rounding's and its tangent the tie's.
-        let locus = |at: T, x: Point3<T>, d: T| {
-            let nearest = |piece: TiePiece| at_distance(piece, x, d) && on_piece(piece, x);
-            let kink = |&&(p, q): &&(TiePiece, TiePiece)| {
-                nearest(p)
-                    && nearest(q)
-                    && !joined(Distance::apart(x, foot(p, x)))
-                    && matches!(
-                        (runs(p, x), runs(q, x)),
-                        (Some(Sign::Positive), Some(Sign::Negative))
-                            | (Some(Sign::Negative), Some(Sign::Positive))
-                    )
+        // The tangent a candidate at `at`, the point `x` read `d` from
+        // the boundary, carries ("Its derivative", above).
+        let tangent = |at: T, x: Point3<T>, d: T| {
+            let mut nearest: Vec<TiePiece> = every
+                .iter()
+                .copied()
+                .filter(|&piece| at_distance(piece, x, d) && on_piece(piece, x))
+                .collect();
+            // A ray in a nearest plane bounds its wedge: past the ray the
+            // plane's distance becomes the ray's, with no kink between.
+            let planes_near: Vec<usize> = nearest
+                .iter()
+                .filter_map(|&piece| match piece {
+                    TiePiece::TiedPlane(j) => Some(j),
+                    TiePiece::TiedRay(_) => None,
+                })
+                .collect();
+            nearest.retain(|&piece| match piece {
+                TiePiece::TiedPlane(_) => true,
+                TiePiece::TiedRay(k) => !rays[k].1.iter().any(|j| planes_near.contains(j)),
+            });
+            // Two or more nearest at contact: the least kinks as the
+            // segment parts from the boundary or enters it.
+            let contact = nearest
+                .iter()
+                .any(|&piece| joined(Distance::apart(x, foot(piece, x))));
+            let (&[p, q], false) = (&nearest[..], contact) else {
+                return if nearest.len() < 2 {
+                    TieTangent::Envelope
+                } else {
+                    TieTangent::Forfeited
+                };
             };
-            let &(p, q) = crossings.iter().find(kink)?;
+            let Some(&(_, _, twin)) = pairs.iter().find(|&&(a, b, _)| (a, b) == (p, q)) else {
+                return TieTangent::Envelope;
+            };
+            if twin {
+                return TieTangent::Envelope;
+            }
+            // Tied at both ends and the middle, the pair ties along the
+            // whole segment (its squared distances differ by a quadratic).
+            let along = [x0, mid, x1]
+                .into_iter()
+                .all(|y| at_distance(q, y, (y - foot(p, y)).norm()));
+            let kink = matches!(
+                (runs(p, x), runs(q, x)),
+                (Some(Sign::Positive), Some(Sign::Negative))
+                    | (Some(Sign::Negative), Some(Sign::Positive))
+            );
+            if along || !kink {
+                return TieTangent::Forfeited;
+            }
             let (f, g) = (squared_distance(p), squared_distance(q));
             let gap = (f[0] - g[0]) * at.powi(2) + (f[1] - g[1]) * at + (f[2] - g[2]);
             let slope = two * (f[0] - g[0]) * at + (f[1] - g[1]);
-            Some(-gap / slope)
+            TieTangent::OnTie(-gap / slope)
         };
+        // A zero whose tangent is forfeited (ERROR-DESIGN E9): a dual's
+        // `√0` is `0/0` in its tangent, and every other scalar's is `0`.
+        let forfeit = T::zero().sqrt();
         let mut read: Vec<(Point3<T>, T, Option<bool>)> = Vec::new();
         let mut refused: Vec<(Point3<T>, T, LinkRefusal)> = Vec::new();
         // A point scalar reads a candidate as the point it is; an
@@ -3996,12 +4025,15 @@ impl<T: Decide> Link<T> {
                 Some(at) => {
                     let x = on_segment(at);
                     let got = self.reading(x, rd);
-                    let moved = got
-                        .as_ref()
-                        .ok()
-                        .and_then(|&(d, _)| locus(at, x, d))
-                        .and_then(|step| still(step).map(|s| at + (step - s)));
-                    match moved {
+                    let along = match got {
+                        Ok((d, _)) => match tangent(at, x, d) {
+                            TieTangent::Envelope => None,
+                            TieTangent::OnTie(step) => still(step).map(|s| at + (step - s)),
+                            TieTangent::Forfeited => Some(at + forfeit),
+                        },
+                        Err(_) => None,
+                    };
+                    match along {
                         Some(t) => (on_segment(t), self.reading(on_segment(t), rd)),
                         None => (x, got),
                     }
@@ -4162,17 +4194,29 @@ fn off_ray<T: Decide>(q: Point3<T>, apex: Point3<T>, r: Point3<T>, band: Band) -
 }
 
 /// A ray's line as [`Link::lowest_on`] reads it along a segment: its
-/// squared distance's `[t², t, 1]` coefficients, the sectors whose planes
-/// hold it, and where the segment's line meets it within the band.
-type RayPiece<T> = ([T; 3], Vec<usize>, Option<Point3<T>>);
+/// squared distance's `[t², t, 1]` coefficients, and the sectors whose
+/// planes hold it.
+type RayPiece<T> = ([T; 3], Vec<usize>);
 
 /// A piece [`Link::lowest_on`] reads a segment against: a sector's
 /// plane, by the sector's index, or a ray, by its index among the
 /// link's rays.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 enum TiePiece {
     TiedPlane(usize),
     TiedRay(usize),
+}
+
+/// The tangent [`Link::lowest_on`] gives a candidate at a point scalar.
+enum TieTangent<T> {
+    /// The offset's own at the candidate, read where it stands: one
+    /// piece nearest.
+    Envelope,
+    /// Along the tie of the two pieces nearest, a kink: the Newton step
+    /// onto it, its value rounding's and its tangent the tie's motion.
+    OnTie(T),
+    /// None decided: forfeited (ERROR-DESIGN E9).
+    Forfeited,
 }
 
 /// **`lo` and `hi` taken together**: their hull where the scalar holds
