@@ -2664,6 +2664,28 @@ unified set costs nothing measurable: each pair is within ±3% (geom-core
 next section is about (40 registry variants to 37): the extra features are
 path crates' own, and add no registry dependency.
 
+**The doc-test regression it caused (2026-12-09).** That measurement was
+of `cargo nextest run --no-run`, which builds no dev-dependency of a
+package with no test target. The test job's `doc-tests` step,
+`cargo test --doc $SCOPE`, does: it builds every selected package's
+dev-dependencies. gate-features pinned editor-core and pncad, so every
+kernel shard compiled verbs, editor-core and pncad for its doc-tests alone,
+and the step went from ~6 s to a 4–6 min median (one kernel log:
+"Compiling verbs … gate-features … editor-core … pncad", then "Finished in
+5m 06s"). The app shard builds those anyway and did not move. The fix
+splits the app-layer pins into `crates/gate-features-app`, which ci-filter
+adds only to a scope holding a member that resolves them (`APP_PINNED`:
+editor-core, pncad, pncad-py, viewer) and the workspace kernel shard
+`--exclude`s; check-gate-features still reds either shard on any drift from
+`--workspace`, and ci-filter's selftest reds if gate-features comes to pin
+an app-shard member again. Measured on the same workspace kernel scope
+(`--workspace --exclude …`): before, run 48247641802 (EPYC), doc-tests
+226 s (3m 36s compiling verbs, editor-core, pncad and serde_json), build
+716 s; after, PR 8795's run 48261674030 (Xeon 8573C, runner factor 1.09),
+doc-tests 9 s (only gate-features compiled), build 842 s. The build step
+compiles the same crate list in both runs, so the build difference comes
+from the runner. The app shard's doc-tests read 10 s and 8 s.
+
 ### Registry crates the gate recompiles
 
 Ev's second question (2026-12-06): how long does a seed-scoped gate build
@@ -2706,3 +2728,73 @@ features matches no single seed's (9 of the 10 closure-tier runs sampled
 above seeded two or more members). The cache entry and the
 workflow are unchanged. Re-open it if the gate's test build becomes the PR's
 long pole and its first 10–20 s are what is left to take.
+
+## 2026-12-10 — the slow-set tests a diff adds or edits run beside the test job
+
+**The change.** The test job used to run, one after another: build, the
+fast set at the default eps, the 1e-6 and 1e-12 rows, and the slow-set
+tests the diff adds or edits. A PR that edited a slow test paid all four in
+a row, and its kernel shard was usually the run's last job. Those slow-set
+tests now run in the `slow` job (`slow set (the tests this diff adds or
+edits)`), which starts when the filter finishes, as the test job does, and
+which `gate ok` requires. The filter job computes the diff's tokens
+(`check-fast-set-times.py --new-since`, the same reading the test job's
+0.25 s bar uses), and `scripts/ci-filter.py --slow-tokens` turns them into
+`SLOW_EXPR` (the selected tests in a seed, `slow_set.chosen_expr`),
+`SLOW_SCOPE` (the packages owning them plus the pin crates; it passes
+check-gate-features) and `SLOW_TARGETS` (`--lib` / `--test <name>`, the
+binaries holding them). The job builds only those targets: no example, no
+other test binary, no doc-test. It is skipped when nothing is selected, so
+a PR that touches no slow test gets no extra job. The test job keeps the
+fast set, the eps rows, the doc-tests, and the check that every slow-set
+name exists.
+
+**What it costs.** On a run where the job exists, it is one more concurrent
+job, about 15 minutes long, and the build is paid twice. In the trial the
+narrowed build was no cheaper than the test job's: sweep's `all` binary is
+most of a sweep-seeded build, and the job builds it either way. The
+narrowing pays when the selected tests are in a binary the seeds' other
+targets dwarf, for example a topo `all` test without topo's lib tests
+(260 s). The job adds about 6–14 runner-minutes to such a run.
+
+**What it saves.** The kernel job's critical path loses the fast set, the
+eps rows and the doc-tests: the gate's path becomes max(build + fast + eps,
+build′ + slow) instead of their sum. The model below takes build′ as the
+test job's build plus a minute. Over the 42 successful kernel jobs of PR
+runs from 2026-12-09 09:43Z to 12-10 06:45Z, 19 ran slow-set tests for
+more than a minute. Their modelled saving is 0.5–6.7 min, median 2.1. On
+the ten whose kernel job took 20 min or more it is 1.4–6.7 min, median 3.5,
+most of it on runs that also carry eps rows (48461979883: 27.9 → ~21.2 min;
+48389687322: 30.7 → ~25.3).
+
+**Measured** on two throwaway PRs that each add one comment line to
+`crates/sweep/tests/self_intersection_proves_injectivity.rs` (104 slow-set
+tests; no eps rows; tier closure, seed sweep). Before is main's workflow,
+after is this change's. Each was run twice:
+
+| run | test (kernel) | slow job | run start → `gate ok` path |
+|---|---|---|---|
+| before 48493470975, attempt 1 | 11.7 min (build 4.4, fast 0.8, slow 5.5; Xeon 6975P-C, factor 0.84) | — | 11.7 |
+| before, attempt 2 | 17.0 (build 6.2, fast 1.5, slow 8.5; EPYC 7763, factor 1.23) | — | 17.0 |
+| after 48493475276 | 8.3 (build 6.1, fast 1.3; Xeon 8573C, factor 1.115) | 15.0 (build 5.9, slow 8.5) | 15.0 |
+| after 48495948646 | 5.9 (build 4.4, fast 0.8; EPYC 9V45, factor 0.765) | 14.7 (build 5.8, slow 8.4; Xeon 8573C) | 14.7 |
+
+Scaled by the runner factor to the 8573C that ran the second slow job, the
+two before-runs come to 15.5 and 15.4 min, against 14.7 after: about 0.7 min
+(5%) saved, which is what the model gives for a shape with no eps rows (the
+fast set and the doc-tests, less the second job's setup). Unscaled, the slow
+tests alone take 5.5–8.5 min depending on the runner, which is
+more than the 1–2 min this shape saves (the fast set and the doc-tests),
+so two pairs cannot show the saving directly. They do confirm how the
+change behaves: once the slow tests leave the kernel job it finishes in
+6–8 min, and the slow job is then the long pole at its own build plus the
+slow tests. The saving is the time the kernel job spent before the slow
+step, so it grows with the eps rows.
+
+**Weighed and not done.** Splitting the slow tests over two jobs (nextest
+partitions) would need a third build. The test job would then be the long
+pole: on 48461979883 two slow jobs would come in at ~16.9 min against the
+test job's ~19.4, a further 1.8 min for another runner. Running part of the
+slow set in the test job and part in the slow job splits by test count, not
+by time, and saves about the same as this change. Moving the eps rows into
+the slow job as well makes the long pole longer.

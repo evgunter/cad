@@ -2174,7 +2174,9 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::CurvedFaceClosesAcrossSlit
         | BooleanErrorKind::CutOutlineUndecided
         | BooleanErrorKind::SlitFaceClosesMidSlit
-        | BooleanErrorKind::LineWedges => Vec::new(),
+        | BooleanErrorKind::LineWedges
+        // Its lever names no size: the class's gap is the input's.
+        | BooleanErrorKind::ClassUnheld => Vec::new(),
     }
 }
 
@@ -3089,7 +3091,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     ("vtxfac.rs", "read_site", "Coincide::Sectors", 1),
-    ("vtxfac.rs", "mint_node", "Coincide::Sectors", 1),
+    ("vtxfac.rs", "mint_node", "Coincide::Sectors", 2),
     ("vtxfac.rs", "ring_struts", "Coincide::Sectors", 1),
     (
         "zip.rs",

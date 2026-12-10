@@ -171,13 +171,13 @@ pub enum SectionError<T: Real> {
     /// mint.
     KnifeEdge(KnifeEdge),
     /// Whether a section polygon is an outline or a hole cannot be
-    /// read: its winding is in the band (`diag`), or (`None`) zero, or
-    /// unread because the polygon carries an edge the winding does not
-    /// read (`crate::loop_winding`).
+    /// read: its winding is in the band or decided zero (`diag`, the
+    /// margin it was decided on), or (`None`) unread because the polygon
+    /// carries an edge the winding does not read (`crate::loop_winding`).
     WindingUndecided {
         /// A corner of the polygon.
         corner: Point3<T>,
-        /// The winding's diagnostic, when it escalated.
+        /// The winding's diagnostic, when the band decided it.
         diag: Option<Indeterminate>,
     },
     /// A hole of the section no outline is decided to enclose
@@ -228,10 +228,9 @@ impl<T: Real> SectionError<T> {
             Self::WindingUndecided { diag: None, .. } => write!(
                 f,
                 "whether a polygon of the section is an outline or a hole cannot be read: it \
-                 encloses no area, or has an edge whose winding the kernel does not read (spiric \
-                 edges pinched near a torus's inner equator, or a spline edge whose area it \
-                 cannot enclose). Recourse: \
-                 {SECTION_PLANE_RECOURSE}"
+                 has an edge whose winding the kernel does not read (spiric edges pinched near \
+                 a torus's inner equator, or a spline edge whose area it cannot enclose), or \
+                 is a lone vertex. Recourse: {SECTION_PLANE_RECOURSE}"
             ),
             Self::UnplacedHole(hole) => {
                 write!(f, "{}. Recourse: {SECTION_PLANE_RECOURSE}", hole.reason())

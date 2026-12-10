@@ -154,6 +154,8 @@ mod a_one_band_face_covers_its_face;
 mod a_pierce_held_in_a_curved_face;
 #[path = "a_pin_through_a_countersink_reads_both_nappes.rs"]
 mod a_pin_through_a_countersink_reads_both_nappes;
+#[path = "a_pits_apex_in_the_cut.rs"]
+mod a_pits_apex_in_the_cut;
 #[path = "a_plane_across_a_one_face_wall.rs"]
 mod a_plane_across_a_one_face_wall;
 #[path = "a_plane_along_an_elliptic_cut.rs"]
@@ -472,6 +474,8 @@ mod review_arm_vs_reach_probes;
 mod review_r2_vv_probes;
 #[path = "review_sixx_r2_probes.rs"]
 mod review_sixx_r2_probes;
+#[path = "rim_star_nodes.rs"]
+mod rim_star_nodes;
 #[path = "saddle_wall_offset_fit.rs"]
 mod saddle_wall_offset_fit;
 #[path = "scaffolding_on_a_blend_support_face_does_not_finish.rs"]

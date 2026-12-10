@@ -31,8 +31,10 @@
 //! arithmetic. So no reader adds a pad of its own.
 //!
 //! Geom's readings are [`Surface::cover`](crate::Surface::cover), a bounded
-//! carrier whole, and [`Curve3::cover_over`](crate::Curve3::cover_over), a
-//! curve over a span. They are the only kind matches.
+//! carrier whole, [`Surface::cover_over`](crate::Surface::cover_over), a
+//! carrier over a chart rectangle, and
+//! [`Curve3::cover_over`](crate::Curve3::cover_over), a curve over a span.
+//! They are the only kind matches.
 
 use bvh::Aabb;
 use geom_core::{Bounds, Point3, Real, RigidMotion, UnitVec3, Vec3};
@@ -40,6 +42,8 @@ use geom_core::{Bounds, Point3, Real, RigidMotion, UnitVec3, Vec3};
 use crate::curves::boxes::ArcWindow;
 use crate::{Conic, CurveKind, Ellipse, Frame, Line, SurfaceKind};
 
+#[cfg(test)]
+mod chart_rows;
 mod gauge;
 mod readings;
 pub(crate) use gauge::{EllipseGauge, semi_axes};
@@ -769,6 +773,34 @@ impl<T: Real> Cover<T> {
         .then(|| Self::piece(Piece::HeldArc(HeldArc { ellipse, window })))
     }
 
+    /// **A cylinder's or a cone's chart rectangle**: the points
+    /// `origin + h(v)·axis + ρ(v)·(cos u·u_ref + sin u·v_ref)` of the
+    /// carrier on `frame`, `u` over `u`'s window and `v` between the two
+    /// ends `ends = [(h, ρ) at one, (h, ρ) at the other]`, `h` and `ρ`
+    /// affine in `v`, either sign of `ρ`. At each `u` the point moves
+    /// on a segment between the two iso-`v` arcs, so the rectangle is in
+    /// their convex hull ([`Cover::convex`]): each arc on the carrier's
+    /// frame moved along its own axis to its height, of its signed
+    /// radius, as [`Cover::arc`] holds it. [`Cover::slab`] and [`Cover::frustum`] are the carrier's solid
+    /// over a whole turn; this is its surface over an azimuth window.
+    /// `None` for a datum that is not a finite number.
+    pub fn ruled(frame: &Frame<T>, ends: [(T, T); 2], u: ParamWindow<T>) -> Option<Self> {
+        let arc = |(height, radius): (T, T)| {
+            let frame = frame.translated(frame.axis() * height);
+            let piece = |window| {
+                Self::piece(Piece::Arc(Arc {
+                    frame,
+                    semi_u: radius,
+                    semi_v: radius,
+                    window,
+                }))
+            };
+            (finite_frame(&frame) && finite(&[radius]) && u.finite())
+                .then(|| piece(u).meet(piece(ParamWindow::new(T::zero(), T::tau()))))
+        };
+        Some(arc(ends[0])?.hull(arc(ends[1])?).convex())
+    }
+
     /// **The whole circle** `core` names ([`Core`]): its turn's region,
     /// which does not depend on where its seam is. The one construction
     /// of a circle a reader holds by its centre, axis and radius; a
@@ -915,18 +947,18 @@ impl<T: Real> Cover<T> {
     /// either sign of `r`. A sphere's is `major = 0` with `v` its
     /// latitude.
     ///
-    /// The closed form reads the factor `R + r·cos v` as non-negative
-    /// over the window: its premise is that it is, for every torus the
-    /// scalar admits. A ring torus (`R ≥ |r|`) satisfies it for any
-    /// window, and a sphere's latitude chart (`R = 0`, `r ≥ 0`,
-    /// `v ⊂ [−π/2, π/2]`) does. The caller decides it before it builds
-    /// one. `None` for a datum that is not a finite number.
+    /// The closed form holds whatever the sign of the factor
+    /// `R + r·cos v` over the window, so a spindle sheet's rectangle
+    /// across its apex and a sphere's across its pole are patches too.
+    /// `None` for a datum that is not a finite number.
     ///
-    /// **A patch is a window, not a carrier reading**: it is met with its
-    /// carrier's whole surface ([`Cover::torus`], [`Cover::sphere`]),
-    /// whose shell holds the level and proposes the core. So a patch
-    /// holds its tube solid, and proposes no site ([`Cover::about`]): a
-    /// shell of its own reads the same bound as the carrier's beside it.
+    /// **A patch is a window, not a carrier reading**: it holds its tube
+    /// solid and proposes no site ([`Cover::about`]). A reader that wants
+    /// the carrier's level and core meets it with the carrier's whole
+    /// surface ([`Cover::torus`], [`Cover::sphere`]), whose shell holds
+    /// the one and proposes the other.
+    /// [`Surface::cover_over`](crate::Surface::cover_over) hands out the
+    /// bare patch: its support along a direction reads the window alone.
     pub fn patch(
         frame: &Frame<T>,
         (major, minor): (T, T),
@@ -1363,34 +1395,21 @@ impl<T: Bounds> Cover<T> {
     /// **The world box, bracketed and padded by `pad`**: each end of
     /// [`Cover::box_in`] at [`BoxAxes::World`] taken at its bracket's outer
     /// end, then [`Aabb::padded`]. A bound that is not a number in any
-    /// lane makes the whole box the poison box ([`whole_poison`]), which
-    /// overlaps everything. **At a zero pad every side is still one ulp
+    /// lane makes the whole box the poison box ([`Aabb::padded`] spreads
+    /// it), which overlaps everything. **At a zero pad every side is still one ulp
     /// out** ([`Aabb::padded`] steps): a reader that needs the cover's own
     /// bounds reads [`Cover::box_in`].
     pub fn aabb(&self, pad: f64) -> Aabb {
         let (lo, hi) = self.box_in(&BoxAxes::World);
-        whole_poison(Aabb {
+        Aabb {
             min_x: lo.x.lo(),
             min_y: lo.y.lo(),
             min_z: lo.z.lo(),
             max_x: hi.x.hi(),
             max_y: hi.y.hi(),
             max_z: hi.z.hi(),
-        })
+        }
         .padded(pad)
-    }
-}
-
-/// The box, or [`Aabb::poison`] where any of its bounds is NaN: a box
-/// NaN in one lane alone still prunes on the others
-/// (`Aabb::overlaps` is six comparisons), so poison in one lane is made
-/// poison in all.
-fn whole_poison(b: Aabb) -> Aabb {
-    let bounds = [b.min_x, b.min_y, b.min_z, b.max_x, b.max_y, b.max_z];
-    if bounds.iter().any(|x| x.is_nan()) {
-        Aabb::poison()
-    } else {
-        b
     }
 }
 
@@ -1685,23 +1704,28 @@ impl<T: Real> Tube<T> {
 }
 
 impl<T: Real> Patch<T> {
-    /// `c·e + R·M + B`: `M` the greatest `p·cos u + q·sin u` over the
-    /// azimuth window and `B` the greatest `r·(M·cos v + a·sin v)` over
-    /// the latitude window, `r`'s sign inside the harmonic. With the
-    /// factor `R + r·cos v` non-negative ([`Cover::patch`]'s premise) the
-    /// best `u` is the same at every `v`, so this is the rectangle's own
-    /// support.
+    /// `c·e + max over g ∈ {g₀, g₁} of (R·g + B(g))`: `[g₀, g₁]` the
+    /// range of `g = p·cos u + q·sin u` over the azimuth window and
+    /// `B(g)` the greatest `r·(g·cos v + a·sin v)` over the latitude
+    /// window, `r`'s sign inside the harmonic. At each `v` the scalar
+    /// `R·g + r·(g·cos v + a·sin v)` is affine in `g`, so over
+    /// `[g₀, g₁]` it is greatest at an end whatever the sign of its
+    /// slope `R + r·cos v`: this is the rectangle's own support. Where
+    /// the slope is non-negative at every `v` (a ring torus, a sphere's
+    /// latitude chart) `g₁` is the greater.
     fn support(&self, e: Vec3<T>) -> T {
         let t = &self.tube;
         let (p, q, a) = t.components(e);
-        let m = match self.u {
-            Some(u) => ArcWindow::new(u.lo, u.hi).extent(T::zero(), p, q).1,
-            None => (p.powi(2) + q.powi(2)).sqrt(),
+        let (g0, g1) = match self.u {
+            Some(u) => ArcWindow::new(u.lo, u.hi).extent(T::zero(), p, q),
+            None => {
+                let m = (p.powi(2) + q.powi(2)).sqrt();
+                (-m, m)
+            }
         };
-        let b = ArcWindow::new(self.v.lo, self.v.hi)
-            .extent(T::zero(), self.minor * m, self.minor * a)
-            .1;
-        vec_of(t.frame.origin()).dot(e) + self.major * m + b
+        let v = ArcWindow::new(self.v.lo, self.v.hi);
+        let at = |g: T| self.major * g + v.extent(T::zero(), self.minor * g, self.minor * a).1;
+        vec_of(t.frame.origin()).dot(e) + at(g0).max(at(g1))
     }
 }
 

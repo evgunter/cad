@@ -176,11 +176,12 @@ fn each_pip_moved_into_its_neighbour_builds_its_union_and_meets_a_fillets_door_r
             "{spoken} = {to}: a fillet refuses: {said}"
         );
         if to > 0.7 {
+            // Said at the entity the clearance cites, by its name.
             assert!(
-                said.starts_with(
-                    "the fillet op refused: a ring or edge lies in the part of a face the blend \
-                     cuts away"
-                ),
+                said.starts_with("the fillet op refused at ")
+                    && said.contains(
+                        ": a ring or edge lies in the part of a face the blend cuts away"
+                    ),
                 "{spoken} = {to}: the box-edge fillet's clearance: {said}"
             );
         } else {

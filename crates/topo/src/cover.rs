@@ -463,8 +463,8 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
                 });
             and_proven(base(Apex::MayHold), rect)
         }
-        // A spindle's tube, with no chart window: the window's closed
-        // form reads a ring torus.
+        // A spindle face is read by its whole tube: its chart window is
+        // not read here, though `Cover::patch` holds a sheet's rectangle.
         Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => base(Apex::MayHold),
     }
 }
@@ -1340,7 +1340,10 @@ pub(crate) struct WindowLoop<T: Real> {
 ///   `ρ = R − r`;
 /// - a spindle sheet: `v` on its meridian circle, `ρ = r`;
 /// - a cylinder: `u` about the axis, where both points lie on circles
-///   of the one radius, `ρ = r`.
+///   of the one radius, `ρ = r`;
+/// - a sphere: `v` on the meridian circle, `ρ = r`, and `u` on a
+///   parallel, whose radius `r·cos v` falls to zero at a pole, so its
+///   `u` takes the section below.
 ///
 /// **The guard, one way for every channel**: [`chord_slack`] refuses an
 /// allowance past `ρ/2`, and the face keeps its whole tube, sheet or
@@ -1352,6 +1355,49 @@ pub(crate) struct WindowLoop<T: Real> {
 /// The period test the walk's window applies after (clearance's
 /// `within_turn`) is then only about the span, and never the guard a
 /// channel rests on.
+///
+/// # A sphere
+///
+/// `v` is the meridian channel above, clamped to the canonical sheet
+/// `[−π/2, π/2]` every face lies on. Its window holds the face: the
+/// latitude is `asin` of `(p − c)·k / r`, an affine function of
+/// position, so over the face it peaks on the boundary or at a pole,
+/// and the window's reader ends `v` past each pole it reaches
+/// (`poles`), on the sheet.
+///
+/// `u` is read on a floor `ρ₀ > 0` ([`Self::pole_floor`]). A pole is
+/// *reached* at an end of the `v` window unless `r·cos v − 2a − ρ₀` is
+/// decided positive there; then every point of the window's `v` stands
+/// at least `ρ₀ + 2a` off the axis, since `cos` on the sheet is least at
+/// the end farther from the equator.
+///
+/// - **No pole reached.** Each boundary point's pullback `q` lies in
+///   the `v` window, so at least `ρ₀ + 2a` off the axis, and its image
+///   `S(P(t))`, `2a` from it, at least `ρ₀`. Projected on the equator's
+///   plane, two points `2a` apart at radii of at least `ρ₀` are at most
+///   `δ ≤ π·a/ρ₀` apart in `u` (the chord argument above on the smaller
+///   circle). The face lies inside its boundary's pullback, as on the
+///   other carriers.
+/// - **One pole reached.** Let `v₀` be the latitude where
+///   `r·cos v₀ = ρ₀ + 2a`, on the reached pole's side. A boundary point
+///   whose pullback lies short of `v₀` pulls back within `π·a/ρ₀` of its
+///   image's `u`, as above, so no pullback short of `v₀` lies outside
+///   the strip `U = [u_lo − π·a/ρ₀, u_hi + π·a/ρ₀]`. The chart rectangle
+///   outside `U` and short of `v₀` is connected, holds no boundary
+///   point, and reaches the latitudes past the `v` window's other end,
+///   where no face point is (the far pole is not reached, so that end
+///   is not the sheet's). So it holds no face point. Every face point
+///   past `v₀` is within the chord from the pole to `v₀`,
+///   `2r·sin(θ₀/2) ≤ r·θ₀ ≤ (π/2)·r·sin θ₀ = (π/2)·(ρ₀ + 2a)` with
+///   `θ₀` the colatitude of `v₀`, of the pole. That bound is the
+///   **cap outset** (`outset`). The window is `U` by the `v` window,
+///   and a cell whose `v` reaches the reached pole holds the pole in
+///   its image, so **the window, with every such cell's enclosure
+///   widened by the outset, holds the face**.
+/// - **Both poles reached.** `u` is the whole turn, with no outset.
+///
+/// The outset is in metres and is the only widening the window asks of
+/// its reader. Every other carrier's is zero.
 ///
 /// # A whole turn
 ///
@@ -1463,6 +1509,13 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
             return None;
         }
         let allowance = allowance.metres();
+        let whole = |lines: &[f64]| {
+            let (lo, hi) = turn_window(lines);
+            ParamWindow::new(T::from_f64(lo), T::from_f64(hi))
+        };
+        if channels.polar {
+            return self.sphere(channels.v?, allowance, whole);
+        }
         let read = |span: Option<(T, T)>, radius: Option<T>, lines: &[f64]| match radius {
             None => Some(None),
             Some(radius) => {
@@ -1470,20 +1523,90 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
                 let turn = (hi - lo)
                     .structure_bracket()
                     .is_none_or(|(_, width)| width >= crate::injective::TURN);
-                let (lo, hi) = if turn {
-                    let (lo, hi) = turn_window(lines);
-                    (T::from_f64(lo), T::from_f64(hi))
+                Some(Some(if turn {
+                    whole(lines)
                 } else {
-                    (lo, hi)
-                };
-                Some(Some(ParamWindow::new(lo, hi)))
+                    ParamWindow::new(lo, hi)
+                }))
             }
         };
         let [u_lines, v_lines] = &self.lines;
         Some(ChartWindow {
             u: read(self.u, channels.u, u_lines)?,
             v: read(self.v, channels.v, v_lines)?,
+            poles: [false; 2],
+            outset: None,
         })
+    }
+
+    /// **A sphere face's window** ([`Self::finish`], the type docs' "a
+    /// sphere"), read at the allowance `a` in metres on a sphere of
+    /// radius `r`.
+    ///
+    /// `whole` is [`Self::finish`]'s whole turn of a channel's lines,
+    /// which a face reaching both poles, or whose widened `u` reaches a
+    /// turn, takes as every carrier's whole-turn channel does (the type
+    /// docs, "a whole turn"). The walk's window, this window's one
+    /// reader, puts a sphere's whole turn on its canonical turn instead,
+    /// so the turn's start is read there only as a turn.
+    fn sphere(
+        self,
+        r: T,
+        a: T,
+        whole: impl Fn(&[f64]) -> ParamWindow<T>,
+    ) -> Option<ChartWindow<T>> {
+        let half = T::from_f64(core::f64::consts::FRAC_PI_2);
+        let (lo, hi) = widened(self.v?, chord_slack(a, r)?)?;
+        let (lo, hi) = (lo.max(T::zero() - half), hi.min(half));
+        let floor = Self::pole_floor(r, a);
+        // `ρ₀ + 2a`: the radius off the axis past which a boundary point's
+        // image stands at least `ρ₀` off it, and the cap's colatitude's
+        // sine times `r`.
+        let reach = floor + a * T::from_f64(2.0);
+        // Whether every point of the window's `v` up to an end stands at
+        // least `reach` off the axis: `cos` on `[−π/2, π/2]` is least at
+        // the end farthest from the equator, so the end alone answers.
+        let clear = |end: T| (r * end.cos() - reach).structure_positive();
+        let poles = [!clear(lo), !clear(hi)];
+        let v = Some(ParamWindow::new(lo, hi));
+        let [u_lines, _] = &self.lines;
+        if poles == [true; 2] {
+            return Some(ChartWindow {
+                u: Some(whole(u_lines)),
+                v,
+                poles,
+                outset: None,
+            });
+        }
+        let (u_lo, u_hi) = widened(self.u?, chord_slack(a, floor)?)?;
+        let turn = (u_hi - u_lo)
+            .structure_bracket()
+            .is_none_or(|(_, width)| width >= crate::injective::TURN);
+        if turn {
+            return Some(ChartWindow {
+                u: Some(whole(u_lines)),
+                v,
+                poles,
+                outset: None,
+            });
+        }
+        let outset =
+            (poles != [false; 2]).then(|| T::from_f64(core::f64::consts::FRAC_PI_2) * reach);
+        Some(ChartWindow {
+            u: Some(ParamWindow::new(u_lo, u_hi)),
+            v,
+            poles,
+            outset,
+        })
+    }
+
+    /// **The radius a sphere's `u` is read on near a pole**,
+    /// `ρ₀ = √(π·a·r) + r·10⁻¹²`: the root term balances the slack's
+    /// reach, `r·π·a/ρ₀`, against the cap's, about `ρ₀`, and the second
+    /// keeps `ρ₀` positive at no allowance. A choice, not a bound: the
+    /// argument holds at any positive `ρ₀` the guards admit.
+    fn pole_floor(r: T, a: T) -> T {
+        (T::from_f64(core::f64::consts::PI) * a * r).sqrt() + r * T::from_f64(1e-12)
     }
 }
 
@@ -1495,6 +1618,12 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
 pub(crate) struct ChartChannels<T> {
     pub(crate) u: Option<T>,
     pub(crate) v: Option<T>,
+    /// Whether `u`'s circle falls to a point at each end of `v`, as a
+    /// sphere's parallel does at its poles. `u` then holds the circle's
+    /// largest radius, the equator's, and the window reads `u` on a floor
+    /// near the poles ([`PeriodicChartWindow`], "a sphere"). `false` on
+    /// every other carrier.
+    pub(crate) polar: bool,
 }
 
 impl<T: Real> ChartChannels<T> {
@@ -1504,6 +1633,7 @@ impl<T: Real> ChartChannels<T> {
         Self {
             u: Some(major - minor),
             v: Some(minor),
+            polar: false,
         }
     }
 
@@ -1519,10 +1649,17 @@ impl<T: Real> ChartChannels<T> {
             Surface::Spindle { sheet, .. } => Some(Self {
                 u: None,
                 v: Some(sheet.minor_radius()),
+                polar: false,
             }),
             Surface::Cylinder { radius, .. } => Some(Self {
                 u: Some(radius.get()),
                 v: None,
+                polar: false,
+            }),
+            Surface::Sphere { radius, .. } => Some(Self {
+                u: Some(radius.get()),
+                v: Some(radius.get()),
+                polar: true,
             }),
             _ => None,
         }
@@ -1535,6 +1672,16 @@ impl<T: Real> ChartChannels<T> {
 pub(crate) struct ChartWindow<T> {
     pub(crate) u: Option<ParamWindow<T>>,
     pub(crate) v: Option<ParamWindow<T>>,
+    /// A sphere's poles its `v` window reaches, `[south, north]`: the
+    /// reader ends `v` past each, on the canonical sheet. `false` on
+    /// every other carrier.
+    pub(crate) poles: [bool; 2],
+    /// **The cap outset**, in metres: how far a cell whose `v` reaches
+    /// the one pole in `poles` must have its enclosure widened for the
+    /// window to hold the face ([`PeriodicChartWindow`], "a sphere").
+    /// `None` on every other carrier, and on a sphere face whose window
+    /// reaches no pole or whose `u` is the whole turn.
+    pub(crate) outset: Option<T>,
 }
 
 impl<T> ChartWindow<T> {
@@ -1724,8 +1871,9 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
 /// the channels its carrier reads ([`ChartChannels::of`]), read only
 /// where the face is its loop's bounded side ([`bounded_side_loops`]).
 /// The one door for every carrier with such a window: a torus reads
-/// both channels, a spindle sheet its `v`, a cylinder its `u`. `None`
-/// for a face on any other carrier and for every face a guard refuses.
+/// both channels, a spindle sheet its `v`, a cylinder its `u`, and a
+/// sphere both, its `u` on a floor near its poles. `None` for a face on
+/// any other carrier and for every face a guard refuses.
 ///
 /// `allowance` bounds how far each stored row of the face's boundary
 /// sits off its carrier ([`RowAllowance`]).
@@ -2323,6 +2471,7 @@ mod chart_window_slack_rows {
                 let channels = ChartChannels {
                     u: Some(at(radius)),
                     v: None,
+                    polar: false,
                 };
                 let w = window
                     .finish(channels, RowAllowance::measured(at(envelope)))
@@ -2425,14 +2574,88 @@ mod chart_window_slack_rows {
         let cylinder = ChartChannels {
             u: Some(0.5),
             v: None,
+            polar: false,
         };
         assert!(window().finish(cylinder, past).is_none());
         assert!(window().finish(cylinder, inside).is_some());
         let sheet = ChartChannels {
             u: None,
             v: Some(10.0),
+            polar: false,
         };
         assert!(window().finish(sheet, past).is_some());
+    }
+
+    /// **A sphere window's cap outset reaches every face point past `v₀`.**
+    /// A unit sphere face whose boundary's chart hull is
+    /// `u ∈ [0.2, 0.9]`, `v ∈ [0.45, π/2]`, reaching the north pole, read
+    /// at a small allowance (`1e-6` m) and a large one (`0.15` m, inside
+    /// both slack guards and with the far end clear of its pole). The
+    /// test computes `ρ₀ = √(π·a·r)`, the latitude `v₀` where
+    /// `r·cos v₀ = ρ₀ + 2a`, and the chord from the pole to `v₀` itself.
+    /// The outset must be at least that chord. Then every sphere point
+    /// past `v₀`, at azimuths across the gap the narrowed `u` leaves, must
+    /// lie within the outset of the pole, which every top-row cell's
+    /// image holds. So such a point lies in window plus outset.
+    ///
+    /// *Breaks if* the outset `(π/2)(ρ₀ + 2a)` is halved (both
+    /// allowances), or loses its `2a` (the large one: there `(π/2)·ρ₀`
+    /// is `1.08` against a chord of `1.29`).
+    #[test]
+    fn a_sphere_windows_cap_outset_reaches_every_face_point_past_its_floor() {
+        use core::f64::consts::{FRAC_PI_2, PI, TAU};
+        let r = 1.0_f64;
+        for a in [1e-6, 0.15] {
+            let window = PeriodicChartWindow::<f64> {
+                u: Some((0.2, 0.9)),
+                v: Some((0.45, FRAC_PI_2)),
+                loops: 1,
+                ok: true,
+                lines: [Vec::new(), Vec::new()],
+            };
+            let channels = ChartChannels {
+                u: Some(r),
+                v: Some(r),
+                polar: true,
+            };
+            let w = window
+                .finish(channels, RowAllowance::measured(a))
+                .expect("inside the guards");
+            assert_eq!(w.poles, [false, true], "a = {a}: the north pole alone");
+            let u = w.u.expect("a sphere reads its u");
+            assert!(
+                u.hi - u.lo < TAU,
+                "a = {a}: the u window is narrowed: {u:?}"
+            );
+            let outset = w.outset.expect("a window reaching a pole has an outset");
+            let rho0 = (PI * a * r).sqrt();
+            let v0 = ((rho0 + 2.0 * a) / r).acos();
+            let chord = |v: f64| 2.0 * r * ((FRAC_PI_2 - v) * 0.5).sin();
+            assert!(
+                outset >= chord(v0),
+                "a = {a}: the outset {outset} falls short of the chord {} from the pole \
+                 to v0 = {v0}",
+                chord(v0)
+            );
+            let pole = [0.0, 0.0, r];
+            let gap = TAU - (u.hi - u.lo);
+            for i in 0..=64 {
+                let v = v0 + (FRAC_PI_2 - v0) * f64::from(i) / 64.0;
+                for k in 1..32 {
+                    let az = u.hi + gap * f64::from(k) / 32.0;
+                    let p = [r * v.cos() * az.cos(), r * v.cos() * az.sin(), r * v.sin()];
+                    let d = ((p[0] - pole[0]).powi(2)
+                        + (p[1] - pole[1]).powi(2)
+                        + (p[2] - pole[2]).powi(2))
+                    .sqrt();
+                    assert!(
+                        d <= outset,
+                        "a = {a}: the point at u = {az}, v = {v}, off the window's u, \
+                         lies {d} from the pole, past the outset {outset}"
+                    );
+                }
+            }
+        }
     }
 }
 

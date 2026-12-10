@@ -35,3 +35,9 @@ Found by the review of PR 8721 (`heldrecords/exemption-out`), 2026-12-07, at S1 
 - Move every `halves_at_rest` caller to `finished_halves`, or make `halves_at_rest` carry the split's records, then retire it.
 - Read 3′ on each half, pinning or filing whatever refuses.
 - Retire `unrecorded_shared_segments` where a 3′ read over the same records sits beside it. Keep it only where it says something 3′ does not, and say what.
+
+## 2026-12-08 — correction: `keeled_round` drops nothing
+
+The `keeled_round` example above is wrong. The annulus-less-V subtract returns no records in any pose the pins use, so the fixture's `into_body` plus a bare `finished()` drops nothing. The EdgeEdgeOverlap the PR 8721 review saw on base was the split's own unrecorded circle pair. PR 8743 (`heldrecords/split-records`) records that pair (checked by that lane on its head).
+
+The class still stands. `halves_at_rest` re-finishes halves without the split's records, so its callers read no tier 3′ on what the split minted.

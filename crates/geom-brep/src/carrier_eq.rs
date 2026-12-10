@@ -995,6 +995,65 @@ fn reading<T: Decide>(
     })
 }
 
+/// **The displacement's upper bound between two descriptions of one
+/// kind over `reach`**: the distance from any point of either carrier in
+/// the ball to the other carrier is at most this. The plane, sphere,
+/// cylinder and cone arms are [`reading`]'s (derived there); two tori
+/// take their displacement's bound ([`crate::TorusDisplacement`]'s
+/// `upper`), which holds at every point of both tori whatever the ball,
+/// their axes tilted or not. `None` for two kinds.
+///
+/// **Two cones are bounded only where their axes stand within a right
+/// angle** (`class_cone_axes_acute`, decided at the rounding band on the
+/// axes' cosine). [`reading`]'s cone arm turns the axes by their LINE
+/// tilt, the nearer of `|a₁ − a₂|` and `|a₁ + a₂|`, which bounds the
+/// move of a double cone; a face lies on one nappe, and the nappe its
+/// description names turns by the directed chord `|a₁ − a₂|`. Within a
+/// right angle the two chords are one; past it, or undecided, the pair
+/// has no bound here (`None`), so two cones whose axes point apart
+/// (opposite nappes, whose bound would read zero) are never held one.
+///
+/// A sound bound at an enclosure scalar (its upper end), and the bound
+/// to rounding at `f64`, as [`reading`]'s. A reader holding two
+/// descriptions of one surface over a face's region decides it at its
+/// own band, under its own name: topo's class reading
+/// (`one_record::worst_cell`, ledger row F51 in
+/// `docs/predicate-dimension-audit.md`).
+pub fn displacement_over<T: Decide>(
+    c1: &CarrierDesc<T>,
+    c2: &CarrierDesc<T>,
+    reach: crate::ExtentBall<T>,
+) -> Option<T> {
+    match (*c1, *c2) {
+        (
+            CarrierDesc::Torus {
+                center: p1,
+                axis: a1,
+                ring: r1,
+                ..
+            },
+            CarrierDesc::Torus {
+                center: p2,
+                axis: a2,
+                ring: r2,
+                ..
+            },
+        ) => Some(crate::TorusDisplacement::of(torus((p1, a1, r1)), torus((p2, a2, r2))).upper),
+        (CarrierDesc::Cone { axis: a1, .. }, CarrierDesc::Cone { axis: a2, .. }) => {
+            let acute = decide_reported(
+                "class_cone_axes_acute",
+                Margin::of(a1.get().dot(a2.get())),
+                Band::rounding(),
+            );
+            acute
+                .is_ok_and(|d| d.sign == Sign::Positive)
+                .then(|| reading(c1, c2, reach).map(|(_, upper)| upper))
+                .flatten()
+        }
+        _ => reading(c1, c2, reach).map(|(_, upper)| upper),
+    }
+}
+
 /// [`reading`]'s plane arm: the pair's offset plus the normals' sine
 /// levered at the ball's radius.
 pub(crate) fn plane_pair_bound<T: Decide>(
@@ -1168,6 +1227,32 @@ mod tests {
     /// **The inventory's refusals name the inventory**: the literal the
     /// refusals `concat!` is [`INVENTORY`] in its order, and each kind
     /// in it has a description.
+    #[test]
+    fn two_cones_are_bounded_over_a_region_only_within_a_right_angle() {
+        // A point of the up cone (half-angle 0.5 about +z, apex at the
+        // origin), one unit up its axis: it stands about one unit off the
+        // down cone, whose nappe is the other one.
+        let up = cone([0.0; 3], [0.0, 0.0, 1.0], 0.5, true);
+        let p = Point3::new(0.5_f64.tan(), 0.0, 1.0);
+        let ball = crate::ExtentBall::fixture(p, 0.25);
+        for (what, axis) in [
+            ("opposite nappes", [0.0, 0.0, -1.0]),
+            ("axes past a right angle", [0.3, 0.0, -1.0]),
+            ("axes at a right angle", [1.0, 0.0, 0.0]),
+        ] {
+            let other = cone([0.0; 3], axis, 0.5, true);
+            assert_eq!(
+                displacement_over(&up, &other, ball),
+                None,
+                "{what}: a line's tilt is no bound on a cone's"
+            );
+        }
+        let near = cone([0.0; 3], [1e-3, 0.0, 1.0], 0.5, true);
+        let bound = displacement_over(&up, &near, ball).expect("acute axes are bounded");
+        assert!(bound > 0.0 && bound < 1e-2, "{bound}");
+        assert_eq!(displacement_over(&up, &up, ball), Some(0.0));
+    }
+
     #[test]
     fn the_inventory_named_is_the_inventory() {
         let names: Vec<&str> = INVENTORY.iter().map(|k| k.name()).collect();

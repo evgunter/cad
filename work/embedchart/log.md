@@ -841,3 +841,10 @@ The brick red (`main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-ver
   - The speed/rate row is rewritten to its residue: P2, open, with TESSLANE's chord budget as the deciding owner.
   - Filed P3: projected-and-general-chart-box-past-a-nets-domain-boxes-only-the-domain.
   - main's NaN-skip in the old iso_arc speed fold gave a bound below the true rate, reachable only from a hand-stated IsoArc (no mint).
+
+- 2026-12-08: PR 8747 merged at 0c268ae, after dual review (A and B both APPROVE-WITH-FIXES, all fixes landed).
+  - A cylinder both-shared conic corner is read as one run; the pencil holds in every pose.
+  - The row is released to its torus residue.
+  - Filed P3: the sphere both-shared circle-arc corner, and the one-shared arm.
+  - Next: the four-walls landing lane (session dispatched 04:59Z) merges main and opens its PR.
+- 2026-12-09 (from EMBEDSMOOTH): `embedsmooth/lift-corners` collides with PR 8328 (design K) in `clearance.rs::boundary_of`. EMBEDSMOOTH resolves it to the ratified topo README lift row (Ev, PR 7991): an enclosure reader reads a joint as one enclosure of the meet and both images' values, so K's `few_ulps` guard in `corner_or_map` gives way to `Lift::joint_reading`, and K's `meets` argument in injective.rs is re-worded to that enclosure. K's unit rows are re-read, not dropped. Dual Opus review; the PR will name you.

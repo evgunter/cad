@@ -6,7 +6,6 @@ status: open
 opened: 2026-11-23
 priority: P1
 cost: M
-design: true
 refs: [main-red-revalue-corpus-carrier-and-witness-on-surface-drift-since-7411]
 ---
 
@@ -122,3 +121,119 @@ CI's profile lands on PR 7411 again (green at `1883da3554`, red at
   `revalue_corpus.rs` and `m10_p_lift.rs`, on SYM's and GREEN's ground.
 
 Signed: (BOXFINISH orchestrator)
+
+## The design (weighed 2026-12-09)
+
+Two designers weighed the fork over three rounds and agree on the final
+state below. The PR that puts it to Ev carries their reports.
+
+**What the defect is evidence of.** `impl Real for Sym<T>` and
+`sym::point::evaluate` are two tables of one fact, how each op is
+valued, kept in step by hand. The red rows are the two disagreeing. The
+class is wider than the two methods above:
+
+- `quartic_sign_algebra` has the same override (value `T`'s, nodes
+  `plain_quartic_sign_algebra`'s), read in `geom-brep`'s `quartic.rs`;
+- `sin_of_a_twelfth` has value `1/2`, but its node `Sin(τ/12)`
+  re-values to `0.49999999999999994` at `f64`;
+- `Sym`'s division builds its reciprocal step as
+  `rhs.unary(rhs.value, SymOp::Inv, 0)`, a node meaning `1/b` that
+  carries `b`. Nothing reads it yet, because `evaluate` recognises
+  `Mul(_, Inv(_))` and divides.
+
+The sweep above ("exactly the two") could not see the last two, because
+they are not a hand-built `Sym { value, node }`.
+
+**The final state.**
+
+- **One valuation function** values an op from its payload and its
+  children's values, at any scalar. `Sym`'s constructors call it to
+  make the number, and re-valuation calls it to reproduce the number. A
+  hand-built `Sym { value, node }` survives only in the constructors
+  that value no expression (a parameter, an opaque value,
+  `meet_readings`, `chosen_point`, `free_identity`).
+- **A reading node** stands for each posed reading. Its payload names
+  the reading. Its one child is the plain formula's node, which is the
+  real the algebra reads, so every identity proved today is proved the
+  same way. Its operands are held in the node table as grouping
+  entries, not as children, so no expression walk meets a non-scalar.
+  A reading node re-values through the same `Real` method.
+- **Division** is its own op, valued `a / b`, and read by the normal
+  form as `a·b⁻¹`. The mis-valued `Inv` step and `evaluate`'s shape
+  match go.
+- **A pair entry** covers the ops that produce two outputs (`sin_cos`,
+  the quartic pair).
+- **Until this lands,** the `drifted` assertion's failure text names
+  this row (`sym/bracket-pin`).
+
+**Rejected by both designers:**
+
+- `Sym` carrying the plain formula's value: that is against E12's
+  value channel.
+- The instrument recognising a plain subtree: a plain `(q − o)·n`
+  elsewhere hash-conses to the same node id, so one id holds two
+  computations.
+- A tolerance in the comparison: at a far frame the plain rounding
+  exceeds the offset.
+- Re-valuing reading nodes to "no value": that blinds the instrument
+  downstream of every plane offset.
+
+**How much the one function covers** (decided below: every op). The designers swapped
+positions twice on this and end leaning the same way, both unsure of
+the weighting. Two final states:
+
+- every op is valued through the function (recommended), so a value
+  its node does not compute cannot be written;
+- only the ops that are more than one IEEE operation go through it,
+  with a unit row that re-values every `Real` method at `Sym<f64>` on
+  samples chosen so that the plain and posed bits differ.
+
+**For the implementer:**
+
+- list which walks read every child slot (the closure, the manifest,
+  the contradiction instrument, the memo, the form);
+- check `register_equal` callers that register by node id, since posed
+  nodes and quotients get new ids;
+- sweep the form and rewrite code for structural matches on
+  `Mul(_, Inv(_))`;
+- check whether any corpus document reaches `sin_of_a_twelfth` or
+  `quartic_sign_algebra` at `Sym`;
+- folding `LessSin` into a reading node over `x − sin x` is optional
+  and separate.
+
+## Decided (Ev, 2026-12-10, PR 8855)
+
+Ev approved the design after asking for it to be spelled out from the
+recipe's side. In Ev's words: "the unification of the evaluation is
+more than good enough"; earlier, that the mismatch "should've been
+unrepresentable in the first place".
+
+The final state, which is `crates/geom-core/README.md` EX2:
+
+- A `Sym`'s number is its node evaluated at `T` under the run's inputs.
+- Inputs are leaves: a literal, π, a parameter, an opaque value, the
+  free variable.
+- Every other number is made by one valuation function from the op and
+  its operands' numbers. Re-valuation calls the same function.
+- `Sym`'s fields are private to that module. The named exceptions are
+  `meet_readings` and `free_identity`, each with its reason.
+- The posed readings (`difference_dot`, `harmonic_belly`,
+  `quartic_sign_algebra`, `sin_of_a_twelfth`) become reading nodes,
+  with their operands as grouping entries.
+- Division becomes a quotient op valued `a / b`.
+- A pair entry covers `sin_cos` and the quartic.
+
+The small splits, settled by the orchestrator on the second designer's
+defaults:
+
+- `meet_readings` stays a named exception, since a node of its own would
+  differ between the `f64` and `Interval` runs.
+- `free_identity` stays a named exception, and its two-expressions-in-one-scalar
+  shape is filed:
+  `work/sym/free-identity-is-two-expressions-in-one-scalar.md`.
+- A parameter bound twice is its own row:
+  `work/sym/a-parameter-symbol-can-be-bound-at-two-values-in-one-run.md`.
+
+Ev is not yet sure about `Sym` carrying an id into a session-held DAG.
+That doubt is filed as a ruling, not resolved here:
+`work/sym/should-a-sym-carry-an-id-into-a-session-dag.md`.

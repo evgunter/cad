@@ -360,7 +360,7 @@ use crate::chart_table::{AnalyticRow, ChartRow, RowEnd, SingularPoint, at_a_sing
 use crate::chords::ChordPass;
 use crate::nurbs_cert::{FaceBounds, NurbsCellGrid};
 use crate::planar::{Pinches, Walk, shoelace2};
-use crate::region::{Crossings, classify_faces, edge_key};
+use crate::region::{Sides, classify_faces};
 use crate::sizing::{SizingTols, ceil_count};
 use crate::tessellate::{Patch, PatchVertex};
 use crate::types::{SphereTrimCause, TessellateError};
@@ -940,6 +940,8 @@ struct Cdt {
 /// takes another round.
 struct Emitted {
     interior: Vec<Point3<f64>>,
+    /// The even-odd fill the triangles were kept by, per CDT face.
+    inside: Vec<bool>,
     triangles: Vec<[PatchVertex; 3]>,
     /// The points of the triangles read over δ ([`crate::correction`]).
     refine: crate::correction::Pass,
@@ -1094,8 +1096,8 @@ impl TrimmedFace<'_> {
     ) -> Result<Next, TessellateError> {
         let fk = self.fk;
         let mut at = self.insert_points(candidates)?;
-        let crossings = self.constrain_boundary(&mut at)?;
-        crate::region::require_a_region(fk, &crossings)?;
+        let sides = self.constrain_boundary(&mut at)?;
+        crate::region::require_a_region(fk, &sides)?;
         let Some(orientation) = self.orientation else {
             return Err(TessellateError::TrimLoopOrientation { face: fk });
         };
@@ -1106,14 +1108,8 @@ impl TrimmedFace<'_> {
             refine,
             folds,
             book,
-        } = self.emit(
-            &at,
-            &crossings,
-            orientation,
-            candidates,
-            measure,
-            falsification,
-        )?;
+            inside,
+        } = self.emit(&at, &sides, orientation, candidates, measure, falsification)?;
         // THE WINDING CENSUS (every analytic arm): a triangle whose
         // normal points into the surface is folded over the chord beside
         // it — a lattice point inside the UV polygon but past the 3-D
@@ -1142,6 +1138,7 @@ impl TrimmedFace<'_> {
             return Ok(Next::Rebuild);
         }
         measure.verdict.refusal(fk, self.tol.delta)?;
+        crate::region::require_fill_bounds_face(fk, &at.cdt, &sides, &inside)?;
         // D2 addendum row 5, the same re-derivation `tessellate`'s join
         // makes across patches, for the same class (issue 897): an edge
         // incident to a vertex this walk placed at two distinct UV
@@ -1297,7 +1294,7 @@ impl TrimmedFace<'_> {
 
     /// The trim polygon's sides as constraints, with crossing counts
     /// (the planar #116 pattern).
-    fn constrain_boundary(&self, at: &mut Cdt) -> Result<Crossings, TessellateError> {
+    fn constrain_boundary(&self, at: &mut Cdt) -> Result<Sides, TessellateError> {
         let fk = self.fk;
         let Cdt {
             cdt,
@@ -1306,7 +1303,7 @@ impl TrimmedFace<'_> {
             pinches,
             ..
         } = at;
-        let mut crossings: Crossings = HashMap::new();
+        let mut sides = Sides::default();
         for i in 0..handles.len() {
             let j = self.polygon.next(i);
             let (a, b) = (handles[i], handles[j]);
@@ -1348,13 +1345,13 @@ impl TrimmedFace<'_> {
                     }
                 }
             }
-            for e in realised {
+            for &e in &realised {
                 let e = cdt.directed_edge(e);
                 pinches.note_side(e, (a, i), (b, j))?;
-                *crossings.entry(edge_key(e)).or_insert(0) += 1;
             }
+            sides.traverse(cdt, (a, b), &realised);
         }
-        Ok(crossings)
+        Ok(sides)
     }
 
     /// THE CREASE LINES (`Creases`): each crease is a chain of
@@ -1364,7 +1361,7 @@ impl TrimmedFace<'_> {
     /// a link never crosses a boundary constraint, and the lattice lays
     /// no node within its clearance of a crease but the crease's own
     /// (`lay`), so a link runs through no vertex: one that does refuses.
-    /// The links stay out of `crossings`: a crease is not a side of the
+    /// The links stay out of the face's `Sides`: a crease is not a side of the
     /// face.
     fn chain_crease_lines(&self, at: &mut Cdt) -> Result<(), TessellateError> {
         match chain_creases(&mut at.cdt, &mut at.on_crease) {
@@ -1379,7 +1376,7 @@ impl TrimmedFace<'_> {
     fn emit(
         &self,
         at: &Cdt,
-        crossings: &Crossings,
+        sides: &Sides,
         orientation: PolygonOrientation,
         candidates: &[(f64, f64)],
         measure: &mut AttemptMeasure,
@@ -1391,7 +1388,7 @@ impl TrimmedFace<'_> {
         let (surface, shared, tol) = (self.surface, self.shared, self.tol);
         let plane = self.plane();
         // Even-odd interior flags, then emission with certificates.
-        let inside = classify_faces(cdt, crossings);
+        let inside = classify_faces(cdt, sides);
         // The CDT's triangles are counter-clockwise in the chart; the
         // patch's take the polygon's orientation.
         let flip = orientation == PolygonOrientation::Clockwise;
@@ -1685,6 +1682,7 @@ impl TrimmedFace<'_> {
             refine,
             folds,
             book,
+            inside,
         })
     }
 }
@@ -2974,10 +2972,11 @@ fn sort_nodes(nodes: &mut [Node]) {
 /// says. Every ring is checked against the outer loop on every arm: a
 /// ring bounds the face from inside and winds the other way
 /// (`geom_brep::PolygonOrientation`'s rule). That is a validity check on
-/// the body's loops and nothing the triangulation needs: the even-odd
-/// reading is blind to a side's direction, so a ring wound either way
-/// meshes the same, and the check refuses a face whose loops contradict
-/// each other rather than mesh it as though they did not.
+/// the body's loops: the even-odd fill is blind to a side's direction.
+/// On this lane it runs before the fill, so it is what names such a ring;
+/// without it, a ring wound with its outer loop and filled as a hole would
+/// be refused only at the accept, by the fill's hand
+/// (`region::require_fill_bounds_face`), under words for another cause.
 ///
 /// `None` where a loop's signed area reads neither way (exactly zero,
 /// or poisoned): it has no orientation. Whether such loops bound a

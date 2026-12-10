@@ -66,7 +66,7 @@
 
 use geom::Surface;
 use geom_brep::OutwardNormal;
-use geom_core::{Band, Bounds, Decide, OrthonormalizeError, Point3, Real, Size, Vec3};
+use geom_core::{Band, Bounds, Decide, Margin, OrthonormalizeError, Point3, Sign, Size, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, ShellKey, VertexKey};
 
 use super::admit::{CornerFaces, CornerLinks};
@@ -74,7 +74,10 @@ use super::arms::corner_chart;
 use super::battery::{BlendRequest, ball_side, run_battery, sided};
 use super::chain::Link;
 use super::surgery::{CORNER_SUPPORT_NOT_PLANAR, disagrees, unbuilt_geometry};
-use super::{BlendError, BlendKind, BlendRefusal};
+use super::{
+    BlendDecision, BlendError, BlendKind, BlendRefusal, BlendSite, BlendSizeRefusal,
+    ClassifiedMargin, classify_reported,
+};
 use geom_core::Tol;
 
 /// A blended body — the one result type both verbs return: the
@@ -137,7 +140,9 @@ impl<T: topo::AtRestPolicy> Blended<T> {
 /// verb-neutral — around: [`BlendError::Band`] when the committed
 /// tolerance admits no ambiguity band;
 /// [`BlendError::Size`] when `radius` is no size (zero, negative, NaN
-/// or unbounded at every point); any refusal the battery produces;
+/// or unbounded at every point) or a size the band decides zero, and
+/// [`BlendError::Escalated`] when the band cannot sign it
+/// ([`BlendDecision::Size`]); any refusal the battery produces;
 /// [`BlendError::RepeatedEdge`] when the request names one edge
 /// twice; [`BlendError::UnsupportedChain`], [`BlendError::UnbuiltEnd`],
 /// [`BlendError::ObliqueMixedCorner`] or
@@ -176,7 +181,7 @@ fn fillet_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
 ) -> Result<Filleted<T>, BlendError> {
     let operand = body;
     let (body, band) = operand_gate::<T>(operand, tol)?;
-    let size = request_size(radius)?;
+    let size = request_size(radius, band)?;
     repeated_edge_gate(edges)?;
 
     // ---- The ordering contract: verdict first, unchanged. ----
@@ -217,18 +222,32 @@ fn repeated_edge_gate(edges: &[EdgeKey]) -> Result<(), BlendError> {
 }
 
 /// **Both doors' size**: the request's number minted once, through the
-/// one mint as given ([`Size::given`]), before anything is metered; a
-/// number that is no size refuses [`BlendError::Size`]. Why a size the
-/// caller handed in is screened at the door rather than measured is the
-/// variant's own doc.
-///
-/// The mint decides nothing on a band: it refuses a size that is not
-/// positive AT ALL, and says nothing about a positive size below the
-/// band's zero (`work/verdict/blend-size-gate-unmetered-under-epsilon.md`
-/// owns that). At an enclosure scalar a size whose bracket straddles
-/// zero is a size, and the battery's predicates read it on the band.
-fn request_size<T: Real>(size: T) -> Result<Size<T>, BlendError> {
-    Size::given(size).map_err(|refusal| BlendError::Size { refusal })
+/// one mint as given ([`Size::given`]), then decided positive on the
+/// band (`fillet3_size`, [`BlendDecision::Size`]), before anything else
+/// is metered. A number that is no size refuses
+/// [`BlendError::Size`] with [`BlendSizeRefusal::Size`]; a size the band
+/// decides zero refuses it with [`BlendSizeRefusal::Band`], carrying the
+/// reading and the band it was judged by; a size the band cannot sign,
+/// in band or (at an enclosure scalar) straddling zero, escalates
+/// [`BlendError::Escalated`] over the chain. Every predicate after this
+/// one reads a size the band certifies positive.
+fn request_size<T: Decide>(size: T, band: Band) -> Result<Size<T>, BlendError> {
+    let refused = |refusal| BlendError::Size { refusal };
+    let size = Size::given(size).map_err(|r| refused(BlendSizeRefusal::Size(r)))?;
+    let decision = BlendDecision::Size;
+    let decided = classify_reported(BlendSite::Chain, decision, Margin::of(size.get()), band)?;
+    match decided.sign {
+        Sign::Positive => Ok(size),
+        Sign::Zero => Err(refused(BlendSizeRefusal::Band(ClassifiedMargin::of(
+            decision.predicate(),
+            decided,
+            band,
+        )))),
+        Sign::Negative => unreachable!(
+            "fillet3_size decided a minted size negative: the mint admits only a size above \
+             zero somewhere"
+        ),
+    }
 }
 
 /// A vertex door's answer ([`Body::edges_of_vertex`],
@@ -390,7 +409,10 @@ pub(super) fn corner_frame_refused(
         geom_core::UnitVec3Error::Degenerate
         | geom_core::UnitVec3Error::NonFiniteLength
         | geom_core::UnitVec3Error::UnderflowedLength => {
-            BlendError::UnbuiltEnd(super::UnbuiltEnd::DependentNormals { vertex })
+            BlendError::UnbuiltEnd(super::UnbuiltEnd::DependentNormals {
+                vertex,
+                margin: None,
+            })
         }
     }
 }
@@ -442,7 +464,9 @@ pub type Chamfered<T> = Blended<T>;
 /// verb-neutral — around: [`BlendError::Band`] when the committed
 /// tolerance admits no ambiguity band;
 /// [`BlendError::Size`] when `distance` is no size (zero, negative,
-/// NaN or unbounded at every point); [`BlendError::RepeatedEdge`] when the request names one
+/// NaN or unbounded at every point) or a size the band decides zero,
+/// and [`BlendError::Escalated`] when the band cannot sign it
+/// ([`BlendDecision::Size`]); [`BlendError::RepeatedEdge`] when the request names one
 /// edge twice; [`BlendError::ChamferArmUnsupported`] when a requested
 /// edge's supports are neither both planes nor a cylinder meeting a
 /// plane in a circle about its axis, or the latter's arc lies in a
@@ -484,7 +508,7 @@ fn chamfer_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
 ) -> Result<Chamfered<T>, BlendError> {
     let operand = body;
     let (body, band) = operand_gate::<T>(operand, tol)?;
-    let size = request_size(distance)?;
+    let size = request_size(distance, band)?;
     repeated_edge_gate(edges)?;
 
     let request = BlendRequest {

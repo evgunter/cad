@@ -233,7 +233,9 @@ pub mod offset_nappe;
 pub(crate) mod offset_restate;
 pub mod offset_together;
 pub(crate) mod one_record;
-pub use one_record::{DihedralAcross, SmoothAcross};
+pub use one_record::{
+    ClassOffer, ClassReading, ClassUnheld, ClassUnread, DihedralAcross, SmoothAcross,
+};
 pub(crate) mod one_region;
 pub mod pcurves;
 pub mod pieces;
@@ -285,6 +287,7 @@ pub(crate) mod session_box;
 pub mod shell;
 pub(crate) mod side_reader;
 pub(crate) mod sphere_region;
+pub(crate) mod spiric_oval;
 pub(crate) mod spline_region;
 pub(crate) mod spline_trim;
 pub mod split;
@@ -395,11 +398,11 @@ pub mod test_support {
     /// ([`crate::wedge_reach::EdgeReach::bounds`]); the bare length leaves
     /// the crate only here, behind the test arms.
     #[must_use]
-    pub fn reach_below(
-        body: &Body<f64>,
+    pub fn reach_below<T: geom_core::Decide>(
+        body: &Body<T>,
         edge: crate::EdgeKey,
         band: geom_core::Band,
-    ) -> Option<geom_core::Lever<f64>> {
+    ) -> Option<geom_core::Lever<T>> {
         crate::edge_wedge_reach(body, edge, band).map(|reach| reach.below())
     }
 
@@ -1371,6 +1374,18 @@ pub mod test_support {
     /// kernel's own defect. Two refusals of one decision carry one key: a
     /// coincidence's key drops what its door read of the declaration, and
     /// a definite arm carries its decision's (D4 ¶1 (iv): one story).
+    ///
+    /// The defect flag reads the build ending's words for
+    /// [`geom_core::KERNEL_DEFECT_ENDING`] or
+    /// [`geom_core::KERNEL_OR_FILE_DEFECT_ENDING`] (both, as the agreement
+    /// row `finish::standing_tests::a_finding_stands_as_its_ending_reads`
+    /// reads them), not [`crate::BooleanError::refusal`]:
+    /// [`geom_core::ladder::Aborts`] holds a definite finding with its move
+    /// and a caller's invalid input beside the kernel's own defect, and the
+    /// harness asks only the last. The words are no second decision: a
+    /// finding's ending and its standing render one
+    /// [`geom_brep::recourse::End`], whose defect arm renders those
+    /// constants.
     pub fn offer_key(err: &crate::BooleanError) -> (String, bool) {
         use crate::{BooleanDecision, BooleanError, BooleanErrorKind, SphereQuestion};
         let decision = decision_key;
@@ -1402,9 +1417,9 @@ pub mod test_support {
             }
             other => format!("{:?}", other.kind()),
         };
-        let defect = err
-            .render(geom_brep::recourse::Reading::Build)
-            .contains(geom_core::KERNEL_DEFECT_ENDING)
+        let words = err.render(geom_brep::recourse::Reading::Build);
+        let defect = words.contains(geom_core::KERNEL_DEFECT_ENDING)
+            || words.contains(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
             || matches!(
                 err.kind(),
                 BooleanErrorKind::ClassificationInvariant | BooleanErrorKind::JoinDesync

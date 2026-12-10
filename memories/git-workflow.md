@@ -25,8 +25,8 @@ on what merging destroys.
 **Account identifiers stay off GitHub (Ev, #355):** no email addresses
 or personal identifiers in issues, PRs, comments, commits or committed
 files, except Ev's own — the account `evgunter` and the address
-`evgunter@gmail.com`, which signs every commit anyway and is the contact
-address nightly.yml publishes.
+`evgunter@gmail.com`, the contact address nightly.yml publishes. Agents
+commit under the session's default identity, not Ev's.
 **The rule itself now lives in CLAUDE.md** — this
 memory is read as relevance dictates and a publication rule cannot
 depend on an agent judging it relevant, so the two are stated together

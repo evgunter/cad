@@ -20,7 +20,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::RigidMotion;
-use geom_core::{ErrorTextReading, Point2, Point3};
+use geom_core::{ErrorTextReading, Point2, Point3, Sign};
 use profile::SketchPlane;
 use sweep::blend::{BlendDecision, BlendError, BlendSite, Convexity, UnbuiltEnd};
 use sweep::test_support::{block, pocket_die, prism, prism_on, realized};
@@ -226,8 +226,36 @@ fn two_cut_offs_on_one_rim_build_apart_and_refuse_crossing() {
                 }) if in_band => {
                     assert_eq!(edge, rim, "{verb:?} h − 2d = {dh:e}: the rim");
                 }
-                Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { edge })) if !in_band => {
+                Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, margin })) if !in_band => {
                     assert_eq!(edge, rim, "{verb:?} h − 2d = {dh:e}: the rim");
+                    let at = format!("{verb:?} h − 2d = {dh:e}");
+                    assert_eq!(margin.predicate, "fillet3_cut_off_feet", "{at}");
+                    let want = if dh < -eps {
+                        Sign::Negative
+                    } else {
+                        Sign::Zero
+                    };
+                    assert_eq!(margin.sign, want, "{at}: the sign the span decided");
+                    let span = margin
+                        .reading
+                        .diagnostic_f64_for_error_text()
+                        .value()
+                        .expect("a point reading at f64");
+                    assert!(
+                        (span - dh).abs() < eps / 10.0,
+                        "{at}: the margin is the feet's span h − 2d, got {span:e}"
+                    );
+                    let text = BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, margin })
+                        .render(geom_brep::recourse::Reading::Build);
+                    // Under the floor ε a run admits, the tolerance is
+                    // named as out of reach rather than offered.
+                    let offers = text.contains("if this separation of the feet is intended")
+                        || text.contains("no tolerance a run admits decides this separation");
+                    if dh > 0.0 {
+                        assert!(offers, "{at}: feet apart under ε are sized: {text}");
+                    } else if dh < 0.0 {
+                        assert!(!offers, "{at}: crossed feet keep no separation: {text}");
+                    }
                 }
                 other => panic!(
                     "{verb:?} h − 2d = {dh:e}: feet not definitely apart stop at plan (in band: \

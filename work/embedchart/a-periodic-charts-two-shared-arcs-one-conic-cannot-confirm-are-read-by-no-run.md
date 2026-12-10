@@ -1,9 +1,8 @@
 ---
 id: a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run
 kind: issue
-title: A corner of two shared arcs at a straight angle that one_conic cannot confirm is read on no periodic chart: the pencil's wall at its seam (f64), a wall and cap sharing two arcs of one ellipse at Interval (bracket frames), a cone's section arcs
-status: dispatched
-branch: embedchart/periodic-both-shared
+title: A torus's corner of two shared wall images at a straight angle is read by no run, and no graph separator parts two spiric runs (the fat corner bar); the cylinder's corner is read since periodic-both-shared, the cone's waits on EMBEDCONE
+status: open
 opened: 2026-12-03
 priority: P1
 cost: H
@@ -73,3 +72,47 @@ on this row. Its reading (`embedchart/plane-four-walls` at `fee65f4046`)
 presents the cap of `a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold`
 at `Interval`, but the pair still refuses while the wall's corner here is
 unread. Once this row lands, the two must be re-measured together.
+
+## 2026-12-07: the cylinder read, the torus and the cone left (`embedchart/periodic-both-shared`)
+
+Traced on main `84ff9bfa26` through the census door, with a stamp on every
+guard of `reading_in`'s both-shared arm
+(`embedchart/periodic-both-shared-measure`, dev profile at opt-level 1):
+
+- **Cylinder** (the pencil, the `Interval` wall): two `Ellipse` arcs, both
+  shared and read, lean undecided, tangents opposed, `one_conic` false.
+  **Only `runs_through` failed.**
+- **Torus** (the fat bar): two `Spiric` wall images, both read, lean
+  undecided. The `wall_image(s, e).is_none()` guard blocks them.
+- **Cone**: `reads_curve` is false on both focal arcs in all 50 stamps.
+
+**Landed:** a cylinder reads its corner of two shared conic arcs, the other
+under a turn (`cylinder_run`), as one run through the vertex, in
+`reading_in`'s both-shared arm and in `graph_read`'s `runs_on`.
+`curve_onward` already lifts the other edge by the turn that puts its end
+on the vertex. The two need not be one conic.
+
+What moved at the census door (before → after):
+
+| Witness | before | after |
+|---|---|---|
+| pencil | 8 / 32 f64 and 6 / 20 Interval refused | every ask `Embedded`, now in five poses (56 f64, 38 Interval) |
+| wall + cap | 8 Interval refused (cap and wall stuck) | 8 Interval refused (cap stuck at its four walls, wall read) |
+| wall + cap with `embedchart/plane-four-walls` merged over the lane | — | 10 / 10 poses hold at `Interval`, 18 / 18 `Embedded` at the door |
+
+Unchanged: the fat bar (68 refused), `a_split_cone_refuses_on_a_pair_holding_its_wall`,
+`reach_cone_split` and `a_cone_apex_meets_a_vertex` (297 E, 54 R, 2
+`Crosses`, before and after).
+
+**Left on this row: the torus.** A probe that also lifted the torus guard
+(`walls_run`) presents the torus side (`Torus:Curve`). `graphs_of` then
+offers the pair no separator (`sep=[]`), so 8 asks split to the depth
+floor instead of refusing at once, and none turns. Reading it needs a graph
+over two shared spiric runs, which is EMBEDSMOOTH's separator ground (noted
+on `work/embedsmooth/log.md`). The cone waits on
+`work/embedcone/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`
+(note there).
+
+## Released (2026-12-08, PR 8747)
+
+The cylinder half landed in PR 8747 (`cylinder_run`, dual review). The torus residue above stays open, and needs a graph separator over two spiric runs (EMBEDSMOOTH's ground).

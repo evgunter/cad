@@ -43,3 +43,17 @@ that records them, or the hand-built fixture is finished with the
 records of its pinch (`Built::recording`). It is one of the class the
 gate row counts as "hand-built fixtures that touch themselves, finished
 bare" (`the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`).
+
+## 2026-12-07 — the fixture holds its records; the census on the split's above side waits on a design row (`heldrecords/split-records`)
+
+`figure_eight_plate` is finished holding the three records of its pinch
+(`Built::recording`, the two vertex pairs and the edge pair along
+`(0, 0, z)`). The split's side `x + y ≤ 0` keeps the plate's cells and
+all three records and passes the census on them at every ε. The side
+`x + y ≥ 0` holds the split's copies: its two vertex records carry, but
+the edge–edge record has no image on the two copied edges, because the
+split's lineage states no fate for an in-plane edge it copies onto the
+other side. That fate is the open `design: true` row
+`work/cleavetail/the-split-keeps-an-in-plane-edge-it-doubles-at-a-dead-key.md`
+(evidence added there). Pinned red at every ε:
+`the_census_passes_on_each_split_sides_records`. The row stays open on it.

@@ -37,7 +37,10 @@
 //!   numerical luck. That holds for a side traversed an odd number of
 //!   times; an even one (a slit) separates nothing, and loops with no
 //!   odd side bound no region and refuse
-//!   ([`TessellateError::BoundaryBoundsNoRegion`]).
+//!   ([`TessellateError::BoundaryBoundsNoRegion`]). The fill bounds the
+//!   face only where its chorded loops nest as its loops do; where a
+//!   ring's polygon lands outside the polygon it is nested in, the face
+//!   refuses ([`TessellateError::ChordedLoopsDoNotBoundFace`]).
 //! * A degenerate needle may still be kept (a zero-area sliver inside
 //!   the region) or dropped (outside it), but never emitted on the
 //!   outside — which is the defect that leaks meshes.
@@ -209,9 +212,10 @@ use spade::{
 use topo::{Body, EdgeKey, FaceKey, LoopKey};
 
 use crate::boundary::loop_edges;
-use crate::region::{Crossings, classify_faces, edge_key};
+use crate::region::{Sides, classify_faces, edge_key};
 use crate::tessellate::{Patch, PatchVertex};
 use crate::types::TessellateError;
+use geom_brep::PolygonOrientation;
 
 /// Tessellates one planar face into outward-wound triangles. The
 /// chart frame comes from [`chart_frame`], not from the face's stored
@@ -463,7 +467,7 @@ fn triangulate_chart(
     // edges (an intervening vertex splits it), and the slit's two
     // traversals return the same edges twice — both handled by keying on
     // the sub-edges spade reports rather than on the segment endpoints.
-    let mut crossings: Crossings = HashMap::new();
+    let mut sides = Sides::default();
     let mut pinches = Pinches::of(&walk, fk);
     let mut base = 0;
     for hs in &handles {
@@ -476,21 +480,22 @@ fn triangulate_chart(
             // `try_add_constraint` reports the constraint edges joining
             // `a` and `b`, including pre-existing ones, and leaves the
             // triangulation untouched (returning empty) when the segment
-            // would cross an existing constraint — corrupt input
-            // geometry, kept a typed failure rather than a panic.
+            // would cross an existing constraint: two chorded loops
+            // crossing, which a valid body's loops reach where δ is
+            // coarse beside a curve, and which refuses typed.
             let realised = cdt.try_add_constraint(a, b);
             if realised.is_empty() {
                 return Err(TessellateError::Triangulation { face: fk });
             }
-            for e in realised {
+            for &e in &realised {
                 let e = cdt.directed_edge(e);
                 pinches.note_side(e, (a, entry(i)), (b, entry(i + 1)))?;
-                *crossings.entry(edge_key(e)).or_insert(0) += 1;
             }
+            sides.traverse(&cdt, (a, b), &realised);
         }
         base += hs.len();
     }
-    crate::region::require_a_region(fk, &crossings)?;
+    crate::region::require_a_region(fk, &sides)?;
 
     // Outer-loop orientation in the chart frame decides the flip.
     //
@@ -527,7 +532,7 @@ fn triangulate_chart(
     // carry any frame.
     let flip = shoelace2(&polygons[0]) < 0.0;
 
-    let inside = classify_faces(&cdt, &crossings);
+    let inside = classify_faces(&cdt, &sides);
 
     // WHAT MAKES #678's FAN INERT HERE: this lane's CDT holds the
     // boundary polygons' vertices and nothing else, so there is no
@@ -597,6 +602,18 @@ fn triangulate_chart(
         }
         triangles.push(if flip { [ids[0], ids[2], ids[1]] } else { ids });
     }
+    crate::region::require_fill_bounds_face(fk, &cdt, &sides, &inside).map_err(|e| {
+        // A ring wound with its outer loop breaks the hand check's premise
+        // rather than its chords: the chart lane's name for it
+        // (`trimmed::trim_orientation`), read by the same rule.
+        let of = |poly: &[[f64; 2]]| PolygonOrientation::of_signed_area(shoelace2(poly));
+        let outer = of(&polygons[0]);
+        if outer.is_some() && polygons[1..].iter().any(|ring| of(ring) == outer) {
+            TessellateError::TrimLoopOrientation { face: fk }
+        } else {
+            e
+        }
+    })?;
     Ok(triangles)
 }
 
@@ -831,6 +848,10 @@ pub(crate) fn shoelace2(poly: &[[f64; 2]]) -> f64 {
 #[cfg(test)]
 #[path = "planar_pinch_rows.rs"]
 mod pinch_rows;
+
+#[cfg(test)]
+#[path = "planar_fill_rows.rs"]
+mod fill_rows;
 
 #[cfg(test)]
 mod tests {

@@ -112,6 +112,7 @@ test_utils::f6_variants! {
         SelfTouchingTrimLoop,
         PinchWedge,
         BoundaryBoundsNoRegion,
+        ChordedLoopsDoNotBoundFace,
         Band,
         TrimLoopOrientation,
         FoldedTriangle,
@@ -268,6 +269,10 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
         (
             TessellateError::BoundaryBoundsNoRegion { face },
             vec!["no region", "odd number", "even-odd"],
+        ),
+        (
+            TessellateError::ChordedLoopsDoNotBoundFace { face },
+            vec!["chorded", "do not", "bound", "finer chordal tolerance"],
         ),
         (
             TessellateError::Band {
