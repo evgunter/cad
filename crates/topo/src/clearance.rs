@@ -5312,6 +5312,43 @@ fn parted_on_faces<T: Real>(
     apart_by_support((x, pair.a, &ha), (y, pair.b, &hb), c, band)
 }
 
+/// **A plane face's part's support along a direction**, `at` its
+/// value at a point: each piece's the meet of its quadrilaterals' hulls
+/// of values, read only where each certifies and they overlap; the
+/// part's the hull over its pieces; and where any piece's meet is not
+/// read, the hull of every corner ([`Hull::support`]).
+fn part_support(
+    pieces: &injective::PlanePart,
+    at: impl Fn(Point3<Interval>) -> Interval,
+) -> Interval {
+    let hull = |q: &[Point3<Interval>; 4]| {
+        q.iter()
+            .map(|&p| at(p))
+            .reduce(geom_core::SpanLocate::enclosure_hull)
+            .unwrap_or_else(|| unreachable!("a quadrilateral has four corners"))
+    };
+    let whole = || {
+        pieces
+            .iter()
+            .flatten()
+            .map(hull)
+            .reduce(geom_core::SpanLocate::enclosure_hull)
+            .unwrap_or_else(|| unreachable!("a part is never empty: Hull::part builds it"))
+    };
+    let met: Option<Vec<Interval>> = pieces
+        .iter()
+        .map(|quads| {
+            let hulls: Vec<Interval> = quads.iter().map(hull).collect();
+            if !hulls.iter().all(|h| h.is_certified()) {
+                return None;
+            }
+            hulls.into_iter().map(Some).reduce(|a, b| overlap(a?, b?))?
+        })
+        .collect();
+    met.and_then(|m| m.into_iter().reduce(geom_core::SpanLocate::enclosure_hull))
+        .unwrap_or_else(whole)
+}
+
 /// **Whether two faces' depths part them by more than `c`**: a gap
 /// between the two faces' depths about an axis, a centre or a core
 /// circle one of them proposes ([`depth_gap::gaps_in_depth`]: nested
@@ -5438,36 +5475,7 @@ impl Hull {
                 .map(|&p| at(p))
                 .reduce(geom_core::SpanLocate::enclosure_hull)
                 .unwrap_or_else(|| unreachable!("a net is never empty: Hull::net builds it")),
-            Self::Part(ref pieces) => {
-                let hull = |q: &[Point3<Interval>; 4]| {
-                    q.iter()
-                        .map(|&p| at(p))
-                        .reduce(geom_core::SpanLocate::enclosure_hull)
-                        .unwrap_or_else(|| unreachable!("a quadrilateral has four corners"))
-                };
-                let whole = || {
-                    pieces
-                        .iter()
-                        .flatten()
-                        .map(hull)
-                        .reduce(geom_core::SpanLocate::enclosure_hull)
-                        .unwrap_or_else(|| {
-                            unreachable!("a part is never empty: Hull::part builds it")
-                        })
-                };
-                let met: Option<Vec<Interval>> = pieces
-                    .iter()
-                    .map(|quads| {
-                        let hulls: Vec<Interval> = quads.iter().map(hull).collect();
-                        if !hulls.iter().all(|h| h.is_certified()) {
-                            return None;
-                        }
-                        hulls.into_iter().map(Some).reduce(|a, b| overlap(a?, b?))?
-                    })
-                    .collect();
-                met.and_then(|m| m.into_iter().reduce(geom_core::SpanLocate::enclosure_hull))
-                    .unwrap_or_else(whole)
-            }
+            Self::Part(ref pieces) => part_support(pieces, at),
             Self::Chart(ref cover) => {
                 let (lo, hi) = cover.range_along(n);
                 Interval::from_bounds(lo.lo(), hi.hi())
