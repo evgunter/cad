@@ -15005,7 +15005,8 @@ fn rates_on<const N: usize>(
         Axis::V => fy,
     };
     let boxed = axes.map(|axis| psi.rate(image, along(axis, (fx, fy))));
-    let Some(n) = psi.linear().filter(|_| c1_chart(p.surface)) else {
+    let rv_m = crate::rv_probe::MUTANT.load(std::sync::atomic::Ordering::Relaxed);
+    let Some(n) = psi.linear().filter(|_| c1_chart(p.surface) && rv_m != 1) else {
         return boxed;
     };
     let (xm, ym) = (geom::mid_param(x.0, x.1), geom::mid_param(y.0, y.1));
@@ -15018,7 +15019,20 @@ fn rates_on<const N: usize>(
             Axis::U => (fww, fxy),
             Axis::V => (fxy, fww),
         };
-        let centred = n.dot(along(axis, (mx, my))) + n.dot(dx) * sx + n.dot(dy) * sy;
+        let (sw, sc) = match axis {
+            Axis::U => (sx, sy),
+            Axis::V => (sy, sx),
+        };
+        let mid = n.dot(along(axis, (mx, my)));
+        let (tw, tc) = (n.dot(fww) * sw, n.dot(fxy) * sc);
+        let centred = match rv_m {
+            2 => mid + tw,
+            3 => mid + tc,
+            4 => mid,
+            5 => mid + tw * at(0.5) + tc * at(0.5),
+            6 => mid + n.dot(fxy) * sw + n.dot(fww) * sc,
+            _ => n.dot(along(axis, (mx, my))) + n.dot(dx) * sx + n.dot(dy) * sy,
+        };
         *read = meet(*read, centred);
     }
     out
@@ -50063,6 +50077,85 @@ mod margin_reach_rows {
             None,
             "a rim as wide as its distance from the line"
         );
+    }
+
+    /// RV PROBE ONLY: the unit's rows and two crossing cells on a cone,
+    /// under each form of `rates_on`'s centred rate.
+    #[test]
+    fn rv_report_rows_under_forms() {
+        use std::sync::atomic::Ordering::Relaxed;
+        const ALPHA: f64 = core::f64::consts::FRAC_PI_4;
+        const U0: f64 = 0.7;
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(pa([0.0; 3]), va([0.0, 0.0, 1.0]), va([1.0, 0.0, 0.0])),
+            half_angle: geom::HalfAngle::fixture(iv0(ALPHA)),
+        };
+        let plane = |delta: f64| {
+            let (s, c) = ALPHA.sin_cos();
+            let outward = [c * U0.cos(), c * U0.sin(), -s];
+            let across = [-U0.sin(), U0.cos(), 0.0];
+            let n = [0, 1, 2].map(|i| outward[i] * delta.cos() + across[i] * delta.sin());
+            Psi::Linear {
+                n: va(n),
+                q: pa([0.0; 3]),
+            }
+        };
+        let read = |psi: &Psi, x: (f64, f64), y: (f64, f64), side: Side| {
+            let p = Presented {
+                surface: &cone,
+                map: Map::Chart,
+                x,
+                y,
+                zero: Zero::Side(side, along(1)),
+                corner: false,
+                cache: Cache::default(),
+            };
+            (
+                signed(psi, None, &p, None, arm(1.0), band()),
+                side_on(psi, &p, side, band()),
+            )
+        };
+        let mut lines = Vec::new();
+        for (m, name) in [
+            (0u64, "fix"),
+            (1, "off"),
+            (2, "nocross"),
+            (3, "noown"),
+            (4, "midonly"),
+            (5, "halfspan"),
+            (6, "swapped"),
+        ] {
+            crate::rv_probe::MUTANT.store(m, Relaxed);
+            let misses = super::rates_on_rows::misses().len();
+            // the decides row's own reading
+            let decides = {
+                let psi = plane(2e-3);
+                let (x, y) = ((U0 + 0.015, U0 + 0.02), (0.5, 0.6));
+                let p = Presented {
+                    surface: &cone,
+                    map: Map::Chart,
+                    x,
+                    y,
+                    zero: Zero::None,
+                    corner: false,
+                    cache: Cache::default(),
+                };
+                let r = rate_on(&psi, &p, Axis::V, x, y);
+                r.is_certified() && (r.lo() > 0.0 || r.hi() < 0.0)
+            };
+            let psi = plane(0.3);
+            // The apex side (v = 0): the plane's second ruling at u0 + 0.824 inside the cell.
+            let apex_cross = read(&psi, (U0 + 0.70, U0 + 0.83), (0.0, 0.3), Side::YLo);
+            let apex_clear = read(&psi, (U0 + 0.2, U0 + 0.5), (0.0, 0.3), Side::YLo);
+            // The ruling's side (u = u0): the rate along u changes sign at u0 + 0.412.
+            let ruling_cross = read(&psi, (U0, U0 + 0.9), (0.74, 0.76), Side::XLo);
+            let ruling_clear = read(&psi, (U0, U0 + 0.3), (0.74, 0.76), Side::XLo);
+            lines.push(format!(
+                "RVROWS {name}: holds-row misses={misses} decides-row decides={decides} | apex cell with the crossing {apex_cross:?} control {apex_clear:?} | ruling cell with the crossing {ruling_cross:?} control {ruling_clear:?}"
+            ));
+        }
+        crate::rv_probe::MUTANT.store(0, Relaxed);
+        panic!("RV REPORT (expected red):\n{}", lines.join("\n"));
     }
 
     /// **A sine that changes sign over the rectangle decides nothing.** A

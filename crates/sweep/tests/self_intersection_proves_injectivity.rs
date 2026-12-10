@@ -12185,3 +12185,51 @@ fn a_thin_tube_whose_halves_share_both_seams_is_embedded() {
         );
     }
 }
+
+// ------------------------------- RV PROBE ONLY (embedcone/apex-planes-rv)
+
+/// RV: each of the unit's sweep pins, and the bracket pin, under each form
+/// of `rates_on`'s centred rate: whether it goes red.
+#[test]
+fn rv_report_pins_under_forms() {
+    let forms: [(u64, &str); 7] = [
+        (0, "fix"),
+        (1, "off"),
+        (2, "nocross"),
+        (3, "noown"),
+        (4, "midonly"),
+        (5, "halfspan"),
+        (6, "swapped"),
+    ];
+    let pins: [(&str, fn()); 4] = [
+        (
+            "embedded-pin",
+            a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_both_rulings,
+        ),
+        (
+            "thousandth-pin",
+            a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth,
+        ),
+        (
+            "crossing-pin",
+            two_slivers_cut_through_a_cones_apex_through_one_another_cross,
+        ),
+        (
+            "bracket-pin",
+            the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_placed,
+        ),
+    ];
+    let mut lines = Vec::new();
+    for (m, name) in forms {
+        topo::rv_probe::MUTANT.store(m, std::sync::atomic::Ordering::Relaxed);
+        let mut line = format!("RVPINS {name}:");
+        for (pin, run) in pins {
+            let red = std::panic::catch_unwind(run).is_err();
+            line += &format!(" {pin}={}", if red { "RED" } else { "green" });
+        }
+        println!("{line}");
+        lines.push(line);
+    }
+    topo::rv_probe::MUTANT.store(0, std::sync::atomic::Ordering::Relaxed);
+    panic!("RV REPORT (expected red):\n{}", lines.join("\n"));
+}

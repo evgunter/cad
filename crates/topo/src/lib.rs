@@ -182,6 +182,10 @@ pub(crate) mod fuse;
 pub mod geometry;
 pub(crate) mod glue;
 pub(crate) mod injective;
+/// RV PROBE ONLY (embedcone/apex-planes-rv): the form switch of `rates_on`.
+pub mod rv_probe {
+    pub static MUTANT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+}
 pub(crate) mod region;
 mod rim_wedge;
 pub(crate) mod ruled_region;
