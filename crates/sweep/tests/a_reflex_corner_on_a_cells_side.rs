@@ -494,7 +494,7 @@ fn the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex() {
     }
 }
 
-/// **The notched half donut is embedded at `f64`**, in four of the five
+/// **The notched half donut is embedded at `f64`**, in all five
 /// poses. The walk reaches a torus cell in the quadrant opposite the
 /// L's reflex corner, the face holding all of it and its edges at the
 /// corner running along no side of it; presented with that corner as
@@ -504,8 +504,10 @@ fn the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex() {
 /// is then refused on the torus and the bar's side.
 ///
 /// Mirrored, the grid's side lies `3.3e-16` past the corner's line
-/// `v = 0`, so the line is a rounding inside the cell and is not its
-/// side (`work/embedchart/a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner.md`).
+/// `v = 0`, so the line is a rounding inside the cell; the walk cuts the
+/// cell across that side at the corner's other line (`corner_cut`, a
+/// corner on a cell's side), so each half holds the corner at a corner
+/// (`work/embedchart/a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner.md`).
 /// At `Interval` every pose refuses on a plane and the torus: the
 /// meridian's end at the corner, a rounding wide, reads as reaching the
 /// cell, which is the clip-end row's shape
@@ -516,7 +518,7 @@ fn the_notched_half_donut_is_embedded_at_f64() {
         "the notched half donut",
         "f64",
         notched_ops::<f64>(),
-        |_, pose| (pose == "mirrored across a generic plane").then_some(PLANE_TORUS),
+        |_, _| None,
     );
     embedded_in_every_pose(
         "the notched half donut",

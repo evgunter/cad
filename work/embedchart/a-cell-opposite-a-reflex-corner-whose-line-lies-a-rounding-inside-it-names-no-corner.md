@@ -50,3 +50,14 @@ the touch's one-sided form was chosen to avoid
 line where it lies within the touch (the cell's side is then the line,
 and the one-sided reading holds), as `embedchart/grid-on-line`'s W does
 for a whole-turn window's start.
+
+## Moved by lane `embedsmooth/iso-mint` (2026-12-10)
+
+`corner_cut` (`crates/topo/src/injective.rs`) now cuts a cell at a
+reflex chart corner whose line on the cut axis is strictly inside the
+cell and whose other line is inside it or on its side up to
+`few_ulps`, so each half holds the corner at a corner. With that and
+`zero_of`'s corner beside a spline row, the witness's mirrored pose at
+`f64` reads `Embedded`; the row's pin is dropped
+(`the_notched_half_donut_is_embedded_at_f64`, all five poses). The
+`Interval` poses still refuse on the clip-end row.
