@@ -2,10 +2,11 @@
 id: a-loft-section-rims-in-band-pick-offers-a-tolerance
 kind: issue
 title: A loft's interior section rim read in band by the arc-rim pick refuses with a tolerance offer, where the decided-off reading refuses with its lever (D3)
-status: open
+status: dispatched
 opened: 2026-11-03
 priority: P2
 cost: E
+branch: pcert/loft-section-rim-lever
 ---
 
 Filed by PCERT unit E5 (`pcert/mint-picks-general-lane`), from its
