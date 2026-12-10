@@ -331,7 +331,7 @@ and along the edge as `Side(YLo)`. Examples:
   every cut refuses in the split before a body is built
   (`work/embedcone/an-interval-cut-through-a-cones-apex-refuses-its-sector-window.md`),
   and the pin holds that refusal.
-- `a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth`.
+- `a_cone_cut_a_thousandth_past_a_graze_holds_turned_and_mirrored_and_runs_its_distance_walk_out_of_depth_elsewhere`.
   The same two cones cut `1e-3` past the graze, sliver side, every
   pose. Mirrored is `Embedded`; every other pose refuses on the cone
   and its plane sharing an edge, at the departure arm. At `Interval`
@@ -454,3 +454,49 @@ directly (`cut_past_a_graze`, δ = 1e-6), now refuses Departure at the apex,
 between the cone and the plane, in every pose. That refusal is pinned by
 `a_cone_cut_a_millionth_past_a_graze_refuses_at_its_apex_short_of_the_pair_budget`.
 
+
+## Moved by the rate's axis (2026-12-10, embedcone/rate-axis)
+
+A straddling departure now names the axis across its zero side where
+halving it is bound to sign the rate (`injective::halving_across`,
+row `a-straddling-rate-names-the-axis-to-halve-under-a-bound-the-walk-keeps`).
+On main's tree with the gate harness (`embedcone/rate-axis-harness`,
+f64; before 48558073648, after 48569026704), refused asks before → after:
+
+| test | before | after |
+|---|---|---|
+| `a_plane_through_a_30_degree_cones_apex_cuts_its_closed_forms` | 2 | 0 |
+| `r1_other_half_angles` | 16 | 8 (edge 12 → 4; the 4 at the vertex stay) |
+| `r1_partial_windows` | 58 | 25 (edge Departure 34 → 2; Depth Cone/Plane 6 → 5; Depth Plane/Plane 18) |
+| `r1_apex_down` | 4 (edge) | 4 (Departure at the apex vertex) |
+| `r1_a_cone_on_a_cylinder` | 0 | 0 (39,235 → 34,558 splits) |
+
+No ask moved toward a refusal. The thousandth sliver, now in five poses,
+refuses in 6 of 10 (was 8, all at the shared edge's Departure): turned
+is `Embedded`; as built, out and non-dyadic refuse `Budget(Depth)` on
+the distance path between the cone and its plane (pinned:
+`a_cone_cut_a_thousandth_past_a_graze_holds_turned_and_mirrored_and_runs_its_distance_walk_out_of_depth_elsewhere`).
+
+**Not moved, traced to their exit** (run 48566202822, a trace tree that
+counts every `Unpresented::Local(None)` by its line over each ask):
+
+- **D** (`a_cone_apex_on_an_edge::an_edge_across…` and `…an_edge_along…`,
+  the 80° cone): verdicts unchanged. The `Local` exits are dominated by `present_chart_in`'s `sides_are_the_faces` check, then
+  `graph`'s (`graph_read` returning none) and `present_plane`'s: the
+  cone's cell beside the box edge is not presented, so no rate is read.
+- **E** (`r2_partial_cones`' Plane/Plane `Depth`): `present_plane`'s
+  three-edge sliver-triangle arm, at its `corner(...)` cap check (not
+  every vertex in the cell is the corner's or its cap's). Two planes;
+  no departure rate is read, so the rate's axis cannot reach it.
+
+**The thousandth sliver's new exit** (trace run 48576394791): each of the
+six `Budget(Depth)` legs is a cone cell `0.049` wide across its ruling, a
+few thousandths off the apex, against a plane cell beside the apex. Their
+enclosures touch (separation's lower end 0 to `10⁻¹³`), the support test
+does not part them, and the walk finds no `Near` piece, so it reads the
+pair by distance alone and halves it by metres along `v` to depth 40. The
+axis did not make the pair: the walk stops at its first refusal, which
+was the ruling's departure; signed beside the ruling now, it walks on to
+this pair. Filed as
+`a-cone-plane-cell-pair-touching-beside-the-apex-is-never-read-as-touching-and-halves-along-the-ruling-to-the-depth-floor`
+(EMBEDWALK's walk ground).

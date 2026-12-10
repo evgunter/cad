@@ -128,3 +128,11 @@ Pinned by `a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_refuses_turn
 `probe.yml`: before 48529327363, after 48529624042. The 100° and 170°
 sectors were not re-measured.
 
+
+## Not moved by the rate's axis (2026-12-10, embedcone/rate-axis)
+
+`a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_refuses_turned_at_the_pair_budget`
+reads the same verdicts and exactly the same split counts with a
+straddling departure naming its axis (gate harness on main's tree,
+before 48558073648, after 48569026704: door 206,652 splits, 2 refused,
+f64 and Interval; gate 103,465 f64 / 103,391 Interval, 1 refused).

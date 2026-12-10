@@ -205,3 +205,13 @@ reviewer's six findings (all MINOR/NOTE) were taken; the `(Some, Some)` case of
 `Refine::of` is noted on the parked rate row. Shape S of the census row moved to
 shape A's exit; the rate ground (parked) is next for A. EMBEDWALK's sector row
 and the thin-torus row hold evidence; their status is theirs.
+
+## 2026-12-10 — next unit: the rate ground, measured against the apex exits (EMBEDCONE orchestrator)
+
+One lane, one PR (batching): the straddling-rate ground with a bound on how far
+the walk follows a rate's axis, measured against shape A, the needle funnel
+and census shapes D and E; the non-dyadic sliver pose (P1, E) rides it. The
+bound is a cost-only choice (an axis never decides a verdict) and reversible,
+so it is measured by the lane rather than forked; the lane stops and reports if
+a bound turns out to need a choice the measurements do not settle. Review tier
+on return.
