@@ -2,11 +2,11 @@
 id: the-mitres-feet-distance-freezes-at-sym
 kind: issue
 title: A box mitre's overrun chord is not the zero form at Sym at any budget, so its turn rows are unproven at the door
-status: open
+status: review
 opened: 2026-10-10
 priority: P1
 cost: H
-branch: sym/mitre
+branch: sym/lowterms
 ---
 
 Found by INTENT stage 4 C+D (`carriers-compare-in-canonical-form`),

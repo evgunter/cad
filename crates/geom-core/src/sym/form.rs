@@ -917,7 +917,9 @@ impl Form {
             add_keys(&mut all, &more, 1);
             settle(up, all, cx)
         });
-        reduced.or_else(|| settle(num, keys, Cx { roots: None, ..cx }))
+        reduced
+            .filter(|f| within(cx.budget, f))
+            .or_else(|| settle(num, keys, Cx { roots: None, ..cx }))
     }
 
     /// The form with every `sqrt`/`abs` square the context knows

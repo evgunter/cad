@@ -236,13 +236,31 @@ fn atom(op: SymOp, arg: Form, sess: &mut Session) -> Form {
 
 /// `sqrt(c)` for a rational `c ≥ 0`: exact where the rational is a
 /// square, else `s · sqrt(f)` for the square-part split `c = s²·f`,
-/// with `sqrt(f)` a CONSTANT atom two spellings of `c` share.
+/// with `sqrt(f)` a CONSTANT atom two spellings of `c` share. A factor
+/// two in `f` is its own atom, `sqrt(2f') = sqrt(2)·sqrt(f')`: every
+/// `f64` literal is dyadic, so two constants that differ by a power of
+/// two — `16/17` against `17/16`, a monic denominator's scale against
+/// the literal's — meet as products of the same atoms, which the normal
+/// form then cancels (`sqrt(2K)/(sqrt(2)·sqrt(K))` is one).
 fn sqrt_rational(c: &Rat, sess: &mut Session) -> Option<Form> {
     if let Some(r) = c.sqrt_exact() {
         return Some(Form::poly(Poly::constant(r)));
     }
     let (s, f) = c.split_square()?;
-    let k = atom(SymOp::Sqrt, Form::poly(Poly::constant(f)), sess);
+    let two = Rat::new(2, 1, 0)?;
+    let (_, _, e) = f.parts();
+    let k = if e % 2 != 0 {
+        let odd = f.mul(&two.recip()?)?;
+        let root2 = atom(SymOp::Sqrt, Form::poly(Poly::constant(two)), sess);
+        if odd == Rat::one() {
+            root2
+        } else {
+            let rest = atom(SymOp::Sqrt, Form::poly(Poly::constant(odd)), sess);
+            root2.mul(&rest, sess.cx(true))?
+        }
+    } else {
+        atom(SymOp::Sqrt, Form::poly(Poly::constant(f)), sess)
+    };
     k.mul(&Form::poly(Poly::constant(s)), sess.cx(true))
 }
 
