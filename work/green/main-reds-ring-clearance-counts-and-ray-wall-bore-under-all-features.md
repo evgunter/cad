@@ -37,3 +37,30 @@ so it is not re-filed here.
 Next step: bisect each pin to the commit that moved it, then decide
 whether the pin is stale (re-baseline it and say what moved) or the
 change is wrong.
+
+## Greened (2026-12-10, `green/main-reds-12-10`)
+
+Read on nightly 48479865826 (main `4b00dc4`), jobs "suite under
+--all-features" and "k-lint (dev-probe)"; both rows were red there and
+on every nightly back to 2026-12-01.
+
+- **`r1_ring_clearance_decisions_per_carve` is re-blessed.** PR 7414
+  (`lathe/full-revolve-one-band`, merged 2026-11-26) sweeps a full
+  revolve's wall in one band, so the boss's wall is one cylinder face
+  and each circle one closed edge. The carve reads one clearance per
+  distinct support, so the wall's two halves' readings are one reading
+  now: `[0.9]`, `[0.4, 0.9]`, `[1 − √0.35]`, which is what main prints
+  (`[r1] rim …` lines in the job log). That PR re-baselined the
+  revolved-rim blend probes the default build runs; this row is
+  `probe`-gated and was missed. Counts, readings and the doc's
+  two-half story re-cut in
+  `crates/sweep/tests/review_ring_clearance_r1_probes.rs`.
+- **`the_bores_carrier_directions_…` is pinned red at every row**
+  (`test_utils::pinned_red::row` on "the bore decides
+  bool_germ_plane_normal at 1e-3"): the millimetre bore decides no
+  `bool_germ_plane_normal` at all, so the pin's levering claim is
+  vacuous there. The fix is filed on HONEJOIN, which holds the join
+  and the ray-wall twins' other row:
+  `work/honejoin/the-millimetre-bore-decides-no-germ-plane-normal.md`.
+- The third item (`a_closed_conic…::a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent`)
+  is not red on that nightly: no row by that name failed in either job.
