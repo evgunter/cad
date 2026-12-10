@@ -15103,7 +15103,7 @@ fn shared_part(a: Interval, b: Interval) -> Interval {
     if lo <= hi {
         Interval::from_bounds(lo, hi)
     } else {
-        Interval::from_bounds(f64::NAN, f64::NAN)
+        a
     }
 }
 
