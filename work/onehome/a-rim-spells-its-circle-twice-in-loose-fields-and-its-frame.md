@@ -2,7 +2,8 @@
 id: a-rim-spells-its-circle-twice-in-loose-fields-and-its-frame
 kind: issue
 title: A Rim spells its circle twice: public centre, axis, radius and seam beside the frame it holds
-status: dispatched
+status: review
+pr: 8873
 branch: onehome/one-spelling-chores
 opened: 2026-12-01
 priority: P2
