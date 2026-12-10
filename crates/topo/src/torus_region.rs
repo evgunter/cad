@@ -378,15 +378,9 @@ impl<T: Decide> Region<T> for TorusFaceRegion<T> {
             geom::Curve3::Circle(..) => {
                 circle_edge_hit(&edge.carrier, edge.turn.as_ref(), BOUNDARY, p, band)
             }
-            geom::Curve3::Spiric {
-                frame,
-                ring,
-                offset,
-            } => {
-                let oval = Oval {
-                    frame,
-                    ring,
-                    offset,
+            geom::Curve3::Spiric { .. } => {
+                let Some(oval) = Oval::of(&edge.carrier) else {
+                    unreachable!("a spiric carrier is an oval")
                 };
                 pieced_edge_hit(
                     &SpiricArc::new(oval, (edge.t0, edge.t1)),

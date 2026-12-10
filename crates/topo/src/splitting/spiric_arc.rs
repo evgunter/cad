@@ -21,8 +21,9 @@ use crate::geometry::SurfaceKey;
 use crate::splitting::pieced_arc::{PieceBall, PiecedArc};
 
 /// A spiric oval: [`geom::Curve3::Spiric`]'s data, named so that a
-/// [`SpiricArc`] can only be built from one. The one home of a spiric's
-/// data in topo: the ring lane's oval arc (`ring_path`) holds one too.
+/// [`SpiricArc`] can only be built from one. It is the oval built from a
+/// spiric carrier ([`Oval::of`]); the ring lane's oval arc (`ring_path`)
+/// holds one too.
 #[derive(Clone, Copy)]
 pub(crate) struct Oval<T: geom_core::Real> {
     /// The stored spiric's frame, carried.

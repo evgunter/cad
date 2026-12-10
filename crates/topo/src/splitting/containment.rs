@@ -1398,16 +1398,8 @@ pub(crate) fn carrier_loop<T: Decide>(
                 }
                 // A line: its segment is its two end vertices'.
                 geom::Curve3::Line(_) => LoopEdge::Chord,
-                geom::Curve3::Spiric {
-                    frame,
-                    ring,
-                    offset,
-                } => LoopEdge::Spiric(SpiricArc::new(
-                    Oval {
-                        frame,
-                        ring,
-                        offset,
-                    },
+                geom::Curve3::Spiric { .. } => LoopEdge::Spiric(SpiricArc::new(
+                    Oval::of(curve.carrier()).ok_or_else(corrupt)?,
                     curve.params(),
                 )),
                 // A certified edge's span is forward, between point
