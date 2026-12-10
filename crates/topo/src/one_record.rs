@@ -516,7 +516,7 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
                     Ok(bound) => bound,
                     Err(why) => return unread(EntityId::Face(f), why),
                 };
-                worst.read("class_description_over_region", EntityId::Face(f), bound);
+                worst.read_as("class_description_over_region", EntityId::Face(f), bound);
                 None
             }
             _ => {
@@ -538,13 +538,13 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
                     )
                 });
                 let cell = EntityId::Vertex(v);
-                worst.read(
+                worst.read_as(
                     "class_cell_on_record",
                     cell,
                     geom_brep::implicit_residual(kept, point),
                 );
                 if let Some((o, n, c)) = description {
-                    worst.read("class_description_on_record", cell, (point - o).dot(n) + c);
+                    worst.read_as("class_description_on_record", cell, (point - o).dot(n) + c);
                 }
             }
         }
@@ -560,7 +560,7 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
                         curve.carrier().eval(curve.sample_param(i)),
                     );
                     size = size.max(residual.abs());
-                    worst.read("class_cell_on_record", cell, residual);
+                    worst.read_as("class_cell_on_record", cell, residual);
                 }
                 match T::edge_within_band(
                     &curve.carrier().value_view(),
@@ -592,7 +592,7 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
             {
                 let (t0, t1) = curve.params();
                 for p in [t0, t1].map(|t| curve.carrier().eval(t)) {
-                    worst.read("class_description_on_record", cell, (p - o).dot(n) + c);
+                    worst.read_as("class_description_on_record", cell, (p - o).dot(n) + c);
                 }
                 continue;
             }
@@ -603,7 +603,7 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
             };
             let (lo, hi) = cover.range_along(n);
             let at = c - (o - geom_core::Point3::origin()).dot(n);
-            worst.read(
+            worst.read_as(
                 "class_description_on_record",
                 cell,
                 affine_sup(lo + at, hi + at),
@@ -628,7 +628,7 @@ impl<T: Decide> Worst<T> {
     }
 
     /// Decides `margin` as `name` at the band, keeping it unless Zero.
-    fn read(&mut self, name: &'static str, cell: EntityId, margin: T) {
+    fn read_as(&mut self, name: &'static str, cell: EntityId, margin: T) {
         let reading = match geom_core::k_stats::decide_reported(
             name,
             geom_core::Margin::of(margin),
