@@ -171,3 +171,17 @@ The gate is green. A dual Opus review is running, with B adversarial. It also as
 - the bar and the donut return to their main pins.
 
 Nothing regresses. Waiting on designer 2.
+
+## 2026-12-10: side-cut fork reconciled: the thin cut-line gate (designer 2)
+
+Designer 2 proposes making a corner cut only where the cut line's own enclosure is thin (`line_on_side`, within `few_ulps`), and halving at the midpoint otherwise. `corner_cut`'s doc already claims this. Measured on the branch:
+- the box face at Interval: Embedded;
+- bar `T∪P` and `T−P` at f64, five poses: Embedded;
+- the donut at f64: Embedded;
+- the C-prism: holds.
+
+The cause: the Interval cut line is 1.6e-14 wide against a touch of 6.7e-15. The lane's earlier attempt gated the side's line, not the cut line.
+
+Both designers agree that where the walk cuts cannot touch soundness, because the halves tile the cell. The choice was therefore reach against code size, and designer 2's option wins on both: designer 1's narrower side cut keeps the C-prism but loses the two f64 gains. Both designers find option 2 (an open-side point zero mid-side) unsound.
+
+Not Ev's call: the gate enforces text already in place and changes no ratified clause. Sent to the iso-mint lane to build, keeping designer 1's option as the fallback. Dual review follows.
