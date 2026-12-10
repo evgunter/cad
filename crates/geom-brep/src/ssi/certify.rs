@@ -830,6 +830,7 @@ fn limb_verdict(
                 limb,
                 margin,
                 residual: definite(),
+                rectangle: false,
             });
             Err(SsiError::CertificateLimb { limb, margin })
         }
@@ -839,6 +840,7 @@ fn limb_verdict(
                     limb,
                     margin: cause.margin,
                     residual: RefusedResidual::InBand,
+                    rectangle: false,
                 });
             }
             Err(SsiError::CertificateEscalated { limb, cause })
@@ -1262,22 +1264,19 @@ pub(crate) fn chart_domain_limb<T: Decide + Bounds + CertifiedEnclosure>(
         (at_up(arm_u.get().hi()) * at_up(over_u) + at_up(arm_v.get().hi()) * at_up(over_v)).hi();
     let decided = decide_reported("ssi_chart_domain", Margin::<T>::bound(reach), band);
     if locatable(&decided) {
-        // The pieces come in parameter order; abutting ones are one span.
         let held = |past: f64, over: f64| past > 0.0 && over > 0.0;
-        let mut runs: Vec<RefusedSpan> = Vec::new();
-        for e in escaped
-            .iter()
-            .filter(|e| held(e.past.0, over_u) || held(e.past.1, over_v))
-        {
-            let (lo, hi) = (e.lo.max(span.0), e.hi.min(span.1));
-            match runs.last_mut() {
-                Some(run) if lo <= run.hi => run.hi = run.hi.max(hi),
-                _ => runs.push(RefusedSpan { lo, hi }),
-            }
-        }
-        at.spans.extend(runs);
+        at.spans.extend(
+            escaped
+                .iter()
+                .filter(|e| held(e.past.0, over_u) || held(e.past.1, over_v))
+                .map(|e| RefusedSpan { lo: e.lo, hi: e.hi }),
+        );
     }
-    limb_verdict(arm.sup_limb, decided, || RefusedResidual::Over(reach), at)?;
+    limb_verdict(arm.sup_limb, decided, || RefusedResidual::Over(reach), at).inspect_err(|_| {
+        if let Some(refusal) = at.refusal.as_mut() {
+            refusal.rectangle = true;
+        }
+    })?;
     Ok(reach)
 }
 
@@ -2567,6 +2566,9 @@ pub(crate) struct LimbRefusal {
     pub(crate) margin: geom_core::MarginDiag,
     /// What refinement drives down.
     pub(crate) residual: RefusedResidual,
+    /// Whether it is limb 2's hold of the image to its chart's knot
+    /// rectangle ([`chart_domain_limb`]) rather than a bound on a residual.
+    pub(crate) rectangle: bool,
 }
 
 impl LimbRefusal {
@@ -4458,8 +4460,8 @@ mod tests {
     /// refusal on the pieces that escape**: on the flat unit patch, the
     /// quadratic image from `(0.2, 0.5)` to `(0.8, 0.5)` about the control
     /// point `(0.5, −0.5000002)` dips 1e-7 m past `v = 0` around `t = ½`.
-    /// The refusal names one run of abutting pieces, over the dip and off
-    /// the image's clear ends, so refinement halves there. Red against a
+    /// The refusal names the pieces over the dip and none off it, so
+    /// refinement halves there. Red against a
     /// refusal that records no span, which stops refinement at the first
     /// fit.
     #[test]
@@ -4509,12 +4511,15 @@ mod tests {
             matches!(err, SsiError::CertificateLimb { .. }),
             "past the band: {err:?}"
         );
-        let [run] = at.spans.as_slice() else {
-            panic!("one run over the dip: {:?}", at.spans);
-        };
         assert!(
-            0.4 < run.lo && run.lo < 0.5 && 0.5 < run.hi && run.hi < 0.6,
-            "the run covers the dip and not the clear ends: {run:?}"
+            at.spans.iter().any(|r| r.lo <= 0.5 && 0.5 <= r.hi),
+            "the dip is located: {:?}",
+            at.spans
+        );
+        assert!(
+            at.spans.iter().all(|r| 0.4 < r.lo && r.hi < 0.6),
+            "and nothing off it: {:?}",
+            at.spans
         );
     }
 
@@ -4626,34 +4631,45 @@ mod tests {
     /// **An escape through a closed channel is not held and locates
     /// nothing; beside an escape through an open one, the refusal is
     /// located on the open one alone**: on a tube closed in `u`, a
-    /// polyline image leaves `u = 1` by 0.1 around `t = ¼` and `v = 0` by
-    /// 0.1 around `t = ¾`, and its refusal names one run, around `¾`. The
+    /// polyline image leaves `u = 1` by 1e-7 around `t = ¼` and `v = 0` by
+    /// 1e-7 around `t = ¾`, and its refusal names pieces around `¾` alone. The
     /// same image with its `v` dip lifted inside leaves through the seam
     /// alone: no refusal and no span. On the flat patch, open in `u`,
     /// that escape refuses and is located.
     ///
-    /// Red against: a run recorded for every escaping piece whatever its
-    /// channel (two runs), and a seam escape that refuses.
+    /// Red against: a span recorded for every escaping piece whatever its
+    /// channel, and a seam escape that refuses.
     #[test]
     #[allow(clippy::panic)]
     fn a_seam_escape_is_not_located_and_an_open_one_beside_it_is() {
         use super::SsiError;
         let tube = tube_closed_in_u();
-        let both = polyline_image(&[(0.9, 0.5), (1.1, 0.5), (0.5, 0.5), (0.5, -0.1), (0.5, 0.5)]);
+        let both = polyline_image(&[
+            (0.9, 0.5),
+            (1.000_000_1, 0.5),
+            (0.5, 0.5),
+            (0.5, -1e-7),
+            (0.5, 0.5),
+        ]);
         let (read, at) = hold_to_rectangle(&both, (0.0, 1.0), &tube);
         assert!(
             matches!(read, Err(SsiError::CertificateLimb { .. })),
             "the open channel's escape refuses: {read:?}"
         );
         assert!(at.refusal.is_some(), "the refusal is recorded");
-        let [run] = at.spans.as_slice() else {
-            panic!("one run, on the open channel's escape: {:?}", at.spans);
-        };
         assert!(
-            0.69 < run.lo && run.lo < 0.75 && 0.75 < run.hi && run.hi < 0.81,
-            "the run covers the v dip alone: {run:?}"
+            at.spans.iter().any(|r| r.lo <= 0.75 && 0.75 <= r.hi)
+                && at.spans.iter().all(|r| 0.69 < r.lo && r.hi < 0.81),
+            "the spans cover the v dip alone: {:?}",
+            at.spans
         );
-        let seam = polyline_image(&[(0.9, 0.5), (1.1, 0.5), (0.5, 0.5), (0.5, 0.1), (0.5, 0.5)]);
+        let seam = polyline_image(&[
+            (0.9, 0.5),
+            (1.000_000_1, 0.5),
+            (0.5, 0.5),
+            (0.5, 0.1),
+            (0.5, 0.5),
+        ]);
         let (read, at) = hold_to_rectangle(&seam, (0.0, 1.0), &tube);
         assert!(
             matches!(read, Ok(reach) if reach == 0.0),
@@ -4665,12 +4681,11 @@ mod tests {
         );
         let (read, at) = hold_to_rectangle(&seam, (0.0, 1.0), &flat_unit_patch());
         assert!(read.is_err(), "open in u, the escape refuses: {read:?}");
-        let [run] = at.spans.as_slice() else {
-            panic!("one run, on the u escape: {:?}", at.spans);
-        };
         assert!(
-            0.1 < run.lo && run.lo < 0.25 && 0.25 < run.hi && run.hi < 0.4,
-            "{run:?}"
+            at.spans.iter().any(|r| r.lo <= 0.25 && 0.25 <= r.hi)
+                && at.spans.iter().all(|r| 0.1 < r.lo && r.hi < 0.4),
+            "the spans cover the u escape alone: {:?}",
+            at.spans
         );
     }
 
@@ -4678,13 +4693,13 @@ mod tests {
     /// 1e-9 m on the band `(1e-10, 1e-8)` escalates at
     /// `ssi_chart_domain`, and the refusal carries its runs, so
     /// refinement halves there rather than returning the escalation at
-    /// the first fit. Two dips are two runs.
+    /// the first fit. Both dips are located, and nothing between them.
     ///
-    /// Red against: a refusal located only past the band, and runs merged
-    /// across a gap.
+    /// Red against: a refusal located only past the band, and a span
+    /// across the gap between the dips.
     #[test]
     #[allow(clippy::panic)]
-    fn an_escape_in_the_band_is_located_and_two_dips_are_two_runs() {
+    fn an_escape_in_the_band_is_located_on_both_dips() {
         use super::SsiError;
         let image = polyline_image(&[
             (0.5, 0.5),
@@ -4705,12 +4720,12 @@ mod tests {
             ),
             "{at:?}"
         );
-        let [a, b] = at.spans.as_slice() else {
-            panic!("two runs: {:?}", at.spans);
-        };
+        let covers = |t: f64| at.spans.iter().any(|r| r.lo <= t && t <= r.hi);
+        assert!(covers(0.25) && covers(0.75), "both dips: {:?}", at.spans);
         assert!(
-            a.lo < 0.25 && 0.25 < a.hi && a.hi < b.lo && b.lo < 0.75 && 0.75 < b.hi,
-            "{a:?} {b:?}"
+            !covers(0.5) && at.spans.iter().all(|r| r.hi <= 0.5 || 0.5 <= r.lo),
+            "nothing between them: {:?}",
+            at.spans
         );
     }
 
@@ -4720,24 +4735,24 @@ mod tests {
     /// lies `d` past `v = 0`, its image the carrier's own, held fixed
     /// while refinement halves the states, as a dip no density of
     /// samples moves. The hold's refusal is located, so refinement
-    /// halves once; the refused reach does not fall, so limb 3 is asked
-    /// and refuses the arc that leaves the rectangle and comes back
-    /// (`TubeNotOneArc`, measured: the hold's own refusal, which names
-    /// `ssi_chart_domain`, is not what refinement returns).
+    /// halves once; the refused reach does not fall, so limb 3 is asked,
+    /// and where it refuses, refinement returns the hold's own refusal,
+    /// its reach the dip (escalated at `ssi_chart_domain` in the band),
+    /// not limb 3's.
     ///
     /// Red against: refinement that certifies the dip once the hold's
-    /// refusal is located, or that halves a reach which does not fall
-    /// past a few rounds. Not against the hold alone: without it limb 3
-    /// refuses the dip all the same (measured).
+    /// refusal is located, that halves a reach which does not fall past a
+    /// few rounds, or that returns limb 3's refusal for a stalled hold
+    /// (`TubeNotOneArc`).
     #[test]
     #[allow(clippy::unwrap_used)]
     fn a_genuine_dip_past_the_rim_is_refused_through_refinement() {
-        use super::{Lane, Limbs, certify_located};
+        use super::{Lane, Limbs, SsiError, SsiLimb, certify_located};
         use crate::ssi::ChartedNurbs;
         use crate::ssi::march::MarchContext;
         use crate::ssi::march::tests::{FixedSpeedR3, unit_ctx};
         use geom::{NurbsCurve2, NurbsCurve3, Surface};
-        use geom_core::{Band, Point2, Point3, Vec3};
+        use geom_core::{Band, ErrorTextReading, MarginDiag, Point2, Point3, Vec3};
         let band = Band::new(1e-9, 1e-8).unwrap();
         let (wall, ..) = flat_unit_patch();
         let rho = 0.3_f64;
@@ -4792,9 +4807,20 @@ mod tests {
                     certify_located(&carrier, lane, 1.0, band, limbs).map(|_| ())
                 },
             );
+            let held = match &got {
+                Err(SsiError::CertificateEscalated { limb, cause }) => {
+                    *limb == SsiLimb::HullSupChart && cause.predicate == Some("ssi_chart_domain")
+                }
+                Err(SsiError::CertificateLimb { limb, margin }) => {
+                    let reach = MarginDiag::diagnostic_f64_for_error_text(*margin);
+                    *limb == SsiLimb::HullSupChart
+                        && matches!(reach, ErrorTextReading::Value(r) if r >= d && r < 1.01 * d)
+                }
+                _ => false,
+            };
             assert!(
-                got.is_err(),
-                "a dip of {d:e} m past the rim is refused: {got:?}"
+                held,
+                "a dip of {d:e} m past the rim is refused by the hold, its reach the dip: {got:?}"
             );
             assert!(
                 rounds <= 3,
