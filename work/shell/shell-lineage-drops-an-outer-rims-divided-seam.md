@@ -2,7 +2,8 @@
 id: shell-lineage-drops-an-outer-rims-divided-seam
 kind: issue
 title: Shelled::lineage states no fate for an outer rim's divided seam: its seam_pieces self row hides the seam from lineage::roots
-status: open
+status: dispatched
+branch: shell/seam-pieces-fate
 opened: 2026-10-13
 priority: P2
 cost: E
