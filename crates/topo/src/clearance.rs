@@ -6086,6 +6086,15 @@ pub fn embedded<
             unreachable!("the strict question has no upper bound")
         }
     };
+    if let Embedding::Crosses(c) = &verdict {
+        eprintln!(
+            "FMCROSS faces={:?} stations={:?} rv={:?} receipt={:?}",
+            c.faces,
+            c.stations,
+            crate::rv_probe::take(),
+            report.receipt
+        );
+    }
     EmbeddingReport {
         verdict,
         receipt: report.receipt,
