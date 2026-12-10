@@ -1506,6 +1506,8 @@ Ev said go.
 - 2026-11-22 — **Seam note from LATHE:** `lathe/shell-one-seam-pole` (stacked on PR 7414, the one-band full revolve) changes `crates/topo/src/shell.rs`: a full revolve's curved wall is now one face whose one seam ends at the pole as a wrap tip, which the open-face rim reader's "two branches whose seams meet at one pole" premise refuses (`work/lathe/shell-opens-a-wrapped-face-only-as-two-branches-meeting-at-a-pole.md`, on that branch). (LATHE orchestrator)
 - 2026-11-25 — Note from the CONTACTHOLD close (`docs/doc-ledger/contacthold-leaves-the-tracker.md`): 1 row moved here by `git mv`, ids unchanged, each with a dated Moved note: `the-shells-retired-seams-slits-and-apexes-map-to-every-outer-rim-face`. (tracker sweep)
 - 2026-11-25 — Also from the CONTACTHOLD close: its `the-shell-seam-piece-carry-has-no-fixture` was merged into `shell-lineage-drops-an-outer-rims-divided-seam` (same `Shelled::lineage` seam arm; that row now carries its body under `## Merged in`). (tracker sweep)
+
+- 2026-12-06 — (SPLICE orchestrator) **Claimed `the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding`** by `git mv` into `work/splice/`, id and body unchanged. It is the trigger SPLICE's P0 lily wall 8 row parks on, and the conditioning under two SPLICE ring-composite rows. SPLICE dispatches it as one unit with those, on `splice/torus-composite-about-the-core`. SHELL's rows that name it (`main-red-five-slow-rows-refuse-at-limb-2s-kernel-limit-since-5728`, `closed-form-limb-2-escalates-at-eps-1e-12-on-ordinary-geometry`) still resolve by id.
 - 2026-12-06 — **Cavity unit merged** (PR 8511, fix pass @29c2f47, read by the orchestrator against all 8 points; the `by_solid` loop near the rim lift was rightly kept, since its designation order picks each rim's lead face). Item closed, with the corrected premise. Seam note left on BYPIECE's log.
 - 2026-12-06 — **Picked up** (SHELL orchestrator, Ev in chat). Track `active`. Fable's usage is exhausted until 06:00 Pacific; Ev: "run everything on opus, including dual reviewers/designers". So every lane and review this sitting runs on Opus 5.5, and per `docs/SECOND-REVIEWER-PROTOCOL.md` rule 12 no draw is taken and no second-reviewer row is recorded for a unit reviewed during the outage.
   - The sitting's slate is the four P0/P1 rows, dispatched at once:
@@ -1515,3 +1517,163 @@ Ev said go.
     - `replace-face-trusts-route-pose-for-pairs-section-closed-refuses` (P1) → `shell/section-reads-route`. Tier **single FULL** (Opus 5.5): a D3 one-reading restructure of the offset door's section lane.
   - Where the lanes run: the P0 lane is a subagent in the orchestrator's container (its geom-core rebuilds want the machine); the three P1 lanes run in their own cloud sessions (cavity `session_01BJC3B5WgpKVyD2GU9ebF8z`, axial `session_01BJC3B2iqE2brbmE9FKvvYq`, section `session_01BJC3B1Ake4zv7rmV3nrP2t`), so four builds do not queue on one 4-vCPU mutex.
   - Ruled for the axial row's owed decision: the door refuses, typed, where the offset changes the body's global topology (a moved meeting locus entering another moved face's reach); building that topology is not this unit. A silent wrong body becomes a named refusal, which is the fail-loud convention, not a fork.
+- 2026-12-06 — **Section lane's forks ruled** (`shell/section-reads-route`). Premise check: `route_pose`'s cylinder×sphere arm already reads `CylinderSpherePose`; the blanket arms left are plane×{plane, cylinder, sphere, spline}, sphere×sphere and spline pairs; there is no C5 plane×plane door. The orchestrator approved the lane's leans as faithful elaborations of D3:
+  - a geom-brep `plane_plane_section` door that decides on the one two-plane pose reading;
+  - the offset lane reads `pair_section` except where its arm takes a ball lever, where it reads the same closed-form door over the edge's region (lever differs, method does not);
+  - a marched (`General`) component nearest the edge refuses typed from the reading;
+  - `route_pose`'s blanket arms become pose decisions, with every consumer checked.
+  The lane must also settle whether `derive_edge`'s pre-`read_ends` witness is wrong for every canonically placed line carrier, and fix it or file it.
+- 2026-12-06 — **Cavity unit up**: PR 8511 @6f145c6, gate ok green. The lane's premise correction: f64 never asks the cavity question (`CavityGate::WaitsOnTheEngineRows`), so the two scalars disagreed by asking against not asking. Review dispatched (single FULL, Opus 5.5, cloud session `session_01BJC3B3dn9pj9jvR1nT7sUn`) on the frozen head.
+- 2026-12-06 — **Section lane, PR 8527**: two lane bugs found by its own CI. Coaxial cone×cylinder now reads the door `route_pose` reads. Every line carrier is re-anchored at the old middle's foot, for parametrisation only. Ruled the IMPORTGATE coupling: `step-import`'s `analytic_pair` keyed its `served_pair` fallback on the lane's own `Unsupported`. Taking the lane's option (a), it now keys on a `SectionVerdict::Value(answer)` that wraps what the reading answered and the lane does not carry. The import routes on the reading's answer, and its behaviour changes only where the lane now carries a closed form itself. Seam note owed to IMPORTGATE's log at merge.
+- 2026-12-06 — **Cavity unit reviewed** (PR 8511 @6f145c6, single FULL, Opus 5.5): APPROVE-WITH-FIXES, no MAJOR. The reviewer ran four mutants of the gate (whole body, first solid only, last solid only, none) against the PR's rows and its own probes. The new own-piece row survived the last-solid-only mutant, and its red on the old gate depends on graft order; the fix pass adds the other order. Also taken: a stale doc line, the budget's per-solid doc, pinning the Interval half by shell count, and Q1 (a third hand-written "this solid's faces" partition goes, in favour of `Scope`). Fix pass sent to the implementer's session.
+- 2026-12-06 — **Axial unit up**: PR 8525 @db2284e, gate ok green. Measured first on main: the bug still stood. `meeting_lines_hold` reads every transversal axis-parallel plane pair's meeting line against every coaxial cylinder, sphere and torus chart in both poses and refuses `TogetherAxialMeetingLine` typed. Blind spots are filed at `offset-doors-read-no-global-topology-change-beyond-the-axial-caps-meeting-line` (P2). Review dispatched (single FULL, Opus 5.5, cloud session `session_01BJC3B2…` lane; reviewer in its own session) on the frozen head.
+- 2026-12-06 — **Axial unit reviewed** (PR 8525 @db2284e, single FULL, Opus 5.5): NOT-MERGEABLE-AS-IS. One MAJOR, demonstrated: `|ρ−R|−r` reads a torus's hole and the space beyond its tube as the same side, so a meeting line that crosses the whole tube in one offset still builds silently. Fixture: R 10, r 1, 30°, d 4. The refusal is also not monotone in d. Minors: the third-plane cut-away skip has no row (a never-skip mutant survives 239 rows) and is sound only for a convex section; the blind-spot list is incomplete; the clearance field's sign is false for a bore. Fix pass sent; the delta gets a focused re-review because of the MAJOR. The reviewer confirmed 8 of the lane's 12 local boolean reds are red on main at debug (inherited, other programs' ground).
+- 2026-12-06 — **P0 torus unit up**: PR 8531 @a29f61f, gate ok green. The item's anchor shape was not built. Instead each certified torus reader meets two readings coefficient-wise: the centre's and the tube's. b/w on the item's rows went from refusing to about 2.5 or less at 1e-12, and R 999, r 1 certifies at the default band. The torus closed forms of the within-band reader retire. Lily wall 8 clears limb 2 and stops later; that is filed on SPLICE as P0. Two nightly-only Interval 1e-12 rows now refuse earlier, on a cylinder pcurve's FidelityU, with the cause not traced; the reviewers are asked to trace it. Dual review dispatched: two Opus 5.5 reviewers in their own sessions, concurrently, on the frozen head, with identical briefs. Per the outage rule, there is no draw and no row.
+- 2026-12-06 — **Section unit up**: PR 8527 @3a81480, gate ok green. Review dispatched (single FULL, Opus 5.5, own session) on the frozen head. The lane reported a main red on another program's ground: `spiric_roundtrip`'s slow row refuses Pcurve `Unminted` on main. Filed on EXPORT as `a-spiric-rim-round-trip-refuses-pcurve-unminted-on-main`.
+- 2026-12-06 — **Axial fix pass** @75ebfca, gate green. The torus wall's region is read as {hole, tube, beyond}, the cut-away skip needs a support proof, and the clearance has one meaning across wall kinds. Six mutants were run, all red. The delta's focused re-review went back to the first reviewer's session, since its builds and probes are warm.
+- 2026-12-06 — **Axial unit merged** (PR 8525 @75ebfca, re-review APPROVE: every earlier finding closed, the probe sweeps never return to Ok after a refusal, the hunk map shows the restored file intact). Item closed. One NOTE is left: the support-proven cut leans on 'supports the operand ⇒ the moved plane bounds the offset' where the extreme is reached only at a vertex of two other faces. Untested, and conservative only where the cover is loose.
+- 2026-12-06 — **Torus R2 report in** (PR 8531 @a29f61f): APPROVE-WITH-FIXES, no MAJOR. The meet held exact Bernstein coefficients on every carrier probed. The cylinder FidelityU 're-pin' is no regression: the refusal sat behind the torus touch stall this PR removes, so the PR's causal story is wrong and the docs owe a correction. Nothing pins the centre half of the meet (a tube-only mutant survives). Q1: the tube association is now hand-written in five places. Waiting on R1 before the fix pass, which runs off both reports' adjudicated union.
+- 2026-12-06 — **P0 row was claimed by SPLICE** (its `4bf9a6ab`, on main only after SHELL's dispatch) and fixed by SPLICE's PR 8520 (merged 12:27Z, a per-span core pose). SHELL's PR 8531, a meet of the centre and tube readings, duplicated it. It is closed unmerged, its R1 review is interrupted, and its R2 findings and measurements are handed to SPLICE's open P2 `the-torus-composite-on-a-long-span-is-anchored-far-from-its-points`, which the meet appears to answer. The branch is kept. Lesson for this program's next pickup: run `work.py incoming` and re-read each row's directory at dispatch, not only at session start; the claim moved the file between the board read and the dispatch.
+- 2026-12-06 — **Section unit reviewed** (PR 8527 @3a81480, single FULL, Opus 5.5): APPROVE-WITH-FIXES, no MAJOR. Claims 2 and 3 held. Taken into the fix pass:
+  - the plane-plane row's fixture cannot catch an origin-foot placement;
+  - the gate's new plane×sphere and plane×cylinder arms are unpinned;
+  - neither parametrisation change (the line re-anchor, `derive_edge`'s span) is pinned by any row;
+  - one answer is spelled two ways (`ValueAnswer` duplicates `SectionVerdict`'s tangency, miss and refusal; the import routes each spelling differently): collapsed to one spelling, the unit's own defect class;
+  - cone×cone through an apex: `route_pose` serves what `pair_section` answers `Elsewhere`, and the lane refuses with `route`'s note as its reason.
+  The three kind→door spellings of the Elsewhere pairs are to be filed as a P1 row, not fixed here.
+- 2026-12-06 — **Section fix pass** @386fac1, gate green.
+  - The line re-anchor is removed as unobservable.
+  - The span hint reads the new carrier alone.
+  - One spelling per answer, with the import's `analytic_pair` rewritten to route on it.
+  - Cone×cone through an apex is now not served, typed: CIW's `germ_pose_gate` coaxial-cone row re-pinned.
+  - The Elsewhere hand list is filed as P1 `the-elsewhere-pairs-are-spelled-three-times`.
+  - The import routing logic is new since the review, so the same reviewer re-reviews the delta.
+
+## 2026-12-06 15:54Z — section re-review (PR 8527 at 386fac13)
+
+- The focused re-review confirms claims (a), (b), (c) and (e): the import mutants pin the Tangent hand-back and the parallel-plane arm, and the coaxial-cone re-pin is a narrowing.
+- MAJOR M-1, taken: the fix pass's end hint reads a whole turn on `param_near`'s tie, so about 9% of start/frame poses get span −2π (a reversed whole circle). It is not reachable end to end today, because imported and native carriers share the C5 frame. But the derived value is wrong and the row claims the case.
+- Sent back to the section lane: read a whole turn as a whole turn, add a pose-sweep row, and sweep the start in the span row. The reviewer approves once that lands.
+- 16:23Z: The section lane fixed M-1 at 204a8dc8 (quarter-point span walk, pose-sweep row, CI green). The reviewer has the delta for a focused check.
+
+## 2026-12-06 16:30Z — PR 8527 approved, merged
+
+- The focused re-check approved the quarter-point walk: 0 bad in 9,720 plans (six sweeps, both orientations), and both new rows go red under the old hint.
+- One NOTE is recorded in the row's Closed section: a heavily skewed old NURBS whole circle reads a zero span. It is unreachable, since analytic×analytic edges carry closed forms.
+- Seams were announced on IMPORTGATE's log (the `analytic_pair` rewrite) and CIW's (the `germ_pose_gate` re-pin).
+
+## 2026-12-06 17:56Z — PR 8527 merged; elsewhere-dispatch lane dispatched
+
+- PR 8527 merged at d49e02bf once its CI gate passed. Row `replace-face-trusts-route-pose-for-pairs-section-closed-refuses` is closed.
+- P1 `the-elsewhere-pairs-are-spelled-three-times` is dispatched to cloud lane `session_01BJC3B5QeBTeJirt9zKxTBi` on branch `shell/elsewhere-one-dispatch`. Tier: single FULL review.
+  - Checked at dispatch: no other program holds the row.
+  - SECTARMS is active on `pair_section.rs`; that seam is announced in the brief.
+  - The cone×cylinder split (SECTCONE P2 `route-pose-reads-oblique-cone-cylinder-on-its-closed-form`) comes back to me as a fork before it is built.
+- Main brought EMBEDCHART's second witness to the P2 `a-turned-lunes-shell-refuses-at-interval-on-its-offsets-axial-pole`: a shallow dome refuses `offset_axial_pole` at Interval as built. This is out of this sitting's P0/P1 scope.
+- 18:48Z: Ruled on the elsewhere lane's cone×cylinder fork: option **C**, as a separate unit. The value decides the coaxial pose and lists its two circles as `ClassCarrier::Closed`, as cylinder×sphere does.
+  - B as the value stands escalates `ruling_cut` on 90 import calls, and the offset lane refuses its General carriers.
+  - A leaves the boolean join with no coaxial germ frame (SECTCONE's scope).
+  - C keeps C5's decision unchanged.
+  - This PR keeps the two cone×cylinder bypasses, commented and pointing to the new P1 item that the lane files.
+
+## 2026-12-06 20:05Z — PR 8611 in review; the cone×cylinder unit dispatched
+
+- PR 8611 (`shell/elsewhere-one-dispatch`) is frozen at dad5d0ad with CI green.
+  - It adds `ClosedDoor`, which the gate, offset lane and import dispatch on.
+  - It keeps the cone×cylinder bypasses per the 18:48Z ruling and files P1 `the-section-value-decides-coaxial-cone-cylinder`.
+  - It adds no new test, and the review weighs that.
+- Single FULL review: `session_01BJC3B4zGDcurqVVdhT5ZZr`.
+- P1 `the-section-value-decides-coaxial-cone-cylinder` (option C) is dispatched to the same lane on `shell/cone-cylinder-coaxial`, stacked on 8611, to save the wait. The lane merges 8611's fix pass, then main.
+- 20:30Z: The PR 8611 review (single FULL) returned **APPROVE-WITH-FIXES**.
+  - (a), (b) and (d) hold: a 676-row main-vs-head route_pose differential in both orders and four levers shows only ConeTorusCoaxial rows differ.
+  - MINOR-1: the coaxial cone×torus gate move is non-monotone in tilt (safe direction) and extends SECTCONE's decided-twice item into the gate. Taken: disclose it, update the item, add a doc sentence, pin it.
+  - MINOR-2: three surviving mutants (B1 torus-first side, C1 anchor lever, C2 the move itself). Taken: the reviewer's rows plus an anchor-lever row.
+  - Also taken: `every_other_pair_is_read_elsewhere` asserts every door; the PR body's 9→8 attribution is corrected; `DoorReach::about` and route_pose's `extent` become one spelling, or the closure points at the C item; stale docs are fixed.
+  - Not taken: join.rs `conic_section_frame_at` stays filed on SECTCONE.
+  - The fix pass goes to the lane, which pauses the cone×cylinder unit.
+- 22:02Z: PR 8639 (`shell/cone-cylinder-coaxial`, option C, stacked on 8611) is frozen at 414785ed with CI green. Single FULL review: `session_01BJC3B4fEk6t38JQtAE6aFB`, reviewing the diff from dad5d0ad only.
+  - The lane's own admission call (the closed form's station reach, not the region's ball) is a named claim for the reviewer to falsify, because the join now gets Closed circles.
+  - Whether the Coincidence record is missing waits on the review.
+- 22:53Z: PR 8639's review returned **APPROVE-WITH-FIXES**, with no wrong end-to-end answer: 126/126 offset and import calls equal the deleted bypass, and the countersink booleans are bit-identical.
+  - MINOR-1: coaxial circles are admitted by station reach, not by the region, which is a second admission rule beside the siblings'. The reviewer confirmed the cause: the offset lane passes the OLD edge's ball.
+    - Ruling: the offset lane is at fault. A new SHELL P1 is filed for it, and its done-when returns the value to the sibling rule.
+    - This PR corrects the three contradicting texts and pins today's rule.
+  - MINOR-2: the Coincidence gap is recorded now if contained, otherwise filed P2.
+  - Also taken: a countersink end-to-end row against closed-form volumes (it must catch a dropped nappe), a re-pin of the apex row so it can go red, doc renames, and a check that the dev-profile cylinder×sphere red exists on main.
+- 23:2xZ: PR 8611 merged at 39374f32 with CI green. The lane is merging main into 8639 and doing its fix pass.
+## 2026-12-06 23:10Z — PR 8611 approved and merged
+
+- The focused re-check approved 3b06b55f. All three surviving mutants (B1, C1, C2) are now killed, every door is asserted by name, and the anchor lever has one spelling.
+- I fixed the PR body's leftover `{ which }` sentence.
+- Two re-check notes go to PR 8639's fix pass, which carries 8611's code:
+  - `at_the_farther_anchor`'s parameter is named `region`, so cover-kind-match's intersect.rs 5→4 fell without the site being cleared. Rename it `reach` so the gate counts it in closed_door.rs.
+  - The new farther-anchor row is named on SECTCONE's decided-twice item for whoever settles it.
+- 01:26Z: The PR 8639 focused re-check APPROVED 37eb329e. The deleted `at_the_farther_anchor` is equivalent, since `Surface::frame` is the same stored anchor, and the about-min mutant is red.
+  - One NOTE: the countersink row pins only c1, and an inverted frustum makes c2 matter (demonstrated). The lane adds that fixture before the merge, with the drop-c2 mutant run red. No further review is needed for one test fixture with a known mutant.
+
+## 2026-12-07 02:06Z — PR 8639 merged
+
+- The lane's last commit (98f7dd60) adds the downward-countersink row, red under drop-c2, plus a `debug_assert!` in `DoorReach::about`.
+- State commit:
+  - row `the-section-value-decides-coaxial-cone-cylinder` closed;
+  - SECTCONE's `route-pose-reads-oblique-cone-cylinder-on-its-closed-form` closed as settled, with a seam note on SECTCONE's log (SECTCONE is `ready`, no live lane);
+  - the deleted `at_the_farther_anchor` mention in the elsewhere row's Closed section corrected. The 23:10Z entry above still names it as of that time.
+- Remaining SHELL P1: `the-offset-lane-asks-the-section-value-over-the-old-edges-ball`, dispatched next.
+- 02:5xZ: PR 8639 merged with CI green.
+- 02:58Z: Ruling on the region fork for P1 `the-offset-lane-asks-the-section-value-over-the-old-edges-ball`: option (2), staged toward (1).
+  - What lands: the old ball inflated by |d|/sinθ at the edge middle, with a typed escalation guard near tangency (sinθ in band, or |d|κ/sin²θ not small); the sibling rule for the coaxial circles; the plane×cylinder bypass deleted, closing its P2.
+  - Measured: (a), (b) and a larger ball are indistinguishable on every suite row; only the two filed rows and one sub-check discriminate. One region serves all 11 pair kinds the lane reads.
+  - Condition: the PR must argue, and probe, that an under-sized region refuses and never answers wrongly. If it cannot, (1) lands first.
+  - The certified min-dihedral-sine reading (1) is filed as its own item: P2 if the argument holds, P1 if not.
+- 03:00Z: The lane stopped on the (2) condition. A region shorter than the consumed edge reads a slightly tilted degenerate pose as Zero, and serves a closed form past the band. Nothing in the lane checks the carrier against the surfaces, so the answer is silently wrong.
+  - This path exists on main today with the old ball.
+  - Ruling **(A)**: (2) plus a containment check after `read_ends` (the new edge's span cover must lie inside the region its section was read over, else a typed refusal), plus an unambiguous-pick rule.
+  - The PR states that it fixes a silent wrong answer on main, with a row red at main if one can be built.
+  - Drop path: argued per pair. Cylinder×cylinder is worked through or refused typed.
+  - The certified min-sine reading is P2 (hit rate, not soundness).
+- 06:35Z: PR 8677 (`shell/offset-lane-moved-region`) is frozen at 77e5ceed with CI green.
+  - It adds the inflated region, the dihedral and bend guards, containment (`MovedEdgeOffRegion`), the sibling rule for the coaxial circles, and the plane×cylinder bypass deletion. The certified least-sine reading is filed P2.
+  - The lane retracted its claim of a main-wrong-answer path (it could not build the row).
+  - It kept `nearest`'s decided argmin instead of the ruled ">1 candidate" refusal, because the d=5 countersink has both circles in the ball.
+  - Single FULL review: `session_01BJC3B29wJYnfNwziQKZU2X`. The under-sized-region soundness, the retraction and the argmin choice are named claims.
+- 08:40Z: PR 8677 review: **APPROVE-WITH-FIXES**, no MAJOR and no wrong answer. Containment carries soundness; the per-pair drop argument held, and the reviewer extended it to the bisector ellipses.
+  - Taken:
+    - MINOR-1: the containment call was unpinned (a delete-the-call mutant survived). The post-ends steps are factored into one fn, with a wiring row.
+    - MINOR-2/3: the bend guard only refuses right answers, and its ×2 claim is false for parallel cylinders. Ruling: drop the bend guard and keep the dihedral guard. Document the inflation as a hit-rate heuristic; containment carries soundness.
+    - S4: the refusal cause becomes a typed enum.
+    - The separating-cylinders row.
+    - S2: the region_reach computation is deduplicated.
+    - S1: `reads_region` is derived from the dispatch or documented.
+    - Docs and body fixes.
+    - The cylinder residual under-read is added to the P2 item.
+- 10:43Z: PR 8677's fix pass is at ce46426d (CI green).
+  - Added `end_derived`, with a wiring row that goes red under the drop-the-call mutant.
+  - Dropped the bend guard; the tangency row is re-pinned as served, and a φ=0 `TangentDihedral` row is added.
+  - Typed `MovedEdgeCause`; the separating-cylinders NoBranch row; `its_own_reach` deduplicated; `reads_region` kept as a documented census.
+  - The focused delta check went to the same reviewer.
+
+## 2026-12-07 11:0xZ — PR 8677 approved, merged
+
+- The focused re-check APPROVED ce46426d.
+  - Wiring: mutants A and B are red.
+  - Dropping the bend guard opens no wrong answer: probed to the separation and to tangency, with typed `NoBranch` or `Tangent` past them.
+  - S1 was kept as a documented census (NOTE: a per-kind-pair row against `NoRegion` would make it mechanical).
+- Closed `the-offset-lane-asks-the-section-value-over-the-old-edges-ball` and `the-offset-lane-reads-plane-cylinder-on-a-second-lever`.
+- With this merge, no SHELL P0/P1 row is open.
+
+## 2026-12-07 11:3xZ — sitting ends; SHELL handed back `ready`
+
+- PR 8677 merged with CI green. No SHELL P0/P1 row is open on main.
+- Merged this sitting: 8511 (cavity per solid), 8525 (axial meeting line), 8527 (the section lane reads the one section reading), 8611 (`ClosedDoor`: one dispatch for the Elsewhere pairs), 8639 (the value decides coaxial cone×cylinder), 8677 (the moved region plus containment). Closed unmerged: 8531 (the duplicated torus P0, handed to SPLICE).
+- Filed this sitting, still open, on SHELL:
+  - P2 `a-moved-edges-region-reads-the-dihedral-at-one-point` (hit rate);
+  - P2 `offset-doors-read-no-global-topology-change-beyond-the-axial-caps-meeting-line`, whose fixture note grew.
+- Filed elsewhere:
+  - EXPORT P2 `a-spiric-rim-round-trip-refuses-pcurve-unminted-on-main`;
+  - SECTCONE P2 `the-coaxial-cone-cylinder-pose-records-no-coincidence`;
+  - evidence on SECTCONE's germ-frame and decided-twice items, and on SPLICE's long-span row.
+- All reviews ran on Opus during the Fable outage, so there are no second-reviewer draws (protocol rule 12).
+- For the next orchestrator:
+  - EMBEDCHART's second witness on P2 `a-turned-lunes-shell-refuses-at-interval-on-its-offsets-axial-pole` (a shallow dome refuses `offset_axial_pole` as built).
+  - The 8677 NOTE: a per-kind-pair row asserting `reads_region` against `NoRegion` would make that census mechanical.
+- 2026-12-07 — (TESSLANE orchestrator, PR 8686) Filed `a-cap-moved-off-a-frustum-wedge-apex-escalates-at-the-moved-edges-region-read` (P2) on this slate: the sweep slow row `a_plane_moved_to_a_cone_apex::a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge` refuses its offset at the default ε on a tree carrying PR 8677 (`offset_moved_edge_in_region`, margin 1.8e-9 in the band), and was not red on the nightly before it. Read, not run on main.

@@ -4,7 +4,7 @@ save and load."""
 
 import unittest
 
-from pncad import Placed, Coord, Doc, Formula, Mate, MateValue, Node, PoseDef, RoleRead, evaluate, load, m
+from pncad import Placed, Coord, Doc, Formula, Mate, MateValue, Node, PoseDef, RoleRead, MateSense, evaluate, load, m
 
 from placing import plane_on
 
@@ -33,7 +33,7 @@ class DatumReviewTest(unittest.TestCase):
         self.assertIsNotNone(ev.value(image).body(), "the mirror across the datum builds")
         # The datum flush on the block's top: its `on` through its xy plane.
         top = plane_on(doc, body, (0.0, 0.0, 1.0), (0.0, 0.0, 1.0))
-        mate = Mate(RoleRead(frame, "xy"), top)
+        mate = Mate(RoleRead(frame, "xy"), top, sense=MateSense.Same)
         on = mate.on
         self.assertIsInstance(on, RoleRead)
         self.assertEqual(on.role, "xy")
@@ -59,7 +59,7 @@ class DatumReviewTest(unittest.TestCase):
         frame = doc.output(datum)
         copy = doc.place(body, doc.world)
         start = plane_on(doc, body, (0.0, 0.0, 0.0), (0.0, 0.0, 1.0))
-        doc.set_constraints(copy, Placed.of(doc, [Mate(start, RoleRead(frame, "xy"))], []))
+        doc.set_constraints(copy, Placed.of(doc, [Mate(start, RoleRead(frame, "xy"), sense=MateSense.Same)], []))
         [mate] = [c for _, c in doc.bundle(copy) if isinstance(c, Mate)]
         self.assertIsInstance(mate.to, RoleRead)
         self.assertEqual(mate.to.role, "xy")
@@ -73,7 +73,7 @@ class DatumReviewTest(unittest.TestCase):
         other = doc.insert(Node.datum(space))
         top = plane_on(doc, body, (0.0, 0.0, 1.0), (0.0, 0.0, 1.0))
         with self.assertRaises(Exception) as caught:
-            doc.set_constraints(datum, Placed.of(doc, [Mate(RoleRead(doc.output(other), "xy"), top)], []))
+            doc.set_constraints(datum, Placed.of(doc, [Mate(RoleRead(doc.output(other), "xy"), top, sense=MateSense.Same)], []))
         self.assertIn("not its datum's own frame", str(caught.exception))
         self.assertEqual(caught.exception.fault.variant, "mate_not_the_datums_own")
 

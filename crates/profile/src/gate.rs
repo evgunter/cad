@@ -216,8 +216,6 @@ gates! {
     PathLegLength => "path_leg_length", Sized(LEG_LENGTH_LEVER), "whether an authored leg has any length";
     /// A rectangle's width or height metered against zero.
     PathRectangleSide => "path_rectangle_side", Sized(COINCIDENCE_RECOURSE), "whether a rectangle's side is zero or negative";
-    /// An emitted segment told apart from a fillet's arrival carrier: its end's lateral miss from the arrival ray and its advance along it, or its end's and arc midpoint's radial misses from the arrival circle.
-    PathRunOutCarrier => "path_run_out_carrier", Sized(COINCIDENCE_RECOURSE), "whether an emitted segment lands on a fillet's arrival carrier";
     /// The lever arm the seam arrival's own turn and side gates are metered through.
     PathSeamArrivalLever => "path_seam_arrival_lever", Sized(COINCIDENCE_RECOURSE), "whether the seam arrival has a leg long enough to measure";
     /// The cosine of the seam arrival's turn, levered by its arm. Decided at the path door alone:

@@ -8,7 +8,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::fixture::{flip, head, len, plane};
+use crate::fixture::{head, len, plane};
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     CapEnd, ContentPin, DocEdit, DocRef, DocumentId, EntityKind, Operand, ProfileDoc, RecipeNodeId,
@@ -17,8 +17,8 @@ use editor_core::{
 use geom_core::Tol;
 
 /// A document carrying a mate round-trips through the persistence
-/// door bit for bit — a world read, a flip and a standoff among its
-/// poses.
+/// door bit for bit — a world read, an opposed sense and a standoff
+/// among its poses.
 #[test]
 fn a_mate_bearing_document_round_trips() {
     let doc_ref = DocRef {
@@ -67,7 +67,7 @@ fn a_mate_bearing_document_round_trips() {
     };
     let doc = crate::fixture::stand_again(doc, ids[0]);
     // The second's start cap rests half a unit off the first's: the
-    // first's plane slid along its own normal, flipped to face it.
+    // first's plane slid along its own normal, opposed.
     let a = plane(head(name(ids[0])));
     let standoff = Operand::Pose(Box::new(PoseDef::Slide {
         pose: RoleRead::plain(a.clone()),
@@ -77,7 +77,7 @@ fn a_mate_bearing_document_round_trips() {
     let doc = add(
         &doc,
         ids[1],
-        crate::fixture::mate(plane(head(name(ids[1]))), flip(standoff)),
+        crate::fixture::opposed(plane(head(name(ids[1]))), standoff),
     );
     let text = save(&doc, Tol::witness()).expect("saves");
     assert!(

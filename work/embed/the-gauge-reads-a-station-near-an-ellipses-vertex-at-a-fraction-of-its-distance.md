@@ -15,11 +15,15 @@ cost: M
 Found by EMBED's lane `embed/conic-run` (2026-12-05), measuring the
 unit `a-plane-face-on-a-conics-plane-keeps-a-run-of-one-rounding-from-the-conics-arcs`.
 
-That unit reads a station's distance from an ellipse
-(`geom_brep::extent::Gauge::distance_below`, kept with the mean
-circle's reading in `Locus::distance_below`) as
-`√(h² + σ²·(1 − g)²)`, `g` the ellipse's gauge and `σ` its least
-semi-axis. The bound is exact on the minor axis and on a circle, and
+That unit read a station's distance from an ellipse as the greater of
+the mean circle's reading and the ellipse's gauge,
+`√(h² + σ²·(1 − g)²)`, `g` the gauge and `σ` the least semi-axis. Since
+`embed/cover-gauge` (PR 8493) the gauge lives in the cover itself
+(`geom::cover::EllipseGauge`, read by `Cover::arc`'s and
+`Cover::arc_of`'s near distance from a point), so its looseness here now
+reaches every reader of an ellipse cover's near distance, not tier 3's
+run alone; `geom_brep::extent::Locus::distance_below` reads the pieces'
+covers and no longer joins a gauge of its own. The bound is exact on the minor axis and on a circle, and
 loose near the ends of the major axis, where the ellipse curves
 hardest: there `1 − g` shrinks with the distance along the major axis,
 while the true distance is set by the curvature.
@@ -40,8 +44,11 @@ while the true distance is set by the curvature.
 
 A tighter lower bound where the gauge is loose: each station read
 against the ellipse's pieces by their chords and bulges
-(`geom::cover::Cover::arc_of`'s reading, or near-run's `Chord`), whose
-error is a piece's bulge. Cost: 64 pieces (4 sub-pieces each through
+(`geom::cover::Cover::arc_of`'s reading, which an arc-held ellipse's
+cover already joins with the gauge, or near-run's `Chord`), whose error
+is a piece's bulge. The gauge stays within `σ/σ_max` of the distance
+everywhere (`geom::cover::EllipseGauge`'s doc), the factor this row
+measures at the vertex. Cost: 64 pieces (4 sub-pieces each through
 `arc_of`) per station per ellipse edge where today the gauge is a few
 flops, at every finish. Worth it only for a body that refuses because
 of this looseness; none is known.

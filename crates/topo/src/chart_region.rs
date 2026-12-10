@@ -408,7 +408,7 @@ pub(crate) const EDGE_SCALE_RECOURSE: &str =
     "Recourse: rescale the model so every edge length is an ordinary number";
 
 /// What [`ChartRegionError::Escalated`] leaves undecided.
-const OVERLAP_SUBJECT: &str = "how the two faces' regions overlap";
+pub(crate) const OVERLAP_SUBJECT: &str = "how the two faces' regions overlap";
 
 impl ChartRegionError {
     /// **This refusal's standing** ([`geom_core::ladder::Refusal`]), by
@@ -2582,7 +2582,7 @@ fn candidate_points<T: Decide>(poly: &[Point2<T>]) -> Vec<Point2<T>> {
     for p in poly {
         sum = Point2::new(sum.x + p.x, sum.y + p.y);
     }
-    let count = T::count(n);
+    let count = T::integer(n);
     let mut out = vec![Point2::new(sum.x / count, sum.y / count)];
     for i in 0..n {
         let prev = poly[(i + n - 1) % n];
@@ -2681,10 +2681,15 @@ fn exact_zero<T: Bounds>(x: T) -> bool {
 /// `Ok(point)` only when the image is a straight chart segment whose
 /// endpoint this is; `Err(what)` names the violated inventory clause.
 ///
-/// An iso image states no ends: its entry is the joint the loop's lift
-/// reads there (`joint`, [`crate::pcurves::Lift::joint_point`]: a
-/// corner's meet where a row meets a column), or, for an image read
-/// outside a lift, its own value where it enters.
+/// An image that lies on a coordinate line
+/// ([`geom_brep::Pcurve::coordinate_line`]: an iso image, or a harmonic
+/// one with a constant channel) is the straight segment between
+/// its joints, and its entry is the joint the loop's lift reads there
+/// (`joint`, [`crate::pcurves::Lift::joint_point`]: a corner's meet where
+/// a row meets a column), or, for an image read outside a lift, its own
+/// value where it enters. The joint replaces the image's own end: that
+/// end may stand off the joint by more than a rounding, and nothing
+/// here or in the lift bounds how far.
 fn pcurve_entry<T: Decide + Bounds>(
     pcurve: &geom_brep::Pcurve<T>,
     (t0, t1): (T, T),
@@ -2692,11 +2697,12 @@ fn pcurve_entry<T: Decide + Bounds>(
     joint: Option<Point2<T>>,
 ) -> Result<Point2<T>, &'static str> {
     use geom_brep::Pcurve;
+    let on_line = || Ok(joint.unwrap_or_else(|| pcurve.eval(if forward { t0 } else { t1 })));
     match pcurve {
         // Straight by variant: a row or a column of its chart.
-        Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => {
-            Ok(joint.unwrap_or_else(|| pcurve.eval(if forward { t0 } else { t1 })))
-        }
+        Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => on_line(),
+        // A harmonic image on a coordinate line, as the lift reads it.
+        Pcurve::Harmonic { .. } if pcurve.coordinate_line().is_some() => on_line(),
         // Straight iff each channel is (C6). An angle channel is, by
         // its kind: a phase and a winding's rate, with no trig terms.
         // A free channel is straight iff its trig coefficients are
@@ -3969,6 +3975,47 @@ mod tests {
     use super::*;
     use geom_core::Tol;
     use geom_core::{Point3, Vec3};
+
+    /// **Only an image on a coordinate line takes its joint as its
+    /// entry**: a rim (a harmonic row) enters at the joint it is handed; a
+    /// tilted section's sinusoid, handed a joint all the same, is no
+    /// straight segment and refuses, as it does with none.
+    ///
+    /// Red under an entry that takes the joint whatever the image
+    /// ("sinusoid").
+    #[test]
+    fn only_an_image_on_a_coordinate_line_enters_at_its_joint() {
+        use geom_brep::{Channel, Pcurve};
+        let joint = Some(Point2::new(0.25, 0.75));
+        let rim = Pcurve::Harmonic {
+            u: Channel::Angle {
+                phase: 0.5,
+                winding: 1,
+            },
+            v: Channel::constant(0.75),
+        };
+        assert_eq!(
+            pcurve_entry(&rim, (0.0, 1.0), true, joint).map(|p| (p.x, p.y)),
+            Ok((0.25, 0.75)),
+            "a rim enters at its joint"
+        );
+        let section = Pcurve::Harmonic {
+            u: Channel::Angle {
+                phase: 0.5,
+                winding: 1,
+            },
+            v: Channel::Free {
+                c: 0.75,
+                a: 0.25,
+                b: 0.0,
+                l: 0.0,
+            },
+        };
+        assert!(
+            pcurve_entry(&section, (0.0, 1.0), true, joint).is_err(),
+            "sinusoid: a curve is no segment, joint or none"
+        );
+    }
 
     pub(super) fn band() -> Band {
         Band::new(1e-9, 1e-8).unwrap()

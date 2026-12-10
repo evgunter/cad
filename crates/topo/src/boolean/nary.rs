@@ -82,36 +82,45 @@ impl NaryOp {
     }
 }
 
-/// **What one member carries besides its body**: its own contact
-/// records, carried into the step that joins it, and its rank, which
-/// orders a pairwise judgement's two operands: the member of the lesser
-/// rank is operand A, the earlier listed on a tie. With two members no
-/// rank is read: their one step is `m0 ∘ m1`, in list order.
-#[derive(Clone, Debug, Default)]
-pub struct MemberInputs {
-    /// The member's own contact records.
-    pub records: OperandRecords,
-    /// The member's rank.
-    pub rank: u32,
-}
-
-/// One member of an n-ary operation: its body and what it carries.
+/// **One member of an n-ary operation**: its finished body, whose own
+/// contact records ([`crate::FinishedBody::records`]) the step that
+/// joins it carries, and its rank, which orders a pairwise judgement's
+/// two operands: the member of the lesser rank is operand A, the
+/// earlier listed on a tie. With two members no rank is read: their one
+/// step is `m0 ∘ m1`, in list order.
+///
+/// A member has no records beside its body:
+///
+/// ```compile_fail,E0560
+/// fn member<'a>(
+///     body: &'a topo::AtRestBody<f64>,
+///     records: topo::OperandRecords,
+/// ) -> topo::NaryMember<'a, f64> {
+///     topo::NaryMember { body, rank: 0, records }
+/// }
+/// ```
+///
+/// ```
+/// fn member(body: &topo::AtRestBody<f64>) -> topo::NaryMember<'_, f64> {
+///     topo::NaryMember { body, rank: 0 }
+/// }
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct NaryMember<'m, T: crate::props::AtRestPolicy> {
     /// The member's finished body.
     pub body: &'m T::Finished,
-    /// Its records and rank.
-    pub inputs: &'m MemberInputs,
+    /// Its rank.
+    pub rank: u32,
 }
 
 /// **A member of an n-ary Boolean where it stands** ([`nary_placed`]):
 /// its finished body placed in the run's computing frame
-/// ([`super::Placed`]), and its records and rank.
-pub struct NaryPlaced<'m, 'i, T: crate::props::AtRestPolicy> {
+/// ([`super::Placed`]), and its rank ([`NaryMember::rank`]).
+pub struct NaryPlaced<'m, T: crate::props::AtRestPolicy> {
     /// The member, placed.
     pub placed: super::Placed<'m, T::Finished>,
-    /// Its records and rank.
-    pub inputs: &'i MemberInputs,
+    /// Its rank.
+    pub rank: u32,
 }
 
 /// **The member pairs certified apart** before any judgement runs:
@@ -315,10 +324,12 @@ pub struct NaryJudgement<T: crate::props::AtRestPolicy> {
     pub a: usize,
     /// Operand B's member.
     pub b: usize,
-    /// The pair boolean's result. It is run with no records carried in,
-    /// so its contacts are the touches it decided between the two
-    /// members, complete relative to no member records: the members'
-    /// own records reach the result through the fold steps.
+    /// The pair boolean's result. It carries each member's own records
+    /// in (`BooleanInputs::of`), as any pair verb over finished bodies
+    /// does (DM5: a meeting one operand already decided is that
+    /// operand's record, carried); its coincidence rows are the touches
+    /// it decided between the two members, which are the union's
+    /// judged rows.
     pub body: BooleanBody<T>,
 }
 
@@ -527,7 +538,7 @@ struct PairVerdict<T: Real> {
 ///
 /// Each member pair whose boxes meet ([`crate::Separation::hull`]) is
 /// judged as its own pair boolean, operand A the member of the lesser
-/// rank ([`MemberInputs::rank`]), in list order; a pair whose boxes do
+/// rank ([`NaryMember::rank`]), in list order; a pair whose boxes do
 /// not meet is not run. Whether one refuses depends on the members,
 /// never on their order. Then the fold: step `k` joins member `k + 1`
 /// to the accumulation, given each verdict on that member between its
@@ -552,15 +563,6 @@ struct PairVerdict<T: Real> {
 ///
 /// ```compile_fail,E0603
 /// let _: Option<topo::boolean::GluedPair> = None;
-/// ```
-///
-/// Nor has a boolean's inputs a field to hand one in.
-///
-/// ```compile_fail,E0560
-/// let _ = topo::BooleanInputs {
-///     given: None,
-///     ..topo::BooleanInputs::default()
-/// };
 /// ```
 ///
 /// # Panics
@@ -592,11 +594,11 @@ pub fn nary_boolean_apart<T: Decide + Bounds + AtRestPolicy>(
     sweep: SweepStrategy,
     tol: Tol,
 ) -> NaryRun<T> {
-    let placed: Vec<NaryPlaced<'_, '_, T>> = members
+    let placed: Vec<NaryPlaced<'_, T>> = members
         .iter()
         .map(|m| NaryPlaced {
             placed: super::Placed::own(m.body),
-            inputs: m.inputs,
+            rank: m.rank,
         })
         .collect();
     nary_placed(op, &placed, apart, sweep, tol)
@@ -633,7 +635,7 @@ pub type NaryPlacedRun<'m, T> = Result<(NaryRun<T>, NaryTaken<'m, T>), (usize, c
 /// by its place in `members`, with the box's finding.
 pub fn nary_placed<'m, T: Decide + Bounds + AtRestPolicy>(
     op: NaryOp,
-    members: &[NaryPlaced<'m, '_, T>],
+    members: &[NaryPlaced<'m, T>],
     apart: &Apart,
     sweep: SweepStrategy,
     tol: Tol,
@@ -648,7 +650,7 @@ pub fn nary_placed<'m, T: Decide + Bounds + AtRestPolicy>(
         .zip(members)
         .map(|(body, m)| NaryMember {
             body: &**body,
-            inputs: m.inputs,
+            rank: m.rank,
         })
         .collect();
     // Two members are one pair: its one step is its judgement.
@@ -721,7 +723,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
     };
     let mut judged = Vec::new();
     if pairwise {
-        let ranks: Vec<u32> = members.iter().map(|m| m.inputs.rank).collect();
+        let ranks: Vec<u32> = members.iter().map(|m| m.rank).collect();
         for (a, b) in judged_pairs(&hulls, &ranks).filter(|&(a, b)| !apart.holds(a, b)) {
             // A subtract judges its kept body against a tool as that cut,
             // the kept body its operand A, and two tools as their union:
@@ -737,10 +739,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
                 pair_op,
                 members[a].body,
                 members[b].body,
-                &BooleanInputs {
-                    records_a: members[a].inputs.records.clone(),
-                    records_b: members[b].inputs.records.clone(),
-                },
+                &BooleanInputs::of(members[a].body, members[b].body),
                 (None, None),
                 sweep,
                 tol,
@@ -775,7 +774,6 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
     let verdicts: Option<&[PairVerdict<T>]> = given.or(pairwise.then_some(judged.as_slice()));
     let mut lineage = MemberLineage::of_member(0, members[0].body);
     let mut holdings = Holdings::of_member(0, members[0].body);
-    let mut records_a = members[0].inputs.records.clone();
     for member in 1..members.len() {
         let acc = steps.last().map_or(members[0].body, |s| &s.body.body);
         let given = match verdicts {
@@ -784,10 +782,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             }
             None => None,
         };
-        let inputs = BooleanInputs {
-            records_a,
-            records_b: members[member].inputs.records.clone(),
-        };
+        let inputs = BooleanInputs::of(acc, members[member].body);
         let clones = super::CloneSlot::default();
         let stepped = boolean_op_given(
             op.op(),
@@ -834,7 +829,6 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             members,
             band,
         );
-        records_a = body.contacts().carried();
         steps.push(NaryStep {
             member,
             body,
@@ -1382,8 +1376,7 @@ fn tool_parts<T: Decide + AtRestPolicy>(
         };
         let body = crate::carve::solids_alone(tool, &[keep]).map_err(|_| unread())?;
         let held = within.records(&body, 0).map_err(|_| unread())?;
-        T::finish(crate::Built::of(body).recording(held), tol)
-            .map_err(|findings| BooleanError::ResultInvalid { findings })
+        T::finish(crate::Built::of(body).recording(held), tol).map_err(BooleanError::result_refused)
     };
     let mut parts = Vec::with_capacity(groups.len());
     for (g, own) in groups.iter().zip(own) {
@@ -1404,20 +1397,7 @@ fn tool_parts<T: Decide + AtRestPolicy>(
                 row: None,
             })
             .collect();
-        // Each member's records are the ones its own body holds, read
-        // off it.
-        let inputs = members
-            .iter()
-            .map(|member: &T::Finished| MemberInputs {
-                records: crate::FinishedBody::records(member).carried(),
-                rank: 0,
-            })
-            .collect();
-        parts.push(GroupParts {
-            members,
-            inputs,
-            verdicts,
-        });
+        parts.push(GroupParts { members, verdicts });
     }
     Ok(Some(ToolParts {
         groups: parts,
@@ -1457,7 +1437,6 @@ struct ToolParts<T: AtRestPolicy> {
 /// them, by the members' places in the group.
 struct GroupParts<T: AtRestPolicy> {
     members: Vec<T::Finished>,
-    inputs: Vec<MemberInputs>,
     verdicts: Vec<PairVerdict<T>>,
 }
 
@@ -1466,8 +1445,7 @@ impl<T: AtRestPolicy> GroupParts<T> {
     fn views(&self) -> Vec<NaryMember<'_, T>> {
         self.members
             .iter()
-            .zip(&self.inputs)
-            .map(|(body, inputs)| NaryMember { body, inputs })
+            .map(|body| NaryMember { body, rank: 0 })
             .collect()
     }
 }
@@ -1669,7 +1647,6 @@ mod tests {
                         .unwrap_or_default()
                 },
                 &|s| groups.get(&s).copied(),
-                0,
             );
             assert_eq!(
                 recorded.records.face_face().count(),

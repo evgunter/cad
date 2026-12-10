@@ -489,43 +489,116 @@ fn a_seated_loop_has_no_start() {
     }
 }
 
-/// **Every other kind pair is read elsewhere**, with `route`'s own arm,
-/// and `serves` says so; a plane against a torus is served, but its
-/// axis-aligned poses are the closed form's, read elsewhere too.
+/// **Every pair the value does not build names its door**, by variant,
+/// with the side each operand stands on in both orders: two planes
+/// (`PlanePlane`), a plane against an axis-normal torus
+/// (`PlaneTorusClosed`, served by kind, read elsewhere in this pose), a
+/// plane against a cone (`PlaneCone`), a sphere on a cone's axis
+/// (`ConeSphereCoaxial`), a torus on it (`ConeTorusCoaxial`) and two
+/// cones through one apex (`Unclassified`). `serves` answers the kind
+/// level. A value that names another door, or a side that does not follow
+/// the order: red.
 #[test]
 fn every_other_pair_is_read_elsewhere() {
+    use geom_brep::ClosedDoor;
+    use geom_brep::PairSide::{First, Second};
+    let frame = |at: Point3<f64>, axis: Vec3<f64>| {
+        let axis = axis.normalize();
+        geom::Frame::new(at, axis, axis.orthonormal_basis().0)
+    };
+    let z = Vec3::new(0.0, 0.0, 1.0);
     let plane = Surface::Plane {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
+        frame: frame(Point3::new(0.0, 0.0, 0.0), z),
     };
     let torus = Surface::Torus {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
+        frame: frame(Point3::new(0.0, 0.0, 0.0), z),
         ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
-    for (a, b) in [(&plane, &plane), (&plane, &torus), (&torus, &plane)] {
+    let cone = |apex: Point3<f64>, axis: Vec3<f64>, half: f64| Surface::Cone {
+        frame: frame(apex, axis),
+        half_angle: geom::HalfAngle::fixture(half),
+    };
+    let k = cone(Point3::new(0.0, 0.0, -3.0), z, 0.5);
+    let through = cone(Point3::new(0.0, 0.0, -3.0), Vec3::new(1.0, 0.0, 0.0), 0.4);
+    let lifted_plane = Surface::Plane {
+        frame: frame(Point3::new(0.0, 0.0, 1.0), Vec3::new(0.3, 0.0, 1.0)),
+    };
+    let ball = Surface::Sphere {
+        frame: frame(Point3::new(0.0, 0.0, 1.0), z),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+    };
+    let ring = Surface::Torus {
+        frame: frame(Point3::new(0.0, 0.0, -1.0), z),
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
+    };
+    let region = Some(geom_brep::ExtentBall::fixture(
+        Point3::new(0.0, 0.0, 0.0),
+        8.0,
+    ));
+    type Named = fn(&ClosedDoor<f64>) -> bool;
+    let rows: [(&str, &Surface<f64>, &Surface<f64>, Named); 11] = [
+        ("two planes", &plane, &plane, |d| {
+            matches!(d, ClosedDoor::PlanePlane)
+        }),
+        ("plane, torus", &plane, &torus, |d| {
+            matches!(d, ClosedDoor::PlaneTorusClosed(_))
+        }),
+        ("torus, plane", &torus, &plane, |d| {
+            matches!(d, ClosedDoor::PlaneTorusClosed(_))
+        }),
+        ("plane, cone", &lifted_plane, &k, |d| {
+            matches!(d, ClosedDoor::PlaneCone { plane: First })
+        }),
+        ("cone, plane", &k, &lifted_plane, |d| {
+            matches!(d, ClosedDoor::PlaneCone { plane: Second })
+        }),
+        ("cone, sphere", &k, &ball, |d| {
+            matches!(d, ClosedDoor::ConeSphereCoaxial { cone: First })
+        }),
+        ("sphere, cone", &ball, &k, |d| {
+            matches!(d, ClosedDoor::ConeSphereCoaxial { cone: Second })
+        }),
+        ("cone, torus", &k, &ring, |d| {
+            matches!(d, ClosedDoor::ConeTorusCoaxial { cone: First })
+        }),
+        ("torus, cone", &ring, &k, |d| {
+            matches!(d, ClosedDoor::ConeTorusCoaxial { cone: Second })
+        }),
+        ("two cones through one apex", &k, &through, |d| {
+            matches!(
+                d,
+                ClosedDoor::Unclassified {
+                    which: "cone×cone",
+                    ..
+                }
+            )
+        }),
+        ("the other way round", &through, &k, |d| {
+            matches!(
+                d,
+                ClosedDoor::Unclassified {
+                    which: "cone×cone",
+                    ..
+                }
+            )
+        }),
+    ];
+    for (what, a, b, named) in rows {
+        let served = !matches!(
+            (a.kind(), b.kind()),
+            (
+                geom::SurfaceKind::Plane,
+                geom::SurfaceKind::Plane | geom::SurfaceKind::Cone
+            ) | (geom::SurfaceKind::Cone, geom::SurfaceKind::Plane)
+        );
         assert_eq!(
             geom_brep::pair_section::serves(a.kind(), b.kind()),
-            a.kind() != b.kind(),
-            "{:?} × {:?}: served by kind",
-            a.kind(),
-            b.kind()
+            served,
+            "{what}: served by kind"
         );
-        match geom_brep::pair_section(a, b, None, None::<geom_core::NoLane>, band()) {
-            Ok(SectionRead::Elsewhere(route)) => {
-                assert_eq!(route, geom_brep::route(a.kind(), b.kind()));
-            }
-            other => panic!(
-                "{:?} × {:?}: read elsewhere, got {other:?}",
-                a.kind(),
-                b.kind()
-            ),
+        match geom_brep::pair_section(a, b, region, None::<geom_core::NoLane>, band()) {
+            Ok(SectionRead::Elsewhere(door)) => assert!(named(&door), "{what}: got {door:?}"),
+            other => panic!("{what}: read elsewhere, got {other:?}"),
         }
     }
 }

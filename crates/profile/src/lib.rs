@@ -192,8 +192,9 @@ pub use path::{
     ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral, EscalatedAt, FormLowered,
     FormTarget, Joint, JointKind, Leg, LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OpenPath,
     OrderFault, PartialPath, PathError, PathErrorKind, PathNoCornerReason, PlanarChain, PointLeg,
-    Radius, Recourse, ShapeFault, ShapeFaultKind, Start, StepForm, Sweep, TangentArcTarget,
-    TurnLever, Via, chain_shape, chain_states, circle, circle_split, rectangle,
+    Radius, Recourse, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, Start, StepForm,
+    Sweep, TangentArcTarget, TurnLever, Via, chain_shape, chain_states, circle, circle_split,
+    path_shape, rectangle,
 };
 pub use seg::ArcRead;
 /// The path door's read-back rounding bounds and its magnitude

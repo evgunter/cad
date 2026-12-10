@@ -2,11 +2,13 @@
 id: an-ellipse-span-is-metered-at-its-minor-axis-and-refuses-a-flank-edge-k-times-longer-than-the-band
 kind: issue
 title: The certifier meters an ellipse span at its minor semi-axis, so an edge on a steep ellipse's flank refuses IntervalNotForward at up to k times the band
-status: open
+status: closed
+closed: 2026-12-10
 opened: 2026-10-09
 priority: P3
 cost: M
 refs: [4396]
+pr: 8886
 ---
 
 
@@ -61,3 +63,20 @@ already definite.
 Moved from `work/issues/` to `work/lever/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
 
 Moved from LEVER to HONE on 2026-11-20, by `git mv`, when LEVER merged into HONE: LEVER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONE carries.
+
+## Closed
+
+Closed by PR 8886 (2026-12-10). `geom_brep::certify`'s check 2 already
+decides a periodic span by `Extent::forward_by_arc` on `origin/main`
+(`an-ellipse-arcs-span-is-levered-by-its-global-speed-floor`'s vetting
+note). PR 8886 moves the two other readers the steep-ellipse pose meets
+onto the span's own speed: `pcurve_cache`'s check 2 (`span_rate`) and
+the tier-3′ census's length floor (`crates/topo/src/census/curved.rs`,
+`read`). The pin this row asks for is
+`crates/sweep/tests/band_apart_partners_on_a_steep_ellipse.rs`: a `24ε`
+flank edge on a `k = 10` ellipse certifies and every op builds `SOUND`,
+and a `12ε` one on `k = 60` certifies and builds at its closed form,
+where tier 3′ escalates at another door
+(`work/hone/a-steep-ellipses-twelve-band-finger-escalates-the-census-carrier-gap.md`).
+The projected and fitted pcurve lanes still meter at the
+global floor: `work/hone/pcurve-span-lanes-still-meter-an-ellipse-at-its-global-floor.md`.

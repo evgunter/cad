@@ -122,3 +122,78 @@
   `graph-find-node` as one lane (`graph/cones-and-find`; single FULL,
   Opus 5.5). The second lane builds nothing locally: CI is its
   compiler, which keeps the shared laptop's disk and CPU flat.
+- 2026-12-06 — PR 8536 (`graph-cones-and-focus` + `graph-find-node`)
+  merged. Single FULL review: mergeable, no MAJOR. One fix pass:
+  - the variable readers now come from the drawn (landed) document;
+  - an arrow that skips the selected node is drawn plain in "Around
+    the selection", not hidden (G6: an arrow is one read);
+  - new rows for the arrow rule's edges, the toggle's refit, find's
+    wrap, and the marks against a plain border and dimmed boxes.
+
+  The lane never built locally (CI was its compiler); its clone is
+  reclaimed. PR 8538 (`graph-retire-the-features-pane`) is in review.
+- 2026-12-06 — PR 8538 (`graph-retire-the-features-pane`) merged: the
+  recipe graph replaces the feature tree. It had a single FULL review
+  (one MAJOR: on-screen pick prompts still said "in the tree") and one
+  fix pass, which:
+  - reworded the prompts and added a guard row;
+  - capped the graph share so Properties keeps its room at 1280×800,
+    and reverted the test-window workarounds;
+  - made follow-selection a least pan, not a centring;
+  - gave boxes AccessKit names and Tab reach;
+  - pointed a poisoned indicator at its cause;
+  - spelled row membership once.
+
+  The main row `the-viewer-has-no-graph-view-of-the-document` is closed.
+  The lane filed `graph-draws-no-space-node` (P1/M), now dispatched
+  (`graph/space-boxes`, single FULL, Opus 5.5, reusing the pane lane's
+  clone and target), and `rename-tree-to-nodes` (P3/E). The
+  orchestrator filed `the-graph-pane-starts-as-a-sliver` (P2/E).
+- 2026-12-06 — Design fork on PR 8567 (`graph-draws-no-space-node`).
+  The lane amended G6 to draw `new_space()` reads as Reference arrows.
+  Two Opus designers weighed it; one recommended (B), no space arrows,
+  and the other (C), every space read as its own arrow class. Each
+  adopted the other's position on reconciliation (a double swap again),
+  so the orchestrator ruled on the common core, which both final
+  answers contain:
+  - every node but the world is a box;
+  - no arrow for a space read, so G6's arrows stay exactly the
+    evaluation DAG and the cones keep their meaning;
+  - selecting a space marks its members (`Doc::node_space`), and
+    selecting a node marks its space;
+  - a space box wears no status.
+
+  The one residual, whether to also draw space reads as a
+  non-scheduled arrow class for composition at a glance, goes to Ev on
+  the PR. Both designers found, by reading, that `check_acyclic` skips
+  space reads; filed on DOCTAIL (P2/E). The PR was reviewed (single
+  FULL, mechanics): mergeable, no MAJOR; findings folded into the
+  rework.
+- 2026-12-06 — Ev answered on PR 8567: "C", as a follow-up. PR 8567
+  merged with (B); (C) is filed as `space-reads-drawn-as-their-own-arrow-class`
+  (P2/M), blocked on DOCTAIL's cycle-check row.
+- 2026-12-06 — **Sitting ends; track handed back `ready`.** Every P0
+  and P1 is done. Ev's ask, a graph display of how things compose
+  within a document, is met: the recipe graph replaces the feature
+  tree, with cones, focus, find, failure status in Properties, and
+  spaces as boxes. Merged: PRs 8380 (G6), 8403, 8405, 8412, 8462, 8536,
+  8538, 8567.
+
+  Tail for a successor:
+  - `the-graph-pane-starts-as-a-sliver` (P2/E; probably a dock-design
+    question for Ev: the graph is capped at 0.14 of the stack);
+  - `graph-node-thumbnails` (P2/H);
+  - `space-reads-drawn-as-their-own-arrow-class` (P2/M, blocked);
+  - `rename-tree-to-nodes` (P3/E);
+  - `a-long-solid-arrow-from-a-chains-base-bends-the-chain` (P3).
+
+  Every lane's clone and target are reclaimed. Lessons from this
+  sitting:
+  - On this shared laptop a full disk crashed the machine. Keep one
+    target per unit; reviewers read only or reuse the implementer's
+    target; a CI-only lane (no local build at all) worked well for an
+    M unit.
+  - Two design forks each ended in a double position swap when the
+    designers saw each other's case. Both times the orchestrator ruled
+    on the shared core and put the residue to Ev.
+- 2026-12-07 — (TESSLANE orchestrator) A note from another program: PR 8567's `new_space()` row reds the render lane. `crates/viewer/examples/r1_gallery_probe.rs` (the "real gallery opens in the viewer" step of `render.yml`) counted every row not `RowStatus::Ok` as a violation, so the row `status_of` now gives a space (`NoResult`) failed two gallery assembly documents on the first render to contain the merge (run 47729953391, on `tesslane/rectangle-faces`). Fixed on `tesslane/gallery-probe-reads-a-space-row`: the probe reads `NoResult` as clean, as `tree::has_faults` does. Nothing is owed here; an example the per-PR gate compiles and never runs is where the next row status would be missed the same way.

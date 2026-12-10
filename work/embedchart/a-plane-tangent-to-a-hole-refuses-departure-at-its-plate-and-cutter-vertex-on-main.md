@@ -2,7 +2,9 @@
 id: a-plane-tangent-to-a-hole-refuses-departure-at-its-plate-and-cutter-vertex-on-main
 kind: issue
 title: A plane tangent to a hole refuses Uncertified Departure at the plate and cutter's shared vertex, as built, on main
-status: open
+status: closed
+closed: 2026-12-06
+pr: 8469
 opened: 2026-12-06
 priority: P1
 cost: M
@@ -35,3 +37,21 @@ diff names it; the nightly does. The rows that last held it
 are closed.
 
 Not traced: which merge turned it red, and the pair's presentations.
+
+## Closed by `embedchart/plane-tangent-main-red` (PR 8469, 2026-12-06)
+
+Turned red by PR 8129 (first-parent bisect between the nightly heads
+`2d018a067` and `98189aee3`). The pair is the plate's top, `z = 1`,
+`Structural` at the tangent vertex (its line runs on tangent into the
+hole's arc), and the cutter's wall, `x = 1`, whose two shared lines meet
+there at a straight angle. `unsigned_against` typed the wall stuck
+against the unpresented top, so `departure`'s both-stuck return refused
+at depth 0. Left to split, the wall is presented from depth 7 with the
+shared line as a side, which the top's carrier signs.
+
+`unsigned_against` now leaves only a straight angle of two walls straight
+in the chart (`straight_through`): two lines at an angle, and every corner
+holding an arc, stay typed. Rows: `wedge_end_doors`'s pinned test, the
+union off the grid at both scalars and in every pose, the union whichever
+side, hole and tilt, and topo's
+`two_shared_lines_through_a_vertex_are_not_stuck_against_an_unpresented_partner`.

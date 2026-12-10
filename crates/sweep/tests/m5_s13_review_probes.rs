@@ -80,7 +80,6 @@ fn probe_belly_pierce_no_silent_answer_and_lanes_agree() {
         BooleanOp::Union,
         &fin,
         &ball,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     );
@@ -88,7 +87,6 @@ fn probe_belly_pierce_no_silent_answer_and_lanes_agree() {
         BooleanOp::Union,
         &fin,
         &ball,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Idealized,
         Tol::witness(),
     );
@@ -178,7 +176,6 @@ fn probe_flipped_row_replays_bit_identical() {
         BooleanOp::Union,
         &a,
         &b,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -191,7 +188,6 @@ fn probe_flipped_row_replays_bit_identical() {
         BooleanOp::Union,
         &a,
         &b,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -219,7 +215,6 @@ fn probe_tilted_chart_recut_still_cuts_exact() {
         BooleanOp::Subtract,
         &slab,
         &b,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -255,7 +250,6 @@ fn probe_near_parallel_axis_never_answers_wrong() {
         BooleanOp::Subtract,
         &slab,
         &b,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     ) {
@@ -389,15 +383,8 @@ fn probe_two_nonparallel_escapes_build_both_caps_under_every_op() {
             (BooleanOp::Subtract, &b, &slab, caps, 2, 2),
         ] {
             let what = format!("{strat:?}, {op:?}");
-            let out = boolean_op_with(
-                op,
-                x,
-                y,
-                &topo::BooleanInputs::default(),
-                strat,
-                Tol::witness(),
-            )
-            .unwrap_or_else(|e| panic!("{what}: both escapes cut in and the op builds: {e:?}"));
+            let out = boolean_op_with(op, x, y, strat, Tol::witness())
+                .unwrap_or_else(|e| panic!("{what}: both escapes cut in and the op builds: {e:?}"));
             let body = &out.body().unwrap_or_else(|| panic!("{what}: a body")).body;
             assert_eq!(
                 topo::validate_geometric(body, Tol::witness()),
@@ -476,14 +463,7 @@ fn every_op_or_the_guard(what: &str, ball: &Body<f64>, r: f64, caps: f64, cuts: 
     ] {
         let label = format!("{what}, {op:?}");
         topo::test_support::take_cut_ins();
-        match boolean_op_with(
-            op,
-            x,
-            y,
-            &topo::BooleanInputs::default(),
-            SweepStrategy::Realized,
-            Tol::witness(),
-        ) {
+        match boolean_op_with(op, x, y, SweepStrategy::Realized, Tol::witness()) {
             Ok(out) => {
                 let body = &out.body().unwrap_or_else(|| panic!("{label}: a body")).body;
                 assert_eq!(

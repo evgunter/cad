@@ -120,7 +120,7 @@ pub(crate) struct Drafts {
     /// A LATCH of the viewport's face pick rather than a read of the
     /// live selection: a face is not a node a combo can list, so the
     /// selection IS this form's picker, and an author who picks a face
-    /// and then clicks the feature tree to check something must not
+    /// and then clicks the recipe graph to check something must not
     /// lose it.
     ///
     /// Held as every face pick is ([`HeldPick`]), its nodes spoken again

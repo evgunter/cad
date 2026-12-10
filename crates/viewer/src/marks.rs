@@ -173,7 +173,7 @@ impl SiteMark {
 }
 
 /// **Where every failure's site is lit**: for each node of `doc` that
-/// failed in `run` (as the feature tree draws it,
+/// failed in `run` (as its row draws it,
 /// [`crate::tree::standing_as_drawn`]), each entry its site names on an
 /// operand is lit on every drawn, unhidden part whose body is that
 /// operand's read (`Evaluation::body_read_of`): a face as its patches,
@@ -430,7 +430,7 @@ pub const HELD_FACES: usize = 3;
 /// beside the live selection.
 ///
 /// A held pick outlives the selection that made it. The profile-on-a-face
-/// form latches the faces it reads so that an author can click the feature tree
+/// form latches the faces it reads so that an author can click the recipe graph
 /// without losing it, and a modal tool keeps its picks until it
 /// commits. Nothing in the selection says so, so a picture that marked
 /// the selection alone would show no sign of a pick the next click
@@ -1114,7 +1114,7 @@ impl LegLane {
 /// the cursor. This marks the whole extent of the thing being EDITED,
 /// which for a feature is every face it made, and for a document
 /// variable is every face of every feature that variable drives.
-/// Selecting an extrude in the feature tree lights its walls; clicking
+/// Selecting an extrude in the recipe graph lights its walls; clicking
 /// one of those walls lights the same set, with the picked patch
 /// additionally tinted by `highlight` — and that holds however many
 /// features later carried the wall, because a click resolves to the

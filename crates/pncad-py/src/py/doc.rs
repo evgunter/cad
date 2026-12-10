@@ -59,7 +59,7 @@ fn edit_fields(
     variant: &str,
     inner: Option<&'static str>,
     payload: &crate::edit_payload::EditPayload<'_>,
-) -> [(&'static str, Py<PyAny>); 27] {
+) -> [(&'static str, Py<PyAny>); 28] {
     let none = || py.None();
     // A field whose own construction failed degrades to `None` rather
     // than replacing the kernel's refusal with a boundary one: the
@@ -153,6 +153,7 @@ fn edit_fields(
                 Py::new(py, super::mate::MateFault(fault.clone(), voice)).map(Py::into_any)
             })),
         ),
+        ("path_fault", word(payload.path_fault)),
     ]
 }
 
@@ -1139,7 +1140,10 @@ impl Doc {
     /// current values draw it; a name on one they do not resolves
     /// `Vanished` until they do.
     ///
-    /// Raises what `Doc.step` raises.
+    /// Raises what `Doc.step` raises, `StepHandleError`
+    /// `repeated_loop` where a block repeats the loop, and
+    /// `ValueError` for a piece a member of a block drew, which a
+    /// `Piece` does not name.
     #[pyo3(signature = (profile, r#loop, role))]
     fn piece(
         &self,
@@ -1166,8 +1170,10 @@ impl Doc {
     /// moves the segment — a value edit, a hole becoming the outer
     /// loop, a `set_program` that keeps the step.
     ///
-    /// Raises `ValueError` for a node that is not a profile, or whose
-    /// program does not replay and validate under the current values.
+    /// Raises `ValueError` for a node that is not a profile, whose
+    /// program does not replay and validate under the current values,
+    /// or one of whose pieces a member of a block drew, which a `Piece`
+    /// does not name.
     fn pieces(&self, profile: &NodeId) -> PyResult<Vec<Vec<super::step::Piece>>> {
         let program = profile_of(&self.inner, profile)?;
         let pieces = program
@@ -1234,7 +1240,7 @@ impl Doc {
                     let at = super::mate::MateRef(d::MateRef::new(placement.0, c.id));
                     let held = match c.kind {
                         d::ConstraintKind::Mate(mate) => {
-                            Py::new(py, super::mate::Mate(mate))?.into_any()
+                            Py::new(py, super::mate::Mate(mate.into()))?.into_any()
                         }
                         d::ConstraintKind::Value(value) => {
                             Py::new(py, super::mate::MateValue(value))?.into_any()
@@ -1310,18 +1316,29 @@ impl Doc {
 
     /// **Add `mate` to `placement`'s bundle**, and return the
     /// constraint's address: the gesture over `DocEdit.add_constraint`,
-    /// which writes the bundle whole again with the mate: each value the
-    /// mates then still leave is kept, and each freedom they leave that
-    /// no value sets is written the constant `0`, so the copy stays
-    /// pinned. The gesture reads the copy's geometry for which slides
-    /// those are (the two a plane leaves, the one an axis leaves); the
-    /// raw edit, which reads none, writes them in axis order. The
-    /// constraint's id is minted by the edit.
+    /// which writes the bundle whole again with the mate, read off the
+    /// copy where it stands. A mate fixing a direction written with no
+    /// `orient` is written the orientation nearest where the least turn
+    /// carrying the copy's direction onto the mated one stands it (at
+    /// that turn's pole, the one the pole refusal names). Each value
+    /// the mates then still leave is kept; each number on a freedom new
+    /// to the bundle, or read through the chart the mate changes, is
+    /// written the number it reads where the copy stands seated on the
+    /// mates, so the copy moves the least way that makes the mate hold,
+    /// and a number the bundle held re-written so is reported
+    /// `value_remeasured` in `last_maintenance`; a named variable or an
+    /// expression is kept as written. The gesture
+    /// reads the copy's geometry for which slides those are (the two a
+    /// plane leaves, the one an axis leaves); the raw edit, which reads
+    /// none, writes them in axis order, and the identity orientation.
+    /// The constraint's id is minted by the edit.
     ///
     /// Refuses typed on `EditError`: `constraint_on_non_placement`,
     /// `mate_refused` (the solve's own admission of the datum, with
     /// the fault — `mate_overconstrained` where the other mates already
-    /// fix what it fixes), and the slot doors' refusals.
+    /// fix what it fixes), `seat_unread` where the mate's `orient` is
+    /// unwritten and the copy reads no seat where it stands, and the
+    /// slot doors' refusals.
     fn constrain(
         &mut self,
         py: Python<'_>,
@@ -1345,6 +1362,48 @@ impl Doc {
             .first()
             .unwrap_or_else(|| unreachable!("an accepted constraint mints its id"));
         Ok(super::mate::MateRef(d::MateRef::new(placement.0, id)))
+    }
+
+    /// **Place a fresh copy of `source` into `target` on `mates`**, and
+    /// return the placement: the gesture over `Doc.place` with mates.
+    /// The copy stands where its body's own coordinates put it, so a mate
+    /// fixing a direction written with no `orient` is written the
+    /// orientation nearest where the least turn carrying its direction
+    /// onto the mated one stands it from the identity, as
+    /// `Doc.draw_on_face` writes a profile's; the slides
+    /// are the ones the mates leave read off the copy's geometry; and
+    /// every freedom is the constant `0`, so the copy stands at its
+    /// chart's zero. `resolver=` reads an instance's part. One action;
+    /// `label=` labels the placement.
+    ///
+    /// Refuses typed on `EditError`: the insert door's refusals,
+    /// `mate_refused` with the door's fault, and `seat_unread` where
+    /// that mate's `orient` is unwritten and the copy reads no seat.
+    #[pyo3(signature = (source, target, mates, *, label=None, resolver=None))]
+    fn place_mated(
+        &mut self,
+        py: Python<'_>,
+        source: BodyArg,
+        target: SpaceArg,
+        mates: Vec<super::mate::Mate>,
+        label: Option<&str>,
+        resolver: Option<&super::store::Workspace>,
+    ) -> PyResult<NodeId> {
+        let label = label.map(|text| label_from_text(py, text)).transpose()?;
+        let opts = d::EvalOptions {
+            resolver: seam(resolver),
+            ..d::EvalOptions::default()
+        };
+        let mates = mates.into_iter().map(|m| m.0).collect();
+        self.minting(label, |action| {
+            action.place_mated(
+                source.read(),
+                target.read(),
+                mates,
+                (&opts, &d::CancelToken::new()),
+            )
+        })
+        .map_err(|err| edit_err(py, &err))
     }
 
     /// The `(id, pin)` reference an instantiate node carries, or
@@ -2894,6 +2953,56 @@ impl Node {
                 ids: Vec::new(),
                 on: None,
             }),
+        })
+    }
+
+    /// The path an ended PATHS chain authors, drawn on its own xy: one
+    /// open chain of line and arc legs whose numbers are read only
+    /// against each other.
+    ///
+    /// The node is built from the chain's RECORDED program, as
+    /// `Node.profile` builds a profile from a closed loop's. A path
+    /// builds no body; `Node.sweep` reads it.
+    #[staticmethod]
+    fn path(py: Python<'_>, path: PyRef<'_, super::path::OpenPath>) -> PyResult<Self> {
+        Ok(Self {
+            inner: d::Node::Path(d::ProfileProgram {
+                loops: vec![super::path::path_program(py, &path)?],
+                ids: Vec::new(),
+                on: None,
+            }),
+        })
+    }
+
+    /// Sweep an upstream profile along an upstream path, carried rigidly
+    /// without turning about the path.
+    ///
+    /// The path's start frame stands on the profile: its start at the
+    /// profile's origin, its start tangent along the profile's +z, and
+    /// its left, the side a counterclockwise turn bends toward, along
+    /// `heading`, an angle in the profile's plane from its x axis (`0`
+    /// along x, `turn/4` along y). Each line leg extrudes the section
+    /// and each arc leg revolves it; a corner turns it about the
+    /// corner. The body lies in the profile's coordinates.
+    ///
+    /// Nothing is pre-checked here. A cusp, a section that reaches
+    /// across a turn's axis or is not wholly outside a corner's bend,
+    /// and the chain sweep's other refusals arrive at `evaluate` as
+    /// `EvaluationError` `kind` `path_sweep`, with `place` naming the
+    /// leg or corner.
+    #[staticmethod]
+    fn sweep(
+        py: Python<'_>,
+        profile: OperandArg,
+        path: OperandArg,
+        heading: super::expr::SlotArg,
+    ) -> PyResult<Self> {
+        Ok(Self {
+            inner: d::Node::Sweep {
+                profile: profile.read(),
+                path: path.read(),
+                heading: slot_expr(py, d::SlotId::Heading, &heading)?,
+            },
         })
     }
 
@@ -5004,7 +5113,7 @@ impl DocEdit {
         Self {
             inner: d::DocEdit::AddConstraint {
                 placement: placement.0,
-                mate: Box::new(mate.0.clone()),
+                mate: Box::new(mate.raw()),
                 fresh: Vec::new(),
             },
         }
@@ -5114,6 +5223,10 @@ impl DocEdit {
     /// `outline` is the profile description `Node.profile` takes —
     /// one closed loop, or `[outer, hole, hole]` in that order — read
     /// through the same door, so what this writes is what that mints.
+    /// A path's program is replaced the same way, by the ended chain
+    /// `Node.path` takes, and a program that is no path refuses
+    /// `profile_program_refused` with `inner_variant` `not_a_path` and
+    /// the path's fault on `path_fault`.
     /// `keep` is one dict per new loop, in `outline`'s order, mapping
     /// the handle of a step of that loop's NEW program (the `.step` its
     /// verb returned) to the `StepId` of the old step it keeps
@@ -5153,7 +5266,10 @@ impl DocEdit {
         outline: &Bound<'_, PyAny>,
         keep: Vec<Bound<'_, PyDict>>,
     ) -> PyResult<Self> {
-        let loops = loops_from_outline(py, outline)?;
+        let loops = match outline.cast::<super::path::OpenPath>() {
+            Ok(open) => vec![super::path::path_program(py, &open.borrow())?],
+            Err(_) => loops_from_outline(py, outline)?,
+        };
         let keep = keep
             .iter()
             .map(|kept| {

@@ -1707,6 +1707,7 @@ For ONEROUND, found in passing: `docs/model-compare-log/rows/PR-7931.md` is on m
 - 2026-12-05 — (GREEN, lane `green-census-batch`, `green/census-batch`) Two arrivals of PR #7262 (`oneround/turn-lever`) were greened in place:
   - `wedge_reach.rs`'s test-module `code_of` (`reader_census`) is gone, and the row reads through `test_utils::source::code_only`;
   - `reach.rs`'s `Debug for ReachBounds` (`hand_written_impl_census`) now destructures `Self`.
+- 2026-12-05 — (OFFER orchestrator) Coupling note. OFFER's unit on branch `offer/the-box-refusal-leads-to-the-placement` changes `topo/src/session_box.rs`: the box finding carries per-wall (axis, sign, overshoot) reporting values in place of one largest-coordinate margin. No decision reads them.
 - 2026-12-06 — (EMBED, lane `cover-gauge`, `embed/cover-gauge`, PR 8493 open) Heads-up on a move: `crates/geom-brep/src/extent.rs`'s `Gauge` (the ellipse arc's least semi-axis reading) becomes a wrapper over one public geom type, `EllipseGauge` in `crates/geom/src/cover.rs`, whose least eigenvalue is read as |A×B|/√top from the two vectors; an anchored `HeldArc` reads the same gauge and `Locus::distance_below`'s join goes. `speed.rs`'s `gram_max` is not touched (the certification-doors gate and GERM's open row on it stand). Nothing is asked of ONEROUND; a reader of `Gauge` on a branch of yours re-spells per the table in that PR's body.
 - 2026-12-06 — (GRAPH orchestrator) Filed
   `wasm32-clippy-reds-on-an-unread-locus-pieces-field` (P0): main's

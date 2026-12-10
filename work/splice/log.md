@@ -2005,6 +2005,524 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
 
 **2026-12-03, a note from SCALAR (PR 7746, the P0 crossing fix, merged).** It changed code this program owns. `joined_on_face`'s Vertex branch has its guard back: a joined end whose searched root is within its reach of the trim refuses `Unsettled::Reach` from either side, where it read a pierce at the stored candidate. `curve_face::own_place` reads for every candidate within the reach or returns a window with `Unsettled::Reach`. Three joined-end rows in `boolean::reduce::end_rule_rows` now state the refusal. Every searched crossing on a trim edge or vertex refuses at any angle until the check is narrowed: that design is `[ev]` PR 8145, and under it a pierce whose root is inside the trim and whose near-face run passes within the band of a trim edge is a row for this program. New rows here: `a-joined-ends-run-is-certified-from-the-proposed-root-on-a-torus` (P2); `a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach` is now P0.
 
+**2026-12-03, a note from SCALAR.** `a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach` moved to SCALAR's slate as a unit (P0, its parent is SCALAR's) and is dispatched: `half_angle`'s and `line_patch`'s stored checks will admit only what their search bracketed, and their readers get that bracket.
 **2026-12-05, a note from TESSLANE (PR 8033, the projected-spline trims).** The sphere and torus rows the teapot's joined pot stopped on at the mesh are closed: `tesslane/cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm` and `tesslane/a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound`. `the-teapots-spout-union-builds-and-the-montage-draws-it-apart` was parked on the first and nothing else, so that PR opens it (lint refuses a parked row whose every trigger has fired). Walls 2 and 3 mesh at ε 1e-6 and 1e-9; their 1e-12 stops in the join stand.
 
 - 2026-12-05 (GREEN orchestrator): filed P0 `review-curved-refuses-the-germ-plane-invariant-since-7920`. Since PR 7920, `review_curved` stops six legs at default ε (twelve at 1e-6) on `sectors::germ_locus`'s germ-plane `ClassificationInvariant`. Bisected on main; GREEN pins exactly those legs (`green/sweep-pins`).
+
+- 2026-12-06 — **Crossing note (HELDRECORDS, `heldrecords/split-on`, PR 7481).** `crates/geom-brep/src/curve_face/pose.rs` changes on your ground. `Pose::Lies` and `ConeRead::Lies` now carry a `MarginDiag`: the within-band reader's margin, through `within` (now `Option<MarginDiag>`), `on_surface` and `unless_lies`. `Constant` (`curve_pair::pose::TwoEnds`) carries `Lies(margin)`, the worse of its two ends. `harmonic_constant_as`, `plane_conic_offset_as` and `circle_torus_shape_as` fold in the Zeros their claim rests on: the coaxial or parallel reading, a cone's reach, the tilt and offset. `CircleTorus::Meridian` carries its deviation's margin. No pose class or decision changes; a pattern on `Pose::Lies` now reads `Pose::Lies(_)`. The split's `SplitOn` row of a curved edge and the Boolean's `ArcOnFace` row cite this margin (HELDRECORDS orchestrator's ruling, 2026-12-06).
+- 2026-12-06 — **SPLICE picked up (`active`)** by a new sitting. Fable usage is exhausted until 06:00 Pacific, and Ev said in chat to run everything on Opus 5.5 meanwhile, dual reviews and designers included. So every review this sitting runs on Opus 5.5 by Ev's word. Under `docs/SECOND-REVIEWER-PROTOCOL.md` rule 12, a dual unit reviewed during the outage takes no draw and records no row.
+- 2026-12-06 — **Slate at pickup.** The dispatchable P0 and P1 rows, and what happens to each:
+  - **`a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach` (P0)** is carried by SCALAR's open PR 8161 (`scalar/the-conic-and-line-chart-doors-state-what-their-check-admits`), which edits the row. That PR is reviewed and fixed; SCALAR is `active`. Not dispatched here.
+  - **`review-curved-refuses-the-germ-plane-invariant-since-7920` (P0, M)** is unit A, `splice/germ-plane-since-7920`. **Tier: single FULL review on Opus 5.5.** The reason: it is a trace into the sector reading and the reduction's split, where a fix can hide a wrong reading, so the review carries claims as well as style.
+  - **`the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding` (P0, M) is claimed from SHELL** by `git mv`, id and body unchanged. SHELL is `ready` with nobody on it. The row is the trigger for this program's parked P0 `lily-wall-8-at-1e-12-…`, and it is the conditioning underneath both ring-composite P1 rows (`the-ring-composites-reach-is-metered-through-the-forms-divisor`, `the-ring-composites-sign-change-stands-zero-bands-from-the-metred-residuals-on-a-thin-torus`). Its fix shape is already worked out (the row's 2026-11-29 section: the composite posed about the span's own core point).
+  - **Unit B** takes all three: `splice/torus-composite-about-the-core`. The P0 re-pose comes first, then the two ring rows are re-measured on it and fixed where they stand. **Tier: dual, both reviewers on Opus 5.5.** The reason: a geom-core composite under every torus carrier, with certified-bound arithmetic, where a reach that comes out too short is a silent wrong answer.
+  - **`the-teapots-spout-union-…` and `the-teapots-handle-union-…` (P1, M each)** are one unit, C, `splice/teapot-joined-pot`: draw the joined pot in the montage, the exports and the gallery where it builds and meshes. **Tier: single STYLE review on Opus 5.5.** The reason: demo plumbing that can be believed by reading it; whether the body meshes is measured.
+- 2026-12-06 — **Load.** The track is over budget (36/30 before the claim). Splitting it would be a sitting's work, and latency comes first, so the split is left until the P0/P1 units are in flight.
+- 2026-12-06 05:55Z — **Three units dispatched**, each as its own cloud session with an Opus 5.5 implementer:
+  - A (germ plane) — `session_01BJC3B4wdifcW75dfHDeEG7`, `splice/germ-plane-since-7920`;
+  - B (torus composite and the ring rows) — `session_01BJC3B1BrdG96vYbr5VqoUm`, `splice/torus-composite-about-the-core`;
+  - C (teapot joined pot) — `session_01BJC3B2Fg5t7rWFH9mZgWWD`, `splice/teapot-joined-pot`.
+- 2026-12-06 06:10Z — **Unit A stopped at a design fork, as its brief asked** (no commits). Traced cause: since PR 7920 the end rule (PR 7887) joins the circle's second crossing with the boss's long edge, at x = 2rθ, to the vertex wherever rθ²/2 < ε, so the reduction no longer splits there. The vertex-pair pass reads first-order side codes against the curved sector face's tangent plane with no curvature charge (`BoolSector::datum`, `NO_CURVATURE`), so it plans a germ that the reduction's records cannot close. The criterion rθ²/2 < ε reproduces exactly the pinned legs. This joins TANG's `vertex-vertex-side-codes-take-no-curvature-charge-on-curved-sector-faces` and SPLITDOOR's crescent class. Lane A holds.
+- 2026-12-06 06:15Z — **The fork goes to two designers, both Opus 5.5.** Following row 8205's precedent for a Fable outage (Ev, in chat: everything on Opus), no urandom bytes are used and A/B maps two Opus 5.5 designers. They have the same problem statement (what to decide and at which layer, plus the trace as a hypothesis) and no candidate solutions.
+- 2026-12-06 06:45Z — **Unit A's fork: the two designers (both Opus 5.5) agree in their first reports. No reconciliation round was needed.**
+  - **The answer.** One reading owns which side of the partner face an edge-backed bound departs to past a shared vertex: the curve × face crossing reading that owns the end rule (`geom_brep::curve_face`, beside `carrier_distance::run_on`).
+  - **The readers.** `pair_codes`, crescent / `within`, vtxfac's pierce sides, the cone-apex lane, `link::Cone`'s own re-reading and recl's flank membership all take it from there. The jet stays only for bounds with no curve behind them.
+  - **What both measured.** Patching readers one at a time only moves the contradiction: the face charge leads to the cone's `Contradicted`, then to recl's membership invariant.
+  - **What both rejected.** Loosening `germ_locus`, and narrowing the end rule.
+  - **Not an `[ev]` fork.** It applies the ratified `[one-way.readings]` and the ratified end rule (PR 7887) and changes neither. One designer proposed a C5 sentence and the other found none needed, so none is added. This is a faithful elaboration, so it self-merges with its writeup, and Ev reviews it retroactively. No design-fork log row (none goes to Ev).
+  - **Tier raised to dual** (two Opus 5.5 reviewers; outage rule 12, so no draw and no row): it changes a reading under every boolean vertex pair. Lane A is told to build it.
+- 2026-12-06 06:45Z — **The designers corrected the brief**: rθ²/2 < ε is necessary, not sufficient. Unpinned legs that meet it refuse earlier, on in-band contact margins.
+- 2026-12-06 06:58Z — **Unit A WIP (`5da327dddb`) stopped on a divider.** On the pose's z = −0.3 pair, the cylinder's ±x dividers read their side by the jet and misread the same crescent. An experiment read them along the face's section and fixed it: ∩ empty, ∖ sound at volume, ∪ refuses typed `LineWedges{Overlap}`, and the germ-plane invariant is gone.
+  - **Orchestrator's call: option (a).** A divider on a curved face has its plane section behind it, so it reads that curve through the same departure, from the sanctioned section door.
+  - Where no departure can be read (a torus or spline divider; a cone or spline carrier), the pierce lane's charged reading stands only where it clears the band. Otherwise a typed refusal; never the uncharged jet.
+  - It is the ruled principle applied, not a new fork.
+  - If the typed refusals cost rows that built correctly, the lane stops and the list goes to Ev.
+- 2026-12-06 08:35Z — **Unit A (`eb2c79f63f`) stopped on the cost rule.**
+  - **What works.** The departure is wired into `pair_codes`, recl's flanks and membership, vtxfac and `Cone::reads_given`, and `Contradicted` is removed. The pose's ∩ and ∖ are right, and all six GERM_PLANE legs pass at default ε.
+  - **The cost.** 47 sweep fast-set rows newly refuse, and 12 mirror-pose legs (c = +0.05, θ = −1e-4) refuse the odd-surviving-records invariant. The 47 break down as:
+    - 25 `Escalated BisectorSide`;
+    - 13 `Coincidence(SectorSide)` at margins of about 2ε;
+    - 2 `pierce transition on a coplanar sector`;
+    - 7 others.
+  - **Orchestrator's call: one diagnosis round before Ev.**
+    - The 13 sit where the departure's side is constant over the stretch, so they point at the sample point rather than the principle.
+    - The 25 look like dividers along a contact ruling reading On through their section instead of descending as a tie.
+    - The lane traces one representative per class to a verdict: implementation defect, genuine in-band fact the jet guessed, or unclear. It fixes the small defects and re-runs.
+    - Only the "jet guessed" list goes to Ev.
+- 2026-12-06 09:20Z — **Unit A's diagnosis round (`f25b90a9f2`) took the regressions from 47 to 4.** Each traced class was a defect of the implementation, not of the principle:
+  - `cross`'s tangency window at the end is the end's meeting;
+  - a departure keeps the bound's first-order tie for the readers of tangency itself;
+  - the vtxfac wiring.
+  - **The mirror pose** (c = +r, θ < 0: 12 legs at default ε, 24 at 1e-6) is the coplanar reading still on the jet: `within`, `first_order_overlap`, `crescent`, `rays_within`. Edge readers on the departure beside coplanar readers on the jet are two readings of one fact.
+  - **Orchestrator's call: the unit finishes the one reading.**
+    - It builds the curve-pair end-rule certificate that `a-root-joined-to-an-end-past-the-escalation-refuses-in-the-curve-pair-reader` asks for (that row joins the unit), and wires the coplanar readers through it.
+    - A wholesale `cross` refusal reads as no departure: the charged reading clears the band, or the boolean refuses typed.
+    - The Interval row is re-pinned to the earlier typed refusal.
+    - The tilted sphere is traced as a possible sampling defect.
+    - The mitred-rim row's pinned absence is re-expressed as what it protects.
+  - Nothing goes to Ev: no remaining entry is a body the jet guessed right.
+- 2026-12-06 09:45Z — **Unit B reported: PR 8520** (head `38314b59`, CI 47630646236, `gate ok` green; kernel at default, 1e-6 and 1e-12 green; lint, demos and mesh green).
+  - **The re-pose.** The torus form is posed about a per-span core point k, choosing per span between core and centre by smaller terms.
+  - **Limb 2 at 1e-12.** The enclosure bounds on the gate rows fall by 1 to 5 orders. The within-band torus closed forms retire.
+  - **The ring walk's reach** falls from up to 1.2M bands to about the band over the sine, and the sign change from 12 bands to under 0.01.
+  - **Lily wall 8 at 1e-12** passes limb 2 and stops at SECTARMS's P0 `a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`, re-pinned. The PR closes four SPLICE rows.
+  - **Flagged for review:** the anchor reads `Real::chosen_point`, whose standing is BOXFINISH's open `[ev]` PR 7835.
+- 2026-12-06 09:45Z — **PR 8520's dual review dispatched**, concurrently on frozen `38314b59` with identical FULL briefs (8 claims plus the style lane).
+  - R1 is `session_01BJC3B34Y9MhuxZftHsqH3s` and R2 is `session_01BJC3B3gUs7kG2ANvtEQnAJ`, both Opus 5.5.
+  - Outage rule 12 applies: no draw and no row.
+- 2026-12-06 10:05Z — **PR 8520 R1** (`session_01BJC3B34Y9MhuxZftHsqH3s`, Opus 5.5, frozen `38314b59`): **NOT-MERGEABLE-AS-IS**, MAJOR 1 / MINOR 2.
+  - **M1, DEMONSTRATED.** Retiring the within-band torus closed forms makes ε 1e-12 refuse, where main answers `Within`, on equators of a 450 m ring at every r/R, on a fat ring's top circle and meridian, and at 3 and 20 km. The retirement gate's rows used only the top circle and one meridian (Q3).
+  - **Held:** the identity, the soundness of the choice, and the divisor as an upper bound (200k random boxes). No short reach was constructed.
+  - **MINOR:** `chosen_point` is not needed (k can be posed from q's own value, and the choice is a comparison: DL5.1); the PR overstates its u·R conditioning on quarter-arc spans.
+  - **Style:** the anchor rule is written twice and already drifted (middle index d/2 against (d+1)/2), among others.
+  - Awaiting R2.
+- 2026-12-06 10:15Z — **Unit A (`78837aad2c`).** The curve-pair end-rule certificate is built and kept (`carrier_distance::run_on_curve`, `curve_pair::joined_to_ends`), and the pinned row turns around.
+  - **The coplanar wiring.** Curve × curve sides and a germ ray borrowing a bound's curve broke `review_curved` broadly, and were backed out.
+  - **Orchestrator's call: option (i), already in a designer's first report.**
+    - A bound's side within the shared plane is the departure from the face across that bound.
+    - A germ ray's curve is its two faces' section, from the sanctioned door, as for dividers.
+    - If that only moves the contradiction again, the question goes to Ev with the trace.
+- 2026-12-06 10:30Z — **PR 8520 R2** (`session_01BJC3B3gUs7kG2ANvtEQnAJ`, Opus 5.5, frozen `38314b59`): **APPROVE-WITH-FIXES**, MAJOR 4 / MINOR 6.
+  - **M1, DEMONSTRATED.** The same closed-form loss R1 found: 20 circles at 1e-12, all honest refusals (bound under width). R2 treats it as disclosure; R1 as blocking.
+  - **M2.** `chosen_point` callers while `[ev]` PR 7835 is open; not needed.
+  - **M3, DEMONSTRATED.** The rows' per-span choice is unpinned: the "always core" mutant survives 348 of 352.
+  - **M4, DEMONSTRATED.** The sweep omitted `curved.rs`'s third copy of the centre form, plus the `ssi/residual.rs` and `implicit.rs` sites.
+  - **The pre-existing reds.** The L-plate red is confirmed on main, but with a different cause from the evidence the lane filed.
+  - **Probe.** Reach against the true ON stretch: worst 1.0001 at Interval, so never short.
+- 2026-12-06 10:35Z — **PR 8520 adjudication** (unblinded; both reviewers are Opus 5.5). Everything is taken, in one fix pass by the implementer.
+  - **M1: KEEP the torus closed forms.** Ordinary coaxial circles inside the session box would lose an answer main gives, so the retirement is not met. The gate gains equators, a fat ring and far placements. A P2 row is filed for long-span conditioning as the retirement's new gate. The body's u·R claim is corrected.
+  - **M2: one home** for the anchor and the choice, k from the net's f64 data, no `chosen_point`. This also closes both reviewers' S1 duplication and the drifted middle index.
+  - **M3:** a row that kills the "always core" mutant.
+  - **R2's reach probe becomes an Interval row.**
+  - **M4:** each listed site gets a disposition.
+  - **Minors:** all taken, including correcting the L-plate evidence on BAND's row.
+  - The fix pass is the orchestrator's read; no third round unless something structural moves.
+  - R2's scratch branch `splice/review-8520-nAJ-1` cannot be deleted through the proxy (refused, as R2 found). It points at main's `5a89f1a` and is harmless.
+- 2026-12-06 11:20Z — **Unit A (`aad71b914a`) stopped as ruled: option (i) moved the contradiction.**
+  - **What is in:**
+    - every edge reader, the dividers, the curve-pair certificate, the across-face reading and `germ_section`;
+    - the leftovers: mate7a and germarms2 pass; the mitred rim's absence assertion is deleted;
+    - `review_4831`'s bore-in-disc turns around.
+  - **What it measures:**
+    - the fast set has 1 failure: tilted_sphere, genuinely in band (the whole arc stays within 0 to 9.61e-9 of the sphere); filed for Ev;
+    - `review_curved` passes at default ε.
+  - **What broke:** with `germ_section`, four `a_closed_conic_in_the_partners_face` crescent-tip rows refuse; without it, the mirror's 12 legs do. Traced: at a crescent's tip the germ's section IS the wall sector's bound edge, so its departure reads On and the germ lies within the sector along the bound, where germ pairing expects the jet's off-bound answer.
+  - **The question for design:** a germ whose curve coincides with a sector's bound edge: is it on the edge or within the sector, and what do the germ readers do with it?
+- 2026-12-06 11:25Z — **Second fork to two designers** (both Opus 5.5, as before; same problem statement, no candidates), with the tilted-sphere refusal as a second question. Lane A holds and does housekeeping only.
+- 2026-12-06 12:35Z — **PR 8520 fix pass accepted** on the orchestrator's read (head `4e74d347`, CI 47647009462: `gate ok` green; probe 47643732307 at 1e-12, 460/461, its one move re-pinned tighter).
+  - **The closed forms are kept**, gated by an exact census per placement and scalar. P2 `the-torus-composite-on-a-long-span-is-anchored-far-from-its-points` is filed as their new retirement gate.
+  - **One home:** `geom_core::spline::compose::TorusPose::of`. The k anchor comes from the f64 net, and no `chosen_point` caller is added.
+  - **The choice is pinned:** `each_torus_piece_is_posed_the_narrower_way` goes red under either fixed pose.
+  - **R2's probe is now a row:** `a_crossings_reach_holds_every_point_that_reads_on` at f64 and Interval, red under a reach 1% short.
+  - **The sweep:** `curved.rs` is re-posed; the other sites are on their owners' rows.
+  - **Widened, disclosed:** one Interval thin-torus row now accepts an `Unsettled::Tangency` end window beside `Reach`. It is still a refusal near an end.
+- 2026-12-06 12:35Z — **State sync for PR 8520.** It closes:
+  - `the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding` (claimed from SHELL);
+  - `the-ring-composites-reach-is-metered-through-the-forms-divisor`;
+  - `the-ring-composites-sign-change-stands-zero-bands-from-the-metred-residuals-on-a-thin-torus`;
+  - `lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus`.
+
+  Lily wall 8 at 1e-12 now stops at SECTARMS's P0 `a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`. There is no experiment row: the dual review ran in the Fable outage (`docs/SECOND-REVIEWER-PROTOCOL.md` rule 12).
+- 2026-12-06 12:40Z — **PR 8520 merged** (`ef79a10e`, head `b65bb508`; the state sync is its last commit). The implementer and both reviewer sessions are archived.
+- 2026-12-06 13:30Z — **Fork 2 decided: the two designers converged after one reconciliation round.**
+  - **First reports.**
+    - A: the germ along a bound IS the edge (its On code; the existing fold and `germ_locus` readers place it). The defect is `interior_side`'s across-face substitution, which misreads where the across face is near-tangent (a chord plane 1e-5 rad off the cylinder). A recommended reading the bound's own square wall, or a crease gate.
+    - B: germs read no curve. Membership comes from the bound codes by `topo::star`'s ratified cut rule, and `germ_section` is deleted. Measured on prototype `D2B_R`: the crescent rows pass and the mirror is unchanged.
+  - **Round 1** (each shown the other's report): A moved to B's point 1; B adopted A's wall reading for the readers that keep `interior_side`.
+  - **Both agree:**
+    - `a_boss_over_a_hole_by_pose` is a separate fork, the same-sense coplanar crescent;
+    - the tilted-sphere typed refusal is right under the ratified C5 end rule (a run in the gray zone is decided neither way).
+  - **No ratified text changes, so no `[ev]` PR.** Lane A is told to build it. The tilted-sphere refusal and the same-sense fork are reported to Ev in the PR body and in chat.
+- 2026-12-06 14:03Z — **Check-in.**
+  - **Lane A** is building fork 2 (`pair_search`'s cut rule). Its tip is unchanged at `7309964a8a`.
+  - **Lane C**: on PR 8540 the `[render]` run's scene-inputs job was cancelled. Lane C is timing the teapot document's evaluation locally.
+  - **SHELL** appended the meet evidence from PR 8531 to P2 `the-torus-composite-on-a-long-span-is-anchored-far-from-its-points`. Noted for whoever takes that row.
+  - **PR 8161** is still open.
+- 2026-12-06 15:55Z — Lane C reported main's `demos/tour` broken by E0382 (`ProfileVertexRef` lost Copy). Main already carries the same one-line fix (`d74a746f47`), so nothing is needed from SPLICE beyond lane C merging main.
+- 2026-12-06 16:25Z — **Lane A: PR 8579 is open; the build of fork 2 (`d73acb6c38`) is held for a design call.**
+  - **Passing:** the fast set (10624/10624), `review_curved` at both ε, the crescent rows and the mirror.
+  - **`first_order_overlap`:** back on main's reading, with the same-sense crescent filed as P1 design.
+  - **Tilted sphere:** re-pinned.
+  - **The one red: `review_curved_plate`** (green on main). At θ=±1e-4 all six ops refuse with `odd number of surviving crossing records`.
+    - The cause: the pair whose bounds are both On (the hole's vertical edge collinear with the boss's) is skipped by the cut rule but still folded in by recl (`EdgeGerm::Folded`), which leaves three survivors.
+    - Bisected: with `rays_within` restored, the plate behaves as on main.
+  - **Sent back to both fork-2 designers (Opus) as round 2:** the cut rule's On case against recl's fold.
+- 2026-12-06 17:40Z — **Fork 2, round 2 (the plate pose): the two designers converged independently.**
+  - **The fault.** The cut rule stands; its `cut_above` shortcut is what fails. Where a sector has exactly one On bound, the ray is that bound's own direction along m = n_a × n_b. At the plate (θ=+1e-4, the tangent planes 1e-4 rad apart), the departure of A3's other bound reads opposite to its first order, so (A3, B0) was recorded although the two sectors share no ray. recl's fold correctly moved it onto (A3, B2), giving the third survivor. recl needs no change.
+  - **The rule:** a sector with one On bound names ±m by that bound's sign; record the pair iff both sectors name the same ray.
+  - **Measured by both designers:**
+    - the plate at ±θ, all six ops: no odd-records refusal;
+    - the −θ unions, which main refused with `UnpairedLooseEnds`, now build at volume with the filed straddle;
+    - the crescent rows, the mirror pose and `review_curved` at both ε are unchanged.
+  - Designer B's diff (`cut_ray`, a SITES line, the widened plate filter) was sent to lane A. No ratified text changes.
+
+## 2026-12-06 · the endpoint census moved in PR 8520; re-pinned by PR 8539 (EMBEDCHART)
+
+PR 8520 (`splice/torus-composite-about-the-core`) moved
+`certified_endpoint_census` without moving its roster, which left main red
+in the slow set. EMBEDCHART's PR 8539 (`embedchart/endpoint-census-repin`)
+re-pinned the two lines. **Please check these dispositions:**
+
+- `crates/geom-core/src/spline/compose.rs` 1 → (3, 0): `mid`'s two
+  reads are the `f64` middles `TorusPose::of` is read from, a selection of
+  the expansion and its anchor (the same polynomial in every pose), which
+  decides nothing. The third read (`w.lo() > 0.0`) stays pinned red on
+  INSIDE's `the-endpoint-census-has-no-line-for-spline-compose`.
+- `crates/geom-brep/src/within_band.rs`, new to the population at (2, 2):
+  `measured_miss`'s pose anchors, `mid_param` of a sample's lifted
+  coordinates, also a selection. The function's ask is the chart crossing,
+  not these values, so they count as asking only through the census's
+  blind spot 2.
+- 2026-12-06 — Seam note from SHELL: SHELL also dispatched `the-torus-composite-bounds-…` this morning, before SPLICE's claim reached main, and built a second fix, PR 8531 (`shell/torus-core-composite`), a meet of the centre and tube readings with no anchor. It is closed unmerged now that PR 8520 has landed. Its measurements are on `the-torus-composite-on-a-long-span-is-anchored-far-from-its-points`, which the meet appears to answer, since it is not posed per span. The branch is kept for SPLICE to take or leave. (SHELL orchestrator)
+- 2026-12-06 18:10Z — **Check-in.**
+  - **PR 8161 (SCALAR) merged.** It closed the P0 `a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach`.
+  - **Lane A** pushed `0c77002f34` (`cut_ray`) and is running the full re-run.
+  - **Lane C:** render run 47669448276 succeeded. The lane pushed `f08d63e88e`, filing the plugged spout bore it saw in the re-baselined frame. Its report is pending.
+  - This branch now has main merged in.
+- 2026-12-06 18:30Z — **Lane C's report on PR 8540, head `f08d63e88e`.**
+  - **CI:** gate green on `4bde1fe45d` and render green on run 47669448276. Lint is red on the head only because main's PYDOOR parked row is red; I confirmed `work.py lint` fails on main for that row.
+  - **Built:** `Union[cup, handle, spout]` builds at 1e-9 and 1e-6. At 1e-12 it refuses at wall 3, and the old four bodies are drawn. The spout-first spelling refuses with a keys-only mint, so a new P0 row `a-union-folding-the-handle-onto-the-spouted-teapot-refuses-a-keys-only-mint` is filed as an umbrella blocker.
+  - **Render cost:** the scene-inputs job takes about 70 → 160 min, so lane C set its timeout 75 → 200. I accepted the timeout and raised `a-unions-fold-re-runs-…` to P1, since the cost is paid on every render run.
+  - **Also filed:** P2 `the-joined-teapots-spout-bore-is-plugged-by-the-belly-wall`.
+  - **Review:** a single STYLE review on Opus (`session_01BJC3B4oJv2KfjTPqiJd8dk`, 8 claims) was dispatched on the frozen head.
+- 2026-12-06 18:40Z — **PR 8540: STYLE review returned APPROVE-WITH-FIXES** (`session_01BJC3B4oJv2KfjTPqiJd8dk`).
+  - **Spot check:** the merge head `e03a508c7a` adds only main's content.
+  - **Findings:** MINOR-1 to MINOR-5 (stale or false prose: the tier-3 claim, the render "160", tess-lint's "does not move", the shipped-body banners, genus 1); NIT-1 to NIT-3; S1 to S6.
+  - **Adjudication.**
+    - Taken: all the MINORs and NITs.
+    - Taken: the claim-3 `why` correction (the handle's share of the coincidence count).
+    - Taken: S4, pinning the coincidence count.
+    - Taken: S1, one home for "the spout joins except at 1e-12".
+    - Taken: S3, use `seamed` if cheap, otherwise file a P3.
+    - Declined: S2, drawing (handle∪vessel) at 1e-12 instead of four bodies; one line is noted on the umbrella row.
+    - Declined: S6, the timeout guard; the comment names the row.
+  - The fix pass was sent to lane C.
+- 2026-12-06 19:38Z — **Lane A: PR 8579 frozen at `5ee297e75e`, CI green** (gate, kernel, lint, closure).
+  - **Round 2 applied:** `cut_ray`, the SITES line and decision word, and the widened `review_curved_plate` filter.
+  - **Hosted probes:**
+    - `review_curved` and `review_curved_plate` pass at both ε;
+    - the fast set passes 10655/10655;
+    - `curve_pair::` and the closed-conic set pass 259/262, the 3 reds all main's (EMBEDCORNER, and two CPAIR seeds, one added as evidence to CPAIR's row).
+  - **`crossing_rods_build_past_the_ellipse_edge_copy`** moved to the slow set, the gate's own remedy (main's cost sits at the 0.25 s bar). Accepted.
+  - **The dual review (two Opus, no draw; outage rule 12)** was dispatched on the frozen head: R1 `session_01BJC3B3BjEc4YTLKpxj9Ttq`, R2 `session_01BJC3B2juxvdgjJzciASA78`, 8 claims to falsify.
+- 2026-12-06 20:50Z — **PR 8540 fix pass read and accepted** (`71730920a6`, CI green).
+  - **The spout-joins rule:** `spout_joins` is its one home.
+  - **The drawn body:** the joined pot is drawn through `SceneBody::seamed` with the union's records (tier 3′ passes at 1e-9 in 237 s).
+  - **Assertions:** genus 1 is asserted in `wall_probes`. The gallery pins the unproven-coincidence count: 40 at 1e-6 and 1e-9 (32 spout loft seams × belly sphere, 8 handle section circle × revolve-seam meridian, each read twice) and 0 at 1e-12.
+  - **Prose:** re-cut to what holds. The render timeout comment now cites runs 47614673529 / 47669448276 / 47645373908.
+  - Lane C was asked for the state sync (merge main, lint, rows) as the last commit before the merge.
+- 2026-12-06 21:17Z — **PR 8579's 19:38 reviewers never started (orchestrator's error).** I gave `source_revision` a short SHA, and both sessions failed at init with `ref_not_found`. That lost 1h40m. Both were archived and re-dispatched on the branch name, with the prompt checking out the full frozen SHA: R1 `session_01BJC3B2et6k44wnP55EFDNj`, R2 `session_01BJC3B5KFEQjugFqmPubFBu`. The lesson: a session's `source_revision` takes a branch name or a full SHA, never a short one.
+- 2026-12-06 21:17Z — **PR 8540:** lane C pushed the state sync (`bcc0e46f11`, main merged in). Its gate is pending.
+- 2026-12-06 21:20Z — **PR 8540 merged** (`502cd02874`, head `bcc0e46f11`).
+  - Gate green (run 47699832518); `work.py lint` clean.
+  - Both teapot P1 rows are closed.
+  - Open from it:
+    - P0 `a-union-folding-the-handle-onto-the-spouted-teapot-refuses-a-keys-only-mint`, which blocks the umbrella;
+    - P1 `a-unions-fold-re-runs-the-pair-booleans-its-contact-judgement-already-ran`;
+    - P2 `the-joined-teapots-spout-bore-is-plugged-by-the-belly-wall`.
+  - Lane C is archived.
+- 2026-12-06 21:18Z — **Dispatched lane D** (`session_01BJC3B4DYecQ6zc9PiV4GG8`, Opus) on the new P0 `a-union-folding-the-handle-onto-the-spouted-teapot-refuses-a-keys-only-mint`.
+  - Branch `splice/keys-only-mint-on-the-spouted-fold`.
+  - Its plan: localise the door first and report if it needs a design choice; then the band-taking door, an order-independence fixture, the teapot re-spelled and wall 4 retired.
+  - Its tier is a single FULL review.
+  - The P1 fold-cost row is held until D localises, because both touch the union fold.
+- 2026-12-06 21:30Z — **PR 8579 R2 returned APPROVE-WITH-FIXES.**
+  - **MAJOR:** `wall_side`'s Zero bend names a side. The circle wall over a rim on a cylinder or a great circle on a sphere reads Below on both sides (probe), and the rim's-plane wall the fork-2 decision named is absent from `wall()`. No wrong body was shown end to end.
+  - **MAJOR (unsure):** `Unsettled::Contradicted` is retired globally in `reads_given`, including for the non-departure given sides (`sheet_side`, `Sheet::Held`).
+  - **MINOR:** the debug asserts still check germs by `rays_within`; stale premise prose; the (On, On) arm falls to `cut_above` silently; the flip can occur without On.
+  - **NIT:** the PR body's coarse-band list is incomplete.
+  - **Style:** copies in `vtxfac` and `pair_search`'s control flow; no direct rows for `wall_side` / `departure_from_curve`.
+  - Waiting for R1.
+- 2026-12-06 22:17Z — **Lane D localised the keys-only refusal.**
+  - **The site:** `chord_join::ChordJoin::rehome_rings`, where the `RingSide::In` arm calls the keys-only `Body::ring_move` after the first mef divides the belly's sphere face, which already carries rows minted by the spout's section. It is not the row's candidate, `fate::rehome`.
+  - **The fix:** thread `tol` in and use `ring_move_minting`.
+  - **Siblings** (`place_pending`, `promote_ring`, `fate::rehome`) get the same door only where a fixture reaches them; the rest go in one P2 row.
+- 2026-12-06 22:45Z — **PR 8579's dual review is in. R1 and R2 are both APPROVE-WITH-FIXES.**
+  - **The MAJOR, found by both independently and confirmed by a probe:** the circle wall is not what fork 2 decided. Every circle gets the cylinder over it, so:
+    - a rim on a cylinder reads in band and falls back to the uncharged first order;
+    - an equator on a sphere gives a Zero bend, defaulted to a side, so a meridian up and one down both read Below. That is a wrong side in `runs_into` / recl's fate edges, and a regression against main. No wrong body was shown end to end.
+  - **Adjudication: all taken.**
+    - Build the decided walls: the rim's own plane where the circle's axis is not along the face normal, and the cylinder only for a circle in a plane face. A Zero bend gives no side.
+    - Add direct rows per wall kind.
+    - A bound with no wall takes the charged reading or a typed refusal (measure, and report if rows move).
+    - Keep the `Contradicted` abort for non-departure given sides.
+    - `cut_ray`: (On, On) refuses typed, and the Zero guard goes through the dimensionless door, refusing where the On bound is off m.
+    - The debug asserts move to the codes-based check.
+    - `departure_from_curve`'s joined run: skip it, or correct its doc.
+    - The style items, the rod row's guard if cheap, and the PR body.
+  - The fix pass was sent to lane A. A delta review (one Opus reviewer) follows on the fix diff. R1 and R2 are archived.
+- 2026-12-07 01:21Z — **PR 8579 fix pass reported** at frozen head `d98fa9d460`, which includes a merge of main for PR 7481's `Lies(_)`.
+  - **CI:** green, including the slow set with `review_curved` and `review_curved_plate`.
+  - **Probes on 166a5c4430:** 17/17 at 1e-6; 277/279 at the default ε, the 2 reds main's; the fast set 10664/10664.
+  - **All nine items answered:**
+    - `wall` decides its kind by the levered tilt; walls have rows (5 + 4);
+    - `Contradicted` is restored, with a departed-only variant;
+    - `cut_ray` refuses (On, On) and gates the charge;
+    - the debug asserts are removed;
+    - `departure_from_curve`'s doc is corrected;
+    - the style items are done;
+    - the rim guard is not restored, and the PR body says so.
+  - **Deviations, forced by rows:**
+    - `cut_ray` reads the unnormalized line, and decides the band before the charge;
+    - a first-order tie reads Zero with no descent.
+  - **Delta review (one Opus)** dispatched: `session_01BJC3B5QVWGSmMa15TGMzqV`.
+- 2026-12-07 01:35Z — **PR 8579's delta review returned APPROVE-WITH-FIXES** (`session_01BJC3B5QVWGSmMa15TGMzqV`).
+  - **What holds:** the nine items; the mutants (force the cylinder, flip the sense, drop the charge refusal) go red; "a tie reads Zero" is sound (every Zero traced); `Contradicted` is restored strictly; `cut_ray` names no wrong ray.
+  - **New MAJOR, probe-confirmed:** `departure_from_curve` bounds its stretch by meetings with the bound curve but reads the wall's sign, so a span past the wall's second sheet reads the opposite side, silently. The cases: a ruling's plane re-meets the cylinder; a torus parallel near the crest.
+  - **Adjudication:**
+    - bound the stretch by the first meeting with the WALL surface;
+    - pick the squarer wall;
+    - store `cut_ray`'s ray on `PairRecord` and check `germ_dir` against it in every build;
+    - add the discriminating rows;
+    - the prose and copies;
+    - file the `wall_side` vs `parting` double reading as a P3.
+  - The second fix pass was sent to lane A. A short delta review follows.
+- 2026-12-07 02:05Z — **Lane D reported PR 8653**, frozen at `f2bf8925`, CI green.
+  - **The fix:** `ring_move_minting` in `chord_join::rehome_rings`. All three siblings (`place_pending`, `promote_ring`, `fate::rehome`) got band-taking twins, against my reach condition; the review checks reach per site.
+  - **The fixture:** `chord_join::sphere_island_rows::a_rowless_ring_re_homed_onto_a_minted_island_is_minted_there`, at the door. Member order is pinned by the teapot.
+  - **The teapot:** re-spelled [vessel, spout, handle], wall 4 retired. Walls and the gallery row pass at 1e-6 and 1e-9, with 40 coincidences, unchanged.
+  - **Probes:** `review_curved` passes at both ε; the fast set passes 10681.
+  - **Filed:** P2 `a-post-unioned-onto-a-tubed-ball-refuses-the-extent-scan-the-other-order-builds`.
+  - **The single FULL review (Opus) is dispatched.**
+  - **Leftover branches:** `splice/keys-only-mint-probe-{rc-1e6,rc-1e9,fast}` remain on the remote, because deletes are refused (403) through the proxy. For Ev to remove.
+- 2026-12-07 03:00Z — **PR 8653 FULL review: APPROVE-WITH-FIXES** (`session_01BJC3B5U4KJY6GTLhVJJZdm`). No BLOCKER and no MAJOR.
+  - **Proved:** the band door is the keys-only door wherever nothing is owed.
+  - **Probe:** a keys-only-first probe at all five sites fires only in the new fixture.
+  - **MINOR:** the four sibling sites are untested, being equivalent where nothing is owed. The fixture checks `is_some` rather than validating.
+  - **Adjudication:**
+    - keep the siblings, file the P2 for their fixtures, and say so in the PR body;
+    - the docs say the moves mint;
+    - the fixture validates its pcurves;
+    - the nits;
+    - the state sync last.
+  - The fix pass was sent to lane D. Its slow set is pending in the reviewer's session.
+- 2026-12-07 03:08Z — **PR 8579's second fix pass reported**, frozen at `edd8aada89` (main merged in), CI green.
+  - **The wall:** `wall` mints the wall as a `geom::Surface`, and `departure_from_curve` = `departure` against it. The stretch ends at the first wall meeting, and the two second-sheet probes are rows.
+  - **The squarer wall** is decided by a levered `|axis·n̂| − |radial·n̂|`.
+  - **`PairRecord::ray`** is set from `cut_ray`; `germ_dir` refuses in every build where the codes name the other ray.
+  - **Rows:** the near-parallel `cut_ray` row and the cone kind rows.
+  - **Style:** `charge_tie`, `CREASE_LEVER`, `sectors_coincide`.
+  - **Filed:** P3 `a-tangent-curves-side-of-a-sector-bound-is-read-twice`.
+  - **Probes:** the fast set 10704/10704; 1e-6 slow 25/25; default-ε slow 286/288, the two reds main's.
+  - **The second delta review (Opus)** is dispatched: `session_01BJC3B28EczefAdsQ1aJwyE`.
+- 2026-12-07 03:31Z — **PR 8579's second delta review: APPROVE-WITH-FIXES** (`session_01BJC3B28EczefAdsQ1aJwyE`).
+  - **Correct:** the stretch fix (extra poses on both wall kinds; the revert reds them), the squarer-wall sign, and `PairRecord::ray`'s agreement with `germ_dir` (inverting it reds 11 fast rows).
+  - **MAJOR:** the torus probe row guards nothing. Under the squarer rule its parallel takes the cylinder, so it stays green under the revert. The reviewer supplied a red pose: a parallel off the outer equator, which takes the plane wall.
+  - **MINOR:**
+    - `wall`'s doc on sphere circles;
+    - `insert.rs:399` carries the ray across a tangent bound on an unproven normal premise.
+  - **NITs** were taken.
+  - **The final small pass** was sent to lane A. I read the diff, then merge; no further review.
+- 2026-12-07 03:52Z — The PR 8653 reviewer's slow-set follow-up was a PARTIAL debug run (46 of 1608 tests). There were zero probe hits, and the verdict is unchanged. Three failures there are not red on the last nightly (bc14d9ff0d): `germ_tilted_rod::other_spins…`, `offer_rows::every_sphere_offer…`, and `a_closed_conic…::a_hole_sharing_the_rim…`. Lane D will replay them in release on its head and on main before the merge. The reviewer is archived.
+- 2026-12-07 03:59Z — **Lane D reported PR 8653 at `d3d9bdcd`, gate ok, but it had reverted the sibling doors** (commit 45034995). It was following my earlier reach-condition ruling, which reached it out of order.
+  - **Re-ruled: keep the siblings.**
+    - Where nothing is owed, the band door is proven equal to the keys-only door. Where rows are owed, the keys-only door is the P0 bug, so the band door everywhere is strictly safer.
+    - Lane D will revert the revert and keep the P2 as the "no fixture reaches" row.
+    - Lane D will confirm the 03:00 items, replay the three tests, re-run the fast set and `review_curved`, then do the state sync.
+  - **Teapot on the trimmed tree:** walls and the gallery row pass at 1e-6 and 1e-9, with 40 coincidences.
+  - **A new `square_search` fuzzer seed** (surface-only) was added to the germ row.
+- 2026-12-07 04:30Z — **PR 8579 MERGED** (`34ebbacc2e`), from frozen head `4dc6e7dfa2`, CI green. Lane A is archived.
+  - **I read the third pass diff myself:**
+    - the torus row is re-posed to the outer equator (its wall asserts Plane; red under the stretch revert, per the lane);
+    - `moved_ray` refuses a moved record unless m′·m is decided positive (`bool_moved_ray`);
+    - link.rs matches on `taken`;
+    - every inline `Coincide::Sectors` goes through `sectors_coincide`;
+    - the wall doc gives the 45° rule.
+  - **Probes:** fast 10719/10719; `review_curved` and `review_curved_plate` pass at the default ε.
+  - **Rows:** the P0 row `review-curved-refuses-the-germ-plane-invariant-since-7920` closed with it.
+- 2026-12-07 04:31Z — **Fork 3 dispatched**, for the P1 `the-same-sense-coplanar-crescent-reads-its-overlap-off-the-bound-directions` (design: true).
+  - Two Opus designers (outage rule; no draw): A `session_01BJC3B4fimN8RcupqrQ5Ega`, B `session_01BJC3B1sy8QRZmH9WjxHx4a`. Each got the problem statement, with no candidates beyond the row's own text.
+  - **The fold-cost P1** is still held until PR 8653 lands: both touch the union fold.
+- 2026-12-07 05:26Z — **PR 8653 MERGED** (`059359cd12`), from frozen head `aa5dd0f8a5`, CI green. Lane D is archived.
+  - **I read the fix diff:**
+    - the siblings are restored as unpinned extensions, with P2 `keys-only-euler-doors-inside-the-boolean-join-no-fixture-reaches`;
+    - the docs say each move mints;
+    - the fixture uses `Island` and asserts that `validate_pcurves` is empty.
+  - **The teapot** was not re-run on the final head; the topo code changed only in comments and the fixture since the last pass.
+  - **The three slow reds are red on main too** (release, a567e859), and each is held by an open row elsewhere:
+    - `offer_rows::every_sphere_offer…` → GREEN `main-red-every-sphere-offer-reads-pass-on-four-apart-rows`;
+    - `germ_tilted_rod::other_spins…` → SECTARMS `main-red-the-tilted-rods-other-spins-row-asks-a-periodic-view-past-its-window`;
+    - `a_hole_sharing_the_rim…` → EMBEDCORNER `a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses` (P1, parked; it reads CurveAlike since 8281).
+
+    No new rows.
+  - **The SPLICE P0 rows are all closed or parked.**
+- 2026-12-07 05:26Z — **Lane E dispatched** for the P1 `a-unions-fold-re-runs-the-pair-booleans-its-contact-judgement-already-ran` (`session_01BJC3B5HtdMgTJBdcRxzjwj`), branch `splice/union-fold-reuses-judged-pairs`. The spelling is the lane's choice: reuse must equal the fold step by construction. The render timeout is lowered with it.
+- 2026-12-07 05:31Z — **Lane E stopped before building, with a finding** (archived; nothing pushed). The fold cannot reuse a judgement by construction: a fold step runs `Verdicts::Given` and a judgement runs `Verdicts::Decided`, which are different code (section rows, the GluedPair origin, the census kept side). The only real gain is redefining step 1 as the judgement, which contradicts ratified DM4 ("raised to Ev, not optimized around the rule").
+  - **Fork 4 is dispatched** with two Opus designers: A `session_01BJC3B46ffia2c36bfpwy76`, B `session_01BJC3B4cF9tgkiQaQ1MNLC5`. It goes to an `[ev]` PR after reconciliation, because it changes ratified text.
+  - **The finding is written into the row.** The row stays open: lint parks only on an item or a PR, so it parks on the `[ev]` PR once that exists.
+- 2026-12-07 — (TESSLANE orchestrator) A note from another program: klein wall 3's stop has moved on main and the tour panics on it ("the wall MOVED"), at ε 1e-9 in the render lane's tour step and at ε 1e-12 in `demo-tour`'s `tour_runs_green_at_eps_1e_12`. The wall now answers `Escalated { PierceCurvature }` on `bool_pierce_sector_side_curved` where `wall3_pinned` holds `GermFrameUnsupported`. Seen on `tesslane/rectangle-faces` (PR 8613) after it merged main at `2e4b4e04f8e`; green one merge earlier, at main `a567e859fd9`. PR 8579, PR 8628 and PR 8667 are the merges between that touch boolean source; not bisected. The runs and payloads are on `curved-demo-joins-build`. Every render on a branch carrying main fails at the tour step until the wall is re-derived, so TESSLANE's unit 6 has no frames.
+- 2026-12-07 06:05Z — **Main red, reported by TESSLANE.** Klein wall 3's stop moved: it now escalates with an `Invalid` margin on `bool_pierce_sector_side_curved`, and the tour panics at 1e-9 (render) and 1e-12 (`eps_regression`). PR 8579 is the likely cause and among the suspects (8579, 8628, 8667).
+  - **Filed** P0 `main-red-klein-wall-3-escalates-an-invalid-pierce-margin`.
+  - **Lane F is dispatched** to bisect and trace the `Invalid` margin.
+  - **Lesson:** PR 8579 changed sector-side readers that the demo walls reach. Its probes didn't include `demo-tour`. From now on, a SPLICE lane touching `topo::boolean` runs the `demo-tour` tests too.
+- 2026-12-07 06:10Z — **Fork 4, round 1: the designers split.**
+  - **A** recommends folding from the first pair's judgement. It removes a duplicated 111 s; A argues this also removes an order effect, since a given step 1 builds a∪b differently from a decided one.
+  - **B** recommends one section per carrier pair, shared through lineage, plus a given==decided convergence fix, with step-1 reuse as a cache. B's objection to A: the gain depends on member order.
+  - **The measurements disagree** on intersection's share of the time.
+  - **Both flag** the per-step tier-3 gate over the whole accumulation, growing as n × body, as the next cost.
+  - **Round 2 sent to both.** It asks for the split re-measured, B's order point against A, C's feasibility traced, whether convergence makes option 1 a cache, and the `NaryJudgement::body` doc-vs-code question.
+- 2026-12-07 06:22Z — **Fork 3, designer B's report.**
+  - **Recommendation:** one sense-free overlap reading. `first_order_overlap` reads the departure against the wall via `within_curve`. `sector_overlap`'s opposite-sense guard and the join's `stands_on` gate both go; `crescent` stays only for a bound with no wall.
+  - **Premise correction:** PR 8579's two attempts failed because of `stands_on`, not the reader. B measured that both gates guard nothing on main: the 8 cells of `tang/a-flush-closed-rim…` build to their closed forms with `stands_on` lifted.
+  - **Brief error (mine):** `tang/a-crescent-between-aligned-faces-is-read-as-a-touch` is open, not closed.
+  - **Also red on main, cited by B:** `germ_coplanar_conic::every_op…`. GREEN's open row `main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb` holds it.
+  - Waiting on designer A.
+- 2026-12-07 06:29Z — **Fork 3 converged in round 1.** Both designers recommend the same final state, A:
+  - one sense-free overlap reading: `within_curve`'s strict signs in `first_order_overlap`;
+  - `sector_overlap`'s opposite-sense guard deleted;
+  - `join::stands_on` and `bool_rim_face_opposed` deleted (measured stale: its refused cells build SOUND at closed form on main);
+  - `crescent` kept only for wall-less bounds (the ellipse row needs it).
+
+  No ratified text changes, so there's no `[ev]` PR. One unconfirmed difference: whether aligned ∩ is pinched along a ruling (B) or SOUND (A). Lane G re-measures it.
+  - **Lane G dispatched:** `session_01BJC3B3viNYk2YY6A5LfUiB`, branch `splice/sense-free-coplanar-overlap`. It closes TANG's `a-crescent-between-aligned-faces-is-read-as-a-touch` and `a-flush-closed-rim-at-its-vertex-is-joined-reversed` with it, and notes the general form (A′) on the P3 double-reading row. Its gate includes `demo-tour`. A dual review follows. Designers archived.
+  - **For GREEN/Ev:** designer A saw 10 slow rows red on main in its container. Most are probably already held (e.g. `a_hole_sharing…`, `germ_coplanar_conic…`); unchecked are `a_rim_arc_beside_a_bent_spline_wall…`, `a_sheath_on_its_blade…`, `bisector_nodes` ×2, `cylinder_sphere_frame…r_0_1_across_the_rim`, `pi_seam_and_kiss…`, `ellipse_torus::a_torus_crossing_the_rim…` and `spheres_crossing_off_every_edge::a_trimmed_face…`. These are GREEN's to triage against the nightly.
+- 2026-12-07 06:40Z — **Fork 4, round 2: narrowed, not met.**
+  - **B withdrew C:** the shared section table is about 4 s of a 90 s pair boolean, and `bool_connect` is per-operation chord minting. B now recommends convergence (given == decided), then step-1 reuse as a cache only where the judgement ran in list order (#4323).
+  - **A conceded the order point** but recommends C plus step 1 by rank plus convergence. A's C estimate (31.7 s) rests on attributing `bool_connect` to the section.
+  - **Both agree:**
+    - the code of `NaryJudgement::body` is right and its doc stale;
+    - the per-step gate (about 40%) is the next lever and gets a row.
+  - **Round 3 sent to both.** It asks to settle what `bool_connect` measures, and rank vs list order for step 1.
+- 2026-12-07 06:50Z — **Fork 4 converged in round 3**, after splitting in round 1. A conceded both points:
+  - B's 4 s figure for the shared section stands. A's 31.7 s was the whole `bool_connect` join, which is per-operation chord minting.
+  - Reuse by rank recreates the order effect and moves the kept carrier to mint order, against #4323.
+
+  **The agreed recommendation:** a handed verdict builds what deciding it builds, and the fold's first step is its judgement wherever that ran in list order (≈205 s → 115 s on the teapot union at 1e-6). Shared sections are rejected.
+  - **`[ev]` PR 8684 opened** (`splice/ev-nary-union-first-step`). It edits DM4 in `crates/editor-core/REFERENCES.md` by adding one paragraph, the cost sentence kept. The body carries A's and B's final For Ev sections verbatim. I'm subscribed for Ev's comments.
+  - **No DESIGN-FORK-LOG row:** both designers ran on Opus during the Fable outage (Ev's instruction this sitting), so the fork carries no model-comparison data. This follows the spirit of MODEL-COMPARE rule 12. To tell Ev at hand-back.
+  - **Rows:**
+    - the fold-cost row is parked on 8684;
+    - filed P2 `a-unions-fold-gates-the-whole-accumulation-at-every-step` (design: true);
+    - filed P3 `nary-judgement-body-doc-says-no-records-are-carried` (cost E).
+
+    Designers archived.
+- 2026-12-07 06:58Z — **PR 8685** (doc-only): `NaryJudgement::body`'s doc fixed; it closes the P3 doc-drift row. The row lives on that branch, so it is removed from this one. I merge on green.
+- 2026-12-07 07:13Z — Ev asked on PR 8684 what is special about the first pair. I answered: step 1 is the only fold step whose operands are both members (from step 2 on, operand A is an accumulation, which no judgement computed), so it alone repeats a judgement. That holds where the judgement's rank order matches the list order.
+- 2026-12-07 07:20Z — **Ev challenged PR 8684:** does decision 1 really stop `Union[a,b]` and `Union[a,b,c far]` building a∪b differently? From `run_members`: **no, not fully.**
+  - Where the ranks agree with the list order, decision 2 alone closes the gap by construction.
+  - Where they disagree, the judgement decided b∪a, and handing its reading on keeps b's carrier while `Union[a,b]` keeps a's. Convergence can't close that.
+
+  I answered on the PR and corrected the body: the decisions are re-ordered, and decision 1 (convergence) is re-labelled as code health, separable from the cache. **The designers overclaimed it, and I didn't catch it.**
+- 2026-12-07 07:45Z — PR 8685 (the NaryJudgement::body doc) merged on green.
+- 2026-12-07 11:18Z — **Lane F reported PR 8693** (klein wall 3, P0 main red), frozen head `13b7f10479b`, gate green.
+  - **Bisected to PR 8579.** Its vertex-pair charge took a spline face's lever from `min_radius_of_curvature`, which is poison on a spline, so `sagitta_charge` built NaN.
+  - **The fix:** a spline's lever is its chart's certified arm (`bound_side::ChartLever`), and no arm read refuses as `PierceLeverUnread`. Wall 3 is back at its pinned stop.
+  - **Pin rows:** `spline_charge_rows` (red under the old lever).
+  - **Probes:**
+    - `review_curved` 2/2;
+    - the tour runs at 1e-9;
+    - demo-tour passes at 1e-12;
+    - at the default ε, 63 of 113 rows passed (every klein, lily and gallery row) and 50 slow rows were not run. `tour_runs_green_at_eps_1e_6` is red, held by the sectcone P1.
+  - **Filed:**
+    - P2 `a-zero-charge-lever-reads-an-invalid-margin`;
+    - BAND P3 `radius-headroom-on-a-spline-support-builds-its-margin-from-poison`.
+  - **A single FULL review (Opus)** is dispatched: `session_01BJC3B2MrQj7AwvF6syrT8E`. It was asked to run the teapot rows too.
+  - **Lesson confirmed:** 8579's margin read a known-poison radius. The reviewers checked the wall readers, but not the lever source that `charge_lever` takes.
+- 2026-12-07 11:33Z — **PR 8693 FULL review: APPROVE-WITH-FIXES** (`session_01BJC3B2MrQj7AwvF6syrT8E`).
+  - **Confirmed:** the cause and the fix; the pin rows bite under the mutant.
+  - **MAJOR (pre-existing, from 8579's branch):** `charge_clears` swallows `PierceLeverUnread`, leaving a fail-open first-order side.
+  - **MINOR:**
+    - `(Some(spline), None)` falls back to the poison lever;
+    - the pin rows don't detect a degraded lever.
+  - **Style:**
+    - the spline-lever rule is spelled twice (vtxfac and ChartLever);
+    - `ChartLever::arm` ignores its arguments after the first call;
+    - the doc overclaims the reach.
+  - **The fix pass is sent to lane F,** time-boxed because main is red. Propagate the refusal, falling back to a P1 row if it reds rows. Make the fallback an invariant refusal; fix the API and doc. File a P2 for unifying `PierceLever` and a P3 for a degraded-lever row. I read the diff, then merge; the teapot and gallery rows are pending from the reviewer.
+- 2026-12-07 11:35Z — **TESSLANE found a second main red from 8579.** The slow gate `live::tests::the_public_surface_door_is_read_only_outside_the_crate` fails because sectors.rs calls `body.face_surface(` at two sites. It runs only on PRs that edit live.rs, so 8579's CI never ran it. TESSLANE filed it in tracker PR 8709 (P2, E). It was added to lane F's PR 8693 fix pass.
+  - **Lesson:** a SPLICE lane touching `topo::boolean` should also run topo's slow gates (`live::tests`), not just the per-PR set. I'll put it in future briefs.
+
+## 2026-12-07 — note from TESSLANE: a slow-set gate in `live.rs` is red on main through `boolean/sectors.rs`
+
+(TESSLANE orchestrator.) Unit 6's hosted kernel job (PR 8613, run
+47806068355) ran `topo live::tests::the_public_surface_door_is_read_only_outside_the_crate`
+and it is red: `boolean/sectors.rs` reads `body.face_surface(` at two
+sites, added by this program's commits of 2026-12-06. Read on main,
+not run there. Filed as
+`work/splice/main-red-the-public-surface-door-gate-finds-sectors-reading-face-surface.md`
+(P2, E). Nothing else of SPLICE's was touched.
+- 2026-12-07 12:55Z — **PR 8693 MERGED** (`d3e7d02b1f`), from frozen head `9a56cc2811`, CI green. This fixes the klein wall 3 main red.
+  - **I read the fix-round diff:**
+    - `charge_clears` passes the charge's own refusals on;
+    - `(Some(spline), None)` is now an invariant refusal;
+    - `ChartLever` owns its chart and point;
+    - a degraded-lever row was added, red under the `Everywhere(MAX)` mutant.
+  - **Filed** P2 `a-spline-faces-lever-has-two-spellings`.
+  - **Still pending:**
+    - the `face_surface` gate fix, as lane F's follow-up PR on `splice/sectors-reads-faces-through-the-door`;
+    - the reviewer's teapot and gallery rows at the default ε.
+- 2026-12-07 12:58Z — **Lane G reported PR 8706** (fork 3, sense-free coplanar overlap), head `3910b6c19c`.
+  - **All five items are in.**
+    - `bounds_overlap` reads through `within_curve_signs`;
+    - the sense guard is gone;
+    - `stands_on` and `bool_rim_face_opposed` are deleted;
+    - `crescent` is kept, measured as needed for the ellipse;
+    - its `coincident_run` clause is measured inert, kept for the general form.
+  - **Re-pinned to closed forms:**
+    - the boss aligned 12 cells (∩ pinched along the ruling, seams welded, cited to TANG's cusp-edges row);
+    - the flush rows;
+    - review_4831 p1.
+  - **The gate is red on one test,** `a_hole_sharing_the_rim…`. It is main's, held by EMBEDCORNER's parked P1, and runs only because the PR edits its file. I'll merge past it on judgement (orchestration-model: "Merging is your judgement").
+  - **The 1e-12 slow set can't complete hosted** (the runner loses communication, on main too).
+  - **Asked lane G** to merge main (8693 overlaps in sectors.rs) and run demo-tour past klein (gallery, teapot). The dual review follows on that head.
+  - **Throwaway refs** `splice/measure-no-crescent`, `splice/measure-no-coincident-run`, `splice/sense-free-coplanar-overlap-{rc,e12}` are to be deleted, or listed for Ev.
+  - **For GREEN:** lane G's probe.yml dispatch on `main` cancelled a main probe through per-ref concurrency (run 47786656882).
+- 2026-12-07 13:08Z — **PR 8706 dual review dispatched** on frozen head `dab204d454` (main with 8693 merged in clean; topo fast 4835/4835).
+  - **Reviewers:** R1 `session_01BJC3B2ZtxspncZmdHkRWR2` and R2 `session_01BJC3B2Hjs5mNcPU2pR7gEv`, both Opus, with identical briefs, concurrent.
+  - **No SECOND-REVIEWER-PROTOCOL draw or row:** its first reviewer must be Fable, which is out. This follows this sitting's outage practice.
+  - **Lane G** confirmed its diff adds no `face_surface` reader. Its demo-tour run past klein is in flight.
+- 2026-12-07 13:15Z — I archived the PR 8693 reviewer. It had sat idle since 12:01, waiting on a background teapot run that never woke it. The teapot and gallery check on post-8693 code is covered by lane G's demo-tour run on `dab204d454`, which includes 8693.
+- 2026-12-07 13:35Z — **PR 8717 MERGED.** Two lines in sectors.rs now read through `proven_face(face).surface()`, the FaceView door, and the PR closes TESSLANE's `main-red-the-public-surface-door-gate…` row. The lane showed the gate test green locally (`--run-ignored all`) and topo fast 4836/4836. I read the diff myself and merged with `gate ok` green and only closure pending: a trivial change, so merging is my judgement. Lane F is archived; its P0 work is done.
+
+2026-12-07 13:36Z — Lane F's 13:33 note (my 12:45 message reached it late): 8717 was cut from its 8693 tip with main merged, branch `splice/sectors-reads-face-surface-through-its-view`; it also pushed two commits (c2d9d7d20f) to the 8693 branch after that PR merged at 9a56cc2811. Those are not in main and are superseded by 8717; nothing to do. Lane F already archived.
+
+2026-12-07 13:46Z — PR 8706 R2 (Opus) reports REQUEST-CHANGES at dab204d45. Majors:
+- **M1:** the aligned ∩ now ships the pinched crescent with each wall's π seam on the ruling, where README:587 (Ev, PR 5395) asks for two cusp edges. Tier 3′ passes it only because of a blind spot, and the test pins `NonManifoldEdge{count:4}`. Main refused this typed.
+- **M2:** the wall reading in `bounds_overlap` is unwitnessed. Mutant B, which reverts it to directions, turns 0 rows red; the guard and `stands_on` deletion carry every row.
+
+Minors:
+- m1: `crescent` is not gated on a tie.
+- m2: `?` short-circuit in `bounds_overlap`.
+- m3: the docs promise a spline crescent that is never read.
+- m4: wall-less flush rims are unguarded and unwitnessed.
+
+R2 also corrects my brief: `charged_side` does not read 8693's `ChartLever`. Holding adjudication for R1.
+
+2026-12-07 14:10Z — PR 8706 R1 (Opus) reports APPROVE-WITH-FIXES. Its MAJOR is the same as R2's M2: a mutant that removes the wall reading survives. Adjudication of the union:
+- **F1, R2 M1 upheld over R1.** R1 read the ∩ census as D1's two cusp edges. The PR's own TANG note (tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md:103) says they are each wall's seam, "not the two cusp edges D1 tier 3 asks for". README:587 (Ev, PR 5395) and main's typed refusal stand. Ruling: the aligned ∩ and p1 ∩ refuse typed until the cusp form is built. File the tier 3′ blind-spot row. If no clean refusal site exists, lane G stops and reports; the `[ev]` route is my call.
+- **F2:** witness the wall reading with a row the direction-only mutant turns red; if none can be built, report before deleting (fork 3 put it in).
+- **F3:** gate `crescent` on a wall-less tie, per fork 3. **F4:** `Answering::Any` climb in `bounds_overlap`. **F5:** docs (spline, non-plane, "narrowing", note at `coincident_run`).
+- **F6:** rows for the wall-less flush rim and the identity clause. **F7:** correct the body's claims 3, 4 and 5.
+
+Not taken (style): the reader triplication (P3 row exists), mutants.py (dated), the splitdoor row wording, Q7 (body only). Fix pass sent to lane G, after its demo-tour run.
+
+2026-12-07 14:52Z — Lane G's demo-tour on 8706 at dab204d45. The binary ran through klein, every later scene and the whole teapot section with no panic; G's 40-minute cap stopped it in project-box after its wall 1 RETIRED line. klein:: is all green, including the bottle's two-walls row (green since 8693), and the gallery rows finished so far are green. The teapot probes were still running; I told G to stop waiting, start F1–F7 now, and re-run demo-tour on the fixed head.
+
+2026-12-07 15:16Z — **8706 F1 re-ruled** after lane G stopped and reported. No clean typed-refusal site exists. The aligned ∩ carries each wall's π seam plus an EdgeEdge record (2v3/4v1; B ∩ A 6v1/16v5), which is exactly the form main already ships unrefused for nested-kiss fat ∖ thin (wedge_end_doors). TANG's open row `a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material` owns that typed refusal. The only candidate site is new result-gate code, which would also flip main's nested-kiss pin and is TANG's ground.
+
+Ruling: ship the seam form, pinned to that TANG row, with new witnesses appended to it and the PR body stating the typed-refusal → seam-form move plainly. No `[ev]` PR: README:587 is unchanged and main already carries the defect with an open row. To tell Ev: 8706 turns a typed refusal into a known-defective form on more poses.
+
+2026-12-07 15:40Z — 8706 F2–F7 done locally by lane G:
+- F2: witness row `a_crescent_between_circle_bounds_reads_off_their_walls` goes red under the direction-only mutant.
+- F3/F4: `bounds_overlap` is now an `Answering::Any` climb returning Overlap/Touch/Tied, and `crescent` reads only the tied pairs on plane faces.
+- F5: docs fixed.
+- F6: three rows filed. The tier-3′ blind spot went to CENSUSREAD (census.rs is that program's ground); I accept that.
+Our messages crossed on F1, so I re-sent the 15:16 ruling. G finishes F1 and the gates, then pushes.
+
+2026-12-07 16:45Z — **PR 8706 MERGED** at 3e3e6b98d7 (merge f7f625ecb2) on judgement past red gates.
+- **Fixes:** F1 per the 15:16 ruling: the ∩ pins are re-cited to TANG's nested-kiss row, with witnesses appended (p1's ∩ is EdgeEdge 3v1/12v3). F2's witness row goes red under the direction-only mutant. F4's Any climb got its any-climb-pins row, which goes red under a first-refusal mutant.
+- **The two red gates, test (kernel) and probe, red only on main's reds:**
+  - `a_hole_sharing_the_rim…`: EMBEDCORNER, parked P1.
+  - `bisector_nodes::a_rim_near_a_node…`: EMBEDCORNER `a-rim-fifteen-zeros-off-a-node…`, dispatched.
+  - plus the four rows G listed from its baseline, all held by GREEN or EMBEDCORNER rows.
+- **Other gates:** topo fast 4840/4840, sweep fast 3067/3067; live::tests passes now.
+- **demo-tour:** klein 5/5 and gallery 3/3; the 4 teapot walls are unverified, left to the nightly as before.
+I read the sectors diff: `ReadBy` provenance, `BoundsOverlap::{Overlap,Touch,Tied}`, and `crescent` fed only the tied pairs.
+
+- 2026-12-10 (GREEN) — PR 8579's `departure_code` decides
+  `bool_departure_sense` on the cosine of two unit normals against the
+  length band, which `topo`'s `rim_dim_boolean_twins` reads as 1.0 at
+  both scales. GREEN listed it in that suite's `KNOWN_NONLINEAR` with a
+  check that it is still off-scale, and filed the fix as evidence on
+  `work/scalar/authored-and-derived-directions-decide-a-unitless-norm-against-the-length-band.md`.

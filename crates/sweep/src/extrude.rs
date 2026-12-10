@@ -69,7 +69,7 @@
 //!    interval are kept verbatim. A smooth rim stores what the
 //!    must-carry rule demands, as at step 4's joins; in band ⇒ the typed
 //!    [`ExtrudeError::SliverRim`]. Which pairs reach the smooth arm, and
-//!    at which K, is stated at `upgrade_rim`.
+//!    at which K, is stated at `rim_refused`.
 //! 7. **One-segment loops.** A loop of one segment is D1's full turn:
 //!    one vertex, one self-loop edge. It has no chain to lay down and
 //!    no run to close, so it is swept whole where its chain would be
@@ -110,7 +110,7 @@ use geom_core::{
     Sign, Tol, UnitVec3Error, Vec3,
 };
 use profile::{SegmentKind, ValidatedLoop, ValidatedProfile};
-use topo::construction::{FaceSurface, MefSite, MevCreated, MevSite};
+use topo::construction::{FaceSurface, MevCreated, MevSite};
 use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey};
 
 use crate::swept;
@@ -783,11 +783,239 @@ fn extruded_strut_spec<T: Real>(
     }
 }
 
-/// One loop's construction record: the bottom rim half-edges of the
-/// seed-face loop (half-edge `j` runs vertex `j` → vertex `j + 1`,
-/// carrying segment `j`).
-struct LoopBase {
-    hes: Vec<topo::HalfEdgeKey>,
+/// **A depth along one side of a sketch plane, decided**
+/// ([`Extrusion::Distance`]): the extrusion vector along `normal`'s side,
+/// its length the depth decided positive, and its course.
+///
+/// # Errors
+///
+/// [`ExtrudeError::DegenerateExtrusion`] near zero,
+/// [`ExtrudeError::NegativeDepth`] below it, and
+/// [`ExtrudeError::ExtrusionEscalated`] in band.
+fn depth_sweep<T: Decide>(
+    depth: T,
+    side: ExtrudeSide,
+    normal: Vec3<T>,
+    band: Band,
+) -> Result<(Vec3<T>, T, Course<T>), ExtrudeError> {
+    let decided = swept::decide_reported("extrusion_normal_component", Margin::of(depth), band)
+        .map_err(|source| ExtrudeError::ExtrusionEscalated { source })?;
+    match (decided.sign, side) {
+        (Sign::Zero, _) => Err(ExtrudeError::DegenerateExtrusion),
+        (Sign::Negative, _) => Err(ExtrudeError::NegativeDepth {
+            side,
+            depth: decided.margin,
+        }),
+        (Sign::Positive, ExtrudeSide::Along) => {
+            Ok((normal * depth, depth, Course::Normal { reversed: false }))
+        }
+        (Sign::Positive, ExtrudeSide::Against) => {
+            Ok((normal * (-depth), depth, Course::Normal { reversed: true }))
+        }
+    }
+}
+
+/// **Each loop's swept traversal with its wall runs collapsed** to one
+/// segment per run (`swept::collapse_runs`: a station inside a run has
+/// no entity), decided up front from the segments alone, before
+/// anything is minted. A one-segment loop has no run to collapse.
+///
+/// # Errors
+///
+/// [`ExtrudeError::CosurfaceEscalated`] at a joint whose cosurface
+/// verdict lands in band.
+pub(crate) fn loop_runs<T: Decide>(
+    profile: &ValidatedProfile<T>,
+    reverse: bool,
+    band: Band,
+) -> Result<Vec<Collapsed<WallSeg<T>>>, ExtrudeError> {
+    let mut runs = Vec::with_capacity(profile.loops().len());
+    for (li, lp) in profile.loops().iter().enumerate() {
+        let segs = wall_segments(lp, reverse);
+        if profile::is_full_turn(&segs) {
+            runs.push(Collapsed {
+                members: vec![vec![0]],
+                canonical: vec![vec![segs[0].chord.canonical_segment]],
+                joins: vec![swept::Join::Corner],
+                segs,
+            });
+            continue;
+        }
+        let pair = swept::cosurface_pairs(
+            &segs,
+            |_| true,
+            SIDE_COSURFACE,
+            band,
+            |j, source| ExtrudeError::CosurfaceEscalated {
+                loop_index: li,
+                vertex_index: segs[j].chord.canonical_vertex,
+                source,
+            },
+        )?;
+        runs.push(swept::collapse_runs(
+            &segs,
+            &swept::joins(&segs, &pair),
+            |seg, next| WallSeg {
+                chord: seg.chord.continued(&next.chord),
+                ..seg
+            },
+            |seg| seg.chord.canonical_segment,
+        ));
+    }
+    Ok(runs)
+}
+
+/// **A path sweep's line leg** (`crate::path_sweep`): an extrusion along
+/// its station's normal by a length decided positive, from the station
+/// `place` stands at to the one the translation carries it to.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LineLeg<T: Real>(SweepContext<T>);
+
+impl<T: Decide> LineLeg<T> {
+    /// The leg from `place` along its normal by `length`.
+    ///
+    /// # Errors
+    ///
+    /// [`depth_sweep`]'s, for a length that is not definitely positive.
+    pub(crate) fn new(
+        place: RigidMotion<T>,
+        length: T,
+        band: Band,
+        tol: Tol,
+    ) -> Result<Self, ExtrudeError> {
+        let normal = Unit3::from_frame(place.w()).get();
+        let (w, length, course) = depth_sweep(length, ExtrudeSide::Along, normal, band)?;
+        Ok(Self(SweepContext::new(
+            place,
+            Sweep { w, length, course },
+            band,
+            tol,
+        )))
+    }
+
+    /// The station the leg ends at: its own carried by the translation.
+    pub(crate) fn far(self) -> RigidMotion<T> {
+        self.0.top_place
+    }
+
+    /// The translation the leg carries its station by.
+    pub(crate) fn offset(self) -> Vec3<T> {
+        self.0.sweep.w
+    }
+}
+
+impl<T: Decide + topo::AtRestPolicy> LineLeg<T> {
+    /// The leg's struts, and its walls where `walled` ([`mint_loop`]).
+    ///
+    /// # Errors
+    ///
+    /// [`mint_loop`]'s.
+    pub(crate) fn mint(
+        self,
+        body: &mut Body<T>,
+        loop_index: usize,
+        lp: &Collapsed<WallSeg<T>>,
+        hes: &[topo::HalfEdgeKey],
+        qs: &[Point3<T>],
+        walled: impl Fn(usize) -> bool,
+    ) -> Result<Minted, ExtrudeError> {
+        mint_loop(body, self.0, loop_index, lp, hes, qs, walled)
+    }
+}
+
+/// What sweeping one loop's struts and walls minted, per collapsed
+/// segment in swept order ([`mint_loop`]).
+pub(crate) struct Minted {
+    /// The strut at each segment's start vertex.
+    pub(crate) struts: Vec<MevCreated>,
+    /// The walls and their top rims, `None` where a wall was not split
+    /// off.
+    pub(crate) walls: swept::Walls,
+}
+
+/// Sweeps one loop of the seed face from its ring `hes` (module docs,
+/// step 3): one strut per vertex, then one wall per segment for which
+/// `walled(j)` holds (`swept::build_walls`), its top rim the far-side
+/// edge. A segment that is not walled leaves its strut-to-strut stretch
+/// in the seed face, for a later sweep from it to close.
+///
+/// # Errors
+///
+/// An operator's refusal, or [`side_surface`]'s.
+fn mint_loop<T: Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    ctx: SweepContext<T>,
+    loop_index: usize,
+    lp: &Collapsed<WallSeg<T>>,
+    hes: &[topo::HalfEdgeKey],
+    qs: &[Point3<T>],
+    walled: impl Fn(usize) -> bool,
+) -> Result<Minted, ExtrudeError> {
+    let (segs, joins) = (&lp.segs, &lp.joins);
+    let n = segs.len();
+    let w = ctx.sweep.w;
+    let mut struts: Vec<MevCreated> = Vec::with_capacity(n);
+    for j in 0..n {
+        struts.push(body.mev(
+            MevSite::Fan {
+                he1: hes[j],
+                he2: hes[j],
+            },
+            qs[j] + w,
+            extruded_strut_spec(ctx, segs[j].chord.a, qs[j]),
+            ctx.tol,
+        )?);
+    }
+    let walls = swept::build_walls(
+        body,
+        n,
+        |j| struts[j].he_minus,
+        |body, j, faces| {
+            if !walled(j) {
+                return Ok(None);
+            }
+            let surface = side_surface(body, ctx, segs, joins, faces, (loop_index, j), qs)?;
+            let top = placed_segment_spec(&segs[j], ctx.top_place, qs[j] + w, ctx.tol);
+            Ok::<_, ExtrudeError>(Some((top, surface)))
+        },
+        ctx.tol,
+    )?;
+    Ok(Minted { struts, walls })
+}
+
+/// A cap rim's refusal ([`swept::rest_cap_rims`]; module docs, step 6):
+/// in band is the typed [`ExtrudeError::SliverRim`].
+//
+// The must-carry arm: no admitted input is known to reach a smooth rim
+// (kept or retired by
+// `work/hone/the-arms-the-faces-lever-left-without-a-row.md`). The
+// direction gates admit a tilt of `w` off the sketch normal of up to
+// `1/K`; a LINE leg's wall is the plane through the quad swept along
+// `w`, so it leans against the cap's `±n` by that tilt, and the wedge is
+// levered at the faces' extent, at least the wall's distance to its far
+// rim, whose product with the dihedral's sine is the extrusion's height,
+// past `K·ε`. An ARC leg's wall is a cylinder whose axis is `±n` on both
+// doors ([`side_surface`];
+// `work/strut/extrude-arc-walls-are-ruled-in-n-not-w.md` would move
+// it), so it is perpendicular to the cap at every rim point and never
+// reads smooth. `fillet_h6_cap_rim` measures both facts. So the pairs
+// that would arrive are plane pairs over a line rim, whose `κ_rel` is
+// identically zero: under-determined, and the rim rests as the pair's
+// conventional locus.
+fn rim_refused(
+    edge: EdgeKey,
+    loop_index: usize,
+    segment_index: usize,
+    refusal: WedgeRefusal,
+) -> ExtrudeError {
+    match refusal {
+        WedgeRefusal::InBand(escalation) => ExtrudeError::SliverRim {
+            loop_index,
+            segment_index,
+            escalation,
+        },
+        WedgeRefusal::Mixed(mixed) => ExtrudeError::SmoothJoinRefuted { edge, mixed },
+    }
 }
 
 /// Extrudes a validated profile into a closed solid.
@@ -834,26 +1062,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
 
     // ---- Direction classification (crate docs; named predicates). ----
     let (w, length, course) = match extrusion {
-        Extrusion::Distance { depth, side } => {
-            let decided =
-                swept::decide_reported("extrusion_normal_component", Margin::of(depth), band)
-                    .map_err(|source| ExtrudeError::ExtrusionEscalated { source })?;
-            match (decided.sign, side) {
-                (Sign::Zero, _) => return Err(ExtrudeError::DegenerateExtrusion),
-                (Sign::Negative, _) => {
-                    return Err(ExtrudeError::NegativeDepth {
-                        side,
-                        depth: decided.margin,
-                    });
-                }
-                (Sign::Positive, ExtrudeSide::Along) => {
-                    (normal * depth, depth, Course::Normal { reversed: false })
-                }
-                (Sign::Positive, ExtrudeSide::Against) => {
-                    (normal * (-depth), depth, Course::Normal { reversed: true })
-                }
-            }
-        }
+        Extrusion::Distance { depth, side } => depth_sweep(depth, side, normal, band)?,
         Extrusion::Vector(v) => {
             let nc = v.dot(normal);
             let sign = decide("extrusion_normal_component", Margin::of(nc), band)
@@ -890,50 +1099,15 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     // (`swept::collapse_runs`: a station inside a run has no entity),
     // and world points, per loop. The runs are decided up front from
     // the segments alone, before anything is minted. ----
-    let mut runs: Vec<Collapsed<WallSeg<T>>> = Vec::with_capacity(profile.loops().len());
-    for (li, lp) in profile.loops().iter().enumerate() {
-        let segs = wall_segments(lp, reverse);
-        if profile::is_full_turn(&segs) {
-            // One segment, so no run to collapse.
-            runs.push(Collapsed {
-                members: vec![vec![0]],
-                canonical: vec![vec![segs[0].chord.canonical_segment]],
-                joins: vec![swept::Join::Corner],
-                segs,
-            });
-            continue;
-        }
-        let pair = swept::cosurface_pairs(
-            &segs,
-            |_| true,
-            SIDE_COSURFACE,
-            ctx.band,
-            |j, source| ExtrudeError::CosurfaceEscalated {
-                loop_index: li,
-                vertex_index: segs[j].chord.canonical_vertex,
-                source,
-            },
-        )?;
-        runs.push(swept::collapse_runs(
-            &segs,
-            &swept::joins(&segs, &pair),
-            |seg, next| WallSeg {
-                chord: seg.chord.continued(&next.chord),
-                ..seg
-            },
-            |seg| seg.chord.canonical_segment,
-        ));
-    }
+    let runs = loop_runs(profile, reverse, ctx.band)?;
     let world = |p: Point2<T>| ctx.place.transform_point(Point3::new(p.x, p.y, T::zero()));
     let points: Vec<Vec<Point3<T>>> = runs
         .iter()
         .map(|lp| lp.segs.iter().map(|s| world(s.chord.a)).collect())
         .collect();
 
-    // ---- Phase 1: outer lamina. ----
-    let outer = &runs[0].segs;
-    let qs = &points[0];
-    let n = outer.len();
+    // ---- Phases 1–2: the start lamina, outer chain and hole rings
+    // (`swept::lay_lamina`), one-segment loops swept whole there. ----
     // Under one surgery scope for the whole build: D1's tier-1
     // postcondition is this door's, paid once over the finished body,
     // not once per operator inside it (`topo::surgery`). The tier-2
@@ -944,146 +1118,46 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
         surface: cap_plane(ctx.place, reverse, CapEnd::Start),
         sense: true,
     };
-    // A loop swept whole in phases 1–2 (a one-segment loop, which is
-    // built far rim first: `sweep_full_turn`) carries its sweep here.
-    let mut swept_early: Vec<Option<LoopSwept>> = (0..runs.len()).map(|_| None).collect();
-    let mut bases = Vec::with_capacity(runs.len());
-    let (seed, bottom_face, anchor) = if profile::is_full_turn(outer) {
-        let seed = body.mvfs(qs[0] + ctx.sweep.w, true)?;
-        let turn = sweep_full_turn(
-            &mut body,
-            ctx,
-            (0, &outer[0]),
-            seed.r#loop,
-            qs[0],
-            bottom_cap,
-        )?;
-        bases.push(LoopBase {
-            hes: vec![turn.near_in_wall],
-        });
-        let (far_kept, near_face) = (turn.far_kept, turn.near_face);
-        swept_early[0] = Some(turn.into());
-        (seed, near_face, far_kept)
-    } else {
-        let seed = body.mvfs(qs[0], true)?;
-        let mut hes = Vec::with_capacity(n);
-        let first = body.mev(
-            MevSite::Lone {
-                r#loop: seed.r#loop,
-            },
-            qs[1],
-            placed_segment_spec(&outer[0], ctx.place, qs[0], ctx.tol),
-            ctx.tol,
-        )?;
-        hes.push(first.he_plus);
-        let mut prev = first;
-        for j in 2..n {
-            let m = body.mev(
-                MevSite::Fan {
-                    he1: prev.he_minus,
-                    he2: prev.he_minus,
-                },
-                qs[j],
-                placed_segment_spec(&outer[j - 1], ctx.place, qs[j - 1], ctx.tol),
-                ctx.tol,
+    let loops: Vec<&[WallSeg<T>]> = runs.iter().map(|lp| &lp.segs[..]).collect();
+    let lamina = swept::lay_lamina(
+        &mut body,
+        ctx.place,
+        &loops,
+        &points,
+        |li| points[li][0] + ctx.sweep.w,
+        bottom_cap,
+        |b, li, ring, near_cap| {
+            let turn = sweep_full_turn(
+                b,
+                ctx,
+                (li, &runs[li].segs[0]),
+                ring,
+                points[li][0],
+                near_cap,
             )?;
-            hes.push(m.he_plus);
-            prev = m;
-        }
-        let close = body.mef(
-            MefSite::Chords {
-                he1: prev.he_minus,
-                he2: first.he_plus,
-            },
-            placed_segment_spec(&outer[n - 1], ctx.place, qs[n - 1], ctx.tol),
-            bottom_cap,
-            ctx.tol,
-        )?;
-        hes.push(close.he_plus);
-        let anchor = hes[0];
-        bases.push(LoopBase { hes });
-        (seed, close.face, anchor)
-    };
+            let swept = LoopSwept::from(&turn);
+            Ok::<_, ExtrudeError>((turn, swept))
+        },
+        ctx.tol,
+    )?;
+    let swept::Lamina {
+        seed,
+        start_face: bottom_face,
+        hes: bases,
+        mut early,
+        ..
+    } = lamina;
     let top_face = seed.face;
-    let bottom_surface = face_surface_key(&body, bottom_face);
-
-    // ---- Phase 2: holes (rings in the seed face + kfmrh into the
-    // bottom cap). ----
-    for (li, Collapsed { segs, .. }) in runs.iter().enumerate().skip(1) {
-        let hq = &points[li];
-        let m = segs.len();
-        if profile::is_full_turn(segs) {
-            let (turn, ()) = swept::full_turn_hole(
-                &mut body,
-                anchor,
-                hq[0] + ctx.sweep.w,
-                bottom_face,
-                ctx.tol,
-                |b, ring, disc| {
-                    let turn = sweep_full_turn(b, ctx, (li, &segs[0]), ring, hq[0], disc)?;
-                    Ok::<_, ExtrudeError>((turn, ()))
-                },
-            )?;
-            bases.push(LoopBase {
-                hes: vec![turn.near_in_wall],
-            });
-            swept_early[li] = Some(turn.into());
-            continue;
-        }
-        // Grow the hole chain inside a ring planted at its first
-        // vertex; the ring keeps the forward chain, and the face the
-        // chain closes is the transient disc.
-        let (ring, _) = swept::plant_hole_ring(&mut body, anchor, hq[0], ctx.tol)?;
-        let mut hole_hes = Vec::with_capacity(m);
-        let first = body.mev(
-            MevSite::Lone { r#loop: ring },
-            hq[1],
-            placed_segment_spec(&segs[0], ctx.place, hq[0], ctx.tol),
-            ctx.tol,
-        )?;
-        hole_hes.push(first.he_plus);
-        let mut prev = first;
-        for j in 2..m {
-            let mv = body.mev(
-                MevSite::Fan {
-                    he1: prev.he_minus,
-                    he2: prev.he_minus,
-                },
-                hq[j],
-                placed_segment_spec(&segs[j - 1], ctx.place, hq[j - 1], ctx.tol),
-                ctx.tol,
-            )?;
-            hole_hes.push(mv.he_plus);
-            prev = mv;
-        }
-        let close = body.mef(
-            MefSite::Chords {
-                he1: prev.he_minus,
-                he2: first.he_plus,
-            },
-            placed_segment_spec(&segs[m - 1], ctx.place, hq[m - 1], ctx.tol),
-            swept::transient_disc(bottom_surface),
-            ctx.tol,
-        )?;
-        hole_hes.push(close.he_plus);
-        // Consume the disc: its loop becomes the bottom cap's ring —
-        // the same-shell genus supplier.
-        body.kfmrh(bottom_face, close.face)?;
-        bases.push(LoopBase { hes: hole_hes });
-    }
 
     // ---- Phase 3 + 4: sweep each loop of the seed face; classify
     // joins. ----
     let mut walls = Vec::with_capacity(runs.len());
-    let mut top_rims = Vec::with_capacity(runs.len());
     for (li, (lp, base)) in runs.iter().zip(&bases).enumerate() {
-        let qs = &points[li];
-        let swept = match swept_early[li].take() {
+        let swept = match early[li].take() {
             Some(swept) => swept,
-            None => sweep_loop(&mut body, ctx, li, lp, &base.hes, qs)?,
+            None => sweep_loop(&mut body, ctx, li, lp, base, &points[li])?,
         };
         walls.push(swept.walls);
-        top_rims.push(swept.top_rims);
     }
 
     // ---- Phase 5: the swept face survives as the top cap, on the
@@ -1096,41 +1170,35 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
         },
     )?;
 
-    // ---- Phase 6: rim upgrades (module docs — the ratified rim
-    // decision). Both cap planes now exist, so every cap–wall rim edge
-    // re-describes as their `Intersection` through the certified
-    // setter: loops in canonical order, segments in swept order, the
-    // bottom rim before the top (D9 — fixed order). ----
-    for (li, (Collapsed { segs, .. }, base)) in runs.iter().zip(&bases).enumerate() {
-        for j in 0..segs.len() {
-            let bottom_rim = body
-                .get_half_edge(base.hes[j])
-                .unwrap_or_else(|| {
-                    unreachable!(
-                        "base half-edge {:?} was minted by this driver and nothing kills it",
-                        base.hes[j]
-                    )
+    // ---- Phase 6: rim upgrades (`swept::rest_cap_rims`, module docs —
+    // the ratified rim decision): loops in canonical order, segments in
+    // swept order, the bottom rim before the top (D9 — fixed order). ----
+    let rims: Vec<Vec<Option<swept::CapRims>>> = walls
+        .iter()
+        .map(|walls| {
+            walls
+                .iter()
+                .map(|w| {
+                    Some(swept::CapRims {
+                        near: w.bottom_rim,
+                        far: Some(w.top_rim),
+                    })
                 })
-                .edge;
-            upgrade_rim(
-                &mut body,
-                ctx,
-                bottom_rim,
-                li,
-                segs[j].chord.canonical_segment,
-            )?;
-            upgrade_rim(
-                &mut body,
-                ctx,
-                top_rims[li][j],
-                li,
-                segs[j].chord.canonical_segment,
-            )?;
-        }
-    }
+                .collect()
+        })
+        .collect();
+    swept::rest_cap_rims(
+        &mut body,
+        &rims,
+        ctx.band,
+        ctx.tol,
+        |li, j, edge, refusal| {
+            rim_refused(edge, li, runs[li].segs[j].chord.canonical_segment, refusal)
+        },
+        |_, _, _| unreachable!("every extruded segment sweeps a wall"),
+    )?;
 
     body.close_already_checked();
-
     Ok(Extruded {
         body: T::leaf(topo::Built::of(built), ctx.tol)
             .map_err(|findings| ExtrudeError::NotFinished { findings })?,
@@ -1143,9 +1211,9 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     })
 }
 
-/// Sweeps one loop of the seed face: struts, one wall per run, join
-/// classification (module docs, steps 3–4). Returns the walls and their
-/// top rims, in swept order.
+/// Sweeps one loop of the seed face: struts, one wall per run
+/// ([`mint_loop`]), join classification (module docs, steps 3–4).
+/// Returns the walls, in swept order.
 fn sweep_loop<T: Decide + topo::AtRestPolicy>(
     body: &mut Body<T>,
     ctx: SweepContext<T>,
@@ -1154,37 +1222,9 @@ fn sweep_loop<T: Decide + topo::AtRestPolicy>(
     hes: &[topo::HalfEdgeKey],
     qs: &[Point3<T>],
 ) -> Result<LoopSwept, ExtrudeError> {
-    let (segs, joins) = (&lp.segs, &lp.joins);
+    let segs = &lp.segs;
     let n = segs.len();
-    let w = ctx.sweep.w;
-
-    // Struts: one swept vertex per (collapsed) segment's start.
-    let mut struts: Vec<MevCreated> = Vec::with_capacity(n);
-    for j in 0..n {
-        struts.push(body.mev(
-            MevSite::Fan {
-                he1: hes[j],
-                he2: hes[j],
-            },
-            qs[j] + w,
-            extruded_strut_spec(ctx, segs[j].chord.a, qs[j]),
-            ctx.tol,
-        )?);
-    }
-
-    // Walls, one per segment (`swept::build_walls`): the top rims are
-    // the far-side edges.
-    let walls = swept::build_walls(
-        body,
-        n,
-        |j| struts[j].he_minus,
-        |body, j, faces| {
-            let surface = side_surface(body, ctx, segs, joins, faces, (loop_index, j), qs)?;
-            let top = placed_segment_spec(&segs[j], ctx.top_place, qs[j] + w, ctx.tol);
-            Ok::<_, ExtrudeError>(Some((top, surface)))
-        },
-        ctx.tol,
-    )?;
+    let Minted { struts, walls } = mint_loop(body, ctx, loop_index, lp, hes, qs, |_| true)?;
     // Every segment sweeps a wall, so every one has its face and top rim.
     let Some(faces) = walls.faces.into_iter().collect::<Option<Vec<FaceKey>>>() else {
         unreachable!("every extruded segment sweeps a wall")
@@ -1196,24 +1236,15 @@ fn sweep_loop<T: Decide + topo::AtRestPolicy>(
     // Join classification (module docs, step 4): strut j joins the
     // side walls of segments j − 1 and j.
     for (j, strut) in struts.iter().enumerate() {
-        let k_prev = face_surface_key(body, faces[(j + n - 1) % n]);
-        let k_next = face_surface_key(body, faces[j]);
-        if k_prev == k_next {
-            // One surface on both sides (a circle's canonical cut): an
-            // image in that chart, not its wrap edge, which bounds one
-            // face where this strut bounds two.
-            body.describe_at_rest(strut.edge, ctx.tol)?;
-            continue;
-        }
         let edge = strut.edge;
-        swept::rest_by_wedge(body, edge, ctx.band, ctx.tol, |refusal| match refusal {
-            WedgeRefusal::InBand(escalation) => ExtrudeError::SliverJoin {
-                loop_index,
-                vertex_index: segs[j].chord.canonical_vertex,
-                escalation,
-            },
-            WedgeRefusal::Mixed(mixed) => ExtrudeError::SmoothJoinRefuted { edge, mixed },
-        })?;
+        swept::rest_join(
+            body,
+            edge,
+            [faces[(j + n - 1) % n], faces[j]],
+            ctx.band,
+            ctx.tol,
+            |refusal| join_refused(edge, loop_index, segs[j].chord.canonical_vertex, refusal),
+        )?;
     }
 
     let walls = (0..n)
@@ -1233,7 +1264,26 @@ fn sweep_loop<T: Decide + topo::AtRestPolicy>(
             top_rim: top_rims[j],
         })
         .collect();
-    Ok(LoopSwept { walls, top_rims })
+    Ok(LoopSwept { walls })
+}
+
+/// A strut's refusal ([`swept::rest_join`]; module docs, step 4): in
+/// band is the typed [`ExtrudeError::SliverJoin`], stations that
+/// disagree [`ExtrudeError::SmoothJoinRefuted`].
+pub(crate) fn join_refused(
+    edge: EdgeKey,
+    loop_index: usize,
+    vertex_index: usize,
+    refusal: WedgeRefusal,
+) -> ExtrudeError {
+    match refusal {
+        WedgeRefusal::InBand(escalation) => ExtrudeError::SliverJoin {
+            loop_index,
+            vertex_index,
+            escalation,
+        },
+        WedgeRefusal::Mixed(mixed) => ExtrudeError::SmoothJoinRefuted { edge, mixed },
+    }
 }
 
 /// Sweeps a one-segment loop (D1's full turn) whose far vertex is the
@@ -1292,10 +1342,10 @@ fn sweep_full_turn<T: Decide + topo::AtRestPolicy>(
     Ok(turn)
 }
 
-impl From<swept::FullTurn> for LoopSwept {
+impl From<&swept::FullTurn> for LoopSwept {
     /// A one-segment loop's sweep products: one wall, led by the strut,
     /// over the loop's one segment.
-    fn from(turn: swept::FullTurn) -> Self {
+    fn from(turn: &swept::FullTurn) -> Self {
         Self {
             walls: vec![SideWall {
                 face: turn.wall,
@@ -1304,7 +1354,6 @@ impl From<swept::FullTurn> for LoopSwept {
                 bottom_rim: turn.near,
                 top_rim: turn.far,
             }],
-            top_rims: vec![turn.far],
         }
     }
 }
@@ -1314,8 +1363,6 @@ impl From<swept::FullTurn> for LoopSwept {
 struct LoopSwept {
     /// The walls.
     walls: Vec<SideWall>,
-    /// Top-rim edges (the side `mef`s' new edges).
-    top_rims: Vec<EdgeKey>,
 }
 
 /// The surface spec of the wall over collapsed segment `j`, from the
@@ -1450,43 +1497,6 @@ fn side_surface<T: Decide>(
         }
     };
     Ok(FaceSurface::New { surface, sense })
-}
-
-/// Re-describes one cap–wall rim by its whole wedge
-/// ([`swept::rest_by_wedge`]; module docs, step 6, the ratified rim
-/// decision): in band is the typed [`ExtrudeError::SliverRim`].
-//
-// The must-carry arm: no admitted input is known to reach a smooth rim
-// (kept or retired by
-// `work/hone/the-arms-the-faces-lever-left-without-a-row.md`). The
-// direction gates admit a tilt of `w` off the sketch normal of up to
-// `1/K`; a LINE leg's wall is the plane through the quad swept along
-// `w`, so it leans against the cap's `±n` by that tilt, and the wedge is
-// levered at the faces' extent, at least the wall's distance to its far
-// rim, whose product with the dihedral's sine is the extrusion's height,
-// past `K·ε`. An ARC leg's wall is a cylinder whose axis is `±n` on both
-// doors ([`side_surface`];
-// `work/strut/extrude-arc-walls-are-ruled-in-n-not-w.md` would move
-// it), so it is perpendicular to the cap at every rim point and never
-// reads smooth. `fillet_h6_cap_rim` measures both facts. So the pairs
-// that would arrive are plane pairs over a line rim, whose `κ_rel` is
-// identically zero: under-determined, and the rim rests as the pair's
-// conventional locus.
-fn upgrade_rim<T: Decide + topo::AtRestPolicy>(
-    body: &mut Body<T>,
-    ctx: SweepContext<T>,
-    edge: EdgeKey,
-    loop_index: usize,
-    segment_index: usize,
-) -> Result<(), ExtrudeError> {
-    swept::rest_by_wedge(body, edge, ctx.band, ctx.tol, |refusal| match refusal {
-        WedgeRefusal::InBand(escalation) => ExtrudeError::SliverRim {
-            loop_index,
-            segment_index,
-            escalation,
-        },
-        WedgeRefusal::Mixed(mixed) => ExtrudeError::SmoothJoinRefuted { edge, mixed },
-    })
 }
 
 #[cfg(test)]

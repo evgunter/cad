@@ -174,13 +174,16 @@ fn measured(half: f64, theta: f64) -> (Evaluation<f64>, RecipeNodeId) {
         editor_core::Mate {
             on: fixture::plane(bottom).into(),
             to: tilted.into(),
-            // The bottom cap faces the frame's `xy` normal unflipped:
+            // The bottom cap faces the frame's `xy` normal the same way:
             // the upper plate stands upended, its `z` along `−z`.
-            orient: editor_core::Orientation::new(
-                editor_core::SignedAxis::PlusX,
-                editor_core::SignedAxis::MinusZ,
-            )
-            .expect("x and z lie along two axes"),
+            sensed: Some(editor_core::Sensed {
+                sense: editor_core::MateSense::Same,
+                orient: editor_core::Orientation::new(
+                    editor_core::SignedAxis::PlusX,
+                    editor_core::SignedAxis::MinusZ,
+                )
+                .expect("x and z lie along two axes"),
+            }),
         },
         vec![
             (

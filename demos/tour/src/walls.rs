@@ -156,7 +156,7 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
         rows: &[
             "an-unread-rider-related-only-by-its-own-vertices-refuses",
             "a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero",
-            "lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus",
+            "a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung",
         ],
     },
 ];

@@ -233,7 +233,7 @@ fn arcs_of_a_half_turn_or_more_build() {
 /// of it, which the windowed meters pass.
 #[test]
 fn a_hole_over_a_wide_arcs_band_refuses_and_one_clear_of_it_builds() {
-    use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
+    use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
     for (hr, fits) in [(0.85, true), (0.95, false)] {
         let (body, truth, _) = keyhole(1.5 * PI, 0.0);
         let bore = outline::<f64>(&[(-hr, 1.0, 1.0), (hr, 1.0, 1.0)], -0.5, 1.5);
@@ -241,7 +241,6 @@ fn a_hole_over_a_wide_arcs_band_refuses_and_one_clear_of_it_builds() {
             BooleanOp::Subtract,
             &sweep::test_support::finished("the keyhole", body, tol()),
             &sweep::test_support::finished("the bore", bore, tol()),
-            &BooleanInputs::default(),
             SweepStrategy::Realized,
             tol(),
         )
@@ -590,7 +589,7 @@ fn an_open_mixed_runs_naming_does_not_depend_on_the_request_order() {
     let run = edges_at(&body, 0.5, |x, _| x > 1e-9);
     let rows = |edges: &[EdgeKey]| {
         let out = fillet_edges(&at_rest(&body, tol()), edges, 0.1, tol()).unwrap();
-        let r = out.naming.unwrap();
+        let r = out.naming;
         let sorted = |mut v: Vec<String>| {
             v.sort();
             v
@@ -642,7 +641,7 @@ fn an_open_mixed_runs_naming_does_not_depend_on_the_request_order() {
 /// arc's cylinder wall.
 #[test]
 fn a_curved_mate_with_a_ring_refuses_naming_it() {
-    use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
+    use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
     let plate = l_plate::<f64>();
     let (y0, z0, hr) = (0.15, 0.2, 0.04);
     let tunnel = extruded(
@@ -658,7 +657,6 @@ fn a_curved_mate_with_a_ring_refuses_naming_it() {
         BooleanOp::Subtract,
         &sweep::test_support::finished("the plate", plate, tol()),
         &sweep::test_support::finished("the tunnel", tunnel, tol()),
-        &BooleanInputs::default(),
         SweepStrategy::Realized,
         tol(),
     )
@@ -775,7 +773,7 @@ fn a_short_link_leaning_back_refuses_as_its_feet_cross() {
     ] {
         let got = got.map_err(|r| r.error);
         assert!(
-            matches!(&got, Err(BlendError::UnbuiltEnd(sweep::blend::UnbuiltEnd::FeetCross { edge }))
+            matches!(&got, Err(BlendError::UnbuiltEnd(sweep::blend::UnbuiltEnd::FeetCross { edge, .. }))
                 if run.contains(edge)),
             "{verb}: the short arm's feet cross, got {got:?}"
         );

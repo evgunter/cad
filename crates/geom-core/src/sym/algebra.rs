@@ -221,7 +221,7 @@ fn poly_subst_square(poly: &Poly, id: u128, repl: &Form, budget: SymBudget) -> O
             return None;
         }
     }
-    Some(Form::quotient(acc, dens.into_iter().nth(h as usize)?))
+    Form::quotient(acc, dens.into_iter().nth(h as usize)?)
 }
 
 /// Applies one square reduction: substitute in numerator and

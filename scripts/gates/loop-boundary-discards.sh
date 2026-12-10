@@ -140,7 +140,7 @@ WINDOW=16
 # THE REGISTER — `<file>|<fn>|<fragment>|<count>|<disposition>`.
 REGISTER=(
   "crates/editor-core/src/names/emit.rs|loop_half_edges||1|unaudited"
-  "crates/mesh/src/walk.rs|loop_half_edges||1|unaudited"
+  "crates/mesh/src/boundary.rs|loop_half_edges||1|unaudited"
   "crates/step-export/src/writer.rs|face_bound||1|unaudited"
   "crates/step-import/src/adopt.rs|rotate_loop_firsts||1|unaudited"
   "crates/sweep/src/blend/battery.rs|screened_loop||1|audited: the discarded variant is refused by name, not passed over — a lone-vertex loop on a support face returns UnsupportedGeometry naming the loop, so predicate 2 never reports a face clear without having read it"
@@ -546,20 +546,29 @@ gate_plant_mirror() {
   printf '/// A mirror of a loop boundary: [loop-boundary-mirror]\n#[derive(Clone)]\npub(crate) enum UncheckedLoop {\n    Lone(VertexKey),\n    Cycle(Vec<HalfEdgeKey>),\n    Torn(LoopKey),\n}\n' >> "$1"
 }
 
+# The form a fragment selects (above).
+gate_fragment_form() {
+  case "$1" in
+    *" => return") echo arm-fragment ;;
+    "let UncheckedLoop::"*) echo mirror-let ;;
+    *" continue") echo wrapped-continue ;;
+    *" return") echo wrapped-return ;;
+    *) echo unplantable ;;
+  esac
+}
+
 gate_plant_clean() {
   local t=$1 e file item frag count disp i form n=0
   for e in "${REGISTER[@]}"; do
     IFS='|' read -r file item frag count disp <<<"$e"
     mkdir -p "$t/$(dirname "$file")"
     for ((i = 0; i < count; i++)); do
-      case "$frag" in
-        "") form=${GATE_PLANT_FORMS[$((n % ${#GATE_PLANT_FORMS[@]}))]}; n=$((n + 1)) ;;
-        *" => return") form=arm-fragment ;;
-        "let UncheckedLoop::"*) form=mirror-let; gate_plant_mirror "$t/$file" ;;
-        *" continue") form=wrapped-continue ;;
-        *" return") form=wrapped-return ;;
-        *) form=unplantable ;;
-      esac
+      if [ -z "$frag" ]; then
+        form=${GATE_PLANT_FORMS[$((n % ${#GATE_PLANT_FORMS[@]}))]}; n=$((n + 1))
+      else
+        form=$(gate_fragment_form "$frag")
+        [ "$form" = mirror-let ] && gate_plant_mirror "$t/$file"
+      fi
       gate_plant_site "$t/$file" "$item" "$form" "$frag"
     done
   done
@@ -662,8 +671,30 @@ plant_registered_site_gone() {
 # pinned count this is the absorbed site: it matches an existing key and
 # passes, taking that entry's disposition with it.
 plant_extra_site() {
-  local file=$1 item=$2 form=$3 t=$4
-  gate_plant_site "$t/$file" "$item" "$form"
+  local file=$1 item=$2 form=$3 frag=$4 t=$5
+  gate_plant_site "$t/$file" "$item" "$form" "$frag"
+}
+
+# The register entries the absorbed-site cases plant beside: the first
+# one-site entry with no fragment, and the first entry a fragment
+# narrows, each with the form the clean fixture plants for it. Read off
+# REGISTER, so pruning an entry never leaves a case planting beside a
+# site that is gone.
+extra_site_args() {
+  local want_frag=$1 e file item frag count disp
+  for e in "${REGISTER[@]}"; do
+    IFS='|' read -r file item frag count disp <<<"$e"
+    if [ "$want_frag" = plain ] && [ -z "$frag" ] && [ "$count" = 1 ]; then
+      printf '%s\n%s\n%s\n\n' "$file" "$item" oneline
+      return 0
+    fi
+    if [ "$want_frag" = fragment ] && [ -n "$frag" ]; then
+      printf '%s\n%s\n%s\n%s\n' "$file" "$item" "$(gate_fragment_form "$frag")" "$frag"
+      return 0
+    fi
+  done
+  printf 'SELFTEST FAILED: REGISTER carries no %s entry to plant a second discard beside\n' "$want_frag" >&2
+  exit 1
 }
 
 plant_other_enum_discard() {
@@ -752,10 +783,13 @@ gate_selftest() {
   gate_selftest_case "$want" plant_registered_site_gone
   # A second discard under a one-site entry, and a second under an entry
   # a FRAGMENT narrows — the two shapes a key without a count absorbs.
-  gate_selftest_case "matched 2" plant_extra_site \
-    crates/editor-core/src/names/emit.rs loop_half_edges oneline
-  gate_selftest_case "matched 2" plant_extra_site \
-    crates/topo/src/boolean/ops.rs apply_cut_ins wrapped-return
+  local -a args
+  mapfile -t args < <(extra_site_args plain)
+  [ "${#args[@]}" -eq 4 ] || { printf 'SELFTEST FAILED: no plain register entry to plant a second discard beside\n' >&2; exit 1; }
+  gate_selftest_case "matched 2" plant_extra_site "${args[@]}"
+  mapfile -t args < <(extra_site_args fragment)
+  [ "${#args[@]}" -eq 4 ] || { printf 'SELFTEST FAILED: no fragment register entry to plant a second discard beside\n' >&2; exit 1; }
+  gate_selftest_case "matched 2" plant_extra_site "${args[@]}"
   gate_selftest_malformed_register
   gate_selftest_passes "a let-else and a match arm discarding some OTHER enum" plant_other_enum_discard
   gate_selftest_passes "a discard on an enum of the same shape that carries no mirror marker" plant_unmarked_lookalike

@@ -1486,7 +1486,7 @@ fn verdict(body: &Body<f64>) -> (Vec<String>, [bool; 3], Vec<String>) {
 /// (`topo::finish`); the torus band mints, and `validate_geometric`
 /// refuses its volume. `mesh::tessellate` refuses all three
 /// `DomainUnread` with the door's `OuterOpen`: the face holds a ring, so
-/// `tessellate::route_of` sends it to the trimmed lane, which reads the
+/// `tessellate::route_of` sends it to the chart lane, which reads the
 /// face's domain through `Body::face_lift`, and the outer loop does not
 /// close. The frustum's ring holds the cone's apex in its hole, and its
 /// loops wind about the apex, so the door refuses before any polygon is
@@ -1784,7 +1784,7 @@ fn the_spiric_bounded_torus_walls_outer_loop_is_a_simple_polygon() {
 /// **These are the unposed fixtures' own readings, in the chart**: each
 /// apex here is at `v = 0.0` exactly and each pole within `64ε` of `π/2`
 /// because these bodies sit at the origin on the axes. They are not the
-/// lane's rule: the trimmed lane decides whether a vertex is a singular
+/// lane's rule: the chart lane decides whether a vertex is a singular
 /// point from the body's 3-D incidence at the run's band
 /// (`mesh::chart_table`'s `AnalyticRow::is_singular`), which a posed or
 /// scaled body reads the same way (`trimmed`'s
@@ -1906,7 +1906,7 @@ fn a_ring_that_is_one_vertex_bounds_no_area() {
         lift.rings().is_empty(),
         "a lone vertex is no ring of the lift"
     );
-    // The wall's lane reads past the lone vertex (the trimmed lane's walk
+    // The wall's lane reads past the lone vertex (the chart lane's walk
     // over every loop of the face retired with `mesh::join`), and the
     // memo's key folds it as a loop with no edges: the wall meshes,
     // closed, through either door, to the same bytes.
@@ -2010,7 +2010,7 @@ fn door_answer(r: Result<mesh::Mesh, mesh::TessellateError>) -> String {
 /// twin's entry: the cap refuses `EmptyLoop` through every door (its lane
 /// walks every loop) and the wall meshes through every door (its lane reads
 /// past the ring). A ringed face of another curved kind is routed to the
-/// trimmed lane as the wall is (`tessellate::route_of`), so no rectangle
+/// chart lane as the wall is (`tessellate::route_of`), so no rectangle
 /// lane face holds one. Red when the key skips the ring: the twin's entry
 /// then answers the cap.
 #[test]

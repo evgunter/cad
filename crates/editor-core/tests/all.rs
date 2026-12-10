@@ -63,14 +63,20 @@ mod wire;
 mod a_blend_refusal_names_its_edge;
 #[path = "a_bore_taken_alone_is_smooth_at_its_seams_interval.rs"]
 mod a_bore_taken_alone_is_smooth_at_its_seams_interval;
+#[path = "a_census_row_is_among_the_values_coincidences.rs"]
+mod a_census_row_is_among_the_values_coincidences;
 #[path = "a_check_carries_the_assertion_that_quiets_it.rs"]
 mod a_check_carries_the_assertion_that_quiets_it;
+#[path = "a_document_sweeps_along_its_path.rs"]
+mod a_document_sweeps_along_its_path;
 #[path = "a_dual_is_bound_to_its_build_of_record.rs"]
 mod a_dual_is_bound_to_its_build_of_record;
 #[path = "a_keel_on_the_floor_names_its_two_edges.rs"]
 mod a_keel_on_the_floor_names_its_two_edges;
 #[path = "a_node_failure_carries_its_site.rs"]
 mod a_node_failure_carries_its_site;
+#[path = "a_path_node.rs"]
+mod a_path_node;
 #[path = "a_pipes_end_loops_revolve_into_an_elbow.rs"]
 mod a_pipes_end_loops_revolve_into_an_elbow;
 #[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
@@ -303,6 +309,8 @@ mod refusal_concision_chains;
 mod refusal_concision_refactor;
 #[path = "remap_reorders_ids.rs"]
 mod remap_reorders_ids;
+#[path = "repeat_a_loop_with_each.rs"]
+mod repeat_a_loop_with_each;
 #[path = "resolve_cited_line.rs"]
 mod resolve_cited_line;
 #[path = "resolve_group_membership.rs"]
@@ -826,6 +834,8 @@ mod wire_selection_kind_doors;
 #[path = "witness_premises_rows.rs"]
 mod witness_premises_rows;
 
+#[path = "a_cut_of_an_instances_copy_runs_its_checks.rs"]
+mod a_cut_of_an_instances_copy_runs_its_checks;
 #[path = "a_cut_through_a_conventional_vertex_reads_its_edge.rs"]
 mod a_cut_through_a_conventional_vertex_reads_its_edge;
 #[path = "a_datum_is_a_placed_frame.rs"]

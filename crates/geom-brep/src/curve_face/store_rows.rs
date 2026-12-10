@@ -21,7 +21,7 @@ use geom::{Curve3, NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Dual64, Point3, Vec3};
 
-use super::{OnSpan, Place, Proposal, StoreRefusal, StoresCrossing, cross};
+use super::{Candidates, OnSpan, Place, Proposal, StoreRefusal, StoresCrossing, cross};
 use crate::curve_pair::Span;
 
 fn band() -> Band {
@@ -399,12 +399,12 @@ fn a_conic_or_a_spline_against_a_spline_face_is_unbuilt_in_cross() {
 }
 
 /// **A line's crossing of a spline chart is stored ON the chart, inside
-/// the bracket its search closed on.** The chart is the saddle
-/// `z = 0.6·x·y`, so the oracle is that equation and not the door's foot.
-/// The search's cell is as long as the band's escalation along the line,
-/// and its middle need not read ON: the door moves the candidate toward
-/// the chart before its check, and never out of the bracket, so the
-/// stored parameter is one every reader of the proposal placed.
+/// the bracket its search closed on, with that bracket's length for its
+/// reach.** The chart is the saddle `z = 0.6·x·y`, so the oracle is that
+/// equation and not the door's foot. The walk closes on the crossing far
+/// inside the band's zero, so the bracket's middle reads ON as it is: the
+/// door stores it unmoved, and the reach it states is the line's length
+/// over the bracket.
 #[test]
 fn a_lines_crossing_of_a_spline_chart_is_stored_on_the_chart_within_its_bracket() {
     use geom_core::spline::KnotVector as Knots;
@@ -417,7 +417,6 @@ fn a_lines_crossing_of_a_spline_chart_is_stored_on_the_chart_within_its_bracket(
     ];
     let chart = geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 4]).unwrap();
     let surface = Surface::Nurbs(std::sync::Arc::new(chart));
-    let mut moved = 0;
     for (k, lean) in [(0.0, 0.0), (0.21, -0.13), (-0.3, 0.2), (0.25, 0.3)]
         .into_iter()
         .enumerate()
@@ -440,34 +439,39 @@ fn a_lines_crossing_of_a_spline_chart_is_stored_on_the_chart_within_its_bracket(
             let p = line.eval(t);
             (p.z - 0.6 * p.x * p.y).abs()
         };
-        let (t, _, _) = m
+        let (t, _, bounded) = m
             .place
             .stored(&span, &surface, band())
             .expect("the door")
             .into_parts();
         let (lo, hi) = proposal.bracket();
         assert!(lo <= t && t <= hi, "{lean:?}: {t} within [{lo}, {hi}]");
+        assert!(
+            t.to_bits() == proposal.candidate().to_bits(),
+            "{lean:?}: the candidate is stored as it was proposed"
+        );
         assert!(off(t) <= band().zero(), "{lean:?}: stored {} off", off(t));
-        if off(proposal.candidate()) > band().zero() {
-            moved += 1;
-        }
+        let Candidates::Within(reach) = bounded.candidates(band()) else {
+            panic!("{lean:?}: a searched crossing is stored with its reach: {bounded:?}");
+        };
+        assert!(
+            reach.along().to_bits() == (hi - lo).to_bits() && reach.along() < 1e-3 * band().zero(),
+            "{lean:?}: the reach is the bracket's length, far inside the zero: {} over [{lo}, {hi}]",
+            reach.along()
+        );
     }
-    assert!(
-        moved > 0,
-        "some candidate read off the chart before the door moved it"
-    );
 }
 
-/// **The door never moves a candidate out of the bracket its search
-/// closed on.** A creased chart whose third segment, the plane `y = d`
+/// **Two sheets within the band of each other are told apart by their
+/// brackets.** A creased chart whose third segment, the plane `y = d`
 /// with `d` half the band's zero, passes within the band of the line's
 /// crossing of its first, the plane `z = 0`. The line leans toward the
 /// third segment at a slope `s`, so it crosses that one `d/s`, ten
 /// escalations, further on. At the first crossing's candidate the nearest
-/// point of the chart is the third segment's, and a step toward it would
-/// carry the candidate to the second crossing. The step is not taken: the
-/// stored parameter stays in the first crossing's bracket, where it reads
-/// ON, and the two crossings stay two.
+/// point of the chart is the third segment's. Each crossing's bracket is
+/// closed on far inside the band's zero, so the two stand apart by their
+/// brackets, the stored parameter is the first crossing's own candidate,
+/// where it reads ON, and the two crossings stay two.
 #[test]
 fn a_candidate_beside_another_sheet_is_stored_within_its_own_bracket() {
     use geom_core::spline::KnotVector as Knots;
@@ -501,13 +505,24 @@ fn a_candidate_beside_another_sheet_is_stored_within_its_own_bracket() {
     // The oracle's crossings: `z = 0` at the line's middle, and `y = d` a
     // height `d/s` further up it.
     let (at_first, at_second) = (0.5, 0.5 + (d / s) * (1.0 + s * s).sqrt());
+    // The oracle is itself rounded, so it is held to the bracket within
+    // a millionth of the band's zero.
+    let slack = 1e-6 * b.zero();
     for (label, found, at) in [("first", near, at_first), ("second", far, at_second)] {
         let (lo, hi) = found.bracket();
         assert!(
-            lo <= at && at <= hi,
+            lo - slack <= at && at <= hi + slack,
             "the {label} crossing, {at}, in [{lo}, {hi}]"
         );
+        assert!(
+            hi - lo < 1e-3 * b.zero(),
+            "the {label} crossing's bracket is far inside the zero: [{lo}, {hi}]"
+        );
     }
+    assert!(
+        near.bracket().1 + b.escalate() < far.bracket().0,
+        "the two brackets stand apart past the band"
+    );
     let (t, p, _) = first
         .place
         .stored(&span, &surface, b)
@@ -520,15 +535,14 @@ fn a_candidate_beside_another_sheet_is_stored_within_its_own_bracket() {
     assert!(off <= b.zero(), "the stored point is {off:e} off the chart");
 }
 
-/// **A candidate the door moves is still checked, and refuses when it
-/// does not read ON.** The door's step toward the chart is a search step
-/// ahead of the check, never a substitute for it. The chart is the saddle
-/// over `[0, 1]²`; the line is the vertical `x = 1.2`, a fifth from the
-/// chart everywhere, so no candidate on it reads ON. The door's step
-/// toward the chart's edge moves the candidate within its bracket, and the
-/// moved candidate is the one refused.
+/// **A candidate off the chart refuses, and the door moves none.** The
+/// chart is the saddle over `[0, 1]²`; the line is the vertical
+/// `x = 1.2`, a fifth from the chart everywhere, so no candidate on it
+/// reads ON. Each is refused as it was proposed: the check is run on the
+/// search's candidate, and the door takes no step of its own toward the
+/// chart.
 #[test]
-fn a_moved_candidate_that_fails_the_check_refuses() {
+fn a_candidate_off_the_chart_refuses_unmoved() {
     use geom_core::spline::KnotVector as Knots;
     let knots = || Knots::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let control = vec![
@@ -544,25 +558,23 @@ fn a_moved_candidate_that_fails_the_check_refuses() {
         geom::stated_direction(Vec3::unit_z()),
     );
     let span = Span::new(&line, (0.0, 2.5));
-    let mut moved = 0;
     for stated in [0.3, 0.6, 0.9, 1.5] {
-        let found = Proposal::stated_in(&line, stated, (0.0, 2.5), super::Door::SplineFace);
+        let found = Proposal::stated(
+            &line,
+            stated,
+            super::Door::SplineFace,
+            super::Held::Advance(super::line_patch::Advance::stated(0.0, 2.5)),
+        );
         match Place::Proposed(found).stored(&span, &surface, band()) {
             Err(StoreRefusal::Unadmitted(geom_core::solved::Unadmitted::Off {
                 candidate, ..
-            })) => {
-                assert!(
-                    (0.0..=2.5).contains(&candidate),
-                    "{stated}: the moved candidate {candidate} stays in its bracket"
-                );
-                if candidate != stated {
-                    moved += 1;
-                }
-            }
+            })) => assert!(
+                candidate.to_bits() == stated.to_bits(),
+                "{stated}: the candidate refused is the one proposed, not {candidate}"
+            ),
             other => panic!("{stated}: a candidate a fifth off the chart refuses: {other:?}"),
         }
     }
-    assert!(moved > 0, "the door moved some candidate before its check");
 }
 
 /// **A spline edge whose own control height is the variable**, against a
@@ -639,7 +651,7 @@ fn a_flat_or_straddling_slope_refuses_its_lift() {
         line.map_scalar(geom_core::lift::Stated(&lift)),
         plane.map_scalar(geom_core::lift::Stated(&lift)),
     );
-    let found = Proposal::stated(&carrier, lift(0.5), super::Door::SplineComposite);
+    let found = Proposal::stated_at(&carrier, lift(0.5));
     let span = Span::new(&carrier, (lift(0.0), lift(1.0)));
     let got = Place::Proposed(found).stored(&span, &surface, band());
     assert!(
@@ -668,7 +680,7 @@ fn a_flat_or_straddling_slope_refuses_its_lift() {
             ),
         },
     );
-    let found = Proposal::stated(&carrier, wide(0.5), super::Door::SplineComposite);
+    let found = Proposal::stated_at(&carrier, wide(0.5));
     let span = Span::new(&carrier, (wide(0.0), wide(1.0)));
     let got = Place::Proposed(found).stored(&span, &surface, band());
     assert!(
@@ -711,42 +723,72 @@ fn a_slope_reparameterized_below_the_band_still_lifts() {
     read.check("a reparameterized line across a plane", long / 2.0);
 }
 
-/// **A bisected conic root is checked at `f64` before it is stored**: a
-/// candidate of [`leaning_circle`]'s on the cylinder through its point at
-/// `0.3` is admitted, and one at `0.9`, off the cylinder, refuses as read
-/// off it. The oracle is the circle's own distance from the axis.
+/// **A bisected conic root is checked at `f64` before it is stored**, by
+/// each part of its check. [`leaning_circle`] crosses the cylinder
+/// through its point at `0.3` once between `0.25` and `0.95`. Stated with
+/// that bracket, the candidate at `0.3` is admitted, and one at `0.9`,
+/// inside the bracket and off the cylinder, refuses as read off it. A
+/// candidate outside its bracket refuses as no candidate of the root,
+/// though its point reads ON; and a bracket whose two ends read one side
+/// of the wall refuses as holding no sign change. The oracle is the
+/// circle's own distance from the axis.
 #[test]
 fn a_bisected_conic_root_off_its_surface_refuses_at_f64() {
     let (circle, jet) = leaning_circle();
     let o = Point3::new(0.1, -0.2, 0.0);
     let (rho, _) = from_axis(jet(0.3).0, o);
-    let (far, _) = from_axis(jet(0.9).0, o);
+    let side = |t: f64| from_axis(jet(t).0, o).0 - rho;
+    assert!(side(0.9).abs() > 1e-3, "the far candidate is off the wall");
     assert!(
-        (far - rho).abs() > 1e-3,
-        "the far candidate is off the wall"
+        side(0.25) * side(0.95) < 0.0 && side(0.5) * side(0.95) > 0.0,
+        "one crossing between the bracket's ends, before the middle"
     );
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture(rho, geom_core::Tol::witness()),
     };
     let span = Span::new(&circle, (0.0, 1.0));
-    let store = |t: f64| {
-        Place::Proposed(Proposal::stated(&circle, t, super::Door::ConicQuadric)).stored(
-            &span,
-            &wall,
-            band(),
-        )
+    let store = |t: f64, (lo, hi): (f64, f64)| {
+        Place::Proposed(Proposal::stated(
+            &circle,
+            t,
+            super::Door::ConicQuadric,
+            super::Held::Bisected(crate::half_angle::Bisected::stated(lo, hi, 1.3)),
+        ))
+        .stored(&span, &wall, band())
     };
-    assert!(store(0.3).is_ok(), "on the wall: {:?}", store(0.3));
+    let whole = (0.25, 0.95);
+    assert!(
+        store(0.3, whole).is_ok(),
+        "on the wall: {:?}",
+        store(0.3, whole)
+    );
     assert!(
         matches!(
-            store(0.9),
+            store(0.9, whole),
             Err(StoreRefusal::Unadmitted(
                 geom_core::solved::Unadmitted::Off { .. }
             ))
         ),
         "off the wall: {:?}",
-        store(0.9)
+        store(0.9, whole)
+    );
+    assert!(
+        matches!(
+            store(0.3, (0.31, 0.95)),
+            Err(StoreRefusal::OutsideBracket { candidate, bracket, .. })
+                if candidate.to_bits() == 0.3f64.to_bits() && bracket == (0.31, 0.95)
+        ),
+        "on the wall and outside its bracket: {:?}",
+        store(0.3, (0.31, 0.95))
+    );
+    assert!(
+        matches!(
+            store(0.6, (0.5, 0.95)),
+            Err(StoreRefusal::Unbracketed(None))
+        ),
+        "a bracket with no sign change: {:?}",
+        store(0.6, (0.5, 0.95))
     );
 }
 
@@ -761,7 +803,7 @@ fn a_proposal_prints_no_tangent() {
         geom::stated_direction(Vec3::unit_x()),
     )
     .map_scalar(geom_core::lift::Stated(&lift));
-    let found = Proposal::stated(&line, Dual64::variable(0.25), super::Door::SplineComposite);
+    let found = Proposal::stated_at(&line, Dual64::variable(0.25));
     let shown = format!("{found:?}");
     assert!(
         shown.contains("candidate: 0.25") && !shown.contains("deriv"),

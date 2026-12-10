@@ -354,7 +354,7 @@ pub(super) fn fold(op: SymOp, arg: &Form, sess: &mut Session) -> Option<Form> {
             _ => closed.cos.clone(),
         },
         closed.den.clone(),
-    );
+    )?;
     // Each quotient is held to the budget on its own, exactly as the
     // two separate folds were.
     within(sess.budget, &out).then_some(out)
@@ -421,7 +421,7 @@ fn build_closed_forms(arg: &Form, sess: &mut Session) -> Option<Closed> {
     // cos(θ/2) = (D + C) / (2·c₂·D), sin(θ/2) = S / (2·c₂·D).
     for _ in 0..m {
         let lifted = den.add(&cn)?;
-        let c2 = sqrt_atom(Form::quotient(lifted.clone(), scaled(&den, 2)?), sess);
+        let c2 = sqrt_atom(Form::quotient(lifted.clone(), scaled(&den, 2)?)?, sess);
         cn = lifted.mul(&c2.den, budget)?;
         sn = sn.mul(&c2.den, budget)?;
         den = scaled(&den.mul(&c2.num, budget)?, 2)?;

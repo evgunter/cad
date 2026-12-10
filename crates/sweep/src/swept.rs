@@ -1468,6 +1468,9 @@ pub(crate) fn shared_wall(joins: &[Join], faces: &[Option<FaceKey>], j: usize) -
 pub(crate) struct Walls {
     pub(crate) faces: Vec<Option<FaceKey>>,
     pub(crate) tops: Vec<Option<EdgeKey>>,
+    /// Each far-side edge's plus half, which the face the walls were
+    /// split off keeps: the ring a further sweep from that face grows.
+    pub(crate) top_hes: Vec<Option<HalfEdgeKey>>,
 }
 
 /// **The one wall builder** extrude and the partial revolve share,
@@ -1492,6 +1495,7 @@ pub(crate) fn build_walls<T: Decide + topo::AtRestPolicy, E: From<EulerOpError>>
 ) -> Result<Walls, E> {
     let mut faces: Vec<Option<FaceKey>> = vec![None; n];
     let mut tops: Vec<Option<EdgeKey>> = vec![None; n];
+    let mut top_hes: Vec<Option<HalfEdgeKey>> = vec![None; n];
     let mut first_top: Option<HalfEdgeKey> = None;
     for j in 0..n {
         let Some((far, surface)) = wall(body, j, &faces)? else {
@@ -1507,9 +1511,14 @@ pub(crate) fn build_walls<T: Decide + topo::AtRestPolicy, E: From<EulerOpError>>
             first_top = Some(mef.he_plus);
         }
         tops[j] = Some(mef.edge);
+        top_hes[j] = Some(mef.he_plus);
         faces[j] = Some(mef.face);
     }
-    Ok(Walls { faces, tops })
+    Ok(Walls {
+        faces,
+        tops,
+        top_hes,
+    })
 }
 
 /// The surface key of `face`, a face the calling driver minted.
@@ -1527,6 +1536,342 @@ pub(crate) fn face_surface_key<T: Real>(body: &Body<T>, face: FaceKey) -> Surfac
             )
         })
         .surface
+}
+
+/// What one chain left behind ([`build_chain`]).
+pub(crate) struct Chain {
+    /// Chain half-edges in swept order: `hes[j]` runs swept position
+    /// `j` → `j + 1`, carrying segment `j`, the closing `mef`'s
+    /// half-edge last.
+    pub(crate) hes: Vec<HalfEdgeKey>,
+    /// The chain's vertex per swept position: the anchor, then each
+    /// `mev`'s new vertex.
+    pub(crate) verts: Vec<topo::VertexKey>,
+    /// The face the closing `mef` minted.
+    pub(crate) face: FaceKey,
+}
+
+/// **The chain a sweep lays down before it sweeps**: `segs` — two or
+/// more; a one-segment loop is swept whole ([`build_full_turn`]) — grown
+/// as a closed chain in `r#loop` from `anchor` (the loop's only vertex,
+/// an `mvfs` seed or a bridge tip), one `mev` per swept position, closed
+/// by an `mef` whose new face takes `cap`. Every edge is the segment
+/// placed by `place` ([`placed_segment_spec`]) from its start in `qs`.
+///
+/// A start lamina's outer chain, each of its hole rings and a full
+/// revolve's seam lamina differ only in the loop they grow from and the
+/// surface the closing face takes, so the operator sequence exists once.
+#[allow(clippy::too_many_arguments)] // the 8th is the run-tolerance witness, not a duty of its own
+pub(crate) fn build_chain<T: Decide + topo::AtRestPolicy, S: SweptChord<T>>(
+    body: &mut Body<T>,
+    place: RigidMotion<T>,
+    r#loop: topo::LoopKey,
+    anchor: topo::VertexKey,
+    segs: &[S],
+    qs: &[Point3<T>],
+    cap: FaceSurface<T>,
+    tol: Tol,
+) -> Result<Chain, EulerOpError> {
+    let n = segs.len();
+    let mut hes = Vec::with_capacity(n);
+    let first = body.mev(
+        MevSite::Lone { r#loop },
+        qs[1],
+        placed_segment_spec(&segs[0], place, qs[0], tol),
+        tol,
+    )?;
+    hes.push(first.he_plus);
+    let mut verts = vec![anchor, first.vertex];
+    let mut prev = first;
+    for j in 2..n {
+        let m = body.mev(
+            MevSite::Fan {
+                he1: prev.he_minus,
+                he2: prev.he_minus,
+            },
+            qs[j],
+            placed_segment_spec(&segs[j - 1], place, qs[j - 1], tol),
+            tol,
+        )?;
+        hes.push(m.he_plus);
+        verts.push(m.vertex);
+        prev = m;
+    }
+    let close = body.mef(
+        MefSite::Chords {
+            he1: prev.he_minus,
+            he2: first.he_plus,
+        },
+        placed_segment_spec(&segs[n - 1], place, qs[n - 1], tol),
+        cap,
+        tol,
+    )?;
+    hes.push(close.he_plus);
+    Ok(Chain {
+        hes,
+        verts,
+        face: close.face,
+    })
+}
+
+/// What a start lamina left ([`lay_lamina`]).
+pub(crate) struct Lamina<R> {
+    /// The `mvfs` seed. Its face holds every loop's ring and is the face
+    /// the sweep carries: it survives as the end cap.
+    pub(crate) seed: topo::construction::MvfsCreated,
+    /// The start cap.
+    pub(crate) start_face: FaceKey,
+    /// Per loop, its chain's half-edges in the seed face (`hes[j]` runs
+    /// swept position `j` → `j + 1`), or a one-segment loop's near rim's
+    /// plus half, in its wall.
+    pub(crate) hes: Vec<Vec<HalfEdgeKey>>,
+    /// Per loop, the vertex at each swept position of its chain on the
+    /// start cap.
+    pub(crate) verts: Vec<Vec<topo::VertexKey>>,
+    /// Per loop, a one-segment loop's sweep, built whole here.
+    pub(crate) early: Vec<Option<R>>,
+}
+
+/// **The start lamina every profile sweep lays** (`extrude`'s module
+/// docs, steps 1, 2 and 7): the outer loop's chain on an `mvfs` seed,
+/// closed by an `mef` whose new face is the start cap on `start_cap`;
+/// then each hole planted as a ring in the seed face
+/// ([`plant_hole_ring`]), grown as a chain whose closing face is a
+/// [`transient_disc`] the same-shell `kfmrh` demotes into the start cap.
+/// Genus rises by one per hole. `place` places the chains and `points`
+/// are their swept positions placed.
+///
+/// A one-segment loop (D1's full turn) has no chain: it is swept whole
+/// where its chain would be laid, far rim first, by `full_turn(body,
+/// loop_index, ring, near_cap)`, from a lone vertex at `far(loop_index)`
+/// — the seed for the outer loop, a ring planted there for a hole
+/// ([`full_turn_hole`]) — its near face the start cap, or a disc
+/// demoted into it.
+///
+/// # Errors
+///
+/// An operator's refusal, or `full_turn`'s.
+#[allow(clippy::too_many_arguments)] // the sweep's fixed context
+pub(crate) fn lay_lamina<T, S, R, E>(
+    body: &mut Body<T>,
+    place: RigidMotion<T>,
+    loops: &[&[S]],
+    points: &[Vec<Point3<T>>],
+    far: impl Fn(usize) -> Point3<T>,
+    start_cap: FaceSurface<T>,
+    mut full_turn: impl FnMut(
+        &mut Body<T>,
+        usize,
+        topo::LoopKey,
+        FaceSurface<T>,
+    ) -> Result<(FullTurn, R), E>,
+    tol: Tol,
+) -> Result<Lamina<R>, E>
+where
+    T: Decide + topo::AtRestPolicy,
+    S: SweptChord<T>,
+    E: From<EulerOpError>,
+{
+    let start_of = |body: &Body<T>, he: HalfEdgeKey| {
+        body.get_half_edge(he)
+            .unwrap_or_else(|| unreachable!("half-edge {he:?} was minted just now"))
+            .start
+    };
+    let mut hes = Vec::with_capacity(loops.len());
+    let mut verts = Vec::with_capacity(loops.len());
+    let mut early: Vec<Option<R>> = (0..loops.len()).map(|_| None).collect();
+    let outer = loops[0];
+    let (seed, start_face, anchor) = if profile::is_full_turn(outer) {
+        let seed = body.mvfs(far(0), true)?;
+        let (turn, swept) = full_turn(body, 0, seed.r#loop, start_cap)?;
+        hes.push(vec![turn.near_in_wall]);
+        verts.push(vec![start_of(body, turn.near_in_wall)]);
+        early[0] = Some(swept);
+        (seed, turn.near_face, turn.far_kept)
+    } else {
+        let seed = body.mvfs(points[0][0], true)?;
+        let chain = build_chain(
+            body,
+            place,
+            seed.r#loop,
+            seed.vertex,
+            outer,
+            &points[0],
+            start_cap,
+            tol,
+        )?;
+        let anchor = chain.hes[0];
+        hes.push(chain.hes);
+        verts.push(chain.verts);
+        (seed, chain.face, anchor)
+    };
+    let start_surface = face_surface_key(body, start_face);
+    for (li, segs) in loops.iter().enumerate().skip(1) {
+        if profile::is_full_turn(segs) {
+            let (turn, swept) =
+                full_turn_hole(body, anchor, far(li), start_face, tol, |b, ring, disc| {
+                    full_turn(b, li, ring, disc)
+                })?;
+            hes.push(vec![turn.near_in_wall]);
+            verts.push(vec![start_of(body, turn.near_in_wall)]);
+            early[li] = Some(swept);
+            continue;
+        }
+        // The ring keeps the forward chain, and the face the chain
+        // closes is the transient disc, consumed into the start cap:
+        // its loop becomes the cap's ring, the same-shell genus supplier.
+        let (ring, ring_vertex) = plant_hole_ring(body, anchor, points[li][0], tol)?;
+        let chain = build_chain(
+            body,
+            place,
+            ring,
+            ring_vertex,
+            segs,
+            &points[li],
+            transient_disc(start_surface),
+            tol,
+        )?;
+        body.kfmrh(start_face, chain.face)?;
+        hes.push(chain.hes);
+        verts.push(chain.verts);
+    }
+    Ok(Lamina {
+        seed,
+        start_face,
+        hes,
+        verts,
+        early,
+    })
+}
+
+/// One wall's rims on a sweep's caps: `near` on the start cap and `far`
+/// on the end cap, where the wall reaches it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CapRims {
+    pub(crate) near: EdgeKey,
+    pub(crate) far: Option<EdgeKey>,
+}
+
+/// **The rim phase every profile sweep ends with** (`extrude`'s module
+/// docs, step 6; the ratified rim decision), once both cap planes
+/// exist: per loop, per wall in swept order, the start-cap rim and then
+/// the end-cap rim rest by their whole wedge ([`rest_by_wedge`]) — a
+/// crease is the pair's `Intersection`, a smooth rim stores what the
+/// must-carry rule demands. `rims[li][j]` is `None` where collapsed
+/// segment `j` sweeps no wall, which `unwalled(body, li, j)` takes in
+/// its place, in the same order. A refusal leaves as `refuse(li, j,
+/// edge, refusal)`.
+///
+/// # Errors
+///
+/// `refuse`'s, `unwalled`'s, and an operator's.
+pub(crate) fn rest_cap_rims<T, E>(
+    body: &mut Body<T>,
+    rims: &[Vec<Option<CapRims>>],
+    band: Band,
+    tol: Tol,
+    refuse: impl Fn(usize, usize, EdgeKey, WedgeRefusal) -> E,
+    mut unwalled: impl FnMut(&mut Body<T>, usize, usize) -> Result<(), E>,
+) -> Result<(), E>
+where
+    T: Decide + topo::AtRestPolicy,
+    E: From<EulerOpError>,
+{
+    for (li, walls) in rims.iter().enumerate() {
+        for (j, wall) in walls.iter().enumerate() {
+            let Some(CapRims { near, far }) = *wall else {
+                unwalled(body, li, j)?;
+                continue;
+            };
+            for edge in core::iter::once(near).chain(far) {
+                rest_by_wedge(body, edge, band, tol, |refusal| {
+                    refuse(li, j, edge, refusal)
+                })?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// **A join between two walls of one loop, described where it rests**
+/// (`extrude`'s module docs, step 4): on one surface key (a circle's
+/// canonical cut, [`Join::Cut`]) the walls under-determine it and it
+/// rests as an image in that one chart; across two surfaces its whole
+/// wedge decides ([`rest_by_wedge`]).
+///
+/// # Errors
+///
+/// `refuse`'s, and the rest's refusal ([`Body::describe_at_rest`]).
+pub(crate) fn rest_join<T: Decide + topo::AtRestPolicy, E: From<EulerOpError>>(
+    body: &mut Body<T>,
+    edge: EdgeKey,
+    walls: [FaceKey; 2],
+    band: Band,
+    tol: Tol,
+    refuse: impl FnOnce(WedgeRefusal) -> E,
+) -> Result<(), E> {
+    if face_surface_key(body, walls[0]) == face_surface_key(body, walls[1]) {
+        body.describe_at_rest(edge, tol)?;
+        return Ok(());
+    }
+    rest_by_wedge(body, edge, band, tol, refuse)
+}
+
+/// **An edge that is a row of both its walls' charts, stated as one**
+/// (D2's structural selector, [`geom_brep::analytic_shared_row`]): the
+/// two walls' `Intersection` along the edge's stored carrier and
+/// interval, selected by the shared row, so no transversality margin is
+/// owed and the certificate reads the contact class, crossing or
+/// touching, over the whole row. A construction that knows its edge is
+/// such a row by construction states it here.
+///
+/// `Ok(false)` where the edge's images in the two charts do not certify
+/// as one row at `band`: nothing is stored then.
+///
+/// # Errors
+///
+/// The restatement's refusal ([`Body::restate_stored_edge`]).
+///
+/// # Panics
+///
+/// Where `edge` is not a certified edge between two faces on two
+/// surface records: every caller passes an edge its own build minted
+/// between two walls.
+pub(crate) fn rest_shared_row<T: Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    edge: EdgeKey,
+    band: Band,
+    tol: Tol,
+) -> Result<bool, EulerOpError> {
+    let [f1, f2] = topo::edge_faces(body, edge);
+    if f1 == f2 {
+        unreachable!("{edge:?} bounds two walls, not one face {f1:?}")
+    }
+    let (k1, k2) = (face_surface_key(body, f1), face_surface_key(body, f2));
+    let spec = body
+        .edge(edge)
+        .and_then(topo::EdgeView::certified)
+        .unwrap_or_else(|| unreachable!("{edge:?} was minted certified"))
+        .restated_spec();
+    let (Ok(s1), Ok(s2)) = (body.get_surface(k1), body.get_surface(k2)) else {
+        unreachable!("{edge:?}'s walls carry their surfaces")
+    };
+    let pair = geom_brep::SurfacePair::new(k1, k2);
+    let Some(selector) = geom_brep::analytic_shared_row(
+        pair,
+        [(k1, s1), (k2, s2)],
+        &spec.carrier,
+        (spec.param_start, spec.param_end),
+        band,
+    ) else {
+        return Ok(false);
+    };
+    body.restate_stored_edge(
+        edge,
+        EdgeDescriptionSpec::Intersection { pair, selector },
+        tol,
+    )?;
+    Ok(true)
 }
 
 /// Every edge of `face` still described through the **scaffolding

@@ -883,7 +883,7 @@ fn a_clearances_bounds_are_rows_that_take_a_formula_and_round_trip() {
     );
 }
 
-/// **A tree pick of a body the world draws twice is refused at the
+/// **A graph pick of a body the world draws twice is refused at the
 /// pick, in the tool's words**: it names no one part, so the tool seats
 /// nothing and asks for the copy in the picture — rather than seating
 /// the construction for the insert door to refuse in a placement's

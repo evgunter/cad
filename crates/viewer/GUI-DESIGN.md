@@ -94,11 +94,11 @@ mated one.
 - Dragging an expression-driven dimension refuses, with an affordance
   offering to edit the expression.
 - Failures are typed values the GUI renders (the offending entity
-  highlighted, the feature to act on marked in the tree); never
-  exceptions or strings. Presentation is decided case by case. Which
-  feature that is, is the payload's own answer: a row a failure merely
-  reached draws POISONED and quiet, pointing at the row that carries
-  the cause (`crate::tree`).
+  highlighted, the feature to act on marked in the recipe graph);
+  never exceptions or strings. Presentation is decided case by case.
+  Which feature that is, is the payload's own answer: a node a failure
+  merely reached draws POISONED and quiet, pointing at the node that
+  carries the cause (`crate::tree`).
 - Preview fidelity may degrade the chordal display tolerance, never ε,
   so preview cannot disagree with commit.
 - Typing a value mints a free variable (VARIABLES-DESIGN VR6) and
@@ -146,7 +146,11 @@ are exactly the edges evaluation schedules by, and the result DAG
 layout is a pure function of the recipe's structure, never of values
 or results, and is never stored. A box says which node it is, by its
 name and, where its value has a shape, by a picture of it, and wears
-a status. Which box a failure belongs to is one answer every surface
+a status where it has a result to wear; a `new_space()` has none. A
+space is read by name, which evaluation schedules nothing by, so no
+arrow leaves it: selecting a space marks the nodes in it, and
+selecting a node marks the space it is in, both derived from the
+recipe alone. Which box a failure belongs to is one answer every surface
 reads; it is wider than the DAG where a mate solve refuses across
 placements (GQ2). A failure is said in words once, in its node's
 status, which a click on the box's status opens with the node's
@@ -162,9 +166,9 @@ way. The graph holds no edit doors: edits stay in the forms.
 - **GQ2, partial builds.** Evaluation returns a per-node result DAG; a
   failure poisons only its descendants and independent subgraphs
   complete (`editor_core::eval`, `NodeResult::{Ok, Failed, Poisoned}`).
-  The tree's POISONED badge is wider than that DAG relation: a mate
-  solve refuses across the placement graph, which the result DAG has
-  no edges for, and those rows draw as downstream of the mate the
+  The POISONED status a node wears is wider than that DAG relation: a
+  mate solve refuses across the placement graph, which the result DAG
+  has no edges for, and those nodes draw as downstream of the mate the
   fault names (`crate::tree`).
   The picture is partial the same way. The pick index and the scene
   draw every drawn body whose node has a value, and hold a body
@@ -175,7 +179,7 @@ way. The graph holds no edit doors: edits stay in the forms.
   with the places the failure names marked on it. A body that has a value and still cannot
   be drawn (not a body, or a tessellation the kernel refused) is held
   undrawn the same way, and said loudly, naming its node, because no
-  row of the tree reports it. The index refuses as a whole only
+  node's status reports it. The index refuses as a whole only
   for a fault of the index itself (an id map that is not one-to-one, a
   body drawn twice, names from another document).
   Progress reporting and in-op yield points are absent; v1 shows a busy
@@ -214,13 +218,13 @@ way. The graph holds no edit doors: edits stay in the forms.
   the kinds it accepts through `PickKinds`. An outline is offered to
   the bare cursor and to no tool, since no tool's seat reads a
   profile. Multi-select UX and the filter vocabulary wait on sketcher
-  and tree design; filters, heterogeneous sets and vanishing-entity
+  and graph design; filters, heterogeneous sets and vanishing-entity
   semantics are `docs/SELECT-DESIGN.md`'s.
 
 ## Toolkit and CI posture (GQ6)
 
 **Toolkit: egui/eframe, with iced as the named fallback.** egui tracks
-current wgpu, has the docking chrome a tree + viewport + property
+current wgpu, has the docking chrome a graph + viewport + property
 panel needs, and has a production existence proof of this exact shape
 (rerun). G1's architecture lives in `editor-core`, below any toolkit,
 so the fallback costs only the interaction layer. Slint (GPL-only

@@ -746,14 +746,21 @@ fn a_faces_chart_reads_a_trace_before_anything_is_drawn_there() {
     let body = BodyRead::plain(Operand::output(cylinder, 0));
     let bottom = cap(cylinder, CapEnd::Start);
     assert_eq!(
-        editor_core::nearest_to_face(&doc, &ev, &body, &bottom).ok(),
+        editor_core::nearest_to_face(&doc, &ev, &body, &bottom, Tol::witness()).ok(),
         editor_core::Orientation::new(
             editor_core::SignedAxis::PlusX,
             editor_core::SignedAxis::MinusZ
         ),
         "the nearest orientation puts z down the cap's normal"
     );
-    let frame = editor_core::chart_on_face(&doc, Some(&ev), body, bottom, &OnFace::nearest());
+    let frame = editor_core::chart_on_face(
+        &doc,
+        Some(&ev),
+        body,
+        bottom,
+        &OnFace::nearest(),
+        Tol::witness(),
+    );
     let mut scratch = doc.clone();
     let probe = Node::Profile(ProfileProgram {
         loops: Vec::new(),

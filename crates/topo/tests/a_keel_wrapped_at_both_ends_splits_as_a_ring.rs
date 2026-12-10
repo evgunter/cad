@@ -21,7 +21,8 @@
 //! - one trench running wall to wall (`x ∈ [−0.5, 4.5]`): the side above
 //!   is two solids, one either side of it.
 //!
-//! Each side passes tiers 1, 2, 3 and 3′, holds its closed-form volume,
+//! Each side passes tiers 1, 2, 3 and 3′ (over its own records: the
+//! ring's edge–edge pairs), holds its closed-form volume,
 //! and `plane_section` reads the box's square, the keels taken out of it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -32,8 +33,8 @@ use common::split_plane;
 use geom_core::{Point3, Tol, Vec3};
 use topo::splitting::plane_section;
 use topo::{
-    AtRestBody, Body, BooleanResult, ContactRecords, LoopBoundary, SplitPart, split, subtract,
-    validate, validate_closed, validate_geometric, validate_pseudomanifold,
+    AtRestBody, Body, BooleanResult, LoopBoundary, SplitPart, split, subtract, validate,
+    validate_closed, validate_geometric, validate_pseudomanifold,
 };
 
 fn t() -> Tol {
@@ -272,7 +273,7 @@ fn a_keel_wrapped_at_both_ends_splits_with_its_keel_a_ring() {
                     assert_eq!(validate_closed(b), Ok(()), "{what}: tier 2");
                     assert_eq!(validate_geometric(b, tol), Ok(()), "{what}: tier 3");
                     assert_eq!(
-                        validate_pseudomanifold(b, &ContactRecords::default(), tol),
+                        validate_pseudomanifold(b, b.records(), tol),
                         Ok(()),
                         "{what}: tier 3′"
                     );
@@ -344,8 +345,10 @@ fn a_keel_wrapped_at_both_ends_splits_with_its_keel_a_ring() {
 /// ring's two edges, into halves of `15.7 / 2` whose copies of the
 /// crossing share one point key; by `x = 1.5` and `x = 2.5` through its
 /// tips, and by `y = 2` and `z = 0` along it. At a tip the section face
-/// wraps a full turn round the ring's two coincident edges, and each
-/// side holds its closed form and passes tier 3′.
+/// wraps a full turn round the ring's two coincident edges, and each side
+/// holds its closed form and passes tier 3′ against its records. By
+/// `y = 2`, upright along it, the cut parts the ring's edge–edge record
+/// onto its two sides, each edge on the cut, and the carry consumes it.
 #[test]
 fn a_later_cut_across_the_ring_builds_and_so_does_one_through_its_tip() {
     let tol = t();
@@ -436,9 +439,9 @@ fn a_later_cut_across_the_ring_builds_and_so_does_one_through_its_tip() {
                 SplitPart::Empty => panic!("{what}: empty, not {volume}"),
             };
             assert_eq!(
-                validate_pseudomanifold(b, &ContactRecords::default(), tol),
+                validate_pseudomanifold(b, topo::FinishedBody::records(b), tol),
                 Ok(()),
-                "{what}: tier 3′"
+                "{what}: tier 3′ against its records"
             );
             let v = topo::test_support::pinned_volume("the measured body", b, tol).volume;
             assert!(
@@ -512,7 +515,7 @@ fn review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form() {
             };
             assert_eq!(validate(b), Ok(()), "{what} {side}: tiers 1-3");
             assert_eq!(
-                validate_pseudomanifold(b, &ContactRecords::default(), tol),
+                validate_pseudomanifold(b, b.records(), tol),
                 Ok(()),
                 "{what} {side}: tier 3′"
             );

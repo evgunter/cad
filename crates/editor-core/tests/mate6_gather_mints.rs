@@ -558,7 +558,7 @@ fn stand_by(
 ///   against the lower cube's top. The replay's carrier verdict decides
 ///   two planes a unit apart, so it takes another decision.
 /// - **a sense the mate does not state**: the seat's two caps decided
-///   `SameOriented`, against the rest's flip. The replay's verdict
+///   `SameOriented`, against the rest's opposed sense. The replay's verdict
 ///   decides them `SameOpposite`, which is not the row's relation.
 /// - **a vertex of a cap the mate does not seat**: the upper cube's top
 ///   vertex laid on the lower cube's top. A vertex of the seated cap is
@@ -566,10 +566,10 @@ fn stand_by(
 ///   plane; one of the other cap is not, and an at-rest row of a vertex
 ///   has no form the replay reads.
 /// - **a mate that states the other sense**: a stand whose mate equates
-///   the two caps' planes with no flip, and the census's
+///   the two caps' planes the same way, and the census's
 ///   `SameOpposite` row of those caps.
 /// - **a standoff**: a stand whose mate's target is the lower cap's
-///   flipped plane slid along its normal by a length, here `0`. The mate
+///   plane slid along its normal by a length, here `0`, opposed. The mate
 ///   equates no face's plane; the gap is a variable, so the replay reads
 ///   the seat as a coincidence of values (`Numeric`).
 ///
@@ -674,30 +674,31 @@ fn a_mate_states_its_own_seat_and_no_other_row() {
 
     // A stand whose mate states the other sense, and a standoff: each
     // read against the census row of its own two caps.
-    // Unflipped, the bottom cap faces the top's normal: the copy stands
-    // upended, its `z` along `−z`.
+    // The same way, the bottom cap faces the top's normal: the copy
+    // stands upended, its `z` along `−z`.
     let plain = |on: PartName, to: PartName| editor_core::Mate {
         on: fixture::plane(fixture::head(on)).into(),
         to: fixture::plane(fixture::head(to)).into(),
-        orient: editor_core::Orientation::new(
-            editor_core::SignedAxis::PlusX,
-            editor_core::SignedAxis::MinusZ,
-        )
-        .expect("x and z lie along two axes"),
+        sensed: Some(editor_core::Sensed {
+            sense: editor_core::MateSense::Same,
+            orient: editor_core::Orientation::new(
+                editor_core::SignedAxis::PlusX,
+                editor_core::SignedAxis::MinusZ,
+            )
+            .expect("x and z lie along two axes"),
+        }),
     };
     let standoff = |on: PartName, to: PartName| {
         use editor_core::pose::{PoseDef, PoseRole, RoleRead};
-        let up = || fixture::flip(fixture::plane(fixture::head(to.clone())));
-        editor_core::Mate {
-            on: fixture::plane(fixture::head(on)).into(),
-            to: editor_core::Operand::Pose(Box::new(PoseDef::Slide {
+        let up = || fixture::plane(fixture::head(to.clone()));
+        fixture::opposed(
+            fixture::plane(fixture::head(on)),
+            editor_core::Operand::Pose(Box::new(PoseDef::Slide {
                 pose: RoleRead::plain(up()),
                 along: RoleRead::through(up(), PoseRole::Normal),
                 by: len(0.0),
-            }))
-            .into(),
-            orient: editor_core::Orientation::IDENTITY,
-        }
+            })),
+        )
     };
     type Writes<'a> = &'a dyn Fn(PartName, PartName) -> editor_core::Mate<Formula>;
     let cases: [(&str, Writes<'_>, Unreplayed); 2] = [
@@ -967,7 +968,7 @@ fn a_mates_wall_states_the_rim_on_it_and_a_standoff_states_nothing() {
     let (part, body) = store.insert_part((part_doc, part_body), Tol::witness());
     let standoff = |to: PartName| {
         use editor_core::pose::{PoseDef, PoseRole, RoleRead};
-        let up = || fixture::flip(fixture::plane(fixture::head(to.clone())));
+        let up = || fixture::plane(fixture::head(to.clone()));
         editor_core::Operand::Pose(Box::new(PoseDef::Slide {
             pose: RoleRead::plain(up()),
             along: RoleRead::through(up(), PoseRole::Normal),
@@ -985,11 +986,7 @@ fn a_mates_wall_states_the_rim_on_it_and_a_standoff_states_nothing() {
                 if stated {
                     fixture::rest(fixture::head(on), fixture::head(to))
                 } else {
-                    editor_core::Mate {
-                        on: fixture::plane(fixture::head(on)).into(),
-                        to: standoff(to).into(),
-                        orient: editor_core::Orientation::IDENTITY,
-                    }
+                    fixture::opposed(fixture::plane(fixture::head(on)), standoff(to))
                 }
             });
         let ev = run(&doc, &with_resolver(store.clone()));

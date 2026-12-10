@@ -42,6 +42,11 @@ fn the_volume_is_read(what: &str) -> bool {
 /// surface by sampled distance, and the body's volume enclosed
 /// (`reach_probes::geometry`), the last where [`the_volume_is_read`].
 fn every_op_meshes(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>) {
+    every_op_meshes_at(what, a, b, &SECTION_DELTAS);
+}
+
+/// [`every_op_meshes`], at `deltas`.
+fn every_op_meshes_at(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, deltas: &[f64]) {
     let with_the_volume = the_volume_is_read(what);
     for (op, run) in six(a, b) {
         let built = run.unwrap_or_else(|e| panic!("{what}, {op}: the op builds, got {e:?}"));
@@ -49,7 +54,7 @@ fn every_op_meshes(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>) {
             .body()
             .unwrap_or_else(|| panic!("{what}, {op}: a body"))
             .body;
-        for delta in SECTION_DELTAS {
+        for &delta in deltas {
             let name = format!("{what}, {op}, δ = {delta:e}");
             if with_the_volume {
                 assert_eq!(got(body, delta), Got::Meshed, "{name}");
@@ -121,11 +126,20 @@ fn rod_by_the_pole(gap: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
 }
 
 /// **A thin rod by a ball's pole**: its wall 0.01 short of the pole, the
-/// section 0.077 from the pole axis at its nearest.
+/// section 0.077 from the pole axis at its nearest. At ε `10⁻¹²` it is
+/// read at three coarser δ too, `2·10⁻¹` to `7·10⁻²`: there, and at
+/// `2·10⁻²`, the ball's cap lays a triangle on two chord points across
+/// the pole axis and the pole vertex, which reads as a fold, and the
+/// fold's cure re-lays the cap before the patches join.
 #[test]
 fn a_thin_rod_by_a_balls_pole_meshes() {
     let (ball, rod) = rod_by_the_pole(1e-2);
-    every_op_meshes("the rod by the pole", &ball, &rod);
+    let deltas: &[f64] = if test_utils::kernel_limit::at_row(tol().eps(), &[1e-12]) {
+        &[2e-1, 1e-1, 7e-2, 2e-2, 5e-3, 1e-3, 2e-4]
+    } else {
+        &SECTION_DELTAS
+    };
+    every_op_meshes_at("the rod by the pole", &ball, &rod, deltas);
 }
 
 /// **A thin rod round a ball's pole**: the pole 0.05 inside the rod's
@@ -136,6 +150,42 @@ fn a_thin_rod_by_a_balls_pole_meshes() {
 fn a_thin_rod_round_a_balls_pole_meshes() {
     let (ball, rod) = rod_by_the_pole(-0.05);
     every_op_meshes("the rod round the pole", &ball, &rod);
+}
+
+/// **A rod a millionth short of a ball's pole, unioned, meshes at coarse
+/// δ.** At δ `10⁻¹` and `5·10⁻²` the face beside the pole folds over the
+/// chord beside it, and the fold cure's splits walk the folds toward the
+/// pole, fewer a round, until none is left: six rounds and eight, the
+/// second past the six the fold budget once was
+/// (`trimmed::MAX_FOLD_ROUNDS`). Each mesh is closed, wound outward and
+/// within δ ([`got`]).
+///
+/// At ε `10⁻⁶` the gap is inside the band and the union escalates
+/// (`bool_vertex_face_side`, the rod's vertex `10⁻⁶` from the ball's
+/// face), which is the band's answer: the row is pinned to that
+/// escalation there and says so, and goes red once the union builds.
+#[test]
+fn a_rod_a_millionth_short_of_a_balls_pole_meshes_at_a_coarse_delta() {
+    let (ball, rod) = rod_by_the_pole(1e-6);
+    let union = topo::union(&ball, &rod, tol());
+    if test_utils::kernel_limit::at_row(tol().eps(), &[1e-6]) {
+        assert!(
+            matches!(&union, Err(e) if format!("{e:?}").contains("bool_vertex_face_side")),
+            "pinned to escalate inside the band at ε 1e-6: {:?}",
+            union.map(|_| "a body")
+        );
+        test_utils::vacuity::stood_down(
+            "the rod a millionth short of the pole at ε 1e-6",
+            "that the union meshes at δ 1e-1 and 5e-2: the gap is inside the band at this ε, \
+             and the union escalates; the row is read at ε 1e-9 and 1e-12",
+        );
+        return;
+    }
+    let union = union.expect("the ball and the rod union");
+    let body = &union.body().expect("a body").body;
+    for delta in [1e-1, 5e-2] {
+        assert_eq!(got(body, delta), Got::Meshed, "δ {delta:e}");
+    }
 }
 
 /// **A cone face bounded by a spline section meshes**: the unit cone

@@ -42,8 +42,8 @@ use common::meeting::{Pose, posed_boxes, poses};
 use geom_core::{Band, Point3, Tol};
 use std::collections::BTreeMap;
 use topo::{
-    AtRestBody, BooleanBody, BooleanError, BooleanInputs, BooleanOp, BooleanResult, ContactRecords,
-    FaceKey, Operand, SectorRead, SideCode, SolidContainment, SolidKey,
+    AtRestBody, BooleanBody, BooleanError, BooleanOp, BooleanResult, ContactRecords, FaceKey,
+    Operand, SectorRead, SideCode, SolidContainment, SolidKey,
 };
 
 fn t() -> Tol {
@@ -51,12 +51,23 @@ fn t() -> Tol {
 }
 
 /// The bolt `[-0.2, 0.2]² × [0.2, 1.2]` standing on the plate
-/// `[-1, 1]² × [0, 0.2]`, one body of two solids, posed, with its seat
-/// recorded: one face–face record, the bolt's foot and the plate's top.
+/// `[-1, 1]² × [0, 0.2]`, one body of two solids, posed, holding its
+/// seat's record: one face–face record, the bolt's foot and the plate's
+/// top. `bare` is the same body holding none.
 struct Seat {
     body: AtRestBody<f64>,
+    bare: AtRestBody<f64>,
     records: ContactRecords,
     pose: Pose,
+}
+
+/// `body` finished again holding `records`, which its gate confirms.
+fn holding(body: &AtRestBody<f64>, records: &ContactRecords) -> AtRestBody<f64> {
+    topo::finish(
+        topo::Built::of(body.clone().into_body()).recording(records.clone()),
+        t(),
+    )
+    .unwrap_or_else(|e| panic!("the body holds its census's records: {e}"))
 }
 
 /// An operand: the seat, or a named block.
@@ -67,7 +78,7 @@ enum Shape<'a> {
 
 impl Seat {
     fn at(pose: Pose) -> Self {
-        let body = posed_boxes(
+        let bare = posed_boxes(
             "a bolt on a plate",
             &[
                 [(-0.2, 0.2), (-0.2, 0.2), (0.2, 1.2)],
@@ -76,14 +87,15 @@ impl Seat {
             &pose,
             t(),
         );
-        let records = Self::recorded(&body);
+        let records = Self::recorded(&bare);
         assert!(
             records.len() == 1 && records.face_face().count() == 1,
             "the premise, {}: the seat is one face–face record: {records:?}",
             pose.label
         );
         Self {
-            body,
+            body: holding(&bare, &records),
+            bare,
             records,
             pose,
         }
@@ -128,37 +140,24 @@ impl Seat {
                     .unwrap_or_default()
             },
             &|s| groups.get(&s).copied(),
-            0,
         );
         assert!(recorded.findings.is_empty(), "{:?}", recorded.findings);
         recorded.records
     }
 
-    /// `x op y`, the seat's records carried in where it is an operand
-    /// and `carried`.
+    /// `x op y`, the seat holding its record where it is an operand and
+    /// `carried`, else none.
     fn run(
         &self,
         op: BooleanOp,
         [x, y]: [&Shape<'_>; 2],
         carried: bool,
     ) -> Result<BooleanResult<f64>, BooleanError> {
-        let of = |s: &Shape<'_>| match (s, carried) {
-            (Shape::Seat, true) => self.records.carried(),
-            _ => Default::default(),
-        };
-
-        let inputs = BooleanInputs {
-            records_a: of(x),
-            records_b: of(y),
-        };
-        topo::boolean_op_with(
-            op,
-            self.body_of(x),
-            self.body_of(y),
-            &inputs,
-            topo::SweepStrategy::Realized,
-            t(),
-        )
+        let [x, y] = [x, y].map(|s| match (s, carried) {
+            (Shape::Seat, false) => &self.bare,
+            _ => self.body_of(s),
+        });
+        topo::boolean_op_with(op, x, y, topo::SweepStrategy::Realized, t())
     }
 
     fn body_of<'b>(&'b self, s: &Shape<'b>) -> &'b AtRestBody<f64> {
@@ -263,15 +262,18 @@ impl Blocks {
                     other => panic!("the collar builds: {:?}", other.map(|_| ())),
                 }
             },
-            split: posed_boxes(
-                "a split post",
-                &[
-                    [(-0.1, 0.0), (-0.1, 0.1), (0.1, 0.4)],
-                    [(0.0, 0.1), (-0.1, 0.1), (0.1, 0.4)],
-                ],
-                &seat.pose,
-                t(),
-            ),
+            split: {
+                let split = posed_boxes(
+                    "a split post",
+                    &[
+                        [(-0.1, 0.0), (-0.1, 0.1), (0.1, 0.4)],
+                        [(0.0, 0.1), (-0.1, 0.1), (0.1, 0.4)],
+                    ],
+                    &seat.pose,
+                    t(),
+                );
+                holding(&split, &Seat::recorded(&split))
+            },
         }
     }
 }
@@ -729,6 +731,7 @@ fn a_tool_of_three_stacked_solids_is_one_material() {
             "the premise, {}: two seats: {records:?}",
             seat.pose.label
         );
+        let stack = holding(&stack, &records);
         let pin = seat.block((-0.1, 0.1), (-0.1, 0.1), (-0.5, 0.5));
         let side = seat.block((0.5, 2.0), (-0.5, 0.5), (-0.5, 0.4));
         for (name, x, faces, want, [held, not]) in [
@@ -742,10 +745,6 @@ fn a_tool_of_three_stacked_solids_is_one_material() {
                     BooleanOp::Subtract,
                     x,
                     &stack,
-                    &BooleanInputs {
-                        records_a: Default::default(),
-                        records_b: records.carried(),
-                    },
                     topo::SweepStrategy::Realized,
                     t(),
                 ),
@@ -925,35 +924,14 @@ fn a_seat_divided_along_a_ring_or_met_with_a_seat_refuses_at_the_carry() {
     ] {
         unread(&seat.label(op, operands), seat.run(op, operands, true));
     }
-    let split_records = Seat::recorded(&b.split);
-    let both =
-        |op, x: &AtRestBody<f64>, y: &AtRestBody<f64>, rx: &ContactRecords, ry: &ContactRecords| {
-            topo::boolean_op_with(
-                op,
-                x,
-                y,
-                &BooleanInputs {
-                    records_a: rx.carried(),
-                    records_b: ry.carried(),
-                },
-                topo::SweepStrategy::Realized,
-                t(),
-            )
-        };
+    let both = |op, x: &AtRestBody<f64>, y: &AtRestBody<f64>| {
+        topo::boolean_op_with(op, x, y, topo::SweepStrategy::Realized, t())
+    };
     // The split post as a cut's tool is its material, the post: the
     // seat cut by it is the seat cut by the post, the seat's record
     // carried.
     let what = "seat − split post";
-    let r = built(
-        what,
-        both(
-            BooleanOp::Subtract,
-            &seat.body,
-            &b.split,
-            &seat.records,
-            &split_records,
-        ),
-    );
+    let r = built(what, both(BooleanOp::Subtract, &seat.body, &b.split));
     sound(
         what,
         &seat,
@@ -965,13 +943,10 @@ fn a_seat_divided_along_a_ring_or_met_with_a_seat_refuses_at_the_carry() {
     for op in [BooleanOp::Union, BooleanOp::Subtract, BooleanOp::Intersect] {
         if op != BooleanOp::Subtract {
             let what = format!("seat {op:?} split post");
-            unread(
-                &what,
-                both(op, &seat.body, &b.split, &seat.records, &split_records),
-            );
+            unread(&what, both(op, &seat.body, &b.split));
         }
         let what = format!("split post {op:?} seat");
-        let r = both(op, &b.split, &seat.body, &split_records, &seat.records);
+        let r = both(op, &b.split, &seat.body);
         if op == BooleanOp::Subtract {
             assert!(
                 matches!(r, Ok(BooleanResult::Empty)),
@@ -984,25 +959,22 @@ fn a_seat_divided_along_a_ring_or_met_with_a_seat_refuses_at_the_carry() {
     }
 }
 
-/// `x` cut by the `⊔` of `boxes`, its solids recorded as a `⊔`'s census
-/// records them, `extra` added to its records.
+/// `x` cut by the `⊔` of `boxes`, holding its solids' records as a
+/// `⊔`'s census records them, and `extra` unconfirmed
+/// (`topo::test_support::unconfirmed`).
 fn cut_by_boxes(
     seat: &Seat,
     boxes: &[[(f64, f64); 3]],
     x: [(f64, f64); 3],
-    extra: impl FnOnce(&AtRestBody<f64>, &mut topo::OperandRecords),
+    extra: impl FnOnce(&AtRestBody<f64>) -> ContactRecords,
 ) -> Result<BooleanResult<f64>, BooleanError> {
     let tool = posed_boxes("a tool", boxes, &seat.pose, t());
-    let mut records = Seat::recorded(&tool).carried();
-    extra(&tool, &mut records);
+    let tool = holding(&tool, &Seat::recorded(&tool));
+    let tool = topo::test_support::unconfirmed::holding(&tool, extra(&tool));
     topo::boolean_op_with(
         BooleanOp::Subtract,
         &posed_boxes("a block", &[x], &seat.pose, t()),
         &tool,
-        &BooleanInputs {
-            records_a: Default::default(),
-            records_b: records,
-        },
         topo::SweepStrategy::Realized,
         t(),
     )
@@ -1091,7 +1063,7 @@ fn a_piece_touching_the_seats_plate_at_a_line_or_point_rides_its_record() {
                 let what = format!("{name} − {tool}, {l}");
                 one_solid(
                     &what,
-                    cut_by_boxes(&seat, boxes, x, |_, _| ()),
+                    cut_by_boxes(&seat, boxes, x, |_| ContactRecords::default()),
                     faces,
                     want,
                     records,
@@ -1099,12 +1071,9 @@ fn a_piece_touching_the_seats_plate_at_a_line_or_point_rides_its_record() {
             }
         }
         let what = format!("over − edge, {l}");
-        match cut_by_boxes(
-            &seat,
-            &edge,
-            [(0.8, 1.2), (-0.2, 0.2), (0.1, 0.3)],
-            |_, _| (),
-        ) {
+        match cut_by_boxes(&seat, &edge, [(0.8, 1.2), (-0.2, 0.2), (0.1, 0.3)], |_| {
+            ContactRecords::default()
+        }) {
             Err(BooleanError::LineWedges { .. }) => {}
             other => panic!("{what}: refuses LineWedges, got {:?}", other.map(|_| ())),
         }
@@ -1143,7 +1112,7 @@ fn a_seat_whose_outlines_cross_builds() {
             let what = format!("{name} − cross, {l}");
             one_solid(
                 &what,
-                cut_by_boxes(&seat, &cross, x, |_, _| ()),
+                cut_by_boxes(&seat, &cross, x, |_| ContactRecords::default()),
                 faces,
                 want,
                 0,
@@ -1156,7 +1125,7 @@ fn a_seat_whose_outlines_cross_builds() {
                 &seat,
                 &cross,
                 [(-0.5, 0.5), (-1.0, 1.5), (0.2, 0.3)],
-                |_, _| (),
+                |_| ContactRecords::default(),
             ),
         );
         assert_eq!(r.body.solids().count(), 2, "{what}: two solids");
@@ -1195,7 +1164,7 @@ fn a_lower_record_inside_what_the_fuse_joins_refuses() {
             &seat,
             &boxes,
             [(0.7, 1.3), (-0.1, 0.1), (-0.5, 0.5)],
-            |_, _| (),
+            |_| ContactRecords::default(),
         ) {
             Err(BooleanError::ToolSeatUnread {
                 cells:
@@ -1215,10 +1184,11 @@ fn a_lower_record_inside_what_the_fuse_joins_refuses() {
 
 /// **A forged record of the seat refuses loudly**: the cut reads a
 /// face–face record between two of its tool's solids as a `Rest` glue,
-/// so a caller's record is taken at its word, and one that is no touch
-/// fails where the union certifies the glue. A record naming a face key
-/// the tool does not hold refuses `InvalidInput` at the door, as the
-/// plain cut does; one of two planar faces of one solid (the seat's face
+/// so a record the tool holds is taken at its word, and one that is no
+/// touch fails where the union certifies the glue. No gate confirms a
+/// forged record, so the tool holds it unconfirmed
+/// (`topo::test_support::unconfirmed`). A record naming a face key
+/// the tool does not hold refuses `InvalidInput` at the door; one of two planar faces of one solid (the seat's face
 /// and another of its solid) is a solid touching itself over an area,
 /// `TouchesItself`; one of two planar faces of the two solids that are
 /// not the seat's refuses inside the fuse, its union's
@@ -1228,14 +1198,10 @@ fn a_forged_record_of_the_seat_refuses_loudly() {
     let seat = Seat::at(Pose::rest());
     let pin = [(-0.1, 0.1), (-0.1, 0.1), (-0.5, 0.5)];
     // The seat's two faces, and a face of each solid that is neither.
-    let faces = |tool: &AtRestBody<f64>, r: &topo::OperandRecords| {
-        let (a, b) = r
-            .rows()
-            .iter()
-            .find_map(|c| match c.contact.kind() {
-                topo::ContactKind::FaceFace(a, b) => Some((a, b)),
-                _ => None,
-            })
+    let faces = |tool: &AtRestBody<f64>| {
+        let (a, b) = topo::FinishedBody::records(tool)
+            .face_face()
+            .next()
             .unwrap();
         let other = |f: FaceKey| {
             tool.faces()
@@ -1245,16 +1211,17 @@ fn a_forged_record_of_the_seat_refuses_loudly() {
         };
         (a, b, other(a), other(b))
     };
-    let forged = |tool: &AtRestBody<f64>, a: FaceKey, b: FaceKey| topo::CarriedRecord {
-        contact: topo::Contact::new(tool, topo::Cell::Face(a), topo::Cell::Face(b)).unwrap(),
-        record: 9,
+    let forged = |tool: &AtRestBody<f64>, a: FaceKey, b: FaceKey| -> ContactRecords {
+        [topo::Cited::new(
+            topo::Contact::new(tool, topo::Cell::Face(a), topo::Cell::Face(b)).unwrap(),
+            topo::Cites::decided(9),
+        )]
+        .into_iter()
+        .collect()
     };
-    let with = |r: &mut topo::OperandRecords, row| {
-        *r = r.rows().iter().copied().chain([row]).collect();
-    };
-    let dangling = cut_by_boxes(&seat, &[BOLT, PLATE], pin, |tool, r| {
-        let (x, ..) = faces(tool, r);
-        with(r, forged(tool, x, FaceKey::default()));
+    let dangling = cut_by_boxes(&seat, &[BOLT, PLATE], pin, |tool| {
+        let (x, ..) = faces(tool);
+        forged(tool, x, FaceKey::default())
     });
     assert!(
         matches!(
@@ -1267,25 +1234,25 @@ fn a_forged_record_of_the_seat_refuses_loudly() {
         "a dangling key: {:?}",
         dangling.map(|_| ())
     );
-    let one_solid = cut_by_boxes(&seat, &[BOLT, PLATE], pin, |tool, r| {
-        let (x, _, x2, _) = faces(tool, r);
-        with(r, forged(tool, x2, x));
+    let one_solid = cut_by_boxes(&seat, &[BOLT, PLATE], pin, |tool| {
+        let (x, _, x2, _) = faces(tool);
+        forged(tool, x2, x)
     });
     assert!(
         matches!(
             one_solid,
             Err(BooleanError::TouchesItself {
                 operand: Operand::B,
-                record: 9,
+                record: 1, // the forged record, the tool's second after its seat
                 ..
             })
         ),
         "a record inside one solid: {:?}",
         one_solid.map(|_| ())
     );
-    let apart = cut_by_boxes(&seat, &[BOLT, PLATE], pin, |tool, r| {
-        let (_, _, x2, y2) = faces(tool, r);
-        with(r, forged(tool, x2, y2));
+    let apart = cut_by_boxes(&seat, &[BOLT, PLATE], pin, |tool| {
+        let (_, _, x2, y2) = faces(tool);
+        forged(tool, x2, y2)
     });
     match apart {
         Err(BooleanError::ToolFuseRefused { why }) => assert!(

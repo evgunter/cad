@@ -234,9 +234,9 @@ fn a_split_at_the_pole_decides_its_childrens_turn() {
 /// and a new one fails until it is read and listed, or goes through
 /// `Lift`.
 ///
-/// The pinned exception is `mesh::walk`'s `unwrap_tie`, the curved
-/// lane's own placement of a pole junction
-/// (`work/tesslie/mesh-pole-junction-unwrap-picks-a-whole-turn-off-numbers.md`).
+/// No exception is listed: the one that was, the curved mesh lane's own
+/// placement of a pole junction (`unwrap_tie`), retired with that lane,
+/// and its spelling stays below so a second one fails here.
 ///
 /// **No function but the decision makes an element.** A `JointElement`
 /// is constructed from a deck in one file of the mint's shipped code,
@@ -256,6 +256,10 @@ fn a_split_at_the_pole_decides_its_childrens_turn() {
 /// `geom_brep::props::quad::rotational`'s `loop_lifts`, and
 /// `geom_brep::chart_singularity::walk_loop`
 /// (`work/quad/props-and-tier-3-each-derive-a-loops-chart-position-again.md`).
+/// Two more, in `mesh`, move a polygon point of a loop the lift placed by
+/// a period or onto a singular row with `geom_core::Period::near`:
+/// `trimmed::on_their_rows` and `trimmed::one_location_per_branch`
+/// (`work/tesslane/a-singular-vertexs-chart-point-is-moved-by-the-mesh.md`).
 /// What stops the next one is review against DESIGN `[one-way.places]`,
 /// which names `Lift` as a loop's one chart position.
 #[test]
@@ -269,7 +273,7 @@ fn no_file_outside_the_mint_pins_a_chart_branch() {
         "unwrap_tie(",
     ];
     // (file, uses, what they are).
-    const LISTED: [(&str, usize, &str); 5] = [
+    const LISTED: [(&str, usize, &str); 4] = [
         (
             "geom-brep/src/pcurve_cache.rs",
             1,
@@ -279,12 +283,6 @@ fn no_file_outside_the_mint_pins_a_chart_branch() {
             "geom-brep/src/pcurve_cache/envelope_lemma_fuzz.rs",
             3,
             "the envelope lemma's fuzz, moving images it then certifies",
-        ),
-        (
-            "mesh/src/walk.rs",
-            6,
-            "PINNED EXCEPTION: unwrap_tie, the curved lane's pole junction (tesswalk): its \
-             definition, its one call, and the four assertions of its own unit row",
         ),
         (
             "topo/src/chart_region.rs",

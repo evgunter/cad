@@ -139,8 +139,9 @@ use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::live::{CycleLoop, NoCycle};
 use crate::ray_walk::{self, ParityRows, RayFault};
+use crate::spiric_oval::SpiricOval;
 use crate::splitting::pieced_arc::{ArcHit, ArcRefusal, PiecedArc, PiecedCrossing};
-use crate::splitting::spiric_arc::{Oval, SpiricArc};
+use crate::splitting::spiric_arc::SpiricArc;
 use crate::splitting::spline_arc::SplineArc;
 use crate::validate::decide;
 
@@ -235,16 +236,24 @@ impl LoopDecision {
         diag: &Indeterminate,
         reading: impl Into<geom_brep::recourse::ReadAt>,
     ) -> String {
-        let reading: geom_brep::recourse::ReadAt = reading.into();
-        let arm = escalation.arm(diag);
+        self.end(escalation.arm(diag)).render(reading)
+    }
+
+    /// [`Self::ending`]'s [`geom_brep::recourse::End`], which a reader at
+    /// rest stands the refusal by too.
+    #[must_use]
+    pub fn end(self, arm: RefusedArm<'_>) -> geom_brep::recourse::End<'_> {
+        use geom_brep::recourse::End;
         let sized = |size, passes| placement_sized(self.lever(), size, passes);
         match self {
-            Self::Boundary => sized("distance", SizedPass::AnySign).recourse(arm, reading),
-            Self::ArcSpan => sized("arc", SizedPass::NonNegative).recourse(arm, reading),
-            Self::Ray | Self::Plane => LeverOnly {
-                lever: self.lever(),
-            }
-            .recourse(arm, reading),
+            Self::Boundary => End::Sized(sized("distance", SizedPass::AnySign), arm),
+            Self::ArcSpan => End::Sized(sized("arc", SizedPass::NonNegative), arm),
+            Self::Ray | Self::Plane => End::Lever(
+                LeverOnly {
+                    lever: self.lever(),
+                },
+                arm,
+            ),
         }
     }
 }
@@ -1390,16 +1399,8 @@ pub(crate) fn carrier_loop<T: Decide>(
                 }
                 // A line: its segment is its two end vertices'.
                 geom::Curve3::Line(_) => LoopEdge::Chord,
-                geom::Curve3::Spiric {
-                    frame,
-                    ring,
-                    offset,
-                } => LoopEdge::Spiric(SpiricArc::new(
-                    Oval {
-                        frame,
-                        ring,
-                        offset,
-                    },
+                geom::Curve3::Spiric { .. } => LoopEdge::Spiric(SpiricArc::new(
+                    SpiricOval::of(curve.carrier()).ok_or_else(corrupt)?,
                     curve.params(),
                 )),
                 // A certified edge's span is forward, between point
@@ -2140,14 +2141,16 @@ mod tests {
         }
     }
 
-    /// **A ball in a short arc's annulus, far from the arc, is cleared of
-    /// it piece by piece; a ball the arc enters is not**
+    /// **A ball in a short arc's annulus that the cover cannot clear is
+    /// cleared of it piece by piece; a ball the arc enters is not**
     /// ([`arc_distance_floor`]). The arc `t ∈ [0, 1]` of the ellipse of
     /// semi-axes 2 along x and 0.2 along y sweeps polar angles to 0.155.
-    /// Its cover is the ellipse's annulus, polar radii 0.2 to 2, over that
-    /// sector. The ball of radius 1e-2 about `(0.5, 0.025, 0)`, at polar
-    /// angle 0.05 and polar radius 0.5, lies in it, so the cover does not
-    /// clear it; it is 0.6 from the arc, and the arc's pieces do. About the
+    /// Its cover reads the ellipse's annulus, polar radii 0.2 to 2, over
+    /// that sector, and the ellipse's gauge. The ball of radius 1e-2 about
+    /// `(1.947, 0.0128, 0)`, 0.03 inside the arc beside its point at
+    /// `t = 0.2`, lies in the annulus, and the gauge reads it at 0.0049
+    /// (a tenth of the distance, the minor semi-axis over the major), so
+    /// the cover does not clear it; the arc's pieces do. About the
     /// ellipse's point at `t = 1.005`, past the arc's end by 0.0085, the
     /// ball holds the arc's end: not cleared, nor is the ball about the
     /// arc's middle.
@@ -2167,21 +2170,87 @@ mod tests {
             arc_distance_floor(&e, (0.0, 1.0), q).expect("an ellipse's arc has a cover")
         };
         let clears = |q: Point3<f64>| floor(q).clears(|gap| gap - 1e-2 > band.zero());
-        let inside = Point3::new(0.5, 0.025, 0.0);
+        let inside = Point3::new(1.947, 0.0128, 0.0);
         let near = floor(inside).near;
         assert!(
-            near < 1e-2,
-            "the cover reads the ball in the annulus as on the arc: {near}"
+            (near - 0.0049).abs() < 1e-4,
+            "the cover reads the ball in the annulus at {near}, not its gauge's 0.0049"
         );
         assert!(
             clears(inside),
-            "the ball in the annulus, 0.6 from the arc, is not cleared of it"
+            "the ball in the annulus, 0.03 from the arc, is not cleared of it"
         );
         assert!(
             !clears(e.eval(1.005)),
             "the ball the arc's end enters is cleared of it"
         );
         assert!(!clears(e.eval(0.5)), "the ball on the arc is cleared of it");
+    }
+
+    /// **The cover alone clears a ball in a short arc's annulus far from
+    /// it** ([`arc_distance_floor`]): the arc and ellipse of
+    /// [`a_ball_in_a_short_arcs_annulus_away_from_it_is_cleared_of_it`],
+    /// and the ball of radius 1e-2 about `(0.5, 0.025, 0)`, at polar angle
+    /// 0.05 and polar radius 0.5, inside the annulus and 0.6 from the arc.
+    /// The annulus reads it at zero; the ellipse's gauge reads it at
+    /// `0.2·(1 − √(0.25² + 0.125²)) = 0.144`, so the cover's nearest
+    /// distance clears it before any piece is read. Red if the gauge leaves
+    /// the cover (the reading falls to the annulus's zero).
+    #[test]
+    fn the_cover_alone_clears_a_ball_in_a_short_arcs_annulus_far_from_it() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let e = geom::Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(0.2),
+        ));
+        let floor = arc_distance_floor(&e, (0.0, 1.0), Point3::new(0.5, 0.025, 0.0))
+            .expect("an ellipse's arc has a cover");
+        let want = 0.2 * (1.0 - 0.25_f64.hypot(0.125));
+        assert!(
+            (floor.near - want).abs() < 1e-12 && floor.near - 1e-2 > band.zero(),
+            "the cover reads the ball in the annulus at {}, not the gauge's {want}",
+            floor.near
+        );
+    }
+
+    /// **The cover of an ellipse held on its arc alone clears a ball in
+    /// its annulus far from it** ([`arc_distance_floor`]): the ellipse of
+    /// semi-axes 2 along x and 0.2 along y about the origin, held at its
+    /// vertex `(2, 0, 0)`, over its whole turn, and the ball of radius
+    /// 1e-2 about `(0.5, 0.025, 0)`, inside the annulus and about 0.17
+    /// from the ellipse. The arc-held cover's four chords less their
+    /// bulges read it at zero (a quarter turn's bulge, 0.29 of the point
+    /// at its middle, passes over it); the ellipse's gauge reads it at
+    /// `0.2·(1 − √(0.25² + 0.125²)) = 0.144`, so the cover's nearest
+    /// distance clears it before any piece is read. Red if the gauge
+    /// leaves the arc-held cover.
+    #[test]
+    fn the_cover_of_an_arc_held_ellipse_alone_clears_a_ball_in_its_annulus() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let e = geom::Curve3::ellipse_anchored(
+            Point3::new(2.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            (geom_core::Size::fixture(2.0), geom_core::Size::fixture(0.2)),
+        )
+        .expect("an ellipse");
+        let floor = arc_distance_floor(
+            &e,
+            (0.0, core::f64::consts::TAU),
+            Point3::new(0.5, 0.025, 0.0),
+        )
+        .expect("an ellipse's arc has a cover");
+        let want = 0.2 * (1.0 - 0.25_f64.hypot(0.125));
+        assert!(
+            (floor.near - want).abs() < 1e-12 && floor.near - 1e-2 > band.zero(),
+            "the arc-held cover reads the ball in the annulus at {}, not the gauge's {want}",
+            floor.near
+        );
     }
 
     /// **A grazing arc that exhausts the piece walk is not cleared**

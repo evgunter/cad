@@ -7,7 +7,7 @@ opened: 2026-11-12
 priority: P0
 cost: E
 refs: [the-certificate-runs-out-of-pairs-on-eight-finished-tour-bodies, the-certificate-refuses-a-plane-cap-on-a-torus-or-cone-wall-at-their-circle, departure-reads-no-curved-corner-off-its-shared-edge, the-at-rest-gate-certifies-embedding, the-shells-cavity-ask-costs-seconds-on-a-few-curved-faces-at-under-two-hundred-cells]
-blocked_on: [a-sphere-meeting-a-cylinder-at-a-shallow-angle-splits-to-the-depth-floor-at-the-circles-seam-vertex, a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget]
+blocked_on: [a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget]
 ---
 
 Split out of lane A of `the-at-rest-gate-certifies-embedding` (PR
@@ -301,3 +301,16 @@ no refusal, so the refusals here are read from the printed verdicts of
 all 333 asks, not from test failures. Only the cavity modules this row
 names were run; a shell reached from another module (the tour, the
 wild corpus, other suites) was not asked.
+
+## Measured on main (2026-12-09, the budget re-measure)
+
+This is evidence from `embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`'s `## Measured (2026-12-09)`. The harness is main `47fbdfc848` with a log-and-pass gate ask: each finished solid that holds no record asks `clearance::embedded` at depth 40 and 65,536 pairs. It lives on `embedwalk/budget-remeasure-instrument`, which is not for merge. Each test below has at least one body refusing on the budget. Each is routed here by its family and by the refusing pair's shape (shared edges, shared vertices, nearest vertex distance); none is traced pair by pair.
+
+The hollowed cone bodies (a cavity cap against its cone, and the three-quarter frustum and conical wedge hollows) refuse `Budget(Depth)` Plane/Cone at the at-rest gate's ask, as they do at the cavity ask.
+
+- `sweep` `a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_depth_budget_by_an_outer_plane_and_the_cavitys_cone`: Depth Plane/Cone
+- `sweep` `a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola`: Depth Plane/Cone
+- `sweep` `a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola`: Depth Plane/Cone
+- `sweep` `sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges`: Depth Plane/Cone
+- `sweep` `shell7_r1_diff::shell7_r1_diff_corpus`: Depth Plane/Cone
+- `sweep` `shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows`: Depth Plane/Cone

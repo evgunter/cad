@@ -1,5 +1,5 @@
 settle
-tree
+nodes
 click "Assemble parts"
 settle
 click "edit placement"

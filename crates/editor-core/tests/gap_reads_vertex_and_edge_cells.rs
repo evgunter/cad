@@ -247,7 +247,7 @@ mod real_bodies {
             let (doc, a, b, pa, pb) = two_blocks([1.0 + dx, 0.98, 0.98]);
             let ca = vpiece(&doc, a, 0, 2);
             let cb = vpiece(&doc, b, 0, 0);
-            let corner = SitedRef::new(pa, vname(a, RoleSeg::CapVertex(CapEnd::End, ca)));
+            let corner = SitedRef::new(pa, vname(a, RoleSeg::CapVertex(CapEnd::End, ca.clone())));
             let tip = SitedRef::new(pb, vname(b, RoleSeg::CapVertex(CapEnd::Start, cb)));
             near(
                 gap(&doc, &corner, &tip),
@@ -297,7 +297,7 @@ mod real_bodies {
             let (doc, pb) = in_world(doc.clone(), b, &at([1.02, y, 0.5]));
             let reflex = vpiece(&doc, l, 0, 3);
             let cb = vpiece(&doc, b, 0, 0);
-            let strut = SitedRef::new(pl, ename(l, RoleSeg::LateralEdge(reflex)));
+            let strut = SitedRef::new(pl, ename(l, RoleSeg::LateralEdge(reflex.clone())));
             let tip = SitedRef::new(pb, vname(b, RoleSeg::CapVertex(CapEnd::Start, cb)));
             near(
                 gap(&doc, &strut, &tip),
@@ -517,7 +517,7 @@ mod real_bodies {
             let (doc, a, b, pa, pb) = two_blocks([1.0 + dx, 0.98, 0.98]);
             let ca = vpiece(&doc, a, 0, 2);
             let cb = vpiece(&doc, b, 0, 0);
-            let corner = SitedRef::new(pa, vname(a, RoleSeg::CapVertex(CapEnd::End, ca)));
+            let corner = SitedRef::new(pa, vname(a, RoleSeg::CapVertex(CapEnd::End, ca.clone())));
             let tip = SitedRef::new(pb, vname(b, RoleSeg::CapVertex(CapEnd::Start, cb)));
             let strut = SitedRef::new(pa, ename(a, RoleSeg::LateralEdge(ca)));
             check(&doc, &corner, &tip, &format!("corner/vertex dx {dx}"));

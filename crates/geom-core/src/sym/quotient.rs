@@ -350,17 +350,13 @@ fn cancelled(f: &Form) -> Option<Form> {
         None => (num, den),
     };
     if let Some(r) = constant_ratio(&num, &den) {
-        return Some(Form {
-            num: Poly::constant(r),
-            den: Poly::one(),
-            poisoned: false,
-        });
+        return Some(Form::poly(Poly::constant(r)));
     }
-    Some(Form {
-        num,
-        den,
-        poisoned: false,
-    })
+    // What the halves leave can be a constant denominator (`x²/(3x)`
+    // is `x/3` here, and the scale step leaves a negative pivot's sign
+    // below): the form's own constructor folds it, and where the ring
+    // refuses that, the form stands as it was given.
+    Form::quotient(num, den)
 }
 
 #[cfg(test)]
@@ -396,7 +392,8 @@ mod tests {
         let f = Form::quotient(
             poly(&[(&[(a, 3), (x, 1)], 1)]),
             poly(&[(&[(a, 2), (y, 1)], 1)]),
-        );
+        )
+        .unwrap();
         let out = cancel(&f);
         assert_eq!(out.num, poly(&[(&[(a, 1), (x, 1)], 1)]));
         assert_eq!(out.den, poly(&[(&[(y, 1)], 1)]));
@@ -407,7 +404,7 @@ mod tests {
     #[test]
     fn a_polynomial_over_itself_is_one() {
         let p = poly(&[(&[(3, 8)], 5), (&[(3, 1), (4, 2)], -7), (&[], 2)]);
-        let f = Form::quotient(p.clone(), p);
+        let f = Form::quotient(p.clone(), p).unwrap();
         let out = cancel(&f);
         assert!(
             out.num.as_constant().unwrap() == Rat::one()
@@ -429,7 +426,7 @@ mod tests {
                 .insert(m.clone(), c.mul(&Rat::new(3, 1, 0).unwrap()).unwrap())
                 .unwrap();
         }
-        let out = cancel(&Form::quotient(three_p, p));
+        let out = cancel(&Form::quotient(three_p, p).unwrap());
         assert_eq!(out.num.as_constant().unwrap(), Rat::new(3, 1, 0).unwrap());
     }
 
@@ -444,7 +441,8 @@ mod tests {
         let f = Form::quotient(
             poly(&[(&[(x, 1)], 2), (&[(y, 1)], 1)]),
             poly(&[(&[(x, 1)], 1), (&[(y, 1)], 1)]),
-        );
+        )
+        .unwrap();
         let out = cancel(&f);
         assert_eq!(out.num, f.num, "the numerator is untouched");
         assert_eq!(out.den, f.den, "the denominator is untouched");
@@ -465,7 +463,8 @@ mod tests {
         let shared_factor = Form::quotient(
             poly(&[(&[(x, 2)], 1), (&[(x, 1)], 1)]),
             poly(&[(&[(x, 1), (y, 1)], 1), (&[(y, 1)], 1)]),
-        );
+        )
+        .unwrap();
         let out = cancel(&shared_factor);
         assert_eq!(out.num, shared_factor.num, "no polynomial GCD is taken");
     }

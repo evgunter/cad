@@ -2266,6 +2266,24 @@ impl<T: Decide> Cone<T> {
         self.reads_given(q, given, rd)
     }
 
+    /// [`Cone::reads_tied`], the sides of the sectors `departed` given
+    /// by their bounds' departures ([`Cone::reads_given`]).
+    pub(crate) fn reads_tied_departed(
+        &self,
+        q: Point3<T>,
+        given: &[(usize, Sign)],
+        departed: &[usize],
+        band: Band,
+    ) -> Result<Material, Unread<T>> {
+        let rd = self.reading(band);
+        debug_assert_ne!(
+            self.closes(rd),
+            Some(false),
+            "a gathered cone closes by construction"
+        );
+        self.reads_given_departed(q, given, departed, rd)
+    }
+
     /// **[`Cone::reads_over`], `q`'s side of some sectors' faces given**:
     /// for each `(k, side)` of `given`, `q`'s side of sector `k`'s face
     /// as that face's own reading decided it (positive in front of the
@@ -2277,7 +2295,12 @@ impl<T: Decide> Cone<T> {
     /// refused over the slack, the given sign, its crossing placed by
     /// [`Cone::crossing`] at `q`'s distance from the plane taken on that
     /// side; where it decided another sign, nothing
-    /// ([`Unsettled::Contradicted`]). Where the cone's own reading puts
+    /// ([`Unsettled::Contradicted`]), unless the sector is one of
+    /// `departed`, whose given side is where the bound `q` stands for
+    /// goes past the vertex (`boolean::sectors::departure_side`): that
+    /// reads the bound's curve, which the cone's point at the bound's
+    /// reach can stand across from, so it is taken as a side given in
+    /// band is. Where the cone's own reading puts
     /// `q` on a sector's plane strictly inside it, that sector's side was
     /// given and taken, and every other sector, given or not, is certified
     /// off `q` by the cone's own reading (its plane decided away from `q`,
@@ -2299,6 +2322,18 @@ impl<T: Decide> Cone<T> {
         given: &[(usize, Sign)],
         rd: Reading<T>,
     ) -> Result<Material, Unread<T>> {
+        self.reads_given_departed(q, given, &[], rd)
+    }
+
+    /// [`Cone::reads_given`], the sides of the sectors `departed` given
+    /// by their bounds' departures.
+    pub(crate) fn reads_given_departed(
+        &self,
+        q: Point3<T>,
+        given: &[(usize, Sign)],
+        departed: &[usize],
+        rd: Reading<T>,
+    ) -> Result<Material, Unread<T>> {
         let p = self.p;
         // Every sector is read before any answer is taken, so the answer
         // does not depend on the sectors' order; each with whether the
@@ -2315,10 +2350,13 @@ impl<T: Decide> Cone<T> {
             .map(|(k, s)| {
                 let read = self.settle_side(s, q, rd);
                 let decided_off = matches!(read, Ok(Sign::Positive | Sign::Negative));
-                let (side, own) = match (given.iter().find(|&&(j, _)| j == k), read) {
-                    (None, read) => (read, true),
-                    (Some(&(_, side)), Ok(sign)) if sign == side => (Ok(side), true),
-                    (Some(&(_, side)), read @ (Ok(Sign::Zero) | Err(_))) => {
+                // A given side is taken where the cone's own reading did not
+                // decide its sign, or a departure gave it.
+                let taken = departed.contains(&k) || !decided_off;
+                let (side, own) = match (given.iter().find(|&&(j, _)| j == k), read, taken) {
+                    (None, read, _) => (read, true),
+                    (Some(&(_, side)), Ok(sign), _) if sign == side => (Ok(side), true),
+                    (Some(&(_, side)), read, true) => {
                         let place = s.place(p, q, rd).ok();
                         let behind = match side {
                             Sign::Negative => Some(true),
@@ -2334,7 +2372,9 @@ impl<T: Decide> Cone<T> {
                         let off = decided_off || place == Some(Place::Outside);
                         return Ok(((against, false), off));
                     }
-                    (Some(_), Ok(_)) => {
+                    // Not taken: the cone's own reading decided the other
+                    // sign.
+                    (Some(_), _, false) => {
                         return Err(Unread::Side {
                             sector: k,
                             why: Unsettled::Contradicted,
@@ -6661,6 +6701,23 @@ mod tests {
                 "given {given:?} against a decided side"
             );
         }
+        // A departure's side is taken against a decided side: the floor's
+        // crossing read on the given side, behind the floor in, on it on
+        // the floor.
+        let departed = |given: Sign| {
+            cone.reads_given_departed(p(-1.0, 0.3, 0.5), &[(0, given)], &[0], plain)
+                .ok()
+        };
+        assert_eq!(
+            departed(Sign::Negative),
+            Some(Material::In),
+            "a departure behind the floor against a decided side"
+        );
+        assert_eq!(
+            departed(Sign::Zero),
+            Some(Material::On(0)),
+            "a departure on the floor against a decided side"
+        );
         let in_band = 0.3 * band.zero();
         assert_eq!(
             cone.reads_given(p(-1.0, 0.3, in_band), &[], plain).ok(),

@@ -356,7 +356,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         verdict: SmoothAcross,
         first: FaceKey,
         tol: Tol,
-    ) -> Result<Option<crate::Coincidence>, EulerOpError> {
+    ) -> Result<Option<crate::OwnRow>, EulerOpError> {
         let SmoothAcross {
             edge,
             faces,
@@ -419,14 +419,12 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
             )],
         );
         self.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)?;
-        Ok(Some(crate::Coincidence {
-            cells: [first, second].map(crate::census::result_face),
-            more: [None; 3],
-            relation: crate::Relation::SameOriented,
-            site: crate::DecisionSite::SmoothJoin,
+        Ok(Some(crate::OwnRow::of_faces(
+            [first, second],
+            crate::Relation::SameOriented,
+            crate::DecisionSite::SmoothJoin,
             margin,
-            discharge: crate::Discharge::of(margin),
-        }))
+        )))
     }
 }
 

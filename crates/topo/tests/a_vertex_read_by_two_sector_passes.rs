@@ -50,11 +50,11 @@
 //!   (`vtxfac::cone_classes`);
 //! - the plate alone, and the arches without it, read once.
 //!
-//! A kernel op called without `BooleanInputs` records carries none of
-//! its operands' records, so the operands' own contacts do not reach a
-//! result here, and tier 3′ is asserted where the result holds no such contact and
-//! otherwise refuses only those, at `MEET`, or a touch there the
-//! census misreads (`three_prime`). Each result's material near `MEET`
+//! Each op carries the records its operands hold; an operand's own
+//! contact it holds no record of reaches no result recorded, so tier 3′
+//! is asserted where the result holds no such contact and otherwise
+//! refuses only those, at `MEET`, or a touch there the census misreads
+//! (`three_prime`). Each result's material near `MEET`
 //! is the op's over the operands' (`material_holds`), and each class
 //! the naming reads there is the other operand's containment
 //! (`classes_hold`).
@@ -161,8 +161,8 @@ fn volume(b: &AtRestBody<f64>) -> f64 {
 const SLIT_TOUCH: &str = "they touch where a face of one meets it along an edge and again";
 
 /// Every refusal of tier 3′ is at [`MEET`]: a contact there no record
-/// backs, an operand's own, which a kernel op called without
-/// `BooleanInputs` records does not carry, or a touch there between two
+/// backs, an operand's own that the operand holds no record of, or a
+/// touch there between two
 /// solids where one passes into the other (a pyramid notched by
 /// another, `TouchInterference`), or that the touch analysis does not
 /// read along a slit's line ([`SLIT_TOUCH`]). [`material_holds`] reads
@@ -172,13 +172,13 @@ const SLIT_TOUCH: &str = "they touch where a face of one meets it along an edge 
 /// (`work/flush/a-corner-pair-with-an-edge-in-the-partners-face-plane-builds-with-unrecorded-contacts.md`).
 /// Where `ray` names the far end of the lying pyramid's ray along the
 /// top (relative to [`MEET`]), that ray's contacts may refuse too: its
-/// corner on the top and the ray on it, the operand's own, likewise not
-/// carried. The result's record carries an edge of the other operand's
+/// corner on the top and the ray on it, the operand's own, likewise
+/// unrecorded. The result's record carries an edge of the other operand's
 /// along the ray. Where `glued` names the corners, in order round it,
 /// of a rectangle in which one operand's own pieces touch, glued face
 /// to face, their own contacts there may refuse too: coincident
-/// corners, and edges overlapping along a side. Those are the operand's
-/// records, which an op called without them does not carry
+/// corners, and edges overlapping along a side, where the operand holds
+/// no record of them
 /// (`work/contacthold/a-booleans-records-are-complete-only-relative-to-the-records-passed-in.md`);
 /// an edge of the other operand through the rectangle's interior is not
 /// admitted. Returns whether 3′ held.
@@ -190,6 +190,11 @@ fn three_prime(
     ray: Option<[f64; 3]>,
     glued: Option<[[f64; 3]; 4]>,
 ) -> bool {
+    assert_eq!(
+        topo::test_support::unrecorded_shared_segments(&r.body, r.contacts().edge_edge()),
+        Vec::<[topo::EdgeKey; 2]>::new(),
+        "{what}: lines on one segment no record holds"
+    );
     let Err(errors) = validate_pseudomanifold(&r.body, r.contacts(), t()) else {
         return true;
     };
@@ -513,6 +518,11 @@ fn a_cut_parted_into_the_top_carries_the_records_on_it() {
     ] {
         let r = built(label, subtract(y, &tet(under(reach), &pose), t()));
         let records = r.records();
+        assert_eq!(
+            topo::test_support::unrecorded_shared_segments(&r, records.edge_edge()),
+            Vec::<[topo::EdgeKey; 2]>::new(),
+            "{label}: lines on one segment no record holds"
+        );
         assert_eq!(
             validate_pseudomanifold(&r, records, t()),
             Ok(()),
@@ -2055,7 +2065,6 @@ fn a_cut_by_a_resting_tools_material_cites_the_tools_faces() {
                 .unwrap_or_default()
         },
         &|s| groups.get(&s).copied(),
-        0,
     )
     .records;
     assert!(
@@ -2085,10 +2094,6 @@ fn a_cut_by_a_resting_tools_material_cites_the_tools_faces() {
         BooleanOp::Subtract,
         &cone,
         &tool,
-        &topo::BooleanInputs {
-            records_a: topo::OperandRecords::default(),
-            records_b: records.carried(),
-        },
         topo::SweepStrategy::Realized,
         t(),
     );

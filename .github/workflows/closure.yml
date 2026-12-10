@@ -85,6 +85,14 @@ jobs:
         uses: ./.github/actions/install-nextest
         with:
           version: ${{ env.NEXTEST_VERSION }}
+      - name: the scope resolves every member with the --workspace features
+        id: features
+        if: steps.classify.outputs.CLOSURE_SCOPE != ''
+        env:
+          SCOPE: ${{ steps.classify.outputs.CLOSURE_SCOPE }}
+        run: |
+          # shellcheck disable=SC2086 # SCOPE is a list of -p flags
+          python3 scripts/check-gate-features.py $SCOPE
       - name: build
         id: build
         if: steps.classify.outputs.CLOSURE_SCOPE != ''
@@ -111,6 +119,13 @@ jobs:
             echo "::error::the build wrote $built integration binaries and the opt-level-0 wrapper logged $seen"
             exit 1
           fi
+      # crates/verbs/src/mono_anchors.rs pays only while editor-core links
+      # every anchored verb door from verbs; a change below editor-core can
+      # move its scalar set, and the gate does not build editor-core then.
+      - name: editor-core code-generates no anchored verb door
+        id: anchors
+        if: steps.classify.outputs.CLOSURE_SCOPE != ''
+        run: python3 scripts/check-mono-anchors.py target "$RUNNER_TEMP/opt0-marker"
       - name: test (default eps, the closure less the seeds; a fast-set test costing 1 s alone fails it)
         if: steps.classify.outputs.CLOSURE_SCOPE != ''
         env:
@@ -145,7 +160,7 @@ jobs:
         id: outcome
         if: always()
         env:
-          OUTCOMES: ${{ steps.classify.outcome }} ${{ steps.build.outcome }} ${{ steps.wrapper.outcome }} ${{ steps.doctests.outcome }}
+          OUTCOMES: ${{ steps.classify.outcome }} ${{ steps.features.outcome }} ${{ steps.build.outcome }} ${{ steps.wrapper.outcome }} ${{ steps.anchors.outcome }} ${{ steps.doctests.outcome }}
         run: |
           case " $OUTCOMES " in *" failure "*) echo "other_red=true";; *) echo "other_red=false";; esac | tee -a "$GITHUB_OUTPUT"
       - name: keep the failing rows for the reporter

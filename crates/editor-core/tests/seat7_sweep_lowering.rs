@@ -6,9 +6,9 @@
 //!
 //! # 1. Nothing observable moved (the SEAT-4/5 method)
 //!
-//! `Node::Extrude` and `Node::Revolve` build a `verbs::Sweep`, run it
-//! through the profile door and read their birth record out of the
-//! closed record channel. The wire format is pinned by a byte-identical
+//! `Node::Extrude` and `Node::Revolve` build a `verbs::Extrude` and a
+//! `verbs::Revolve`, run each through its profile door and name the
+//! bundle it hands back. The wire format is pinned by a byte-identical
 //! round trip over a document carrying both sweeps, and each
 //! sweep-carrying corpus document's evaluation is pinned to a committed
 //! digest that says WHICH document moved.

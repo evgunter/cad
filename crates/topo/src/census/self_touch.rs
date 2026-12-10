@@ -1062,15 +1062,10 @@ fn the_mould_of_a_pyramid_on_a_plate_holds_tier_three_prime() {
         1,
         "its apex on the plate"
     );
-    let inputs = crate::BooleanInputs {
-        records_b: body.contacts().carried(),
-        ..Default::default()
-    };
     let Ok(BooleanResult::Body(mould)) = crate::boolean_op_with(
         crate::BooleanOp::Subtract,
         &block((-1.0, 5.0), (-1.0, 5.0), (-1.0, 4.5)),
         &body.body,
-        &inputs,
         crate::SweepStrategy::Realized,
         tol(),
     ) else {

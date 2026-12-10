@@ -140,8 +140,9 @@ pub struct ProfilePieces {
 impl ProfilePieces {
     /// **An authored profile's pieces**: each canonical segment read
     /// back through its loop's anchor to the kernel segment it is,
-    /// whose piece the replay recorded, spelled with the minted id of
-    /// the written step `written` says drew it.
+    /// whose piece the replay filled off the walk's schedule, spelled
+    /// with the minted id of the written step `written` says owns it and
+    /// the member that kernel step is drawn at.
     ///
     /// # Panics
     ///
@@ -205,11 +206,15 @@ impl ProfilePieces {
                         steps.len()
                     )
                 };
-                refs.push(ProfileEdgeRef::Piece { step, role: p.role });
+                refs.push(ProfileEdgeRef::Piece {
+                    step,
+                    role: p.role,
+                    member: at.member_of_step(p.step).clone(),
+                });
             }
             // `segment` and `vertex` answer below `anchor.len`, which is
             // `refs.len()`.
-            let piece = |kernel_segment: u32| refs[kernel_segment as usize];
+            let piece = |kernel_segment: u32| refs[kernel_segment as usize].clone();
             edges.push((0..anchor.len).map(|k| piece(anchor.segment(k))).collect());
             // Canonical vertex `v` is kernel vertex `anchor.vertex(v)`,
             // where the kernel segment of the same index starts.
@@ -290,6 +295,7 @@ impl ProfilePieces {
                         .map(|k| ProfileEdgeRef::Piece {
                             step: step(l, k),
                             role: PieceRole::Leg,
+                            member: Vec::new(),
                         })
                         .collect()
                 })
@@ -302,6 +308,7 @@ impl ProfilePieces {
                         .map(|k| ProfileVertexRef::Piece {
                             step: step(l, k),
                             role: PieceRole::Leg,
+                            member: Vec::new(),
                         })
                         .collect()
                 })
@@ -313,7 +320,7 @@ impl ProfilePieces {
     /// The locator of canonical segment `k` of canonical loop `l`.
     #[must_use]
     pub fn edge(&self, l: usize, k: usize) -> Option<ProfileEdgeRef> {
-        self.edges.get(l)?.get(k).copied()
+        self.edges.get(l)?.get(k).cloned()
     }
 
     /// **The run of canonical segments `run` of loop `l` as a wall's
@@ -338,7 +345,7 @@ impl ProfilePieces {
     /// The locator of canonical vertex `v` of canonical loop `l`.
     #[must_use]
     pub fn vertex(&self, l: usize, v: usize) -> Option<ProfileVertexRef> {
-        self.vertices.get(l)?.get(v).copied()
+        self.vertices.get(l)?.get(v).cloned()
     }
 
     /// **Whether the vertex `v` bounds a piece of `run`**: the start or
@@ -411,6 +418,10 @@ pub struct ProfileValue<T: geom_core::Real> {
     /// ([`crate::DrawnOn`]): a sweep of it is built in the profile's own
     /// coordinates and stands in that frame of its space.
     pub(crate) frame: Option<DrawnFrame<T>>,
+    /// The datum that frame is, where it reads one plainly
+    /// (`wire::pose::frame_datum`): what a box refusal of a sweep standing
+    /// in it names.
+    pub(crate) frame_datum: Option<crate::RecipeNodeId>,
 }
 
 /// The frame a profile is drawn on ([`super::wire::trace::DrawnFrame`]).
@@ -461,8 +472,11 @@ impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> ProfileValue<T> {
         match &self.frame {
             Some(drawn) => {
                 let reach = swept_reach(&body, geom_core::Point3::<T>::origin(), sweep, tol)?;
+                let stood = super::StoodBy::ProfileFrame {
+                    datum: self.frame_datum,
+                };
                 super::Framed::in_frame_leaf(body, drawn.carry(reach, tol)?)
-                    .asked_where_it_stands(tol)
+                    .asked_where_it_stands(stood, tol)
             }
             None => Ok(super::Framed::own_leaf(body)),
         }
@@ -654,16 +668,19 @@ mod tests {
     #[test]
     fn publish_spells_each_piece_with_its_written_steps_id() {
         let id = |loop_: u64, step: u32| StepId(MintId::new(step, loop_));
+        // Kernel loop 0 is one member of a block over written loop 1.
+        let member = vec![(crate::VarId::new(1, 9), 2)];
         let ids = vec![vec![id(0, 0), id(0, 1), id(0, 2)], vec![id(1, 0), id(1, 1)]];
         let written = crate::WrittenAt::new(
             vec![3, 2],
             vec![
-                (1, Vec::new(), vec![0, 1, 0, 1]),
+                (1, member.clone(), vec![0, 1, 0, 1]),
                 (0, Vec::new(), vec![0, 1, 2]),
             ],
         )
         .expect("every kernel step names a written step of its loop");
         let record = |n: usize| ReplayStructure {
+            step_count: n,
             pieces: (0..n)
                 .map(|step| Piece {
                     step,
@@ -687,17 +704,39 @@ mod tests {
             ],
         };
         let pieces = ProfilePieces::publish(&naming, &[record(4), record(3)], &written, &ids);
-        let leg = |step| ProfileEdgeRef::Piece {
+        let leg = |step, member: &crate::names::MemberAt| ProfileEdgeRef::Piece {
             step,
             role: PieceRole::Leg,
+            member: member.clone(),
         };
-        assert_eq!(
-            pieces.edges,
+        let (m, none) = (&member, &Vec::new());
+        let edges = vec![
             vec![
-                vec![leg(id(1, 0)), leg(id(1, 1)), leg(id(1, 0)), leg(id(1, 1))],
-                vec![leg(id(0, 0)), leg(id(0, 1)), leg(id(0, 2))],
+                leg(id(1, 0), m),
+                leg(id(1, 1), m),
+                leg(id(1, 0), m),
+                leg(id(1, 1), m),
             ],
-            "each canonical segment is named by its written loop's id at its written step"
+            vec![
+                leg(id(0, 0), none),
+                leg(id(0, 1), none),
+                leg(id(0, 2), none),
+            ],
+        ];
+        assert_eq!(
+            pieces.edges, edges,
+            "each canonical segment is named by its written loop's id at its written step, \
+             and by the member its kernel loop draws"
         );
+        for (l, want) in [(0, m), (1, none)] {
+            assert!(
+                pieces.vertices[l].iter().all(|v| matches!(
+                    v,
+                    crate::names::ProfileVertexRef::Piece { member, .. } if member == want
+                )),
+                "each vertex of loop {l} carries its loop's member: {:?}",
+                pieces.vertices[l]
+            );
+        }
     }
 }

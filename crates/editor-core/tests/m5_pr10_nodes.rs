@@ -6,11 +6,8 @@
 //! that are the profile refs, edit-door validation, and a save/load
 //! round trip that reproduces the document bit-for-bit.
 //!
-//! Evaluation is exercised too — the §10.3/§10.4 construction genuinely
-//! runs. Since M6-3 the LOFT evaluates to a Body (S9 flip below); the
-//! SWEEP node still stops at its named sub-frontier
-//! (`NodeErrorKind::CurvedSolidFrontier`, the joined-path lane). Never
-//! a silent skip.
+//! Evaluation is exercised too: the LOFT evaluates to a Body (S9 flip
+//! below), and so does a SWEEP along a straight path.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -87,11 +84,16 @@ fn loft_doc() -> (ProfileDoc, RecipeNodeId, Vec<RecipeNodeId>) {
 // ---------------------------------------------------------------------
 
 #[test]
-fn the_new_slots_are_structural_counts() {
-    for slot in [SlotId::VDegree, SlotId::Stations] {
-        assert_eq!(slot.dimension(), Some(Dimension::Count), "{slot:?}");
-        assert!(slot.is_structural(), "{slot:?}");
-    }
+fn the_loft_degree_is_a_structural_count_and_the_sweep_heading_an_angle() {
+    assert_eq!(SlotId::VDegree.dimension(), Some(Dimension::Count));
+    assert!(SlotId::VDegree.is_structural());
+    assert_eq!(SlotId::Heading.dimension(), Some(Dimension::Angle));
+    assert!(!SlotId::Heading.is_structural());
+}
+
+/// A straight path inserted: the path a sweep row reads.
+fn path_into(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
+    insert(doc, editor_core::test_support::straight_path(2.0))
 }
 
 #[test]
@@ -115,32 +117,54 @@ fn loft_inputs_are_its_profiles_in_order() {
         "each later section's one slide, then the degree"
     );
     assert!(node.expr(SlotId::VDegree).is_some());
-    assert!(node.expr(SlotId::Stations).is_none());
+    assert!(node.expr(SlotId::Heading).is_none());
     assert!(node.named_nodes().is_empty());
 }
 
 #[test]
-fn sweep_inputs_are_profile_then_path_and_it_carries_both_slots() {
+fn sweep_inputs_are_profile_then_path_and_it_carries_its_heading() {
     let mut doc = ProfileDoc::empty_derived("m5_pr10_nodes", Tol::witness());
     let (d, profile) = section(doc, 1.0);
     doc = d;
-    let (d, path) = section(doc, 1.0);
+    let (d, path) = path_into(doc);
     doc = d;
-    let (doc, sweep) = insert(
-        doc,
-        Node::Sweep {
-            profile: profile.into(),
-            path: path.into(),
-            stations: count(5),
-            v_degree: count(3),
-        },
-    );
+    let (doc, sweep) = insert(doc, swept(profile, path));
     let node = doc.node(sweep).expect("the sweep node");
     assert_eq!(doc.upstream(sweep), vec![profile, path]);
-    assert_eq!(node.slots(), vec![SlotId::Stations, SlotId::VDegree]);
-    for slot in [SlotId::Stations, SlotId::VDegree] {
-        assert!(node.expr(slot).is_some(), "{slot:?}");
+    assert_eq!(node.slots(), vec![SlotId::Heading]);
+    assert!(node.expr(SlotId::Heading).is_some());
+}
+
+/// A sweep of `profile` along `path`, bending toward a quarter turn.
+fn swept(profile: RecipeNodeId, path: RecipeNodeId) -> editor_core::AuthoredNode {
+    Node::Sweep {
+        profile: profile.into(),
+        path: path.into(),
+        heading: fixture::ang(core::f64::consts::FRAC_PI_2),
     }
+}
+
+/// A sweep's path slot reads a `Path`: a profile there refuses typed at
+/// the edit door, as any slot of the wrong kind does.
+#[test]
+fn a_profile_where_the_path_goes_refuses_typed() {
+    let mut doc = ProfileDoc::empty_derived("m5_pr10_nodes", Tol::witness());
+    let (d, profile) = section(doc, 1.0);
+    doc = d;
+    let (d, other) = section(doc, 2.0);
+    doc = d;
+    let refusal = fixture::insert_refused(&doc, swept(profile, other));
+    assert!(
+        matches!(
+            &refusal,
+            editor_core::EditError::SlotVarKind {
+                slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Path),
+                found: editor_core::VarKind::Profile,
+                ..
+            }
+        ),
+        "a sweep's path reads a path: {refusal:?}"
+    );
 }
 
 /// The edit door's existing rule applies unchanged: an input ref that
@@ -207,17 +231,9 @@ fn a_sweep_document_round_trips_bit_identically() {
     let mut doc = ProfileDoc::empty_derived("m5_pr10_nodes", Tol::witness());
     let (d, profile) = section(doc, 1.0);
     doc = d;
-    let (d, path) = section(doc, 2.0);
+    let (d, path) = path_into(doc);
     doc = d;
-    let (doc, _) = insert(
-        doc,
-        Node::Sweep {
-            profile: profile.into(),
-            path: path.into(),
-            stations: count(4),
-            v_degree: count(2),
-        },
-    );
+    let (doc, _) = insert(doc, swept(profile, path));
     let text = save(&doc, Tol::witness()).expect("saves");
     match load(&text, Tol::witness()) {
         Ok(loaded) => {
@@ -257,9 +273,7 @@ fn with_failure<R>(
 /// S9 FLIP (M6-3) of `a_well_formed_loft_reaches_the_named_frontier`:
 /// the same document now EVALUATES — the loft frontier is gone
 /// (`wire_loft` runs `sweep::loft_body`, tiers 1–3 green at rest) and
-/// the node yields a Body. The pre-flip row asserted
-/// `CurvedSolidFrontier` naming `Surface::Nurbs`/`Unimplemented`;
-/// that text retired with the frontier.
+/// the node yields a Body.
 #[test]
 fn a_well_formed_loft_evaluates_to_a_body() {
     let (doc, loft, _) = loft_doc();
@@ -382,88 +396,29 @@ fn a_non_profile_input_refuses_typed() {
     );
 }
 
-/// **F1**: the Sweep node's frontier is its OWN arm — since M6-3 the
-/// ONLY `CurvedSolidFrontier` arm (the loft's retired with the body
-/// assembly): no recipe-expressible path exists to sweep, and the
-/// message says why rather than implying a single-segment case the
-/// recipe layer cannot build.
+/// **F1**: a sweep along a straight path evaluates to a body: the
+/// path's one line leg is an extrude of the profile along its normal.
 #[test]
-fn a_sweep_node_reaches_its_own_wider_frontier() {
+fn a_sweep_along_a_straight_path_evaluates_to_a_body() {
     let mut doc = ProfileDoc::empty_derived("m5_pr10_nodes", Tol::witness());
     let (d, profile) = section(doc, 1.0);
     doc = d;
-    let (d, path) = section(doc, 2.0);
+    let (d, path) = path_into(doc);
     doc = d;
-    let (doc, sweep) = insert(
-        doc,
-        Node::Sweep {
-            profile: profile.into(),
-            path: path.into(),
-            stations: count(4),
-            v_degree: count(2),
-        },
+    let (doc, sweep) = insert(doc, swept(profile, path));
+    let out = evaluate::<f64>(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
     );
-    with_failure(&doc, sweep, |kind| match kind {
-        NodeErrorKind::CurvedSolidFrontier { what } => {
-            assert!(what.contains("joined-path composition lane"), "{what}");
-            assert!(
-                what.contains(
-                    "a closed chain of segments, or a full circle as one segment at one vertex"
-                ),
-                "{what}"
-            );
-            assert!(!what.contains("multi-segment"), "{what}");
-        }
-        other => panic!("expected the sweep frontier, got {other:?}"),
-    });
-}
-
-/// The structural slots are still doors: a Sweep missing its Count
-/// reads as a slot error, not as a frontier story.
-#[test]
-fn a_sweeps_structural_slots_are_checked_before_the_frontier() {
-    let mut doc = ProfileDoc::empty_derived("m5_pr10_nodes", Tol::witness());
-    let (d, profile) = section(doc, 1.0);
-    doc = d;
-    let (d, path) = section(doc, 2.0);
-    doc = d;
-    let (doc, sweep) = insert(
-        doc,
-        Node::Sweep {
-            profile: profile.into(),
-            path: path.into(),
-            stations: count(-3),
-            v_degree: count(2),
-        },
-    );
-    with_failure(&doc, sweep, |kind| match kind {
-        NodeErrorKind::CountOutOfRange {
-            slot,
-            count,
-            admits,
-        } => {
-            assert_eq!(
-                *slot,
-                editor_core::SlotId::Stations,
-                "the slot read is named"
-            );
-            assert_eq!(*count, -3, "the evaluated count is carried");
-            assert_eq!(*admits.start(), 2, "a sweep needs at least two stations");
-            // The upper end is what a `usize` holds: none an `i64`
-            // cannot reach on a 64-bit target, `u32::MAX` on wasm32.
-            let range = match i64::try_from(usize::MAX) {
-                Ok(most) => format!("2 to {most}"),
-                Err(_) => "at least 2".to_owned(),
-            };
-            assert_eq!(
-                kind.to_string(),
-                format!(
-                    "the stations input evaluated to -3, and it admits {range}. Recourse: make it \
-                     evaluate within that range"
-                ),
-                "the sentence names the slot it read, the value and the slot's domain"
-            );
-        }
-        other => panic!("expected CountOutOfRange, got {other:?}"),
-    });
+    match out.nodes.get(&sweep).expect("the node has a result") {
+        NodeResult::Ok(v) => assert!(
+            matches!(v.payload, editor_core::ValuePayload::Body(_)),
+            "expected a Body payload, got {}",
+            v.payload.kind_name()
+        ),
+        other => panic!("expected the sweep to evaluate, got {other:?}"),
+    }
 }

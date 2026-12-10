@@ -281,7 +281,11 @@ bindings crate).
   walls AS THEY STOOD THEN (a dated reading, not a description of the
   tree today — the start-frame half of it has since moved: every scene
   and every sweep fixture now turns a written frame onto the start
-  tangent, `geom_core::RigidMotion::turned_onto`):
+  tangent, `geom_core::RigidMotion::turned_onto`; and so has the
+  `wire_sweep` half: `SWEEP_FRONTIER` is gone, `Node::Sweep` reads a
+  `Node::Path` and builds along it leg by leg through
+  `sweep::path_sweep`, and Python spells both, `Node.path` and
+  `Node.sweep`):
   `sweep_body` consumes ONE `NurbsCurve3<f64>`; every scene
   hand-samples its path (17-point S-curve, interpolate degree 3)
   and hand-rolls the start frame (Gram–Schmidt with a

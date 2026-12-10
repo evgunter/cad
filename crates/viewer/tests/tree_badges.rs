@@ -9,7 +9,7 @@
 //! must say where the failure is and must NOT recite what it was —
 //! the defect that reading gives is four instance rows carrying the
 //! same paragraph of refusal prose — and the row it points at must be
-//! one this same tree badges FAILED, or "upstream failure at Mate 000000000005"
+//! one this same status badges FAILED, or "upstream failure at Mate 000000000005"
 //! sends the user somewhere there is nothing to read.
 
 // Panicking is a test's failure mechanism (workspace lint note).
@@ -73,7 +73,7 @@ fn a_failing_document_renders_failed_and_poisoned_from_the_typed_payloads() {
 
 /// **Only the row that refused is actionable**, over rows a real
 /// evaluation produced rather than hand-built statuses: the colour
-/// rule the Features pane draws is `TreeRow::tone()`'s answer — the
+/// rule a graph box and a node's status draw is `TreeRow::tone()`'s answer — the
 /// status's, on a document with no assertion — so a wrong tone is a
 /// wrong colour and this is where it goes red.
 #[test]
@@ -480,7 +480,7 @@ fn a_union_over_a_chained_copy_points_at_the_refused_placement() {
 /// placement editor's dropped pick and the blend loader each carry a standing,
 /// and each must
 /// carry the TREE's. The product's gather refusal is drawn by none of
-/// them: the tree badges the refused copy at its row, and the at-rest
+/// them: the status badges the refused copy at its row, and the at-rest
 /// badge takes no verdict on a product that did not gather.
 #[test]
 fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
@@ -636,10 +636,9 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
     );
 
     // **The failure is loud at its own node and nowhere else**: its
-    // row's badge, the toolbar badge naming it as a link to the node,
-    // and, while the node is selected, the same badge at the head of
-    // its status (`pane::status::verdict`, which the tree's row borrows
-    // until the Features pane is retired). Its words are that status's
+    // box's status indicator, the toolbar badge naming it as a link to
+    // the node, and, while the node is selected, the badge at the head
+    // of its status (`pane::status::verdict`). Its words are that status's
     // alone (`a_failures_words_have_one_drawer`). Every other surface
     // the failure reached is quiet and points at that node. What this
     // test reaches headless is the tone of each row and of the badge.
@@ -797,7 +796,7 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
              and draws nothing; the node's row draws its own standing",
         ),
         (
-            "features.rs",
+            "status.rs",
             ".usable(",
             "a unit test's premise: reads the measure's payload to name the reason it expects, \
              and draws nothing",
@@ -856,7 +855,7 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
             "session.rs",
             "product_recorded(",
             "the landing keeps the typed refusal (`product_fault`), and `frame::badge_site` \
-             sends a placement's refusal to the feature tree, so no surface draws its \
+             sends a placement's refusal to its node's row, so no surface draws its \
              standing",
         ),
         (
@@ -993,7 +992,6 @@ fn a_downstream_failure_alone_is_a_fault_the_reader_cannot_act_on() {
         readout: None,
         offers: Vec::new(),
         standing: None,
-        constraints: Vec::new(),
     };
     let rows = [
         row(1, RowStatus::Ok),
@@ -1236,13 +1234,14 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
     }
 }
 
-/// **A placement's row carries its constraints**, in bundle order, each
-/// by its address — a mate and the values on the freedoms it leaves;
-/// the world, which every document holds and nothing deletes, has no
-/// row; and removing the mate through its op writes the bundle whole without it, each freedom it fixed written
-/// `0`, so the copy stays pinned and the row carries values alone.
+/// **A placement's constraint rows are its bundle**, in bundle order,
+/// each by its address — a mate and the values on the freedoms it
+/// leaves; the world, which every document holds and nothing deletes,
+/// has no row; and removing the mate through its op writes the bundle
+/// whole without it, each freedom it fixed written `0`, so the copy
+/// stays pinned and its constraint rows are values alone.
 #[test]
-fn a_placement_row_carries_its_constraints() {
+fn a_placements_constraint_rows_are_its_bundle() {
     use viewer::tree::ConstraintRow;
 
     let tol = Tol::witness();
@@ -1266,7 +1265,7 @@ fn a_placement_row_carries_its_constraints() {
         .collect();
     assert_eq!(ids.first(), Some(&seat), "the seat leads post_b's bundle");
     assert_eq!(
-        common::row_of(&rows, bench.post_b).constraints,
+        common::constraints_of(&session, bench.post_b),
         ids.into_iter()
             .zip([
                 "constraint 1: mate",
@@ -1280,7 +1279,7 @@ fn a_placement_row_carries_its_constraints() {
                 is_mate: said.ends_with(": mate"),
             })
             .collect::<Vec<_>>(),
-        "post_b's row carries the seat that places it, and its values"
+        "post_b's constraints are the seat that places it, and its values"
     );
     let shelf: Vec<_> = crate::fixture::bundle(session.committed_doc(), bench.shelf_i)
         .iter()
@@ -1297,9 +1296,9 @@ fn a_placement_row_carries_its_constraints() {
         .collect();
     assert_eq!(shelf.len(), 6, "the shelf's pin sets every freedom");
     assert_eq!(
-        common::row_of(&rows, bench.shelf_i).constraints,
+        common::constraints_of(&session, bench.shelf_i),
         shelf,
-        "the shelf's row carries the values it stands on"
+        "the shelf's constraints are the values it stands on"
     );
 
     let outcome = session.perform(SessionOp::RemoveConstraint { mate: seat });
@@ -1312,9 +1311,9 @@ fn a_placement_row_carries_its_constraints() {
     );
     let rows = session.tree_rows();
     assert_eq!(
-        common::row_of(&rows, bench.post_b).constraints.len(),
+        common::constraints_of(&session, bench.post_b).len(),
         bundle.len(),
-        "the row carries the bundle the door wrote"
+        "the rows are the bundle the door wrote"
     );
     assert_eq!(common::status_of(&rows, bench.post_b), RowStatus::Ok);
     std::fs::remove_dir_all(&bench.dir).expect("removable");
@@ -1533,8 +1532,9 @@ fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
 /// is a new site here. What it cannot see: a failure reached through a
 /// helper in another crate, and an error's words carried in a value
 /// that names none of these (a `Sentence` handed on already spoken).
-/// `pane::features`' `a_failure_is_said_once_in_its_status_and_the_tree_row_points`
-/// draws a failed row both ways.
+/// `pane::status`' `a_failure_is_said_once_in_its_status` draws a failed
+/// row's status, and `pane::graph`'s `every_box_is_named_and_no_failure_is_said`
+/// its box.
 ///
 /// **And the drawer is called from one place.** A second call into it
 /// says the words twice without reading anything new, so the census's
@@ -1578,7 +1578,7 @@ fn a_failures_words_have_one_drawer() {
         (
             "session.rs",
             3,
-            "`Current::node` and the tree rows' offers read the error's recourse, which the \
+            "`Current::node` and the rows' offers read the error's recourse, which the \
              status draws; `contradicts_the_read` asks whether a part's refusal is the store's",
         ),
         (
@@ -1654,8 +1654,9 @@ fn a_failures_words_have_one_drawer() {
 /// `SessionOp::Select` under `crates/viewer/src`, per file, each
 /// admitted with why it is a pick (or reads the op rather than making
 /// one). A link door — the status line, a toolbar badge, the Checks
-/// window's findings, a Properties link, the original-body offer, the
-/// tree's pointer lines — that went back to `Select` would seat its
+/// window's findings, a Properties link, the original-body offer, a
+/// node status's pointer lines, a graph box's status indicator — that
+/// went back to `Select` would seat its
 /// node in an open tool (`Tools::feed` reads only `Select`), and it
 /// would add one here.
 ///
@@ -1673,14 +1674,9 @@ fn every_select_in_the_viewer_is_a_pick_and_every_link_follows() {
         ),
         ("frame.rs", 1, "`acts` reads the op: a select is an act"),
         (
-            "pane/features.rs",
-            1,
-            "a feature-tree row's own label clicked: the tree-row pick",
-        ),
-        (
             "pane/graph.rs",
             1,
-            "a recipe graph's box clicked: the same pick a feature-tree row's is",
+            "a recipe graph's box clicked: the pick of its node",
         ),
         (
             "pane/properties.rs",
@@ -1721,9 +1717,9 @@ fn every_select_in_the_viewer_is_a_pick_and_every_link_follows() {
     for door in [
         "app.rs",
         "frame.rs",
-        "pane/features.rs",
         "pane/graph.rs",
         "pane/properties.rs",
+        "pane/status.rs",
         "pane/view.rs",
     ] {
         assert!(

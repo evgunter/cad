@@ -12,12 +12,11 @@
 
 /// **Points of indent per level of nesting**, one step for every pane
 /// that nests a line under another: a failure's traceback and a site
-/// entry's note in a node's status, a pointer under a tree row, a body
-/// under its space in the View pane.
+/// entry's note in a node's status, a body under its space in the View
+/// pane.
 pub(crate) const INDENT_STEP: f32 = 12.0;
 
 pub mod create;
-pub mod features;
 pub mod graph;
 pub mod profile;
 pub mod properties;

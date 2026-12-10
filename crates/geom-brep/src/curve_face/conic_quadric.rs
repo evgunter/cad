@@ -316,7 +316,7 @@ pub fn conic_quadric_roots<T: crate::ScalarLanes>(
             .map_err(refused)
     };
     Ok(match pose {
-        Pose::Lies => Ok(CircleRoots::On(OnCarrier)),
+        Pose::Lies(_) => Ok(CircleRoots::On(OnCarrier)),
         Pose::Apart => Ok(CircleRoots::Miss),
         Pose::Tangent(_) => Err(Unsettled::Tangency),
         Pose::Through(apex) => {
@@ -374,8 +374,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
                 let fault = MeetFault::Unsettled(Unsettled::Meter { row: refused.row });
                 Walked {
                     roots: Vec::new(),
-                    brackets: Vec::new(),
-                    alongs: Vec::new(),
+                    held: Vec::new(),
                     windows: refused
                         .roots
                         .iter()

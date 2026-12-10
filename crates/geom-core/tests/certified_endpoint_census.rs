@@ -141,6 +141,8 @@ use test_utils::source;
 test_utils::gated_to![
     "crates/bvh/src/",
     "crates/editor-core/src/",
+    "crates/gate-features/src/",
+    "crates/gate-features-app/src/",
     "crates/geom/src/",
     "crates/geom-brep/src/",
     "crates/geom-core/src/",
@@ -656,6 +658,16 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom-brep/src/ssi/residual.rs", 8, 8, ""),
     ("crates/geom-brep/src/ssi/section.rs", 5, 5, ""),
     (
+        "crates/geom-brep/src/within_band.rs",
+        2,
+        2,
+        "`measured_miss`'s pose anchors (2), the middles of a sample's lifted coordinates \
+         handed to `pose`: a selection of the form's expansion, which is the same polynomial \
+         in every pose, so they decide nothing. The function's ask is the chart's crossing \
+         (`composite::chart`'s `is_certified`), not these values: they count as asking by \
+         blind spot 2 only",
+    ),
+    (
         "crates/geom-core/src/interval.rs",
         58,
         24,
@@ -708,9 +720,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom-core/src/spline/blossom.rs", 2, 2, ""),
     (
         "crates/geom-core/src/spline/compose.rs",
-        1,
+        3,
         0,
-        "Pinned red at main's count since PR 7801 (INSIDE): the read is not yet dispositioned \
+        "`mid`'s 2 are the `f64` middles a span's `TorusPose::of` is read from: a selection of \
+         the expansion and its anchor, the same polynomial whichever is read, so they decide \
+         nothing. Pinned red at main's count since PR 7801 (INSIDE): the third, the \
+         weight's `w.lo() > 0.0`, is not yet dispositioned \
          (`work/inside/the-endpoint-census-has-no-line-for-spline-compose`)",
     ),
     ("crates/geom-core/src/spline/compose/patch.rs", 6, 6, ""),
@@ -793,16 +808,17 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/clearance.rs",
-        65,
+        67,
         20,
         "the 20 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
          joins and winding (8) and `extent_of` (6: the hull's 2, each end asked, and a joint's \
          met reading compared with the row's stored one, 4, both of values `certified_lift` \
-         crossed, the test whether the meet moved it). Of the other 45, `overlap`'s 4 \
+         crossed, the test whether the meet moved it). Of the other 47, `overlap`'s 4 \
          intersect two rows' readings of one joint's coordinate, values `certified_lift` \
-         crossed, for `extent_of`, whose hull asks each end; `split_axis`'s 4 and the \
-         `coincidence` and \
-         `meeting_stations` seeds (2 and 4) are selections; `min_separation`'s admission (2), \
+         crossed, for `extent_of`, whose hull asks each end; `split_axis`'s 4, \
+         `direction`'s 2 (a chart line's derivative read at its middles, for the turn that \
+         chooses `split_axis`'s halving axis, where the halves cover the cell on either axis) \
+         and the `coincidence` and `meeting_stations` seeds (2 and 4) are selections; `min_separation`'s admission (2), \
          `pair`'s (2), `witness`'s (2) and `overflow`'s (1) read a separation `poisoned` has \
          passed; `window_of`'s windows (6) and `row_at_interval`'s span (2, outward) read values `certified_lift` crossed, which refuses the face unless every crossing \
          certifies, and `window_of`'s two support ends (2) read the boundary's cover, which \
@@ -817,38 +833,65 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        292,
-        99,
+        346,
+        123,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
-         (`present_plane`, `face_extent`, `along`, `forward`), the walk's corner cut \
-         (`corner_cut`, a corner whose line does not certify is no corner), the pose's (`on_sphere`, \
-         `posed_cell`, `posed_extent`), the corners' cells (`present_plane_corner`, \
+         (`present_plane`, `lines_within`, `along`, `forward`), the pose's (`on_sphere`, \
+         `posed_cell`, `posed_extent`, and `at_its_pole`'s longitudes, apart only where their \
+         difference certifies), a singular latitude's range (`on_canonical_sheet`, no hull \
+         granted where one does not certify), a graph's gradient norm (`gradient_norm`, its \
+         two readings met only where both certify), the corners' cells (`present_plane_corner`, \
          `quadrant`), a chart row's box (`bounds`, read as no box where an end does not \
          certify), a one value (`one_value`), a lean (`curves_lean`, none where it does not \
-         certify or is unbounded) and an exact-zero step (`stays_behind`). The others are \
+         certify or is unbounded, each chord asked before the shorter is formed), an \
+         exact-zero step (`stays_behind`) and the corner stop's readings of the other edges \
+         (`PastVertex::off_strip`), a spline side's point read as one real only where each \
+         coordinate certifies and its ends are one value (`spline_ends`), and an edge end's \
+         reach of a collapsed side's line (`ends_on_collapse`, both asked). The others are \
          safe at their sites by four classes. \
          (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
          `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \
-         latitude, a sphere pole's `±π/2`, a cone apex's `0` or a spindle sheet's `±v*` \
+         side, a sphere pole's `±π/2`, a cone apex's `0`, a spindle sheet's `±v*` \
          (`atan2(√max(radicand, 0), −R)`, sound because the radicand is positive on a \
-         spindle and `R` is decided clear of zero, so the origin box never arises), as do \
+         spindle and `R` is decided clear of zero, so the origin box never arises) or a \
+         spline chart's collapsed side at its held knot bound, asked `is_certified()`, as do \
          `within_touch`, `vacuous`, `present_line_corner` and `wall_past` of a placed line; \
-         `joints` and `run_on` read behind `forward`'s and `along`'s asks; `continues`, \
+         `joints` and `run_on` read behind `forward`'s and `along`'s asks; `corner_cut` reads \
+         only the lines `chart_corners` admits (a corner whose line does not certify is no \
+         corner); `move_side` moves a side to a clip's line `placed_line` admits or a corner's \
+         line `rect_corners` asks; `continues`, \
          `lies_back` and `alone_run` read `away_product`, which answers only a certified \
          product, and `lies_back` reads an undecided one as lying back, its callers' \
          refusing answer. \
          (2) PARAMETER READS: an edge's lifted span (`clearance`'s `boundary_of` admits a face \
          only where every lifted value certifies), pieces cut from it, or a parameter formed \
          by sums and an exact `±1` product (`Wall::at_v`): `wall_paths`, `present_wall`, \
-         `monotone_run`, `ChartCurve::reduced`, `wedge_advances`. \
+         `monotone_run`, `ChartCurve::reduced`, `wedge_advances`, an arc's outer ends \
+         (`graph_pieces`, `present_curved_as`, `lens_leaves` (2), `lens_graph` (2)), a closed edge's half point (`join_smooth` (2)), and a \
+         lens's two runs (`lens_runs` (2)), each from the span's end to its last piece's far \
+         end. \
          (3) A CHART ROW'S IMAGE OR RATE: `ChartCurve::at` and `rate` read a box `bounds` \
          refused as the whole line, which no strict read passes (`present_walls`' far ends, \
-         `runs`, `Ends::before`); its one reader that would admit on it, a lean, asks. \
+         `runs`, `Ends::before`); its one reader that would admit on it, a lean, asks. The \
+         corner stop's (`PastVertex`'s `at_reading`, `meets`, `short_of`, `within`, `leaves` \
+         and `strip`) read the vertex's column reading, a row's image, and a row's rate, \
+         against readings `off_strip` and `places_line` ask, or `corner_extreme`'s held value \
+         off a plane, an `Iso` minted only under `certified_lift`. A whole-line reading \
+         refuses `at_reading` and `leaves`, but `within` and `short_of` pass on it, so there \
+         the stop's soundness rests on the argument at any width (`stops_by`), and the strip \
+         `strip_empty` must find empty only widens. `corner_extreme`'s convexity (1) asks \
+         nothing: it is safe by mint, the product of the other edge's direction, read off a \
+         `certified_lift` line in the face's lifted frame, and a rate `leaves` has passed. \
          (4) SELECTIONS, SEEDS AND CONSTANTS, which choose what is examined and decide \
          nothing (`mid`, `overlap`, `graph_read`'s nearest run, which `apart` then decides), \
-         choose between two refusals (`pencil`), or read a constant latitude \
-         (`chart_regular`). \
+         choose between two refusals (`pencil`), read a constant latitude \
+         (`chart_regular`), or choose between a refusal and a decision (`join_smooth` (1), the \
+         end directions read as not opposed: false, `join_of` finds no join, and at the vertex \
+         alone `vertex_alone` guarantees, with no shared edge, `present_curved_as`'s \
+         `sharing` refuses the cell `Local`; true, the conjoined `decide` of `sine * chord` \
+         decides, and its margin's cross product reads every component the dot does, so the \
+         margin does not certify where the dot does not, and `decide` refuses it). \
          NOT DISPOSITIONED: `speeds`, the jet norms' upper ends minted as `f64` levers, \
          `work/embed/injective-reads-past-the-trv-census-decide-on-clamped-enclosures`",
     ),

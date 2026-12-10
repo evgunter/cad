@@ -39,3 +39,15 @@ the body goes, the site reads it back onto the finished body after the
 gate and refuses `JoinDesync` where the two name different pairs (as
 sets, so two of the tool's rows on one pair are no fault). That check
 goes with the copy.
+
+## 2026-12-06 — the fold's copy after the doors read records off the operand
+
+Since PR 8483 the n-ary door reads each step's accumulation records off
+the accumulated body, so `fold_members`' `acc_records`
+(`crates/editor-core/src/eval/wire.rs`) feeds no kernel input: it is
+the editor's re-cited copy (the value's citations), and its
+cross-check against the step's carried records
+(`acc_records.carried() != carried_in`, an `unreachable!`) compares two
+readings of one body. Left as it is on that PR: shrinking it to the
+citation map (`Citing`) moves editor-core code under the per-test
+evidence bar, and is this row's work.

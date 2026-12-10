@@ -446,71 +446,62 @@ fn a_flipped_fit_sign_refuses_typed_naming_it() {
     ));
 }
 
-/// **A record whose per-step segment span this pass did not reproduce
-/// refuses TYPED, naming the step** — the span is consumed the way a
-/// fillet decision is, not carried along unread.
+/// **A record whose piece this pass did not reproduce refuses TYPED,
+/// naming the segment** — the pieces are consumed the way a fillet
+/// decision is, not carried along unread.
 ///
-/// The span a lane could actually move is the one a fit gate decides
-/// (an exact fit emits the arc alone where an overrun emits a straight
-/// leg before it), and under guidance the fit signs come from the
-/// record, so the elaboration cannot drift there on its own. What this
-/// row pins is that the comparison HAPPENS: a record claiming a step
-/// reached one more segment than it did is refused rather than
-/// accepted, which is the state in which a future arm could emit a
-/// different chain under a record that says otherwise.
+/// The piece a lane could actually move is one a fit gate decides (an
+/// exact fit draws the arc alone where an overrun draws a straight run
+/// before it), and under guidance the fit signs come from the record, so
+/// the elaboration cannot drift there on its own. What this row pins is
+/// that the comparison HAPPENS: a record claiming a segment is another
+/// piece than the one this pass drew is refused rather than accepted.
+/// A step's span is read off its pieces, so it has no check of its own.
 #[test]
-fn a_lying_step_span_refuses_typed_naming_the_step() {
+fn a_lying_piece_refuses_typed_naming_the_segment() {
     let program = vesica_lens(0.0);
     let (_, structure) = replay_recording(&program, tol()).expect("the lens replays");
-    let step = structure
-        .steps
-        .iter()
-        .position(|s| !s.is_empty())
-        .expect("some step of the lens produced a segment");
     let mut lie = structure.clone();
-    lie.steps[step] = profile::StepSpan::new(
-        structure.steps[step].start(),
-        structure.steps[step].end() + 1,
-    );
-    let err = replay_guided(&program, &lie, tol()).expect_err("the span is contradicted");
+    let segment = 0;
+    lie.pieces[segment].step += 1;
+    let err = replay_guided(&program, &lie, tol()).expect_err("the piece is contradicted");
     let ReplayErrorKind::Path(PathError::Structure(refusal)) = err.kind else {
         panic!("expected a structure refusal, got {:?}", err.kind);
     };
-    assert_eq!(refusal.decision, Decision::StepSpan { step });
+    assert_eq!(refusal.decision, Decision::Piece { segment });
     assert!(matches!(
         refusal.kind,
         StructureRefusalKind::Flipped {
-            recorded: DecisionValue::Span(_),
-            found: DecisionValue::Span(_),
+            recorded: DecisionValue::Piece(_),
+            found: DecisionValue::Piece(_),
         }
     ));
-    // Both sides reach the sentence as words, through the span's own
+    // Both sides reach the sentence as words, through the piece's own
     // `Display` — the vocabulary rule the refusal payloads all follow.
     let rendered = refusal.to_string();
     for want in [
-        format!("the segments step {step} produced"),
-        structure.steps[step].to_string(),
-        lie.steps[step].to_string(),
+        format!("which piece segment {segment} is"),
+        structure.pieces[segment].to_string(),
+        lie.pieces[segment].to_string(),
     ] {
         assert!(rendered.contains(&want), "{rendered:?} is missing {want:?}");
     }
     assert!(
-        !rendered.contains("StepSpan"),
+        !rendered.contains("Piece {"),
         "the Debug spelling leaked into the sentence: {rendered}"
     );
 }
 
-/// **A lying span on a `circle_split` record refuses typed, naming the
-/// step** — the CARRIER case, which is why the comparison sits at
+/// **A lying piece count on a `circle_split` record refuses typed** —
+/// the CARRIER case, which is why the comparison sits at
 /// `replay_guided` rather than inside the guide.
 ///
-/// The row above is authored on a chain, and a chain reaches the guide.
 /// A complete-loop carrier form never takes a guide at all: it mints
-/// its `ClosedLoop` and its `ReplayStructure::carrier(n)` directly, so
-/// a record and an elaboration that disagreed about the subdivision
-/// count would pass unread if the check lived one level in.
+/// its `ClosedLoop` and reads its record off its one step's schedule
+/// directly, so a record and an elaboration that disagreed about the
+/// subdivision count would pass unread if the check lived one level in.
 #[test]
-fn a_lying_step_span_on_a_carrier_form_refuses_typed() {
+fn a_lying_piece_count_on_a_carrier_form_refuses_typed() {
     let program = vec![profile::Step::CircleSplit {
         centre: Point2::new(0.0, 0.0),
         radius: 1.0,
@@ -519,26 +510,18 @@ fn a_lying_step_span_on_a_carrier_form_refuses_typed() {
     }];
     let (loop_, structure) = replay_recording(&program, tol()).expect("the carrier replays");
     let loop_ = loop_.into_loop();
-    assert_eq!(structure.steps.len(), 1, "one authored step");
     assert_eq!(
-        structure.steps[0],
-        profile::StepSpan::new(0, loop_.vertices().len()),
-        "the carrier's one step reaches every segment"
+        structure.spans(),
+        Some(vec![profile::StepSpan::new(0, loop_.vertices().len())]),
+        "the carrier's one step owns every segment"
     );
     let mut lie = structure.clone();
-    lie.steps[0] = profile::StepSpan::new(0, loop_.vertices().len() - 1);
-    let err = replay_guided(&program, &lie, tol()).expect_err("the span is contradicted");
+    lie.pieces.pop();
+    let err = replay_guided(&program, &lie, tol()).expect_err("the count is contradicted");
     let ReplayErrorKind::Path(PathError::Structure(refusal)) = err.kind else {
         panic!("expected a structure refusal, got {:?}", err.kind);
     };
-    assert_eq!(refusal.decision, Decision::StepSpan { step: 0 });
-    assert!(matches!(
-        refusal.kind,
-        StructureRefusalKind::Flipped {
-            recorded: DecisionValue::Span(_),
-            found: DecisionValue::Span(_),
-        }
-    ));
+    assert_eq!(refusal.decision, Decision::RecordShape);
 }
 
 /// A record from a DIFFERENT program is refused at its own shape: no

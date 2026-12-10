@@ -2,11 +2,13 @@
 id: the-lift-states-one-held-line-breaks-its-runs-and-gives-a-joint-whole
 kind: unit
 title: the lift states one held line (a harmonic image with a constant channel is a coordinate line), breaks its runs at a singular joint and at a reversal, and gives each joint whole
-status: dispatched
+status: parked
 opened: 2026-12-05
 priority: P1
 cost: H
 branch: embed/joint-lift
+rides_with: a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it
+blocked_on: [a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it]
 ---
 
 
@@ -82,3 +84,47 @@ to `injective.rs` or `clearance.rs` beyond `iso_of` becoming a call.
 Letter H. Tier: dual (the lift is read by the volume certificate, the
 region reader, the spline trim and the boolean, so a change to what a
 coordinate line is reaches all of them and is hard to take back).
+
+## 2026-12-06: what landed with `embed/harmonic-corner`; the rest travels with the certificate
+
+The unit was built whole on `embed/joint-lift` (PR 8362) and split at
+the orchestrator's ruling (2026-12-06). Its reader-bearing part landed
+from `embed/harmonic-corner`:
+
+- **One held line** is EMBEDCHART's `geom_brep::Pcurve::coordinate_line`
+  (`clip-end-k`, PR 8328), landed while this unit was in flight, read
+  unchanged. Where a definition admitting a constant channel beside a
+  non-linear one would differ: 82 stored images (a probe at
+  `PcurveCache::certify` only), every one a cylinder ruling at the
+  symbolic scalar, none in the tour (0 of 5827); filed on PCERT. The
+  certified zero this unit first added left it, filed whole on SCALAR
+  (`a-structural-zero-is-read-off-an-intervals-bounds-with-its-decoration-unasked`).
+- **`chart_region`** reads the joint for every image on a coordinate
+  line (`pcurve_entry`, through `Lift::joint_point`'s meet). Two pinned
+  verdicts turned, at 6 and at 10 periods: the pole-slit row's face
+  that refused `TouchingBoundary` on a seat corner read ulps off `π`
+  through the image's map now reads as its principal twin.
+- **Its vertices move** where an image's own end and the joint it is
+  passed differ, which nothing bounds, so no guard holds the figure. A
+  probe in `pcurve_entry` (the joint against the harmonic arm's own
+  value), over the topo, sweep, mesh and editor-core fast sets at the
+  default ε and the topo and sweep reader rows at 1e-6 and 1e-12, read
+  3348 vertices of built bodies in 34 tests; 746 moved, by at most
+  3.55e-15 (8 ulp: the pole-slit row's seat corner at 6 periods,
+  `0x400921fb54442d20` to `0x400921fb54442d18`, `π`) save one, a peg a
+  kilometre from the origin (`topo`
+  `mate5_cyl_eps_rung::a_far_peg_levers_its_tilt_from_its_own_origins`,
+  `u` from `1.2` to `1.1999999999345605`, 6.5e-11), whose verdict holds.
+
+The joint record (each joint decided once with its incidence, its kind,
+its point and both images' values) and the run breaks at a singular
+joint and at a reversal stay on `embed/joint-lift` @ `42a1aecdf4` and
+travel with the certificate's half
+(`a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it`,
+"The lift's half is built and waits here"), the one reader of them.
+
+What else moved, against main `a0dccd2383`, `ci` profile: nothing.
+The topo reader rows at three ε, the sweep injectivity suite with its
+slow rows at three ε (its reds are main's, the same names on both), and
+the tour walk's 85 stops. `lift.rs` and `quad_lane.rs` have no diff, so
+the volume certificate was not re-read.
