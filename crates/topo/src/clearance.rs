@@ -98,13 +98,13 @@
 //!
 //! **The second looseness runs the other way.** Under the injectivity
 //! question, a pair the cells' own supports leave open is read once
-//! more with each plane face's cell narrowed to the face's part of it
+//! more with each cell narrowed to its face's part of it
 //! ([`parted_on_faces`]): a cell holding a corner of its face holds the
 //! carrier past the corner too, which may reach a face the face itself
 //! stands clear of. That part is the injectivity arms' presentation of
 //! the cell, cut to the face's side of a curve read alone across it
-//! and clipped to the cell ([`crate::injective::plane_part_corners`]),
-//! and a presentation
+//! and clipped to the cell ([`crate::injective::plane_part_corners`],
+//! [`crate::injective::chart_part_rects`]), and a presentation
 //! drops points of the face ([`crate::injective`]'s *The ε
 //! concessions*): each within a few ulps,
 //! in the chart, of a line the boundary is placed on, within the band
@@ -2972,8 +2972,28 @@ fn meeting_stations<T: Real>(
 #[derive(Default)]
 struct LocalMemo {
     seen: BTreeMap<CellKey, Local>,
-    /// Each plane face's part of a cell ([`parted_on_faces`]), read once.
-    parts: BTreeMap<CellKey, Option<Rc<injective::PlanePart>>>,
+    /// Each face's part of a cell ([`parted_on_faces`]), read once.
+    parts: BTreeMap<CellKey, Option<FacePart>>,
+}
+
+/// **A face's part of a cell** ([`parted_on_faces`]): a plane face's,
+/// piece by piece ([`injective::plane_part_corners`]), or a curved
+/// face's chart rectangles ([`injective::chart_part_rects`]), shared
+/// with the walk's memo.
+#[derive(Clone)]
+enum FacePart {
+    Plane(Rc<injective::PlanePart>),
+    Chart(Rc<[injective::ChartRect]>),
+}
+
+impl FacePart {
+    /// Whether the face has no point in the cell.
+    fn is_empty(&self) -> bool {
+        match self {
+            Self::Plane(pieces) => pieces.is_empty(),
+            Self::Chart(rects) => rects.is_empty(),
+        }
+    }
 }
 
 /// A cell of one side's window: the side, the window's index on it, and
@@ -2999,9 +3019,8 @@ impl LocalMemo {
             .clone()
     }
 
-    /// A plane face's part of the cell, piece by piece
-    /// ([`injective::plane_part_corners`]), read once per cell; `None`
-    /// off a plane, and wherever that reader reads none.
+    /// A face's part of the cell ([`FacePart`]), read once per cell;
+    /// `None` on a capped cell, and wherever its reader reads none.
     fn part<T: Real>(
         &mut self,
         side_b: bool,
@@ -3009,9 +3028,9 @@ impl LocalMemo {
         w: &Window<'_, T>,
         c: Cell,
         band: Band,
-    ) -> Option<Rc<injective::PlanePart>> {
-        // Off a plane nothing is read, so nothing is kept.
-        if !matches!(w.surface, Surface::Plane { .. }) {
+    ) -> Option<FacePart> {
+        // A capped cell stands for its cap too, which no part holds.
+        if c.capped {
             return None;
         }
         let key = cell_key(side_b, index, c);
@@ -3019,7 +3038,13 @@ impl LocalMemo {
             return part.clone();
         }
         let local = self.get(side_b, index, w, c, band);
-        let part = injective::plane_part_corners(&piece_of(w, c, &local), band).map(Rc::new);
+        let piece = piece_of(w, c, &local);
+        let part = match w.surface {
+            Surface::Plane { .. } => {
+                injective::plane_part_corners(&piece, band).map(|p| FacePart::Plane(Rc::new(p)))
+            }
+            _ => injective::chart_part_rects(&piece, band).map(|r| FacePart::Chart(r.into())),
+        };
         self.parts.insert(key, part.clone());
         part
     }
@@ -5270,13 +5295,13 @@ fn apart_by_support<T: Real>(
 }
 
 /// **Whether two cells are apart by more than `c` along a direction,
-/// each plane face's cell read as the face's part of it**:
-/// [`apart_by_support`] over each plane face's part of
-/// its cell ([`injective::plane_part_corners`]). A side whose part is
-/// not read (a curved face, a cell whose ball is clear of its face's
-/// boundary, an unpresented cell) is read as its whole cell, as
-/// [`separated_by_support`] reads it, so a plane face's part may be read
-/// against a curved face's cell. Where neither side's part is read it
+/// each cell read as its face's part of it**: [`apart_by_support`] over
+/// each face's part of its cell ([`FacePart`]): a plane part's corners
+/// ([`injective::plane_part_corners`]), or the carrier over a curved
+/// part's chart rectangles ([`injective::chart_part_rects`]). A side
+/// whose part is not read (a cell whose ball is clear of its face's
+/// boundary, an unpresented or capped cell) is read as its whole cell,
+/// as [`separated_by_support`] reads it. Where neither side's part is read it
 /// is [`separated_by_support`]'s reading, which the caller has taken,
 /// and this answers `false`. A side whose face has no point in its cell
 /// parts the pair, and the other side is not read.
@@ -5304,8 +5329,8 @@ fn parted_on_faces<T: Real>(
     if pa.is_none() && pb.is_none() {
         return false;
     }
-    let hull = |p: Option<Rc<injective::PlanePart>>, w: &Window<'_, T>, cell: Cell| {
-        p.and_then(Hull::part)
+    let hull = |p: Option<FacePart>, w: &Window<'_, T>, cell: Cell| {
+        p.and_then(|p| Hull::part(&w.surface, p))
             .unwrap_or_else(|| Hull::of(&w.surface, cell))
     };
     let (ha, hb) = (hull(pa, x, pair.a), hull(pb, y, pair.b));
@@ -5368,8 +5393,9 @@ fn depth_read<T: geom_brep::ScalarLanes>(
 /// control points of its carrier restricted to it, an analytic
 /// carrier's cover over the cell ([`Surface::cover_over`]), or, for any
 /// net [`NurbsSurface::rect_net`] refuses or rectangle the cover
-/// refuses, the cell's box; or a plane face's part of it, piece by
-/// piece ([`parted_on_faces`]).
+/// refuses, the cell's box; or a face's part of it ([`parted_on_faces`]):
+/// a plane part, piece by piece, or the carrier over a curved part's
+/// rectangles.
 enum Hull {
     /// Points whose convex hull holds what is read of the cell; never
     /// empty, since only [`Hull::net`] builds one.
@@ -5379,6 +5405,10 @@ enum Hull {
     Part(Rc<injective::PlanePart>),
     /// The carrier's cover over the cell, read in its frame.
     Chart(Box<Cover<Interval>>),
+    /// A curved face's part of the cell, the carrier read over each of
+    /// its chart rectangles; never empty, since only [`Hull::part`]
+    /// builds one.
+    Pieces(Vec<Hull>),
     Box(Point3<Interval>),
 }
 
@@ -5390,29 +5420,45 @@ impl Hull {
     }
 
     /// A face's part of a cell read off its pieces; `None` where there
-    /// are none, a cell holding no point of its face.
-    fn part(pieces: Rc<injective::PlanePart>) -> Option<Self> {
-        (!pieces.is_empty()).then_some(Self::Part(pieces))
+    /// are none, a cell holding no point of its face, or where the
+    /// carrier over one of a curved part's rectangles is not read.
+    fn part(surface: &Surface<Interval>, part: FacePart) -> Option<Self> {
+        if part.is_empty() {
+            return None;
+        }
+        match part {
+            FacePart::Plane(pieces) => Some(Self::Part(pieces)),
+            FacePart::Chart(rects) => rects
+                .iter()
+                .map(|&(u, v)| Self::over(surface, u, v))
+                .collect::<Option<Vec<_>>>()
+                .map(Self::Pieces),
+        }
     }
 
     fn of(surface: &Surface<Interval>, c: Cell) -> Self {
         if c.capped {
             return Self::Box(c.enc);
         }
+        Self::over(surface, c.u, c.v).unwrap_or(Self::Box(c.enc))
+    }
+
+    /// The carrier over the chart rectangle `u × v`: its cover there, or
+    /// its control points restricted to it; `None` where neither is read.
+    fn over(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)) -> Option<Self> {
         let window = |(lo, hi): (f64, f64)| {
             geom::cover::ParamWindow::new(
                 Interval::from_bounds(lo, lo),
                 Interval::from_bounds(hi, hi),
             )
         };
-        let hull = match surface.spline_chart() {
+        match surface.spline_chart() {
             None => surface
-                .cover_over(window(c.u), window(c.v))
+                .cover_over(window(u), window(v))
                 .ok()
                 .map(|cover| Self::Chart(Box::new(cover))),
-            Some(net) => net.rect_net(c.u, c.v).and_then(Self::net),
-        };
-        hull.unwrap_or(Self::Box(c.enc))
+            Some(net) => net.rect_net(u, v).and_then(Self::net),
+        }
     }
 
     /// An enclosure of `⟨P, n⟩` over every point `P` of the cell.
@@ -5428,7 +5474,9 @@ impl Hull {
     /// the hull of every corner it holds. An analytic cell lies in its
     /// carrier's cover over it, read in the carrier's frame
     /// ([`Surface::cover_over`]), so its range along `n` holds the cell's
-    /// and is the same, to rounding, in every pose of the body. A box
+    /// and is the same, to rounding, in every pose of the body. Each point
+    /// of a curved face's part of the cell lies over one of the part's
+    /// rectangles, so its value lies in the hull of their readings. A box
     /// holds the cell, so its own support does.
     fn support(&self, n: Vec3<Interval>) -> Interval {
         let at = |p: Point3<Interval>| p.x * n.x + p.y * n.y + p.z * n.z;
@@ -5472,6 +5520,11 @@ impl Hull {
                 let (lo, hi) = cover.range_along(n);
                 Interval::from_bounds(lo.lo(), hi.hi())
             }
+            Self::Pieces(ref pieces) => pieces
+                .iter()
+                .map(|h| h.support(n))
+                .reduce(geom_core::SpanLocate::enclosure_hull)
+                .unwrap_or_else(|| unreachable!("a part is never empty: Hull::part builds it")),
             Self::Box(enc) => at(enc),
         }
     }

@@ -3686,6 +3686,78 @@ pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<PlaneP
     )
 }
 
+/// **A curved face's part of a cell, as chart rectangles**: the stored
+/// chart's presentation of the cell with nothing held out for a shared
+/// cell ([`present_chart`] with no near edge or vertex; a lone curved
+/// edge with no wall image read by that curve alone with the curve as
+/// its zero, as [`plane_part_corners`] reads one), each piece's
+/// rectangle cut to the face's side of a curve read alone across it
+/// ([`face_side_of`]) and met with the cell. A presentation of the
+/// stored chart reads the cell in its own chart coordinates (the cell
+/// with its sides moved outward to the face's lines, or the columns
+/// times the rows the curve reaches, read on the chart's cover), so a
+/// point of the face at `(u, v)` of the cell has `(u, v)` in some
+/// piece's rectangle, and in its meet with the cell. The part is the
+/// carrier's image of these rectangles, less the presentation's ε
+/// concessions (the module docs). Empty where the face has no point in
+/// the cell. `None` on a plane (whose part [`plane_part_corners`]
+/// reads), where the cell's ball is clear of the face's boundary, where
+/// no presentation reads the cell, and where a piece is read in another
+/// chart than the stored one or through an affine frame whose image of
+/// its rectangle does not certify.
+pub(crate) fn chart_part_rects(piece: &Piece<'_>, band: Band) -> Option<Vec<ChartRect>> {
+    let bounded = !piece.local.edges.is_empty() || !piece.local.vertices.is_empty();
+    if !bounded || matches!(piece.surface, Surface::Plane { .. } | Surface::Approx(_)) {
+        return None;
+    }
+    let b = piece.boundary;
+    let read = match (
+        piece.local.edges.as_slice(),
+        piece.local.vertices.is_empty(),
+    ) {
+        (&[e], true)
+            if curved_wall(piece.surface, b, e)
+                && b.edges
+                    .get(e)
+                    .is_some_and(|r| wall_image(piece.surface, r).is_none()) =>
+        {
+            present_curved(piece, e, None, &[e], &[], band)
+        }
+        _ => present_chart(piece, &[], &[], band),
+    }
+    .ok()?;
+    let cell = (piece.u, piece.v);
+    let meet = |a: (f64, f64), c: (f64, f64)| (a.0.max(c.0), a.1.min(c.1));
+    let span = |f: Interval| (f.is_certified() && Real::is_bounded(f)).then(|| (f.lo(), f.hi()));
+    let mut rects = Vec::new();
+    for p in read.pieces() {
+        if !std::ptr::eq(p.surface, piece.surface) {
+            return None;
+        }
+        let Some((x, y)) = face_side_of(p, cell) else {
+            continue;
+        };
+        let (u, v) = match p.map {
+            Map::Chart => (x, y),
+            Map::Affine { o, a, b } => {
+                let (x, y) = (iv(x), iv(y));
+                (
+                    span(o[0] + x * a[0] + y * b[0])?,
+                    span(o[1] + x * a[1] + y * b[1])?,
+                )
+            }
+        };
+        let (u, v) = (meet(u, cell.0), meet(v, cell.1));
+        if u.0 <= u.1 && v.0 <= v.1 {
+            rects.push((u, v));
+        }
+    }
+    Some(rects)
+}
+
+/// A rectangle of a chart, `(u, v)` ranges.
+pub(crate) type ChartRect = ((f64, f64), (f64, f64));
+
 /// **What of a presented rectangle holds the face's part of `cell`**:
 /// the rectangle, but for a curve read alone ([`present_curved`]: no
 /// vertex, no run on, not through a corner), whose zero names the face's
@@ -27207,6 +27279,70 @@ mod presentation_rows {
         assert!(
             outside.is_empty(),
             "a cell wholly outside the rim holds no part: {outside:?}"
+        );
+    }
+
+    /// **A curved face's part of a cell beside a line of its boundary
+    /// stops at the line** ([`chart_part_rects`]). The wall of
+    /// [`cylinder_through_origin`] at `u > π/2`, its ruling `u = π/2` in
+    /// reach and its vertex out of it: a cell across the ruling reads its
+    /// part from the ruling on, and holds the face's points of the cell on
+    /// an 11 × 11 grid from the ruling to the cell's far side; a cell
+    /// wholly across the ruling reads no part. Red if the part is the
+    /// whole cell, or the clip is not met with the cell.
+    #[test]
+    fn a_curved_faces_part_beside_a_line_of_its_boundary_stops_at_the_line() {
+        let s = cylinder_through_origin();
+        let b = wall_through_vertex_1(Axis::U, [2, 3]);
+        let q = QUARTER;
+        let v = (0.3, 0.31);
+        let part = |u: (f64, f64)| {
+            let local = Local::of(&b, chart_ball(&s, u, v), band());
+            assert!(
+                !local.edges.is_empty() && local.vertices.is_empty(),
+                "the ruling, and not its vertex, is in reach of {u:?} × {v:?}: {local:?}"
+            );
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u,
+                v,
+                local: &local,
+                ball: chart_ball(&s, u, v),
+            };
+            chart_part_rects(&piece, band())
+        };
+        let across = (q - 0.01, q + 0.01);
+        let got = part(across).expect("the cell across the ruling is read");
+        let lo = got.iter().map(|r| r.0.0).fold(f64::MAX, f64::min);
+        assert!(
+            lo >= q - 1e-12,
+            "the part starts at the ruling {q}, not the cell's {}: {lo}",
+            across.0
+        );
+        for i in 0..=10 {
+            for j in 0..=10 {
+                let a = q + (across.1 - q) * f64::from(i) / 10.0;
+                let c = v.0 + (v.1 - v.0) * f64::from(j) / 10.0;
+                assert!(
+                    got.iter()
+                        .any(|&(u, w)| u.0 <= a && a <= u.1 && w.0 <= c && c <= w.1),
+                    "the face's point ({a}, {c}) lies in the part {got:?}"
+                );
+            }
+        }
+        for r in &got {
+            assert!(
+                across.0 <= r.0.0 && r.0.1 <= across.1 && v.0 <= r.1.0 && r.1.1 <= v.1,
+                "the part lies in the cell: {r:?}"
+            );
+        }
+        let outside = part((q - 0.006, q - 0.001)).expect("the cell beside the ruling is read");
+        assert!(
+            outside.is_empty(),
+            "a cell wholly across the ruling holds no part: {outside:?}"
         );
     }
 
