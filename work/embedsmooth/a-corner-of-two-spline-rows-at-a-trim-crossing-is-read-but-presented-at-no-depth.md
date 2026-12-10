@@ -8,7 +8,7 @@ priority: P0
 cost: M
 refs: [a-spline-chart-image-bounding-a-trimmed-spline-face-is-presented-by-no-departure-arm]
 branch: embedsmooth/spline-corners
-blocked_on: [a-spline-seam-on-an-interior-column-is-offered-no-measured-column]
+blocked_on: [an-imported-plane-wall-section-on-a-level-row-is-cut-into-a-general-intersection]
 ---
 
 
