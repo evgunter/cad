@@ -2114,17 +2114,19 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         let classes: Vec<Vec<crate::one_record::Wearer>> = glued
             .iter()
             .map(|&(kept, other)| {
+                // A face that does not resolve is the entry gate's to
+                // refuse; the class is read only past the gate.
                 [kept, other]
                     .into_iter()
-                    .map(|f| {
-                        let record = self.proven_face(f).record();
-                        crate::one_record::Wearer {
-                            record: record.surface,
+                    .filter_map(|f| {
+                        let face = self.get_face(f)?;
+                        Some(crate::one_record::Wearer {
+                            record: face.surface,
                             face: f,
-                            facing: record.sense,
+                            facing: face.sense,
                             worn_outside: false,
                             moves: crate::one_record::moved_closure(self, &[f]),
-                        }
+                        })
                     })
                     .collect()
             })

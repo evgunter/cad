@@ -924,8 +924,8 @@ failure-output = "immediate-final"
 #    0.87 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval
 #    4.31 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_refuses_at_a_collapsed_side_at_f64
 # The class across a fold's members: seven scenes of three or four slabs,
-# each folded in every member order (timed once it runs; see the PR):
-#    topo::all a_class_across_members_is_read_in_no_order::every_member_order_of_each_scene_builds_or_refuses_alike
+# each folded in every member order (13.15 s alone, a local debug run):
+#   13.15 s  topo::all a_class_across_members_is_read_in_no_order::every_member_order_of_each_scene_builds_or_refuses_alike
 # A cone cut through its apex past a graze, each side in every pose,
 # asked at f64 (at Interval the split refuses before a body is built),
 # and the sliver a thousandth past it at its exit (hosted probe.yml run

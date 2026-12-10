@@ -2,7 +2,8 @@
 id: one-operation-compounds-its-acts-class-reads
 kind: issue
 title: Within one operation the class reading reads an earlier act's output, not the operands through lineage: the n-ary fold's steps and a Boolean's glue then its output merge can compound past ε
-status: open
+status: review
+branch: topo/op-lineage-class
 opened: 2026-12-09
 priority: P1
 cost: M
@@ -18,3 +19,5 @@ Filed by the TOPO class-read lane (branch `topo/glued-class-read`, PR 8550, 2026
 - **A Boolean's glue followed by its output merge.** `finish_output` (`crates/topo/src/boolean/ops.rs`, `glued.act(body, tol)?;` then `body.merge_coplanar_faces_unjoined(tol)?`, lines 3575–3576 at `18c8c955d1`). The glue's tokens act first, moving faces onto the kept record. The merge's run then reads the result, where those faces already wear the kept record, so the merge mints nothing for them and reads only the records that remain. A face the glue moved by up to ε can then sit in a run whose other records the merge reads against the same kept record, with no read back to the operand cells the glue moved.
 
 **What fixing it takes.** Each act of one operation reads the operands' cells and records, carried through the operation's lineage (`Descendants`, `MemberLineage`). It never reads the cells and records an earlier act left. For the fold, that means the members' faces through `MemberLineage`. For the Boolean, it means the glue and the merge reading one class together over the operand faces. Measure it the way PR 8544's probe did: the fold scenes and a glue-then-merge scene whose total drift exceeds ε while every act alone holds.
+
+- 2026-12-10 — (TOPO op-lineage lane, branch `topo/op-lineage-class`) **Built for both sites.** *The fold:* before any step, `nary.rs` `one_description_per_class` links the members' faces by the judgements' one-carrier verdicts, reads each class once across every member's own cells and records (`one_record::mint_across`, the first-listed record in member order that holds every cell), and re-charts each member's class faces onto the kept description (`Across::act_on`) before the steps run; a class no member's record holds refuses `NaryRefusal::Class` before any step. *The Boolean:* the glue no longer acts. `ops::GluedClasses::of_result` lowers its one-carrier pairs to classes of the result's faces, still wearing the operands' records (A's listed before B's), and `finish_output` hands them to the merge (`merge_coplanar_faces_glued_unjoined`), which reads each class together with the runs it meets in one reading over the pristine result (`Body::class_token`) and acts once. Rows: `a_glue_and_the_merge_after_it_read_one_class` (`one_record_rows.rs`), `a_class_across_members_is_read_in_no_order` (`crates/topo/tests/`), `a_chain_of_glued_pairs_is_read_as_one_class`, `a_fold_given_two_zeros_whose_ends_stand_in_band_keeps_the_record_that_holds_all_three`. Two more acts in one operation that read an earlier act's output were found by the sweep and filed: `a-second-act-in-one-operation-reads-the-firsts-output`.
