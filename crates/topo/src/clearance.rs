@@ -102,8 +102,10 @@
 //! ([`parted_on_faces`]): a cell holding a corner of its face holds the
 //! carrier past the corner too, which may reach a face the face itself
 //! stands clear of. That part is the injectivity arms' presentation of
-//! the cell, and a presentation drops points of the face
-//! ([`crate::injective`]'s *The ε concessions*): each within a few ulps,
+//! the cell, cut to the face's side of a curve read alone across it
+//! ([`crate::injective::plane_part_corners`]), and a presentation
+//! drops points of the face ([`crate::injective`]'s *The ε
+//! concessions*): each within a few ulps,
 //! in the chart, of a line the boundary is placed on, within the band
 //! of a corner's other edge or of a vertex, or within `4ε` of a joint.
 //! So a pair this reading parts may hold face points that close to the
@@ -172,7 +174,7 @@ use crate::cell_region::{
 use crate::census::depth_gap;
 use crate::entity::{EdgeKey, EntityId, Face, FaceKey, HalfEdgeKey, VertexKey};
 use crate::injective::{
-    self, Axis, Boundary, Iso, Local, Near, Outcome, Piece, Rim, Shared, Use, full_turn,
+    self, Axis, Boundary, Iso, Local, Near, Outcome, Piece, Refine, Rim, Shared, Use, full_turn,
 };
 use crate::live::{BoundaryMember, FaceView, proven};
 use crate::validate::definitely_positive;
@@ -5099,6 +5101,14 @@ struct Cell {
 }
 
 impl Cell {
+    /// The cell's range on `axis`.
+    fn along(&self, axis: Axis) -> (f64, f64) {
+        match axis {
+            Axis::U => self.u,
+            Axis::V => self.v,
+        }
+    }
+
     fn of<T: Real>(w: &Window<'_, T>) -> Self {
         Self::on(w, w.u, w.v)
     }
@@ -5573,9 +5583,10 @@ enum Axes {
 /// nothing; only the cost moves.
 ///
 /// It does not reach every cell holding two shared sides opposite each
-/// other. Where they are less than the floor apart across, as on a narrow
-/// sector of a tube, metres still choose
-/// (`work/embedwalk/a-narrow-sector-of-a-thin-tube-holding-both-shared-seams-is-halved-along-its-length.md`).
+/// other: where they are less than the floor apart across, as on a narrow
+/// sector of a tube, the reading names the axis between them instead
+/// ([`injective::Refine`]), which [`split_by`] halves before any rule
+/// here, where that face alone of the pair is unread.
 const TURN_FLOOR: f64 = 0.9 * core::f64::consts::FRAC_PI_2;
 
 /// A chart line's unit direction from its derivative's enclosure, read
@@ -5668,9 +5679,9 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
 const LEAN: f64 = 2.0;
 
 /// **Where a touching split of two cells cuts `cell` of `root` on the axis it
-/// halves** (`true` for `v`): at the line on that axis of one of the
-/// face's reflex chart corners the cell holds, inside it or on a side
-/// that line crosses, the line enclosed within the touch of the cut
+/// halves**: at the line on that axis of one of the face's reflex
+/// chart corners the cell holds, inside it or on a side that line
+/// crosses, the line enclosed within the touch of the cut
 /// ([`injective::corner_cut`]), and at the midpoint where it holds
 /// none, where that line is enclosed wider, or where it does not
 /// strictly split the cell.
@@ -5686,56 +5697,61 @@ const LEAN: f64 = 2.0;
 /// it the same way, so each half holds it at a corner, which the corner
 /// reading presents. The axis is the one halving would take
 /// ([`Axes::Metric`]).
-fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis_v: bool) -> f64 {
-    let (axis, (lo, hi)) = if axis_v {
-        (Axis::V, cell.v)
-    } else {
-        (Axis::U, cell.u)
-    };
+fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
+    let (lo, hi) = cell.along(axis);
     injective::corner_cut(&root.boundary, &root.surface, axis, (cell.u, cell.v))
         .filter(|&at| lo < at && at < hi)
         .unwrap_or_else(|| geom::mid_param(lo, hi))
 }
 
-/// [`split`], with the axis chosen by `axes`, and the cell by `refine`:
-/// the one side a smaller cell would help
-/// ([`injective::Outcome::Split`]), halved within [`LEAN`] and while its
-/// cell bisects; else the cell with the larger enclosure.
+/// [`split`], with the cell chosen by `refine`: the one side a smaller
+/// cell would help ([`injective::Outcome::Split`]), halved within
+/// [`LEAN`] and while its cell bisects, on the axis its reading names
+/// where it names one; else the cell with the larger enclosure, on the
+/// axis `axes` chooses. A named axis that does not bisect its cell goes
+/// to that fallback: the leaned cell is not tried on its own default
+/// axis first.
 fn split_by<T: Real>(
     pair: CellPair,
     x: &Window<'_, T>,
     y: &Window<'_, T>,
     axes: Axes,
-    refine: Option<Which>,
+    refine: Option<Refine>,
 ) -> Option<(CellPair, CellPair)> {
     let da = diameter(&cell_box(&pair.a.enc));
     let db = diameter(&cell_box(&pair.b.enc));
     // `total_cmp` so the choice stays total on a poison diameter;
     // strictly-greater keeps the tie on the first cell.
     let larger_b = db.total_cmp(&da) == core::cmp::Ordering::Greater;
-    let leaned = refine.filter(|side| {
-        let (failed, other) = match side {
+    let leaned = refine.filter(|r| {
+        let (failed, other) = match r.side {
             Which::First => (da, db),
             Which::Second => (db, da),
         };
         failed * LEAN >= other
     });
-    let halve = |split_b: bool| {
+    // A named axis decides nothing but cost.
+    let halve = |split_b: bool, named: Option<Axis>| {
         let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
-        let axis_v = split_axis(cell, root, axes);
-        let (lo, hi) = if axis_v { cell.v } else { cell.u };
+        let axis = named.unwrap_or_else(|| {
+            if split_axis(cell, root, axes) {
+                Axis::V
+            } else {
+                Axis::U
+            }
+        });
+        let (lo, hi) = cell.along(axis);
         let mid = match axes {
-            Axes::Metric => cut_at(cell, root, axis_v),
+            Axes::Metric => cut_at(cell, root, axis),
             Axes::Relative => geom::mid_param(lo, hi),
         };
         if !(lo < mid && mid < hi) {
             return None;
         }
         let on = |u, v| Cell::on(root, u, v);
-        let (first, second) = if axis_v {
-            (on(cell.u, (lo, mid)), on(cell.u, (mid, hi)))
-        } else {
-            (on((lo, mid), cell.v), on((mid, hi), cell.v))
+        let (first, second) = match axis {
+            Axis::V => (on(cell.u, (lo, mid)), on(cell.u, (mid, hi))),
+            Axis::U => (on((lo, mid), cell.v), on((mid, hi), cell.v)),
         };
         let depth = pair.depth + 1;
         let of = |c: Cell| CellPair {
@@ -5747,8 +5763,8 @@ fn split_by<T: Real>(
         Some((of(first), of(second)))
     };
     match leaned {
-        Some(side) => halve(side == Which::Second).or_else(|| halve(larger_b)),
-        None => halve(larger_b),
+        Some(r) => halve(r.side == Which::Second, r.axis).or_else(|| halve(larger_b, None)),
+        None => halve(larger_b, None),
     }
 }
 

@@ -52,3 +52,11 @@ These are this row's two funnel bodies. They still refuse `Budget(Pairs)` Cone/P
 
 - `mesh` `reach_probes::a_needle_funnel_cut_at_its_apex_meshes_at_every_delta`: Pairs Cone/Plane
 - `mesh` `reach_probes::the_unit_funnel_cut_near_its_apex_meshes_at_every_delta`: Pairs Cone/Plane
+
+## Not moved by a split's named axis (2026-12-10, PR 8901)
+
+On the apex lane's measure tree with the named axis (run 48529624042), the
+body's four asks still refuse `Budget(Pairs)` at 274,352 splits in all, the
+same as before (48529327363). None of its splits took a named axis: its
+`Local` is not `zero_of`'s.
+

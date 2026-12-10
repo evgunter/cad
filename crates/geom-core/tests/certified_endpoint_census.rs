@@ -833,8 +833,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        344,
-        117,
+        346,
+        123,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
          (`present_plane`, `lines_within`, `along`, `forward`), the pose's (`on_sphere`, \
@@ -846,13 +846,16 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          certify), a one value (`one_value`), a lean (`curves_lean`, none where it does not \
          certify or is unbounded, each chord asked before the shorter is formed), an \
          exact-zero step (`stays_behind`) and the corner stop's readings of the other edges \
-         (`PastVertex::off_strip`). The others are \
+         (`PastVertex::off_strip`), a spline side's point read as one real only where each \
+         coordinate certifies and its ends are one value (`spline_ends`), and an edge end's \
+         reach of a collapsed side's line (`ends_on_collapse`, both asked). The others are \
          safe at their sites by four classes. \
          (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
          `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \
-         latitude, a sphere pole's `±π/2`, a cone apex's `0` or a spindle sheet's `±v*` \
+         side, a sphere pole's `±π/2`, a cone apex's `0`, a spindle sheet's `±v*` \
          (`atan2(√max(radicand, 0), −R)`, sound because the radicand is positive on a \
-         spindle and `R` is decided clear of zero, so the origin box never arises), as do \
+         spindle and `R` is decided clear of zero, so the origin box never arises) or a \
+         spline chart's collapsed side at its held knot bound, asked `is_certified()`, as do \
          `within_touch`, `vacuous`, `present_line_corner` and `wall_past` of a placed line; \
          `joints` and `run_on` read behind `forward`'s and `along`'s asks; `corner_cut` reads \
          only the lines `chart_corners` admits (a corner whose line does not certify is no \
