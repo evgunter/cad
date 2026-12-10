@@ -53895,6 +53895,8 @@ mod crease_rows {
             read(CAP, (0.199, 0.98), 1.0, 1.0, 0.0, 1.0, 1.0, false),
             "opposite sides"
         );
+    }
+}
 
 // ------------------------------------------- MEASUREMENT ONLY (TMP_GATE)
 
