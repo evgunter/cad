@@ -79,68 +79,17 @@ jobs:
           save-if: false
       # After rust-cache, as in ci.yml's test job: the variable is RUST*-
       # prefixed and would otherwise change the key.
-      - name: integration-test binaries build at opt-level 0
-        run: |
-          {
-            echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
-            echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
-          } >> "$GITHUB_ENV"
-          touch "$RUNNER_TEMP/opt0-marker"
       - name: install cargo-nextest (pinned, official prebuilt)
         uses: ./.github/actions/install-nextest
         with:
           version: ${{ env.NEXTEST_VERSION }}
-      - name: the probe's arguments
-        env:
-          PACKAGE: ${{ inputs.package }}
-          FEATURES: ${{ inputs.features }}
-          SLOW: ${{ inputs.slow }}
-        run: |
-          args=(--profile ci)
-          for p in $PACKAGE; do args+=(-p "$p"); done
-          [ "${#args[@]}" -gt 2 ] || { echo "::error::no package named"; exit 1; }
-          [ -z "$FEATURES" ] || args+=(--features "$FEATURES")
-          printf '%s\n' "${args[@]}" > "$RUNNER_TEMP/probe-args"
-          run=(--no-fail-fast)
-          [ "$SLOW" != true ] || run+=(--ignore-default-filter)
-          # `--no-run` refuses these, so the build step leaves them out.
-          printf '%s\n' "${run[@]}" > "$RUNNER_TEMP/probe-run-args"
-          echo "cargo nextest run ${args[*]} ${run[*]}"
-      - name: build
-        run: |
-          mapfile -t args < "$RUNNER_TEMP/probe-args"
-          cargo nextest run --no-run "${args[@]}"
-      - name: every integration binary built went through the opt-level-0 wrapper
-        run: |
-          built=$(find target/debug/deps -maxdepth 1 -type f -name 'all-*' -perm -u+x \
-            -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
-          touch "$CAD_OPT0_LOG"
-          seen=$(wc -l < "$CAD_OPT0_LOG")
-          cat "$CAD_OPT0_LOG"
-          bad=$(grep -Ev '^(rewrote \S+|kept \S+ [23sz])$' "$CAD_OPT0_LOG" || true)
-          if [ -n "$bad" ]; then
-            echo "::error::the opt-level-0 wrapper met an integration binary cargo built at neither opt 1 nor above it: $bad"
-            exit 1
-          fi
-          if [ "$seen" -ne "$built" ]; then
-            echo "::error::the build wrote $built integration binaries and the opt-level-0 wrapper logged $seen"
-            exit 1
-          fi
-      - name: test
+      - name: tour (MEASUREMENT ONLY, budget-remeasure)
         env:
           FILTER: ${{ inputs.filter }}
-          EPS: ${{ inputs.eps }}
         run: |
-          mapfile -t args < "$RUNNER_TEMP/probe-args"
-          mapfile -t run < "$RUNNER_TEMP/probe-run-args"
-          if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
-          # MEASUREMENT ONLY (budget-remeasure): the gate ask's log.
           export CAD_GATE_LOG="$RUNNER_TEMP/gate-log"; mkdir -p "$CAD_GATE_LOG"
-          echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
-          rc=0
-          cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} || rc=$?
-          scripts/nextest-failures.py "eps $EPS" "$rc"
-          exit $rc
+          cd demos/tour
+          cargo nextest run --cargo-profile ci-tour --no-fail-fast ${FILTER:+-E "$FILTER"}
       - name: gate log
         if: always()
         uses: actions/upload-artifact@v4
