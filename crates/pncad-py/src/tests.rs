@@ -5227,6 +5227,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "constant_out_of_range",
             "count_is_integer",
             "count_needs_explicit_promotion",
+            "count_out_of_range",
             "display_unit_mismatch",
             "div_needs_scalar_divisor",
             "mismatch",

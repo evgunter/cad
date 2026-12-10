@@ -2,10 +2,11 @@
 id: a-count-slots-cast-still-saturates-for-a-finite-value-too-large
 kind: issue
 title: A finite Count value outside i64 still saturates to i64::MAX, and there is no refusal vocabulary for it
-status: dispatched
+status: review
 opened: 2026-09-21
 priority: P2
 cost: E
+pr: 8863
 branch: vgeom/count-out-of-range
 ---
 
@@ -225,3 +226,13 @@ badge.
 ## Unparked (2026-10-17, WIRE orchestrator)
 
 Its trigger fired: WIRE's PR 5262 (merged `90a7974563`) replaced `NonPositiveCount` with `NodeErrorKind::CountOutOfRange { slot, count, admits }`, where `admits` is the slot's own domain. As the evidence section above says, this row's case (a finite `f64` outside `i64`, read by `props::SlotValue::of`, which knows no slot) cannot raise that variant: its word is a `DimensionError` arm in `expr.rs` (INTENT's ground). Opened rather than re-parked, since nothing else gates it; the choice of word is VGEOM's.
+
+## Taken (2026-12-09, `vgeom/count-out-of-range`)
+
+The word is `DimensionError::CountOutOfRange` (`crates/editor-core/src/expr.rs`),
+beside `NonFiniteLiteral`, tagged `count_out_of_range` on the Python
+surface (`crates/pncad-py/src/tags.rs`, `expr_dimension_error_tag`) —
+the tag `NodeErrorKind::CountOutOfRange` already speaks for the same
+fact one door later. `props::SlotValue::of`'s `Count` arm raises it for
+a finite value outside `[-2^63, 2^63)`, the range in which `as i64`
+does not saturate.
