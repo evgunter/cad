@@ -11709,7 +11709,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         read.refused.extend(crate::census::unbacked(
             &body,
             &facts.take_coincident(),
-            &records,
+            &records.edge_edge().collect::<Vec<_>>(),
         ));
         if !read.refused.is_empty() {
             return Err(read.refused);

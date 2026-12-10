@@ -92,8 +92,9 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
 
 /// **The coincidences tier 3 handed on that no record backs**
 /// (`[topology.tiers]` item 3): each pair of edges leaving a vertex along
-/// one carrier ([`crate::rest_facts::Coincident`]) that `contacts` hold
-/// no edge–edge record of, as the census names an overlap it finds
+/// one carrier ([`crate::rest_facts::Coincident`]) that no edge–edge
+/// record backs (`recorded`, every recorded pair), as the census names
+/// an overlap it finds
 /// unrecorded, witnessed at the vertex. Shared bounds back nothing: two
 /// edges between the same two point keys are owed their record. A pair a
 /// record backs is the confirmation's ([`confirm_only`]), which reads its
@@ -101,15 +102,15 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
 pub(crate) fn unbacked<T: geom_core::Real>(
     body: &Body<T>,
     coincident: &[crate::rest_facts::Coincident],
-    contacts: &ContactRecords,
+    recorded: &[(crate::EdgeKey, crate::EdgeKey)],
 ) -> Vec<ValidationError> {
     coincident
         .iter()
         .filter(|c| {
             let [a, b] = c.edges;
-            !contacts
-                .edge_edge()
-                .any(|pair| pair == (a, b) || pair == (b, a))
+            !recorded
+                .iter()
+                .any(|&pair| pair == (a, b) || pair == (b, a))
         })
         .map(|c| {
             let [a, b] = c.edges;
