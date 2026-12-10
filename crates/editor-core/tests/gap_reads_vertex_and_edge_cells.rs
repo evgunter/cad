@@ -547,3 +547,251 @@ mod real_bodies {
         assert_eq!(read.get(), 15, "every reading read");
     }
 }
+
+/// R3 review probe (not for merge): everyday edge-edge gaps through the
+/// stackup door, the Dual outcome beside one-sided differences.
+mod r3_door {
+    use crate::corpus;
+    use crate::fixture::{ename, in_world, insert, len, place, vpiece};
+
+    use editor_core::stackup::{SensitivityOutcome, sensitivities};
+    use editor_core::{
+        Dimension, Distribution, DocEdit, Formula, FreeVar, UnitSym, VarDecl, VarName,
+    };
+    use editor_core::{
+        Frame, LoopProgram, MeasurePrimitive, Node, NodeResult, ProfileDoc, ProfileProgram,
+        RecipeNodeId, RoleSeg, SitedRef, ValuePayload,
+    };
+    use geom_core::{Tol, Turns};
+
+    fn extrude(
+        doc: ProfileDoc,
+        loops: Vec<LoopProgram<editor_core::Formula>>,
+        h: f64,
+    ) -> (ProfileDoc, RecipeNodeId) {
+        let (doc, profile) = insert(
+            doc,
+            Node::Profile(ProfileProgram {
+                loops,
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        insert(
+            doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(h),
+            },
+        )
+    }
+
+    const SQUARE: [(f64, f64); 4] = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+
+    fn with_k(k: f64) -> ProfileDoc {
+        let doc = ProfileDoc::empty_derived("r3-door", Tol::witness());
+        crate::fixture::step(
+            doc,
+            DocEdit::DeclareVar {
+                name: VarName::from_static("k"),
+                def: VarDecl::Free(FreeVar::Continuous {
+                    dim: Dimension::Length,
+                    value: k,
+                    display_unit: UnitSym::canonical_for(Dimension::Length),
+                    distribution: Some(Distribution::Uniform {
+                        lo: -1e-4,
+                        hi: 1e-4,
+                    }),
+                }),
+            },
+        )
+        .0
+    }
+
+    fn kvar() -> Formula {
+        Formula::named(VarName::from_static("k"), Dimension::Length)
+    }
+
+    /// The block's (1,1) strut and the wedge prism's apex ridge along y,
+    /// the ridge at world x = t[0] + k (kx) or z = t[2] + k (!kx).
+    fn crossing(k: f64, t: [f64; 3], kx: bool, ridge_outer: bool) -> (ProfileDoc, RecipeNodeId) {
+        let doc = with_k(k);
+        let (doc, a) = extrude(
+            doc,
+            vec![LoopProgram::polygon(SQUARE.to_vec()).expect("finite")],
+            1.0,
+        );
+        let apex = if kx {
+            [kvar(), len(0.0)]
+        } else {
+            [len(0.0), kvar()]
+        };
+        let prism = LoopProgram::polygon_expr([
+            apex,
+            [len(1.0), len(-0.3)],
+            [len(1.0), len(0.3)],
+        ]);
+        let (doc, w) = extrude(doc, vec![prism], 2.0);
+        let (doc, pa) = place(doc, a);
+        let frame = Frame::rotate_by_turns_then_translate(
+            [1.0, 0.0, 0.0],
+            Turns::new(1, 4).expect("a quarter"),
+            t,
+            crate::fixture::band(),
+        )
+        .expect("x is a direction");
+        let (doc, pw) = in_world(doc, w, &frame);
+        let ca = vpiece(&doc, a, 0, 2);
+        let apex = vpiece(&doc, w, 0, 0);
+        let strut = SitedRef::new(pa, ename(a, RoleSeg::LateralEdge(ca)));
+        let ridge = SitedRef::new(pw, ename(w, RoleSeg::LateralEdge(apex)));
+        let cells = if ridge_outer {
+            vec![ridge, strut]
+        } else {
+            vec![strut, ridge]
+        };
+        crate::fixture::measure_node(&doc, MeasurePrimitive::Gap { outer: 0, inner: 1 }, cells)
+    }
+
+    /// Two parallel struts: the block's (1,1) one outer, and a unit
+    /// cube's vertex-0 one (material +x, +y) at (c[0] + k, c[1]), from
+    /// z = c[2] up 1.
+    fn parallel(k: f64, c: [f64; 3]) -> (ProfileDoc, RecipeNodeId) {
+        let doc = with_k(k);
+        let (doc, a) = extrude(
+            doc,
+            vec![LoopProgram::polygon(SQUARE.to_vec()).expect("finite")],
+            1.0,
+        );
+        let cube = LoopProgram::polygon_expr([
+            [kvar(), len(0.0)],
+            [len(1.0), len(0.0)],
+            [len(1.0), len(1.0)],
+            [len(0.0), len(1.0)],
+        ]);
+        let (doc, b) = extrude(doc, vec![cube], 1.0);
+        let (doc, pa) = place(doc, a);
+        let (doc, pb) = in_world(doc, b, &Frame::translation(c));
+        let ca = vpiece(&doc, a, 0, 2);
+        let cb = vpiece(&doc, b, 0, 0);
+        let outer = SitedRef::new(pa, ename(a, RoleSeg::LateralEdge(ca)));
+        let inner = SitedRef::new(pb, ename(b, RoleSeg::LateralEdge(cb)));
+        crate::fixture::measure_node(
+            &doc,
+            MeasurePrimitive::Gap { outer: 0, inner: 1 },
+            vec![outer, inner],
+        )
+    }
+
+    fn row(name: &str, build: &dyn Fn(f64) -> (ProfileDoc, RecipeNodeId)) -> String {
+        let read = |k: f64| {
+            let (doc, m) = build(k);
+            match corpus::eval::<f64>(&doc).nodes.get(&m) {
+                Some(NodeResult::Ok(v)) => match &v.payload {
+                    ValuePayload::Measure { value, .. } => *value,
+                    other => panic!("a measure, not {}", other.kind_name()),
+                },
+                _ => f64::NAN,
+            }
+        };
+        let g0 = read(0.0);
+        let mut fds = String::new();
+        for step in [1e-6f64, 1e-4] {
+            let fwd = (read(step) - g0) / step;
+            let bwd = (g0 - read(-step)) / step;
+            fds.push_str(&format!(" | s {step:e} fwd {fwd:.6} bwd {bwd:.6}"));
+        }
+        let (doc, m) = build(0.0);
+        let var = doc.output(m, 0).expect("a measure defines its value");
+        let out = match sensitivities(
+            &doc,
+            var,
+            None,
+            None,
+            false,
+            None,
+            &editor_core::Stop::default(),
+            Tol::witness(),
+        ) {
+            Ok(entries) => match entries.first().map(|e| &e.outcome) {
+                Some(SensitivityOutcome::Derivative { value, .. }) => format!("DERIV {value:.9}"),
+                Some(SensitivityOutcome::TangentDegraded { tangent }) => {
+                    format!("DEGRADED {tangent}")
+                }
+                Some(other) => format!("OTHER {other:?}"),
+                None => "NOENTRY".to_string(),
+            },
+            Err(e) => format!("REFUSED {e:?}"),
+        };
+        format!("R3DOOR {name} | g0 {g0:e}{fds} | {out}")
+    }
+
+    fn cross_rows(h: f64) -> Vec<String> {
+        let mut lines = Vec::new();
+        for (ty, tz) in [(2.0, 0.5), (2.3, 0.5), (2.3, 0.6), (1.7, 0.37)] {
+            for kx in [true, false] {
+                for ridge_outer in [true, false] {
+                    let name = format!(
+                        "cross h {h} ty {ty} tz {tz} k{} outer {}",
+                        if kx { "x" } else { "z" },
+                        if ridge_outer { "ridge" } else { "strut" }
+                    );
+                    lines.push(row(&name, &|k| {
+                        crossing(k, [1.0 + h, ty, tz], kx, ridge_outer)
+                    }));
+                }
+            }
+        }
+        lines
+    }
+
+    #[test]
+    fn r3_door_cross_clear() {
+        panic!("R3 door rows\n{}", cross_rows(0.01).join("\n"));
+    }
+
+    #[test]
+    fn r3_door_cross_contact() {
+        panic!("R3 door rows\n{}", cross_rows(0.0).join("\n"));
+    }
+
+    #[test]
+    fn r3_door_cross_in() {
+        panic!("R3 door rows\n{}", cross_rows(-0.01).join("\n"));
+    }
+
+    fn parallel_rows(abs: &[(f64, f64)]) -> Vec<String> {
+        let mut lines = Vec::new();
+        for &(a, b) in abs {
+            for z0 in [0.0, -0.1, -0.2, -0.3, -0.37, -0.45, 0.6] {
+                let name = format!("parallel a {a} b {b} z0 {z0}");
+                lines.push(row(&name, &|k| parallel(k, [1.0 + a, 1.0 + b, z0])));
+            }
+        }
+        lines
+    }
+
+    #[test]
+    fn r3_door_parallel_clear() {
+        let rows = parallel_rows(&[(0.03, 0.04), (0.01, 0.02)]);
+        panic!("R3 door rows\n{}", rows.join("\n"));
+    }
+
+    #[test]
+    fn r3_door_parallel_clear2() {
+        let rows = parallel_rows(&[(0.05, 0.07), (0.3, 0.1)]);
+        panic!("R3 door rows\n{}", rows.join("\n"));
+    }
+
+    #[test]
+    fn r3_door_parallel_flush() {
+        let rows = parallel_rows(&[(0.0, 0.0), (0.02, 0.0)]);
+        panic!("R3 door rows\n{}", rows.join("\n"));
+    }
+
+    #[test]
+    fn r3_door_parallel_in() {
+        let rows = parallel_rows(&[(0.0, 0.02), (-0.02, -0.03)]);
+        panic!("R3 door rows\n{}", rows.join("\n"));
+    }
+}
