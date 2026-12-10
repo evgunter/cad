@@ -686,10 +686,11 @@ fn x_is(cell: &str) -> topo::Operand {
 /// that same plane on either side: the caps' normals are parallel, read
 /// before their line is formed (`geom_brep::directions_parallel`), and
 /// every cell refuses `NodeUnbuilt(CoplanarCaps)`. The same rod's cap
-/// `0.3` zeros off that plane is either: at the default ε its rim meets
-/// the end's within the band and the sweep escalates `VertexOnVertex` on
-/// a margin it read; at 1e-6 and 1e-12 the two rims read through the
-/// node and the caps refuse as one plane. Never a margin read from a
+/// `0.3` zeros off that plane meets the end's rim within the band: the
+/// sweep escalates `VertexOnVertex` on a margin it read, or the two rims
+/// read through the node and the caps refuse as one plane. At the
+/// default ε every cell escalates; at 1e-6 and 1e-12 the cells as built
+/// refuse as one plane and the re-posed ones escalate. Never a margin read from a
 /// line that is not there.
 #[test]
 fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
@@ -1039,11 +1040,21 @@ fn a_rim_through_one_node_touching_itself_is_unread_at_tier_3_prime() {
             assert!(
                 matches!(
                     prime.as_ref().map_err(Vec::as_slice),
-                    Err(&[topo::ValidationError::BoundaryCrossesItselfUndecided { ref why, .. }])
-                        if format!("{why:?}").contains("Unreadable")
+                    Err(&[topo::ValidationError::BoundaryCrossesItselfUndecided { ref why, ref witness, .. }])
+                        if format!("{why:?}").contains("Unreadable") && witness_at(witness, nodes[0])
                 ),
                 "{cut}: tier 3′ reads the self-touch unread, got {prime:?}"
             );
         }
     }
+}
+
+/// Whether a finding's witness, written `(x, y, z)`, is the point `p`.
+fn witness_at(witness: &str, p: Point3<f64>) -> bool {
+    let c: Vec<f64> = witness
+        .trim_matches(|c| c == '(' || c == ')')
+        .split(',')
+        .filter_map(|x| x.trim().parse().ok())
+        .collect();
+    c.len() == 3 && (Point3::new(c[0], c[1], c[2]) - p).norm() < 1e-9
 }

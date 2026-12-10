@@ -214,3 +214,5 @@ crossing at a tube circle's top, `R 17.0401282414605`,
 `r 14.212125505694905`, `(e, z0, rc) (-19.04110031842965,
 17.684914058122338, 4.008010673402515)`, tilt `1.12e-12`, read
 `Tangent("section_torus…")` with `top 3.07e-9`.
+
+- 2026-12-10 — two more seeds, from PR 8825's hosted `test (kernel)` (TANG U2d, a change to the node pass only): `CAD_FUZZ_SEED=0xe79b140bc1cf2168 CAD_FUZZ_EFFORT=1` (head `a7631064f`, two mismatches) and `CAD_FUZZ_SEED=0xf90782e13ba742c1 CAD_FUZZ_EFFORT=1` (head `9001e6746`, one mismatch).
