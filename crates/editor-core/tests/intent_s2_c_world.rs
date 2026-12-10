@@ -71,7 +71,7 @@ const PRE_C: [(&str, &str); 40] = [
     ("axis_projection", "9856d0ed9ba36a20/40"),
     ("blocks_on_one_floor", "0a11e01c369a8633/52"),
     ("revolves_on_one_axis", "17170d0ebb164176/22"),
-    ("path_sweeps", "0000000000000000/0"),
+    ("path_sweeps", "4cde75dffc05c42b/112"),
     (FILES[0], "8853ddff30bcec28/154"),
     (FILES[1], "9db486ac369af200/64"),
     (FILES[2], "7a8c9d89d460ec3b/265"),
