@@ -1062,6 +1062,13 @@ pub enum EulerOpError {
         /// The in-band/poisoned margin diagnostics.
         diag: geom_core::Indeterminate,
     },
+    /// A smooth join's two faces would be left on one record, but no
+    /// record they wear holds every cell the act moves within ε
+    /// ([`crate::Body::one_record_across`]): the input's geometry.
+    ClassUnheld {
+        /// The class reading's refusal.
+        refusal: crate::one_record::ClassUnheld,
+    },
     /// A describing kill ([`Body::kef_describing`](crate::construction::Construct::kef_describing),
     /// [`Body::kfmrh_describing`](crate::construction::Construct::kfmrh_describing)) was handed a re-description for an
     /// edge the kill does not move: none of its halves is in the moved
@@ -1516,6 +1523,7 @@ impl EulerOpError {
                 door.name(),
                 door.carried()
             ),
+            Self::ClassUnheld { refusal } => refusal.to_string(),
             Self::RechartOffBoundary { door, face, on } => format!(
                 "{}: face {face:?}'s boundary does not lie on the plane it moves onto ({on} is \
                  off it)",
@@ -1902,6 +1910,16 @@ pub(crate) fn every_euler_op_error_once()
                 band: Band::new(1e-9, 1e-8).unwrap(),
                 predicate: Some("rechart_boundary_residual"),
                 terminal_sliver: false,
+            },
+        },
+        EulerOpError::ClassUnheld {
+            refusal: crate::one_record::ClassUnheld {
+                kept: fc,
+                cell: EntityId::Vertex(vk),
+                reading: crate::one_record::ClassReading::Definite(geom_core::MarginDiag::value(
+                    5e-8,
+                )),
+                offered: crate::one_record::ClassOffer::EveryRecord,
             },
         },
         EulerOpError::NotMovedEdge {

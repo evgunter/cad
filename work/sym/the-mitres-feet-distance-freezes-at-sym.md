@@ -1,11 +1,12 @@
 ---
 id: the-mitres-feet-distance-freezes-at-sym
 kind: issue
-title: A box mitre's feet readings freeze at Sym with every variable a symbol, so the turn's margin is not the zero polynomial
+title: A box mitre's overrun chord is not the zero form at Sym at any budget, so its turn rows are unproven at the door
 status: open
 opened: 2026-10-10
 priority: P1
 cost: H
+branch: sym/mitre
 ---
 
 Found by INTENT stage 4 C+D (`carriers-compare-in-canonical-form`),
@@ -55,3 +56,244 @@ box, replayed at Sym, the gap renders as a sum of three frozen atoms
 and the chords as `max(sqrt(…), sqrt(…))` over frozen atoms, so the
 eight rows stay unproven. The gap takes no square root now, yet its
 three atoms (the feet's `line_meet`s) still freeze.
+
+## 2026-12-10 — the gap is proved; the chord's components are not the zero form at any budget
+
+Re-measured on main at `f1ad5e46` (`measure_the_box_mitre_at_sym` on
+hosted `probe.yml`, opt-level 1, with `deferred::explain_frozen`
+printing the nodes each Zero's early form froze). The row's DAG is now
+532–535 nodes over 8 parameter symbols, and the door discharges the
+eight rows in 0.86 s, replay included (20–28 ms a row).
+
+- **The feet gap discharges.** `fillet3_turn_feet_gap`'s early form
+  is `0`, so the row's title no longer holds: the feet's `line_meet`s
+  no longer freeze.
+- **The overrun chord is what is left unproven.** At the door (256
+  terms) it renders `max(sqrt(?a + ?b), sqrt(?c + ?d))`. The four
+  atoms are `Powi ^2` nodes frozen on the term bound, and each squares
+  one horizontal component of `foot − end` (`turn_reading`'s
+  `chords`). The vertical component is the zero form.
+- **That component is not the zero form, at any budget.** Row 0,
+  `SymRetry::none()`. Throughout, the foot's form is 27 terms over 27
+  (degree 5) with no `sqrt`. The `end` (the far band's trimline
+  crossed with the mitre plane, which passes through the two
+  cylinder axes' `line_meet` and is normal to `e₁ − e₂`) grows with
+  the budget, and the component freezes at every budget tried:
+
+  | budget (terms) | discharge | what froze |
+  |---|---|---|
+  | 256 (the door's) | 28 ms | the `Powi ^2`s |
+  | 1 024 | 33 ms | the `Powi ^2`s |
+  | 4 096 / 16 384 | 62 / 163 ms | the four component `Sub`s |
+  | 65 536 | 1.7 s | the `end`'s `line_meet` products |
+  | 262 144 / 1 048 576 | 20 s / 14–20 s | the component `Sub`s; `end` is 89 971 terms over 8 099 (degree 16) |
+  | 4 194 304 / 16 777 216 | 117 s / 116 s | the `Powi ^2`s, over components read WHOLE: 605 796 terms over 61 710 (degree 20), not zero |
+
+  At 16M terms the component's form is read whole and is not zero.
+  With the wall in place no budget proves the row (the wall-lifted
+  run below says why).
+- **What the identity needs.** The only atoms in the component are
+  the two requested edges' lengths `Lᵢ = sqrt(uᵢ·uᵢ)` (and one
+  `abs`). The mitre plane contains the third edge because the axes'
+  crossing lies on the corner's bisector `e₁ + e₂`, and
+  `(e₁ + e₂)·(e₁ − e₂) = 0` holds only through `Lᵢ² = uᵢ·uᵢ` (rule
+  A), with `|e₁ × e₂|² = 1 − (e₁·e₂)²` beside it. Rule A runs per
+  node only on forms of at most `EARLY_AB_TERMS` (512) terms
+  (`sym.rs`, `form_in`), and the top rung reduces only the margin's
+  root, which is a `max` of norms. The `end`'s forms pass 512 terms
+  at the axes' `line_meet`, and from there the `Lᵢ` powers are
+  multiplied out and never reduced. The forms grow because the
+  quotient keeps every denominator product and takes no polynomial
+  GCD (`form.rs`, `quotient.rs`: "It is NOT a polynomial GCD").
+- **With the wall lifted the identity closes, at a cost no door can
+  pay.** Run 48516734553 set `EARLY_AB_TERMS = usize::MAX` at 16M
+  terms (a probe commit only). Every chord component's numerator is
+  then the zero polynomial, over denominators of 503 964–503 970
+  terms (degree 21). The `end` is 90 688 terms over 90 688. Row 0
+  took 9 351 s, and still did not discharge: each `Powi ^2` squares
+  `0 / D` and freezes on `D²`
+  (`a-zero-numerator-keeps-its-denominator-and-freezes-its-square`).
+  So the rows are theorems of the tier's own algebra (rule A). Only
+  the per-node wall's cost keeps them unproven.
+
+**The fix is a design question, not a dial.** The freeze starts where
+the `end`'s quotient outgrows the per-node rule-A wall. Three
+candidate fixes act on the whole class (any reading whose identity
+runs through `|ê|² = 1` inside a form past 512 terms):
+
+1. Reduce `sqrt(X)² → X` inside the normal form itself (`Poly::mul`
+   keeps each `sqrt` atom's exponent below 2), so the ring is
+   polynomials over `Q[params][√X…]`.
+2. Take polynomial GCDs, or keep denominators factored, so the
+   `line_meet`-over-`line_meet` quotients stay small enough for the
+   wall.
+3. Raise or remove `EARLY_AB_TERMS`, which its docs call "a cost
+   wall, not a reach".
+
+Each changes the tier's normal form or its bounds (ERROR-DESIGN E12's
+identity test), so none is taken here. The eight rows stay pinned
+unproven (`a_filleted_box_records_one_unproven_turn_per_corner`,
+recourse `Budget`). Its message now names the chord.
+
+## 2026-12-10 — the real DAG replayed offline in lowest terms
+
+A measurement, not a design. A probe-only exporter
+(`geom_core::sym::deferred::export_dag`, test
+`probe_export_mitre_and_disc_dags`, at `8ed42548d6` on branch
+`sym/mitre-measure`, reverted there after the run) wrote each row's
+margin DAG from the door's own session on hosted CI (probe run
+48611878482). The DAG is smaller than it was: 532 nodes (rows 0–3) and
+535 (rows 4–7), 8 parameter symbols, 14 `Sqrt` nodes, 20 `Inv`, one
+`Max`, no aliases. Two roots per row: the feet gap (a dot product) and
+`max(sqrt(|chord₁|²), sqrt(|chord₂|²))`. The disc's joints are 2054
+nodes each (61 `Sqrt`/`Abs`, 44 `Sin`/`Cos`, `Atan`, `π`).
+
+The replay (python-flint 0.9, `fmpq_mpoly`) evaluates the DAG
+bottom-up under four representations. Atoms are keyed by their
+argument's lowest-terms form in every mode. `sqrt`/`abs` carry
+`s² = X` / `a² = X²` where the mode applies them, and a denominator is
+kept root-free by conjugates at each `Inv`. Constants fold (A0),
+`sqrt(0) = 0`, and `max(a, a) = a`. "Terms" means numerator +
+denominator; the kernel's `within` bounds each half, and its `mul`
+refuses a product of more than `max_terms` term *pairs*, so both are
+shown. Wall time is python on the shared laptop under load.
+
+| mode | rows | gap = 0 | chords = 0 | max terms (num+den, deg) | nodes > 256 (sum / one half) | largest product, pairs | s/row |
+|---|---|---|---|---|---|---|---|
+| (a) no cancellation, roots opaque, rule A ≤ 512 | 0–7 | — | — | blows past 100k at node 405/532: 3,541,125 + 395,530 (93,014 at node 402) | 19 before it; first at node 298 | — | aborted |
+| (b) held keyed factors + trial division + root relation | 0–7 | yes | yes | 3203 (1691 + 1512, 8/8) | 24 / —; first at node 130 | 35,511 | 27–65 |
+| (b1) (b), the new key split by known keys and root arguments | 0–7 | yes | yes | 1543 (1197 + 346, 7/6) | 22 | 20,358 | 19–20 |
+| (b2) (b1) plus a square-free split of the remainder | 0–7 | yes | yes | 354 (276 + 78, 5/4) | 16 / 10 | 20,358 | 9.5–17 |
+| (c) full GCD + root relation | 0–7 | yes | yes | 354 (276 + 78, 5/4), node 282 (`Sub`) | 16 / 10; first at node 283 | 20,358 (52 products past 256) | 8.5–27 |
+| (d) full GCD, roots opaque, rule A once at the end | 0 | yes | **no** | 106,722 (102,849 + 3,873, 18/18), node 412 | — | — | 62–69 walk, then ~20 min for the end rule A |
+
+Rows 0–3 read identically, and so do rows 4–7; their DAGs differ only
+by a few `Add`/`Neg` nodes.
+
+- **Lowest terms with the root relation in the product (c) proves
+  every row**: both feet-gap and both chords reach the zero form,
+  components included. Only 3 algebraic atoms survive keying:
+  `sqrt(|q₁ − p|²)`, `sqrt(|q₂ − p|²)` and `sqrt((h + 1)²)`, the `|h|`.
+  It does **not** fit the door's 256: one numerator reaches 276 terms
+  (10 nodes have a half past 256), and the largest single product is
+  20,358 term pairs. The kernel's `mul` pair gate would refuse 52 of
+  the walk's products at 256. A door that ran (c) would need about 280
+  terms per half and a pair gate near 20k, or a product that is not
+  gated on `|a|·|b|`.
+- **(d) does not prove the chords.** The gap closes, since it holds
+  no root. The chord components keep numerators of 1082 and 1322
+  terms (degree 9) after rule A. The reason is nesting: the
+  normalisation's `|ê| = sqrt(ê·ê)` is keyed as a fresh atom (slots 8
+  and 10 over 7 and 4) whose argument is 1 only modulo the inner
+  root's relation. Once it is opaque, it appears to an odd power, and
+  no end-of-walk `s² = X` folds it. So the relation has to act
+  *inside* the walk, before an outer atom is keyed.
+- **(b) against (c)**: they first differ at node 129, an `Inv` of a
+  sum carrying both edge roots (the `line_meet` denominator
+  `(ê₁ × ê₂)·n`, `ê = d/s`). Rationalising it by conjugates gives the
+  norm `L₁·L₂·C²`, where `Lᵢ = |qᵢ − p|²` are the two `sqrt` atoms'
+  arguments (degree 2, 9 terms each) and `C` is the 2-D cross term
+  (degree 2, 11 terms). (b) keys that norm as one factor (degree 8,
+  1512 terms). The numerator is divisible by `L₁·L₂` but not by the
+  whole key, so trial division never fires. The missed factor is
+  `L₁·L₂`, a 78-term degree-4 shared GCD. The next miss (node 314)
+  is `C` against the held `C²`. Splitting a new key by the root
+  arguments and the held keys (b1) recovers `L₁·L₂`. A square-free
+  split of the rest (b2) recovers `C`, and then (b2) equals (c) at
+  every size above. Keyed factors are therefore enough here, provided
+  the key minted at an `Inv` is split against the atoms' own arguments
+  and made square-free.
+- **(a)** reproduces the blow-up: millions of terms by node 405.
+- **The disc** (`the-blend-joints-prove-only-past-the-door-s-budget`):
+  the two support-axis rows (126/129 nodes) reach zero in ≤ 9 terms
+  under every mode. The two joints are a different kind and this
+  replay does not decide them. Their margin is `|Δ|·min(…)`, and `|Δ|²`
+  closes only through trig rules this replay does not model: B
+  (`sin² + cos² = 1`), and `sin`/`cos` of dyadic multiples
+  (1/16 … 1) of one angle plus `atan(1)`. Every form in every mode
+  stays ≤ 28 terms there, so their cost at the door comes from the
+  trig rules' expansion, not from quotient growth.
+
+The replay scripts (`replay.py`, `comps.py`, `bdiag.py`, `fac.py`)
+and the exported DAG (`dags.txt`) are in the lane's scratch directory,
+`~/.local/share/cad-work/sym-mitre-measure/scratch/`, on the measuring
+machine.
+
+## The design (weighed 2026-12-10, three designers, two rounds)
+
+**What is wrong.** The cause is the representation, not the 512-term
+wall. The quotient form records how a value was computed, not what
+the value is. Each sum multiplies its two denominators together, and
+nothing divides a common factor back out. The real mitre graph,
+replayed in exact arithmetic, shows it:
+
+| posture | largest form |
+|---|---|
+| today's | 3.5 M terms |
+| lowest terms, roots knowing their squares | 354 terms (276 over 78) |
+
+Under the second posture all eight rows reach the zero form.
+
+**The final state.** One invariant replaces rule A's walled pass
+(`sqrt`/`abs`), rule E's cancellation steps, the zero normalisation,
+the constant-denominator fold and the `0/D` freeze. Each of those
+approximated it piecemeal.
+
+- **The form is a quotient in lowest terms.** A multivariate GCD
+  defines it.
+- **The denominator is stored as keyed factors.** The factors are
+  pairwise coprime and square-free, and never multiplied out. A sum
+  takes the factors' least common multiple.
+- **Cancellation runs cheapest first.** Trial division by the held
+  keys is the fast path; the GCD comes after.
+- **`sqrt` and `abs` know their squares inside the product**
+  (`Poly::mul`). The relation acts as a product is formed, not in a
+  later pass behind a size wall. That is forced by the nested root
+  `|ê| = sqrt(ê·ê)`: its argument is 1 only once the inner root's
+  relation has acted. Measured: with roots opaque and rule A applied
+  at the end, the chords stay non-zero, at 106 722 terms.
+- **Transcendental atoms stay opaque.** A form past the budget still
+  freezes into an atom.
+
+**Budget.** `Form::mul`'s gate (`|a|·|b| ≤ max_terms`) is the wrong
+gate under a form that cancels. The measured walk has 52 products
+past 256 term pairs, the largest 20 358 pairs, and every one cancels
+back under 300 terms. The budget splits into two bounds:
+
+- a reach bound on a held form's size, per half;
+- a work bound on a product, a division or a GCD, which fails typed
+  (`Budget`).
+
+The numbers come from the Rust prototype's time on the door. The
+replay needs at least 280 terms per half and 20 358 pairs. The door's
+256 was set by the old form's mitre cost and is re-derived.
+
+**Build order.** Each step is measured on the exported rows.
+
+1. The root relation in the product, keyed factored denominators,
+   exact trial division, and the budget split.
+2. Splitting new keys against held keys and root arguments.
+3. An in-repo multivariate GCD (square-free split, then lowest terms).
+
+The mitre rows are not pinned green before step 3. Steps 1 and 2 peak
+at 1 543 terms.
+
+**Not this.**
+
+- A Zero decided by evaluating at random points (E7: "probability
+  never enters inside a leaf").
+- Re-spelling the construction.
+- Raising the wall.
+- Accepting the limit.
+
+**Sequenced elsewhere.**
+
+- The finite-field evaluation screen, which stops climbing early on a
+  margin that is no identity. It is its own item. Within this build it
+  is a test-only oracle.
+- Rule B (`sin²`), and the disc's blend joints. Their forms stay at 28
+  terms or fewer in every mode; their cost is the trig rules.
+- FLINT is not linked. The kernel is MIT/Apache and C-free (precedent:
+  `inari`'s backend), so FLINT is at most an offline oracle.
+
+**Decided** (Ev, 2026-12-10, PR 8917): "yes, of course! good catch." E12's sentence now reads lowest terms, with `sqrt` and `abs` as algebraic atoms.

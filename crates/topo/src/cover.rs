@@ -463,8 +463,8 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
                 });
             and_proven(base(Apex::MayHold), rect)
         }
-        // A spindle's tube, with no chart window: the window's closed
-        // form reads a ring torus.
+        // A spindle face is read by its whole tube: its chart window is
+        // not read here, though `Cover::patch` holds a sheet's rectangle.
         Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => base(Apex::MayHold),
     }
 }

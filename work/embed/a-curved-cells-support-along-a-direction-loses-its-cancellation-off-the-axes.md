@@ -2,12 +2,14 @@
 id: a-curved-cells-support-along-a-direction-loses-its-cancellation-off-the-axes
 kind: unit
 title: A curved cell's support along a direction is read with each partial enclosed in world coordinates before the dot, so the distance arm's bound depends on the body's pose
-status: dispatched
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
 refs: [a-clear-plane-tongue-whose-faces-leave-a-shared-edge-at-a-sine-of-5e-5-is-refused-at-depth, a-mirrored-revolved-notch-spends-the-pair-budget-between-its-plate-and-its-flat-cone]
+pr: 8643
 branch: embed/framed-support
+closed: 2026-12-10
 ---
 
 
@@ -47,3 +49,16 @@ pose: loose by about `r·Δu²` on a posed cell, exact on the body as built.
 A cell's support along a direction is the same enclosure, to rounding, in
 every rigid pose of the body. Tier: single FULL review (a bound from below
 every curved cell's distance reading rests on).
+
+## Closed
+
+By PR 8643. A cell's support along a direction is now read off its
+carrier's cover over the cell (`geom::Surface::cover_over`, read through
+`Cover::range_along` as `clearance`'s `Hull::Chart`), in the carrier's
+frame. It is the same in every pose to rounding (the geom row
+`a_rectangles_support_along_a_direction_is_the_same_in_every_pose`), and
+the revolved notch certifies turned and mirrored. Residue is on this
+slate:
+`a-presentations-rate-along-a-cell-reads-the-charts-partials-in-world-coordinates-before-the-separators-gradient`,
+`the-mirrored-revolved-notch-at-interval-and-1e-12-is-refused-at-a-departure-between-its-flat-cone-and-a-step-wall`
+and `a-carrier-over-a-chart-window-has-two-homes`.

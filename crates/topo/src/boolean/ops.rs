@@ -1354,7 +1354,8 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
     let mut vertex_merges = desc.vertex_merges();
     let mut cone_splits = cones.splits().clone();
-    let glued_pairs = OneRecordTokens::of_result(op, &body, (a, b), decls, (&desc, &fin.graft))?;
+    let glued_pairs =
+        OneRecordTokens::of_result(op, &body, (a, b), decls, (&desc, &fin.graft), band)?;
     let mut discarded = [BTreeSet::new(), BTreeSet::new()];
     // A substituted fragment leaves the result as a discard does.
     for (operand, face) in fin
@@ -6935,8 +6936,9 @@ impl OneRecordTokens {
         Self::default()
     }
 
-    /// **Each glued one-carrier pair's token lowered to the result's
-    /// faces through the Boolean's face lineage**, never through records
+    /// **Each glued one-carrier pair's token, minted by the class reading
+    /// over the result's faces it moves and lowered to them through the
+    /// Boolean's face lineage**, never through records
     /// ([`lowered_faces`]): the kept and other records are the two
     /// decided faces' records in the result's keys, and the moved set is
     /// every result face the moved operand faces the glue read over
@@ -6958,20 +6960,25 @@ impl OneRecordTokens {
     ///
     /// # Errors
     ///
-    /// [`BooleanError::JoinDesync`] where a result face an edge joins on
-    /// the other record to a moved face is no lowered face: the lineage
-    /// lost a fragment of a face the verdict was read over, a kernel
-    /// defect.
+    /// [`BooleanError::ClassUnheld`] where the census's kept record does
+    /// not hold every cell of the result faces a pair's token moves
+    /// ([`crate::one_record::mint`], offered that record alone: the glue's
+    /// verdict was read over that move). [`BooleanError::JoinDesync`]
+    /// where a result face an edge joins on the other record to a moved
+    /// face is no lowered face: the lineage lost a fragment of a face the
+    /// verdict was read over, a kernel defect.
     pub(super) fn of_result<T: geom_brep::ScalarLanes>(
         op: BooleanOp,
         result: &Body<T>,
         (a, b): (&Body<T>, &Body<T>),
         decls: &Glue<T>,
         (desc, graft): (&Descendants, &GraftMap),
+        band: Band,
     ) -> Result<Self, BooleanError> {
         let views = [KeyView::Direct, KeyView::Graft(graft)];
         let decided = decls.one_carrier_faces();
-        let tokens: Vec<Option<crate::one_record::OneRecord>> = decls
+        type Minted = Result<crate::one_record::OneRecord, crate::one_record::ClassUnheld>;
+        let tokens: Vec<Option<Minted>> = decls
             .pairs
             .iter()
             .map(|pair| {
@@ -7008,14 +7015,55 @@ impl OneRecordTokens {
                         .flat_map(|&f| lowered_faces(result, desc, (side, view), f))
                         .filter(|&f| result.get_face(f).is_some_and(|g| g.surface == other))
                         .collect();
-                    Some(crate::one_record::OneRecord::retiring(
-                        kept,
-                        vec![crate::one_record::Retired::new(other, charts_agree, moved)],
-                    ))
+                    let wearing = |record| {
+                        result
+                            .faces()
+                            .find(|(_, g)| g.surface == record)
+                            .map(|(f, _)| f)
+                    };
+                    // The face the kept record is read against. Where the
+                    // result keeps no face that wears it (each was cut
+                    // away), the moved faces still land on it, so they
+                    // are read against it all the same, named by the
+                    // first of them; with no moved face either, nothing
+                    // moves and the token licenses nothing.
+                    let first_moved = moved.first().copied();
+                    let (kept_face, facing) = match wearing(kept) {
+                        Some(f) => (f, result.proven_face(f).record().sense),
+                        None => (first_moved?, true),
+                    };
+                    // `worn_outside` is false on both: the glue offers the
+                    // census's kept record alone (`may_keep`), whose census
+                    // already read which side is worn outside the decided
+                    // faces ([`crate::one_record::kept_of`]), so the mint's
+                    // own worn-outside rule has no second choice to make.
+                    let class = [
+                        crate::one_record::Wearer {
+                            record: kept,
+                            face: kept_face,
+                            facing,
+                            worn_outside: false,
+                            may_keep: true,
+                            moves: BTreeSet::new(),
+                        },
+                        crate::one_record::Wearer {
+                            record: other,
+                            face: first_moved.or_else(|| wearing(other))?,
+                            facing: facing == charts_agree,
+                            worn_outside: false,
+                            may_keep: false,
+                            moves: moved,
+                        },
+                    ];
+                    crate::one_record::mint(result, &class, band).transpose()
                 })()
             })
             .collect();
-        let tokens: Vec<crate::one_record::OneRecord> = tokens.into_iter().flatten().collect();
+        let tokens: Vec<crate::one_record::OneRecord> = tokens
+            .into_iter()
+            .flatten()
+            .collect::<Result<_, _>>()
+            .map_err(|refusal| BooleanError::ClassUnheld { refusal })?;
         for token in &tokens {
             let moved: Vec<FaceKey> = token.moved().into_iter().collect();
             if crate::one_record::moved_closure(result, &moved).len() != moved.len() {
@@ -7036,8 +7084,10 @@ impl OneRecordTokens {
     /// # Errors
     ///
     /// [`BooleanError::OneRecordUncertified`]: a moved boundary that
-    /// does not certify on the kept record after the glue decided it one
-    /// carrier over every face it moves, a kernel defect.
+    /// does not certify on the kept record after the class reading held
+    /// every cell it moves there: the gate's instrument and the reading's
+    /// disagree at the band's edge, a kernel defect
+    /// ([`crate::Body::one_record`]).
     pub(super) fn act<T: Decide + crate::props::AtRestPolicy>(
         &self,
         body: &mut Body<T>,
@@ -9049,6 +9099,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 (a_pristine, b_pristine),
                 decls,
                 (&desc, &graft),
+                band,
             )?;
             let none = BTreeSet::new();
             let ledger = ledger(red, decls, ([&none, &none], [&red.a, &red.b]))?;
