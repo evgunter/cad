@@ -31751,7 +31751,7 @@ mod presentation_rows {
             let side = if across { Side::XHi } else { Side::YHi };
             let present = |b: &Boundary, along: (f64, f64), to: (f64, f64)| {
                 let local = Local {
-                    edges: vec![1, 2, 3],
+                    edges: vec![0, 1, 2],
                     vertices: vec![vertex(3)],
                 };
                 let (u, v) = if across { (to, along) } else { (along, to) };

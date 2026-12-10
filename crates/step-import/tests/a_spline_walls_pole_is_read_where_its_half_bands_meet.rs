@@ -50,5 +50,39 @@ fn probe_the_spline_dome() {
         },
     );
     eprintln!("{:?} in {:?}", report, t.elapsed());
+    let geometric = at_rest.geometric();
+    let walls: Vec<_> = b
+        .faces()
+        .map(|(k, _)| k)
+        .filter(|&f| matches!(b.face_surface(f), Ok(geom::Surface::Nurbs(_))))
+        .collect();
+    let window = |f, which| {
+        topo::clearance::Side::windows_of(&geometric, vec![f], which).expect("a wall has a window")
+    };
+    for (i, &x) in walls.iter().enumerate() {
+        for &y in &walls[i + 1..] {
+            let sweep = topo::clearance::Sweep {
+                bound: topo::clearance::ClearanceBound::StrictlyPositive,
+                band: geom_core::Band::linear(tol).expect("a band"),
+                budgets: topo::clearance::Budgets {
+                    max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 65_536,
+                },
+            };
+            let t = std::time::Instant::now();
+            let r = sweep.run(
+                &window(x, topo::clearance::Which::First),
+                &window(y, topo::clearance::Which::Second),
+                true,
+                |_| Err::<(), _>("no witness confirmed".to_owned()),
+            );
+            eprintln!(
+                "{x:?} v {y:?}: {:?} {:?} in {:?}",
+                r.verdict,
+                r.receipt,
+                t.elapsed()
+            );
+        }
+    }
     panic!("probe");
 }
