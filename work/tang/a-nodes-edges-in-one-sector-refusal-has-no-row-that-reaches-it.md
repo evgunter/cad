@@ -81,9 +81,11 @@ refused `EdgesInOneSector`.
 - **Arm 1** needed no read: the orbit's corners cross the four rays
   once between them, so a corner between two edges in one sector
   crosses none (`site_fan`).
-- **Arm 2** is plumbing: the planar lane records each line's side of a
-  plane face it splits at, or ends on, a vertex (`LineSides`), and the
-  node pass reads the seam's side of the partner's cap there.
+- **Arm 2** is plumbing: the planar lane records, for the line edge it
+  read, its side of a plane face beyond a vertex it splits or ends at
+  on the plane, or that it lies in the plane (`LineSides`), and the
+  node pass reads the seam's own edge there, through the edges it was
+  split from.
 
 Residue, each its own file:
 

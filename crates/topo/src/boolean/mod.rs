@@ -958,6 +958,16 @@ impl Mints {
         self.divisions[operand.index()].root(edge)
     }
 
+    /// The edge of `operand`'s clone the piece `edge` was split from,
+    /// where a split cut it off.
+    pub(crate) fn parent(
+        &self,
+        operand: Operand,
+        edge: crate::entity::EdgeKey,
+    ) -> Option<crate::entity::EdgeKey> {
+        self.divisions[operand.index()].from(edge)
+    }
+
     /// Records `v`, minted inside face `face` of `operand`'s clone.
     pub(crate) fn push_in_face(&mut self, operand: Operand, v: VertexKey, face: FaceKey) {
         self.in_faces[operand.index()].push((v, face));
@@ -3302,9 +3312,14 @@ pub enum NodeWhy {
     /// Two edges at the node lie in one of its sectors and their order is
     /// not read: every edge of the operand's in one sector, or an edge of
     /// the operand's in a sector the partner's rim cuts that is neither
-    /// its rim's nor a line on one side of the partner's cap (a seam
-    /// lying along the partner's trace in that cap).
+    /// its rim's nor a line the sweep read on one side of the partner's
+    /// cap.
     EdgesInOneSector(Operand),
+    /// A line of the operand's (a seam of its wall) leaves the node in the
+    /// plane of the partner's cap, in a sector the partner's rim cuts: it
+    /// lies along the trace of the operand's wall in that cap, the section
+    /// the node would mint beside the rim.
+    SeamAlongTrace(Operand),
     /// Two rims through the node leave it tangent to each other, their
     /// caps' line lying in the walls' tangent plane: naming the operand
     /// whose rim is a straight ruling of its wall where one is, and both
@@ -6227,6 +6242,12 @@ impl BooleanError {
                         "move or turn the parts so that fewer edges of either part meet at a \
                          crossing point",
                     ),
+                    NodeWhy::SeamAlongTrace(_) => (
+                        "where they cross, which a seam of one part leaves in the plane the \
+                         other part's rim ends its wall at",
+                        "turn that part about its axis so that its seam leaves the crossing \
+                         point off that plane",
+                    ),
                     NodeWhy::TangentRims(_) => (
                         "where they cross, which both parts' rims leave tangent to each other",
                         "move or turn the parts so that their rims at a crossing point leave \
@@ -7682,7 +7703,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         (&mut a, &mut b),
         (a_operand, b_operand),
         &walls,
-        (&claims, &line_sides),
+        (&claims, &line_sides, &mints),
         &tips,
         band,
         tol,

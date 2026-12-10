@@ -1091,14 +1091,14 @@ fn the_steep_foot_off_the_node_answers_by_operand_order() {
 ///   extruded. The rod's seam lies in the brick's (the plate's) face
 ///   `z = 0`, along the trace of the rod's wall in that cap, so the sweep
 ///   reads it lying in the plane and on neither side, and the node
-///   refuses `EdgesInOneSector`, naming the rod
+///   refuses `SeamAlongTrace`, naming the rod
 ///   (`work/tang/a-seam-along-the-partners-trace-at-a-node-is-unbuilt.md`).
 ///
 /// Every operation, both orders, as built and re-posed: each names one
 /// body in either order.
 #[test]
 fn tangent_rims_and_a_seam_along_a_trace_refuse_by_name() {
-    use topo::NodeWhy::{EdgesInOneSector, TangentRims};
+    use topo::NodeWhy::{SeamAlongTrace, TangentRims};
     let tol = Tol::witness();
     let cut_lengthwise = body(
         topo::intersect(
@@ -1176,7 +1176,7 @@ fn tangent_rims_and_a_seam_along_a_trace_refuse_by_name() {
             let want = if tangent {
                 TangentRims(Some(named))
             } else {
-                EdgesInOneSector(named)
+                SeamAlongTrace(named)
             };
             assert_eq!(why, Some(want), "{what}, {cell}: got {r:?}");
         }
@@ -1193,7 +1193,8 @@ fn tangent_rims_and_a_seam_along_a_trace_refuse_by_name() {
 /// volume; no cell of any operation is a kernel fault. Listed apart: the
 /// rod's seam past the zero and within ten of it, in band both of passing
 /// through the node and of lying in the cap's plane, where each order
-/// escalates the reading it reaches first
+/// escalates the reading it reaches first: `VertexOnVertex` with the
+/// rim's operand first, `VertexOnCurvedFace` with the rod first
 /// (`work/tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order.md`).
 #[test]
 fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
@@ -1255,9 +1256,13 @@ fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
                 let kinds = [&ab, &ba].map(|r| r.as_ref().err().map(kind));
                 let by_order = what != "the steep end" && (0.5..10.0).contains(&k.abs());
                 if by_order {
-                    assert!(
-                        kinds.iter().all(Option::is_some),
-                        "{cut}, {op}: refuses in both orders: {kinds:?}"
+                    assert_eq!(
+                        [kinds[0].as_deref(), kinds[1].as_deref()],
+                        [
+                            Some("VertexOnVertex"),
+                            Some("Coincidence(VertexOnCurvedFace, Moot)")
+                        ],
+                        "{cut}, {op}: the rim's operand first, then the rod"
                     );
                 } else if kinds[0] != kinds[1] {
                     unlike.push(format!("{cut}, {op}: {kinds:?}"));
@@ -1421,4 +1426,156 @@ fn witness_at(witness: &str, p: Point3<f64>) -> bool {
         .filter_map(|x| x.trim().parse().ok())
         .collect();
     c.len() == 3 && (Point3::new(c[0], c[1], c[2]) - p).norm() < 1e-9
+}
+
+/// **A rod about `y` built of two pieces, its seams at the nodes, builds
+/// at its closed form or refuses by name.** Each rod stands for the rod
+/// through and shares with each partner what that rod does:
+///
+/// - two rods over `[0, 4]` united, one turned `π` about its cross axis,
+///   so that both seams leave the node with their carriers;
+/// - a rod over `[0, 4]` and one over `[−4, 0]` united, the ring their
+///   caps glue at passing through the node.
+///
+/// A seam's side of a cap is read for its own edge alone, never for
+/// another edge at the node. Against the mouth and the foot cut at
+/// `z = y/2` every cell builds at its closed form. Against the steep end
+/// every cell refuses `EdgesInOneSector`, naming the rod: an edge of its
+/// star other than its seams (the turned piece's cap ring, or the glued
+/// one) leaves into a sector the end's rim cuts, and has no side of the
+/// end's cap read. Every operation in both orders, as built and re-posed.
+#[test]
+fn a_rod_of_two_pieces_through_the_nodes_builds_or_refuses_by_name() {
+    let tol = Tol::witness();
+    let r5 = 5.0_f64.sqrt();
+    let half = 0.5_f64.atan();
+    let rods = as_extruded(|| {
+        let flipped = spin(&rod(0.0, 4.0), Vec3::new(1.0, 0.0, 0.0), PI);
+        let turned = body(
+            topo::union(&fin(rod(0.0, 4.0)), &fin(flipped), tol),
+            "two rods, one turned",
+        );
+        let glued = body(
+            topo::union(&fin(rod(0.0, 4.0)), &fin(rod(-4.0, 0.0)), tol),
+            "two rods glued",
+        );
+        [
+            ("two rods, one turned", across(&turned)),
+            ("two rods glued at their caps", across(&glued)),
+        ]
+    });
+    let partners = [
+        ("the steep end", steep_end(), 3.0 * r5 * PI, 8.0 / 3.0),
+        (
+            "a mouth at z = y/2",
+            mouth_at(half, OFF),
+            324.0 - 1.5 * r5 * PI,
+            4.0 * PI - 8.0 / 3.0,
+        ),
+        (
+            "a foot at z = y/2",
+            foot_at(half, OFF),
+            972.0 + 1.5 * r5 * PI,
+            4.0 * PI + 8.0 / 3.0,
+        ),
+    ];
+    let vy = 8.0 * PI;
+    for (rod_is, y) in &rods {
+        for (what, x, vx, shared) in &partners {
+            for (cell, r) in every_op(x, y) {
+                let cut = format!("{what} against {rod_is}, {cell}");
+                let want = match cell.rsplit(", ").next().unwrap() {
+                    "x ∪ y" | "y ∪ x" => vx + vy - shared,
+                    "x ∩ y" | "y ∩ x" => *shared,
+                    "x ∖ y" => vx - shared,
+                    _ => vy - shared,
+                };
+                if *what == "the steep end" {
+                    let rod = x_is(&cell).other();
+                    assert!(
+                        matches!(
+                            r,
+                            Err(topo::BooleanError::NodeUnbuilt {
+                                why: topo::NodeWhy::EdgesInOneSector(named),
+                                ..
+                            }) if named == rod
+                        ),
+                        "{cut}: refuses naming the rod, got {r:?}"
+                    );
+                    continue;
+                }
+                match &r {
+                    Ok(BooleanResult::Body(out)) => {
+                        let m = topo::mass_properties(
+                            &out.body,
+                            tol,
+                            topo::test_support::pinned_resolution(tol),
+                        )
+                        .unwrap();
+                        assert!(
+                            (m.enclosure.volume - want).abs() <= m.enclosure.volume_pad + 1e-9,
+                            "{cut}: volume {} ± {}, want {want}",
+                            m.enclosure.volume,
+                            m.enclosure.volume_pad
+                        );
+                        let three = topo::validate_geometric(&out.body, tol);
+                        assert!(three.is_ok(), "{cut}: tier 3: {three:?}");
+                    }
+                    other => panic!("{cut}: builds, got {other:?}"),
+                }
+            }
+        }
+    }
+}
+
+/// **Two edges of one star in a sector the partner's rim cuts, on its
+/// cap's two sides, have the partner's trace between them.** A mouth and
+/// a foot at slope `1/4` against a rod about `y` kept below `z = 0.4y`,
+/// every seam at the nodes: the rod's seam and the half of its rim the
+/// mouth's (the foot's) rim passes between leave into one sector. Every
+/// operation, both orders, as built and re-posed, answers as with the
+/// seams off the nodes: built at one volume and one solid count, or
+/// refused with one refusal.
+#[test]
+fn a_trace_between_two_edges_in_one_sector_answers_as_seams_off() {
+    let tol = Tol::witness();
+    let (quarter, cut) = (0.25_f64.atan(), 0.4_f64.atan());
+    let poses = |turn: f64| {
+        [
+            ("a mouth at slope 1/4", mouth_at(quarter, turn)),
+            ("a foot at slope 1/4", foot_at(quarter, turn)),
+        ]
+        .map(|(what, x)| (what, x, rod_y_cut(cut, 0.0, true, turn)))
+    };
+    let answer = |r: &Result<BooleanResult<f64>, topo::BooleanError>| match r {
+        Ok(BooleanResult::Body(out)) => {
+            let m =
+                topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
+                    .unwrap();
+            Ok((
+                m.enclosure.volume,
+                m.enclosure.volume_pad,
+                out.body.solids().count(),
+            ))
+        }
+        Ok(BooleanResult::Empty) => Ok((0.0, 0.0, 0)),
+        Err(e) => Err(format!("{:?}", e.kind())),
+    };
+    let off = poses(OFF);
+    let at = poses(0.0);
+    for ((what, x_off, y_off), (_, x_at, y_at)) in off.iter().zip(&at) {
+        for ((cell, r_off), (_, r_at)) in every_op(x_off, y_off).iter().zip(every_op(x_at, y_at)) {
+            let cut = format!("{what}, {cell}");
+            match (answer(r_off), answer(&r_at)) {
+                (Ok((v0, p0, s0)), Ok((v1, p1, s1))) => {
+                    assert!(
+                        (v0 - v1).abs() <= p0 + p1,
+                        "{cut}: volume {v1} at the seams, {v0} off them"
+                    );
+                    assert_eq!(s0, s1, "{cut}: its solids");
+                }
+                (off, at) => panic!("{cut}: seams off {off:?}, at the nodes {at:?}"),
+            }
+        }
+    }
 }

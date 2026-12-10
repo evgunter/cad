@@ -1,7 +1,7 @@
 ---
 id: a-seam-along-the-partners-trace-at-a-node-is-unbuilt
 kind: issue
-title: a seam at a node along the partner's trace (the square mouth and the foot as extruded) refuses EdgesInOneSector
+title: a seam at a node along the partner's trace (the square mouth and the foot as extruded) refuses SeamAlongTrace
 status: open
 opened: 2026-12-10
 priority: P1
@@ -24,13 +24,14 @@ the line `x = 1, z = 0`: it lies in the brick's (the plate's) face
 `z = 0`, the cap, and on the rod's wall, so it is the trace of the rod's
 wall in the cap, the germ the node mints beside the rim's half. The
 sweep reads it lying in the plane (`reduce.rs`, the planar lane's line
-arm, `(Zero, Zero)`) and records no side of it, so `site_fan` has no
-class for it in the sector the rim cuts and refuses
-`NodeUnbuilt(EdgesInOneSector)`, naming the rod, every op, both orders,
-as built and re-posed. The same holds for the square mouth against a
-foot about `y` and against the rod capped obliquely at `z = y/2`, every
-seam at the nodes (naming A in both orders there, as both operands'
-seams lie in the other's cap). With the seams off the nodes all of
+arm, `(Zero, Zero)`) and records it lying there
+(`reduce::LineSides`), so `site_fan` has no class for it in the sector
+the rim cuts and refuses `NodeUnbuilt(SeamAlongTrace)`, naming the rod,
+every op, both orders, as built and re-posed. The same holds for the
+square mouth against the rod capped obliquely at `z = y/2`, naming the
+rod, and against a foot about `y`, every seam at the nodes, where both
+operands' seams lie in the other's cap and the refusal names A in both
+orders (both measured, not pinned). With the seams off the nodes all of
 these build (`rim_star_nodes`).
 
 Pinned in

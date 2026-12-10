@@ -153,9 +153,8 @@ pub(super) struct ContactAcc {
     /// its operand and its index in `node::bisectors`' order: the pierce
     /// reads that wall through it.
     pub(super) planes: std::collections::BTreeMap<(Operand, VertexKey), usize>,
-    /// The side of a planar face's plane each line edge leaving a vertex
-    /// on it lies on, as the planar lane decided it from the line's ends
-    /// ([`LineSides`]).
+    /// What the planar lane decided of each line edge against a planar
+    /// face it ends on, crosses or lies in ([`LineSides`]).
     line_sides: LineSides,
     /// The chart point each vertex the sweep placed inside a spline face
     /// was placed at, on the face's own sheet, by the vertex's operand and
@@ -181,14 +180,47 @@ pub(super) type NodeTags = std::collections::BTreeMap<
     std::collections::BTreeSet<super::node::NodeTag>,
 >;
 
-/// **The side of a planar face's plane a line leaves a vertex on it
-/// toward**, as the planar lane decided it from the line's ends' sides
-/// ([`vertex_face_side`]): by the vertex's operand and key, the face,
-/// and whether the line leaves along its carrier's parameter (its
-/// `he_plus`'s way) or against it, the plane's outward side `Positive`.
-/// The node pass reads a seam's side of the partner's cap here
-/// ([`super::vtxfac::mint_node`]).
-pub(super) type LineSides = std::collections::BTreeMap<(Operand, VertexKey, FaceKey, bool), Sign>;
+/// **What the planar lane decided of a line edge against a planar
+/// face**, from the line's ends' sides ([`vertex_face_side`]), by the
+/// line's operand and the edge it read: the side of the face's plane the
+/// line leaves a vertex on the plane toward, by the vertex and whether it
+/// leaves along its carrier's parameter (its `he_plus`'s way), the plane's
+/// outward side `Positive`; and the lines lying in the plane. A piece a
+/// later split cuts from an edge lies where the edge does, and leaves a
+/// vertex of the edge's the way the edge does, so it is read through its
+/// parent ([`Self::of`]). The node pass reads a seam's side of the
+/// partner's cap here ([`super::vtxfac::mint_node`]).
+#[derive(Default)]
+pub(super) struct LineSides {
+    leaving: std::collections::BTreeMap<(Operand, EdgeKey, VertexKey, FaceKey, bool), Sign>,
+    lying: std::collections::BTreeSet<(Operand, EdgeKey, FaceKey)>,
+}
+
+impl LineSides {
+    /// The side of `face`'s plane the line edge `edge` of `operand` leaves
+    /// `vertex` toward, along its carrier (`forward`) or against it, read
+    /// on it or the edge it was split from: `Zero` where it lies in the
+    /// plane, `None` where the sweep read none.
+    pub(super) fn of(
+        &self,
+        mints: &super::Mints,
+        (operand, edge): (Operand, EdgeKey),
+        (vertex, forward): (VertexKey, bool),
+        face: FaceKey,
+    ) -> Option<Sign> {
+        let mut at = Some(edge);
+        while let Some(e) = at {
+            if self.lying.contains(&(operand, e, face)) {
+                return Some(Sign::Zero);
+            }
+            if let Some(&side) = self.leaving.get(&(operand, e, vertex, face, forward)) {
+                return Some(side);
+            }
+            at = mints.parent(operand, e);
+        }
+        None
+    }
+}
 
 /// **A vertex identity the reduction decided**: one with a margin is a
 /// coincidence, whether or not a surviving record cites it, published
@@ -363,19 +395,20 @@ impl ContactAcc {
         core::mem::take(&mut self.nodes)
     }
 
-    /// Records that the line leaving `vertex` of `x_is` along its
-    /// carrier (`along`) or against it lies on `side` of `face`'s plane
-    /// ([`LineSides`]); a line on the plane records nothing.
+    /// Records that the line edge `edge` of `x_is`, leaving `vertex`
+    /// along its carrier (`forward`) or against it, lies on `side` of
+    /// `face`'s plane ([`LineSides`]); `Zero` records nothing.
     fn line_side(
         &mut self,
-        x_is: Operand,
-        vertex: VertexKey,
+        (x_is, edge): (Operand, EdgeKey),
+        (vertex, forward): (VertexKey, bool),
         face: FaceKey,
-        along: bool,
         side: Sign,
     ) {
         if side != Sign::Zero {
-            self.line_sides.insert((x_is, vertex, face, along), side);
+            self.line_sides
+                .leaving
+                .insert((x_is, edge, vertex, face, forward), side);
         }
     }
 
@@ -1284,7 +1317,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                 // A line meets a plane once off `Lies`, so
                                 // neither piece meets this face again: the
                                 // pieces requeue from the next face.
-                                let w = split_at_crossing(
+                                let (w, child) = split_at_crossing(
                                     &mut worklist,
                                     (x, tips, x_is, edge_key, &edge),
                                     (y, face),
@@ -1296,9 +1329,11 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                     tol,
                                 )?;
                                 // Each piece leaves the crossing toward
-                                // its own end, on that end's side.
-                                contacts.line_side(x_is, w, face, false, d1.sign);
-                                contacts.line_side(x_is, w, face, true, d2.sign);
+                                // its own end, on that end's side: the
+                                // edge keeps the first, the child the
+                                // second.
+                                contacts.line_side((x_is, edge_key), (w, false), face, d1.sign);
+                                contacts.line_side((x_is, child), (w, true), face, d2.sign);
                                 break 'faces;
                             }
                             // The crossing lies on the plane outside the
@@ -1362,11 +1397,14 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         }
                         // An end on the plane: the line leaves it toward
                         // the other end, on that end's side.
+                        if (za, zb) == (Sign::Zero, Sign::Zero) {
+                            contacts.line_sides.lying.insert((x_is, edge_key, face));
+                        }
                         if za == Sign::Zero {
-                            contacts.line_side(x_is, u, face, true, zb);
+                            contacts.line_side((x_is, edge_key), (u, true), face, zb);
                         }
                         if zb == Sign::Zero {
-                            contacts.line_side(x_is, v, face, false, za);
+                            contacts.line_side((x_is, edge_key), (v, false), face, za);
                         }
                         let mut hit = false;
                         if za == Sign::Zero {
@@ -1662,7 +1700,8 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// landed at `at` (in the face, on an edge of it, or on a vertex) with the
 /// margin `on` that decided a boundary landing. The new vertex is recorded
 /// against the face, the edge or the vertex, and the two pieces are read
-/// and requeued from face index `next_face`. Returns the new vertex.
+/// and requeued from face index `next_face`. Returns the new vertex and
+/// the piece split off past it (the edge keeps the piece before it).
 ///
 /// # Errors
 ///
@@ -1684,7 +1723,7 @@ fn split_at_crossing<T: Decide + crate::props::AtRestPolicy>(
     contacts: &mut ContactAcc,
     band: Band,
     tol: Tol,
-) -> Result<VertexKey, BooleanError> {
+) -> Result<(VertexKey, EdgeKey), BooleanError> {
     let w = match at {
         FaceContainment::Out => {
             return Err(BooleanError::ClassificationInvariant {
@@ -1726,6 +1765,15 @@ fn split_at_crossing<T: Decide + crate::props::AtRestPolicy>(
             w
         }
     };
+    // The split's second child follows the edge in its plus loop.
+    let child = x
+        .get_edge(edge_key)
+        .and_then(|e| x.get_half_edge(e.he_plus))
+        .and_then(|h| x.get_half_edge(h.next))
+        .map(|h| h.edge)
+        .ok_or(BooleanError::ClassificationInvariant {
+            what: "a split edge's second child is not after it in its loop",
+        })?;
     read_then_requeue(
         worklist,
         (x, tips, x_is, edge_key, edge),
@@ -1738,7 +1786,7 @@ fn split_at_crossing<T: Decide + crate::props::AtRestPolicy>(
         band,
         tol,
     )?;
-    Ok(w)
+    Ok((w, child))
 }
 
 /// An edge end: the vertex and its point.

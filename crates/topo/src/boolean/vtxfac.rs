@@ -2032,7 +2032,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     sides: (NodeSide, NodeSide),
     tips: &[crate::sector_shape::SlitTips; 2],
     node: &geom_brep::SectionNode<T>,
-    (arc, trace, line_sides): (
+    (arc, trace, (line_sides, mints)): (
         &dyn Fn(
             usize,
             (crate::entity::FaceKey, crate::entity::FaceKey),
@@ -2042,7 +2042,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
             Point3<T>,
             Vec3<T>,
         ) -> Result<SectionPick, BooleanError>,
-        &super::reduce::LineSides,
+        (&super::reduce::LineSides, &super::Mints),
     ),
     arm: geom_core::Lever<T>,
     band: Band,
@@ -2158,17 +2158,19 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
             .map(|star| {
                 let own = star.rim;
                 // A line's side of the partner's cap, as the sweep decided
-                // it where it split the line at the node (`LineSides`).
+                // it where it split or ended the line at the node; no
+                // other edge has one.
                 let line_cap = |he: HalfEdgeKey| {
                     let (NodeSide::Site(v, _), Some(r)) = (side, partner) else {
                         return None;
                     };
-                    let h = body.get_half_edge(he)?;
-                    let plus = body.get_edge(h.edge)?.he_plus == he;
-                    let along = plus == (h.start == *v);
-                    line_sides
-                        .get(&(operand, *v, r.cap, along))
-                        .map(|&s| s == Sign::Negative)
+                    let edge = body.get_half_edge(he)?.edge;
+                    body.edge(edge)
+                        .and_then(crate::live::EdgeView::certified)?
+                        .carrier()
+                        .as_line()?;
+                    let forward = body.get_edge(edge)?.he_plus == he;
+                    line_sides.of(mints, (operand, edge), (*v, forward), r.cap)
                 };
                 site_fan(
                     operand,
@@ -2934,7 +2936,7 @@ fn site_fan<T: Decide>(
     partner: Option<Rim<T>>,
     (own_rim_cap, line_cap): (
         &dyn Fn(usize) -> Option<bool>,
-        &dyn Fn(HalfEdgeKey) -> Option<bool>,
+        &dyn Fn(HalfEdgeKey) -> Option<Sign>,
     ),
     lead: (crate::entity::FaceKey, crate::entity::FaceKey),
     (along, agree, sectors): (bool, bool, [usize; 2]),
@@ -2974,13 +2976,21 @@ fn site_fan<T: Decide>(
     let edge_class = |k: usize| -> Result<(bool, Option<bool>), BooleanError> {
         let (he, q, _) = reals[k % n];
         let rim_half = is_cap(k) || is_cap(k + n - 1);
+        let line = line_cap(he);
         let cap = sector_cap(q)
             .or_else(|| if rim_half { own_rim_cap(q) } else { None })
-            .or_else(|| line_cap(he));
+            .or(match line {
+                Some(Sign::Negative) => Some(true),
+                Some(Sign::Positive) => Some(false),
+                _ => None,
+            });
         let w = wall_in(q);
         match cap {
             Some(c) => Ok((material(w, c), Some(c))),
             None if material(w, true) == material(w, false) => Ok((material(w, true), None)),
+            None if line == Some(Sign::Zero) => {
+                Err(unbuilt(super::NodeWhy::SeamAlongTrace(operand)))
+            }
             None => Err(unbuilt(super::NodeWhy::EdgesInOneSector(operand))),
         }
     };
@@ -2988,17 +2998,12 @@ fn site_fan<T: Decide>(
         Operand::A => inside != agree,
         Operand::B => inside,
     };
-    // **Two edges in a row in one sector have nothing between them.**
-    // The orbit turns once round the node, so its corners cross the four
-    // rays once between them, and a corner from sector `p` to `p'` crosses
-    // the rays from `p` to `p'` in the orbit's turn and four more for each
-    // further turn. Where the edges lie in more than one sector those
-    // least crossings already sum to four (they are the turn's steps from
-    // each edge's sector to the next's, which come back round), so no
-    // corner crosses more: a corner between two edges in one sector
-    // crosses no ray. A cap's two halves leave opposite, so a site with a
-    // rim never has all its edges in one sector; one without may, and then
-    // which corner goes the long way round is not read.
+    // The corners cross the four rays once in all, each at least those
+    // between its two edges' sectors; with the edges in more than one
+    // sector those make the four, so a corner between two edges in one
+    // sector crosses none. With every edge in one sector (a rimless site:
+    // a rim's halves leave opposite) which corner crosses all four is not
+    // read.
     if reals.iter().all(|r| r.1 == reals[0].1) {
         return Err(unbuilt(super::NodeWhy::EdgesInOneSector(operand)));
     }
