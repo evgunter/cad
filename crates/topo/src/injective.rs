@@ -1228,7 +1228,7 @@ pub(crate) enum Outcome {
 /// whose cell holds boundary its reading does not part
 /// ([`needs_smaller`]: an [`Unpresented::Local`] failure, or a
 /// presentation with no zero over an edge the pair shares), or the side a
-/// separator leaves unsigned beside a signed partner ([`Straddle`]),
+/// separator leaves unsigned beside a signed partner ([`straddle_refine`]),
 /// and the axis of that side's chart to halve where its failed reading
 /// names one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15300,30 +15300,15 @@ fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64
 /// at most** ([`halving_across`]).
 const RATE_HALVINGS: i32 = 6;
 
-/// **The axis across zero side `s` where halving it would sign the
-/// departure** that `s`'s cell straddles ([`Straddle::refine`]): where
-/// the departure read over the strip beside `s`, the cell halved
-/// [`RATE_HALVINGS`] times across it, is signed, so that many halvings
-/// sign the cell beside `s`; and only while the cell, in metres, is no
-/// narrower across `s` than along it by more than as many halvings, so
-/// a named axis thins a cell at most that far past the walk's own rule. A plane near a cone's tangent
-/// along a shared ruling is the case: the rate across the ruling turns
-/// within a cell wide across it, and halving along the ruling never
-/// narrows that. Where the strip does not sign, or the cell is already
-/// that thin across, no axis is named. A cost alone: it names a
-/// split, never a sign.
-fn halving_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<Axis> {
+/// **The departure across zero side `s` over the strip beside it**, the
+/// cell halved [`RATE_HALVINGS`] times across `s`: what that many
+/// halvings of the cell across `s` read at most, so the axis a straddle
+/// names where the strip parts the pair ([`straddle_refine`]). No bound on the
+/// cell's shape: the axis is named only where halving it is all the
+/// pair lacks, so it is followed at most [`RATE_HALVINGS`] times.
+fn halving_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<(Axis, Departs)> {
     psi.linear().filter(|_| c1_chart(p.surface))?;
     let (axis, at_s) = (s.axis(), p.bound(s));
-    let (fx, fy, _) = p.jet();
-    let (dx, dy) = (p.x.1 - p.x.0, p.y.1 - p.y.0);
-    let (across, along) = match axis {
-        Axis::U => (fx.norm().hi() * dx, fy.norm().hi() * dy),
-        Axis::V => (fy.norm().hi() * dy, fx.norm().hi() * dx),
-    };
-    if !(across * 2f64.powi(RATE_HALVINGS) >= along) {
-        return None;
-    }
     let strip = |(lo, hi): (f64, f64)| {
         let w = (hi - lo) * 0.5f64.powi(RATE_HALVINGS);
         if at_s == lo {
@@ -15337,7 +15322,7 @@ fn halving_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<Axis> {
         Axis::V => (p.x, strip(p.y)),
     };
     let rate = rate_on(psi, p, axis, x, y) * at(s.into());
-    departing(rate / (psi.gradient_norm() * p.leaving(s).norm())).map(|_| axis)
+    departing(rate / (psi.gradient_norm() * p.leaving(s).norm())).map(|d| (axis, d))
 }
 
 /// **Whether `surface`'s chart is C¹ inside every cell**, so its first
@@ -15730,7 +15715,7 @@ pub(crate) mod rates_on_rows {
         let surface = cone();
         let (_, psi) = plane(2e-3);
         let named = |x: (f64, f64), y: (f64, f64)| {
-            halving_across(&psi, &presented(&surface, x, y), Side::XLo)
+            halving_across(&psi, &presented(&surface, x, y), Side::XLo).map(|(axis, _)| axis)
         };
         let (x, y) = ((U0, U0 + 0.05), (0.5, 0.5003));
         let rate = rate_on(&psi, &presented(&surface, x, y), Axis::U, x, y);
@@ -16695,14 +16680,8 @@ fn first_order(
     // The first piece pair not parted where one piece's rate straddles:
     // what a smaller cell of it may sign, read if the pair splits.
     let (qxs, qys) = (px.pieces(), py.pieces());
-    let halve = std::cell::Cell::new(None);
-    let parted = |qx, qy| {
-        pieces_parted(x, y, near, qx, qy, extent, band)
-            .map_err(|h| {
-                let first = halve.take();
-                halve.set(first.or(h));
-            })
-            .is_ok()
+    let parted = |qx: &Presented<'_>, qy: &Presented<'_>| {
+        pieces_parted(x, y, near, qx, qy, extent, band).is_ok()
     };
     if every_piece_pair(&qxs, &qys, parted) {
         return Outcome::Certified {
@@ -16810,23 +16789,50 @@ fn first_order(
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
-        refine: refine.or_else(|| halve.take().and_then(Straddle::refine)),
+        refine: refine.or_else(|| straddled_alone(x, y, near, (&qxs, &qys), extent, band)),
     }
+}
+
+/// **The one halving a pair lacks**, where every piece pair not parted
+/// is a straddle whose strip parts it ([`straddle_refine`]), all on one
+/// side and axis: then that many halvings of that side across its zero
+/// part every piece pair, and the axis is all the pair lacks. Anything
+/// else not parted, or two straddles asking different halvings, names
+/// nothing, and the walk's own rule halves the pair.
+fn straddled_alone(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    (qxs, qys): (&[&Presented<'_>], &[&Presented<'_>]),
+    extent: Option<Lever<Interval>>,
+    band: Band,
+) -> Option<Refine> {
+    let mut named: Option<Refine> = None;
+    for qx in qxs {
+        for qy in qys {
+            match pieces_parted(x, y, near, qx, qy, extent, band) {
+                Ok(()) => {}
+                Err(Some(r)) if named.is_none_or(|n| n == r) => named = Some(r),
+                Err(_) => return None,
+            }
+        }
+    }
+    named
 }
 
 /// **Two pieces parted by a separator through the shared cell**: a
 /// plane, the shared edge's graph, or a tie ([`departure`]'s piece
 /// pairs). Not parted, the first piece a plane left unsigned beside a
 /// signed partner ([`apart_or_straddled`]).
-fn pieces_parted<'p, 'a>(
+fn pieces_parted(
     x: &Piece<'_>,
     y: &Piece<'_>,
     near: &Near,
-    qx: &'p Presented<'a>,
-    qy: &'p Presented<'a>,
+    qx: &Presented<'_>,
+    qy: &Presented<'_>,
     extent: Option<Lever<Interval>>,
     band: Band,
-) -> Result<(), Option<Straddle<'p, 'a>>> {
+) -> Result<(), Option<Refine>> {
     let mut halve = None;
     for sep in planes_through(x, y, near, qx, qy) {
         match apart_or_straddled(qx, qy, sep, extent, band) {
@@ -16960,46 +16966,35 @@ fn signed_apart(
 
 /// **A piece one separator leaves unsigned beside its signed partner**
 /// because its departure rate across `zero` straddles
-/// ([`apart_or_straddled`]): what a split of `side`'s cell may ask for,
-/// read only where the pair splits ([`Straddle::refine`]).
-#[derive(Clone)]
-struct Straddle<'p, 'a> {
+/// ([`apart_or_straddled`]), named only where the strip beside `zero`
+/// ([`halving_across`]) parts the pair under that separator against the
+/// partner's reading: the side's cell halved across `zero`.
+fn straddle_refine(
     side: Which,
-    /// Boxed: a separator is large, and a straddle is rare.
-    psi: Box<Psi>,
-    piece: &'p Presented<'a>,
+    psi: &Psi,
+    piece: &Presented<'_>,
     zero: Side,
-}
-
-impl Straddle<'_, '_> {
-    /// The side's cell halved across its zero side, where that would
-    /// sign the rate ([`halving_across`]).
-    fn refine(self) -> Option<Refine> {
-        halving_across(&self.psi, self.piece, self.zero).map(|axis| Refine {
-            side: self.side,
-            axis: Some(axis),
-        })
-    }
+    partner: Departs,
+    extent: Option<Lever<Interval>>,
+    band: Band,
+) -> Option<Refine> {
+    let (axis, strip) = halving_across(psi, piece, zero)?;
+    signed_apart(strip, partner, psi, extent, band).then_some(Refine {
+        side,
+        axis: Some(axis),
+    })
 }
 
 /// [`read_apart`], and where one piece is signed and the other's
-/// departure rate straddles zero ([`signed_or_straddled`]), that piece
-/// ([`Straddle`]).
-fn apart_or_straddled<'p, 'a>(
-    qx: &'p Presented<'a>,
-    qy: &'p Presented<'a>,
+/// departure rate straddles zero ([`signed_or_straddled`]), the halving
+/// that would part them ([`straddle_refine`]).
+fn apart_or_straddled(
+    qx: &Presented<'_>,
+    qy: &Presented<'_>,
     (psi, on): (Psi, On),
     extent: Option<Lever<Interval>>,
     band: Band,
-) -> Result<(), Option<Straddle<'p, 'a>>> {
-    let straddle = |side, piece, zero| {
-        Err(Some(Straddle {
-            side,
-            psi: Box::new(psi),
-            piece,
-            zero,
-        }))
-    };
+) -> Result<(), Option<Refine>> {
     match (
         signed_or_straddled(&psi, Some(&on), qx, Some(qy), band),
         signed_or_straddled(&psi, Some(&on), qy, Some(qx), band),
@@ -17007,8 +17002,12 @@ fn apart_or_straddled<'p, 'a>(
         (Ok(a), Ok(b)) => signed_apart(a, b, &psi, extent, band)
             .then_some(())
             .ok_or(None),
-        (Err(Some(s)), Ok(_)) => straddle(Which::First, qx, s),
-        (Ok(_), Err(Some(s))) => straddle(Which::Second, qy, s),
+        (Err(Some(s)), Ok(b)) => {
+            Err(straddle_refine(Which::First, &psi, qx, s, b, extent, band))
+        }
+        (Ok(a), Err(Some(s))) => {
+            Err(straddle_refine(Which::Second, &psi, qy, s, a, extent, band))
+        }
         _ => Err(None),
     }
 }
