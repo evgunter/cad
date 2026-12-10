@@ -952,20 +952,12 @@ where
     if at.is_finite() { at } else { ENTRY }
 }
 
-/// How far past the distance of a wall's nearest foot the entry's second
-/// inversion reaches, as a share of that distance: room for the two
-/// searches' rounding, far inside any length a band tells apart.
-const FAR_EDGE_REACH: f64 = 1.0 / 1024.0;
-
 /// **The path's entry**: the wall's one point within the band of the
 /// carrier at the unit fraction `at` of its span ([`entry_fraction`]),
 /// by the all-answers inversion (`NurbsSurface::invert_within`, within
 /// the band's far edge), so the sheet is the carrier's own whatever the
 /// wall's other sheets and however its chart is cut. `nodes` are the
-/// chain's, which a refusal names its foot among. Where the wall's
-/// nearest point stands past the far edge by less than the band decides
-/// (a traced carrier a rounding past it), that point is the entry, read
-/// as every later foot of the path is.
+/// chain's, which a refusal names its foot among.
 ///
 /// # Errors
 ///
@@ -995,80 +987,40 @@ where
         node,
         last_distance,
     };
-    // Every point of the wall within `radius` of the carrier's, a seam's
-    // two sides counted once.
-    let within = |radius: f64| {
-        let found = wall
-            .invert_within(p, radius)
-            .map_err(|_| unsettled(f64::NAN))?;
-        // A stretch of the wall within the radius that the inversion read no
-        // foot in: the feet it answered may not be all of them.
-        if !found.unsettled.is_empty() {
-            return Err(unsettled(f64::NAN));
-        }
-        Ok(one_a_seam(read, wall, band, at, &found.feet)
-            .into_iter()
-            .cloned()
-            .collect::<Vec<_>>())
-    };
+    let found = wall
+        .invert_within(p, band.escalate())
+        .map_err(|_| unsettled(f64::NAN))?;
+    // A stretch of the wall within the band that the inversion read no
+    // foot in: the feet it answered may not be all of them.
+    if !found.unsettled.is_empty() {
+        return Err(unsettled(f64::NAN));
+    }
     let foot = |f: &geom::SurfaceProjection<T>| Foot {
         at,
         uv: Point2::new(f.u, f.v),
         standoff: mid(f.distance),
     };
-    let mut feet = within(band.escalate())?;
-    if feet.is_empty() {
-        // Nothing of the wall is within the band's far edge. The
-        // distance the refusal carries is the wall's nearest foot's,
-        // searched within the distance of the foot the seed grid
-        // reaches.
-        match wall.project(p) {
-            Ok(reached) => {
-                let d = standoff(wall, p, mid(reached.distance), band);
-                if let Some(read) = crate::ssi::certify::off_wall::<T>(d, band) {
-                    return Err(ImageRefusal::OffWall {
-                        t,
-                        read: Box::new(read),
-                        distance: d,
-                        all: vec![t],
-                    });
-                }
-                // The nearest foot stands past the far edge and is not
-                // decided past the band: a foot of the path all the same,
-                // as every later one is by that reading ([`follow`]), so
-                // the certificate's limb 1 says of the image what the band
-                // leaves undecided of it. Where the wall is nearer than
-                // the far edge and no foot was read (a crease), there is
-                // none to take.
-                if !(d > band.escalate()) {
-                    return Err(unsettled(d));
-                }
-                feet = within(d * (1.0 + FAR_EDGE_REACH))?;
-            }
-            // The projection does not settle (a foot at the far edge of a
-            // fine band lies where its Newton step no longer shortens):
-            // the distance it last read is a wall point's, so the
-            // all-answers inversion is asked within it, and a foot it
-            // answers that the band leaves undecided is the entry as
-            // above. It is no foot's distance, so no refusal says the
-            // carrier is off the wall by it.
-            Err(e) => {
-                let reached = e.last_distance;
-                if !(reached > band.escalate()) {
-                    return Err(unsettled(reached));
-                }
-                feet = within(reached * (1.0 + FAR_EDGE_REACH))?;
-                let decided = |f: &geom::SurfaceProjection<T>| {
-                    crate::ssi::certify::off_wall::<T>(mid(f.distance), band).is_some()
-                };
-                if feet.is_empty() || feet.iter().any(decided) {
-                    return Err(unsettled(reached));
-                }
+    let feet = one_a_seam(read, wall, band, at, &found.feet);
+    match feet.as_slice() {
+        [] => {
+            // Nothing of the wall is within the band. The distance the
+            // refusal carries is the wall's nearest foot's, searched
+            // within the distance of the foot the seed grid reaches.
+            let reached = wall
+                .project(p)
+                .map(|foot| mid(foot.distance))
+                .map_err(|e| unsettled(e.last_distance))?;
+            let d = standoff(wall, p, reached, band);
+            match crate::ssi::certify::off_wall::<T>(d, band) {
+                Some(read) => Err(ImageRefusal::OffWall {
+                    t,
+                    read: Box::new(read),
+                    distance: d,
+                    all: vec![t],
+                }),
+                None => Err(unsettled(d)),
             }
         }
-    }
-    match feet.as_slice() {
-        [] => Err(unsettled(f64::NAN)),
         [one] => Ok(foot(one)),
         many => {
             let apart = many
@@ -1081,7 +1033,7 @@ where
             // One point of the wall read from neighbouring cells of a
             // wall too small for the chart to tell its feet apart: the
             // first stands.
-            Ok(foot(&many[0]))
+            Ok(foot(many[0]))
         }
     }
 }
@@ -1151,6 +1103,36 @@ where
             .max(proved),
         _ => proved,
     }
+}
+
+/// Whether the wall is within the band of the carrier at the unit
+/// fraction `at` somewhere other than at the path's foot `uv`, which is
+/// off the carrier past the band: the all-answers inversion reads a
+/// foot within the band's far edge that is another point of the wall,
+/// farther from the path's than the band's zero. The path is then lost
+/// to another sheet. Anywhere else the path's foot is the wall's as far
+/// as the inversion tells (it reads no foot within the far edge, or the
+/// path's own point, or leaves the stretch unsettled, as it does of a
+/// foot standing at the far edge itself), and the carrier is off the
+/// wall there by the path's reading, as limb 1 reads a foot.
+fn on_another_sheet<T>(
+    read: &Read<'_, T>,
+    wall: &NurbsSurface<T>,
+    band: Band,
+    at: f64,
+    uv: Point2<f64>,
+) -> bool
+where
+    T: Decide + Bounds + geom_core::CertifiedEnclosure,
+{
+    let own = wall.eval(T::from_computed(uv.x), T::from_computed(uv.y));
+    wall.invert_within(read.point(at), band.escalate())
+        .is_ok_and(|found| {
+            found
+                .feet
+                .iter()
+                .any(|f| mid((f.foot - own).norm()) > band.zero())
+        })
 }
 
 /// Whether no point of the wall is within the band of the carrier at
@@ -1354,14 +1336,19 @@ struct Stopped {
 /// once more by the all-answers inversion, which answers for every
 /// sheet and both sides of a seam:
 ///
-/// - no point of the wall within the band: the carrier is off the wall
-///   there ([`ImageRefusal::OffWall`]), at the nearest foot's distance
-///   ([`standoff`]);
-/// - a point within the band, and the path's foot pressed against a side
+/// - a point within the band that is not the path's own
+///   ([`on_another_sheet`]), and the path's foot pressed against a side
 ///   the wall closes across: the wall goes on past the seam and the
 ///   carrier with it ([`ImageRefusal::ClosedSide`]);
-/// - a point within the band anywhere else: the path lost a wall that is
-///   still under the carrier ([`ImageRefusal::Foot`]).
+/// - such a point anywhere else: the path lost a wall that is still
+///   under the carrier ([`ImageRefusal::Foot`]);
+/// - no such point: the carrier is off the wall there
+///   ([`ImageRefusal::OffWall`]), at the nearest foot's distance
+///   ([`standoff`]). That holds where the inversion reads no foot within
+///   the band, and where the path's foot stands at the band's far edge
+///   itself, which the inversion leaves unsettled: the path's reading of
+///   its own foot stands, as limb 1 reads one, so a caller that refines
+///   the carrier where it is off the wall is told where.
 fn stopped<T>(
     read: &Read<'_, T>,
     wall: &NurbsSurface<T>,
@@ -1381,7 +1368,7 @@ where
     match &stop.why {
         Stop::Unsettled(last_distance) => lost(*last_distance),
         Stop::Off(limb, uv, reached) => {
-            if !off_every_sheet(read, wall, band, stop.at) {
+            if on_another_sheet(read, wall, band, stop.at, *uv) {
                 return if across_seam(wall, *uv, band).is_some() {
                     ImageRefusal::ClosedSide { t }
                 } else {
