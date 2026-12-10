@@ -2972,7 +2972,7 @@ fn meeting_stations<T: Real>(
 struct LocalMemo {
     seen: BTreeMap<CellKey, Local>,
     /// Each plane face's part of a cell ([`parted_on_faces`]), read once.
-    parts: BTreeMap<CellKey, Option<Rc<[Point3<Interval>]>>>,
+    parts: BTreeMap<CellKey, Option<Rc<injective::PlanePart>>>,
 }
 
 /// A cell of one side's window: the side, the window's index on it, and
@@ -3008,7 +3008,7 @@ impl LocalMemo {
         w: &Window<'_, T>,
         c: Cell,
         band: Band,
-    ) -> Option<Rc<[Point3<Interval>]>> {
+    ) -> Option<Rc<injective::PlanePart>> {
         // Off a plane nothing is read, so nothing is kept.
         if !matches!(w.surface, Surface::Plane { .. }) {
             return None;
@@ -3018,7 +3018,7 @@ impl LocalMemo {
             return part.clone();
         }
         let local = self.get(side_b, index, w, c, band);
-        let part = injective::plane_part_corners(&piece_of(w, c, &local), band).map(Rc::from);
+        let part = injective::plane_part_corners(&piece_of(w, c, &local), band).map(Rc::new);
         self.parts.insert(key, part.clone());
         part
     }
@@ -5303,7 +5303,7 @@ fn parted_on_faces<T: Real>(
     if pa.is_none() && pb.is_none() {
         return false;
     }
-    let hull = |p: Option<Rc<[Point3<Interval>]>>, w: &Window<'_, T>, cell: Cell| {
+    let hull = |p: Option<Rc<injective::PlanePart>>, w: &Window<'_, T>, cell: Cell| {
         p.and_then(Hull::part)
             .unwrap_or_else(|| Hull::of(&w.surface, cell))
     };
@@ -5372,9 +5372,9 @@ enum Hull {
     /// Points whose convex hull holds what is read of the cell; never
     /// empty, since only [`Hull::net`] builds one.
     Net(Vec<Point3<Interval>>),
-    /// The corners of a plane face's part of the cell, shared with the
+    /// A plane face's part of the cell, piece by piece, shared with the
     /// walk's memo; never empty, since only [`Hull::part`] builds one.
-    Part(Rc<[Point3<Interval>]>),
+    Part(Rc<injective::PlanePart>),
     /// The carrier's point at the cell's centre, its two partials
     /// enclosed over the whole cell, and the cell's offset from the
     /// centre along each axis.
@@ -5395,10 +5395,10 @@ impl Hull {
         (!points.is_empty()).then_some(Self::Net(points))
     }
 
-    /// A face's part of a cell read off its `corners`; `None` where there
+    /// A face's part of a cell read off its pieces; `None` where there
     /// are none, a cell holding no point of its face.
-    fn part(corners: Rc<[Point3<Interval>]>) -> Option<Self> {
-        (!corners.is_empty()).then_some(Self::Part(corners))
+    fn part(pieces: Rc<injective::PlanePart>) -> Option<Self> {
+        (!pieces.is_empty()).then_some(Self::Part(pieces))
     }
 
     fn of(surface: &Surface<Interval>, c: Cell) -> Self {
@@ -5451,11 +5451,41 @@ impl Hull {
                 .map(|&p| at(p))
                 .reduce(geom_core::SpanLocate::enclosure_hull)
                 .unwrap_or_else(|| unreachable!("a net is never empty: Hull::net builds it")),
-            Self::Part(ref corners) => corners
-                .iter()
-                .map(|&p| at(p))
-                .reduce(geom_core::SpanLocate::enclosure_hull)
-                .unwrap_or_else(|| unreachable!("a part is never empty: Hull::part builds it")),
+            Self::Part(ref pieces) => {
+                use geom_core::interval::certification::Certification;
+                let hull = |q: &[Point3<Interval>; 4]| {
+                    q.iter()
+                        .map(|&p| at(p))
+                        .reduce(geom_core::SpanLocate::enclosure_hull)
+                        .unwrap_or_else(|| unreachable!("a quadrilateral has four corners"))
+                };
+                let whole = || {
+                    pieces
+                        .iter()
+                        .flatten()
+                        .map(hull)
+                        .reduce(geom_core::SpanLocate::enclosure_hull)
+                        .unwrap_or_else(|| {
+                            unreachable!("a part is never empty: Hull::part builds it")
+                        })
+                };
+                let met: Vec<Interval> = pieces
+                    .iter()
+                    .map(|quads| {
+                        quads
+                            .iter()
+                            .map(hull)
+                            .reduce(Certification::meet)
+                            .unwrap_or_else(|| unreachable!("a piece is read as a quadrilateral"))
+                    })
+                    .collect();
+                if met.iter().any(|m| Real::is_poison(*m)) {
+                    return whole();
+                }
+                met.into_iter()
+                    .reduce(geom_core::SpanLocate::enclosure_hull)
+                    .unwrap_or_else(|| unreachable!("a part is never empty: Hull::part builds it"))
+            }
             Self::Jet {
                 at: p,
                 du,
