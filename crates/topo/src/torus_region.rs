@@ -142,10 +142,11 @@ use crate::region::{
     circle_edge_hit, pieced_edge_hit, spline_edge_hit,
 };
 use crate::solid_contain::PointInSolidError;
+use crate::spiric_oval::SpiricOval;
 use crate::splitting::UncrossableCarrier;
 use crate::splitting::containment::ConicRows;
 use crate::splitting::pieced_arc::ArcRows;
-use crate::splitting::spiric_arc::{Oval, SpiricArc};
+use crate::splitting::spiric_arc::SpiricArc;
 
 /// The row a point's distance from the axis is read on.
 const FRAME_RADIUS: &str = "bool_torus_frame_radius";
@@ -378,15 +379,9 @@ impl<T: Decide> Region<T> for TorusFaceRegion<T> {
             geom::Curve3::Circle(..) => {
                 circle_edge_hit(&edge.carrier, edge.turn.as_ref(), BOUNDARY, p, band)
             }
-            geom::Curve3::Spiric {
-                frame,
-                ring,
-                offset,
-            } => {
-                let oval = Oval {
-                    frame,
-                    ring,
-                    offset,
+            geom::Curve3::Spiric { .. } => {
+                let Some(oval) = SpiricOval::of(&edge.carrier) else {
+                    unreachable!("a spiric carrier is an oval")
                 };
                 pieced_edge_hit(
                     &SpiricArc::new(oval, (edge.t0, edge.t1)),

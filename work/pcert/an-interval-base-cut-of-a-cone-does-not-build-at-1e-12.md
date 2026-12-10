@@ -74,3 +74,16 @@ the row is re-pinned so. Its mirrored leg is still unbuilt: the image's
 rows refuse the pcurve `Envelope` at `[0, 1.81e-12]`, band
 `{ zero: 1e-12, escalate: 1e-11 }` (hosted probe 48257689222 on main
 `345203dda5`). The base cuts' legs were not re-measured.
+
+## 2026-12-09 — every leg gathered; what builds at 1e-12 (PR 8806)
+
+PR 8806 replaces `twin_class` with `interval_read` and `moved_legs`:
+an unbuilt leg is a reading (`Unbuilt`) held to its pin like any other,
+and every leg is gathered before any is asserted. At 1e-12 (hosted
+probe 48483333803, PR 8806 on main `d4915d8739`), unbuilt: the
+near-flat cone on the grid in every pose; off the grid, beside the wrap
+and wrapped, turned (the move's finish) and mirrored (the rows'
+`Envelope`); wrapped, far out; the steep cut, mirrored. Every other leg
+builds: the upright cones' mirrored legs and both through-base cuts'
+legs (`a_cone_cut_out_through_its_base_holds_in_every_placement`) now
+build and read `Embedded`.

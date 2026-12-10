@@ -1078,3 +1078,34 @@ Banded the unbanded `register-equal-and-free-identity-are-answered-by-every-scal
 P3, cost M (a numeric scalar answering a symbolic question: library
 usability, no live wrong answer). It touches the same calls this unit
 adds, so it waits behind it.
+
+## 2026-12-10 — the tangency row closed on measurement; DECIDE handed back `ready`
+
+The lane stopped at Phase 1, which met two of its stop conditions (no PR,
+nothing built). On hosted probe at main 47fbdfc848:
+- The pad's `carrier_line_circle` is 16 symbolic / 16 numeric, identical
+  door open or shut.
+- The pad's whole-box ceiling (1.1137e3·ε, both ε) is bounded by
+  `arc_span`, then `within_band_constant` and `collinear_overlap`; never
+  by a tangency.
+- The pad has no arc-carrier fillet.
+- Three arc-carrier documents built for the purpose are bounded by
+  `carrier_matches_mapped_source` and `pcurve_envelope`.
+
+So `declared-tangency-needs-the-registered-identity-door` closes. Its
+residue is `arc-carrier-fillets-register-no-tangency` (P3, deferred
+under E6 as M10-8 applied it). Building it raises a data-flow choice,
+recorded on the row. Under E6 that choice is not Ev's to weigh until a
+consumer exists, so no designers were dispatched. The alternative,
+building the circle-side registration now on principle, is declined: it
+would buy no certificate on any measured document.
+
+Instrument note, not filed: `m10_9_pins_interval::measured_studies`'
+`certifies_at: 3.151e3` for the pad is the evaluate-replay instrument,
+not the whole-box drive's ceiling (1.1139e3·ε refuses). These are two
+instruments, not a contradiction.
+
+No P0/P1 row is dispatchable (the revolve carriers stay deferred), so
+the sitting ends here and the track is handed back `ready`.
+Probe branches `decide/declared-tangency-probe` and `-probe12` are
+deleted. `-probe-arc` is kept as the deferred row's instrument.
