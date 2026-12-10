@@ -132,4 +132,9 @@ the whole test 12.06 → 11.96 s. The new path costs under 0.1 s of the
 asks' 7.4 s: `signed_or_straddled` 75 ms over 9,624 calls (it is
 `sign_on`'s body, which took 78 ms before), `apart_or_straddled` 12 ms,
 `halving_across` 185 calls at under 0.1 ms; `first_order`, at 7.2 s,
-is the same before and after.
+is the same before and after. Two more pairs asked alone on separate
+runners read 2.2 → 2.9 s (48580663701, 48580650481) and 3.1 → 3.0 s:
+runner noise of that size. So the rod was asked eight times in one
+process, the axis on and off in turn (run 48582427440, a throwaway
+branch with a switch in `first_order`): 9.35 s on and 9.36 s off on
+average, 9.09–9.67 s across all eight. The change costs the rod nothing.
