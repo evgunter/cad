@@ -7,6 +7,7 @@ blocked_on: [tier-3-hands-a-coincident-tie-to-the-gate]
 opened: 2026-12-04
 priority: P1
 closed: 2026-12-10
+pr: 8844
 ---
 
 **Witness:** the slow row

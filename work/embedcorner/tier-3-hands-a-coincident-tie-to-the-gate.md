@@ -9,6 +9,7 @@ cost: M
 refs: [the-edge-edge-and-point-record-confirms-read-no-material-sides, 8222]
 branch: embedcorner/coincident-tie-to-gate
 closed: 2026-12-10
+pr: 8844
 ---
 
 
