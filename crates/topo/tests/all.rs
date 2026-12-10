@@ -93,6 +93,7 @@ mod a_face_inside_an_edges_wedge_refuses_at_tier_3_prime;
 mod a_figure_eight_hole_cut_through_its_pinch;
 #[path = "a_glued_class_is_read_whole.rs"]
 mod a_glued_class_is_read_whole;
+mod review_8924_probes;
 #[path = "a_keel_on_the_floor_subtracts_as_a_slit.rs"]
 mod a_keel_on_the_floor_subtracts_as_a_slit;
 #[path = "a_keel_wrapped_at_both_ends_splits_as_a_ring.rs"]

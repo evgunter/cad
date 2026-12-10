@@ -560,9 +560,12 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
                         curve.carrier().eval(curve.sample_param(i)),
                     );
                     size = size.max(residual.abs());
-                    worst.read_as("class_cell_on_record", cell, residual);
+                    if review_mutant() != "no_samples" {
+                        worst.read_as("class_cell_on_record", cell, residual);
+                    }
                 }
-                match T::edge_within_band(
+                if review_mutant() == "no_reader" {
+                } else { match T::edge_within_band(
                     &curve.carrier().value_view(),
                     (t0.without_tangent(), t1.without_tangent()),
                     &kept_value,
@@ -572,13 +575,14 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
                     Ok(geom_brep::BandReading::Off { margin }) => {
                         worst.note((cell, ClassReading::Definite(margin), size));
                     }
+                    Err(geom_brep::BandRefusal::Gap(_)) if review_mutant() == "gap_holds" => {}
                     Err(geom_brep::BandRefusal::Gap(diag)) => {
                         worst.note((cell, ClassReading::InBand(diag), size));
                     }
                     Err(geom_brep::BandRefusal::Limit(_)) => {
                         return unread(cell, ClassUnread::EdgeUnread);
                     }
-                }
+                } }
             }
             let Some((o, n, c)) = description else {
                 continue;
@@ -1117,3 +1121,12 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
 #[cfg(test)]
 #[path = "one_record_rows.rs"]
 mod rows;
+
+#[cfg(test)]
+#[path = "review_8924_unit_probes.rs"]
+mod review_8924_unit_probes;
+
+/// Review-only mutant switch (PR 8924 review). Not for merging.
+fn review_mutant() -> String {
+    std::env::var("REVIEW_8924_MUTANT").unwrap_or_default()
+}
