@@ -2,7 +2,8 @@
 id: section-sense-drops-a-zero-windings-margin
 kind: issue
 title: topo: section_sense refuses a zero winding with no margin, and conflates it with a carrier that has no winding
-status: open
+status: dispatched
+branch: hone/section-sense-zero-margin
 opened: 2026-09-30
 cost: E
 priority: P2
