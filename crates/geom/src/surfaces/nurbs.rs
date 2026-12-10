@@ -1937,11 +1937,12 @@ fn quotient_slopes(
     Some((hull_of(pu?)?, hull_of(pv?)?))
 }
 
-/// Two enclosures of one vector met coordinate by coordinate
-/// ([`Certification::meet`](geom_core::interval::certification::Certification::meet)).
+/// Two enclosures of one vector met coordinate by coordinate: `a`
+/// narrowed to `b`'s bounds ([`SpanLocate::clip_to`]), decorated as `a`
+/// is. `b` is certified and finite ([`quotient_slopes`]).
 fn meet_vec(a: Vec3<Interval>, b: Vec3<Interval>) -> Vec3<Interval> {
-    use geom_core::interval::certification::Certification as _;
-    Vec3::new(a.x.meet(b.x), a.y.meet(b.y), a.z.meet(b.z))
+    let meet = |a: Interval, b: Interval| a.clip_to(b.lo(), b.hi());
+    Vec3::new(meet(a.x, b.x), meet(a.y, b.y), meet(a.z, b.z))
 }
 
 /// The dehomogenized control points of `win`'s piece restricted to
