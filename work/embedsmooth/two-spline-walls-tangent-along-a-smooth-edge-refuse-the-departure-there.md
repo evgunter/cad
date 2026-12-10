@@ -43,3 +43,20 @@ The whole dome's question ends first at a quarter against itself at
 the pole: `CollapsedChart`, in 323 splits
 (`work/embed/a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate.md`).
 This row is the next stop once that self-pair is certified.
+
+## Also left by the collapsed-side fix (2026-12-10)
+
+Two readings PR 8893 did not take, kept here until a lane picks them up:
+- **The pole-only pairs at `Interval`.** The dome's two pairs that share
+  only the pole were measured holding at `f64` only, on a hosted probe.
+  Asking them at `Interval` would show whether the reading holds there
+  too.
+- **A spline face whose stored end stops short of its collapsed side.**
+  `reaching_its_singular_points` refuses such a face, `Structural` for
+  the whole face, and `ends_on_collapse` does not run its edges on. One
+  point of a net's iso answers for no other, so the strip between the
+  stored end and the side is not read off one point, as a sphere's
+  parallel is. Reading it needs the strip's image measured whole. No
+  fixture stops short: the dome's stored ends reach the bound.
+  `injective::presentation_rows::a_spline_face_short_of_its_collapsed_side_is_not_run_on`
+  pins the refusal.
