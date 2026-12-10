@@ -1,16 +1,69 @@
-//! PROBE (scratch): the dome of `fixtures/spline-pole/dome.step`.
+//! **A spline wall's pole is read where its bands meet**: the dome of
+//! `fixtures/spline-pole/dome.step`, a full revolution of a cubic profile
+//! that ends on the axis, stated as two rational B-spline half-bands
+//! meeting at the pole with no edge there. Import splits each half-band
+//! at its double knot, so the dome's wall is four spline quarters, each
+//! chart collapsing its `v`-high side to the pole, which tier 3 places at
+//! the pole vertex (check 6, a spline net's collapsed side).
+//!
+//! Each pair of quarters is asked the injectivity question on its own,
+//! as two scopes: the body's question ends at a quarter against itself
+//! at the pole first (`CollapsedChart`,
+//! `work/embed/a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate.md`),
+//! which hides what the pairs across faces read there.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::Tol;
+use std::collections::BTreeSet;
+
+use geom_core::{Band, Tol};
 use step_import::{ImportOptions, StepImport, import_step};
+use topo::clearance::{
+    BoundVerdict, Budgets, CertificateArm, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, EngineRefusal,
+    SharedCell, Side, Sweep, Which,
+};
+use topo::{Body, EdgeKey, FaceKey, LoopBoundary};
 
 fn fixture(path: &str) -> String {
     let p = format!("{}/tests/fixtures/{path}", env!("CARGO_MANIFEST_DIR"));
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("reading {p}: {e}"))
 }
 
+/// The edges a face's loops run along.
+fn edges_of(body: &Body<f64>, f: FaceKey) -> BTreeSet<EdgeKey> {
+    body.face(f)
+        .unwrap()
+        .loops()
+        .flat_map(|(l, _, _)| match body.get_loop(l).unwrap().boundary {
+            LoopBoundary::Empty { .. } => Vec::new(),
+            LoopBoundary::Cycle { first } => body
+                .loop_cycle(first)
+                .unwrap()
+                .into_iter()
+                .map(|he| body.get_half_edge(he).unwrap().edge)
+                .collect(),
+        })
+        .collect()
+}
+
+/// **Two quarters that share only the pole hold, and two that share an
+/// edge refuse typed at it, each within a few hundred cell pairs.** A
+/// cell holding the pole is near the pole on both quarters, and the pole
+/// is a whole side of each chart (`v` at the knot domain's top), so no
+/// split moves a cell off it. Read as a collapsed side of the chart
+/// (`topo::injective`'s `singular_ends`, a spline net's collapsed side),
+/// the pole is the presentation's zero and the pair parts by a plane
+/// through it; read as a loose vertex, every polar strip of one quarter
+/// splits against every one of the other until the pair budget runs out
+/// (measured at 65,536 pairs: every pair `Budget`, 37 s on each
+/// pole-only pair and 89-113 s on each edge-sharing one). Red if the
+/// departure arm reads a collapsed side on the analytic charts alone.
+///
+/// The quarters meeting along a meridian or a knot line meet tangent
+/// there, and refuse `Uncertified` on the departure arm at that edge
+/// (`work/embedsmooth/two-spline-walls-tangent-along-a-smooth-edge-refuse-the-departure-there.md`);
+/// that half turns with that row.
 #[test]
-fn probe_the_spline_dome() {
+fn a_spline_domes_quarters_part_at_their_pole() {
     let tol = Tol::witness();
     let imported = import_step(
         &fixture("spline-pole/dome.step"),
@@ -18,71 +71,68 @@ fn probe_the_spline_dome() {
         tol,
     )
     .unwrap_or_else(|e| panic!("the dome imports: {e_at}", e_at = e.render()));
-    let StepImport::Solid {
-        body,
-        normalizations,
-        ..
-    } = imported
-    else {
+    let StepImport::Solid { body, .. } = imported else {
         panic!("the dome is a solid");
     };
     let b = &*body;
-    eprintln!(
-        "census {:?} normalizations {:?}",
-        (b.faces().count(), b.edges().count(), b.vertices().count()),
-        normalizations.iter().map(|n| n.kind).collect::<Vec<_>>()
-    );
-    for (f, _) in b.faces() {
-        eprintln!("face {f:?}: {:?}", b.face_surface(f).map(|s| s.kind()));
-    }
     topo::validate_geometric(b, tol).unwrap_or_else(|e| panic!("tier 3: {e:?}"));
-    let faces: Vec<_> = b.faces().map(|(k, _)| k).collect();
-    let at_rest = topo::finish(topo::Built::of(b.clone()), tol)
-        .unwrap_or_else(|e| panic!("the dome finishes: {e:?}"));
-    let t = std::time::Instant::now();
-    let report = topo::clearance::embedded(
-        &at_rest.geometric(),
-        faces,
-        geom_core::Band::linear(tol).expect("a band"),
-        topo::clearance::Budgets {
-            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
-            max_cell_pairs: 65_536,
-        },
-    );
-    eprintln!("{:?} in {:?}", report, t.elapsed());
-    let geometric = at_rest.geometric();
-    let walls: Vec<_> = b
+    let walls: Vec<FaceKey> = b
         .faces()
         .map(|(k, _)| k)
         .filter(|&f| matches!(b.face_surface(f), Ok(geom::Surface::Nurbs(_))))
         .collect();
-    let window = |f, which| {
-        topo::clearance::Side::windows_of(&geometric, vec![f], which).expect("a wall has a window")
+    assert_eq!(walls.len(), 4, "the wall imports as four spline quarters");
+    let at_rest = topo::finish(topo::Built::of(b.clone()), tol)
+        .unwrap_or_else(|e| panic!("the dome finishes: {e:?}"));
+    let geometric = at_rest.geometric();
+    let window = |f, which| Side::windows_of(&geometric, vec![f], which).expect("a window");
+    let sweep = Sweep {
+        bound: ClearanceBound::StrictlyPositive,
+        band: Band::linear(tol).expect("a band"),
+        budgets: Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 4_096,
+        },
     };
+    let (mut pole_only, mut edge_sharing) = (0, 0);
     for (i, &x) in walls.iter().enumerate() {
         for &y in &walls[i + 1..] {
-            let sweep = topo::clearance::Sweep {
-                bound: topo::clearance::ClearanceBound::StrictlyPositive,
-                band: geom_core::Band::linear(tol).expect("a band"),
-                budgets: topo::clearance::Budgets {
-                    max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
-                    max_cell_pairs: 65_536,
-                },
-            };
-            let t = std::time::Instant::now();
             let r = sweep.run(
-                &window(x, topo::clearance::Which::First),
-                &window(y, topo::clearance::Which::Second),
+                &window(x, Which::First),
+                &window(y, Which::Second),
                 true,
                 |_| Err::<(), _>("no witness confirmed".to_owned()),
             );
-            eprintln!(
-                "{x:?} v {y:?}: {:?} {:?} in {:?}",
-                r.verdict,
-                r.receipt,
-                t.elapsed()
-            );
+            if edges_of(b, x).is_disjoint(&edges_of(b, y)) {
+                pole_only += 1;
+                assert!(
+                    matches!(r.verdict, BoundVerdict::Holds),
+                    "{x:?} and {y:?} share the pole alone and hold: {:?} {:?}",
+                    r.verdict,
+                    r.receipt
+                );
+            } else {
+                edge_sharing += 1;
+                assert!(
+                    matches!(
+                        r.verdict,
+                        BoundVerdict::Refused(EngineRefusal::Uncertified {
+                            shared: SharedCell::Edge(_),
+                            arm: CertificateArm::Departure,
+                            ..
+                        })
+                    ),
+                    "{x:?} and {y:?} share an edge and refuse typed at it, not at the budget: \
+                     {:?} {:?}",
+                    r.verdict,
+                    r.receipt
+                );
+            }
         }
     }
-    panic!("probe");
+    assert_eq!(
+        (pole_only, edge_sharing),
+        (2, 4),
+        "two opposite pairs, four sharing an edge"
+    );
 }
