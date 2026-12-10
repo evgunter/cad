@@ -7831,3 +7831,12 @@ Picked up the track (`status: active`). Fable's usage is out; Ev, in chat: run e
   - **Lane L** (`topo/op-lineage-class`): P1 `one-operation-compounds-its-acts-class-reads` together with P1 `the-n-ary-folds-build-or-refuse-turns-on-member-order`. Both touch nary.rs/ops.rs and one ruling covers them, as 8547's clause plus 8544's lineage sentence. Tier: DUAL, letter H, because it changes what every n-ary fold and Boolean output merge reads.
   - **Lane E** (`topo/band-edge-cert`): P1 `a-cell-the-class-reading-holds-at-the-band-edge-escalates-its-certificate`. Tier: single FULL review, because it decides where two instruments meet at the band edge, a correctness risk.
   - **Lane P** (`topo/merge-face-pair-door`): P1 `the-merge-reads-two-planes-beside-the-face-pair-door-…`. Tier: single FULL review, because it changes which verdict the merge's grouping reads.
+
+## 2026-12-10 — Lane L handed back: PR 8925 under dual review on Opus
+
+- **Lane L** opened [PR 8925](https://github.com/evgunter/cad/pull/8925), frozen for review at `6e8c7be50c`.
+  - The n-ary fold reads each class once across the members (`one_description_per_class`, `mint_across`), keeps the first-listed record that holds, and refuses with `NaryRefusal::Class` before any step otherwise. The Boolean glue no longer acts: the output merge reads each class once on the untouched result. `ClassOffer` is gone.
+  - Measured: n-ary builds alike in every member order of every scene; the stairs refuse alike in 24 of 24 orders.
+  - Its one red CI row is the fan-mev euler row, an inherited main red (`work/green/main-red-the-fan-mev-…`). It is selected because the diff touches euler.rs.
+  - Disclosed for review: the worn-outside census of `[topo.one-record.kept]` against "first-listed" in `[operations.operators]`. Filed P2 `a-second-act-in-one-operation-reads-the-firsts-output`.
+- **Review:** the protocol draw was 163 (FF), but both Fable reviewers hit the Fable limit on their first request (it resets 2026-12-14). Per Ev's standing instruction they were re-run on Opus, as an OO pair with unchanged briefs. The record is on `analysis/second-reviewer/topo-op-lineage-class`.
