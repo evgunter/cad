@@ -151,3 +151,23 @@ The lane's diagnosis is that `Clip::open` (PR 8275) and the cut compete for the 
 4. re-pin the regression.
 
 The brief is `sidecut-fork-brief.md`. Two Opus designers are on it, designer 2 adversarial. Everything else on 8898 is done: replace_face option 1 is in and green on `placed_m7_8_instance`, and the CI gates pass apart from the slow set.
+
+## 2026-12-10: the tangent seam (8900) to dual review; side-cut designer 1 in
+
+**PR 8900** (`embedsmooth/tangent-seam`, head `2e4e31eca9`) extends E7. Two parts:
+- `seam_parted` reads a tier-3 `Seam` edge at second order.
+- `cornered` reads a piece zeroed at a corner point, with the quadrant bound `L·(a²+b²)`.
+
+Verdicts on the branch:
+- The bracket is Embedded in every pose.
+- No s6 refusal remains across a seam. The s6 bodies now stop at concave creases, which the lane filed P0 on EMBEDCHART.
+- The holed plate's deepest visit drops from 37/38 to 14/17, so that row is set to `review`.
+
+The gate is green. A dual Opus review is running, with B adversarial. It also asks for a census check after main's 8893 re-pin.
+
+**Side-cut fork, designer 1.** Designer 1 proposes a fifth option: cut across a side only where the open side cannot read the corner. That is where the corner's line is not the cell's side, or where the side's edge at the vertex is a spline row; the predicate is shared with `side_through`. Measured at `82531a26d3`:
+- the C-prism is Embedded;
+- the box face is Embedded again;
+- the bar and the donut return to their main pins.
+
+Nothing regresses. Waiting on designer 2.
