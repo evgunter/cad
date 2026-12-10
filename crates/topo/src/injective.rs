@@ -18019,6 +18019,71 @@ pub(crate) fn monotone(
     )
 }
 
+/// MEASUREMENT ONLY (spring-pairs): [`monotone`]'s least eigenvalue's
+/// lower end read twice over the rectangle: off `rect_jet`'s enclosure
+/// (as `monotone` reads it), and off the hull of the point jets at a
+/// 9x9 grid of the rectangle (a near-tight enclosure, not a bound).
+/// Also each partial's enclosure width over its sampled width.
+pub(crate) fn monotone_probe(
+    surface: &Surface<Interval>,
+    u: (f64, f64),
+    v: (f64, f64),
+) -> Option<[f64; 4]> {
+    let (du, dv) = (u.1 - u.0, v.1 - v.0);
+    let centre = surface.point_jet(geom::mid_param(u.0, u.1), geom::mid_param(v.0, v.1));
+    let (a, b) = (vmid(centre.du) * du, vmid(centre.dv) * dv);
+    let (g11, g12, g22) = (a.dot(a), a.dot(b), b.dot(b));
+    let det = g11 * g22 - g12.powi(2);
+    if !(det.is_finite() && det > 0.0) {
+        return None;
+    }
+    let sd = det.sqrt();
+    let k = (g11 + g22 + 2.0 * sd).sqrt();
+    let (r11, r12, r22) = ((g11 + sd) / k, g12 / k, (g22 + sd) / k);
+    let rdet = r11 * r22 - r12.powi(2);
+    let (i11, i12, i22) = (r22 / rdet, -r12 / rdet, r11 / rdet);
+    let l1 = lift(a * i11 + b * i12);
+    let l2 = lift(a * i12 + b * i22);
+    let least = |ju: Vec3<Interval>, jv: Vec3<Interval>| {
+        let (su, sv) = (ju * at(du), jv * at(dv));
+        let (m11, m12, m21, m22) = (l1.dot(su), l1.dot(sv), l2.dot(su), l2.dot(sv));
+        let half = at(0.5);
+        let p12 = (m12 + m21) * half;
+        ((m11 + m22) * half - (((m11 - m22) * half).powi(2) + p12.powi(2)).sqrt()).lo()
+    };
+    let (ju, jv, _) = rect_jet(surface, u, v);
+    let hullv = |a: Vec3<Interval>, b: Vec3<Interval>| {
+        let h = |x: Interval, y: Interval| {
+            Interval::from_bounds(x.lo().min(y.lo()), x.hi().max(y.hi()))
+        };
+        Vec3::new(h(a.x, b.x), h(a.y, b.y), h(a.z, b.z))
+    };
+    let mut sampled: Option<(Vec3<Interval>, Vec3<Interval>)> = None;
+    for i in 0..9 {
+        for j in 0..9 {
+            let pu = u.0 + du * f64::from(i) / 8.0;
+            let pv = v.0 + dv * f64::from(j) / 8.0;
+            let jet = surface.point_jet(pu.min(u.1), pv.min(v.1));
+            sampled = Some(match sampled {
+                None => (jet.du, jet.dv),
+                Some((x, y)) => (hullv(x, jet.du), hullv(y, jet.dv)),
+            });
+        }
+    }
+    let (su, sv) = sampled?;
+    let wid = |e: Vec3<Interval>| {
+        (e.x.hi() - e.x.lo())
+            .max(e.y.hi() - e.y.lo())
+            .max(e.z.hi() - e.z.lo())
+    };
+    Some([
+        least(ju, jv),
+        least(su, sv),
+        wid(ju) / wid(su),
+        wid(jv) / wid(sv),
+    ])
+}
+
 /// **One face's sign against a separator at a stated extent**, as the
 /// carrier arm reads a face alone: its side, where it is clear of the
 /// separator or its own sine, levered at `extent`, parts by more than

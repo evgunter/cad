@@ -2640,6 +2640,15 @@ where
                         (pair.a.u.0.min(pair.b.u.0), pair.a.u.1.max(pair.b.u.1)),
                         (pair.a.v.0.min(pair.b.v.0), pair.a.v.1.max(pair.b.v.1)),
                     );
+                    if crate::gate_measure::active() {
+                        if let Some([li, ls, ru, rv]) =
+                            injective::monotone_probe(&x.surface, hull.0, hull.1)
+                        {
+                            crate::gate_measure::note(&format!(
+                                "mono least={li:.3e} sampled={ls:.3e} wu={ru:.2} wv={rv:.2}"
+                            ));
+                        }
+                    }
                     if injective::monotone(&x.surface, hull.0, hull.1, band) {
                         Outcome::Certified { corner: false }
                     } else {
