@@ -136,3 +136,18 @@ The P2 `a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading` goes 
 3. For a spline reflex corner, stop and report it as a fork.
 
 Process note: twice today a main merge into this branch was committed with conflict markers in a row. Each time I fixed it forward with main's version. From now on, lint gates the commit, run with no pipe.
+
+## 2026-12-10: the C-prism's side cut against the open side, to designers
+
+PR 8898 (`embedsmooth/iso-mint`, head `82531a26d3`) is red on the slow set, through `corner_cut`'s cut across a cell's side. Vertex 13 of the C-prism needs that cut. The cut moves three rows in `a_reflex_corner_on_a_cells_side.rs`:
+- the box face at Interval goes from Embedded to a `Departure` refusal, a regression;
+- the bar mirrored at f64 goes from Refused to Embedded;
+- the donut mirrored at f64 goes from Refused to Embedded, and is re-pinned.
+
+The lane's diagnosis is that `Clip::open` (PR 8275) and the cut compete for the same cells. The fork has four options:
+1. prefer the open side, and cut only on `Local`;
+2. an open-side zero at a corner on a spline row, with the side cut dropped;
+3. an f64 gate;
+4. re-pin the regression.
+
+The brief is `sidecut-fork-brief.md`. Two Opus designers are on it, designer 2 adversarial. Everything else on 8898 is done: replace_face option 1 is in and green on `placed_m7_8_instance`, and the CI gates pass apart from the slow set.
