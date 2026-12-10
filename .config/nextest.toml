@@ -23,6 +23,8 @@
 
 [profile.ci]
 fail-fast = false
+# MEASUREMENT ONLY (budget-remeasure): a per-test cap.
+slow-timeout = { period = "60s", terminate-after = 6 }
 # A failing test's output is printed again at the end of the run, and its
 # name, panic and seed land in junit.xml, which scripts/nextest-failures.py
 # turns into annotations and a step summary: a session reads the job log only
