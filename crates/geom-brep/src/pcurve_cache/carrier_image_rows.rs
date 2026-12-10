@@ -1241,7 +1241,9 @@ fn two_sheets_within_the_band_are_an_ambiguous_branch() {
 /// from where it lands, the image breaks there, and the carrier is
 /// within the band of the image. Past the far edge it is off the wall
 /// where it leaves the band, by a distance between the band's far edge
-/// and its overrun.
+/// and its overrun. The mint certifies the image where the overrun is
+/// inside the band's zero and is undecided where it is between the zero
+/// and the far edge.
 ///
 /// Red against: a path with no break where it lands on a side (an
 /// overrun of half the band's zero to nine of them misses past the
@@ -1286,6 +1288,30 @@ fn a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band() {
                  within the band of it: {gap:e} m off, ending at u = {}",
                 end.x
             );
+            // The image is not the certificate. The mint certifies the
+            // overrun inside the band's zero and refuses, undecided, the
+            // one between the zero and the far edge, as it did before
+            // the image held such a carrier: the band reads the
+            // carrier's end as neither on the wall nor off it.
+            let minted = mint::<f64>(FittedLane::certified(), &line, span, &wall).certified;
+            let undecided = minted
+                .as_ref()
+                .is_err_and(|e| format!("{e:?}").contains("Indeterminate"));
+            assert!(
+                if over > zero {
+                    undecided
+                } else {
+                    minted.is_ok() || undecided
+                },
+                "{name}, {over:e} m past the side: the mint certifies inside the zero and \
+                 is undecided past it: {minted:?}"
+            );
+            if over < zero && band().zero() == geom_core::tolerance::DEFAULT_EPS {
+                assert!(
+                    minted.is_ok(),
+                    "{name}, {over:e} m past the side: {minted:?}"
+                );
+            }
         }
         for over in [1.1 * far, 2.0 * far, 100.0 * far] {
             let span = (0.0, reach + over / across);
