@@ -3700,7 +3700,12 @@ fn present<'a: 'h, 'h>(
 /// **The corners of a plane face's part of a cell**, the whole part: the
 /// images of the corners of the rectangles presenting it with nothing
 /// held out for a shared cell ([`present_plane`] with no near edge or
-/// vertex). It depends on the one cell alone, so it may be read against
+/// vertex), each cut to the face's side of a curve it is read across
+/// ([`face_side_of`]). A cell whose one boundary feature is a curved edge
+/// is read by that curve alone with the curve as its zero
+/// ([`present_curved`]), the reading that names the face's side of it;
+/// what the zero is shared with is not read. It depends on the one cell
+/// alone, so it may be read against
 /// any other, sharing something with it or not. Each rectangle's image
 /// holds the face's points in its piece, and a plane's chart is affine,
 /// so that image is the parallelogram its four corners span: every
@@ -3715,21 +3720,66 @@ pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<Vec<Po
     if !bounded || !matches!(piece.surface, Surface::Plane { .. }) {
         return None;
     }
-    let read = present_plane(piece, &[], &[], band).ok()?;
+    let read = match (
+        piece.local.edges.as_slice(),
+        piece.local.vertices.is_empty(),
+    ) {
+        (&[e], true) if curved_wall(piece.surface, piece.boundary, e) => {
+            present_curved(piece, e, None, &[e], &[], band)
+        }
+        _ => present_plane(piece, &[], &[], band),
+    }
+    .ok()?;
     Some(
         read.pieces()
-            .iter()
+            .into_iter()
             .flat_map(|p| {
-                [
-                    (p.x.0, p.y.0),
-                    (p.x.1, p.y.0),
-                    (p.x.0, p.y.1),
-                    (p.x.1, p.y.1),
-                ]
-                .map(|(x, y)| p.image((x, x), (y, y)))
+                face_side_of(p, (piece.u, piece.v))
+                    .into_iter()
+                    .flat_map(|(x, y)| {
+                        [(x.0, y.0), (x.1, y.0), (x.0, y.1), (x.1, y.1)]
+                            .map(|(a, b)| p.image((a, a), (b, b)))
+                    })
             })
             .collect(),
     )
+}
+
+/// **What of a presented rectangle holds the face's part of `cell`**:
+/// the rectangle, but for a curve read alone ([`present_curved`]: no
+/// vertex, no run on, not through a corner), whose zero names the face's
+/// side. There each column holds one point of the curve, inside the
+/// curve's reach over the columns ([`sliced`], as [`graph_read`] reads
+/// it), and a point of the cell across it in its column is off the face
+/// (step 3 of [`present_curved`]'s argument). So the part lies in the
+/// columns times the cell's rows on the face's side of that reach.
+/// `None` where those rows are empty: the cell lies wholly across the
+/// curve.
+fn face_side_of(
+    p: &Presented<'_>,
+    cell: ((f64, f64), (f64, f64)),
+) -> Option<((f64, f64), (f64, f64))> {
+    let whole = Some((p.x, p.y));
+    let Zero::Curve(side, c) = &p.zero else {
+        return whole;
+    };
+    if c.past.is_some() || c.run.is_some() || p.corner || !matches!(p.map, Map::Chart) {
+        return whole;
+    }
+    let axis = side.axis();
+    let Some(g) = sliced(c.form.chart(), axis, c.t).filter(|g| Real::is_bounded(*g)) else {
+        return whole;
+    };
+    let (lo, hi) = axis.of(cell);
+    let rows = if *side == Side::of(axis, true) {
+        (lo.max(g.lo()), hi)
+    } else {
+        (lo, hi.min(g.hi()))
+    };
+    (rows.0 <= rows.1).then_some(match axis {
+        Axis::U => (rows, p.y),
+        Axis::V => (p.x, rows),
+    })
 }
 
 /// **Whether a presentation has a side read by its chart curve's
@@ -14732,7 +14782,13 @@ const REACH: u32 = 8;
 /// **A chart curve's reach on `axis` over the parameters between `a` and
 /// `b`**, in either order: the hull of its [`REACH`] slices' enclosures.
 fn sliced(chart: &ChartCurve, axis: Axis, (a, b): (f64, f64)) -> Option<Interval> {
-    let slice = |j: u32| a + (b - a) * f64::from(j) / f64::from(REACH);
+    let slice = |j: u32| {
+        if j == REACH {
+            b
+        } else {
+            a + (b - a) * f64::from(j) / f64::from(REACH)
+        }
+    };
     (0..REACH)
         .map(|j| {
             let (s, e) = (slice(j), slice(j + 1));
@@ -27080,6 +27136,96 @@ mod presentation_rows {
         assert_eq!(side(true, true), Some(Side::XHi), "inside the circle");
         assert_eq!(side(false, true), Some(Side::XLo), "the rim run backward");
         assert_eq!(side(true, false), Some(Side::XLo), "the sense flipped");
+    }
+
+    /// **A plane face's part of a cell beside its curved rim stops at the
+    /// curve** ([`plane_part_corners`]). The [`disk`] of radius `0.7`,
+    /// the face inside it, in a cell across the rim on each of its four
+    /// sides: at the top and bottom the curve is a graph over `u` and the
+    /// part is cut on `v`, the face below the curve at the top and above
+    /// it at the bottom; at `±x` it is a graph over `v` and the part is cut
+    /// on `u`. Each part stays on the face's side of the curve's extreme
+    /// over the cell's columns, and holds the face's points a hair inside
+    /// the curve at 21 columns and the cell's far side: a cut at the wrong
+    /// end of the curve's reach drops those points. A cell wholly outside
+    /// the rim, the rim in its ball, reads an empty part. Red if the part
+    /// is the presentation's whole rectangle, or cut on the wrong side or
+    /// at the wrong end of the curve's reach.
+    #[test]
+    fn a_plane_part_beside_a_curved_rim_stops_at_the_curve() {
+        let s = floor();
+        let r: f64 = 0.7;
+        let b = disk(r, Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)), true, true);
+        let part = |u: (f64, f64), v: (f64, f64)| {
+            let local = Local::of(&b, chart_ball(&s, u, v), band());
+            assert_eq!(local.edges, vec![0], "the rim is in reach of {u:?} × {v:?}");
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u,
+                v,
+                local: &local,
+                ball: chart_ball(&s, u, v),
+            };
+            plane_part_corners(&piece, band())
+        };
+        // The rim's row over a column, `rows_on_v` saying which axis is
+        // the row, `sign` which half of the circle.
+        let rim = |a: f64, sign: f64| sign * (r * r - a * a).sqrt();
+        for (what, u, v, rows_on_v, sign, above) in [
+            ("top", (0.1, 0.11), (0.68, 0.7), true, 1.0, false),
+            ("bottom", (0.1, 0.11), (-0.7, -0.68), true, -1.0, true),
+            ("+x", (0.68, 0.705), (0.1, 0.11), false, 1.0, false),
+            ("-x", (-0.705, -0.68), (0.1, 0.11), false, -1.0, true),
+        ] {
+            let got = part(u, v).unwrap_or_else(|| panic!("{what}: the cell is read"));
+            assert!(!got.is_empty(), "{what}: the face has points in the cell");
+            let (cols, rows) = if rows_on_v { (u, v) } else { (v, u) };
+            let row = |p: &Point3<Interval>| if rows_on_v { p.y } else { p.x };
+            let col = |p: &Point3<Interval>| if rows_on_v { p.x } else { p.y };
+            let span = |f: &dyn Fn(&Point3<Interval>) -> Interval| {
+                got.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| {
+                    (lo.min(f(p).lo()), hi.max(f(p).hi()))
+                })
+            };
+            let ((clo, chi), (rlo, rhi)) = (span(&col), span(&row));
+            let (g0, g1) = (rim(cols.0, sign), rim(cols.1, sign));
+            if above {
+                assert!(
+                    rlo >= g0.min(g1) - 1e-4,
+                    "{what}: the part starts at the rim, not the cell's {}: {rlo}",
+                    rows.0
+                );
+            } else {
+                assert!(
+                    rhi <= g0.max(g1) + 1e-4,
+                    "{what}: the part stops at the rim, not the cell's {}: {rhi}",
+                    rows.1
+                );
+            }
+            for i in 0..=20 {
+                let a = cols.0 + (cols.1 - cols.0) * f64::from(i) / 20.0;
+                let (near, far) = if above {
+                    (rim(a, sign) + 1e-9, rows.1)
+                } else {
+                    (rim(a, sign) - 1e-9, rows.0)
+                };
+                for h in [near, far] {
+                    assert!(
+                        clo <= a && a <= chi && rlo <= h && h <= rhi,
+                        "{what}: the face's point at column {a}, row {h}, lies in the part's \
+                         {clo}..{chi} × {rlo}..{rhi}"
+                    );
+                }
+            }
+        }
+        let outside = part((-0.005, 0.005), (0.7015, 0.7115)).expect("the cell is read");
+        assert!(
+            outside.is_empty(),
+            "a cell wholly outside the rim holds no part: {outside:?}"
+        );
     }
 
     /// **A rim folded on itself is a cusp; across it, an annulus
@@ -42837,6 +42983,43 @@ mod presentation_rows {
         assert!(
             !matches!(r, Read::Of(..)),
             "a cell whose face has points on both sides of the run is presented by one side: {r:?}"
+        );
+    }
+
+    /// **A curve read on through a vertex in its columns bounds no part**
+    /// ([`face_side_of`]): in [`bulb`]'s cell `(0.9, 1.04) × (−0.1, 0.1)`
+    /// the upper arc ends at the vertex `(1, 0)` inside the columns and the
+    /// small circle runs on from it, so the curve's reach over the columns
+    /// is not the face's side there and the rectangle is kept whole. Red if
+    /// a curve read past a vertex or run on is cut.
+    #[test]
+    fn a_curve_read_on_through_a_vertex_cuts_no_part() {
+        let s = floor();
+        let b = bulb(core::f64::consts::PI);
+        let (u, v) = ((0.9, 1.04), (-0.1, 0.1));
+        let ball = chart_ball(&s, u, v);
+        let local = Local::of(&b, ball, band());
+        let piece = Piece {
+            face: face(1),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u,
+            v,
+            local: &local,
+            ball,
+        };
+        let Ok(Presentation::Of(q)) = present_plane(&piece, &[0], &[], band()) else {
+            panic!("the cell is presented by one run");
+        };
+        assert!(
+            matches!(&q.zero, Zero::Curve(_, c) if c.past.is_some() && c.run.is_some()),
+            "the curve is read past the vertex and on along the next edge"
+        );
+        assert_eq!(
+            face_side_of(&q, (u, v)),
+            Some((q.x, q.y)),
+            "a curve read on through a vertex keeps the whole rectangle"
         );
     }
 

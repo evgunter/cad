@@ -140,6 +140,36 @@ Traced in run 48540071534:
 
 Whether tier 3 classes these shared edges `Seam` was not read.
 
+## Measured at the gate's ask (2026-12-10, EMBEDWALK lane junction-trace)
+
+This is `embedwalk/junction-trace-probe`, MEASUREMENT ONLY: main
+`2ec87308a4` with the gate's ask logged and passed. Each refusing
+ask's near-path pairs are logged at the floor, with the exit
+`injective::first_order` took, both presentations, tier 3's class of
+the shared edge, and the ties at the near vertices. Hosted probe runs
+48578821480 and 48581642102 (`sweep`, default ε).
+
+Two `sweep` tests have this row's shape: a plane and a cylinder sharing
+a ruling that tier 3 classes `Seam`. These are the box face `y = 1`
+and the wall of a fillet's arc tangent to it, where the arc meets `A`'s
+straight side. Every refused pair is presented on both sides. The
+carrier arm is not tried (`creased` is false across a `Seam`), and the
+pair takes the final `Split { Departure }` at every depth, refusing at
+40. Each refusing cell holds the ruling's end vertex, where tier 3 also
+keeps a tie between the cylinder's arc and the plane's line (e.g.
+`14v1: [28v1, 27v3]`):
+
+- `a_box_along_a_fillets_line_arc_junction::a_box_along_the_junction_at_rest`:
+  14 of its 36 refusing asks: `6v1`/`9v1`, `4v1`/`9v1`, `2v3`/`5v1`
+  (two each) and `4v1`/`5v1`, `5v1`/`6v1` (four each).
+- `…::a_box_along_an_inflection_ruling`: 20 asks at a `Seam` ruling,
+  both poses: `8v3`/`12v3`, `3v3`/`5v1`, `2v3`/`5v1`, `6v3`/`7v5`,
+  `1v3`/`6v1` (four each).
+
+Whether the cells along the ruling away from its end would certify was
+not read. The walk stops at its first refusal, and every one logged is
+at the end vertex.
+
 ## 2026-12-10: read at second order (EMBEDSMOOTH lane tangent-seam)
 
 **The trace.** On the first witness the cylinder's cell beside its
@@ -178,13 +208,17 @@ polarization, so a corner holding the ruling's line never parts.
 
 **Verdicts, before → after.**
 
-| witness | before | after |
-|---|---|---|
-| bracket as built (release) | Embedded, 3.35 s | Embedded, 1.15 s |
-| bracket turned | `Budget(Pairs)` 4v1 × 31v1, 7.4 s | Embedded, 3.7 s |
-| bracket mirrored | `Budget(Pairs)` 4v1 × 31v1 | Embedded, 3.8 s |
-| bracket a hundred units off | Embedded | Embedded, 1.16 s |
-| s6_d/s6_e embedding probe (30 readings) | 14 refuse across a `Seam`, one at the depth floor | none refuses across a `Seam` |
+"Before" is main twice: `47fbdfc848`, where the lane started, and
+`208b70aec4`, past main's centred linear rate (`rates_on`), whose pin
+the bracket row carried until this branch.
+
+| witness | before, `47fbdfc848` | before, `208b70aec4` (main's pin) | after |
+|---|---|---|---|
+| bracket as built (release) | Embedded, 3.35 s | Embedded | Embedded, 1.15 s |
+| bracket turned | `Budget(Pairs)` 4v1 × 31v1, 7.4 s | `Uncertified Departure` cylinder × plane across an edge | Embedded, 3.7 s |
+| bracket mirrored | `Budget(Pairs)` 4v1 × 31v1 | `Budget(Pairs)` 4v1 × 25v1 | Embedded, 3.8 s |
+| bracket a hundred units off | Embedded | Embedded | Embedded, 1.16 s |
+| s6_d/s6_e embedding probe (30 readings) | 14 refuse across a `Seam`, one at the depth floor | not read | none refuses across a `Seam` |
 
 The s6_d/s6_e readings do not yet go Embedded: each now refuses
 further on, across a `Crease(Concave)` between the cylinder and a
