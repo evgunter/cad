@@ -2,10 +2,11 @@
 id: main-reds-ring-clearance-counts-and-ray-wall-bore-under-all-features
 kind: issue
 title: main is red under --all-features on r1_ring_clearance counts and the ray-wall bore twin
-status: open
+status: dispatched
 priority: P2
 cost: M
 opened: 2026-12-09
+branch: green/main-reds-12-10
 ---
 
 
