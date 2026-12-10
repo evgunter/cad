@@ -1207,3 +1207,8 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
   - Residue: for the as-extruded square mouth and foot, the rod's seam lies in the cap, so it is the trace germ. Filed P1, design: `a-seam-along-the-partners-trace-at-a-node-is-unbuilt`.
   - First review dispatched on that frozen head (sequential tier). The draw is committed on `analysis/second-reviewer/tang-pinch-u2e-seam`.
 - 2026-12-10 — The seam-along-trace fork (`a-seam-along-the-partners-trace-at-a-node-is-unbuilt`, P1, design): designers were dispatched per DESIGN-FORK-PROTOCOL. The draw is committed on `analysis/design-fork/tang-seam-along-trace-2026-12-10`: two designers, labels A and B. Both were given the same problem statement, with no candidate answers.
+- 2026-12-10 — U2e, PR 8839, review 1 (head 4a4f0dc55): NOT-MERGEABLE-AS-IS, one DEMONSTRATED MAJOR.
+  - `LineSides` is keyed without the edge, so two seam pieces at one vertex, or a glued ring, read the wrong side. 36 cells of two composite rods abort where main refused them typed.
+  - Arms 1 and 2 otherwise held on about 2,600 cells per ε.
+  - Fix pass dispatched: key the record by the exact edge, and refuse typed when no line matches; pin the trace rule; pin the near-node kinds; give the residue its own name (`SeamAlongTrace`); measure the recording cost.
+  - A second review follows the fix pass (sequential tier, the drawn arm).
