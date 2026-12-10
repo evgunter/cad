@@ -1445,13 +1445,10 @@ fn beside_a_bisector_plane_a_finite_derivative_is_a_units() {
                             let a = ctr - sd + nrm * off;
                             let q = (m(a), m(a + sd * (1.0 + f1)));
                             let d = (r.v(), r.v());
-                            match differentiate(&mut t, &c.name, &l, q, d, b) {
-                                Some(g) if g.is_finite() => {
-                                    if g.abs() > 4.0 {
-                                        big.push(format!("{} turn {k} off {off:e}: {g:e}", c.name));
-                                    }
-                                }
-                                _ => {}
+                            if let Some(g) = differentiate(&mut t, &c.name, &l, q, d, b)
+                                && g.abs() > 4.0
+                            {
+                                big.push(format!("{} turn {k} off {off:e}: {g:e}", c.name));
                             }
                         }
                     }
