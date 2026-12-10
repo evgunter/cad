@@ -256,7 +256,7 @@ fn witness(class: C, tol: Tol) -> K {
                 BlendKind::Chamfer
             },
             error: sweep::blend::BlendError::Size {
-                refusal: geom_core::SizeRefusal::NaN,
+                refusal: sweep::blend::BlendSizeRefusal::Size(geom_core::SizeRefusal::NaN),
             },
             site: Box::default(),
         },

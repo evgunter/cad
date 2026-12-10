@@ -53,23 +53,26 @@ pub fn spin(b: &Body<f64>, axis: Vec3<f64>, angle: f64) -> Body<f64> {
 }
 
 /// **The re-pose**: a rotation about `(1,2,3)` by 0.7 rad followed by a
-/// translation off every axis plane. Nothing about the configuration
-/// changes — the same two solids, the same contacts — so every row's
-/// re-posed twin must answer exactly what its direct copy answers.
+/// translation off every axis plane ([`repose_map`]). Nothing about the
+/// configuration changes — the same two solids, the same contacts — so
+/// every row's re-posed twin must answer exactly what its direct copy
+/// answers.
 pub fn repose(b: &Body<f64>) -> Body<f64> {
+    topo::transform_rigid(
+        b,
+        &geom_core::test_support::rigid(&repose_map(), Tol::witness()),
+    )
+    .unwrap()
+}
+
+/// The map [`repose`] moves a body by.
+pub fn repose_map() -> Affine3<f64> {
     let r = Affine3::rotation_about_axis(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(1.0, 2.0, 3.0).normalize(),
         0.7,
     );
-    topo::transform_rigid(
-        b,
-        &geom_core::test_support::rigid(
-            &Affine3::from_parts(r.linear, r.translation + Vec3::new(0.3, -0.45, 0.6)),
-            Tol::witness(),
-        ),
-    )
-    .unwrap()
+    Affine3::from_parts(r.linear, r.translation + Vec3::new(0.3, -0.45, 0.6))
 }
 
 /// The classic Steinmetz pair: equal radii, perpendicular intersecting

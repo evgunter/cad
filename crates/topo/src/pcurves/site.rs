@@ -14,7 +14,7 @@ use super::{
     stored_edge, stored_reach, stored_rows, walk_cycle,
 };
 use crate::SurfaceSlot;
-use crate::body::Body;
+use crate::body::{Body, CYCLES_ARE_CLAIMANTS};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopKey};
 use crate::joint::{JointElement, Winding};
 use crate::props::AtRestPolicy;
@@ -404,7 +404,13 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
             let at = cycle
                 .iter()
                 .position(|&he| he == half_edge)
-                .unwrap_or_else(|| unreachable!("{half_edge:?} is a member of its own loop"));
+                .unwrap_or_else(|| {
+                    unreachable!(
+                        "{half_edge:?} claims loop {:?} and the loop's cycle walk never reaches \
+                         it: {CYCLES_ARE_CLAIMANTS}",
+                        record.parent_loop
+                    )
+                });
             (2..n).map(|k| body.joint(cycle[(at + k) % n])).collect()
         };
         let mut elements: Vec<Result<Option<JointElement>, PinMiss>> = made

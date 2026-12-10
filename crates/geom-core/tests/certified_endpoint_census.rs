@@ -808,7 +808,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/clearance.rs",
-        71,
+        65,
         20,
         "the 20 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
          joins and winding (8) and `extent_of` (6: the hull's 2, each end asked, and a joint's \
@@ -817,11 +817,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          intersect two rows' readings of one joint's coordinate, values `certified_lift` \
          crossed, for `extent_of`, whose hull asks each end; `split_axis`'s 4 and the \
          `coincidence` and \
-         `meeting_stations` seeds (2 and 4) are selections; `corner_or_map`'s 6 choose \
-         between two readings of one vertex, both values `certified_lift` crossed, by whether \
-         they overlap within a rounding, and the end chosen becomes the use's image, which \
-         deciding code reads: either is certified, and that the corner stands for the map's \
-         end rests on the joint concession, as its doc states; `min_separation`'s admission (2), \
+         `meeting_stations` seeds (2 and 4) are selections; `min_separation`'s admission (2), \
          `pair`'s (2), `witness`'s (2) and `overflow`'s (1) read a separation `poisoned` has \
          passed; `window_of`'s windows (6) and `row_at_interval`'s span (2, outward) read values `certified_lift` crossed, which refuses the face unless every crossing \
          certifies, and `window_of`'s two support ends (2) read the boundary's cover, which \
@@ -836,7 +832,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        335,
+        341,
         117,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
@@ -867,8 +863,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          (2) PARAMETER READS: an edge's lifted span (`clearance`'s `boundary_of` admits a face \
          only where every lifted value certifies), pieces cut from it, or a parameter formed \
          by sums and an exact `±1` product (`Wall::at_v`): `wall_paths`, `present_wall`, \
-         `monotone_run`, `ChartCurve::reduced`, `wedge_advances`, and an arc's outer ends \
-         (`graph_pieces`, `present_curved_as`). \
+         `monotone_run`, `ChartCurve::reduced`, `wedge_advances`, an arc's outer ends \
+         (`graph_pieces`, `present_curved_as`, `lens_leaves` (2), `lens_graph` (2)), and a \
+         lens's two runs (`lens_runs` (2)), each from the span's end to its last piece's far \
+         end. \
          (3) A CHART ROW'S IMAGE OR RATE: `ChartCurve::at` and `rate` read a box `bounds` \
          refused as the whole line, which no strict read passes (`present_walls`' far ends, \
          `runs`, `Ends::before`); its one reader that would admit on it, a lean, asks. The \
