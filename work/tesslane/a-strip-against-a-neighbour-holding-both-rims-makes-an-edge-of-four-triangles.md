@@ -95,4 +95,4 @@ By `work/tesslane/the-mesh-cures-a-side-two-faces-can-both-make-three-ways.md` (
 
 ## 2026-12-10 — the floor now covers line edges too (TESSLIE, `tesslie/tie-ids`)
 
-When this closed, `chords::coincident_end_floors` exempted two straight edges between one vertex pair, which kept chording to one segment of four triangles (`work/tesslie/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`); the sentence above held for the bore's curved seam pair it cites, not for every carrier. `tesslie/tie-ids` drops the exemption, so it now holds as written.
+When this closed, `chords::coincident_end_floors` exempted two straight edges between one vertex pair, which kept chording to one segment of four triangles (`work/tesslie/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`); the sentence above held for the pair it cites, the torus face's seam curved and raised, not where both edges are lines. `tesslie/tie-ids` drops the exemption, so it now holds as written.
