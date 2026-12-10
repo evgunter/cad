@@ -430,3 +430,27 @@ one class, a liveness question rather than soundness:
   `sides_are_the_faces` exit beside the cone's wrap seam) and E (the
   `r2` budgets on two planes sharing no cell), both traced above. The
   row stays open on those refusals.
+
+## Shape S moved (2026-12-10, PR 8901)
+
+With a split's named axis (`a-split-names-the-axis-its-failed-reading-needs-halved-where-a-cell-holds-two-opposite-zero-sides`),
+`r1_apex_down`'s four S asks leave `Budget(Pairs)` and refuse at shape A's
+Departure on the shared edge. Measured on the apex lane's measure tree (PR
+8840 at `c8afb51556`, f64; before 48529327363, after 48529624042), refused
+asks before → after:
+
+| test | before | after |
+|---|---|---|
+| `r1_other_half_angles` | 22 | 16 |
+| `r1_partial_windows` | 66 | 58 |
+| `r1_a_cone_on_a_cylinder` | 1 | 0 |
+| `r1_a_wedge_over_a_half_turn…` | 1 | 0 |
+| `r1_apex_down` | 4 (S) | 4 (A) |
+
+The other eleven census tests read the same verdicts. These counts are the
+measure snapshot's, not main's; on main, PR 8901's review ran every slow
+test base and head share (168, all pass on both sides). S's sliver, built
+directly (`cut_past_a_graze`, δ = 1e-6), now refuses Departure at the apex,
+between the cone and the plane, in every pose. That refusal is pinned by
+`a_cone_cut_a_millionth_past_a_graze_refuses_at_its_apex_short_of_the_pair_budget`.
+

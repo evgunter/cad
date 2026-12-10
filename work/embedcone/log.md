@@ -162,3 +162,46 @@ Unchecked: whether the parked
 `one_conic`; re-read it when its trigger fires. From here on, tracker and log
 commits ride unit PRs rather than PRs of their own (Ev, in chat: CI is the
 bottleneck).
+
+## 2026-12-10 — the sliver fork converged; split-axis unit cut (EMBEDCONE orchestrator)
+
+Both designers (labels A and B) recommend the same final state: a failed reading
+names the axis it needs halved, and the walk honours it before its metric
+proxies; no new `Zero`, no budget. A measured it and staged it: the
+opposite-zeros ground lands now (clean on a 15-test sample), the straddling-rate
+ground waits on a bound (it starved three guard rows unbounded). Not put to Ev:
+converged, nothing ratified in the way, and an axis choice moves cost only.
+Filed the unit `a-split-names-the-axis-…` (P1, M) and parked the rate ground
+`a-straddling-rate-names-the-axis-…` (P1, M, design) on it. Seam note on
+EMBEDWALK's log (its P1 thin-tube row is the same fix; its draft PR 8769 also
+edits `clearance.rs`). The needle funnel row rides in the unit's measure: its
+refusal is a `Budget(Pairs)` beside the apex, possibly the same axis.
+
+## 2026-12-10 — PR 8840 landed (EMBEDCONE orchestrator)
+
+Merged at `d5d716ee27` (gate green, CI 48532636563). The single reviewer's
+confirmation pass was APPROVE-WITH-FIXES and every fix landed but one: dropping
+`c1_chart`'s guard reds no row, because across a crease the spline jet reads the
+second derivative too wide for the centred form to narrow anything (run
+48530673258); the guard states the premise and the row says so. Accepted. The
+crossing guard for the centred form is two arm-level cells in `rates_on_rows`
+(the program rule's "crossing beside it" at unit level); the body-level crossing
+stays the open P2 row, now noted. Census row reopened with S/A (split-axis unit,
+in flight) and D/E (traced) left. Filed by the lane: the non-dyadic sliver pose
+(P1, E). EMBEDSMOOTH told of its moved bracket pin on its log.
+
+## 2026-12-10 — PR 8901 (split-axis) to review (EMBEDCONE orchestrator)
+
+Head `2bf498be3f`, `gate ok` green. S's sliver past its pair budget, the 20°
+rod's stored poses Embedded in under 10 splits, no ask moved toward refusal, no
+guard row slowed. Review: single FULL, Fable 5.2 (an axis moves cost only; the
+risk is a `Local` pattern silently narrowed to `Local(None)`, and EMBEDWALK's
+`split_by`). Not a dual-tier unit, so not in the second-reviewer population.
+
+## 2026-12-10 — PR 8901 landed (EMBEDCONE orchestrator)
+
+Merged at the fix head plus this closure (`gate ok` green on `3d1bd892ff`). The
+reviewer's six findings (all MINOR/NOTE) were taken; the `(Some, Some)` case of
+`Refine::of` is noted on the parked rate row. Shape S of the census row moved to
+shape A's exit; the rate ground (parked) is next for A. EMBEDWALK's sector row
+and the thin-torus row hold evidence; their status is theirs.
