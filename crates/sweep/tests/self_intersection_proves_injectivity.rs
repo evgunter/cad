@@ -2904,27 +2904,25 @@ fn a_ball_face_reaching_both_poles_keeps_the_whole_turn() {
 }
 
 /// **The bracket filleted a hair short of its bands' crossing is
-/// embedded as built, a hundred units off and off the dyadic grid**:
-/// [`band_mixed_corner`]'s bored bracket, every edge filleted at
-/// `0.249`, `0.002` short of where its plate's top and bottom bands
-/// cross, at `f64` within the default budget. Each pair of its corner
-/// balls, one above the other `0.002` apart, crosses along a circle on
-/// neither face; with a ball's window its whole sphere the walk split
-/// toward that circle and ran out of pairs. Each ball's window now
-/// ends at its face, with a cap outset at its pole.
+/// embedded in every pose**: [`band_mixed_corner`]'s bored bracket,
+/// every edge filleted at `0.249`, `0.002` short of where its plate's
+/// top and bottom bands cross, at `f64` within the default budget, in
+/// each of [`FOUR_POSES`] and off the dyadic grid. Each pair of its
+/// corner balls, one above the other `0.002` apart, crosses along a
+/// circle on neither face; with a ball's window its whole sphere the
+/// walk split toward that circle and ran out of pairs. Each ball's
+/// window now ends at its face, with a cap outset at its pole.
 ///
-/// Turned about a generic axis and mirrored, every ball is still
-/// capped, but the walk runs out of pairs on another cost: the plate's
-/// side-wall planes against their fillet bands, split along their
-/// tangent lines in the touching branch, which sit on dyadic grid lines
-/// only as built. That residue is
-/// `work/embedsmooth/no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth.md`'s;
-/// the two poses are pinned at their refusal, so this row goes red the
-/// day they move either way.
+/// Turned and mirrored, the plate's side-wall planes are no longer
+/// presented beside their tangent lines with their fillet bands, and no
+/// first-order separator parts a pair across a seam: each is read at
+/// second order, the plane's carrier against the band curving off it
+/// (`topo::injective`'s `seam_parted`). Red if that reading is
+/// withdrawn: the two poses then run out of pairs on those walls.
 ///
 /// [`band_mixed_corner`]: crate::band_mixed_corner
 #[test]
-fn the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_placed() {
+fn the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_in_every_pose() {
     use crate::band_mixed_corner::{boreless, every_edge};
     use geom_core::{Affine3, Vec3};
     let bore =
@@ -2941,23 +2939,17 @@ fn the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_place
         &body,
         &Affine3::translation(Vec3::new(0.1, 1.0 / 3.0, 1.0 / 7.0)),
     );
-    let seams_refusal = "Refused Budget { stop: Pairs { max_cell_pairs: 65536 }, \
-                         a: FaceKey(4v1), b: FaceKey(31v1) }";
     let mut wrong = Vec::new();
     for (pose, posed) in FOUR_POSES
         .into_iter()
         .map(|pose| (pose, in_named_pose(body.clone(), pose)))
         .chain([("off the dyadic grid", off_grid)])
     {
-        let want = match pose {
-            "turned about a generic axis" | "mirrored" => seams_refusal,
-            _ => "Embedded",
-        };
         let of = posed.geometric();
         let got = door_on(&of, posed.faces().map(|(k, _)| k).collect());
         println!("the bracket at 0.249, {pose}: {got}");
-        if got != want {
-            wrong.push(format!("{pose}: {got}, want {want}"));
+        if got != "Embedded" {
+            wrong.push(format!("{pose}: {got}"));
         }
     }
     assert!(wrong.is_empty(), "the bracket at 0.249: {wrong:#?}");
