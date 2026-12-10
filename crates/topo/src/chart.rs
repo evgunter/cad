@@ -192,24 +192,11 @@ impl<T: Decide> Chart<T> {
 }
 
 impl Chart<f64> {
-    /// **Whether the chart is a horn's sheet**: a spindle sheet whose
-    /// apexes are one cusp (`geom::sheet_apex` closes its height at
-    /// zero), at `v = ±π` alike. [`Self::poles`] lists that cusp once, at
-    /// `π`; a face reaching it from below names it `−π` (`mesh`'s walk).
-    pub fn is_horn(&self) -> bool {
-        match self.kind {
-            ChartKind::Spindle { major, minor } => geom::sheet_apex(major, minor).height == 0.0,
-            ChartKind::Cylinder { .. }
-            | ChartKind::Cone { .. }
-            | ChartKind::Sphere { .. }
-            | ChartKind::Torus { .. } => false,
-        }
-    }
-
     /// The chart's singular points with their v values: the list
     /// [`geom_brep::chart_singularity::singular_points`] states (sphere
-    /// poles, cone apex, a spindle sheet's apexes at `v = ±v*`, a
-    /// horn's one cusp once, [`Self::is_horn`]; empty otherwise).
+    /// poles, cone apex, a spindle sheet's apexes at `v = ±v*`; empty
+    /// otherwise). A horn's apexes are one cusp at `v = ±π`, listed at
+    /// both copies: which one a face reaches is its lift's `v` there.
     pub fn poles(&self) -> Vec<(Point3<f64>, f64)> {
         use geom_brep::chart_singularity::Singularity;
         let v_star = || match self.kind {
@@ -221,10 +208,8 @@ impl Chart<f64> {
                 unreachable!("Chart::poles: only a spindle sheet has sheet apexes")
             }
         };
-        let horn = self.is_horn();
         geom_brep::chart_singularity::singular_points(&self.surface)
             .into_iter()
-            .filter(|(which, _)| !(horn && *which == Singularity::SheetApexDown))
             .map(|(which, p)| {
                 let v = match which {
                     Singularity::North => core::f64::consts::FRAC_PI_2,
@@ -281,11 +266,11 @@ mod tests {
     /// at every `u`, to the pole's point, on the axis, for a lemon, an
     /// apple and a horn. The other sheet of the same torus shares the
     /// points but not the angles (`π − v*`), so a pole read off the other
-    /// sheet evaluates off the axis, and this goes red; a horn lists its
-    /// one cusp once.
+    /// sheet evaluates off the axis, and this goes red. A horn lists its
+    /// one cusp at both copies, `v = ±π`.
     #[test]
     fn a_sheets_poles_are_its_own_apexes() {
-        for (major, minor, count) in [(-0.5, 1.0, 2), (0.4, 1.0, 2), (0.3, 0.7, 2), (1.0, 1.0, 1)] {
+        for (major, minor) in [(-0.5, 1.0), (0.4, 1.0), (0.3, 0.7), (1.0, 1.0)] {
             let sheet = z_chart(|center, axis, u_ref| Surface::Spindle {
                 frame: geom::Frame::new(center, axis, u_ref),
                 sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
@@ -299,7 +284,8 @@ mod tests {
                 sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
             };
             let poles = sheet.poles();
-            assert_eq!(poles.len(), count, "R {major}: {poles:?}");
+            assert_eq!(poles.len(), 2, "R {major}: {poles:?}");
+            assert_eq!(poles[0].1, -poles[1].1, "R {major}: {poles:?}");
             for (p, v) in poles {
                 assert!(
                     p.x.hypot(p.y) <= 1e-15,

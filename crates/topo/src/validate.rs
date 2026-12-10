@@ -21070,8 +21070,8 @@ mod door_roster {
     /// finite cusp**: the sheet's mint decides it a horn, its chart's
     /// apexes are both the centre (the clamped radicand of
     /// `geom::sheet_apex`, where `√(r² − R²)` was NaN), which its chart
-    /// lists once, at `v = π`, and tier 3 reads the cusp, at the top
-    /// face's centre, as reached.
+    /// lists at both copies, `v = ±π`, and tier 3 reads the cusp, at the
+    /// top face's centre, as reached.
     #[test]
     #[allow(clippy::unwrap_used)]
     fn a_horn_a_hair_past_r_closes_at_one_finite_cusp() {
@@ -21089,10 +21089,14 @@ mod door_roster {
             sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
         };
         let poles = crate::chart::Chart::of(&sheet).unwrap().poles();
-        assert_eq!(poles.len(), 1, "{poles:?}");
-        for (p, v) in &poles {
+        let vs: Vec<f64> = poles.iter().map(|&(_, v)| v).collect();
+        assert_eq!(
+            vs,
+            [core::f64::consts::PI, -core::f64::consts::PI],
+            "{poles:?}"
+        );
+        for (p, _) in &poles {
             assert_eq!((p.x, p.y, p.z), (center.x, center.y, center.z), "{poles:?}");
-            assert_eq!(*v, core::f64::consts::PI, "{poles:?}");
         }
         let findings = brick_face_on_a_sheet(top, center, major, minor);
         assert_eq!(reached(&findings).len(), 2, "{findings:?}");
