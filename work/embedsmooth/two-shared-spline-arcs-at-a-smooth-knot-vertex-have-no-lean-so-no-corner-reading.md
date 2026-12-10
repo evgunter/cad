@@ -2,13 +2,14 @@
 id: two-shared-spline-arcs-at-a-smooth-knot-vertex-have-no-lean-so-no-corner-reading
 kind: issue
 title: Two shared spline rows meeting smoothly at a knot vertex read no lean, so neither face's corner there has a reading and the pair refuses at the vertex
-status: review
+status: closed
 opened: 2026-12-09
 priority: P0
 cost: M
 refs: [a-spline-chart-image-bounding-a-trimmed-spline-face-is-presented-by-no-departure-arm]
 branch: embedsmooth/spline-corners
 pr: 8830
+closed: 2026-12-10
 ---
 
 
