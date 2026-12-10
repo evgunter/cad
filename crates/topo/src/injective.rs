@@ -27190,20 +27190,22 @@ mod presentation_rows {
 
     /// **A plane face's part of a cell at a two-line corner stays at the
     /// cell** ([`plane_part_corners`], [`in_cell`]). The [`floor`]'s
-    /// sector from `+x` round to `θ` (acute, obtuse, reflex), in a cell
-    /// `10⁻²` wide across one rim, `0.3` out from the vertex, both rims in
-    /// its reach and the vertex not: the pieces run out to the vertex,
-    /// and the part is clipped back to within a few cell widths of the
-    /// cell. It still holds every sampled point of the face in the cell,
-    /// read along 24 directions of the chart. Red if the pieces are not
-    /// clipped: their corners reach the vertex.
+    /// sector from `+x` round to `θ` (acute, obtuse, reflex, and a sliver
+    /// of `0.05°` the cell holds across), in a cell `10⁻²` wide across one
+    /// rim, `0.3` out from the vertex, both rims in its reach and the
+    /// vertex not: the pieces run out to the vertex, and the part is
+    /// clipped back to within a few cell widths of the cell. It still
+    /// holds every sampled point of the face in the cell, read along 24
+    /// directions of the chart. Red if the pieces are not clipped, or are
+    /// clipped in their own frame, whose solve at the sliver is too wide
+    /// to clip: their corners reach the vertex.
     #[test]
     fn a_plane_cells_part_at_a_two_line_corner_is_clipped_to_the_cell() {
         let local = Local {
             edges: vec![0, 1],
             vertices: Vec::new(),
         };
-        for (theta, at) in [(60.0, 0.0), (120.0, 120.0), (240.0, 0.0)] {
+        for (theta, at) in [(60.0, 0.0), (120.0, 120.0), (240.0, 0.0), (0.05, 0.025)] {
             let s = sector_at_vertex_1(PZ, PX, heading(theta), (1, 2));
             let [cx, cy, _] = heading(at).map(|c| 0.3 * c);
             let h = 5e-3;
