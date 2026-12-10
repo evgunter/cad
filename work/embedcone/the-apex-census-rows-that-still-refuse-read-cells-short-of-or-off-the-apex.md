@@ -337,12 +337,15 @@ Guarding the centred rate itself, in `crates/topo/src/injective.rs`,
 module `rates_on_rows`, which is in the per-PR set:
 - `the_centred_rate_holds_the_rate_on_every_term`: a sampled
   containment of `n·Φ_w` over six cells on a 45° cone, along both
-  axes, at two tilts. Each cell is red under one wrong form: the cross
+  axes, at two tilts. Red under each of five wrong forms: the cross
   term dropped, the own term dropped, the middle alone, the half-span
-  halved, or the two terms swapped.
+  halved, the two terms swapped (hosted runs `48490483116`,
+  `48490490585`, `48490497304`, `48490505802`, `48490512841`; the
+  correct form green in `48490467398`).
 - `the_centred_rate_decides_a_ruling_near_a_graze_where_the_box_does_not`:
   a cell past a two-thousandths plane's second ruling where the box
-  holds zero and the centred rate excludes it. Red with the form off.
+  holds zero and the centred rate excludes it. Red with the form off
+  (run `48490475219`).
 
 The centred rate is met with the box read through `meet`, which fails
 loud on two disjoint enclosures (undecided, and a `debug_assert!`), and
