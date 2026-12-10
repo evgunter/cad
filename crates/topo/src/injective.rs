@@ -9746,9 +9746,16 @@ fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
         )
     };
     let ((p0, d0), (_, d1)) = (jet(*t0), jet(*t1));
+    // The span's ends only place the half point: `boundary_of` admits the
+    // lifted span only where it certifies.
     let (half, _) = jet(at(geom::mid_param(t0.lo(), t1.hi())));
     let chord = (half - p0).norm();
     let sine = d0.cross(d1).norm() / (d0.norm() * d1.norm());
+    // A choice between a refusal and a decision, unasked. False: no join,
+    // and at the vertex alone with no shared edge `sharing` refuses the cell
+    // `Local`. True: `decide` decides, and the cross product reads every
+    // component the dot does, so an uncertified dot leaves `sine * chord`
+    // uncertified, which `decide` refuses.
     d0.dot(d1).lo() > 0.0
         && matches!(
             decide(SELF_INTERSECTION_CORNER, Margin::of(sine * chord), band),
