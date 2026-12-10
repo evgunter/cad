@@ -1,0 +1,54 @@
+---
+id: a-trimmed-faces-round-cost-does-not-count-its-images-own-knots
+kind: issue
+title: A trimmed face's round cost does not count its image's own knots
+status: open
+opened: 2026-12-10
+---
+
+
+The trimmed quadrature lane cuts a `General` trim image into Bézier
+blocks at the image's own knots and at the round's uniform cuts
+(`crates/geom-brep/src/props/quad/trimmed.rs`, `bezier_blocks`), and
+each block is one cell of the round. The round's stated cost counts
+the uniform cuts only (`OuterRule::round_cost`: `images * pieces`,
+`IMAGE_INIT_PIECES << round`; the comment above `let cost` in
+`trimmed_patch_face_rounds` says the knot cuts are not counted).
+
+An image of many knots is then measured at a cost its meter does not
+see. The carried arc's image on a lofted wall holds 2518 control points
+at ε = 1e-12 (`carrier_image::IMAGE_KNOTS` allows 4096): round 0 of its
+face is 2518 cells where the meter reads 8, a factor of 315, and the
+rounds after it add few cells until the uniform cuts pass the knot
+count, so they cost as much and narrow little. Each round 0 of that
+face took about 25 s at opt-2, and a question's first round runs
+whatever it costs (`RoundWindow`'s doc), so the budget
+(`KERNEL_QUESTION_WORK`) does not bound it.
+
+Seen on `sweep`'s
+`a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_ball_across_two_close_arcs_of_a_lofted_wall_passes_the_carry_and_the_join`
+at ε = 1e-12. Main stops at the chord's certificate in 22 s. With the
+arc imaged (PR 7537) the run first ran out of memory in the extraction,
+which held one insertion plan per inserted knot; with the extraction
+inserting a knot at a time it built a body valid to tier 3 in about
+650 s at opt-2, 24 first rounds of the two walls' faces.
+
+**What stands in for the fix.** The lane refuses, typed, a face under an
+image of 1024 knot spans or more (`TRIM_IMAGE_SPANS`,
+`PropsError::QuadratureUnsupported`), so such a body stops at its
+result's volume rather than being measured at a cost no meter reads.
+That is a limit on bodies the kernel can build and validate, taken
+because the cost is not metered, and it goes when the cost is.
+
+`work/quad/the-trimmed-lanes-image-pieces-are-laid-per-image-not-per-span.md`
+owes the same pricing from the other side (the round's pieces laid and
+priced per span of the image).
+
+Open:
+
+- the round cost should count a block per knot span of each image, so
+  that yield ranks and the budget read the work done;
+- whether a face's first round is admitted against a budget at all;
+- each question re-derives the face's setup and its first round; one
+  boolean asked the two faces 12 times each;
+- with those, `TRIM_IMAGE_SPANS` goes.

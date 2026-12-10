@@ -16,22 +16,49 @@ use topo::{AtRestBody, BooleanError, BooleanResult, Operand};
 /// finer than the coarsest row's ε, 1e-6.
 pub const RESOLUTION: f64 = 1e-6;
 
+/// What [`measure`] says of a bracket wider than its band.
+const WIDER_THAN_ITS_BAND: &str = "a bracket wider than its band";
+
+/// What `topo::test_support::volume_at` says of a measure that stopped
+/// at its floor short of the resolution.
+const SHORT_OF_ITS_RESOLUTION: &str = "the measurement did not meet its resolution";
+
+/// The default ε row, as `test_utils::pinned_red::EVERY_ROW` spells it.
+const DEFAULT_ROW: f64 = 1e-9;
+
+/// **The results the census builds and cannot measure to its band**,
+/// each by the start of its measure's name, the ε rows it stops at and
+/// what the stop says: at those rows [`result_volume`] holds each to
+/// stopping there, so it is not held to its volume oracle
+/// (`work/sectarms/a-census-band-asks-a-resolution-finer-than-the-coarse-rows-tolerance.md`).
+/// At any other row each is measured like any other result.
+///
+/// Each is a lofted operand joined to, or cut by, a partner through its
+/// wall, which builds since the plane's carried arc is imaged on the
+/// wall (PR 7537): a trimmed spline wall of area far over the volume's
+/// band, measured to [`RESOLUTION`] and no further. A resolution is a
+/// mean displacement of the boundary, so the bracket it leaves grows
+/// with the area a quadrature lane measures, whatever the volume (the
+/// lofted cylinder joined to a slab through its wall: 23 m² about
+/// 6.8 m³, ± 1.1e-5 at 1e-6 m).
+const UNMEASURED: &[(&str, &[f64], &str)] = &[];
+
 /// How far a volume `v` may read from its oracle beyond the brackets.
 pub fn band(v: f64) -> f64 {
     1e-6 * v.abs().max(1.0)
 }
 
-/// `body`'s volume at [`RESOLUTION`] and its bracket's half-width, which
-/// is asserted to lie within [`band`].
+/// `body`'s volume and its bracket's half-width, which is asserted to
+/// lie within [`band`].
 ///
 /// # Panics
 ///
-/// Where the measure refuses, or its bracket is wider than its band.
+/// Where the measure refuses or its bracket is wider than its band.
 pub fn measure(what: &str, body: &AtRestBody<f64>) -> (f64, f64) {
     let m = topo::test_support::volume_at(what, body, Tol::witness(), RESOLUTION);
     assert!(
         m.volume_pad <= band(m.volume),
-        "{what}: V = {} ± {:e}, a bracket wider than its band {:e}",
+        "{what}: V = {} ± {:e}, {WIDER_THAN_ITS_BAND} {:e}",
         m.volume,
         m.volume_pad,
         band(m.volume)
@@ -125,12 +152,42 @@ pub fn six_runs<'a>(o: &'a AtRestBody<f64>, b: &'a AtRestBody<f64>) -> [Run<'a>;
     ]
 }
 
-/// A built result's volume and bracket: `0` for an empty result.
-pub fn result_volume(what: &str, r: &BooleanResult<f64>) -> (f64, f64) {
-    match r {
-        BooleanResult::Empty => (0.0, 0.0),
-        BooleanResult::Body(b) => measure(what, &b.body),
+/// A built result's volume and bracket: `0` for an empty result, and
+/// `None` at a row where the result is pinned as one the census cannot
+/// measure to its band ([`UNMEASURED`]).
+///
+/// # Panics
+///
+/// As [`measure`]; and at a pinned row where the result is measured
+/// within its band, or stops otherwise.
+pub fn result_volume(what: &str, r: &BooleanResult<f64>) -> Option<(f64, f64)> {
+    let body = match r {
+        BooleanResult::Empty => return Some((0.0, 0.0)),
+        BooleanResult::Body(b) => &b.body,
+    };
+    if std::env::var_os("ZZ_CENSUS").is_some() {
+        let mut got = None;
+        let said = test_utils::panic_capture::caught(std::panic::AssertUnwindSafe(|| {
+            got = Some(measure(what, body));
+        }));
+        if let Some(said) = said {
+            eprintln!("ZZCENSUS {said}");
+        }
+        return got;
     }
+    let (rows, says) = UNMEASURED
+        .iter()
+        .find(|(cell, ..)| what.starts_with(cell))
+        .map_or((&[][..], ""), |&(_, rows, says)| (rows, says));
+    let mut got = None;
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        rows,
+        what,
+        &[what, says],
+        std::panic::AssertUnwindSafe(|| got = Some(measure(what, body))),
+    );
+    got
 }
 
 /// **Inclusion–exclusion over the ops that built**: each `(op, V(O ∩ B),

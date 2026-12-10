@@ -53,3 +53,12 @@ records.
 ## Decided (Ev, PR 7032, 2026-11-17)
 
 Decided with `a-node-arcs-chord-misses-its-at-rest-chart-image`, whose "Decided" section holds the answer: one partner-blind image function of the carrier, the wall and the band, on the carrier's own knots, called by the trace, the mint and rest, with a continuation projection and no stored-fit fallback.
+
+## The lens row (PR 7537, third fix pass)
+
+`a_vertex_piercing_a_lens_wall` pinned this refusal for the chords the
+join cuts on the lens's ridge wall. With the one image function each
+chord certifies at rest, and the union stops at the result's volume at
+every ε row (`VolumeUncomputable { RingOnCurvedFace }`, the stop its
+1e-6 arm already read). The row is re-pinned to that and renamed
+`a_vertex_piercing_a_lens_wall_mints_its_ring_and_stops_at_the_ringed_walls_volume`.

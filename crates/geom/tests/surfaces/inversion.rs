@@ -7,7 +7,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::SurfaceInversionRefusal;
-use geom::test_support::walls::{closed_wall, flat_wall_of_cells, folded_wall, tent_wall};
+use geom::test_support::walls::{
+    apex_wall, closed_wall, flat_wall_of_cells, folded_wall, tent_wall,
+};
 use geom_core::Point3;
 
 /// **On a folded wall the door answers the sheet the point is on, and
@@ -157,6 +159,37 @@ fn an_on_wall_point_is_its_own_foot_at_every_radius() {
         seen = got.feet.len();
     }
     assert_eq!(seen, 3, "the point, the lower sheet under it and the tip");
+}
+
+/// **A point just off a wall whose chart collapses to an apex has its
+/// one foot at every radius.** [`apex_wall`] is flat and its chart
+/// degenerate toward the apex, so across the cell the squared distance's
+/// Hessian in the chart keeps a positive first entry while its
+/// determinant does not keep a sign. A point `4.4e-10` over the chart
+/// point `(0.8306, 0.7269)` has the wall point under it for its one
+/// foot, from the entry's radius to one that holds the wall.
+///
+/// Red against: the one-foot proof read on the Hessian's first entry
+/// alone, without its determinant (the cell is "proved" to hold one
+/// foot, Newton from its centre does not land in it, and the answer is
+/// no foot with nothing unsettled).
+#[test]
+fn a_point_off_an_apex_wall_has_its_foot_at_every_radius() {
+    let wall = apex_wall();
+    let (u, v, h) = (0.8306, 0.7269, 4.4e-10);
+    let on = wall.eval(u, v);
+    let p = Point3::new(on.x, on.y, on.z + h);
+    for r in [1e-8, 1e-3, 0.1, 0.5, 2.0] {
+        let got = wall.invert_within(p, r).unwrap();
+        assert!(got.unsettled.is_empty(), "r = {r}: {got:?}");
+        assert!(
+            got.feet.iter().any(|f| (f.distance - h).abs() <= 1e-15
+                && (f.u - u).abs() <= 1e-6
+                && (f.v - v).abs() <= 1e-6),
+            "r = {r}: the wall point under it is its foot: {:?}",
+            got.feet
+        );
+    }
 }
 
 /// **A foot farther than the radius is no answer, though its cell is

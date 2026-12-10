@@ -3026,13 +3026,10 @@ impl PcurveCertifyError {
             // certificate's own is; an ambiguous branch and a seam end
             // as the SSI door ends them.
             Self::WallImage(crate::WallImageStop::OffWall { margin, .. }) => {
-                match PcurveCheck::of_fitted_limb(SsiLimb::OnLocus) {
-                    Some(check) => Decision::Check(check, RefusedArm::SignCertain(Some(*margin))),
-                    None => Decision::Ssi(crate::ssi::SsiError::CertificateLimb {
-                        limb: SsiLimb::OnLocus,
-                        margin: *margin,
-                    }),
-                }
+                Decision::Ssi(crate::ssi::SsiError::CertificateLimb {
+                    limb: SsiLimb::OnLocus,
+                    margin: *margin,
+                })
             }
             Self::WallImage(stop) => Decision::Ssi(crate::ssi::SsiError::WallImage(*stop)),
             Self::FittedLimb { limb, margin } => {
@@ -5417,7 +5414,9 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         E::CertificateLimb { limb, margin } => {
             return PcurveCertifyError::FittedLimb { limb, margin };
         }
-        E::UnsupportedCertificate { what } => (None, what, None, FittedEnding::NotYet),
+        E::UnsupportedCertificate { what } | E::HermiteCandidate { what } => {
+            (None, what, None, FittedEnding::NotYet)
+        }
         E::WallImage(stop) => return PcurveCertifyError::WallImage(stop),
         E::CarrierEnclosure(refusal) => return PcurveCertifyError::CarrierEnclosure(refusal),
         E::CarrierDomain(refusal) => return PcurveCertifyError::CarrierDomain(refusal),

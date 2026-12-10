@@ -59,9 +59,11 @@
 //!   where the carrier runs past a side the path is pressed against it,
 //!   and is accepted while the carrier is within the band beyond it.
 //!   Where the path lands on the side it has a corner. An image that
-//!   rounds the corner within its share of the band stands; one that
-//!   still misses at the cap is built again with a break at each
-//!   landing ([`landing`]), as at a knot line of the wall.
+//!   rounds the corner within its share of the band stands; one whose
+//!   path lands on a side and still misses at the cap is built again,
+//!   once, with a break at each landing ([`landing`]), as at a knot line
+//!   of the wall. An image that misses at the cap with no landing is
+//!   refused as built.
 //! - **A seam.** A carrier that crosses a side the wall closes across
 //!   continues in the chart's cover. The cover is decided and not built
 //!   (`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`):
@@ -167,9 +169,9 @@ pub enum WallImageStop {
         /// What limb 1's classifier saw of that distance.
         margin: geom_core::MarginDiag,
     },
-    /// Several points of the wall lie within the band of the carrier,
-    /// farther apart than the band: sheets of the wall the tolerance
-    /// does not tell apart.
+    /// Several points of the wall lie within the band's far edge of the
+    /// carrier, farther apart than the band's zero: sheets of the wall
+    /// farther apart than the tolerance and within its band's reach.
     AmbiguousBranch {
         /// The carrier's parameter there.
         t: f64,
@@ -189,24 +191,33 @@ impl core::fmt::Display for WallImageStop {
         match self {
             Self::OffWall { t, distance, .. } => write!(
                 f,
-                "at its parameter {t:e} the carrier stands {distance:e} m off the wall, past the                  tolerance band, so it has no image on it"
+                "at its parameter {t:e} the carrier stands {distance:e} m off the wall, past the \
+                 tolerance band, so it has no image on it"
             ),
             Self::AmbiguousBranch { t, apart } => write!(
                 f,
-                "at its parameter {t:e} the wall has several points within the tolerance of the                  carrier, {apart:e} m apart (sheets of the wall too close for the tolerance to                  tell apart), so the carrier has no one image on it"
+                "at its parameter {t:e} the wall has several points within the tolerance band \
+                 of the carrier, {apart:e} m apart (sheets of the wall farther apart than the \
+                 tolerance and nearer than its band's far edge reaches), so the carrier has no \
+                 one image on it"
             ),
             Self::ClosedSide { t } => write!(
                 f,
-                "at its parameter {t:e} the carrier crosses a side of the wall's chart that the                  wall closes across (a seam), and an image across a seam is not built yet"
+                "at its parameter {t:e} the carrier crosses a side of the wall's chart that the \
+                 wall closes across (a seam), and an image across a seam is not built yet"
             ),
         }
     }
 }
 
 /// How a refusal for an ambiguous branch ends
-/// ([`crate::ssi::SsiError::ending`]): in the tolerance's own lever, the
-/// only one that tells the sheets apart.
-pub const AMBIGUOUS_BRANCH_ENDING: &str = "Recourse: name a tolerance finer than the distance between the wall's sheets, or move the sheets apart";
+/// ([`crate::ssi::SsiError::ending`]): in the tolerance's own lever. The
+/// refusal is read where a second sheet of the wall is within the band's
+/// far edge of the carrier and farther from the first than the band's
+/// zero, so a tolerance merely finer than the sheets' distance does not
+/// end it: the band's far edge has to fall below that distance.
+pub const AMBIGUOUS_BRANCH_ENDING: &str = "Recourse: name a tolerance whose band's far edge is \
+     below the distance between the wall's sheets, or move the sheets apart";
 
 /// Why a carrier has no image on a wall.
 #[derive(Debug)]
@@ -518,12 +529,25 @@ where
     // side within the image's share; one that still misses at the cap
     // is imaged again with a break at each landing.
     let mut refused = ImageRefusal::Fit;
+    // Whether the first build's path landed on a side of the rectangle:
+    // only then has the second a break to take.
+    let mut landed = false;
     for pressed in [false, true] {
+        if pressed && !landed {
+            break;
+        }
         let mut chain = spans.clone();
         on_line.clear();
+        // The last round's largest miss: a chain refined until its
+        // collocation no longer solves (knots a rounding apart, at a
+        // tight tolerance) has reached its cap, and is refused as one
+        // that still misses there, not as a fit that failed.
+        let mut missed: Option<f64> = None;
+        let stalled = |missed: Option<f64>| {
+            missed.map_or(ImageRefusal::Fit, |worst| at_cap::<T>(worst, band))
+        };
         for round in 0..=IMAGE_ROUNDS {
-            let knots =
-                KnotVector::clamped(chain.clone(), degree).map_err(|_| ImageRefusal::Fit)?;
+            let knots = KnotVector::clamped(chain.clone(), degree).map_err(|_| stalled(missed))?;
             // The chain on the carrier's own span, before any foot is read
             // at its parameters: knots that collide there are the span's
             // fault, not the path's.
@@ -537,6 +561,9 @@ where
                 None => *first.insert(entry(&read, wall, band, enter, &nodes)?),
             };
             let mut feet = path(&read, wall, &nodes, first, band)?;
+            landed |= feet
+                .windows(2)
+                .any(|pair| lands(wall, &pair[0], &pair[1]).is_some());
             // A foot at a crossing of a wall's knot line lies on the line:
             // the spans either side of it each end in their own cell.
             for foot in &mut feet {
@@ -548,11 +575,10 @@ where
                     };
                 }
             }
-            let collocation =
-                geom::Collocation::on(&nodes, knots).map_err(|_| ImageRefusal::Fit)?;
+            let collocation = geom::Collocation::on(&nodes, knots).map_err(|_| stalled(missed))?;
             let uv: Vec<Point2<f64>> = feet.iter().map(|f| f.uv).collect();
             let image = NurbsCurve2::<f64>::interpolate_on(&uv, &collocation)
-                .map_err(|_| ImageRefusal::Fit)?;
+                .map_err(|_| stalled(missed))?;
             // The image lies in the wall's rectangle: a control point the
             // interpolation puts past a side is put on it. Its feet lie
             // inside, so where its net does it is inside whole, and what the
@@ -590,6 +616,7 @@ where
             if worst == 0.0 {
                 return Ok((image, domain));
             }
+            missed = Some(worst);
             add.sort_by(f64::total_cmp);
             add.dedup();
             // A crease's knot at the image's degree, a C⁰ break whatever the
@@ -756,11 +783,7 @@ where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
     let along = |f: &Foot, axis: usize| if axis == 0 { f.uv.x } else { f.uv.y };
-    let (axis, side) = rectangle(wall)
-        .into_iter()
-        .enumerate()
-        .flat_map(|(axis, (lo, hi))| [(axis, lo), (axis, hi)])
-        .find(|(axis, side)| (along(&a, *axis) == *side) != (along(&b, *axis) == *side))?;
+    let (axis, side) = lands(wall, &a, &b)?;
     // `off` is the foot off the side, `on` the one pressed against it.
     let (mut off, mut on) = if along(&a, axis) == side {
         (b, a)
@@ -784,6 +807,18 @@ where
     // against it between the two: it leaves the side there, or touches
     // it, and has no corner short of the foot.
     (on.at != pressed).then_some((on.at, degree, axis, side))
+}
+
+/// The side of the wall's rectangle one of two feet is on and the other
+/// is not, as its chart axis and value: between them the path lands on
+/// the side or leaves it.
+fn lands<T: Decide + Bounds>(wall: &NurbsSurface<T>, a: &Foot, b: &Foot) -> Option<(usize, f64)> {
+    let along = |f: &Foot, axis: usize| if axis == 0 { f.uv.x } else { f.uv.y };
+    rectangle(wall)
+        .into_iter()
+        .enumerate()
+        .flat_map(|(axis, (lo, hi))| [(axis, lo), (axis, hi)])
+        .find(|(axis, side)| (along(a, *axis) == *side) != (along(b, *axis) == *side))
 }
 
 /// The degree a carrier is imaged at.
@@ -917,12 +952,20 @@ where
     if at.is_finite() { at } else { ENTRY }
 }
 
+/// How far past the distance of a wall's nearest foot the entry's second
+/// inversion reaches, as a share of that distance: room for the two
+/// searches' rounding, far inside any length a band tells apart.
+const FAR_EDGE_REACH: f64 = 1.0 / 1024.0;
+
 /// **The path's entry**: the wall's one point within the band of the
 /// carrier at the unit fraction `at` of its span ([`entry_fraction`]),
 /// by the all-answers inversion (`NurbsSurface::invert_within`, within
 /// the band's far edge), so the sheet is the carrier's own whatever the
 /// wall's other sheets and however its chart is cut. `nodes` are the
-/// chain's, which a refusal names its foot among.
+/// chain's, which a refusal names its foot among. Where the wall's
+/// nearest point stands past the far edge by less than the band decides
+/// (a traced carrier a rounding past it), that point is the entry, read
+/// as every later foot of the path is.
 ///
 /// # Errors
 ///
@@ -952,40 +995,59 @@ where
         node,
         last_distance,
     };
-    let found = wall
-        .invert_within(p, band.escalate())
-        .map_err(|_| unsettled(f64::NAN))?;
-    // A stretch of the wall within the band that the inversion read no
-    // foot in: the feet it answered may not be all of them.
-    if !found.unsettled.is_empty() {
-        return Err(unsettled(f64::NAN));
-    }
+    // Every point of the wall within `radius` of the carrier's, a seam's
+    // two sides counted once.
+    let within = |radius: f64| {
+        let found = wall
+            .invert_within(p, radius)
+            .map_err(|_| unsettled(f64::NAN))?;
+        // A stretch of the wall within the radius that the inversion read no
+        // foot in: the feet it answered may not be all of them.
+        if !found.unsettled.is_empty() {
+            return Err(unsettled(f64::NAN));
+        }
+        Ok(one_a_seam(read, wall, band, at, &found.feet)
+            .into_iter()
+            .cloned()
+            .collect::<Vec<_>>())
+    };
     let foot = |f: &geom::SurfaceProjection<T>| Foot {
         at,
         uv: Point2::new(f.u, f.v),
         standoff: mid(f.distance),
     };
-    let feet = one_a_seam(read, wall, band, at, &found.feet);
-    match feet.as_slice() {
-        [] => {
-            // Nothing of the wall is within the band. The distance the
-            // refusal carries is the wall's nearest foot's, searched
-            // within the distance of the foot the seed grid reaches.
-            let reached = wall
-                .project(p)
-                .map(|foot| mid(foot.distance))
-                .map_err(|e| unsettled(e.last_distance))?;
-            let d = standoff(wall, p, reached, band);
-            match crate::ssi::certify::off_wall::<T>(d, band) {
-                Some(read) => Err(ImageRefusal::OffWall {
-                    t,
-                    read: Box::new(read),
-                    distance: d,
-                    all: vec![t],
-                }),
-                None => Err(unsettled(d)),
-            }
+    let mut feet = within(band.escalate())?;
+    if feet.is_empty() {
+        // Nothing of the wall is within the band's far edge. The
+        // distance the refusal carries is the wall's nearest foot's,
+        // searched within the distance of the foot the seed grid
+        // reaches.
+        let reached = wall
+            .project(p)
+            .map(|foot| mid(foot.distance))
+            .map_err(|e| unsettled(e.last_distance))?;
+        let d = standoff(wall, p, reached, band);
+        if let Some(read) = crate::ssi::certify::off_wall::<T>(d, band) {
+            return Err(ImageRefusal::OffWall {
+                t,
+                read: Box::new(read),
+                distance: d,
+                all: vec![t],
+            });
         }
+        // The nearest foot stands past the far edge and is not decided
+        // past the band: a foot of the path all the same, as every later
+        // one is by that reading ([`follow`]), so the certificate's limb
+        // 1 says of the image what the band leaves undecided of it. Where
+        // the wall is nearer than the far edge and no foot was read (a
+        // crease), there is none to take.
+        if !(d > band.escalate()) {
+            return Err(unsettled(d));
+        }
+        feet = within(d * (1.0 + FAR_EDGE_REACH))?;
+    }
+    match feet.as_slice() {
+        [] => Err(unsettled(f64::NAN)),
         [one] => Ok(foot(one)),
         many => {
             let apart = many
@@ -998,7 +1060,7 @@ where
             // One point of the wall read from neighbouring cells of a
             // wall too small for the chart to tell its feet apart: the
             // first stands.
-            Ok(foot(many[0]))
+            Ok(foot(&many[0]))
         }
     }
 }
@@ -1057,8 +1119,9 @@ where
     if !(reached.is_finite() && reached > proved) {
         return reached;
     }
-    // A little past the foot reached, so the search holds it.
-    match wall.invert_within(p, reached * (1.0 + STANDOFF_SLACK)) {
+    // The foot reached is folded in below whether or not the search at
+    // its own distance holds it.
+    match wall.invert_within(p, reached) {
         Ok(found) if found.unsettled.is_empty() => found
             .feet
             .iter()
@@ -1068,11 +1131,6 @@ where
         _ => proved,
     }
 }
-
-/// How far past the foot a lost path reached the nearest foot is
-/// searched for ([`standoff`]), as a share of its distance: enough that
-/// the search holds that foot itself.
-const STANDOFF_SLACK: f64 = 1e-6;
 
 /// Whether no point of the wall is within the band of the carrier at
 /// the unit fraction `at`, on any sheet: the all-answers inversion reads

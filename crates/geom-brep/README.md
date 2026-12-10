@@ -351,14 +351,14 @@ entry alone
 A path pressed against a side of the wall's rectangle is accepted while
 the carrier is within the band beyond it, and where the image would
 miss the corner the path has at its landing on the side, the image
-breaks there. A seam is crossed in the chart's cover: the
-image breaks where the path crosses it, its foot on the seam line, and
-the certificate charges the seam's closure gap. The cover is decided
-and not built, since the projection is clamped to the wall's rectangle
-and limb 3's boxes are cut to it
-(`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`);
-until it is, a carrier that passes a seam by more than the band refuses
-typed as crossing a closed side. An edge that ends or starts on a seam,
+breaks there. A seam is not crossed: a carrier that passes a seam by
+more than the band refuses typed as crossing a closed side. The rule
+decided for it is the chart's cover, in which the image would break
+where the path crosses the seam, its foot on the seam line, and the
+certificate would charge the seam's closure gap; that is not built,
+since the projection is clamped to the wall's rectangle and limb 3's
+boxes are cut to it
+(`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`). An edge that ends or starts on a seam,
 or runs along one, keeps one image, on the side it runs on. The pcurve mint's rim arms place an edge's end through the same
 inversion and offer each chart point it answers to the iso
 certification. The trace's
@@ -951,7 +951,9 @@ naming the lane. The chart collapse and its fence are
 `docs/PCURVE-UNIFY-DESIGN.md`, not restated here. Volume and
 area read a face carrying a `General` pcurve through the trimmed
 quadrature lane (`crates/topo/src/props/quad_lane.rs`), and tessellation through the
-mesher's trimmed path; a rational `General` image refuses typed there.
+mesher's trimmed path; a rational `General` image refuses typed there,
+and the quadrature lane refuses a face under an image of 1024 knot
+spans or more (`TRIM_IMAGE_SPANS`).
 
 ### Dispatch
 

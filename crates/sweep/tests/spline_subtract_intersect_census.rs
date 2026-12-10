@@ -224,18 +224,22 @@ fn case(
                 lines.push(format!("{line}refuses {e:?}"));
             }
             Ok(r) => {
-                let (v, pad) = result_volume(&format!("{line}the result"), &r);
-                let m = keep.meet(vo, vb, v);
-                if let Some(want) = meet {
-                    topo::test_support::assert_volume_near(
-                        &format!("{line}V(O ∩ B) against the closed form"),
-                        m,
-                        pad,
-                        want,
-                        band(want),
-                    );
+                // `None` where the result is pinned as not measured to
+                // its band at this row; its points are read all the same.
+                let measured = result_volume(&format!("{line}the result"), &r);
+                if let Some((v, pad)) = measured {
+                    let m = keep.meet(vo, vb, v);
+                    if let Some(want) = meet {
+                        topo::test_support::assert_volume_near(
+                            &format!("{line}V(O ∩ B) against the closed form"),
+                            m,
+                            pad,
+                            want,
+                            band(want),
+                        );
+                    }
+                    implied.push((op, m, pad));
                 }
-                implied.push((op, m, pad));
                 let body = match &r {
                     BooleanResult::Empty => None,
                     BooleanResult::Body(bb) => Some(&bb.body),
@@ -258,9 +262,14 @@ fn case(
                         );
                     }
                 }
-                lines.push(format!(
-                    "{line}builds V = {v} ± {pad:e}, {decided} points decided"
-                ));
+                lines.push(match measured {
+                    Some((v, pad)) => {
+                        format!("{line}builds V = {v} ± {pad:e}, {decided} points decided")
+                    }
+                    None => format!(
+                        "{line}builds, not measured to its band at this ε, {decided} points decided"
+                    ),
+                });
             }
         }
     }

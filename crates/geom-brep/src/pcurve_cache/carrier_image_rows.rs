@@ -1431,6 +1431,76 @@ fn the_entry_reads_two_sheets_as_ambiguous_only_within_its_radius() {
     assert!(gap <= band().escalate(), "{gap:e} m off");
 }
 
+/// **An ambiguous branch ends where its ending says** (C2):
+/// [`crate::AMBIGUOUS_BRANCH_ENDING`] names a tolerance whose band's far
+/// edge is below the sheets' distance. On [`fold_carrier`]'s wall, whose
+/// sheets stand the refusal's `apart` from each other at the entry, a
+/// band whose far edge is a tenth above `apart` is still ambiguous,
+/// though its zero is ten times finer than the sheets' distance; one
+/// whose far edge is a tenth below it is not.
+///
+/// Red against: an ending that names a tolerance finer than the sheets'
+/// distance (the first band is that, and refuses); an entry radius or an
+/// ambiguity threshold that is not the band's far edge and zero.
+#[test]
+fn an_ambiguous_branch_ends_below_the_far_edge_its_ending_names() {
+    use crate::carrier_image::{ImageRefusal, carrier_image};
+    let wall = folded_wall(5.0 * band().zero());
+    let carrier = fold_carrier(&wall);
+    let read = |far: f64| {
+        let band = geom_core::Band::new(far / 10.0, far).unwrap();
+        carrier_image(&carrier, (0.0, 1.0), &wall, band)
+    };
+    let Err(ImageRefusal::AmbiguousBranch { apart, .. }) =
+        carrier_image(&carrier, (0.0, 1.0), &wall, band())
+    else {
+        panic!("sheets within the band's far edge are an ambiguous branch");
+    };
+    assert!(
+        apart > band().zero() && apart < band().escalate(),
+        "{apart:e} m apart"
+    );
+    let above = read(1.1 * apart);
+    assert!(
+        matches!(above, Err(ImageRefusal::AmbiguousBranch { .. })),
+        "a far edge above the sheets' distance: {above:?}"
+    );
+    let below = read(0.9 * apart);
+    assert!(
+        !matches!(below, Err(ImageRefusal::AmbiguousBranch { .. })),
+        "a far edge below the sheets' distance: {below:?}"
+    );
+    assert!(
+        crate::AMBIGUOUS_BRANCH_ENDING.contains("far edge is below the distance"),
+        "the ending names the far edge"
+    );
+}
+
+/// **A wall image's stop reads as one sentence**: no run of spaces in
+/// what a refusal prints.
+///
+/// Red against: a literal broken across source lines without its
+/// continuation.
+#[test]
+fn a_wall_image_stops_display_is_one_sentence() {
+    for stop in [
+        crate::WallImageStop::OffWall {
+            t: 0.3,
+            distance: 1e-3,
+            margin: geom_core::MarginDiag::value(1e-3),
+        },
+        crate::WallImageStop::AmbiguousBranch {
+            t: 0.5,
+            apart: 7.8e-9,
+        },
+        crate::WallImageStop::ClosedSide { t: 0.25 },
+    ] {
+        let said = stop.to_string();
+        assert!(!said.contains("  "), "{said}");
+    }
+    assert!(!crate::AMBIGUOUS_BRANCH_ENDING.contains("  "));
+}
+
 /// **A crease of the wall within the band of the carrier's sheet is not
 /// passed over** (C2). A line on the floor of [`valley_over_floor`],
 /// under the valley's crease, which hangs twice the band's zero above
@@ -1543,6 +1613,42 @@ fn a_carrier_off_a_fold_tip_is_refused_at_the_walls_distance() {
             Err(e) => panic!("gap {gap:e}: {e:?}"),
         }
     }
+}
+
+/// **A carrier off its wall is refused at the wall's nearest foot's
+/// distance, not at the foot a one-seed projection reaches** (C2). A
+/// line a tenth of the gap above the upper sheet of [`folded_wall`],
+/// on the side away from the lower one: the seed grid's projection of
+/// its entry reads the lower sheet, several lifts away (the row's own
+/// check), and the wall's distance is the upper sheet's, the lift.
+///
+/// Red against: the refusal carrying the distance of the foot the
+/// projection reached, unrefined by the all-answers inversion.
+#[test]
+fn a_carrier_off_a_folded_wall_is_refused_at_its_nearest_sheets_distance() {
+    use crate::carrier_image::{ImageRefusal, carrier_image};
+    let gap = 0.02;
+    let lift = 0.1 * gap;
+    let wall = folded_wall(gap);
+    let on = wall.eval(0.8, 0.3);
+    let line = Curve3::line(
+        Point3::new(on.x, 0.2, on.z + lift),
+        geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
+    );
+    let seeded = wall.project(line.eval(0.1)).unwrap().distance;
+    assert!(
+        seeded > 5.0 * lift,
+        "the fixture: the seed grid's foot is on the far sheet, {seeded:e} m off"
+    );
+    let got = carrier_image(&line, (0.0, 0.2), &wall, band());
+    let Err(ImageRefusal::OffWall { t, distance, .. }) = got else {
+        panic!("a line off both sheets: {got:?}")
+    };
+    assert!(t == 0.1, "refused at its entry: {t}");
+    assert!(
+        distance <= lift && distance >= 0.9 * lift,
+        "the upper sheet is {lift:e} m under it at most: {distance:e}"
+    );
 }
 
 /// **A carrier along a crease of its wall, or through a collapsed side,
@@ -1752,10 +1858,11 @@ fn a_path_with_more_corners_than_the_image_holds_knots_is_refused_inside_the_ban
 ///
 /// Red against: a lane that maps the refusal to a class named in words
 /// (`Unsupported`, a fitted certificate ending "not yet"), with no
-/// parameter and no length.
+/// parameter and no length; a trace that turns a carrier off its wall
+/// into limb 1's refusal (`CertificateLimb`), dropping where it stopped.
 #[test]
 fn every_lane_carries_where_an_image_stopped() {
-    use crate::carrier_image::{ImageRefusal, carrier_image};
+    use crate::carrier_image::carrier_image;
     use crate::{PlaneNurbsRefusal, WallImageStop};
     let off = (
         Curve3::line(
@@ -1802,12 +1909,29 @@ fn every_lane_carries_where_an_image_stopped() {
             at_rest == stop,
             "case {case}: rest's is the mint's: {at_rest:?}"
         );
+        // The trace's own path from the image's refusal to its lane
+        // (`located_image_refusal`, with no analytic partner, whose
+        // limbs are all that function reads the fitted carrier for).
+        let fitted = {
+            let points: Vec<Point3<f64>> = (0..=8)
+                .map(|i| carrier.eval(span.0 + (span.1 - span.0) * f64::from(i) / 8.0))
+                .collect();
+            NurbsCurve3::interpolate(&points, 3).unwrap()
+        };
         let traced = carrier_image(&carrier, span, &wall, band())
-            .map_err(ImageRefusal::into_lane::<crate::ssi::SsiError>);
-        let Err(crate::ssi::SsiError::WallImage(at_trace)) = traced else {
-            panic!("case {case}, the trace: {traced:?}")
+            .map_err(|e| crate::ssi::certify::located_image_refusal(e, &fitted, None, band()));
+        let Err(located) = traced else {
+            panic!("case {case}, the trace: an image")
+        };
+        let crate::ssi::SsiError::WallImage(at_trace) = located.error else {
+            panic!("case {case}, the trace: {:?}", located.error)
         };
         assert!(at_trace == stop, "case {case}: the trace's is the mint's");
+        assert_eq!(
+            located.at.is_some(),
+            case == 0,
+            "case {case}: only a carrier off its wall is located for refinement"
+        );
         let endings = [
             PcurveCertifyError::WallImage(stop).ending(Reading::Build),
             PlaneNurbsRefusal::WallImage(stop).ending(Reading::Build),

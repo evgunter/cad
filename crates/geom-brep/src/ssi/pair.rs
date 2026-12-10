@@ -949,6 +949,106 @@ mod tests {
         NurbsSurface::new(k(), k(), control, vec![1.0; 9]).unwrap()
     }
 
+    /// The tube of topo's seam rows: a quadratic ring about the `z` axis
+    /// through the square's corners, ruled in `z` over `[0, 1]`, its `u`
+    /// row closed onto its start.
+    fn closed_tube() -> NurbsSurface<f64> {
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0, 1.0, 1.0], 2)
+            .unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let ring = [
+            (1.0, -1.0),
+            (1.0, 1.0),
+            (-1.0, 1.0),
+            (-1.0, -1.0),
+            (1.0, -1.0),
+        ];
+        let control = ring
+            .iter()
+            .flat_map(|&(x, y)| [Point3::new(x, y, 0.0), Point3::new(x, y, 1.0)])
+            .collect();
+        NurbsSurface::new(ku, kv, control, vec![1.0; 10]).unwrap()
+    }
+
+    /// **The Hermite candidate between a seam's two chart copies of one
+    /// point is refused as no branch.** A level sheet across the closed
+    /// tube meets it in one loop whose two crossings are the seam's two
+    /// chart copies of one point of space. The candidate between them
+    /// has no length, a point the certificate passes on either side of
+    /// the seam; its wall image stands at one copy, not from one to the
+    /// other.
+    ///
+    /// Red against `Ends::hermite` without its image-ends guard (the
+    /// point is banked: a branch of no length).
+    #[test]
+    fn a_seams_two_copies_are_no_hermite_branch() {
+        let level = sheet((-2.0, 2.0), (-2.0, 2.0), &|_, _| 0.5);
+        let tube = closed_tube();
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let domain = SsiDomain {
+            center: Point3::new(0.0, 0.0, 0.5),
+            half_extent: 4.0,
+            extent: 1.0,
+            floor_scale: 1.0,
+        };
+        let section = Section::of(&level, &tube, domain, band).unwrap();
+        let lane = &section.lane;
+        let pass = lane
+            .boundary_pass(&section.rows, &section.corners)
+            .expect("the loop's two crossings are read");
+        assert_eq!(pass.crossings.len(), 2, "{:?}", pass.crossings);
+        let at = |i: usize| {
+            let x = pass.crossings[i].state;
+            tube.eval(x[2], x[3])
+        };
+        let apart = (at(0) - at(1)).norm();
+        assert!(
+            apart <= band.zero(),
+            "the crossings are one point: {apart:e}"
+        );
+        let candidate = lane
+            .ends()
+            .hermite(pass.crossings[0], pass.crossings[1], apart);
+        assert!(
+            matches!(candidate, Err(SsiError::HermiteCandidate { .. })),
+            "the point between the seam's two copies is no branch: {candidate:?}"
+        );
+    }
+
+    /// **The loop [`a_seams_two_copies_are_no_hermite_branch`] refuses
+    /// as a point is found by the march**: one branch, which runs round
+    /// the tube.
+    #[test]
+    fn a_loop_from_a_seam_back_to_it_is_one_branch_round_the_tube() {
+        let level = sheet((-2.0, 2.0), (-2.0, 2.0), &|_, _| 0.5);
+        let tube = closed_tube();
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let domain = SsiDomain {
+            center: Point3::new(0.0, 0.0, 0.5),
+            half_extent: 4.0,
+            extent: 1.0,
+            floor_scale: 1.0,
+        };
+        let section = Section::of(&level, &tube, domain, band).unwrap();
+        let lane = &section.lane;
+        let pass = lane
+            .boundary_pass(&section.rows, &section.corners)
+            .expect("the loop's two crossings are read");
+        let branches = lane.ends().branches(&pass.crossings).expect("the loop");
+        assert_eq!(branches.len(), 1);
+        let (t0, t1) = branches[0].params;
+        let far = (0..=16)
+            .map(|i| {
+                let t = t0 + (t1 - t0) * f64::from(i) / 16.0;
+                (branches[0].carrier.eval(t) - Point3::new(1.0, -1.0, 0.5)).norm()
+            })
+            .fold(0.0, f64::max);
+        assert!(
+            far > 1.0,
+            "the branch runs round the tube: {far:e} m at most from the seam"
+        );
+    }
+
     /// **A corner where the section runs into both rectangles is a
     /// crossing, not a region.** The sheet `z = 0.2·x·y` and the plane
     /// `z = x − y/2` over `y ∈ [0, 1.5]` share the corner `(0, 0)` of both

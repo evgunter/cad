@@ -186,7 +186,11 @@ fn census(
                     lines.push(format!("{line}refuses {e:?}"));
                 }
                 Ok(result) => {
-                    let (got, got_pad) = result_volume(&format!("{line}the result"), &result);
+                    let Some((got, got_pad)) = result_volume(&format!("{line}the result"), &result)
+                    else {
+                        lines.push(format!("{line}builds, not measured to its band at this ε"));
+                        continue;
+                    };
                     match p.oracle {
                         Oracle::Known(of) => {
                             let want = of(v, vb)[keep.slot()];

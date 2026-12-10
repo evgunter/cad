@@ -374,14 +374,26 @@ fn bezier_blocks(img: &TrimPiece, m: usize) -> Result<Vec<Vec<RPt2>>, BlockRefus
     }
     // A constant weight makes the chart net its own polynomial form, so
     // each axis refines as a channel in the certification ring.
-    let refinement = RingRefinement::new(kv, &add).map_err(|_| BlockRefusal::Malformed)?;
-    let cu: Vec<Interval> = img.control.iter().map(|q| q.0).collect();
-    let cv: Vec<Interval> = img.control.iter().map(|q| q.1).collect();
-    let ctl: Vec<RPt2> = refinement
-        .refine(&cu)
-        .into_iter()
-        .zip(refinement.refine(&cv))
-        .collect();
+    //
+    // **One insertion at a time, each applied and dropped.** A
+    // refinement of every point at once holds one plan per inserted
+    // point, each the length of the net it was planned on, so its memory
+    // is the product of the two: an image of some thousands of knots
+    // (a carrier's image at a tight tolerance,
+    // `carrier_image::IMAGE_KNOTS`) asked for gigabytes here before a
+    // round ran. The points go in ascending, which is the order the one
+    // refinement takes them in, so the channels are the same numbers.
+    let mut knots = kv.clone();
+    let mut cu: Vec<Interval> = img.control.iter().map(|q| q.0).collect();
+    let mut cv: Vec<Interval> = img.control.iter().map(|q| q.1).collect();
+    for point in &add {
+        let one = RingRefinement::new(&knots, core::slice::from_ref(point))
+            .map_err(|_| BlockRefusal::Malformed)?;
+        cu = one.refine(&cu);
+        cv = one.refine(&cv);
+        knots = one.knots().clone();
+    }
+    let ctl: Vec<RPt2> = cu.into_iter().zip(cv).collect();
     if ctl.len() < p + 1 || !(ctl.len() - 1).is_multiple_of(p) {
         return Err(BlockRefusal::Malformed);
     }
@@ -517,6 +529,32 @@ const TRIM_NOT_MONOTONE: &str = "a trim piece's monotonicity over its own chord 
 /// vertices are brackets: consecutive chords must meet inside their
 /// own brackets, and the in-bracket disagreement is PADDED rather
 /// than assumed away.
+/// **The most knot spans a `General` trim image may hold for this lane
+/// to measure its face** (D9; calibrated, not derived). Each span is one
+/// cell of every round, at up to 11 700 units of work
+/// ([`w_trimmed`]), and a face's first round runs whatever it costs
+/// ([`RoundWindow`]): at this many spans one round of the dearest chart
+/// is under a fifth of what one of the kernel's questions may spend
+/// ([`KERNEL_QUESTION_WORK`](super::run::KERNEL_QUESTION_WORK)). The
+/// round's stated cost does not count an image's own spans
+/// (`work/sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots.md`),
+/// so past this the lane would spend work its meter does not read: a
+/// carried arc's image on a lofted wall holds 2518 control points at
+/// ε = 1e-12, and each first round of its face took 25 s where the
+/// meter read eight cells.
+const TRIM_IMAGE_SPANS: usize = 1024;
+
+/// What the lane says of a trim image past [`TRIM_IMAGE_SPANS`].
+const TRIM_IMAGE_TOO_FINE: &str = "a General trim image of more knot spans than the trimmed lane \
+                                   measures a face under (1024): each span is a cell of every \
+                                   round, and the round's cost does not count them";
+
+/// Whether `image` holds more knot spans than the lane measures a face
+/// under ([`TRIM_IMAGE_SPANS`]).
+fn too_fine(image: &TrimPiece) -> bool {
+    image.knots.interior_knots().count() >= TRIM_IMAGE_SPANS
+}
+
 const TRIM_OPEN_WALK: &str = "the trim loop's chord walk does not close — some chord's end \
                               lies outside the bracket of the next chord's start, and \
                               Green's theorem has no winding number for an open curve; a \
@@ -2211,6 +2249,11 @@ pub fn trimmed_patch_face_rounds<T: Decide>(
     // adds any. `cost` does not count the pieces a chord's knot and
     // crossing cuts add, in either rule (the exact rule's cells have
     // always been counted so).
+    if chords.iter().filter_map(|c| c.piece.as_ref()).any(too_fine) {
+        return Err(PropsError::QuadratureUnsupported {
+            what: TRIM_IMAGE_TOO_FINE,
+        });
+    }
     let images = chords.iter().filter(|c| c.piece.is_some()).count();
     let cost = |round: usize| rule.round_cost((p_u, p_v), images, chords.len() - images, round);
     let mut run = Run::enter(window, &cost);
@@ -4183,6 +4226,120 @@ mod tests {
         );
         encloses(b.flux, c * g_int, "Q12 flux");
         encloses(b.area, g_int, "Q12 area");
+    }
+
+    /// **A face under a trim image of more spans than the lane measures
+    /// is refused, typed, before a round runs**: at
+    /// [`TRIM_IMAGE_SPANS`] interior knots and not one fewer.
+    ///
+    /// Red against: the guard gone (the face is measured, a cell a span).
+    #[test]
+    fn a_trim_image_of_more_spans_than_the_lane_measures_is_refused_typed() {
+        let image = |interior: usize| {
+            let mut knots = vec![0.0; 2];
+            knots.extend((1..=interior).map(|i| i as f64 / (interior + 1) as f64));
+            knots.extend([1.0; 2]);
+            let kv = KnotVector::clamped(knots, 1).unwrap();
+            let n = kv.control_count();
+            TrimPiece::new(
+                kv,
+                (0..n)
+                    .map(|i| {
+                        let t = i as f64 / (n - 1) as f64;
+                        (pt(1.0 - t), pt(1.0 - t))
+                    })
+                    .collect(),
+                vec![1.0; n],
+            )
+            .unwrap()
+        };
+        assert!(too_fine(&image(TRIM_IMAGE_SPANS)));
+        assert!(!too_fine(&image(TRIM_IMAGE_SPANS - 1)));
+        // The triangle `{0 < v < u < 1}` of Q12's unit chart, its
+        // diagonal the image.
+        let (ku, kvv, control, w) = flat_chart(1.0);
+        let mut diagonal = general(&[(1.0, 1.0), (0.0, 0.0)], 0.0);
+        diagonal.piece = Some(image(TRIM_IMAGE_SPANS));
+        let chords = [
+            iso((0.0, 0.0), (1.0, 0.0)),
+            iso((1.0, 0.0), (1.0, 1.0)),
+            diagonal,
+        ];
+        let got = trimmed(
+            &patch(&ku, &kvv, &control, &w),
+            &chords,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        );
+        assert!(
+            matches!(
+                got,
+                Err(PropsError::QuadratureUnsupported {
+                    what: TRIM_IMAGE_TOO_FINE
+                })
+            ),
+            "{:?}",
+            got.map(|_| ())
+        );
+    }
+
+    /// **An image's blocks are those of one refinement at every break**,
+    /// whatever its knot count: the extraction inserts a point at a time
+    /// and keeps no plan, so its memory is the net's and not the net's
+    /// times its insertions, and its numbers are the one refinement's
+    /// bit for bit (the same insertions in the same order). A cubic
+    /// image of 48 spans, uneven, against the refinement spelled at
+    /// once.
+    ///
+    /// The memory is not asserted: an image of the 2518 controls a
+    /// carrier's image holds at ε = 1e-12 took gigabytes here through
+    /// the one refinement and takes a second through this
+    /// (`sweep`'s `a_ball_across_two_close_arcs_of_a_lofted_wall…` at
+    /// that ε is the row that ran out).
+    #[test]
+    fn bezier_blocks_are_one_refinements_blocks_whatever_the_knot_count() {
+        let spans = 48usize;
+        let mut knots = vec![0.0; 4];
+        knots.extend((1..spans).map(|i| (i as f64 / spans as f64).powf(1.3)));
+        knots.extend([1.0; 4]);
+        let kv = KnotVector::clamped(knots, 3).unwrap();
+        let n = kv.control_count();
+        let control: Vec<RPt2> = (0..n)
+            .map(|i| {
+                let t = i as f64 / (n - 1) as f64;
+                (pt(t + 0.01 * (7.0 * t).sin()), pt(0.3 * (5.0 * t).cos()))
+            })
+            .collect();
+        let img = TrimPiece::new(kv.clone(), control.clone(), vec![1.0; n]).unwrap();
+        let m = 8;
+        let blocks = bezier_blocks(&img, m).unwrap();
+        let mut breaks: Vec<f64> = kv.interior_knots().map(|(k, _)| k).collect();
+        breaks.extend(algebra::domain_grid_points(&kv, m));
+        breaks.sort_by(f64::total_cmp);
+        breaks.dedup();
+        let add: Vec<f64> = breaks
+            .iter()
+            .flat_map(|b| {
+                let have = kv.multiplicity_of(*b).map_or(0, |(m, _)| m);
+                core::iter::repeat_n(*b, 3 - have)
+            })
+            .collect();
+        let once = RingRefinement::new(&kv, &add).unwrap();
+        let cu: Vec<Interval> = control.iter().map(|q| q.0).collect();
+        let cv: Vec<Interval> = control.iter().map(|q| q.1).collect();
+        let want: Vec<RPt2> = once.refine(&cu).into_iter().zip(once.refine(&cv)).collect();
+        assert_eq!(blocks.len(), breaks.len() + 1);
+        for (k, block) in blocks.iter().enumerate() {
+            for (j, got) in block.iter().enumerate() {
+                let w = want[3 * k + j];
+                assert!(
+                    got.0.lo() == w.0.lo()
+                        && got.0.hi() == w.0.hi()
+                        && got.1.lo() == w.1.lo()
+                        && got.1.hi() == w.1.hi(),
+                    "block {k} point {j}: {got:?} against {w:?}"
+                );
+            }
+        }
     }
 
     /// `bezier_blocks`' uniform breaks are the DOMAIN's `m`ths, dropped

@@ -289,6 +289,12 @@ pub(crate) const SHORT_BRANCH_STEPS: usize = (super::SSI_FIT_DEGREE + 1) | 1;
 /// carrying the Hermite's. A longer branch is the step's own refusal
 /// ([`SsiError::MarchStepInBand`]), carrying the Hermite's.
 fn neither(hermite: SsiError, march: SsiError, length: f64, band: Band) -> SsiError {
+    // A candidate that was no branch between these two crossings says
+    // nothing of the branch's length: the crossings' distance is not its
+    // ends', and the march's refusal stands as read.
+    if matches!(hermite, SsiError::HermiteCandidate { .. }) {
+        return march;
+    }
     let verdict = match march {
         SsiError::ShortBranchUncertified {
             length,
@@ -958,7 +964,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     /// decision's at either end, as the march's at a state
     /// ([`decide_transversality`]), and the certificate's refusal of the
     /// candidate, after any of which the caller marches.
-    fn hermite(
+    pub(super) fn hermite(
         &self,
         a: Crossing<[f64; N]>,
         b: Crossing<[f64; N]>,
@@ -991,8 +997,8 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         let Ok(carrier) = built else {
             // A non-finite tangent scale: the certificate has nothing to
             // decide.
-            return Err(SsiError::UnsupportedCertificate {
-                what: "the Hermite candidate is not a finite cubic",
+            return Err(SsiError::HermiteCandidate {
+                what: "it is not a finite cubic",
             });
         };
         let end = BranchEnd::Rim {
@@ -1000,14 +1006,11 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             to: b.at,
         };
         let branch = self.certified(carrier, end, march_tol)?;
-        // Two crossings at one point of space (a branch leaving a closed
-        // chart's seam and coming back to it from the far side) are no
+        // Two crossings at one point of space (the two sides of a closed
+        // chart's seam, where a branch leaves it and comes back) are no
         // distance apart: the candidate between them is a point, which
         // the certificate passes on either side of the seam, and it is
-        // no branch. Its image then stands at one crossing's chart point
-        // from end to end, so an image that does not run from its own
-        // crossing's chart point to the other's is refused, and the
-        // caller marches.
+        // no branch.
         let (from, to) = (
             self.operands.chart_points(&a.state),
             self.operands.chart_points(&b.state),
@@ -1019,13 +1022,10 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                 let (Some(image), (Some(from), Some(to))) = (image, ends) else {
                     return true;
                 };
-                let (t0, t1) = image.knot_values().domain();
-                let (start, stop) = (image.eval(t0), image.eval(t1));
-                (start - from).norm() <= (start - to).norm()
-                    && (stop - to).norm() <= (stop - from).norm()
+                runs_between(image, from, to)
             });
         if !runs {
-            return Err(SsiError::UnsupportedCertificate {
+            return Err(SsiError::HermiteCandidate {
                 what: HERMITE_IMAGE_ENDS,
             });
         }
@@ -1033,22 +1033,89 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     }
 }
 
+/// **Whether a candidate's wall image runs from its own crossing's chart
+/// point to the far crossing's**: its start no farther, in the chart,
+/// from `from` than from `to`, and its end no farther from `to` than
+/// from `from`. A chart reading, with no threshold: it asks nothing of
+/// seams as such, and is false wherever an end of the image stands
+/// nearer the other crossing's chart point than its own (a point
+/// candidate between a seam's two sides, whichever side its image stands
+/// on; a collapsed side's two readings of one point likewise).
+fn runs_between(image: &NurbsCurve2<f64>, from: Point2<f64>, to: Point2<f64>) -> bool {
+    let (t0, t1) = image.knot_values().domain();
+    let (start, stop) = (image.eval(t0), image.eval(t1));
+    (start - from).norm() <= (start - to).norm() && (stop - to).norm() <= (stop - from).norm()
+}
+
 /// What the Hermite candidate's refusal says where its wall image does
 /// not run from its own crossing's chart point to the other's
-/// (`Ends::hermite`).
-pub(crate) const HERMITE_IMAGE_ENDS: &str = "the Hermite candidate's wall image does not run from its crossing's chart point to the \
-     far crossing's";
+/// ([`runs_between`]).
+pub(crate) const HERMITE_IMAGE_ENDS: &str =
+    "its wall image does not run from its crossing's chart point to the far crossing's";
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use geom_core::{Band, Indeterminate, MarginDiag};
 
-    use super::{close_at, neither};
+    use super::{close_at, neither, runs_between};
     use crate::recourse::{Classified, Refused};
     use crate::ssi::march::tests::FixedSpeedR3;
     use crate::ssi::section::BandVerdict;
     use crate::ssi::{BranchBound, SsiError, SsiLimb, TraceDecision};
+
+    /// **A candidate's image runs from its own crossing's chart point to
+    /// the far one's, read at both ends.** A point image standing at
+    /// either crossing's chart point (a seam's two sides, a period apart)
+    /// does not: at the far crossing's it fails at its start, at its own
+    /// at its end. An image from the one to the other does, and so does
+    /// one whose crossings share a chart point.
+    ///
+    /// Red against: the reading at the start alone (the point at its own
+    /// crossing passes), or at the end alone.
+    #[test]
+    fn an_image_runs_between_its_crossings_only_from_its_own_to_the_far_one() {
+        use geom::NurbsCurve2;
+        use geom_core::Point2;
+        use geom_core::spline::KnotVector;
+        let line = |a: Point2<f64>, b: Point2<f64>| {
+            let k = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            NurbsCurve2::new(k, vec![a, b], vec![1.0; 2]).unwrap()
+        };
+        let (from, to) = (Point2::new(0.0, 0.5), Point2::new(1.0, 0.5));
+        assert!(runs_between(&line(from, to), from, to));
+        assert!(
+            !runs_between(&line(to, to), from, to),
+            "a point at the far one"
+        );
+        assert!(
+            !runs_between(&line(from, from), from, to),
+            "a point at its own"
+        );
+        assert!(!runs_between(&line(to, from), from, to), "run backwards");
+        assert!(
+            runs_between(&line(from, from), from, from),
+            "one chart point"
+        );
+    }
+
+    /// **A Hermite candidate that was no branch leaves the march's
+    /// refusal as read**: it is never the limb of a short branch, whose
+    /// length the crossings' distance would misstate.
+    #[test]
+    fn a_candidate_that_was_no_branch_leaves_the_marchs_refusal() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let hermite = || SsiError::HermiteCandidate {
+            what: super::HERMITE_IMAGE_ENDS,
+        };
+        let march = SsiError::StepCollapsed {
+            mode: "march",
+            step_meters: 1e-12,
+            speed: 1.0,
+        };
+        let got = neither(hermite(), march, 0.0, band);
+        assert!(matches!(got, SsiError::StepCollapsed { .. }), "{got:?}");
+    }
 
     /// **A branch neither candidate certifies is short only where its
     /// length is.** The march's sized refusal carries the Hermite's.
