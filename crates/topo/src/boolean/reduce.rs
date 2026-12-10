@@ -2435,7 +2435,7 @@ fn junction_window<T: Decide + crate::props::AtRestPolicy>(
             ))
         };
         let on = junction_end_held(rim, touch, p, band).map_err(in_band)?;
-        match end_on_touch(on, || face_corner_within_pi(y, face, p, rim.radius, band)) {
+        match end_on_touch(on, || face_corner_within_pi(y, face, p, rim.radius(), band)) {
             Ok(None) => continue,
             Ok(Some(sign)) => {
                 held = Some((parent, rim, sign));
@@ -2533,8 +2533,8 @@ fn leaves_on_its_side<T: Decide>(
     let reach = geom_brep::one_sheet_radius(q.surface, p, near);
     let (_, d) = carrier.ders1(t_end);
     let into = -(d * toward).normalize().dot(conormal);
-    let held = junction_side_premises(near, rim.radius, reach)
-        && junction_side(into, bend, rim.radius, near, band) == Ok(Sign::Positive);
+    let held = junction_side_premises(near, rim.radius(), reach)
+        && junction_side(into, bend, rim.radius(), near, band) == Ok(Sign::Positive);
     let split = t_end + toward * near / speed;
     let rest_left = geom_core::k_stats::prove(
         "junction_end_boundary_split",
@@ -2601,7 +2601,7 @@ fn junction_end_boundary_clear<T: Decide>(
             band,
         ) == Ok(Sign::Positive)
     };
-    let rim_circle = (rim.center, rim.axis.get(), rim.radius);
+    let rim_circle = (rim.center(), rim.axis().get(), rim.radius());
     // Every boundary member clear, an identity: any member not clear
     // answers `false`, whatever an earlier member read ([`climb`],
     // [`Answering::Any`]).
@@ -2788,10 +2788,10 @@ fn junction_end_held<T: Decide>(
     p: Point3<T>,
     band: Band,
 ) -> Result<crate::rim_wedge::OnTouch, geom_core::Indeterminate> {
-    let w = p - rim.center;
-    let axis = rim.axis.get();
+    let w = p - rim.center();
+    let axis = rim.axis().get();
     let height = w.dot(axis);
-    let radial = (w - axis * height).norm() - rim.radius;
+    let radial = (w - axis * height).norm() - rim.radius();
     let off = (radial.powi(2) + height.powi(2)).sqrt();
     match geom_core::k_stats::decide("junction_end_on_rim", Margin::of(off), band)? {
         Sign::Zero => touch.holds(rim, p, band),
@@ -2921,10 +2921,10 @@ fn junction_end_window<T: Decide>(
     };
     let departure = along.dot(conormal);
     let reach = geom_brep::one_sheet_radius(q.surface, q.p, window.spread);
-    if !junction_side_premises(window.spread, q.rim.radius, reach) {
+    if !junction_side_premises(window.spread, q.rim.radius(), reach) {
         return Err(no_window);
     }
-    match junction_side(departure, bend_e, q.rim.radius, window.spread, band) {
+    match junction_side(departure, bend_e, q.rim.radius(), window.spread, band) {
         Ok(Sign::Positive) => Ok(Some(window)),
         Ok(Sign::Zero | Sign::Negative) => Err(no_window),
         Err(diag) => Err(in_band(BooleanDecision::JunctionEndSide, diag)),
@@ -2935,7 +2935,7 @@ fn junction_end_window<T: Decide>(
 /// with `t_P` the rim's tangent as `P`'s riding half-edge runs it; none
 /// for a ride along no direction.
 fn junction_conormal<T: Decide>(q: &JunctionEnd<'_, T>) -> Option<Vec3<T>> {
-    let rim_tangent = q.rim.axis.get().cross(q.p - q.rim.center).normalize();
+    let rim_tangent = q.rim.axis().get().cross(q.p - q.rim.center()).normalize();
     let ridden = match q.rides {
         Sign::Positive => rim_tangent,
         Sign::Negative => -rim_tangent,

@@ -204,6 +204,10 @@ pub enum DimensionError {
     /// into recipe data would smuggle poison past every downstream
     /// check).
     NonFiniteLiteral,
+    /// A finite number offered as a count that no `i64` holds: a count
+    /// is exact, so an unrepresentable one is refused rather than
+    /// rounded to the nearest end of the range.
+    CountOutOfRange,
     /// A written quantity's display unit measures a different quantity
     /// than its dimension (`mm` can only suffix a `Length`; `deg` only
     /// an `Angle`; a `Scalar` takes no unit). LIB-SWITCH §4g: the
@@ -293,6 +297,10 @@ impl core::fmt::Display for DimensionError {
                 f.write_str("a count literal must be an integer (use Formula::count)")
             }
             Self::NonFiniteLiteral => f.write_str("a literal value must be finite"),
+            Self::CountOutOfRange => f.write_str(
+                "the count does not fit a 64-bit integer: counts are exact, so an \
+                 unrepresentable one is refused rather than rounded",
+            ),
             Self::DisplayUnitMismatch { unit, literal } => write!(
                 f,
                 "the display unit measures {unit} but the literal is {literal}"
