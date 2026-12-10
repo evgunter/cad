@@ -176,3 +176,16 @@ Filed the unit `a-split-names-the-axis-…` (P1, M) and parked the rate ground
 EMBEDWALK's log (its P1 thin-tube row is the same fix; its draft PR 8769 also
 edits `clearance.rs`). The needle funnel row rides in the unit's measure: its
 refusal is a `Budget(Pairs)` beside the apex, possibly the same axis.
+
+## 2026-12-10 — PR 8840 landed (EMBEDCONE orchestrator)
+
+Merged at `d5d716ee27` (gate green, CI 48532636563). The single reviewer's
+confirmation pass was APPROVE-WITH-FIXES and every fix landed but one: dropping
+`c1_chart`'s guard reds no row, because across a crease the spline jet reads the
+second derivative too wide for the centred form to narrow anything (run
+48530673258); the guard states the premise and the row says so. Accepted. The
+crossing guard for the centred form is two arm-level cells in `rates_on_rows`
+(the program rule's "crossing beside it" at unit level); the body-level crossing
+stays the open P2 row, now noted. Census row reopened with S/A (split-axis unit,
+in flight) and D/E (traced) left. Filed by the lane: the non-dyadic sliver pose
+(P1, E). EMBEDSMOOTH told of its moved bracket pin on its log.
