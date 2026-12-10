@@ -2,10 +2,11 @@
 id: the-holed-plates-plane-against-its-strip-is-decided-at-the-depth-floor
 kind: issue
 title: The holed plate's top plane against its strip's fillet cylinder is decided at depth 39 and 40 of 40 at f64, and runs out of depth at Interval turned: the pair's depth is both cells' halvings together
-status: open
+status: review
 opened: 2026-12-03
 priority: P2
 cost: M
+pr: 8900
 ---
 
 
@@ -111,3 +112,14 @@ the window saves the two levels the table shows.
 ## 2026-12-03: re-banded P2 (EMBEDSMOOTH orchestrator)
 
 With PR 8114 (a cylinder's window ends where the face does) the holed plate holds in every rigid pose at both scalars at the default ε, deciding at depth 37–38 of 40 (the table above). No body refuses here now; what is left is a 2–3-level margin on the same mechanism, so the row is no longer a valid body refused (P0) but a fragility of the walk's depth accounting.
+
+## 2026-12-10: decided at depth 14 to 17 with the seam read at second order (EMBEDSMOOTH lane tangent-seam)
+
+The line `69v1` is a tangent seam. On `embedsmooth/tangent-seam` (PR
+8900), main `208b70aec4` merged, release, the pair's deepest visit with
+the seam reading off is 37 (as built, non-dyadic) and 38 (turned,
+turned and 100 out) at both scalars; with it on, 14 and 17. Receipts
+and the table are in
+`no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth`'s
+2026-12-10 section. Every pose is Embedded either way.
+

@@ -164,5 +164,20 @@ further on, across a `Crease(Concave)` between the cylinder and a
 plane near the seam's vertex (filed on EMBEDCHART as
 `a-concave-crease-between-a-cylinder-and-a-plane-beside-a-seams-vertex-refuses-departure`),
 or at a plane/plane vertex, or a `Crease(Convex)` plane/cylinder edge.
-The gate is not merged, so those tests pass either way. The bracket
+The gate is not merged, so those tests pass either way.
+
+**A fourth witness, the holed plate** (`a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose`):
+the top plane `1v1` against the strip's fillet cylinder `33v1` across
+the tangent ruling `69v1`. Embedded before and after; the pair's
+deepest visit, read with a temporary probe on the walk's frontier
+(removed), main merged at `208b70aec4`, release, with the seam reading
+switched off and on:
+
+| pose (both scalars alike) | deepest `1v1 × 33v1`, off → on | `discharged / splits` at `f64`, off → on | at `Interval`, off → on |
+|---|---|---|---|
+| as built, non-dyadic | 37 → 14 | 3,638 / 3,506 → 2,651 / 2,519 | 4,120 / 3,988 → 3,133 / 3,001 |
+| turned, turned and 100 out | 38 → 17 | 5,168 / 4,999 → 3,634 / 3,465 | 5,168 / 4,999 → 3,634 / 3,465 |
+
+The pair is now decided 23 levels or more above the floor, which closes
+`the-holed-plates-plane-against-its-strip-is-decided-at-the-depth-floor`. The bracket
 row is now `the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_in_every_pose`.
