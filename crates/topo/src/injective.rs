@@ -4120,7 +4120,7 @@ fn spline_ends(
     let domain = [net.knot_values_u().domain(), net.knot_values_v().domain()];
     let ends: Vec<SingularEnd> = collapsed_sides(net)
         .into_iter()
-        .filter(|&(_, point)| held(point))
+        .filter(|_| true)
         .map(|(side, point)| {
             let axis = Axis::from(side.fixed);
             let low = side.end == ChartEnd::Low;
