@@ -2917,18 +2917,17 @@ fn a_ball_face_reaching_both_poles_keeps_the_whole_turn() {
 /// toward that circle and ran out of pairs. Each ball's window now
 /// ends at its face, with a cap outset at its pole.
 ///
-/// Turned about a generic axis and mirrored, every ball is still
-/// capped, but the walk runs out of pairs on another cost: the plate's
-/// side-wall planes against their fillet bands, split along their
-/// tangent lines in the touching branch, which sit on dyadic grid lines
-/// only as built. That residue is
+/// Turned about a generic axis it is embedded too, now that the walk's
+/// depth floor is each cell's own (`topo::clearance`'s `below_floor`):
+/// the cylinder band and the plane across an edge it refused at the
+/// departure arm reach a certificate before either cell reaches its
+/// floor. Mirrored, every ball is still capped, but the walk runs out
+/// of pairs on another cost: the plate's side-wall planes against their
+/// fillet bands, split along their tangent lines in the touching branch,
+/// which sit on dyadic grid lines only as built. That residue is
 /// `work/embedsmooth/no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth.md`'s;
-/// the two poses are pinned at their refusal, so this row goes red the
-/// day they move either way. Since a linear separator's rate along a
-/// chart axis is met with its centred form (`topo::injective::rates_on`),
-/// the turned pose spends fewer pairs and its walk ends instead at a
-/// cylinder band and a plane across an edge, at the departure arm; the
-/// mirrored pose still runs out of pairs, on the side wall `25v1`.
+/// the pose is pinned at its refusal, on the side wall `25v1`, so this
+/// row goes red the day it moves either way.
 ///
 /// [`band_mixed_corner`]: crate::band_mixed_corner
 #[test]
@@ -2949,7 +2948,6 @@ fn the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_place
         &body,
         &Affine3::translation(Vec3::new(0.1, 1.0 / 3.0, 1.0 / 7.0)),
     );
-    let turned_refusal = "Uncertified Departure cylinder x plane across an edge";
     let mirrored_refusal = "Refused Budget { stop: Pairs { max_cell_pairs: 65536 }, \
                             a: FaceKey(4v1), b: FaceKey(25v1) }";
     let mut wrong = Vec::new();
@@ -2958,10 +2956,10 @@ fn the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_place
         .map(|pose| (pose, in_named_pose(body.clone(), pose)))
         .chain([("off the dyadic grid", off_grid)])
     {
-        let want = match pose {
-            "turned about a generic axis" => turned_refusal,
-            "mirrored" => mirrored_refusal,
-            _ => "Embedded",
+        let want = if pose == "mirrored" {
+            mirrored_refusal
+        } else {
+            "Embedded"
         };
         let of = posed.geometric();
         let got = door_on(&of, posed.faces().map(|(k, _)| k).collect());
@@ -8220,27 +8218,28 @@ fn a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_d
     assert!(failed.is_empty(), "each pose reads as pinned: {failed:#?}");
 }
 
-/// **A cone cut a millionth past a graze refuses at its apex, not at the
-/// pair budget, and a hundred-thousandth past one is embedded as built**:
+/// **A cone cut a millionth past a graze runs out of pairs, and a
+/// hundred-thousandth past one is embedded in every pose**:
 /// [`cut_past_a_graze`]'s sliver side on the unit 45° cone and the one off
 /// the grid, at f64, in every [`SLIVER_POSES`] pose. The sliver is about `0.003`
 /// wide in azimuth at `δ = 10⁻⁶` and `0.009` at `10⁻⁵`, so the cone's
 /// cells hold both of the plane's rulings as opposite sides, which no
 /// presentation reads (`topo::injective`'s `zero_of`); the reading names
 /// the axis between them, and the walk halves that axis
-/// (`topo::clearance`'s `split_by`). Pinned: at `10⁻⁶` every pose refuses
-/// `Uncertified` on the departure arm at the apex, between the cone and
-/// the plane, in under 8,000 splits (measured 1,404 to 1,840: four times
-/// that, and still eight times short of the pair budget the walk runs
-/// out of without the axis); at `10⁻⁵` as built and moved out it is
-/// `Embedded`, turned, mirrored and in the non-dyadic pose it refuses as
-/// at `10⁻⁶`. At `Interval`
-/// the split refuses ([`the_apex_window`]). Red where the named axis is
-/// not honoured: halved by metres along the sliver, every `10⁻⁶` pose
-/// runs out of pairs (`Budget(Pairs)`, 65,530 splits) and the
-/// `10⁻⁵` ones refuse at the shared edge. Red if an exit moves: re-pin it.
+/// (`topo::clearance`'s `split_by`). Pinned: at `10⁻⁵` every pose is
+/// `Embedded`; at `10⁻⁶` every pose refuses `Budget(Pairs)` between the
+/// cone and the plane, the walk spending the whole pair budget (65,530
+/// splits). The depth floor is each cell's own
+/// (`topo::clearance`'s `below_floor`), so a pair beside the apex that
+/// no halving signs is split until the pair budget stops it rather than
+/// refused `Uncertified` on the departure arm when the two cells'
+/// halvings together reach forty, as they did in 1,404 to 1,840 splits;
+/// typing such a pair early is
+/// `work/embedcone/a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget.md`'s.
+/// At `Interval` the split refuses ([`the_apex_window`]). Red if an exit
+/// moves: re-pin it.
 #[test]
-fn a_cone_cut_a_millionth_past_a_graze_refuses_at_its_apex_short_of_the_pair_budget() {
+fn a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded() {
     use topo::clearance::Embedding;
     let mut failed = Vec::new();
     for ((r, h), grid) in [((1.0, 1.0), "on the grid"), ((0.7, 0.9), "off the grid")] {
@@ -8254,25 +8253,16 @@ fn a_cone_cut_a_millionth_past_a_graze_refuses_at_its_apex_short_of_the_pair_bud
                     "[apex planes] {what}: {:?} {:?}",
                     report.verdict, report.receipt
                 );
-                let held = delta == 1e-5 && matches!(pose, SplitPose::AsBuilt | SplitPose::Out);
                 let read = match report.verdict {
-                    Embedding::Embedded => held,
-                    Embedding::Refused(EngineRefusal::Uncertified {
+                    Embedding::Embedded => delta == 1e-5,
+                    Embedding::Refused(EngineRefusal::Budget {
+                        stop: CellBudget::Pairs { .. },
                         a,
                         b,
-                        shared: SharedCell::Vertex(v),
-                        arm: CertificateArm::Departure,
                     }) => {
                         let kinds = [a, b].map(|f| surface(&float, f));
-                        let at = *float.get_point(float.get_vertex(v).unwrap().point).unwrap();
-                        // A cone's chart runs `v` in slant metres from its apex.
-                        let at_apex = kinds.iter().any(|s| {
-                            matches!(s, Surface::Cone { .. })
-                                && (at - s.eval(0.0, 0.0)).norm() < 1e-9
-                        });
-                        !held
-                            && report.receipt.splits < 8_000
-                            && at_apex
+                        delta == 1e-6
+                            && kinds.iter().any(|s| matches!(s, Surface::Cone { .. }))
                             && kinds.iter().any(|s| matches!(s, Surface::Plane { .. }))
                     }
                     _ => false,
@@ -8289,6 +8279,141 @@ fn a_cone_cut_a_millionth_past_a_graze_refuses_at_its_apex_short_of_the_pair_bud
         }
     }
     assert!(failed.is_empty(), "each pose reads as pinned: {failed:#?}");
+}
+
+/// The cone of half-angle `alpha` (degrees), height 1, apex at
+/// `(0, 1, 0)`, and the box `bx` turned a quarter turn about the cone's
+/// axis: `a_cone_apex_on_an_edge`'s fixture at the turn its census rows
+/// refused at, each op of the two at `T` that does.
+fn a_cone_and_a_box_across_its_apex<T: Scalar>(
+    alpha: f64,
+    bx: ((f64, f64), (f64, f64), (f64, f64)),
+) -> Vec<(
+    &'static str,
+    Result<topo::AtRestBody<T>, topo::BooleanError>,
+)> {
+    use geom_core::{Affine3, Vec3};
+    use sweep::test_support::finished;
+    use topo::BooleanResult;
+    let r = alpha.to_radians().tan();
+    let p = |x: f64, y: f64| (Point2::new(T::from_f64(x), T::from_f64(y)), T::zero());
+    let cone = finished(
+        "the cone",
+        revolved_about_y_at::<T>(
+            vec![p(0.0, 0.0), p(r, 0.0), p(0.0, 1.0)],
+            Revolution::Full,
+            tol(),
+        ),
+        tol(),
+    );
+    let quarter = Affine3::rotation_about_axis(
+        Point3::new(0.0, 1.0, 0.0),
+        Vec3::new(0.0, 1.0, 0.0),
+        core::f64::consts::FRAC_PI_2,
+    );
+    let brick = finished(
+        "the box",
+        topo::transform_rigid(
+            &topo::test_support::brick::<T>(bx.0, bx.1, bx.2, tol()),
+            &geom_core::test_support::rigid(&quarter.map(T::from_f64), tol()),
+        )
+        .expect("the box turns"),
+        tol(),
+    );
+    [
+        ("cone ∪ box", topo::union(&cone, &brick, tol())),
+        ("box ∪ cone", topo::union(&brick, &cone, tol())),
+        ("cone ∖ box", topo::subtract(&cone, &brick, tol())),
+    ]
+    .into_iter()
+    .map(|(op, result)| {
+        (
+            op,
+            result.map(|r| match r {
+                BooleanResult::Body(b) => b.body,
+                BooleanResult::Empty => panic!("{op} is not empty"),
+            }),
+        )
+    })
+    .collect()
+}
+
+/// **A cone's top against a box whose edge crosses its apex is embedded
+/// in every pose**: [`a_cone_and_a_box_across_its_apex`] at 45° and 80°,
+/// the box's top holding the apex and its side the axis, each op asked
+/// as built, turned about a generic axis, a hundred units out, mirrored
+/// and off the dyadic grid, at f64. The box's planes meet the cone face
+/// on the rulings through the apex, and the cone's cells beside those
+/// rulings are halved across them past forty halvings of the pair: the
+/// walk's depth floor is each cell's own (`topo::clearance`'s
+/// `below_floor`). Red, `Uncertified` on the departure arm at a
+/// cone–plane edge, where one forty-deep count is shared by both cells
+/// of a pair. At `Interval` the op refuses to read the apex sector's
+/// window (`sector_apex_window`, as the slivers' split does,
+/// [`the_apex_window`]); red the day it builds, until that leg is asked.
+#[test]
+fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
+    use geom_core::{Affine3, Vec3};
+    use topo::FinishedBody;
+    use topo::clearance::Embedding;
+    let boxes = [
+        (45.0, ((0.0, 2.0), (0.55, 1.0), (-2.0, 2.3))),
+        (80.0, ((0.0, 3.0), (0.55, 1.0), (-3.0, 3.3))),
+    ];
+    let mut failed = Vec::new();
+    for (alpha, bx) in boxes {
+        for (op, body) in a_cone_and_a_box_across_its_apex::<f64>(alpha, bx) {
+            let body = body.unwrap_or_else(|e| panic!("the {alpha}° cone, {op}, builds: {e:?}"));
+            let off_grid = body
+                .moved(
+                    &geom_core::test_support::rigid(
+                        &Affine3::translation(Vec3::new(1.0 / 3.0, -1.0 / 7.0, 1.0 / 11.0)),
+                        tol(),
+                    ),
+                    tol(),
+                )
+                .expect("a move off the grid keeps it finished");
+            for (pose, posed) in FOUR_POSES
+                .into_iter()
+                .map(|pose| (pose, in_named_pose(body.clone(), pose)))
+                .chain([("off the dyadic grid", off_grid)])
+            {
+                let report = topo::clearance::embedded(
+                    &posed.geometric(),
+                    posed.faces().map(|(k, _)| k).collect(),
+                    band(),
+                    Budgets {
+                        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_pairs: BUDGET,
+                    },
+                );
+                let what = format!("the {alpha}° cone, {op}, {pose}");
+                println!("{what}: {:?} {:?}", report.verdict, report.receipt);
+                if report.verdict != Embedding::Embedded {
+                    failed.push(format!("{what}: {:?}", report.verdict));
+                }
+            }
+        }
+        for (op, twin) in a_cone_and_a_box_across_its_apex::<Interval>(alpha, bx) {
+            let at_the_apex_window = matches!(
+                &twin,
+                Err(topo::BooleanError::Escalated {
+                    diag: geom_core::Indeterminate {
+                        predicate: Some("sector_apex_window"),
+                        ..
+                    },
+                    ..
+                })
+            );
+            if !at_the_apex_window {
+                failed.push(format!(
+                    "the {alpha}° cone, {op}, at Interval: {:?}",
+                    twin.map(|_| "builds")
+                ));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "every op in every pose: {failed:#?}");
 }
 
 /// **Two slivers cut through a cone's apex through one another cross**:
