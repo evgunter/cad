@@ -7,8 +7,9 @@ every workspace member with (crates/gate-features/Cargo.toml says why).
 This check reads `cargo tree` (a resolve, no compile) for the scope given
 and for `--workspace`, and goes red on any workspace member whose features
 in the scope differ from its features in `--workspace`: ci-filter no longer
-adding the crate, or a member growing a testing feature that some
-dev-dependency turns on and `crates/gate-features/Cargo.toml` does not list.
+adding a pin crate, or a member growing a testing feature that some
+dev-dependency turns on and neither `crates/gate-features/Cargo.toml` nor
+`crates/gate-features-app/Cargo.toml` lists.
 A bare `--workspace` scope passes by definition; a `--workspace --exclude …`
 one is resolved and checked. It is red, too, when a `-p` package of the scope
 is missing from the parse or the `--workspace` parse is empty, so a change in

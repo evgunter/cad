@@ -1517,6 +1517,13 @@ impl<T: Real> Body<T> {
     #[track_caller]
     pub(crate) fn face_of_linked(&self, he: HalfEdgeKey) -> FaceKey {
         let parent = crate::live::proven(&self.half_edges, he, EntityId::HalfEdge).parent_loop;
+        self.face_of_parent_loop(he, parent)
+    }
+
+    /// [`Body::face_of_linked`] for a half-edge whose record the caller
+    /// already read: `parent` is `he`'s `parent_loop`.
+    #[track_caller]
+    pub(crate) fn face_of_parent_loop(&self, he: HalfEdgeKey, parent: LoopKey) -> FaceKey {
         let face = crate::live::linked(
             &self.loops,
             parent,

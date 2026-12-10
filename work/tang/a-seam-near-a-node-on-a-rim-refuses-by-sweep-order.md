@@ -89,3 +89,14 @@ Pinned cell by cell in
   other.
 
 All inherited from the sweep, which U2c does not change.
+
+## 2026-12-10 — a foot's rim off the node against an oblique cap (TANG U2d, review 1 of PR 8825, N5)
+
+The steep foot of `crates/sweep/tests/rim_star_nodes.rs` (a slab below
+`z = 2y` with a unit rod about `z` standing on it) lifted `0.9` zeros
+along `z`, against a unit rod about `y` capped obliquely at `z = y/2`:
+with the foot first every op escalates `VertexOnVertex` (margin
+`1.34e-9`); with the rod first every op builds. The same split by
+order, from a rim rather than a seam. Pinned as found in
+`rim_star_nodes::the_steep_foot_off_the_node_answers_by_operand_order`.
+

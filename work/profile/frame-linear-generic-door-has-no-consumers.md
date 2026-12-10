@@ -2,13 +2,12 @@
 id: frame-linear-generic-door-has-no-consumers
 kind: issue
 title: A CLASS - public generic doors with zero production call sites, kept alive by their own tests: Frame::linear<T> is DELETED; the two profile map_scalar rungs (PR 2409) are the half still open
-status: parked
+status: open
 opened: 2026-09-11
-refs: [2375, 2409, 2475, 2487]
+refs: [the-scalar-lift-convention-mints-doors-faster-than-consumers, 2487]
 pr: 2487
 priority: P4
 cost: E
-blocked_on: [the-scalar-lift-convention-mints-doors-faster-than-consumers]
 ---
 
 
@@ -509,3 +508,12 @@ minted there, and `point_value` is its one crossing. `Profile::embed`
 are unchanged; `Affine3::map` stays live through `Frame::affine` and
 through the fixtures that admit a placement again at `T`
 (`sweep::test_support::lift_places`).
+
+## Re-homed to PROFILE (VERDICT triage, 2026-12-09)
+
+Its trigger fired: VERDICT's scalar-lift row found the convention's
+top rungs consumed after all, so there is no rule to wait for. What is
+left is profile ground: `ProfileLoop::map_scalar` and
+`profile::Step::map_scalar` are `pub` with only test (and sweep
+test-support) consumers. Delete them, or keep them as a stated
+convention; either is PROFILE's call.
