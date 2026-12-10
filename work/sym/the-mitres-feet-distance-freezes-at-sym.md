@@ -219,3 +219,82 @@ The replay scripts (`replay.py`, `comps.py`, `bdiag.py`, `fac.py`)
 and the exported DAG (`dags.txt`) are in the lane's scratch directory,
 `~/.local/share/cad-work/sym-mitre-measure/scratch/`, on the measuring
 machine.
+
+## The design (weighed 2026-12-10, three designers, two rounds)
+
+**What is wrong.** The cause is the representation, not the 512-term
+wall. The quotient form records how a value was computed, not what
+the value is. Each sum multiplies its two denominators together, and
+nothing divides a common factor back out. The real mitre graph,
+replayed in exact arithmetic, shows it:
+
+| posture | largest form |
+|---|---|
+| today's | 3.5 M terms |
+| lowest terms, roots knowing their squares | 354 terms (276 over 78) |
+
+Under the second posture all eight rows reach the zero form.
+
+**The final state.** One invariant replaces rule A's walled pass
+(`sqrt`/`abs`), rule E's cancellation steps, the zero normalisation,
+the constant-denominator fold and the `0/D` freeze. Each of those
+approximated it piecemeal.
+
+- **The form is a quotient in lowest terms.** A multivariate GCD
+  defines it.
+- **The denominator is stored as keyed factors.** The factors are
+  pairwise coprime and square-free, and never multiplied out. A sum
+  takes the factors' least common multiple.
+- **Cancellation runs cheapest first.** Trial division by the held
+  keys is the fast path; the GCD comes after.
+- **`sqrt` and `abs` know their squares inside the product**
+  (`Poly::mul`). The relation acts as a product is formed, not in a
+  later pass behind a size wall. That is forced by the nested root
+  `|ê| = sqrt(ê·ê)`: its argument is 1 only once the inner root's
+  relation has acted. Measured: with roots opaque and rule A applied
+  at the end, the chords stay non-zero, at 106 722 terms.
+- **Transcendental atoms stay opaque.** A form past the budget still
+  freezes into an atom.
+
+**Budget.** `Form::mul`'s gate (`|a|·|b| ≤ max_terms`) is the wrong
+gate under a form that cancels. The measured walk has 52 products
+past 256 term pairs, the largest 20 358 pairs, and every one cancels
+back under 300 terms. The budget splits into two bounds:
+
+- a reach bound on a held form's size, per half;
+- a work bound on a product, a division or a GCD, which fails typed
+  (`Budget`).
+
+The numbers come from the Rust prototype's time on the door. The
+replay needs at least 280 terms per half and 20 358 pairs. The door's
+256 was set by the old form's mitre cost and is re-derived.
+
+**Build order.** Each step is measured on the exported rows.
+
+1. The root relation in the product, keyed factored denominators,
+   exact trial division, and the budget split.
+2. Splitting new keys against held keys and root arguments.
+3. An in-repo multivariate GCD (square-free split, then lowest terms).
+
+The mitre rows are not pinned green before step 3. Steps 1 and 2 peak
+at 1 543 terms.
+
+**Not this.**
+
+- A Zero decided by evaluating at random points (E7: "probability
+  never enters inside a leaf").
+- Re-spelling the construction.
+- Raising the wall.
+- Accepting the limit.
+
+**Sequenced elsewhere.**
+
+- The finite-field evaluation screen, which stops climbing early on a
+  margin that is no identity. It is its own item. Within this build it
+  is a test-only oracle.
+- Rule B (`sin²`), and the disc's blend joints. Their forms stay at 28
+  terms or fewer in every mode; their cost is the trig rules.
+- FLINT is not linked. The kernel is MIT/Apache and C-free (precedent:
+  `inari`'s backend), so FLINT is at most an offline oracle.
+
+**For Ev:** E12's identity-test sentence, rewritten in this PR.
