@@ -16145,7 +16145,9 @@ fn signed_or_straddled(
             if !zero {
                 return Err(None);
             }
-            departs(*s)
+            // A curve across the cell: halving across `s` leaves it in
+            // both halves, so a straddle names nothing.
+            departs(*s).map_err(|_| None)
         }
         Zero::Through(s, a, v) => {
             // Whole: a plane or a sphere, never the graph, which holds
@@ -16166,7 +16168,10 @@ fn signed_or_straddled(
                 return Err(None);
             }
             // Both axes leave to one side; the lesser sine is the face's.
-            match (departs(*s)?, departs(*t)?) {
+            match (
+                departs(*s).map_err(|_| None)?,
+                departs(*t).map_err(|_| None)?,
+            ) {
                 (Departs::At(a, ra), Departs::At(b, rb)) if a == b => {
                     Ok(Departs::At(a, ra.min(rb)))
                 }
