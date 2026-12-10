@@ -57,3 +57,12 @@ lattice, at ε 1e-6, 1e-9 and 1e-12, or refuses typed at the tangency
 by name; the pinned row turns into that.
 
 Moved from SPLICEFACE to SPLICE on 2026-11-02, by `git mv`, when SPLICEFACE merged into SPLICE (the track budget now counts P0 and P1 rows only).
+
+## 2026-12-10 — the side wall's chord certifies; every op stops at the node (SSIEDGE, `ssiedge/plane-lane-climb`)
+
+With the plane × spline lane reading the pcurve mint's climbed image,
+the plane's chord across the side wall `x = −1` certifies at rest, and
+every op, either way round, at ε 1e-6, 1e-9 and 1e-12, refuses in the
+join at the node: `JoinError::UnpairedLooseEnds { count: 4 }`, the four
+arcs' ends at the origin paired with none. The pin is
+`a_saddle_cut_by_its_tangent_plane_refuses_at_its_node_under_every_op`.

@@ -176,6 +176,15 @@ validates. The pin is renamed
 across the tilt axis, carry the marched rim as a `General` image, and
 the two along it hold it on a `v` row.
 
+Two other plane-lane pins moved with it: the sweep saddle's side-wall
+chord certifies, so the saddle refuses at its node
+(`work/splice/a-saddle-cut-by-its-tangent-plane-builds-at-its-closed-form.md`),
+and the shelled curved loft's top rim certifies at 1e-6 and refuses at
+1e-9 on the climb's finest rung
+(`work/isotail/a-moved-lofts-top-rim-refuses-its-at-rest-certificate.md`).
+On a dense fitted wall the climb costs tens of seconds a rim
+(`work/isotail/the-climbs-knot-line-crossings-reproject-from-the-whole-wall-at-every-halving.md`).
+
 This row stays open: the edge certificate and the mint still derive
 the image separately, and which one image both read is PR 8918's
 question.

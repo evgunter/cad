@@ -47,3 +47,19 @@ Owed: an at-rest image whose own error does not dominate the edge's
 limb 2 on a curved rim: a higher-degree or adaptive image of the
 carrier on the wall, keeping the one-producer rule (`chart_image` is
 also the pcurve mint's producer).
+
+## 2026-12-10 — the rim reads the mint's climb (SSIEDGE, `ssiedge/plane-lane-climb`)
+
+The plane lane now images the wall as `general_chart_image` does. The
+pin, renamed `shelling_the_curved_loft_refuses_at_a_walls_fit_a_rim_or_its_volume`:
+
+- at 1e-6 every rim certifies, and the hollow refuses at its finish,
+  `ShellError::NotValid` with `VolumeUncomputable` (the quad row named
+  above);
+- at 1e-9 the climb's finest rung (degree 5, 241 control points) still
+  misses the rim at a break: `PlaneNurbs(Limb { ImageMiss, 7.302e-7 m })`
+  (1.5994e-6 m on the degree-1 image);
+- at 1e-12 the wall's fit refuses at its sample cap first, unchanged.
+
+The climb costs about 39 s a rim at opt 1 here
+(`the-climbs-knot-line-crossings-reproject-from-the-whole-wall-at-every-halving`).

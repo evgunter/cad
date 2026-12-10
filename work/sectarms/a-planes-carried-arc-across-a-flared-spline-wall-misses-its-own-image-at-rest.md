@@ -51,3 +51,13 @@ records.
 ## Decided (Ev, PR 7032, 2026-11-17)
 
 Decided with `a-node-arcs-chord-misses-its-at-rest-chart-image`, whose "Decided" section holds the answer: one partner-blind image function of the carrier, the wall and the band, on the carrier's own knots, called by the trace, the mint and rest, with a continuation projection and no stored-fit fallback.
+
+## 2026-12-10 — the plane lane reads the mint's climb (SSIEDGE, `ssiedge/plane-lane-climb`)
+
+`residual_nurbs_limbs` no longer matches on the partner's kind for the
+image: beside a plane it reads `general_chart_image`, as beside a curved
+partner. The sweep saddle's side-wall chord (`ImageMiss 1.155e-4` above)
+now certifies at 1e-6, 1e-9 and 1e-12, and the saddle refuses at its node
+instead (`a_saddle_cut_by_its_tangent_plane_refuses_at_its_node_under_every_op`,
+`JoinError::UnpairedLooseEnds { count: 4 }`). The decided design above
+(one partner-blind image function on the carrier's knots) is still owed.
