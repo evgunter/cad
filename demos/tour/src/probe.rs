@@ -379,18 +379,7 @@ pub fn run(out: Option<String>, tol: Tol) {
             .map(|piece| (piece.name.to_string(), piece.body, piece.contacts))
             .collect()
     };
-    // At 1e-12 the stem's tube arc refuses as limb 2's kernel limit on
-    // its torus (`work/shell/main-red-five-slow-rows-refuse-at-limb-2s-kernel-limit-since-5728.md`).
-    const LILY_STOP: &[&str] = &[
-        "stem tube arc builds",
-        "AnalyticRung3(KernelLimit { operand: Torus, bound: 3.201461299630955e-12",
-        "extent: 0.13416407865000426",
-    ];
-    if eps == 1e-12 {
-        pinned_stop("lily", eps, LILY_STOP, lily);
-    } else {
-        sweep(s, t, u, "lily", lily, tol);
-    }
+    sweep(s, t, u, "lily", lily, tol);
     // The curved-support fillet arms' own K row, and the ONLY scene that
     // reaches `fillet3_support_coaxiality`: every other filleted or
     // chamfered body in this corpus has plane supports, and that
@@ -412,9 +401,17 @@ pub fn run(out: Option<String>, tol: Tol) {
         lily::wall_probes::<Probe>(tol);
         Vec::new()
     };
-    // The walls build the same stem, and stop where the lily does.
-    if eps == 1e-12 {
-        pinned_stop("lily_walls", eps, LILY_STOP, lily_walls);
+    // At 1e-6 and 1e-9 wall 2's lantern weld refuses at the
+    // interior-loop guard
+    // (`work/sectcone/the-lily-lanterns-weld-still-refuses-at-the-interior-loop-guard-at-1e-6.md`).
+    const LANTERN_STOP: &[&str] = &[
+        "the lantern welds onto the arch",
+        "CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard",
+        "kind: Cone",
+        "other_kind: Torus",
+    ];
+    if eps == 1e-6 || eps == 1e-9 {
+        pinned_stop("lily_walls", eps, LANTERN_STOP, lily_walls);
     } else {
         sweep(s, t, u, "lily_walls", lily_walls, tol);
     }

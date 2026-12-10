@@ -75,6 +75,11 @@ const KNOWN_NONLINEAR: &[&str] = &[
     // A length against the fixed session-box extent, not the model's
     // geometry (`docs/predicate-dimension-audit.md` note N10).
     "session_box_reach",
+    // The cosine of two unit directions (a carrier's normal at a vertex
+    // and the face's outward normal), read against the length band
+    // unlevered: 1 at both scales
+    // (`work/scalar/authored-and-derived-directions-decide-a-unitless-norm-against-the-length-band.md`).
+    "bool_departure_sense",
 ];
 
 /// Predicates whose DECISION COUNT may differ between the twins.
