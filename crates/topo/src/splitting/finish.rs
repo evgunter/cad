@@ -1635,10 +1635,10 @@ impl SplitFinishError {
                 .fmt(f),
             Self::SectionWindingUndecided { diag: None, .. } => write!(
                 f,
-                "which side of a cut face is material cannot be read: its outline \
-                 encloses no area, or has an edge whose winding the kernel does not \
-                 read (spiric edges pinched near a torus's inner equator, or a spline \
-                 edge whose area it cannot enclose). Recourse: {}",
+                "which side of a cut face is material cannot be read: its outline has \
+                 an edge whose winding the kernel does not read (spiric edges pinched \
+                 near a torus's inner equator, or a spline edge whose area it cannot \
+                 enclose), or is a lone vertex. Recourse: {}",
                 super::SPLIT_COINCIDENCE_RECOURSE
             ),
             Self::NestingContradiction { hole } => {

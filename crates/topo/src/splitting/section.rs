@@ -228,10 +228,9 @@ impl<T: Real> SectionError<T> {
             Self::WindingUndecided { diag: None, .. } => write!(
                 f,
                 "whether a polygon of the section is an outline or a hole cannot be read: it \
-                 encloses no area, or has an edge whose winding the kernel does not read (spiric \
-                 edges pinched near a torus's inner equator, or a spline edge whose area it \
-                 cannot enclose). Recourse: \
-                 {SECTION_PLANE_RECOURSE}"
+                 has an edge whose winding the kernel does not read (spiric edges pinched near \
+                 a torus's inner equator, or a spline edge whose area it cannot enclose), or \
+                 is a lone vertex. Recourse: {SECTION_PLANE_RECOURSE}"
             ),
             Self::UnplacedHole(hole) => {
                 write!(f, "{}. Recourse: {SECTION_PLANE_RECOURSE}", hole.reason())

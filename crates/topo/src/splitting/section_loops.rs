@@ -489,9 +489,9 @@ mod zero_winding_row {
     /// **A zero winding refuses with the margin it was decided on**: the
     /// triangle `(0,0) → (2,0) → (1,h)` with `h` inside the band's zero
     /// threshold winds `Zero` about `+z`, and the refusal carries the
-    /// gate's rejection of that decided margin, so it can quote it and
-    /// offer the tolerance that decides it. A loop with no winding is the
-    /// only `None`.
+    /// gate's rejection of that decided margin, so it quotes the margin
+    /// rather than reading as a loop with no winding. A loop with no
+    /// winding is the only `None`.
     #[test]
     fn a_zero_winding_refuses_with_its_margin() {
         let tol = Tol::witness();
