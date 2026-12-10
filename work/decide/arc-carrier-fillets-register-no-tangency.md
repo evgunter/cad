@@ -48,4 +48,4 @@ On every document, every count is the same with the door open or shut.
 The cheap first look is to split the boss's and lens's numeric
 tangency decisions into Zero versus definite. The instrument is
 `crates/editor-core/tests/decide_tangency_probe.rs` on branch
-`decide/declared-tangency-probe-arc` (head 1fec06c).
+`decide/declared-tangency-probe-arc` (head a31a3c30a3).
