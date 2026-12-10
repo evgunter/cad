@@ -18,11 +18,11 @@
 //! adjacent faces merge iff they share a `sense` and one surface key,
 //! or their carriers' margins decide them one carrier facing the same
 //! way across the edge they share — a continuation
-//! ([`Body::faces_continue`]). Planes are read by `oriented_plane_eq`,
-//! every other kind the carrier ladder holds by that ladder, and a pair
-//! whose margin lies in band refuses (the boolean's maximal-faces gate
-//! reads an operand the same way, so the ladder is consistent end to
-//! end). A pair a Boolean glued one carrier reaches the merge on one
+//! ([`Body::faces_continue`]). Every pair on two records is read by the
+//! face-pair door ([`crate::boolean::carrier_pair_decided`]), over a ball
+//! enclosing both faces, and continues only on the door's aligned
+//! one-carrier verdict ([`Continuation`]); a pair whose margin lies in
+//! band refuses. A pair a Boolean glued one carrier reaches the merge on one
 //! surface record already: the glue left its faces there
 //! ([`Body::one_record`]), so the one-key rung reads it. The pairs only
 //! propose a run; a run across distinct keys acts only where its class
@@ -58,7 +58,7 @@ use crate::geometry::SurfaceKey;
 use crate::live::{BoundaryMember, linked, proven};
 use crate::loop_winding::{LoopWinding, WINDING_PREDICATE};
 use crate::validate::{ValidationError, validate_closed};
-use geom_brep::{CarrierEqError, CarrierRelation, PlaneRung, oriented_plane_eq};
+use geom_brep::{CarrierEqError, PlaneRung};
 
 /// **Why a face's consumed extent does not read** (`boolean::carrier_pair::pair_extent`),
 /// after the words naming whose face it is (`$whose`, such as
@@ -979,38 +979,59 @@ impl ContinuationUnread {
     }
 }
 
-/// **The merge test's one verdict map**: the ladder's reading of two
-/// carriers is a continuation where it decides them one carrier facing
-/// the same way, and two carriers or a slit (one carrier, opposed) are
-/// not; a reading the band does not decide refuses.
-fn continues(verdict: Result<CarrierRelation, CarrierEqError>) -> Result<bool, ContinuationUnread> {
-    match verdict {
-        Ok(CarrierRelation::SameOriented) => Ok(true),
-        Ok(CarrierRelation::SameOpposite | CarrierRelation::Distinct) => Ok(false),
-        Err(error) => Err(ContinuationUnread::Carrier(error)),
-    }
-}
+pub(crate) use continuation::Continuation;
 
-/// The merge test on two planar faces `f1` and `f2` either side of an
-/// edge, whose records are `records`: `None` unless both are planes.
-/// They continue where they share one surface key and a `sense` (the
-/// one-key rung), or where the plane ladder decides their planes one,
-/// facing the same way, over a ball enclosing both faces (the margins).
-fn planes_continue<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    [f1, f2]: [FaceKey; 2],
-    [r1, r2]: [&crate::entity::Face; 2],
-    band: Band,
-) -> Option<Result<bool, ContinuationUnread>> {
-    let (p1, p2) = (face_plane(body, f1)?, face_plane(body, f2)?);
-    if r1.surface == r2.surface {
-        return Some(Ok(r1.sense == r2.sense));
+/// **Why two faces either side of an edge continue**, and its only two
+/// readings: the module keeps the type's grounds private, so the merge's
+/// grouping proposes a run on nothing else.
+mod continuation {
+    use crate::boolean::{PairVerdict, SameCarrier};
+
+    /// **Two faces either side of an edge that continue** (the merge
+    /// test, [`crate::Body::faces_continue`]): they wear one surface
+    /// record with one `sense`, or the face-pair door decided their
+    /// carriers one facing the same way over a ball enclosing both
+    /// ([`SameCarrier`], aligned). A proposal only: the run it joins
+    /// acts on its own class reading ([`crate::Body::one_record_of_run`]).
+    #[derive(Clone, Debug)]
+    pub(crate) struct Continuation<T: geom_brep::ScalarLanes>(Grounds<T>);
+
+    #[derive(Clone, Debug)]
+    enum Grounds<T: geom_brep::ScalarLanes> {
+        OneKey,
+        Read(SameCarrier<T>),
     }
-    let extent = match crate::boolean::carrier_pair::pair_extent(body, f1, body, f2, band) {
-        Ok(extent) => extent.consumed(),
-        Err(side) => return Some(Err(ContinuationUnread::Extent(side.of([f1, f2])))),
-    };
-    Some(continues(oriented_plane_eq(&p1, &p2, &extent, band)))
+
+    impl<T: geom_brep::ScalarLanes> Continuation<T> {
+        /// The one-key rung on two faces' records: one surface and one
+        /// `sense` continue, one surface and two senses are a slit, and
+        /// two surfaces are not this rung's (`None` outside).
+        pub(super) fn one_key(
+            [r1, r2]: [&crate::entity::Face; 2],
+        ) -> Option<Option<Self>> {
+            (r1.surface == r2.surface).then(|| (r1.sense == r2.sense).then_some(Self(Grounds::OneKey)))
+        }
+
+        /// The face-pair door's verdict on two faces as a continuation:
+        /// one carrier facing the same way; none for two carriers or a
+        /// slit.
+        pub(super) fn read(verdict: PairVerdict<T>) -> Option<Self> {
+            verdict
+                .one()
+                .filter(SameCarrier::aligned)
+                .map(|same| Self(Grounds::Read(same)))
+        }
+
+        /// The door's verdict this continuation stands on; none on the
+        /// one-key rung.
+        #[cfg(test)]
+        pub(crate) fn verdict(&self) -> Option<&SameCarrier<T>> {
+            match &self.0 {
+                Grounds::OneKey => None,
+                Grounds::Read(same) => Some(same),
+            }
+        }
+    }
 }
 
 /// What check 12 reads of a pair the merge does not leave standing.
@@ -1075,11 +1096,11 @@ pub(crate) fn unmerged_pairs<T: crate::props::AtRestPolicy>(
         let faces = [plus.face, minus.face];
         let records = faces.map(|f| body.proven_face(f).record());
         let reading = match body.pair_continues(faces, records, band) {
-            Ok(false) => continue,
-            Ok(true) if faces.iter().all(|&f| face_plane(body, f).is_some()) => {
+            Ok(None) => continue,
+            Ok(Some(_)) if faces.iter().all(|&f| face_plane(body, f).is_some()) => {
                 UnmergedReading::Glued
             }
-            Ok(true) => {
+            Ok(Some(_)) => {
                 curved.push((at, edge, faces));
                 continue;
             }
@@ -1184,8 +1205,9 @@ pub enum MergeDecision {
     /// ([`crate::boolean::BooleanDecision::Neighbours`]).
     Neighbours(PlaneRung),
     /// Whether two unglued faces either side of an edge lie on one
-    /// carrier: their coincidence margin lies in band, where the
-    /// carrier ladder decides neither one carrier nor two.
+    /// carrier: their coincidence margin, or the bound of their
+    /// displacement over a ball enclosing both, lies in band, where the
+    /// face-pair door decides neither one carrier nor two.
     NeighbourCoincidence,
     /// Which way a loop of the merged face winds about its normal,
     /// which decides the outline among its loops.
@@ -2172,7 +2194,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         let mut any = false;
         for (_, hp, hm) in self.adjacent_pairs() {
             let (fp, fm) = (hp.face, hm.face);
-            if self.faces_continue(hp, hm, &records, &ctx)? {
+            if self.faces_continue(hp, hm, &records, &ctx)?.is_some() {
                 neighbors.entry(fp).or_default().push(fm);
                 neighbors.entry(fm).or_default().push(fp);
                 any = true;
@@ -2709,9 +2731,10 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// carriers decide neither one nor two may not stand either side of
     /// an edge unread.
     ///
-    /// Planes are read by [`planes_continue`], every other kind the
-    /// ladder holds by the carrier ladder ([`crate::boolean::carrier_pair_relation`]);
-    /// a kind outside it (NURBS, `Approx`) glues on one key only.
+    /// Two records are read by the face-pair door
+    /// ([`crate::boolean::carrier_pair_decided`]) on every kind the
+    /// ladder holds; a kind outside it (NURBS, `Approx`) glues on one key
+    /// only.
     ///
     /// **Shared sense is a precondition of the one-key rung** (S10). Two
     /// faces on one surface whose `sense` bits differ have OPPOSITE
@@ -2742,7 +2765,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         minus: HalfEdgeFacts,
         records: &FaceRecords<'_>,
         ctx: &MergeCtx,
-    ) -> Result<bool, MergeCoplanarError> {
+    ) -> Result<Option<Continuation<T>>, MergeCoplanarError> {
         let faces = [plus.face, minus.face];
         let resolved = |f: FaceKey| {
             let Some(&entry) = records.get(f) else {
@@ -2759,29 +2782,25 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
 
     /// [`Body::faces_continue`] on the pair `faces` whose records are
     /// `records`: the test itself, which check 12 asks of a body at rest
-    /// ([`unmerged_pairs`]). Planes are read by [`planes_continue`];
-    /// otherwise one surface continues where its two faces share a sense
-    /// and is a slit where they do not, and two surfaces are read by the
-    /// carrier ladder where both kinds are in its inventory
-    /// ([`crate::boolean::carrier_pair_relation`]), and do not glue where
-    /// either is outside it.
+    /// ([`unmerged_pairs`]). One surface continues where its two faces
+    /// share a sense and is a slit where they do not; two surfaces are
+    /// read by the face-pair door where both kinds are in the ladder's
+    /// inventory ([`crate::boolean::carrier_pair_decided`]), and do not
+    /// glue where either is outside it.
     fn pair_continues(
         &self,
         faces: [FaceKey; 2],
         records: [&crate::entity::Face; 2],
         band: Band,
-    ) -> Result<bool, ContinuationUnread> {
-        if let Some(read) = planes_continue(self, faces, records, band) {
-            return read;
-        }
-        let [r1, r2] = records;
-        if r1.surface == r2.surface {
-            return Ok(r1.sense == r2.sense);
+    ) -> Result<Option<Continuation<T>>, ContinuationUnread> {
+        if let Some(one_key) = Continuation::one_key(records) {
+            return Ok(one_key);
         }
         let [f1, f2] = faces;
-        match crate::boolean::carrier_pair_relation(self, f1, self, f2, band) {
-            Ok(verdict) => continues(verdict),
-            Err(crate::boolean::PairUnread::OutsideInventory) => Ok(false),
+        match crate::boolean::carrier_pair_decided(self, f1, self, f2, band) {
+            Ok(Ok(verdict)) => Ok(Continuation::read(verdict)),
+            Ok(Err(error)) => Err(ContinuationUnread::Carrier(error)),
+            Err(crate::boolean::PairUnread::OutsideInventory) => Ok(None),
             Err(crate::boolean::PairUnread::Extent(side)) => {
                 Err(ContinuationUnread::Extent(side.of(faces)))
             }
@@ -3835,7 +3854,8 @@ mod tests {
             let panicked = crate::surgery::tests::caught(std::panic::AssertUnwindSafe(|| {
                 got = Some(
                     body.kind_census()
-                        .and_then(|census| body.faces_continue(hp, hm, &census.records, &ctx)),
+                        .and_then(|census| body.faces_continue(hp, hm, &census.records, &ctx))
+                        .map(|continued| continued.is_some()),
                 );
             }));
             match (want, panicked) {
@@ -4987,6 +5007,7 @@ mod tests {
                     [f1, f2].map(|f| body.proven_face(f).record()),
                     band
                 )
+                .map(|continued| continued.is_some())
                 .map_err(|u| u.merge_refusal()),
                 Err(MergeCoplanarError::PairExtentUnread { face: bad }),
                 "the carriers of ({f1:?}, {f2:?})"
