@@ -4,8 +4,9 @@ kind: issue
 title: A cone's section arc is presented as a curve by no reading: the focal form of present_curved, built and unit-pinned on embed/cone-form, bears no verdict on any body measured and waits for one that does
 status: open
 opened: 2026-11-30
-priority: P3
+priority: P1
 cost: M
+rides_with: a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading
 ---
 
 
@@ -103,3 +104,12 @@ first, because the arcs are read as no curve. A probe that lifted the
 gate for every periodic chart moved no cone verdict. This row's
 `Form::Focal` is therefore the first step for the cone corner, and that
 corner is the verdict-bearing body this row's landing asks for.
+
+## Re-banded P1 (2026-12-09, EMBEDCONE orchestrator)
+
+The verdict-bearing body this row waited for is measured:
+`a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading`
+(164 census refusals on main, every one at a cone wall's two-arc vertex whose
+focal arcs `reads_curve` reads as no curve). That row cannot close without this
+reading, so it carries this row's band (`work/README.md`, a blocker inherits
+the band of what waits on it) and rides with it.

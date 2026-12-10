@@ -109,6 +109,20 @@ One leg is left, and `a_nodes_corners_hold` pins it
 
 Not read on past that first exit, and not traced.
 
+## The last `∪` leg under the joint's enclosure (EMBEDSMOOTH, PR 8821)
+
+The certificate's door reads each use's chart ends as the joint's one
+enclosure (`clearance::image_ends` over `Lift::joint_reading`: the
+joint's point, the meet where a row meets a column, hulled with both
+images' own values there, as `crates/topo/README.md`'s lift row states
+for an enclosure reader). `a_nodes_corners_hold`'s last leg, off the
+grid mirrored across a generic plane, holds at `Interval` under it, and
+`∪` is asked at both scalars like `∩`. At the cell below, the rim's map
+end short of the ruling's held `u` is extended to that value by the
+hull, as the corner reading did. `∖` at `Interval`, which
+`a_nodes_lens_is_parted_by_its_pencil` still allows to refuse across a
+cap's rim, is not re-measured here.
+
 ## Closed (EMBEDCHART, 2026-12-05)
 
 The last leg (off the grid, `∪`, mirrored across a generic plane) holds
