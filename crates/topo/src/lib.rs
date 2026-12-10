@@ -698,8 +698,8 @@ pub mod test_support {
             .collect()
     }
 
-    /// How far each solid's aimed rays start from `aim`, over two
-    /// (`solid_contain`'s `selection_reach`): the reach's pins
+    /// The radius of each solid's ball about `aim`, which an aimed ray
+    /// starts twice of before it (`solid_contain`'s `selection_ball`): the reach's pins
     /// read its scale.
     pub fn aim_reach(
         body: &Body<f64>,

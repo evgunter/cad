@@ -27,7 +27,7 @@ use crate::ray_walk::RayFault;
 use crate::solid_contain::SolidContainment;
 use crate::solid_contain::{
     FaceGeo, PointInSolidError, RayHit, RayRows, SolidFaces, face_geo, ray_crossings,
-    selection_reach, side_before, uncrossable,
+    selection_ball, side_before, uncrossable,
 };
 
 /// An aimed ray's rows ([`side_at_infinity`]).
@@ -738,16 +738,16 @@ enum Aimed {
 
 /// **One aimed ray**: the line through `aim` on `face` at
 /// [`AIM_INCIDENCE`] to `normal`, turned off the coordinate planes
-/// ([`AIM_TURN`]), read from twice the selection's reach before `aim`
-/// off the sign of its count.
+/// ([`AIM_TURN`]), read off the sign of its count from a start before
+/// the selection's ball by the ball's radius ([`selection_ball`]).
 ///
 /// The ray is its line through `aim` along `−out` and the advance it
 /// starts at, never a start point and a direction read back off it: the
 /// crossing walk reads every crossing from `aim`
 /// ([`geom::Ray::starting`]), so a crossing is as wide as `aim`, `out`
 /// and the face crossed make it, and the start's width, which is the
-/// reach's, enters only the forward tests ([`geom::Ray::ahead`]), where
-/// a crossing of a face lies at least the reach past the start. `out` is
+/// ball's, enters only the forward tests ([`geom::Ray::ahead`]), where
+/// a crossing of a face lies at least the ball's radius past the start. `out` is
 /// unit as `normal` is, so an advance along it is a length; that a
 /// face's stored normal is unit is the body's to hold, and nothing here
 /// checks it.
@@ -773,15 +773,17 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
     let tangent = b1 * T::lit(turn_cos) + b2 * T::lit(turn_sin);
     let out = normal * T::lit(geom_core::lit!(AIM_INCIDENCE.0))
         + tangent * T::lit(geom_core::lit!(AIM_INCIDENCE.1));
-    let reach = selection_reach(body, faces, aim, band)?;
-    let start = reach.length() * T::from_f64(-2.0);
+    let ball = selection_ball(body, faces, aim, band)?;
+    // The aim squared: the face's normal is unit only to its carrier's
+    // convention, and the ray's advance is in metres.
+    let dir = -UnitVec3::squared(out);
+    let (near, far) = ball.range_along(aim, dir.get());
+    let start = near - (far - near) * T::from_f64(0.5);
     let crossings = match ray_crossings(
         body,
         geos,
-        // The aim squared: the face's normal is unit only to its
-        // carrier's convention, and the ray's advance is in metres.
-        &geom::Ray::starting(aim, -UnitVec3::squared(out), start),
-        reach,
+        &geom::Ray::starting(aim, dir, start),
+        ball,
         band,
         AIMED_ROWS,
     ) {
@@ -838,9 +840,10 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
         },
     )
 }
-/// **How far each solid's aimed rays start from `aim`, over two**
-/// ([`selection_reach`]): the probes read the reach's scale off it. A
-/// solid with no face aims no ray, and reads as such: the reach is asked
+/// **The radius of each solid's ball about `aim`** ([`selection_ball`]),
+/// which an aimed ray from `aim` starts twice of before it: the probes
+/// read the reach's scale off it. A solid with no face aims no ray, and
+/// reads as such: the ball is asked
 /// only of a selection holding a face, as every production caller asks.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn beyond_report(
@@ -854,8 +857,8 @@ pub(crate) fn beyond_report(
             if sel.faces().is_empty() {
                 return Err("a solid with no face aims no ray".to_owned());
             }
-            selection_reach(body, sel.faces(), aim, band)
-                .map(|reach| reach.length())
+            selection_ball(body, sel.faces(), aim, band)
+                .map(geom_brep::ExtentBall::radius)
                 .map_err(|e| format!("{e:?}"))
         })
         .collect()
@@ -1091,10 +1094,10 @@ pub(crate) fn ray_counts(
     }
     let n = geos.len().max(1);
     geos.rotate_left(turn % n);
-    let reach = selection_reach(body, sel.faces(), ray.line().origin, band)
-        .map_err(|e| format!("{e:?}"))?;
+    let ball =
+        selection_ball(body, sel.faces(), ray.line().origin, band).map_err(|e| format!("{e:?}"))?;
     let crossings =
-        ray_crossings(body, &geos, ray, reach, band, AIMED_ROWS).map_err(|e| format!("{e:?}"))?;
+        ray_crossings(body, &geos, ray, ball, band, AIMED_ROWS).map_err(|e| format!("{e:?}"))?;
     Ok(crossings
         .all()
         .into_iter()
@@ -1295,7 +1298,7 @@ mod pre_filter_tests {
         let aim = Point3::new(0.5, 0.5, 0.5);
         let band = Band::linear(Tol::witness()).expect("the witness tolerance is a band");
         assert!(
-            selection_reach(&body, &faces, aim, band).is_ok(),
+            selection_ball(&body, &faces, aim, band).is_ok(),
             "the planar brick has a reach"
         );
         let spline = *faces.last().expect("a brick has faces");
@@ -1303,7 +1306,7 @@ mod pre_filter_tests {
         *body.surfaces.get_mut(key).expect("its surface resolves") =
             crate::fixtures::poisoned_net(|_| true).into();
         assert_eq!(
-            selection_reach(&body, &faces, aim, band).map(|r| r.length()),
+            selection_ball(&body, &faces, aim, band).map(|b| b.radius()),
             Err(PointInSolidError::CorruptFace { face: spline }),
             "the poisoned net's face refuses"
         );
