@@ -479,10 +479,8 @@ pub enum MergeCoplanarError {
     /// A face of a run has a boundary that does not certify on the
     /// record the run is left on ([`Body::one_record_of_run`]): the class
     /// reading held every cell of every moved face within ε of that
-    /// record, but the gate reads with its own instrument, and a cell held
-    /// at the band's edge can read in band there (`half_dome(5, 0.1)`;
-    /// `work/topo/a-cell-the-class-reading-holds-at-the-band-edge-escalates-its-certificate.md`). The two disagreeing is a kernel defect, refused under
-    /// both failure regimes.
+    /// record, read with the gate's own instruments, so this is a kernel
+    /// defect ([`Body::one_record`]), refused under both failure regimes.
     OneRecordUncertified {
         /// The re-chart's refusal.
         error: EulerOpError,

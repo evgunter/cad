@@ -255,6 +255,11 @@ pub enum ClassUnread {
     /// A boundary edge of a moved planar face with no cover: its carrier's
     /// reading refused, or an end is not a finite point.
     EdgeUnbounded,
+    /// A certified edge of a moved face on which the within-band reader
+    /// the edge certificate reads with reaches no verdict against the kept
+    /// record: no bound on its carrier's distance from it, or a spline
+    /// record.
+    EdgeUnread,
 }
 
 /// **Which records the act offered to keep** ([`ClassUnheld::offered`]).
@@ -356,6 +361,11 @@ impl core::fmt::Display for ClassUnheld {
             ClassReading::Unread(ClassUnread::EdgeUnbounded) => {
                 "cannot be bounded against it: the edge has no cover to bound it by".to_owned()
             }
+            ClassReading::Unread(ClassUnread::EdgeUnread) => {
+                "cannot be bounded against it: the edge certificate's within-band reader \
+                 reaches no verdict on the edge"
+                    .to_owned()
+            }
         };
         let (claim, lever) = match (offered, reading) {
             (_, ClassReading::Unread(_)) => (
@@ -430,28 +440,38 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
 /// each cell against `kept`; and **what it was**, the face's own
 /// description against `kept`.
 ///
-/// - **Two planes.** Both readings are affine in the point (a plane's
-///   offset; the own plane's offset less `kept`'s, its chart turned
-///   where `agree` is false), so they are read at each vertex of the
-///   face's loops (scaffold-chord ends and lone ring vertices included)
-///   and over each boundary edge: a line at its carrier's two ends, read
-///   off the plane's origin as the vertices are (an affine function on a
-///   segment is largest at an end); any other kind at the ends of the
-///   function's range over the edge's cover
-///   ([`crate::cover::edge_cover`], [`geom::cover::Cover::range_along`]),
-///   a sound bound on the whole edge whatever its kind. An affine function's largest magnitude over
-///   a planar region is reached on its boundary, so that bounds both on
-///   the face's whole region. A null scaffold edge is zero long, its
-///   locus its ends, which are read. An edge with no cover reads nothing
+/// **Where it is** is read with the write gate's own instruments, so a
+/// cell held here passes the gate's readings of it after the act
+/// ([`Body::one_record`]): each vertex, and each certified edge's interior
+/// certification samples, by the point-to-surface residual
+/// ([`geom_brep::implicit_residual`], a plane's offset on a plane), as the
+/// re-chart's boundary check and tier 3 read them; and each certified
+/// edge whole by the within-band reader at the face's locus
+/// ([`geom_brep::ScalarLanes::edge_within_band`]), the reading the
+/// analytic edge certificate takes of it against the kept record. That
+/// reader's answer is the edge's: within the band, definitely off it, in
+/// its gap (in band), or no verdict ([`ClassUnread::EdgeUnread`]). A null
+/// scaffold edge is zero long, its locus its ends, which are read.
+///
+/// **What it was**:
+///
+/// - **Two planes.** The own plane's offset less `kept`'s (its chart
+///   turned where `agree` is false) is affine in the point, so it is read
+///   at each vertex of the face's loops (scaffold-chord ends and lone ring
+///   vertices included) and over each boundary edge: a line at its
+///   carrier's two ends (an affine function on a segment is largest at an
+///   end); any other kind at the ends of the function's range over the
+///   edge's cover ([`crate::cover::edge_cover`],
+///   [`geom::cover::Cover::range_along`]), a sound bound on the whole edge
+///   whatever its kind. An affine function's largest magnitude over a
+///   planar region is reached on its boundary, so that bounds it on the
+///   face's whole region. An edge with no cover reads nothing
 ///   ([`ClassUnread::EdgeUnbounded`]).
 /// - **Two descriptions of one curved kind** (sphere, cylinder, cone,
-///   torus). The description is the displacement's closed-form upper
-///   bound between them over the ball holding the face
-///   ([`geom_brep::carrier_eq::displacement_over`]; ledger row F51),
-///   named by the face. The cells are read by the point-to-surface
-///   residual ([`geom_brep::implicit_residual`]) at the vertices and at
-///   each certified edge's interior certification samples, as tier 3
-///   reads them.
+///   torus). The displacement's closed-form upper bound between them over
+///   the ball holding the face
+///   ([`geom_brep::carrier_eq::displacement_over`]; ledger row F51), named
+///   by the face.
 ///
 /// A pair of two kinds, a kind with no bound, or a face whose ball does
 /// not read, reads nothing and the class does not act
@@ -473,19 +493,8 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
         _ => None,
     };
     let kept_plane = plane(kept);
-    let mut worst: Option<Read<T>> = None;
-    let mut read = |name: &'static str, cell: EntityId, margin: T| {
-        let reading =
-            match geom_core::k_stats::decide_reported(name, geom_core::Margin::of(margin), band) {
-                Ok(decided) if decided.sign == Sign::Zero => return,
-                Ok(decided) => ClassReading::Definite(decided.margin),
-                Err(diag) => ClassReading::InBand(diag),
-            };
-        let read = (cell, reading, margin.abs());
-        if worst.as_ref().is_none_or(|w| worse(&read, w)) {
-            worst = Some(read);
-        }
-    };
+    let kept_value = kept.value_view();
+    let mut worst = Worst { band, worst: None };
     let mut seen = BTreeSet::new();
     for &f in faces {
         let face = body.proven_face(f);
@@ -494,16 +503,20 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
             unreachable!("the class reading: {f:?} wears {record:?}, which reads {miss:?}")
         });
         let unread = |cell, why| Some((cell, ClassReading::Unread(why), T::zero()));
-        // What the face was; then how each cell reads against `kept`:
-        // two planes as affine functions, else by the residual.
-        let planes = match (kept_plane, plane(own)) {
-            (Some(k), Some(o)) => Some((k, o)),
+        // What the face was: two planes as an affine function, `n·(p −
+        // o) + c` (the own chart turned where the two face apart), read
+        // with the cells below; two curved descriptions over the ball.
+        let description = match (kept_plane, plane(own)) {
+            (Some((ko, kn)), Some((oo, on))) => {
+                let turn = if agree { on } else { -on };
+                Some((ko, turn - kn, turn.dot(ko - oo)))
+            }
             (None, None) if own.kind() == kept.kind() => {
                 let bound = match region_bound(body, f, own, kept, band) {
                     Ok(bound) => bound,
                     Err(why) => return unread(EntityId::Face(f), why),
                 };
-                read("class_description_over_region", EntityId::Face(f), bound);
+                worst.read("class_description_over_region", EntityId::Face(f), bound);
                 None
             }
             _ => {
@@ -516,14 +529,6 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
                 );
             }
         };
-        // The two affine functions of two planes, as `n·(p − o) + c`:
-        // the cell's offset off `kept`, and the own plane's offset less
-        // `kept`'s (the own chart turned where the two face apart).
-        let affine = planes.map(|((ko, kn), (oo, on))| {
-            let turn = if agree { on } else { -on };
-            [(ko, kn, T::zero()), (ko, turn - kn, turn.dot(ko - oo))]
-        });
-        const NAMES: [&str; 2] = ["class_cell_on_record", "class_description_on_record"];
         for member in face.boundary() {
             let v = member.vertex();
             if seen.insert(v) {
@@ -532,73 +537,109 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
                         "the class reading: {f:?}'s loop holds {v:?}, which reads {miss:?}"
                     )
                 });
-                match affine {
-                    Some(fs) => {
-                        for (name, (o, n, c)) in NAMES.into_iter().zip(fs) {
-                            read(name, EntityId::Vertex(v), (point - o).dot(n) + c);
-                        }
-                    }
-                    None => read(
-                        "class_cell_on_record",
-                        EntityId::Vertex(v),
-                        geom_brep::implicit_residual(kept, point),
-                    ),
+                let cell = EntityId::Vertex(v);
+                worst.read(
+                    "class_cell_on_record",
+                    cell,
+                    geom_brep::implicit_residual(kept, point),
+                );
+                if let Some((o, n, c)) = description {
+                    worst.read("class_description_on_record", cell, (point - o).dot(n) + c);
                 }
             }
         }
         for edge in body.run_edges(&face.half_edges()) {
-            match affine {
-                Some(fs) => {
-                    // A line edge bounds each affine function at its
-                    // carrier's two ends, read off the plane's origin.
-                    if let Some(curve) = body.proven_edge(edge).certified()
-                        && curve.carrier().as_line().is_some()
-                    {
-                        let (t0, t1) = curve.params();
-                        for p in [t0, t1].map(|t| curve.carrier().eval(t)) {
-                            for (name, (o, n, c)) in NAMES.into_iter().zip(fs) {
-                                read(name, EntityId::Edge(edge), (p - o).dot(n) + c);
-                            }
-                        }
-                        continue;
-                    }
-                    // Any other edge's cover bounds each on the whole
-                    // edge. A null scaffold edge is zero long: its locus
-                    // is its ends, read above.
-                    let cover = match crate::cover::edge_cover(body, edge) {
-                        Ok(cover) => cover,
-                        Err(crate::cover::EdgeUncovered::Scaffold) => continue,
-                        Err(_) => {
-                            return unread(EntityId::Edge(edge), ClassUnread::EdgeUnbounded);
-                        }
-                    };
-                    for (name, (o, n, c)) in NAMES.into_iter().zip(fs) {
-                        let (lo, hi) = cover.range_along(n);
-                        let at = c - (o - geom_core::Point3::origin()).dot(n);
-                        read(name, EntityId::Edge(edge), affine_sup(lo + at, hi + at));
-                    }
+            let cell = EntityId::Edge(edge);
+            let certified = body.proven_edge(edge).certified();
+            if let Some(curve) = certified {
+                let (t0, t1) = curve.params();
+                let mut size = T::zero();
+                for i in 1..(geom_brep::CERT_SAMPLES - 1) {
+                    let residual = geom_brep::implicit_residual(
+                        kept,
+                        curve.carrier().eval(curve.sample_param(i)),
+                    );
+                    size = size.max(residual.abs());
+                    worst.read("class_cell_on_record", cell, residual);
                 }
-                None => {
-                    // A null scaffold edge is zero long: its locus is its
-                    // ends, read above.
-                    let Some(curve) = body.proven_edge(edge).certified() else {
-                        continue;
-                    };
-                    for i in 1..(geom_brep::CERT_SAMPLES - 1) {
-                        read(
-                            "class_cell_on_record",
-                            EntityId::Edge(edge),
-                            geom_brep::implicit_residual(
-                                kept,
-                                curve.carrier().eval(curve.sample_param(i)),
-                            ),
-                        );
+                match T::edge_within_band(
+                    &curve.carrier().value_view(),
+                    (t0.without_tangent(), t1.without_tangent()),
+                    &kept_value,
+                    band,
+                ) {
+                    Ok(geom_brep::BandReading::Within { .. }) => {}
+                    Ok(geom_brep::BandReading::Off { margin }) => {
+                        worst.note((cell, ClassReading::Definite(margin), size));
+                    }
+                    Err(geom_brep::BandRefusal::Gap(diag)) => {
+                        worst.note((cell, ClassReading::InBand(diag), size));
+                    }
+                    Err(geom_brep::BandRefusal::Limit(_)) => {
+                        return unread(cell, ClassUnread::EdgeUnread);
                     }
                 }
             }
+            let Some((o, n, c)) = description else {
+                continue;
+            };
+            // A line edge bounds the affine function at its carrier's two
+            // ends; any other edge's cover bounds it on the whole edge. A
+            // null scaffold edge is zero long: its locus is its ends, read
+            // above.
+            if let Some(curve) = certified
+                && curve.carrier().as_line().is_some()
+            {
+                let (t0, t1) = curve.params();
+                for p in [t0, t1].map(|t| curve.carrier().eval(t)) {
+                    worst.read("class_description_on_record", cell, (p - o).dot(n) + c);
+                }
+                continue;
+            }
+            let cover = match crate::cover::edge_cover(body, edge) {
+                Ok(cover) => cover,
+                Err(crate::cover::EdgeUncovered::Scaffold) => continue,
+                Err(_) => return unread(cell, ClassUnread::EdgeUnbounded),
+            };
+            let (lo, hi) = cover.range_along(n);
+            let at = c - (o - geom_core::Point3::origin()).dot(n);
+            worst.read(
+                "class_description_on_record",
+                cell,
+                affine_sup(lo + at, hi + at),
+            );
         }
     }
-    worst
+    worst.worst
+}
+
+/// The worst reading so far of [`worst_cell`], at its band.
+struct Worst<T: Decide> {
+    band: Band,
+    worst: Option<Read<T>>,
+}
+
+impl<T: Decide> Worst<T> {
+    /// Keeps `read` where it is worse than the worst so far ([`worse`]).
+    fn note(&mut self, read: Read<T>) {
+        if self.worst.as_ref().is_none_or(|w| worse(&read, w)) {
+            self.worst = Some(read);
+        }
+    }
+
+    /// Decides `margin` as `name` at the band, keeping it unless Zero.
+    fn read(&mut self, name: &'static str, cell: EntityId, margin: T) {
+        let reading = match geom_core::k_stats::decide_reported(
+            name,
+            geom_core::Margin::of(margin),
+            self.band,
+        ) {
+            Ok(decided) if decided.sign == Sign::Zero => return,
+            Ok(decided) => ClassReading::Definite(decided.margin),
+            Err(diag) => ClassReading::InBand(diag),
+        };
+        self.note((cell, reading, margin.abs()));
+    }
 }
 
 /// The larger magnitude of an affine function whose range over an edge
@@ -765,11 +806,12 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// The re-chart door's
     /// ([`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing)).
     /// The token's reading held every cell it moves within ε of the kept
-    /// record ([`mint`]), but the gate reads the moved boundaries with its
-    /// own instrument, so a cell the reading holds at the band's edge can
-    /// read in band there and refuse (`half_dome(5, 0.1)` through the
-    /// merge; `work/topo/a-cell-the-class-reading-holds-at-the-band-edge-escalates-its-certificate.md`). The two instruments disagreeing is the kernel's
-    /// defect, not the input's, and the caller types it as one.
+    /// record, read with the gate's own instruments ([`mint`]), so a
+    /// boundary that does not certify on the kept chart is a kernel
+    /// defect, which the caller types as one: a reading the class does not
+    /// take (a certificate's reading against the edge's other face, which
+    /// the edge passed before the act; a tangent edge's touch; a spline
+    /// carrier's composite), or the two disagreeing.
     pub(crate) fn one_record(
         &mut self,
         site: crate::policy_lane::KernelSite,

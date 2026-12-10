@@ -204,6 +204,61 @@ mod refusal_side {
         assert!((off(&refusal) - 1.5).abs() < 1e-6, "{refusal}");
     }
 
+    /// **A cell at the band's edge is read as the write gate reads it.**
+    /// A wall of strips standing 0, 0, −0.1, −0.3, −0.6, −1.0 and −1.5 ε
+    /// off `y = 0`: the second strip's record holds the last strip's outer
+    /// end at 1.0ε to within rounding, where a point margin can read Zero
+    /// and the edge certificate's enclosure straddles ε. The last strip,
+    /// offered that record alone, refuses in band naming an edge whose
+    /// certificate reader reads it in its gap; where every edge reads
+    /// within, the act certifies. Red where the class reads an edge by its
+    /// point margins alone: the act then refuses with the kernel-defect
+    /// wording.
+    #[test]
+    fn a_cell_at_the_band_edge_is_read_with_the_gates_instrument() {
+        let mut profile: Vec<(f64, f64)> = [0.0, 0.0, -0.1, -0.3, -0.6, -1.0, -1.5]
+            .iter()
+            .enumerate()
+            .map(|(i, &y)| (i as f64, y * eps()))
+            .collect();
+        profile.extend([(6.0, 1.0), (0.0, 1.0)]);
+        let prism = prism_z::<f64>(&profile, 0.0, 1.0, tol());
+        let (mut body, strips) = (prism.body, prism.side_faces);
+        let kept = key(&body, strips[1]);
+        match mint(&body, &offered(&body, strips[5], kept), band()) {
+            Err(refusal) => {
+                let crate::EntityId::Edge(edge) = refusal.cell else {
+                    panic!("the band's edge is an edge's reading: {refusal}");
+                };
+                assert!(
+                    matches!(refusal.reading, ClassReading::InBand(_)),
+                    "{refusal}"
+                );
+                let curve = body.proven_edge(edge).certified().unwrap();
+                let read = <f64 as geom_brep::ScalarLanes>::edge_within_band(
+                    curve.carrier(),
+                    curve.params(),
+                    body.get_surface(kept).unwrap(),
+                    band(),
+                );
+                assert!(
+                    matches!(read, Err(geom_brep::BandRefusal::Gap(_))),
+                    "the edge named is one the certificate reads in its gap: {read:?}"
+                );
+            }
+            Ok(token) => {
+                test_utils::vacuity::stood_down(
+                    "band edge",
+                    "every edge of the last strip reads within the band at this ε, so no \
+                     refusal in band is asserted",
+                );
+                let token = token.expect("two records");
+                body.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol())
+                    .expect("a class the reading holds certifies at the gate");
+            }
+        }
+    }
+
     /// **The description reading, alone.** The same risen wall, its own
     /// record restated as `y = 0` and offered the risen plane its
     /// vertices lie on: every cell is on the kept record, so the cell

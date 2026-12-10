@@ -359,6 +359,22 @@ pub trait ScalarLanes: Decide + crate::lane_seal::Sealed {
         surface: &Surface<Self::Value>,
         band: Band,
     ) -> Result<BandReading, BandRefusal>;
+
+    /// **The within-band reader as the edge certificate reads one
+    /// operand** ([`read`], at [`Limb2Locus::Face`]: a cone read on the
+    /// nappe its chart describes), on this scalar's value channel: the
+    /// one reading [`crate::analytic_edge_limbs`] takes of a line or
+    /// conic carrier against each analytic operand.
+    ///
+    /// # Errors
+    ///
+    /// [`BandRefusal`].
+    fn edge_within_band(
+        carrier: &Curve3<Self::Value>,
+        params: (Self::Value, Self::Value),
+        surface: &Surface<Self::Value>,
+        band: Band,
+    ) -> Result<BandReading, BandRefusal>;
 }
 
 /// The scalars whose method is the reader.
@@ -372,6 +388,15 @@ macro_rules! the_reader {
                 band: Band,
             ) -> Result<BandReading, BandRefusal> {
                 read(carrier, params, surface, Limb2Locus::Carrier, band)
+            }
+
+            fn edge_within_band(
+                carrier: &Curve3<Self>,
+                params: (Self, Self),
+                surface: &Surface<Self>,
+                band: Band,
+            ) -> Result<BandReading, BandRefusal> {
+                read(carrier, params, surface, Limb2Locus::Face, band)
             }
         }
     )*};
@@ -393,6 +418,15 @@ where
     ) -> Result<BandReading, BandRefusal> {
         read(carrier, params, surface, Limb2Locus::Carrier, band)
     }
+
+    fn edge_within_band(
+        carrier: &Curve3<Self>,
+        params: (Self, Self),
+        surface: &Surface<Self>,
+        band: Band,
+    ) -> Result<BandReading, BandRefusal> {
+        read(carrier, params, surface, Limb2Locus::Face, band)
+    }
 }
 
 /// A dual's method is its base scalar's, on its value part.
@@ -406,6 +440,15 @@ macro_rules! the_base {
                 band: Band,
             ) -> Result<BandReading, BandRefusal> {
                 <$base as ScalarLanes>::within_band(carrier, params, surface, band)
+            }
+
+            fn edge_within_band(
+                carrier: &Curve3<$base>,
+                params: ($base, $base),
+                surface: &Surface<$base>,
+                band: Band,
+            ) -> Result<BandReading, BandRefusal> {
+                <$base as ScalarLanes>::edge_within_band(carrier, params, surface, band)
             }
         }
     )*};

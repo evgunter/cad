@@ -19,3 +19,13 @@ The geometry is a knife edge, but the ending is wrong. One way to fix it: read t
 **Raised to P1** (PR 8550's review fix pass, 2026-12-09). Both reviews found the kernel-defect wording reachable on valid input through this path, which is the defect the class reading was written to retire. Until the reading and the gate read with one instrument, `README.md` `[topo.one-record.act]` and the docs of `Body::one_record`, `MergeCoplanarError::OneRecordUncertified` and `BooleanError::OneRecordUncertified` say the two can disagree at the band's edge.
 
 **A third path** (review R1 of PR 8550, executed there): `half_dome(4, 0.1)` at 1.0ε refuses neither as `OneRecordUncertified` nor as `ClassUnheld` but at the join: "the join of two edges meeting at a vertex on one curve refused (Escalated)". The same knife edge, read a third way. A fix should make the three agree: the class reading, the write gate, and the join's vertex reading.
+
+## Fix (TOPO band-edge lane, branch `topo/band-edge-cert`, 2026-12-10)
+
+The class reading now reads each moved cell with the gate's own instruments (`one_record::worst_cell`):
+- each vertex and each certified edge's interior certification samples by `geom_brep::implicit_residual`, which on a plane is the re-chart boundary check's `plane_offset`;
+- each certified edge whole by the within-band reader at the face's locus, `geom_brep::ScalarLanes::edge_within_band` (new; the reading `analytic_edge_limbs` takes of each analytic operand). Within is Zero, Off is definite, Gap is in band, and a limit is `ClassUnread::EdgeUnread` (new).
+
+The description reading is unchanged. `half_dome(5, 0.1)` and `half_dome(6, 0.1)` no longer refuse `OneRecordUncertified` at any ε. The second strip's far edge reads in the reader's gap, so its record does not hold, and the wall merges onto the next record that does. The hedged texts are returned to the claim; it is scoped to the readings the class takes.
+
+**The third path is a different defect.** The class and the gate agree on `half_dome(4, 0.1)`. The merge's planar join then mints a chord through a vertex standing exactly ε off and re-decides it: filed as `work/topo/a-merges-planar-join-re-reads-a-held-vertex-through-the-chord-it-mints.md`. The gate limbs the class does not take are filed as `work/topo/the-class-reading-does-not-take-the-gates-tangent-touch-or-spline-limbs.md`.

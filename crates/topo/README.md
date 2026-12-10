@@ -2087,21 +2087,27 @@ reads no extent.
   sides are one face (a seam, a strut). A record holds the class where,
   for every face the act moves when that record is kept, two readings
   are Zero against it over the region the face covers: each cell where
-  it is, by its point-to-surface residual, and the face's own
-  description against the record. For two planes both readings are a
-  distance from a plane, affine in the point, so each is bounded over
-  the face's region by its largest over the face's boundary: at each
-  vertex of its loops (scaffold-chord ends and the interior vertices a
-  merge then deletes included), and over each certified edge: a line at
-  its carrier's two ends, any other kind at the ends of the function's
-  range over the edge's cover (`edge_cover`, `Cover::range_along`), a
-  sound bound whatever the edge's kind. An
-  edge with no cover reads nothing and refuses typed; a null scaffold
-  edge is zero long, its locus its ends. A
-  stored vertex lies only within ε of its own plane, so the cell
-  reading alone would leave up to 2ε. For two curved descriptions the
-  cells are read by the point-to-surface residual at the vertices and
-  at each certified edge's interior certification samples. For two descriptions of one curved kind (sphere,
+  it is, and the face's own description against the record. Each cell
+  is read with the write gate's own instruments, so a cell held here
+  passes the gate's readings of it against the kept record after the act
+  (`[topo.one-record.act]`): each vertex, and each certified edge's
+  interior certification samples, by the point-to-surface residual (a
+  plane's offset on a plane), as the re-chart's boundary check reads
+  them; and each certified edge whole by the within-band reader at the
+  face's locus (`geom_brep::ScalarLanes::edge_within_band`), the reading
+  the analytic edge certificate takes of it against each face. An edge
+  that reader reaches no verdict on refuses typed; a null scaffold edge
+  is zero long, its locus its ends. For two planes the description
+  reading is a distance from a plane, affine in the point, so it is
+  bounded over the face's region by its largest over the face's
+  boundary: at each vertex of its loops (scaffold-chord ends and the
+  interior vertices a merge then deletes included), and over each
+  certified edge: a line at its carrier's two ends, any other kind at
+  the ends of the function's range over the edge's cover (`edge_cover`,
+  `Cover::range_along`), a sound bound whatever the edge's kind. An edge
+  with no cover reads nothing and refuses typed. A stored vertex lies
+  only within ε of its own plane, so the cell reading alone would leave
+  up to 2ε. For two descriptions of one curved kind (sphere,
   cylinder, cone, torus) it is the closed-form upper bound on the
   distance between the two surfaces over the ball holding the face
   (`geom_brep::carrier_eq::displacement_over`): centre separation plus
@@ -2155,15 +2161,14 @@ reads no extent.
   whatever pair it named), and certifies every moved boundary at the
   ordinary write gate. No caller
   hands it a record. A face the token does not move keeps its record.
-  The reading held every moved cell within ε of the kept record, but
-  the gate reads the moved boundaries with its own instrument, and a
-  cell the reading holds at the band's edge can read in band there
-  (`half_dome(5, 0.1)` through the merge; filed as
-  `work/topo/a-cell-the-class-reading-holds-at-the-band-edge-escalates-its-certificate.md`).
-  That refusal is typed (`MergeCoplanarError::OneRecordUncertified`,
-  `BooleanError::OneRecordUncertified`) and today says it is a kernel
-  defect, which until the reading and the gate read with one instrument
-  it need not be.
+  The reading held every moved cell within ε of the kept record with
+  the gate's own instruments (`[topo.one-record.token]`), so a moved
+  boundary that does not certify there is a kernel defect, and the
+  refusal is typed as one (`MergeCoplanarError::OneRecordUncertified`,
+  `BooleanError::OneRecordUncertified`): a reading the class does not
+  take (a certificate's reading of an edge against its other face, which
+  the edge passed before the act; a tangent edge's touch; a spline
+  carrier's composite), or the two disagreeing.
 - **`[topo.one-record.boolean]` The Boolean.** Its glue door reads each
   pair over its two faces first; those it decides one carrier are the
   decided faces its census starts from (`boolean::glue::GlueCensus`):

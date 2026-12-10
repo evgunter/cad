@@ -2195,23 +2195,25 @@ Flagged, NOT fixed here (dispositions):
   the cone arm's gate, **dimensionless**:
   `topo/src/one_record.rs` `worst_cell`, where a class proposed one
   record is read against the record it would keep.
-  - `class_cell_on_record`: a moved face's cell against the kept record.
-    Two planes: the kept plane's offset, affine in the point, read at
-    each vertex and, per certified edge, a line at its carrier's two ends
-    (read off the plane's origin, as the vertices are), any other kind at
-    the larger magnitude of the ends of its range over the edge's cover
-    (`topo::edge_cover`, `Cover::range_along`; the in-plane census reads
-    an edge's standing the same two ways), so the reading bounds the face's whole
-    region (its boundary bounds an affine function over it); an edge with
-    no cover is not decided (`ClassUnread::EdgeUnbounded`). Curved: a vertex or a certified
-    edge's interior certification sample, by
-    `geom_brep::implicit_residual` (the signed distance to first order
-    near the carrier).
+  - `class_cell_on_record`: a moved face's cell against the kept record,
+    read as the write gate reads it: a vertex or a certified edge's
+    interior certification sample, by `geom_brep::implicit_residual` (a
+    plane's offset on a plane, as the re-chart's boundary check reads
+    it; the signed distance to first order near a curved carrier). Each
+    certified edge is also read whole by the within-band reader at the
+    face's locus (`geom_brep::ScalarLanes::edge_within_band`, logged as
+    its own `within_band` verdict), the reading the analytic edge
+    certificate takes of it; where that reader reaches no verdict the
+    edge is not decided (`ClassUnread::EdgeUnread`).
   - `class_description_on_record`: two planes, the moved face's own
     plane's offset less the kept plane's (the own chart turned where the
-    two face apart), affine in the point, read at the same vertices and
-    edge bounds as the cell reading, so it bounds the difference on the
-    whole region. A second spelling of `carrier_eq`'s plane-pair bound
+    two face apart), affine in the point, read at each vertex and, per
+    certified edge, a line at its carrier's two ends, any other kind at
+    the larger magnitude of the ends of its range over the edge's cover
+    (`topo::edge_cover`, `Cover::range_along`), so it bounds the
+    difference on the whole region (its boundary bounds an affine
+    function over it); an edge with no cover is not decided
+    (`ClassUnread::EdgeUnbounded`). A second spelling of `carrier_eq`'s plane-pair bound
     (`plane_pair_bound`), read over the face's boundary rather than a
     ball: the boundary is the tighter reach, and a ball would read a
     plane pair's tilt at the ball's radius rather than at the face.
