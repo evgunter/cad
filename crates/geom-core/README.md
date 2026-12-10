@@ -345,6 +345,19 @@ scalar's `register_equal` checks the claim at its value and records
 nothing, and its `free_identity` drops the identity
 (`work/decide/register-equal-and-free-identity-are-answered-by-every-scalar.md`).
 
+**EX2 — a `Sym`'s value is its node's evaluation.** One function values
+every op from its payload and its children's values: `Sym<T>`'s
+constructors call it to make a value, and `sym::point::evaluate` calls
+it to re-value a node, so at a point scalar a `Sym`'s number is its
+node evaluated. Division is its own op, valued `a / b`. A reading of
+`Real` that is more than one operation (`difference_dot`,
+`harmonic_belly`, `quartic_sign_algebra`, `sin_of_a_twelfth`) is a
+reading node: it names the reading and holds its operands, and its one
+child is the plain formula's node, the real the algebra reads. A `Sym`
+value is written by hand only in the constructors that value no
+expression: a parameter, an opaque value, `meet_readings`,
+`chosen_point` and `free_identity`.
+
 ## Choosing among spellings of one quantity (W1)
 
 **W1 — a spelling is chosen by what its width and its error scale
