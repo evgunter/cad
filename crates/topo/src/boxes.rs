@@ -4246,6 +4246,90 @@ pub(crate) mod sphere_rect_rows {
         (body, face)
     }
 
+    /// The unit sphere's lune over azimuths `[u0, u1]`: two meridian
+    /// arcs from pole to pole, each on its exact circle, described as the
+    /// sphere cut by the circle's plane. The face holds both poles as
+    /// vertices; the rest of the sphere is the sheet's second face.
+    pub(crate) fn sphere_lune_sheet((u0, u1): (f64, f64), tol: Tol) -> (Body<f64>, FaceKey) {
+        let radial = |u: f64| Vec3::new(u.cos(), u.sin(), 0.0);
+        let (south, north) = (Point3::new(0.0, 0.0, -1.0), Point3::new(0.0, 0.0, 1.0));
+        let mut body = Body::<f64>::new();
+        let seed = body.mvfs(south, true).unwrap();
+        let sphere = body
+            .set_face_surface(
+                seed.face,
+                FaceSurface::New {
+                    surface: Surface::Sphere {
+                        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+                    },
+                    sense: true,
+                },
+            )
+            .unwrap();
+        // A meridian at azimuth `u`, rising (its parameter is the
+        // latitude) or falling (the negated latitude), described as the
+        // sphere cut by its plane.
+        let meridian = |body: &mut Body<f64>, u: f64, rising: bool| {
+            let up = radial(u).cross(Vec3::unit_z());
+            let axis = if rising { up } else { -up };
+            let carrier = Curve3::circle(
+                Point3::origin(),
+                axis,
+                geom_core::Size::fixture(1.0),
+                radial(u),
+            );
+            let plane = body.add_surface(Surface::Plane {
+                frame: geom::Frame::new(Point3::origin(), axis, Vec3::unit_z()),
+            });
+            let half = core::f64::consts::FRAC_PI_2;
+            EdgeCurveSpec {
+                description: EdgeDescriptionSpec::Intersection {
+                    pair: geom_brep::SurfacePair::new(sphere, plane),
+                    selector: geom_brep::CurveSelector::Witness(carrier.mid_point(-half, half)),
+                },
+                carrier,
+                param_start: -half,
+                param_end: half,
+            }
+        };
+        let right = meridian(&mut body, u1, true);
+        let e_r = body
+            .mev(
+                MevSite::Lone {
+                    r#loop: seed.r#loop,
+                },
+                north,
+                right,
+                tol,
+            )
+            .unwrap();
+        let he = body
+            .find_half_edge(seed.face, e_r.vertex, seed.vertex)
+            .unwrap();
+        let left = meridian(&mut body, u0, false);
+        let face = body
+            .mef(
+                MefSite::Chords {
+                    he1: he,
+                    he2: e_r.he_plus,
+                },
+                left,
+                FaceSurface::Shared {
+                    key: sphere,
+                    sense: true,
+                },
+                tol,
+            )
+            .unwrap()
+            .face;
+        // The boundary runs clockwise about the outward normal, as the
+        // zone's does, so the face's side of it is the sense-false one.
+        body.set_face_sense(face, false).unwrap();
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        (body, face)
+    }
+
     /// The sheet's support along unit `e`, by a dense grid of its own
     /// points: the unit sphere about the origin, polar axis `ẑ`,
     /// `u_ref = x̂`, over `u ∈ [u0, u1]` and `z ∈ [h0, h1]`.

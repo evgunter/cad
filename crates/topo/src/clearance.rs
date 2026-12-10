@@ -9581,11 +9581,20 @@ mod seated_windows {
     }
 
     /// **A trimmed face read across a turn sweeps as the placed face does**
-    /// (`[placement.frame]`; [`Side::windows_at`]). A sphere zone, its
+    /// (`[placement.frame]`; [`Side::windows_at`]). A sphere lune, its
     /// window the whole sphere and its face a quarter of it, against a
-    /// brick that cuts the sphere away from the zone, so the only cells
+    /// brick that cuts the sphere away from the lune, so the only cells
     /// of the window near the brick hold none of the face, and the sweep
     /// holds only by reading them off it.
+    ///
+    /// **Why the window is wider than the face.** The lune runs from pole
+    /// to pole between the meridians `u = 0.3` and `u = 1.9`, so its chart
+    /// window reaches both poles. The chart-window door then gives it the
+    /// whole turn in `u` (`cover.rs`'s "a sphere": both poles reached).
+    /// [`window_of`] puts that turn on `full_turn()` and ends `v` past
+    /// both poles. A door that narrows a face reaching both poles makes
+    /// this row's `outside > 0` premise false and turns the row red by
+    /// name; the row then needs a face that door still widens.
     /// Read with the patch built where a skew motion puts it, and with the
     /// patch held in its own coordinates and its window read through that
     /// motion,
@@ -9596,13 +9605,13 @@ mod seated_windows {
     /// the Holds and Violated asserts pass under that mutant, the region
     /// assert does not.
     ///
-    /// A second brick stands 0.1 off the zone's middle, and `≥ 0.3` is
+    /// A second brick stands 0.1 off the lune's middle, and `≥ 0.3` is
     /// violated in both frames: the cells there read on the face.
     ///
     /// *Breaks if* a cell's region is read against the placed carrier and
     /// the face's own boundary together (the window's own lift dropped):
     /// the two frames disagree, every cell reads clear of the boundary, and
-    /// a cell straddling the zone's edge reads by its centre alone.
+    /// a cell straddling the lune's edge reads by its centre alone.
     #[test]
     fn a_trimmed_face_read_across_a_turn_sweeps_as_the_placed_face() {
         let tol = Tol::witness();
@@ -9612,8 +9621,7 @@ mod seated_windows {
             .unwrap()
             .compose(RigidMotion::rotation(axis, 0.9).unwrap())
             .unwrap();
-        let (patch, face) =
-            crate::boxes::sphere_rect_rows::sphere_zone_sheet((0.3, 1.9), (-0.6, 0.7), tol);
+        let (patch, face) = crate::boxes::sphere_rect_rows::sphere_lune_sheet((0.3, 1.9), tol);
         let (moved, moved_face) = (crate::transform_rigid(&patch, &m).unwrap(), face);
         let brick: crate::Body<f64> = crate::transform_rigid(
             &crate::test_support_fixtures::brick((0.7, 1.1), (-0.7, -0.3), (-0.2, 0.2), tol),
@@ -9657,7 +9665,7 @@ mod seated_windows {
             assert_eq!(
                 report.verdict,
                 super::BoundVerdict::Holds,
-                "{what}: the brick cuts the sphere off the zone, so only cells off the face \
+                "{what}: the brick cuts the sphere off the lune, so only cells off the face \
                  come near it: {:?}",
                 report.receipt
             );
@@ -9667,7 +9675,7 @@ mod seated_windows {
                 report.receipt
             );
         }
-        // A second brick, 0.1 past the zone's middle along its outward
+        // A second brick, 0.1 past the lune's middle along its outward
         // radial: the cells there hold the face, so `≥ 0.3` is violated,
         // and the sweep sees it only if it reads those cells on the face.
         let radial = Vec3::new(1.1f64.cos(), 1.1f64.sin(), 0.0);
