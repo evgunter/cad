@@ -163,3 +163,25 @@ main on this ground).
   hold now locates its escape, and a stall on the hold ends in the
   hold's own refusal. Review: single FULL on Opus 5.5 (Fable outage),
   APPROVE-WITH-FIXES, all taken. Filed: `a-limb-refusal-can-exist-without-its-location` (P3).
+- 2026-12-10 — **Lily wall 8 at 1e-6, measured** (`ssiedge/lily8-chart-tube`,
+  no fix): the march and at-rest ladders read different edges; the
+  straddling at-rest edge's image is `general_chart_image`'s first rung
+  (28 uniform spans, end span 3.6× the march's refined one); every image
+  refinement tried (129 or 257 feet, ×8 knot refinement) clears it and
+  reaches `EdgeInFace`, the 1e-9 stop. The cure is Ev's already-decided
+  one image function (PR 7032/7758), unbuilt on SECTARMS since
+  2026-11-17.
+- 2026-12-10 — **Claimed** that row and the two it decides from SECTARMS
+  (PR 8934, merged; note on SECTARMS' log); re-banded P0 (a P0 sibling
+  and lily wall 8 wait on it). **Correction on `[ev]` PR 8918**: my
+  designer brief omitted PR 7032, so the designers named the climb as
+  the derivation; the PR body now says so up top, the diff names Ev's
+  function, and what it still asks narrows to (1) limbs 1–2 read off
+  the row (one proof) and (2) a cap reached ending as the kernel's
+  limit. Lesson for briefs: grep `work/` for Decided sections on the
+  same mechanism before framing a fork.
+- 2026-12-10 — **Unit `ssiedge/one-image-function`** dispatched to its own
+  cloud session (session_01VyvYnKHhXoLzq7QtQMGSkN; this container's disk
+  holds only two builds). Opus 5.5 implementer. Tier: review waits for
+  Fable (resets 2026-12-14): the especially tricky unit of the sitting
+  (projection soundness, path following, seams, every certificate lane).
