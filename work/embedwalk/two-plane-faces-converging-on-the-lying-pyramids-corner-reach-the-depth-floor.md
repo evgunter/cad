@@ -43,3 +43,23 @@ Both faces' corners run to the vertex `(1.5, 1, 1)`, and the faces converge towa
 4. **Whether the adjacency reading covers the in-band region.** If it covers the cells where the gap is within the band, the distance walk should never be asked there.
 
 Only after those: the depth a support reading would need, a per-pair plane separation of two convex plane parts (a small LP rather than a support along a fixed direction), or `parted_in_depth` read below the root. Refusing this pair as in band at once is not the answer: whether it is in band at these cells is question 3.
+
+## 2026-12-10 — re-measured under the per-cell depth floor (EMBEDCONE, PR 8930)
+
+Evidence only; the status is EMBEDWALK's. The witness test, with the
+gate-log harness, main `e64620a035` (run 48661181440) against PR 8930's
+head (run 48663055686); it passes on both.
+
+- **Main:** 585 asks, 10 refused. Five are `Budget(Depth)` on `1v1`/`5v5`
+  (plane/plane, about 28,000 splits each). Five are
+  `Uncertified { Departure }` at an edge on `9v1`/`13v3` (about 510 splits).
+- **Under the cell floor:** the same 10 asks refuse. The five on
+  `1v1`/`5v5` are now `Budget(Pairs)` (65,521 splits each): the pair
+  does not converge as each cell narrows further. The five departures
+  split on past forty halvings of the pair, and a different pair,
+  `9v1`/`15v1`, reaches the per-cell floor (`Budget(Depth)`, about 975
+  splits).
+
+So the floor does not decide this row's pair. It turns the depth stop
+into a pair-budget stop and moves the departure stop to a neighbouring
+pair.

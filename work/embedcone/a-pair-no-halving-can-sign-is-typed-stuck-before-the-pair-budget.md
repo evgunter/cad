@@ -1,0 +1,50 @@
+---
+id: a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget
+kind: issue
+title: A touching pair no halving can sign is typed stuck early, so an ask the depth floor no longer stops does not spend the pair budget before it refuses
+status: open
+opened: 2026-12-10
+priority: P2
+cost: M
+---
+
+
+## Finding
+
+Filed by EMBEDCONE's cell-floor unit
+(`a-cells-depth-floor-is-read-off-its-own-area-not-one-count-per-pair`,
+PR 8930). With the walk's depth floor read per cell
+(`crates/topo/src/clearance.rs`, `below_floor`), a touching pair that no
+halving can sign is no longer stopped when both cells' halvings together
+reach forty. It is split until a cell reaches `2^-40` of its window or the
+whole query reaches the pair budget, and the second comes first: the ask
+refuses `Budget(Pairs)` after 65,530 splits where it refused
+`Uncertified` in a few thousand. The verdict class does not move (a
+refusal either way); the cost and the refusal's name do.
+
+**Witnesses** (hosted `probe.yml`, the gate-log harness, current main
+against the unit's head; run ids in PR 8930's body):
+
+- `mesh` `reach_probes::a_cone_face_met_on_its_axis_meshes_at_every_delta`:
+  21 refused asks either way; 18 of them `Budget(Pairs)` after, where
+  before 12 were `Uncertified { Departure }` at a vertex and 6
+  `Budget(Depth)`; splits 295,656 → 1,189,176.
+- `sweep` `self_intersection_proves_injectivity::a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded`:
+  every `10⁻⁶` pose spends the pair budget (65,530 splits) where it
+  refused at the apex in 1,404 to 1,840.
+- `review_5956_r1_probes::r1_other_half_angles` and `r1_apex_down`: 4
+  refusals each, now `Budget(Pairs)`.
+
+**The class.** A pair whose reading names a part stuck at a shared cell,
+which no smaller cell of either side can clear, should be typed at the
+reading and refused there, not split to a budget. EMBEDWALK's
+`a-sphere-sides-row-beside-a-stuck-part-is-not-typed-stuck-so-cylinder-sphere-refusals-still-reach-the-floor`
+is one instance on a sphere's side; PR 8703's class (a side a row bounds,
+unsigned against a partner stuck at its edge's end) is another. This row
+is the cone–plane pairs beside an apex or a shared ruling that the floor
+no longer stops.
+
+**Asked first:** which of the witness pairs the reading can type as stuck
+(both cells holding the shared vertex or ruling, the separator's rate
+signed nowhere on a smaller cell), and whether that typing is the same
+one the sphere row needs.

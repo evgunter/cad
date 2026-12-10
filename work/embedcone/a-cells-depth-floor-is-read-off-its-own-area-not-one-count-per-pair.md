@@ -2,7 +2,9 @@
 id: a-cells-depth-floor-is-read-off-its-own-area-not-one-count-per-pair
 kind: unit
 title: The walk's depth floor is read off each cell's own area (2⁻⁴⁰ of its window), not one 40-deep count shared by both cells of a pair
-status: open
+status: review
+pr: 8930
+branch: embedcone/cell-floor
 opened: 2026-12-10
 priority: P1
 cost: M
@@ -43,3 +45,32 @@ pair it stopped) if not built here.
 **Ground:** EMBEDWALK's (`clearance.rs`); asked 2026-12-10 whether EMBEDCONE builds
 it. Its row `the-holed-plates-plane-against-its-strip-is-decided-at-the-depth-floor`
 names this mechanism.
+
+## 2026-12-10 — built (PR 8930)
+
+`crates/topo/src/clearance.rs`: one predicate, `below_floor` (a cell's
+area against its window, read to the nearest halving, under
+`2^-max_cell_depth`), called by `halves`, the one cut every split takes
+(`split_by`, `split_self`, and so `split`), which answers `Uncut::Floor`
+or `Uncut::Grid`; `Walk::split` hands its cut `Budgets::max_cell_depth`
+and maps the two to `CellBudget::Depth` and `Resolution`. `probe_here`
+probes where a halving of either cell would pass the floor, and where
+the pair has been split `max_cell_depth` times in all (without that
+probe the revolved notch's 0.03-band crossing went to `Budget(Pairs)`:
+it was exhibited at the old floor). The pair's depth stays a count
+(`CUSP_DEPTH`, `deepest`). editor-core's `0` still refuses every split
+and `6` lets each cell be halved six times.
+
+Measured on main `e64620a035` against the head, hosted `probe.yml`
+with the gate-log harness (runs in PR 8930's body). Moved: the 80° cone
+top, edge across, edge along 6/16/16 → 0; the virtual-apex box 4 → 0;
+`r1_partial_windows` 24 → 0; `r2_partial_cones` 3 → 0,
+`r2_partial_over_a_half_turn` 4 → 0; `r1_other_half_angles` and
+`r1_apex_down` 4 → 4, now `Budget(Pairs)`; the millionth sliver's `10⁻⁵`
+legs all `Embedded`, its `10⁻⁶` legs `Budget(Pairs)`; the bracket
+turned → `Embedded`; the revolved notch's 0.3-band rows `Depth` →
+`Pairs` and its tight-ε departures → crossings or `Embedded`. The 30°
+apex plane and the thousandth sliver were already clear on current
+main. Not moved: the needle and unit funnels, the guard rows' receipts.
+Follow-ups filed: `a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget`,
+`a-pair-budget-refusal-names-the-deepest-touching-pair-it-stopped`.
