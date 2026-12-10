@@ -2887,12 +2887,16 @@ fn a_ball_face_reaching_both_poles_keeps_the_whole_turn() {
         .expect("the quarter ball's windows");
     assert!(windows.caps().is_empty(), "no cap: {:?}", windows.caps());
     let mut balls = 0;
-    for (face, u, _) in windows.rects() {
+    for (face, u, v) in windows.rects() {
         if kind(&lune, face) == "sphere" {
             balls += 1;
             assert!(
                 u.1 - u.0 >= TAU,
                 "the ball face keeps the whole turn: {u:?}"
+            );
+            assert!(
+                v.0 < -core::f64::consts::FRAC_PI_2 && v.1 > core::f64::consts::FRAC_PI_2,
+                "the ball face's v ends past both poles: {v:?}"
             );
         }
     }

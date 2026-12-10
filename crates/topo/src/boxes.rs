@@ -4246,6 +4246,140 @@ pub(crate) mod sphere_rect_rows {
         (body, face)
     }
 
+    /// The unit sphere's cap corner over azimuths `[u0, u1]` above the
+    /// height `h0`: a latitude rim and two meridian arcs meeting at the
+    /// north pole, each on its exact circle, described as the sphere cut
+    /// by the circle's plane. The face holds the pole as a vertex at a
+    /// corner, as a vertex blend's ball does.
+    pub(crate) fn sphere_pole_sheet(
+        (u0, u1): (f64, f64),
+        h0: f64,
+        tol: Tol,
+    ) -> (Body<f64>, FaceKey) {
+        let radial = |u: f64| Vec3::new(u.cos(), u.sin(), 0.0);
+        let at = |u: f64, h: f64| {
+            let rho = (1.0 - h * h).sqrt();
+            Point3::origin() + radial(u) * rho + Vec3::unit_z() * h
+        };
+        let north = Point3::new(0.0, 0.0, 1.0);
+        let mut body = Body::<f64>::new();
+        let seed = body.mvfs(at(u0, h0), true).unwrap();
+        let sphere = body
+            .set_face_surface(
+                seed.face,
+                FaceSurface::New {
+                    surface: Surface::Sphere {
+                        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+                    },
+                    sense: true,
+                },
+            )
+            .unwrap();
+        let arc = |body: &mut Body<f64>, carrier: Curve3<f64>, (t0, t1): (f64, f64)| {
+            let Curve3::Circle(the_circle @ geom::Circle { .. }) = carrier else {
+                unreachable!("a sheet edge is a circle");
+            };
+            let carrier_frame = the_circle.frame();
+            let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
+            let plane = body.add_surface(Surface::Plane {
+                frame: geom::Frame::new(
+                    center,
+                    axis,
+                    if axis.z.abs() > 0.5 {
+                        Vec3::unit_x()
+                    } else {
+                        Vec3::unit_z()
+                    },
+                ),
+            });
+            let witness = carrier.mid_point(t0, t1);
+            EdgeCurveSpec {
+                description: EdgeDescriptionSpec::Intersection {
+                    pair: geom_brep::SurfacePair::new(sphere, plane),
+                    selector: geom_brep::CurveSelector::Witness(witness),
+                },
+                carrier,
+                param_start: t0,
+                param_end: t1,
+            }
+        };
+        let rho = (1.0 - h0 * h0).sqrt();
+        let rim = Curve3::circle(
+            Point3::new(0.0, 0.0, h0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(rho),
+            Vec3::unit_x(),
+        );
+        let bottom = arc(&mut body, rim, (u0, u1));
+        let e_b = body
+            .mev(
+                MevSite::Lone {
+                    r#loop: seed.r#loop,
+                },
+                at(u1, h0),
+                bottom,
+                tol,
+            )
+            .unwrap();
+        let meridian = |u: f64, rising: bool| {
+            let up = radial(u).cross(Vec3::unit_z());
+            let c = Curve3::circle(
+                Point3::origin(),
+                if rising { up } else { -up },
+                geom_core::Size::fixture(1.0),
+                radial(u),
+            );
+            let half = core::f64::consts::FRAC_PI_2;
+            (
+                c,
+                if rising {
+                    (h0.asin(), half)
+                } else {
+                    (-half, -h0.asin())
+                },
+            )
+        };
+        let (c, t) = meridian(u1, true);
+        let right = arc(&mut body, c, t);
+        let e_r = body
+            .mev(
+                MevSite::Fan {
+                    he1: e_b.he_minus,
+                    he2: e_b.he_minus,
+                },
+                north,
+                right,
+                tol,
+            )
+            .unwrap();
+        let he = body
+            .find_half_edge(seed.face, e_r.vertex, e_b.vertex)
+            .unwrap();
+        let (c, t) = meridian(u0, false);
+        let left = arc(&mut body, c, t);
+        let face = body
+            .mef(
+                MefSite::Chords {
+                    he1: he,
+                    he2: e_b.he_plus,
+                },
+                left,
+                FaceSurface::Shared {
+                    key: sphere,
+                    sense: true,
+                },
+                tol,
+            )
+            .unwrap()
+            .face;
+        // The boundary runs clockwise about the outward normal, as the
+        // zone's does, so the face's side of it is the sense-false one.
+        body.set_face_sense(face, false).unwrap();
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        (body, face)
+    }
+
     /// The unit sphere's lune over azimuths `[u0, u1]`: two meridian
     /// arcs from pole to pole, each on its exact circle, described as the
     /// sphere cut by the circle's plane. The face holds both poles as
