@@ -46,9 +46,13 @@ null edge the node mints beside it: the trace's run would end on the
 seam, whose pieces lie in the partner's face and are classed by the
 in-plane settle (`reduce::settle_in_plane`), not by the fan. That is
 the trace's case of `NodeWhy::EdgeAlongBranch`, which the node pass
-refuses for the rays, and no decided design covers it. A design
-question first, then a build.
+refuses for the rays. Ev decided how on [ev] PR 8848 (merged), recorded
+in `a-rim-through-a-node-whose-cap-the-partner-wall-crosses-is-unbuilt`.
 
-Done when the square mouth and the foot as extruded answer every op as
-`rim_star_nodes` does with the seams off the nodes, or refuse a reason
-of their own that names the case.
+Until it is built, `NodeWhy::SeamAlongTrace` is the interim refusal
+that names the case.
+
+Done when it is built per PR 8848's design: the seam lying in the cap is
+on, folds, and names its germ by the edge; and the square mouth and the
+foot as extruded answer every op as `rim_star_nodes` does with the seams
+off the nodes.

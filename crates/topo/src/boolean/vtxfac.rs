@@ -5877,6 +5877,45 @@ mod tests {
             }
         }
     }
+
+    /// **A rimless site with every edge in one sector refuses by name.**
+    /// Which corner of its orbit goes the long way round, crossing all
+    /// four rays, is not read, so the fan refuses `EdgesInOneSector`
+    /// before its walk, which would cross no ray and find the orbit not
+    /// turning through the node (`ClassificationInvariant`).
+    #[test]
+    fn a_rimless_site_with_every_edge_in_one_sector_refuses_by_name() {
+        let face = crate::entity::FaceKey::default();
+        let he = HalfEdgeKey::default();
+        let star = SiteStar::<f64> {
+            reals: vec![
+                (he, 1, NodeCorner::Wall(face)),
+                (he, 1, NodeCorner::Wall(face)),
+            ],
+            rim: None,
+        };
+        for operand in [Operand::A, Operand::B] {
+            let fan = site_fan(
+                operand,
+                &star,
+                None,
+                (&|_| None, &|_| None),
+                (face, face),
+                (true, true, [0, 2]),
+            );
+            assert!(
+                matches!(
+                    fan.as_ref().err(),
+                    Some(BooleanError::NodeUnbuilt {
+                        why: super::super::NodeWhy::EdgesInOneSector(named),
+                        ..
+                    }) if *named == operand
+                ),
+                "{operand:?}: got {:?}",
+                fan.err()
+            );
+        }
+    }
 }
 
 #[cfg(test)]

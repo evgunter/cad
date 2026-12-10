@@ -1534,8 +1534,7 @@ fn a_rod_of_two_pieces_through_the_nodes_builds_or_refuses_by_name() {
 /// every seam at the nodes: the rod's seam and the half of its rim the
 /// mouth's (the foot's) rim passes between leave into one sector. Every
 /// operation, both orders, as built and re-posed, answers as with the
-/// seams off the nodes: built at one volume and one solid count, or
-/// refused with one refusal.
+/// seams off the nodes: both build, at one volume and one solid count.
 #[test]
 fn a_trace_between_two_edges_in_one_sector_answers_as_seams_off() {
     let tol = Tol::witness();

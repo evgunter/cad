@@ -412,6 +412,12 @@ impl ContactAcc {
         }
     }
 
+    /// Records that the line edge `edge` of `x_is` lies in `face`'s plane
+    /// ([`LineSides`]).
+    fn line_lying(&mut self, (x_is, edge): (Operand, EdgeKey), face: FaceKey) {
+        self.line_sides.lying.insert((x_is, edge, face));
+    }
+
     /// The lines' sides the sweep recorded ([`Self::line_side`]), taken
     /// out.
     pub(super) fn take_line_sides(&mut self) -> LineSides {
@@ -1398,7 +1404,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         // An end on the plane: the line leaves it toward
                         // the other end, on that end's side.
                         if (za, zb) == (Sign::Zero, Sign::Zero) {
-                            contacts.line_sides.lying.insert((x_is, edge_key, face));
+                            contacts.line_lying((x_is, edge_key), face);
                         }
                         if za == Sign::Zero {
                             contacts.line_side((x_is, edge_key), (u, true), face, zb);
@@ -1724,19 +1730,20 @@ fn split_at_crossing<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<(VertexKey, EdgeKey), BooleanError> {
-    let w = match at {
+    let (w, child) = match at {
         FaceContainment::Out => {
             return Err(BooleanError::ClassificationInvariant {
                 what: "a crossing placed outside the face's trim was split",
             });
         }
         FaceContainment::In => {
-            let w = split_at(x, x_is, edge_key, t, super::Cell::Face(face), tol, contacts)?;
+            let (w, child) =
+                split_at(x, x_is, edge_key, t, super::Cell::Face(face), tol, contacts)?;
             push_vf(contacts, x_is, w, face, on);
-            w
+            (w, child)
         }
         FaceContainment::OnEdge(ey) => {
-            let w = split_at(x, x_is, edge_key, t, super::Cell::Edge(ey), tol, contacts)?;
+            let (w, child) = split_at(x, x_is, edge_key, t, super::Cell::Edge(ey), tol, contacts)?;
             let wy = split_other_at_point(
                 y,
                 x_is.other(),
@@ -1748,10 +1755,10 @@ fn split_at_crossing<T: Decide + crate::props::AtRestPolicy>(
                 contacts,
             )?;
             push_vv(contacts, x_is, w, wy, on);
-            w
+            (w, child)
         }
         FaceContainment::OnVertex(vy) => {
-            let w = split_logged(
+            let (w, child) = split_logged_pieces(
                 x,
                 x_is,
                 edge_key,
@@ -1762,18 +1769,14 @@ fn split_at_crossing<T: Decide + crate::props::AtRestPolicy>(
                 contacts,
             )?;
             push_vv(contacts, x_is, w, vy, on);
-            w
+            (w, child)
         }
     };
-    // The split's second child follows the edge in its plus loop.
-    let child = x
-        .get_edge(edge_key)
-        .and_then(|e| x.get_half_edge(e.he_plus))
-        .and_then(|h| x.get_half_edge(h.next))
-        .map(|h| h.edge)
-        .ok_or(BooleanError::ClassificationInvariant {
-            what: "a split edge's second child is not after it in its loop",
-        })?;
+    if x.edge_vertices(child).map(|(start, _)| start) != Some(w) {
+        return Err(BooleanError::ClassificationInvariant {
+            what: "a split's second child does not start at the vertex it minted",
+        });
+    }
     read_then_requeue(
         worklist,
         (x, tips, x_is, edge_key, edge),
@@ -7400,7 +7403,9 @@ fn vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
 
 /// Splits `x`'s `edge` at `t` where it crosses `by`, a cell of the
 /// other operand, and logs the split, the lineage a carried
-/// `(vertex, edge)` record follows onto the piece it rests on.
+/// `(vertex, edge)` record follows onto the piece it rests on. Returns
+/// the new vertex and the piece split off past it (`edge` keeps the
+/// piece before it).
 #[allow(clippy::too_many_arguments)]
 fn split_at<T: Decide + crate::props::AtRestPolicy>(
     x: &mut Body<T>,
@@ -7410,8 +7415,8 @@ fn split_at<T: Decide + crate::props::AtRestPolicy>(
     by: super::Cell,
     tol: Tol,
     contacts: &mut ContactAcc,
-) -> Result<VertexKey, BooleanError> {
-    split_logged(x, x_is, edge, t, None, by, tol, contacts)
+) -> Result<(VertexKey, EdgeKey), BooleanError> {
+    split_logged_pieces(x, x_is, edge, t, None, by, tol, contacts)
 }
 
 /// [`split_at`], the new vertex holding `at`'s bits where it is `Some`
@@ -7430,6 +7435,22 @@ fn split_logged<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
     contacts: &mut ContactAcc,
 ) -> Result<VertexKey, BooleanError> {
+    split_logged_pieces(x, x_is, edge, t, at, by, tol, contacts).map(|(w, _)| w)
+}
+
+/// [`split_logged`], with the piece split off past the new vertex (the
+/// split's second child; `edge` keeps the piece before it).
+#[allow(clippy::too_many_arguments)]
+fn split_logged_pieces<T: Decide + crate::props::AtRestPolicy>(
+    x: &mut Body<T>,
+    x_is: Operand,
+    edge: EdgeKey,
+    t: T,
+    at: Option<Point3<T>>,
+    by: super::Cell,
+    tol: Tol,
+    contacts: &mut ContactAcc,
+) -> Result<(VertexKey, EdgeKey), BooleanError> {
     let created = match at {
         None => x.split_edge(edge, t, tol),
         Some(p) => x.split_edge_at(edge, t, p, tol),
@@ -7446,7 +7467,7 @@ fn split_logged<T: Decide + crate::props::AtRestPolicy>(
         child: created.new_edge,
         by,
     })?;
-    Ok(created.vertex)
+    Ok((created.vertex, created.new_edge))
 }
 
 /// Splits the OTHER solid's boundary edge at the (already-computed)
