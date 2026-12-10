@@ -39,7 +39,7 @@ Trace `azimuth_from`'s reading at the apex vertex of these cuts at
 `Interval`, and decide whether the window can be decided off the bounds'
 own sides as f64 decides it. The pins that hold this refusal:
 `a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_both_rulings`,
-`a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth`
+`a_cone_cut_a_thousandth_past_a_graze_holds_turned_and_mirrored_and_runs_its_distance_walk_out_of_depth_elsewhere`
 and `two_slivers_cut_through_a_cones_apex_through_one_another_cross`
 (`crates/sweep/tests/self_intersection_proves_injectivity.rs`, helper
 `the_apex_window`). Related, at f64 in the band:

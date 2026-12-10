@@ -60,3 +60,16 @@ body's four asks still refuse `Budget(Pairs)` at 274,352 splits in all, the
 same as before (48529327363). None of its splits took a named axis: its
 `Local` is not `zero_of`'s.
 
+
+## Not moved by the rate's axis (2026-12-10, embedcone/rate-axis)
+
+On main's tree with the gate harness (before 48558087217, after
+48565835657 and 48569035844), the needle funnel's four asks still refuse
+`Budget(Pairs)` Cone/Plane at 273,760 splits in all, identical before
+and after, and the unit funnel's six at 502,074; no split of either took
+a named axis (`named=0`). Traced (run 48566189666, every
+`Unpresented::Local(None)` counted by line): of each refusing ask's
+131,293 `Local` exits, 131,182 are `graph` in `present_curved_as` —
+`graph_read` reads the curve as a graph over neither column axis in the
+cone's cell — and 81 and 30 two others. The cone is never presented, so
+no departure is read and no rate straddles.

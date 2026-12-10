@@ -102,8 +102,10 @@
 //! ([`parted_on_faces`]): a cell holding a corner of its face holds the
 //! carrier past the corner too, which may reach a face the face itself
 //! stands clear of. That part is the injectivity arms' presentation of
-//! the cell, and a presentation drops points of the face
-//! ([`crate::injective`]'s *The ε concessions*): each within a few ulps,
+//! the cell, cut to the face's side of a curve read alone across it
+//! ([`crate::injective::plane_part_corners`]), and a presentation
+//! drops points of the face ([`crate::injective`]'s *The ε
+//! concessions*): each within a few ulps,
 //! in the chart, of a line the boundary is placed on, within the band
 //! of a corner's other edge or of a vertex, or within `4ε` of a joint.
 //! So a pair this reading parts may hold face points that close to the
@@ -5737,8 +5739,16 @@ fn split_by<T: Real>(
         failed * LEAN >= other
     });
     // A named axis decides nothing but cost.
-    let halve = |split_b: bool, named: Option<Axis>| {
+    let halve = |split_b: bool, named: Option<Axis>, cut: Option<f64>| {
         let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
+        // PROBE: a named cut off the cell's inside names nothing.
+        let named = named.filter(|&a| {
+            cut.is_none_or(|t| {
+                let (lo, hi) = cell.along(a);
+                lo < t && t < hi
+            })
+        });
+        let cut = cut.filter(|_| named.is_some());
         if named.is_some() {
             crate::gate_measure::named();
         }
@@ -5750,9 +5760,10 @@ fn split_by<T: Real>(
             }
         });
         let (lo, hi) = cell.along(axis);
-        let mid = match axes {
-            Axes::Metric => cut_at(cell, root, axis),
-            Axes::Relative => geom::mid_param(lo, hi),
+        let mid = match (cut, axes) {
+            (Some(t), _) => t,
+            (None, Axes::Metric) => cut_at(cell, root, axis),
+            (None, Axes::Relative) => geom::mid_param(lo, hi),
         };
         if !(lo < mid && mid < hi) {
             return None;
@@ -5773,8 +5784,10 @@ fn split_by<T: Real>(
         Some((of(first), of(second)))
     };
     match leaned {
-        Some(r) => halve(r.side == Which::Second, r.axis).or_else(|| halve(larger_b, None)),
-        None => halve(larger_b, None),
+        Some(r) => {
+            halve(r.side == Which::Second, r.axis, r.at).or_else(|| halve(larger_b, None, None))
+        }
+        None => halve(larger_b, None, None),
     }
 }
 
