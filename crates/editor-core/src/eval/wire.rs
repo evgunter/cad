@@ -2632,23 +2632,14 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     let out = (verb.build)(edges, size)
         .run(&body, tol)
         .map_err(|refusal| match refusal {
-            // The kernel names its edge by key; the reader is told its
-            // name in the operand's table, or that it has none.
+            // The kernel names its entities by key; the reader is told
+            // each one's name in the operand's table, or that it has none.
             verbs::VerbError::Blend(sweep::blend::BlendRefusal { verb, error })
                 if !matches!(error, sweep::blend::BlendError::Carry { .. }) =>
             {
-                let site = super::site::read(
-                    error
-                        .edge()
-                        .map(|e| topo::SiteEntry {
-                            side: (),
-                            key: topo::EntityId::Edge(e),
-                            point: None,
-                        })
-                        .into_iter()
-                        .collect(),
-                    |()| super::site::Side::of_input(target_read, 0, &target_table, &body),
-                );
+                let site = super::site::read(error.site(), |()| {
+                    super::site::Side::of_input(target_read, 0, &target_table, &body)
+                });
                 NodeErrorKind::Blend {
                     verb,
                     error,
@@ -4725,6 +4716,7 @@ fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 carry: tool.carry,
                 seat: tool.read,
                 wraps: Vec::new(),
+                through: None,
             };
             // The tool taken in its own frame, once: read as it stands
             // wherever a cut computes in that frame.
@@ -4796,7 +4788,7 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             .iter()
             .map(|unit| {
                 let out = subtract_from(id, (unit, None), (b, body_b), boolean_sweep, tol)?;
-                Ok((unit.read, out))
+                Ok((unit.read, unit.through, out))
             })
             .collect::<Result<Vec<_>, NodeErrorKind>>()?;
         return distribute::assembled(id, outs, tol);
@@ -5355,7 +5347,7 @@ fn combine_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 let rows = unit.respelled(&out.coincidences)?;
                 out.with_coincidences(rows)
             };
-            Ok((unit.read, out))
+            Ok((unit.read, unit.through, out))
         })
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
     distribute::assembled(id, outs, tol)
@@ -6224,6 +6216,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         parts += carry.parts;
         pieces.push(super::Piece {
             read,
+            through: None,
             bodies,
             family,
             table: Arc::clone(&table),

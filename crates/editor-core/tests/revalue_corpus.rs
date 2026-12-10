@@ -51,6 +51,13 @@ use geom_core::{ParamSymbol, Sym, Tol};
 
 use crate::corpus;
 
+/// The open row that reds the `drifted` checks on every document that
+/// decides a plane offset at `Sym`: a posed reading's node is not the
+/// computation of its value. A failing `drifted` names it, so a lane
+/// meeting the red reads that row before filing another.
+const POSED_READING_ROW: &str =
+    "work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md";
+
 /// The relative move a variable takes at `p1`: small enough that the
 /// two builds take the same decisions (asserted). It is `100·ε`, `1e-7`
 /// at the default ε, so it stands where it does against the predicates'
@@ -394,7 +401,7 @@ fn holds(
     assert_eq!(
         found.drifted, 0,
         "{name}: a decision's DAG re-valued at p0 is not the p0 build's own bits — revalue no \
-         longer computes an op as Sym builds it ({found:?})"
+         longer computes an op as Sym builds it; open on this: {POSED_READING_ROW} ({found:?})"
     );
     assert_eq!(
         found.mode,
@@ -512,7 +519,8 @@ fn holds_until_parting(
     }
     assert_eq!(
         found.drifted, 0,
-        "{name}: a DAG re-valued at p0 is not the p0 build's own bits ({found:?})"
+        "{name}: a DAG re-valued at p0 is not the p0 build's own bits; open on this: \
+         {POSED_READING_ROW} ({found:?})"
     );
     assert_eq!(
         found.escalated, 0,
@@ -1246,7 +1254,11 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
     );
     let found = compare("a chart on a cap tilted at zero", &doc);
     eprintln!("REVALUE zero tilt: {found:?}");
-    assert_eq!(found.drifted, 0, "{found:?}");
+    assert_eq!(
+        found.drifted, 0,
+        "a DAG re-valued at p0 is not the p0 build's own bits; open on this: \
+         {POSED_READING_ROW} ({found:?})"
+    );
     assert_eq!(found.mode, Some(Move::Apart), "{found:?}");
     assert!(found.laundered.is_empty(), "{found:?}");
     assert!(found.flips.is_empty(), "{found:?}");

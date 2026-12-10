@@ -958,6 +958,16 @@ impl Mints {
         self.divisions[operand.index()].root(edge)
     }
 
+    /// The edge of `operand`'s clone the piece `edge` was split from,
+    /// where a split cut it off.
+    pub(in crate::boolean) fn parent(
+        &self,
+        operand: Operand,
+        edge: crate::entity::EdgeKey,
+    ) -> Option<crate::entity::EdgeKey> {
+        self.divisions[operand.index()].from(edge)
+    }
+
     /// Records `v`, minted inside face `face` of `operand`'s clone.
     pub(crate) fn push_in_face(&mut self, operand: Operand, v: VertexKey, face: FaceKey) {
         self.in_faces[operand.index()].push((v, face));
@@ -3284,20 +3294,43 @@ impl SlitFaceGap {
 /// with no reader that acts on the difference.
 ///
 /// **The falsifier is a caller that acts on the case by itself**: a
-/// placement driver that slides a part along its axis when it reads
-/// `OnBoundary`, which moves the rim off the node. Then carry it
+/// placement driver that, reading `Corner`, turns the cornered part about
+/// its own axis until the corner leaves the crossing point. Then carry it
 /// and delete this paragraph and the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeWhy {
-    /// An edge or a corner of the operand meets the node where the node
-    /// pass builds none: a vertex there whose faces beside the wall's are
-    /// other than one plane cap across a convex rim (a corner, a curved
-    /// neighbour, a reflex foot), a rim whose cap the other wall crosses
-    /// (a bore's square mouth across a rod), two rims that leave the
-    /// walls no ray in common, an edge of the wall's face the sweep
-    /// recorded no vertex of at the node, or a claimed vertex whose
-    /// contacts reach past its node.
-    OnBoundary(Operand),
+    /// A face round the operand's vertex at the node is neither a face
+    /// of its wall nor a plane.
+    CurvedNeighbour(Operand),
+    /// A plane face round the operand's vertex at the node lies in the
+    /// walls' tangent plane there.
+    TangentNeighbour(Operand),
+    /// Two transverse faces of the operand stand at the node: a second
+    /// plane face beside a cap, or a cap whose two edges there do not
+    /// leave it opposite.
+    Corner(Operand),
+    /// Two edges at the node lie in one of its sectors and their order is
+    /// not read: every edge of the operand's in one sector, or an edge of
+    /// the operand's in a sector the partner's rim cuts that is neither
+    /// its rim's nor a line the sweep read on one side of the partner's
+    /// cap or lying in it.
+    EdgesInOneSector(Operand),
+    /// Two rims through the node leave it tangent to each other, their
+    /// caps' line lying in the walls' tangent plane: naming the operand
+    /// whose rim is a straight ruling of its wall where one is, and both
+    /// (`None`) otherwise.
+    TangentRims(Option<Operand>),
+    /// Two rims through the node end their walls at caps on one plane.
+    CoplanarCaps,
+    /// Two vertices of the operand stand at one node.
+    TwoVertices(Operand),
+    /// A vertex of the operand the node pass claims has contacts reaching
+    /// past its node: a face of the other operand that is none of the
+    /// node's, or a vertex the sweep did not tag at the same node.
+    ContactsPastNode(Operand),
+    /// The node lies on an edge or a vertex of the operand's face the
+    /// sweep recorded no vertex at.
+    UntaggedBoundary(Operand),
     /// The operand's face trim gives the node no verdict.
     Unplaced(Operand),
     /// A crossing of an edge of one operand with the other's wall lies
@@ -4553,11 +4586,11 @@ pub enum BooleanError {
     /// does not build.** Two equal cylinder walls whose axes meet cut
     /// each other in two ellipses that cross at two NODES, `p ± r·n̂`
     /// (`n̂ = unit(â₁ × â₂)`), where the walls are tangent. A node inside
-    /// a face of each wall, on a seam of either, or on a rim whose plane
-    /// cap the other wall keeps out of (`vtxfac::rim_clear`: a rod's
-    /// square end, a bore's mouth cut steeper than the ellipses), is
-    /// built (`vtxfac::mint_node`); every other node refuses here, naming
-    /// A's and B's faces and why ([`NodeWhy`]).
+    /// a face of each wall, on a seam of either, or on a rim whose wall
+    /// ends at a plane cap, convex or reflex, is built
+    /// (`vtxfac::mint_node`, reading each operand's vertex as a star);
+    /// every other node refuses here, naming A's and B's faces and why
+    /// ([`NodeWhy`]).
     ///
     /// Radius equality and coplanar axes are decided by their margins
     /// (`geom_brep::cylinder_cylinder_section`); at definitely unequal
@@ -6196,8 +6229,52 @@ impl BooleanError {
             ),
             Self::NodeUnbuilt { why, .. } => {
                 let (where_, recourse) = match why {
-                    NodeWhy::OnBoundary(_) => (
-                        "where an edge or a corner of either part meets a point they cross at",
+                    NodeWhy::CurvedNeighbour(_) => (
+                        "where they cross, which a curved face of either part other than its \
+                         wall meets",
+                        "move or turn the parts so that no curved face of either part beside \
+                         its wall stands at a crossing point",
+                    ),
+                    NodeWhy::TangentNeighbour(_) => (
+                        "where they cross, which a flat face of either part touches there",
+                        "move or turn the parts so that no flat face of either part lies \
+                         tangent to the walls at a crossing point",
+                    ),
+                    NodeWhy::Corner(_) => (
+                        "where they cross, which a corner of either part meets",
+                        "move or turn the parts so that no corner of either part stands at \
+                         a crossing point",
+                    ),
+                    NodeWhy::EdgesInOneSector(_) => (
+                        "where they cross, which two edges of the parts leave between the same \
+                         two ellipses",
+                        "move or turn the parts so that fewer edges of either part meet at a \
+                         crossing point",
+                    ),
+                    NodeWhy::TangentRims(_) => (
+                        "where they cross, which both parts' rims leave tangent to each other",
+                        "move or turn the parts so that their rims at a crossing point leave \
+                         it in different directions",
+                    ),
+                    NodeWhy::CoplanarCaps => (
+                        "where they cross, at which both parts end their walls in one flat \
+                         face",
+                        "move or turn the parts so that their flat ends at a crossing point \
+                         do not lie in one plane",
+                    ),
+                    NodeWhy::TwoVertices(_) => (
+                        "where they cross, which two corners of one part meet",
+                        "move or turn the parts so that each crossing point holds at most one \
+                         corner of each part",
+                    ),
+                    NodeWhy::ContactsPastNode(_) => (
+                        "where they cross, at a corner of either part that also touches \
+                         elsewhere",
+                        "move or turn the parts so that a corner standing at a crossing point \
+                         touches the other part there alone",
+                    ),
+                    NodeWhy::UntaggedBoundary(_) => (
+                        "where they cross, on an edge of either part it found no crossing of",
                         "move or turn the parts so that no edge or corner of either part \
                          stands at a crossing point",
                     ),
@@ -7331,6 +7408,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     )?;
     let mut mints = core::mem::take(&mut acc.splits);
     let node_tags = acc.take_nodes();
+    let line_sides = acc.take_line_sides();
     let mut planes = acc.take_planes();
     if FORGET_BRANCHES.with(core::cell::Cell::get) {
         planes.clear();
@@ -7629,7 +7707,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         (&mut a, &mut b),
         (a_operand, b_operand),
         &walls,
-        &claims,
+        (&claims, &line_sides, &mints),
         &tips,
         band,
         tol,
@@ -11098,7 +11176,7 @@ mod tests {
             BooleanError::NodeUnbuilt {
                 a_face: face,
                 b_face: face,
-                why: NodeWhy::OnBoundary(Operand::A),
+                why: NodeWhy::Corner(Operand::A),
             },
             BooleanError::JoinDesync { what: "a lockstep" },
             BooleanError::Carve {

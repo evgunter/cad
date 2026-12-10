@@ -5106,14 +5106,14 @@ pub(crate) mod winding_arm_tests {
     /// loop, with the `a → b` edge handed back so a row can retype it.
     /// The loop's stored order is `a → b → d`, so `a → b` is traversed
     /// by that edge's `he_plus`.
-    struct Tri {
-        body: Body<f64>,
-        r#loop: LoopKey,
+    pub(crate) struct Tri {
+        pub(crate) body: Body<f64>,
+        pub(crate) r#loop: LoopKey,
         surface: geom_brep::SurfaceKey,
         ab: crate::entity::EdgeKey,
     }
 
-    fn tri(a: Point3<f64>, b: Point3<f64>, d: Point3<f64>, tol: Tol) -> Tri {
+    pub(crate) fn tri(a: Point3<f64>, b: Point3<f64>, d: Point3<f64>, tol: Tol) -> Tri {
         let mut body = Body::<f64>::new();
         let (r#loop, surface, ab) = tri_into(&mut body, [a, b, d], tol);
         Tri {

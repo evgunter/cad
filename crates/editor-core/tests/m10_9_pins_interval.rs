@@ -149,10 +149,13 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
             // `centre ≡ t1 + σ·r·n̂₁`, not an identity of the offset
             // centre's algebra, so its `dihedral_wedge` decisions, and the
             // tangent certificate's gap rows on the fillet's contact
-            // edges, are registered rather than proved. Fifty on this
-            // tree: fewer of the bracket's decisions reach the door at
-            // all (`work/sym/the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided.md`).
-            door: Door::Buys(50),
+            // edges, are registered rather than proved. Fewer of the
+            // bracket's decisions reach the door at all
+            // (`work/sym/the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided.md`).
+            // Fifty-eight on this tree: a wedge's reading decided at both
+            // bounds of its reach (`geom_brep::decide_at_reach`) asks its
+            // 14 Zeros again, and the door discharges 7 of them.
+            door: Door::Buys(58),
             at: Box::new(move |s: f64| crate::m10_7_r2_probes_interval::bracket(s, tol).0),
         },
         Study {
@@ -457,23 +460,6 @@ fn m10_9_no_registrant_lies_on_any_measured_document() {
 /// whole-box replays of each of the five.
 #[test]
 fn m10_9_what_the_registry_buys() {
-    // Pinned red at main's count at every ε row, while `work/sym/the-filleted-brackets-registry-count-drifts-one-decision-either-side-of-its-pin`
-    // stays open: the filleted bracket's door discharges one decision more
-    // than its pin, 51 against 50, at every row. A wedge's reading decided
-    // at both bounds of its reach (`geom_brep::decide_at_reach`) asks the
-    // bracket's 14 `dihedral_wedge` Zeros again, and the door discharges 7
-    // of them: 58 at every row (traced on GREEN's closed registry row).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
-        "what the registry buys",
-        &["r2_filleted_bracket: the door discharges Some(58) decisions, measured 50"],
-        what_the_registry_buys,
-    );
-}
-
-/// The row [`m10_9_what_the_registry_buys`] runs.
-fn what_the_registry_buys() {
     let tol = Tol::witness();
     let eps = tol.eps();
     let mut moved: Vec<String> = Vec::new();

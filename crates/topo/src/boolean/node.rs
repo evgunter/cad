@@ -41,8 +41,9 @@ enum Placed {
 /// the node is the sweep's reading, the separation of the edge's two
 /// bisector-plane roots. Where the walk reads no side, the whole door
 /// ([`crate::contain::placement_on_carrier`]), its distance from the
-/// boundary included, says which refusal names the node: `OnBoundary`
-/// where it stands on an edge or a vertex, `Unplaced` otherwise. That
+/// boundary included, says which refusal names the node:
+/// `UntaggedBoundary` where it stands on an edge or a vertex, `Unplaced`
+/// otherwise. That
 /// reading chooses between two refusals and builds nothing.
 ///
 /// The section puts the node on both walls of the equal pair only to
@@ -63,7 +64,7 @@ fn placed<T: geom_brep::ScalarLanes>(
         CurvedPlacement::Trim(Some(FaceContainment::Out)) => Ok(Placed::Out),
         CurvedPlacement::Trim(Some(FaceContainment::In)) => Ok(Placed::In),
         CurvedPlacement::Trim(Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_))) => {
-            Ok(Placed::Unbuilt(super::NodeWhy::OnBoundary(operand)))
+            Ok(Placed::Unbuilt(super::NodeWhy::UntaggedBoundary(operand)))
         }
         // No side read: on an edge the sweep read no crossing of at the
         // node (one lying along a branch, or one no planar lane reads),
@@ -80,7 +81,7 @@ fn placed<T: geom_brep::ScalarLanes>(
                 )
             );
             Ok(Placed::Unbuilt(if on_boundary {
-                super::NodeWhy::OnBoundary(operand)
+                super::NodeWhy::UntaggedBoundary(operand)
             } else {
                 super::NodeWhy::Unplaced(operand)
             }))
@@ -131,18 +132,19 @@ impl Claims {
 ///
 /// # Errors
 ///
-/// [`BooleanError::NodeUnbuilt`] (`OnBoundary`) for a node two vertices
-/// of one operand stand at, and for a claimed vertex whose contacts reach
-/// past its node: a face of the other operand that is none of the node's,
-/// or a vertex the sweep did not tag at the same node.
+/// [`BooleanError::NodeUnbuilt`]: `TwoVertices` for a node two vertices
+/// of one operand stand at, and `ContactsPastNode` for a claimed vertex
+/// whose contacts reach past its node: a face of the other operand that
+/// is none of the node's, or a vertex the sweep did not tag at the same
+/// node.
 pub(super) fn claims(
     tags: &super::reduce::NodeTags,
     contacts: &super::ReductionContacts,
 ) -> Result<Claims, BooleanError> {
-    let refuse = |operand, tag: &NodeTag| BooleanError::NodeUnbuilt {
+    let refuse = |why, tag: &NodeTag| BooleanError::NodeUnbuilt {
         a_face: tag.a_face,
         b_face: tag.b_face,
-        why: super::NodeWhy::OnBoundary(operand),
+        why,
     };
     type Gathered = (
         std::collections::BTreeSet<NodeTag>,
@@ -171,7 +173,7 @@ pub(super) fn claims(
             let mut at = sites.iter().filter(|s| s.0 == operand).map(|s| s.1);
             match (at.next(), at.next()) {
                 (site, None) => Ok(site),
-                (_, Some(_)) => Err(refuse(operand, lead)),
+                (_, Some(_)) => Err(refuse(super::NodeWhy::TwoVertices(operand), lead)),
             }
         };
         let sites = (site(Operand::A)?, site(Operand::B)?);
@@ -197,7 +199,7 @@ pub(super) fn claims(
             if held.is_none()
                 && let Some(lead) = at.tags.first()
             {
-                return Err(refuse(operand, lead));
+                return Err(refuse(super::NodeWhy::ContactsPastNode(operand), lead));
             }
         }
     }
@@ -212,7 +214,7 @@ pub(super) fn claims(
                     Operand::B
                 };
                 if let Some(lead) = at.tags.first() {
-                    return Err(refuse(operand, lead));
+                    return Err(refuse(super::NodeWhy::ContactsPastNode(operand), lead));
                 }
             }
         }
@@ -255,7 +257,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
     (a, b): (&mut Body<T>, &mut Body<T>),
     (a_operand, b_operand): (&Body<T>, &Body<T>),
     walls: &[(crate::entity::FaceKey, crate::entity::FaceKey)],
-    claims: &Claims,
+    (claims, line_sides, mints): (&Claims, &super::reduce::LineSides, &super::Mints),
     tips: &[crate::sector_shape::SlitTips; 2],
     band: Band,
     tol: Tol,
@@ -263,6 +265,25 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
     use super::vtxfac::NodeSide;
     let desync = |what| BooleanError::JoinDesync { what };
     let mut out = Vec::new();
+    // The component of a cap's pair with the other operand's wall that a
+    // germ leaving the node along `dir` rides: the one the node lies on.
+    // The operands as given hold no edge the sweep split, so a germ along
+    // a piece is read along the edge it was cut from, on its carrier.
+    let root = |operand, locus: super::Locus| {
+        locus.edge().map_or(locus, |e| {
+            super::sectors::germ_along(mints.root(operand, e))
+        })
+    };
+    let trace = |(fa, fb), (la, lb), at, dir| {
+        super::join::germ_branch(
+            sections,
+            (a_operand, fa),
+            (b_operand, fb),
+            (root(Operand::A, la), root(Operand::B, lb)),
+            (at, dir),
+            band,
+        )
+    };
     let held_of = |fa, fb| match sections.held((a_operand, fa), (b_operand, fb)) {
         Some(Ok(held)) => Ok(held),
         _ => Err(desync("a node's face pair holds no section")),
@@ -336,7 +357,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             sides,
             tips,
             node,
-            &arc,
+            (&arc, &trace, (line_sides, mints)),
             held.lever(),
             band,
             tol,
@@ -401,7 +422,11 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
                 (NodeSide::Lone(fa), NodeSide::Lone(fb)),
                 tips,
                 node,
-                &|ray: usize, _| Ok(geom_brep::SectionPick::Component(arcs[ray])),
+                (
+                    &|ray: usize, _| Ok(geom_brep::SectionPick::Component(arcs[ray])),
+                    &trace,
+                    (line_sides, mints),
+                ),
                 held.lever(),
                 band,
                 tol,

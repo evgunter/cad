@@ -97,6 +97,8 @@ mod a_glued_class_is_read_whole;
 mod a_keel_on_the_floor_subtracts_as_a_slit;
 #[path = "a_keel_wrapped_at_both_ends_splits_as_a_ring.rs"]
 mod a_keel_wrapped_at_both_ends_splits_as_a_ring;
+#[path = "a_rim_moved_down_a_chain_keeps_its_arm.rs"]
+mod a_rim_moved_down_a_chain_keeps_its_arm;
 #[path = "a_slit_tip_at_a_cone_apex_reads_its_full_turn.rs"]
 mod a_slit_tip_at_a_cone_apex_reads_its_full_turn;
 #[path = "a_spline_faces_stated_image_ends_by_its_carriers_incidence.rs"]

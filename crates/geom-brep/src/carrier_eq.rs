@@ -1017,7 +1017,7 @@ fn reading<T: Decide>(
 /// to rounding at `f64`, as [`reading`]'s. A reader holding two
 /// descriptions of one surface over a face's region decides it at its
 /// own band, under its own name: topo's class reading
-/// (`one_record::worst_cell`, ledger row F50 in
+/// (`one_record::worst_cell`, ledger row F51 in
 /// `docs/predicate-dimension-audit.md`).
 pub fn displacement_over<T: Decide>(
     c1: &CarrierDesc<T>,

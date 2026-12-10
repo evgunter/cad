@@ -4,6 +4,8 @@ kind: issue
 title: the canonical root trades one of the filleted bracket's carrier_on_surface margins: a theorem with rule G shut, numeric with it on
 status: open
 opened: 2026-11-22
+priority: P3
+cost: M
 ---
 
 

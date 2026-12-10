@@ -405,7 +405,7 @@ type Read<T> = (EntityId, ClassReading, T);
 
 /// Whether `a` is a worse reading than `b`: unread, then definite, then
 /// in band; within a standing, the one whose size is larger, a
-/// heuristic's choice of which cell to name (ledger row F49), the
+/// heuristic's choice of which cell to name (ledger row F50), the
 /// earlier kept at a tie.
 fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
     let rank = |r: &ClassReading| match *r {
@@ -420,7 +420,7 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
             && geom_core::k_stats::choose(
                 "class_worst_cell",
                 geom_core::Margin::of(a.2 - b.2),
-                "F49",
+                "F50",
             ) == geom_core::k_stats::Pick::Positive)
 }
 
@@ -447,7 +447,7 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
 /// - **Two descriptions of one curved kind** (sphere, cylinder, cone,
 ///   torus). The description is the displacement's closed-form upper
 ///   bound between them over the ball holding the face
-///   ([`geom_brep::carrier_eq::displacement_over`]; ledger row F50),
+///   ([`geom_brep::carrier_eq::displacement_over`]; ledger row F51),
 ///   named by the face. The cells are read by the point-to-surface
 ///   residual ([`geom_brep::implicit_residual`]) at the vertices and at
 ///   each certified edge's interior certification samples, as tier 3
