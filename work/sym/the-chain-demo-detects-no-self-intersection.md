@@ -2,11 +2,12 @@
 id: the-chain-demo-detects-no-self-intersection
 kind: issue
 title: the chain demo detects no self-intersection: adjacent links interpenetrate at every non-zero draw and nothing refuses — the study needs the clearance engine or a boolean before it can say so
-status: open
+status: review
 opened: 2026-09-22
 priority: P1
 cost: H
 refs: [SYM-14, symbolic-tier-and-clearance-engine]
+branch: sym/chain-clearance
 ---
 
 
