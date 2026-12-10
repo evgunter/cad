@@ -960,7 +960,7 @@ impl Mints {
 
     /// The edge of `operand`'s clone the piece `edge` was split from,
     /// where a split cut it off.
-    pub(crate) fn parent(
+    pub(in crate::boolean) fn parent(
         &self,
         operand: Operand,
         edge: crate::entity::EdgeKey,
