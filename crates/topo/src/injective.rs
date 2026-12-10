@@ -16979,10 +16979,31 @@ fn straddle_refine(
     band: Band,
 ) -> Option<Refine> {
     let (axis, strip) = halving_across(psi, piece, zero)?;
-    signed_apart(strip, partner, psi, extent, band).then_some(Refine {
+    let r = signed_apart(strip, partner, psi, extent, band).then_some(Refine {
         side,
         axis: Some(axis),
-    })
+    });
+    if r.is_some() {
+        thread_local! { static N: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+        let n = N.with(|c| {
+            let n = c.get();
+            c.set(n + 1);
+            n
+        });
+        if n < 120 {
+            let kind = match piece.surface {
+                Surface::Plane { .. } => "plane",
+                Surface::Torus { .. } => "torus",
+                Surface::Cone { .. } => "cone",
+                _ => "other",
+            };
+            eprintln!(
+                "TRACE named #{n} side={side:?} axis={axis:?} kind={kind} map={:?} x={:?} y={:?} zero={zero:?} strip={strip:?} partner={partner:?}",
+                piece.map, piece.x, piece.y
+            );
+        }
+    }
+    r
 }
 
 /// [`read_apart`], and where one piece is signed and the other's
