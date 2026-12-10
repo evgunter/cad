@@ -51082,6 +51082,389 @@ mod focal_rows {
 
     const ABOUT: ((f64, f64), (f64, f64)) = ((-0.02, 0.02), (-0.02, 0.02));
 
+    // ------------------------------------------ reviewer probes (PR 8806)
+
+    /// [`seam_section`] generalised: the two arcs meet at the section's
+    /// point of anomaly `tv`, the first runs `len` on from it, the second
+    /// the rest of the turn back to it, restated a quarter turn on; each
+    /// row is `row`'s, the first arc's focal row on the cone it is read on.
+    fn rv_arcs(plus: bool, tv: f64, len: f64, row: FocalImage<f64>) -> Boundary {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let image = section(0.0, true);
+        let at = |t: f64| {
+            let (u, v) = stored(&image, t);
+            let p = on_cone(u, v);
+            [p.x.lo(), p.y.lo(), p.z.lo()]
+        };
+        let (near, far, side) = (at(0.0), at(PI), at(FRAC_PI_2));
+        let centre: [f64; 3] = core::array::from_fn(|i| 0.5 * (near[i] + far[i]));
+        let length = |p: [f64; 3]| {
+            let d: [f64; 3] = core::array::from_fn(|i| p[i] - centre[i]);
+            d.iter().map(|x| x * x).sum::<f64>().sqrt()
+        };
+        let (a, b) = (length(near), length(side));
+        let (sin, cos) = 0.3f64.sin_cos();
+        let v = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let ellipse = |u_ref, su: f64, sv: f64| {
+            Curve3::ellipse(
+                Point3::new(iv0(centre[0]), iv0(centre[1]), iv0(centre[2])),
+                v(sin, 0.0, cos),
+                geom_core::Size::fixture(iv0(su)),
+                geom_core::Size::fixture(iv0(sv)),
+                u_ref,
+            )
+            .expect("the section")
+        };
+        let rim = |key, ends: [u64; 2], carrier, span: (f64, f64), row: FocalImage<f64>| Rim {
+            stated: None,
+            key: edge(key),
+            arc: Some((carrier, (iv0(span.0), iv0(span.1)))),
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus,
+                image: None,
+                iso: None,
+                curve: Some(focal(&row)),
+            }],
+        };
+        let first = rim(
+            10,
+            [1, 2],
+            ellipse(v(cos, 0.0, -sin), a, b),
+            (tv, tv + len),
+            row,
+        );
+        let second = rim(
+            11,
+            [2, 1],
+            ellipse(v(0.0, 1.0, 0.0), b, a),
+            (tv + len - FRAC_PI_2, tv + TURN - FRAC_PI_2),
+            FocalImage {
+                t0: row.t0 - FRAC_PI_2,
+                va: row.vb,
+                vb: -row.va,
+                ..row
+            },
+        );
+        let pt = |t: f64| {
+            let (u, v) = stored(&image, t);
+            on_cone(u, v)
+        };
+        Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: true,
+            edges: vec![first, second],
+            vertices: BTreeMap::from([(vertex(1), pt(tv)), (vertex(2), pt(tv + len))]),
+            extent: None,
+            outer: None,
+            facts: None,
+        }
+        .with_runs()
+        .with_vertex_runs(&[vertex(1)])
+    }
+
+    /// A second right circular cone through [`section`]'s ellipse, its
+    /// apex on the other branch of the ellipse's focal hyperbola, on the
+    /// first cone's side of the section's plane: the surface, the first
+    /// arc's focal row on it (azimuth 0 at the ellipse's near vertex),
+    /// and the anomaly in `(1, 1.6)` where the two cones are tangent, the
+    /// point where their second common conic crosses the section.
+    fn rv_second_cone() -> (Surface<Interval>, FocalImage<f64>, f64) {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        type V3 = [f64; 3];
+        fn add(p: V3, q: V3) -> V3 {
+            core::array::from_fn(|i| p[i] + q[i])
+        }
+        fn sub(p: V3, q: V3) -> V3 {
+            core::array::from_fn(|i| p[i] - q[i])
+        }
+        fn mul(k: f64, p: V3) -> V3 {
+            core::array::from_fn(|i| k * p[i])
+        }
+        fn dot(p: V3, q: V3) -> f64 {
+            p[0] * q[0] + p[1] * q[1] + p[2] * q[2]
+        }
+        fn cross(p: V3, q: V3) -> V3 {
+            [
+                p[1] * q[2] - p[2] * q[1],
+                p[2] * q[0] - p[0] * q[2],
+                p[0] * q[1] - p[1] * q[0],
+            ]
+        }
+        fn unit(p: V3) -> V3 {
+            mul(1.0 / dot(p, p).sqrt(), p)
+        }
+        fn normal(p: V3, apex: V3, axis: V3, alpha: f64) -> V3 {
+            let d = sub(p, apex);
+            let r = unit(sub(d, mul(dot(d, axis), axis)));
+            sub(mul(alpha.cos(), r), mul(alpha.sin(), axis))
+        }
+        let image = section(0.0, true);
+        let at = |t: f64| -> V3 {
+            let (u, v) = stored(&image, t);
+            let p = on_cone(u, v);
+            [p.x.lo(), p.y.lo(), p.z.lo()]
+        };
+        let (near, far, side) = (at(0.0), at(PI), at(FRAC_PI_2));
+        let c = mul(0.5, add(near, far));
+        let a = dot(sub(near, c), sub(near, c)).sqrt();
+        let b = dot(sub(side, c), sub(side, c)).sqrt();
+        let m = unit(sub(near, c));
+        let n: V3 = [0.3f64.sin(), 0.0, 0.3f64.cos()];
+        let y = cross(n, m);
+        let e_at = |t: f64| add(c, add(mul(a * t.cos(), m), mul(b * t.sin(), y)));
+        let d_at = |t: f64| add(mul(-a * t.sin(), m), mul(b * t.cos(), y));
+        let z2 = -1.5;
+        let x2 = -((a * a - b * b) * (1.0 + z2 * z2 / (b * b))).sqrt();
+        let apex = add(c, add(mul(x2, m), mul(z2, n)));
+        let mut axis = unit(add(mul(z2 / (b * b), m), mul(x2 / (a * a - b * b), n)));
+        if dot(axis, sub(c, apex)) < 0.0 {
+            axis = mul(-1.0, axis);
+        }
+        let half = |p: V3| {
+            let d = sub(p, apex);
+            (dot(d, axis) / dot(d, d).sqrt()).acos()
+        };
+        let alpha = half(near);
+        let radial = |p: V3| {
+            let d = sub(p, apex);
+            sub(d, mul(dot(d, axis), axis))
+        };
+        let u_ref = unit(radial(near));
+        let v_ref = cross(axis, u_ref);
+        let sense = if dot(v_ref, y) > 0.0 { 1.0 } else { -1.0 };
+        let r = |p: V3| dot(radial(p), radial(p)).sqrt();
+        let es = (r(far) - r(near)) / (r(far) + r(near));
+        let row = FocalImage {
+            u0: 0.0,
+            t0: 0.0,
+            v0: dot(sub(c, apex), axis) / alpha.cos(),
+            va: a * dot(m, axis) / alpha.cos(),
+            vb: 0.0,
+            vl: 0.0,
+            beta: es / (1.0 + (1.0 - es * es).sqrt()),
+            sense,
+        };
+        // The fixture's premise: the ellipse lies on the second cone, and
+        // the row is its image there.
+        for t in [0.0, 0.7, 1.3, 2.0, 3.0, 4.0, 5.0, 6.0] {
+            assert!(
+                (half(e_at(t)) - alpha).abs() < 1e-12,
+                "the ellipse lies on the second cone at {t}"
+            );
+            let (u, v) = stored(&row, t);
+            let dir = add(
+                mul(alpha.cos(), axis),
+                mul(
+                    alpha.sin(),
+                    add(mul(u.cos(), u_ref), mul(u.sin(), v_ref)),
+                ),
+            );
+            let miss = sub(add(apex, mul(v, dir)), e_at(t));
+            assert!(
+                dot(miss, miss).sqrt() < 1e-12,
+                "the row is the ellipse's image on the second cone at {t}: {miss:?}"
+            );
+        }
+        let g = |t: f64| {
+            dot(
+                cross(
+                    normal(e_at(t), [0.0; 3], [0.0, 0.0, 1.0], ALPHA),
+                    normal(e_at(t), apex, axis, alpha),
+                ),
+                d_at(t),
+            )
+        };
+        let (mut lo, mut hi) = (1.0f64, 1.6f64);
+        assert!(g(lo) * g(hi) < 0.0, "a tangency in (1, 1.6)");
+        for _ in 0..80 {
+            let mid = 0.5 * (lo + hi);
+            if g(lo) * g(mid) <= 0.0 {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        let p3 = |p: V3| Point3::new(iv0(p[0]), iv0(p[1]), iv0(p[2]));
+        let v3 = |p: V3| Vec3::new(iv0(p[0]), iv0(p[1]), iv0(p[2]));
+        let surface = Surface::Cone {
+            frame: geom::Frame::new(p3(apex), v3(axis), v3(u_ref)),
+            half_angle: geom::HalfAngle::fixture(iv0(alpha)),
+        };
+        (surface, row, 0.5 * (lo + hi))
+    }
+
+    /// A cell of `b`'s face on `s` about the chart point `c`.
+    fn rv_cell<'a>(
+        s: &'a Surface<Interval>,
+        b: &'a Boundary,
+        local: &'a Local,
+        n: u64,
+        c: (f64, f64),
+        (du, dv): ((f64, f64), (f64, f64)),
+    ) -> Piece<'a> {
+        Piece {
+            face: slotmap::KeyData::from_ffi((1u64 << 32) | n).into(),
+            surface: s,
+            whole: false,
+            boundary: b,
+            u: (c.0 + du.0, c.0 + du.1),
+            v: (c.1 + dv.0, c.1 + dv.1),
+            local,
+            ball: Ball::holding(origin(), origin()),
+        }
+    }
+
+    /// Reviewer probe: a second cone through the section's two arcs,
+    /// crossing the first along their second common conic through (or
+    /// beside) the vertex between the arcs. The two walls on one side of
+    /// the section's plane cross there; on opposite sides they do not.
+    /// Always red: it reports every outcome.
+    #[test]
+    fn rv_probe_a_second_cone_through_both_arcs_crossing_at_their_vertex() {
+        use core::f64::consts::PI;
+        let w = cone();
+        let (p, row_p, tv) = rv_second_cone();
+        let row_w = section(0.0, true);
+        let local = both_arcs();
+        let near = Near {
+            edges: vec![(0, 0), (1, 1)],
+            vertices: vec![vertex(1)],
+        };
+        let mut out = vec![format!(
+            "tangency at {tv}, the second cone's row {row_p:?}"
+        )];
+        let mut wrong = 0;
+        for (what, at) in [
+            ("vertex at the tangency", tv),
+            ("tangency 0.005 on, on the first arc", tv - 0.005),
+            ("tangency 0.005 back, on the second arc", tv + 0.005),
+            ("tangency 0.3 away, outside the cells", tv + 0.3),
+        ] {
+            let (cw, cp) = (stored(&row_w, at), stored(&row_p, at));
+            for pw in [true, false] {
+                for pp in [true, false] {
+                    let (bw, bp) = (rv_arcs(pw, at, PI, row_w), rv_arcs(pp, at, PI, row_p));
+                    let a = rv_cell(&w, &bw, &local, 1, cw, ABOUT);
+                    let b = rv_cell(&p, &bp, &local, 2, cp, ((-0.01, 0.03), (-0.03, 0.01)));
+                    let got = certify_pair(&a, &b, &near, band());
+                    let back = certify_pair(&b, &a, &near, band());
+                    // The first cone's sense is +1, so its face is past
+                    // the plane (off its apex) where `pw`; the second's
+                    // where `pp` agrees with its sense.
+                    let same = pw == (pp == (row_p.sense > 0.0));
+                    let certified = matches!(got, Outcome::Certified { .. })
+                        || matches!(back, Outcome::Certified { .. });
+                    if same && certified && what != "tangency 0.3 away, outside the cells" {
+                        wrong += 1;
+                    }
+                    out.push(format!(
+                        "{what}: W plus {pw}, P plus {pp}, same side {same}: W {:?} | P {:?} | pair {got:?} | swapped {back:?}",
+                        seam_read(&a),
+                        seam_read(&b)
+                    ));
+                }
+            }
+        }
+        panic!("RVREPORT wrong {wrong}\n{}", out.join("\n"));
+    }
+
+    /// Reviewer probe: the seam fixture's cells run down to, through and
+    /// just short of the apex. Always red: it reports.
+    #[test]
+    fn rv_probe_cone_run_cells_reaching_the_apex() {
+        let s = cone();
+        let local = both_arcs();
+        let near = Near {
+            edges: vec![(0, 0), (1, 1)],
+            vertices: vec![vertex(1)],
+        };
+        let nv = near_slant();
+        let mut out = Vec::new();
+        let mut wrong = 0;
+        for (what, lo) in [
+            ("clear of the apex", -0.02),
+            ("just short of the apex", -nv + 1e-9),
+            ("down to the apex", -nv),
+            ("through the apex", -nv - 0.05),
+        ] {
+            for plus in [true, false] {
+                let (face, same, other) = (
+                    seam_section(plus, false),
+                    seam_section(plus, false),
+                    seam_section(!plus, false),
+                );
+                let a = about_the_seam(&s, &face, &local, 1, ((-0.02, 0.02), (lo, 0.02)));
+                let shift = ((-0.01, 0.03), (lo - 0.01, 0.01));
+                let (sm, ot) = (
+                    about_the_seam(&s, &same, &local, 2, shift),
+                    about_the_seam(&s, &other, &local, 2, shift),
+                );
+                let (gs, go) = (
+                    certify_pair(&a, &sm, &near, band()),
+                    certify_pair(&a, &ot, &near, band()),
+                );
+                if matches!(gs, Outcome::Certified { .. }) {
+                    wrong += 1;
+                }
+                out.push(format!(
+                    "{what}, plus {plus}: face {:?} | same side {gs:?} | other side {go:?}",
+                    seam_read(&a)
+                ));
+            }
+        }
+        panic!("RVREPORT wrong {wrong}\n{}", out.join("\n"));
+    }
+
+    /// Reviewer probe: the two arcs split unevenly, the other arc up to
+    /// nearly a turn, at the seam and off it. Always red: it reports.
+    #[test]
+    fn rv_probe_cone_run_with_an_arc_of_nearly_a_turn() {
+        use core::f64::consts::PI;
+        let s = cone();
+        let local = both_arcs();
+        let near = Near {
+            edges: vec![(0, 0), (1, 1)],
+            vertices: vec![vertex(1)],
+        };
+        let row = section(0.0, true);
+        let mut out = Vec::new();
+        let mut wrong = 0;
+        for tv in [0.0, 1.0, 3.0] {
+            for len in [1e-3, 0.05, 0.2, PI, TURN - 0.2, TURN - 0.05, TURN - 1e-3] {
+                for plus in [true, false] {
+                    let (face, same, other) = (
+                        rv_arcs(plus, tv, len, row),
+                        rv_arcs(plus, tv, len, row),
+                        rv_arcs(!plus, tv, len, row),
+                    );
+                    let c = stored(&row, tv);
+                    let a = rv_cell(&s, &face, &local, 1, c, ABOUT);
+                    let shift = ((-0.01, 0.03), (-0.03, 0.01));
+                    let (sm, ot) = (
+                        rv_cell(&s, &same, &local, 2, c, shift),
+                        rv_cell(&s, &other, &local, 2, c, shift),
+                    );
+                    let (gs, go) = (
+                        certify_pair(&a, &sm, &near, band()),
+                        certify_pair(&a, &ot, &near, band()),
+                    );
+                    if matches!(gs, Outcome::Certified { .. }) {
+                        wrong += 1;
+                    }
+                    out.push(format!(
+                        "tv {tv}, len {len}, plus {plus}: face {:?} | same side {gs:?} | other side {go:?}",
+                        seam_read(&a)
+                    ));
+                }
+            }
+        }
+        panic!("RVREPORT wrong {wrong}\n{}", out.join("\n"));
+    }
+
     /// **Two shared arcs of a cone's section are read as one run through
     /// the seam** ([`ruled_run`], [`curve_onward`]): about vertex 1 the
     /// face on either side of [`seam_section`] is presented, its zero the
