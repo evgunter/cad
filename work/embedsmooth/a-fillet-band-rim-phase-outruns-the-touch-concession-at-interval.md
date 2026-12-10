@@ -7,6 +7,7 @@ opened: 2026-10-30
 priority: P2
 cost: M
 branch: embedsmooth/rim-phase
+pr: 8902
 ---
 
 
