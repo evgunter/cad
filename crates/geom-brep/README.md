@@ -308,13 +308,12 @@ normals, the partner's at the wall's foot (a curved partner's gradient
 there) and the wall's own, are decided transversal at the shorter of the
 extent and either surface's curvature radius there. The wall's image of
 the carrier is the wall's pcurve row, from the one derivation the pcurve
-mint also calls, a function of the carrier, the chart and the band
-alone: the chart's exact row, column or arc where the carrier is one,
-and otherwise an image refined toward a fixed share of the band until
-it clears or its stated work budget is spent. Limbs 1 and 2 on a spline
-chart are that row's certificate. The image's own miss never refuses
-the edge: an exact class has none, and a spent budget ends as the
-kernel's limit, not yet. The edge is refused only on its carrier's own
+mint and the trace also call, a function of the carrier, the chart
+and the band alone: the wall's foot path of the carrier on the
+carrier's own knots, refined by knot insertion where its measured miss
+asks, up to a fixed cap. Limbs 1 and 2 on a spline chart are that row's
+certificate. The image's own miss never refuses the edge: a cap reached
+ends as the kernel's limit, not yet. The edge is refused only on its carrier's own
 measured miss, and the hull arithmetic's floor is stated once, in
 metres per metre of extent. An image is evidence: limb 2 bounds its distance from the
 carrier on the wall's knot rectangle, and holds the image to the
