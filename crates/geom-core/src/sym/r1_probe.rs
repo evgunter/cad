@@ -66,8 +66,16 @@ fn constants<T: Real + core::fmt::Debug>(what: &str) {
         assert_eq!(dbg((sa / sb).value()), dbg(ta / tb), "{what} {a}/{b}");
         assert_eq!(dbg(sa.sin().value()), dbg(ta.sin()), "{what} sin {a}");
         assert_eq!(dbg(sa.cos().value()), dbg(ta.cos()), "{what} cos {a}");
-        assert_eq!(dbg(sa.sin_cos().0.value()), dbg(ta.sin_cos().0), "{what} sc0");
-        assert_eq!(dbg(sa.sin_cos().1.value()), dbg(ta.sin_cos().1), "{what} sc1");
+        assert_eq!(
+            dbg(sa.sin_cos().0.value()),
+            dbg(ta.sin_cos().0),
+            "{what} sc0"
+        );
+        assert_eq!(
+            dbg(sa.sin_cos().1.value()),
+            dbg(ta.sin_cos().1),
+            "{what} sc1"
+        );
         assert_eq!(dbg(sa.powi(-3).value()), dbg(ta.powi(-3)), "{what} powi");
         assert_eq!(dbg(sa.atan2(sb).value()), dbg(ta.atan2(tb)), "{what} atan2");
         assert_eq!(
@@ -83,7 +91,11 @@ fn constants<T: Real + core::fmt::Debug>(what: &str) {
             "{what} ddot"
         );
         let qs = S::<T>::quartic_sign_algebra(sa, sb, sa).map(S::value);
-        assert_eq!(dbg(qs), dbg(T::quartic_sign_algebra(ta, tb, ta)), "{what} quartic");
+        assert_eq!(
+            dbg(qs),
+            dbg(T::quartic_sign_algebra(ta, tb, ta)),
+            "{what} quartic"
+        );
     }
 }
 
@@ -139,8 +151,7 @@ fn r1_a_reading_is_its_plain_formula_to_the_algebra() {
             semi: (p(19, 0.5), p(20, 0.25)),
             phase: (p(21, 0.1), p(22, 0.2)),
         };
-        let belly =
-            proven(Sym::harmonic_belly(curve, o, n) - plain_harmonic_belly(curve, o, n));
+        let belly = proven(Sym::harmonic_belly(curve, o, n) - plain_harmonic_belly(curve, o, n));
         let [a, b] = Sym::quartic_sign_algebra(q[0], q[1], q[2]);
         let [pa, pb] = plain_quartic_sign_algebra(q[0], q[1], q[2]);
         let tw = proven(Sym::<f64>::sin_of_a_twelfth() - Sym::from_f64(0.5));
@@ -186,14 +197,20 @@ fn r1_quotient_forms() {
         let tw = Sym::<f64>::sin_of_a_twelfth();
         [
             ("(a/b)*b - a", proven((a / b) * b - a)),
-            ("1/10*10 - 1", proven(lit(1.0) / lit(10.0) * lit(10.0) - lit(1.0))),
+            (
+                "1/10*10 - 1",
+                proven(lit(1.0) / lit(10.0) * lit(10.0) - lit(1.0)),
+            ),
             ("a/b - a*(1/b)", proven(a / b - a * (lit(1.0) / b))),
             ("a/b - a*b^-1", proven(a / b - a * b.powi(-1))),
             // rule H: the denominator settles (sin(tau/12) = 1/2).
             ("a/sin12 - 2a", proven(a / tw - lit(2.0) * a)),
             ("a/(b-b) - a/(b-b)", proven(a / (b - b) - a / (b - b))),
             ("0/(b-b)", proven(lit(0.0) / (b - b))),
-            ("(a/(b-b))*b - (b/(b-b))*a", proven((a / (b - b)) * b - (b / (b - b)) * a)),
+            (
+                "(a/(b-b))*b - (b/(b-b))*a",
+                proven((a / (b - b)) * b - (b / (b - b)) * a),
+            ),
         ]
     });
     note!("R1 quotient: {rows:?}");
@@ -287,7 +304,10 @@ fn r1_mutants_against_the_guard_rows() {
     for (what, f) in [
         ("constants", r1_constants_are_the_scalars_bits as fn()),
         ("interval bits", r1_interval_tau_and_chosen_point_repr_bits),
-        ("reading forms", r1_a_reading_is_its_plain_formula_to_the_algebra),
+        (
+            "reading forms",
+            r1_a_reading_is_its_plain_formula_to_the_algebra,
+        ),
         ("registrations", r1_registrations_and_readings),
         ("quotient", r1_quotient_forms),
         ("doors", r1_doors_a_sibling_can_misuse),

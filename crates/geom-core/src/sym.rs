@@ -1077,6 +1077,9 @@ mod question;
 /// out, and a constant ratio folded to its constant.
 #[path = "sym/quotient.rs"]
 mod quotient;
+#[cfg(test)]
+#[path = "sym/r1_probe.rs"]
+mod r1_probe;
 /// The coefficient tower: the exact rational the normal form's
 /// coefficients are, the integer under it, and the bound they are
 /// frozen at.
@@ -1095,9 +1098,6 @@ pub mod revalue;
 /// split rests on.
 #[path = "sym/root.rs"]
 mod root;
-#[cfg(test)]
-#[path = "sym/r1_probe.rs"]
-mod r1_probe;
 /// The scalar and the one function that makes its numbers (EX2).
 #[path = "sym/scalar.rs"]
 mod scalar;
