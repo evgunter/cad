@@ -9493,10 +9493,7 @@ fn walls_run(s: &Surface<Interval>, e: &Rim, o: &Rim) -> bool {
 /// against its carrier at its mint (`geom_brep::PcurveCheck::Envelope`),
 /// and nothing here re-checks the two agree.
 fn ruled_run(s: &Surface<Interval>, e: &Rim, o: &Rim) -> bool {
-    matches!(s, Surface::Cylinder { .. } | Surface::Cone { .. })
-        && conic_arc(e)
-        && conic_arc(o)
-        && under_a_turn(o)
+    matches!(s, Surface::Cylinder { .. } | Surface::Cone { .. }) && conic_arc(e) && conic_arc(o)
 }
 
 /// Whether an edge's carrier is a conic: a circle or an ellipse.
