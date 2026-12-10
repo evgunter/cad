@@ -2,8 +2,12 @@
 id: a-rational-walls-plane-three-eps-off-its-edge-is-red-on-main
 kind: issue
 title: a_rational_walls_plane_three_eps_off_its_edge_certifies_as_mid_wall is red on main: limb 2 bounds the fitted carrier 1.63e-8 m off, past the tolerance
-status: open
+status: closed
 opened: 2026-11-25
+priority: P1
+cost: M
+closed: 2026-12-10
+pr: 8920
 ---
 
 
@@ -25,3 +29,13 @@ The row is the pin `ssi-a-near-side-locus-could-take-the-walls-own-iso-curve`
 names (re-measured 2026-10-04: every wall in its table certifies). Not
 bisected. It sits in `.config/nextest.toml`'s slow-set filter, so a
 PR's CI runs it only where its diff names it.
+
+## Resolution
+
+Bisected to #7738 (4c36c499e2), which added limb 2's hold of the image to
+its chart's knot rectangle (`chart_domain_limb`, `ssi/certify.rs`) ahead of
+the hull limb. Its refusal recorded no span, so `certify_located` gave
+refinement no location and `refine_by_certificate` stopped at the first fit:
+on this square that fit's image genuinely dips 2.04e-9 in `u` past the
+`u = 0` side (reach 8 × 2.04e-9 = 1.63e-8 m). PR 8920 locates the refusal
+on the escaping pieces; the row passes at every ε.
