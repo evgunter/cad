@@ -103,7 +103,8 @@
 //! carrier past the corner too, which may reach a face the face itself
 //! stands clear of. That part is the injectivity arms' presentation of
 //! the cell, cut to the face's side of a curve read alone across it
-//! ([`crate::injective::plane_part_corners`]), and a presentation
+//! and clipped to the cell ([`crate::injective::plane_part_corners`]),
+//! and a presentation
 //! drops points of the face ([`crate::injective`]'s *The ε
 //! concessions*): each within a few ulps,
 //! in the chart, of a line the boundary is placed on, within the band
@@ -2972,7 +2973,7 @@ fn meeting_stations<T: Real>(
 struct LocalMemo {
     seen: BTreeMap<CellKey, Local>,
     /// Each plane face's part of a cell ([`parted_on_faces`]), read once.
-    parts: BTreeMap<CellKey, Option<Rc<[Point3<Interval>]>>>,
+    parts: BTreeMap<CellKey, Option<Rc<injective::PlanePart>>>,
 }
 
 /// A cell of one side's window: the side, the window's index on it, and
@@ -2998,7 +2999,7 @@ impl LocalMemo {
             .clone()
     }
 
-    /// The corners of a plane face's part of the cell
+    /// A plane face's part of the cell, piece by piece
     /// ([`injective::plane_part_corners`]), read once per cell; `None`
     /// off a plane, and wherever that reader reads none.
     fn part<T: Real>(
@@ -3008,7 +3009,7 @@ impl LocalMemo {
         w: &Window<'_, T>,
         c: Cell,
         band: Band,
-    ) -> Option<Rc<[Point3<Interval>]>> {
+    ) -> Option<Rc<injective::PlanePart>> {
         // Off a plane nothing is read, so nothing is kept.
         if !matches!(w.surface, Surface::Plane { .. }) {
             return None;
@@ -3018,7 +3019,7 @@ impl LocalMemo {
             return part.clone();
         }
         let local = self.get(side_b, index, w, c, band);
-        let part = injective::plane_part_corners(&piece_of(w, c, &local), band).map(Rc::from);
+        let part = injective::plane_part_corners(&piece_of(w, c, &local), band).map(Rc::new);
         self.parts.insert(key, part.clone());
         part
     }
@@ -5270,7 +5271,7 @@ fn apart_by_support<T: Real>(
 
 /// **Whether two cells are apart by more than `c` along a direction,
 /// each plane face's cell read as the face's part of it**:
-/// [`apart_by_support`] over the corners of each plane face's part of
+/// [`apart_by_support`] over each plane face's part of
 /// its cell ([`injective::plane_part_corners`]). A side whose part is
 /// not read (a curved face, a cell whose ball is clear of its face's
 /// boundary, an unpresented cell) is read as its whole cell, as
@@ -5303,12 +5304,49 @@ fn parted_on_faces<T: Real>(
     if pa.is_none() && pb.is_none() {
         return false;
     }
-    let hull = |p: Option<Rc<[Point3<Interval>]>>, w: &Window<'_, T>, cell: Cell| {
+    let hull = |p: Option<Rc<injective::PlanePart>>, w: &Window<'_, T>, cell: Cell| {
         p.and_then(Hull::part)
             .unwrap_or_else(|| Hull::of(&w.surface, cell))
     };
     let (ha, hb) = (hull(pa, x, pair.a), hull(pb, y, pair.b));
     apart_by_support((x, pair.a, &ha), (y, pair.b, &hb), c, band)
+}
+
+/// **A plane face's part's support along a direction**, `at` its
+/// value at a point: each piece's the meet of its quadrilaterals' hulls
+/// of values, read only where each certifies and they overlap; the
+/// part's the hull over its pieces; and where any piece's meet is not
+/// read, the hull of every corner ([`Hull::support`]).
+fn part_support(
+    pieces: &injective::PlanePart,
+    at: impl Fn(Point3<Interval>) -> Interval,
+) -> Interval {
+    let hull = |q: &[Point3<Interval>; 4]| {
+        q.iter()
+            .map(|&p| at(p))
+            .reduce(geom_core::SpanLocate::enclosure_hull)
+            .unwrap_or_else(|| unreachable!("a quadrilateral has four corners"))
+    };
+    let whole = || {
+        pieces
+            .iter()
+            .flatten()
+            .map(hull)
+            .reduce(geom_core::SpanLocate::enclosure_hull)
+            .unwrap_or_else(|| unreachable!("a part is never empty: Hull::part builds it"))
+    };
+    let met: Option<Vec<Interval>> = pieces
+        .iter()
+        .map(|quads| {
+            let hulls: Vec<Interval> = quads.iter().map(hull).collect();
+            if !hulls.iter().all(|h| h.is_certified()) {
+                return None;
+            }
+            hulls.into_iter().map(Some).reduce(|a, b| overlap(a?, b?))?
+        })
+        .collect();
+    met.and_then(|m| m.into_iter().reduce(geom_core::SpanLocate::enclosure_hull))
+        .unwrap_or_else(whole)
 }
 
 /// **Whether two faces' depths part them by more than `c`**: a gap
@@ -5365,26 +5403,19 @@ fn depth_read<T: geom_brep::ScalarLanes>(
 
 /// **What a cell's support along a direction is read off**: the
 /// control points of its carrier restricted to it, an analytic
-/// carrier's mean-value form about the cell's centre, or, for any net
-/// [`NurbsSurface::rect_net`] refuses, the cell's box; or the corners of
-/// a plane face's part of it ([`parted_on_faces`]).
+/// carrier's cover over the cell ([`Surface::cover_over`]), or, for any
+/// net [`NurbsSurface::rect_net`] refuses or rectangle the cover
+/// refuses, the cell's box; or a plane face's part of it, piece by
+/// piece ([`parted_on_faces`]).
 enum Hull {
     /// Points whose convex hull holds what is read of the cell; never
     /// empty, since only [`Hull::net`] builds one.
     Net(Vec<Point3<Interval>>),
-    /// The corners of a plane face's part of the cell, shared with the
+    /// A plane face's part of the cell, piece by piece, shared with the
     /// walk's memo; never empty, since only [`Hull::part`] builds one.
-    Part(Rc<[Point3<Interval>]>),
-    /// The carrier's point at the cell's centre, its two partials
-    /// enclosed over the whole cell, and the cell's offset from the
-    /// centre along each axis.
-    Jet {
-        at: Point3<Interval>,
-        du: Vec3<Interval>,
-        dv: Vec3<Interval>,
-        u: Interval,
-        v: Interval,
-    },
+    Part(Rc<injective::PlanePart>),
+    /// The carrier's cover over the cell, read in its frame.
+    Chart(Box<Cover<Interval>>),
     Box(Point3<Interval>),
 }
 
@@ -5395,32 +5426,30 @@ impl Hull {
         (!points.is_empty()).then_some(Self::Net(points))
     }
 
-    /// A face's part of a cell read off its `corners`; `None` where there
+    /// A face's part of a cell read off its pieces; `None` where there
     /// are none, a cell holding no point of its face.
-    fn part(corners: Rc<[Point3<Interval>]>) -> Option<Self> {
-        (!corners.is_empty()).then_some(Self::Part(corners))
+    fn part(pieces: Rc<injective::PlanePart>) -> Option<Self> {
+        (!pieces.is_empty()).then_some(Self::Part(pieces))
     }
 
     fn of(surface: &Surface<Interval>, c: Cell) -> Self {
         if c.capped {
             return Self::Box(c.enc);
         }
-        let Some(net) = surface.spline_chart() else {
-            let span = |(lo, hi): (f64, f64)| Interval::from_bounds(lo, hi);
-            let point = |x: f64| Interval::from_bounds(x, x);
-            let (mu, mv) = centre(c.u, c.v);
-            let j = surface.jet(span(c.u), span(c.v));
-            return Self::Jet {
-                at: surface.point_eval(mu, mv),
-                du: j.du,
-                dv: j.dv,
-                u: span(c.u) - point(mu),
-                v: span(c.v) - point(mv),
-            };
+        let window = |(lo, hi): (f64, f64)| {
+            geom::cover::ParamWindow::new(
+                Interval::from_bounds(lo, lo),
+                Interval::from_bounds(hi, hi),
+            )
         };
-        net.rect_net(c.u, c.v)
-            .and_then(Self::net)
-            .unwrap_or(Self::Box(c.enc))
+        let hull = match surface.spline_chart() {
+            None => surface
+                .cover_over(window(c.u), window(c.v))
+                .ok()
+                .map(|cover| Self::Chart(Box::new(cover))),
+            Some(net) => net.rect_net(c.u, c.v).and_then(Self::net),
+        };
+        hull.unwrap_or(Self::Box(c.enc))
     }
 
     /// An enclosure of `⟨P, n⟩` over every point `P` of the cell.
@@ -5428,41 +5457,29 @@ impl Hull {
     /// With every restricted weight certified positive (which
     /// [`NurbsSurface::rect_net`] requires), each point of the cell is a
     /// convex combination of one knot cell's restricted points, so the
-    /// linear `⟨P, n⟩` lies in the hull of its values at them; so does
-    /// each point of a plane face's part of the cell, of its corners.
-    ///
-    /// An analytic chart is smooth, and the cell is convex, so for each
-    /// `(u, v)` of the cell the mean-value theorem, applied to
-    /// `f = ⟨S, n⟩` along the segment from the centre `m`, gives a point
-    /// `ξ` of the cell with
-    /// `f(u, v) = f(m) + ⟨S_u(ξ), n⟩·(u − m_u) + ⟨S_v(ξ), n⟩·(v − m_v)`.
-    /// [`Surface::jet`] at the cell's two intervals encloses `S_u` and
-    /// `S_v` at every point of the cell, `ξ` among them, and the offsets
-    /// lie in the cell less its centre, so the interval form holds
-    /// `f(u, v)`. Along the cell's own normal both partial terms vanish
-    /// at `m`, which leaves them second order in the cell. A box holds
-    /// the cell, so its own support does.
+    /// linear `⟨P, n⟩` lies in the hull of its values at them. Each point
+    /// of a plane face's part of the cell lies in some piece, and so in
+    /// the hull of each of that piece's quadrilaterals' corners: its
+    /// value lies in the meet of their hulls of values. Where a hull does
+    /// not certify, or two are disjoint, no meet is read, and the part is
+    /// the hull of every corner it holds. An analytic cell lies in its
+    /// carrier's cover over it, read in the carrier's frame
+    /// ([`Surface::cover_over`]), so its range along `n` holds the cell's
+    /// and is the same, to rounding, in every pose of the body. A box
+    /// holds the cell, so its own support does.
     fn support(&self, n: Vec3<Interval>) -> Interval {
-        let dot = |p: Vec3<Interval>| p.x * n.x + p.y * n.y + p.z * n.z;
-        let at = |p: Point3<Interval>| dot(Vec3::new(p.x, p.y, p.z));
+        let at = |p: Point3<Interval>| p.x * n.x + p.y * n.y + p.z * n.z;
         match *self {
             Self::Net(ref points) => points
                 .iter()
                 .map(|&p| at(p))
                 .reduce(geom_core::SpanLocate::enclosure_hull)
                 .unwrap_or_else(|| unreachable!("a net is never empty: Hull::net builds it")),
-            Self::Part(ref corners) => corners
-                .iter()
-                .map(|&p| at(p))
-                .reduce(geom_core::SpanLocate::enclosure_hull)
-                .unwrap_or_else(|| unreachable!("a part is never empty: Hull::part builds it")),
-            Self::Jet {
-                at: p,
-                du,
-                dv,
-                u,
-                v,
-            } => at(p) + u * dot(du) + v * dot(dv),
+            Self::Part(ref pieces) => part_support(pieces, at),
+            Self::Chart(ref cover) => {
+                let (lo, hi) = cover.range_along(n);
+                Interval::from_bounds(lo.lo(), hi.hi())
+            }
             Self::Box(enc) => at(enc),
         }
     }
@@ -8373,10 +8390,12 @@ mod support_rows {
     /// other directions, meets the enclosure of `⟨S(u, v), n⟩` at each
     /// point of an 11 × 11 grid of the cell, which both hold; a cell a
     /// quarter turn wide is held too. Along the centre normal a small
-    /// cell's support is under a quarter of its box's. Red if the
-    /// mean-value form drops a partial's enclosure over the cell (read
-    /// at the centre only, a wide cell's points fall outside it), or if
-    /// an analytic cell is read by its box.
+    /// cell's support is under a quarter of its box's. This is topo's
+    /// guard on the distance arm's live path, `Hull::of` through
+    /// `Hull::support`: red if an analytic cell is read by its box, or
+    /// its cover is not read over the cell; how close the cover's
+    /// reading is to the true range, in every pose, is
+    /// [`Surface::cover_over`]'s rows'.
     #[test]
     fn an_analytic_cells_support_holds_its_points_and_is_narrower_than_its_box() {
         let o = Point3::new(0.1, -0.2, 0.3);
@@ -8424,8 +8443,8 @@ mod support_rows {
                 let cell = Cell::bare(&s, u, v);
                 let hull = Hull::of(&s, cell);
                 assert!(
-                    matches!(hull, Hull::Jet { .. }),
-                    "{what}: an analytic cell is read by its jet"
+                    matches!(hull, Hull::Chart(_)),
+                    "{what}: an analytic cell is read by its cover"
                 );
                 let (um, vm) = (0.5 * (u.0 + u.1), 0.5 * (v.0 + v.1));
                 let normal = s.normal(Interval::from_f64(um), Interval::from_f64(vm));
@@ -8458,7 +8477,7 @@ mod support_rows {
                     let (support, boxed) = (hull.support(n), Hull::Box(cell.enc).support(n));
                     assert!(
                         support.hi() - support.lo() < 0.25 * (boxed.hi() - boxed.lo()),
-                        "{what} {u:?} × {v:?}: along the centre normal the jet's support \
+                        "{what} {u:?} × {v:?}: along the centre normal the chart's support \
                          {support:?} is under a quarter of the box's {boxed:?}"
                     );
                 }
@@ -9374,7 +9393,7 @@ mod cap_rows {
     /// same rectangle read bare misses some.
     ///
     /// *Breaks if* [`Hull::of`] reads a capped cell by its carrier's
-    /// mean-value form over the bare rectangle in place of its box.
+    /// cover over the bare rectangle in place of its box.
     #[test]
     fn a_capped_cells_hull_holds_the_cap_about_its_pole() {
         let (body, face) = pole_corner();
@@ -10122,6 +10141,71 @@ mod first_finding_rows {
         let r = walk.receipt;
         assert_eq!((r.refused, r.violated), (1, 0), "{r:?}");
         assert!(r.holds(), "{r:?}");
+    }
+}
+
+/// **A plane face's part is read piece by piece** ([`Hull::support`]'s
+/// `Part` arm).
+#[cfg(test)]
+mod part_support_rows {
+    use std::rc::Rc;
+
+    use super::Hull;
+    use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+
+    /// A quadrilateral spanning `x ∈ [lo, hi]` on the `x` axis, its
+    /// first corner's `x` moved by `shift`.
+    fn quad(lo: f64, hi: f64, shift: Interval) -> [Point3<Interval>; 4] {
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let zero = at(0.0);
+        [
+            Point3::new(at(lo) + shift, zero, zero),
+            Point3::new(at(hi), zero, zero),
+            Point3::new(at(lo), at(1.0), zero),
+            Point3::new(at(hi), at(1.0), zero),
+        ]
+    }
+
+    /// Along `+x`: a piece read as two overlapping quadrilaterals is
+    /// their meet, and the part is the hull over its pieces, `[1, 6]`.
+    /// Where a piece's quadrilaterals are disjoint, or one's reading does
+    /// not certify (a corner carrying a square root clamped at zero,
+    /// decoration `Trv`), no meet is read and the part is the hull of
+    /// every corner, `[0, 6]`. Red if the meet is never read (`[0, 6]`
+    /// throughout), or is read across pieces as well as within one.
+    #[test]
+    fn a_parts_support_is_its_pieces_meets_hulled_or_every_corner() {
+        let x = Vec3::new(
+            Interval::from_bounds(1.0, 1.0),
+            Interval::from_bounds(0.0, 0.0),
+            Interval::from_bounds(0.0, 0.0),
+        );
+        let none = Interval::from_bounds(0.0, 0.0);
+        let violated = Interval::from_bounds(-1.0, 4.0).sqrt().powi(0) - Interval::from_f64(1.0);
+        assert!(
+            !violated.is_certified(),
+            "the violated shift does not certify"
+        );
+        let far = vec![quad(5.0, 6.0, none)];
+        let read = |first: Vec<[Point3<Interval>; 4]>| {
+            let s = Hull::Part(Rc::new(vec![first, far.clone()])).support(x);
+            (s.lo(), s.hi())
+        };
+        assert_eq!(
+            read(vec![quad(0.0, 2.0, none), quad(1.0, 3.0, none)]),
+            (1.0, 6.0),
+            "a piece is its quadrilaterals' meet, the part the hull over its pieces"
+        );
+        assert_eq!(
+            read(vec![quad(0.0, 1.0, none), quad(2.0, 3.0, none)]),
+            (0.0, 6.0),
+            "disjoint quadrilaterals read every corner"
+        );
+        assert_eq!(
+            read(vec![quad(0.0, 2.0, none), quad(1.0, 3.0, violated)]),
+            (0.0, 6.0),
+            "an uncertified quadrilateral reads every corner"
+        );
     }
 }
 
