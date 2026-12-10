@@ -227,8 +227,9 @@
 //!
 //! The same membership reads a collapsed side ([`Along::at`]) zero under
 //! a plane through the stored vertex: the side's image is the cone's
-//! apex or the sphere's pole, which the vertex is within the band of
-//! (`vertex_at_singular_point`, the one reading of both), so `ψ` is
+//! apex, the sphere's pole or a spline net's one stored point, which the
+//! vertex is within the band of (`vertex_at_singular_point`, the one
+//! reading of each), so `ψ` is
 //! read zero along a side it may miss by that distance over its lean.
 //! [`departure`]'s plane through the pair's one shared vertex reads it
 //! wherever a face against that vertex is presented by its collapse.
@@ -3958,19 +3959,33 @@ fn pole_latitude(north: bool) -> Interval {
     if north { half } else { -half }
 }
 
-/// The singular latitudes of a chart a point is at, `[high, low]`: the
-/// one that is the high end of the face's `v`, and the one that is its
-/// low end, each with the singular point it collapses to.
-type SingularEnds = [Option<(Interval, Point3<Interval>)>; 2];
+/// A singular side of a chart a point is at: the side of the face's
+/// extent the chart line is, the line, and the singular point it
+/// collapses to.
+type SingularEnd = (Side, Interval, Point3<Interval>);
 
-/// **The singular latitudes of its chart that the face's vertex `p` is
-/// at** ([`SingularEnds`]): a sphere's `π/2` at its north pole, the high
-/// end, and `-π/2` at its south, the low; a cone's `0` at its apex, the
-/// low end of a face on the positive nappe and the high end of one on
-/// the negative ([`nappe`]); a spindle sheet's `v*` at the apex along
-/// its axis, the high end, and `−v*` at the other, the low
-/// ([`geom_brep::chart_singularity::sheet_apexes`]). None on any other
-/// surface.
+/// **The singular sides of its chart that the face's vertex `p` is at**
+/// ([`SingularEnd`]): a sphere's `v = π/2` at its north pole, the high
+/// end of the face's `v`, and `-π/2` at its south, the low; a cone's
+/// `v = 0` at its apex, the low end of a face on the positive nappe and
+/// the high end of one on the negative ([`nappe`]); a spindle sheet's
+/// `v*` at the apex along its axis, the high end, and `−v*` at the
+/// other, the low ([`geom_brep::chart_singularity::sheet_apexes`]); a
+/// spline chart's collapsed side, the knot domain's bound it is held at
+/// on either axis ([`geom_brep::chart_singularity::collapsed_sides`]).
+/// None on any other surface.
+///
+/// **A spline chart's collapsed side is that side of every face on it**:
+/// the side is a boundary iso whose control row is one stored point, so
+/// with positive weights its whole image is exactly that point, and the
+/// chart reaches no further on that axis than the knot domain's bound.
+/// A face on the chart holding a vertex at the point is a region of the
+/// knot rectangle, so the bound is an end of the face's extent on that
+/// axis, the low end at a low side and the high at a high one, as a
+/// sphere's polar latitude is. The bound is the knot vector's own
+/// value, exact. This is the sphere's pole read off the net, for a
+/// revolved spline wall whose profile ends on the axis as for a loft's
+/// pinned corner, and asks nothing of how the net was made.
 ///
 /// `p` is at a singular point by the one reading of that incidence
 /// (`vertex_at_singular_point`): its distance from the point decided
@@ -3982,7 +3997,10 @@ type SingularEnds = [Option<(Interval, Point3<Interval>)>; 2];
 /// both of a sheet's apexes, a horn's one cusp or two apexes within the
 /// band of each other: the sheet's half-angle there is zero, or within
 /// the band of it, so its faces meet at the point tangent to the axis,
-/// which no first-order certificate parts at any depth.
+/// which no first-order certificate parts at any depth. Likewise where
+/// `p` is at two collapsed sides of a spline chart on one axis, or at
+/// collapsed sides on both: the chart then shrinks to the point along
+/// a whole side and across it, and no one side is the vertex's.
 ///
 /// **This is the question's own incidence, at the question's `band`**,
 /// where check 6 placed a pole or an apex at the verdict's tolerance;
@@ -4002,32 +4020,34 @@ fn singular_ends(
     b: &Boundary,
     p: Point3<Interval>,
     band: Band,
-) -> Option<SingularEnds> {
+) -> Option<Vec<SingularEnd>> {
     use geom_brep::chart_singularity::{
-        Singularity, sheet_apexes, sphere_poles, vertex_at_singular_point,
+        Singularity, collapsed_sides, sheet_apexes, sphere_poles, vertex_at_singular_point,
     };
+    use geom_brep::ssi::ChartEnd;
     let held = |point| matches!(vertex_at_singular_point(p, point, band), Ok(true));
+    let latitude = |low: bool| Side::of(Axis::V, low);
     match *surface {
         Surface::Sphere { frame, radius, .. } => {
             let line = geom::Line {
                 origin: frame.origin(),
                 dir: frame.axis_unit(),
             };
-            let mut ends = [None; 2];
-            for (pole, point) in sphere_poles(line, radius.get()) {
-                let north = pole == Singularity::North;
-                if held(point) {
-                    ends[usize::from(!north)] = Some((pole_latitude(north), point));
-                }
-            }
-            Some(ends)
+            Some(
+                sphere_poles(line, radius.get())
+                    .into_iter()
+                    .filter(|&(_, point)| held(point))
+                    .map(|(pole, point)| {
+                        let north = pole == Singularity::North;
+                        (latitude(!north), pole_latitude(north), point)
+                    })
+                    .collect(),
+            )
         }
         Surface::Cone { frame, .. } if held(frame.origin()) => {
             let apex = frame.origin();
             let low = nappe(b, apex, frame.axis(), band)?;
-            let mut ends = [None; 2];
-            ends[usize::from(low)] = Some((at(0.0), apex));
-            Some(ends)
+            Some(vec![(latitude(low), at(0.0), apex)])
         }
         Surface::Spindle { frame, sheet, .. } => {
             let (major_radius, minor_radius) = sheet.radii();
@@ -4045,37 +4065,69 @@ fn singular_ends(
             if high && low {
                 return None;
             }
-            Some([high.then_some((v, up)), low.then_some((-v, down))])
+            Some(
+                [
+                    (high, (latitude(false), v, up)),
+                    (low, (latitude(true), -v, down)),
+                ]
+                .into_iter()
+                .filter_map(|(at, end)| at.then_some(end))
+                .collect(),
+            )
         }
-        _ => Some([None; 2]),
+        Surface::Nurbs(_) | Surface::Approx(_) => {
+            let Some(net) = surface.spline_chart() else {
+                return Some(Vec::new());
+            };
+            let domain = [
+                net.knots_u_f64_interim().domain(),
+                net.knots_v_f64_interim().domain(),
+            ];
+            let ends: Vec<SingularEnd> = collapsed_sides(net)
+                .into_iter()
+                .filter(|&(_, point)| held(point))
+                .map(|(side, point)| {
+                    let axis = Axis::from(side.fixed);
+                    let low = side.end == ChartEnd::Low;
+                    let (lo, hi) = domain[axis.index()];
+                    (Side::of(axis, low), at(if low { lo } else { hi }), point)
+                })
+                .collect();
+            (ends.len() <= 1).then_some(ends)
+        }
+        _ => Some(Vec::new()),
     }
 }
 
-/// **A face's extent, reaching each singular latitude the face holds a
-/// vertex at** ([`singular_ends`]). A vertex at a sphere's pole or a
-/// cone's apex is a point of the face on that latitude, an end of the
-/// face's `v`, so the face's extent ends on it. The stored hull ends
-/// where the lift's rows do, and a meridian's end at the point is its
-/// pcurve evaluated at the edge's parameter: a rounding at the scale of
-/// the edge's coordinates, to either side of the latitude, or, for a
-/// vertex in the band of the point and off it, the vertex's own
-/// latitude. The hull with the latitude is a superset of the stored one,
-/// so it holds the face still.
+/// **A face's extent, reaching each singular side the face holds a
+/// vertex at** ([`singular_ends`]). A vertex at a sphere's pole, a
+/// cone's apex or a spline chart's collapsed side is a point of the face
+/// on that chart line, an end of the face's extent on the line's axis,
+/// so the face's extent ends on it. The stored hull ends where the
+/// lift's rows do, and a meridian's end at the point is its pcurve
+/// evaluated at the edge's parameter: a rounding at the scale of the
+/// edge's coordinates, to either side of the line, or, for a vertex in
+/// the band of the point and off it, the vertex's own place. The hull
+/// with the line is a superset of the stored one, so it holds the face
+/// still.
 ///
 /// **The extent moves where the stored end is itself at the singular
-/// point**: the surface's parallel at the stored end latitude decided at
-/// the point by the incidence that decided the vertex ([`parallel_at`]),
-/// so within the band's zero of it, in metres. That is the one decision
-/// asked of the row's end as it is of the vertex; this reader has no
-/// scale of its own. Every point of the strip between the stored end
-/// and the latitude is then at the singular point by that decision.
+/// point**: the surface at the stored end on that axis, at the low end
+/// of the other, decided at the point by the incidence that decided the
+/// vertex ([`parallel_at`]), so within the band's zero of it, in metres.
+/// On a collapsed side every point of the stored end's line in the
+/// strip is at the point exactly when one is, to the band, as the
+/// strip's image shrinks to the point. That is the one decision asked
+/// of the row's end as it is of the vertex; this reader has no scale of
+/// its own. Every point of the strip between the stored end and the line
+/// is then at the singular point by that decision.
 ///
 /// **A stored end that is not at the point contradicts the vertex**,
 /// `None`: the vertex is at the singular point and the row that ends at
 /// that vertex is not, one face's data naming two places.
 ///
 /// A cone face with no one nappe is left as stored: the apex is no one
-/// end of it.
+/// end of it, and so is a spline face at two collapsed sides.
 ///
 /// **Here the question reads, itself, which vertex is at a pole or an
 /// apex**, by the incidence check 6 reads it with but at the question's
@@ -4084,7 +4136,7 @@ fn singular_ends(
 /// facts are read onto it, and is only widened here, to hold a singular
 /// point its data stopped a rounding short of. Asked at a band coarser
 /// than the verdict's tolerance it can read singular a vertex the
-/// verdict did not place: the extent is then widened to that latitude,
+/// verdict did not place: the extent is then widened to that line,
 /// a superset still, or the face is left with no extent (`None`) where
 /// its stored end is not at the point. No pole is presented from it: a
 /// cell is read at a collapsed side only at a vertex the verdict placed
@@ -4095,23 +4147,33 @@ fn reaching_its_singular_points(
     band: Band,
     mut extent: [(f64, f64); 2],
 ) -> Option<[(f64, f64); 2]> {
-    let u = extent[Axis::U.index()].0;
-    let v = &mut extent[Axis::V.index()];
     for &p in b.vertices.values() {
-        let Some([high, low]) = singular_ends(surface, b, p, band) else {
+        let Some(ends) = singular_ends(surface, b, p, band) else {
             continue;
         };
-        if let Some((line, point)) = high {
-            if v.1 < line.lo() && !parallel_at(surface, (u, v.1), point, band) {
+        for (side, line, point) in ends {
+            let held = side.axis();
+            let other = extent[held.other().index()].0;
+            let stored = held.of((extent[0], extent[1]));
+            let probe = |h: f64| match held {
+                Axis::U => (h, other),
+                Axis::V => (other, h),
+            };
+            let low = matches!(side, Side::XLo | Side::YLo);
+            let (end, short) = if low {
+                (stored.0, stored.0 > line.hi())
+            } else {
+                (stored.1, stored.1 < line.lo())
+            };
+            if short && !parallel_at(surface, probe(end), point, band) {
                 return None;
             }
-            v.1 = v.1.max(line.hi());
-        }
-        if let Some((line, point)) = low {
-            if v.0 > line.hi() && !parallel_at(surface, (u, v.0), point, band) {
-                return None;
+            let e = &mut extent[held.index()];
+            if low {
+                e.0 = e.0.min(line.lo());
+            } else {
+                e.1 = e.1.max(line.hi());
             }
-            v.0 = v.0.min(line.lo());
         }
     }
     Some(extent)
@@ -5043,8 +5105,10 @@ fn present_chart_in<'a>(
         }
         move_side(&mut x, &mut y, c.side, c.at);
     }
-    // A sphere's pole and a cone's apex are collapsed sides of the chart:
-    // `v = ±π/2`, bounds of the sphere's canonical domain, and `v = 0`.
+    // A sphere's pole, a cone's apex and a spline chart's collapsed side
+    // are collapsed sides of the chart: `v = ±π/2`, bounds of the
+    // sphere's canonical domain, `v = 0`, and a bound of the knot domain
+    // ([`singular_ends`]).
     let on_cone = matches!(piece.surface, Surface::Cone { .. });
     for &v in &piece.local.vertices {
         let Some(&p) = b.vertices.get(&v) else {
@@ -5060,10 +5124,8 @@ fn present_chart_in<'a>(
         let Some(ends) = singular_ends(piece.surface, b, p, band) else {
             return Err(Unpresented::Structural(Stuck::at(v)));
         };
-        for (low, end) in [false, true].into_iter().zip(ends) {
-            let Some((line, point)) = end else {
-                continue;
-            };
+        for (side, line, point) in ends {
+            let low = matches!(side, Side::XLo | Side::YLo);
             // The cell on a cone's other nappe holds only the apex of the
             // face. This is read only where the face's extent wraps or is
             // unknown: a known one is on the face's nappe ([`face_extent`]),
@@ -5072,27 +5134,23 @@ fn present_chart_in<'a>(
             if on_cone && ((low && cv1 <= 0.0) || (!low && cv0 >= 0.0)) {
                 return Ok(Presentation::Vacuous);
             }
-            // A rectangle short of the latitude is a cell short of it, or
-            // one a line of the face bounds short of it. The extent, where
-            // it is known, reaches the latitude ([`face_extent`]), so its
-            // clip is never what stops the rectangle short.
-            if (low && y.0 > line.hi()) || (!low && y.1 < line.lo()) {
+            // A rectangle short of the line is a cell short of it, or one
+            // a line of the face bounds short of it. The extent, where it
+            // is known, reaches the line ([`face_extent`]), so its clip is
+            // never what stops the rectangle short.
+            let (lo, hi) = side.axis().of((x, y));
+            if (low && lo > line.hi()) || (!low && hi < line.lo()) {
                 continue;
             }
-            // A rectangle wholly past the latitude is left with no width
+            // A rectangle wholly past the line is left with no width
             // here, which is refused below. Where the extent was moved to
-            // the latitude, the strip between its stored end and the
-            // latitude is at the singular point by the band
+            // the line, the strip between its stored end and the line is
+            // at the singular point by the band
             // ([`reaching_its_singular_points`]), so the face's points in
             // it are read as the vertex, the side's zero.
-            if low {
-                y.0 = line.lo();
-            } else {
-                y.1 = line.hi();
-            }
-            let side = Side::of(Axis::V, low);
-            // A line on that side that does not hold the latitude, in a
-            // rectangle that still reaches it, lies within the slack of it
+            move_side(&mut x, &mut y, side, line);
+            // A line on that side that does not hold the collapsed line,
+            // in a rectangle that still reaches it, lies within the slack of it
             // (every line meets the extent): the collapse and the line are
             // two readings of one side that do not agree, which a smaller
             // cell does not hold both of.
@@ -15939,8 +15997,8 @@ fn first_order(
     // shared cell, and a vertex that is no apex are refused by the same
     // reading, not by a premise of their own.
     //
-    // **Why a collapsed side is read.** A cone's apex or a sphere's pole
-    // is presented as a side whose whole image is `v` ([`Along::at`]), and
+    // **Why a collapsed side is read.** A cone's apex, a sphere's pole or
+    // a spline chart's collapsed side is presented as a side whose whole image is `v` ([`Along::at`]), and
     // `sign_on` reads it as any side, by the mean value theorem along the
     // axis across it at each value of the other: `ψ∘Φ` vanishes on the
     // side, so its sign off it is the sign of `ψ∘Φ`'s derivative across it
@@ -15949,7 +16007,7 @@ fn first_order(
     // a ruling's or a meridian's direction. `ψ` vanishes on the side by
     // membership, `q` being `v`'s stored point, and the side's image is
     // `v` within the collapse's own reading: `vertex_at_singular_point`,
-    // at an apex and at a pole alike (the module's separator
+    // at an apex, a pole and a spline side alike (the module's separator
     // concessions).
     //
     // **Where it fires.** It certifies only where each face against `v` is
@@ -15957,7 +16015,8 @@ fn first_order(
     // ([`Zero::Point`]: the plane's two-line corner, the corner of two
     // coordinate-line clips on a chart, or a chart rectangle's corner
     // that `v`'s two lines touch, [`rect_corners`]), a collapsed side at
-    // `v` (a cone's apex, a sphere's pole), or a side through `v` on a
+    // `v` (a cone's apex, a sphere's pole, a spline chart's collapsed
+    // side), or a side through `v` on a
     // line or circle edge ([`Zero::Through`]), against a partner with no
     // zero or its corner at `v`. Measured: a plane against a cone at its
     // apex (a wedge of a revolved cone past a half turn, a box face
@@ -31618,6 +31677,123 @@ mod presentation_rows {
             ),
             "a vertex check 6 placed no pole at is not read as one"
         );
+    }
+
+    /// **A spline triangle whose net collapses a side to its third
+    /// corner**: the flat triangle `(1, 0, 0)`, `(0, 1, 0)`, `(0, 0, 1)` as
+    /// a bilinear net over `[0, 1]²` whose `v = 1` row (`u = 1` where
+    /// `across`) is the stored point `(0, 0, 1)` twice, its loop the two
+    /// regular sides and the edge joining them, with no edge on the
+    /// collapsed side. Check 6's fact: vertex 3 is singular.
+    fn spline_fan(across: bool) -> (Surface<Interval>, Boundary) {
+        use geom_core::spline::{KnotVector, Knots};
+        let knots = || {
+            Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
+                .lift(Interval::from_f64)
+        };
+        let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
+        let (a, b, tip) = (p(1.0, 0.0, 0.0), p(0.0, 1.0, 0.0), p(0.0, 0.0, 1.0));
+        // u-major: index `iu · 2 + iv`.
+        let control = if across {
+            vec![a, b, tip, tip]
+        } else {
+            vec![a, tip, b, tip]
+        };
+        let s = Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(knots(), knots(), control, vec![iv0(1.0); 4]).unwrap(),
+        ));
+        // The loop counter-clockwise in the chart either way.
+        let edges = if across {
+            vec![
+                rim(1, [1, 3], Axis::V, 0.0, (0.0, 0.0), (1.0, 0.0)),
+                rim(2, [3, 2], Axis::V, 1.0, (1.0, 1.0), (0.0, 1.0)),
+                rim(3, [2, 1], Axis::U, 0.0, (0.0, 1.0), (0.0, 0.0)),
+            ]
+        } else {
+            vec![
+                rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (1.0, 0.0)),
+                rim(2, [2, 3], Axis::U, 1.0, (1.0, 0.0), (1.0, 1.0)),
+                rim(3, [3, 1], Axis::U, 0.0, (0.0, 1.0), (0.0, 0.0)),
+            ]
+        };
+        let b = Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: true,
+            edges,
+            vertices: BTreeMap::from([(vertex(1), a), (vertex(2), b), (vertex(3), tip)]),
+            extent: Some([(0.0, 1.0), (0.0, 1.0)]),
+            outer: None,
+            facts: None,
+        }
+        .with_runs()
+        .with_vertex_runs(&[vertex(3)])
+        .with_singular(&[vertex(3)]);
+        (s, b)
+    }
+
+    /// **A spline chart's collapsed side is a collapsed side of the face
+    /// on it** ([`present_chart`], [`singular_ends`]), on either axis: a
+    /// cell of the [`spline_fan`] reaching the side its net collapses to
+    /// vertex 3, the vertex the pair shares alone, is presented with that
+    /// side its zero, at the knot domain's bound, whether it holds both
+    /// regular sides or neither. A cell short of the side names no zero,
+    /// and neither is the side read where the verdict placed no
+    /// singular point at that vertex. Red if the departure arm reads a
+    /// collapsed side on the analytic charts alone (the vertex is then a
+    /// loose one, read as no side), or on the `v` axis alone.
+    #[test]
+    fn a_spline_charts_collapsed_side_is_a_collapsed_side_of_its_face() {
+        for across in [false, true] {
+            let (s, b) = spline_fan(across);
+            let side = if across { Side::XHi } else { Side::YHi };
+            let present = |b: &Boundary, along: (f64, f64), to: (f64, f64)| {
+                let local = Local {
+                    edges: vec![1, 2, 3],
+                    vertices: vec![vertex(3)],
+                };
+                let (u, v) = if across { (to, along) } else { (along, to) };
+                let piece = Piece {
+                    face: FaceKey::default(),
+                    surface: &s,
+                    whole: false,
+                    boundary: b,
+                    u,
+                    v,
+                    local: &local,
+                    ball: Ball::holding(origin(), origin()),
+                };
+                match present_chart(&piece, &[], &[vertex(3)], band()) {
+                    Ok(Presentation::Of(q)) => Some((q.zero, if across { q.x } else { q.y })),
+                    _ => None,
+                }
+            };
+            for (along, what) in [
+                ((0.4, 0.5), "between the sides"),
+                ((0.0, 1.0), "across both"),
+            ] {
+                let got = present(&b, along, (0.9, 1.0));
+                assert!(
+                    matches!(&got, Some((Zero::Side(read, a), (0.9, hi)))
+                        if *read == side && *hi == 1.0 && a.vertex == Some(vertex(3))),
+                    "across {across}, {what}: the collapsed side is the zero: {got:?}"
+                );
+            }
+            assert!(
+                matches!(present(&b, (0.4, 0.5), (0.8, 0.9)), Some((Zero::None, _))),
+                "across {across}: a cell short of the side"
+            );
+            let unplaced = b.clone().with_singular(&[]);
+            assert!(
+                !matches!(
+                    present(&unplaced, (0.4, 0.5), (0.9, 1.0)),
+                    Some((Zero::Side(_, a), _)) if a.vertex == Some(vertex(3))
+                ),
+                "across {across}: a vertex check 6 placed nowhere is not read as one"
+            );
+        }
     }
 
     /// **A face against itself touches at its collapsed side's vertex**
