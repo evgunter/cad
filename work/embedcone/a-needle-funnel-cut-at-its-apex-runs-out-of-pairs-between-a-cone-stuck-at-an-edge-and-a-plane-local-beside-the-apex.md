@@ -43,3 +43,12 @@ not out of depth). The test passes on main: the gate is not asked there.
 ## Count
 
 1 test, 1 body at 4 δ, f64. Cost to run: about 190 s at CI's build.
+
+## Measured on main (2026-12-09, the budget re-measure)
+
+This is evidence from `embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`'s `## Measured (2026-12-09)`. The harness is main `47fbdfc848` with a log-and-pass gate ask: each finished solid that holds no record asks `clearance::embedded` at depth 40 and 65,536 pairs. It lives on `embedwalk/budget-remeasure-instrument`, which is not for merge. Each test below has at least one body refusing on the budget. Each is routed here by its family and by the refusing pair's shape (shared edges, shared vertices, nearest vertex distance); none is traced pair by pair.
+
+These are this row's two funnel bodies. They still refuse `Budget(Pairs)` Cone/Plane in `mesh`.
+
+- `mesh` `reach_probes::a_needle_funnel_cut_at_its_apex_meshes_at_every_delta`: Pairs Cone/Plane
+- `mesh` `reach_probes::the_unit_funnel_cut_near_its_apex_meshes_at_every_delta`: Pairs Cone/Plane

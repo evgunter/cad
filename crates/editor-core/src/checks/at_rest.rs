@@ -607,7 +607,7 @@ impl Saying {
                     ends: Some([start, end]),
                     cell,
                 } => Carrier::Line {
-                    dir: read.computing.vec_in_space(dir),
+                    dir: read.computing.dir_in_space(dir),
                     ends: Some([start, end].map(|p| read.computing.point_in_space(p))),
                     cell,
                 },

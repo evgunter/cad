@@ -2032,15 +2032,18 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     sides: (NodeSide, NodeSide),
     tips: &[crate::sector_shape::SlitTips; 2],
     node: &geom_brep::SectionNode<T>,
-    arc: &dyn Fn(
-        usize,
-        (crate::entity::FaceKey, crate::entity::FaceKey),
-    ) -> Result<SectionPick, BooleanError>,
-    trace: &dyn Fn(
-        (crate::entity::FaceKey, crate::entity::FaceKey),
-        Point3<T>,
-        Vec3<T>,
-    ) -> Result<SectionPick, BooleanError>,
+    (arc, trace, (line_sides, mints)): (
+        &dyn Fn(
+            usize,
+            (crate::entity::FaceKey, crate::entity::FaceKey),
+        ) -> Result<SectionPick, BooleanError>,
+        &dyn Fn(
+            (crate::entity::FaceKey, crate::entity::FaceKey),
+            Point3<T>,
+            Vec3<T>,
+        ) -> Result<SectionPick, BooleanError>,
+        (&super::reduce::LineSides, &super::Mints),
+    ),
     arm: geom_core::Lever<T>,
     band: Band,
     tol: Tol,
@@ -2146,18 +2149,40 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
         b_along,
         agree: normals_agree,
     };
-    let fan = |operand: Operand, star: &Option<SiteStar<T>>, partner: Option<Rim<T>>, along| {
+    let fan = |operand: Operand,
+               (body, side): (&Body<T>, &NodeSide),
+               star: &Option<SiteStar<T>>,
+               partner: Option<Rim<T>>,
+               along| {
         star.as_ref()
             .map(|star| {
                 let own = star.rim;
+                // A line's side of the partner's cap, as the sweep decided
+                // it where it split or ended the line at the node; no
+                // other edge has one.
+                let line_cap = |he: HalfEdgeKey| {
+                    let (NodeSide::Site(v, _), Some(r)) = (side, partner) else {
+                        return None;
+                    };
+                    let edge = body.get_half_edge(he)?.edge;
+                    body.edge(edge)
+                        .and_then(crate::live::EdgeView::certified)?
+                        .carrier()
+                        .as_line()?;
+                    let forward = body.get_edge(edge)?.he_plus == he;
+                    line_sides.of(mints, (operand, edge), (*v, forward), r.cap)
+                };
                 site_fan(
                     operand,
                     star,
                     partner,
-                    &|q| {
-                        own.zip(caps)
-                            .map(|(rim, caps)| rim_half_in_cap(operand, &rim, q, caps, senses))
-                    },
+                    (
+                        &|q| {
+                            own.zip(caps)
+                                .map(|(rim, caps)| rim_half_in_cap(operand, &rim, q, caps, senses))
+                        },
+                        &line_cap,
+                    ),
                     lead,
                     (along, normals_agree, sectors),
                 )
@@ -2165,8 +2190,20 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
             .transpose()
     };
     let fans = (
-        fan(Operand::A, &stars.0, rim(&stars.1), a_along)?,
-        fan(Operand::B, &stars.1, rim(&stars.0), b_along)?,
+        fan(
+            Operand::A,
+            (&*a, &sides.0),
+            &stars.0,
+            rim(&stars.1),
+            a_along,
+        )?,
+        fan(
+            Operand::B,
+            (&*b, &sides.1),
+            &stars.1,
+            rim(&stars.0),
+            b_along,
+        )?,
     );
     // The runs, each from its start germ to its end in B's turn.
     let runs: Vec<(NodeGerm, NodeGerm)> = match (&fans.0, &fans.1) {
@@ -2522,6 +2559,7 @@ enum NodeCorner<T: geom_core::Real> {
 #[derive(Clone, Copy, Debug)]
 struct Rim<T: geom_core::Real> {
     gap: usize,
+    cap: crate::entity::FaceKey,
     normal: Vec3<T>,
     convex: bool,
     halves: [(usize, Vec3<T>); 2],
@@ -2814,7 +2852,7 @@ fn read_site<T: Decide + crate::props::AtRestPolicy>(
     let rays = node.rays();
     let mut rim = None;
     for (k, &(_, q, corner)) in reals.iter().enumerate() {
-        let NodeCorner::Cap(_, normal) = corner else {
+        let NodeCorner::Cap(cap, normal) = corner else {
             continue;
         };
         // One cap's two edges are the halves of its rim, one conic of
@@ -2845,6 +2883,7 @@ fn read_site<T: Decide + crate::props::AtRestPolicy>(
             .is_some_and(|curve| curve.carrier().as_line().is_some());
         rim = Some(Rim {
             gap,
+            cap,
             normal,
             convex,
             halves: [(q, dirs[k]), (reals[next].1, dirs[next])],
@@ -2871,7 +2910,8 @@ fn orbit_step(q: usize, along: bool) -> usize {
 ///   wall ([`wall_inside`]) and of its cap: the gap's side in the gap,
 ///   the other opposite it, and in a sector the partner's rim cuts, the
 ///   side of the half it lies in. A half of this operand's own rim reads
-///   that from the caps' line (`own_rim_cap`, [`rim_half_in_cap`]).
+///   that from the caps' line (`own_rim_cap`, [`rim_half_in_cap`]), and a
+///   line from the sweep's split of it at the node (`line_cap`).
 /// - The cap takes one side of the partner's wall beside its rim halves
 ///   (each half's) and another across its interior (the senses'), with
 ///   the partner's cap's side split by the caps' line.
@@ -2883,17 +2923,21 @@ fn orbit_step(q: usize, along: bool) -> usize {
 ///
 /// # Errors
 ///
-/// [`BooleanError::NodeUnbuilt`] (`EdgesInOneSector`): two edges in a
-/// row in one sector, whose order no read here gives, or an edge other
-/// than a half of this operand's rim in a sector the partner's rim cuts
-/// where the halves' classes differ. [`BooleanError::ClassificationInvariant`]
+/// [`BooleanError::NodeUnbuilt`] (`EdgesInOneSector`): every edge in one
+/// sector, or an edge neither a half of this operand's rim nor a line
+/// the sweep read a side of in a sector the partner's rim cuts, where the
+/// halves' classes differ. [`BooleanError::ClassificationInvariant`]
 /// where the star's orbit does not turn through the sectors once, or
 /// the class changes where no face pair cuts.
+#[allow(clippy::type_complexity)]
 fn site_fan<T: Decide>(
     operand: Operand,
     star: &SiteStar<T>,
     partner: Option<Rim<T>>,
-    own_rim_cap: &dyn Fn(usize) -> Option<bool>,
+    (own_rim_cap, line_cap): (
+        &dyn Fn(usize) -> Option<bool>,
+        &dyn Fn(HalfEdgeKey) -> Option<Sign>,
+    ),
     lead: (crate::entity::FaceKey, crate::entity::FaceKey),
     (along, agree, sectors): (bool, bool, [usize; 2]),
 ) -> Result<Fan, BooleanError> {
@@ -2926,15 +2970,27 @@ fn site_fan<T: Decide>(
     let reals = &star.reals;
     let n = reals.len();
     let is_cap = |k: usize| matches!(reals[k % n].2, NodeCorner::Cap(..));
-    // An edge's class, and its side of the partner's cap where read.
+    // An edge's class, and its side of the partner's cap where read: a
+    // whole sector's, a half of this operand's rim's off the caps' line,
+    // or a line's as the sweep split it at the node.
     let edge_class = |k: usize| -> Result<(bool, Option<bool>), BooleanError> {
-        let q = reals[k % n].1;
+        let (he, q, _) = reals[k % n];
         let rim_half = is_cap(k) || is_cap(k + n - 1);
-        let cap = sector_cap(q).or_else(|| if rim_half { own_rim_cap(q) } else { None });
+        let line = line_cap(he);
+        let cap = sector_cap(q)
+            .or_else(|| if rim_half { own_rim_cap(q) } else { None })
+            .or(match line {
+                Some(Sign::Negative) => Some(true),
+                Some(Sign::Positive) => Some(false),
+                _ => None,
+            });
         let w = wall_in(q);
         match cap {
             Some(c) => Ok((material(w, c), Some(c))),
             None if material(w, true) == material(w, false) => Ok((material(w, true), None)),
+            None if line == Some(Sign::Zero) => {
+                Err(unbuilt(super::NodeWhy::SeamAlongTrace(operand)))
+            }
             None => Err(unbuilt(super::NodeWhy::EdgesInOneSector(operand))),
         }
     };
@@ -2942,14 +2998,20 @@ fn site_fan<T: Decide>(
         Operand::A => inside != agree,
         Operand::B => inside,
     };
+    // The corners cross the four rays once in all, each at least those
+    // between its two edges' sectors; with the edges in more than one
+    // sector those make the four, so a corner between two edges in one
+    // sector crosses none. With every edge in one sector (a rimless site:
+    // a rim's halves leave opposite) which corner crosses all four is not
+    // read.
+    if reals.iter().all(|r| r.1 == reals[0].1) {
+        return Err(unbuilt(super::NodeWhy::EdgesInOneSector(operand)));
+    }
     let mut items: Vec<(FanEntry, Option<(NodeGerm, crate::entity::FaceKey)>)> = Vec::new();
     let mut ray_seen = [false; 4];
     let mut pending = None;
     for (k, &(he, q, corner)) in reals.iter().enumerate() {
         let next = reals[(k + 1) % n].1;
-        if next == q {
-            return Err(unbuilt(super::NodeWhy::EdgesInOneSector(operand)));
-        }
         let entry = |real: bool, inside: bool| FanEntry {
             he,
             real,
@@ -2988,6 +3050,15 @@ fn site_fan<T: Decide>(
             }
             NodeCorner::Wall(face) => {
                 let traced = |q: usize| Some((NodeGerm::Trace(other, q), face));
+                if next == q {
+                    // No ray between the two edges; the partner's rim
+                    // passes between them where they lie on its cap's two
+                    // sides.
+                    if cap_here != cap_next {
+                        pending = traced(q);
+                    }
+                    continue;
+                }
                 // The part of the edge's own sector past it, where the
                 // partner's rim crosses between.
                 let to = orbit_step(q, along);
@@ -5684,6 +5755,7 @@ mod tests {
         let gap = sector_of(lean)?;
         Some(Rim {
             gap,
+            cap: crate::entity::FaceKey::default(),
             normal,
             convex,
             halves: [(0, Vec3::new(0.0, 0.0, 0.0)); 2],
@@ -5803,6 +5875,45 @@ mod tests {
                     caps.line
                 );
             }
+        }
+    }
+
+    /// **A rimless site with every edge in one sector refuses by name.**
+    /// Which corner of its orbit goes the long way round, crossing all
+    /// four rays, is not read, so the fan refuses `EdgesInOneSector`
+    /// before its walk, which would cross no ray and find the orbit not
+    /// turning through the node (`ClassificationInvariant`).
+    #[test]
+    fn a_rimless_site_with_every_edge_in_one_sector_refuses_by_name() {
+        let face = crate::entity::FaceKey::default();
+        let he = HalfEdgeKey::default();
+        let star = SiteStar::<f64> {
+            reals: vec![
+                (he, 1, NodeCorner::Wall(face)),
+                (he, 1, NodeCorner::Wall(face)),
+            ],
+            rim: None,
+        };
+        for operand in [Operand::A, Operand::B] {
+            let fan = site_fan(
+                operand,
+                &star,
+                None,
+                (&|_| None, &|_| None),
+                (face, face),
+                (true, true, [0, 2]),
+            );
+            assert!(
+                matches!(
+                    fan.as_ref().err(),
+                    Some(BooleanError::NodeUnbuilt {
+                        why: super::super::NodeWhy::EdgesInOneSector(named),
+                        ..
+                    }) if *named == operand
+                ),
+                "{operand:?}: got {:?}",
+                fan.err()
+            );
         }
     }
 }

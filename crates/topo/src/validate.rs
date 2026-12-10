@@ -1246,6 +1246,42 @@ pub enum ValidationError {
         /// The datum that describes no locus.
         datum: geom::CurveDatum,
     },
+    /// Tier 3: a face's `Nurbs` surface holds a crease in its knots — an
+    /// interior run of multiplicity at least the degree
+    /// ([`geom_core::spline::KnotStructure::crease_runs`]), across which
+    /// the net has no derivative by its structure. Every face chart is
+    /// C¹ by its knot structure strictly inside its cell (DESIGN
+    /// `[topology]`): a construction puts an edge at such a knot, and an
+    /// import splits the face there, so a chart that still holds one is
+    /// refused. Read off the knot structure exactly, on no band. One
+    /// finding per crease, `u` before `v`, ascending.
+    CreasedSurface {
+        /// The face whose surface holds the crease.
+        face: FaceKey,
+        /// The chart parameter whose knots hold it.
+        axis: geom_brep::ChartAxis,
+        /// The crease knot's value.
+        knot: f64,
+        /// Its multiplicity.
+        multiplicity: usize,
+        /// The degree in that parameter.
+        degree: usize,
+    },
+    /// Tier 3: an edge's `Nurbs` carrier holds a crease in its knots —
+    /// the curve half of [`ValidationError::CreasedSurface`], read the
+    /// same way and for the same reason: an edge carrier is C¹ by its
+    /// knot structure strictly inside its cell, and a vertex goes at
+    /// such a knot. One finding per crease, ascending.
+    CreasedCurve {
+        /// The edge whose carrier holds the crease.
+        edge: EdgeKey,
+        /// The crease knot's value.
+        knot: f64,
+        /// Its multiplicity.
+        multiplicity: usize,
+        /// The carrier's degree.
+        degree: usize,
+    },
     /// Tier 3: an edge's carrier re-certification failed at rest — the
     /// stored cache no longer satisfies D4 ¶2's `residual ≤ ε` against
     /// its description and endpoints (or its certification is not
@@ -5092,6 +5128,33 @@ impl ValidationError {
                     geom::CurveDatum::Dir | geom::CurveDatum::Axis | geom::CurveDatum::URef
                 )),
             ),
+            Self::CreasedSurface {
+                axis,
+                knot,
+                multiplicity,
+                degree,
+                ..
+            } => write!(
+                f,
+                "a spline face's surface has no derivative by its knots across its {} knot at \
+                 {knot} (multiplicity {multiplicity} at degree {degree}); a face's surface is \
+                 smooth inside it, with an edge at each crease",
+                match axis {
+                    geom_brep::ChartAxis::U => "u",
+                    geom_brep::ChartAxis::V => "v",
+                }
+            ),
+            Self::CreasedCurve {
+                knot,
+                multiplicity,
+                degree,
+                ..
+            } => write!(
+                f,
+                "a spline edge's curve has no derivative by its knots at its knot {knot} \
+                 (multiplicity {multiplicity} at degree {degree}); an edge's curve is smooth \
+                 inside it, with a vertex at each crease"
+            ),
             Self::EdgeCertification { error, .. } => {
                 let (why, recourse, _) = classify_certify(error);
                 write!(
@@ -6055,6 +6118,8 @@ impl ValidationError {
             | Self::PoisonedSurfaceDescription { .. }
             | Self::PoisonedSurfaceDatum { .. }
             | Self::PoisonedCurveDatum { .. }
+            | Self::CreasedSurface { .. }
+            | Self::CreasedCurve { .. }
             | Self::DescriptionNotAdjacent { .. }
             | Self::TransverseNotIntrinsic { .. }
             | Self::ScaffoldAtRest { .. }
@@ -6665,8 +6730,11 @@ pub(crate) fn closed_by_tier<T: Real>(
 /// 1. **Surface implementedness** (faces, arena order): a pending
 ///    slot reports [`ValidationError::UncertifiableSurface`], a `Nurbs`
 ///    net carrying a control point that is not a finite number reports
-///    [`ValidationError::PoisonedSurfaceDescription`], any other net
-///    passes; every analytic surface's stored datums
+///    [`ValidationError::PoisonedSurfaceDescription`], and a net whose
+///    knots hold a crease, an interior run of multiplicity at least the
+///    degree, reports [`ValidationError::CreasedSurface`] (a face chart
+///    is C¹ by its knot structure strictly inside its cell, DESIGN
+///    `[topology]`); every analytic surface's stored datums
 ///    are numbers, and none of its directions is the zero vector
 ///    ([`ValidationError::PoisonedSurfaceDatum`]). Each scalar datum
 ///    lies inside its convention by its type (a radius, D3's ring
@@ -6675,7 +6743,8 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    datum read over every edge's carrier, a `Nurbs` carrier's control
 ///    net included (edges, arena order):
 ///    [`ValidationError::PoisonedCurveDatum`]; a carrier's sizes are held
-///    by their types, so none is read against a convention.
+///    by their types, so none is read against a convention. A `Nurbs`
+///    carrier's crease reports [`ValidationError::CreasedCurve`].
 /// 2. **Carrier re-certification** (edges, arena order): every edge's
 ///    stored [`geom_brep::EdgeCurve`] re-runs its full D4 ¶2
 ///    certification — endpoint pinning against the edge's own vertices'
@@ -8215,6 +8284,73 @@ pub(crate) fn curve_datum_errors<T: Real>(
         .collect()
 }
 
+/// Each crease of `knots` ([`geom_core::spline::KnotStructure::crease_runs`]),
+/// ascending, as its value and multiplicity: read off the structure,
+/// so exact and on no band.
+fn knot_creases<T: geom_core::spline::SpanLocate>(
+    knots: &geom_core::spline::Knots<T>,
+) -> Vec<(f64, usize)> {
+    let multiplicities = knots.structure().multiplicities();
+    knots
+        .structure()
+        .crease_runs()
+        .zip(knots.crease_values())
+        .map(|(run, value)| (value.value_channel(), multiplicities[run]))
+        .collect()
+}
+
+/// Check 1's crease findings on one `Nurbs` face surface, named for
+/// `face`: [`ValidationError::CreasedSurface`] per crease, `u` first.
+pub(crate) fn surface_crease_errors<T: geom_core::spline::SpanLocate>(
+    face: FaceKey,
+    net: &geom::NurbsSurface<T>,
+) -> Vec<ValidationError> {
+    [
+        (geom_brep::ChartAxis::U, net.knot_values_u()),
+        (geom_brep::ChartAxis::V, net.knot_values_v()),
+    ]
+    .into_iter()
+    .flat_map(|(axis, knots)| {
+        let degree = knots.degree();
+        knot_creases(knots)
+            .into_iter()
+            .map(
+                move |(knot, multiplicity)| ValidationError::CreasedSurface {
+                    face,
+                    axis,
+                    knot,
+                    multiplicity,
+                    degree,
+                },
+            )
+    })
+    .collect()
+}
+
+/// Check 1's crease findings on one edge carrier, named for `edge`:
+/// [`ValidationError::CreasedCurve`] per crease of a `Nurbs` carrier.
+/// No other kind holds a crease: the analytic kinds are smooth, and a
+/// periodic cubic's knots ascend strictly.
+pub(crate) fn curve_crease_errors<T: geom_core::spline::SpanLocate>(
+    edge: EdgeKey,
+    carrier: &geom::Curve3<T>,
+) -> Vec<ValidationError> {
+    let geom::Curve3::Nurbs(spline) = carrier else {
+        return Vec::new();
+    };
+    let knots = spline.knot_values();
+    let degree = knots.degree();
+    knot_creases(knots)
+        .into_iter()
+        .map(|(knot, multiplicity)| ValidationError::CreasedCurve {
+            edge,
+            knot,
+            multiplicity,
+            degree,
+        })
+        .collect()
+}
+
 /// [`tier3_local_checks`] with the check-4 contact marks KEPT (the
 /// same pass — never classifying twice; the mark is the verdict the
 /// dihedral/jet loop derives anyway), and the per-entity facts the
@@ -8313,6 +8449,7 @@ pub(crate) fn tier3_local_checks_marked<
                 if !payload.is_finite() {
                     errors.push(ValidationError::PoisonedSurfaceDescription { face: face_key });
                 }
+                errors.extend(surface_crease_errors(face_key, payload));
             }
             // The approximating surface's re-derivation (O5): the
             // two-limb certificate is recomputed from the stored
@@ -8382,6 +8519,7 @@ pub(crate) fn tier3_local_checks_marked<
             continue;
         };
         errors.extend(curve_datum_errors(edge_key, curve.carrier()));
+        errors.extend(curve_crease_errors(edge_key, curve.carrier()));
     }
 
     // One wedge reader for checks 2 and 4: each face's boundary is
@@ -10960,9 +11098,14 @@ fn gaps_apart<T: Decide>(
 /// ([`edge_endpoints`]). Then the four
 /// orientation margins of each one's ends against the other's line —
 /// signed lengths, `(p − o) × ê · n̂`. Both ends strictly on one side of
-/// the other's line separates them; otherwise they meet, unless all of
-/// one's ends lie ON the other's line, where the pair is collinear and
-/// the question is whether the two spans overlap.
+/// the other's line separates them. Both of one's ends ON the other's
+/// line make the pair collinear, and the question is whether the two
+/// spans overlap. Otherwise an end on the other's line is a meeting
+/// where the other's span holds it; with no end on a line, the ends
+/// straddle both ways, a proper crossing. With every end on a line
+/// held off its span past the band, each end lies past the band from
+/// the other segment, by its side or by its span, and two segments
+/// that do not cross are as far apart as their nearest end: apart.
 fn lines_meet<T: Decide>(
     a0: geom_core::Point3<T>,
     a1: geom_core::Point3<T>,
@@ -10999,36 +11142,59 @@ fn lines_meet<T: Decide>(
     }
     let collinear =
         |pair: &[Result<Sign, Indeterminate>; 2]| matches!(pair, [Ok(Sign::Zero), Ok(Sign::Zero)]);
-    // Collinear: do the spans overlap, measured along one edge's own
-    // axis? A point of overlap is a meeting too. The overlap is the one
-    // reading's ([`geom_core::one_line`]), decided past its charge both
-    // ways: a meeting where even its lower bound reaches the band's
-    // zero, apart where even its upper bound is definitely negative, and
-    // the bounds' straddle otherwise.
-    let overlap = |o0: geom_core::Point3<T>,
-                   o1: geom_core::Point3<T>,
+    // How far `[p0, p1]` reaches into `[o0, o1]` along `e`, a point of
+    // overlap being a meeting: the one reading's overlap
+    // ([`geom_core::one_line`]), decided past its charge both ways — a
+    // meeting where even its lower bound reaches the band's zero, apart
+    // where even its upper bound is definitely negative, and the bounds'
+    // straddle otherwise.
+    let overlap = |row: &'static str,
+                   (o0, o1): (geom_core::Point3<T>, geom_core::Point3<T>),
                    e: geom_core::Vec3<T>,
-                   p0: geom_core::Point3<T>,
-                   p1: geom_core::Point3<T>| {
-        const ROW: &str = "ring_outer_meet_overlap";
+                   (p0, p1): (geom_core::Point3<T>, geom_core::Point3<T>)| {
         let along = on_one_line(e, (o0, o1), (p0, p1), T::zero());
-        let lower = match decide_reported(ROW, Margin::of(along.overlap().lower_end()), band) {
+        let lower = match decide_reported(row, Margin::of(along.overlap().lower_end()), band) {
             Ok(d) if matches!(d.sign, Sign::Positive | Sign::Zero) => return EdgePair::Meet,
             Ok(d) => d,
             Err(source) => return EdgePair::Unsure(source),
         };
-        match decide_reported(ROW, Margin::of(along.overlap().upper_end()), band) {
+        match decide_reported(row, Margin::of(along.overlap().upper_end()), band) {
             Ok(d) if d.sign == Sign::Negative => EdgePair::Apart,
-            Ok(upper) => EdgePair::Unsure(geom_core::k_stats::straddle(ROW, lower, upper, band)),
+            Ok(upper) => EdgePair::Unsure(geom_core::k_stats::straddle(row, lower, upper, band)),
             Err(source) => EdgePair::Unsure(source),
         }
     };
     if collinear(&on_a) {
-        overlap(a0, a1, ea, b0, b1)
-    } else if collinear(&on_b) {
-        overlap(b0, b1, eb, a0, a1)
-    } else {
-        EdgePair::Meet
+        return overlap("ring_outer_meet_overlap", (a0, a1), ea, (b0, b1));
+    }
+    if collinear(&on_b) {
+        return overlap("ring_outer_meet_overlap", (b0, b1), eb, (a0, a1));
+    }
+    // An end on the other's line meets it only where the other's span
+    // holds it, read as a point span along the other's axis.
+    let ends = [
+        (on_a[0], (a0, a1), ea, b0),
+        (on_a[1], (a0, a1), ea, b1),
+        (on_b[0], (b0, b1), eb, a0),
+        (on_b[1], (b0, b1), eb, a1),
+    ];
+    let mut open = None;
+    let mut on_line = false;
+    for (on, span, e, p) in ends {
+        if !matches!(on, Ok(Sign::Zero)) {
+            continue;
+        }
+        on_line = true;
+        match overlap("ring_outer_meet_end", span, e, (p, p)) {
+            EdgePair::Meet => return EdgePair::Meet,
+            EdgePair::Unsure(source) => open = open.or(Some(source)),
+            EdgePair::Apart => {}
+        }
+    }
+    match open {
+        Some(source) => EdgePair::Unsure(source),
+        None if on_line => EdgePair::Apart,
+        None => EdgePair::Meet,
     }
 }
 
@@ -13029,6 +13195,41 @@ mod tests {
                 EdgePair::Unsure(_) => "unsure",
             }
         );
+    }
+
+    /// **Two ends each on the other's line but off its span do not
+    /// meet.** At ε = 10⁻¹², `a = (0,0)→(1,0)` and `b` starting
+    /// `g = 2⁻³⁸ ≈ 3.6ε` past `a1` on `a`'s line, running off at
+    /// `(8, 1)`. `b0` reads Zero on `a`'s line (exactly on it) and `a1`
+    /// Zero on `b`'s (`g/√65 ≈ 0.45ε` off it); the far ends read
+    /// definite, on one side each, so neither pair is separated or
+    /// collinear. The gap screen reads the `3.6ε` gap in band, not apart.
+    /// The segments are `g` apart, in band: `Unsure`, in either order,
+    /// never a meeting.
+    #[test]
+    fn ends_on_each_others_line_but_off_both_spans_do_not_meet() {
+        let band = Band::new(1e-12, 1e-11).unwrap();
+        let g = 2f64.powi(-38);
+        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        let (a0, a1) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+        let (b0, b1) = (
+            Point3::new(1.0 + g, 0.0, 0.0),
+            Point3::new(9.0 + g, 1.0, 0.0),
+        );
+        for (order, got) in [
+            ("a first", lines_meet(a0, a1, b0, b1, n, band)),
+            ("b first", lines_meet(b0, b1, a0, a1, n, band)),
+        ] {
+            assert!(
+                matches!(got, EdgePair::Unsure(_)),
+                "[{order}] segments {g:e} apart read {}",
+                match got {
+                    EdgePair::Apart => "apart",
+                    EdgePair::Meet => "meeting",
+                    EdgePair::Unsure(_) => "unsure",
+                }
+            );
+        }
     }
 
     /// **An open round and an unresolved one stay apart once the

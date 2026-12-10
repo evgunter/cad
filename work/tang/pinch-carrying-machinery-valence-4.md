@@ -289,18 +289,23 @@ cap, convex or reflex, clear or crossed (Ev's design, PR 8818).
 - **Retired:** `rim_clear`, the reflex-rim refusal, the "no two germs"
   refusal, and `NodeWhy::OnBoundary`. What still refuses has its own
   reason: `CurvedNeighbour`, `TangentNeighbour`, `Corner`,
-  `CoplanarCaps`, `TangentRims`, `EdgesInOneSector`, `TwoVertices` and
+  `CoplanarCaps`, `TangentRims`, `EdgesInOneSector`, `SeamAlongTrace`, `TwoVertices` and
   `ContactsPastNode` (the claim pass's), `UntaggedBoundary` (the
   untagged edge along a branch), beside `Unplaced`, `EdgeAlongBranch`
   and `GermOnNode`, which is untouched. No row reaches four of them
   (`four-node-refusals-no-row-reaches`).
-- **Not built: the class as extruded.** A seam at the node beside a
-  rim refuses `EdgesInOneSector`
-  (`a-nodes-edges-in-one-sector-refusal-has-no-row-that-reaches-it`,
-  P1, its two routes written there); the rows below turn every seam off
-  the nodes.
+- **The class as extruded** (U2e, branch `tang/pinch-u2e-seam`). A
+  seam at the node beside a rim builds: two edges in one sector have no
+  ray between them (the orbit's turn), and a seam in a sector the
+  partner's rim cuts takes the side of the partner's cap the sweep read
+  where it split the seam at the node (`reduce::LineSides`). The steep
+  end, the steep foot, the steep mouth's two rims and the mouth and foot
+  at `z = y/2` answer as with the seams off. Not built: a seam lying
+  along the partner's trace, the square mouth and the foot as extruded,
+  which refuses its own reason, `SeamAlongTrace`
+  (`a-seam-along-the-partners-trace-at-a-node-is-unbuilt`, P1).
 - **What builds** (`sweep/tests/rim_star_nodes.rs`), seams off the
-  nodes: the square mouth,
+  nodes, and at them where the bullet above says: the square mouth,
   the foot, the steep end and the steep foot against a rod through and
   capped either side; two rims with opposite gaps; the mouth against a
   foot and against an obliquely capped rod. Every op, both orders, as

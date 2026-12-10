@@ -2,10 +2,13 @@
 id: a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading
 kind: issue
 title: A cone wall and a cap that share two arcs of one section ellipse and the vertex between them refuse at depth 0: the wall reads its focal arcs as no curve, and no run crosses the cone's seam
-status: open
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: H
+pr: 8806
+branch: embedcone/cone-two-arc-run
+closed: 2026-12-10
 ---
 
 
@@ -253,3 +256,51 @@ run through the vertex across the seam, without resting on `one_conic`.
 `embed/cone-form`) is the half of that reading which presents a focal arc as a
 curve at all; it rides with this row at P1 and they land as one unit, this row's
 `CAP_CUT` bodies its verdict-bearing body.
+
+## In review (2026-12-09, `embedcone/cone-two-arc-run`, PR 8806)
+
+The cone wall now reads its two focal section arcs as one run through the
+vertex across its seam. Two changes in `crates/topo/src/injective.rs`:
+`Form::of` gives a focal row on a cone the enclosure-only form
+(`Form::Row`; the row's checks are `ChartCurve::of`'s), so `reads_curve`
+is true there; and the cylinder's run of two shared conic arcs
+(`cylinder_run`, renamed `ruled_run`) admits a cone, on the same argument:
+a circle or ellipse on a cylinder or a cone is a plane section that
+meets each ruling once, so its `u` is monotone and a turn over its period.
+The reading does not rest on `one_conic`.
+
+What moved (census door, `probe.yml` on
+`embedcone/cone-two-arc-run-measure`, main `b050e07283` before and after):
+all 164 census refusals at the vertex read `Embedded` after
+(`a_splits_section…` 80, `reach_cone_split` 46, the split cone row 12,
+`a_cone_below_a_steep_cut…` 8, `a_cones_split_states…` 6, the base cut
+12); no census ask refuses and none reads `Crosses` in the six tests. The
+named bodies: `CAP_CUT` and the half-turn cut read `Embedded` at `f64`
+and `Interval`, as built, turned, a hundred out, off the dyadic grid and
+mirrored (`a_split_cone_holds_through_its_wall_and_out_through_its_cap`,
+renamed from `a_split_cone_refuses_on_a_pair_holding_its_wall`), and so
+does `BASE_CUT_WRAPPED` in every pose. A flap from the vertex out through
+the wall reads `Violated` on its pair at both scalars
+(`a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds`).
+With either change reverted the cap cuts refuse `Departure` again (all
+ten `CAP_CUT` legs and the half-turn cut's five `Interval` legs).
+
+## Review fix pass (2026-12-09, PR 8806)
+
+Review findings taken on the same branch: the seam fixtures are shared
+by surface (`presentation_rows`' `seam_boundary`); the cone's twin of
+the conic-guard row; the arc's presented side and rectangle pinned;
+the suite's cone rows re-pinned to what they read at 1e-12, every leg
+gathered; the census re-measured over its 227 cone and cylinder
+tests, before and after (164 refusals to `Embedded`, none the other
+way). Details in the PR body.
+
+## Closed (2026-12-10, EMBEDCONE orchestrator)
+
+Landed by PR 8806 (`embedcone/cone-two-arc-run`): a cone's focal section row is
+read as a curve (`Form::Row`, its set named once by `ChartCurve::enclosed_on`),
+and `ruled_run` reads the wall's two focal arcs as one run through the vertex its
+wrap edge ends on. The `CAP_CUT` bodies hold in five poses at both scalars; the
+227-test census slice moved 164 asks `Departure` → `Embedded` and none the other
+way. Dual review (two reports, both APPROVE-WITH-FIXES, no false certificate),
+every finding taken in the fix pass; gate green on `a369c5a443`.
