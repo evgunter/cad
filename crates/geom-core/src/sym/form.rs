@@ -662,7 +662,10 @@ impl<'a> Cx<'a> {
 ///   a wrong one.
 /// - **In the walk that knows the roots** ([`Cx::roots`]) no `sqrt` or
 ///   `abs` atom appears to a power past one: in a numerator the product
-///   reduces it as it is formed (`sqrt(X)² → X`), and below the line a
+///   reduces it as it is formed (`sqrt(X)² → X`) — unless the reduced
+///   product is past the budget, where the power is HELD as the retry
+///   ladder's kept atom would hold it, rather than the node frozen —
+///   and below the line a
 ///   root is a key of its own ([`mint`] splits it out) whose square is
 ///   `X`'s quotient turned over. That is what reaches a nested root:
 ///   `|ê| = sqrt(ê·ê)` keys the constant one, because `ê·ê`'s inner
@@ -905,9 +908,16 @@ impl Form {
         let mut keys = self.keys.clone();
         add_keys(&mut keys, &other.keys, 1);
         let num = self.num.mul(&other.num, cx.budget)?;
-        let (num, more) = reduce_roots(num, cx)?;
-        add_keys(&mut keys, &more, 1);
-        settle(num, keys, cx)
+        // A square whose reduction is past the budget is HELD, the
+        // atom's power kept as the retry ladder's kept atom would keep
+        // it: not applying an identity is never a wrong form, and
+        // freezing the node instead loses what the held power meets.
+        let reduced = reduce_roots(num.clone(), cx).and_then(|(up, more)| {
+            let mut all = keys.clone();
+            add_keys(&mut all, &more, 1);
+            settle(up, all, cx)
+        });
+        reduced.or_else(|| settle(num, keys, Cx { roots: None, ..cx }))
     }
 
     /// The form with every `sqrt`/`abs` square the context knows
@@ -1037,14 +1047,35 @@ fn settle(mut num: Poly, keys: Keys, cx: Cx) -> Option<Form> {
     }
     let mut out = Keys::new();
     let mut todo: Vec<(Key, u32)> = keys.into_iter().map(|(_, k, e)| (k, e)).collect();
+    // The numerator's indeterminates, a superset of them as it is
+    // divided down: a key that shares none shares no factor.
+    let mut vars = indets(&num);
     while let Some((k, mut e)) = todo.pop() {
+        if root_key(&k, cx).is_none() && !indets(&k).iter().any(|v| vars.binary_search(v).is_ok()) {
+            add_keys(&mut out, &vec![(k.digest(), k, e)], 1);
+            continue;
+        }
         if let Some(s) = root_key(&k, cx) {
+            // The atom above the line cancels first: `N·s / s = N`.
+            while e > 0 {
+                match num.div_exact_any(&k) {
+                    Some(q) => {
+                        num = q;
+                        e -= 1;
+                    }
+                    None => break,
+                }
+            }
+            if e == 0 {
+                continue;
+            }
             let x = cx.square(s)?;
             if x.poisoned || x.num.is_zero() {
                 return None;
             }
             let (up, left, below) = settle_root(num, &k, e, &x, cx)?;
             num = up;
+            vars = indets(&num);
             todo.extend(below.into_iter().map(|(_, k2, e2)| (k2, e2)));
             if left > 0 {
                 add_keys(&mut out, &vec![(k.digest(), k, left)], 1);
@@ -1061,6 +1092,14 @@ fn settle(mut num: Poly, keys: Keys, cx: Cx) -> Option<Form> {
             }
         }
         if e == 0 {
+            continue;
+        }
+        // A key of total degree one is irreducible, so a division that
+        // failed is its gcd's answer too.
+        if k.monos()
+            .all(|m| m.iter().map(|&(_, x)| x).sum::<u32>() <= 1)
+        {
+            add_keys(&mut out, &vec![(k.digest(), k, e)], 1);
             continue;
         }
         match gcd::gcd(&num, &k, &mut gcd_work(cx.budget)) {
@@ -1083,6 +1122,17 @@ fn settle(mut num: Poly, keys: Keys, cx: Cx) -> Option<Form> {
         return settle(num, out, cx);
     }
     Form::held(num, out, cx.budget)
+}
+
+/// The indeterminates `p` carries, sorted and distinct.
+fn indets(p: &Poly) -> Vec<u128> {
+    let mut v: Vec<u128> = p
+        .monos()
+        .flat_map(|m| m.iter().map(|&(id, _)| id))
+        .collect();
+    v.sort_unstable();
+    v.dedup();
+    v
 }
 
 /// **The root relations applied to a numerator**: every `sqrt`/`abs`

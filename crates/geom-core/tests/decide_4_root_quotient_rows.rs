@@ -586,7 +586,9 @@ fn the_quotient_spelling_with_a_signed_denominator_meets() {
 }
 
 /// **Rule G's conjunction.** `root_quotient` on with `canonical_root`
-/// off is inert: the step is reached only through rule G's door.
+/// off is inert: the step is reached only through rule G's door. The
+/// shape itself is proven either way, because `(2+t)(1+t)/(1+t)` is the
+/// form `2+t` in lowest terms before any root is minted over it.
 #[test]
 fn the_quotient_without_rule_g_is_inert() {
     let shape: Shape = |p| {
@@ -608,5 +610,5 @@ fn the_quotient_without_rule_g_is_inert() {
         shape,
     );
     assert_eq!(lone, shut);
-    assert_ne!(lone, "proven");
+    assert_eq!(lone, "proven", "lowest terms, not the dial");
 }
