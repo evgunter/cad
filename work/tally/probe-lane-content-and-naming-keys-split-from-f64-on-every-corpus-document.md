@@ -66,3 +66,28 @@ split the same way and are pinned too: 30 documents, with the other
 26 entries unchanged.
 
 **Moved again (bisected 2026-11-06, `onecopy/main-reds-k-and-m10`).** The pin held at `90f5db7a7e`; the splits left `PINNED_KEY_SPLITS` at PR 6341's merge (`449f6f6097`, `reads/loft-section-ids`), first-parent over main at ε 1e-6. The split set on main now covers every corpus document (the full list is the row's own panic message, `CAD_TOLERANCE_EPS=1e-6 cargo test -p editor-core --features probe --test all -- --ignored m4_pr8_k_probe::`). It stops `scripts/k_probe_sweep.sh` at its first corpus dump, so the K roster cannot be revalued until it is re-pinned or fixed.
+
+
+**The row now fails on a verdict split, and is pinned (GREEN, 2026-12-10).**
+The row is now `probe_agrees_with_f64_bit_for_bit_save_the_lane_pass_keys`
+(the key splits are read through `lane_pass_nodes`), and it fails
+earlier than the keys, at 1e-6, 1e-9 and 1e-12 alike (nightly
+48479865826 and scratch probe run 48501860841):
+
+```
+axis_projection: node RecipeNodeId(MintId { ordinal: 44, digest: 16026402599930616190 }): verdict log — the two lanes decided differently, which is the wrapper property failing at the decision itself
+```
+
+The f64 lane's log (45441 verdicts) carries 122 verdicts the Probe
+lane's (45347) does not, all `pcurve_*` chart readings
+(`pcurve_line_chart_incident`, `pcurve_chart_radial_moving`,
+`pcurve_chart_cut_side`, `pcurve_chart_placement`,
+`pcurve_cylinder_chart_incident`, `pcurve_chart_orientation`,
+`pcurve_loop_branch`), from verdict 41205 on. So the f64 lane builds
+pcurve charts on that node that the Probe lane does not read: a lane
+divergence at the decision, not a key-bits split. Unbisected.
+
+GREEN pinned the row red at every row on that message
+(`test_utils::pinned_red::row`), so `scripts/k_probe_sweep.sh` runs
+past it; the pin goes red the day the node's logs agree or the row
+stops elsewhere.
