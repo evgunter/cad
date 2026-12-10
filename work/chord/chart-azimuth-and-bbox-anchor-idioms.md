@@ -2,11 +2,12 @@
 id: chart-azimuth-and-bbox-anchor-idioms
 kind: issue
 title: Two three-line idioms with no home - chart-frame azimuth of a direction, and the bbox-centre conditioning anchor
-status: open
+status: dispatched
 opened: 2026-08-31
 refs: [881, 1389]
 priority: P1
 cost: E
+branch: chord/stale-idiom-and-normal-rows
 ---
 
 ## From GitHub issue 1402

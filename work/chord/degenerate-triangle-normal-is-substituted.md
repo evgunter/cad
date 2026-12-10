@@ -2,10 +2,11 @@
 id: degenerate-triangle-normal-is-substituted
 kind: issue
 title: A degenerate triangle's substituted +Z normal is argued locally and unowned upstream
-status: open
+status: dispatched
 opened: 2026-09-12
 priority: P1
 cost: E
+branch: chord/stale-idiom-and-normal-rows
 ---
 
 ## Finding
