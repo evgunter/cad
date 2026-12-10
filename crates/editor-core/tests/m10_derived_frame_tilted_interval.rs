@@ -222,7 +222,7 @@ fn m10_the_tilted_derived_boss_certifies_where_its_authored_twin_does() {
     );
 }
 
-/// Where the in-plane turn `atan2(t, 1)` of [`boss_on_spun`] is written.
+/// Where the in-plane turn of [`boss_on_spun`] is written.
 #[derive(Clone, Copy, Debug)]
 enum SpunBy {
     /// On the cube's copy, a spin about the world's `z` with no mate:
@@ -233,9 +233,10 @@ enum SpunBy {
 }
 
 /// **The in-plane spin**: a unit cube, and a boss resting on its top
-/// cap turned `atan2(t, 1)` about the cap's normal, with `t` the
-/// widened parameter — the turn written where `by` says.
-fn boss_on_spun(half: f64, by: SpunBy) -> ProfileDoc {
+/// cap turned about the cap's normal by `atan2(t, 1)` (`turned`) or by
+/// nothing, with `t` the widened parameter — the turn written where
+/// `by` says. The document and the boss's placement.
+fn boss_on_spun(half: f64, by: SpunBy, turned: bool) -> (ProfileDoc, editor_core::RecipeNodeId) {
     use editor_core::{Coord, TargetAxis};
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
@@ -250,10 +251,14 @@ fn boss_on_spun(half: f64, by: SpunBy) -> ProfileDoc {
             }),
         }),
     });
-    let t = Formula::named(VarName::from_static("t"), Dimension::Scalar);
-    let turn = Formula::atan2(t, scl(1.0)).expect("an angle");
     let zero_angle = || Formula::zero(Dimension::Angle);
     let zero_length = || Formula::zero(Dimension::Length);
+    let turn = if turned {
+        let t = Formula::named(VarName::from_static("t"), Dimension::Scalar);
+        Formula::atan2(t, scl(1.0)).expect("an angle")
+    } else {
+        zero_angle()
+    };
     let p = r.insert(Node::Profile(fixture::desc(vec![fixture::square(
         0.0, 0.0, 1.0,
     )])));
@@ -320,23 +325,74 @@ fn boss_on_spun(half: f64, by: SpunBy) -> ProfileDoc {
             (Coord::SPIN, mate_spin),
         ],
     );
-    r.doc
+    (r.doc, placement)
 }
 
+/// The vertices of `node`'s body at the document's nominal values,
+/// sorted.
+fn nominal_vertices(doc: &ProfileDoc, node: editor_core::RecipeNodeId) -> Vec<[f64; 3]> {
+    let ev = evaluate::<f64>(
+        doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    );
+    let Some(NodeResult::Ok(value)) = ev.result(node) else {
+        panic!("{node} evaluates: {:?}", ev.result(node));
+    };
+    let editor_core::ValuePayload::Body(body) = &value.payload else {
+        panic!("{node} is a body: {:?}", value.payload);
+    };
+    let body = crate::fixture::in_space(body);
+    let mut points: Vec<[f64; 3]> = body
+        .vertices()
+        .map(|(v, _)| {
+            let p = topo::readback::vertex_point(&body, v).expect("a vertex point");
+            [p.x, p.y, p.z]
+        })
+        .collect();
+    points.sort_by(|a, b| a.partial_cmp(b).expect("finite"));
+    points
+}
+
+/// **A boss on a frame turned in its own plane certifies on the
+/// symbolic lane**, whether the turn is the cube's (the cap the boss
+/// rests on is read off the turned cube) or the boss's own mate's, at
+/// a half-width of `1e-3`, and with rule E off. The two spellings
+/// place the boss alike, and the turn reaches it.
 #[test]
 fn m10_the_spun_boss_certifies_on_the_symbolic_lane() {
-    let mut seen = Vec::new();
-    for by in [SpunBy::Cube, SpunBy::Mate] {
-        for (dial, rules) in [
-            ("on", SymRules::shipped()),
-            ("off", SymRules::without_rule_e()),
-        ] {
-            let (f, c) = sym(&boss_on_spun(1.0e-3, by), rules, budget());
-            seen.push(format!(
-                "{by:?} rule E {dial}: frozen {} symbolic {} refusals {f:?}",
-                c.frozen, c.symbolic
-            ));
-        }
+    let half = 1.0e-3;
+    let (by_cube, at_cube) = boss_on_spun(half, SpunBy::Cube, true);
+    let (by_mate, at_mate) = boss_on_spun(half, SpunBy::Mate, true);
+
+    let cube_corners = nominal_vertices(&by_cube, at_cube);
+    let mate_corners = nominal_vertices(&by_mate, at_mate);
+    let (unturned, at_unturned) = boss_on_spun(half, SpunBy::Mate, false);
+    let unturned_corners = nominal_vertices(&unturned, at_unturned);
+    let near = |a: &[[f64; 3]], b: &[[f64; 3]]| {
+        a.len() == b.len()
+            && a.iter()
+                .zip(b)
+                .all(|(p, q)| p.iter().zip(q).all(|(x, y)| (x - y).abs() < 1e-9))
+    };
+    assert!(
+        near(&cube_corners, &mate_corners),
+        "the cube's turn and the mate's place the boss alike: {cube_corners:?} vs {mate_corners:?}"
+    );
+    assert!(
+        !near(&mate_corners, &unturned_corners),
+        "the turn reaches the boss: {mate_corners:?}"
+    );
+
+    for (name, doc) in [("the cube's turn", &by_cube), ("the mate's turn", &by_mate)] {
+        let (refused, _) = sym(doc, SymRules::shipped(), budget());
+        assert!(refused.is_empty(), "{name} certifies: {refused:?}");
     }
-    panic!("MEASURE\n{}", seen.join("\n"));
+    let (refused, _) = sym(&by_cube, SymRules::without_rule_e(), budget());
+    assert!(
+        refused.is_empty(),
+        "the cube's turn certifies with rule E off: {refused:?}"
+    );
 }
