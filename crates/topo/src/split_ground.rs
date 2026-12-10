@@ -53,6 +53,20 @@ pub fn axis_note(rule: &'static str, tu: f64, tv: f64, mu: f64, mv: f64) {
     }
 }
 
+/// The current node is a certified leaf: both cells' parameter widths.
+pub fn leaf(pua: f64, pva: f64, pub_: f64, pvb: f64) {
+    if !on() {
+        return;
+    }
+    let cur = CUR.with(Cell::get);
+    let text = format!("leaf\t{pua:.4e}\t{pva:.4e}\t{pub_:.4e}\t{pvb:.4e}");
+    REC.with(|r| {
+        if let Some(n) = r.borrow_mut().nodes.get_mut(cur as usize) {
+            n.cut = text;
+        }
+    });
+}
+
 /// The current node is cut: which cell, how `refine` was honoured, the
 /// axis, the cut cell's parameter widths and the last axis note.
 pub fn cut(which: &str, lean: &str, axis_v: bool, pu: f64, pv: f64) {

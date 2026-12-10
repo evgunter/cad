@@ -2597,6 +2597,19 @@ where
                 };
                 match outcome {
                     Outcome::Certified { corner } => {
+                        if crate::split_ground::on() {
+                            crate::split_ground::pending(format!(
+                                "cert:{corner}:{}",
+                                crate::split_ground::take_reason()
+                                    .unwrap_or_else(|| "unstashed".to_owned())
+                            ));
+                            crate::split_ground::leaf(
+                                pair.a.u.1 - pair.a.u.0,
+                                pair.a.v.1 - pair.a.v.0,
+                                pair.b.u.1 - pair.b.u.0,
+                                pair.b.v.1 - pair.b.v.0,
+                            );
+                        }
                         discharge(&mut walk.receipt, &mut self.widths);
                         walk.receipt.certified += 1;
                         if x.face != y.face {

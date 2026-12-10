@@ -12044,3 +12044,18 @@ fn sector_probe_20_at_1e3_floor_8deg() {
 fn sector_probe_180_at_1e3() {
     sector_probe(180.0, 1e-3, None);
 }
+
+#[test]
+fn sector_probe_100_at_1e6_floor_8deg() {
+    sector_probe(100.0, 1e-6, Some(8.0));
+}
+
+#[test]
+fn sector_probe_20_at_1e4() {
+    sector_probe(20.0, 1e-4, None);
+}
+
+#[test]
+fn sector_probe_20_at_1e4_floor_8deg() {
+    sector_probe(20.0, 1e-4, Some(8.0));
+}
