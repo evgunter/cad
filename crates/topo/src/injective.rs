@@ -51882,6 +51882,142 @@ mod focal_rows {
             &wrong[..wrong.len().min(12)]
         );
     }
+
+    /// **Oracle: the run in cells that are wide, a whole turn, or reach
+    /// the apex** (`v = 0`, and through it), against the section plane;
+    /// a same-side partner in such a cell is never certified.
+    #[test]
+    fn rv3_probe_the_cone_run_in_wide_and_apex_cells_agrees_with_the_section_plane() {
+        use core::f64::consts::PI;
+        let s = cone();
+        let mut kinds: BTreeMap<String, u32> = BTreeMap::new();
+        let mut wrong = Vec::new();
+        let (mut agree, mut disagree) = (0_u32, 0_u32);
+        let (mut pairs, mut other_certified) = (0_u32, 0_u32);
+        let mut falsely = Vec::new();
+        for tilt in RV_TILTS {
+            for tv in [0.0, 1.3, 3.1, 4.4] {
+                for plus in [true, false] {
+                    let f = rv_seam(tilt, tv, PI, plus, false);
+                    let g = rv_seam(tilt, tv, PI, !plus, false);
+                    let sigma = if plus { 1.0 } else { -1.0 };
+                    let top = f.vv + 1.5 / (ALPHA.cos() * tilt.cos() - ALPHA.sin() * tilt.sin());
+                    let cells: [((f64, f64), (f64, f64)); 12] = [
+                        ((0.0, TURN), (0.0, top)),
+                        ((0.0, TURN), (0.05, top)),
+                        ((0.0, PI), (0.0, top)),
+                        ((PI, TURN), (0.0, top)),
+                        ((-PI, PI), (-0.05, top)),
+                        ((-0.3, 0.3), (0.0, f.vv + 0.3)),
+                        ((-0.3, 0.3), (-0.2, f.vv + 0.2)),
+                        ((TURN - 0.3, TURN + 0.3), (0.0, f.vv + 0.3)),
+                        ((0.0, 0.5), (0.0, f.vv + 0.1)),
+                        ((TURN - 0.5, TURN), (0.0, f.vv + 0.1)),
+                        ((0.0, TURN / 4.0), (0.0, top / 2.0)),
+                        ((-0.01, 0.01), (-1.0, top)),
+                    ];
+                    for (ci, cell) in cells.into_iter().enumerate() {
+                        // Vertex 2 is in reach of a cell that holds its
+                        // chart point; listed where it may be.
+                        let far = stored(&rv_image(tilt, f.u0), tv + PI);
+                        let holds_far = |cell: ((f64, f64), (f64, f64))| {
+                            [-TURN, 0.0, TURN].iter().any(|k| {
+                                let u = far.0 + k;
+                                cell.0.0 - 0.05 <= u
+                                    && u <= cell.0.1 + 0.05
+                                    && cell.1.0 - 0.05 <= far.1
+                                    && far.1 <= cell.1.1 + 0.05
+                            })
+                        };
+                        let reach = |cell| {
+                            if holds_far(cell) {
+                                vec![vertex(1), vertex(2)]
+                            } else {
+                                vec![vertex(1)]
+                            }
+                        };
+                        let local = Local {
+                            edges: vec![0, 1],
+                            vertices: reach(cell),
+                        };
+                        let what = format!("tilt {tilt} tv {tv} plus {plus} cell {ci}");
+                        let a = rv_piece(&s, &f.b, &local, 1, cell.0, cell.1);
+                        let face_here =
+                            |u: f64, v: f64| v > 1e-6 && sigma * rv_g(tilt, f.u0, u, v) > 1e-7;
+                        let kind = match present_chart(&a, &[0, 1], &reach(cell), band()) {
+                            Ok(Presentation::Of(p)) => {
+                                if matches!(p.map, Map::Chart) {
+                                    let (ag, dis) = rv_check(
+                                        &p,
+                                        (tilt, f.u0, sigma),
+                                        cell,
+                                        face_here,
+                                        &what,
+                                        &mut wrong,
+                                    );
+                                    agree += ag;
+                                    disagree += dis;
+                                }
+                                match (&p.zero, p.map) {
+                                    (Zero::Curve(_, c), Map::Chart) => {
+                                        format!("cell {ci}: curve, run {}", c.run.is_some())
+                                    }
+                                    (_, Map::Chart) => format!("cell {ci}: other zero"),
+                                    _ => format!("cell {ci}: affine"),
+                                }
+                            }
+                            Ok(Presentation::Vacuous) => {
+                                wrong.push(format!("{what}: vacuous at the vertex"));
+                                format!("cell {ci}: vacuous")
+                            }
+                            Ok(_) => format!("cell {ci}: pieces"),
+                            Err(e) => {
+                                let e: String = format!("{e:?}").chars().take(10).collect();
+                                format!("cell {ci}: {e}")
+                            }
+                        };
+                        *kinds.entry(kind).or_insert(0) += 1;
+                        for (si, other_cell) in cells.into_iter().enumerate() {
+                            pairs += 1;
+                            let there = Local {
+                                edges: vec![0, 1],
+                                vertices: reach(other_cell),
+                            };
+                            let same = rv_piece(&s, &f.b, &there, 2, other_cell.0, other_cell.1);
+                            let other = rv_piece(&s, &g.b, &there, 2, other_cell.0, other_cell.1);
+                            let near = Near {
+                                edges: vec![(0, 0), (1, 1)],
+                                vertices: if holds_far(cell) && holds_far(other_cell) {
+                                    vec![vertex(1), vertex(2)]
+                                } else {
+                                    vec![vertex(1)]
+                                },
+                            };
+                            let got = certify_pair(&a, &same, &near, band());
+                            if matches!(got, Outcome::Certified { .. }) && falsely.len() < 40 {
+                                falsely.push(format!("{what} against cell {si}: {got:?}"));
+                            }
+                            if matches!(
+                                certify_pair(&a, &other, &near, band()),
+                                Outcome::Certified { .. }
+                            ) {
+                                other_certified += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        panic!(
+            "RV-REPORT wide and apex cells: kinds {kinds:#?}, side agree {agree} disagree \
+             {disagree}, wrong {} first {:#?}; pairs {pairs}, other side certified \
+             {other_certified}, FALSELY CERTIFIED {} first {:#?}",
+            wrong.len(),
+            &wrong[..wrong.len().min(12)],
+            falsely.len(),
+            &falsely[..falsely.len().min(12)]
+        );
+    }
 }
 
 #[cfg(test)]
