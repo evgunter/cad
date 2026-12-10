@@ -780,8 +780,8 @@ fn level_iso(
     (file, eps_band): (FileBand, geom_core::Band),
 ) -> Result<Option<Chosen>, StepImportError> {
     let (wall, plane, net) = match (sa, sb) {
-        (Surface::Nurbs(net), plane @ Surface::Plane { .. }) => (Side::Plus, plane, net),
-        (plane @ Surface::Plane { .. }, Surface::Nurbs(net)) => (Side::Minus, plane, net),
+        (Surface::Nurbs(net), Surface::Plane { frame, .. }) => (Side::Plus, *frame, net),
+        (Surface::Plane { frame, .. }, Surface::Nurbs(net)) => (Side::Minus, *frame, net),
         _ => return Ok(None),
     };
     let Some(Ok(topo::LevelRow { fixed, at, row })) =

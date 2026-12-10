@@ -3424,8 +3424,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
             let held = body.get_surface(c.surface).unwrap_or_else(|miss| {
                 crate::live::described_link(EntityId::Edge(edge), "description", c.surface, miss)
             });
-            if matches!(new_surface, Surface::Plane { .. })
-                && matches!(held, Surface::Nurbs(_))
+            if [new_surface.kind(), held.kind()] == [SurfaceKind::Plane, SurfaceKind::Nurbs]
                 && matches!(c.pcurve, geom_brep::Pcurve::IsoLine { .. })
             {
                 EdgeDescriptionSpec::Intersection {

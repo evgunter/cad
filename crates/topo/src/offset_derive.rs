@@ -1437,8 +1437,9 @@ pub struct LevelRow {
     pub row: NurbsCurve3<f64>,
 }
 
-/// **The plane × spline-wall section where it is the wall's own iso**:
-/// the row [`section_near`] builds for the pair where the wall's control
+/// **The plane × spline-wall section where it is the wall's own iso**,
+/// the plane given by its frame: the row [`section_near`] builds for
+/// the pair where the wall's control
 /// rows (or columns) are each level in the plane's normal, with the
 /// coordinate it holds; `None` where the net is not level so, and the
 /// section is read otherwise. A caller that states an edge on the
@@ -1449,15 +1450,12 @@ pub struct LevelRow {
 ///
 /// An escalated level or root reading at `band`.
 pub fn plane_wall_level_row(
-    plane: &Surface<f64>,
+    plane: geom::Frame<f64>,
     wall: &NurbsSurface<f64>,
     extent: geom_core::Lever<f64>,
     band: Band,
 ) -> Result<Option<Result<LevelRow, SectionVerdict>>, Indeterminate> {
-    let Surface::Plane { frame, .. } = *plane else {
-        return Ok(None);
-    };
-    level_row(wall, frame, extent, band)
+    level_row(wall, plane, extent, band)
 }
 
 /// The wall's row the plane holds, where the wall's control rows are
