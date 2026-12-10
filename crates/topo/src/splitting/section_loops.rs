@@ -466,6 +466,42 @@ mod spline_loop_row {
     }
 }
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod zero_winding_row {
+    use geom_core::{Band, Point3, Sign, Tol, Vec3};
+
+    use super::SenseFault;
+
+    /// **A zero winding refuses with the margin it was decided on**: the
+    /// triangle `(0,0) → (2,0) → (1,h)` with `h` inside the band's zero
+    /// threshold winds `Zero` about `+z`, and the refusal carries the
+    /// gate's rejection of that decided margin, so it can quote it and
+    /// offer the tolerance that decides it. A loop with no winding is the
+    /// only `None`.
+    #[test]
+    fn a_zero_winding_refuses_with_its_margin() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let h = 0.5 * band.zero();
+        let t = crate::merge_faces::winding_arm_tests::tri(
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(2.0, 0.0, 0.0),
+            Point3::new(1.0, h, 0.0),
+            tol,
+        );
+        let read = super::loop_sense(&t.body, t.r#loop, Vec3::unit_z(), band);
+        assert!(
+            matches!(
+                read,
+                Err(SenseFault::Undecided(Some(ref d)))
+                    if d.margin.rejected_sign() == Some(Sign::Zero)
+            ),
+            "a zero winding's refusal quotes its decided margin: {read:?}"
+        );
+    }
+}
+
 /// **A torn ring curve panics before the outlines are answered**: on a
 /// holed block's top face, whose ring lies clear inside its outer loop,
 /// a torn curve on the ring panics naming the link. Check 9
