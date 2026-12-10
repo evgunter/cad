@@ -20,8 +20,6 @@ mod bracket;
 mod budfillet_embedding;
 #[path = "chain.rs"]
 mod chain;
-#[path = "chain_clearance_probe.rs"]
-mod chain_clearance_probe;
 #[path = "chaintol.rs"]
 mod chaintol;
 #[path = "eps_regression.rs"]
