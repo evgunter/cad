@@ -3982,10 +3982,11 @@ type SingularEnd = (Side, Interval, Point3<Interval>);
 /// A face on the chart holding a vertex at the point is a region of the
 /// knot rectangle, so the bound is an end of the face's extent on that
 /// axis, the low end at a low side and the high at a high one, as a
-/// sphere's polar latitude is. The bound is the knot vector's own
-/// value, exact. This is the sphere's pole read off the net, for a
-/// revolved spline wall whose profile ends on the axis as for a loft's
-/// pinned corner, and asks nothing of how the net was made.
+/// sphere's polar latitude is. The bound is the knot vector's own held
+/// value, read only where it certifies. This is the sphere's pole read
+/// off the net, for a revolved spline wall whose profile ends on the
+/// axis as for a loft's pinned corner, and asks nothing of how the net
+/// was made.
 ///
 /// `p` is at a singular point by the one reading of that incidence
 /// (`vertex_at_singular_point`): its distance from the point decided
@@ -4000,7 +4001,8 @@ type SingularEnd = (Side, Interval, Point3<Interval>);
 /// which no first-order certificate parts at any depth. Likewise where
 /// `p` is at two collapsed sides of a spline chart on one axis, or at
 /// collapsed sides on both: the chart then shrinks to the point along
-/// a whole side and across it, and no one side is the vertex's.
+/// a whole side and across it, and no one side is the vertex's. And
+/// where a spline side's knot bound does not certify.
 ///
 /// **This is the question's own incidence, at the question's `band`**,
 /// where check 6 placed a pole or an apex at the verdict's tolerance;
@@ -4079,10 +4081,7 @@ fn singular_ends(
             let Some(net) = surface.spline_chart() else {
                 return Some(Vec::new());
             };
-            let domain = [
-                net.knots_u_f64_interim().domain(),
-                net.knots_v_f64_interim().domain(),
-            ];
+            let domain = [net.knot_values_u().domain(), net.knot_values_v().domain()];
             let ends: Vec<SingularEnd> = collapsed_sides(net)
                 .into_iter()
                 .filter(|&(_, point)| held(point))
@@ -4090,9 +4089,14 @@ fn singular_ends(
                     let axis = Axis::from(side.fixed);
                     let low = side.end == ChartEnd::Low;
                     let (lo, hi) = domain[axis.index()];
-                    (Side::of(axis, low), at(if low { lo } else { hi }), point)
+                    (Side::of(axis, low), if low { lo } else { hi }, point)
                 })
                 .collect();
+            // A bound that does not certify is no line: the vertex is
+            // then at no one side.
+            if ends.iter().any(|&(_, line, _)| !line.is_certified()) {
+                return None;
+            }
             (ends.len() <= 1).then_some(ends)
         }
         _ => Some(Vec::new()),

@@ -853,7 +853,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          side, a sphere pole's `±π/2`, a cone apex's `0`, a spindle sheet's `±v*` \
          (`atan2(√max(radicand, 0), −R)`, sound because the radicand is positive on a \
          spindle and `R` is decided clear of zero, so the origin box never arises) or a \
-         spline chart's collapsed side at its knot domain's bound, an exact `f64`, as do \
+         spline chart's collapsed side at its held knot bound, asked `is_certified()`, as do \
          `within_touch`, `vacuous`, `present_line_corner` and `wall_past` of a placed line; \
          `joints` and `run_on` read behind `forward`'s and `along`'s asks; `corner_cut` reads \
          only the lines `chart_corners` admits (a corner whose line does not certify is no \
