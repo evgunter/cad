@@ -546,6 +546,68 @@ fn assert_cell(
     }
 }
 
+/// **The trace is the rod's seam**, where the rods about `y` are as
+/// extruded and the seam lies in `x`'s cap `z = 0`: in every operation,
+/// both orders, the straight edges leaving each node along `±ŷ` are as
+/// many as with the seams off, where the node mints the trace. One more
+/// would be a trace minted beside the seam, one fewer a trace lost.
+fn assert_trace_is_the_seam(what: &str, x: fn() -> Body<f64>) {
+    let rods = [
+        ("a rod through", (-4.0, 4.0)),
+        ("a rod over y ≥ 0", (0.0, 4.0)),
+        ("a rod over y ≤ 0", (-4.0, 0.0)),
+    ];
+    for (name, (y0, y1)) in rods {
+        let off = straight_along_y(&x(), &across(&rod(y0, y1)));
+        let at = as_extruded(|| straight_along_y(&x(), &across(&rod(y0, y1))));
+        assert!(
+            off.iter().any(|(_, c)| c.iter().any(|&k| k > 0)),
+            "{what}, {name}: some result keeps a trace edge at a node"
+        );
+        for ((cell, off), (_, at)) in off.iter().zip(&at) {
+            assert_eq!(
+                at, off,
+                "{what}, {name}, {cell}: the straight edges along ±ŷ at each node, \
+                 seams at the nodes against seams off"
+            );
+        }
+    }
+}
+
+/// Per cell of [`every_op`] as built, the straight edges leaving each
+/// node along `+ŷ` and `−ŷ`: an edge whose chord from the node runs
+/// along `±ŷ`, which an arc tangent to `ŷ` there does not.
+fn straight_along_y(x: &Body<f64>, y: &Body<f64>) -> Vec<(String, [usize; 4])> {
+    let mut out = Vec::new();
+    for (cell, r) in every_op(x, y) {
+        if !cell.starts_with("as built") {
+            continue;
+        }
+        let counts = match r {
+            Ok(BooleanResult::Body(built)) => {
+                let body = &built.body;
+                let points: std::collections::BTreeMap<_, _> = body.vertex_points().collect();
+                let along = |n: Point3<f64>, dy: f64| {
+                    body.half_edges()
+                        .filter(|&(k, h)| {
+                            let end = body.get_half_edge(body.mate(k).unwrap()).unwrap().start;
+                            (points[&h.start] - n).norm() < 1e-9
+                                && ((points[&end] - n).normalize() - Vec3::new(0.0, dy, 0.0)).norm()
+                                    < 1e-9
+                        })
+                        .count()
+                };
+                let (p, m) = (Point3::new(1.0, 0.0, 0.0), Point3::new(-1.0, 0.0, 0.0));
+                [along(p, 1.0), along(p, -1.0), along(m, 1.0), along(m, -1.0)]
+            }
+            Ok(BooleanResult::Empty) => [0; 4],
+            Err(e) => panic!("{cell}: builds, got {e:?}"),
+        };
+        out.push((cell, counts));
+    }
+    out
+}
+
 /// **A bore's square mouth** (`108 − 3π`, mouth at `z = 0`), crossed and
 /// convex. With the rod through: `∪` is one solid touching itself, the
 /// arcs' corner and the rod's trace in the brick's face two valence-2
@@ -553,24 +615,38 @@ fn assert_cell(
 /// arc tied with the trace, and an arc), on one key; mouth `∖` rod valence
 /// 4; rod `∖` mouth valence 6, two tied corners. They share `3π − 8/3`:
 /// the rod's half in the brick less the half bicylinder the bore takes.
+/// With the seams at the nodes the rod's seam lies in the brick's face
+/// along the trace and is the trace ([`assert_trace_is_the_seam`]); the
+/// rod's vertex there carries its vertex–vertex record where the mouth's
+/// stands beside it, and `∪`'s self-touch is unread at tier 3′.
 #[test]
 fn a_bores_square_mouth_through_the_nodes_builds() {
     let s = 3.0 * PI - 8.0 / 3.0;
     let capped = [one(&[5]), one(&[3]), one(&[3]), one(&[5])];
-    assert_class(
-        "the square mouth",
-        &square_mouth(),
-        108.0 - 3.0 * PI,
-        rods(
-            [s, s / 2.0, s / 2.0],
-            [
-                [one(&[2, 2]), two(&[3, 3]), one(&[4]), one(&[6])],
-                capped,
-                capped,
-            ],
-        ),
-        false,
-    );
+    seams_off_and_at(|seams| {
+        assert_class(
+            "the square mouth",
+            &square_mouth(),
+            108.0 - 3.0 * PI,
+            rods(
+                [s, s / 2.0, s / 2.0],
+                [
+                    [
+                        unread_at_seams(one(&[2, 2]), &[2, 2], 2),
+                        at_seams(two(&[3, 3]), &[3, 3], 2, 0),
+                        one(&[4]),
+                        one(&[6]),
+                    ],
+                    capped,
+                    capped,
+                ],
+            ),
+            seams,
+        );
+        if seams {
+            assert_trace_is_the_seam("the square mouth", square_mouth);
+        }
+    });
 }
 
 /// **A rod's foot on a plate** (`108 + 3π`), crossed and reflex: near the
@@ -578,25 +654,37 @@ fn a_bores_square_mouth_through_the_nodes_builds() {
 /// the rod through: `∪` valence 4; `∩` valence 6, two tied corners; post
 /// `∖` rod two solids, the post's arcs' corner and the plate's trace two
 /// valence-2 vertices on one key; rod `∖` post two solids, valence 3
-/// each, tied. They share `3π + 8/3`.
+/// each, tied. They share `3π + 8/3`. With the seams at the nodes the
+/// rod's seam is the trace in the plate's face, as at the mouth, and the
+/// two-solid touches carry their vertex–vertex records.
 #[test]
 fn a_rods_foot_on_a_plate_through_the_nodes_builds() {
     let s = 3.0 * PI + 8.0 / 3.0;
     let capped = [one(&[3]), one(&[5]), one(&[5]), one(&[3])];
-    assert_class(
-        "the foot",
-        &foot(),
-        108.0 + 3.0 * PI,
-        rods(
-            [s, s / 2.0, s / 2.0],
-            [
-                [one(&[4]), one(&[6]), two(&[2, 2]), two(&[3, 3])],
-                capped,
-                capped,
-            ],
-        ),
-        false,
-    );
+    seams_off_and_at(|seams| {
+        assert_class(
+            "the foot",
+            &foot(),
+            108.0 + 3.0 * PI,
+            rods(
+                [s, s / 2.0, s / 2.0],
+                [
+                    [
+                        one(&[4]),
+                        one(&[6]),
+                        at_seams(two(&[2, 2]), &[2, 2], 2, 0),
+                        at_seams(two(&[3, 3]), &[3, 3], 2, 0),
+                    ],
+                    capped,
+                    capped,
+                ],
+            ),
+            seams,
+        );
+        if seams {
+            assert_trace_is_the_seam("the foot", foot);
+        }
+    });
 }
 
 /// **A rod's end cut steeper than the ellipses** (`3√5·π`, at `z = 2y`),
@@ -719,43 +807,77 @@ fn two_rims_with_opposite_gaps_touch_at_the_nodes() {
     });
 }
 
-/// **The square mouth against a foot about `y`, and against a rod capped
-/// obliquely.** The foot (a plate `[−2.5, 2.5] × [−2, 0] × [−2, 2]` and a
-/// rod over `y ≥ 0`, `40 + 4π`) shares `20 + π/2 − 4/3` with the mouth:
-/// the plate's part in the brick less the bore, and a quarter of the
-/// rod's half less a quarter bicylinder. The oblique rod (`z ≤ y/2`, `4π`)
+/// **The square mouth and the foot against a foot about `y`, and against
+/// a rod capped obliquely.** The foot about `y` (a plate
+/// `[−2.5, 2.5] × [−2, 0] × [−2, 2]` and a rod over `y ≥ 0`, `40 + 4π`)
+/// shares `20 + π/2 − 4/3` with the mouth: the plate's part in the brick
+/// less the bore, and a quarter of the rod's half less a quarter
+/// bicylinder; and `20 + 5π/2 + 4/3` with the foot: the plates' common
+/// part, the rod's half under the plate, the post's half in the other
+/// plate, and a quarter bicylinder. The oblique rod (`z ≤ y/2`, `4π`)
 /// reaches neither ray the mouth's wall does, yet each cap is crossed by
 /// the other's wall, so the node is no touch: every operation builds at
-/// valence 4. They share `3π/2 − 5/3`.
+/// valence 4. It shares `3π/2 − 5/3` with the mouth and `3π/2 + 5/3` with
+/// the foot. With the seams at the nodes each rod's seam lies in the
+/// other part's cap, and every cell answers as with them off.
 #[test]
-fn the_square_mouth_against_a_foot_and_an_oblique_cap_builds() {
-    assert_class(
-        "the square mouth",
-        &square_mouth(),
-        108.0 - 3.0 * PI,
-        vec![
-            (
-                "a foot about y",
-                foot_y(),
-                40.0 + 4.0 * PI,
-                20.0 + PI / 2.0 - 4.0 / 3.0,
-                [
-                    vv(one(&[3, 3]), 2),
-                    vv(two(&[3, 3]), 2),
-                    one(&[4]),
-                    one(&[8]),
-                ],
-            ),
-            (
-                "an obliquely capped rod",
-                oblique_rod(),
-                4.0 * PI,
-                1.5 * PI - 5.0 / 3.0,
-                [one(&[4]); 4],
-            ),
-        ],
-        false,
-    );
+fn the_square_mouth_and_the_foot_against_a_foot_and_an_oblique_cap_build() {
+    seams_off_and_at(|seams| {
+        assert_class(
+            "the square mouth",
+            &square_mouth(),
+            108.0 - 3.0 * PI,
+            vec![
+                (
+                    "a foot about y",
+                    foot_y(),
+                    40.0 + 4.0 * PI,
+                    20.0 + PI / 2.0 - 4.0 / 3.0,
+                    [
+                        vv(one(&[3, 3]), 2),
+                        vv(two(&[3, 3]), 2),
+                        one(&[4]),
+                        one(&[8]),
+                    ],
+                ),
+                (
+                    "an obliquely capped rod",
+                    oblique_rod(),
+                    4.0 * PI,
+                    1.5 * PI - 5.0 / 3.0,
+                    [one(&[4]); 4],
+                ),
+            ],
+            seams,
+        );
+        assert_class(
+            "the foot",
+            &foot(),
+            108.0 + 3.0 * PI,
+            vec![
+                (
+                    "a foot about y",
+                    foot_y(),
+                    40.0 + 4.0 * PI,
+                    20.0 + 2.5 * PI + 4.0 / 3.0,
+                    [
+                        one(&[4]),
+                        one(&[8]),
+                        vv(two(&[3, 3]), 2),
+                        vv(two(&[3, 3]), 2),
+                    ],
+                ),
+                (
+                    "an obliquely capped rod",
+                    oblique_rod(),
+                    4.0 * PI,
+                    1.5 * PI + 5.0 / 3.0,
+                    [one(&[4]); 4],
+                ),
+            ],
+            seams,
+        );
+    });
 }
 
 /// **A mouth and a foot cut at `z = y/2`**, shallower than the ellipses,
@@ -1079,26 +1201,15 @@ fn the_steep_foot_off_the_node_answers_by_operand_order() {
     }
 }
 
-/// **Two rims tangent at a node, and a seam along a trace, refuse by
-/// name:**
-///
-/// - *two rims tangent at the node*: the square mouth, the end and the
-///   foot against a rod about `y` cut lengthwise by `x − z = 1`, whose rim
-///   through `+x̂` is the ruling along `ŷ`, refuse `TangentRims`, naming
-///   the cut rod, whose rim is straight;
-/// - *a seam along the partner's trace*: the square mouth and the foot,
-///   their seams at the nodes, against the rod about `y` through, as
-///   extruded. The rod's seam lies in the brick's (the plate's) face
-///   `z = 0`, along the trace of the rod's wall in that cap, so the sweep
-///   reads it lying in the plane and on neither side, and the node
-///   refuses `SeamAlongTrace`, naming the rod
-///   (`work/tang/a-seam-along-the-partners-trace-at-a-node-is-unbuilt.md`).
-///
-/// Every operation, both orders, as built and re-posed: each names one
-/// body in either order.
+/// **Two rims tangent at a node refuse by name**: the square mouth, the
+/// end and the foot against a rod about `y` cut lengthwise by
+/// `x − z = 1`, whose rim through `+x̂` is the ruling along `ŷ`, refuse
+/// `TangentRims`, naming the cut rod, whose rim is straight. Every
+/// operation, both orders, as built and re-posed: each names the cut rod
+/// in either order.
 #[test]
-fn tangent_rims_and_a_seam_along_a_trace_refuse_by_name() {
-    use topo::NodeWhy::{SeamAlongTrace, TangentRims};
+fn tangent_rims_at_a_node_refuse_by_name() {
+    use topo::NodeWhy::TangentRims;
     let tol = Tol::witness();
     let cut_lengthwise = body(
         topo::intersect(
@@ -1121,64 +1232,23 @@ fn tangent_rims_and_a_seam_along_a_trace_refuse_by_name() {
         ),
         "the rod cut lengthwise",
     );
-    // Each pose, whether its rims are tangent, and whether it names `x`.
-    type Case = (&'static str, Body<f64>, Body<f64>, bool, bool);
-    let (mouth, mouth_rod) = as_extruded(|| (square_mouth(), across(&rod(-4.0, 4.0))));
-    let (extruded_foot, foot_rod) = as_extruded(|| (foot(), across(&rod(-4.0, 4.0))));
-    let cases: Vec<Case> = vec![
-        (
-            "the square mouth, the rod cut lengthwise",
-            square_mouth(),
-            cut_lengthwise.clone(),
-            true,
-            false,
-        ),
-        (
-            "a rod's square end, the rod cut lengthwise",
-            end_at(0.0, OFF),
-            cut_lengthwise.clone(),
-            true,
-            false,
-        ),
-        (
-            "the foot, the rod cut lengthwise",
-            foot(),
-            cut_lengthwise,
-            true,
-            false,
-        ),
-        (
-            "the square mouth and the rod through, as extruded",
-            mouth,
-            mouth_rod,
-            false,
-            false,
-        ),
-        (
-            "the foot and the rod through, as extruded",
-            extruded_foot,
-            foot_rod,
-            false,
-            false,
-        ),
+    let cases = [
+        ("the square mouth", square_mouth()),
+        ("a rod's square end", end_at(0.0, OFF)),
+        ("the foot", foot()),
     ];
-    for (what, x, y, tangent, names_x) in cases {
-        for (cell, r) in every_op(&x, &y) {
-            let named = if names_x == (x_is(&cell) == topo::Operand::A) {
-                topo::Operand::A
-            } else {
-                topo::Operand::B
-            };
+    for (what, x) in cases {
+        for (cell, r) in every_op(&x, &cut_lengthwise) {
+            let named = x_is(&cell).other();
             let why = match &r {
                 Err(topo::BooleanError::NodeUnbuilt { why, .. }) => Some(*why),
                 _ => None,
             };
-            let want = if tangent {
-                TangentRims(Some(named))
-            } else {
-                SeamAlongTrace(named)
-            };
-            assert_eq!(why, Some(want), "{what}, {cell}: got {r:?}");
+            assert_eq!(
+                why,
+                Some(TangentRims(Some(named))),
+                "{what}, the rod cut lengthwise, {cell}: got {r:?}"
+            );
         }
     }
 }
@@ -1186,7 +1256,8 @@ fn tangent_rims_and_a_seam_along_a_trace_refuse_by_name() {
 /// **A seam near a node beside a rim answers alike in either operand
 /// order**, and never ends in a kernel fault. The steep end's own seam,
 /// and the rod about `y`'s against the mouth and the foot cut at
-/// `z = y/2`, each turned `k` zeros of the band about its axis, so it
+/// `z = y/2` and at `z = 0` (where at the node it lies along the trace),
+/// each turned `k` zeros of the band about its axis, so it
 /// passes that far from the node: at it, in band of it, and just past the
 /// band, either side. `∪` and `∩` build in both orders or refuse in both
 /// with one kind of refusal, and where both build they stand at one
@@ -1194,7 +1265,8 @@ fn tangent_rims_and_a_seam_along_a_trace_refuse_by_name() {
 /// rod's seam past the zero and within ten of it, in band both of passing
 /// through the node and of lying in the cap's plane, where each order
 /// escalates the reading it reaches first: `VertexOnVertex` with the
-/// rim's operand first, `VertexOnCurvedFace` with the rod first
+/// rim's operand first, `VertexOnCurvedFace` with the rod first at
+/// `z = y/2`, and at `z = 0` three zeros off, `Crossing(OnEdge)`
 /// (`work/tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order.md`).
 #[test]
 fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
@@ -1228,6 +1300,8 @@ fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
             ("the steep end", end_at(2.0_f64.atan(), turn), rod_y(OFF)),
             ("a mouth at z = y/2", mouth_at(half, OFF), rod_y(turn)),
             ("a foot at z = y/2", foot_at(half, OFF), rod_y(turn)),
+            ("the square mouth", mouth_at(0.0, OFF), rod_y(turn)),
+            ("the foot", foot_at(0.0, OFF), rod_y(turn)),
         ] {
             let (x, y) = (fin(x), fin(y));
             let cut = format!("{what}, its seam {k} zeros off the node");
@@ -1254,14 +1328,17 @@ fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
                     continue;
                 }
                 let kinds = [&ab, &ba].map(|r| r.as_ref().err().map(kind));
-                let by_order = what != "the steep end" && (0.5..10.0).contains(&k.abs());
-                if by_order {
+                let by_order = if what.ends_with("z = y/2") && (0.5..10.0).contains(&k.abs()) {
+                    Some("Coincidence(VertexOnCurvedFace, Moot)")
+                } else if what != "the steep end" && k == 3.0 {
+                    Some("Crossing(OnEdge)")
+                } else {
+                    None
+                };
+                if let Some(rod_first) = by_order {
                     assert_eq!(
                         [kinds[0].as_deref(), kinds[1].as_deref()],
-                        [
-                            Some("VertexOnVertex"),
-                            Some("Coincidence(VertexOnCurvedFace, Moot)")
-                        ],
+                        [Some("VertexOnVertex"), Some(rod_first)],
                         "{cut}, {op}: the rim's operand first, then the rod"
                     );
                 } else if kinds[0] != kinds[1] {

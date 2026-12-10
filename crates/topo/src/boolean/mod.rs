@@ -3313,13 +3313,8 @@ pub enum NodeWhy {
     /// not read: every edge of the operand's in one sector, or an edge of
     /// the operand's in a sector the partner's rim cuts that is neither
     /// its rim's nor a line the sweep read on one side of the partner's
-    /// cap.
+    /// cap or lying in it.
     EdgesInOneSector(Operand),
-    /// A line of the operand's (a seam of its wall) leaves the node in the
-    /// plane of the partner's cap, in a sector the partner's rim cuts: it
-    /// lies along the trace of the operand's wall in that cap, the section
-    /// the node would mint beside the rim.
-    SeamAlongTrace(Operand),
     /// Two rims through the node leave it tangent to each other, their
     /// caps' line lying in the walls' tangent plane: naming the operand
     /// whose rim is a straight ruling of its wall where one is, and both
@@ -6241,12 +6236,6 @@ impl BooleanError {
                          two ellipses",
                         "move or turn the parts so that fewer edges of either part meet at a \
                          crossing point",
-                    ),
-                    NodeWhy::SeamAlongTrace(_) => (
-                        "where they cross, which a seam of one part leaves in the plane the \
-                         other part's rim ends its wall at",
-                        "turn that part about its axis so that its seam leaves the crossing \
-                         point off that plane",
                     ),
                     NodeWhy::TangentRims(_) => (
                         "where they cross, which both parts' rims leave tangent to each other",

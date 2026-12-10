@@ -3010,6 +3010,12 @@ fn orbit_step(q: usize, along: bool) -> usize {
 ///   side of the half it lies in. A half of this operand's own rim reads
 ///   that from the caps' line (`own_rim_cap`, [`rim_half_in_cap`]), and a
 ///   line from the sweep's split of it at the node (`line_cap`).
+/// - A line the sweep read lying in the partner's cap plane, where the
+///   cap's side would decide its class, is on the partner's bound: it
+///   splits its sector into the halves either side of the cap, and
+///   joins the inside run unless both are outside
+///   ([`fold_on_bound`](super::sectors::fold_on_bound)). A germ beside it
+///   runs along it, and names it ([`FanGerm::along`]).
 /// - The cap takes one side of the partner's wall beside its rim halves
 ///   (each half's) and another across its interior (the senses'), with
 ///   the partner's cap's side split by the caps' line.
@@ -3023,8 +3029,8 @@ fn orbit_step(q: usize, along: bool) -> usize {
 ///
 /// [`BooleanError::NodeUnbuilt`] (`EdgesInOneSector`): every edge in one
 /// sector, or an edge neither a half of this operand's rim nor a line
-/// the sweep read a side of in a sector the partner's rim cuts, where the
-/// halves' classes differ. [`BooleanError::ClassificationInvariant`]
+/// the sweep read a side of, or lying in the cap, in a sector the
+/// partner's rim cuts, where the halves' classes differ. [`BooleanError::ClassificationInvariant`]
 /// where the star's orbit does not turn through the sectors once, or
 /// the class changes where no face pair cuts.
 #[allow(clippy::type_complexity)]
@@ -6012,6 +6018,108 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// **A line lying in the partner's cap is on its bound**: a rod's two
+    /// seam halves at a node, each lying along the trace in a sector the
+    /// partner's rim cuts, over every gap, rim kind, sense and operand.
+    /// Where the partner's wall leaves its class to the cap, each is `on`
+    /// and folds by [`super::super::sectors::fold_on_bound`] between the
+    /// halves of its sector either side of the cap;
+    /// a germ beside it runs along it; and the fan has a germ along a
+    /// seam in some pose of each rim kind.
+    #[test]
+    fn a_line_lying_in_the_partners_cap_folds_and_names_its_germ() {
+        use slotmap::KeyData;
+        let face = crate::entity::FaceKey::default();
+        let he = |k: u64| HalfEdgeKey::from(KeyData::from_ffi((1 << 32) | k));
+        let mut along_seen = [false; 2];
+        for gap in 0..4 {
+            for convex in [true, false] {
+                let partner = Rim::<f64> {
+                    gap,
+                    cap: face,
+                    normal: Vec3::new(0.0, 0.0, 1.0),
+                    convex,
+                    halves: [(0, Vec3::new(0.0, 1.0, 0.0)); 2],
+                    straight: false,
+                };
+                let seams = [he(1), he(2)];
+                let star = SiteStar::<f64> {
+                    reals: vec![
+                        (seams[0], (gap + 1) % 4, NodeCorner::Wall(face)),
+                        (seams[1], (gap + 3) % 4, NodeCorner::Wall(face)),
+                    ],
+                    rim: None,
+                };
+                for (operand, along, agree, sectors) in [Operand::A, Operand::B]
+                    .into_iter()
+                    .flat_map(|o| [true, false].map(|a| (o, a)))
+                    .flat_map(|(o, a)| [true, false].map(|g| (o, a, g)))
+                    .flat_map(|(o, a, g)| [[0, 2], [1, 3]].map(|s| (o, a, g, s)))
+                {
+                    let cut = format!(
+                        "{operand:?}, gap {gap}, convex {convex}, along {along}, agree {agree}, \
+                         runs {sectors:?}"
+                    );
+                    let fan = site_fan(
+                        operand,
+                        &star,
+                        Some(partner),
+                        (&|_| None, &|h| seams.contains(&h).then_some(Sign::Zero)),
+                        (face, face),
+                        (along, agree, sectors),
+                    )
+                    .unwrap_or_else(|e| panic!("{cut}: {e:?}"));
+                    let m = fan.entries.len();
+                    let code = |e: &FanEntry| if e.inside { SideCode::In } else { SideCode::Out };
+                    for (k, e) in fan.entries.iter().enumerate() {
+                        if !e.real {
+                            continue;
+                        }
+                        // On where the cap decides: inside the partner's
+                        // wall across a convex rim, outside across a reflex.
+                        let q = star.reals.iter().find(|r| r.0 == e.he).unwrap().1;
+                        let cap_decides = wall_inside(operand, q, sectors, agree) == convex;
+                        assert_eq!(e.on, cap_decides, "{cut}: whether the seam half {k} is on");
+                        if !e.on {
+                            continue;
+                        }
+                        let (before, after) =
+                            (&fan.entries[(k + m - 1) % m], &fan.entries[(k + 1) % m]);
+                        assert!(
+                            !before.real && !after.real && code(before) != code(after),
+                            "{cut}: the seam half {k} parts its sector across the cap"
+                        );
+                        assert_eq!(
+                            code(e),
+                            super::super::sectors::fold_on_bound(code(before), code(after)),
+                            "{cut}: the seam half {k} folds"
+                        );
+                    }
+                    for g in &fan.germs {
+                        let beside = [g.before, (g.before + m - 1) % m]
+                            .into_iter()
+                            .find(|&j| fan.entries[j].on)
+                            .map(|j| fan.entries[j].he);
+                        assert_eq!(g.along, beside, "{cut}: {:?}'s edge", g.germ);
+                        if g.along.is_some() {
+                            assert!(
+                                matches!(g.germ, NodeGerm::Trace(o, _) if o == operand.other()),
+                                "{cut}: a germ along a seam is the partner's trace, got {:?}",
+                                g.germ
+                            );
+                            along_seen[usize::from(convex)] = true;
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            along_seen,
+            [true, true],
+            "a germ runs along a seam beside a reflex and a convex rim"
+        );
     }
 
     /// **A rimless site with every edge in one sector refuses by name.**

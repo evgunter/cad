@@ -113,3 +113,16 @@ and `∩` escalate `VertexOnVertex` with the rim's operand first and
 cell faults. The same cells and kinds on main with the row copied over.
 Listed apart in
 `rim_star_nodes::a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order`.
+
+## The square mouth and the foot (TANG U2f, 2026-12-10)
+
+With a seam lying along the partner's trace built (branch
+`tang/pinch-u2f-trace`), the mouth and the foot with their cap at
+`z = 0` join the near-node row. Against a rod about `y` through whose
+seam stands `k` zeros off the node, `k ∈ {0, 0.3, 0.9, 3, 12, 40, −0.9,
+−12}`: at `k = 3` alone, `∪` and `∩` escalate `VertexOnVertex` with the
+rim's operand first and `Crossing(OnEdge)` with the rod first, for the
+mouth and the foot alike; every other `k` answers alike in both orders,
+and no cell faults. The same four cells and kinds on main, with the
+poses copied onto `origin/main`. Listed apart in
+`rim_star_nodes::a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order`.
