@@ -136,7 +136,13 @@ jobs:
           if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
           echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
           rc=0
-          export TMP_GATE=1 TMP_TRACE=1
+          export TMP_GATE=1
+          case "$GITHUB_REF_NAME" in
+            *-zt) export TMP_AXIS=z TMP_NOTURN=1 ;;
+            *-zs) export TMP_AXIS=zs ;;
+            *-z) export TMP_AXIS=z ;;
+          esac
+          echo "TMP_AXIS=${TMP_AXIS:-off} TMP_NOTURN=${TMP_NOTURN:-off}"
           cargo nextest run "${args[@]}" "${run[@]}" --run-ignored all --no-capture ${FILTER:+-E "$FILTER"} || rc=$?
           scripts/nextest-failures.py "eps $EPS" "$rc"
           exit $rc

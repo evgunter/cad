@@ -258,6 +258,55 @@ pub(crate) mod tmp {
     pub(crate) fn zl_take() -> [usize; 2] {
         ZL.with(|z| z.replace([0, 0]))
     }
+    // PROBE ONLY (fork-sliver): the axis a failed reading wants halved.
+    thread_local! {
+        static HINTS: RefCell<Vec<(usize, [f64; 4], bool)>> = const { RefCell::new(Vec::new()) };
+        static ZAXIS: Cell<Option<bool>> = const { Cell::new(None) };
+        static SMEAR: Cell<Option<bool>> = const { Cell::new(None) };
+        static USED: Cell<[usize; 2]> = const { Cell::new([0, 0]) };
+    }
+    /// 0: off; 1: `zero_of`'s opposite zeros; 2: and a straddling rate.
+    pub(crate) fn mode() -> u8 {
+        static M: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+        *M.get_or_init(|| match std::env::var("TMP_AXIS").as_deref() {
+            Ok("z") => 1,
+            Ok("zs") => 2,
+            _ => 0,
+        })
+    }
+    pub(crate) fn zaxis_set(a: Option<bool>) {
+        ZAXIS.with(|z| z.set(a));
+    }
+    pub(crate) fn zaxis() -> Option<bool> {
+        ZAXIS.with(|z| z.get())
+    }
+    pub(crate) fn smear_set(a: Option<bool>) {
+        SMEAR.with(|z| z.set(a));
+    }
+    pub(crate) fn smear() -> Option<bool> {
+        SMEAR.with(|z| z.get())
+    }
+    pub(crate) fn hint(surface: usize, rect: [f64; 4], axis_v: bool, kind: usize) {
+        if mode() > kind as u8 {
+            HINTS.with(|h| h.borrow_mut().push((surface, rect, axis_v)));
+        }
+    }
+    pub(crate) fn hints_clear() {
+        HINTS.with(|h| h.borrow_mut().clear());
+    }
+    pub(crate) fn hints() -> Vec<(usize, [f64; 4], bool)> {
+        HINTS.with(|h| h.borrow().clone())
+    }
+    pub(crate) fn used(i: usize) {
+        USED.with(|z| {
+            let mut a = z.get();
+            a[i] += 1;
+            z.set(a);
+        });
+    }
+    pub(crate) fn used_take() -> [usize; 2] {
+        USED.with(|z| z.replace([0, 0]))
+    }
 }
 
 fn tmp_kind(s: &Surface<Interval>) -> String {
@@ -4941,6 +4990,7 @@ fn present_chart_in<'a>(
         }
     }
     let at_corners = rect_corners(piece.surface, b, sheet, near_vertices, (x, y));
+    tmp::zaxis_set(None);
     let zero = match zero_of(
         piece.surface,
         b,
@@ -5003,7 +5053,17 @@ fn present_chart_in<'a>(
         Ok(zero) => zero,
         Err(e) => match partial_zero(piece.surface, b, &merged, near_edges, near_vertices) {
             Some((side, along)) => Zero::Past(side, along),
-            None => return Err(e),
+            None => {
+                if let Some(axis_v) = tmp::zaxis() {
+                    tmp::hint(
+                        std::ptr::from_ref(piece.surface) as usize,
+                        [piece.u.0, piece.u.1, piece.v.0, piece.v.1],
+                        axis_v,
+                        0,
+                    );
+                }
+                return Err(e);
+            }
         },
     };
     // A rectangle's corner at a vertex ([`rect_corners`]): its sides moved
@@ -6252,6 +6312,14 @@ fn zero_of(
         _ => {
             tmp::zl(1);
             tmp_ops("last");
+            let has = |s: Side| zeros.iter().any(|c| c.side == s);
+            tmp::zaxis_set(if has(Side::XLo) && has(Side::XHi) {
+                Some(false)
+            } else if has(Side::YLo) && has(Side::YHi) {
+                Some(true)
+            } else {
+                None
+            });
             Err(Unpresented::Local)
         }
     }
@@ -13965,6 +14033,7 @@ fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64
         Axis::V => fy,
     };
     let boxed = psi.rate(image, along((fx, fy)));
+    tmp::smear_set(None);
     let Some(n) = psi.linear() else {
         return boxed;
     };
@@ -13978,6 +14047,11 @@ fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64
     let centred = n.dot(along((mx, my)))
         + n.dot(dx) * iv((x.0 - xm, x.1 - xm))
         + n.dot(dy) * iv((y.0 - ym, y.1 - ym));
+    {
+        let mag = |i: Interval| i.lo().abs().max(i.hi().abs());
+        let (wx, wy) = (mag(n.dot(dx)) * (x.1 - x.0), mag(n.dot(dy)) * (y.1 - y.0));
+        tmp::smear_set(Some(wy > wx));
+    }
     met(boxed, centred)
 }
 
@@ -14323,7 +14397,19 @@ fn sign_on(
     let grad_norm = psi.gradient_norm();
     let departs = |s: Side| {
         let rate = rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into());
-        departing(rate / (grad_norm * p.leaving(s).norm()))
+        let read = departing(rate / (grad_norm * p.leaving(s).norm()));
+        if read.is_none()
+            && matches!(p.map, Map::Chart)
+            && let Some(axis_v) = tmp::smear()
+        {
+            tmp::hint(
+                std::ptr::from_ref(p.surface) as usize,
+                [p.x.0, p.x.1, p.y.0, p.y.1],
+                axis_v,
+                1,
+            );
+        }
+        read
     };
     match &p.zero {
         Zero::None => interval_sign_as(

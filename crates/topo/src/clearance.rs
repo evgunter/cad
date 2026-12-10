@@ -2483,6 +2483,7 @@ where
                 (!near.is_empty()).then_some((near, la, lb))
             };
             if meet || near.is_some() {
+                injective::tmp::hints_clear();
                 let outcome = if meet {
                     let hull = (
                         (pair.a.u.0.min(pair.b.u.0), pair.a.u.1.max(pair.b.u.1)),
@@ -5479,6 +5480,9 @@ fn turn_of(ds: [Option<[f64; 3]>; 3]) -> f64 {
 /// one that turns [`TURN_FLOOR`] or more where the other does not;
 /// `None` where both do or neither does.
 fn turned_axis(tu: f64, tv: f64) -> Option<bool> {
+    if std::env::var_os("TMP_NOTURN").is_some() {
+        return None;
+    }
     let (u, v) = (tu >= TURN_FLOOR, tv >= TURN_FLOOR);
     (u != v).then_some(v)
 }
@@ -5580,6 +5584,31 @@ fn split_by<T: Real>(
     // `total_cmp` so the choice stays total on a poison diameter;
     // strictly-greater keeps the tie on the first cell.
     let larger_b = db.total_cmp(&da) == core::cmp::Ordering::Greater;
+    // PROBE ONLY (fork-sliver): the axis the failed reading named.
+    let hints = if axes == Axes::Metric {
+        injective::tmp::hints()
+    } else {
+        Vec::new()
+    };
+    let hint_of = |cell: &Cell, root: &Window<'_, T>| {
+        let s = std::ptr::from_ref(&root.surface) as usize;
+        hints
+            .iter()
+            .find(|(hs, r, _)| {
+                *hs == s
+                    && r[0] < cell.u.1
+                    && cell.u.0 < r[1]
+                    && r[2] < cell.v.1
+                    && cell.v.0 < r[3]
+            })
+            .map(|h| h.2)
+    };
+    let (ha, hb) = (hint_of(&pair.a, x), hint_of(&pair.b, y));
+    let refine = refine.or(match (ha, hb) {
+        (Some(_), None) => Some(Which::First),
+        (None, Some(_)) => Some(Which::Second),
+        _ => None,
+    });
     let leaned = refine.filter(|side| {
         let (failed, other) = match side {
             Which::First => (da, db),
@@ -5589,7 +5618,9 @@ fn split_by<T: Real>(
     });
     let halve = |split_b: bool| {
         let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
-        let axis_v = split_axis(cell, root, axes);
+        let hinted = if split_b { hb } else { ha };
+        injective::tmp::used(usize::from(hinted.is_none()));
+        let axis_v = hinted.unwrap_or_else(|| split_axis(cell, root, axes));
         let (lo, hi) = if axis_v { cell.v } else { cell.u };
         let mid = match axes {
             Axes::Metric => cut_at(cell, root, axis_v),
@@ -10209,6 +10240,7 @@ pub(crate) fn tmp_gate<
             }
         }
         let _ = injective::tmp::zl_take();
+        let _ = injective::tmp::used_take();
         let n = faces.len();
         let t0 = std::time::Instant::now();
         let r = embedded(
@@ -10221,9 +10253,10 @@ pub(crate) fn tmp_gate<
             },
         );
         let zl = injective::tmp::zl_take();
+        let used = injective::tmp::used_take();
         let v = format!("{:?}", r.verdict);
         eprintln!(
-            "TMPGATE {scalar} faces={n} {c:?} zl={zl:?} secs={:.2} verdict={} receipt={:?}",
+            "TMPGATE {scalar} faces={n} {c:?} zl={zl:?} hinted={used:?} secs={:.2} verdict={} receipt={:?}",
             t0.elapsed().as_secs_f64(),
             v.chars().take(300).collect::<String>(),
             r.receipt
