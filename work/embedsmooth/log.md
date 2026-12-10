@@ -63,3 +63,7 @@ Nothing moved to a wrong verdict; it is a loss of certified asks. Whether 8114 m
 ## 2026-12-10: the tangent seam dispatched
 
 The bracket has closed, so the P0 `no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth` goes to a fresh Opus lane on `embedsmooth/tangent-seam`, from main `47fbdfc848`. The brief: trace, then build. The lane stops on a fork. The fork the row names is a fixed-angle leaning separator against a second-order read of the tangent plane. The brief also asks the lane to trace why the as-built bracket's axis-plane walls discharge the same seams. Review is dual Opus: a wrong separator certifies a self-intersection. The iso-mint lane is still running its suites for option 1.
+
+## 2026-12-10: the census's clearance half dispatched
+
+The P1 `main-red-endpoint-census-reads-clearance-at-67-and-injective-at-344` goes to an Opus lane on `embedsmooth/census-clearance`. EMBEDCORNER has fixed the `injective.rs` half. The `clearance.rs` half is still red on main at the 65 pin, and EMBEDWALK has no branch on its twin row. Our PR 8821 and PR 8831 both touched `clearance.rs` since the last pin, so the lane takes it. The lane attributes each read by swapping at each merge, argues it at its site, and re-pins. It stops if any read is unsound. It leaves a note on EMBEDWALK's log instead of closing their row. Review tier: single Opus, unless a read is a new soundness argument.

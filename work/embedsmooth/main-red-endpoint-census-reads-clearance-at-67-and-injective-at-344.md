@@ -2,10 +2,11 @@
 id: main-red-endpoint-census-reads-clearance-at-67-and-injective-at-344
 kind: issue
 title: Main red: certified_endpoint_census reads topo/src/clearance.rs at 67 (pinned 65) and injective.rs at 344 (pinned 341)
-status: open
+status: dispatched
 opened: 2026-12-10
 priority: P1
 cost: E
+branch: embedsmooth/census-clearance
 ---
 
 
