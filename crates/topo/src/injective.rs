@@ -58,9 +58,10 @@
 //! where the other is decided to leave onto its face side. Otherwise the
 //! two are read as one run, a graph over one chart axis through the
 //! vertex ([`present_corner`]): a straight other on any chart, a curved
-//! one on a chart with no periodic axis, on a cylinder two shared arcs of
-//! conics ([`cylinder_run`]), and on a torus two wall images, over `u`
-//! where they leave the vertex on one side of its `v` column
+//! one on a chart with no periodic axis, on a cylinder or a cone two
+//! shared arcs of conics ([`ruled_run`]), and on a torus two wall
+//! images, over `u` where they leave the vertex on one side of its `v`
+//! column
 //! ([`Reading::Wedge`]). At a vertex the pair shares alone, a corner
 //! of a line and a curve, or of two curves, is the quadrant of an
 //! affine chart about it ([`present_vertex_corner`],
@@ -7548,7 +7549,7 @@ enum Form {
     /// A chart curve read by its enclosures alone: no separator's value
     /// is read along it ([`Curved::psi`] is `None`), so the carrier arm
     /// never signs a side it bounds, and a plane or the graph signs it by
-    /// membership.
+    /// membership. Which rows these are is [`ChartCurve::enclosed_on`]'s.
     Row(ChartCurve),
 }
 
@@ -7556,24 +7557,24 @@ impl Form {
     /// **The form [`present_curved`] reads a chart curve in on
     /// `surface`**: a harmonic row whose image is a [`Trig`]
     /// ([`Trig::of`]: on a plane or a cylinder); a wall image on its
-    /// torus ([`WallImage::of`]); a projected or spline row, or a
-    /// spiric's image on its cutting plane, by its enclosures alone
-    /// ([`Form::Row`]).
+    /// torus ([`WallImage::of`]); the rows [`ChartCurve::enclosed_on`]
+    /// names, by their enclosures alone ([`Form::Row`]).
     /// [`present_curved`]'s argument is made for any chart curve it reads
     /// by enclosures of its image and rate, so a wall image is read by it
     /// wherever it is asked: as one run at a corner [`present_wall`] does
     /// not read, and beside another wall ([`beside_wall`]). A wall alone
     /// in a cell is asked of [`present_wall`] first ([`curved_walls`]).
-    /// `None` for every other curve: a focal image is read as a curve by
-    /// nothing (on a cone it is what a line's corner reads leaving the
-    /// line, [`reading`]'s line arm,
-    /// `work/embedcone/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`);
-    /// and a harmonic row no [`Trig`] images, which [`present_curved`]
-    /// types unread. A general or fitted row is a [`Form::Row`]: a spline
-    /// image read by its net's enclosures and rate boxes, on the
-    /// carrier's own parameter, within its certified envelope of the
-    /// carrier as a projected row is
+    /// A focal image's enclosures are certified at [`ChartCurve::of`]
+    /// (`β` strictly inside `(−1, 1)`, its azimuth strictly monotone), and
+    /// its closed form is read past its span, so it continues through a
+    /// vertex by evaluation; no lap is read across a closed section's join
+    /// ([`ChartCurve::deck`]). A general or fitted row is read by its
+    /// net's enclosures and rate boxes, on the carrier's own parameter,
+    /// within its certified envelope of the carrier as a projected row is
     /// (`chart_curve_rows::a_general_or_fitted_row_is_read_by_its_enclosures_alone`).
+    /// `None` for every other curve: a focal image off a cone (on a torus,
+    /// a Villarceau circle's), and a harmonic row no [`Trig`] images,
+    /// which [`present_curved`] types unread.
     fn of(surface: &Surface<Interval>, chart: ChartCurve) -> Option<Self> {
         if let Some(h) = chart.harmonic() {
             return Trig::of(surface, &h).map(|image| Self::Harmonic {
@@ -7587,7 +7588,7 @@ impl Form {
                 image: Box::new(image),
             });
         }
-        chart.is_enclosed_only().then_some(Self::Row(chart))
+        chart.enclosed_on(surface).then_some(Self::Row(chart))
     }
 
     /// The chart curve.
@@ -8144,7 +8145,8 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 }
 
 /// **Whether a rectangle `x × y` of a cone's or a sphere's chart is one
-/// the curved readings are argued on**: off the apex (`v = 0`) or the
+/// the line corner is argued on** ([`present_line_corner`], its one
+/// caller): off the apex (`v = 0`) or the
 /// poles (`v = ±π/2`), where every `u` is one point, so the chart is no
 /// longer one-to-one and a chart length along `u` is no length at all.
 /// Under a turn wide in `u` too, there the chart is one-to-one with
@@ -8175,7 +8177,7 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// which shows that none reaches such a cell with a corner otherwise
 /// read, and not that none can. Its row is a unit fixture with no apex
 /// vertex (`focal_rows`'
-/// `a_cone_rectangle_holding_its_apex_is_read_by_no_curved_reading`).
+/// `a_cone_rectangle_holding_its_apex_is_read_by_no_line_corner`).
 ///
 /// **A spline chart passes, and is not one-to-one.** The line corner's
 /// argument is made in the chart: the face's part of the cell is a part
@@ -8196,12 +8198,18 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// over the cell, so a body holding one is never Embedded whatever this
 /// arm reads. A collapse on a side of the domain `R`, the hull of the
 /// cell, the line and the vertex, does not pass, and past it [`rect_jet`]
-/// reads nothing. Where the face's chart region meets a collapsed side it meets it at a
-/// point of its boundary, an edge's or a vertex's (one tier 3 places on
-/// the side, [`Boundary::collapsed`], or one its loop jumps the side
-/// at), whose image is the side's one point, so where `R` reaches it
-/// that feature is in reach and [`only`] admits it only as one the
-/// corner reads.
+/// reads nothing. Where the face's chart region meets a collapsed side
+/// it meets it at a point of its boundary, an edge's or a vertex's (one
+/// tier 3 places on the side, [`Boundary::collapsed`], or one its loop
+/// jumps the side at), whose image is the side's one point, so where `R`
+/// reaches it that feature is in reach and [`only`] admits it only as
+/// one the corner reads.
+///
+/// **The curved readings do not ask it.** [`present_curved`]'s region
+/// is read on the chart's cover, and a face off the apex has no chart
+/// point on the collapsed row, so a rectangle through `v = 0` holds no
+/// point of the face there to misread; a face whose closure holds the
+/// apex has it as a vertex, which [`only`] refuses in reach.
 fn chart_regular(surface: &Surface<Interval>, y: (f64, f64)) -> bool {
     match surface {
         Surface::Cone { .. } => y.0 > 0.0 || y.1 < 0.0,
@@ -8695,9 +8703,16 @@ impl ChartCurve {
         matches!(*self.row, geom_brep::Pcurve::FocalSection(_))
     }
 
+    /// **Whether the row is read by its enclosures alone on `surface`**
+    /// ([`Form::Row`]): one [`Self::is_enclosed_only`] names, on any
+    /// chart, or a section ellipse's focal image on its cone.
+    fn enclosed_on(&self, surface: &Surface<Interval>) -> bool {
+        self.is_enclosed_only() || (self.is_focal() && matches!(surface, Surface::Cone { .. }))
+    }
+
     /// Whether the row is a projected image, a spline image (general or
-    /// fitted), or a spiric's image on its cutting plane: the rows read
-    /// by their enclosures alone ([`Form::Row`]).
+    /// fitted), or a spiric's image on its cutting plane: the rows read by
+    /// their enclosures alone on any chart ([`Self::enclosed_on`]).
     fn is_enclosed_only(&self) -> bool {
         matches!(
             *self.row,
@@ -8945,8 +8960,8 @@ type Unmoved = (Interval, Interval);
 
 /// [`ChartCurve::narrow`]'s bounds from its unshifted enclosures.
 fn moved((image, mean): Unmoved, shift: Interval) -> (f64, f64) {
-    let (image, mean) = (image + shift, mean + shift);
-    (image.lo().max(mean.lo()), image.hi().min(mean.hi()))
+    let both = meet(image + shift, mean + shift);
+    (both.lo(), both.hi())
 }
 
 /// **An edge's chart path over its parameters**: one use's path, as
@@ -9545,17 +9560,19 @@ fn walls_run(s: &Surface<Interval>, e: &Rim, o: &Rim) -> bool {
     wall_image(s, e).is_some() && wall_image(s, o).is_some() && under_a_turn(o)
 }
 
-/// **A curve and a curved other edge on a cylinder read as one run**
-/// ([`curve_onward`]) at a corner whose two edges are both shared
-/// ([`OnShared::Both`]): two arcs of conics, the other spanning less than
-/// a turn, as [`alone_run`] asks of its run. A conic's image on a
-/// cylinder's chart moves `u` monotonely with its parameter (its plane
-/// meets each ruling once), so over less than a turn its runs reach less
-/// than a turn of `u`, which [`apart`]'s three copies rest on, and `v` is
-/// not periodic. A harmonic row with no conic under it, whose `u` can wind
-/// past a turn, is not argued.
-fn cylinder_run(s: &Surface<Interval>, e: &Rim, o: &Rim) -> bool {
-    matches!(s, Surface::Cylinder { .. }) && conic_arc(e) && conic_arc(o) && under_a_turn(o)
+/// **Two shared conic arcs read as one run on a cylinder's or a cone's
+/// chart** ([`curve_onward`], [`OnShared::Both`]), the other under a turn.
+/// A conic on either is a plane section meeting each ruling once, so its
+/// `u` is monotone and a turn per period: under a turn, its runs reach
+/// under a turn of `u`, which [`apart`] rests on; `v` is not periodic.
+/// Read on the carrier's kind, as [`alone_run`] is: the row is certified
+/// against its carrier at its mint (`geom_brep::PcurveCheck::Envelope`),
+/// and nothing here re-checks the two agree.
+fn ruled_run(s: &Surface<Interval>, e: &Rim, o: &Rim) -> bool {
+    matches!(s, Surface::Cylinder { .. } | Surface::Cone { .. })
+        && conic_arc(e)
+        && conic_arc(o)
+        && under_a_turn(o)
 }
 
 /// Whether an edge's carrier is a conic: a circle or an ellipse.
@@ -9568,7 +9585,7 @@ fn conic_arc(r: &Rim) -> bool {
 
 /// **An edge's span is less than a turn of its parameter**
 /// ([`span_width`]): what [`alone_run`], [`walls_run`] and
-/// [`cylinder_run`] ask of a run's other edge.
+/// [`ruled_run`] ask of a run's other edge.
 fn under_a_turn(r: &Rim) -> bool {
     r.arc
         .as_ref()
@@ -10009,8 +10026,9 @@ fn corner_of(
 /// within the band ([`corner_lean`], [`reading`]): at a decided corner of
 /// the two the partner, holding both arcs, is tangent to the face at `V`,
 /// the lens ([`lens`]). The run is read as below, on a chart with no
-/// periodic axis or, on a cylinder, over two conic arcs ([`cylinder_run`]),
-/// the other lifted by the whole turn that puts it on `V`. The two need
+/// periodic axis or, on a cylinder or a cone, over two conic arcs
+/// ([`ruled_run`]), the other lifted by the whole turn that puts it on
+/// `V`. The two need
 /// not be one conic: the run's argument reads no carrier across `V`.
 /// Where the two are one conic ([`continues`] at `V`) they are read as
 /// it, over the whole conic, only where they continue each other at their
@@ -10136,8 +10154,8 @@ enum Reading {
     /// edge straight in the chart, or another such curve: read alone
     /// where it is decided onto the face's side ([`leaves_curve`]), else,
     /// on a chart with no periodic axis, as one run ([`curve_onward`]);
-    /// both shared on a cylinder, as one run of two conics
-    /// ([`cylinder_run`]). A torus's wedge of two wall images is read the
+    /// both shared on a cylinder or a cone, as one run of two conics
+    /// ([`ruled_run`]). A torus's wedge of two wall images is read the
     /// same way ([`Reading::Wedge`]).
     /// At a vertex the pair shares alone, two conic arcs at an angle no
     /// quadrant reads, as one run on any chart ([`alone_run`]).
@@ -10231,8 +10249,8 @@ fn reading_in(
     // plane the arcs' tangents span, the lens [`lens`] names, which no
     // first-order reading parts; it is left unread. Where the lean is
     // undecided within the band (a straight angle, or a G1 joint), the
-    // two curves are read as one run ([`runs_through`]; on a cylinder,
-    // two conics, [`cylinder_run`]). Two guards type what no cell reads
+    // two curves are read as one run ([`runs_through`]; on a cylinder or
+    // a cone, two conics, [`ruled_run`]). Two guards type what no cell reads
     // as `Structural` rather than `Local`: a chart that reads no such run,
     // and a next edge lying back over the curve. The wall-image guard is
     // scope only: a torus's two shared walls are left to
@@ -10245,7 +10263,7 @@ fn reading_in(
             && curved(o)
             && reads_curve(s, o, band)
             && !lies_back(e, o, c.vertex)
-            && (runs_through(s) || cylinder_run(s, e, o))
+            && (runs_through(s) || ruled_run(s, e, o))
             && lean() == Some(Lean::Undecided);
         return run.then_some(Reading::Curve);
     }
@@ -10407,8 +10425,9 @@ fn lens_reading(
 /// vertex has the vertex's image. The read arc's span read is held
 /// under a turn by [`through_of`]'s cap, the other's here. The run is
 /// argued on any chart, but read on a plane's and a cylinder's only,
-/// the charts its rows reach; a sphere's, a cone's or a torus's alone
-/// corner of two curves keeps its typing.
+/// charts regular everywhere; a sphere's, a cone's or a torus's alone
+/// corner of two curves keeps its typing
+/// (`work/embedchart/a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant.md`).
 fn alone_run(
     s: &Surface<Interval>,
     b: &Boundary,
@@ -10738,8 +10757,8 @@ fn periodic_axes(surface: &Surface<Interval>) -> [bool; 2] {
 /// through their vertex** ([`curve_onward`]): one with no periodic axis.
 /// [`graph_read`]'s run reads it beside three scopes of its own, a vertex
 /// the pair shares alone ([`alone_run`]), two wall images on a torus
-/// ([`walls_run`]), and two shared conic arcs on a cylinder
-/// ([`cylinder_run`]).
+/// ([`walls_run`]), and two shared conic arcs on a cylinder or a cone
+/// ([`ruled_run`]).
 fn runs_through(surface: &Surface<Interval>) -> bool {
     periodic_axes(surface) == [false; 2]
 }
@@ -11199,8 +11218,9 @@ fn line_onward(
 /// On a chart with a periodic axis ([`reading`] gives a corner this
 /// reading there only at a vertex the pair shares alone, [`alone_run`],
 /// at a torus's wedge of two wall images, [`walls_run`], and at a
-/// cylinder's corner of two shared conic arcs, [`cylinder_run`], each an
-/// other edge under a turn whose runs reach under a turn on either axis)
+/// cylinder's or a cone's corner of two shared conic arcs,
+/// [`ruled_run`], each an other edge under a turn whose runs reach
+/// under a turn on either axis)
 /// the edge's row is first moved by the whole turns that bring its end to
 /// the vertex's chart point, the one lift of it through the vertex. Its
 /// lifts across the column axis are [`runs`]' own, each held apart as
@@ -11874,7 +11894,7 @@ fn vertex_corner_in(
     };
     // A focal image at a vertex the pair shares alone is read by no
     // quadrant
-    // (`work/embed/a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant.md`).
+    // (`work/embedchart/a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant.md`).
     let h = chart_curve(surface, ro, u, band)?;
     (h.harmonic().is_some() || h.is_enclosed_only()).then_some((v, line, other, h))
 }
@@ -13411,8 +13431,9 @@ type Run = Vec<(Node, f64)>;
 /// turns on the column axis ([`ChartCurve::wind`]). A wall image reaches
 /// it ([`Form::of`]) through a corner's run or beside another wall, but
 /// is not continued through its join: a closed wall is continued by
-/// [`present_wall`] alone. A focal image is presented as a curve by no
-/// reading.
+/// [`present_wall`] alone. A focal image on a cone is read past its span
+/// by evaluation, and not through a closed section's join (its
+/// [`ChartCurve::deck`] is none).
 struct Pieces<'c> {
     chart: &'c ChartCurve,
     column: Axis,
@@ -13845,9 +13866,10 @@ fn graph_read(
                 // read on only as one run; else, on a chart with no
                 // periodic axis, at a vertex the pair shares alone, for
                 // two wall images on a torus ([`walls_run`]) or for two
-                // shared conic arcs on a cylinder ([`cylinder_run`]), with
-                // the curve as one run, or not at all. A curved other edge
-                // is no plane's line, so no `OnShared::Run` here.
+                // shared conic arcs on a cylinder or a cone
+                // ([`ruled_run`]), with the curve as one run, or not at
+                // all. A curved other edge is no plane's line, so no
+                // `OnShared::Run` here.
                 let leaves =
                     leaves_curve(piece, th, column, tau, rising, above, vertex, (x, y), band);
                 if th.notch {
@@ -13868,7 +13890,7 @@ fn graph_read(
                     || th.corner.on == OnShared::Alone
                     || piece.boundary.edges.get(ei).is_some_and(|e| {
                         walls_run(surface, e, o)
-                            || (th.corner.on == OnShared::Both && cylinder_run(surface, e, o))
+                            || (th.corner.on == OnShared::Both && ruled_run(surface, e, o))
                     });
                 if leaves == Some(Leaves::Face) && !th.stops && th.corner.on != OnShared::Alone {
                     None
@@ -14358,8 +14380,8 @@ fn monotone_run(
     // crosses each end's level, and every level between, once: twice
     // more would be three crossings of one level of `cos` within a turn,
     // so this check is not load-bearing for it. On a curve read by its
-    // enclosures alone ([`Form::Row`]: a projected, spline or spiric
-    // image) it is:
+    // enclosures alone ([`Form::Row`], [`ChartCurve::enclosed_on`]) it
+    // is:
     // nothing else keeps the run from turning back inside the columns. It
     // also changes verdicts: a run that turns past the exit end, as an
     // open arc may, refuses here, conservatively.
@@ -14848,7 +14870,10 @@ impl Psi {
     /// `p`, each arm spelled so a quantity the true rate does not depend
     /// on is not named twice:
     ///
-    /// - plane and linear: `n·v`, exact;
+    /// - plane and linear: `n·v`, each component of `v` read over its
+    ///   own enclosure, so a dot that is the small difference of large
+    ///   components is read wide ([`rates_on`] meets it with its centred
+    ///   form);
     /// - cylinder: the radial unit against `v` less its part along the
     ///   axis ([`square_to`]). The radial unit is square to the axis at
     ///   every point, so the two dots agree; a box's enclosure of it holds
@@ -14929,10 +14954,7 @@ impl Psi {
                     return per_component;
                 }
                 let once = Interval::from_bounds(square.lo().max(0.0), square.hi()).sqrt();
-                Interval::from_bounds(
-                    per_component.lo().max(once.lo()),
-                    per_component.hi().min(once.hi()),
-                )
+                meet(per_component, once)
             }
         }
     }
@@ -15024,20 +15046,448 @@ fn square_to(axis: Vec3<Interval>, v: Vec3<Interval>) -> Vec3<Interval> {
 }
 
 /// `ψ∘Φ` over `x × y` in its centred form: its value at the middle, and
-/// its rate along each chart direction over the image ([`Psi::rate`])
+/// its rate along each chart direction over the rectangle ([`rates_on`])
 /// times the half-spans.
 /// Tight where the plain enclosure of a slanted image's box is not.
 fn centred(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option<Interval> {
     let (xm, ym) = (geom::mid_param(x.0, x.1), geom::mid_param(y.0, y.1));
     let middle = psi.value(p.image((xm, xm), (ym, ym)))?;
+    let [along_u, along_v] = rates_on(psi, p, [Axis::U, Axis::V], x, y);
+    Some(middle + along_u * iv((x.0 - xm, x.1 - xm)) + along_v * iv((y.0 - ym, y.1 - ym)))
+}
+
+/// **`ψ`'s rate along each chart axis of `axes` over `x × y`**,
+/// `∇ψ·Φ_w`: [`Psi::rate`] over the image's box, and for a linear `ψ` on
+/// a chart that is C¹ inside every cell ([`c1_chart`]) [`meet`] with
+/// its centred form, `n·Φ_w` at the middle plus `n·Φ_wx` and `n·Φ_wy`
+/// over the rectangle times the half-spans (the mean value theorem on
+/// `n·Φ_w`, the rectangle being convex). The box reads `Φ_w`'s components
+/// apart, so where `n·Φ_w` is the small difference of large parts, as a
+/// cone's ruling direction against a plane through its apex near a graze
+/// is (its axial part against its radial), the box's width swamps it; the
+/// centred form's width is `n·Φ_w`'s own variation over the rectangle.
+/// On a cone `Φ_vv` is zero, so along a ruling the cross term
+/// `n·Φ_uv·Δu` is the only second-order one. The jets are read once for
+/// every axis asked.
+fn rates_on<const N: usize>(
+    psi: &Psi,
+    p: &Presented<'_>,
+    axes: [Axis; N],
+    x: (f64, f64),
+    y: (f64, f64),
+) -> [Interval; N] {
     let whole = x == p.x && y == p.y;
-    let (fx, fy, _) = if whole { p.jet() } else { p.jet_on(x, y) };
+    let (fx, fy, fxy) = if whole { p.jet() } else { p.jet_on(x, y) };
     let image = if whole { p.whole() } else { p.image(x, y) };
-    Some(
-        middle
-            + psi.rate(image, fx) * iv((x.0 - xm, x.1 - xm))
-            + psi.rate(image, fy) * iv((y.0 - ym, y.1 - ym)),
-    )
+    let along = |axis: Axis, (fx, fy): (Vec3<Interval>, Vec3<Interval>)| match axis {
+        Axis::U => fx,
+        Axis::V => fy,
+    };
+    let boxed = axes.map(|axis| psi.rate(image, along(axis, (fx, fy))));
+    let Some(n) = psi.linear().filter(|_| c1_chart(p.surface)) else {
+        return boxed;
+    };
+    let (xm, ym) = (geom::mid_param(x.0, x.1), geom::mid_param(y.0, y.1));
+    let (mx, my, _) = p.jet_on((xm, xm), (ym, ym));
+    let (sx, sy) = (iv((x.0 - xm, x.1 - xm)), iv((y.0 - ym, y.1 - ym)));
+    let mut out = boxed;
+    for (read, axis) in out.iter_mut().zip(axes) {
+        let (_, fww) = p.along_twice_on(axis, x, y);
+        let (dx, dy) = match axis {
+            Axis::U => (fww, fxy),
+            Axis::V => (fxy, fww),
+        };
+        let centred = n.dot(along(axis, (mx, my))) + n.dot(dx) * sx + n.dot(dy) * sy;
+        *read = meet(*read, centred);
+    }
+    out
+}
+
+/// [`rates_on`] along one axis.
+fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64)) -> Interval {
+    let [rate] = rates_on(psi, p, [axis], x, y);
+    rate
+}
+
+/// **Whether `surface`'s chart is C¹ inside every cell**, so its first
+/// derivatives have no jump a mean value form would step over: every
+/// analytic chart, and a spline one whose knots hold no crease run
+/// (`KnotStructure::crease_runs`, a run of multiplicity at least the
+/// degree). The kernel holds every face chart C¹ by its knot structure
+/// (`docs/DESIGN.md`, "a wall keeps the cuts its author wrote … except
+/// where a face or edge carrier is not C¹"; the skin cuts at its joints
+/// and import splits at its door), so this guards a chart built past
+/// those doors; an approximated chart is not read.
+fn c1_chart(surface: &Surface<Interval>) -> bool {
+    match surface {
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Sphere { .. }
+        | Surface::Torus { .. }
+        | Surface::Spindle { .. } => true,
+        Surface::Nurbs(s) => [s.knot_values_u(), s.knot_values_v()]
+            .iter()
+            .all(|k| k.structure().crease_runs().next().is_none()),
+        Surface::Approx(_) => false,
+    }
+}
+
+/// **The meet of two enclosures of one value**: where both certify, the
+/// part they share; where either does not, the first, which is the
+/// reading the second only tightens. Two certified enclosures of one
+/// value share it, so disjoint ones are a defect in one of them: that
+/// meet asserts in a debug build and reads not-a-number, which certifies
+/// nothing. The one meet of [`rates_on`], [`Psi::gradient_norm`]'s
+/// graph arm and [`moved`].
+fn meet(a: Interval, b: Interval) -> Interval {
+    let both = shared_part(a, b);
+    debug_assert!(
+        !(a.is_certified() && b.is_certified()) || both.is_certified(),
+        "two enclosures of one value are disjoint: {a:?}, {b:?}"
+    );
+    both
+}
+
+/// [`meet`]'s reading without its assertion: where both certify, the
+/// part they share, not-a-number where they share none; where either
+/// does not, the first.
+fn shared_part(a: Interval, b: Interval) -> Interval {
+    if !(a.is_certified() && b.is_certified()) {
+        return a;
+    }
+    let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
+    if lo <= hi {
+        Interval::from_bounds(lo, hi)
+    } else {
+        Interval::from_bounds(f64::NAN, f64::NAN)
+    }
+}
+
+/// **`rates_on`'s centred form holds the rate and decides it near a
+/// graze.** A 45° cone about `z` (`Φ = v·D(u)`, `D = sin α·radial(u) +
+/// cos α·z`) against a plane through its apex holding the ruling at
+/// `u₀ = 0.7`, turned `δ` off the cone's tangent plane there. Each row
+/// samples `n·Φ_w` on a 9 × 9 grid of a rectangle from the chart's
+/// closed form, never through the jets `rates_on` reads, and asks that
+/// the enclosure holds every sample. The rectangles are chosen so each
+/// term of the form carries weight: the cross term `n·Φ_uv` across a
+/// tall cell along `v` (the only second-order term there, `Φ_vv` being
+/// zero), the own term `n·Φ_uu` along `u` across a wide one, and both at
+/// the apex. Red if a term is dropped, the middle read alone, or the
+/// half-spans narrowed: the enclosure misses a sample.
+/// [`the_centred_rate_decides_a_ruling_near_a_graze_where_the_box_does_not`]
+/// is the row that goes red with the form off.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+pub(crate) mod rates_on_rows {
+    use super::{Axis, Cache, Map, Presented, Psi, Zero, at, rate_on};
+    use geom::Surface;
+    use geom_core::interval::Interval;
+    use geom_core::{Bounds as _, Point3, Vec3};
+
+    const ALPHA: f64 = core::f64::consts::FRAC_PI_4;
+    const U0: f64 = 0.7;
+
+    fn cone() -> Surface<Interval> {
+        Surface::Cone {
+            frame: geom::Frame::new(
+                Point3::new(at(0.0), at(0.0), at(0.0)),
+                Vec3::new(at(0.0), at(0.0), at(1.0)),
+                Vec3::new(at(1.0), at(0.0), at(0.0)),
+            ),
+            half_angle: geom::HalfAngle::fixture(at(ALPHA)),
+        }
+    }
+
+    /// The plane through the apex holding the ruling at [`U0`], turned
+    /// `delta` off the tangent plane there, as `f64` and as `ψ`.
+    fn plane(delta: f64) -> ([f64; 3], Psi) {
+        let (s, c) = ALPHA.sin_cos();
+        let outward = [c * U0.cos(), c * U0.sin(), -s];
+        let across = [-U0.sin(), U0.cos(), 0.0];
+        let n = [0, 1, 2].map(|i| outward[i] * delta.cos() + across[i] * delta.sin());
+        let psi = Psi::Linear {
+            n: Vec3::new(at(n[0]), at(n[1]), at(n[2])),
+            q: Point3::new(at(0.0), at(0.0), at(0.0)),
+        };
+        (n, psi)
+    }
+
+    /// `n·Φ_w` at `(u, v)` from the chart's closed form.
+    fn truth(n: [f64; 3], axis: Axis, u: f64, v: f64) -> f64 {
+        let (s, c) = ALPHA.sin_cos();
+        let w = match axis {
+            Axis::U => [-v * s * u.sin(), v * s * u.cos(), 0.0],
+            Axis::V => [s * u.cos(), s * u.sin(), c],
+        };
+        n[0] * w[0] + n[1] * w[1] + n[2] * w[2]
+    }
+
+    fn presented(surface: &Surface<Interval>, x: (f64, f64), y: (f64, f64)) -> Presented<'_> {
+        Presented {
+            surface,
+            map: Map::Chart,
+            x,
+            y,
+            zero: Zero::None,
+            corner: false,
+            cache: Cache::default(),
+        }
+    }
+
+    /// Every rectangle, axis and plane whose enclosure misses a sample,
+    /// with the sample.
+    pub(crate) fn misses() -> Vec<String> {
+        let surface = cone();
+        let mut missed = Vec::new();
+        for delta in [0.3, 0.05] {
+            let (n, psi) = plane(delta);
+            for (axis, x, y) in [
+                // Tall along `v`: the cross term `n·Φ_uv·Δu` alone.
+                (Axis::V, (0.70, 0.78), (0.1, 1.0)),
+                (Axis::V, (0.5, 0.9), (0.4, 0.5)),
+                // Along `u`: the own term across a wide cell, the cross
+                // term across a tall one.
+                (Axis::U, (0.2, 1.2), (0.45, 0.5)),
+                (Axis::U, (0.69, 0.73), (0.1, 1.0)),
+                // At the apex.
+                (Axis::U, (0.6, 0.8), (0.0, 0.3)),
+                (Axis::V, (0.6, 0.8), (0.0, 0.3)),
+            ] {
+                let read = rate_on(&psi, &presented(&surface, x, y), axis, x, y);
+                for i in 0..=8 {
+                    for j in 0..=8 {
+                        let u = x.0 + (x.1 - x.0) * f64::from(i) / 8.0;
+                        let v = y.0 + (y.1 - y.0) * f64::from(j) / 8.0;
+                        let t = truth(n, axis, u, v);
+                        let slack = 1e-12;
+                        if !(read.is_certified()
+                            && read.lo() - slack <= t
+                            && t <= read.hi() + slack)
+                        {
+                            missed.push(format!(
+                                "δ {delta}, {axis:?} over {x:?} × {y:?}: {read:?} misses {t} at ({u}, {v})"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        missed
+    }
+
+    #[test]
+    fn the_centred_rate_holds_the_rate_on_every_term() {
+        let missed = misses();
+        assert!(missed.is_empty(), "the rate is held: {missed:#?}");
+    }
+
+    /// **The centred rate decides a ruling near a graze where the box does
+    /// not**: the plane two thousandths off the tangent plane, the cell
+    /// `u ∈ (u₀ + 0.015, u₀ + 0.02)`, `v ∈ (0.5, 0.6)`, past the plane's
+    /// second ruling (about `u₀ + 0.0057`). There
+    /// `n·Φ_v = n·D(u) = sin α·(sin δ·sin(u − u₀) − cos δ·cos α·(1 − cos(u − u₀)))`
+    /// runs from about `−3.5e-5` to `−7.2e-5`; the box reads `D`'s
+    /// components apart, each about `2.5e-3` wide, and holds zero. The
+    /// centred form, `n·Φ_uv` over the cell times the half-span, excludes
+    /// it. Red with the centred form off.
+    #[test]
+    fn the_centred_rate_decides_a_ruling_near_a_graze_where_the_box_does_not() {
+        let surface = cone();
+        let (n, psi) = plane(2e-3);
+        let (x, y) = ((U0 + 0.015, U0 + 0.02), (0.5, 0.6));
+        let p = presented(&surface, x, y);
+        let (_, fy, _) = p.jet();
+        let boxed = psi.rate(p.whole(), fy);
+        assert!(
+            boxed.lo() <= 0.0 && boxed.hi() >= 0.0,
+            "the box holds zero: {boxed:?}"
+        );
+        let read = rate_on(&psi, &p, Axis::V, x, y);
+        let (lo, hi) = (truth(n, Axis::V, x.0, y.0), truth(n, Axis::V, x.1, y.0));
+        assert!(
+            read.is_certified() && (read.lo() > 0.0 || read.hi() < 0.0),
+            "the centred rate excludes zero: {read:?} (the rate runs {lo} to {hi})"
+        );
+    }
+
+    /// **A cell where the plane truly cuts the cone is never signed, and
+    /// its narrowed control is.** The plane `0.3` off the tangent plane
+    /// along `u₀`. Its second ruling through the apex lies at about
+    /// `u₀ + 0.824`, so the apex side of the cell
+    /// `u ∈ (u₀ + 0.70, u₀ + 0.83)`, `v ∈ (0, 0.3)` holds the crossing;
+    /// and the rate along `u` on the ruling's side changes sign at about
+    /// `u₀ + 0.412`, inside `u ∈ (u₀, u₀ + 0.9)`, `v ∈ (0.74, 0.76)`.
+    /// Neither cell may be signed. The controls narrow each cell off its
+    /// crossing (`u₀ + 0.2` to `u₀ + 0.5` at the apex, `u₀` to `u₀ + 0.3`
+    /// on the ruling's side) and are signed. Lifted from the review of PR
+    /// 8840 (hosted run `48515774241`): dropping the cross term, the own
+    /// term, both, or halving the half-spans signs a crossing cell; with
+    /// the centred form off, the apex control is not signed.
+    #[test]
+    fn a_cell_holding_the_planes_crossing_is_never_signed_and_its_control_is() {
+        use super::margin_rows::{along, band};
+        use super::presentation_rows::arm;
+        use super::{Side, signed};
+        let surface = cone();
+        let (_, psi) = plane(0.3);
+        let read = |x: (f64, f64), y: (f64, f64), side: Side| {
+            let p = Presented {
+                zero: Zero::Side(side, along(1)),
+                ..presented(&surface, x, y)
+            };
+            signed(&psi, None, &p, None, arm(1.0), band())
+        };
+        let rows = [
+            (
+                "apex cell with the crossing",
+                (U0 + 0.70, U0 + 0.83),
+                (0.0, 0.3),
+                Side::YLo,
+                false,
+            ),
+            (
+                "apex control",
+                (U0 + 0.2, U0 + 0.5),
+                (0.0, 0.3),
+                Side::YLo,
+                true,
+            ),
+            (
+                "ruling cell with the crossing",
+                (U0, U0 + 0.9),
+                (0.74, 0.76),
+                Side::XLo,
+                false,
+            ),
+            (
+                "ruling control",
+                (U0, U0 + 0.3),
+                (0.74, 0.76),
+                Side::XLo,
+                true,
+            ),
+        ];
+        let wrong: Vec<String> = rows
+            .into_iter()
+            .filter_map(|(name, x, y, side, signs)| {
+                let got = read(x, y, side);
+                (got.is_some() != signs).then(|| format!("{name}: {got:?}"))
+            })
+            .collect();
+        assert!(wrong.is_empty(), "each cell reads as pinned: {wrong:#?}");
+    }
+
+    /// The sheet `S(u, v) = (x(u), y(u), v)`, quadratic in `u`, linear in
+    /// `v`, through `(0, 0)`, `(0.5, 0)` and `(1, 0.5)` in `u`: a double
+    /// knot at `u = 0.5` (multiplicity the degree), a C⁰ crease where
+    /// `y`'s slope jumps from 0 to 1, each piece straight, so each piece's
+    /// second derivatives are certified zeros. With `flat` the knot is
+    /// dropped and the sheet is one straight piece.
+    fn sheet(flat: bool) -> Surface<Interval> {
+        use geom_core::Real as _;
+        use geom_core::spline::{KnotVector, Knots};
+        let knots = |k: Vec<f64>, degree: usize| {
+            Knots::from(KnotVector::clamped(k, degree).unwrap()).lift(Interval::from_f64)
+        };
+        let p = |x: f64, y: f64, z: f64| Point3::new(at(x), at(y), at(z));
+        let (u_knots, row): (Vec<f64>, Vec<(f64, f64)>) = if flat {
+            (
+                vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                vec![(0.0, 0.0), (0.5, 0.25), (1.0, 0.5)],
+            )
+        } else {
+            (
+                vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0],
+                vec![
+                    (0.0, 0.0),
+                    (0.25, 0.0),
+                    (0.5, 0.0),
+                    (0.75, 0.25),
+                    (1.0, 0.5),
+                ],
+            )
+        };
+        let points: Vec<Point3<Interval>> = row
+            .iter()
+            .flat_map(|&(x, y)| [p(x, y, 0.0), p(x, y, 1.0)])
+            .collect();
+        let weights = vec![at(1.0); points.len()];
+        Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(
+                knots(u_knots, 2),
+                knots(vec![0.0, 0.0, 1.0, 1.0], 1),
+                points,
+                weights,
+            )
+            .unwrap(),
+        ))
+    }
+
+    /// **A chart is C¹ by its knots or the centred form is not asked.**
+    /// `c1_chart` reads the analytic cone and the straight sheet C¹ and
+    /// the creased sheet not, and the rate along `u` across the crease
+    /// holds both pieces' slopes, 0 and 1. Red if `c1_chart` misreads
+    /// either sheet, or if the guard is inverted (the cone rows above then
+    /// lose their centred form). Dropping the guard at `rates_on` leaves
+    /// this row green, measured on PR 8840 (hosted run `48530673258`): the
+    /// spline jet over a cell across the crease reads the second
+    /// derivative over `[−789, 730]` and even the middle's first over
+    /// `[0, 1]`, so the centred form is never the narrower reading there
+    /// and the guard holds the premise in place of the jet rather than
+    /// changing a reading today.
+    #[test]
+    fn the_centred_rate_is_asked_only_on_a_chart_c1_by_its_knots() {
+        use super::c1_chart;
+        assert!(c1_chart(&cone()), "the cone is C¹");
+        assert!(c1_chart(&sheet(true)), "the straight sheet is C¹");
+        assert!(!c1_chart(&sheet(false)), "the creased sheet is not");
+        let surface = sheet(false);
+        let psi = Psi::Linear {
+            n: Vec3::new(at(0.0), at(1.0), at(0.0)),
+            q: Point3::new(at(0.0), at(0.0), at(0.0)),
+        };
+        let (x, y) = ((0.45, 0.6), (0.2, 0.4));
+        let read = rate_on(&psi, &presented(&surface, x, y), Axis::U, x, y);
+        assert!(
+            read.is_certified() && read.lo() <= 0.0 && read.hi() >= 1.0,
+            "the rate across the crease holds both pieces' slopes, 0 and 1: {read:?}"
+        );
+    }
+
+    /// **Two disjoint enclosures meet in nothing decided.** Two certified
+    /// enclosures of one value share it, so disjoint ones are a defect;
+    /// their overlap is not-a-number, which certifies nothing, and
+    /// neither enclosure is taken. Where either does not certify, the
+    /// first is kept; where both overlap, the overlap. Red if the disjoint
+    /// branch returns either side, or an empty interval read as certified.
+    #[test]
+    fn two_disjoint_enclosures_meet_in_nothing_decided() {
+        use super::shared_part;
+        let iv = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
+        let disjoint = shared_part(iv(0.0, 1.0), iv(2.0, 3.0));
+        assert!(!disjoint.is_certified(), "disjoint: {disjoint:?}");
+        let shared = shared_part(iv(0.0, 2.0), iv(1.0, 3.0));
+        assert!(
+            shared.is_certified() && shared.lo() == 1.0 && shared.hi() == 2.0,
+            "overlapping: {shared:?}"
+        );
+        let kept = shared_part(iv(0.0, 1.0), iv(f64::NAN, f64::NAN));
+        assert!(
+            kept.lo() == 0.0 && kept.hi() == 1.0,
+            "uncertified second: {kept:?}"
+        );
+    }
+
+    /// **`meet` fails loud on disjoint enclosures** in a debug build.
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "two enclosures of one value are disjoint")]
+    fn meet_asserts_on_disjoint_enclosures() {
+        let iv = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
+        let _ = super::meet(iv(0.0, 1.0), iv(2.0, 3.0));
+    }
 }
 
 /// `ψ∘Φ` over a side `x × y` of the presentation. On an analytic chart
@@ -15367,11 +15817,10 @@ fn sign_on(
         )
     };
     let (_, _, fxy) = p.jet();
-    let image = p.whole();
     let grad_norm = psi.gradient_norm();
     let departs = |s: Side| {
-        let f = p.leaving(s);
-        departing(psi.rate(image, f) / (grad_norm * f.norm()))
+        let rate = rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into());
+        departing(rate / (grad_norm * p.leaving(s).norm()))
     };
     match &p.zero {
         Zero::None => interval_sign_as(
@@ -29551,7 +30000,9 @@ mod presentation_rows {
         }
     }
 
-    fn both_arcs() -> Local {
+    /// Both arcs of a two-arc fixture and the vertex between them in reach
+    /// (the cylinder's and the cone's [`seam_boundary`] among them).
+    pub(super) fn both_arcs() -> Local {
         Local {
             edges: vec![0, 1],
             vertices: vec![vertex(1)],
@@ -30689,7 +31140,7 @@ mod presentation_rows {
     /// meeting at `(1, ½)` at a straight angle, an inflection, on no conic
     /// carrier ([`harmonic_rim`]'s stand-in line), are `Structural` at the
     /// vertex, not `Local`: the cylinder's run asks both carriers conic
-    /// ([`cylinder_run`]), and the chart, periodic, reads no other; and on a
+    /// ([`ruled_run`]), and the chart, periodic, reads no other; and on a
     /// plane, an arc of the shared circle lying back over the shared
     /// upper half is `Structural` too. Each guard types what the run would
     /// refuse at every depth; red if either is left to split.
@@ -44950,41 +45401,58 @@ mod presentation_rows {
             )
             .expect("the section")
         };
-        let rim = |key, ends: [u64; 2], (carrier, span): (Curve3<Interval>, (f64, f64)), h| Rim {
+        let row = |h| ChartCurve::harmonic_for_tests(h);
+        seam_boundary(
+            plus,
+            [
+                (
+                    (ellipse(major, 1.25, 1.0), (0.0, PI)),
+                    row(harmonic([0.0, 0.0], 1.0, (0.75, 0.0, 0.0))),
+                ),
+                (
+                    other.unwrap_or((ellipse(y, 1.0, 1.25), (FRAC_PI_2, PI + FRAC_PI_2))),
+                    row(harmonic([FRAC_PI_2, 0.0], 1.0, (0.0, -0.75, 0.0))),
+                ),
+            ],
+            [on_cyl(0.0, 0.75), on_cyl(PI, -0.75)],
+        )
+    }
+
+    /// One arc of a [`seam_boundary`]: its carrier and span, and its row.
+    pub(super) type SeamArc = ((Curve3<Interval>, (f64, f64)), ChartCurve);
+
+    /// **A section's two arcs meeting at vertex 1, as a cut across a
+    /// ruled wall's seam stores them**, the boundary the cylinder's and
+    /// the cone's seam rows share: edge 0 (key 10) from vertex 1 to vertex
+    /// 2, edge 1 (key 11) back, each on its `(carrier, span)` with its row,
+    /// vertex 1 and vertex 2 at the points given. `plus`: each edge's use
+    /// runs with its parameter.
+    pub(super) fn seam_boundary(
+        plus: bool,
+        edges: [SeamArc; 2],
+        [one, two]: [Point3<Interval>; 2],
+    ) -> Boundary {
+        let rim = |(key, ends): (u64, (u64, u64)), ((carrier, span), row): SeamArc| Rim {
             stated: None,
             key: edge(key),
             arc: Some((carrier, (iv0(span.0), iv0(span.1)))),
-            ends: ends.map(vertex),
+            ends: [vertex(ends.0), vertex(ends.1)],
             uses: vec![Use {
                 plus,
                 image: None,
                 iso: None,
-                curve: Some(ChartCurve::harmonic_for_tests(h)),
+                curve: Some(row),
             }],
         };
-        let first = rim(
-            10,
-            [1, 2],
-            (ellipse(major, 1.25, 1.0), (0.0, PI)),
-            harmonic([0.0, 0.0], 1.0, (0.75, 0.0, 0.0)),
-        );
-        let second = rim(
-            11,
-            [2, 1],
-            other.unwrap_or((ellipse(y, 1.0, 1.25), (FRAC_PI_2, PI + FRAC_PI_2))),
-            harmonic([FRAC_PI_2, 0.0], 1.0, (0.0, -0.75, 0.0)),
-        );
+        let [first, second] = edges;
         Boundary {
             closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
             sense: true,
-            edges: vec![first, second],
-            vertices: BTreeMap::from([
-                (vertex(1), on_cyl(0.0, 0.75)),
-                (vertex(2), on_cyl(PI, -0.75)),
-            ]),
+            edges: vec![rim((10, (1, 2)), first), rim((11, (2, 1)), second)],
+            vertices: BTreeMap::from([(vertex(1), one), (vertex(2), two)]),
             extent: None,
             outer: None,
             facts: None,
@@ -44993,28 +45461,62 @@ mod presentation_rows {
         .with_vertex_runs(&[vertex(1)])
     }
 
-    /// [`seam_section`]'s face in the cell about vertex 1, both arcs and
-    /// the vertex in reach.
-    fn about_the_seam<'a>(
+    /// [`seam_boundary`]'s face in the cell `u × v`, both arcs and vertex
+    /// 1 in reach as `local` holds them.
+    pub(super) fn about_the_seam<'a>(
         s: &'a Surface<Interval>,
         b: &'a Boundary,
         local: &'a Local,
         n: u64,
+        (u, v): ((f64, f64), (f64, f64)),
     ) -> Piece<'a> {
         Piece {
             face: face(n),
             surface: s,
             whole: false,
             boundary: b,
-            u: (-0.02, 0.02),
-            v: (0.73, 0.77),
+            u,
+            v,
             local,
             ball: Ball::holding(origin(), origin()),
         }
     }
 
-    /// [`seam_section`]'s corner at vertex 1, both arcs shared.
-    fn seam_corner(s: &Surface<Interval>, b: &Boundary) -> Option<Reading> {
+    /// The cylinder's cell about [`seam_section`]'s vertex 1, `(0, ¾)`.
+    const ABOUT_THE_SEAM: ((f64, f64), (f64, f64)) = ((-0.02, 0.02), (0.73, 0.77));
+
+    /// What [`present_chart`] of a [`seam_boundary`] cell came to: the
+    /// side of the rectangle its curve bounds, the curve's `run` edge and
+    /// `past`, and the rectangle `x × y` it is presented on.
+    #[derive(Debug, PartialEq)]
+    pub(super) struct SeamRead {
+        pub(super) side: Side,
+        pub(super) run: Option<EdgeKey>,
+        pub(super) past: Option<VertexKey>,
+        pub(super) x: (f64, f64),
+        pub(super) y: (f64, f64),
+    }
+
+    /// [`SeamRead`] of `piece`, or why it is none.
+    pub(super) fn seam_read(piece: &Piece<'_>) -> Result<SeamRead, String> {
+        match present_chart(piece, &[0, 1], &[vertex(1)], band()) {
+            Ok(Presentation::Of(p)) => match &p.zero {
+                Zero::Curve(side, c) => Ok(SeamRead {
+                    side: *side,
+                    run: c.run.map(|r| r.edge),
+                    past: c.past,
+                    x: p.x,
+                    y: p.y,
+                }),
+                z => Err(format!("zero {z:?}")),
+            },
+            Ok(_) => Err("not one piece".into()),
+            Err(e) => Err(format!("{e:?}")),
+        }
+    }
+
+    /// [`seam_boundary`]'s corner at vertex 1, both arcs shared.
+    pub(super) fn seam_corner(s: &Surface<Interval>, b: &Boundary) -> Option<Reading> {
         let c = Corner {
             vertex: vertex(1),
             read: 0,
@@ -45026,7 +45528,7 @@ mod presentation_rows {
     }
 
     /// **Two shared arcs of a cylinder's section are read as one run
-    /// through the seam** ([`cylinder_run`], [`curve_onward`]): about
+    /// through the seam** ([`ruled_run`], [`curve_onward`]): about
     /// vertex 1 the face on either side of [`seam_section`] is presented,
     /// its zero the first arc run on along the second, lifted by the turn
     /// that puts its end at `u = 2π` on the vertex at `u = 0`, wholly on
@@ -45043,7 +45545,7 @@ mod presentation_rows {
                 "plus {plus}: the corner reads as one run"
             );
             let got = present_chart(
-                &about_the_seam(&s, &b, &local, 1),
+                &about_the_seam(&s, &b, &local, 1, ABOUT_THE_SEAM),
                 &[0, 1],
                 &[vertex(1)],
                 band(),
@@ -45064,7 +45566,7 @@ mod presentation_rows {
     }
 
     /// **A cylinder's run of two shared arcs is read only off two conics,
-    /// the other under a turn** ([`cylinder_run`]): what [`apart`] rests
+    /// the other under a turn** ([`ruled_run`]): what [`apart`] rests
     /// on, that the other arc's runs reach less than a turn of `u`. The
     /// second arc of [`seam_section`] stated over a turn and a half of its
     /// parameter, ending where it did, is read by nothing: red if
@@ -45095,7 +45597,7 @@ mod presentation_rows {
         ] {
             assert!(seam_corner(&s, b).is_none(), "{what}: no reading");
             let got = present_chart(
-                &about_the_seam(&s, b, &local, 1),
+                &about_the_seam(&s, b, &local, 1, ABOUT_THE_SEAM),
                 &[0, 1],
                 &[vertex(1)],
                 band(),
@@ -45104,8 +45606,8 @@ mod presentation_rows {
         }
     }
 
-    /// **Two shared conic arcs are read as one run on a cylinder's
-    /// periodic chart only** ([`cylinder_run`]): on [`unit_sphere`], whose
+    /// **Two shared conic arcs are read as one run on a cylinder's or a
+    /// cone's periodic chart only** ([`ruled_run`]): on [`unit_sphere`], whose
     /// azimuth is periodic and whose chart collapses at its poles, the
     /// circle `x = ⅗` and the great circle through `(⅗, 0, ⅘)` square to
     /// `(⅘, 0, −⅗)`, tangent there, an arc of each leaving it on opposite
@@ -45230,7 +45732,7 @@ mod presentation_rows {
                     "plus {plus}, {c}: the cusp is a corner the lean does not decide"
                 );
                 let got = present_chart(
-                    &about_the_seam(&s, &b, &local, 1),
+                    &about_the_seam(&s, &b, &local, 1, ABOUT_THE_SEAM),
                     &[0, 1],
                     &[vertex(1)],
                     band(),
@@ -45245,7 +45747,7 @@ mod presentation_rows {
     }
 
     /// **A partner sharing a cylinder's two shared arcs is parted by their
-    /// run only from the other side** ([`cylinder_run`], [`certify_pair`]):
+    /// run only from the other side** ([`ruled_run`], [`certify_pair`]):
     /// [`seam_section`]'s face about the seam vertex, against a partner on
     /// the same two arcs in a cell shifted off it, each presented as the
     /// run through the vertex, wholly on the shared cell. The partner on
@@ -45253,7 +45755,7 @@ mod presentation_rows {
     /// certified at the corner. The partner on the same side overlaps the
     /// face and is not certified. Red if the cylinder's corner is not read
     /// as the run (each presentation is asserted first): the one negative
-    /// here that reaches [`cylinder_run`] and is not a face against its own
+    /// here that reaches [`ruled_run`] and is not a face against its own
     /// copy.
     #[test]
     fn a_partner_on_a_cylinders_two_shared_arcs_is_parted_only_from_the_other_side() {
@@ -45263,11 +45765,7 @@ mod presentation_rows {
             local: &'a Local,
             n: u64,
         ) -> Piece<'a> {
-            Piece {
-                u: (-0.01, 0.03),
-                v: (0.72, 0.76),
-                ..about_the_seam(s, b, local, n)
-            }
+            about_the_seam(s, b, local, n, ((-0.01, 0.03), (0.72, 0.76)))
         }
         let s = cylinder();
         let local = both_arcs();
@@ -45282,7 +45780,7 @@ mod presentation_rows {
                 seam_section(plus, None),
                 seam_section(!plus, None),
             );
-            let a = about_the_seam(&s, &face, &local, 1);
+            let a = about_the_seam(&s, &face, &local, 1, ABOUT_THE_SEAM);
             let (same, other) = (
                 shifted(&s, &same, &local, 2),
                 shifted(&s, &other, &local, 2),
@@ -45292,14 +45790,17 @@ mod presentation_rows {
                 (&same, "same side"),
                 (&other, "other side"),
             ] {
-                let got = present_chart(piece, &[0, 1], &[vertex(1)], band());
                 assert!(
-                    matches!(&got, Ok(Presentation::Of(p)) if matches!(
-                        &p.zero,
-                        Zero::Curve(_, c) if c.run.is_some() && c.past.is_none()
-                    )),
+                    matches!(
+                        seam_read(piece),
+                        Ok(SeamRead {
+                            run: Some(_),
+                            past: None,
+                            ..
+                        })
+                    ),
                     "plus {plus}, {what}: presented as the run: {:?}",
-                    read(got)
+                    seam_read(piece)
                 );
             }
             let got = certify_pair(&a, &other, &near, band());
@@ -50010,6 +50511,9 @@ mod margin_reach_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod focal_rows {
+    use super::presentation_rows::{
+        SeamRead, about_the_seam, both_arcs, seam_boundary, seam_corner, seam_read,
+    };
     use super::*;
     use geom_brep::{FocalImage, Pcurve};
 
@@ -50930,7 +51434,7 @@ mod focal_rows {
     /// presented. Red, presented, with the guard off: the fixture has no
     /// apex vertex for [`only`] to refuse.
     #[test]
-    fn a_cone_rectangle_holding_its_apex_is_read_by_no_curved_reading() {
+    fn a_cone_rectangle_holding_its_apex_is_read_by_no_line_corner() {
         let (b, (cu, cv)) = ruling_corner(0.0, 2.0);
         let u = (cu - 0.01, cu + 0.03);
         assert_eq!(
@@ -51157,17 +51661,16 @@ mod focal_rows {
         );
     }
 
-    /// **A focal image is presented as a curve on no chart.** It has no
-    /// form [`present_curved`] reads, on a torus (a Villarceau circle) or
-    /// on a cone, and its edge is no curve a corner is read by: at the
-    /// ruling's corner with the ARC shared the cell is `Structural`, a
-    /// refusal, where with the ruling shared it is presented by the line.
-    /// A reading of the arc as a curve certifies, so it lands only with a
-    /// body whose verdict rests on it and one it must not certify
-    /// (`work/embedcone/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`).
-    /// Red if a focal form opens on either chart.
+    /// **A focal image is presented as a curve on a cone, and on no other
+    /// chart** ([`Form::of`]): on a torus (a Villarceau circle) it has no
+    /// form and its edge is no curve a corner reads; on a cone it is read
+    /// by its enclosures alone ([`Form::Row`]), and at the ruling's corner
+    /// with the ARC shared the cell is presented by the arc, the face on
+    /// its lower side in `v` (`YLo`), where with the ruling shared it is
+    /// presented by the line. Red if the focal form opens on a torus, or
+    /// closes on a cone.
     #[test]
-    fn a_focal_image_is_presented_as_a_curve_on_no_chart() {
+    fn a_focal_image_is_presented_as_a_curve_on_a_cone_alone() {
         let torus = Surface::Torus {
             frame: geom::Frame::new(
                 origin(),
@@ -51186,21 +51689,257 @@ mod focal_rows {
             Form::of(&torus, curve.clone()).is_none(),
             "no form on a torus"
         );
-        assert!(Form::of(&cone(), curve).is_none(), "no form on a cone");
+        assert!(
+            matches!(Form::of(&cone(), curve), Some(Form::Row(_))),
+            "read by its enclosures on a cone"
+        );
         let rim = section_rim(11, [1, 3], &image, (0.0, 1.0));
         assert!(is_curved(&torus, &rim) && !reads_curve(&torus, &rim, band()));
-        assert!(is_curved(&cone(), &rim) && !reads_curve(&cone(), &rim, band()));
+        assert!(is_curved(&cone(), &rim) && reads_curve(&cone(), &rim, band()));
         let (b, (cu, cv)) = ruling_corner(0.0, 2.0);
         let cell = ((cu - 0.01, cu + 0.03), (cv - 0.02, cv + 0.03));
         assert_eq!(
             on_wall(&b, &[1], true, cell.0, cell.1),
-            Read::Structural,
-            "the corner, the arc shared, is read by none"
+            Read::Of(Zeroed::Curve(Side::YLo), true),
+            "the corner, the arc shared, is read by the arc, the face below it in `v`"
         );
         assert_eq!(
             on_wall(&b, &[0], true, cell.0, cell.1),
             Read::Of(Zeroed::Line(Side::XLo), true),
             "the corner, the ruling shared, is read by the line"
+        );
+    }
+
+    /// **The section of [`cone`] by [`section`]'s plane as two arcs
+    /// meeting on the ruling `u = 0`** (vertex 1, the section's vertex
+    /// nearer the apex), as a cut across a wall's seam stores them
+    /// ([`seam_boundary`]): edge 0 (key 10) over the parameter `(0, π)`,
+    /// the azimuth `0` to `π`, on the ellipse whose `u_ref` points from its
+    /// centre to vertex 1; edge 1 (key 11) the rest, from the far vertex
+    /// (vertex 2) back to vertex 1 at the azimuth `2π`, stated a quarter
+    /// turn on (`u_ref` along `y`, the semi-axes exchanged), so the two are
+    /// not read as one conic, over `s ∈ (π/2, 3π/2)`, its row's anomaly
+    /// `s + π/2` (its slant `v0 + va·cos(s + π/2)`, a sine term on `s`).
+    /// Each image is the section's focal row. `other` replaces edge 1's
+    /// carrier and span where given.
+    fn seam_section(plus: bool, other: Option<(Curve3<Interval>, (f64, f64))>) -> Boundary {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let image = section(0.0, true);
+        let at = |t: f64| {
+            let (u, v) = stored(&image, t);
+            let p = on_cone(u, v);
+            [p.x.lo(), p.y.lo(), p.z.lo()]
+        };
+        let (near, far, side) = (at(0.0), at(PI), at(FRAC_PI_2));
+        let centre: [f64; 3] = core::array::from_fn(|i| 0.5 * (near[i] + far[i]));
+        let length = |p: [f64; 3]| {
+            let d: [f64; 3] = core::array::from_fn(|i| p[i] - centre[i]);
+            d.iter().map(|x| x * x).sum::<f64>().sqrt()
+        };
+        let (a, b) = (length(near), length(side));
+        let (sin, cos) = 0.3f64.sin_cos();
+        let v = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let ellipse = |u_ref, su: f64, sv: f64| {
+            Curve3::ellipse(
+                Point3::new(iv0(centre[0]), iv0(centre[1]), iv0(centre[2])),
+                v(sin, 0.0, cos),
+                geom_core::Size::fixture(iv0(su)),
+                geom_core::Size::fixture(iv0(sv)),
+                u_ref,
+            )
+            .expect("the section")
+        };
+        let second = FocalImage {
+            t0: -FRAC_PI_2,
+            va: 0.0,
+            vb: -image.va,
+            ..image
+        };
+        let (nu, nv) = stored(&image, 0.0);
+        let (fu, fv) = stored(&image, PI);
+        seam_boundary(
+            plus,
+            [
+                ((ellipse(v(cos, 0.0, -sin), a, b), (0.0, PI)), focal(&image)),
+                (
+                    other.unwrap_or((ellipse(v(0.0, 1.0, 0.0), b, a), (FRAC_PI_2, PI + FRAC_PI_2))),
+                    focal(&second),
+                ),
+            ],
+            [on_cone(nu, nv), on_cone(fu, fv)],
+        )
+    }
+
+    /// The cell `u × (NEAR + v)` about [`seam_section`]'s vertex 1, at
+    /// `(0, NEAR)`.
+    fn near((u, v): ((f64, f64), (f64, f64))) -> ((f64, f64), (f64, f64)) {
+        let near = stored(&section(0.0, true), 0.0).1;
+        (u, (near + v.0, near + v.1))
+    }
+
+    const ABOUT: ((f64, f64), (f64, f64)) = ((-0.02, 0.02), (-0.02, 0.02));
+
+    /// **Two shared arcs of a cone's section are read as one run through
+    /// the seam** ([`ruled_run`], [`curve_onward`]): about vertex 1 the
+    /// face on either side of [`seam_section`] is presented, its zero the
+    /// first arc run on along the second, lifted by the turn that puts its
+    /// end at `u = 2π` on the vertex at `u = 0`, wholly on the shared cell
+    /// (no `past`), the face on the arc's side the use's sense names, on
+    /// the cell itself. Red if a cone's corner of two shared arcs is read
+    /// by no run (`Structural`), or a focal arc as no curve, or its
+    /// presentation's side or rectangle moves.
+    #[test]
+    fn two_shared_arcs_of_a_cones_section_are_one_run_through_the_seam() {
+        let s = cone();
+        let local = both_arcs();
+        let mut got = Vec::new();
+        for plus in [true, false] {
+            let b = seam_section(plus, None);
+            assert!(
+                matches!(seam_corner(&s, &b), Some(Reading::Curve)),
+                "plus {plus}: the corner reads as one run"
+            );
+            got.push((
+                plus,
+                seam_read(&about_the_seam(&s, &b, &local, 1, near(ABOUT))),
+            ));
+        }
+        let (u, v) = near(ABOUT);
+        let want = |side| SeamRead {
+            side,
+            run: Some(edge(11)),
+            past: None,
+            x: u,
+            y: v,
+        };
+        assert_eq!(
+            got,
+            [(true, Ok(want(Side::YLo))), (false, Ok(want(Side::YHi)))],
+            "read from the first arc, run on along the second, on the shared cell"
+        );
+    }
+
+    /// **A cone's run of two shared arcs is read only off two conics, the
+    /// other under a turn** ([`ruled_run`]), the cylinder's row
+    /// (`presentation_rows`'
+    /// `a_cylinders_run_of_two_shared_arcs_is_read_off_two_conics_under_a_turn_only`)
+    /// on [`cone`]: the second arc of [`seam_section`] stated over a turn
+    /// and a half of its parameter, ending where it did, is read by
+    /// nothing, red if [`under_a_turn`] is dropped; the same arc on a
+    /// carrier that is no conic, its image the same focal row, is read by
+    /// nothing, and so is the first arc on one: red if either arc's conic
+    /// carrier is not asked. Each is typed unread at any depth.
+    #[test]
+    fn a_cones_run_of_two_shared_arcs_is_read_off_two_conics_under_a_turn_only() {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let s = cone();
+        let local = both_arcs();
+        let section = seam_section(true, None);
+        let (carrier, _) = section.edges[1].arc.clone().expect("an arc");
+        let wound = seam_section(true, Some((carrier, (FRAC_PI_2 - TURN, PI + FRAC_PI_2))));
+        let line = Curve3::line(
+            Point3::new(iv0(10.0), iv0(10.0), iv0(10.0)),
+            geom_core::UnitVec3::exact_x(),
+        );
+        let straight = seam_section(true, Some((line.clone(), (FRAC_PI_2, PI + FRAC_PI_2))));
+        let mut first = seam_section(true, None);
+        first.edges[0].arc = Some((line, (iv0(0.0), iv0(PI))));
+        for (b, what) in [
+            (&wound, "the other arc over a turn and a half"),
+            (&straight, "the other arc on no conic"),
+            (&first, "the read arc on no conic"),
+        ] {
+            assert!(seam_corner(&s, b).is_none(), "{what}: no reading");
+            assert!(
+                matches!(
+                    present_chart(
+                        &about_the_seam(&s, b, &local, 1, near(ABOUT)),
+                        &[0, 1],
+                        &[vertex(1)],
+                        band()
+                    ),
+                    Err(Unpresented::Structural(_))
+                ),
+                "{what}: unread at any depth"
+            );
+        }
+    }
+
+    /// **A partner sharing a cone's two shared section arcs is parted by
+    /// their run only from the other side** ([`ruled_run`],
+    /// [`certify_pair`]): [`seam_section`]'s face about the seam vertex,
+    /// against a partner on the same two arcs in a cell shifted off it,
+    /// each presented as the run through the vertex, wholly on the shared
+    /// cell, on the side and the rectangle pinned. The partner on the
+    /// run's other side, the cone continued across the section, is
+    /// certified at the corner; the partner on the same side overlaps the
+    /// face and is not certified. Each presentation is asserted first, so
+    /// the row reaches the cone's run: the negative at the arm itself, as
+    /// two faces that meet transversally along both arcs cannot cross
+    /// there.
+    #[test]
+    fn a_partner_on_a_cones_two_shared_arcs_is_parted_only_from_the_other_side() {
+        let s = cone();
+        let local = both_arcs();
+        let near_set = Near {
+            edges: vec![(0, 0), (1, 1)],
+            vertices: vec![vertex(1)],
+        };
+        let shift = near(((-0.01, 0.03), (-0.03, 0.01)));
+        let mut got = Vec::new();
+        for plus in [true, false] {
+            let (face, same, other) = (
+                seam_section(plus, None),
+                seam_section(plus, None),
+                seam_section(!plus, None),
+            );
+            let a = about_the_seam(&s, &face, &local, 1, near(ABOUT));
+            let (same, other) = (
+                about_the_seam(&s, &same, &local, 2, shift),
+                about_the_seam(&s, &other, &local, 2, shift),
+            );
+            for (piece, what) in [
+                (&a, "the face"),
+                (&same, "same side"),
+                (&other, "other side"),
+            ] {
+                let read = seam_read(piece);
+                assert!(
+                    matches!(
+                        read,
+                        Ok(SeamRead {
+                            run: Some(_),
+                            past: None,
+                            ..
+                        })
+                    ),
+                    "plus {plus}, {what}: presented as the run: {read:?}"
+                );
+                got.push((plus, what, read.map(|r| (r.side, r.x, r.y))));
+            }
+            let got = certify_pair(&a, &other, &near_set, band());
+            assert!(
+                matches!(got, Outcome::Certified { corner: true }),
+                "plus {plus}: the other side is parted at the corner: {got:?}"
+            );
+            let got = certify_pair(&a, &same, &near_set, band());
+            assert!(
+                !matches!(got, Outcome::Certified { .. }),
+                "plus {plus}: the same side overlaps: {got:?}"
+            );
+        }
+        let (a, b) = (near(ABOUT), shift);
+        assert_eq!(
+            got,
+            [
+                (true, "the face", Ok((Side::YLo, a.0, a.1))),
+                (true, "same side", Ok((Side::YLo, b.0, b.1))),
+                (true, "other side", Ok((Side::YHi, b.0, b.1))),
+                (false, "the face", Ok((Side::YHi, a.0, a.1))),
+                (false, "same side", Ok((Side::YHi, b.0, b.1))),
+                (false, "other side", Ok((Side::YLo, b.0, b.1))),
+            ],
+            "each presented as the run, on its side, on its cell"
         );
     }
 }

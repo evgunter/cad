@@ -2632,23 +2632,14 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     let out = (verb.build)(edges, size)
         .run(&body, tol)
         .map_err(|refusal| match refusal {
-            // The kernel names its edge by key; the reader is told its
-            // name in the operand's table, or that it has none.
+            // The kernel names its entities by key; the reader is told
+            // each one's name in the operand's table, or that it has none.
             verbs::VerbError::Blend(sweep::blend::BlendRefusal { verb, error })
                 if !matches!(error, sweep::blend::BlendError::Carry { .. }) =>
             {
-                let site = super::site::read(
-                    error
-                        .edge()
-                        .map(|e| topo::SiteEntry {
-                            side: (),
-                            key: topo::EntityId::Edge(e),
-                            point: None,
-                        })
-                        .into_iter()
-                        .collect(),
-                    |()| super::site::Side::of_input(target_read, 0, &target_table, &body),
-                );
+                let site = super::site::read(error.site(), |()| {
+                    super::site::Side::of_input(target_read, 0, &target_table, &body)
+                });
                 NodeErrorKind::Blend {
                     verb,
                     error,

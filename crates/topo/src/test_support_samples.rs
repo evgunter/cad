@@ -1751,6 +1751,29 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         ));
     }
 
+    // A crease in a spline's knots: each chart axis, and a carrier.
+    for axis in [geom_brep::ChartAxis::U, geom_brep::ChartAxis::V] {
+        s.push((
+            label("CreasedSurface", &axis),
+            ValidationError::CreasedSurface {
+                face,
+                axis,
+                knot: 0.5,
+                multiplicity: 2,
+                degree: 2,
+            },
+        ));
+    }
+    s.push((
+        "CreasedCurve".into(),
+        ValidationError::CreasedCurve {
+            edge,
+            knot: 0.5,
+            multiplicity: 1,
+            degree: 1,
+        },
+    ));
+
     // Tier 3 arms that render something nested: one sample per variant.
     for error in band_errors() {
         s.push((label("Band", &error), ValidationError::Band { error }));
