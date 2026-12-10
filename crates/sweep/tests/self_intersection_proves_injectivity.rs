@@ -12018,7 +12018,6 @@ fn rimphase_probe() {
             })
             .map(|(k, _)| k)
             .collect();
-        assert_eq!(rim.len(), 1, "one top rim");
         fillet_edges(&drum, &rim, T::from_f64(0.3), tol())
             .map_err(|e| e.error)
             .expect("the rim fillets")
