@@ -4730,7 +4730,15 @@ fn present_chart_in<'a>(
     }
     for &ei in &piece.local.edges {
         let Some(e) = b.edges.get(ei) else {
-            return Err(Unpresented::Local);
+            {
+                tmp::push(|| {
+                    format!(
+                        "LOCAL site=edge_missing face={:?} u{:?} v{:?}",
+                        piece.face, piece.u, piece.v
+                    )
+                });
+                return Err(Unpresented::Local);
+            };
         };
         if e.arc.is_none() {
             continue;
@@ -4763,7 +4771,15 @@ fn present_chart_in<'a>(
                     }
                     // Every read below, and the merge's folds, see only a
                     // certified line.
-                    Err(Unplaced::Uncertified) => return Err(Unpresented::Local),
+                    Err(Unplaced::Uncertified) => {
+                        tmp::push(|| {
+                            format!(
+                                "LOCAL site=placed_uncertified face={:?} u{:?} v{:?}",
+                                piece.face, piece.u, piece.v
+                            )
+                        });
+                        return Err(Unpresented::Local);
+                    }
                 };
             let side = Side::of(iso.held, sigma > 0.0);
             // A cell past the line on its face side by no more than
@@ -4791,7 +4807,15 @@ fn present_chart_in<'a>(
         let along = held.other();
         let same = same_side(side, beside.iter().map(|&(s, _, e, _)| (s, e)));
         let Some(ranges) = line_ranges(b, lines, &same, held, Some(ei)) else {
-            return Err(Unpresented::Local);
+            {
+                tmp::push(|| {
+                    format!(
+                        "LOCAL site=line_ranges face={:?} u{:?} v{:?}",
+                        piece.face, piece.u, piece.v
+                    )
+                });
+                return Err(Unpresented::Local);
+            };
         };
         if !meets(along.of((x, y)), &ranges, lines.periodic[along.index()]) {
             continue;
@@ -4805,7 +4829,15 @@ fn present_chart_in<'a>(
         return if vacuous(b, piece.surface, (x, y), &outside, &beside, posed) {
             Ok(Presentation::Vacuous)
         } else {
-            Err(Unpresented::Local)
+            {
+                tmp::push(|| {
+                    format!(
+                        "LOCAL site=not_vacuous face={:?} u{:?} v{:?}",
+                        piece.face, piece.u, piece.v
+                    )
+                });
+                Err(Unpresented::Local)
+            }
         };
     }
     // Lines on one side are one line where they hold one common value,
@@ -4828,7 +4860,15 @@ fn present_chart_in<'a>(
             let joints = joints(b, lines, &edges, side.axis());
             let run = run_through(&joints, first.edges[0]);
             if !edges.iter().all(|e| run.contains(e)) {
-                return Err(Unpresented::Local);
+                {
+                    tmp::push(|| {
+                        format!(
+                            "LOCAL site=merge_not_one_run face={:?} u{:?} v{:?}",
+                            piece.face, piece.u, piece.v
+                        )
+                    });
+                    return Err(Unpresented::Local);
+                };
             }
         }
         let hull = Interval::from_bounds(
@@ -4909,7 +4949,15 @@ fn present_chart_in<'a>(
                     m.collapsed = Some(v);
                     m.ends_here = ends_on_collapse(piece.surface, b, v, point, band);
                 }
-                Some(_) => return Err(Unpresented::Local),
+                Some(_) => {
+                    tmp::push(|| {
+                        format!(
+                            "LOCAL site=collapse_disagree face={:?} u{:?} v{:?}",
+                            piece.face, piece.u, piece.v
+                        )
+                    });
+                    return Err(Unpresented::Local);
+                }
                 None => merged.push(Clip {
                     collapsed: Some(v),
                     ends_here: ends_on_collapse(piece.surface, b, v, point, band),
@@ -4928,13 +4976,29 @@ fn present_chart_in<'a>(
     // `a_filleted_drum_certifies_across_its_fillet` pins.
     let no_width = |(lo, hi): (f64, f64)| hi - lo <= few_ulps(lo).max(few_ulps(hi));
     if !piece.whole && (no_width(x) || no_width(y)) {
-        return Err(Unpresented::Local);
+        {
+            tmp::push(|| {
+                format!(
+                    "LOCAL site=no_width face={:?} u{:?} v{:?}",
+                    piece.face, piece.u, piece.v
+                )
+            });
+            return Err(Unpresented::Local);
+        };
     }
     // Every clip's side must be the edges' own, run on past its corners,
     // and every corner convex ([`sides_are_the_faces`]).
     if !piece.whole {
         let Some(open) = sides_are_the_faces(b, lines, &merged, (x, y), cell) else {
-            return Err(Unpresented::Local);
+            {
+                tmp::push(|| {
+                    format!(
+                        "LOCAL site=sides_are_the_faces face={:?} u{:?} v{:?}",
+                        piece.face, piece.u, piece.v
+                    )
+                });
+                return Err(Unpresented::Local);
+            };
         };
         for (c, open) in merged.iter_mut().zip(open) {
             c.open = open;
