@@ -21,9 +21,9 @@ form of its own) survives the whole geom-core suite, run 48643027883 (the
 only reds are my probes). Mutant 6 (every reading opaque, run 48642003485)
 is seen only through `sin_of_a_twelfth`, by four rule-H rows.
 `difference_dot`, the belly and the quartic are guarded only by
-editor-core's symbolic columns. The row that is missing:
-`r1_a_reading_is_its_plain_formula_to_the_algebra` in
-`sym/r1_probe.rs` here (green at head, red under 6 and 12). `sure`.
+editor-core's symbolic columns. The missing row is
+`r1_a_reading_is_its_plain_formula_to_the_algebra` in `sym/r1_probe.rs`
+here (green at head, red under 6 and 12). `sure`.
 
 **m2. A registration made on a reading no longer reaches its plain
 formula (claim 3).** `sym.rs:5335` with `scalar.rs:350`. DEMONSTRATED
@@ -81,10 +81,9 @@ catches a swap (mutants 4, 8), so it is guarded, not sealed. `sure`.
 - **n3. EX2 calls a literal and π inputs; the code numbers them through
   `number`** (`scalar.rs:116`), and EX2 names two exceptions where the
   code has `lifted` and the hull too (both disclosed in the item). `sure`.
-- **n4. Cost on the plane-offset path, not measured**: three `Vec`s and
-  five interns per `difference_dot` (`sym.rs:5562`, `scalar.rs:350`);
-  `sin_of_a_twelfth` computes a `sin_cos` at `T` it discards
-  (`sym.rs:5630`). `unsure` it matters.
+- **n4. Cost, not measured**: three `Vec`s and five interns per
+  `difference_dot` (`sym.rs:5562`, `scalar.rs:350`); `sin_of_a_twelfth`
+  computes a `sin_cos` at `T` it discards (`sym.rs:5630`). `unsure`.
 - **n5. The quotient's rule-H settlement has no row (claim 4).**
   `sym.rs:3864` (`SymOp::Quotient => i == 1`). DEMONSTRATED as a surviving
   mutant: mutant 11 (denominator not settled) passes the whole geom-core
@@ -198,5 +197,5 @@ branch (`sym/r1_probe.rs`, `scalar.rs`, `sym.rs`), not for merge.
 - Probe refs beside the review branch (probe.yml cancels a run when its
   ref is dispatched again): `sym/valuation-review-r1-g`, `-e6`, `-e12`,
   `-s9`, `-m3`, `-m6`, `-m11`, `-m12`. I force-pushed `-m3` and `-m11`
-  once to a newer probe commit, which the repo's rule forbids even on a
-  scratch ref. No method relaxation received.
+  once, which the repo's rule forbids even on a scratch ref.
+- No method relaxation received. Branch head: the commit carrying this file.
