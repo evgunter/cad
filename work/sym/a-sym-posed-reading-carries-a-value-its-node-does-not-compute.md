@@ -242,3 +242,64 @@ defaults:
 Ev is not yet sure about `Sym` carrying an id into a session-held DAG.
 That doubt is filed as a ruling, not resolved here:
 `work/sym/should-a-sym-carry-an-id-into-a-session-dag.md`.
+
+## Implemented (sym/valuation, 2026-12-10)
+
+**The module.** `Sym<T>` lives in `crates/geom-core/src/sym/scalar.rs`
+with its two fields private to that module, so no other code in the tier
+(`sym.rs` and its siblings included) can write a pair. Its surface:
+
+- readers: `value`, `node` (pub);
+- inputs: `opaque`, `param` (pub; `param_over` in `sym.rs` calls
+  `param`), `free` (the free variable);
+- the one valuation: `number(op, payload, operands)` (and the private
+  `pair` entry, `sin_cos` and the quartic's `Δ`/`D`), called by every
+  door below and by `point::evaluate`, which `revalue` and the point
+  reading share;
+- doors that number through it: `of(op, payload, [operands; N])` (every
+  op with children, `Lit` and `Pi`), `literal(x)`, `reading(posed,
+  plain, operands)`, `sin_cos_pair`, `quartic_pair`, `hull` (numbered by
+  `SpanLocate::enclosure_hull`, which needs `SpanLocate` and so is its own
+  entry; re-valuation declines a hull as before);
+- the named exceptions: `meeting` (`meet_readings`), `identity_over_free`
+  (`free_identity`), `lifted` (`without_tangent`, `SymOf::map`).
+
+`SymOp::Inv` is gone; `Quotient` (valued `a / b`, form `a·b⁻¹`, the
+denominator settled under rule H as `Inv`'s kid was), `Reading` (payload
+`Posed`, child the plain node, second slot the operand group) and `Group`
+(arity 0) are new. `tau` stays `2·π`: an enclosure's product by a point
+power of two is exact (`DInterval::pow2_product`), so its number is
+`T::tau()` bit for bit at every scalar and it needs no reading.
+`chosen_point` and `zero`/`one` now mint literals numbered
+`T::from_f64(x)`, which are the same bits as before at every scalar.
+
+**Walks.** Everything that walks children reads `SymNode::kids()`, the
+arity slice, so a reading shows only its plain child and a group shows
+nothing: `Session::{reaches, reaches_op, closure}` (cycle test, the
+opaque/free reach, `leaf_need`), `deferred::dag_size`, `report`'s render,
+`form_in`'s expansion. `form_in` gives a reading its child's form (the
+same `Arc`, published to the drive, `unknown` propagated) before
+`combine`, so the per-node reductions do not run twice. Raw slots are
+read only by the id hash, `Opaque`'s scope, `Select`'s arms and
+`scalar::operands` (the group chain, for `evaluate`). Groups are interned
+like any node, so the drive memo holds them for another leaf.
+
+**`register_equal`.** It aliases by node id; registrant and consumer mint
+quotients and readings through the same doors, so they meet on the same
+new ids. A registration on a plain formula's node still reaches a reading
+over it, because the reading's form is read from its child in the same
+(registry) walk.
+
+**`Mul(_, Inv(_))` sweep** (`SymOp::Inv|Inv\b|node_of(n.` over
+`crates/geom-core/src/sym*`): `point::evaluate`'s match (removed),
+`evaluate`'s `Inv` arm (removed), `combine`'s `Inv` arm (now `Quotient`),
+the enum, tag, arity and `Div` (rewritten); doc mentions in
+`quotient.rs` and `manifest.rs` speak of the form's reciprocal and stand.
+Blind spot: a shape match over forms (`recip`, `den`) rather than nodes;
+those are the `a·b⁻¹` reading itself. `SymOp` is private to `sym`, so no
+crate outside can match it.
+
+**Guard rows.** `sym::revalue::tests::a_posed_reading_re_values_to_its_own_bits`
+(each reading at `Sym<f64>` re-values to its own bits, at samples where
+the plain formula's bits differ, asserted) and six reading rows in
+`point::tests::every_arm_of_the_op_table_reads_its_op_at_the_point`.
