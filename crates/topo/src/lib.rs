@@ -186,7 +186,7 @@ pub(crate) mod injective;
 pub mod rv_probe {
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
     pub static MUTANT: AtomicU64 = AtomicU64::new(DEFAULT_MUTANT);
-    pub const DEFAULT_MUTANT: u64 = 0;
+    pub const DEFAULT_MUTANT: u64 = 5;
     pub static LINEAR: AtomicU64 = AtomicU64::new(0);
     pub static DECISIVE: AtomicU64 = AtomicU64::new(0);
     pub static DISJOINT: AtomicU64 = AtomicU64::new(0);
