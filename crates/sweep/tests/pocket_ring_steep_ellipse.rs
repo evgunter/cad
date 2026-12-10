@@ -639,10 +639,15 @@ fn miss(
 }
 
 /// At ε 1e-6 the θ = 70° mirrored pose reads its pierce-sector margin
-/// (≈ 3.5e-6) inside the band: every run escalates on this predicate, typed,
-/// rather than building. The same shape as `pinch_faces_tessellate`'s
+/// inside the band: every run escalates on this predicate, typed, at this
+/// valid margin ([`crate::common::escalation::in_band_on`]), rather than
+/// building. The same shape as `pinch_faces_tessellate`'s
 /// `REFUSES_AT_1E6`.
-const REFUSES_AT_1E6: (f64, &str) = (70.0, "bool_pierce_sector_side_curved");
+const REFUSES_AT_1E6: (f64, &str, &str) = (
+    70.0,
+    "bool_pierce_sector_side_curved",
+    "3.471e-6 in Band { zero: 1e-6, escalate: 9.999999999999999e-6 }",
+);
 
 /// **The poses the chord order paired wrongly build sound**, save the
 /// θ = 70° mirrored pose at ε = 1e-6, which escalates typed
@@ -748,12 +753,9 @@ fn steep_ellipse_poses_build_sound() {
             };
             let got = ops(op, l, r);
             if tol().eps() == 1e-6 && theta_deg == REFUSES_AT_1E6.0 && mirror {
-                let escalated = match &got {
-                    Err(BooleanError::Escalated { diag, .. }) => diag.predicate,
-                    _ => None,
-                };
-                if escalated != Some(REFUSES_AT_1E6.1) {
-                    misses.push(format!("theta={theta_deg} mirror {op} {order}: at 1e-6 want the in-band escalation, got {got:?}"));
+                let read = crate::common::escalation::in_band_on(&got, REFUSES_AT_1E6.1);
+                if read.as_deref() != Some(REFUSES_AT_1E6.2) {
+                    misses.push(format!("theta={theta_deg} mirror {op} {order}: at 1e-6 want the in-band escalation at {}, read {read:?}: {got:?}", REFUSES_AT_1E6.2));
                 }
                 continue;
             }
