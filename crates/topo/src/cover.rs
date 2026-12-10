@@ -1509,8 +1509,12 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
             return None;
         }
         let allowance = allowance.metres();
+        let whole = |lines: &[f64]| {
+            let (lo, hi) = turn_window(lines);
+            ParamWindow::new(T::from_f64(lo), T::from_f64(hi))
+        };
         if let Some(radius) = channels.sphere {
-            return self.sphere(radius, allowance);
+            return self.sphere(radius, allowance, whole);
         }
         let read = |span: Option<(T, T)>, radius: Option<T>, lines: &[f64]| match radius {
             None => Some(None),
@@ -1519,13 +1523,11 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
                 let turn = (hi - lo)
                     .structure_bracket()
                     .is_none_or(|(_, width)| width >= crate::injective::TURN);
-                let (lo, hi) = if turn {
-                    let (lo, hi) = turn_window(lines);
-                    (T::from_f64(lo), T::from_f64(hi))
+                Some(Some(if turn {
+                    whole(lines)
                 } else {
-                    (lo, hi)
-                };
-                Some(Some(ParamWindow::new(lo, hi)))
+                    ParamWindow::new(lo, hi)
+                }))
             }
         };
         let [u_lines, v_lines] = &self.lines;
@@ -1540,7 +1542,13 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
     /// **A sphere face's window** ([`Self::finish`], the type docs' "a
     /// sphere"), read at the allowance `a` in metres on a sphere of
     /// radius `r`.
-    fn sphere(self, r: T, a: T) -> Option<ChartWindow<T>> {
+    /// `whole` is [`Self::finish`]'s whole turn of a channel's lines.
+    fn sphere(
+        self,
+        r: T,
+        a: T,
+        whole: impl Fn(&[f64]) -> ParamWindow<T>,
+    ) -> Option<ChartWindow<T>> {
         let half = T::from_f64(core::f64::consts::FRAC_PI_2);
         let (lo, hi) = widened(self.v?, chord_slack(a, r)?)?;
         let (lo, hi) = (lo.max(T::zero() - half), hi.min(half));
@@ -1551,14 +1559,10 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
         let clear = |end: T| (r * end.cos() - a * T::from_f64(2.0) - floor).structure_positive();
         let poles = [!clear(lo), !clear(hi)];
         let v = Some(ParamWindow::new(lo, hi));
-        let whole = |lines: &[f64]| {
-            let (lo, hi) = turn_window(lines);
-            Some(ParamWindow::new(T::from_f64(lo), T::from_f64(hi)))
-        };
         let [u_lines, _] = &self.lines;
         if poles == [true; 2] {
             return Some(ChartWindow {
-                u: whole(u_lines),
+                u: Some(whole(u_lines)),
                 v,
                 poles,
                 outset: None,
@@ -1570,7 +1574,7 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
             .is_none_or(|(_, width)| width >= crate::injective::TURN);
         if turn {
             return Some(ChartWindow {
-                u: whole(u_lines),
+                u: Some(whole(u_lines)),
                 v,
                 poles,
                 outset: None,
