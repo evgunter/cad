@@ -3644,7 +3644,7 @@ fn present<'a: 'h, 'h>(
 /// images of the corners of the rectangles presenting it with nothing
 /// held out for a shared cell ([`present_plane`] with no near edge or
 /// vertex), each cut to the face's side of a curve it is read across
-/// ([`face_side_of`]). A cell whose one boundary feature is a curved edge
+/// ([`face_side_of`]) and clipped to the cell ([`in_cell`]). A cell whose one boundary feature is a curved edge
 /// is read by that curve alone with the curve as its zero
 /// ([`present_curved`]), the reading that names the face's side of it;
 /// what the zero is shared with is not read. It depends on the one cell
@@ -3678,6 +3678,7 @@ pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<Vec<Po
             .into_iter()
             .flat_map(|p| {
                 face_side_of(p, (piece.u, piece.v))
+                    .and_then(|r| in_cell(p, r, (piece.u, piece.v)))
                     .into_iter()
                     .flat_map(|(x, y)| {
                         [(x.0, y.0), (x.1, y.0), (x.0, y.1), (x.1, y.1)]
@@ -3723,6 +3724,44 @@ fn face_side_of(
         Axis::U => (rows, p.y),
         Axis::V => (p.x, rows),
     })
+}
+
+/// **A presented rectangle `(x, y)` clipped to `cell`**: every point
+/// of the face's part of the cell lies in the cell, so its coordinates
+/// in the presentation's frame lie in the frame's enclosure of the
+/// cell, read as one interval expression over the cell's rectangle
+/// (each coordinate of the cell appears once in it). The face's points
+/// a two-line corner's pieces hold far from the cell, out to their
+/// vertex, are dropped. A coordinate whose enclosure is not certified
+/// and bounded, as where the frame's axes are near parallel and its
+/// determinant holds zero, clips nothing on its axis. `None` where the
+/// clip is empty: the rectangle holds no point of the cell.
+fn in_cell(
+    p: &Presented<'_>,
+    (x, y): ((f64, f64), (f64, f64)),
+    cell: ((f64, f64), (f64, f64)),
+) -> Option<((f64, f64), (f64, f64))> {
+    let (cu, cv) = (iv(cell.0), iv(cell.1));
+    let (fx, fy) = match p.map {
+        Map::Chart => (cu, cv),
+        Map::Affine { o, a, b } => {
+            let det = a[0] * b[1] - a[1] * b[0];
+            let d = [cu - o[0], cv - o[1]];
+            (
+                (d[0] * b[1] - d[1] * b[0]) / det,
+                (a[0] * d[1] - a[1] * d[0]) / det,
+            )
+        }
+    };
+    let clip = |(lo, hi): (f64, f64), f: Interval| {
+        if f.is_certified() && Real::is_bounded(f) {
+            (lo.max(f.lo()), hi.min(f.hi()))
+        } else {
+            (lo, hi)
+        }
+    };
+    let (x, y) = (clip(x, fx), clip(y, fy));
+    (x.0 <= x.1 && y.0 <= y.1).then_some((x, y))
 }
 
 /// **Whether a presentation has a side read by its chart curve's
