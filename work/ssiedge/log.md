@@ -128,3 +128,21 @@ main on this ground).
   Rule for the rest of the outage: Opus reviews for contained units;
   the design unit behind `[ev]` PR 8918 (the shared chart-row
   derivation) is the one that waits for a Fable review.
+- 2026-12-10 — **PR 8922** (P0, `ssiedge/tube-zero-lower-bound`) in
+  review: a straddling tube enclosure now escalates; `TubeStraddles`
+  means both ends in the zero band, one sign. Review runs on Opus 5.5
+  during the Fable outage (a P0 cannot wait three days; the change moves
+  toward honest verdicts, and its breadth across four crates is what
+  the claims target). Lily wall 8 at 1e-6 now escalates instead: the
+  chart tube reads one window per pcurve span at every rung (filed,
+  `the-chart-tube-never-narrows-a-window-below-its-pcurve-span`).
+  Since lily wall 8 at 1e-6 waits on that row, it inherits P0 (blocker
+  rule); its unexplained half (a march-time 28-box ladder cleared on
+  the same pair where the at-rest one straddles) is measured first,
+  before any design weighing, once disk frees.
+- 2026-12-10 — PR 8920 review (Opus 5.5, single FULL): APPROVE-WITH-FIXES.
+  All taken: refinement stalled on the domain hold should end in the
+  hold's refusal, not limb 3's `TubeNotOneArc`; the reviewer's three
+  rows merged; the dead clip and run-merge removed; the class (a
+  refusal with no spans silently reads unlocated, `certify_located`)
+  filed as an issue.
