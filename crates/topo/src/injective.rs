@@ -54061,6 +54061,60 @@ mod tied_rows {
         }
     }
 
+    /// **A corner whose axes meet obtusely reads its mixed term**: the
+    /// unit sphere about the origin against the plane `x = 1`'s carrier,
+    /// tangent at `(1, 0, 0)`, the sphere's chart there (`Φ_u = +y`,
+    /// `Φ_v = +z`) presented by its corner through the affine frame
+    /// `a = (1, 0.3)`, `b = (−0.5, 1)` over `[0, 0.002]²`. The sphere
+    /// curves off the plane at `−1` in every direction, so against `−ψ`
+    /// `g = Φ·Φ`: `g_aa = 1.09`, `g_bb = 1.25` and `g_ab = −0.2`, the
+    /// axes `100°` or so apart, and `L = 0.89` over `S = 2.34`:
+    /// `−0.380`. The mixed term is the chart's mixed derivative here
+    /// (`Φ_xy = Φ_uu·a_u·b_u + Φ_vv·a_v·b_v`, the plane's form having no
+    /// Hessian), so the diagonal read with half of it (`−0.423`) is red,
+    /// as is either axis's speed dropped.
+    #[test]
+    fn an_obtuse_corner_reads_its_mixed_term_through_the_charts_mixed_derivative() {
+        let sphere = Surface::Sphere {
+            frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(iv0(1.0), Tol::witness()),
+        };
+        let p = || Presented {
+            surface: &sphere,
+            map: Map::Affine {
+                o: [at(0.0), at(0.0)],
+                a: [at(1.0), at(0.3)],
+                b: [at(-0.5), at(1.0)],
+            },
+            x: (0.0, 0.002),
+            y: (0.0, 0.002),
+            zero: Zero::Point(Side::XLo, Side::YLo, key(2)),
+            corner: false,
+            cache: Cache::default(),
+        };
+        let psi = Psi::Carrier(Implicit::Plane {
+            o: p3(1.0, 0.0, 0.0),
+            n: v3(1.0, 0.0, 0.0),
+        });
+        let kappa = curving(&psi, &p(), band()).expect("the corner is read");
+        assert!(
+            (kappa.lo() + 0.89 / 2.34).abs() < 1e-2 && kappa.hi() < 0.0,
+            "{kappa:?}, want {}",
+            -0.89 / 2.34
+        );
+        let other = Presentation::Of(Box::new(p()));
+        assert!(
+            end_parted(
+                &psi,
+                &other,
+                (key(1), &[key(2)], &[]),
+                fixture_lever(iv0(1.0)),
+                band()
+            ),
+            "parted"
+        );
+    }
+
     /// **A corner's vertex is read off the edge's rim** ([`second_order_edge`]):
     /// the cylinder's piece unpresented, the plane presented by its corner
     /// at key 2, and the shared ruling (key 1) a rim of the cylinder's
