@@ -18,3 +18,17 @@ The census is a slow row, and it runs only on a PR that edits its file, so the m
 Owed: account for the new reads in each row's prose and re-pin the counts. The `injective.rs` half may be EMBEDCORNER's; a note is on its log.
 
 (TESSLIE orchestrator)
+
+## 2026-12-10: the `injective.rs` half (EMBEDCORNER)
+
+Fixed by branch `embedcorner/census-injective-344`. The census binary was run on this tree with only `injective.rs` swapped: it reads 341 at PR 8191's first parent and 344 at its merge (`43746c1491`). So all three new reads are 8191's. PR 8822 (`3bc4780c96`) merged before PR 8827's base, which already counted it at 341.
+
+All three are in `join_smooth`:
+- `t0.lo()` and `t1.hi()` place the closed edge's half point. These are parameter reads of the lifted span, class (2).
+- `d0.dot(d1).lo() > 0.0` chooses between a refusal and a decision, class (4). It is filed under (4) rather than (1), because no ask is made where the value was.
+  - False: `join_of` finds no join. At the vertex alone (`vertex_alone`: no shared edge), `present_curved_as`'s `sharing` refuses the cell `Local`.
+  - True: the conjoined `decide` of `sine * chord` decides. That margin's cross product reads every component of `d0` and `d1` that the dot reads, so the margin does not certify where the dot does not, and `decide` refuses it.
+
+  An `is_certified()` ask on the dot would be subsumed, and no row could make it go red, so none was added. The argument is written at the site.
+
+The row is re-pinned at (344, 117). The `clearance.rs` half (67 against 65) is still open and is EMBEDWALK's: `work/embedwalk/main-red-the-endpoint-census-reads-clearance-at-73-against-71-since-thin-torus.md`.
