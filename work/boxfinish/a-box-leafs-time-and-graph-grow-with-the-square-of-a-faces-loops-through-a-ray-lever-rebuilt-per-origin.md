@@ -38,7 +38,7 @@ without the probe's own value side table; see the correction below.)
   leaf, and every one declines.
 - **The named cause** (the lane's reading of the code, not a
   measurement): the aimed ray's denominator is levered by
-  `selection_reach` (`crates/topo/src/solid_contain.rs`), the greatest
+  `selection_ball`'s lever (`crates/topo/src/solid_contain.rs`), the greatest
   reach from the ray's origin over every face of the body. It is
   rebuilt for every origin, so each ray's margin is an expression the
   size of the body, and the body casts a ray per hole.
@@ -51,7 +51,7 @@ without the probe's own value side table; see the correction below.)
   where the reading off bisects to its budget at 114 s a leaf).
 
 **First step**: confirm the cause by measurement (count the nodes
-`selection_reach` mints per ray at N = 16 and 64, with the reading off),
+`selection_ball` mints per ray at N = 16 and 64, with the reading off),
 then say what the lever needs to be: the body's reach from an origin
 is a bound, so one bound for the body, or one read off a box of the
 body, serves every origin. The `f64` lane pays the same N² in
