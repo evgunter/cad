@@ -135,8 +135,22 @@ edge B is the next piece of the same branch the join certifies,
 `EdgeInFace { gap: SplineFace }` is where ε 1e-9 stops, as the wall's
 pin says: past this row, wall 8 at 1e-6 meets the same next wall.
 
-**No contained fix exists on SSI ground.** Both cures change a ratified
-clause:
+**No contained fix exists on SSI ground, and the route is already
+decided.** `sectarms/a-node-arcs-chord-misses-its-at-rest-chart-image`'s
+"Decided" section (Ev, PR 7032) makes the image one partner-blind
+function of the carrier, the wall and the band, interpolated on the
+carrier's own knots and refined by knot insertion where its miss asks,
+called by the trace, the mint and rest alike; the uniform 33-to-257 climb
+goes. That is the measured cause here: rest reads the climb's uniform
+28 spans where the trace read its own, certificate-refined ones. Built,
+the at-rest image of edge A would sit on its carrier's knots. Whether
+those are fine enough near the `v = 0` end is not measured (the minted
+carrier's span count was not printed); if the carrier keeps the march's
+spans there (its end span `v ∈ [0, 0.00059]`), rest reads the windows
+the march cleared at 1.32e-3. So this row waits on that build, and the
+first thing its lane owes is that measurement on lily wall 8 at 1e-6.
+
+Short of it, each cure below changes a ratified clause:
 
 1. *The at-rest image climbs past the fit's own stop where the tube
    needs it* (a stop that also reads the tube, or a climb the
@@ -160,7 +174,8 @@ clause:
    the image is the mint's curve and only its windows narrow). It
    reads as 2 and inherits 2's thin margin.
 
-Which one is a design fork, owed a designer pass before a lane builds
-it. The torus doors' row
+Option 1 is the decided route's interim shape and is overtaken by it;
+2 and 3 change limb 3 and are a design fork, owed a designer pass only
+if the decided image, once built, still straddles here. The torus doors' row
 (`work/secttorus/the-torus-doors-tube-straddles-transverse-poses-at-a-coarse-band.md`)
 is worth re-measuring against whichever is chosen.
