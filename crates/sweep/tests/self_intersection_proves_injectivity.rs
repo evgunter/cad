@@ -8124,7 +8124,7 @@ fn the_apex_window(refused: &SplitConeRefusal) -> bool {
 /// At `Interval` the split refuses to read the apex sector's window
 /// ([`the_apex_window`]) before any body is built, and the row holds
 /// that refusal on every leg: an `Interval` twin that builds is red here
-/// until it is pinned. [`a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth`]
+/// until it is pinned. [`a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose`]
 /// pins the thousandth.
 #[test]
 fn a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_both_rulings() {
@@ -8163,21 +8163,20 @@ fn a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_bo
     assert!(failed.is_empty(), "every side is embedded: {failed:#?}");
 }
 
-/// **A cone cut a thousandth past a graze refuses beside its ruling at
-/// the walk's depth**: [`cut_past_a_graze`]'s sliver side on the unit 45°
-/// cone and the one off the grid, `δ = 10⁻³` (the sliver about `0.09`
-/// wide in azimuth), at f64, in every [`SLIVER_POSES`] pose. As built,
-/// turned, moved out and in the non-dyadic pose it refuses
-/// `Uncertified` on the departure arm at the edge its cone face shares
-/// with its plane face: the walk reaches its depth with the cone's cells
-/// beside that ruling still about `0.05` wide across it, where the
-/// centred rate's second-order term (`n·Φ_uu` over that width) is larger
-/// than the departure it reads
-/// (`work/embedcone/the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex.md`).
-/// Mirrored it is `Embedded`. At `Interval` the split refuses
-/// ([`the_apex_window`]). Red if the exit moves: re-pin it.
+/// **A cone cut a thousandth past a graze is embedded in every pose**:
+/// [`cut_past_a_graze`]'s sliver side on the unit 45° cone and the one
+/// off the grid, `δ = 10⁻³` (the sliver about `0.09` wide in azimuth), at
+/// f64, `Embedded` in every [`SLIVER_POSES`] pose. Its cone face and its
+/// plane face share a ruling that runs to the apex, and the cone's cells
+/// beside that ruling are still about `0.05` wide across it at the
+/// walk's depth. Each cell's support is read off its carrier's cover in
+/// the carrier's frame (`topo::clearance`'s `Hull::Chart`), which parts
+/// those cells from the plane's; red, `Uncertified` on the departure arm
+/// at that edge in every pose but the mirror, where it is read off the
+/// partials enclosed in the world's axes. At `Interval` the split refuses
+/// ([`the_apex_window`]).
 #[test]
-fn a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth() {
+fn a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose() {
     use topo::clearance::Embedding;
     let mut failed = Vec::new();
     for ((r, h), grid) in [((1.0, 1.0), "on the grid"), ((0.7, 0.9), "off the grid")] {
@@ -8187,27 +8186,7 @@ fn a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_d
             let float = split_cone::<f64>(cut, pose);
             let verdict = door(&float, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict;
             println!("[apex planes] {what}: {verdict:?}");
-            let read = match verdict {
-                Embedding::Embedded => matches!(pose, SplitPose::Mirrored),
-                Embedding::Refused(EngineRefusal::Uncertified {
-                    a,
-                    b,
-                    shared: SharedCell::Edge(_),
-                    arm: CertificateArm::Departure,
-                }) => {
-                    !matches!(pose, SplitPose::Mirrored)
-                        && [a, b]
-                            .map(|f| surface(&float, f))
-                            .iter()
-                            .any(|s| matches!(s, Surface::Cone { .. }))
-                        && [a, b]
-                            .map(|f| surface(&float, f))
-                            .iter()
-                            .any(|s| matches!(s, Surface::Plane { .. }))
-                }
-                _ => false,
-            };
-            if !read {
+            if verdict != Embedding::Embedded {
                 failed.push(format!("{what}: {verdict:?}"));
             }
             if !try_split_cone::<Interval>(cut, pose).is_err_and(|e| the_apex_window(&e)) {
