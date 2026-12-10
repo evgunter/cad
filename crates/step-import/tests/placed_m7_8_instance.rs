@@ -36,8 +36,7 @@ fn a_placed_m7_8_instance_imports() {
         .curves()
         .filter(|(_, c)| {
             matches!(c, topo::CurveGeom::Certified(c)
-                if matches!(c.description(), geom_brep::EdgeDescription::Intersection { .. })
-                    && matches!(c.carrier(), geom::Curve3::Nurbs(_)))
+                if rim(c.description(), c.carrier()))
         })
         .count();
     assert!(m7_8 > 0, "the placed instance carries the M7-8 class");
@@ -52,13 +51,23 @@ fn a_placed_m7_8_instance_imports() {
     offsets_beside_the_wall(&placed, m7_8);
 }
 
+/// Whether a curve is of the class: a rim where a cap plane meets the
+/// NURBS wall, on a spline carrier, stated as the pair's intersection
+/// (the M7-8 statement) or in a chart (the wall's iso, as the importer
+/// states a section on a level row of the wall).
+fn rim(description: &geom_brep::EdgeDescription<f64>, carrier: &geom::Curve3<f64>) -> bool {
+    matches!(
+        description,
+        geom_brep::EdgeDescription::Intersection { .. } | geom_brep::EdgeDescription::Chart(_)
+    ) && matches!(carrier, geom::Curve3::Nurbs(_))
+}
+
 /// How many M7-8 edges `body` holds.
 fn class_count(body: &topo::Body<f64>) -> usize {
     body.curves()
         .filter(|(_, c)| {
             matches!(c, topo::CurveGeom::Certified(c)
-                if matches!(c.description(), geom_brep::EdgeDescription::Intersection { .. })
-                    && matches!(c.carrier(), geom::Curve3::Nurbs(_)))
+                if rim(c.description(), c.carrier()))
         })
         .count()
 }
@@ -70,6 +79,11 @@ fn class_count(body: &topo::Body<f64>) -> usize {
 /// succeeds and the class survives; outward by `0.25` the plane misses
 /// the patch, which ends at the cap, by exactly that distance, and the
 /// lane refuses the moved rim with the measured gap (`OnLocus`).
+/// A rim the import stated as the wall's level-row iso is restated as
+/// the moved pair's section (`replace_face`'s neighbour-chart arm):
+/// once the plane moves the row is whatever that section is, and the
+/// must-carry re-ask the arm makes otherwise has no curvature arm on a
+/// spline wall, so it escalated the inward offset.
 fn offsets_beside_the_wall(body: &topo::Body<f64>, count: usize) {
     let tol = Tol::witness();
     let wall = body
@@ -123,12 +137,7 @@ fn re_mints_the_class(mut body: topo::Body<f64>, count: usize) {
     let class: Vec<_> = body
         .edges()
         .filter_map(|(k, e)| match body.get_curve_geom(e.curve) {
-            Some(topo::CurveGeom::Certified(c))
-                if matches!(
-                    c.description(),
-                    geom_brep::EdgeDescription::Intersection { .. }
-                ) && matches!(c.carrier(), geom::Curve3::Nurbs(_)) =>
-            {
+            Some(topo::CurveGeom::Certified(c)) if rim(c.description(), c.carrier()) => {
                 Some((k, c.restated_spec()))
             }
             _ => None,
@@ -147,8 +156,7 @@ fn re_mints_the_class(mut body: topo::Body<f64>, count: usize) {
         .curves()
         .filter(|(_, c)| {
             matches!(c, topo::CurveGeom::Certified(c)
-                if matches!(c.description(), geom_brep::EdgeDescription::Intersection { .. })
-                    && matches!(c.carrier(), geom::Curve3::Nurbs(_)))
+                if rim(c.description(), c.carrier()))
         })
         .count();
     assert_eq!(

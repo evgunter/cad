@@ -1,13 +1,14 @@
 ---
 id: a-corner-of-two-spline-rows-at-a-trim-crossing-is-read-but-presented-at-no-depth
 kind: issue
-title: A spline face's corner where its shared trim row meets the next spline row is given a reading but presented at no depth, so the pair splits to the depth floor
-status: open
+title: The C-prism's reflex inner corner on its spline face, where two General rows meet, is given a reading but presented at no depth, so the pair splits to the depth floor
+status: review
 opened: 2026-12-09
 priority: P0
 cost: M
 refs: [a-spline-chart-image-bounding-a-trimmed-spline-face-is-presented-by-no-departure-arm]
-branch: embedsmooth/spline-corners
+branch: embedsmooth/iso-mint
+pr: 8898
 ---
 
 
@@ -31,8 +32,10 @@ Edge(EdgeKey(22v1)), arm: Departure }` at the depth floor (receipt:
 ask now takes about twice as long).
 
 Face 1 is a top piece of the paraboloid, face 4 a side plane; they
-share the trim edge 22, a `General` row on face 1. At vertex 12, where
-the trim crosses the knot line, face 1's corner is edge 22 (shared)
+share the trim edge 22, a `General` row on face 1. At vertex 12 (the
+C's inner reflex corner, at chart (0.25, 0.25), where the inner walls
+`x = 0.5` and `y = 0.25` meet; first read here as a trim crossing of
+the knot line, which it is not), face 1's corner is edge 22 (shared)
 and edge 26 (curved on face 1's chart, not shared). `corner_of` makes
 the corner and `reading_in` gives it `Reading::Curve`, but the
 presentation answers `Err(Local)` in every cell that holds vertex 12,
@@ -123,3 +126,23 @@ reads the same verdict at the floor (7 745 splits). The floor is the
    the read one `stops`, so the pair refuses at once. Cost S; the
    witness still refuses, only faster; the lever is the cell's, so it
    needs an argument that no smaller cell decides the advance.
+
+## Resolved (lane `embedsmooth/iso-mint`, 2026-12-10)
+
+Option 3, as the design weighing's round 2 put it (designer 1's R1,
+item `an-imported-plane-wall-section-on-a-level-row-is-cut-into-a-general-intersection`):
+the importer states a plane × spline-wall section that `level_row`
+answers as the wall's iso, uncut. Every half-edge of `c_prism` then
+carries an `IsoLine`, and three further steps make the gate read it:
+
+- an all-iso face loop that is not its chart's four sides takes the
+  trimmed quadrature lane (`crates/topo/src/props/quad_lane.rs`,
+  `rectangle_patch`/`trim_rectangle` answer `None` for it), so the
+  C's back measures its volume;
+- `corner_cut` cuts a cell at a reflex chart corner on its side, not
+  only strictly inside it (vertex 13);
+- `zero_of` names the rectangle's corner where the one clip is a
+  spline row and the pair shares no edge in the cell (vertex 12).
+
+`c_prism` reads `Embedding::Embedded` at rest; the row is
+`a_trim_crossing_the_knot_line_four_times_imports_in_three_pieces`.

@@ -1260,7 +1260,7 @@ fn plane_wall_section<'w, 's>(
     let mid = old.mid_point(t0, t1);
     let tangent = old.deriv(geom::mid_param(t0, t1));
     let carrier = match level_row(wall, frame, extent, band)? {
-        Some(Ok(row)) => row,
+        Some(Ok(LevelRow { row, .. })) => row,
         Some(Err(v)) => return Ok(Err(v)),
         None => {
             // The chart lane only checks the slab and keys its pass on
@@ -1424,6 +1424,40 @@ fn nearest_sample(c: &NurbsCurve3<f64>, p: Point3<f64>) -> (f64, f64) {
         .fold((lo, f64::INFINITY), |a, b| if b.1 < a.1 { b } else { a })
 }
 
+/// **The wall's own iso a plane holds**: the chart coordinate it holds
+/// fixed, the value it holds, and the row there, extracted exactly on
+/// the wall's own running parameter.
+#[derive(Clone, Debug)]
+pub struct LevelRow {
+    /// The chart coordinate the row holds fixed.
+    pub fixed: ChartAxis,
+    /// The value it holds.
+    pub at: f64,
+    /// The wall's row there ([`geom_brep::interior_iso_u`]).
+    pub row: NurbsCurve3<f64>,
+}
+
+/// **The plane × spline-wall section where it is the wall's own iso**,
+/// the plane given by its frame: the row [`section_near`] builds for
+/// the pair where the wall's control
+/// rows (or columns) are each level in the plane's normal, with the
+/// coordinate it holds; `None` where the net is not level so, and the
+/// section is read otherwise. A caller that states an edge on the
+/// section states it on this iso, whose chart image is a coordinate
+/// line by construction.
+///
+/// # Errors
+///
+/// An escalated level or root reading at `band`.
+pub fn plane_wall_level_row(
+    plane: geom::Frame<f64>,
+    wall: &NurbsSurface<f64>,
+    extent: geom_core::Lever<f64>,
+    band: Band,
+) -> Result<Option<Result<LevelRow, SectionVerdict>>, Indeterminate> {
+    level_row(wall, plane, extent, band)
+}
+
 /// The wall's row the plane holds, where the wall's control rows are
 /// each level in the plane's normal (`None` where they are not): the
 /// row at the plane's one root along a column, extracted exactly.
@@ -1432,7 +1466,7 @@ fn level_row(
     frame: geom::Frame<f64>,
     extent: geom_core::Lever<f64>,
     band: Band,
-) -> Result<Option<Result<NurbsCurve3<f64>, SectionVerdict>>, Indeterminate> {
+) -> Result<Option<Result<LevelRow, SectionVerdict>>, Indeterminate> {
     let (origin, normal) = (frame.origin(), frame.axis());
     // A net whose height depends on its `v` alone holds the plane along
     // a row of fixed `v`: the wall's own rows first, then its columns.
@@ -1506,7 +1540,7 @@ fn level_row(
         let v = bisect(&column, origin, normal, root.bracket);
         // A row whose weights vary along both parameters is not exact
         // structure; the march states the section instead.
-        return Ok(wall_row(wall, fixed, v).map(Ok));
+        return Ok(wall_row(wall, fixed, v).map(|row| Ok(LevelRow { fixed, at: v, row })));
     }
     Ok(None)
 }

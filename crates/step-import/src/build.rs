@@ -735,6 +735,9 @@ fn spline_pair(
         }
         Err(source) => return Err(escalated(file, id, source)),
     };
+    if let Some(iso) = level_iso(id, spec, (sa, sb), extent.below(), (file, eps_band))? {
+        return Ok(iso);
+    }
     // A straight section is the line it is, where its spline reads as the
     // straight map ([`crate::recognize_curve::straight_map`], at the
     // file's band). No committed row reaches this read with a re-timed
@@ -758,6 +761,58 @@ fn spline_pair(
         between_ends,
         ..Chosen::built(Description::Intersection, carrier)
     })
+}
+
+/// **A plane × wall section that is the wall's own iso** is stated as
+/// that iso: where the wall's net is level in the plane's normal, the
+/// section the kernel builds is the wall's row at the plane's root
+/// ([`topo::plane_wall_level_row`]), known in advance, so the edge is
+/// described as it ([`Description::Iso`]) and carried on the whole row,
+/// on its own parameter or run back, uncut, as a cap's rim is
+/// ([`cap_row`]). `None` where the section is no such row, or the row
+/// reads as the straight map (the line rung below states it), or the
+/// edge runs along it in neither sense.
+fn level_iso(
+    id: u64,
+    spec: &EdgeSpec,
+    (sa, sb): (&Surface<f64>, &Surface<f64>),
+    extent: geom_core::Lever<f64>,
+    (file, eps_band): (FileBand, geom_core::Band),
+) -> Result<Option<Chosen>, StepImportError> {
+    let (wall, plane, net) = match (sa, sb) {
+        (Surface::Nurbs(net), Surface::Plane { frame, .. }) => (Side::Plus, *frame, net),
+        (Surface::Plane { frame, .. }, Surface::Nurbs(net)) => (Side::Minus, *frame, net),
+        _ => return Ok(None),
+    };
+    let Some(Ok(topo::LevelRow { fixed, at, row })) =
+        topo::plane_wall_level_row(plane, net, extent, eps_band)
+            .map_err(|source| escalated(file, id, source))?
+    else {
+        return Ok(None);
+    };
+    if crate::recognize_curve::straight_map(&row, file).is_some() {
+        return Ok(None);
+    }
+    let Some((carrier, running)) = column_carrier(row, spec, file) else {
+        return Ok(None);
+    };
+    let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
+    on_description(id, spec, &carrier, file)?;
+    let map = IsoMap {
+        fixed: at,
+        column: matches!(fixed, geom_brep::ChartAxis::U),
+        running,
+    };
+    Ok(Some(Chosen {
+        iso: Some(map),
+        ..Chosen::built(
+            Description::Iso {
+                wall,
+                image: map.whole(),
+            },
+            carrier,
+        )
+    }))
 }
 
 /// Whether two planes an edge lies on cross: the sine of their normals'

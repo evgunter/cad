@@ -52,3 +52,14 @@ corner): cells `u (9.228428419920014, 9.424777960769378)`, `4v1` at
 `v (−π/2, 3.2e-15)` with zero `Side(YLo)` and `5v3` at
 `v (3.926990816987296, 4.712388980384812)` with `Side(YHi)`; the
 meridian's plane `None`/`None`, the graph `None`/`Negative`.
+
+## Moved by lane `embedsmooth/iso-mint` (2026-12-10, PR 8898)
+
+`corner_cut` (`crates/topo/src/injective.rs`) cuts a cell at a reflex
+chart corner whose other line lies on the cell's side (up to
+`few_ulps`), across that side at the corner's cut line, where that cut
+line's enclosure is within the touch of the cut (`line_on_side` on the
+face-side half); a wider one halves the cell as before. With it the
+mirrored `T ∪ P` and `T − P` read `Embedded` at `f64`, and
+`the_bar_on_the_meridian_plane_at_f64` pins every op embedded in all
+five poses. Yours to close.
