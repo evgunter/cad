@@ -2,12 +2,13 @@
 id: the-drum-unions-ask-refuses-past-its-split-ceiling-at-1e-6
 kind: issue
 title: The microradian drum union's embedding ask refuses at 265 splits at ε 1e-6, past its row's 256 ceiling, since PR 8722's split_axis rule
-status: review
+status: closed
 opened: 2026-12-09
 priority: P2
 cost: E
 pr: 8853
 branch: embedwalk/census-reads
+closed: 2026-12-09
 ---
 
 
@@ -74,3 +75,10 @@ early 230 / 221 at the default ε (48493833461) and 265 / 278 at 1e-6
 (48493837295); with `unsigned_by_row` acting nowhere, the depth-floor walk,
 936 / 935 (48493841156) and 1,630 / 1,367 (48493844847). The ceiling is
 512, about 1.8× past 278 and short of 935; the 1e-6 pin is lifted.
+
+## Closed (2026-12-09, PR 8853)
+
+The ceiling is re-derived as `EARLY = 512` from the measured table
+above, and the 1e-6 pin is lifted; the 1e-12 pin (SPLICE's) stays.
+`EARLY`'s doc states that the depth-floor side is a measurement nothing
+re-takes.
