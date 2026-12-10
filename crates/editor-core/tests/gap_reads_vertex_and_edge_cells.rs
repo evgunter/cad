@@ -498,7 +498,8 @@ mod real_bodies {
     }
 
     /// A gap's one-sided difference quotients in `k` about 0, to second
-    /// order, and its sensitivity through the stackup door. The step is a
+    /// order, their error's bound, and its sensitivity through the stackup
+    /// door. The step is a
     /// hundred of the run's escalation widths, and `1e-6` at least: at
     /// contact a step inside the band moves the gap by less than the
     /// band, which reads a segment dipped into the material as clear of it
@@ -506,7 +507,7 @@ mod real_bodies {
     /// decisions, not the gap's motion.
     fn sided(
         build: &dyn Fn(f64) -> (ProfileDoc, RecipeNodeId),
-    ) -> (f64, f64, editor_core::stackup::SensitivityOutcome) {
+    ) -> (f64, f64, f64, editor_core::stackup::SensitivityOutcome) {
         use editor_core::stackup::sensitivities;
         let read = |k: f64| {
             let (doc, m) = build(k);
@@ -521,9 +522,18 @@ mod real_bodies {
         let tol = Tol::witness();
         let (g0, h) = (read(0.0), (1e2 * tol.k() * tol.eps()).max(1e-6));
         // One-sided, to second order: the gap bends within a step this
-        // long, by `h·|g''|/2` to first order.
-        let fwd = (4.0 * read(h) - read(2.0 * h) - 3.0 * g0) / (2.0 * h);
-        let bwd = (3.0 * g0 - 4.0 * read(-h) + read(-2.0 * h)) / (2.0 * h);
+        // long, by `h·|g''|/2` to first order. A second-order quotient is
+        // off by `C·h²`, so at twice the step by `4C·h²`: the two differ by
+        // `3C·h²`, three times the error at `h`. The slack is that
+        // difference, the larger side's, plus `1e-9` for the reads'
+        // rounding (a gap's ulp over the step).
+        let (p1, p2, p4) = (read(h), read(2.0 * h), read(4.0 * h));
+        let (m1, m2, m4) = (read(-h), read(-2.0 * h), read(-4.0 * h));
+        let fwd = (4.0 * p1 - p2 - 3.0 * g0) / (2.0 * h);
+        let bwd = (3.0 * g0 - 4.0 * m1 + m2) / (2.0 * h);
+        let fwd2 = (4.0 * p2 - p4 - 3.0 * g0) / (4.0 * h);
+        let bwd2 = (3.0 * g0 - 4.0 * m2 + m4) / (4.0 * h);
+        let slack = (fwd2 - fwd).abs().max((bwd2 - bwd).abs()) + 1e-9;
         let (doc, m) = build(0.0);
         let var = doc.output(m, 0).expect("a measure defines its value");
         let entries = sensitivities(
@@ -538,7 +548,7 @@ mod real_bodies {
         )
         .unwrap_or_else(|e| panic!("the Dual pass refused {e:?}"));
         assert_eq!(entries.len(), 1, "one toleranced input");
-        (fwd, bwd, entries[0].outcome.clone())
+        (fwd, bwd, slack, entries[0].outcome.clone())
     }
 
     /// **A gap across a ridge differentiates between its sides.** The
@@ -574,17 +584,20 @@ mod real_bodies {
                     let (doc, m) = ridge_gap(k0, apex, &frame);
                     (doc, m)
                 };
-                let (fwd, bwd, got) = sided(&build);
-                let what = format!("h {h} along x {along_x}: fwd {fwd} bwd {bwd}");
+                let (fwd, bwd, slack, got) = sided(&build);
+                let what = format!("h {h} along x {along_x}: fwd {fwd} bwd {bwd} slack {slack:e}");
                 let SensitivityOutcome::Derivative { value, .. } = got else {
                     panic!("{what}: {got:?}")
                 };
                 assert!(
-                    value >= fwd.min(bwd) - 1e-6 && value <= fwd.max(bwd) + 1e-6,
+                    value >= fwd.min(bwd) - slack && value <= fwd.max(bwd) + slack,
                     "{what}: ∂g/∂k reads {value}, outside the quotients"
                 );
-                if (fwd - bwd).abs() < 1e-6 {
-                    assert!((value - fwd).abs() < 1e-6, "{what}: ∂g/∂k reads {value}");
+                if (fwd - bwd).abs() < 2.0 * slack {
+                    assert!(
+                        (value - fwd).abs() < 2.0 * slack,
+                        "{what}: ∂g/∂k reads {value}"
+                    );
                 }
             }
         }
@@ -614,12 +627,12 @@ mod real_bodies {
             let k = Formula::named(VarName::from_static("k"), Dimension::Length);
             ridge_gap(k0, [len(0.0), k], &frame)
         };
-        let (fwd, bwd, got) = sided(&build);
+        let (fwd, bwd, slack, got) = sided(&build);
         assert!((fwd - bwd).abs() > 1e-3, "two sides: fwd {fwd} bwd {bwd}");
         match got {
             SensitivityOutcome::Derivative { value, .. } => assert!(
-                (value - fwd).abs() < 1e-6 || (value - bwd).abs() < 1e-6,
-                "∂g/∂k reads {value}, neither fwd {fwd} nor bwd {bwd}"
+                (value - fwd).abs() < slack || (value - bwd).abs() < slack,
+                "∂g/∂k reads {value}, neither fwd {fwd} nor bwd {bwd} (slack {slack:e})"
             ),
             other => panic!("one side's derivative, not {other:?}"),
         }

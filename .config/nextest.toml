@@ -921,7 +921,8 @@ failure-output = "immediate-final"
 #    0.26 s  sweep::all m5_pr12_fix_pass::the_oblique_corners_mesh
 # The Dual lane of `Link::lowest_on` against differences and closed forms,
 # on the cone oracle's cones, knives and corners (hosted probe, slow set,
-# default ε, in the parallel pass):
+# default ε, in the parallel pass; the order row, 0.24 s, runs in the
+# default gate):
 #   22.16 s  topo link::cone_oracle::beside_a_bisector_plane_a_finite_derivative_is_a_units
 #    9.05 s  topo link::cone_oracle::a_segment_in_a_bisector_plane_reads_a_unit_derivative
 #    6.86 s  topo link::cone_oracle::the_least_derivative_meets_its_differences_on_the_cones
@@ -931,7 +932,6 @@ failure-output = "immediate-final"
 #    1.32 s  topo link::cone_oracle::a_ridge_tie_reads_its_closed_form
 #    0.51 s  topo link::cone_oracle::at_contact_a_derivative_is_a_faces_on_turned_knives
 #    0.48 s  topo link::cone_oracle::a_plateau_into_a_tie_reads_its_closed_form
-#    0.24 s  topo link::cone_oracle::a_near_triple_point_reads_alike_in_every_face_order
 # A file edited for the lane's production witness; the CI gate's scaled
 # alone time 0.252 s (0.276 s fastest alone, on a runner at 1.095x):
 #    0.25 s  editor-core::all gap_reads_vertex_and_edge_cells::real_bodies::interval_lane_encloses_the_f64_gap
@@ -1535,7 +1535,7 @@ not (
   (binary_id(sweep::all) & test(=a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume)) |
   (binary_id(sweep::all) & (test(=ring_carry_through_by_piece::interval_lane::a_polygonal_ring_decides_at_interval) | test(=review_m6_surgery_probes::p3_one_and_two_pip_ladders_and_tight_pair) | test(=review_s12_adv::probe_torus_union_is_never_silently_wrong) | test(=review_m6_5_pr2_sweep_probes::x4_disjoint_boolean_over_a_filleted_body_builds_past_the_plane_touches) | test(=review_m6_surgery_probes::p2_ring_touch_trio_through_the_front_door) | test(=ring_carry_through_by_piece::a_lens_ring_beside_a_hole_rim_builds_in_either_order) | test(=ring_carry_through_by_piece::a_concave_band_meters_a_polygonal_ring_off_the_stations) | test(=one_segment_loop::one_segment_circles_extrude_at_interval))) |
   (binary_id(topo::all) & (test(=union_flush_onto_edge_contact::a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op) | test(=a_vertex_read_by_two_sector_passes::an_edge_through_two_blocks_glued_faces_builds_at_rest))) |
-  (binary_id(topo) & (test(=link::cone_oracle::the_least_derivative_meets_its_differences_on_the_cones) | test(=link::cone_oracle::a_segment_in_a_bisector_plane_reads_a_unit_derivative) | test(=link::cone_oracle::three_pieces_near_tied_read_their_differences_derivative) | test(=link::cone_oracle::an_inactive_tie_on_the_least_lends_it_nothing) | test(=link::cone_oracle::at_contact_a_derivative_is_a_faces_on_turned_knives) | test(=link::cone_oracle::a_ridge_tie_reads_its_closed_form) | test(=link::cone_oracle::a_plateau_into_a_tie_reads_its_closed_form) | test(=link::cone_oracle::a_grazing_pair_at_a_near_triple_point_reads_no_steep_tangent) | test(=link::cone_oracle::a_near_triple_point_reads_alike_in_every_face_order) | test(=link::cone_oracle::beside_a_bisector_plane_a_finite_derivative_is_a_units))) |
+  (binary_id(topo) & (test(=link::cone_oracle::the_least_derivative_meets_its_differences_on_the_cones) | test(=link::cone_oracle::a_segment_in_a_bisector_plane_reads_a_unit_derivative) | test(=link::cone_oracle::three_pieces_near_tied_read_their_differences_derivative) | test(=link::cone_oracle::an_inactive_tie_on_the_least_lends_it_nothing) | test(=link::cone_oracle::at_contact_a_derivative_is_a_faces_on_turned_knives) | test(=link::cone_oracle::a_ridge_tie_reads_its_closed_form) | test(=link::cone_oracle::a_plateau_into_a_tie_reads_its_closed_form) | test(=link::cone_oracle::a_grazing_pair_at_a_near_triple_point_reads_no_steep_tangent) | test(=link::cone_oracle::beside_a_bisector_plane_a_finite_derivative_is_a_units))) |
   (binary_id(editor-core::all) & (test(=gap_reads_vertex_and_edge_cells::real_bodies::interval_lane_encloses_the_f64_gap) | test(=gap_reads_vertex_and_edge_cells::real_bodies::a_gap_across_a_ridge_differentiates_between_its_sides))) |
   (binary_id(viewer::all) & test(=assertion_tool::solids_over_one_block_asserts_that_it_exists)) |
   (binary_id(editor-core::all) & (test(=intent_dprime3_assemble_product_slot::a_boolean_over_a_nested_seat_decides_it_as_over_the_seat) | test(=intent_dprime3_assemble_product_slot::a_census_row_is_cited_only_at_its_own_seat))) |

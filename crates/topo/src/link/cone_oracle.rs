@@ -1146,6 +1146,15 @@ fn a_segment_in_a_bisector_plane_reads_a_unit_derivative() {
         .map(|(k, (n, refused, bad))| format!("{k}: n {n} refused {refused} bad {bad}"))
         .collect();
     let knives_bad: usize = tally.values().map(|&(_, _, bad)| bad).sum();
+    let knives_n: usize = tally.values().map(|&(n, _, _)| n).sum();
+    let knives_refused: usize = tally.values().map(|&(_, refused, _)| refused).sum();
+    // Floors on what was read, so a refusal cannot pass for a reading:
+    // nine in ten of each half.
+    assert!(
+        10 * knives_refused <= knives_n && 10 * (t.refused + t.dual_refused) <= t.n,
+        "reads: knives {knives_refused} of {knives_n} refused; block {}",
+        t.line()
+    );
     assert!(
         knives_bad == 0
             && t.wrong == 0
@@ -1499,6 +1508,14 @@ fn beside_a_bisector_plane_a_finite_derivative_is_a_units() {
             }
         }
     }
+    // A floor on what was read, so a refusal cannot pass for a reading:
+    // nine in ten.
+    assert!(
+        10 * t.refused <= t.n,
+        "reads: {} of {} refused",
+        t.refused,
+        t.n
+    );
     assert!(
         big.is_empty()
             && t.wrong == 0
@@ -1625,4 +1642,92 @@ fn where_the_least_has_two_sides_it_reads_one() {
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// A square pyramid's cone: four faces through the apex, its axis `−z`.
+fn pyramid() -> Cone {
+    let rays: Vec<V> = [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)]
+        .iter()
+        .map(|&(a, c)| Vec3::new(a, c, -1.0))
+        .collect();
+    let refd = -z();
+    let fans = (0..4)
+        .map(|i| {
+            let (a, c) = (rays[i], rays[(i + 1) % 4]);
+            let mut n = a.cross(c).normalize();
+            if n.dot(refd) > 0.0 {
+                n = -n;
+            }
+            (n, orient(n, vec![a, c]))
+        })
+        .collect();
+    Cone {
+        name: "pyramid4".into(),
+        fans,
+        refd,
+        ref_in: true,
+    }
+}
+
+/// **Where four or more tangents are admissible, the one read lies
+/// between the sides**: a square pyramid's axis crossed inside it (four
+/// faces tied, four opposite pairs), square and skew, and a block's
+/// corner with the segment starting on its diagonal, its three faces'
+/// runs `(−, +, +)` (two pairs and two pieces alone at the end) and
+/// `(+, +, +)`, beside a crossing clear of the diagonal, each end moved
+/// its own way. One tangent cannot be both sides' there: it is the
+/// admissible ones' `max` (`pick_admissible`). Red if a derivative is
+/// not finite, or lies outside the one-sided quotients
+/// ([`differentiate`]'s hull), or passes the moves' size.
+#[test]
+fn four_admissible_tangents_read_one_between_the_sides() {
+    let b = differences_band();
+    let mut t = Tally::default();
+    let (d0, d1) = (Vec3::new(0.3, -0.7, 0.2), Vec3::new(-0.5, 0.4, 0.6));
+    let cases: [(&str, Cone, V, V); 5] = [
+        (
+            "pyramid axis crossing",
+            pyramid(),
+            Vec3::new(-0.1, -0.05, -0.3),
+            Vec3::new(0.1, 0.05, -0.3),
+        ),
+        (
+            "pyramid axis crossing, skew",
+            pyramid(),
+            Vec3::new(-0.1, -0.05, -0.31),
+            Vec3::new(0.1, 0.05, -0.29),
+        ),
+        (
+            "corner diagonal at start (-,+,+)",
+            corner(1.0),
+            Vec3::new(-0.3, -0.3, -0.3),
+            Vec3::new(-0.4, -0.2, -0.1),
+        ),
+        (
+            "corner diagonal at start (+,+,+)",
+            corner(1.0),
+            Vec3::new(-0.3, -0.3, -0.3),
+            Vec3::new(-0.2, -0.2, -0.1),
+        ),
+        (
+            "corner diagonal interior",
+            corner(1.0),
+            Vec3::new(-0.25, -0.35, -0.4),
+            Vec3::new(-0.35, -0.25, -0.2),
+        ),
+    ];
+    for (name, c, q0, q1) in cases {
+        differentiate(&mut t, name, &links(&c), (q0, q1), (d0, d1), b);
+    }
+    assert!(
+        t.n == 5
+            && t.refused == 0
+            && t.dual_refused == 0
+            && t.forfeit == 0
+            && t.hull == 0
+            && t.huge == 0,
+        "{}\nnotes:\n{}",
+        t.line(),
+        t.notes.join("\n")
+    );
 }

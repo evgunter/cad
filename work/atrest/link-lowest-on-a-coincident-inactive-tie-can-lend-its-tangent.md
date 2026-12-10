@@ -42,11 +42,20 @@ joined ties disagree (ERROR-DESIGN E9).
 ## Closed
 
 Closed in PR 8797. `Link::lowest_on` no longer takes a tangent from the
-tie that produced a candidate. At every point candidate it reads which
-pieces are nearest there: each carrier's foot on the sphere of the
-read distance, on the piece. It takes the motion of a crossing pair
-among those pieces. A pair is crossing unless its tie is a double root
-or holds along the whole segment. An inactive pair's tie is not among
-the nearest pieces, so it lends nothing. The witness is
+tie that produced a candidate. At a point scalar, the least's own
+candidate (the first whose value is the least's) reads which pieces are
+nearest it: each carrier's foot on the sphere of the read distance, on
+the piece. A ray in a nearest plane counts as that plane, and an edge's
+two rays as one line. The tangent comes from those pieces' own
+derivatives:
+- one piece, or two at a double root: the reading's own;
+- two whose runs along the segment are decidedly opposite: their tie's
+  motion, `λ·b_i + (1 − λ)·b_j` with `λ = a_j / (a_j − a_i)`;
+- a piece whose run the band does not sign, or at an end one running
+  into the segment: that piece alone;
+- among several, their `max`.
+
+An inactive pair's tie is not among the nearest pieces, so it lends
+nothing. The witness is
 `link::cone_oracle::an_inactive_tie_on_the_least_lends_it_nothing`
 (`crates/topo/src/link/cone_oracle.rs`).

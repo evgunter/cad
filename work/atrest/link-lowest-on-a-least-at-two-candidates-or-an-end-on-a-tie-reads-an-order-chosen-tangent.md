@@ -10,7 +10,7 @@ cost: M
 
 
 `Link::lowest_on` folds its candidates' readings by `T::min`
-(`crates/topo/src/link.rs:4081`), and `Dual::min` keeps the first of two
+(`crates/topo/src/link.rs:4114`), and `Dual::min` keeps the first of two
 equal values. So where the least is reached at two candidates, or at one
 whose value has two one-sided derivatives that no pair of nearest pieces
 names, the Dual tangent is one side, chosen by candidate order. Review
@@ -28,7 +28,7 @@ default ε, 1e-6 and 1e-12, all alike):
   (`crates/editor-core/src/eval/measure.rs:1281`).
 - **An end standing on a two-face tie.** On a 90° knife, take a segment
   whose end lies in the bisector plane, moved generically. The end is
-  clamped by `on_segment` (`crates/topo/src/link.rs:3796`), and it keeps
+  clamped by `on_segment` (`crates/topo/src/link.rs:3803`), and it keeps
   the tie's grafted tangent through the clamp. The Dual reads 0.0354,
   against one-sided differences of fwd 0.919 and bwd 0.0354, so it reads
   one side. Lowered, it reads −0.0354, against fwd −0.0354 and bwd
@@ -37,14 +37,13 @@ default ε, 1e-6 and 1e-12, all alike):
 - **A plateau's points tied only to rounding.** Turn the block (the
   cone_oracle row `where_the_least_has_two_sides_it_reads_one`, turn 2).
   The plateau's candidate inside it can read an ulp below its ends and
-  win the `T::min` fold (`crates/topo/src/link.rs:4111`). It carries its
+  win the `T::min` fold (`crates/topo/src/link.rs:4114`). It carries its
   own motion: −0.2, against fwd −0.5 and bwd 1.0, which is between the
   sides but is neither. Main reads the same: the only nearest piece is
   the face.
 
-The ruling (no forfeit) keeps these order-chosen, and the tangent is
-one side's. The later `[ev]` on the `min`/`max` tie convention names
-the side. A rounding tie is not an exact one, though, so naming it needs
-candidates tied within the band to be read as tied. That needs a
-comparison of two offsets, which the `metric` door does not admit
-today.
+Ev ratified on #8890 that an `f64` tangent carries a left and a right
+slope. The unit that builds it,
+`work/atrest/an-f64-dual-tangent-carries-left-and-right-slopes.md`,
+turns this fold and the clamp into plain `min`/`max` per side, which
+names both sides.

@@ -3749,16 +3749,21 @@ impl<T: Decide> Link<T> {
     /// (`pick_admissible`), and among candidates tied in value, the
     /// number is one side's derivative chosen by order in three cases: a
     /// pair tied along the segment, candidates of equal value, and a tie
-    /// at an end. That follows the `min`/`max` tie convention (ties keep
-    /// the first), a question still open. A piece is nearest where its
+    /// at an end. That follows `min`/`max` keeping the first of a tie;
+    /// the `f64` tangent that carries both slopes, which Ev ratified on
+    /// #8890, makes each side's exact
+    /// (`work/atrest/an-f64-dual-tangent-carries-left-and-right-slopes.md`).
+    /// With four or more admissible the tangent is in the one-sided
+    /// derivatives' hull and bounded by the nearest pieces' own, but need
+    /// not be a side's (`pick_admissible`). A piece is nearest where its
     /// carrier's foot is on the sphere of the candidate's distance and on
     /// the piece; a ray in a nearest plane is that plane's, and an edge's
     /// two rays are one line.
     ///
-    /// Its cost is cubic in the link's pieces: the ties are pairs, and a
-    /// point candidate is read against every piece for its nearest ones.
-    /// No row holds a timing, since one flakes; a link is read at one
-    /// cell, whose faces are few.
+    /// Its cost: a root for each pair of pieces, each root read once, and
+    /// the least's own candidate read against every piece for its nearest
+    /// ones. No row holds a timing, since one flakes; a link is read at
+    /// one cell, whose faces are few.
     ///
     /// # Errors
     ///
@@ -3958,7 +3963,8 @@ impl<T: Decide> Link<T> {
         };
         // A point scalar reads a candidate as the point it is; an
         // enclosure keeps every point it stands for.
-        let still = |t: T| t.point_value().map(T::from_computed);
+        let point_of = |t: T| t.point_value();
+        let still = |t: T| point_of(t).map(T::from_computed);
         let flip = |sign: Option<Sign>| match sign {
             Some(Sign::Positive) => Some(Sign::Negative),
             Some(Sign::Negative) => Some(Sign::Positive),
@@ -4029,9 +4035,8 @@ impl<T: Decide> Link<T> {
             if smooth {
                 return out;
             }
-            // `v`'s value, bit for bit, carrying `w`'s tangent alone.
             let base = still(v);
-            let graft = |w: T| Some(base? + (w - still(w)?));
+            let graft = |w: T| Some(grafted(base?, w, still(w)?));
             let (start, end) = (
                 joined(Distance::apart(x, x0)),
                 joined(Distance::apart(x, x1)),
@@ -4063,7 +4068,10 @@ impl<T: Decide> Link<T> {
             }
             out
         };
-        let mut read: Vec<(Point3<T>, T, Option<bool>)> = Vec::new();
+        // Each candidate read: its point, its offset, which side it is
+        // read on, and, at a point scalar, its distance and whether it
+        // stands outside (what its tangent is read from).
+        let mut read: Vec<Candidate<T>> = Vec::new();
         let mut refused: Vec<(Point3<T>, T, LinkRefusal)> = Vec::new();
         for t in ts {
             if t.is_poison() || !t.is_bounded() {
@@ -4076,13 +4084,7 @@ impl<T: Decide> Link<T> {
                 Ok((d, held)) => {
                     let outside = held != Some(true);
                     let v = if outside { d } else { -d };
-                    // At a point scalar the candidate's tangent is the
-                    // pieces nearest it, picked among the admissible.
-                    let v = match at {
-                        Some(_) => pick_admissible(admissible(x, d, v, outside)).unwrap_or(v),
-                        None => v,
-                    };
-                    read.push((x, v, held));
+                    read.push((x, v, held, at.map(|_| (d, outside))));
                 }
                 Err(why) => refused.push((
                     x,
@@ -4093,7 +4095,7 @@ impl<T: Decide> Link<T> {
             }
         }
         for (x, d, why) in refused {
-            let held = read.iter().find_map(|&(y, _, held)| {
+            let held = read.iter().find_map(|&(y, _, held, _)| {
                 let ball = Round::sphere(x, d, true);
                 let inside = Distance::at(&ball, y)
                     .and_then(|o| metric::sign_as(LINK_BALL, o, band))
@@ -4101,15 +4103,30 @@ impl<T: Decide> Link<T> {
                 if inside { held } else { None }
             });
             match held {
-                Some(true) => read.push((x, -d, held)),
-                Some(false) => read.push((x, d, held)),
+                Some(true) => read.push((x, -d, held, None)),
+                Some(false) => read.push((x, d, held, None)),
                 None => return Err(why),
             }
         }
-        read.into_iter()
-            .map(|(_, v, _)| v)
+        let least = read
+            .iter()
+            .map(|&(_, v, _, _)| v)
             .reduce(T::min)
-            .ok_or(LinkRefusal::Unread(TouchUnread::Corrupt))
+            .ok_or(LinkRefusal::Unread(TouchUnread::Corrupt))?;
+        // At a point scalar the least's tangent is its candidate's (the
+        // first whose value is the least's, the one `T::min` keeps): the
+        // pieces nearest it, picked among the admissible. Only that one
+        // is read for them.
+        let least_at = point_of(least);
+        let kept = read
+            .iter()
+            .find(|&&(_, v, _, _)| least_at.is_some() && point_of(v) == least_at);
+        Ok(match kept {
+            Some(&(x, v, _, Some((d, outside)))) => {
+                pick_admissible(admissible(x, d, v, outside)).unwrap_or(least)
+            }
+            _ => least,
+        })
     }
 
     /// **`q`'s distance from the cone's boundary**: the least, over every
@@ -4235,6 +4252,12 @@ fn off_ray<T: Decide>(q: Point3<T>, apex: Point3<T>, r: Point3<T>, band: Band) -
     )
 }
 
+/// A candidate [`Link::lowest_on`] read: its point, its offset, the side
+/// it is read on ([`Link::reading`]'s), and, at a point scalar, its
+/// distance and whether it stands outside, which its tangent is read
+/// from.
+type Candidate<T> = (Point3<T>, T, Option<bool>, Option<(T, bool)>);
+
 /// A ray's line as [`Link::lowest_on`] reads it along a segment: its
 /// squared distance's `[t², t, 1]` coefficients, and the sectors whose
 /// planes hold it.
@@ -4249,18 +4272,24 @@ enum TiePiece {
     TiedRay(usize),
 }
 
+/// **`base`'s value carrying `w`'s tangent alone**, `still_w` being `w`
+/// read as a point: `base − (still_w − w)`. The value is `base`'s bit for
+/// bit, a `−0` included (`w`'s value less itself is `+0`, and `x − (+0)`
+/// is `x` at every `x`, where `−0 + (+0)` would be `+0`).
+fn grafted<T: Real>(base: T, w: T, still_w: T) -> T {
+    base - (still_w - w)
+}
+
 /// **The least's tangent among the admissible ones** at a candidate of
-/// [`Link::lowest_on`], each carrying the candidate's value: the fold
-/// the `min`/`max` tie convention decides. Equal values keep the first
-/// today, so the pick falls to the order they are listed in; at most
-/// three are admissible where the link reads (two pieces' tie and each
-/// alone), and more is a caller reading an interior of their hull.
+/// [`Link::lowest_on`], each carrying the candidate's value: their
+/// `max`. Two or three admissible (a pair's tie and each piece alone)
+/// read one side's derivative. With four or more (a pyramid's apex on
+/// the segment, a block's corner at its end) the one tangent lies in
+/// the one-sided derivatives' hull and within the nearest pieces' own
+/// derivatives, but need not be either side's; the `f64` tangent that
+/// carries both slopes (`work/atrest/an-f64-dual-tangent-carries-left-and-right-slopes.md`)
+/// makes it exact, a `max` per side.
 fn pick_admissible<T: Real>(admissible: Vec<T>) -> Option<T> {
-    debug_assert!(
-        admissible.len() <= 3,
-        "{} admissible tangents at one candidate",
-        admissible.len()
-    );
     admissible.into_iter().reduce(T::max)
 }
 
@@ -7111,10 +7140,10 @@ mod tests {
     ///   `plain_constant(`, `enclosure_hull(`, `structure_nonzero(`) is read
     ///   only at thirteen named call sites, each
     ///   occurring once: four in `Link::lowest_on` (a candidate that is no
-    ///   bounded number is skipped; a candidate's location, its value and
-    ///   the tangent grafted onto it, and a pair's runs read as points,
-    ///   through one `still` called at those five places; a band joining
-    ///   two points of a point segment), four in
+    ///   bounded number is skipped; a candidate's location, the least's
+    ///   own candidate, its value and the tangent grafted onto it, and a
+    ///   pair's runs read as points, through one `point_of`; a band
+    ///   joining two points of a point segment), four in
     ///   `Round::lowest_on` (the same skip and location, the whole segment
     ///   standing in where an enclosure has no bounded least, and a point
     ///   scalar then reading its ends), two in `Round::reach_from_axis`
@@ -7282,10 +7311,7 @@ mod tests {
                 "roots.iter().all(|t| !t.is_poison() && t.is_bounded())",
             ),
             (&lowest_on, "if t.is_poison() || !t.is_bounded() {"),
-            (
-                &lowest_on,
-                "let still = |t: T| t.point_value().map(T::from_computed);",
-            ),
+            (&lowest_on, "let point_of = |t: T| t.point_value();"),
             (
                 &round_lowest,
                 "let t = if t.is_poison() || !t.is_bounded() {",
@@ -7319,14 +7345,6 @@ mod tests {
         })
         .collect();
         let sites: Vec<&core::ops::Range<usize>> = sites.iter().collect();
-        // `Link::lowest_on` reads a point through its one `still`, called
-        // at five places: a candidate's location, its value and a tangent
-        // grafted onto it, and a pair's two runs (its weight).
-        assert_eq!(
-            module[lowest_on.clone()].matches("still(").count(),
-            5,
-            "`still` called five times in `Link::lowest_on`"
-        );
         for needle in [
             "is_poison(",
             "is_bounded(",

@@ -565,3 +565,21 @@ fn through_a_tie_the_derivative_is_the_total_one() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+/// **A grafted tangent keeps its value's bits, a `−0` too**: the graft
+/// [`Link::lowest_on`] puts a pair's or a piece's tangent onto a
+/// candidate's value, at `Dual` and at `f64`, onto `−0`, `+0` and a
+/// plain value. Red if a value's bits change (a `−0` read as `+0`), or
+/// the tangent is not `w`'s.
+#[test]
+fn a_grafted_tangent_keeps_its_values_bits() {
+    let w = Dual::new(0.3, -1.25);
+    let still_w = Dual::new(0.3, 0.0);
+    for base in [-0.0f64, 0.0, -0.1] {
+        let got = grafted(Dual::new(base, 0.0), w, still_w);
+        assert_eq!(got.value.to_bits(), base.to_bits(), "Dual onto {base:e}");
+        assert_eq!(got.deriv, -1.25, "w's tangent onto {base:e}");
+        let flat = grafted(base, 0.3, 0.3);
+        assert_eq!(flat.to_bits(), base.to_bits(), "f64 onto {base:e}");
+    }
+}
