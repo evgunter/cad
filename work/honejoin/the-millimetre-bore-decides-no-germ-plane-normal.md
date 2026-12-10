@@ -41,3 +41,10 @@ decides the read again; un-pin it with the fix.
 
 Reproduce: `cargo test -p sweep --features probe --test all --
 ray_wall_margin_twins::the_bores` (with the pin removed).
+
+Why HONEJOIN: the read is `join.rs`'s germ-plane normal (HONEJOIN's
+ground, `paths`), and this slate holds the ray-wall twins' other row
+(`ray-wall-twins-fire-different-predicates-at-1e-6`). SPLICE's PR 8579
+(`splice/germ-plane-since-7920`) reworked the sector side readings two
+weeks after this row was already red, so it is not the merge that
+moved it.
