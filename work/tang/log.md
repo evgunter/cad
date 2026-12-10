@@ -1230,3 +1230,4 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
   - The lane filed a main red on GREEN (`main-red-a-seam-at-the-node-and-off-it-by-half-a-zero-builds-in-one-order-at-1e-6`); it is routed there.
   - First review dispatched on the frozen head. The draw is committed on `analysis/second-reviewer/tang-pinch-u2f-trace`.
   - One lane commit (6fa2fd6e) carries a trailer naming the implementer's model. The implementer's model is fixed by protocol, so the arm is not exposed. It will be noted in the row.
+- 2026-12-10 — U2f, PR 8905, review 1 (head 31e01427): APPROVE, no MAJOR. The fold, the OnEdge naming and the corner ordering held over about 3,700 cells; no cell faulted. Under the sequential tier this is the only review. Short pass dispatched: correct the by-order wording; pin the corner ordering in a unit test; fix the hang doc; replace the gate-driven wrapper if the gate allows; style.
