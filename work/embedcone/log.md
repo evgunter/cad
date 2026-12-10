@@ -100,3 +100,24 @@ Review tier: orchestrator's read (measurement only, no code).
 PR 8806, frozen head `0398e89a55`, `gate ok` green. Difficulty letter **H**,
 tier **dual** (logged at dispatch: a certifying arm on a chart whose seam a
 run crosses). A concurrent pair per `docs/SECOND-REVIEWER-PROTOCOL.md`.
+
+## 2026-12-10 — `embedcone/apex-planes` reported; review, and a fork to designers (EMBEDCONE orchestrator)
+
+- PR 8840, head `07a918c01d`, `gate ok` green. A plane through a cone's apex
+  holding both rulings now signs the cone near a graze (`rate_on`, the
+  mean-value form of a linear ψ's rate, met with the box). The 45° cone holds
+  whole; six census tests thin. Review: single FULL, Fable 5.2, as logged at
+  dispatch, on the frozen head.
+- **Class finding (logged at adjudication, before the review returns):** the
+  lane names four other sites that read a departure or a sine off an interval
+  box where the centred form would be tighter: the tied side's `departing`, the
+  plane's own-side departure, `Zero::Corner`'s `n.dot(fxy)`, and `curving`. The
+  review is asked whether that list is complete; a row is filed with its answer.
+- **Fork:** shape S (a cone sliver between two rulings that are both zero on
+  one axis, `Local` at `zero_of`'s last arm at every depth) and the A residue
+  (a cell 0.049 wide across a shared ruling at depth 40, the walk halving along
+  it) need a choice between a new reading, a change in how the walk splits
+  (`clearance.rs`, EMBEDWALK's), or neither. Weighed by two designers per
+  `docs/DESIGN-FORK-PROTOCOL.md` (draws on `analysis/design-fork/a-cone-sliver-between-two-zero-rulings`).
+- The PR 8806 pair is in review (Fable 5.2 both slots; the draw is on its
+  analysis branch).
