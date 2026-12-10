@@ -1264,8 +1264,8 @@ Flagged, NOT fixed here (dispositions):
   between the two cells' supports along one direction `n`, over `|n|`,
   each support the hull of `⟨P, n⟩` over the cell's restricted,
   dehomogenized control points (`NurbsSurface::rect_net`), an analytic
-  carrier's mean-value form about the cell's centre (its partials
-  enclosed over the whole cell), or the cell's box. Under the
+  carrier's cover over the cell (`Surface::cover_over`, read in the
+  carrier's frame, so the same in every pose), or the cell's box. Under the
   injectivity question, where those leave the pair open, a plane face's
   cell is read again as the face's part of it (`parted_on_faces`): the
   corners of the rectangles presenting it with no shared cell
