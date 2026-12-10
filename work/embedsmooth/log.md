@@ -127,3 +127,12 @@ The P2 `the-holed-plates-plane-against-its-strip-is-decided-at-the-depth-floor` 
 ## 2026-12-10: the rim phase closes (8902, tracker only)
 
 The drum holds at both scalars, in seven poses and frames. The 11-14 `u_ref` fix closed the finding, and it is pinned. Widening the touch made seven held rows refuse and turned no refusal into a hold, so it was rejected. The 14 near-misses the census found cost only splits, and their rows are listed in the row. Merged the record and closed the row. Ev can delete the scratch branch `embedsmooth/rim-phase-probe`.
+
+## 2026-12-10: the reflex carrier dispatched
+
+The P2 `a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading` goes to an Opus lane on `embedsmooth/reflex-carrier`, from main `7a955e622a`. The order of work:
+1. Find a witness for each kind first.
+2. Build a torus implicit only where it can be argued sound, including against the spindle's inner sheet.
+3. For a spline reflex corner, stop and report it as a fork.
+
+Process note: twice today a main merge into this branch was committed with conflict markers in a row. Each time I fixed it forward with main's version. From now on, lint gates the commit, run with no pipe.

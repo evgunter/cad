@@ -2,10 +2,11 @@
 id: a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading
 kind: issue
 title: A cell at a reflex corner of a torus, spindle or spline face is read by no separator, since only the face's own carrier reads a reflex corner and implicit_of builds none for those kinds
-status: open
+status: dispatched
 opened: 2026-11-22
 priority: P2
 cost: H
+branch: embedsmooth/reflex-carrier
 ---
 
 
