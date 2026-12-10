@@ -6,7 +6,6 @@ status: open
 opened: 2026-11-23
 priority: P1
 cost: M
-design: true
 refs: [main-red-revalue-corpus-carrier-and-witness-on-surface-drift-since-7411]
 ---
 
@@ -179,7 +178,7 @@ they are not a hand-built `Sym { value, node }`.
 - Re-valuing reading nodes to "no value": that blinds the instrument
   downstream of every plane offset.
 
-**Open: how much the one function covers.** The designers swapped
+**How much the one function covers** (decided below: every op). The designers swapped
 positions twice on this and end leaning the same way, both unsure of
 the weighting. Two final states:
 
@@ -201,3 +200,40 @@ the weighting. Two final states:
   `quartic_sign_algebra` at `Sym`;
 - folding `LessSin` into a reading node over `x − sin x` is optional
   and separate.
+
+## Decided (Ev, 2026-12-10, PR 8855)
+
+Ev approved the design after asking for it to be spelled out from the
+recipe's side. In Ev's words: "the unification of the evaluation is
+more than good enough"; earlier, that the mismatch "should've been
+unrepresentable in the first place".
+
+The final state, which is `crates/geom-core/README.md` EX2:
+
+- A `Sym`'s number is its node evaluated at `T` under the run's inputs.
+- Inputs are leaves: a literal, π, a parameter, an opaque value, the
+  free variable.
+- Every other number is made by one valuation function from the op and
+  its operands' numbers. Re-valuation calls the same function.
+- `Sym`'s fields are private to that module. The named exceptions are
+  `meet_readings` and `free_identity`, each with its reason.
+- The posed readings (`difference_dot`, `harmonic_belly`,
+  `quartic_sign_algebra`, `sin_of_a_twelfth`) become reading nodes,
+  with their operands as grouping entries.
+- Division becomes a quotient op valued `a / b`.
+- A pair entry covers `sin_cos` and the quartic.
+
+The small splits, settled by the orchestrator on the second designer's
+defaults:
+
+- `meet_readings` stays a named exception, since a node of its own would
+  differ between the `f64` and `Interval` runs.
+- `free_identity` stays a named exception, and its two-expressions-in-one-scalar
+  shape is filed:
+  `work/sym/free-identity-is-two-expressions-in-one-scalar.md`.
+- A parameter bound twice is its own row:
+  `work/sym/a-parameter-symbol-can-be-bound-at-two-values-in-one-run.md`.
+
+Ev is not yet sure about `Sym` carrying an id into a session-held DAG.
+That doubt is filed as a ruling, not resolved here:
+`work/sym/should-a-sym-carry-an-id-into-a-session-dag.md`.
