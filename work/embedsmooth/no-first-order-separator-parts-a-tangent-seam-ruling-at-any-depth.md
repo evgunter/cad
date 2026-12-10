@@ -111,3 +111,60 @@ turned and mirrored poses at their `Budget(Pairs)` refusal and points
 here.
 
 [`band_mixed_corner`]: ../../crates/sweep/tests/band_mixed_corner.rs
+
+## Measured on main (2026-12-10, the residue trace)
+
+Evidence from the residue trace of
+`embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`. The gate's
+ask runs on main `e4ad0b1383`, logged and passed. Each refused pair carries
+its trace: path and split reason, both cell regions, what `parted_on_faces`
+read, the shared set and both cells' `Local`, and the two carriers sampled
+over the cells (`embedwalk/residue-trace-probe`, MEASUREMENT ONLY).
+
+Three `sweep` tests refuse `Budget(Pairs)` with this row's shape: a plane
+and a cylinder tangent across their shared edge. The normals are parallel
+there to 1e-4, and the sampled carriers meet to 1e-16. Each is a touching
+pair (`Near` non-empty) with both faces presented
+(`both-presented:no-undecided-margin`, plane `P-side`, cylinder `P-side`
+or `P-none`), and its departure splits until the budget runs out. The
+cylinder's cell keeps a whole quarter turn in `u` (`[5.4978, 6.2832]`)
+while the pair is halved along the edge (`v`). The cells' diameters are
+3.5e-4 and 2.4e-4.
+Traced in run 48540071534:
+
+- `review_d2_adv_probes::d2_no_input_reaches_a_panic`: Plane `5v1` / Cylinder `12v1`, depth 39.
+- `review_d2_adv_probes::d2_reached_variants`: Plane `5v1` / Cylinder `22v1`, depth 39.
+- `review_blend4_r2_probes::r2_no_sliver_wedge_pose_is_silently_wrong_on_the_corner_path`:
+  Plane `5v1` / Cylinder `13v1`, depth 34, both `P-side`.
+
+Whether tier 3 classes these shared edges `Seam` was not read.
+
+## Measured at the gate's ask (2026-12-10, EMBEDWALK lane junction-trace)
+
+This is `embedwalk/junction-trace-probe`, MEASUREMENT ONLY: main
+`2ec87308a4` with the gate's ask logged and passed. Each refusing
+ask's near-path pairs are logged at the floor, with the exit
+`injective::first_order` took, both presentations, tier 3's class of
+the shared edge, and the ties at the near vertices. Hosted probe runs
+48578821480 and 48581642102 (`sweep`, default ε).
+
+Two `sweep` tests have this row's shape: a plane and a cylinder sharing
+a ruling that tier 3 classes `Seam`. These are the box face `y = 1`
+and the wall of a fillet's arc tangent to it, where the arc meets `A`'s
+straight side. Every refused pair is presented on both sides. The
+carrier arm is not tried (`creased` is false across a `Seam`), and the
+pair takes the final `Split { Departure }` at every depth, refusing at
+40. Each refusing cell holds the ruling's end vertex, where tier 3 also
+keeps a tie between the cylinder's arc and the plane's line (e.g.
+`14v1: [28v1, 27v3]`):
+
+- `a_box_along_a_fillets_line_arc_junction::a_box_along_the_junction_at_rest`:
+  14 of its 36 refusing asks: `6v1`/`9v1`, `4v1`/`9v1`, `2v3`/`5v1`
+  (two each) and `4v1`/`5v1`, `5v1`/`6v1` (four each).
+- `…::a_box_along_an_inflection_ruling`: 20 asks at a `Seam` ruling,
+  both poses: `8v3`/`12v3`, `3v3`/`5v1`, `2v3`/`5v1`, `6v3`/`7v5`,
+  `1v3`/`6v1` (four each).
+
+Whether the cells along the ruling away from its end would certify was
+not read. The walk stops at its first refusal, and every one logged is
+at the end vertex.

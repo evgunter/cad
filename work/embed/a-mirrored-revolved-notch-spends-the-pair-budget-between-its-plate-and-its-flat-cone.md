@@ -106,3 +106,12 @@ which the turned notch's `P`, `T` refusal shares
 The price: `wedge-clears` already reads it `Embedded` at both ε and both
 scalars, so what remains is the pin's flip when that branch lands and a
 re-measure beside `near-run`, whose part ask refuses it first.
+
+## Measured on main (2026-12-09, the budget re-measure)
+
+This is evidence from `embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`'s `## Measured (2026-12-09)`. The harness is main `47fbdfc848` with a log-and-pass gate ask: each finished solid that holds no record asks `clearance::embedded` at depth 40 and 65,536 pairs. It lives on `embedwalk/budget-remeasure-instrument`, which is not for merge. Each test below has at least one body refusing on the budget. Each is routed here by its family and by the refusing pair's shape (shared edges, shared vertices, nearest vertex distance); none is traced pair by pair.
+
+Both notch rows refuse at the gate's budgets on a Plane/Cone pair, at f64 and at Interval. The refusal is now `Budget(Depth)`, where this row names the pair count. The refusing pair shares no edge or vertex, and its nearest vertices are about 0.3 apart, so it is not the P–S pair across their shared arc. Routed here as the same body, not as the same pair.
+
+- `topo` `revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose`: Depth Plane/Cone
+- `topo` `revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose`: Depth Plane/Cone

@@ -259,10 +259,10 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     let crossed = |fa: FaceKey, fb: FaceKey, rim: crate::rim_wedge::Rim<T>, reach: f64| {
         let circle = geom::cover::Around::Circle(geom::cover::Core {
             axis: geom::Line {
-                origin: rim.center,
-                dir: rim.axis,
+                origin: rim.center(),
+                dir: rim.axis(),
             },
-            radius: rim.radius,
+            radius: rim.radius(),
         });
         [(a, fa), (b, fb)].into_iter().any(|(body, glued)| {
             body.edges().any(|(e, _)| {

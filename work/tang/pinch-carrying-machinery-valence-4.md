@@ -294,13 +294,24 @@ cap, convex or reflex, clear or crossed (Ev's design, PR 8818).
   untagged edge along a branch), beside `Unplaced`, `EdgeAlongBranch`
   and `GermOnNode`, which is untouched. No row reaches four of them
   (`four-node-refusals-no-row-reaches`).
-- **Not built: the class as extruded.** A seam at the node beside a
-  rim refuses `EdgesInOneSector`
-  (`a-nodes-edges-in-one-sector-refusal-has-no-row-that-reaches-it`,
-  P1, its two routes written there); the rows below turn every seam off
-  the nodes.
+- **The class as extruded** (U2e, branch `tang/pinch-u2e-seam`). A
+  seam at the node beside a rim builds: two edges in one sector have no
+  ray between them (the orbit's turn), and a seam in a sector the
+  partner's rim cuts takes the side of the partner's cap the sweep read
+  where it split the seam at the node (`reduce::LineSides`). The steep
+  end, the steep foot, the steep mouth's two rims and the mouth and foot
+  at `z = y/2` answer as with the seams off.
+- **A seam along the partner's trace** (U2f, branch
+  `tang/pinch-u2f-trace`). A line the sweep read lying in the partner's
+  cap is on its bound: it folds (`sectors::fold_on_bound`), and the
+  germ beside it names it (`Locus::OnEdge`), so the trace is the seam's
+  own piece. The square mouth and the foot as extruded answer every op
+  as with the seams off, against a rod about `y` through and capped
+  either side, a foot about `y` and the obliquely capped rod. Several
+  struts of a node site's fan in one corner hang in their arcs' order,
+  as a ring's root struts do. `EdgeAlongBranch` keeps its refusal.
 - **What builds** (`sweep/tests/rim_star_nodes.rs`), seams off the
-  nodes: the square mouth,
+  nodes, and at them where the bullet above says: the square mouth,
   the foot, the steep end and the steep foot against a rod through and
   capped either side; two rims with opposite gaps; the mouth against a
   foot and against an obliquely capped rod. Every op, both orders, as

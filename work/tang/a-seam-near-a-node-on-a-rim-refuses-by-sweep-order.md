@@ -100,3 +100,36 @@ with the foot first every op escalates `VertexOnVertex` (margin
 order, from a rim rather than a seam. Pinned as found in
 `rim_star_nodes::the_steep_foot_off_the_node_answers_by_operand_order`.
 
+
+## The mouth and the foot at `z = y/2` (TANG U2e, 2026-12-10)
+
+With a seam at a node beside a rim built (branch `tang/pinch-u2e-seam`),
+the same class shows on the rim cut shallower than the ellipses. The
+mouth and the foot cut at `z = y/2`, against a rod about `y` through
+whose seam stands `k` zeros off the node: at `k = ±0.9` and `3`, `∪`
+and `∩` escalate `VertexOnVertex` with the rim's operand first and
+`Coincidence(VertexOnCurvedFace)` with the rod first. Within the zero
+(`k = 0`, `0.3`) and from `12` zeros every order answers alike, and no
+cell faults. The same cells and kinds on main with the row copied over.
+Listed apart in
+`rim_star_nodes::a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order`.
+
+## The square mouth and the foot (TANG U2f, 2026-12-10)
+
+With a seam lying along the partner's trace built (branch
+`tang/pinch-u2f-trace`, PR 8905), the mouth and the foot with their cap
+at `z = 0` join the near-node row. Against a rod about `y` through whose
+seam stands `k` zeros off the node, `∪` and `∩`, the mouth and the foot
+alike:
+
+| k | rim's operand first | rod first |
+|---|---|---|
+| 0, ±0.3, 0.6, ±0.9, ±12, 20, 40 | alike in both orders | alike |
+| ±1 … ±4 (1, ±1.5, ±2, ±3, 4 measured) | `VertexOnVertex` | `Crossing(OnEdge)` |
+| ±5 … ±10 (±5, 6, ±8, 10 measured) | `Containment(Margin)` | `Crossing(OnEdge)` |
+
+No cell faults. Measured on the branch; `k = 3` measured identical on
+`origin/main` with the poses copied over, and review 1 of PR 8905 found
+`1.5, 2, 5, 8, −3` identical on main too. Listed apart (the sampled
+`k = 3`, and the band rule for any offset in `[1, 10]`) in
+`rim_star_nodes::a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order`.

@@ -958,6 +958,16 @@ impl Mints {
         self.divisions[operand.index()].root(edge)
     }
 
+    /// The edge of `operand`'s clone the piece `edge` was split from,
+    /// where a split cut it off.
+    pub(in crate::boolean) fn parent(
+        &self,
+        operand: Operand,
+        edge: crate::entity::EdgeKey,
+    ) -> Option<crate::entity::EdgeKey> {
+        self.divisions[operand.index()].from(edge)
+    }
+
     /// Records `v`, minted inside face `face` of `operand`'s clone.
     pub(crate) fn push_in_face(&mut self, operand: Operand, v: VertexKey, face: FaceKey) {
         self.in_faces[operand.index()].push((v, face));
@@ -3300,8 +3310,10 @@ pub enum NodeWhy {
     /// leave it opposite.
     Corner(Operand),
     /// Two edges at the node lie in one of its sectors and their order is
-    /// not read: two of the operand's in a row, or an edge of the
-    /// operand's other than its rim's in a sector the partner's rim cuts.
+    /// not read: every edge of the operand's in one sector, or an edge of
+    /// the operand's in a sector the partner's rim cuts that is neither
+    /// its rim's nor a line the sweep read on one side of the partner's
+    /// cap or lying in it.
     EdgesInOneSector(Operand),
     /// Two rims through the node leave it tangent to each other, their
     /// caps' line lying in the walls' tangent plane: naming the operand
@@ -7381,6 +7393,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     )?;
     let mut mints = core::mem::take(&mut acc.splits);
     let node_tags = acc.take_nodes();
+    let line_sides = acc.take_line_sides();
     let mut planes = acc.take_planes();
     if FORGET_BRANCHES.with(core::cell::Cell::get) {
         planes.clear();
@@ -7679,7 +7692,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         (&mut a, &mut b),
         (a_operand, b_operand),
         &walls,
-        &claims,
+        (&claims, &line_sides, &mints),
         &tips,
         band,
         tol,

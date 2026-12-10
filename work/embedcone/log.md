@@ -74,3 +74,134 @@ Review tier: orchestrator's read (measurement only, no code).
 - Friction: the measure branch's pre-push rustfmt pass over 226 files outlasted
   GitHub's SSH idle timeout; the lane pushed over HTTPS. Load average on this
   laptop sits near 27 on 8 cores; local builds are the bottleneck.
+
+## 2026-12-09 — two units dispatched (EMBEDCONE orchestrator)
+
+- `embedcone/cone-two-arc-run` (Opus 5.5): plan item 1, the cone wall's two
+  focal arcs read as one run across the seam at the vertex the wrap edge ends
+  on, with the focal curve form ported from `e0e2e2de45` (`embed/cone-form`,
+  an ancestor of main whose `Focal` main later reshaped). **Review tier: dual**
+  — a certifying arm in the certificate, on a chart whose seam a run crosses;
+  a missed unsoundness would be a false `Embedded`.
+- `embedcone/apex-planes` (Opus 5.5): plan item 2, shapes B, B′, S then A, C of
+  the apex census row; D and E traced only. **Review tier: single, FULL, Fable
+  5.2** — a separator's sign at the apex is read-and-believe only with the
+  crossing body beside it, so the claims lane runs.
+- Both touch `crates/topo/src/injective.rs`; they are independent unless the
+  apex lane reaches `present_curved`, `corner_of` or `reading_in`, which its
+  brief says to declare. Not a design fork as dispatched: item 1 is the cone's
+  counterpart of PR 8747's ratified `cylinder_run`; each brief says to stop
+  and report a fork if one appears.
+- Both lanes lean on hosted `probe.yml`; this laptop's load sits near 27 on 8
+  cores.
+
+## 2026-12-10 — `embedcone/cone-two-arc-run` reported; dual review (EMBEDCONE orchestrator)
+
+PR 8806, frozen head `0398e89a55`, `gate ok` green. Difficulty letter **H**,
+tier **dual** (logged at dispatch: a certifying arm on a chart whose seam a
+run crosses). A concurrent pair per `docs/SECOND-REVIEWER-PROTOCOL.md`.
+
+## 2026-12-10 — `embedcone/apex-planes` reported; review, and a fork to designers (EMBEDCONE orchestrator)
+
+- PR 8840, head `07a918c01d`, `gate ok` green. A plane through a cone's apex
+  holding both rulings now signs the cone near a graze (`rate_on`, the
+  mean-value form of a linear ψ's rate, met with the box). The 45° cone holds
+  whole; six census tests thin. Review: single FULL, Fable 5.2, as logged at
+  dispatch, on the frozen head.
+- **Class finding (logged at adjudication, before the review returns):** the
+  lane names four other sites that read a departure or a sine off an interval
+  box where the centred form would be tighter: the tied side's `departing`, the
+  plane's own-side departure, `Zero::Corner`'s `n.dot(fxy)`, and `curving`. The
+  review is asked whether that list is complete; a row is filed with its answer.
+- **Fork:** shape S (a cone sliver between two rulings that are both zero on
+  one axis, `Local` at `zero_of`'s last arm at every depth) and the A residue
+  (a cell 0.049 wide across a shared ruling at depth 40, the walk halving along
+  it) need a choice between a new reading, a change in how the walk splits
+  (`clearance.rs`, EMBEDWALK's), or neither. Weighed by two designers per
+  `docs/DESIGN-FORK-PROTOCOL.md` (draws on `analysis/design-fork/a-cone-sliver-between-two-zero-rulings`).
+- The PR 8806 pair is in review (Fable 5.2 both slots; the draw is on its
+  analysis branch).
+
+## 2026-12-10 — both units' reviews adjudicated; fix passes out (EMBEDCONE orchestrator)
+
+- **PR 8806** (cone two-arc run): R1 and R2 (both Fable 5.2) APPROVE-WITH-FIXES, no
+  false certificate; every finding taken into the fix pass
+  (`/home/evan/embedcone-briefs/PR-8806-fixpass.md`, 18 items). Blind coding on
+  `analysis/second-reviewer/embedcone-cone-two-arc-run`. The fix pass also re-pins
+  four cone rows red on main at ε = 1e-12 (the nightly's red on this track).
+- **PR 8840** (apex planes): single FULL review NOT-MERGEABLE-AS-IS. The code
+  survived (0 enclosure violations in 19.9M sampled calls), the pins did not: the
+  crossing pin's witness is the two coincident apexes, found before `rate_on` runs,
+  and four of five wrong centred forms pass both pins. Fix pass out
+  (`/home/evan/embedcone-briefs/PR-8840-fixpass.md`, 11 items); the same reviewer
+  confirms on the fix head.
+- **Class finding:** a crossing pin built as a grafted copy (a solid turned about a
+  line through a shared point and unioned in) may find its witness at that shared
+  point before any cell is signed, so it guards no reading. Seen on
+  `two_slivers_cut_through_a_cones_apex_through_one_another_cross`; suspected on
+  `two_half_cones_through_one_another_cross`. The PR 8840 fix pass sweeps the file
+  and files what is off this track.
+- **Process:** the briefs named no private scratch directory, and one reviewer read
+  a file another agent wrote into the shared session scratchpad (source text, no
+  findings). Briefs now name one.
+- **Friction fixed (PR 8847, orchestrator's read):** the pre-push hook ran a full
+  `fmt-all --check` of the working tree for any push with no `origin/main` merge
+  base, which took about 90 minutes for a two-file orphan draw record on this
+  laptop and failed outright from an orphan checkout. It now gates the orphan
+  commit's own `.rs` blobs (0.6 s; an unformatted blob is still refused).
+
+## 2026-12-10 — PR 8806 lands (EMBEDCONE orchestrator)
+
+Fix pass reported on `a369c5a443`, gate green. Both rows closed. The fix pass
+also re-pinned the file's cone rows at ε = 1e-12 (all 20 cone and pencil rows
+pass there), which clears this track's part of the nightly's red, and filed
+`work/embed/the-tour-walk-the-embed-programs-measure-by-is-run-by-no-workflow.md`.
+Unchecked: whether the parked
+`two-arcs-of-one-ellipse-stated-a-quarter-turn-apart-are-not-one-conic`'s symptom
+("no cut cone is embedded") still holds, now that the cone wall's run reads past
+`one_conic`; re-read it when its trigger fires. From here on, tracker and log
+commits ride unit PRs rather than PRs of their own (Ev, in chat: CI is the
+bottleneck).
+
+## 2026-12-10 — the sliver fork converged; split-axis unit cut (EMBEDCONE orchestrator)
+
+Both designers (labels A and B) recommend the same final state: a failed reading
+names the axis it needs halved, and the walk honours it before its metric
+proxies; no new `Zero`, no budget. A measured it and staged it: the
+opposite-zeros ground lands now (clean on a 15-test sample), the straddling-rate
+ground waits on a bound (it starved three guard rows unbounded). Not put to Ev:
+converged, nothing ratified in the way, and an axis choice moves cost only.
+Filed the unit `a-split-names-the-axis-…` (P1, M) and parked the rate ground
+`a-straddling-rate-names-the-axis-…` (P1, M, design) on it. Seam note on
+EMBEDWALK's log (its P1 thin-tube row is the same fix; its draft PR 8769 also
+edits `clearance.rs`). The needle funnel row rides in the unit's measure: its
+refusal is a `Budget(Pairs)` beside the apex, possibly the same axis.
+
+## 2026-12-10 — PR 8840 landed (EMBEDCONE orchestrator)
+
+Merged at `d5d716ee27` (gate green, CI 48532636563). The single reviewer's
+confirmation pass was APPROVE-WITH-FIXES and every fix landed but one: dropping
+`c1_chart`'s guard reds no row, because across a crease the spline jet reads the
+second derivative too wide for the centred form to narrow anything (run
+48530673258); the guard states the premise and the row says so. Accepted. The
+crossing guard for the centred form is two arm-level cells in `rates_on_rows`
+(the program rule's "crossing beside it" at unit level); the body-level crossing
+stays the open P2 row, now noted. Census row reopened with S/A (split-axis unit,
+in flight) and D/E (traced) left. Filed by the lane: the non-dyadic sliver pose
+(P1, E). EMBEDSMOOTH told of its moved bracket pin on its log.
+
+## 2026-12-10 — PR 8901 (split-axis) to review (EMBEDCONE orchestrator)
+
+Head `2bf498be3f`, `gate ok` green. S's sliver past its pair budget, the 20°
+rod's stored poses Embedded in under 10 splits, no ask moved toward refusal, no
+guard row slowed. Review: single FULL, Fable 5.2 (an axis moves cost only; the
+risk is a `Local` pattern silently narrowed to `Local(None)`, and EMBEDWALK's
+`split_by`). Not a dual-tier unit, so not in the second-reviewer population.
+
+## 2026-12-10 — PR 8901 landed (EMBEDCONE orchestrator)
+
+Merged at the fix head plus this closure (`gate ok` green on `3d1bd892ff`). The
+reviewer's six findings (all MINOR/NOTE) were taken; the `(Some, Some)` case of
+`Refine::of` is noted on the parked rate row. Shape S of the census row moved to
+shape A's exit; the rate ground (parked) is next for A. EMBEDWALK's sector row
+and the thin-torus row hold evidence; their status is theirs.
