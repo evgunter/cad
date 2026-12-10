@@ -3167,10 +3167,12 @@ mod tests {
             (clear(5e-9, 0.5), "ssi_tube_transversality", None, false),
         ] {
             let got = tube_transversality(clearance, 1.0, 4, band);
-            let Err(ref e @ SsiError::CertificateEscalated {
-                limb: SsiLimb::Tube,
-                ref cause,
-            }) = got
+            let Err(
+                ref e @ SsiError::CertificateEscalated {
+                    limb: SsiLimb::Tube,
+                    ref cause,
+                },
+            ) = got
             else {
                 panic!("{clearance:?}: not the tube's escalation: {got:?}");
             };
@@ -4272,7 +4274,10 @@ mod tests {
     fn a_narrower_straddle_speaks_over_a_wider_rung_not_one_arc() {
         use super::Shortfall;
         use geom_core::MarginDiag;
-        let got = ladder_of((clear(), Some(Err(Shortfall::Count(4)))), (straddle(), None));
+        let got = ladder_of(
+            (clear(), Some(Err(Shortfall::Count(4)))),
+            (straddle(), None),
+        );
         let Err(crate::ssi::SsiError::CertificateEscalated {
             limb: crate::ssi::SsiLimb::Tube,
             cause,
@@ -4300,7 +4305,10 @@ mod tests {
         use super::{OneArcRefusal, Shortfall, tube_ladder};
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
         let rungs = tube_ladder(1.0, band).count() as u32;
-        let got = ladder_of((straddle(), None), (clear(), Some(Err(Shortfall::Unlinked))));
+        let got = ladder_of(
+            (straddle(), None),
+            (clear(), Some(Err(Shortfall::Unlinked))),
+        );
         assert!(
             matches!(
                 got,
@@ -5541,7 +5549,8 @@ mod least_order_rows {
     fn a_straddle_speaks_over_every_clearance() {
         let band = Band::new(1e-9, 1e-8).unwrap();
         for clear in [0.5, 5e-9, 5e-10] {
-            let chain = Clearance::Clear(Interval::from_bounds(clear, 0.5)).least(straddle(-0.5, 0.5));
+            let chain =
+                Clearance::Clear(Interval::from_bounds(clear, 0.5)).least(straddle(-0.5, 0.5));
             assert!(chain.clear().is_none(), "{clear:e}: {chain:?} proves");
             let got = tube_transversality(chain, 1.0, 4, band);
             assert!(

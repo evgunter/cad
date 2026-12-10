@@ -1965,7 +1965,12 @@ impl CellNet {
     /// `(ex·a_k + ey·a′_k)/b_k`. Their `n·` hull encloses `n·(S_u·ex +
     /// S_v·ey)`, their largest norm bounds its norm from above, and their
     /// box, which holds every convex combination, bounds it from below.
-    fn transverse_readings(&self, n: [Interval; 3], ex: Interval, ey: Interval) -> TransverseReadings {
+    fn transverse_readings(
+        &self,
+        n: [Interval; 3],
+        ex: Interval,
+        ey: Interval,
+    ) -> TransverseReadings {
         let (Some(us), Some(vs)) = (self.u.as_ref(), self.v.as_ref()) else {
             return TransverseReadings::refused();
         };
@@ -2407,7 +2412,7 @@ pub(super) mod tests {
                 let margin = chart_transverse_margin(&boxes, ChartPhi(&plane), win(rect), tangent)
                     .expect("no window is degenerate")
                     .clearance()
-.expect("every stretch is finite");
+                    .expect("every stretch is finite");
                 mignitude(margin)
             })
             .collect();
@@ -3136,7 +3141,7 @@ pub(super) mod tests {
             )
             .expect("the window is not degenerate")
             .clearance()
-.expect("the stretch is finite")
+            .expect("the stretch is finite")
             .and_then(Clearance::clear)
             .unwrap_or(f64::NAN)
         };
@@ -3192,7 +3197,7 @@ pub(super) mod tests {
         )
         .expect("the window is not degenerate")
         .clearance()
-.expect("the stretch is finite")
+        .expect("the stretch is finite")
         .and_then(Clearance::clear)
         .unwrap_or(f64::NAN);
         let least = (0..=20)
