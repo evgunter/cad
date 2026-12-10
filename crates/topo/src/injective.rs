@@ -54029,12 +54029,13 @@ mod tied_rows {
 
     /// **The corner bound's value** ([`cornered`]): for the plane control
     /// of [`a_corner_at_a_seams_vertex_leaving_its_line_is_read_at_second_order`]
-    /// every coefficient is `|∇ψ|/2`, so `L = |∇ψ|`... less its mixed term's
-    /// zero floor, `|∇ψ|/2`, over `|∇ψ|·S` with `S = 2`: `1/4`. For
+    /// every coefficient is `|∇ψ|/2` at the corner, so `L = |∇ψ|/2` (the
+    /// mixed term's floor at zero), over `|∇ψ|·S` with `S = 2`: `1/4`. For
     /// [`inner_corner`], against `−ψ`, `g_aa = g_bb = g_ab = |∇ψ|/4` and
-    /// `S = 5/2`: `−1/10`. Pinned to a hundredth, so the corner's speed
-    /// read with one axis alone (`1/2`, `−1/5`) or its diagonal's chart
-    /// acceleration with half its mixed term is red here.
+    /// `S = 5/2`: `−1/10`. The far end of each enclosure from zero is
+    /// pinned to a hundredth, and each is one sign: the corner's speed read
+    /// along one axis alone (`1/2`, `−1/5`), or its diagonal's chart
+    /// acceleration with half its mixed term, is red here.
     #[test]
     fn the_corner_bound_is_its_least_form_over_both_axes_speeds() {
         let h = core::f64::consts::FRAC_1_SQRT_2;
@@ -54053,7 +54054,6 @@ mod tied_rows {
             ("the inner cylinder", curved, -0.1),
         ] {
             let far = if want > 0.0 { kappa.hi() } else { kappa.lo() };
-            println!("{what}: {kappa:?}");
             assert!(
                 (far - want).abs() < 1e-2 && kappa.lo() * kappa.hi() > 0.0,
                 "{what}: {kappa:?}, its far end want {want}"
