@@ -2,10 +2,11 @@
 id: measure-carrier-holds-a-unit-chart-normal-by-prose
 kind: issue
 title: editor-core eval/measure.rs Carrier::Plane holds its chart normal as unit by prose — read from stored geometry, so no witness is minted
-status: open
+status: dispatched
 opened: 2026-09-15
 priority: P1
 cost: E
+branch: scalar/measure-carrier-unit
 ---
 
 ## Where this came from
