@@ -454,15 +454,98 @@ mod real_bodies {
         }
     }
 
+    /// **A gap across a ridge, clear of it, differentiates as the edge's
+    /// line.** The crossing ridges, the prism's ridge `0.01` clear of the
+    /// strut and centred on it, the ridge's apex at a toleranced `k`
+    /// along `x` (nominal 0): the strut is read against the ridge's link,
+    /// and its least is its distance from the ridge's line, crossed at
+    /// the link's apex, whose derivative along `k` is `1`. Red if the
+    /// edge's two rays read as two pieces tied along the strut and the
+    /// sensitivity is lost.
+    #[test]
+    fn a_gap_across_a_ridge_differentiates_as_its_line() {
+        use editor_core::stackup::{SensitivityOutcome, sensitivities};
+        use editor_core::{Dimension, Distribution, DocEdit, Formula, FreeVar};
+        use editor_core::{UnitSym, VarDecl, VarName};
+        let doc = ProfileDoc::empty_derived("gap-cells-real-across", Tol::witness());
+        let (doc, _) = crate::fixture::step(
+            doc,
+            DocEdit::DeclareVar {
+                name: VarName::from_static("k"),
+                def: VarDecl::Free(FreeVar::Continuous {
+                    dim: Dimension::Length,
+                    value: 0.0,
+                    display_unit: UnitSym::canonical_for(Dimension::Length),
+                    distribution: Some(Distribution::Uniform {
+                        lo: -1e-4,
+                        hi: 1e-4,
+                    }),
+                }),
+            },
+        );
+        let (doc, a) = extrude(doc, vec![poly(&SQUARE)], 1.0);
+        let lit = |v: f64| len(v);
+        let prism = LoopProgram::polygon_expr([
+            [
+                Formula::named(VarName::from_static("k"), Dimension::Length),
+                lit(0.0),
+            ],
+            [lit(1.0), lit(-0.3)],
+            [lit(1.0), lit(0.3)],
+        ]);
+        let (doc, w) = extrude(doc, vec![prism], 2.0);
+        let (doc, pa) = place(doc, a);
+        let frame = Frame::rotate_by_turns_then_translate(
+            [1.0, 0.0, 0.0],
+            Turns::new(1, 4).expect("a quarter"),
+            [1.01, 2.0, 0.5],
+            crate::fixture::band(),
+        )
+        .expect("x is a direction");
+        let (doc, pw) = in_world(doc, w, &frame);
+        let ca = vpiece(&doc, a, 0, 2);
+        let apex = vpiece(&doc, w, 0, 0);
+        let strut = SitedRef::new(pa, ename(a, RoleSeg::LateralEdge(ca)));
+        let ridge = SitedRef::new(pw, ename(w, RoleSeg::LateralEdge(apex)));
+        let (doc, m) = crate::fixture::measure_node(
+            &doc,
+            MeasurePrimitive::Gap { outer: 0, inner: 1 },
+            vec![ridge, strut],
+        );
+        let var = doc.output(m, 0).expect("a measure defines its value");
+        let entries = sensitivities(
+            &doc,
+            var,
+            None,
+            None,
+            false,
+            None,
+            &editor_core::Stop::default(),
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("the Dual pass refused {e:?}"));
+        assert_eq!(entries.len(), 1, "one toleranced input");
+        match entries[0].outcome {
+            SensitivityOutcome::Derivative { value, .. } => {
+                assert!(
+                    (value - 1.0).abs() < 1e-9,
+                    "∂g/∂k reads {value}, the line's 1"
+                )
+            }
+            ref other => panic!("the line's derivative is 1, not {other:?}"),
+        }
+    }
+
     /// **A gap whose least has no derivative reports it degraded.** The
     /// block's `+x/+y` strut in the bisector plane of a wedge prism's
     /// ridge, the prism turned a quarter about `y` so its ridge crosses
     /// the strut, the ridge's apex at a toleranced `k` (nominal 0, the
     /// prism symmetric): the strut is read against the ridge's link, and
     /// the ridge's two faces stand equally far along all of it, so its
-    /// least is a tie with no locus and no derivative (an edge's link
-    /// has two faces, so this is where a gap between edges meets an
-    /// undecided tangent). The Dual pass forfeits it, and the stackup
+    /// least is a tie with no locus (one of the places a gap between
+    /// edges meets a tangent `Link::lowest_on` forfeits; two faces at
+    /// contact and a kink inside the band are others). The Dual pass
+    /// forfeits it, and the stackup
     /// reports the entry degraded (ERROR-DESIGN E9). Red if a derivative
     /// is read there.
     #[test]

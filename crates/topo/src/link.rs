@@ -3736,20 +3736,22 @@ impl<T: Decide> Link<T> {
     /// segment only where no read candidate is that near.
     ///
     /// **Its derivative.** At a point scalar a candidate is read as the
-    /// point it is, and carries a tangent only where one is decided. With
-    /// one piece nearest it, it keeps the offset's there (the envelope's).
-    /// With exactly two, off them, crossing (neither a double root nor
-    /// tied at both ends and the middle) and their distances running
-    /// decidedly opposite ways along the segment, the least is a kink
-    /// moving along their tie, and the candidate takes the tie's motion:
-    /// the Newton step of their squared distances equated, its value
-    /// rounding's, kept out. Anywhere else (three pieces nearest or more,
-    /// two at contact, two whose runs the band does not part, two tied
-    /// along the segment) the derivative is undecided and the candidate
-    /// forfeits its tangent (ERROR-DESIGN E9), a non-finite one a stackup
-    /// reports as degraded. A piece is nearest where its carrier's foot is
-    /// on the sphere of the candidate's distance and on the piece; a ray
-    /// in a nearest plane is that plane's.
+    /// point it is, and its tangent is read from the pieces nearest that
+    /// point. With one piece nearest it keeps the offset's there (the
+    /// envelope's). With exactly two, off them, crossing (neither a double
+    /// root nor tied at both ends and the middle) and their distances
+    /// running decidedly opposite ways along the segment, the least is a
+    /// kink moving along their tie, and the candidate takes the tie's
+    /// motion: the Newton step of their squared distances equated, its
+    /// value rounding's, kept out. Elsewhere (three pieces nearest or
+    /// more, two at contact, two whose runs the band does not part, two
+    /// tied along the segment) the candidate forfeits its tangent
+    /// (ERROR-DESIGN E9), a non-finite one. A piece is nearest where its
+    /// carrier's foot is on the sphere of the candidate's distance and on
+    /// the piece; a ray in a nearest plane is that plane's, and an edge's
+    /// two rays are one line. The candidates fold by `T::min`, so
+    /// where two at distinct points tie in value, the first's tangent is
+    /// the least's.
     ///
     /// Its cost is cubic in the link's pieces: the ties are pairs, and a
     /// point candidate is read against every piece for its nearest ones.
@@ -3795,6 +3797,10 @@ impl<T: Decide> Link<T> {
         // Each ray once: an edge's ray is a bound of both its faces'
         // sectors.
         let mut kept: Vec<(Point3<T>, Vec3<T>, Point3<T>)> = Vec::new();
+        // For each ray, the earlier one it is the other half of, opposite
+        // it from the apex along one line: an edge's two directions, or a
+        // fan's collinear bounds. The two read as one piece, the line.
+        let mut half_of: Vec<Option<usize>> = Vec::new();
         for s in &self.cone.sectors {
             let w = x0 - s.apex;
             planes.push([s.outward.dot(e), s.outward.dot(w)]);
@@ -3805,6 +3811,10 @@ impl<T: Decide> Link<T> {
                     if kept.iter().any(|&(c, m, q)| on_ray(c, m, q, r, drawn)) {
                         continue;
                     }
+                    half_of.push(
+                        kept.iter()
+                            .position(|&(c, m, q)| on_ray(c, m, c + (c - q), r, drawn)),
+                    );
                     kept.push((s.apex, s.outward, r));
                     let lies_in = self
                         .cone
@@ -3848,6 +3858,7 @@ impl<T: Decide> Link<T> {
                     .iter()
                     .any(|&w| self.wedge(s, w, x, rd).1 != Some(false))
             }
+            TiePiece::TiedRay(k) if half_of.contains(&Some(k)) => true,
             TiePiece::TiedRay(k) => {
                 let (c, _, r) = kept[k];
                 ahead(c, r, x, rd) != Some(Sign::Negative)
@@ -3957,6 +3968,7 @@ impl<T: Decide> Link<T> {
             let mut nearest: Vec<TiePiece> = every
                 .iter()
                 .copied()
+                .filter(|&piece| !matches!(piece, TiePiece::TiedRay(k) if half_of[k].is_some()))
                 .filter(|&piece| at_distance(piece, x, d) && on_piece(piece, x))
                 .collect();
             // A ray in a nearest plane bounds its wedge: past the ray the
