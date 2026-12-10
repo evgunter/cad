@@ -3853,7 +3853,13 @@ fn a_rational_walls_corner_and_side_in_band_answer_a_region_only_where_coinciden
 /// region is reported and the metre-long branch along the edge is
 /// traced. Refined where limbs 1 and 2 refuse it, every wall's carrier
 /// certifies there and mid-wall at ε 1e-6, 1e-9 and 1e-12: one branch,
-/// a metre long, never a boundary refusal.
+/// a metre long, never a boundary refusal. On the square of weights
+/// `2, ½, 1, 4` the first fit's image dips about 2ε in `u` past the
+/// `u = 0` side, so limb 2's hold of the image to the knot rectangle
+/// refuses it first.
+///
+/// Red against: a refusal of that hold that does not locate the pieces
+/// that escape, so refinement stops at the first fit.
 #[test]
 fn a_rational_walls_plane_three_eps_off_its_edge_certifies_as_mid_wall() {
     let eps = band().zero();

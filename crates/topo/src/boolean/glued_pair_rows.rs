@@ -295,11 +295,11 @@ fn a_fold_step_given_two_zeros_whose_ends_stand_in_band_refuses_at_a_vertex() {
 /// off a face. The first two tops are one plane exactly; the second and
 /// third glue on a Zero over their small ball. The accumulation's merged
 /// top against the third top, read by the face-pair door itself, is in
-/// band: the tilt levered over their long ball. The step builds on the
-/// second judgement's record alone. This pins today's Built while
-/// `work/topo/a-fold-step-glues-a-pair-its-door-reads-in-band`
-/// asks whether `[verdicts.closeness]`'s topology or D10's band governs
-/// the pair.
+/// band: the tilt levered over their long ball. The step builds: the
+/// judgement only proposes the pair, and the step's class reading holds
+/// the third top's cells within `s` of the record they land on
+/// (`[verdicts.closeness]`, read at the cells, not levered over a ball).
+/// Red where the step refuses a class its kept record holds.
 #[test]
 fn a_fold_step_glues_a_pair_its_door_reads_in_band_today() {
     let s = 0.4 * band().zero();
@@ -916,6 +916,7 @@ fn the_result_lowering_takes_no_verdict_read_over_fewer_faces_than_it_moves() {
         (&wall, &brick),
         &decls,
         (&super::ops::Descendants::default(), &graft),
+        band(),
     );
 }
 
