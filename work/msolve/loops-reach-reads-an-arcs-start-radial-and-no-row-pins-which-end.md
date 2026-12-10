@@ -2,11 +2,12 @@
 id: loops-reach-reads-an-arcs-start-radial-and-no-row-pins-which-end
 kind: issue
 title: loops_reach_from is the one reader of a validated arc's recorded radial, and no row pins which end it reads
-status: dispatched
+status: review
 opened: 2026-11-23
 priority: P2
 cost: E
 branch: msolve/loops-reach-pins-its-start-radial
+pr: 8865
 ---
 
 
