@@ -17002,12 +17002,8 @@ fn apart_or_straddled(
         (Ok(a), Ok(b)) => signed_apart(a, b, &psi, extent, band)
             .then_some(())
             .ok_or(None),
-        (Err(Some(s)), Ok(b)) => {
-            Err(straddle_refine(Which::First, &psi, qx, s, b, extent, band))
-        }
-        (Ok(a), Err(Some(s))) => {
-            Err(straddle_refine(Which::Second, &psi, qy, s, a, extent, band))
-        }
+        (Err(Some(s)), Ok(b)) => Err(straddle_refine(Which::First, &psi, qx, s, b, extent, band)),
+        (Ok(a), Err(Some(s))) => Err(straddle_refine(Which::Second, &psi, qy, s, a, extent, band)),
         _ => Err(None),
     }
 }
