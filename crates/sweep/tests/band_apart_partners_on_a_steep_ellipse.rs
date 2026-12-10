@@ -153,40 +153,14 @@ fn shared(k: f64, g: f64) -> f64 {
         .sum()
 }
 
-/// **Where a run that does not build may stop, by `k`: the finish's
-/// pcurve span check on the merged result** (`pcurve_interval_forward`), which meters
-/// the finger's arc span at the ellipse's global speed floor, its minor
-/// semi-axis 1, where the arc's own speed there is about `k/√2`
+/// **Where a run that does not build may stop, by `k`: nowhere.** The
+/// merge's pcurve span check meters the finger's arc at the ellipse's
+/// speed over the arc itself (`geom::carrier_speed::speed_between`),
+/// about `k/√2` there, so the `24ε` arc at `k = 10` and the `12ε` arc at
+/// `k = 60` both read forward
 /// (`work/hone/an-ellipse-arcs-span-is-levered-by-its-global-speed-floor.md`).
-/// At `k = 10` the `24ε` arc spans `3.4ε` of parameter and reads in band,
-/// an escalation; at `k = 60` the `12ε` arc spans `0.28ε` and reads Zero,
-/// the span not forward. A probe run on PR 7354 measured both at
-/// `k = 60`: the foot order took the true neighbour on `24ε` of arc, and
-/// check 2 read a span of `2.83e-10` at a rate of `1`. Either is the
-/// check's own reading, at a door
-/// that moves with the speed floor, not a guess
-/// (`work/onecopy/a-steep-ellipses-band-apart-pose-stops-at-the-merges-pcurve-span.md`).
-fn stops_where_expected(k: f64, e: &BooleanError) -> bool {
-    let BooleanError::ResultInvalid { findings } = e else {
-        return false;
-    };
-    findings.as_slice().iter().any(|finding| match finding {
-        topo::ValidationError::Pcurve {
-            finding:
-                topo::PcurveMintError::Certify {
-                    error: geom_brep::PcurveCertifyError::Escalated { cause, .. },
-                    ..
-                },
-        } => k == 10.0 && cause.predicate == Some("pcurve_interval_forward"),
-        topo::ValidationError::Pcurve {
-            finding:
-                topo::PcurveMintError::Certify {
-                    error: geom_brep::PcurveCertifyError::IntervalNotForward,
-                    ..
-                },
-        } => k == 60.0,
-        _ => false,
-    })
+fn stops_where_expected(_k: f64, _e: &BooleanError) -> bool {
+    false
 }
 
 /// **Every op on two partners `2g` apart along a steep ellipse's flank
