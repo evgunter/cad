@@ -137,6 +137,7 @@ jobs:
           echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
           rc=0
           cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} || rc=$?
+          echo "=== TIE PROBE ==="; sort /tmp/tie-probe.log 2>/dev/null | uniq -c || true; echo "=== END TIE PROBE ==="
           scripts/nextest-failures.py "eps $EPS" "$rc"
           exit $rc
       - name: failing tests (name, panic, seed)

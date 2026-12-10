@@ -587,7 +587,11 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                 match settle(x, y, decided, one_curve) {
                     Settled::Kept(tie) => facts.keep_tie(vertex, tie),
                     Settled::Coincident => facts.hand_on(crate::rest_facts::Coincident {
-                        vertex,
+                        vertex: probe_log(
+                            if x.straight { "line" } else { "curve" },
+                            "handed",
+                            vertex,
+                        ),
                         edges: if x.edge < y.edge {
                             [x.edge, y.edge]
                         } else {
@@ -605,6 +609,20 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
             }
         }
     }
+}
+
+/// PROBE (never merged): one line per coincidence, to /tmp/tie-probe.log.
+pub(crate) fn probe_log<K>(kind: &str, what: &str, k: K) -> K {
+    use std::io::Write;
+    let name = std::env::args().skip(1).find(|a| !a.starts_with('-')).unwrap_or_default();
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open("/tmp/tie-probe.log")
+    {
+        let _ = writeln!(f, "{name}\t{kind}\t{what}");
+    }
+    k
 }
 
 #[cfg(test)]

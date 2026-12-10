@@ -113,6 +113,7 @@ pub(crate) fn unbacked<T: geom_core::Real>(
         })
         .map(|c| {
             let [a, b] = c.edges;
+            crate::tied_vertex::probe_log("-", "unbacked-refused", ());
             ValidationError::UnrecordedContact {
                 contact: super::CensusContact::EdgeEdgeOverlap { a, b },
                 witness: body
