@@ -1246,6 +1246,42 @@ pub enum ValidationError {
         /// The datum that describes no locus.
         datum: geom::CurveDatum,
     },
+    /// Tier 3: a face's `Nurbs` surface holds a crease in its knots — an
+    /// interior run of multiplicity at least the degree
+    /// ([`geom_core::spline::KnotStructure::crease_runs`]), across which
+    /// the net has no derivative by its structure. Every face chart is
+    /// C¹ by its knot structure strictly inside its cell (DESIGN
+    /// `[topology]`): a construction puts an edge at such a knot, and an
+    /// import splits the face there, so a chart that still holds one is
+    /// refused. Read off the knot structure exactly, on no band. One
+    /// finding per crease, `u` before `v`, ascending.
+    CreasedSurface {
+        /// The face whose surface holds the crease.
+        face: FaceKey,
+        /// The chart parameter whose knots hold it.
+        axis: geom_brep::ChartAxis,
+        /// The crease knot's value.
+        knot: f64,
+        /// Its multiplicity.
+        multiplicity: usize,
+        /// The degree in that parameter.
+        degree: usize,
+    },
+    /// Tier 3: an edge's `Nurbs` carrier holds a crease in its knots —
+    /// the curve half of [`ValidationError::CreasedSurface`], read the
+    /// same way and for the same reason: an edge carrier is C¹ by its
+    /// knot structure strictly inside its cell, and a vertex goes at
+    /// such a knot. One finding per crease, ascending.
+    CreasedCurve {
+        /// The edge whose carrier holds the crease.
+        edge: EdgeKey,
+        /// The crease knot's value.
+        knot: f64,
+        /// Its multiplicity.
+        multiplicity: usize,
+        /// The carrier's degree.
+        degree: usize,
+    },
     /// Tier 3: an edge's carrier re-certification failed at rest — the
     /// stored cache no longer satisfies D4 ¶2's `residual ≤ ε` against
     /// its description and endpoints (or its certification is not
@@ -5092,6 +5128,33 @@ impl ValidationError {
                     geom::CurveDatum::Dir | geom::CurveDatum::Axis | geom::CurveDatum::URef
                 )),
             ),
+            Self::CreasedSurface {
+                axis,
+                knot,
+                multiplicity,
+                degree,
+                ..
+            } => write!(
+                f,
+                "a spline face's surface has no derivative by its knots across its {} knot at \
+                 {knot} (multiplicity {multiplicity} at degree {degree}); a face's surface is \
+                 smooth inside it, with an edge at each crease",
+                match axis {
+                    geom_brep::ChartAxis::U => "u",
+                    geom_brep::ChartAxis::V => "v",
+                }
+            ),
+            Self::CreasedCurve {
+                knot,
+                multiplicity,
+                degree,
+                ..
+            } => write!(
+                f,
+                "a spline edge's curve has no derivative by its knots at its knot {knot} \
+                 (multiplicity {multiplicity} at degree {degree}); an edge's curve is smooth \
+                 inside it, with a vertex at each crease"
+            ),
             Self::EdgeCertification { error, .. } => {
                 let (why, recourse, _) = classify_certify(error);
                 write!(
@@ -6055,6 +6118,8 @@ impl ValidationError {
             | Self::PoisonedSurfaceDescription { .. }
             | Self::PoisonedSurfaceDatum { .. }
             | Self::PoisonedCurveDatum { .. }
+            | Self::CreasedSurface { .. }
+            | Self::CreasedCurve { .. }
             | Self::DescriptionNotAdjacent { .. }
             | Self::TransverseNotIntrinsic { .. }
             | Self::ScaffoldAtRest { .. }
@@ -6665,8 +6730,11 @@ pub(crate) fn closed_by_tier<T: Real>(
 /// 1. **Surface implementedness** (faces, arena order): a pending
 ///    slot reports [`ValidationError::UncertifiableSurface`], a `Nurbs`
 ///    net carrying a control point that is not a finite number reports
-///    [`ValidationError::PoisonedSurfaceDescription`], any other net
-///    passes; every analytic surface's stored datums
+///    [`ValidationError::PoisonedSurfaceDescription`], and a net whose
+///    knots hold a crease, an interior run of multiplicity at least the
+///    degree, reports [`ValidationError::CreasedSurface`] (a face chart
+///    is C¹ by its knot structure strictly inside its cell, DESIGN
+///    `[topology]`); every analytic surface's stored datums
 ///    are numbers, and none of its directions is the zero vector
 ///    ([`ValidationError::PoisonedSurfaceDatum`]). Each scalar datum
 ///    lies inside its convention by its type (a radius, D3's ring
@@ -6675,7 +6743,8 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    datum read over every edge's carrier, a `Nurbs` carrier's control
 ///    net included (edges, arena order):
 ///    [`ValidationError::PoisonedCurveDatum`]; a carrier's sizes are held
-///    by their types, so none is read against a convention.
+///    by their types, so none is read against a convention. A `Nurbs`
+///    carrier's crease reports [`ValidationError::CreasedCurve`].
 /// 2. **Carrier re-certification** (edges, arena order): every edge's
 ///    stored [`geom_brep::EdgeCurve`] re-runs its full D4 ¶2
 ///    certification — endpoint pinning against the edge's own vertices'
@@ -8215,6 +8284,73 @@ pub(crate) fn curve_datum_errors<T: Real>(
         .collect()
 }
 
+/// Each crease of `knots` ([`geom_core::spline::KnotStructure::crease_runs`]),
+/// ascending, as its value and multiplicity: read off the structure,
+/// so exact and on no band.
+fn knot_creases<T: geom_core::spline::SpanLocate>(
+    knots: &geom_core::spline::Knots<T>,
+) -> Vec<(f64, usize)> {
+    let multiplicities = knots.structure().multiplicities();
+    knots
+        .structure()
+        .crease_runs()
+        .zip(knots.crease_values())
+        .map(|(run, value)| (value.value_channel(), multiplicities[run]))
+        .collect()
+}
+
+/// Check 1's crease findings on one `Nurbs` face surface, named for
+/// `face`: [`ValidationError::CreasedSurface`] per crease, `u` first.
+fn surface_crease_errors<T: geom_core::spline::SpanLocate>(
+    face: FaceKey,
+    net: &geom::NurbsSurface<T>,
+) -> Vec<ValidationError> {
+    [
+        (geom_brep::ChartAxis::U, net.knot_values_u()),
+        (geom_brep::ChartAxis::V, net.knot_values_v()),
+    ]
+    .into_iter()
+    .flat_map(|(axis, knots)| {
+        let degree = knots.degree();
+        knot_creases(knots)
+            .into_iter()
+            .map(
+                move |(knot, multiplicity)| ValidationError::CreasedSurface {
+                    face,
+                    axis,
+                    knot,
+                    multiplicity,
+                    degree,
+                },
+            )
+    })
+    .collect()
+}
+
+/// Check 1's crease findings on one edge carrier, named for `edge`:
+/// [`ValidationError::CreasedCurve`] per crease of a `Nurbs` carrier.
+/// No other kind holds a crease: the analytic kinds are smooth, and a
+/// periodic cubic's knots ascend strictly.
+fn curve_crease_errors<T: geom_core::spline::SpanLocate>(
+    edge: EdgeKey,
+    carrier: &geom::Curve3<T>,
+) -> Vec<ValidationError> {
+    let geom::Curve3::Nurbs(spline) = carrier else {
+        return Vec::new();
+    };
+    let knots = spline.knot_values();
+    let degree = knots.degree();
+    knot_creases(knots)
+        .into_iter()
+        .map(|(knot, multiplicity)| ValidationError::CreasedCurve {
+            edge,
+            knot,
+            multiplicity,
+            degree,
+        })
+        .collect()
+}
+
 /// [`tier3_local_checks`] with the check-4 contact marks KEPT (the
 /// same pass — never classifying twice; the mark is the verdict the
 /// dihedral/jet loop derives anyway), and the per-entity facts the
@@ -8313,6 +8449,7 @@ pub(crate) fn tier3_local_checks_marked<
                 if !payload.is_finite() {
                     errors.push(ValidationError::PoisonedSurfaceDescription { face: face_key });
                 }
+                errors.extend(surface_crease_errors(face_key, payload));
             }
             // The approximating surface's re-derivation (O5): the
             // two-limb certificate is recomputed from the stored
@@ -8382,6 +8519,7 @@ pub(crate) fn tier3_local_checks_marked<
             continue;
         };
         errors.extend(curve_datum_errors(edge_key, curve.carrier()));
+        errors.extend(curve_crease_errors(edge_key, curve.carrier()));
     }
 
     // One wedge reader for checks 2 and 4: each face's boundary is

@@ -3368,6 +3368,8 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::SheetApexReached { .. } => "sheet_apex_reached",
         ValidationError::PoisonedSurfaceDatum { .. } => "poisoned_surface_datum",
         ValidationError::PoisonedCurveDatum { .. } => "poisoned_curve_datum",
+        ValidationError::CreasedSurface { .. } => "creased_surface",
+        ValidationError::CreasedCurve { .. } => "creased_curve",
         ValidationError::EdgeCertification { .. } => "edge_certification",
         ValidationError::DescriptionNotAdjacent { .. } => "description_not_adjacent",
         ValidationError::PlanarFaceResidual { .. } => "planar_face_residual",

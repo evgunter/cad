@@ -803,6 +803,189 @@ fn check_1_names_the_carrier_datum_that_describes_no_curve() {
     );
 }
 
+// ----------------------------------------------------------------------
+// Tier 3, check 1: a crease in a spline's knots (DESIGN `[topology]`:
+// every face chart and edge carrier is C¹ by its knot structure
+// strictly inside its cell).
+// ----------------------------------------------------------------------
+
+/// The check-1 crease verdicts a body draws, in report order.
+fn crease_verdicts(errs: &[ValidationError]) -> Vec<ValidationError> {
+    errs.iter()
+        .filter(|e| {
+            matches!(
+                e,
+                ValidationError::CreasedSurface { .. } | ValidationError::CreasedCurve { .. }
+            )
+        })
+        .cloned()
+        .collect()
+}
+
+/// A net on the `z = 0` plane over the unit square, with knots `u` at
+/// degree `pu` and `v` at degree `pv`: its control points spaced evenly
+/// in each parameter, so every net here is the same flat square.
+fn flat_net(u: Vec<f64>, pu: usize, v: Vec<f64>, pv: usize) -> Surface<f64> {
+    let (ku, kv) = (
+        KnotVector::clamped(u, pu).unwrap(),
+        KnotVector::clamped(v, pv).unwrap(),
+    );
+    let (nu, nv) = (ku.control_count(), kv.control_count());
+    let at = |i: usize, n: usize| {
+        f64::from(u32::try_from(i).unwrap()) / f64::from(u32::try_from(n - 1).unwrap())
+    };
+    let control = (0..nu)
+        .flat_map(|iu| (0..nv).map(move |iv| Point3::new(at(iu, nu), at(iv, nv), 0.0)))
+        .collect();
+    Surface::Nurbs(std::sync::Arc::new(
+        NurbsSurface::new(ku, kv, control, vec![1.0; nu * nv]).unwrap(),
+    ))
+}
+
+/// The pillow with `surface` on its split face, and tier 3's findings
+/// on it, none where it passes: [`pillow_on`]'s reading, for a chart
+/// that may draw no finding.
+fn pillow_on_any(
+    surface: Surface<f64>,
+    tol: Tol,
+) -> (Vec<ValidationError>, crate::entity::FaceKey) {
+    let (mut body, split) = coplanar_pillow(tol);
+    // Lifts RechartStrandsDescriptions: the crease verdicts are the row's, whatever else the swap costs the body.
+    body.set_face_surface_unvouched_for_tests(
+        split.face,
+        FaceSurface::New {
+            surface,
+            sense: true,
+        },
+    )
+    .unwrap();
+    let errors = validate_geometric(&body, tol).err().unwrap_or_default();
+    match &errors[..] {
+        [ValidationError::SessionBoxUncovered { face, .. }] if *face == split.face => (
+            crate::validate::tier3_local_checks(&body, tol, None).0,
+            split.face,
+        ),
+        _ => (errors, split.face),
+    }
+}
+
+/// **Check 1 names a face chart's crease**, by its axis, value and
+/// multiplicity, read off the knots: a degree-1 interior knot in `u` or
+/// in `v`, and a double knot at degree 2. The same flat square with no
+/// interior knot, or with a simple one at degree 2, draws none: a
+/// crease is a run of multiplicity at least the degree, not any knot.
+#[test]
+fn check_1_names_a_face_charts_crease() {
+    use geom_brep::ChartAxis;
+    let tol = Tol::witness();
+    let cases = [
+        (
+            "degree 1, a knot in u",
+            flat_net(
+                vec![0.0, 0.0, 0.5, 1.0, 1.0],
+                1,
+                vec![0.0, 0.0, 1.0, 1.0],
+                1,
+            ),
+            vec![(ChartAxis::U, 0.5, 1, 1)],
+        ),
+        (
+            "degree 1, a knot in v",
+            flat_net(
+                vec![0.0, 0.0, 1.0, 1.0],
+                1,
+                vec![0.0, 0.0, 0.25, 1.0, 1.0],
+                1,
+            ),
+            vec![(ChartAxis::V, 0.25, 1, 1)],
+        ),
+        (
+            "degree 2, a double knot in u and a simple one in v",
+            flat_net(
+                vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0],
+                2,
+                vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0],
+                2,
+            ),
+            vec![(ChartAxis::U, 0.5, 2, 2)],
+        ),
+        (
+            "degree 1, no interior knot",
+            flat_net(vec![0.0, 0.0, 1.0, 1.0], 1, vec![0.0, 0.0, 1.0, 1.0], 1),
+            vec![],
+        ),
+        (
+            "degree 2, a simple knot in each",
+            flat_net(
+                vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0],
+                2,
+                vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0],
+                2,
+            ),
+            vec![],
+        ),
+    ];
+    for (name, surface, expected) in cases {
+        let (errs, face) = pillow_on_any(surface, tol);
+        let expected: Vec<ValidationError> = expected
+            .into_iter()
+            .map(
+                |(axis, knot, multiplicity, degree)| ValidationError::CreasedSurface {
+                    face,
+                    axis,
+                    knot,
+                    multiplicity,
+                    degree,
+                },
+            )
+            .collect();
+        assert_eq!(crease_verdicts(&errs), expected, "{name}: {errs:?}");
+    }
+}
+
+/// **Check 1 names an edge carrier's crease**: the pillow's chord
+/// re-minted as a degree-1 spline through its midpoint, the same
+/// segment with a knot at `½`, draws one finding naming that knot. The
+/// chord as a degree-1 spline with no interior knot draws none.
+#[test]
+fn check_1_names_an_edge_carriers_crease() {
+    let tol = Tol::witness();
+    let spline = |knots: Vec<f64>, control: Vec<Point3<f64>>| {
+        let weights = vec![1.0; control.len()];
+        geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(KnotVector::clamped(knots, 1).unwrap(), control, weights)
+                .unwrap(),
+        ))
+    };
+    let (a, m, b) = (
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(0.5, 0.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+    );
+    let (body, edge) = pillow_with_carrier(
+        spline(vec![0.0, 0.0, 0.5, 1.0, 1.0], vec![a, m, b]),
+        0.0,
+        1.0,
+        tol,
+    )
+    .unwrap();
+    let errs = validate_geometric(&body, tol).err().unwrap_or_default();
+    assert_eq!(
+        crease_verdicts(&errs),
+        vec![ValidationError::CreasedCurve {
+            edge,
+            knot: 0.5,
+            multiplicity: 1,
+            degree: 1,
+        }],
+        "the creased chord: {errs:?}"
+    );
+    let (body, _) =
+        pillow_with_carrier(spline(vec![0.0, 0.0, 1.0, 1.0], vec![a, b]), 0.0, 1.0, tol).unwrap();
+    let errs = validate_geometric(&body, tol).err().unwrap_or_default();
+    assert_eq!(crease_verdicts(&errs), vec![], "the smooth chord: {errs:?}");
+}
+
 /// **The carrier-datum read over the datums no mint lets through**:
 /// certification refuses a carrier whose datum is not a number, or
 /// whose radius or either semi-axis is not positive, before it reaches

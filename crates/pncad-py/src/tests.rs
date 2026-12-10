@@ -6669,6 +6669,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "coincident_wedges_overlap",
             "coincident_wedges_overlap_undecided",
             "contact_contradicted",
+            "creased_curve",
+            "creased_surface",
             "curved_sense_inverted",
             "cusp_edges_missing",
             "cycle_off_face_side",
