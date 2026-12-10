@@ -8645,7 +8645,7 @@ impl ChartCurve {
     /// ([`Form::Row`]): one [`Self::is_enclosed_only`] names, on any
     /// chart, or a section ellipse's focal image on its cone.
     fn enclosed_on(&self, surface: &Surface<Interval>) -> bool {
-        self.is_enclosed_only() || (self.is_focal() && matches!(surface, Surface::Cone { .. }))
+        self.is_enclosed_only()
     }
 
     /// Whether the row is a projected image, a spline image (general or
