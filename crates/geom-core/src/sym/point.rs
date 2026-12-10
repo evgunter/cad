@@ -638,17 +638,23 @@ mod tests {
     /// reading, bit for bit, with `Interval` performing that op on the
     /// point values. Red under any arm that reads another op: `Powi`
     /// through `|exponent|`, `Floor` as the identity, `Sin` for `Cos`, a
-    /// `Div` read as a product. (`Inv` is minted only as a `Div`'s
-    /// second factor, which the `Mul` arm reads as the quotient; its own
-    /// arm is the `Div` row's.)
+    /// quotient read as a product, a posed reading read as its plain
+    /// formula or as another reading.
     #[test]
     fn every_arm_of_the_op_table_reads_its_op_at_the_point() {
+        use super::super::scalar::readings as r;
         type Row = (
             &'static str,
             fn(S, S) -> S,
             fn(Interval, Interval) -> Interval,
         );
-        let rows: [Row; 24] = [
+        let rows: [Row; 30] = [
+            ("tau", r::tau, r::tau),
+            ("sin_of_a_twelfth", r::sin_of_a_twelfth, r::sin_of_a_twelfth),
+            ("difference_dot", r::difference_dot, r::difference_dot),
+            ("harmonic_belly", r::harmonic_belly, r::harmonic_belly),
+            ("quartic_disc", r::quartic_disc, r::quartic_disc),
+            ("quartic_depth", r::quartic_depth, r::quartic_depth),
             ("lit", |_, _| lit(0.3), |_, _| Interval::from_f64(0.3)),
             ("pi", |_, _| S::pi(), |_, _| Interval::pi()),
             ("add", |x, y| x + y, |x, y| x + y),

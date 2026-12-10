@@ -164,3 +164,66 @@ pub fn revalue(node: SymId, env: &dyn Fn(ParamSymbol) -> Option<f64>) -> Option<
         )
     })
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::super::scalar::readings as r;
+    use super::super::{ParamSymbol, Sym, SymBudget, with_session};
+    use super::revalue;
+
+    type S = Sym<f64>;
+
+    /// **Every posed reading re-values to its own number at `Sym<f64>`**
+    /// (EX2), at samples where its digits and its plain formula's part.
+    /// Red where a reading's node is numbered by anything but the function
+    /// re-valuation calls: a reading node re-valued through its plain
+    /// child, or a value taken from `T`'s reading over the plain node.
+    #[test]
+    fn a_posed_reading_re_values_to_its_own_bits() {
+        type Row = (&'static str, fn(S, S) -> S, Option<fn(f64, f64) -> f64>);
+        let rows: [Row; 6] = [
+            ("tau", r::tau, None),
+            (
+                "sin_of_a_twelfth",
+                r::sin_of_a_twelfth,
+                Some(r::plain_twelfth),
+            ),
+            ("difference_dot", r::difference_dot, Some(r::plain_dot)),
+            ("harmonic_belly", r::harmonic_belly, Some(r::plain_belly)),
+            ("quartic_disc", r::quartic_disc, Some(r::plain_disc)),
+            ("quartic_depth", r::quartic_depth, Some(r::plain_depth)),
+        ];
+        let samples = [
+            (0.3, 0.7),
+            (1.0 / 3.0, 0.1),
+            (0.7071, 0.9),
+            (0.123_456_789, 1.1),
+        ];
+        let (x, y) = (ParamSymbol::new(1), ParamSymbol::new(2));
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 64,
+        };
+        for (what, built, plain) in rows {
+            let mut parted = false;
+            for (vx, vy) in samples {
+                let ((value, again), _) = with_session(budget, || {
+                    let m = built(Sym::param(x, vx), Sym::param(y, vy));
+                    let env = |s: ParamSymbol| (s == x).then_some(vx).or((s == y).then_some(vy));
+                    (m.value(), revalue(m.node(), &env))
+                });
+                assert_eq!(
+                    again.map(f64::to_bits),
+                    Some(value.to_bits()),
+                    "{what} at ({vx}, {vy}): re-valued {again:?}, built {value:?}"
+                );
+                parted |= plain.is_some_and(|p| p(vx, vy).to_bits() != value.to_bits());
+            }
+            assert!(
+                plain.is_none() || parted,
+                "{what}: no sample parts the posed reading from the plain formula"
+            );
+        }
+    }
+}

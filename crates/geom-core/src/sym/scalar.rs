@@ -458,3 +458,98 @@ impl<T: SpanLocate> Sym<T> {
         )
     }
 }
+
+/// **The posed readings over two scalars `x`, `y`**, each where its
+/// digits and its plain formula's part: the rows that check a reading's
+/// node re-values to its number (`point`, `revalue`) read them.
+#[cfg(test)]
+pub(super) mod readings {
+    use crate::real::{Real, StoredHarmonic, plain_difference_dot, plain_harmonic_belly};
+
+    fn c<T: Real>(v: f64) -> T {
+        T::from_f64(v)
+    }
+
+    /// A point far along a plane from its stored origin.
+    pub(in crate::sym) fn difference_dot<T: Real>(x: T, y: T) -> T {
+        let (q, o, n) = far(x, y);
+        T::difference_dot(q, o, n)
+    }
+
+    pub(in crate::sym) fn plain_dot<T: Real>(x: T, y: T) -> T {
+        let (q, o, n) = far(x, y);
+        plain_difference_dot(q, o, n)
+    }
+
+    fn far<T: Real>(x: T, y: T) -> ([T; 3], [T; 3], [T; 3]) {
+        (
+            [c::<T>(3e7) + x, c::<T>(-4e7) + y, c(0.25)],
+            [c(3e7), c(-4e7), c(0.5)],
+            [c::<T>(0.6) * y, c::<T>(0.8) * y, x],
+        )
+    }
+
+    /// A far-centred arc grazing a plane.
+    pub(in crate::sym) fn harmonic_belly<T: Real>(x: T, y: T) -> T {
+        let (curve, o, n) = graze(x, y);
+        T::harmonic_belly(curve, o, n)
+    }
+
+    pub(in crate::sym) fn plain_belly<T: Real>(x: T, y: T) -> T {
+        let (curve, o, n) = graze(x, y);
+        plain_harmonic_belly(curve, o, n)
+    }
+
+    fn graze<T: Real>(x: T, y: T) -> (StoredHarmonic<T>, [T; 3], [T; 3]) {
+        let curve = StoredHarmonic {
+            at: [c::<T>(1e6) + x, c(0.0), c(0.0)],
+            axis: [c(0.0), c(0.0), c(1.0)],
+            u_ref: [c(1.0), c(0.0), c(0.0)],
+            semi: (c::<T>(1e6) * y, c(1e6)),
+            phase: (c(0.0), c(0.0)),
+        };
+        (curve, [c(2e6), c(0.0), c(0.0)], [c(1.0), c(0.0), c(0.0)])
+    }
+
+    /// A quartic near a repeated root: `(y² − 1)²` with `x` mixed in.
+    fn near_double<T: Real>(x: T, y: T) -> [T; 3] {
+        let tiny = c::<T>(1e-9);
+        [
+            c::<T>(-2.0) + tiny * x,
+            tiny * y,
+            c::<T>(1.0) + tiny * x * y,
+        ]
+    }
+
+    pub(in crate::sym) fn quartic_disc<T: Real>(x: T, y: T) -> T {
+        let [p, q, s] = near_double(x, y);
+        T::quartic_sign_algebra(p, q, s)[0]
+    }
+
+    pub(in crate::sym) fn quartic_depth<T: Real>(x: T, y: T) -> T {
+        let [p, q, s] = near_double(x, y);
+        T::quartic_sign_algebra(p, q, s)[1]
+    }
+
+    pub(in crate::sym) fn plain_disc<T: Real>(x: T, y: T) -> T {
+        let [p, q, s] = near_double(x, y);
+        crate::real::plain_quartic_sign_algebra(p, q, s)[0]
+    }
+
+    pub(in crate::sym) fn plain_depth<T: Real>(x: T, y: T) -> T {
+        let [p, q, s] = near_double(x, y);
+        crate::real::plain_quartic_sign_algebra(p, q, s)[1]
+    }
+
+    pub(in crate::sym) fn sin_of_a_twelfth<T: Real>(x: T, _: T) -> T {
+        T::sin_of_a_twelfth() * x
+    }
+
+    pub(in crate::sym) fn plain_twelfth<T: Real>(x: T, _: T) -> T {
+        (T::tau() / c(12.0)).sin_cos().0 * x
+    }
+
+    pub(in crate::sym) fn tau<T: Real>(x: T, _: T) -> T {
+        T::tau() * x
+    }
+}
