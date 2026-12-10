@@ -182,6 +182,36 @@ pub(crate) mod fuse;
 pub mod geometry;
 pub(crate) mod glue;
 pub(crate) mod injective;
+/// RV PROBE ONLY (embedcone/apex-planes-rv): counters and the mutant switch of `rate_on`.
+pub mod rv_probe {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    pub static MUTANT: AtomicU64 = AtomicU64::new(DEFAULT_MUTANT);
+    pub const DEFAULT_MUTANT: u64 = 0;
+    pub static LINEAR: AtomicU64 = AtomicU64::new(0);
+    pub static DECISIVE: AtomicU64 = AtomicU64::new(0);
+    pub static DISJOINT: AtomicU64 = AtomicU64::new(0);
+    pub static SAMPLED: AtomicU64 = AtomicU64::new(0);
+    pub static SAMPLE_BAD: AtomicU64 = AtomicU64::new(0);
+    pub static NEW: AtomicU64 = AtomicU64::new(0);
+    pub static SIGN_CHECKED: AtomicU64 = AtomicU64::new(0);
+    pub static SIGN_BAD: AtomicU64 = AtomicU64::new(0);
+    pub static DEPARTS_DIFF: AtomicU64 = AtomicU64::new(0);
+    /// (linear calls, decisive, disjoint, sampled, sample-bad, new, sign-checked, sign-bad, departs-diff), then zeroed.
+    pub fn take() -> [u64; 9] {
+        [
+            &LINEAR,
+            &DECISIVE,
+            &DISJOINT,
+            &SAMPLED,
+            &SAMPLE_BAD,
+            &NEW,
+            &SIGN_CHECKED,
+            &SIGN_BAD,
+            &DEPARTS_DIFF,
+        ]
+        .map(|c| c.swap(0, Relaxed))
+    }
+}
 pub(crate) mod region;
 mod rim_wedge;
 pub(crate) mod ruled_region;

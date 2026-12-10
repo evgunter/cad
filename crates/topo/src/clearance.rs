@@ -10211,6 +10211,7 @@ pub(crate) fn tmp_gate<
         let _ = injective::tmp::zl_take();
         let n = faces.len();
         let t0 = std::time::Instant::now();
+        let _ = crate::rv_probe::take();
         let r = embedded(
             of,
             faces,
@@ -10222,6 +10223,20 @@ pub(crate) fn tmp_gate<
         );
         let zl = injective::tmp::zl_take();
         let v = format!("{:?}", r.verdict);
+        let rv = crate::rv_probe::take();
+        eprintln!(
+            "RVCOUNT {scalar} faces={n} verdict={} lin={} dec={} disj={} smp={} smpbad={} new={} sgn={} sgnbad={} ddiff={}",
+            v.chars().take(40).collect::<String>(),
+            rv[0],
+            rv[1],
+            rv[2],
+            rv[3],
+            rv[4],
+            rv[5],
+            rv[6],
+            rv[7],
+            rv[8]
+        );
         eprintln!(
             "TMPGATE {scalar} faces={n} {c:?} zl={zl:?} secs={:.2} verdict={} receipt={:?}",
             t0.elapsed().as_secs_f64(),
