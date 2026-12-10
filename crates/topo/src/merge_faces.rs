@@ -2796,14 +2796,31 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             return Ok(one_key);
         }
         let [f1, f2] = faces;
-        match crate::boolean::carrier_pair_decided(self, f1, self, f2, band) {
+        let read = match crate::boolean::carrier_pair_decided(self, f1, self, f2, band) {
             Ok(Ok(verdict)) => Ok(Continuation::read(verdict)),
             Ok(Err(error)) => Err(ContinuationUnread::Carrier(error)),
             Err(crate::boolean::PairUnread::OutsideInventory) => Ok(None),
             Err(crate::boolean::PairUnread::Extent(side)) => {
                 Err(ContinuationUnread::Extent(side.of(faces)))
             }
+        };
+        // MEASUREMENT ONLY (never merged): a planar pair the plane ladder
+        // decided one carrier and the door's displacement reading did not.
+        if let Err(ContinuationUnread::Carrier(CarrierEqError::Undecided {
+            coincidence:
+                geom_brep::CoincidenceMeasure::Undecided(diag)
+                | geom_brep::CoincidenceMeasure::Unreadable(diag),
+            relation,
+        })) = &read
+            && face_plane(self, f1).is_some()
+            && face_plane(self, f2).is_some()
+            && diag
+                .predicate
+                .is_some_and(|p| p.starts_with("carrier_plane_reach"))
+        {
+            panic!("LANEP-MOVED faces {faces:?} relation {relation:?} diag {diag:?}");
         }
+        read
     }
 
     /// **Every edge between two faces**, with its two halves resolved
