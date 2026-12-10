@@ -15370,13 +15370,16 @@ pub(crate) mod rates_on_rows {
 
     /// **A chart is C¹ by its knots or the centred form is not asked.**
     /// `c1_chart` reads the analytic cone and the straight sheet C¹ and
-    /// the creased sheet not. Across the crease the centred form about
-    /// the cell's middle (`u = 0.525`, slope 1, no second derivative on
-    /// either piece) would read `n·Φ_u = 1` alone, where the left piece
-    /// reads 0; the rate along `u` must hold both. Red if the guard is
-    /// dropped (the crease's 0 is missed) or inverted (the cone rows
-    /// above lose their centred form, and the straight sheet reads
-    /// creased here).
+    /// the creased sheet not, and the rate along `u` across the crease
+    /// holds both pieces' slopes, 0 and 1. Red if `c1_chart` misreads
+    /// either sheet, or if the guard is inverted (the cone rows above then
+    /// lose their centred form). Dropping the guard at `rates_on` leaves
+    /// this row green, measured on PR 8840 (hosted run `48530673258`): the
+    /// spline jet over a cell across the crease reads the second
+    /// derivative over `[−789, 730]` and even the middle's first over
+    /// `[0, 1]`, so the centred form is never the narrower reading there
+    /// and the guard holds the premise in place of the jet rather than
+    /// changing a reading today.
     #[test]
     fn the_centred_rate_is_asked_only_on_a_chart_c1_by_its_knots() {
         use super::c1_chart;

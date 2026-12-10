@@ -377,7 +377,11 @@ module `rates_on_rows`, which is in the per-PR set:
 - `the_centred_rate_is_asked_only_on_a_chart_c1_by_its_knots`:
   `c1_chart` on the cone and on a straight and a creased quadratic
   sheet, and the rate across the crease holding both pieces' slopes.
-  Red if the guard is dropped or inverted.
+  Red if `c1_chart` misreads a sheet or the guard is inverted (run
+  `48526064458`). Dropping the guard leaves it green (run
+  `48528612001`): the spline jet across the crease is too wide for the
+  centred form to narrow anything (run `48530673258`), so the guard
+  keeps the premise rather than a reading today.
 - `two_disjoint_enclosures_meet_in_nothing_decided` and
   `meet_asserts_on_disjoint_enclosures`: `meet`'s disjoint branch reads
   undecided (through `shared_part`, its reading without the assertion) and
