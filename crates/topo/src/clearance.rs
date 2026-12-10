@@ -10202,10 +10202,11 @@ pub(crate) fn tmp_gate<
         for f in &faces {
             if let Some(face) = body.face(*f) {
                 let k: String = format!("{:?}", face.surface())
+                    .trim_start_matches("Ok(")
                     .chars()
                     .take_while(|c| c.is_alphanumeric())
                     .collect();
-                *c.entry(k).or_default() += 1;
+                *c.entry(format!("{f:?}={k}")).or_default() += 1;
             }
         }
         let _ = injective::tmp::zl_take();
