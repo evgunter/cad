@@ -2771,7 +2771,7 @@ fn require_on_cone<T: Decide>(
             let r_c = circle.radius();
             require_cone_circle(
                 apex,
-                axis.get(),
+                axis,
                 sin_a,
                 cos_a,
                 (center, n_c, r_c),
@@ -2781,7 +2781,7 @@ fn require_on_cone<T: Decide>(
             .map(|_| ())
         }
         Curve3::Ellipse(conic_k) => {
-            require_cone_ellipse(apex, axis.get(), sin_a, cos_a, conic_k, e, band)
+            require_cone_ellipse(apex, axis, sin_a, cos_a, conic_k, e, band)
         }
         Curve3::Nurbs(_) | Curve3::Spiric { .. } | Curve3::Periodic(_) => {
             Err(PropsError::Unimplemented)
@@ -2795,13 +2795,14 @@ fn require_on_cone<T: Decide>(
 #[allow(clippy::too_many_arguments)]
 fn require_cone_circle<T: Decide>(
     apex: Point3<T>,
-    axis: Vec3<T>,
+    axis: UnitVec3<T>,
     sin_a: T,
     cos_a: T,
     (center, n_c, r_c): (Point3<T>, Vec3<T>, T),
     circle: &Curve3<T>,
     band: Band,
 ) -> Result<NonzeroSign, PropsError> {
+    let axis = axis.get();
     let rim = crate::ExtentBall::of_covered(circle.cover().as_ref().ok()).lever();
     let s = classify_as(
         "props_circle_axis_class",
@@ -2890,13 +2891,14 @@ fn require_cone_circle<T: Decide>(
 )]
 fn require_cone_ellipse<T: Decide>(
     apex: Point3<T>,
-    axis: Vec3<T>,
+    axis: UnitVec3<T>,
     sin_a: T,
     cos_a: T,
     conic_k: geom::Ellipse<T>,
     e: &LoopEdge<T>,
     band: Band,
 ) -> Result<(), PropsError> {
+    let axis = axis.get();
     let (center, n, u_ref) = (conic_k.frame().origin(), conic_k.axis(), conic_k.u_ref());
     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     let (a, b) = (u_ref * semi_u, n.cross(u_ref) * semi_v);
@@ -3893,7 +3895,7 @@ fn cone_boundary<T: Decide>(
                 let r_c = circle.radius();
                 let s = require_cone_circle(
                     apex,
-                    axis.get(),
+                    axis,
                     sin_a,
                     cos_a,
                     (center, n_c, r_c),

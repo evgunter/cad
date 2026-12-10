@@ -6,9 +6,8 @@ name: CI
 # (.config/nextest.toml's `ci` profile) — on a closure-tier diff over the
 # crates it seeds, the rest of its dependent closure tested by closure.yml
 # outside this gate and only linted here; on the all tier over everything —
-# the slow-set tests the diff adds or
-# edits, lint, and the rows whose subject the
-# diff touched directly. Everything else — every eps row over the whole suite,
+# the slow-set tests the diff adds or edits (the `slow` job, beside the
+# test job), lint, and the rows whose subject the diff touched directly. Everything else — every eps row over the whole suite,
 # the slow set, k-lint, the render lanes, rustdoc, wasm32 — runs in
 # nightly.yml. The selection and its evidence: work/ciw/latency-cut.md. A
 # ready PR whose head commit's subject carries `[render]` has its render
@@ -81,6 +80,9 @@ jobs:
       run_sym_instrument: ${{ steps.paths.outputs.sym_instrument }}
       run_filter_selftest: ${{ steps.paths.outputs.filter_selftest }}
       eps_extra: ${{ steps.paths.outputs.eps_extra }}
+      slow_expr: ${{ steps.classify.outputs.SLOW_EXPR }}
+      slow_scope: ${{ steps.classify.outputs.SLOW_SCOPE }}
+      slow_targets: ${{ steps.classify.outputs.SLOW_TARGETS }}
       base: ${{ steps.base.outputs.sha }}
     steps:
       # A dispatch naming a PR gates that PR's test merge with its base, as
@@ -158,6 +160,10 @@ jobs:
             FILTER=(--base "$BASE")
             echo "$BASE" > base.txt
             git diff --name-only --no-renames "$BASE"...HEAD | tee changed.txt
+            # The tokens the test job's 0.25 s bar reads, for the slow job's
+            # selection (SLOW_*).
+            scripts/check-fast-set-times.py --new-since "$BASE" > new-tests.txt
+            FILTER+=(--slow-tokens new-tests.txt)
           fi
           scripts/ci-filter.py "${FILTER[@]}" > filter.out
           if [ "$DRAFT" = "true" ]; then
@@ -534,24 +540,6 @@ jobs:
         run: |
           echo "The slow set did not run: this run seeds no crate, and the nightly runs the whole slow set. TIER=all because of ${ALL_REASON:-a reason the filter did not report}." \
             | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: test (the slow-set tests this diff adds or edits)
-        if: '!cancelled() && needs.filter.outputs.seeds != '''''
-        env:
-          SEEDS: ${{ needs.filter.outputs.seeds }}
-          TEST_FILTER: ${{ needs.filter.outputs.test_filter }}
-        run: |
-          # The `ci` profile skips the slow set. A slow test runs here when
-          # the diff's added lines spell it or the diff edits the file it
-          # lives in (scripts/slow_set.py, `selected`); the nightly runs the
-          # whole set.
-          slow="$(python3 scripts/slow_set.py --new-expr "$RUNNER_TEMP/new-tests.txt")"
-          pkgs="$(echo "$SEEDS" | tr ',' '\n' | sed 's/.*/package(&)/' | paste -sd'|')"
-          echo "slow set over: $pkgs"
-          rc=0
-          cargo nextest run --profile ci --ignore-default-filter ${{ matrix.scope }} \
-            -E "($pkgs) & $slow${TEST_FILTER:+ & ($TEST_FILTER)}" --no-fail-fast --no-tests=pass || rc=$?
-          scripts/nextest-failures.py "slow set" "$rc"
-          exit $rc
       - name: doc-tests
         if: '!cancelled()'
         run: cargo test --doc ${{ matrix.scope }}
@@ -573,6 +561,89 @@ jobs:
       - name: failing tests (name, panic, seed) and slow fast-set tests
         if: failure()
         run: cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed or ran slow; the red is in another step"
+
+  # THE SLOW-SET TESTS THIS DIFF ADDS OR EDITS, on a runner of their own
+  # beside the test job rather than after its build, fast set and eps rows.
+  # The `ci` profile skips the slow set. A slow test runs here when the
+  # diff's added lines spell it or the diff edits the file it lives in
+  # (scripts/slow_set.py, `selected`), in a seed; the nightly runs the whole
+  # set. The filter names the tests (SLOW_EXPR), the packages owning them
+  # with the pin crates (SLOW_SCOPE) and the test targets holding them
+  # (SLOW_TARGETS): this job builds those targets alone, no example, no
+  # other test binary and no doc-test (scripts/ci-filter.py, `slow_shard`).
+  # The test job checks that every slow-set name exists.
+  slow:
+    name: slow set (the tests this diff adds or edits)
+    runs-on: ubuntu-latest
+    needs: filter
+    if: needs.filter.outputs.run_build == 'true' && needs.filter.outputs.slow_scope != ''
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_STRIP: debuginfo
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      CARGO_PROFILE_DEV_LTO: "off"
+      CARGO_PROFILE_TEST_LTO: "off"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.filter.outputs.sha }}
+      - name: prune local-only tooling (hosted CI may not depend on it)
+        run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build-default
+          save-if: false
+      # The test job's opt-level-0 wrapper, set after rust-cache for the
+      # same reason.
+      - name: integration-test binaries build at opt-level 0
+        run: |
+          {
+            echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
+            echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+          } >> "$GITHUB_ENV"
+          touch "$RUNNER_TEMP/opt0-marker"
+      - name: install cargo-nextest (pinned, official prebuilt)
+        uses: ./.github/actions/install-nextest
+        with:
+          version: ${{ env.NEXTEST_VERSION }}
+      - name: the scope resolves every member with the --workspace features
+        run: python3 scripts/check-gate-features.py ${{ needs.filter.outputs.slow_scope }}
+      - name: build
+        run: cargo nextest run --no-run --profile ci ${{ needs.filter.outputs.slow_scope }} ${{ needs.filter.outputs.slow_targets }}
+      - name: every integration binary built went through the opt-level-0 wrapper
+        run: |
+          built=$(find target/debug/deps -maxdepth 1 -type f -name 'all-*' -perm -u+x \
+            -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
+          touch "$CAD_OPT0_LOG"
+          seen=$(wc -l < "$CAD_OPT0_LOG")
+          cat "$CAD_OPT0_LOG"
+          bad=$(grep -Ev '^(rewrote \S+|kept \S+ [23sz])$' "$CAD_OPT0_LOG" || true)
+          if [ -n "$bad" ]; then
+            echo "::error::the opt-level-0 wrapper met an integration binary cargo built at neither opt 1 nor above it: $bad"
+            exit 1
+          fi
+          if [ "$seen" -ne "$built" ]; then
+            echo "::error::the build wrote $built integration binaries and the opt-level-0 wrapper logged $seen"
+            exit 1
+          fi
+      - name: test (the slow-set tests this diff adds or edits)
+        env:
+          SLOW_EXPR: ${{ needs.filter.outputs.slow_expr }}
+          TEST_FILTER: ${{ needs.filter.outputs.test_filter }}
+        run: |
+          echo "runner: $(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1)"
+          rc=0
+          cargo nextest run --profile ci --ignore-default-filter \
+            ${{ needs.filter.outputs.slow_scope }} ${{ needs.filter.outputs.slow_targets }} \
+            -E "$SLOW_EXPR${TEST_FILTER:+ & ($TEST_FILTER)}" --no-fail-fast --no-tests=pass || rc=$?
+          scripts/nextest-failures.py "slow set" "$rc"
+          exit $rc
+      - name: failing tests (name, panic, seed)
+        if: failure()
+        run: cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed; the red is in another step"
 
   viewer:
     name: viewer app feature (eframe + wgpu, wasm32)
@@ -1022,7 +1093,7 @@ jobs:
   gate-ok:
     name: gate ok
     if: always() && !cancelled() && github.event_name != 'push' && github.event.action != 'closed'
-    needs: [filter, lint, test, viewer, python, topo-release, sym-instrument, mesh-budget, step-import, demos, demos-walk, tools, interval]
+    needs: [filter, lint, test, slow, viewer, python, topo-release, sym-instrument, mesh-budget, step-import, demos, demos-walk, tools, interval]
     runs-on: ubuntu-latest
     steps:
       - name: every job that ran is green

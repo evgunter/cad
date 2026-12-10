@@ -5590,7 +5590,8 @@ fn direction(d: Vec3<Interval>) -> Option<[f64; 3]> {
 
 /// **How far a chart line turns** over three directions along it, at its
 /// two ends and its midpoint: the two angles between them, summed. It
-/// chooses an axis and decides nothing, so it reads at `f64`; a line
+/// chooses an axis and no verdict (an axis that cannot be bisected ends
+/// in a refusal, never an acceptance), so it reads at `f64`; a line
 /// with a direction that does not normalise turns `0`, and the metric
 /// rule's own collapse reading takes it.
 fn turn_of(ds: [Option<[f64; 3]>; 3]) -> f64 {
