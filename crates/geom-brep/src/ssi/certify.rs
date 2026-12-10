@@ -5009,3 +5009,58 @@ mod one_reader_rows {
         assert!(!refused.spans.is_empty(), "the refusal is located");
     }
 }
+
+/// PR 8922 review rows: the order [`Clearance::least`] folds a chain's
+/// straddles in reaches the decision, not only the report.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod least_order_rows {
+    use super::{Clearance, tube_transversality};
+    use crate::ssi::{SsiError, SsiLimb};
+    use geom_core::{Band, Interval};
+
+    fn straddle(lo: f64, hi: f64) -> Clearance {
+        Clearance::Straddles(Interval::from_bounds(lo, hi))
+    }
+
+    /// **A chain with one box whose straddle lies inside the zero band
+    /// refuses as a sliver, whichever box comes first.** The fold keeps
+    /// the straddle nearer zero at its far end, so the in-band box
+    /// decides `Zero` over a box whose straddle reaches past the band.
+    /// Red if the fold keeps the wider straddle, which escalates and
+    /// hides the decided sliver.
+    #[test]
+    fn an_in_band_straddle_decides_the_chain_over_a_wider_one() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let (wide, sliver) = (straddle(-0.5, 0.5), straddle(-1e-10, 2e-10));
+        for chain in [wide.least(sliver), sliver.least(wide)] {
+            let got = tube_transversality(chain, 1.0, 4, band);
+            assert!(
+                matches!(got, Err(SsiError::TubeStraddles { .. })),
+                "{chain:?}: the in-band straddle decides the chain, got {got:?}"
+            );
+        }
+    }
+
+    /// **A straddle past the band speaks over any clearance**, an in-band
+    /// one included: the chain escalates on the straddle, never proves.
+    #[test]
+    fn a_straddle_speaks_over_every_clearance() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        for clear in [0.5, 5e-9, 5e-10] {
+            let chain = Clearance::Clear(clear).least(straddle(-0.5, 0.5));
+            assert!(chain.clear().is_none(), "{clear:e}: {chain:?} proves");
+            let got = tube_transversality(chain, 1.0, 4, band);
+            assert!(
+                matches!(
+                    got,
+                    Err(SsiError::CertificateEscalated {
+                        limb: SsiLimb::Tube,
+                        ..
+                    })
+                ),
+                "{clear:e}: {got:?}"
+            );
+        }
+    }
+}
