@@ -377,3 +377,13 @@ Filed `main-red-reader-census-misses-topo-link-rs` on this slate: PR 5773's `cra
   - What a link's least reports where its tangent is undecided goes to a designer pair (draws on `analysis/design-fork/a-links-least-where-its-tangent-is-undecided`: two-designer arm), then to Ev.
   - The lane meanwhile fixes M1 and the tests, and files the order-fold class (`face_reads_edge` too) as its own row.
   - Ev merged #8846 (discipline §8, the per-row skip door) on 2026-12-10.
+- 2026-12-09 — (ATREST orchestrator) **`run-checks-panics-on-a-cut-of-an-instances-copy` closed (PR 8803).** Reviewed in two rounds on Fable 5.2:
+  - R1: MAJOR, the viewer twin of the panic; MINOR, part-ness inferred from a lookup failure.
+  - R2: mergeable, with MINOR 1 the interference half of the same rule left open. Fixed in the PR rather than filed, since it was a few lines with `through` in hand and failed quiet.
+  - The last pass merged on the orchestrator's read. Its one unrequested change (`through_part` drops a part's nested censuses) was checked: an instance's carry holds no census of its own, so `Carry::kept` is unchanged.
+  - Residue at P2: `a-cut-of-an-instances-copy-reports-its-census-row-in-the-parts-reads`.
+  - Contracts changed for siblings: `CopyRef` gains `node`/`through`; `Unwalked::InAPart`; `AtRestRow::at` is gone.
+- 2026-12-09 — (ATREST orchestrator) **`the-census-cannot-settle-a-curved-edge-edge-count-on-a-splits-sliver-sides` closed (PR 8804).** The fault was reach, not band. `conic::anchored_roots` hulled both root formulas when the anchor's slope straddled zero; the side is now a recorded choice (audit F49), with no tolerance moved. Single FULL review R1 (Fable 5.2): mergeable; the fix pass took the MINORs and merged on the orchestrator's read. `demos/tour` is green on hosted CI (run 48477341967, through a scratch ref; see this log's friction entry). Filed:
+  - `work/germ/a-sign-choice-spelled-as-a-hulling-select-is-unmeasured-at-four-sites` (P2), the class;
+  - `a-seam-split-a-hair-off-tangency-refuses-its-curved-pair-on-unsettled-tangency` (P2);
+  - `work/green/main-red-the-base-cuts-on-grid-interval-leg-reads-embedded-at-1e-12-against-its-departure-pin` (P2).

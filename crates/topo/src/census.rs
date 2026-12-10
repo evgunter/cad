@@ -8681,6 +8681,17 @@ impl TouchUnread {
     /// [`crate::BooleanError::LineWedges`]): a face or an edge there,
     /// read along the line rather than at a point.
     pub(crate) fn sentence_on_line(self) -> std::borrow::Cow<'static, str> {
+        self.at_rest_on_line().0
+    }
+
+    /// [`Self::sentence_on_line`] with its standing at rest, chosen
+    /// together ([`Self::at_rest`]).
+    pub(crate) fn at_rest_on_line(
+        self,
+    ) -> (
+        std::borrow::Cow<'static, str>,
+        geom_brep::recourse::Standing,
+    ) {
         let said: &'static str = match self {
             Self::Curved(CurvedUnread::Unreadable) => concat!(
                 "a face meeting the line is curved there, and the check cannot yet read \
@@ -8694,9 +8705,9 @@ impl TouchUnread {
                 geom_core::not_yet_ending!(),
                 " for this shape"
             ),
-            _ => return self.sentence(),
+            _ => return self.at_rest(),
         };
-        said.into()
+        (said.into(), Ok(Refusal::Limit))
     }
 
     /// The reason and its recourse, where tier 3′ reads no side inside
@@ -8705,83 +8716,140 @@ impl TouchUnread {
     /// or the solid touching itself at a point
     /// ([`ValidationError::BoundaryCrossesItselfUndecided`]).
     pub(crate) fn sentence(self) -> std::borrow::Cow<'static, str> {
-        let said: &'static str = match self {
-            Self::InBand => concat!(
-                geom_core::undecided!("which side of each other their material lies on"),
-                ". ",
-                geom_core::not_yet_ending!(),
-                " for this shape"
+        self.at_rest().0
+    }
+
+    /// **[`Self::sentence`] with its standing at rest**, chosen together:
+    /// a side no reading here reads yet ends "not yet" and stands so, an
+    /// in-band one included (the ladder keeps it in band; at rest no
+    /// tighter tolerance is offered); an edge's direction stands as its
+    /// own ending ([`crate::validate::EdgeTangentUnread::recourse`]); a
+    /// broken walk, a lone loop and a pending face abort; an edge too long
+    /// or short to measure is a limit its lever (the model's scale) clears.
+    pub(crate) fn at_rest(
+        self,
+    ) -> (
+        std::borrow::Cow<'static, str>,
+        geom_brep::recourse::Standing,
+    ) {
+        let not_yet = Ok(Refusal::Limit);
+        let (said, standing): (&'static str, geom_brep::recourse::Standing) = match self {
+            Self::InBand => (
+                concat!(
+                    geom_core::undecided!("which side of each other their material lies on"),
+                    ". ",
+                    geom_core::not_yet_ending!(),
+                    " for this shape"
+                ),
+                not_yet,
             ),
-            Self::PieceInBand => concat!(
-                "a face there has corners or edges too nearly in line, seen from the point, \
+            Self::PieceInBand => (
+                concat!(
+                    "a face there has corners or edges too nearly in line, seen from the point, \
                  to trace at this tolerance, so no side reads. ",
-                geom_core::not_yet_ending!(),
-                " for this shape"
+                    geom_core::not_yet_ending!(),
+                    " for this shape"
+                ),
+                not_yet,
             ),
-            Self::Curved(CurvedUnread::Unreadable) => concat!(
-                "a curved face meets the point, and the check cannot yet read which side of \
+            Self::Curved(CurvedUnread::Unreadable) => (
+                concat!(
+                    "a curved face meets the point, and the check cannot yet read which side of \
                  a curved face material lies on. ",
-                geom_core::not_yet_ending!(),
-                " for this shape"
+                    geom_core::not_yet_ending!(),
+                    " for this shape"
+                ),
+                not_yet,
             ),
-            Self::Curved(CurvedUnread::NoTangentPlane) => concat!(
-                "a face meeting the point has no tangent plane there (a cone's apex, or a \
+            Self::Curved(CurvedUnread::NoTangentPlane) => (
+                concat!(
+                    "a face meeting the point has no tangent plane there (a cone's apex, or a \
                  point on a surface's axis), so no side reads. ",
-                geom_core::not_yet_ending!(),
-                " for this shape"
+                    geom_core::not_yet_ending!(),
+                    " for this shape"
+                ),
+                not_yet,
             ),
-            Self::Curved(CurvedUnread::NoSectorArm) => concat!(
-                "a face meeting the point has a kind of surface the check cannot yet read \
+            Self::Curved(CurvedUnread::NoSectorArm) => (
+                concat!(
+                    "a face meeting the point has a kind of surface the check cannot yet read \
                  at a corner. ",
-                geom_core::not_yet_ending!(),
-                " for this shape"
+                    geom_core::not_yet_ending!(),
+                    " for this shape"
+                ),
+                not_yet,
             ),
-            Self::Curved(CurvedUnread::Unplaced) => concat!(
-                "an edge of a spline face at the point could not be placed on the face, \
+            Self::Curved(CurvedUnread::Unplaced) => (
+                concat!(
+                    "an edge of a spline face at the point could not be placed on the face, \
                  so no side reads. ",
-                geom_core::not_yet_ending!(),
-                " for this shape"
+                    geom_core::not_yet_ending!(),
+                    " for this shape"
+                ),
+                not_yet,
             ),
-            Self::Unanalysed => concat!(
-                "the part's faces there do not close around the point, so no side reads. ",
-                geom_core::not_yet_ending!(),
-                " for this shape"
+            Self::Unanalysed => (
+                concat!(
+                    "the part's faces there do not close around the point, so no side reads. ",
+                    geom_core::not_yet_ending!(),
+                    " for this shape"
+                ),
+                not_yet,
             ),
-            Self::Degenerate => concat!(
-                "two faces of the part lie on each other there, as a slit or a doubled face \
+            Self::Degenerate => (
+                concat!(
+                    "two faces of the part lie on each other there, as a slit or a doubled face \
                  does, so no side reads. ",
-                geom_core::not_yet_ending!(),
-                " for this shape"
+                    geom_core::not_yet_ending!(),
+                    " for this shape"
+                ),
+                not_yet,
             ),
-            Self::ChordScale => concat!(
-                "an edge there is too long or too short to measure. ",
-                rescale!()
+            Self::ChordScale => (
+                concat!(
+                    "an edge there is too long or too short to measure. ",
+                    rescale!()
+                ),
+                Ok(Refusal::Limit),
             ),
-            Self::EdgeTangent(why) => why.touch_sentence(),
-            Self::OffInterior => concat!(
-                "a curved edge meets the point, and two readings of where the point lies on \
+            Self::EdgeTangent(why) => (why.touch_sentence(), Ok(why.recourse().standing())),
+            Self::OffInterior => (
+                concat!(
+                    "a curved edge meets the point, and two readings of where the point lies on \
                  it disagree. ",
-                geom_core::kernel_defect_ending!()
+                    geom_core::kernel_defect_ending!()
+                ),
+                Err(Aborts),
             ),
-            Self::NormalFault(NormalAbort::KernelFault) => concat!(
-                "a face meets the point, and the kernel cannot read its normal there at all. ",
-                geom_core::kernel_defect_ending!()
+            Self::NormalFault(NormalAbort::KernelFault) => (
+                concat!(
+                    "a face meets the point, and the kernel cannot read its normal there at all. ",
+                    geom_core::kernel_defect_ending!()
+                ),
+                Err(Aborts),
             ),
-            Self::Corrupt => concat!(
-                "the part's topology there could not be walked. ",
-                geom_core::kernel_or_file_defect_ending!()
+            Self::Corrupt => (
+                concat!(
+                    "the part's topology there could not be walked. ",
+                    geom_core::kernel_or_file_defect_ending!()
+                ),
+                Err(Aborts),
             ),
-            Self::LoneLoop => concat!(
-                "a face of the part there has a loop that is a lone vertex, which the check \
+            Self::LoneLoop => (
+                concat!(
+                    "a face of the part there has a loop that is a lone vertex, which the check \
                  does not read. ",
-                geom_core::kernel_or_file_defect_ending!()
+                    geom_core::kernel_or_file_defect_ending!()
+                ),
+                Err(Aborts),
             ),
-            Self::PendingFace => {
+            Self::PendingFace => (
                 "a face of the part there has no surface yet. Recourse: describe every \
-                 face's surface first"
-            }
+                 face's surface first",
+                Err(Aborts),
+            ),
         };
-        said.into()
+        (said.into(), standing)
     }
 }
 
@@ -16008,10 +16076,11 @@ mod tests {
     }
 
     /// The sibling discriminator-free fold: `face_box` (boolean lane)
-    /// on the masquerade, and whether its partially poisoned box PRUNES
-    /// against a box that is disjoint on a finite axis.
+    /// on the masquerade, a net poisoned in one channel: its box is
+    /// poison on every axis, so it prunes neither against a box disjoint
+    /// on the channels the net leaves finite nor against a near one.
     #[test]
-    fn n2r2_face_box_partial_poison_prunes_on_finite_axes() {
+    fn n2r2_face_box_partial_poison_prunes_on_no_axis() {
         let mut body = Body::<f64>::new();
         let (_w1, _cyl) = unit_cyl_sheet(
             &mut body,
@@ -16038,12 +16107,6 @@ mod tests {
             b.overlaps(&far),
             b.overlaps(&near)
         );
-        // EXPECTATION UPDATED BY THE FIX PASS, and this is the row that
-        // records the repair: the probe was written when this fold
-        // answered a box poisoned in x and finite in y/z, which pruned
-        // against `far`. The door it calls is `geom`'s
-        // `nurbs_surface_aabb`, which now screens on poison ANYWHERE, so
-        // the box is poison on every axis and prunes against neither.
         assert!(
             b.overlaps(&far) && b.overlaps(&near),
             "the boolean lane's face box must not prune on a net it cannot bound"

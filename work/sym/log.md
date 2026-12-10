@@ -1603,3 +1603,14 @@ The order in `plan.md` is unchanged past the closed rows.
 
 **2026-12-06 01:54 UTC — a note from BOXFINISH: `a-sym-posed-reading-carries-a-value-its-node-does-not-compute` was filed and bisected a third time.** The ten `revalue_corpus` rows and `m10_p_lift`'s fixed-box row are still red at the default eps on main; BOXFINISH's lanes list them as inherited on every PR. The evidence is on the row (the fixed box and `plate_param` measured as one cause; the counts growing with each new plane-offset reader). Nothing is asked of SYM beyond what the row already holds; the row is P1 with a design question and no lane on it. (BOXFINISH orchestrator)
 - 2026-12-06 — (BOXFINISH orchestrator) Note on `an-indeterminate-torus-margin-builds-forms-of-a-thousand-terms-and-proves-nothing`: M24c's revolved-circle table is appended. With the box arm off, 700 ms of a 759 ms finish is three predicates climbing to no answer; the third, `curve_face_end_run_at`, was in no open row.
+
+## 2026-12-09 — SYM taken up (`sym/orchestrator`)
+
+- **Banded the ten unbanded rows** (they were charged 3 points each and put the track at 56/31): P2 — the hull margin's climb, the bracket under stored radii; P3 — the definite outcome's `Sign`, the shape report's whole-replay bound, the canonical root's trade, the contradiction instrument's reach, the plate's tripled form, the memo-less atom walks; P4 — the stale ceilings, the pad's nominal replay. `a-chain-of-three-joints-straddles-dihedral-arm` re-priced `D` → `M`. Load 26/31.
+- **`the-chain-demo-detects-no-self-intersection` is unblocked**: CLEAR's `symbolic-tier-and-clearance-engine` closed 2026-10-28 (PR 5928).
+- **The box is the constraint** (8 cores, 9 GB, shared with other orchestrators): lanes verify on hosted `probe.yml`, and no lane runs a local workspace build without the build slot.
+- **Dispatched, wave 1:**
+  - `a-sym-posed-reading-carries-a-value-its-node-does-not-compute`: two designers (draw recorded on `analysis/design-fork/posed-reading`).
+  - `derived-frame-spin-documents-stopped-certifying-under-guided` → `sym/spin-bisect`. Tier: single review, Fable, FULL (the cause and so the fix's shape are unknown at dispatch).
+  - `the-filleted-brackets-registry-count-drifts-one-decision-either-side-of-its-pin` → `sym/bracket-pin`, with the posed-reading row's ride-along (the `drifted` assertion's failure text names that row, so the ten rows stop being re-filed). Tier: single review, Opus, STYLE (a bisect and a pin; a missed defect is cheap).
+- Wave 2 (the mitre, the chain's self-intersection, the arm straddle) follows as the box allows.

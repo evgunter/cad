@@ -2777,6 +2777,7 @@ dependencies = [
  "pyo3",
  "quantity",
  "serde_json",
+ "sweep",
  "test-utils",
 ]
 

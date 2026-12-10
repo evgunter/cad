@@ -852,6 +852,11 @@ pub struct GatheredCopy<T: Decide + topo::AtRestPolicy> {
     /// The piece's output variable: the copy as a selection reads
     /// it.
     pub var: crate::VarId,
+    /// The instance it entered through, where it is a part's piece
+    /// ([`crate::eval::Piece::through`]): `var` is then the part's
+    /// read, spelled in the part's document, and `node` the door that
+    /// censused it here.
+    pub through: Option<RecipeNodeId>,
     /// The output-body index within the piece's value, which is
     /// also its name rows' index.
     pub output: u32,
@@ -1228,7 +1233,16 @@ fn census_of<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     let mut next = std::collections::BTreeMap::new();
     let mut sources: Vec<Source<T>> = Vec::new();
     for piece in &pieces.pieces {
-        let at = doc.read_operation(piece.read).unwrap_or(node);
+        // A part's piece is read in the part's document, so it is the
+        // door's, which censused it here. A piece of this document is
+        // read through one of the door's operands, which resolves while
+        // the door's value is this document's; a read that does not (a
+        // kept census asked of a document edited inside its cone) is
+        // the door's too.
+        let at = match piece.through {
+            Some(_) => node,
+            None => doc.read_operation(piece.read).unwrap_or(node),
+        };
         // Each piece's names as the door keys them, by its read.
         let keyed = if repeated(piece.read) {
             crate::names::repeated_member_view(pieces.by, piece.read, &piece.table, &mut next)
@@ -1254,6 +1268,7 @@ fn census_of<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
             sources.push(Source {
                 node: at,
                 var: piece.read,
+                through: piece.through,
                 ix,
                 body: body.clone(),
                 table: Arc::clone(&keyed),
@@ -1355,6 +1370,7 @@ fn gather_value<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
                     Source {
                         node,
                         var,
+                        through: None,
                         ix,
                         body,
                         table: Arc::clone(&table),
@@ -1414,6 +1430,7 @@ fn gather_family<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
             Source {
                 node,
                 var,
+                through: None,
                 ix,
                 body: body.clone(),
                 table: Arc::clone(&table),
@@ -1457,6 +1474,7 @@ fn gather_pick<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
             Source {
                 node,
                 var,
+                through: None,
                 ix,
                 body: body.clone(),
                 table: Arc::clone(&piece.table),
@@ -1666,6 +1684,7 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
         Source {
             node,
             var,
+            through,
             ix,
             body,
             table,
@@ -1683,6 +1702,7 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
         copies.push(GatheredCopy {
             node: *node,
             var: *var,
+            through: *through,
             output: *ix,
             body: body.clone(),
             keys: Arc::clone(keys),
@@ -1819,6 +1839,9 @@ enum Recorded {
 struct Source<T: topo::AtRestPolicy + Decide> {
     node: RecipeNodeId,
     var: crate::VarId,
+    /// The instance a part's piece entered through
+    /// ([`crate::eval::Piece::through`]).
+    through: Option<RecipeNodeId>,
     ix: u32,
     body: crate::eval::Framed<T>,
     table: Arc<NameTable>,

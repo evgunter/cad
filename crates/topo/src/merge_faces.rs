@@ -1227,24 +1227,40 @@ impl MergeCoplanarError {
         at: Option<geom_brep::recourse::ReadAt>,
     ) -> core::fmt::Result {
         use geom_brep::recourse::read_at;
+        // The ending a refusal of the merge's own structure gets where it
+        // is read at a door: the kernel built the body it merges, or the
+        // body it built, wrong (the shared defect ending at that door);
+        // nothing where it is read at no door (its `Display`).
+        let defect = || {
+            at.map(|at| format!(". {}", geom_brep::recourse::defect_ending(at)))
+                .unwrap_or_default()
+        };
+        // A configuration the merge does not take yet: row 2.
+        let not_yet = || {
+            at.map(|_| format!(". {}", geom_core::NOT_YET_ENDING))
+                .unwrap_or_default()
+        };
         match self {
-            Self::InputNotClosed { errors } => {
-                write!(
-                    f,
-                    "merge_coplanar_faces: input is not tier-2 ({} errors)",
-                    errors.len()
-                )
-            }
+            Self::InputNotClosed { errors } => write!(
+                f,
+                "the body the coplanar merge was handed is not structurally sound ({} \
+                 findings){}",
+                errors.len(),
+                defect()
+            ),
             Self::ResultNotClosed { errors } => write!(
                 f,
-                "merge_coplanar_faces: merged result failed tier 2 ({} errors); refused",
-                errors.len()
+                "the body the coplanar merge produced is not structurally sound ({} \
+                 findings), so the merge is refused{}",
+                errors.len(),
+                defect()
             ),
             Self::GroupNotClosed { errors } => write!(
                 f,
-                "merge_coplanar_faces: this group's staged merge failed tier 2 ({} errors); \
-                 the group is left unmerged and the run continues",
-                errors.len()
+                "one group of faces the coplanar merge joined is not structurally sound once \
+                 joined ({} findings), so that group is left unmerged and the run continues{}",
+                errors.len(),
+                defect()
             ),
             Self::GroupKindSplit {
                 face,
@@ -1269,24 +1285,32 @@ impl MergeCoplanarError {
                 }
                 Ok(())
             }
-            Self::PoisonedSurfaceDescription { face } => write!(
+            // A caller handing the merge an unevaluable surface can give
+            // it a real one; at rest the body holding it is damaged.
+            Self::PoisonedSurfaceDescription { .. } => write!(
                 f,
-                "merge_coplanar_faces: face {face:?}'s surface is a Nurbs net with a control \
-                 point that is not a finite number — geometry that cannot evaluate, which \
-                 tier 3 refuses at rest; attach a real description (Body::set_face_surface) before \
-                 merging"
+                "a face's surface is a spline net with a control point that is not a finite \
+                 number, so it cannot be evaluated{}",
+                at.map(|at| if at.is_build() {
+                    ". Recourse: give the face a surface whose control points are finite \
+                     (Body::set_face_surface) before merging"
+                        .to_owned()
+                } else {
+                    format!(". {}", geom_brep::recourse::defect_ending(at))
+                })
+                .unwrap_or_default()
             ),
-            Self::UnsupportedConfiguration { edge } => write!(
+            Self::UnsupportedConfiguration { .. } => write!(
                 f,
-                "merge_coplanar_faces: shared edge {edge:?} spans two loops of \
-                 one face — unsupported configuration, refused"
+                "an edge the coplanar merge would remove runs between two loops of one face, \
+                 which the merge does not take{}",
+                not_yet()
             ),
-            Self::PeriodClosure { edge } => write!(
+            Self::PeriodClosure { .. } => write!(
                 f,
-                "merge_coplanar_faces: killing shared edge {edge:?} would close the \
-                 curved cosurface run's full chart period — outside the merge's \
-                 inventory: sub-period re-merges commit, full closures stay in their \
-                 cut-carrying canonical form and are recorded as a loud skip"
+                "removing an edge between curved faces would close their surface's full \
+                 period, which the coplanar merge does not do: such a run keeps its cut{}",
+                not_yet()
             ),
             Self::Op { error } => write!(f, "merge_coplanar_faces: {}", read_at(error, at)),
             Self::OneRecordUncertified { error } => write!(
@@ -1344,11 +1368,11 @@ impl MergeCoplanarError {
                     at.map(|at| decision.ending(diag, at))
                 )
             ),
-            Self::Band { error } => write!(f, "merge_coplanar_faces: {error}"),
+            Self::Band { error } => write!(f, "{error}"),
             Self::Pcurve { source } => write!(
                 f,
-                "merge_coplanar_faces: completing a merged face's pcurve rows refused \
-                 ({}) — the body is untouched",
+                "the coplanar merge could not complete a merged face's pcurve rows, and left \
+                 the body untouched: {}",
                 read_at(source, at)
             ),
             Self::Join { refusal } => {
@@ -1376,12 +1400,11 @@ impl MergeCoplanarError {
                     None => Ok(()),
                 }
             }
-            Self::KeptBoundaryOffFace { face, edge, diag } => write!(
+            Self::KeptBoundaryOffFace { diag, .. } => write!(
                 f,
-                "merge_coplanar_faces: re-describing kept face {face:?}'s boundary edge {edge:?}, \
-                 {}",
+                "{}",
                 diag.undecided(
-                    edge_on_faces_subject!("the edge"),
+                    edge_on_faces_subject!("an edge of a face the merge keeps"),
                     diag.lever_ending(EDGE_ON_FACES_LEVER)
                 )
             ),
@@ -1415,23 +1438,16 @@ impl MergeCoplanarError {
                 )
             }
             Self::KeptBoundaryMixed {
-                face,
-                edge,
                 stations: Some(stations),
+                ..
             } => write!(
                 f,
-                "merge_coplanar_faces: along kept face {face:?}'s boundary edge {edge:?}, \
-                 {stations}. {CROSS_OR_SMOOTH}"
+                "along an edge of a face the merge keeps, {stations}. {CROSS_OR_SMOOTH}"
             ),
-            Self::KeptBoundaryMixed {
-                face,
-                edge,
-                stations: None,
-            } => write!(
+            Self::KeptBoundaryMixed { stations: None, .. } => write!(
                 f,
-                "merge_coplanar_faces: kept face {face:?}'s boundary edge {edge:?} reads \
-                 smooth at its witness but a corner at every station along it. \
-                 {CROSS_OR_SMOOTH}"
+                "an edge of a face the merge keeps reads smooth at its witness but a corner \
+                 at every station along it. {CROSS_OR_SMOOTH}"
             ),
         }
     }
