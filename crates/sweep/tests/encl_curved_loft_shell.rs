@@ -744,8 +744,17 @@ fn a_tilted_caps_marched_rim_refuses_at_its_certificate() {
     let micrometres = 1e-6..1e-4;
     for d in [-0.05, -0.2] {
         let mut moved = body.clone();
-        let e = topo::replace_face_offset(&mut moved, cap, d, Tol::witness())
-            .expect_err("the marched rim does not certify");
+        let t_probe = std::time::Instant::now();
+        let r_probe = topo::replace_face_offset(&mut moved, cap, d, Tol::witness());
+        eprintln!(
+            "PROBE eps {eps:e} d {d}: wall {:.2}s, {}",
+            t_probe.elapsed().as_secs_f64(),
+            match &r_probe {
+                Ok(_) => "CERTIFIED (Ok)".to_string(),
+                Err(e) => format!("{e:?}"),
+            }
+        );
+        let e = r_probe.expect_err("the marched rim does not certify");
         let ReplaceFaceError::Op {
             error: topo::EulerOpError::DescriptionUncertified { error, .. },
             ..

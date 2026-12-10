@@ -1185,8 +1185,24 @@ pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEncl
         band,
         crate::ssi::certify::Limbs::All,
         &mut crate::ssi::certify::Refused::default(),
-    )
-    .map_err(refusal)?;
+    );
+    match &cert {
+        Ok(c) => eprintln!(
+            "PROBE limbs {}: certified, limb1 {:e} limb2 hull_sup {:e} (image degree {}, {} ctrl)",
+            if matches!(read, Partner::Plane(_)) { "plane" } else { "curved" },
+            Bounds::hi(c.on_locus_max),
+            Bounds::hi(c.hull_sup),
+            pcurve.degree(),
+            pcurve.control().len()
+        ),
+        Err(e) => eprintln!(
+            "PROBE limbs {}: refused {e:?} (image degree {}, {} ctrl)",
+            if matches!(read, Partner::Plane(_)) { "plane" } else { "curved" },
+            pcurve.degree(),
+            pcurve.control().len()
+        ),
+    }
+    let cert = cert.map_err(refusal)?;
     Ok(PlaneNurbsLimbs {
         on_locus_max: cert.on_locus_max,
         hull_sup: cert.hull_sup,
@@ -1916,8 +1932,24 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         band,
         crate::ssi::certify::Limbs::Tube,
         &mut crate::ssi::certify::Refused::default(),
-    )
-    .map_err(refusal)?;
+    );
+    match &cert {
+        Ok(c) => eprintln!(
+            "PROBE limbs {}: certified, limb1 {:e} limb2 hull_sup {:e} (image degree {}, {} ctrl)",
+            if matches!(read, Partner::Plane(_)) { "plane" } else { "curved" },
+            Bounds::hi(c.on_locus_max),
+            Bounds::hi(c.hull_sup),
+            pcurve.degree(),
+            pcurve.control().len()
+        ),
+        Err(e) => eprintln!(
+            "PROBE limbs {}: refused {e:?} (image degree {}, {} ctrl)",
+            if matches!(read, Partner::Plane(_)) { "plane" } else { "curved" },
+            pcurve.degree(),
+            pcurve.control().len()
+        ),
+    }
+    let cert = cert.map_err(refusal)?;
     Ok(PlaneNurbsLimbs {
         on_locus_max,
         hull_sup,
@@ -3420,7 +3452,15 @@ where
             }
         })
         .collect();
+    {
+        let miss = first
+            .windows(2)
+            .map(|pair| excess(pair[0], pair[1], on_straight(0.5 * (pair[0].at + pair[1].at))))
+            .fold(0.0_f64, f64::max);
+        eprintln!("PROBE climb: degree-1 rung miss {miss:e} target {:e}", GENERAL_IMAGE_MISS * band.zero());
+    }
     if stops(std::slice::from_ref(&first), &on_straight) {
+        eprintln!("PROBE climb: degree-1 first rung stops (33 feet)");
         return Ok(straight);
     }
     // A foot at a schedule fraction, and its refusal named by the first
@@ -3434,7 +3474,13 @@ where
             })
     };
     let climb = || -> Option<NurbsCurve2<T>> {
-        let breaks = crossings(&foot, &first, &knot_lines(wall, GENERAL_IMAGE_DEGREE)).ok()?;
+        let breaks = match crossings(&foot, &first, &knot_lines(wall, GENERAL_IMAGE_DEGREE)) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("PROBE climb: crossings refused {e:?}; degree-1 kept");
+                return None;
+            }
+        };
         let mut kept = None;
         for (rung, &feet) in GENERAL_IMAGE_FEET.iter().enumerate() {
             let path = match rung {
@@ -3451,10 +3497,24 @@ where
                 break;
             };
             let done = stops(&pieces, &|at| image.eval(at));
+            let miss = pieces
+                .iter()
+                .flat_map(|piece| piece.windows(2))
+                .map(|pair| excess(pair[0], pair[1], image.eval(0.5 * (pair[0].at + pair[1].at))))
+                .fold(0.0_f64, f64::max);
+            eprintln!(
+                "PROBE climb: rung {rung} ({feet} feet, {} pieces, {} breaks) miss {miss:e} target {:e} stops {done}",
+                pieces.len(),
+                breaks.len(),
+                GENERAL_IMAGE_MISS * band.zero()
+            );
             kept = Some(image);
             if done {
                 break;
             }
+        }
+        if kept.is_none() {
+            eprintln!("PROBE climb: no curved rung kept, falls back to degree-1");
         }
         on_carrier_domain(&kept?, t0, t1).ok()
     };
