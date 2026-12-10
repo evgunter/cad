@@ -34,9 +34,17 @@ default ε, 1e-6 and 1e-12, all alike):
   one side. Lowered, it reads −0.0354, against fwd −0.0354 and bwd
   −0.919. Swapped, it reads the same as unswapped.
 
-Neither is a pair of nearest pieces at one point, so the tie rule in
-`lowest_on`'s "Its derivative" does not see them. What the least's
-derivative should be where it has two one-sided ones (forfeited, or one
-side named) is the question now before the designers and Ev from R3's
-M2. The fix depends on that ruling: either the fold and the clamp
-forfeit, or they name the side by rule rather than by order.
+- **A plateau's points tied only to rounding.** Turn the block (the
+  cone_oracle row `where_the_least_has_two_sides_it_reads_one`, turn 2).
+  The plateau's candidate inside it can read an ulp below its ends and
+  win the `T::min` fold (`crates/topo/src/link.rs:4111`). It carries its
+  own motion: −0.2, against fwd −0.5 and bwd 1.0, which is between the
+  sides but is neither. Main reads the same: the only nearest piece is
+  the face.
+
+The ruling (no forfeit) keeps these order-chosen, and the tangent is
+one side's. The later `[ev]` on the `min`/`max` tie convention names
+the side. A rounding tie is not an exact one, though, so naming it needs
+candidates tied within the band to be read as tied. That needs a
+comparison of two offsets, which the `metric` door does not admit
+today.
