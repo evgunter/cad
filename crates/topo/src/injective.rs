@@ -32125,9 +32125,11 @@ mod presentation_rows {
     /// vertex 3 ending `1e-12` short of `v = 1`, within the band of the
     /// point. One point of a net's iso answers for no other, so its
     /// stored extent is not run on to the side (`Structural` for the
-    /// whole face), and with no stored extent no edge is run on, so no
-    /// cell is presented with the side as its zero. Red if a net's short
-    /// end is read off its one point, as a sphere's parallel is.
+    /// whole face). With no stored extent, a cell holding no edge is
+    /// presented whole, to the side, a superset of the face there with
+    /// the side its zero; a cell holding the short ends does not run them
+    /// on, and is not presented. Red if a net's short end is read off its
+    /// one point, as a sphere's parallel is.
     #[test]
     fn a_spline_face_short_of_its_collapsed_side_is_not_run_on() {
         let (s, b) = spline_fan(Side::YHi, (0.0, 1.0), 1e-12, true);
@@ -32137,13 +32139,16 @@ mod presentation_rows {
             "a stored extent short of the side: {got:?}"
         );
         let (s, b) = spline_fan(Side::YHi, (0.0, 1.0), 1e-12, false);
-        for along in [(0.4, 0.5), (0.0, 1.0)] {
-            let got = present_at_tip(&s, &b, 3, (along, (0.9, 1.0)));
-            assert!(
-                !matches!(&got, Ok((Zero::Side(..), _))),
-                "no stored extent, {along:?}: {got:?}"
-            );
-        }
+        let got = present_at_tip(&s, &b, 3, ((0.4, 0.5), (0.9, 1.0)));
+        assert!(
+            matches!(&got, Ok((Zero::Side(Side::YHi, _), _))),
+            "no stored extent, a cell holding no edge: {got:?}"
+        );
+        let got = present_at_tip(&s, &b, 3, ((0.0, 1.0), (0.9, 1.0)));
+        assert!(
+            !matches!(&got, Ok((Zero::Side(..), _))),
+            "no stored extent, a cell holding the short ends: {got:?}"
+        );
     }
 
     /// **A face against itself touches at its collapsed side's vertex**
