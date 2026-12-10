@@ -5502,9 +5502,10 @@ const LEAN: f64 = 2.0;
 
 /// **Where a touching split of two cells cuts `cell` of `root` on the axis it
 /// halves** (`true` for `v`): at the line on that axis of one of the
-/// face's reflex chart corners the cell holds strictly inside
-/// ([`injective::corner_cut`]), and at the midpoint where it holds none,
-/// or where that line does not strictly split the cell.
+/// face's reflex chart corners the cell holds, inside it or on a side
+/// that line crosses ([`injective::corner_cut`]), and at the midpoint
+/// where it holds none, or where that line does not strictly split the
+/// cell.
 ///
 /// No presentation reads a cell with a reflex corner strictly inside:
 /// the face's part of it is the cell less a quadrant
@@ -5513,8 +5514,10 @@ const LEAN: f64 = 2.0;
 /// halves each hold it on their common side, where the open-side
 /// reading presents them. One axis only: cut on both, the corner is at
 /// the four quarters' common corner, and each quarter holds the face
-/// opposite it across a vertex alone. The axis is the one halving
-/// would take ([`Axes::Metric`]).
+/// opposite it across a vertex alone. A corner on a side is cut across
+/// it the same way, so each half holds it at a corner, which the corner
+/// reading presents. The axis is the one halving would take
+/// ([`Axes::Metric`]).
 fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis_v: bool) -> f64 {
     let (axis, (lo, hi)) = if axis_v {
         (Axis::V, cell.v)
