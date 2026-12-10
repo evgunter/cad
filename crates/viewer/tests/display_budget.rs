@@ -597,7 +597,7 @@ const ANSWERS: &[Answer] = &[
         delta: 0.0001,
         requested_cost: None,
         largest_probe: 152,
-        probe_triangles: 320,
+        probe_triangles: 312,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -606,7 +606,7 @@ const ANSWERS: &[Answer] = &[
         delta: 5e-6,
         requested_cost: None,
         largest_probe: 544,
-        probe_triangles: 712,
+        probe_triangles: 704,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -831,7 +831,7 @@ const ANSWERS: &[Answer] = &[
         delta: 0.0001,
         requested_cost: None,
         largest_probe: 1790,
-        probe_triangles: 2622,
+        probe_triangles: 2618,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -840,7 +840,7 @@ const ANSWERS: &[Answer] = &[
         delta: 5e-6,
         requested_cost: None,
         largest_probe: 27980,
-        probe_triangles: 28812,
+        probe_triangles: 28808,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -976,7 +976,7 @@ const ANSWERS: &[Answer] = &[
         delta: 0.0001,
         requested_cost: None,
         largest_probe: 100,
-        probe_triangles: 236,
+        probe_triangles: 136,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -1012,7 +1012,7 @@ const ANSWERS: &[Answer] = &[
         delta: 0.0001,
         requested_cost: None,
         largest_probe: 1162,
-        probe_triangles: 1802,
+        probe_triangles: 1798,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -1021,7 +1021,7 @@ const ANSWERS: &[Answer] = &[
         delta: 5e-6,
         requested_cost: None,
         largest_probe: 5162,
-        probe_triangles: 5802,
+        probe_triangles: 5798,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -1058,6 +1058,24 @@ const ANSWERS: &[Answer] = &[
         requested_cost: None,
         largest_probe: 2550,
         probe_triangles: 3054,
+        stop: ProbeStop::AtTheRequest,
+    },
+    Answer {
+        document: "path_sweeps",
+        requested: 0.0001,
+        delta: 0.0001,
+        requested_cost: None,
+        largest_probe: 868,
+        probe_triangles: 1260,
+        stop: ProbeStop::AtTheRequest,
+    },
+    Answer {
+        document: "path_sweeps",
+        requested: 5e-6,
+        delta: 5e-6,
+        requested_cost: None,
+        largest_probe: 3688,
+        probe_triangles: 4080,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {

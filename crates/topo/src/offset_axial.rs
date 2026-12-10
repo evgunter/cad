@@ -1745,15 +1745,12 @@ fn solve_corner<T: Decide>(
     // all-planar corner of a mixed body reads exactly as it would on an
     // all-planar one.
     if at.len() >= 3 && at.iter().all(|c| plane_of(&c.new).is_some()) {
-        let planes: Vec<(Vec3<T>, T)> = at
-            .iter()
-            .filter_map(|c| plane_of(&c.new))
-            .map(|(n, o)| (n, n.dot(vec_of(o))))
-            .collect();
+        let planes: Vec<(Vec3<T>, Point3<T>)> =
+            at.iter().filter_map(|c| plane_of(&c.new)).collect();
         // The planar solve claims a corner only on a definite
         // transversality and refuses where none is: each reach from below.
         let arms: Vec<Lever<T>> = arms.iter().map(|arm| arm.below()).collect();
-        return crate::offset_together::solve_planar_corner(vertex, &planes, &arms, band);
+        return crate::offset_together::solve_planar_corner(vertex, here, &planes, &arms, band);
     }
 
     let h_old = frame.station(here);

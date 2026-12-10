@@ -1,6 +1,6 @@
 //! **Where a node's refusal stands**, in the names its operands carry:
 //! the kernel's cited keys ([`topo::BooleanError::site`],
-//! [`topo::NaryRefusal::site`], [`sweep::blend::BlendError::edge`]),
+//! [`topo::NaryRefusal::site`], [`sweep::blend::BlendError::site`]),
 //! each read in the table of the body it indexes.
 //!
 //! A key the kernel cites names an entity of the operand's working

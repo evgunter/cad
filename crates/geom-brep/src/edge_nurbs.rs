@@ -1514,7 +1514,8 @@ fn uniform_breaks(spans: usize) -> Option<KnotVector> {
 /// is not a definite miss. An in-band closed-form candidate does not
 /// stop the measured step, whose shown image is the answer. A lane
 /// choice reads the error as "not shown" and takes its general lane;
-/// a caller that must have the rim (a loft's section rim) reports it.
+/// a loft's section rim is such a choice (D3), and ends an undecided
+/// pick as it ends a definite miss, in its degree-1 lever.
 pub fn pick_arc_rim<T: Decide>(
     carrier: &Curve3<T>,
     (t0, span): (T, T),

@@ -2415,16 +2415,20 @@ impl FittedEnding {
     /// The ending at `at`.
     #[must_use]
     pub fn ending(self, at: impl Into<ReadAt>) -> String {
-        let at = at.into();
-        use crate::ssi::SsiError;
+        self.end().render(at)
+    }
+
+    /// [`Self::ending`]'s [`crate::recourse::End`]: the SSI door's not
+    /// yet for a certificate class or a foot it cannot settle
+    /// ([`crate::ssi::SsiError::UnsupportedCertificate`],
+    /// [`crate::ssi::SsiError::FootPointInconclusive`] end so), the door's
+    /// defect otherwise.
+    #[must_use]
+    pub const fn end(self) -> crate::recourse::End<'static> {
+        use crate::recourse::End;
         match self {
-            Self::NotYet => SsiError::UnsupportedCertificate { what: "" }.ending(at),
-            Self::FootUnsettled => SsiError::FootPointInconclusive {
-                t: 0.0,
-                last_distance: 0.0,
-            }
-            .ending(at),
-            Self::Defect => Unsized::Defect.recourse(RefusedArm::SignCertain(None), at),
+            Self::NotYet | Self::FootUnsettled => End::NotYet(RefusedArm::SignCertain(None)),
+            Self::Defect => End::Unsized(Unsized::Defect, RefusedArm::SignCertain(None)),
         }
     }
 }
@@ -3085,6 +3089,16 @@ impl PcurveCertifyError {
         IncidenceRead::of(self).map(|read| read.ending(at))
     }
 
+    /// **This refusal's standing at `at`**, the class of its ending
+    /// ([`crate::recourse::Standing`]): an incidence refusal's by its read
+    /// ([`IncidenceRead::standing`]), every other by its decision
+    /// ([`Self::decided`]).
+    pub fn standing(&self, at: impl Into<ReadAt>) -> crate::recourse::Standing {
+        let at = at.into();
+        IncidenceRead::of(self)
+            .map_or_else(|| self.decided().standing(at), |read| read.standing(at))
+    }
+
     /// This refusal's text read at `at`: its payload ended by its
     /// decision's ending there ([`Self::ending`]), an escalation at the
     /// SSI door in that door's undecided sentence.
@@ -3127,12 +3141,16 @@ impl DoorCheck for PcurveCheck {
     /// `at` (D4 ¶1 (i)). An incidence refusal ends by its read instead
     /// ([`PcurveCertifyError::ending`], [`IncidenceRead::ending`]).
     fn recourse(self, arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> String {
-        let at = at.into();
+        self.end(arm).render(at)
+    }
+
+    fn end(self, arm: RefusedArm<'_>) -> crate::recourse::End<'_> {
+        use crate::recourse::End;
         match self.routing() {
-            Routing::Sized(decision) => decision.recourse(arm, at),
-            Routing::Unsized(decision) => decision.recourse(arm, at),
-            Routing::NotYet => crate::recourse::not_yet(arm, at),
-            Routing::Incidence => IncidenceRead::arm_ending(arm, at),
+            Routing::Sized(decision) => End::Sized(decision, arm),
+            Routing::Unsized(decision) => End::Unsized(decision, arm),
+            Routing::NotYet => End::NotYet(arm),
+            Routing::Incidence => IncidenceRead::arm_end(arm),
         }
     }
 }
@@ -6767,9 +6785,12 @@ pub fn azimuth_lever_inf<T: Real>(surface: &Surface<T>, v_lo: T, v_hi: T) -> Inf
     InfSpeed::new(arm.max(T::zero()))
 }
 
-/// The rate that meters this carrier's parameter into metres — the
-/// lever arm the forward-span and period checks use (the
-/// [`crate::certify`] convention: radians × the conservative radius).
+/// The rate that meters this carrier's parameter into metres over its
+/// whole length — the lever arm the period checks and the iso-arc,
+/// spiric and fitted lanes' span checks use (the [`crate::certify`]
+/// convention: radians × the conservative radius). The harmonic and
+/// focal-section lanes' span checks read [`span_rate`], the floor over
+/// the span itself.
 /// A NURBS net answers its certified speed lower bound, the same
 /// meter [`crate::certify`]'s span check uses, so a parameter span
 /// crosses to model space through the kind's real metric everywhere.
@@ -6790,6 +6811,80 @@ fn param_rate<T: SpanLocate>(carrier: &Curve3<T>) -> InfSpeed<T> {
                 Some(floor) => floor,
                 None => unreachable!("`speed_floor` answers every periodic carrier"),
             }
+        }
+    }
+}
+
+/// The rate check 2 meters the span `t0..t1` at: a circle's or an
+/// ellipse's speed floor over the span itself
+/// ([`geom::carrier_speed::speed_between`], never below the carrier's
+/// global floor), so a short arc on a steep ellipse's flank is metered
+/// at its own speed, not the minor semi-axis; every other carrier's
+/// [`param_rate`].
+fn span_rate<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> InfSpeed<T> {
+    match carrier {
+        Curve3::Circle(_) | Curve3::Ellipse(_) => {
+            geom::carrier_speed::speed_between(carrier, t0, t1).0
+        }
+        _ => param_rate(carrier),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod span_rate_rows {
+    use super::{Curve3, param_rate, span_rate};
+    use geom_core::{Point3, Size, Vec3};
+
+    /// **[`span_rate`] is a lower bound on the speed over the span, read
+    /// at the span's own speed**: on an ellipse of semi-axes 10 and 1, at
+    /// spans from 1e-9 to 2 radians starting all round it, the rate is at
+    /// most the speed sampled densely over the span and at least the
+    /// global floor; on the flank it is the flank's speed, about 7 times
+    /// the floor. A circle's is its radius, [`param_rate`]'s.
+    #[test]
+    fn span_rate_bounds_the_speed_over_the_span() {
+        let (a, b) = (10.0_f64, 1.0_f64);
+        let ellipse = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(Point3::new(0.3, -0.2, 0.1), Vec3::unit_z(), Vec3::unit_x()),
+            Size::fixture(a),
+            Size::fixture(b),
+        ));
+        let speed = |t: f64| (a * a * t.sin().powi(2) + b * b * t.cos().powi(2)).sqrt();
+        let floor = param_rate(&ellipse).get();
+        for i in 0..64 {
+            let t0 = f64::from(i) * 0.1;
+            for width in [1e-9, 1e-4, 0.05, 0.5, 2.0] {
+                let t1 = t0 + width;
+                let rate = span_rate(&ellipse, t0, t1).get();
+                let least = (0..=256)
+                    .map(|j| speed(t0 + width * f64::from(j) / 256.0))
+                    .fold(f64::INFINITY, f64::min);
+                assert!(
+                    rate <= least,
+                    "[{t0}, {t1}]: rate {rate:e} above the least sampled speed {least:e}"
+                );
+                assert!(rate >= floor, "[{t0}, {t1}]: rate {rate:e} below the floor");
+            }
+        }
+        let flank = core::f64::consts::FRAC_PI_4;
+        let rate = span_rate(&ellipse, flank, flank + 1e-9).get();
+        assert!(
+            rate > 7.0 * floor,
+            "a short span on the flank reads its own speed: {rate:e}"
+        );
+        let circle = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            Size::fixture(0.7),
+            Vec3::unit_x(),
+        );
+        for (t0, t1) in [(0.0, 1e-9), (1.0, 1.5), (0.0, 6.0)] {
+            assert_eq!(
+                span_rate(&circle, t0, t1).get(),
+                param_rate(&circle).get(),
+                "a circle's span rate is its radius over [{t0}, {t1}]"
+            );
         }
     }
 }
@@ -6932,7 +7027,7 @@ fn run_harmonic_checks<T: Decide>(
     let mut max_residual = T::zero();
 
     // ---- Check 2: the parameter interval, metered into metres. ----
-    let rate = param_rate(carrier);
+    let rate = span_rate(carrier, t0, t1);
     let span = t1 - t0;
     let span_escalated = |cause: Indeterminate| PcurveCertifyError::Escalated {
         check: PcurveCheck::ParamSpan,
@@ -8429,7 +8524,7 @@ fn run_focal_section_checks<T: Decide>(
     let mut max_residual = T::zero();
 
     // ---- Check 2: the parameter interval, metered into metres. ----
-    let rate = param_rate(carrier);
+    let rate = span_rate(carrier, t0, t1);
     let span = t1 - t0;
     match decide("pcurve_interval_forward", Margin::metered(span, rate), band)
         .map_err(esc(PcurveCheck::ParamSpan))?
@@ -13155,13 +13250,35 @@ impl IncidenceRead {
     /// read tells them apart.
     #[must_use]
     pub fn arm_ending(arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> String {
+        Self::arm_end(arm).render(at)
+    }
+
+    /// [`Self::arm_ending`]'s [`crate::recourse::End`], which its
+    /// standing reads too.
+    #[must_use]
+    pub fn arm_end(arm: RefusedArm<'_>) -> crate::recourse::End<'_> {
+        use crate::recourse::End;
         match arm {
-            RefusedArm::SignCertain(margin) => IncidenceRead::Off(margin).ending(at),
+            RefusedArm::SignCertain(margin) => End::Unsized(
+                crate::recourse::Unsized::Defect,
+                RefusedArm::SignCertain(margin),
+            ),
             RefusedArm::Zero(crate::recourse::Classified { margin, .. }) => {
-                IncidenceRead::AtPose(margin).ending(at)
+                let arm = RefusedArm::SignCertain(Some(margin));
+                if IncidenceRead::AtPose(margin).is_definite() {
+                    End::Unsized(crate::recourse::Unsized::Defect, arm)
+                } else {
+                    End::Lever(crate::recourse::INCIDENCE_AT_POSE, arm)
+                }
             }
-            RefusedArm::Undecided(cause) => IncidenceRead::Undecided(*cause).ending(at),
-            RefusedArm::Straddle => crate::recourse::INCIDENCE_UNSHOWN.recourse(arm, at),
+            RefusedArm::Undecided(cause) => {
+                if IncidenceRead::Undecided(*cause).is_definite() {
+                    End::Unsized(crate::recourse::Unsized::Defect, arm)
+                } else {
+                    End::Lever(crate::recourse::INCIDENCE_UNSHOWN, arm)
+                }
+            }
+            RefusedArm::Straddle => End::Lever(crate::recourse::INCIDENCE_UNSHOWN, arm),
         }
     }
 
@@ -13177,19 +13294,34 @@ impl IncidenceRead {
     /// defect ending. No ending reads who placed the carrier.
     #[must_use]
     pub fn ending(self, at: impl Into<ReadAt>) -> String {
+        self.end().render(at)
+    }
+
+    /// **[`Self::ending`]'s [`crate::recourse::End`]**, which
+    /// [`Self::standing`] reads too.
+    #[must_use]
+    pub fn end(&self) -> crate::recourse::End<'_> {
+        use crate::recourse::End;
         let arm = self.arm();
         match self {
             Self::AtPose(_) if !self.is_definite() => {
-                crate::recourse::INCIDENCE_AT_POSE.recourse(arm, at)
+                End::Lever(crate::recourse::INCIDENCE_AT_POSE, arm)
             }
             Self::Undecided(_) if !self.is_definite() => {
-                crate::recourse::INCIDENCE_UNSHOWN.recourse(arm, at)
+                End::Lever(crate::recourse::INCIDENCE_UNSHOWN, arm)
             }
             // A definite miss, or a margin that could not be read.
             Self::Off(_) | Self::AtPose(_) | Self::Undecided(_) => {
-                crate::recourse::Unsized::Defect.recourse(arm, at)
+                End::Unsized(crate::recourse::Unsized::Defect, arm)
             }
         }
+    }
+
+    /// **The standing of [`Self::ending`]** at `at`: a read in band ends
+    /// in its lever, in band; a definite read aborts
+    /// ([`Self::is_definite`]).
+    pub fn standing(&self, at: impl Into<ReadAt>) -> crate::recourse::Standing {
+        self.end().standing(at)
     }
 
     /// **Whether this read is definite**: a miss decided off the chart,

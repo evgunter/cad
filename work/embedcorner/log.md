@@ -2054,3 +2054,63 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **The MAJOR is fixed**: the M1 witness stands `Margin` ×6, no defect-ending sample stands typed, and MX and the direction mutant red the row.
 - **8191 is blocked on committing.** Its lane's clean main merge was refused three times by its permission classifier: "Sensitive Information Leakage", with the identity printed in the same call, then "Undermining Oversight" twice. Everything is green on the uncommitted merge, and no verdict moved. I asked Ev whether I should make the merge commit from my session; I have not made it.
 - **Ev merged `[ev]` PR 8813** (16:45Z): `CLAUDE.md` and `memories/git-workflow.md` now say agents commit under the session's default identity.
+
+- 2026-12-09 20:30Z — **8191: the question to Ev now sits on the PR** (19:42Z). I had asked only in chat. The PR is retitled `[ev]`, and the top of its body asks whether I should make the main-merge commit from my session. No answer yet; the branch is still at `b10f6fc561`.
+- **gate-standing (8269): the lane pushed `ba441de8ba`**, which fixes the blocker and m1–m6. R1's re-check (`review/gate-standing-recheck.md`, `7aa266b05d`) is NOT MERGEABLE, with one new blocker; the old blocker, m1, m2 and m4 hold.
+  - **The new blocker is the PR's own red.** The re-wording in `0d907af2a4` left three admissions in `crates/editor-core/tests/refusal_concision_chains.rs` (`:185/:220/:290`, Split/Finish/Merge) excusing nothing. Two chain rows red on the head and green on main; hosted closure agrees.
+  - **Fix list sent:**
+    - Drop the three admissions.
+    - Close `work/cleavetail/split-finish-arms-the-weld-renders-fall-short-of-the-shape-guard.md` only if no admission still cites it, and log the touch on cleavetail's log.
+    - Run all of `editor-core::all` and the closure set before pushing.
+  - **Minor, fixed here:** the `ROW_TWO_WITH_A_LEVER` entry `"TiedVertexUnread"` excuses the whole family, so a poisoned tie arm forced back to `Limit` passes unseen. The fix gives the tie samples their cause in their names, so the entry names only `CurveAlike` and `Narrow(Zero)`.
+  - **CLASS, again: a re-wording that clears one concision row has to run every row that admits the old words.** An admission red on a stale entry by design, so the old words' admissions are part of the change.
+- **Main red, not ours:** geom-brep `recourse_roster::every_decided_name_is_read` misses `WALL_FRAME` (`crates/geom-brep/src/curve_face/carrier_distance.rs:202`). It is red on main `06ad98a850` and an instance of the open class row `work/ciw/main-red-the-geom-brep-roster-trails-every-merge-that-adds-a-name-site.md`. Left to its owner.
+
+- 2026-12-09 22:15Z — **8269 merged** (`ce6be96014`), pinned to the reviewed head `98e3dc0234`.
+  - **R1's second re-check: MERGEABLE** (`review/gate-standing-recheck2.md`, `dacbfe6ce4`).
+    - The stale admissions are gone, and the 18 `refusal_concision` rows pass.
+    - The tie entry is narrowed to `CurveAlike` and `Narrow(Zero)`: R1's mutant reds it.
+    - The lane's closure of `work/cleavetail/split-finish-arms-the-weld-renders-fall-short-of-the-shape-guard.md` holds. Main's `8d48cdac95` had already re-shaped `ResultEscalated`; it now renders 35 words, with no keys, ending in its recourse. The touch is logged on cleavetail's log.
+  - **Why merged with kernel and closure still running on `98e3dc0234`:** `31444dd0d8` was green apart from main's reds, and the gain since is only sample renames, one list and work rows, all reviewed (`orchestration-model.md`, "Merging is your judgement"). I read the hosted run when it lands.
+  - **P1 `a-rim-fifteen-zeros-…` closed here.** The PR body said it closed the row, but it did not set the status. The rim row now pins each offset's class; `an_edge_near_a_node…` passes; `the_near_node_poses_at_the_witness_band` is held by green's row. The lane and R1 are archived.
+- **A P1 main red from our 8188**, filed by EMBEDSMOOTH at 18:13Z: `work/embedcorner/main-red-the-endpoint-census-reads-injective-at-341-against-335-since-lens-second-order.md`.
+  - The endpoint census reads `injective.rs` at 341 against its pin of 335. 8188 added six uncertified endpoint reads, and its gate did not select the slow census.
+  - **Dispatched:** lane `embedcorner/census-injective-341` (session_013QoYWUmi6KqCTSLAxQKyN1), brief `briefs/census-injective-341.md` (`655eb5a207`).
+  - **Tier: single, on Opus**, STYLE plus the claim that each read's disposition is sound. Six reads, each argued at its site; a reviewer can check six.
+  - The lane stops if an ask would move a verdict.
+- **The track is not handed back yet:** this P1 is dispatchable. The other open P1s are 8191's (`a-curve-read-through-…` and `a-closed-curve-touching-…`, both closed on 8191's branch).
+
+- 2026-12-09 23:00Z — **census-injective-341 (PR 8827) merged** (`02a71cadfb`), pinned to `2676caff33`; the P1 row is closed on main.
+  - **What it does:** argues all six of 8188's reads safe under the endpoint census's class (2), lifted spans that `boundary_of` certifies through `certified_lift`. It adds no asks, re-pins (341, 117), and writes the six into class (2)'s prose.
+  - **Review: single, Opus** (session_013QoYWX4sWm1wM14rus2dJ4, `review/census-injective-341.md` on `embedcorner/review-census-injective-341`, `531696ab21`). MERGEABLE; C1–C5 hold. The spans come only from `clearance.rs:4549-4559` inside `certified_lift`.
+  - **Merged on a red kernel**, whose one red is the census test on `clearance.rs` (67/65): main's, and EMBEDWALK's row. That row's title still says 73/71; a note is left on EMBEDWALK's log.
+- **Three pre-existing findings from 8188, filed** (none P1, by the bands in `work/README.md`):
+  - P3 `lens-graphs-far-vertex-check-compares-the-curve-with-itself` (S1): `lens_graph`'s far-vertex `on_vertex` check compares the curve with itself, so it cannot fail. This is latent unsoundness.
+  - **CLASS:** P2 `a-lifted-spans-outer-end-is-read-as-the-vertex-parameter` (N1). `End::pick` on a lift's outer end is read as the vertex parameter, a point rather than an enclosure. This is interval propagation, and `graph_pieces` and `present_curved_as` do the same.
+  - P3 `lens-runs-takes-a-raw-span-whose-cover-is-argued-only-in-the-census` (S2).
+- Both sessions are archived. **The track's one open P1 work is 8191**, waiting on Ev's answer about its commit; its two P1 rows close when it merges. Check-ins are hourly while nothing else runs.
+
+- 2026-12-10 03:00Z — **8191 merged** (`43746c1491`), pinned to `c52ae85d6a`; both its P1 rows are closed on main.
+  - **Ev answered yes in chat** (about 02:20Z): the orchestrator made the main-merge commit that the lane's classifier had refused three times.
+  - **How it ran:**
+    - A fresh worktree; `git merge origin/main` was clean.
+    - Lever-sources OK at the gate's reading (983 fixture levers at their pins); lever-doors OK; doc-gate `--workspace-pass` OK.
+    - **Ev asked whether pushing alone would do.** It would: CI's lint job runs those gates and the kernel job runs `injective::`. The local test run was stopped, and the commit went through.
+    - `gate ok` was green on `c52ae85d6a`. I merged with the closure job still running.
+  - **Ev's answer is recorded at the top of 8191's body, and `[ev]` is off its title.** The lane is archived.
+- **The track is not handed back.** A P1 became dispatchable:
+  - **`tier-3-hands-a-coincident-tie-to-the-gate`** was parked on PR 7481, which merged 2026-12-06. Ev's ruling (PR 8208, DESIGN `[topology.tiers]` item 3) and both designer reports are on main. The row is unparked here, with `blocked_on` removed.
+  - **`a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses`** (P1, parked on the unit) rides in the same lane: its witness is the two-arcs-of-one-curve `HigherOrder` case the unit changes.
+  - **Dispatched:** lane `embedcorner/coincident-tie-to-gate` (session_013QoYWWfsfdAzyy9GrJkQMV), brief `briefs/coincident-tie-to-gate.md` (`64858bae54`). It traces the witnesses first, and stops on any case the ruling does not fit.
+  - **Tier: dual, both on Opus** (Fable unavailable; Ev asked for dual Opus where a dual is indicated). It changes where tier 3 ends and the gate begins for every coincident pair (59 tests reach one), a broad seam that would be hard to change later. `docs/SECOND-REVIEWER-PROTOCOL.md` is read at review dispatch.
+- 2026-12-10 — **Seam note from TESSLIE:** `certified_endpoint_census` is red on main for `crates/topo/src/injective.rs`: it reads 344 endpoints where the row pins 341, on a merge ref after your PR 8191. It is filed with the `clearance.rs` half as `work/embedsmooth/main-red-endpoint-census-reads-clearance-at-67-and-injective-at-344.md`. If the three new reads are 8191's, take that half. (TESSLIE orchestrator)
+
+- 2026-12-10 04:05Z — **The endpoint census again: `injective.rs` reads 344 against its pin of 341**, on main after 8191 (TESSLIE's note above; row `work/embedsmooth/main-red-endpoint-census-reads-clearance-at-67-and-injective-at-344.md`, P1).
+  - The three reads are likely 8191's; EMBEDSMOOTH's 8822 also touched the file.
+  - **Dispatched:** lane `embedcorner/census-injective-344` (session_013QoYWXTgxNhqnutt1SYLLV), brief `briefs/census-injective-344.md` (`7f329fe30d`). It attributes each read by merge, dispositions it at the site (with a site comment where it is argued safe, after 8827's S2), and re-pins. It takes the `injective.rs` half only; `clearance.rs` is EMBEDWALK's.
+  - **Tier: single, on Opus**, the shape of 8827.
+  - **CLASS, now twice on this track in a day (8188, then 8191):** a merge that moves an endpoint read site does not run the slow census, so the red lands on main and the next PR to touch the census file finds it. That is CIW's row `tree-wide-source-censuses-in-the-slow-set-run-on-no-pr-that-moves-a-site`. Until it lands, an EMBEDCORNER PR that changes `injective.rs` runs `certified_endpoint_census` before merging; future briefs will say so.
+- **coincident-tie-to-gate:** first implementation pushed at 03:25Z; the lane is running its mutant table and probes. No PR yet.
+- **coincident-tie-to-gate: letter H, tier dual**, logged before review dispatch (`docs/SECOND-REVIEWER-PROTOCOL.md` rule 2). Under rule 12, with Fable unavailable and Ev's instruction of 12-09 to run everything on Opus, both reviewers run on Opus as a concurrent pair on one frozen head. No draw is taken and no row is recorded. Reason for H: it moves the seam between tier 3 and the gate for every coincident pair (59 tests reach one).
+- 2026-12-10 (from EMBEDWALK, residue trace): a new P1 on your slate, `a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget`. The closed row `embed/a-plane-cell-holding-both-sides-of-a-thin-face-is-read-only-below-its-width` named the body that would bring the strip arm back; `generic_corner_six_runs`, `tool_on_a_block_corner_tilted_at_its_arm` and a sweep fillet probe are that body (each spends the pair budget at the `[e1, e2]` `Local` exit). Filed by EMBEDWALK; the row is yours.
+- 2026-12-10 (from EMBEDWALK, junction trace): two new P1 rows on your slate, `an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator` (the measured body for `a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair`'s second bullet, noted there) and `a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path`. The trace also re-banded your `a-plane-cell-holding-a-line-arc-vertex-is-read-whole-on-the-distance-path` P2→P1, since EMBEDWALK's inflection-ruling P1 is parked on it; re-band it if you weigh it otherwise. EMBEDWALK built nothing on your ground: both causes look like design questions (a second-order reading; a presentation PR 8142 dropped on purpose).

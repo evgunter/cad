@@ -502,6 +502,19 @@ pub enum FindingSubject {
     Var(crate::VarId),
 }
 
+impl FindingSubject {
+    /// **The instance a row between a part's pieces entered through**
+    /// ([`crate::checks::at_rest::CopyRef::pair_through`]); `None` for
+    /// any other subject.
+    #[must_use]
+    pub fn through_a_part(&self) -> Option<RecipeNodeId> {
+        match *self {
+            Self::Copies { a, b } => crate::checks::at_rest::CopyRef::pair_through(a, b),
+            _ => None,
+        }
+    }
+}
+
 /// A copy as a finding says it: its placement's output, and its member
 /// where the placement defines several.
 fn copy_said(
@@ -1710,10 +1723,14 @@ pub(crate) struct DoorRow {
 /// product and on each other `⊔` it carries
 /// ([`crate::Product::assembles`]), in their order; each
 /// under the subject it is reported against — the node that decided it,
-/// or the two copies the census found in contact. Every row, a node's
-/// or an at-rest one, is quiet under the row half of the quieting
-/// rule ([`at_rest::quiet_row`]), read here, where the evaluation
-/// that decided it is in hand.
+/// or the two copies the census found in contact, asked at the first
+/// copy's [`at_rest::CopyRef::node`]. Every row of this document's
+/// cells, a node's or an at-rest one, is quiet under the row half of
+/// the quieting rule ([`at_rest::quiet_row`]), read here, where the
+/// evaluation that decided it is in hand. A row between a part's pieces
+/// ([`FindingSubject::through_a_part`]) is spelled in the part's document, where no
+/// assertion of this one reads its cells: nothing quiets it, and no
+/// assertion is offered.
 pub(crate) fn door_rows<P: crate::ProfilePayload, T: crate::mate::SolveScalar + AtRestPolicy>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,
@@ -1742,13 +1759,6 @@ pub(crate) fn door_rows<P: crate::ProfilePayload, T: crate::mate::SolveScalar + 
                 .flat_map(|assemble| assemble.coincidences.iter()),
         )
         .collect();
-    // A row of two copies is proved at the first copy's placement, which
-    // is no decision the replay retakes: the door reads a census row off
-    // the replay's copies.
-    let at_rest_node = |a: crate::checks::at_rest::CopyRef| {
-        doc.operation_of(a.var)
-            .unwrap_or_else(|| unreachable!("a gathered copy is a live placement's output"))
-    };
     let judged = |row: &crate::coincide::NamedCoincidence| DoorRow {
         row: row.clone(),
         quiet: at_rest::quiet_row(doc, ev, row, tol),
@@ -1778,13 +1788,40 @@ pub(crate) fn door_rows<P: crate::ProfilePayload, T: crate::mate::SolveScalar + 
         .map(|(node, rows)| (FindingSubject::Node(node), node, rows))
         .chain(at_rest.into_iter().map(|r| {
             let (a, b) = r.copies;
-            (
-                FindingSubject::Copies { a, b },
-                at_rest_node(a),
-                vec![judged(&r.row)],
-            )
+            let subject = FindingSubject::Copies { a, b };
+            let asked = match subject.through_a_part() {
+                Some(_) => DoorRow {
+                    row: r.row.clone(),
+                    quiet: None,
+                    quieting: None,
+                },
+                None => judged(&r.row),
+            };
+            (subject, a.node, vec![asked])
         }))
         .collect()
+}
+
+/// **A row between a part's pieces, as the door leaves it**: its cells
+/// are spelled in the part's document, which neither the walk nor the
+/// replay enters, so it is unproven through the part
+/// ([`crate::coincide::Unreplayed::ThroughAPart`]).
+fn left_in_a_part(
+    row: &crate::coincide::NamedCoincidence,
+    instance: RecipeNodeId,
+) -> crate::coincide::Proof {
+    crate::coincide::Proof::Unproven {
+        residual: crate::coincide::Residual {
+            constructions: row
+                .cells
+                .iter()
+                .map(|_| Err(crate::coincide::Unwalked::InAPart(instance)))
+                .collect(),
+            replay: crate::coincide::Unreplayed::ThroughAPart,
+            axes: None,
+        },
+        recourse: crate::coincide::Recourse::Assert,
+    }
 }
 
 /// **The rows `ev`'s parts owe their own doors**: every evaluated
@@ -1818,12 +1855,26 @@ fn door_findings<P: crate::ProfilePayload>(
         .iter()
         .map(|(_, _, rows)| rows.iter().map(|asked| asked.row.clone()).collect())
         .collect();
+    // A part's rows are left as they stand; the door proves the rest.
     let nodes: Vec<(RecipeNodeId, &[crate::coincide::NamedCoincidence])> = rows
         .iter()
         .zip(&named)
+        .filter(|((subject, _, _), _)| subject.through_a_part().is_none())
         .map(|((_, node, _), rows)| (*node, &rows[..]))
         .collect();
-    let proofs = crate::coincide::prove(doc, &nodes, resolver, tol, stop)?;
+    let mut proved = crate::coincide::prove(doc, &nodes, resolver, tol, stop)?.into_iter();
+    let proofs: Vec<Vec<crate::coincide::Proof>> = rows
+        .iter()
+        .map(|(subject, _, rows)| match subject.through_a_part() {
+            Some(instance) => rows
+                .iter()
+                .map(|asked| left_in_a_part(&asked.row, instance))
+                .collect(),
+            None => proved
+                .next()
+                .unwrap_or_else(|| unreachable!("the door answers each row set it is handed")),
+        })
+        .collect();
     let mut findings: Vec<CheckFinding> = Vec::new();
     for ((subject, _, rows), proofs) in rows.iter().zip(proofs) {
         let unproven: Vec<_> = rows

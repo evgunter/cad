@@ -1277,11 +1277,34 @@ impl CertifyError {
     /// a carrier's incidence by what was read, through the one map every
     /// incidence ending goes through ([`crate::IncidenceRead::ending`]).
     pub(crate) fn own_ending(&self, at: ReadAt) -> Option<String> {
+        self.with_own_end(|end| end.render(at))
+    }
+
+    /// **The ending this door reads off the refusal itself, as the
+    /// decision that picks it**, handed to `f` ([`Self::own_ending`],
+    /// [`Self::standing`]). An edge described as one tangency that is
+    /// not one is a definite contradiction of the description stored or
+    /// handed in: it aborts beside its lever.
+    fn with_own_end<R>(&self, f: impl FnOnce(crate::recourse::End<'_>) -> R) -> Option<R> {
         match self {
-            Self::StatedInterval { refused } => Some(refused.ending(at)),
-            Self::TangentOrientationFlips { .. } => Some(TANGENT_ORIENTATION_FLIPS.to_owned()),
-            _ => self.incidence_read().map(|read| read.ending(at)),
+            Self::StatedInterval { refused } => Some(f(refused.end())),
+            Self::TangentOrientationFlips { .. } => Some(f(crate::recourse::End::Text(
+                TANGENT_ORIENTATION_FLIPS.into(),
+                Err(geom_core::ladder::Aborts),
+            ))),
+            _ => self.incidence_read().map(|read| f(read.end())),
         }
+    }
+
+    /// **This refusal's standing at `at`**, the class of [`Self::ending`]
+    /// ([`crate::recourse::Standing`]): its own ending's where the door
+    /// reads one, its decision's otherwise, and `None` for a refusal no
+    /// decision owns, whose reader ends it.
+    #[must_use]
+    pub fn standing(&self, at: impl Into<ReadAt>) -> Option<crate::recourse::Standing> {
+        let at = at.into();
+        self.with_own_end(|end| end.standing(at))
+            .or_else(|| self.decided().map(|decision| decision.standing(at)))
     }
 
     /// **The incidence read this refusal carries**
@@ -1489,7 +1512,13 @@ impl StatedSpan {
     /// is there.
     #[must_use]
     pub fn ending(&self, at: impl Into<ReadAt>) -> String {
-        self.check().span_ending().recourse(self.arm(), at)
+        self.end().render(at)
+    }
+
+    /// [`Self::ending`]'s [`crate::recourse::End`].
+    #[must_use]
+    pub fn end(&self) -> crate::recourse::End<'_> {
+        crate::recourse::End::Sized(self.check().span_ending(), self.arm())
     }
 }
 
@@ -1902,18 +1931,28 @@ impl DoorCheck for CertCheck {
     fn recourse(self, arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> String {
         let at = at.into();
         match (self.ending(), at) {
-            (Ending::Sized(sized), at) => sized.recourse(arm, at),
             (Ending::Residual(residual), ReadAt::File(file)) => {
                 residual.residual_in_file(arm, file)
             }
-            (Ending::Unsized(no_size) | Ending::Residual(no_size), at) => no_size.recourse(arm, at),
-            (Ending::Undefined(recourse), _) => geom_core::lever_recourse(recourse, None),
-            (Ending::NotYet, at) => crate::recourse::not_yet(arm, at),
-            (Ending::Incidence, at) => crate::IncidenceRead::arm_ending(arm, at),
-            (Ending::Stated(lever), at) => match arm {
-                RefusedArm::SignCertain(_) => Unsized::Defect.recourse(arm, at),
+            _ => self.end(arm).render(at),
+        }
+    }
+
+    fn end(self, arm: RefusedArm<'_>) -> crate::recourse::End<'_> {
+        use crate::recourse::End;
+        match self.ending() {
+            Ending::Sized(sized) => End::Sized(sized, arm),
+            Ending::Unsized(no_size) | Ending::Residual(no_size) => End::Unsized(no_size, arm),
+            Ending::Undefined(recourse) => End::Text(
+                geom_core::lever_recourse(recourse, None).into(),
+                Ok(geom_core::ladder::Refusal::InBand),
+            ),
+            Ending::NotYet => End::NotYet(arm),
+            Ending::Incidence => crate::IncidenceRead::arm_end(arm),
+            Ending::Stated(lever) => match arm {
+                RefusedArm::SignCertain(_) => End::Unsized(Unsized::Defect, arm),
                 RefusedArm::Zero(_) | RefusedArm::Undecided(_) | RefusedArm::Straddle => {
-                    lever.recourse(arm, at)
+                    End::Lever(lever, arm)
                 }
             },
         }

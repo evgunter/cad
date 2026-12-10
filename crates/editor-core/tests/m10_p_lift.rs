@@ -602,7 +602,10 @@ fn at_sym_a_fixed_box_is_the_build() {
     assert!(decisions.0 > 0, "the held run decides");
     assert_eq!(
         decisions.1, 0,
-        "a margin of the held run moved with a parameter symbol: a Fixed axis bound one"
+        "a margin of the held run moved with a parameter symbol: a Fixed axis bound one, or \
+         a posed reading's node re-values to other bits than its value (open: \
+         work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md, where this \
+         count equals revalue_plate_param's drifted)"
     );
 }
 

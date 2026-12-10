@@ -202,6 +202,22 @@ like an improvement"). The sentence that states it lives in
 place for that much detail. The row is a unit to cut, with the three
 probes above first.
 
+## 2026-12-05: the door reads a use's ends as the joint's one enclosure (EMBEDSMOOTH, `embedsmooth/lift-corners`)
+
+`boundary_of` now takes each use's two chart ends (`Use::image`) from
+the loop's lift, as the reading above states it: at each joint, one
+enclosure of the joint's point (`Lift::joint_point`, the meet where a
+row meets a column) and of the two images' own values there
+(`Lift::joint_reading`). The use that leaves the joint and the use
+that arrives at it hold that same enclosure, so no reader of
+`Use::image` sees two readings of one joint. It closed
+`work/embedsmooth/a-trimmed-spline-walls-seam-side-misses-its-edge-by-the-rim-rows-rounding-at-their-corner.md`,
+where the seam's end missed the rim row's held value by 2.5e-14.
+The rest of the unit is not done here: runs read as one side, the
+by-key readers (`joints`, `line_ends`, `run_on`'s run, the merge) and
+the two checks the design removes are all still in place, and the
+three probes are not run.
+
 ## The ninth spelling (`embedchart/curve-ulp-past-v`, PR 8348, 2026-12-05)
 
 A second writer of `Along::stops`, which the same `Along::ending` reads:
@@ -278,6 +294,18 @@ Owed before it lands:
   that cannot be reached.
 - `topo::pcurves::JointKind` beside `profile::JointKind`: one name, two
   meanings.
+- `Lift::joint_reading` (PR 8821, `embedsmooth/lift-corners`), which
+  `clearance::image_ends` hulls for the certificate's door, beside
+  `JointWhole`: retire it onto `Lift::joints`. The two differ, so the
+  move is a decision, not a rename:
+  - `JointWhole::point` is the meet only at `JointKind::Corner`, and the
+    entering value elsewhere, a `Singular` or `Unheld` joint included;
+    `joint_reading`'s point is `joint_point` / `exit_point`, the meet
+    wherever a row meets a column;
+  - `JointWhole::arriving` is `None` at `JointKind::Unjoined`, where
+    `joint_reading` puts the row's own value;
+  - `JointWhole` is the joint into a row, so an open run's last exit has
+    none, where `joint_reading(i, true)` reads the row's own value.
 - The surface is cloned on every call.
 - Its mutant a1 is wider than its name.
 - `runs` and `trim_rectangle` disagree on a side that doubles back.

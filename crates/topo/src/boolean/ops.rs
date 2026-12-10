@@ -11411,9 +11411,8 @@ mod tests {
         assert_eq!(
             merged,
             format!(
-                "merge_coplanar_faces: re-describing kept face {face:?}'s boundary edge \
-                 {edge:?}, whether the edge lies on both faces it bounds is undecided: {}. \
-                 {lever}",
+                "whether an edge of a face the merge keeps lies on both faces it bounds is \
+                 undecided: {}. {lever}",
                 in_band.payload()
             ),
             "the merge door: the same reading and lever"

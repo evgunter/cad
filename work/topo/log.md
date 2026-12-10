@@ -7773,3 +7773,47 @@ Picked up the track (`status: active`). Fable's usage is out; Ev, in chat: run e
 - PR 8543 (wedge_reach torn half): the Opus FULL review approved with fixes. Its probe logged no `holds_loop` miss on a healthy body across topo/sweep/step-import, and both mutants red the rows. Fix pass @ 7d9b80206b: widened the filed row (P3 M) with the missed drop sites and the related scope; `edge_faces` now reads each half once; one shared sheet builder. Merged as 7f6c868da7. The P1 torn-body fuzz row is closed.
 - PR 8544: the three designers converged in two rounds on Ev's ε question. Within one act, the read is the moved face's own description against the kept one over its region (reading vertices alone leaves 2ε). The bound is per operation, read through lineage, which also settles 8547's order question. Drift across operations is Ev's call ((a) state the bound per operation, (b) sticky, (c) a kept-record preference). DESIGN is updated, and the answer is posted. Rounds: ~/.local/share/cad-work/df-glued/rounds.log.
 - PR 8547: the history lane found that the DESIGN order sentence reflects the last resolution (PR 4323, then D′ 5494, then 5737) and that the code drifted; posted on the PR.
+
+## 2026-12-09 — P0 lane stopped at the curved-region finding
+
+- PR 8550 @ 0e56a004fe: the region clause, as built, reads every curved pair `Unread`. That refuses 38 closure rows (cylinder, sphere, torus); no plane row moved. Ruling: option 2. Bound the curved pairs over the region in closed form (cylinders via `cylinder_pair_data`/F40, spheres, coaxial tori), which is what 8544's text already says, so it is no new fork. Lane resumed.
+- The lane filed the per-operation lineage half of 8544 as P1 `one-operation-compounds-its-acts-class-reads`.
+
+## 2026-12-09 — PR 8550 review tier
+
+- PR 8550 (`topo/glued-class-read`, the P0 class reading) @ d6d99c79e6: letter **H**, tier **DUAL**, a concurrent pair. Reason: it changes the coincidence token every merge and glue mints through, and it adds closed-form displacement bounds per curved kind. A missed unsound bound would let geometry move silently, and the change is hard to unwind later. Fable's limit has reset, so this runs under SECOND-REVIEWER-PROTOCOL as written: R1 is Fable and R2 is drawn.
+
+## 2026-12-09 — PR 8550 dual review in (arm FF, draw 89)
+
+- Both reviews say APPROVE-WITH-FIXES. The union fix list went to the implementer; it is at ~/.local/share/cad-work/topo-rv8550/fixlist.md. MUSTs:
+  - the origin-census slow-set red (`mint`), which is this PR's;
+  - the plane arm sampling curved edges (a rim 1.05ε off mints);
+  - the cone bound being unsound for directed axes;
+  - pinning the refusal side with rows killed by mutants;
+  - the kernel-defect wording still reachable at the band edge.
+- The record is on `analysis/second-reviewer/topo-glued-class-read`; a blinded coder is running.
+- Ev has not answered on 8544 or 8547 yet. 8550 merges only after 8544 lands.
+
+## 2026-12-10 — PR 8550 fix pass in; hand-back (ready)
+
+- **PR 8550 fix pass at 4929905701.** Every MUST and SHOULD is done, except MUST 5, which took the fallback: the texts now say the mint and the gate can disagree at the band edge, and row `a-cell-the-class-reading-holds-at-the-band-edge-escalates-its-certificate` is raised to P1 (on the 8550 branch).
+  - The mutant-to-row table is in the PR body. Every mutant the reviews named is killed.
+  - The three-ε fast sweep is green (11 751 tests), and so is the closure lane.
+  - `test (kernel)` is red only on three base reds that have open rows.
+  - Filed `work/green/main-red-step-import-perf12-census-goldens-at-1e-9` (P2 E, unverified on main).
+- **Holding:**
+  - 8550 merges after Ev rules on 8544, which carries its DESIGN text. 8550's DESIGN hunks are identical to 8544's.
+  - 8544 asks Ev whether the bound is per operation or a fork across operations.
+  - 8547 asks Ev to confirm the history (the text is his last ruling; the code drifted).
+  - No Ev reply since 12-09 14:48Z.
+- **Rows coupled to that ruling, not dispatched:**
+  - P1 `one-operation-compounds-its-acts-class-reads` (8544's lineage half, filed on the 8550 branch);
+  - P1 `the-n-ary-folds-build-or-refuse-turns-on-member-order` (8547);
+  - P1 `a-fold-step-glues-a-pair-its-door-reads-in-band` (likely closed by 8550, since the fold step now refuses `ClassUnheld`; check after merge);
+  - P1 `the-merge-reads-two-planes-beside-the-face-pair-door-…` (merge_faces.rs, coupled with 8550);
+  - the P1 band-edge row above.
+- **Next sitting:**
+  - On Ev's answer, merge 8544 (add fork-log row 8544's second commit, all designers Opus 5.5) and 8547 (likewise).
+  - Merge 8550 once main is merged in and `gate ok` passes on the base reds, or the open rows have cleared them.
+  - Then work the P1 rows above, in that order: band-edge, lineage, member order, two planes.
+- The track goes back `ready`: P2 and lower rows are dispatchable, but every P0 and P1 row waits on Ev or on 8550.

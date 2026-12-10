@@ -139,8 +139,9 @@ use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::live::{CycleLoop, NoCycle};
 use crate::ray_walk::{self, ParityRows, RayFault};
+use crate::spiric_oval::SpiricOval;
 use crate::splitting::pieced_arc::{ArcHit, ArcRefusal, PiecedArc, PiecedCrossing};
-use crate::splitting::spiric_arc::{Oval, SpiricArc};
+use crate::splitting::spiric_arc::SpiricArc;
 use crate::splitting::spline_arc::SplineArc;
 use crate::validate::decide;
 
@@ -235,16 +236,24 @@ impl LoopDecision {
         diag: &Indeterminate,
         reading: impl Into<geom_brep::recourse::ReadAt>,
     ) -> String {
-        let reading: geom_brep::recourse::ReadAt = reading.into();
-        let arm = escalation.arm(diag);
+        self.end(escalation.arm(diag)).render(reading)
+    }
+
+    /// [`Self::ending`]'s [`geom_brep::recourse::End`], which a reader at
+    /// rest stands the refusal by too.
+    #[must_use]
+    pub fn end(self, arm: RefusedArm<'_>) -> geom_brep::recourse::End<'_> {
+        use geom_brep::recourse::End;
         let sized = |size, passes| placement_sized(self.lever(), size, passes);
         match self {
-            Self::Boundary => sized("distance", SizedPass::AnySign).recourse(arm, reading),
-            Self::ArcSpan => sized("arc", SizedPass::NonNegative).recourse(arm, reading),
-            Self::Ray | Self::Plane => LeverOnly {
-                lever: self.lever(),
-            }
-            .recourse(arm, reading),
+            Self::Boundary => End::Sized(sized("distance", SizedPass::AnySign), arm),
+            Self::ArcSpan => End::Sized(sized("arc", SizedPass::NonNegative), arm),
+            Self::Ray | Self::Plane => End::Lever(
+                LeverOnly {
+                    lever: self.lever(),
+                },
+                arm,
+            ),
         }
     }
 }
@@ -1390,16 +1399,8 @@ pub(crate) fn carrier_loop<T: Decide>(
                 }
                 // A line: its segment is its two end vertices'.
                 geom::Curve3::Line(_) => LoopEdge::Chord,
-                geom::Curve3::Spiric {
-                    frame,
-                    ring,
-                    offset,
-                } => LoopEdge::Spiric(SpiricArc::new(
-                    Oval {
-                        frame,
-                        ring,
-                        offset,
-                    },
+                geom::Curve3::Spiric { .. } => LoopEdge::Spiric(SpiricArc::new(
+                    SpiricOval::of(curve.carrier()).ok_or_else(corrupt)?,
                     curve.params(),
                 )),
                 // A certified edge's span is forward, between point
