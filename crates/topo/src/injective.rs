@@ -4968,6 +4968,27 @@ fn present_chart_in<'a>(
                 outside.push((side, line, ei));
                 continue;
             }
+            if std::env::var_os("RP_TOUCH").is_some() {
+                let mm = 0.5 * (line.lo() + line.hi());
+                let m = Interval::from_bounds(mm, mm);
+                if within_touch(m, far, out, (few_ulps(far), f64::INFINITY)) {
+                    eprintln!(
+                        "[rp-touch] miss: line [{:e}, {:e}] w {:e} far {far} few {:e} surf {}",
+                        line.lo(),
+                        line.hi(),
+                        line.hi() - line.lo(),
+                        few_ulps(far),
+                        match piece.surface {
+                            Surface::Torus { .. } => "torus",
+                            Surface::Cylinder { .. } => "cylinder",
+                            Surface::Plane { .. } => "plane",
+                            Surface::Sphere { .. } => "sphere",
+                            Surface::Cone { .. } => "cone",
+                            _ => "other",
+                        }
+                    );
+                }
+            }
             // A line the cell stops short of bounds nothing in it, unless
             // the gap is no wider than the cell: then the rectangle is
             // widened to it, a superset still, so a side lies on it.
