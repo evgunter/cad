@@ -254,21 +254,13 @@ fn offset_square_prism() -> topo::Body<f64> {
 ///   it CHARTS on the wall through the boundary-column iso image and
 ///   no seam takes the declare-and-check rung.
 ///
-/// **The ε posture is the honest one, not a gap.** This seam's
-/// certified between-samples sup is ~3.55e-14 m, so the first-class
-/// import holds at ε_in = 1e-9 (default), 1e-6 and 1e-12, and below
-/// ε_in = 1e-13 the SAME geometry refuses TYPED during ADOPTION,
-/// carrying that number in its payload. Both cells are pinned; neither
-/// is widened.
-///
-/// **Why the boundary sits at 1e-13**: the sup is assembled over a
-/// Bézier decomposition whose every row is restricted from its own span
-/// window (`CoeffWindow::restrict`), so a coefficient's width is added
-/// once per step and never multiplied per insertion (a step that
-/// multiplies it reads ~6.2e-12 m here, and the boundary at 1e-9). So
-/// the 1e-12 matrix row takes the first-class cell; the refusal cell is
-/// measured at ε_in = 1e-14 and no row the gate or the nightly runs
-/// reaches it, which is filed rather than absorbed.
+/// **One cell at every admissible ε.** The restated seam no longer
+/// takes the plane × NURBS hull certificate, whose between-samples sup
+/// (~3.55e-14 m) once refused it below ε_in = 1e-13; and no run admits
+/// an ε that fine anyway, it being under the coordinate floor
+/// (`geom_core::tolerance::COORDINATE_FLOOR`, ≈ 1.1e-13 m). So the
+/// import is first-class at every ε the gate and the nightly run, and
+/// any refusal is a regression.
 #[test]
 fn the_integral_mixed_body_imports_first_class_with_a_charted_seam() {
     let native = offset_square_prism();
@@ -334,11 +326,6 @@ fn the_integral_mixed_body_imports_first_class_with_a_charted_seam() {
     assert_ne!(text, foreign, "the foreign restatement applied");
     match import_step(&foreign, &ImportOptions::default(), Tol::witness()) {
         Ok(StepImport::Solid { body, .. }) => {
-            assert!(
-                eps >= 1e-13,
-                "the seam's certified sup does not fit inside an ε_in finer than its own \
-                 rounding — a first-class import there would be a widened gate"
-            );
             topo::validate_geometric(&*body, Tol::witness())
                 .expect("the foreign restatement is tier-valid at rest, exactly like our own");
             // The restated seam is a level row of its wall (the plane
@@ -383,23 +370,7 @@ fn the_integral_mixed_body_imports_first_class_with_a_charted_seam() {
                 charted.len()
             );
         }
-        // The ε-fine cell, pinned as a REFUSAL with its own number:
-        // this seam's certified between-samples sup is ~3.55e-14 m, so
-        // below ε_in = 1e-13 the carrier refuses during ADOPTION and
-        // never reaches the pcurve stage. Measured, not widened.
-        Err(refusal) => {
-            assert!(
-                eps < 1e-13,
-                "the only refusing cell is the ε-fine one: {refusal:?}"
-            );
-            let shown = format!("{refusal:?}");
-            assert!(
-                shown.contains("PlaneNurbsHull") && shown.contains("ssi_hull_sup_chart"),
-                "the ε-fine refusal is the envelope's own measured bound: {shown}"
-            );
-            println!("M8-4 integral twin @ eps={eps:e}: adoption refuses — {shown}");
-        }
-        other => panic!("no other posture is pinned for this fixture: {other:?}"),
+        other => panic!("the foreign restatement imports first-class: {other:?}"),
     }
 }
 

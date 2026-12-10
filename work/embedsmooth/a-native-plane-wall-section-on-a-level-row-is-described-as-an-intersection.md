@@ -55,3 +55,17 @@ level-row question before it marches. Measure on a native witness
 first (a box minus a C-shaped plane cut through a spline top, or
 the C-prism's top built natively).
 
+
+## A third site (lane `embedsmooth/iso-mint`, 2026-12-10)
+
+`crates/topo/src/replace_face.rs`, `plan_edge`'s neighbour-`Chart` arm:
+where a moved plane meets an unmoved spline wall along a stated
+level-row iso (an `IsoLine` image), the edge is restated as the pair's
+`Intersection` (selector `Witness` at the moved carrier's middle), as an
+`Intersection` edge beside the plane already is. Before, the arm
+re-asked must-carry, whose lever arm is poisoned on a spline wall
+(`geom-brep/src/curvature_arm.rs`, `uniform_radius`), so an inward cap
+offset on an imported body escalated `dihedral_arm`
+(`placed_m7_8_instance`). The moved rim is a level row again where the
+wall holds the move, so this site loses the iso the same way the two
+above do.

@@ -3413,27 +3413,43 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         // the locus it draws and lies on the moved surface and that
         // neighbour, whose pair the rule is asked; it stores what the
         // rule reads, declared or not.
+        //
+        // A level row of an unmoved spline wall beside a moved plane is
+        // the pair's section, not an iso known in advance: once the
+        // plane moves, the row is whatever the new section is (Ev's
+        // selector ruling, 2026-10-16), so it is restated as that
+        // section, as an `Intersection` edge beside the plane is.
         EdgeDescription::Chart(ref c) => {
             neighbour_section(c.surface)?;
             let held = body.get_surface(c.surface).unwrap_or_else(|miss| {
                 crate::live::described_link(EntityId::Edge(edge), "description", c.surface, miss)
             });
-            crate::offset_restate::re_ask_on_pair(
-                edge,
-                [(old_key, new_surface), (c.surface, held)],
-                &carrier,
-                (t0, t1),
-                crate::wedge_reach(
-                    body,
-                    crate::edge_faces(body, edge),
+            if matches!(new_surface, Surface::Plane { .. })
+                && matches!(held, Surface::Nurbs(_))
+                && matches!(c.pcurve, geom_brep::Pcurve::IsoLine { .. })
+            {
+                EdgeDescriptionSpec::Intersection {
+                    pair: SurfacePair::new(old_key, c.surface),
+                    selector: geom_brep::CurveSelector::Witness(new_mid),
+                }
+            } else {
+                crate::offset_restate::re_ask_on_pair(
+                    edge,
+                    [(old_key, new_surface), (c.surface, held)],
                     &carrier,
                     (t0, t1),
+                    crate::wedge_reach(
+                        body,
+                        crate::edge_faces(body, edge),
+                        &carrier,
+                        (t0, t1),
+                        band,
+                    )
+                    .bounds(),
+                    carried_declaration,
                     band,
-                )
-                .bounds(),
-                carried_declaration,
-                band,
-            )?
+                )?
+            }
         }
         EdgeDescription::Intersection { pair, selector } => {
             EdgeDescriptionSpec::Intersection { pair, selector }

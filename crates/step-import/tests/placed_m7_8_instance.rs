@@ -79,6 +79,11 @@ fn class_count(body: &topo::Body<f64>) -> usize {
 /// succeeds and the class survives; outward by `0.25` the plane misses
 /// the patch, which ends at the cap, by exactly that distance, and the
 /// lane refuses the moved rim with the measured gap (`OnLocus`).
+/// A rim the import stated as the wall's level-row iso is restated as
+/// the moved pair's section (`replace_face`'s neighbour-chart arm):
+/// once the plane moves the row is whatever that section is, and the
+/// must-carry re-ask the arm makes otherwise has no curvature arm on a
+/// spline wall, so it escalated the inward offset.
 fn offsets_beside_the_wall(body: &topo::Body<f64>, count: usize) {
     let tol = Tol::witness();
     let wall = body
