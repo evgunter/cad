@@ -5432,9 +5432,9 @@ impl Hull {
     /// linear `⟨P, n⟩` lies in the hull of its values at them. Each point
     /// of a plane face's part of the cell lies in some piece, and so in
     /// the hull of each of that piece's quadrilaterals' corners: its
-    /// value lies in the meet of their hulls of values. A meet that is
-    /// NaI (an argument refused, or two that are disjoint) is not read,
-    /// and the part is the hull of every corner it holds.
+    /// value lies in the meet of their hulls of values. Where a hull does
+    /// not certify, or two are disjoint, no meet is read, and the part is
+    /// the hull of every corner it holds.
     ///
     /// An analytic chart is smooth, and the cell is convex, so for each
     /// `(u, v)` of the cell the mean-value theorem, applied to
@@ -5457,7 +5457,6 @@ impl Hull {
                 .reduce(geom_core::SpanLocate::enclosure_hull)
                 .unwrap_or_else(|| unreachable!("a net is never empty: Hull::net builds it")),
             Self::Part(ref pieces) => {
-                use geom_core::interval::certification::Certification;
                 let hull = |q: &[Point3<Interval>; 4]| {
                     q.iter()
                         .map(|&p| at(p))
@@ -5474,22 +5473,23 @@ impl Hull {
                             unreachable!("a part is never empty: Hull::part builds it")
                         })
                 };
-                let met: Vec<Interval> = pieces
+                let met: Option<Vec<Interval>> = pieces
                     .iter()
                     .map(|quads| {
-                        quads
+                        let hulls: Vec<Interval> = quads.iter().map(hull).collect();
+                        if !hulls.iter().all(|h| h.is_certified()) {
+                            return None;
+                        }
+                        let lo = hulls
                             .iter()
-                            .map(hull)
-                            .reduce(Certification::meet)
-                            .unwrap_or_else(|| unreachable!("a piece is read as a quadrilateral"))
+                            .map(|h| h.lo())
+                            .fold(f64::NEG_INFINITY, f64::max);
+                        let hi = hulls.iter().map(|h| h.hi()).fold(f64::INFINITY, f64::min);
+                        (lo <= hi).then(|| Interval::from_bounds(lo, hi))
                     })
                     .collect();
-                if met.iter().any(|m| Real::is_poison(*m)) {
-                    return whole();
-                }
-                met.into_iter()
-                    .reduce(geom_core::SpanLocate::enclosure_hull)
-                    .unwrap_or_else(|| unreachable!("a part is never empty: Hull::part builds it"))
+                met.and_then(|m| m.into_iter().reduce(geom_core::SpanLocate::enclosure_hull))
+                    .unwrap_or_else(whole)
             }
             Self::Jet {
                 at: p,
