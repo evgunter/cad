@@ -2927,6 +2927,7 @@ fn orbit_step(q: usize, along: bool) -> usize {
 /// halves' classes differ. [`BooleanError::ClassificationInvariant`]
 /// where the star's orbit does not turn through the sectors once, or
 /// the class changes where no face pair cuts.
+#[allow(clippy::type_complexity)]
 fn site_fan<T: Decide>(
     operand: Operand,
     star: &SiteStar<T>,
