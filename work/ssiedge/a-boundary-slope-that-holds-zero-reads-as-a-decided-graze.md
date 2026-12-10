@@ -41,3 +41,17 @@ refuses as unmeasured. It is never a margin of zero.
 sees these as undecided tangencies, which is that row's other half.
 Measure which rows pin a `BoundaryGraze` or `BoundaryTangent` verdict
 `Zero` today, and re-pin them.
+
+## Sibling: a zero-free slope decided on its near end alone
+
+Found in PR 8922's review (finding M2). `crates/geom-brep/src/ssi/section.rs:784`:
+where `dh` is zero-free, `slope = div_down(zero_free_lower_bound(dh), den)`
+is the slope enclosure's lower end only, and `decide_crossing`
+(`section.rs:835`) decides that one end. A near end inside the zero
+band whose far end reaches past it is then a decided-`Zero`
+`BoundaryGraze`, where limb 3's rule (`ssi/certify.rs`
+`tube_transversality`) would escalate: the whole enclosure inside the
+zero band is a decided graze; anything else that does not clear is
+undecided. Closing it carries the slope's upper end (`sup|h′|` over the
+denominator's certified lower bound) and decides the enclosure by
+that rule.

@@ -4,7 +4,7 @@ kind: issue
 title: limb 3's chart tube reads one window per pcurve span at every rung, so a straddle from a coarse span survives the whole ladder
 status: open
 opened: 2026-12-10
-priority: P2
+priority: P0
 cost: H
 design: true
 refs: [a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero]
@@ -75,3 +75,11 @@ in order. This is a change to limb 3's tube structure
 design pass. Then re-measure lily wall 8 at 1e-6, and
 `work/secttorus/the-torus-doors-tube-straddles-transverse-poses-at-a-coarse-band.md`,
 whose torus doors straddle transverse poses at 1e-6 in the same way.
+
+## Re-banded P0 (2026-12-10, PR 8922's review)
+
+Lily wall 8 at 1e-6 waits on this row now that
+`a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero` is closed, so it inherits that row's band
+(`work/README.md`, Priority): `splice/curved-demo-joins-build` and
+`sectarms/a-nurbs-face-against-a-torus-has-no-section-arm` name it in
+their `blocked_on`.
