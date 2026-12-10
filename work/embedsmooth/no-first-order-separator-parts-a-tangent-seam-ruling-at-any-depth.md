@@ -2,10 +2,11 @@
 id: no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth
 kind: issue
 title: A tangent (Seam) ruling's heading-bisector plane leans off the common tangent plane in proportion to the cell, so no first-order separator signs the cylinder at any depth
-status: open
+status: review
 opened: 2026-12-07
 priority: P0
 cost: M
+pr: 8900
 refs: [a-cell-beside-a-reflex-chart-corner-on-its-unshared-clip-names-no-zero, the-departure-arm-refuses-valid-bodies-at-the-merged-gate]
 ---
 
@@ -168,3 +169,76 @@ keeps a tie between the cylinder's arc and the plane's line (e.g.
 Whether the cells along the ruling away from its end would certify was
 not read. The walk stops at its first refusal, and every one logged is
 at the end vertex.
+
+## 2026-12-10: read at second order (EMBEDSMOOTH lane tangent-seam)
+
+**The trace.** On the first witness the cylinder's cell beside its
+reflex corner is presented by no piece (`None`), and the plane's cell
+is a `Pair`: a `Side` piece on the ruling and a `Point` piece at vertex
+`9v1`. The plane through the ruling reads `At(Positive, 9.0e-5)` /
+`None`. A plane leaning a fixed angle cannot help at this corner: the
+cylinder's cell beside its reflex chart corner and the plane's face lie
+over the same half of the common tangent plane, so no plane through
+the ruling signs them oppositely. The cylinder's own carrier does: it
+reads the plane's `Side` piece curving off at relative curvature about
+`1.0`. That is the second-order arm (`second_order_edge`, E7), until
+now read across `End` edges only.
+
+**As built against turned (the bracket).** The plate's side walls are
+strips `0.002` wide between two tangent lines (the seams to the top and
+bottom fillet bands). Neither pose presents a wall's cell at the seam
+(`Unpresented::Local`); as built such cells shrink to `2^-10` a few
+hundred times per pair and some other separator parts them; turned,
+the cells stall with one axis at `2^-9` (the strip's width), `Local` at
+every depth, thousands of times per pair (3v1 × 27v1 7,827; 4v1 × 31v1
+5,132), and the departure keeps refining the plane. Reading the seam
+at second order needs no presentation of the plane: its carrier is the
+separator, and the band's `Side` piece curves off it.
+
+**The fix** (`crates/topo/src/injective.rs`): `first_order` reads a
+pair across a shared edge tier 3 classed `Seam` at second order
+(`seam_parted`) where no first-order separator parted it, and only
+there; a crease or an unclassed edge is never read so. `Seam` and `End`
+share tier 3's first-order tangency decision at the fold lever, so the
+rate concession `curving` takes for `End` holds for `Seam`. A piece
+whose zero is its corner at one of the edge's vertices is read too
+(`cornered`): its relative curvature is bounded below over the corner's
+quadrant by `min(g_aa, g_bb) + min(g_ab, 0)`, the cross term by
+polarization, so a corner holding the ruling's line never parts.
+
+**Verdicts, before → after.**
+
+"Before" is main twice: `47fbdfc848`, where the lane started, and
+`208b70aec4`, past main's centred linear rate (`rates_on`), whose pin
+the bracket row carried until this branch.
+
+| witness | before, `47fbdfc848` | before, `208b70aec4` (main's pin) | after |
+|---|---|---|---|
+| bracket as built (release) | Embedded, 3.35 s | Embedded | Embedded, 1.15 s |
+| bracket turned | `Budget(Pairs)` 4v1 × 31v1, 7.4 s | `Uncertified Departure` cylinder × plane across an edge | Embedded, 3.7 s |
+| bracket mirrored | `Budget(Pairs)` 4v1 × 31v1 | `Budget(Pairs)` 4v1 × 25v1 | Embedded, 3.8 s |
+| bracket a hundred units off | Embedded | Embedded | Embedded, 1.16 s |
+| s6_d/s6_e embedding probe (30 readings) | 14 refuse across a `Seam`, one at the depth floor | not read | none refuses across a `Seam` |
+
+The s6_d/s6_e readings do not yet go Embedded: each now refuses
+further on, across a `Crease(Concave)` between the cylinder and a
+plane near the seam's vertex (filed on EMBEDCHART as
+`a-concave-crease-between-a-cylinder-and-a-plane-beside-a-seams-vertex-refuses-departure`),
+or at a plane/plane vertex, or a `Crease(Convex)` plane/cylinder edge.
+The gate is not merged, so those tests pass either way. The bracket
+row is now `the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_in_every_pose`.
+
+**A fourth witness, the holed plate** (`a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose`):
+the top plane `1v1` against the strip's fillet cylinder `33v1` across
+the tangent ruling `69v1`. Embedded before and after; the pair's
+deepest visit, read with a temporary probe on the walk's frontier
+(removed), main merged at `208b70aec4`, release, with the seam reading
+switched off and on:
+
+| pose (both scalars alike) | deepest `1v1 × 33v1`, off → on | `discharged / splits` at `f64`, off → on | at `Interval`, off → on |
+|---|---|---|---|
+| as built, non-dyadic | 37 → 14 | 3,638 / 3,506 → 2,651 / 2,519 | 4,120 / 3,988 → 3,133 / 3,001 |
+| turned, turned and 100 out | 38 → 17 | 5,168 / 4,999 → 3,634 / 3,465 | 5,168 / 4,999 → 3,634 / 3,465 |
+
+The pair is now decided 23 levels or more above the floor, which closes
+`the-holed-plates-plane-against-its-strip-is-decided-at-the-depth-floor`.
