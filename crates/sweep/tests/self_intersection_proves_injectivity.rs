@@ -10117,10 +10117,17 @@ fn a_split_cone_holds_through_its_wall_and_out_through_its_cap_row() {
 /// From `V`, in the cut cap, hangs a triangle on two struts: one into the
 /// body, `0.2` in from the wall and `0.3` down, the other out through the
 /// wall, `0.2` out, `0.3` down and `0.1` along it, so the flap crosses the
-/// wall along a segment from `V`. The body does not refuse at `V` before
-/// the crossing is reached: the wall and the cut cap are read there, and
-/// the flap shares `V` alone with the wall. Red if a wall is certified at
-/// its two-arc vertex against a face that leaves it through the wall.
+/// wall along a segment from `V`. The pair is found crossing, not
+/// refused before the crossing is reached, at both scalars, and the whole
+/// body does not hold. The flap shares `V` alone with the wall, so the
+/// wall's corner against it is read at a vertex the pair shares alone,
+/// not as the two shared arcs' run: two faces that meet transversally
+/// along both arcs cannot cross there, so the negative at the run itself
+/// is the unit partner row (`injective`'s
+/// `a_partner_on_a_cones_two_shared_arcs_is_parted_only_from_the_other_side`).
+/// Red if a wall is certified at its two-arc vertex against a face that
+/// leaves it through the wall, or if the pair is refused short of the
+/// crossing.
 #[test]
 fn a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds() {
     fn flapped<T: Scalar>() -> (Body<T>, FaceKey, FaceKey) {
@@ -10215,14 +10222,18 @@ fn a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds() {
             class(&whole.verdict),
             whole.verdict
         );
-        for (what, report) in [("the pair", &pair), ("the whole body", &whole)] {
-            assert!(
-                !matches!(report.verdict, BoundVerdict::Holds),
-                "{scalar}, {what}: the flap passes through the wall: {:?} {:?}",
-                report.verdict,
-                report.receipt
-            );
-        }
+        assert!(
+            matches!(pair.verdict, BoundVerdict::Violated(_)),
+            "{scalar}: the pair is found crossing, not refused before it: {:?} {:?}",
+            pair.verdict,
+            pair.receipt
+        );
+        assert!(
+            !matches!(whole.verdict, BoundVerdict::Holds),
+            "{scalar}: the whole body does not hold: {:?} {:?}",
+            whole.verdict,
+            whole.receipt
+        );
     }
 }
 
@@ -10893,10 +10904,10 @@ fn twin_class(cut: SplitCone, pose: SplitPose, fine: Fine) -> Option<String> {
 ///
 /// **Where the wrap edge crosses the section**, tilted toward azimuth
 /// 1.0 ([`BASE_CUT_WRAPPED`]), the section is two arcs, the wall and the
-/// cut cap sharing both and the vertex between them, which no reading
-/// presents on the wall: in every pose and at both scalars it refuses
-/// `Departure` on a pair that holds the wall
-/// (`work/embedcone/a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading.md`).
+/// cut cap sharing both and the vertex between them. The wall reads its
+/// two focal arcs as one run through that vertex across its seam
+/// (`injective`'s `ruled_run`), and every pose is `Embedded` at both
+/// scalars.
 #[test]
 fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
     use Fine::{Departure, Embedded, Unbuilt};
@@ -10936,30 +10947,22 @@ fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
             assert_eq!(section_arcs(&body).len(), 1, "{what}: one section arc");
         }
     }
-    fn refuses<T: Scalar + geom_core::Certifies>(what: &str, body: &Body<T>) {
-        use topo::clearance::Embedding;
-        let verdict = door(body, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict;
-        let Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) = verdict else {
-            panic!("{what}: refuses uncertified: {verdict:?}")
-        };
-        assert_eq!(arm, CertificateArm::Departure, "{what}");
-        assert!(
-            [a, b]
-                .iter()
-                .any(|&f| matches!(surface(body, f), Surface::Cone { .. })),
-            "{what}: the refused pair holds the wall: {a:?} {b:?}"
-        );
-    }
     let cut = BASE_CUT_WRAPPED;
+    let mut refused = Vec::new();
     for pose in SPLIT_POSES {
         let what = format!("{cut:?}, {pose:?}");
         let body = split_cone::<f64>(cut, pose);
         assert_eq!(section_arcs(&body).len(), 2, "{what}: its section arcs");
-        refuses(&what, &body);
+        let mut read = vec![(format!("{what} at f64"), door_class(&body))];
         if let Some(twin) = twin(cut, pose, Unbuilt) {
-            refuses(&what, &twin);
+            read.push((format!("{what} at Interval"), door_class(&twin)));
         }
+        refused.extend(read.into_iter().filter(|(_, class)| class != "Embedded"));
     }
+    assert!(
+        refused.is_empty(),
+        "the wrapped cut is embedded: {refused:#?}"
+    );
 }
 
 /// The upright cone of [`BASE_CUT_UPRIGHT`] under that census row's cut
