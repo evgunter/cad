@@ -8227,10 +8227,15 @@ fn a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_d
 /// point: the verdict door reads that coincidence as the crossing at the
 /// walk's root, before any cell is signed. The row guards that two
 /// shells meeting at a cone's apex are never read embedded; it does not
-/// reach the centred rate (`topo::injective::rates_on`), which no
-/// crossing between two grafted shells does, since their faces share no
-/// cell and are parted by distance alone (`rates_on_rows` guards the
-/// form). At f64; at `Interval` the sliver is not cut
+/// reach the centred rate (`topo::injective::rates_on`). Neither did any
+/// of twenty grafted pairs turned and shifted about the apex, whose faces
+/// share no cell and are parted by distance alone. A flap hung from the
+/// apex on the cut plane does reach it (10 to 91 evaluations, 5 to 114
+/// splits before its witness), but is not decided by it: every wrong
+/// form reads the same crossing (PR 8840's fix pass, hosted runs
+/// `48488025777` and `48486800627`). `rates_on_rows` guards the form,
+/// with the cells beside the apex that hold the plane's crossing. At
+/// f64; at `Interval` the sliver is not cut
 /// ([`the_apex_window`]). Red if it reads anything but the crossing.
 #[test]
 fn two_slivers_cut_through_a_cones_apex_through_one_another_cross() {

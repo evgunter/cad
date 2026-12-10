@@ -15084,7 +15084,7 @@ fn c1_chart(surface: &Surface<Interval>) -> bool {
 /// nothing. The one meet of [`rates_on`], [`Psi::gradient_norm`]'s
 /// graph arm and [`moved`].
 fn meet(a: Interval, b: Interval) -> Interval {
-    let both = overlap(a, b);
+    let both = shared_part(a, b);
     debug_assert!(
         !(a.is_certified() && b.is_certified()) || both.is_certified(),
         "two enclosures of one value are disjoint: {a:?}, {b:?}"
@@ -15095,7 +15095,7 @@ fn meet(a: Interval, b: Interval) -> Interval {
 /// [`meet`]'s reading without its assertion: where both certify, the
 /// part they share, not-a-number where they share none; where either
 /// does not, the first.
-fn overlap(a: Interval, b: Interval) -> Interval {
+fn shared_part(a: Interval, b: Interval) -> Interval {
     if !(a.is_certified() && b.is_certified()) {
         return a;
     }
@@ -15402,16 +15402,16 @@ pub(crate) mod rates_on_rows {
     /// branch returns either side, or an empty interval read as certified.
     #[test]
     fn two_disjoint_enclosures_meet_in_nothing_decided() {
-        use super::overlap;
+        use super::shared_part;
         let iv = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
-        let disjoint = overlap(iv(0.0, 1.0), iv(2.0, 3.0));
+        let disjoint = shared_part(iv(0.0, 1.0), iv(2.0, 3.0));
         assert!(!disjoint.is_certified(), "disjoint: {disjoint:?}");
-        let shared = overlap(iv(0.0, 2.0), iv(1.0, 3.0));
+        let shared = shared_part(iv(0.0, 2.0), iv(1.0, 3.0));
         assert!(
             shared.is_certified() && shared.lo() == 1.0 && shared.hi() == 2.0,
             "overlapping: {shared:?}"
         );
-        let kept = overlap(iv(0.0, 1.0), iv(f64::NAN, f64::NAN));
+        let kept = shared_part(iv(0.0, 1.0), iv(f64::NAN, f64::NAN));
         assert!(
             kept.lo() == 0.0 && kept.hi() == 1.0,
             "uncertified second: {kept:?}"

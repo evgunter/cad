@@ -2,9 +2,7 @@
 id: the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex
 kind: issue
 title: Sixteen apex census tests still refuse on main: a plane through one or both rulings at a cone's apex signs neither face or only itself (shapes A, B, B′, S), a cone cell with no zero or Local off the apex (C, D), and the walk's budget with no departure reading (E)
-status: review
-pr: 8840
-branch: embedcone/apex-planes
+status: open
 opened: 2026-11-21
 priority: P1
 cost: M
@@ -325,12 +323,17 @@ and along the edge as `Side(YLo)`. Examples:
   That sliver and a copy of it turned `0.3` about the grazed ruling,
   asserted `Crosses`. The door finds the crossing at the coincident
   apexes at the walk's root, before any cell is signed, so the row
-  guards only that the two shells are never read embedded. No grafted
-  crossing reaches the centred rate: twenty grafted pairs, turned and
-  shifted about the apex, read alike under it and every wrong form of
-  it (hosted run `48488025777`). Neither did a flap hung from the
-  apex along a ruling of the cut plane (runs `48485609081`,
-  `48486800627`). The class:
+  guards only that the two shells are never read embedded. None of
+  twenty grafted pairs, turned and shifted about the apex, reaches the
+  centred rate before its witness; each reads alike under it and every
+  wrong form of it (hosted run `48488025777`). Flaps hung from the apex
+  along a ruling of the cut plane do reach it (10 to 91 evaluations, 5
+  to 114 splits before the witness), but it does not decide them: every
+  form, the correct one and each wrong one, reads `Violated` (runs
+  `48485609081`, `48486800627`). The body-level crossing that would be
+  decided is
+  `work/embedcone/a-body-level-crossing-through-a-cone-apex-along-a-planes-second-ruling-is-unbuilt.md`'s.
+  The class:
   `work/embed/grafted-copy-crossing-pins-find-their-witness-before-any-cell-is-signed.md`.
 
 Guarding the centred rate itself, in `crates/topo/src/injective.rs`,
@@ -346,6 +349,22 @@ module `rates_on_rows`, which is in the per-PR set:
   a cell past a two-thousandths plane's second ruling where the box
   holds zero and the centred rate excludes it. Red with the form off
   (run `48490475219`).
+- `a_cell_holding_the_planes_crossing_is_never_signed_and_its_control_is`:
+  the review's two cone cells against a plane through the apex `0.3`
+  off tangent, one at the apex holding the plane's second ruling and
+  one on the ruling's side holding the rate's sign change, neither
+  signed; and their narrowed controls, signed. Dropping the cross
+  term, the own term, both, or halving the half-spans signs a crossing
+  cell; with the form off the apex control is not signed (run
+  `48515774241`). These are the unit's crossing.
+- `the_centred_rate_is_asked_only_on_a_chart_c1_by_its_knots`:
+  `c1_chart` on the cone and on a straight and a creased degree-1
+  sheet, and the rate across the crease holding both pieces' slopes.
+  Red if the guard is dropped or inverted.
+- `two_disjoint_enclosures_meet_in_nothing_decided` and
+  `meet_asserts_on_disjoint_enclosures`: `meet`'s disjoint branch reads
+  undecided (through `shared_part`, its reading without the assertion) and
+  asserts in a debug build.
 
 The centred rate is met with the box read through `meet`, which fails
 loud on two disjoint enclosures (undecided, and a `debug_assert!`), and
@@ -367,7 +386,8 @@ above, except mirrored at `ψ = 0.7`.
 (`0.7`, `0.9`) is off the dyadic grid in its radius and height only;
 its apex, axis and cut stay on it. A non-dyadic pose (a turn by an
 angle with no dyadic sine, and an off-grid shift) of both slivers is
-the next row this program adds.
+filed:
+`work/embedcone/a-cone-sliver-cut-through-its-apex-is-unasked-in-a-non-dyadic-pose.md`.
 
 **Sites that still read a rate over the box**, the same class and not
 changed here, in `crates/topo/src/injective.rs`: `tied_read` (the tied
@@ -375,3 +395,17 @@ side's departure), `plane_side` (the plane's own side departure),
 `sign_on`'s `Zero::Corner` sine `n.dot(fxy)`, and `curving`. Filed as
 one class, a liveness question rather than soundness:
 `work/embed/a-linear-separators-rate-or-sine-is-still-read-over-the-box-at-four-sites.md`.
+
+- 2026-12-10 — (lane `embedcone/apex-planes`, PR 8840) **Moved:** a
+  linear separator's rate along a chart axis is met with its centred
+  form (`topo::injective::rates_on`), on charts C¹ by their knots. The
+  45° cone's test holds whole (2 refusals to 0); refusals fall in six
+  more (30° cone 4 → 2, `r1_a_cone_on_a_cylinder` 8 → 1, `r1_apex_down`
+  20 → 4, `r1_other_half_angles` 32 → 22, `r1_partial_windows` 98 → 66,
+  the wedge 2 → 1). Pinned at body level and in `rates_on_rows`
+  (above). **Left:** S and the A residue, a design fork in flight (a
+  second-order `Zero` for two opposite zero sides, the walk halving
+  across a shared ruling, or a larger budget); D (`present_chart`'s
+  `sides_are_the_faces` exit beside the cone's wrap seam) and E (the
+  `r2` budgets on two planes sharing no cell), both traced above. The
+  row stays open on those refusals.

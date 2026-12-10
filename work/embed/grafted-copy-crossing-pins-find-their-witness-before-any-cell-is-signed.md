@@ -1,7 +1,7 @@
 ---
 id: grafted-copy-crossing-pins-find-their-witness-before-any-cell-is-signed
 kind: issue
-title: Six grafted-copy crossing pins in self_intersection_proves_injectivity find their witness by distance with no cell signed, so none guards a certificate arm
+title: Eight grafted-copy crossing pins in self_intersection_proves_injectivity find their witness by distance with no cell signed, so none guards a certificate arm
 status: open
 opened: 2026-12-09
 priority: P3
@@ -41,10 +41,15 @@ wrong form of it, with no `rates_on` call before the witness.
 
 ## What is needed
 
-For each row whose doc claims to guard an arm, either a crossing on
-faces that share a cell (a flap hung from a vertex, as
-`a_flap_through_a_reflex_face_off_its_ray_never_holds` is, asked on
-fixture facts) so the arm is asked before the witness, or a doc that
-says the row guards only that two shells are never read embedded.
+For each row whose doc claims to guard an arm, either a crossing the
+arm decides, or a doc that says the row guards only that two shells are
+never read embedded. A flap hung from a vertex is not enough: 45 flaps
+hung from a cone's apex on its cut plane reach the centred rate (10 to
+91 evaluations, 5 to 114 splits before the witness), yet read
+`Violated` under every wrong form of it as well as the right one (runs
+`48485609081`, `48486800627`), because the flap is found clear of the
+apex. The shape that is decided is two faces sharing an edge, with the
+crossing inside the cell beside that edge, so the cell is signed only
+if the arm reads it wrongly (for the cone, `work/embedcone/a-body-level-crossing-through-a-cone-apex-along-a-planes-second-ruling-is-unbuilt.md`).
 `footballs_crossing_beside_an_apex_never_read_embedded` is EMBEDWALK's
 (its first commit is `embedwalk: review fixes for the spindle window`).
