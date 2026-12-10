@@ -14,7 +14,7 @@
 //!   neighbours are the two torus faces; the box's face `z = 2.2`,
 //!   parallel to the axis past the inner equator, cuts a general spiric
 //!   quartic, which the section value marches: every op answers its
-//!   closed form, and `point_in_solid` on the result its witnesses,
+//!   closed form, and `point_in_solid` on the result answers at its witnesses,
 //!   whose torus faces a marched edge bounds);
 //! - a tube authored with a vertex at `ρ = 1`, `y = 0` on its outer
 //!   side, which the revolve does not keep: its outer wall is one face.
