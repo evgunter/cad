@@ -71,24 +71,28 @@ pub fn trig_at_limit(t: Interval) -> (Interval, Interval) {
     trig_at((Interval::one(), Interval::zero()), limit(t))
 }
 
-/// Offsets past this many radians refuse: there, the quadrant count
-/// times the width of `π/2`'s bracket nears the remainder [`series`]
-/// may take.
-const OFFSET_REACH: f64 = 1e12;
+/// `2⁵³` rad: within it the remainder's enclosure stays under `6` wide,
+/// well inside the `r² ≤ 21·22` [`series`] holds over; past it an
+/// offset is read as the whole circle.
+const OFFSET_REACH: f64 = 9_007_199_254_740_992.0;
 
 /// `(cos, sin)` at exact offset `off` from a base enclosure. `off` is
 /// `k` quarter turns and a remainder `r = off − k·π/2`, `|r| ≲ π/4`,
 /// enclosed with `π/2` read from [`tau_bracket`]; the quarter turns
 /// are exact (a swap and signs) and [`series`] encloses `r`'s. The
 /// width is a few ulps of 1 plus `|k|` times `π/2`'s bracket, so it
-/// grows with `|off|` only by that bracket. The composed rotation is
-/// applied to the base exactly once.
+/// grows with `|off|` only by that bracket, up to [`OFFSET_REACH`]. The
+/// composed rotation is applied to the base exactly once.
 pub(in crate::props) fn trig_at(base: (Interval, Interval), off: f64) -> (Interval, Interval) {
     if off == 0.0 {
         return base;
     }
-    if off.is_nan() || off.abs() > OFFSET_REACH {
+    if !off.is_finite() {
         return (Interval::refused(), Interval::refused());
+    }
+    if off.abs() > OFFSET_REACH {
+        let circle = Interval::from_bounds(-1.0, 1.0);
+        return rotate(base.0, base.1, circle, circle);
     }
     let k = (off / core::f64::consts::FRAC_PI_2).round();
     let (c, s) = series(pt(off) - pt(k) * (tau_bracket() / pt(4.0)));
