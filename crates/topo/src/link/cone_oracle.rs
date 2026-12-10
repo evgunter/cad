@@ -26,6 +26,14 @@ fn band() -> Band {
     Band::linear(geom_core::Tol::witness()).expect("a band")
 }
 
+/// The band the differences rows read at: the compiled default ε, `1e-9`,
+/// whatever the run's. Central differences step `1e-6`, and a step
+/// inside the link's band measures the band's decisions, not the least's
+/// motion, so the scale these rows are about is pinned below the step.
+fn differences_band() -> Band {
+    Band::linear_at(geom_core::Tol::witness(), 1e-9).expect("a band")
+}
+
 /// The fuzz stream, in the shapes the draws take.
 struct Rng(test_utils::fuzz::Rng);
 
@@ -785,7 +793,7 @@ fn the_least_derivative_meets_its_differences_on_the_cones() {
         "link_cone_oracle_differences",
         0x0f0f_1234_5678_9abc,
     ));
-    let b = band();
+    let b = differences_band();
     let mut cs = cones(&mut r);
     for th in [37.0f64, 71.0, 123.0] {
         let k = knife(th.to_radians());
@@ -845,7 +853,7 @@ fn three_pieces_near_tied_read_their_differences_derivative() {
         "link_cone_oracle_three",
         0x7777_1234_5678_9abc,
     ));
-    let b = band();
+    let b = differences_band();
     let mut out = Vec::new();
     for off in [0.0f64, 1e-12, 1e-9, 1e-7, 1e-5, 1e-3, 3e-2] {
         let mut t = Tally::default();
@@ -894,7 +902,7 @@ fn an_inactive_tie_on_the_least_lends_it_nothing() {
         "link_cone_oracle_inactive",
         0x5555_1234_5678_9abc,
     ));
-    let b = band();
+    let b = differences_band();
     let mut out = Vec::new();
     for (name, on, anti) in [
         ("coincident", true, false),
@@ -949,7 +957,7 @@ fn an_inactive_tie_on_the_least_lends_it_nothing() {
 #[test]
 fn a_segment_in_a_bisector_plane_reads_a_unit_derivative() {
     type D = Dual<f64>;
-    let b = band();
+    let b = differences_band();
     let mut r = Rng(test_utils::fuzz::pinned(
         "link_cone_oracle_bisector",
         0x1234_5678_9abc_def0,
