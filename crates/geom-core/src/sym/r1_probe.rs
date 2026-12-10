@@ -248,11 +248,11 @@ fn r1_walk_counts() {
     with_session(budget(), || {
         let v = |b: u64| [p(b, 0.3), p(b + 1, 0.7), p(b + 2, 1.1)];
         let (q, o, n) = (v(1), v(4), v(7));
+        let plain = plain_difference_dot(q, o, n);
+        let posed = Sym::difference_dot(q, o, n);
         SESSION.with(|s| {
             let s = s.borrow();
             let sess = s.as_ref().unwrap();
-            let plain = plain_difference_dot(q, o, n);
-            let posed = Sym::difference_dot(q, o, n);
             let cp = sess.closure([plain.node()].into_iter()).len();
             let cr = sess.closure([posed.node()].into_iter()).len();
             let groups = sess
