@@ -82,3 +82,43 @@ its division was sound, because the boolean refuses before the result
 is read. Once this row lets those poses build, each wants its solids,
 records and tiers pinned, and the pass choice is checked there for the
 first time.
+
+## 2026-12-10 — measured: the walk fed every pose; an arc's `Unsettled` is not reached (INSIDE `inside/region-arc-unsettled`)
+
+**Which source.** Instrumented at every constructor of the region
+refusal (`region::walk`'s, `sphere_region`'s and `ruled_region`'s
+walk exhaustion, `circle_edge_hit`'s `ConicHit::Unsettled`, and the
+solid door's spline arm): all nine exhausted readings across the six
+`ball ∖ tube` poses and the two sphere keels were `sphere_region`'s
+own walk. No arc's `Unsettled` arose.
+
+**Why the walk settled nothing.** Each face read was one the parting
+had just slit: its boundary was one rim arc's two coincident copies,
+one carrier and one span, run opposite ways (e.g. edges `1v3` and
+`10v1`, curves `10v1` and `9v5`), and the point, a later arc's piece,
+lay on their circle off the slit's span. Every great circle through it
+met the two copies at one point, a tie (`Graze`, 38 to 64 rays per
+reading), or met nothing (`Unread`). The repair is on INSIDE's ground:
+`region::mark_slits` marks a slit's two edges at the boundary
+(`Curve3::same_content_by` on stated values, same cycle, opposite
+runs); the boundary pre-pass reads them, no path crosses them, and a
+face of slits alone covers its surface. Removing crossings can only
+turn a graze into a verdict, never move a settled one. Both sphere
+keels now build at their closed forms (one solid, tiers 1, 3 and 3′,
+two edge–edge records each); `ball ∖ tube` moves on to the parting
+(`work/heldrecords/a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims.md`).
+
+**Is `ConicHit::Unsettled` reachable?** Not on any input measured. A
+circle's foot is its nearest point in closed form
+(`Curve3::foot_is_nearest`), so its span walk never runs; the sphere
+and torus doors admit no ellipse. Only the ruled door hands
+`circle_edge_hit` an ellipse, and there the walk's refusal surfaces as
+`Unsettled` only where the carrier reads the point on at its foot
+(`SpanRefusal::Place`) while the span's ends read it past: a carrier
+that refuses outranks it (`SpanRefusal::Both`), and a point on the
+carrier at a clamped end reads `End` first. 300,000 random readings of
+thin ellipse arcs (`b/a` from `1e-1` to `1e-6`, random spans, points on
+the carrier past the span and up to `2ε` off it) gave `Carrier`,
+`Off`, `End`, `On`, in-band margins and 135 walk straddles, and no
+`Unsettled`. So the fold is the item's "leave as is" reading;
+`circle_edge_hit`'s doc now states where the arm would arise.
