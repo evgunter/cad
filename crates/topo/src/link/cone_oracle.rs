@@ -1199,3 +1199,152 @@ fn r2_near_bisector() {
     }
     panic!("R2 near bisector\n{}", lines.join("\n"));
 }
+
+/// Claim 1: a block's corner, a segment through (or within `off` of) its
+/// diagonal running along one edge's direction, two faces' distances
+/// running opposite ways by `a` and the third's steeply.
+#[test]
+fn r2_triple_grazing() {
+    let mut lines = Vec::new();
+    let perms = [[0usize, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    for (bn, b) in [("run", band()), ("pinned", r2_pinned())] {
+        let mut r = Rng(test_utils::fuzz::pinned(
+            "link_cone_oracle_r2_tg",
+            0x6666_7777_8888_9999,
+        ));
+        for off in [0.0f64, 1e-12, 1e-10, 1e-8, 1e-6] {
+            for a in [1e-8f64, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3] {
+                let (mut n, mut refused, mut huge, mut big) = (0, 0, 0, 0);
+                let mut maxabs = 0.0f64;
+                let mut note = String::new();
+                for (pi, pm) in perms.iter().enumerate() {
+                    let base = corner(1.0);
+                    let c = Cone {
+                        name: base.name.clone(),
+                        fans: pm.iter().map(|&j| base.fans[j].clone()).collect(),
+                        refd: base.refd,
+                        ref_in: base.ref_in,
+                    };
+                    let l: Link<Dual<f64>> = c.link();
+                    for i in 0..24 {
+                        let p = Vec3::new(
+                            -0.3 + off * r.r(-1.0, 1.0),
+                            -0.3 + off * r.r(-1.0, 1.0),
+                            -0.3 + off * r.r(-1.0, 1.0),
+                        );
+                        // The steep axis by turns, the other two tilted by `a`.
+                        let s = r.sgn();
+                        let e = match i % 3 {
+                            0 => Vec3::new(a, 0.2 * s, -a),
+                            1 => Vec3::new(0.2 * s, a, -a),
+                            _ => Vec3::new(a, -a, 0.2 * s),
+                        };
+                        let f = [0.5, 0.3, 0.7][(i / 3) % 3];
+                        let (q0, q1) = (p - e * f, p + e * (1.0 - f));
+                        let (d0, d1) = (r.v(), r.v());
+                        n += 1;
+                        match l.lowest_on((r2_dp(q0, d0), r2_dp(q1, d1)), b) {
+                            Ok(g) => {
+                                let m = if g.deriv.is_finite() {
+                                    g.deriv.abs()
+                                } else {
+                                    f64::INFINITY
+                                };
+                                if m > 1e3 {
+                                    huge += 1;
+                                }
+                                if m > 2.0 {
+                                    big += 1;
+                                    if note.is_empty() {
+                                        note = format!(
+                                            " first: order {pi} #{i} dual {:e} value {:e}",
+                                            g.deriv, g.value
+                                        );
+                                    }
+                                }
+                                maxabs = maxabs.max(m);
+                            }
+                            Err(_) => refused += 1,
+                        }
+                    }
+                }
+                lines.push(format!(
+                    "TG {bn} | off {off:e} | a {a:e} | n {n} refused {refused} big {big} huge {huge} maxabs {maxabs:.3e}{note}"
+                ));
+            }
+        }
+    }
+    panic!("R2 triple grazing\n{}", lines.join("\n"));
+}
+
+/// Claim 3, in detail: each reading's bits on the ridge and bisector
+/// fixtures, at the run's band.
+#[test]
+fn r2_checksum_detail() {
+    let b = band();
+    let mut lines = Vec::new();
+    let mut r = Rng(test_utils::fuzz::pinned(
+        "link_cone_oracle_r2_detail",
+        0x7777_8888_9999_aaaa,
+    ));
+    let mut one = |what: String, l: &R2Links, q: (V, V), d: (V, V)| {
+        let f = match l.0.lowest_on((pt(q.0), pt(q.1)), b) {
+            Ok(v) => format!("{:016x}", v.to_bits()),
+            Err(e) => format!("{e:?}"),
+        };
+        let g = match l.1.lowest_on((r2_dp(q.0, d.0), r2_dp(q.1, d.1)), b) {
+            Ok(v) => format!("{:016x}", v.value.to_bits()),
+            Err(e) => format!("{e:?}"),
+        };
+        let i = match l.2.lowest_on((r2_gp::<Interval>(q.0), r2_gp::<Interval>(q.1)), b) {
+            Ok(v) => format!("{:016x} {:016x}", v.lo().to_bits(), v.hi().to_bits()),
+            Err(e) => format!("{e:?}"),
+        };
+        lines.push(format!("DET {what} | f64 {f} | dual {g} | ival {i}"));
+    };
+    for (c, n1, n2, yl) in r2_ridges() {
+        for k in 0..2 {
+            let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
+            let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
+            let l = r2_links(&c.turned(rr));
+            for d in [1e-1f64, 1e-3, 1e-5, 1e-7, 1e-8, 2e-9, 5e-10, 1e-10] {
+                for ar in [0.3f64, 1e-2, 1e-4, 1e-6] {
+                    let (q0, q1) = r2_kink_segment(n1, n2, yl, d, ar * d);
+                    one(
+                        format!("ridge {} turn {k} d {d:e} a/d {ar:e}", c.name),
+                        &l,
+                        (m(q0), m(q1)),
+                        (r.v(), r.v()),
+                    );
+                }
+            }
+        }
+    }
+    for th in [90.0f64, 4.0] {
+        for k in 0..2 {
+            let base = knife(th.to_radians());
+            let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
+            let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
+            for (comp, c) in [(false, base.turned(rr)), (true, base.complement().turned(rr))] {
+                let l = r2_links(&c);
+                for (pn, across, nrm) in [("ext", z(), x()), ("int", x(), z())] {
+                    for (cn, ctr) in [("edge", y() * 0.3), ("apex", y() * 0.0)] {
+                        for f1 in [1.0, 0.5] {
+                            for off in [0.0f64, 1e-9] {
+                                let sd = y() * 0.1 + across * 0.7 + nrm * (off * 0.37);
+                                let a = ctr - sd + nrm * off;
+                                one(
+                                    format!("bis knife{th} turn {k} comp {comp} {pn} {cn} f1 {f1} off {off:e}"),
+                                    &l,
+                                    (m(a), m(a + sd * (1.0 + f1))),
+                                    (r.v(), r.v()),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    panic!("R2 detail\n{}", lines.join("\n"));
+}
