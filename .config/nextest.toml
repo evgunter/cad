@@ -902,14 +902,19 @@ failure-output = "immediate-final"
 #    0.38 s  sweep::all m5_pr12_fix_pass::f1_the_clearance_screen_is_conservative_by_direction_on_the_hexagon
 #    0.32 s  sweep::all pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates
 #    0.26 s  sweep::all m5_pr12_fix_pass::the_oblique_corners_mesh
-# The Dual lane of `Link::lowest_on` against differences, on the cone
-# oracle's cones and on knives turned 159 ways (hosted probe, slow set,
-# ε = 1e-12):
-#   60.07 s  topo link::cone_oracle::the_least_derivative_meets_its_differences_on_the_cones
-#    5.18 s  topo link::cone_oracle::a_segment_in_a_bisector_plane_reads_a_unit_derivative
-#    3.85 s  topo link::cone_oracle::three_pieces_near_tied_read_their_differences_derivative
-#    3.43 s  topo link::cone_oracle::an_inactive_tie_on_the_least_lends_it_nothing
-#    0.31 s  topo link::cone_oracle::at_contact_a_derivative_is_a_faces_on_turned_knives
+# The Dual lane of `Link::lowest_on` against differences and closed forms,
+# on the cone oracle's cones, knives and corners (hosted probe, slow set,
+# default ε, in the parallel pass):
+#   22.16 s  topo link::cone_oracle::beside_a_bisector_plane_a_finite_derivative_is_a_units
+#    9.05 s  topo link::cone_oracle::a_segment_in_a_bisector_plane_reads_a_unit_derivative
+#    6.86 s  topo link::cone_oracle::the_least_derivative_meets_its_differences_on_the_cones
+#    5.64 s  topo link::cone_oracle::three_pieces_near_tied_read_their_differences_derivative
+#    3.45 s  topo link::cone_oracle::an_inactive_tie_on_the_least_lends_it_nothing
+#    1.67 s  topo link::cone_oracle::a_grazing_pair_at_a_near_triple_point_reads_no_steep_tangent
+#    1.32 s  topo link::cone_oracle::a_ridge_tie_reads_its_closed_form
+#    0.51 s  topo link::cone_oracle::at_contact_a_derivative_is_a_faces_on_turned_knives
+#    0.48 s  topo link::cone_oracle::a_plateau_into_a_tie_reads_its_closed_form
+#    0.24 s  topo link::cone_oracle::a_near_triple_point_reads_alike_in_every_face_order
 # A file edited for the lane's production witness; the CI gate's scaled
 # alone time 0.252 s (0.276 s fastest alone, on a runner at 1.095x):
 #    0.25 s  editor-core::all gap_reads_vertex_and_edge_cells::real_bodies::interval_lane_encloses_the_f64_gap
