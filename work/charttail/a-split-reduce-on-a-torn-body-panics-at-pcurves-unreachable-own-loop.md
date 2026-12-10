@@ -111,6 +111,8 @@ is main's, not that diff's.
 
 - 2026-12-06 — **another seed, from HELDRECORDS' PR 8490** (its diff touches no file under `pcurves/`, `splitting/` or `review_d18.rs`): the same job drew `0xeeaccf8d1be60e69` (run 47619945301) and panicked on `HalfEdgeKey(4v1)` at `crates/topo/src/pcurves/site.rs:407`. It reproduces on main (`b4d0615bb`) with the command above and that seed.
 
+- 2026-12-06 — **another seed, from EMBEDCORNER's PR 8191** (its diff touches no file under `pcurves/`, `splitting/` or `review_d18.rs`): the same job drew `0x2d05bfe7eae550c3` on head `fe1584b839` (run 47648001542) and panicked on `HalfEdgeKey(3v1)` at `crates/topo/src/pcurves/site.rs:407`. It reproduces on the PR's base (`f597ffeaee`, which carries main) and on the head alike, with the command above and that seed.
+
 ## 2026-12-07 — another seed
 
 PR 8687's gate (`corrupt input (release profile)`, head `19ceb857e`, a
