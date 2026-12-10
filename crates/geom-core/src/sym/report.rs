@@ -858,10 +858,7 @@ pub fn explain_frozen(node: SymId, levels: usize) -> Vec<String> {
                         }
                         if let Some(atom) = sess.atoms.get(&x) {
                             stack.extend(atom.args.iter().flatten().cloned());
-                        } else if sess
-                            .node_of(SymId(x))
-                            .is_some_and(|n| n.op != SymOp::Param)
-                        {
+                        } else if sess.node_of(SymId(x)).is_some_and(|n| n.op != SymOp::Param) {
                             hits.push(SymId(x));
                         }
                     }

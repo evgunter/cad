@@ -1753,7 +1753,10 @@ fn probe_mitre(doc: &ProfileDoc, node: RecipeNodeId) {
             opts,
             Tol::witness(),
         );
-        ev.value(node).expect("the node replays").coincidences.to_vec()
+        ev.value(node)
+            .expect("the node replays")
+            .coincidences
+            .to_vec()
     };
     let t = std::time::Instant::now();
     let ((), counts) = coincide::with_replay_session(symbols.clone(), |opts| {
