@@ -50963,7 +50963,7 @@ mod focal_rows {
     /// form and its edge is no curve a corner reads; on a cone it is read
     /// by its enclosures alone ([`Form::Row`]), and at the ruling's corner
     /// with the ARC shared the cell is presented by the arc, the face on
-    /// its far side from the ruling's, where with the ruling shared it is
+    /// its lower side in `v` (`YLo`), where with the ruling shared it is
     /// presented by the line. Red if the focal form opens on a torus, or
     /// closes on a cone.
     #[test]
@@ -50997,8 +50997,8 @@ mod focal_rows {
         let cell = ((cu - 0.01, cu + 0.03), (cv - 0.02, cv + 0.03));
         assert_eq!(
             on_wall(&b, &[1], true, cell.0, cell.1),
-            Read::Of(Zeroed::Curve(Side::XHi), true),
-            "the corner, the arc shared, is read by the arc, the face on its far side from the ruling's"
+            Read::Of(Zeroed::Curve(Side::YLo), true),
+            "the corner, the arc shared, is read by the arc, the face below it in `v`"
         );
         assert_eq!(
             on_wall(&b, &[0], true, cell.0, cell.1),
