@@ -51,3 +51,16 @@ band", got `ResultInvalid { findings: NotFinished { findings:
 orchestrator's delta check), and on PR 8825's heads, whose change (the
 node pass) mints no node in that cell. PR 8825's hosted gate at
 `9001e6746` is red on it.
+
+## 2026-12-10 — item 2 held by INSIDE (`inside/coplanar-conic-out`)
+
+Item 2 (`germ_coplanar_conic::every_op_refuses_or_answers_its_closed_form`)
+is held by INSIDE's
+`main-red-the-coplanar-conic-row-pins-two-witnesses-outside-the-donut-as-inside`
+and closed by the PR on branch `inside/coplanar-conic-out`. The row was
+the wrong party: `(0, ±0.2, 2.5)` lie outside the donut
+(`(ρ − 2)² + y² = 0.29 > r² = 0.25`), so the `Out` reads are right. The
+row's memberships are now read from closed-form predicates, checked
+against the operands. Reproduced on main `fb1154b5c`; passes on the
+branch.
+
