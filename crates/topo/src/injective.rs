@@ -15327,6 +15327,7 @@ pub(crate) mod rates_on_rows {
     /// `y`'s slope jumps from 0 to 1. With `flat` the middle point is
     /// `(0.5, 0.25)` and the knot is dropped: one straight piece.
     fn sheet(flat: bool) -> Surface<Interval> {
+        use geom_core::Real as _;
         use geom_core::spline::{KnotVector, Knots};
         let knots =
             |k: Vec<f64>| Knots::from(KnotVector::clamped(k, 1).unwrap()).lift(Interval::from_f64);
