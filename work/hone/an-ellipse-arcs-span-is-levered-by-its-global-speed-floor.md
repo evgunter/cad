@@ -2,7 +2,8 @@
 id: an-ellipse-arcs-span-is-levered-by-its-global-speed-floor
 kind: issue
 title: An ellipse arc's span check is levered by the ellipse's global speed floor (its minor semi-axis), so a 24-band arc on a steep flank reads 3.4 bands and escalates
-status: open
+status: dispatched
+branch: hone/ellipse-span-floor
 opened: 2026-10-12
 priority: P2
 cost: E
