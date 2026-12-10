@@ -4968,7 +4968,7 @@ fn present_chart_in<'a>(
                 outside.push((side, line, ei));
                 continue;
             }
-            if std::env::var_os("RP_TOUCH").is_some() {
+            if true {
                 let mm = 0.5 * (line.lo() + line.hi());
                 let m = Interval::from_bounds(mm, mm);
                 if within_touch(m, far, out, (few_ulps(far), f64::INFINITY)) {
