@@ -8116,7 +8116,7 @@ fn the_apex_window(refused: &SplitConeRefusal) -> bool {
 /// are signed off it by the plane's carrier, the rate at which each
 /// ruling leaves it read in its centred form (`n·Φ_v` is the small
 /// difference of the ruling's axial and radial parts, which a box's
-/// enclosure reads apart: `rates_on` in `topo::injective`).
+/// enclosure reads apart: `rate_on` in `topo::injective`).
 ///
 /// Red, `Uncertified` on the departure arm, where that rate is read off
 /// the box alone: the sliver two thousandths past the graze, turned and

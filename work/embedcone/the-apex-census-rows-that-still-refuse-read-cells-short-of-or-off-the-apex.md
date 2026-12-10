@@ -331,7 +331,7 @@ and along the edge as `Side(YLo)`. Examples:
   every cut refuses in the split before a body is built
   (`work/embedcone/an-interval-cut-through-a-cones-apex-refuses-its-sector-window.md`),
   and the pin holds that refusal.
-- `a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth`.
+- `a_cone_cut_a_thousandth_past_a_graze_holds_turned_and_mirrored_and_runs_its_distance_walk_out_of_depth_elsewhere`.
   The same two cones cut `1e-3` past the graze, sliver side, every
   pose. Mirrored is `Embedded`; every other pose refuses on the cone
   and its plane sharing an edge, at the departure arm. At `Interval`

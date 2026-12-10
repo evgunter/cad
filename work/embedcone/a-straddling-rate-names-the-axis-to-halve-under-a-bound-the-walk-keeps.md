@@ -6,6 +6,7 @@ status: review
 opened: 2026-12-10
 priority: P1
 cost: M
+pr: 8907
 branch: embedcone/rate-axis
 ---
 
