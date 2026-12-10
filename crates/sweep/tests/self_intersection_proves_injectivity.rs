@@ -11161,7 +11161,7 @@ fn pencil_cut<T: Scalar>(
 /// `one_conic` does not confirm: the cap reads its corner there as one
 /// run of the two, and the wall, on its periodic chart, reads it as one
 /// run too, the second arc lifted by the turn that puts it on the seam
-/// vertex ([`topo`]'s `cylinder_run`). Every body is `Embedded`, at `f64`
+/// vertex ([`topo`]'s `ruled_run`). Every body is `Embedded`, at `f64`
 /// and at `Interval`, as built, turned about a generic axis, a hundred
 /// units off, moved off the dyadic grid and mirrored across a generic
 /// plane: red if a cylinder's corner of two shared arcs is read by no
