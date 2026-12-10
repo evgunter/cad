@@ -12412,20 +12412,21 @@ fn thin_rod_at<T: Scalar>(r: f64) -> topo::AtRestBody<T> {
 /// scalars: the torus and the rod of
 /// [`a_thin_tube_whose_halves_share_both_seams_is_embedded`], a thousand
 /// ε round, turned about `(1, 2, 3)` by `0.7`. Turned, the rod's two seam
-/// lines and the torus's two equators lift to enclosures a rounding wide
-/// that are not one value. At `f64` the body states them parallel and
-/// coplanar, and at `Interval` the plane through one holds the other to
-/// the band (`injective`'s `Banded`), read by its value. Red for the rod
-/// where two shared lines get a plane through them only as one value
-/// (65,527 splits at `1e-6`). Red for the torus where two cells, one on
+/// lines lift to directions a rounding wide that are not one value. At
+/// `f64` the body states them parallel (`injective`'s `stated_parallel`),
+/// and at `Interval` the plane through one holds the other to the band
+/// (`injective`'s `Banded`), read by its value. Red for the rod where two
+/// shared lines get a plane through them only as one value (65,527
+/// splits at the default ε, a micrometre round). Red for the torus where
+/// two cells, one on
 /// each half, are parted only along the torus's axis and only by their
 /// profile: their boxes, read in the world's axes, mix the run round the
 /// major circle into every component; the walk slices the tube along its
 /// length (65,533 splits). Each cell's cover read along its carrier's
 /// axis (`clearance`'s `support_separation`) parts them at the first
 /// halvings. Below ε `1e-9` a tube a thousand ε round, turned, need not
-/// finish (at `1e-12` the torus's volume does not decide its
-/// orientation); a body that does not is stood down by name. There the
+/// finish: at `1e-12` the torus's volume does not decide its
+/// orientation, and that alone is stood down by name. There the
 /// turned rod refuses, pinned so a move is seen: at `f64` on a departure
 /// between a cap and its wall, at `Interval` on the pair budget between
 /// its walls
@@ -12445,7 +12446,13 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
             let turned = topo::transform_rigid(&body, &rigid).expect("the turn moves the body");
             let turned = match topo::finish(topo::Built::of(turned), tol()) {
                 Ok(turned) => turned.into_body(),
-                Err(e) if tol().eps() < 1e-9 => {
+                Err(e)
+                    if what == "the torus"
+                        && tol().eps() < 1e-9
+                        && e.as_slice().iter().all(|f| {
+                            matches!(f, topo::ValidationError::OrientationUndecided { .. })
+                        }) =>
+                {
                     test_utils::vacuity::stood_down(
                         &format!("{what} at {scalar}, ε {:e}", tol().eps()),
                         &format!("the turned tube does not finish: {e:?}"),

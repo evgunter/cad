@@ -26,7 +26,7 @@ axis or mirrored across a generic plane, reads at ε 1e-12:
 At the default ε every one of these is `Embedded` in 9 splits at both
 scalars. At f64 the two seam lines get the plane through them as
 stated (`crates/topo/src/injective.rs` `stated_parallel`); at
-`Interval` only the banded reading (`line_alike`, `Banded`, `near_zero`)
+`Interval` only the banded reading (`line_alike`, `Banded`, `side_on` read as a distance)
 offers one, so the likely cause is that reading at a band of `1e-12`:
 either the lifted directions do not meet (`line_alike`), or the second
 seam's distance from the plane through the first does not read zero at
