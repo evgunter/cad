@@ -1839,11 +1839,105 @@ fn restricted_jet(
     let hu = hull(Along::Slope, Along::Value)?;
     let hv = hull(Along::Value, Along::Slope)?;
     let huv = hull(Along::Slope, Along::Slope)?;
-    Some((
-        net::rational_slope(h, hu)?,
-        net::rational_slope(h, hv)?,
-        net::rational_mixed(h, hu, hv, huv)?,
-    ))
+    let (su, sv) = (net::rational_slope(h, hu)?, net::rational_slope(h, hv)?);
+    let (su, sv) = match quotient_slopes(win, c, eu, ev) {
+        Some((qu, qv)) => (meet_vec(su, qu), meet_vec(sv, qv)),
+        None => (su, sv),
+    };
+    Some((su, sv, net::rational_mixed(h, hu, hv, huv)?))
+}
+
+/// How many equal pieces [`quotient_slopes`] halves a meet into along
+/// each axis.
+const RECT_JET_PIECE_SPLITS: usize = 1;
+
+/// `S_u` and `S_v` over `win`'s piece restricted to `eu × ev`, each the
+/// hull of its coefficient ratios `a_k/b_k`: `S_d = N_d/W²` with both
+/// raised to one bidegree is a convex combination of them on each piece
+/// (`geom_core::spline::derivative`'s module docs, "The quotient
+/// bound"), so the hull encloses `S_d` there. `N_d` and `W²` are formed
+/// once over the knot cell, the derivative taken there, and restricted
+/// to the meet ([`geom_core::spline::CellFirstQuotients::cut_pieces`]).
+/// Unlike the quotient of separately hulled `B_d`, `B`, `w` and `w_d`,
+/// each ratio pairs a numerator coefficient with its own weight-power
+/// coefficient, so the width converges on `S_d`'s range as the meet
+/// shrinks.
+///
+/// `None` where the statement refuses (a degree past its ceiling), a
+/// span's knots are not points, or a ratio is not a certified finite
+/// enclosure over a certainly positive weight-power coefficient: the
+/// caller keeps its own enclosure there.
+fn quotient_slopes(
+    win: SurfaceWindow<'_, Interval>,
+    origin: Point3<f64>,
+    eu: (Interval, Interval),
+    ev: (Interval, Interval),
+) -> Option<(Vec3<Interval>, Vec3<Interval>)> {
+    use geom_core::spline::{AxisCut, CellAxis, CellBlock, cell_first_quotients};
+    let surface = win.surface();
+    let (span_u, span_v) = (win.span_u(), win.span_v());
+    let (mut points, mut weights) = (Vec::new(), Vec::new());
+    for i in 0..=span_u.degree() {
+        for j in 0..=span_v.degree() {
+            let k = win.row(i) + j;
+            let p = *surface.control.get(k)?;
+            points.push([p.x, p.y, p.z]);
+            weights.push(*surface.weights.values().get(k)?);
+        }
+    }
+    let whole = cell_first_quotients(
+        (
+            CellAxis::Span(span_u, surface.knots_u.values()),
+            CellAxis::Span(span_v, surface.knots_v.values()),
+        ),
+        CellBlock::Points {
+            points: &points,
+            weights: &weights,
+            origin: [origin.x, origin.y, origin.z].map(|x| Interval::from_bounds(x, x)),
+        },
+    )?;
+    // The part of the span the meet keeps, `None` when it keeps the
+    // whole span.
+    let cut = |knots: &Knots<Interval>, span: Span<'_>, (a, b): (Interval, Interval)| {
+        let values = knots.values();
+        let (s0, s1) = (values.get(span.index())?, values.get(span.index() + 1)?);
+        if s0.lo() != s0.hi() || s1.lo() != s1.hi() {
+            return None;
+        }
+        let (s0, s1, a, b) = (s0.lo(), s1.lo(), a.lo(), b.hi());
+        let kept: Option<AxisCut> = (a > s0 || b < s1).then_some(((s0, s1), (a, b)));
+        Some(kept)
+    };
+    let cuts = (
+        cut(&surface.knots_u, span_u, eu)?,
+        cut(&surface.knots_v, span_v, ev)?,
+    );
+    let splits = (RECT_JET_PIECE_SPLITS, RECT_JET_PIECE_SPLITS);
+    let (pu, pv) = whole.cut_pieces(cuts, (true, true), splits);
+    let hull_of = |pieces: Vec<geom_core::spline::QuotientPiece<Interval, 3>>| {
+        let mut ratios = Vec::new();
+        for q in &pieces {
+            if !certainly_positive(q.denom()) {
+                return None;
+            }
+            ratios.extend(q.ratio_vectors());
+        }
+        let [x, y, z] = ratios
+            .into_iter()
+            .reduce(|a, b| [0, 1, 2].map(|c| a[c].enclosure_hull(b[c])))?;
+        [x, y, z]
+            .iter()
+            .all(|c| c.is_certified() && c.lo().is_finite() && c.hi().is_finite())
+            .then(|| Vec3::new(x, y, z))
+    };
+    Some((hull_of(pu?)?, hull_of(pv?)?))
+}
+
+/// Two enclosures of one vector met coordinate by coordinate
+/// ([`Certification::meet`](geom_core::interval::certification::Certification::meet)).
+fn meet_vec(a: Vec3<Interval>, b: Vec3<Interval>) -> Vec3<Interval> {
+    use geom_core::interval::certification::Certification as _;
+    Vec3::new(a.x.meet(b.x), a.y.meet(b.y), a.z.meet(b.z))
 }
 
 /// The dehomogenized control points of `win`'s piece restricted to
