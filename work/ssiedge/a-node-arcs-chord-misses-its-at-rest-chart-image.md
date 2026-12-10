@@ -4,7 +4,7 @@ kind: issue
 title: A node arc's chord does not certify at rest, the fixed foot schedule's spans too coarse at the node for limb 3
 status: open
 opened: 2026-11-13
-priority: P1
+priority: P0
 cost: M
 ---
 
@@ -147,3 +147,15 @@ too.
 
 A chord of a carried node arc certifies at rest, its node end read
 about the edge's end vertex.
+
+## Claimed by SSIEDGE (2026-12-10)
+
+Moved from SECTARMS, with the two rows this decision also decides. It is
+P0: `a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`
+(P0) waits on it, and so does lily wall 8 at ε 1e-6 through
+`the-chart-tube-never-narrows-a-window-below-its-pcurve-span` (measured
+on `ssiedge/lily8-chart-tube`: the at-rest image's uniform spans are
+3.6× the march's near the wall's v=0 side; every image refinement tried
+clears the tube). SSIEDGE's two P1 rows on limb 2's image (`[ev]` PR
+8918) are the same function seen from the edge certificate. Built as
+`ssiedge/one-image-function`.
