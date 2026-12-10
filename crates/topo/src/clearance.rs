@@ -221,13 +221,15 @@ pub const CLEARANCE_SUPPORT_GAP: &str = "clearance_support_gap";
 /// support margins are two populations.
 pub const CLEARANCE_DEPTH_GAP: &str = "clearance_depth_gap";
 
-/// How deep ONE cell pair may be subdivided before the engine refuses
-/// the rest of its subtree rather than refining it further.
+/// **The walk's depth floor**: a split is refused once it would take
+/// one cell below `2^-40` of its window's area ([`Budgets::max_cell_depth`]),
+/// and the pair it would have split refuses the rest of its subtree.
 ///
 /// A recorded run dial (E6's "run config like K"), not a constant of
-/// nature. 40 halvings take a domain axis to `2^-40` of its window —
-/// twelve decimal digits, past the point where a carrier's own
-/// evaluation carries information at `f64`.
+/// nature. It is read per cell, not per pair: each cell may be halved
+/// forty times, on either axis, whatever its partner has taken. A cell
+/// `2^-40` of its window is twelve decimal digits of its area, past the
+/// point where a carrier's own evaluation carries information at `f64`.
 pub const DEFAULT_MAX_CELL_DEPTH: u32 = 40;
 
 /// **How deep a touching pair whose faces' outward normals read opposed
@@ -893,8 +895,8 @@ impl EngineRefusal {
                         pair(f)?;
                         write!(
                             f,
-                            " was split {max_cell_depth} times, the depth budget, and is still \
-                             undecided"
+                            " is still undecided with a cell at 2^-{max_cell_depth} of its \
+                             window's area, the depth budget"
                         )
                     }
                     CellBudget::Pairs { max_cell_pairs } => {
@@ -1141,8 +1143,8 @@ impl core::error::Error for MinSeparationRefusal {}
 /// Which bound stopped the subdivision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellBudget {
-    /// One cell pair had already been split
-    /// [`Budgets::max_cell_depth`] times.
+    /// One cell pair's split would have taken a cell past the depth
+    /// floor ([`Budgets::max_cell_depth`]).
     Depth {
         /// The bound.
         max_cell_depth: u32,
@@ -1364,7 +1366,12 @@ impl DischargeWidths {
 /// dials either.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budgets {
-    /// Per-pair subdivision depth ([`DEFAULT_MAX_CELL_DEPTH`]).
+    /// The depth floor, per cell ([`DEFAULT_MAX_CELL_DEPTH`]): a split
+    /// that would take one cell below `2^-max_cell_depth` of its
+    /// window's area is refused. `0` refuses every split, so a pair is
+    /// decided at its root or refused; `d` lets each cell of a pair be
+    /// halved `d` times, so a pair splits at most `2d` times in all
+    /// (`3d` for a cell paired with itself, whose split halves both).
     pub max_cell_depth: u32,
     /// Whole-query cell-pair budget, ENFORCED AT ADMISSION: a split that
     /// would commit the query past this number is refused instead of
@@ -2042,35 +2049,36 @@ struct Walk {
 impl Walk {
     /// **Split one cell pair into the `N` children `cut` yields, or
     /// refuse it** naming the bound that stopped it: the depth floor,
-    /// then the pair budget — enforced AT ADMISSION, exactly as the
-    /// driver's leaf budget is, so a split is refused unless the leaf
-    /// count it commits to still fits — then the `f64` grid, where `cut`
-    /// cannot bisect. A refusal is counted here; what it reports is the
-    /// question's. `N` is `cut`'s array length, so the count admission
-    /// prices is the count the split commits.
+    /// where `cut`'s cell would fall past it ([`below_floor`], at this
+    /// walk's [`Budgets::max_cell_depth`]), then the pair budget —
+    /// enforced AT ADMISSION, exactly as the driver's leaf budget is,
+    /// so a split is refused unless the leaf count it commits to still
+    /// fits — then the `f64` grid, where `cut` cannot bisect. A refusal
+    /// is counted here; what it reports is the question's. `N` is
+    /// `cut`'s array length, so the count admission prices is the count
+    /// the split commits.
     fn split<const N: usize>(
         &mut self,
         task: Task,
-        cut: impl FnOnce() -> Option<[CellPair; N]>,
+        cut: impl FnOnce(u32) -> Result<[CellPair; N], Uncut>,
     ) -> Result<(), CellBudget> {
         let r = &self.receipt;
         // What is already final, what this level has left to fold, and
         // what is queued for the next level.
         let committed = r.discharged + r.violated + r.refused + self.left + self.next.len();
-        let bound = if task.pair.depth >= self.budgets.max_cell_depth {
-            CellBudget::Depth {
+        let bound = match cut(self.budgets.max_cell_depth) {
+            Err(Uncut::Floor) => CellBudget::Depth {
                 max_cell_depth: self.budgets.max_cell_depth,
-            }
-        } else if committed + N > self.budgets.max_cell_pairs {
-            CellBudget::Pairs {
+            },
+            _ if committed + N > self.budgets.max_cell_pairs => CellBudget::Pairs {
                 max_cell_pairs: self.budgets.max_cell_pairs,
+            },
+            Ok(children) => {
+                self.next.extend(children.map(|pair| Task { pair, ..task }));
+                self.receipt.splits += N - 1;
+                return Ok(());
             }
-        } else if let Some(children) = cut() {
-            self.next.extend(children.map(|pair| Task { pair, ..task }));
-            self.receipt.splits += N - 1;
-            return Ok(());
-        } else {
-            CellBudget::Resolution
+            Err(Uncut::Grid) => CellBudget::Resolution,
         };
         self.receipt.refused += 1;
         Err(bound)
@@ -2592,10 +2600,12 @@ where
                             ..pair
                         };
                         let split = if itself {
-                            walk.split(task, || split_self(pair, x).map(|c| c.map(fresh)))
+                            walk.split(task, |floor| {
+                                split_self(pair, x, floor).map(|c| c.map(fresh))
+                            })
                         } else {
-                            walk.split(task, || {
-                                split_by(pair, x, y, Axes::Metric, refine)
+                            walk.split(task, |floor| {
+                                split_by(pair, x, y, Axes::Metric, refine, floor)
                                     .map(|(p, q)| [fresh(p), fresh(q)])
                             })
                         };
@@ -2693,8 +2703,9 @@ where
         // cost — the root of the subtree the distance test decides (a
         // candidate's root, or the first pair below a touching one),
         // where a contact, an overlap or a near pair shows up
-        // immediately, and the depth floor, where the alternative is a
-        // refusal.
+        // immediately, and the depth floor — a pair either of whose
+        // cells a halving would take past it — where the alternative is
+        // a refusal.
         //
         // It only ever ADDS answers, each confirmed by the verifier: a
         // probe that finds nothing changes no answer, so no `Holds` and
@@ -2709,7 +2720,10 @@ where
         // decides in part only is refused `BoxDependent` here rather than
         // split, because a split narrows the cells and never the box.
         // That is what keeps it an exhibit rather than a sample.
-        let probe_here = pair.fresh || pair.depth >= walk.budgets.max_cell_depth;
+        let at_floor = |c: Cell, w: &Window<'_, T>| {
+            below_floor(w, c.u, c.v, f64::from(walk.budgets.max_cell_depth) - 1.0)
+        };
+        let probe_here = pair.fresh || at_floor(pair.a, x) || at_floor(pair.b, y);
         let mut split = Open {
             below: false,
             above: false,
@@ -2781,8 +2795,8 @@ where
             open: split,
             ..task
         };
-        if let Err(stop) = walk.split(task, || {
-            split_by(pair, x, y, axes, None).map(|(lo, hi)| [lo, hi])
+        if let Err(stop) = walk.split(task, |floor| {
+            split_by(pair, x, y, axes, None, floor).map(|(lo, hi)| [lo, hi])
         }) {
             let refusal = EngineRefusal::Budget {
                 stop,
@@ -3627,7 +3641,7 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
         // pair budget, or on the `f64` grid — is REFUSED: it was
         // examined, and its own `separation_lo` floors the bracket.
         if walk
-            .split(task, || split(pair, x, y).map(|(lo, hi)| [lo, hi]))
+            .split(task, |floor| split(pair, x, y, floor).map(|(lo, hi)| [lo, hi]))
             .is_err()
         {
             self.floor = self.floor.min(sep.lo());
@@ -5542,14 +5556,17 @@ fn support_separation(
 /// radians on a quadric), and it is the driver's own split currency
 /// applied one level down.
 ///
-/// `None` when the chosen axis cannot be bisected — its midpoint lands
-/// on an endpoint, so the `f64` grid itself is the bound.
+/// [`Uncut::Floor`] when a half would fall past the depth floor
+/// `floor` ([`below_floor`]), and [`Uncut::Grid`] when the chosen axis
+/// cannot be bisected — its midpoint lands on an endpoint, so the `f64`
+/// grid itself is the bound.
 fn split<T: Real>(
     pair: CellPair,
     x: &Window<'_, T>,
     y: &Window<'_, T>,
-) -> Option<(CellPair, CellPair)> {
-    split_by(pair, x, y, Axes::Relative, None)
+    floor: u32,
+) -> Result<(CellPair, CellPair), Uncut> {
+    split_by(pair, x, y, Axes::Relative, None, floor)
 }
 
 /// How a split chooses the axis it halves.
@@ -5723,14 +5740,16 @@ fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
 /// where it names one; else the cell with the larger enclosure, on the
 /// axis `axes` chooses. A named axis that does not bisect its cell goes
 /// to that fallback: the leaned cell is not tried on its own default
-/// axis first.
+/// axis first. A halving that would take its cell past the depth floor
+/// `floor` is refused, not moved to the other cell ([`halves`]).
 fn split_by<T: Real>(
     pair: CellPair,
     x: &Window<'_, T>,
     y: &Window<'_, T>,
     axes: Axes,
     refine: Option<Refine>,
-) -> Option<(CellPair, CellPair)> {
+    floor: u32,
+) -> Result<(CellPair, CellPair), Uncut> {
     let da = diameter(&cell_box(&pair.a.enc));
     let db = diameter(&cell_box(&pair.b.enc));
     // `total_cmp` so the choice stays total on a poison diameter;
@@ -5753,19 +5772,14 @@ fn split_by<T: Real>(
                 Axis::U
             }
         });
-        let (lo, hi) = cell.along(axis);
-        let mid = match axes {
+        let at = match axes {
             Axes::Metric => cut_at(cell, root, axis),
-            Axes::Relative => geom::mid_param(lo, hi),
+            Axes::Relative => {
+                let (lo, hi) = cell.along(axis);
+                geom::mid_param(lo, hi)
+            }
         };
-        if !(lo < mid && mid < hi) {
-            return None;
-        }
-        let on = |u, v| Cell::on(root, u, v);
-        let (first, second) = match axis {
-            Axis::V => (on(cell.u, (lo, mid)), on(cell.u, (mid, hi))),
-            Axis::U => (on((lo, mid), cell.v), on((mid, hi), cell.v)),
-        };
+        let [first, second] = halves(cell, root, axis, at, floor)?;
         let depth = pair.depth + 1;
         let of = |c: Cell| CellPair {
             a: if split_b { pair.a } else { c },
@@ -5773,32 +5787,34 @@ fn split_by<T: Real>(
             depth,
             fresh: false,
         };
-        Some((of(first), of(second)))
+        Ok((of(first), of(second)))
     };
     match leaned {
-        Some(r) => halve(r.side == Which::Second, r.axis).or_else(|| halve(larger_b, None)),
+        Some(r) => match halve(r.side == Which::Second, r.axis) {
+            Err(Uncut::Grid) => halve(larger_b, None),
+            made => made,
+        },
         None => halve(larger_b, None),
     }
 }
 
 /// **A cell paired with itself, split**: the cell halved on the axis the
 /// touching rule takes ([`Axes::Metric`]), and the three pairs of its
-/// halves — each against itself and the two against each other. `None`
-/// where the axis cannot be bisected.
-fn split_self<T: Real>(pair: CellPair, w: &Window<'_, T>) -> Option<[CellPair; 3]> {
+/// halves — each against itself and the two against each other. Refused
+/// as [`halves`] refuses.
+fn split_self<T: Real>(
+    pair: CellPair,
+    w: &Window<'_, T>,
+    floor: u32,
+) -> Result<[CellPair; 3], Uncut> {
     let cell = pair.a;
-    let axis_v = split_axis(cell, w, Axes::Metric);
-    let (lo, hi) = if axis_v { cell.v } else { cell.u };
-    let mid = geom::mid_param(lo, hi);
-    if !(lo < mid && mid < hi) {
-        return None;
-    }
-    let on = |u, v| Cell::on(w, u, v);
-    let (p, q) = if axis_v {
-        (on(cell.u, (lo, mid)), on(cell.u, (mid, hi)))
+    let axis = if split_axis(cell, w, Axes::Metric) {
+        Axis::V
     } else {
-        (on((lo, mid), cell.v), on((mid, hi), cell.v))
+        Axis::U
     };
+    let (lo, hi) = cell.along(axis);
+    let [p, q] = halves(cell, w, axis, geom::mid_param(lo, hi), floor)?;
     let depth = pair.depth + 1;
     let of = |a, b| CellPair {
         a,
@@ -5806,7 +5822,62 @@ fn split_self<T: Real>(pair: CellPair, w: &Window<'_, T>) -> Option<[CellPair; 3
         depth,
         fresh: false,
     };
-    Some([of(p, p), of(p, q), of(q, q)])
+    Ok([of(p, p), of(p, q), of(q, q)])
+}
+
+/// Why a split made no children.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Uncut {
+    /// A half would fall past the depth floor ([`below_floor`]).
+    Floor,
+    /// The cut does not land strictly inside the cell: the `f64` grid
+    /// is the bound.
+    Grid,
+}
+
+/// **`cell` of `root` cut on `axis` at `at`**: its two halves, or why
+/// there are none — `at` not strictly inside the cell, or a half past
+/// the depth floor `floor` ([`below_floor`]). Every split of the walk
+/// cuts its cell here.
+fn halves<T: Real>(
+    cell: Cell,
+    root: &Window<'_, T>,
+    axis: Axis,
+    at: f64,
+    floor: u32,
+) -> Result<[Cell; 2], Uncut> {
+    let (lo, hi) = cell.along(axis);
+    if !(lo < at && at < hi) {
+        return Err(Uncut::Grid);
+    }
+    let ranges = match axis {
+        Axis::V => [(cell.u, (lo, at)), (cell.u, (at, hi))],
+        Axis::U => [((lo, at), cell.v), ((at, hi), cell.v)],
+    };
+    if ranges
+        .iter()
+        .any(|&(u, v)| below_floor(root, u, v, f64::from(floor)))
+    {
+        return Err(Uncut::Floor);
+    }
+    Ok(ranges.map(|(u, v)| Cell::on(root, u, v)))
+}
+
+/// **Whether a cell `u × v` of `root` is past the depth floor**: its
+/// area against `root`'s, read to the nearest halving, under
+/// `2^-halvings` ([`Budgets::max_cell_depth`]).
+///
+/// Area, so the floor is one cell's and counts its halvings on both
+/// axes together; the cell's own, so one cell's halvings do not spend
+/// its partner's. Read to the nearest halving (under `2^-halvings·√½`),
+/// so a cell halved `halvings` times stands at the floor and not past it
+/// whatever the rounding of its bounds on a window that is not dyadic.
+/// An axis `root` spans no width of counts whole: no cut narrows it.
+fn below_floor<T: Real>(root: &Window<'_, T>, u: (f64, f64), v: (f64, f64), halvings: f64) -> bool {
+    let share = |(lo, hi): (f64, f64), (rlo, rhi): (f64, f64)| {
+        if rhi > rlo { (hi - lo) / (rhi - rlo) } else { 1.0 }
+    };
+    share(u, root.u) * share(v, root.v) < (-halvings - 0.5).exp2()
 }
 
 // ------------------------------------------------------ the lane door
