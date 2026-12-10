@@ -67,3 +67,17 @@ The bracket has closed, so the P0 `no-first-order-separator-parts-a-tangent-seam
 ## 2026-12-10: the census's clearance half dispatched
 
 The P1 `main-red-endpoint-census-reads-clearance-at-67-and-injective-at-344` goes to an Opus lane on `embedsmooth/census-clearance`. EMBEDCORNER has fixed the `injective.rs` half. The `clearance.rs` half is still red on main at the 65 pin, and EMBEDWALK has no branch on its twin row. Our PR 8821 and PR 8831 both touched `clearance.rs` since the last pin, so the lane takes it. The lane attributes each read by swapping at each merge, argues it at its site, and re-pins. It stops if any read is unsound. It leaves a note on EMBEDWALK's log instead of closing their row. Review tier: single Opus, unless a read is a new soundness argument.
+
+## 2026-12-10: the census's clearance half closes (8854)
+
+PR 8854 re-pins `clearance.rs` at (67, 20). The diff touches only the census and the tracker. The lane traced each change in the count to its merge:
+
+| merge | change | cause |
+|---|---:|---|
+| 8722 | +2 | `direction`'s `lo`/`hi` |
+| 8821 | −6 | `corner_or_map` removed |
+| 8831 | 0 | its new reads are in a test module |
+
+8821 subtracted its 6 from the old pin of 71 and wrote 65, without counting 8722's 2.
+
+I reviewed it myself (single tier, for a count re-pin). The two reads choose `split_axis`'s halving axis at f64. Both halves cover the cell on either axis, and a non-finite read counts as no turn. Each is a selection that decides no verdict, and `turn_of`'s doc says so at the site. CI was clean, including the census row. Merged. The row closed on the branch, and the note on EMBEDWALK's log says their twin row can close.
