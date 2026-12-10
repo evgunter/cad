@@ -4482,8 +4482,9 @@ mod tests {
             vec![1.0; 4],
         )
         .unwrap();
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
         let image = NurbsCurve2::new(
-            KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+            knots.clone(),
             vec![
                 Point2::new(0.2, 0.5),
                 Point2::new(0.5, -0.5000002),
@@ -4495,13 +4496,9 @@ mod tests {
         let band = Band::new(1.0e-10, 1.0e-8).unwrap();
         let mut at = super::Refused::default();
         let err = chart_domain_limb::<f64>(
-            (
-                image.knots_f64_interim(),
-                image.weights_f64_interim(),
-                &image.certified_coords(),
-            ),
+            (&knots, &[1.0; 3], &image.certified_coords()),
             (0.0, 1.0),
-            (chart.knots_u_f64_interim(), chart.knots_v_f64_interim()),
+            (&linear(), &linear()),
             &chart,
             &CHART_HULL,
             band,
