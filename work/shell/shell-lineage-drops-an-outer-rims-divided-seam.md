@@ -31,9 +31,12 @@ row lists as new. With rows `[(S, S), (T, S)]`, `S` is listed as new
 `S`'s fate: the outer rim's divided seam is left to whatever `lineage`
 says of a cell it never touched, not `opened([S, T], corners)`. The void
 rim is read wrong the other way. Its divided edge is the cavity twin
-`W`, so its rows are `[(S, W), (T, W)]` with no self row: `roots` finds
-`W`, and `Descent::of(W, …)` holds `W` itself, so `W`'s fate is
-`opened([W, S, T], corners)`, the twin listed among its own pieces.
+`W`, recorded against the operand seam `S` it twins
+(`band_between_boundaries`' `source_seam`), so its rows are
+`[(W, S), (T, S)]` with no self row: `roots` finds `S`, and
+`Descent::of(S, …)` holds `S` itself, so `S`'s fate is
+`opened([S, W, T], corners)`, the dead operand seam listed among its
+own pieces.
 
 What is owed: a row that builds an outer seamed rim and asserts the
 divided seam's fate (red today if the suspicion holds), then the

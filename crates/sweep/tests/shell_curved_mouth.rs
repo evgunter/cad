@@ -725,19 +725,58 @@ fn assert_seam_divided(what: &str, shelled: &topo::Shelled<f64>) {
     assert_eq!(want.len(), 2, "{what}: one seam piece per band");
     match shelled.lineage().fate(topo::Cell::Edge(seam)) {
         topo::Fate::Divided(division) => {
-            // A void's seam dies with its face, so its division also
-            // names the rims; its EDGE pieces are the seam's own.
-            let mut got: Vec<topo::Cell> = division
-                .pieces
-                .iter()
-                .copied()
-                .filter(|c| matches!(c, topo::Cell::Edge(_)))
-                .collect();
-            got.sort();
-            assert_eq!(
-                got, want,
-                "{what}: the seam {seam:?} divides into its pieces"
-            );
+            let edges = |cells: &[topo::Cell]| -> Vec<topo::Cell> {
+                let mut edges: Vec<topo::Cell> = cells
+                    .iter()
+                    .copied()
+                    .filter(|c| matches!(c, topo::Cell::Edge(_)))
+                    .collect();
+                edges.sort();
+                edges
+            };
+            match rim.side {
+                // The outer seam keeps its key: its division is its two
+                // pieces and the ring corners they end on, nothing else.
+                topo::RimShell::Outer => {
+                    let mut got = division.pieces.clone();
+                    got.sort();
+                    assert_eq!(
+                        got, want,
+                        "{what}: the seam {seam:?} divides into its pieces"
+                    );
+                    assert!(
+                        !division.minted.is_empty(),
+                        "{what}: the pieces end on ring corners the division mints"
+                    );
+                    for corner in &division.minted {
+                        let topo::Cell::Vertex(v) = *corner else {
+                            panic!("{what}: a minted cell {corner:?} is no corner");
+                        };
+                        assert!(
+                            want.iter().any(|piece| {
+                                let topo::Cell::Edge(e) = *piece else {
+                                    return false;
+                                };
+                                shelled
+                                    .body
+                                    .edge_vertices(e)
+                                    .is_some_and(|(a, b)| a == v || b == v)
+                            }),
+                            "{what}: the minted corner {v:?} ends a piece"
+                        );
+                    }
+                }
+                // A void's operand seam dies with its face, so its
+                // division also names the rims; its EDGE pieces are the
+                // twin's two.
+                topo::RimShell::Void => {
+                    assert_eq!(
+                        edges(&division.pieces),
+                        want,
+                        "{what}: the seam {seam:?} divides into its pieces"
+                    );
+                }
+            }
         }
         other => panic!("{what}: the seam {seam:?} is stated divided, got {other:?}"),
     }
