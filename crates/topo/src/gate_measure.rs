@@ -11,6 +11,20 @@ use crate::clearance::{Embedding, EmbeddingReport, EngineRefusal as R, SharedCel
 use crate::{Body, FaceKey};
 use std::io::Write as _;
 
+thread_local! {
+    static TIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The solid's point keys held by more than one of its vertices: ties
+/// the gate branch reads as shared and main's question does not.
+pub fn set_ties(n: usize) {
+    TIES.with(|t| t.set(n));
+}
+
+fn ties() -> usize {
+    TIES.with(std::cell::Cell::get)
+}
+
 pub fn on() -> bool {
     std::env::var_os("CAD_GATE_LOG").is_some()
 }
@@ -50,11 +64,12 @@ fn kind<T: geom_core::Real>(body: &Body<T>, f: FaceKey) -> String {
 
 pub fn start<T>(faces: usize) {
     write(&format!(
-        "START\t{}\t{}\t{}\t{}\n",
+        "START\t{}\t{}\t{}\t{}\t{}\n",
         bin(),
         test_name(),
         std::any::type_name::<T>(),
-        faces
+        faces,
+        ties()
     ));
 }
 
@@ -96,7 +111,7 @@ pub fn log<T: geom_core::Real>(body: &Body<T>, faces: usize, r: &EmbeddingReport
     let kinds: Vec<String> = named.iter().map(|&f| kind(body, f)).collect();
     let names: Vec<String> = named.iter().map(|f| format!("{f:?}")).collect();
     write(&format!(
-        "GATE\t{}\t{}\t{}\t{}\t{:.3}\t{}\t{}\t{}\n",
+        "GATE\t{}\t{}\t{}\t{}\t{:.3}\t{}\t{}\t{}\t{}\n",
         bin(),
         test_name(),
         std::any::type_name::<T>(),
@@ -105,5 +120,6 @@ pub fn log<T: geom_core::Real>(body: &Body<T>, faces: usize, r: &EmbeddingReport
         verdict.replace(['\t', '\n'], " "),
         names.join("/"),
         kinds.join("/"),
+        ties(),
     ));
 }
