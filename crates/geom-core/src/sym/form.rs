@@ -905,6 +905,10 @@ impl Form {
         if self.is_zero() || other.is_zero() {
             return Some(Self::zero());
         }
+        let rooted = |f: &Self| f.keys.iter().any(|(_, k, _)| root_key(k, cx).is_some());
+        if !rooted(self) && !rooted(other) {
+            return self.mul_crossed(other, cx);
+        }
         let mut keys = self.keys.clone();
         add_keys(&mut keys, &other.keys, 1);
         let num = self.num.mul(&other.num, cx.budget)?;
@@ -920,6 +924,38 @@ impl Form {
         reduced
             .filter(|f| within(cx.budget, f))
             .or_else(|| settle(num, keys, Cx { roots: None, ..cx }))
+    }
+
+    /// **The product of two forms in lowest terms with no root key
+    /// below either line**, cancelled across (Henrici): a key of one
+    /// operand is coprime to that operand's own numerator, so it can
+    /// share a factor only with the other's — two smaller gcds than the
+    /// product's against every key, and the same quotient. A product
+    /// the root relations then change is settled whole again, its new
+    /// numerator against every key; one they leave alone is in lowest
+    /// terms as built.
+    fn mul_crossed(&self, other: &Self, cx: Cx) -> Option<Self> {
+        let (an, bk) = settle_parts(self.num.clone(), other.keys.clone(), cx)?;
+        let (bn, ak) = settle_parts(other.num.clone(), self.keys.clone(), cx)?;
+        let mut keys = ak;
+        add_keys(&mut keys, &bk, 1);
+        let num = an.mul(&bn, cx.budget)?;
+        let squared = cx.roots.is_some()
+            && num
+                .monos()
+                .flat_map(|m| m.iter())
+                .any(|&(id, e)| e >= 2 && cx.is_root(id));
+        if !squared {
+            return Self::held(num, keys, cx.budget);
+        }
+        let reduced = reduce_roots(num.clone(), cx).and_then(|(up, more)| {
+            let mut all = keys.clone();
+            add_keys(&mut all, &more, 1);
+            settle(up, all, cx)
+        });
+        reduced
+            .filter(|f| within(cx.budget, f))
+            .or_else(|| Self::held(num, keys, cx.budget))
     }
 
     /// The form with every `sqrt`/`abs` square the context knows
@@ -1043,10 +1079,17 @@ fn settle_root(num: Poly, s: &Key, e: u32, x: &Form, cx: Cx) -> Option<(Poly, u3
 /// **Lowest terms**: every key tried against the numerator — exact
 /// division first, then the gcd, which splits a key that shares a
 /// proper factor — and the form assembled. `0/D` is `0`.
-fn settle(mut num: Poly, keys: Keys, cx: Cx) -> Option<Form> {
+fn settle(num: Poly, keys: Keys, cx: Cx) -> Option<Form> {
     if num.is_zero() {
         return Some(Form::zero());
     }
+    let (num, out) = settle_parts(num, keys, cx)?;
+    Form::held(num, out, cx.budget)
+}
+
+/// [`settle`]'s work: the numerator divided down and the keys left,
+/// before the denominator is expanded.
+fn settle_parts(mut num: Poly, keys: Keys, cx: Cx) -> Option<(Poly, Keys)> {
     let mut out = Keys::new();
     let mut todo: Vec<(Key, u32)> = keys.into_iter().map(|(_, k, e)| (k, e)).collect();
     // The numerator's indeterminates, a superset of them as it is
@@ -1121,9 +1164,9 @@ fn settle(mut num: Poly, keys: Keys, cx: Cx) -> Option<Form> {
         .iter()
         .any(|(_, k, e)| *e >= 2 && root_key(k, cx).is_some())
     {
-        return settle(num, out, cx);
+        return settle_parts(num, out, cx);
     }
-    Form::held(num, out, cx.budget)
+    Some((num, out))
 }
 
 /// The indeterminates `p` carries, sorted and distinct.
