@@ -195,3 +195,143 @@ section corner,
 `work/embedchart/curved-presentation-reads-plane-and-cylinder-images-only.md`).
 Not traced past the exit: D's `Local` site, and which pair each E ask's
 budget ran out on.
+
+## A linear separator's rate read in its centred form (2026-12-09, embedcone/apex-planes)
+
+**Cause, B and B′.** The pair where a plane holds both rulings through
+the apex reached the carrier arm with its classes as needed (both
+creases convex, `two && creased`). It failed in `sign_on`. The cone's
+cell at the apex is presented `Side(YHi, apex)`, and its departure sine
+`∇ψ·Φ_v / (|∇ψ||Φ_v|)` was read over the image's box by `Psi::rate`.
+For a plane through the apex `n·Φ_v` is `n·D(u)`, the ruling direction's
+axial part less its radial part. Near a graze that difference is small,
+and a box reads the components apart. B′ in `r1_a_cone_on_a_cylinder`
+(cone `5v7`, cell `u ∈ (4.1233, 4.1295)`) read `[−0.0022, 0.0003]`
+where the true sine is about `+1e-3`. A cell short of the apex
+(`Zero::None`, the 45° cone's B) failed the same way through
+`centred`'s two rates.
+
+**Fix.** It is in `topo::injective`, at the layer where the failure
+starts. `rate_on` reads `ψ`'s rate along a chart axis. For a linear `ψ`
+it meets the box reading with the mean-value form of `n·Φ_w` about the
+rectangle's middle, which uses `Φ_ww` and `Φ_wx` over the rectangle.
+`sign_on`'s `departs` and `centred` both read through it. No new arm and
+no new `Zero` were added.
+
+**What moved.** Measured with the print-only gate (`TMP_GATE`) on main
+`f6bb13e5d5` with the fix (hosted `probe.yml` `48290818351`, sweep, and
+`48290836899`, mesh). The same tree with `rate_on`'s centred form off was
+run as `48464566209`. Columns: asks, refused with the fix, refused with
+it off.
+
+| test | asks | fix | off | 2026-12-08 |
+|---|---|---|---|---|
+| `a_plane_through_a_45_degree_cones_apex_cuts_its_closed_forms` | 117 | **0** | 2 | 2 |
+| `a_plane_through_a_30_degree_cones_apex_cuts_its_closed_forms` | 117 | 2 | 4 | 4 |
+| `r1_a_cone_on_a_cylinder` | 413 | 1 (`Depth`) | 8 | 10 |
+| `r1_apex_down` | 834 | 4 (`Pairs`, S) | 20 | 20 |
+| `r1_other_half_angles` | 1,640 | 22 | 32 | 32 |
+| `r1_partial_windows` | 3,259 | 66 | 98 | 109 |
+| `r1_a_wedge_over_a_half_turn_splits_through_its_apex_without_panicking` | 7 | 1 | 2 | 2 |
+| `a_small_box_whose_side_holds_the_wrap_seam_builds_every_op` | 13 | 0 | 0 | 4 |
+| `an_edge_along_the_axis_holds_a_quarter_of_the_cones_top` | 189 | 16 | 16 | 29 |
+| `an_edge_across_the_apex_holds_half_the_cones_top` | 189 | 16 | 16 | 16 |
+| `an_80_degree_cones_top_against_a_box_clear_of_its_rim_builds` | 63 | 6 | 6 | 6 |
+| `r2_partial_cones` | 605 | 3 | 3 | 7 |
+| `r2_partial_over_a_half_turn_never_panics` | 426 | 4 | 4 | 7 |
+| `reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause` | 108 | 15 | not run | 15 |
+| `split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes` | 17 | 3 | not run | 3 |
+
+The fix moves one test whole, the 45° cone, and thins six. Main moved
+the small box, half of the edge along the axis (C is gone from it) and
+half of each `r2` between the two measurements. That movement is
+main's, not this unit's.
+
+`a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge` now panics
+before its asks. Its `replace_face_offset` call refuses `Escalated {
+offset_moved_edge_in_region }`. It fails the same way on main
+`f6bb13e5d5` (run `48462755975`), so the cause is main's
+(`work/shell/a-cap-moved-off-a-frustum-wedge-apex-escalates-at-the-moved-edges-region-read.md`).
+
+**What still refuses, A and B at f64.** A cone cell beside the shared
+ruling, presented by that side, is still `0.049` wide across it at the
+walk's depth 40. Its centred sine straddles by `n·Φ_uu` over that width:
+in `a_plane_through_a_30_degree…`, cone `1v3` against plane `7v3`, the
+sine is `[−0.053, 0.004]`. The walk spent its depth halving the cell
+along the ruling (`v` is `3e-4` wide). That is shape A's exit after the
+fix, and the remaining B pairs end the same way. It is the walk's split
+axis (`clearance.rs`), not a reading: no enclosure of a rate across
+`0.05` of azimuth resolves a sine of `1e-3`. The sliver a thousandth
+past a graze refuses at the same exit (pinned below).
+
+**S (not fixed; a fork).** The walk ends at `zero_of`'s last arm: a
+sliver whose two rulings are both zeros on one axis (`XLo` and `XHi`).
+One more halving across `u` would part them, but the walk halves `v`.
+Three answers are viable:
+- (a) A new `Zero` reading of two opposite zero sides at second order.
+  Under a linear `ψ`, if `h''` is strictly one sign along the axis, then
+  `h` takes the other sign inside, and each side departs at a rate of at
+  least `min|h''|·Δ/2`.
+- (b) The walk halves a cell across the axis that holds both zeros
+  (EMBEDWALK, `clearance.rs`).
+- (c) A larger budget.
+
+Each of these is a design choice, so none is taken here.
+
+**D, traced.** Every `Local` in the three D tests (38 of 38, hosted run
+`48463728413`, each of `present_chart`'s exits labelled) is the
+`sides_are_the_faces` exit. That is the check that each clip's side is
+the edges' own, run on past its corners, with every corner convex. The
+cell is the cone's beside its wrap seam, `u ∈ (0, 7.7e-4)`,
+`v ≈ −2.59`, against a plane presented at a vertex as `Point(XLo, YLo)`
+and along the edge as `Side(YLo)`. Examples:
+`an_80_degree_cones_top_against_a_box_clear_of_its_rim_builds`, cone
+`4v5` against plane `10v1` across edge `7v1`; cone `6v3` against plane
+`7v1` across edge `20v1`.
+
+**E, traced.** The pairs each budget ran out on:
+- `r2_partial_cones` and `r2_partial_over_a_half_turn_never_panics`:
+  `Depth` on two planes that share no cell, `10v1`/`12v1` (5 asks) and
+  `13v3`/`14v1` (2).
+- `r1_partial_windows`: `Depth` on `10v1`/`12v1`, `12v1`/`13v3` and
+  `12v3`/`14v1`. The rest of its `Depth` refusals are shape A's
+  departure exit above, at the walk's depth: cone `6v3`/plane `9v3`,
+  cone `7v1`/plane `9v3`, `5v1`/`9v1`, `5v1`/`9v3`, `3v1`/`8v1`.
+- `r1_other_half_angles`: `Depth` on `2v1`/`5v1` and `Pairs` on
+  `2v1`/`6v3`.
+- `r1_apex_down`: `Pairs` on `3v1`/`4v7` and `3v1`/`5v1`, which is S's
+  cone `3v1`.
+- `r1_a_cone_on_a_cylinder`: `Depth` on `5v7`/`8v3`.
+
+**Pinned**
+(`crates/sweep/tests/self_intersection_proves_injectivity.rs`):
+- `a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_both_rulings`.
+  Two cones, the unit 45° one and `r 0.7, h 0.9`. Each is cut `2e-3` and
+  `0.05` past the graze at `ψ = 0.7`, and both sides are kept. Each is
+  asked in every `SplitPose`: as built, turned, out, and mirrored with
+  rows completed. Every one is `Embedded` at f64. With the centred form
+  off, the `2e-3` sliver refuses turned and mirrored. At `Interval`
+  every cut refuses in the split before a body is built
+  (`work/embedcone/an-interval-cut-through-a-cones-apex-refuses-its-sector-window.md`),
+  and the pin holds that refusal.
+- `two_slivers_cut_through_a_cones_apex_through_one_another_cross`.
+  That sliver and a copy of it turned `0.3` about the grazed ruling,
+  asserted `Crosses`.
+
+The tilt sweep behind the choice of `2e-3` was run in hosted runs
+`48464333905` (fix) and `48464566209` (off). Three cones, `δ` from
+`1e-3` to `2e-2`, `ψ` 0.7 and 2.9, four poses. With the fix, everything
+from `δ = 4e-3` up is `Embedded`, and so it is with the centred form
+off. `2e-3` rests on the fix. `1e-3` still refuses at the depth exit
+above, except mirrored at `ψ = 0.7`.
+
+**Not covered by the program's poses: non-dyadic.** The off-grid cone
+(`0.7`, `0.9`) stands in for the non-dyadic pose.
+
+**Sites that still read a rate over the box**, the same class and not
+changed here:
+- `crates/topo/src/injective.rs`: the tied side's `departing` in the
+  function holding `let f = p.leaving(s)` (around line 2162).
+- The plane's own side departure (around line 16725).
+- The `Zero::Corner` sine `n.dot(fxy)` (around line 15361).
+- `curving` (line 1591).
