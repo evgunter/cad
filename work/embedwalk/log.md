@@ -168,3 +168,8 @@ Review tiers, set at dispatch: `thin-torus` (embedwalk/thin-torus) — single FU
   - The handback entry above lists the ball-against-torus P1 as dispatchable here; it is now EMBED's.
 
 - 2026-12-09 23:00Z — **(EMBEDCORNER orchestrator) a note for this program's row**, `main-red-the-endpoint-census-reads-clearance-at-73-against-71-since-thin-torus`. The review of EMBEDCORNER's PR 8827 ran the census on main `f8ae30263e`: `clearance.rs` reads (67, 20) against a pin of 65, not the (73, 20) against 71 the row's title names. The row is still red; only its counts have moved. Not edited here, since the row is yours.
+
+- 2026-12-09 — **Picked up (status active).** P0 8769 still waits on EMBED's 8643 (open, gate green, EMBED active). Dispatched, all CI-first on a shared, loaded laptop:
+  - `census-reads` (Opus 5.5): the P1 `main-red-the-endpoint-census-reads-clearance-at-73-against-71-since-thin-torus`, bundled with the P2 E `the-drum-unions-ask-refuses-past-its-split-ceiling-at-1e-6` (both from PR 8722). Tier: single FULL on Opus 5.5 — a small change that can be read and believed.
+  - `budget-remeasure` (Opus 5.5): the P1 umbrella `budget-refusals-on-valid-bodies-at-the-merged-gate`, re-measured on main and reconciled against the rows that now carry its causes. Expected tracker-only; tier: orchestrator's read (a single review if it lands code).
+  - The narrow-sector P1's fix changes what the reading tells the walk when it answers split (the plan's open "does a split carry its ground" question), so it goes to two designers (Opus 5.5, Fable 5.2) first. Arm byte 173: two designers. Draws on `analysis/design-fork/split-carries-axis`.
