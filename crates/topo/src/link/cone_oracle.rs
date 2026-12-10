@@ -1428,3 +1428,1090 @@ fn beside_a_bisector_plane_a_finite_derivative_is_a_units() {
         t.notes.join("\n")
     );
 }
+static R2_FORFEIT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+// ---- R2 review probes (review/atrest-linktie-R2): each row panics with
+// its tallies, so a run's log carries them. ----
+
+type R2Links = (Link<f64>, Link<Dual<f64>>, Link<Interval>);
+
+fn r2_links(c: &Cone) -> R2Links {
+    (c.link(), c.link(), c.link())
+}
+
+fn r2_pinned() -> Band {
+    Band::linear_at(geom_core::Tol::witness(), 1e-9).expect("a band")
+}
+
+fn r2_gp<T: Decide>(v: V) -> Point3<T> {
+    Point3::new(T::from_f64(v.x), T::from_f64(v.y), T::from_f64(v.z))
+}
+
+fn r2_dp(q: V, d: V) -> Point3<Dual<f64>> {
+    Point3::new(
+        Dual::new(q.x, d.x),
+        Dual::new(q.y, d.y),
+        Dual::new(q.z, d.z),
+    )
+}
+
+fn r2_mix(h: &mut u64, bits: u64) {
+    *h = (h.rotate_left(5) ^ bits).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+}
+
+/// (hash, refusals at f64 / Dual / Interval, n, Dual value bits off f64's)
+type R2Sum = (u64, [usize; 3], usize, usize);
+
+fn r2_read(g: &mut R2Sum, l: &R2Links, q: (V, V), d: (V, V), b: Band) {
+    g.2 += 1;
+    let f = l.0.lowest_on((pt(q.0), pt(q.1)), b);
+    match &f {
+        Ok(v) => r2_mix(&mut g.0, v.to_bits()),
+        Err(_) => {
+            g.1[0] += 1;
+            r2_mix(&mut g.0, 1);
+        }
+    }
+    match l.1.lowest_on((r2_dp(q.0, d.0), r2_dp(q.1, d.1)), b) {
+        Ok(v) => {
+            r2_mix(&mut g.0, v.value.to_bits());
+            if let Ok(f) = &f {
+                if f.to_bits() != v.value.to_bits() {
+                    g.3 += 1;
+                }
+            }
+        }
+        Err(_) => {
+            g.1[1] += 1;
+            r2_mix(&mut g.0, 2);
+        }
+    }
+    match l
+        .2
+        .lowest_on((r2_gp::<Interval>(q.0), r2_gp::<Interval>(q.1)), b)
+    {
+        Ok(v) => {
+            r2_mix(&mut g.0, v.lo().to_bits());
+            r2_mix(&mut g.0, v.hi().to_bits());
+        }
+        Err(_) => {
+            g.1[2] += 1;
+            r2_mix(&mut g.0, 3);
+        }
+    }
+}
+
+/// The ridge fixtures: a cone, two of its faces' outward normals whose
+/// edge runs along `y`, and the `y` the tie point is laid at.
+fn r2_ridges() -> Vec<(Cone, V, V, f64)> {
+    let mut out = vec![(corner(1.0), x(), z(), -0.7)];
+    for th in [90.0f64, 4.0, 150.0] {
+        let t = th.to_radians();
+        let (c, s) = ((t / 2.0).cos(), (t / 2.0).sin());
+        out.push((knife(t), Vec3::new(s, 0.0, c), Vec3::new(s, 0.0, -c), 0.3));
+    }
+    out
+}
+
+/// A segment through the tie of the faces `n1`, `n2` at depth `d`, the
+/// first's distance falling by `3a` along it and the second's rising by
+/// `a`, running `0.4` along the edge.
+fn r2_kink_segment(n1: V, n2: V, yl: f64, d: f64, a: f64) -> (V, V) {
+    let c12 = n1.dot(n2);
+    let p = (n1 + n2) * (-d / (1.0 + c12)) + y() * yl;
+    let den = 1.0 - c12 * c12;
+    let w = n1 * ((3.0 * a + a * c12) / den) + n2 * ((-a - 3.0 * a * c12) / den);
+    let e = w + y() * 0.4;
+    (p - e * 0.5, p + e * 0.5)
+}
+
+/// The least offset and its derivative through the tie of two planes,
+/// in closed form: `(value, derivative)`.
+fn r2_kink_truth(n1: V, n2: V, q: (V, V), d: (V, V)) -> (f64, f64) {
+    let (a0, a1) = (-n1.dot(q.0), -n1.dot(q.1));
+    let (b0, b1) = (-n2.dot(q.0), -n2.dot(q.1));
+    let (ga0, ga1) = (-n1.dot(d.0), -n1.dot(d.1));
+    let (gb0, gb1) = (-n2.dot(d.0), -n2.dot(d.1));
+    let num = b0 - a0;
+    let den = (a1 - a0) - (b1 - b0);
+    let ts = num / den;
+    let gts = ((gb0 - ga0) - ts * ((ga1 - ga0) - (gb1 - gb0))) / den;
+    let value = -(a0 + (a1 - a0) * ts);
+    let deriv = -(ga0 + (ga1 - ga0) * ts + (a1 - a0) * gts);
+    (value, deriv)
+}
+
+/// Claim 3: the value channel's bits, to compare across trees.
+#[test]
+fn r2_checksum() {
+    let mut lines = Vec::new();
+    for (bn, b) in [("run", band()), ("pinned", r2_pinned())] {
+        let mut r = Rng(test_utils::fuzz::pinned(
+            "link_cone_oracle_r2_checksum",
+            0x1111_2222_3333_4444,
+        ));
+        let mut groups = std::collections::BTreeMap::<String, R2Sum>::new();
+        let cs = cones(&mut r);
+        for c in &cs {
+            let l = r2_links(c);
+            let g = groups.entry(format!("cone {}", c.name)).or_default();
+            for _ in 0..40 {
+                let s = r.log(-1.5, 0.0);
+                let (q0, q1) = (r.v() * s, r.v() * s);
+                r2_read(g, &l, (q0, q1), (r.v(), r.v()), b);
+            }
+        }
+        // Segments in and beside a knife's bisector planes.
+        for th in [90.0f64, 4.0, 150.0, 60.0] {
+            for k in 0..6 {
+                let base = knife(th.to_radians());
+                let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
+                let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
+                for c in [base.turned(rr), base.complement().turned(rr)] {
+                    let l = r2_links(&c);
+                    for (across, nrm) in [(z(), x()), (x(), z())] {
+                        for ctr in [y() * 0.3, y() * 0.0] {
+                            for f1 in [1.0, 0.5, 2.0] {
+                                for off in [0.0f64, 1e-12, 1e-9, 1e-6, 1e-3] {
+                                    let sd = y() * 0.1 + across * 0.7 + nrm * (off * 0.37);
+                                    let a = ctr - sd + nrm * off;
+                                    let g =
+                                        groups.entry(format!("bisector off {off:e}")).or_default();
+                                    r2_read(
+                                        g,
+                                        &l,
+                                        (m(a), m(a + sd * (1.0 + f1))),
+                                        (r.v(), r.v()),
+                                        b,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // A block's corner about its diagonal.
+        for off in [0.0f64, 1e-12, 1e-9, 1e-7, 1e-5, 1e-3] {
+            for k in 0..4 {
+                let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
+                let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
+                let l = r2_links(&corner(1.0).turned(rr));
+                for _ in 0..20 {
+                    let p = Vec3::new(
+                        -0.3 + off * r.r(-1.0, 1.0),
+                        -0.3 + off * r.r(-1.0, 1.0),
+                        -0.3,
+                    );
+                    let e = r.v() * 0.2;
+                    let g = groups.entry(format!("triple off {off:e}")).or_default();
+                    r2_read(g, &l, (m(p - e * 0.5), m(p + e * 0.5)), (r.v(), r.v()), b);
+                }
+            }
+        }
+        // Ridge ties at a depth and a slope.
+        for (c, n1, n2, yl) in r2_ridges() {
+            for k in 0..3 {
+                let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
+                let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
+                let l = r2_links(&c.turned(rr));
+                for d in [1e-1f64, 1e-3, 1e-5, 1e-7, 1e-8, 2e-9, 5e-10, 1e-10] {
+                    for ar in [0.3f64, 1e-2, 1e-4, 1e-6] {
+                        let (q0, q1) = r2_kink_segment(n1, n2, yl, d, ar * d);
+                        let g = groups.entry(format!("ridge {}", c.name)).or_default();
+                        r2_read(g, &l, (m(q0), m(q1)), (r.v(), r.v()), b);
+                    }
+                }
+            }
+        }
+        for (name, g) in &groups {
+            lines.push(format!(
+                "SUM {bn} | {name} | n {} | refused {:?} | dual_value_off_f64 {} | {:016x}",
+                g.2, g.1, g.3, g.0
+            ));
+        }
+    }
+    panic!(
+        "R2 checksum forfeits {}\n{}",
+        R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst),
+        lines.join("\n")
+    );
+}
+
+/// Claim 1: a ridge tie at a depth `d` and a slope `a`, against its
+/// closed form.
+#[test]
+fn r2_kink() {
+    let mut lines = Vec::new();
+    for (bn, b) in [("run", band()), ("pinned", r2_pinned())] {
+        let mut r = Rng(test_utils::fuzz::pinned(
+            "link_cone_oracle_r2_kink",
+            0x2222_3333_4444_5555,
+        ));
+        for (c, n1, n2, yl) in r2_ridges() {
+            for d in [1e-1f64, 1e-3, 1e-5, 1e-7, 1e-8, 2e-9, 5e-10, 1e-10] {
+                for ar in [0.3f64, 1e-2, 1e-4, 1e-6] {
+                    let (mut n, mut refused, mut vmis, mut bad) = (0, 0, 0, 0);
+                    let (mut maxerr, mut maxabs) = (0.0f64, 0.0f64);
+                    let mut note = String::new();
+                    for k in 0..4 {
+                        let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
+                        let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
+                        let l: Link<Dual<f64>> = c.turned(rr).link();
+                        let (q0, q1) = r2_kink_segment(n1, n2, yl, d, ar * d);
+                        for _ in 0..6 {
+                            let (d0, d1) = (r.v(), r.v());
+                            let (tv, td) = r2_kink_truth(n1, n2, (q0, q1), (d0, d1));
+                            n += 1;
+                            match l.lowest_on((r2_dp(m(q0), m(d0)), r2_dp(m(q1), m(d1))), b) {
+                                Ok(g) => {
+                                    if (g.value - tv).abs() > 1e-9 * d.max(1e-3) {
+                                        vmis += 1;
+                                    }
+                                    if !g.deriv.is_finite() {
+                                        R2_FORFEIT
+                                            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                                        continue;
+                                    }
+                                    let err = (g.deriv - td).abs();
+                                    if err > 1e-4 {
+                                        bad += 1;
+                                        if note.is_empty() {
+                                            note = format!(
+                                                " first: turn {k} dual {:e} truth {td:e}",
+                                                g.deriv
+                                            );
+                                        }
+                                    }
+                                    maxerr = maxerr.max(err);
+                                    if g.deriv.is_finite() {
+                                        maxabs = maxabs.max(g.deriv.abs());
+                                    } else {
+                                        R2_FORFEIT
+                                            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                                    }
+                                }
+                                Err(_) => refused += 1,
+                            }
+                        }
+                    }
+                    lines.push(format!(
+                        "KINK {bn} | {} | d {d:e} | a/d {ar:e} | n {n} refused {refused} vmis {vmis} bad {bad} maxerr {maxerr:.3e} maxabs {maxabs:.3e}{note}",
+                        c.name
+                    ));
+                }
+            }
+        }
+    }
+    panic!(
+        "R2 kink forfeits {}\n{}",
+        R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst),
+        lines.join("\n")
+    );
+}
+
+/// Claim 2: a segment parallel to a face (or tilted off it by `tau`),
+/// running to another face's tie, moved rigidly.
+#[test]
+fn r2_plateau() {
+    let mut lines = Vec::new();
+    for (bn, b) in [("run", band()), ("pinned", r2_pinned())] {
+        let mut r = Rng(test_utils::fuzz::pinned(
+            "link_cone_oracle_r2_plateau",
+            0x3333_4444_5555_6666,
+        ));
+        for h in [0.2f64, 0.25] {
+            for tau in [
+                0.0f64, 1e-12, -1e-12, 1e-10, -1e-10, 3e-9, -3e-9, 1e-7, -1e-7, 1e-5, -1e-5, 1e-3,
+                -1e-3,
+            ] {
+                let (mut n, mut refused, mut vmis, mut bad) = (0, 0, 0, 0);
+                let mut maxerr = 0.0f64;
+                let mut note = String::new();
+                for k in 0..8 {
+                    let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
+                    let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
+                    let l: Link<Dual<f64>> = corner(1.0).turned(rr).link();
+                    let q0 = Vec3::new(-0.6, -0.5, -h);
+                    let q1 = Vec3::new(-0.05, -0.5, -h + tau);
+                    for _ in 0..6 {
+                        let v = r.v();
+                        // `tau < 0`: the face's distance rises to the tie, a kink.
+                        let (tv, td) = if tau < 0.0 {
+                            r2_kink_truth(x(), z(), (q0, q1), (v, v))
+                        } else {
+                            (-h, v.z)
+                        };
+                        n += 1;
+                        match l.lowest_on((r2_dp(m(q0), m(v)), r2_dp(m(q1), m(v))), b) {
+                            Ok(g) => {
+                                if (g.value - tv).abs() > 1e-9 {
+                                    vmis += 1;
+                                }
+                                if !g.deriv.is_finite() {
+                                    R2_FORFEIT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                                    continue;
+                                }
+                                let err = (g.deriv - td).abs();
+                                if err > 1e-6 {
+                                    bad += 1;
+                                    if note.is_empty() {
+                                        note = format!(
+                                            " first: turn {k} v {v:?} dual {:e} truth {td:e}",
+                                            g.deriv
+                                        );
+                                    }
+                                }
+                                maxerr = maxerr.max(err);
+                            }
+                            Err(_) => refused += 1,
+                        }
+                    }
+                }
+                lines.push(format!(
+                    "PLATEAU {bn} | h {h} | tau {tau:e} | n {n} refused {refused} vmis {vmis} bad {bad} maxerr {maxerr:.3e}{note}"
+                ));
+            }
+        }
+    }
+    panic!(
+        "R2 plateau forfeits {}\n{}",
+        R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst),
+        lines.join("\n")
+    );
+}
+
+/// Claim 4: a block's corner with its faces listed in each order, a
+/// segment through (or within `off` of) its diagonal.
+#[test]
+fn r2_triple_order() {
+    let mut lines = Vec::new();
+    let perms = [
+        [0usize, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ];
+    for (bn, b) in [("run", band()), ("pinned", r2_pinned())] {
+        let mut r = Rng(test_utils::fuzz::pinned(
+            "link_cone_oracle_r2_order",
+            0x4444_5555_6666_7777,
+        ));
+        for off in [0.0f64, 1e-10, 1e-7, 1e-4] {
+            for i in 0..6 {
+                let p = Vec3::new(
+                    -0.3 + off * r.r(-1.0, 1.0),
+                    -0.3 + off * r.r(-1.0, 1.0),
+                    -0.3,
+                );
+                let e = r.v() * 0.2;
+                let (q0, q1) = (p - e * 0.5, p + e * 0.5);
+                let (d0, d1) = (r.v(), r.v());
+                let base = corner(1.0);
+                let mut ds = Vec::new();
+                for pm in perms {
+                    let c = Cone {
+                        name: base.name.clone(),
+                        fans: pm.iter().map(|&j| base.fans[j].clone()).collect(),
+                        refd: base.refd,
+                        ref_in: base.ref_in,
+                    };
+                    let l: Link<Dual<f64>> = c.link();
+                    ds.push(match l.lowest_on((r2_dp(q0, d0), r2_dp(q1, d1)), b) {
+                        Ok(g) => format!("{:.6}", g.deriv),
+                        Err(_) => "refused".to_owned(),
+                    });
+                }
+                let lf: Link<f64> = base.link();
+                let f = |s: f64| {
+                    lf.lowest_on((pt(q0 + d0 * s), pt(q1 + d1 * s)), b)
+                        .unwrap_or(f64::NAN)
+                };
+                let hs = if off == 0.0 {
+                    1e-6
+                } else {
+                    (off * 1e-2).max(1e-12)
+                };
+                lines.push(format!(
+                    "ORDER {bn} | off {off:e} #{i} | duals by face order {ds:?} | fd step {hs:e}: fwd {:.6} bwd {:.6} cen {:.6} | step 1e-6: fwd {:.6} bwd {:.6}",
+                    (f(hs) - f(0.0)) / hs,
+                    (f(0.0) - f(-hs)) / hs,
+                    (f(hs) - f(-hs)) / (2.0 * hs),
+                    (f(1e-6) - f(0.0)) / 1e-6,
+                    (f(0.0) - f(-1e-6)) / 1e-6,
+                ));
+            }
+        }
+    }
+    panic!(
+        "R2 order forfeits {}\n{}",
+        R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst),
+        lines.join("\n")
+    );
+}
+
+/// What one differenced reading tells.
+#[derive(Default, Clone, Copy)]
+struct R2Diff {
+    refused: bool,
+    smooth: bool,
+    interior: bool,
+    wrong: bool,
+    huge: bool,
+    deriv: f64,
+    cen: f64,
+}
+
+fn r2_diff(l: &R2Links, q: (V, V), d: (V, V), b: Band) -> R2Diff {
+    let mut out = R2Diff::default();
+    let f = |h: f64| l.0.lowest_on((pt(q.0 + d.0 * h), pt(q.1 + d.1 * h)), b);
+    let h = 1e-6;
+    let (Ok(v0), Ok(vp), Ok(vm), Ok(vp2), Ok(vm2)) = (f(0.0), f(h), f(-h), f(2.0 * h), f(-2.0 * h))
+    else {
+        out.refused = true;
+        return out;
+    };
+    let (fwd, bwd) = ((vp - v0) / h, (v0 - vm) / h);
+    let (cen, cen2) = ((vp - vm) / (2.0 * h), (vp2 - vm2) / (4.0 * h));
+    out.smooth = (fwd - bwd).abs() < 1e-4 && (cen - cen2).abs() < 1e-4;
+    out.cen = cen;
+    let ends = match (l.0.offset(pt(q.0), b), l.0.offset(pt(q.1), b)) {
+        (Ok(a), Ok(c)) => Some(a.min(c)),
+        _ => None,
+    };
+    out.interior = v0 < -1e-6 && ends.is_some_and(|e| v0 < e - 1e-6);
+    let Ok(g) = l.1.lowest_on((r2_dp(q.0, d.0), r2_dp(q.1, d.1)), b) else {
+        out.refused = true;
+        return out;
+    };
+    out.deriv = g.deriv;
+    out.huge = !g.deriv.is_finite() || g.deriv.abs() > 1e3;
+    out.wrong = out.smooth && (g.deriv - cen).abs() > 1e-4;
+    out
+}
+
+/// Claim 6: the differences row's own draws, tallied at each prefix of a
+/// cone's 120, with the time each cone family takes.
+#[test]
+fn r2_power() {
+    let mut r = Rng(test_utils::fuzz::pinned(
+        "link_cone_oracle_differences",
+        0x0f0f_1234_5678_9abc,
+    ));
+    let b = r2_pinned();
+    let mut cs = cones(&mut r);
+    for th in [37.0f64, 71.0, 123.0] {
+        let k = knife(th.to_radians());
+        for _ in 0..3 {
+            let t = k.turned(rot(&mut r));
+            cs.push(t.complement());
+            cs.push(t);
+        }
+    }
+    let prefixes = [5usize, 10, 20, 40, 80, 120];
+    // Per prefix: n, interior, smooth interior, wrong, wrong interior, huge.
+    let mut tally = [[0usize; 6]; 6];
+    let mut cones_hit = [0usize; 6];
+    let mut time = std::collections::BTreeMap::<String, (f64, usize, usize, usize)>::new();
+    let mut notes = Vec::new();
+    for c in &cs {
+        let l = r2_links(c);
+        let t0 = std::time::Instant::now();
+        let mut hit = [false; 6];
+        for i in 0..120 {
+            let s = r.log(-1.5, 0.0);
+            let (q0, q1) = (r.v() * s, r.v() * s);
+            let (d0, d1) = (r.v(), r.v());
+            let g = r2_diff(&l, (q0, q1), (d0, d1), b);
+            for (j, &p) in prefixes.iter().enumerate() {
+                if i < p {
+                    tally[j][0] += 1;
+                    tally[j][1] += usize::from(g.interior);
+                    tally[j][2] += usize::from(g.interior && g.smooth);
+                    tally[j][3] += usize::from(g.wrong);
+                    tally[j][4] += usize::from(g.wrong && g.interior);
+                    tally[j][5] += usize::from(g.huge);
+                    hit[j] |= g.wrong || g.huge;
+                }
+            }
+            if (g.wrong || g.huge) && notes.len() < 12 {
+                notes.push(format!(
+                    "{} #{i} interior {} dual {:e} cen {:e}",
+                    c.name, g.interior, g.deriv, g.cen
+                ));
+            }
+            let e = time.entry(c.name.clone()).or_default();
+            e.1 += usize::from(g.wrong);
+            e.2 += usize::from(g.huge);
+            e.3 += usize::from(g.interior);
+        }
+        for j in 0..6 {
+            cones_hit[j] += usize::from(hit[j]);
+        }
+        time.entry(c.name.clone()).or_default().0 += t0.elapsed().as_secs_f64();
+    }
+    let mut lines = Vec::new();
+    for (j, p) in prefixes.iter().enumerate() {
+        lines.push(format!(
+            "POWER first {p} of each cone's 120 | n {} interior {} smooth_interior {} wrong {} wrong_interior {} huge {} | cones with a wrong or huge {} of {}",
+            tally[j][0], tally[j][1], tally[j][2], tally[j][3], tally[j][4], tally[j][5], cones_hit[j], cs.len()
+        ));
+    }
+    for (name, (secs, wrong, huge, interior)) in &time {
+        lines.push(format!(
+            "TIME {name} | {secs:.2} s | wrong {wrong} huge {huge} interior {interior}"
+        ));
+    }
+    panic!("R2 power\n{}\n{}", lines.join("\n"), notes.join("\n"));
+}
+
+/// Claim 1: segments beside a knife's bisector planes, by `off`.
+#[test]
+fn r2_near_bisector() {
+    let mut lines = Vec::new();
+    for (bn, b) in [("run", band()), ("pinned", r2_pinned())] {
+        let mut r = Rng(test_utils::fuzz::pinned(
+            "link_cone_oracle_r2_bisector",
+            0x5555_6666_7777_8888,
+        ));
+        let offs = [0.0f64, 1e-13, 1e-11, 3e-10, 3e-9, 1e-7, 1e-5, 1e-3];
+        // Per off: n, refused, smooth, wrong, big, max |deriv|.
+        let mut tally = [(0usize, 0usize, 0usize, 0usize, 0usize, 0.0f64); 8];
+        let mut notes = Vec::new();
+        for th in [90.0f64, 4.0, 150.0, 60.0] {
+            for k in 0..10 {
+                let base = knife(th.to_radians());
+                let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
+                let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
+                for (comp, c) in [
+                    (false, base.turned(rr)),
+                    (true, base.complement().turned(rr)),
+                ] {
+                    let l = r2_links(&c);
+                    for (plane, across, nrm) in [("ext", z(), x()), ("int", x(), z())] {
+                        for (cn, ctr) in [("edge", y() * 0.3), ("apex", y() * 0.0)] {
+                            for f1 in [1.0, 0.5, 2.0] {
+                                for (j, &off) in offs.iter().enumerate() {
+                                    let sd = y() * 0.1 + across * 0.7 + nrm * (off * 0.37);
+                                    let a = ctr - sd + nrm * off;
+                                    let (d0, d1) = (r.v(), r.v());
+                                    let g =
+                                        r2_diff(&l, (m(a), m(a + sd * (1.0 + f1))), (d0, d1), b);
+                                    let t = &mut tally[j];
+                                    t.0 += 1;
+                                    if g.refused {
+                                        t.1 += 1;
+                                        continue;
+                                    }
+                                    let big = g.deriv.is_finite() && g.deriv.abs() > 4.0;
+                                    t.2 += usize::from(g.smooth);
+                                    t.3 += usize::from(g.wrong);
+                                    t.4 += usize::from(big);
+                                    if g.deriv.is_finite() {
+                                        t.5 = t.5.max(g.deriv.abs());
+                                    } else {
+                                        R2_FORFEIT
+                                            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                                    }
+                                    if (g.wrong || big) && notes.len() < 30 {
+                                        notes.push(format!(
+                                            "NB {bn} knife{th} turn {k} comp {comp} {plane} {cn} f1 {f1} off {off:e}: dual {:e} cen {:e} smooth {}",
+                                            g.deriv, g.cen, g.smooth
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (j, off) in offs.iter().enumerate() {
+            let t = tally[j];
+            lines.push(format!(
+                "NEARBIS {bn} | off {off:e} | n {} refused {} smooth {} wrong {} big {} max|deriv| {:.3e}",
+                t.0, t.1, t.2, t.3, t.4, t.5
+            ));
+        }
+        lines.extend(notes);
+    }
+    panic!(
+        "R2 near bisector forfeits {}\n{}",
+        R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst),
+        lines.join("\n")
+    );
+}
+
+/// Claim 1: a block's corner, a segment through (or within `off` of) its
+/// diagonal running along one edge's direction, two faces' distances
+/// running opposite ways by `a` and the third's steeply.
+#[test]
+fn r2_triple_grazing() {
+    let mut lines = Vec::new();
+    let perms = [
+        [0usize, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ];
+    for (bn, b) in [("run", band()), ("pinned", r2_pinned())] {
+        let mut r = Rng(test_utils::fuzz::pinned(
+            "link_cone_oracle_r2_tg",
+            0x6666_7777_8888_9999,
+        ));
+        for off in [0.0f64, 1e-12, 1e-10, 1e-8, 1e-6] {
+            for a in [1e-8f64, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3] {
+                let (mut n, mut refused, mut huge, mut big) = (0, 0, 0, 0);
+                let mut maxabs = 0.0f64;
+                let mut note = String::new();
+                for (pi, pm) in perms.iter().enumerate() {
+                    let base = corner(1.0);
+                    let c = Cone {
+                        name: base.name.clone(),
+                        fans: pm.iter().map(|&j| base.fans[j].clone()).collect(),
+                        refd: base.refd,
+                        ref_in: base.ref_in,
+                    };
+                    let l: Link<Dual<f64>> = c.link();
+                    for i in 0..24 {
+                        let p = Vec3::new(
+                            -0.3 + off * r.r(-1.0, 1.0),
+                            -0.3 + off * r.r(-1.0, 1.0),
+                            -0.3 + off * r.r(-1.0, 1.0),
+                        );
+                        // The steep axis by turns, the other two tilted by `a`.
+                        let s = r.sgn();
+                        let e = match i % 3 {
+                            0 => Vec3::new(a, 0.2 * s, -a),
+                            1 => Vec3::new(0.2 * s, a, -a),
+                            _ => Vec3::new(a, -a, 0.2 * s),
+                        };
+                        let f = [0.5, 0.3, 0.7][(i / 3) % 3];
+                        let (q0, q1) = (p - e * f, p + e * (1.0 - f));
+                        let (d0, d1) = (r.v(), r.v());
+                        n += 1;
+                        match l.lowest_on((r2_dp(q0, d0), r2_dp(q1, d1)), b) {
+                            Ok(g) => {
+                                let m = if g.deriv.is_finite() {
+                                    g.deriv.abs()
+                                } else {
+                                    R2_FORFEIT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                                    0.0
+                                };
+                                if m > 1e3 {
+                                    huge += 1;
+                                }
+                                if m > 2.0 {
+                                    big += 1;
+                                    if note.is_empty() {
+                                        note = format!(
+                                            " first: order {pi} #{i} dual {:e} value {:e}",
+                                            g.deriv, g.value
+                                        );
+                                    }
+                                }
+                                maxabs = maxabs.max(m);
+                            }
+                            Err(_) => refused += 1,
+                        }
+                    }
+                }
+                lines.push(format!(
+                    "TG {bn} | off {off:e} | a {a:e} | n {n} refused {refused} big {big} huge {huge} maxabs {maxabs:.3e}{note}"
+                ));
+            }
+        }
+    }
+    panic!(
+        "R2 triple grazing forfeits {}\n{}",
+        R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst),
+        lines.join("\n")
+    );
+}
+
+/// Claim 3, in detail: each reading's bits on the ridge and bisector
+/// fixtures, at the run's band.
+#[test]
+fn r2_checksum_detail() {
+    let b = band();
+    let mut lines = Vec::new();
+    let mut r = Rng(test_utils::fuzz::pinned(
+        "link_cone_oracle_r2_detail",
+        0x7777_8888_9999_aaaa,
+    ));
+    let mut one = |what: String, l: &R2Links, q: (V, V), d: (V, V)| {
+        let f = match l.0.lowest_on((pt(q.0), pt(q.1)), b) {
+            Ok(v) => format!("{:016x}", v.to_bits()),
+            Err(e) => format!("{e:?}"),
+        };
+        let g = match l.1.lowest_on((r2_dp(q.0, d.0), r2_dp(q.1, d.1)), b) {
+            Ok(v) => format!("{:016x}", v.value.to_bits()),
+            Err(e) => format!("{e:?}"),
+        };
+        let i = match l
+            .2
+            .lowest_on((r2_gp::<Interval>(q.0), r2_gp::<Interval>(q.1)), b)
+        {
+            Ok(v) => format!("{:016x} {:016x}", v.lo().to_bits(), v.hi().to_bits()),
+            Err(e) => format!("{e:?}"),
+        };
+        lines.push(format!("DET {what} | f64 {f} | dual {g} | ival {i}"));
+    };
+    for (c, n1, n2, yl) in r2_ridges() {
+        for k in 0..2 {
+            let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
+            let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
+            let l = r2_links(&c.turned(rr));
+            for d in [1e-1f64, 1e-3, 1e-5, 1e-7, 1e-8, 2e-9, 5e-10, 1e-10] {
+                for ar in [0.3f64, 1e-2, 1e-4, 1e-6] {
+                    let (q0, q1) = r2_kink_segment(n1, n2, yl, d, ar * d);
+                    one(
+                        format!("ridge {} turn {k} d {d:e} a/d {ar:e}", c.name),
+                        &l,
+                        (m(q0), m(q1)),
+                        (r.v(), r.v()),
+                    );
+                }
+            }
+        }
+    }
+    for th in [90.0f64, 4.0] {
+        for k in 0..2 {
+            let base = knife(th.to_radians());
+            let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
+            let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
+            for (comp, c) in [
+                (false, base.turned(rr)),
+                (true, base.complement().turned(rr)),
+            ] {
+                let l = r2_links(&c);
+                for (pn, across, nrm) in [("ext", z(), x()), ("int", x(), z())] {
+                    for (cn, ctr) in [("edge", y() * 0.3), ("apex", y() * 0.0)] {
+                        for f1 in [1.0, 0.5] {
+                            for off in [0.0f64, 1e-9] {
+                                let sd = y() * 0.1 + across * 0.7 + nrm * (off * 0.37);
+                                let a = ctr - sd + nrm * off;
+                                one(
+                                    format!(
+                                        "bis knife{th} turn {k} comp {comp} {pn} {cn} f1 {f1} off {off:e}"
+                                    ),
+                                    &l,
+                                    (m(a), m(a + sd * (1.0 + f1))),
+                                    (r.v(), r.v()),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    panic!(
+        "R2 detail forfeits {}\n{}",
+        R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst),
+        lines.join("\n")
+    );
+}
+
+// ---- R3 review probes (review/atrest-linktie-R3): each row panics with
+// its tallies. Not for merge. ----
+
+/// (dual deriv, fwd, bwd, v0) at step `h`; `None` where a read refuses.
+fn r3_fd(l: &R2Links, q: (V, V), d: (V, V), b: Band, h: f64) -> Option<(f64, f64, f64, f64)> {
+    let f = |s: f64| l.0.lowest_on((pt(q.0 + d.0 * s), pt(q.1 + d.1 * s)), b).ok();
+    let (v0, vp, vm) = (f(0.0)?, f(h)?, f(-h)?);
+    let g = l.1.lowest_on((r2_dp(q.0, d.0), r2_dp(q.1, d.1)), b).ok()?;
+    Some((g.deriv, (vp - v0) / h, (v0 - vm) / h, v0))
+}
+
+/// Claim 2: the kink fixture's forfeits per row, against its closed form
+/// and one-sided differences at a step a hundredth of the depth.
+#[test]
+fn r3_kink() {
+    let mut lines = Vec::new();
+    let b = band();
+    let mut r = Rng(test_utils::fuzz::pinned(
+        "link_cone_oracle_r2_kink",
+        0x2222_3333_4444_5555,
+    ));
+    for (c, n1, n2, yl) in r2_ridges() {
+        for d in [1e-1f64, 1e-3, 1e-5, 1e-7, 1e-8, 2e-9, 5e-10, 1e-10] {
+            for ar in [0.3f64, 1e-2, 1e-4, 1e-6] {
+                let (mut n, mut refused, mut forfeit, mut fsmooth, mut ftruth, mut bad) =
+                    (0, 0, 0, 0, 0, 0);
+                for k in 0..2 {
+                    let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
+                    let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
+                    let l = r2_links(&c.turned(rr));
+                    let (q0, q1) = r2_kink_segment(n1, n2, yl, d, ar * d);
+                    for _ in 0..6 {
+                        let (d0, d1) = (r.v(), r.v());
+                        let (_, td) = r2_kink_truth(n1, n2, (q0, q1), (d0, d1));
+                        n += 1;
+                        let h = 1e-2 * ar * d.min(1e-4);
+                        match r3_fd(&l, (m(q0), m(q1)), (m(d0), m(d1)), b, h) {
+                            None => refused += 1,
+                            Some((g, fwd, bwd, _)) => {
+                                if g.is_finite() {
+                                    if (g - td).abs() > 1e-4 {
+                                        bad += 1;
+                                    }
+                                } else {
+                                    forfeit += 1;
+                                    if (fwd - bwd).abs() < 1e-3 {
+                                        fsmooth += 1;
+                                    }
+                                    if (0.5 * (fwd + bwd) - td).abs() < 1e-3 {
+                                        ftruth += 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                lines.push(format!(
+                    "R3KINK {} | d {d:e} | a/d {ar:e} | n {n} refused {refused} forfeit {forfeit} forfeit_smooth {fsmooth} forfeit_fd_is_truth {ftruth} finite_bad {bad}",
+                    c.name
+                ));
+            }
+        }
+    }
+    panic!("R3 kink\n{}", lines.join("\n"));
+}
+
+/// Claim 2: the plateau fixture's forfeits per row.
+#[test]
+fn r3_plateau() {
+    let mut lines = Vec::new();
+    let b = band();
+    let mut r = Rng(test_utils::fuzz::pinned(
+        "link_cone_oracle_r2_plateau",
+        0x3333_4444_5555_6666,
+    ));
+    let h = 0.2;
+    for tau in [
+        0.0f64, 1e-12, -1e-12, 1e-10, -1e-10, 3e-9, -3e-9, 1e-7, -1e-7, 1e-5, -1e-5, 1e-3, -1e-3,
+    ] {
+        let (mut n, mut refused, mut forfeit, mut fsmooth, mut bad) = (0, 0, 0, 0, 0);
+        let mut note = String::new();
+        for k in 0..4 {
+            let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
+            let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
+            let l = r2_links(&corner(1.0).turned(rr));
+            let q0 = Vec3::new(-0.6, -0.5, -h);
+            let q1 = Vec3::new(-0.05, -0.5, -h + tau);
+            for _ in 0..6 {
+                let v = r.v();
+                let (_, td) = if tau < 0.0 {
+                    r2_kink_truth(x(), z(), (q0, q1), (v, v))
+                } else {
+                    (-h, v.z)
+                };
+                n += 1;
+                match r3_fd(&l, (m(q0), m(q1)), (m(v), m(v)), b, 1e-7) {
+                    None => refused += 1,
+                    Some((g, fwd, bwd, _)) => {
+                        if g.is_finite() {
+                            if (g - td).abs() > 1e-6 {
+                                bad += 1;
+                            }
+                        } else {
+                            forfeit += 1;
+                            if (fwd - bwd).abs() < 1e-3 {
+                                fsmooth += 1;
+                            }
+                            if note.is_empty() {
+                                note = format!(" first forfeit: turn {k} fwd {fwd:e} bwd {bwd:e} truth {td:e}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        lines.push(format!(
+            "R3PLATEAU tau {tau:e} | n {n} refused {refused} forfeit {forfeit} forfeit_smooth {fsmooth} finite_bad {bad}{note}"
+        ));
+    }
+    panic!("R3 plateau\n{}", lines.join("\n"));
+}
+
+/// Claim 2: the differences row's own cones, random segments: how many
+/// forfeit, and how many of those where the differences are smooth.
+#[test]
+fn r3_cones() {
+    let mut r = Rng(test_utils::fuzz::pinned(
+        "link_cone_oracle_differences",
+        0x0f0f_1234_5678_9abc,
+    ));
+    let b = band();
+    let mut cs = cones(&mut r);
+    for th in [37.0f64, 71.0, 123.0] {
+        let k = knife(th.to_radians());
+        for _ in 0..3 {
+            let t = k.turned(rot(&mut r));
+            cs.push(t.complement());
+            cs.push(t);
+        }
+    }
+    let (mut n, mut refused, mut forfeit, mut fsmooth, mut wrong) = (0, 0, 0, 0, 0);
+    let mut notes = Vec::new();
+    for c in &cs {
+        let l = r2_links(c);
+        for _ in 0..6 {
+            let s = r.log(-1.5, 0.0);
+            let (q0, q1) = (r.v() * s, r.v() * s);
+            let (d0, d1) = (r.v(), r.v());
+            let g = r2_diff(&l, (q0, q1), (d0, d1), b);
+            n += 1;
+            if g.refused {
+                refused += 1;
+                continue;
+            }
+            if !g.deriv.is_finite() {
+                forfeit += 1;
+                if g.smooth {
+                    fsmooth += 1;
+                    if notes.len() < 12 {
+                        notes.push(format!(
+                            "R3CONES smooth forfeit {}: cen {:e} q0 {q0:?} q1 {q1:?} d0 {d0:?} d1 {d1:?}",
+                            c.name, g.cen
+                        ));
+                    }
+                }
+            } else if g.wrong {
+                wrong += 1;
+            }
+        }
+    }
+    panic!(
+        "R3 cones\nR3CONES n {n} refused {refused} forfeit {forfeit} forfeit_smooth {fsmooth} finite_wrong {wrong}\n{}",
+        notes.join("\n")
+    );
+}
+
+/// Claims 1, 5: an edge's link (a knife) read as production reads it,
+/// along segments an assembly makes: crossing its ridge or beside it,
+/// centred on the link's point or not, clear by `h`.
+#[test]
+fn r3_edge() {
+    let mut lines = Vec::new();
+    let b = band();
+    let mut r = Rng(test_utils::fuzz::pinned("link_cone_oracle_r3_edge", 0x7777_1111_2222_3333));
+    let h = 0.05;
+    for th in [90.0f64, 33.4, 150.0] {
+        for k in 0..3 {
+            let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
+            let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
+            let l = r2_links(&knife(th.to_radians()).turned(rr));
+            let mut cases: Vec<(String, V, V, V, V)> = Vec::new();
+            for yc in [0.0f64, 1e-12, 1e-10, 1e-8, 1e-6, 1e-3, 0.3] {
+                cases.push((
+                    format!("cross y {yc:e}"),
+                    Vec3::new(h, yc, -0.4 * h),
+                    Vec3::new(h, yc, 0.6 * h),
+                    x(),
+                    x(),
+                ));
+            }
+            cases.push((
+                "skew through apex".into(),
+                Vec3::new(h, -0.2, -0.4 * h),
+                Vec3::new(h, 0.3, 0.6 * h),
+                x(),
+                x(),
+            ));
+            cases.push((
+                "skew off apex".into(),
+                Vec3::new(h, 0.1, -0.4 * h),
+                Vec3::new(h, 0.6, 0.6 * h),
+                x(),
+                x(),
+            ));
+            for (nm, ya, yb) in [
+                ("parallel spanning", -0.3, 0.7),
+                ("parallel centred", -0.5, 0.5),
+                ("parallel beside", 0.2, 0.9),
+            ] {
+                for zc in [0.0, 0.2 * h] {
+                    cases.push((
+                        format!("{nm} z {zc:e}"),
+                        Vec3::new(h, ya, zc),
+                        Vec3::new(h, yb, zc),
+                        x(),
+                        x(),
+                    ));
+                }
+            }
+            // At contact: crossing the ridge and lying along it.
+            cases.push((
+                "contact cross".into(),
+                Vec3::new(0.0, 0.2, -0.3),
+                Vec3::new(0.0, 0.2, 0.4),
+                x(),
+                x(),
+            ));
+            cases.push((
+                "contact along".into(),
+                Vec3::new(0.0, -0.3, 0.0),
+                Vec3::new(0.0, 0.7, 0.0),
+                x(),
+                x(),
+            ));
+            for (nm, q0, q1, d0, d1) in cases {
+                let out = match r3_fd(&l, (m(q0), m(q1)), (m(d0), m(d1)), b, 1e-7) {
+                    None => "refused".to_string(),
+                    Some((g, fwd, bwd, v0)) => {
+                        format!("v {v0:e} dual {g:e} fwd {fwd:.6} bwd {bwd:.6}")
+                    }
+                };
+                lines.push(format!("R3EDGE knife{th} turn {k} | {nm} | {out}"));
+            }
+        }
+    }
+    panic!("R3 edge\n{}", lines.join("\n"));
+}
+
+/// Claims 3, 6: configurations whose least has two one-sided
+/// derivatives and no pair of pieces to say so: a plateau whose ends
+/// move apart (two least candidates tied in value), and an end standing
+/// on a tie.
+#[test]
+fn r3_valuetie() {
+    let mut lines = Vec::new();
+    let b = band();
+    let mut r = Rng(test_utils::fuzz::pinned("link_cone_oracle_r3_tie", 0x1212_3434_5656_7878));
+    for k in 0..3 {
+        let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
+        let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
+        let lc = r2_links(&corner(1.0).turned(rr));
+        let lk = r2_links(&knife(90f64.to_radians()).turned(rr));
+        let mut cases: Vec<(&str, &R2Links, V, V, V, V)> = Vec::new();
+        let (a, c) = (Vec3::new(-0.5, -0.3, 0.2), Vec3::new(-0.2, -0.6, 0.2));
+        cases.push(("plateau out, ends apart", &lc, a, c, z(), z() * -0.5));
+        cases.push(("plateau out, ends apart, swapped", &lc, c, a, z() * -0.5, z()));
+        let (a, c) = (Vec3::new(-0.5, -0.6, -0.1), Vec3::new(-0.3, -0.7, -0.1));
+        cases.push(("plateau in, ends apart", &lc, a, c, z(), z() * -0.5));
+        cases.push(("plateau in, ends apart, swapped", &lc, c, a, z() * -0.5, z()));
+        cases.push(("plateau in, rigid", &lc, a, c, z(), z()));
+        // The knife's bisector plane is z = 0, its material about -x.
+        let (a, c) = (Vec3::new(-0.3, 0.0, 0.0), Vec3::new(-0.25, 0.4, 0.2));
+        let (d0, d1) = (Vec3::new(0.3, 0.2, 1.0), Vec3::new(-0.4, 0.1, 0.5));
+        cases.push(("end on a tie", &lk, a, c, d0, d1));
+        cases.push(("end on a tie, swapped", &lk, c, a, d1, d0));
+        cases.push(("end on a tie, lowered", &lk, a, c, -d0, -d1));
+        for (nm, l, q0, q1, d0, d1) in cases {
+            let out = match r3_fd(l, (m(q0), m(q1)), (m(d0), m(d1)), b, 1e-7) {
+                None => "refused".to_string(),
+                Some((g, fwd, bwd, v0)) => {
+                    format!("v {v0:e} dual {g:e} fwd {fwd:.6} bwd {bwd:.6}")
+                }
+            };
+            lines.push(format!("R3TIE turn {k} | {nm} | {out}"));
+        }
+    }
+    panic!("R3 valuetie\n{}", lines.join("\n"));
+}
