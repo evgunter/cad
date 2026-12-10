@@ -104,12 +104,11 @@ fn a_path_across_a_carried_loop_reads_the_membership_parity() {
                 assert!(!coarse_sliver, "d {d}, R {big}: the coarse sliver carries");
                 carried
             }
-            Err(geom_brep::CarryError::Refused(geom_brep::CarryRefusal::March(
-                geom_brep::ssi::SsiError::CertificateEscalated {
-                    limb: geom_brep::SsiLimb::Tube,
-                    ..
-                },
-            ))) if coarse_sliver => continue,
+            Err(geom_brep::CarryError::Refused(geom_brep::CarryRefusal::March(march)))
+                if coarse_sliver && march.tube_enclosure_undecided() =>
+            {
+                continue;
+            }
             Err(e) => panic!("d {d}, R {big}: the section carries, got {e:?}"),
         };
         for _ in 0..fuzz::scaled(2) {

@@ -455,9 +455,16 @@ curve pairs.
 - **`Dual<Interval>` semantics**: *value-part delegation* — `Decide`
   classifies the value only, the derivative never influences a branch
   (tangent-space data does not decide base-space topology). Kink
-  conventions: f64 tangents are branch-consistent with the value
-  channel (abs′(0) = +1, ties keep self); the interval instantiation
-  carries the *Clarke subdifferential enclosure* (straddle hulls).
+  conventions: an f64 tangent is two lanes, the one-sided slopes as
+  the parameter decreases and as it increases, each carried by the
+  same rule, so they are bit-identical until a kink separates them
+  and a sensitivity reports both (left ≠ right is a kink). At an exact
+  value tie `min` takes the lesser tangent in each lane and `max` the
+  greater, whatever the argument order; ±0 ties; an unknown tangent on
+  a tied argument leaves that lane unknown; a jump is non-finite on the
+  side it jumps; `abs` at 0 is `max(x, −x)`'s, (−|left|, |right|).
+  The interval instantiation carries the
+  *Clarke subdifferential enclosure* (straddle hulls).
 - **Genericity boundary**: `Body<T>` = scalar-free topology arenas +
   `T`-valued geometry arenas; topology contains no `T` and never
   branches on it; keys are *body-lineage-scoped* (key identity across

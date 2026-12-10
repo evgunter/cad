@@ -835,8 +835,10 @@ pub(super) fn crosses(decided: &[sweep::Critical], reach: ChartReach) -> bool {
 /// # Errors
 ///
 /// [`SectionError::Pinched`]: [`CRITICAL_UNREAD`] where the reading's
-/// accounting does not close, [`CRITICAL_TUBE`] where an arc's tube is
-/// not proved transverse; any other refusal of the reading mapped, its cause
+/// accounting does not close, [`CRITICAL_TUBE`] where an arc's tube
+/// enclosure is decided a sliver or left undecided across the band
+/// ([`crate::ssi::SsiError::tube_enclosure_undecided`]); any other
+/// refusal of the reading mapped, its cause
 /// carried ([`super::whole_reading_refused`]).
 pub(super) fn read_crossing(
     reading: crate::ImplicitSection<'_>,
@@ -860,17 +862,18 @@ pub(super) fn read_crossing(
             | crate::ssi::SsiError::ExhaustivenessInconclusive(_) => SectionError::Pinched {
                 predicate: CRITICAL_UNREAD,
             },
-            // An arc's tube is not proved transverse beside a decided
-            // point, its verdict zero or undecided: the decided point is
-            // where the surfaces meet within the band (a node whose lines
-            // nearly meet), and the pinch is named by the tube's decision.
-            crate::ssi::SsiError::TubeStraddles { .. }
-            | crate::ssi::SsiError::CertificateEscalated {
-                limb: crate::ssi::SsiLimb::Tube,
-                ..
-            } => SectionError::Pinched {
-                predicate: CRITICAL_TUBE,
-            },
+            // An arc's tube enclosure beside a decided point is decided a
+            // sliver, or left undecided across the band: the decided point
+            // is where the surfaces meet within the band (a node whose
+            // lines nearly meet), and the pinch is named by the tube's
+            // decision. An in-band clearance's escalation keeps its cause.
+            e if matches!(e, crate::ssi::SsiError::TubeStraddles { .. })
+                || e.tube_enclosure_undecided() =>
+            {
+                SectionError::Pinched {
+                    predicate: CRITICAL_TUBE,
+                }
+            }
             other => super::whole_reading_refused(other),
         })
 }
@@ -883,8 +886,9 @@ pub(super) const CRITICAL_UNREAD: &str = "spline_critical_unread";
 
 /// **The pinch a crossing section refuses as where an arc's tube is not
 /// proved transverse** ([`read_crossing`]): limb 3's transversality
-/// decision (`ssi_tube_transversality`), zero or undecided along an arc
-/// beside a decided point, where the surfaces meet within the band.
+/// decision (`ssi_tube_transversality`), a sliver or an enclosure left
+/// undecided across the band along an arc beside a decided point, where
+/// the surfaces meet within the band.
 pub(super) const CRITICAL_TUBE: &str = "ssi_tube_transversality";
 
 /// The decided points a whole reading was handed, beside its outcome

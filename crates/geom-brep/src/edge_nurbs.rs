@@ -192,15 +192,14 @@ pub enum PlaneNurbsRefusal {
     },
     /// The uniqueness tube decided the crossing angle zero — a sliver of
     /// the operand pair along the locus at this tolerance (F6): its
-    /// zero-free lower bound lies inside the zero band, or an enclosure
-    /// that holds zero lies wholly inside it. An enclosure that holds
-    /// zero and reaches past the band proves nothing, and escalates
-    /// ([`PlaneNurbsRefusal::Escalated`] on the tube).
+    /// transversality enclosure lies wholly inside the zero band. An
+    /// enclosure that does not clear the band but reaches past it proves
+    /// nothing, and escalates ([`PlaneNurbsRefusal::Escalated`] on the
+    /// tube).
     TubeStraddles {
         /// The verdict on the chain's transversality, levered: the
-        /// zero-free lower bound, or the far end of an enclosure that
-        /// holds zero. A bound the certificate read, not the geometry's
-        /// own extent.
+        /// enclosure's upper end. A bound the certificate read, not the
+        /// geometry's own extent.
         verdict: Refused,
         /// How many boxes of the tube's chain the clearance above was
         /// certified over — the resolution the verdict was reached at.
@@ -2864,10 +2863,12 @@ pub enum AnalyticRung3Refusal {
         operand: geom::SurfaceKind,
     },
     /// The uniqueness tube decided the crossing angle zero — a sliver of
-    /// the pair along the carrier at this tolerance
+    /// the pair along the carrier at this tolerance: its transversality
+    /// enclosure lies wholly inside the zero band
     /// ([`PlaneNurbsRefusal::TubeStraddles`] reads the same verdict).
     TubeStraddles {
-        /// The verdict on the transversality's certified clearance.
+        /// The verdict on the transversality, levered: the enclosure's
+        /// upper end.
         verdict: Refused,
         /// How many boxes of the chain it was certified over.
         boxes: u32,
@@ -2893,10 +2894,10 @@ pub enum AnalyticRung3Refusal {
 }
 
 impl AnalyticRung3Refusal {
-    /// **Whether the tube escalated on an enclosure that holds zero**
-    /// ([`crate::ssi::certify::TUBE_STRADDLE`]): no bound was proved, so
-    /// the tube could not read the arc, which no tolerance in the band
-    /// answers.
+    /// **Whether the tube escalated on a transversality enclosure it
+    /// could not decide** ([`crate::ssi::certify::tube_enclosure_undecided`]):
+    /// no bound was proved, so the tube could not read the arc, which no
+    /// tolerance in the band answers.
     #[must_use]
     pub fn tube_straddled(&self) -> bool {
         matches!(
@@ -2905,7 +2906,7 @@ impl AnalyticRung3Refusal {
                 limb: Rung3Limb::Tube,
                 cause,
                 ..
-            } if cause.predicate == Some(crate::ssi::certify::TUBE_STRADDLE)
+            } if crate::ssi::certify::tube_enclosure_undecided(cause)
         )
     }
 

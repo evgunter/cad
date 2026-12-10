@@ -3061,7 +3061,7 @@ fn uncertified_arc<T: Real>(
 
 /// **Whether an edge's tube refusal says the tube could not certify the
 /// arc**: no enclosure of an operand, every rung's enclosure refused
-/// somewhere, a decided sliver or an enclosure that holds zero
+/// somewhere, a decided sliver or an enclosure left undecided across the band
 /// ([`geom_brep::AnalyticRung3Refusal::tube_straddled`]), or a decided
 /// one-arc shortfall. A band escalation (`Escalated`, a one-arc proof left undecided) is the
 /// input's ambiguity at the tolerance and keeps its own ending, and so
@@ -3991,6 +3991,30 @@ mod tests {
                     },
                 },
                 true,
+            ),
+            (
+                "a tube escalation on an undecided end of its enclosure",
+                A::Escalated {
+                    operand: None,
+                    limb: geom_brep::Rung3Limb::Tube,
+                    cause: Indeterminate {
+                        predicate: Some(geom_brep::ssi::certify::TUBE_STRADDLE_END),
+                        ..undecided
+                    },
+                },
+                true,
+            ),
+            (
+                "an in-band clearance's escalation",
+                A::Escalated {
+                    operand: None,
+                    limb: geom_brep::Rung3Limb::Tube,
+                    cause: Indeterminate {
+                        predicate: Some("ssi_tube_transversality"),
+                        ..undecided
+                    },
+                },
+                false,
             ),
             (
                 "an empty ladder",

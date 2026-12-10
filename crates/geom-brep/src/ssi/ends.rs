@@ -733,8 +733,10 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             |states, limbs| {
                 let fitted = fit_states(self.sys, states)?;
                 // A node end's grading climbs while the tube's
-                // transversality is not proved, refused or undecided
-                // (Self::graded); every other refusal stands at once.
+                // transversality enclosure is decided a sliver or left
+                // undecided across the band (Self::graded); every other
+                // refusal, an in-band clearance's escalation among them,
+                // stands at once.
                 let mut level = 0;
                 loop {
                     let (carrier, pa, pb) = self.graded((end, level), states, fitted.clone())?;
@@ -747,16 +749,11 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                         limbs,
                     ) {
                         Ok(cert) => return Ok((carrier, pa, pb, cert)),
-                        Err(certify::Located {
-                            error:
-                                SsiError::TubeStraddles { .. }
-                                | SsiError::CertificateEscalated {
-                                    limb: super::SsiLimb::Tube,
-                                    ..
-                                },
-                            ..
-                        }) if matches!(end, BranchEnd::Node { .. })
-                            && level + 1 < NODE_GRADE_LEVELS =>
+                        Err(certify::Located { error, .. })
+                            if (matches!(error, SsiError::TubeStraddles { .. })
+                                || error.tube_enclosure_undecided())
+                                && matches!(end, BranchEnd::Node { .. })
+                                && level + 1 < NODE_GRADE_LEVELS =>
                         {
                             level += 1;
                         }

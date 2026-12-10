@@ -834,18 +834,73 @@ impl ChartPhi<'_> {
     }
 }
 
+/// The chart probe's readings of the wall along a chart direction `e`
+/// over a region ([`CellNet::transverse_readings`]).
+#[derive(Clone, Copy, Debug)]
+struct TransverseReadings {
+    /// An enclosure of `n·(S_u·e_x + S_v·e_y)`.
+    along: Interval,
+    /// An upper bound on `‖S_u·e_x + S_v·e_y‖`, rounded up; `NaN` when
+    /// refused.
+    sup: f64,
+    /// A lower bound on it, rounded down; `NaN` when refused.
+    inf: f64,
+}
+
+impl TransverseReadings {
+    /// The readings of a region nothing could be read over.
+    fn refused() -> Self {
+        Self {
+            along: Interval::refused(),
+            sup: f64::NAN,
+            inf: f64::NAN,
+        }
+    }
+}
+
+/// **What [`chart_transverse_margin`] read over one chart window.**
+#[derive(Clone, Copy, Debug)]
+pub(super) enum ChartMargin {
+    /// The stretch or `‖∇f‖` has no finite upper bound over the window:
+    /// nothing normalises, so the window reads no margin at all.
+    Unbounded,
+    /// `∇φ`'s enclosure is refused ([`tube_margin`]): it measured
+    /// nothing.
+    Refused,
+    /// The window's transversality enclosure, normalised.
+    Read(Clearance),
+}
+
+#[cfg(test)]
+impl ChartMargin {
+    /// The window's clearance: `None` where nothing normalised it,
+    /// `Some(None)` where its enclosure is refused.
+    fn clearance(self) -> Option<Option<Clearance>> {
+        match self {
+            Self::Unbounded => None,
+            Self::Refused => Some(None),
+            Self::Read(c) => Some(Some(c)),
+        }
+    }
+}
+
 /// The chart probe's transversality margin over one chart window
 /// `rect`: `∇φ = (∇f·S_u, ∇f·S_v)` read along the chart direction
 /// transverse to the pcurve's tangent, divided by the chart's stretch
-/// along that direction and by an upper bound on `‖∇f‖` over the window
-/// ([`ChartPhi`]). `tangent` is `(t.x, t.y, ‖t‖)`,
-/// the tangent's bracket tops and a positive finite norm, which select
-/// the direction (structure, not a bound). Both readings come from the
-/// derivative numerators' vector terms ([`CellNet::transverse_readings`],
-/// `∇f` over the window's box), so a rigid map that carries the partner with the wall moves
-/// the margin by its rounding width. `Ok(None)` when the stretch or
-/// `‖∇f‖` has no finite bound; `Ok(Some(None))` where `∇φ`'s enclosure
-/// is refused ([`tube_margin`]), which measured nothing.
+/// along that direction and by `‖∇f‖` over the window ([`ChartPhi`]).
+/// `tangent` is `(t.x, t.y, ‖t‖)`, the tangent's bracket tops and a
+/// positive finite norm, which select the direction (structure, not a
+/// bound). Both readings come from the derivative numerators' vector
+/// terms ([`CellNet::transverse_readings`], `∇f` over the window's box),
+/// so a rigid map that carries the partner with the wall moves the
+/// margin by its rounding width.
+///
+/// The enclosure is divided by the denominator's whole enclosure, its
+/// certified lower bound to its upper one, so each end of the quotient
+/// bounds the sine-like quantity on its own side: a clearance's near end
+/// over the upper bound, and every far end over the lower bound. Where
+/// the lower bound is not positive, the far ends are unbounded: such a
+/// window can clear, but can never read as a sliver.
 ///
 /// # Errors
 ///
@@ -857,7 +912,7 @@ pub(super) fn chart_transverse_margin<T: CertifiedBounds>(
     phi: ChartPhi<'_>,
     rect: UvWindow,
     tangent: (f64, f64, f64),
-) -> Result<Option<Option<Clearance>>, SsiError> {
+) -> Result<ChartMargin, SsiError> {
     let (tx, ty, tn) = tangent;
     // e⊥ = (−t.y, t.x)/‖t‖; the transverse derivative of φ.
     let ex = Interval::point(-ty / tn);
@@ -868,35 +923,57 @@ pub(super) fn chart_transverse_margin<T: CertifiedBounds>(
     // the chart's own stretch along e⊥ — ‖S_u·ex + S_v·ey‖, metres per
     // chart unit — and by `‖∇f‖` (a unit, to its rounding, on the plane) cancels the
     // units and leaves the dimensionless sine-like quantity the ℝ³
-    // lane's `(∇f₁×∇f₂)·e` already is. UPPER bounds on both are used,
-    // which can only shrink the margin: the safe direction.
+    // lane's `(∇f₁×∇f₂)·e` already is.
     let (n, gradient) = (
         phi.gradient(boxes, Some(rect)),
         phi.gradient_sup(boxes, rect),
     );
     if !(gradient.is_finite() && gradient > 0.0) {
-        return Ok(None);
+        return Ok(ChartMargin::Unbounded);
     }
-    let (phi, stretch) = boxes.transverse_readings(rect, n, ex, ey);
+    let TransverseReadings {
+        along: phi,
+        sup: stretch,
+        inf: stretch_inf,
+    } = boxes.transverse_readings(rect, n, ex, ey);
     // An admitted `+∞` stretch divides the margin to an exact `0`,
     // which the caller's fold then records as the certificate's worst
     // transversality — a number manufactured from an overflow, not a
     // measurement. A `NaN` stretch is refused the same way, and a
     // finite one is never negative, so `<= 0` is zero.
     if !stretch.is_finite() {
-        return Ok(None);
+        return Ok(ChartMargin::Unbounded);
     }
     if stretch <= 0.0 {
         return Err(SsiError::TubeDegenerate(
             TubeDegeneracy::WallConstantAcrossLocus,
         ));
     }
-    // A lower bound over an upper bound stays one only rounded down.
+    // The denominator's enclosure: `stretch · ‖∇f‖` between the product
+    // of the lower bounds, rounded down, and that of the upper ones,
+    // rounded up. A `NaN` lower bound fails `> 0` and is no bound.
     let per = (Interval::point(stretch) * Interval::point(gradient)).hi();
-    Ok(Some(tube_margin(phi).map(|c| match c {
-        Clearance::Clear(m) => Clearance::Clear(div_down(m, per)),
-        Clearance::Straddles(i) => Clearance::Straddles(i / Interval::point(per)),
-    })))
+    let least = (Interval::point(stretch_inf) * Interval::point(norm_inf(&n))).lo();
+    let den = (least > 0.0).then(|| Interval::from_bounds(least.min(per), per));
+    Ok(match tube_margin(phi) {
+        None => ChartMargin::Refused,
+        Some(Clearance::Clear(i)) => ChartMargin::Read(Clearance::Clear(match den {
+            Some(den) => i / den,
+            None => Interval::from_bounds(div_down(i.lo(), per), f64::INFINITY),
+        })),
+        Some(Clearance::Straddles(i)) => ChartMargin::Read(Clearance::Straddles(match den {
+            Some(den) => i / den,
+            None => Interval::from_bounds(f64::NEG_INFINITY, f64::INFINITY),
+        })),
+    })
+}
+
+/// A certified lower bound on `‖v‖` over the box `v`, `NaN` when it is
+/// refused: the root of `Σ vₖ²`'s lower end, where a component that
+/// holds zero contributes nothing.
+fn norm_inf(v: &[Interval; 3]) -> f64 {
+    let n = norm_sq(v).sqrt();
+    if n.is_certified() { n.lo() } else { f64::NAN }
 }
 
 /// **What a uniqueness tube's transversality enclosure proves of its
@@ -904,9 +981,12 @@ pub(super) fn chart_transverse_margin<T: CertifiedBounds>(
 /// a chain's.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Clearance {
-    /// The enclosure is zero-free: its certified distance from zero
-    /// ([`zero_free_lower_bound`]).
-    Clear(f64),
+    /// The enclosure is zero-free, held as an enclosure of its magnitude:
+    /// its certified distance from zero ([`zero_free_lower_bound`]) to
+    /// its farthest reach. The near end decides whether it clears; the
+    /// far end, whether an enclosure that does not clear lies wholly
+    /// inside the zero band.
+    Clear(Interval),
     /// The enclosure holds zero, so it proves no distance from zero. It
     /// is kept whole: a straddle is no measured margin of `0`, and the
     /// verdict decides it as the enclosure it is.
@@ -914,22 +994,29 @@ pub(crate) enum Clearance {
 }
 
 impl Clearance {
-    /// The positive clearance, where the enclosure proved one.
+    /// The positive clearance, where the enclosure proved one: the near
+    /// end of a zero-free enclosure.
     pub(crate) fn clear(self) -> Option<f64> {
         match self {
-            Self::Clear(m) if m > 0.0 => Some(m),
+            Self::Clear(i) if i.lo() > 0.0 => Some(i.lo()),
             _ => None,
         }
     }
 
     /// The chain's reading of two of its boxes': a straddle over a
     /// clearance, of two straddles the one nearer zero at its far end
-    /// (the narrower claim of a sliver), and of two clearances the
-    /// lesser.
+    /// (the narrower claim of a sliver), and of two clearances an
+    /// enclosure of the lesser transversality, from the lesser near end
+    /// to the lesser far end.
     pub(crate) fn least(self, other: Self) -> Self {
         let reach = |i: Interval| i.lo().abs().max(i.hi().abs());
         match (self, other) {
-            (Self::Clear(a), Self::Clear(b)) => Self::Clear(a.min(b)),
+            // Both are certified enclosures of magnitudes, so the two
+            // lesser ends are ordered and bound the lesser of the two.
+            (Self::Clear(a), Self::Clear(b)) => Self::Clear(Interval::from_bounds(
+                a.lo().min(b.lo()),
+                a.hi().min(b.hi()),
+            )),
             (Self::Straddles(a), Self::Straddles(b)) => {
                 Self::Straddles(if reach(b) < reach(a) { b } else { a })
             }
@@ -945,8 +1032,10 @@ impl Clearance {
 /// enclosure measured nothing, so its rung is not probed.
 pub(crate) fn tube_margin(i: Interval) -> Option<Clearance> {
     i.is_certified().then(|| {
-        if i.lo() > 0.0 || i.hi() < 0.0 {
-            Clearance::Clear(zero_free_lower_bound(i))
+        if i.lo() > 0.0 {
+            Clearance::Clear(i)
+        } else if i.hi() < 0.0 {
+            Clearance::Clear(-i)
         } else {
             Clearance::Straddles(i)
         }
@@ -1343,24 +1432,33 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     }
 
     /// The chart probe's readings over the rectangle along the chart
-    /// direction `(ex, ey)`: an enclosure of `n·(S_u·ex + S_v·ey)` and an
-    /// upper bound on `‖S_u·ex + S_v·ey‖` ([`CellNet::transverse_readings`]),
-    /// each cell cut to the rectangle and met with its whole net.
+    /// direction `(ex, ey)` ([`CellNet::transverse_readings`]), each cell
+    /// cut to the rectangle and met with its whole net: two readings of
+    /// one cell meet (the tighter bound of each kind), and cells join
+    /// (the looser).
     fn transverse_readings(
         &self,
         w: UvWindow,
         n: [Interval; 3],
         ex: Interval,
         ey: Interval,
-    ) -> (Interval, f64) {
+    ) -> TransverseReadings {
         self.fold_cells(
             w,
             Some((true, true)),
             |net| net.transverse_readings(n, ex, ey),
-            |(a, s), (b, t)| (a.meet(b), min_bound(s, t)),
-            |(a, s), (b, t)| (Interval::hull(a, b), max_bound(s, t)),
+            |a, b| TransverseReadings {
+                along: a.along.meet(b.along),
+                sup: min_bound(a.sup, b.sup),
+                inf: max_bound(a.inf, b.inf),
+            },
+            |a, b| TransverseReadings {
+                along: Interval::hull(a.along, b.along),
+                sup: max_bound(a.sup, b.sup),
+                inf: min_bound(a.inf, b.inf),
+            },
         )
-        .unwrap_or((Interval::refused(), f64::NAN))
+        .unwrap_or_else(TransverseReadings::refused)
     }
 
     /// `read` over every nonempty span cell the rectangle touches,
@@ -1858,25 +1956,28 @@ impl CellNet {
             .unwrap_or(f64::NAN)
     }
 
-    /// The chart probe's two readings along the chart direction
-    /// `e = (ex, ey)` over the block's region:
-    /// `(n·(S_u·ex + S_v·ey), sup ‖S_u·ex + S_v·ey‖)`, the first an
-    /// enclosure and the second an upper bound rounded outward (`NaN`
-    /// when refused).
+    /// The chart probe's readings along the chart direction
+    /// `e = (ex, ey)` over the block's region ([`TransverseReadings`]).
     ///
     /// On each piece `S_u` and `S_v` are quotients over the one weight
     /// power `W²` at one degree, so `S_u·ex + S_v·ey` is the quotient of
     /// `ex·N_u + ey·N_v` over `W²`: a convex combination of the ratios
-    /// `(ex·a_k + ey·a′_k)/b_k`, whose `n·` hull encloses it and whose
-    /// largest norm bounds it.
-    fn transverse_readings(&self, n: [Interval; 3], ex: Interval, ey: Interval) -> (Interval, f64) {
+    /// `(ex·a_k + ey·a′_k)/b_k`. Their `n·` hull encloses `n·(S_u·ex +
+    /// S_v·ey)`, their largest norm bounds its norm from above, and their
+    /// box, which holds every convex combination, bounds it from below.
+    fn transverse_readings(
+        &self,
+        n: [Interval; 3],
+        ex: Interval,
+        ey: Interval,
+    ) -> TransverseReadings {
         let (Some(us), Some(vs)) = (self.u.as_ref(), self.v.as_ref()) else {
-            return (Interval::refused(), f64::NAN);
+            return TransverseReadings::refused();
         };
         let mut ratios: Vec<[Interval; 3]> = Vec::new();
         for (qu, qv) in us.iter().zip(vs) {
             if qu.denom().len() != qv.denom().len() {
-                return (Interval::refused(), f64::NAN);
+                return TransverseReadings::refused();
             }
             ratios.extend(
                 qu.numer()
@@ -1896,7 +1997,12 @@ impl CellNet {
             .map(norm_sup)
             .reduce(max_bound)
             .unwrap_or(f64::NAN);
-        (along, sup)
+        let inf = ratios
+            .iter()
+            .copied()
+            .reduce(|a, b| core::array::from_fn(|k| Interval::hull(a[k], b[k])))
+            .map_or(f64::NAN, |hull| norm_inf(&hull));
+        TransverseReadings { along, sup, inf }
     }
 }
 
@@ -2273,7 +2379,7 @@ pub(super) mod tests {
     /// of it: a straddle's is `0`, and a refused enclosure's `NaN`.
     fn mignitude(margin: Option<Clearance>) -> f64 {
         match margin {
-            Some(Clearance::Clear(m)) => m,
+            Some(Clearance::Clear(m)) => m.lo(),
             Some(Clearance::Straddles(_)) => 0.0,
             None => f64::NAN,
         }
@@ -2305,6 +2411,7 @@ pub(super) mod tests {
             .map(|rect| {
                 let margin = chart_transverse_margin(&boxes, ChartPhi(&plane), win(rect), tangent)
                     .expect("no window is degenerate")
+                    .clearance()
                     .expect("every stretch is finite");
                 mignitude(margin)
             })
@@ -2570,7 +2677,7 @@ pub(super) mod tests {
                 fold_stretch,
                 boxes.speed_sup(win((0.0, 1.0, 0.0, 1.0)), true),
                 boxes.speed_sup(win((0.0, 1.0, 0.0, 1.0)), false),
-                boxes.transverse_readings(win(whole), n, ex, ey).1,
+                boxes.transverse_readings(win(whole), n, ex, ey).sup,
             ]
         };
         let wall = rational_wall(0.0);
@@ -2861,7 +2968,11 @@ pub(super) mod tests {
                 let dv = boxes.deriv_box(win((u0, u1, v0, v1)), false);
                 let sup =
                     [true, false].map(|along_u| boxes.speed_sup(win((u0, u1, v0, v1)), along_u));
-                let (phi, stretch) = boxes.transverse_readings(
+                let TransverseReadings {
+                    along: phi,
+                    sup: stretch,
+                    inf: stretch_inf,
+                } = boxes.transverse_readings(
                     win((u0, u1, v0, v1)),
                     plane_n.map(Interval::point),
                     Interval::point(e.0),
@@ -2886,6 +2997,12 @@ pub(super) mod tests {
                             along.norm() <= stretch + slack(along.norm()),
                             "{name}: |S_u·e.x + S_v·e.y|({u}, {v}) = {} above the stretch \
                              {stretch} over [{u0}, {u1}]×[{v0}, {v1}]",
+                            along.norm()
+                        );
+                        assert!(
+                            !(stretch_inf > along.norm() + slack(along.norm())),
+                            "{name}: |S_u·e.x + S_v·e.y|({u}, {v}) = {} below the stretch's \
+                             lower bound {stretch_inf} over [{u0}, {u1}]×[{v0}, {v1}]",
                             along.norm()
                         );
                         for (which, b, d, s) in
@@ -2928,6 +3045,54 @@ pub(super) mod tests {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), n, u_ref),
         })
         .expect("a plane has a form")
+    }
+
+    /// **A straddling chart margin holds every sine the window reads,
+    /// where the stretch varies across it.** The flat quad in `z = 0`
+    /// with its far corner drawn out to `(3, 2)`, so `S_u = (1 + 2v, v)`
+    /// grows threefold from `v = 0` to `v = 1` and turns, against the
+    /// plane whose normal is `(−½, 2, 0)`. Read along `u`, `n·S_u` changes
+    /// sign at `v = ½`, so the enclosure straddles, and its normalised
+    /// ends must hold the sine `n̂·S_u/‖S_u‖` at every sampled point: about
+    /// `−0.24` at `v = 0`, where the stretch is least. Red against a
+    /// straddle divided by the upper bound on the stretch alone, which
+    /// shrinks its ends toward zero to about `±0.08`.
+    #[test]
+    fn a_straddling_chart_margin_holds_every_sampled_sine() {
+        let k = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1)
+            .expect("clamped linear");
+        let control = vec![
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(0.0, 1.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(3.0, 2.0, 0.0),
+        ];
+        let quad = NurbsSurface::new(k.clone(), k, control, vec![1.0; 4]).expect("quad");
+        let boxes = NurbsBoxes::new(&quad);
+        let n = Vec3::new(-0.5, 2.0, 0.0);
+        let plane = plane_form(n);
+        // e⊥ = (−t.y, t.x)/‖t‖ = (1, 0): the transverse direction is `u`.
+        let margin = chart_transverse_margin(
+            &boxes,
+            ChartPhi(&plane),
+            win((0.0, 1.0, 0.0, 1.0)),
+            (0.0, -1.0, 1.0),
+        )
+        .expect("the window is not degenerate");
+        let ChartMargin::Read(Clearance::Straddles(i)) = margin else {
+            panic!("the margin straddles: {margin:?}");
+        };
+        for j in 0..=20 {
+            let v = f64::from(j) / 20.0;
+            let su = Vec3::new(1.0 + 2.0 * v, v, 0.0);
+            let sine = n.dot(su) / (n.norm() * su.norm());
+            assert!(
+                i.lo() <= sine && sine <= i.hi(),
+                "v = {v}: the sine {sine} outside the margin [{}, {}]",
+                i.lo(),
+                i.hi()
+            );
+        }
     }
 
     /// **A curved partner's chart margin is a sine, whatever the form's
@@ -2975,6 +3140,7 @@ pub(super) mod tests {
                 (tx, ty, 1.0),
             )
             .expect("the window is not degenerate")
+            .clearance()
             .expect("the stretch is finite")
             .and_then(Clearance::clear)
             .unwrap_or(f64::NAN)
@@ -3030,6 +3196,7 @@ pub(super) mod tests {
             (0.0, 1.0, 1.0),
         )
         .expect("the window is not degenerate")
+        .clearance()
         .expect("the stretch is finite")
         .and_then(Clearance::clear)
         .unwrap_or(f64::NAN);
