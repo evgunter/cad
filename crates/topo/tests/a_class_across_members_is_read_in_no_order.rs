@@ -12,9 +12,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point3, Tol};
-use topo::test_support::{
-    FaceGeometry, describe_as_intersections, finished, prism_ops, prism_z,
-};
+use topo::test_support::{FaceGeometry, describe_as_intersections, finished, prism_ops, prism_z};
 use topo::{AtRestBody, Body, NaryEnd, NaryRefusal};
 
 fn tol() -> Tol {
@@ -87,7 +85,11 @@ fn tilt(s: f64) -> Vec<AtRestBody<f64>> {
 /// A slab over `[x0, x1]` under the top `z`.
 fn slab(x0: f64, x1: f64, z: impl Fn(f64) -> f64) -> AtRestBody<f64> {
     let profile = [(x0, 0.0), (x1, 0.0), (x1, z(x1)), (x0, z(x0))];
-    finished("a slab", prism_z::<f64>(&profile, 0.0, 1.0, tol()).body, tol())
+    finished(
+        "a slab",
+        prism_z::<f64>(&profile, 0.0, 1.0, tol()).body,
+        tol(),
+    )
 }
 
 /// The lever: A flat over `[0, 1]`, B falling `s` per unit from A's edge
@@ -196,10 +198,7 @@ fn nary(blocks: &[AtRestBody<f64>], order: &[usize], up: [f64; 3]) -> Result<[us
         (NaryEnd::Built, Some(result)) => {
             topo::validate_geometric(&result.body, tol())
                 .map_err(|e| format!("built and fails tier 3: {e:?}"))?;
-            Ok([
-                faces_across(&result.body, up),
-                result.body.faces().count(),
-            ])
+            Ok([faces_across(&result.body, up), result.body.faces().count()])
         }
         (end, _) => Err(format!("{end:?}")),
     }
@@ -239,7 +238,11 @@ fn every_member_order_of_each_scene_builds_or_refuses_alike() {
         for (order, end) in &ends {
             match end {
                 Ok([tops, faces]) => {
-                    assert!(scene.builds, "{}: {order:?} builds, {faces} faces", scene.name);
+                    assert!(
+                        scene.builds,
+                        "{}: {order:?} builds, {faces} faces",
+                        scene.name
+                    );
                     assert_eq!(*tops, 2, "{}: {order:?} leaves one top", scene.name);
                     assert_eq!(
                         Ok([*tops, *faces]),

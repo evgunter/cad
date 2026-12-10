@@ -1168,13 +1168,16 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         glued: &[&[Wearer]],
         band: Band,
     ) -> Result<Option<OneRecord>, ClassUnheld> {
-        let wears = |f: FaceKey, record: SurfaceKey| {
-            self.get_face(f).is_some_and(|g| g.surface == record)
-        };
+        let wears =
+            |f: FaceKey, record: SurfaceKey| self.get_face(f).is_some_and(|g| g.surface == record);
         let mut class: Vec<Wearer> = Vec::new();
         for w in glued.iter().flat_map(|c| c.iter()) {
-            let moves: BTreeSet<FaceKey> =
-                w.moves.iter().copied().filter(|&f| wears(f, w.record)).collect();
+            let moves: BTreeSet<FaceKey> = w
+                .moves
+                .iter()
+                .copied()
+                .filter(|&f| wears(f, w.record))
+                .collect();
             if let Some(listed) = class.iter_mut().find(|c| c.record == w.record) {
                 listed.moves.extend(moves);
                 continue;
@@ -1185,7 +1188,11 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
             let face = Some(w.face)
                 .filter(|&f| wears(f, w.record))
                 .or_else(|| moves.first().copied())
-                .or_else(|| self.faces().find(|(_, g)| g.surface == w.record).map(|(f, _)| f));
+                .or_else(|| {
+                    self.faces()
+                        .find(|(_, g)| g.surface == w.record)
+                        .map(|(f, _)| f)
+                });
             let Some(face) = face else {
                 continue;
             };

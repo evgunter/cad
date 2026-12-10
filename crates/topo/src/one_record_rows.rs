@@ -240,8 +240,8 @@ mod refusal_side {
         let up = up(&body, wall);
         *body.surface_mut(key(&body, wall)).unwrap() = plane_y(0.0, up);
         let kept = body.add_surface(plane_y(0.0, up));
-        let refusal = offered(&body, wall, kept)
-            .expect_err("a vertex 1.5ε off the one plane both describe");
+        let refusal =
+            offered(&body, wall, kept).expect_err("a vertex 1.5ε off the one plane both describe");
         println!("cell alone: {refusal}");
         assert!(
             matches!(refusal.reading, ClassReading::InBand(_)),
@@ -280,10 +280,7 @@ mod refusal_side {
         // Its own plane left as it was, the wall holds the risen record:
         // the refusal is the restated description's, not the fixture's.
         let (body, wall, risen) = risen_wall(1.5 * eps());
-        assert_eq!(
-            offered(&body, wall, risen).map(|t| t.is_some()),
-            Ok(true)
-        );
+        assert_eq!(offered(&body, wall, risen).map(|t| t.is_some()), Ok(true));
     }
 
     /// **Planes: the description reading against two records.** Both
@@ -385,7 +382,7 @@ mod refusal_side {
                         face: f,
                         facing: record.sense,
                         worn_outside: i == 0 && first_worn_outside,
-                            moves: moved_closure(body, &[f]),
+                        moves: moved_closure(body, &[f]),
                     }
                 })
                 .collect()
@@ -675,10 +672,7 @@ mod refusal_side {
                 ..CylFrame::canonical(1.0)
             };
             let kept = body.add_surface(shifted.surface(tol()));
-            (
-                offered(&body, face, kept).map(|t| t.is_some()),
-                face,
-            )
+            (offered(&body, face, kept).map(|t| t.is_some()), face)
         };
         let (held, _) = read(0.5 * eps());
         assert_eq!(held, Ok(true), "half an ε apart: the shifted record holds");

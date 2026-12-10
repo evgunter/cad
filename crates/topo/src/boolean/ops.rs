@@ -7089,7 +7089,11 @@ impl GluedClasses {
             let moves = |r: SurfaceKey| -> BTreeSet<FaceKey> {
                 links
                     .iter()
-                    .flat_map(|l| (0..2).filter(move |&i| l.records[i] == r).map(move |i| &l.moves[i]))
+                    .flat_map(|l| {
+                        (0..2)
+                            .filter(move |&i| l.records[i] == r)
+                            .map(move |i| &l.moves[i])
+                    })
                     .flatten()
                     .copied()
                     .collect()

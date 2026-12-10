@@ -2286,17 +2286,18 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 .collect();
             tokens.insert(r, self.class_token(&run, &classes, ctx.band));
         }
-        let act = |body: &mut Self, token: Option<Result<Option<crate::one_record::OneRecord>, _>>| {
-            let Some(token) = token
-                .transpose()
-                .map_err(|refusal| MergeCoplanarError::ClassUnheld { refusal })?
-                .flatten()
-            else {
-                return Ok(());
+        let act =
+            |body: &mut Self, token: Option<Result<Option<crate::one_record::OneRecord>, _>>| {
+                let Some(token) = token
+                    .transpose()
+                    .map_err(|refusal| MergeCoplanarError::ClassUnheld { refusal })?
+                    .flatten()
+                else {
+                    return Ok(());
+                };
+                body.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)
+                    .map_err(|error| MergeCoplanarError::OneRecordUncertified { error })
             };
-            body.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)
-                .map_err(|error| MergeCoplanarError::OneRecordUncertified { error })
-        };
         // ---- Staged surgery on a clone. ----
         //
         // One refusal vocabulary; [`GroupRegime`] places the INVENTORY

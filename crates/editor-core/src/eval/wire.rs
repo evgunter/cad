@@ -5994,12 +5994,10 @@ fn nary_refused<T: Decide + topo::AtRestPolicy>(
     match refusal {
         topo::NaryRefusal::Hull { error, .. }
         | topo::NaryRefusal::Judgement { error, .. }
-        | topo::NaryRefusal::Class { error, .. } => {
-            NodeErrorKind::Boolean {
-                error,
-                site: Box::new(super::Site { entries: site, at }),
-            }
-        }
+        | topo::NaryRefusal::Class { error, .. } => NodeErrorKind::Boolean {
+            error,
+            site: Box::new(super::Site { entries: site, at }),
+        },
         topo::NaryRefusal::Step { member, error } => NodeErrorKind::FoldStep {
             member: place(member),
             read: members[member].read,

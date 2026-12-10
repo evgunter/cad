@@ -15,9 +15,7 @@
 
 use geom_core::Tol;
 use topo::test_support::{finished, prism_z};
-use topo::{
-    Body, ClassReading, ClassUnheld, FaceKey, MergeCoplanarError,
-};
+use topo::{Body, ClassReading, ClassUnheld, FaceKey, MergeCoplanarError};
 
 fn tol() -> Tol {
     Tol::witness()
