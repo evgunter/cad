@@ -198,7 +198,18 @@ pub mod rv_probe {
     pub static DEPARTS_DIFF: AtomicU64 = AtomicU64::new(0);
     /// (linear calls, decisive, disjoint, sampled, sample-bad, new, sign-checked, sign-bad, departs-diff), then zeroed.
     pub fn take() -> [u64; 9] {
-        [&LINEAR, &DECISIVE, &DISJOINT, &SAMPLED, &SAMPLE_BAD, &NEW, &SIGN_CHECKED, &SIGN_BAD, &DEPARTS_DIFF].map(|c| c.swap(0, Relaxed))
+        [
+            &LINEAR,
+            &DECISIVE,
+            &DISJOINT,
+            &SAMPLED,
+            &SAMPLE_BAD,
+            &NEW,
+            &SIGN_CHECKED,
+            &SIGN_BAD,
+            &DEPARTS_DIFF,
+        ]
+        .map(|c| c.swap(0, Relaxed))
     }
 }
 pub(crate) mod region;

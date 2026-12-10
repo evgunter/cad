@@ -14989,10 +14989,10 @@ fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64
     let mid = n.dot(along((mx, my)));
     let (tw, tc) = (n.dot(fww) * sw, n.dot(fxy) * sc);
     let centred = match m {
-        2 => mid + tw,                       // cross term dropped
-        3 => mid + tc,                       // own-axis second derivative dropped
-        4 => mid,                            // middle only
-        5 => mid + tw * at(0.5) + tc * at(0.5), // half the half-spans
+        2 => mid + tw,                                // cross term dropped
+        3 => mid + tc,                                // own-axis second derivative dropped
+        4 => mid,                                     // middle only
+        5 => mid + tw * at(0.5) + tc * at(0.5),       // half the half-spans
         6 => mid + n.dot(fxy) * sw + n.dot(fww) * sc, // second derivatives swapped
         _ => mid + tw + tc,
     };
@@ -15002,7 +15002,10 @@ fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64
     if straddles(boxed) && !straddles(out) {
         rv::DECISIVE.fetch_add(1, Relaxed);
     }
-    if boxed.is_certified() && centred.is_certified() && (boxed.lo() > centred.hi() || boxed.hi() < centred.lo()) {
+    if boxed.is_certified()
+        && centred.is_certified()
+        && (boxed.lo() > centred.hi() || boxed.hi() < centred.lo())
+    {
         rv::DISJOINT.fetch_add(1, Relaxed);
     }
     // the sampled oracle: the rate at points of the rectangle lies in the centred form
@@ -15022,7 +15025,9 @@ fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64
         rv::SAMPLED.fetch_add(1, Relaxed);
         if bad {
             if rv::SAMPLE_BAD.fetch_add(1, Relaxed) < 5 {
-                eprintln!("RVSAMPLEBAD mutant={m} axis={axis:?} x={x:?} y={y:?} centred={centred:?} boxed={boxed:?}");
+                eprintln!(
+                    "RVSAMPLEBAD mutant={m} axis={axis:?} x={x:?} y={y:?} centred={centred:?} boxed={boxed:?}"
+                );
             }
         }
     }
@@ -15360,7 +15365,8 @@ fn sign_on(
     use crate::rv_probe as rv;
     use std::sync::atomic::Ordering::Relaxed;
     let r = sign_on_inner(psi, on, p, against, band);
-    if psi.linear().is_none() || rv::MUTANT.load(Relaxed) == 1 || RV_OFF.with(std::cell::Cell::get) {
+    if psi.linear().is_none() || rv::MUTANT.load(Relaxed) == 1 || RV_OFF.with(std::cell::Cell::get)
+    {
         return r;
     }
     let Some(d) = r else {
@@ -15413,7 +15419,10 @@ fn sign_on(
                 worst / scale,
                 p.x,
                 p.y,
-                format!("{:?}", p.surface).chars().take(40).collect::<String>()
+                format!("{:?}", p.surface)
+                    .chars()
+                    .take(40)
+                    .collect::<String>()
             );
         }
     }
@@ -15457,7 +15466,10 @@ fn sign_on_inner(
             let same = |a: f64, b: f64| a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan());
             if !(same(old.lo(), new.lo()) && same(old.hi(), new.hi())) {
                 if crate::rv_probe::DEPARTS_DIFF.fetch_add(1, Relaxed) < 5 {
-                    eprintln!("RVDEPARTSDIFF linear={} old={old:?} new={new:?}", psi.linear().is_some());
+                    eprintln!(
+                        "RVDEPARTSDIFF linear={} old={old:?} new={new:?}",
+                        psi.linear().is_some()
+                    );
                 }
             }
         }
