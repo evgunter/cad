@@ -39,9 +39,10 @@ with the tube's windows printed):
   1 cm a side in space (x 0.0104, y 0.0076, z 0.0086). There the torus's
   `∇f` reads `(-8.56..-6.46, -9.95..-8.42, -0.170..-0.117)`. With the
   wall's transverse stretch at ≤ 5.12, that width alone accounts for
-  most of `φ'`'s enclosure `[-9.71, 1.27]`. Normalised, the rung reads
-  `[-0.103, 0.037]` at the widest rung and `[-0.1032, 0.0373]` at the
-  narrowest, so it does not move. The union stops in the join:
+  most of `φ'`'s enclosure `[-9.71, 1.27]`. Normalised, the ladder
+  reads `[-0.144, 0.165]` at its widest rung (9.3e-3) and converges to
+  `[-0.1032, 0.0373]` at its narrowest (9.1e-6): the span's own
+  enclosure, which no pad reaches below. The union stops in the join:
   `DescriptionUncertified { Escalated { check: TransversalityTube,
   cause: Enclosure [-0.00766, 0.00277], ssi_tube_transversality_straddle } }`.
 - ε 1e-9: the pcurve is fitted with 252 spans and the tube clears at
@@ -50,6 +51,14 @@ with the tube's windows printed):
   wall's pin says.
 - ε 1e-12: the spatial tube clears (0.843). The union stops on
   `PlaneNurbsHullValue`, as pinned.
+
+Not explained yet: earlier in the same run a 28-box chart ladder on
+this pair clears at rung 6.2e-3 (0.063, four reads), before the
+at-rest ladder above, which starts at 9.3e-3 and halves, straddles at
+4.6e-3. If both read the same pcurve and wall, a wider pad cleared where
+a narrower one does not. So they likely read different pcurves (the
+march's and the minted edge's description), or different windows.
+Settle this first.
 
 So the straddle is the window's size, which is set by the fit's span
 count at the run's ε, not a near-tangency. At 1e-6 wall 2 stops the
