@@ -1750,7 +1750,11 @@ fn a_cone_cut_through_its_axis_holds_at_its_apex_in_every_pose() {
 /// copy's cone face and cut planes pass through the first's beside its
 /// rulings and its apex, where the row above reads tier 3's classes and
 /// extents. Nothing a departure reads parts two solids, so the verdict
-/// is a crossing. Red if it is anything else, at either scalar.
+/// is a crossing. The door finds it at the walk's root, before any cell
+/// is split or signed (measured on PR 8840's fix pass): the two shells
+/// share no cell, so they are parted by distance alone, and the row
+/// guards that they are never read embedded, not any certificate arm.
+/// Red if it is anything else, at either scalar.
 #[test]
 fn two_half_cones_through_one_another_cross() {
     fn folded<T: Scalar>() -> Body<T> {

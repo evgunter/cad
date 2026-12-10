@@ -316,9 +316,42 @@ and along the edge as `Side(YLo)`. Examples:
   every cut refuses in the split before a body is built
   (`work/embedcone/an-interval-cut-through-a-cones-apex-refuses-its-sector-window.md`),
   and the pin holds that refusal.
+- `a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth`.
+  The same two cones cut `1e-3` past the graze, sliver side, every
+  pose. Mirrored is `Embedded`; every other pose refuses on the cone
+  and its plane sharing an edge, at the departure arm. At `Interval`
+  the cut refuses in the split's apex window.
 - `two_slivers_cut_through_a_cones_apex_through_one_another_cross`.
   That sliver and a copy of it turned `0.3` about the grazed ruling,
-  asserted `Crosses`.
+  asserted `Crosses`. The door finds the crossing at the coincident
+  apexes at the walk's root, before any cell is signed, so the row
+  guards only that the two shells are never read embedded. No grafted
+  crossing reaches the centred rate: twenty grafted pairs, turned and
+  shifted about the apex, read alike under it and every wrong form of
+  it (hosted run `48488025777`). Neither did a flap hung from the
+  apex along a ruling of the cut plane (runs `48485609081`,
+  `48486800627`). The class:
+  `work/embed/grafted-copy-crossing-pins-find-their-witness-before-any-cell-is-signed.md`.
+
+Guarding the centred rate itself, in `crates/topo/src/injective.rs`,
+module `rates_on_rows`, which is in the per-PR set:
+- `the_centred_rate_holds_the_rate_on_every_term`: a sampled
+  containment of `n·Φ_w` over six cells on a 45° cone, along both
+  axes, at two tilts. Each cell is red under one wrong form: the cross
+  term dropped, the own term dropped, the middle alone, the half-span
+  halved, or the two terms swapped.
+- `the_centred_rate_decides_a_ruling_near_a_graze_where_the_box_does_not`:
+  a cell past a two-thousandths plane's second ruling where the box
+  holds zero and the centred rate excludes it. Red with the form off.
+
+The centred rate is met with the box read through `meet`, which fails
+loud on two disjoint enclosures (undecided, and a `debug_assert!`), and
+is the one meet `Psi::gradient_norm`'s graph arm and `moved` use too.
+It is asked only on a chart that is C¹ by its knots (`c1_chart`); a
+spline face with an interior C⁰ knot keeps the box. Nothing at rest
+checks that a face is C¹; it holds by construction alone, and
+`curving`, the same mean value form, is not guarded:
+`work/embed/curving-steps-a-mean-value-form-over-a-chart-the-kernel-holds-c1-by-construction-alone.md`.
 
 The tilt sweep behind the choice of `2e-3` was run in hosted runs
 `48464333905` (fix) and `48464566209` (off). Three cones, `δ` from
@@ -328,12 +361,14 @@ off. `2e-3` rests on the fix. `1e-3` still refuses at the depth exit
 above, except mirrored at `ψ = 0.7`.
 
 **Not covered by the program's poses: non-dyadic.** The off-grid cone
-(`0.7`, `0.9`) stands in for the non-dyadic pose.
+(`0.7`, `0.9`) is off the dyadic grid in its radius and height only;
+its apex, axis and cut stay on it. A non-dyadic pose (a turn by an
+angle with no dyadic sine, and an off-grid shift) of both slivers is
+the next row this program adds.
 
 **Sites that still read a rate over the box**, the same class and not
-changed here:
-- `crates/topo/src/injective.rs`: the tied side's `departing` in the
-  function holding `let f = p.leaving(s)` (around line 2162).
-- The plane's own side departure (around line 16725).
-- The `Zero::Corner` sine `n.dot(fxy)` (around line 15361).
-- `curving` (line 1591).
+changed here, in `crates/topo/src/injective.rs`: `tied_read` (the tied
+side's departure), `plane_side` (the plane's own side departure),
+`sign_on`'s `Zero::Corner` sine `n.dot(fxy)`, and `curving`. Filed as
+one class, a liveness question rather than soundness:
+`work/embed/a-linear-separators-rate-or-sine-is-still-read-over-the-box-at-four-sites.md`.
