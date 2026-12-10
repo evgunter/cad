@@ -75,7 +75,13 @@ fn decide_tangency_probe_pad() {
         if hi.is_finite() {
             let d = at(hi);
             let a = analyzed_box(&d, &AnalysisPolicy::default());
-            report(&format!("stage {stage} at refusing end"), &d, &ParamBox::of(&a), SymRules::shipped(), tol);
+            report(
+                &format!("stage {stage} at refusing end"),
+                &d,
+                &ParamBox::of(&a),
+                SymRules::shipped(),
+                tol,
+            );
         }
         let Some(top) = set.first() else { break };
         if !pass.is_empty() {
