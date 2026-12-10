@@ -213,3 +213,22 @@ Process notes for a successor:
   - **Measured.** `quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale` 537 s → 20 s; mesh `tests/all` 680 s → 258 s; the mesh-budget job ~6 min.
   - **Closed on my ruling.** The cost the row was opened for is gone, and its wrong answer was the test's (PR 8915). The remainder (258 s against 137 s on 11-21; gdb samples point at SSI, not the refine) is `mesh-tests-all-runs-twice-its-pre-7801-time-and-the-lead-is-ssi` (P2).
   - **Review.** FULL single review, Opus 5.5: mergeable. The fix pass made the one home, and the same reviewer verified it, raising one MINOR (Sym, answered with a row). (INSIDE orchestrator)
+
+## 2026-12-10 — handed back (INSIDE orchestrator)
+
+The sitting's P0 and P1 rows are done, so the status goes back to `ready`.
+
+Closed, with their PRs:
+- the P0 slowdown since PR 7801 (8921), whose "wrong answer" was the test's (8915);
+- the ray window read off a ball (8916);
+- the region exhaustion on slit faces (8919).
+
+Left at P1: the tube-in-ball row, parked on HELDRECORDS's new P1. The tail is P2 and below; `plan.md` gives the order.
+
+Process notes for a successor:
+- On Ev's instruction, every lane and review ran on Opus 5.5 and no experiment rows were recorded. Each implementer ran in its own cloud session. Each review ran as a subagent here, and its reviewer also verified the fix pass.
+- Two of three reviews found a guard missing for one half of a fix. A brief for a two-part fix should ask the reviewer to mutate each half separately.
+- Filed this sitting:
+  - INSIDE P3s (from the lanes): `a-slit-is-not-paired-at-the-symbolic-scalar`, `seams-and-slits-are-two-homes-for-an-edge-the-face-lies-on-both-sides-of`, `the-planar-loop-walk-reads-an-ellipses-unplaced-reading-as-off-the-edge`;
+  - INSIDE P2 (from PR 8921): `mesh-tests-all-runs-twice-its-pre-7801-time-and-the-lead-is-ssi`;
+  - ONEROUND P3: `a-lever-folded-about-one-point-is-consumed-about-another` (the class from PR 8916's review).
