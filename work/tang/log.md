@@ -1214,3 +1214,9 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
   - A second review follows the fix pass (sequential tier, the drawn arm).
 - 2026-12-10 — The seam-along-trace fork: two designers, one final state at first report, so no reconciliation was needed. Build it: the seam lying in the partner's cap is *on*, using the sweep's kept lying fact; it folds by `fold_on_bound`; its germ is named by the edge (`Locus::OnEdge`); the at-rest table equals seams off. EdgeAlongBranch keeps its refusal. A says the decision is Ev's, lightly; B says likely not. Put to Ev as [ev] PR 8848, which adds one paragraph to the PR 8818 design and the fork-log row (labels only). The build follows U2e (PR 8839) once Ev answers.
 - 2026-12-10 — Ev approved [ev] PR 8848 ("sounds good!"); it is merged. The fork-log row is complete: both designers matched; A = Fable 5.2, B = Opus 5.5. The seam-along-trace build is U2f, dispatched after U2e (PR 8839) merges, since it builds on U2e's LineSides.
+- 2026-12-10 — U2e, PR 8839: fix pass after review 1 at head dc973ad57.
+  - `LineSides` is now keyed by the read edge and looked up only on the half-edge's own line edge (through `Mints::parent`). The reviewer's composite rods: 48 build, 24 refuse typed, none abort.
+  - The trace rule is pinned and the near-node kinds are pinned.
+  - New `NodeWhy::SeamAlongTrace`.
+  - Recording cost: about 71 records per boolean, negligible.
+  - Second review dispatched on the fix head, reviewing the whole unit, as the sequential tier's drawn arm requires.
