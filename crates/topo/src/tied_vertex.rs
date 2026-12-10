@@ -1089,7 +1089,10 @@ mod rows {
             }),
             Settled::Coincident
         ));
-        assert!(!asked.get(), "two lines are asked whether they are one curve");
+        assert!(
+            !asked.get(),
+            "two lines are asked whether they are one curve"
+        );
         let (c, d) = (
             side::<f64>(3, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0),
             side::<f64>(4, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0),

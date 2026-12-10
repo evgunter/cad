@@ -890,6 +890,37 @@ fn the_slit_keel_handed_no_record_refuses_unrecorded_at_the_gate() {
             ContactRecords::default(),
             pair,
         );
+        // A record of one keel edge with an edge it does not meet backs
+        // nothing: it refuses stale, and the keel still refuses unrecorded.
+        let [a, b] = keel(what, &slit, &pose);
+        let ends = |e| {
+            let (v0, v1) = slit.edge_vertices(e).unwrap();
+            [v0, v1]
+        };
+        let far = slit
+            .edges()
+            .map(|(k, _)| k)
+            .find(|&k| ends(k).iter().all(|v| !ends(a).contains(v)))
+            .unwrap();
+        let refusal = topo::finish(
+            topo::Built::of(Body::clone(&slit)).recording(topo::test_support::records(
+                &slit,
+                [(Cell::Edge(a), Cell::Edge(far))],
+            )),
+            t(),
+        )
+        .map(|done| done.bar())
+        .expect_err(&format!("{what}: a record of one keel edge backs the keel"));
+        assert!(
+            refusal.iter().any(|f| matches!(
+                f,
+                ValidationError::UnrecordedContact {
+                    contact: CensusContact::EdgeEdgeOverlap { a: x, b: y },
+                    ..
+                } if [*x, *y] == [a.min(b), a.max(b)]
+            )),
+            "{what}: the keel stands unrecorded beside a record of one of its edges: {refusal:?}"
+        );
     }
 }
 
