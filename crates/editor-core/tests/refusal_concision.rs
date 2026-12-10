@@ -514,6 +514,14 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "NodeUnbuilt (coplanar caps)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::CoplanarCaps,
+            },
+        ),
+        (
             "NodeUnbuilt (two vertices)",
             BooleanError::NodeUnbuilt {
                 a_face: face,

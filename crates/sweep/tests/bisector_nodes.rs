@@ -29,7 +29,7 @@
 
 use core::f64::consts::PI;
 
-use crate::common::germ_pair::{cyl, repose, spin};
+use crate::common::germ_pair::{cyl, repose, repose_map, spin};
 use crate::common::touch_union::only_curved_within_reach;
 use geom_core::{Point3, Tol, Vec3};
 use sweep::test_support::finished;
@@ -163,16 +163,6 @@ fn equal_cylinders_with_meeting_axes_build_every_operation_at_the_closed_forms()
         let nodes = [Point3::new(r, 0.0, 0.0), Point3::new(-r, 0.0, 0.0)];
         assert_family(&a, &b, (theta, r), nodes, &format!("{deg}°, r = {r}"));
     }
-}
-
-/// The map [`repose`] moves a body by.
-fn repose_map() -> geom_core::Affine3<f64> {
-    let r = geom_core::Affine3::rotation_about_axis(
-        Point3::new(0.0, 0.0, 0.0),
-        Vec3::new(1.0, 2.0, 3.0).normalize(),
-        0.7,
-    );
-    geom_core::Affine3::from_parts(r.linear, r.translation + Vec3::new(0.3, -0.45, 0.6))
 }
 
 /// **The same family re-posed**: the nodes move with the operands, and

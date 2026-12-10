@@ -3284,8 +3284,8 @@ impl SlitFaceGap {
 /// with no reader that acts on the difference.
 ///
 /// **The falsifier is a caller that acts on the case by itself**: a
-/// placement driver that slides a part along its axis when it reads
-/// `Corner`, which moves the corner off the node. Then carry it
+/// placement driver that, reading `Corner`, turns the cornered part about
+/// its own axis until the corner leaves the crossing point. Then carry it
 /// and delete this paragraph and the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeWhy {
@@ -3304,6 +3304,8 @@ pub enum NodeWhy {
     /// other than its rim's in a sector the partner's rim cuts, or two
     /// rims tangent there (naming A).
     EdgesInOneSector(Operand),
+    /// Two rims through the node end their walls at caps on one plane.
+    CoplanarCaps,
     /// Two vertices of the operand stand at one node.
     TwoVertices(Operand),
     /// A vertex of the operand the node pass claims has contacts reaching
@@ -6219,6 +6221,12 @@ impl BooleanError {
                          two ellipses",
                         "move or turn the parts so that fewer edges of either part meet at a \
                          crossing point",
+                    ),
+                    NodeWhy::CoplanarCaps => (
+                        "where they cross, at which both parts end their walls in one flat \
+                         face",
+                        "move or turn the parts so that their flat ends at a crossing point \
+                         do not lie in one plane",
                     ),
                     NodeWhy::TwoVertices(_) => (
                         "where they cross, which two corners of one part meet",
