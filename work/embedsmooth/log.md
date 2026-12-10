@@ -199,3 +199,19 @@ Owed:
 - **Prose.** The PR body's "before" column, and minor points.
 
 Sent back to the lane.
+
+## 2026-12-10: the C-prism (8898) through dual review
+
+Both reviewers say LAND-WITH-FIXES. The side-cut gate and `held_corner` are sound and mutation-confirmed.
+
+**The one real defect** was measured by reviewer B. `bisect` walks off an exact root at a bracket end, so `level_row` states a wall's low boundary row 4.66e-10 inside the wall instead of at 0. QUAD, `spline_known` and `iso_end` compare sides exactly, so they then read the row as interior. No committed fixture reaches this, because `iso_of_wall` takes the m7_8 rims first.
+
+**Also owed:**
+- Iso exactness against the plane, which `level_row` only decides within the band: make it exact, or state the concession.
+- `placed_m7_8_instance` has lost its teeth.
+- `iso_end`'s whole-row doc.
+- Docs and style.
+- A check against a polygon loop wound twice.
+- The PR body names the native-versus-imported selector split against Ev's 2026-10-16 ruling (filed at P2).
+
+Sent back to the lane.
