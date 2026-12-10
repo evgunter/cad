@@ -33,6 +33,11 @@ the face's: topo decides it once, off the joint's chart ends
 `pcurve_sheet_apex_copy`), and the stored lift (`Body::loop_lift`)
 holds it.
 
+`sheet_tip_closure` names an apex the same way: its `up` is read off
+the closing rim's direction and the face's side (`ApexSide`), and its
+tip and its `(sin v, cos v)` follow from that. On a horn, that `up` is
+again the copy of the cusp, so any repair here covers both readers.
+
 ## Why it agrees today, and why it is still a second reading
 
 Measured on `tesslie/horn-cusp-copy` (2026-12-10): the bodies that mesh
