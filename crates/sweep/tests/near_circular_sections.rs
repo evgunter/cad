@@ -411,22 +411,59 @@ fn moved(map: &Affine3<f64>, s: &Surface<f64>) -> Surface<f64> {
 
 // ---- plane × cylinder ----
 
-/// The predicate a rod's subtract escalates on where it reads which side
-/// of the box's face the rod's corner leaves on in band.
+/// The predicate the rod's subtract stops on: the departure reading of a
+/// bound's side of the box face.
 const SECTOR_SIDE: &str = "curve_face_departure";
 
-/// A rod-minus-box row held at main's stop on every ε row, given as
-/// `(ε, site, in-band reading)`: the subtract at the first site it tries
-/// escalates on [`SECTOR_SIDE`] at that margin and band
+/// The site label of a rod row: its scale and the tilt's index in the
+/// row's sines.
+fn rod_site(frame: &str, r: f64, k: usize) -> String {
+    format!("{frame}r {r:e}, tilt {k}")
+}
+
+/// A rod-minus-box row held at main's stop on every ε row: it reads
+/// every site and stops on the list of sites whose subtract escalates on
+/// [`SECTOR_SIDE`] in band, which `says` spells at the run's ε
 /// (`work/splice/a-near-square-rod-minus-a-box-refuses-its-departure-in-band-since-8579.md`).
-fn pinned_rod_row(what: &str, stops: [(f64, &str, &str); 3], row: fn()) {
+fn pinned_rod_row(what: &str, says: fn(f64) -> Vec<String>, row: fn()) {
     let eps = tol().eps();
-    let says: Vec<&str> = stops
-        .iter()
-        .filter(|(at, ..)| test_utils::kernel_limit::at_row(eps, &[*at]))
-        .flat_map(|(_, site, read)| [*site, *read])
-        .collect();
-    test_utils::pinned_red::row(eps, &stops.map(|(at, ..)| at), what, &says, row);
+    let says = says(eps);
+    let says: Vec<&str> = says.iter().map(String::as_str).collect();
+    test_utils::pinned_red::row(eps, &test_utils::pinned_red::EVERY_ROW, what, &says, row);
+}
+
+/// One site's subtract: the body, or `None` with the site and its
+/// reading pushed on `refused` where it escalates on [`SECTOR_SIDE`] in
+/// band. Any other refusal stops the row.
+fn subtract_or_in_band(
+    site: &str,
+    rod: &AtRestBody<f64>,
+    cutter: &AtRestBody<f64>,
+    refused: &mut Vec<String>,
+) -> Option<topo::BooleanResult<f64>> {
+    let got = topo::subtract(rod, cutter, tol());
+    let read = crate::common::escalation::in_band_on(&got, SECTOR_SIDE);
+    match (got, read) {
+        (Ok(got), _) => Some(got),
+        (Err(_), Some(read)) => {
+            refused.push(format!("{site}: {read}"));
+            None
+        }
+        (Err(e), None) => panic!(
+            "{site}: the subtract refused: {}",
+            e.render(geom_brep::recourse::Reading::Build)
+        ),
+    }
+}
+
+/// The stop a rod row ends on where any site refused in band.
+fn refused_in_band(sites: usize, refused: &[String]) {
+    assert!(
+        refused.is_empty(),
+        "{} of {sites} sites refuse in band on {SECTOR_SIDE}: {}",
+        refused.len(),
+        refused.join("; ")
+    );
 }
 
 /// The disk of radius `r` about `z` extruded over `z ∈ [0, r]`.
@@ -520,29 +557,14 @@ fn a_near_square_split_of_a_rod_validates_its_halves() {
 fn a_near_square_rod_minus_a_box_builds() {
     pinned_rod_row(
         "the near-square rod minus a box",
-        [
-            (
-                1e-9,
-                "r 1e-2, sin θ 4e-6: ",
-                "-4.897e-9 in Band { zero: 1e-9, escalate: 1e-8 }",
-            ),
-            (
-                1e-6,
-                "r 1e-2, sin θ 3.999999999999999e-3: ",
-                "-4.820e-6 in Band { zero: 1e-6, escalate: 9.999999999999999e-6 }",
-            ),
-            (
-                1e-12,
-                "r 1e-2, sin θ 3.9999999999999994e-9: ",
-                "-4.897e-12 in Band { zero: 1e-12, escalate: 1e-11 }",
-            ),
-        ],
+        |_| vec!["PIN_A".into()],
         a_near_square_rod_minus_a_box_builds_row,
     );
 }
 
 /// The row [`a_near_square_rod_minus_a_box_builds`] runs, under its pin.
 fn a_near_square_rod_minus_a_box_builds_row() {
+    let (mut sites, mut refused) = (0, Vec::new());
     for r in SCALES {
         let cutter = finished(
             "the box",
@@ -554,17 +576,14 @@ fn a_near_square_rod_minus_a_box_builds_row() {
             ),
             tol(),
         );
-        for s in gap_sines(r, r / 2.0) {
-            let what = format!("r {r:e}, sin θ {s:e}");
+        for (k, s) in gap_sines(r, r / 2.0).into_iter().enumerate() {
+            sites += 1;
+            let site = rod_site("", r, k);
+            let what = format!("{site} (sin θ {s:e})");
             let rod = rotated(&rod(r), Vec3::unit_y(), s.asin());
-            let got = topo::subtract(&rod, &cutter, tol());
-            let in_band = crate::common::escalation::in_band_on(&got, SECTOR_SIDE);
-            let got = got.unwrap_or_else(|e| {
-                panic!(
-                    "{what}: the subtract refused, in band on {SECTOR_SIDE}: {in_band:?}: {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
-                )
-            });
+            let Some(got) = subtract_or_in_band(&site, &rod, &cutter, &mut refused) else {
+                continue;
+            };
             let cos = (1.0 - s * s).sqrt();
             assert_volume(
                 &what,
@@ -573,6 +592,7 @@ fn a_near_square_rod_minus_a_box_builds_row() {
             );
         }
     }
+    refused_in_band(sites, &refused);
 }
 
 // ---- plane × cone ----
@@ -974,29 +994,14 @@ fn a_turned_near_square_split_of_a_rod_validates_its_halves() {
 fn a_turned_near_square_rod_minus_a_box_builds() {
     pinned_rod_row(
         "the turned near-square rod minus a box",
-        [
-            (
-                1e-9,
-                "turned, r 1e0, sin θ 6.000000000000001e-8: ",
-                "-7.345e-9 in Band { zero: 1e-9, escalate: 1e-8 }",
-            ),
-            (
-                1e-6,
-                "turned, r 1e0, sin θ 5.9999999999999995e-5: ",
-                "-7.343e-6 in Band { zero: 1e-6, escalate: 9.999999999999999e-6 }",
-            ),
-            (
-                1e-12,
-                "turned, r 1e0, sin θ 6e-11: ",
-                "-7.345e-12 in Band { zero: 1e-12, escalate: 1e-11 }",
-            ),
-        ],
+        |_| vec!["PIN_T".into()],
         a_turned_near_square_rod_minus_a_box_builds_row,
     );
 }
 
 /// The row [`a_turned_near_square_rod_minus_a_box_builds`] runs, under its pin.
 fn a_turned_near_square_rod_minus_a_box_builds_row() {
+    let (mut sites, mut refused) = (0, Vec::new());
     let map = turn();
     for r in TURNED_SCALES {
         let cutter = moved_body(
@@ -1008,18 +1013,15 @@ fn a_turned_near_square_rod_minus_a_box_builds_row() {
             ),
             &map,
         );
-        for s in dense_sines(r, r / 2.0) {
-            let what = format!("turned, r {r:e}, sin θ {s:e}");
+        for (k, s) in dense_sines(r, r / 2.0).into_iter().enumerate() {
+            sites += 1;
+            let site = rod_site("turned, ", r, k);
+            let what = format!("{site} (sin θ {s:e})");
             let tilt = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), s.asin());
             let rod = moved_body(&rod(r), &(map * tilt));
-            let got = topo::subtract(&rod, &cutter, tol());
-            let in_band = crate::common::escalation::in_band_on(&got, SECTOR_SIDE);
-            let got = got.unwrap_or_else(|e| {
-                panic!(
-                    "{what}: the subtract refused, in band on {SECTOR_SIDE}: {in_band:?}: {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
-                )
-            });
+            let Some(got) = subtract_or_in_band(&site, &rod, &cutter, &mut refused) else {
+                continue;
+            };
             let cos = (1.0 - s * s).sqrt();
             assert_volume(
                 &what,
@@ -1028,4 +1030,5 @@ fn a_turned_near_square_rod_minus_a_box_builds_row() {
             );
         }
     }
+    refused_in_band(sites, &refused);
 }
