@@ -1707,15 +1707,17 @@ pub(super) fn tool_material<T: Decide + Bounds + AtRestPolicy>(
                 members: group.members,
                 steps: run.steps,
             },
-            Err(NaryEnd::Refused(NaryRefusal::Step { error, .. })) => {
+            Err(NaryEnd::Refused(
+                NaryRefusal::Step { error, .. } | NaryRefusal::Class { error, .. },
+            )) => {
                 return Err(BooleanError::ToolFuseRefused {
                     why: Box::new(super::ToolFuseRefusal::Step(*error)),
                 });
             }
             Err(_) => {
                 return Err(BooleanError::ClassificationInvariant {
-                    what: "a cut's tool's fold of its solids ends other than built or refused at \
-                           a step",
+                    what: "a cut's tool's fold of its solids ends other than built, refused at \
+                           a step, or refused on a class read before the steps",
                 });
             }
         };

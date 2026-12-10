@@ -10156,7 +10156,9 @@ pub enum ToolFuseRefusal {
     /// The union's own refusal at a fold step, its operands the fold's
     /// accumulation and the solid it joins, each in the keys of `B`'s
     /// solids carved out of it: a seat the union has no glue arm for
-    /// refuses here, naming the carrier pair.
+    /// refuses here, naming the carrier pair. A class of the solids'
+    /// faces that no solid's record holds refuses here too, read before
+    /// any step ([`crate::NaryRefusal::Class`]).
     Step(BooleanError),
     /// What `face`, a face of the union, holds of `B`'s faces could not
     /// be read, so the cut cannot name the tool's faces it cuts along.
