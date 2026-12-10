@@ -12,8 +12,9 @@ use topo::{AtRestBody, BooleanError, BooleanResult, Operand};
 
 /// The resolution (mean boundary displacement, m) every body here is
 /// measured at: the width at which a reading's bracket lies within
-/// [`band`] of the volumes the censuses hold, at every ε row. It is no
-/// finer than the coarsest row's ε, 1e-6.
+/// [`band`] of the volumes the censuses hold, at every ε row, the
+/// results in [`UNMEASURED`] aside. It is no finer than the coarsest
+/// row's ε, 1e-6, below which the kernel measures no body at that row.
 pub const RESOLUTION: f64 = 1e-6;
 
 /// What [`measure`] says of a bracket wider than its band.
@@ -23,25 +24,126 @@ const WIDER_THAN_ITS_BAND: &str = "a bracket wider than its band";
 /// at its floor short of the resolution.
 const SHORT_OF_ITS_RESOLUTION: &str = "the measurement did not meet its resolution";
 
-/// The default ε row, as `test_utils::pinned_red::EVERY_ROW` spells it.
-const DEFAULT_ROW: f64 = 1e-9;
+/// The 1e-6 row alone.
+const COARSE: &[f64] = &[1e-6];
+
+/// Every ε row.
+const EVERY: &[f64] = &test_utils::pinned_red::EVERY_ROW;
 
 /// **The results the census builds and cannot measure to its band**,
-/// each by the start of its measure's name, the ε rows it stops at and
-/// what the stop says: at those rows [`result_volume`] holds each to
-/// stopping there, so it is not held to its volume oracle
+/// each by its measure's name, the ε rows it stops at and what the stop
+/// says: at those rows [`result_volume`] holds each to stopping there,
+/// so it is not held to its volume oracle
 /// (`work/sectarms/a-census-band-asks-a-resolution-finer-than-the-coarse-rows-tolerance.md`).
-/// At any other row each is measured like any other result.
+/// At any other row each is measured like any other result, and a pin
+/// goes red the day its result is measured to the band.
 ///
 /// Each is a lofted operand joined to, or cut by, a partner through its
 /// wall, which builds since the plane's carried arc is imaged on the
-/// wall (PR 7537): a trimmed spline wall of area far over the volume's
-/// band, measured to [`RESOLUTION`] and no further. A resolution is a
-/// mean displacement of the boundary, so the bracket it leaves grows
-/// with the area a quadrature lane measures, whatever the volume (the
-/// lofted cylinder joined to a slab through its wall: 23 m² about
-/// 6.8 m³, ± 1.1e-5 at 1e-6 m).
-const UNMEASURED: &[(&str, &[f64], &str)] = &[];
+/// wall (PR 7537; main refuses each by the image's miss): a trimmed
+/// spline wall, measured to [`RESOLUTION`] and no further. A resolution
+/// is a mean displacement of the boundary, so the bracket it leaves
+/// grows with the area a quadrature lane measures, whatever the volume
+/// (the lofted cylinder joined to a slab through its wall: 6.7884435760
+/// against the closed form 6.7884435930, ± 1.1e-5 at 1e-6 m against a
+/// band of 6.8e-6).
+const UNMEASURED: &[(&str, &[f64], &str)] = &[
+    (
+        "lofted cylinder / slab through the wall / O∪B",
+        EVERY,
+        WIDER_THAN_ITS_BAND,
+    ),
+    (
+        "lofted cylinder / slab through the wall / B∪O",
+        EVERY,
+        WIDER_THAN_ITS_BAND,
+    ),
+    (
+        "lofted cylinder / slab through the wall / O∖B",
+        EVERY,
+        WIDER_THAN_ITS_BAND,
+    ),
+    (
+        "lofted cylinder / slab through the wall / O∩B",
+        COARSE,
+        WIDER_THAN_ITS_BAND,
+    ),
+    (
+        "lofted cylinder / slab through the wall / B∩O",
+        COARSE,
+        WIDER_THAN_ITS_BAND,
+    ),
+    (
+        "lofted cylinder / slab through the wall / B∖O",
+        COARSE,
+        WIDER_THAN_ITS_BAND,
+    ),
+    (
+        "lofted cylinder × a brick across the wall / B∪O",
+        EVERY,
+        WIDER_THAN_ITS_BAND,
+    ),
+    (
+        "lofted cylinder × a cylinder rod across the wall / O∪B",
+        COARSE,
+        WIDER_THAN_ITS_BAND,
+    ),
+    (
+        "lofted cylinder × a cylinder rod across the wall / B∪O",
+        COARSE,
+        WIDER_THAN_ITS_BAND,
+    ),
+    (
+        "lofted cylinder × a cylinder rod across the wall / O∖B",
+        COARSE,
+        WIDER_THAN_ITS_BAND,
+    ),
+    (
+        "lofted cylinder × a slab through every wall / O∪B",
+        EVERY,
+        WIDER_THAN_ITS_BAND,
+    ),
+    (
+        "lofted cylinder × a slab through every wall / B∪O",
+        EVERY,
+        WIDER_THAN_ITS_BAND,
+    ),
+    (
+        "lofted cylinder × a slab through every wall / O∖B",
+        EVERY,
+        WIDER_THAN_ITS_BAND,
+    ),
+    (
+        "lofted cylinder × a slab through every wall / O∩B",
+        COARSE,
+        WIDER_THAN_ITS_BAND,
+    ),
+    (
+        "lofted cylinder × a slab through every wall / B∩O",
+        COARSE,
+        WIDER_THAN_ITS_BAND,
+    ),
+    (
+        "lofted cylinder × a slab through every wall / B∖O",
+        COARSE,
+        WIDER_THAN_ITS_BAND,
+    ),
+    (
+        "wavy loft × a slab through every wall / O∩B",
+        COARSE,
+        SHORT_OF_ITS_RESOLUTION,
+    ),
+    (
+        "wavy loft × a slab through every wall / B∩O",
+        COARSE,
+        SHORT_OF_ITS_RESOLUTION,
+    ),
+    (
+        "wavy loft × a slab through every wall / B∖O",
+        COARSE,
+        WIDER_THAN_ITS_BAND,
+    ),
+];
 
 /// How far a volume `v` may read from its oracle beyond the brackets.
 pub fn band(v: f64) -> f64 {
@@ -165,16 +267,6 @@ pub fn result_volume(what: &str, r: &BooleanResult<f64>) -> Option<(f64, f64)> {
         BooleanResult::Empty => return Some((0.0, 0.0)),
         BooleanResult::Body(b) => &b.body,
     };
-    if std::env::var_os("ZZ_CENSUS").is_some() {
-        let mut got = None;
-        let said = test_utils::panic_capture::caught(std::panic::AssertUnwindSafe(|| {
-            got = Some(measure(what, body));
-        }));
-        if let Some(said) = said {
-            eprintln!("ZZCENSUS {said}");
-        }
-        return got;
-    }
     let (rows, says) = UNMEASURED
         .iter()
         .find(|(cell, ..)| what.starts_with(cell))

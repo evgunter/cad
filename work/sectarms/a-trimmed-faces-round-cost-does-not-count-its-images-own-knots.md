@@ -52,3 +52,16 @@ Open:
 - each question re-derives the face's setup and its first round; one
   boolean asked the two faces 12 times each;
 - with those, `TRIM_IMAGE_SPANS` goes.
+
+## A second holder of one plan per inserted knot
+
+`topo::spline_trim::refined` (`crates/topo/src/spline_trim.rs`) refines
+a homogeneous row through `refine_plan`, which returns every insertion's
+plan at once, each as long as the row: memory quadratic in the knots
+added. Containment reaches it for a face under such an image
+(`solid_contain`'s `face_geo`, from validate's `plus_v_by_sign`). With
+the lane's refusal above in place the lofted ball at ε = 1e-12 passes
+its row in about 260 s at opt-2 with a peak resident size of 3.7 GB,
+this site the largest holder; main stops in 22 s. Inserting a knot at a
+time, as `bezier_blocks` now does, would bound it; it was not changed in
+PR 7537, which does not otherwise reach that file.

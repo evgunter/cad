@@ -1022,29 +1022,50 @@ where
         // distance the refusal carries is the wall's nearest foot's,
         // searched within the distance of the foot the seed grid
         // reaches.
-        let reached = wall
-            .project(p)
-            .map(|foot| mid(foot.distance))
-            .map_err(|e| unsettled(e.last_distance))?;
-        let d = standoff(wall, p, reached, band);
-        if let Some(read) = crate::ssi::certify::off_wall::<T>(d, band) {
-            return Err(ImageRefusal::OffWall {
-                t,
-                read: Box::new(read),
-                distance: d,
-                all: vec![t],
-            });
+        match wall.project(p) {
+            Ok(reached) => {
+                let d = standoff(wall, p, mid(reached.distance), band);
+                if let Some(read) = crate::ssi::certify::off_wall::<T>(d, band) {
+                    return Err(ImageRefusal::OffWall {
+                        t,
+                        read: Box::new(read),
+                        distance: d,
+                        all: vec![t],
+                    });
+                }
+                // The nearest foot stands past the far edge and is not
+                // decided past the band: a foot of the path all the same,
+                // as every later one is by that reading ([`follow`]), so
+                // the certificate's limb 1 says of the image what the band
+                // leaves undecided of it. Where the wall is nearer than
+                // the far edge and no foot was read (a crease), there is
+                // none to take.
+                if !(d > band.escalate()) {
+                    return Err(unsettled(d));
+                }
+                feet = within(d * (1.0 + FAR_EDGE_REACH))?;
+            }
+            // The projection does not settle (a foot at the far edge of a
+            // fine band lies where its Newton step no longer shortens):
+            // the distance it last read is a wall point's, so the
+            // all-answers inversion is asked within it, and a foot it
+            // answers that the band leaves undecided is the entry as
+            // above. It is no foot's distance, so no refusal says the
+            // carrier is off the wall by it.
+            Err(e) => {
+                let reached = e.last_distance;
+                if !(reached > band.escalate()) {
+                    return Err(unsettled(reached));
+                }
+                feet = within(reached * (1.0 + FAR_EDGE_REACH))?;
+                let decided = |f: &geom::SurfaceProjection<T>| {
+                    crate::ssi::certify::off_wall::<T>(mid(f.distance), band).is_some()
+                };
+                if feet.is_empty() || feet.iter().any(decided) {
+                    return Err(unsettled(reached));
+                }
+            }
         }
-        // The nearest foot stands past the far edge and is not decided
-        // past the band: a foot of the path all the same, as every later
-        // one is by that reading ([`follow`]), so the certificate's limb
-        // 1 says of the image what the band leaves undecided of it. Where
-        // the wall is nearer than the far edge and no foot was read (a
-        // crease), there is none to take.
-        if !(d > band.escalate()) {
-            return Err(unsettled(d));
-        }
-        feet = within(d * (1.0 + FAR_EDGE_REACH))?;
     }
     match feet.as_slice() {
         [] => Err(unsettled(f64::NAN)),

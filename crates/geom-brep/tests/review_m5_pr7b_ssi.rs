@@ -96,9 +96,33 @@ fn deviation2a_the_inflected_walls_fit_deviation_is_measured_without_the_ring() 
     // - at ε 1e-9 the certificate refuses limb 2 and one round brings the
     //   pair below it (measured 2.13e-10 m);
     // - at ε 1e-12 the halving runs into the step budget on limb 1 before
-    //   it reaches the span at the curvature zero, and the door returns
-    //   its last refused triple, whose scan still reads the march's own.
+    //   it reaches the span at the curvature zero. The carrier is then
+    //   off the wall past the band there, so the wall has no image of it
+    //   (`carrier_image`, the one image function) and no triple was
+    //   fitted for the door to return: it refuses by the budget.
     let w = nurbs_wall();
+    if band().zero() < 1e-10 {
+        let stopped = ssi::trace_plane_nurbs_uncertified(
+            &cutting_plane(),
+            &w,
+            (0.5, 0.5),
+            wall_domain(),
+            1e-9,
+            band(),
+        );
+        assert!(
+            matches!(
+                stopped,
+                Err(ssi::SsiError::RefinementExhausted {
+                    stop: ssi::RefineStop::StepBudget { .. },
+                    ..
+                })
+            ),
+            "at ε {:e}: {stopped:?}",
+            band().zero()
+        );
+        return;
+    }
     let (max, u_at_max) = trace_deviation(&w, 1e-9, 200_000);
     eprintln!("[review] inflected-wall fit deviation: {max:.3e} m at u = {u_at_max:.4}");
     let march = 2.41e-9;
@@ -106,13 +130,8 @@ fn deviation2a_the_inflected_walls_fit_deviation_is_measured_without_the_ring() 
     // grows, refined or not, goes red at every ε.
     let (want, case) = if band().zero() > 1.1 * march {
         (march, "unrefined: the band's zero is above the march's own")
-    } else if band().zero() >= 1e-10 {
-        (2.13e-10, "refined by one round")
     } else {
-        (
-            march,
-            "the halving stopped by the step budget short of the span at the curvature zero",
-        )
+        (2.13e-10, "refined by one round")
     };
     assert!(
         (0.93 * want..=1.07 * want).contains(&max),

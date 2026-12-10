@@ -4225,7 +4225,10 @@ fn plane_pcurve(
 /// densifies a branch (`refine::refine_by_certificate`), and fitted. The
 /// certificate is asked only where to sample: its verdict is not
 /// returned, and the triple is the last one fitted, whether the
-/// certificate passed it or refinement stopped short.
+/// certificate passed it or refinement stopped short. A carrier the
+/// wall has no image of at `band` (off the wall past it) is no triple,
+/// so where refinement stops with none fitted the door refuses by that
+/// stop.
 ///
 /// **The only door that names the generator's tolerance separately.**
 /// `march_tol` is the marcher's step tolerance in meters; every

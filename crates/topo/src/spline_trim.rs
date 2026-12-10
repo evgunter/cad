@@ -430,10 +430,13 @@ fn refined<T: Decide<Value = T>, const N: usize>(
         return Some(row);
     }
     let runs: Vec<(T, usize)> = knots.runs().collect();
-    // Every knot an insertion meets is a held break or one of `add`.
+    // Every knot an insertion meets is a held break or one of `add`. The
+    // runs ascend, so a break is found by bisection: this is read once
+    // per knot per insertion, and an image holds thousands of knots.
     let held = |v: f64| {
-        runs.iter()
-            .find(|(value, _)| value.value_channel() == v)
+        let at = runs.partition_point(|(value, _)| value.value_channel() < v);
+        runs.get(at)
+            .filter(|(value, _)| value.value_channel() == v)
             .map_or_else(|| T::from_computed(v), |(value, _)| *value)
     };
     let unit = geom_core::spline::Weights::new(vec![T::one(); row.len()]).ok()?;
@@ -453,7 +456,21 @@ fn refined<T: Decide<Value = T>, const N: usize>(
             .into_iter()
             .map(|(c, _)| c)
             .collect();
-        values = plan.knots().knots().iter().map(|&v| held(v)).collect();
+        // The refined knots are the ones before it and the one added, in
+        // order: each earlier knot is kept as it is held, and only the
+        // added one is looked up.
+        let mut before = values.iter().peekable();
+        let after: Vec<T> = plan
+            .knots()
+            .knots()
+            .iter()
+            .map(|&v| {
+                before
+                    .next_if(|kept| kept.value_channel() == v)
+                    .map_or_else(|| held(v), |kept| *kept)
+            })
+            .collect();
+        values = after;
     }
     (row.iter().all(|h| !h[N - 1].value().is_poison())).then_some(row)
 }
