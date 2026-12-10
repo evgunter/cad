@@ -2,10 +2,11 @@
 id: a-revolved-spline-walls-pole-may-read-as-a-loose-vertex-in-the-departure-arm
 kind: issue
 title: A revolved spline wall that reaches the axis has a chart that collapses at its pole with no null edge, and the departure arm reads a collapsed side only on a cone or a sphere, so its polar cells may split without end
-status: open
+status: dispatched
 opened: 2026-11-12
 priority: P2
 cost: E
+branch: embedsmooth/spline-pole
 ---
 
 

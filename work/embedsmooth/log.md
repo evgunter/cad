@@ -85,3 +85,7 @@ I reviewed it myself (single tier, for a count re-pin). The two reads choose `sp
 ## 2026-12-10: the rim phase dispatched
 
 The P2 `a-fillet-band-rim-phase-outruns-the-touch-concession-at-interval` goes to an Opus lane on `embedsmooth/rim-phase`, from main `7d86e58731`. The brief: trace, then build. The lane is to prefer a narrower phase enclosure over a wider concession, and to stop on a fork. A second P2 lane, on the revolved spline pole, is being set up.
+
+## 2026-12-10: the revolved spline pole dispatched
+
+The P2 `a-revolved-spline-walls-pole-may-read-as-a-loose-vertex-in-the-departure-arm` goes to an Opus lane on `embedsmooth/spline-pole`, from main `7d86e58731`. The lane first confirms or refutes the "may" with a witness. If the pole is already read, it pins a row that shows so and closes the row.
