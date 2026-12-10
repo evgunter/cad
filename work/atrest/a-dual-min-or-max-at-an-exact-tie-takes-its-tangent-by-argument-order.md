@@ -5,6 +5,8 @@ title: f64 Dual min/max at an exact value tie keep the first argument's tangent,
 status: open
 opened: 2026-12-09
 priority: P2
+pr: 8890
+branch: atrest/ev-dual-tie-right-derivative
 ---
 
 
