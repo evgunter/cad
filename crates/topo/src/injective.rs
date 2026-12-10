@@ -1228,7 +1228,7 @@ pub(crate) enum Outcome {
 /// whose cell holds boundary its reading does not part
 /// ([`needs_smaller`]: an [`Unpresented::Local`] failure, or a
 /// presentation with no zero over an edge the pair shares), or the side a
-/// separator leaves unsigned beside a signed partner ([`apart_or_halved`]),
+/// separator leaves unsigned beside a signed partner ([`Straddle`]),
 /// and the axis of that side's chart to halve where its failed reading
 /// names one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15245,7 +15245,7 @@ fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64
 const RATE_HALVINGS: i32 = 6;
 
 /// **The axis across zero side `s` where halving it would sign the
-/// departure rate** that `s`'s cell straddles ([`apart_or_halved`]):
+/// departure rate** that `s`'s cell straddles ([`Straddle::refine`]):
 /// where the rate on `s` itself, its centred form along `s`
 /// ([`rates_on`] over the side), clears zero by more than the rate's own
 /// spread across the cell (`n·Φ_ww` times its width) halved
@@ -16616,11 +16616,11 @@ fn first_order(
     // pair under a separator of its own. A separator through a shared
     // edge lists the edge's ends, so it holds the corner of a piece off
     // that edge.
-    // The first piece pair that is not parted, where one piece's rate
-    // straddles, names what a smaller cell of it would sign.
+    // The first piece pair not parted where one piece's rate straddles:
+    // what a smaller cell of it may sign, read if the pair splits.
     let (qxs, qys) = (px.pieces(), py.pieces());
     let halve = std::cell::Cell::new(None);
-    let parted = |qx: &Presented<'_>, qy: &Presented<'_>| {
+    let parted = |qx, qy| {
         pieces_parted(x, y, near, qx, qy, extent, band)
             .map_err(|h| halve.set(halve.get().or(h)))
             .is_ok()
@@ -16731,26 +16731,26 @@ fn first_order(
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
-        refine: refine.or(halve.get()),
+        refine: refine.or_else(|| halve.get().and_then(Straddle::refine)),
     }
 }
 
 /// **Two pieces parted by a separator through the shared cell**: a
 /// plane, the shared edge's graph, or a tie ([`departure`]'s piece
-/// pairs). Not parted, what the first plane to name one would have the
-/// walk halve ([`apart_or_halved`]).
-fn pieces_parted(
+/// pairs). Not parted, the first piece a plane left unsigned beside a
+/// signed partner ([`apart_or_straddled`]).
+fn pieces_parted<'p, 'a>(
     x: &Piece<'_>,
     y: &Piece<'_>,
     near: &Near,
-    qx: &Presented<'_>,
-    qy: &Presented<'_>,
+    qx: &'p Presented<'a>,
+    qy: &'p Presented<'a>,
     extent: Option<Lever<Interval>>,
     band: Band,
-) -> Result<(), Option<Refine>> {
+) -> Result<(), Option<Straddle<'p, 'a>>> {
     let mut halve = None;
     for sep in planes_through(x, y, near, qx, qy) {
-        match apart_or_halved(qx, qy, sep, extent, band) {
+        match apart_or_straddled(qx, qy, sep, extent, band) {
             Ok(()) => return Ok(()),
             Err(h) => halve = halve.or(h),
         }
@@ -16879,21 +16879,45 @@ fn signed_apart(
         }
 }
 
+/// **A piece one separator leaves unsigned beside its signed partner**
+/// because its departure rate across `zero` straddles
+/// ([`apart_or_straddled`]): what a split of `side`'s cell may ask for,
+/// read only where the pair splits ([`Straddle::refine`]).
+#[derive(Clone, Copy)]
+struct Straddle<'p, 'a> {
+    side: Which,
+    psi: Psi,
+    piece: &'p Presented<'a>,
+    zero: Side,
+}
+
+impl Straddle<'_, '_> {
+    /// The side's cell halved across its zero side, where that would
+    /// sign the rate ([`halving_across`]).
+    fn refine(self) -> Option<Refine> {
+        halving_across(&self.psi, self.piece, self.zero).map(|axis| Refine {
+            side: self.side,
+            axis: Some(axis),
+        })
+    }
+}
+
 /// [`read_apart`], and where one piece is signed and the other's
-/// departure rate straddles zero ([`signed_or_straddled`]), what the walk
-/// would halve to sign it: that piece's face and the axis across its zero
-/// side, where [`halving_across`] names one.
-fn apart_or_halved(
-    qx: &Presented<'_>,
-    qy: &Presented<'_>,
+/// departure rate straddles zero ([`signed_or_straddled`]), that piece
+/// ([`Straddle`]).
+fn apart_or_straddled<'p, 'a>(
+    qx: &'p Presented<'a>,
+    qy: &'p Presented<'a>,
     (psi, on): (Psi, On),
     extent: Option<Lever<Interval>>,
     band: Band,
-) -> Result<(), Option<Refine>> {
-    let halve = |side, q: &Presented<'_>, s| {
-        Err(halving_across(&psi, q, s).map(|axis| Refine {
+) -> Result<(), Option<Straddle<'p, 'a>>> {
+    let straddle = |side, piece, zero| {
+        Err(Some(Straddle {
             side,
-            axis: Some(axis),
+            psi,
+            piece,
+            zero,
         }))
     };
     match (
@@ -16903,8 +16927,8 @@ fn apart_or_halved(
         (Ok(a), Ok(b)) => signed_apart(a, b, &psi, extent, band)
             .then_some(())
             .ok_or(None),
-        (Err(Some(s)), Ok(_)) => halve(Which::First, qx, s),
-        (Ok(_), Err(Some(s))) => halve(Which::Second, qy, s),
+        (Err(Some(s)), Ok(_)) => straddle(Which::First, qx, s),
+        (Ok(_), Err(Some(s))) => straddle(Which::Second, qy, s),
         _ => Err(None),
     }
 }
@@ -16960,25 +16984,28 @@ fn needs_smaller(
 /// The one home of that rule: the carrier arm, the piece pairs under the
 /// planes and the graph, and the pieces against a vertex alone all ask
 /// through it.
-fn every_piece(pieces: &[&Presented<'_>], holds: impl Fn(&Presented<'_>) -> bool) -> bool {
+fn every_piece<'p, 'a>(
+    pieces: &[&'p Presented<'a>],
+    holds: impl Fn(&'p Presented<'a>) -> bool,
+) -> bool {
     each_piece(pieces, |p| holds(p).then_some(())).is_some()
 }
 
 /// [`every_piece`], keeping each piece's reading in the pieces' order:
 /// `None` where a piece has none, or there is no piece.
-fn each_piece<R>(
-    pieces: &[&Presented<'_>],
-    read: impl Fn(&Presented<'_>) -> Option<R>,
+fn each_piece<'p, 'a, R>(
+    pieces: &[&'p Presented<'a>],
+    read: impl Fn(&'p Presented<'a>) -> Option<R>,
 ) -> Option<Vec<R>> {
-    let reads: Vec<R> = pieces.iter().map(|p| read(p)).collect::<Option<_>>()?;
+    let reads: Vec<R> = pieces.iter().map(|&p| read(p)).collect::<Option<_>>()?;
     (!reads.is_empty()).then_some(reads)
 }
 
 /// [`every_piece`] of one face against [`every_piece`] of the other.
-fn every_piece_pair(
-    xs: &[&Presented<'_>],
-    ys: &[&Presented<'_>],
-    parted: impl Fn(&Presented<'_>, &Presented<'_>) -> bool,
+fn every_piece_pair<'p, 'a>(
+    xs: &[&'p Presented<'a>],
+    ys: &[&'p Presented<'a>],
+    parted: impl Fn(&'p Presented<'a>, &'p Presented<'a>) -> bool,
 ) -> bool {
     every_piece(xs, |qx| every_piece(ys, |qy| parted(qx, qy)))
 }
