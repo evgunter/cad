@@ -463,18 +463,16 @@ mod refusal_side {
     /// unit half disc in `z = 0`; the kept plane passes through its
     /// centre, tilted by `t` toward the rim direction `th`. The face's
     /// farthest point from the kept plane is the rim point at `th`, `t`
-    /// off. Over 96 rim directions, the class never holds a rim point
-    /// more than ε off. Red where the arc is read at its samples (it
-    /// then holds one 1.015ε off).
+    /// off. Over 96 rim directions, the largest tilt that holds, bisected,
+    /// never puts a rim point more than ε off. Red where the arc is read
+    /// at its samples (it then holds one 1.015ε off).
     #[test]
     fn a_planar_face_with_an_arc_edge_is_read_on_its_whole_arc() {
         let (mut body, cap, _) = crate::test_support_fixtures::half_disc_cap(0.0, tol());
         let mut worst = (0.0_f64, 0.0_f64);
         for j in 0..96 {
             let th = core::f64::consts::PI * (f64::from(j) + 0.5) / 96.0;
-            let mut holds = 0.0_f64;
-            for k in 180..260 {
-                let t = 0.005 * f64::from(k) * eps();
+            let mut holds_at = |t: f64| {
                 let n = Vec3::new(-t * th.cos(), -t * th.sin(), 1.0);
                 let n = n * (1.0 / n.norm());
                 let x = Vec3::new(1.0, 0.0, -n.x / n.z);
@@ -482,10 +480,20 @@ mod refusal_side {
                 let kept = body.add_surface(Surface::Plane {
                     frame: geom::Frame::new(Point3::origin(), n, x),
                 });
-                if mint(&body, &offered(&body, cap, kept), band()).is_ok() {
-                    holds = holds.max(t / eps());
+                mint(&body, &offered(&body, cap, kept), band()).is_ok()
+            };
+            // The largest tilt that holds, bisected over [0.9ε, 1.3ε].
+            let (mut lo, mut hi) = (0.9 * eps(), 1.3 * eps());
+            assert!(holds_at(lo), "rim direction {th}: a tilt of 0.9ε holds");
+            for _ in 0..8 {
+                let mid = 0.5 * (lo + hi);
+                if holds_at(mid) {
+                    lo = mid;
+                } else {
+                    hi = mid;
                 }
             }
+            let holds = lo / eps();
             if holds > worst.0 {
                 worst = (holds, th);
             }
