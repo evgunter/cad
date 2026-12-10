@@ -10904,10 +10904,10 @@ fn twin_class(cut: SplitCone, pose: SplitPose, fine: Fine) -> Option<String> {
 ///
 /// **Where the wrap edge crosses the section**, tilted toward azimuth
 /// 1.0 ([`BASE_CUT_WRAPPED`]), the section is two arcs, the wall and the
-/// cut cap sharing both and the vertex between them, which no reading
-/// presents on the wall: in every pose and at both scalars it refuses
-/// `Departure` on a pair that holds the wall
-/// (`work/embedcone/a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading.md`).
+/// cut cap sharing both and the vertex between them. The wall reads its
+/// two focal arcs as one run through that vertex across its seam
+/// (`injective`'s `ruled_run`), and every pose is `Embedded` at both
+/// scalars.
 #[test]
 fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
     use Fine::{Departure, Embedded, Unbuilt};
@@ -10947,30 +10947,22 @@ fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
             assert_eq!(section_arcs(&body).len(), 1, "{what}: one section arc");
         }
     }
-    fn refuses<T: Scalar + geom_core::Certifies>(what: &str, body: &Body<T>) {
-        use topo::clearance::Embedding;
-        let verdict = door(body, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict;
-        let Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) = verdict else {
-            panic!("{what}: refuses uncertified: {verdict:?}")
-        };
-        assert_eq!(arm, CertificateArm::Departure, "{what}");
-        assert!(
-            [a, b]
-                .iter()
-                .any(|&f| matches!(surface(body, f), Surface::Cone { .. })),
-            "{what}: the refused pair holds the wall: {a:?} {b:?}"
-        );
-    }
     let cut = BASE_CUT_WRAPPED;
+    let mut refused = Vec::new();
     for pose in SPLIT_POSES {
         let what = format!("{cut:?}, {pose:?}");
         let body = split_cone::<f64>(cut, pose);
         assert_eq!(section_arcs(&body).len(), 2, "{what}: its section arcs");
-        refuses(&what, &body);
+        let mut read = vec![(format!("{what} at f64"), door_class(&body))];
         if let Some(twin) = twin(cut, pose, Unbuilt) {
-            refuses(&what, &twin);
+            read.push((format!("{what} at Interval"), door_class(&twin)));
         }
+        refused.extend(read.into_iter().filter(|(_, class)| class != "Embedded"));
     }
+    assert!(
+        refused.is_empty(),
+        "the wrapped cut is embedded: {refused:#?}"
+    );
 }
 
 /// The upright cone of [`BASE_CUT_UPRIGHT`] under that census row's cut
