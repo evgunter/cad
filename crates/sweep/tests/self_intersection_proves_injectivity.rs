@@ -11604,3 +11604,25 @@ fn a_thin_tube_whose_halves_share_both_seams_is_embedded() {
         );
     }
 }
+
+/// R1 review probe: the cap cut alone, so its red is read apart from
+/// the base cuts'.
+#[test]
+fn r1_probe_the_cap_cut_alone_settles_its_census() {
+    fn settles<T: Scalar>(what: &str, body: &Body<T>) {
+        let found =
+            topo::validate_pseudomanifold(body, &topo::boolean::ContactRecords::default(), tol());
+        assert!(
+            found.is_ok(),
+            "{what}: the census settles the side: {found:?}"
+        );
+    }
+    for pose in SPLIT_POSES {
+        let what = format!("the cap cut {pose:?}");
+        settles(&format!("{what} at f64"), &split_cone::<f64>(CAP_CUT, pose));
+        match try_split_cone::<Interval>(CAP_CUT, pose) {
+            Ok(twin) => settles(&format!("{what} at Interval"), &twin),
+            Err(refusal) => panic!("{what} at Interval is placed: {refusal:?}"),
+        }
+    }
+}

@@ -428,3 +428,78 @@ fn roots_symmetric_about_the_anchor_read_tight_where_its_slope_straddles_zero() 
         );
     }
 }
+
+/// R1 review probe: what `anchored_roots` reads at `Interval` from a
+/// slope enclosure across zero, beside the `f64` roots of members of
+/// that enclosure on both sides of zero. One row per `(h, p, d, q')`.
+fn r1_probe_rows() -> Vec<(String, bool, f64, f64)> {
+    use super::anchored_roots;
+    let pt = Interval::from_f64;
+    let one = (1.0f64, 0.0f64);
+    let cases: [(f64, f64); 8] = [
+        (1.0 - 1f64.cos(), 1.0),
+        (1e-6, 1.0),
+        (1e-12, 1.0),
+        (1.9, 1.0),
+        (1.999_999, 1.0),
+        (-0.3, -1.0),
+        (0.2, 3e8),
+        (1e-9, 1e9),
+    ];
+    let mut rows = Vec::new();
+    for (h, p) in cases {
+        for d in [1e-16, 1e-12, 1e-9, 1e-6, 1e-3] {
+            let dq = d * p.abs();
+            let iv = anchored_roots(
+                pt(h),
+                pt(p),
+                Interval::from_bounds(-dq, dq),
+                (pt(1.0), pt(0.0)),
+            );
+            for frac in [-1.0, -0.5, 0.0, 1.0 / 3.0, 1.0] {
+                let q = frac * dq;
+                let f = anchored_roots(h, p, q, one);
+                for k in 0..2 {
+                    let (lo, hi, t) = (iv[k].lo(), iv[k].hi(), f[k]);
+                    let slack = 1e-12 * (1.0 + t.abs());
+                    let inside = lo - slack <= t && t <= hi + slack;
+                    let residual = h + p * (t.cos() - 1.0) + q * t.sin();
+                    rows.push((
+                        format!(
+                            "h {h:e} p {p:e} d {d:e} q' {q:+e} root[{k}] f64 {t:+.15e} \
+                             (residual {residual:+.2e}) in [{lo:+.15e}, {hi:+.15e}] \
+                             width {:.2e}",
+                            hi - lo
+                        ),
+                        inside,
+                        hi - lo,
+                        d,
+                    ));
+                }
+            }
+        }
+    }
+    rows
+}
+
+/// R1 review probe: every member's `f64` root lies in the enclosure
+/// read from the straddling slope, label for label.
+#[test]
+fn r1_probe_a_straddling_slope_encloses_every_members_roots() {
+    let missed: Vec<String> = r1_probe_rows()
+        .into_iter()
+        .filter(|row| !row.1)
+        .map(|row| row.0)
+        .collect();
+    assert!(missed.is_empty(), "not enclosed:\n{}", missed.join("\n"));
+}
+
+/// R1 review probe: prints every row (always red, a report).
+#[test]
+fn r1_probe_report_of_the_enclosures() {
+    let rows: Vec<String> = r1_probe_rows()
+        .into_iter()
+        .map(|row| format!("{} enclosed {} width/d {:.2e}", row.0, row.1, row.2 / row.3))
+        .collect();
+    panic!("R1 REPORT\n{}", rows.join("\n"));
+}
