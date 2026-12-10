@@ -100,3 +100,46 @@ spline walls, filed as
 (P2). The dome is Embedded only once both that row and EMBED's
 self-pair row land.
 
+
+## 2026-12-10: the dual review's fixes (EMBEDSMOOTH lane spline-pole)
+
+Both reviewers found that `parallel_at` was documented as answering
+for a whole parallel from one point. That holds on a sphere or a cone,
+but not on a net, and the PR called it on spline faces. Changes:
+- **A net's strip is not read off one point.** On a spline chart,
+  `reaching_its_singular_points` asks the face's stored extent to reach
+  the knot bound itself, and refuses a face whose end stops short
+  (`Structural`). `ends_on_collapse` runs an edge on to a net's
+  collapsed side only where the edge's end reaches the side's line. The
+  sphere's and cone's strip arguments now say why they hold: distance
+  to the pole or apex falls towards it, parallel by parallel. Widening
+  a known extent is a superset and needs no premise. Running an edge
+  on is the step that does, and that is what is guarded.
+- **One real point.** `spline_ends` reads a collapsed side only where
+  its point is a point interval whose coordinates each certify. A wide
+  interval stored twice is one description of a set, not one point.
+- **Fail loud.** The spline arm matches `Nurbs` and `Approx` by payload,
+  so there is no permissive "no net" branch.
+- **Style.** `Side::low` replaces the five low/high splits and the
+  `side.into() > 0.0` tests. The `latitude` closure is gone. The
+  "Why a collapsed side is read" comment is rewrapped.
+- **Not done, now with a home.** The `Interval` measure of the
+  pole-only pairs, and reading a short net strip, are lines in
+  `two-spline-walls-tangent-along-a-smooth-edge-refuse-the-departure-there`.
+
+**Rows** (`topo` `injective::presentation_rows`):
+- `a_spline_charts_collapsed_side_is_a_collapsed_side_of_its_face` now
+  covers all four sides, over `[0, 1]` and over `[2, 5]`, and asserts
+  the bound read.
+- `a_spline_vertex_is_at_its_own_collapsed_side_alone`: a net with two
+  collapsed sides at different points.
+- `a_spline_vertex_at_no_one_collapsed_side_refuses`: two sides at one
+  point, a wide point stored twice, and an uncertified knot bound.
+- `a_spline_face_short_of_its_collapsed_side_is_not_run_on`: a known
+  extent short of the side refuses. With no extent, an inside fan's
+  edges are run on where they reach the side and not where they stop
+  1e-12 short.
+
+The endpoint census for `injective.rs` is re-pinned at (348, 123).
+The new reads are `spline_ends`' point test and `ends_on_collapse`'s
+reach, both behind asks.
