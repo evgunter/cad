@@ -4971,6 +4971,43 @@ mod tests {
         assert!(!unread.contains("margin"), "no margin was read: {unread}");
     }
 
+    /// **Two records continue on the face-pair door's aligned verdict
+    /// alone.** Two adjacent faces of the declared planar cube, each its
+    /// own record of one plane description, facing one way: they
+    /// continue on the door's one-carrier verdict, read over both faces.
+    /// The same pair with one sense turned is one carrier opposed, a
+    /// slit, and does not continue.
+    #[test]
+    fn two_records_continue_on_the_doors_aligned_verdict_alone() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("the witness tolerance forms a band");
+        let (mut body, _) = declared_planar_cube(tol);
+        let (_, hp, hm) = body
+            .adjacent_pairs()
+            .next()
+            .expect("an edge between two faces");
+        let faces = [hp.face, hm.face];
+        let read = |body: &Body<f64>| {
+            body.pair_continues(faces, faces.map(|f| body.proven_face(f).record()), band)
+                .expect("the pair reads")
+        };
+        for f in faces {
+            body.set_face_sense(f, true).expect("a live face");
+        }
+        let continued = read(&body).expect("one plane facing one way continues");
+        let verdict = continued
+            .verdict()
+            .expect("two records continue on the door's verdict");
+        assert!(verdict.aligned(), "the verdict is aligned");
+        assert_eq!(
+            verdict.read_over(),
+            faces.map(|f| BTreeSet::from([f])).each_ref(),
+            "the verdict is read over both faces"
+        );
+        body.set_face_sense(faces[1], false).expect("a live face");
+        assert!(read(&body).is_none(), "a slit does not continue");
+    }
+
     /// **The merge names the face a pair's refusal is about, in either
     /// order.** Two faces of a brick whose surfaces are swapped for
     /// spheres, one with a centre that is not finite, so its extent does
