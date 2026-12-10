@@ -1116,7 +1116,6 @@ use form::{Form, Poly, powi_form, within};
 pub use memo::{DriveMemo, MemoSize};
 pub use mint::{MintGuard, MintScope};
 use rational::Rat;
-use scalar::Posed;
 pub use scalar::Sym;
 
 // ---------------------------------------------------------------- ids
@@ -1381,9 +1380,9 @@ struct SymNode {
 }
 
 impl SymNode {
-    /// **The one spelling of a literal's node**: what
-    /// [`Real::from_f64`], `zero` and `one` intern, and what
-    /// [`SpanLocate::plain_constant`] recomputes to recognise one.
+    /// **The one spelling of a literal's node**: what `Sym::literal`
+    /// interns ([`Real::from_f64`], `zero`, `one`, `chosen_point`), and
+    /// what [`SpanLocate::plain_constant`] recomputes to recognise one.
     fn literal(x: f64) -> Self {
         SymNode {
             op: SymOp::Lit,
@@ -3861,6 +3860,11 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
     let kids = if early && sess.rules.angle_sum {
         let settles = |i: usize| match node.op {
             SymOp::Add | SymOp::Sub | SymOp::Mul | SymOp::Neg => false,
+            // A denominator settles as a reciprocal's argument. Every
+            // reader of the quotient's form (an atom, a reciprocal, a
+            // decision) settles it again, so no input is known to answer
+            // differently without this line; it keeps the reciprocal
+            // read the one way rule H reads a reciprocal.
             SymOp::Quotient => i == 1,
             SymOp::Powi => (node.payload as u32 as i32) < 0,
             SymOp::Select => i == 0,
@@ -3872,7 +3876,8 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
         kids
     };
     let (a, b, third) = (kids[0], kids[1], kids[2]);
-    // A quotient is read as `a·b⁻¹`.
+    // A quotient is read as `a·b⁻¹`, one form: the reciprocal gets no
+    // per-node reduction or budget check of its own before the product.
     let recip;
     let (op, b) = if node.op == SymOp::Quotient {
         recip = b.recip()?;
@@ -3963,10 +3968,9 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
         SymOp::Mul => a.mul(b, budget),
         SymOp::Neg => a.neg(),
         SymOp::Quotient => unreachable!("a quotient is read as a product above"),
-        // `form_in` reads a reading as its child, and no walk reaches a
-        // group.
-        SymOp::Reading => Some(a.clone()),
-        SymOp::Group => None,
+        SymOp::Reading | SymOp::Group => {
+            unreachable!("`form_in` reads a reading as its child, and no walk reaches a group")
+        }
         SymOp::Powi => {
             let n = node.payload as u32 as i32;
             match u32::try_from(n) {
@@ -5359,7 +5363,20 @@ impl<T: Real> Sym<T> {
             if sess.budget.max_terms == 0 || !sess.rules.registered {
                 return SymRegistration::Witnessed;
             }
-            let (a, b) = (sess.alias(self.node()), sess.alias(other.node()));
+            // A reading is its plain formula to the algebra, so a
+            // registration on one is the plain formula's.
+            let plain = |mut id: SymId| {
+                while let Some(n) = sess.node_of(id)
+                    && n.op == SymOp::Reading
+                {
+                    id = n.kids[0];
+                }
+                id
+            };
+            let (a, b) = (
+                sess.alias(plain(self.node())),
+                sess.alias(plain(other.node())),
+            );
             if a == b {
                 return SymRegistration::Already;
             }
@@ -5425,10 +5442,7 @@ impl<F: crate::value_view::OverScalar> crate::value_view::OverScalar for SymOf<F
     type At<S: Real> = F::At<Sym<S>>;
 
     fn map<S: Real, U: Real>(x: &F::At<Sym<S>>, f: impl crate::lift::Lift<S, U>) -> F::At<Sym<U>> {
-        F::map(
-            x,
-            crate::lift::Tangentless(|s: Sym<S>| s.lifted(|v| f.of(v))),
-        )
+        F::map(x, crate::lift::Tangentless(|s: Sym<S>| s.lifted(&f)))
     }
 }
 
@@ -5489,7 +5503,7 @@ impl<T: Real> Real for Sym<T> {
     type Value = Sym<T::Value>;
 
     fn without_tangent(self) -> Sym<T::Value> {
-        self.lifted(T::without_tangent)
+        self.tangentless()
     }
 
     /// The numeric channel's view, node for node: borrowed where it is.
@@ -5557,40 +5571,16 @@ impl<T: Real> Real for Sym<T> {
         Self::of(SymOp::Sqrt, 0, [self])
     }
 
-    /// A reading over the plain formula ([`Real::difference_dot`]): the
-    /// same real, read to its digits.
     fn difference_dot(q: [Self; 3], o: [Self; 3], n: [Self; 3]) -> Self {
-        let plain = crate::real::plain_difference_dot(q, o, n);
-        let operands: Vec<Self> = [q, o, n].into_iter().flatten().collect();
-        Self::reading(Posed::DifferenceDot, plain, &operands)
+        Self::posed_difference_dot(q, o, n)
     }
 
-    /// A reading over the plain formula ([`Real::harmonic_belly`]): the
-    /// same real, read to its digits.
     fn harmonic_belly(curve: crate::StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
-        let plain = crate::real::plain_harmonic_belly(curve, o, n);
-        let crate::StoredHarmonic {
-            at,
-            axis,
-            u_ref,
-            semi,
-            phase,
-        } = curve;
-        let operands: Vec<Self> = [at, axis, u_ref]
-            .into_iter()
-            .flatten()
-            .chain([semi.0, semi.1, phase.0, phase.1])
-            .chain(o)
-            .chain(n)
-            .collect();
-        Self::reading(Posed::HarmonicBelly, plain, &operands)
+        Self::posed_harmonic_belly(curve, o, n)
     }
 
-    /// Readings over the plain formulas ([`Real::quartic_sign_algebra`]):
-    /// the same reals, read to their digits.
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
-        let plain = crate::real::plain_quartic_sign_algebra(p, q_hat, s);
-        Self::quartic_pair([p, q_hat, s], plain)
+        Self::posed_quartic(p, q_hat, s)
     }
 
     fn abs(self) -> Self {
@@ -5624,12 +5614,8 @@ impl<T: Real> Real for Sym<T> {
         Self::of(SymOp::LessSin, 0, [self])
     }
 
-    /// A reading over the `Sin` node of `τ/12`, numbered `T`'s `1/2`: the
-    /// tier folds a constant angle itself (`trig_at_rational_pi`, rule
-    /// H's settle).
     fn sin_of_a_twelfth() -> Self {
-        let angle = Self::tau() / Self::from_f64(12.0);
-        Self::reading(Posed::SinOfATwelfth, Self::of(SymOp::Sin, 0, [angle]), &[])
+        Self::posed_sin_of_a_twelfth()
     }
 
     fn tan(self) -> Self {
@@ -5756,99 +5742,6 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
 
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
         T::split_projective(crate::spline::projective::SymArm(arm))
-    }
-}
-
-/// **The whole of the tier's effect on decision-making** (E12): the
-/// symbolic step happens INSIDE the scalar, so `k_stats::decide`, its
-/// private `classify` and every funnel site are untouched by
-/// construction.
-///
-/// The two clauses of the theorem, in order:
-///
-/// 1. **the computation was defined on the whole input box**, checked
-///    in TWO places because one scalar cannot see both halves of it.
-///
-///    *The value side.* [`MarginKind::Invalid`](crate::MarginKind::Invalid) is the arm every scalar
-///    returns for a domain violation it can see —
-///    [`crate::Interval::sign_within`] for an uncertified enclosure,
-///    `f64` and [`crate::Probe`] for NaN — so the numeric channel
-///    already answers that question and this impl needs no bracket door
-///    of its own. Without it, `sqrt(-1) − sqrt(-1)` decides `Zero` on an
-///    expression with no real value.
-///
-///    *The form side*, and it is not decoration:
-///    **[`Form::poisoned`]**. At `f64` and `Probe` the only thing
-///    `Invalid` catches is NaN, and a violation can hide behind a
-///    perfectly finite value — `atan(1/(x−x)) − atan(1/(x−x))` is
-///    `atan(+inf) − atan(+inf)` = `π/2 − π/2` = a finite `0.0`, with no
-///    real behind it anywhere. So a form built through a division by the
-///    ZERO polynomial is poisoned, the poison propagates through every
-///    combinator, and a poisoned form is never zero. That is the half
-///    the value channel structurally cannot supply at a point scalar.
-///
-///    (At `Interval` the same expression violates the domain visibly —
-///    the division is empty and the decoration drops — so the value side
-///    catches it there. Both halves are present at every base scalar
-///    because neither one is sufficient at all of them.)
-/// 2. **the node's normal form is the zero polynomial**, computed with
-///    exact rational coefficients from the parameter symbols down.
-///    Nothing in that computation reads a value.
-///
-/// Together they say: the margin is a real number, and that real number
-/// is zero at every parameter point of the box. `Sign::Zero` is then a
-/// theorem, not a measurement — which is why no band is consulted and
-/// why the answer does not depend on the box's width.
-///
-/// **The numeric channel runs FIRST, always**, which costs one
-/// `sign_within` on the symbolic path and buys two things: clause 1 above
-/// and an honest K sample. At `Probe` the base scalar records the margin
-/// it classified before this impl overrides the answer, so the funnel's
-/// sample carries a real number and is merely RE-TAGGED
-/// ([`crate::k_stats`]'s `retag_at`) rather than replaced
-/// by one with no margin in it — at the index taken BEFORE the base
-/// scalar ran, so the row re-tagged is this decision's own.
-///
-/// **And a definite non-zero numeric answer is the answer.** A
-/// certified enclosure that excludes zero is a proof that the margin is
-/// not zero, and at a point scalar the rounded reading is what the
-/// construction compares; either way nothing the tier could say would
-/// change the sign returned, so the tier is asked nothing there: no
-/// form, no registry walk, no count. Whether the algebra or a
-/// registration WOULD have claimed `Zero` on a margin the numbers
-/// decided is a question about the kernel, asked by the test
-/// instrument (`sym::contradiction`, test-only) and by no shipped build (ERROR-DESIGN
-/// E12, "the two channels are checked where an answer is returned").
-///
-/// **Where the tier answers `Zero` at an EXACT witness, the certified
-/// enclosure contains 0** — asserted in debug builds, at every rung, a
-/// retry's and the registry door's included ([`Witness`](crate::Witness);
-/// the assertion's site argues it).
-///
-/// **Where the value reads no definite sign at an exact witness, the
-/// margin is read at one point of the box before the tier is asked**
-/// ([`point`]): an enclosure there that excludes 0 proves it no identity
-/// over the box, the tier is asked nothing, and the numeric reading is
-/// the answer (ERROR-DESIGN E12). A reading that holds 0, or declines,
-/// leaves the ask as it was.
-///
-/// Everything else is `T::sign_within` verbatim.
-impl<T: Decide> Decide for Sym<T> {
-    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
-        #[cfg(feature = "sym-revalue-testing")]
-        let noted = revalue::note(self.node(), self.value());
-        let decided = self.decide_sign(band);
-        #[cfg(feature = "sym-revalue-testing")]
-        revalue::settle(noted, &decided);
-        decided
-    }
-
-    /// The named exception [`Sym::identity_over_free`].
-    fn free_identity<F>(self, identity: F) -> Self
-    where
-        F: FnOnce(&dyn Fn(Self) -> Self) -> Self,
-    {
-        self.identity_over_free(identity)
     }
 }
 
@@ -8177,5 +8070,148 @@ mod meet_rows {
             walk(false),
             "the second opaque's name moved with the meet"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod reading_rows {
+    //! **A posed reading is its plain formula to the algebra** (EX2): the
+    //! form, the walks and the registry read a reading as its child.
+
+    use super::*;
+    use crate::predicate::Margin;
+    use crate::tolerance::Tol;
+
+    fn budget() -> SymBudget {
+        SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        }
+    }
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).expect("the witness tolerance has a linear band")
+    }
+
+    /// Whether the tier proves `m` zero: the session's symbolic count
+    /// moves.
+    fn proven_zero(m: Sym<f64>) -> bool {
+        let before = session_counts().expect("a session").symbolic;
+        let _ = crate::k_stats::decide("sym_test", Margin::of(m), band());
+        session_counts().expect("a session").symbolic > before
+    }
+
+    /// Nine parameters at three values, for a reading's three vectors.
+    fn vectors(base: u64) -> [[Sym<f64>; 3]; 3] {
+        let v = |b: u64| {
+            [0.3, 0.7, 1.1]
+                .iter()
+                .zip(0..)
+                .map(|(&x, i)| Sym::param(ParamSymbol::new(b + i), x))
+                .collect::<Vec<_>>()
+                .try_into()
+                .expect("three")
+        };
+        [v(base), v(base + 3), v(base + 6)]
+    }
+
+    /// **Every posed reading is its plain formula to the algebra** (EX2,
+    /// `form_in`): the tier proves each reading minus its plain formula
+    /// zero. Red where a reading is opaque to the form, or takes a form
+    /// of its own.
+    #[test]
+    fn a_posed_reading_is_its_plain_formula_to_the_algebra() {
+        let (proven, _) = with_session(budget(), || {
+            let [q, o, n] = vectors(1);
+            let [at, axis, u_ref] = vectors(10);
+            let curve = crate::StoredHarmonic {
+                at,
+                axis,
+                u_ref,
+                semi: (q[0], q[1]),
+                phase: (o[0], n[2]),
+            };
+            let [disc, depth] = Sym::quartic_sign_algebra(q[0], q[1], q[2]);
+            let [plain_disc, plain_depth] =
+                crate::real::plain_quartic_sign_algebra(q[0], q[1], q[2]);
+            [
+                (
+                    "difference_dot",
+                    proven_zero(
+                        Sym::difference_dot(q, o, n) - crate::real::plain_difference_dot(q, o, n),
+                    ),
+                ),
+                (
+                    "harmonic_belly",
+                    proven_zero(
+                        Sym::harmonic_belly(curve, o, n)
+                            - crate::real::plain_harmonic_belly(curve, o, n),
+                    ),
+                ),
+                ("quartic_disc", proven_zero(disc - plain_disc)),
+                ("quartic_depth", proven_zero(depth - plain_depth)),
+                (
+                    "sin_of_a_twelfth",
+                    proven_zero(Sym::<f64>::sin_of_a_twelfth() - Sym::from_f64(0.5)),
+                ),
+            ]
+        });
+        for (what, proven) in proven {
+            assert!(
+                proven,
+                "{what}: the reading minus its plain formula is not proven zero"
+            );
+        }
+    }
+
+    /// **A walk does not meet a reading's group**: the closure of a
+    /// reading is its plain formula's and the reading's own node, and no
+    /// group entry. Red where a reading's arity reaches its group.
+    #[test]
+    fn a_walk_meets_no_group_under_a_reading() {
+        with_session(budget(), || {
+            let [q, o, n] = vectors(1);
+            let plain = crate::real::plain_difference_dot(q, o, n);
+            let posed = Sym::difference_dot(q, o, n);
+            SESSION.with(|s| {
+                let s = s.borrow();
+                let sess = s.as_ref().expect("a session");
+                let of = |m: Sym<f64>| sess.closure([m.node()].into_iter());
+                let reading = of(posed);
+                assert_eq!(reading.len(), of(plain).len() + 1);
+                assert!(
+                    !reading
+                        .keys()
+                        .any(|id| sess.node_of(*id).is_some_and(|n| n.op == SymOp::Group)),
+                    "a walk met a group"
+                );
+            });
+        });
+    }
+
+    /// **A registration on a reading is its plain formula's**: stated on
+    /// `difference_dot`'s reading, it proves both the reading and the
+    /// plain formula against the registered value, and stated on the
+    /// plain formula, both again.
+    #[test]
+    fn a_registration_keys_a_reading_through_to_its_plain_formula() {
+        for on_reading in [true, false] {
+            let ((reading, plain), _) = with_session(budget(), || {
+                let [q, o, n] = vectors(1);
+                let (posed, formula) = (
+                    Sym::difference_dot(q, o, n),
+                    crate::real::plain_difference_dot(q, o, n),
+                );
+                let r = Sym::param(ParamSymbol::new(30), posed.value());
+                let on = if on_reading { posed } else { formula };
+                assert_eq!(
+                    on.register_equal(r, Tol::witness()),
+                    SymRegistration::Recorded
+                );
+                (proven_zero(posed - r), proven_zero(formula - r))
+            });
+            assert!(reading && plain, "registered on the reading: {on_reading}");
+        }
     }
 }

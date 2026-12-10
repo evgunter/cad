@@ -357,8 +357,11 @@ and its operands' numbers, which re-valuation also calls; a reading of
 `harmonic_belly`, `quartic_sign_algebra`, `sin_of_a_twelfth`) and
 division are entries of it. `Sym`'s fields are private to that
 function's module, so a number its node does not compute is written
-only by the named exceptions there (`meet_readings`, `free_identity`),
-each with its reason. The node table holds no numbers: one node is read
+only by the named exceptions there, each with its reason:
+`meet_readings`, `free_identity`, the change-of-scalar lift (a sealed
+`Lift` carries a number to another scalar on the same node), and the
+enclosure hull, numbered from its operands' enclosures and not their
+reals, which re-valuation declines. The node table holds no numbers: one node is read
 at several scalars and over several boxes, so a number belongs to a
 `Sym<T>` value and not to its node.
 

@@ -293,6 +293,7 @@ fn explain_node(sess: &mut Session, id: SymId, depth: usize) -> String {
     let payload = match node.op {
         SymOp::Lit => format!(" {}", f64::from_bits(node.payload)),
         SymOp::Powi => format!(" ^{}", node.payload as u32 as i32),
+        SymOp::Reading => format!(" {:?}", super::scalar::Posed::of(node.payload)),
         _ => String::new(),
     };
     let shape = if frozen {

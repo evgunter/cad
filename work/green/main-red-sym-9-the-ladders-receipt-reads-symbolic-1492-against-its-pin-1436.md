@@ -23,3 +23,12 @@ probe run 48625051151 at `7f164d8698` (default ε) reads
 retried: 18, frozen: 70 }` against the pin 1436. `sym/valuation`
 (probe run 48616203179) reads the same five columns exactly, so the
 valuation change (quotient nodes, reading nodes) moves none of them.
+
+**2026-12-10 (SYM valuation review r2): the `frozen` column has no
+gate.** A mutant that let every walk meet a reading's operand group
+(`Reading` at arity 2) reads `SymCounts { symbolic: 1489, numeric:
+1864, retried: 18, frozen: 428 }` (run 48655273924) against 70 at the
+branch head: symbolic unchanged, so the row stays red only on its
+1489-vs-1436 pin (`sym_9_retry_interval.rs:467`), and no assertion
+reads `frozen`. A pin re-taken here wants `frozen` pinned beside
+`symbolic`.
