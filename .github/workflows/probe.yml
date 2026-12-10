@@ -59,7 +59,7 @@ jobs:
   probe:
     name: probe (${{ inputs.package }}, eps ${{ inputs.eps }})
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 360
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
@@ -134,11 +134,20 @@ jobs:
           mapfile -t args < "$RUNNER_TEMP/probe-args"
           mapfile -t run < "$RUNNER_TEMP/probe-run-args"
           if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
+          # MEASUREMENT ONLY (split-ground): the recorder's log directory.
+          export CAD_SPLIT_GROUND="$RUNNER_TEMP/sg-log"; mkdir -p "$CAD_SPLIT_GROUND"
           echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
           rc=0
           cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} || rc=$?
           scripts/nextest-failures.py "eps $EPS" "$rc"
           exit $rc
+      - name: split-ground log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: split-ground-log
+          path: ${{ runner.temp }}/sg-log
+          if-no-files-found: warn
       - name: failing tests (name, panic, seed)
         if: failure()
         run: cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed; the red is in another step"

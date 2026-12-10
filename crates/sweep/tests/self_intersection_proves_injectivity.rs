@@ -11993,3 +11993,54 @@ fn a_thin_tube_whose_halves_share_both_seams_is_embedded() {
         );
     }
 }
+
+/// MEASUREMENT ONLY (`embedwalk/sector-trace`): a rod of radius `r` and
+/// length 1 whose circle profile is two arcs, `deg` and its complement,
+/// built by `prism_at`; asked by the verdict door at the default budget,
+/// the split-ground recorder on. Prints, never asserts.
+fn sector_probe(deg: f64, r: f64, floor_deg: Option<f64>) {
+    topo::split_ground::set_turn_floor_deg(floor_deg);
+    let th = deg.to_radians();
+    let verts = vec![
+        (Point2::new(r, 0.0), (th / 4.0).tan()),
+        (
+            Point2::new(r * th.cos(), r * th.sin()),
+            ((TAU - th) / 4.0).tan(),
+        ),
+    ];
+    let body = sweep::test_support::prism_at(verts, 0.0, 1.0, tol());
+    let t0 = std::time::Instant::now();
+    let report = embedding(&body);
+    println!(
+        "[sector] deg={deg} r={r:e} floor={floor_deg:?} faces={} verdict={:?} receipt={:?} secs={:.1}",
+        body.faces().count(),
+        report.verdict,
+        report.receipt,
+        t0.elapsed().as_secs_f64()
+    );
+}
+
+#[test]
+fn sector_probe_20_at_1e3() {
+    sector_probe(20.0, 1e-3, None);
+}
+
+#[test]
+fn sector_probe_170_at_1e3() {
+    sector_probe(170.0, 1e-3, None);
+}
+
+#[test]
+fn sector_probe_100_at_1e6() {
+    sector_probe(100.0, 1e-6, None);
+}
+
+#[test]
+fn sector_probe_20_at_1e3_floor_8deg() {
+    sector_probe(20.0, 1e-3, Some(8.0));
+}
+
+#[test]
+fn sector_probe_180_at_1e3() {
+    sector_probe(180.0, 1e-3, None);
+}

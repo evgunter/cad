@@ -11708,14 +11708,20 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             return Err(read.refused);
         }
         let bar = Bar::of_gate(records.is_empty(), &read);
-        Ok(Self {
+        let out = Self {
             body,
             records,
             bar,
             sign: std::sync::Arc::new(sign),
             facts: std::sync::Arc::new(facts),
             held: None,
-        })
+        };
+        if crate::split_ground::gate_enabled()
+            && let Ok(band) = linear_band(tol)
+        {
+            gate_ask(&out, band);
+        }
+        Ok(out)
     }
 
     /// **Tier 3 over a `⊔`'s graft, then its census as the deciding
@@ -12103,6 +12109,31 @@ fn census_verdict<T: geom_core::Decide + crate::props::AtRestPolicy + geom_core:
 
 /// `Band::linear(tol)`, its refusal as the verdict vector every door
 /// returns it in.
+/// MEASUREMENT ONLY: the at-rest gate's ask, logged and passed: each
+/// solid against itself at the gate's budget, the verdict dropped.
+fn gate_ask<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    at: &AtRestBody<T>,
+    band: Band,
+) {
+    use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, embedded};
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let body = &at.body;
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).unwrap_or_default();
+        if faces.is_empty() {
+            continue;
+        }
+        crate::split_ground::door("gate");
+        let _ = geom_core::k_stats::unlogged("split-ground", || {
+            embedded(&at.geometric(), faces, band, budgets)
+        });
+        crate::split_ground::door("direct");
+    }
+}
+
 fn linear_band(tol: Tol) -> Result<Band, Vec<ValidationError>> {
     Band::linear(tol).map_err(|error| vec![ValidationError::Band { error }])
 }

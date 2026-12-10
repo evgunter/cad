@@ -188,6 +188,8 @@ pub(crate) mod ruled_region;
 pub mod solid_contain;
 #[cfg(test)]
 pub(crate) mod source_walk;
+#[doc(hidden)]
+pub mod split_ground;
 pub(crate) mod tied_vertex;
 pub use tied_vertex::{TieGap, TieRefused};
 
