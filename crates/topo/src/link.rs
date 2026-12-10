@@ -4029,7 +4029,9 @@ impl<T: Decide> Link<T> {
             if smooth {
                 return out;
             }
-            let graft = |w: T| still(w).map(|s| v + (w - s));
+            // `v`'s value, bit for bit, carrying `w`'s tangent alone.
+            let base = still(v);
+            let graft = |w: T| Some(base? + (w - still(w)?));
             let (start, end) = (
                 joined(Distance::apart(x, x0)),
                 joined(Distance::apart(x, x1)),
@@ -7109,10 +7111,10 @@ mod tests {
     ///   `plain_constant(`, `enclosure_hull(`, `structure_nonzero(`) is read
     ///   only at thirteen named call sites, each
     ///   occurring once: four in `Link::lowest_on` (a candidate that is no
-    ///   bounded number is skipped; a candidate's location, the graft of
-    ///   its tangent and a pair's runs read as points, through one `still`
-    ///   called at those four places; a band joining two points of a point
-    ///   segment), four in
+    ///   bounded number is skipped; a candidate's location, its value and
+    ///   the tangent grafted onto it, and a pair's runs read as points,
+    ///   through one `still` called at those five places; a band joining
+    ///   two points of a point segment), four in
     ///   `Round::lowest_on` (the same skip and location, the whole segment
     ///   standing in where an enclosure has no bounded least, and a point
     ///   scalar then reading its ends), two in `Round::reach_from_axis`
@@ -7318,12 +7320,12 @@ mod tests {
         .collect();
         let sites: Vec<&core::ops::Range<usize>> = sites.iter().collect();
         // `Link::lowest_on` reads a point through its one `still`, called
-        // at four places: a candidate's location, the graft of a tangent
-        // onto its value, and a pair's two runs (its weight).
+        // at five places: a candidate's location, its value and a tangent
+        // grafted onto it, and a pair's two runs (its weight).
         assert_eq!(
             module[lowest_on.clone()].matches("still(").count(),
-            4,
-            "`still` called four times in `Link::lowest_on`"
+            5,
+            "`still` called five times in `Link::lowest_on`"
         );
         for needle in [
             "is_poison(",
