@@ -2,7 +2,8 @@
 id: circle-crossing-closed-forms-cancel-at-unequal-radii
 kind: issue
 title: The boolean's circle x circle and sphere x sphere closed forms place their meetings by differences of squares, off the smaller carrier at radii orders of magnitude apart
-status: open
+status: dispatched
+branch: hone/rim-wedge-circles
 opened: 2026-10-13
 priority: P2
 cost: E
