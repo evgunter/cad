@@ -1157,10 +1157,8 @@ tiers".
   face partition, up to the position of each closed edge's
   conventional vertex and the place of each wrap edge that reaches a
   chart singularity, and the form is checked at rest on the result
-  alone. Within one n-ary operator, member order is not precedence: the
-  written order decides only which description a glued face keeps and
-  which fold step a refusal names, and an order that refuses where
-  another builds is a kernel defect ([operations.operators]). Merging
+  alone. What member order may decide within one n-ary operator is
+  [operations.operators]'s. Merging
   **never fuses two vertices into one**; the record carry rests on it.
 - **A seam is a property of a face**, not a place on its surface, and a
   wall keeps the cuts its author wrote: the kernel adds none, except
@@ -1596,7 +1594,12 @@ to each part and leaves the bolt–plate meeting a record.
 Within one n-ary operator, member order is not precedence: the
 written order decides only which description a glued face keeps and
 which fold step a refusal names, and an order that refuses where
-another builds is a kernel defect. Between operators, order is the
+another builds is a kernel defect. Each glued class across the
+members is decided once, over all of them, before any fold step: it
+glues where some member's description holds every cell of it within
+ε ([coincidence.door]), the first-listed such description is kept,
+and the class's faces wear it for every reading the fold makes.
+Between operators, order is the
 tree. A written list, feature-tree style, is the façade's sugar for
 the left-nested tree. Where every two of the bodies touch, a pattern
 of fused pairs is writable exactly when it is a cograph: four bodies
