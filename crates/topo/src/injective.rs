@@ -15074,7 +15074,7 @@ pub(crate) mod rates_on_rows {
     use super::{Axis, Cache, Map, Presented, Psi, Zero, at, rate_on};
     use geom::Surface;
     use geom_core::interval::Interval;
-    use geom_core::{Point3, Vec3};
+    use geom_core::{Bounds as _, Point3, Vec3};
 
     const ALPHA: f64 = core::f64::consts::FRAC_PI_4;
     const U0: f64 = 0.7;
