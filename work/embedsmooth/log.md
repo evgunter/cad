@@ -89,3 +89,14 @@ The P2 `a-fillet-band-rim-phase-outruns-the-touch-concession-at-interval` goes t
 ## 2026-12-10: the revolved spline pole dispatched
 
 The P2 `a-revolved-spline-walls-pole-may-read-as-a-loose-vertex-in-the-departure-arm` goes to an Opus lane on `embedsmooth/spline-pole`, from main `7d86e58731`. The lane first confirms or refutes the "may" with a witness. If the pole is already read, it pins a row that shows so and closes the row.
+
+## 2026-12-10: the spline pole (8893) through dual review
+
+PR 8893 has had a dual Opus review. Both reviewers said LAND-WITH-FIXES, and neither could forge `Embedded`. B tried six adversarial bodies. Owed:
+- `parallel_at`'s one-point premise, which is false on a net. Make it sound or refuse it.
+- Three surviving mutants: the low side, the `held` filter, and two sides admitted.
+- Fail loud on the unreachable empty side.
+- Equal bits read as equal reals on an `Interval` net.
+- Style.
+
+Sent back to the lane with a main merge. The lever-sources lint red the lane saw is already green on main.
