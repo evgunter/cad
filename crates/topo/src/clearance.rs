@@ -1952,6 +1952,7 @@ impl Sweep {
                         b,
                         depth: 0,
                         fresh: true,
+                        floor: false,
                     },
                     open,
                 });
@@ -2054,20 +2055,27 @@ impl Walk {
         // What is already final, what this level has left to fold, and
         // what is queued for the next level.
         let committed = r.discharged + r.violated + r.refused + self.left + self.next.len();
-        let bound = if task.pair.depth >= self.budgets.max_cell_depth {
-            CellBudget::Depth {
-                max_cell_depth: self.budgets.max_cell_depth,
-            }
-        } else if committed + N > self.budgets.max_cell_pairs {
-            CellBudget::Pairs {
-                max_cell_pairs: self.budgets.max_cell_pairs,
-            }
-        } else if let Some(children) = cut() {
-            self.next.extend(children.map(|pair| Task { pair, ..task }));
-            self.receipt.splits += N - 1;
-            return Ok(());
+        // PROBE ONLY (fork-rate-A): the floor read per axis of each cell
+        // (`floor`), the pair's count kept only as an outer guard at four
+        // times the budget (two cells, two axes each).
+        let depth = CellBudget::Depth {
+            max_cell_depth: self.budgets.max_cell_depth,
+        };
+        let bound = if task.pair.depth >= 4 * self.budgets.max_cell_depth {
+            depth
         } else {
-            CellBudget::Resolution
+            match cut() {
+                Some(children) if children.iter().any(|c| c.floor) => depth,
+                _ if committed + N > self.budgets.max_cell_pairs => CellBudget::Pairs {
+                    max_cell_pairs: self.budgets.max_cell_pairs,
+                },
+                Some(children) => {
+                    self.next.extend(children.map(|pair| Task { pair, ..task }));
+                    self.receipt.splits += N - 1;
+                    return Ok(());
+                }
+                None => CellBudget::Resolution,
+            }
         };
         self.receipt.refused += 1;
         Err(bound)
@@ -2706,7 +2714,7 @@ where
         // decides in part only is refused `BoxDependent` here rather than
         // split, because a split narrows the cells and never the box.
         // That is what keeps it an exhibit rather than a sample.
-        let probe_here = pair.fresh || pair.depth >= walk.budgets.max_cell_depth;
+        let probe_here = pair.fresh || near_floor(pair, x, y);
         let mut split = Open {
             below: false,
             above: false,
@@ -3431,6 +3439,7 @@ pub fn min_separation<T: geom_brep::ScalarLanes + CertifiedBounds>(
                     b,
                     depth: 0,
                     fresh: false,
+                    floor: false,
                 },
                 open: Open {
                     below: true,
@@ -5187,6 +5196,9 @@ struct CellPair {
     /// The root of a subtree the distance test decides: a candidate's
     /// root, or the child of a touching pair. The exhibit arm probes it.
     fresh: bool,
+    /// PROBE ONLY (fork-rate-A): the split that made this pair took one
+    /// of its cells' axes below `2^-DEFAULT_MAX_CELL_DEPTH` of its window.
+    floor: bool,
 }
 
 /// One entry of a walk's frontier: which candidate pair it belongs to,
@@ -5756,6 +5768,7 @@ fn split_by<T: Real>(
             b: if split_b { c } else { pair.b },
             depth,
             fresh: false,
+            floor: below_floor(c, root, axis),
         };
         Some((of(first), of(second)))
     };
@@ -5763,6 +5776,28 @@ fn split_by<T: Real>(
         Some(r) => halve(r.side == Which::Second, r.axis).or_else(|| halve(larger_b, None)),
         None => halve(larger_b, None),
     }
+}
+
+/// PROBE ONLY (fork-rate-A): whether `cell`'s extent along `axis` is
+/// under `2^-DEFAULT_MAX_CELL_DEPTH` of its window's: the depth floor read
+/// per axis of one cell, not per pair.
+fn below_floor<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> bool {
+    let (ru, rv) = cell.relative(root);
+    let r = match axis {
+        Axis::U => ru,
+        Axis::V => rv,
+    };
+    r < 0.5f64.powi(DEFAULT_MAX_CELL_DEPTH as i32)
+}
+
+/// PROBE ONLY (fork-rate-A): whether either cell of `pair` has an axis
+/// within one halving of the per-axis floor.
+fn near_floor<T: Real>(pair: CellPair, x: &Window<'_, T>, y: &Window<'_, T>) -> bool {
+    let near = |c: Cell, w: &Window<'_, T>| {
+        let (ru, rv) = c.relative(w);
+        ru.min(rv) < 0.5f64.powi(DEFAULT_MAX_CELL_DEPTH as i32 - 1)
+    };
+    near(pair.a, x) || near(pair.b, y)
 }
 
 /// **A cell paired with itself, split**: the cell halved on the axis the
@@ -5784,11 +5819,14 @@ fn split_self<T: Real>(pair: CellPair, w: &Window<'_, T>) -> Option<[CellPair; 3
         (on((lo, mid), cell.v), on((mid, hi), cell.v))
     };
     let depth = pair.depth + 1;
+    let axis = if axis_v { Axis::V } else { Axis::U };
+    let floor = below_floor(p, w, axis) || below_floor(q, w, axis);
     let of = |a, b| CellPair {
         a,
         b,
         depth,
         fresh: false,
+        floor,
     };
     Some([of(p, p), of(p, q), of(q, q)])
 }
@@ -8210,6 +8248,7 @@ mod trv_rows {
                 b: cb,
                 depth: 0,
                 fresh: false,
+                floor: false,
             },
             open: super::Open {
                 below: true,
@@ -8562,6 +8601,7 @@ mod support_rows {
             b: Cell::of(&wb),
             depth: 0,
             fresh: false,
+            floor: false,
         };
         let band = Band::linear(Tol::witness()).unwrap();
         let in_band = 0.5 * (band.zero() + band.escalate());
@@ -8656,6 +8696,7 @@ mod depth_rows {
                 b: Cell::of(&wb),
                 depth: 0,
                 fresh: false,
+                floor: false,
             };
             (
                 [0.0, 5e-4, 1e-3 - in_band, padded_gap].map(|c| apart(&wa, &wb, c)),
@@ -10127,6 +10168,7 @@ mod first_finding_rows {
                 b: point(Cell::of(y)),
                 depth: 0,
                 fresh: true,
+                floor: false,
             },
             open: Open {
                 below: true,
