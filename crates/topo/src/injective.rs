@@ -3640,25 +3640,26 @@ fn present<'a: 'h, 'h>(
     }
 }
 
-/// **The corners of a plane face's part of a cell**, the whole part: the
-/// images of the corners of the rectangles presenting it with nothing
-/// held out for a shared cell ([`present_plane`] with no near edge or
-/// vertex), each cut to the face's side of a curve it is read across
-/// ([`face_side_of`]) and clipped to the cell ([`in_cell`]), each piece
-/// read as the quadrilaterals that hold it ([`PlanePart`]). A cell whose one boundary feature is a curved edge
-/// is read by that curve alone with the curve as its zero
+/// **A plane face's part of a cell, piece by piece** ([`PlanePart`]):
+/// the rectangles presenting it with nothing held out for a shared cell
+/// ([`present_plane`] with no near edge or vertex), each cut to the
+/// face's side of a curve it is read across ([`face_side_of`]) and
+/// clipped to the cell ([`clip_to_cell`]), each piece read as the
+/// quadrilaterals that hold it. A cell whose one boundary feature is a
+/// curved edge is read by that curve alone with the curve as its zero
 /// ([`present_curved`]), the reading that names the face's side of it;
 /// what the zero is shared with is not read. It depends on the one cell
-/// alone, so it may be read against
-/// any other, sharing something with it or not. Each rectangle's image
-/// holds the face's points in its piece, and a plane's chart is affine,
-/// so that image is the parallelogram its four corners span: every
-/// point of the face in the cell that the presentation keeps lies in the
-/// convex hull of the corners, and those it drops are its ε concessions
-/// (the module docs). Empty where the face has no point in the cell. `None` off a plane, where the cell's ball is
-/// clear of the face's boundary (the part is then the cell or nothing,
-/// which the cell's own reading holds), and where no presentation reads
-/// the cell.
+/// alone, so it may be read against any other, sharing something with
+/// it or not. Each rectangle's image holds the face's points in its
+/// piece, and a plane's chart is affine, so every point of the face in
+/// the cell that the presentation keeps lies in the convex hull of each
+/// of its piece's quadrilaterals' corners, and those it drops are its ε
+/// concessions (the module docs). Empty where the face has no point in
+/// the cell, a clip that drops every piece included: each clip keeps
+/// every point of its piece in the cell ([`clip_to_cell`]). `None` off a
+/// plane, where the cell's ball is clear of the face's boundary (the
+/// part is then the cell or nothing, which the cell's own reading
+/// holds), and where no presentation reads the cell.
 pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<PlanePart> {
     let bounded = !piece.local.edges.is_empty() || !piece.local.vertices.is_empty();
     if !bounded || !matches!(piece.surface, Surface::Plane { .. }) {
@@ -3678,7 +3679,8 @@ pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<PlaneP
         read.pieces()
             .into_iter()
             .filter_map(|p| {
-                face_side_of(p, (piece.u, piece.v)).and_then(|r| in_cell(p, r, (piece.u, piece.v)))
+                face_side_of(p, (piece.u, piece.v))
+                    .and_then(|r| clip_to_cell(p, r, (piece.u, piece.v)))
             })
             .collect(),
     )
@@ -3693,7 +3695,7 @@ pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<PlaneP
 /// (step 3 of [`present_curved`]'s argument). So the part lies in the
 /// columns times the cell's rows on the face's side of that reach.
 /// `None` where those rows are empty: the cell lies wholly across the
-/// curve.
+/// curve. A reach that does not certify, or is unbounded, cuts nothing.
 fn face_side_of(
     p: &Presented<'_>,
     cell: ((f64, f64), (f64, f64)),
@@ -3706,7 +3708,9 @@ fn face_side_of(
         return whole;
     }
     let axis = side.axis();
-    let Some(g) = sliced(c.form.chart(), axis, c.t).filter(|g| Real::is_bounded(*g)) else {
+    let Some(g) =
+        sliced(c.form.chart(), axis, c.t).filter(|g| g.is_certified() && Real::is_bounded(*g))
+    else {
         return whole;
     };
     let (lo, hi) = axis.of(cell);
@@ -3750,7 +3754,7 @@ pub(crate) type PlanePart = Vec<Vec<[Point3<Interval>; 4]>>;
 /// frame's determinant or `|a|` holds zero the rectangle stands.
 /// `None` where a clip is empty: the rectangle holds no point of the
 /// cell.
-fn in_cell(
+fn clip_to_cell(
     p: &Presented<'_>,
     (x, y): ((f64, f64), (f64, f64)),
     cell: ((f64, f64), (f64, f64)),
@@ -27225,7 +27229,7 @@ mod presentation_rows {
     }
 
     /// **A plane face's part of a cell at a two-line corner stays at the
-    /// cell** ([`plane_part_corners`], [`in_cell`]). The [`floor`]'s
+    /// cell** ([`plane_part_corners`], [`clip_to_cell`]). The [`floor`]'s
     /// sector from `+x` round to `θ` (acute, obtuse, reflex, and a sliver
     /// of `0.05°` the cell holds across), in a cell `10⁻²` wide across one
     /// rim, `0.3` out from the vertex, both rims in its reach and the
@@ -27303,6 +27307,45 @@ mod presentation_rows {
                 "about the vertex the part's support along {n:?} is the sector's, 0: {got}"
             );
         }
+    }
+
+    /// **A clip drops a piece the cell misses, and every piece of a cell
+    /// off the face** ([`plane_part_corners`], [`clip_to_cell`]). The
+    /// [`floor`]'s `60°` sector, both rims in the cell's reach and the
+    /// vertex not: `present_plane` reads two pieces, the cones either side
+    /// of the ray at `30°`, in each cell. A cell at `15°`, `0.3` out and
+    /// clear of both rims and the ray, lies in the first cone only, and its
+    /// part is that one piece. A cell just below the `+x` rim holds no
+    /// point of the face, and its part is empty. Red if a clip that misses
+    /// keeps the piece, or if a clip drops one the cell holds points of.
+    #[test]
+    fn a_clip_drops_the_pieces_its_cell_misses() {
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: Vec::new(),
+        };
+        let s = sector_at_vertex_1(PZ, PX, heading(60.0), (1, 2));
+        let h = 5e-3;
+        let read = |(cx, cy): (f64, f64)| {
+            let piece = cell_of(&s, &local, (cx - h, cx + h), (cy - h, cy + h));
+            let pieces = present_plane(&piece, &[], &[], band())
+                .map(|p| p.pieces().len())
+                .unwrap_or_else(|e| panic!("the cell about ({cx}, {cy}) is read: {e:?}"));
+            let part = plane_part_corners(&piece, band())
+                .unwrap_or_else(|| panic!("the cell about ({cx}, {cy}) has a part"));
+            (pieces, part.len())
+        };
+        let [x, y, _] = heading(15.0).map(|c| 0.3 * c);
+        assert_eq!(
+            read((x, y)),
+            (2, 1),
+            "the cell at 15° is in the first cone alone"
+        );
+        assert_eq!(
+            read((0.3, -0.01)),
+            (2, 0),
+            "the cell below the +x rim holds no point of the face"
+        );
     }
 
     /// **A rim folded on itself is a cusp; across it, an annulus

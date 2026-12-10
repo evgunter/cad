@@ -5271,7 +5271,7 @@ fn apart_by_support<T: Real>(
 
 /// **Whether two cells are apart by more than `c` along a direction,
 /// each plane face's cell read as the face's part of it**:
-/// [`apart_by_support`] over the corners of each plane face's part of
+/// [`apart_by_support`] over each plane face's part of
 /// its cell ([`injective::plane_part_corners`]). A side whose part is
 /// not read (a curved face, a cell whose ball is clear of its face's
 /// boundary, an unpresented cell) is read as its whole cell, as
@@ -5367,8 +5367,8 @@ fn depth_read<T: geom_brep::ScalarLanes>(
 /// **What a cell's support along a direction is read off**: the
 /// control points of its carrier restricted to it, an analytic
 /// carrier's mean-value form about the cell's centre, or, for any net
-/// [`NurbsSurface::rect_net`] refuses, the cell's box; or the corners of
-/// a plane face's part of it ([`parted_on_faces`]).
+/// [`NurbsSurface::rect_net`] refuses, the cell's box; or a plane face's
+/// part of it, piece by piece ([`parted_on_faces`]).
 enum Hull {
     /// Points whose convex hull holds what is read of the cell; never
     /// empty, since only [`Hull::net`] builds one.
@@ -5480,12 +5480,7 @@ impl Hull {
                         if !hulls.iter().all(|h| h.is_certified()) {
                             return None;
                         }
-                        let lo = hulls
-                            .iter()
-                            .map(|h| h.lo())
-                            .fold(f64::NEG_INFINITY, f64::max);
-                        let hi = hulls.iter().map(|h| h.hi()).fold(f64::INFINITY, f64::min);
-                        (lo <= hi).then(|| Interval::from_bounds(lo, hi))
+                        hulls.into_iter().map(Some).reduce(|a, b| overlap(a?, b?))?
                     })
                     .collect();
                 met.and_then(|m| m.into_iter().reduce(geom_core::SpanLocate::enclosure_hull))
@@ -10157,6 +10152,71 @@ mod first_finding_rows {
         let r = walk.receipt;
         assert_eq!((r.refused, r.violated), (1, 0), "{r:?}");
         assert!(r.holds(), "{r:?}");
+    }
+}
+
+/// **A plane face's part is read piece by piece** ([`Hull::support`]'s
+/// `Part` arm).
+#[cfg(test)]
+mod part_support_rows {
+    use std::rc::Rc;
+
+    use super::Hull;
+    use geom_core::{Interval, Point3, Real, Vec3};
+
+    /// A quadrilateral spanning `x ∈ [lo, hi]` on the `x` axis, its
+    /// first corner's `x` moved by `shift`.
+    fn quad(lo: f64, hi: f64, shift: Interval) -> [Point3<Interval>; 4] {
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let zero = at(0.0);
+        [
+            Point3::new(at(lo) + shift, zero, zero),
+            Point3::new(at(hi), zero, zero),
+            Point3::new(at(lo), at(1.0), zero),
+            Point3::new(at(hi), at(1.0), zero),
+        ]
+    }
+
+    /// Along `+x`: a piece read as two overlapping quadrilaterals is
+    /// their meet, and the part is the hull over its pieces, `[1, 6]`.
+    /// Where a piece's quadrilaterals are disjoint, or one's reading does
+    /// not certify (a corner carrying a square root clamped at zero,
+    /// decoration `Trv`), no meet is read and the part is the hull of
+    /// every corner, `[0, 6]`. Red if the meet is never read (`[0, 6]`
+    /// throughout), or is read across pieces as well as within one.
+    #[test]
+    fn a_parts_support_is_its_pieces_meets_hulled_or_every_corner() {
+        let x = Vec3::new(
+            Interval::from_bounds(1.0, 1.0),
+            Interval::from_bounds(0.0, 0.0),
+            Interval::from_bounds(0.0, 0.0),
+        );
+        let none = Interval::from_bounds(0.0, 0.0);
+        let violated = Interval::from_bounds(-1.0, 4.0).sqrt().powi(0) - Interval::from_f64(1.0);
+        assert!(
+            !violated.is_certified(),
+            "the violated shift does not certify"
+        );
+        let far = vec![quad(5.0, 6.0, none)];
+        let read = |first: Vec<[Point3<Interval>; 4]>| {
+            let s = Hull::Part(Rc::new(vec![first, far.clone()])).support(x);
+            (s.lo(), s.hi())
+        };
+        assert_eq!(
+            read(vec![quad(0.0, 2.0, none), quad(1.0, 3.0, none)]),
+            (1.0, 6.0),
+            "a piece is its quadrilaterals' meet, the part the hull over its pieces"
+        );
+        assert_eq!(
+            read(vec![quad(0.0, 1.0, none), quad(2.0, 3.0, none)]),
+            (0.0, 6.0),
+            "disjoint quadrilaterals read every corner"
+        );
+        assert_eq!(
+            read(vec![quad(0.0, 2.0, none), quad(1.0, 3.0, violated)]),
+            (0.0, 6.0),
+            "an uncertified quadrilateral reads every corner"
+        );
     }
 }
 
