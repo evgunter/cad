@@ -334,10 +334,16 @@ fn dump(doc: &ProfileDoc, opts: &editor_core::EvalOptions) -> String {
     report
         .findings
         .iter()
-        .map(|f| {
-            let all = format!("{f:?}");
-            let cut: String = all.chars().take(1500).collect();
-            format!("FINDING check={:?} quiet={:?} :: {cut}\n", f.check, f.quiet)
+        .filter_map(|f| match &f.evidence {
+            CheckEvidence::Interference { finding } => Some(format!(
+                "INTERFERENCE quiet={:?} loud={} a.through={} quieting={:?}\n",
+                f.quiet,
+                finding.is_loud(),
+                finding.a.through.is_some(),
+                finding.quieting
+            )),
+            CheckEvidence::CarriedInterference { .. } => Some("CARRIED-INTERFERENCE\n".to_string()),
+            _ => None,
         })
         .collect()
 }
