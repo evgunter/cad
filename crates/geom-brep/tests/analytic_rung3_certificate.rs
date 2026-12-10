@@ -14,7 +14,7 @@ use geom::{Curve3, NurbsCurve3, Surface};
 use geom_brep::recourse::Reading;
 use geom_brep::{
     AnalyticRung3Refusal, CertifyError, EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec, NurbsLane,
-    Rung3Limb, SurfaceKey, SurfacePair, chart_pcurve_over,
+    SurfaceKey, SurfacePair, chart_pcurve_over,
 };
 use geom_core::spline::KnotVector;
 use geom_core::{
@@ -360,16 +360,11 @@ fn a_carrier_through_a_crossing_of_two_branches_refuses_on_the_tube() {
         let on = |r: f64| (r - 1.0).abs() < 1e-14;
         assert!(on(p.x.hypot(p.z)) && on(p.y.hypot(p.z)), "on both: {p:?}");
     }
-    let tube = |e: &CertifyError| {
-        matches!(
-            e,
-            CertifyError::AnalyticRung3(
-                AnalyticRung3Refusal::Escalated {
-                    limb: Rung3Limb::Tube,
-                    ..
-                } | AnalyticRung3Refusal::TubeNotOneArc { .. }
-            )
-        )
+    let tube = |e: &CertifyError| match e {
+        CertifyError::AnalyticRung3(r) => {
+            r.tube_straddled() || matches!(r, AnalyticRung3Refusal::TubeNotOneArc { .. })
+        }
+        _ => false,
     };
     let at_construction = certify(&carrier, s1, s2).map(|_| ());
     assert!(
@@ -492,15 +487,7 @@ fn a_rational_carriers_tube_reads_its_whole_net() {
     for stretch in [(0.0, 1.0), (0.0, 0.3), (0.7, 1.0)] {
         let got = certify_over(&carrier, stretch, s1.clone(), s2.clone());
         assert!(
-            matches!(
-                got,
-                Err(CertifyError::AnalyticRung3(
-                    AnalyticRung3Refusal::Escalated {
-                        limb: Rung3Limb::Tube,
-                        ..
-                    }
-                ))
-            ),
+            matches!(&got, Err(CertifyError::AnalyticRung3(r)) if r.tube_straddled()),
             "{stretch:?}: {got:?}"
         );
     }

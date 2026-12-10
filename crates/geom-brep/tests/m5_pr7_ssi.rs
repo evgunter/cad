@@ -884,8 +884,14 @@ fn the_uniqueness_tube_margin_dies_on_a_tangent_pair() {
     .expect_err("a tangency cannot certify a uniqueness tube");
     match err {
         SsiError::TubeStraddles { .. } => {}
-        SsiError::CertificateLimb { limb, .. } | SsiError::CertificateEscalated { limb, .. } => {
+        SsiError::CertificateLimb { limb, .. } => {
             assert_eq!(limb, SsiLimb::Tube, "the tube limb is the one that dies");
+        }
+        ref e @ SsiError::CertificateEscalated { .. } => {
+            assert!(
+                e.tube_enclosure_undecided(),
+                "the tube's enclosure is the one that dies: {e:?}"
+            );
         }
         // A coarse fit of the equator may trip an earlier limb first;
         // that is still a refusal, but it is not the row's point, so
@@ -6246,14 +6252,12 @@ fn a_pair_bending_late_refuses_on_limb_3_without_refining_to_the_wall() {
         let at = format!("β = {beta}");
         let r = ssi::plane_nurbs_ssi(&plane, &bend_pair(0.5, beta, 0.75, 1e-2), dom, b);
         assert!(
-            matches!(
-                r,
-                Err(SsiError::CertificateEscalated {
-                    limb: SsiLimb::Tube,
-                    ..
-                })
-            ),
-            "{at}: limb 3's escalation, got {r:?}"
+            r.as_ref().is_err_and(SsiError::tube_enclosure_undecided) && near_tangent(&r),
+            "{at}: limb 3's escalation on its enclosure, the clearer angle, got {r:?}: {}",
+            r.as_ref()
+                .err()
+                .map(|e| e.ending(geom_brep::recourse::Reading::Build))
+                .unwrap_or_default()
         );
     }
 }
@@ -6285,13 +6289,9 @@ fn the_uncertified_door_refines_until_limbs_1_and_2_pass() {
         band_at(1e-9),
     );
     assert!(
-        matches!(
-            again,
-            Err(SsiError::CertificateEscalated {
-                limb: SsiLimb::Tube,
-                ..
-            })
-        ),
+        again
+            .as_ref()
+            .is_err_and(SsiError::tube_enclosure_undecided),
         "limbs 1 and 2 pass the returned triple and limb 3's tube straddles: {again:?}"
     );
 }

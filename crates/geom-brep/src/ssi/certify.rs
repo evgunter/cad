@@ -5341,13 +5341,7 @@ mod node_end_rows {
         for (what, pts) in refusals {
             let got = certified(&pts);
             assert!(
-                matches!(
-                    got,
-                    Err(SsiError::CertificateEscalated {
-                        limb: crate::ssi::SsiLimb::Tube,
-                        ..
-                    })
-                ),
+                got.as_ref().is_err_and(SsiError::tube_enclosure_undecided),
                 "{what}: escalates at the node, not {got:?}"
             );
         }
@@ -5373,13 +5367,7 @@ mod node_end_rows {
             );
             let past = onto(1.01 * cap);
             assert!(
-                matches!(
-                    past,
-                    Err(SsiError::CertificateEscalated {
-                        limb: crate::ssi::SsiLimb::Tube,
-                        ..
-                    })
-                ),
+                past.as_ref().is_err_and(SsiError::tube_enclosure_undecided),
                 "σ {sigma}: one span reaching 1.01 of the cap {cap:e} escalates at the node: \
                  {past:?}"
             );
@@ -5517,7 +5505,7 @@ mod one_reader_rows {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod least_order_rows {
     use super::{Clearance, tube_transversality};
-    use crate::ssi::{SsiError, SsiLimb};
+    use crate::ssi::SsiError;
     use geom_core::{Band, Interval};
 
     fn straddle(lo: f64, hi: f64) -> Clearance {
@@ -5554,13 +5542,7 @@ mod least_order_rows {
             assert!(chain.clear().is_none(), "{clear:e}: {chain:?} proves");
             let got = tube_transversality(chain, 1.0, 4, band);
             assert!(
-                matches!(
-                    got,
-                    Err(SsiError::CertificateEscalated {
-                        limb: SsiLimb::Tube,
-                        ..
-                    })
-                ),
+                got.as_ref().is_err_and(SsiError::tube_enclosure_undecided),
                 "{clear:e}: {got:?}"
             );
         }

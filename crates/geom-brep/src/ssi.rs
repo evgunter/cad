@@ -5994,10 +5994,7 @@ mod budget_tests {
             "20 tries a branch spend the budget"
         );
         match run(40) {
-            Err(SsiError::CertificateEscalated {
-                limb: super::SsiLimb::Tube,
-                ..
-            }) => {}
+            Err(e) if e.tube_enclosure_undecided() => {}
             other => {
                 panic!("under 40 tries a branch: expected the tube's escalation, got {other:?}")
             }
