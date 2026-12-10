@@ -2699,13 +2699,16 @@ where
         // witness, though, does not need the enclosure to be narrow: it
         // needs ONE pair of points, and so does an upper bound's proof.
         // So an indeterminate cell pair is offered to the verifier
-        // before it is split, at the two places a probe is worth its
-        // cost — the root of the subtree the distance test decides (a
+        // before it is split, at the places a probe is worth its cost:
+        // the root of the subtree the distance test decides (a
         // candidate's root, or the first pair below a touching one),
         // where a contact, an overlap or a near pair shows up
-        // immediately, and the depth floor — a pair either of whose
-        // cells a halving would take past it — where the alternative is
-        // a refusal.
+        // immediately; the depth floor — a pair either of whose cells a
+        // halving would take past it — where the alternative is a
+        // refusal; and the pair split `max_cell_depth` times in all, as
+        // deep as one cell may go, so a near pair the walk reaches there
+        // is shown then rather than after both cells have gone as deep
+        // again, past the pair budget.
         //
         // It only ever ADDS answers, each confirmed by the verifier: a
         // probe that finds nothing changes no answer, so no `Holds` and
@@ -2723,7 +2726,10 @@ where
         let at_floor = |c: Cell, w: &Window<'_, T>| {
             below_floor(w, c.u, c.v, f64::from(walk.budgets.max_cell_depth) - 1.0)
         };
-        let probe_here = pair.fresh || at_floor(pair.a, x) || at_floor(pair.b, y);
+        let probe_here = pair.fresh
+            || pair.depth == walk.budgets.max_cell_depth
+            || at_floor(pair.a, x)
+            || at_floor(pair.b, y);
         let mut split = Open {
             below: false,
             above: false,
