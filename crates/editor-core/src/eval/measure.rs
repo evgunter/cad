@@ -99,7 +99,7 @@ use crate::Said;
 use crate::say;
 use geom::{Curve3, Surface};
 use geom_brep::OutwardNormal;
-use geom_core::{Band, Decide, Point3, Vec3};
+use geom_core::{Band, Decide, Point3, UnitVec3, Vec3};
 use topo::{Body, Link, LinkRefusal, TouchUnread};
 
 use super::Seat;
@@ -153,8 +153,8 @@ pub(crate) enum Carrier<'b, T: geom_core::Real> {
         /// The vertex, its link read when an arm asks.
         cell: CellOf<'b, T>,
     },
-    /// A planar face's carrier: a point on it, its UNIT chart normal,
-    /// and the face's OUTWARD normal with the S10 sense folded in.
+    /// A planar face's carrier: a point on it, its chart normal, and
+    /// the face's OUTWARD normal with the S10 sense folded in.
     ///
     /// Both are carried because the two questions really are
     /// different, and each door picks the one it means. `angle` reads
@@ -167,8 +167,8 @@ pub(crate) enum Carrier<'b, T: geom_core::Real> {
     Plane {
         /// A point on the plane.
         origin: Point3<T>,
-        /// The unit chart normal, uncorrected.
-        normal: Vec3<T>,
+        /// The chart normal, uncorrected.
+        normal: UnitVec3<T>,
         /// The face's outward normal: `normal` when the face's
         /// material side agrees with the chart, `-normal` when it is
         /// reversed.
@@ -209,8 +209,8 @@ pub(crate) enum Carrier<'b, T: geom_core::Real> {
     /// the edge's own direction, and where the material beside it is
     /// read.
     Line {
-        /// The unit direction.
-        dir: Vec3<T>,
+        /// The direction.
+        dir: UnitVec3<T>,
         /// The edge's two vertices' positions, `None` where one does not
         /// read.
         ends: Option<[Point3<T>; 2]>,
@@ -246,8 +246,8 @@ pub(crate) enum Pose<T: geom_core::Real> {
     Plane {
         /// A point on the plane.
         through: Point3<T>,
-        /// The unit normal.
-        normal: Vec3<T>,
+        /// The normal.
+        normal: UnitVec3<T>,
     },
 }
 
@@ -262,11 +262,11 @@ impl<T: geom_core::Real> Pose<T> {
             V::Axis(line) => Some(Self::Axis(*line)),
             V::Plane { normal, offset } => Some(Self::Plane {
                 through: V::plane_foot(*normal, *offset),
-                normal: normal.get(),
+                normal: *normal,
             }),
             V::Frame(f) => Some(Self::Plane {
                 through: f.origin(),
-                normal: f.w().get(),
+                normal: f.w(),
             }),
             V::Direction { .. } => None,
         }
@@ -362,15 +362,15 @@ impl<T: Decide> CellOf<'_, T> {
 fn plane_of<T: Decide>(
     seat: Seat<'_, T>,
     k: topo::entity::FaceKey,
-) -> Option<(Point3<T>, Vec3<T>, OutwardNormal<T>)> {
+) -> Option<(Point3<T>, UnitVec3<T>, OutwardNormal<T>)> {
     let face = seat.body().get_face(k)?;
     match seat.surface(seat.body().face_surface(k).ok()?)? {
         Surface::Plane { frame, .. } => {
-            let (origin, normal) = (frame.origin(), frame.axis());
+            let (origin, normal) = (frame.origin(), frame.axis_unit());
             Some((
                 origin,
                 normal,
-                OutwardNormal::from_chart(normal, face.sense),
+                OutwardNormal::from_chart(normal.get(), face.sense),
             ))
         }
         _ => None,
@@ -483,7 +483,7 @@ pub(crate) fn carrier_of<'b, T: geom_brep::ScalarLanes>(
                 .map(topo::EdgeCurve::carrier);
             match carrier {
                 Some(Curve3::Line(geom::Line { dir, .. })) => Carrier::Line {
-                    dir: seat.vec(dir.get()),
+                    dir: seat.turn(dir),
                     ends: body
                         .half_edge_start_point(edge.he_plus)
                         .zip(body.half_edge_start_point(edge.he_minus))
@@ -601,16 +601,22 @@ fn unsupported<T: geom_core::Real, X>(
 /// or two axes and the gap's pose decide the same fact alike.
 fn parallel<T: Decide>(
     what: geom_brep::Directions,
-    u: Vec3<T>,
-    v: Vec3<T>,
+    u: UnitVec3<T>,
+    v: UnitVec3<T>,
     arm: T,
     band: Band,
 ) -> Result<bool, PrimitiveRefusal> {
     // Unsourced lever: [`arm`], each operand's stored reach summed with their reference
     // points' separation; the union's read needs each `Carrier` to hold its region
     // (`work/oneround/stored-reach-scalars-a-union-cannot-be-read-from.md`).
-    geom_brep::directions_parallel(what, u, v, geom_core::Lever::unsourced(arm), band)
-        .map_err(PrimitiveRefusal::Escalated)
+    geom_brep::directions_parallel(
+        what,
+        u.get(),
+        v.get(),
+        geom_core::Lever::unsourced(arm),
+        band,
+    )
+    .map_err(PrimitiveRefusal::Escalated)
 }
 
 /// **The lever arm a parallelism verdict is consumed over: an UPPER
@@ -751,7 +757,7 @@ fn distance<T: Decide>(
                 pose: Pose::Point(p),
                 ..
             },
-        ) => Ok(magnitude(geom::plane_offset(*origin, *normal, *p))),
+        ) => Ok(magnitude(geom::plane_offset(*origin, normal.get(), *p))),
         // Plane x plane: defined ONLY between parallel planes — the
         // distance between non-parallel planes is zero along their
         // line of intersection and unbounded away from it, so there is
@@ -772,7 +778,7 @@ fn distance<T: Decide>(
             if !parallel(planes, *na, *nb, arm(a, b), band)? {
                 return not_parallel("distance", planes.name(), a, b);
             }
-            Ok(magnitude((*ob - *oa).dot(*na)))
+            Ok(magnitude((*ob - *oa).dot(na.get())))
         }
         // Cylinder x cylinder: the distance between the two AXIS LINES
         // — the worked example's web is this minus the two radii, and
@@ -782,7 +788,7 @@ fn distance<T: Decide>(
         // pair shares, which is `gap`'s refusal for the same reason.
         (Carrier::Cylinder { axis: la, .. }, Carrier::Cylinder { axis: lb, .. }) => {
             let axes = geom_brep::Directions::Axes;
-            if !parallel(axes, la.dir.get(), lb.dir.get(), arm(a, b), band)? {
+            if !parallel(axes, la.dir, lb.dir, arm(a, b), band)? {
                 return not_parallel("distance", axes.name(), a, b);
             }
             Ok(la.distance(lb.origin))
@@ -821,14 +827,14 @@ fn distance<T: Decide>(
 /// distance. A difference in the band's gap escalates.
 fn line_off_plane<T: Decide>(
     verb: &'static str,
-    (_, normal): (Point3<T>, Vec3<T>),
+    (_, normal): (Point3<T>, UnitVec3<T>),
     [start, end]: [Point3<T>; 2],
     (a, b): (&Carrier<'_, T>, &Carrier<'_, T>),
     band: Band,
 ) -> Result<(), PrimitiveRefusal> {
     match geom_core::k_stats::decide(
         "measure_line_parallel_to_plane",
-        geom_core::Margin::of(normal.dot(end - start)),
+        geom_core::Margin::of(normal.get().dot(end - start)),
         band,
     ) {
         Ok(geom_core::Sign::Zero) => Ok(()),
@@ -842,10 +848,10 @@ fn line_off_plane<T: Decide>(
 /// `normal`: one number however the ends differ in the band, and zero
 /// exactly where both ends are.
 fn line_offset<T: Decide>(
-    (through, normal): (Point3<T>, Vec3<T>),
+    (through, normal): (Point3<T>, UnitVec3<T>),
     [start, end]: [Point3<T>; 2],
 ) -> T {
-    let half = T::from_f64(0.5);
+    let (normal, half) = (normal.get(), T::from_f64(0.5));
     (normal.dot(start - through) + normal.dot(end - through)) * half
 }
 
@@ -881,7 +887,7 @@ fn pose_distance<T: Decide>(
         match pose(other) {
             Some((Pose::Axis(line), _)) => return Ok(line.line().distance(p)),
             Some((Pose::Plane { through, normal }, _)) => {
-                return Ok(magnitude((p - through).dot(normal)));
+                return Ok(magnitude((p - through).dot(normal.get())));
             }
             _ => {}
         }
@@ -889,14 +895,14 @@ fn pose_distance<T: Decide>(
     let (Some((Pose::Axis(la), ra)), Some((Pose::Axis(lb), rb))) = (pose(a), pose(b)) else {
         return unsupported("distance", a, b);
     };
-    let (oa, da, ob, db) = (la.foot(), la.dir().get(), lb.foot(), lb.dir().get());
+    let (oa, da, ob, db) = (la.foot(), la.dir(), lb.foot(), lb.dir());
     if ra.is_none() || rb.is_none() {
         return unsupported_as("distance", NO_LEVER, b.class());
     }
     if parallel(geom_brep::Directions::Axes, da, db, arm(a, b), band)? {
         return Ok(la.line().distance(ob));
     }
-    let across = da.cross(db);
+    let across = da.get().cross(db.get());
     Ok(magnitude((ob - oa).dot(across)) / across.norm())
 }
 
@@ -924,8 +930,8 @@ pub(crate) fn axes_parallel<T: Decide>(
     };
     parallel(
         geom_brep::Directions::Axes,
-        la.dir().get(),
-        lb.dir().get(),
+        la.dir(),
+        lb.dir(),
         arm(a, b),
         band,
     )
@@ -965,7 +971,7 @@ fn angle<T: Decide>(a: &Carrier<'_, T>, b: &Carrier<'_, T>) -> Result<T, Primiti
         | (Carrier::Line { dir: u, .. }, Carrier::Line { dir: v, .. }) => (*u, *v),
         _ => return unsupported("angle", a, b),
     };
-    let (u, v) = pair;
+    let (u, v) = (pair.0.get(), pair.1.get());
     Ok(u.cross(v).norm().atan2(u.dot(v)))
 }
 
@@ -1031,7 +1037,7 @@ fn gap<T: geom_brep::ScalarLanes>(
                 pose: Pose::Plane { through, normal },
                 ..
             },
-        ) => Ok(normal.dot(*at - *through)),
+        ) => Ok(normal.get().dot(*at - *through)),
         // A plane pose (a split's tool) and a line edge: the line's
         // signed offset, defined only where it runs parallel to the plane
         // ([`line_off_plane`]), as two planes' distance is.
@@ -1631,7 +1637,7 @@ mod tests {
     fn plane(origin: Point3<f64>, outward: Vec3<f64>) -> Carrier<'static, f64> {
         Carrier::Plane {
             origin,
-            normal: outward,
+            normal: geom::stated_direction(outward),
             outward: OutwardNormal::from_chart(outward, true),
             reach: 10.0,
         }
@@ -1657,7 +1663,7 @@ mod tests {
         let tool = Carrier::Pose {
             pose: Pose::Plane {
                 through: p(4.0, 1.0, 0.0),
-                normal: v(0.0, 1.0, 0.0),
+                normal: UnitVec3::exact_y(),
             },
             reach: None,
         };
@@ -1691,7 +1697,7 @@ mod tests {
 
     fn line(start: Point3<f64>, end: Point3<f64>) -> Carrier<'static, f64> {
         Carrier::Line {
-            dir: (end - start) / (end - start).norm(),
+            dir: UnitVec3::chord(end - start).0,
             ends: Some([start, end]),
             cell: CellOf::Edge(Seat::own(nobody()), topo::entity::EdgeKey::default()),
         }
@@ -1846,12 +1852,12 @@ mod tests {
             ends: None,
             cell: CellOf::Edge(Seat::own(nobody()), topo::entity::EdgeKey::default()),
         };
-        let got = angle(&bare(v(1.0, 0.0, 0.0)), &bare(v(0.0, 1.0, 0.0)))
-            .unwrap_or_else(|e| panic!("the angle reads: {e:?}"));
+        let (x, y) = (UnitVec3::exact_x(), UnitVec3::exact_y());
+        let got = angle(&bare(x), &bare(y)).unwrap_or_else(|e| panic!("the angle reads: {e:?}"));
         close(got, core::f64::consts::FRAC_PI_2, "a right angle");
         assert!(
             matches!(
-                gap(&bare(v(1.0, 0.0, 0.0)), &bare(v(0.0, 1.0, 0.0)), band()),
+                gap(&bare(x), &bare(y), band()),
                 Err(PrimitiveRefusal::Unsupported(MeasureUnsupported {
                     a: "a line edge whose ends do not read",
                     ..
