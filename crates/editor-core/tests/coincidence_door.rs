@@ -1718,7 +1718,6 @@ fn measure_rows(doc: &ProfileDoc, node: RecipeNodeId) {
 }
 
 #[test]
-#[ignore = "a measurement: run in release with --nocapture"]
 fn measure_the_box_mitre_at_sym() {
     let doc = ProfileDoc::empty_derived("coincide-mitre", Tol::witness());
     let (doc, the_box) = block(doc, (0.0, 2.0), (0.0, 1.5), 1.0);
@@ -1734,7 +1733,79 @@ fn measure_the_box_mitre_at_sym() {
     };
     let edges: Vec<StableName> = [rim(0.0), rim(1.0)].concat();
     let (doc, fillet) = insert(doc, Node::fillet(the_box, len(0.1), edges));
-    measure_rows(&doc, fillet);
+    probe_mitre(&doc, fillet);
+    panic!("PROBE-END (a probe: fail to show its output)");
+}
+
+/// MITRE PROBE (temporary): where the feet's forms freeze.
+fn probe_mitre(doc: &ProfileDoc, node: RecipeNodeId) {
+    use geom_core::sym::deferred;
+    use geom_core::{Sym, SymBudget, SymRules};
+    let symbols = editor_core::EvalOptions {
+        symbols: true,
+        ..editor_core::EvalOptions::default()
+    };
+    let replay = |opts: &editor_core::EvalOptions| {
+        let ev: Evaluation<Sym<f64>> = editor_core::evaluate(
+            doc,
+            None,
+            &editor_core::CancelToken::new(),
+            opts,
+            Tol::witness(),
+        );
+        ev.value(node).expect("the node replays").coincidences.to_vec()
+    };
+    let t = std::time::Instant::now();
+    let ((), counts) = coincide::with_replay_session(symbols.clone(), |opts| {
+        let rows = replay(opts);
+        eprintln!("DOOR replay {:?} rows {}", t.elapsed(), rows.len());
+        for (i, r) in rows.iter().enumerate() {
+            let t = std::time::Instant::now();
+            let d = deferred::discharge_or_why(r.margin);
+            eprintln!(
+                "DOOR ROW {i} {:?} {:?} {:?} {:?} {:?}",
+                r.site,
+                r.relation,
+                d,
+                t.elapsed(),
+                deferred::dag_size(r.margin)
+            );
+            if i == 0 {
+                for f in deferred::render(r.margin) {
+                    eprintln!("  FORM {f}");
+                }
+                for f in deferred::explain_frozen(r.margin, 4) {
+                    eprintln!("  FROZE {f}");
+                }
+            }
+        }
+    });
+    eprintln!("DOOR total {:?} {counts:?}", t.elapsed());
+    for terms in [1024usize, 4096] {
+        let t = std::time::Instant::now();
+        let ((), counts) = deferred::with_deferred_session(
+            SymBudget {
+                max_terms: terms,
+                max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+            },
+            SymRules::shipped(),
+            geom_core::SymRetry::none(),
+            || {
+                let rows = replay(&symbols);
+                let r = &rows[0];
+                let t = std::time::Instant::now();
+                let d = deferred::discharge_or_why(r.margin);
+                eprintln!("T{terms} ROW 0 {d:?} {:?}", t.elapsed());
+                for f in deferred::render(r.margin) {
+                    eprintln!("  T{terms} FORM {f}");
+                }
+                for f in deferred::explain_frozen(r.margin, 2) {
+                    eprintln!("  T{terms} FROZE {f}");
+                }
+            },
+        );
+        eprintln!("T{terms} total {:?} {counts:?}", t.elapsed());
+    }
 }
 
 #[test]
