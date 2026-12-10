@@ -405,14 +405,11 @@ fn an_interval_offset_encloses_its_box() {
 }
 
 /// **At contact the derivative is a face's one-sided one, finite**: a
-/// vertex on a ridge's line moved along `x` and a vertex on the top face
-/// moved along `z`, at `Dual`. The distance from a ray is a norm, whose
-/// derivative at zero is not a number; the plane is taken first in a
-/// tie. A segment crossing the line, moved along `x + z`, has its least
-/// where both faces touch it, a kink as it parts from the ridge or
-/// enters it, so its least forfeits its tangent ([`Link::lowest_on`]).
-/// Red if a vertex's derivative at contact is not finite, or is not the
-/// face's, or the crossing's is not forfeited.
+/// vertex on a ridge's line moved along `x`, a segment crossing the line
+/// moved along `x + z`, and a vertex on the top face moved along `z`, at
+/// `Dual`. The distance from a ray is a norm, whose derivative at zero
+/// is not a number; the plane is taken first in a tie. Red if a
+/// derivative at contact is not finite, or is not the face's.
 #[test]
 fn at_contact_the_derivative_is_a_faces() {
     type D = Dual<f64>;
@@ -435,15 +432,18 @@ fn at_contact_the_derivative_is_a_faces() {
     let on_face = link
         .offset(Point3::new(D::from_f64(-0.4), D::from_f64(0.3), h), b)
         .expect("a vertex on the top face reads");
-    for (what, got) in [("vertex", vertex), ("on the face", on_face)] {
+    for (what, got) in [
+        ("vertex", vertex),
+        ("crossing", crossing),
+        ("on the face", on_face),
+    ] {
         assert_eq!(got.value, 0.0, "{what}: contact");
         assert!(got.deriv.is_finite(), "{what}: derivative {}", got.deriv);
     }
     assert_eq!(on_face.deriv, 1.0, "the top face's normal is `+z`");
-    assert_eq!(crossing.value, 0.0, "crossing: contact");
     assert!(
-        !crossing.deriv.is_finite(),
-        "the crossing's least is two faces' at contact: forfeited, not {}",
+        (crossing.deriv - 1.0).abs() < 1e-12,
+        "the crossing's: either face's normal along the lift `(1, 0, 1)`, not {}",
         crossing.deriv
     );
 }

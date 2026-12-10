@@ -597,12 +597,10 @@ fn beside_a_holes_short_ray_the_offset_reads_its_sign() {
 /// at contact takes a face's plane, whose derivative is the face's
 /// normal along the move. The segment lies in the bisector plane of the
 /// two faces, so they stand equally far along all of it and their tie's
-/// root is rounding's: its least forfeits its tangent or reads one of a
-/// unit's size ([`Link::lowest_on`]'s derivative). Red if a vertex's
+/// root is rounding's ([`Link::lowest_on`]'s derivative). Red if a
 /// derivative is not finite or not of a unit's size, or a vertex at
 /// exact contact reads a derivative no face's normal gives (a ray's norm
-/// at zero), or a segment's is finite and not of a unit's size (a
-/// root's square root at a double root).
+/// at zero, or a root's square root at a double root).
 #[test]
 fn at_contact_a_derivative_is_a_faces_on_turned_knives() {
     type D = Dual<f64>;
@@ -640,7 +638,7 @@ fn at_contact_a_derivative_is_a_faces_on_turned_knives() {
                 let seg_d = m(y() * 0.1 + z() * 0.7);
                 let a = origin + dv(m(y() * 0.3) - seg_d) + dv(dir) * h;
                 match link.lowest_on((a, a + dv(seg_d * 2.0)), b) {
-                    Ok(v) if !v.deriv.is_finite() || v.deriv.abs() < 10.0 => {}
+                    Ok(v) if v.deriv.is_finite() && v.deriv.abs() < 10.0 => {}
                     got => bad.push(format!("{} turn {k} segment: {got:?}", c.name)),
                 }
             }
@@ -681,6 +679,7 @@ struct Tally {
     wrong_interior: usize,
     huge: usize,
     forfeit: usize,
+    hull: usize,
     value_off: usize,
     ival_miss: usize,
     ival_refused: usize,
@@ -691,7 +690,7 @@ struct Tally {
 impl Tally {
     fn line(&self) -> String {
         format!(
-            "n {} refused {} dual_refused {} rough {} interior {} wrong {} wrong_interior {} huge {} forfeit {} value_off {} ival_miss {} ival_refused {} ival_width {:e}",
+            "n {} refused {} dual_refused {} rough {} interior {} wrong {} wrong_interior {} huge {} forfeit {} hull {} value_off {} ival_miss {} ival_refused {} ival_width {:e}",
             self.n,
             self.refused,
             self.dual_refused,
@@ -701,6 +700,7 @@ impl Tally {
             self.wrong_interior,
             self.huge,
             self.forfeit,
+            self.hull,
             self.value_off,
             self.ival_miss,
             self.ival_refused,
@@ -776,13 +776,21 @@ fn differentiate(
     if (g.value - v0).abs() > 1e-12 {
         t.value_off += 1;
     }
-    // A forfeited tangent (non-finite) is the reading saying it has no
-    // derivative; a finite one is held to the differences.
+    // A non-finite tangent under a finite value is a lost derivative;
+    // a finite one lies between the one-sided quotients, and where they
+    // agree it is theirs.
     let forfeit = !g.deriv.is_finite();
     let huge = !forfeit && g.deriv.abs() > 1e3;
     let wrong = !forfeit && smooth && (g.deriv - cen).abs() > 1e-4;
+    let outside = !forfeit
+        && (g.deriv < fwd.min(bwd) - 1e-4
+            || g.deriv > fwd.max(bwd) + 1e-4
+            || g.deriv.abs() > d0.norm().max(d1.norm()) + 1e-9);
     if forfeit {
         t.forfeit += 1;
+    }
+    if outside {
+        t.hull += 1;
     }
     if huge {
         t.huge += 1;
@@ -793,7 +801,7 @@ fn differentiate(
             t.wrong_interior += 1;
         }
     }
-    if (huge || wrong) && t.notes.len() < 40 {
+    if (huge || wrong || forfeit || outside) && t.notes.len() < 40 {
         t.notes.push(format!(
             "{what} interior {interior} smooth {smooth} v {v0:e}: dual {:e}, central {cen:e} (fwd {fwd:e} bwd {bwd:e}); q0 {q0:?} q1 {q1:?} d0 {d0:?} d1 {d1:?}",
             g.deriv
@@ -809,7 +817,8 @@ fn differentiate(
 /// derivative meets its central difference, none is huge, the Dual value
 /// is the f64 one, and the Interval reading encloses it. Red if a kink's
 /// tie motion is dropped at an interior least (the frozen derivative),
-/// as it was before ties moved; forfeits are counted, not judged.
+/// as it was before ties moved, or one is not finite or lies outside its
+/// one-sided quotients.
 #[test]
 fn the_least_derivative_meets_its_differences_on_the_cones() {
     let mut r = Rng(test_utils::fuzz::pinned(
@@ -837,7 +846,7 @@ fn the_least_derivative_meets_its_differences_on_the_cones() {
             let (d0, d1) = (r.v(), r.v());
             differentiate(&mut t, &c.name, &l, (q0, q1), (d0, d1), b);
         }
-        if t.wrong > 0 || t.huge > 0 || t.ival_miss > 0 || t.value_off > 0 {
+        if t.wrong > 0 || t.huge > 0 || t.ival_miss > 0 || t.value_off > 0 || t.hull > 0 {
             per.push(format!("{}: {}", c.name, t.line()));
         }
         all.n += t.n;
@@ -849,6 +858,7 @@ fn the_least_derivative_meets_its_differences_on_the_cones() {
         all.wrong_interior += t.wrong_interior;
         all.huge += t.huge;
         all.forfeit += t.forfeit;
+        all.hull += t.hull;
         all.value_off += t.value_off;
         all.ival_miss += t.ival_miss;
         all.ival_refused += t.ival_refused;
@@ -859,6 +869,8 @@ fn the_least_derivative_meets_its_differences_on_the_cones() {
     }
     assert!(
         all.wrong == 0
+            && all.forfeit == 0
+            && all.hull == 0
             && all.huge == 0
             && all.ival_miss == 0
             && all.dual_refused == 0
@@ -876,7 +888,8 @@ fn the_least_derivative_meets_its_differences_on_the_cones() {
 /// at or within `3e-2` of its diagonal, where its three faces stand
 /// equally far. Red if a finite derivative there is huge or off its
 /// differences where they are smooth (a pair's tangent lent at a point
-/// three pieces share); a forfeit is counted, not judged.
+/// three pieces share), or one is not finite or lies outside its
+/// one-sided quotients.
 #[test]
 fn three_pieces_near_tied_read_their_differences_derivative() {
     let mut r = Rng(test_utils::fuzz::pinned(
@@ -911,6 +924,8 @@ fn three_pieces_near_tied_read_their_differences_derivative() {
             }
         }
         if t.wrong > 0
+            || t.forfeit > 0
+            || t.hull > 0
             || t.huge > 0
             || t.ival_miss > 0
             || t.dual_refused > 0
@@ -972,6 +987,8 @@ fn an_inactive_tie_on_the_least_lends_it_nothing() {
             }
         }
         if t.wrong > 0
+            || t.forfeit > 0
+            || t.hull > 0
             || t.huge > 0
             || t.ival_miss > 0
             || t.dual_refused > 0
@@ -995,9 +1012,10 @@ fn an_inactive_tie_on_the_least_lends_it_nothing() {
 /// not; and a block's corner, the segment in the bisector plane of two
 /// faces, its least where the third ties. The two faces stand equally
 /// far along the whole segment, so their tie's root is rounding's. Red
-/// if that root lends its tangent: a finite derivative past `10` on the
-/// knives (read at the run's band: nothing there differences), or one
-/// off its differences on the block; a forfeit is counted, not judged.
+/// if that root lends its tangent: a derivative not finite or past `10`
+/// on the knives (read at the run's band: nothing there differences), or
+/// one off its differences on the block or outside their one-sided
+/// quotients.
 #[test]
 fn a_segment_in_a_bisector_plane_reads_a_unit_derivative() {
     type D = Dual<f64>;
@@ -1034,7 +1052,7 @@ fn a_segment_in_a_bisector_plane_reads_a_unit_derivative() {
                             let de =
                                 Vec3::new(D::from_f64(e.x), D::from_f64(e.y), D::from_f64(e.z));
                             match ld.lowest_on((da, da + de), b) {
-                                Ok(v) if !v.deriv.is_finite() || v.deriv.abs() < 10.0 => {}
+                                Ok(v) if v.deriv.is_finite() && v.deriv.abs() < 10.0 => {}
                                 Ok(v) => {
                                     slot.2 += 1;
                                     if bad.len() < 40 {
@@ -1099,7 +1117,12 @@ fn a_segment_in_a_bisector_plane_reads_a_unit_derivative() {
         .collect();
     let knives_bad: usize = tally.values().map(|&(_, _, bad)| bad).sum();
     assert!(
-        knives_bad == 0 && t.wrong == 0 && t.huge == 0 && t.ival_miss == 0,
+        knives_bad == 0
+            && t.wrong == 0
+            && t.forfeit == 0
+            && t.hull == 0
+            && t.huge == 0
+            && t.ival_miss == 0,
         "knives:\n{}\n{}\nblock: {}\n{}",
         rows.join("\n"),
         bad.join("\n"),
@@ -1171,10 +1194,11 @@ const ORDERS: [[usize; 3]; 6] = [
 /// distance falling by `3a` along it and the other's rising by `a`
 /// (`a/d` from `0.3` down to `1e-6`), each end moved its own way, read at
 /// the run's band. Where the tie's runs are decided its derivative is
-/// the kink's closed form; where the band holds them it may forfeit.
-/// Red if a finite derivative is off the closed form (a kink read frozen,
-/// or by a face at contact), or a kink clear of the band (depth past
-/// `1000` escalation widths, run past `10`) forfeits.
+/// the kink's closed form; where the band holds them it is one the
+/// pieces' own bound. Red if a derivative is not finite, or a kink clear
+/// of the band (depth past `1000` escalation widths, run past `10`) is
+/// off its closed form (a kink read frozen), or one inside the band
+/// passes the moves' size.
 #[test]
 fn a_ridge_tie_reads_its_closed_form() {
     let b = band();
@@ -1182,7 +1206,7 @@ fn a_ridge_tie_reads_its_closed_form() {
         "link_cone_oracle_ridge_kink",
         0x2222_3333_4444_5555,
     ));
-    let (mut n, mut forfeit, mut bad) = (0, 0, Vec::new());
+    let (mut n, mut undecided, mut bad) = (0, 0, Vec::new());
     for (c, n1, n2, yl) in ridges() {
         for d in [1e-1f64, 1e-3, 1e-5, 1e-7, 1e-8, 2e-9, 5e-10, 1e-10] {
             for ar in [0.3f64, 1e-2, 1e-4, 1e-6] {
@@ -1198,8 +1222,11 @@ fn a_ridge_tie_reads_its_closed_form() {
                         // Clear of the band in depth and run, the kink is
                         // decided, and reads finite.
                         let decided = d >= 1e3 * b.escalate() && ar * d >= 10.0 * b.escalate();
+                        let bound = d0.norm().max(d1.norm()) + 1e-9;
                         match l.lowest_on((dp(m(q0), m(d0)), dp(m(q1), m(d1))), b) {
-                            Ok(g) if !g.deriv.is_finite() && !decided => forfeit += 1,
+                            Ok(g) if g.deriv.is_finite() && !decided && g.deriv.abs() <= bound => {
+                                undecided += 1
+                            }
                             Ok(g) if (g.deriv - want).abs() <= 1e-4 => {}
                             got => bad.push(format!(
                                 "{} d {d:e} a/d {ar:e} turn {k}: {got:?}, the kink's {want:e}",
@@ -1213,7 +1240,7 @@ fn a_ridge_tie_reads_its_closed_form() {
     }
     assert!(
         bad.is_empty(),
-        "n {n} forfeit {forfeit} bad {}:\n{}",
+        "n {n} in band {undecided} bad {}:\n{}",
         bad.len(),
         bad[..bad.len().min(30)].join("\n")
     );
@@ -1224,9 +1251,8 @@ fn a_ridge_tie_reads_its_closed_form() {
 /// `0.25` (or tilted off it by `τ`) running to the `x` face's tie, moved
 /// rigidly, read at the run's band. Tilted toward the face (`τ < 0`) the
 /// least is the kink at the tie; otherwise it is on the plateau, whose
-/// derivative is the `z` face's. Red if a finite derivative is off its
-/// closed form (the other face's read on the plateau), or half the
-/// reads forfeit.
+/// derivative is the `z` face's. Red if a derivative is not finite or is
+/// off its closed form (the other face's read on the plateau).
 #[test]
 fn a_plateau_into_a_tie_reads_its_closed_form() {
     let b = band();
@@ -1234,7 +1260,7 @@ fn a_plateau_into_a_tie_reads_its_closed_form() {
         "link_cone_oracle_plateau",
         0x3333_4444_5555_6666,
     ));
-    let (mut n, mut forfeit, mut bad) = (0, 0, Vec::new());
+    let (mut n, mut bad) = (0, Vec::new());
     for h in [0.2f64, 0.25] {
         for tau in [
             0.0f64, 1e-12, -1e-12, 1e-10, -1e-10, 3e-9, -3e-9, 1e-7, -1e-7, 1e-5, -1e-5, 1e-3,
@@ -1254,7 +1280,6 @@ fn a_plateau_into_a_tie_reads_its_closed_form() {
                     };
                     n += 1;
                     match l.lowest_on((dp(m(q0), m(v)), dp(m(q1), m(v))), b) {
-                        Ok(g) if !g.deriv.is_finite() => forfeit += 1,
                         Ok(g) if (g.deriv - want).abs() <= 1e-6 => {}
                         got => bad.push(format!(
                             "h {h} tau {tau:e} turn {k}: {got:?}, the closed form's {want:e}"
@@ -1265,8 +1290,8 @@ fn a_plateau_into_a_tie_reads_its_closed_form() {
         }
     }
     assert!(
-        bad.is_empty() && 2 * forfeit <= n,
-        "n {n} forfeit {forfeit} bad {}:\n{}",
+        bad.is_empty(),
+        "n {n} bad {}:\n{}",
         bad.len(),
         bad[..bad.len().min(30)].join("\n")
     );
@@ -1278,8 +1303,8 @@ fn a_plateau_into_a_tie_reads_its_closed_form() {
 /// direction, two faces' distances running opposite ways by `a` (from
 /// `1e-8` to `1e-3`) and the third's steeply, read at the run's band.
 /// The two grazing faces' tie moves by about `1/a`, and only they may
-/// lend it. Red if a finite derivative passes `2` (the tie's motion read
-/// against the steep third face), or under a twentieth read finite.
+/// lend it. Red if a derivative is not finite or passes `2` (the tie's
+/// motion read against the steep third face).
 #[test]
 fn a_grazing_pair_at_a_near_triple_point_reads_no_steep_tangent() {
     let b = band();
@@ -1287,7 +1312,7 @@ fn a_grazing_pair_at_a_near_triple_point_reads_no_steep_tangent() {
         "link_cone_oracle_grazing",
         0x6666_7777_8888_9999,
     ));
-    let (mut n, mut forfeit, mut bad) = (0, 0, Vec::new());
+    let (mut n, mut bad) = (0, Vec::new());
     for off in [0.0f64, 1e-12, 1e-10, 1e-8, 1e-6] {
         for a in [1e-8f64, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3] {
             for (pi, &pm) in ORDERS.iter().enumerate() {
@@ -1309,8 +1334,7 @@ fn a_grazing_pair_at_a_near_triple_point_reads_no_steep_tangent() {
                     let (d0, d1) = (r.v(), r.v());
                     n += 1;
                     match l.lowest_on((dp(q0, d0), dp(q1, d1)), b) {
-                        Ok(g) if !g.deriv.is_finite() => forfeit += 1,
-                        Ok(g) if g.deriv.abs() <= 2.0 => {}
+                        Ok(g) if g.deriv.is_finite() && g.deriv.abs() <= 2.0 => {}
                         got => bad.push(format!("off {off:e} a {a:e} order {pi} #{i}: {got:?}")),
                     }
                 }
@@ -1318,8 +1342,8 @@ fn a_grazing_pair_at_a_near_triple_point_reads_no_steep_tangent() {
         }
     }
     assert!(
-        bad.is_empty() && 20 * (n - forfeit) >= n,
-        "n {n} forfeit {forfeit} bad {}:\n{}",
+        bad.is_empty(),
+        "n {n} bad {}:\n{}",
         bad.len(),
         bad[..bad.len().min(30)].join("\n")
     );
@@ -1328,9 +1352,11 @@ fn a_grazing_pair_at_a_near_triple_point_reads_no_steep_tangent() {
 /// **A near-triple point reads alike in every face order**: a block's
 /// corner with its faces in each of the six orders, a segment through a
 /// point at or within `off` (to `1e-4`) of its diagonal, read at the
-/// run's band. Red if the orders' derivatives differ, or some forfeit
-/// and some do not (a pair chosen by list order), or under a quarter
-/// read finite.
+/// run's band. Red if a derivative is not finite or passes the moves'
+/// size, or, off the diagonal clear of the band (`1000` escalation
+/// widths), the orders' derivatives differ (a pair chosen by list
+/// order). On the diagonal, and within the band of it, the least has
+/// one-sided derivatives and the order picks among them.
 #[test]
 fn a_near_triple_point_reads_alike_in_every_face_order() {
     let b = band();
@@ -1342,7 +1368,7 @@ fn a_near_triple_point_reads_alike_in_every_face_order() {
         .iter()
         .map(|&pm| corner_in_order(pm).link())
         .collect();
-    let (mut n, mut forfeit, mut bad) = (0, 0, Vec::new());
+    let (mut n, mut bad) = (0, Vec::new());
     for off in [0.0f64, 1e-10, 1e-7, 1e-4] {
         for i in 0..24 {
             let p = Vec3::new(
@@ -1362,24 +1388,25 @@ fn a_near_triple_point_reads_alike_in_every_face_order() {
                 })
                 .collect();
             n += 1;
+            let bound = d0.norm().max(d1.norm()) + 1e-9;
+            let finite = ds
+                .iter()
+                .all(|d| d.is_some_and(|d| d.is_finite() && d.abs() <= bound));
             let alike = match ds[..] {
-                [Some(first), ..] if !first.is_finite() => {
-                    forfeit += 1;
-                    ds.iter().all(|d| d.is_some_and(|d| !d.is_finite()))
-                }
-                [Some(first), ..] => ds
+                [Some(first), ..] if off >= 1e3 * b.escalate() => ds
                     .iter()
                     .all(|d| d.is_some_and(|d| (d - first).abs() <= 1e-6)),
-                _ => false,
+                _ => true,
             };
+            let alike = finite && alike;
             if !alike {
                 bad.push(format!("off {off:e} #{i}: by order {ds:?}"));
             }
         }
     }
     assert!(
-        bad.is_empty() && 4 * (n - forfeit) >= n,
-        "n {n} forfeit {forfeit} bad {}:\n{}",
+        bad.is_empty(),
+        "n {n} bad {}:\n{}",
         bad.len(),
         bad[..bad.len().min(30)].join("\n")
     );
@@ -1392,8 +1419,8 @@ fn a_near_triple_point_reads_alike_in_every_face_order() {
 /// clear of the apex, read at `ε = 1e-12`, where `1e-11` is outside the
 /// band and the two faces' tie grazes. Red if a finite derivative passes
 /// `4` (a grazing tie's motion read against the wrong face), or one is
-/// off its differences where they are smooth, or under a quarter of the
-/// reads are finite.
+/// off its differences where they are smooth, or outside their
+/// one-sided quotients, or not finite.
 #[test]
 fn beside_a_bisector_plane_a_finite_derivative_is_a_units() {
     let b = Band::linear_at(geom_core::Tol::witness(), 1e-12).expect("a band");
@@ -1402,7 +1429,7 @@ fn beside_a_bisector_plane_a_finite_derivative_is_a_units() {
         0x5555_6666_7777_8888,
     ));
     let mut t = Tally::default();
-    let (mut big, mut finite) = (Vec::new(), 0);
+    let mut big = Vec::new();
     for th in [90.0f64, 4.0, 150.0, 60.0] {
         for k in 0..10 {
             let base = knife(th.to_radians());
@@ -1420,7 +1447,6 @@ fn beside_a_bisector_plane_a_finite_derivative_is_a_units() {
                             let d = (r.v(), r.v());
                             match differentiate(&mut t, &c.name, &l, q, d, b) {
                                 Some(g) if g.is_finite() => {
-                                    finite += 1;
                                     if g.abs() > 4.0 {
                                         big.push(format!("{} turn {k} off {off:e}: {g:e}", c.name));
                                     }
@@ -1438,8 +1464,9 @@ fn beside_a_bisector_plane_a_finite_derivative_is_a_units() {
             && t.wrong == 0
             && t.ival_miss == 0
             && t.dual_refused == 0
-            && 4 * finite >= t.n,
-        "{}\nfinite {finite}, big {}:\n{}\nnotes:\n{}",
+            && t.forfeit == 0
+            && t.hull == 0,
+        "{}\nbig {}:\n{}\nnotes:\n{}",
         t.line(),
         big.len(),
         big[..big.len().min(30)].join("\n"),
@@ -1490,6 +1517,63 @@ fn a_segment_across_an_edge_reads_the_edges_derivative() {
                     Ok(g) if g.deriv.is_finite() && (g.deriv - 1.0).abs() < 1e-9 => {}
                     got => bad.push(format!("knife{th} turn {k} {name}: {got:?}")),
                 }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// **Where the least has two one-sided derivatives, it reads one of
+/// them**: on a block's corner, a plateau whose two ends stand equally
+/// far from a face and move apart (two candidates of equal value), out
+/// of the material and in it, either end listed first, and moved
+/// rigidly; on a 90° knife, a segment whose end stands in the bisector
+/// plane (a tie at an end), either end first and moved either way. Each
+/// as laid and turned twice, at the run's band. The `Dual` derivative is
+/// the forward or the backward difference quotient: which one is the
+/// `min`/`max` tie convention's choice by order. Red if it is neither,
+/// or not finite.
+#[test]
+fn where_the_least_has_two_sides_it_reads_one() {
+    let b = band();
+    let mut r = Rng(test_utils::fuzz::pinned(
+        "link_cone_oracle_two_sides",
+        0x1212_3434_5656_7878,
+    ));
+    let mut bad = Vec::new();
+    for k in 0..3 {
+        let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
+        let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
+        let lc = links(&corner(1.0).turned(rr));
+        let lk = links(&knife(90f64.to_radians()).turned(rr));
+        let mut cases: Vec<(&str, &Links, V, V, V, V)> = Vec::new();
+        let (a, c) = (Vec3::new(-0.5, -0.3, 0.2), Vec3::new(-0.2, -0.6, 0.2));
+        cases.push(("plateau out, ends apart", &lc, a, c, z(), z() * -0.5));
+        cases.push(("plateau out, swapped", &lc, c, a, z() * -0.5, z()));
+        let (a, c) = (Vec3::new(-0.5, -0.6, -0.1), Vec3::new(-0.3, -0.7, -0.1));
+        cases.push(("plateau in, ends apart", &lc, a, c, z(), z() * -0.5));
+        cases.push(("plateau in, swapped", &lc, c, a, z() * -0.5, z()));
+        cases.push(("plateau in, rigid", &lc, a, c, z(), z()));
+        // The knife's bisector plane is z = 0, its material about −x.
+        let (a, c) = (Vec3::new(-0.3, 0.0, 0.0), Vec3::new(-0.25, 0.4, 0.2));
+        let (d0, d1) = (Vec3::new(0.3, 0.2, 1.0), Vec3::new(-0.4, 0.1, 0.5));
+        cases.push(("end on a tie", &lk, a, c, d0, d1));
+        cases.push(("end on a tie, swapped", &lk, c, a, d1, d0));
+        cases.push(("end on a tie, lowered", &lk, a, c, -d0, -d1));
+        for (name, l, q0, q1, d0, d1) in cases {
+            let (q0, q1, d0, d1) = (m(q0), m(q1), m(d0), m(d1));
+            let f = |h: f64| l.0.lowest_on((pt(q0 + d0 * h), pt(q1 + d1 * h)), b);
+            let h = 1e-7;
+            let (Ok(v0), Ok(vp), Ok(vm)) = (f(0.0), f(h), f(-h)) else {
+                bad.push(format!("turn {k} {name}: refused"));
+                continue;
+            };
+            let (fwd, bwd) = ((vp - v0) / h, (v0 - vm) / h);
+            match l.1.lowest_on((dp(q0, d0), dp(q1, d1)), b) {
+                Ok(g)
+                    if g.deriv.is_finite()
+                        && ((g.deriv - fwd).abs() <= 1e-6 || (g.deriv - bwd).abs() <= 1e-6) => {}
+                got => bad.push(format!("turn {k} {name}: {got:?}, fwd {fwd:e} bwd {bwd:e}")),
             }
         }
     }

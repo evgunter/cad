@@ -92,7 +92,8 @@ use crate::live::UncheckedLoop;
 
 /// K name: a point's signed distance from the plane of a link's face
 /// through the touch point `p`, in metres — which side of the face's
-/// plane a piece's end, a probe or a parity arc's end lies on.
+/// plane a piece's end, a probe, a parity arc's end or a candidate of
+/// [`Link::lowest_on`] (for its derivative) lies on.
 pub(crate) const LINK_PLANE: &str = "link_plane";
 /// K name: a point's signed distance from the plane through a ray from
 /// `p` (a sector's ray, or a face vertex's while its piece is built),
@@ -129,10 +130,10 @@ const LINK_BALL: &str = "link_offset_ball";
 /// ([`Link::lowest_on`]'s ties, [`Link::touches`]' rays), each a norm
 /// ([`metric::Distance::apart`]); and, for [`Link::lowest_on`]'s
 /// derivative at a candidate, a piece's carrier's foot against the
-/// sphere of the candidate's distance (whether the piece is nearest it,
-/// and whether two pieces tie at the segment's ends and middle), and
-/// the segment's run along the unit line from a piece's foot to the
-/// candidate (which way the piece's distance runs).
+/// sphere of the candidate's distance (whether the piece is nearest it),
+/// and the segment's run along the unit line from a piece's foot to the
+/// candidate, or along a plane's normal (which way the piece's offset
+/// runs).
 const LINK_TIE: &str = "link_offset_tie";
 /// K name: a point of a link's boundary, or the lowest of a segment of
 /// it, against a sphere's or a cylinder's carrier, in metres — on the
@@ -3735,23 +3736,24 @@ impl<T: Decide> Link<T> {
     /// signed distance from the ball's sphere; it refuses the
     /// segment only where no read candidate is that near.
     ///
-    /// **Its derivative.** At a point scalar a candidate is read as the
-    /// point it is, and its tangent is read from the pieces nearest that
-    /// point. With one piece nearest it keeps the offset's there (the
-    /// envelope's). With exactly two, off them, crossing (neither a double
-    /// root nor tied at both ends and the middle) and their distances
-    /// running decidedly opposite ways along the segment, the least is a
-    /// kink moving along their tie, and the candidate takes the tie's
-    /// motion: the Newton step of their squared distances equated, its
-    /// value rounding's, kept out. Elsewhere (three pieces nearest or
-    /// more, two at contact, two whose runs the band does not part, two
-    /// tied along the segment) the candidate forfeits its tangent
-    /// (ERROR-DESIGN E9), a non-finite one. A piece is nearest where its
+    /// **Its derivative.** At a point scalar a candidate is read where
+    /// it stands, and its tangent is that of the pieces nearest it (each
+    /// piece's offset differentiated with the point held still), weighted
+    /// by point values only and grafted onto the value read, which stays
+    /// the `f64` one. One piece nearest, or two at a double root, give the
+    /// envelope's. Two whose runs along the segment are decidedly opposite
+    /// (a kink) give `λ·b_i + (1 − λ)·b_j`, `λ = a_j / (a_j − a_i)` of their
+    /// runs `a` and own derivatives `b`: the tie's motion, bounded by the
+    /// pieces' own. A piece whose run the band does not sign, or at an end
+    /// one running into the segment, counts alone. Among several such
+    /// (`pick_admissible`), and among candidates tied in value, the
+    /// number is one side's derivative chosen by order in three cases: a
+    /// pair tied along the segment, candidates of equal value, and a tie
+    /// at an end. That follows the `min`/`max` tie convention (ties keep
+    /// the first), a question still open. A piece is nearest where its
     /// carrier's foot is on the sphere of the candidate's distance and on
     /// the piece; a ray in a nearest plane is that plane's, and an edge's
-    /// two rays are one line. The candidates fold by `T::min`, so
-    /// where two at distinct points tie in value, the first's tangent is
-    /// the least's.
+    /// two rays are one line.
     ///
     /// Its cost is cubic in the link's pieces: the ties are pairs, and a
     /// point candidate is read against every piece for its nearest ones.
@@ -3954,17 +3956,51 @@ impl<T: Decide> Link<T> {
                 None => joined(Distance::apart(x, y)),
             }
         };
-        let mid = on_segment(T::from_f64(0.5));
-        // Which way a piece's distance runs along the segment, at `x` off
-        // it: the segment's run along the unit direction from the
-        // piece's foot to `x`.
-        let runs = |piece: TiePiece, x: Point3<T>| {
-            let n = (x - foot(piece, x)).normalize();
-            metric::sign_as(LINK_TIE, Distance::of(x + e, x, n), band)
+        // A point scalar reads a candidate as the point it is; an
+        // enclosure keeps every point it stands for.
+        let still = |t: T| t.point_value().map(T::from_computed);
+        let flip = |sign: Option<Sign>| match sign {
+            Some(Sign::Positive) => Some(Sign::Negative),
+            Some(Sign::Negative) => Some(Sign::Positive),
+            other => other,
         };
-        // The tangent a candidate at `at`, the point `x` read `d` from
-        // the boundary, carries ("Its derivative", above).
-        let tangent = |at: T, x: Point3<T>, d: T| {
+        // A piece's own offset at `x`, outside its material or not (the
+        // point held still, its tangent the piece's own derivative), its
+        // run along the segment, and that run's decided sign.
+        let own = |piece: TiePiece, x: Point3<T>, outside: bool| match piece {
+            TiePiece::TiedPlane(j) => {
+                let s = &self.cone.sectors[j];
+                // The plane's signed offset, smooth through contact, read
+                // on the side the reading stands.
+                let side = metric::sign_over(LINK_PLANE, Distance::of(x, s.apex, s.outward), rd);
+                let away = matches!(
+                    (side, outside),
+                    (Some(Sign::Negative), true) | (Some(Sign::Positive), false)
+                );
+                let k = if away { -T::one() } else { T::one() };
+                let run = metric::sign_as(LINK_TIE, Distance::of(x + e, x, s.outward), band);
+                (
+                    k * s.outward.dot(x - s.apex),
+                    k * s.outward.dot(e),
+                    if away { flip(run) } else { run },
+                )
+            }
+            TiePiece::TiedRay(_) => {
+                let u = x - foot(piece, x);
+                let n = u.normalize();
+                let k = if outside { T::one() } else { -T::one() };
+                let run = metric::sign_as(LINK_TIE, Distance::of(x + e, x, n), band);
+                (
+                    k * u.norm(),
+                    k * n.dot(e),
+                    if outside { run } else { flip(run) },
+                )
+            }
+        };
+        // The tangents a candidate at the point `x`, read `d` from
+        // the boundary with offset `v`, may carry ("Its derivative",
+        // above), each grafted onto `v`; none where one piece is nearest.
+        let admissible = |x: Point3<T>, d: T, v: T, outside: bool| {
             let mut nearest: Vec<TiePiece> = every
                 .iter()
                 .copied()
@@ -3984,76 +4020,68 @@ impl<T: Decide> Link<T> {
                 TiePiece::TiedPlane(_) => true,
                 TiePiece::TiedRay(k) => !rays[k].1.iter().any(|j| planes_near.contains(j)),
             });
-            // Two or more nearest at contact: the least kinks as the
-            // segment parts from the boundary or enters it.
-            let contact = nearest
-                .iter()
-                .any(|&piece| joined(Distance::apart(x, foot(piece, x))));
-            let (&[p, q], false) = (&nearest[..], contact) else {
-                return if nearest.len() < 2 {
-                    TieTangent::Envelope
-                } else {
-                    TieTangent::Forfeited
-                };
+            let mut out: Vec<T> = Vec::new();
+            let smooth = match nearest[..] {
+                [_] | [] => true,
+                [p, q] => pairs.iter().any(|&(a, b, twin)| twin && (a, b) == (p, q)),
+                _ => false,
             };
-            let Some(&(_, _, twin)) = pairs.iter().find(|&&(a, b, _)| (a, b) == (p, q)) else {
-                return TieTangent::Envelope;
-            };
-            if twin {
-                return TieTangent::Envelope;
+            if smooth {
+                return out;
             }
-            // Tied at both ends and the middle, the pair ties along the
-            // whole segment (its squared distances differ by a quadratic).
-            let along = [x0, mid, x1]
-                .into_iter()
-                .all(|y| at_distance(q, y, (y - foot(p, y)).norm()));
-            let kink = matches!(
-                (runs(p, x), runs(q, x)),
-                (Some(Sign::Positive), Some(Sign::Negative))
-                    | (Some(Sign::Negative), Some(Sign::Positive))
+            let graft = |w: T| still(w).map(|s| v + (w - s));
+            let (start, end) = (
+                joined(Distance::apart(x, x0)),
+                joined(Distance::apart(x, x1)),
             );
-            if along || !kink {
-                return TieTangent::Forfeited;
+            let read: Vec<(T, T, Option<Sign>)> = nearest
+                .iter()
+                .map(|&piece| own(piece, x, outside))
+                .collect();
+            for (i, &(oi, ai, si)) in read.iter().enumerate() {
+                let alone = match si {
+                    None | Some(Sign::Zero) => true,
+                    Some(Sign::Positive) => start,
+                    Some(Sign::Negative) => end,
+                };
+                if alone {
+                    out.extend(graft(oi));
+                }
+                for &(oj, aj, sj) in &read[i + 1..] {
+                    let opposite = matches!(
+                        (si, sj),
+                        (Some(Sign::Positive), Some(Sign::Negative))
+                            | (Some(Sign::Negative), Some(Sign::Positive))
+                    );
+                    if let (true, Some(ai), Some(aj)) = (opposite, still(ai), still(aj)) {
+                        let l = aj / (aj - ai);
+                        out.extend(graft(oi * l + oj * (T::one() - l)));
+                    }
+                }
             }
-            let (f, g) = (squared_distance(p), squared_distance(q));
-            let gap = (f[0] - g[0]) * at.powi(2) + (f[1] - g[1]) * at + (f[2] - g[2]);
-            let slope = two * (f[0] - g[0]) * at + (f[1] - g[1]);
-            TieTangent::OnTie(-gap / slope)
+            out
         };
-        // A zero whose tangent is forfeited (ERROR-DESIGN E9): a dual's
-        // `√0` is `0/0` in its tangent, and every other scalar's is `0`.
-        let forfeit = T::zero().sqrt();
         let mut read: Vec<(Point3<T>, T, Option<bool>)> = Vec::new();
         let mut refused: Vec<(Point3<T>, T, LinkRefusal)> = Vec::new();
-        // A point scalar reads a candidate as the point it is; an
-        // enclosure keeps every point it stands for.
-        let still = |t: T| t.point_value().map(T::from_computed);
         for t in ts {
             if t.is_poison() || !t.is_bounded() {
                 continue;
             }
-            let (x, got) = match still(t) {
-                None => (on_segment(t), self.reading(on_segment(t), rd)),
-                Some(at) => {
-                    let x = on_segment(at);
-                    let got = self.reading(x, rd);
-                    let along = match got {
-                        Ok((d, _)) => match tangent(at, x, d) {
-                            TieTangent::Envelope => None,
-                            TieTangent::OnTie(step) => still(step).map(|s| at + (step - s)),
-                            TieTangent::Forfeited => Some(at + forfeit),
-                        },
-                        Err(_) => None,
-                    };
-                    match along {
-                        Some(t) => (on_segment(t), self.reading(on_segment(t), rd)),
-                        None => (x, got),
-                    }
-                }
-            };
+            let at = still(t);
+            let x = on_segment(at.unwrap_or(t));
+            let got = self.reading(x, rd);
             match got {
-                Ok((d, Some(true))) => read.push((x, -d, Some(true))),
-                Ok((d, held)) => read.push((x, d, held)),
+                Ok((d, held)) => {
+                    let outside = held != Some(true);
+                    let v = if outside { d } else { -d };
+                    // At a point scalar the candidate's tangent is the
+                    // pieces nearest it, picked among the admissible.
+                    let v = match at {
+                        Some(_) => pick_admissible(admissible(x, d, v, outside)).unwrap_or(v),
+                        None => v,
+                    };
+                    read.push((x, v, held));
+                }
                 Err(why) => refused.push((
                     x,
                     self.distance(x, rd)
@@ -4219,16 +4247,19 @@ enum TiePiece {
     TiedRay(usize),
 }
 
-/// The tangent [`Link::lowest_on`] gives a candidate at a point scalar.
-enum TieTangent<T> {
-    /// The offset's own at the candidate, read where it stands: one
-    /// piece nearest.
-    Envelope,
-    /// Along the tie of the two pieces nearest, a kink: the Newton step
-    /// onto it, its value rounding's and its tangent the tie's motion.
-    OnTie(T),
-    /// None decided: forfeited (ERROR-DESIGN E9).
-    Forfeited,
+/// **The least's tangent among the admissible ones** at a candidate of
+/// [`Link::lowest_on`], each carrying the candidate's value: the fold
+/// the `min`/`max` tie convention decides. Equal values keep the first
+/// today, so the pick falls to the order they are listed in; at most
+/// three are admissible where the link reads (two pieces' tie and each
+/// alone), and more is a caller reading an interior of their hull.
+fn pick_admissible<T: Real>(admissible: Vec<T>) -> Option<T> {
+    debug_assert!(
+        admissible.len() <= 3,
+        "{} admissible tangents at one candidate",
+        admissible.len()
+    );
+    admissible.into_iter().reduce(T::max)
 }
 
 /// **`lo` and `hi` taken together**: their hull where the scalar holds
@@ -7078,9 +7109,10 @@ mod tests {
     ///   `plain_constant(`, `enclosure_hull(`, `structure_nonzero(`) is read
     ///   only at thirteen named call sites, each
     ///   occurring once: four in `Link::lowest_on` (a candidate that is no
-    ///   bounded number is skipped; a candidate's location and a tie's
-    ///   step read as a point, through one `still` called at those two
-    ///   places; a band joining two points of a point segment), four in
+    ///   bounded number is skipped; a candidate's location, the graft of
+    ///   its tangent and a pair's runs read as points, through one `still`
+    ///   called at those four places; a band joining two points of a point
+    ///   segment), four in
     ///   `Round::lowest_on` (the same skip and location, the whole segment
     ///   standing in where an enclosure has no bounded least, and a point
     ///   scalar then reading its ends), two in `Round::reach_from_axis`
@@ -7286,11 +7318,12 @@ mod tests {
         .collect();
         let sites: Vec<&core::ops::Range<usize>> = sites.iter().collect();
         // `Link::lowest_on` reads a point through its one `still`, called
-        // at two places: a candidate's location and a tie's step.
+        // at four places: a candidate's location, the graft of a tangent
+        // onto its value, and a pair's two runs (its weight).
         assert_eq!(
             module[lowest_on.clone()].matches("still(").count(),
-            2,
-            "`still` called twice in `Link::lowest_on`"
+            4,
+            "`still` called four times in `Link::lowest_on`"
         );
         for needle in [
             "is_poison(",

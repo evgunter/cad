@@ -454,27 +454,25 @@ mod real_bodies {
         }
     }
 
-    /// **A gap across a ridge, clear of it, differentiates as the edge's
-    /// line.** The crossing ridges, the prism's ridge `0.01` clear of the
-    /// strut and centred on it, the ridge's apex at a toleranced `k`
-    /// along `x` (nominal 0): the strut is read against the ridge's link,
-    /// and its least is its distance from the ridge's line, crossed at
-    /// the link's apex, whose derivative along `k` is `1`. Red if the
-    /// edge's two rays read as two pieces tied along the strut and the
-    /// sensitivity is lost.
-    #[test]
-    fn a_gap_across_a_ridge_differentiates_as_its_line() {
-        use editor_core::stackup::{SensitivityOutcome, sensitivities};
-        use editor_core::{Dimension, Distribution, DocEdit, Formula, FreeVar};
+    /// A document whose `k` is a toleranced length at `k0`, with a block
+    /// and a wedge prism whose apex is `apex(k)`, placed by `frame`, and
+    /// a gap whose outer cell is the prism's ridge and inner the block's
+    /// `+x/+y` strut.
+    fn ridge_gap(
+        k0: f64,
+        apex: [editor_core::Formula; 2],
+        frame: &Frame,
+    ) -> (ProfileDoc, RecipeNodeId) {
+        use editor_core::{Dimension, Distribution, DocEdit, FreeVar};
         use editor_core::{UnitSym, VarDecl, VarName};
-        let doc = ProfileDoc::empty_derived("gap-cells-real-across", Tol::witness());
+        let doc = ProfileDoc::empty_derived("gap-cells-real-sided", Tol::witness());
         let (doc, _) = crate::fixture::step(
             doc,
             DocEdit::DeclareVar {
                 name: VarName::from_static("k"),
                 def: VarDecl::Free(FreeVar::Continuous {
                     dim: Dimension::Length,
-                    value: 0.0,
+                    value: k0,
                     display_unit: UnitSym::canonical_for(Dimension::Length),
                     distribution: Some(Distribution::Uniform {
                         lo: -1e-4,
@@ -484,34 +482,40 @@ mod real_bodies {
             },
         );
         let (doc, a) = extrude(doc, vec![poly(&SQUARE)], 1.0);
-        let lit = |v: f64| len(v);
-        let prism = LoopProgram::polygon_expr([
-            [
-                Formula::named(VarName::from_static("k"), Dimension::Length),
-                lit(0.0),
-            ],
-            [lit(1.0), lit(-0.3)],
-            [lit(1.0), lit(0.3)],
-        ]);
+        let prism = LoopProgram::polygon_expr([apex, [len(1.0), len(-0.3)], [len(1.0), len(0.3)]]);
         let (doc, w) = extrude(doc, vec![prism], 2.0);
         let (doc, pa) = place(doc, a);
-        let frame = Frame::rotate_by_turns_then_translate(
-            [1.0, 0.0, 0.0],
-            Turns::new(1, 4).expect("a quarter"),
-            [1.01, 2.0, 0.5],
-            crate::fixture::band(),
-        )
-        .expect("x is a direction");
-        let (doc, pw) = in_world(doc, w, &frame);
+        let (doc, pw) = in_world(doc, w, frame);
         let ca = vpiece(&doc, a, 0, 2);
         let apex = vpiece(&doc, w, 0, 0);
         let strut = SitedRef::new(pa, ename(a, RoleSeg::LateralEdge(ca)));
         let ridge = SitedRef::new(pw, ename(w, RoleSeg::LateralEdge(apex)));
-        let (doc, m) = crate::fixture::measure_node(
+        crate::fixture::measure_node(
             &doc,
             MeasurePrimitive::Gap { outer: 0, inner: 1 },
             vec![ridge, strut],
-        );
+        )
+    }
+
+    /// A gap's one-sided difference quotients in `k` about 0, a step of
+    /// `1e-6`, and its sensitivity through the stackup door.
+    fn sided(
+        build: &dyn Fn(f64) -> (ProfileDoc, RecipeNodeId),
+    ) -> (f64, f64, editor_core::stackup::SensitivityOutcome) {
+        use editor_core::stackup::sensitivities;
+        let read = |k: f64| {
+            let (doc, m) = build(k);
+            match corpus::eval::<f64>(&doc).nodes.get(&m) {
+                Some(NodeResult::Ok(v)) => match &v.payload {
+                    ValuePayload::Measure { value, .. } => *value,
+                    other => panic!("a measure, not {}", other.kind_name()),
+                },
+                other => panic!("k {k}: the gap refused {other:?}"),
+            }
+        };
+        let (g0, h) = (read(0.0), 1e-6);
+        let (fwd, bwd) = ((read(h) - g0) / h, (g0 - read(-h)) / h);
+        let (doc, m) = build(0.0);
         let var = doc.output(m, 0).expect("a measure defines its value");
         let entries = sensitivities(
             &doc,
@@ -525,62 +529,71 @@ mod real_bodies {
         )
         .unwrap_or_else(|e| panic!("the Dual pass refused {e:?}"));
         assert_eq!(entries.len(), 1, "one toleranced input");
-        match entries[0].outcome {
-            SensitivityOutcome::Derivative { value, .. } => {
-                assert!(
-                    (value - 1.0).abs() < 1e-9,
-                    "∂g/∂k reads {value}, the line's 1"
+        (fwd, bwd, entries[0].outcome.clone())
+    }
+
+    /// **A gap across a ridge differentiates between its sides.** The
+    /// crossing ridges, the prism's ridge `0.01` clear of the strut or
+    /// touching it, centred on it, the ridge's apex at a toleranced `k`
+    /// along the prism's `x` or `y` (nominal 0): the strut is read against
+    /// the ridge's link. Clear, its least is its distance from the ridge's
+    /// line, crossed at the link's apex, and moves with `k` along `x` by
+    /// `1` and along `y` by nothing; at contact it reads between its
+    /// one-sided quotients. Red if the edge's two rays read as two pieces
+    /// tied along the strut and the sensitivity is lost, or a derivative
+    /// lies outside the one-sided quotients, or off them where they agree.
+    #[test]
+    fn a_gap_across_a_ridge_differentiates_between_its_sides() {
+        use editor_core::stackup::SensitivityOutcome;
+        use editor_core::{Dimension, Formula, VarName};
+        let k = || Formula::named(VarName::from_static("k"), Dimension::Length);
+        for h in [0.01, 0.0] {
+            for along_x in [true, false] {
+                let frame = Frame::rotate_by_turns_then_translate(
+                    [1.0, 0.0, 0.0],
+                    Turns::new(1, 4).expect("a quarter"),
+                    [1.0 + h, 2.0, 0.5],
+                    crate::fixture::band(),
                 )
+                .expect("x is a direction");
+                let build = |k0: f64| {
+                    let apex = if along_x {
+                        [k(), len(0.0)]
+                    } else {
+                        [len(0.0), k()]
+                    };
+                    let (doc, m) = ridge_gap(k0, apex, &frame);
+                    (doc, m)
+                };
+                let (fwd, bwd, got) = sided(&build);
+                let what = format!("h {h} along x {along_x}: fwd {fwd} bwd {bwd}");
+                let SensitivityOutcome::Derivative { value, .. } = got else {
+                    panic!("{what}: {got:?}")
+                };
+                assert!(
+                    value >= fwd.min(bwd) - 1e-6 && value <= fwd.max(bwd) + 1e-6,
+                    "{what}: ∂g/∂k reads {value}, outside the quotients"
+                );
+                if (fwd - bwd).abs() < 1e-6 {
+                    assert!((value - fwd).abs() < 1e-6, "{what}: ∂g/∂k reads {value}");
+                }
             }
-            ref other => panic!("the line's derivative is 1, not {other:?}"),
         }
     }
 
-    /// **A gap whose least has no derivative reports it degraded.** The
-    /// block's `+x/+y` strut in the bisector plane of a wedge prism's
+    /// **A gap in a ridge's bisector plane reads one side's derivative.**
+    /// The block's `+x/+y` strut in the bisector plane of a wedge prism's
     /// ridge, the prism turned a quarter about `y` so its ridge crosses
     /// the strut, the ridge's apex at a toleranced `k` (nominal 0, the
     /// prism symmetric): the strut is read against the ridge's link, and
     /// the ridge's two faces stand equally far along all of it, so its
-    /// least is a tie with no locus (one of the places a gap between
-    /// edges meets a tangent `Link::lowest_on` forfeits; two faces at
-    /// contact and a kink inside the band are others). The Dual pass
-    /// forfeits it, and the stackup
-    /// reports the entry degraded (ERROR-DESIGN E9). Red if a derivative
-    /// is read there.
+    /// least has two one-sided derivatives, `±c`. The stackup reads a
+    /// finite one of them: which one is the `min`/`max` tie convention's
+    /// choice by order. Red if it reads neither.
     #[test]
-    fn a_gap_whose_least_has_no_derivative_reports_it_degraded() {
-        use editor_core::stackup::{SensitivityOutcome, sensitivities};
-        use editor_core::{Dimension, Distribution, DocEdit, Formula, FreeVar};
-        use editor_core::{UnitSym, VarDecl, VarName};
-        let doc = ProfileDoc::empty_derived("gap-cells-real-bisector", Tol::witness());
-        let (doc, _) = crate::fixture::step(
-            doc,
-            DocEdit::DeclareVar {
-                name: VarName::from_static("k"),
-                def: VarDecl::Free(FreeVar::Continuous {
-                    dim: Dimension::Length,
-                    value: 0.0,
-                    display_unit: UnitSym::canonical_for(Dimension::Length),
-                    distribution: Some(Distribution::Uniform {
-                        lo: -1e-4,
-                        hi: 1e-4,
-                    }),
-                }),
-            },
-        );
-        let (doc, a) = extrude(doc, vec![poly(&SQUARE)], 1.0);
-        let lit = |v: f64| len(v);
-        let prism = LoopProgram::polygon_expr([
-            [
-                lit(0.0),
-                Formula::named(VarName::from_static("k"), Dimension::Length),
-            ],
-            [lit(1.0), lit(-0.3)],
-            [lit(1.0), lit(0.3)],
-        ]);
-        let (doc, w) = extrude(doc, vec![prism], 2.0);
-        let (doc, pa) = place(doc, a);
+    fn a_gap_in_a_ridges_bisector_plane_reads_one_sides_derivative() {
+        use editor_core::stackup::SensitivityOutcome;
+        use editor_core::{Dimension, Formula, VarName};
         let frame = Frame::rotate_by_turns_then_translate(
             [0.0, 1.0, 0.0],
             Turns::new(1, 4).expect("a quarter"),
@@ -588,43 +601,18 @@ mod real_bodies {
             crate::fixture::band(),
         )
         .expect("y is a direction");
-        let (doc, pw) = in_world(doc, w, &frame);
-        let ca = vpiece(&doc, a, 0, 2);
-        let apex = vpiece(&doc, w, 0, 0);
-        let strut = SitedRef::new(pa, ename(a, RoleSeg::LateralEdge(ca)));
-        let ridge = SitedRef::new(pw, ename(w, RoleSeg::LateralEdge(apex)));
-        let (doc, m) = crate::fixture::measure_node(
-            &doc,
-            MeasurePrimitive::Gap { outer: 0, inner: 1 },
-            vec![ridge, strut],
-        );
-        match corpus::eval::<f64>(&doc).nodes.get(&m) {
-            Some(NodeResult::Ok(v)) => match &v.payload {
-                ValuePayload::Measure { value, .. } => {
-                    assert!(*value < -0.1, "the strut is in the prism: {value}")
-                }
-                other => panic!("a measure, not {}", other.kind_name()),
-            },
-            other => panic!("the gap refused {other:?}"),
-        }
-        let var = doc.output(m, 0).expect("a measure defines its value");
-        let entries = sensitivities(
-            &doc,
-            var,
-            None,
-            None,
-            false,
-            None,
-            &editor_core::Stop::default(),
-            Tol::witness(),
-        )
-        .unwrap_or_else(|e| panic!("the Dual pass refused {e:?}"));
-        assert_eq!(entries.len(), 1, "one toleranced input");
-        match entries[0].outcome {
-            SensitivityOutcome::TangentDegraded { tangent } => {
-                assert!(!tangent.is_finite(), "a forfeit is non-finite: {tangent}")
-            }
-            ref other => panic!("the least has no derivative, not {other:?}"),
+        let build = |k0: f64| {
+            let k = Formula::named(VarName::from_static("k"), Dimension::Length);
+            ridge_gap(k0, [len(0.0), k], &frame)
+        };
+        let (fwd, bwd, got) = sided(&build);
+        assert!((fwd - bwd).abs() > 1e-3, "two sides: fwd {fwd} bwd {bwd}");
+        match got {
+            SensitivityOutcome::Derivative { value, .. } => assert!(
+                (value - fwd).abs() < 1e-6 || (value - bwd).abs() < 1e-6,
+                "∂g/∂k reads {value}, neither fwd {fwd} nor bwd {bwd}"
+            ),
+            other => panic!("one side's derivative, not {other:?}"),
         }
     }
 
