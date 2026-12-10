@@ -662,11 +662,14 @@ impl<'a> Cx<'a> {
 ///   form keeps the factor — a cancellation missed, a larger form, never
 ///   a wrong one.
 /// - **In the walk that knows the roots** ([`Cx::roots`]) no `sqrt` or
-///   `abs` atom appears to a power past one, in a product as it is
-///   formed (`sqrt(X)² → X`), and none appears below the line at all: a
-///   reciprocal multiplies by conjugates first. That is what reaches a
-///   nested root: `|ê| = sqrt(ê·ê)` keys the constant one, because its
-///   argument's inner roots have already cancelled.
+///   `abs` atom appears to a power past one: in a numerator the product
+///   reduces it as it is formed (`sqrt(X)² → X`), and below the line a
+///   root is a key of its own ([`mint`] splits it out) whose square is
+///   `X`'s quotient turned over. That is what reaches a nested root:
+///   `|ê| = sqrt(ê·ê)` keys the constant one, because `ê·ê`'s inner
+///   roots have already cancelled. A denominator is not made root-free:
+///   `1/|t|` stays `1/|t|`, which is the shape rule F's sign reads and
+///   rule G's split are written against.
 ///
 /// # Why the zero test stays a theorem
 ///
@@ -895,56 +898,26 @@ impl Form {
         let squared = self
             .num
             .monos()
+            .chain(self.den.monos())
             .flat_map(|m| m.iter())
             .any(|&(id, e)| e >= 2 && cx.is_root(id));
-        let below = self
-            .den
-            .monos()
-            .flat_map(|m| m.iter())
-            .any(|&(id, _)| cx.is_root(id));
-        if !squared && !below {
+        if !squared {
             return Some(self.clone());
         }
         Self::poly(self.num.clone()).mul(&Self::poly(self.den.clone()).recip(cx)?, cx)
     }
 
     /// **The reciprocal**: the old denominator over the old numerator,
-    /// the numerator first made root-free by conjugates
-    /// (`(A + B·s)(A − B·s) = A² − B²·X`) and then minted into keys.
-    /// POISON when the numerator is identically zero — or a conjugate
-    /// product reduces to zero, which no value of a real denominator
-    /// does.
+    /// whose scale goes above the line and whose polynomial is minted
+    /// into keys ([`mint`]). POISON when the numerator is identically
+    /// zero, which is not a rational function and has no value at any
+    /// point.
     pub(super) fn recip(&self, cx: Cx) -> Option<Self> {
         if self.poisoned || self.num.is_zero() {
             return Some(Self::poison());
         }
-        let mut top = self.num.clone();
-        let mut above = Self::poly(self.den.clone());
-        loop {
-            let Some(id) = top
-                .monos()
-                .flat_map(|m| m.iter())
-                .map(|&(id, _)| id)
-                .find(|&id| cx.is_root(id))
-            else {
-                break;
-            };
-            let conj = conjugate(&top, id)?;
-            let (t, k) = reduce_roots(top.mul(&conj, cx.budget)?, cx)?;
-            if t.is_zero() {
-                return Some(Self::poison());
-            }
-            top = t;
-            above = above.mul(&Self::poly(conj), cx)?;
-            // `1/(t/K) = K/t`: the keys the reduction put under `t`
-            // go above the line.
-            above = above.mul(&Self::poly(expand(&k, cx.budget)?), cx)?;
-        }
-        let (scale, keys) = mint(&top, cx)?;
-        let num = above.num.scaled(&scale.recip()?)?;
-        let mut all = above.keys.clone();
-        add_keys(&mut all, &keys, 1);
-        settle(num, all, cx)
+        let (scale, keys) = mint(&self.num, cx)?;
+        settle(self.den.scaled(&scale.recip()?)?, keys, cx)
     }
 
     /// The form's canonical digest — the key an opaque atom is minted
@@ -962,35 +935,75 @@ impl Form {
     }
 }
 
-/// `p` with the sign of every term odd in `id` flipped: the conjugate
-/// of `A + B·id`.
-fn conjugate(p: &Poly, id: u128) -> Option<Poly> {
-    let mut out = Poly::zero();
-    for (m, c) in p.terms() {
-        let c = if exp_of(m, id) % 2 == 1 {
-            c.neg()?
-        } else {
-            c.clone()
-        };
-        out.insert(m.clone(), c)?;
-    }
-    Some(out)
-}
-
-/// **A new denominator's keys**: `p = scale · Π keyᵢ^eᵢ`, the keys
-/// square-free and pairwise coprime ([`gcd::squarefree`]) where the
-/// split runs, `p` made monic as one key where it declines.
+/// **A new denominator's keys**: `p = scale · Π keyᵢ^eᵢ`. The
+/// monomial every term carries is split into one key per indeterminate
+/// (so a root atom below the line is a key of its own, which the root
+/// relation reads), and the rest into square-free, pairwise-coprime
+/// keys ([`gcd::squarefree`]) where the split runs, one monic key where
+/// it declines.
 fn mint(p: &Poly, cx: Cx) -> Option<(Rat, Keys)> {
     if let Some(c) = p.as_constant() {
         return Some((c, Keys::new()));
     }
     let (scale, m) = gcd::monic(p)?;
-    let pieces = gcd::squarefree(&m, &mut gcd_work(cx.budget)).unwrap_or_else(|| vec![(m, 1)]);
+    let g = content(&m);
+    let m = divide(&m, &g)?;
     let mut keys = Keys::new();
-    for (k, e) in pieces {
+    for &(id, e) in &g {
+        let k = Poly::indet(id);
         add_keys(&mut keys, &vec![(k.digest(), Arc::new(k), e)], 1);
     }
+    if m.as_constant().is_none() {
+        let pieces = gcd::squarefree(&m, &mut gcd_work(cx.budget)).unwrap_or_else(|| vec![(m, 1)]);
+        for (k, e) in pieces {
+            add_keys(&mut keys, &vec![(k.digest(), Arc::new(k), e)], 1);
+        }
+    }
     Some((scale, keys))
+}
+
+/// The root atom a key IS, where it is one: a single indeterminate the
+/// context knows the square of.
+fn root_key(k: &Poly, cx: Cx) -> Option<u128> {
+    match k.terms() {
+        [(m, _)] => match m.as_slice() {
+            [(id, 1)] if cx.is_root(*id) => Some(*id),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// **A root atom below the line**, `s^e` for `s² = X`: `1/s^e =
+/// X.den^h / (s^(e%2) · X.num^h)` with `h = e/2`, and then `N/s =
+/// (N/X.num)·s·X.den` wherever `X.num` divides `N`. Answers the new
+/// numerator, the exponent of `s` left, and the keys brought below.
+fn settle_root(num: Poly, s: &Key, e: u32, x: &Form, cx: Cx) -> Option<(Poly, u32, Keys)> {
+    let mut below = Keys::new();
+    let mut num = num;
+    let h = e / 2;
+    if h > 0 {
+        let (scale, more) = mint(&x.num, cx)?;
+        let inv = scale.recip()?;
+        for _ in 0..h {
+            num = num.mul(&x.den, cx.budget)?.scaled(&inv)?;
+        }
+        let (up, extra) = reduce_roots(num, cx)?;
+        num = up;
+        add_keys(&mut below, &more, h);
+        add_keys(&mut below, &extra, 1);
+    }
+    let mut e = e % 2;
+    if e == 1
+        && x.num.as_constant().is_none()
+        && let Some(q) = num.div_exact_any(&x.num)
+    {
+        let (up, extra) = reduce_roots(q.mul(s, cx.budget)?.mul(&x.den, cx.budget)?, cx)?;
+        num = up;
+        add_keys(&mut below, &extra, 1);
+        e = 0;
+    }
+    Some((num, e, below))
 }
 
 /// **Lowest terms**: every key tried against the numerator — exact
@@ -1003,6 +1016,19 @@ fn settle(mut num: Poly, keys: Keys, cx: Cx) -> Option<Form> {
     let mut out = Keys::new();
     let mut todo: Vec<(Key, u32)> = keys.into_iter().map(|(_, k, e)| (k, e)).collect();
     while let Some((k, mut e)) = todo.pop() {
+        if let Some(s) = root_key(&k, cx) {
+            let x = cx.square(s)?;
+            if x.poisoned || x.num.is_zero() {
+                return None;
+            }
+            let (up, left, below) = settle_root(num, &k, e, &x, cx)?;
+            num = up;
+            todo.extend(below.into_iter().map(|(_, k2, e2)| (k2, e2)));
+            if left > 0 {
+                add_keys(&mut out, &vec![(k.digest(), k, left)], 1);
+            }
+            continue;
+        }
         while e > 0 {
             match num.div_exact_any(&k) {
                 Some(q) => {
@@ -1026,6 +1052,13 @@ fn settle(mut num: Poly, keys: Keys, cx: Cx) -> Option<Form> {
             }
             _ => add_keys(&mut out, &vec![(k.digest(), k, e)], 1),
         }
+    }
+    // Two keys of one root met only in `out`: settle again.
+    if out
+        .iter()
+        .any(|(_, k, e)| *e >= 2 && root_key(k, cx).is_some())
+    {
+        return settle(num, out, cx);
     }
     Form::held(num, out, cx.budget)
 }
