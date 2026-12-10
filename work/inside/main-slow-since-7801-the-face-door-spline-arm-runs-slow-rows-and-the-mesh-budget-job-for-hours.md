@@ -2,13 +2,14 @@
 id: main-slow-since-7801-the-face-door-spline-arm-runs-slow-rows-and-the-mesh-budget-job-for-hours
 kind: issue
 title: Main slow since PR 7801 (the face door's spline arm): slow-set sweep rows run several times longer and the PR gate's mesh-budget job runs for hours, holding every PR's gate ok
-status: review
+status: closed
 opened: 2026-11-26
 priority: P0
 cost: M
 refs: [7801]
 pr: 8921
 branch: inside/refine-plan-cost
+closed: 2026-12-10
 ---
 
 
