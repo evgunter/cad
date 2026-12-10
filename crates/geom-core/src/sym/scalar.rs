@@ -53,6 +53,25 @@ pub struct Sym<T> {
     node: SymId,
 }
 
+/// Review lane r1's runtime mutant switch (probe only, not for merge):
+/// per thread, seeded from `R1_MUTANT`.
+pub(super) fn r1_mutant() -> u32 {
+    R1_MUTANT.with(std::cell::Cell::get)
+}
+
+pub(super) fn r1_set_mutant(m: u32) {
+    R1_MUTANT.with(|c| c.set(m));
+}
+
+std::thread_local! {
+    static R1_MUTANT: std::cell::Cell<u32> = std::cell::Cell::new(
+        std::env::var("R1_MUTANT")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0),
+    );
+}
+
 /// **Which posed reading a [`SymOp::Reading`] node is**: its payload.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Posed {
@@ -118,6 +137,7 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
         SymOp::Add => x[0] + x[1],
         SymOp::Sub => x[0] - x[1],
         SymOp::Mul => x[0] * x[1],
+        SymOp::Quotient if r1_mutant() == 3 => x[0] * (T::one() / x[1]),
         SymOp::Quotient => x[0] / x[1],
         SymOp::Neg => -x[0],
         SymOp::Powi => x[0].powi(payload as u32 as i32),
@@ -136,6 +156,7 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
         SymOp::Max => x[0].max(x[1]),
         SymOp::Copysign => x[0].copysign(x[1]),
         SymOp::Select => x[0].select_le_zero(x[1], x[2]),
+        SymOp::Reading if r1_mutant() == 2 => x[0],
         SymOp::Reading => match Posed::of(payload)? {
             Posed::DifferenceDot => {
                 let v = |i: usize| [x[i], x[i + 1], x[i + 2]];
@@ -163,7 +184,7 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
 /// children, or a [`SymOp::Reading`]'s grouped operands. `None` where a
 /// group entry is in no table this session reads.
 pub(super) fn operands(sess: &Session, n: &SymNode) -> Option<Operands> {
-    if n.op != SymOp::Reading {
+    if n.op != SymOp::Reading || r1_mutant() == 2 {
         return Some(Operands::Kids(*n));
     }
     let mut out = Vec::new();
@@ -352,6 +373,15 @@ impl<T: Real> Sym<T> {
         let Some(value) = number(SymOp::Reading, posed as u64, &values) else {
             unreachable!("every posed reading is numbered")
         };
+        if r1_mutant() == 1 {
+            return plain;
+        }
+        if r1_mutant() == 7 {
+            return Self {
+                value,
+                node: plain.node,
+            };
+        }
         Self::minted(Self::reading_node(posed, plain, operands), value)
     }
 
@@ -382,6 +412,26 @@ impl<T: Real> Sym<T> {
     /// numbered by one [`Real::quartic_sign_algebra`].
     pub(super) fn quartic_pair(operands: [Self; 3], plain: [Self; 2]) -> [Self; 2] {
         let [disc, depth] = pair(Pair::Quartic, &operands.map(|x| x.value));
+        if r1_mutant() == 1 {
+            return plain;
+        }
+        if r1_mutant() == 7 {
+            return [
+                Self {
+                    value: disc,
+                    node: plain[0].node,
+                },
+                Self {
+                    value: depth,
+                    node: plain[1].node,
+                },
+            ];
+        }
+        let (disc, depth) = if r1_mutant() == 5 {
+            (depth, disc)
+        } else {
+            (disc, depth)
+        };
         [
             Self::minted(
                 Self::reading_node(Posed::QuarticDisc, plain[0], &operands),

@@ -1095,6 +1095,9 @@ pub mod revalue;
 /// split rests on.
 #[path = "sym/root.rs"]
 mod root;
+#[cfg(test)]
+#[path = "sym/r1_probe.rs"]
+mod r1_probe;
 /// The scalar and the one function that makes its numbers (EX2).
 #[path = "sym/scalar.rs"]
 mod scalar;
@@ -3861,7 +3864,7 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
     let kids = if early && sess.rules.angle_sum {
         let settles = |i: usize| match node.op {
             SymOp::Add | SymOp::Sub | SymOp::Mul | SymOp::Neg => false,
-            SymOp::Quotient => i == 1,
+            SymOp::Quotient => i == 1 && scalar::r1_mutant() != 11,
             SymOp::Powi => (node.payload as u32 as i32) < 0,
             SymOp::Select => i == 0,
             _ => true,
@@ -4361,6 +4364,11 @@ fn form_in(
         }
         // A posed reading's form is its plain formula's, the same `Arc`:
         // the reading is the same real.
+        if node.op == SymOp::Reading && scalar::r1_mutant() == 6 {
+            let f = frozen(sess, id);
+            memo.insert(id, f);
+            continue;
+        }
         if node.op == SymOp::Reading {
             let f = memo
                 .get(&node.kids[0])
@@ -5561,7 +5569,11 @@ impl<T: Real> Real for Sym<T> {
     /// same real, read to its digits.
     fn difference_dot(q: [Self; 3], o: [Self; 3], n: [Self; 3]) -> Self {
         let plain = crate::real::plain_difference_dot(q, o, n);
-        let operands: Vec<Self> = [q, o, n].into_iter().flatten().collect();
+        let operands: Vec<Self> = if scalar::r1_mutant() == 8 {
+            [o, q, n].into_iter().flatten().collect()
+        } else {
+            [q, o, n].into_iter().flatten().collect()
+        };
         Self::reading(Posed::DifferenceDot, plain, &operands)
     }
 
@@ -5580,8 +5592,8 @@ impl<T: Real> Real for Sym<T> {
             .into_iter()
             .flatten()
             .chain([semi.0, semi.1, phase.0, phase.1])
-            .chain(o)
-            .chain(n)
+            .chain(if scalar::r1_mutant() == 4 { n } else { o })
+            .chain(if scalar::r1_mutant() == 4 { o } else { n })
             .collect();
         Self::reading(Posed::HarmonicBelly, plain, &operands)
     }

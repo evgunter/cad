@@ -302,7 +302,7 @@ pub fn check(decisions: &[super::revalue::Decision]) -> Option<Refuted> {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
+pub(super) mod tests {
     use super::super::{ParamSymbol, Sym, SymBudget, SymCounts, SymRules, with_session_rules};
     use super::*;
     use crate::predicate::{Band, Margin, Sign};
@@ -641,7 +641,7 @@ mod tests {
     /// quotient read as a product, a posed reading read as its plain
     /// formula or as another reading.
     #[test]
-    fn every_arm_of_the_op_table_reads_its_op_at_the_point() {
+    pub(in crate::sym) fn every_arm_of_the_op_table_reads_its_op_at_the_point() {
         use super::super::scalar::readings as r;
         type Row = (
             &'static str,

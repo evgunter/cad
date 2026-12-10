@@ -167,7 +167,7 @@ pub fn revalue(node: SymId, env: &dyn Fn(ParamSymbol) -> Option<f64>) -> Option<
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
+pub(super) mod tests {
     use super::super::scalar::readings as r;
     use super::super::{ParamSymbol, Sym, SymBudget, with_session};
     use super::revalue;
@@ -180,7 +180,7 @@ mod tests {
     /// re-valuation calls: a reading node re-valued through its plain
     /// child, or a value taken from `T`'s reading over the plain node.
     #[test]
-    fn a_posed_reading_re_values_to_its_own_bits() {
+    pub(in crate::sym) fn a_posed_reading_re_values_to_its_own_bits() {
         type Row = (&'static str, fn(S, S) -> S, Option<fn(f64, f64) -> f64>);
         let rows: [Row; 6] = [
             ("tau", r::tau, None),
