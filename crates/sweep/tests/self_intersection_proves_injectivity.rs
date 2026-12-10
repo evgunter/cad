@@ -11763,3 +11763,154 @@ fn a_thin_tube_whose_halves_share_both_seams_is_embedded() {
         );
     }
 }
+
+// ------------------------------- RV PROBE ONLY (embedcone/apex-planes-rv)
+
+fn rv_set(m: u64) {
+    topo::rv_probe::MUTANT.store(m, std::sync::atomic::Ordering::Relaxed);
+}
+
+const RV_MUTANTS: [(u64, &str); 7] = [
+    (0, "fix"),
+    (1, "off"),
+    (2, "nocross"),
+    (3, "noown"),
+    (4, "midonly"),
+    (5, "halfspan"),
+    (6, "swapped"),
+];
+
+fn rv_two_slivers(angle: f64) -> (Body<f64>, Body<f64>) {
+    use geom_core::{Affine3, Vec3};
+    let (alpha, psi) = (core::f64::consts::FRAC_PI_4, 0.7);
+    let cut = cut_past_a_graze(1.0, 1.0, 2e-3, psi, true);
+    let mut folded = split_cone::<f64>(cut, SplitPose::AsBuilt);
+    let ruling = Vec3::new(
+        alpha.sin() * psi.cos(),
+        -alpha.cos(),
+        alpha.sin() * psi.sin(),
+    );
+    let turn = Affine3::rotation_about_axis(Point3::new(0.0, 1.0, 0.0), ruling, angle);
+    let rigid = geom_core::test_support::rigid(&turn, tol());
+    let copy = topo::transform_rigid(&folded, &rigid).expect("the copy is turned");
+    topo::graft_disjoint(&mut folded, &copy).expect("the copy grafts");
+    (folded, copy)
+}
+
+fn rv_faces(body: &Body<f64>) -> String {
+    body.faces()
+        .map(|(k, _)| {
+            format!(
+                "\n      {k:?}: {}",
+                format!("{:?}", body.face(k).map(|f| format!("{:?}", f.surface())))
+                    .chars()
+                    .take(460)
+                    .collect::<String>()
+            )
+        })
+        .collect()
+}
+
+/// RV: every pinned case under every mutant, with `rate_on`'s counters.
+#[test]
+fn rv_report_pin_cases_under_mutants() {
+    use topo::clearance::Embedding;
+    let mut lines = Vec::new();
+    for ((r, h), grid) in [((1.0, 1.0), "on"), ((0.7, 0.9), "off")] {
+        for delta in [2e-3, 0.05] {
+            for above in [true, false] {
+                let cut = cut_past_a_graze(r, h, delta, 0.7, above);
+                for pose in SPLIT_POSES {
+                    let body = try_split_cone::<f64>(cut, pose);
+                    let mut line = format!("RVPIN grid={grid} delta={delta} sliver={above} {pose:?}:");
+                    if let Ok(body) = &body {
+                        for (m, name) in RV_MUTANTS {
+                            rv_set(m);
+                            let _ = topo::rv_probe::take();
+                            let t = door(body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+                            let c = topo::rv_probe::take();
+                            let v = match &t.verdict {
+                                Embedding::Embedded => "E".to_string(),
+                                Embedding::Crosses(_) => "X".to_string(),
+                                Embedding::Refused(r) => {
+                                    format!("R[{}]", format!("{r:?}").chars().take(60).collect::<String>())
+                                }
+                            };
+                            line += &format!(
+                                " {name}={v} (lin {} dec {} disj {} smp {} bad {} new {} sgn {} sgnbad {} ddiff {})",
+                                c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8]
+                            );
+                        }
+                        rv_set(0);
+                    } else {
+                        line += " not built";
+                    }
+                    println!("{line}");
+                    lines.push(line);
+                }
+            }
+        }
+    }
+    panic!("RV REPORT (expected red):\n{}", lines.join("\n"));
+}
+
+/// RV: where the crossing pin's crossing is found, and whether `rate_on` is live before it.
+#[test]
+fn rv_report_where_the_crossing_is_found() {
+    use geom_core::{Affine3, Vec3};
+    let mut lines = Vec::new();
+    for angle in [0.3, 0.05, 0.01, 1e-3] {
+        let (folded, copy) = rv_two_slivers(angle);
+        if angle == 0.3 {
+            lines.push(format!("RVFACES folded:{}", rv_faces(&folded)));
+        }
+        let turned = {
+            let m = Affine3::rotation_about_axis(
+                Point3::new(0.3, -0.2, 0.1),
+                Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+                0.7,
+            );
+            topo::transform_rigid(&folded, &geom_core::test_support::rigid(&m, tol()))
+                .expect("turned")
+        };
+        for (what, body) in [("as pinned", &folded), ("copy alone", &copy), ("both turned", &turned)] {
+            for (m, name) in RV_MUTANTS {
+                rv_set(m);
+                let _ = topo::rv_probe::take();
+                let t = door(body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+                let c = topo::rv_probe::take();
+                lines.push(format!(
+                    "RVCROSS angle={angle} {what} {name}: {:?} receipt={:?} (lin {} dec {} disj {} smp {} bad {} new {} sgn {} sgnbad {})",
+                    t.verdict, t.receipt, c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]
+                ));
+            }
+            rv_set(0);
+        }
+    }
+    panic!("RV REPORT (expected red):\n{}", lines.join("\n"));
+}
+
+/// RV: which cuts of a whole cone refuse at `Interval`, and how.
+#[test]
+fn rv_report_interval_cuts() {
+    let mut lines = Vec::new();
+    let half = (1.0_f64).atan();
+    let cuts: [(&str, SplitCone); 8] = [
+        ("unit, 2e-3 past graze, sliver", cut_past_a_graze(1.0, 1.0, 2e-3, 0.7, true)),
+        ("unit, 2e-3 past graze, other", cut_past_a_graze(1.0, 1.0, 2e-3, 0.7, false)),
+        ("off-grid, 0.05 past graze, sliver", cut_past_a_graze(0.7, 0.9, 0.05, 0.7, true)),
+        ("off-grid, 0.05 past graze, other", cut_past_a_graze(0.7, 0.9, 0.05, 0.7, false)),
+        ("unit, through apex and axis", cut_past_a_graze(1.0, 1.0, half, 0.7, true)),
+        ("unit, through apex, 0.4 past graze", cut_past_a_graze(1.0, 1.0, 0.4, 0.7, true)),
+        ("unit, wall cut below the apex", ((1.0, 0.0, 1.0), (0.5, 0.25, 0.0), true)),
+        ("unit, level cut below the apex", ((1.0, 0.0, 1.0), (0.5, 0.0, 0.0), false)),
+    ];
+    for (what, cut) in cuts {
+        let f = try_split_cone::<f64>(cut, SplitPose::AsBuilt).map(|b| b.faces().count());
+        let i = std::panic::catch_unwind(|| {
+            try_split_cone::<Interval>(cut, SplitPose::AsBuilt).map(|b| b.faces().count())
+        });
+        lines.push(format!("RVINTERVAL {what}: f64 {f:?} | Interval {i:?}"));
+    }
+    panic!("RV REPORT (expected red):\n{}", lines.join("\n"));
+}
