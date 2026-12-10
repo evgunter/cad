@@ -3747,9 +3747,10 @@ impl<T: Decide> Link<T> {
     /// pieces' own. A piece whose run the band does not sign, or at an end
     /// one running into the segment, counts alone. Among several such
     /// (`pick_admissible`), and among candidates tied in value, the
-    /// number is one side's derivative chosen by order in three cases: a
-    /// pair tied along the segment, candidates of equal value, and a tie
-    /// at an end. That follows `min`/`max` keeping the first of a tie;
+    /// number is one side's derivative chosen by order in three cases (a
+    /// pair tied along the segment, candidates of equal value, a tie at
+    /// an end), and a value between the sides in a fourth (below). That
+    /// follows `min`/`max` keeping the first of a tie;
     /// the `f64` tangent that carries both slopes, which Ev ratified on
     /// #8890, makes each side's exact
     /// (`work/atrest/an-f64-dual-tangent-carries-left-and-right-slopes.md`).
@@ -4282,7 +4283,8 @@ fn grafted<T: Real>(base: T, w: T, still_w: T) -> T {
 
 /// **The least's tangent among the admissible ones** at a candidate of
 /// [`Link::lowest_on`], each carrying the candidate's value: their
-/// `max`. Two or three admissible (a pair's tie and each piece alone)
+/// `T::max`, which at equal values keeps the first listed, not the
+/// greatest tangent. Two or three admissible (a pair's tie and each piece alone)
 /// read one side's derivative. With four or more (a pyramid's apex on
 /// the segment, a block's corner at its end) the one tangent lies in
 /// the one-sided derivatives' hull and within the nearest pieces' own
