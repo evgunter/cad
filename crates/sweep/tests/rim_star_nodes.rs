@@ -686,9 +686,11 @@ fn x_is(cell: &str) -> topo::Operand {
 /// that same plane on either side: the caps' normals are parallel, read
 /// before their line is formed (`geom_brep::directions_parallel`), and
 /// every cell refuses `NodeUnbuilt(CoplanarCaps)`. The same rod's cap
-/// `0.3` zeros off that plane meets the end's rim within the band, and
-/// the sweep escalates `VertexOnVertex` on a margin it read, in every
-/// cell.
+/// `0.3` zeros off that plane is either: at the default ε its rim meets
+/// the end's within the band and the sweep escalates `VertexOnVertex` on
+/// a margin it read; at 1e-6 and 1e-12 the two rims read through the
+/// node and the caps refuse as one plane. Never a margin read from a
+/// line that is not there.
 #[test]
 fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
     let tol = Tol::witness();
@@ -720,6 +722,10 @@ fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
                 decision: topo::BooleanDecision::VertexOnVertex,
                 diag,
             }) => !format!("{diag:?}").contains("Invalid"),
+            Err(topo::BooleanError::NodeUnbuilt {
+                why: topo::NodeWhy::CoplanarCaps,
+                ..
+            }) => true,
             _ => false,
         };
         assert!(
@@ -856,8 +862,9 @@ fn edges_in_one_sector_and_tangent_rims_refuse_by_name() {
         ),
         "the rod cut lengthwise",
     );
-    // Whether the refusal names `x` (true) or `y`.
-    let cases: Vec<(&str, Body<f64>, Body<f64>, bool, bool)> = vec![
+    // Each pose, whether its rims are tangent, and whether it names `x`.
+    type Case = (&'static str, Body<f64>, Body<f64>, bool, bool);
+    let cases: Vec<Case> = vec![
         (
             "the steep end, its seam at the node",
             end_at(2.0_f64.atan(), 0.0),

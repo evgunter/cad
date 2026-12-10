@@ -5708,7 +5708,11 @@ mod tests {
     /// Every pair of caps over a sweep of normals, both convex and reflex,
     /// either operand A, B's outward normal either way: the cap pairs
     /// whose rims are not tangent and whose gaps are read.
-    fn cap_pairs() -> Vec<(Rim<f64>, Rim<f64>, CapsLine<f64>, Senses, Vec3<f64>)> {
+    /// Two caps at a node, their caps' line read, the senses, and B's
+    /// outward normal.
+    type CapPair = (Rim<f64>, Rim<f64>, CapsLine<f64>, Senses, Vec3<f64>);
+
+    fn cap_pairs() -> Vec<CapPair> {
         let mut out = Vec::new();
         let phis = [0.1, 0.7, 1.3, 2.0, 2.9, 3.6, 4.4, 5.1, 5.9];
         for &(ca, pa) in &[(0.3, 0.1), (-0.5, 1.3), (0.8, 2.9), (0.0, 4.4), (-0.2, 5.9)] {
