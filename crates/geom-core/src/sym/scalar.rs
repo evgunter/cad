@@ -1,32 +1,49 @@
 //! **The symbolic scalar, and the one function that makes its numbers**
 //! (`crates/geom-core/README.md` EX2).
 //!
-//! A [`Sym`]'s number is its node evaluated at `T` under the run's
-//! inputs. The inputs are leaves whose number comes from outside: a
-//! parameter, an opaque value, the free variable. Every other number is
-//! made by [`number`] (or, for an op that makes two at once, [`pair`])
-//! from the op, its payload and its operands' numbers, and re-valuation
-//! ([`super::point::evaluate`]) calls the same function. `Sym`'s fields
-//! are private to this module, so no other code in the tier can pair a
-//! node with a number its node does not compute. The only pairs written
-//! by hand are the named exceptions below, each with its reason:
-//! [`Sym::meeting`] (`meet_readings`), [`Sym::identity_over_free`]
-//! (`free_identity`), and the change-of-scalar lift [`Sym::lifted`],
-//! which keeps the node and maps the number.
+//! A [`Sym`](crate::sym::Sym)'s number is its node evaluated at `T`
+//! under the run's inputs. The inputs are leaves whose number comes from
+//! outside: a parameter, an opaque value, the free variable. Every other
+//! number is made by [`number`](crate::sym::scalar::number) (or, for an
+//! op that makes two at once, `pair`) from the op, its payload and its
+//! operands' numbers, and re-valuation
+//! ([`evaluate`](crate::sym::point::evaluate)) calls the same function.
 //!
-//! A posed reading of [`Real`] (one that is more than one operation:
-//! `difference_dot`, `harmonic_belly`, `quartic_sign_algebra`,
-//! `sin_of_a_twelfth`, `tau`) is a [`SymOp::Reading`] node: its payload
-//! names the reading ([`Posed`]), its one child is the plain formula's
-//! node (the real the algebra reads, so every walk over the expression
-//! looks through to it), and its operands are held in the node table as
-//! [`SymOp::Group`] entries, which no expression walk reads.
+//! A posed reading of [`Real`](crate::Real) (one that is more than one
+//! operation: `difference_dot`, `harmonic_belly`, `quartic_sign_algebra`,
+//! `sin_of_a_twelfth`, `tau`) is a
+//! [`SymOp::Reading`](crate::sym::SymOp::Reading) node: its payload names
+//! the reading ([`Posed`](crate::sym::scalar::Posed)), its one child is
+//! the plain formula's node (the real the algebra reads, so every walk
+//! over the expression looks through to it), and its operands are held
+//! in the node table as [`SymOp::Group`](crate::sym::SymOp::Group)
+//! entries, which no expression walk reads.
 
 use super::{Session, SymId, SymNode, SymOp, intern, mint};
 use crate::real::Real;
 use crate::spline::SpanLocate;
 
-/// **The tier's lane scalar**: a number and its node (module docs).
+/// **The symbolic tier's lane scalar**: a number and a handle into the
+/// expression DAG, the number being the node evaluated at `T` under the
+/// run's inputs (EX2, module docs).
+///
+/// Each [`Real`] operation numbers its node by the function `T`'s own
+/// run calls, so a `Sym<T>` run's numbers are a `T` run's bit for bit.
+/// Only [`crate::Decide::sign_within`] behaves differently, and only in
+/// the one direction E12 sanctions: a margin whose expression is
+/// identically zero answers `Zero` without consulting the enclosure.
+///
+/// The fields are private to this module, so outside it a node is paired
+/// only with the number [`number`] makes for it or an input's. Inside it
+/// the pairs written by hand are the named exceptions, each with its
+/// reason: [`Sym::meeting`] (`meet_readings`), [`Sym::identity_over_free`]
+/// (`free_identity`), and the change-of-scalar lift [`Sym::lifted`].
+/// What an input's number is, is its caller's: [`Sym::param`] binds one
+/// symbol at whatever value each call is handed
+/// (`work/sym/a-parameter-symbol-can-be-bound-at-two-values-in-one-run.md`),
+/// and an opaque minted before a session can share a node with one the
+/// session mints
+/// (`work/sym/an-opaque-minted-before-a-session-shares-a-name-with-the-sessions-first.md`).
 ///
 /// `Copy`, because the handle is an id and evaluation code is
 /// arithmetic-dense (the same reason [`Real`] demands it).
