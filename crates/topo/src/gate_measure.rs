@@ -100,7 +100,13 @@ pub fn held<T>(records: usize) {
     ));
 }
 
-pub fn log<T: geom_core::Real>(body: &Body<T>, faces: usize, r: &EmbeddingReport, secs: f64, hinted: usize) {
+pub fn log<T: geom_core::Real>(
+    body: &Body<T>,
+    faces: usize,
+    r: &EmbeddingReport,
+    secs: f64,
+    hinted: usize,
+) {
     let (verdict, named): (String, Vec<FaceKey>) = match &r.verdict {
         Embedding::Embedded => ("Embedded".into(), vec![]),
         Embedding::Crosses(c) => (
@@ -127,7 +133,11 @@ pub fn log<T: geom_core::Real>(body: &Body<T>, faces: usize, r: &EmbeddingReport
     };
     let kinds: Vec<String> = named.iter().map(|&f| kind(body, f)).collect();
     let names: Vec<String> = named.iter().map(|f| format!("{f:?}")).collect();
-    let tag = if GATE.with(std::cell::Cell::get) { "GATE" } else { "DOOR" };
+    let tag = if GATE.with(std::cell::Cell::get) {
+        "GATE"
+    } else {
+        "DOOR"
+    };
     let c = &r.receipt;
     write(&format!(
         "{tag}\t{}\t{}\t{}\t{}\t{:.3}\t{}\t{}\t{}\t{}\tsplits={} refused={} discharged={} named={}\n",
