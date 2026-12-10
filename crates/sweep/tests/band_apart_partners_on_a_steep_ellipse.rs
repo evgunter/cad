@@ -27,8 +27,10 @@
 //! so a site moved across the conic keeps its foot and the order reads
 //! no along-section slack. Both poses take the true neighbour and run on
 //! to the finish, where the merge's pcurve span check meters the
-//! finger's arc at the ellipse's global speed floor, its minor
-//! semi-axis ([`stops_where_expected`]).
+//! finger's arc at the ellipse's speed over the arc itself, about `k/√2`
+//! there (`geom::carrier_speed::speed_between`), so the `24ε` arc at
+//! `k = 10` and the `12ε` arc at `k = 60` read forward and every op
+//! builds.
 //!
 //! The volume each op must have is the block's share of the cylinder,
 //! `∫∫_Q max(0, h(y) − x cot θ) dx dy` with `h = √(1 − y²)/sin θ`: the
@@ -43,7 +45,7 @@ use crate::common::differential::{every_op_both_orders, outcome};
 use crate::common::germ_pair;
 use geom_core::{Tol, Vec3};
 use sweep::test_support::finished;
-use topo::{AtRestBody, BooleanError};
+use topo::AtRestBody;
 
 /// The notch and finger widths, in bands of the run's ε: at `k = 10`
 /// wide enough that the finger's two sites clear the slack, at `k = 60`
@@ -153,22 +155,11 @@ fn shared(k: f64, g: f64) -> f64 {
         .sum()
 }
 
-/// **Where a run that does not build may stop, by `k`: nowhere.** The
-/// merge's pcurve span check meters the finger's arc at the ellipse's
-/// speed over the arc itself (`geom::carrier_speed::speed_between`),
-/// about `k/√2` there, so the `24ε` arc at `k = 10` and the `12ε` arc at
-/// `k = 60` both read forward
-/// (`work/hone/an-ellipse-arcs-span-is-levered-by-its-global-speed-floor.md`).
-fn stops_where_expected(_k: f64, _e: &BooleanError) -> bool {
-    false
-}
-
 /// **Every op on two partners `2g` apart along a steep ellipse's flank
-/// builds `SOUND` at the closed form or refuses where
-/// [`stops_where_expected`] says**, in both operand orders: past the foot
-/// order at both `k`, at the merge's pcurve span check.
+/// builds `SOUND` at the closed form**, in both operand orders, at both
+/// `k`: past the foot order and past the merge's pcurve span check.
 #[test]
-fn band_apart_partners_on_a_steep_ellipse_build_or_stop_where_expected() {
+fn band_apart_partners_on_a_steep_ellipse_build_sound() {
     let tol = Tol::witness();
     for k in [10.0, 60.0] {
         let g = gap_bands(k) * tol.eps();
@@ -176,13 +167,6 @@ fn band_apart_partners_on_a_steep_ellipse_build_or_stop_where_expected() {
         let va = PI * 2.0 * half_length(k);
         let vb = (4.0 * (k + 2.0) - (g + 1.0) * (NOTCH_TOP - FLOOR)) * -FLOOR;
         for (op, r, want) in every_op_both_orders(&a, &b, (va, vb, shared(k, g)), tol) {
-            if let Err(e) = &r {
-                assert!(
-                    stops_where_expected(k, e),
-                    "k = {k}, {op}: refused where no row expects it: {e:?}"
-                );
-                continue;
-            }
             let line = outcome(r, want, tol);
             assert!(line.starts_with("OK SOUND"), "k = {k}, {op}: {line}");
         }
