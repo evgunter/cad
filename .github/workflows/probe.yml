@@ -77,28 +77,29 @@ jobs:
         with:
           shared-key: build-default
           save-if: false
-      - name: the PR's probe-gated rows at the default eps (scratch measurement)
+      - name: the PR's probe-gated rows at the default eps (scratch verification)
         run: |
           set +e
-          cargo test -p profile --features probe --test all -- scalar_channels_probe:: 2>&1 | grep -E '^test |panicked|left|right|no sample' | cut -c1-300
-          cargo test -p sweep --features probe --test all -- ray_wall_margin_twins:: review_ring_clearance_r1_probes:: 2>&1 | grep -E '^test |panicked|left|right|\[r1\]|pinned' | cut -c1-300
-          cargo test -p topo --features probe --test all -- rim_dim_boolean_twins:: 2>&1 | grep -E '^test |panicked|nonlinear|FLAG' | cut -c1-300
-      - name: editor-core m4_pr8 at every row (scratch measurement)
+          cargo test -p profile --features probe --test all -- scalar_channels_probe:: 2>&1 | grep -E '^test |panicked|no sample' | cut -c1-300
+          cargo test -p sweep --features probe --test all -- ray_wall_margin_twins:: review_ring_clearance_r1_probes:: 2>&1 | grep -E '^test |panicked' | cut -c1-300
+          cargo test -p topo --features probe --test all -- rim_dim_boolean_twins:: 2>&1 | grep -E '^test |panicked|nonlinear' | cut -c1-300
+      - name: editor-core m4_pr8 at every row (scratch verification)
         run: |
           set +e
           for e in 1e-6 1e-9 1e-12; do
             echo "=== m4_pr8 @ $e"
-            CAD_TOLERANCE_EPS=$e cargo test -p editor-core --features probe --test all -- --ignored m4_pr8_k_probe:: 2>&1 \
-              | grep -E 'k_stats-diag|^ +[0-9]+: |panicked|test m4_pr8|node RecipeNodeId|unnamed' | cut -c1-400 | head -400
+            CAD_TOLERANCE_EPS=$e CAD_K_REPORT_OUT=/tmp/corpus-$e.csv cargo test -p editor-core --features probe --test all -- --ignored m4_pr8_k_probe:: 2>&1 \
+              | grep -E '^test |panicked|test result|wrote|left: [0-9]' | cut -c1-300
+            ls -la /tmp/corpus-$e.csv
           done
-      - name: demo-tour k-probe at every row (scratch measurement)
+      - name: demo-tour k-probe at every row (scratch verification)
         run: |
           set +e
           cd demos/tour
           for e in 1e-6 1e-9 1e-12; do
             echo "=== demo k-probe @ $e"
             CAD_TOLERANCE_EPS=$e cargo run --features probe -- k-probe /tmp/k-$e.csv 2>&1 \
-              | grep -E 'k_stats-diag|^ +[0-9]+: |volume\tlily|pinned|panicked|lantern|eps=|samples|Unsupported|KernelLimit' | cut -c1-400 | head -300
+              | grep -E 'k_probe\(demo\)|panicked|left: [0-9]' | grep -vE ': [a-z_0-9]+: [0-9]+ samples' | cut -c1-200 | tail -40
             echo "exit ${PIPESTATUS[0]}"
           done
-          cargo test --features probe --test all k_probe_brackets 2>&1 | tail -60
+          cargo test --features probe --test all k_probe_brackets 2>&1 | grep -E '^test |panicked|test result|stopped otherwise|and it passed' | cut -c1-300

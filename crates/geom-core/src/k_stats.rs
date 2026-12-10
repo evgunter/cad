@@ -2182,20 +2182,6 @@ pub fn take_samples() -> Vec<MarginSample> {
 /// Records one sample if a sink is installed (called by [`Probe`]).
 #[cfg(feature = "probe")]
 fn record(margin: f64, band: Band, outcome: SampleOutcome) {
-    thread_local! { static DIAG: Cell<u32> = const { Cell::new(0) }; }
-    if CURRENT.with(Cell::get) == crate::UNNAMED_PREDICATE
-        && SINK.with(|s| s.borrow().is_some())
-        && DIAG.with(|d| {
-            let n = d.get();
-            d.set(n + 1);
-            n < 3
-        })
-    {
-        eprintln!(
-            "k_stats-diag unnamed sample:\n{}",
-            std::backtrace::Backtrace::force_capture()
-        );
-    }
     SINK.with(|s| {
         if let Some(sink) = s.borrow_mut().as_mut() {
             sink.push(MarginSample {
