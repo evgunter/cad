@@ -59,5 +59,10 @@ image: beside a plane it reads `general_chart_image`, as beside a curved
 partner. The sweep saddle's side-wall chord (`ImageMiss 1.155e-4` above)
 now certifies at 1e-6, 1e-9 and 1e-12, and the saddle refuses at its node
 instead (`a_saddle_cut_by_its_tangent_plane_refuses_at_its_node_under_every_op`,
-`JoinError::UnpairedLooseEnds { count: 4 }`). The decided design above
+`JoinError::UnpairedLooseEnds { count: 4 }`). This row's own witness,
+the brick across the flared wall
+(`a_brick_across_a_lofted_wall_is_joined_on_its_carried_arcs`), now
+certifies its chords at 1e-6, 1e-9 and 1e-12 and stops at the result's
+volume, `VolumeUncomputable { source: RingOnCurvedFace }`, as the brick
+inside the flat wall does. The decided design above
 (one partner-blind image function on the carrier's knots) is still owed.

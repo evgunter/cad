@@ -219,11 +219,13 @@ fn every_op_builds_and_its_volumes_agree(
 /// operation builds a valid body whose volumes agree: the union and the
 /// common part together are the two operands, the differences each
 /// operand less the common part. Across the
-/// flared wall the plane × spline certificate refuses the chord, its own
-/// image missing it (at `ε = 1e-6`, its hull value escalating first).
+/// flared wall the brick's planes close a ring on the wall: each chord
+/// certifies on the wall's climbed image, and the union stops at the
+/// result's volume, which reads no ring on a curved face.
 ///
 /// Red against: a carried chord refused on a planar face; the join
-/// reading a plane × spline germ through a frame.
+/// reading a plane × spline germ through a frame; a chord's image on the
+/// flared wall that misses its foot path.
 #[test]
 fn a_brick_across_a_lofted_wall_is_joined_on_its_carried_arcs() {
     let t = Tol::witness();
@@ -259,21 +261,21 @@ fn a_brick_across_a_lofted_wall_is_joined_on_its_carried_arcs() {
         t,
     );
     let flared = brick((-0.25, 0.35), (-1.3, -0.8), (0.75, 1.25));
-    let refusal = topo::union(&prism, &flared, t).expect_err("the plane × spline lane refuses");
-    // At `ε = 1e-6` the lane's hull value escalates before its image is
-    // read; at every other row the image misses the chord.
-    let read = match chord_certificate(&refusal) {
-        Some(geom_brep::CertifyError::Escalated {
-            check: geom_brep::CertCheck::PlaneNurbsHullValue,
-            ..
-        }) => t.eps() == 1e-6,
-        Some(geom_brep::CertifyError::PlaneNurbs(_)) => t.eps() != 1e-6,
-        _ => false,
-    };
+    let got = topo::union(&prism, &flared, t).map(|_| ());
     assert!(
-        read,
-        "the flared wall: the join mints the carried chord, which the plane × spline lane \
-         reads: {refusal:?}"
+        matches!(
+            &got,
+            Err(BooleanError::ResultInvalid { findings }) if !findings.is_empty()
+                && findings.iter().all(|f| matches!(
+                    f,
+                    topo::ValidationError::VolumeUncomputable {
+                        source: topo::MassPropsError::RingOnCurvedFace { .. },
+                        ..
+                    }
+                ))
+        ),
+        "the flared wall: the chords certify and the result's volume stops at the ringed \
+         wall, not {got:?}"
     );
 }
 
