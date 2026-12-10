@@ -197,3 +197,11 @@ rod's stored poses Embedded in under 10 splits, no ask moved toward refusal, no
 guard row slowed. Review: single FULL, Fable 5.2 (an axis moves cost only; the
 risk is a `Local` pattern silently narrowed to `Local(None)`, and EMBEDWALK's
 `split_by`). Not a dual-tier unit, so not in the second-reviewer population.
+
+## 2026-12-10 — PR 8901 landed (EMBEDCONE orchestrator)
+
+Merged at the fix head plus this closure (`gate ok` green on `3d1bd892ff`). The
+reviewer's six findings (all MINOR/NOTE) were taken; the `(Some, Some)` case of
+`Refine::of` is noted on the parked rate row. Shape S of the census row moved to
+shape A's exit; the rate ground (parked) is next for A. EMBEDWALK's sector row
+and the thin-torus row hold evidence; their status is theirs.

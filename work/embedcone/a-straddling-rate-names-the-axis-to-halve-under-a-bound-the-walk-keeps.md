@@ -2,12 +2,11 @@
 id: a-straddling-rate-names-the-axis-to-halve-under-a-bound-the-walk-keeps
 kind: issue
 title: A rate that straddles zero names the axis whose term dominates its width, under a bound the walk keeps on how far it follows a hint
-status: parked
+status: open
 opened: 2026-12-10
 priority: P1
 cost: M
 design: true
-blocked_on: [a-split-names-the-axis-its-failed-reading-needs-halved-where-a-cell-holds-two-opposite-zero-sides]
 ---
 
 ## Finding

@@ -2,12 +2,13 @@
 id: a-split-names-the-axis-its-failed-reading-needs-halved-where-a-cell-holds-two-opposite-zero-sides
 kind: unit
 title: A split names the chart axis its failed reading needs halved where a cell holds two opposite zero sides, and the walk halves that axis before its metric proxies
-status: review
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: M
 pr: 8901
 branch: embedcone/split-axis
+closed: 2026-12-10
 ---
 
 ## The unit
@@ -71,3 +72,10 @@ rose more than 2× in splits.
 - The needle funnel did not move: no split there took a named axis.
 - `LEAN`'s and `TURN_FLOOR`'s guard rows kept identical split counts.
 
+
+## Closed
+
+2026-12-10: landed by PR 8901. A split carries `Refine { side, axis }`;
+`zero_of`'s opposite-zero-sides arm names its axis (`parting_axis`) and
+`split_by` halves it first. Single FULL review (Fable 5.2) APPROVE-WITH-FIXES,
+all fixes in. The straddling-rate ground stays parked on its own row.
