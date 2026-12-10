@@ -561,3 +561,22 @@ lines and their seams discharge.
 
 The decision's row (Embedded in all five poses) is therefore not met by
 option A alone. The lane stopped before opening a PR.
+
+## 2026-12-10: landed with the as-built poses; the residue moved (EMBEDSMOOTH orchestrator, via lane bracket)
+
+The orchestrator took option A in as built, a hundred units off and off
+the dyadic grid. The turned and mirrored residue now belongs to the
+tangent-seam row
+`no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth`, and
+the measurements above are in its dated section. The bracket row pins
+both of those poses at their `Budget(Pairs)` refusal and names that row.
+
+The other sizes, as built at the default budget, before A (main) and
+with A:
+
+| size | main | with A |
+|---|---|---|
+| 0.249 | `Budget(Pairs)`, 65,249 splits | Embedded, 5,818 splits |
+| 0.248 | `Budget(Pairs)`, 65,249 splits (Embedded at 1M, 75,117) | Embedded, 4,265 splits |
+| 0.245 | Embedded, 34,734 splits | Embedded, 3,219 splits |
+| 0.149 | Embedded, 2,561 splits | Embedded, 2,269 splits |
