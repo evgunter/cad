@@ -416,7 +416,7 @@ fn sqrt_poly(p: &Poly, sess: &mut Session) -> Option<Form> {
     };
     let mut out = base.mul(&Form::poly(Poly::constant(s)), sess.cx(true))?;
     if f != Rat::one() {
-        let k = atom(SymOp::Sqrt, Form::poly(Poly::constant(f)), sess);
+        let k = sqrt_rational(&f, sess)?;
         out = out.mul(&k, sess.cx(true))?;
     }
     Some(out)
