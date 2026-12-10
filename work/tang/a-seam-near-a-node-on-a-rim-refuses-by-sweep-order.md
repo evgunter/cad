@@ -100,3 +100,16 @@ with the foot first every op escalates `VertexOnVertex` (margin
 order, from a rim rather than a seam. Pinned as found in
 `rim_star_nodes::the_steep_foot_off_the_node_answers_by_operand_order`.
 
+
+## The mouth and the foot at `z = y/2` (TANG U2e, 2026-12-10)
+
+With a seam at a node beside a rim built (branch `tang/pinch-u2e-seam`),
+the same class shows on the rim cut shallower than the ellipses. The
+mouth and the foot cut at `z = y/2`, against a rod about `y` through
+whose seam stands `k` zeros off the node: at `k = ±0.9` and `3`, `∪`
+and `∩` escalate `VertexOnVertex` with the rim's operand first and
+`Coincidence(VertexOnCurvedFace)` with the rod first. Within the zero
+(`k = 0`, `0.3`) and from `12` zeros every order answers alike, and no
+cell faults. The same cells and kinds on main with the row copied over.
+Listed apart in
+`rim_star_nodes::a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order`.

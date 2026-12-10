@@ -2,11 +2,13 @@
 id: tier-3-refuses-a-carrier-with-an-interior-c0-knot
 kind: issue
 title: tier 3 refuses a face chart or edge carrier with an interior C⁰ knot, read exactly from its knot structure
-status: open
+status: review
 opened: 2026-10-28
 priority: P1
 cost: E
 refs: [loft-of-three-or-more-sections-at-degree-one-is-unmeshable]
+branch: measuredoor/tier-3-crease
+pr: 8861
 ---
 
 

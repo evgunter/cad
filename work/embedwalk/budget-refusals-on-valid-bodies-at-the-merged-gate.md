@@ -1,7 +1,7 @@
 ---
 id: budget-refusals-on-valid-bodies-at-the-merged-gate
 kind: issue
-title: About 45 valid bodies run out of the gate's depth or pair budget on the merged head
+title: 53 tests' valid bodies run out of the gate's depth or pair budget on main with no other row carrying the cause (the 2026-12-09 re-measure's residue)
 status: open
 opened: 2026-12-06
 priority: P1
@@ -62,3 +62,160 @@ PR's body).
 Plane/Cylinder and the curved rows are not measured here: the reading
 covers plane faces only
 (`the-box-test-and-curved-faces-read-a-cells-carrier-where-its-faces-part-is-asked`).
+
+## Measured (2026-12-09)
+
+**Harness.** The gate is not asked on main: it lives on `embedgate/gate`, which has not taken main since 2026-12-06. So the gate's ask was carried onto main
+`47fbdfc848` as a log-and-pass hook in `AtRestBody::validate`, on
+`embedwalk/budget-remeasure-instrument` (MEASUREMENT ONLY, not for
+merge). The hook asks each solid of each finished body
+`clearance::embedded` at the gate's budgets (depth 40, 65,536 pairs),
+and logs one row per ask with its verdict, the named faces' kinds, and
+the solid's point keys held by two or more vertices. Bodies holding a
+contact record are not asked, since the gate refuses them
+`SelfContactUnread` before asking. This is a different instrument from
+`embedgate/gate-measure`, which is that branch's 12-06 hook, and from
+`embedwalk/split-ground-instrument-2`, which records every split but
+only over its 21-test population. Two things it cannot see:
+`embedgate/gate`'s point-key and record tie readings, which are not on
+main, and `⊔`'s `validate_assembled`.
+
+**Runs** (hosted `probe.yml`, CI's build, slow sets included, each test
+capped at 360 s):
+
+- census: `topo` 48496677279; `mesh` 48496683604; `editor-core`,
+  `step-import`, `viewer` and `step-export` 48496690810; `sweep` whole,
+  in four shards by the test's first letter (48496701885, 48496708280,
+  48501827904, 48501855807); the tour's `projectbox` tests 48496956436;
+- refusing pairs traced (shared edges, shared vertices, vertex points):
+  48503291236, 48505577672, 48506190504, 48510741797, 48516931687.
+
+`sweep` was run whole, not sampled.
+
+**Then and now.** On 2026-12-06: about 35 tests observed, about 45
+workspace-wide (gate on, `sweep::all` sampled 1 in 10, a 900 s cap), plus
+2 tour asks. On 2026-12-09, counting the tests whose first non-embedded
+ask is a `Budget` refusal (what the gate on would stop at):
+
+| package | depth | pairs |
+|---|---:|---:|
+| `topo` | 9 (5 at point-key ties) | 2 |
+| `mesh` | 1 | 2 |
+| `editor-core`, `step-import` | 3 | 2 |
+| `sweep` (all 4,386 tests) | 38 (3 at point-key ties) | 22 |
+| tour `projectbox` | 0 | 2 |
+| **all** | **51** | **28** |
+
+That is 79 tests. 128 tests hold at least one budget-refusing ask anywhere,
+and those are the population routed below. The count is not comparable
+to the 12-06 one as a trend, for three reasons:
+
+- `sweep` is counted whole here;
+- every ask is logged and passed, where the gate stops at the first;
+- the fixes since 12-06 (8703, 8707, 8722, 8782, and EMBED's and
+  EMBEDCHART's departure work) turned refusals that came first in a test,
+  such as departure refusals, into asks that now run on to the budget.
+
+Every row the 12-06 table names was rerun. The fin crown's unions now
+certify (PR 8707). `the_folded_lid…`,
+`a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip`,
+`bricks_a_hair_apart…` and the tour spring still refuse. The
+`ellipse_rims_tangent_outside…` and `the_bracket_builds_at_the_witness_sizes…`
+rows no longer refuse on a budget.
+
+**Where each class now lives.** The tests routed to each row are listed
+on that row under a dated `## Measured on main` section.
+
+| class (shape of the refusing pair) | tests | row |
+|---|---:|---|
+| a solid with two vertices on one point key (point-key ties main does not read) | 8 | `embedgate/the-embedding-question-reads-two-vertices-on-one-point-key-as-one` |
+| cylinders beside a lens or rim-star node | 17 | `embedwalk/the-distance-walk-runs-to-its-floor-beside-a-lens-node` |
+| faces meeting at an edge or vertex and approaching tangentially beside it | 21 | `embedwalk/a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor` |
+| a plane and a cone at or beside the apex | 10 | `embedcone/the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex` |
+| the needle and unit funnels (`mesh`) | 2 | `embedcone/a-needle-funnel-cut-at-its-apex-runs-out-of-pairs-…` |
+| the revolved notch, f64 and Interval | 2 | `embed/a-mirrored-revolved-notch-spends-the-pair-budget-…` |
+| faces sharing nothing whose nearest vertices stand 4e-9 to 3e-7 m apart | 7 | `embed/two-faces-sharing-nothing-52-bands-apart-…` |
+| hollowed cone bodies, Plane/Cone | 6 | `embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells` |
+| the tour's six-turn spring, one NURBS wall against itself | 2 | `embedwalk/the-projectbox-springs-coiled-wall-spends-the-pair-budget-against-itself` (new) |
+| residue, below | 53 | this row |
+
+The routing is by test family and by the refusing pair's shape: whether
+the two faces share an edge or vertices, and how far apart their nearest
+vertices are. No pair was traced cell by cell. A test can therefore sit
+on a row whose cause does not explain every one of its refusing asks.
+
+**Residue: what no other row carries.** 53 tests, grouped by
+the refusing pair's shape:
+
+- Plane/Cylinder pairs sharing two edges and four vertices at a closed conic's tip, nearest vertices 2e-7 to 6e-6 m apart (`Budget(Pairs)`) (4):
+  - `sweep` `a_closed_conic_in_the_partners_face::a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip`: Pairs Cylinder/Plane; Pairs Plane/Cylinder
+  - `sweep` `a_closed_conic_in_the_partners_face::review3_a_meeting_off_the_carrier_says_so`: Pairs Plane/Cylinder
+  - `sweep` `a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip`: Pairs Cylinder/Plane; Pairs Plane/Cylinder
+  - `sweep` `a_closed_conic_in_the_partners_face::short_arcs_at_a_turned_tip_at_the_finest_band`: Pairs Cylinder/Plane; Pairs Plane/Cylinder
+- Bodies built at `Sym<Interval>` over a document box, whose vertices are enclosures up to 0.09 m wide (`Budget(Pairs)`, Plane/Plane sharing an edge) (2):
+  - `others` `a_taken_slab_over_a_box_is_never_refused_as_a_flip::a_slab_under_a_taker_over_wider_boxes_is_never_refused_as_a_flip`: Pairs Plane/Plane
+  - `others` `witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named`: Pairs Plane/Plane
+- NURBS walls: a collapsed side's twin strut (`mesh`) and a tilted circle elbow at the loft door; faces share four vertices (`Budget(Pairs)`) (2):
+  - `mesh` `trimmed::collapsed_rows::a_collapsed_side_is_walked_as_its_unpinned_twins_strut_is_chorded`: Pairs Nurbs/Nurbs
+  - `sweep` `pinned_corners_at_the_loft_door::a_tilted_circle_elbow_just_clear_of_its_tangent_builds`: Pairs Nurbs/Nurbs
+- Torus and sphere pairs (`Budget(Pairs)`): thin tube walls, the plane under a donut's tube, sphere seam regions (6):
+  - `sweep` `germ_plane_torus_frame::a_band_pose_under_the_tubes_top_reaches_the_donuts_door`: Pairs Plane/Torus; Pairs Torus/Plane
+  - `sweep` `the_door_reads_seam_regions_as_tier_3_does::a_corrupt_body_does_not_finish_and_the_raw_door_panics_only_where_it_did`: Pairs Sphere/Sphere
+  - `sweep` `the_door_reads_seam_regions_as_tier_3_does::an_over_cover_whose_region_encodes_its_side_is_refused_by_the_census`: Pairs Sphere/Sphere
+  - `sweep` `verbs_tubewall_r2_probes::r2_the_bore_has_a_nonempty_escalating_zone`: Pairs Torus/Torus
+  - `sweep` `verbs_tubewall_r2_probes::r2_the_thinnest_accepted_wall_still_validates`: Pairs Torus/Torus
+  - `sweep` `verbs_tubewall_r2_probes::r2_the_wall_has_a_nonempty_escalating_zone`: Pairs Torus/Torus
+- Spheres within the band of a slab or of each other (`Budget(Depth)`) (3):
+  - `sweep` `offer_rows::ball_under_a_slab_in_band_subtract`: Depth Plane/Sphere
+  - `sweep` `offer_rows::nested_off_axis_in_band_subtract`: Depth Sphere/Sphere
+  - `sweep` `offer_rows::nested_off_axis_in_the_zero_band_subtract`: Depth Sphere/Sphere
+- Blend and band bodies: fillet and chamfer bands across a cut, turn overruns, a mixed corner, a ruled cap ring, fillet-junction boxes, the d2 and blend probes (24):
+  - `sweep` `a_box_along_a_fillets_line_arc_junction::a_box_along_an_inflection_ruling`: Depth Cylinder/Plane; Depth Plane/Plane
+  - `sweep` `a_box_along_a_fillets_line_arc_junction::a_box_along_the_junction_at_rest`: Depth Plane/Plane
+  - `sweep` `a_box_along_a_fillets_line_arc_junction::a_box_along_the_junction_turned`: Depth Plane/Plane
+  - `sweep` `band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face`: Depth Cylinder/Plane
+  - `sweep` `band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face_at_interval`: Depth Plane/Cylinder
+  - `sweep` `band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face`: Depth Cylinder/Plane
+  - `sweep` `band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval`: Depth Plane/Cylinder
+  - `sweep` `band_mixed_corner_odd_plus_one::the_mixed_corner_recourse_builds_where_it_says`: Depth Plane/Cylinder
+  - `sweep` `band_ruled_cap_ring::a_thin_steep_bore_inside_at_both_caps_through_the_ball_between_refuses`: Pairs Cylinder/Cylinder
+  - `sweep` `band_ruled_cap_ring::a_tilted_bore_inside_at_both_caps_through_the_ball_mid_length_refuses`: Pairs Cylinder/Cylinder
+  - `sweep` `band_turn_overrun_fillet::a_fillet_turn_builds_at_the_chamfers_band_and_escalates_in_its_own`: Depth Plane/Cylinder
+  - `sweep` `band_turn_overrun_fillet::the_needle_builds_then_refuses_at_the_turn_as_it_flattens`: Depth Cylinder/Plane
+  - `sweep` `band_turn_overrun_fillet::the_sweep_builds_every_convex_overrun_at_the_probes_closed_forms`: Depth Cylinder/Plane
+  - `sweep` `fillet_h6_cap_rim::print_the_arm_at_a_small_k`: Pairs Plane/Plane
+  - `sweep` `germ_plane_torus_frame::a_band_pose_under_the_tubes_top_reaches_the_donuts_door`: Pairs Plane/Torus; Pairs Torus/Plane
+  - `sweep` `offer_rows::ball_under_a_slab_in_band_subtract`: Depth Plane/Sphere
+  - `sweep` `offer_rows::nested_off_axis_in_band_subtract`: Depth Sphere/Sphere
+  - `sweep` `offer_rows::nested_off_axis_in_the_zero_band_subtract`: Depth Sphere/Sphere
+  - `sweep` `review_blend4_r2_probes::r2_no_sliver_wedge_pose_is_silently_wrong_on_the_corner_path`: Pairs Plane/Cylinder
+  - `sweep` `review_blend_k_rk_probes::print_rk_probe`: Pairs Plane/Plane
+  - `sweep` `review_d2_adv_probes::d2_no_input_reaches_a_panic`: Pairs Plane/Cylinder
+  - `sweep` `review_d2_adv_probes::d2_reached_variants`: Pairs Plane/Cylinder
+  - `sweep` `review_fillet_h6_r1_probes::worst_admitted_obliquity_on_a_tight_rim_is_the_faces_corner`: Pairs Plane/Plane
+  - `sweep` `section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_lever_builds`: Depth Cylinder/Plane
+- Plane and plane–cylinder pairs sharing an edge or a vertex, or sharing nothing at 1e-4 to 1 m, beside a reflex corner, a seam, a wrap edge or a cut end; the shape is not narrowed further (16):
+  - `sweep` `a_split_through_a_wrap_edges_vertex::a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round`: Depth Cylinder/Plane
+  - `sweep` `bool5r1_probes::probe_the_dimple_lune_through_revolve_across_the_slit_window`: Depth Plane/Plane
+  - `sweep` `join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound`: Depth Plane/Plane
+  - `sweep` `reach_continuation::a_sharp_plate_offset_over_a_rounded_one_unions_in_either_order`: Depth Cylinder/Plane
+  - `sweep` `reach_wall_chord_rows::a_vertex_on_a_curved_face_is_confirmed_by_its_trim`: Depth Cylinder/Plane
+  - `sweep` `review_6020_seam_probes::review_6020_seam_poses`: Depth Cylinder/Plane; Depth Plane/Cylinder
+  - `sweep` `review_arm_vs_reach_probes::review_curved`: Depth Cylinder/Plane; Pairs Cylinder/Plane
+  - `sweep` `review_arm_vs_reach_probes::review_tilted`: Depth Plane/Plane
+  - `sweep` `snowman::a_cut_ends_at_the_nearest_of_several_boundary_hits`: Depth Plane/Plane
+  - `topo` `a_corner_reads_only_its_own_sectors::generic_corner_six_runs`: Pairs Plane/Plane
+  - `topo` `a_vertex_read_again_classes_every_edge::every_edge_a_vertex_read_again_reads_is_classed_against_the_germ`: Depth Plane/Plane
+  - `topo` `a_vertex_read_by_two_sector_passes::a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose`: Pairs Plane/Plane
+  - `topo` `boolean::refusal_routes::offer_rows::tool_on_a_block_corner_tilted_at_its_arm`: Pairs Plane/Plane
+  - `topo` `boolean::refusal_routes::offer_rows::wedge_tilted_into_a_block_subtract`: Depth Plane/Plane
+  - `topo` `holes_meeting_at_a_vertex::the_plate_against_the_holes_union_builds_sound_in_every_op`: Depth Plane/Plane; Depth/tied Plane/Plane
+  - `topo` `three_solids_on_one_line::a_prism_moved_off_the_line_builds_or_escalates_typed_in_every_member_order`: Depth Plane/Plane
+
+**Not measured.** 67 tests ran out of the 360 s cap inside an ask, so
+their verdict is unknown. By family: `cylinder_sphere_frame` 7, `spline_section_trims` 6, `quadric_pair_sections` 5, `a_closed_conic_in_the_partners_face` 4, `verbs_cylsph_opening` 4, `reach_probes` 3, `spheres_crossing_off_every_edge` 3, `a_cone_with_a_ball_or_a_cone_in_every_order` 2, `a_partner_across_a_lofted_wall_is_joined_on_its_section_value` 2, `an_aimed_ray_from_far_reads_a_split_side_right` 2, `bisector_nodes` 2, `germ_plane_torus_chord` 2, `germ_plane_torus_frame` 2, `germ_plane_torus_spiric` 2, `germ_sphere_no_crossings` 2, `review_d2_adv_probes` 2, `lift_probes` 1, `e6_split_reads_interval` 1, `periodic_loop_edge` 1, `a_rigid_turn_keeps_a_slivers_volume` 1, `a_ringed_wall_divided_by_a_carried_chord` 1, `a_vertex_on_a_grazing_plane` 1, `cell_region_bodies` 1, `ellipse_torus` 1, `germ_sphere_torus_placements` 1, `germ_tilted_rod` 1, `germ_torus_components` 1, `germ_torus_rods` 1, `reach_split_gate_azimuth` 1, `section_end_poses` 1, `the_door_reads_seam_regions_as_tier_3_does` 1, `torus_doors_join` 1, `verbs_germarms2` 1. They are mostly sphere,
+torus and cylinder-against-sphere bodies, which fits EMBED's
+`a-sphere-against-a-torus-read-by-two-curves-splits-to-the-depth-floor-with-no-separator-margin-undecided`
+(asks of 1,250 to 3,515 s). That is not verified here. Also not
+measured: `demos/wild` and the tour outside `projectbox`; `⊔`'s
+`validate_assembled`; and bodies holding records.

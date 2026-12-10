@@ -2,7 +2,8 @@
 id: main-red-a-notch-above-the-balls-equator-costs-past-the-fast-set-bar
 kind: issue
 title: main red: a fast-set notch-above-the-ball's-equator row costs 2.6 s on the gate's runner
-status: open
+status: closed
+closed: 2026-12-10
 opened: 2026-12-02
 priority: P2
 cost: E
@@ -38,3 +39,7 @@ named
 1.069, 1.065 and 1.063 s alone. On the run before (`5ae8f1fba`) it read
 0.656 s, under its bar, so it sits at the bar on the hosted runner and
 crosses it run to run. It reads no spindle sheet: its file names none.
+
+## Closed
+
+Both rows are in the slow set, so the fast-set bar no longer applies to them. `a_coaxial_kiss_along_a_circle::a_notch_above_the_balls_equator_subtracts_through_the_nary_fold` is at `.config/nextest.toml:746, 942` (commit `013ec22a14`, PR 8040). `a_cylinder_resting_on_a_box_top_grazes_along_a_line::a_box_face_ending_inside_the_wall_builds_every_op_at_its_closed_form` is at `:1339` (PR 8222). Nightly 47756289266 (2026-12-07): both PASS at the default ε (jobs 146462502664, 146462502693), 1e-12 (jobs 146462502688, 146462502770) and 1e-6 (job 146462502802).
