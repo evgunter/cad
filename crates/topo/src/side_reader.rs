@@ -187,8 +187,10 @@ pub(crate) enum SideUnread<V> {
     },
 }
 
-/// **A pair's words**: the aimed face and point, the two faces met and
-/// their gap, the one text every refusal naming an [`AimedPair`] renders.
+/// **A pair's words**: the question the two faces the ray met put, at
+/// the aimed point, and their gap, the one text every refusal naming an
+/// [`AimedPair`] renders. The faces are named in words, not keys (which
+/// ride in `Debug`): a reader at rest has no arena to look them up in.
 pub(crate) struct PairPayload<'a>(pub(crate) &'a AimedPair);
 
 impl core::fmt::Display for PairPayload<'_> {
@@ -196,11 +198,8 @@ impl core::fmt::Display for PairPayload<'_> {
         let p = self.0;
         write!(
             f,
-            "a ray aimed at {} at {} met {} and {} in band of each other: {}",
-            EntityId::Face(p.aimed),
+            "whether the two faces a ray aimed at {} met stand apart is undecided: {}",
             p.aim,
-            EntityId::Face(p.near),
-            EntityId::Face(p.far),
             p.gap.payload()
         )
     }
