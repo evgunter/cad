@@ -2330,7 +2330,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             .filter(|&r| !roots[..groups.len()].contains(&r))
             .collect();
         for r in runless {
-            act(&mut *surgery, tokens.remove(&r))?;
+            act(&mut surgery, tokens.remove(&r))?;
         }
         for (g, (seed, members)) in groups.into_iter().enumerate() {
             let group: BTreeSet<FaceKey> = core::iter::once(seed)
@@ -2344,7 +2344,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             // The run's class leaves its faces on one record first
             // (`[coincidence.door]`): the act, then the surgery, which a
             // curved run's inventory may stop and record as skipped.
-            act(&mut *surgery, tokens.remove(&roots[g]))?;
+            act(&mut surgery, tokens.remove(&roots[g]))?;
             let description = surgery.kept_description(&group);
             match regime {
                 GroupRegime::RefusesTheCall => {
@@ -2395,7 +2395,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         }
         // A class whose only runs were set aside still acts.
         for token in core::mem::take(&mut tokens).into_values() {
-            act(&mut *surgery, Some(token))?;
+            act(&mut surgery, Some(token))?;
         }
         // ---- Gate: tier-valid after. ----
         surgery

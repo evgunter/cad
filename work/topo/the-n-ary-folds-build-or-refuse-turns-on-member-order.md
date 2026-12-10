@@ -3,6 +3,7 @@ id: the-n-ary-folds-build-or-refuse-turns-on-member-order
 kind: issue
 title: The n-ary fold discards records step by step, so member order can decide whether a near-band chain builds or refuses
 status: review
+pr: 8925
 branch: topo/op-lineage-class
 opened: 2026-12-06
 priority: P1

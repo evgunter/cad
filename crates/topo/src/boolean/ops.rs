@@ -6923,7 +6923,7 @@ pub(super) fn used_on_every_moved_face<T: geom_brep::ScalarLanes>(
 /// once ([`Body::merge_coplanar_faces_glued_unjoined`]). Only the
 /// Boolean's result lowering builds them ([`Self::of_result`]).
 #[derive(Clone, Debug, Default)]
-pub(crate) struct GluedClasses {
+pub(super) struct GluedClasses {
     classes: Vec<Vec<crate::one_record::Wearer>>,
 }
 
@@ -6943,7 +6943,7 @@ impl GluedClasses {
     }
 
     /// The classes, each its records in the operands' order.
-    pub(crate) fn classes(&self) -> &[Vec<crate::one_record::Wearer>] {
+    pub(super) fn classes(&self) -> &[Vec<crate::one_record::Wearer>] {
         &self.classes
     }
 

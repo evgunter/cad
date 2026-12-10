@@ -3,6 +3,7 @@ id: one-operation-compounds-its-acts-class-reads
 kind: issue
 title: Within one operation the class reading reads an earlier act's output, not the operands through lineage: the n-ary fold's steps and a Boolean's glue then its output merge can compound past ε
 status: review
+pr: 8925
 branch: topo/op-lineage-class
 opened: 2026-12-09
 priority: P1
