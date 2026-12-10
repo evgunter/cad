@@ -1218,9 +1218,8 @@ fn crossings<T: Decide>(
                         let d = rim.center - ce;
                         let (ux, dist) = d.direction_and_length();
                         if maybe_nonzero(dist) {
-                            let x = (dist.powi(2) + re.powi(2) - rim.radius.powi(2))
-                                / (dist * T::from_f64(2.0));
-                            let y2 = re.powi(2) - x.powi(2);
+                            let pair = geom_core::Circles::new(dist, re, rim.radius);
+                            let (x, y2) = (pair.radical(), pair.half_chord_squared());
                             if maybe_not_positive(-y2) {
                                 let uy = ae.cross(ux);
                                 let y = y2.max(T::zero()).sqrt();

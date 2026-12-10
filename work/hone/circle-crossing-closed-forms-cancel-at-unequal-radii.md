@@ -2,8 +2,9 @@
 id: circle-crossing-closed-forms-cancel-at-unequal-radii
 kind: issue
 title: The boolean's circle x circle and sphere x sphere closed forms place their meetings by differences of squares, off the smaller carrier at radii orders of magnitude apart
-status: dispatched
+status: review
 branch: hone/rim-wedge-circles
+pr: 8883
 opened: 2026-10-13
 priority: P2
 cost: E
@@ -65,3 +66,10 @@ circle (`sphere_arm`) does not yet, since its secant row is another
 decomposition whose move can shift a verdict at `Interval`; it is
 `work/secttorus/sphere-against-a-tube-circle-decides-its-secant-in-its-own-decomposition.md`.
 `sphere_sphere` here is unchanged.
+
+2026-12-09 (HONE vetting lane, PR 8883): on `origin/main` the one site
+left is `rim_wedge::crossings`' coplanar-circles arm. `section_cert.rs`'s
+`sphere_sphere` is gone (the sphere pair reads
+`geom_brep::sphere_sphere_section_read`, on `geom_core::Circles`), and
+the torus sites are SECTTORUS's row. PR 8883 moves the rim_wedge arm
+onto `Circles` (`radical`, `half_chord_squared`).
