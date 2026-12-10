@@ -513,3 +513,27 @@ curved faces of the two pieces whose boxes overlap (six face pairs and
 the solid pair, at the tip on the plane and `±0.6 ε` off it, either way
 up). Pinned in `a_round_keels_two_circles_are_recorded_on_the_vs_side`:
 it goes red the day the census reads those pairs.
+
+## 2026-12-09 — a rim through a node, two solids at the node (TANG, branch `tang/pinch-u2d-star`)
+
+TANG U2d builds a rim through an equal cylinder pair's node
+(`crates/sweep/tests/rim_star_nodes.rs`, unit rods, nodes `±x̂`). Each
+two-solid result below passes tier 3 at its closed form, and its tier
+3′ on its own records answers only this row: `CensusUndecidable`
+between curved faces of the two solids, and the two solids' pair. The
+row pins it (`Shape::frontier`, read through
+`touch_union::only_curved_within_reach`, or the solid pair left
+`Unexamined` where the touch is recorded); it goes red the day the
+census reads them.
+
+- the square mouth (a brick less a rod about `z`) ∩ a rod about `y`
+  through: two horns on one point key per node, either operand order;
+- the foot (a plate and a rod about `z`) ∖ that rod, and that rod ∖ the
+  foot: two solids on one point key per node;
+- a rod's end cut at `z = 2y` ∖ that rod and the rod ∖ the end, through
+  and with the rod over `y ≤ 0`;
+- the square mouth ∩ a foot about `y` (a plate and a rod over `y ≥ 0`);
+- the bore whose mouth is cut at `z = 2y` ∪ a rod over `y ≥ 0`: two
+  solids touching at the nodes alone, one edge–edge record per node.
+
+Each as built and re-posed. The pieces touch at the nodes only.
