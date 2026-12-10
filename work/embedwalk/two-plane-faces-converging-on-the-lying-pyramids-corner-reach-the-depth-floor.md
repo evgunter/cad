@@ -4,7 +4,7 @@ kind: issue
 title: Two plane faces converging on the lying pyramid's corner reach the distance walk's depth floor once their parts are clipped to their cells; whether they share an edge there, and where their gap enters the band, is not asked
 status: open
 opened: 2026-12-10
-priority: P1
+priority: P2
 cost: M
 refs: [a-plane-cells-part-at-a-corner-is-read-out-to-the-vertex, a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor]
 ---
@@ -177,3 +177,7 @@ groove's end wall, on the distance path.
 **Not verified.** Eps rows other than the default. `k = −100`, which
 does not refuse. Whether a depth past 90 reads the notch's end, given
 that `top` and `V7` part only in cells under about `1.4e-6`.
+
+## Re-banded (2026-12-10, orchestrator)
+
+P1 → P2. The witness row asserts "builds sound or refuses typed", and `Budget(Depth)` is a typed refusal, so nothing here is wrong: the pair is truly within the band near the apex (gap `5.06e-8 · s`, in Kε for `s < 0.198`), and no depth parts it. What is owed is cost and naming: a distance pair whose cells' gap is certified inside the band could refuse typed at once instead of halving to the floor, the distance path's analogue of typing a stuck part early (`a-sphere-sides-row-beside-a-stuck-part-is-not-typed-stuck-so-cylinder-sphere-refusals-still-reach-the-floor`, closed, on the departure path). EMBEDCONE's cell-area floor (`embedcone/cell-floor`) turns this class's refusals from `Depth` to `Pairs` and later; its follow-up rows on early typing should be read beside this one.
