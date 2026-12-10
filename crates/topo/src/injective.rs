@@ -51098,6 +51098,7 @@ mod focal_rows {
             read: 0,
             other: 1,
             on: OnShared::Both,
+            lens: false,
         };
         for plus in [true, false] {
             let b = seam_section(plus, false);
