@@ -2461,7 +2461,11 @@ mod tests {
                     .unwrap()
             });
             let p = point(turn.vertex);
-            let region = super::mitre_region(&body, turn, links, p);
+            // A poison ball's stand-off is NaN, which `f64::max` drops:
+            // read it first, or the containment below passes on it.
+            let region = super::mitre_region(&body, turn, links, p)
+                .readable()
+                .unwrap_or_else(|| panic!("s {s}: the mitre region reads"));
             let cylinder = |l: &Link<f64>| {
                 let Surface::Cylinder { frame, radius } = l.blend.surface else {
                     panic!("s {s}: a fillet band is a cylinder");
