@@ -2,10 +2,11 @@
 id: the-edge-sweeps-line-wall-and-line-sphere-roots-carry-no-root-slack
 kind: issue
 title: The edge sweep's line × wall and line × sphere roots carry no rounding slack, where its line × cone roots do
-status: open
+status: closed
 opened: 2026-10-31
 priority: P2
 cost: M
+closed: 2026-12-11
 ---
 
 
@@ -49,3 +50,13 @@ witness above does not move: `verbs_germarms2_interval`'s skew pair at
 NoLane`, re-posed twin `CrossingInsertion … carrier_matches_mapped_source`
 at `[0, 1.06e-12]`), since its operands have no cone face. The wall and
 sphere arms are unchanged and still owe what this row says.
+
+## Closed (`oneround/line-foot`, 2026-12-11)
+
+No line × quadric root carries slack now, the cone's included: every arm
+reads its quadratic from the line's datum and its roots on the pose's
+definite arm, as exact (`[simple.conditioned]`, Ev on PR 8299). The edge
+door reads the wall and the sphere from the datum too; the `Interval`
+widening this row measured came from an enclosure-valued shift, and the
+datum is taken at one point of its value
+(`geom_core::Real::chosen_point`), so no shift width enters a root.

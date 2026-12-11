@@ -2,10 +2,11 @@
 id: the-curve-pair-line-line-crossing-is-read-from-the-carriers-origins-uncharged
 kind: issue
 title: curve_pair's line_line places a crossing by the closed form from the two carriers' origins, with no rounding charge: its f64 error is about |o2 − o1|·u / sin φ
-status: open
+status: closed
 opened: 2026-10-18
 priority: P3
 cost: E
+closed: 2026-12-11
 ---
 
 
@@ -82,3 +83,10 @@ So this is a refusal cost, not a silent error: priority P3, from P2.
   crossing's own: the curves are within the band of each other over
   about `z/s`.
 
+## Closed (`oneround/line-foot`, 2026-12-11)
+
+`line_line`'s crossing is read from the two spans' starts, never from
+the carriers' origins: `along = (b₀ − a₀) × û₂ · n / s²`, the point
+`a₀ + û₁·along`. The spans' ends are the datums the router's
+projections read too (`on_one_line` from `a₀`, with no charge for how
+the ends were evaluated).

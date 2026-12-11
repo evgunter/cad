@@ -228,8 +228,7 @@ use crate::splitting::containment::{
 use crate::validate::decide;
 use geom_brep::PlaneDesc;
 use geom_brep::curve_face::line_quadric::{
-    ConeRoots, WallRoots, line_cone_roots, line_sphere_roots, line_torus_roots,
-    line_wall_roots,
+    ConeRoots, WallRoots, line_cone_roots, line_sphere_roots, line_torus_roots, line_wall_roots,
 };
 use geom_brep::quartic::QuarticRoots;
 use geom_brep::roots::{Found, RootRefusal, Roots, Unsettled};
@@ -3788,9 +3787,7 @@ fn carrier_roots<T: geom_brep::ScalarLanes>(
                     radius,
                     sense,
                     ..
-                } => match line_sphere_roots(ray.line(), center, radius, band)
-                    .map_err(escalate)?
-                {
+                } => match line_sphere_roots(ray.line(), center, radius, band).map_err(escalate)? {
                     WallRoots::Two([near, far]) => {
                         push(
                             near,
@@ -4367,9 +4364,9 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
         for (end, (&f, &c)) in ends.iter_mut().zip(m.faces.iter().zip(&m.cross)) {
             let plane = planes.iter().find(|p| p.face == f);
             let (t, side, slack) = match c {
-                Cross::Plane => plane.map_or((at, Sign::Zero, zero), |p| {
-                    (lower(p.t), p.outward, zero)
-                }),
+                Cross::Plane => {
+                    plane.map_or((at, Sign::Zero, zero), |p| (lower(p.t), p.outward, zero))
+                }
                 Cross::Root(k) => (
                     roots[k].t,
                     root_outward(
@@ -4659,21 +4656,19 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                 radius,
                 ball,
             } => {
-                let ts =
-                    match line_wall_roots(ray.line(), wall, radius, reach, band)
-                        .map_err(|fault| escalate(fault.diag))?
-                    {
-                        WallRoots::Miss => continue,
-                        WallRoots::AxisParallel => {
-                            if clear_of_carrier(wall_elevation(wall, radius, q), face, band, rows)?
-                            {
-                                continue;
-                            }
-                            return Err(RayFault::Graze);
+                let ts = match line_wall_roots(ray.line(), wall, radius, reach, band)
+                    .map_err(|fault| escalate(fault.diag))?
+                {
+                    WallRoots::Miss => continue,
+                    WallRoots::AxisParallel => {
+                        if clear_of_carrier(wall_elevation(wall, radius, q), face, band, rows)? {
+                            continue;
                         }
-                        WallRoots::Tangent => return Err(RayFault::Graze),
-                        WallRoots::Two(ts) => ts,
-                    };
+                        return Err(RayFault::Graze);
+                    }
+                    WallRoots::Tangent => return Err(RayFault::Graze),
+                    WallRoots::Two(ts) => ts,
+                };
                 for t in ts {
                     let ahead = ray_walk::crossing_side(ray.ahead(t, rows.advance(), band))
                         .map_err(|f| f.map(|diag| PointInSolidError::Escalated { face, diag }))?;
@@ -4719,9 +4714,7 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                     continue;
                 }
                 let [near, far] =
-                    match line_sphere_roots(ray.line(), center, radius, band)
-                        .map_err(escalate)?
-                    {
+                    match line_sphere_roots(ray.line(), center, radius, band).map_err(escalate)? {
                         WallRoots::Two(ts) => ts,
                         WallRoots::Tangent => return Err(RayFault::Graze),
                         WallRoots::Miss | WallRoots::AxisParallel => continue, // definite miss

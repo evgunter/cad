@@ -55,3 +55,13 @@ better (the circle doors now measure the half-chord from the extreme
 nearer zero, `circle_roots::first_harmonic_roots`).
 
 Moved from HONEROOT to GERM on 2026-11-20, by `git mv`, when HONEROOT merged into GERM: HONEROOT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one GERM carries.
+
+## 2026-12-11: the line lanes agree (`oneround/line-foot`)
+
+The cone's root meter (`line_quadric_cone_root_slack`) is deleted with
+the root slack it read: a line's roots against a wall, a sphere and a
+cone are read plain on the definite arm of the graze pose, under Ev's
+rule on PR 8299 that nothing at `f64` charges rounding. What this row
+still asks is whether the circle doors' root meters
+(`bool_circle_*_root_slack`, `circle_roots`) go the same way, which is
+those doors' re-posing, not this one's.

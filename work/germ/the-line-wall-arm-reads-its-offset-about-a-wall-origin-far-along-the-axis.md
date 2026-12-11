@@ -42,3 +42,19 @@ The line × wall arm's offset and the wall quadratic's `w0p` are formed
 well conditioned where the arm decides, measured by a far-origin row
 (a wall stored `far` along its axis from the line, ε 1e-12, read
 against an exact oracle), and `Centred`'s charge is gone.
+
+## 2026-12-11: the shift's charge is gone (`oneround/line-foot`)
+
+Every line × wall, sphere, cone and torus quadratic is now read from the
+line's datum, its closest approach to the axis, centre or apex (clamped
+to the run the caller reads), taken at one point of its value
+(`geom_core::Real::chosen_point`): `w⊥ = wall.offset(p)` at that point,
+coefficients formed from it and the direction. `Centred::charged`,
+`disc_bound` and the root slack are deleted, not moved. What is left of
+this row is its first half: `wall.offset` and `geom::Line::distance`
+still form `p − origin` about the wall's stored origin, so a wall whose
+origin stands far along its axis rounds the offset at that origin's ulp.
+For an origin inside the session box (1 km) that rounding is the
+coordinates' floor, which the run's admission rule covers; for one past
+the box it is a stored form owed a re-mint (the origin moved along its
+axis to the face's stretch), not a charge.
