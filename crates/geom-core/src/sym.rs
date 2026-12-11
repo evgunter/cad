@@ -1397,16 +1397,18 @@ pub struct SymBudget {
 const WORK_PER_TERM: usize = 128;
 
 impl SymBudget {
-    /// **The WORK bound**: the most term pairs one product may form, the
-    /// most terms a root substitution's running sum may reach, the
-    /// coefficient operations one gcd or square-free split may spend,
-    /// and the steps one exact division may take — a cost, where
-    /// [`SymBudget::max_terms`] is the REACH, the size a held form may
-    /// keep per half after its cancellations. A product or a
-    /// substitution past it fails and the node freezes typed `Budget`;
-    /// a gcd or a division past it makes no cancellation, and the node
-    /// is marked as the budget's ([`form::fell_short`]), so a decision
-    /// it leaves unproven reads `Budget` too. A form in
+    /// **The WORK bound**: the most term pairs one product or one root
+    /// substitution may form, the coefficient operations one gcd or
+    /// square-free split may spend, and the steps one exact division
+    /// may take — a cost, where [`SymBudget::max_terms`] is the REACH,
+    /// the size a held form may keep per half after its cancellations.
+    /// A product past it is refused before it is built and its node
+    /// freezes typed `Budget`; so is a root substitution, except inside
+    /// a sum or a product, where its power is held instead. A held
+    /// power, and a gcd or a division past the bound, which makes no
+    /// cancellation, mark the node as the budget's
+    /// ([`form::fell_short`]), so a decision such a form leaves
+    /// unproven reads `Budget` too. A form in
     /// lowest terms passes through products far larger than itself on
     /// its way back down (the box mitre's largest is 30 810 pairs for
     /// forms held at 395 terms), so the product is not gated on
