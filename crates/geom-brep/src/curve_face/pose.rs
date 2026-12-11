@@ -2028,6 +2028,7 @@ fn sphere_first<T: Decide>(
         hi: h.hi.with_charge(h.frame_error),
         cos_part: h.e_u,
         sin_part: h.e_v,
+        phase_noise: h.phase_error,
     }
 }
 
@@ -2132,6 +2133,7 @@ pub(crate) fn lane_first_as<T: Decide>(
                 hi: extreme(h.c0 + a1),
                 cos_part: h.c1,
                 sin_part: h.s1,
+                phase_noise: T::zero(),
             })
         }
         Sign::Zero | Sign::Positive | Sign::Negative => None,

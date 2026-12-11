@@ -1615,6 +1615,35 @@ mod tests {
         );
     }
 
+    /// The ramp `z = x/2`, `x = 2u − 1`, `y = v − ½` over `[0, 1]²`: its
+    /// point at the chart's middle is the origin.
+    fn centred_ramp() -> NurbsSurface<f64> {
+        let k = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control = [-1.0, 1.0]
+            .iter()
+            .flat_map(|&x| [Point3::new(x, -0.5, 0.5 * x), Point3::new(x, 0.5, 0.5 * x)])
+            .collect();
+        NurbsSurface::new(k.clone(), k, control, vec![1.0; 4]).unwrap()
+    }
+
+    /// **A wall point on the partner, at the origin, is bracketed.** The
+    /// plane `z = 0` through the centred ramp's middle point, which is the
+    /// origin: `φ` there is zero, so the height's own first step is none,
+    /// and the doubling starts from the window's seed. The bracket closes
+    /// in on the point itself. Red against a seed read off `φ` alone, or
+    /// off the point's distance from the plane's origin (both zero here).
+    #[test]
+    fn a_wall_point_on_the_partner_at_the_origin_is_bracketed() {
+        let through = (Point3::origin(), Vec3::new(0.0, 0.0, 1.0));
+        let (q, pad) = bracket(&centred_ramp(), on(&plane(through)), (0.5, 0.5), everywhere())
+            .expect("the plane crosses the wall at the point");
+        assert!(
+            q.distance(Point3::origin()) <= 1e-15,
+            "the witness is the wall's point: {q:?}"
+        );
+        assert!(pad < 1e-6, "the bracket closes in on the point: {pad:e}");
+    }
+
     /// The dome `z = −(x − ½)² − (y − ½)²` over `[0, 1]²`, its top `z = 0`
     /// at the centre.
     fn dome() -> NurbsSurface<f64> {

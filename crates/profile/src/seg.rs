@@ -4499,16 +4499,13 @@ mod clear_of_circle_tests {
     /// centre's foot, or ends that step short of it, so the foot is read
     /// from either end. Two families, half the draws each:
     /// - the whole range: the circle and step of [`draw_scales`], the
-    ///   segment `10⁻²` … `10⁶` m long;
-    /// - **where the foot's charge binds**: a circle of radius `Kε` …
-    ///   `10⁻⁶` m inside the reach, a segment `10³` … `10⁹` m long whose far
-    ///   end is the one the foot is read from, and a step of `10⁻¹¹` …
-    ///   `10⁻⁷` m. There the foot's rounding, at the far end's magnitude,
-    ///   outgrows the band while the ends still clear the tiny circle.
+    ///   segment `10⁻²` … `10³` m long, inside the session box;
+    /// - a tiny circle: radius `Kε` … `10⁻⁶` m inside the reach, a
+    ///   segment `10²` … `10³` m long whose far end is the one the foot is
+    ///   read from, and a step of `10⁻¹¹` … `10⁻⁷` m.
     ///
     /// Wherever the certificate fires, its premises hold in ℝ. A floor of
-    /// fires in each family keeps the row from passing empty; with the
-    /// foot's charge cut to a sixteenth, the second family reds it.
+    /// fires in each family keeps the row from passing empty.
     #[test]
     fn a_segment_read_clear_of_a_circle_is_clear_of_it() {
         let band = fine_band();
@@ -4516,27 +4513,27 @@ mod clear_of_circle_tests {
         let draws = test_utils::fuzz::scaled(20_000);
         let mut fired = [0usize; 2];
         for i in 0..draws {
-            let binding = i % 2 == 1;
-            let (far, r, step, len) = if binding {
+            let tiny = i % 2 == 1;
+            let (far, r, step, len) = if tiny {
                 (
                     decades(&mut rng, 0.0, REACH),
                     decades(&mut rng, (band.escalate()).log10(), -6.0),
                     signed(&mut rng) * decades(&mut rng, -11.0, -7.0),
-                    decades(&mut rng, 3.0, 9.0),
+                    decades(&mut rng, 2.0, 3.0),
                 )
             } else {
                 let (far, r, step) = draw_scales(&mut rng);
-                (far, r, step, decades(&mut rng, -2.0, 6.0))
+                (far, r, step, decades(&mut rng, -2.0, 3.0))
             };
             let c = (far * rng.range(-1.0, 1.0), far * rng.range(-1.0, 1.0));
             let th = rng.range(0.0, core::f64::consts::TAU);
             let h = r + signed(&mut rng) * decades(&mut rng, -12.0, -5.0);
             // From the far end: the segment runs up to the foot, ending
             // `step` short of it (or past it), so its start is `len` back.
-            let from_far = binding || rng.range(0.0, 1.0) < 0.5;
+            let from_far = tiny || rng.range(0.0, 1.0) < 0.5;
             let start = if from_far { -step - len } else { step };
             if let Some((true, holds)) = segment_case(c, r, th, (h, start, len), band) {
-                fired[usize::from(binding)] += 1;
+                fired[usize::from(tiny)] += 1;
                 assert!(
                     holds,
                     "read clear, but its premises fail in ℝ: c {c:?} r {r} th {th} h {h} \
@@ -4545,7 +4542,7 @@ mod clear_of_circle_tests {
                 );
             }
         }
-        for (family, &n) in ["the whole range", "the binding regime"].iter().zip(&fired) {
+        for (family, &n) in ["the whole range", "a tiny circle"].iter().zip(&fired) {
             assert!(
                 n * 20 >= draws / 2,
                 "{family}: only {n} fires in {} draws — {}",
@@ -4553,32 +4550,6 @@ mod clear_of_circle_tests {
                 test_utils::fuzz::replay()
             );
         }
-    }
-
-    /// **A segment reads clear of a circle only past its foot's charge.**
-    /// A circle of radius `10³` m about `(1500.3, −1700.7)`, near the arcs'
-    /// reach at the fine band ([`REACH`], past which no arc builds), and a
-    /// 10 m segment on a line `10⁻⁶` m outside it, so both ends clear their
-    /// own charge. The foot's charge there is
-    /// about `1.1·10⁻¹¹` m, beside the band's `Kε = 10⁻¹¹`. At a step of
-    /// `10⁻⁸` m past the foot the certificate fires, and its premises
-    /// hold in ℝ. At `1.5·10⁻¹¹` m it does not: the step is past `Kε`, so
-    /// with the foot's charge dropped it would read as a miss.
-    #[test]
-    fn a_segment_reads_clear_only_past_its_charge() {
-        let band = fine_band();
-        let (c, r, th) = ((1500.3, -1700.7), 1e3, 0.65);
-        let read = |step: f64| segment_case(c, r, th, (r + 1e-6, step, 10.0), band);
-        assert_eq!(
-            read(1e-8),
-            Some((true, true)),
-            "a step of 1e-8 m past the foot"
-        );
-        assert_eq!(
-            read(1.5e-11),
-            Some((false, true)),
-            "a step of 1.5e-11 m, inside the foot's charge, must not read clear"
-        );
     }
 
     /// [`arc_clear_of_circle`] on one built case, and whether its

@@ -1894,11 +1894,16 @@ pub struct CircleSphereHarmonic<T> {
     pub e_u: T,
     /// `e·v̂`, the phase's sine component (metres).
     pub e_v: T,
-    /// The lower extreme `c₀ − A₁` (metres of residual), read exact: a
-    /// [`Rounded`] for its readers, which charge it [`Self::frame_error`].
+    /// The lower extreme `c₀ − A₁` (metres of residual), with a
+    /// first-order running bound on its rounding against the factored
+    /// form evaluated exactly on the stored inputs.
     pub lo: Rounded<T>,
-    /// The upper extreme `c₀ + A₁`, alike.
+    /// The upper extreme `c₀ + A₁`, with the same bound.
     pub hi: Rounded<T>,
+    /// The same bound on the vector `(e_u, e_v)`, as the sum of its two
+    /// components' (metres): the phase `φ` is off by at most this over
+    /// `|(e_u, e_v)|`, to first order.
+    pub phase_error: T,
     /// A bound on how far the circle the stored frame EVALUATES —
     /// `C₀ + ρ(û cos θ + (n̂ × û) sin θ)` with `û`, `n̂` as stored — sits
     /// from the factored form, in metres of residual at every `θ`. The
@@ -1943,14 +1948,18 @@ pub fn circle_sphere_harmonic<T: Real>(
     let frame = conic_k.frame();
     let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     let radius = conic_k.radius();
+    use geom_core::running::{cross, dot, exact_vec};
     let two = T::from_f64(2.0);
-    let e = center - s_center;
-    let (e_u, e_v, e_n) = (e.dot(u_ref), e.dot(axis.cross(u_ref)), e.dot(axis));
-    let hypot = |x: T, y: T| (x.powi(2) + y.powi(2)).sqrt();
-    let offset = hypot(e_u, e_v);
-    let extreme = |d: T| Rounded::exact((d - s_radius) * (d + s_radius) / (two * s_radius));
-    let lo = extreme(hypot(offset - radius, e_n));
-    let hi = extreme(hypot(offset + radius, e_n));
+    let [cx, cy, cz] = exact_vec(Vec3::new(center.x, center.y, center.z));
+    let [sx, sy, sz] = exact_vec(Vec3::new(s_center.x, s_center.y, s_center.z));
+    let e = [cx - sx, cy - sy, cz - sz];
+    let (n, u) = (exact_vec(axis), exact_vec(u_ref));
+    let (e_u, e_v, e_n) = (dot(e, u), dot(e, cross(n, u)), dot(e, n));
+    let offset = e_u.hypot(e_v);
+    let (rho, r) = (Rounded::exact(radius), Rounded::exact(s_radius));
+    let extreme = |d: Rounded<T>| ((d - r) * (d + r)).div_exact(two * s_radius);
+    let lo = extreme((offset - rho).hypot(e_n));
+    let hi = extreme((offset + rho).hypot(e_n));
     // `GᵀG − I` is block diagonal, `[[a, c], [c, b]]` on `(û, n̂)` and
     // `a + b + ab − c²` on `n̂ × û`, so `‖GᵀG − I‖₂` is the larger of
     // `max(|a|, |b|) + |c|` and that middle entry's magnitude. Each is
@@ -1967,12 +1976,14 @@ pub fn circle_sphere_harmonic<T: Real>(
     let middle = a + b + a * b + c.powi(2);
     let defect = (a.max(b) + c).max(middle);
     let defect = defect + geom_core::rounding_charge(defect);
+    let e_sq = e.map(|x| x.value.powi(2));
     CircleSphereHarmonic {
-        e_u,
-        e_v,
+        e_u: e_u.value,
+        e_v: e_v.value,
         lo,
         hi,
-        frame_error: (e.norm_squared() + radius.powi(2)) * defect / (two * s_radius),
+        phase_error: geom_core::running::summed_bound([e_u, e_v]),
+        frame_error: (e_sq[0] + e_sq[1] + e_sq[2] + radius.powi(2)) * defect / (two * s_radius),
     }
 }
 
@@ -2077,6 +2088,214 @@ mod tests {
     use super::*;
     use crate::curvature_arm::curvature_lever_arm;
 
+    /// An exact dyadic `m·2^k`, for the oracle rows: every `f64` is
+    /// one, and sums and products of them are exact.
+    #[derive(Clone)]
+    struct Dyadic {
+        m: num_bigint::BigInt,
+        k: i64,
+    }
+
+    impl Dyadic {
+        fn of(x: f64) -> Self {
+            let bits = x.to_bits();
+            let exp = i64::try_from((bits >> 52) & 0x7ff).unwrap();
+            let frac = i64::try_from(bits & ((1 << 52) - 1)).unwrap();
+            let (m, k) = if exp == 0 {
+                (frac, -1074)
+            } else {
+                (frac | (1 << 52), exp - 1075)
+            };
+            let m = num_bigint::BigInt::from(if x < 0.0 { -m } else { m });
+            Self { m, k }
+        }
+
+        fn int(n: i64) -> Self {
+            Self { m: n.into(), k: 0 }
+        }
+
+        fn at(&self, k: i64) -> num_bigint::BigInt {
+            &self.m << usize::try_from(self.k - k).unwrap()
+        }
+
+        fn add(&self, o: &Self) -> Self {
+            let k = self.k.min(o.k);
+            Self {
+                m: self.at(k) + o.at(k),
+                k,
+            }
+        }
+
+        fn sub(&self, o: &Self) -> Self {
+            self.add(&Self {
+                m: -o.m.clone(),
+                k: o.k,
+            })
+        }
+
+        fn mul(&self, o: &Self) -> Self {
+            Self {
+                m: &self.m * &o.m,
+                k: self.k + o.k,
+            }
+        }
+
+        fn le(&self, o: &Self) -> bool {
+            let k = self.k.min(o.k);
+            self.at(k) <= o.at(k)
+        }
+
+        /// `⌊√x⌋` and `⌈√x⌉` at `2⁻²⁰⁰` resolution, `x ≥ 0`.
+        fn sqrt_bracket(&self) -> (Self, Self) {
+            let k = (self.k - 400) & !1;
+            let s = self.at(k).sqrt();
+            let lo = Self {
+                m: s.clone(),
+                k: k / 2,
+            };
+            (lo, Self { m: s + 1, k: k / 2 })
+        }
+    }
+
+    fn dyadic_vec(v: [f64; 3]) -> [Dyadic; 3] {
+        v.map(Dyadic::of)
+    }
+
+    fn dyadic_dot(a: &[Dyadic; 3], b: &[Dyadic; 3]) -> Dyadic {
+        a[0].mul(&b[0]).add(&a[1].mul(&b[1])).add(&a[2].mul(&b[2]))
+    }
+
+    fn dyadic_cross(a: &[Dyadic; 3], b: &[Dyadic; 3]) -> [Dyadic; 3] {
+        [
+            a[1].mul(&b[2]).sub(&a[2].mul(&b[1])),
+            a[2].mul(&b[0]).sub(&a[0].mul(&b[2])),
+            a[0].mul(&b[1]).sub(&a[1].mul(&b[0])),
+        ]
+    }
+
+    /// **The running bounds hold against the exact factored form.** On
+    /// the STORED inputs, in exact dyadic arithmetic, the factored
+    /// extremes are `(P + ρ² + e_n² − r² ∓ 2ρ√P)/2r` with
+    /// `P = e_u² + e_v²`, every term exact but `√P`, which is bracketed
+    /// to `2⁻²⁰⁰`. Each `f64` extreme must lie within its bound of that,
+    /// and each phase component within the phase bound. The poses mix
+    /// tilted (normalized, hence inexact) frames, off-plane centres,
+    /// crossings, misses and a near tangency, so the chains really
+    /// round: a bound charged at a thousandth of `u` misses on them.
+    /// Each bound is also held under sixteen unit roundoffs of the
+    /// chain's length scale `L = |e| + ρ + r` on each factor of
+    /// `(D − r)(D + r)/2r`, so an inflated bound fails too.
+    #[test]
+    fn the_running_bounds_hold_against_the_exact_factored_form() {
+        let u = geom_core::UNIT_ROUNDOFF;
+        let tilted = Vec3::new(1.0, 2.0, 2.0).normalize();
+        let tilted_u = tilted.cross(Vec3::new(1.0, 0.0, 0.0)).normalize();
+        let skew = Vec3::new(-0.3, 0.7, 0.2).normalize();
+        let skew_u = skew.cross(Vec3::new(0.1, 0.2, 0.9)).normalize();
+        let flat = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
+        let delta = 2f64.powi(-20);
+        let poses = [
+            // (centre, frame, ρ, sphere centre, r)
+            ([0.0, 0.0, 0.0], flat, 1.0, [1.75 - delta, 0.0, 0.0], 0.75),
+            (
+                [0.3, -0.2, 0.1],
+                (tilted, tilted_u),
+                1.3,
+                [1.1, 0.4, -0.7],
+                0.9,
+            ),
+            (
+                [5.0, 5.0, 5.0],
+                (tilted, tilted_u),
+                0.2,
+                [5.1, 4.9, 5.05],
+                0.15,
+            ),
+            (
+                [0.0, 0.0, 0.0],
+                (tilted, tilted_u),
+                100.0,
+                [60.0, -70.0, 10.0],
+                3.0,
+            ),
+            ([1.0, 2.0, 3.0], flat, 2.0, [1.0, 2.0, 3.5], 2.0),
+            ([0.7, 0.1, -0.4], (skew, skew_u), 0.9, [1.3, -0.2, 0.3], 0.6),
+            ([-2.0, 3.0, 1.0], (skew, skew_u), 3.3, [0.4, 1.1, -0.9], 1.7),
+        ];
+        for (k, (c, (n, ur), rho, sc, r)) in poses.into_iter().enumerate() {
+            let h = circle_sphere_harmonic(
+                &geom::Circle::new(
+                    geom::Frame::new(Point3::from_array(c), n, ur),
+                    geom_core::Size::fixture(rho),
+                ),
+                Point3::from_array(sc),
+                r,
+            );
+            let e: [Dyadic; 3] = core::array::from_fn(|i| Dyadic::of(c[i]).sub(&Dyadic::of(sc[i])));
+            let (dn, du) = (dyadic_vec([n.x, n.y, n.z]), dyadic_vec([ur.x, ur.y, ur.z]));
+            let (eu, ev, en) = (
+                dyadic_dot(&e, &du),
+                dyadic_dot(&e, &dyadic_cross(&dn, &du)),
+                dyadic_dot(&e, &dn),
+            );
+            let p = eu.mul(&eu).add(&ev.mul(&ev));
+            let (dr, drho) = (Dyadic::of(r), Dyadic::of(rho));
+            let q = p.add(&drho.mul(&drho)).add(&en.mul(&en)).sub(&dr.mul(&dr));
+            let (sq_lo, sq_hi) = p.sqrt_bracket();
+            let two_rho = Dyadic::int(2).mul(&drho);
+            let two_r = Dyadic::int(2).mul(&dr);
+            // `v ± err` brackets `num/2r` iff `(v − err)·2r ≤ num_lo` and
+            // `num_hi ≤ (v + err)·2r`.
+            let brackets = |v: f64, err: f64, num_lo: Dyadic, num_hi: Dyadic| {
+                Dyadic::of(v - err).mul(&two_r).le(&num_lo)
+                    && num_hi.le(&Dyadic::of(v + err).mul(&two_r))
+            };
+            assert!(
+                brackets(
+                    h.lo.value,
+                    h.lo.error,
+                    q.sub(&two_rho.mul(&sq_hi)),
+                    q.sub(&two_rho.mul(&sq_lo))
+                ),
+                "pose {k}: lo {} ± {} misses the exact factored form",
+                h.lo.value,
+                h.lo.error
+            );
+            assert!(
+                brackets(
+                    h.hi.value,
+                    h.hi.error,
+                    q.add(&two_rho.mul(&sq_lo)),
+                    q.add(&two_rho.mul(&sq_hi))
+                ),
+                "pose {k}: hi {} ± {} misses the exact factored form",
+                h.hi.value,
+                h.hi.error
+            );
+            for (v, exact) in [(h.e_u, &eu), (h.e_v, &ev)] {
+                let (lo, hi) = (Dyadic::of(v - h.phase_error), Dyadic::of(v + h.phase_error));
+                assert!(
+                    lo.le(exact) && exact.le(&hi),
+                    "pose {k}: phase component {v} ± {} misses the exact projection",
+                    h.phase_error
+                );
+            }
+            let l = (Point3::from_array(c) - Point3::from_array(sc)).norm() + rho + r;
+            for (name, v, err) in [
+                ("lo", h.lo.value, h.lo.error),
+                ("hi", h.hi.value, h.hi.error),
+            ] {
+                let d = (v * 2.0 * r + r * r).sqrt();
+                let ceiling =
+                    16.0 * u * l * (d + r + (d - r).abs()) / (2.0 * r) + 4.0 * u * v.abs();
+                assert!(
+                    err <= ceiling,
+                    "pose {k}: {name}'s bound {err} exceeds its ceiling {ceiling}"
+                );
+            }
+        }
+    }
+
     /// **A conic's residual extremes are its computed form's, each within
     /// the form's rounding.** A circle of radius 2 about `(3, 1, 7)` against
     /// the plane `z = 0`, tilted so its height swings: the extremes read
@@ -2117,6 +2336,38 @@ mod tests {
                 "the residual {f} at {t} past [{lo}, {hi}]"
             );
         }
+    }
+
+    /// **The phase's bound is its two components' bounds summed.** On a
+    /// tilted frame both `e_u` and `e_v` round, by different amounts: the
+    /// phase vector's error is held by the sum of the two, which the
+    /// larger alone falls short of.
+    #[test]
+    fn the_phase_bound_sums_its_two_components() {
+        use geom_core::running::{cross, dot, exact_vec};
+        let frame = geom::Frame::new(
+            Point3::new(0.3, -0.2, 0.1),
+            Vec3::new(0.3, -0.7, 1.1),
+            Vec3::new(1.0, 0.4, 0.0),
+        );
+        let circle = geom::Circle::new(frame, geom_core::Size::fixture(1.3));
+        let sc = Point3::new(1.1, 0.4, -0.7);
+        let h = circle_sphere_harmonic(&circle, sc, 0.9);
+        let f = circle.frame();
+        let c = exact_vec(f.origin() - Point3::origin());
+        let o = exact_vec(sc - Point3::origin());
+        let e = [c[0] - o[0], c[1] - o[1], c[2] - o[2]];
+        let (n, u) = (exact_vec(f.axis()), exact_vec(f.u_ref()));
+        let (e_u, e_v) = (dot(e, u), dot(e, cross(n, u)));
+        assert!(
+            e_u.error > 0.0 && e_v.error > 0.0,
+            "both components round: {e_u:?}, {e_v:?}"
+        );
+        assert_eq!(
+            h.phase_error,
+            e_u.error + e_v.error,
+            "the phase's bound is the two components' summed"
+        );
     }
 
     /// **A circle's residual extremes against a sphere are its extremes'

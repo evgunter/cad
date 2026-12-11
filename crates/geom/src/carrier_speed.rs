@@ -79,14 +79,33 @@ pub fn speed_floor<T: SpanLocate>(carrier: &crate::Curve3<T>) -> Option<InfSpeed
 /// where it is negative. Returned as its middle `m = t0 − h/2` (one period
 /// off, which no carrier's speed tells apart) and its **reach**, the
 /// parameter distance from `m` that every point of it lies within: half
-/// its width `|h|`.
+/// its width `|h|`, plus [`DEFECT_ROUNDING`] of `1 + |m|`.
 fn turn_defect<T: Real>(t0: T, extent: Extent<T>) -> (T, T) {
     let half = T::from_f64(0.5);
     let gap = T::tau() - extent.get();
     let m = t0 - gap * half;
-    let reach = gap.abs() * half;
+    let reach = gap.abs() * half + (T::one() + m.abs()) * T::from_f64(DEFECT_ROUNDING);
     (m, reach)
 }
+
+/// **The allowance a turn defect's reach carries for rounding**, in units
+/// of `1 + |m|`, `m` the defect's middle. At `f64`, `m` is a rounded value
+/// and lies a few units in the last place of `1 + |m|` off the true
+/// middle, and a rate read at `m` carries a few units of its own; a rate
+/// whose slope is at most `k` per radian moves by at most `k` times the
+/// first, and `k ≥` the rate itself covers the second once `1 + |m| ≥ 1`
+/// is folded in. `2⁻⁴⁶` is 64 to 128 units of `1 + |m|`'s last place; the
+/// review of PR 5724 measured the rounding it absorbs at no more than a
+/// sixteenth of it over 358k cases.
+///
+/// It is applied at **every scalar**, though an `Interval` reader needs
+/// none (its `m` and its rates are enclosures already): these functions
+/// are generic over the scalar and have no way to tell a certified one
+/// from round-to-nearest, and the allowance only widens. At `Interval` it
+/// widens a bound by `2⁻⁴⁶·(1 + |m|)` of the speed's slope — beneath any
+/// band a turn is read in, and the same widening as at `f64`, so the two
+/// lanes decide a window at the same place.
+const DEFECT_ROUNDING: f64 = 1.0 / (1u64 << 46) as f64;
 
 /// **Bounds on `|C′|` over the window of parameters within `reach` of
 /// `m`**: the one home of the window bound, which [`turn_defect_speed_hi`]
@@ -102,6 +121,8 @@ fn turn_defect<T: Real>(t0: T, extent: Extent<T>) -> (T, T) {
 /// whole period's (its minor radius). On a line or a spline, the whole
 /// carrier's ([`speed_range`]).
 ///
+/// `reach` is the caller's, rounding included: a reader whose `m` is
+/// itself rounded widens it, as [`turn_defect`] does.
 pub fn window_speed<T: SpanLocate>(
     carrier: &crate::Curve3<T>,
     m: T,
@@ -126,8 +147,9 @@ pub fn window_speed<T: SpanLocate>(
 }
 
 /// **Bounds on `|C′|` over every parameter between `a` and `b`**, in
-/// either order: [`window_speed`] about their middle, over half their
-/// gap.
+/// either order: [`window_speed`] about their middle, over half their gap
+/// with [`DEFECT_ROUNDING`]'s allowance for the middle's rounding, as
+/// [`turn_defect`] widens its own.
 pub fn speed_between<T: SpanLocate>(
     carrier: &crate::Curve3<T>,
     a: T,
@@ -135,7 +157,7 @@ pub fn speed_between<T: SpanLocate>(
 ) -> (InfSpeed<T>, SupSpeed<T>) {
     let half = T::from_f64(0.5);
     let m = (a + b) * half;
-    let reach = (b - a).abs() * half;
+    let reach = (b - a).abs() * half + (T::one() + m.abs()) * T::from_f64(DEFECT_ROUNDING);
     window_speed(carrier, m, reach)
 }
 
