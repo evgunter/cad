@@ -15,6 +15,7 @@ use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::AtRestBody;
 
+use crate::common::departure_floor::each_solid_refuses_departure;
 use crate::common::differential::{VOLUME_CLAIM, Verdict, every_op_both_orders, judged};
 
 fn tol() -> Tol {
@@ -311,60 +312,32 @@ fn review_curved() {
     });
 }
 
-/// **The small disc bending away, its unions at `θ = 1e-3`, runs past
-/// the depth floor at the gate's budgets.** The gate's ask (`clearance::embedded` at
-/// depth 40 and 65,536 pairs) over each solid of A ∪ B and B ∪ A of
+/// **The small disc bending away, its unions at `θ = 1e-3`, are refused
+/// at the departure arm at the shared section edge past the depth
+/// floor.** The gate's ask over each solid of A ∪ B and B ∪ A of
 /// [`review_curved`]'s `r = 0.05`, `c = −0.05` pose at `θ = 1e-3`, both
 /// boss lengths: the disc's wall cell and the boss's bottom face's part
-/// beside it, `6.5e-7` apart at the depth floor, part along the wall's
-/// normal at their nearest points, `6.4e-3` rad off its normal at the
-/// cell's centre, which none of the five fixed directions is: read
-/// along those alone, the walk runs out of depth there
-/// (`work/embedwalk/the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner.md`).
-/// The pair parts along a searched direction, and each solid
-/// refuses at the departure arm at a shared edge, pinned as it stands.
-/// Red if any refuses `Budget`, or reads anything but that refusal.
+/// beside it, `6.5e-7` apart at the depth floor, part along a direction
+/// `6.4e-3` rad off the wall's normal at the cell's centre, which none of
+/// the five fixed directions is
+/// (`work/embedwalk/the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner.md`);
+/// the search finds it, and each solid then refuses at the departure arm
+/// ([`each_solid_refuses_departure`]). At 1e-6 the pose is in band and
+/// its unions refuse to build (`LineWedges` `Overlap`), so the row asks
+/// nothing there.
 #[test]
-fn review_curved_unions_beside_the_vertex_run_past_the_depth_floor_at_the_gates_budgets() {
-    let band = geom_core::Band::linear(tol()).unwrap();
-    let budgets = topo::clearance::Budgets {
-        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
-        max_cell_pairs: 65_536,
-    };
+fn review_curved_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor() {
+    if test_utils::kernel_limit::at_row(tol().eps(), &[1e-6]) {
+        return;
+    }
     for lb in [0.04, 0.4] {
         let (a, b) = curved_pose(0.05, -0.05, lb, 1e-3);
         for (op, x, y) in [("A ∪ B", &a, &b), ("B ∪ A", &b, &a)] {
-            let what = format!("lb={lb}: {op}");
-            let built = topo::union(x, y, tol()).unwrap_or_else(|e| panic!("{what} builds: {e:?}"));
-            let at = &built
-                .body()
-                .unwrap_or_else(|| panic!("{what} is not empty"))
-                .body;
-            assert!(
-                at.records().is_empty(),
-                "{what} holds no record, so the gate asks it"
+            each_solid_refuses_departure(
+                &format!("lb={lb}: {op}"),
+                topo::union(x, y, tol()),
+                tol(),
             );
-            for (solid, _) in at.solids() {
-                let faces = at.faces_of_solid(solid).unwrap();
-                let verdict =
-                    topo::clearance::embedded(&at.geometric(), faces, band, budgets).verdict;
-                println!("[verdict-read] {what}: {verdict:?}");
-                assert!(
-                    matches!(
-                        verdict,
-                        topo::clearance::Embedding::Refused(
-                            topo::clearance::EngineRefusal::Uncertified {
-                                shared: topo::clearance::SharedCell::Edge(_),
-                                arm: topo::clearance::CertificateArm::Departure,
-                                ..
-                            }
-                        )
-                    ),
-                    "{what}: the union's solid {solid:?} runs past the depth floor and refuses at \
-                 the departure arm at a shared edge; it now reads {verdict:?}, so re-pin it \
-                 (embedded, if that is what it reads)"
-                );
-            }
         }
     }
 }

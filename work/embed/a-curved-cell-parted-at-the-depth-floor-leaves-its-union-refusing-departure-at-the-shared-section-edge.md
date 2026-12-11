@@ -36,9 +36,9 @@ edge in each is the cylinder's section by the partner's plane, the
 boss's bottom (`z = −0.3`) on `review_curved` and the brick's top on
 the strut. Each solid is one ask, and each refusal is the body's only
 one. The pins are
-`review_arm_vs_reach_probes::review_curved_unions_beside_the_vertex_run_past_the_depth_floor_at_the_gates_budgets`
+`review_arm_vs_reach_probes::review_curved_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor`
 and
-`a_split_through_a_wrap_edges_vertex::the_strut_unions_beside_the_vertex_run_past_the_depth_floor_at_the_gates_budgets`,
+`a_split_through_a_wrap_edges_vertex::the_strut_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor`,
 which assert this refusal and say to re-pin when it moves.
 
 Not traced: which cell pair at the section edge the departure arm
