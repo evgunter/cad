@@ -431,7 +431,7 @@ const AXIAL_PAST: [(f64, u8, f64, f64); 8] = [
     (0.95, 4, 1e-6, 0.3),
 ];
 
-/// The two [`AXIAL`] poses whose ends join at ε = 1e-12, so the cut is
+/// The three [`AXIAL`] poses whose ends join at ε = 1e-12, so the cut is
 /// made and its result is read instead: the result's face escalates
 /// `props_chart_junction_open` at margin exactly 0 (a junction the band
 /// can call neither closed nor open). Cause: a frame squared at `f64`
@@ -440,26 +440,31 @@ const AXIAL_PAST: [(f64, u8, f64, f64); 8] = [
 /// Mutant F1F (squaring at `f64` stores the stated vectors raw) refuses
 /// them at their ends as the other [`AXIAL`] poses do, and turns this
 /// pin red; mutants A and F1X do not.
-const JUNCTION_OPEN: [(f64, u8, f64, f64); 2] = [(0.7, 3, 3e-4, 0.3), (0.95, 3, 3e-4, 0.5)];
+const JUNCTION_OPEN: [(f64, u8, f64, f64); 3] = [
+    (0.7, 7, 1e-4, 0.5),
+    (0.7, 3, 3e-4, 0.3),
+    (0.95, 3, 3e-4, 0.5),
+];
 
 /// The [`AXIAL`] poses whose cut is made at ε = 1e-12 and whose section
 /// pcurve then escalates `pcurve_map_residual`, each margin in its own
-/// range: `(0.7, 2, 3e-5, 0.3)` in `(3.5e-12, 3.8e-12]` (measured
-/// 3.638e-12), `(0.95, 2, 1e-4, 0.5)` in `(1.7e-12, 1.9e-12]` (measured
-/// 1.819e-12). Cause, as [`JUNCTION_OPEN`]'s: a frame squared at `f64`
-/// from stated directions (fork 274); mutant F1F turns the first pin red,
-/// and A and F1X do not. The first shows with the section ellipse's
-/// quarter turn on the merge base's bits (`quarter_turned_where`). The
-/// second joined it with PR 7543's plane door posing its roots from the
-/// belly (`geom::Height::roots_from`): its section's bits moved, and the
-/// pose refuses at the pcurve's map residual where it refused at its end
-/// as a kernel limitation, a refusal at another rung.
+/// range: `(0.7, 2, 3e-5, 0.3)` and `(0.95, 1, 3e-5, 0.3)` each in
+/// `(3.5e-12, 3.8e-12]` (measured 3.638e-12). Which [`AXIAL`] poses
+/// reach this rung, [`JUNCTION_OPEN`]'s or their ends' moves with the
+/// last bits of the section's frame (the seam squared as `a × (u × a)`
+/// moved `(0.95, 1, 3e-5, 0.3)` here, `(0.7, 7, 1e-4, 0.5)` to
+/// [`JUNCTION_OPEN`] and `(0.95, 2, 1e-4, 0.5)` back to its ends): each
+/// a refusal, at another rung. Cause, as [`JUNCTION_OPEN`]'s: a frame
+/// squared at `f64` from stated directions (fork 274); mutant F1F turns
+/// the first pin red, and A and F1X do not. The first shows with the
+/// section ellipse's quarter turn on the merge base's bits
+/// (`quarter_turned_where`).
 /// A pose of [`AXIAL`] beside the margin range its escalation is pinned in.
 type PinnedMargin = ((f64, u8, f64, f64), (f64, f64));
 
 const MAP_RESIDUAL: [PinnedMargin; 2] = [
     ((0.7, 2, 3e-5, 0.3), (3.5e-12, 3.8e-12)),
-    ((0.95, 2, 1e-4, 0.5), (1.7e-12, 1.9e-12)),
+    ((0.95, 1, 3e-5, 0.3), (3.5e-12, 3.8e-12)),
 ];
 
 /// The cause an in-band end pin on an unresolved carrier states, then
