@@ -1023,7 +1023,7 @@ pub(super) fn plane_conic<T: ScalarLanes>(
     };
     let graze = |at: T| Graze {
         at,
-        // bare-rounding: door — a running door that forms no charge of its own.
+        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
         form: Rounded::exact(depth),
         bend: r,
         speed: conic.speed_at(at),
@@ -1387,7 +1387,7 @@ impl<T: Decide> LineQuadric<T> {
     {
         let graze = |at, value, bend, radius| Graze {
             at,
-            // bare-rounding: door — a running door that forms no charge of its own.
+            // bare-rounding: re-pose — a door read in a computation owed a re-posing.
             form: Rounded::exact(value),
             bend,
             speed: span.speeds().1.get(),
@@ -1898,7 +1898,7 @@ fn line_cone<T: ScalarLanes>(
         } => {
             let graze = Graze {
                 at,
-                // bare-rounding: door — a running door that forms no charge of its own.
+                // bare-rounding: re-pose — a door read in a computation owed a re-posing.
                 form: Rounded::exact(value),
                 bend,
                 speed: line.dir.get().norm(),

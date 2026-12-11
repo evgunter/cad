@@ -54,10 +54,8 @@
 #
 # on its line or on the comment lines above it in the same statement
 # (`measure_door_census.py`'s `marker_line` walk), so one marker heads a
-# statement however many sites it holds. A `door` site's bound leaving
-# the home bare is scheduled by
-# `work/oneround/a-rounding-bound-leaves-its-home-as-a-bare-scalar.md`;
-# every `re-pose` and `pose` site by
+# statement however many sites it holds. Every `re-pose` and `pose`
+# site is scheduled by
 # `work/oneround/site-rounding-charges-owed-a-re-posing.md`, which lists
 # its file; a `far-centre` site by the far-centre conic row. The classes:
 #
@@ -71,16 +69,16 @@
 #               `work/oneround/a-conics-point-is-evaluated-from-its-far-centre-not-its-vertex.md`;
 #   exact-arith an error-free transformation (a compensated sum or
 #               product), which reads the unit roundoff to compute
-#               exactly, not to charge;
-#   door        a call of one of `running`'s doors that forms no charge
-#               of its own: an exact input (`Rounded::exact`), or a bound
-#               carried or read whole by the home (`summed_bound`,
-#               `Tracked::net_drift`), where a hand formula stood.
+#               exactly, not to charge.
+#
+# A use of one of `running`'s doors is a site like any other, and no
+# class is a door's own: it carries the class of what its statement
+# computes.
 #
 # WHAT REDS:
 #
 #   UNMARKED  a production site with no marker over it;
-#   CLASS     a marker whose class is not one of the five, or that gives
+#   CLASS     a marker whose class is not one of the four, or that gives
 #             no reason after its class;
 #   ORPHAN    a marker in a production file with no site under it (the
 #             site went: the marker goes with it);
@@ -125,7 +123,7 @@ live_path, production = sys.argv[1], sys.argv[2:]
 RUNNING, LIB = "crates/geom-core/src/running.rs", "crates/geom-core/src/lib.rs"
 FIXED = re.compile(r"\bf64::EPSILON\b|\bcarrier_resolution::resolution\s*\(")
 USE = re.compile(r"\buse\s+([^;]*);")
-CLASSES = ("re-pose", "pose", "far-centre", "exact-arith", "door")
+CLASSES = ("re-pose", "pose", "far-centre", "exact-arith")
 MARKER = "// bare-rounding:"
 MARKED = re.compile(r"//\s*bare-rounding:\s*(\S+)\s+—\s*\S")
 
@@ -481,7 +479,7 @@ PY
   fi
   if grep -q '^CLASS ' <<<"$report"; then
     grep '^CLASS ' <<<"$report"
-    gate_error "a bare-rounding marker (above) must read '// bare-rounding: <class> — <reason>', its class one of: re-pose, pose, far-centre, exact-arith, door"
+    gate_error "a bare-rounding marker (above) must read '// bare-rounding: <class> — <reason>', its class one of: re-pose, pose, far-centre, exact-arith"
     failed=1
   fi
   if grep -q '^ORPHAN ' <<<"$report"; then

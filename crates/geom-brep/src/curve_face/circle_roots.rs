@@ -184,7 +184,7 @@ impl<T: Decide> FirstHarmonic<T> {
     /// larger of the extremes' error bounds, a bound on the residual's
     /// error at every `θ`.
     pub fn noise(&self) -> T {
-        // bare-rounding: door — a running door that forms no charge of its own.
+        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
         geom_core::running::widest_bound([self.lo, self.hi])
     }
 }
@@ -224,7 +224,7 @@ pub fn harmonic_roots_as<T: Decide>(
     // roots.
     let swing = hi_value - lo_value;
     let slope = ((T::zero() - lo_value) * hi_value).max(T::zero()).sqrt();
-    // bare-rounding: door — a running door that forms no charge of its own.
+    // bare-rounding: re-pose — a door read in a computation owed a re-posing.
     let at_root =
         geom_core::running::weighted_bound([(hi_value / swing, lo), (lo_value / swing, hi)]);
     let phase = phase_noise / (cos_part.powi(2) + sin_part.powi(2)).sqrt();

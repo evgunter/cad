@@ -238,7 +238,7 @@ impl<T: Decide<Value = T>> Patch<T> {
         if !tracks::<T>() || mutant("spline-trim-charge-dropped") {
             return Floor::Uncharged(Margin::of(gap));
         }
-        // bare-rounding: door — a running door that forms no charge of its own.
+        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
         let Some(cut) = Tracked::net_drift(self.net.iter().copied(), SPLINE_TRIM_WEIGHT) else {
             return poison;
         };
@@ -297,7 +297,7 @@ impl<T: Decide<Value = T>> Patch<T> {
         let mut right = self.clone();
         // The split point is a place: the step to the scalar is this
         // evaluator's own.
-        // bare-rounding: door — a running door that forms no charge of its own.
+        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
         let st = Tracked::placed(T::from_computed(s.value), s);
         for k in 0..=m {
             let mut row: Vec<Control<T, 4>> = (0..=n)
@@ -343,7 +343,7 @@ impl<T: Decide<Value = T>> Patch<T> {
 
     /// The four quarters, `((u-lo v-lo, u-lo v-hi), (u-hi v-lo, u-hi v-hi))`.
     pub(crate) fn quartered(&self) -> ((Self, Self), (Self, Self)) {
-        // bare-rounding: door — a running door that forms no charge of its own.
+        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
         let half = Rounded::exact(0.5);
         let (a, b) = self.split(true, half);
         (a.split(false, half), b.split(false, half))
@@ -478,7 +478,7 @@ fn refined_by_plans<T: Decide<Value = T>, const N: usize>(
     let unit = geom_core::spline::Weights::new(vec![T::one(); row.len()]).ok()?;
     let plans = geom_core::spline::plan_inputs::refine_plan(knots, &unit, add).ok()?;
     let mut values: Vec<T> = knots.values().to_vec();
-    // bare-rounding: door — a running door that forms no charge of its own.
+    // bare-rounding: re-pose — a door read in a computation owed a re-posing.
     let poison: Control<T, N> = [Tracked::exact(T::from_f64(f64::NAN)); N];
     let mut row = row;
     for plan in &plans {
@@ -530,9 +530,9 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
     );
     // Moved and out to homogeneous form.
     let homogeneous = |k: usize| -> Control<T, 4> {
-        // bare-rounding: door — a running door that forms no charge of its own.
+        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
         let (p, w) = (control[k], Tracked::exact(weights[k]));
-        // bare-rounding: door — a running door that forms no charge of its own.
+        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
         let at = |x: T, c: T| (Tracked::exact(x) - Tracked::exact(c)) * w;
         [at(p.x, centre.x), at(p.y, centre.y), at(p.z, centre.z), w]
     };
@@ -701,7 +701,7 @@ impl Piece {
             // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             points.push(dehomogenized(*control, SPLINE_TRIM_WEIGHT)?);
         }
-        // bare-rounding: door — a running door that forms no charge of its own.
+        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
         let [du, dv, _] = box_drift(points);
         if !(du.is_finite() && dv.is_finite()) {
             return None;
@@ -736,7 +736,7 @@ impl Piece {
             lo.push(row[0]);
             hi.push(row[n - level]);
             for i in 0..n - level {
-                // bare-rounding: door — a running door that forms no charge of its own.
+                // bare-rounding: re-pose — a door read in a computation owed a re-posing.
                 let half = Rounded::exact(0.5);
                 row[i] = core::array::from_fn(|c| row[i][c].step(row[i + 1][c], half));
             }
@@ -753,7 +753,7 @@ impl Piece {
     /// The piece moved by `(du, dv)`: `h_c + d_c·w`.
     pub(crate) fn shifted(&self, du: f64, dv: f64) -> Self {
         let step = |x: Rounded<f64>, d: f64, w: Rounded<f64>| {
-            // bare-rounding: door — a running door that forms no charge of its own.
+            // bare-rounding: re-pose — a door read in a computation owed a re-posing.
             let r = x + Rounded::exact(d) * w;
             if mutant("spline-trim-shift-untracked") {
                 // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
@@ -1323,7 +1323,7 @@ pub(crate) fn image_pieces<T: Decide>(
                 r
             }
         });
-        // bare-rounding: door — a running door that forms no charge of its own.
+        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
         [x, y, Rounded::exact(1.0)]
     };
     match pcurve {
@@ -1346,9 +1346,9 @@ pub(crate) fn image_pieces<T: Decide>(
                         let x = Tracked::exact(x).at_middle();
                         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                         let q = Rounded::exact(h[c].value).div_exact(h[2].value);
-                        // bare-rounding: door — a running door that forms no charge of its own.
+                        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
                         let off = Rounded::exact((x - q).magnitude());
-                        // bare-rounding: door — a running door that forms no charge of its own.
+                        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
                         let w = Rounded::exact(h[2].value.abs());
                         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                         h[c] = h[c].with_charge((off * w).magnitude());
@@ -1405,9 +1405,9 @@ pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
         .iter()
         .zip(image.weights())
         .map(|(c, &w)| {
-            // bare-rounding: door — a running door that forms no charge of its own.
+            // bare-rounding: re-pose — a door read in a computation owed a re-posing.
             let w = Tracked::exact(w);
-            // bare-rounding: door — a running door that forms no charge of its own.
+            // bare-rounding: re-pose — a door read in a computation owed a re-posing.
             [Tracked::exact(c.x) * w, Tracked::exact(c.y) * w, w]
         })
         .collect();

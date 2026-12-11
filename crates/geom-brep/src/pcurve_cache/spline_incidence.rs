@@ -365,7 +365,7 @@ impl<T: SpanLocate> Carry<T> for T {
 
 impl<T: SpanLocate> Carry<T> for Tracked<T> {
     fn exact(value: T) -> Self {
-        // bare-rounding: door — a running door that forms no charge of its own.
+        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
         Tracked::exact(value)
     }
 
@@ -375,7 +375,7 @@ impl<T: SpanLocate> Carry<T> for Tracked<T> {
     }
 
     fn placed(value: T, rounding: Rounded<f64>) -> Self {
-        // bare-rounding: door — a running door that forms no charge of its own.
+        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
         Tracked::placed(value, rounding)
     }
 
@@ -385,7 +385,7 @@ impl<T: SpanLocate> Carry<T> for Tracked<T> {
     }
 
     fn value(self) -> T {
-        // bare-rounding: door — a running door that forms no charge of its own.
+        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
         Tracked::value(self)
     }
 }
@@ -741,7 +741,7 @@ fn cut_rounding<T: SpanLocate>(cell: &Cell<T>) -> f64 {
     if super::mutants::spline_cut_uncharged() {
         return 0.0;
     }
-    // bare-rounding: door — a running door that forms no charge of its own.
+    // bare-rounding: re-pose — a door read in a computation owed a re-posing.
     Tracked::net_drift(cell.net.iter().copied(), WEIGHT).unwrap_or(f64::INFINITY)
 }
 
