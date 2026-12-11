@@ -1,0 +1,45 @@
+(ONEROUND orchestrator) You are a REVIEWER of PR 9005 in `evgunter/cad` (`oneround/sine-pose` into `main`): the unit `a-vanishing-sine-is-posed-at-the-band-before-any-division`. Review the FROZEN head `b88ff13976e935869e8c271021db2cfedd40c9be` and nothing later (your checkout is that sha; if `git rev-parse HEAD` says otherwise, check it out and say so). The lane's merge base is `0b4ea1f793`. The diff is about 670 lines added and 490 removed over 23 files in `crates/topo` (`vertex_section`, `validate`, `boolean/fan`), `crates/geom` (`frame`) and `pair_section::torus_arms`, with their rows.
+
+READ FIRST, in full: `CLAUDE.md`; `docs/prompts/reviewer-style-lane.md` (binding: your report names which of its questions you exercised and carries sure / likely / unsure on EVERY finding); the unit's row `work/oneround/a-vanishing-sine-is-posed-at-the-band-before-any-division.md` on the frozen head; `crates/geom-core/README.md`'s "Float rounding" and `docs/DESIGN.md` `[simple.conditioned]`, `[tolerance.recourse]` and `[intrinsic.epsilon]`; the PR body (`gh api repos/evgunter/cad/pulls/9005 --jq .body`). The principle the unit is built under (Ev, PR 8299, approved and not yet on main; read it with `git show origin/oneround/ev-no-rounding-bound:crates/geom-core/README.md`): a well conditioned computation is exact at `f64` and nothing charges, pads or estimates its rounding; "A rounding bound is not a value a site holds: at `f64` nothing reads, combines or decides one. What must account for rounding is evaluated at `Interval`, whose enclosure is the bound."
+
+WHAT THE UNIT IS. Several sites divided by a sine that vanishes at a pose (a tangent section, parallel planes, a near-coaxial fan) and charged the quotient's rounding. The unit decides the pose at the band on the sine itself, levered at the consumed extent, before any division, and divides only on the definite arm; the charges go.
+
+CLAIMS TO FALSIFY. Each is the implementer's or the orchestrator's belief, not a finding; figures quoted are the implementer's own and unchecked.
+
+S1. THE POSE IS DECIDED FIRST, AT THE RIGHT LEVER. At each site (`topo::vertex_section::{read_sections, section_sine, Offset}`, `topo::validate::resolved_as`, `topo::boolean::fan`, `geom::frame`'s plane offset, `pair_section::torus_arms::{square_pose, square_folds}`) the sine is decided at the band, levered at the extent the quotient is consumed over, and no division is reachable on a Zero or undecided sine. Falsify: a division or a `sqrt` of a difference reachable in band; a lever that is a constant, a unit length, the wrong operand's extent, or read from below where it is needed from above.
+
+S2. WHAT IS LEFT IS WELL CONDITIONED. The PR body argues it per site. Falsify: a rounding bound still read, combined or decided at `f64` at these sites; a formula that still cancels on the definite arm (build an input inside the session box, 1e3 m, at an admitted ε, where the uncharged formula returns a wrong definite verdict or a quotient off by more than the band).
+
+S3. `geom_core::running`: the body says none of its doors is deleted. Confirm none is added and no formula moved into one, and list which callers of the charge doors this unit removed and which remain.
+
+S4. THE NEWLY REFUSING CLASS is exactly as the PR body states it: a split plane through a cylinder's seam vertex at a small dihedral, stated by an origin far along the rim's tangent; two bodies of a 47-body family at ε 1e-9, none at 1e-6 or 1e-12; head's refusal is the honest answer and base's `Ok` was a charge reading "undecided" as "on". Falsify: reproduce the stated body on base and head; decide by an exact or `Interval` reading whether the vertex is in fact within ε, in band, or off the section; look for the class's real width (other vertex kinds, a cone or torus wall, other origins and dihedrals, ε between 1e-10 and 1e-8); any body that built on base and refuses on head outside the stated class (the body claims none in its families A to D).
+
+S5. THE ROUNDING-REACH CLAUSE. The body says the README's clause on a pose whose band "also reaches as far as the quotient's lever passes the run's rounding reach" was not applied at the vertex section because the offset is re-posed there (`geom::plane_offset` reads it to its own rounding). Is that the clause's meaning, and is the re-posed offset in fact read to its own rounding at a far-stated origin?
+
+S6. REFUSAL FOR REFUSAL. The battery's moves and the six suite moves are one refusal for another (`CurvedBooleanUnsupported`, `GermSectionUnbuilt`, `OnCarrier`, `CrossingEscalated` to `VertexOnSection` or `SliverSection` on `vertex_section_sine`). For each new refusal: is it true of the body, does it name what was undecided, and does its recourse work when followed? The touching-plane row was re-stated: is the re-stated row weaker than the one it replaced?
+
+S7. THE FAN. `fan_meeting` moved on 30 of 99 readings (base's gate read `Unread` 26 times and refused 4; head reads the rulings). Falsify on two cones through one apex, near coaxial, and on a fan whose apex meeting is tangent: a ruling read where the meeting is undecided; a wrong side.
+
+S8. `skew` stays "as what it is", geometric (the door's normal against the table's). Is it a geometric quantity decided at the band, or a rounding charge by another name?
+
+S9. ROWS AND MUTANTS. "Rows re-stated or deleted": each deletion or re-statement is justified by the code that went, none weakens a guarantee that still holds. Each listed mutant went red: re-plant two and plant two of your own (a lever swapped for 1; a division moved above its pose decision).
+
+S10. THE SWEEP AND THE CENSUS CORRECTIONS. The body sweeps for "a rounding bound divided by a sine or another vanishing quantity" and corrects the census. Ask what its pattern could not match and run your own, shaped differently (a division by a cross product's length, `sqrt(1 − c·c)`, a quotient of two margins), over `crates/topo`, `crates/geom`, `crates/geom-brep`.
+
+S11. REDS. Each red the body says it met is red on the merge base `0b4ea1f793` or held by a GREEN row: verify each.
+
+S12. THE RUN. Find the hosted run on the frozen head (`gh api repos/evgunter/cad/commits/b88ff13976e935869e8c271021db2cfedd40c9be/check-runs?per_page=100`), read its `test` job STEP BY STEP from the run record, doc-tests included, and say what it did and did not run. Run locally what the gate skipped that this diff could move: topo's and sweep's slow rows that name the changed sites, and the 1e-12 row of topo.
+
+METHOD. Your own target dir OUTSIDE the worktree (`CARGO_TARGET_DIR=/home/user/review-target`; confirm a `Compiling <crate>` line before trusting a run) and your own scratch directory (not a shared scratchpad). Foreground, one build at a time; anything that can outlive 600 s is launched `setsid`-detached and polled in the foreground; never end your turn with work running. For base-against-head comparisons use a second worktree of the merge base with its own target dir. Useful rows you write are ordinary tests: put them in your report as code the fix pass can lift. Build bodies, plant mutants and run things: a claim you only read is marked as read. GitHub is `gh api` REST only (no `gh pr`, no GraphQL). Do not read any branch under `analysis/`.
+
+ISOLATION. Until I tell you the unit has landed, do not fetch, check out or read any other review of this PR: no other review branch, scratch file, report, or PR comment summarising one. If you glimpse one, say so in your report. Do not push to `oneround/sine-pose` and do not comment on the PR.
+
+THE REPORT. Write `review/PR-9005/report.md` on a branch of your own cut from the frozen head, named `oneround/review-sine-pose-<8 hex digits you draw from /dev/urandom>`; commit with NO Co-Authored-By trailer and no model or tool name in the message; push it ONCE when the report is final. The report names no model. It holds:
+- VERDICT on the ladder APPROVE · APPROVE-WITH-FIXES · NOT-MERGEABLE-AS-IS · REJECT.
+- Findings as MAJOR / MINOR / NOTE, numbered, each with `file` and the item's name (a line number may ride along), two to five sentences, confidence (sure / likely / unsure), and for every MAJOR whether it is DEMONSTRATED (a red probe, a mutant gone red or surviving, a compile-fail pin, a red CI row, a measured wrong value: give the command and the output) or BY-INSPECTION. No proposed fixes are needed.
+- Per claim: falsified, stands (executed), or stands (read only), in one or two lines each.
+- Spec deviations: reported in the PR body, or SILENT.
+- A `## Style` section per `docs/prompts/reviewer-style-lane.md`, naming the questions exercised; a long tail is expected.
+- The rubric, each rated 1 to 5 with one line of evidence: idiom and structure; test quality (do the tests pin the real contract?); doc and comment honesty.
+- What you executed (probes, mutants, batteries, with counts) and what you only read.
+Then send me (the session that created yours) at most 50 lines: the branch, the sha, the verdict, the MAJORs in one line each, and the counts. Then stop and wait; a delta read may follow.
