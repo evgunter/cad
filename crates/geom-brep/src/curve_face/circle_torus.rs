@@ -1836,6 +1836,80 @@ mod tests {
         }
     }
 
+    /// **A thin ring's winding carrier is a miss at its stand-off.** A
+    /// circle in a meridian plane of the torus `R = 300`, `r = 0.01`,
+    /// centred `d = 10⁻⁶` m off the core circle, its radius `r + d + s`:
+    /// its distance from the tube runs over `[s, s + 2d]`, least at
+    /// `θ = π`, so on the arc `[1, 5]` at `ε = 10⁻¹²` a stand-off of
+    /// `3·10⁻¹¹` (three escalation bands) or more is a miss. The distance read
+    /// at the point rounds at `u·R`; the torus's quartic expanded about
+    /// its centre rounds at `u·R⁴`, some `10⁻¹⁰` m of distance here.
+    #[test]
+    fn a_thin_rings_winding_carrier_is_a_miss_at_its_stand_off() {
+        let band = Band::new(1e-12, 1e-11).unwrap();
+        let (big, small, d) = (300.0, 0.01, 1e-6);
+        let torus = geom::Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            ring: geom::RingTorus::fixture(big, small, Tol::witness()),
+        };
+        for s in [3e-11, 1e-10, 1e-9] {
+            let got = roots_of(
+                Point3::new(big + d, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                small + d + s,
+                Vec3::new(1.0, 0.0, 0.0),
+                1.0,
+                5.0,
+                &torus,
+                band,
+            );
+            assert!(
+                matches!(got, Ok(Ok(CircleRoots::Miss))),
+                "stand-off {s}: {got:?}, where the carrier misses"
+            );
+        }
+    }
+
+    /// **A carrier along a thin tube is answered inside the walk's
+    /// budget.** A circle of the core's radius, `R = 100`, about the
+    /// torus's axis, `2·10⁻⁷` m above the top of the tube `r = 0.01` and
+    /// tilted `10⁻⁹` rad: its distance from the tube runs over `[10⁻⁷,
+    /// 3·10⁻⁷]`, a miss at `ε = 10⁻⁹`. Its image in the half-plane through
+    /// the axis barely moves; the point moves at `100` m/rad, and read at
+    /// that rate the fourth derivative's bound, `3·100⁴/r³`, would cut the
+    /// turn into millions of pieces.
+    #[test]
+    fn a_carrier_along_a_thin_tube_is_answered_inside_the_budget() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let (big, small) = (100.0, 0.01);
+        let torus = geom::Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            ring: geom::RingTorus::fixture(big, small, Tol::witness()),
+        };
+        let got = roots_of(
+            Point3::new(0.0, 0.0, small + 2e-7),
+            Vec3::new(1e-9, 0.0, 1.0),
+            big,
+            Vec3::new(1.0, 0.0, 0.0),
+            -1.0,
+            1.0,
+            &torus,
+            band,
+        );
+        assert!(
+            matches!(got, Ok(Ok(CircleRoots::Miss))),
+            "{got:?}, where the carrier misses"
+        );
+    }
+
     /// **The same sweep at a coarse band**: at `ε = 1e-6` the harmonics'
     /// noise passed the band from `ρ ≈ 500`, and circles of 300 m and
     /// 1 km grazing the tube by ±{1.6e-5, 1e-4, 1e-3} m refused there.

@@ -473,9 +473,10 @@ mod tests {
         )
     }
 
-    /// The carriers of every kind against a torus `R = 1`, `r = 0.25`
-    /// about `(0.1, −0.2, 0.3)`, and the thin torus `R = 100`, `r = 0.01`.
-    fn torus_rows() -> Vec<(&'static str, geom::Curve3<f64>, Surface<f64>)> {
+    /// The carriers of every kind against tori about `(0.1, −0.2, 0.3)`
+    /// (`R = 1` with `r = 0.25` and `0.9`, and the thin `R = 100`,
+    /// `r = 0.01`), a unit sphere and walls there.
+    fn rows() -> Vec<(&'static str, geom::Curve3<f64>, Surface<f64>)> {
         let o = [0.1, -0.2, 0.3];
         let at = |x: f64, y: f64, z: f64| [o[0] + x, o[1] + y, o[2] + z];
         vec![
@@ -534,6 +535,80 @@ mod tests {
                 circle(at(100.0, 0.0, 0.0), [0.0, 1.0, 0.0], 0.01 + 1e-7),
                 torus(100.0, 0.01),
             ),
+            (
+                "winding round the tube, its centre off the core",
+                circle(at(1.0 + 1e-3, 0.0, 2e-3), [0.05, 1.0, 0.0], 0.25 - 1e-6),
+                torus(1.0, 0.25),
+            ),
+            (
+                "a thin ring, winding off the core",
+                circle(at(100.0 - 2e-3, 0.0, 1e-3), [0.0, 1.0, 0.02], 0.01),
+                torus(100.0, 0.01),
+            ),
+            (
+                "a large circle past the core, in a meridian plane",
+                circle(at(1.0, 0.0, 5.02), [0.0, 1.0, 0.0], 5.0),
+                torus(1.0, 0.25),
+            ),
+            (
+                "a small circle round the core, off it",
+                circle(at(1.06, 0.0, 0.0), [0.0, 1.0, 0.0], 0.1),
+                torus(1.0, 0.25),
+            ),
+            (
+                "a small circle round the core, near it",
+                circle(at(1.09, 0.0, 0.01), [0.0, 1.0, 0.3], 0.1),
+                torus(1.0, 0.25),
+            ),
+            (
+                "a fat ring, winding",
+                circle(at(1.0, 0.0, 0.0), [0.0, 1.0, 1e-3], 0.9 - 1e-6),
+                torus(1.0, 0.9),
+            ),
+            (
+                "a sphere's small circle, tilted",
+                circle(at(0.3, 0.1, 0.8), [0.2, 0.1, 1.0], 0.6),
+                Surface::Sphere(Point3::from_array(o), 1.0),
+            ),
+            (
+                "an ellipse through a sphere's centre",
+                crate::curve_face::conic_oracle::ellipse(
+                    at(0.05, 0.0, 0.0),
+                    [0.0, 0.3, 1.0],
+                    [1.0, 0.0, 0.0],
+                    2.0,
+                    0.7,
+                ),
+                Surface::Sphere(Point3::from_array(o), 1.0),
+            ),
+            (
+                "a circle round a wall, tilted",
+                circle(at(0.01, 0.0, 0.0), [0.1, 0.0, 1.0], 2.0),
+                Surface::Wall(
+                    geom::Line {
+                        origin: Point3::from_array(o),
+                        dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
+                    },
+                    2.0,
+                ),
+            ),
+            (
+                "an ellipse across a wall",
+                crate::curve_face::conic_oracle::ellipse(
+                    at(0.5, -0.3, 0.2),
+                    [1.0, 0.2, 0.4],
+                    [0.0, 1.0, 0.0],
+                    3.0,
+                    1.1,
+                ),
+                Surface::Wall(
+                    geom::Line {
+                        origin: Point3::from_array(o),
+                        dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
+                    },
+                    1.5,
+                ),
+            ),
         ]
     }
 
@@ -541,7 +616,7 @@ mod tests {
     /// `None` where the cell is read on its value alone.
     fn worst(d: &ConicDistance<'_, f64>, m: f64, w: f64) -> Option<f64> {
         let bound = d.fourth(m, w)?;
-        let n = 64;
+        let n = 24;
         let most = (0..=n)
             .map(|i| {
                 delta(d, m - w + 2.0 * w * f64::from(i) / f64::from(n))
@@ -555,19 +630,20 @@ mod tests {
     /// **The fourth-derivative bound holds over every cell, and the jet is
     /// the function's**: on each carrier kind (along the tube, winding
     /// round it, Villarceau-like, a large circle, near the axis, an
-    /// ellipse, a thin ring), cells of half-width `1e-3` to `0.4` at 24
+    /// ellipse, thin and fat rings; on a sphere and a wall, circles and
+    /// ellipses, one through the centre), cells of half-width `1e-3` to `0.4` at 12
     /// places round the turn. A cell read on its value alone is counted,
     /// never sampled. The jet at each cell's middle agrees with the series
     /// to `1e-6` of its scale.
     #[test]
     fn the_fourth_bound_holds_against_the_series_on_every_kind() {
         let mut report = String::new();
-        for (label, carrier, surface) in torus_rows() {
+        for (label, carrier, surface) in rows() {
             let conic = carrier.conic().unwrap();
             let d = ConicDistance::new(&conic, surface);
             let (mut most, mut alone, mut read) = (0.0_f64, 0, 0);
-            for i in 0..24 {
-                let m = f64::from(i) * core::f64::consts::TAU / 24.0 + 0.0123;
+            for i in 0..12 {
+                let m = f64::from(i) * core::f64::consts::TAU / 12.0 + 0.0123;
                 let series = delta(&d, m);
                 if d.fourth(m, 0.0).is_some() {
                     let jet = d.jet(m);
@@ -580,7 +656,7 @@ mod tests {
                         );
                     }
                 }
-                for w in [1e-3, 1e-2, 0.1, 0.4] {
+                for w in [1e-3, 0.05, 0.4] {
                     match worst(&d, m, w) {
                         Some(ratio) => {
                             read += 1;

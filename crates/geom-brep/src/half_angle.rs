@@ -1003,10 +1003,6 @@ fn subdivision<T: Decide>(
                 let c = l + (r - l) * T::lit(share);
                 side(c).map(|s| (c, s))
             }) else {
-                #[cfg(test)]
-                if std::env::var("CDW_DEBUG").is_ok() {
-                    eprintln!("UNCUT l {l:?} r {r:?}");
-                }
                 return Step::Stop((None, uncut()));
             };
             Step::Halve([((l, sl), (c, sc)), ((c, sc), (r, sr))])
@@ -1030,14 +1026,6 @@ fn subdivision<T: Decide>(
         let piece = Taylor::over(jet, fourth_hi, half);
         let clear = piece.least / f_per_metre_hi;
         let clear = residual_reach.map_or(clear, |reach| clear.min(reach));
-        #[cfg(test)]
-        if std::env::var("CDW_DEBUG").is_ok() && definitely_as(rows.clear(), clear) {
-            eprintln!(
-                "CLEAR l {l:?} r {r:?} jet {:?} M4 {fourth_hi:?} least {:?}",
-                jet.map(|j| j.value),
-                piece.least
-            );
-        }
         if definitely_as(rows.clear(), clear) {
             return Step::Settled;
         }
@@ -1073,16 +1061,7 @@ fn subdivision<T: Decide>(
             let bracket = Bisected { lo, hi, speed_hi };
             match decide(rows.side(), Margin::of(residual(root)), band) {
                 Ok(Sign::Zero) => {}
-                Err(diag) => {
-                    #[cfg(test)]
-                    if std::env::var("CDW_DEBUG").is_ok() {
-                        eprintln!(
-                            "ROOTGAP l {l:?} r {r:?} root {root:?} res {:?}",
-                            residual(root)
-                        );
-                    }
-                    return Step::Stop((None, RootRefusal::Touch(diag)));
-                }
+                Err(diag) => return Step::Stop((None, RootRefusal::Touch(diag))),
                 // Definitely off beside a sign change: the residual's
                 // step between adjacent scalars is past the band.
                 Ok(Sign::Positive | Sign::Negative) => {
@@ -1109,13 +1088,6 @@ fn subdivision<T: Decide>(
                         (reach - window * w).select_le_zero(window.max(least_slope), least_slope)
                     });
                 let arc = speed_hi * reach / lever;
-                #[cfg(test)]
-                if std::env::var("CDW_DEBUG").is_ok() {
-                    eprintln!(
-                        "SLACK reach {reach:?} lever {lever:?} arc {arc:?} res {:?}",
-                        (meter.residual)(root)
-                    );
-                }
                 match decide(meter.row, Margin::of(arc), band) {
                     Ok(Sign::Zero | Sign::Negative) => {}
                     Ok(Sign::Positive) | Err(_) => {
