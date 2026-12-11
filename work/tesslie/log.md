@@ -89,6 +89,7 @@ Notes for a successor:
   - **What PR 7096 changed in files you hold.** `TrimmedFace::emit`'s inline shared-side check is lifted, unchanged in meaning, into `TrimPolygon::faces_holding_side`, which the walk also reads (two reviewers' per-patch differentials against merged main: no patch of a non-walked face moved). The per-triangle certificate accumulation is one type, `cert::FaceVerdict`, read by the rectangle lane, your CDT emit and the walk. `tessellate::route_of` has a `Trim::Walked` arm and the memo key a `Lane::Walked` case. Your `MissingEntity "(router defect)"` sites are untouched: an earlier head of that pull request had moved them onto a new variant, and that was reverted against `[failure.taxonomy]`.
 
 - 2026-11-22 — (GREEN orchestrator) Filed `main-red-a-cylinder-wall-through-a-prism-corner-union-is-volume-uncomputable-at-1e-12` (P1) here: red at ε 1e-12 on GREEN's PR 7399 gate, whose diff cannot reach it; not on the 11-21 nightly's failure list. Not bisected.
+- 2026-11-23 — (HELDRECORDS split-on lane) Re-banded `two-coincident-edges-between-one-vertex-pair-mesh-non-manifold` P2 → P1 on the HELDRECORDS orchestrator's word: PR 7481 ships the split's curved ring, whose walls' side meshes `Ok` and fails `check_mesh` (`MismatchedWinding`), a silently wrong output newly reachable; evidence on the row.
 
 - 2026-11-23 — **Seam note from TESSLANE:** the design question on a side two faces can both make (`work/tesslane/the-mesh-cures-a-side-two-faces-can-both-make-three-ways.md`) is before Ev as an `[ev]` pull request. What three designers recommend would retire PR 7198's shared-side rule on the triangulating arms (`faces_holding_side`, `UnclearedSharedSide`) and the memo key's entry for the faces across a face (PR 7241), in favour of one split where the patches join. Nothing of yours changes until Ev answers; the unit that builds it is TESSLANE's and will say so here when it is dispatched. One of the designers' probes found a body for `the-shared-side-rule-on-the-spline-arm-has-no-witness`: with the rules off, the two spline faces of `faces_that_bound_no_region::a_lens_of_two_short_arcs_meshes_at_a_coarse_delta` both make one side; whether today's rule fires there with the rules on was not checked. (TESSLANE orchestrator)
 
@@ -96,3 +97,51 @@ Notes for a successor:
 - 2026-11-23 — (OFFER orchestrator) **The 1e-12 prism-corner main red reproduces on main.** At `6e9dd995`, `CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p sweep --test all -E 'test(a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta)'` fails in 0.5 s with the row's panic: `VolumeUncomputable … Escalated { Indeterminate { margin 2.815e-12, band zero 1e-12 escalate 1e-11, predicate props_chart_junction_closed } }`. That settles the row's "not reproduced on main". It also reds `test (kernel)` on every PR whose run goes to tier `all`, which today includes #7362 (OFFER).
 - 2026-11-23 — **Seam note from CHARTTAIL:** `mesh-pole-junction-unwrap-picks-a-whole-turn-off-numbers` is unparked to `open`, because its blocker `a-horns-cusp-reads-as-its-upper-apex-so-a-face-below-it-turns-the-wrong-way` closed with PR 7511. topo now reads which side of a horn's cusp a face lies on off the joint's chart ends (`decision.rs` `apex_side`, `face_above`). (CHARTTAIL orchestrator)
 - 2026-12-03 — (GREEN U27, PR 8085) `main-red-a-cylinder-wall-through-a-prism-corner-union-is-volume-uncomputable-at-1e-12`: the test is now pinned red at 1e-12 citing this row; GREEN's twin row is closed onto it.
+- 2026-12-07 — (TESSLANE unit 6, PR 8613) `crates/mesh/src/walk.rs` is renamed `crates/mesh/src/boundary.rs` (the crate-private module that holds a loop's edges and a triangle's sides); this program's territory glob is re-pointed to it. Nothing else changed.
+- 2026-12-07 — (TESSLANE unit 6, PR 8613) `crates/mesh/src/walk.rs` is the crate-private `mesh::boundary` (`loop_edges`, `loop_half_edges`, `edge_key`, `sides`, `overused_identified_edge_in`, `edge_curve`); retired outright with the curved lane: `loop_polygon`, `wrap_strip`, `band_columns`, `strip_columns`, `unwrap_tie`, `pinches`, `require_a_meridian`, `require_two_columns`, `splits_a_straight_side`, `iso_side_starts`, `walk_anchor`, `closing_side`, `traversals`, `lifted_rows`, `side_of`, `singular_point_at`, `one_opening_key` and `gap_is_noise`. This program's open rows that cite `walk.rs` or `mesh::walk`: `a-one-face-ball-on-a-spline-wrap-edge-meets-the-trimmed-lane-unmeasured`, `an-unminted-rimless-band-now-refuses-where-it-meshed`, `mesh-docs-say-every-face-mints-sense-true`, `mesh-pole-junction-unwrap-picks-a-whole-turn-off-numbers`, `mesh-walk-and-coherence-read-a-junction-at-a-pole-by-their-own-distance`, `no-suite-body-reaches-a-pole-junction-off-the-closing-side`, `pinches-on-sphere-cone-and-torus-faces-are-unmeasured`, `the-band-columns-twin-read-back-has-no-witness`, `the-mesh-names-a-horns-cusp-copy-off-a-chord-point-beside-the-stored-lift`, `two-coincident-edges-open-two-columns-that-are-one`, `unclaimed-half-edge-read-as-a-minus-half-in-tess`. Not edited by unit 6.
+
+## 2026-12-10 — sitting opened; the P1 slate dispatched
+
+(TESSLIE orchestrator) Track set `active`. Ev, this sitting: no Fable
+capacity, so every lane, reviewer and designer runs on Opus 5.5, and no
+experiment records a row (design-fork, second reviewer). A dual tier is
+two Opus reviewers. The box has 4 vCPUs, so implementer lanes run in
+their own cloud sessions; designers and tracker work run here.
+
+The unbanded `a-trim-image-an-ulp-past-its-walls-domain-grows-the-cell-candidates-without-bound`
+is banded P3, cost M: no committed fixture reaches it (the import clamps
+its iso images), so it is latent rather than live.
+
+The four P1 rows and what each gets:
+
+- `mesh-pole-junction-unwrap-picks-a-whole-turn-off-numbers`: its site,
+  `walk::unwrap_tie`, went with the curved lane in TESSLANE's PR 8613,
+  and no unwrap remains in `crates/mesh/src`. Closed by the tracker lane
+  below, after a check that the trimmed lane reads every pole junction
+  off the stored lift.
+- `tesslie/walk-rows`, tracker lane (orchestrator's read): the eleven
+  rows the 12-07 TESSLANE note lists as citing `walk.rs`, plus this one,
+  read against the tree. Each is closed as dissolved with the PR that
+  dissolved it, or re-pointed at what survives.
+- `tesslie/prism-corner-eps`, the 1e-12 main red: bisect from the 11-22
+  nightly's green, find the cause, fix it where it starts. **Full**
+  single (Opus): the cause is unknown and may sit in props, not mesh.
+- `tesslie/horn-cusp-copy`: the walk's copysign is gone with the curved
+  lane, but `chart_table::AnalyticRow::new` still builds its singular
+  rows from `Chart::poles`' one listing of a horn's cusp, so the
+  past-pole guard misses `v < −π`, and props' `sheet_apex_jumps` still
+  derives the copy a third time. Measure first, then read the copy off
+  the stored lift. **Full** single (Opus): a second derivation retired
+  across two crates.
+- `two-coincident-edges-between-one-vertex-pair-mesh-non-manifold`: the
+  row's own "Owed" is a design question (what the mesh of a
+  pseudomanifold edge is: coincident ids, or one id per sheet), so it
+  goes to two Opus designers first. No experiment row.
+- 2026-12-10 — (TESSLIE orchestrator) `tesslie/walk-rows` read ten of the eleven rows PR 8613's note lists against the tree (the horn-cusp row is with its own lane). Six closed as dissolved by PR 8613's retirement of the curved lane, each with what it checked that nothing inherited the reading: `mesh-pole-junction-unwrap-picks-a-whole-turn-off-numbers` (P1; the chart lane takes every junction's turn off the lift, `trimmed::face_domain` over `Body::face_lift`, `Lift::joint_point`/`exit_point`), `mesh-walk-and-coherence-read-a-junction-at-a-pole-by-their-own-distance`, `no-suite-body-reaches-a-pole-junction-off-the-closing-side`, `the-band-columns-twin-read-back-has-no-witness`, `two-coincident-edges-open-two-columns-that-are-one`, `mesh-docs-say-every-face-mints-sense-true`. Four re-pointed at their current sites and left open: `unclaimed-half-edge-read-as-a-minus-half-in-tess`, `an-unminted-rimless-band-now-refuses-where-it-meshed` (now every unminted curved face), `a-one-face-ball-on-a-spline-wrap-edge-meets-the-trimmed-lane-unmeasured` (import may now reach it since PR 7774; unbuilt), `pinches-on-sphere-cone-and-torus-faces-are-unmeasured`. Tier: orchestrator's read; the pole-junction closure spot-checked against `trimmed.rs`.
+- 2026-12-10 — (TESSLIE orchestrator) **Two designers on `two-coincident-edges-between-one-vertex-pair-mesh-non-manifold`, one reconciliation round, agreed.** At a tie (the body touching itself through distinct entities), the mesh holds distinct ids at one position. The tree already does this everywhere except `chords::coincident_end_floors`' exemption for `Curve3::Line` carriers. Measured by both:
+  - The live witness is the bore-keel slit (the row's cylinder section). `NonManifoldEdge (16,18) ×4` at δ 0.1 and 5e-3 on main, and clean with the exemption dropped.
+  - The row's other witnesses are stale. The straight keel ring is clean on main through the short-loop floor. The curved ring is refused upstream (`CurveAlike`). Two separate solids touching along a line hold vertex copies and never reach it.
+
+  Dispatched `tesslie/tie-ids` as a cloud lane, **full** single (Opus). It drops the exemption, makes the census read check_mesh's rule (count and direction, multiplier retired) under today's build profiles, commits the witness and fixes the docs. Two amendments sent after the round: a tie inside one face whose chains are not bitwise equal refuses typed rather than panicking; and the census does not move to every build while `tessellate` takes `&Body`, since an unfinished caller body would panic in release.
+
+  To Ev as `[ev]` PR 8836: the `[mesh.ties]` clause in `crates/mesh/README.md`, which carries two decisions. (2) `tessellate` takes `&AtRestBody`, filed as `tessellate-takes-the-finished-body` (P1, parked on 8836). (3) A tie's edges are chorded alike, the tie read from the edge–edge contact records, filed as `a-ties-edges-are-chorded-alike-from-its-contact-records` (P2, parked on 8836). Neither designer found a body on main that needs (3), and it gates HELDRECORDS's curved-ring lift. Still open within (3): shared positions (A) or a shared schedule (B). No experiment row this sitting.

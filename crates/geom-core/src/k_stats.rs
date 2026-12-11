@@ -639,7 +639,7 @@ pub mod margin_watch {
     }
 
     /// The funnel's note of one classified margin.
-    pub(super) fn note(predicate: &'static str, margin: MarginDiag) {
+    pub(super) fn note(name: &'static str, margin: MarginDiag) {
         let Some((lo, hi)) = margin.bounds() else {
             return;
         };
@@ -650,7 +650,7 @@ pub mod margin_watch {
                 for x in [lo, hi] {
                     if inner.values.contains(&x.to_bits()) {
                         inner.hits.push(Hit {
-                            predicate,
+                            predicate: name,
                             margin: x,
                         });
                         break;

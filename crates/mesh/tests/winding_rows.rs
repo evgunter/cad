@@ -57,7 +57,7 @@ fn least_height(mesh: &mesh::Mesh, t: [u32; 3]) -> f64 {
 /// three boundary chord points whose winding is inside the rounding of
 /// their coordinates (0.64 of an allowance at the least): `tessellate`
 /// refuses the cap, a plane face, where its patch joins the mesh, so the
-/// trimmed lane's own winding census is not what catches it. No lattice
+/// chart lane's own winding census is not what catches it. No lattice
 /// node is involved and no ε is read: the cap's corners are the chord
 /// pass's own points.
 ///
@@ -138,12 +138,13 @@ fn the_whole_frustum_refuses_in_its_window_and_meshes_outside_it() {
 /// **The cut frustum does not refuse: a triangle may be thin, and small
 /// beside ε.** [`needle_frustum`] split by the tilted plane through
 /// `(0, 0.5, 0)` meshes on both sides at `δ = 10⁻⁴`, and the mesh is the
-/// body's ([`geometry`]). At the default ε the half above keeps 229
+/// body's ([`geometry`]). At the default ε the half above keeps 165
 /// certified triangles with a lattice corner whose height is at or under
-/// ε (the least `5.2·10⁻¹⁰` m, about 4·10³ rounding allowances): the small rim's
+/// ε (the least between `7·10⁻¹⁰` and `8·10⁻¹⁰` m, thousands of rounding
+/// allowances): the small rim's
 /// chords are `r·θ` long, so no clearance in lattice steps makes them
-/// taller, and the promise does not ask it to. The trimmed lane's rows
-/// graded beside that rim (`trimmed::reach_graded`) lay four of them.
+/// taller, and the promise does not ask it to. The chart lane's rows
+/// graded beside that rim (`trimmed::reach_graded`) lay some of them.
 ///
 /// **By ε.** The count is the default row's. At ε `10⁻⁶` and `10⁻¹²`
 /// the rim is another width and the row asserts the mesh and its
@@ -177,11 +178,11 @@ fn the_cut_frustum_meshes_with_thin_triangles_resolved() {
             let least = thin.iter().copied().fold(f64::INFINITY, f64::min);
             assert_eq!(
                 thin.len(),
-                229,
+                165,
                 "triangles with a lattice corner at or under ε in height"
             );
             assert!(
-                (5e-10..6e-10).contains(&least),
+                (7e-10..8e-10).contains(&least),
                 "the least of them stands {least:e} m"
             );
         }

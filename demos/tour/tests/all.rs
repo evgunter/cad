@@ -18,6 +18,8 @@ mod blend1_r1_wall6_probes;
 mod bracket;
 #[path = "budfillet_embedding.rs"]
 mod budfillet_embedding;
+#[path = "chain.rs"]
+mod chain;
 #[path = "chaintol.rs"]
 mod chaintol;
 #[path = "eps_regression.rs"]

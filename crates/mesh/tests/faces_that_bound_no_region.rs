@@ -195,7 +195,7 @@ fn spline_hemisphere() -> Surface<f64> {
 
 /// **The spline rim-only cap never reaches the triangulation**: one
 /// closed rim edge, the dome below it and the floor disc closing it.
-/// The rim winds the closed chart once, so the trimmed lane's domain
+/// The rim winds the closed chart once, so the chart lane's domain
 /// door refuses the face (`OuterOpen`, `u` deck 1) before its UV
 /// segment is a polygon. Tier 3 refuses the body for its scaffold rim.
 #[test]
@@ -427,7 +427,7 @@ fn a_lens_of_two_short_arcs_meshes_at_a_coarse_delta() {
 }
 
 /// **A face holding a ring that retraces itself refuses for its
-/// orientation**, from the trimmed lane's `None` arm. The face lies on
+/// orientation**, from the chart lane's `None` arm. The face lies on
 /// the flat NURBS patch: its outer loop is a triangle, and its ring is
 /// two edges along one arc, the far side of a lamina face. The outer
 /// loop gives the boundary sides of odd count, so the loops bound a

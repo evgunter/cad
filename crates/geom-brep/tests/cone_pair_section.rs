@@ -862,14 +862,13 @@ fn a_wall_through_the_apex_crossing_it_is_a_node() {
     }
 }
 
-/// **The coaxial and parallel poses fall out of the sweep**: a wall
-/// about the cone's own axis (radius `1`) and one parallel to it `0.3`
-/// off, each one loop round each nappe, the coaxial one a constant
-/// discriminant; and a coaxial cone from `(0, 0, 1)` of `α = 0.3`, two
-/// circles. A sweep that needs a closed form for them, or loses a nappe:
-/// red.
+/// **The coaxial and parallel poses read two loops**: a wall about the
+/// cone's own axis (radius `1`), its circles in closed form, and one
+/// parallel to it `0.3` off, swept, each one loop round each nappe; and a
+/// coaxial cone from `(0, 0, 1)` of `α = 0.3`, two circles swept. A
+/// reading that loses a nappe: red.
 #[test]
-fn the_coaxial_and_parallel_poses_fall_out_of_the_sweep() {
+fn the_coaxial_and_parallel_poses_read_two_loops() {
     let loops = Shapes {
         loops: 2,
         ..Shapes::default()
@@ -881,6 +880,144 @@ fn the_coaxial_and_parallel_poses_fall_out_of_the_sweep() {
     ] {
         let (shapes, _) = checked(&unit_cone(), &partner, region(), 0.05);
         assert_eq!(shapes, loops, "{partner:?}");
+    }
+}
+
+/// **A wall on the cone's axis is its two circles, in closed form**: the
+/// unit cone against a radius-1 cylinder about `z`, its origin stored up
+/// the axis, read both ways round. Each circle is a loop of the
+/// cylinder's radius centred on the axis at `±R·cot α = ±1`, winding
+/// about both carriers, its carrier the closed form's, so the section
+/// carries with no march. A region about the apex of radius `½`, whose
+/// reach from the apex falls short of the station `1`, admits neither
+/// (the closed form's admission, `coc_station_reach`). A value that
+/// sweeps the pose (general carriers, which carry only through a march),
+/// or mints a circle past its region's reach: red.
+#[test]
+fn a_wall_on_the_cones_axis_is_two_closed_circles_either_way_round() {
+    let cone = unit_cone();
+    let wall = cylinder(p(0.0, 0.0, 3.0), Vec3::unit_z(), 1.0);
+    let stations = |section: &PairSection<f64>| -> Vec<f64> {
+        let mut zs: Vec<f64> = section
+            .counted()
+            .expect("the coaxial circles are counted")
+            .iter()
+            .map(|c| {
+                let ClassCarrier::Closed(geom::Curve3::Circle(circle)) = &c.carrier else {
+                    panic!("a closed circle: {c:?}")
+                };
+                assert!(matches!(c.shape, ComponentShape::Loop), "{c:?}");
+                assert_eq!(c.winds, [true, true], "winds about both: {c:?}");
+                assert!((circle.radius() - 1.0).abs() < 1e-12, "{circle:?}");
+                let o = circle.frame().origin();
+                assert!(o.x.abs() < 1e-12 && o.y.abs() < 1e-12, "on the axis: {o:?}");
+                o.z
+            })
+            .collect();
+        zs.sort_by(f64::total_cmp);
+        zs
+    };
+    for (label, a, b) in [("cone, wall", &cone, &wall), ("wall, cone", &wall, &cone)] {
+        let section = built(a, b, region());
+        let zs = stations(&section);
+        assert!(
+            zs.len() == 2 && (zs[0] + 1.0).abs() < 1e-12 && (zs[1] - 1.0).abs() < 1e-12,
+            "({label}) the circles at ±1: {zs:?}"
+        );
+        let carried = section
+            .carry(None::<geom_core::NoLane>, band())
+            .expect("closed circles carry with no march");
+        assert_eq!(carried.components().len(), 2, "({label})");
+        let short = built(a, b, ExtentBall::fixture(Point3::origin(), 0.5));
+        assert!(
+            stations(&short).is_empty(),
+            "({label}) a reach short of the station admits no circle"
+        );
+    }
+}
+
+/// **A coaxial wall's circles are listed where the region reaches
+/// them**, as the sibling closed forms' loops are (plane × cylinder's): the
+/// unit cone and a radius-1 wall about its axis, read over a ball about
+/// `(0, 0, 1)` of radius ½ and over one about `(1, 0, 1)` of radius 0.3.
+/// The upper circle's ball reaches each, so it is listed whole; the
+/// lower circle's (about `(0, 0, −1)`, radius 1) is clear of both, so it
+/// is dropped. A value that admits a circle by its station alone (both
+/// listed), or drops one its region reaches: red.
+#[test]
+fn a_coaxial_walls_circles_are_listed_where_the_region_reaches_them() {
+    let cone = unit_cone();
+    let wall = cylinder(Point3::origin(), Vec3::unit_z(), 1.0);
+    for (what, ball) in [
+        (
+            "a ball inside the upper circle's",
+            ExtentBall::fixture(p(0.0, 0.0, 1.0), 0.5),
+        ),
+        (
+            "a ball straddling the upper circle",
+            ExtentBall::fixture(p(1.0, 0.0, 1.0), 0.3),
+        ),
+    ] {
+        for (a, b) in [(&cone, &wall), (&wall, &cone)] {
+            let section = built(a, b, ball);
+            let listed = section.counted().expect("counted");
+            assert_eq!(
+                listed.len(),
+                1,
+                "{what}: the upper circle alone: {listed:?}"
+            );
+            let c = &listed[0];
+            let ClassCarrier::Closed(geom::Curve3::Circle(circle)) = &c.carrier else {
+                panic!("{what}: a closed circle: {c:?}")
+            };
+            assert!(
+                matches!(c.shape, ComponentShape::Loop)
+                    && c.cut_ends.is_none()
+                    && (circle.frame().origin().z - 1.0).abs() < 1e-12,
+                "{what}: the upper circle, whole: {c:?}"
+            );
+        }
+    }
+}
+
+/// **A wall in band of the cone's axis escalates**: tilted off it, or
+/// standing off it, by three times the band's zero over the region's
+/// reach from the apex (`5`), read both ways round, on the closed form's
+/// own rows. A value that sweeps an in-band pose instead, or reads it
+/// coaxial: red.
+#[test]
+fn a_wall_in_band_of_the_cones_axis_escalates() {
+    let cone = unit_cone();
+    let zero = band().zero();
+    let theta = 3.0 * zero / 5.0;
+    let rows = [
+        (
+            "tilted",
+            cylinder(
+                Point3::origin(),
+                Vec3::new(theta.sin(), 0.0, theta.cos()),
+                1.0,
+            ),
+            "coc_axes_parallel",
+        ),
+        (
+            "offset",
+            cylinder(p(3.0 * zero, 0.0, 0.0), Vec3::unit_z(), 1.0),
+            "coc_coaxial",
+        ),
+    ];
+    for (what, wall, predicate) in &rows {
+        for (a, b) in [(&cone, wall), (wall, &cone)] {
+            let got = read(a, b, region());
+            assert!(
+                matches!(
+                    got,
+                    Err(SectionError::Escalated(ref d))
+                        if d.predicate.is_some_and(|p| p.starts_with(predicate))
+                ),
+                "{what}: escalated on {predicate}, got {got:?}"
+            );
+        }
     }
 }
 

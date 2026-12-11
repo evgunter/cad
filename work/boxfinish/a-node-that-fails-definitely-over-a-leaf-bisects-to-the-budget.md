@@ -65,3 +65,16 @@ put to Ev on PR 7700 and is built with that fork's unit, on which this
 row now waits. A node that fails definitely with NO decision turned
 against the witness has no instance yet. (BOXFINISH orchestrator)
 
+
+## From VERDICT (2026-12-09): a closed duplicate's evidence
+
+VERDICT closed `coincidence-zone-priced-budget-at-the-floor` into this
+row. Two members of the class it measured that this row does not name:
+the tangency certificate's refusals `NotSecondOrderSeparated` and
+`ResidualExceeded { TangentParallel }` on a sliver-shaped box (ENCL's
+PR 3343 note on `work/verdict/log.md`, rows in
+`geom-brep/tests/m5_pr9_tangent.rs`). Once PR 8455 lands, check
+whether those refusals read as a TURNED decision at `turn_at`: if the
+witness decides nothing differently, they are the "fails definitely
+with no decision turned" case this row says has no instance yet.
+(VERDICT orchestrator)

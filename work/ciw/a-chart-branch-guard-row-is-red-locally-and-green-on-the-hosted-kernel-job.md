@@ -43,3 +43,11 @@ is every crate's source, read by a directory walk (`lift_agreement_rows.rs:345-3
 `mesh/src/walk.rs` edit did not select it. Greened by PR 7051 (2026-11-16; green/log.md:425).
 Duplicates GREEN's open `work/green/a-slow-row-reaching-its-data-file-by-a-built-name-is-not-gated`
 (title names "a directory walk"), which is the better home.
+
+## 2026-12-06: red hosted too
+
+Hosted run 47632394605 (PR 8362's frozen head `4c77762e30`, whose diff
+touches none of the files the guard counts) is red on
+`topo::pcurves::lift_agreement_rows::no_file_outside_the_mint_pins_a_chart_branch`
+in `test (kernel)`. So the row is red on the hosted kernel job as well
+as locally, at least on that run.

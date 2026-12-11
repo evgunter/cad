@@ -1,0 +1,28 @@
+---
+id: a-datum-is-drawn-at-a-fixed-world-size
+kind: issue
+title: a datum is drawn as a 20 mm square whatever the zoom, where it should be a fixed size on screen
+status: open
+opened: 2026-12-10
+priority: P1
+cost: M
+---
+## Finding (Ev, in chat, 2026-12-10)
+
+"Datums are shown, but they're at some fixed actual size, when instead
+they should probably be a fixed size relative to the viewer."
+
+`DATUM_HALF = 0.01` metres (`crates/viewer/src/sketch.rs:2210`) is the
+half side of the square every datum is drawn as, its axes across it
+(`datum_drawing`, `sketch.rs:2219`). Beside a 1 m part a datum is a
+speck; beside a 5 mm part it swamps it.
+
+## Fix
+
+Size the square in screen space: a fixed number of points at the
+datum's origin's depth, recomputed with the camera. The pick index
+measures a cursor against the same outline (`datum_drawing`'s doc), so
+the pick has to use the screen-sized outline too, which is the
+non-trivial half: the index is built off the frame today. A plane
+datum might also be drawn as large as the bodies' extent instead;
+either way not a constant in metres.

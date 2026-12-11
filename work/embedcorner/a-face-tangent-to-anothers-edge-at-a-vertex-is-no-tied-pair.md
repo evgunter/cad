@@ -44,3 +44,31 @@ for lines only. The second: read each edge leaving `v` against each
 other face's corner at `v` whose tangent plane holds it, one order down
 (`geom_brep::enters_material_order2` is the edge-against-plane
 reading).
+
+## Evidence (2026-12-06, from EMBED's fork on PR 8624; read, not run)
+
+`[topology.tiers]` as Ev approved it on PR 8624 reads a side at orders
+one and two and says a contact of order three or more is not read. Two
+places then answer one kind of fact differently:
+
+- a tie whose curvatures agree at second order refuses at tier 3
+  (`TieRefused::HigherOrder`), as a body tier 3 could not class;
+- a corner of one face that is flat to second order is a valid body the
+  proof leaves unread, and the question refuses naming the two faces and
+  what they share.
+
+A designer on that fork raised it as a separate question: whether the
+tie's refusal should say the same thing the corner's does. Not traced
+further there. The second bullet of this row (an edge leaving a vertex
+tangent into another face's corner) is the approved text's "body's
+tangency against the proof's" asked of a pair nothing ties.
+
+## Measured (2026-12-10, EMBEDWALK lane junction-trace)
+
+The second bullet's shape is reached by measured bodies. An arc leaves
+a shared line's end tangent into the partner plane's corner, and no
+separator parts the pair: 12 asks of
+`a_box_along_the_junction_at_rest` and 6 of
+`a_box_along_an_inflection_ruling` (`sweep`). That part has its own
+row at P1:
+`an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator`.

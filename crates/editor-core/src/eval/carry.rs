@@ -116,6 +116,20 @@ impl<T: topo::AtRestPolicy + Decide> Default for Carry<T> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> Carry<T> {
+    /// **Whether a reader of this carry can run a door's census**
+    /// ([`crate::product::Census`]): it carries one, or pieces a census
+    /// reads, itself or on a member. A census runs where a reader first
+    /// asks for it and logs and counts there, so which reader that is
+    /// is a fact about the run, not about any one node's inputs.
+    pub(crate) fn touches_census(&self) -> bool {
+        self.census.is_some()
+            || self.pieces.is_some()
+            || self
+                .members
+                .as_ref()
+                .is_some_and(|members| members.iter().any(Self::touches_census))
+    }
+
     /// **What a value that carries its source's carries** (D10
     /// `[placement.placement]`), the one door every copy's carry goes
     /// through, and a mirror's image's: this carry's records, each
@@ -170,6 +184,39 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
             members,
             ..self.clone()
         })
+    }
+
+    /// **This, as an instance `through` carries it**: every piece at
+    /// every depth, and each member's, is a part's piece entered through
+    /// `through` ([`super::Piece::through`]). The part's census is its
+    /// own door's, keyed by a node of the part's document, so none rides
+    /// in: what it decided is carried as the part's findings
+    /// ([`Self::findings`]).
+    pub(crate) fn through_part(&self, through: crate::RecipeNodeId) -> Self {
+        Self {
+            census: None,
+            pieces: self.pieces.as_ref().map(|pieces| {
+                Arc::new(super::Pieces {
+                    by: pieces.by,
+                    pieces: pieces
+                        .pieces
+                        .iter()
+                        .map(|piece| super::Piece {
+                            through: Some(through),
+                            carry: piece.carry.through_part(through),
+                            ..piece.clone()
+                        })
+                        .collect(),
+                })
+            }),
+            members: self.members.as_ref().map(|members| {
+                members
+                    .iter()
+                    .map(|member| member.through_part(through))
+                    .collect()
+            }),
+            ..self.clone()
+        }
     }
 
     /// **Its body's contact records as this value cites them**: `held`,
@@ -274,6 +321,15 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
         }
     }
 
+    /// **The census at `node`'s door**, where this carry holds it: the
+    /// door's own, not one a copy carries from another door's.
+    pub(crate) fn census_at(
+        &self,
+        node: crate::node::RecipeNodeId,
+    ) -> Option<&Arc<crate::product::Census<T>>> {
+        self.census.as_ref().filter(|census| census.node == node)
+    }
+
     /// **Body `i`'s carry** ([`Self::members`]): a family's member's
     /// own, a split's side's own, and this on a value of one body.
     pub fn member(&self, i: usize) -> &Self {
@@ -345,7 +401,11 @@ fn moved_pieces<T: topo::AtRestPolicy + Decide>(
                 bodies: piece
                     .bodies
                     .iter()
-                    .map(|body| body.moved(map).map_err(NodeErrorKind::Motion))
+                    .map(|body| {
+                        body.as_ref()
+                            .map(|body| body.moved(map).map_err(NodeErrorKind::Motion))
+                            .transpose()
+                    })
                     .collect::<Result<_, _>>()?,
                 carry: piece.carry.standing(Stands::Moved(map), None)?,
                 ..piece.clone()

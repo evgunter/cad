@@ -2,7 +2,7 @@
 //! full revolve's ball is one face whose seam is its wrap edge, each pole
 //! that edge's tip (DESIGN `[topology]`, the seam clause). A boolean that
 //! keeps the seam keeps it in the remnant's loop, walked out and back; the
-//! trimmed lane reads that edge as the chart's cut, and the remnant meshes
+//! chart lane reads that edge as the chart's cut, and the remnant meshes
 //! closed, at the body's volume.
 //!
 //! Each row first asserts the shape is there, so it cannot pass on a body

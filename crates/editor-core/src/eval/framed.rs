@@ -372,6 +372,12 @@ impl<T: topo::AtRestPolicy> Framed<T> {
         self.frame.map().map_or(v, |map| map.transform_vec(v))
     }
 
+    /// **A unit direction of the body, in its space's coordinates**
+    /// ([`RigidMotion::turn`]).
+    pub(crate) fn dir_in_space(&self, d: geom_core::UnitVec3<T>) -> geom_core::UnitVec3<T> {
+        self.frame.map().map_or(d, |map| map.turn(d))
+    }
+
     /// **A heading stated in its space, in the body's coordinates**: what
     /// a reader measuring the body along a direction of the space (the
     /// step that clears it) measures it along, computing in the body's
@@ -417,21 +423,25 @@ impl<T: topo::AtRestPolicy> Framed<T> {
     /// operations need it, and why the rest stand inside their operand,
     /// is the module's account.
     ///
+    /// `stood` is what put it there, which the box's refusal names.
+    ///
     /// # Errors
     ///
-    /// [`super::NodeErrorKind::NotFinished`] holding the session box's
-    /// finding, or a carrier the map does not map
+    /// [`super::NodeErrorKind::PastSessionBox`] holding the session box's
+    /// finding; [`super::NodeErrorKind::NotFinished`] where a face has no
+    /// cover or the map does not map a carrier
     /// ([`topo::MoveError::under_a_motion`]).
-    pub(crate) fn asked_where_it_stands(self, tol: Tol) -> Result<Self, super::NodeErrorKind>
+    pub(crate) fn asked_where_it_stands(
+        self,
+        stood: super::StoodBy,
+        tol: Tol,
+    ) -> Result<Self, super::NodeErrorKind>
     where
         T: geom_core::Decide,
     {
         if let Some(map) = self.frame.map() {
-            topo::session_box_at(self.body(), map, tol).map_err(|e| {
-                super::NodeErrorKind::NotFinished {
-                    findings: e.under_a_motion(),
-                }
-            })?;
+            topo::session_box_at(self.body(), map, tol)
+                .map_err(|e| super::NodeErrorKind::stood(stood)(e.under_a_motion()))?;
         }
         Ok(self)
     }
@@ -541,7 +551,11 @@ impl GraftIn {
     ) -> super::NodeErrorKind {
         match self {
             Self::Motion(e) => super::NodeErrorKind::Motion(e),
-            Self::Moved(findings) => super::NodeErrorKind::NotFinished { findings },
+            Self::Moved(findings) => {
+                super::NodeErrorKind::stood(super::StoodBy::ComputingFrame { operands: None })(
+                    findings,
+                )
+            }
             Self::Graft(error) => super::NodeErrorKind::Boolean {
                 site: super::Site::of(super::site::of_pair(&error, super::site::Side::Built, copy)),
                 error,

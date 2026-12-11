@@ -298,11 +298,13 @@ pub(crate) fn carrier<P: crate::ProfilePayload>(
                     ProfileEdgeRef::Piece {
                         step,
                         role: PieceRole::Piece(_),
+                        member,
                     } if one_carrier(step) => ProfileEdgeRef::Piece {
                         step: *step,
                         role: PieceRole::Piece(0),
+                        member: member.clone(),
                     },
-                    other => *other,
+                    other => other.clone(),
                 })
                 .collect(),
         )

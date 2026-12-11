@@ -2,11 +2,12 @@
 id: three-values-read-wide-over-a-box-make-half-the-tour-drives-undecided-asks
 kind: issue
 title: Three values read wide over a box make half the tour drive's undecided asks: a root's subtrahend that is zero at every member, a winding's vector of rounding size, and a period tie joined as a hull
-status: open
+status: parked
 opened: 2026-11-28
 priority: P2
 cost: M
 refs: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice, a-holes-finish-climbs-the-ladder-on-eight-pose-disc-decisions-that-end-indeterminate, the-box-lane-escalates-at-the-nominal-point-where-f64-decides, tier-3-at-every-box-replay-leaf-multiplies-the-decisions]
+blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 
@@ -78,3 +79,10 @@ from the drive's count, measured by the drive's leaf time and by the
 nominal-point table's `Invalid` rows, with no verdict of the tour
 moved. One unit per value that survives PR 7724 and the fixed-ray
 unit. (BOXFINISH orchestrator)
+
+## Parked on the read door (2026-12-06)
+
+ERROR-DESIGN E12 (Ev, PR 7852): over a box a read encloses the
+value's expression, and no site is re-spelled for the box's sake. The
+three values are re-measured with the door on
+(`sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`).

@@ -80,7 +80,7 @@ use geom_core::{Interval, Point3, SizedPass, SupSpeed};
 use super::SsiError;
 use super::enclose::{Box3, UvWindow, has_implicit_enclosure, implicit_sign_enclosure};
 use super::four::{Box4, PairBoxes};
-use crate::recourse::{RefusedArm, RefusedSide, SizedDecision, defect_ending};
+use crate::recourse::{RefusedArm, RefusedSide, SizedDecision};
 
 /// The refinement floor, as a multiple of ε: a cell narrower than this
 /// is not split again. Fixed and named (C3: "a named constant tied to
@@ -449,18 +449,30 @@ impl FloorRefusal {
     #[must_use]
     pub fn ending(&self, reading: impl Into<crate::recourse::ReadAt>) -> String {
         let reading = reading.into();
+        self.end(reading).render(reading)
+    }
+
+    /// [`Self::ending`]'s [`crate::recourse::End`], which a door's
+    /// standing reads too. A floor that is not a length is the caller's
+    /// knobs: invalid input, row 1(a).
+    #[must_use]
+    pub fn end(&self, _reading: crate::recourse::ReadAt) -> crate::recourse::End<'static> {
+        use crate::recourse::End;
         let decision = match (self.fault, self.lane) {
             (FloorFault::NotALength, _) => {
-                return "Recourse: give the domain a feature extent and floor scale whose \
-                        floors are positive finite lengths"
-                    .to_owned();
+                return End::Text(
+                    "Recourse: give the domain a feature extent and floor scale whose \
+                     floors are positive finite lengths"
+                        .into(),
+                    Err(geom_core::ladder::Aborts),
+                );
             }
-            (FloorFault::DomainUnreadable, _) => return defect_ending(reading).to_owned(),
+            (FloorFault::DomainUnreadable, _) => return End::Defect,
             (FloorFault::Overflows, _) => CHART_TOO_SLOW,
             (FloorFault::BelowResolution { .. }, ExhaustLane::R3) => R3_SCALE,
             (FloorFault::BelowResolution { .. }, ExhaustLane::Chart { .. }) => CHART_SCALE,
         };
-        decision.recourse(RefusedArm::SignCertain(None), reading)
+        End::Sized(decision, RefusedArm::SignCertain(None))
     }
 }
 

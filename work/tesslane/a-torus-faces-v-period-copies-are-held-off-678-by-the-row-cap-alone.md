@@ -28,7 +28,7 @@ cap: `AnalyticRow::lattice_steps` caps the torus's `h_v` at `π/4`
 That is an argument, not a check, the same shape the cylinder's `nu`
 argument was before `repeat_columns` took it over.
 
-The emit pass's debug census (`walk::overused_identified_edge_in`) would
+The emit pass's debug census (`boundary::overused_identified_edge_in`) would
 still see the defect's conclusion in a debug build.
 
 ## Done when
@@ -37,3 +37,5 @@ The rule `repeat_columns` states for columns holds for rows on every
 chart with a `v` period: either the row layout is doubled on the same
 rule, or the step cap is named at the claim site as the guard and a
 unit row pins it against a torus band walking its `v` seam.
+
+2026-12-07 — (TESSLANE unit 6, PR 8613) the census moved with `walk.rs` to the crate-private `boundary` module, citation re-pointed; it now has a unit row (`boundary::tests::three_uses_of_an_identified_edge_is_the_defect`).

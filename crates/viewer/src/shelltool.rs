@@ -21,19 +21,19 @@
 //!   closes, and picked once more it opens LAST, since the pick order
 //!   is the only order the tool knows.
 //! - **No face is a shell too**: the sealed hollow. So the body can be
-//!   held with no face, picked in the tree ([`ShellTool::pick_body`]),
+//!   held with no face, picked in the graph ([`ShellTool::pick_body`]),
 //!   and un-picking the last face keeps it. What the commit waits for
 //!   is the body alone ([`SeatError::Empty`] naming
 //!   [`Seat::ShelledBody`]).
 //!
-//! # A tree pick is the node, not one of its bodies
+//! # A graph pick is the node, not one of its bodies
 //!
-//! A tree row names a feature, not a `(node, body)` pair, so a tree
+//! A graph box names a feature, not a `(node, body)` pair, so a graph
 //! pick holds the node WHOLE ([`Shelled::Whole`]) rather than guessing
 //! its first body: the commit reads it as the session reads any node
-//! picked in the tree, and a node with several bodies (a split) is the
+//! picked in the graph, and a node with several bodies (a split) is the
 //! commit door's question, in its words. A face picked on that node
-//! afterwards narrows the hold to the face's drawn body. A tree pick
+//! afterwards narrows the hold to the face's drawn body. A graph pick
 //! while faces are held takes nothing and says why
 //! ([`ShellEvent::FacesHeld`]): the faces are of the body they were
 //! picked on.
@@ -89,11 +89,11 @@ pub fn default_thickness(unit: LengthUnit) -> Result<Formula, DimensionError> {
     crate::props::one_figure_length(MILLIMETRE, unit, crate::props::Rounding::Nearest)
 }
 
-/// **The body the tool holds**: a node picked whole in the tree, or the
+/// **The body the tool holds**: a node picked whole in the graph, or the
 /// drawn body a face was picked on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shelled {
-    /// A node picked in the tree: no face is held, and no body of it is
+    /// A node picked in the graph: no face is held, and no body of it is
     /// named (module docs).
     Whole(RecipeNodeId),
     /// The drawn body the held faces are on.
@@ -131,13 +131,13 @@ pub enum ShellEvent {
         /// The refused pick.
         picked: FaceSelection,
     },
-    /// A tree pick arrived while faces are held: it would hold a body
+    /// A graph pick arrived while faces are held: it would hold a body
     /// with no face, and the faces are of the body they were picked on,
     /// so it is refused and the held faces are untouched.
     FacesHeld {
         /// The body the held faces are on.
         held: Shelled,
-        /// The node picked in the tree.
+        /// The node picked in the graph.
         picked: RecipeNodeId,
     },
     /// The held body's node is no longer in the document: the body and
@@ -179,7 +179,7 @@ impl Say for ShellEvent {
                 Said(held, by),
                 ", so ",
                 by.node(*picked),
-                " was not taken: a tree pick holds a body with no face open; clear the \
+                " was not taken: a box picked in the graph holds a body with no face open; clear the \
                  picks to start on it"
             ),
             Self::TargetLost {
@@ -323,7 +323,7 @@ impl ShellTool {
         None
     }
 
-    /// **Feed one tree pick**: the node to shell WHOLE, with no face
+    /// **Feed one graph pick**: the node to shell WHOLE, with no face
     /// open yet, for the sealed hollow (module docs). With faces held it
     /// takes nothing and says why ([`ShellEvent::FacesHeld`]).
     pub fn pick_body(

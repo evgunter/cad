@@ -2740,6 +2740,7 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
         | DocEdit::RemoveConstraint { .. }
         | DocEdit::RemoveConstraints { .. }
         | DocEdit::SetLabel { .. }
+        | DocEdit::SetBoundShape { .. }
         | DocEdit::SetProduct { .. }
         | DocEdit::SetYields { .. }
         | DocEdit::UpdateReference { .. } => {}
@@ -3138,6 +3139,7 @@ mod tests {
                 ProfileEdgeRef::Piece {
                     step: crate::node::StepId::new(0, u64::from(seg)),
                     role: crate::names::PieceRole::Leg,
+                    member: Vec::new(),
                 }
                 .into(),
             )],

@@ -1,5 +1,5 @@
 //! **The boolean tool's subtraction holds a tool list** (DESIGN
-//! `[repetition]`, REFERENCES DM4): a pattern picked whole in the tree
+//! `[repetition]`, REFERENCES DM4): a pattern picked whole in the graph
 //! at the tool seat is every member, so a plate minus a pattern of two
 //! holes is one plate with two holes; a viewport pick on a drawn copy
 //! is that member; and the panel says "every member" at the tool seat.
@@ -61,7 +61,7 @@ fn one_body(session: &mut DocSession, node: RecipeNodeId, tol: Tol) -> f64 {
 }
 
 /// **A plate minus a pattern of two holes picked whole is one plate
-/// with two holes**: the tree pick at the tool seat reads the pattern
+/// with two holes**: the graph pick at the tool seat reads the pattern
 /// whole, the panel says so, and the cut is `C_VOL − 2·OVERLAP`. Red if
 /// the seat reads a family whole one member at a time (two plates of
 /// one hole each).

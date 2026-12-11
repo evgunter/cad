@@ -42,7 +42,7 @@ use pncad::workspace as ws;
 /// an `Option`. A WELL-FORMED id the store does not hold refuses at
 /// the store's own door (`WorkspaceError`, `variant == "unknown_id"`),
 /// which is where that belongs.
-fn document_id(text: &str) -> PyResult<d::DocumentId> {
+pub(super) fn document_id(text: &str) -> PyResult<d::DocumentId> {
     d::DocumentId::parse_hex(text).ok_or_else(|| {
         pyo3::exceptions::PyValueError::new_err(format!(
             "not a document id: {text:?} — an id is exactly 32 lowercase \

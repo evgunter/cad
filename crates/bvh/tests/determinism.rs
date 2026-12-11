@@ -19,7 +19,7 @@ test_utils::gated_to![
     "crates/geom-core/src/real.rs",
 ];
 
-use bvh::test_support::boxed;
+use bvh::test_support::{boxed, ray};
 use bvh::{Aabb, Bvh};
 use proptest::prelude::*;
 
@@ -114,6 +114,65 @@ fn padded_grows_strictly_and_never_shrinks() {
     let neg = b.padded(-0.1);
     assert!(neg.min_x.is_nan());
     assert!(neg.overlaps(&boxed([900.0; 3], [901.0; 3])));
+}
+
+/// **A NaN in one lane poisons the whole box.** The constructors spread
+/// it to every bound, and every query reads a box with any NaN bound as
+/// poison — overlapping, at separation zero, a ray candidate from
+/// `t = 0` — however far its finite lanes lie from the other box. A ray
+/// with a NaN component is poison the same way.
+#[test]
+fn a_nan_in_one_lane_poisons_the_whole_box() {
+    let all_nan = |b: &Aabb| {
+        [b.min_x, b.min_y, b.min_z, b.max_x, b.max_y, b.max_z]
+            .iter()
+            .all(|v| v.is_nan())
+    };
+    let unit = boxed([0.0; 3], [1.0; 3]);
+    // Disjoint from every box below on its finite y lane alone.
+    let far = boxed([0.0, 100.0, 0.0], [1.0, 101.0, 1.0]);
+    let folded = Aabb::from_points([
+        geom_core::Point3::new(f64::NAN, 0.0, 0.0),
+        geom_core::Point3::new(f64::NAN, 1.0, 1.0),
+    ])
+    .unwrap();
+    assert!(all_nan(&folded), "from_points: {folded:?}");
+    let x_lane = boxed([f64::NAN, 0.0, 0.0], [f64::NAN, 1.0, 1.0]);
+    assert!(
+        all_nan(&unit.hull(&x_lane)),
+        "hull: {:?}",
+        unit.hull(&x_lane)
+    );
+    assert!(
+        all_nan(&x_lane.padded(0.1)),
+        "padded: {:?}",
+        x_lane.padded(0.1)
+    );
+    // Plain data, built past the constructors, is read the same way.
+    let one_bound = boxed([0.0, 0.0, 0.0], [1.0, 1.0, f64::NAN]);
+    let past_far = ray([0.5, 50.0, 0.5], [1.0, 0.0, 0.0]);
+    for b in [folded, x_lane, one_bound] {
+        assert!(b.overlaps(&far) && far.overlaps(&b), "overlaps: {b:?}");
+        assert_eq!(b.separation_lo(&far), 0.0, "separation_lo: {b:?}");
+        assert_eq!(far.separation_lo(&b), 0.0, "separation_lo, flipped: {b:?}");
+        assert_eq!(past_far.slab_enter(&b), Some(0.0), "slab_enter: {b:?}");
+        let tree = Bvh::build(&[unit, b]);
+        assert_eq!(tree.overlapping(SITE, &far), vec![1], "overlapping: {b:?}");
+        assert_eq!(tree.within(SITE, &far, 0.0), vec![1], "within: {b:?}");
+        let hit: Vec<usize> = tree.ray(SITE, &past_far).iter().map(|c| c.item).collect();
+        assert_eq!(hit, vec![1], "ray: {b:?}");
+    }
+    let nan_ray = ray([f64::NAN, 50.0, 0.5], [1.0, 0.0, 0.0]);
+    assert_eq!(nan_ray.slab_enter(&unit), Some(0.0), "a NaN ray component");
+    // A NaN DIRECTION component, on a ray whose y lane alone misses.
+    let nan_dir = ray([0.5, 50.0, 0.5], [f64::NAN, 0.0, 1.0]);
+    assert_eq!(nan_dir.slab_enter(&unit), Some(0.0), "a NaN direction");
+    let hit: Vec<usize> = Bvh::build(&[unit, far])
+        .ray(SITE, &nan_dir)
+        .iter()
+        .map(|c| c.item)
+        .collect();
+    assert_eq!(hit, vec![0, 1], "a NaN direction, through the tree");
 }
 
 /// **Two inputs the 80-item property rows do not reach**, both asserted

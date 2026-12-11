@@ -53,7 +53,7 @@ body the certified scalar cannot build, no wrong answer.
 
 ## Pin
 
-`self_intersection_proves_injectivity::a_pencils_cut_holds_above_and_refuses_below_at_its_walls_seam`
+`self_intersection_proves_injectivity::a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose`
 matches this refusal by variant on that one cut and fails on any other
 error, so the day the cut builds at `Interval` the row goes red and
 takes its `Interval` leg.

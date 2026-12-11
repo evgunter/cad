@@ -92,14 +92,14 @@ use std::sync::Arc;
 use geom::NurbsCurve3;
 use geom::NurbsSurface;
 use geom::curves::fit::{
-    FitError, averaged_knot_vector, interpolate_columns_in, interpolate_columns_over,
+    FitError, interpolate_columns_in, interpolate_columns_over, uniform_averaged_knots,
 };
 use geom_brep::SketchSegment;
 use geom_core::Tol;
 use geom_core::spline::{Built, KnotAlgebraError, Knots, SpanLocate, SplineError};
 use geom_core::{
     Arc2, Band, BandError, Decide, Indeterminate, KERNEL_DEFECT_ENDING, KERNEL_LIMIT_RECOURSE,
-    Lever, MOVE_RECOURSE, MarginDiag, Point2, Point3, RANGE_ENDING, Real, RigidMotion, Sign,
+    Lever, MOVE_RECOURSE, MarginDiag, Point2, Point3, RANGE_ENDING, Real, RigidMotion, Share, Sign,
     TurnError, Turns, UnitVec3, UnitVec3Error, Vec3,
 };
 use profile::{
@@ -778,7 +778,7 @@ pub fn segment_curve<T: SpanLocate>(seg: SketchSegment<T>) -> Result<NurbsCurve3
                 let at = m as f64 * MAX_SUB_ARC;
                 return Err(undecided(ArcSweepDecision::SubArcCount, lo - at, hi - at));
             }
-            let delta = theta / T::count(m);
+            let delta = theta / T::integer(m);
             let half = T::from_f64(0.5);
             // The weight `cos(Δ/2)` is held in `T`; where it is no point
             // (at an enclosure scalar, by rounding alone), the carrier's
@@ -857,21 +857,23 @@ pub fn segment_curve<T: SpanLocate>(seg: SketchSegment<T>) -> Result<NurbsCurve3
             let mut control = vec![sketch(a)];
             let mut weights = vec![T::one()];
             for k in 0..m {
-                // The sub-arc's breakpoints `k/m` are structure: the
-                // constants the knot vector below holds, and the ones
-                // knot merging enters for the same breakpoint: the
-                // count ratio [`geom_brep::sub_arc_joint`] spells at
-                // `f64`, which the mesher's chord schedule shares to
-                // land on the joint.
-                let (base, next) = (delta * T::count(k), T::count_ratio(k + 1, m));
+                // The joint's control point is the arc's point at the
+                // exact part `(k + 1)/m` of the sweep, the angle the
+                // tangent points beside it are built from.
+                let base = delta * T::integer(k);
+                let next = geom_brep::sub_arc_joint_part::<T>(k + 1, m);
                 control.push(tangent_point(base + delta * half));
                 weights.push(half_w);
                 control.push(sketch(arc.point_from(a, next)));
                 weights.push(T::one());
             }
             let mut runs = vec![(T::zero(), three)];
+            // The sub-arc's breakpoints `k/m` are structure: the share
+            // the knot vector holds, knot merging enters for the same
+            // breakpoint, and the mesher's chord schedule reads to land
+            // on the joint.
             for k in 1..m {
-                runs.push((T::count_ratio(k, m), two));
+                runs.push((T::share(geom_brep::sub_arc_joint(k, m)), two));
             }
             runs.push((T::one(), three));
             NurbsCurve3::new(Knots::new(runs, 2).map_err(built)?, control, weights).map_err(built)
@@ -1047,7 +1049,7 @@ fn chord_length_parameters<T: SpanLocate>(
     if counted == 0 {
         return Err(SkinError::NoParameterStep { section: 1 });
     }
-    let denom = T::count(counted);
+    let denom = T::integer(counted);
     // Each section's mean is taken as `min + Σ (sᵢ − min) / m` over its
     // shares sorted on the value channel: a function of the multiset,
     // and EXACT when the rows agree (evenly stacked identical sections
@@ -1630,7 +1632,7 @@ pub fn loft_geometry<L: SectionLoop>(
     let (validated, _) = validate_loft(sections, places, v_degree, tol)?;
     check_parameters(params, sections.len())?;
     let compat = compatible_strips(&loft_curves(&validated, places)?)?;
-    skin_strips(validated, compat, v_degree, params)
+    skin_strips(validated, compat, v_degree, params, None)
 }
 
 /// [`loft_geometry`]'s first half: every refusal that reads the
@@ -1863,18 +1865,21 @@ fn strip_parameters<T: SpanLocate>(
     )
 }
 
-/// Skins every strip at `params` into the loft's geometry.
+/// Skins every strip at `params` into the loft's geometry, over the
+/// `stated` v knots where the parameters are stated shares
+/// ([`skin_with`]).
 fn skin_strips<T: SpanLocate>(
     validated: Vec<ValidatedProfile<T>>,
     strips: CurveGrid<T>,
     v_degree: usize,
     params: &[T],
+    stated: Option<&Knots<T>>,
 ) -> Result<LoftGeometry<T>, SkinError> {
     let walls = strips
         .iter()
         .map(|lp| {
             lp.iter()
-                .map(|strip| skin_with(strip, v_degree, params, None).map(Arc::new))
+                .map(|strip| skin_with(strip, v_degree, params, stated).map(Arc::new))
                 .collect()
         })
         .collect::<Result<_, _>>()?;
@@ -1944,30 +1949,32 @@ fn pin_strips<T: SpanLocate>(
 }
 
 /// The v each section sits at: `shares` where the caller states them (a
-/// path sweep's station shares `i / (stations − 1)`, structure, the same
-/// constants at every scalar) and otherwise [`loft_parameters`]' answer
-/// over the compatible strips.
+/// path sweep's station shares, structure, the same constants at every
+/// scalar) and otherwise [`loft_parameters`]' answer over the
+/// compatible strips.
 fn section_parameters<T: SpanLocate>(
     strips: &[Vec<Vec<NurbsCurve3<T>>>],
-    shares: Option<&[f64]>,
+    shares: Option<StationShares>,
 ) -> Result<Vec<T>, SkinError> {
     match shares {
-        Some(shares) => Ok(shares.iter().map(|share| T::from_f64(*share)).collect()),
+        Some(shares) => Ok(shares.iter().map(T::share).collect()),
         None => strip_parameters(strips),
     }
 }
 
 /// The v knots of a skin over stated shares: the averages of the shares
-/// (Book Eq. 9.8) formed at `f64` and entered as constants. The shares
-/// are a station count's fractions and read no value of the model, so
-/// their averages are structure, points at every scalar; a loft's
-/// chord-length parameters are read from its sections at `T`, and their
-/// averages are formed there ([`interpolate_columns_in`]). At `Sym`
-/// each stated knot is a literal.
-fn stated_knots<T: SpanLocate>(shares: &[f64], v_degree: usize) -> Result<Knots<T>, SkinError> {
-    averaged_knot_vector(shares, v_degree)
-        .map(|knots| Knots::from(knots).lift(T::from_f64))
-        .map_err(|e| SkinError::Fit(Built::new(e)))
+/// (Book Eq. 9.8), each one share of its own
+/// ([`uniform_averaged_knots`]). The shares are a station count's
+/// fractions and read no value of the model, so their averages are
+/// structure, points at every scalar; a loft's chord-length parameters
+/// are read from its sections at `T`, and their averages are formed
+/// there ([`interpolate_columns_in`]). At `Sym` each stated knot is a
+/// literal.
+fn stated_knots<T: SpanLocate>(
+    shares: StationShares,
+    v_degree: usize,
+) -> Result<Knots<T>, SkinError> {
+    uniform_averaged_knots(shares.stations(), v_degree).map_err(|e| SkinError::Fit(Built::new(e)))
 }
 
 /// **The walls a loft body stands on**, `[loop][segment][slab]`, and the
@@ -2004,7 +2011,7 @@ fn stated_knots<T: SpanLocate>(shares: &[f64], v_degree: usize) -> Result<Knots<
 pub(crate) fn body_walls<T: SpanLocate>(
     mut strips: CurveGrid<T>,
     v_degree: usize,
-    shares: Option<&[f64]>,
+    shares: Option<StationShares>,
     pinned: &dyn Fn(usize, usize, usize) -> bool,
     joint: &dyn Fn(usize, usize, usize, usize) -> bool,
     columns: &[Vec<Vec<usize>>],
@@ -2207,11 +2214,13 @@ pub fn sweep_geometry<L: SectionLoop>(
     // The carry's parameters are its station shares, `i / (stations −
     // 1)`: exactly 0 and 1 at the ends and strictly ascending by
     // construction, so they pass the fit's rule unchecked.
+    let shares = carry.params();
     skin_strips(
         on_stations(&validated, &places),
         compat,
         v_degree,
-        &carry.params(),
+        &shares.iter().map(Share::get).collect::<Vec<_>>(),
+        Some(&stated_knots(shares, v_degree)?),
     )
 }
 
@@ -2253,6 +2262,8 @@ pub(crate) struct PathCarry {
     path: NurbsCurve3<f64>,
     /// Each station's selection.
     stations: Vec<Selected>,
+    /// The stations' shares of the path.
+    shares: StationShares,
     band: Band,
 }
 
@@ -2311,17 +2322,17 @@ impl PathCarry {
         stations: usize,
         tol: Tol,
     ) -> Result<Self, SkinError> {
-        if stations < 2 {
+        let Some(shares) = StationShares::of(stations) else {
             return Err(SkinError::TooFewSections {
                 have: stations,
                 need: 2,
             });
-        }
+        };
         let band = Band::linear(tol).map_err(SkinError::Band)?;
         let (lo, hi) = path.domain();
-        let at: Vec<f64> = station_shares(stations)
+        let at: Vec<f64> = shares
             .iter()
-            .map(|s| (hi - lo).mul_add(*s, lo))
+            .map(|s| (hi - lo).mul_add(s.get(), lo))
             .collect();
         let samples = at
             .iter()
@@ -2409,14 +2420,15 @@ impl PathCarry {
         Ok(Self {
             path: path.clone(),
             stations: selected,
+            shares,
             band,
         })
     }
 
-    /// Each station's normalised path parameter, `i / (stations − 1)`:
-    /// the v its section sits at.
-    pub(crate) fn params(&self) -> Vec<f64> {
-        station_shares(self.stations.len())
+    /// Each station's normalised path parameter, its share of the
+    /// path: the v its section sits at.
+    pub(crate) fn params(&self) -> StationShares {
+        self.shares
     }
 
     /// **Each station's rotation, minted at `T`**: its point on the path
@@ -2566,13 +2578,30 @@ fn still<T: Decide>(kept: UnitVec3<T>, t: UnitVec3<T>, selected: Vec3<f64>, band
         })
 }
 
-/// `i / (stations − 1)` for each of `stations ≥ 2` stations: `0` and
-/// `1` exactly at the ends.
-fn station_shares(stations: usize) -> Vec<f64> {
-    #[allow(clippy::cast_precision_loss)]
-    let last = (stations - 1) as f64;
-    #[allow(clippy::cast_precision_loss)]
-    (0..stations).map(|i| i as f64 / last).collect()
+/// **The uniform shares of two or more stations along a path**:
+/// station `i` sits at `i` of the `gaps` between them, `0` and `1`
+/// exactly at the ends. The path's `f64` stations and the skin's v
+/// parameters read the one value each ([`Share`]). Held as the count of
+/// gaps, which is not zero: one station has no share of a path.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct StationShares {
+    gaps: NonZeroUsize,
+}
+
+impl StationShares {
+    /// The shares of `stations` stations, `None` for fewer than two.
+    fn of(stations: usize) -> Option<Self> {
+        NonZeroUsize::new(stations.checked_sub(1)?).map(|gaps| Self { gaps })
+    }
+
+    /// How many stations there are.
+    fn stations(self) -> usize {
+        self.gaps.get() + 1
+    }
+
+    fn iter(self) -> impl Iterator<Item = Share> {
+        (0..=self.gaps.get()).map(move |i| Share::of(i, self.gaps.get()))
+    }
 }
 
 /// The two path decisions that normalize a vector: the fold-back is

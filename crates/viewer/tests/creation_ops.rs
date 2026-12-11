@@ -783,7 +783,7 @@ fn extrude_and_revolve_require_their_node_kinds() {
         assert!(
             matches!(
                 &refused.refusal,
-                Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Profile })
+                Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Profile, each: None })
                     if node.id() == wrong
             ),
             "{:?}",
@@ -809,7 +809,7 @@ fn extrude_and_revolve_require_their_node_kinds() {
         assert!(
             matches!(
                 &refused.refusal,
-                Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Profile })
+                Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Profile, each: None })
                     if node.id() == wrong
             ),
             "{:?}",
@@ -1730,7 +1730,7 @@ fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
         [start.name.clone(), end.name.clone()],
         "the survivors in pick order"
     );
-    // A tree pick while faces are held takes nothing, and says why.
+    // A graph pick while faces are held takes nothing, and says why.
     let notices = tools.feed(
         session.committed_doc(),
         Err(viewer::pickcache::NotIndexed::Absent),
@@ -1741,7 +1741,7 @@ fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
             &notices[..],
             [ToolNotice::Shell(ShellEvent::FacesHeld { picked, .. })] if *picked == block
         ),
-        "a tree pick with faces held is refused, typed: {notices:?}"
+        "a graph pick with faces held is refused, typed: {notices:?}"
     );
     assert_eq!(
         tools.shell().expect("the shell tool is open").faces(),
@@ -1751,8 +1751,8 @@ fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
 }
 
 /// **A shell opening no face is the sealed hollow, and the tool makes
-/// one from a tree pick**: with nothing held its commit is withheld for
-/// the body, in the panel's words; a tree pick holds the body with no
+/// one from a graph pick**: with nothing held its commit is withheld for
+/// the body, in the panel's words; a graph pick holds the body with no
 /// face, and the commit inserts a shell that evaluates to a body
 /// smaller than the box. Breaks if the tool needs a face to commit, or
 /// the door refuses an empty face list.
@@ -1796,7 +1796,7 @@ fn a_tree_pick_shells_the_body_sealed() {
     assert_eq!(
         tools.shell().expect("the shell tool is open").target(),
         Some(viewer::shelltool::Shelled::Whole(block)),
-        "a tree pick holds the node whole, not a body of it"
+        "a graph pick holds the node whole, not a body of it"
     );
     let SessionOp::AddShell { target, open, .. } = &op else {
         panic!("the shell op: {op:?}")
@@ -1845,4 +1845,168 @@ fn a_deleted_shelled_body_leaves_the_tool_loudly() {
     let shell = tools.shell().expect("the shell tool is open");
     assert_eq!(shell.target(), None);
     assert!(shell.faces().is_empty());
+}
+
+/// **A live shell's open faces re-pick on its input as it stood, after
+/// the insert, and land**: a box shelled open at its top. At the
+/// document's end the `+x` wall a person clicks is the shell's; with
+/// the re-pick tool open on the shell's open faces the picture stands
+/// before the shell (`SessionOp::ShowBefore`), the same ray meets the
+/// box's own wall, and the shell is open there instead: one `SetParam`,
+/// and more material left, the side being the smaller opening.
+///
+/// *Breaks if* the picture does not stand before the shell while the
+/// tool is open, or the re-pick writes anything but the open faces.
+#[test]
+fn a_live_shells_open_faces_re_pick_on_its_input_as_it_stood() {
+    use viewer::tools::{ToolKind, Tools};
+
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let block = common::xy_box_in(&mut session, [0.02, 0.02, 0.01]);
+    session.pump();
+    let top = common::displayed_face_at(
+        &session,
+        &common::plate_index(&session),
+        &common::down_at(0.0, 0.0),
+    );
+    let mut tools = Tools::new();
+    tools.open(ToolKind::Shell);
+    let held = tools.feed(
+        session.committed_doc(),
+        Err(viewer::pickcache::NotIndexed::Absent),
+        &[SessionOp::Select(Selection::Face(top))],
+    );
+    assert!(held.is_empty(), "{held:?}");
+    let op = tools
+        .shell()
+        .expect("the shell tool is open")
+        .op(len(0.001))
+        .expect("the body is held");
+    let shell = session_insert(&mut session, op);
+    tools.close();
+    let open_top = body_volume(&mut session, shell, tol);
+    let side_ray = common::along_x(-1.0, 0.0, 0.005);
+    assert_ne!(
+        common::displayed_face_at(&session, &common::plate_index(&session), &side_ray).node,
+        block,
+        "at the document's end the wall is the shell's"
+    );
+
+    tools.open_repick(
+        viewer::combine::RepickTool::aimed(
+            session.committed_doc(),
+            shell,
+            pncad::document::OperandSlot::Open,
+            session.tol(),
+        )
+        .expect("a shell's open faces re-pick"),
+    );
+    common::stand_as_the_tool_does(&mut session, &tools);
+    let side = common::displayed_face_at(&session, &common::plate_index(&session), &side_ray);
+    assert_eq!(
+        side.node, block,
+        "standing before the shell, the wall is the box's"
+    );
+    let held = tools.feed(
+        session.committed_doc(),
+        Err(viewer::pickcache::NotIndexed::Absent),
+        &[SessionOp::Select(Selection::Face(side))],
+    );
+    assert!(held.is_empty(), "{held:?}");
+    let op = tools
+        .repick()
+        .expect("the re-pick tool is open")
+        .op()
+        .expect("a face is held");
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    assert!(
+        matches!(
+            &outcome.committed[..],
+            [pncad::document::DocEdit::SetParam {
+                node,
+                slot: pncad::document::SlotId::Operand(pncad::document::OperandSlot::Open),
+                ..
+            }] if *node == shell
+        ),
+        "one write of the shell's open faces: {:?}",
+        outcome.committed
+    );
+    let open_side = body_volume(&mut session, shell, tol);
+    assert!(
+        open_side > open_top,
+        "the side is the smaller opening: {open_side} vs {open_top}"
+    );
+}
+
+/// **An extrude's profile re-picks onto another profile, and the solid
+/// follows**: a 10 × 10 mm square extruded 10 mm, its profile re-picked
+/// through the re-pick tool onto a 20 × 10 mm rectangle picked in the
+/// tree. The commit is one `SetParam`; the extrude's volume doubles, and
+/// the document saves and reloads bit for bit.
+///
+/// *Breaks if* a profile seat's pick is written as anything but the
+/// profile read whole.
+#[test]
+fn an_extrudes_profile_re_picks_and_the_solid_follows() {
+    use viewer::tools::Tools;
+
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let square = common::rectangle_in(&mut session, 0.01, 0.01);
+    let extrude = session_insert(
+        &mut session,
+        SessionOp::AddExtrude {
+            profile: square,
+            distance: len(0.01),
+        },
+    );
+    let wide = common::rectangle_in(&mut session, 0.02, 0.01);
+    let before = body_volume(&mut session, extrude, tol);
+
+    let mut tools = Tools::new();
+    tools.open_repick(
+        viewer::combine::RepickTool::aimed(
+            session.committed_doc(),
+            extrude,
+            pncad::document::OperandSlot::Profile,
+            session.tol(),
+        )
+        .expect("an extrude's profile re-picks"),
+    );
+    common::stand_as_the_tool_does(&mut session, &tools);
+    let declined = tools.feed(
+        session.committed_doc(),
+        Err(viewer::pickcache::NotIndexed::Absent),
+        &[SessionOp::Select(Selection::Node(wide))],
+    );
+    assert!(declined.is_empty(), "{declined:?}");
+    let op = tools
+        .repick()
+        .expect("the re-pick tool is open")
+        .op()
+        .expect("a profile is held");
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    assert!(
+        matches!(
+            &outcome.committed[..],
+            [pncad::document::DocEdit::SetParam {
+                node,
+                slot: pncad::document::SlotId::Operand(pncad::document::OperandSlot::Profile),
+                ..
+            }] if *node == extrude
+        ),
+        "one write of the extrude's profile: {:?}",
+        outcome.committed
+    );
+    let after = body_volume(&mut session, extrude, tol);
+    assert!(
+        near(after, 2.0 * before),
+        "the solid is the wide rectangle's: {after} vs {before}"
+    );
+    tools.close();
+    common::stand_as_the_tool_does(&mut session, &tools);
+    common::saves_and_reloads_bit_for_bit(&mut session, "repick-profile");
 }

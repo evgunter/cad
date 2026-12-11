@@ -2,11 +2,13 @@
 id: the-links-cone-takes-the-departure-record
 kind: unit
 title: The link's gathered cone, tangent fan, horn and apex lobe take departures, not vectors scaled by a lever
-status: open
+status: dispatched
 opened: 2026-11-30
 priority: P1
-cost: H
+cost: X
+points: 16
 parent: unsourced-levers-await-a-source
+branch: oneround/link-departure
 ---
 
 

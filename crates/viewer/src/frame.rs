@@ -114,7 +114,7 @@
 //! work spelled as an assignment about the SEAM instead of a verdict
 //! about the chrome. [`index_badge`] needs none, because the
 //! pick cache was already holding its refusal and its index; what it
-//! reads beside them — the landed evaluation, through the tree's blame —
+//! reads beside them — the landed evaluation, through the node rows' blame —
 //! is held by the session and ends with the same landing. What the split buys is that
 //! no writer has to decide the fate of anyone else's sentence.
 //!
@@ -226,12 +226,13 @@
 //! camera moves in.
 
 use pncad::document::sentence;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use pncad::document::{
-    CheckEvidence, CheckFinding, ChecksReport, Doc, DocumentId, Evaluation, FindingSubject,
-    Maintenance, NamedCell, ProductError, ProductErrorKind, ProfileProgram, RecipeNodeId, Run,
-    Said, Sentence, SlotId, Speaker,
+    CheckEvidence, CheckFinding, CheckId, ChecksReport, Doc, DocumentId, Evaluation,
+    FindingSubject, Maintenance, NamedCell, ProductError, ProductErrorKind, ProfileProgram,
+    RecipeNodeId, Run, Said, Sentence, SlotId, Speaker,
 };
 use pncad::prelude::EntityKind;
 use pncad::quantity::LengthUnit;
@@ -793,6 +794,11 @@ pub fn acts(op: &SessionOp) -> bool {
         // folder a question; it does nothing to the document, so the
         // last complaint still stands.
         SessionOp::ReadFolder => false,
+        // The picture standing before a node follows the re-pick tool
+        // being open (`app::ViewerApp`'s sync); opening the tool was
+        // the act, and closing it after a refusal must not wipe the
+        // refusal it closed on.
+        SessionOp::ShowBefore { .. } => false,
         SessionOp::Select(_)
         | SessionOp::Follow(_)
         | SessionOp::DeleteNode { .. }
@@ -848,8 +854,10 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }
+        | SessionOp::EachMember(_)
         | SessionOp::AddAssertion { .. }
         | SessionOp::AssertQuieting { .. }
+        | SessionOp::AssertSolids { .. }
         | SessionOp::Place { .. }
         | SessionOp::AddPattern { .. }
         | SessionOp::AddFusedPattern { .. }
@@ -860,6 +868,8 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AddInstance { .. }
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
+        | SessionOp::SetBoundShape { .. }
+        | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
         | SessionOp::RepointPlacements { .. } => true,
@@ -1291,7 +1301,7 @@ pub const LIST_SEPARATOR: &str = "; ";
 /// why it is no longer shown (`NotShown`: *every body in it is read by
 /// an operation*), and a deleted node says the document does not hold
 /// it — which is the delete arm's whole point, since the id alone names
-/// something the tree no longer draws without saying that is why.
+/// something the graph no longer draws without saying that is why.
 ///
 /// The frame around the faults counts where there is anything to count,
 /// and never names: every [`crate::display::AdmissionFault`] names its own SUBJECT, so
@@ -1627,6 +1637,9 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
         // Said once per placement, with the edit's other dropped
         // values ([`maintenance_notices`]).
         Maintenance::ValueDropped { .. } => return None,
+        // The copy stands where it stood; the value it reads there is
+        // new, which nothing else says.
+        Maintenance::ValueRemeasured { .. } => Retold::Never,
         // An anonymous variable's removal is what rewriting or deleting
         // the slot it was written at means, and a typed value retires
         // one on almost every edit: one that carried no tolerance took
@@ -1639,6 +1652,9 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
         // A yield that went with its variable strands its readers
         // outside the binder, which say so where they read it.
         Maintenance::YieldRemoved { .. } => Retold::Never,
+        // The variables a dropped bound read stand; nothing reads them
+        // there to say so again.
+        Maintenance::BoundDropped { .. } => Retold::Never,
     };
     Some(Message::new(Subject::Document, row.to_string(), retold))
 }
@@ -1781,8 +1797,8 @@ pub fn cursor_status(step: IdStep) -> StatusUpdate {
 ///
 /// The toolbar's badges are drawn in two colours and the split is a
 /// real rule: `weak` for a report a reader need not act on, the
-/// theme's `actionable` for a verdict they may. The feature tree's
-/// rows follow the same rule, stated by [`crate::tree::RowStatus::tone`]
+/// theme's `actionable` for a verdict they may. The node rows follow
+/// the same rule, stated by [`crate::tree::RowStatus::tone`]
 /// — a poisoned row is [`Tone::Advisory`], deliberately QUIET, so the
 /// eye goes to the failed row a reader can do something about. A
 /// badge, a row, and a pane message drawn through
@@ -1855,9 +1871,9 @@ pub enum Affordance {
 /// differences were not cosmetic. **Where the `None` decision lives
 /// decides whether a row can assert it**: [`product_badge`]'s carve-out
 /// for the arms another channel carries was testable because it was a
-/// function, while the checks badge's "only when there are findings"
-/// rule was an `&&` inside a `ui` closure and no test could reach it.
-/// Every member is a function here, so every member's silence is a row.
+/// function, while a rule inside a `ui` closure is one no test can
+/// reach. Every member is a function here, so every member's silence —
+/// and the checks badge's presence — is a row.
 ///
 /// The other three differences go the same way: the [`Tone`] rule is
 /// stated by the value instead of picked per site, the affordance is
@@ -2332,6 +2348,7 @@ pub fn tool_notice(
         | ToolNotice::Mirror(_)
         | ToolNotice::Split(_)
         | ToolNotice::Assertion(_)
+        | ToolNotice::Repick(_)
         | ToolNotice::Seated { .. } => Subject::Document,
     };
     let retold = match notice {
@@ -2342,19 +2359,9 @@ pub fn tool_notice(
             | PlacementEvent::NotPlaceable { .. }
             | PlacementEvent::ChangeDropped { .. },
         ) => Retold::Never,
-        ToolNotice::Mirror(
-            crate::combine::PlaneEvent::PlaneLost { .. }
-            | crate::combine::PlaneEvent::DefinedLost { .. },
-        )
-        | ToolNotice::Split(
-            crate::combine::PlaneEvent::PlaneLost { .. }
-            | crate::combine::PlaneEvent::DefinedLost { .. },
-        ) => Retold::Never,
+        ToolNotice::Place(PlacementEvent::NotADatum { .. }) => Retold::Again,
+        ToolNotice::Mirror(event) | ToolNotice::Split(event) => plane_retold(event),
         ToolNotice::Assertion(crate::combine::AssertionEvent::FaceLost { .. }) => Retold::Never,
-        // A declined pick: the same pick says it again.
-        ToolNotice::Mirror(crate::combine::PlaneEvent::NotAPlane { .. })
-        | ToolNotice::Split(crate::combine::PlaneEvent::NotAPlane { .. })
-        | ToolNotice::Place(PlacementEvent::NotADatum { .. }) => Retold::Again,
         ToolNotice::Assertion(crate::combine::AssertionEvent::SeveralCopies { .. }) => {
             Retold::Again
         }
@@ -2362,33 +2369,63 @@ pub fn tool_notice(
             event: SeatEvent::PickLost { .. },
             ..
         } => Retold::Never,
-        ToolNotice::Blend(BlendEvent::TargetLost { .. }) => Retold::Never,
-        ToolNotice::Blend(BlendEvent::EdgesLost { .. }) => Retold::Never,
-        ToolNotice::Blend(BlendEvent::OtherTarget { .. }) => Retold::Again,
-        ToolNotice::Shell(
-            crate::shelltool::ShellEvent::TargetLost { .. }
-            | crate::shelltool::ShellEvent::FacesLost { .. },
-        ) => Retold::Never,
-        ToolNotice::Shell(
-            crate::shelltool::ShellEvent::OtherTarget { .. }
-            | crate::shelltool::ShellEvent::FacesHeld { .. },
-        ) => Retold::Again,
+        ToolNotice::Blend(event) => blend_retold(event),
+        ToolNotice::Shell(event) => shell_retold(event),
         // A declined click, like the blend tool's other-target pick:
         // the same miss says it again.
         ToolNotice::Missed { .. } => Retold::Again,
-        ToolNotice::Blend(
-            BlendEvent::NoEdgesOnTarget { .. }
-            | BlendEvent::EdgesUnnamed { .. }
-            | BlendEvent::TargetHasNoValue { .. }
-            | BlendEvent::Unindexed { .. }
-            | BlendEvent::RimUnanswered { .. },
-        ) => Retold::Again,
+        // Each holder's event, retold as its own tool's is.
+        ToolNotice::Repick(event) => match event {
+            crate::combine::RepickEvent::Seat(SeatEvent::PickLost { .. })
+            | crate::combine::RepickEvent::FaceLost { .. }
+            | crate::combine::RepickEvent::NodeGone { .. } => Retold::Never,
+            // A declined pick: the same pick says it again.
+            crate::combine::RepickEvent::Refused(_) => Retold::Again,
+            crate::combine::RepickEvent::Plane(event) => plane_retold(event),
+            crate::combine::RepickEvent::Blend(event) => blend_retold(event),
+            crate::combine::RepickEvent::Shell(event) => shell_retold(event),
+        },
     };
     Message::new(
         subject,
         Said(notice, landed_speaker(landed)).sentence(),
         retold,
     )
+}
+
+/// A held plane's event, retold: a drop never, a declined variable
+/// again, by the same pick.
+fn plane_retold(event: &crate::combine::PlaneEvent) -> Retold {
+    match event {
+        crate::combine::PlaneEvent::PlaneLost { .. }
+        | crate::combine::PlaneEvent::DefinedLost { .. } => Retold::Never,
+        crate::combine::PlaneEvent::NotAPlane { .. } => Retold::Again,
+    }
+}
+
+/// A held edge set's event, retold: a drop never, a declined pick
+/// again.
+fn blend_retold(event: &BlendEvent) -> Retold {
+    match event {
+        BlendEvent::TargetLost { .. } | BlendEvent::EdgesLost { .. } => Retold::Never,
+        BlendEvent::OtherTarget { .. }
+        | BlendEvent::NoEdgesOnTarget { .. }
+        | BlendEvent::EdgesUnnamed { .. }
+        | BlendEvent::TargetHasNoValue { .. }
+        | BlendEvent::Unindexed { .. }
+        | BlendEvent::RimUnanswered { .. } => Retold::Again,
+    }
+}
+
+/// A held face list's event, retold: a drop never, a declined pick
+/// again.
+fn shell_retold(event: &crate::shelltool::ShellEvent) -> Retold {
+    match event {
+        crate::shelltool::ShellEvent::TargetLost { .. }
+        | crate::shelltool::ShellEvent::FacesLost { .. } => Retold::Never,
+        crate::shelltool::ShellEvent::OtherTarget { .. }
+        | crate::shelltool::ShellEvent::FacesHeld { .. } => Retold::Again,
+    }
 }
 
 /// **What a change of the open tool retires**: the line's
@@ -2443,11 +2480,12 @@ pub fn tool_news(refusal: &PanelRefusal) -> Message {
 /// exactly when [`crate::session::DocSession::at_rest`] is — its own
 /// `None`, passed through; that doc says when.
 ///
-/// Nothing at rest refuses, so the badge counts what the check found.
-/// A document with no loud finding is [`Tone::Advisory`]: there is
-/// nothing to act on. A loud overlap between copies, or a finding the
-/// census could not look at, is [`Tone::Actionable`]: only the reader
-/// can answer it, and it leads the badge. The badge says "clear" only
+/// Nothing at rest refuses, so the badge counts what the check found,
+/// and it is [`Tone::Advisory`] whatever it counts: red is for a node
+/// that failed to evaluate, and an overlap between copies that evaluated
+/// is a finding about a document that works. A loud overlap, or a
+/// finding the census could not look at, leads the badge, because only
+/// the reader can answer it. The badge says "clear" only
 /// where the census could look at everything, and counts what it could
 /// not look at by finding: a scalar that runs no census, a `⊔` that did
 /// not gather and a malformed body are no pair.
@@ -2469,57 +2507,117 @@ pub fn at_rest_badge(at_rest: Option<&AtRestBadge>) -> Option<Badge> {
         (0, 0, _) => format!("at rest: {blind}"),
         _ => format!("at rest: {interference}; {blind}"),
     };
-    let tone = if loud > 0 || could_not_look > 0 {
-        Tone::Actionable
-    } else {
-        Tone::Advisory
-    };
-    Some(Badge::read(Subject::Document, text, tone))
+    Some(Badge::read(Subject::Document, text, Tone::Advisory))
 }
 
-/// **What the chrome badges about the advisory checks**, and `None`
-/// when there is nothing to say.
+/// **How much a check's finding asks of the person reading it** — a
+/// check's severity, in the chrome. It orders the Checks window and is
+/// what the checks badge counts by; it never colours the badge, which
+/// stays quiet whatever it counts (the badge's own doc says why).
 ///
-/// # The two `None`s, and why they are one function now
+/// Distinct from the registry's [`pncad::document::Severity`], which is
+/// a per-run knob saying whether a check runs and whether it refuses:
+/// this one is a fixed property of what each check reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CheckSeverity {
+    /// Work in progress the document has not used yet, or a finding an
+    /// assertion already quiets: worth knowing, nothing is wrong.
+    Note,
+    /// A result that holds at today's values and that nothing has shown
+    /// holds across the family.
+    Caution,
+    /// What the geometry says is probably not what was meant: a body in
+    /// pieces, copies that overlap, a pair the census could not look at.
+    Warning,
+}
+
+impl CheckSeverity {
+    /// The word the Checks window and the badge say it with.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Note => "note",
+            Self::Caution => "caution",
+            Self::Warning => "warning",
+        }
+    }
+
+    /// `count` findings of this severity, in words.
+    fn counted(self, count: usize) -> String {
+        let plural = if count == 1 { "" } else { "s" };
+        format!("{count} {}{plural}", self.word())
+    }
+}
+
+/// **The severity of `finding`**: its check's, or [`CheckSeverity::Note`]
+/// for a finding an assertion quiets — checked and intended, which the
+/// window still lists, naming the assertion.
+pub fn check_severity(finding: &CheckFinding) -> CheckSeverity {
+    if finding.quiet.is_some() {
+        return CheckSeverity::Note;
+    }
+    match finding.check {
+        // Made and not yet used: every feature is, for a moment, the
+        // tip of a chain nothing reads.
+        CheckId::Unused => CheckSeverity::Note,
+        CheckId::UnprovenCoincidence => CheckSeverity::Caution,
+        CheckId::Connectedness | CheckId::AtRest => CheckSeverity::Warning,
+    }
+}
+
+/// **What the chrome badges about the advisory checks**: always a
+/// badge, so whether any check is flagging anything can be read at a
+/// glance, and always [`Tone::Advisory`], so it is never mistaken for a
+/// failure — red is for a node that failed to evaluate
+/// ([`failed_badge`]). It counts the findings by [`CheckSeverity`],
+/// highest first: `checks: 1 warning, 2 notes`.
 ///
-/// `None` from the session means the registry refused or nothing has
-/// landed; an EMPTY report means the checks ran and found nothing.
-/// Both are silence here, and the second is the rule that used to be
-/// an `&&` in a `ui` closure — the one a row could not reach, which is
-/// this item's own argument for the vocabulary. The report's SKIPPED
-/// checks do not light the badge either: "not checked" is a different
-/// answer from "checked and found something", and the window is where
-/// that distinction is drawn.
+/// No report reads `checks: not run` where nothing has landed or the
+/// product gave the registry no subject (the product's own badge says
+/// why), and `checks: refused` where the registry was run and refused
+/// (`refused`, its own words, which the badge's hover says); an EMPTY
+/// report reads `checks: clear`.
+/// The report's SKIPPED checks do not count: "not checked" is a
+/// different answer from "checked and found something", and the window
+/// is where that distinction is drawn.
 ///
-/// It REPORTS rather than blocks: the scene below is drawn either way,
-/// because a product whose copies interpenetrate renders a picture that
-/// looks almost right and the finding is the only thing that says
-/// otherwise. So it is [`Tone::Actionable`] and it
-/// [`Affordance::Opens`] — the findings' own sentences, each carrying
-/// its own recourse, live in the window it opens and never here.
+/// It REPORTS rather than blocks: the scene below is drawn either way.
+/// It [`Affordance::Opens`] the Checks window, where the findings' own
+/// sentences, each carrying its own recourse, live — never here.
 ///
 /// **A check still running at rest** ([`ChecksReport::pending`]) is
-/// neither: its badge says pending, and alongside findings it says
-/// more may come. Pending is a state of the report, not a finding, so
-/// on its own it is [`Tone::Advisory`].
-pub fn checks_badge(report: Option<&ChecksReport>) -> Option<Badge> {
-    let report = report?;
-    let count = report.findings.len();
-    let pending = !report.pending.is_empty();
-    let (words, tone) = match (count, pending) {
-        (0, false) => return None,
-        (0, true) => ("checks: pending".to_owned(), Tone::Advisory),
-        (count, false) => (format!("checks: {count} finding(s)"), Tone::Actionable),
-        (count, true) => (
-            format!("checks: {count} finding(s), more pending"),
-            Tone::Actionable,
-        ),
+/// not a finding: alone the badge says pending, and alongside findings
+/// it says more may come.
+pub fn checks_badge(report: Option<&ChecksReport>, refused: Option<&str>) -> Badge {
+    let words = match report {
+        None if refused.is_some() => "checks: refused".to_owned(),
+        None => "checks: not run".to_owned(),
+        Some(report) => {
+            let mut counts: BTreeMap<core::cmp::Reverse<CheckSeverity>, usize> = BTreeMap::new();
+            for finding in &report.findings {
+                *counts
+                    .entry(core::cmp::Reverse(check_severity(finding)))
+                    .or_default() += 1;
+            }
+            let found = counts
+                .into_iter()
+                .map(|(core::cmp::Reverse(severity), count)| severity.counted(count))
+                .collect::<Vec<_>>()
+                .join(", ");
+            match (found.is_empty(), report.pending.is_empty()) {
+                (true, true) => "checks: clear".to_owned(),
+                (true, false) => "checks: pending".to_owned(),
+                (false, true) => format!("checks: {found}"),
+                (false, false) => format!("checks: {found}, more pending"),
+            }
+        }
     };
-    Some(
-        Badge::read(Subject::Document, words, tone)
-            .opens()
-            .detailed("show what the checks found"),
-    )
+    let detail = match (report, refused) {
+        (None, Some(refusal)) => format!("the checks could not run: {refusal}"),
+        _ => "show what the checks found".to_owned(),
+    };
+    Badge::read(Subject::Document, words, Tone::Advisory)
+        .opens()
+        .detailed(detail)
 }
 
 /// **The Checks window's line for the checks still running at rest**
@@ -2543,6 +2641,9 @@ pub fn pending_line(report: &ChecksReport) -> Option<String> {
 /// the cells it names that can be selected.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckRow {
+    /// How much the finding asks of the reader ([`check_severity`]):
+    /// the window lists the highest first.
+    pub severity: CheckSeverity,
     /// What the button selects: the node the finding is about (for a
     /// copy's finding the operation defining the body its placement
     /// places, [`crate::world::original_of`]; the deciding node of an
@@ -2575,6 +2676,21 @@ fn coincidence_cells(
     let CheckEvidence::UnprovenCoincidence { row, restated, .. } = &finding.evidence else {
         return Vec::new();
     };
+    // A row between a part's pieces names its cells in the part's
+    // document: each selects the instance they entered through.
+    if let Some(instance) = finding.subject.through_a_part() {
+        return row
+            .cells
+            .iter()
+            .filter_map(|cell| match cell {
+                NamedCell::Entity { name, .. } => Some((
+                    pncad::document::sentence!(by.name(name)).to_string(),
+                    Selection::Node(instance),
+                )),
+                NamedCell::Tool { .. } | NamedCell::Piece { .. } => None,
+            })
+            .collect();
+    }
     let mut cells: Vec<&NamedCell> = Vec::new();
     for cell in row
         .cells
@@ -2642,23 +2758,22 @@ pub fn finding_node(finding: &CheckFinding, landed: &Doc<ProfileProgram>) -> Opt
         // findings beside it are the `⊔`'s whose census decided them, or
         // the body the product slot reads.
         FindingSubject::Census { read } => {
-            let at = match &finding.evidence {
-                CheckEvidence::Interference { finding } => finding.a.var,
-                _ => read,
+            let node = match &finding.evidence {
+                CheckEvidence::Interference { finding } => finding.a.node,
+                _ => landed.operation_of(read).unwrap_or_else(|| {
+                    unreachable!("a census is taken over an operation's output")
+                }),
             };
-            let node = landed
-                .operation_of(at)
-                .unwrap_or_else(|| unreachable!("a census is taken over an operation's output"));
             crate::world::original_of(landed, node)
         }
-        // The earlier copy's placement: the row's cells name both.
-        FindingSubject::Copies { a, .. } => landed
-            .operation_of(a.var)
-            .unwrap_or_else(|| unreachable!("a gathered copy is a placement's output")),
+        // The earlier copy's, as its gather found it: the row's cells
+        // name both.
+        FindingSubject::Copies { a, .. } => a.node,
     })
 }
 
-/// **The Checks window's rows**, each body spoken from `landed`, each
+/// **The Checks window's rows**, the most severe first
+/// ([`check_severity`]), each body spoken from `landed`, each
 /// with the acts its finding offers where `current` is the run the
 /// report is of ([`crate::recourse::offers`]); none while it is not.
 ///
@@ -2679,7 +2794,7 @@ pub fn check_rows(
     current: Option<Current<'_>>,
 ) -> Vec<CheckRow> {
     let by = report.speaker(landed);
-    report
+    let mut rows: Vec<CheckRow> = report
         .findings
         .iter()
         .map(|finding| {
@@ -2708,6 +2823,7 @@ pub fn check_rows(
                 }
             };
             CheckRow {
+                severity: check_severity(finding),
                 select,
                 button,
                 sentence,
@@ -2715,7 +2831,10 @@ pub fn check_rows(
                 offers,
             }
         })
-        .collect()
+        .collect();
+    // Stable, so findings of one severity keep the registry's order.
+    rows.sort_by_key(|row| core::cmp::Reverse(row.severity));
+    rows
 }
 
 /// **One row of what the selection says about placements**
@@ -2943,9 +3062,9 @@ enum BadgeSite {
     /// refused, a validity verdict on the assembled product, an
     /// evaluation of the wrong document.
     Frame,
-    /// The Features pane badges it AT the node, with the typed cause,
+    /// The node's status carries it AT the node, with the typed cause,
     /// so the frame stays silent.
-    FeatureTree,
+    NodeStatus,
     /// No channel at all, because the class is one
     /// [`ProductErrorKind::means_no_body`] claims. What that means
     /// about the document is stated there and nowhere else.
@@ -2956,7 +3075,7 @@ enum BadgeSite {
 /// badge ([`at_rest_badge`]) is not one: it reads the at-rest check, which
 /// never runs on a product that did not gather.
 ///
-/// **The local policy is the three the feature tree owns.**
+/// **The local policy is the three the node rows own.**
 /// [`crate::tree::RowStatus`] has exactly three non-`Ok` states —
 /// `Failed`, `Poisoned`, `Unevaluated` — and
 /// [`ProductErrorKind::ReadFailed`], [`ProductErrorKind::ReadPoisoned`]
@@ -2965,18 +3084,19 @@ enum BadgeSite {
 /// three states seen from the gather.
 /// [`ProductErrorKind::StrandedProduct`] is the first of them seen
 /// from the recipe: a product read whose body is gone reads nothing,
-/// and the tree draws its row `Failed` on that unresolved read. That count is a MEASUREMENT of another module's enum,
+/// and its node's row is `Failed` on that unresolved read. That count is a MEASUREMENT of another module's enum,
 /// so it does not stand on this `match` being exhaustive:
 /// `the_tree_still_has_exactly_the_three_states_this_policy_pairs_with`
-/// is its guard, and a fourth non-`Ok` state reds there. The tree
-/// badges each AT the node and carries the typed cause with it, and a
+/// is its guard, and a fourth non-`Ok` state reds there. A node's
+/// status badges each AT the node and carries the typed cause with it, and a
 /// node that failed on its own account is already named on the toolbar
-/// by [`failed_badge`], as a link to that row; a product badge would be
-/// a second, wordier copy of the same failure, and its words are the
-/// row's. The tree's own tone goes further:
+/// by [`failed_badge`], as a link to that node; a product badge would
+/// be a second, wordier copy of the same failure, and its words are the
+/// node's status's. The rows' own tone goes further:
 /// [`crate::tree::RowStatus::tone`] makes a poisoned row
 /// [`Tone::Advisory`], reserving [`Tone::Actionable`] for the row a
-/// reader can act on, and the Features pane draws that value; a badge
+/// reader can act on, and the graph and the node's status draw that
+/// value; a badge
 /// shouting about the same poisoning would have the chrome saying both
 /// things at once. That is a decision about THIS chrome and not a
 /// classification of the refusal, which is why it is decided here.
@@ -2990,8 +3110,8 @@ enum BadgeSite {
 ///
 /// They are asked in that order because they are independent, which
 /// is what [`ProductErrorKind::means_no_body`]'s contract says a
-/// `false` does and does not appoint: a class the tree already badges
-/// is the tree's, whichever way the cited rule answers it.
+/// `false` does and does not appoint: a class a node's status already badges
+/// is the status's, whichever way the cited rule answers it.
 ///
 /// **The match does not hold the citation live.** Moving
 /// [`ProductErrorKind::EmptyProduct`] into the first arm would leave a
@@ -3003,14 +3123,14 @@ fn badge_site(kind: ProductErrorKind) -> BadgeSite {
     match kind {
         ProductErrorKind::ReadFailed
         | ProductErrorKind::ReadPoisoned
-        | ProductErrorKind::UnknownNode => BadgeSite::FeatureTree,
+        | ProductErrorKind::UnknownNode => BadgeSite::NodeStatus,
         ProductErrorKind::EvaluationOfAnotherDocument
         | ProductErrorKind::EmptyProduct
         | ProductErrorKind::StrandedProduct
         | ProductErrorKind::ProductOutsideWorld
         // The node the slot reads evaluated (a split whose yielded half
         // holds an empty member's half, or a family that is no one
-        // value); the read alone refuses, so the tree has no row to badge.
+        // value); the read alone refuses, so no node's status has it to badge.
         | ProductErrorKind::ReadRefused
         | ProductErrorKind::Frame
         | ProductErrorKind::Graft
@@ -3037,7 +3157,7 @@ fn badge_site(kind: ProductErrorKind) -> BadgeSite {
 /// fault raised by a landing cannot survive the landing.
 ///
 /// **Its meaning is in its own words.** It is [`Tone::Actionable`],
-/// the tone the at-rest refusal and the checks findings already carry,
+/// the tone the at-rest refusal and the failed nodes already carry,
 /// and that tone's stated contract is that no MEANING rests on its
 /// colour — every badge using it says its own words, and the colour
 /// carries only salience. This badge satisfies it,
@@ -3066,13 +3186,14 @@ pub fn product_badge(fault: Option<&ProductError>, doc: &Doc<ProfileProgram>) ->
 }
 
 /// **What the chrome badges about the nodes that failed on their own
-/// account**: each row the feature tree draws `Failed`
+/// account**: each row drawn `Failed`
 /// ([`crate::tree::failed_rows`], the tree's own reading, not a second
-/// one), named as a link to its row, every one of them; `None` while
+/// one), named as a link to its node, every one of them; `None` while
 /// the landed run failed nothing, or before a run has landed.
 ///
-/// It says WHERE, never what: the failure's words are its row's, and
-/// following a name selects the node, which brings the row on screen.
+/// It says WHERE, never what: the failure's words are its node's
+/// status (`crate::pane::status`), and following a name selects the
+/// node, which opens that status and brings its row on screen.
 /// A row a failure merely reached (`Poisoned`) is not named — it points
 /// at a named one. Every failure is named rather than the first and a
 /// count, because a tooltip cannot hold a link.
@@ -3143,12 +3264,12 @@ pub fn scene_badge(error: Option<&SceneError>) -> Option<Badge> {
 /// picked until an index builds, and the label says so.
 ///
 /// **An undrawn copy is badged only when no tree row reports it.** A
-/// copy whose node the feature tree draws `Failed` or `Poisoned`
+/// copy whose node's row is `Failed` or `Poisoned`
 /// ([`crate::tree::cause_row`]) has no value, so nothing of it can be
 /// drawn, and that row is the notice; this badge adds nothing to it. A
 /// copy with a value that could not be drawn — not a body, no such
 /// body, a tessellation or indexing refusal — and a copy with no value
-/// whose standing the tree names no failed row for (a run that never
+/// whose standing names no failed row (a run that never
 /// reached it) are on screen nowhere else, so each is said here, naming
 /// the copy. The label carries the first; the tooltip carries every one.
 pub fn index_badge(
@@ -3576,6 +3697,56 @@ mod tests {
         }
     }
 
+    /// **A row between a part's pieces selects what this document
+    /// holds**: its copies are the part's reads, which `landed` does not
+    /// resolve, so the row's button selects the node the copy was found
+    /// at and each cell the instance it entered through.
+    #[test]
+    fn a_checks_row_between_a_parts_pieces_selects_its_nodes() {
+        let tol = pncad::geom_core::Tol::witness();
+        let (doc, block, boss) = crate::test_support::boss_on_block("part-row", tol);
+        let foreign = |n: u32| pncad::document::VarId::new(9_000 + n, 0x5eed);
+        assert!(
+            doc.operation_of(foreign(0)).is_none() && doc.operation_of(foreign(1)).is_none(),
+            "premise: the part's reads are none of this document's"
+        );
+        let copy = |n: u32| pncad::document::CopyRef {
+            var: foreign(n),
+            member: 0,
+            node: block,
+            through: Some(boss),
+        };
+        let name = pncad::prelude::StableName {
+            kind: EntityKind::Face,
+            node: block,
+            path: Vec::new(),
+        };
+        let cell = |n| NamedCell::Entity {
+            input: foreign(n),
+            name: name.clone(),
+        };
+        let mut report = coincidence_report(&doc, block, vec![cell(0), cell(1)]);
+        report.findings[0].subject = FindingSubject::Copies {
+            a: copy(0),
+            b: copy(1),
+        };
+        let rows = check_rows(&report, &doc, None);
+        assert_eq!(
+            rows.iter()
+                .map(|row| (
+                    row.select.clone(),
+                    row.cells.iter().map(|c| c.1.clone()).collect()
+                ))
+                .collect::<Vec<_>>(),
+            [(
+                Selection::Node(block),
+                vec![Selection::Node(boss), Selection::Node(boss)]
+            )],
+            "the row selects the node its copy was found at (the block), each cell the instance \
+             it entered through (the boss)"
+        );
+    }
+
     /// **A Checks cell read off a split's half is on that half's
     /// body**: the second half is the split's body 1, and the cell's
     /// button both says it (its label) and selects it (its pick), read
@@ -3924,18 +4095,18 @@ mod tests {
             (ProductError::EmptyProduct, BadgeSite::NotAFault),
             (
                 ProductError::Read(NodeStanding::Failed { node }),
-                BadgeSite::FeatureTree,
+                BadgeSite::NodeStatus,
             ),
             (
                 ProductError::Read(NodeStanding::Poisoned {
                     node,
                     through: RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
                 }),
-                BadgeSite::FeatureTree,
+                BadgeSite::NodeStatus,
             ),
             (
                 ProductError::Read(NodeStanding::NotEvaluated { node }),
-                BadgeSite::FeatureTree,
+                BadgeSite::NodeStatus,
             ),
         ] {
             assert_eq!(
@@ -3971,8 +4142,8 @@ mod tests {
     /// **The guard for the count [`badge_site`]'s doc states about
     /// another module's enum.**
     ///
-    /// That policy leaves a class to the Features pane because the
-    /// pane has a row status to carry it, one for one. A fourth
+    /// That policy leaves a class to the node rows because a row has a
+    /// status to carry it, one for one. A fourth
     /// non-`Ok` [`RowStatus`] would be a state nothing here pairs
     /// with, and the count in the prose would be silently wrong — so
     /// the `match` below is exhaustive over `RowStatus` and reds on a
@@ -3980,7 +4151,9 @@ mod tests {
     #[test]
     fn the_tree_still_has_exactly_the_three_states_this_policy_pairs_with() {
         let non_ok = |status: &RowStatus| match status {
-            RowStatus::Ok => 0_usize,
+            // A row with no result carries no status, so no class is
+            // left to it.
+            RowStatus::Ok | RowStatus::NoResult => 0_usize,
             RowStatus::Failed { .. } | RowStatus::Poisoned { .. } | RowStatus::Unevaluated => 1,
         };
         let states: usize = [
@@ -3995,6 +4168,7 @@ mod tests {
                 message: None,
             },
             RowStatus::Unevaluated,
+            RowStatus::NoResult,
         ]
         .iter()
         .map(non_ok)
@@ -4018,19 +4192,19 @@ mod tests {
             ProductErrorKind::ContactLineage,
         ]
         .into_iter()
-        .filter(|kind| badge_site(*kind) == BadgeSite::FeatureTree)
+        .filter(|kind| badge_site(*kind) == BadgeSite::NodeStatus)
         // The row state each class reaches the pane as.
         .map(|kind| match kind {
             ProductErrorKind::ReadFailed => 0,
             ProductErrorKind::ReadPoisoned => 1,
             ProductErrorKind::UnknownNode => 2,
-            other => unreachable!("{other:?} is not a class the tree draws"),
+            other => unreachable!("{other:?} is not a class a node's status draws"),
         })
         .collect::<std::collections::BTreeSet<_>>()
         .len();
         assert_eq!(
             left_to_the_tree, states,
-            "every class this policy leaves to the Features pane is left to a row the pane draws"
+            "every class this policy leaves to the node rows is left to a row status"
         );
     }
 
@@ -4150,7 +4324,7 @@ mod tests {
 
         // The delete arm, which is the other thing the bare id could
         // not say: an instance that is GONE says so, rather than being
-        // named as if the tree still drew it.
+        // named as if the graph still drew it.
         let gone = superseded_text(&[Withdrawn {
             held: Held::Node(RecipeNodeId::new(0, test_utils::refusal::tagged(4))),
             cause: AdmissionFault::NoSuchNode {

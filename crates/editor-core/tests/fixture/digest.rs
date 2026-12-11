@@ -552,6 +552,7 @@ pub fn digest(ev: &Evaluation<f64>) -> u64 {
                 }
             }
             ValuePayload::Profile(_)
+            | ValuePayload::Path(_)
             | ValuePayload::Measure { .. }
             | ValuePayload::Assertion(_)
             | ValuePayload::Datum(_) => {}

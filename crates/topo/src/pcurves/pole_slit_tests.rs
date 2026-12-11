@@ -1401,18 +1401,15 @@ fn a_split_of_an_edge_stated_periods_off_is_the_mints_and_closes() {
 /// on them, and each reads what the same body at zero periods reads:
 /// - `loop_windings` reads both faces of the cylinder patch 5, 6
 ///   and 10 periods below as it reads the twin's;
-/// - `chart_region_overlap` against the twin finds positive area on
-///   either face at 5 periods and on the patch's own face at 10;
+/// - `chart_region_overlap` of each face against the twin's reads what
+///   the twin's face reads against itself. Before the region reader took
+///   a harmonic corner as the meet of its two held values, the other
+///   face 6 and 10 periods below refused `TouchingBoundary`: its stated
+///   end `π − 6τ` (and `π − 10τ`) rounds as written, so the seat's corner
+///   read through the image's map sat ulps off `π` (8 ulp at 6) and the
+///   two loops' walls were no longer exactly collinear;
 /// - the slit cap's loop through the pole reads singular at 3 and 10
 ///   periods as at zero.
-///
-/// The other face 6 periods below refuses `TouchingBoundary`, and
-/// that refusal is rounding, measured: the carrier's stated end
-/// `π − 6τ` rounds as it is written, so its seat's corner reads
-/// `π` plus 4 ulp, the two loops' walls are no longer exactly
-/// collinear, and the overlap refuses as it does any near-flush
-/// seat. No branch decision enters it; at 5 periods the end happens
-/// to round back to `π`.
 #[test]
 fn a_body_stated_periods_off_reads_downstream_as_its_principal_twin() {
     let band = Band::linear(Tol::witness()).unwrap();
@@ -1423,6 +1420,16 @@ fn a_body_stated_periods_off_reads_downstream_as_its_principal_twin() {
         let s = body.proven_face(f).surface().unwrap().clone();
         super::loop_windings(body, f, &s, band)
     };
+    let twin_reads: Vec<_> = faces
+        .iter()
+        .map(|&f| crate::chart_region_overlap(&twin, f, &twin, f, band))
+        .collect();
+    assert!(
+        twin_reads
+            .iter()
+            .all(|read| *read == Ok(crate::ChartOverlap::PositiveArea)),
+        "the twin's faces each overlap themselves: {twin_reads:?}"
+    );
     for periods in [5.0, 6.0, 10.0] {
         let body = cylinder_patch_below(periods).unwrap();
         for &f in &faces {
@@ -1432,18 +1439,7 @@ fn a_body_stated_periods_off_reads_downstream_as_its_principal_twin() {
             .iter()
             .map(|&f| crate::chart_region_overlap(&body, f, &twin, f, band))
             .collect();
-        let expected = if periods == 5.0 {
-            [
-                Ok(crate::ChartOverlap::PositiveArea),
-                Ok(crate::ChartOverlap::PositiveArea),
-            ]
-        } else {
-            [
-                Ok(crate::ChartOverlap::PositiveArea),
-                Err(crate::ChartRegionError::TouchingBoundary),
-            ]
-        };
-        assert_eq!(overlaps, expected, "{periods} periods");
+        assert_eq!(overlaps, twin_reads, "{periods} periods");
     }
     let cap_bound = |periods: f64| {
         let (body, cap, _) = slit_cap_below(periods).unwrap();

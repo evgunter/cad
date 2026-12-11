@@ -273,16 +273,13 @@ impl Frame {
         target: (Length, Length, Length),
         roll_reference: (f64, f64, f64),
     ) -> PyResult<Self> {
-        let tol = Tol::witness();
-        let [ex, ey, ez] = meters(eye);
-        let [tx, ty, tz] = meters(target);
-        pncad::geom_core::linalg::frame::point_at::<f64>(
-            pncad::authoring::p3(ex, ey, ez),
-            pncad::authoring::p3(tx, ty, tz),
-            pncad::authoring::v3(roll_reference.0, roll_reference.1, roll_reference.2),
-            tol,
+        d::Frame::point_at(
+            meters(eye),
+            meters(target),
+            [roll_reference.0, roll_reference.1, roll_reference.2],
+            Tol::witness(),
         )
-        .map(|f| Self(d::Frame::from_affine(f.to_affine())))
+        .map(Self)
         .map_err(|err| frame_err(py, &err))
     }
 

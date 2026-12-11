@@ -211,15 +211,16 @@ reads on, this curve serves, never that it is the true root or the true
 image. Where the value has a closed form it is
 not proposed: it stays in `T`. At `Sym` an admitted value is an opaque
 unknown and claims nothing. The admitting doors are bounded `Certifies`
-(DL5.3), so a dual cannot reach them, and with the evaluators' private
-step for a place they are the only callers of `Real::from_computed`.
-A stored crossing parameter's door has a dual side beside the admit
-door: at a dual it keeps the base value's bits and adds the tangent of
-the equation the root solves (`dt/dp = −(∂F/∂p)/F′(t)`, or
-`−J⁻¹·∂R/∂p` against a chart), and runs no check, since the base build
-made the finding (DL5.3). A dual reaches that side, never the admit
-door; where the lift is not built, that side refuses as not
-implemented.
+(DL5.3), so no number carrying a derivative reaches them, and with the
+evaluators' private step for a place they are the only callers of
+`Real::from_computed`. A stored crossing parameter's door has a dual
+side beside the admit door: at a dual the base scalar's admit door
+runs on the value channel, in the same build, and the dual side keeps
+the admitted value's bits and adds the tangent of the equation the
+root solves (`dt/dp = −(∂F/∂p)/F′(t)`, or `−J⁻¹·∂R/∂p` against a
+chart); the dual side makes no finding of its own (DL5.3). A dual's
+value reaches the admit door and its tangent never does; where the
+lift is not built, the dual side refuses as not implemented.
 
 Nothing is decided from an admitted proposal beyond what its check
 bounded. Another candidate the same check would admit could have been
@@ -260,19 +261,20 @@ read's verdict ends in:
 
 - **A certificate the body holds, or a finding** (the build refuses).
   This is certification. It is closed to a dual by type, on its
-  interior as well as at its doors, and on the dual's value as well as
-  its tangent: the finding is the base evaluation's (DL3), and a dual
-  pass does not make it again.
+  interior as well as at its doors: no number carrying a derivative
+  enters it. In a dual build a finding is made by the base scalar's
+  own code, on the base body a finish copies out or, at a door, on the
+  value channel (DL3); the dual makes none.
 - **A selection** (a side, a sign, a count, which of two constructions
-  is built). This is a decision, and a dual takes the one its base
-  build took, on its value alone (DL1, DL3). A selection is piecewise
+  is built). This is a decision, and a dual takes it on its value
+  alone (DL1). A selection is piecewise
   constant in the inputs, so it has no tangent to get wrong. Code a
   dual reaches through its value view returns a selection and nothing
   else, by its return type: no `T` comes back, since a number solved on
   the value and re-entered as a `T` would claim a zero tangent. A
   selection reached through the value view may rest on certifying
   arithmetic at the value scalar: it holds no certificate, and its
-  refusal is the base build's.
+  refusal refuses the build.
 
 A certificate's verdict never selects a construction: its refusal is a
 finding, or the gap of its lane. A door that both builds and certifies
@@ -342,6 +344,26 @@ symbolic scalar meets. `Real::register_equal` and
 scalar's `register_equal` checks the claim at its value and records
 nothing, and its `free_identity` drops the identity
 (`work/decide/register-equal-and-free-identity-are-answered-by-every-scalar.md`).
+
+**EX2 — a `Sym`'s number is its node evaluated.** The build is generic
+code that branches on numbers, so a `Sym<T>` run records a trace: each
+op computes `T`'s number, so the run takes the plain run's branches,
+and mints a content-hashed node beside it. A `Sym`'s number is its node
+evaluated at `T` under the run's inputs. Inputs are leaves whose number
+comes from outside: a literal, π, a parameter, an opaque value, the
+free variable. Every other number is made by one function from the op
+and its operands' numbers, which re-valuation also calls; a reading of
+`Real` that is more than one operation (`difference_dot`,
+`harmonic_belly`, `quartic_sign_algebra`, `sin_of_a_twelfth`) and
+division are entries of it. `Sym`'s fields are private to that
+function's module, so a number its node does not compute is written
+only by the named exceptions there, each with its reason:
+`meet_readings`, `free_identity`, the change-of-scalar lift (a sealed
+`Lift` carries a number to another scalar on the same node), and the
+enclosure hull, numbered from its operands' enclosures and not their
+reals, which re-valuation declines. The node table holds no numbers: one node is read
+at several scalars and over several boxes, so a number belongs to a
+`Sym<T>` value and not to its node.
 
 ## Choosing among spellings of one quantity (W1)
 
@@ -655,10 +677,9 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   read from below and from above, and a record whose verdicts read from
   different points, or are used over different extents, holds its
   region, not a lever.
-  A lever read at one point serves a verdict read from another once
-  its bounds are widened by the distance between the two, and a datum
-  read at the first is sound at the second only where the reading
-  charges that distance, in metres.
+  A lever read from one point is known from another only to within the
+  distance between the two, and a datum read at the first has their
+  offset as a term of its reading at the second, in metres.
 - **The session box** is one predicate over the region a piece of
   geometry occupies, never a carrier's stored terms. The region is read
   from outside as its cover, and from inside off points known to lie on
