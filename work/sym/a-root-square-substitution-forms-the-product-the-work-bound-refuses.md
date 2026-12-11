@@ -2,11 +2,12 @@
 id: a-root-square-substitution-forms-the-product-the-work-bound-refuses
 kind: issue
 title: A root square's substitution forms the whole product the work bound refuses, then holds
-status: review
+status: closed
 branch: sym/rootsub
 opened: 2026-12-11
 priority: P2
 cost: E
+closed: 2026-12-11
 ---
 
 
@@ -120,3 +121,7 @@ Branch `sym/rootsub`.
     rosters (run 48850822801). editor-core whole, slow set included, is
   green but for the inherited `fix_loop_polygon_expr` roster (run
   48850918807), so the profile note moved no pin.
+
+## Closed
+
+Closed 2026-12-11 by PR 8985 (`sym/rootsub`), which merges with this closure.
