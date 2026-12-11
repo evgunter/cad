@@ -8705,11 +8705,16 @@ mod support_rows {
     /// the five reads no gap. Searched from it, the gap is decided
     /// positive at the band and lies under the closed form
     /// `r (1 − cos 0.005) − 3e-7`, the arc's end below the plane cell's
-    /// near side. Red if the search is not taken, or reads a gap the
-    /// pair does not have.
+    /// near side. At a coarse ε every length is scaled up together, so
+    /// that the gap stands sixteen escalations clear of the band; the
+    /// angles, and so the search, are the same at every scale. Red if
+    /// the search is not taken, or reads a gap the pair does not have.
     #[test]
     fn a_pair_the_five_directions_miss_is_parted_along_a_searched_one() {
-        let r = 0.05;
+        let band = Band::linear(Tol::witness()).unwrap();
+        let gap = 0.05 * (1.0 - 0.005f64.cos()) - 3e-7;
+        let k = (16.0 * band.escalate() / gap).max(1.0);
+        let r = 0.05 * k;
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, -r, 0.0), Vec3::unit_z(), Vec3::unit_y()),
             radius: geom::Radius::fixture(r, Tol::witness()),
@@ -8719,10 +8724,9 @@ mod support_rows {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         }
         .map_scalar(geom_core::lift::Embed);
-        let a = Cell::bare(&cylinder, (-0.008, -0.005), (-6e-5, 6e-5));
-        let b = Cell::bare(&plane, (1.5e-4, 3e-4), (-3e-7, 6e-5));
+        let a = Cell::bare(&cylinder, (-0.008, -0.005), (-6e-5 * k, 6e-5 * k));
+        let b = Cell::bare(&plane, (1.5e-4 * k, 3e-4 * k), (-3e-7 * k, 6e-5 * k));
         let (ha, hb) = (Hull::of(&cylinder, a), Hull::of(&plane, b));
-        let band = Band::linear(Tol::witness()).unwrap();
         let five = support_separation((&cylinder, a, &ha), (&plane, b, &hb))
             .expect("a finite direction among the five");
         assert!(
@@ -8730,7 +8734,7 @@ mod support_rows {
             "the best of the five reads no gap: {five:?}"
         );
         let searched = searched_separation(&ha, &hb, five, band.escalate());
-        let closed = r * (1.0 - 0.005f64.cos()) - 3e-7;
+        let closed = gap * k;
         assert!(
             searched.lo() >= band.escalate(),
             "the searched gap {searched:?} is decided positive at the band"
