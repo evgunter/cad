@@ -942,12 +942,7 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
             let section = cylinder_cylinder_section(
                 &cylinder(l1, turn.meet.out[0])?,
                 &cylinder(l2, turn.meet.out[1])?,
-                // Unsourced lever: the links' sampled diameters
-                // (`Link::arm_len`) taken as a radius about the turn's
-                // vertex, a ball through the edges' samples rather than
-                // one read to enclose the edges; an edge-span read would
-                // move it.
-                &ExtentBall::unsourced(p, l1.arm_len.max(l2.arm_len).length()),
+                &mitre_region(body, turn, [l1, l2], p),
                 band,
             )
             .map_err(|e| match e {
@@ -982,6 +977,55 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
         mitre,
         overrun,
     })
+}
+
+/// **The region a fillet turn's mitre section is consumed on**: the
+/// ball a cover names ([`ExtentBall::of_cover`]) of the two bands over
+/// their edges' runs and the turn's run-out, held as the hull of each
+/// edge's cover and its two trimlines' covers.
+///
+/// A cylinder band on two plane supports about a straight edge lies, at
+/// each station, in the triangle of the edge's point and its two
+/// trimlines' points there: its arc's end tangents are the supports'
+/// traces, which meet at the edge. Each trimline is covered over the
+/// window from the vertex `p` and the edge's far end to where the turn
+/// ends it: the crossing on the shared face ([`TurnMeet::crossing`]),
+/// the foot on the band's other face ([`Turn::foot_on`]). The mitre
+/// arc, and an overrun's cut-off arc, lie in the triangle of `p` and
+/// those two ends (each arc's end tangents meet on a line through `p`),
+/// and a band point behind `p` stands on a segment from a station's
+/// triangle to the mitre, so the hull holds both bands up to the
+/// turn's own cut. An edge or a trimline with no cover reads the poison
+/// ball ([`ExtentBall::of_covered`]), which the section door escalates.
+///
+/// [`TurnMeet::crossing`]: crate::blend::band_end::TurnMeet::crossing
+fn mitre_region<T: Decide>(
+    body: &Body<T>,
+    turn: &Turn<T>,
+    links: [&Link<T>; 2],
+    p: Point3<T>,
+) -> ExtentBall<T> {
+    let shared = turn.meet.trihedron.shared;
+    let band_cover = |l: &Link<T>| -> Option<geom::cover::Cover<T>> {
+        let far = point_of(body, if l.start == turn.vertex { l.end } else { l.start })?;
+        let edge = topo::edge_cover(body, l.edge).ok()?;
+        l.supports().into_iter().try_fold(edge, |hull, face| {
+            let ended = if face == shared {
+                turn.meet.crossing
+            } else {
+                turn.foot_on(face)?
+            };
+            let curve = &l.trim_on(face)?.0;
+            let geom::Curve3::Line(line) = curve else {
+                return None;
+            };
+            let [a, b, c] = [p, far, ended].map(|x| line.param(x));
+            let window = geom::cover::ParamWindow::new(a.min(b).min(c), a.max(b).max(c));
+            Some(hull.hull(curve.cover_over(window).ok()?))
+        })
+    };
+    let [a, b] = links.map(band_cover);
+    ExtentBall::of_covered(a.zip(b).map(|(a, b)| a.hull(b)).as_ref())
 }
 
 /// **What the plan read for the blank carve**, in one value because the
