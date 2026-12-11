@@ -2,7 +2,7 @@
 id: a-cell-the-class-reading-holds-at-the-band-edge-escalates-its-certificate
 kind: issue
 title: A cell the class reading holds at the edge of the zero band can escalate the moved edge's certificate, which then refuses with the kernel-defect wording
-status: open
+status: review
 opened: 2026-12-06
 priority: P1
 cost: E
@@ -22,10 +22,13 @@ The geometry is a knife edge, but the ending is wrong. One way to fix it: read t
 
 ## Fix (TOPO band-edge lane, branch `topo/band-edge-cert`, 2026-12-10)
 
-The class reading now reads each moved cell with the gate's own instruments (`one_record::worst_cell`):
-- each vertex and each certified edge's interior certification samples by `geom_brep::implicit_residual`, which on a plane is the re-chart boundary check's `plane_offset`;
-- each certified edge whole by the within-band reader at the face's locus, `geom_brep::ScalarLanes::edge_within_band` (new; the reading `analytic_edge_limbs` takes of each analytic operand). Within is Zero, Off is definite, Gap is in band, and a limit is `ClassUnread::EdgeUnread` (new).
+The class reading now reads each moved cell with the gate's own instruments (`one_record::worst_cell`), each spelled once for the gate and the class (PR 8924's review fix pass):
+- the residual at each vertex and at every certification sample of each certified edge (`attach::edge_sample_residuals`, which the re-chart's `edge_on_plane` reads too);
+- a carried edge's stored witness;
+- each certified edge whole by `geom_brep::edge_operand`, the edge certificate's reading of one operand (`analytic_edge_limbs`, `analytic_rung3` and `tangent_witness_limb` call it). Within is Zero, Off is definite, Gap is in band, and a limit is `ClassUnread::EdgeUnread` (new).
 
 The description reading is unchanged. `half_dome(5, 0.1)` and `half_dome(6, 0.1)` no longer refuse `OneRecordUncertified` at any ε. The second strip's far edge reads in the reader's gap, so its record does not hold, and the wall merges onto the next record that does. The hedged texts are returned to the claim; it is scoped to the readings the class takes.
 
 **The third path is a different defect.** The class and the gate agree on `half_dome(4, 0.1)`. The merge's planar join then mints a chord through a vertex standing exactly ε off and re-decides it: filed as `work/topo/a-merges-planar-join-re-reads-a-held-vertex-through-the-chord-it-mints.md`. The gate limbs the class does not take are filed as `work/topo/the-class-reading-does-not-take-the-gates-tangent-touch-or-spline-limbs.md`.
+
+**Left at review on PR 8924** (its review, 2026-12-11). This row asked for all three readings to agree: the class, the gate, and the join. PR 8924 makes the class and the gate agree. The join's minted-chord reading is split to the P2 row `a-merges-planar-join-re-reads-a-held-vertex-through-the-chord-it-mints`, and `half_dome(4, 0.1)` still refuses there at 1e-9 and 1e-12. Whether this row closes on PR 8924 or waits for the P2 is the orchestrator's call at merge.

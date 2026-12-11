@@ -440,18 +440,29 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
 /// each cell against `kept`; and **what it was**, the face's own
 /// description against `kept`.
 ///
-/// **Where it is** is read with the write gate's own instruments, so a
-/// cell held here passes the gate's readings of it after the act
-/// ([`Body::one_record`]): each vertex, and each certified edge's interior
-/// certification samples, by the point-to-surface residual
-/// ([`geom_brep::implicit_residual`], a plane's offset on a plane), as the
-/// re-chart's boundary check and tier 3 read them; and each certified
-/// edge whole by the within-band reader at the face's locus
-/// ([`geom_brep::ScalarLanes::edge_within_band`]), the reading the
-/// analytic edge certificate takes of it against the kept record. That
-/// reader's answer is the edge's: within the band, definitely off it, in
-/// its gap (in band), or no verdict ([`ClassUnread::EdgeUnread`]). A null
-/// scaffold edge is zero long, its locus its ends, which are read.
+/// **Where it is** is read with the write gate's own instruments,
+/// spelled once for both, so a cell held here passes those readings of
+/// it after the act ([`Body::one_record`]):
+///
+/// - each vertex by the point-to-surface residual
+///   ([`geom_brep::implicit_residual`], a plane's offset on a plane);
+/// - each certified edge's residual at every certification sample
+///   ([`crate::attach::edge_sample_residuals`]): the residual the edge
+///   certificate's per-sample check reads of a carried edge's carrier
+///   against the kept record, and on a plane the one the re-chart's
+///   boundary check reads of an unvouched side's interior;
+/// - a carried edge's stored witness by the same residual, as the
+///   certificate reads it against the kept record;
+/// - each certified edge whole by the within-band reader as the edge
+///   certificate reads one operand ([`geom_brep::edge_operand`], through
+///   [`geom_brep::ScalarLanes::within_band`]): within the band, definitely
+///   off it, in its gap (in band), or no verdict
+///   ([`ClassUnread::EdgeUnread`]).
+///
+/// The gate reads each edge by one of these according to how the act
+/// restates it, so the class reads every edge by all of them. A null
+/// scaffold edge is zero long, its locus its ends, which are read. What
+/// the class does not read is listed at [`Body::one_record`].
 ///
 /// **What it was**:
 ///
@@ -554,15 +565,28 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
             if let Some(curve) = certified {
                 let (t0, t1) = curve.params();
                 let mut size = T::zero();
-                for i in 1..(geom_brep::CERT_SAMPLES - 1) {
-                    let residual = geom_brep::implicit_residual(
-                        kept,
-                        curve.carrier().eval(curve.sample_param(i)),
-                    );
+                for residual in
+                    crate::attach::edge_sample_residuals(curve, kept, 0..geom_brep::CERT_SAMPLES)
+                {
                     size = size.max(residual.abs());
                     worst.read_as("class_cell_on_record", cell, residual);
                 }
-                match T::edge_within_band(
+                // A carried edge's description keeps its stored witness
+                // verbatim, and the certificate reads it against each
+                // surface of the pair it then names.
+                if let geom_brep::EdgeDescription::Intersection {
+                    selector: geom_brep::CurveSelector::Witness(witness),
+                    ..
+                }
+                | geom_brep::EdgeDescription::TangentIntersection { witness, .. } =
+                    curve.description()
+                {
+                    let residual = geom_brep::implicit_residual(kept, *witness);
+                    size = size.max(residual.abs());
+                    worst.read_as("class_cell_on_record", cell, residual);
+                }
+                match T::within_band(
+                    geom_brep::Reader::EdgeOperand,
                     &curve.carrier().value_view(),
                     (t0.without_tangent(), t1.without_tangent()),
                     &kept_value,
@@ -808,10 +832,21 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// The token's reading held every cell it moves within ε of the kept
     /// record, read with the gate's own instruments ([`mint`]), so a
     /// boundary that does not certify on the kept chart is a kernel
-    /// defect, which the caller types as one: a reading the class does not
-    /// take (a certificate's reading against the edge's other face, which
-    /// the edge passed before the act; a tangent edge's touch; a spline
-    /// carrier's composite), or the two disagreeing.
+    /// defect, which the caller types as one: the two disagreeing, or a
+    /// reading of the gate's the class does not take. Those are, of the
+    /// edge certificate on the kept chart:
+    ///
+    /// - a collapsed edge's chart arm (`pcurve_map_residual`,
+    ///   `|C(t) − S(P(t))|` on the chart the act derives), whose image's
+    ///   rounding the class's residual does not hold;
+    /// - a carried edge's new pair, read again whole: its transversality
+    ///   at the interior samples, a tangent edge's touch and orientation,
+    ///   the uniqueness tube, and a spline carrier's composite;
+    /// - its reading against the edge's other face, which the edge passed
+    ///   before the act.
+    ///
+    /// `[topo.one-record.act]` states this list; the other refusals that
+    /// call it a kernel defect point here.
     pub(crate) fn one_record(
         &mut self,
         site: crate::policy_lane::KernelSite,

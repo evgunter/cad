@@ -4686,7 +4686,9 @@ pub enum BooleanError {
     /// boundary that does not certify there
     /// ([`crate::Body::one_record`]): the class reading held every cell
     /// it moves within ε of the kept record, read with the gate's own
-    /// instruments, so this is the kernel's defect.
+    /// instruments, so this is the kernel's defect: the two disagreeing,
+    /// or a reading of the gate's the class does not take
+    /// ([`crate::Body::one_record`] lists them).
     ///
     /// An abort: a kernel fault (row 4).
     OneRecordUncertified {

@@ -2088,16 +2088,21 @@ reads no extent.
   for every face the act moves when that record is kept, two readings
   are Zero against it over the region the face covers: each cell where
   it is, and the face's own description against the record. Each cell
-  is read with the write gate's own instruments, so a cell held here
-  passes the gate's readings of it against the kept record after the act
-  (`[topo.one-record.act]`): each vertex, and each certified edge's
-  interior certification samples, by the point-to-surface residual (a
-  plane's offset on a plane), as the re-chart's boundary check reads
-  them; and each certified edge whole by the within-band reader at the
-  face's locus (`geom_brep::ScalarLanes::edge_within_band`), the reading
-  the analytic edge certificate takes of it against each face. An edge
-  that reader reaches no verdict on refuses typed; a null scaffold edge
-  is zero long, its locus its ends. For two planes the description
+  is read with the write gate's own instruments, each spelled once for
+  the gate and the class, so a cell held here passes those readings of
+  it against the kept record after the act (`[topo.one-record.act]`):
+  each vertex by the point-to-surface residual (a plane's offset on a
+  plane); each certified edge's residual at every certification sample
+  (`attach::edge_sample_residuals`), which the edge certificate's
+  per-sample check reads of a carried edge's carrier and, on a plane,
+  the re-chart's boundary check reads of an unvouched side's interior;
+  a carried edge's stored witness by the same residual, as the
+  certificate reads it; and each certified edge whole by the within-band
+  reader as the edge certificate reads one operand
+  (`geom_brep::edge_operand`). The gate reads each edge by one of these
+  according to how the act restates it, so the class reads every edge
+  by all of them. An edge that reader reaches no verdict on refuses
+  typed; a null scaffold edge is zero long, its locus its ends. For two planes the description
   reading is a distance from a plane, affine in the point, so it is
   bounded over the face's region by its largest over the face's
   boundary: at each vertex of its loops (scaffold-chord ends and the
@@ -2165,10 +2170,16 @@ reads no extent.
   the gate's own instruments (`[topo.one-record.token]`), so a moved
   boundary that does not certify there is a kernel defect, and the
   refusal is typed as one (`MergeCoplanarError::OneRecordUncertified`,
-  `BooleanError::OneRecordUncertified`): a reading the class does not
-  take (a certificate's reading of an edge against its other face, which
-  the edge passed before the act; a tangent edge's touch; a spline
-  carrier's composite), or the two disagreeing.
+  `BooleanError::OneRecordUncertified`): the two disagreeing, or a
+  reading of the edge certificate's on the kept chart the class does not
+  take. Those are a collapsed edge's chart arm (`pcurve_map_residual`,
+  `|C(t) − S(P(t))|` on the chart the act derives, whose image's
+  rounding the class's residual does not hold); a carried edge's new
+  pair read again whole (its transversality at the interior samples, a
+  tangent edge's touch and orientation, the uniqueness tube, a spline
+  carrier's composite); and its reading against the edge's other face,
+  which the edge passed before the act. `Body::one_record` lists them
+  in the code, and the refusals point there.
 - **`[topo.one-record.boolean]` The Boolean.** Its glue door reads each
   pair over its two faces first; those it decides one carrier are the
   decided faces its census starts from (`boolean::glue::GlueCensus`):

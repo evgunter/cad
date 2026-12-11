@@ -480,7 +480,9 @@ pub enum MergeCoplanarError {
     /// record the run is left on ([`Body::one_record_of_run`]): the class
     /// reading held every cell of every moved face within ε of that
     /// record, read with the gate's own instruments, so this is a kernel
-    /// defect ([`Body::one_record`]), refused under both failure regimes.
+    /// defect: the two disagreeing, or a reading of the gate's the class
+    /// does not take ([`Body::one_record`] lists them). Refused under both
+    /// failure regimes.
     OneRecordUncertified {
         /// The re-chart's refusal.
         error: EulerOpError,

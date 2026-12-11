@@ -2196,15 +2196,18 @@ Flagged, NOT fixed here (dispositions):
   `topo/src/one_record.rs` `worst_cell`, where a class proposed one
   record is read against the record it would keep.
   - `class_cell_on_record`: a moved face's cell against the kept record,
-    read as the write gate reads it: a vertex or a certified edge's
-    interior certification sample, by `geom_brep::implicit_residual` (a
-    plane's offset on a plane, as the re-chart's boundary check reads
-    it; the signed distance to first order near a curved carrier). Each
-    certified edge is also read whole by the within-band reader at the
-    face's locus (`geom_brep::ScalarLanes::edge_within_band`, logged as
-    its own `within_band` verdict), the reading the analytic edge
-    certificate takes of it; where that reader reaches no verdict the
-    edge is not decided (`ClassUnread::EdgeUnread`).
+    by `geom_brep::implicit_residual` (a plane's offset on a plane; the
+    signed distance to first order near a curved carrier): a vertex; a
+    certified edge at every certification sample
+    (`topo::attach::edge_sample_residuals`, the one spelling of the edge
+    certificate's per-sample residual of a carried edge and, on a plane,
+    the re-chart's boundary check of an unvouched side); and a carried
+    edge's stored witness, as the certificate reads it. Each certified
+    edge is also read whole by the within-band reader as the edge
+    certificate reads one operand (`geom_brep::edge_operand`, logged as
+    its own `within_band` verdict); where that reader reaches no verdict
+    the edge is not decided (`ClassUnread::EdgeUnread`). The gate's
+    readings the class does not take are listed at `[topo.one-record.act]`.
   - `class_description_on_record`: two planes, the moved face's own
     plane's offset less the kept plane's (the own chart turned where the
     two face apart), affine in the point, read at each vertex and, per

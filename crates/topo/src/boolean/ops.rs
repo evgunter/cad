@@ -7086,7 +7086,8 @@ impl OneRecordTokens {
     /// [`BooleanError::OneRecordUncertified`]: a moved boundary that
     /// does not certify on the kept record after the class reading held
     /// every cell it moves there with the gate's own instruments, a
-    /// kernel defect ([`crate::Body::one_record`]).
+    /// kernel defect (the readings the class does not take:
+    /// [`crate::Body::one_record`]).
     pub(super) fn act<T: Decide + crate::props::AtRestPolicy>(
         &self,
         body: &mut Body<T>,
