@@ -12,7 +12,7 @@
 //! discharged, `carrier_endpoint_end` still indeterminate at `[0, 0.21]`.)
 //!
 //! **Every form is in LOWEST TERMS** (ERROR-DESIGN E12's identity test):
-//! its denominator is a product of monic, square-free KEYS ([`Keys`])
+//! its denominator is a product of monic, square-free KEYS ([`Keys`](form::Keys))
 //! that are never multiplied out to be combined, and no key shares a
 //! factor with the numerator. Exact trial division by the held keys is
 //! the fast path after every operation; a multivariate GCD over Q
@@ -27,7 +27,7 @@
 //! What remains outside the PLAIN form: no functional identity of any
 //! opaque atom — each atom is an indeterminate keyed by its argument's
 //! form, so two occurrences of ONE atom cancel and nothing else about it
-//! is known there. The walk that knows the roots ([`Cx::roots`]) adds
+//! is known there. The walk that knows the roots ([`Cx::roots`](form::Cx::roots)) adds
 //! `sqrt(X)² = X` and `abs(X)² = X²` inside the product; transcendental
 //! atoms and non-rational literals stay opaque in both.
 //!
@@ -44,7 +44,7 @@
 //! things the budget can cost a form without failing it: a gcd out of
 //! work, a division at its step cap (each keeps a factor lowest terms
 //! would cancel), and a root square whose reduction is past the budget
-//! (held, its power kept). Each notes [`fell_short`], and the walk
+//! (held, its power kept). Each notes [`fell_short`](form::fell_short), and the walk
 //! marks the node and every node above it, so a decision such a form
 //! leaves unproven reads `Budget` — a larger budget might prove it —
 //! as one a freeze cost does.

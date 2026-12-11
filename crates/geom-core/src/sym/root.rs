@@ -40,7 +40,7 @@
 //! `sqrt(N/D) = sqrt(N)/sqrt(D)` needs `D > 0` where it is used, not
 //! merely `N/D ≥ 0`: at `N ≤ 0, D < 0` the left side is real and
 //! neither root on the right is. `D ≠ 0` is the normal form's
-//! four-source denominator argument ([`Form`](super::form::Form)'s "why the zero test stays a theorem") — a denominator the form carries
+//! four-source denominator argument ([`Form`](form::Form)'s "why the zero test stays a theorem") — a denominator the form carries
 //! has a value, so it is non-zero wherever the expression has one.
 //! What is left is a SIGN for `D`, and it is PROVED from the form,
 //! never inferred from what else the session happens to hold:
@@ -121,7 +121,7 @@
 //! point where `D ≠ 0` the two denote one real; `sqrt(N/D) = sqrt(Q)`
 //! there, on both sides of zero and at a zero of `Q` (both roots are
 //! `0`). `D ≠ 0` at every point clause 1 admits is the normal form's
-//! four-source argument ([`Form`](super::form::Form)'s "why the zero test stays a theorem"), which this step inherits whole and extends by
+//! four-source argument ([`Form`](form::Form)'s "why the zero test stays a theorem"), which this step inherits whole and extends by
 //! nothing: it mints no denominator (its output has none). Nothing
 //! here consults the box, the atom table or a bracket, so a zero
 //! reached through it is a THEOREM.

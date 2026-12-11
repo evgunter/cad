@@ -1,5 +1,5 @@
 //! **The multivariate polynomial GCD over `Q`** that keeps a form in
-//! lowest terms ([`super::form`]), and the square-free, pairwise-coprime
+//! lowest terms ([`form`]), and the square-free, pairwise-coprime
 //! split of a denominator built on it. Pure Rust, in-tree: no C library
 //! is linked into the kernel.
 //!
@@ -30,9 +30,9 @@
 //! reached — is `None`, which the caller reads as "no cancellation
 //! found": a missed cancellation keeps a larger form, never a wrong
 //! one. The primes and evaluation points are fixed, so nothing is
-//! random: the answer is a function of the two inputs, the [`Work`] it
+//! random: the answer is a function of the two inputs, the [`Work`](gcd::Work) it
 //! may spend, and the ring's coefficient bound
-//! ([`rational::coeff_bound`](super::rational::coeff_bound)), which
+//! ([`rational::coeff_bound`]), which
 //! the lift's reconstruction and the checking division both read — a
 //! retry attempt at a wider ring can find a gcd the default declined.
 //!
@@ -160,7 +160,7 @@ fn is_prime(n: u64) -> bool {
     }
     let bases = [2u64, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37];
     for &b in &bases {
-        if n % b == 0 {
+        if n.is_multiple_of(b) {
             return n == b;
         }
     }

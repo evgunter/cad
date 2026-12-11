@@ -122,7 +122,7 @@ use super::{INDET_PI, Session, SymOp};
 pub(super) const MAX_MULTIPLE: i128 = 32;
 
 /// **Lowest terms leans on the halving being at LEAST one.** The normal
-/// form's soundness argument ([`Form`](super::form::Form)'s "why the zero test stays a theorem") covers the denominators this module manufactures
+/// form's soundness argument ([`Form`]'s "why the zero test stays a theorem") covers the denominators this module manufactures
 /// by `c₂ = cos(φ/2ʲ) > cos(π/4)`, which holds because every halving
 /// this loop performs has `j ≥ 1`; a zeroth halving would put `c₂` at
 /// `cos φ`, which `atan`'s range keeps positive but not away from

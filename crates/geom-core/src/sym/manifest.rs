@@ -158,7 +158,7 @@
 //! needs only non-negativity because `D ≠ 0` at every point of a box
 //! clause 1 admits — and that is the normal form's side condition,
 //! argued in full over the FOUR sources a denominator has at
-//! [`Form`](super::form::Form)'s "why the zero test stays a theorem". It is NOT
+//! [`Form`](form::Form)'s "why the zero test stays a theorem". It is NOT
 //! "a point where `D` vanishes is a point the value channel divided by
 //! zero at": that covers only source (i); (ii)–(iv) are non-zero
 //! for RANGE reasons instead. This rule inherits that argument whole
