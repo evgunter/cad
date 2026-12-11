@@ -32,6 +32,54 @@
 //!
 //! Every other deciding door returns a `Sign`, and a `Sign` is none of
 //! these claims.
+//!
+//! **What cannot be written outside this module.** A claim of any kind
+//! as a literal:
+//!
+//! ```compile_fail,E0451
+//! use geom_brep::claim::AllZero;
+//! fn forged(c: AllZero<f64>) -> AllZero<f64> {
+//!     AllZero { ..c }
+//! }
+//! ```
+//!
+//! ```compile_fail,E0451
+//! use geom_brep::claim::SomeNonzero;
+//! use geom_brep::KnownPoint;
+//! fn forged(point: KnownPoint<f64>) -> SomeNonzero<f64> {
+//!     SomeNonzero { point, side: None, floor: 1.0 }
+//! }
+//! ```
+//!
+//! An All claim moved onto a part with no check, by a literal or by its
+//! field:
+//!
+//! ```compile_fail,E0451
+//! use std::sync::Arc;
+//! use geom_brep::claim::AllNonzero;
+//! use geom_brep::Reach;
+//! fn moved(c: AllNonzero<f64>, part: Arc<Reach<f64>>) -> AllNonzero<f64> {
+//!     AllNonzero { reach: part, ..c }
+//! }
+//! ```
+//!
+//! ```compile_fail,E0616
+//! use std::sync::Arc;
+//! use geom_brep::claim::AllZero;
+//! use geom_brep::Reach;
+//! fn moved(mut c: AllZero<f64>, part: Arc<Reach<f64>>) {
+//!     c.reach = part;
+//! }
+//! ```
+//!
+//! A point known on a reach, made by its reader:
+//!
+//! ```compile_fail,E0423
+//! use geom_brep::KnownPoint;
+//! fn placed() -> KnownPoint<f64> {
+//!     KnownPoint(geom_core::Point3::origin())
+//! }
+//! ```
 
 use std::sync::Arc;
 

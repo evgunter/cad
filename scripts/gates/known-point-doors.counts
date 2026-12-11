@@ -1,0 +1,12 @@
+# The point-placing constructors of a reach (Reach::of_span, of_face_region,
+# of_closed_face): references per file (scripts/gates/known-point-doors.sh),
+# pinned; a change that moves one reads what the caller hands them and sets it here.
+crates/geom-brep/src/claim/rows.rs 5
+crates/geom-brep/src/extent.rs 12
+crates/geom-brep/src/intersect.rs 2
+crates/geom-brep/tests/edge_extent_bounds.rs 1
+crates/geom-brep/tests/span_reach_hunt.rs 2
+crates/step-import/src/build.rs 1
+crates/topo/src/offset_derive.rs 1
+crates/topo/src/replace_face.rs 2
+crates/topo/tests/the_offset_door_sections_a_cone_with_a_coaxial_sphere_or_torus.rs 1
