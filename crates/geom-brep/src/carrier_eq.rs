@@ -936,6 +936,31 @@ fn coincident_over_extent<T: Decide>(
         return Ok(data);
     };
     let upper = over_faces.unwrap_or(over_ball);
+    // REVIEW PROBE (never merged): report every pair whose faces reading
+    // decides otherwise than the ball's, without stopping the test, and
+    // every faces reading above the ball's.
+    if let Some(faces) = over_faces
+        && std::env::var_os("DOORMOVE").is_some()
+    {
+        let zero = |x: T| {
+            matches!(
+                decide_reported(row, Margin::of(x), band),
+                Ok(Decided {
+                    sign: Sign::Zero,
+                    ..
+                })
+            )
+        };
+        let (ball_zero, faces_zero) = (zero(over_ball), zero(faces));
+        if ball_zero != faces_zero {
+            eprintln!(
+                "DOORMOVE test={:?} ball_zero={ball_zero} faces_zero={faces_zero} \
+                 ball={over_ball:?} faces={faces:?} zero_width={:?}",
+                std::thread::current().name(),
+                band.zero()
+            );
+        }
+    }
     match decide_reported(row, Margin::of(upper), band) {
         Ok(Decided {
             sign: Sign::Zero,
