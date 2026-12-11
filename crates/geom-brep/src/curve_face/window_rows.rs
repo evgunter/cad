@@ -508,6 +508,7 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
         residual: &rounded,
         f_per_metre_hi: 1.0,
         pose: None,
+        window: None,
     };
     let got = crate::half_angle::certified_subdivision_past(
         crate::half_angle::Terms::Harmonics(&f),

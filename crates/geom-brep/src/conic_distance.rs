@@ -144,6 +144,24 @@ pub fn true_fourth(conic: &dyn Conic<f64>, surface: Surface<f64>, m: f64, w: f64
     }).fold(0.0, f64::max)
 }
 
+/// Probe (W2): the narrowest bracket about `theta` whose two ends read
+/// definite, opposite signs of δ at `Interval`, doubling from ε/2 of arc.
+fn w2_window<T: Decide>(d: &ConicDistance<'_, T>, theta: T, eps: T) -> Option<(T, T)> {
+    let f = |x: T| format!("{x:?}").parse::<f64>().unwrap_or(f64::NAN);
+    let speed = f(d.conic.derivative_at(theta).norm());
+    let th = f(theta);
+    let mut h = f(eps) / (2.0 * speed);
+    for _ in 0..80 {
+        let (a, b) = (d.interval_delta(th - h), d.interval_delta(th + h));
+        if (a.0 > 0.0 && b.1 < 0.0) || (a.1 < 0.0 && b.0 > 0.0) {
+            return Some((theta - T::from_f64(h), theta + T::from_f64(h)));
+        }
+        h *= 2.0;
+        if h > 1.0 { return None; }
+    }
+    None
+}
+
 /// Probe: sine and cosine of an f64 angle in double-double.
 #[cfg(feature = "test-support")]
 fn dd_sin_cos(th: f64) -> (crate::curve_face::conic_oracle::exact::Dd, crate::curve_face::conic_oracle::exact::Dd) {
@@ -226,6 +244,8 @@ pub struct ConicDistance<'a, T: geom_core::Real> {
     pub local_read: bool,
     /// Probe: the cofactor's ceiling from its middle value (CDW_CEILMID).
     pub ceil_mid: bool,
+    /// Probe: the centre read off the stored point (CDW_ANCHORED).
+    pub anchored: bool,
 }
 
 impl<'a, T: Decide> ConicDistance<'a, T> {
@@ -285,6 +305,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
             famp,
             local_read: std::env::var("CDW_LOCALREAD").is_ok(),
             ceil_mid: std::env::var("CDW_CEILMID").is_ok(),
+            anchored: std::env::var("CDW_ANCHORED").is_ok(),
         }
     }
 
@@ -301,7 +322,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         if self.local_read {
             let (a, b) = self.conic.semi_axis_vectors();
             let (s, c) = theta.sin_cos();
-            let e = self.conic.center() - self.surface.anchor();
+            let e = if self.anchored { self.conic.point_at(T::zero()) - a - self.surface.anchor() } else { self.conic.center() - self.surface.anchor() };
             let ac = a * c + b * s;
             (e + ac, b * c - a * s, ac * (T::zero() - T::one()))
         } else {
@@ -434,7 +455,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         let o = self.surface.anchor();
         let (sa, sb) = self.conic.semi_axes();
         let ax = self.surface.axis().map_or(Vec3::new(T::zero(), T::zero(), T::one()), |a| a.get());
-        let (big, r) = match self.surface { Surface::Torus(_, big, r) => (f(big), f(r)), _ => (0.0, 0.0) };
+        let (big, r) = match self.surface { Surface::Torus(_, big, r) => (f(big), f(r)), Surface::Sphere(_, r) | Surface::Wall(_, r) => (0.0, f(r)) };
         let _ = (sa, sb);
         let (a, b) = (self.conic.u_ref(), self.conic.v_ref());
         let scale = |v: Vec3<T>, k: T| [f(v.x) * 0.0 + f(v.x * T::one()), f(v.y), f(v.z)].map(|x| x * f(k));
@@ -459,7 +480,28 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
             let th = format!("{theta:?}").parse::<f64>().unwrap_or(f64::NAN);
             let (c, o, a, b, ax, big, r) = self.stored();
             let (s, k) = dd_sin_cos(th);
-            let q: [Dd; 3] = core::array::from_fn(|i| Dd::of(c[i]).sub(Dd::of(o[i])).add(k.mul(Dd::of(a[i]))).add(s.mul(Dd::of(b[i]))));
+            // v̂ = n̂ × û read exactly from the stored n̂ and û (CDW_DDCROSS).
+            let b: [Dd; 3] = if std::env::var("CDW_DDCROSS").is_ok() {
+                let fv = |x: T| format!("{x:?}").parse::<f64>().unwrap_or(f64::NAN);
+                let (n, u) = (self.conic.axis(), self.conic.u_ref());
+                let (n, u) = ([fv(n.x), fv(n.y), fv(n.z)].map(Dd::of), [fv(u.x), fv(u.y), fv(u.z)].map(Dd::of));
+                let sb = Dd::of(fv(self.conic.semi_axes().1));
+                [n[1].mul(u[2]).sub(n[2].mul(u[1])).mul(sb), n[2].mul(u[0]).sub(n[0].mul(u[2])).mul(sb), n[0].mul(u[1]).sub(n[1].mul(u[0])).mul(sb)]
+            } else {
+                let fv = |x: T| format!("{x:?}").parse::<f64>().unwrap_or(f64::NAN);
+                let v = self.conic.v_ref();
+                let sb = Dd::of(fv(self.conic.semi_axes().1));
+                let _ = b;
+                [Dd::of(fv(v.x)).mul(sb), Dd::of(fv(v.y)).mul(sb), Dd::of(fv(v.z)).mul(sb)]
+            };
+            let a: [Dd; 3] = {
+                let fv = |x: T| format!("{x:?}").parse::<f64>().unwrap_or(f64::NAN);
+                let u = self.conic.u_ref();
+                let sa = Dd::of(fv(self.conic.semi_axes().0));
+                let _ = a;
+                [Dd::of(fv(u.x)).mul(sa), Dd::of(fv(u.y)).mul(sa), Dd::of(fv(u.z)).mul(sa)]
+            };
+            let q: [Dd; 3] = core::array::from_fn(|i| Dd::of(c[i]).sub(Dd::of(o[i])).add(k.mul(a[i])).add(s.mul(b[i])));
             let z = q[0].mul(Dd::of(ax[0])).add(q[1].mul(Dd::of(ax[1]))).add(q[2].mul(Dd::of(ax[2])));
             let x: [Dd; 3] = core::array::from_fn(|i| q[i].sub(z.mul(Dd::of(ax[i]))));
             let rho = x[0].mul(x[0]).add(x[1].mul(x[1])).add(x[2].mul(x[2])).sqrt();
@@ -483,8 +525,14 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         let q: [Interval; 3] = core::array::from_fn(|i| (iv(c[i]) - iv(o[i])) + k * iv(a[i]) + s * iv(b[i]));
         let z = q[0] * iv(ax[0]) + q[1] * iv(ax[1]) + q[2] * iv(ax[2]);
         let x: [Interval; 3] = core::array::from_fn(|i| q[i] - z * iv(ax[i]));
-        let rho = (x[0].powi(2) + x[1].powi(2) + x[2].powi(2)).sqrt();
-        let d = ((rho - iv(big)).powi(2) + z.powi(2)).sqrt() - iv(r);
+        let d = match self.surface {
+            Surface::Sphere(..) => (q[0].powi(2) + q[1].powi(2) + q[2].powi(2)).sqrt() - iv(r),
+            Surface::Wall(..) => (x[0].powi(2) + x[1].powi(2) + x[2].powi(2)).sqrt() - iv(r),
+            Surface::Torus(..) => {
+                let rho = (x[0].powi(2) + x[1].powi(2) + x[2].powi(2)).sqrt();
+                ((rho - iv(big)).powi(2) + z.powi(2)).sqrt() - iv(r)
+            }
+        };
         (d.lo(), d.hi())
     }
 
@@ -747,6 +795,7 @@ pub(crate) fn walk<T: Decide>(
         residual,
         f_per_metre_hi: ceiling,
         pose: None,
+        window: None,
     });
     if std::env::var("CDW_R2").is_ok() && matches!(surface, Surface::Torus(..)) {
         let Surface::Torus(l, big, r) = surface else { unreachable!() };
@@ -776,7 +825,7 @@ pub(crate) fn walk<T: Decide>(
         });
         let _ = big;
         let meter = match (&meter, &scaled) {
-            (Some(m), Some(f)) => Some(RootSlack { row: m.row, residual: f as &dyn Fn(T) -> Rounded<T>, f_per_metre_hi: T::one(), pose: None }),
+            (Some(m), Some(f)) => Some(RootSlack { row: m.row, residual: f as &dyn Fn(T) -> Rounded<T>, f_per_metre_hi: T::one(), pose: None, window: None }),
             _ => None,
         };
         // The near-tangent pose (CDW_POSE): a crossing whose sine,
@@ -813,6 +862,7 @@ pub(crate) fn walk<T: Decide>(
         let mode = std::env::var("CDW_MODE").unwrap_or_default();
         if std::env::var("CDW_POSEWIN").is_ok() {
             crate::half_angle::POSE_WINDOW.with(|c| c.set(band.escalate()));
+            crate::half_angle::POSE_SOUND.with(|c| c.set(std::env::var("CDW_POSEWIN").as_deref() == Ok("sound")));
         }
         let eps = T::from_f64(band.zero());
         // I1: δ at Interval at root ± ε/2 of arc: definite, opposite signs.
@@ -827,10 +877,13 @@ pub(crate) fn walk<T: Decide>(
             let jet = dref.jet(theta);
             let speed = dref.conic.derivative_at(theta).norm();
             #[allow(clippy::disallowed_methods)]
-            let lever = (dref.conic.center() - l.origin).norm() + dref.conic.speed_hi() + big;
+            let c0 = if dref.anchored { dref.conic.point_at(T::zero()) - dref.conic.semi_axis_vectors().0 - l.origin } else { dref.conic.center() - l.origin };
+            let lever = c0.norm() + dref.conic.speed_hi() + big;
             let margin = reach * jet[1].abs() / speed - lever;
             matches!(decide("conic_distance_near_tangent", Margin::sign_of(margin), Band::enclosure_sign()), Ok(Sign::Positive))
         };
+        let w2 = |theta: T| -> Option<(T, T)> { w2_window(dref, theta, eps) };
+        let w2_on = std::env::var("CDW_W2").is_ok();
         let p2 = |theta: T| pose(theta) || i1(theta);
         let l2 = |theta: T| pose_local(theta) || i1(theta);
         let zero_res = |_: T| Rounded::exact(T::zero());
@@ -844,7 +897,7 @@ pub(crate) fn walk<T: Decide>(
         };
         let meter = match (mode.as_str(), hook) {
             ("D", _) => None,
-            (_, Some((h, res))) => meter.map(|m| RootSlack { row: m.row, residual: res, f_per_metre_hi: T::one(), pose: Some(h) }),
+            (_, Some((h, res))) => meter.map(|m| RootSlack { row: m.row, residual: res, f_per_metre_hi: T::one(), pose: Some(h), window: if w2_on { Some(&w2) } else { None } }),
             _ => meter,
         };
         let dd_res = |theta: T| dref.dd_delta(theta);
@@ -874,6 +927,34 @@ pub(crate) fn walk<T: Decide>(
         crate::half_angle::START.with(|c| c.set(16));
         return out;
     }
+    // Probe (CDW_SWSTEP): the sphere's and the wall's root step, L + I2
+    // with the W2 window, in place of the charged slack.
+    let dref = &distance;
+    let eps = T::from_f64(band.zero());
+    let reach = T::from_f64(geom_core::tolerance::rounding_reach(band.zero(), band.k()));
+    let i1 = |theta: T| -> bool {
+        let speed = dref.conic.derivative_at(theta).norm();
+        let h = eps / (T::from_f64(2.0) * speed);
+        let f = |x: T| format!("{x:?}").parse::<f64>().unwrap_or(f64::NAN);
+        let (a, b) = (dref.interval_delta(f(theta - h)), dref.interval_delta(f(theta + h)));
+        (a.0 > 0.0 && b.1 < 0.0) || (a.1 < 0.0 && b.0 > 0.0)
+    };
+    let l2 = |theta: T| -> bool {
+        let jet = dref.jet(theta);
+        let speed = dref.conic.derivative_at(theta).norm();
+        #[allow(clippy::disallowed_methods)]
+        let c0 = if dref.anchored { dref.conic.point_at(T::zero()) - dref.conic.semi_axis_vectors().0 - surface.anchor() } else { dref.conic.center() - surface.anchor() };
+        let lever = c0.norm() + dref.conic.speed_hi();
+        let margin = reach * jet[1].abs() / speed - lever;
+        matches!(decide("conic_distance_near_tangent", Margin::sign_of(margin), Band::enclosure_sign()), Ok(Sign::Positive)) || i1(theta)
+    };
+    let w2 = |theta: T| -> Option<(T, T)> { w2_window(dref, theta, eps) };
+    let zero_res = |_: T| Rounded::exact(T::zero());
+    let meter = if std::env::var("CDW_SWSTEP").is_ok() && !matches!(surface, Surface::Torus(..)) {
+        meter.map(|m| RootSlack { row: m.row, residual: &zero_res, f_per_metre_hi: T::one(), pose: Some(&l2), window: Some(&w2) })
+    } else {
+        meter
+    };
     let jet = |theta: T| distance.jet(theta);
     let over = |m: T, w: T| distance.fourth(m, w);
     certified_subdivision_past(

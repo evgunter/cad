@@ -340,6 +340,8 @@ pub struct RootSlack<'a, T> {
     /// Probe: the near-tangent pose, decided at a root before its slack;
     /// `false` refuses the root as a tangency.
     pub pose: Option<&'a dyn Fn(T) -> bool>,
+    /// Probe: a refused root's window, where the hook gives one.
+    pub window: Option<&'a dyn Fn(T) -> Option<(T, T)>>,
 }
 
 /// The roots and touches [`certified_subdivision_touching`] certifies:
@@ -549,6 +551,8 @@ std::thread_local! {
     /// Probe: a pose refusal's window, metres of arc either side of the
     /// root (0: the piece).
     pub static POSE_WINDOW: core::cell::Cell<f64> = const { core::cell::Cell::new(0.0) };
+    /// Probe: the pose refusal's window read out to definite signs.
+    pub static POSE_SOUND: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
     /// Probe: the walk's starting piece count.
     pub static START: core::cell::Cell<u32> = const { core::cell::Cell::new(SUBDIVISION_START) };
 }
@@ -1090,10 +1094,33 @@ fn subdivision<T: Decide>(
                     && !pose(root)
                 {
                     let h = POSE_WINDOW.with(core::cell::Cell::get);
-                    let window = (h > 0.0).then(|| {
-                        let w = T::from_f64(h) / speed_hi;
-                        (root - w, root + w)
-                    });
+                    let window = if let Some(win) = meter.window {
+                        win(root)
+                    } else if POSE_SOUND.with(core::cell::Cell::get) && h > 0.0 {
+                        // Out from the root to the first point each side whose
+                        // sign reads definite and equal to its end's: the true
+                        // root lies between (one root on the monotone piece).
+                        let reach_side = |dir: T, want: Sign, end: T| {
+                            let mut w = T::from_f64(h) / speed_hi;
+                            for _ in 0..80 {
+                                let t = root + dir * w;
+                                if matches!(decide("probe_pose_window", Margin::sign_of((t - end) * dir), Band::enclosure_sign()), Ok(Sign::Positive | Sign::Zero)) {
+                                    return end;
+                                }
+                                if side(t) == Some(want) {
+                                    return t;
+                                }
+                                w = w * two;
+                            }
+                            end
+                        };
+                        Some((reach_side(T::zero() - T::one(), sl, l), reach_side(T::one(), sr, r)))
+                    } else {
+                        (h > 0.0).then(|| {
+                            let w = T::from_f64(h) / speed_hi;
+                            (root - w, root + w)
+                        })
+                    };
                     return Step::Stop((window, Unsettled::Tangency.into()));
                 }
                 // `|F|` at the root, true to within `reach`: the true root
@@ -1553,6 +1580,7 @@ mod subdivision_guard_rows {
                     residual: &residual,
                     f_per_metre_hi: Interval::one(),
                     pose: None,
+                    window: None,
                 }),
                 Band::new(eps, 10.0 * eps).unwrap(),
             )
