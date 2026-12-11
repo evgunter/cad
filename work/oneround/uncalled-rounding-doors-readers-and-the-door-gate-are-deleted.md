@@ -2,13 +2,15 @@
 id: uncalled-rounding-doors-readers-and-the-door-gate-are-deleted
 kind: unit
 title: The rounding doors and readers no production code calls are deleted, with the gate that counted reads through a door
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: E
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/dead-doors
 refs: [8299]
+closed: 2026-12-11
+pr: 8987
 ---
 
 
@@ -46,3 +48,7 @@ Moves no production verdict and refuses nothing. No door is added to
 E. A single STYLE review on Opus 5.5: deletions that can be read and
 believed, and a missed defect (a deleted test that pinned more than its
 dead reader) is cheap to restore.
+
+## Closed
+
+Landed by PR 8987 (2026-12-11 20:52Z). Reviewed once (a style review; approve with fixes, no major), and its fix pass, text only, read by the orchestrator. What it leaves is on the parent row `site-rounding-charges-owed-a-re-posing`: the sites the deleted gate registered, and the doors that keep a production caller.
