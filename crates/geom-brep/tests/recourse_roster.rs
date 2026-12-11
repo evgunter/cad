@@ -133,6 +133,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("frame_seam"),
     NameCarrier::Call("apart_in_order_as"),
     NameCarrier::Call("past_the_box_as"),
+    NameCarrier::Call("past_the_box"),
     NameCarrier::Call("agreed"),
     NameCarrier::Call("stops"),
     NameCarrier::Call("probe_pick"),
