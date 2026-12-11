@@ -65,15 +65,12 @@ and torus. The
 `R ≤ 1e3` rows show no loss, so the measure of success is the large-`R`
 in-band `Miss` share without the uncertain share growing at depth.
 
-## 2026-12-11: read from the line's datum (`oneround/line-foot`)
+## 2026-12-11: untouched by `oneround/line-foot`
 
-`LineTorusQuartic::of` now forms `u` (the offset square to the ray) as
-the line's datum less the centre: the datum, its closest approach to the
-centre, is taken at one point of its value
-(`geom_core::Real::chosen_point`), so at `Interval` the depression's
-shift is a point and the roots `y − shift` carry no width of its own. The
-formation this row names is unchanged: `M = m + R² − r²` and
-`m − n²` still cancel at `R²` and `R⁴`, so the row stands. The
-battery (`analysis/oneround/line-foot/`) moved 10 torus readings, all of
-lines stated 2.5 km from their foot (past the box), 8 from crossing to
-refused and 2 back; none in the box.
+That unit reads the wall's, the sphere's and the cone's quadratics from
+the line's datum. It tried the torus's `u` the same way (the datum less
+the centre, the datum at one point of its value) and kept the formation
+as it was: the move is rounding-level, the cancellation this row names
+(`M = m + R² − r²` and `m − n²` at `R²` and `R⁴`) is untouched by it, and
+it moved `sweep`'s `bool3_torus_doors::a_boolean_on_a_torus_decides_no_ring`
+onto a reading of the ring. The row stands as filed.

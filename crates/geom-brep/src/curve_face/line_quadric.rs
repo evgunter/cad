@@ -4,7 +4,8 @@
 //! (`super::pose`) has decided the class: a wall's and a sphere's
 //! quadratic roots and the cone's, each read from the line's datum (its
 //! nearest point to the quadric's axis, apex or centre), and the torus's
-//! quartic ladder ([`line_torus_roots`]).
+//! quartic ladder ([`line_torus_roots`]), depressed about the same
+//! point.
 //!
 //! Its older entries read the pose and then the method, deciding
 //! nothing of their own: the sweep's `line_quadric_roots` (the door rows' reader), in the root
@@ -586,13 +587,13 @@ impl<T: Decide> LineTorusQuartic<T> {
         } = torus;
         let two = T::from_f64(2.0);
         let four = T::from_f64(4.0);
+        let w0 = q - center;
         let e = d.get().dot(axis.get());
-        // The line's datum, its closest approach to the centre: its offset
-        // from the centre is square to the ray, its norm the line's
-        // distance from the centre and its axial part the height there.
-        let (foot, at) = datum(line, (center - q).dot(d.get()));
-        let shift = T::zero() - foot;
-        let perp = at - center;
+        let shift = w0.dot(d.get());
+        // The component of `q − c` perpendicular to the ray: its norm is
+        // the line's distance from the centre and its axial part is the
+        // height at the line's closest approach.
+        let perp = w0 - d.get() * shift;
         let m = perp.norm_squared();
         let n = perp.dot(axis.get());
         let rr = major_radius.powi(2);
