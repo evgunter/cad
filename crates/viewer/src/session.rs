@@ -57,9 +57,9 @@ use std::sync::Arc;
 
 use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{
-    CheckId, ChecksConfig, ChecksReport, ContentPin, Dimension, DimensionError, Doc, DocEdit,
-    DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue, FreeVar,
-    HeldNodes, HeldVersion, Label, LoopProgram, Maintenance, Node, Operand, OperandSlot,
+    CheckId, ChecksConfig, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc,
+    DocEdit, DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue,
+    FreeVar, HeldNodes, HeldVersion, Label, LoopProgram, Maintenance, Node, Operand, OperandSlot,
     PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId, StepId,
     Subject, VarId, VarName, apply, parse_formula, product_recorded, run_checks_at_rest_on,
 };
@@ -997,6 +997,11 @@ struct LandedRun {
     /// because one refusal still has a report: the one
     /// `ProductErrorKind::means_no_body` reads as an absence.
     checks: Option<ChecksReport>,
+    /// **The registry's own refusal**, where it was run and refused
+    /// ([`DocSession::checks_refusal`]): `None` beside a report, and
+    /// where the registry did not run because the product has no
+    /// subject to give it.
+    checks_refused: Option<ChecksError>,
     /// **Whether this pair instantiates a part**, so names one: its
     /// instances and their carried lines are named from the session's
     /// current read ([`DocSession::part_files`]). A document that
@@ -1071,6 +1076,7 @@ impl core::fmt::Debug for LandedRun {
             generation,
             gather,
             checks,
+            checks_refused,
             names_parts,
             clearances,
         } = self;
@@ -1095,6 +1101,7 @@ impl core::fmt::Debug for LandedRun {
             ),
             None => out.field("checks", &Option::<()>::None),
         };
+        out.field("checks_refused", checks_refused);
         out.finish_non_exhaustive()
     }
 }
@@ -1852,6 +1859,15 @@ impl DocSession {
         self.derived.landed.as_ref()?.checks.as_ref()
     }
 
+    /// **The advisory registry's own refusal for the landed pair**:
+    /// `Some` where it was run and refused — a placement with no value,
+    /// a tolerance that forms no band — so [`Self::checks`] is `None`
+    /// because the checks could not run, not because nothing has landed
+    /// or the product has no subject to give them.
+    pub fn checks_refusal(&self) -> Option<&ChecksError> {
+        self.derived.landed.as_ref()?.checks_refused.as_ref()
+    }
+
     /// The file this session is backed by, if any.
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
@@ -2335,9 +2351,11 @@ impl DocSession {
                     Subject::Product(&product),
                     &cfg,
                     self.tol,
-                )
-                .ok();
-                let at_rest = checks.as_ref().map(|(report, _)| AtRestBadge::of(report));
+                );
+                let at_rest = checks
+                    .as_ref()
+                    .ok()
+                    .map(|(report, _)| AtRestBadge::of(report));
                 // Kept as the picture draws it: in the world, composed
                 // by the scene's door, never in the gather's computing
                 // frame.
@@ -2346,7 +2364,7 @@ impl DocSession {
                         at_rest,
                         body: Arc::new(body),
                     });
-                (gather, checks)
+                (gather, Some(checks))
             }
             Err(fault) => {
                 // **The product's own verdict.** The gather is the only
@@ -2360,20 +2378,15 @@ impl DocSession {
                 // runs over, on the subject that says so. Every other
                 // refusal leaves the report absent, which is "not
                 // checked".
-                let checks = fault
-                    .kind()
-                    .means_no_body()
-                    .then(|| {
-                        run_checks_at_rest_on(
-                            doc,
-                            &done.evaluation,
-                            Subject::EmptyProduct,
-                            &cfg,
-                            self.tol,
-                        )
-                        .ok()
-                    })
-                    .flatten();
+                let checks = fault.kind().means_no_body().then(|| {
+                    run_checks_at_rest_on(
+                        doc,
+                        &done.evaluation,
+                        Subject::EmptyProduct,
+                        &cfg,
+                        self.tol,
+                    )
+                });
                 (Err(fault), checks)
             }
         };
@@ -2381,6 +2394,15 @@ impl DocSession {
         let names_parts = instantiates_a_part(doc);
         // **The door runs at rest**: the report reads it pending until
         // the job lands ([`DocSession::settle`]).
+        // A refusal of the registry itself leaves no report rather than
+        // a clean one — "not checked" is not "checked and fine" — and is
+        // kept, so the chrome can say the checks refused rather than
+        // that they did not run.
+        let (checks, checks_refused) = match checks {
+            Some(Ok(ran)) => (Some(ran), None),
+            Some(Err(refusal)) => (None, Some(refusal)),
+            None => (None, None),
+        };
         let (checks, door) = checks.map_or((None, None), |(report, door)| (Some(report), door));
         if let Some(job) = door {
             self.door.submit(DoorRequest {
@@ -2413,6 +2435,7 @@ impl DocSession {
             generation: done.generation,
             gather,
             checks,
+            checks_refused,
             names_parts,
             clearances,
         });
@@ -5462,6 +5485,11 @@ impl DocSession {
     /// committed document, as one action.
     fn add_to_product(&mut self, node: RecipeNodeId, body: Option<u32>) -> OpOutcome {
         let doc = self.committed_doc();
+        if self.run_standing().lacks(node) {
+            return OpOutcome::refused(Refusal::NoValue {
+                node: doc.spoken(node),
+            });
+        }
         let door = match ProductDoor::of(doc, node, body) {
             Ok(door) => door,
             Err(refusal) => return OpOutcome::refused(refusal),

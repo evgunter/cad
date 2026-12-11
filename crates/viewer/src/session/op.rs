@@ -1280,7 +1280,8 @@ pub enum SessionOp {
     /// editor with the target set to the world; any other body is placed into
     /// the world by the identity bundle and that copy added. One action,
     /// one undo. A copy the product reads already is refused
-    /// ([`super::Refusal::InTheProduct`]).
+    /// ([`super::Refusal::InTheProduct`]), and so is a node the landed
+    /// run gave no value ([`super::Refusal::NoValue`]).
     AddToProduct {
         /// The node whose body is added: a pick's drawn node
         /// ([`super::Selection::seat_node`]) or a graph box's.
