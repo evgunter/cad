@@ -5901,7 +5901,7 @@ fn below_floor<T: Real>(root: &Window<'_, T>, u: (f64, f64), v: (f64, f64), halv
         if rhi > rlo {
             (hi - lo) / (rhi - rlo)
         } else {
-            1.0
+            0.0
         }
     };
     // `2^-halvings`, exact; past the exponent range it is 0 (or
