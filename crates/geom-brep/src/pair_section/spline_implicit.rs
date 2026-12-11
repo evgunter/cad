@@ -1635,8 +1635,13 @@ mod tests {
     #[test]
     fn a_wall_point_on_the_partner_at_the_origin_is_bracketed() {
         let through = (Point3::origin(), Vec3::new(0.0, 0.0, 1.0));
-        let (q, pad) = bracket(&centred_ramp(), on(&plane(through)), (0.5, 0.5), everywhere())
-            .expect("the plane crosses the wall at the point");
+        let (q, pad) = bracket(
+            &centred_ramp(),
+            on(&plane(through)),
+            (0.5, 0.5),
+            everywhere(),
+        )
+        .expect("the plane crosses the wall at the point");
         assert!(
             q.distance(Point3::origin()) <= 1e-15,
             "the witness is the wall's point: {q:?}"

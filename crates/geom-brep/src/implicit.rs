@@ -1683,7 +1683,9 @@ pub(crate) fn ring_floor_of<T: Real>(major_radius: T, minor_radius: T) -> T {
 
 /// The floor's one formula ([`ring_floor`]).
 fn floor_formula<T: Real>(major_radius: T, minor_radius: T) -> T {
-    T::from_f64(2.0) * minor_radius * ((major_radius - minor_radius) * (major_radius + minor_radius))
+    T::from_f64(2.0)
+        * minor_radius
+        * ((major_radius - minor_radius) * (major_radius + minor_radius))
 }
 
 /// The torus's [`implicit_residual`] at the [`Conic`] point of parameter
