@@ -144,6 +144,52 @@ pub fn true_fourth(conic: &dyn Conic<f64>, surface: Surface<f64>, m: f64, w: f64
     }).fold(0.0, f64::max)
 }
 
+std::thread_local! {
+    /// Probe: per placed root, the check's margin ratio; and the count of
+    /// roots the check sent to the window that the plain arm would place.
+    pub static DD_STATS: core::cell::RefCell<(Vec<f64>, u32)> = const { core::cell::RefCell::new((Vec::new(), 0)) };
+}
+
+/// Probe: LD's double-double arm at root ± ε/2 of arc, with the F check
+/// (CDW_DDF: each |δ| past 16·u²·box) or the P check (CDW_DDP: a pose at
+/// the rounding reach over u, slope in double-double).
+fn dd_arm<T: Decide>(d: &ConicDistance<'_, T>, theta: T, eps: T, reach: T, big: T) -> bool {
+    let f = |x: T| format!("{x:?}").parse::<f64>().unwrap_or(f64::NAN);
+    let speed = d.conic.derivative_at(theta).norm();
+    let h = eps / (T::from_f64(2.0) * speed);
+    let (a, b) = (d.dd_delta(theta - h), d.dd_delta(theta + h));
+    let sg = |x: T| decide("probe_dd_side", Margin::sign_of(x), Band::enclosure_sign());
+    let plain = matches!((sg(a), sg(b)), (Ok(Sign::Positive), Ok(Sign::Negative)) | (Ok(Sign::Negative), Ok(Sign::Positive)));
+    if !plain {
+        return false;
+    }
+    let floor_dd = geom_core::tolerance::ADMISSION_FLOOR * geom_core::UNIT_ROUNDOFF;
+    let check = if std::env::var("CDW_DDF").is_ok() {
+        let m = f(a).abs().min(f(b).abs()) / floor_dd;
+        Some(m)
+    } else if std::env::var("CDW_DDP").is_ok() {
+        let (_, slope) = d.dd_delta_slope(theta);
+        let reach_dd = f(reach) / geom_core::UNIT_ROUNDOFF;
+        #[allow(clippy::disallowed_methods)]
+        let lever = f((d.conic.center() - d.surface.anchor()).norm() + d.conic.speed_hi() + big);
+        let margin = reach_dd * f(slope).abs() / f(speed) - lever;
+        Some(margin / lever + 1.0)
+    } else {
+        None
+    };
+    match check {
+        None => true,
+        Some(m) if m > 1.0 => {
+            DD_STATS.with(|s| s.borrow_mut().0.push(m));
+            true
+        }
+        Some(_) => {
+            DD_STATS.with(|s| s.borrow_mut().1 += 1);
+            false
+        }
+    }
+}
+
 /// Probe (W2): the narrowest bracket about `theta` whose two ends read
 /// definite, opposite signs of δ at `Interval`, doubling from ε/2 of arc.
 fn w2_window<T: Decide>(d: &ConicDistance<'_, T>, theta: T, eps: T) -> Option<(T, T)> {
@@ -491,6 +537,11 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
     /// Probe: δ at `theta` read in double-double (centre and anchor
     /// differenced, sine and cosine, every step), rounded once.
     pub fn dd_delta(&self, theta: T) -> T {
+        self.dd_delta_slope(theta).0
+    }
+
+    /// Probe: δ and δ′ at `theta`, read in double-double, rounded once.
+    pub fn dd_delta_slope(&self, theta: T) -> (T, T) {
         #[cfg(feature = "test-support")]
         {
             use crate::curve_face::conic_oracle::exact::Dd;
@@ -522,19 +573,29 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
             let z = q[0].mul(Dd::of(ax[0])).add(q[1].mul(Dd::of(ax[1]))).add(q[2].mul(Dd::of(ax[2])));
             let x: [Dd; 3] = core::array::from_fn(|i| q[i].sub(z.mul(Dd::of(ax[i]))));
             let rho = x[0].mul(x[0]).add(x[1].mul(x[1])).add(x[2].mul(x[2])).sqrt();
-            let d = match self.surface {
-                Surface::Sphere(..) => q[0].mul(q[0]).add(q[1].mul(q[1])).add(q[2].mul(q[2])).sqrt().sub(Dd::of(r)),
-                Surface::Wall(..) => rho.sub(Dd::of(r)),
+            let zero = Dd::of(0.0);
+            let q1: [Dd; 3] = core::array::from_fn(|i| zero.sub(s.mul(a[i])).add(k.mul(b[i])));
+            let z1 = q1[0].mul(Dd::of(ax[0])).add(q1[1].mul(Dd::of(ax[1]))).add(q1[2].mul(Dd::of(ax[2])));
+            let x1: [Dd; 3] = core::array::from_fn(|i| q1[i].sub(z1.mul(Dd::of(ax[i]))));
+            let dot = |u: &[Dd; 3], v: &[Dd; 3]| u[0].mul(v[0]).add(u[1].mul(v[1])).add(u[2].mul(v[2]));
+            let (d, d1) = match self.surface {
+                Surface::Sphere(..) => {
+                    let n = dot(&q, &q).sqrt();
+                    (n.sub(Dd::of(r)), dot(&q, &q1).div(n))
+                }
+                Surface::Wall(..) => (rho.sub(Dd::of(r)), dot(&x, &x1).div(rho)),
                 Surface::Torus(..) => {
                     let y = rho.sub(Dd::of(big));
-                    y.mul(y).add(z.mul(z)).sqrt().sub(Dd::of(r))
+                    let g = y.mul(y).add(z.mul(z)).sqrt();
+                    let rho1 = dot(&x, &x1).div(rho);
+                    (g.sub(Dd::of(r)), y.mul(rho1).add(z.mul(z1)).div(g))
                 }
             };
-            T::from_f64(d.to_f64())
+            (T::from_f64(d.to_f64()), T::from_f64(d1.to_f64()))
         }
         #[cfg(not(feature = "test-support"))]
         {
-            self.value(theta)
+            (self.value(theta), self.jet(theta)[1])
         }
     }
 
@@ -911,13 +972,7 @@ pub(crate) fn walk<T: Decide>(
         let p2 = |theta: T| pose(theta) || i1(theta);
         let l2 = |theta: T| pose_local(theta) || i1(theta);
         // LD: the undecided arm read in double-double at root ± ε/2 of arc.
-        let dd1 = |theta: T| -> bool {
-            let speed = dref.conic.derivative_at(theta).norm();
-            let h = eps / (T::from_f64(2.0) * speed);
-            let (a, b) = (dref.dd_delta(theta - h), dref.dd_delta(theta + h));
-            let sg = |x: T| decide("probe_dd_side", Margin::sign_of(x), Band::enclosure_sign());
-            matches!((sg(a), sg(b)), (Ok(Sign::Positive), Ok(Sign::Negative)) | (Ok(Sign::Negative), Ok(Sign::Positive)))
-        };
+        let dd1 = |theta: T| -> bool { dd_arm(dref, theta, eps, reach, big) };
         let ld = |theta: T| pose_local(theta) || dd1(theta);
         let zero_res = |_: T| Rounded::exact(T::zero());
         let hook: Option<(&dyn Fn(T) -> bool, &dyn Fn(T) -> Rounded<T>)> = match mode.as_str() {
@@ -981,10 +1036,7 @@ pub(crate) fn walk<T: Decide>(
         let lever = c0.norm() + dref.conic.speed_hi();
         let margin = reach * jet[1].abs() / speed - lever;
         let undecided_arm = if std::env::var("CDW_SWLD").is_ok() {
-            let h = eps / (T::from_f64(2.0) * speed);
-            let (a, b) = (dref.dd_delta(theta - h), dref.dd_delta(theta + h));
-            let sg = |x: T| decide("probe_dd_side", Margin::sign_of(x), Band::enclosure_sign());
-            matches!((sg(a), sg(b)), (Ok(Sign::Positive), Ok(Sign::Negative)) | (Ok(Sign::Negative), Ok(Sign::Positive)))
+            dd_arm(dref, theta, eps, reach, T::zero())
         } else {
             i1(theta)
         };
