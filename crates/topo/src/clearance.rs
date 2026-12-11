@@ -2643,7 +2643,8 @@ where
                             })
                         } else {
                             walk.split(task, |floor| {
-                                split_by(pair, x, y, Axes::Metric, refine, floor)
+                                let near = near.as_ref().map(|(near, _, _)| near);
+                                split_by(pair, x, y, Axes::Metric, refine, near, floor)
                                     .map(|(p, q)| [fresh(p), fresh(q)])
                             })
                         };
@@ -2851,7 +2852,7 @@ where
             ..task
         };
         if let Err(stop) = walk.split(task, |floor| {
-            split_by(pair, x, y, axes, None, floor).map(|(lo, hi)| [lo, hi])
+            split_by(pair, x, y, axes, None, None, floor).map(|(lo, hi)| [lo, hi])
         }) {
             let refusal = EngineRefusal::Budget {
                 stop,
@@ -5898,7 +5899,7 @@ fn split<T: Real>(
     y: &Window<'_, T>,
     floor: u32,
 ) -> Result<(CellPair, CellPair), Uncut> {
-    split_by(pair, x, y, Axes::Relative, None, floor)
+    split_by(pair, x, y, Axes::Relative, None, None, floor)
 }
 
 /// How a split chooses the axis it halves.
@@ -5953,6 +5954,9 @@ enum Axes {
 /// sector of a tube, the reading names the axis between them instead
 /// ([`injective::Refine`]), which [`split_by`] halves before any rule
 /// here, where that face alone of the pair is unread.
+///
+/// A cell halved for its turn across one line the pair shares is cut
+/// off its middle ([`shared_cut`]).
 const TURN_FLOOR: f64 = 0.9 * core::f64::consts::FRAC_PI_2;
 
 /// A chart line's unit direction from its derivative's enclosure, read
@@ -5989,8 +5993,9 @@ fn turned_axis(tu: f64, tv: f64) -> Option<bool> {
     (u != v).then_some(v)
 }
 
-/// The axis `cell` of `root` is halved on.
-fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
+/// The axis `cell` of `root` is halved on, and how far the cell's chart
+/// line turns along it where that turn chose it ([`turned_axis`]).
+fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> (Axis, Option<f64>) {
     let (ru, rv) = match axes {
         Axes::Relative => cell.relative(root),
         Axes::Metric => {
@@ -6009,7 +6014,11 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
             let tu = turn_of([0, 1, 2].map(|i| direction(jets[i][1].du)));
             let tv = turn_of([0, 1, 2].map(|k| direction(jets[1][k].dv)));
             if let Some(axis_v) = turned_axis(tu, tv) {
-                return if axis_v { Axis::V } else { Axis::U };
+                return if axis_v {
+                    (Axis::V, Some(tv))
+                } else {
+                    (Axis::U, Some(tu))
+                };
             }
             if 8.0 * u_least < u_most || 8.0 * v_least < v_most {
                 cell.relative(root)
@@ -6022,18 +6031,23 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
             }
         }
     };
-    if rv.total_cmp(&ru) == core::cmp::Ordering::Greater {
+    let axis = if rv.total_cmp(&ru) == core::cmp::Ordering::Greater {
         Axis::V
     } else {
         Axis::U
-    }
+    };
+    (axis, None)
 }
 
 /// How far a touching pair's split follows the side a smaller cell would
 /// help ([`split_by`]): it halves that side while its cell's box is at
 /// least `1/LEAN` of the other's across, and the larger cell past that,
 /// so a failure no smaller cell of its own side clears never starves
-/// the other side of its halvings.
+/// the other side of its halvings. Not where that side's cell holds its
+/// face's whole outer loop ([`Refine::whole`]): no halving of the other
+/// side changes that reading, and the bound would starve the one side
+/// that can, as on a cone cut off near its apex, whose small cut disc is
+/// held whole by a cell many times smaller than the cone's.
 ///
 /// Why 2: it was chosen as the smallest value that held the holed
 /// plate's `f64` legs at `1e-6`, 1.5 then reaching the depth floor
@@ -6069,12 +6083,73 @@ const LEAN: f64 = 2.0;
 /// the four quarters' common corner, and each quarter holds the face
 /// opposite it across a vertex alone. The axis is the one halving
 /// would take ([`Axes::Metric`]).
-fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
+///
+/// Where it holds no such corner, at [`shared_cut`]'s place where the
+/// cell is halved for its turn across one line the pair shares.
+fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis, across: Across<'_>) -> f64 {
     let (lo, hi) = cell.along(axis);
     injective::corner_cut(&root.boundary, &root.surface, axis, (cell.u, cell.v))
         .filter(|&at| lo < at && at < hi)
+        .or_else(|| shared_cut(cell, root, axis, across))
         .unwrap_or_else(|| geom::mid_param(lo, hi))
 }
+
+/// What a touching cell's cut reads of its turn and the pair
+/// ([`shared_cut`]): how far the cell's chart line turns along the axis
+/// where that turn chose it, and the cell's face's edges the pair is
+/// near.
+type Across<'a> = Option<(f64, &'a [usize])>;
+
+/// **Where a touching cell halved for its turn across one shared line
+/// is cut**: [`SHARED_TURN`] of [`TURN_FLOOR`] from that line
+/// ([`injective::shared_line`]), toward the cell's far end, the turn
+/// read as even along the axis; `None` where the cell turns twice the
+/// floor or more, holds no such line or two, or the cut does not land
+/// strictly inside it.
+///
+/// Its case is a thin tube's two halves sharing both seams. Across its
+/// two seams a half's quarter cell holds one, and halved at its middle
+/// it leaves an eighth beside that seam and one off it. The departure
+/// reads a pair under the plane through the seams, and the seamless
+/// eighth stands off it by `r·sin(π/4)` on a tube of minor radius `r`,
+/// within the band below `√2` bands, where no length along the tube
+/// changes it. Cut here, the seam's part turns just under the floor and
+/// is not cut across again, and the part off it stands `r·sin(0.98·0.9·π/2)`,
+/// about `0.98 r`, off the plane. Its partner's seam part turns under a
+/// quarter turn from the seam, so the separator's derivative does not
+/// vanish in it ([`TURN_FLOOR`]). Like every place a split cuts, it
+/// decides nothing but which cells the readings see.
+fn shared_cut<T: Real>(
+    cell: Cell,
+    root: &Window<'_, T>,
+    axis: Axis,
+    across: Across<'_>,
+) -> Option<f64> {
+    let (turn, shared) = across?;
+    if !(turn < 2.0 * TURN_FLOOR) {
+        return None;
+    }
+    let (lo, hi) = cell.along(axis);
+    let line = injective::shared_line(
+        &root.boundary,
+        &root.surface,
+        axis,
+        (cell.u, cell.v),
+        shared,
+    )?;
+    let reach = SHARED_TURN * TURN_FLOOR / turn * (hi - lo);
+    let at = if line - lo < hi - line {
+        line + reach
+    } else {
+        line - reach
+    };
+    (lo < at && at < hi).then_some(at)
+}
+
+/// The share of [`TURN_FLOOR`] a touching cell's part beside a shared
+/// line turns ([`shared_cut`]): short of the floor by more than
+/// [`turn_of`]'s rounding, so the part is not halved across again.
+const SHARED_TURN: f64 = 0.98;
 
 /// [`split`], with the cell chosen by `refine`: the one side a smaller
 /// cell would help ([`injective::Outcome::Split`]), halved within
@@ -6083,13 +6158,17 @@ fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
 /// axis `axes` chooses. A named axis that does not bisect its cell goes
 /// to that fallback, the larger cell, which may be the leaned cell
 /// itself, then on its own default axis. A cell at the depth floor
-/// `floor` is refused, not moved to the other cell ([`halves`]).
+/// `floor` is refused, not moved to the other cell ([`halves`]). A side
+/// whose cell holds its face's whole outer loop ([`Refine::whole`]) is
+/// halved past [`LEAN`]. `near`, a touching pair's shared features,
+/// places a cut ([`shared_cut`]).
 fn split_by<T: Real>(
     pair: CellPair,
     x: &Window<'_, T>,
     y: &Window<'_, T>,
     axes: Axes,
     refine: Option<Refine>,
+    near: Option<&Near>,
     floor: u32,
 ) -> Result<(CellPair, CellPair), Uncut> {
     let da = diameter(&cell_box(&pair.a.enc));
@@ -6102,14 +6181,17 @@ fn split_by<T: Real>(
             Which::First => (da, db),
             Which::Second => (db, da),
         };
-        failed * LEAN >= other
+        r.whole || failed * LEAN >= other
     });
     // A named axis decides nothing but cost.
     let halve = |split_b: bool, named: Option<Axis>| -> Result<(CellPair, CellPair), Uncut> {
         let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
-        let axis = named.unwrap_or_else(|| split_axis(cell, root, axes));
+        let (axis, turn) = named.map_or_else(|| split_axis(cell, root, axes), |a| (a, None));
         let at = match axes {
-            Axes::Metric => cut_at(cell, root, axis),
+            Axes::Metric => {
+                let shared = near.map(|n| n.side(split_b));
+                cut_at(cell, root, axis, turn.zip(shared.as_deref()))
+            }
             Axes::Relative => {
                 let (lo, hi) = cell.along(axis);
                 geom::mid_param(lo, hi)
@@ -6144,7 +6226,7 @@ fn split_self<T: Real>(
     floor: u32,
 ) -> Result<[CellPair; 3], Uncut> {
     let cell = pair.a;
-    let axis = split_axis(cell, w, Axes::Metric);
+    let (axis, _) = split_axis(cell, w, Axes::Metric);
     let (lo, hi) = cell.along(axis);
     let [p, q] = halves(cell, w, axis, geom::mid_param(lo, hi), floor)?;
     let depth = pair.depth + 1;

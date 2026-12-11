@@ -1184,7 +1184,7 @@ impl Near {
     }
 
     /// The near edges on one side, as indices into that face's boundary.
-    fn side(&self, second: bool) -> Vec<usize> {
+    pub(crate) fn side(&self, second: bool) -> Vec<usize> {
         self.edges
             .iter()
             .map(|&(i, j)| if second { j } else { i })
@@ -1248,6 +1248,12 @@ pub(crate) enum Outcome {
 pub(crate) struct Refine {
     pub(crate) side: Which,
     pub(crate) axis: Option<Axis>,
+    /// That side's reading failed on boundary it does not present
+    /// ([`Unpresented::Local`]) while its cell holds the face's whole
+    /// outer loop ([`holds_its_loop`]): a closed curve wholly within the
+    /// cell's columns is no run on either axis ([`runs`]), whatever the
+    /// partner, so only a smaller cell of this side reads it.
+    pub(crate) whole: bool,
 }
 
 impl Refine {
@@ -1258,14 +1264,42 @@ impl Refine {
             (Some(axis), None) => Some(Self {
                 side: Which::First,
                 axis,
+                whole: false,
             }),
             (None, Some(axis)) => Some(Self {
                 side: Which::Second,
                 axis,
+                whole: false,
             }),
             _ => None,
         }
     }
+
+    /// [`Refine::of`] over the two sides' readings, `whole` set where the
+    /// one side's reading failed as [`Refine::whole`] says.
+    fn read(
+        (x, ex, px): (&Piece<'_>, &[usize], &Result<Presentation<'_>, Unpresented>),
+        (y, ey, py): (&Piece<'_>, &[usize], &Result<Presentation<'_>, Unpresented>),
+    ) -> Option<Self> {
+        Self::of(needs_smaller(x, ex, px), needs_smaller(y, ey, py)).map(|r| {
+            let (piece, read) = match r.side {
+                Which::First => (x, px),
+                Which::Second => (y, py),
+            };
+            Self {
+                whole: matches!(read, Err(Unpresented::Local(_))) && holds_its_loop(piece),
+                ..r
+            }
+        })
+    }
+}
+
+/// **Whether `piece`'s cell holds its face's whole outer loop**: the
+/// loop's hull in the chart ([`Boundary::extent`]) lies within the cell.
+fn holds_its_loop(piece: &Piece<'_>) -> bool {
+    piece.boundary.extent.is_some_and(|[(u0, u1), (v0, v1)]| {
+        piece.u.0 <= u0 && u1 <= piece.u.1 && piece.v.0 <= v0 && v1 <= piece.v.1
+    })
 }
 
 /// **The analytic carrier's own injectivity**: every analytic carrier
@@ -3470,6 +3504,42 @@ pub(crate) fn corner_cut(
             Some(if side? > 0.0 { at.hi() } else { at.lo() })
         })
         .min_by(|x, y| (x - middle).abs().total_cmp(&(y - middle).abs()))
+}
+
+/// **The one line of `axis` among the edges `shared` that the cell
+/// meets on that axis**: a use of one of those edges whose chart image
+/// holds `axis` at a value within the cell's closed range there, moved
+/// by whole turns to the cell on a periodic axis, read at its midpoint.
+/// `None` where no such line meets the cell, or two lines apart do
+/// (the two uses of a seam at one value are one line). It chooses where
+/// a split cuts, no verdict.
+pub(crate) fn shared_line(
+    b: &Boundary,
+    surface: &Surface<Interval>,
+    axis: Axis,
+    cell: ChartRect,
+    shared: &[usize],
+) -> Option<f64> {
+    let (lo, hi) = axis.of(cell);
+    let middle = geom::mid_param(lo, hi);
+    let mut lines = shared
+        .iter()
+        .filter_map(|&i| b.edges.get(i))
+        .flat_map(|e| e.uses.iter())
+        .filter_map(|u| u.iso)
+        .filter(|iso| iso.held == axis)
+        .map(|iso| {
+            if periodic(surface, axis) {
+                wrap(iso.at, middle)
+            } else {
+                iso.at
+            }
+        })
+        .filter(|at| lo <= at.hi() && at.lo() <= hi);
+    let first = lines.next()?;
+    lines
+        .all(|at| at.lo() <= first.hi() && first.lo() <= at.hi())
+        .then(|| mid(first))
 }
 
 /// The moving coordinate's range along a use, outer hull of its ends;
@@ -16551,7 +16621,7 @@ fn first_order(
             EndExit::Split => Outcome::Split {
                 arm: CertificateArm::SecondOrder,
                 shared: SharedCell::Edge(edge),
-                refine: Refine::of(needs_smaller(x, &ex, &px), needs_smaller(y, &ey, &py)),
+                refine: Refine::read((x, &ex, &px), (y, &ey, &py)),
             },
             EndExit::Refuse => refused,
         };
@@ -16710,7 +16780,7 @@ fn first_order(
             }),
         };
     }
-    let refine = Refine::of(needs_smaller(x, &ex, &px), needs_smaller(y, &ey, &py));
+    let refine = Refine::read((x, &ex, &px), (y, &ey, &py));
     let notched = || notch_apart(x, y, near, (&ex, &ey), (&px, &py), extent, band);
     let (Ok(px), Ok(py)) = (&px, &py) else {
         if notched() {
@@ -22111,14 +22181,16 @@ mod presentation_rows {
             Refine::of(v, None),
             Some(Refine {
                 side: Which::First,
-                axis: Some(Axis::V)
+                axis: Some(Axis::V),
+                whole: false,
             })
         );
         assert_eq!(
             Refine::of(None, Some(None)),
             Some(Refine {
                 side: Which::Second,
-                axis: None
+                axis: None,
+                whole: false,
             })
         );
         assert_eq!(Refine::of(u, v), None, "both name an axis");
