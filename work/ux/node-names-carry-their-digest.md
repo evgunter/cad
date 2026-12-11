@@ -2,10 +2,11 @@
 id: node-names-carry-their-digest
 kind: issue
 title: every mention of a node carries its digest after its label, five times in one pane
-status: open
+status: parked
 opened: 2026-12-10
 priority: P1
 cost: E
+blocked_on: [8961]
 ---
 
 ## Finding

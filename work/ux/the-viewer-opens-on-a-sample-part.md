@@ -2,7 +2,7 @@
 id: the-viewer-opens-on-a-sample-part
 kind: issue
 title: the viewer opens on a plate with a hole instead of on nothing
-status: open
+status: review
 opened: 2026-12-10
 priority: P1
 cost: E
