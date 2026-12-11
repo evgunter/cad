@@ -982,9 +982,9 @@ impl ContinuationUnread {
 
 pub(crate) use continuation::Continuation;
 
-/// **Why two faces either side of an edge continue**, and its only two
-/// readings: the module keeps the type's grounds private, so the merge's
-/// grouping proposes a run on nothing else.
+/// **Why two faces either side of an edge continue**, and its only three
+/// grounds: the module keeps them private, so the merge's grouping
+/// proposes a run on nothing else.
 mod continuation {
     use crate::boolean::{PairVerdict, SameCarrier};
 
@@ -992,8 +992,10 @@ mod continuation {
     /// test, [`crate::Body::faces_continue`]): they wear one surface
     /// record with one `sense`, or the face-pair door decided their
     /// carriers one facing the same way over both faces ([`SameCarrier`],
-    /// aligned). A proposal only: the run it joins acts on its own class
-    /// reading ([`crate::Body::class_token`]).
+    /// aligned), or they are faces of one glued class whose senses, each
+    /// turned where its record faces apart, agree. A proposal only: the
+    /// run it joins acts on its own class reading
+    /// ([`crate::Body::class_token`]).
     #[derive(Clone, Debug)]
     pub(crate) struct Continuation<T: geom_brep::ScalarLanes>(Grounds<T>);
 
@@ -1001,6 +1003,8 @@ mod continuation {
     enum Grounds<T: geom_brep::ScalarLanes> {
         OneKey,
         Read(SameCarrier<T>),
+        /// Faces of one glued class of the act.
+        Glued,
     }
 
     impl<T: geom_brep::ScalarLanes> Continuation<T> {
@@ -1022,12 +1026,18 @@ mod continuation {
                 .map(|same| Self(Grounds::Read(same)))
         }
 
+        /// Two faces of one glued class: they continue where their
+        /// senses, each turned where its record faces apart from the
+        /// class's, agree (`agree`).
+        pub(super) fn glued(agree: bool) -> Option<Self> {
+            agree.then_some(Self(Grounds::Glued))
+        }
+
         /// The door's verdict this continuation stands on; none on the
-        /// one-key rung.
-        #[cfg(test)]
+        /// one-key and glued rungs.
         pub(crate) fn verdict(&self) -> Option<&SameCarrier<T>> {
             match &self.0 {
-                Grounds::OneKey => None,
+                Grounds::OneKey | Grounds::Glued => None,
                 Grounds::Read(same) => Some(same),
             }
         }
@@ -2215,20 +2225,28 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     .flat_map(move |w| w.moves.iter().map(move |&f| (f, (i, w.facing))))
             })
             .collect();
-        let mut neighbors: BTreeMap<FaceKey, Vec<FaceKey>> = BTreeMap::new();
+        // Each mergeable edge, with the continuation it stands on.
+        let mut neighbors: BTreeMap<FaceKey, Vec<(FaceKey, Continuation<T>)>> = BTreeMap::new();
         let mut any = false;
         for (_, hp, hm) in self.adjacent_pairs() {
             let (fp, fm) = (hp.face, hm.face);
             let continues = match (glued_at.get(&fp), glued_at.get(&fm)) {
                 (Some(&(i, p)), Some(&(j, m))) if i == j => {
                     let sense = |f| self.proven_face(f).record().sense;
-                    (sense(fp) == sense(fm)) == (p == m)
+                    Continuation::glued((sense(fp) == sense(fm)) == (p == m))
                 }
-                _ => self.faces_continue(hp, hm, &records, &ctx)?.is_some(),
+                _ => self.faces_continue(hp, hm, &records, &ctx)?,
             };
-            if continues {
-                neighbors.entry(fp).or_default().push(fm);
-                neighbors.entry(fm).or_default().push(fp);
+            if let Some(continuation) = continues {
+                // A door's verdict groups the two faces it was read over.
+                debug_assert!(continuation.verdict().is_none_or(|v| {
+                    v.read_over() == [&BTreeSet::from([fp]), &BTreeSet::from([fm])]
+                }));
+                neighbors
+                    .entry(fp)
+                    .or_default()
+                    .push((fm, continuation.clone()));
+                neighbors.entry(fm).or_default().push((fp, continuation));
                 any = true;
             }
         }
@@ -2262,7 +2280,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                          enters both of its faces)"
                     )
                 };
-                for &n in adjacent {
+                for &(n, _) in adjacent {
                     if !label.contains_key(n) {
                         label.insert(n, id);
                         rest.push(n);
@@ -2566,11 +2584,11 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// ring walk does not close, or it meets a half-edge its
     /// edge does not claim: the staged body is tier-1-valid, since every operator
     /// the earlier groups ran keeps it so.
-    fn outermost_survivor(
+    fn outermost_survivor<C>(
         &self,
         seed: FaceKey,
         members: Vec<FaceKey>,
-        across: &BTreeMap<FaceKey, Vec<FaceKey>>,
+        across: &BTreeMap<FaceKey, Vec<(FaceKey, C)>>,
     ) -> (FaceKey, Vec<FaceKey>) {
         let group: BTreeSet<FaceKey> = core::iter::once(seed)
             .chain(members.iter().copied())
@@ -2606,7 +2624,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             let mut seen = BTreeSet::new();
             while let Some(g) = inside.pop() {
                 if g != f && seen.insert(g) {
-                    inside.extend(across.get(&g).into_iter().flatten());
+                    inside.extend(across.get(&g).into_iter().flatten().map(|&(n, _)| n));
                 }
             }
             nested.extend(seen);
@@ -3494,15 +3512,23 @@ mod tests {
         let mut body = structural_planar_cube(Tol::witness());
         let face = body.faces().next().map(|(k, _)| k).expect("a face");
         assert_eq!(
-            body.outermost_survivor(face, Vec::new(), &BTreeMap::new())
-                .0,
+            body.outermost_survivor(
+                face,
+                Vec::new(),
+                &BTreeMap::<FaceKey, Vec<(FaceKey, ())>>::new()
+            )
+            .0,
             face,
             "no nest"
         );
         let named = crate::review_d18::tear_ring(&mut body, face);
         let premise = [named.as_str(), ROW_FOUR, OPERATORS_KEEP_LINKS];
         assert_torn_op_panics("outermost_survivor", &mut body, &premise, |b| {
-            b.outermost_survivor(face, Vec::new(), &BTreeMap::new())
+            b.outermost_survivor(
+                face,
+                Vec::new(),
+                &BTreeMap::<FaceKey, Vec<(FaceKey, ())>>::new(),
+            )
         });
     }
 
@@ -4261,7 +4287,11 @@ mod tests {
             .expect("another edge");
         body.half_edges.get_mut(first).expect("live").edge = other;
         let message = crate::surgery::tests::caught(std::panic::AssertUnwindSafe(|| {
-            let _ = body.outermost_survivor(top, vec![membrane], &BTreeMap::new());
+            let _ = body.outermost_survivor(
+                top,
+                vec![membrane],
+                &BTreeMap::<FaceKey, Vec<(FaceKey, ())>>::new(),
+            );
         }))
         .expect("an unclaimed ring half-edge panics");
         assert!(

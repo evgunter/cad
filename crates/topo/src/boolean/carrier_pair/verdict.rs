@@ -27,6 +27,7 @@
 use std::collections::BTreeSet;
 
 use geom_brep::carrier_eq::PairDoorReading;
+use geom_brep::plane_gap::FacesReach;
 use geom_brep::{CarrierEqError, CarrierRelation, CarrierVerdict, ExtentBall, ScalarLanes};
 use geom_core::{Band, Decided, MarginDiag};
 
@@ -413,24 +414,22 @@ pub(super) fn read<T: ScalarLanes>(
         Over::Moved(side, moved) => glue_extent(a.body(), fa, b.body(), fb, (side, moved), band),
     }
     .map_err(PairUnread::Extent)?;
-    // Two planes' displacement is read over the faces themselves, each
-    // on its seat; every other kind over the ball.
-    let over_faces = |gap| {
-        let mut sup = T::zero();
-        for (seat, side) in [(a, &sides[0]), (b, &sides[1])] {
+    // Every face read over, as the pieces of its region, each in its
+    // seat's frame; where one face does not read, none is read, and two
+    // planes are read over the ball.
+    let faces = [(a, &sides[0]), (b, &sides[1])]
+        .into_iter()
+        .try_fold(FacesReach::none(), |mut reach, (seat, side)| {
+            let mut pieces = Vec::new();
             for &f in &side.faces {
-                sup = sup.max(super::seated_gap_over(seat, f, gap, band)?);
+                pieces.extend(super::face_pieces(seat.body(), f, band)?);
             }
-        }
-        Some(sup)
-    };
-    let door = geom_brep::carrier_eq::pair_door_reading_over(
-        &ca,
-        &cb,
-        &extent.consumed(),
-        over_faces,
-        band,
-    );
+            reach.seat(seat.motion().copied(), pieces);
+            Some(reach)
+        })
+        .unwrap_or_else(FacesReach::none);
+    let door =
+        geom_brep::carrier_eq::pair_door_reading_over(&ca, &cb, &extent.consumed(), &faces, band);
     let ladder = match door {
         Ok(PairDoorReading::RingApart {
             relation, upper, ..

@@ -21,6 +21,7 @@ use crate::SurfaceKey;
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey};
 use crate::euler::EulerOpError;
+use geom_brep::plane_gap::{PlaneGap, RegionPiece};
 
 /// **A class read whole, ready to be acted on**: one kept record, and
 /// each record retired onto it ([`Retired`]) with the faces it moves
@@ -396,7 +397,7 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
 ///   [`geom::cover::Cover::range_along`]), a sound bound on the whole edge
 ///   whatever its kind. An affine function's largest magnitude over a
 ///   planar region is reached on its boundary, so that bounds it on the
-///   face's whole region ([`affine_over_boundary`], the reader the
+///   face's whole region ([`boundary_pieces`], the reader the
 ///   face-pair door reads two planes' gap by). An edge with no cover
 ///   reads nothing ([`ClassUnread::EdgeUnbounded`]).
 /// - **Two descriptions of one curved kind** (sphere, cylinder, cone,
@@ -438,13 +439,27 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
             unreachable!("the class reading: {f:?} wears {record:?}, which reads {miss:?}")
         });
         let unread = |cell, why| Some((cell, ClassReading::Unread(why), T::zero()));
-        // What the face was: two planes as an affine function, `n·(p −
-        // o) + c` (the own chart turned where the two face apart), read
-        // with the cells below; two curved descriptions over the ball.
+        // What the face was: two planes as their gap (the own chart
+        // turned where the two face apart), read with the cells below;
+        // two curved descriptions over the ball.
         let description = match (kept_plane, plane(own)) {
             (Some((ko, kn)), Some((oo, on))) => {
-                let turn = if agree { on } else { -on };
-                Some((ko, turn - kn, turn.dot(ko - oo)))
+                let relation = if agree {
+                    geom_brep::CarrierRelation::SameOriented
+                } else {
+                    geom_brep::CarrierRelation::SameOpposite
+                };
+                Some(PlaneGap::of(
+                    &geom_brep::PlaneDesc {
+                        origin: ko,
+                        normal: kn,
+                    },
+                    &geom_brep::PlaneDesc {
+                        origin: oo,
+                        normal: on,
+                    },
+                    relation,
+                ))
             }
             (None, None) if own.kind() == kept.kind() => {
                 let bound = match region_bound(body, f, own, kept, band) {
@@ -527,11 +542,10 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
         }
         // The description over the face's boundary, at the vertices this
         // face first read and over every boundary edge.
-        if let Some(description) = description
-            && let Err(edge) =
-                affine_over_boundary(body, f, description, &mut before, |cell, value| {
-                    worst.read_as("class_description_on_record", cell, value);
-                })
+        if let Some(gap) = description
+            && let Err(edge) = boundary_pieces(body, f, &mut before, |cell, piece| {
+                worst.read_as("class_description_on_record", cell, gap.at(&piece));
+            })
         {
             return unread(EntityId::Edge(edge), ClassUnread::EdgeUnbounded);
         }
@@ -568,31 +582,20 @@ impl<T: Decide> Worst<T> {
     }
 }
 
-/// The larger magnitude of an affine function whose range over an edge
-/// is `[lo, hi]`: its largest `|·|` there.
-pub(crate) fn affine_sup<T: geom_core::Real>(lo: T, hi: T) -> T {
-    lo.abs().max(hi.abs())
-}
-
-/// An affine function of the point, `n·(p − o) + c`, as `(o, n, c)`.
-pub(crate) type Affine<T> = (geom_core::Point3<T>, geom_core::Vec3<T>, T);
-
-/// **An affine function read over a planar face's boundary**: `g` at
-/// each vertex of `f`'s loops not yet in `seen` (scaffold-chord ends and
-/// lone ring vertices included), and over each boundary edge: a line at
-/// its carrier's two ends, read off the function's origin as the
-/// vertices are (an affine function on a segment is largest at an end);
-/// any other kind by [`affine_sup`] of the function's range over the
-/// edge's cover ([`crate::cover::edge_cover`],
-/// [`geom::cover::Cover::range_along`]), a sound bound on the whole edge
-/// whatever its kind. A null scaffold edge is zero long, its locus its
-/// ends, which are read. `read` takes the cell and the value there (a
-/// vertex's and a line end's signed, a cover's largest magnitude).
+/// **A planar face's boundary, as its region's pieces**
+/// ([`RegionPiece`]): each vertex of `f`'s loops not yet in `seen`
+/// (scaffold-chord ends and lone ring vertices included) as a point;
+/// each boundary edge that is a line as its carrier's two ends (an
+/// affine function on a segment is largest at an end); any other edge
+/// as its cover ([`crate::cover::edge_cover`]), which holds the whole
+/// edge whatever its kind. A null scaffold edge is zero long, its locus
+/// its ends, which are its vertices: it adds no piece. `visit` takes
+/// each piece with its cell.
 ///
 /// An affine function's largest magnitude over a planar region is
-/// reached on its boundary, so on a planar face the largest `|·|` read
-/// bounds it on the face's whole region. The class reading reads a moved
-/// face's description against the kept plane by it ([`worst_cell`]), and
+/// reached on its boundary, so these pieces bound one over the face's
+/// whole region ([`PlaneGap::at`]). The class reading reads a moved
+/// face's own plane against the kept one by them ([`worst_cell`]), and
 /// the face-pair door two planes' gap over the faces it decides
 /// ([`crate::boolean::carrier_pair_decided`]).
 ///
@@ -600,12 +603,11 @@ pub(crate) type Affine<T> = (geom_core::Point3<T>, geom_core::Vec3<T>, T);
 ///
 /// The first boundary edge with no cover (its carrier's reading refused,
 /// or an end is not a finite point), which bounds nothing.
-pub(crate) fn affine_over_boundary<T: geom_brep::ScalarLanes>(
+pub(crate) fn boundary_pieces<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     f: FaceKey,
-    (o, n, c): Affine<T>,
     seen: &mut BTreeSet<crate::entity::VertexKey>,
-    mut read: impl FnMut(EntityId, T),
+    mut visit: impl FnMut(EntityId, RegionPiece<T>),
 ) -> Result<(), crate::entity::EdgeKey> {
     let face = body.proven_face(f);
     for member in face.boundary() {
@@ -614,7 +616,7 @@ pub(crate) fn affine_over_boundary<T: geom_brep::ScalarLanes>(
             let point = crate::readback::vertex_point(body, v).unwrap_or_else(|miss| {
                 unreachable!("{f:?}'s loop holds {v:?}, which reads {miss:?}")
             });
-            read(EntityId::Vertex(v), (point - o).dot(n) + c);
+            visit(EntityId::Vertex(v), RegionPiece::point(point));
         }
     }
     for edge in body.run_edges(&face.half_edges()) {
@@ -623,18 +625,15 @@ pub(crate) fn affine_over_boundary<T: geom_brep::ScalarLanes>(
         {
             let (t0, t1) = curve.params();
             for p in [t0, t1].map(|t| curve.carrier().eval(t)) {
-                read(EntityId::Edge(edge), (p - o).dot(n) + c);
+                visit(EntityId::Edge(edge), RegionPiece::point(p));
             }
             continue;
         }
-        let cover = match crate::cover::edge_cover(body, edge) {
-            Ok(cover) => cover,
-            Err(crate::cover::EdgeUncovered::Scaffold) => continue,
+        match crate::cover::edge_cover(body, edge) {
+            Ok(cover) => visit(EntityId::Edge(edge), RegionPiece::cover(cover)),
+            Err(crate::cover::EdgeUncovered::Scaffold) => {}
             Err(_) => return Err(edge),
-        };
-        let (lo, hi) = cover.range_along(n);
-        let at = c - (o - geom_core::Point3::origin()).dot(n);
-        read(EntityId::Edge(edge), affine_sup(lo + at, hi + at));
+        }
     }
     Ok(())
 }
