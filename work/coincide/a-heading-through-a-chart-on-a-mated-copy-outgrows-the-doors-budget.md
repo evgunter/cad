@@ -2,10 +2,11 @@
 id: a-heading-through-a-chart-on-a-mated-copy-outgrows-the-doors-budget
 kind: issue
 title: A traced boss's heading through a chart on a copy mated onto a placed cylinder's cap outgrows the door's budget
-status: open
+status: review
 opened: 2026-11-22
 priority: P2
 cost: M
+branch: sym/lowterms
 ---
 
 
@@ -30,3 +31,11 @@ The row is pinned red at every ε against this one (`test_utils::pinned_red::row
 ## Lead
 
 Two least turns are nested: the box top's chart turns `z` onto a normal that the mate's least turn itself computed from the cap's. Each least turn's identity `S·z = d` holds only through `|d|² = 1`, and here `d` carries the inner turn's normalizing square roots. A heading read that does not compose the two charts, such as the sketch's `z` read as the chart's mated direction, which it is by construction, would keep the form to one turn's. But it states a fact about the chart rather than reading the replay's expression, so it needs an argument that the two agree as real functions.
+
+## 2026-12-10 — closed by lowest terms and the door at 512 (`sym/lowterms`)
+
+With the normal form in lowest terms (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`)
+and the door's budget at 512 (`coincide::replay::BUDGET`), the row
+proves: `intent_s6_e_traced_on_a_face::a_boss_on_a_box_mated_flat_onto_the_cap_is_tangent_for_every_tilt`
+passed its pinned-red stop on the branch's editor-core run, and the pin
+is replaced by the plain assertion. Close when `sym/lowterms` merges.
