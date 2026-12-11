@@ -2,7 +2,10 @@
 id: offset-fit-at-tight-eps-refuses-every-curved-nurbs-chart
 kind: issue
 title: the offset fit's certified bound rises from round 6 on, from Bézier-insertion width, so tight-eps fits refuse; and no NURBS-walled body shells, so the body-level cost has no operand
-status: open
+status: closed
+closed: 2026-12-11
+pr: 8973
+branch: encl/offset-fit-tight-cap
 opened: 2026-09-05
 priority: P0
 cost: H
@@ -216,3 +219,7 @@ reached at 1e-12 on either fixture under the shipped cap (7,039 and
 `a-spline-walled-shells-cost-at-the-default-eps-is-unmeasured`, parked
 on ISOTAIL's `a-moved-lofts-top-rim-refuses-its-at-rest-certificate`
 with what the curved loft's shell measures today.
+
+## Closed
+
+2026-12-11, PR 8973. §1 is answered by measurement, and no code changed. The certified bound falls at the bicubic rate through 1e-12 on both fixtures, with no floor. `OFFSET_FIT_SAMPLE_CAP = 48²` and `OFFSET_FIT_WORK = 16_384` stay, because a cap that admits the saddle wall at 1e-12 costs 31 s to mint and 9.6 s per validation call per face. Every raise also charges each face it does not admit the larger cap in full before that face refuses. `bowed()`'s one-round miss is not evidence for any particular larger cap. No pin moved. §2 is re-homed to `a-spline-walled-shells-cost-at-the-default-eps-is-unmeasured`, parked on ISOTAIL's `a-moved-lofts-top-rim-refuses-its-at-rest-certificate`.
