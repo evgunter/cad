@@ -5879,7 +5879,7 @@ fn halves<T: Real>(
     };
     if ranges
         .iter()
-        .any(|&(u, v)| below_floor(root, u, v, i64::from(floor)))
+        .any(|&(_, _)| below_floor(root, cell.u, cell.v, i64::from(floor)))
     {
         return Err(Uncut::Floor);
     }
