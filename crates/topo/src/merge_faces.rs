@@ -991,9 +991,9 @@ mod continuation {
     /// **Two faces either side of an edge that continue** (the merge
     /// test, [`crate::Body::faces_continue`]): they wear one surface
     /// record with one `sense`, or the face-pair door decided their
-    /// carriers one facing the same way over a ball enclosing both
-    /// ([`SameCarrier`], aligned). A proposal only: the run it joins
-    /// acts on its own class reading ([`crate::Body::one_record_of_run`]).
+    /// carriers one facing the same way over both faces ([`SameCarrier`],
+    /// aligned). A proposal only: the run it joins acts on its own class
+    /// reading ([`crate::Body::class_token`]).
     #[derive(Clone, Debug)]
     pub(crate) struct Continuation<T: geom_brep::ScalarLanes>(Grounds<T>);
 
