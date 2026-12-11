@@ -114,6 +114,9 @@ pub(super) fn pair_held<T: Decide>(
             let (Some(s0), Some(t0)) = (mid(s), mid(t)) else {
                 break;
             };
+            // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — pair_held: a
+            //   Gauss-Newton iterate re-centred at an enclosure scalar; Decide, so a Dual<Interval>
+            //   takes a zero tangent
             (s, t) = (T::from_computed(s0 + ms), T::from_computed(t0 + mt));
         } else {
             (s, t) = (s + ds, t + dt);
