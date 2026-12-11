@@ -1619,6 +1619,7 @@ The order in `plan.md` is unchanged past the closed rows.
   - `derived-frame-spin-documents-stopped-certifying-under-guided` (`sym/spin-bisect`): bisected to PR 2468 (`orthonormal_basis` respelled). The old certification was sound. INTENT stage 3 later deleted the datum kinds the documents used, so nothing reproduces on main. Gating row: `m10_the_spun_boss_certifies_on_the_symbolic_lane` (0.12 s).
   - `the-filleted-brackets-registry-count-drifts-one-decision-either-side-of-its-pin` (`sym/bracket-pin`): the three moves are PR 7880 (50→49), PR 7923 (49→51) and PR 7262 (51→58), and none is a registrant that stopped discharging. The pin is re-cut at 58 and the `pinned_red` wrapper is out. Ride-along: the `drifted` and fixed-box failure texts name the posed-reading row.
   - **Review tier, changed at adjudication:** spin went from single Fable FULL, and bracket from single Opus STYLE, to the **orchestrator's read**. Neither changes kernel code: each is a test row and an item update, or a pin re-cut and message text. The arm straddle was on the orchestrator's read from its report, for the same reason.
+- 2026-12-10 — **`sym/valuation` to review** (`a-sym-posed-reading-carries-a-value-its-node-does-not-compute`, head `5c6958be60`). Letter **H / STRUCTURAL**: the scalar that every symbolic proof and re-valuation rests on, rewritten across `sym`'s ops, the form walk, re-valuation and the corpus. Tier: **DUAL**, so a concurrent pair per `docs/SECOND-REVIEWER-PROTOCOL.md`. Logged before the draw.
 - 2026-12-10 — **Batch 1 merged** (PR 8895) over the inherited red: the eleven posed-reading rows, which are held by `[ev]` PR 8855. Ev, in chat: "you're always allowed to merge over inherited reds".
 - 2026-12-10 — **Batch 2 (`sym/batch-2`).**
   - `the-chain-demo-detects-no-self-intersection` (`sym/chain-clearance`) closes. The chain demo now reports its links' interference through the `⊔` census (`chain::census`, `JointCensus`), as DESIGN `[operations.operators]` ratifies. A clearance assertion cannot say this: butted and overlapping bars are both at distance 0 (E3 with fork 267).
@@ -1631,3 +1632,16 @@ The order in `plan.md` is unchanged past the closed rows.
     - with that wall lifted the rows are theorems, but row 0 took 9 351 s.
 
     The branch carries `deferred::explain_frozen`, a probe-only instrument taken on the orchestrator's read, and files `a-zero-numerator-keeps-its-denominator-and-freezes-its-square` (P3). The row stays open with `design: true`. Three designers are weighing it (draw on `analysis/design-fork/mitre-unit-norm`). The lane also found `coincide/replay.rs`'s "172 s at 1024 terms" stale (33 ms measured), which is evidence for `the-blend-joints-prove-only-past-the-door-s-budget`.
+- 2026-12-10 — **`[ev]` PR 8855 merged:** Ev approved EX2 ("the unification of the evaluation is more than good enough"). Ev's doubt about the id-into-DAG representation is filed as a ruling (`should-a-sym-carry-an-id-into-a-session-dag`). The small splits went to the second designer's defaults: `meet_readings` and `free_identity` are named exceptions, and the parameter-bound-twice check is a separate row. Filed: `free-identity-is-two-expressions-in-one-scalar` (P3, design) and `a-parameter-symbol-can-be-bound-at-two-values-in-one-run` (P3, E).
+- 2026-12-10 — **Dispatched `sym/valuation`** (EX2's implementation, on `a-sym-posed-reading-carries-a-value-its-node-does-not-compute`). Tier: **DUAL review**: the tier's core representation, broad and hard to change later. Reviewers per `docs/SECOND-REVIEWER-PROTOCOL.md` at review time.
+- 2026-12-10 — **Mitre design fork, three designers** (draw on `analysis/design-fork/mitre-unit-norm`: bytes 74 and 210, so A = Fable 5.2, B = Opus 5.5, C = Opus 5.5).
+  - **First round:** all three agreed on the direction. The cause is unreduced quotients, not the 512 wall.
+  - **Measurement:** an offline replay of the real DAG (`sym/mitre-measure`) proved all 8 rows in lowest terms at 354 terms, against 3.5 M today.
+  - **Second round:** the designers converged.
+  - **`[ev]` PR 8917:** E12's sentence. Ev approved it ("yes, of course! good catch") and it is merged.
+- 2026-12-10 — **Dispatched `sym/lowterms`** (the mitre row: lowest-terms form, roots in the product, the budget split). Tier: **DUAL review** (E12's core algebra). It runs concurrently with `sym/valuation`, briefed to stay in the form code and merge that branch early.
+- 2026-12-10 — **`sym/valuation` ready to merge.** Dual review, a concurrent pair. The letter, tier, draw and blind coding are recorded under `analysis/second-reviewer/sym-valuation`, and the row is in the PR.
+  - Both reviews returned APPROVE-WITH-FIXES with no MAJOR.
+  - The fix pass took every MINOR of both, and its gates were each shown red under the reviewers' mutants.
+  - The revalue corpus and the fixed box are green at all three ε.
+  - The item closes.

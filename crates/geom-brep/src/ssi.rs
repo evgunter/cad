@@ -139,8 +139,8 @@ pub use boundary::{
     BoundaryChart, BoundaryPoint, ChartCorner, ChartEnd, ChartSide, SsiBoundaryContact,
 };
 pub use certify::{
-    OneArcRefusal, SSI_CERT_SPANS, SSI_HULL_CUTS, SSI_HULL_WORK, SSI_TUBE_RADIUS, SsiCertificate,
-    SsiLimb, SsiTube,
+    CoverStop, NarrowRung, OneArcRefusal, SSI_CERT_SPANS, SSI_HULL_CUTS, SSI_HULL_WORK,
+    SSI_TUBE_RADIUS, SsiCertificate, SsiLimb, SsiTube,
 };
 pub use exhaust::{
     ExhaustLane, Exhaustiveness, ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal,
@@ -549,20 +549,24 @@ pub enum SsiError {
         /// rest built no chain.
         refused: u32,
     },
-    /// Limb 3's lower bound on the crossing angle is not clear of the
-    /// zero band over the tube chain at any rung (its enclosure straddles
-    /// zero, or the bound lies inside the band). Either two branches pass
-    /// within the band of each other, a genuine sliver (F6), or the
-    /// enclosure's remaining slack does not resolve the pair; both
-    /// escalate, typed, never retried.
+    /// Limb 3 decided the crossing angle zero over the narrowest rung's
+    /// chain: its transversality enclosure lies wholly inside the zero
+    /// band, both ends decided zero. The two branches pass within the
+    /// band of each other, a sliver (F6) at this tolerance. An enclosure
+    /// that does not clear the band but reaches past it proves nothing,
+    /// and escalates instead ([`SsiError::CertificateEscalated`] on
+    /// [`SsiLimb::Tube`], [`SsiError::tube_enclosure_undecided`]).
     TubeStraddles {
-        /// The verdict on the certified transversality clearance: a
-        /// dimensionless sine-like lower bound levered by the feature
-        /// extent, so a length in metres (zero when the enclosure
-        /// straddles).
+        /// The verdict on the chain's transversality: a dimensionless
+        /// sine-like bound levered by the feature extent, so a length in
+        /// metres — the enclosure's upper end.
         verdict: crate::recourse::Refused,
         /// Boxes in the chain.
         boxes: u32,
+        /// On the ℝ³ arm, why the narrowest rung's cover stopped halving
+        /// short of a graph ([`certify::CoverStop`]); `None` on the
+        /// chart arms, whose chains are not halved.
+        stop: Option<certify::CoverStop>,
     },
     /// Limb 3, at every door (either arm): at every rung whose boxes made
     /// the locus a graph, the chain was not proved to hold one arc
@@ -1053,12 +1057,17 @@ impl core::fmt::Display for SsiError {
                  no chain), so limb 3 has nothing to decide — a structural refusal, with \
                  no margin behind it"
             ),
-            Self::TubeStraddles { verdict, boxes } => write!(
+            Self::TubeStraddles {
+                verdict,
+                boxes,
+                stop,
+            } => write!(
                 f,
-                "ssi: over its {boxes}-box chain {} is not clear of the zero band (bound {:e} \
-                 m), so a second branch may lie inside the tube",
+                "ssi: over its {boxes}-box chain {} lies inside the zero band (bound {:e} m), \
+                 so a second branch may lie inside the tube{}",
                 crate::certify::TUBE_CROSSING_BOUND,
-                verdict.margin()
+                verdict.margin(),
+                certify::HalvedUntil(*stop)
             ),
             Self::TubeNotOneArc { rungs, cause } => write!(
                 f,
@@ -1330,6 +1339,21 @@ impl core::fmt::Display for SsiError {
 impl std::error::Error for SsiError {}
 
 impl SsiError {
+    /// **Whether limb 3 escalated on a transversality enclosure it could
+    /// not decide** ([`certify::tube_enclosure_undecided`]): the tube's
+    /// failure to read the crossing, as against a decided sliver
+    /// ([`SsiError::TubeStraddles`]) or an in-band clearance.
+    #[must_use]
+    pub fn tube_enclosure_undecided(&self) -> bool {
+        matches!(
+            self,
+            Self::CertificateEscalated {
+                limb: SsiLimb::Tube,
+                cause,
+            } if certify::tube_enclosure_undecided(cause)
+        )
+    }
+
     /// **The tangency this refusal reports**, by the decision that
     /// refused it: the march's transversality, a graze of a side, or a
     /// side held tangent, each toward the C7 regime. The predicate is the
@@ -2130,7 +2154,7 @@ impl SsiDomain {
     }
 
     /// The slab as a enclosure box.
-    fn slab(&self) -> Box3 {
+    pub(crate) fn slab(&self) -> Box3 {
         Box3::around(self.center, self.half_extent)
     }
 
@@ -2489,14 +2513,16 @@ impl FittedR3 {
 /// The ℝ³ box chain of a certified branch — the tubes the accounting
 /// pass consumes. A branch with no spatial tube banks nothing, which
 /// only makes the accounting harder.
-fn branch_tubes(branch: &SsiBranch) -> Vec<Box3> {
-    let (Some(Ok(c)), SsiTube::Spatial { radius }) = (
+pub(crate) fn branch_tubes(branch: &SsiBranch, pair: (&Surface<f64>, &Surface<f64>)) -> Vec<Box3> {
+    let (Some(Ok(c)), SsiTube::Spatial { radius, .. }) = (
         branch.carrier.clamped_net(branch.params),
         branch.certificate.tube,
     ) else {
         return Vec::new();
     };
-    certify::tube_boxes(&c, radius)
+    certify::counted_chain(&c, pair, (radius, branch.certificate.tube_boxes))
+        .map(|chain| chain.into_iter().map(|(b, _, _)| b).collect())
+        .unwrap_or_default()
 }
 
 /// The chart windows of a certified chart-lane branch — the tubes
@@ -3976,7 +4002,7 @@ where
             Err(e) => return Err(e),
         };
         let branch = finish_r3(&sys, &trace, a, b, &domain, &ctx, band)?;
-        tubes.extend(branch_tubes(&branch));
+        tubes.extend(branch_tubes(&branch, (a, b)));
         branches.push(branch);
     }
     Ok((branches, tubes))
@@ -4002,8 +4028,7 @@ fn seam_tol(tol: MarchTol, band: Band) -> Result<f64, SsiError> {
 }
 
 /// Fit, certify and wrap an ℝ³ trace, refined where the certificate
-/// refuses it and where its samples hold its tube narrow
-/// ([`refine::refine_for_tube`]).
+/// refuses it ([`refine::refine_by_certificate`]).
 fn finish_r3(
     sys: &ImplicitPairR3<'_>,
     trace: &Trace<3, march::SlabEnd>,
@@ -4016,12 +4041,8 @@ fn finish_r3(
     use system::LocalSystem as _;
     let march_tol = seam_tol(ctx.tol, band)?;
     let closed = trace.end == march::SlabEnd::Closed;
-    let (carrier, cert) = refine::refine_for_tube(
-        sys,
-        trace.states.clone(),
-        ctx,
-        band,
-        |states, limbs| {
+    let (carrier, cert) =
+        refine::refine_by_certificate(sys, trace.states.clone(), ctx, band, |states, limbs| {
             let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
             let carrier = FittedR3::of(&points, closed)?;
             let cert = certify::certify_located(
@@ -4035,16 +4056,7 @@ fn finish_r3(
                 limbs,
             )?;
             Ok((carrier, cert))
-        },
-        |(carrier, cert)| {
-            let SsiTube::Spatial { radius } = cert.tube else {
-                return None;
-            };
-            let spans =
-                certify::coarse_tube_spans(carrier.net(), (a, b), radius, (domain.extent, band));
-            Some((radius, spans))
-        },
-    )?;
+        })?;
     let params = carrier.net().domain();
     let carrier = carrier.carrier();
     let witness = carrier.mid_point(params.0, params.1);
@@ -4632,6 +4644,7 @@ mod ending_tests {
             SsiError::TubeStraddles {
                 verdict: zero,
                 boxes: 4,
+                stop: None,
             },
             SsiError::CertificateEscalated {
                 limb: SsiLimb::Tube,
@@ -4768,6 +4781,7 @@ mod ending_tests {
                 band: band(),
             }),
             boxes: 12,
+            stop: None,
         };
         let shown = tube.to_string();
         let literal = shown.split_whitespace().count();
@@ -5539,6 +5553,7 @@ mod ending_tests {
                 SsiError::TubeStraddles {
                     verdict: zero,
                     boxes: 12,
+                    stop: None,
                 },
             ),
             (
@@ -5951,8 +5966,8 @@ mod budget_tests {
     /// **A sliver pair refuses on few tries.** The two branches of
     /// [`bend_pair`] 1e-4 m apart, straight and then bending by
     /// `−½(u − ½)²`: the wall's slope across them is 1e-4, so no tube
-    /// around either is proved clear of the other and the certificate
-    /// refuses, at ε 1e-6. Each march's step is the curvature's, kept by
+    /// around either is proved clear of the other: the tube's enclosure
+    /// straddles, and the certificate escalates, at ε 1e-6. Each march's step is the curvature's, kept by
     /// its residual and restarted at twice the last kept, so the refusal
     /// comes under a budget of 40 tries a branch, every halving counted
     /// (20 spend it).
@@ -5979,8 +5994,10 @@ mod budget_tests {
             "20 tries a branch spend the budget"
         );
         match run(40) {
-            Err(SsiError::TubeStraddles { .. }) => {}
-            other => panic!("under 40 tries a branch: expected the tube's refusal, got {other:?}"),
+            Err(e) if e.tube_enclosure_undecided() => {}
+            other => {
+                panic!("under 40 tries a branch: expected the tube's escalation, got {other:?}")
+            }
         }
     }
 }

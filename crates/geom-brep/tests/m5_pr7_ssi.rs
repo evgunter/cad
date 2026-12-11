@@ -189,7 +189,7 @@ fn threaded_cylinder() -> Surface<f64> {
 /// proves a spatial tube, and a chart tube there is a routing defect.
 fn spatial_radius(cert: &geom_brep::SsiCertificate<f64>) -> f64 {
     match cert.tube {
-        SsiTube::Spatial { radius } => radius,
+        SsiTube::Spatial { radius, .. } => radius,
         SsiTube::Chart { .. } | SsiTube::TwoChart { .. } => {
             panic!("the ℝ³ arm proved a chart tube: {cert:?}")
         }
@@ -886,6 +886,12 @@ fn the_uniqueness_tube_margin_dies_on_a_tangent_pair() {
         SsiError::TubeStraddles { .. } => {}
         SsiError::CertificateLimb { limb, .. } => {
             assert_eq!(limb, SsiLimb::Tube, "the tube limb is the one that dies");
+        }
+        ref e @ SsiError::CertificateEscalated { .. } => {
+            assert!(
+                e.tube_enclosure_undecided(),
+                "the tube's enclosure is the one that dies: {e:?}"
+            );
         }
         // A coarse fit of the equator may trip an earlier limb first;
         // that is still a refusal, but it is not the row's point, so
@@ -6227,15 +6233,16 @@ fn a_sliver_the_march_could_step_through_refuses_as_near_tangent() {
     }
 }
 
-/// **A pair bending late refuses as near tangent once, without
-/// refining toward the wall.** Two branches `a = v − ½ − ψ` and `a = g`,
+/// **A pair bending late refuses on the tube once, without refining
+/// toward the wall.** Two branches `a = v − ½ − ψ` and `a = g`,
 /// `g = 1e-2`, straight to the knot at ¾ and bending by `β(u − ¾)²`
 /// after, `β = −3, 1`, at ε 1e-6: the march on the straight part can keep
 /// a step landing on the other branch, and its carrier, across the two,
 /// fails limbs 1 and 2 at a margin halving does not lower. Refinement
-/// asks limb 3 once where the refused residual stops falling, and the tube
-/// refuses with the clearer angle's lever, as main refused both pairs,
-/// where refining on would add three samples a round to the step wall.
+/// asks limb 3 once where the refused residual stops falling, and the
+/// tube escalates — its enclosure across both branches holds zero, which
+/// proves no sliver and no transversality — where refining on would add
+/// three samples a round to the step wall.
 /// Run at its own band.
 #[test]
 fn a_pair_bending_late_refuses_on_limb_3_without_refining_to_the_wall() {
@@ -6245,8 +6252,12 @@ fn a_pair_bending_late_refuses_on_limb_3_without_refining_to_the_wall() {
         let at = format!("β = {beta}");
         let r = ssi::plane_nurbs_ssi(&plane, &bend_pair(0.5, beta, 0.75, 1e-2), dom, b);
         assert!(
-            matches!(r, Err(SsiError::TubeStraddles { .. })) && near_tangent(&r),
-            "{at}: limb 3's refusal, the clearer angle, got {r:?}"
+            r.as_ref().is_err_and(SsiError::tube_enclosure_undecided) && near_tangent(&r),
+            "{at}: limb 3's escalation on its enclosure, the clearer angle, got {r:?}: {}",
+            r.as_ref()
+                .err()
+                .map(|e| e.ending(geom_brep::recourse::Reading::Build))
+                .unwrap_or_default()
         );
     }
 }
@@ -6255,7 +6266,8 @@ fn a_pair_bending_late_refuses_on_limb_3_without_refining_to_the_wall() {
 /// refusal**, and returns its last refused triple. The late-bend pair of
 /// [`bend_pair`] 1e-3 apart, `β = −3`, traced through `(0.1, 0.5)` at a
 /// march tolerance and band of 1e-9: the triple holds 173 control
-/// points, limbs 1 and 2 pass it, and limb 3's tube straddles the band.
+/// points, limbs 1 and 2 pass it, and limb 3's tube enclosure straddles
+/// zero, which escalates.
 #[test]
 fn the_uncertified_door_refines_until_limbs_1_and_2_pass() {
     let (plane, dom) = graph_cut();
@@ -6277,7 +6289,9 @@ fn the_uncertified_door_refines_until_limbs_1_and_2_pass() {
         band_at(1e-9),
     );
     assert!(
-        matches!(again, Err(SsiError::TubeStraddles { .. })),
+        again
+            .as_ref()
+            .is_err_and(SsiError::tube_enclosure_undecided),
         "limbs 1 and 2 pass the returned triple and limb 3's tube straddles: {again:?}"
     );
 }

@@ -66,7 +66,8 @@
 //! all four — it is NOT "only what the value channel divided by", and
 //! saying that is the mistake this paragraph replaces.
 //!
-//! **(i) The numerators of the `Inv` nodes above the form.**
+//! **(i) The numerators of the reciprocals above the form** (each
+//! quotient's denominator).
 //! `Form::recip` swaps the two halves and `Form::mul`/`Form::add`
 //! multiply them, so every factor that enters this way denotes a real
 //! the value channel actually DIVIDED by. A point of the box where one
