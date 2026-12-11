@@ -27,3 +27,5 @@ The fix as the standing rule has it
 (`docs/prompts/implementer-discipline.md`, "A fast-set test costs under
 0.25 s"): the row goes in the `ci` profile's slow set, or is made
 cheaper. Not done here: the PR that met it is a text PR.
+
+`oneround/dead-doors` (PR 8987) met it on its own gate and moves the row into the `ci` profile's slow set, as above.
