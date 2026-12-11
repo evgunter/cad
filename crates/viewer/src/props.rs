@@ -158,7 +158,8 @@ pub use pncad::quantity::Rounding;
 /// at one figure ([`UnitDef::decimal`]). [`Rounding::Up`]
 /// holds exactly: the figure is the least whose length, read back in
 /// metres, is at least `metres`, so a measure already round to within
-/// float noise stays as it is and none comes out below.
+/// float noise stays as it is and none comes out below; [`Rounding::Down`]
+/// is its mirror, the greatest at most `metres`.
 ///
 /// # Errors
 ///
@@ -183,7 +184,17 @@ pub fn one_figure_length(
                 row.decimal(metres, 1, Rounding::Up)
             }
         }
-        Rounding::Nearest | Rounding::Down => row.decimal(metres, 1, rounding),
+        // The greatest figure whose length is at most `metres`: the one
+        // above the exact number where that already reads back so.
+        Rounding::Down => {
+            let above = row.decimal(metres, 1, Rounding::Up);
+            if row.canonical(&above) <= metres {
+                above
+            } else {
+                row.decimal(metres, 1, Rounding::Down)
+            }
+        }
+        Rounding::Nearest => row.decimal(metres, 1, rounding),
     };
     Formula::written_length(WrittenLength::canonical_in(row.canonical(&figure), unit))
 }

@@ -1495,4 +1495,9 @@ A new sitting holds the track for its P0 and P1 rows: the bracket's mixed-convex
     - The public doors take the key enum, with no second door.
     - The contact payload is `topo::Contact`.
     - A contact link's ends come from its END records (measured: the face–face form has no vertex on the line).
+- 2026-12-11 — **Merged PR 8989; `a-cups-fixture-boolean-is-unfinished-at-eps-1e-6` closes.**
+  - **Cause.** The stop was never ONEDOOR's planar term. The boss's 1e-5-tall cylinder wall sat exactly on the face-extent certificate's escalation edge (10ε at 1e-6), so any ulp-scale move decided it. PR 6505's anchor width tipped it red, and PR 7659 tipped it back green.
+  - **Fix.** The three cup depths are one `SHALLOW = 3e-5`, and the row stands down above ε 1.5e-6. The pin is off; it had become a latent red on main.
+  - **Verified** by slow-set `probe.yml` runs at 1e-6 and 1e-12.
+  - **Review tier: orchestrator's read.** The change is test fixture geometry with a measured cause, and the row asserts the same outcomes at every ε.
   (BAND orchestrator)

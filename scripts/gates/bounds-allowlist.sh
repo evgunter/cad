@@ -489,8 +489,8 @@ BOUNDS_ALLOWLIST=(
   # layer's touch reading (SPLICE 8039: the off-face reading's one walk
   # is carrier_touch's, `Walk`, and its `off_face` is the face reading's
   # window reader; the edge prune stays in carrier_touch, which names the
-  # splitting engine's distance floor at its base pin,
-  # `engine-leaves.counts`): `off_face` and `Walk`, the subdivision
+  # splitting engine's distance floor at its base count,
+  # `engine-leaves.sh`): `off_face` and `Walk`, the subdivision
   # driver (a piece's half-length bracket stops the bisection at the
   # tangency floor), and `edge_clear_of_ball`, which prunes a boundary
   # edge by its certified box against the touch's ball before deciding a

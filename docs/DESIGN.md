@@ -2803,7 +2803,8 @@ these. All are shipped in `editor-core` except where noted:
   nothing resolves a label). A node is spoken as its label and tag,
   `"base plate" (3fa9c1d2a0b1)`, or as its kind and tag when it has no
   label, `Extrude 3fa9c1d2a0b1`: the label and the tag already say
-  which node, so the kind is not repeated. A sentence carries each node
+  which node, so the kind is not repeated. How the viewer draws a
+  node is GUI-DESIGN G4's. A sentence carries each node
   it names as a mention (its id, kind and label, and the document its
   id is spelled in) rather than as text, so the viewer draws it as a
   link to the node when the document on screen is the mention's. A
