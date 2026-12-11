@@ -99,7 +99,8 @@
 //! **The second looseness runs the other way.** Under the injectivity
 //! question, a pair the cells' own supports leave open is read once
 //! more with each plane face's cell narrowed to the face's part of it
-//! ([`parted_on_faces`]): a cell holding a corner of its face holds the
+//! ([`parted_on_faces`], and in depth about a curved carrier's locus,
+//! `parted_about_loci`): a cell holding a corner of its face holds the
 //! carrier past the corner too, which may reach a face the face itself
 //! stands clear of. That part is the injectivity arms' presentation of
 //! the cell, cut to the face's side of a curve read alone across it
@@ -114,8 +115,8 @@
 //! toward `Embedded` by that much: two faces whose dropped points come
 //! within a few ε of each other may read parted. The pair is parted only
 //! where the hulls' gap is decided `Positive` at the band
-//! ([`CLEARANCE_SUPPORT_GAP`]), so the faces' true separation is that
-//! gap less those few ε. Nothing in this reading checks the
+//! ([`CLEARANCE_SUPPORT_GAP`], [`CLEARANCE_RADIAL_GAP`]), so the faces'
+//! true separation is that gap less those few ε. Nothing in this reading checks the
 //! concessions: they are the presentation's, granted there, and a
 //! touching pair's certificate leans on them the same way.
 //!
@@ -123,15 +124,17 @@
 //!
 //! Every decision goes through the one `k_stats` funnel at a named
 //! predicate with a [`Margin`] door. The distance test decides at
-//! three: [`CLEARANCE_MARGIN`] (`d − c`, metres minus metres) and
+//! five: [`CLEARANCE_MARGIN`] (`d − c`, metres minus metres) and
 //! [`SELF_INTERSECTION_GAP`] (`d`, the separation a cell pair that does
 //! not touch in M must classify strictly positive) on the cells' boxes,
-//! and, where the box margin is indeterminate, [`CLEARANCE_SUPPORT_GAP`]
-//! on the gap between the cells' supports along one direction, and at a
-//! face pair's root [`CLEARANCE_DEPTH_GAP`] on the gap between the two
-//! faces' depths about an axis, a centre or a core circle
-//! (`parted_in_depth`): two lower bounds of the separation, which only
-//! discharge. Under the injectivity question a TOUCHING pair is
+//! and, where the box margin is indeterminate, three on lower bounds of
+//! the separation, which only discharge: [`CLEARANCE_SUPPORT_GAP`] on
+//! the gap between the cells' supports along one direction, at a face
+//! pair's root [`CLEARANCE_DEPTH_GAP`] on the gap between the two faces'
+//! depths about an axis, a centre or a core circle (`parted_in_depth`),
+//! and [`CLEARANCE_RADIAL_GAP`] on the gap between two cells' depths
+//! about a curved carrier's axis, centre or core circle
+//! (`parted_about_loci`). Under the injectivity question a TOUCHING pair is
 //! decided instead by a local certificate ([`crate::injective`]), at
 //! that module's own sites. The
 //! cell and station verdicts the sweep asks for decide on
@@ -151,8 +154,8 @@
 //! budget, which the sweep refuses typed. The third is
 //! [`support_separation`]'s choice of direction and
 //! [`searched_separation`]'s search for a better one, which pick which
-//! true lower bound is decided and decide nothing themselves. Stated because a
-//! reviewer should meet them here rather than find them.
+//! true lower bound is decided and decide nothing themselves. Stated
+//! because a reviewer should meet them here rather than find them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
@@ -221,6 +224,15 @@ pub const CLEARANCE_SUPPORT_GAP: &str = "clearance_support_gap";
 /// bound. Its own name, so the faces' depth margins and the cells'
 /// support margins are two populations.
 pub const CLEARANCE_DEPTH_GAP: &str = "clearance_depth_gap";
+
+/// The funnel site name of the radial comparison — a lower bound on the
+/// separation between two domain cells, read off their depths about a
+/// cylinder's axis, a sphere's centre or a torus's core circle that one
+/// of the two carriers lies at a level about (`apart_about_loci`), minus
+/// the requested clearance (`0` for the strict question), in metres
+/// against the linear band. Read as [`CLEARANCE_SUPPORT_GAP`] is: only a
+/// [`Sign::Positive`], which discharges the pair under either bound.
+pub const CLEARANCE_RADIAL_GAP: &str = "clearance_radial_gap";
 
 /// **The walk's depth floor**: a cell at `2^-40` of its window's area is
 /// not split again ([`Budgets::max_cell_depth`], `at_floor`), and the
@@ -301,6 +313,7 @@ impl ClearanceBound {
     /// `separation ≥ c` at an exact `c`.
     #[must_use]
     pub fn at_least(c: f64) -> Self {
+        // from_f64: concrete — the exact c the bound states
         Self::AtLeast(Interval::from_f64(c))
     }
 
@@ -2732,7 +2745,9 @@ where
         // two windows whole, which is the one pair of a candidate no
         // split has made (`depth` counts the splits above a pair). The
         // injectivity question then reads a plane face's part of its cell
-        // ([`parted_on_faces`]).
+        // ([`parted_on_faces`]). Last, the two cells' depths about a
+        // curved carrier's locus ([`parted_about_loci`]), which part a
+        // pair whose cells sag past their gap along every direction.
         let root = pair.depth == 0;
         let support = |c: Interval| {
             (root && parted_in_depth(x, y, c, band, Interval::from_certified))
@@ -2742,13 +2757,18 @@ where
             && !source.margin.is_invalid()
             && (along.unwrap_or_else(|| support(lo))
                 || (self.injective
-                    && parted_on_faces(&mut self.locals, &task, (x, y), lo, band, floor)))
+                    && parted_on_faces(&mut self.locals, &task, (x, y), lo, band, floor))
+                || parted_about_loci(&mut self.locals, &task, (x, y), lo, band, self.injective))
         {
             r.below = Some(Reading::Clear);
         }
         if let (Some(Reading::Undecided(source)), Some(hi)) = (&r.above, bound.upper())
             && !source.margin.is_invalid()
-            && support(hi)
+            // `self.injective` is always false here: the injectivity
+            // question is the strict bound, which asks no upper one
+            // (`ClearanceBound::upper`), so no part is read above.
+            && (support(hi)
+                || parted_about_loci(&mut self.locals, &task, (x, y), hi, band, self.injective))
         {
             r.above = Some(Reading::Clear);
         }
@@ -2953,10 +2973,9 @@ fn coincidence<T: Real>(
     cb: Cell,
     sb: &[(f64, f64)],
 ) -> Option<((f64, f64), (f64, f64))> {
-    let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
     let jet = |s: &Surface<Interval>, (u, v): (f64, f64)| {
         let j = s.point_jet(u, v);
-        (j.point.map(mid), j.du.map(mid), j.dv.map(mid))
+        (j.point.map(mid_of), j.du.map(mid_of), j.dv.map(mid_of))
     };
     let point = |s: &Surface<Interval>, uv| jet(s, uv).0;
     // The closest pair so far: its distance and its two stations.
@@ -3061,14 +3080,12 @@ fn meeting_stations<T: Real>(
                 let end = e.ends.iter().position(|&k| k == v)?;
                 let image = e.uses.first()?.image?;
                 let p = image.get(end)?;
-                let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
-                Some(vec![(mid(p.x), mid(p.y))])
+                Some(vec![(mid_of(p.x), mid_of(p.y))])
             })
             .or_else(|| {
                 let p = *w.boundary.vertices.get(&v)?;
                 let uv = w.surface.chart_point(p, band).ok()?.uv;
-                let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
-                Some(vec![(mid(uv.x), mid(uv.y))])
+                Some(vec![(mid_of(uv.x), mid_of(uv.y))])
             })
             .unwrap_or_default()
     };
@@ -3771,6 +3788,15 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
 /// carrier's, so no admitted face is known to reach the first arm.
 fn poisoned(sep: Interval) -> bool {
     !(sep.is_certified() && sep.lo().is_finite() && sep.hi().is_finite())
+}
+
+/// **An enclosure's midpoint**, read off its two ends: the walk's one
+/// spelling of a selection. Every reader of it chooses (a seed's
+/// stations, a chart line's heading, a direction to read a support or
+/// an offset along) and certifies nothing by it: what is decided is
+/// read along the choice, true along any.
+fn mid_of(i: Interval) -> f64 {
+    geom::mid_param(i.lo(), i.hi())
 }
 
 // ------------------------------------------------- carrier windows
@@ -5366,7 +5392,13 @@ fn separated_by_support<T: Real>(
     search: bool,
 ) -> bool {
     let (ha, hb) = (Hull::of(&x.surface, pair.a), Hull::of(&y.surface, pair.b));
-    apart_by_support((x, pair.a, &ha), (y, pair.b, &hb), c, band, search)
+    apart_by_support(
+        (&x.surface, pair.a, &ha),
+        (&y.surface, pair.b, &hb),
+        c,
+        band,
+        search,
+    )
 }
 
 /// [`separated_by_support`] over the hulls `ha` and `hb` of what is
@@ -5375,9 +5407,9 @@ fn separated_by_support<T: Real>(
 /// decide is searched for along a better direction
 /// ([`searched_separation`]); above the floor the pair is split instead,
 /// which is the cheaper of the two there.
-fn apart_by_support<T: Real>(
-    (x, a, ha): (&Window<'_, T>, Cell, &Hull),
-    (y, b, hb): (&Window<'_, T>, Cell, &Hull),
+fn apart_by_support(
+    (x, a, ha): (&Surface<Interval>, Cell, &Hull),
+    (y, b, hb): (&Surface<Interval>, Cell, &Hull),
     c: Interval,
     band: Band,
     search: bool,
@@ -5388,7 +5420,7 @@ fn apart_by_support<T: Real>(
             Ok(Sign::Positive)
         )
     };
-    support_separation((&x.surface, a, ha), (&y.surface, b, hb)).is_some_and(|five| {
+    support_separation((x, a, ha), (y, b, hb)).is_some_and(|five| {
         apart(five.1) || (search && apart(searched_separation(ha, hb, five, apart)))
     })
 }
@@ -5417,24 +5449,69 @@ fn parted_on_faces<T: Real>(
     band: Band,
     search: bool,
 ) -> bool {
+    match cell_hulls(locals, task, (x, y), band, true) {
+        Hulls::Vacant => true,
+        Hulls::Read { parts: false, .. } => false,
+        Hulls::Read { a, b, parts: true } => {
+            let pair = task.pair;
+            apart_by_support(
+                (&x.surface, pair.a, &a),
+                (&y.surface, pair.b, &b),
+                c,
+                band,
+                search,
+            )
+        }
+    }
+}
+
+/// **What the walk reads of a pair's two cells past the box margin**
+/// ([`cell_hulls`]).
+enum Hulls {
+    /// A side's face has no point in its cell, so the pair holds no
+    /// point of either face against the other and is parted at any bound.
+    Vacant,
+    /// Each side's hull, and whether either is a plane face's part.
+    Read { a: Hull, b: Hull, parts: bool },
+}
+
+/// **The two cells' hulls**: each plane face's cell read as the face's
+/// part of it ([`injective::plane_part_corners`]) where `parts` asks,
+/// every other side whole ([`Hull::of`]). A part is read in its body's
+/// frame, the frame its boundary is lifted in, so only the injectivity
+/// question asks for it, whose two sides are one body. The one home of
+/// that rule for [`parted_on_faces`] and [`parted_about_loci`], so the
+/// two read a vacant part alike.
+fn cell_hulls<T: Real>(
+    locals: &mut LocalMemo,
+    task: &Task,
+    (x, y): (&Window<'_, T>, &Window<'_, T>),
+    band: Band,
+    parts: bool,
+) -> Hulls {
     let pair = task.pair;
-    let pa = locals.part(false, task.i, x, pair.a, band);
+    let pa = parts
+        .then(|| locals.part(false, task.i, x, pair.a, band))
+        .flatten();
     if pa.as_ref().is_some_and(|p| p.is_empty()) {
-        return true;
+        return Hulls::Vacant;
     }
-    let pb = locals.part(true, task.j, y, pair.b, band);
+    let pb = parts
+        .then(|| locals.part(true, task.j, y, pair.b, band))
+        .flatten();
     if pb.as_ref().is_some_and(|p| p.is_empty()) {
-        return true;
+        return Hulls::Vacant;
     }
-    if pa.is_none() && pb.is_none() {
-        return false;
-    }
+    let read = pa.is_some() || pb.is_some();
     let hull = |p: Option<Rc<injective::PlanePart>>, w: &Window<'_, T>, cell: Cell| {
         p.and_then(Hull::part)
             .unwrap_or_else(|| Hull::of(&w.surface, cell))
     };
-    let (ha, hb) = (hull(pa, x, pair.a), hull(pb, y, pair.b));
-    apart_by_support((x, pair.a, &ha), (y, pair.b, &hb), c, band, search)
+    Hulls::Read {
+        a: hull(pa, x, pair.a),
+        b: hull(pb, y, pair.b),
+        parts: read,
+    }
 }
 
 /// **A plane face's part's support along a direction**, `at` its
@@ -5524,6 +5601,105 @@ fn depth_read<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Option<depth_gap::Read<T>> {
     depth_gap::face_read_within(w.body, w.face, band, w.allowance)
+}
+
+/// **Whether two cells are apart by more than `c` in depth about a
+/// curved carrier's locus**: [`apart_about_loci`] over the two cells'
+/// hulls ([`cell_hulls`]), each plane face's cell read as the face's
+/// part of it where `parts` asks (the injectivity question, as
+/// [`parted_on_faces`] reads it), and parted where a side's face has no
+/// point in its cell. `false` at once where neither carrier lies at a
+/// level about a locus ([`Surface::lies_at_a_level`]), so a pair of
+/// planes, cones or splines reads nothing here.
+fn parted_about_loci<T: Real>(
+    locals: &mut LocalMemo,
+    task: &Task,
+    (x, y): (&Window<'_, T>, &Window<'_, T>),
+    c: Interval,
+    band: Band,
+    parts: bool,
+) -> bool {
+    if !x.surface.lies_at_a_level() && !y.surface.lies_at_a_level() {
+        return false;
+    }
+    match cell_hulls(locals, task, (x, y), band, parts) {
+        Hulls::Vacant => true,
+        Hulls::Read { a, b, .. } => apart_about_loci((&x.surface, &a), (&y.surface, &b), c, band),
+    }
+}
+
+/// **What a cell's hull holds, as the locus reading takes it**: the
+/// points whose convex hull holds it, or a chart's cover.
+enum Held<'h> {
+    /// A net's points, a part's corners (each point of a part lies in the
+    /// hull of some piece's quadrilateral's corners, so in the hull of
+    /// all of them) or a box's one enclosed point.
+    Points(Vec<Point3<Interval>>),
+    /// An analytic carrier's cover over the cell.
+    Cover(&'h Cover<Interval>),
+}
+
+impl Held<'_> {
+    fn of(hull: &Hull) -> Held<'_> {
+        match *hull {
+            Hull::Net(ref points) => Held::Points(points.clone()),
+            Hull::Part(ref pieces) => {
+                Held::Points(pieces.iter().flatten().flatten().copied().collect())
+            }
+            Hull::Box(enc) => Held::Points(vec![enc]),
+            Hull::Chart(ref cover) => Held::Cover(cover),
+        }
+    }
+}
+
+/// **A cell's hull as a cover, read about a locus**: a point set's
+/// convex hull ([`Cover::net`]) or a chart's cover ([`Held`]), met with
+/// the cell's carrier at its level where it has one
+/// ([`Surface::level_over`]): each point of a face in the cell is a
+/// point of its carrier, a capped cell's cap among them. `None` where
+/// the points are none or a point holds a coordinate that is not a
+/// finite number.
+fn locus_cover(surface: &Surface<Interval>, hull: &Hull) -> Option<Cover<Interval>> {
+    let base = match Held::of(hull) {
+        Held::Points(points) => Cover::net(points)?,
+        Held::Cover(cover) => cover.clone(),
+    };
+    Some(match surface.level_over(&base) {
+        Some(level) => base.meet(level),
+        None => base,
+    })
+}
+
+/// **A lower bound on the distance between two cells, read in depth
+/// about a locus**: for a site either cell's cover is measured about
+/// ([`Cover::about`]: a cylinder's axis line, a sphere's centre, a
+/// torus's core circle), one cell's least depth less the other's
+/// greatest, `Positive` at [`CLEARANCE_RADIAL_GAP`] less `c`. Distance
+/// from a line, a point or a circle is 1-Lipschitz, so every point of
+/// one cell and every point of the other stand at least that far apart.
+/// A cell on its carrier lies at the carrier's level about its locus
+/// (its radius, or its minor radius about the core), wherever round it
+/// runs, so the reading carries none of the sag a support along a
+/// direction does. Each range is an enclosure at `Interval`
+/// ([`Cover::range_about`]), and the gap is its interval difference: a range
+/// that does not certify decides nothing. Only that sign is read: the
+/// gap bounds the separation from below and from nowhere above.
+fn apart_about_loci(
+    (sa, ha): (&Surface<Interval>, &Hull),
+    (sb, hb): (&Surface<Interval>, &Hull),
+    c: Interval,
+    band: Band,
+) -> bool {
+    let (Some(ca), Some(cb)) = (locus_cover(sa, ha), locus_cover(sb, hb)) else {
+        return false;
+    };
+    ca.about().into_iter().chain(cb.about()).any(|site| {
+        let (near_a, far_a) = ca.range_about(&site);
+        let (near_b, far_b) = cb.range_about(&site);
+        [near_b - far_a, near_a - far_b]
+            .into_iter()
+            .any(|gap| definitely_positive(CLEARANCE_RADIAL_GAP, gap - c, band))
+    })
 }
 
 /// **What a cell's support along a direction is read off**: the
@@ -5633,21 +5809,20 @@ fn support_separation(
     (x, a, ha): (&Surface<Interval>, Cell, &Hull),
     (y, b, hb): (&Surface<Interval>, Cell, &Hull),
 ) -> Option<(Vec3<f64>, Interval)> {
-    let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
     let normal = |s: &Surface<Interval>, c: Cell| {
         let (u, v) = centre(c.u, c.v);
         let n = s.point_normal(u, v);
-        Vec3::new(mid(n.x), mid(n.y), mid(n.z))
+        Vec3::new(mid_of(n.x), mid_of(n.y), mid_of(n.z))
     };
     let centres = Vec3::new(
-        mid(b.enc.x) - mid(a.enc.x),
-        mid(b.enc.y) - mid(a.enc.y),
-        mid(b.enc.z) - mid(a.enc.z),
+        mid_of(b.enc.x) - mid_of(a.enc.x),
+        mid_of(b.enc.y) - mid_of(a.enc.y),
+        mid_of(b.enc.z) - mid_of(a.enc.z),
     );
     let axis = |s: &Surface<Interval>| {
         s.axis_line().map(|l| {
             let d = l.dir.get();
-            Vec3::new(mid(d.x), mid(d.y), mid(d.z))
+            Vec3::new(mid_of(d.x), mid_of(d.y), mid_of(d.z))
         })
     };
     [normal(x, a), normal(y, b), centres]
@@ -5664,12 +5839,14 @@ fn support_separation(
 /// finite, or either support is poisoned.
 fn support_gap(ha: &Hull, hb: &Hull, n: Vec3<f64>) -> Option<Interval> {
     n.checked_nonzero_length().ok()?;
+    // from_f64: concrete — the support direction's f64 components, exactly
     let n = n.map(Interval::from_f64);
     let (sa, sb) = (ha.support(n), hb.support(n));
     if poisoned(sa) || poisoned(sb) {
         return None;
     }
     let gap = |lo: Interval, hi: Interval| {
+        // from_f64: concrete — a support's outer ends, exact f64 endpoints
         (Interval::from_f64(lo.lo()) - Interval::from_f64(hi.hi())) / n.norm()
     };
     let (ab, ba) = (gap(sb, sa), gap(sa, sb));
@@ -5841,7 +6018,7 @@ const TURN_FLOOR: f64 = 0.9 * core::f64::consts::FRAC_PI_2;
 /// at its midpoints; `None` where it does not normalise (a collapsed
 /// side).
 fn direction(d: Vec3<Interval>) -> Option<[f64; 3]> {
-    let [x, y, z] = [d.x, d.y, d.z].map(|c| geom::mid_param(c.lo(), c.hi()));
+    let [x, y, z] = [d.x, d.y, d.z].map(mid_of);
     let n = (x.powi(2) + y.powi(2) + z.powi(2)).sqrt();
     let unit = [x / n, y / n, z / n];
     unit.iter().all(|c| c.is_finite()).then_some(unit)
@@ -10958,6 +11135,343 @@ mod turn_rows {
             None,
             "neither turns: metres choose"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod radial_rows {
+    use std::rc::Rc;
+
+    use geom::{Frame, Surface};
+    use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
+
+    use super::{Cell, Hull, apart_about_loci, apart_by_support};
+
+    /// One cell of a carrier, or a hull read against one, at the lane
+    /// scalar the walk reads.
+    struct Read {
+        surface: Surface<Interval>,
+        cell: Cell,
+        hull: Hull,
+    }
+
+    fn lift(surface: Surface<f64>) -> Surface<Interval> {
+        surface.map_scalar(geom_core::lift::Embed)
+    }
+
+    fn read(surface: Surface<f64>, u: (f64, f64), v: (f64, f64)) -> Read {
+        let surface = lift(surface);
+        let cell = Cell::bare(&surface, u, v);
+        let hull = Hull::of(&surface, cell);
+        Read {
+            surface,
+            cell,
+            hull,
+        }
+    }
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn at(p: Point3<f64>) -> Point3<Interval> {
+        p.map(Interval::from_f64)
+    }
+
+    /// **A rigid pose a row's fixture is built in**: a turn, as the
+    /// images of the three axes, then a move to `origin`.
+    #[derive(Clone, Copy)]
+    struct Pose {
+        name: &'static str,
+        origin: Point3<f64>,
+        turn: [Vec3<f64>; 3],
+    }
+
+    impl Pose {
+        fn home() -> Self {
+            Self {
+                name: "at home",
+                origin: Point3::new(0.0, 0.0, 0.0),
+                turn: [x(), Vec3::new(0.0, 1.0, 0.0), z()],
+            }
+        }
+
+        /// Turned `0.9` rad about `(1, 2, 3)` and moved to `(3, −2, 5)`:
+        /// no axis of the fixture's along a coordinate axis.
+        fn turned() -> Self {
+            let k = Vec3::new(1.0, 2.0, 3.0).normalize();
+            let (sin, cos) = 0.9_f64.sin_cos();
+            let turn = |v: Vec3<f64>| v * cos + k.cross(v) * sin + k * (k.dot(v) * (1.0 - cos));
+            Self {
+                name: "turned and moved",
+                origin: Point3::new(3.0, -2.0, 5.0),
+                turn: [turn(x()), turn(Vec3::new(0.0, 1.0, 0.0)), turn(z())],
+            }
+        }
+
+        /// Moved to `(3, −2, 5)`, not turned: a box stays a box.
+        fn moved() -> Self {
+            Self {
+                name: "moved",
+                origin: Point3::new(3.0, -2.0, 5.0),
+                ..Self::home()
+            }
+        }
+
+        fn all() -> [Self; 2] {
+            [Self::home(), Self::turned()]
+        }
+
+        fn vec(&self, v: Vec3<f64>) -> Vec3<f64> {
+            self.turn[0] * v.x + self.turn[1] * v.y + self.turn[2] * v.z
+        }
+
+        fn point(&self, p: Point3<f64>) -> Point3<f64> {
+            self.origin + self.vec(Vec3::new(p.x, p.y, p.z))
+        }
+
+        fn frame(&self, origin: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>) -> Frame<f64> {
+            Frame::new(self.point(origin), self.vec(axis), self.vec(u_ref))
+        }
+    }
+
+    /// Whether the walk's support arm parts the two cells at a bound of
+    /// zero, the depth floor's search included: production's reading
+    /// ([`apart_by_support`]), so the rows' premise that no support
+    /// parts them is read against the arm itself.
+    fn supports_part(a: &Read, b: &Read) -> bool {
+        apart_by_support(
+            (&a.surface, a.cell, &a.hull),
+            (&b.surface, b.cell, &b.hull),
+            Interval::from_f64(0.0),
+            band(),
+            true,
+        )
+    }
+
+    fn apart(a: &Read, b: &Read, c: f64) -> bool {
+        apart_about_loci(
+            (&a.surface, &a.hull),
+            (&b.surface, &b.hull),
+            Interval::from_f64(c),
+            band(),
+        )
+    }
+
+    /// The pair `make(gap)` builds, a curved carrier's cell and a hull
+    /// `gap` deeper about its locus, read at two gaps: two escalation
+    /// widths, which the depths part, though never by the closed-form
+    /// gap itself; and half of one, truly inside the band, which the
+    /// depths must not part.
+    fn depth_rows(what: &str, make: impl Fn(f64) -> (Read, Read)) {
+        let wide = 2.0 * band().escalate();
+        let (a, b) = make(wide);
+        assert!(
+            apart(&a, &b, 0.0),
+            "{what}: the depths about the locus part the pair {wide:e} apart"
+        );
+        assert!(
+            !apart(&a, &b, wide),
+            "{what}: the depths bound the separation by no more than the closed-form gap {wide:e}"
+        );
+        let within = 0.5 * band().escalate();
+        let (a, b) = make(within);
+        assert!(
+            !apart(&a, &b, 0.0),
+            "{what}: a pair {within:e} apart, inside the band, is not parted"
+        );
+    }
+
+    /// [`depth_rows`] over two carriers' cells, each pose, where the
+    /// cells are coarse enough that the walk's support arm does not part
+    /// them at the wider gap.
+    fn rows(what: &str, make: impl Fn(Pose, f64) -> (Read, Read)) {
+        for pose in Pose::all() {
+            let what = format!("{what}, {}", pose.name);
+            let (a, b) = make(pose, 2.0 * band().escalate());
+            assert!(
+                !supports_part(&a, &b),
+                "{what}: the coarse cells sag past the gap, so no support parts them"
+            );
+            depth_rows(&what, |gap| make(pose, gap));
+        }
+    }
+
+    fn z() -> Vec3<f64> {
+        Vec3::new(0.0, 0.0, 1.0)
+    }
+
+    fn x() -> Vec3<f64> {
+        Vec3::new(1.0, 0.0, 0.0)
+    }
+
+    /// The unit cylinder's cell about the `z` axis of `pose`, a tenth of
+    /// a radian round about azimuth `phi`, `0.5` long.
+    fn wall(pose: Pose, phi: f64) -> Read {
+        read(
+            Surface::Cylinder {
+                frame: pose.frame(Point3::new(0.0, 0.0, 0.0), z(), x()),
+                radius: geom::Radius::fixture(1.0, Tol::witness()),
+            },
+            (phi - 0.05, phi + 0.05),
+            (0.0, 0.5),
+        )
+    }
+
+    /// A hull read against a curved cell, on a plane that lies at no
+    /// level, so its own cover is read as it is.
+    fn against(pose: Pose, hull: Hull) -> Read {
+        let surface = lift(Surface::Plane {
+            frame: pose.frame(Point3::new(0.0, 0.0, 0.0), z(), x()),
+        });
+        let cell = Cell::bare(&surface, (0.0, 1.0), (0.0, 1.0));
+        Read {
+            surface,
+            cell,
+            hull,
+        }
+    }
+
+    /// The quadrilateral of the plane through the axis at azimuth `phi`
+    /// running in from `depth` off it, `0.05` across and `0.5` long, as
+    /// its four corners in `pose`.
+    fn quad(pose: Pose, phi: f64, depth: f64) -> [Point3<Interval>; 4] {
+        let n = Vec3::new(phi.cos(), phi.sin(), 0.0);
+        let p = |r: f64, h: f64| at(pose.point(Point3::new(0.0, 0.0, 0.0) + n * r + z() * h));
+        [
+            p(depth, 0.0),
+            p(depth - 0.05, 0.0),
+            p(depth - 0.05, 0.5),
+            p(depth, 0.5),
+        ]
+    }
+
+    /// **A cylinder cell against a plane cell `gap` inside its wall.**
+    /// The unit cylinder's cell a tenth of a radian round, and a strip
+    /// of the plane through its axis at azimuth `0.7` running in from
+    /// `1 − gap`: its corners' greatest distance from the axis is
+    /// `1 − gap`, and the cell lies at `1`. At home and turned and moved
+    /// off the origin. Red if the radial reading is off, or reads a gap
+    /// past the true one.
+    #[test]
+    fn a_plane_strip_inside_a_cylinder_wall_is_parted_about_the_axis() {
+        let phi = 0.7_f64;
+        let n = Vec3::new(phi.cos(), phi.sin(), 0.0);
+        let tangent = Vec3::new(-phi.sin(), phi.cos(), 0.0);
+        rows("cylinder", |pose, gap| {
+            let strip = read(
+                Surface::Plane {
+                    frame: pose.frame(Point3::new(0.0, 0.0, 0.0) + n * (1.0 - gap), tangent, -n),
+                },
+                (0.0, 0.05),
+                (0.0, 0.5),
+            );
+            (wall(pose, phi), strip)
+        });
+    }
+
+    /// **A sphere cell against a cavity's cell `gap` inside it**: the
+    /// sphere of radius `1.3` about the origin, and the cavity of radius
+    /// `0.4` about `(0.9 − gap, 0, 0)`, each read over the cell a tenth
+    /// of a radian square about `+x`, at home and turned and moved. The
+    /// cavity's greatest distance from the outer centre is `1.3 − gap`.
+    #[test]
+    fn a_cavity_cell_inside_a_sphere_cell_is_parted_about_the_centre() {
+        rows("sphere", |pose, gap| {
+            let sphere = |centre: Point3<f64>, r: f64| {
+                read(
+                    Surface::Sphere {
+                        frame: pose.frame(centre, z(), x()),
+                        radius: geom::Radius::fixture(r, Tol::witness()),
+                    },
+                    (-0.05, 0.05),
+                    (-0.05, 0.05),
+                )
+            };
+            (
+                sphere(Point3::new(0.0, 0.0, 0.0), 1.3),
+                sphere(Point3::new(0.9 - gap, 0.0, 0.0), 0.4),
+            )
+        });
+    }
+
+    /// **Two coaxial tori's cells, their minor radii `gap` apart**: the
+    /// torus of radii `2` and `0.5`, and the one of minor radius
+    /// `0.5 − gap` about the same core, each over a tenth of a radian
+    /// square of their charts, at home and turned and moved. Each lies
+    /// at its minor radius from the core.
+    #[test]
+    fn coaxial_tori_cells_are_parted_about_their_core() {
+        rows("torus", |pose, gap| {
+            let torus = |minor: f64| {
+                read(
+                    Surface::Torus {
+                        frame: pose.frame(Point3::new(0.0, 0.0, 0.0), z(), x()),
+                        ring: geom::RingTorus::fixture(2.0, minor, Tol::witness()),
+                    },
+                    (0.0, 0.1),
+                    (-0.05, 0.05),
+                )
+            };
+            (torus(0.5), torus(0.5 - gap))
+        });
+    }
+
+    /// **A net's points `gap` inside a cylinder wall are read by their
+    /// hull** ([`Hull::Net`]): the quadrilateral through the axis at
+    /// azimuth `0.7` running in from `1 − gap`, its corners as a net, at
+    /// home and turned and moved.
+    #[test]
+    fn a_net_inside_a_cylinder_wall_is_parted_about_the_axis() {
+        for pose in Pose::all() {
+            depth_rows(&format!("net, {}", pose.name), |gap| {
+                let net = Hull::net(quad(pose, 0.7, 1.0 - gap).to_vec()).unwrap();
+                (wall(pose, 0.7), against(pose, net))
+            });
+        }
+    }
+
+    /// **A plane face's part of a cell is read whole** ([`Hull::Part`]):
+    /// two pieces, the first deep inside the wall (`0.8` off the axis at
+    /// most) and the second running in from `1 − gap` at another
+    /// azimuth, so the pair is only `gap` apart through the second, at
+    /// home and turned and moved. Red if a part is read by its first
+    /// piece alone: the pair inside the band then reads `0.2` apart.
+    #[test]
+    fn a_plane_parts_pieces_are_each_read_about_the_axis() {
+        for pose in Pose::all() {
+            depth_rows(&format!("part, {}", pose.name), |gap| {
+                let pieces = vec![vec![quad(pose, 0.5, 0.8)], vec![quad(pose, 0.7, 1.0 - gap)]];
+                let part = Hull::part(Rc::new(pieces)).unwrap();
+                (wall(pose, 0.7), against(pose, part))
+            });
+        }
+    }
+
+    /// **A box is read over its whole extent** ([`Hull::Box`]): the box
+    /// `x ∈ [0.5, 1 − gap]` on the `y = 0` plane, `z ∈ [0, 0.5]`, against
+    /// the unit wall's cell about azimuth `0`, at home and moved off the
+    /// origin (a box is not turned). Its farthest points from the axis
+    /// stand `1 − gap` off it. Red if the box is read at its midpoint,
+    /// which stands `0.75 − gap / 2` off: the pair inside the band then
+    /// reads a quarter apart.
+    #[test]
+    fn a_box_inside_a_cylinder_wall_is_read_over_its_extent() {
+        for pose in [Pose::home(), Pose::moved()] {
+            depth_rows(&format!("box, {}", pose.name), |gap| {
+                let (lo, hi) = (
+                    pose.point(Point3::new(0.5, 0.0, 0.0)),
+                    pose.point(Point3::new(1.0 - gap, 0.0, 0.5)),
+                );
+                let enc = Point3::new(
+                    Interval::from_bounds(lo.x, hi.x),
+                    Interval::from_bounds(lo.y, hi.y),
+                    Interval::from_bounds(lo.z, hi.z),
+                );
+                (wall(pose, 0.0), against(pose, Hull::Box(enc)))
+            });
+        }
     }
 }
 

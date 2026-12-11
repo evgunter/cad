@@ -151,6 +151,8 @@ pub fn spring<S: Scalar>(
     // minted at `S` from them.
     let (t0, _) = path.domain();
     let (p, d) = path.ders1(t0);
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
+    //   points a demo lifts into its scalar
     let place = SketchPlane::from_frame(frame_across(
         p.map(S::from_computed),
         d.map(S::from_computed),
@@ -306,6 +308,8 @@ fn standing_spring(tol: Tol) -> (pncad::topo::Body<f64>, f64) {
 /// A rod of radius `r` on the vertical axis through `(cx, cy)`, from
 /// `z.0` to `z.1`, finished as a boolean operand.
 fn rod<S: Scalar>(cx: f64, cy: f64, r: f64, z: (f64, f64), tol: Tol) -> AtRestBody<S> {
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     let circle = pncad::profile::circle(p2(cx, cy), S::from_f64(r), tol)
         .expect("the rod radius is positive")
         .into();
@@ -314,6 +318,8 @@ fn rod<S: Scalar>(cx: f64, cy: f64, r: f64, z: (f64, f64), tol: Tol) -> AtRestBo
     let body = extrude(
         &profile,
         Extrusion::Distance {
+            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+            //   demo's program wrote or computed at f64, entered at the scene's scalar
             depth: S::from_f64(z.1 - z.0),
             side: ExtrudeSide::Along,
         },
