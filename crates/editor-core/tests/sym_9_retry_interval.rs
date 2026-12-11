@@ -404,8 +404,9 @@ fn sym_9_what_each_retry_recovers() {
 /// ladder retries.
 const LADDER_TERMS: usize = 64;
 
-/// What the shipped ladder's leaf proves at [`LADDER_TERMS`].
-const LADDER_THEOREMS: u64 = 0;
+/// What the shipped ladder's leaf proves at [`LADDER_TERMS`] (11 of
+/// them retried).
+const LADDER_THEOREMS: u64 = 1510;
 
 #[test]
 fn sym_9_the_drive_writes_the_ladders_receipt() {
@@ -485,8 +486,8 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // another change), 18 of them retried; 1489 -> 1517 with the normal
     // form in lowest terms (the mitre item, `sym/lowterms`), and none
     // through the ladder (`retried` 0: the leaf no longer needs one), so
-    // the row reads the leaf at [`LADDER_TERMS`], where it proves
-    // LADDER_THEOREMS.
+    // the row reads the leaf at [`LADDER_TERMS`], where it proves 1510,
+    // 11 of them through the ladder (hosted run 48722099660).
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
         d.symbolic, LADDER_THEOREMS,
