@@ -6,3 +6,5 @@
 - First byte 2 is below 86: three designers.
 - Second byte 51 mod 3 = 0: **Fable is A; the two Opus designers are B and C.**
 - Program: ONEROUND; the question is one of the re-posing census's (Q11; `work/oneround/site-rounding-charges-owed-a-re-posing.md`).
+- Models as dispatched: A = Fable 5.2 (Agent tool, model `fable`), B = Opus 5.5 (model `opus`), C = Opus 5.5 (model `opus`). The harness's report of each agent's model is recorded with its first report.
+- Dispatched by 21:08Z as background agents of the orchestrator's session, each with a private copy of `problem.md`: A = agent `aaa4f946297ae1da4`, B = agent `a9c86986fa88f41bf`, C = agent `ad8d44be7c22d2c66`.
