@@ -655,7 +655,10 @@ fn m10_bulge_the_d_tabs_literal_split_at_the_nominal() {
 /// span is now the stored sweep signed by the decided turn
 /// (`sweep`'s `arc_span`), one `atan b` atom on both sides, and this
 /// row's split did not move with it: the ring blocks first. The sign
-/// still rides in the radius `abs(L(1+b²)/(4b))`.
+/// still rides in the radius `abs(L(1+b²)/(4b))`. With the normal form
+/// in lowest terms (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`)
+/// twelve more are theorems here (`[166, 14] -> [178, 2]`), past the
+/// literal's `[174, 6]`, which did not move.
 #[test]
 fn m10_bulge_the_d_tabs_parameter_split_at_the_nominal() {
     let tol = Tol::witness();
@@ -663,6 +666,6 @@ fn m10_bulge_the_d_tabs_parameter_split_at_the_nominal() {
     assert_split(
         "d_tab (bulge a parameter)",
         &split_at_the_nominal(&doc, SymRules::shipped(), tol),
-        &d_tab_table([166, 14]),
+        &d_tab_table([178, 2]),
     );
 }

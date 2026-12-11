@@ -3019,11 +3019,10 @@ fn two_copies_on_one_axis_glue_their_walls_on_one_axis() {
     let walls = "SameOpposite CarrierLadder CarrierVerdict";
     let on = "OnCarrier VertexFusion MarginIdentity";
     let meet = "Meet VertexFusion unproven/Numeric/OneConstruction";
-    let budget = "Meet VertexFusion unproven/Numeric/Budget";
     assert_eq!(
         lines,
         [
-            walls, on, on, meet, meet, walls, budget, budget, on, on, meet, meet, budget, budget,
+            walls, on, on, meet, meet, walls, meet, meet, on, on, meet, meet, meet, meet,
         ],
         "with one radius the walls are one axis and one radius"
     );

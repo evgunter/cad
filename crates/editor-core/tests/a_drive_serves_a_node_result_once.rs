@@ -53,6 +53,15 @@ fn bracket(tol: Tol) -> ProfileDoc {
     crate::m10_7_r2_probes_interval::bracket(1.0e3 * tol.eps(), tol).0
 }
 
+/// The bracket where an eight-leaf drive splits it, `2e3·ε`: with the
+/// normal form in lowest terms
+/// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`) the drive
+/// certifies [`bracket`]'s `1e3·ε` whole at its root box, where it used
+/// to split (measured: two certified leaves at `2e3`, the test profile).
+fn bracket_split(tol: Tol) -> ProfileDoc {
+    crate::m10_7_r2_probes_interval::bracket(2.0e3 * tol.eps(), tol).0
+}
+
 /// A document whose constructors register identities, with two
 /// features that read different variables: the two-hole plate.
 fn registering(tol: Tol) -> ProfileDoc {
@@ -784,7 +793,7 @@ fn every_held_entry_forced_into_a_duplicate_changes_nothing_a_reader_sees() {
         5.0e-3,
     );
     for (label, doc) in [
-        ("bracket", bracket(tol)),
+        ("bracket", bracket_split(tol)),
         ("registering", registering(tol)),
         ("notch", refusing().0),
         ("row", row),

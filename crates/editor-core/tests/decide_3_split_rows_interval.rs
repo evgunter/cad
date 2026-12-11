@@ -141,8 +141,10 @@ fn decide_3_no_predicate_loses_a_decision() {
             // terms (the mitre item, `sym/lowterms`) every one of them is
             // a theorem on both sides (`[160, 20] -> [180, 0]`).
             let pinned: Option<([u64; 2], [u64; 2])> = match (*name, *p) {
+                // Lowest terms (`sym/lowterms`) takes the five left on
+                // each slot, on both sides (`[103, 5] -> [108, 0]`).
                 ("r2_link", "carrier_on_surface_1" | "carrier_on_surface_2") => {
-                    Some(([103, 5], [103, 5]))
+                    Some(([108, 0], [108, 0]))
                 }
                 ("r2_link", "carrier_matches_mapped_source") => Some(([180, 0], [180, 0])),
                 // **The one decision rule G trades, against rule H**: on
