@@ -517,7 +517,13 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     for i in 0..CERT_SAMPLES {
         let t = sample_param(t0, t1, i);
         let station = crate::certify::held_station((t0, t1), (h0, h1), i, CERT_SAMPLES);
-        let Some(floor) = meter.as_ref().and_then(|m| m.floor(carrier.eval(station))) else {
+        let p = carrier.eval(station);
+        let p = geom_core::Point3::new(
+            Interval::from_certified(p.x),
+            Interval::from_certified(p.y),
+            Interval::from_certified(p.z),
+        );
+        let Some(floor) = meter.as_ref().and_then(|m| m.floor(p)) else {
             continue;
         };
         worst = worst.max(floor);

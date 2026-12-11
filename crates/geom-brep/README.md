@@ -96,8 +96,11 @@ other components, and any near-miss region where the surfaces approach
 without crossing) (`intersect::tube_bounds`, read by
 `edge_nurbs::analytic_rung3`). Limb 2 within ε of both surfaces then puts the
 carrier on the named component, which the witness mid-pin identifies.
-(1) On-locus residual at the fixed `CERT_SAMPLES` schedule: `|f(C(t))|`
-in metres for an analytic operand (`implicit.rs`); for a NURBS operand
+(1) On-locus residual at the fixed `CERT_SAMPLES` schedule: for an
+analytic operand the within-band reader's measured miss, the point's
+distance from the surface read from below (`within_band::MissMeter`), so
+a sample decided past the band is a miss and one within it proves
+nothing limb 2 does not; for a NURBS operand
 `|C(t) − S(u*,v*)|` at the projected foot point; any point of the
 surface bounds the distance from above, so a foot is owed no limb of
 its own.

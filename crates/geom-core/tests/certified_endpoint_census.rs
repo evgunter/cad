@@ -661,7 +661,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
         "crates/geom-brep/src/within_band.rs",
         2,
         2,
-        "`measured_miss`'s pose anchors (2), the middles of a sample's lifted coordinates \
+        "`MissMeter::floor`'s pose anchors (2), the middles of a point's lifted coordinates \
          handed to `pose`: a selection of the form's expansion, which is the same polynomial \
          in every pose, so they decide nothing. The function's ask is the chart's crossing \
          (`composite::chart`'s `is_certified`), not these values: they count as asking by \

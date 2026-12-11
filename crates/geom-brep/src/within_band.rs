@@ -14,7 +14,7 @@
 //!    offset from a plane it is parallel to. Each is the one function the
 //!    pose also reads for its other classes; here it answers *within*
 //!    alone.
-//! 2. **A measured miss at fixed points** ([`measured_miss`]): one
+//! 2. **A measured miss at fixed points** ([`MissMeter`]): one
 //!    carrier point whose distance from the surface is decided past the
 //!    band's escalation `Kε` disproves "every point is within the band".
 //!    It answers *off* alone.
@@ -131,7 +131,26 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
     if let Some(margin) = closed_form_lies(&Span::new(carrier, params), surface, band) {
         return Ok(BandReading::Within { margin });
     }
-    if let Some(margin) = measured_miss(carrier, params, surface, band) {
+    // Stage (b) reads the span's middle, ends and quarters.
+    let (t0, t1) = params;
+    let shares = [
+        T::from_f64(0.5),
+        T::from_f64(0.0),
+        T::from_f64(1.0),
+        T::from_f64(0.25),
+        T::from_f64(0.75),
+    ]
+    .map(|k| t0 + (t1 - t0) * k);
+    let lifted = |t: T| {
+        let p = carrier.eval(t);
+        geom_core::Point3::new(
+            Interval::from_certified(p.x),
+            Interval::from_certified(p.y),
+            Interval::from_certified(p.z),
+        )
+    };
+    let miss = MissMeter::of(surface).and_then(|m| m.first_miss(shares.map(lifted), band));
+    if let Some(margin) = miss {
         return Ok(BandReading::Off { margin });
     }
     let enclosure = crate::edge_nurbs::limb2(
@@ -268,36 +287,6 @@ fn closed_form_lies<T: Decide>(
     }
 }
 
-/// **Stage 2: a measured miss** — the first of the span's middle, ends
-/// and quarters whose point's distance from `surface` is decided past the
-/// band ([`MissMeter`]), with the classifier's margin, or `None`.
-fn measured_miss<T: Decide + Bounds + CertifiedEnclosure>(
-    carrier: &Curve3<T>,
-    (t0, t1): (T, T),
-    surface: &Surface<T>,
-    band: Band,
-) -> Option<MarginDiag> {
-    let meter = MissMeter::of(surface)?;
-    let shares = [
-        T::from_f64(0.5),
-        T::from_f64(0.0),
-        T::from_f64(1.0),
-        T::from_f64(0.25),
-        T::from_f64(0.75),
-    ];
-    shares.into_iter().find_map(|k| {
-        let floor = meter.floor(carrier.eval(t0 + (t1 - t0) * k))?;
-        match decide_reported(
-            "within_band_miss",
-            Margin::of(Interval::from_bounds(floor, floor)),
-            band,
-        ) {
-            Ok(decided) if decided.sign != geom_core::Sign::Zero => Some(decided.margin),
-            Ok(_) | Err(_) => None,
-        }
-    })
-}
-
 /// **The measured miss's meter** against one analytic surface (C2's
 /// limb 1): a point's distance from the surface, read from below as the
 /// enclosure reads it — the surface's canonical form in its chart frame
@@ -326,18 +315,12 @@ impl MissMeter {
         Some(Self { chart })
     }
 
-    /// The floor on `p`'s distance from the surface, in metres, or `None`
-    /// where the form's rows do not read there.
-    pub(crate) fn floor<T: geom_core::CertifiedBounds>(
-        &self,
-        p: geom_core::Point3<T>,
-    ) -> Option<f64> {
+    /// The floor on the distance from the surface of the point `p`
+    /// encloses, in metres, or `None` where the form's rows do not read
+    /// there.
+    pub(crate) fn floor(&self, p: geom_core::Point3<Interval>) -> Option<f64> {
         let chart = &self.chart;
-        let at = geom_core::Point3::new(
-            Interval::from_certified(p.x),
-            Interval::from_certified(p.y),
-            Interval::from_certified(p.z),
-        ) - chart.origin;
+        let at = p - chart.origin;
         let q = geom_core::Vec3::new(
             at.dot(chart.axes[0]),
             at.dot(chart.axes[1]),
@@ -357,6 +340,26 @@ impl MissMeter {
             value,
             q,
         ))
+    }
+
+    /// **Stage 2: a measured miss** — the first of `points` whose floor is
+    /// decided past the band, with the classifier's margin, or `None`.
+    fn first_miss(
+        &self,
+        points: impl IntoIterator<Item = geom_core::Point3<Interval>>,
+        band: Band,
+    ) -> Option<MarginDiag> {
+        points.into_iter().find_map(|p| {
+            let floor = self.floor(p)?;
+            match decide_reported(
+                "within_band_miss",
+                Margin::of(Interval::from_bounds(floor, floor)),
+                band,
+            ) {
+                Ok(decided) if decided.sign != geom_core::Sign::Zero => Some(decided.margin),
+                Ok(_) | Err(_) => None,
+            }
+        })
     }
 }
 
