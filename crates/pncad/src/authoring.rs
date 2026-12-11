@@ -63,6 +63,7 @@ use geom_core::{Decide, Point2, Point3, Real, Vec2, Vec3};
 /// ```
 #[inline]
 pub fn real<T: Real>(x: f64) -> T {
+    // from_f64: door — the programmatic author's door: a number the caller's program wrote
     T::from_f64(x)
 }
 

@@ -248,6 +248,8 @@ mod a_tangent_joint_on_near_concentric_carriers;
 mod a_thin_cap_keeps_its_digits;
 #[path = "a_tied_vertex_is_kept_as_a_fact.rs"]
 mod a_tied_vertex_is_kept_as_a_fact;
+#[path = "a_torus_class_is_read_over_both_tori.rs"]
+mod a_torus_class_is_read_over_both_tori;
 #[path = "a_torus_wall_corner_against_its_cutting_plane.rs"]
 mod a_torus_wall_corner_against_its_cutting_plane;
 #[path = "a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs"]
@@ -360,6 +362,8 @@ mod carved_sphere_operand;
 mod cell_region_bodies;
 #[path = "clearance_reads_an_iso_bounded_wall.rs"]
 mod clearance_reads_an_iso_bounded_wall;
+#[path = "coaxial_cylinders_end_to_end_off_axis.rs"]
+mod coaxial_cylinders_end_to_end_off_axis;
 #[path = "cone_join_lane.rs"]
 mod cone_join_lane;
 #[path = "cone_operand_rows.rs"]

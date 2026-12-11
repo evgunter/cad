@@ -283,6 +283,16 @@ impl<T: Real, B> Link<T, B> {
         self.site.end
     }
 
+    /// **This link's end across from `vertex`**: `end` when `vertex` is
+    /// its start, `start` otherwise.
+    pub(crate) fn far_end(&self, vertex: VertexKey) -> VertexKey {
+        if self.site.start == vertex {
+            self.site.end
+        } else {
+            self.site.start
+        }
+    }
+
     /// **Rewire an edge link's ends**: a fixture door, for the walk's
     /// and the junction verdict's rows that build a link the body does
     /// not hold.
