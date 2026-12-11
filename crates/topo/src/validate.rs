@@ -3679,6 +3679,28 @@ fn classify_band(e: &BandError) -> &'static str {
 const CARRIER_ENCLOSURE: &str = "the check cannot enclose a curve over part of its range, so it \
      cannot bound how far the curve strays from its faces between samples";
 
+/// Why a wall's image of a curve stopped where a second sheet of the
+/// wall is within the tolerance band's far edge of the curve and
+/// farther from the first than the tolerance: the edge certificate's
+/// reason and a fitted row's alike.
+const TWO_SHEETS: &str = "two sheets of its spline face are farther apart than the tolerance \
+     and both within the tolerance band's reach of the curve, so which sheet the curve lies on \
+     is not fixed";
+
+/// Why a wall has no image of a curve, by where the image stopped
+/// (`geom_brep::WallImageStop`): off the face is `off`, the caller's
+/// word for a curve its description misplaces; a closed side is the
+/// kernel's not-yet.
+fn wall_image_reason(stop: &geom_brep::WallImageStop, off: &'static str) -> &'static str {
+    match stop {
+        geom_brep::WallImageStop::OffWall { .. } => off,
+        geom_brep::WallImageStop::AmbiguousBranch { .. } => TWO_SHEETS,
+        geom_brep::WallImageStop::ClosedSide { .. } => {
+            "the kernel cannot yet check an edge of this kind"
+        }
+    }
+}
+
 fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Standing) {
     use geom_brep::AnalyticRung3Refusal as A;
     use geom_brep::PlaneNurbsRefusal as P;
@@ -3704,6 +3726,7 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Stand
             }))
             .0
         }
+        CertifyError::PlaneNurbs(P::WallImage(stop)) => wall_image_reason(stop, MISMATCH),
         CertifyError::StatedImageMissed { .. } => {
             "the chart image it states does not follow its carrier"
         }
@@ -3720,6 +3743,11 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Stand
             ..
         }
         | CertifyError::PlaneNurbs(P::PcurveFit) => MISMATCH,
+        // The image stored for an arc rim was refused by its own
+        // certificate: the edge's stated image is not its image.
+        CertifyError::PlaneNurbs(P::StatedImage { .. }) => {
+            "the chart image it states does not follow its carrier"
+        }
         // A row image's escalation reads as its decision's check, routed
         // as an arc rim's is (`RowRefusal::decision`).
         CertifyError::Row {
@@ -4501,6 +4529,7 @@ fn classify_pcurve(
                         WRONG
                     }
                 }
+                C::WallImage(stop) => wall_image_reason(stop, WRONG),
                 C::FittedEscalated { .. } | C::Escalated { .. } => CLOSE,
                 C::Band(b) => classify_band(b),
             };

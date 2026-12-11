@@ -1237,6 +1237,50 @@ const CHART_IMAGE_HULL: HullArm = HullArm {
     ..CHART_HULL
 };
 
+/// **A wall image's miss of its foot path past its cap, as limb 2 reads
+/// it** at a break where the miss is the image's
+/// ([`SsiLimb::ImageMiss`], [`CHART_IMAGE_HULL`]'s value). `miss` is the
+/// largest the image sampled midway between its feet: a reading, not a
+/// bound. The refusal carries what the classifier saw of it:
+/// [`SsiError::CertificateLimb`] where it decides (past the band, or
+/// within it: the image is refused past its cap either way), and
+/// [`SsiError::CertificateEscalated`] in the band.
+pub(crate) fn image_miss<T: Decide>(miss: f64, band: Band) -> SsiError {
+    let limb = CHART_IMAGE_HULL.value_limb;
+    match decide_reported(
+        CHART_IMAGE_HULL.value,
+        Margin::of(T::from_computed(miss)),
+        band,
+    ) {
+        Ok(Decided { margin, .. }) => SsiError::CertificateLimb { limb, margin },
+        Err(cause) => SsiError::CertificateEscalated { limb, cause },
+    }
+}
+
+/// **Whether a carrier's point stands off a wall past the band**, as
+/// limb 1 reads a foot ([`SsiLimb::OnLocus`], the predicate limb 1's own
+/// re-projection decides at): `distance` is the carrier's distance from
+/// its foot on the wall. `None` where the band holds it, decided zero or
+/// read in the band, which limb 1 then says of the image; the refusal
+/// where it is decided past the band, or is no number.
+pub(crate) fn off_wall<T: Decide>(distance: f64, band: Band) -> Option<SsiError> {
+    let limb = SsiLimb::OnLocus;
+    match decide_reported(
+        "ssi_on_locus_foot",
+        Margin::of(T::from_computed(distance)),
+        band,
+    ) {
+        Ok(Decided {
+            sign: Sign::Zero, ..
+        }) => None,
+        Ok(Decided { margin, .. }) => Some(SsiError::CertificateLimb { limb, margin }),
+        Err(cause) if cause.margin.is_invalid() => {
+            Some(SsiError::CertificateEscalated { limb, cause })
+        }
+        Err(_) => None,
+    }
+}
+
 /// Limb 2's verdict on where [`subdivide`] stopped, and its bound: the
 /// bound or the break's value, each decided at `arm`'s predicate.
 /// Interval arithmetic answers with `f64` bounds, lifted here so the
@@ -3055,7 +3099,13 @@ pub(crate) fn certify_located(
         carrier.domain(),
         Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
     );
-    certify_branch(&carrier, params, lane, extent, band, limbs, &mut refused).map_err(|error| {
+    certify_branch(&carrier, params, lane, extent, band, limbs, &mut refused)
+        .map_err(|error| Located::of(error, refused))
+}
+
+impl Located {
+    /// `error` with what the refusing limb recorded of it in `refused`.
+    fn of(error: SsiError, refused: Refused) -> Self {
         let at = match refused.refusal {
             Some(refusal) if !refused.spans.is_empty() => Some(Box::new(Spans {
                 refusal,
@@ -3063,8 +3113,125 @@ pub(crate) fn certify_located(
             })),
             _ => None,
         };
-        Located { error, at }
-    })
+        Self { error, at }
+    }
+}
+
+/// **The one refusal order of an image's own reading**, wherever a
+/// carrier is read against an analytic partner and a spline wall (the
+/// trace, the residual lane and the incidence lane): its miss past its
+/// cap ([`SsiLimb::ImageMiss`], decided or escalated), or limb 1's
+/// reading of a foot the carrier stands off past the band
+/// ([`SsiLimb::OnLocus`], or `carrier_image`'s `OffWall` as a lane
+/// carries it, [`crate::WallImageStop::OffWall`]). Either may be
+/// the carrier's own fault (one no net encloses, one off the partner),
+/// so what the partner's limbs 1 and 2 refuse of the carrier alone
+/// stands first, and the image's reading stands where they hold. Any
+/// other refusal stands as itself. A spline pair has no analytic
+/// partner, and its image's reading stands.
+pub(crate) fn partner_before_image_miss<T: Decide + Bounds + CertifiedEnclosure>(
+    missed: SsiError,
+    carrier: &Curve3<T>,
+    params: (T, T),
+    partner: &Surface<T>,
+    band: Band,
+    at: &mut Refused,
+) -> SsiError {
+    if !matches!(
+        missed,
+        SsiError::CertificateLimb {
+            limb: SsiLimb::ImageMiss | SsiLimb::OnLocus,
+            ..
+        } | SsiError::CertificateEscalated {
+            limb: SsiLimb::ImageMiss | SsiLimb::OnLocus,
+            ..
+        } | SsiError::WallImage(crate::WallImageStop::OffWall { .. })
+    ) {
+        return missed;
+    }
+    match incidence_limbs(
+        carrier,
+        params,
+        &[IncidenceOperand::Analytic(partner)],
+        band,
+        at,
+    ) {
+        Err(partner) => partner,
+        Ok(_) => missed,
+    }
+}
+
+/// **A wall image's refusal for a traced carrier**, located on it where
+/// refinement can answer it, as [`certify_located`] locates a
+/// certificate's:
+///
+/// - the image's own readings beside an analytic `partner` stand behind
+///   the partner's limbs ([`partner_before_image_miss`]), located as
+///   those limbs locate them;
+/// - a carrier off the wall past the band (`carrier_image`'s `OffWall`)
+///   is the image's own stop ([`crate::WallImageStop::OffWall`], as the
+///   mint and rest carry it), located as limb 1's refusal is at every
+///   parameter the foot path stood past the band at, each a point span;
+/// - any other refusal is not located: no density of samples answers a
+///   foot that does not settle, an ambiguous branch or a closed side.
+pub(crate) fn located_image_refusal(
+    refusal: crate::carrier_image::ImageRefusal,
+    carrier: &NurbsCurve3<f64>,
+    partner: Option<&Surface<f64>>,
+    band: Band,
+) -> Located {
+    use crate::carrier_image::ImageRefusal as I;
+    let reading = matches!(refusal, I::Miss(_) | I::OffWall { .. });
+    if let (true, Some(partner)) = (reading, partner) {
+        let mut refused = Refused::default();
+        if let Err(partner) = incidence_limbs(
+            &Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
+            carrier.domain(),
+            &[IncidenceOperand::Analytic(partner)],
+            band,
+            &mut refused,
+        ) {
+            return Located::of(partner, refused);
+        }
+    }
+    match refusal {
+        I::OffWall {
+            t,
+            read,
+            distance,
+            all,
+        } => match *read {
+            SsiError::CertificateLimb { limb, margin } => Located {
+                error: SsiError::WallImage(crate::WallImageStop::OffWall {
+                    t,
+                    distance,
+                    margin,
+                }),
+                at: Some(Box::new(Spans {
+                    refusal: LimbRefusal {
+                        limb,
+                        margin,
+                        residual: RefusedResidual::Over(distance),
+                        rectangle: false,
+                    },
+                    spans: all
+                        .into_iter()
+                        .map(|t| RefusedSpan { lo: t, hi: t })
+                        .collect(),
+                })),
+            },
+            read => Located::from(
+                I::OffWall {
+                    t,
+                    read: Box::new(read),
+                    distance,
+                    all,
+                }
+                .into_lane::<SsiError>(),
+            ),
+        },
+        other => Located::from(other.into_lane::<SsiError>()),
+    }
 }
 
 /// Certify a fitted rung-3 carrier on its [`Lane`] — all three limbs, in
@@ -3179,58 +3346,103 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     // The extent levers the clearance; its upper end is the ladder's
     // widest rung.
     let widest = Bounds::hi(extent);
-    let three = match (a, b) {
-        (SsiOperand::Analytic(s1), SsiOperand::Analytic(s2)) => {
-            let Curve3::Nurbs(net) = carrier else {
-                return Err(SsiError::UnsupportedCertificate {
-                    what: BOX_CHAIN_NEEDS_SPLINE,
-                });
+    let tube = |a: &SsiOperand<'_, T>, b: &SsiOperand<'_, T>| -> Result<_, SsiError> {
+        Ok(match (a, b) {
+            (SsiOperand::Analytic(s1), SsiOperand::Analytic(s2)) => {
+                let Curve3::Nurbs(net) = carrier else {
+                    return Err(SsiError::UnsupportedCertificate {
+                        what: BOX_CHAIN_NEEDS_SPLINE,
+                    });
+                };
+                let base = CoverBase::of(net);
+                limb_three((widest, extent), band, |radius| {
+                    Ok(probe_tube_analytic(
+                        &base,
+                        (s1, s2),
+                        radius,
+                        (slab, ends, band.zero()),
+                    ))
+                })?
+            }
+            (SsiOperand::Analytic(partner), SsiOperand::Nurbs(n))
+            | (SsiOperand::Nurbs(n), SsiOperand::Analytic(partner)) => {
+                let Some(p) = pcurve_b else {
+                    return Err(SsiError::UnsupportedCertificate {
+                        what: "the chart uniqueness tube needs the traced pcurve",
+                    });
+                };
+                let form = chart_partner_form(partner)?;
+                let phi = ChartPhi(&form);
+                let nodes = node_ends(p, n, &form, band);
+                limb_three((widest, extent), band, |radius| {
+                    // The pad per axis: the rung ÷ the operand's minted chart
+                    // speed along that axis. The padded windows are the
+                    // proved region and the certificate records them; the
+                    // rung is the ladder's label, not a metre bound on that
+                    // region (a window's corner can sit farther than the rung
+                    // from the carrier).
+                    let pad = n.speeds().pad(radius);
+                    probe_tube_chart(p, n.boxes(), phi, (radius, pad, nodes), (ends, band))
+                })?
+            }
+            (SsiOperand::Nurbs(na), SsiOperand::Nurbs(nb)) => {
+                let (Some(pa), Some(pb)) = (pcurve_a, pcurve_b) else {
+                    return Err(SsiError::UnsupportedCertificate {
+                        what: "the two-chart uniqueness tube needs both traced pcurves",
+                    });
+                };
+                limb_three((widest, extent), band, |radius| {
+                    Ok(probe_tube_pair(
+                        (pa, pb),
+                        (na, nb),
+                        (radius, (na.speeds().pad(radius), nb.speeds().pad(radius))),
+                        band,
+                    ))
+                })?
+            }
+        })
+    };
+    // Limb 3 on each chart's own cells first, and where that refuses, on
+    // the certificate's grid (`ChartedNurbs::certificate_grid`), whose
+    // finer cells read the chart's speeds and enclosures tighter. A
+    // trace's certificate and the edge certificate at rest take the same
+    // two steps, so the two read one chart operand.
+    let three = match tube(a, b) {
+        Ok(three) => three,
+        Err(own) => {
+            let grid_of = |op: &SsiOperand<'_, T>| match op {
+                SsiOperand::Nurbs(n) => n.certificate_grid(),
+                SsiOperand::Analytic(_) => None,
             };
-            let base = CoverBase::of(net);
-            limb_three((widest, extent), band, |radius| {
-                Ok(probe_tube_analytic(
-                    &base,
-                    (s1, s2),
-                    radius,
-                    (slab, ends, band.zero()),
-                ))
-            })?
-        }
-        (SsiOperand::Analytic(partner), SsiOperand::Nurbs(n))
-        | (SsiOperand::Nurbs(n), SsiOperand::Analytic(partner)) => {
-            let Some(p) = pcurve_b else {
-                return Err(SsiError::UnsupportedCertificate {
-                    what: "the chart uniqueness tube needs the traced pcurve",
-                });
-            };
-            let form = chart_partner_form(partner)?;
-            let phi = ChartPhi(&form);
-            let nodes = node_ends(p, n, &form, band);
-            limb_three((widest, extent), band, |radius| {
-                // The pad per axis: the rung ÷ the operand's minted chart
-                // speed along that axis. The padded windows are the
-                // proved region and the certificate records them; the
-                // rung is the ladder's label, not a metre bound on that
-                // region (a window's corner can sit farther than the rung
-                // from the carrier).
-                let pad = n.speeds().pad(radius);
-                probe_tube_chart(p, n.boxes(), phi, (radius, pad, nodes), (ends, band))
-            })?
-        }
-        (SsiOperand::Nurbs(na), SsiOperand::Nurbs(nb)) => {
-            let (Some(pa), Some(pb)) = (pcurve_a, pcurve_b) else {
-                return Err(SsiError::UnsupportedCertificate {
-                    what: "the two-chart uniqueness tube needs both traced pcurves",
-                });
-            };
-            limb_three((widest, extent), band, |radius| {
-                Ok(probe_tube_pair(
-                    (pa, pb),
-                    (na, nb),
-                    (radius, (na.speeds().pad(radius), nb.speeds().pad(radius))),
-                    band,
-                ))
-            })?
+            let (grid_a, grid_b) = (grid_of(a), grid_of(b));
+            if grid_a.is_none() && grid_b.is_none() {
+                return Err(own);
+            }
+            fn on_grid<'g, T: geom_core::CertifiedBounds>(
+                op: &SsiOperand<'g, T>,
+                grid: Option<&'g super::enclose::CellGrid>,
+            ) -> Result<SsiOperand<'g, T>, SsiError> {
+                match op {
+                    SsiOperand::Nurbs(n) => n.on_certificate_grid(grid).map(SsiOperand::Nurbs),
+                    SsiOperand::Analytic(s) => Ok(SsiOperand::Analytic(s)),
+                }
+            }
+            match tube(&on_grid(a, grid_a.as_ref())?, &on_grid(b, grid_b.as_ref())?) {
+                Ok(three) => three,
+                // A straddle on either step is the certificate's straddle:
+                // a node end's grading climbs on it (`ends::Ends::finish`),
+                // whichever cells read it.
+                Err(grid) => {
+                    return Err(match (&own, &grid) {
+                        (SsiError::TubeStraddles { .. }, g)
+                            if !matches!(g, SsiError::TubeStraddles { .. }) =>
+                        {
+                            own
+                        }
+                        _ => grid,
+                    });
+                }
+            }
         }
     };
     Ok(certificate((on_locus, hull_sup), three))
@@ -5089,7 +5301,9 @@ mod tests {
     /// **An operand's cells are built once for its life, not once per
     /// rung**: the mint reads the one-cell fold's speeds, limb 3 walks
     /// its ladder with every rung reading the wall's chart enclosures,
-    /// and the cell's net is built once over all of it.
+    /// on its own cell and then, that ladder refusing, on the
+    /// certificate's grid, and each cell's net is built at most once
+    /// over all of it, the wall's own at each of its two readings.
     #[test]
     #[allow(clippy::unwrap_used)]
     fn every_rung_reads_the_operands_one_build_of_each_cell() {
@@ -5116,9 +5330,13 @@ mod tests {
             rungs >= 2,
             "the ladder probed {rungs} rungs: the row reads nothing"
         );
-        assert_eq!(
-            built, 1,
-            "the one-cell wall's net was built {built} times over {rungs} rungs"
+        let cells = crate::edge_nurbs::PXN_WALL_SPANS.pow(2);
+        // More than the wall's own cell at its two readings: the grid's
+        // cells were read, each at most once.
+        assert!(
+            (3..=cells + 2).contains(&built),
+            "the one-cell wall's net and its {cells} grid cells were built {built} times over \
+             {rungs} rungs"
         );
     }
 

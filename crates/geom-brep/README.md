@@ -331,9 +331,10 @@ cleared by the mean-value form along the coordinate axes and each
 chart's normal), and an end is reached where the slice through it holds
 a solution or a box about it, `ε/8` per axis at that axis's chart speed,
 holds one on its boundary (`ssi/four.rs`). At rest the edge certificate
-reads both charts' rows of the carrier from the one image function
-(below), decides each interior sample's two normals transversal, and
-certifies the pair with this tube (`edge_nurbs::nurbs_pair_limbs`). A plane,
+reads each chart's image of the carrier from the one image function
+(below), writes the two on the union of their knots so the chain is one
+list of spans, decides each interior sample's two normals transversal,
+and certifies the pair with this tube (`edge_nurbs::nurbs_pair_limbs`). A plane,
 sphere, cylinder or ring torus beside one spline chart is certified at
 rest through one door (`edge_nurbs::residual_nurbs_limbs`), on the wall
 pcurve's chain and the chart form above. Each interior sample's two
@@ -343,12 +344,85 @@ extent and either surface's curvature radius there. The wall's image of
 the carrier is the wall's pcurve row, from the one image function the
 pcurve mint and the trace also call. Limbs 1 and 2 on a spline chart
 are that row's certificate. An image whose refinement reaches its cap
-ends as a cap reached, never as a refusal of the edge. An image is evidence:
-limb 2 bounds its distance from the carrier on the wall's knot
-rectangle, and holds the image to the rectangle, since past it the composite reads the boundary cell's
+ends as a cap reached, never as a refusal of the edge
+(`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`).
+
+**A spline wall's image of a carrier is one function** of the carrier,
+the wall and the band (`carrier_image::carrier_image`), and reads
+nothing of the edge's other surface: the same beside any partner, and
+for an arc that ends at a node.
+It is the wall's foot path of the carrier, interpolated on the
+carrier's own knots at the carrier's degree and no lower than cubic,
+the knots graded toward a node included; a periodic spline is imaged on
+the knots of its clamped view over the span, the net its certificate
+reads; a closed form (a line, a conic, a spiric) has no knots and takes
+a fixed uniform chain. **A carrier's knot vector is
+the chain its certificate is built on.** The image takes a knot only where its
+measured miss of the foot path exceeds its share of the band: at the
+middle of the span that misses, or, where the path crosses a knot line
+of the wall there across which the wall is less smooth than the image,
+a break at the crossing (the knot at the image's degree, so its own
+control point stands on the line). Past a fixed number of rounds or
+knots it refuses, whatever the miss then reads, carrying the last
+round's sampled miss in limb 2's words: a reading, not a bound. **Nothing is stored to pick the path and no caller passes a start.**
+The path is entered at one point of the carrier, a function of the
+carrier alone: the middle of a spline's knot domain, the middle of a
+periodic spline's period whichever interval of it an edge spans, and,
+for a closed form, which has no domain of its own, the middle of the
+interval asked for. There its foot is the wall's one chart point within
+the band of the carrier, by an inversion that answers every such point
+(`geom::NurbsSurface::invert_within`: the wall is subdivided and a
+cell discarded only where its control hull is farther than the band);
+the two chart points of one point of a seam are one foot.
+From there it is followed both ways, each foot Newton's from the last
+and never the wall's nearest point found afresh, and each within the
+band of the carrier, decided as limb 1 decides a foot, or the step
+halves. The miss is read against the path's own foot, continued from
+its neighbour, never against a foot searched for from the image. So
+the path stays on the sheet of a folded wall it was entered on and
+reaches a seam from the side it came by. A carrier with no point of
+the wall within the band, on any sheet, refuses typed as off the wall
+there, with the wall's distance; several points farther apart than the
+band at the entry refuse as an ambiguous branch, which is read at the
+entry alone
+(`work/sectarms/a-wall-image-reads-its-branch-as-unique-only-at-its-entry.md`).
+A path pressed against a side of the wall's rectangle is accepted while
+the carrier is within the band beyond it, and where the image would
+miss the corner the path has at its landing on the side, the image
+breaks there. A seam is not crossed: a carrier that passes a seam by
+more than the band refuses typed as crossing a closed side. The rule
+decided for it is the chart's cover, in which the image would break
+where the path crosses the seam, its foot on the seam line, and the
+certificate would charge the seam's closure gap; that is not built,
+since the projection is clamped to the wall's rectangle and limb 3's
+boxes are cut to it
+(`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`). An edge that ends or starts on a seam,
+or runs along one, keeps one image, on the side it runs on. The pcurve mint's rim arms place an edge's end through the same
+inversion and offer each chart point it answers to the iso
+certification. The trace's
+certificate, the pcurve mint and the edge certificate at rest all call
+this function, on one chart operand: limb 3 reads the wall's chart on
+its own cells, and where that refuses, on the certificate's grid
+(`ChartedNurbs::certificate_grid`), the same two steps in a trace and at
+rest. So rest re-derives a trace's certificate bit for bit from the
+carrier alone, at the scalar the trace ran at: the image is one per
+scalar, its feet and knots placed through that scalar's own reads, so
+the `f64` and `Interval` images of one carrier are one curve to the band
+and need not hold the same knots. On a spline pair the two charts'
+images are put on one list of knots, the union of what each asks
+(`carrier_image::carrier_images`), so a pair's image of a chart is the
+function's value refined onto that union: the same curve in the chart
+as the image taken on that chart alone, to rounding, and not the same
+control points. A stored pcurve is the function's value remembered: the
+value itself for one wall, the value on the union for a pair. An image is evidence: limb 2 bounds its distance from the
+carrier on the wall's knot rectangle, and holds the image to the
+rectangle, since past it the composite reads the boundary cell's
 polynomial extension (`ssi::certify::chart_domain_limb`: an escape in
 the band is added to the bound, one past it refuses). A pcurve row's
-check 4 holds its fitted image the same way. The certificate records the tube
+check 4 holds its fitted image the same way. The image function's own
+images lie in the rectangle, since a control point its interpolation
+puts past a side is put on it and the cost is read with the image's
+miss, so the hold is read on images the function did not make. The certificate records the tube
 by kind, a radius in metres or the per-axis chart pad (`SsiTube`), and
 the exhaustiveness accounting banks exactly the region it records.
 On the ℝ³ arm the tube and the pad are two claims about one carrier.
@@ -937,7 +1011,9 @@ naming the lane. The chart collapse and its fence are
 `docs/PCURVE-UNIFY-DESIGN.md`, not restated here. Volume and
 area read a face carrying a `General` pcurve through the trimmed
 quadrature lane (`crates/topo/src/props/quad_lane.rs`), and tessellation through the
-mesher's trimmed path; a rational `General` image refuses typed there.
+mesher's trimmed path; a rational `General` image refuses typed there,
+and the quadrature lane refuses a face under an image of 1024 knot
+spans or more (`TRIM_IMAGE_SPANS`).
 
 ### Dispatch
 

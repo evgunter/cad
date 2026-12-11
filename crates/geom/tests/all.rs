@@ -188,6 +188,8 @@ mod span_bit_identity_ext;
 mod surfaces_boxes;
 #[path = "surfaces/decoration_certified_coords.rs"]
 mod surfaces_decoration_certified_coords;
+#[path = "surfaces/inversion.rs"]
+mod surfaces_inversion;
 #[path = "surfaces/m5_pr7_ders3.rs"]
 mod surfaces_m5_pr7_ders3;
 #[path = "surfaces/m5_pr7_surface_projection.rs"]

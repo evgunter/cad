@@ -90,10 +90,6 @@ fn builds_or_stops_past_the_join(
 /// wall's carrier no further
 /// (`work/sectarms/the-join-reads-a-spline-implicit-section.md`).
 ///
-/// At `ε = 1e-12` the chord stops at its certificate instead: the lane's
-/// image of the arc on the wall misses its foot path by more than that ε
-/// (`work/sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung.md`).
-///
 /// Red against: a certificate with no arm for a sphere beside a spline
 /// (`CertifyError::Unimplemented`); the join reading a spline × sphere
 /// germ through a frame (`GermFrameUnsupported`); a table that does not
@@ -219,8 +215,9 @@ fn every_op_builds_and_its_volumes_agree(
 /// operation builds a valid body whose volumes agree: the union and the
 /// common part together are the two operands, the differences each
 /// operand less the common part. Across the
-/// flared wall the plane × spline certificate refuses the chord, its own
-/// image missing it (at `ε = 1e-6`, its hull value escalating first).
+/// flared wall the plane × spline certificate holds the chord, on the
+/// wall's image of the arc built on the arc's own knots, and the union
+/// builds or stops past the join (`builds_or_stops_past_the_join`).
 ///
 /// Red against: a carried chord refused on a planar face; the join
 /// reading a plane × spline germ through a frame.
@@ -259,21 +256,10 @@ fn a_brick_across_a_lofted_wall_is_joined_on_its_carried_arcs() {
         t,
     );
     let flared = brick((-0.25, 0.35), (-1.3, -0.8), (0.75, 1.25));
-    let refusal = topo::union(&prism, &flared, t).expect_err("the plane × spline lane refuses");
-    // At `ε = 1e-6` the lane's hull value escalates before its image is
-    // read; at every other row the image misses the chord.
-    let read = match chord_certificate(&refusal) {
-        Some(geom_brep::CertifyError::Escalated {
-            check: geom_brep::CertCheck::PlaneNurbsHullValue,
-            ..
-        }) => t.eps() == 1e-6,
-        Some(geom_brep::CertifyError::PlaneNurbs(_)) => t.eps() != 1e-6,
-        _ => false,
-    };
-    assert!(
-        read,
-        "the flared wall: the join mints the carried chord, which the plane × spline lane \
-         reads: {refusal:?}"
+    builds_or_stops_past_the_join(
+        "the flared wall's brick",
+        topo::union(&prism, &flared, t),
+        t,
     );
 }
 

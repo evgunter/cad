@@ -462,6 +462,22 @@ fn carrier_domain_collapsed() -> geom_brep::CarrierDomainRefusal {
     }
 }
 
+/// A wall image's three stops ([`geom_brep::WallImageStop`]).
+fn wall_image_stops() -> [geom_brep::WallImageStop; 3] {
+    [
+        geom_brep::WallImageStop::OffWall {
+            t: 0.25,
+            distance: 1e-7,
+            margin: MarginDiag::value(1e-7),
+        },
+        geom_brep::WallImageStop::AmbiguousBranch {
+            t: 0.25,
+            apart: 1e-8,
+        },
+        geom_brep::WallImageStop::ClosedSide { t: 0.25 },
+    ]
+}
+
 fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
     vec![
         PlaneNurbsRefusal::FootPointInconclusive {
@@ -481,6 +497,9 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
             limb: geom_brep::SsiLimb::Tube,
             margin: MarginDiag::value(1e-7),
         },
+        PlaneNurbsRefusal::WallImage(wall_image_stops()[0]),
+        PlaneNurbsRefusal::WallImage(wall_image_stops()[1]),
+        PlaneNurbsRefusal::WallImage(wall_image_stops()[2]),
         PlaneNurbsRefusal::TubeStraddles {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(5e-10),
@@ -518,6 +537,14 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
             limb: geom_brep::SsiLimb::HullValueChart,
             bound: MarginDiag::value(4.6e-4),
         }),
+        PlaneNurbsRefusal::StatedImage {
+            iso: Some(geom_brep::PcurveCheck::MapResidual),
+            read: Some(MarginDiag::value(4.6e-4)),
+        },
+        PlaneNurbsRefusal::StatedImage {
+            iso: Some(geom_brep::PcurveCheck::ParamSpan),
+            read: None,
+        },
         PlaneNurbsRefusal::TubeNotOneArc {
             rungs: 3,
             cause: geom_brep::ssi::OneArcRefusal::Short,
@@ -961,6 +988,9 @@ fn pcurve_certify_errors() -> Vec<PcurveCertifyError> {
             limb: geom_brep::SsiLimb::HullSupChart,
             margin: MarginDiag::value(1e-7),
         },
+        PcurveCertifyError::WallImage(wall_image_stops()[0]),
+        PcurveCertifyError::WallImage(wall_image_stops()[1]),
+        PcurveCertifyError::WallImage(wall_image_stops()[2]),
         PcurveCertifyError::CarrierDomain(carrier_domain_collapsed()),
         PcurveCertifyError::CarrierEnclosure(carrier_enclosure()),
         PcurveCertifyError::FittedEscalated {
@@ -2861,6 +2891,20 @@ mod tests {
                         .ending(at),
                         _ => unreachable!("the kind is the arm"),
                     },
+                    // A carrier off its wall as limb 1's refusal of a
+                    // fitted image is ended; the other stops as the SSI
+                    // door ends them.
+                    K::WallImage => match &e {
+                        C::WallImage(geom_brep::WallImageStop::OffWall { margin, .. }) => {
+                            geom_brep::SsiError::CertificateLimb {
+                                limb: geom_brep::SsiLimb::OnLocus,
+                                margin: *margin,
+                            }
+                            .ending(at)
+                        }
+                        C::WallImage(stop) => geom_brep::SsiError::WallImage(*stop).ending(at),
+                        _ => unreachable!("the kind is the arm"),
+                    },
                     K::FittedEscalated => match &e {
                         C::FittedEscalated { decision, cause } => decision.ending(cause, at),
                         _ => unreachable!("the kind is the arm"),
@@ -3080,6 +3124,16 @@ mod tests {
                         P::CarrierDomain(r) => C::CarrierDomain(*r).ending(at),
                         _ => unreachable!("the kind is the arm"),
                     },
+                    // A carrier off its wall is limb 1's check; the other
+                    // stops end as the SSI door ends them.
+                    PK::WallImage => match &refusal {
+                        P::WallImage(geom_brep::WallImageStop::OffWall { margin, .. }) => check(
+                            geom_brep::SsiLimb::OnLocus.check(),
+                            RefusedArm::SignCertain(Some(*margin)),
+                        ),
+                        P::WallImage(stop) => SsiError::WallImage(*stop).ending(at),
+                        _ => unreachable!("the kind is the arm"),
+                    },
                     // This door's own checks, by their routing.
                     PK::Limb => match &refusal {
                         P::Limb { limb, margin } => {
@@ -3116,6 +3170,15 @@ mod tests {
                         P::ArcRim(r) => {
                             let (c, arm) = r.decision();
                             check(c, arm)
+                        }
+                        _ => unreachable!("the kind is the arm"),
+                    },
+                    PK::StatedImage => match &refusal {
+                        P::StatedImage { iso, read } => {
+                            match iso.and_then(geom_brep::PcurveCheck::incidence_limb) {
+                                Some(limb) => check(limb.check(), RefusedArm::SignCertain(*read)),
+                                None => check(geom_brep::SsiLimb::HullValueChart.check(), definite),
+                            }
                         }
                         _ => unreachable!("the kind is the arm"),
                     },

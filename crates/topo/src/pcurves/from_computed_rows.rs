@@ -28,10 +28,16 @@ fn a_chart_foot_enters_as_computed() {
             .unwrap(),
         ));
         let point = Point3::new(x, S::from_f64(0.5) * x, S::zero());
-        let foot = derive_chart_foot(point, &chart)
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        let feet = derive_chart_foot(point, &chart, band)
             .unwrap()
             .expect("a spline chart at a certifying scalar measures a foot");
-        let foot = computed_foot::<S>(foot);
+        assert_eq!(
+            feet.len(),
+            1,
+            "a point of a flat chart has one foot: {feet:?}"
+        );
+        let foot = computed_foot::<S>(feet[0]);
         vec![foot.x, foot.y]
     });
     assert_eq!(

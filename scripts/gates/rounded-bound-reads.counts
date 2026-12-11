@@ -14,6 +14,7 @@ crates/geom-brep/src/implicit.rs door 1 summed_bound is phase_error, the phase's
 crates/geom-brep/src/pcurve_cache.rs door 1 summed_bound is the anchored read's slack: slack + rounding_charge(2·reach), over the chart's lever
 crates/geom-brep/src/pcurve_cache/spline_incidence.rs door 1 net_drift is the cut: gap − read − cut, clamped at zero
 crates/geom-brep/src/props/curved.rs other 1
+crates/geom-brep/src/ssi/ends.rs other 1
 crates/pncad-py/src/py/mate.rs other 1
 crates/pncad-py/src/py/resolve.rs other 2
 crates/sweep/src/blend/build.rs other 1

@@ -153,15 +153,15 @@ fn an_on_plane_off_wall_carrier_is_refused_by_the_nurbs_side() {
         fixture_lever(1.0),
         band(),
     ) {
-        Err(PlaneNurbsRefusal::Limb { limb, margin }) => {
-            let value = upper(margin);
-            println!(
-                "M7-8 wall-side falsifier: {} measured {value:e} m (planted {off:e} m)",
-                limb.name()
-            );
+        // The wall has no image of a carrier past its band: the refusal
+        // is the image's, with the wall's distance.
+        Err(PlaneNurbsRefusal::WallImage(geom_brep::WallImageStop::OffWall {
+            distance, ..
+        })) => {
+            println!("M7-8 wall-side falsifier: the wall {distance:e} m off (planted {off:e} m)");
             assert!(
-                value >= off * 0.5,
-                "the refusal carries the radial displacement the wall alone saw: {value:e}"
+                distance >= off * 0.5 && distance <= off * 1.01,
+                "the refusal carries the radial displacement the wall alone saw: {distance:e}"
             );
         }
         other => panic!("a carrier {off:e} m off the WALL must refuse typed: {other:?}"),
@@ -536,10 +536,11 @@ fn a_non_lane_defect_on_this_class_is_reported() {
 /// one producer, in both of its shapes.** The true locus, on two
 /// carrier domains:
 ///
-/// - `[1e6, 1e6 + 1e-9]`, far narrower than an ulp of its ends times
-///   the schedule's 32 steps: every foot converges and the
-///   interpolation succeeds, and re-expressing the image on that domain
-///   collapses its knots under `f64` rounding;
+/// - `[1e6, 1e6 + 3e-10]`, three ulps of its ends wide: narrower than
+///   an ulp times a line's chain of 8 spans, whose knots collapse there
+///   under `f64` rounding, and too narrow for the feet of a spline's
+///   one-span chain to be read at their own parameters, so its image
+///   takes knots until they collapse too;
 /// - `[−f64::MAX, f64::MAX]`, whose width overflows: no knot vector
 ///   admits it, and a line's image over it is refused at the door with
 ///   the interval's fault (`DomainInvalid`, the span check), before the
@@ -560,7 +561,7 @@ fn a_carrier_domain_the_door_refuses_refuses_as_the_domain_door() {
     let wall = quarter_cylinder_wall();
     // (lo, hi, whether the fault is the knot collapse, what it says)
     let rows = [
-        (1.0e6, 1.0e6 + 1.0e-9, true, "collapsed"),
+        (1.0e6, 1.0e6 + 3.0e-10, true, "collapsed"),
         (
             -f64::MAX,
             f64::MAX,
