@@ -1324,8 +1324,10 @@ fn bored_ball_of(r: f64, sign: f64) -> Body<f64> {
 /// triangle whose corners are all rim points where both faces lay such a
 /// triangle (`mesh::join`'s census). Each cell pins the points the bore's
 /// patch gained there ([`holds_the_relation`]): 15 to 25 a cell at δ 3 to
-/// 0.3 (and 21 at δ 0.1 for sign −1), none at δ 0.04, where the neighbour
-/// lays a row between the rims and no triangle of rim points alone. A
+/// 0.3, none at δ 0.1 and 0.04, where the neighbour lays a row between
+/// the rims and no triangle of rim points alone. (At δ 0.1 the sphere
+/// face's band is one row exactly in reals, the shell being δ/2 thick,
+/// so its count is its step's last bit: it lays the row.) A
 /// second, thicker ball (radius 1.3, a shell of 0.3) gains none at any δ:
 /// its neighbour never makes the bore's sides. Every cell passes
 /// `check_mesh` and is the body's
@@ -1339,7 +1341,6 @@ fn a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge() {
     let cuts = |r: f64, sign: f64, delta: f64| match (r == 1.05, sign > 0.0, delta) {
         (true, _, 3.0 | 1.0) | (true, false, 0.3) => 15,
         (true, true, 0.3) => 25,
-        (true, false, 0.1) => 21,
         _ => 0,
     };
     let mut cells = 0usize;

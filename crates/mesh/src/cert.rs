@@ -234,17 +234,29 @@ pub fn cert_cylinder(origin: Point3<f64>, axis: Vec3<f64>, r: f64, tri: [Point3<
         return f64::NAN;
     }
     let (foot, across) = axis_beside(origin, axis, tri);
-    let [a, b, c] = in_one_order(tri).map(|p| across(p - foot));
-    let sides = [b - a, c - b, a - c];
-    let normal = sides[0].cross(sides[1]);
-    // The axis's point is the shadow plane's origin.
-    let inside = [(a, sides[0]), (b, sides[1]), (c, sides[2])]
-        .iter()
-        .all(|&(from, side)| side.cross(-from).dot(normal) > 0.0);
-    if inside {
+    let shadow = in_one_order(tri).map(|p| across(p - foot));
+    if !all_finite(shadow.iter().flat_map(|v| [v.x, v.y, v.z])) {
+        return f64::NAN;
+    }
+    // The axis's point, the shadow plane's origin, is inside the shadow
+    // where no arc between two of its corners' azimuths about it is half
+    // a turn or more. Each azimuth is read from a corner's own offset from
+    // the axis, a length near `r`, so it keeps its digits where two
+    // corners share a ruling and their shadow has no area.
+    let turn = |p: Vec3<f64>| {
+        let q = shadow[0];
+        geom_core::Real::atan2(q.cross(p).dot(axis), q.dot(p) * axis.norm())
+    };
+    let mut azimuths =
+        [0.0, turn(shadow[1]), turn(shadow[2])].map(|t: f64| t.rem_euclid(core::f64::consts::TAU));
+    azimuths.sort_by(f64::total_cmp);
+    let gap = (azimuths[1] - azimuths[0])
+        .max(azimuths[2] - azimuths[1])
+        .max(azimuths[0] + core::f64::consts::TAU - azimuths[2]);
+    if gap < core::f64::consts::PI {
         return finite_or_nan(r);
     }
-    finite_or_nan(widest_chord(r, [a, b, c]))
+    finite_or_nan(widest_chord(r, shadow))
 }
 
 /// **Sphere certificate: the deviation of a flat triangle with its
@@ -2335,7 +2347,7 @@ mod tests {
             } else {
                 cert_cylinder(frame.o, frame.e[2], r, tri)
             };
-            if !(bound > 0.0) {
+            if bound.is_nan() || bound <= 0.0 {
                 continue;
             }
             let delta = bound * rng.range(0.5, 1.5);
