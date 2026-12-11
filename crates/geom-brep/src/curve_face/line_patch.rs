@@ -131,12 +131,9 @@ use geom_core::spline::pieces::binomial;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::curve_pair::MeetFault;
-use crate::pcurve_cache::spline_incidence::{Cell as CutCell, Control, Cut, Fraction};
+use crate::pcurve_cache::spline_incidence::{Cell, Control, Cut, Fraction};
 use crate::roots::Unsettled;
 
-/// A cut's cell carrying values alone: the arm decides on values and
-/// reads no rounding ([`crate::pcurve_cache::spline_incidence::Carry`]).
-type Cell<T> = CutCell<T>;
 
 /// A residual's coefficient against the band: whether a region's points
 /// all stand off one plane through the line. The spline face door's own
