@@ -56,6 +56,7 @@ pub fn resolution<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> Option<T>
     } else {
         tau
     };
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     Some(T::from_f64(UNIT_ROUNDOFF) * speed * (T::from_f64(RESOLUTION_ROUNDINGS) * reach + tau))
 }
 

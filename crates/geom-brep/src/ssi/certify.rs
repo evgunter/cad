@@ -494,6 +494,7 @@ fn refined_net(kv: &KnotVector, weights: &[f64], coords: &[Vec<Interval>]) -> Op
 /// rotation about an ulp wide at each entry, and nothing a computation
 /// widened is this narrow. It is `16·EPSILON`, 32 units in the last
 /// place of an entry below one.
+// bare-rounding: pose — a pose read at rounding's zero, owed a decision at the band.
 const FRAME_ROUNDING: f64 = 16.0 * f64::EPSILON;
 
 /// **A frame direction as `f64` structure**: each component's midpoint,

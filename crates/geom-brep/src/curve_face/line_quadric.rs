@@ -555,6 +555,7 @@ impl<T: Decide> Centred<T> {
     /// `|a|` and `2|b|` times them. Read about the start
     /// ([`About::Start`]) it is the plain `disc`.
     pub fn charged(&self, disc: T, about: About) -> T {
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         geom_core::Rounded {
             value: disc,
             error: self.disc_error(about),
@@ -574,6 +575,7 @@ impl<T: Decide> Centred<T> {
             return T::zero();
         }
         let [a, b, _] = self.coeffs;
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         a.abs() * geom_core::rounding_charge(self.far * self.near)
             + T::from_f64(2.0) * b.abs() * geom_core::rounding_charge(self.far * self.speed)
     }
@@ -597,7 +599,9 @@ impl<T: Decide> Centred<T> {
     /// parameter: [`Self::roots`]' bound read at that root alone.
     fn slack_at(&self, s: T, disc: T) -> T {
         let run = self.speed * s.abs();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let residual = geom_core::rounding_charge((self.far + run) * (self.near + run));
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         over_root_slope(residual, disc) + geom_core::rounding_charge(self.shift.abs() + s.abs())
     }
 }

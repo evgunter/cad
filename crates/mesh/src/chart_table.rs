@@ -142,6 +142,7 @@ impl SingularPoint {
     /// reach but through the row. A row inside the domain has no past.
     /// Read on a sphere's and a spindle sheet's `v`, angles both.
     pub(crate) fn passed_by(self, v: f64) -> bool {
+        // bare-rounding: pose — a pose read at rounding's zero, owed a decision at the band.
         let reach = self.v.abs() * (1.0 + 4.0 * f64::EPSILON);
         match self.end {
             RowEnd::Top => v > reach,

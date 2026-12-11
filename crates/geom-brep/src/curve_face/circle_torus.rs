@@ -377,6 +377,7 @@ pub(super) fn meridian<T: Decide>(
     axes: &Axes<T>,
 ) -> T {
     let origin = Point3::new(T::zero(), T::zero(), T::zero());
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let rounding = rounding_charge(
         (circle.frame().origin() - origin).norm() + (t_center - origin).norm() + major_radius,
     );
@@ -444,6 +445,7 @@ fn circle_walk<T: Decide>(
             theta,
         )
     };
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let noise = rounding_charge(h.terms) + T::from_f64(16.0) * dropped;
     let found = crate::half_angle::half_angle_roots_past(
         &harmonics,
@@ -694,6 +696,7 @@ pub(super) fn parallel_roots<T: Decide>(
         let spread = c.acos();
         let sin_spread = (T::one() - c.powi(2)).max(T::zero()).sqrt();
         let slope = half / minor_radius * radius * offset * sin_spread / contour;
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let rounding = rounding_charge(contour.powi(2) + offset.powi(2) + radius.powi(2))
             / (two * radius * offset);
         let slack = radius * (contours.charge / slope + rounding / sin_spread);

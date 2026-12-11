@@ -542,6 +542,7 @@ impl Bracketed<'_> {
     /// in, about the plane's origin or the partner's centre or axis.
     fn at(self, p: Point3<f64>) -> (f64, Vec3<f64>, f64) {
         let q = self.form.framed_point(p);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         (
             crate::implicit_residual(self.surface, p).abs() + self.form.lift().abs().hi(),
             crate::implicit_gradient(self.surface, p),

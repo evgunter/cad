@@ -163,6 +163,7 @@ fn torus_walk_metered<T: Decide>(
                 t0,
                 t1,
                 speed_hi: conic.speed_hi(),
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 noise: rounding_charge(h.terms),
                 f_per_metre: floor,
                 f_per_metre_hi: h.f_per_metre_surface,

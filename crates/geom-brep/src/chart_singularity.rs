@@ -1493,6 +1493,7 @@ fn sum_walk<T: Decide>(
     // roundoff, `geom_core::UNIT_ROUNDOFF`).
     // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound (a rounding
     //   pad): a summation's rounding factor, from the count of its terms
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let rounding = T::from_f64(2.0 * (m as f64 + 8.0) * geom_core::UNIT_ROUNDOFF) * magnitude;
     let error = errors.iter().fold(rounding, |a, &e| a + e);
     Some(WalkSum {

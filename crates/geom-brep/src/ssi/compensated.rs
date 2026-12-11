@@ -30,6 +30,7 @@ use geom_core::Interval;
 use geom_core::exact::{two_product as two_prod, two_sum};
 
 /// The unit roundoff, `2⁻⁵³`.
+// bare-rounding: exact-arith — an error-free transformation, computing exactly.
 const U: f64 = f64::EPSILON / 2.0;
 
 /// The smallest leading part a bound is trusted at.

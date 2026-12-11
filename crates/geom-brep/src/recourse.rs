@@ -1200,6 +1200,7 @@ pub const KERNEL_LIMIT_EXTENT_FACTOR: f64 = 64.0;
 /// loosening as the last resort and the kernel bug it may be.
 pub(crate) fn kernel_limit_end(bound: f64, width: f64, extent: f64) -> End<'static> {
     let rounding = bound <= KERNEL_LIMIT_ROUNDING_FACTOR * width;
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     if rounding && width <= KERNEL_LIMIT_EXTENT_FACTOR * extent * f64::EPSILON {
         End::lever(
             "The bound is the curve's own rounding at its length, too long to certify at this \

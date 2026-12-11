@@ -2383,6 +2383,7 @@ fn section_pin_refusal<T: Decide>(
     let EulerOpError::DescriptionUncertified { error, .. } = &refusal else {
         return refusal.into();
     };
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     let Some(rho) =
         geom_brep::carrier_resolution::resolution(&spec.carrier, spec.param_start, spec.param_end)
     else {

@@ -212,6 +212,7 @@ pub(crate) fn read_sections<T: geom_brep::ScalarLanes>(
     }
     let plane = plane()?;
     let entered = entered_faces((body, tips), (vertex, at), plane, &far, band)?;
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let Some(sine) = entered
         .into_iter()
         .filter_map(|face| section_sine(body, (vertex, at), face, plane, band))
@@ -225,6 +226,7 @@ pub(crate) fn read_sections<T: geom_brep::ScalarLanes>(
     let Some(sine) = sine.divisor("vertex_section_sine") else {
         return Ok(on_plane);
     };
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let reading = offset
         .value
         .with_charge(skew(offset.normal, plane, at))
@@ -411,11 +413,14 @@ fn section_sine<T: geom_brep::ScalarLanes>(
     // charge over the same sine, this share decides nothing until the
     // sine is a few ulps, where the offset's has long been past `ε/K`.
     let g = geom_brep::implicit_gradient(&wall, at).normalize();
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let charge = geom_core::running::direction_rounding(T::one());
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let g = [g.x, g.y, g.z].map(|c| Rounded {
         value: c,
         error: charge,
     });
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let [x, y, z] = geom_core::running::cross(geom_core::running::exact_vec(plane.normal.get()), g);
     Some(x.hypot(y).hypot(z))
 }

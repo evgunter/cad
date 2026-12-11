@@ -461,6 +461,7 @@ pub(super) fn conditioned<T: Decide>(
     arm: Lever<T>,
     band: Band,
 ) -> Result<Conditioned, geom_core::Indeterminate> {
+    // bare-rounding: pose — a pose read at rounding's zero, owed a decision at the band.
     let spread = geom_core::running::direction_rounding(arm.length()) / s;
     Ok(
         match decide("bool_fans_meet_conditioning", Margin::of(spread), band)? {
