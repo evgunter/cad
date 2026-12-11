@@ -167,11 +167,15 @@ impl<T: Bounds> NurbsSurface<T> {
                     #[allow(clippy::cast_precision_loss)]
                     let fu = i as f64 / (PROJECT_SEEDS_PER_SPAN - 1) as f64;
                     let u = a0 + (a1 - a0) * fu;
+                    // from_computed: owed(project-seed-evaluates-at-computed-places-under-a-bound-that-admits-a-dual) — project_seed:
+                    //   a sweep's place under a bound that admits a dual
                     let tu = T::from_computed(u);
                     for j in 0..PROJECT_SEEDS_PER_SPAN {
                         #[allow(clippy::cast_precision_loss)]
                         let fv = j as f64 / (PROJECT_SEEDS_PER_SPAN - 1) as f64;
                         let v = b0 + (b1 - b0) * fv;
+                        // from_computed: owed(project-seed-evaluates-at-computed-places-under-a-bound-that-admits-a-dual) — project_seed:
+                        //   a sweep's place under a bound that admits a dual
                         let d = win.eval_in_span(tu, T::from_computed(v)) - p;
                         let d2 = mid(d.dot(d));
                         // Strict `<`: first minimum wins, NaN never does.
@@ -234,6 +238,8 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             let Some(win) = self.window_at(u, v) else {
                 break;
             };
+            // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — project_from_seed:
+            //   Newton's iterate or the stagnation foot, the foot project returns
             let j = win.ders_in_span(T::from_computed(u), T::from_computed(v));
             let r = j.point - p;
             // The iteration reads structure through the brackets; the
@@ -282,6 +288,8 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                 let Some(win) = self.window_at(un, vn) else {
                     break;
                 };
+                // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — project_from_seed:
+                //   Newton's iterate or the stagnation foot, the foot project returns
                 let jn = win.ders_in_span(T::from_computed(un), T::from_computed(vn));
                 let r = jn.point - p;
                 let dist = r.norm();
