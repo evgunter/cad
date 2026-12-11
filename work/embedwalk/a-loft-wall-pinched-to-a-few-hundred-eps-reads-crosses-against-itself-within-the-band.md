@@ -168,3 +168,38 @@ loft's rulings pair the two sections at equal parameters (the sections
 are one profile placed twice). The monotone arm's failing eigenvalue
 across the pinch was not logged on these heads. The residue trace
 measured `9.3e-9` at one cell.
+
+## Fixed in part (2026-12-11, `embedwalk/loft-crosses`): no `Crosses`; the 36 asks refuse `Budget(Pairs)`
+
+**The change** (`clearance.rs`, the verdict door's verifier in
+`embedded`, and `Enclosure::joins`). The verifier takes the station
+pairs in order of their separation's upper end, as before, and passes
+over a pair the face itself joins within the band: one face read
+against its own whole patch (`Region::Whole`, so every chart rectangle
+between two of its points lies in the face), whose chart path from one
+station to the other, read as 1, 4, 16 or 64 legs, has every
+restricted control point of every leg's rectangle (`rect_net`) decided
+within the band of the path's middle point at `SELF_INTERSECTION_GAP`.
+The first pair it does not pass over is confirmed or declined as
+before. A declined offer is what it was: the exhibit arm splits on, and
+the definite-reading arm keeps `WitnessUnverified`. So the guard never
+yields `Embedded`, and it keeps any pair whose path leaves the band,
+or that it cannot read.
+
+**What moved** (hosted `probe.yml`, `sweep`, harness
+`embedwalk/loft-crosses-probe36b`, 48862784070): all 36 asks refuse
+`Budget(Pairs)` on Nurbs `6v1` against itself. None reads `Crosses`.
+Each takes about 7 s to reach the budget. The 26 that read `Crosses`
+on main (this row's 48828295598) are refusals now, as expected.
+
+**A single rectangle was not enough.** The first cut read the one chart
+rectangle the two stations span, about the first station
+(48856516099). That withdrew the in-plane asks. The tilted ones still
+read `Crosses` (17 of 36), at stations a few `1e-10` apart in `u` and a
+few `1e-3` in `v`. There the ruling is oblique to the `u` iso, so the
+rectangle's corner stands past the band while the path does not.
+
+**Still open.** All 36 now spend the pair budget at the pinch: the
+`Budget(Pairs)` half of this row, a design question (`## Traced`,
+"Proposed fix", second bullet), is unchanged and is now the whole
+residue.
