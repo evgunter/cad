@@ -5066,7 +5066,7 @@ pub fn sphere_region_cover<T: Decide>(
 /// that distance Zero and its foot on the circle within the arc's span
 /// (`props_sphere_pole_on_arc`, [`arc_point_margin`]).
 ///
-/// The distance is `R·(atan2(ρ, h) − atan2(|â × w|, â·w))`, the cap's
+/// The distance is `R·(∠(ρ, h) − ∠(|â × w|, â·w))`, the cap's
 /// angular radius less the point's angle from the axis, with `w = p − c`
 /// and `h = (C − c)·â`: two angles each read from a pair of lengths, no
 /// difference of near-equal lengths and nothing divided. A pole's height
@@ -5086,8 +5086,10 @@ fn pole_against_arc<T: Decide>(
     band: Band,
 ) -> Result<(Option<T>, bool), PropsError> {
     let w = p - center;
-    let distance = (arc.radius.atan2((arc.centre - center).dot(arc.axis))
-        - arc.axis.cross(w).norm().atan2(arc.axis.dot(w)))
+    // Both angles lie in `[0, π]`, read on the branch about a quarter turn.
+    let from_axis = |sine: T, cosine: T| geom::Azimuth::of(sine, cosine).about(geom::Quarter(1));
+    let distance = (from_axis(arc.radius, (arc.centre - center).dot(arc.axis))
+        - from_axis(arc.axis.cross(w).norm(), arc.axis.dot(w)))
         * radius;
     let on_arc = || {
         classify_as(
@@ -5140,10 +5142,20 @@ fn pole_against_arc<T: Decide>(
 ///   is read through a quarter-turn shift so its branch cut sits half a
 ///   turn from both ends of that range. A whole circle
 ///   (`props_sphere_pole_arc_full`) sweeps a whole turn along its
-///   circulation. A pole within the band of an arc's circle and off the
-///   arc leaves its circulation unread, which [`pole_turning`] needs
-///   only where the arc's image sweeps half a turn or more; there the
-///   loop is refused (`props_sphere_pole_arc_leads`).
+///   circulation. A pole within the band of an arc's circle and clear
+///   of the arc leaves its circulation unread, which [`pole_turning`]
+///   needs only where the arc's image sweeps half a turn or more; there
+///   the loop is refused (`props_sphere_pole_arc_leads`). Such a sweep
+///   needs the pole's distance `d` to the circle to be about the foot's
+///   distance to the arc's nearer end or more: near the circle the
+///   image is the circle inverted about the pole, on which an arc clear
+///   of the foot by `m` and `m′` either side sweeps
+///   `2π − 2·atan(m/d) − 2·atan(m′/d)`, half a turn only where
+///   `m·m′ ≤ d²`. A pole read clear of the arc stands further from its
+///   foot's nearer end than the band reaches (`d < m`), so a refusal
+///   here needs a band comparable to the sphere's radius. Measured at
+///   60 digits over 150 000 random arcs: none sweeps half a turn with
+///   `d < 0.85·m`, and none with `d < 10⁻³·R` and `d < 4.9·m`.
 ///
 /// The sum is a whole turn up to rounding and is decided by its sign,
 /// levered by `R` (`props_sphere_pole_winding`). It is a winding about a
@@ -7641,12 +7653,7 @@ mod pole_climb_rows {
         let axis = Vec3::new(alpha.sin(), 0.0, alpha.cos());
         let centre = Point3::new(0.0, 0.0, 0.0) + axis * beta.cos();
         sphere_loop(vec![
-            arc(
-                centre,
-                axis,
-                centre + Vec3::new(0.0, beta.sin(), 0.0),
-                2.0,
-            ),
+            arc(centre, axis, centre + Vec3::new(0.0, beta.sin(), 0.0), 2.0),
             arc(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
@@ -7700,11 +7707,13 @@ mod pole_climb_rows {
                 polar.cos(),
             )
         };
-        let read = |p| {
-            pole_against_arc(o, 1.0, &rim, p, band).unwrap()
-        };
+        let read = |p| pole_against_arc(o, 1.0, &rim, p, band).unwrap();
         assert_eq!(read(at(1e-6, -0.5)), (Some(1.0), false), "definite outside");
-        assert_eq!(read(at(-1e-6, -0.5)), (Some(-1.0), false), "definite inside");
+        assert_eq!(
+            read(at(-1e-6, -0.5)),
+            (Some(-1.0), false),
+            "definite inside"
+        );
         assert_eq!(read(at(3e-10, -0.5)), (None, false), "Zero, off the arc");
         assert_eq!(read(at(3e-10, 0.5)), (None, true), "Zero, on the arc");
         assert_eq!(read(at(3e-9, -0.5)), (None, false), "in band, off the arc");
@@ -7990,6 +7999,10 @@ mod pole_plane_rows {
             Some(NonzeroSign::Positive),
             "above the plane"
         );
-        assert_eq!(plane_side(at(-1e-15)), Some(NonzeroSign::Negative), "below it");
+        assert_eq!(
+            plane_side(at(-1e-15)),
+            Some(NonzeroSign::Negative),
+            "below it"
+        );
     }
 }
