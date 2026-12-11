@@ -2104,7 +2104,10 @@ in their space moves none of its bits ([determinism]). The frame is no
 part of the operation's meaning: the body up to that rigid map, its
 names and every verdict outside the sliver band are the same in any
 frame, and a minted reference direction is a function of the inputs,
-not of the axes. An operand in another frame is read into it through
+not of the axes. A vertex where two of the body's curves meet
+tangentially is the same to ε across those curves, and along them to
+the stretch over which they agree within ε. An operand in another
+frame is read into it through
 their relative placement, which moves where the operand stands and
 none of its data: a reading within one operand is made in its own
 coordinates, and only a reading between two goes through their
