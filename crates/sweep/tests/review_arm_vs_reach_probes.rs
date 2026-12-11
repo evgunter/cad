@@ -216,6 +216,21 @@ fn review_lengths() {
     report(bad, none);
 }
 
+/// One pose of [`review_curved`]: the disc of radius `r` centred at
+/// `(0, c)`, its vertex at the origin, and the boss of long edge `lb`
+/// at `−θ`, each as a slab.
+fn curved_pose(r: f64, c: f64, lb: f64, theta: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
+    let s = 300.0 * tol().eps();
+    let az = if c > 0.0 {
+        -core::f64::consts::FRAC_PI_2
+    } else {
+        core::f64::consts::FRAC_PI_2
+    };
+    let a = prism(vec![circle((0.0, c), r, az)], -0.5, 0.5, None);
+    let b = prism(vec![poly(&boss(s, lb, theta))], -0.3, 0.3, None);
+    (a, b)
+}
+
 /// A curved bound: a disc of radius `r` through the origin, its vertex
 /// there, centred above (`+r`, bending toward the boss) or below
 /// (`−r`, bending away), as a slab beside the boss's slab.
@@ -227,21 +242,7 @@ fn review_curved() {
         for c in [r, -r] {
             for theta in THETAS {
                 let bq = boss(s, lb, theta);
-                let a = prism(
-                    vec![circle(
-                        (0.0, c),
-                        r,
-                        if c > 0.0 {
-                            -core::f64::consts::FRAC_PI_2
-                        } else {
-                            core::f64::consts::FRAC_PI_2
-                        },
-                    )],
-                    -0.5,
-                    0.5,
-                    None,
-                );
-                let b = prism(vec![poly(&bq)], -0.3, 0.3, None);
+                let (a, b) = curved_pose(r, c, lb, theta);
                 let ngon: Vec<_> = (0..20_000)
                     .map(|k| {
                         let t = TAU * f64::from(k) / 20_000.0;
@@ -308,6 +309,64 @@ fn review_curved() {
         );
         main || srec || shared || coarse
     });
+}
+
+/// **The small disc bending away, its unions at `θ = 1e-3`, runs past
+/// the depth floor at the gate's budgets.** The gate's ask (`clearance::embedded` at
+/// depth 40 and 65,536 pairs) over each solid of A ∪ B and B ∪ A of
+/// [`review_curved`]'s `r = 0.05`, `c = −0.05` pose at `θ = 1e-3`, both
+/// boss lengths: the disc's wall cell and the boss's bottom face's part
+/// beside it, `6.5e-7` apart at the depth floor, part along the wall's
+/// normal at their nearest points, `6.4e-3` rad off its normal at the
+/// cell's centre, which none of the five fixed directions is: read
+/// along those alone, the walk runs out of depth there
+/// (`work/embedwalk/the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner.md`).
+/// The pair parts along a searched direction, and each solid
+/// refuses at the departure arm at a shared edge, pinned as it stands.
+/// Red if any refuses `Budget`, or reads anything but that refusal.
+#[test]
+fn review_curved_unions_beside_the_vertex_run_past_the_depth_floor_at_the_gates_budgets() {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    for lb in [0.04, 0.4] {
+        let (a, b) = curved_pose(0.05, -0.05, lb, 1e-3);
+        for (op, x, y) in [("A ∪ B", &a, &b), ("B ∪ A", &b, &a)] {
+            let what = format!("lb={lb}: {op}");
+            let built = topo::union(x, y, tol()).unwrap_or_else(|e| panic!("{what} builds: {e:?}"));
+            let at = &built
+                .body()
+                .unwrap_or_else(|| panic!("{what} is not empty"))
+                .body;
+            assert!(
+                at.records().is_empty(),
+                "{what} holds no record, so the gate asks it"
+            );
+            for (solid, _) in at.solids() {
+                let faces = at.faces_of_solid(solid).unwrap();
+                let verdict =
+                    topo::clearance::embedded(&at.geometric(), faces, band, budgets).verdict;
+                println!("[verdict-read] {what}: {verdict:?}");
+                assert!(
+                    matches!(
+                        verdict,
+                        topo::clearance::Embedding::Refused(
+                            topo::clearance::EngineRefusal::Uncertified {
+                                shared: topo::clearance::SharedCell::Edge(_),
+                                arm: topo::clearance::CertificateArm::Departure,
+                                ..
+                            }
+                        )
+                    ),
+                    "{what}: the union's solid {solid:?} runs past the depth floor and refuses at \
+                 the departure arm at a shared edge; it now reads {verdict:?}, so re-pin it \
+                 (embedded, if that is what it reads)"
+                );
+            }
+        }
+    }
 }
 
 /// A holed plate with the disc's hole and the boss standing on it.

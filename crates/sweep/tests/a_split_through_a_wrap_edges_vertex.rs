@@ -745,6 +745,103 @@ fn a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round() 
     report(&failures, runs);
 }
 
+/// One pose of
+/// [`a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round`]:
+/// the cylinder at `phase`, turning `sweep`, tilted about x by `t`,
+/// and the brick `z ≤ z₀` whose top passes `offset` above the turned
+/// bottom vertex.
+fn strut_pose(
+    phase: f64,
+    sweep: f64,
+    t: f64,
+    offset: f64,
+) -> (topo::AtRestBody<f64>, topo::AtRestBody<f64>) {
+    let half = 5.0;
+    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), t);
+    let lift = |p: [f64; 3]| turn.transform_point(Point3::new(p[0], p[1], p[2])).z;
+    let z0 = lift([phase.cos(), phase.sin(), 0.0]) + offset;
+    let a = topo::test_support::finished(
+        "the tilted cylinder",
+        topo::transform_rigid(
+            &cylinder(phase, sweep),
+            &geom_core::test_support::rigid(&turn, tol()),
+        )
+        .unwrap(),
+        tol(),
+    );
+    let brick = sweep::test_support::brick::<f64>((-half, half), (-half, half), (-half, z0), tol());
+    (
+        a,
+        topo::test_support::finished("the half-space", brick, tol()),
+    )
+}
+
+/// **The strut's unions at phase 2 tilted toward −x run past the depth
+/// floor at the gate's budgets.** The gate's ask (`clearance::embedded` at depth 40
+/// and 65,536 pairs) over each solid of A ∪ B at the poses
+/// [`a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round`]
+/// builds with its plane `0.6ε` or `0.9ε` off the vertex: the cylinder's
+/// cell at the strut vertex and the brick top's cell beside it part
+/// along a direction `10°` off the top's normal, which none of the five
+/// fixed directions is: read along those alone, the walk runs out of
+/// depth there
+/// (`work/embedwalk/the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner.md`).
+/// The pair parts along a searched direction, and each solid
+/// refuses at the departure arm at a shared edge, pinned as it stands.
+/// Red if any refuses `Budget`, or reads anything but that refusal.
+#[test]
+fn the_strut_unions_beside_the_vertex_run_past_the_depth_floor_at_the_gates_budgets() {
+    let (eps, budgets) = (
+        tol().eps(),
+        topo::clearance::Budgets {
+            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    );
+    let band = geom_core::Band::linear(tol()).unwrap();
+    for (t, offset) in [
+        (-0.4, 0.9 * eps),
+        (-0.4, -0.9 * eps),
+        (-FRAC_PI_4, 0.6 * eps),
+        (-FRAC_PI_4, -0.6 * eps),
+        (-0.9, 0.6 * eps),
+        (-0.9, -0.6 * eps),
+    ] {
+        let (a, b) = strut_pose(2.0, TAU, t, offset);
+        let what = format!("tilt {t}, offset {offset:e}");
+        let built = boolean_op_with(BooleanOp::Union, &a, &b, SweepStrategy::Realized, tol())
+            .unwrap_or_else(|e| panic!("{what}: A ∪ B builds: {e:?}"));
+        let at = &built
+            .body()
+            .unwrap_or_else(|| panic!("{what}: A ∪ B is not empty"))
+            .body;
+        assert!(
+            at.records().is_empty(),
+            "{what}: A ∪ B holds no record, so the gate asks it"
+        );
+        for (solid, _) in at.solids() {
+            let faces = at.faces_of_solid(solid).unwrap();
+            let verdict = topo::clearance::embedded(&at.geometric(), faces, band, budgets).verdict;
+            println!("[verdict-read] {what}: {verdict:?}");
+            assert!(
+                matches!(
+                    verdict,
+                    topo::clearance::Embedding::Refused(
+                        topo::clearance::EngineRefusal::Uncertified {
+                            shared: topo::clearance::SharedCell::Edge(_),
+                            arm: topo::clearance::CertificateArm::Departure,
+                            ..
+                        }
+                    )
+                ),
+                "{what}: the union's solid {solid:?} runs past the depth floor and refuses at \
+                 the departure arm at a shared edge; it now reads {verdict:?}, so re-pin it \
+                 (embedded, if that is what it reads)"
+            );
+        }
+    }
+}
+
 /// The held rows' refusal: the join's ring role order (`join.rs`
 /// `ring_order`), its one site.
 const RING_ROLE_DESYNC: &str = "derived ring role order separates a loose scaffolding pair";
