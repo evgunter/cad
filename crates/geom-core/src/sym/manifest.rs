@@ -27,7 +27,7 @@
 //! axis comparison `|n.z| − max(|n.x|, |n.y|)/2` takes an `abs` of the
 //! frame normal's `z`: on a `FaceFrame` over the END cap of a body
 //! extruded from a frame tilted about `u`, that `z` is `1/sqrt(P(t))`
-//! for a polynomial `P` in the document's parameter — an `Inv` of a
+//! for a polynomial `P` in the document's parameter — the reciprocal of a
 //! `sqrt` atom, positive wherever it has a value at all — and on the
 //! same body's START cap, or with the frame's `v` flipped, it is
 //! `−1/sqrt(P(t))`, the same atom negated, which is what the negative
@@ -280,7 +280,7 @@ use super::{AtomInfo, Session, SymOp, indet_atom, signed};
 
 /// How many atom arguments deep `positive` looks before it declines.
 /// The normalisation chains this rule is for are two deep — a `sqrt`
-/// atom over a polynomial, under an `Inv` — and `sqrt` of `sqrt` of
+/// atom over a polynomial, under a reciprocal — and `sqrt` of `sqrt` of
 /// `sqrt` is three; the cap is set well clear of both at four.
 ///
 /// **What it bounds, honestly**: the DEPTH of the atom-argument

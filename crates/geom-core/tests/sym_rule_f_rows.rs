@@ -119,7 +119,7 @@ pub(crate) fn sound(what: &str, (l, v): (String, f64)) -> String {
     l
 }
 
-/// `1/sqrt(1 + t²)` — an `Inv` of a `sqrt` atom whose argument is a
+/// `1/sqrt(1 + t²)` — the reciprocal of a `sqrt` atom whose argument is a
 /// positive constant plus a square: the shape a re-normalised stored
 /// unit vector's `z` component arrives in, and the one the predicate is
 /// written for.

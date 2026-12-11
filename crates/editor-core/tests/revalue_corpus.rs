@@ -965,10 +965,14 @@ fn a_decision_answered_with_another_sign_keeps_what_follows_apart() {
     );
 }
 
-/// Every op `revalue` mirrors, re-valued at `p1` against `Sym<f64>`'s own
+/// Every op `revalue` reads, re-valued at `p1` against `Sym<f64>`'s own
 /// build there: one decision per op, over two parameters, each inside
-/// its op's domain at both points. A drifted arm is a false laundering
-/// on every corpus row that reaches the op; this row names the op.
+/// its op's domain at both points. Build and re-valuation number a node
+/// by one function (EX2), so this row does not see a mis-numbered op
+/// (the point row's op table does, against `Interval`'s own ops); it
+/// names an op re-valuation declines, or one whose node at `p0` is not
+/// its node at `p1`, either of which reads as a laundering on every
+/// corpus row that reaches the op.
 #[test]
 fn revalue_mirrors_every_op_as_sym_builds_it() {
     use geom_core::Real;

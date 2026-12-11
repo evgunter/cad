@@ -7,7 +7,9 @@
 //! number is made by [`number`](crate::sym::scalar::number) (or, for an
 //! op that makes two at once, `pair`) from the op, its payload and its
 //! operands' numbers, and re-valuation
-//! ([`evaluate`](crate::sym::point::evaluate)) calls the same function.
+//! ([`evaluate`](crate::sym::point::evaluate)) calls the same function;
+//! the named exceptions, each with its reason, are listed on
+//! [`Sym`](crate::sym::Sym).
 //!
 //! A posed reading of [`Real`](crate::Real) (one that is more than one
 //! operation: `difference_dot`, `harmonic_belly`, `quartic_sign_algebra`,
@@ -20,7 +22,8 @@
 //! entries, which no expression walk reads.
 
 use super::{Session, SymId, SymNode, SymOp, intern, mint};
-use crate::real::Real;
+use crate::predicate::{Band, Decide, Decided, Indeterminate};
+use crate::real::{Real, StoredHarmonic};
 use crate::spline::SpanLocate;
 
 /// **The symbolic tier's lane scalar**: a number and a handle into the
@@ -33,11 +36,16 @@ use crate::spline::SpanLocate;
 /// the one direction E12 sanctions: a margin whose expression is
 /// identically zero answers `Zero` without consulting the enclosure.
 ///
-/// The fields are private to this module, so outside it a node is paired
-/// only with the number [`number`] makes for it or an input's. Inside it
-/// the pairs written by hand are the named exceptions, each with its
-/// reason: [`Sym::meeting`] (`meet_readings`), [`Sym::identity_over_free`]
-/// (`free_identity`), and the change-of-scalar lift [`Sym::lifted`].
+/// The fields are private to this module, so a node is paired only with
+/// the number [`number`] makes for it, an input's, or one of the named
+/// exceptions here, each with its reason: [`Sym::meeting`]
+/// (`meet_readings`), the limb identity of `free_identity` (this module's
+/// `Decide` impl), the change-of-scalar lift ([`Sym::lifted`], which
+/// takes only a sealed [`crate::lift::Lift`], and [`Sym::tangentless`]),
+/// and the enclosure hull ([`Sym::hull`], numbered by
+/// [`SpanLocate::enclosure_hull`], which re-valuation declines). The
+/// crate-visible `lift::Tangentless` makes a `Lift` of any closure, so a
+/// module of this crate can still map a number through [`Sym::lifted`].
 /// What an input's number is, is its caller's: [`Sym::param`] binds one
 /// symbol at whatever value each call is handed
 /// (`work/sym/a-parameter-symbol-can-be-bound-at-two-values-in-one-run.md`),
@@ -70,7 +78,7 @@ pub(super) enum Posed {
 }
 
 impl Posed {
-    fn of(payload: u64) -> Option<Self> {
+    pub(super) fn of(payload: u64) -> Option<Self> {
         [
             Self::DifferenceDot,
             Self::HarmonicBelly,
@@ -138,25 +146,64 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
         SymOp::Select => x[0].select_le_zero(x[1], x[2]),
         SymOp::Reading => match Posed::of(payload)? {
             Posed::DifferenceDot => {
-                let v = |i: usize| [x[i], x[i + 1], x[i + 2]];
-                T::difference_dot(v(0), v(3), v(6))
+                let (q, o, n) = dot_of(x);
+                T::difference_dot(q, o, n)
             }
             Posed::HarmonicBelly => {
-                let v = |i: usize| [x[i], x[i + 1], x[i + 2]];
-                let curve = crate::StoredHarmonic {
-                    at: v(0),
-                    axis: v(3),
-                    u_ref: v(6),
-                    semi: (x[9], x[10]),
-                    phase: (x[11], x[12]),
-                };
-                T::harmonic_belly(curve, v(13), v(16))
+                let (curve, o, n) = belly_of(x);
+                T::harmonic_belly(curve, o, n)
             }
             Posed::QuarticDisc => pair(Pair::Quartic, x)[0],
             Posed::QuarticDepth => pair(Pair::Quartic, x)[1],
             Posed::SinOfATwelfth => T::sin_of_a_twelfth(),
         },
     })
+}
+
+/// **The operand layout of the posed readings**, spelled once: each
+/// `*_operands` flattens a reading's arguments into its group's order,
+/// and the `*_of` beside it is what [`number`] reads them back with.
+fn dot_operands<X: Copy>(q: [X; 3], o: [X; 3], n: [X; 3]) -> [X; 9] {
+    [q[0], q[1], q[2], o[0], o[1], o[2], n[0], n[1], n[2]]
+}
+
+fn dot_of<X: Copy>(x: &[X]) -> ([X; 3], [X; 3], [X; 3]) {
+    let v = |i: usize| [x[i], x[i + 1], x[i + 2]];
+    (v(0), v(3), v(6))
+}
+
+fn belly_operands<X: Copy>(curve: StoredHarmonic<X>, o: [X; 3], n: [X; 3]) -> [X; 19] {
+    let StoredHarmonic {
+        at: a,
+        axis: w,
+        u_ref: u,
+        semi,
+        phase,
+    } = curve;
+    [
+        a[0], a[1], a[2], w[0], w[1], w[2], u[0], u[1], u[2], semi.0, semi.1, phase.0, phase.1,
+        o[0], o[1], o[2], n[0], n[1], n[2],
+    ]
+}
+
+fn belly_of<X: Copy>(x: &[X]) -> (StoredHarmonic<X>, [X; 3], [X; 3]) {
+    let v = |i: usize| [x[i], x[i + 1], x[i + 2]];
+    let curve = StoredHarmonic {
+        at: v(0),
+        axis: v(3),
+        u_ref: v(6),
+        semi: (x[9], x[10]),
+        phase: (x[11], x[12]),
+    };
+    (curve, v(13), v(16))
+}
+
+/// **How many operands a group entry holds in its own slots** when
+/// `left` remain: all of them up to three, else two, its third slot
+/// linking the entry that holds the rest. [`group`] writes and
+/// [`operands`] reads by it.
+fn held(left: usize) -> usize {
+    if left <= 3 { left } else { 2 }
 }
 
 /// **The ids a node's number is made from**, in [`number`]'s order: its
@@ -172,11 +219,11 @@ pub(super) fn operands(sess: &Session, n: &SymNode) -> Option<Operands> {
         let g = sess.node_of(at)?;
         debug_assert_eq!(g.op, SymOp::Group, "a reading's operands are a group");
         let left = g.payload as usize;
-        if left <= 3 {
-            out.extend_from_slice(&g.kids[..left]);
+        let here = held(left);
+        out.extend_from_slice(&g.kids[..here]);
+        if here == left {
             break;
         }
-        out.extend_from_slice(&g.kids[..2]);
         at = g.kids[2];
     }
     Some(Operands::Grouped(out))
@@ -197,18 +244,17 @@ impl Operands {
     }
 }
 
-/// The group entry holding `ids`: three to an entry, or two and the
-/// entry holding the rest; its payload is how many it holds in all.
+/// The group entry holding `ids` ([`held`]); its payload is how many it
+/// holds in all.
 fn group(ids: &[SymId]) -> SymId {
     if ids.is_empty() {
         return SymId::UNRECORDED;
     }
     let mut kids = [SymId::UNRECORDED; 3];
-    if ids.len() <= 3 {
-        kids[..ids.len()].copy_from_slice(ids);
-    } else {
-        kids[..2].copy_from_slice(&ids[..2]);
-        kids[2] = group(&ids[2..]);
+    let here = held(ids.len());
+    kids[..here].copy_from_slice(&ids[..here]);
+    if here < ids.len() {
+        kids[2] = group(&ids[here..]);
     }
     intern(SymNode {
         op: SymOp::Group,
@@ -296,20 +342,31 @@ impl<T> Sym<T> {
         }
     }
 
-    /// **The change-of-scalar lift**: the same node, its number mapped
-    /// by `f` ([`Real::without_tangent`], a view's map). The node is
-    /// read at the new scalar by `f`, not by [`number`].
-    pub(super) fn lifted<U>(self, f: impl FnOnce(T) -> U) -> Sym<U> {
+    /// **Named exception: the change-of-scalar lift** (a view's map): the
+    /// same node, its number carried to `U` by the sealed lift `f`. The
+    /// node is read at `U` by `f`, not by [`number`].
+    pub(super) fn lifted<U>(self, f: &impl crate::lift::Lift<T, U>) -> Sym<U> {
         Sym {
-            value: f(self.value),
+            value: f.of(self.value),
             node: self.node,
         }
     }
 }
 
 impl<T: Real> Sym<T> {
+    /// **Named exception: the change-of-scalar lift to the value part**
+    /// ([`Real::without_tangent`]): the same node, its number `T`'s read
+    /// down to [`Real::Value`].
+    pub(super) fn tangentless(self) -> Sym<T::Value> {
+        Sym {
+            value: self.value.without_tangent(),
+            node: self.node,
+        }
+    }
+
     /// Interns `node`, numbered `value`. Private: every caller hands it
-    /// a number [`number`] or [`pair`] made for that node.
+    /// a number [`number`] or `pair` made for that node, but
+    /// [`Sym::hull`], which hands it the hull's.
     fn minted(node: SymNode, value: T) -> Self {
         Self {
             value,
@@ -340,14 +397,59 @@ impl<T: Real> Sym<T> {
         Self::minted(SymNode { op, payload, kids }, value)
     }
 
-    /// The literal `x`, numbered `T::from_f64(x)` ([`SymNode::literal`]).
+    /// The literal `x` ([`SymNode::literal`]), numbered `T::from_f64(x)`.
     pub(super) fn literal(x: f64) -> Self {
-        Self::of(SymOp::Lit, x.to_bits(), [])
+        let Some(value) = number(SymOp::Lit, x.to_bits(), &[]) else {
+            unreachable!("a literal is numbered")
+        };
+        Self::minted(SymNode::literal(x), value)
+    }
+
+    /// [`Real::difference_dot`]: a reading over the plain formula.
+    pub(super) fn posed_difference_dot(q: [Self; 3], o: [Self; 3], n: [Self; 3]) -> Self {
+        let plain = crate::real::plain_difference_dot(q, o, n);
+        Self::reading(Posed::DifferenceDot, plain, &dot_operands(q, o, n))
+    }
+
+    /// [`Real::harmonic_belly`]: a reading over the plain formula.
+    pub(super) fn posed_harmonic_belly(
+        curve: StoredHarmonic<Self>,
+        o: [Self; 3],
+        n: [Self; 3],
+    ) -> Self {
+        let plain = crate::real::plain_harmonic_belly(curve, o, n);
+        Self::reading(Posed::HarmonicBelly, plain, &belly_operands(curve, o, n))
+    }
+
+    /// [`Real::sin_of_a_twelfth`]: a reading over the `Sin` node of
+    /// `τ/12`, numbered `T`'s `1/2`; the tier folds a constant angle
+    /// itself (`trig_at_rational_pi`, rule H's settle).
+    pub(super) fn posed_sin_of_a_twelfth() -> Self {
+        let angle = Self::tau() / Self::from_f64(12.0);
+        Self::reading(Posed::SinOfATwelfth, Self::of(SymOp::Sin, 0, [angle]), &[])
+    }
+
+    /// [`Real::quartic_sign_algebra`]'s `Δ` and `D`: readings over the
+    /// plain formulas, both numbered by one call.
+    pub(super) fn posed_quartic(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
+        let plain = crate::real::plain_quartic_sign_algebra(p, q_hat, s);
+        let operands = [p, q_hat, s];
+        let [disc, depth] = pair(Pair::Quartic, &operands.map(|x| x.value));
+        [
+            Self::minted(
+                Self::reading_node(Posed::QuarticDisc, plain[0], &operands),
+                disc,
+            ),
+            Self::minted(
+                Self::reading_node(Posed::QuarticDepth, plain[1], &operands),
+                depth,
+            ),
+        ]
     }
 
     /// **A posed reading**: the node of `posed` over the plain formula's
     /// `plain`, numbered by [`number`] over `operands`.
-    pub(super) fn reading(posed: Posed, plain: Self, operands: &[Self]) -> Self {
+    fn reading(posed: Posed, plain: Self, operands: &[Self]) -> Self {
         let values: Vec<T> = operands.iter().map(|x| x.value).collect();
         let Some(value) = number(SymOp::Reading, posed as u64, &values) else {
             unreachable!("every posed reading is numbered")
@@ -376,22 +478,6 @@ impl<T: Real> Sym<T> {
             Self::minted(node(SymOp::Sin), s),
             Self::minted(node(SymOp::Cos), c),
         )
-    }
-
-    /// The quartic's `Δ` and `D` over the plain formulas' `plain`, both
-    /// numbered by one [`Real::quartic_sign_algebra`].
-    pub(super) fn quartic_pair(operands: [Self; 3], plain: [Self; 2]) -> [Self; 2] {
-        let [disc, depth] = pair(Pair::Quartic, &operands.map(|x| x.value));
-        [
-            Self::minted(
-                Self::reading_node(Posed::QuarticDisc, plain[0], &operands),
-                disc,
-            ),
-            Self::minted(
-                Self::reading_node(Posed::QuarticDepth, plain[1], &operands),
-                depth,
-            ),
-        ]
     }
 
     /// **Named exception: the meet of two readings** ([`Real::meet_readings`]).
@@ -426,15 +512,105 @@ impl<T: Real> Sym<T> {
     /// because the margin's reading is the caller's and not the
     /// identity's evaluation over the box
     /// (`work/sym/free-identity-is-two-expressions-in-one-scalar.md`).
-    pub(super) fn identity_over_free(
-        self,
-        identity: impl FnOnce(&dyn Fn(Self) -> Self) -> Self,
-    ) -> Self {
+    fn identity_over_free(self, identity: impl FnOnce(&dyn Fn(Self) -> Self) -> Self) -> Self {
         let free = |at: Self| Self::free(at.value);
         Self {
             value: self.value,
             node: identity(&free).node,
         }
+    }
+}
+
+/// **The whole of the tier's effect on decision-making** (E12): the
+/// symbolic step happens INSIDE the scalar, so `k_stats::decide`, its
+/// private `classify` and every funnel site are untouched by
+/// construction.
+///
+/// The two clauses of the theorem, in order:
+///
+/// 1. **the computation was defined on the whole input box**, checked
+///    in TWO places because one scalar cannot see both halves of it.
+///
+///    *The value side.* [`MarginKind::Invalid`](crate::MarginKind::Invalid) is the arm every scalar
+///    returns for a domain violation it can see —
+///    [`crate::Interval::sign_within`] for an uncertified enclosure,
+///    `f64` and [`crate::Probe`] for NaN — so the numeric channel
+///    already answers that question and this impl needs no bracket door
+///    of its own. Without it, `sqrt(-1) − sqrt(-1)` decides `Zero` on an
+///    expression with no real value.
+///
+///    *The form side*, and it is not decoration:
+///    **[`Form::poisoned`](super::Form::poisoned)**. At `f64` and `Probe` the only thing
+///    `Invalid` catches is NaN, and a violation can hide behind a
+///    perfectly finite value — `atan(1/(x−x)) − atan(1/(x−x))` is
+///    `atan(+inf) − atan(+inf)` = `π/2 − π/2` = a finite `0.0`, with no
+///    real behind it anywhere. So a form built through a division by the
+///    ZERO polynomial is poisoned, the poison propagates through every
+///    combinator, and a poisoned form is never zero. That is the half
+///    the value channel structurally cannot supply at a point scalar.
+///
+///    (At `Interval` the same expression violates the domain visibly —
+///    the division is empty and the decoration drops — so the value side
+///    catches it there. Both halves are present at every base scalar
+///    because neither one is sufficient at all of them.)
+/// 2. **the node's normal form is the zero polynomial**, computed with
+///    exact rational coefficients from the parameter symbols down.
+///    Nothing in that computation reads a value.
+///
+/// Together they say: the margin is a real number, and that real number
+/// is zero at every parameter point of the box. `Sign::Zero` is then a
+/// theorem, not a measurement — which is why no band is consulted and
+/// why the answer does not depend on the box's width.
+///
+/// **The numeric channel runs FIRST, always**, which costs one
+/// `sign_within` on the symbolic path and buys two things: clause 1 above
+/// and an honest K sample. At `Probe` the base scalar records the margin
+/// it classified before this impl overrides the answer, so the funnel's
+/// sample carries a real number and is merely RE-TAGGED
+/// ([`crate::k_stats`]'s `retag_at`) rather than replaced
+/// by one with no margin in it — at the index taken BEFORE the base
+/// scalar ran, so the row re-tagged is this decision's own.
+///
+/// **And a definite non-zero numeric answer is the answer.** A
+/// certified enclosure that excludes zero is a proof that the margin is
+/// not zero, and at a point scalar the rounded reading is what the
+/// construction compares; either way nothing the tier could say would
+/// change the sign returned, so the tier is asked nothing there: no
+/// form, no registry walk, no count. Whether the algebra or a
+/// registration WOULD have claimed `Zero` on a margin the numbers
+/// decided is a question about the kernel, asked by the test
+/// instrument (`sym::contradiction`, test-only) and by no shipped build (ERROR-DESIGN
+/// E12, "the two channels are checked where an answer is returned").
+///
+/// **Where the tier answers `Zero` at an EXACT witness, the certified
+/// enclosure contains 0** — asserted in debug builds, at every rung, a
+/// retry's and the registry door's included ([`Witness`](crate::Witness);
+/// the assertion's site argues it).
+///
+/// **Where the value reads no definite sign at an exact witness, the
+/// margin is read at one point of the box before the tier is asked**
+/// ([`point`](super::point)): an enclosure there that excludes 0 proves it no identity
+/// over the box, the tier is asked nothing, and the numeric reading is
+/// the answer (ERROR-DESIGN E12). A reading that holds 0, or declines,
+/// leaves the ask as it was.
+///
+/// Everything else is `T::sign_within` verbatim.
+impl<T: Decide> Decide for Sym<T> {
+    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
+        #[cfg(feature = "sym-revalue-testing")]
+        let noted = super::revalue::note(self.node(), self.value());
+        let decided = self.decide_sign(band);
+        #[cfg(feature = "sym-revalue-testing")]
+        super::revalue::settle(noted, &decided);
+        decided
+    }
+
+    /// The named exception [`Sym::identity_over_free`], the limb identity.
+    fn free_identity<F>(self, identity: F) -> Self
+    where
+        F: FnOnce(&dyn Fn(Self) -> Self) -> Self,
+    {
+        self.identity_over_free(identity)
     }
 }
 
@@ -485,7 +661,8 @@ pub(super) mod readings {
         )
     }
 
-    /// A far-centred arc grazing a plane.
+    /// A far-centred arc grazing a plane, its phase off zero and its two
+    /// halves unequal, so the phase's operands are told apart.
     pub(in crate::sym) fn harmonic_belly<T: Real>(x: T, y: T) -> T {
         let (curve, o, n) = graze(x, y);
         T::harmonic_belly(curve, o, n)
@@ -502,7 +679,7 @@ pub(super) mod readings {
             axis: [c(0.0), c(0.0), c(1.0)],
             u_ref: [c(1.0), c(0.0), c(0.0)],
             semi: (c::<T>(1e6) * y, c(1e6)),
-            phase: (c(0.0), c(0.0)),
+            phase: (c::<T>(1e-7) * x, c::<T>(2e-7) * y),
         };
         (curve, [c(2e6), c(0.0), c(0.0)], [c(1.0), c(0.0), c(0.0)])
     }

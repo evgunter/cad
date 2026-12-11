@@ -116,9 +116,11 @@ impl Poly {
 
     /// **A polynomial from terms already sorted by monomial**, with no
     /// zero coefficient and no repeat — the invariant the type keeps,
-    /// checked here rather than assumed, because the one caller
-    /// ([`quotient::divide`](super::quotient)) builds its order back by
-    /// sorting and a wrong order would be a silently wrong polynomial.
+    /// checked here rather than assumed, because every caller (a
+    /// monomial divided out, an exact division's quotient, the gcd's
+    /// lift, the root relation's sum) builds its order back by sorting
+    /// or from an ordered map, and a wrong order would be a silently
+    /// wrong polynomial.
     /// `None` when the invariant does not hold.
     pub(super) fn from_sorted_terms(terms: Vec<(Mono, Rat)>) -> Option<Self> {
         let sorted = terms.windows(2).all(|w| w[0].0 < w[1].0);
@@ -691,7 +693,7 @@ impl<'a> Cx<'a> {
 /// **A denominator has FOUR sources and the argument covers all four**
 /// — it is NOT "only what the value channel divided by":
 ///
-/// - **(i) the numerators of the `Inv`/quotient nodes above the form.**
+/// - **(i) the numerators of the reciprocals above the form** (each quotient's denominator).
 ///   [`Form::recip`] mints them below the line, so every factor that
 ///   enters this way denotes a real the value channel actually DIVIDED
 ///   by, and clause 1 has refused any box where one vanishes.
