@@ -453,7 +453,10 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
         "the tier proves something on the leaf: {d:?}"
     );
     assert_eq!(b.retried, 0, "no ladder, nothing retried");
-    assert!(d.retried > 0, "the ladder retries at {LADDER_TERMS} terms: {d:?}");
+    assert!(
+        d.retried > 0,
+        "the ladder retries at {LADDER_TERMS} terms: {d:?}"
+    );
     assert_eq!(
         [d.symbolic, d.numeric],
         [b.symbolic + d.retried, b.numeric - d.retried],
