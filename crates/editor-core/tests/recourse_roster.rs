@@ -90,7 +90,7 @@ const CLOSURE_FORWARDS: &str = "a closure bound in this `fn` hands on its caller
 /// The indirect sites, as `<file>: <expr>`, with what carries the name.
 const INDIRECT: &[(&str, &str)] = &[
     (
-        "checks/at_rest.rs: gap_sign_as: crate::measure::MeasureVerb::Gap",
+        "checks/at_rest.rs: gap_sign_as: crate::measure::PairMeasure::Gap",
         NOT_FIRST,
     ),
     ("checks/at_rest.rs: measure_sign_as: site", FORWARDS),
