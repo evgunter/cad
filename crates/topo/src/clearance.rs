@@ -2615,6 +2615,23 @@ where
                         shared,
                         refine,
                     } => {
+                        crate::gate_measure::tag(format!(
+                            "S-{arm:?}-{}-{}-{}",
+                            match shared {
+                                SharedCell::Vertex(_) => "v",
+                                SharedCell::Edge(_) => "e",
+                                SharedCell::Face(_) => "f",
+                            },
+                            match refine.map(|r| r.side) {
+                                None => "none".to_owned(),
+                                Some(w) => format!("{w:?}"),
+                            },
+                            {
+                                let da = diameter(&cell_box(&pair.a.enc));
+                                let db = diameter(&cell_box(&pair.b.enc));
+                                format!("r{:.0}", (da / db).log10())
+                            }
+                        ));
                         // A cell paired with itself splits into its two
                         // halves each against itself and against each
                         // other: three pairs, two splits' worth of
@@ -2831,6 +2848,7 @@ where
             open: split,
             ..task
         };
+        crate::gate_measure::tag("D".to_owned());
         if let Err(stop) = walk.split(task, |floor| {
             split_by(pair, x, y, axes, None, floor).map(|(lo, hi)| [lo, hi])
         }) {
@@ -6501,6 +6519,7 @@ pub fn embedded<
         let _ = crate::gate_measure::named_take();
         let _ = crate::gate_measure::exits_take();
         let _ = crate::gate_measure::visits_take();
+        let _ = crate::gate_measure::tags_take();
         let t = std::time::Instant::now();
         let report = embedded_unlogged(of, faces, band, budgets);
         let named = crate::gate_measure::named_take();

@@ -14616,8 +14616,17 @@ fn runs(p: &Pieces<'_>, surface: &Surface<Interval>, (a0, a1): (f64, f64)) -> Op
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), r| {
             (l.min(r.lo()), h.max(r.hi()))
         });
+    let kind = if periodic(surface, Axis::U) || periodic(surface, Axis::V) {
+        "per"
+    } else {
+        "flat"
+    };
     if !(lo.is_finite() && hi.is_finite()) {
+        crate::gate_measure::tag(format!("runs-inf-{kind}"));
         return None;
+    }
+    if !periodic(surface, p.column) && a0 <= lo && hi <= a1 {
+        crate::gate_measure::tag(format!("runs-within-{kind}"));
     }
     #[allow(clippy::cast_possible_truncation)]
     let turns_met: Vec<i64> = if periodic(surface, p.column) {
@@ -14654,6 +14663,9 @@ fn runs(p: &Pieces<'_>, surface: &Surface<Interval>, (a0, a1): (f64, f64)) -> Op
             at_node = p.next(n).map(|(q, step)| (q, offset + step));
         }
         out.push(run);
+    }
+    if !nodes.is_empty() {
+        crate::gate_measure::tag(format!("runs-closed-{kind}"));
     }
     nodes.is_empty().then_some(out)
 }

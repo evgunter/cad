@@ -19,6 +19,8 @@ thread_local! {
     static GATE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static EXITS: std::cell::RefCell<std::collections::BTreeMap<u32, usize>> =
         const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+    static TAGS: std::cell::RefCell<std::collections::BTreeMap<String, usize>> =
+        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
     static VISITS: std::cell::RefCell<std::collections::BTreeMap<(FaceKey, FaceKey), usize>> =
         const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
 }
@@ -26,6 +28,22 @@ thread_local! {
 /// A `Local` exit of `injective`, by line.
 pub fn exit(line: u32) {
     EXITS.with(|e| *e.borrow_mut().entry(line).or_default() += 1);
+}
+
+/// A named event, counted.
+pub fn tag(t: String) {
+    TAGS.with(|e| *e.borrow_mut().entry(t).or_default() += 1);
+}
+
+pub fn tags_take() -> String {
+    let m = TAGS.with(|e| std::mem::take(&mut *e.borrow_mut()));
+    let mut v: Vec<(String, usize)> = m.into_iter().collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1));
+    v.iter()
+        .take(12)
+        .map(|(l, n)| format!("{l}:{n}"))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// A cell pair the walk classified, by its two faces.
@@ -176,7 +194,7 @@ pub fn log<T: geom_core::Real>(
     };
     let c = &r.receipt;
     write(&format!(
-        "{tag}\t{}\t{}\t{}\t{}\t{:.3}\t{}\t{}\t{}\t{}\tsplits={} refused={} discharged={} named={} exits={} visits={}\n",
+        "{tag}\t{}\t{}\t{}\t{}\t{:.3}\t{}\t{}\t{}\t{}\tsplits={} refused={} discharged={} named={} exits={} visits={} tags={}\n",
         bin(),
         test_name(),
         std::any::type_name::<T>(),
@@ -192,5 +210,6 @@ pub fn log<T: geom_core::Real>(
         hinted,
         exits_take(),
         visits_take(),
+        tags_take(),
     ));
 }
