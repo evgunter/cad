@@ -3570,11 +3570,11 @@ fn a_sign_is_read_off_the_exact_volume_not_its_rounding() {
 }
 
 /// **The census's void screen reads a shell's role as the rest of the
-/// crate does.** The far-anchored slab of the row above: a lane-free
-/// volume read once called the upright slab a `Void`, its sum taken
-/// about the records' far origins, and a cross-solid gate holding no
-/// lane dropped it as one. Each face is read at the face now, so a
-/// lane-free read takes the slab's own sign, `Outer` (asserted), and the
+/// crate does.** The far-anchored slab of the row above: a volume read
+/// once called the upright slab a `Void`, its sum taken about the
+/// records' far origins, and a cross-solid gate dropped it as one. Each
+/// face is read at the face now, and a read measured in closed form
+/// certifies the slab's own sign, `Outer` (asserted), and the
 /// gate reads what the shell classification reads, both ways round: a
 /// lone shell is outer by arity.
 #[test]
@@ -3594,7 +3594,7 @@ fn the_census_gate_reads_a_shell_role_as_the_classification_does() {
     assert_eq!(
         crate::props::shell_volume_role(&upright, shell, band, tol, None),
         Ok(Outer),
-        "read with no lane, the upright slab's sum, read at its faces, is outer"
+        "measured in closed form, the upright slab is outer"
     );
     let inverted = upright.revert().unwrap();
     for (body, want, finishes) in [(&upright, Outer, true), (&inverted, Outer, false)] {
@@ -4178,17 +4178,14 @@ mod a_tangent_record_off_the_cusp {
     }
 }
 
-/// **A lane-free read takes the volume's own sign**
-/// (`work/tally/lane-free-volume-sign-reads-decide-on-a-rounded-sum.md`):
-/// with no lane its volume is read as `[V − b, V + b]`, `b` the stated
-/// bound on the sum's rounding (`props::rounding_bound`). The far-anchored
-/// slab's faces and that bound are read at the faces, whatever the
-/// records' origins, so the sum reads the +1e-13 m³ slab outside its
-/// rounding: its shell's role is `Outer` upright and `Void` inside out;
-/// and the structural door, which reads the same walk, never refuses the
-/// upright slab `NegativeVolume`.
+/// **A role measured in closed form is certified through the scalar's
+/// own lane**: the far-anchored slab's volume role, read with no
+/// quadrature lane, is the role the certified lane reads, `Outer`
+/// upright and `Void` inside out, its sign read off the faces'
+/// interval re-derivation and never off the walk's sum; and the
+/// structural door gives the certified door's verdict both ways round.
 #[test]
-fn a_lane_free_read_never_takes_the_rounded_sums_sign() {
+fn a_closed_form_role_is_certified_through_the_scalars_lane() {
     let tol = Tol::witness();
     if tol.eps() > 1e-9 {
         test_utils::vacuity::stood_down(
@@ -4199,6 +4196,7 @@ fn a_lane_free_read_never_takes_the_rounded_sums_sign() {
     }
     let band = geom_core::Band::linear(tol).expect("the witness band");
     let upright = far_anchored_slab(0.0, 1e-3, 1e-7, 5e3, tol);
+    let lane = Some(crate::props::QuadLane::certified());
     for (what, body, role) in [
         ("upright", upright.clone(), crate::ShellRole::Outer),
         (
@@ -4211,15 +4209,19 @@ fn a_lane_free_read_never_takes_the_rounded_sums_sign() {
         assert_eq!(
             crate::props::shell_volume_role(&body, shell, band, tol, None),
             Ok(role),
-            "{what}: the lane-free volume role"
+            "{what}: the closed-form volume role"
+        );
+        assert_eq!(
+            crate::props::shell_volume_role(&body, shell, band, tol, lane),
+            Ok(role),
+            "{what}: the certified volume role"
+        );
+        assert_eq!(
+            crate::validate::validate_geometric_structural(&body, tol),
+            crate::validate_geometric(&body, tol),
+            "{what}: the structural door is the certified door's"
         );
     }
-    let solid = upright.solids().next().expect("one solid").0;
-    let read = crate::validate::validate_geometric_structural(&upright, tol);
-    assert!(
-        !matches!(&read, Err(e) if e.contains(&ValidationError::NegativeVolume { solid })),
-        "upright through the structural door: {read:?}"
-    );
 }
 
 /// **Check 4's door reads each corner's sign by the kernel's convention**

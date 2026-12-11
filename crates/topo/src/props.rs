@@ -144,11 +144,9 @@ impl<T: Real> MassProperties<T> {
     /// off the walk's faces read as intervals about a corner of the body
     /// (`rederive`: each re-derived, or a curved closed-form face's own
     /// sum where the scalar's sums are enclosures), whose terms are the
-    /// body's own size wherever it sits, whenever the walk holds a lane;
-    /// these ends
-    /// decide only a walk holding none
-    /// (`work/tally/lane-free-volume-sign-reads-decide-on-a-rounded-sum`),
-    /// and give a refusal its words.
+    /// body's own size wherever it sits, at every scalar that certifies;
+    /// these ends decide only at a dual, whose lane holds no values
+    /// ([`certify_role`]), and give a refusal its words.
     ///
     /// The UPPER end's arithmetic is untouched and deliberately so:
     /// it is the end the +V refusal has always read, its rounding is
@@ -1278,7 +1276,9 @@ pub(crate) enum FaceWalk {
 /// quadrature the check read, at whatever scalar the door was called
 /// at. A certificate derived with no lane has no round left open (every
 /// face is closed-form, finished at round 0), so its continuation is
-/// the fold of what it already holds.
+/// the fold of what it already holds. The lane measures; a sign read off
+/// the certificate is certified through the scalar's own lane either way
+/// ([`Round::certify`]).
 pub struct SignCertificate<'b, T: AtRestPolicy> {
     body: &'b Body<T>,
     band: Band,
@@ -1450,9 +1450,9 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
             Settle::AtLeast { bound, name } => deciding_walk(self, |e| {
                 settle::relation_step(e, RelOp::Ge, bound, name, band)
             }),
-            Settle::Contains { lo, hi, name } => deciding_walk(self, |e| {
-                settle::contains_step(e, lo, hi, name, band)
-            }),
+            Settle::Contains { lo, hi, name } => {
+                deciding_walk(self, |e| settle::contains_step(e, lo, hi, name, band))
+            }
         }
     }
 }
@@ -1748,15 +1748,16 @@ impl SignLimit {
 }
 
 /// **A role, certified**: read off `interval` — the walk's faces
-/// re-derived in interval arithmetic — wherever the walk holds a lane,
-/// and off the walk's own sums `reading` only where it holds none.
+/// re-derived in interval arithmetic through the scalar's own lane — at
+/// every scalar that certifies, and off the walk's own sums `reading`
+/// only at a dual, whose lane holds no values.
 ///
 /// **The sign alone decides** (D10: the volume's sign is certified by its
 /// enclosure alone, never held against the band): every read is
 /// [`read_sign`]'s, so an enclosure wholly on one side of zero is that
 /// role however thin the body.
 ///
-/// - **With a lane**, the re-derivation encloses the divergence sum
+/// - **At a certifying scalar**, the re-derivation encloses the divergence sum
 ///   about a vertex of the body ([`rederive`] says which value, and
 ///   which faces it reads off the stored geometry and which off the
 ///   walk). One that holds zero is [`Certified::Open`] where every
@@ -1764,12 +1765,13 @@ impl SignLimit {
 ///   own rounding, and [`Certified::Unresolved`] where a face kept its
 ///   world-origin width or a quadrature face its last round's
 ///   ([`SignLimit`]).
-/// - **With none** (a scalar with no interval lane, or a structural door),
-///   the walk's sums are read as the enclosure `[V − b, V + b]`, `b` the
-///   stated bound on their rounding (`rounding`, [`rounding_bound`]);
-///   one that holds zero is [`SignLimit::Scalar`], a capability limit.
-///   Never `V/A` against the run's band
-///   (`work/tally/lane-free-volume-sign-reads-decide-on-a-rounded-sum.md`).
+/// - **At a dual** (`interval` answers `None`), the walk's sums are read
+///   as the enclosure `[V − b, V + b]`, `b` the stated bound on their
+///   rounding (`rounding`, [`rounding_bound`]); one that holds zero is
+///   [`SignLimit::Scalar`], a capability limit. Never `V/A` against the
+///   run's band. A dual's role is owed its base's read on the value
+///   channel, which needs the body at its base scalar
+///   (`work/oneround/a-duals-role-is-its-bases-read-and-the-stated-rounding-bound-goes.md`).
 ///
 /// `interval(tight)` is read in two stages, so a decision costs one read
 /// of each face wherever one suffices. Untight (`false`), a quadrature
@@ -2519,12 +2521,13 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     }
 
     /// The volume as the faces stand, re-derived in interval arithmetic
-    /// through the certificate's lane ([`rederive`]): the bracket a
-    /// refusal reports, whose ends are directed outward where the walk's
-    /// own sums at a scalar that rounds are not. `None` where the
-    /// certificate holds no lane or the re-derivation refuses.
+    /// through the scalar's own lane ([`rederive`]), whatever lane the
+    /// faces were measured through: the bracket a refusal reports, whose
+    /// ends are directed outward where the walk's own sums at a scalar
+    /// that rounds are not. `None` at a dual, whose lane holds no values,
+    /// or where the re-derivation refuses.
     pub(crate) fn interval_volume(&self) -> Option<(f64, f64)> {
-        let lane = self.quad?;
+        let lane = T::quad_lane()?;
         lane.rederive(self.body, self.band, self.tol, &self.runs, true)
             .ok()
             .map(|r| (r.volume.lo(), r.volume.hi()))
@@ -2641,8 +2644,8 @@ impl<T: AtRestPolicy + geom_core::Bounds> SignCertificate<'_, T> {
     /// check 7's [`crate::ValidationError::VolumeSignUnresolved`] read
     /// it alike. It is the faces' interval re-derivation
     /// ([`Self::interval_volume`]), whose ends are directed outward.
-    /// Where the certificate holds no lane to
-    /// re-derive through, or the re-derivation refuses, it FALLS BACK to
+    /// At a dual, whose lane holds no values, or where the
+    /// re-derivation refuses, it FALLS BACK to
     /// the walk's own enclosure, `volume ∓ pad` with each end stepped one
     /// ulp outward. Either way the volume lies between the ends: the
     /// fallback is as sound as the lane the walk ran on, and no tighter.
@@ -4197,9 +4200,7 @@ pub fn every_door(
     };
     door("the reporting walk", &mut || {
         Ok(DoorOutcome::Span(span(
-            &measure_to(body, &faces, band, tol, lane, settle)?
-                .1
-                .props(),
+            &measure_to(body, &faces, band, tol, lane, settle)?.1.props(),
         )))
     })?;
     let mut certificate = None;
@@ -6980,10 +6981,9 @@ where
 /// ([`mass_properties_structural`]'s walk, per shell). A shell with a
 /// face that needs the certified quadrature refuses typed
 /// ([`ShellClassifyError::Props`]). Where a shell's role falls back to
-/// its volume, a closed-form shell's is read off the walk's own sums, so
-/// at a rounding scalar a shell whose volume is below that rounding can
-/// read a role the certified door refuses
-/// (`work/tally/lane-free-volume-sign-reads-decide-on-a-rounded-sum`).
+/// its volume, its sign is certified through the scalar's own interval
+/// re-derivation, as [`classify_shells`]' is, so on a body the closed
+/// form computes the two doors read the same roles.
 ///
 /// # Errors
 ///
@@ -7197,8 +7197,7 @@ fn shell_volume_role_of<T: AtRestPolicy>(
     certificate: &mut SignCertificate<'_, T>,
 ) -> Result<ShellRole, ShellClassifyError> {
     let props = |source| ShellClassifyError::Props { shell, source };
-    let Some(role) = role_walk_set(&mut [certificate], crate::validate::PLUS_V_SIGN).pop()
-    else {
+    let Some(role) = role_walk_set(&mut [certificate], crate::validate::PLUS_V_SIGN).pop() else {
         unreachable!("a role walk over one member reads one role")
     };
     match role {
@@ -7241,26 +7240,26 @@ pub(crate) enum RoleWalkRefusal {
 
 /// **The certified sign of a closed surface's volume, as a role: the
 /// one home of that reading** — [`Settle::Sign`]'s walk over `faces`,
-/// measured through `measure` and certified through `certify` round by
-/// round ([`Round::certify`], under `names`), stopping at the first round
+/// measured through `measure` and certified round by round through the
+/// scalar's own lane ([`Round::certify`], under `names`), whatever
+/// `measure` is, stopping at the first round
 /// that certifies a role or refuses, or once no face can refine. `Outer`
 /// is a positive volume, `Void` a negative one ([`certify_role`]).
 ///
 /// Its callers read the same fact, and differ in what they hand it and
 /// what they keep of its answer, never in how a reading becomes a role:
-/// - a shell's role ([`shell_volume_role`]): the shell's faces, the
-///   door's lane for both measuring and certifying, under check 7's
-///   names; it keeps the role, or the last round's refusal;
+/// - a shell's role ([`shell_volume_role`]): the shell's faces, measured
+///   through the door's lane (none at a structural door), under check
+///   7's names; it keeps the role, or the last round's refusal;
 /// - check 7 (`validate`'s `plus_v_by_sign`): every solid's faces, one
-///   member each of one walk ([`role_walk_set`]), the same lane and
+///   member each of one walk ([`role_walk_set`]), the same measure and
 ///   names, and also the certificate the walk leaves, the
 ///   open/unresolved split ([`RoleWalkRefusal::Unread`]'s `limit`, which
 ///   tells `VolumeSignUnresolved` from an undecided orientation) and the
 ///   walk's refusal of a face it needed (`VolumeUncomputable`);
 /// - point containment's side at infinity (`solid_contain`'s
 ///   `at_infinity_side`): the selection's faces, measured in closed form
-///   only and certified through the scalar's own lane, under its own
-///   names (`bool_point_in_solid_infinity`), so its decisions log apart.
+///   only, under its own names (`bool_point_in_solid_infinity`), so its decisions log apart.
 ///
 /// # Errors
 ///
@@ -8016,6 +8015,28 @@ mod wiring_rows {
                 .is_some_and(|l| l.is_certified()),
             "Interval"
         );
+    }
+
+    /// **Every certifying scalar's role read certifies**: a role's sign
+    /// is certified through the lane its scalar hands out
+    /// ([`crate::props::Round::certify`]), and no door passes one, so a
+    /// certifying arm answering `None` would read every role off the
+    /// walk's sums against the stated bound.
+    #[test]
+    fn every_certifying_scalar_holds_its_quadrature_lane() {
+        fn holds<T: AtRestPolicy<QuadLane = QuadLane<T>>>() -> bool
+        where
+            T: geom_core::Certifies + geom_core::CertifiedBounds,
+        {
+            T::quad_lane().is_some_and(|lane| {
+                std::ptr::fn_addr_eq(lane.closed_form, QuadLane::<T>::certified().closed_form)
+            })
+        }
+        assert!(holds::<f64>(), "f64");
+        assert!(holds::<geom_core::Sym<f64>>(), "Sym<f64>");
+        assert!(holds::<geom_core::interval::Interval>(), "Interval");
+        #[cfg(feature = "probe")]
+        assert!(holds::<geom_core::Probe>(), "Probe");
     }
 
     #[cfg(feature = "probe")]
@@ -10310,20 +10331,17 @@ mod face_list_door_tests {
                     )
                     .unwrap();
                     let positive = matches!(
-                        walk_set(
-                            &mut [&mut part],
-                            |r: &[Round<'_, '_, f64>]| {
-                                let positive = match r[0].reading() {
-                                    SignReading::Exact { volume, .. } => volume > 0.0,
-                                    SignReading::Bracket(e) => e.volume_lo > 0.0,
-                                };
-                                if positive {
-                                    Ask::Decided(())
-                                } else {
-                                    Ask::Refine(vec![true])
-                                }
-                            },
-                        ),
+                        walk_set(&mut [&mut part], |r: &[Round<'_, '_, f64>]| {
+                            let positive = match r[0].reading() {
+                                SignReading::Exact { volume, .. } => volume > 0.0,
+                                SignReading::Bracket(e) => e.volume_lo > 0.0,
+                            };
+                            if positive {
+                                Ask::Decided(())
+                            } else {
+                                Ask::Refine(vec![true])
+                            }
+                        },),
                         Walked::Decided(())
                     );
                     assert!(positive, "{name}: {solid:?} encloses positive volume");

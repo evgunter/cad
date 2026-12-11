@@ -1727,6 +1727,8 @@ mod edge_wedge;
 #[cfg(test)]
 mod r2_probes;
 #[cfg(test)]
+mod role_battery_tests;
+#[cfg(test)]
 mod tier3_tests;
 pub(crate) mod torus_region;
 pub mod transform;
