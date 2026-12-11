@@ -56,3 +56,12 @@ whose union overruns the conic by less than that concession overlap,
 and the reading then runs on through their vertex as though they met
 only at their ends. One more reader of `few_ulps` in the certificate,
 at the scale of a parameter turn.
+
+## 2026-12-11: ONEROUND U13 (`oneround/chart-turns`)
+
+`chart_slack` and the turn's scale are gone: `whole_turn` reads `hi` past
+`lo` moved a turn on, `sheets` reads an overlap with any width of a copy
+moved by enclosed turns, and `face_extent`'s readings are exact.
+`few_ulps` is private and read at the touch, the cover and the reach
+only, each at its own value's scale as before (deleting those made a
+valid class refuse: `work/embedchart/a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner.md`'s note).

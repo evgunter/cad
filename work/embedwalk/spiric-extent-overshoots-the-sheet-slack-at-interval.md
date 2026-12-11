@@ -72,3 +72,9 @@ and the cavity holds
 re-check its row
 `a_line_corner_cell_reaching_the_line_from_outside_is_read_on_the_line`
 when this row is fixed.
+
+## 2026-12-11: ONEROUND U13 (`oneround/chart-turns`)
+
+The sheet slack is gone (`chart_slack` deleted): `sheets` and
+`face_extent` read the extent exactly, so a spiric row's enclosure past a
+parallel is read as it is, with no slack under it. Not re-measured.

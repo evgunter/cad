@@ -101,3 +101,14 @@ tips and cavities (apex heights to 101.3, sizes 0.013 to 50) all hold.
 The nappe check's far end (`hi > slack`, that the face has extent on
 its nappe at all) still reads `chart_slack`; it is not the apex end and
 no case measured meets it. Closing the row is the orchestrator's.
+
+## 2026-12-11: ONEROUND U13 (`oneround/chart-turns`): the nappe is read without slack
+
+`chart_slack` is deleted. `on_nappe` reads the far end past the apex
+exactly (`hi > 0` on the upper nappe, `lo < 0` on the lower) and the end at
+the apex as before: at `v = 0` or on its side, or at the apex by the band
+(`parallel_at`). The slack this row names was on the far end only, so a
+low end that rounds past zero is read by the band, as it was. U13's
+battery (base `0b4ea1f793` against head, ε 1e-9 and 1e-12, `f64`): cone
+tips of slope `0.3/1`, `20/50` and `200/450`, `0.05` and `0.5` tall, apex at
+`y = 1.7`, `−2.7` and `300`, all embedded on both.

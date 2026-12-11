@@ -50,3 +50,27 @@ the touch's one-sided form was chosen to avoid
 line where it lies within the touch (the cell's side is then the line,
 and the one-sided reading holds), as `embedchart/grid-on-line`'s W does
 for a whole-turn window's start.
+
+## 2026-12-11: ONEROUND U13 (`oneround/chart-turns`) left the touch charged
+
+U13 deleted the injective charts' ulp slack where a turn or an extent is
+read (`whole_turn`, `continues`, `sheets`' overlap, `face_extent`'s lines,
+nappe and canonical sheet, the posed extent, `on_sphere`) and kept the
+touch's (`few_ulps` at `corner_cut`'s strictly inside, `on_cell_side`,
+`vacuous`, `present_chart_in`, the zero-width guard), the reach's and the
+cover's (`inward`). With every touch reading exact, `corner_cut` cuts this
+row's cell at the line a rounding inside it, but the class this row
+belongs to refused on head and was embedded on base: the bar on the
+meridian plane, the notched half donut and the vertex on the box face,
+each as built at `f64`, `Refused(Uncertified … Departure)`, and the
+mirrored notched half donut ran past ten minutes where base refuses in six
+seconds. So this row's mechanism is unchanged on main.
+
+Measured beside it (U13's battery, base `0b4ea1f793` and head, ε 1e-9,
+`f64`, identical on both): the notched half donut with its bar moved
+`1e-15` up (`(0, 3) × (1e-15, 1) × (−3, 3)`) refuses
+`Uncertified { 4v1, 7v5, Edge(18v1), Departure }` as built, turned, and
+stated 1, 100 and 700 out, and is embedded mirrored; moved `1e-15` down,
+as built and turned, it refuses after about ten minutes. The pose that
+holds as built is the one where the bar's side is the corner's line
+exactly.

@@ -95,3 +95,11 @@ reads the same extent to the bit
 (`(0.0009999999999919904, 6.283185307179596)`), the same `1.4e-15`
 margin.
 
+## 2026-12-11: ONEROUND U13 (`oneround/chart-turns`)
+
+`sheets` reads a copy's overlap with any width now (no `chart_slack`),
+the copy moved by the enclosure of its turns. The mirrored ring rows hold
+on head (`the_ring_and_the_block_hold_mirrored_across_a_generic_plane`,
+`a_ring_a_milliradian_short_of_a_full_turn_holds_across_its_gap`,
+`a_flap_through_the_mirrored_rings_wall_never_holds`); the margin this row
+measured is not re-traced.
