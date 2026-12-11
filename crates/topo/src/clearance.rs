@@ -5949,7 +5949,7 @@ fn at_floor(u: (f64, f64), v: (f64, f64), ru: (f64, f64), rv: (f64, f64), floor:
     // `2^-floor`, exact; past the exponent range it is 0, which no area
     // is under.
     let floor = 0.5f64.powi(i32::try_from(floor).unwrap_or(i32::MAX));
-    area < floor * core::f64::consts::SQRT_2
+    area < floor * 2.0
 }
 
 // ------------------------------------------------------ the lane door
