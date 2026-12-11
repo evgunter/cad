@@ -183,8 +183,26 @@ within the band of the path's middle point at `SELF_INTERSECTION_GAP`.
 The first pair it does not pass over is confirmed or declined as
 before. A declined offer is what it was: the exhibit arm splits on, and
 the definite-reading arm keeps `WitnessUnverified`. So the guard never
-yields `Embedded`, and it keeps any pair whose path leaves the band,
-or that it cannot read.
+yields `Embedded`. Within the one cell pair offered, the verifier keeps
+any pair whose path leaves the band, or that it cannot read. That is a
+claim about the verifier on that offer, not about the walk: where every
+confirming pair of an offered cell pair is joined, the offer declines,
+and whether the walk then reaches a cell pair holding a true crossing
+within its budget is the walk's own matter (the regression below).
+
+**A ball, not a path length.** "Proposed fix" above bounds the image's
+length, an enclosure of `∫|S′|` along the segment. The criterion built
+departs from it: it asks that the image lie in the ball of radius
+`band.zero()` about the path's middle point. That containment is what
+"one point at the band" says, a length bound is only a sufficient
+condition for it, and the hulls of `rect_net`'s restricted control
+points decide it with no enclosure of the derivative.
+
+**Cost.** One `joins` call reads at most 85 leg rectangles (1 + 4 + 16
++ 64), each afresh (`NurbsSurface::without_rect_memo`), so the walk's
+per-question memo does not grow by them. An offer calls `joins` once
+per confirming station pair; on the pinch every pair confirms and
+joins. Measured on the elbow row: see the PR.
 
 **What moved** (hosted `probe.yml`, `sweep`, harness
 `embedwalk/loft-crosses-probe36b`, 48862784070): all 36 asks refuse
@@ -203,3 +221,13 @@ rectangle's corner stands past the band while the path does not.
 `Budget(Pairs)` half of this row, a design question (`## Traced`,
 "Proposed fix", second bullet), is unchanged and is now the whole
 residue.
+
+**A regression it brings.** A true crossing of one face whose nearest
+exhibit is a joined artifact now costs more, and can refuse: on a thin
+fold (`thin_fold`, a loop a few bands high) asked against itself the
+guard withdraws the artifact pair that main confirmed, and the genuine
+pair sits in a cell pair the walk reaches late or not at all (PR 8991's
+review: at ε `1e-12` it refuses `Uncertified { arm: Monotone }` after
+about 64,760 splits where main read `Crosses`; at the default ε it
+still reads `Crosses`, after 60,269 splits, about 21 s an ask). Filed
+as `work/embedwalk/a-one-face-crossing-beside-a-joined-pair-refuses-or-costs-the-walk.md`.

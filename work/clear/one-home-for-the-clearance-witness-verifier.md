@@ -24,7 +24,8 @@ The verifier a clearance sweep's caller hands `Sweep::run` /
 That core has no home in `topo::clearance`. It is written out in five
 places:
 - `crates/topo/src/shell.rs` `cavity_embedded`'s closure (closest pair
-  by upper end, on the charts lifted to `Interval`);
+  by upper end, on the charts lifted to `Interval`); no longer a copy:
+  it calls `topo::clearance::embedded` (2026-12-11, below);
 - `crates/editor-core/src/clearance.rs` `verify_witness` (closest by
   `f64` distance on an `f64` rebuild);
 - `crates/sweep/tests/self_intersection_proves_injectivity.rs` `verify`;
@@ -58,9 +59,15 @@ over a station pair that one face read against its own whole patch
 joins within the band (`Enclosure::joins`), so two stations of one
 short ruling are not confirmed as a crossing
 (`work/embedwalk/a-loft-wall-pinched-to-a-few-hundred-eps-reads-crosses-against-itself-within-the-band.md`).
-The other copies do not. `crates/editor-core/src/clearance.rs`
-`closest_pair` confirms the closest station pair of a strict
-same-body question as before, so the editor's clearance door can still
-read `Violated` on the pinched loft elbow where the verdict door
-refuses. Not measured there. `joins` is private to `topo::clearance`; a
+Of the five places the Finding lists, `shell.rs` is no longer a copy:
+`cavity_embedded` now asks `embedded` itself (`crates/topo/src/shell.rs`,
+`cavity_embedded`), so it carries the guard. The other four do not.
+`crates/editor-core/src/clearance.rs` `closest_pair` confirms the
+closest station pair of a strict same-body question as before, so the
+editor's clearance door can still read `Violated` on the pinched loft
+elbow where the verdict door refuses; not measured there. The three
+test verifiers (`self_intersection_proves_injectivity.rs`,
+`a_seamless_pipe_cut_by_an_oblique_plane_measures.rs`,
+`clearance_reads_an_iso_bounded_wall.rs`) are test harnesses, not a
+door, and are left as they were. `joins` is private to `topo::clearance`; a
 shared door would carry it to every caller.
