@@ -23,10 +23,12 @@ So the merge is a whole-face actor (it merges two faces onto one) that takes no 
 
 The one-record act this file's `#[cfg(test)]` door mints (`merge_coplanar_faces_glued`) states its coincidence through `one_record::DecidedBy::stated`, a test-only witness.
 
-**Measured (branch `topo/merge-face-pair-door`).** Through the door, the
-split fuzz row `split_through_an_apex::random_bases_with_corners_in_the_band_split_sound`
-refuses six splits of random base 2 at every eps row: two faces within
-`0.9 ε` of each other at every point whose bound over their ball reads
-`1.06 ε`. That is the door reading over the ball rather than the faces
-(`work/honeone/the-face-pair-doors-plane-displacement-is-read-over-the-ball-not-the-faces.md`),
-which this row waits on, or on a ruling that the refusal is right.
+**Measured (branch `topo/merge-face-pair-door`).** Through the door as it
+read two planes over the ball, the split fuzz row
+`split_through_an_apex::random_bases_with_corners_in_the_band_split_sound`
+refused six splits of random base 2 at every eps row: two faces within
+`0.9 ε` of each other at every point whose bound over their ball read
+`1.06 ε`. The door now reads two planes' gap over the faces' boundaries
+by the class reading's own reader
+(`work/honeone/the-face-pair-doors-plane-displacement-is-read-over-the-ball-not-the-faces.md`,
+PR 8935), and the row is green at all three.
