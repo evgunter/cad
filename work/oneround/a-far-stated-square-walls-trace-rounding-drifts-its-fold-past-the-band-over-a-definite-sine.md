@@ -44,13 +44,28 @@ frame they are read in. So `slop` and the drift's decision stay charged
 as they were.
 
 
-## Its two shares
+## Its two shares, measured
 
 The trace is summed plain, `e = ((o − c) + d·t)·across`. So part of its
-rounding, `u·|o − c|`, is a far-stated offset read by hand, and
-`geom::plane_offset` (`Real::difference_dot`) would remove that part.
-What remains is the circle–circle crossing's own rounding. The centres'
-gap `e − σR` and the foot `(d² + r² − rc²)/2d` are both of size `r`, so
-that rounding is about `u·r`, and over `sin θ ≈ δ/r` it is about `2e-8`
-in the breaking pose. That figure is an estimate; the variant with the
-trace posed was not built or measured.
+rounding, `u·|o − c|`, is a far-stated offset read by hand. Posing it
+reads each coordinate as `geom::plane_offset(c, axis, o)` (the operands'
+gap, read once, through `Real::difference_dot`) plus the step along the
+stated axis to the pivot.
+
+The pipe row was measured with the drift's refusal switched off, once
+plain and once posed. Every fold it answers stands the same distance
+from its true fold either way, to every printed digit:
+
+| Pose | Drift (bands) |
+|---|---|
+| `R = 30`, `δ = 1e-6` | 15.99 |
+| `R = 30`, `δ = 9e-7` | 17.76 |
+| `R = 1`, `δ = 3e-8` | 0.56 |
+| `R = 1000`, `δ = 0.3` | 0.06 |
+
+All other poses stay under 0.02 bands. In this pose the posed trace
+removes nothing measurable. The drift is the circle–circle crossing's
+own rounding, about `u·r` in the centres' gap and the foot, over
+`sin θ ≈ δ/r`; for `r = 9` and `sin θ ≈ 1e-7` that estimate is about
+`2e-8`, as measured. So it is not a far-stated reading with a known
+answer, and the patch was not kept.
