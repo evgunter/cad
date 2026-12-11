@@ -14,3 +14,6 @@
   loud. Both rows rewritten with the rulings; the checks row's design
   flag dropped. Ev added the datum row (drawn at a fixed world size).
   The hidden-body row moved to P2 to hold the P1 slate at 30.
+- 2026-12-10 — Ev: the no-op path row is a viewer-only convenience,
+  not a kernel step (defaults row's design flag dropped); the default
+  units stay metres and `pi rad`, so the units row is closed.

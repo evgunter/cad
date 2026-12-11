@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-10
 priority: P1
 cost: M
-design: true
 ---
 
 ## The rule (Ev, in chat, 2026-12-10)
@@ -57,11 +56,15 @@ and y, and never one that is not valid where it is put.
 
 ## What that asks of each site
 
-- **Path loop**: the smallest valid start, not a square. Ev floated a
-  **no-op row** as the default: a step that draws nothing until its
-  verb and numbers are given. Whether the profile language can hold
-  one (a step the kernel ignores, or an editor-only row the lowering
-  drops) is the open question on this row; if not, one step.
+- **Path loop**: the smallest valid start, not a square: a **no-op
+  row**, as a viewer-only convenience (Ev, in chat, 2026-12-10: "a
+  gui-only convenience rather than something in the kernel, though
+  that might be kind of gross"). The editor holds a row with no verb
+  yet, draws nothing for it, and leaves it out when it lowers the loop
+  to the profile program; picking its verb makes it a real step, and
+  adding and filling it are each an undo step. The lane's job is
+  keeping it from being gross: one row kind the editor owns, never a
+  step the document stores.
 - **A new path step** (`+`): a no-op row in the same sense, or a step
   that splits the segment it follows at its midpoint, so the loop
   stays valid. Never a fixed `(0.01, 0)` target

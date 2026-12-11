@@ -2,11 +2,11 @@
 id: prefer-the-authors-unit-over-metres
 kind: issue
 title: angles default to pi rad, and new values read in metres after the author has typed everything in mm
-status: open
+status: closed
 opened: 2026-12-10
+closed: 2026-12-10
 priority: P2
 cost: E
-design: true
 ---
 
 ## Finding
@@ -27,3 +27,10 @@ should read in mm.
 Degrees as the default angle unit; mm as the default length (or the
 first length unit the author types becomes the working one); refusals
 spelled in the working unit.
+
+## Closed (Ev, in chat, 2026-12-10)
+
+"I think it's fine as-is; the preference switch is easy." The default
+notation stays metres and `pi rad` (`crates/quantity/src/notation.rs:24`).
+A refusal spelled in metres whatever the working notation is not
+closed by this: it is `a-failure-reads-in-kernel-vocabulary`'s.

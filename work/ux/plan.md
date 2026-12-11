@@ -16,6 +16,8 @@ at the picture, not only the dump.
 The P1 slate is Ev's report and what a first-time author hits on the
 way to a first part. Take the cheap, design-free rows first
 (`the-viewer-opens-on-a-sample-part`,
+`creation-defaults-the-author-would-not-keep` (Ev ruled: minimal
+sensible defaults, a viewer-only no-op path row),
 `the-work-in-progress-reads-as-an-error` (Ev ruled: checks quiet,
 visible at a glance),
 `the-viewport-moves-under-the-pointer`,
@@ -26,10 +28,6 @@ visible at a glance),
 
 The `design: true` rows go to designers first
 (`memories/orchestration-model.md`), and their forks to Ev:
-`creation-defaults-the-author-would-not-keep` (Ev ruled on
-2026-12-10 that minimal sensible defaults stay, for one make-and-edit
-path with undo; what is open is whether a path's default row can be a
-no-op),
 `the-properties-pane-buries-the-selection` and
 `the-profile-editor-reads-as-code` (layout), and
 `a-failure-reads-in-kernel-vocabulary` and
