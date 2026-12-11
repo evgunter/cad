@@ -1216,8 +1216,10 @@ pub enum MergeDecision {
     Neighbours(PlaneRung),
     /// Whether two unglued faces either side of an edge lie on one
     /// carrier: their coincidence margin, or the bound of their
-    /// displacement over a ball enclosing both, lies in band, where the
-    /// face-pair door decides neither one carrier nor two.
+    /// displacement over both faces (two planes' gap over the faces'
+    /// boundaries, any other kind's over a ball enclosing both), lies in
+    /// band, where the face-pair door decides neither one carrier nor
+    /// two.
     NeighbourCoincidence,
     /// Which way a loop of the merged face winds about its normal,
     /// which decides the outline among its loops.

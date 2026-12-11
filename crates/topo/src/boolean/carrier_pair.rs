@@ -116,7 +116,8 @@ fn face_pieces<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Option<Vec<geom_brep::plane_gap::RegionPiece<T>>> {
     let record = body.proven_face(face).record().surface;
-    if matches!(body.get_surface(record).ok()?, geom::Surface::Plane { .. }) {
+    let planar = matches!(body.get_surface(record).ok()?, geom::Surface::Plane { .. });
+    if planar {
         let mut pieces = Vec::new();
         crate::one_record::boundary_pieces(
             body,

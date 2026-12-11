@@ -289,9 +289,9 @@ pub enum ChartRegionError {
     /// certifying a false overlap.
     PeriodFold,
     /// A declared pair's two carrier DESCRIPTIONS are definitely apart
-    /// somewhere over the pair's OWN extent. Door 1 bounds the tilt
-    /// over a ball enclosing both faces; measured at the trims here,
-    /// the descriptions do not agree, so neither can stand as the
+    /// somewhere over the pair's OWN extent. Door 1 bounds the two
+    /// planes' gap over the faces' boundaries; read here, each face's
+    /// cover off each plane, the descriptions do not agree, so neither can stand as the
     /// pair's representative chart. Emitters, each metering its own quantity:
     /// the planar arm's `chart_region_carrier_tilt` (the carriers'
     /// separation at the trims' own vertices) and the cylinder arm's
@@ -1446,9 +1446,11 @@ fn face_area<T: geom_core::Real>(
 ///   is what discharges `contfp`'s precondition in
 ///   [`interior_witness`].
 /// - `Positive` — the carriers are definitely apart somewhere the
-///   trims reach: [`ChartRegionError::CarrierTilt`]. Door 1's verdict
-///   is not contradicted (it was true at its own arm); this pair is
-///   simply too big for it.
+///   trims reach: [`ChartRegionError::CarrierTilt`]. Door 1 read the
+///   planes' gap over the faces' boundaries; this reads each face's
+///   cover off each plane, which reaches past a curved boundary by the
+///   cover's slack, so the two readings can part
+///   (`work/charttail/chart-region-reads-two-planes-over-two-faces-beside-the-face-pair-doors-reader.md`).
 /// - in-band — [`ChartRegionError::Escalated`], the genuine residue.
 ///
 /// The margin is a max of absolute values from zero: a magnitude
@@ -1471,9 +1473,8 @@ fn carrier_agreement<T: geom_brep::ScalarLanes + Bounds>(
     for (body, face) in [(body_a, face_a), (body_b, face_b)] {
         let cover = pair_cover(body, face, band)?;
         for (o, n) in [(o_a, n_a), (o_b, n_b)] {
-            let (lo, hi) = cover.range_along(n);
-            let base = (o - geom_core::Point3::origin()).dot(n);
-            worst = worst.max((lo - base).abs()).max((hi - base).abs());
+            let (lo, hi) = geom_brep::extent::cover_range_from(&cover, o, n);
+            worst = worst.max(lo.abs()).max(hi.abs());
         }
     }
     match decide_magnitude("chart_region_carrier_tilt", Margin::of(worst), band) {

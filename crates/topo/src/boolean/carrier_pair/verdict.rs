@@ -38,8 +38,9 @@ use crate::body::Body;
 use crate::entity::FaceKey;
 
 /// **Two faces on one carrier over the region read**: the pair's
-/// displacement bound decided Zero at every point of a ball enclosing
-/// every face it was read over, with the orientation their senses make,
+/// displacement bound decided Zero over every face it was read over (two
+/// planes' gap over those faces' own region, every other kind's bound
+/// over a ball enclosing them), with the orientation their senses make,
 /// and what it is a verdict about.
 ///
 /// It holds, for each of the two seats read (in the order read), the
@@ -123,8 +124,10 @@ impl<T: ScalarLanes> SameCarrier<T> {
         self.margin
     }
 
-    /// The region the verdict was read over: a ball enclosing every face
-    /// it was read over, in the reading's frame.
+    /// The ball enclosing every face the verdict was read over, in the
+    /// reading's frame: the arm the ladder levered its angular data at,
+    /// and the region a curved pair's bound was read over. Two planes'
+    /// coincidence was read over the faces themselves.
     #[must_use]
     pub const fn region(&self) -> ExtentBall<T> {
         self.region

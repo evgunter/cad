@@ -136,8 +136,11 @@ impl<T: Real> RegionPiece<T> {
 /// Empty, it reads nothing, and the door reads the ball's bound.
 #[derive(Clone, Debug)]
 pub struct FacesReach<T: Real> {
-    seats: Vec<(Option<RigidMotion<T>>, Vec<RegionPiece<T>>)>,
+    seats: Vec<SeatPieces<T>>,
 }
+
+/// One seat's pieces and the motion carrying its frame into the reader's.
+type SeatPieces<T> = (Option<RigidMotion<T>>, Vec<RegionPiece<T>>);
 
 impl<T: Real> Default for FacesReach<T> {
     fn default() -> Self {
