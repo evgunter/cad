@@ -2,10 +2,11 @@
 id: a-needle-funnel-cut-at-its-apex-runs-out-of-pairs-between-a-cone-stuck-at-an-edge-and-a-plane-local-beside-the-apex
 kind: issue
 title: A needle funnel cut at its apex runs out of cell pairs: its cone stuck at an edge against the cut plane read Local within 2e-7 of the apex
-status: open
+status: parked
 opened: 2026-12-08
 priority: P1
 cost: M
+blocked_on: [a-cell-holding-its-faces-whole-closed-boundary-is-never-halved-past-the-lean-bound]
 ---
 
 
@@ -125,3 +126,7 @@ so the fix is in the walk, not in the certificate.
   pair's `Local` is the plane's ellipse disc held whole in its cell; the
   lean bound sends every split to the cone. **Left:** the walk's lean
   (EMBEDWALK row above).
+
+## Parked (2026-12-11, EMBEDCONE orchestrator)
+
+Parked on EMBEDWALK's `a-cell-holding-its-faces-whole-closed-boundary-is-never-halved-past-the-lean-bound` (P1): the funnels refuse because the walk never halves the plane's disc cell past `LEAN`, which is the walk's choice (`clearance.rs`), not the certificate's. Re-measure both funnels when that row lands.

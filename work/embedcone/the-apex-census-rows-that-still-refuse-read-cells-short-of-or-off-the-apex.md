@@ -4,7 +4,7 @@ kind: issue
 title: Sixteen apex census tests still refuse on main: a plane through one or both rulings at a cone's apex signs neither face or only itself (shapes A, B, B′, S), a cone cell with no zero or Local off the apex (C, D), and the walk's budget with no departure reading (E)
 status: open
 opened: 2026-11-21
-priority: P1
+priority: P2
 cost: M
 ---
 
@@ -575,3 +575,7 @@ funnels (`a-needle-funnel-cut-…`, which see).
   rows refuse; at 1e-6 the r1 rows refuse `Pairs` many times over.
   **Left:** the apex pairs no halving signs (the stuck-pair row), the
   1e-12 box-edge Departures, the frustum wedge's panic, F.
+
+## Re-banded P1 → P2 (2026-12-11, EMBEDCONE orchestrator)
+
+No census test reads a wrong verdict, and no remaining refusal has a cause in the certificate (PR 8962's trace). At the default ε what refuses is the pair budget on a cone/plane pair no halving signs (`r1_other_half_angles`, `r1_apex_down`, `a_cone_face_met_on_its_axis`), which is `a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget` (P2), a design choice of which pairs to type; and the funnel shape, parked on EMBEDWALK. Off the default ε the refusals are timeouts under the harness cap at 1e-6 and edge departures at 1e-12, all pinned. P2 until one of those rows moves a verdict.
