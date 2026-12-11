@@ -149,8 +149,9 @@
 //! whose bound compares decide which charts are ADMITTED to the sweep,
 //! never what a pair means: a chart admitted wrongly costs depth or
 //! budget, which the sweep refuses typed. The third is
-//! [`support_separation`]'s choice of direction, which picks which true
-//! lower bound is decided and decides nothing itself. Stated because a
+//! [`support_separation`]'s choice of direction and
+//! [`searched_separation`]'s search for a better one, which pick which
+//! true lower bound is decided and decide nothing themselves. Stated because a
 //! reviewer should meet them here rather than find them.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -5239,7 +5240,8 @@ fn separation(a: &Point3<Interval>, b: &Point3<Interval>) -> Interval {
 
 /// **Whether two cells are apart by more than `c` along a direction**:
 /// [`support_separation`] minus `c`, decided [`Sign::Positive`] at
-/// [`CLEARANCE_SUPPORT_GAP`] (audit row F17). Only that sign is read:
+/// [`CLEARANCE_SUPPORT_GAP`] (audit row F17), and where that does not
+/// decide, [`searched_separation`]'s gap minus `c`, decided alike. Only that sign is read:
 /// the support gap bounds the separation from below and from nowhere
 /// above, so no other sign says anything about the pair.
 fn separated_by_support<T: Real>(
@@ -5261,11 +5263,14 @@ fn apart_by_support<T: Real>(
     c: Interval,
     band: Band,
 ) -> bool {
-    support_separation((x, a, ha), (y, b, hb)).is_some_and(|d| {
+    let apart = |d: Interval| {
         matches!(
             decide(CLEARANCE_SUPPORT_GAP, Margin::of(d - c), band),
             Ok(Sign::Positive)
         )
+    };
+    support_separation((&x.surface, a, ha), (&y.surface, b, hb)).is_some_and(|five| {
+        apart(five.1) || apart(searched_separation(ha, hb, five, c.hi() + band.escalate()))
     })
 }
 
@@ -5500,12 +5505,14 @@ impl Hull {
 /// axis does not part them, nor a normal, along which the cells sag by
 /// how far round they run. The raw compares
 /// here are that choice and each direction's choice of orientation;
-/// neither decides anything. `None` where no direction is finite. Each
-/// support is read off the cell's hull as the caller hands it.
+/// neither decides anything. It answers the direction with its gap
+/// ([`support_gap`]), from which [`searched_separation`] searches where
+/// the gap does not decide, and `None` where no direction is finite.
+/// Each support is read off the cell's hull as the caller hands it.
 fn support_separation(
-    (x, a, ha): (&Window<'_, impl Real>, Cell, &Hull),
-    (y, b, hb): (&Window<'_, impl Real>, Cell, &Hull),
-) -> Option<Interval> {
+    (x, a, ha): (&Surface<Interval>, Cell, &Hull),
+    (y, b, hb): (&Surface<Interval>, Cell, &Hull),
+) -> Option<(Vec3<f64>, Interval)> {
     let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
     let normal = |s: &Surface<Interval>, c: Cell| {
         let (u, v) = centre(c.u, c.v);
@@ -5523,24 +5530,110 @@ fn support_separation(
             Vec3::new(mid(d.x), mid(d.y), mid(d.z))
         })
     };
-    [normal(&x.surface, a), normal(&y.surface, b), centres]
+    [normal(x, a), normal(y, b), centres]
         .into_iter()
-        .chain(axis(&x.surface))
-        .chain(axis(&y.surface))
-        .filter(|n| n.checked_nonzero_length().is_ok())
-        .filter_map(|n| {
-            let n = n.map(Interval::from_f64);
-            let (sa, sb) = (ha.support(n), hb.support(n));
-            if poisoned(sa) || poisoned(sb) {
-                return None;
+        .chain(axis(x))
+        .chain(axis(y))
+        .filter_map(|n| support_gap(ha, hb, n).map(|gap| (n, gap)))
+        .reduce(further)
+}
+
+/// The gap between two hulls' supports along `n` over `|n|`, the better
+/// of `n`'s two orientations: a lower bound on the two cells'
+/// separation ([`support_separation`]). `None` where `n` is zero or not
+/// finite, or either support is poisoned.
+fn support_gap(ha: &Hull, hb: &Hull, n: Vec3<f64>) -> Option<Interval> {
+    n.checked_nonzero_length().ok()?;
+    let n = n.map(Interval::from_f64);
+    let (sa, sb) = (ha.support(n), hb.support(n));
+    if poisoned(sa) || poisoned(sb) {
+        return None;
+    }
+    let gap = |lo: Interval, hi: Interval| {
+        (Interval::from_f64(lo.lo()) - Interval::from_f64(hi.hi())) / n.norm()
+    };
+    let (ab, ba) = (gap(sb, sa), gap(sa, sb));
+    Some(if ab.lo() >= ba.lo() { ab } else { ba })
+}
+
+/// Of two directions with their gaps, the one whose gap reads further
+/// at its low end, ties to the first: a choice, not a decision.
+fn further(p: (Vec3<f64>, Interval), q: (Vec3<f64>, Interval)) -> (Vec3<f64>, Interval) {
+    if q.1.lo() > p.1.lo() { q } else { p }
+}
+
+/// **How many rounds [`searched_separation`] takes at most.** A round
+/// reads the four directions a step off its best along two tangent
+/// axes, and where none reads further, the four diagonals between them;
+/// a round that finds none halves the step. Twelve rounds halve the
+/// first step [`SEARCH_STEP`] to `2⁻¹¹` of it, about `1.2e-4` rad, if no
+/// round moves. The parting directions the five miss on curved cells at
+/// the depth floor lie `6e-3` to `0.17` rad off the best of them, and a
+/// pair at the floor parts within `gap / extent` of its direction (about
+/// `2e-3` rad on the narrowest measured), so twelve rounds reach those
+/// with rounds to spare, at a cost of at most 96 directions (192 support
+/// reads) on a pair the five leave undecided.
+const SEARCH_ROUNDS: usize = 12;
+
+/// **[`searched_separation`]'s first step**, in radians: a quarter
+/// radian, past the widest miss measured (`0.17` rad off the best of the
+/// five), so the first rounds reach it and the halvings then refine.
+const SEARCH_STEP: f64 = 0.25;
+
+/// **A better direction than the five, searched from the hulls'
+/// supports**: a bounded pattern search on the unit sphere from the best
+/// of [`support_separation`]'s five, `from`, toward a larger
+/// [`support_gap`]. Each round reads the directions a step off the best
+/// so far ([`SEARCH_STEP`], halved at each round that found none) along
+/// two tangent axes, then, where none of those reads further, along their
+/// diagonals, and moves to the best that does; else it halves the step. It stops after
+/// [`SEARCH_ROUNDS`], or once the best gap's low end reaches `goal`, the
+/// caller's threshold for a decided gap, since no further direction is
+/// then wanted.
+///
+/// The gap of a pair of convex hulls along a unit `n` is concave in `n`
+/// and its greatest value is the hulls' distance, so a better direction
+/// is always uphill from a worse one. Every gap read is
+/// [`support_gap`]'s, a lower bound on the separation along its
+/// direction: the search, run in plain `f64` with raw compares, only
+/// chooses which of those bounds is returned, and decides nothing. A
+/// tie or a step that reads no further keeps the best of the five.
+fn searched_separation(ha: &Hull, hb: &Hull, from: (Vec3<f64>, Interval), goal: f64) -> Interval {
+    let unit = |v: Vec3<f64>| v / v.norm();
+    let (mut n, mut best) = (unit(from.0), from.1);
+    // The coordinate axis least along `n`, crossed with it: a tangent.
+    let least = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
+        .into_iter()
+        .min_by(|a, b| a.dot(n).abs().total_cmp(&b.dot(n).abs()))
+        .unwrap_or_else(|| unreachable!("three axes"));
+    let mut t1 = unit(n.cross(least));
+    let mut step = SEARCH_STEP;
+    for _ in 0..SEARCH_ROUNDS {
+        if best.lo() >= goal {
+            break;
+        }
+        let t2 = n.cross(t1);
+        let r = core::f64::consts::FRAC_1_SQRT_2;
+        let axes = [t1, -t1, t2, -t2];
+        let diagonals = [(t1 + t2) * r, (t1 - t2) * r, (t2 - t1) * r, -(t1 + t2) * r];
+        let probe = |ts: [Vec3<f64>; 4]| {
+            ts.into_iter()
+                .filter_map(|t| {
+                    let m = unit(n + t * step);
+                    support_gap(ha, hb, m).map(|gap| (m, gap))
+                })
+                .reduce(further)
+                .filter(|&(_, gap)| gap.lo() > best.lo())
+        };
+        match probe(axes).or_else(|| probe(diagonals)) {
+            Some((m, gap)) => {
+                (n, best) = (m, gap);
+                t1 = unit(t1 - n * t1.dot(n));
             }
-            let gap = |lo: Interval, hi: Interval| {
-                (Interval::from_f64(lo.lo()) - Interval::from_f64(hi.hi())) / n.norm()
-            };
-            let (ab, ba) = (gap(sb, sa), gap(sa, sb));
-            Some(if ab.lo() >= ba.lo() { ab } else { ba })
-        })
-        .reduce(|p, q| if q.lo() > p.lo() { q } else { p })
+            None => step *= 0.5,
+        }
+    }
+    best
 }
 
 /// **The distance lane's split rule**, one of three, each fixed and
@@ -8320,7 +8413,10 @@ mod support_rows {
     use geom_core::spline::{KnotVector, Knots};
     use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 
-    use super::{Cell, CellPair, Hull, Which, poisoned, separated_by_support, window_of};
+    use super::{
+        Cell, CellPair, Hull, Which, poisoned, searched_separation, separated_by_support,
+        support_separation, window_of,
+    };
     use crate::test_support_fixtures::trv;
     use geom_core::{Band, Tol};
 
@@ -8584,6 +8680,53 @@ mod support_rows {
             let read = separated_by_support(pair, &wa, &wb, Interval::from_f64(c), band);
             assert_eq!(read, separated, "separated against {c}");
         }
+    }
+
+    /// **A pair the five directions leave undecided is parted along a
+    /// searched one, by a gap under the pair's distance.** A cell of a
+    /// cylinder of radius `0.05` about `z`, `3e-3` rad round and
+    /// straddling `z = 0`, beside a cell of the plane `z = 0` whose near
+    /// side stands `3e-7` off the arc's end: `review_curved`'s pair at
+    /// the depth floor, reduced. The cylinder's normal at its cell's
+    /// centre is `6.5e-3` rad off the direction that parts them, which
+    /// over the cells' `1.5e-4` costs more than the gap, so the best of
+    /// the five reads no gap. Searched from it, the gap is decided
+    /// positive at the band and lies under the closed form
+    /// `r (1 − cos 0.005) − 3e-7`, the arc's end below the plane cell's
+    /// near side. Red if the search is not taken, or reads a gap the
+    /// pair does not have.
+    #[test]
+    fn a_pair_the_five_directions_miss_is_parted_along_a_searched_one() {
+        let r = 0.05;
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.0, -r, 0.0), Vec3::unit_z(), Vec3::unit_y()),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        }
+        .map_scalar(geom_core::lift::Embed);
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        }
+        .map_scalar(geom_core::lift::Embed);
+        let a = Cell::bare(&cylinder, (-0.008, -0.005), (-6e-5, 6e-5));
+        let b = Cell::bare(&plane, (1.5e-4, 3e-4), (-3e-7, 6e-5));
+        let (ha, hb) = (Hull::of(&cylinder, a), Hull::of(&plane, b));
+        let band = Band::linear(Tol::witness()).unwrap();
+        let five = support_separation((&cylinder, a, &ha), (&plane, b, &hb))
+            .expect("a finite direction among the five");
+        assert!(
+            five.1.lo() < 0.0,
+            "the best of the five reads no gap: {five:?}"
+        );
+        let searched = searched_separation(&ha, &hb, five, band.escalate());
+        let closed = r * (1.0 - 0.005f64.cos()) - 3e-7;
+        assert!(
+            searched.lo() >= band.escalate(),
+            "the searched gap {searched:?} is decided positive at the band"
+        );
+        assert!(
+            searched.lo() <= closed,
+            "the searched gap {searched:?} is under the pair's distance {closed:e}"
+        );
     }
 }
 
