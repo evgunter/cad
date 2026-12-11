@@ -86,9 +86,7 @@ use geom::{Curve3, NurbsSurface};
 use geom_core::k_stats::{decide, decide_reported, straddle};
 use geom_core::spline::plan_inputs::refine_in_place;
 use geom_core::spline::{Knots, SpanLocate};
-use geom_core::{
-    Band, Decide, Decided, Indeterminate, Margin, Point3, Real, Sign, Vec3,
-};
+use geom_core::{Band, Decide, Decided, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use super::{INCIDENCE_SAMPLES, Incidence, PcurveCertifyError, incidence_escalated};
 
@@ -590,11 +588,7 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
         if !cell.net.iter().all(|h| h[3].structure_positive()) {
             return T::from_f64(f64::NAN);
         }
-        let points: Vec<Point3<T>> = cell
-            .net
-            .iter()
-            .map(|h| point(*h))
-            .collect();
+        let points: Vec<Point3<T>> = cell.net.iter().map(|h| point(*h)).collect();
         #[cfg(test)]
         if super::mutants::spline_floor_net() {
             return points
@@ -812,23 +806,13 @@ impl<T: Decide> Cell<T> {
             let (w0, w1) = (rect[at], rect[at + 1]);
             if w0 > r0 {
                 cell = cell
-                    .split_at(
-                        pu,
-                        pv,
-                        along_u,
-                        Fraction::At((w0 - r0) / (r1 - r0)),
-                    )
+                    .split_at(pu, pv, along_u, Fraction::At((w0 - r0) / (r1 - r0)))
                     .1;
             }
             let (r0, r1) = (cell.rect[at], cell.rect[at + 1]);
             if w1 < r1 {
                 cell = cell
-                    .split_at(
-                        pu,
-                        pv,
-                        along_u,
-                        Fraction::At((w1 - r0) / (r1 - r0)),
-                    )
+                    .split_at(pu, pv, along_u, Fraction::At((w1 - r0) / (r1 - r0)))
                     .0;
             }
         }
@@ -932,13 +916,10 @@ pub(crate) fn refined<T: Decide>(
         return Some(row);
     }
     let poison: Control<T> = [T::from_f64(f64::NAN); 4];
-    let unread =
-        |row: Vec<Control<T>>| (row.iter().all(|h| !h[3].is_poison())).then_some(row);
+    let unread = |row: Vec<Control<T>>| (row.iter().all(|h| !h[3].is_poison())).then_some(row);
     // Every knot an insertion meets is one of the held breakpoints.
     let none = |_: f64| T::from_f64(f64::NAN);
-    if let Some(row) =
-        refine_in_place(knots, &row, &add, &none, |x, y, t| blend(x, y, t)).ok()?
-    {
+    if let Some(row) = refine_in_place(knots, &row, &add, &none, |x, y, t| blend(x, y, t)).ok()? {
         return unread(row);
     }
     let held = Held::of(&runs);
@@ -952,12 +933,9 @@ pub(crate) fn refined<T: Decide>(
     for plan in &plans {
         let pairs: Vec<(Control<T>, T)> = row.iter().map(|c| (*c, c[3])).collect();
         row = plan
-            .apply_homogeneous(
-                &values,
-                &pairs,
-                ((poison, poison[3]), &fresh),
-                |x, y, t| blend(x, y, t),
-            )
+            .apply_homogeneous(&values, &pairs, ((poison, poison[3]), &fresh), |x, y, t| {
+                blend(x, y, t)
+            })
             .into_iter()
             .map(|(c, _)| c)
             .collect();
@@ -1058,12 +1036,9 @@ pub(crate) fn refined_by_scan<T: Decide>(
     for plan in &plans {
         let pairs: Vec<(Control<T>, T)> = row.iter().map(|c| (*c, c[3])).collect();
         row = plan
-            .apply_homogeneous(
-                &values,
-                &pairs,
-                ((poison, poison[3]), &held),
-                |x, y, t| blend(x, y, t),
-            )
+            .apply_homogeneous(&values, &pairs, ((poison, poison[3]), &held), |x, y, t| {
+                blend(x, y, t)
+            })
             .into_iter()
             .map(|(c, _)| c)
             .collect();

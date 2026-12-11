@@ -342,13 +342,11 @@ fn refined<T: Decide<Value = T>, const N: usize>(
     if add.is_empty() {
         return Some(row);
     }
-    let unread = |row: Vec<Control<T, N>>| {
-        (row.iter().all(|h| !h[N - 1].is_poison())).then_some(row)
-    };
+    let unread =
+        |row: Vec<Control<T, N>>| (row.iter().all(|h| !h[N - 1].is_poison())).then_some(row);
     let computed = |v: f64| T::from_computed(v);
     if let Some(row) =
-        geom_core::spline::plan_inputs::refine_in_place(knots, &row, add, &computed, blend)
-            .ok()?
+        geom_core::spline::plan_inputs::refine_in_place(knots, &row, add, &computed, blend).ok()?
     {
         return unread(row);
     }
@@ -380,12 +378,7 @@ fn refined_by_plans<T: Decide<Value = T>, const N: usize>(
     for plan in &plans {
         let pairs: Vec<(Control<T, N>, T)> = row.iter().map(|c| (*c, c[N - 1])).collect();
         row = plan
-            .apply_homogeneous(
-                &values,
-                &pairs,
-                ((poison, poison[N - 1]), &held),
-                blend,
-            )
+            .apply_homogeneous(&values, &pairs, ((poison, poison[N - 1]), &held), blend)
             .into_iter()
             .map(|(c, _)| c)
             .collect();
@@ -446,11 +439,7 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
     let nu = columns.first()?.len();
     // The hull needs every weight shown positive: a net cut through
     // weights not shown so (an enclosure reaching zero) is not read.
-    if !columns
-        .iter()
-        .flatten()
-        .all(|h| h[3].structure_positive())
-    {
+    if !columns.iter().flatten().all(|h| h[3].structure_positive()) {
         return None;
     }
     let (bu, bv) = (ku.breakpoint_values()?, kv.breakpoint_values()?);
@@ -502,17 +491,18 @@ fn mutant(site: &str) -> bool {
 
 /// Every site [`mutant`] answers for: a piece's box of its nodes'
 /// middles, not their enclosures; a trim cut in absolute chart
-/// coordinates, not about its origin; and a halving's step fused.
+/// coordinates, not about its origin; and a halving's step spelled in
+/// another order.
 #[cfg(test)]
 const MUTANTS: [&str; 3] = [
     "spline-trim-node-middle",
     "spline-trim-unmoved",
-    "spline-trim-step-fused",
+    "spline-trim-step-reordered",
 ];
 
 /// The origin a trim is held about (`Trim::origin`), the zero where the
 /// mutant cuts it in absolute chart coordinates.
-fn held_about(origin: [f64; 2]) -> [f64; 2] {
+pub(crate) fn held_about(origin: [f64; 2]) -> [f64; 2] {
     if mutant("spline-trim-unmoved") {
         [0.0; 2]
     } else {
@@ -557,8 +547,8 @@ pub(crate) type Node = [Channel; 3];
 /// [`SpanLocate::homogeneous_step`], at the half.
 fn half_step(x: f64, y: f64) -> f64 {
     #[cfg(test)]
-    if mutant("spline-trim-step-fused") {
-        return (y - x).mul_add(0.5, x);
+    if mutant("spline-trim-step-reordered") {
+        return (x + y) * 0.5;
     }
     <f64 as SpanLocate>::homogeneous_step(x, y, 0.5)
 }
@@ -1246,7 +1236,8 @@ pub(crate) fn image_pieces<T: Decide>(
     let moved = |x: T, o: f64| x.structure_bracket().map(|(lo, hi)| (lo - o, hi - o));
     match pcurve {
         Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => {
-            let end = |p: geom_core::Point2<T>| Some([moved(p.x, ou)?, moved(p.y, ov)?, (1.0, 1.0)]);
+            let end =
+                |p: geom_core::Point2<T>| Some([moved(p.x, ou)?, moved(p.y, ov)?, (1.0, 1.0)]);
             Some(vec![Piece::segment(end(a)?, end(b)?)])
         }
         Pcurve::Fitted(image) | Pcurve::General(image) => {
