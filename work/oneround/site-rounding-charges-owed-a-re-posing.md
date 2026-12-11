@@ -4,8 +4,9 @@ kind: issue
 title: The rounding charges the run-owns-rounding lane could not re-pose: each a quotient by a vanishing quantity or a squared form, owed a pose or a distance form
 status: open
 opened: 2026-11-02
-priority: P2
-cost: M
+priority: P1
+cost: H
+refs: [8299, 6329, 7523]
 ---
 
 
@@ -268,3 +269,120 @@ Correction (2026-12-01, PR 7928's review): the struck pick bullet's
 the gate rows are gone all the same.
 
 - 2026-12-06 — a re-pose for the torus's own charge (SPLICE, PR 8520's sweep). `geom_brep::implicit::conic_form_sup` charges the torus's degree-four `F` at `R⁴·ε` of its terms ("the torus's degree-four form cancels to `R⁴·ε`", `ConicTorusHarmonics::terms`). PR 8520 poses the curve and piece composites of the same form about a point `k` of the tube's core (`geom_core::spline::compose::TorusPose`). With `q = k + p`, `F = (C + 2k·p + |p|²)² + 4R²(p_z² − r²)`, `C = |k|² − R² − r²`. That is the same polynomial with no `R⁴` term, and on a span near the tube its terms are of size `R²r²`. A conic's harmonics about such a `k` (the conic's centre pushed to the core, where it is near the tube) would carry the charge at `R²r²·ε` instead. Not done there: `implicit.rs` is GERM's, and the charge is this row's.
+
+## The track's main line (2026-12-11)
+
+Ev on PR 8299 (2026-12-05): the principle stands (well conditioned, then
+`f64` is exact and nothing charges, pads or estimates rounding), and a
+charge goes with its site's re-posing. So this row is no longer the
+residue of one lane: every site that holds a rounding bound at `f64` is
+on it, re-priced P1 (a second treatment of rounding beside the ratified
+one, entrenching as doors are built on it) and H.
+
+Added to the list above:
+
+- **The doors this track added to `geom_core::running` since 2026-11-19**
+  (PRs 7145, 7221, 7652, 8247): they moved charges behind named doors
+  where they should have been removed. The bare-rounding list rose from
+  230 to 284 production sites over those units. No unit adds a door to
+  `running` or moves a formula into one.
+- **The conic readers of PR 7523's third decision**: readers of degree
+  two and up "read a rounding bound at the point", and `geom` returns
+  values with one. The README sentence of that PR (a conic is its stored
+  point plus two vectors; its centre is a datum) is a re-posing and
+  stands; the rounding bound read at the point is a site here unless Ev
+  asks for that decision to be re-weighed (asked on PR 8299, 2026-12-11).
+- **The charges PR 6380 kept "as amplification"** and the two a review
+  restored, which were not put to Ev.
+- **One sentence not audited**, from fork 270 (`f8cc36edf5`,
+  2026-11-14): at the least turn's pole "the pose's band also reaches as
+  far as the quotient's lever passes the run's rounding reach". It sizes
+  a band by conditioning where no re-posing removes the singularity;
+  offered to Ev on PR 8299 for a designers' read.
+
+**Owed first: a census and a cut.** One read-only pass that lists every
+site by the kind of re-posing it needs (a pose decided before a
+division; a distance form in place of a squared one; a datum read at the
+point of use), and cuts them into units by reader family. Each unit
+counts what moves, and a class of valid bodies that newly refuses goes
+to Ev before it lands.
+
+## The census and the cut (2026-12-11)
+
+Taken by a read-only lane; the files are on `oneround/reposing-census`
+at `a2addf0122`, under `analysis/oneround/reposing-census/`: `sites.tsv`
+(one row per site, with its disposition), `units.md` (the cut, each
+unit's sites, re-posing, what moves and what could newly refuse),
+`questions.md` (the sites no re-posing removes, as twelve design
+questions) and `method.md` (the instruments and what they cannot see).
+The counts are the lane's: 215 site rows over 510 occurrences, and 16
+rows for `running`'s doors.
+
+The units, in the order the cut gives them. A unit is filed as a row
+when it is dispatched; until then it lives in `units.md`.
+
+| unit | what | sites | cost | waits on |
+|---|---|---|---|---|
+| U0 | doors and readers nothing calls, and the door gate | 12 | E | filed: `uncalled-rounding-doors-readers-and-the-door-gate-are-deleted` |
+| U1 | pads on well conditioned formulas | 60 | M | filed: `rounding-pads-on-well-conditioned-formulas-are-deleted` |
+| U2 | spline control drift, `Tracked` | 49 | M | filed: `spline-control-drift-is-not-charged-and-tracked-is-retired` |
+| U9 | span projection noise | 17 | M | PR 8333 (it edits `census.rs`) |
+| U4 | line against quadric, and rays | 27 | M | nothing |
+| U3a | harmonic noise | 80 | H | Q5, Q6 |
+| U5 | vanishing sines | 25 | M | nothing |
+| U6 | the pair section's gap, and the ruled cone | 45 | H | nothing |
+| U11 | poses read at rounding | 13 | M | Q2, Q4 |
+| U12 | the mesh certificate | 4 | M | nothing |
+| U13 | the injective chart's slack | 25 | M | nothing |
+| U14 | pcurve incidence | 20 | M | Q8 |
+| U16 | mass properties | 10 | M | Q11 |
+| U10 | profile arcs | 7 | M | Q3 |
+| U3b | the torus walk | 35 | H | Q5 |
+| U8 | the conic's running point, and carrier resolution | 26 | H | Q10 |
+| U7 | the apex gap on a needle cone | 9 | M | Q1 |
+| U15 | the SSI settle noise | 17 | M | Q9, Q12 |
+| U17 | rigid motion | 9 | M | Q7 |
+
+Twenty sites are no unit (not rounding, probes, the admission rule).
+
+**The questions** (`questions.md`): Q1 a needle cone's apex gap; Q2 the
+least turn's pole and the rounding reach (the fork-270 sentence above);
+Q3 an offset circle that shrinks to a point; Q4 a cusp narrower than
+the band; Q5 a torus walk's remainder, and the ellipse's harmonics; Q6
+a stored frame's orthonormality defect (rounding, or a discrepancy of
+the datum?); Q7 a rigid motion is never exactly rigid at `f64`; Q8 a
+refinement stop's floor; Q9 a Newton settle target in world
+coordinates; Q10 PR 7523's third decision; Q11 a volume sign read with
+no `Interval` lane; Q12 an enclosure builder's own `f64` terms.
+Designers weigh each before a unit it gates is built; Q2 and Q10 are
+already offered to Ev on PR 8299.
+
+**The doors** (`units.md`, "The doors"): deletable outright with their
+units; `Rounded::step` and `Tracked::at_middle` each hold the only copy
+of something that is not a charge and is re-spelled at its caller (U2);
+`with_charge`, `widest_bound`, `weighted_bound`, `lower_end` and
+`upper_end` carry a term that is not rounding and go when Q6 is
+answered and their last caller is re-posed.
+
+**Names above that have moved** (the census's corrections):
+`kernel_limit_ending` is `recourse::kernel_limit_end`;
+`section_cert::ruling`'s `shrunk` is gone; `end_slack` is in
+`geom_brep::props::quad::rotational`; `over_root_slope` and `charged`
+are in `curve_face::line_quadric`; `profile::seg::resolution_headroom`
+does not wait on the far-centre row (closed by PR 7203; `Arc2` is a 2D
+form of its own, U10); `pair_section::gap`'s list also holds
+`turning`'s `toward_zero`.
+
+**Rows on other slates that ask for a charge**, each re-framed by the
+unit named and edited by it: `charttail`'s
+`the-spline-chart-arms-read-an-uncharged-f64-cut` (U2); `cpair`'s
+`the-curve-pair-line-line-crossing-is-read-from-the-carriers-origins-uncharged`,
+`germ`'s
+`the-line-cone-depth-charge-leaves-the-lead-and-cos2-rounding-uncharged`
+and `inside`'s
+`a-rays-root-rounding-reaches-its-order-but-not-its-trim-test-or-the-blocking-arms`
+(U4); `embedwalk`'s
+`the-depth-gaps-f64-rounding-is-of-the-pads-order-near-the-least-tolerance`
+(no unit here: `walk` charges nothing, and its re-posing is its own);
+`certread`'s `hand-written-ulp-pads-stand-in-for-interval-arithmetic`
+(its production hits are sites of U13, U8 and U1).
