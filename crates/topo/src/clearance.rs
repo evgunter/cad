@@ -99,7 +99,8 @@
 //! **The second looseness runs the other way.** Under the injectivity
 //! question, a pair the cells' own supports leave open is read once
 //! more with each plane face's cell narrowed to the face's part of it
-//! ([`parted_on_faces`]): a cell holding a corner of its face holds the
+//! ([`parted_on_faces`], and in depth about a curved carrier's locus,
+//! `parted_about_loci`): a cell holding a corner of its face holds the
 //! carrier past the corner too, which may reach a face the face itself
 //! stands clear of. That part is the injectivity arms' presentation of
 //! the cell, cut to the face's side of a curve read alone across it
@@ -114,8 +115,8 @@
 //! toward `Embedded` by that much: two faces whose dropped points come
 //! within a few ε of each other may read parted. The pair is parted only
 //! where the hulls' gap is decided `Positive` at the band
-//! ([`CLEARANCE_SUPPORT_GAP`]), so the faces' true separation is that
-//! gap less those few ε. Nothing in this reading checks the
+//! ([`CLEARANCE_SUPPORT_GAP`], [`CLEARANCE_RADIAL_GAP`]), so the faces'
+//! true separation is that gap less those few ε. Nothing in this reading checks the
 //! concessions: they are the presentation's, granted there, and a
 //! touching pair's certificate leans on them the same way.
 //!
@@ -130,8 +131,10 @@
 //! on the gap between the cells' supports along one direction, and at a
 //! face pair's root [`CLEARANCE_DEPTH_GAP`] on the gap between the two
 //! faces' depths about an axis, a centre or a core circle
-//! (`parted_in_depth`): two lower bounds of the separation, which only
-//! discharge. Under the injectivity question a TOUCHING pair is
+//! (`parted_in_depth`), and [`CLEARANCE_RADIAL_GAP`] on the gap between
+//! two cells' depths about a curved carrier's axis, centre or core
+//! circle (`parted_about_loci`): three lower bounds of the separation,
+//! which only discharge. Under the injectivity question a TOUCHING pair is
 //! decided instead by a local certificate ([`crate::injective`]), at
 //! that module's own sites. The
 //! cell and station verdicts the sweep asks for decide on
@@ -220,6 +223,15 @@ pub const CLEARANCE_SUPPORT_GAP: &str = "clearance_support_gap";
 /// bound. Its own name, so the faces' depth margins and the cells'
 /// support margins are two populations.
 pub const CLEARANCE_DEPTH_GAP: &str = "clearance_depth_gap";
+
+/// The funnel site name of the radial comparison — a lower bound on the
+/// separation between two domain cells, read off their depths about a
+/// cylinder's axis, a sphere's centre or a torus's core circle that one
+/// of the two carriers lies at a level about (`apart_about_loci`), minus
+/// the requested clearance (`0` for the strict question), in metres
+/// against the linear band. Read as [`CLEARANCE_SUPPORT_GAP`] is: only a
+/// [`Sign::Positive`], which discharges the pair under either bound.
+pub const CLEARANCE_RADIAL_GAP: &str = "clearance_radial_gap";
 
 /// How deep ONE cell pair may be subdivided before the engine refuses
 /// the rest of its subtree rather than refining it further.
@@ -2638,7 +2650,9 @@ where
         // two windows whole, which is the one pair of a candidate no
         // split has made (`depth` counts the splits above a pair). The
         // injectivity question then reads a plane face's part of its cell
-        // ([`parted_on_faces`]).
+        // ([`parted_on_faces`]). Last, the two cells' depths about a
+        // curved carrier's locus ([`parted_about_loci`]), which part a
+        // pair whose cells sag past their gap along every direction.
         let root = pair.depth == 0;
         let support = |c: Interval| {
             (root && parted_in_depth(x, y, c, band, Interval::from_certified))
@@ -2647,13 +2661,15 @@ where
         if let (Some(Reading::Undecided(source)), Some(lo)) = (&r.below, bound.lower())
             && !source.margin.is_invalid()
             && (along.unwrap_or_else(|| support(lo))
-                || (self.injective && parted_on_faces(&mut self.locals, &task, (x, y), lo, band)))
+                || (self.injective && parted_on_faces(&mut self.locals, &task, (x, y), lo, band))
+                || parted_about_loci(&mut self.locals, &task, (x, y), lo, band, self.injective))
         {
             r.below = Some(Reading::Clear);
         }
         if let (Some(Reading::Undecided(source)), Some(hi)) = (&r.above, bound.upper())
             && !source.margin.is_invalid()
-            && support(hi)
+            && (support(hi)
+                || parted_about_loci(&mut self.locals, &task, (x, y), hi, band, self.injective))
         {
             r.above = Some(Reading::Clear);
         }
@@ -5399,6 +5415,119 @@ fn depth_read<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Option<depth_gap::Read<T>> {
     depth_gap::face_read_within(w.body, w.face, band, w.allowance)
+}
+
+/// **Whether two cells are apart by more than `c` in depth about a
+/// curved carrier's locus**: [`apart_about_loci`] over the two cells'
+/// hulls, each plane face's cell read as the face's part of it where
+/// `parts` asks (the injectivity question, as [`parted_on_faces`] reads
+/// it). `false` at once where neither carrier lies at a level about a
+/// locus ([`level_of`]), so a pair of planes, cones or splines reads
+/// nothing here.
+fn parted_about_loci<T: Real>(
+    locals: &mut LocalMemo,
+    task: &Task,
+    (x, y): (&Window<'_, T>, &Window<'_, T>),
+    c: Interval,
+    band: Band,
+    parts: bool,
+) -> bool {
+    if !holds_level(&x.surface) && !holds_level(&y.surface) {
+        return false;
+    }
+    let pair = task.pair;
+    let mut hull = |side_b: bool, index: usize, w: &Window<'_, T>, cell: Cell| {
+        parts
+            .then(|| locals.part(side_b, index, w, cell, band))
+            .flatten()
+            .and_then(Hull::part)
+            .unwrap_or_else(|| Hull::of(&w.surface, cell))
+    };
+    let ha = hull(false, task.i, x, pair.a);
+    let hb = hull(true, task.j, y, pair.b);
+    apart_about_loci((&x.surface, &ha), (&y.surface, &hb), c, band)
+}
+
+/// Whether `surface` lies at a level about a locus ([`level_of`]).
+fn holds_level(surface: &Surface<Interval>) -> bool {
+    matches!(
+        surface,
+        Surface::Cylinder { .. }
+            | Surface::Sphere { .. }
+            | Surface::Torus { .. }
+            | Surface::Spindle { .. }
+    )
+}
+
+/// **The carrier whole about its locus, over what `within` holds**: a
+/// cylinder's wall over the heights `within` spans ([`Cover::wall`]),
+/// at its radius about its axis line; a sphere's, a torus's or a
+/// spindle sheet's surface ([`Surface::cover`]), at its radius about
+/// its centre or its minor radius about its core circle. `None` for any
+/// other carrier: a plane, a spline and a cone lie at no level, a cone's
+/// distance from its axis growing along each generator.
+fn level_of(surface: &Surface<Interval>, within: &Cover<Interval>) -> Option<Cover<Interval>> {
+    match surface {
+        Surface::Cylinder { frame, radius } => Cover::wall(frame, radius.get(), within),
+        Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
+            surface.cover().ok()
+        }
+        Surface::Plane { .. } | Surface::Cone { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+            None
+        }
+    }
+}
+
+/// **A cell's hull as a cover**, read about a locus: a net's and a
+/// part's corners' convex hull (each point of a part lies in the hull
+/// of some piece's quadrilateral's corners, so in the hull of all of
+/// them), a chart's cover as it is, and a box's one enclosed point.
+/// Met with the cell's carrier at its level where it has one
+/// ([`level_of`]): each point of a face in the cell is a point of its
+/// carrier, a capped cell's cap among them. `None` where a hull holds a
+/// coordinate that is not a finite number.
+fn locus_cover(surface: &Surface<Interval>, hull: &Hull) -> Option<Cover<Interval>> {
+    let base = match *hull {
+        Hull::Net(ref points) => Cover::net(points.clone()),
+        Hull::Part(ref pieces) => Cover::net(pieces.iter().flatten().flatten().copied().collect()),
+        Hull::Chart(ref cover) => Some((**cover).clone()),
+        Hull::Box(enc) => Cover::points(vec![enc]),
+    }?;
+    Some(match level_of(surface, &base) {
+        Some(level) => base.meet(level),
+        None => base,
+    })
+}
+
+/// **A lower bound on the distance between two cells, read in depth
+/// about a locus**: for a site either cell's cover is measured about
+/// ([`Cover::about`]: a cylinder's axis line, a sphere's centre, a
+/// torus's core circle), one cell's least depth less the other's
+/// greatest, `Positive` at [`CLEARANCE_RADIAL_GAP`] less `c`. Distance
+/// from a line, a point or a circle is 1-Lipschitz, so every point of
+/// one cell and every point of the other stand at least that far apart.
+/// A cell on its carrier lies at the carrier's level about its locus
+/// (its radius, or its minor radius about the core), wherever round it
+/// runs, so the reading carries none of the sag a support along a
+/// direction does. Each range is [`Cover::range_about`]'s, an enclosure
+/// at `Interval`, and the gap is its interval difference: a range that
+/// does not certify decides nothing. Only that sign is read: the gap
+/// bounds the separation from below and from nowhere above.
+fn apart_about_loci(
+    (sa, ha): (&Surface<Interval>, &Hull),
+    (sb, hb): (&Surface<Interval>, &Hull),
+    c: Interval,
+    band: Band,
+) -> bool {
+    let (Some(ca), Some(cb)) = (locus_cover(sa, ha), locus_cover(sb, hb)) else {
+        return false;
+    };
+    ca.about().into_iter().chain(cb.about()).any(|site| {
+        let ((near_a, far_a), (near_b, far_b)) = (ca.range_about(&site), cb.range_about(&site));
+        [near_b - far_a, near_a - far_b]
+            .into_iter()
+            .any(|gap| definitely_positive(CLEARANCE_RADIAL_GAP, gap - c, band))
+    })
 }
 
 /// **What a cell's support along a direction is read off**: the
@@ -10597,5 +10726,184 @@ mod turn_rows {
             None,
             "neither turns: metres choose"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod radial_rows {
+    use geom::{Frame, Surface};
+    use geom_core::{Band, Bounds, Interval, Point3, Real, Tol, Vec3};
+
+    use super::{Cell, Hull, apart_about_loci, centre};
+
+    /// One cell of a carrier, at the lane scalar the walk reads.
+    struct Read {
+        surface: Surface<Interval>,
+        cell: Cell,
+        hull: Hull,
+    }
+
+    fn read(surface: Surface<f64>, u: (f64, f64), v: (f64, f64)) -> Read {
+        let surface = surface.map_scalar(geom_core::lift::Embed);
+        let cell = Cell::bare(&surface, u, v);
+        let hull = Hull::of(&surface, cell);
+        Read {
+            surface,
+            cell,
+            hull,
+        }
+    }
+
+    /// The best lower bound the two cells' supports read along each
+    /// cell's centre normal, the line between their boxes' centres and
+    /// `axis`: the directions the support test reads.
+    fn best_support_gap(a: &Read, b: &Read, axis: Vec3<f64>) -> f64 {
+        let mid = |i: Interval| 0.5 * (i.lo() + i.hi());
+        let normal = |r: &Read| {
+            let (u, v) = centre(r.cell.u, r.cell.v);
+            let n = r.surface.point_normal(u, v);
+            Vec3::new(mid(n.x), mid(n.y), mid(n.z))
+        };
+        let centres = Vec3::new(
+            mid(b.cell.enc.x) - mid(a.cell.enc.x),
+            mid(b.cell.enc.y) - mid(a.cell.enc.y),
+            mid(b.cell.enc.z) - mid(a.cell.enc.z),
+        );
+        [normal(a), normal(b), centres, axis]
+            .into_iter()
+            .map(|n| {
+                let n = n.map(Interval::from_f64);
+                let (sa, sb) = (a.hull.support(n), b.hull.support(n));
+                let norm = n.norm().hi();
+                ((sb.lo() - sa.hi()).max(sa.lo() - sb.hi())) / norm
+            })
+            .fold(f64::NEG_INFINITY, f64::max)
+    }
+
+    fn apart(a: &Read, b: &Read, c: f64, band: Band) -> bool {
+        apart_about_loci(
+            (&a.surface, &a.hull),
+            (&b.surface, &b.hull),
+            Interval::from_f64(c),
+            band,
+        )
+    }
+
+    /// The pair `make(gap)` builds, a coarse cell of a curved carrier and
+    /// a cell `gap` deeper about its locus, read at two gaps: two
+    /// escalation widths, which the supports do not part and the depths
+    /// do, though never by the closed-form gap itself; and half of one,
+    /// truly inside the band, which the depths must not part.
+    fn rows(what: &str, axis: Vec3<f64>, make: impl Fn(f64) -> (Read, Read)) {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let wide = 2.0 * band.escalate();
+        let (a, b) = make(wide);
+        let along = best_support_gap(&a, &b, axis);
+        assert!(
+            along <= 0.0,
+            "{what}: the coarse cells sag past the gap {wide:e}, so no support parts them \
+             (best {along:e})"
+        );
+        assert!(
+            apart(&a, &b, 0.0, band),
+            "{what}: the depths about the locus part the pair {wide:e} apart"
+        );
+        assert!(
+            !apart(&a, &b, wide, band),
+            "{what}: the depths bound the separation by no more than the closed-form gap {wide:e}"
+        );
+        let within = 0.5 * band.escalate();
+        let (a, b) = make(within);
+        assert!(
+            !apart(&a, &b, 0.0, band),
+            "{what}: a pair {within:e} apart, inside the band, is not parted"
+        );
+    }
+
+    fn z() -> Vec3<f64> {
+        Vec3::new(0.0, 0.0, 1.0)
+    }
+
+    fn x() -> Vec3<f64> {
+        Vec3::new(1.0, 0.0, 0.0)
+    }
+
+    /// **A cylinder cell against a plane cell `gap` inside its wall.**
+    /// The unit cylinder's cell a tenth of a radian round, and a strip
+    /// of the plane through its axis at azimuth `0.7` running in from
+    /// `1 − gap`: its corners' greatest distance from the axis is
+    /// `1 − gap`, and the cell lies at `1`. Red if the radial reading is
+    /// off, or reads a gap past the true one.
+    #[test]
+    fn a_plane_strip_inside_a_cylinder_wall_is_parted_about_the_axis() {
+        let phi = 0.7_f64;
+        let n = Vec3::new(phi.cos(), phi.sin(), 0.0);
+        let tangent = Vec3::new(-phi.sin(), phi.cos(), 0.0);
+        rows("cylinder", z(), |gap| {
+            let wall = read(
+                Surface::Cylinder {
+                    frame: Frame::new(Point3::new(0.0, 0.0, 0.0), z(), x()),
+                    radius: geom::Radius::fixture(1.0, Tol::witness()),
+                },
+                (phi - 0.05, phi + 0.05),
+                (0.0, 0.5),
+            );
+            let strip = read(
+                Surface::Plane {
+                    frame: Frame::new(Point3::new(0.0, 0.0, 0.0) + n * (1.0 - gap), tangent, -n),
+                },
+                (0.0, 0.05),
+                (0.0, 0.5),
+            );
+            (wall, strip)
+        });
+    }
+
+    /// **A sphere cell against a cavity's cell `gap` inside it**: the
+    /// sphere of radius `1.3` about the origin, and the cavity of radius
+    /// `0.4` about `(0.9 − gap, 0, 0)`, each read over the cell a tenth
+    /// of a radian square about `+x`. The cavity's greatest distance from
+    /// the outer centre is `1.3 − gap`.
+    #[test]
+    fn a_cavity_cell_inside_a_sphere_cell_is_parted_about_the_centre() {
+        rows("sphere", z(), |gap| {
+            let sphere = |centre: Point3<f64>, r: f64| {
+                read(
+                    Surface::Sphere {
+                        frame: Frame::new(centre, z(), x()),
+                        radius: geom::Radius::fixture(r, Tol::witness()),
+                    },
+                    (-0.05, 0.05),
+                    (-0.05, 0.05),
+                )
+            };
+            (
+                sphere(Point3::new(0.0, 0.0, 0.0), 1.3),
+                sphere(Point3::new(0.9 - gap, 0.0, 0.0), 0.4),
+            )
+        });
+    }
+
+    /// **Two coaxial tori's cells, their minor radii `gap` apart**: the
+    /// torus of radii `2` and `0.5`, and the one of minor radius
+    /// `0.5 − gap` about the same core, each over a tenth of a radian
+    /// square of their charts. Each lies at its minor radius from the
+    /// core.
+    #[test]
+    fn coaxial_tori_cells_are_parted_about_their_core() {
+        rows("torus", z(), |gap| {
+            let torus = |minor: f64| {
+                read(
+                    Surface::Torus {
+                        frame: Frame::new(Point3::new(0.0, 0.0, 0.0), z(), x()),
+                        ring: geom::RingTorus::fixture(2.0, minor, Tol::witness()),
+                    },
+                    (0.0, 0.1),
+                    (-0.05, 0.05),
+                )
+            };
+            (torus(0.5), torus(0.5 - gap))
+        });
     }
 }
