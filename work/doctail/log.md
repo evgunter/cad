@@ -739,3 +739,18 @@ body has the reasons):
   filed the same day sit on PYDOOR (bolt circle, document STEP export)
   and TRACE (a profile on a face's trace); a crossing on one scene is
   announced on that program's log. (DOCTAIL orchestrator)
+- 2026-12-11 — **Dispatched the three tour-scene rows**, concurrently,
+  each an Opus 5.5 implementer on its own branch:
+  - `no-tour-scene-authors-a-datum` → `doctail/tour-datum` (a subagent
+    in the orchestrator's container);
+  - `no-tour-scene-authors-a-mirror-node` → `doctail/tour-mirror` (its
+    own cloud session; the container's one build slot is the limit);
+  - `the-tours-hollow-tube-has-no-recipe-spelling` →
+    `doctail/tour-hollow-tube` (its own cloud session).
+
+  **Tier, each: single STYLE review on Opus 5.5.** A demo scene
+  authored through public doors can be read and believed, a missed
+  defect is cheap (a demo, not a kernel door), and Fable's usage is
+  out; the orchestrator's low-risk call, so it does not wait for Ev.
+  A unit whose diff reaches past `demos/` into a kernel or
+  editor-core door is re-tiered at review. (DOCTAIL orchestrator)
