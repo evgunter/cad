@@ -2,10 +2,13 @@
 id: a-cylinder-cell-sags-past-a-gap-of-a-few-band-widths-at-the-depth-floor-where-its-radius-reads-the-gap
 kind: issue
 title: A cylinder cell sags past a gap of a few band widths at the depth floor, where its radius about the axis reads the gap at any depth
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: M
+pr: 8948
+branch: embedwalk/radial-depth
+closed: 2026-12-11
 ---
 
 
@@ -105,3 +108,7 @@ green on the PR (48719410786):
 | `reach_wall_chord_rows::a_cube_corner_twenty_eps_inside_the_drum_wall_is_embedded_at_the_gate` (`δ = 20ε`) | `Budget(Depth)` Cylinder `3v1` / Plane `6v1` | `Embedded`, 0.06 s |
 | `verbs_tubewall_r2_probes::r2_the_thinnest_accepted_walls_are_embedded_at_the_gate` (first build `1.02e-8`, ×2, ×4) | `Budget(Pairs)` Torus `1v5` / `4v1`, 9.6 s | `Embedded`, 0.67 s |
 | `snowman::a_ball_less_a_nested_ball_two_band_widths_in_is_embedded_at_the_gate` (`gap = 2·escalate`) | `Budget(Depth)` Sphere `1v3` / `2v1` | `Embedded`, 0.02 s |
+
+After the merge of main at `d43464bdf1` (PR 8945's support search), the
+three rows stay green (48732931301). The `sweep` and `topo` slow sets fail
+the same lists on the head and at that merge base (26 and 8).
