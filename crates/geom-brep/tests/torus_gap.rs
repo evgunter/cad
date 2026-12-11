@@ -914,3 +914,21 @@ fn two_tori_read_alike_in_either_order() {
         }
     }
 }
+
+/// **A coaxial sphere's tube row reads across the offset the coaxial
+/// reading dropped.** A sphere `0.4ε` off a torus's axis, which the
+/// coaxial row reads `Zero`, of radius `1.5 + 0.8ε` against `R = 2`,
+/// `r = 0.5`: the tube's cut is `0.8ε`, inside the zero band, but a core
+/// point's true distance is only within the dropped `0.4ε` of the
+/// coaxial reading, so the cut is known only to `[0.4ε, 1.2ε]`, which
+/// reaches past the zero band: the gap escalates. Red against that swing
+/// dropped, which reads the pose tangent.
+#[test]
+fn a_coaxial_spheres_tube_row_reads_across_the_dropped_offset() {
+    let e = eps();
+    let got = gap_of(
+        &sphere(p(0.4 * e, 0.0, 0.0), 1.5 + 0.8 * e),
+        &torus(Point3::origin(), Vec3::unit_z(), 2.0, 0.5),
+    );
+    assert_eq!(got, None, "the tube row escalates across the offset");
+}
