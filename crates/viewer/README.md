@@ -4,7 +4,8 @@
 cargo run -p viewer --features app -- [document.pncad]
 ```
 
-The optional path is opened at startup through the same typed `Open`
+With no path it opens on an empty untitled document, what **New…**
+gives. The optional path is opened at startup through the same typed `Open`
 operation the dialog feeds — and it is the only way to open a document
 on a system with no file-chooser backend (below).
 
@@ -81,15 +82,15 @@ variable and makes the slot read it, as one undo step. **keep
 separate** keeps the typed value distinct. A slot reading a shared
 variable is driven by it: a drag there is refused, naming the
 variable, and a value typed there makes it its own again. A
-slot whose variable has no name has a **name…** button that opens an
-empty field; nothing is stored until you type a name and press
+slot whose variable has no name has **name…** behind its `⋯`, which
+opens an empty field; nothing is stored until you type a name and press
 **Name** or Enter.
 
-In the Properties panel, every named variable, and every index named
+In the Variables pane, every named variable, and every index named
 or not, is a row of the document-variables list, and the row is where
 it is edited:
 `[ t = 20 ] [ length ] [ mm ]` — its value field, its dimension and the
-unit its value is written in — with its `range?` door under it. A
+unit its value is written in — with its `range?` door behind its `⋯`. A
 defined variable's field says its formula and what it reads,
 `[ w = 2 * t = 40 mm ]`, and takes a new formula or a value; an index's
 row is its count, `[ count of k = 3 ]`. A variable's dimension is fixed
@@ -109,25 +110,51 @@ expression that names an undeclared variable refuses typed, and the
 refusal offers to create it — the form opened and prefilled, with the
 dimension left as your pick.
 
-The Properties panel at rest is its doors: the creation sections
-(**Add feature**, **Combine bodies**, **Reshape a body**, **Assemble
-parts**) fold, and inside each every tool and form is a button that
-opens it. A creation whose operation takes the selection is drawn
-beside the selection instead, while its operation would accept it:
-the **Extrude** and **Revolve** buttons while a profile is selected.
-Each inserts its node at default values, labelled "Extrude N" or
-"Revolve N", and selects it, so its Properties rows are where its
-distance, or its axis point, heading and angle, are written — as a
-number or as a formula over variables. A revolve's default axis runs
-along the profile's +y, at least one profile-width clear of its left
-side and rounded outward to a round number in the working unit, so
-every profile with loops revolves into a ring. The axis is read off
-the profile as the current document evaluates it: while that
-evaluation is outstanding, or for a profile with no loops, the Revolve
-button is disabled and its hover says why. A value written later that
-makes the revolve refuse shows on its badge. The toolbar's **Cancel
-drag** and **Cancel free-move** are there only while their gesture is
-in flight.
+Each surface has one scope. A one-line menu bar under
+the toolbar (**Add**, **Combine**, **Reshape**, **Assemble**,
+**Require**) lists everything that can be made, always, and never
+wraps. An entry that cannot apply now is greyed and its hover says
+what it waits for: **Extrude** and **Revolve** wait for a selected
+profile with a loop. The Properties pane is the inspector of the
+focus, top to bottom: the open tool, if one is open (its prompt, its
+picks, Commit and Cancel); the selected node's name, renamed in place,
+its status and **Delete**; the acts that take it (**Extrude**,
+**Revolve**, **Add to the product**), enabled only while they would
+produce something and reading the same admission as the menu bar; the
+node's own values; then, folded, **Reads / read by** and **Display**
+(shown, the free-move probe). What edits a node is one value,
+`EditSurface` (`Slots`, `Profile`, `Placement` or `Nothing`), which the
+inspector draws by matching on; `Nothing` is the only arm that says
+the node carries no parameters. The document's variables are the
+**Variables** pane, docked under the inspector with its own scroll and
+sized to its rows up to a cap, as the recipe graph's pane is; it does
+not move when the selection changes.
+
+A value is one row, `distance [10 mm] ⋯`: the unit is part of what the
+field shows and takes. Its doors (name its variable, set a range, pick
+a unit) sit behind the `⋯`, which a right-click on the field also
+opens. A door that has not been used draws nothing; one that has
+shows its state on the row (`= t`, `5..20 mm`). A profile's path is
+one row per step, `⠿ 1  line to  [10 mm] [0 mm]`: the verb is the
+viewer's phrase for it (one exhaustive match on `profile::Verb`), the
+verb menu shows each verb's sentence beside it, the step's number is
+drawn at its vertex, and the handle drags the step or opens a menu of
+insert after, remove and each field's doors. One `written in` row
+heads the editor and says what a bare number typed there is read as.
+
+**Extrude** and **Revolve** each insert their node at default values,
+labelled "Extrude N" or "Revolve N", and select it, so its values in
+the inspector are where its distance, or its axis point, heading and
+angle, are written — as a number or as a formula over variables. A
+revolve's default axis runs along the profile's +y, at least one
+profile-width clear of its left side and rounded outward to a round
+number in the working unit, so every profile with loops revolves into
+a ring. The axis is read off the profile as the current document
+evaluates it: while that evaluation is outstanding, or for a profile
+with no loops, **Revolve** is disabled and its hover says why. A value
+written later that makes the revolve refuse shows on its badge. The
+toolbar's **Cancel drag** and **Cancel free-move** are there only
+while their gesture is in flight.
 
 In the recipe graph, an instance whose part's file holds another
 version than the one it pins wears `↻` and says **its file holds
@@ -325,8 +352,9 @@ Four things are known-absent by design:
 
 - **No file I/O.** The browser build links no `rfd`, so Open…/Save As…,
   and Save for the startup document, are disabled with their reason showing — the same posture a Linux box
-  with no portal and no zenity gets. It opens on the built-in startup
-  document and stays there. Document I/O in a browser needs the
+  with no portal and no zenity gets. It opens on an empty untitled
+  document, as the desktop build does, and New… is its only door to
+  another. Document I/O in a browser needs the
   download/upload or OPFS story GUI-5 owns.
 - **No touch orbit or pan.** A pinch zooms — a touchscreen's, and a
   trackpad's the browser reports as a gesture, through
@@ -383,7 +411,7 @@ those when the demo is over.
 
 # Architecture
 
-This is the GUI/editor architecture (the GUI-DESIGN clauses G1–G6 and
+This is the GUI/editor architecture (the GUI-DESIGN clauses G1–G7 and
 the GQ answers) and the toolkit decision, stated as they stand. The
 viewer is layer 3; `docs/DESIGN.md` D1–D9 bind everything below it and
 are never overridden here.
@@ -1261,13 +1289,21 @@ committed profiles this view cannot draw, the
 held edges the index cannot name, and
 the three display seams that hold a refusal (scene, pick index,
 projection) — each a function of the typed value it reads, so each
-one's SILENCE is a row a test can write. The profiles and held-edges
+one's SILENCE is a row a test can write. The checks badge is the one
+member that is never silent: it is always drawn, in the advisory tone,
+counting the findings by severity (`frame::CheckSeverity`, `unused` the
+lowest) — `checks: clear`, `checks: 1 warning, 2 notes` — so whether
+any check is flagging anything reads at a glance without reading as a
+failure, which only a node that failed to evaluate does; a registry
+that was run and refused reads `checks: refused`, its own words on
+hover and in the window, never `not run`. The at-rest badge is
+advisory for the same reason, whatever it counts. The profiles and held-edges
 reads are the two members that HOLD nothing: each writer
 re-takes its read every frame and the application zeroes it whether or
 not the viewport drew, so it says what the last frame found. The toolbar draws
 before the panes, so it trails the view it describes by one frame and
 no more — a bounded lag, where a latch with no sweeper is unbounded. **The population is every
-`frame` function returning `Option<Badge>`** — eleven — and that rule
+`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — eleven — and that rule
 ranges over the property rather than over the `_badge` naming
 convention it happens to agree with today; it is complete because
 `Badge`'s fields and its three constructors are private to `frame`, so
@@ -1473,10 +1509,9 @@ sets a style wrap mode, so a label's wrap is decided by the layout it
 happens to be in. A whole sentence — a refusal, a fault, a check
 finding, the status line — is not what either of the layout's two
 answers is for: in an ordinary horizontal row it is laid out at
-infinite width and drawn past the region's right-hand edge, and in the
-toolbar's wrapping row (where the canceled line sits) every line after
-the first is placed at the panel's left edge, which for a top panel is
-the window's.
+infinite width and drawn past the region's right-hand edge, and in a
+wrapping row every line after the first is placed at the region's left
+edge rather than under the sentence's first.
 `widgets::message` lays the sentence out at the region's own width and
 hands it over already laid out, which is the one path egui neither
 extends nor re-places; it asks for the wrap explicitly, so a future
@@ -1504,10 +1539,19 @@ The region is taken down to a floor and no further:
 `widgets::message_floor` is the widest number `readout::number`
 returns (`widgets::widest_number`, over `readout::widest_render`) and
 one space after it. Below the floor a message stops narrowing and the
-pane's `ScrollArea::both()` scrolls — the toolbar's status line, in a
-panel that does not scroll, has a row of its own under the controls
-that scrolls sideways (`app`'s `toolbar_ui`) — and a line never breaks
-inside a number `readout` renders. `widgets::message`'s doc says why the space
+pane's `ScrollArea::both()` scrolls — and a line never breaks
+inside a number `readout` renders. The toolbar is the exception that
+does not wrap at all: its two rows, the controls and under them the
+reads followed by the status line, are each one line of a fixed height
+(`app`'s `toolbar_ui`, `fixed_row`). The floor is the toolbar's width
+contract too: at or above it the controls a row cannot hold fold into
+a menu at its end, the least used first, so every control is in the
+panel; below it the toolbar is laid out at the floor and scrolls
+sideways as one unit (`sideways`, which has no scroll bar to take a
+click and draws a cue at a clipped edge). The second row is laid out
+at unbounded width and scrolls on its own, so a badge, the canceled
+line or the status runs on along its row rather than making the
+toolbar taller. `widgets::message`'s doc says why the space
 is there and what the floor does not cover, and states the rule for
 which texts are bounded by characters and which by their region.
 
@@ -1523,11 +1567,10 @@ region widths; that below the floor it stops narrowing and never breaks
 inside a rendered number; that egui's own scroll container hands its content the
 visible width rather than an infinite one, so a pane that scrolls both
 ways still wraps its sentences instead of answering with a scrollbar —
-and `app`'s `the_toolbars_status_line_wraps_under_itself_rather_than_at_the_windows_edge`
-measures the status line in the real toolbar, which is where the
-second symptom was reported, with
+and `app`'s `the_toolbars_status_line_is_one_line_at_every_width`
+measures the status line in the real toolbar, with
 `the_toolbars_status_line_is_drawn_inside_the_panel_at_every_width` and
-`below_the_floor_the_toolbars_status_line_scrolls_to_the_rest` beside it.
+`a_status_line_wider_than_its_region_scrolls_to_the_rest` beside it.
 
 **Startup is split by what it needs, and the two context-wide styles
 are on the deviceless side.** `ViewerApp::new` takes an
@@ -2184,12 +2227,22 @@ the other posture** — disabled rather than absent, saying their
 refusal: Undo and Redo (`Refusal::nothing_to_step`), Open…, Save and
 Save As… with no chooser backend, and a part-chooser entry that cannot
 be picked (the open document's own file). **And reachable at every window width**:
-the toolbar is laid out `horizontal_wrapped`, so a window narrower than
-the row gets a second line rather than a clipped one — a clipped
-control is not small, it is gone, and for these two that would mean no
-exit from the gesture at all. `ViewerApp::toolbar_ui`'s two rows hold
-both halves: that the row does not fit a narrow window, so the wrapping
-is answering something, and that it stays inside one.
+the cancel doors never fold into the toolbar's menu, and a window
+narrower than the floor scrolls the toolbar into reach rather than
+clipping it — a clipped control is not small, it is gone, and for these
+two that would mean no exit from the gesture at all. The row does not
+wrap either: a second line would move the viewport under the pointer,
+and the toolbar's height is one number
+(`the_toolbar_is_the_same_height_whatever_it_holds`).
+`ViewerApp::toolbar_ui`'s rows hold the halves: that the controls do not
+fit a narrow window, so the folding is answering something
+(`the_toolbar_asks_for_more_width_than_a_narrow_window_gives`); that
+every painted part lies inside its row and the first row is whole at or
+above the floor (`every_painted_toolbar_rect_lies_inside_its_row`); that
+a plain wheel scrolls the toolbar below the floor
+(`below_the_floor_a_plain_wheel_scrolls_the_toolbar_into_reach`); and
+that a control in an overflowing row takes its click
+(`a_control_in_an_overflowing_row_takes_its_click`).
 
 **The door cannot be reached during a live pointer drag**, which is the
 half of the defect it does not answer: it is a toolbar control, and
@@ -3618,7 +3671,7 @@ all, so there is no second answer for this test to disagree with.
 
 ## The design plan
 
-The ratified clauses `G1`–`G6` and the GUI questions `GQ1`–`GQ7` live
+The ratified clauses `G1`–`G7` and the GUI questions `GQ1`–`GQ7` live
 in `crates/viewer/GUI-DESIGN.md`. This page is the record: what the
 code does and why it is arranged this way, kept current by whoever
 changes the code.

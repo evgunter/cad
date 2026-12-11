@@ -331,22 +331,21 @@ cleared by the mean-value form along the coordinate axes and each
 chart's normal), and an end is reached where the slice through it holds
 a solution or a box about it, `ε/8` per axis at that axis's chart speed,
 holds one on its boundary (`ssi/four.rs`). At rest the edge certificate
-derives both charts' images of the carrier from the fixed foot schedule,
-decides each interior sample's two normals transversal, and certifies
-the pair with this tube (`edge_nurbs::nurbs_pair_limbs`). A plane,
+reads both charts' rows of the carrier from the one image function
+(below), decides each interior sample's two normals transversal, and
+certifies the pair with this tube (`edge_nurbs::nurbs_pair_limbs`). A plane,
 sphere, cylinder or ring torus beside one spline chart is certified at
 rest through one door (`edge_nurbs::residual_nurbs_limbs`), on the wall
 pcurve's chain and the chart form above. Each interior sample's two
 normals, the partner's at the wall's foot (a curved partner's gradient
 there) and the wall's own, are decided transversal at the shorter of the
 extent and either surface's curvature radius there. The wall's image of
-the carrier is derived from the same foot schedule: beside a plane it is
-the feet's degree-1 interpolant, and beside a curved partner, whose arc
-bends in the chart, it is the image the pcurve mint climbs to for the
-same carrier (`edge_nurbs::general_chart_image`), whose nodes depend on
-the band. An image is evidence: limb 2 bounds its distance from the
-carrier on the wall's knot rectangle, and holds the image to the
-rectangle, since past it the composite reads the boundary cell's
+the carrier is the wall's pcurve row, from the one image function the
+pcurve mint and the trace also call. Limbs 1 and 2 on a spline chart
+are that row's certificate. An image whose refinement reaches its cap
+ends as a cap reached, never as a refusal of the edge. An image is evidence:
+limb 2 bounds its distance from the carrier on the wall's knot
+rectangle, and holds the image to the rectangle, since past it the composite reads the boundary cell's
 polynomial extension (`ssi::certify::chart_domain_limb`: an escape in
 the band is added to the bound, one past it refuses). A pcurve row's
 check 4 holds its fitted image the same way. The certificate records the tube

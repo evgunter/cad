@@ -83,3 +83,100 @@ face only at the pole is read whole.
 - Why the union refuses where each ball does not: each finished ball
   (two lunes) is `Embedded` in 0.14 s in the same run, and the union's
   four faces are those lunes cut. Not traced.
+
+## Traced (2026-12-11, validity, cause and PR 8948, `embedwalk/three-p1-probe-*`, MEASUREMENT ONLY)
+
+**Harness.** A probe test file, `sweep`'s `three_p1_probe`, on main
+`80588231f1`: each witness body built as its test builds it and asked
+`topo::clearance::embedded` at the gate's budgets (depth 40, 65,536
+pairs), verdict and receipt logged. The same file on four heads, hosted
+`probe.yml`, `sweep`, slow set, default ε:
+
+| head | run |
+|---|---|
+| main | 48828295598 |
+| main + PR 8948's head `2f7c18cc1b` (merge `07fe1b3546`, `clearance.rs`'s two conflicts kept both sides) | 48828514529 |
+| main, `injective::monotone` decided as a sign (`Margin::sign_of`, `Band::enclosure_sign()`) instead of at the band | 48828301448 |
+| the same, and two cells of one face that do not meet in the chart read by `monotone` over their chart hull first | 48828308184 |
+| main, `TURN_FLOOR` raised to 1.1 quarter turns | 48828315455 |
+
+**The asks.**
+
+| body | main | 8948 | the three mutants |
+|---|---|---|---|
+| unit ball, two lunes, alone | `Embedded`, 127 splits, 0.07 s | the same | the same |
+| off ball, two lunes, alone | `Embedded`, 131 splits, 0.07 s | the same | the same |
+| union | `Budget(Pairs)` Sphere `3v5` / `6v5`: 65,526 splits, 48,597 discharged, 10,686 certified, 35.6 s | the same, 48,596 discharged | the same |
+| unit − off | `Budget(Pairs)` Sphere `1v3` / `2v1`: 65,530 splits, 43,196 discharged, 6,434 certified, 87 s | the same | the same |
+
+The union's receipt is the residue trace's, number for number.
+
+**The body is valid.** `two_lunes` cuts a ball's sphere along one great
+circle through its poles, so each ball's two faces are the sphere's two
+halves. In the boolean each half is cut again by the other ball. Two faces
+of one sphere on either side of a great circle meet only on that
+circle, which is their shared meridians and the poles on it. They do not
+meet elsewhere. `[topology.tiers]`'s three face-level distances are met
+by far. No boundary piece is unshared within a band of the other face
+except at what they share, and each lune has points a radius from the
+other. Each ball alone is `Embedded` at a coarse cell. Nothing in the
+geometry is near the band.
+
+**Why the pole is not read as shared.** The pair at the budget (the
+residue trace's): `3v5`'s cell `u ∈ [2.63845, 2.64458]`,
+`v ∈ [−1.56773, −1.56466]`, is `Inside` and holds nothing shared. `6v5`'s
+cell is the same `u` with `v ∈ [−π/2, −1.56466]`, which holds the pole
+line `v = −π/2`. At that `u`, `6v5`'s face is not present except at the
+pole, because its lune is the other half. So the cell is `Undecided`
+only because the pole vertex is in it, and its whole rectangle
+contains `3v5`'s rectangle in the chart. The walk asks the pair on the
+distance path, since `3v5`'s cell shares nothing. Two cells of one
+carrier that overlap in the chart are at distance 0, and the
+supports read `−9.4e-7`. `parted_on_faces` reads plane faces' parts
+only. So `6v5`'s cell is read whole, not as what its face holds there,
+which is the pole point, `3.07e-3 · R` from `3v5`'s cell. Halving
+`6v5`'s cell along `v` leaves a pole cell whose chart rectangle shares a
+side with `3v5`'s next cell down. On one carrier that is distance 0
+again, so, read off the geometry (the probe does not log the
+subtree), the distance path never parts the pair at any depth.
+Neither is it a touching pair, because `3v5`'s cell holds no shared
+point. The pole is shared by the faces, but neither cell presents it as
+shared. It is the vertex of one cell and absent from the other.
+
+The departure splits on the same pair (`P-side` both, 18,848; `Local(None)`
+10,894) are the cells along the shared meridians. There the two faces
+continue each other across the meridian with no fold. The separator that
+parts them is the great circle's plane, which is not a separator the
+arms propose (a face's own surface is the other face's carrier too).
+
+**Cause, by arm.** (1) The distance path: a curved cell that holds its
+face only at a chart singularity is read whole, and on one carrier
+that is zero distance. (2) The departure arm: two faces of one carrier
+across a shared meridian have no proposed separator. (1) is what the
+pair at the budget meets.
+
+**Proposed fix, by ground.**
+- EMBEDWALK, `crates/topo/src/clearance.rs` (`parted_on_faces` /
+  `LocalMemo::part`): read a curved cell whose face is present in it only
+  at a pole vertex as that vertex's point. Such a cell is `Undecided` only
+  for holding the pole, and the rest of its rectangle is outside the face.
+  The pole is then a point hull against the partner's cell, and the
+  distance arm parts this pair at once (`3e-3` m against the band's
+  `1e-8`). This is the curved-part reading
+  `curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented`
+  names, narrowed to the pole case, which needs no trim reading.
+- The meridian pairs, a design question: two faces on one carrier are one
+  surface's disjoint regions. Read with the chart's injectivity over the
+  two cells' hull, as a face against itself is (the `meet` arm's
+  `monotone`), they need no separator off the pole. At the pole the chart
+  is singular, so the pole cells still need (1) or the straight-angle
+  corner reading. Not measured here.
+
+**PR 8948 moves nothing here.** Both carriers are one sphere, so the
+depth about its centre is the radius for both cells and the radial gap
+is 0 (run 48828514529, receipts as on main).
+
+**Not verified.** Neither fix was built. Why the `a − b` body refuses
+on the off ball's pole pair (`1v3` / `2v1`, both cells holding the pole,
+`P-corner` / `P-side`) while the off ball alone is `Embedded` in 131
+splits was not traced past its receipt.
