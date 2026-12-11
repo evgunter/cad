@@ -2,12 +2,11 @@
 id: defects-found-weighing-what-a-fold-may-carry
 kind: issue
 title: Defects found by three designers weighing what an n-ary fold may carry: acts on record pairs no verdict read, carrier reads where the face is not, a debug panic in the holdings read, one solid's surface left on two records within eps
-status: parked
+status: open
 opened: 2026-11-30
 priority: P1
 cost: M
 refs: [unsourced-levers-await-a-source]
-blocked_on: [one-record-per-set-of-faces-is-built]
 ---
 
 
@@ -38,3 +37,16 @@ Found on 2026-11-30 by the three designers weighing the question on `[ev]` PR 79
 **A citation to correct where it is repeated:** PR 6511's comment of 2026-11-10 attributes "which one is arbitrary; the kernel keeps the first-written operand's" to Ev on PR 5838. Those words are not in PR 5838's comments, review comments or reviews. Ev's words on which description is kept are on PR 5780 (2026-10-27): "the principle here is basically 'well it's arbitrary and here are a bunch of bad ways to choose' and not 'yeah we definitely need to keep the first one' … i do think taking one carrier is simpler and fine".
 
 P1 by `work/README.md` Priority (an order of members that refuses where another builds; a debug panic on valid members; no wrong answer shown).
+
+**Read against main, 2026-12-11** (`origin/main` at `4b4f980aee`; the unit this row waited on is retired as overtaken by main's `[topo.one-record]`, so what it would have closed is listed here as it is on main). "Measured" means built on main's code on 2026-12-11; "not re-run" means read only.
+
+- The n-ary fold's three slabs: main decides each class before the fold (`nary::one_description_per_class`). Not re-run in four orders.
+- The merge's run of three walls: closed on main, measured. At 0.3ε per unit the class reading keeps the first record that holds over every moved cell; at 0.7ε the merge builds, keeping the second record. Pinned by `one_record_rows::run_class::a_run_of_three_walls_keeps_the_first_record_its_class_reading_holds`.
+- `nary::tool_parts`: not re-read.
+- The half revolve: closed on main by reading. `one_record_across` mints through the class reading over the moved closure. Its refusal is untyped: `work/lathe/a-revolves-class-no-record-holds-refuses-untyped.md`.
+- `nary::MemberLineage`'s doc ("a superset is harmless") stands verbatim on main (`crates/topo/src/boolean/nary.rs:176`), and a given verdict still reaches a step (`work/onedoor/a-given-one-carrier-verdict-is-used-over-faces-it-was-not-read-over.md`).
+- `GlueVerdict::of_rows`, `bool_vertex_face_side`, its curved counterpart, and the holdings debug panic: not re-run.
+- The pair boolean's ball round both faces: unchanged at the glue door, which only proposes on main. A slab tilted beside a level one with a wall builds all six operations at lengths 50 and 1 on main (`crates/topo/tests/two_long_tops_beside_a_wall.rs`). L = 15 and L = 100 of the body above were not re-run.
+- The citation correction stands.
+
+Moved from ONEROUND to ONEDOOR's slate with the boolean fold it lives in.
