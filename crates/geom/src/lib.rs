@@ -144,7 +144,6 @@
 mod azimuth;
 pub mod carrier_speed;
 mod chart_point;
-mod convention;
 pub mod cover;
 pub mod curves;
 mod datum;
@@ -174,7 +173,6 @@ pub use azimuth::{
 pub use chart_point::{
     ChannelRead, ChartAngle, ChartArm, ChartChannels, ChartInverse, ChartPoint, NoClosedInverse,
 };
-pub use convention::SquareFrame;
 pub use curves::second_derivative::{SecondDerivativeUnbounded, nonrational_second_derivative_sup};
 #[cfg(any(test, feature = "test-support"))]
 pub use curves::stated_direction;
