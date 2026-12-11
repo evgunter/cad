@@ -5387,6 +5387,13 @@ impl ValidationError {
                          be read: the reading lies within its own error bound{}",
                         ended(ending)
                     ),
+                    Undecided::Side(SideUnread::Cusp(_)) => write!(
+                        f,
+                        "which side of a face's boundary on that surface {what} lies on cannot \
+                         be read: two of the boundary's edges leave a vertex along one direction \
+                         within the tolerance{}",
+                        ended(ending)
+                    ),
                     Undecided::SplineSide => write!(
                         f,
                         "whether {what} lies in a face on that surface cannot be read: it is off \

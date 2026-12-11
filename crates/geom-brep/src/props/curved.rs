@@ -30,13 +30,13 @@ use geom::Curve3;
 use geom::Surface;
 use geom_core::period::{Exact, Extent, NotForward, TurnRate, TurnRows};
 use geom_core::{
-    Band, Decide, Indeterminate, InfSpeed, Lever, LeveredUnitError, Margin, Point3, Real,
+    Band, Decide, Decided, Indeterminate, InfSpeed, Lever, LeveredUnitError, Margin, Point3, Real,
     RigidMotion, Sign, UNIT_DIRECTION_ARM, UnitVec3, UnitVec3Error, Vec3,
 };
 
 use super::closure::{self, ChartLoop, EdgeTurn, Joint, turn_about, turn_arms};
 use super::{FaceContribution, LoopEdge, PropsCheck, PropsError, loop_vector_area};
-use crate::dihedral::decide;
+use crate::dihedral::{decide, decide_reported};
 use crate::implicit::cone_offset;
 use crate::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use crate::pcurve_cache::{BranchMiss, IsoFamily, Period, Ruling, ruling_miss};
@@ -4130,7 +4130,7 @@ fn sphere_face<T: Decide>(
     sense: bool,
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
-    let gauss = sphere_loops(center, radius, arm, loops, band)?;
+    let gauss = sphere_loops(center, radius, loops, band)?;
     let Some((outer, rings)) = gauss.split_first() else {
         return Err(PropsError::SphereLoop {
             what: "sphere face with an empty boundary",
@@ -4398,19 +4398,23 @@ struct SphereArc<T: Real> {
     depart: Vec3<T>,
     at: Point3<T>,
     arrive: Vec3<T>,
+    /// The arc's reach from its traversal start and from its end, each
+    /// read from below ([`crate::span_reach_bounds`]): the arms its
+    /// junctions' cusp premise is levered at ([`require_cusps_free`]).
+    reach_from: Lever<T>,
+    reach_at: Lever<T>,
 }
 
 /// [`sphere_loop`] over every loop of a face.
 fn sphere_loops<T: Decide>(
     center: Point3<T>,
     radius: T,
-    arm: Lever<T>,
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<Vec<SphereLoop<T>>, PropsError> {
     loops
         .iter()
-        .map(|edges| sphere_loop(center, radius, arm, edges, band, Cusp::Band))
+        .map(|edges| sphere_loop(center, radius, edges, band))
         .collect()
 }
 
@@ -4441,7 +4445,7 @@ fn sphere_loops<T: Decide>(
 /// the periodic-chart closure ([`closure`]): the sphere has no global
 /// chart whose periods a loop can wind, since its azimuth is undefined
 /// at the poles, and Gauss–Bonnet needs only the curve closed; and no
-/// junction is a cusp ([`require_cusp_free`]). Gauss–Bonnet reads a
+/// junction is a cusp ([`require_cusps_free`]). Gauss–Bonnet reads a
 /// SIMPLE loop, and simplicity is not decided here: a loop that
 /// crosses itself, or visits a vertex twice (two whole circles joined
 /// at a point), answers the formula's value for it.
@@ -4452,10 +4456,34 @@ fn sphere_loops<T: Decide>(
 fn sphere_loop<T: Decide>(
     center: Point3<T>,
     radius: T,
-    arm: Lever<T>,
     edges: &[LoopEdge<T>],
     band: Band,
-    cusp: Cusp,
+) -> Result<SphereLoop<T>, PropsError> {
+    let lp = sphere_loop_uncusped(center, radius, edges, band)?;
+    require_cusps_free(&lp, band).map_err(|refused| match refused {
+        CuspRefused::Banded(cause) => PropsError::Escalated {
+            cause,
+            check: PropsCheck::Exact,
+        },
+        CuspRefused::Zero(_) => PropsError::SphereLoop {
+            what: "props_sphere_loop_cusp",
+        },
+    })?;
+    Ok(lp)
+}
+
+/// [`sphere_loop`] short of its cusp premise ([`require_cusps_free`]),
+/// which the chart-singularity reading refuses on rather than handing to
+/// the walk ([`sphere_pole_left`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
+fn sphere_loop_uncusped<T: Decide>(
+    center: Point3<T>,
+    radius: T,
+    edges: &[LoopEdge<T>],
+    band: Band,
 ) -> Result<SphereLoop<T>, PropsError> {
     if edges.is_empty() {
         return Err(PropsError::SphereLoop {
@@ -4514,6 +4542,7 @@ fn sphere_loop<T: Decide>(
             let d = d.normalize();
             if e.forward { d } else { -d }
         };
+        let reach = |pivot| crate::span_reach_bounds(&e.carrier, (e.t0, e.t1), pivot).below();
         arcs.push(SphereArc {
             centre: c_c,
             axis: n_c,
@@ -4526,6 +4555,8 @@ fn sphere_loop<T: Decide>(
             depart: tangent(from),
             at,
             arrive: tangent(at),
+            reach_from: reach(from),
+            reach_at: reach(at),
         });
     }
     let mut corners = T::zero();
@@ -4536,10 +4567,6 @@ fn sphere_loop<T: Decide>(
             Margin::of((next.from - arc.at).norm()),
             band,
         )?;
-        match cusp {
-            Cusp::Band => require_cusp_free(arc.arrive, next.depart, arm, band)?,
-            Cusp::Rounding => require_turn_read(arc.arrive, next.depart)?,
-        }
         corners = corners
             + normal(arc.at)
                 .dot(arc.arrive.cross(next.depart))
@@ -4566,57 +4593,49 @@ fn require_on_loop<T: Decide>(
     }
 }
 
-/// How [`sphere_loop`] reads a junction near a cusp.
-#[derive(Clone, Copy)]
-enum Cusp {
-    /// At the band ([`require_cusp_free`]): props' premise.
-    Band,
-    /// Against the tangents' rounding alone ([`require_turn_read`]):
-    /// the chart-singularity reading's, whose question is the sign of
-    /// the junction's turn, which a sharp corner keeps.
-    Rounding,
+/// Why a junction of a sphere loop refuses its turn ([`require_cusps_free`]).
+enum CuspRefused {
+    /// The cusp premise is in band.
+    Banded(Indeterminate),
+    /// The cusp premise decided zero: the two arcs leave the junction
+    /// along one direction to within the band.
+    Zero(crate::recourse::Classified),
 }
 
-/// A junction whose turn's sign survives the tangents' rounding:
-/// `chart_singularity_cusp`, the chord between the departing tangent and
-/// the reversed arriving one held against the shared rounding charge of
-/// the two tangents (`geom_core::rounding_charge`).
-fn require_turn_read<T: Decide>(arrive: Vec3<T>, depart: Vec3<T>) -> Result<(), PropsError> {
-    match decide(
-        "chart_singularity_cusp",
-        Margin::sign_of(
-            (depart + arrive).norm() - geom_core::rounding_charge(depart.norm() + arrive.norm()),
-        ),
-        Band::enclosure_sign(),
-    ) {
-        Ok(Sign::Positive) => Ok(()),
-        _ => Err(PropsError::SphereLoop {
-            what: "chart_singularity_cusp",
-        }),
+/// **No junction of the loop is a cusp**: a junction whose arriving and
+/// departing tangents are antiparallel turns by ±π, which no signed
+/// angle decides. `props_sphere_loop_cusp` reads the chord between the
+/// departing tangent and the reversed arriving one, the angle between
+/// the two arcs leaving the junction, levered at the lesser of the two
+/// arcs' reaches from it, each read from below: the two arcs, as cells
+/// sharing a vertex, stand apart by at most that angle times the shorter
+/// one's far distance from the vertex (DESIGN `[topology.census]`'s
+/// number for two cells that share a vertex, read to first order), which
+/// is the distance a definite turn claims. A lens narrower than the band
+/// is within it of its mirror image, which runs the other way round, so
+/// its junctions read Zero or in band and its turning is not read.
+fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), CuspRefused> {
+    for (i, arc) in lp.arcs.iter().enumerate() {
+        let next = &lp.arcs[(i + 1) % lp.arcs.len()];
+        match decide_reported(
+            "props_sphere_loop_cusp",
+            Margin::levered(
+                (next.depart + arc.arrive).norm(),
+                arc.reach_at.min(next.reach_from),
+            ),
+            band,
+        ) {
+            Ok(Decided {
+                sign: Sign::Positive,
+                ..
+            }) => {}
+            Ok(Decided { margin, .. }) => {
+                return Err(CuspRefused::Zero(crate::recourse::Classified { margin, band }));
+            }
+            Err(cause) => return Err(CuspRefused::Banded(cause)),
+        }
     }
-}
-
-/// A loop junction whose arriving and departing tangents are
-/// antiparallel turns by ±π, which no signed angle decides:
-/// `props_sphere_loop_cusp`, the chord between the departing tangent
-/// and the reversed arriving one, metered at the sphere radius.
-fn require_cusp_free<T: Decide>(
-    arrive: Vec3<T>,
-    depart: Vec3<T>,
-    arm: Lever<T>,
-    band: Band,
-) -> Result<(), PropsError> {
-    match classify_as(
-        "props_sphere_loop_cusp",
-        Margin::levered((depart + arrive).norm(), arm),
-        band,
-        PropsCheck::Exact,
-    )? {
-        Sign::Positive => Ok(()),
-        Sign::Zero | Sign::Negative => Err(PropsError::SphereLoop {
-            what: "props_sphere_loop_cusp",
-        }),
-    }
+    Ok(())
 }
 
 /// **Which side of its loops a sphere face lies on, read without its
@@ -4653,7 +4672,7 @@ fn sphere_loop_side<T: Decide>(
     held: &[Point3<T>],
     band: Band,
 ) -> Result<MaterialSign, PropsError> {
-    let gauss = sphere_loops(center, radius, arm, loops, band)?;
+    let gauss = sphere_loops(center, radius, loops, band)?;
     side_of_sphere_loops(center, radius, arm, axis, &gauss, held, band)
 }
 
@@ -4821,20 +4840,8 @@ pub fn seam_loops<T: Decide>(
         radius: radius.get(),
         arm: crate::uniform_curvature_arm(surface),
         axis,
-        boundary: sphere_loops(
-            center,
-            radius.get(),
-            crate::uniform_curvature_arm(surface),
-            boundary,
-            band,
-        )?,
-        members: sphere_loops(
-            center,
-            radius.get(),
-            crate::uniform_curvature_arm(surface),
-            members,
-            band,
-        )?,
+        boundary: sphere_loops(center, radius.get(), boundary, band)?,
+        members: sphere_loops(center, radius.get(), members, band)?,
     })
 }
 
@@ -5305,77 +5312,57 @@ pub(crate) enum PoleLeft {
     /// pole.
     Read(bool),
     /// The loop is not one this closed form reads: an edge that is not
-    /// a circle on the sphere, an open loop ([`sphere_loop`]'s premises,
-    /// refused or in band), or a junction whose turn's sign is lost in
-    /// the tangents' rounding ([`Cusp::Rounding`]).
+    /// a circle on the sphere, or an open loop ([`sphere_loop`]'s
+    /// premises short of the cusp, refused or in band).
     NoClosedForm,
-    /// The reading does not clear its own rounding: a full arc whose
-    /// carrier plane holds the pole within it, or a turning that is no
-    /// whole turn.
+    /// The turning does not clear its own bound: an arc whose
+    /// circulation is unread sweeping half a turn or more, or a turning
+    /// that is no whole turn.
     Straddle,
-    /// A band decision of the reading is in band (a span within the band
-    /// of a whole turn, [`pole_arc_full`]).
+    /// A band decision of the reading is in band: a junction's cusp
+    /// premise, the pole's distance to an arc's circle over the arc, or a
+    /// span within the band of a whole turn ([`pole_arc_full`]).
     Banded(Indeterminate),
-}
-
-/// The side of an arc's carrier plane a pole's height puts it on, read
-/// past the height's own rounding (`chart_singularity_pole_plane`), or
-/// `None` where the rounding holds the plane.
-fn plane_side<T: Decide>(height: geom_core::Rounded<T>) -> Option<NonzeroSign> {
-    match decide(
-        "chart_singularity_pole_plane",
-        Margin::sign_of(height.toward_zero()),
-        Band::enclosure_sign(),
-    ) {
-        Ok(Sign::Positive) => Some(NonzeroSign::Positive),
-        Ok(Sign::Negative) => Some(NonzeroSign::Negative),
-        _ => None,
-    }
+    /// A junction's cusp premise decided zero: two arcs leave it along one
+    /// direction to within the band, so its turn has no sign.
+    Cusp(crate::recourse::Classified),
 }
 
 /// **Whether the left side of one sphere loop holds the pole `p`**, for
-/// a pole its caller has decided OFF the loop
-/// past its band (`crate::chart_singularity`, on the pole's distance to
-/// each vertex and edge): [`pole_side`]'s turning, with no on-loop test
-/// and each arc's circulation read off the pole's height over the arc's
-/// carrier plane as an exact order against that height's rounding
-/// (`chart_singularity_pole_plane`), not against a band. A pole clear of
-/// the arc that the band would place in its plane is a pole off a small
-/// circle on its tangent side: which cap holds it is still the plane's
-/// side, and a height lost in the rounding leaves the circulation unread,
-/// which [`pole_turning`] needs only for an arc whose image sweeps half a
-/// turn or more. A sharp junction is read as the corner it is, against
-/// the tangents' rounding rather than the band ([`Cusp::Rounding`]): a
-/// lens a band wide turns by nearly half a turn at each tip, and the
-/// side its loop leaves a pole on is still its turning's. The turning, a
-/// whole turn up to rounding, is read against half a turn: positive
-/// leaves the pole right of the loop.
+/// a pole its caller has decided OFF the loop past its band
+/// (`crate::chart_singularity`, on the pole's distance to each vertex and
+/// edge): [`pole_side`]'s turning with no on-loop test, on [`sphere_loop`]'s
+/// premises with each arc's circulation read as [`pole_against_arc`]
+/// reads it. A junction whose cusp premise is in band or Zero, and a pole
+/// in band of an arc, are this reading's answer ([`PoleLeft::Banded`],
+/// [`PoleLeft::Cusp`]); only a loop that is not one of circle arcs on the
+/// sphere ([`PoleLeft::NoClosedForm`]) is left to another reading. The
+/// turning, a whole turn, is read against half a turn: positive leaves
+/// the pole right of the loop.
 pub(crate) fn sphere_pole_left<T: Decide>(
     center: Point3<T>,
     radius: T,
-    arm: Lever<T>,
     p: Point3<T>,
     edges: &[LoopEdge<T>],
     band: Band,
 ) -> PoleLeft {
-    let Ok(lp) = sphere_loop(center, radius, arm, edges, band, Cusp::Rounding) else {
+    let Ok(lp) = sphere_loop_uncusped(center, radius, edges, band) else {
         return PoleLeft::NoClosedForm;
     };
+    match require_cusps_free(&lp, band) {
+        Ok(()) => {}
+        Err(CuspRefused::Banded(cause)) => return PoleLeft::Banded(cause),
+        Err(CuspRefused::Zero(zero)) => return PoleLeft::Cusp(zero),
+    }
+    let mut circulations = Vec::with_capacity(lp.arcs.len());
+    for arc in &lp.arcs {
+        match pole_against_arc(center, radius, arc, p, band) {
+            Ok((c, _)) => circulations.push(c),
+            Err(PropsError::Escalated { cause, .. }) => return PoleLeft::Banded(cause),
+            Err(_) => return PoleLeft::NoClosedForm,
+        }
+    }
     let pole = (p - center) / radius;
-    let circulations: Vec<Option<T>> = lp
-        .arcs
-        .iter()
-        .map(|arc| {
-            // The height and its rounding, charged along its own chain
-            // (geom-core's running bound): a difference of the stored
-            // points, then a dot product with the stored axis.
-            let exact = |x: Point3<T>| [x.x, x.y, x.z].map(geom_core::running::Rounded::exact);
-            let (pp, cc) = (exact(p), exact(arc.centre));
-            let w = [pp[0] - cc[0], pp[1] - cc[1], pp[2] - cc[2]];
-            let reading = geom_core::running::dot(geom_core::running::exact_vec(arc.axis), w);
-            plane_side(reading).map(|plane| circulation(arc, plane))
-        })
-        .collect();
     let turning = match pole_turning(center, pole, &lp, &circulations, band) {
         Ok(Some(turning)) => turning,
         Ok(None) => return PoleLeft::Straddle,
@@ -7608,8 +7595,9 @@ mod pole_climb_rows {
     use super::*;
 
     /// An arc of the unit sphere's circle on `axis` through `centre`,
-    /// from `start` over `extent` rad, forward; its traversal ends are
-    /// not read by the pole's climb, and are set to its start.
+    /// from `start` over `extent` rad, forward; its traversal ends and
+    /// reaches are not read by the pole's climb, and are set to its start
+    /// and the sphere's radius.
     fn arc(
         centre: Point3<f64>,
         axis: Vec3<f64>,
@@ -7633,6 +7621,8 @@ mod pole_climb_rows {
             depart: tangent,
             at: start,
             arrive: tangent,
+            reach_from: unit_sphere_arm(),
+            reach_at: unit_sphere_arm(),
         }
     }
 
@@ -7982,29 +7972,3 @@ mod ruling_on_wall_rows {
     }
 }
 
-#[cfg(test)]
-mod pole_plane_rows {
-    use super::*;
-
-    /// **A pole's height within its rounding holds the plane.** A height
-    /// of `10⁻¹⁷` under a bound of `10⁻¹⁶` reads no side, though its
-    /// value is positive; clear of its bound, `±10⁻¹⁵` reads its own sign.
-    #[test]
-    fn a_height_within_its_rounding_reads_no_side() {
-        let at = |value: f64| geom_core::Rounded {
-            value,
-            error: 1e-16,
-        };
-        assert_eq!(plane_side(at(1e-17)), None, "a height inside its rounding");
-        assert_eq!(
-            plane_side(at(1e-15)),
-            Some(NonzeroSign::Positive),
-            "above the plane"
-        );
-        assert_eq!(
-            plane_side(at(-1e-15)),
-            Some(NonzeroSign::Negative),
-            "below it"
-        );
-    }
-}

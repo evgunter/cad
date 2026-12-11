@@ -835,6 +835,13 @@ impl StepImportError {
                          the reading lies within its own error bound{}",
                         ending.map(|e| format!(". {e}")).unwrap_or_default()
                     ),
+                    SideUnread::Cusp(_) => write!(
+                        f,
+                        "step import: face #{id}: {SINGULARITY_SIDE_SUBJECT} cannot be read: \
+                         two of the loop's edges leave a vertex along one direction within the \
+                         tolerance{}",
+                        ending.map(|e| format!(". {e}")).unwrap_or_default()
+                    ),
                 }
             }
             Self::SingularityMeetUnread { id, why, file } => {
