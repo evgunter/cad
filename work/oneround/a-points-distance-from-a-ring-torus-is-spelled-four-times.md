@@ -26,3 +26,12 @@ The face-pair door's unit, which converts `torus_pair_witnessed` onto
 the Some door, deletes `torus_distance`; the other two are a point's
 distance beside the cover's reading until they read it or it reads
 them.
+
+**The same holds for the plane, the sphere and the cylinder** (a review
+of PR 9004): `claim::some_as` reads a point's signed stand-off as
+`Cover::stand_off_range` over the point's own one-point cover, exact
+there, which is one more spelling of each beside
+`carrier_distance::distance`'s plane, sphere and cylinder arms. The
+point reading's natural home is the unit that reads points per carrier
+kind (the parent row's "a point's signed stand-off per carrier kind");
+it chooses the one home and points the others at it.
