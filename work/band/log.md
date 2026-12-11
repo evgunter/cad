@@ -1508,3 +1508,7 @@ A new sitting holds the track for its P0 and P1 rows: the bracket's mixed-convex
 - 2026-12-11 — **Line-contact lane: PR 8994 open.** Every CI job is green except lint's `bounds-allowlist.sh`. Its two new blend files and `contact_caps_square` write compound Decide/ScalarLanes + Bounds bounds, the shape the edge-blend battery's "M5 PR 12" ruling covers. The lane's harness refused its edit to the allowlist, as an oversight list, and the lane did not route around it. That edit has gone to the user. The PR body is to carry the necessity argument per bound. Review: FULL, on Fable after the 2026-12-13 reset.
   - **Filed by the lane:** `a-contacts-band-clearance-is-a-box-screen-not-the-reach` (P2), `a-transverse-line-contact-and-an-oblique-contact-cap-refuse` (P3), and DOCTAIL's `the-document-has-no-request-for-a-line-contact-blend` (P3).
   (BAND orchestrator)
+- 2026-12-11 — **PR 8994: allowlist question withdrawn; fix pass dispatched** on the same cloud session.
+  - **Why withdrawn.** The lane's own necessity argument found that most of its compound bounds read a bracket that DECIDES a branch, which `Bounds`' "brackets never decide" refuses. The answer is not an allowlist entry: each read becomes a Decide trilean or a structural reading.
+  - **Also fixed in this pass.** The `unreachable!` accessors on a contact `Link` give way to typed edge views. The lane missed that ruling's message until after it had built the PR.
+  (BAND orchestrator)
