@@ -249,7 +249,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         let speed = self.conic.speed_hi();
         let (x, z) = self.split(self.conic.point_at(m) - self.surface.anchor());
         let p = x.norm_squared();
-        let pk = |k: i32| self.a1 + T::from_f64(2f64.powi(k)) * self.a2;
+        let pk = |k: u32| self.a1 + T::integer(1u32 << k) * self.a2;
         let (p1, p2, p3, p4) = (pk(1), pk(2), pk(3), pk(4));
         let rho_lo = (x.norm() - self.sigma * w).max((p - p1 * w).max(T::zero()).sqrt());
         if !positive(rho_lo) {
@@ -336,7 +336,7 @@ pub(crate) fn walk<T: Decide>(
         Surface::Sphere(_, r) | Surface::Wall(_, r) | Surface::Torus(_, _, r) => r,
     };
     let two = T::from_f64(2.0);
-    let thin = r - two * T::from_f64(band.escalate());
+    let thin = r - two * band.escalate_width().at::<T>();
     let ceiling = (two * r / (r + (r * thin.max(T::zero())).sqrt())).min(two);
     let meter = meter.map(|(row, residual)| RootSlack {
         row,
@@ -425,14 +425,10 @@ mod tests {
     }
 
     /// The conic's offset from `o` along `θ₀ + t`, as series.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the oracle reads the conic's stored centre"
-    )]
     fn offset(conic: &dyn Conic<f64>, o: Point3<f64>, theta: f64) -> V {
         let (a, b) = conic.semi_axis_vectors();
-        let c = conic.center() - o;
-        let (s, k) = theta.sin_cos();
+        let c = conic.point_at(0.0) - o - a;
+        let (s, k) = geom_core::Real::sin_cos(theta);
         let even = [1.0, 0.0, -0.5, 0.0, 1.0 / 24.0];
         let odd = [0.0, 1.0, 0.0, -1.0 / 6.0, 0.0];
         let series = |f: [f64; 5]| S(f.map(Dd::of));

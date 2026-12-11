@@ -175,7 +175,7 @@ use geom_core::{Band, Decide, Margin, Rounded, Sign};
 
 use super::circle_roots::{CircleRoots, DoorRefusal};
 use super::cross::Walked;
-use crate::conic_distance::Surface as Distance;
+use crate::conic_distance::Surface as Spine;
 use crate::curve_pair::MeetFault;
 use crate::half_angle::half_angle_roots_past;
 use crate::half_angle::{DegreeTwo, HalfAngleFrame, HalfAngleRows, RootSlack, SubdivisionFrame};
@@ -396,15 +396,15 @@ pub(super) fn conic_quadric_method<T: Decide>(
                 )?
             }
             _ => {
-                let (distance, quadric) = match *surface {
+                let (spine, quadric) = match *surface {
                     geom::Surface::Sphere { frame, radius, .. } => (
-                        Distance::Sphere(frame.origin(), radius.get()),
+                        Spine::Sphere(frame.origin(), radius.get()),
                         (frame.origin(), None, radius.get()),
                     ),
                     geom::Surface::Cylinder { frame, radius, .. } => {
                         let (origin, axis) = (frame.origin(), frame.axis_unit());
                         (
-                            Distance::Wall(geom::Line { origin, dir: axis }, radius.get()),
+                            Spine::Wall(geom::Line { origin, dir: axis }, radius.get()),
                             (origin, Some(axis), radius.get()),
                         )
                     }
@@ -415,7 +415,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
                     (t0, t1),
                     crate::conic_distance::walk(
                         &conic,
-                        distance,
+                        spine,
                         (t0, t1),
                         (2, LADDER_ROWS.verify()),
                         Some((LADDER_ROOT_SLACK, &placed)),
