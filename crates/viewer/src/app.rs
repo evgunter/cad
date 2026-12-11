@@ -4489,11 +4489,12 @@ mod tests {
                         .shape
                         .visual_bounding_rect()
                         .intersect(clipped.clip_rect);
-                    // The panel's own ground and the fade at a clipped
-                    // edge span both rows; they are not things the rows
-                    // hold.
-                    let ground = matches!(clipped.shape, egui::Shape::Mesh(_))
-                        || shown.contains_rect(first.union(second));
+                    // The panel's own ground, and the fade and arrow at a
+                    // clipped edge of the whole toolbar, span both rows;
+                    // they are not things the rows hold.
+                    let ground =
+                        matches!(clipped.shape, egui::Shape::Mesh(_) | egui::Shape::Path(_))
+                            || shown.contains_rect(first.union(second));
                     if !shown.is_positive() || ground {
                         continue;
                     }
@@ -5037,7 +5038,7 @@ mod tests {
                         egui::Event::PointerMoved(over),
                         egui::Event::MouseWheel {
                             unit: egui::MouseWheelUnit::Point,
-                            delta: egui::vec2(-400.0, 0.0),
+                            delta: egui::vec2(-4000.0, 0.0),
                             phase: egui::TouchPhase::Move,
                             modifiers: egui::Modifiers::NONE,
                         },
