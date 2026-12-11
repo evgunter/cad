@@ -97,3 +97,26 @@ Branch `sym/rootsub`.
   `algebra::poly_subst_square` has the same gap, filed as
   `the-rule-substitution-of-a-square-is-not-refused-on-its-term-pairs`.
   The grep cannot see a bound spelled as a field other than these two.
+- **Fix pass**, from the review (`review/rootsub.md` on
+  `sym/rootsub-review`):
+  - **The boundary is pinned.** The guard row now sits at the bound:
+    128 pairs are formed and 129 refused.
+  - **The count is pinned.** A new row,
+    `a_root_substitutions_pairs_are_counted_per_power`, mixes the
+    powers: 20 terms at `s⁴`, 30 at `s²` and 8 plain make 128 pairs and
+    are formed; a ninth plain term is refused.
+  - **Both mutants red.** `>=` for `>` reds both rows (run 48850859350).
+    Counting every term against the largest factor reds the new row
+    (run 48850888477).
+  - **One index.** The count and the loop now read the factor through
+    one closure.
+  - **The profile sees the gate.** It notes `FreezeCause::Terms`, as
+    `Poly::mul` does. `profile::note` is read only when a node freezes,
+    so a held power records nothing.
+  - **Docs.** Module docs and `max_work` now say which refusal freezes
+    and which holds.
+  - **Timings.** `rule_a_off`'s timings are re-sourced.
+  - **The suite.** geom-core whole is green but for the two inherited
+    rosters (run 48850822801). editor-core whole, slow set included, is
+  green but for the inherited `fix_loop_polygon_expr` roster (run
+  48850918807), so the profile note moved no pin.
