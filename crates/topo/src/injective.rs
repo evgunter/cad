@@ -8561,11 +8561,7 @@ fn present_curved_as<'a>(
     band: Band,
     notch: bool,
 ) -> Result<Presentation<'a>, Unpresented> {
-    let e = piece
-        .boundary
-        .edges
-        .get(ei)
-        .ok_or(tmp_local(line!()))?;
+    let e = piece.boundary.edges.get(ei).ok_or(tmp_local(line!()))?;
     let [u] = e.uses.as_slice() else {
         return Err(unread(ei, near_edges));
     };
@@ -9432,11 +9428,7 @@ fn present_wall<'a>(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
-    let e = piece
-        .boundary
-        .edges
-        .get(ei)
-        .ok_or(tmp_local(line!()))?;
+    let e = piece.boundary.edges.get(ei).ok_or(tmp_local(line!()))?;
     let [u] = e.uses.as_slice() else {
         return Err(unread(ei, near_edges));
     };
@@ -12567,10 +12559,7 @@ fn notch_wedge<'a>(
     let b = piece.boundary;
     let surface = piece.surface;
     let v = th.corner.vertex;
-    let o = b
-        .edges
-        .get(th.corner.other)
-        .ok_or(tmp_local(line!()))?;
+    let o = b.edges.get(th.corner.other).ok_or(tmp_local(line!()))?;
     let [ou] = o.uses.as_slice() else {
         return Err(tmp_local(line!()));
     };
