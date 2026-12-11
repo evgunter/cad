@@ -1,10 +1,10 @@
 ---
 id: a-pole-read-in-an-arcs-plane-but-off-its-span-takes-circulation-plus-one-by-fall-through
 kind: issue
-title: a pole read in an arc's plane but off its span takes circulation +1 by fall-through (suspected, unverified)
+title: a pole read in an arc's plane but off its span takes circulation +1 by fall-through, and a valid sphere face is refused its sense bit
 status: open
 opened: 2026-12-11
-priority: P2
+priority: P1
 cost: E
 parent: site-rounding-charges-owed-a-re-posing
 rides_with: a-sphere-loops-cusp-and-a-pole-against-an-arc-are-decided-at-the-band
@@ -41,3 +41,19 @@ distance to the arc's circle, decided at the band) is the same meter
 this site needs; the unit that question becomes takes this row if the
 run confirms it. Shared ground: `props/curved.rs` is NEARPOINT's and
 SPIRICARM's by `work.py territory`.
+
+## Reproduced on main, 2026-12-11 (the `oneround/sphere-cusp` lane's report)
+
+On base `0b4ea1f7`: `props_sphere_pole_arc::a_pole_a_few_bands_inside_a_notched_small_circle_reads_its_side`
+(`crates/geom-brep/tests/props_sphere_pole_arc.rs`, on
+`oneround/sphere-cusp-wip` at `72b9db5e`). Unit sphere, a small circle
+of angular radius 0.01, the north pole 50ε inside the cap, a gap of
+half-width 20ε (scaled to the run's ε). The truth is north left, south
+right, so the loop encodes no side; the base reads
+`boundary_material_sign = Ok(Encoded(Positive))`, the cap claimed
+pole-free, and the complement's sense bit is falsely refused. The same
+fixture with the pole 2e-3 inside (plane height definite) reads
+`Unencoded`, which isolates `circulation(arc, Sign::Zero) = +1` as the
+cause. Banded P1: a valid body is refused. Whether the same fall-through
+can accept a wrong bit is asked of the lane. The unit fixes it by the
+Zero arm leaving the circulation unread.
