@@ -121,7 +121,8 @@ vocabulary! {
     pub const ALL;
 }
 
-/// **The size a blend is inserted at**: a quarter of the shortest edge
+/// **The size a blend is inserted at**: a quarter
+/// ([`crate::sketch::SCALED_SHARE`]) of the shortest edge
 /// of the body it blends (`shortest`, metres), written in `unit` at one
 /// figure rounded down, so the node's size row reads a round number in
 /// the unit the person works in and sits well inside the body's
@@ -137,7 +138,7 @@ pub fn default_size(unit: LengthUnit, shortest: Option<f64>) -> Result<Formula, 
     const MILLIMETRE: f64 = 0.001;
     use crate::props::{Rounding, one_figure_length};
     match shortest
-        .map(|edge| 0.25 * edge)
+        .map(|edge| crate::sketch::SCALED_SHARE * edge)
         .filter(|size| size.is_finite() && *size > 0.0)
     {
         Some(size) => one_figure_length(size, unit, Rounding::Down),
@@ -870,6 +871,35 @@ mod tests {
     use crate::pickindex::{EdgeId, EdgeNameFault, EdgeNamesRefused};
     use crate::session::EdgeSelection;
     use crate::test_support::plate_indexed;
+
+    /// **A blend's default is a quarter of the shortest edge, rounded
+    /// down to one figure, and a millimetre with no edge read** — a
+    /// quarter that float noise puts a hair under a round figure
+    /// (0.25 × 36 mm) still reads that figure.
+    #[test]
+    fn the_default_size_is_a_quarter_of_the_shortest_edge_rounded_down() {
+        use pncad::quantity::MM;
+        let at = |shortest| {
+            super::default_size(MM, shortest)
+                .expect("a finite size")
+                .literal_value()
+                .expect("a literal")
+        };
+        for (shortest, want) in [
+            (None, 0.001),
+            (Some(0.036), 0.009),
+            (Some(0.039), 0.009),
+            (Some(0.02), 0.005),
+            (Some(0.002), 0.0005),
+            (Some(f64::NAN), 0.001),
+        ] {
+            let got = at(shortest);
+            assert!(
+                (got - want).abs() < 1e-15,
+                "{shortest:?} reads {got}, not {want}"
+            );
+        }
+    }
 
     /// **A target whose drawn edges the index cannot all name loads
     /// nothing, and says so in the index's words** — for one such edge

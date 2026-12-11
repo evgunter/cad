@@ -907,32 +907,23 @@ fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Result<[[f64; 2]; 
     let pncad::document::ValuePayload::Profile(profile) = &value.payload else {
         return Err(NoAxis::NoValue);
     };
-    profile
-        .validated
-        .loops()
-        .iter()
-        .flat_map(|lp| {
-            let vertices = lp.vertices().iter().map(|p| [[p.x, p.y], [p.x, p.y]]);
-            let arcs = lp.segments().iter().filter_map(|s| match s.kind {
-                pncad::profile::SegmentKind::Line { .. } => None,
-                pncad::profile::SegmentKind::Arc { arc, .. } => {
-                    let (c, r) = (arc.centre, arc.radius);
-                    Some([[c.x - r, c.y - r], [c.x + r, c.y + r]])
-                }
-            });
-            vertices.chain(arcs).collect::<Vec<_>>()
-        })
-        .reduce(|[lo, hi], [a, b]| {
-            [
-                [lo[0].min(a[0]), lo[1].min(a[1])],
-                [hi[0].max(b[0]), hi[1].max(b[1])],
-            ]
-        })
-        .ok_or(NoAxis::NoLoops)
+    crate::sketch::span(profile.validated.loops().iter().flat_map(|lp| {
+        let vertices = lp.vertices().iter().map(|p| [[p.x, p.y], [p.x, p.y]]);
+        let arcs = lp.segments().iter().filter_map(|s| match s.kind {
+            pncad::profile::SegmentKind::Line { .. } => None,
+            pncad::profile::SegmentKind::Arc { arc, .. } => {
+                let (c, r) = (arc.centre, arc.radius);
+                Some([[c.x - r, c.y - r], [c.x + r, c.y + r]])
+            }
+        });
+        vertices.chain(arcs).collect::<Vec<_>>()
+    }))
+    .ok_or(NoAxis::NoLoops)
 }
 
-/// **The depth an extrude is inserted at**: a quarter of the profile's
-/// longer side (`extent`), at one figure in `unit`, so a plate comes
+/// **The depth an extrude is inserted at**: a quarter
+/// ([`crate::sketch::SCALED_SHARE`]) of the profile's longer side
+/// (`extent`), at one figure in `unit`, so a plate comes
 /// out as a plate whatever its size and its depth row reads like a
 /// number a person typed. Where the extent is not to hand (the profile
 /// still evaluating, or drawing nothing), [`sketch::NOTHING_DRAWN`].
@@ -945,9 +936,10 @@ fn extrude_distance(
     unit: pncad::quantity::LengthUnit,
 ) -> Result<Formula, DimensionError> {
     let depth = extent
-        .map(|[lo, hi]| 0.25 * (hi[0] - lo[0]).max(hi[1] - lo[1]))
-        .filter(|depth| depth.is_finite() && *depth > 0.0)
-        .unwrap_or(crate::sketch::NOTHING_DRAWN);
+        .and_then(crate::sketch::longer_side)
+        .map_or(crate::sketch::NOTHING_DRAWN, |side| {
+            crate::sketch::SCALED_SHARE * side
+        });
     crate::props::one_figure_length(depth, unit, crate::props::Rounding::Nearest)
 }
 
@@ -3204,6 +3196,29 @@ mod revolve_default_axis {
     #[test]
     fn a_profile_with_no_loops_has_no_extent_to_place_an_axis_by() {
         assert_eq!(extent(Vec::new()), Err(NoAxis::NoLoops));
+    }
+
+    /// **An extrude's default depth is a quarter of its profile's longer
+    /// side, at one figure, and a centimetre with nothing drawn** — so a
+    /// 40 × 20 mm plate comes out 10 mm deep.
+    #[test]
+    fn the_extrude_depth_is_a_quarter_of_the_profiles_longer_side() {
+        use pncad::quantity::MM;
+        let depth = |extent| {
+            super::extrude_distance(extent, MM)
+                .expect("a finite depth")
+                .literal_value()
+                .expect("a literal")
+        };
+        for (extent, want) in [
+            (Some([[0.0, 0.0], [0.04, 0.02]]), 0.01),
+            (Some([[-0.1, -0.3], [0.1, 0.3]]), 0.2),
+            (Some([[0.0, 0.0], [0.0, 0.0]]), crate::sketch::NOTHING_DRAWN),
+            (None, crate::sketch::NOTHING_DRAWN),
+        ] {
+            let got = depth(extent);
+            assert!((got - want).abs() < 1e-15, "{extent:?} reads {got}, not {want}");
+        }
     }
 
     /// **The axis is rounded outward to a round number**, and stays at

@@ -7803,6 +7803,28 @@ mod tests {
         assert!(body_reach(ev, pattern, 2).is_none(), "no third member");
     }
 
+    /// **A body's shortest edge is read off its body**
+    /// (`shortest_edge`, what a blend's default size is a quarter of):
+    /// a square block extruded lower than it is wide reads its height,
+    /// and a node with no body reads nothing.
+    #[cfg(feature = "app")]
+    #[test]
+    fn a_blocks_shortest_edge_is_its_shorter_side() {
+        use crate::test_support::{CLEARANCE_HEIGHT, CLEARANCE_SIDE};
+        let tol = Tol::witness();
+        let (doc, [block, _], _) = crate::test_support::two_blocks_apart(tol);
+        let mut session = DocSession::inline(doc, tol);
+        session.pump();
+        let ev = session.evaluation().expect("the blocks landed");
+        let shortest = super::shortest_edge(ev, block, 0).expect("the block has edges");
+        let want = CLEARANCE_SIDE.min(CLEARANCE_HEIGHT);
+        assert!(
+            (shortest - want).abs() < 1e-12,
+            "the block's shortest edge is {want}, read {shortest}"
+        );
+        assert!(super::shortest_edge(ev, block, 1).is_none(), "no second output");
+    }
+
     /// **The hide admission is asked of the document the op reads, not
     /// of the one the graph is drawn from**: an instance deleted since
     /// the last landing still has a tree row, and the answer for it is

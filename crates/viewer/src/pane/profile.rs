@@ -680,9 +680,13 @@ pub(crate) fn edit_door_ui(
     if let Some(sentence) = drivers_hold(edit, landed) {
         crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
     }
-    // A chain the preview already says is unfinished is what the door
-    // refused too: its refusal is the same news, in the lattice's words.
-    if let Some(refusal) = edit.pending().filter(|_| !says_unfinished(preview)) {
+    // The door's refusal of a chain for not closing is the preview's
+    // own news, said again in the lattice's words: only that one is
+    // left to the preview while it says so.
+    if let Some(refusal) = edit
+        .pending()
+        .filter(|refusal| !(is_unclosed(refusal) && says_unfinished(preview)))
+    {
         let sentence = format!("{PENDING} {refusal}");
         crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
     }
@@ -691,6 +695,21 @@ pub(crate) fn edit_door_ui(
         news.standing = None;
     }
     formed
+}
+
+/// **Whether the door refused the draft for a chain that does not
+/// close** — the program's end-of-program transition
+/// (`ProgramRefusal::Transition` with no verb).
+fn is_unclosed(refusal: &crate::drafts::Pending) -> bool {
+    use pncad::document::{EditError, ProgramRefusal};
+    match refusal {
+        crate::drafts::Pending::Door(crate::session::Refusal::Edit(error)) => matches!(
+            &**error,
+            EditError::ProfileProgramRefused { refusal, .. }
+                if matches!(**refusal, ProgramRefusal::Transition { verb: None, .. })
+        ),
+        _ => false,
+    }
 }
 
 /// **Whether the preview says a chain is unfinished** — drawn short of
@@ -711,17 +730,13 @@ fn drawn_extent(preview: Option<&Result<ProfilePreview, PreviewError>>) -> Optio
     let Some(Ok(drawn)) = preview else {
         return None;
     };
-    drawn
-        .loops
-        .iter()
-        .flat_map(|each| each.points.iter())
-        .fold(None, |span: Option<[[f64; 2]; 2]>, &[x, y]| {
-            Some(match span {
-                None => [[x, y], [x, y]],
-                Some([lo, hi]) => [[lo[0].min(x), lo[1].min(y)], [hi[0].max(x), hi[1].max(y)]],
-            })
-        })
-        .filter(|[lo, hi]| hi[0] > lo[0] && hi[1] > lo[1])
+    sketch::span(
+        drawn
+            .loops
+            .iter()
+            .flat_map(|each| each.points.iter().map(|&at| [at, at])),
+    )
+    .filter(|[lo, hi]| hi[0] > lo[0] && hi[1] > lo[1])
 }
 
 /// What the editor says ahead of why its draft is **pending** — shown
@@ -1038,7 +1053,13 @@ pub(crate) fn step_rows_ui(
                 // verb's, so at the far end the `+` would move from row
                 // to row and, on the widest, sit past the edge of a pane
                 // that does not scroll sideways.
-                if step_control(ui, "+", "insert a step after this one", None) {
+                // Nothing follows a loop's close, so its row offers no
+                // insert after it.
+                let closes = !steps[index].is_blank()
+                    && sketch::tip_state_at(&viewed, (place + 1).min(viewed.len()), tol)
+                        == Some(TipState::Closed);
+                let after_reason = closes.then_some(STEP_CLOSES);
+                if step_control(ui, "+", "insert a step after this one", after_reason) {
                     insert = Some(index + 1);
                 }
                 let verb = match &mut steps[index] {
@@ -1099,9 +1120,20 @@ pub(crate) fn step_rows_ui(
         // line has no room left for goes onto the next line whole —
         // before its expression is cut (`widgets::FieldRoom::Wrapping`).
         if has_fields && let StepRow::Step(step) = &mut steps[index] {
+            let was = *step;
             ui.horizontal_wrapped(|ui| {
                 path_step_fields(ui, &row_salt, (&mut *args, place), state, step);
             });
+            // A target or an arc switched to another form is placed
+            // where the row stands, as a picked verb is, rather than
+            // at the form's fixed starting numbers.
+            let around = (
+                &viewed[..place.min(viewed.len())],
+                &viewed[(place + 1).min(viewed.len())..],
+            );
+            if let Some(placed) = sketch::replaced(&was, step, around, within, tol) {
+                *step = placed;
+            }
         }
         if !steps[index].is_blank() {
             args.under(ui, place);
@@ -1154,6 +1186,9 @@ const STEP_IS_FIRST: &str = "it is already the first step";
 
 /// Why a row's move-later control is not live.
 const STEP_IS_LAST: &str = "it is already the last step";
+
+/// Why a closing row's insert-after control is not live.
+const STEP_CLOSES: &str = "this step closes the loop: insert before it";
 
 /// **One of a step row's glyph controls**, live unless `blocked`
 /// names why not.
@@ -2997,6 +3032,32 @@ mod tests {
         );
     }
 
+    /// **Only the door's "does not close" is left to the preview.** A
+    /// square whose closing row is removed is refused for not closing,
+    /// which the preview says in its own words; a square run on past its
+    /// close is refused for a verb after the close, which the preview
+    /// does not say, so it stays the editor's to say.
+    #[test]
+    fn only_a_refusal_for_not_closing_is_left_to_the_preview() {
+        let (session, profile) = square_session();
+        let mut drafts = Drafts::default();
+        let (_, formed) = click_door(&session, &mut drafts, profile, GLYPH_REMOVE, 4);
+        assert!(formed.is_none(), "the open chain is refused");
+        let pending = drafts.profile_edit.as_ref().and_then(|edit| edit.pending());
+        assert!(
+            pending.is_some_and(super::is_unclosed),
+            "refused for not closing: {pending:?}"
+        );
+        let mut drafts = Drafts::default();
+        let (_, formed) = unclose(&session, &mut drafts, profile);
+        assert!(formed.is_none(), "the run-on chain is refused");
+        let pending = drafts.profile_edit.as_ref().and_then(|edit| edit.pending());
+        assert!(
+            pending.is_some_and(|refusal| !super::is_unclosed(refusal)),
+            "refused for a verb after the close, not for not closing: {pending:?}"
+        );
+    }
+
     /// **Discarding a pending draft restores the document's program**:
     /// the refused draft dropped, the editor holds the committed
     /// program again and nothing is formed or written.
@@ -3104,7 +3165,7 @@ mod tests {
         );
     }
 
-    /// A session over the path template's 10 mm square as a committed
+    /// A session over a 10 mm square path loop as a committed
     /// profile, and the profile.
     fn square_session() -> (crate::session::DocSession, pncad::document::RecipeNodeId) {
         let tol = Tol::witness();
