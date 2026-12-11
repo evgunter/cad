@@ -8541,14 +8541,15 @@ fn door<T: Scalar + geom_core::Certifies>(
 /// does not pass is told is the walk's.** The plate whose void touches
 /// its top, placed many ways: set off the origin, mirrored, its void's
 /// base listed from each vertex, its faces asked in their order and
-/// reversed, and turned about four axes. No placement reads `Embedded`.
-/// Some are told the crossing and some the refusal met before it, at
-/// each scalar: the level a pair is refused at moves with the pose, and
-/// the candidates' order with the faces'. A refusal is a finding, so the
-/// ask ends at it: every refusal counts one cell pair refused and leaves
-/// pairs abandoned. Red where a placement holds, where one class is all
-/// there is, which would be a claim the engine does not make, and where
-/// a refusal is kept and the walk reads on.
+/// reversed, and turned about four axes. No placement reads `Embedded`:
+/// every one is told the crossing, at each scalar and every ε. While the
+/// walk's depth floor was one count per pair some were told a refusal
+/// met before it, the level a pair was refused at moving with the pose;
+/// each cell's own floor (`topo::clearance`'s `below_floor`) reaches the
+/// crossing from every placement. A refusal, were one met, is a
+/// finding, so the ask ends at it: it counts one cell pair refused and
+/// leaves pairs abandoned. Red where a placement holds, where one is
+/// refused, and where a refusal is kept and the walk reads on.
 #[test]
 fn a_body_that_does_not_pass_is_told_one_finding_or_another_and_never_that_it_holds() {
     use geom_core::{Affine3, Vec3};
@@ -8630,9 +8631,9 @@ fn a_body_that_does_not_pass_is_told_one_finding_or_another_and_never_that_it_ho
         }
         seen
     }
-    let both = BTreeSet::from(["crosses", "refused"]);
-    assert_eq!(at::<f64>(), both, "f64");
-    assert_eq!(at::<Interval>(), both, "Interval");
+    let crosses = BTreeSet::from(["crosses"]);
+    assert_eq!(at::<f64>(), crosses, "f64");
+    assert_eq!(at::<Interval>(), crosses, "Interval");
 }
 
 /// **The plate built 100 off the origin is told a finding at
@@ -11694,36 +11695,34 @@ fn with_ball_at<T: Scalar>(mut body: Body<T>, at: geom_core::Vec3<f64>, rho: f64
 /// refused, and never embedded.** The ball is centred on the vertex
 /// where the section arc ends on the base rim, so it passes through the
 /// wall, the base and the cut cap beside the corner the wall's line
-/// reading reads. Three placements reach the crossing and read
-/// `Crosses` at both scalars: the near-flat cone's first rim vertex
-/// under a ball of radius 0.005, and the off-grid upright cone's first
-/// under 0.02 and second under 0.005. On the dyadic upright cone the
-/// door runs out of depth before the crossing is reached, at both
-/// scalars.
+/// reading reads. Every placement reaches the crossing and reads
+/// `Crosses` at both scalars and every ε: the near-flat cone's first rim
+/// vertex under a ball of radius 0.005, the off-grid upright cone's
+/// first under 0.02 and second under 0.005, and the dyadic upright
+/// cone's first under 0.02. The dyadic one ran out of depth before the
+/// crossing while the walk's depth floor was one count per pair; each
+/// cell's own floor reaches it (`topo::clearance`'s `below_floor`).
 ///
 /// **This is no negative of the line corner's reading.** The ball is a
 /// second solid: its pairs with the wall share no cell and are found by
 /// distance, no line-corner presentation is read for them, and the row
 /// is green with that presentation's side exchanged. What it pins is
 /// that a crossing beside the corner is found on a body the unit makes
-/// `Embedded` without the ball, so the unit does not hide it; the leg
-/// that runs out of depth pins "not `Embedded`" and nothing of the
-/// unit. The reading's own negative is the unit fixture
+/// `Embedded` without the ball, so the unit does not hide it. The
+/// reading's own negative is the unit fixture
 /// `injective::focal_rows::a_fold_through_a_cones_reflex_corner_at_a_rim_is_not_certified`:
 /// no kernel door builds a crossing through a shared corner.
 ///
-/// Away from the default `ε` each leg is held to the two together: a
-/// crossing or a depth refusal. Finer than `1e-11` the near-flat cone's
-/// `Interval` twin is not built and its leg is skipped, printed
-/// ([`twin`]).
+/// Finer than `1e-11` the near-flat cone's `Interval` twin is not built
+/// and its leg is skipped, printed ([`twin`]).
 #[test]
 fn a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded() {
-    use topo::clearance::{CellBudget, Embedding};
-    for (cut, corner, rho, reached, fine) in [
-        (BASE_CUT_NEAR_FLAT, 0, 0.005, true, Fine::Unbuilt),
-        (BASE_CUT_UPRIGHT_OFF_GRID, 0, 0.02, true, Fine::Departure),
-        (BASE_CUT_UPRIGHT_OFF_GRID, 1, 0.005, true, Fine::Departure),
-        (BASE_CUT_UPRIGHT, 0, 0.02, false, Fine::Embedded),
+    use topo::clearance::Embedding;
+    for (cut, corner, rho, fine) in [
+        (BASE_CUT_NEAR_FLAT, 0, 0.005, Fine::Unbuilt),
+        (BASE_CUT_UPRIGHT_OFF_GRID, 0, 0.02, Fine::Departure),
+        (BASE_CUT_UPRIGHT_OFF_GRID, 1, 0.005, Fine::Departure),
+        (BASE_CUT_UPRIGHT, 0, 0.02, Fine::Embedded),
     ] {
         let at = rim_corners(cut)[corner];
         let read = [
@@ -11745,24 +11744,10 @@ fn a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded() {
         ];
         for (scalar, verdict) in read.into_iter().flatten() {
             let what = format!("{cut:?}, a ball of {rho} at rim vertex {corner}, at {scalar}");
-            let depth = matches!(
-                verdict,
-                Embedding::Refused(EngineRefusal::Budget {
-                    stop: CellBudget::Depth { .. },
-                    ..
-                })
-            );
             assert!(
-                matches!(verdict, Embedding::Crosses(_)) || depth,
+                matches!(verdict, Embedding::Crosses(_)),
                 "{what}: {verdict:?}"
             );
-            if tol().eps() == geom_core::tolerance::DEFAULT_EPS {
-                assert_eq!(
-                    matches!(verdict, Embedding::Crosses(_)),
-                    reached,
-                    "{what}: {verdict:?}"
-                );
-            }
         }
     }
 }
