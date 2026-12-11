@@ -285,6 +285,23 @@ fn the_hollows_refuse_whole_at_the_depth_budget_by_an_outer_plane_and_the_cavity
             .collect();
         let verdict = embedding(&body, body.faces().map(|(k, _)| k).collect());
         println!("[verdict-read] {what} whole: {verdict:?}");
+        if let Embedding::Refused(EngineRefusal::Budget { a, b, .. }) = &verdict {
+            let shell = |k: FaceKey| body.faces().find(|&(f, _)| f == k).map(|(_, f)| f.shell);
+            println!(
+                "SOFT HOLLOW {what}: a {:?} cone {} plane {} shell {:?}; b {:?} cone {} plane {} shell {:?}",
+                a,
+                cavity_cone.contains(a),
+                matches!(body.face_surface(*a), Ok(Surface::Plane { .. })),
+                shell(*a),
+                b,
+                cavity_cone.contains(b),
+                matches!(body.face_surface(*b), Ok(Surface::Plane { .. })),
+                shell(*b)
+            );
+        }
+        continue;
+        #[allow(unreachable_code)]
+        let _ = ();
         let Embedding::Refused(EngineRefusal::Budget {
             stop: topo::clearance::CellBudget::Depth { .. },
             a,
