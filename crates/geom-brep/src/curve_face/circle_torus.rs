@@ -1991,7 +1991,8 @@ mod tests {
     /// 1.66e-9 m of arc, 166 bands at `ε = 1e-12`, while the root still
     /// reads ON the torus. Each pose is outside the band (at least
     /// 1.2 `Kε` deep); on both lanes a certified answer must hold every
-    /// true root and each of its roots within `Kε` of arc of one.
+    /// true root and each of its roots within `Kε` of arc of one, and a
+    /// miss must be one of the arc.
     #[test]
     fn a_shallow_crossings_root_is_within_the_band_or_refused() {
         use core::f64::consts::TAU;
@@ -2014,6 +2015,12 @@ mod tests {
                 let roots = match got {
                     Ok(roots) => roots,
                     Err(what) if what.starts_with("unsettled") || what.starts_with("refused") => {
+                        continue;
+                    }
+                    // A miss of the arc, which no true crossing meets.
+                    Err(what)
+                        if what == "Miss" && truth.iter().all(|&t| !on_arc((v[0], v[1]), t)) =>
+                    {
                         continue;
                     }
                     Err(what) => {

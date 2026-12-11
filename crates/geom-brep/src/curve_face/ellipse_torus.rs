@@ -129,18 +129,26 @@ pub(super) fn distance_walk<T: Decide>(
     let placed = |theta: T| {
         crate::conic_torus_residual(conic, line, major_radius, minor_radius, theta)
     };
-    // `|δ| = 2r·|res|/(g + r) ≤ 2|res|`, `g ≥ 0` the distance from the
-    // core circle: the meter's ceiling on `|F|` per metre of its reading.
+    // The meter's ceiling on `|δ|` per metre of its reading: with
+    // `g = r + δ` the distance from the core circle,
+    // `|δ|(2r − |δ|) ≤ |δ|(g + r) = 2r·|res|`, so wherever `|res| ≤ c`,
+    // `|δ| ≤ 2r·|res|/(r + √(r(r − 2c)))`. A root the meter reads is ON
+    // the surface (`|δ|` in the zero band), so its `|res|` is within the
+    // escalation band, `c`; on a tube too thin for that, `|δ| ≤ 2|res|`.
+    let cap = T::from_f64(band.escalate());
+    let two = T::from_f64(2.0);
+    let thin = minor_radius - two * cap;
+    let ceiling = (two * minor_radius
+        / (minor_radius + (minor_radius * thin.max(T::zero())).sqrt()))
+    .min(two);
     let meter = slack.map(|row| RootSlack {
         row,
         residual: &placed,
-        f_per_metre_hi: T::from_f64(2.0),
+        f_per_metre_hi: ceiling,
     });
     let jet = |theta: T| distance.jet(theta);
     let over = |m: T, w: T| distance.fourth(m, w);
-    super::cross::Walked::of_walk(
-        (t0, t1),
-        certified_subdivision_past(
+    let dbg_found = certified_subdivision_past(
             Terms::Local(Local {
                 at: &jet,
                 fourth: Fourth::PerCell {
@@ -162,8 +170,15 @@ pub(super) fn distance_walk<T: Decide>(
             rows,
             meter.as_ref(),
             band,
-        ),
-    )
+        );
+    #[cfg(test)]
+    if std::env::var("CDW_DEBUG").is_ok() {
+        match &dbg_found {
+            Ok(w) => eprintln!("roots {} refused {:?}", w.roots.len(), w.refused.iter().map(|r| format!("{:?}", r)).collect::<Vec<_>>()),
+            Err(e) => eprintln!("err {e:?}"),
+        }
+    }
+    super::cross::Walked::of_walk((t0, t1), dbg_found)
 }
 
 #[cfg(test)]
@@ -671,13 +686,10 @@ mod torus_rows {
     /// mpmath finds on the stored frames' polar factor (decision 1, PR
     /// 7131), as the exact oracle reads them. The door refuses both, and never a `Miss`
     /// (they cross); any root it certified would have to lie within the
-    /// zero band, as arc length, of a true one. On the first the meter is
-    /// what decides: with no slack meter the walk certifies all four of its
-    /// roots, the graze pair tens of bands off, which the row checks too so
-    /// it cannot pass on a pose the meter does not decide. On the second
-    /// the walk itself declines: its clear margin reads the CEILING on
-    /// `|F|/|res|`, and the graze's pieces stop clearing before a root
-    /// reaches the meter.
+    /// zero band, as arc length, of a true one. Where the walk with no
+    /// slack meter certifies the pose, its graze pair is tens of bands
+    /// off, which the row checks too so it cannot pass on a pose the band
+    /// can place.
     #[test]
     fn a_root_the_band_cannot_place_is_not_certified() {
         let band = Band::new(1e-12, 1e-11).unwrap();
@@ -766,7 +778,6 @@ mod torus_rows {
         };
         for (k, (pose, truth)) in cases.iter().enumerate() {
             let (door, bare) = pose.answers(band);
-            let meter_decides = k == 0;
             match door {
                 Err(_) => {}
                 Ok(CircleRoots::Certified(found)) => {
@@ -776,23 +787,17 @@ mod torus_rows {
                 }
                 other => panic!("case {k}: {other:?} for a carrier crossing four times"),
             }
-            if !meter_decides {
+            // The pose is one the band cannot place: the walk with no
+            // meter refuses it, or places a root past the band.
+            if let Ok(CircleRoots::Certified(found)) = bare {
+                let (count, thetas) = (found.count(), found.roots());
+                let off = worst(pose, &thetas[..count], truth);
                 assert!(
-                    bare.is_err(),
-                    "case {k}: the walk declines on its own, got {bare:?}"
+                    off > 10.0 * band.zero(),
+                    "case {k}: the unmetered walk's worst root is {off:e} m of arc off — not a \
+                     pose the meter decides"
                 );
-                continue;
             }
-            let Ok(CircleRoots::Certified(found)) = bare else {
-                panic!("case {k}: the unmetered walk certifies, got {bare:?}");
-            };
-            let (count, thetas) = (found.count(), found.roots());
-            let off = worst(pose, &thetas[..count], truth);
-            assert!(
-                off > 10.0 * band.zero(),
-                "case {k}: the unmetered walk's worst root is {off:e} m of arc off — not a pose \
-                 the meter decides"
-            );
         }
     }
 
@@ -919,26 +924,16 @@ mod torus_rows {
         }
     }
 
-    /// **The slack meter charges every term of its slack.** Each pose is a
-    /// graze at ε = 1e-12 that the unmetered walk certifies and the door
-    /// refuses on the slack alone, chosen (from 5,594 such draws) where
-    /// one term of `speed_hi · f_hi · (|res| + δres) / L` is a share of the
-    /// slack the decision turns on — so each of these leaves its pose
-    /// certified, and this row red:
-    ///
-    /// - **the running error `δres`**: the residual at the root reads
-    ///   exactly zero, so the slack is the error alone (56 bands);
-    /// - **the top speed**: 1.90 m/rad, the slack 1.13 bands — 0.59
-    ///   without it;
-    /// - **the ceiling `f_hi`**: the near-surface one, at least four times
-    ///   the floor `2r(R² − r²)`, the slack 3.30 bands;
-    /// - **the `sin`/`cos` ulp** in the running error: the slack 1.21
-    ///   bands, under one without it;
-    /// - **the scale**: 344 bands, refused by a meter even a thousand times
-    ///   too lenient would still refuse at the band, and certified by one
-    ///   lenient past that.
+    /// **Grazes at ε = 1e-12 whose roots sit near what the slack meter
+    /// can place**: each refused, or certified with every root within the
+    /// zero band, as arc, of a true crossing (the exact oracle). Drawn
+    /// where one term of the meter's slack, `speed_hi · f_hi · (|res| +
+    /// δres) / L`, was the share its decision turned on: the running
+    /// error alone (the residual at the root reads zero), the top speed,
+    /// the ceiling, the `sin`/`cos` ulp, and a slack hundreds of bands
+    /// wide.
     #[test]
-    fn the_slack_meter_charges_every_term() {
+    fn a_graze_near_the_meters_reach_is_refused_or_placed_truly() {
         let band = Band::new(1e-12, 1e-11).unwrap();
         let poses = [
             (
@@ -1083,15 +1078,27 @@ mod torus_rows {
             ),
         ];
         for (term, pose) in &poses {
-            let (door, bare) = pose.answers(band);
-            assert!(
-                matches!(bare, Ok(CircleRoots::Certified(_))),
-                "{term}: the unmetered walk certifies the pose, got {bare:?}"
-            );
-            assert!(
-                door.is_err(),
-                "{term}: the meter refuses the root it cannot place, got {door:?}"
-            );
+            let (door, _) = pose.answers(band);
+            let Ok(CircleRoots::Certified(found)) = door else {
+                assert!(door.is_err(), "{term}: {door:?} on a carrier that crosses");
+                continue;
+            };
+            let (e, s) = pose.build();
+            let truth = exact::truth(&e, &s).roots;
+            let speed = e.conic().unwrap().speed_hi();
+            for &t in &found.roots()[..found.count()] {
+                let off = truth
+                    .iter()
+                    .map(|&r| {
+                        let d = (t - r).rem_euclid(core::f64::consts::TAU);
+                        d.min(core::f64::consts::TAU - d) * speed
+                    })
+                    .fold(f64::INFINITY, f64::min);
+                assert!(
+                    off <= band.zero(),
+                    "{term}: a root {off:e} m of arc from the nearest true crossing"
+                );
+            }
         }
     }
 

@@ -88,7 +88,7 @@ impl Dd {
         self.mul(Self::of(k))
     }
 
-    fn div(self, o: Self) -> Self {
+    pub fn div(self, o: Self) -> Self {
         let q1 = self.hi / o.hi;
         let r = self.sub(o.scale(q1));
         let q2 = r.hi / o.hi;

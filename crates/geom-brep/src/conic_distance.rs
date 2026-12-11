@@ -81,6 +81,9 @@ use geom_core::{Band, Decide, Margin, Point3, Sign, UnitVec3, Vec3};
 /// derivative is bounded there (module docs).
 const OFF_SPINE: &str = "conic_distance_off_spine";
 
+/// `2/√3`, the third derivative's bound on a length (module docs).
+const NORM_THIRD: f64 = 1.154_700_538_379_251_6;
+
 /// The surface a [`ConicDistance`] is read against.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Surface<T: geom_core::Real> {
@@ -120,6 +123,9 @@ pub(crate) struct ConicDistance<'a, T: geom_core::Real> {
     a2: T,
     /// `z`'s amplitude (zero off a torus).
     z1: T,
+    /// A bound on `|X⁽ᵏ⁾|`, `k ≥ 1`: the speed of the point's part off
+    /// the axis.
+    sigma: T,
 }
 
 impl<'a, T: Decide> ConicDistance<'a, T> {
@@ -140,6 +146,9 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         let half = T::from_f64(0.5);
         let a1 = T::from_f64(2.0) * hypot(e.dot(alpha), e.dot(beta));
         let a2 = hypot((na - nb) * (na + nb) * half, alpha.dot(beta));
+        // `X′`'s and `X″`'s top length: the larger eigenvalue of the Gram
+        // matrix of `α` and `β`, `(|α|² + |β|²)/2 + A₂`.
+        let sigma = ((na.powi(2) + nb.powi(2)) * half + a2).sqrt();
         let z1 = match surface {
             Surface::Torus(l, _, _) => hypot(big_a.dot(l.dir.get()), big_b.dot(l.dir.get())),
             _ => T::zero(),
@@ -150,6 +159,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
             a1,
             a2,
             z1,
+            sigma,
         }
     }
 
@@ -227,7 +237,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         let p = x.norm_squared();
         let pk = |k: i32| self.a1 + T::from_f64(2f64.powi(k)) * self.a2;
         let (p1, p2, p3, p4) = (pk(1), pk(2), pk(3), pk(4));
-        let rho_lo = (x.norm() - speed * w).max((p - p1 * w).max(T::zero()).sqrt());
+        let rho_lo = (x.norm() - self.sigma * w).max((p - p1 * w).max(T::zero()).sqrt());
         if !positive(rho_lo) {
             return None;
         }
@@ -238,7 +248,8 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
             rho_lo.powi(7),
         );
         let (two, three, four) = (T::from_f64(2.0), T::from_f64(3.0), T::from_f64(4.0));
-        let rho1 = (p1 / (two * r1)).min(speed);
+        // Through `P`'s amplitudes, Faà di Bruno on `√P`.
+        let rho1 = p1 / (two * r1);
         let rho2 = p2 / (two * r1) + p1.powi(2) / (four * r3);
         let rho3 = p3 / (two * r1)
             + three * p1 * p2 / (four * r3)
@@ -247,6 +258,21 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
             + (four * p1 * p3 + three * p2.powi(2)) / (four * r3)
             + T::from_f64(9.0) * p1.powi(2) * p2 / (four * r5)
             + T::from_f64(15.0) * p1.powi(4) / (T::from_f64(16.0) * r7);
+        // Through `X`'s rates, Faà di Bruno on `|X|`.
+        let (c3, six) = (T::from_f64(NORM_THIRD), T::from_f64(6.0));
+        let sg = self.sigma;
+        let norm2 = sg + sg.powi(2) / r1;
+        let norm3 = sg + three * sg.powi(2) / r1 + c3 * sg.powi(3) / r1.powi(2);
+        let norm4 = sg
+            + T::from_f64(7.0) * sg.powi(2) / r1
+            + six * c3 * sg.powi(3) / r1.powi(2)
+            + three * sg.powi(4) / r3;
+        let (rho1, rho2, rho3, rho4) = (
+            rho1.min(sg),
+            rho2.min(norm2),
+            rho3.min(norm3),
+            rho4.min(norm4),
+        );
         let Surface::Torus(_, big, _) = self.surface else {
             return Some(rho4);
         };
@@ -260,11 +286,242 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         if !positive(g_lo) {
             return None;
         }
-        let c3 = T::from_f64(1.154_700_538_379_251_6);
         Some(
             w4 + (four * w1 * w3 + three * w2.powi(2)) / g_lo
-                + T::from_f64(6.0) * c3 * w1.powi(2) * w2 / g_lo.powi(2)
+                + six * c3 * w1.powi(2) * w2 / g_lo.powi(2)
                 + three * w1.powi(4) / g_lo.powi(3),
         )
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod tests {
+    //! The distance, its jet and its fourth-derivative bound against a
+    //! double-double Taylor series of the same function along the conic.
+
+    use super::*;
+    use crate::curve_face::conic_oracle::exact::Dd;
+    use geom_core::Vec3;
+
+    /// A truncated Taylor series in `t`, five terms, in double-double.
+    #[derive(Clone, Copy)]
+    struct S([Dd; 5]);
+
+    impl S {
+        fn c(x: f64) -> Self {
+            let mut s = [Dd::of(0.0); 5];
+            s[0] = Dd::of(x);
+            Self(s)
+        }
+        fn add(self, o: Self) -> Self {
+            Self(core::array::from_fn(|k| self.0[k].add(o.0[k])))
+        }
+        fn sub(self, o: Self) -> Self {
+            Self(core::array::from_fn(|k| self.0[k].sub(o.0[k])))
+        }
+        fn mul(self, o: Self) -> Self {
+            Self(core::array::from_fn(|k| {
+                (0..=k).fold(Dd::of(0.0), |acc, j| acc.add(self.0[j].mul(o.0[k - j])))
+            }))
+        }
+        fn sqrt(self) -> Self {
+            let mut s = [Dd::of(0.0); 5];
+            s[0] = self.0[0].sqrt();
+            let two_s0 = s[0].add(s[0]);
+            for k in 1..5 {
+                let cross = (1..k).fold(Dd::of(0.0), |acc, j| acc.add(s[j].mul(s[k - j])));
+                s[k] = self.0[k].sub(cross).div(two_s0);
+            }
+            Self(s)
+        }
+        /// The `k`-th derivative at `t = 0`.
+        fn derivative(self, k: usize) -> f64 {
+            let fact = [1.0, 1.0, 2.0, 6.0, 24.0][k];
+            self.0[k].to_f64() * fact
+        }
+    }
+
+    type V = [S; 3];
+
+    fn dot(a: V, b: V) -> S {
+        a[0].mul(b[0]).add(a[1].mul(b[1])).add(a[2].mul(b[2]))
+    }
+
+    /// The conic's offset from `o` along `θ₀ + t`, as series.
+    #[expect(clippy::disallowed_methods, reason = "the oracle reads the conic's stored centre")]
+    fn offset(conic: &dyn Conic<f64>, o: Point3<f64>, theta: f64) -> V {
+        let (a, b) = conic.semi_axis_vectors();
+        let c = conic.center() - o;
+        let (s, k) = theta.sin_cos();
+        let even = [1.0, 0.0, -0.5, 0.0, 1.0 / 24.0];
+        let odd = [0.0, 1.0, 0.0, -1.0 / 6.0, 0.0];
+        let series = |f: [f64; 5]| S(f.map(Dd::of));
+        let cos = series(core::array::from_fn(|i| k * even[i] - s * odd[i]));
+        let sin = series(core::array::from_fn(|i| s * even[i] + k * odd[i]));
+        core::array::from_fn(|i| {
+            S::c(c.to_array()[i])
+                .add(cos.mul(S::c(a.to_array()[i])))
+                .add(sin.mul(S::c(b.to_array()[i])))
+        })
+    }
+
+    /// `δ` along `θ₀ + t`, as a series.
+    fn delta(d: &ConicDistance<'_, f64>, theta: f64) -> S {
+        let q = offset(d.conic, d.surface.anchor(), theta);
+        let (x, z) = match d.surface.axis() {
+            None => (q, S::c(0.0)),
+            Some(a) => {
+                let a = a.get().to_array().map(S::c);
+                let z = dot(q, a);
+                (core::array::from_fn(|i| q[i].sub(z.mul(a[i]))), z)
+            }
+        };
+        let rho = dot(x, x).sqrt();
+        match d.surface {
+            Surface::Sphere(_, r) | Surface::Wall(_, r) => rho.sub(S::c(r)),
+            Surface::Torus(_, big, r) => {
+                let y = rho.sub(S::c(big));
+                y.mul(y).add(z.mul(z)).sqrt().sub(S::c(r))
+            }
+        }
+    }
+
+    fn circle(c: [f64; 3], n: [f64; 3], radius: f64) -> geom::Curve3<f64> {
+        let n = Vec3::from_array(n);
+        let frame = geom::Frame::new(Point3::from_array(c), n, n.orthonormal_basis().0);
+        geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(radius)))
+    }
+
+    fn torus(big: f64, r: f64) -> Surface<f64> {
+        Surface::Torus(
+            geom::Line {
+                origin: Point3::new(0.1, -0.2, 0.3),
+                dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
+            },
+            big,
+            r,
+        )
+    }
+
+    /// The carriers of every kind against a torus `R = 1`, `r = 0.25`
+    /// about `(0.1, −0.2, 0.3)`, and the thin torus `R = 100`, `r = 0.01`.
+    fn torus_rows() -> Vec<(&'static str, geom::Curve3<f64>, Surface<f64>)> {
+        let o = [0.1, -0.2, 0.3];
+        let at = |x: f64, y: f64, z: f64| [o[0] + x, o[1] + y, o[2] + z];
+        vec![
+            (
+                "along the tube, tilted 1e-3",
+                circle(at(0.0, 0.0, 0.25 + 1e-6), [1e-3, 0.0, 1.0], 1.0),
+                torus(1.0, 0.25),
+            ),
+            (
+                "along the tube, off the axis",
+                circle(at(1e-2, 0.0, 0.0), [0.0, 0.0, 1.0], 1.25 + 1e-6),
+                torus(1.0, 0.25),
+            ),
+            (
+                "winding round the tube",
+                circle(at(1.0, 0.0, 0.0), [0.0, 1.0, 0.0], 0.25 + 1e-6),
+                torus(1.0, 0.25),
+            ),
+            (
+                "winding round the tube, tilted",
+                circle(at(1.0, 0.0, 0.0), [1e-3, 1.0, 0.0], 0.25 - 1e-7),
+                torus(1.0, 0.25),
+            ),
+            (
+                "a Villarceau-like circle",
+                circle(at(0.25, 0.0, 0.0), [0.0, -0.968_245_836_551_854_2, 0.25], 1.0),
+                torus(1.0, 0.25),
+            ),
+            (
+                "a large circle crossing",
+                circle(at(30.0, 0.0, 0.0), [0.3, 0.1, 1.0], 29.0),
+                torus(1.0, 0.25),
+            ),
+            (
+                "through the hole, near the axis",
+                circle(at(0.0, 0.02, 0.0), [1.0, 0.0, 0.0], 0.5),
+                torus(1.0, 0.25),
+            ),
+            (
+                "an ellipse, tilted",
+                crate::curve_face::conic_oracle::ellipse(
+                    at(0.2, 0.1, 0.05),
+                    [0.3, -0.2, 1.0],
+                    [1.0, 1.0, 0.0],
+                    1.3,
+                    0.6,
+                ),
+                torus(1.0, 0.25),
+            ),
+            (
+                "a thin ring, winding",
+                circle(at(100.0, 0.0, 0.0), [0.0, 1.0, 0.0], 0.01 + 1e-7),
+                torus(100.0, 0.01),
+            ),
+        ]
+    }
+
+    /// The largest `|δ⁗|` sampled over `[m − w, m + w]` over the bound, or
+    /// `None` where the cell is read on its value alone.
+    fn worst(d: &ConicDistance<'_, f64>, m: f64, w: f64) -> Option<f64> {
+        let bound = d.fourth(m, w)?;
+        let n = 64;
+        let most = (0..=n)
+            .map(|i| delta(d, m - w + 2.0 * w * f64::from(i) / f64::from(n)).derivative(4).abs())
+            .fold(0.0, f64::max);
+        Some(most / bound)
+    }
+
+    /// **The fourth-derivative bound holds over every cell, and the jet is
+    /// the function's**: on each carrier kind (along the tube, winding
+    /// round it, Villarceau-like, a large circle, near the axis, an
+    /// ellipse, a thin ring), cells of half-width `1e-3` to `0.4` at 24
+    /// places round the turn. A cell read on its value alone is counted,
+    /// never sampled. The jet at each cell's middle agrees with the series
+    /// to `1e-6` of its scale.
+    #[test]
+    fn the_fourth_bound_holds_against_the_series_on_every_kind() {
+        let mut report = String::new();
+        for (label, carrier, surface) in torus_rows() {
+            let conic = carrier.conic().unwrap();
+            let d = ConicDistance::new(&conic, surface);
+            let (mut most, mut alone, mut read) = (0.0_f64, 0, 0);
+            for i in 0..24 {
+                let m = f64::from(i) * core::f64::consts::TAU / 24.0 + 0.0123;
+                let series = delta(&d, m);
+                if d.fourth(m, 0.0).is_some() {
+                    let jet = d.jet(m);
+                    for (k, &got) in jet.iter().enumerate() {
+                        let want = series.derivative(k);
+                        let scale = 1.0 + want.abs();
+                        assert!(
+                            (got - want).abs() <= 1e-6 * scale,
+                            "{label} at {m}: δ^({k}) read {got}, the series {want}"
+                        );
+                    }
+                }
+                for w in [1e-3, 1e-2, 0.1, 0.4] {
+                    match worst(&d, m, w) {
+                        Some(ratio) => {
+                            read += 1;
+                            most = most.max(ratio);
+                            assert!(
+                                ratio <= 1.0,
+                                "{label}: |δ⁗| at {ratio} of its bound over ({m} ± {w})"
+                            );
+                        }
+                        None => alone += 1,
+                    }
+                }
+            }
+            let _ = core::fmt::Write::write_fmt(
+                &mut report,
+                format_args!("{label}: worst {most:.3}, {read} bounded, {alone} on the value\n"),
+            );
+        }
+        eprintln!("{report}");
     }
 }
