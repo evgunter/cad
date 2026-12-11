@@ -4,9 +4,10 @@
 //! The outline is written once, in the PATHS algebra, and lifted into
 //! a `Node::Profile` by [`LoopProgram::from_recorded`] — the seam
 //! between the two authoring surfaces, and the spelling Python's
-//! `Node.profile(outline)` takes. Frame, profile, extrude, then the
-//! trim and the break below: that is the document the gallery writes,
-//! and the body the tour renders is its last node's value.
+//! `Node.profile(outline)` takes. Profile, extrude, then the trim and
+//! the break below (datum, split, chamfer): that is the document the
+//! gallery writes, and the body the tour renders is its last node's
+//! value.
 //!
 //! **Oracle**: `V = 0.75 · (5 + r²(1 − π/4))`. The L is two 1-wide
 //! legs of length 3 sharing a unit square, area 5, and rounding the
@@ -201,20 +202,14 @@ fn trimmed_and_broken(doc: &Doc<ProfileProgram>, body: RecipeNodeId, tol: Tol) -
     // The plane `x + y = CUT`, set up as a datum in the bracket's space:
     // its `z` turned a quarter turn about `y` onto `+x` and an eighth
     // about `z` onto `x + y`, its origin slid `CUT` along `x`.
-    let space = doc
-        .operand_space(&Operand::from(body))
-        .expect("the extrude is in its own space");
-    let values = [
-        vec![
-            (Coord::spin(TargetAxis::Y), crate::world::turn(4, false)),
-            (Coord::spin(TargetAxis::Z), crate::world::turn(8, false)),
-        ],
-        crate::world::slides([CUT, 0.0, 0.0]),
-    ]
-    .concat();
+    let values = vec![
+        (Coord::spin(TargetAxis::Y), crate::world::turn(4, false)),
+        (Coord::spin(TargetAxis::Z), crate::world::turn(8, false)),
+        (Coord::slide(TargetAxis::X), len(CUT)),
+    ];
     let datum = insert(
         &mut doc,
-        Node::datum(Operand::Var(space), Placed::unmated(values).bundle()),
+        Node::datum(body, Placed::unmated(values).bundle()),
         tol,
     );
     let tool = RoleRead::through(Operand::output(datum, 0), PoseRole::Xy);
@@ -389,13 +384,13 @@ fn split_and_break(trimmed: &Trimmed, body: RecipeNodeId, tol: Tol) -> Broken {
     );
     Broken {
         note: format!(
-            "split at the datum plane x + y = {CUT}: offcuts V = {off:.6}, corner piece V = \
-             {kept:.6}, sum = whole; its four cap chords, named by their ends, chamfer at d = {SETBACK} to V = \
-             {broken:.6} (less 4·(d²/2)·√2), as the offcuts' do to V = {off_broken:.6}; \
-             filleted at r = {SETBACK}, each band cut off in an elliptic arc, they reach V = \
-             {filleted:.6} and {off_filleted:.6} (less 4·(1 − π/4)·r²·√2); and both section \
-             faces' whole rims chamfer to V = {rimmed:.6}, each corner's far band cut off past \
-             its mitre by the near band's side wall (the overrun)"
+            "split at the datum plane x + y = {CUT}: offcuts V = {off:.6}, corner piece \
+             V = {kept:.6}, sum = whole; its four cap chords, named by their ends, chamfer at \
+             d = {SETBACK} to V = {broken:.6} (less 4·(d²/2)·√2), as the offcuts' do to \
+             V = {off_broken:.6}; filleted at r = {SETBACK}, each band cut off in an elliptic \
+             arc, they reach V = {filleted:.6} and {off_filleted:.6} (less 4·(1 − π/4)·r²·√2); \
+             and both section faces' whole rims chamfer to V = {rimmed:.6}, each corner's far \
+             band cut off past its mitre by the near band's side wall (the overrun)"
         ),
         doc: rims_doc,
         rims,
