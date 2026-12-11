@@ -2,13 +2,12 @@
 id: a-cylinder-cell-sags-past-a-gap-of-a-few-band-widths-at-the-depth-floor-where-its-radius-reads-the-gap
 kind: issue
 title: A cylinder cell sags past a gap of a few band widths at the depth floor, where its radius about the axis reads the gap at any depth
-status: closed
+status: open
 opened: 2026-12-10
 priority: P1
 cost: M
 pr: 8948
 branch: embedwalk/radial-depth
-closed: 2026-12-11
 ---
 
 
