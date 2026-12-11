@@ -416,7 +416,7 @@ fn middle<T: Decide>(x: T) -> f64 {
 
 /// **A homogeneous row refined along `knots`** by inserting `add`,
 /// through the kernel's insertion plans
-/// ([`geom_core::spline::plan_inputs::refine_plan`]) applied in the
+/// ([`geom_core::spline::plan_inputs::refine_each`]) applied in the
 /// scalar ([`geom_core::spline::CurvePlan::apply_homogeneous`]), each
 /// step a [`blend`], so an enclosure holds the exact refined row and the
 /// `f64` bound follows the arithmetic. Insertion keeps the knots' breaks.
@@ -440,11 +440,13 @@ fn refined<T: Decide<Value = T>, const N: usize>(
             .map_or_else(|| T::from_computed(v), |(value, _)| *value)
     };
     let unit = geom_core::spline::Weights::new(vec![T::one(); row.len()]).ok()?;
-    let plans = geom_core::spline::plan_inputs::refine_plan(knots, &unit, add).ok()?;
     let mut values: Vec<T> = knots.values().to_vec();
     let poison: Control<T, N> = [Tracked::exact(T::from_f64(f64::NAN)); N];
     let mut row = row;
-    for plan in &plans {
+    // One insertion at a time, each plan applied and dropped: the plans
+    // together are as long as the row times its insertions, and an
+    // image's row takes thousands.
+    geom_core::spline::plan_inputs::refine_each(knots, &unit, add, |plan| {
         let pairs: Vec<(Control<T, N>, T)> = row.iter().map(|c| (*c, c[N - 1].value())).collect();
         row = plan
             .apply_homogeneous(
@@ -471,7 +473,8 @@ fn refined<T: Decide<Value = T>, const N: usize>(
             })
             .collect();
         values = after;
-    }
+    })
+    .ok()?;
     (row.iter().all(|h| !h[N - 1].value().is_poison())).then_some(row)
 }
 

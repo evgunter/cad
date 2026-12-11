@@ -518,6 +518,30 @@ const TRIM_NOT_MONOTONE: &str = "a trim piece's monotonicity over its own chord 
                                  bound's |w| ≤ 1 premise covers; the lane refuses here \
                                  rather than padding";
 
+/// **The most knot spans a `General` trim image may hold for this lane
+/// to measure its face** (D9; calibrated, not derived). Each span is one
+/// cell of every round, at up to 11 700 units of work
+/// ([`w_trimmed`]), and a round's cost counts them
+/// ([`OuterRule::round_cost_of`]); but a face's first round runs
+/// whatever it costs ([`RoundWindow`]), so no budget bounds it. At this
+/// many spans one round of the dearest chart is under a fifth of what
+/// one of the kernel's questions may spend
+/// ([`KERNEL_QUESTION_WORK`](super::run::KERNEL_QUESTION_WORK)); a
+/// carried arc's image on a lofted wall holds 2518 control points at
+/// ε = 1e-12, and each first round of its face took 25 s.
+const TRIM_IMAGE_SPANS: usize = 1024;
+
+/// What the lane says of a trim image past [`TRIM_IMAGE_SPANS`].
+const TRIM_IMAGE_TOO_FINE: &str = "a General trim image of more knot spans than the trimmed lane \
+                                   measures a face under (1024): each span is a cell of every \
+                                   round, and a face's first round runs whatever it costs";
+
+/// Whether `image` holds more knot spans than the lane measures a face
+/// under ([`TRIM_IMAGE_SPANS`]).
+fn too_fine(image: &TrimPiece) -> bool {
+    image.knots.interior_knots().count() >= TRIM_IMAGE_SPANS
+}
+
 /// The typed refusal a caller's chord list that does not CLOSE earns.
 ///
 /// Green's theorem is a statement about a closed curve; an open walk
@@ -529,32 +553,6 @@ const TRIM_NOT_MONOTONE: &str = "a trim piece's monotonicity over its own chord 
 /// vertices are brackets: consecutive chords must meet inside their
 /// own brackets, and the in-bracket disagreement is PADDED rather
 /// than assumed away.
-/// **The most knot spans a `General` trim image may hold for this lane
-/// to measure its face** (D9; calibrated, not derived). Each span is one
-/// cell of every round, at up to 11 700 units of work
-/// ([`w_trimmed`]), and a face's first round runs whatever it costs
-/// ([`RoundWindow`]): at this many spans one round of the dearest chart
-/// is under a fifth of what one of the kernel's questions may spend
-/// ([`KERNEL_QUESTION_WORK`](super::run::KERNEL_QUESTION_WORK)). The
-/// round's stated cost does not count an image's own spans
-/// (`work/sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots.md`),
-/// so past this the lane would spend work its meter does not read: a
-/// carried arc's image on a lofted wall holds 2518 control points at
-/// ε = 1e-12, and each first round of its face took 25 s where the
-/// meter read eight cells.
-const TRIM_IMAGE_SPANS: usize = 1024;
-
-/// What the lane says of a trim image past [`TRIM_IMAGE_SPANS`].
-const TRIM_IMAGE_TOO_FINE: &str = "a General trim image of more knot spans than the trimmed lane \
-                                   measures a face under (1024): each span is a cell of every \
-                                   round, and the round's cost does not count them";
-
-/// Whether `image` holds more knot spans than the lane measures a face
-/// under ([`TRIM_IMAGE_SPANS`]).
-fn too_fine(image: &TrimPiece) -> bool {
-    image.knots.interior_knots().count() >= TRIM_IMAGE_SPANS
-}
-
 const TRIM_OPEN_WALK: &str = "the trim loop's chord walk does not close — some chord's end \
                               lies outside the bracket of the next chord's start, and \
                               Green's theorem has no winding number for an open curve; a \

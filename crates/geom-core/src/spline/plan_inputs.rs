@@ -134,11 +134,36 @@ pub fn refine_plan<T: SpanLocate>(
     weights: &Weights<T>,
     add: &[f64],
 ) -> Result<Vec<CurvePlan>, KnotAlgebraError> {
+    let mut plans = Vec::with_capacity(add.len());
+    refine_each(knots, weights, add, |plan| plans.push(plan))?;
+    Ok(plans)
+}
+
+/// [`algebra::refine_each`] over held knots and weights: [`refine_plan`]'s
+/// plans handed to `each` one at a time, so a caller that applies and
+/// drops each holds one plan at once.
+///
+/// # Errors
+///
+/// As [`refine_plan`], every value of `add` certified before any plan
+/// is handed over.
+pub fn refine_each<T: SpanLocate>(
+    knots: &Knots<T>,
+    weights: &Weights<T>,
+    add: &[f64],
+    mut each: impl FnMut(CurvePlan),
+) -> Result<(), KnotAlgebraError> {
     for &u in add {
         certify_parameter(knots, u, outside_domain)?;
     }
     let (kv, w, reference) = inputs(knots, weights)?;
-    Ok(marked(algebra::refine_plan(&kv, &w, add)?, reference))
+    algebra::refine_each(&kv, &w, add, |plan| {
+        each(if reference {
+            plan
+        } else {
+            plan.without_reference()
+        });
+    })
 }
 
 /// [`algebra::remove_knot_plan`] over held knots and weights: `u` names
