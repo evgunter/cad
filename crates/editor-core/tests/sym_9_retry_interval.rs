@@ -462,10 +462,13 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // 1398 -> 1436 with an Intersection carrier's limb 2 read through
     // the within-band reader (`[ev]` PR 7898): its closed forms decide
     // the pad's rims before limb 2 does, and those decisions are added.
+    // 1436 -> 1517 with the normal form in lowest terms (the mitre
+    // item, `sym/lowterms`): 81 more theorems, and none through the
+    // ladder (`retried` 0: the leaf no longer needs one).
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
-        d.symbolic, 1436,
-        "the shipped ladder's leaf proves 1436 theorems: {d:?}"
+        d.symbolic, 1517,
+        "the shipped ladder's leaf proves 1517 theorems: {d:?}"
     );
     let retried = d.retried > 0;
     assert_eq!(

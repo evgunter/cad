@@ -293,6 +293,7 @@ roots (feet gap, chords) through both walks.
   cost, or a budget per row (the box needs 448 on 8 rows; `die`'s
   rows are what costs), or 256 with the box unproven. A census of this
   branch at 256 is run 48659991197 (`sym/lowterms-census256`).
+  Answered below: the cost was the implementation, not the form.
 - **No geom-core row stops proving**: the whole suite is green on this
   branch (hosted run 48658920066, 1359 tests). The re-baselined rows
   read the same with a rule's dial off because the normal form now
@@ -301,6 +302,76 @@ roots (feet gap, chords) through both walks.
   conjunction), `sym_rule_e_rows` (rule E's rows, its ring loss closed,
   the monic sign convention), `sym_9_retry_rows` (the rule-E retry
   fixture closes at the first attempt).
+
+## 2026-12-10 — the door's cost brought back into its class
+
+The census at 256 (run 48659991197) was slower than at 512 (`die`
+1265 s), so the budget was not the lever; the orchestrator's call was
+to profile and fix on this branch, target the corpus door within ~2×
+main at the box's budget. Profile: a probe-only test
+(`coincidence_door::lowprof_door`, branch `sym/lowterms-prof`, never
+merged) timing each op class inclusively around the door on `die` and
+`crossing_slots`, hosted, test profile.
+
+| `die`'s door | whole | `reduce_roots` | `Poly::add` (in it) | `Poly::mul` calls | gcd | gcd calls (one / split / declined) |
+|---|---|---|---|---|---|---|
+| as built (run 48667460679) | 805 s | 633 s | 402 s, 3.96 M calls | 8.0 M | 124 s | 11,233 |
+| + fixes 1–2 (run 48672524893) | 279 s | 6.4 s | 0.3 s | 0.22 M | 204 s | 10,851 (8,179 / 20 / 842) |
+| + fixes 3–5 (run 48679792804) | 86 s | 5.9 s | — | 0.22 M | 7.2 s | 5,856 misses of 9,027 asks (9,017 / 0 / 10) |
+
+(The probe's own timers inflate the whole; the census below is the
+clean number.)
+
+- **Where the 30 → 1265 s went**: (a) the root relation summed its
+  result by re-merging a growing polynomial once per term and rebuilt
+  `X.num^k·X.den^(h−k)` once per term — quadratic in the numerator;
+  (b) the settle step's gcd of an ~800-term numerator against a key in
+  ~4 indeterminates ran Brown's dense recursion over every
+  indeterminate of both, 12 ms for a coprime pair and 164 ms for one it
+  declined, and 55% of the asks repeated a pair already asked. Rows
+  that freeze and rows that prove pay alike: the cost was per op, not
+  in failing rows.
+- **The fixes** (all exact; none changes a form):
+  1. `reduce_roots` sums into one ordered map and builds each power's
+     factor once (`form.rs`).
+  2. A product of two forms with no root key below either line
+     cancels across (Henrici: a key of one operand can share a factor
+     only with the other's numerator), so two small settles replace
+     one of the whole product (`Form::mul_crossed`).
+  3. The settle step's gcd is remembered per (numerator digest, key
+     digest, work bound), thread-local, emptied at 16,384 entries
+     (`settle_gcd`).
+  4. **Coprime proved on a projection** (`gcd::projected_coprime`): the
+     numerator's indeterminates the key lacks are set to fixed points
+     of Z/p and Brown runs in the key's indeterminates alone; a
+     constant image proves the pair coprime over Q (the argument is in
+     the function's docs: the gcd lies in the key's indeterminates,
+     is p-integral with leading coefficient one by Gauss, and divides
+     the projection). Checked on the door: run 48685879875 recomputed
+     the full gcd, unbounded, at every pair the projection called
+     coprime — 0 disagreements over the 10,191 asks on `die` and
+     `crossing_slots`. A unit row pins a shared factor past the key's
+     indeterminates (`a_factor_shared_past_the_keys_variables…`).
+  5. Brown's grouping by leading exponents uses a map, not a linear
+     scan.
+- **Census at 512 after the fixes** (run 48679737746 against main's
+  48656169895, both hosted, test profile; every document over 0.5 s
+  on either side):
+
+| document | main | before (512) | after (512) | rows proved main → after |
+|---|---|---|---|---|
+| `die` | 30.1 s | 831.9 s | 70.3 s | 30 → 50 |
+| `die_composed_tour` | 16.9 s | 80.1 s | 29.0 s | 0 → 0 |
+| `corner_table` | 2.6 s | 8.3 s | 4.7 s | 0 → 0 |
+| `crossing_slots` | 1.7 s | 53.7 s | 3.8 s | 0 → 0 |
+| `die_tool` | 1.0 s | 4.3 s | 2.8 s | 0 → 0 |
+| `die_composed` | 2.5 s | — | 2.5 s | 0 → 0 |
+| `axis_projection` | 2.5 s | — | 2.4 s | 2 → 2 |
+| every other document | | | within noise | unchanged |
+| **corpus total** | **61.4 s** | **~990 s** | **120.3 s** | no row lost |
+
+  Every proof kind's count is at least main's on every document.
+  The total is 1.96× main, inside the target.
 
 ## The design (weighed 2026-12-10, three designers, two rounds)
 

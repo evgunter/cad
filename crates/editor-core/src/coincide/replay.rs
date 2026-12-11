@@ -69,7 +69,9 @@ use crate::program::ProfileProgram;
 /// exercise. Measured per row through both walks at the CI test profile
 /// (opt-level 1): 0.58–1.07 s at 512 against 0.35–0.45 s for a row that
 /// freezes at 256; a filleted disc's supports and joints prove here in
-/// 13 ms each.
+/// 13 ms each. Over the corpus the door at 512 takes 120 s at that
+/// profile against 61 s for the door at 256 before lowest terms (the
+/// item's census).
 const BUDGET: SymBudget = SymBudget {
     max_terms: 512,
     max_degree: crate::drive::DEFAULT_SYM_MAX_DEGREE,
