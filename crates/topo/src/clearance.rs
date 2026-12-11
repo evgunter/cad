@@ -5885,14 +5885,19 @@ fn halves<T: Real>(
         .any(|&(u, v)| below_floor(root, u, v, i64::from(floor)))
     {
         // RV PROBE: what the floor refused.
-        let sh = |(l, h): (f64, f64), (rl, rh): (f64, f64)| if rh > rl { (h - l) / (rh - rl) } else { 1.0 };
+        let sh = |(l, h): (f64, f64), (rl, rh): (f64, f64)| {
+            if rh > rl { (h - l) / (rh - rl) } else { 1.0 }
+        };
         let area = sh(cell.u, root.u) * sh(cell.v, root.v);
         let fl = 0.5f64.powi(i32::try_from(floor).unwrap_or(i32::MAX));
         let frac = (at - lo) / (hi - lo);
         let premature = area * 0.5 >= fl * core::f64::consts::FRAC_1_SQRT_2;
         eprintln!(
             "RVFLOOR floor={floor} axis={axis:?} log2area={:.3} su={:.3e} sv={:.3e} frac={frac:.6e} premature={premature} face={:?}",
-            area.log2(), sh(cell.u, root.u), sh(cell.v, root.v), root.face
+            area.log2(),
+            sh(cell.u, root.u),
+            sh(cell.v, root.v),
+            root.face
         );
         return Err(Uncut::Floor);
     }
@@ -5976,7 +5981,11 @@ mod rv_floor_probe {
             ("non-dyadic", (0.1, 0.7), (1.0 / 3.0, 1000.0 / 7.0)),
             ("a turn", (0.0, tau), (-1.3, 2.9)),
             ("far off", (1e6 + 0.1, 1e6 + 0.1 + 1e-3), (0.0, 1.0)),
-            ("far off both", (1e9 + 0.1, 1e9 + 0.3), (-1e9 - 0.7, -1e9 + 0.2)),
+            (
+                "far off both",
+                (1e9 + 0.1, 1e9 + 0.3),
+                (-1e9 - 0.7, -1e9 + 0.2),
+            ),
             ("thin", (0.0, 1.0), (0.3, 0.3 + 1e-9)),
             ("tiny", (0.0, 1e-200), (0.0, 3e-200)),
             ("huge", (-1e150, 1e150), (-3e150, 1e150)),
@@ -6040,7 +6049,10 @@ mod rv_floor_probe {
                 }
             });
         }
-        assert!(bad.is_empty(), "chains not ending at exactly the floor: {bad:#?}");
+        assert!(
+            bad.is_empty(),
+            "chains not ending at exactly the floor: {bad:#?}"
+        );
     }
 
     /// A cut off the midpoint: the sliver it leaves is read against the
@@ -6052,7 +6064,9 @@ mod rv_floor_probe {
             for at in [1e-3, 1e-9, 1e-12, 5e-13, 1e-13, 1e-14] {
                 let got = halves(root, w, Axis::U, at, 40).map(|_| ());
                 let probed = below_floor(w, root.u, root.v, 39);
-                println!("RVSLIVER root cut at {at:e}: {got:?}, probed at the floor rule: {probed}");
+                println!(
+                    "RVSLIVER root cut at {at:e}: {got:?}, probed at the floor rule: {probed}"
+                );
             }
             // A cell halved 20 times on v, a corner a millionth of its
             // width from its side.
@@ -6062,7 +6076,10 @@ mod rv_floor_probe {
                 let mid = halves(cell, w, Axis::U, 0.5, 40).map(|_| ());
                 println!("RVSLIVER 2^-20 cell cut at {at:e}: {got:?}; at its midpoint: {mid:?}");
             }
-            assert_eq!(halves(root, w, Axis::U, 1e-13, 40).map(|_| ()), Err(Uncut::Floor));
+            assert_eq!(
+                halves(root, w, Axis::U, 1e-13, 40).map(|_| ()),
+                Err(Uncut::Floor)
+            );
             assert!(!below_floor(w, root.u, root.v, 39));
             // The grid is read before the floor.
             let ulp = Cell::on(w, (0.5, 0.5 + f64::EPSILON), (0.0, 1.0));
