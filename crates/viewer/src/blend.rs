@@ -126,7 +126,7 @@ vocabulary! {
 /// figure rounded down, so the node's size row reads a round number in
 /// the unit the person works in and sits well inside the body's
 /// smallest feature. Where no edge is to hand (the body still
-/// evaluating), a millimetre. How large a blend the body takes is
+/// evaluating), a millimetre, at its nearest figure. How large a blend the body takes is
 /// bounded by the faces beside the edges, which no cheap measure is
 /// sure of; a size it cannot take is the node's refusal, on its badge.
 ///
@@ -135,11 +135,14 @@ vocabulary! {
 /// A size whose figure is not finite in `unit`.
 pub fn default_size(unit: LengthUnit, shortest: Option<f64>) -> Result<Formula, DimensionError> {
     const MILLIMETRE: f64 = 0.001;
-    let size = shortest
+    use crate::props::{Rounding, one_figure_length};
+    match shortest
         .map(|edge| 0.25 * edge)
         .filter(|size| size.is_finite() && *size > 0.0)
-        .unwrap_or(MILLIMETRE);
-    crate::props::one_figure_length(size, unit, crate::props::Rounding::Down)
+    {
+        Some(size) => one_figure_length(size, unit, Rounding::Down),
+        None => one_figure_length(MILLIMETRE, unit, Rounding::Nearest),
+    }
 }
 
 /// A typed tool event the chrome renders — every state change, or
