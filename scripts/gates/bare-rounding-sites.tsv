@@ -20,7 +20,7 @@ crates/geom-brep/src/carrier_net.rs	test	1	oracle
 crates/geom-brep/src/carrier_resolution.rs	prod	1	far-centre
 crates/geom-brep/src/carrier_resolution.rs	test	2	oracle
 crates/geom-brep/src/chart_singularity.rs	prod	1	re-pose
-crates/geom-brep/src/curve_face/circle_roots.rs	prod	3	re-pose,door
+crates/geom-brep/src/curve_face/circle_roots.rs	prod	3	re-pose
 crates/geom-brep/src/curve_face/circle_roots.rs	test	4	oracle
 crates/geom-brep/src/curve_face/circle_torus.rs	prod	3	re-pose
 crates/geom-brep/src/curve_face/conic_quadric.rs	prod	5	re-pose
@@ -33,7 +33,7 @@ crates/geom-brep/src/curve_face/ellipse_torus.rs	prod	1	re-pose
 crates/geom-brep/src/curve_face/ellipse_torus.rs	test	1	oracle
 crates/geom-brep/src/curve_face/line_quadric.rs	prod	5	re-pose
 crates/geom-brep/src/curve_face/line_quadric.rs	test	3	oracle
-crates/geom-brep/src/curve_face/pose.rs	prod	6	re-pose,door
+crates/geom-brep/src/curve_face/pose.rs	prod	6	re-pose
 crates/geom-brep/src/curve_face/pose.rs	test	3	oracle
 crates/geom-brep/src/curve_face/window_rows.rs	test	2	oracle
 crates/geom-brep/src/curve_pair/one_curve_rows.rs	test	2	oracle
@@ -43,7 +43,7 @@ crates/geom-brep/src/extent.rs	prod	1	re-pose
 crates/geom-brep/src/extent.rs	test	1	oracle
 crates/geom-brep/src/half_angle.rs	prod	1	re-pose
 crates/geom-brep/src/half_angle.rs	test	8	oracle
-crates/geom-brep/src/implicit.rs	prod	65	re-pose,far-centre
+crates/geom-brep/src/implicit.rs	prod	56	re-pose,far-centre
 crates/geom-brep/src/implicit.rs	test	12	oracle
 crates/geom-brep/src/intersect.rs	prod	8	re-pose
 crates/geom-brep/src/intersect.rs	test	1	oracle
@@ -55,7 +55,7 @@ crates/geom-brep/src/pair_section/ruling.rs	prod	19	re-pose
 crates/geom-brep/src/pair_section/spline_implicit.rs	prod	1	re-pose
 crates/geom-brep/src/pair_section/torus.rs	prod	2	re-pose
 crates/geom-brep/src/pair_section/torus_arms.rs	prod	2	re-pose
-crates/geom-brep/src/pcurve_cache.rs	prod	14	re-pose,door
+crates/geom-brep/src/pcurve_cache.rs	prod	14	re-pose
 crates/geom-brep/src/pcurve_cache.rs	test	5	oracle
 crates/geom-brep/src/pcurve_cache/circle_lane_rows.rs	test	8	oracle
 crates/geom-brep/src/pcurve_cache/cone_line_rows.rs	test	3	oracle
@@ -70,7 +70,7 @@ crates/geom-brep/src/pcurve_cache/line_incidence_rows.rs	test	1	oracle
 crates/geom-brep/src/pcurve_cache/radial_reader_rows.rs	test	3	oracle
 crates/geom-brep/src/pcurve_cache/projected.rs	prod	1	re-pose
 crates/geom-brep/src/pcurve_cache/radial_pair_rows.rs	test	1	oracle
-crates/geom-brep/src/pcurve_cache/spline_incidence.rs	prod	9	re-pose,door
+crates/geom-brep/src/pcurve_cache/spline_incidence.rs	prod	9	re-pose
 crates/geom-brep/src/pcurve_cache/spline_incidence/rows.rs	test	11	oracle
 crates/geom-brep/src/piece.rs	test	3	oracle
 crates/geom-brep/src/props/curved.rs	prod	4	re-pose
@@ -120,9 +120,9 @@ crates/geom/src/cover/tests/gauge_rows.rs	test	7	oracle
 crates/geom/src/cover/tests/held_arc_rows.rs	test	5	oracle
 crates/geom/src/cover/tests/held_arc_sweep.rs	test	5	oracle
 crates/geom/src/curves.rs	test	3	oracle
-crates/geom/src/curves/conic.rs	prod	15	far-centre
+crates/geom/src/curves/conic.rs	prod	12	far-centre
 crates/geom/src/curves/conic.rs	test	9	oracle
-crates/geom/src/curves/conic/door_rows.rs	test	5	oracle
+crates/geom/src/curves/conic/door_rows.rs	test	4	oracle
 crates/geom/src/curves/fit.rs	test	1	oracle
 crates/geom/src/frame.rs	test	1	oracle
 crates/geom/src/pole_form.rs	test	2	oracle
@@ -239,7 +239,7 @@ crates/topo/src/separating.rs	test	1	oracle
 crates/topo/src/separation.rs	prod	1	re-pose
 crates/topo/src/solid_contain.rs	prod	5	re-pose
 crates/topo/src/spline_region_rows.rs	test	45	oracle
-crates/topo/src/spline_trim.rs	prod	36	re-pose,door
+crates/topo/src/spline_trim.rs	prod	36	re-pose
 crates/topo/src/spline_trim.rs	test	2	oracle
 crates/topo/src/test_support_samples.rs	test	1	oracle
 crates/topo/src/transform.rs	test	1	oracle

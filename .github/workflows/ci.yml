@@ -317,7 +317,7 @@ jobs:
           "$HOME/actionlint-bin/actionlint" -shellcheck=shellcheck
           find .github -name '*.sh' -exec shellcheck {} +
       # A pin that only falls is compared with the merge base's
-      # (`gate_base_file`), and this checkout is one commit deep, so the
+      # (`gate_base_file`, `gate_base_tree`), and this checkout is one commit deep, so the
       # base is fetched here. An unscoped run has no base and says so.
       - name: gates (scripts/gates)
         env:
