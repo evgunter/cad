@@ -2068,9 +2068,12 @@ impl Walk {
         // what is queued for the next level.
         let committed = r.discharged + r.violated + r.refused + self.left + self.next.len();
         let bound = match cut(self.budgets.max_cell_depth) {
-            Err(Uncut::Floor) => CellBudget::Depth {
-                max_cell_depth: self.budgets.max_cell_depth,
-            },
+            Err(Uncut::Floor) => {
+                eprintln!("RVFLOOR-AT pair_depth={}", task.pair.depth);
+                CellBudget::Depth {
+                    max_cell_depth: self.budgets.max_cell_depth,
+                }
+            }
             _ if committed + N > self.budgets.max_cell_pairs => CellBudget::Pairs {
                 max_cell_pairs: self.budgets.max_cell_pairs,
             },
@@ -5881,6 +5884,16 @@ fn halves<T: Real>(
         .iter()
         .any(|&(u, v)| below_floor(root, u, v, i64::from(floor)))
     {
+        // RV PROBE: what the floor refused.
+        let sh = |(l, h): (f64, f64), (rl, rh): (f64, f64)| if rh > rl { (h - l) / (rh - rl) } else { 1.0 };
+        let area = sh(cell.u, root.u) * sh(cell.v, root.v);
+        let fl = 0.5f64.powi(i32::try_from(floor).unwrap_or(i32::MAX));
+        let frac = (at - lo) / (hi - lo);
+        let premature = area * 0.5 >= fl * core::f64::consts::FRAC_1_SQRT_2;
+        eprintln!(
+            "RVFLOOR floor={floor} axis={axis:?} log2area={:.3} su={:.3e} sv={:.3e} frac={frac:.6e} premature={premature} face={:?}",
+            area.log2(), sh(cell.u, root.u), sh(cell.v, root.v), root.face
+        );
         return Err(Uncut::Floor);
     }
     Ok(ranges.map(|(u, v)| Cell::on(root, u, v)))
@@ -5908,6 +5921,159 @@ fn below_floor<T: Real>(root: &Window<'_, T>, u: (f64, f64), v: (f64, f64), halv
     // infinite), which no area is under (or every area is).
     let floor = 0.5f64.powi(i32::try_from(halvings).unwrap_or(i32::MAX));
     share(u, root.u) * share(v, root.v) < floor * core::f64::consts::FRAC_1_SQRT_2
+}
+
+/// RV PROBE: the floor's bound on a chain of halvings, on windows of
+/// several kinds, and a cut off the midpoint.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod rv_floor_probe {
+    use super::{Cell, Uncut, Which, Window, below_floor, halves, window_of};
+    use crate::injective::Axis;
+    use geom_core::{Interval, Tol};
+
+    fn with_window(u: (f64, f64), v: (f64, f64), f: impl FnOnce(&Window<'_, Interval>)) {
+        let body = crate::test_support_fixtures::brick::<Interval>(
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            Tol::witness(),
+        );
+        let face = body.faces().map(|(k, _)| k).next().unwrap();
+        let mut w = window_of(&body, face, Which::First, None).unwrap();
+        w.u = u;
+        w.v = v;
+        f(&w);
+    }
+
+    /// How many halvings a chain takes before it is refused, and by what.
+    fn chain(
+        w: &Window<'_, Interval>,
+        floor: u32,
+        mut pick: impl FnMut(usize) -> (bool, bool),
+    ) -> (usize, Uncut, bool) {
+        let mut cell = Cell::on(w, w.u, w.v);
+        for n in 0..100_000 {
+            let (axis_v, hi_child) = pick(n);
+            let axis = if axis_v { Axis::V } else { Axis::U };
+            let (lo, hi) = cell.along(axis);
+            match halves(cell, w, axis, geom::mid_param(lo, hi), floor) {
+                Ok([p, q]) => cell = if hi_child { q } else { p },
+                Err(why) => {
+                    let probed = below_floor(w, cell.u, cell.v, i64::from(floor) - 1);
+                    return (n, why, probed);
+                }
+            }
+        }
+        panic!("a chain of 100000 halvings: unbounded");
+    }
+
+    fn windows() -> Vec<(&'static str, (f64, f64), (f64, f64))> {
+        let tau = core::f64::consts::TAU;
+        vec![
+            ("dyadic", (0.0, 1.0), (0.0, 1.0)),
+            ("dyadic offset", (-4.0, 12.0), (0.25, 0.5)),
+            ("non-dyadic", (0.1, 0.7), (1.0 / 3.0, 1000.0 / 7.0)),
+            ("a turn", (0.0, tau), (-1.3, 2.9)),
+            ("far off", (1e6 + 0.1, 1e6 + 0.1 + 1e-3), (0.0, 1.0)),
+            ("far off both", (1e9 + 0.1, 1e9 + 0.3), (-1e9 - 0.7, -1e9 + 0.2)),
+            ("thin", (0.0, 1.0), (0.3, 0.3 + 1e-9)),
+            ("tiny", (0.0, 1e-200), (0.0, 3e-200)),
+            ("huge", (-1e150, 1e150), (-3e150, 1e150)),
+            ("zero span u", (0.5, 0.5), (0.0, 1.0)),
+            ("zero span both", (0.5, 0.5), (0.25, 0.25)),
+        ]
+    }
+
+    #[test]
+    fn rv_probe_the_floor_bounds_every_chain() {
+        let mut bad = Vec::new();
+        for (name, u, v) in windows() {
+            with_window(u, v, |w| {
+                for floor in [0u32, 1, 2, 6, 39, 40, 41] {
+                    let mut seen: std::collections::BTreeMap<(usize, String, bool), usize> =
+                        std::collections::BTreeMap::new();
+                    let mut state = 0x9E37_79B9_7F4A_7C15u64;
+                    let mut rnd = move || {
+                        state = state
+                            .wrapping_mul(6_364_136_223_846_793_005)
+                            .wrapping_add(1_442_695_040_888_963_407);
+                        (state >> 33) as u32
+                    };
+                    let fixed: [(bool, bool); 8] = [
+                        (false, false),
+                        (false, true),
+                        (true, false),
+                        (true, true),
+                        (false, false),
+                        (true, true),
+                        (false, true),
+                        (true, false),
+                    ];
+                    for k in 0..4 {
+                        let r = chain(w, floor, |_| fixed[k]);
+                        *seen.entry((r.0, format!("{:?}", r.1), r.2)).or_default() += 1;
+                    }
+                    for k in 0..4 {
+                        let r = chain(w, floor, |n| {
+                            let (a, c) = fixed[k];
+                            ((n % 2 == 0) == a, c)
+                        });
+                        *seen.entry((r.0, format!("{:?}", r.1), r.2)).or_default() += 1;
+                    }
+                    for _ in 0..3000 {
+                        let r = chain(w, floor, |_| {
+                            let x = rnd();
+                            (x & 1 == 1, x & 2 == 2)
+                        });
+                        *seen.entry((r.0, format!("{:?}", r.1), r.2)).or_default() += 1;
+                    }
+                    println!("RVCHAIN {name} floor={floor}: {seen:?}");
+                    for ((n, why, probed), count) in &seen {
+                        let exact = *n == floor as usize && why == "Floor" && *probed;
+                        if !exact {
+                            bad.push(format!(
+                                "{name} floor={floor}: {count} chains took {n} halvings, ended {why}, probed {probed}"
+                            ));
+                        }
+                    }
+                }
+            });
+        }
+        assert!(bad.is_empty(), "chains not ending at exactly the floor: {bad:#?}");
+    }
+
+    /// A cut off the midpoint: the sliver it leaves is read against the
+    /// floor, on a cell that has never been halved.
+    #[test]
+    fn rv_probe_a_cut_off_the_midpoint_meets_the_floor_on_a_whole_window() {
+        with_window((0.0, 1.0), (0.0, 1.0), |w| {
+            let root = Cell::on(w, w.u, w.v);
+            for at in [1e-3, 1e-9, 1e-12, 5e-13, 1e-13, 1e-14] {
+                let got = halves(root, w, Axis::U, at, 40).map(|_| ());
+                let probed = below_floor(w, root.u, root.v, 39);
+                println!("RVSLIVER root cut at {at:e}: {got:?}, probed at the floor rule: {probed}");
+            }
+            // A cell halved 20 times on v, a corner a millionth of its
+            // width from its side.
+            let cell = Cell::on(w, (0.0, 1.0), (0.0, 0.5f64.powi(20)));
+            for at in [1e-3, 1e-6, 1e-7] {
+                let got = halves(cell, w, Axis::U, at, 40).map(|_| ());
+                let mid = halves(cell, w, Axis::U, 0.5, 40).map(|_| ());
+                println!("RVSLIVER 2^-20 cell cut at {at:e}: {got:?}; at its midpoint: {mid:?}");
+            }
+            assert_eq!(halves(root, w, Axis::U, 1e-13, 40).map(|_| ()), Err(Uncut::Floor));
+            assert!(!below_floor(w, root.u, root.v, 39));
+            // The grid is read before the floor.
+            let ulp = Cell::on(w, (0.5, 0.5 + f64::EPSILON), (0.0, 1.0));
+            let (lo, hi) = ulp.along(Axis::U);
+            assert_eq!(
+                halves(ulp, w, Axis::U, geom::mid_param(lo, hi), 40).map(|_| ()),
+                Err(Uncut::Grid)
+            );
+            assert!(below_floor(w, ulp.u, ulp.v, 40));
+        });
+    }
 }
 
 // ------------------------------------------------------ the lane door
