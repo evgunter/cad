@@ -196,6 +196,19 @@
 //! within that tolerance, over `ψ`'s lean across the partner, of the
 //! vertex: the stored vertex's own tolerance, not a new one.
 //!
+//! A plane through a shared line concedes the band on a second shared
+//! line it holds only to the band ([`Banded`]): a line edge whose
+//! direction's enclosure may be, and is not shown to be, the one the
+//! plane is built along. No membership is read there. `ψ` over a side
+//! on it, or a corner point on it, is read by its value, a distance, and
+//! decided zero at the band, as the carrier arm reads every zero side
+//! ([`sign_on`]): so beside that side the sign proved is the
+//! departure's. The concession is relative to the carrier arm's: there
+//! one face is the separator, and a point within `zero` of it goes
+//! unread; here the second edge may lie up to `zero` off the plane on
+//! either face's side, so the two faces may meet unread within up to
+//! `2·zero` over the sum of the sines they leave the plane at.
+//!
 //! The second-order arm concedes the first-order terms of its Taylor
 //! reading ([`curving`], [`tied_parted`] with [`tied_curve`], [`lens_parts`]): the zero lies on the
 //! separator, or the two tied curves meet, only to the band, and the two
@@ -507,8 +520,10 @@ pub(crate) struct Rim {
     /// circles' frames one up to the signs of their axes, two ellipses
     /// one the other's exact restatement) name one exact conic, which
     /// their lifts, enclosures of it a rounding wide, cannot show as one
-    /// value ([`one_conic`]). `None` on a body held as enclosures, for
-    /// a carrier that is no conic, and for null scaffolding.
+    /// value ([`one_conic`]); two line edges whose stored directions are
+    /// one or opposed as values ([`stated_parallel`]) are parallel. `None`
+    /// on a body held as enclosures, for a carrier that is no line or
+    /// conic, and for null scaffolding.
     pub(crate) stated: Option<Curve3<f64>>,
     /// The vertices at the curve's start and end.
     pub(crate) ends: [VertexKey; 2],
@@ -1625,7 +1640,7 @@ fn parts(
 fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
     let axis = match &p.zero {
         Zero::Side(s, _) => {
-            if !side_on(psi, p, *s, band) {
+            if !side_on(psi, p, *s, band, false) {
                 return None;
             }
             s.axis()
@@ -2106,7 +2121,7 @@ fn tied_side(
     tie: &Tie,
     band: Band,
 ) -> Option<TiedSide> {
-    let on = |side: Side| side_on(psi, p, side, band);
+    let on = |side: Side| side_on(psi, p, side, band, false);
     let (side, place, arms) = match p.zero {
         Zero::Point(s, t, w) if w == v => {
             let (side, other) = match (on(s), on(t)) {
@@ -2245,12 +2260,17 @@ fn lean(f: Vec3<Interval>, tie: &Tie) -> Interval {
 }
 
 /// **Whether side `s` of `p`'s rectangle lies on `ψ` at the band**: `ψ`
-/// over the side ([`on_side`]) decided `Zero` ([`is_zero`]). The one
-/// reading of a zero side's membership, for [`sign_on`] and the
-/// second-order arm alike.
-fn side_on(psi: &Psi, p: &Presented<'_>, s: Side, band: Band) -> bool {
+/// over the side ([`on_side`]) decided `Zero` ([`is_zero`]); with
+/// `distance`, over its gradient's norm first, as on a cell a plane holds
+/// only to the band ([`Banded`]), whose `n` is not unit. The one reading
+/// of a zero side's membership, for [`sign_on`] and the second-order arm
+/// alike.
+fn side_on(psi: &Psi, p: &Presented<'_>, s: Side, band: Band, distance: bool) -> bool {
     let (x, y) = p.side_box(s, p.span(s));
-    on_side(psi, p, x, y).is_some_and(|v| is_zero(v, band))
+    on_side(psi, p, x, y).is_some_and(|v| {
+        let v = if distance { v / psi.gradient_norm() } else { v };
+        is_zero(v, band)
+    })
 }
 
 fn is_zero(x: Interval, band: Band) -> bool {
@@ -3640,25 +3660,27 @@ fn present<'a: 'h, 'h>(
     }
 }
 
-/// **The corners of a plane face's part of a cell**, the whole part: the
-/// images of the corners of the rectangles presenting it with nothing
-/// held out for a shared cell ([`present_plane`] with no near edge or
-/// vertex), each cut to the face's side of a curve it is read across
-/// ([`face_side_of`]). A cell whose one boundary feature is a curved edge
-/// is read by that curve alone with the curve as its zero
+/// **A plane face's part of a cell, piece by piece** ([`PlanePart`]):
+/// the rectangles presenting it with nothing held out for a shared cell
+/// ([`present_plane`] with no near edge or vertex), each cut to the
+/// face's side of a curve it is read across ([`face_side_of`]) and
+/// clipped to the cell ([`clip_to_cell`]), each piece read as the
+/// quadrilaterals that hold it. A cell whose one boundary feature is a
+/// curved edge is read by that curve alone with the curve as its zero
 /// ([`present_curved`]), the reading that names the face's side of it;
 /// what the zero is shared with is not read. It depends on the one cell
-/// alone, so it may be read against
-/// any other, sharing something with it or not. Each rectangle's image
-/// holds the face's points in its piece, and a plane's chart is affine,
-/// so that image is the parallelogram its four corners span: every
-/// point of the face in the cell that the presentation keeps lies in the
-/// convex hull of the corners, and those it drops are its ε concessions
-/// (the module docs). Empty where the face has no point in the cell. `None` off a plane, where the cell's ball is
-/// clear of the face's boundary (the part is then the cell or nothing,
-/// which the cell's own reading holds), and where no presentation reads
-/// the cell.
-pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<Vec<Point3<Interval>>> {
+/// alone, so it may be read against any other, sharing something with
+/// it or not. Each rectangle's image holds the face's points in its
+/// piece, and a plane's chart is affine, so every point of the face in
+/// the cell that the presentation keeps lies in the convex hull of each
+/// of its piece's quadrilaterals' corners, and those it drops are its ε
+/// concessions (the module docs). Empty where the face has no point in
+/// the cell, a clip that drops every piece included: each clip keeps
+/// every point of its piece in the cell ([`clip_to_cell`]). `None` off a
+/// plane, where the cell's ball is clear of the face's boundary (the
+/// part is then the cell or nothing, which the cell's own reading
+/// holds), and where no presentation reads the cell.
+pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<PlanePart> {
     let bounded = !piece.local.edges.is_empty() || !piece.local.vertices.is_empty();
     if !bounded || !matches!(piece.surface, Surface::Plane { .. }) {
         return None;
@@ -3676,13 +3698,9 @@ pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<Vec<Po
     Some(
         read.pieces()
             .into_iter()
-            .flat_map(|p| {
+            .filter_map(|p| {
                 face_side_of(p, (piece.u, piece.v))
-                    .into_iter()
-                    .flat_map(|(x, y)| {
-                        [(x.0, y.0), (x.1, y.0), (x.0, y.1), (x.1, y.1)]
-                            .map(|(a, b)| p.image((a, a), (b, b)))
-                    })
+                    .and_then(|r| clip_to_cell(p, r, (piece.u, piece.v)))
             })
             .collect(),
     )
@@ -3697,7 +3715,7 @@ pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<Vec<Po
 /// (step 3 of [`present_curved`]'s argument). So the part lies in the
 /// columns times the cell's rows on the face's side of that reach.
 /// `None` where those rows are empty: the cell lies wholly across the
-/// curve.
+/// curve. A reach that does not certify, or is unbounded, cuts nothing.
 fn face_side_of(
     p: &Presented<'_>,
     cell: ((f64, f64), (f64, f64)),
@@ -3710,7 +3728,9 @@ fn face_side_of(
         return whole;
     }
     let axis = side.axis();
-    let Some(g) = sliced(c.form.chart(), axis, c.t).filter(|g| Real::is_bounded(*g)) else {
+    let Some(g) =
+        sliced(c.form.chart(), axis, c.t).filter(|g| g.is_certified() && Real::is_bounded(*g))
+    else {
         return whole;
     };
     let (lo, hi) = axis.of(cell);
@@ -3723,6 +3743,80 @@ fn face_side_of(
         Axis::U => (rows, p.y),
         Axis::V => (p.x, rows),
     })
+}
+
+/// **A plane face's part of a cell, piece by piece**: each piece's
+/// points of the face lie in the convex hull of every one of its
+/// quadrilaterals' corners, so a reading over the piece may take the
+/// meet of its readings over them. A piece is never read as no
+/// quadrilateral; the part has no piece where the face has no point in
+/// the cell.
+pub(crate) type PlanePart = Vec<Vec<[Point3<Interval>; 4]>>;
+
+/// **A presented rectangle `(x, y)` clipped to `cell`, as quadrilaterals
+/// that each hold the face's part of the cell in it** ([`PlanePart`]):
+/// every point of that part lies in the cell too. On the chart it is
+/// the rectangle met with the cell. Through an affine frame
+/// `o + x·a + y·b` it is read twice, and the part lies in both:
+/// - in the frame itself, the rectangle met with the frame's
+///   enclosure of the cell (each of the cell's coordinates once in
+///   it), so never wider than the rectangle;
+/// - in the orthonormal frame of `a`'s unit `ê` and its quarter turn
+///   `n̂`, where a point's coordinates, `s` along `ê` and `t` along `n̂`,
+///   lie in the clipped rectangle's range (`x·|a| + y·(b·ê)` and
+///   `y·(b·n̂)`, each coordinate once) and the cell's (`(c − o)·ê`,
+///   `(c − o)·n̂`). That frame is orthonormal at any angle between `a`
+///   and `b`, so it clips a sliver corner's pieces, whose `b` runs
+///   nearly along `a` and whose own frame's solve divides by their
+///   sine and clips nothing.
+///
+/// A range that is not certified and bounded clips nothing: where the
+/// frame's determinant or `|a|` holds zero the rectangle stands.
+/// `None` where a clip is empty: the rectangle holds no point of the
+/// cell.
+fn clip_to_cell(
+    p: &Presented<'_>,
+    (x, y): ((f64, f64), (f64, f64)),
+    cell: ((f64, f64), (f64, f64)),
+) -> Option<Vec<[Point3<Interval>; 4]>> {
+    let box_of = |x: (f64, f64), y: (f64, f64)| [(x.0, y.0), (x.1, y.0), (x.0, y.1), (x.1, y.1)];
+    let read = |f: Interval| (f.is_certified() && Real::is_bounded(f)).then(|| (f.lo(), f.hi()));
+    let meet =
+        |own: (f64, f64), c: Interval| read(c).map_or(own, |c| (own.0.max(c.0), own.1.min(c.1)));
+    let empty = |r: (f64, f64)| r.0 > r.1;
+    let quad = |x: (f64, f64), y: (f64, f64)| box_of(x, y).map(|(a, b)| p.image((a, a), (b, b)));
+    let (cu, cv) = (iv(cell.0), iv(cell.1));
+    let Map::Affine { o, a, b } = p.map else {
+        let (x, y) = (meet(x, cu), meet(y, cv));
+        return (!empty(x) && !empty(y)).then(|| vec![quad(x, y)]);
+    };
+    let d = [cu - o[0], cv - o[1]];
+    let det = a[0] * b[1] - a[1] * b[0];
+    let (x, y) = (
+        meet(x, (d[0] * b[1] - d[1] * b[0]) / det),
+        meet(y, (a[0] * d[1] - a[1] * d[0]) / det),
+    );
+    if empty(x) || empty(y) {
+        return None;
+    }
+    let mut quads = vec![quad(x, y)];
+    let dot = |w: [Interval; 2], u: [Interval; 2]| w[0] * u[0] + w[1] * u[1];
+    let l = (a[0].powi(2) + a[1].powi(2)).sqrt();
+    let e = [a[0] / l, a[1] / l];
+    let n = [-e[1], e[0]];
+    let (xi, yi) = (iv(x), iv(y));
+    if let (Some(s), Some(t)) = (read(xi * l + yi * dot(b, e)), read(yi * dot(b, n))) {
+        let (s, t) = (meet(s, dot(d, e)), meet(t, dot(d, n)));
+        if empty(s) || empty(t) {
+            return None;
+        }
+        quads.push(box_of(s, t).map(|(s, t)| {
+            let (s, t) = (iv((s, s)), iv((t, t)));
+            p.surface
+                .eval(o[0] + s * e[0] + t * n[0], o[1] + s * e[1] + t * n[1])
+        }));
+    }
+    Some(quads)
 }
 
 /// **Whether a presentation has a side read by its chart curve's
@@ -15841,10 +15935,12 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
 
 /// **The cells a separator the engine builds vanishes on**, by its
 /// construction from them ([`planes_through`], [`graphs_of`]): edges by
-/// key, vertices, and whether it holds each listed edge's whole line or
+/// key, vertices, whether it holds each listed edge's whole line or
 /// circle (a plane through it does, and a sphere through a circle; the
-/// graph separator vanishes on its edge over its piece alone), and the edge its graph runs on along past its own
-/// edge's end, where it does ([`graph_run`]).
+/// graph separator vanishes on its edge over its piece alone), the edge
+/// its graph runs on along past its own edge's end, where it does
+/// ([`graph_run`]), and apart from all of these the cells it holds only
+/// to the band ([`Banded`]).
 #[derive(Clone, Debug, Default)]
 struct On {
     edges: Vec<EdgeKey>,
@@ -15853,6 +15949,23 @@ struct On {
     /// Where the graph separator's graph runs on along another edge past
     /// its own edge's end ([`graphs_of`]).
     run: Option<RunEnd>,
+    /// The cells it vanishes on only to the band ([`Banded`]).
+    banded: Banded,
+}
+
+/// **Shared cells a plane holds to the band and not by construction**
+/// ([`planes_through`]): a line edge whose direction's enclosure meets
+/// that of the line the plane is built through ([`line_alike`]), and its
+/// ends, where the members need not be parallel. Membership proves
+/// nothing on them, so [`sign_on`] reads `ψ` over a side
+/// ([`Zero::Side`]) or a corner point ([`Zero::Point`]) on them by its
+/// value, a distance ([`side_on`]), as the carrier arm does; a side that
+/// may run past its edges ([`Zero::Past`], [`Zero::Corner`]) is not read
+/// on them.
+#[derive(Clone, Debug, Default)]
+struct Banded {
+    edges: Vec<EdgeKey>,
+    vertices: Vec<VertexKey>,
 }
 
 /// **Where a graph separator's graph leaves its own edge for the next**
@@ -15875,6 +15988,19 @@ impl On {
             && a.edges.iter().all(|e| self.edges.contains(e))
             && a.vertex.is_none_or(|v| self.vertices.contains(&v))
             && (!whole || (self.whole && a.whole))
+    }
+
+    /// Whether every cell `a` lies on is listed, at least one of them
+    /// only to the band ([`Banded`]): `ψ` along it is then read by its
+    /// value, over the side's own extent, so no `whole` is asked.
+    fn banded(&self, a: &Along) -> bool {
+        let b = &self.banded;
+        let edge = |e: &EdgeKey| self.edges.contains(e) || b.edges.contains(e);
+        let vertex = |v: &VertexKey| self.vertices.contains(v) || b.vertices.contains(v);
+        (a.edges.iter().any(|e| b.edges.contains(e))
+            || a.vertex.is_some_and(|v| b.vertices.contains(&v)))
+            && a.edges.iter().all(edge)
+            && a.vertex.is_none_or(|v| vertex(&v))
     }
 }
 
@@ -15947,6 +16073,13 @@ impl On {
 ///   past the shared cell; two sides at a corner; a curve) is zero under
 ///   a plane only where the plane holds its edges' whole line or circle
 ///   and that is the side's own chart line;
+/// - **a side or corner point on a cell a plane holds only to the band**
+///   ([`Banded`]), a side on its edges ([`Zero::Side`]) or a corner
+///   point ([`Zero::Point`]), is zero where `ψ`'s value over it, a
+///   distance, is decided zero at the band ([`side_on`]), as in the
+///   carrier arm. A side that may run past its edges is not read there:
+///   [`past_read`]'s argument holds a side past a cell the separator
+///   vanishes on, not one it is only near;
 /// - **under the graph separator** every side and curve is read by one
 ///   rule, [`Along::under_graph`]: a whole one where its parameters lie
 ///   in the graph's piece, one whose chart line is not its edge's own
@@ -15984,7 +16117,7 @@ fn sign_on(
     against: Option<&Presented<'_>>,
     band: Band,
 ) -> Option<Departs> {
-    let read = |s: Side| side_on(psi, p, s, band);
+    let read = |s: Side| side_on(psi, p, s, band, false);
     let piece = match *psi {
         Psi::Graph { piece, .. } => Some(piece),
         _ => None,
@@ -15993,11 +16126,12 @@ fn sign_on(
         on.map_or_else(
             || read(s),
             |on| {
-                on.holds(a, whole)
+                (on.holds(a, whole)
                     && match piece {
                         Some(p) => a.under_graph(p, on.run.as_ref()),
                         None => a.on_edges || (on.whole && a.whole),
-                    }
+                    })
+                    || (!whole && on.banded(a) && side_on(psi, p, s, band, true))
             },
         )
     };
@@ -16074,7 +16208,13 @@ fn sign_on(
         }
         Zero::Point(s, t, v) => {
             let zero = match on {
-                Some(on) => on.holds(&Along::at(*v), false),
+                Some(on) => {
+                    on.holds(&Along::at(*v), false)
+                        || on.banded(&Along::at(*v))
+                            && psi
+                                .value(p.corner(*s, *t))
+                                .is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
+                }
                 None => psi
                     .value(p.corner(*s, *t))
                     .is_some_and(|x| is_zero(x, band)),
@@ -17387,6 +17527,7 @@ fn plane_side(
         vertices: e.ends.to_vec(),
         whole: true,
         run: None,
+        banded: Banded::default(),
     };
     if c.run.is_some() || c.along.edges != [e.key] || !on.holds(&c.along, true) {
         return None;
@@ -17841,8 +17982,8 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// - where every shared edge is a planar conic, each one's own plane in
 ///   turn: `n` its stored axis, `q` its stored centre. It lists that
 ///   conic, every other whose stored plane is the same value
-///   ([`one_plane`]), and their ends; a plane already listed is not
-///   built twice;
+///   ([`one_plane`]), and their ends; a plane already listed
+///   is not built twice;
 /// - through one line edge: `n` a chosen direction bisecting the faces'
 ///   headings about the line, less its part along the line's stored
 ///   direction, `q` a point of the line. It lists the edge and its ends;
@@ -17850,10 +17991,14 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 ///   their stored directions' cross product, `q` a point of the first.
 ///   It lists both and their ends;
 /// - through two parallel line edges, their stored directions one line
-///   as one value ([`one_line`]), as a half tube's two seams are: `n`
-///   that direction's cross product with the run from a point of the
-///   first to a point of the second, `q` the first's point. It lists
-///   both and their ends;
+///   as one value ([`one_line`]), as a half tube's two seams are in its
+///   stored pose, or as a point-scalar body states them
+///   ([`stated_parallel`]): `n` the first's direction's cross product
+///   with the run from a point of the first to a point of the second,
+///   `q` the first's point. It lists both and their ends. Where the two
+///   directions' enclosures only may hold one line ([`line_alike`]), as
+///   a half tube's seams turned at `Interval` do, the same plane lists the
+///   first and its ends and holds the second to the band ([`Banded`]);
 /// - at a shared vertex alone, through the vertex, listing the vertex:
 ///   where both parts are presented as corners there, `n` the plane
 ///   leaning furthest from both wedges ([`wedges_apart`]); against any
@@ -17881,7 +18026,8 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// Every value is computed at the lane scalar from the stored carrier,
 /// so each member of a family has its own `n` and `q` in these
 /// enclosures, normal to its own edge and on it: the plane vanishes on
-/// the listed cells for every member. The headings, the bisector and the
+/// the listed cells for every member. On a banded cell it vanishes in no
+/// member that is shown, and [`sign_on`] reads its value there. The headings, the bisector and the
 /// wedges only choose a direction; any direction is exact. A shared
 /// vertex off the lines a plane was built through is not listed. Where
 /// these are tried among the other separators is [`departure`]'s list.
@@ -17910,6 +18056,7 @@ fn planes_through(
         vertices: rims.iter().flat_map(|r| r.ends).collect(),
         whole: true,
         run: None,
+        banded: Banded::default(),
     };
     let conic = |r: &Rim| match r.arc.as_ref()? {
         (conic @ (Curve3::Circle(_) | Curve3::Ellipse(_)), _) => {
@@ -17942,19 +18089,17 @@ fn planes_through(
     if !rims.is_empty()
         && let Some(frames) = rims.iter().map(|r| conic(r)).collect::<Option<Vec<_>>>()
     {
+        let one = |i: usize, j: usize| one_plane(frames[i], frames[j]);
         let mut held: Vec<(Psi, On)> = frames
             .iter()
             .enumerate()
-            .filter(|&(i, &f)| !frames[..i].iter().any(|&g| one_plane(g, f)))
+            .filter(|&(i, _)| !(0..i).any(|j| one(j, i)))
             .map(|(i, &(q, n))| {
-                let held: Vec<&Rim> = rims
-                    .iter()
-                    .zip(&frames)
-                    .enumerate()
-                    .filter(|&(j, (_, &g))| j == i || one_plane((q, n), g))
-                    .map(|(_, (r, _))| *r)
-                    .collect();
-                (Psi::Linear { n, q }, through(&held))
+                let on = |j: usize| j == i || one(i, j);
+                let pick = |f: &dyn Fn(usize) -> bool| -> Vec<&Rim> {
+                    (0..rims.len()).filter(|&j| f(j)).map(|j| rims[j]).collect()
+                };
+                (Psi::Linear { n, q }, through(&pick(&on)))
             })
             .collect();
         // A circle a side through the shared vertex names, or the one
@@ -18042,6 +18187,7 @@ fn planes_through(
                     vertices: vec![v],
                     whole: true,
                     run: None,
+                    banded: Banded::default(),
                 };
                 Some((Psi::Linear { n: lift(n), q }, on))
             }
@@ -18057,17 +18203,63 @@ fn planes_through(
                     through(&[*r, *s]),
                 ))
             }
-            ([(q, d), (p, e)], [r, s]) if one_line(*d, *e) => Some((
-                Psi::Linear {
-                    n: d.cross(*p - *q),
-                    q: *q,
-                },
-                through(&[*r, *s]),
-            )),
+            ([(q, d), (p, e)], [r, s])
+                if one_line(*d, *e) || stated_parallel(r, s) || line_alike(*d, *e) =>
+            {
+                let on = if one_line(*d, *e) || stated_parallel(r, s) {
+                    through(&[*r, *s])
+                } else {
+                    banded_on(through(&[*r]), &[*s])
+                };
+                Some((
+                    Psi::Linear {
+                        n: d.cross(*p - *q),
+                        q: *q,
+                    },
+                    on,
+                ))
+            }
             _ => None,
         }
     };
     plane().into_iter().collect()
+}
+
+/// `on` holding `banded` to the band too ([`Banded`]): their edges, and
+/// their ends that `on` does not list.
+fn banded_on(mut on: On, banded: &[&Rim]) -> On {
+    on.banded.edges = banded.iter().map(|r| r.key).collect();
+    on.banded.vertices = banded
+        .iter()
+        .flat_map(|r| r.ends)
+        .filter(|v| !on.vertices.contains(v))
+        .collect();
+    on
+}
+
+/// **Whether two line edges' stored directions are one line, as the
+/// body stores them**: a point-scalar body's two stated directions one
+/// or the other's negation, as numbers. Each is lifted as the enclosure
+/// of the unit vector nearest it ([`geom_core::UnitVec3::map_scalar`]),
+/// so the two lifts enclose one line's direction, or its negation, the
+/// one value each holds.
+fn stated_parallel(r: &Rim, s: &Rim) -> bool {
+    match (r.stated.as_ref(), s.stated.as_ref()) {
+        (Some(Curve3::Line(a)), Some(Curve3::Line(b))) => {
+            a.dir.is_exactly(b.dir) || a.dir.is_exactly(-b.dir)
+        }
+        _ => false,
+    }
+}
+
+/// **Whether two directions' enclosures may hold one line**: each
+/// component of one meets the other's, or every one meets its negation.
+/// It chooses which plane to offer and decides nothing: a plane offered
+/// on it holds the second edge only to the band ([`Banded`]), read by
+/// value.
+fn line_alike(a: Vec3<Interval>, b: Vec3<Interval>) -> bool {
+    let point = |v: Vec3<Interval>| Point3::new(v.x, v.y, v.z);
+    overlap(point(a), point(b)) || overlap(point(a), point(-b))
 }
 
 /// **Where on a circle's axis to centre a sphere through the circle
@@ -18449,6 +18641,7 @@ fn graph_pieces<'a>(
         vertices,
         whole: false,
         run: end,
+        banded: Banded::default(),
     };
     Some(
         over_each(square, unit(vmid(carrier.deriv(middle))), over)
@@ -26553,6 +26746,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
             whole,
             run: None,
+            banded: Banded::default(),
         };
         let sign = |on: Option<&On>, against: Option<&Presented<'_>>| {
             signed(&psi, on, &p, against, arm(1.0), band())
@@ -27077,6 +27271,7 @@ mod presentation_rows {
                 ball: chart_ball(&s, u, v),
             };
             plane_part_corners(&piece, band())
+                .map(|part| part.into_iter().flatten().flatten().collect::<Vec<_>>())
         };
         // The rim's row over a column, `rows_on_v` saying which axis is
         // the row, `sign` which half of the circle.
@@ -27132,6 +27327,144 @@ mod presentation_rows {
         assert!(
             outside.is_empty(),
             "a cell wholly outside the rim holds no part: {outside:?}"
+        );
+    }
+
+    /// The upper bound of a [`PlanePart`]'s support along the chart
+    /// direction `n`, as a support reads it: each piece's the least of
+    /// its quadrilaterals', the part's the greatest of its pieces'.
+    fn part_support(part: &PlanePart, n: (f64, f64)) -> f64 {
+        let at = |p: &Point3<Interval>| {
+            n.0 * if n.0 > 0.0 { p.x.hi() } else { p.x.lo() }
+                + n.1 * if n.1 > 0.0 { p.y.hi() } else { p.y.lo() }
+        };
+        part.iter()
+            .map(|quads| {
+                quads
+                    .iter()
+                    .map(|q| q.iter().map(at).fold(f64::MIN, f64::max))
+                    .fold(f64::MAX, f64::min)
+            })
+            .fold(f64::MIN, f64::max)
+    }
+
+    /// **A plane face's part of a cell at a two-line corner stays at the
+    /// cell** ([`plane_part_corners`], [`clip_to_cell`]). The [`floor`]'s
+    /// sector from `+x` round to `θ` (acute, obtuse, reflex, and a sliver
+    /// of `0.05°` the cell holds across), in a cell `10⁻²` wide across one
+    /// rim, `0.3` out from the vertex, both rims in its reach and the
+    /// vertex not: the pieces run out to the vertex, and the part's
+    /// support along each axis is clipped back to within a few cell
+    /// widths of the cell. It still holds every sampled point of the face
+    /// in the cell, read along 24 directions of the chart. And in a cell
+    /// about the vertex of the `60°` sector, which the pieces already fit,
+    /// the part reads no point at negative `x` or `y`: a piece's box in
+    /// its edge's orthonormal frame is wider than the piece there, and the
+    /// two are met. Red if the pieces are not clipped, or are clipped in
+    /// their own frame alone, whose solve at the sliver is too wide to
+    /// clip: the part reaches the vertex; or if the orthonormal box alone
+    /// is read: the part at the vertex dips below `y = 0`.
+    #[test]
+    fn a_plane_cells_part_at_a_two_line_corner_is_clipped_to_the_cell() {
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: Vec::new(),
+        };
+        let tau = std::f64::consts::TAU;
+        let axes = [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)];
+        for (theta, at) in [(60.0, 0.0), (120.0, 120.0), (240.0, 0.0), (0.05, 0.025)] {
+            let s = sector_at_vertex_1(PZ, PX, heading(theta), (1, 2));
+            let [cx, cy, _] = heading(at).map(|c| 0.3 * c);
+            let h = 5e-3;
+            let (u, v) = ((cx - h, cx + h), (cy - h, cy + h));
+            let got = plane_part_corners(&cell_of(&s, &local, u, v), band())
+                .unwrap_or_else(|| panic!("θ = {theta}: the cell is read"));
+            assert!(
+                !got.is_empty(),
+                "θ = {theta}: the face has points in the cell"
+            );
+            let reach = 10.0 * h;
+            for n in axes {
+                let cell = (n.0 * if n.0 > 0.0 { u.1 } else { u.0 })
+                    + (n.1 * if n.1 > 0.0 { v.1 } else { v.0 });
+                let got = part_support(&got, n);
+                assert!(
+                    got <= cell + reach,
+                    "θ = {theta}: the part's support along {n:?}, {got}, lies within {reach} \
+                     of the cell {u:?} × {v:?}"
+                );
+            }
+            for i in 0..=10 {
+                for j in 0..=10 {
+                    let (x, y) = (
+                        u.0 + (u.1 - u.0) * f64::from(i) / 10.0,
+                        v.0 + (v.1 - v.0) * f64::from(j) / 10.0,
+                    );
+                    let ang = y.atan2(x).rem_euclid(tau).to_degrees();
+                    if !(1e-6 < ang && ang < theta - 1e-6) {
+                        continue;
+                    }
+                    for k in 0..24 {
+                        let a = tau * f64::from(k) / 24.0;
+                        let n = (a.cos(), a.sin());
+                        assert!(
+                            n.0 * x + n.1 * y <= part_support(&got, n) + 1e-12,
+                            "θ = {theta}: the face's point ({x}, {y}) lies in the part \
+                             along {n:?}"
+                        );
+                    }
+                }
+            }
+        }
+        let s = sector_at_vertex_1(PZ, PX, heading(60.0), (1, 2));
+        let about = both_rims_and_vertex_1();
+        let got = plane_part_corners(&cell_of(&s, &about, (-5e-3, 5e-3), (-5e-3, 5e-3)), band())
+            .expect("the cell about the vertex is read");
+        for n in [(-1.0, 0.0), (0.0, -1.0)] {
+            let got = part_support(&got, n);
+            assert!(
+                got <= 1e-12,
+                "about the vertex the part's support along {n:?} is the sector's, 0: {got}"
+            );
+        }
+    }
+
+    /// **A clip drops a piece the cell misses, and every piece of a cell
+    /// off the face** ([`plane_part_corners`], [`clip_to_cell`]). The
+    /// [`floor`]'s `60°` sector, both rims in the cell's reach and the
+    /// vertex not: `present_plane` reads two pieces, the cones either side
+    /// of the ray at `30°`, in each cell. A cell at `15°`, `0.3` out and
+    /// clear of both rims and the ray, lies in the first cone only, and its
+    /// part is that one piece. A cell just below the `+x` rim holds no
+    /// point of the face, and its part is empty. Red if a clip that misses
+    /// keeps the piece, or if a clip drops one the cell holds points of.
+    #[test]
+    fn a_clip_drops_the_pieces_its_cell_misses() {
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: Vec::new(),
+        };
+        let s = sector_at_vertex_1(PZ, PX, heading(60.0), (1, 2));
+        let h = 5e-3;
+        let read = |(cx, cy): (f64, f64)| {
+            let piece = cell_of(&s, &local, (cx - h, cx + h), (cy - h, cy + h));
+            let pieces = present_plane(&piece, &[], &[], band())
+                .map(|p| p.pieces().len())
+                .unwrap_or_else(|e| panic!("the cell about ({cx}, {cy}) is read: {e:?}"));
+            let part = plane_part_corners(&piece, band())
+                .unwrap_or_else(|| panic!("the cell about ({cx}, {cy}) has a part"));
+            (pieces, part.len())
+        };
+        let [x, y, _] = heading(15.0).map(|c| 0.3 * c);
+        assert_eq!(
+            read((x, y)),
+            (2, 1),
+            "the cell at 15° is in the first cone alone"
+        );
+        assert_eq!(
+            read((0.3, -0.01)),
+            (2, 0),
+            "the cell below the +x rim holds no point of the face"
         );
     }
 
@@ -30849,6 +31182,7 @@ mod presentation_rows {
             vertices: Vec::new(),
             whole: false,
             run: None,
+            banded: Banded::default(),
         };
         assert_eq!(
             signed(&graph, Some(&on), &p, Some(&exact), arm(1.0), band()),
@@ -37099,6 +37433,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
             whole: true,
             run: None,
+            banded: Banded::default(),
         };
         let n = wedges_apart(&quadrant, &wedge).expect("the wedges part");
         let psi = Psi::Linear { n: lift(n), q: p0 };
@@ -38532,6 +38867,7 @@ mod presentation_rows {
             vertices: Vec::new(),
             whole,
             run: None,
+            banded: Banded::default(),
         };
         assert!(
             signed(
@@ -38641,6 +38977,7 @@ mod presentation_rows {
             vertices: Vec::new(),
             whole,
             run: None,
+            banded: Banded::default(),
         };
         let on = through(vec![edge(1)], true);
         let graph = Psi::Graph {
@@ -38854,6 +39191,135 @@ mod presentation_rows {
         let w = Interval::from_bounds(-1e-9, 1e-9);
         let wide = Vec3::new(w, iv0(0.0), iv0(-1.0));
         assert!(!one_plane((o, wide), (o, wide)), "one bracket twice");
+    }
+
+    /// **Two line edges are parallel where a point-scalar body states
+    /// their directions one or opposed, and may hold one line where their
+    /// lifts meet** ([`stated_parallel`], [`line_alike`]): two seams of a
+    /// rod turned about `(1, 2, 3)`, stated with one direction, and with
+    /// it turned over, are parallel; a direction an ulp off is not. Their
+    /// lifts meet, as do a direction's and its negation's, and two
+    /// directions a quarter turn apart do not. Red if the stated
+    /// directions are compared within a tolerance, or the lifts' meeting
+    /// is read off one bracket alone.
+    #[test]
+    fn two_line_edges_are_parallel_as_stated_and_alike_as_lifted() {
+        let d = UnitVec3::stated(Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt()))
+            .expect("unit within its rounding");
+        let off = UnitVec3::stated(Vec3::new(d.get().x.next_up(), d.get().y, d.get().z))
+            .expect("unit within its rounding");
+        let rim = |dir: UnitVec3<f64>, k: u64| {
+            let line = Curve3::Line(geom::Line {
+                origin: Point3::new(k as f64 * 1e-6, 0.0, 0.0),
+                dir,
+            });
+            Rim {
+                key: edge(k),
+                arc: Some((
+                    line.clone().map_scalar(geom_core::lift::Embed),
+                    (iv0(0.0), iv0(1.0)),
+                )),
+                stated: Some(line),
+                ends: [vertex(2 * k), vertex(2 * k + 1)],
+                uses: Vec::new(),
+            }
+        };
+        let (a, b, c, e) = (rim(d, 1), rim(d, 2), rim(-d, 3), rim(off, 4));
+        assert!(stated_parallel(&a, &b), "one stated direction");
+        assert!(stated_parallel(&a, &c), "and its negation");
+        assert!(!stated_parallel(&a, &e), "a direction an ulp off");
+        let lifted = |r: &Rim| match r.arc.as_ref() {
+            Some((Curve3::Line(l), _)) => l.dir.get(),
+            _ => unreachable!("a line"),
+        };
+        assert!(line_alike(lifted(&a), lifted(&b)), "one direction's lifts");
+        assert!(line_alike(lifted(&a), lifted(&c)), "and its negation's");
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let y = Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0));
+        assert!(!line_alike(x, y), "a quarter turn apart");
+    }
+
+    /// **A side or corner on a cell a plane holds only to the band is
+    /// signed only where `ψ`'s value over it, a distance, is within the
+    /// band** ([`Banded`], [`sign_on`]'s `Zero::Side` and `Zero::Point`
+    /// arms): a cell of [`floor`] with its `y = 0` side on a banded edge,
+    /// and one with its `(0, 0)` corner at a banded vertex, under planes
+    /// whose `n` is twice unit, `δ` off that side or corner. At `δ` a
+    /// third and three quarters of the band each is signed departing; at
+    /// ten bands neither is. Red if a banded cell is read zero with no
+    /// value read (ten bands), or by `ψ`'s value not over its gradient's
+    /// norm (three quarters: `ψ` itself reads `2δ`, past the band).
+    #[test]
+    fn a_banded_side_or_corner_is_signed_only_within_the_band() {
+        let zero = band().zero();
+        let s = floor();
+        let presented = |zero: Zero| Presented {
+            surface: &s,
+            map: Map::Chart,
+            x: (0.0, 0.1),
+            y: (0.0, 0.1),
+            zero,
+            corner: false,
+            cache: Cache::default(),
+        };
+        let side = presented(Zero::Side(
+            Side::YLo,
+            Along {
+                edges: vec![edge(2)],
+                vertex: None,
+                whole: false,
+                params: None,
+                on_edges: true,
+                stops: Vec::new(),
+                open: false,
+            },
+        ));
+        let corner = presented(Zero::Point(Side::XLo, Side::YLo, vertex(3)));
+        let on = On {
+            edges: vec![edge(1)],
+            vertices: vec![vertex(1), vertex(2)],
+            whole: true,
+            run: None,
+            banded: Banded {
+                edges: vec![edge(2)],
+                vertices: vec![vertex(3)],
+            },
+        };
+        // `ψ = 2·(y + δ)` and `ψ = 2·(x + y) + 2√2·δ`: each `δ` off the
+        // side or the corner, and positive over the cell.
+        let side_plane = |d: f64| Psi::Linear {
+            n: Vec3::new(iv0(0.0), iv0(2.0), iv0(0.0)),
+            q: Point3::new(iv0(0.0), iv0(-d), iv0(0.0)),
+        };
+        let corner_plane = |d: f64| Psi::Linear {
+            n: Vec3::new(iv0(2.0), iv0(2.0), iv0(0.0)),
+            q: Point3::new(at(-d * core::f64::consts::SQRT_2), iv0(0.0), iv0(0.0)),
+        };
+        let read = |psi: Psi, p: &Presented<'_>| sign_on(&psi, Some(&on), p, None, band());
+        for (what, d, signed) in [
+            ("a third of the band", zero / 3.0, true),
+            (
+                "three quarters of the band, twice that as ψ",
+                0.75 * zero,
+                true,
+            ),
+            ("ten bands", 10.0 * zero, false),
+        ] {
+            for (arm, got) in [
+                ("side", read(side_plane(d), &side)),
+                ("corner", read(corner_plane(d), &corner)),
+            ] {
+                assert_eq!(
+                    matches!(got, Some(Departs::At(..))),
+                    signed,
+                    "the banded {arm} at {what}: {got:?}"
+                );
+                assert!(
+                    signed || got.is_none(),
+                    "the banded {arm} at {what}: {got:?}"
+                );
+            }
+        }
     }
 
     /// **A point-scalar body's two circles are one where it stores their
@@ -39641,11 +40107,17 @@ mod presentation_rows {
     /// `(1, 0), (1, 1), (0, 1)` with middle weight `w`, in `z = 0` and
     /// `z = 1`. Its `v = 0` iso lies in the plane `z = 0`.
     fn arc_wall(w: Interval) -> Surface<Interval> {
+        sheared_arc_wall(w, 0.0)
+    }
+
+    /// [`arc_wall`] sheared by `z ↦ z + shear·y`: its `v = 0` iso lies in
+    /// the plane `z = shear·y`.
+    fn sheared_arc_wall(w: Interval, shear: f64) -> Surface<Interval> {
         use geom_core::spline::{KnotVector, Knots};
         let knots = |p: usize, k: Vec<f64>| {
             Knots::from(KnotVector::clamped(k, p).unwrap()).lift(Interval::from_f64)
         };
-        let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
+        let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(shear.mul_add(y, z)));
         Surface::Nurbs(std::sync::Arc::new(
             geom::NurbsSurface::new(
                 knots(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
@@ -39687,9 +40159,10 @@ mod presentation_rows {
     }
 
     /// **A spline side reads `ψ` off its own restricted iso net**
-    /// ([`on_side`]). The iso lies in `z = 0`, so that plane reads zero
-    /// on a wide cell, where the centred form reads the patch's first
-    /// order, and [`sign_on`] certifies the cell off that side; a plane the iso crosses between its ends reads mixed; a
+    /// ([`on_side`]). On the wall sheared by `z ↦ z + y` the iso lies in
+    /// `z = y`, so that plane reads zero on a wide cell, where the centred
+    /// form reads the patch's first order through `y` and `z` hulled apart,
+    /// and [`sign_on`] certifies the cell off that side; a plane the iso crosses between its ends reads mixed; a
     /// plane the cell's piece of the iso lies strictly beside reads that
     /// sign though the whole iso crosses it; and every enclosure holds
     /// the iso's own points inside the cell, a plane through the iso's
@@ -39697,15 +40170,20 @@ mod presentation_rows {
     #[test]
     fn a_spline_side_reads_a_plane_off_its_restricted_iso_net() {
         let wall = arc_wall(iv0(std::f64::consts::FRAC_1_SQRT_2));
+        let sheared = sheared_arc_wall(iv0(std::f64::consts::FRAC_1_SQRT_2), 1.0);
         let cell = (0.2, 0.3);
-        let flat = plane_psi((0.0, 0.0, 1.0), (0.0, 0.0, 0.0));
-        let zero = on_iso(&flat, &wall, cell);
+        let flat = plane_psi((0.0, -1.0, 1.0), (0.0, 0.0, 0.0));
+        let zero = on_iso(&flat, &sheared, cell);
         assert!(
             is_zero(zero, band()),
-            "the iso in z = 0 reads zero: {zero:?}"
+            "the iso in z = y reads zero: {zero:?}"
+        );
+        assert!(
+            zero.lo() <= 0.0 && 0.0 <= zero.hi(),
+            "the iso lies in z = y exactly, so its reading holds zero: {zero:?}"
         );
         let p = Presented {
-            surface: &wall,
+            surface: &sheared,
             map: Map::Chart,
             x: cell,
             y: (0.0, 0.5),
@@ -39721,7 +40199,7 @@ mod presentation_rows {
         assert_eq!(
             signed(&flat, None, &p, None, arm(1.0), band()),
             Some(Sign::Positive),
-            "the side zero, the wall departs z = 0 upward across it"
+            "the side zero, the wall departs z = y upward across it"
         );
         let chord = plane_psi((1.0, 1.0, 0.0), (0.6, 0.6, 0.0));
         let crossed = on_iso(&chord, &wall, (0.0, 1.0));
@@ -41766,6 +42244,7 @@ mod presentation_rows {
             edges: vec![line.key],
             vertices: line.ends.to_vec(),
             whole: true,
+            banded: Banded::default(),
         };
         assert_eq!(
             signed(&plane, Some(&on), &p, None, arm(1.0), band()),
@@ -42260,6 +42739,7 @@ mod presentation_rows {
                 vertices: Vec::new(),
                 whole: false,
                 run: None,
+                banded: Banded::default(),
             },
         )
     }
@@ -42345,6 +42825,7 @@ mod presentation_rows {
             vertices: Vec::new(),
             whole: true,
             run: None,
+            banded: Banded::default(),
         };
         assert!(
             signed(
@@ -42720,6 +43201,7 @@ mod presentation_rows {
             vertices: Vec::new(),
             whole: false,
             run: None,
+            banded: Banded::default(),
         };
         assert_eq!(
             signed(&graph((0.25, 0.45)), Some(&on), &q, None, arm(1.0), band()),
@@ -44731,6 +45213,7 @@ mod presentation_rows {
                 vertices: vec![vertex(3), vertex(1)],
                 whole: true,
                 run: None,
+                banded: Banded::default(),
             };
             (Psi::Linear { n, q: line }, on)
         });
@@ -44848,6 +45331,7 @@ mod presentation_rows {
             vertices: Vec::new(),
             whole: true,
             run: None,
+            banded: Banded::default(),
         };
         let fl = floor();
         let exact = Presented {
@@ -45314,6 +45798,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
             whole: true,
             run: None,
+            banded: Banded::default(),
         };
         let plane = Psi::Linear {
             n: Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -45862,6 +46347,7 @@ mod presentation_rows {
             vertices: vec![vertex(4)],
             whole: false,
             run: None,
+            banded: Banded::default(),
         };
         let plane = Psi::Linear {
             n: Vec3::new(iv0(1.0), iv0(0.0), iv0(-1.0)),
@@ -46076,6 +46562,7 @@ mod presentation_rows {
             vertices: vec![vertex(4)],
             whole: false,
             run: None,
+            banded: Banded::default(),
         };
         let v = Point3::new(iv0(0.5), iv0(0.0), iv0(0.5));
         let plane = Psi::Linear {
@@ -49547,6 +50034,7 @@ mod margin_rows {
             edges: edges.iter().map(|&e| key(e)).collect(),
             vertices: vertices.iter().map(|&v| key(v)).collect(),
             whole: true,
+            banded: Banded::default(),
         }
     }
 

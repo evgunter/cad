@@ -549,18 +549,17 @@ pub enum SsiError {
         /// rest built no chain.
         refused: u32,
     },
-    /// Limb 3's lower bound on the crossing angle is not clear of the
-    /// zero band over the tube chain at any rung (its enclosure straddles
-    /// zero, or the bound lies inside the band). Either two branches pass
-    /// within the band of each other, a genuine sliver (F6), or the
-    /// enclosure over some box is wider than the crossing there and the
-    /// chain's halving stopped first; both escalate, typed, never
-    /// retried.
+    /// Limb 3 decided the crossing angle zero over the narrowest rung's
+    /// chain: its transversality enclosure lies wholly inside the zero
+    /// band, both ends decided zero. The two branches pass within the
+    /// band of each other, a sliver (F6) at this tolerance. An enclosure
+    /// that does not clear the band but reaches past it proves nothing,
+    /// and escalates instead ([`SsiError::CertificateEscalated`] on
+    /// [`SsiLimb::Tube`], [`SsiError::tube_enclosure_undecided`]).
     TubeStraddles {
-        /// The verdict on the certified transversality clearance: a
-        /// dimensionless sine-like lower bound levered by the feature
-        /// extent, so a length in metres (zero when the enclosure
-        /// straddles).
+        /// The verdict on the chain's transversality: a dimensionless
+        /// sine-like bound levered by the feature extent, so a length in
+        /// metres — the enclosure's upper end.
         verdict: crate::recourse::Refused,
         /// Boxes in the chain.
         boxes: u32,
@@ -1064,8 +1063,8 @@ impl core::fmt::Display for SsiError {
                 stop,
             } => write!(
                 f,
-                "ssi: over its {boxes}-box chain {} is not clear of the zero band (bound {:e} \
-                 m), so a second branch may lie inside the tube{}",
+                "ssi: over its {boxes}-box chain {} lies inside the zero band (bound {:e} m), \
+                 so a second branch may lie inside the tube{}",
                 crate::certify::TUBE_CROSSING_BOUND,
                 verdict.margin(),
                 certify::HalvedUntil(*stop)
@@ -1340,6 +1339,21 @@ impl core::fmt::Display for SsiError {
 impl std::error::Error for SsiError {}
 
 impl SsiError {
+    /// **Whether limb 3 escalated on a transversality enclosure it could
+    /// not decide** ([`certify::tube_enclosure_undecided`]): the tube's
+    /// failure to read the crossing, as against a decided sliver
+    /// ([`SsiError::TubeStraddles`]) or an in-band clearance.
+    #[must_use]
+    pub fn tube_enclosure_undecided(&self) -> bool {
+        matches!(
+            self,
+            Self::CertificateEscalated {
+                limb: SsiLimb::Tube,
+                cause,
+            } if certify::tube_enclosure_undecided(cause)
+        )
+    }
+
     /// **The tangency this refusal reports**, by the decision that
     /// refused it: the march's transversality, a graze of a side, or a
     /// side held tangent, each toward the C7 regime. The predicate is the
@@ -5952,8 +5966,8 @@ mod budget_tests {
     /// **A sliver pair refuses on few tries.** The two branches of
     /// [`bend_pair`] 1e-4 m apart, straight and then bending by
     /// `−½(u − ½)²`: the wall's slope across them is 1e-4, so no tube
-    /// around either is proved clear of the other and the certificate
-    /// refuses, at ε 1e-6. Each march's step is the curvature's, kept by
+    /// around either is proved clear of the other: the tube's enclosure
+    /// straddles, and the certificate escalates, at ε 1e-6. Each march's step is the curvature's, kept by
     /// its residual and restarted at twice the last kept, so the refusal
     /// comes under a budget of 40 tries a branch, every halving counted
     /// (20 spend it).
@@ -5980,8 +5994,10 @@ mod budget_tests {
             "20 tries a branch spend the budget"
         );
         match run(40) {
-            Err(SsiError::TubeStraddles { .. }) => {}
-            other => panic!("under 40 tries a branch: expected the tube's refusal, got {other:?}"),
+            Err(e) if e.tube_enclosure_undecided() => {}
+            other => {
+                panic!("under 40 tries a branch: expected the tube's escalation, got {other:?}")
+            }
         }
     }
 }

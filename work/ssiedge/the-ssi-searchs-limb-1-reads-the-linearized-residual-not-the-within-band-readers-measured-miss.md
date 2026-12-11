@@ -4,6 +4,8 @@ kind: issue
 title: certify_branch's limb 1 (ssi_on_locus) decides the linearized implicit residual at the schedule, a second instrument beside the within-band reader's measured miss, which C2 names limb 1
 status: open
 opened: 2026-11-30
+priority: P1
+cost: M
 ---
 
 Filed by SPLICE's `the-curve-face-poses-lies-and-c2-limb-2-certify-one-claim-twice` from the second pass of its sweep for "a carrier read within the band of an analytic surface" (2026-11-30). Not measured: no fixture was run against it.

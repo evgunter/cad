@@ -181,27 +181,26 @@ fn a_glued_sector_with_an_in_band_tilt_at_its_arm_lumps_as_glued() {
     }
 }
 
-/// **A fold step given two Zeros whose ends stand in band reads the
-/// third member's vertices off the merged face by value, and refuses
-/// there**: no ladder meets the ends' gap. Three unit blocks in a row
-/// along x: the first's top flat at `z = 1`, the other two's tops one
-/// plane falling seven tenths of ε per unit from `(1, 1)`. The outer two
-/// never meet, so they are never judged; the first two tops glue on a
-/// Zero over both (the fall over their ball is under ε), and the last
-/// two are one plane. The first and last tops stand in band over the
-/// three blocks' ball. The second step joins the third block to the
-/// accumulation whose top is the first two merged on the flat plane,
-/// given the second pair's continuation, and the third block's far top
-/// corners read `2s` off that plane: `VertexOnFace` in band. A fall
-/// whose corners stay inside the zero band builds instead
-/// (`a_fold_step_glues_a_pair_its_door_reads_in_band_today`).
+/// **A fold given two Zeros whose ends stand in band keeps the record
+/// that holds all three tops** (`[operations.operators]`: each glued
+/// class across the members is decided once, over all of them, before
+/// any fold step). Three unit blocks in a row along x: the first's top
+/// flat at `z = 1`, the other two's tops one plane falling seven tenths
+/// of ε per unit from `(1, 1)`. The outer two never meet, so they are
+/// never judged; the first two tops glue on a Zero over both and the
+/// last two are one plane, so the three tops are one class. The flat
+/// record, listed first, does not hold the third top's far corners
+/// (`2s` off it); the falling record holds the first top's corners
+/// (`s` off it), so it is kept and the union builds with one top on it.
+/// Red where the fold keeps the first step's record and reads the third
+/// member against it (the step refused `VertexOnFace` in band there).
 ///
 /// Falling, not rising: a rising top moves the first judgement's merged
 /// result past `vol(A ∪ B) ≤ vol(A) + vol(B)`
 /// (`reachhold/a-settled-declared-coincidence-crosses-a-tight-volume-bound`),
 /// before any step runs.
 #[test]
-fn a_fold_step_given_two_zeros_whose_ends_stand_in_band_refuses_at_a_vertex() {
+fn a_fold_given_two_zeros_whose_ends_stand_in_band_keeps_the_record_that_holds_all_three() {
     let s = -0.7 * band().zero();
     // A block over `x ∈ [x0, x0 + 1]`, `y ∈ [0, 1]`, its top through
     // `(x, top(x))`: the profile in the x–z plane, extruded along y.
@@ -269,21 +268,27 @@ fn a_fold_step_given_two_zeros_whose_ends_stand_in_band_refuses_at_a_vertex() {
         "the neighbours alone are judged: {:?}",
         run.end
     );
-    let crate::NaryEnd::Refused(crate::NaryRefusal::Step { member: 2, error }) = &run.end else {
-        panic!("the second step refuses: {:?}", run.end);
-    };
-    let super::BooleanError::Escalated { decision, diag } = **error else {
-        panic!("a vertex on the merged top, in band: {error:?}");
-    };
-    assert_eq!(
-        format!("{decision:?}"),
-        "Coincidence(VertexOnFace, Spent(Continuation))",
-        "the vertex on the glued top, read by value"
+    assert!(
+        matches!(run.end, crate::NaryEnd::Built),
+        "the class is read once, before the fold: {:?}",
+        run.end
     );
-    assert_eq!(
-        diag.predicate,
-        Some("bool_vertex_face_side"),
-        "the far corners' side of the flat top: {diag:?}"
+    let built = &run.steps.last().expect("the fold built").body.body;
+    let tops: Vec<_> = built
+        .faces()
+        .filter_map(|(k, _)| match face_carrier_desc(built, k) {
+            Some(CarrierDesc::Plane(geom_brep::PlaneDesc { normal, .. })) if normal.z > 0.5 => {
+                Some(normal)
+            }
+            _ => None,
+        })
+        .collect();
+    let [normal] = tops[..] else {
+        panic!("one top across the three blocks: {tops:?}");
+    };
+    assert!(
+        (normal - sloped).norm() < (normal - flat).norm(),
+        "the top wears the falling record, the one that holds all three: {normal:?}"
     );
 }
 
@@ -295,11 +300,11 @@ fn a_fold_step_given_two_zeros_whose_ends_stand_in_band_refuses_at_a_vertex() {
 /// off a face. The first two tops are one plane exactly; the second and
 /// third glue on a Zero over their small ball. The accumulation's merged
 /// top against the third top, read by the face-pair door itself, is in
-/// band: the tilt levered over their long ball. The step builds on the
-/// second judgement's record alone. This pins today's Built while
-/// `work/topo/a-fold-step-glues-a-pair-its-door-reads-in-band`
-/// asks whether `[verdicts.closeness]`'s topology or D10's band governs
-/// the pair.
+/// band: the tilt levered over their long ball. The step builds: the
+/// judgement only proposes the pair, and the step's class reading holds
+/// the third top's cells within `s` of the record they land on
+/// (`[verdicts.closeness]`, read at the cells, not levered over a ball).
+/// Red where the step refuses a class its kept record holds.
 #[test]
 fn a_fold_step_glues_a_pair_its_door_reads_in_band_today() {
     let s = 0.4 * band().zero();
@@ -867,8 +872,8 @@ fn the_act_takes_no_verdict_read_over_fewer_faces_than_its_first_operand_moves()
 /// glue whose pair holds a verdict read over the prism's first wall face
 /// and the brick's face alone, the brick's record kept (so the prism, the
 /// first operand, moves both its wall faces), handed to
-/// `OneRecordTokens::of_result` itself: the lowering panics before it
-/// mints a token. The result stands in for a Boolean's: the prism's own
+/// `GluedClasses::of_result` itself: the lowering panics before it
+/// lowers a class. The result stands in for a Boolean's: the prism's own
 /// faces (an A clone's keys are result keys) and the brick's record
 /// bridged to another of its records. Red where the lowering does not
 /// make the check, or makes it on the decided pair alone.
@@ -910,7 +915,7 @@ fn the_result_lowering_takes_no_verdict_read_over_fewer_faces_than_it_moves() {
         wall.get_face(w2).unwrap().surface == wall_record,
         "the second wall face wears the record the census moves"
     );
-    let _ = super::ops::OneRecordTokens::of_result(
+    let _ = super::ops::GluedClasses::of_result(
         super::BooleanOp::Union,
         &wall,
         (&wall, &brick),

@@ -455,9 +455,16 @@ curve pairs.
 - **`Dual<Interval>` semantics**: *value-part delegation* — `Decide`
   classifies the value only, the derivative never influences a branch
   (tangent-space data does not decide base-space topology). Kink
-  conventions: f64 tangents are branch-consistent with the value
-  channel (abs′(0) = +1, ties keep self); the interval instantiation
-  carries the *Clarke subdifferential enclosure* (straddle hulls).
+  conventions: an f64 tangent is two lanes, the one-sided slopes as
+  the parameter decreases and as it increases, each carried by the
+  same rule, so they are bit-identical until a kink separates them
+  and a sensitivity reports both (left ≠ right is a kink). At an exact
+  value tie `min` takes the lesser tangent in each lane and `max` the
+  greater, whatever the argument order; ±0 ties; an unknown tangent on
+  a tied argument leaves that lane unknown; a jump is non-finite on the
+  side it jumps; `abs` at 0 is `max(x, −x)`'s, (−|left|, |right|).
+  The interval instantiation carries the
+  *Clarke subdifferential enclosure* (straddle hulls).
 - **Genericity boundary**: `Body<T>` = scalar-free topology arenas +
   `T`-valued geometry arenas; topology contains no `T` and never
   branches on it; keys are *body-lineage-scoped* (key identity across
@@ -528,11 +535,19 @@ curve pairs.
   terminal.
 - **Closeness is not identity.** `[verdicts.closeness]` Margined
   comparison is not transitive, so no decision is inferred from two
-  others. Cells are one only by topology (a Zero verdict glued them,
-  and from then on they are one cell) or by structure
+  others. Cells are one only by topology or by structure
   ([coincidence.structural]); both are transitive because neither is
-  a comparison of values. A body is valid when every question its
-  topology poses decides definite, or Zero and recorded.
+  a comparison of values. A verdict glues the cells it read, as they
+  stand: pair verdicts propose which cells may be one and never
+  compose, and an act that makes several cells one keeps one
+  description that holds, within ε, every cell it moves and the
+  description each moved cell wore, read over the region each
+  covers. The bound is the operation's: however many acts one
+  operation runs, each reads the cells and descriptions its operands
+  handed it, through the operation's lineage, never what an earlier
+  act of it left. Once glued, the cell is one, and later questions
+  read it whole. A body is valid when every question its topology
+  poses decides definite, or Zero and recorded.
 - At `T = Interval` an indeterminate predicate aborts the operation:
   predicates return `Result<Sign, Indeterminate>` (the trichotomy is
   the primitive; bool predicates are projections) and construction code
@@ -590,7 +605,10 @@ glue, a vertex fusion, an edge join, a split's ON verdict, a section
 trilean that decides how many curves meet and where. Zero acts and is
 recorded ([coincidence]), in band refuses with the decision's own lever ([tolerance.recourse]),
 at the reading or at the result's finished-body gate, and definite
-keeps apart. At rest, only a definite contradiction of what is stored
+keeps apart. An act on a class of cells whose links each read Zero but
+which no one description holds refuses, in band or definite alike,
+with the class's lever, naming the worst cell: which link to leave
+unglued would be a guess ([intrinsic.no-guess]). At rest, only a definite contradiction of what is stored
 is a defect.
 
 ### Tolerance `[tolerance]`
@@ -1250,10 +1268,8 @@ tiers".
   face partition, up to the position of each closed edge's
   conventional vertex and the place of each wrap edge that reaches a
   chart singularity, and the form is checked at rest on the result
-  alone. Within one n-ary operator, member order is not precedence: the
-  written order decides only which description a glued face keeps and
-  which fold step a refusal names, and an order that refuses where
-  another builds is a kernel defect ([operations.operators]). Merging
+  alone. What member order may decide within one n-ary operator is
+  [operations.operators]'s. Merging
   **never fuses two vertices into one**; the record carry rests on it.
 - **A seam is a property of a face**, not a place on its surface, and a
   wall keeps the cuts its author wrote: the kernel adds none, except
@@ -1689,7 +1705,12 @@ to each part and leaves the bolt–plate meeting a record.
 Within one n-ary operator, member order is not precedence: the
 written order decides only which description a glued face keeps and
 which fold step a refusal names, and an order that refuses where
-another builds is a kernel defect. Between operators, order is the
+another builds is a kernel defect. Each glued class across the
+members is decided once, over all of them, before any fold step: it
+glues where some member's description holds every cell of it within
+ε ([coincidence.door]), the first-listed such description is kept,
+and the class's faces wear it for every reading the fold makes.
+Between operators, order is the
 tree. A written list, feature-tree style, is the façade's sugar for
 the left-nested tree. Where every two of the bodies touch, a pattern
 of fused pairs is writable exactly when it is a cograph: four bodies
@@ -2180,7 +2201,11 @@ a cell's form (a lane choice, [verdicts.consumers]) infers no
 coincidence and records nothing; a door that makes cells one on a
 class it read (the boolean's edge join) records it. A verdict that faces lie on one carrier
 leaves them on one surface record, and the row records why; a verdict
-decided from values moves only the faces it was read over. Two distinct
+decided from values moves a face only onto a description it read that
+face against. Several faces become one only where some record they
+wear holds within ε every operand cell the faces came from and the
+record each wore, read over the region each face covers; the
+kept record is one that holds, and none is fitted to them. Two distinct
 records at rest are two surfaces.
 
 **Booleans.** `[coincidence.booleans]` The booleans are the four
