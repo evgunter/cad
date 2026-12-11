@@ -156,11 +156,11 @@
 //! A FORM `N / D` is manifestly positive when `N` is a manifestly
 //! positive polynomial and `D` is a manifestly non-negative one. `D`
 //! needs only non-negativity because `D ≠ 0` at every point of a box
-//! clause 1 admits — and that is `quotient`'s side condition, argued
-//! there in full over the FOUR sources a denominator has. It is NOT
+//! clause 1 admits — and that is the normal form's side condition,
+//! argued in full over the FOUR sources a denominator has at
+//! [`Form`](form::Form)'s "why the zero test stays a theorem". It is NOT
 //! "a point where `D` vanishes is a point the value channel divided by
-//! zero at": that covers only source (i), and `quotient`'s header names
-//! it as the mistake its own paragraph replaces; (ii)–(iv) are non-zero
+//! zero at": that covers only source (i); (ii)–(iv) are non-zero
 //! for RANGE reasons instead. This rule inherits that argument whole
 //! and adds nothing to it, because it mints no new denominator —
 //! `fold_abs` hands back the argument it was given and `magnitude`
@@ -266,7 +266,7 @@
 //! Against the other rules: A0's exact constant fold is tried FIRST
 //! (a constant argument is folded to its exact rational, which is
 //! more than this rule would say), then this one. Rules A/B per node
-//! and rule E run AFTER `combine` returns, on the form this rule left,
+//! run AFTER `combine` returns, on the form this rule left,
 //! and the argument this rule tests is the kid's form as those rules
 //! already left it — so against THEM the order is structural and not a
 //! choice: an atom this rule keeps from being minted is not one a later

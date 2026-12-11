@@ -2,12 +2,13 @@
 id: the-face-pair-doors-plane-displacement-is-read-over-the-ball-not-the-faces
 kind: issue
 title: The face-pair door reads two planes' displacement over the ball enclosing the faces, so a pair within ε at every point of both faces reads in band, where the class reading at the vertices holds it
-status: review
+status: closed
 opened: 2026-12-10
 priority: P2
 cost: M
 pr: 8935
 branch: topo/merge-face-pair-door
+closed: 2026-12-11
 ---
 
 
@@ -71,3 +72,7 @@ plane ladder's coincidence the gap between the two planes
 ball's bound stays where no boundary reads (an edge with no cover) and
 for every curved kind. The split row above is green at the three eps
 rows.
+
+## Closed 2026-12-11
+
+PR 8935 merged at 2ff36e5fe9 (single Opus FULL review, fix pass done). The merge groups unglued planar pairs only through the face-pair door (`Continuation<T>`), and the door reads two planes over the faces' boundaries through `FacesReach` and one `PlaneGap`, shared with `worst_cell`. The apex split pairs now build; nothing moved One→Undecided. Follow-up: `work/charttail/chart-region-reads-two-planes-over-two-faces-beside-the-face-pair-doors-reader.md` (P3).

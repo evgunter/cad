@@ -534,6 +534,95 @@ fn an_unused_node_offers_the_product_door_only_where_it_draws_a_body() {
     );
 }
 
+/// **A failed node offers no product door**: an extrude the run gives
+/// no value is still unused, and the Checks window still says so, but
+/// it has no body to add: neither its finding nor a stranded product's
+/// recourse offers **Add to the product** on it, and the door itself
+/// refuses it (`Refusal::NoValue`).
+///
+/// Red if the door is offered on, or admits, a node whose evaluation
+/// failed.
+#[test]
+fn a_failed_node_offers_no_product_door() {
+    let tol = Tol::witness();
+    let mut session = blocks(tol, 3.0 * SIDE);
+    let profile = session.perform(SessionOp::AddProfile {
+        loops: vec![
+            pncad::document::LoopProgram::circle(-0.05, 0.0, 0.005).expect("a finite circle"),
+        ],
+    });
+    let profile = profile.made.expect("a profile");
+    let extrude = session.perform(SessionOp::AddExtrude {
+        profile,
+        distance: len(0.0),
+    });
+    assert!(extrude.refusal.is_none(), "{:?}", extrude.refusal);
+    let extrude = extrude.made.expect("an extrude");
+    session.pump();
+    assert!(
+        session.run_standing().lacks(extrude),
+        "the premise: an extrude of no distance has no value"
+    );
+    let findings = offered(&session);
+    let (_, offers) = findings
+        .iter()
+        .find(|(f, _)| {
+            matches!(f.evidence, CheckEvidence::Unused { .. })
+                && f.subject == pncad::document::FindingSubject::Node(extrude)
+        })
+        .expect("the failed extrude is reported unused");
+    assert_eq!(offers, &[], "no body, no door");
+    // Strand the product — the node it reads deleted under the slot, as
+    // an edit of the document — so its recourse offers the bodies drawn
+    // outside it.
+    let doc = session.committed_doc().clone();
+    let product = doc
+        .product()
+        .and_then(|var| doc.operation_of(var))
+        .expect("the product is a node's output");
+    let (doc, _) = viewer::test_support::edited(
+        &doc,
+        pncad::document::DocEdit::DeleteNode { id: product },
+        tol,
+    );
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    assert!(
+        matches!(
+            session.product_fault(),
+            Some(pncad::document::ProductError::StrandedProduct { .. })
+        ),
+        "the premise: the slot reads what is gone: {:?}",
+        session.product_fault()
+    );
+    assert!(
+        session.run_standing().lacks(extrude),
+        "and the extrude still has no value"
+    );
+    let commits = viewer::test_support::product_commits(session.current());
+    assert!(
+        !commits.is_empty(),
+        "the premise: the stranded product's recourse offers the other bodies"
+    );
+    assert!(
+        !commits.iter().any(|commit| commit.op
+            == SessionOp::AddToProduct {
+                node: extrude,
+                body: None
+            }),
+        "and it does not offer the failed extrude: {commits:?}"
+    );
+    let door = session.perform(SessionOp::AddToProduct {
+        node: extrude,
+        body: None,
+    });
+    assert!(
+        matches!(&door.refusal, Some(viewer::session::Refusal::NoValue { node }) if node.id() == extrude),
+        "and the door itself refuses it: {:?}",
+        door.refusal
+    );
+}
+
 /// **A face a coincidence finding names is a link that resolves**: the
 /// touching blocks' at-rest coincidence, its cells drawn as the Checks
 /// window draws them ([`viewer::frame::check_rows`]); each face cell
@@ -572,4 +661,42 @@ fn a_face_a_coincidence_finding_names_selects_a_resolving_face() {
             "{face:?} resolves: {resolution:?}"
         );
     }
+}
+
+/// **The Checks window lists the most severe finding first**
+/// (`frame::check_rows`): two overlapping blocks and a profile nothing
+/// reads report an overlap and an unused feature, and the window's rows
+/// put the overlap above the note whatever order the report holds them
+/// in. Red if the rows follow the report's order where it differs.
+#[test]
+fn the_checks_window_lists_the_most_severe_finding_first() {
+    let tol = Tol::witness();
+    let mut session = blocks(tol, 0.5 * SIDE);
+    let profile = session.perform(SessionOp::AddProfile {
+        loops: vec![
+            pncad::document::LoopProgram::circle(-0.05, 0.0, 0.005).expect("a finite circle"),
+        ],
+    });
+    assert!(profile.refusal.is_none(), "{:?}", profile.refusal);
+    session.pump();
+    let report = session.checks().expect("the registry ran");
+    let (landed, _) = session.landed_pair().expect("landed");
+    let in_report: Vec<_> = report
+        .findings
+        .iter()
+        .map(viewer::frame::check_severity)
+        .collect();
+    let rows: Vec<_> = viewer::frame::check_rows(report, landed, session.current())
+        .into_iter()
+        .map(|row| row.severity)
+        .collect();
+    assert!(
+        in_report.windows(2).any(|pair| pair[0] < pair[1]),
+        "the premise: the report lists a lesser finding before a greater one: {in_report:?}"
+    );
+    assert!(
+        rows.windows(2).all(|pair| pair[0] >= pair[1]),
+        "the window lists the most severe first: {rows:?}"
+    );
+    assert_eq!(rows.len(), in_report.len(), "and every finding once");
 }

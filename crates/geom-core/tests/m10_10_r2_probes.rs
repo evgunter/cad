@@ -208,9 +208,9 @@ fn r2_rule_d_with_x_a_form_carrying_atoms() {
             // missed cancellation. The other two `X`s are theorems.
             // Likewise for `X = a/b`: the fold's half-angle atom is
             // `sqrt((b·S + b)/(2·b·S))`, the by-hand one `sqrt((S + 1)/
-            // (2·S))` — the quotient form cancels no common factor, so
-            // the two are different indeterminates. Sound, a missed
-            // cancellation; printed per row.
+            // (2·S))`, one form now that every form is in lowest terms
+            // (R2 measured them as two indeterminates when the quotient
+            // cancelled no common factor). Printed per row.
             let theorem = assert_sound(&what, row, 1.0e-9);
             println!(
                 "   {what}: {}",

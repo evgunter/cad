@@ -343,6 +343,199 @@ fn draw_badge(
     }
 }
 
+/// **The height of one toolbar row**: the tallest one-line control it
+/// holds — a button, or the single-line field New… opens, whose text
+/// stands inside a margin — so no control is cut by the row.
+fn toolbar_line_height(ui: &egui::Ui) -> f32 {
+    let text = ui.text_style_height(&egui::TextStyle::Body);
+    let field = text + 2.0 * ui.spacing().button_padding.y.max(2.0) + 2.0;
+    ui.spacing().interact_size.y.max(field)
+}
+
+/// **The narrowest field the New… form shrinks its name field to**,
+/// in points: a few letters of the name, enough to see one is typed.
+const NAME_FIELD_MIN: f32 = 40.0;
+
+/// **How wide a button labelled `text` is laid out**, its item spacing
+/// included: the label in the button font, inside the button's padding.
+fn button_width(ui: &egui::Ui, text: &str) -> f32 {
+    let galley = egui::WidgetText::from(text).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        egui::TextStyle::Button,
+    );
+    galley.size().x + 2.0 * ui.spacing().button_padding.x + ui.spacing().item_spacing.x
+}
+
+/// **One toolbar row: a rect `width` by `height`, whatever it holds**,
+/// its content laid left to right and centred on the line.
+///
+/// The rect is taken first and the row drawn in a child the parent does
+/// not grow by, so nothing a row holds — a field, a sentence placed on a
+/// whole pixel — makes it a fraction of a point taller.
+fn fixed_row<R>(
+    ui: &mut egui::Ui,
+    width: f32,
+    height: f32,
+    content: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+    let mut row = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    row.set_clip_rect(rect.intersect(ui.clip_rect()));
+    content(&mut row)
+}
+
+/// **A region that scrolls sideways and nothing else**, `height` tall
+/// where it is given one: the wheel scrolls it whichever way it turns
+/// (`egui::Style::always_scroll_the_only_direction`), and it has no
+/// scroll bar, so no bar lies over a control to take its click. What it
+/// holds past an edge is said by a cue drawn at that edge
+/// ([`edge_cues`]) instead.
+fn sideways<R>(
+    ui: &mut egui::Ui,
+    id: &str,
+    height: Option<f32>,
+    content: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    sideways_within(ui, id, height, None, content)
+}
+
+/// [`sideways`], as wide as what it holds up to `cap` where it is given
+/// one, rather than as wide as what is left of the row.
+fn sideways_within<R>(
+    ui: &mut egui::Ui,
+    id: &str,
+    height: Option<f32>,
+    cap: Option<f32>,
+    content: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let shown = ui
+        .scope(|ui| {
+            ui.style_mut().always_scroll_the_only_direction = true;
+            let area = egui::ScrollArea::horizontal()
+                .id_salt(id)
+                .auto_shrink([cap.is_some(), height.is_none()])
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
+            let area = match height {
+                Some(height) => area.max_height(height),
+                None => area,
+            };
+            let area = match cap {
+                Some(cap) => area.max_width(cap),
+                None => area,
+            };
+            area.show(ui, |ui| {
+                if let Some(height) = height {
+                    ui.set_min_height(height);
+                }
+                content(ui)
+            })
+        })
+        .inner;
+    edge_cues(
+        ui,
+        shown.inner_rect,
+        shown.state.offset.x,
+        shown.content_size.x,
+    );
+    shown.inner
+}
+
+/// **The cue at each edge of a [`sideways`] region past which it holds
+/// more**: the content fading into the panel, and a small arrow pointing
+/// the way the rest lies. Painted only — it takes no click.
+fn edge_cues(ui: &egui::Ui, inner: egui::Rect, offset: f32, content: f32) {
+    const FADE: f32 = 14.0;
+    let painter = ui.painter().with_clip_rect(inner.intersect(ui.clip_rect()));
+    let fill = ui.visuals().panel_fill;
+    let ink = ui.visuals().weak_text_color();
+    let (top, bottom, mid) = (inner.top(), inner.bottom(), inner.center().y);
+    for (clipped, edge, inward) in [
+        (offset > 0.5, inner.left(), 1.0),
+        (offset + inner.width() < content - 0.5, inner.right(), -1.0),
+    ] {
+        if !clipped {
+            continue;
+        }
+        let faded = edge + inward * FADE;
+        let mut mesh = egui::Mesh::default();
+        mesh.colored_vertex(egui::pos2(edge, top), fill);
+        mesh.colored_vertex(egui::pos2(edge, bottom), fill);
+        mesh.colored_vertex(egui::pos2(faded, top), egui::Color32::TRANSPARENT);
+        mesh.colored_vertex(egui::pos2(faded, bottom), egui::Color32::TRANSPARENT);
+        mesh.add_triangle(0, 1, 2);
+        mesh.add_triangle(1, 2, 3);
+        painter.add(mesh);
+        let (tip, base) = (edge + inward * 2.0, edge + inward * 7.0);
+        let (upper, lower) = (egui::pos2(base, mid - 4.0), egui::pos2(base, mid + 4.0));
+        let points = if inward > 0.0 {
+            vec![egui::pos2(tip, mid), upper, lower]
+        } else {
+            vec![egui::pos2(tip, mid), lower, upper]
+        };
+        painter.add(egui::Shape::convex_polygon(points, ink, egui::Stroke::NONE));
+    }
+}
+
+crate::vocab::vocabulary! {
+    /// **The toolbar's controls**, each a button on its first row or,
+    /// where the row is too narrow for all of them, an entry in the menu
+    /// at its end ([`Control::fold_rank`]).
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Control {
+        New,
+        Open,
+        Save,
+        SaveAs,
+        Undo,
+        Redo,
+        ZoomToFit,
+        Controls,
+    }
+
+    /// The row's order.
+    const ROW;
+}
+
+impl Control {
+    /// **When it leaves a row too narrow for all of them**: the least
+    /// used first, so the history and Save stay on the row the longest.
+    fn fold_rank(self) -> u8 {
+        match self {
+            Self::Controls => 0,
+            Self::ZoomToFit => 1,
+            Self::SaveAs => 2,
+            Self::Open => 3,
+            Self::New => 4,
+            Self::Redo => 5,
+            Self::Save => 6,
+            Self::Undo => 7,
+        }
+    }
+
+    /// What the button says.
+    fn label(self) -> &'static str {
+        match self {
+            Self::New => "New…",
+            Self::Open => "Open…",
+            Self::Save => "Save",
+            Self::SaveAs => "Save As…",
+            Self::Undo => "Undo",
+            Self::Redo => "Redo",
+            Self::ZoomToFit => "Zoom to fit",
+            Self::Controls => CONTROLS,
+        }
+    }
+}
+
+/// The label of the menu a narrow toolbar folds its controls into.
+const MORE_CONTROLS: &str = "…";
+
 /// Put the toolkit's chrome on `polarity`'s ground.
 ///
 /// **The one place a [`Polarity`] meets `egui`**, and the reason
@@ -665,8 +858,6 @@ pub struct ViewerApp {
 /// Why the application could not start (closed enum, D4 ¶3).
 #[derive(Debug)]
 pub enum StartupError {
-    /// The document could not be authored.
-    Document(scene::SceneDocError),
     /// The document did not produce a drawable scene.
     Scene(scene::SceneError),
     /// The OS entropy source refused the starting document's id
@@ -704,9 +895,6 @@ impl StartupError {
         at: Option<pncad::geom_brep::recourse::ReadAt>,
     ) -> core::fmt::Result {
         match self {
-            Self::Document(error) => {
-                write!(f, "the starting document could not be authored: {error}")
-            }
             Self::Scene(error) => {
                 write!(
                     f,
@@ -940,9 +1128,9 @@ impl DocumentDerived {
         }
     }
 
-    /// The startup document: [`Self::owed`] except the camera fit,
-    /// which `pending_fit` takes on the first frame over the startup
-    /// mesh already drawn. Owing it again at the first landing would
+    /// The document the viewer starts on: [`Self::owed`] except the
+    /// camera fit, which `pending_fit` takes on the first frame over the
+    /// startup mesh already drawn. Owing it again at the first landing would
     /// re-frame a camera the user moved in between. No field has been
     /// focused yet, so none is owed a release.
     fn at_startup() -> Self {
@@ -1011,25 +1199,47 @@ impl ViewerApp {
     /// Every arm of [`StartupError`] except
     /// [`StartupError::NoWgpuRenderState`], which is [`Self::new`]'s.
     fn assemble(egui_ctx: &egui::Context, tol: Tol) -> Result<Self, StartupError> {
-        Self::assemble_with(egui_ctx, tol, prefs_store())
+        Self::assemble_with(egui_ctx, tol, prefs_store(), None)
+    }
+
+    /// [`Self::assemble`] on the plate fixture ([`scene::plate_with_hole`])
+    /// rather than an empty document: the part most rows here act on.
+    #[cfg(test)]
+    #[allow(clippy::expect_used)]
+    fn assemble_on_plate(egui_ctx: &egui::Context, tol: Tol) -> Result<Self, StartupError> {
+        let (plate, _) = scene::plate_with_hole(tol).expect("the plate authors");
+        Self::assemble_with(egui_ctx, tol, prefs_store(), Some(plate))
     }
 
     /// [`Self::assemble`] over the preferences `store` it reads and
-    /// writes.
+    /// writes, starting on `document` where one is given and otherwise
+    /// on an empty untitled document — what **New…** gives.
     fn assemble_with(
         egui_ctx: &egui::Context,
         tol: Tol,
         store: Store,
+        document: Option<pncad::document::Doc<pncad::document::ProfileProgram>>,
     ) -> Result<Self, StartupError> {
         let delta = DisplayTolerance::new(scene::INITIAL_DELTA).map_err(StartupError::Scene)?;
-        // The startup plate is a new document, so it mints its id as
-        // `SessionOp::NewDocument` does; the scene fixture derives one.
-        // The `Identity` arm is UNTESTED, and labelled as such:
-        // `getrandom` has no injection seam.
+        // The document the viewer starts on is a new one, so it mints its id as
+        // `SessionOp::NewDocument` does. The `Identity` arm is
+        // UNTESTED, and labelled as such: `getrandom` has no injection
+        // seam.
         let id = pncad::workspace::random_document_id().map_err(StartupError::Identity)?;
-        let (document, _root) = scene::plate_with_hole(tol).map_err(StartupError::Document)?;
-        let document = document.under_identity(id);
-        let mesh = scene::scene_of(&document, delta, tol).map_err(StartupError::Scene)?;
+        // An empty document draws nothing yet, which is a picture and
+        // not a refusal: the product slot reads nothing until a body is
+        // made.
+        let (document, mesh) = match document {
+            Some(document) => {
+                let document = document.under_identity(id);
+                let mesh = scene::scene_of(&document, delta, tol).map_err(StartupError::Scene)?;
+                (document, mesh)
+            }
+            None => (
+                pncad::document::Doc::empty(id, tol),
+                SceneMesh::nothing(delta),
+            ),
+        };
         // A provisional camera, because no pane has been laid out yet
         // and there is no aspect to fit against. It is provisional for
         // exactly one frame: `pending_fit` below makes the viewport fit
@@ -1121,7 +1331,7 @@ impl ViewerApp {
             scene_fault: None,
             projection_fault: None,
             viewport_reads: ViewportReads::default(),
-            // The startup document's δ goes through the same budget an
+            // The starting document's δ goes through the same budget an
             // opened one's does: it is small enough that the budget
             // will not move it, and a first picture that took a
             // different path from every later one is a difference
@@ -2074,18 +2284,32 @@ impl ViewerApp {
             .default_width(420.0)
             .show(ctx, |ui| {
                 match self.session.checks().zip(self.session.landed_pair()) {
-                    None => {
-                        ui.label("nothing has been checked yet");
-                    }
+                    None => match self
+                        .session
+                        .checks_refusal()
+                        .zip(self.session.landed_pair())
+                    {
+                        // The registry's own refusal, in its own words.
+                        Some((refusal, (landed, _))) => {
+                            crate::widgets::message(
+                                ui,
+                                format!("the checks could not run: {}", refusal.spoken(landed)),
+                            );
+                        }
+                        None => {
+                            ui.label("nothing has been checked yet");
+                        }
+                    },
                     Some((report, (landed, _))) => {
                         if report.findings.is_empty() && report.pending.is_empty() {
-                            ui.label("checks: no findings");
+                            ui.label("no findings");
                         }
                         // The offers are read off the run only while it
                         // is the committed document's.
                         let current = self.session.current();
                         for row in frame::check_rows(report, landed, current) {
                             ui.horizontal_top(|ui| {
+                                ui.weak(row.severity.word());
                                 if ui
                                     .button(row.button)
                                     .on_hover_text("select what this finding is about")
@@ -2193,341 +2417,391 @@ impl ViewerApp {
         self.controls_shown = open;
     }
 
-    /// The toolbar row: the document's controls, and the two gesture
-    /// cancel doors while their gestures are in flight.
+    /// The toolbar: a row of the document's controls, and under it a row
+    /// of the reads that badge its state followed by the status line.
     ///
-    /// **Wrapped, not one line.** A non-wrapping row is laid out on
-    /// one line and clipped, so a window narrower than the row's
-    /// natural width does not shrink the right-hand end — it puts it
-    /// out of reach, with nothing saying so. A cancel door in flight
-    /// sits in this row, and it is the ONE exit from a state in which
+    /// **Its height never changes**, and that is what holds the
+    /// viewport still under the pointer: everything below the toolbar
+    /// is laid out from where it ends, so a toolbar that grew a line
+    /// when a tool said something, a badge appeared or a window
+    /// narrowed would move the picture between two clicks aimed at it.
+    /// So both rows are one line of one fixed height
+    /// ([`toolbar_line_height`], which nothing either row holds is
+    /// taller than), and the second is drawn whether or not it has
+    /// anything to show.
+    ///
+    /// **The width contract is [`crate::widgets::message_floor`]**
+    /// (CHROME, `work/chrome/the-toolbars-controls-run-past-the-panel-
+    /// below-a-phone-wide-window.md`). At or above it every control is
+    /// inside the panel: the controls a row too narrow for all of them
+    /// cannot hold fold into the menu at its end, the least used first
+    /// ([`Control::fold_rank`]), and the document's name takes at
+    /// most a third of the row. Below it the toolbar is laid out at the
+    /// floor and scrolls sideways as one unit. Each row also scrolls on
+    /// its own, for what is wider than any folding: the New… form, whose
+    /// field and two buttons need more than the floor, and the second
+    /// row's sentences. The reads come first on the second row, at its
+    /// left, so a red badge is in sight whatever the status line says
+    /// after them.
+    ///
+    /// **No scroll bar**: a bar over a row of controls would take the
+    /// clicks aimed at them, so the regions have none and the wheel
+    /// scrolls them whichever way it turns; a cue at a clipped edge
+    /// says there is more ([`sideways`]). A cancel door in flight sits
+    /// in the first row, and it is the ONE exit from a state in which
     /// every other operation refuses [`Refusal::GestureInFlight`],
-    /// which is why it is in the panel that is always drawn. Wrapping
-    /// costs a second line only at widths where the alternative was a
-    /// control nobody could click.
-    ///
-    /// **The status line is a row of its own, under the controls, and
-    /// that row scrolls.** It is a [`crate::widgets::message`], whose
-    /// floor assumes a region that scrolls, and the panel does not; so
-    /// the row is a horizontal scroll area the width of the panel, and
-    /// a window narrower than the floor scrolls the line rather than
-    /// drawing it past the panel. The row also fixes where the line
-    /// begins: at the panel's left edge, at every width, rather than
-    /// wherever the wrapping row's cursor fell.
-    ///
-    /// **The document's name is truncated at the panel's edge**, with
-    /// the whole name on hover: the user chose it, so nothing here
-    /// bounds its width, and it is a name rather than a sentence.
+    /// which is why it is in the panel that is always drawn and never
+    /// folds.
     ///
     /// [`Refusal::GestureInFlight`]: crate::session::Refusal::GestureInFlight
     fn toolbar_ui(&mut self, ui: &mut egui::Ui, ops: &mut Vec<SessionOp>, chosen: &mut Theme) {
-        // Read before the controls: a control laid out past the
-        // panel widens this `Ui`, and the status row (its separator
-        // included) must not follow.
-        let panel_width = ui.available_width();
-        ui.horizontal_wrapped(|ui| {
-            // What is OPEN, not what the program is called: the
-            // window title already carries the application's name,
-            // and a toolbar that repeats it tells a user nothing
-            // they cannot see in their own title bar.
-            ui.add(egui::Label::new(document_name(self.session.path())).truncate());
-            ui.separator();
-            // The New… control: one name field. The field is a draft; the
-            // op is emitted only by its commit, gated on
-            // `Refusal::new_document_name`, the door's own blank check,
-            // so the button cannot offer a click the door refuses. Out
-            // of it the button shows that refusal's own words.
-            match self.drafts.new_doc_name.as_mut() {
-                None => {
-                    if crate::widgets::door(ui, "New…").clicked() {
-                        self.drafts.new_doc_name = Some(String::new());
+        let line = toolbar_line_height(ui);
+        let laid = ui.available_width().max(crate::widgets::message_floor(ui));
+        sideways(ui, "viewer_toolbar", None, |ui| {
+            ui.set_min_width(laid);
+            fixed_row(ui, laid, line, |ui| {
+                sideways(ui, "viewer_toolbar_controls", Some(line), |ui| {
+                    ui.set_max_width(f32::INFINITY);
+                    ui.horizontal_centered(|ui| self.controls_row(ui, ops, laid));
+                });
+            });
+            // The rule between the rows, across the row and no further.
+            let gap = ui.spacing().item_spacing.y.max(6.0);
+            let (rule, _) = ui.allocate_exact_size(egui::vec2(laid, gap), egui::Sense::hover());
+            ui.painter().hline(
+                rule.x_range(),
+                rule.center().y,
+                ui.visuals().widgets.noninteractive.bg_stroke,
+            );
+            // The second row: the reads at its left, then the status
+            // line. While there is a status the reads take at most half
+            // the row, so the line always has room to begin in; each
+            // half scrolls on its own.
+            fixed_row(ui, laid, line, |ui| {
+                let cap = if self.status.is_some() {
+                    laid / 2.0
+                } else {
+                    laid
+                };
+                sideways_within(ui, "viewer_reads", Some(line), Some(cap), |ui| {
+                    ui.set_max_width(f32::INFINITY);
+                    ui.horizontal_centered(|ui| self.reads_row(ui, ops, chosen));
+                });
+                // The status line, after the reads; the row is drawn
+                // whether or not there is one, as a row that came and
+                // went with the status would move the viewport under the
+                // click that put it there.
+                if let Some(status) = &self.status {
+                    ui.separator();
+                    sideways(ui, "viewer_status_line", Some(line), |ui| {
+                        ui.set_max_width(f32::INFINITY);
+                        ui.horizontal_centered(|ui| {
+                            let said = crate::widgets::sentence(
+                                ui,
+                                status.said(),
+                                self.session.doc(),
+                                None,
+                            );
+                            ops.extend(said.map(SessionOp::Follow));
+                        });
+                    });
+                }
+            });
+        });
+    }
+
+    /// **The toolbar's first row**: the document's name and its
+    /// controls, `laid` points wide. What the row cannot hold folds
+    /// into the menu at its end, in [`Control::fold_rank`]'s order; a
+    /// cancel door in flight and the New… form while it is open never
+    /// fold, and the name has what is left, a third of the row at most.
+    fn controls_row(&mut self, ui: &mut egui::Ui, ops: &mut Vec<SessionOp>, laid: f32) {
+        // **The cancel doors**, on this row because that is where a
+        // reader whose every edit is being refused already is. They are
+        // HERE and not on the field that opened the gesture: the field
+        // is what can stop being drawn mid-drag, and a cancel sited on
+        // it would vanish with the exit it exists to replace
+        // (`session::CancelDoor`). This panel is drawn on every frame
+        // whatever the selection, the standing and the layout are.
+        //
+        // Drawn exactly while the door's own gesture is in flight — the
+        // door's `blocked`, the refusal its operation gives with no
+        // gesture, is the one test — so the toolbar at rest carries no
+        // cancel with nothing to cancel.
+        let doors: Vec<_> = self
+            .session
+            .cancel_doors()
+            .into_iter()
+            .filter(|door| door.blocked.is_none())
+            .collect();
+        let form = self.drafts.new_doc_name.is_some();
+        let fixed: f32 = doors
+            .iter()
+            .map(|door| button_width(ui, door.label))
+            .sum::<f32>()
+            + if form {
+                button_width(ui, NEW_DOCUMENT_COMMIT)
+                    + button_width(ui, crate::widgets::CANCEL)
+                    + NAME_FIELD_MIN
+                    + ui.spacing().item_spacing.x
+                    // The field's own margin, either side of its text.
+                    + 2.0 * ui.spacing().button_padding.x
+            } else {
+                0.0
+            };
+        let mut inline: Vec<Control> = Control::ROW
+            .into_iter()
+            .filter(|&control| !(form && control == Control::New))
+            .collect();
+        let mut folded: Vec<Control> = Vec::new();
+        let needs = |inline: &[Control], folded: &[Control]| {
+            fixed
+                + inline
+                    .iter()
+                    .map(|control| button_width(ui, control.label()))
+                    .sum::<f32>()
+                + if folded.is_empty() {
+                    0.0
+                } else {
+                    button_width(ui, MORE_CONTROLS)
+                }
+        };
+        let mut folding = Control::ROW;
+        folding.sort_by_key(|control| control.fold_rank());
+        for control in folding {
+            if needs(&inline, &folded) <= laid {
+                break;
+            }
+            if let Some(at) = inline.iter().position(|&held| held == control) {
+                inline.remove(at);
+                folded.push(control);
+            }
+        }
+        folded.sort_by_key(|control| Control::ROW.iter().position(|held| held == control));
+        let spare = (laid - needs(&inline, &folded)).max(0.0);
+        // The New… form's field takes what is spare, up to its own width;
+        // the name has what is left after it.
+        let field = if form {
+            NAME_FIELD_MIN + (spare).min(120.0 - NAME_FIELD_MIN)
+        } else {
+            0.0
+        };
+        let named =
+            (spare - (field - NAME_FIELD_MIN) - ui.spacing().item_spacing.x).min(laid / 3.0);
+        // What is OPEN, not what the program is called: the window title
+        // already carries the application's name, and a toolbar that
+        // repeats it tells a user nothing they cannot see in their own
+        // title bar. The user chose it, so it is cut short, whole on
+        // hover.
+        if named >= ui.spacing().interact_size.y {
+            let height = ui.available_height();
+            ui.allocate_ui(egui::vec2(named, height), |ui| {
+                ui.add(egui::Label::new(document_name(self.session.path())).truncate());
+            });
+        }
+        if form {
+            self.new_document_form(ui, ops, field);
+        }
+        for door in doors {
+            if ui.button(door.label).clicked() {
+                ops.push(door.op);
+            }
+        }
+        for control in inline {
+            self.control_ui(ui, ops, control);
+        }
+        if !folded.is_empty() {
+            ui.menu_button(MORE_CONTROLS, |ui| {
+                for control in folded {
+                    self.control_ui(ui, ops, control);
+                }
+            })
+            .response
+            .on_hover_text("more controls");
+        }
+    }
+
+    /// **The New… form**: one name field, `width` points wide. The field
+    /// is a draft; the op is emitted only by its commit, gated on
+    /// `Refusal::new_document_name`, the door's own blank check, so the
+    /// button cannot offer a click the door refuses. Out of it the
+    /// button shows that refusal's own words.
+    fn new_document_form(&mut self, ui: &mut egui::Ui, ops: &mut Vec<SessionOp>, width: f32) {
+        let Some(name) = self.drafts.new_doc_name.as_mut() else {
+            return;
+        };
+        ui.add(
+            egui::TextEdit::singleline(name)
+                .hint_text("document name")
+                .desired_width(width),
+        );
+        let named = Refusal::new_document_name(name).map(str::to_owned);
+        let blocked = named.as_ref().err().map(crate::shown);
+        let closing =
+            crate::widgets::commit_row(ui, NEW_DOCUMENT_COMMIT, blocked.as_deref(), |_| {});
+        if closing.commit
+            && let Ok(name) = named
+        {
+            ops.push(SessionOp::NewDocument { name });
+        }
+        if closing.commit || closing.cancel {
+            self.drafts.new_doc_name = None;
+        }
+    }
+
+    /// **One of the toolbar's controls**, on its row or in the menu a
+    /// narrow row folds it into: the same control either way.
+    fn control_ui(&mut self, ui: &mut egui::Ui, ops: &mut Vec<SessionOp>, control: Control) {
+        // With confidently NO backend the dialogs are disabled UP FRONT
+        // with the reason as their tooltip, because a dead click is
+        // exactly the silent failure #1097 reported. **That tooltip is
+        // the whole surface** — why it is the only one is the viewer
+        // README's, under *"A missing file-chooser backend is not on the
+        // line at all"*. Under a plausibly-present backend a dialog
+        // handing back `None` is a genuine cancel, which says nothing.
+        let no_chooser = self.chooser.unusable();
+        let dialog = |ui: &mut egui::Ui, label: &str| match no_chooser {
+            Some(reason) => ui
+                .add_enabled(false, egui::Button::new(label))
+                .on_disabled_hover_text(reason),
+            None => ui.button(label),
+        };
+        match control {
+            Control::New => {
+                if crate::widgets::door(ui, control.label()).clicked() {
+                    self.drafts.new_doc_name = Some(String::new());
+                }
+            }
+            Control::Open => {
+                if dialog(ui, control.label()).clicked() {
+                    // Unreachable on wasm — `chooser` is `Absent` there,
+                    // so the button is disabled and never reports a
+                    // click — but unreachable code still has to compile,
+                    // and `Self::file_dialog` does not exist on that
+                    // target. The `cfg` is on the BODY rather than the
+                    // button so the browser build still shows the
+                    // control and its disabled reason, which is the
+                    // #1125 posture: a door that cannot open says so, it
+                    // does not vanish.
+                    #[cfg(not(target_family = "wasm"))]
+                    if let Some(path) = self.file_dialog(FileDialog::Open) {
+                        ops.push(SessionOp::Open(path));
                     }
                 }
-                Some(name) => {
-                    ui.add(
-                        egui::TextEdit::singleline(name)
-                            .hint_text("document name")
-                            .desired_width(120.0),
-                    );
-                    let named = Refusal::new_document_name(name).map(str::to_owned);
-                    let blocked = named.as_ref().err().map(crate::shown);
-                    let closing = crate::widgets::commit_row(
-                        ui,
-                        NEW_DOCUMENT_COMMIT,
-                        blocked.as_deref(),
-                        |_| {},
-                    );
-                    if closing.commit
-                        && let Ok(name) = named
-                    {
-                        ops.push(SessionOp::NewDocument { name });
-                    }
-                    if closing.commit || closing.cancel {
-                        self.drafts.new_doc_name = None;
+            }
+            // Save writes at the session's own path and needs no dialog;
+            // with no path it is Save As….
+            Control::Save => {
+                let save = match self.session.path() {
+                    None => dialog(ui, control.label()),
+                    Some(_) => ui.button(control.label()),
+                };
+                if save.clicked() {
+                    let path = self.session.path().map(std::path::Path::to_path_buf);
+                    // The dialog is unreachable on wasm, for the reason
+                    // the Open… arm above states.
+                    #[cfg(not(target_family = "wasm"))]
+                    let path = path.or_else(|| self.file_dialog(FileDialog::SaveAs));
+                    if let Some(path) = path {
+                        ops.push(SessionOp::Save(path));
                     }
                 }
             }
-            // With confidently NO backend the dialogs are disabled
-            // UP FRONT with the reason as their tooltip, because a
-            // dead click is exactly the silent failure #1097
-            // reported. **That tooltip is the whole surface** —
-            // why it is the only one is the viewer README's, under
-            // *"A missing file-chooser backend is not on the line
-            // at all"*. Under a plausibly-present backend a dialog
-            // handing back `None` is a genuine cancel, which says
-            // nothing.
-            let no_chooser = self.chooser.unusable();
-            let open = match no_chooser {
-                Some(reason) => ui
-                    .add_enabled(false, egui::Button::new("Open…"))
-                    .on_disabled_hover_text(reason),
-                None => ui.button("Open…"),
-            };
-            if open.clicked() {
-                // Unreachable on wasm — `chooser` is `Absent`
-                // there, so the button is disabled and never
-                // reports a click — but unreachable code still has
-                // to compile, and `Self::file_dialog` does not exist
-                // on that target. The `cfg` is on the BODY rather
-                // than the button so the browser build still shows
-                // the control and its disabled reason, which is
-                // the #1125 posture: a door that cannot open says
-                // so, it does not vanish.
-                #[cfg(not(target_family = "wasm"))]
-                if let Some(path) = self.file_dialog(FileDialog::Open) {
-                    ops.push(SessionOp::Open(path));
+            Control::SaveAs => {
+                if dialog(ui, control.label()).clicked() {
+                    // Unreachable on wasm, for the reason the Open… arm
+                    // above states.
+                    #[cfg(not(target_family = "wasm"))]
+                    if let Some(path) = self.file_dialog(FileDialog::SaveAs) {
+                        ops.push(SessionOp::Save(path));
+                    }
                 }
             }
-            // Save writes at the session's own path and needs no
-            // dialog; with no path it is Save As….
-            let save = match (self.session.path(), no_chooser) {
-                (None, Some(reason)) => ui
-                    .add_enabled(false, egui::Button::new("Save"))
-                    .on_disabled_hover_text(reason),
-                _ => ui.button("Save"),
-            };
-            if save.clicked() {
-                let path = self.session.path().map(std::path::Path::to_path_buf);
-                // The dialog is unreachable on wasm, for the reason the
-                // Open… arm above states.
-                #[cfg(not(target_family = "wasm"))]
-                let path = path.or_else(|| self.file_dialog(FileDialog::SaveAs));
-                if let Some(path) = path {
-                    ops.push(SessionOp::Save(path));
-                }
-            }
-            let save_as = match no_chooser {
-                Some(reason) => ui
-                    .add_enabled(false, egui::Button::new("Save As…"))
-                    .on_disabled_hover_text(reason),
-                None => ui.button("Save As…"),
-            };
-            if save_as.clicked() {
-                // Unreachable on wasm, for the reason the Open…
-                // arm above states.
-                #[cfg(not(target_family = "wasm"))]
-                if let Some(path) = self.file_dialog(FileDialog::SaveAs) {
-                    ops.push(SessionOp::Save(path));
-                }
-            }
-            standing_controls(ui, &mut self.standing_save, &self.theme, &mut self.offered);
-            standing_controls(ui, &mut self.standing_offer, &self.theme, &mut self.offered);
-            ui.separator();
             // **The history controls**, drawn at rest as well, and
             // disabled rather than absent when they can do nothing: the
             // refusal the step would be answered with decides both
             // whether the button is live and what it says while it is
-            // not (`Refusal::nothing_to_step`). These
-            // two buttons are the only hand that pushes
-            // `SessionOp::Undo` or `SessionOp::Redo`, so a sentence
-            // they do not show is one no reader ever meets — and the
-            // refusal names ITS OWN direction, because a redo waiting
-            // on the branch the cursor just left makes a sentence
-            // about both false of the half that is live.
-            for (label, direction, op) in [
-                ("Undo", Step::Undo, SessionOp::Undo),
-                ("Redo", Step::Redo, SessionOp::Redo),
-            ] {
+            // not (`Refusal::nothing_to_step`). These two buttons are the
+            // only hand that pushes `SessionOp::Undo` or
+            // `SessionOp::Redo`, so a sentence they do not show is one no
+            // reader ever meets — and the refusal names ITS OWN
+            // direction, because a redo waiting on the branch the cursor
+            // just left makes a sentence about both false of the half
+            // that is live.
+            Control::Undo | Control::Redo => {
+                let (direction, op) = if control == Control::Undo {
+                    (Step::Undo, SessionOp::Undo)
+                } else {
+                    (Step::Redo, SessionOp::Redo)
+                };
                 let blocked = Refusal::nothing_to_step(self.session.history(), direction);
-                if refusable_button(ui, label, blocked.as_ref()) {
+                if refusable_button(ui, control.label(), blocked.as_ref()) {
                     ops.push(op);
                 }
             }
-            ui.separator();
-            // **The cancel doors**, beside the history controls
-            // because that is where a reader whose every edit is
-            // being refused already is. They are HERE and not on
-            // the field that opened the gesture: the field is what
-            // can stop being drawn mid-drag, and a cancel sited on
-            // it would vanish with the exit it exists to replace
-            // (`session::CancelDoor`). This panel is drawn on every
-            // frame whatever the selection, the standing and the
-            // layout are.
-            //
-            // Drawn exactly while the door's own gesture is in
-            // flight — the door's `blocked`, the refusal its operation
-            // gives with no gesture, is the one test — so the toolbar
-            // at rest carries no cancel with nothing to cancel.
-            let mut doors = self
-                .session
-                .cancel_doors()
-                .into_iter()
-                .filter(|door| door.blocked.is_none())
-                .peekable();
-            if doors.peek().is_some() {
-                for door in doors {
-                    if ui.button(door.label).clicked() {
-                        ops.push(door.op);
-                    }
+            Control::ZoomToFit => {
+                if ui
+                    .button(control.label())
+                    .on_hover_text("frame the whole model in the viewport")
+                    .clicked()
+                {
+                    // The toolbar has no pane rectangle, so it asks for a
+                    // fit rather than performing one; the viewport takes
+                    // it at the real aspect.
+                    self.pending_fit = true;
                 }
-                ui.separator();
             }
-            if ui
-                .button("Zoom to fit")
-                .on_hover_text("frame the whole model in the viewport")
-                .clicked()
-            {
-                // The toolbar has no pane rectangle, so it asks
-                // for a fit rather than performing one; the
-                // viewport takes it at the real aspect.
-                self.pending_fit = true;
-            }
-            if ui
-                .button(CONTROLS)
-                .on_hover_text("what each pointer gesture does in the viewport")
-                .clicked()
-            {
-                self.controls_shown = !self.controls_shown;
-            }
-            // The indicator is a READ of session state, and the
-            // buttons beside it are the shipped token and its pair.
-            // Neither knows whether a thread is involved.
-            //
-            // ONE indicator for one wait: `progress` ranks what
-            // the session owes against what the index seam is
-            // doing, so the toolbar never lights two spinners for
-            // the same moment.
-            match self.progress() {
-                Some(frame::Progress::Evaluating) => {
-                    ui.separator();
-                    ui.spinner();
-                    ui.label("evaluating…");
-                    if ui.button(crate::widgets::CANCEL).clicked() {
-                        ops.push(SessionOp::CancelEvaluation);
-                    }
-                    // A background result is not a user event, so
-                    // nothing else would wake the frame loop to
-                    // collect it.
-                    ui.ctx().request_repaint();
+            Control::Controls => {
+                if ui
+                    .button(control.label())
+                    .on_hover_text("what each pointer gesture does in the viewport")
+                    .clicked()
+                {
+                    self.controls_shown = !self.controls_shown;
                 }
-                Some(frame::Progress::Canceled { index }) => {
-                    let indexing = index == IndexSeam::Building;
-                    ui.separator();
-                    // The recourse is UNCONDITIONAL: the cancel is
-                    // what the reader has to act on, and an index
-                    // build behind it must not take the button
-                    // away for the seconds it runs. The spinner
-                    // reads left of the label because that is
-                    // where the other two arms put theirs.
-                    if indexing {
-                        ui.spinner();
-                    }
-                    // Two clauses in a wrapping row, so a sentence:
-                    // `widgets::message`.
-                    crate::widgets::message(ui, CANCELED_LINE);
-                    let offers = crate::recourse::offers(crate::recourse::Failure::Canceled).drawn;
-                    if let Some(crate::widgets::Taken::Op(op)) =
-                        crate::widgets::offer_controls(ui, &offers, &self.theme)
-                    {
-                        ops.push(op);
-                    }
-                    if indexing {
-                        ui.weak("indexing…")
-                            .on_hover_text(crate::pickcache::NotIndexed::Building.to_string());
-                        ui.ctx().request_repaint();
-                    }
-                }
-                // No Re-evaluate beside it: the same document runs out
-                // at the same family again.
-                Some(frame::Progress::Exhausted { index, out }) => {
-                    ui.separator();
-                    if index == IndexSeam::Building {
-                        ui.spinner();
-                        ui.ctx().request_repaint();
-                    }
-                    crate::widgets::message(ui, exhausted_line(self.session.doc(), out));
-                }
-                // No Cancel button beside it, and that is the
-                // seam's promise showing through the chrome: the
-                // build cannot be stopped, only outrun by a newer
-                // one (`evalseam`, the index seam).
-                Some(frame::Progress::Indexing) => {
-                    ui.separator();
-                    ui.spinner();
-                    ui.label("indexing…")
-                        .on_hover_text(crate::pickcache::NotIndexed::Building.to_string());
-                    ui.ctx().request_repaint();
-                }
-                None => {}
             }
-            // The door's answer, the certified clearances and a
-            // `range?` run's answer are background results too; they
-            // change the Checks window, its badge, the graph's boxes and
-            // the properties pane, not the picture, so a slower wake
-            // than a spinner's is enough.
-            if self.session.proving() || self.session.certifying() || self.session.ranging() {
-                ui.ctx()
-                    .request_repaint_after(std::time::Duration::from_millis(250));
-            }
-            // **The reads, one draw each.** Each is a function of
-            // the typed value it reads — including its silence,
-            // which is what lets a row assert the `None`
-            // — and each states its own tone and affordance, so
-            // nothing about how a badge looks is decided here
-            // (`frame::Badge`).
-            //
-            // The at-rest badge, when the session took one
-            // (`DocSession::at_rest`): the verification verdict
-            // living past the commit.
-            if let Some(badge) = frame::at_rest_badge(self.session.at_rest()) {
-                draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
-            }
-            // The advisory checks. It REPORTS: the scene below is
-            // drawn either way, because a product whose copies
-            // interpenetrate renders a picture that looks almost
-            // right and the finding is the only thing that says
-            // otherwise. The badge OPENS the window the findings'
-            // own sentences live in, and what a click means is
-            // this call site's — which is why the draw hands the
-            // response back rather than naming a window.
-            let checks = frame::checks_badge(self.session.checks());
-            if let Some(badge) = checks
-                && draw_badge(ui, &self.theme, &badge, self.session.doc(), ops).clicked()
-            {
-                self.checks_shown = !self.checks_shown;
-            }
-            // The nodes the landed run failed, each a link that selects
-            // the node and so opens its status: the row can be scrolled
-            // away while the picture loses the geometry, and this
-            // stands until a run lands without them.
-            if let Some(badge) = frame::failed_badge(self.session.landed_pair()) {
-                draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
-            }
-            // The gather's verdict, for the landed pair. **A read
-            // a reader consults, so a badge** — the line beside it
-            // carries what just happened and is cleared by the next
-            // acting batch, while "the product on screen does not
-            // gather" is true until another pair lands.
-            //
-            // Which faults reach it is `frame::badge_site`'s.
-            if let Some((landed, _)) = self.session.landed_pair()
-                && let Some(badge) = frame::product_badge(self.session.product_fault(), landed)
-            {
-                draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
-            }
-            // The product's recourse, as the action it names: the one
-            // door, on each body drawn outside the product, read off the
-            // run only while it is the committed document's.
+        }
+    }
+
+    /// **The toolbar's second row, before its status line**: the reads
+    /// that badge the document's state, the reddest at the left — the
+    /// nodes that failed, the product's verdict and its recourse — then
+    /// the evaluation's progress, the standing choices, the at-rest
+    /// verdict and the checks, the display budget's δ, the palette
+    /// picker and what it says about the preferences, and the display
+    /// seams' badges.
+    fn reads_row(&mut self, ui: &mut egui::Ui, ops: &mut Vec<SessionOp>, chosen: &mut Theme) {
+        // **The reads, one draw each.** Each is a function of
+        // the typed value it reads — including its silence,
+        // which is what lets a row assert the `None`
+        // — and each states its own tone and affordance, so
+        // nothing about how a badge looks is decided here
+        // (`frame::Badge`).
+        //
+        // The nodes the landed run failed, each a link that selects
+        // the node and so opens its status: the row can be scrolled
+        // away while the picture loses the geometry, and this
+        // stands until a run lands without them.
+        if let Some(badge) = frame::failed_badge(self.session.landed_pair()) {
+            draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+        }
+        // The gather's verdict, for the landed pair. **A read
+        // a reader consults, so a badge** — the line beside it
+        // carries what just happened and is cleared by the next
+        // acting batch, while "the product on screen does not
+        // gather" is true until another pair lands.
+        //
+        // Which faults reach it is `frame::badge_site`'s.
+        if let Some((landed, _)) = self.session.landed_pair()
+            && let Some(badge) = frame::product_badge(self.session.product_fault(), landed)
+        {
+            draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+            // Its recourse beside it, read off the run only while it
+            // is the committed document's. A product that reads
+            // nothing yet is no fault and has no badge, so the
+            // bodies a new document has made are offered to the
+            // product in the Checks window and their own Properties,
+            // never as a row of buttons here.
             if let Some(ran) = self
                 .session
                 .current()
@@ -2540,103 +2814,179 @@ impl ViewerApp {
                     self.offered.push(op);
                 }
             }
-            // The display budget's: shown while the δ on screen is
-            // the one the budget CHOSE when the document opened,
-            // and gone the moment the user picks their own.
-            if let Some(badge) = frame::delta_badge(
-                self.derived.budget_delta.as_ref(),
-                self.session.notation().length,
-            ) {
-                draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+        }
+        // The indicator is a READ of session state, and the
+        // buttons beside it are the shipped token and its pair.
+        // Neither knows whether a thread is involved.
+        //
+        // ONE indicator for one wait: `progress` ranks what
+        // the session owes against what the index seam is
+        // doing, so the toolbar never lights two spinners for
+        // the same moment.
+        match self.progress() {
+            Some(frame::Progress::Evaluating) => {
+                ui.separator();
+                ui.spinner();
+                ui.label("evaluating…");
+                if ui.button(crate::widgets::CANCEL).clicked() {
+                    ops.push(SessionOp::CancelEvaluation);
+                }
+                // A background result is not a user event, so
+                // nothing else would wake the frame loop to
+                // collect it.
+                ui.ctx().request_repaint();
             }
-            // **The three display seams that hold a refusal.**
-            // Each is a read of held state — the scene fault kept
-            // until a rebuild lands, the pick cache's own held
-            // refusal or the copies its index could not draw, the
-            // projection the viewport could not form — so each stands
-            // for as long as what it reads holds, rather than until the
-            // next acting batch sweeps a line. What a pick aimed at the missing index gets is
-            // still the line's, because that is an outcome
-            // (`frame::unindexed_refusal`).
-            for badge in [
-                frame::scene_badge(self.scene_fault.as_ref()),
-                frame::index_badge(
-                    self.picks.error(),
-                    self.picks.index(),
-                    self.session.landed_pair(),
-                ),
-                frame::projection_badge(self.projection_fault.as_ref()),
-            ]
-            .into_iter()
-            .flatten()
-            {
-                draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+            Some(frame::Progress::Canceled { index }) => {
+                let indexing = index == IndexSeam::Building;
+                ui.separator();
+                // The recourse is UNCONDITIONAL: the cancel is
+                // what the reader has to act on, and an index
+                // build behind it must not take the button
+                // away for the seconds it runs. The spinner
+                // reads left of the label because that is
+                // where the other two arms put theirs.
+                if indexing {
+                    ui.spinner();
+                }
+                // Two clauses in a wrapping row, so a sentence:
+                // `widgets::message`.
+                crate::widgets::message(ui, CANCELED_LINE);
+                let offers = crate::recourse::offers(crate::recourse::Failure::Canceled).drawn;
+                if let Some(crate::widgets::Taken::Op(op)) =
+                    crate::widgets::offer_controls(ui, &offers, &self.theme)
+                {
+                    ops.push(op);
+                }
+                if indexing {
+                    ui.weak("indexing…")
+                        .on_hover_text(crate::pickcache::NotIndexed::Building.to_string());
+                    ui.ctx().request_repaint();
+                }
             }
-            // **The committed profiles the last drawn frame drew
-            // nothing of.** Not one of the three above: those hold a
-            // refusal until the seam they name succeeds, and this is a
-            // count the frame re-takes. A profile left out of the
-            // picture is otherwise a document without it.
-            if let Some(badge) = frame::profiles_badge(self.viewport_reads.profiles_undrawn) {
-                draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+            // No Re-evaluate beside it: the same document runs out
+            // at the same family again.
+            Some(frame::Progress::Exhausted { index, out }) => {
+                ui.separator();
+                if index == IndexSeam::Building {
+                    ui.spinner();
+                    ui.ctx().request_repaint();
+                }
+                crate::widgets::message(ui, exhausted_line(self.session.doc(), out));
             }
-            // And the held edges the mark could not tell held or not.
-            if let Some(badge) = frame::held_edges_badge(
-                self.viewport_reads.held_edges_refused.as_ref(),
-                self.session.landed_pair().map(|(doc, _)| doc),
-            ) {
-                draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+            // No Cancel button beside it, and that is the
+            // seam's promise showing through the chrome: the
+            // build cannot be stopped, only outrun by a newer
+            // one (`evalseam`, the index seam).
+            Some(frame::Progress::Indexing) => {
+                ui.separator();
+                ui.spinner();
+                ui.label("indexing…")
+                    .on_hover_text(crate::pickcache::NotIndexed::Building.to_string());
+                ui.ctx().request_repaint();
             }
-            ui.separator();
-            // The palette picker. Every registered theme, by the
-            // name `crate::theme` gives it — the registry IS the
-            // menu, so a theme cannot be shipped and left
-            // unreachable.
-            //
-            // A combo lays itself out at the cursor whether the row has
-            // room or not (`egui`'s `button_frame` takes the rect before
-            // the wrap), so the wrapping row is asked first, against the
-            // width the picker took when it was last drawn: a picker that
-            // would run past the edge starts the next line.
-            let picker_id = ui.id().with("viewer_theme_width");
-            let last_width: Option<f32> = ui.ctx().data(|data| data.get_temp(picker_id));
-            if last_width.is_some_and(|width| ui.available_size_before_wrap().x < width) {
-                ui.end_row();
-            }
-            let picker = egui::ComboBox::from_id_salt("viewer_theme")
-                .selected_text(chosen.name)
-                .show_ui(ui, |ui| {
-                    for theme in Theme::ALL {
-                        ui.selectable_value(&mut *chosen, *theme, theme.name);
-                    }
-                });
-            let width = picker.response.rect.width() + ui.spacing().item_spacing.x;
-            ui.ctx().data_mut(|data| data.insert_temp(picker_id, width));
-            // **Beside the picker, not in the badge row above**:
-            // it is the only badge that is about a control rather
-            // than about the document or the picture, and a
-            // reader deciding whether a choice will survive the
-            // session needs it where the choice is made. It is
-            // drawn whether or not anything has been picked yet,
-            // because a standing fact is worth knowing BEFORE the
-            // choice, and it is drawn once because it is a read
-            // rather than an answer to the switch.
-            if let Some(badge) = frame::prefs_badge(self.store.unusable().as_ref()) {
-                draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+            None => {}
+        }
+        // The choices a refused save or offer left standing, each
+        // until it is answered or dismissed.
+        standing_controls(ui, &mut self.standing_save, &self.theme, &mut self.offered);
+        standing_controls(ui, &mut self.standing_offer, &self.theme, &mut self.offered);
+        // The at-rest badge, when the session took one
+        // (`DocSession::at_rest`): the verification verdict
+        // living past the commit.
+        if let Some(badge) = frame::at_rest_badge(self.session.at_rest()) {
+            draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+        }
+        // The advisory checks. It REPORTS: the scene below is
+        // drawn either way, because a product whose copies
+        // interpenetrate renders a picture that looks almost
+        // right and the finding is the only thing that says
+        // otherwise. The badge OPENS the window the findings'
+        // own sentences live in, and what a click means is
+        // this call site's — which is why the draw hands the
+        // response back rather than naming a window.
+        let refused = self
+            .session
+            .checks_refusal()
+            .zip(self.session.landed_pair())
+            .map(|(refusal, (doc, _))| refusal.spoken(doc).to_string());
+        let checks = frame::checks_badge(self.session.checks(), refused.as_deref());
+        if draw_badge(ui, &self.theme, &checks, self.session.doc(), ops).clicked() {
+            self.checks_shown = !self.checks_shown;
+        }
+        // The display budget's: shown while the δ on screen is
+        // the one the budget CHOSE when the document opened,
+        // and gone the moment the user picks their own.
+        if let Some(badge) = frame::delta_badge(
+            self.derived.budget_delta.as_ref(),
+            self.session.notation().length,
+        ) {
+            draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+        }
+        // The palette picker. Every registered theme, by the name
+        // `crate::theme` gives it — the registry IS the menu, so a
+        // theme cannot be shipped and left unreachable. A menu
+        // button, which takes the width of its label alone.
+        ui.menu_button(chosen.name, |ui| {
+            for theme in Theme::ALL {
+                ui.selectable_value(&mut *chosen, *theme, theme.name);
             }
         });
-        if let Some(status) = &self.status {
-            ui.scope(|ui| {
-                ui.set_max_width(panel_width);
-                ui.separator();
-                egui::ScrollArea::horizontal()
-                    .id_salt("viewer_status_line")
-                    .show(ui, |ui| {
-                        let said =
-                            crate::widgets::sentence(ui, status.said(), self.session.doc(), None);
-                        ops.extend(said.map(SessionOp::Follow));
-                    });
-            });
+        // **Beside the picker**: it is the only badge that is about a
+        // control rather than about the document or the picture, and
+        // a reader deciding whether a choice will survive the session
+        // needs it where the choice is made. It is drawn whether or
+        // not anything has been picked yet, because a standing fact
+        // is worth knowing BEFORE the choice, and it is drawn once
+        // because it is a read rather than an answer to the switch.
+        if let Some(badge) = frame::prefs_badge(self.store.unusable().as_ref()) {
+            draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+        }
+        // **The three display seams that hold a refusal.**
+        // Each is a read of held state — the scene fault kept
+        // until a rebuild lands, the pick cache's own held
+        // refusal or the copies its index could not draw, the
+        // projection the viewport could not form — so each stands
+        // for as long as what it reads holds, rather than until the
+        // next acting batch sweeps a line. What a pick aimed at the missing index gets is
+        // still the line's, because that is an outcome
+        // (`frame::unindexed_refusal`).
+        for badge in [
+            frame::scene_badge(self.scene_fault.as_ref()),
+            frame::index_badge(
+                self.picks.error(),
+                self.picks.index(),
+                self.session.landed_pair(),
+            ),
+            frame::projection_badge(self.projection_fault.as_ref()),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+        }
+        // **The committed profiles the last drawn frame drew
+        // nothing of.** Not one of the three above: those hold a
+        // refusal until the seam they name succeeds, and this is a
+        // count the frame re-takes. A profile left out of the
+        // picture is otherwise a document without it.
+        if let Some(badge) = frame::profiles_badge(self.viewport_reads.profiles_undrawn) {
+            draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+        }
+        // And the held edges the mark could not tell held or not.
+        if let Some(badge) = frame::held_edges_badge(
+            self.viewport_reads.held_edges_refused.as_ref(),
+            self.session.landed_pair().map(|(doc, _)| doc),
+        ) {
+            draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+        }
+        // The door's answer, the certified clearances and a
+        // `range?` run's answer are background results too; they
+        // change the Checks window, its badge, the graph's boxes and
+        // the properties pane, not the picture, so a slower wake
+        // than a spinner's is enough.
+        if self.session.proving() || self.session.certifying() || self.session.ranging() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(250));
         }
     }
 }
@@ -3286,8 +3636,8 @@ pub fn initial_layout() -> Tree<Pane> {
 /// The path goes through [`SessionOp::Open`] — the same typed door
 /// the dialog feeds; a CLI argument is a way of choosing the `Path`,
 /// never a different code path. An open that refuses shows its typed
-/// refusal in the status line over the built-in startup document,
-/// exactly as a refused dialog open would.
+/// refusal in the status line over the empty untitled document the
+/// viewer starts on, exactly as a refused dialog open would.
 ///
 /// The depth buffer request is load-bearing — see `gpu`'s module docs.
 ///
@@ -3408,7 +3758,7 @@ impl core::error::Error for WebStartupError {}
 ///
 /// **No `open` parameter, unlike `run`.** There is no path to hand
 /// it: the browser build links no file dialog and has no filesystem
-/// to name, so it opens on the built-in startup document and stays
+/// to name, so it opens on an empty untitled document and stays
 /// there. That is the spike's stated scope, not an oversight —
 /// document I/O in the browser needs the download/upload or OPFS
 /// story GUI-5 owns.
@@ -3464,7 +3814,10 @@ mod tests {
     #![allow(clippy::expect_used)]
     #![allow(clippy::panic)]
 
-    use super::{CANCELED_LINE, GRAPH_SHARE_CAP, Polarity, Theme, ViewerApp, graph_fraction};
+    use super::{
+        CANCELED_LINE, CONTROLS, GRAPH_SHARE_CAP, MORE_CONTROLS, Polarity, Theme, ViewerApp,
+        graph_fraction, toolbar_line_height,
+    };
     use crate::session::SessionOp;
     use eframe::egui;
 
@@ -3569,10 +3922,11 @@ mod tests {
     /// What one headless frame of the toolbar occupied, and what it
     /// was given to occupy.
     struct Row {
-        /// The width the row's content laid itself out across.
+        /// How far right of the panel's left edge the row's content
+        /// was laid out: the right end of the last text run painted.
         occupied: f32,
-        /// The width the panel offered it.
-        available: f32,
+        /// The height of the whole toolbar panel, both its rows.
+        height: f32,
         /// The panel's own rectangle — the region a status line has to
         /// stay inside, and whose left edge is where egui would put a
         /// wrapped label's second line.
@@ -3582,6 +3936,9 @@ mod tests {
         status: Vec<egui::Rect>,
         /// Every text run the second frame painted, in paint order.
         painted: Vec<String>,
+        /// Every text run the last frame painted, with the rect it is
+        /// laid out in and the clip it was painted under.
+        runs: Vec<(String, egui::Rect, egui::Rect)>,
         /// The clip rect that sentence was painted under: the part of
         /// a line outside it is not on screen.
         status_clip: egui::Rect,
@@ -3591,8 +3948,6 @@ mod tests {
         /// vertical, and the panel's own border starts at the
         /// window's edge). `-inf` for none.
         rule_right: f32,
-        /// [`crate::widgets::message_floor`] in the panel.
-        floor: f32,
     }
 
     /// A status line longer than a narrow window's toolbar row, in the
@@ -3651,21 +4006,31 @@ mod tests {
         width: f32,
         prepare: impl FnOnce(&mut ViewerApp),
         sentence: Option<&str>,
-        mut input: impl FnMut(&Row) -> Vec<egui::Event>,
+        input: impl FnMut(&Row) -> Vec<egui::Event>,
     ) -> Row {
+        toolbar_run(width, prepare, sentence, input).0
+    }
+
+    /// [`toolbar_driven`], answering the app it drove as well.
+    fn toolbar_run(
+        width: f32,
+        prepare: impl FnOnce(&mut ViewerApp),
+        sentence: Option<&str>,
+        mut input: impl FnMut(&Row) -> Vec<egui::Event>,
+    ) -> (Row, ViewerApp) {
         let ctx = egui::Context::default();
-        let mut app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+        let mut app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
             .expect("startup that needs no graphics device");
         prepare(&mut app);
         let mut row = Row {
             occupied: f32::NAN,
-            available: f32::NAN,
+            height: f32::NAN,
             panel: egui::Rect::NOTHING,
             status: Vec::new(),
             painted: Vec::new(),
+            runs: Vec::new(),
             status_clip: egui::Rect::NOTHING,
             rule_right: f32::NEG_INFINITY,
-            floor: f32::NAN,
         };
         let mut frame = 0;
         loop {
@@ -3685,22 +4050,19 @@ mod tests {
             let app = &mut app;
             let row = &mut row;
             let mut output = ctx.run_ui(input, |ui| {
-                egui::Panel::top("viewer_toolbar").show(ui, |ui| {
+                let panel = egui::Panel::top("viewer_toolbar").show(ui, |ui| {
                     let mut ops: Vec<SessionOp> = Vec::new();
                     let mut chosen = Theme::ALL[0];
-                    row.available = ui.available_width();
                     row.panel = ui.max_rect();
-                    row.floor = crate::widgets::message_floor(ui);
-                    // The row's OWN rect, through a scope: a panel's
-                    // `Ui` is expanded to the panel's width whatever
-                    // it holds, so its `min_rect` answers the window
-                    // rather than the toolbar.
-                    let laid_out = ui.scope(|ui| {
-                        app.toolbar_ui(ui, &mut ops, &mut chosen);
-                    });
-                    row.occupied = laid_out.response.rect.width();
+                    app.toolbar_ui(ui, &mut ops, &mut chosen);
                 });
+                row.height = panel.response.rect.height();
             });
+            row.occupied = painted_text(&output.shapes)
+                .iter()
+                .map(|(_, rect)| rect.right() - row.panel.left())
+                .fold(f32::NEG_INFINITY, f32::max);
+            row.runs = clipped_runs(&output.shapes);
             let painted = crate::pane::headless::landed_in(&output.shapes);
             row.painted = painted.iter().map(|landed| landed.text.clone()).collect();
             let landed =
@@ -3727,7 +4089,34 @@ mod tests {
             // it did not see taken.
             output.textures_delta.clear();
         }
-        row
+        (row, app)
+    }
+
+    /// Every text run in `shapes`, with the rect it is laid out in and
+    /// the clip it was painted under.
+    fn clipped_runs(
+        shapes: &[egui::epaint::ClippedShape],
+    ) -> Vec<(String, egui::Rect, egui::Rect)> {
+        let mut out = Vec::new();
+        for clipped in shapes {
+            let mut runs = Vec::new();
+            fn walk(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+                match shape {
+                    egui::Shape::Text(text) => out.push((
+                        text.galley.text().to_owned(),
+                        egui::Rect::from_min_size(text.pos, text.galley.size()),
+                    )),
+                    egui::Shape::Vec(inner) => inner.iter().for_each(|shape| walk(shape, out)),
+                    _ => {}
+                }
+            }
+            walk(&clipped.shape, &mut runs);
+            out.extend(
+                runs.into_iter()
+                    .map(|(text, rect)| (text, rect, clipped.clip_rect)),
+            );
+        }
+        out
     }
 
     /// Where the toolbar's canceled line landed in a window `width`
@@ -3738,8 +4127,7 @@ mod tests {
             width,
             |app| {
                 let tol = pncad::tolerance::witness();
-                let (document, _) =
-                    crate::scene::plate_with_hole(tol).expect("the startup document");
+                let (document, _) = crate::scene::plate_with_hole(tol).expect("the plate fixture");
                 let mut session = crate::session::DocSession::inline(document, tol);
                 session.pump();
                 session.perform(SessionOp::Reevaluate);
@@ -3773,7 +4161,7 @@ mod tests {
         let tol = pncad::tolerance::witness();
         // The plate, and the plate with a row of `u32::MAX` copies of it,
         // which runs out of the default member budget at the row.
-        let (plate, body) = crate::scene::plate_with_hole(tol).expect("the startup document");
+        let (plate, body) = crate::scene::plate_with_hole(tol).expect("the plate fixture");
         let (huge, row) = crate::test_support::row_of_copies(
             &plate,
             body,
@@ -3887,45 +4275,29 @@ mod tests {
         }
     }
 
-    /// **The canceled line wraps whole**: at the row's own left edge,
-    /// and never split between the end of one line of the toolbar and
-    /// the start of the next.
-    ///
-    /// It sits in the toolbar's wrapping row, where
-    /// `egui::Label::layout_in_ui` starts a label beside the widget
-    /// before it and puts its second line at the panel's left edge.
-    /// Where the line falls on the row moves with the window, so the
-    /// row sweeps the width across the range a phone and a half-tiled
-    /// desktop window give, rather than guessing one width where the
-    /// cursor happens to sit near the end of a line.
+    /// **The canceled line is one line**, at a window narrower than the
+    /// floor, a narrow one and an unbounded one: it runs on along the
+    /// toolbar's second row rather than wrapping under itself, which
+    /// would make the toolbar taller. Red if the row lays a sentence out
+    /// at the window's width.
     #[test]
-    fn the_toolbars_canceled_line_begins_every_line_in_the_same_place() {
-        for width in (0..=16).map(|step| NARROW / 2.0 + 25.0 * step as f32) {
+    fn the_toolbars_canceled_line_is_one_line() {
+        for width in [150.0, NARROW, UNBOUNDED] {
             let row = canceled_line(width);
-            assert!(
-                !row.status.is_empty(),
-                "the canceled line was painted at a {width}-point window"
-            );
-            let first = row.status[0].left();
-            let drift = row
-                .status
-                .iter()
-                .map(|line| (line.left() - first).abs())
-                .fold(f32::NEG_INFINITY, f32::max);
-            assert!(
-                drift <= SLACK,
-                "at a {width}-point window every line of the canceled line \
-                 begins under the first ({drift} points of drift across {:?})",
+            assert_eq!(
+                row.status.len(),
+                1,
+                "at a {width}-point window the canceled line is painted, on one line: {:?}",
                 row.status
             );
         }
     }
 
-    /// **The row does not fit a narrow window.** This is the
-    /// measurement the wrapping answers, and the reason the row below
-    /// is a hold rather than a tautology: if the toolbar ever loses
-    /// enough controls to fit, this reads red, and the honest repair
-    /// is to retire both rows rather than to widen the number.
+    /// **The controls do not all fit a narrow window.** This is the
+    /// measurement the folding answers, and the reason the rows below
+    /// are holds rather than tautologies: if the toolbar ever loses
+    /// enough controls to fit, this reads red, and the honest repair is
+    /// to retire them rather than to widen the number.
     #[test]
     fn the_toolbar_asks_for_more_width_than_a_narrow_window_gives() {
         let natural = toolbar_row(UNBOUNDED).occupied;
@@ -3935,20 +4307,308 @@ mod tests {
         );
     }
 
-    /// **And it wraps rather than running off the edge.** A row laid
-    /// out past the window's right edge is clipped, and a clipped
-    /// control is not small — it is unreachable, which for the two
-    /// cancel doors means no exit from a gesture at all.
+    /// A plain wheel over the toolbar's first row, `at` it, then frames
+    /// for egui's smoothed scroll to spend it in — the events
+    /// [`toolbar_driven`] takes, one batch per call, `None` once spent.
+    fn wheeled(step: usize, at: egui::Pos2) -> Option<Vec<egui::Event>> {
+        match step {
+            1 => Some(vec![
+                egui::Event::PointerMoved(at),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0.0, -4000.0),
+                    phase: egui::TouchPhase::Move,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]),
+            2..=40 => Some(vec![egui::Event::PointerMoved(at)]),
+            _ => None,
+        }
+    }
+
+    /// A click at `at`: the press, then the release a frame later.
+    fn clicked(at: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
+        vec![
+            egui::Event::PointerMoved(at),
+            egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]
+    }
+
+    /// Where `text` was painted in `row`, and the clip it was painted
+    /// under.
+    fn run_of(row: &Row, text: &str) -> Option<(egui::Rect, egui::Rect)> {
+        row.runs
+            .iter()
+            .find(|(run, _, _)| run == text)
+            .map(|&(_, rect, clip)| (rect, clip))
+    }
+
+    /// **Below the floor the toolbar scrolls as one unit, under a plain
+    /// wheel.** In a window narrower than
+    /// [`crate::widgets::message_floor`] the toolbar is laid out at the
+    /// floor, so the menu of folded controls at the end of its first row
+    /// lies past the window's edge; a plain wheel — no shift held — over
+    /// the row brings it inside. Red if the wheel scrolls nothing, as it
+    /// does in a sideways region that does not take the only direction
+    /// it has (`egui::Style::always_scroll_the_only_direction`).
     #[test]
-    fn the_toolbar_wraps_rather_than_running_past_a_narrow_window() {
-        let row = toolbar_row(NARROW);
+    fn below_the_floor_a_plain_wheel_scrolls_the_toolbar_into_reach() {
+        let width = 150.0;
+        let at_rest = toolbar_row(width);
+        // A control wholly outside a scroll area's visible part is not
+        // painted at all.
         assert!(
-            row.occupied <= row.available,
-            "the toolbar occupied {} points of the {} it was given, so {} points of it lie past the right edge",
-            row.occupied,
-            row.available,
-            row.occupied - row.available
+            run_of(&at_rest, MORE_CONTROLS)
+                .is_none_or(|(menu, _)| menu.right() > at_rest.panel.right() + SLACK),
+            "the premise: below the floor the menu lies past the edge ({:?}, panel {:?})",
+            run_of(&at_rest, MORE_CONTROLS),
+            at_rest.panel
         );
+        let mut step = 0;
+        let scrolled = toolbar_driven(
+            width,
+            |_| {},
+            None,
+            |row| {
+                step += 1;
+                wheeled(
+                    step,
+                    egui::pos2(row.panel.left() + 8.0, row.panel.top() + 6.0),
+                )
+                .unwrap_or_default()
+            },
+        );
+        let (menu, _) = run_of(&scrolled, MORE_CONTROLS).expect("the menu is painted");
+        assert!(
+            menu.right() <= scrolled.panel.right() + SLACK,
+            "scrolled, the menu is inside the panel ({menu:?}, panel {:?})",
+            scrolled.panel
+        );
+    }
+
+    /// **A control in a row that overflows takes its click**, and no
+    /// scroll bar over the row takes it first. Below the floor, scrolled
+    /// to its end, the menu at the end of the first row opens on a
+    /// click, and the folded control it holds acts on one.
+    #[test]
+    fn a_control_in_an_overflowing_row_takes_its_click() {
+        let width = 150.0;
+        let mut step = 0;
+        let (_, app) = toolbar_run(
+            width,
+            |app| assert!(!app.controls_shown, "the premise: the guide is closed"),
+            None,
+            |row| {
+                step += 1;
+                if let Some(events) = wheeled(
+                    step,
+                    egui::pos2(row.panel.left() + 8.0, row.panel.top() + 6.0),
+                ) {
+                    return events;
+                }
+                // Press, release, then frames for the menu to open.
+                let (target, pressed) = match step {
+                    41 => (MORE_CONTROLS, Some(true)),
+                    42 => (MORE_CONTROLS, Some(false)),
+                    43..=45 => (MORE_CONTROLS, None),
+                    46 => (CONTROLS, Some(true)),
+                    47 => (CONTROLS, Some(false)),
+                    _ => return Vec::new(),
+                };
+                let (rect, _) = run_of(row, target)
+                    .unwrap_or_else(|| panic!("{target} is painted: {:?}", row.painted));
+                match pressed {
+                    Some(pressed) => clicked(rect.center(), pressed),
+                    None => vec![egui::Event::PointerMoved(rect.center())],
+                }
+            },
+        );
+        assert!(
+            app.controls_shown,
+            "the folded control's click opened the guide"
+        );
+    }
+
+    /// **Every painted part of the toolbar lies inside its row, at every
+    /// width, and at or above the floor every control of the first row is
+    /// wholly in sight** — swept from below the floor to a desktop
+    /// window, with the New… form open and a save-beside choice standing,
+    /// the two states that put the most on the rows.
+    #[test]
+    fn every_painted_toolbar_rect_lies_inside_its_row() {
+        let dir = std::env::temp_dir().join(format!("toolbar-rows-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a scratch directory");
+        let (original, copy) = (dir.join("a.pncad"), dir.join("b.pncad"));
+        let ctx = egui::Context::default();
+        let mut app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
+            .expect("startup that needs no graphics device");
+        app.perform_batch(vec![SessionOp::Save(original)]);
+        app.perform_batch(vec![SessionOp::Save(copy)]);
+        let removed = std::fs::remove_dir_all(&dir);
+        assert!(app.standing_save.is_some(), "the premise: a choice stands");
+        for open in [false, true] {
+            app.drafts.new_doc_name = open.then(String::new);
+            for width in (0..=29).map(|step| 120.0 + 40.0 * step as f32) {
+                let (mut panel, mut line, mut floor, mut spacing) =
+                    (egui::Rect::NOTHING, 0.0, 0.0, 0.0);
+                let mut shapes = Vec::new();
+                for _ in 0..2 {
+                    let input = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(width, 600.0),
+                        )),
+                        ..Default::default()
+                    };
+                    let mut output = ctx.run_ui(input, |ui| {
+                        egui::Panel::top("viewer_toolbar").show(ui, |ui| {
+                            let mut ops: Vec<SessionOp> = Vec::new();
+                            let mut chosen = Theme::ALL[0];
+                            panel = ui.max_rect();
+                            line = toolbar_line_height(ui);
+                            floor = crate::widgets::message_floor(ui);
+                            spacing = ui.spacing().item_spacing.y;
+                            app.toolbar_ui(ui, &mut ops, &mut chosen);
+                        });
+                    });
+                    output.textures_delta.clear();
+                    shapes = output.shapes;
+                }
+                // The first row is at the panel's top, and the second
+                // under the rule between them, each one line.
+                let first =
+                    egui::Rect::from_x_y_ranges(panel.x_range(), panel.top()..=panel.top() + line);
+                let below = first.bottom() + 2.0 * spacing + spacing.max(6.0);
+                let second = egui::Rect::from_x_y_ranges(panel.x_range(), below..=below + line);
+                for clipped in &shapes {
+                    let shown = clipped
+                        .shape
+                        .visual_bounding_rect()
+                        .intersect(clipped.clip_rect);
+                    // The panel's own ground and frame, and the fade and arrow at a
+                    // clipped edge of the whole toolbar, span both rows;
+                    // they are not things the rows hold.
+                    let ground = matches!(clipped.shape, egui::Shape::Mesh(_) | egui::Shape::Path(_))
+                            || shown.contains_rect(first.union(second))
+                        // The panel's frame: its border runs the window's
+                        // width, past the panel's margins either side.
+                        || shown.left() < panel.left() - SLACK && shown.right() > panel.right() + SLACK;
+                    if !shown.is_positive() || ground {
+                        continue;
+                    }
+                    let inside = |row: egui::Rect| row.expand(SLACK).contains_rect(shown);
+                    let rule = shown.height() <= 2.0 * SLACK
+                        && shown.top() >= first.bottom()
+                        && shown.bottom() <= second.top()
+                        && panel.expand(SLACK).x_range().contains(shown.left())
+                        && panel.expand(SLACK).x_range().contains(shown.right());
+                    assert!(
+                        inside(first) || inside(second) || rule,
+                        "at a {width}-point window (New… open: {open}) a shape painted at \
+                         {shown:?} lies in neither row ({first:?}, {second:?}): {:?}",
+                        clipped.shape
+                    );
+                }
+                if width >= floor {
+                    for (text, rect, clip) in clipped_runs(&shapes) {
+                        let on_first = rect.center().y < first.bottom();
+                        if on_first && !open {
+                            assert!(
+                                clip.expand(SLACK).contains_rect(rect),
+                                "at a {width}-point window, at or above the floor, {text:?} on \
+                                 the first row is cut by its edge ({rect:?} under {clip:?})"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        removed.expect("the fixture removes its folder");
+    }
+
+    /// The toolbar panel's height in a window of each of `widths`, two
+    /// frames each, over one app `prepare` put in the state a row is
+    /// about.
+    fn toolbar_heights(prepare: impl FnOnce(&mut ViewerApp), widths: &[f32]) -> Vec<f32> {
+        let ctx = egui::Context::default();
+        let mut app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
+            .expect("startup that needs no graphics device");
+        prepare(&mut app);
+        widths
+            .iter()
+            .map(|&width| {
+                let mut height = f32::NAN;
+                for _ in 0..2 {
+                    let input = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(width, 600.0),
+                        )),
+                        ..Default::default()
+                    };
+                    let mut output = ctx.run_ui(input, |ui| {
+                        let panel = egui::Panel::top("viewer_toolbar").show(ui, |ui| {
+                            let mut ops: Vec<SessionOp> = Vec::new();
+                            let mut chosen = Theme::ALL[0];
+                            app.toolbar_ui(ui, &mut ops, &mut chosen);
+                        });
+                        height = panel.response.rect.height();
+                    });
+                    output.textures_delta.clear();
+                }
+                height
+            })
+            .collect()
+    }
+
+    /// **The toolbar's height is one number**: the same at every window
+    /// width, with a status on its strip or none, and with the canceled
+    /// line and its recourse in the row. Everything under the toolbar —
+    /// the viewport first — is laid out from where it ends, so a
+    /// toolbar that grew by any amount would move the picture between
+    /// two clicks aimed at it.
+    #[test]
+    fn the_toolbar_is_the_same_height_whatever_it_holds() {
+        let widths = [150.0, NARROW, 1400.0, UNBOUNDED];
+        let at_rest = toolbar_heights(|_| {}, &widths);
+        let height = at_rest[0];
+        assert!(
+            height.is_finite() && height > 0.0,
+            "the panel was drawn: {height}"
+        );
+        let said = toolbar_heights(
+            |app| {
+                app.status = Some(crate::frame::Message::new(
+                    crate::frame::Subject::Document,
+                    STATUS,
+                    crate::frame::Retold::Again,
+                ));
+            },
+            &widths,
+        );
+        for (what, heights) in [("at rest", at_rest), ("with a status", said)] {
+            for (width, measured) in widths.iter().zip(heights) {
+                assert_eq!(
+                    measured, height,
+                    "{what} at a {width}-point window the toolbar is {measured} points tall"
+                );
+            }
+        }
+        let canceled = canceled_line(NARROW);
+        assert_eq!(canceled.height, height, "with the canceled line in the row");
+        let form = toolbar_heights(|app| app.drafts.new_doc_name = Some(String::new()), &widths);
+        for (width, measured) in widths.iter().zip(form) {
+            assert_eq!(
+                measured, height,
+                "with the New… form open at a {width}-point window the toolbar is {measured} \
+                 points tall"
+            );
+        }
     }
 
     /// Every text run a headless frame painted, with the rect it
@@ -3997,7 +4657,7 @@ mod tests {
             // row about `tooltip_delay`. Nothing else about the hover
             // changes.
             ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
-            let app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+            let app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
                 .expect("startup that needs no graphics device");
             Self {
                 ctx,
@@ -4122,7 +4782,7 @@ mod tests {
             !shown(&rest, DRAG) && !shown(&rest, FREE_MOVE),
             "no gesture in flight, no cancel on the toolbar: {rest:?}"
         );
-        // The startup plate's extrude (`scene::plate_with_hole`).
+        // The plate fixture's extrude (`scene::plate_with_hole`).
         let extrude = toolbar.app.session.doc().ids()[1];
         let begun = toolbar.app.session.perform(SessionOp::BeginGesture {
             node: extrude,
@@ -4275,52 +4935,27 @@ mod tests {
         }
     }
 
-    /// **And the STATUS LINE wraps under itself**, in the real
-    /// toolbar, which is Ev's second symptom measured where he saw it:
-    /// egui starts a label in a wrapping row beside the widget before
-    /// it and puts every line after the first at the panel's left
-    /// edge. So the reading that answers the symptom is not "it fits"
-    /// — it is that the lines begin under EACH OTHER.
+    /// **The STATUS LINE is one line**, in the real toolbar, at a narrow
+    /// window and an unbounded one alike: a line that wrapped would make
+    /// the strip as tall as the sentence, and the viewport under it
+    /// would move with every status that came and went.
     #[test]
-    fn the_toolbars_status_line_wraps_under_itself_rather_than_at_the_windows_edge() {
-        let row = toolbar_with(NARROW, Some(STATUS));
-        assert!(
-            row.status.len() > 1,
-            "the fixture has to be longer than what is left of a {NARROW}-point \
-             toolbar row, or this row is not about wrapping: {:?}",
-            row.status
-        );
-        let first = row.status[0].left();
-        let drift = row
-            .status
-            .iter()
-            .map(|line| (line.left() - first).abs())
-            .fold(f32::NEG_INFINITY, f32::max);
-        assert!(
-            drift <= SLACK,
-            "every line of the status begins under the first ({drift} points \
-             of drift across {:?})",
-            row.status
-        );
-        // **And the width it wrapped at is the WINDOW's**, which is
-        // the reading that says the rows above can fail: a wrap at a
-        // constant, or at anything but the row it is in, would read
-        // the same line count at both widths.
-        let wide = toolbar_with(UNBOUNDED, Some(STATUS));
-        assert_eq!(
-            wide.status.len(),
-            1,
-            "a window nothing constrains lays the same status out on one line \
-             ({:?})",
-            wide.status
-        );
+    fn the_toolbars_status_line_is_one_line_at_every_width() {
+        for width in [NARROW, UNBOUNDED] {
+            let row = toolbar_with(width, Some(STATUS));
+            assert_eq!(
+                row.status.len(),
+                1,
+                "at a {width}-point window the status is laid out on one line: {:?}",
+                row.status
+            );
+        }
     }
 
     /// **What of the status line is on screen lies inside the panel, at
-    /// every width**, the ones below the message floor included; where
-    /// the panel is as wide as the floor, the whole line does, so the
-    /// row scrolls only below the floor. The separator above the line
-    /// spans the panel and no further.
+    /// every width**, the ones below the message floor included; the
+    /// rest scrolls into reach. At or above the floor the rule above
+    /// the line spans the panel and no further.
     ///
     /// The sweep runs from below the floor to past a half-tiled
     /// desktop, in steps fine enough to put the controls' last line at
@@ -4329,17 +4964,14 @@ mod tests {
     fn the_toolbars_status_line_is_drawn_inside_the_panel_at_every_width() {
         for width in (0..=26).map(|step| 120.0 + 20.0 * step as f32) {
             let row = toolbar_with(width, Some(STATUS));
+            // Below the floor the toolbar is laid out at the floor and the
+            // line may begin past the window's edge, until the toolbar is
+            // scrolled; at or above it, it begins on screen.
             assert!(
-                !row.status.is_empty(),
+                width < 200.0 || !row.status.is_empty(),
                 "the status line was painted at a {width}-point window"
             );
             for line in &row.status {
-                assert!(
-                    (line.left() - row.panel.left()).abs() <= SLACK,
-                    "at a {width}-point window every line of the status begins at the \
-                     panel's left edge ({line:?}, panel {:?})",
-                    row.panel
-                );
                 let shown = line.right().min(row.status_clip.right());
                 assert!(
                     shown <= row.panel.right() + SLACK,
@@ -4349,22 +4981,13 @@ mod tests {
                     row.status_clip,
                     row.panel
                 );
-                // Unclipped: a line laid out past the panel and hidden
-                // by the scroll area's clip passes the reading above.
-                if row.panel.width() >= row.floor {
-                    assert!(
-                        line.right() <= row.panel.right() + SLACK,
-                        "at a {width}-point window, as wide as the floor ({}), the status \
-                         line is laid out {} points past the panel, so it scrolls where it \
-                         could wrap ({line:?}, panel {:?})",
-                        row.floor,
-                        line.right() - row.panel.right(),
-                        row.panel
-                    );
-                }
             }
+            // Below the floor the rule is laid out at the floor, and
+            // scrolls with the rest of the toolbar.
+            let floor = 200.0;
             assert!(
-                row.rule_right.is_finite() && row.rule_right <= row.panel.right() + SLACK,
+                width < floor
+                    || row.rule_right.is_finite() && row.rule_right <= row.panel.right() + SLACK,
                 "at a {width}-point window the status row's separator ends at {} against a \
                  panel ending at {}",
                 row.rule_right,
@@ -4373,12 +4996,12 @@ mod tests {
         }
     }
 
-    /// **Below the floor the status line scrolls**: it is laid out at
-    /// the floor, wider than the panel, and scrolling it to its end
-    /// brings that end on screen.
+    /// **A status line wider than its region scrolls**: it is laid
+    /// out on one line, wider than the panel, and a sideways wheel over
+    /// it brings its end on screen.
     #[test]
-    fn below_the_floor_the_toolbars_status_line_scrolls_to_the_rest() {
-        let width = 150.0;
+    fn a_status_line_wider_than_its_region_scrolls_to_the_rest() {
+        let width = 200.0;
         let at_rest = toolbar_with(width, Some(STATUS));
         let widest = at_rest
             .status
@@ -4387,8 +5010,8 @@ mod tests {
             .fold(f32::NEG_INFINITY, f32::max);
         assert!(
             widest > at_rest.panel.right() + SLACK,
-            "at a {width}-point window the status is laid out wider than the panel, at the \
-             floor ({widest} against panel {:?})",
+            "at a {width}-point window the status is laid out wider than the panel \
+             ({widest} against panel {:?})",
             at_rest.panel
         );
         let mut step = 0;
@@ -4408,14 +5031,17 @@ mod tests {
                 };
                 // A sideways wheel over the line, then frames for
                 // egui's smoothed scroll to spend it in.
-                let over = egui::pos2(row.panel.center().x, first.center().y);
+                let over = egui::pos2(
+                    first.left().max(row.status_clip.left()) + 4.0,
+                    first.center().y,
+                );
                 step += 1;
                 match step {
                     1 => vec![
                         egui::Event::PointerMoved(over),
                         egui::Event::MouseWheel {
                             unit: egui::MouseWheelUnit::Point,
-                            delta: egui::vec2(-400.0, 0.0),
+                            delta: egui::vec2(-4000.0, 0.0),
                             phase: egui::TouchPhase::Move,
                             modifiers: egui::Modifiers::NONE,
                         },
@@ -4449,7 +5075,7 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("a scratch directory");
         let (original, copy) = (dir.join("a.pncad"), dir.join("b.pncad"));
         let row = toolbar_drawn(
-            NARROW,
+            UNBOUNDED,
             |app| {
                 app.perform_batch(vec![SessionOp::Save(original.clone())]);
                 assert!(
@@ -4473,7 +5099,7 @@ mod tests {
         }
         // A second app over the original's document, so the same id.
         let ctx = egui::Context::default();
-        let mut app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+        let mut app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
             .expect("startup that needs no graphics device");
         app.perform_batch(vec![SessionOp::Open(original.clone())]);
         app.perform_batch(vec![SessionOp::Save(copy.clone())]);
@@ -4518,7 +5144,7 @@ mod tests {
                 .ids()
                 .into_iter()
                 .find(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
-                .expect("the startup document holds an extrude");
+                .expect("the plate fixture holds an extrude");
             let pattern = app
                 .session
                 .perform(SessionOp::AddPattern {
@@ -4564,7 +5190,7 @@ mod tests {
             row.painted
         );
         let ctx = egui::Context::default();
-        let mut app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+        let mut app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
             .expect("startup that needs no graphics device");
         let op = mirror(&mut app);
         app.perform_batch(vec![op]);
@@ -4602,14 +5228,14 @@ mod tests {
     fn an_undo_takes_a_standing_offer_down() {
         use pncad::document::{Node, Operand};
         let ctx = egui::Context::default();
-        let mut app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+        let mut app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
             .expect("startup that needs no graphics device");
         let doc = app.session.committed_doc();
         let body = doc
             .ids()
             .into_iter()
             .find(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
-            .expect("the startup document holds an extrude");
+            .expect("the plate fixture holds an extrude");
         // An unrelated edit, then the pattern: two states to step back over.
         app.perform_batch(vec![SessionOp::SetLabel {
             node: body,
@@ -4666,7 +5292,7 @@ mod tests {
         );
     }
 
-    /// **Two startups are two documents**: the startup plate mints its
+    /// **Two startups are two documents**: the plate fixture mints its
     /// id, so the second launch's plate, saved at the first's file,
     /// refuses that it would replace another document.
     #[test]
@@ -4676,7 +5302,7 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("a scratch directory");
         let plate = dir.join("plate.pncad");
         let start = || {
-            ViewerApp::assemble(&egui::Context::default(), pncad::tolerance::witness())
+            ViewerApp::assemble_on_plate(&egui::Context::default(), pncad::tolerance::witness())
                 .expect("startup that needs no graphics device")
         };
         let (mut first, mut second) = (start(), start());
@@ -4684,7 +5310,7 @@ mod tests {
         assert_ne!(
             first_id,
             second.session.committed_doc().id(),
-            "one startup plate, two identities"
+            "one plate fixture, two identities"
         );
         let saved = first.session.perform(SessionOp::Save(plate.clone()));
         assert!(saved.refusal.is_none(), "{:?}", saved.refusal);
@@ -4768,7 +5394,7 @@ mod tests {
     /// so the read a row owes is the one taken straight afterwards.
     fn started() -> (egui::Context, ViewerApp) {
         let ctx = egui::Context::default();
-        let app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+        let app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
             .expect("startup that needs no graphics device");
         (ctx, app)
     }
@@ -4922,7 +5548,7 @@ mod properties_pane_tests {
     #[test]
     fn the_wait_answers_a_frame_with_nothing_outstanding() {
         let ctx = egui::Context::default();
-        let mut app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+        let mut app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
             .expect("startup that needs no graphics device");
         let mut frame = eframe::Frame::_new_kittest();
         let painted: Vec<String> = settle(&mut app, quiescent, |app| {
@@ -4981,7 +5607,7 @@ mod properties_pane_tests {
         ReadsRow,
     }
 
-    /// Every text the app painted once the startup document has
+    /// Every text the app painted once the plate fixture has
     /// LANDED, with `tool` open and `picks` fed to it as the frame
     /// feeds a click's selection (`Tools::feed`, then the batch), and
     /// the collapsed section that hosts it ([`section_of`]) clicked
@@ -4996,13 +5622,13 @@ mod properties_pane_tests {
         picks: impl FnOnce(RecipeNodeId) -> Vec<Selection>,
     ) -> (RecipeNodeId, Vec<String>) {
         let ctx = egui::Context::default();
-        let mut app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+        let mut app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
             .expect("startup that needs no graphics device");
         let mut frame = eframe::Frame::_new_kittest();
         let mut paint = |app: &mut ViewerApp, events: Vec<egui::Event>| {
             app_frame(&ctx, app, &mut frame, WINDOW, None, events)
         };
-        // The startup document's body is its extrude (`plate_with_hole`).
+        // The plate fixture's body is its extrude (`plate_with_hole`).
         let body = extrude();
         app.tools.open(tool);
         clicked(&mut app, picks(body));
@@ -5316,7 +5942,7 @@ mod properties_pane_tests {
                 "{window:?}: the field keeps its width as typed text stops reading"
             );
 
-            // The rows no startup document reaches, drawn as the editor
+            // The rows the plate fixture does not reach, drawn as the editor
             // draws them in the room its value row has.
             let room = pane.right() - said[0].rows[0].left();
             let doc = driven.app.session.committed_doc();
@@ -5496,7 +6122,7 @@ mod properties_pane_tests {
         /// Properties pane sits under.
         const ELSEWHERE: egui::Pos2 = egui::Pos2::new(1590.0, 990.0);
 
-        /// The startup document with `ops` performed, a node selected
+        /// The plate fixture with `ops` performed, a node selected
         /// among them, and one frame drawn.
         fn with(ops: Vec<SessionOp>) -> Self {
             Self::with_seams(ops, |_| {})
@@ -5517,7 +6143,7 @@ mod properties_pane_tests {
             // A tooltip this row waited for would be a row about
             // `tooltip_delay`.
             ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
-            let mut app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+            let mut app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
                 .expect("startup that needs no graphics device");
             seams(&mut app);
             app.perform_batch(ops);
@@ -5721,27 +6347,27 @@ mod properties_pane_tests {
         }
     }
 
-    /// The startup plate's node at `at` in document order, read off the
-    /// startup document itself (`scene::plate_with_hole`): its profile,
+    /// The plate fixture's node at `at` in document order, read off the
+    /// plate fixture itself (`scene::plate_with_hole`): its profile,
     /// its extrude, its placement.
     fn startup_node(at: usize) -> RecipeNodeId {
-        let (doc, _) = crate::scene::plate_with_hole(pncad::tolerance::witness())
-            .expect("the startup document");
+        let (doc, _) =
+            crate::scene::plate_with_hole(pncad::tolerance::witness()).expect("the plate fixture");
         doc.ids()[at]
     }
 
-    /// The startup plate's extrude, and its one slot.
+    /// The plate fixture's extrude, and its one slot.
     fn extrude() -> RecipeNodeId {
         startup_node(1)
     }
 
-    /// The startup plate's world placement: the node its drawn copy is
+    /// The plate fixture's world placement: the node its drawn copy is
     /// picked on.
     fn placement() -> RecipeNodeId {
         startup_node(2)
     }
 
-    /// **The startup document with a revolve added, then `then`'s ops**:
+    /// **The plate fixture with a revolve added, then `then`'s ops**:
     /// a circle off its profile's own y axis turned a full turn about
     /// it. The revolve's axis point is a vector (`SlotId::Origin`, its x
     /// and y), which is what the vector rows below are about. Answers
@@ -6593,7 +7219,7 @@ mod properties_pane_tests {
         );
     }
 
-    /// **The startup document on an inline session, landed, with a
+    /// **The plate fixture on an inline session, landed, with a
     /// cap of its extrude selected** — and, where `stale`, the feature
     /// that made the cap deleted and the run that would drop it
     /// canceled, so the face still resolves against the landed run
@@ -6601,7 +7227,7 @@ mod properties_pane_tests {
     /// by the whole app; answers the feature the header's Delete names.
     fn a_face_of_the_body(stale: bool) -> (Driven, RecipeNodeId) {
         let tol = pncad::tolerance::witness();
-        let (document, _) = crate::scene::plate_with_hole(tol).expect("the startup document");
+        let (document, _) = crate::scene::plate_with_hole(tol).expect("the plate fixture");
         let mut session = crate::session::DocSession::inline(document, tol);
         session.pump();
         let face = cap_of(pncad::prelude::CapEnd::End);
@@ -6626,7 +7252,7 @@ mod properties_pane_tests {
         let ctx = egui::Context::default();
         ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
         let mut app =
-            ViewerApp::assemble(&ctx, tol).expect("startup that needs no graphics device");
+            ViewerApp::assemble_on_plate(&ctx, tol).expect("startup that needs no graphics device");
         app.session = session;
         let mut pane = Driven {
             ctx,
@@ -6730,7 +7356,7 @@ mod properties_pane_tests {
     #[test]
     fn an_orphan_space_is_renamed_and_deleted_from_properties() {
         let tol = pncad::tolerance::witness();
-        let (document, _) = crate::scene::plate_with_hole(tol).expect("the startup document");
+        let (document, _) = crate::scene::plate_with_hole(tol).expect("the plate fixture");
         let (document, space) =
             crate::test_support::inserted(&document, pncad::document::Node::Space, tol);
         let mut session = crate::session::DocSession::inline(document, tol);
@@ -6739,7 +7365,7 @@ mod properties_pane_tests {
         let ctx = egui::Context::default();
         ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
         let mut app =
-            ViewerApp::assemble(&ctx, tol).expect("startup that needs no graphics device");
+            ViewerApp::assemble_on_plate(&ctx, tol).expect("startup that needs no graphics device");
         app.session = session;
         let mut pane = Driven {
             ctx,
@@ -6851,7 +7477,7 @@ mod properties_pane_tests {
         );
     }
 
-    /// **The live profile editor over the startup plate**: its
+    /// **The live profile editor over the plate fixture**: its
     /// changes, one offer each, and what a pending draft does when it
     /// is let go of.
     mod live_editor {
@@ -7244,7 +7870,7 @@ mod properties_pane_tests {
             assert_ne!(hole_radius(&driven, profile), was, "the radius moved");
         }
 
-        /// The startup plate saved as another document (its own id, the
+        /// The plate fixture saved as another document (its own id, the
         /// same node and variable ids) into a fresh folder; the hole's
         /// radius typed as `typed` into the driven plate, its field
         /// still focused. Answers the app, the profile, the path and
@@ -7257,9 +7883,11 @@ mod properties_pane_tests {
             ));
             std::fs::create_dir_all(&dir).expect("a scratch directory");
             let path = dir.join("other.pncad");
-            let mut other =
-                ViewerApp::assemble(&egui::Context::default(), pncad::tolerance::witness())
-                    .expect("startup that needs no graphics device");
+            let mut other = ViewerApp::assemble_on_plate(
+                &egui::Context::default(),
+                pncad::tolerance::witness(),
+            )
+            .expect("startup that needs no graphics device");
             other.perform_batch(vec![SessionOp::Save(path.clone())]);
             let (mut driven, profile) = plate_open();
             let painted = driven.quiet();
@@ -8895,15 +9523,18 @@ mod properties_pane_tests {
     }
 
     /// **"Add to the product" is offered on the body under a viewport
-    /// pick, and the product's recourse is the same door.** A pick on
-    /// the startup plate's cap is on its world copy, which the product
-    /// reads: the pane says so and offers to take it out, where the
-    /// minting extrude would have offered nothing. Taken out, the slot
-    /// reads nothing: the pane offers the door on the same pick, and the
-    /// `EmptyProduct` recourse offers it on the drawn copy. Each click
-    /// is one action, which one undo takes back.
+    /// pick, and in the Checks window — never on the toolbar — while
+    /// the product reads nothing.** A pick on the plate's cap is on its
+    /// world copy, which the product reads: the pane says so and offers
+    /// to take it out, where the minting extrude would have offered
+    /// nothing. Taken out, the slot reads nothing: the pane offers the
+    /// door on the same pick, and the copy's unused finding offers it in
+    /// the Checks window. A product that reads nothing yet is where
+    /// every new document starts, so it is no fault, and the toolbar
+    /// carries no button for it. Each click is one action, which one
+    /// undo takes back.
     #[test]
-    fn the_product_door_is_offered_on_a_pick_and_as_the_empty_products_recourse() {
+    fn the_product_door_is_offered_on_a_pick_and_in_the_checks_window() {
         use crate::pane::properties::{ADD_TO_THE_PRODUCT, TAKE_OUT_OF_THE_PRODUCT};
         let mut driven = Driven::with(Vec::new());
         driven.settle();
@@ -8945,34 +9576,134 @@ mod properties_pane_tests {
         driven.perform(SessionOp::Undo);
         assert!(product_of(&driven).is_empty(), "one undo takes it back");
 
-        // The empty product's recourse: the door, on the drawn copy.
+        // Nothing selected: the door is not on the toolbar, and the
+        // Checks window offers it on the unused copy.
         driven.perform(SessionOp::Select(Selection::None));
-        let recourse = crate::test_support::product_commits(driven.app.session.current());
-        let [
-            crate::recourse::Commit {
-                label,
-                op: SessionOp::AddToProduct { node, body: None },
-            },
-        ] = &recourse[..]
-        else {
-            panic!("the recourse offers the door on the one drawn copy: {recourse:?}")
-        };
-        assert_eq!(*node, placement());
-        driven.click(label);
+        let painted = driven.quiet();
+        assert!(
+            !painted
+                .iter()
+                .any(|(run, _)| run.contains("to the product")),
+            "the toolbar carries no product door: {painted:?}"
+        );
+        driven.app.checks_shown = true;
+        // A window's first frame is egui's sizing pass, painted nothing.
+        driven.quiet();
+        driven.click(ADD_TO_THE_PRODUCT);
         driven.quiet();
         assert_eq!(
             product_of(&driven),
             [copy],
-            "the recourse's door adds the copy"
+            "the unused finding's door adds the copy"
+        );
+    }
+
+    /// **A failed node's Properties offer no product door.** A fillet
+    /// of the plate's hole rim far larger than the plate is thick fails;
+    /// selected, its pane offers no **Add to the product**, because a
+    /// node the run gave no value has no body to add
+    /// (`world::has_a_body_to_add`). Red if the pane offers the door on
+    /// a failed node.
+    #[test]
+    fn a_failed_nodes_properties_offer_no_product_door() {
+        use crate::pane::properties::ADD_TO_THE_PRODUCT;
+        let mut driven = Driven::with(Vec::new());
+        driven.settle();
+        let rim = {
+            let session = &driven.app.session;
+            let Some(Node::Profile(program)) = session.doc().node(startup_node(0)) else {
+                panic!("the plate opens on its profile")
+            };
+            let hole = format!("{:?}", program.ids[1][0]);
+            let eval = session.evaluation().expect("landed");
+            pncad::select::all_edges(eval, extrude())
+                .into_iter()
+                .filter(|name| {
+                    let said = format!("{name:?}");
+                    said.contains("RimEdge(Start") && said.contains(&hole)
+                })
+                .collect::<Vec<_>>()
+        };
+        assert!(!rim.is_empty(), "the hole's bottom rim");
+        driven.perform(SessionOp::AddFillet {
+            target: extrude(),
+            radius: crate::test_support::len(0.05),
+            selection: rim,
+        });
+        let fillet = driven.the_one(|node| matches!(node, Node::Fillet { .. }));
+        driven.settle();
+        assert!(
+            driven.app.session.run_standing().lacks(fillet),
+            "the premise: the oversized fillet fails"
+        );
+        driven.select(Selection::Node(fillet));
+        let painted = driven.quiet();
+        assert!(
+            painted.iter().any(|(run, _)| run.contains("failed")),
+            "the premise: the failure is on screen: {painted:?}"
         );
         assert!(
-            crate::test_support::product_commits(driven.app.session.current()).is_empty(),
-            "a product that gathers names no recourse"
+            !painted.iter().any(|(run, _)| run == ADD_TO_THE_PRODUCT),
+            "a failed node offers no product door: {painted:?}"
+        );
+    }
+
+    /// **A stranded product's recourse is painted beside its badge**,
+    /// on the toolbar's second row with the other reads: the node the
+    /// plate's product reads deleted under the slot, the product badge
+    /// says so and offers a drawn body to the product, and one click on
+    /// the painted offer answers it.
+    #[test]
+    fn a_stranded_products_recourse_is_painted_beside_its_badge() {
+        let mut driven = Driven::with_seams(Vec::new(), |app| {
+            let tol = pncad::tolerance::witness();
+            let doc = app.session.committed_doc().clone();
+            let product = doc
+                .product()
+                .and_then(|var| doc.operation_of(var))
+                .expect("the plate's product is a node's output");
+            let (doc, _) = crate::test_support::edited(
+                &doc,
+                pncad::document::DocEdit::DeleteNode { id: product },
+                tol,
+            );
+            app.session = crate::session::DocSession::inline(doc, tol);
+            app.session.pump();
+        });
+        driven.settle();
+        assert!(
+            matches!(
+                driven.app.session.product_fault(),
+                Some(pncad::document::ProductError::StrandedProduct { .. })
+            ),
+            "the premise: the slot reads a copy that is gone: {:?}",
+            driven.app.session.product_fault()
+        );
+        let painted = driven.quiet();
+        let offer = painted
+            .iter()
+            .find(|(run, _)| run.starts_with("Add ") && run.ends_with(" to the product"))
+            .cloned()
+            .unwrap_or_else(|| panic!("the recourse is painted: {painted:?}"));
+        let checks = painted
+            .iter()
+            .find(|(run, _)| run.starts_with("checks: "))
+            .unwrap_or_else(|| panic!("the checks badge is painted: {painted:?}"));
+        assert!(
+            (offer.1.center().y - checks.1.center().y).abs() <= 1.0,
+            "the recourse is on the reads' row: {offer:?} against {checks:?}"
+        );
+        driven.click(&offer.0);
+        driven.quiet();
+        assert!(
+            driven.app.session.product_fault().is_none(),
+            "the click answered the fault: {:?}",
+            driven.app.session.product_fault()
         );
     }
 
     /// **A copy the slot reads from outside the world is "in the
-    /// product", and its recourse moves it back.** The startup plate's
+    /// product", and its recourse moves it back.** The plate fixture's
     /// copy, given a space of its own, is still what the slot reads: a
     /// pick on it says so and offers no second add. The fault's recourse
     /// is the door on that copy, which puts it back into the world.
@@ -9211,7 +9942,7 @@ mod properties_pane_tests {
     }
 
     /// **A body's Properties list what reads it, and a click on a reader
-    /// selects it**: the startup plate's extrude is read by its world
+    /// selects it**: the plate fixture's extrude is read by its world
     /// placement at the source seat.
     ///
     /// *Breaks if* the read-by section is not drawn, the placement is
@@ -9235,7 +9966,7 @@ mod properties_pane_tests {
         );
     }
 
-    /// **The startup document's placement lists its six values once, in
+    /// **The plate fixture's placement lists its six values once, in
     /// the Properties, and only while it is selected.**
     ///
     /// *Breaks if* a constraint is drawn while nothing is selected, or
@@ -10215,7 +10946,7 @@ mod properties_pane_tests {
     }
 
     /// **An open tool's held pick follows a takeover too**: the mate
-    /// tool holding the startup plate's top cap on its copy, and the
+    /// tool holding the plate fixture's top cap on its copy, and the
     /// plate combined with a boss drawn on its cap and the re-point
     /// accepted, which takes the copy over with the union. At the commit the tool's pick follows to the cap as the
     /// union carries it; the survival step run before the landing keeps
@@ -10294,7 +11025,7 @@ mod properties_pane_tests {
         let rim = {
             let session = &driven.app.session;
             let Some(Node::Profile(program)) = session.doc().node(startup_node(0)) else {
-                panic!("the startup document opens on its profile")
+                panic!("the plate fixture opens on its profile")
             };
             let hole = format!("{:?}", program.ids[1][0]);
             let eval = session.evaluation().expect("landed");
@@ -10383,7 +11114,7 @@ mod properties_pane_tests {
 
     /// **Another document minted by the same edits inherits nothing the
     /// drafts held about this one** — the ordinary case, since every
-    /// startup plate holds the same node and variable ids. The naming
+    /// plate fixture holds the same node and variable ids. The naming
     /// field opened on the extrude's depth is neither held nor drawn on
     /// the other plate's extrude, whose depth reads an unnamed variable
     /// of the same id, so no `Name` there renames it; and the face the
@@ -10395,8 +11126,9 @@ mod properties_pane_tests {
             std::env::temp_dir().join(format!("drafts across documents {}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a scratch directory");
         let path = dir.join("other.pncad");
-        let mut other = ViewerApp::assemble(&egui::Context::default(), pncad::tolerance::witness())
-            .expect("startup that needs no graphics device");
+        let mut other =
+            ViewerApp::assemble_on_plate(&egui::Context::default(), pncad::tolerance::witness())
+                .expect("startup that needs no graphics device");
         other.perform_batch(vec![SessionOp::Save(path.clone())]);
         let other_id = other.session.committed_doc().id();
 
@@ -10773,7 +11505,7 @@ mod properties_pane_tests {
             "the camera already stands at the first body's fit"
         );
 
-        let (document, _) = crate::scene::plate_with_hole(tol).expect("the startup document");
+        let (document, _) = crate::scene::plate_with_hole(tol).expect("the plate fixture");
         let mut session = crate::session::DocSession::inline(document, tol);
         session.pump();
         driven.app.session = session;
@@ -11143,7 +11875,7 @@ mod properties_pane_tests {
         gated_over(Clone::clone)
     }
 
-    /// [`gated`] over `doc` of the startup document.
+    /// [`gated`] over `doc` of the plate fixture.
     fn gated_over(
         doc: impl FnOnce(
             &pncad::document::Doc<pncad::document::ProfileProgram>,
@@ -12863,7 +13595,7 @@ mod properties_pane_tests {
     }
 
     /// **Edits held over a profile whose arguments a variable drives**:
-    /// the startup plate with its far corners' x read off `w`.
+    /// the plate fixture with its far corners' x read off `w`.
     mod held_driven_profile {
         use eframe::egui;
         use pncad::document::{Dimension, FreeVar, RecipeNodeId, SlotId, StepArg, VarId, VarName};
@@ -12885,7 +13617,7 @@ mod properties_pane_tests {
             }
         }
 
-        /// The startup plate with both far corners' x driven by `w`.
+        /// The plate fixture with both far corners' x driven by `w`.
         fn driven_plate() -> Driven {
             let mut driven = Driven::with(vec![
                 SessionOp::DeclareVar {
@@ -13343,7 +14075,7 @@ mod properties_pane_tests {
     }
 
     /// **The profile editor's fields are the profile's slots**: the
-    /// startup plate's profile, opened in the editor from the Properties
+    /// plate fixture's profile, opened in the editor from the Properties
     /// pane, offers each argument's expression, unit and range at the
     /// argument's own field.
     mod profile_editor_fields {
@@ -13354,7 +14086,7 @@ mod properties_pane_tests {
         use super::{Driven, startup_node};
         use crate::session::{RangeTarget, Selection, SessionOp};
 
-        /// The startup plate's profile.
+        /// The plate fixture's profile.
         fn profile() -> RecipeNodeId {
             startup_node(0)
         }
@@ -13615,7 +14347,7 @@ mod properties_pane_tests {
         }
 
         /// **The profile editor read a stretch at a time**: the outline's
-        /// far corner's x driven by `expression`, the startup plate's
+        /// far corner's x driven by `expression`, the plate fixture's
         /// profile held in the editor, drawn in `window`, and one quiet
         /// frame per wheel step from the Properties pane's top to its
         /// foot (scrolling unanimated, so each step lands in its frame).
@@ -13800,7 +14532,7 @@ mod properties_pane_tests {
             );
         }
 
-        /// The startup plate with `w` declared at the plate's width, its
+        /// The plate fixture with `w` declared at the plate's width, its
         /// profile open in the editor.
         fn with_w() -> Driven {
             let mut driven = Driven::with(vec![
@@ -14594,7 +15326,7 @@ mod properties_pane_tests {
         use super::{Driven, extrude};
         use crate::session::{Selection, SessionOp};
 
-        /// The startup plate with a length `w` of 4 mm declared, the
+        /// The plate fixture with a length `w` of 4 mm declared, the
         /// extrude selected.
         fn with_w() -> Driven {
             let mut driven = Driven::with(vec![
@@ -14800,7 +15532,7 @@ mod properties_pane_tests {
         }
 
         /// **Ev's sequence at every slot field the Properties pane draws**
-        /// — every slot of the startup plate's three nodes and of a
+        /// — every slot of the plate fixture's three nodes and of a
         /// revolve, each through the ops its field emits: a good entry
         /// reading a variable of its dimension, a bad one, the corrected
         /// one, then the slot's own number. The refused text stands only
@@ -15320,7 +16052,7 @@ mod properties_pane_tests {
         )
     }
 
-    /// The startup document with `ops` performed and settled, and the
+    /// The plate fixture with `ops` performed and settled, and the
     /// last node it then holds: the profile the ops added.
     fn with_profile_added(ops: Vec<SessionOp>) -> (Driven, RecipeNodeId) {
         let mut driven = Driven::with(ops);
@@ -15411,7 +16143,7 @@ mod properties_pane_tests {
     /// **A profile drawn on a body's face**, seen from the face's side:
     /// its outline is picked over the face it lies on, the face's
     /// interior is still the face, and where the outline lies on a
-    /// body edge — the startup plate's own profile on its bottom rim —
+    /// body edge — the plate fixture's own profile on its bottom rim —
     /// the edge wins the tie.
     #[test]
     fn a_profile_on_a_face_is_picked_at_its_outline_and_the_face_inside_it() {
@@ -15771,7 +16503,7 @@ mod properties_pane_tests {
             }
         }
 
-        /// **Every click on the startup plate's bottom front rim picks the
+        /// **Every click on the plate fixture's bottom front rim picks the
         /// edge**, not the profile lying along it, from the default view.
         #[test]
         fn a_click_on_the_rim_a_profile_lies_along_picks_the_edge() {
@@ -16830,8 +17562,8 @@ mod index_seam_tests {
         let ctx = egui::Context::default();
         let tol = pncad::tolerance::witness();
         let mut app =
-            ViewerApp::assemble(&ctx, tol).expect("startup that needs no graphics device");
-        let (document, _) = crate::scene::plate_with_hole(tol).expect("the startup document");
+            ViewerApp::assemble_on_plate(&ctx, tol).expect("startup that needs no graphics device");
+        let (document, _) = crate::scene::plate_with_hole(tol).expect("the plate fixture");
         let mut session = DocSession::inline(document, tol);
         session.pump();
         app.session = session;

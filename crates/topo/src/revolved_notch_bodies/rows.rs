@@ -19,7 +19,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::Body;
-use crate::clearance::{Budgets, CellBudget, CertificateArm, Embedding, EngineRefusal};
+use crate::clearance::{Budgets, CellBudget, Embedding, EngineRefusal};
 use crate::construction::{FaceSurface, MefSite, MevSite};
 use crate::test_support_fixtures::line;
 use crate::{EdgeKey, FaceKey, FinishedBody as _, HalfEdgeKey, VertexKey};
@@ -451,13 +451,11 @@ fn ask(
     crate::clearance::embedded(&body.geometric(), scope, band, budgets()).verdict
 }
 
-/// A pose's body, named, with its faces by name, and the two faces whose
-/// touching pair the whole body is pinned refusing at a departure.
+/// A pose's body, named, with its faces by name.
 type Asked = (
     String,
     crate::AtRestBody<T>,
     BTreeMap<&'static str, FaceKey>,
-    Option<[&'static str; 2]>,
 );
 
 /// The pairs read alone in every pose: `back` against `S`, which hold
@@ -479,11 +477,6 @@ const PAIRS: [[&str; 2]; 3] = [["back", "S"], ["P", "T"], ["S", "P"]];
 /// ([`geom::Surface::cover_over`]): turned or mirrored, `P` against
 /// `T` runs to the depth floor and `S` against `P` spends the pair
 /// budget.
-///
-/// Pinned refusing: the whole body mirrored, at `Interval` and an ε
-/// under `1e-10`, at the departure between `S` and the step wall
-/// `stepR` across their shared ruling
-/// (`work/embed/a-mirrored-revolved-notch-spends-the-pair-budget-between-its-plate-and-its-flat-cone.md`).
 #[test]
 fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() {
     let mut bodies: Vec<Asked> = POSES
@@ -492,10 +485,10 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
             let built = the_revolved_notch(clear(), *pose);
             let what = format!("the revolved notch {}, at {SCALAR}", pose.name);
             let body = crate::test_support::finished(&what, built.body, tol());
-            (what, body, built.faces, None)
+            (what, body, built.faces)
         })
         .collect();
-    let (_, as_built, faces, _) = &bodies[0];
+    let (_, as_built, faces) = &bodies[0];
     let reflection = crate::Reflection::across(
         pt([0.1, -0.2, 0.3]),
         geom_core::Vec3::new(T::from_f64(1.0), T::from_f64(2.0), T::from_f64(3.0)),
@@ -506,14 +499,12 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
         .mirrored(&reflection, tol())
         .expect("a mirror keeps it finished");
     let faces = faces.clone();
-    let pin = (SCALAR == "Interval" && tol().eps() < 1e-10).then_some(["S", "stepR"]);
     bodies.push((
         format!("the revolved notch mirrored across a generic plane, at {SCALAR}"),
         mirrored,
         faces,
-        pin,
     ));
-    for (what, body, faces, pin) in &bodies {
+    for (what, body, faces) in &bodies {
         for pair in PAIRS {
             let verdict = ask(body, faces, &pair);
             assert!(
@@ -523,18 +514,7 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
         }
         let whole = ask(body, faces, &[]);
         assert!(
-            match pin {
-                None => matches!(whole, Embedding::Embedded),
-                Some([a, b]) => matches!(
-                    whole,
-                    Embedding::Refused(EngineRefusal::Uncertified {
-                        a: x,
-                        b: y,
-                        arm: CertificateArm::Departure,
-                        ..
-                    }) if [x, y].contains(&faces[a]) && [x, y].contains(&faces[b])
-                ),
-            },
+            matches!(whole, Embedding::Embedded),
             "{what}, every pair: {whole:?}"
         );
     }
@@ -546,8 +526,9 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
 enum Reads {
     Embedded,
     Crosses([&'static str; 2]),
-    Depth([&'static str; 2]),
-    Departure([&'static str; 2]),
+    /// The pair budget spent, the first pair still open on the named
+    /// face.
+    Pairs(&'static str),
 }
 
 impl Reads {
@@ -559,39 +540,22 @@ impl Reads {
             (Self::Embedded, Embedding::Embedded) => true,
             (Self::Crosses(f), Embedding::Crosses(c)) => names(f, c.faces.0, c.faces.1),
             (
-                Self::Depth(f),
+                Self::Pairs(f),
                 Embedding::Refused(EngineRefusal::Budget {
-                    stop: CellBudget::Depth { .. },
+                    stop: CellBudget::Pairs { .. },
                     a,
                     b,
                 }),
-            ) => names(f, *a, *b),
-            (
-                Self::Departure(f),
-                Embedding::Refused(EngineRefusal::Uncertified {
-                    a,
-                    b,
-                    arm: CertificateArm::Departure,
-                    ..
-                }),
-            ) => names(f, *a, *b),
+            ) => [*a, *b].contains(&faces[f]),
             _ => false,
         }
     }
 }
 
-/// A body named, with its faces by name and whether it is the mirror.
-type Posed = (
-    String,
-    crate::AtRestBody<T>,
-    BTreeMap<&'static str, FaceKey>,
-    bool,
-);
-
 /// The notch with `T`'s rim `bands` bands over `P` (the control's is
 /// five), finished in every pose and mirrored across a generic plane,
-/// each named, with whether it is the mirror.
-fn every_pose(bands: f64) -> Vec<Posed> {
+/// each named.
+fn every_pose(bands: f64) -> Vec<Asked> {
     let width = bands * band() / sine();
     let mut bodies: Vec<_> = POSES
         .iter()
@@ -599,7 +563,7 @@ fn every_pose(bands: f64) -> Vec<Posed> {
             let built = the_revolved_notch(width, *pose);
             let what = format!("the notch {bands} bands over P, {}, at {SCALAR}", pose.name);
             let body = crate::test_support::finished(&what, built.body, tol());
-            (what, body, built.faces, false)
+            (what, body, built.faces)
         })
         .collect();
     let reflection = crate::Reflection::across(
@@ -617,7 +581,6 @@ fn every_pose(bands: f64) -> Vec<Posed> {
         format!("the notch {bands} bands over P, mirrored, at {SCALAR}"),
         mirrored,
         faces,
-        true,
     ));
     bodies
 }
@@ -626,56 +589,35 @@ fn every_pose(bands: f64) -> Vec<Posed> {
 /// refused in every pose, each ask on what it reads**: `T`'s rim 0.03
 /// and 0.3 bands over `P`, and the control's five, as built, turned, a
 /// hundred units out, at non-dyadic coordinates and mirrored, `P`
-/// against `T` alone and every face. The 0.03 band's `P`, `T` crosses
-/// (at `1e-6` it runs to the depth floor first, except mirrored) and
-/// its whole body crosses at `P` against `stepR`, whose corner `N1`
-/// stands the same gap over `P` (to the depth floor at `1e-12`); the
-/// 0.3 band's runs to the depth floor on both; the control is
-/// `Embedded`. Mirrored at `Interval` and an ε under `1e-10`, every
-/// whole body refuses first at the departure between `S` and `stepR`
-/// (`work/embed/the-mirrored-revolved-notch-at-interval-and-1e-12-is-refused-at-a-departure-between-its-flat-cone-and-a-step-wall.md`).
+/// against `T` alone and every face, at every ε. The 0.03 band's `P`,
+/// `T` crosses, and its whole body crosses at `P` against `stepR`, whose
+/// corner `N1` stands the same gap over `P`, or under an ε of `1e-10` at
+/// `P` against `T` first; the 0.3 band's spends the pair budget on both,
+/// the whole body's first open pair on `P`; the control is `Embedded`.
+/// The walk's depth floor is each cell's own (`crate::clearance`'s
+/// `at_floor`), so the pairs no depth decides run on to the pair
+/// budget, and a pair split as deep in all as one cell may go is probed
+/// for its crossing on the way.
 /// Red if the distance arm's support along a direction reads a gap the
 /// cells do not have, by about two bands or more at ε `1e-12` (a pull
 /// of half a band stays green there): pulled in by `2e-8` at each end,
 /// the 0.3 band's pairs read apart.
 #[test]
 fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose() {
-    let eps = tol().eps();
-    let (tight, loose) = (eps < 1e-10, eps > 1e-7);
+    let tight = tol().eps() < 1e-10;
     for (bands, which) in [(0.03, 0), (0.3, 1), (5.0, 2)] {
-        for (what, body, faces, mirrored) in every_pose(bands) {
-            let departs = mirrored && SCALAR == "Interval" && tight;
+        for (what, body, faces) in every_pose(bands) {
             let (pair, whole) = match which {
                 0 => (
-                    if loose && !mirrored {
-                        Reads::Depth(["P", "T"])
-                    } else {
+                    Reads::Crosses(["P", "T"]),
+                    if tight {
                         Reads::Crosses(["P", "T"])
-                    },
-                    if departs {
-                        Reads::Departure(["S", "stepR"])
-                    } else if tight {
-                        Reads::Depth(["P", "stepR"])
                     } else {
                         Reads::Crosses(["P", "stepR"])
                     },
                 ),
-                1 => (
-                    Reads::Depth(["P", "T"]),
-                    if departs {
-                        Reads::Departure(["S", "stepR"])
-                    } else {
-                        Reads::Depth(["P", "stepR"])
-                    },
-                ),
-                _ => (
-                    Reads::Embedded,
-                    if departs {
-                        Reads::Departure(["S", "stepR"])
-                    } else {
-                        Reads::Embedded
-                    },
-                ),
+                1 => (Reads::Pairs("P"), Reads::Pairs("P")),
+                _ => (Reads::Embedded, Reads::Embedded),
             };
             let verdict = ask(&body, &faces, &["P", "T"]);
             assert!(
@@ -694,7 +636,7 @@ fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_p
 /// **The notch turned, its rim 0.03 bands over its plate, crosses at
 /// `P` against `stepR`**: the whole body read once, at an ε from
 /// `1e-10` up (the walk finds the crossing within a few dozen cells
-/// there; under it the pair runs to the depth floor first, which
+/// there; under it the walk meets `P` against `T`'s crossing first, which
 /// [`a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose`]
 /// pins). Red if the distance arm's support reads a gap the cells do
 /// not have.

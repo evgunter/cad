@@ -5716,10 +5716,10 @@ mod sentence_tests {
     /// on one past the first.
     const REGION: f32 = 260.0;
 
-    /// The startup plate, and its extrude.
+    /// The plate fixture, and its extrude.
     fn plate() -> (Doc<ProfileProgram>, RecipeNodeId) {
-        let (doc, _) = crate::scene::plate_with_hole(pncad::tolerance::witness())
-            .expect("the startup document");
+        let (doc, _) =
+            crate::scene::plate_with_hole(pncad::tolerance::witness()).expect("the plate fixture");
         let extrude = doc.ids()[1];
         (doc, extrude)
     }
