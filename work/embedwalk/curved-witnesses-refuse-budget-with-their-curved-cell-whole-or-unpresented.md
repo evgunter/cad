@@ -196,6 +196,11 @@ plane part's greatest distance from the drum's axis (`clearance`'s
 `parted_about_loci`). It is pinned `Embedded` at the gate's budgets by
 `reach_wall_chord_rows::a_cube_corner_twenty_eps_inside_the_drum_wall_is_embedded_at_the_gate`.
 The other five rows above were not re-measured. `review_curved`'s plane
-lies outside the wall, and its least radius is now read along the
-direction to its nearest point. Whether that parts its floor pair has
-not been measured.
+lies outside the wall. PR 8948 at first raised a point set's least
+radius to a reading along the direction to its nearest point
+(`least_off`). Its review fix pass measured the gate's ask with and
+without that raise over `sweep`, `topo`, `mesh` and `editor-core`
+(instrument `embedwalk/budget-remeasure-instrument`; runs 48829974801 /
+48830026274 and 48829268549 / 48829280377): no test's set of verdicts
+moved. So the raise was removed, and `review_curved`'s floor pair is
+left to the support search (PR 8945), which parts it.
