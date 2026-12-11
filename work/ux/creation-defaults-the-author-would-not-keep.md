@@ -1,7 +1,7 @@
 ---
 id: creation-defaults-the-author-would-not-keep
 kind: issue
-title: creation gestures fill in values the author would not keep (Ev's rule: no default unless people keep it)
+title: creation gestures fill in more than a minimal sensible default: a whole sample part, a four-step square, a step that need not be valid
 status: open
 opened: 2026-12-10
 priority: P1
@@ -44,21 +44,31 @@ one). Each needs the rule applied deliberately rather than every
 number zeroed: `fresh_step`'s doc says a zero leg is a geometry
 refusal, which is exactly why it picks millimetres.
 
-## The design question
+## Ev's ruling (in chat, 2026-12-10)
 
-What a creation looks like before its required numbers are given.
-Two shapes:
+Some defaults are necessary, because there is deliberately one path
+for making a thing and editing it (no parallel create forms), and undo
+has to work while a thing is first made, e.g. undoing one added
+segment of a path. So a creation inserts a node and the author edits
+it. But a default must be **sensible and minimal**: not a whole extra
+part to delete (`the-viewer-opens-on-a-sample-part`), not four path
+segments where one would do, not a segment that starts at nonzero x
+and y, and never one that is not valid where it is put.
 
-1. **The form asks first.** The node is not inserted until its
-   required fields are filled (the rectangle asks for width and
-   height, the extrude for its distance); a blank field says what it
-   waits for.
-2. **The node exists unfinished.** It is inserted with empty slots and
-   evaluates to a typed "waiting for distance" status (not a failure,
-   not red), and the slot is focused.
+## What that asks of each site
 
-(2) matches the current insert-then-edit flow and the Properties-rows
--as-the-editor design; (1) matches a conventional CAD dialog. Either
-way the path editor's "new step" becomes a row whose numbers are blank
-and focused rather than filled. Weigh with designers before a lane
-takes it.
+- **Path loop**: the smallest valid start, not a square. Ev floated a
+  **no-op row** as the default: a step that draws nothing until its
+  verb and numbers are given. Whether the profile language can hold
+  one (a step the kernel ignores, or an editor-only row the lowering
+  drops) is the open question on this row; if not, one step.
+- **A new path step** (`+`): a no-op row in the same sense, or a step
+  that splits the segment it follows at its midpoint, so the loop
+  stays valid. Never a fixed `(0.01, 0)` target
+  (`adding-a-path-step-breaks-the-profile`).
+- **Loops, extrude, fillet**: one small value is acceptable where a
+  value is required, but scaled to what is already there (the
+  profile's size, the body's edge length) rather than a fixed 2.5 mm
+  or 1 mm, and with its field focused so the author types over it.
+- **Revolve**: the axis on the profile's own edge, not one profile
+  width away.

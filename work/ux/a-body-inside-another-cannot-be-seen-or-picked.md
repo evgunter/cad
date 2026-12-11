@@ -4,7 +4,7 @@ kind: issue
 title: a body created inside another body cannot be seen or picked, so subtracting it means guessing
 status: open
 opened: 2026-12-10
-priority: P1
+priority: P2
 cost: M
 design: true
 ---

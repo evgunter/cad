@@ -1,12 +1,11 @@
 ---
 id: the-work-in-progress-reads-as-an-error
 kind: issue
-title: a feature made one click ago turns the toolbar red as unused, and the toolbar fills with Add-to-the-product buttons
+title: checks are loud - a feature made one click ago turns the toolbar red as unused, and the toolbar fills with Add-to-the-product buttons
 status: open
 opened: 2026-12-10
 priority: P1
 cost: M
-design: true
 ---
 
 ## Finding
@@ -30,12 +29,20 @@ wraps to a second line (and moves the viewport, see
 To a new user, the document is in error from the first click, and the
 fix offered is a concept ("the product") nothing has introduced.
 
-## The design question
+## Ev's ruling (in chat, 2026-12-10)
 
-Whether "unused" is a finding at all for the newest leaf of the
-recipe, or a quiet state of it; and whether a single-body document's
-only body is the product without being added. Plausible: the newest
-leaf is never "unused" (it is what you are working on); a lone body
-is the product by default; "unused" stays for a node that something
-used to read and now does not. Anything that stays should be advisory
-in tone and carry a sentence saying what the product is.
+"Unused" stays a finding, but a **quiet warning**, not something that
+looks like an error. More generally, most checks should not be
+visually prominent: they should be available, and whether any check
+is flagging anything should be visible at a glance, but not loudly.
+
+## What that asks
+
+- The checks badge is always present in one quiet form (a small
+  count, advisory tone) rather than appearing red; red is for a node
+  that failed to evaluate.
+- Each check carries a severity, and "unused" is the lowest.
+- The `Add … to the product` recourse lives in the Checks window and
+  on the node's own Properties rows, not as a toolbar button per
+  unused body (which is also what wraps the toolbar,
+  `the-viewport-moves-under-the-pointer`).

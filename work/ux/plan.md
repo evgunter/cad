@@ -16,6 +16,8 @@ at the picture, not only the dump.
 The P1 slate is Ev's report and what a first-time author hits on the
 way to a first part. Take the cheap, design-free rows first
 (`the-viewer-opens-on-a-sample-part`,
+`the-work-in-progress-reads-as-an-error` (Ev ruled: checks quiet,
+visible at a glance),
 `the-viewport-moves-under-the-pointer`,
 `node-names-carry-their-digest`), then the defects with a clear fix
 (`adding-a-path-step-breaks-the-profile`,
@@ -24,14 +26,15 @@ way to a first part. Take the cheap, design-free rows first
 
 The `design: true` rows go to designers first
 (`memories/orchestration-model.md`), and their forks to Ev:
-`creation-defaults-the-author-would-not-keep` (what a creation is
-before its numbers are given),
-`the-work-in-progress-reads-as-an-error` (what "unused" and "the
-product" mean to a new author),
+`creation-defaults-the-author-would-not-keep` (Ev ruled on
+2026-12-10 that minimal sensible defaults stay, for one make-and-edit
+path with undo; what is open is whether a path's default row can be a
+no-op),
 `the-properties-pane-buries-the-selection` and
 `the-profile-editor-reads-as-code` (layout), and
 `a-failure-reads-in-kernel-vocabulary` and
-`a-body-inside-another-cannot-be-seen-or-picked` (bringing information
+`a-body-inside-another-cannot-be-seen-or-picked` (P2, to keep the
+slate within budget; bringing information
 into the viewport, which is the longer-term half of Ev's report).
 
 ## Exit criteria

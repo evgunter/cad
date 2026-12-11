@@ -7,3 +7,10 @@
   revolve, a two-body subtract and a variable-bound width, and filed
   what went wrong as the rows here, with Ev's own notes from the same
   chat. Nothing dispatched.
+- 2026-12-10 — Ev answered in chat: defaults stay where the single
+  make-and-edit path needs them, but minimal and sensible (a no-op
+  path row floated); "unused" stays a finding, as a quiet warning, and
+  checks in general are available and visible at a glance but not
+  loud. Both rows rewritten with the rulings; the checks row's design
+  flag dropped. Ev added the datum row (drawn at a fixed world size).
+  The hidden-body row moved to P2 to hold the P1 slate at 30.
