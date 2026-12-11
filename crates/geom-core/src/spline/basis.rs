@@ -75,6 +75,11 @@ impl<T: Real> KnotRead<T> for Lifted<'_> {
         self.0
     }
     fn at(&self, i: usize) -> T {
+        // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
+        //   the lifted basis over a bare KnotVector, which holds no value in a scalar: its one
+        //   production caller is geom's f64 fit, where from_f64 is the identity; a carrier's
+        //   evaluation reads basis_funs_in over its held knots. KNOWN GAP: pub and generic, so a
+        //   future caller passing a carrier's channel knots at Sym adds no gate site
         T::from_f64(self.0.knots_f64_interim().knots()[i])
     }
 }
@@ -266,6 +271,8 @@ fn ders_rows<T: Real>(k: &impl KnotRead<T>, t: T, n_ders: usize) -> Vec<Vec<T>> 
                 let q = q_signed as usize;
                 acc = acc + *a * tri[p - kd][q];
             }
+            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a count held as f64:
+            //   a falling factorial of the degree, a count
             row.push(acc * T::from_f64(factor));
         }
         out.push(row);

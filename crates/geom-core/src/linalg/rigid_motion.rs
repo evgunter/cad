@@ -1330,6 +1330,10 @@ impl<T: Real> RigidMotion<T> {
         };
         let (w, u) = (at(w)?, at(u)?);
         let minted = RigidMotion::<f64>::squared(Point3::origin(), w, u);
+        // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
+        //   squared_as_stated: a frame stated by certified points is a choice (DESIGN [scalars]),
+        //   minted at f64 and read into the scalar by its polar enclosure, the read a stored frame
+        //   takes
         Some(minted.map_scalar(T::from_f64))
     }
 
@@ -2322,6 +2326,8 @@ impl<T: Decide> RigidMotion<T> {
             pole.map_err(TurnError::Undecided)?;
             return anchored(Self::least_turn_spelled(a, b, d, k));
         };
+        // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — least_turn_minted:
+        //   an f64 reach in the room's T arithmetic
         let room = T::from_computed(reach_f) * chord - two * arm.length();
         let conditioning = crate::k_stats::decide(
             LEAST_TURN_CONDITIONING,

@@ -5034,6 +5034,8 @@ pub fn sphere_region_cover<T: Decide>(
         census = census + claimed_area(region.center, loops, *sense);
     }
     // Above the threshold `c` spheres, below it, or in its band.
+    // from_computed: owed(constants-spelled-through-from-computed) — sphere_region_cover: a census
+    //   threshold (a count and a half), a constant spelled as computed
     let above = |c: f64| match classify_as(
         "props_sphere_region_cover",
         Margin::levered(census - T::from_computed(c) * sphere, region.arm),

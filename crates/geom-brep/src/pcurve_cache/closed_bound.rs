@@ -522,7 +522,14 @@ fn centre<T: Real>(span: EdgeSpan<T>) -> (T, T) {
     let (lo, hi) = span.outer;
     let mid = geom_core::bracket_mid((lo, hi));
     let h = (hi - mid).max(mid - lo).next_up();
-    (T::from_f64(mid), T::from_f64(h))
+    (
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: the
+        //   span's midpoint, a selection: the residual is exact about whichever point it is handed
+        T::from_f64(mid),
+        // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound: the span's
+        //   half-width about its midpoint, read off its outer ends, f64 structure (C6) rounded outward
+        T::from_f64(h),
+    )
 }
 
 /// The scalar a free channel is, or the cosine and sine an angle channel
@@ -658,6 +665,9 @@ pub(super) fn verdict<T: Decide>(
         .map(|i| {
             #[allow(clippy::cast_precision_loss)]
             let t = lo + (hi - lo) * (i as f64 / points as f64);
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: verdict: a grid point of the span's outer ends where the miss is read to
+            //   locate it, f64 structure (C6), a selection
             miss(T::from_f64(t))
         })
         .collect();

@@ -6,8 +6,8 @@ status: parked
 opened: 2026-12-05
 priority: P1
 cost: H
-blocked_on: [8239]
-refs: [7619, 7262]
+blocked_on: [the-three-claims-are-types-in-geom-brep-made-by-two-doors]
+refs: [7619, 7262, 8239]
 ---
 
 

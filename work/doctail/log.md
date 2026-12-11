@@ -728,3 +728,27 @@ body has the reasons):
 - 2026-11-30 — (VGEOM orchestrator) Crossing announced: `vgeom/pick-band` changes `editor_core::resolve::pick` (`pick_face` takes each target with its drawn map; `TSpan` widths and the certificate helpers go; `PickHit`'s span fields likely go), per `[ev]` PR 7793. Coupled with anything on `resolve/pick.rs` or `PickHit` consumers; `pick-a-corner-graze-verdict-depends-on-the-corner-labelling` may close with it.
 - 2026-12-04 — **CHROME filed `a-variables-dimension-cannot-change-once-declared` here** (P2, M), on Ev's request in chat: a variable's dimension change is revalidated through exactly the original validation paths. CHROME's dropdown row waits on it. (CHROME orchestrator)
 - 2026-12-06 — (GRAPH orchestrator) Filed `space-reads-escape-the-edit-doors-cycle-check` (P2/E), from the PR 8567 design fork.
+- 2026-12-11 — **Sitting opens; the track goes `active`.** Picked up for
+  its P1 slate: the three tour-scene rows filed 12-10
+  (`no-tour-scene-authors-a-datum`, `…-a-mirror-node`,
+  `the-tours-hollow-tube-has-no-recipe-spelling`), 9 points, no design
+  flag. Fable's usage is out this sitting, so reviews run on Opus 5.5
+  where the tier allows it (a demo-authoring unit is low-risk: the
+  change can be read and believed, and a missed defect is cheap); a
+  unit that turns out to need a Fable review waits for Ev. Siblings
+  filed the same day sit on PYDOOR (bolt circle, document STEP export)
+  and TRACE (a profile on a face's trace); a crossing on one scene is
+  announced on that program's log. (DOCTAIL orchestrator)
+- 2026-12-11 — **PR 8978 (`doctail/tour-hollow-tube`) merges**, closing
+  `the-tours-hollow-tube-has-no-recipe-spelling`: `tubewall`'s elbow
+  gains a `Node::HollowTube` recipe twin held equal to the door's body.
+  Opus 5.5 implementer (own cloud session); single STYLE review on Opus
+  5.5, verdict mergeable, no MAJOR. Fix pass took MINOR-1 (the PYDOOR
+  row's closure criterion separated the prelude's spelling from the
+  module's own name clash) and MINOR-2 (the twin compared per face
+  class, not as an unpaired multiset), plus S1/S6/S7; S3, S4 and S5
+  declined (the corner sort fails safe only; the corpus elbow is a
+  separate fixture; bit-equal V/A is a real guard). Filed by the lane:
+  PYDOOR `the-preludes-tube-window-is-not-the-tube-nodes` (P3 M).
+  Orchestrator drive-by: rewrapped finding 3's doc comment.
+  (DOCTAIL orchestrator)
