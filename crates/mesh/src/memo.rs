@@ -28,8 +28,8 @@
 //!
 //! Common to every lane:
 //! - δ (the chordal tolerance; every lane's step and the certificates'
-//!   bar derive from it) and the ambient tolerance's ε and k (the lanes' `Eps` and the
-//!   shape band the curved lane and the dispatch read derive from those);
+//!   bar derive from it) and the ambient tolerance's ε and k (the lanes'
+//!   `Eps` and the chart lane's band derive from those);
 //! - the surface's KIND (the dispatch reads it);
 //! - for each loop in face order (outer, then rings), for each edge in
 //!   walk order: its traversal direction, its certified carrier
@@ -39,14 +39,7 @@
 //! The planar lane reads nothing more: its chart frame comes from the
 //! boundary, not from the stored plane.
 //!
-//! The curved lane additionally reads the surface's fields (the chart),
-//! the face's `sense` (the pole-to-pole band's azimuth choice) and the
-//! identity structure of the edges' split-lineage carriers (`geom_brep::props`' torus folding
-//! asks whether two arcs are pieces of one original edge) — the last
-//! folded as a relabeling, like the chord ids, since a root edge key
-//! is an arena key.
-//!
-//! The trimmed lane additionally reads the surface's fields (an
+//! The chart lane additionally reads the surface's fields (an
 //! `Approx` face through its fit, which is the geometry the lane
 //! meshes), the face's `sense` (its polygon's orientation check,
 //! `trimmed::trim_orientation`, and its outward normal), each edge's
@@ -101,10 +94,10 @@ use geom_core::spline::KnotVector;
 use geom_core::{Point2, Point3, Tol, Vec2, Vec3};
 use topo::{Body, FaceKey};
 
+use crate::boundary::loop_half_edges;
 use crate::chords::ChordPass;
 use crate::tessellate::{Lane, Patch, PatchVertex};
 use crate::types::TessellateError;
-use crate::walk::loop_half_edges;
 
 /// A face's content digest: 128 bits of FNV-1a over its key bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -762,15 +755,11 @@ pub(crate) struct EdgeInputs {
     pub(crate) ids: Vec<u32>,
     /// The chord points, in the same order.
     pub(crate) positions: Vec<Point3<f64>>,
-    /// The chord parameters, in the same order (the trimmed lane's
+    /// The chord parameters, in the same order (the chart lane's
     /// pcurve schedule).
     pub(crate) chord_params: Vec<f64>,
-    /// The half-edge's stored pcurve, if any (the trimmed lane's).
+    /// The half-edge's stored pcurve, if any (the chart lane's).
     pub(crate) pcurve: Option<Pcurve<f64>>,
-    /// The edge's split-lineage root, as an identity: `None` where the
-    /// lineage does not resolve. Folded as a relabeling, never as the
-    /// key it is.
-    pub(crate) lineage: Option<u32>,
 }
 
 /// Everything a face's lane reads — the memo key, as a value. The
@@ -790,7 +779,7 @@ pub(crate) struct FaceInputs {
 
 impl FaceInputs {
     /// Read the face's inputs off the body, the chord pass and, on the
-    /// trimmed lane, the face's `domain` (`trimmed::face_domain`, `None` on
+    /// chart lane, the face's `domain` (`trimmed::face_domain`, `None` on
     /// the other lanes). Refuses exactly where the lanes refuse on the same
     /// reads (a missing entity, a null-scaffold edge); a lone-vertex ring,
     /// which one lane reads past and another refuses, is folded instead.
@@ -816,10 +805,7 @@ impl FaceInputs {
             .face(fk)
             .ok_or(TessellateError::MissingEntity { what: "face" })?;
         let mut loops = Vec::new();
-        // Split-lineage roots relabeled by first occurrence over the
-        // whole face, the way the chord ids are.
-        let mut roots: HashMap<topo::EdgeKey, u32> = HashMap::new();
-        // Each half-edge's image where the trimmed lane reads it: the
+        // Each half-edge's image where the chart lane reads it: the
         // face's domain (`trimmed::face_domain`), the one value the lane
         // reads, every loop. A moved ring's image is read afresh from its
         // stored row in the new gauge, so it is not a function of the
@@ -835,9 +821,9 @@ impl FaceInputs {
             .unwrap_or_default();
         for (lk, _, _) in face.loops() {
             // A lone-vertex ring is a fact of the face: it bounds no area
-            // (`topo`'s `FaceView::area_loops`) and the trimmed lane reads
+            // (`topo`'s `FaceView::area_loops`) and the chart lane reads
             // past it, but the planar lane walks every loop and refuses it
-            // (`walk::loop_half_edges`, `EmptyLoop`). So the key neither
+            // (`boundary::loop_half_edges`, `EmptyLoop`). So the key neither
             // refuses on it (the wall would refuse through the memo and
             // mesh through `tessellate`) nor skips it (a ringed plane face
             // would share its ring-free twin's entry and be served where
@@ -857,7 +843,7 @@ impl FaceInputs {
             let walk = loop_half_edges(body, lk, fk)?;
             let mut edges = Vec::with_capacity(walk.len());
             for (hek, ek, forward) in walk {
-                let curve = crate::walk::edge_curve(body, ek)?;
+                let curve = crate::boundary::edge_curve(body, ek)?;
                 let ids = chords
                     .ids
                     .get(&ek)
@@ -872,10 +858,6 @@ impl FaceInputs {
                         what: "edge chord parameters",
                     })?
                     .clone();
-                let root = body.split_root(ek, |_| false).ok();
-                #[allow(clippy::cast_possible_truncation)]
-                let next = roots.len() as u32;
-                let lineage = root.map(|r| *roots.entry(r).or_insert(next));
                 edges.push(EdgeInputs {
                     forward,
                     carrier: curve.carrier().clone(),
@@ -884,7 +866,6 @@ impl FaceInputs {
                     ids,
                     chord_params,
                     pcurve: lifted.remove(&hek),
-                    lineage,
                 });
             }
             loops.push(edges);
@@ -937,28 +918,21 @@ impl FaceInputs {
         w.tag(b"pncad-patch-key-1");
         w.u8(match self.lane {
             Lane::Planar => 0,
-            Lane::Curved => 1,
             Lane::Trimmed => 2,
-            Lane::Walked => 3,
         });
         w.f64(self.chordal);
         w.f64(self.eps);
         w.f64(self.k);
-        let (curved, trimmed) = match self.lane {
-            Lane::Planar => (false, false),
-            Lane::Curved => (true, false),
-            Lane::Trimmed | Lane::Walked => (false, true),
-        };
-        // The dispatch reads the surface's kind on every lane; the
-        // curved and trimmed lanes read its fields.
+        let trimmed = self.lane == Lane::Trimmed;
+        // The dispatch reads the surface's kind on every lane; the chart
+        // lane reads its fields.
         w.surface_kind(&self.surface);
-        if curved || trimmed {
+        if trimmed {
             w.surface(&self.surface);
         }
-        // The curved lane reads the sense for its pole band's azimuth;
-        // the trimmed lane for its polygon's orientation check
-        // (`trimmed::trim_orientation`) and its outward normal.
-        if curved || trimmed {
+        // The chart lane reads the sense for its polygon's orientation
+        // check (`trimmed::trim_orientation`) and its outward normal.
+        if trimmed {
             w.bool(self.sense);
         }
         // The identity relabeling over the whole face's sequence.
@@ -983,15 +957,6 @@ impl FaceInputs {
                     w.len(e.positions.len());
                     for p in &e.positions {
                         w.p3(*p);
-                    }
-                    if curved {
-                        match e.lineage {
-                            None => w.u8(0),
-                            Some(c) => {
-                                w.u8(1);
-                                w.u32(c);
-                            }
-                        }
                     }
                     if trimmed {
                         w.len(e.chord_params.len());
@@ -1422,7 +1387,6 @@ mod tests {
                 at0: 0.0,
                 rate: 1.0,
             }),
-            lineage: Some(ids[0]),
         }
     }
 
@@ -1495,13 +1459,13 @@ mod tests {
         }
     }
 
-    /// `(what moved, the move, misses on [planar, curved, trimmed])`.
-    type Row = (&'static str, fn(&mut FaceInputs), [bool; 3]);
+    /// `(what moved, the move, misses on [planar, chart])`.
+    type Row = (&'static str, fn(&mut FaceInputs), [bool; 2]);
 
     const ROWS: &[Row] = &[
-        ("δ", |f| f.chordal *= 2.0, [true, true, true]),
-        ("ε", |f| f.eps *= 2.0, [true, true, true]),
-        ("k", |f| f.k += 1.0, [true, true, true]),
+        ("δ", |f| f.chordal *= 2.0, [true, true]),
+        ("ε", |f| f.eps *= 2.0, [true, true]),
+        ("k", |f| f.k += 1.0, [true, true]),
         (
             "the surface's kind",
             |f| {
@@ -1514,7 +1478,7 @@ mod tests {
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 }
             },
-            [true, true, true],
+            [true, true],
         ),
         (
             "a surface parameter",
@@ -1523,17 +1487,13 @@ mod tests {
                     *radius = geom::Radius::fixture(radius.get() * 2.0, geom_core::Tol::witness());
                 }
             },
-            [false, true, true],
+            [false, true],
         ),
-        (
-            "the face's sense",
-            |f| f.sense = !f.sense,
-            [false, true, true],
-        ),
+        ("the face's sense", |f| f.sense = !f.sense, [false, true]),
         (
             "an edge's direction",
             |f| f.loops[0][1].forward = false,
-            [true, true, true],
+            [true, true],
         ),
         (
             "an edge's carrier",
@@ -1543,12 +1503,12 @@ mod tests {
                     geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, 2.0)),
                 )
             },
-            [true, true, true],
+            [true, true],
         ),
         (
             "an edge's parameter interval",
             |f| f.loops[0][1].params = (0.0, 2.0),
-            [true, true, true],
+            [true, true],
         ),
         (
             "the chord ids, renumbered one-to-one",
@@ -1559,22 +1519,22 @@ mod tests {
                     }
                 }
             },
-            [false, false, false],
+            [false, false],
         ),
         (
             "the chord ids' identity structure",
             |f| f.loops[0][1].ids = vec![12, 13, 14],
-            [true, true, true],
+            [true, true],
         ),
         (
             "a chord position",
             |f| f.loops[0][1].positions[1] = p(-7.0),
-            [true, true, true],
+            [true, true],
         ),
         (
             "a chord parameter",
             |f| f.loops[0][1].chord_params[1] = 0.25,
-            [false, false, true],
+            [false, true],
         ),
         (
             "a pcurve",
@@ -1585,22 +1545,12 @@ mod tests {
                     rate: 1.0,
                 })
             },
-            [false, false, true],
+            [false, true],
         ),
         (
             "a pcurve's presence",
             |f| f.loops[0][1].pcurve = None,
-            [false, false, true],
-        ),
-        (
-            "the carriers' identity structure",
-            |f| f.loops[0][1].lineage = f.loops[0][0].lineage,
-            [false, true, false],
-        ),
-        (
-            "a carrier lineage that stops resolving",
-            |f| f.loops[0][1].lineage = None,
-            [false, true, false],
+            [false, true],
         ),
     ];
 
@@ -1649,10 +1599,7 @@ mod tests {
     #[test]
     fn each_input_moves_the_key_of_exactly_the_lanes_that_read_it() {
         for (what, moved, expect) in ROWS {
-            for (i, lane) in [Lane::Planar, Lane::Curved, Lane::Trimmed]
-                .into_iter()
-                .enumerate()
-            {
+            for (i, lane) in [Lane::Planar, Lane::Trimmed].into_iter().enumerate() {
                 let base = sample(lane);
                 let mut after = sample(lane);
                 moved(&mut after);
@@ -1669,8 +1616,7 @@ mod tests {
 
     #[test]
     fn the_key_folds_the_lane_and_a_renumbered_boundary_is_the_same_face() {
-        assert_ne!(sample(Lane::Planar).key(), sample(Lane::Curved).key());
-        assert_ne!(sample(Lane::Curved).key(), sample(Lane::Trimmed).key());
+        assert_ne!(sample(Lane::Planar).key(), sample(Lane::Trimmed).key());
         let a = sample(Lane::Trimmed);
         let mut b = sample(Lane::Trimmed);
         for e in &mut b.loops[0] {

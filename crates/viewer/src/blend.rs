@@ -173,7 +173,7 @@ pub enum BlendEvent {
     TargetHasNoValue {
         /// The body that was asked.
         target: DrawnBody,
-        /// Its node's standing, as the feature tree draws it
+        /// Its node's standing, as its row draws it
         /// ([`crate::tree::standing_as_drawn`]).
         ///
         /// Its `through` may be a mate, which is not the DAG ancestor

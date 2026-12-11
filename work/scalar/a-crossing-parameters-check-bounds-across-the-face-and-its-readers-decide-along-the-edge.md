@@ -93,6 +93,8 @@ Main rebuilt the composite arm as `curve_face/composite/walk.rs`, moved the at-e
 
 **Still exposed**: the two searched doors that state no reach (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`); the trace's cut and the split, which take the stored parameter as placed; and the readers this row lists as not traced (`tangent_piece`'s child stations, `sector_face.rs`, `pcurves/tier3.rs`, the other stored solved values).
 
+*2026-12-04:* the two searched doors state their bracket since PR 8161 (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`, its dated section); the trace's cut and the split store through that door.
+
 ## The fix pass after two reviews (PR 7746, 2026-12-03)
 
 Two reviews of the re-port found the composite's reach a true bound and three readers that still decided on the candidate alone. What changed:
@@ -103,3 +105,5 @@ Two reviews of the re-port found the composite's reach a true bound and three re
 - **Rows of other programs that turned over, more**: SPLICE's `a_joined_ends_searched_root_off_the_face_is_the_ends_through_the_door` (the end's vertex with the root `2K·ε` outside the edge) refuses as its mirror does, renamed `a_joined_ends_searched_root_across_the_trim_refuses_from_either_side`.
 
 **Still exposed, as rows**: the two doors that state no reach (now P0 under this unit, its readers listed there); a leg's section side read at a searched crossing's point (`work/scalar/a-legs-section-side-of-a-searched-crossing-is-read-at-the-candidate-alone.md`); the joined end's run on a torus (`work/splice/a-joined-ends-run-is-certified-from-the-proposed-root-on-a-torus.md`); the two reach types (`work/scalar/the-walks-reach-and-the-solved-doors-are-two-types.md`); every searched crossing on a trim edge or vertex refusing at any angle (`work/scalar/a-spline-crossing-on-a-trim-edge-within-its-reach-refuses.md`, with a two-body fixture).
+
+*2026-12-04:* the two doors' row is built by PR 8161; the others in this list stand.

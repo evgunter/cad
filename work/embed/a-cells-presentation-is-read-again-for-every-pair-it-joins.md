@@ -1,0 +1,49 @@
+---
+id: a-cells-presentation-is-read-again-for-every-pair-it-joins
+kind: issue
+title: The certificate presents a cell afresh in every touching pair it joins; on the shell's curved cavities 39 to 52% of present's calls, and 46 to 60% of its time, repeat a (face, cell, shared cell) the ask already read
+status: open
+opened: 2026-12-08
+priority: P2
+cost: M
+refs: [the-shells-cavity-ask-costs-seconds-on-a-few-curved-faces-at-under-two-hundred-cells]
+---
+
+
+Found by EMBEDWALK's cavity-cost lane
+(`work/embedwalk/the-shells-cavity-ask-costs-seconds-on-a-few-curved-faces-at-under-two-hundred-cells.md`),
+tracing the shell's f64 cavity ask on hosted CI (probe dispatch, topo at
+opt 1, the gate switched on at f64 locally to the probe branch).
+
+## Finding
+
+`injective::first_order` presents both cells of every touching pair
+(`present`, twice a call), and nothing keeps a presentation between
+pairs. The walk (`clearance::walk`, `Axes::Metric`) halves one cell of a
+pair at a time, so a cell is paired with each half of its partner in
+turn and presented again for each. Keyed on (face, the cell's `u` and
+`v`, the near edges, the near vertices), the calls that repeat a key
+already presented in the same ask, measured before the copy-scan fix of
+the same PR:
+
+| cavity | `present` calls | repeats | time in `present` | time in repeats |
+|---|---|---|---|---|
+| `shell7_seam_corner::a_partial_two_arc_torus_hollows_to_its_measured_volume` | 258 | 100 (39%) | 4053 ms | 1895 ms (47%) |
+| `sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges`, 1st | 330 | 173 (52%) | 2639 ms | 1589 ms (60%) |
+| the same, 2nd | 324 | 163 (50%) | 1975 ms | 1173 ms (59%) |
+| `spiric_rim::the_elbow_hollows_to_its_measured_volume`, 1st | 254 | 99 (39%) | 3608 ms | 1647 ms (46%) |
+| the same, 2nd | 308 | 127 (41%) | 3327 ms | 1709 ms (51%) |
+
+(Every top-level `fn` of `injective.rs` timed, which inflates the
+absolute numbers; the ratios are the reading.)
+
+## What a fix has to respect
+
+A presentation borrows its poses store (`Poses<'h>`, built per
+`first_order` call from the face's `FacePoses`), so a memo cannot simply
+hold `Presentation<'h>` across calls; and `present` reads `near_edges`
+and `near_vertices`, which are the pair's, so the key has to carry them.
+A per-ask store beside `FacePoses` (the walk keeps one per window) is
+the natural home, which makes it a seam with `clearance.rs`
+(EMBEDWALK's): the walk would hand the store in, as it hands `poses` in
+today.

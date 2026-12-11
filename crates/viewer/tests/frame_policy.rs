@@ -851,23 +851,26 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
             "the at-rest verdict ends when the document accepts another act",
         ),
         (
-            frame::checks_badge(Some(&ChecksReport {
-                document: DocumentId(1),
-                findings: vec![CheckFinding {
-                    check: CheckId::Connectedness,
-                    subject: editor_core::FindingSubject::Output {
-                        placement: RecipeNodeId::new(0, tagged(3)),
-                        output_ix: 0,
-                    },
-                    evidence: CheckEvidence::Connectedness {
-                        actual: 2,
-                        expected: 1,
-                    },
-                    quiet: None,
-                }],
-                skipped: Vec::new(),
-                pending: Vec::new(),
-            })),
+            Some(frame::checks_badge(
+                Some(&ChecksReport {
+                    document: DocumentId(1),
+                    findings: vec![CheckFinding {
+                        check: CheckId::Connectedness,
+                        subject: editor_core::FindingSubject::Output {
+                            placement: RecipeNodeId::new(0, tagged(3)),
+                            output_ix: 0,
+                        },
+                        evidence: CheckEvidence::Connectedness {
+                            actual: 2,
+                            expected: 1,
+                        },
+                        quiet: None,
+                    }],
+                    skipped: Vec::new(),
+                    pending: Vec::new(),
+                }),
+                None,
+            )),
             frame::Subject::Document,
             "so do the advisory checks",
         ),
@@ -1421,7 +1424,9 @@ fn the_readme_counts_its_two_populations_correctly() {
         + frame.matches("-> [Badge").count();
     assert_eq!(badge_doors, 11, "the badge family");
     assert!(
-        readme.contains("`frame` function returning `Option<Badge>`** — eleven"),
+        readme.contains(
+            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — eleven"
+        ),
         "the README states the badge population as a word and it must be the counted one"
     );
 
@@ -1438,43 +1443,141 @@ fn the_readme_counts_its_two_populations_correctly() {
     );
 }
 
+/// **The checks badge is always there, and always quiet** (Ev,
+/// 2026-12-10: whether any check is flagging anything is visible at a
+/// glance, but not loudly). It counts by severity, highest first, and
+/// "unused" — every feature, the moment after it is made — is the
+/// lowest. Its silence used to be a row here; its presence is now.
+#[test]
+fn the_checks_badge_is_always_drawn_and_never_loud() {
+    let finding = |check, evidence, quiet| CheckFinding {
+        check,
+        subject: editor_core::FindingSubject::Node(RecipeNodeId::new(0, tagged(3))),
+        evidence,
+        quiet,
+    };
+    let unused = || {
+        finding(
+            CheckId::Unused,
+            CheckEvidence::Unused { named: Vec::new() },
+            None,
+        )
+    };
+    let split = |quiet| {
+        finding(
+            CheckId::Connectedness,
+            CheckEvidence::Connectedness {
+                actual: 2,
+                expected: 1,
+            },
+            quiet,
+        )
+    };
+    let report = |findings, skipped, pending| ChecksReport {
+        document: DocumentId(1),
+        findings,
+        skipped,
+        pending,
+    };
+    for (what, report, words) in [
+        (
+            "nothing landed, or the product gave the registry no subject",
+            None,
+            "checks: not run",
+        ),
+        (
+            "checked and fine",
+            Some(report(Vec::new(), Vec::new(), Vec::new())),
+            "checks: clear",
+        ),
+        (
+            "a SKIPPED check is not a finding: the window says what was not run",
+            Some(report(Vec::new(), vec![CheckId::Connectedness], Vec::new())),
+            "checks: clear",
+        ),
+        (
+            "a feature nothing uses yet is a note",
+            Some(report(vec![unused()], Vec::new(), Vec::new())),
+            "checks: 1 note",
+        ),
+        (
+            "the most severe leads, each severity counted",
+            Some(report(
+                vec![unused(), split(None), unused()],
+                Vec::new(),
+                Vec::new(),
+            )),
+            "checks: 1 warning, 2 notes",
+        ),
+        (
+            "a finding an assertion quiets is a note, whatever its check",
+            Some(report(
+                vec![split(Some(RecipeNodeId::new(0, tagged(4))))],
+                Vec::new(),
+                Vec::new(),
+            )),
+            "checks: 1 note",
+        ),
+        (
+            "findings with a check still running",
+            Some(report(
+                vec![unused()],
+                Vec::new(),
+                vec![CheckId::UnprovenCoincidence],
+            )),
+            "checks: 1 note, more pending",
+        ),
+    ] {
+        let badge = frame::checks_badge(report.as_ref(), None);
+        assert_eq!(badge.label(), words, "{what}");
+        assert_eq!(badge.tone(), frame::Tone::Advisory, "{what}: never loud");
+        assert_eq!(
+            badge.affordance(),
+            frame::Affordance::Opens,
+            "{what}: it opens the window whatever it says"
+        );
+    }
+    // The registry run and refused is a refusal, said in its own words
+    // on hover — not "not run", and not loud either.
+    let refused = frame::checks_badge(None, Some("the tolerance forms no band"));
+    assert_eq!(refused.label(), "checks: refused");
+    assert_eq!(refused.tone(), frame::Tone::Advisory);
+    assert!(
+        refused
+            .detail()
+            .is_some_and(|detail| detail.contains("the tolerance forms no band")),
+        "the hover says the registry's own words: {:?}",
+        refused.detail()
+    );
+    assert_eq!(
+        frame::checks_badge(
+            Some(&report(Vec::new(), Vec::new(), Vec::new())),
+            Some("stale")
+        )
+        .label(),
+        "checks: clear",
+        "a report outranks a refusal beside it"
+    );
+    assert!(
+        frame::check_severity(&unused()) < frame::check_severity(&split(None)),
+        "unused is below a body in pieces"
+    );
+    assert_eq!(
+        frame::check_severity(&unused()),
+        frame::CheckSeverity::Note,
+        "and unused is the lowest there is"
+    );
+}
+
 /// **Every badge's silence is a row now**, which is the whole reason
-/// the family became a vocabulary: the checks badge's "only when there
-/// are findings" rule used to be an `&&` inside a `ui` closure, where
-/// no test could reach it and nothing but a human eye said whether it
-/// was right.
+/// the family became a vocabulary: a badge's "only when there is
+/// something to say" rule used to be an `&&` inside a `ui` closure,
+/// where no test could reach it and nothing but a human eye said
+/// whether it was right.
 #[test]
 fn a_badge_that_has_nothing_to_say_says_nothing() {
     assert_eq!(frame::at_rest_badge(None), None, "no verdict, no badge");
     assert_eq!(frame::failed_badge(None), None, "nothing landed");
-    assert_eq!(
-        frame::checks_badge(None),
-        None,
-        "nothing landed, or the registry refused"
-    );
-    assert_eq!(
-        frame::checks_badge(Some(&ChecksReport {
-            document: DocumentId(1),
-            findings: Vec::new(),
-            skipped: Vec::new(),
-            pending: Vec::new(),
-        })),
-        None,
-        "checked and fine is not a finding — the rule that lived in a \
-         `ui` closure until this type existed"
-    );
-    assert_eq!(
-        frame::checks_badge(Some(&ChecksReport {
-            document: DocumentId(1),
-            findings: Vec::new(),
-            skipped: vec![CheckId::Connectedness],
-            pending: Vec::new(),
-        })),
-        None,
-        "and a SKIPPED check does not light it either: not checked and \
-         checked-and-found-something are different answers, and the \
-         window is where that distinction is drawn"
-    );
     assert_eq!(frame::delta_badge(None, M), None, "the user's own δ");
     assert_eq!(
         frame::product_badge(None, &Doc::empty_derived("badge", Tol::witness())),
@@ -1592,8 +1695,8 @@ fn the_profiles_badge_counts_what_it_could_not_draw() {
 }
 
 /// The tone split is the actionable-or-not rule, stated by a value
-/// rather than picked at four call sites — the rule `pane::features`
-/// argues explicitly for poisoned rows and that nothing used to say.
+/// rather than picked at four call sites — the rule the rows' tone
+/// states for poisoned rows and that nothing used to say.
 #[test]
 fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
     let certified = frame::at_rest_badge(Some(&AtRestBadge {
@@ -1615,12 +1718,11 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
     );
     assert_eq!(certified.label(), "at rest: clear");
 
-    // An overlap no assertion quiets is the reader's to answer; one
-    // every assertion quiets is reported and asks nothing.
-    for (loud, quiet, tone) in [
-        (1, 2, frame::Tone::Actionable),
-        (0, 2, frame::Tone::Advisory),
-    ] {
+    // An overlap no assertion quiets leads the badge; one every
+    // assertion quiets is reported after it. Either is a finding about
+    // copies that evaluated, so neither is red: red is for a node that
+    // failed to evaluate.
+    for (loud, quiet, tone) in [(1, 2, frame::Tone::Advisory), (0, 2, frame::Tone::Advisory)] {
         let badge = frame::at_rest_badge(Some(&AtRestBadge {
             loud,
             quiet,
@@ -1665,8 +1767,8 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
         .expect("a finding the census could not look at badges");
         assert_eq!(
             blind.tone(),
-            frame::Tone::Actionable,
-            "and the reader is the only one who can answer what the census could not look at"
+            frame::Tone::Advisory,
+            "what the census could not look at is a finding, not a failure"
         );
         assert_eq!(blind.label(), label);
     }
@@ -1730,10 +1832,9 @@ fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
         skipped: Vec::new(),
         pending: Vec::new(),
     };
-    let badge = frame::checks_badge(Some(&report)).expect("a finding badges");
+    let badge = frame::checks_badge(Some(&report), None);
     assert_eq!(badge.affordance(), frame::Affordance::Opens);
-    assert_eq!(badge.tone(), frame::Tone::Actionable);
-    assert_eq!(badge.label(), "checks: 1 finding(s)");
+    assert_eq!(badge.label(), "checks: 1 warning");
     assert!(
         badge.detail().is_some(),
         "and it says what opening it does — the hover is the invitation, \

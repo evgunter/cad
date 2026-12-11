@@ -17,9 +17,7 @@
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{brick, finished, revolved_about_y};
-use topo::{
-    AtRestBody, Body, BooleanBody, BooleanInputs, BooleanOp, BooleanResult, EdgeKey, FaceKey,
-};
+use topo::{AtRestBody, Body, BooleanBody, BooleanOp, BooleanResult, EdgeKey, FaceKey};
 fn tol() -> Tol {
     Tol::witness()
 }
@@ -79,27 +77,12 @@ fn cut_by(
     slab: &AtRestBody<f64>,
 ) -> BooleanBody<f64> {
     topo::test_support::take_cut_ins();
-    let records = rested.contacts().carried();
-    let (x, y, inputs) = if as_b {
-        (
-            slab,
-            &rested.body,
-            BooleanInputs {
-                records_b: records,
-                ..BooleanInputs::default()
-            },
-        )
+    let (x, y) = if as_b {
+        (slab, &rested.body)
     } else {
-        (
-            &rested.body,
-            slab,
-            BooleanInputs {
-                records_a: records,
-                ..BooleanInputs::default()
-            },
-        )
+        (&rested.body, slab)
     };
-    let r = match topo::boolean_op_with(op, x, y, &inputs, topo::SweepStrategy::Realized, tol()) {
+    let r = match topo::boolean_op_with(op, x, y, topo::SweepStrategy::Realized, tol()) {
         Ok(BooleanResult::Body(r)) => r,
         other => panic!("{what}: builds: {:?}", other.map(|_| ())),
     };

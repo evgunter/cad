@@ -2,11 +2,12 @@
 id: props-two-eps-vocabularies-five-sites
 kind: issue
 title: props/ — S25's two-epsilon-vocabularies class is open at three signatures and two call sites
-status: open
+status: closed
 opened: 2026-08-20
 refs: [692]
 priority: P1
-cost: D
+cost: C
+closed: 2026-12-09
 ---
 
 ## From GitHub issue 699
@@ -60,3 +61,20 @@ Refs #692, and S25 in `docs/SMELL-SCAN-2026-08.md`.
 ## Home
 
 S-CERT: three of the five sites are in `crates/geom-brep/src/props/quad/` — the program's `crates/geom-brep/src/props/*` territory — and the issue's own disposition is "whoever next lands in `props/` takes all five". The `keep_out` fence on `props/quad/` names only the `C3`/`D30` consolidation, which this is not.
+
+## Closed (VERDICT triage, 2026-12-09)
+
+All five sites are gone. `cylinder_cut_face` went with SPIRICARM's
+PR 6478 (the rotational-chart lane in `quad/rotational.rs`; its
+`rotational_cut_face_rounds` takes no eps). `rational_patch_face` no
+longer exists (`quad/rational.rs::rational_patch` is `pub(super)`, no
+eps). `nurbs_patch_face` is test-support only and takes the band alone.
+The two topo call sites cannot recur: `Tolerance::get` is removed
+workspace-wide (`geom-core/src/tolerance.rs`), and topo's props doors
+build their band from the one `Tol` they are handed
+(`Band::linear(tol)`). A re-run of this row's sweep over
+`geom-brep/src/props/**` and `topo/src/props*` (a fn taking a `Band`
+beside an eps-like `f64`, or reading a global or witness eps in its
+body) finds no production hit. One body still reads `tol.eps()` beside
+`band.zero()` (`measure_to` → `resolution_len`), agreeing because the
+band is linear; both come from one `Tol`, so it is not this class.

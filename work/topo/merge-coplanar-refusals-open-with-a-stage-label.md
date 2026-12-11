@@ -49,3 +49,7 @@ are the shape to extend to every arm.
 Moved from TOPO to TOPOTAIL when TOPO dropped to P2 and split on its priority seam (`work/topotail/log.md`). TOPO kept the Euler surgery doors; this row is a torn-record, refusal-recourse or code-hygiene row, or a parked boolean or placement row.
 
 - 2026-11-02 — moved from TOPOTAIL to TOPO by `git mv` when TOPOTAIL merged into TOPO, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and TOPOTAIL had fallen far under it).
+
+## Eight arms done (2026-12-09, PR 8269)
+
+PR 8269 (EMBEDCORNER gate-standing) dropped the label from, and gave a recourse or ending to, `InputNotClosed`, `ResultNotClosed`, `GroupNotClosed`, `PoisonedSurfaceDescription`, `UnsupportedConfiguration`, `PeriodClosure`, `Band` and `Pcurve` (and the label and keys from `KeptBoundaryMixed` and `KeptBoundaryOffFace`), because its samples of `ValidationError::MergeUndecidedAtRest` render them at rest under editor-core's concision row. Still open here: `GroupKindSplit`, `Op`, `InvalidDeclaration` and `DeclaredCarrierUnsupported`.

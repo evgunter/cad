@@ -12,7 +12,8 @@
 //! (`ClearanceDecision`) and the tube (`TubeDecision`) are closed the
 //! same way, so their names come from their types, not from a list.
 //!
-//! The crate decides for five doors, and only the blend's own gates
+//! The crate decides for the blend and for each of its other doors
+//! (`OTHER_DOORS` lists them by name), and only the blend's own gates
 //! escalate onto `BlendError`; the rest reach the caller through their
 //! own door's error type. They are listed here, and the row that reads
 //! them is the one that would notice a blend name decided outside the
@@ -142,11 +143,13 @@ const OTHER_DOORS: &[(&str, &str)] = &[
     ("loft_corner_pinned", LOFT),
     ("loft_rim_pinned", LOFT),
     ("loft_stacking", LOFT),
-    ("sweep_path_tangent", PATH),
-    ("sweep_path_chord", PATH),
-    ("sweep_path_turn", PATH),
-    ("sweep_station_roll", PATH),
-    ("sweep_station_still", PATH),
+    ("sweep_path_tangent", STATION),
+    ("sweep_path_chord", STATION),
+    ("sweep_path_turn", STATION),
+    ("sweep_station_roll", STATION),
+    ("sweep_station_still", STATION),
+    ("path_sweep_coaxial_turns", PATH),
+    ("path_sweep_planar_turns", PATH),
     ("side_cylinders_cosurface", COSURFACE),
     ("side_planes_cosurface", COSURFACE),
     ("wall_arcs_cosurface", COSURFACE),
@@ -161,7 +164,10 @@ const SIDE: &str = "the revolve's choice of frame by the side of the axis its pr
 const REVOLVE: &str = "the revolve window's classifications, typed on `RevolveError`";
 const EXTRUDE: &str = "the extrusion direction's classifications, typed on `ExtrudeError`";
 const LOFT: &str = "the loft's section stacking, typed on `LoftError`";
-const PATH: &str = "the path sweep's station tangents, chords and turns, typed on `SkinError`";
+const STATION: &str =
+    "the station sweep's (`sweep_body`'s) station tangents, chords and turns, typed on `SkinError`";
+const PATH: &str = "the path sweep's (`path_sweep`'s) reading of its turns' axes, one plane \
+                    and one slab for consecutive turns about one axis, typed on `PathSweepError`";
 const COSURFACE: &str = "the swept traversal's cosurface decision, one row name per calling \
                          verb; the escalation is typed on that verb's error";
 
@@ -172,6 +178,7 @@ const COSURFACE: &str = "the swept traversal's cosurface decision, one row name 
 /// [`every_decision_renders_its_own_lever_and_no_other`]. Its
 /// completeness is checked against `BlendDecision::ALL`.
 const PAIRING: &[(BlendDecision, &str)] = &[
+    (BlendDecision::Size, sweep::blend::FILLET3_SIZE_RECOURSE),
     (
         BlendDecision::RadiusHeadroom,
         sweep::blend::FILLET3_RADIUS_RECOURSE,

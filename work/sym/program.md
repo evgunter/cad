@@ -2,7 +2,7 @@
 id: sym
 kind: program
 title: SYM — the E12 symbolic identity tier: its live defects, and its rules and receipts
-status: ready
+status: active
 opened: 2026-09-13
 group: kernel/symbolic
 prefix: sym/

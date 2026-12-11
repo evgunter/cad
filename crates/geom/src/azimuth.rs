@@ -279,7 +279,7 @@ impl Quarter {
 
     /// `m·π/2`.
     pub fn angle<T: Real>(self) -> T {
-        T::pi() * T::count_ratio(self.0, 2_u32)
+        T::pi() * (T::integer(self.0) * T::lit(geom_core::lit!(0.5)))
     }
 }
 

@@ -57,3 +57,13 @@ is a sanctioned read, or the sites rewritten through the door the census
 guards; and, as the roster row's open issue already says of its own, a
 per-PR run of a census for a PR that edits a file it scans, so the PR
 that moves it is the one that goes red.
+
+## The foot-seed scan, greened (2026-12-05)
+
+`green/census-batch` (PR 8381) greened the first census. It was confirmed red on main `05969f23a5` by probe run 47583245121. Each new read is listed with its disposition in `a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound`'s `READERS`:
+
+- **The five viewer files** (`placement.rs` 1, `props.rs` 2, `scene.rs` 1, `test_support.rs` 1, `widgets.rs` 2) read `props::FieldNumber::seed`, the text a keyboard edit opens on. That is another type's `seed()`, not a foot's. The reads arrived with PR #7775 (`vgeom/field-seed`); `placement.rs`'s arrived later, with PR #8219 (`doors/place-tool`).
+- **`edge_join.rs`** goes from 1 to 2: `walk` seeds each foot from the last one, and its last parameter is the far end's. That is the same uncertified read `work/onehome/a-joins-periodic-far-end-is-read-off-a-foots-uncertified-parameter.md` already holds, now spelled twice on one line. It arrived with PR #7875 (`tang/edge-join-pair-loci`).
+- **`span_rows.rs`** goes from 9 to 10: a held-end row's premise, `a_foot_held_at_an_end_reads_the_end_rules_chords`. It arrived with PR #7920 (`splice/one-end-rule`).
+
+The joint-element scan and the face-sense fold census are not touched there.

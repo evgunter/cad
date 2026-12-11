@@ -274,7 +274,7 @@ fn assert_absorbed<
     validate_pseudomanifold(&out.body, &ContactRecords::default(), tol())
         .unwrap_or_else(|e| panic!("{what}: tier 3′, {e:?}"));
     assert_naming_totality(body, &out, edges, what);
-    let rec = out.naming.as_ref().expect("the surgery records its births");
+    let rec = &out.naming;
     for w in walls {
         assert!(
             out.body.get_face(*w).is_none() && rec.dead.faces.contains(w),

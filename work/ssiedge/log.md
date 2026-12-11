@@ -78,3 +78,211 @@ Rows moved with `git mv` and keep their ids.
   `the-nurbs-pair-boundary-pass-is-slow-beside-a-near-coincident-side-row` and `all-depends-on-the-branch-at-calls-before-it` are no different for it. — (SPLICE orchestrator)
 - 2026-11-14 — **Seam note from TESSLANE:** `work/tesslane/a-quadric-pairs-section-spline-carries-a-c0-knot-the-chord-pass-refuses` (P0) may be yours. Every boolean of a cylinder and a ball in a general pose builds and then refuses in the mesh's chord pass, because the section edge's spline carrier has an interior knot of full multiplicity; by Ev's ruling on PR 5913 an edge carrier is C¹ inside its cell, so the mint (`geom-brep` `ssi.rs` `cylinder_sphere_ssi`, `pair_section.rs`) is where it is fixed. If the mint is your ground, claim the row by moving it. (TESSLANE orchestrator)
 - 2026-11-14 — **Correction from TESSLANE** to its note above: the full-multiplicity knot is not minted in `ssi.rs` (`cylinder_sphere_ssi` has no production caller). It is `pair_section::seat_at`, and the row has moved to SECTARMS. Nothing here is yours. (TESSLANE orchestrator)
+
+## 2026-12-10 — sitting opened
+
+Picked up by an orchestrator session; program `active`. The sitting is
+the P0 and P1 rows (`work/README.md`, Track size): one P0, two P1, plus
+the unbanded red-on-main row, banded P1 here (a red slow-set row on
+main on this ground).
+
+- **Fork: limb 2's chart image and its schedule.** The two P1 rows
+  (`plane-nurbs-limb-two-refuses-a-non-row-section`,
+  `plane-nurbs-certificate-bound-does-not-refine-with-eps`) ask one
+  question: what limb 2 and its sibling producers bound the carrier
+  against, who produces it, and what ties its accuracy to ε. Weighed
+  by two designers (A, B) under `docs/DESIGN-FORK-PROTOCOL.md`;
+  dispatched first, while Fable usage lasts.
+- **Unit `ssiedge/tube-zero-lower-bound`** (P0 row
+  `a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero`):
+  an enclosure holding zero reads as undecided, not a decided Zero;
+  then trace why lily wall 8's tube holds zero at 1e-6. Tier: single
+  FULL review on Fable — interval verdict semantics, where believing
+  the change takes more than reading it.
+- **Unit `ssiedge/rational-wall-three-eps`** (row
+  `a-rational-walls-plane-three-eps-off-its-edge-is-red-on-main`):
+  bisect, diagnose, fix at the cause or stop. Tier: single FULL review
+  (Fable), dropped to the orchestrator's read if the fix is mechanical.
+- 2026-12-10 — **Fork weighed and sent to Ev: `[ev]` PR 8918.** Two
+  rounds; the designers converged on one chart-row derivation in
+  geom-brep (shared with the pcurve mint), limbs 1–2 on a spline chart
+  read off that row, derive-only, and the image's own miss never
+  refusing the edge. A probe (`ssiedge/probe-limb2-climb`, not for
+  merge) measured the plane lane on `general_chart_image`: the tilted
+  prism's marched rim certifies at 1e-6, 1e-9 and 1e-12, m8_4
+  bit-identical. Provenance: the C2 degree-1 sentence and
+  `PXN_IMAGE_DEGREE`'s "no second rung" are agent text; DESIGN [edges]'
+  phrase sits in Ev's PR 5216 passage, so the PR waits.
+- 2026-12-10 — **Unit `ssiedge/plane-lane-climb`** dispatched without
+  waiting on 8918: the plane lane reads the climb, right under any
+  answer (sequencing, recommended option taken). Tier: single FULL on
+  Opus 5.5 — small diff, effect measured by the probe, and the design
+  proper lands after Ev; Fable kept for the P0's review.
+- 2026-12-10 — **Fable usage exhausted** (resets 2026-12-14 00:00 UTC)
+  mid-review of PR 8920 (`ssiedge/rational-wall-three-eps`: PR 7738's
+  chart-domain hold refused unlocated, so refinement stopped). Ev,
+  in chat at the sitting's start: use judgement on which units pause
+  and which proceed on Opus reviews. 8920 is a contained fix
+  (only spans added; CI green, the slow row ran), so its single FULL
+  review re-runs on Opus 5.5, continuing the cut-off lane's evidence.
+  Rule for the rest of the outage: Opus reviews for contained units;
+  the design unit behind `[ev]` PR 8918 (the shared chart-row
+  derivation) is the one that waits for a Fable review.
+- 2026-12-10 — **PR 8922** (P0, `ssiedge/tube-zero-lower-bound`) in
+  review: a straddling tube enclosure now escalates; `TubeStraddles`
+  means both ends in the zero band, one sign. Review runs on Opus 5.5
+  during the Fable outage (a P0 cannot wait three days; the change moves
+  toward honest verdicts, and its breadth across four crates is what
+  the claims target). Lily wall 8 at 1e-6 now escalates instead: the
+  chart tube reads one window per pcurve span at every rung (filed,
+  `the-chart-tube-never-narrows-a-window-below-its-pcurve-span`).
+  Since lily wall 8 at 1e-6 waits on that row, it inherits P0 (blocker
+  rule); its unexplained half (a march-time 28-box ladder cleared on
+  the same pair where the at-rest one straddles) is measured first,
+  before any design weighing, once disk frees.
+- 2026-12-10 — PR 8920 review (Opus 5.5, single FULL): APPROVE-WITH-FIXES.
+  All taken: refinement stalled on the domain hold should end in the
+  hold's refusal, not limb 3's `TubeNotOneArc`; the reviewer's three
+  rows merged; the dead clip and run-merge removed; the class (a
+  refusal with no spans silently reads unlocated, `certify_located`)
+  filed as an issue.
+- 2026-12-10 — PR 8922 review (Opus 5.5, single FULL):
+  APPROVE-WITH-FIXES, two MAJORs, both taken: the chart arm divides a
+  straddle by an upper bound on its denominator (shrinking it into the
+  band, a sliver decided unproved), and a one-signed enclosure whose
+  near end is in the band still decides Zero. Plus every minor (an
+  enclosure escalation keeps its enclosure and a typed tube-failure
+  mark; `read_crossing`'s Pinched fold restricted to straddles; docs;
+  tracker hand-off with the chart-tube row re-banded P0). The class (a
+  two-end enclosure decision hand-written per site) is filed, not fixed
+  here. Given two MAJORs, the same reviewer re-reads the fix pass.
+- 2026-12-10 — **Merged PR 8920** (`ssiedge/rational-wall-three-eps`),
+  closing `a-rational-walls-plane-three-eps-off-its-edge-is-red-on-main`
+  (banded P1). First bad merge PR 7738: its chart-domain hold refused
+  with no located span, so refinement stopped instead of halving. The
+  hold now locates its escape, and a stall on the hold ends in the
+  hold's own refusal. Review: single FULL on Opus 5.5 (Fable outage),
+  APPROVE-WITH-FIXES, all taken. Filed: `a-limb-refusal-can-exist-without-its-location` (P3).
+- 2026-12-10 — **Lily wall 8 at 1e-6, measured** (`ssiedge/lily8-chart-tube`,
+  no fix): the march and at-rest ladders read different edges; the
+  straddling at-rest edge's image is `general_chart_image`'s first rung
+  (28 uniform spans, end span 3.6× the march's refined one); every image
+  refinement tried (129 or 257 feet, ×8 knot refinement) clears it and
+  reaches `EdgeInFace`, the 1e-9 stop. The cure is Ev's already-decided
+  one image function (PR 7032/7758), unbuilt on SECTARMS since
+  2026-11-17.
+- 2026-12-10 — **Claimed** that row and the two it decides from SECTARMS
+  (PR 8934, merged; note on SECTARMS' log); re-banded P0 (a P0 sibling
+  and lily wall 8 wait on it). **Correction on `[ev]` PR 8918**: my
+  designer brief omitted PR 7032, so the designers named the climb as
+  the derivation; the PR body now says so up top, the diff names Ev's
+  function, and what it still asks narrows to (1) limbs 1–2 read off
+  the row (one proof) and (2) a cap reached ending as the kernel's
+  limit. Lesson for briefs: grep `work/` for Decided sections on the
+  same mechanism before framing a fork.
+- 2026-12-10 — **Unit `ssiedge/one-image-function`** dispatched to its own
+  cloud session (session_01VyvYnKHhXoLzq7QtQMGSkN; this container's disk
+  holds only two builds). Opus 5.5 implementer. Tier: review waits for
+  Fable (resets 2026-12-14): the especially tricky unit of the sitting
+  (projection soundness, path following, seams, every certificate lane).
+- 2026-12-10 — **Claim reverted (PR 8936).** The image function is built
+  and in review as PR 7537 (`sectarms/one-image-function`, third fix
+  pass, commits today); the cloud lane caught it before writing code.
+  I read SECTARMS' quiet log as an idle program without checking its
+  open PRs. Rule I follow from here: before claiming, list the owner's
+  open PRs and branches touching the row. The cloud session is
+  re-tasked to measure the witnesses (lily wall 8 at 1e-6, the tilted
+  cap, m8_4 at 1e-12) on 7537's head, then archived. PR 8918's
+  correction now points at 7537.
+- 2026-12-11 — **PR 7537's witnesses** (measured by the cloud lane, then
+  archived): on 7537's head lily wall 8 reaches `EdgeInFace` at 1e-6,
+  1e-9 and 1e-12, and the tilted cap's rim certifies at all three. Posted
+  on SECTARMS' log (PR 8937, with a 3.5× cost note at 1e-12), and
+  `plane-nurbs-limb-two-refuses-a-non-row-section` is parked on 7537's
+  row. The P0 chain (lily wall 8 at 1e-6) now waits on 7537, not on a
+  window-split design.
+- 2026-12-11 — **`ssiedge/plane-lane-climb` stood down, PR 8933 closed
+  unmerged**: 7537 deletes the climb it switched onto. Its measurement
+  stays on the branch (head `4313de559e`) as evidence of what a finer
+  plane-lane image moves (the saddle, flared brick, lens, arc-rim door,
+  pair circles certifying), and that the climb's knot-crossing
+  re-projection is costly (~39 s per rim image on a 62×35 fit). Its
+  filed rows never reached main.
+- 2026-12-11 — **Merged PR 8922** (`ssiedge/tube-zero-lower-bound`), closing
+  the P0 row `a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero`.
+  One rule for every tube enclosure: lower end past the band clears;
+  the whole enclosure in the zero band is a decided sliver; else it
+  escalates carrying the enclosure. The chart arm divides by the
+  denominator's whole certified range. Review: single FULL on Opus 5.5
+  (Fable outage), two rounds: first APPROVE-WITH-FIXES with two MAJORs
+  (an upper-bound division minting false slivers; a near end in the
+  band deciding Zero), all taken; delta APPROVE-WITH-FIXES, two minors
+  taken. Filed: `a-boundary-slope-that-holds-zero-reads-as-a-decided-graze`
+  (P2), SCALAR's `tube-enclosure-decisions-are-hand-written-per-site`
+  (P3). Lily wall 8 at 1e-6 now escalates. Its row
+  `the-chart-tube-never-narrows-a-window-below-its-pcurve-span` (P0) is
+  parked on PR 7537, which measurably clears it.
+- 2026-12-11 — Main's CI on the 8922 merge commit is green: CI and
+  work-status both pass. Four unbanded rows were banded (merged): the
+  SSI search's limb-1 linearized-residual row is P1 M, the r3-box
+  widest-axis row is P3, and the chart-sweep f64-pairs and
+  tube-limb undecided-arm rows are P4. Dispatched
+  `ssiedge/limb-one-reads-the-measured-miss` for the limb-1 P1 row. It
+  gets a single FULL review on Opus while Fable is out. The P0 and
+  lily-8 lanes are reclaimed.
+- 2026-12-11 — PR 8943 (`ssiedge/census-tube-rule-reads`) fixes main's
+  red endpoint census. PR 8922's tube rule added reads: 4 in
+  `ssi/certify.rs` (27→31) and 13 in `ssi/enclose.rs` (35/34→48/37).
+  Each read is now dispositioned. All are sound, because every
+  `Clearance` is built from a certified enclosure. No production code
+  changed. Orchestrator meta-review: I checked the `Clearance`
+  construction sites and `chart_transverse_margin`'s denominator.
+  Lesson: 8922's CI ran without the slow set, so check main's slow set
+  after a merge that adds endpoint reads.
+- 2026-12-11 — **PR 8940 fix pass** (`ssiedge/limb-one-reads-the-measured-miss`).
+  Merged origin/main, taking PR 8943's census notes (`ssi/certify.rs`
+  pinned 30/4, one read under main's; `within_band.rs` 2/0) and main's
+  closed green row. Review: one FULL review on Opus, REQUEST-CHANGES,
+  all findings taken. `MissMeter<T>` lifts the point and decides the
+  floor in the reader's spelling. Limb 1 refuses by name
+  (`UnsupportedCertificate`) an operand or station it cannot meter. The
+  limb-one row gains an `Interval` half and a spindle row. The
+  `on_locus_max` doc states its two kinds. What moved:
+  `review_ssiflat_r2_probes` PROBEs 2 and 5. The interval lane's limb-1
+  escalation is gone where the residual is at rounding level (floor 0),
+  so they pin limb 2's `ssi_hull_sup` escalation and its enclosure.
+  Spindle and `Approx` operands now refuse at limb 1, with the kind
+  limb 2 already gave them.
+- 2026-12-11 — **PR 8940, Q2 follow-up.** A per-station `MissMeter::floor`
+  `None` cannot come from geometry. A point is a degree-0 piece, so
+  `piece_rows`' products stay under `QUOTIENT_MAX_DEGREE` and its rows
+  are never empty. The torus pose is a choice of expansion. A degenerate
+  point (a cone's apex, an uncertified lift) reads floor 0, which is no
+  miss, and limb 2 decides there. So the per-station refusal stays, with
+  that argument in a comment at the site.
+- 2026-12-11 — **Merged PR 8940** (`ssiedge/limb-one-reads-the-measured-miss`),
+  closing the P1 row `the-ssi-searchs-limb-1-reads-the-linearized-residual…`.
+  The SSI search's limb 1 now reads the within-band reader's measured miss
+  (`MissMeter`), so one instrument does the job and the search and reader
+  cannot disagree in the ε²/2R sliver. Review: single FULL on Opus
+  (Fable outage), REQUEST-CHANGES. Two slow topo rows went red because the
+  interval lane's limb-1 escalation moved to limb 2, and the README
+  provenance was misstated (it is #85 → #7898, a ratified decision). All
+  findings were taken. The orchestrator followed up on the per-station
+  refusal: a station's floor reads on every geometry, and the apex floor is
+  0, so the refusal stays, with that argument at the site. Filed:
+  SELECT's `sites-decide-the-linearized-implicit-residual-…` (P2), SPLICE's
+  `the-readers-closed-form-reads-a-circle-just-inside-a-sphere-…` (P2).
+- 2026-12-11 — **Sitting ends; track handed back (`ready`).** No P0 or P1
+  row is left to dispatch:
+  - The P0 `the-chart-tube-never-narrows-a-window-below-its-pcurve-span`
+    and the P1 `plane-nurbs-limb-two-refuses-a-non-row-section` are parked
+    on SECTARMS' PR 7537 (the one image function). Its head clears both:
+    see `ssiedge/one-image-function-witnesses`. Re-check and close them
+    when 7537 lands.
+  - The P1 design row `plane-nurbs-certificate-bound-does-not-refine-with-eps`
+    waits on Ev in `[ev]` PR 8918. When Ev answers, the successor should:
+    fill the second half of the fork-log row (A = Opus 5.5, B = Fable 5.2,
+    bytes 207/204, draws on `analysis/design-fork/limb-two-chart-image`),
+    merge if approved, and schedule the follow-on unit on top of 7537.
+  - The tail is P2 and below.

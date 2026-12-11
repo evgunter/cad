@@ -59,7 +59,7 @@ fn edit_fields(
     variant: &str,
     inner: Option<&'static str>,
     payload: &crate::edit_payload::EditPayload<'_>,
-) -> [(&'static str, Py<PyAny>); 27] {
+) -> [(&'static str, Py<PyAny>); 28] {
     let none = || py.None();
     // A field whose own construction failed degrades to `None` rather
     // than replacing the kernel's refusal with a boundary one: the
@@ -153,6 +153,7 @@ fn edit_fields(
                 Py::new(py, super::mate::MateFault(fault.clone(), voice)).map(Py::into_any)
             })),
         ),
+        ("path_fault", word(payload.path_fault)),
     ]
 }
 
@@ -239,28 +240,10 @@ fn boundary_edit_err(py: Python<'_>, refusal: BoundaryEdit<'_>, message: String)
 /// same canonical serializer, so their refusals are the words
 /// `Doc.save` and `load` already speak.
 ///
-/// The machine payload is `variant` plus the fields, each present on
-/// every arm and `None` where that arm does not carry it, so
-/// `getattr` never raises and a caller reads the payload without
-/// first branching on `variant`. The tuple is positional and the
-/// match is exhaustive, so an arm added kernel-side arrives here as a
-/// compile error rather than as a silently unprojected payload.
-///
-/// Two names are shared by arms that carry one concept under
-/// different spellings, and the mapping is stated at the match:
-/// `detail` is the underlying reporter's own words (the serializer's,
-/// the JSON reader's, the deserializer's), and `document` is the
-/// document's recorded ε, whichever arm reports it.
-///
-/// Four arms carry a NESTED refusal — a profile-program fault, a
-/// distribution fault, a snapshot refusal, a replayed edit's own
-/// `EditError`. Each crosses as its word on `inner_variant`; the
-/// nested arm's own payload is the inner door's surface (a
-/// `DistributionFault` has its own exception class, and an
-/// `EditError` its own projection) and stays in the message here.
+/// `variant` is the arm's word and the rest is the arm's payload
+/// (`crate::persist_payload`), each attribute present on every arm and
+/// `None` where that arm does not carry it.
 pub(crate) fn persist_err(py: Python<'_>, err: &d::PersistError) -> PyErr {
-    use d::PersistError as E;
-
     let none = || py.None();
     // A field whose own construction failed degrades to `None` rather
     // than replacing the kernel's refusal with a boundary one: the
@@ -268,299 +251,12 @@ pub(crate) fn persist_err(py: Python<'_>, err: &d::PersistError) -> PyErr {
     // must survive a failure to build one of its attributes.
     let obj = |v: PyResult<Py<PyAny>>| v.unwrap_or_else(|_| py.None());
     let text = |s: &str| PyString::new(py, s).unbind().into_any();
-    // `usize`'s and `f64`'s conversions are INFALLIBLE (their error
-    // type is `Infallible`), so these two degrade nowhere: the match
-    // is total.
-    let int = |n: usize| -> Py<PyAny> {
-        match n.into_pyobject(py) {
-            Ok(value) => value.into_any().unbind(),
-        }
-    };
-    let real = |x: f64| -> Py<PyAny> {
-        match x.into_pyobject(py) {
-            Ok(value) => value.into_any().unbind(),
-        }
-    };
-    let node = |n: d::RecipeNodeId| obj(Py::new(py, NodeId(n)).map(|v| v.into_any()));
-    let dim = |d: d::Dimension| text(crate::errors::dimension_tag(d));
-    let word = |tag: &'static str| inner_variant(py, Some(tag));
+    let word = |w: Option<&str>| w.map_or_else(none, text);
+    let int = |n: Option<usize>| n.map_or_else(none, |n| infallible(n.into_pyobject(py)));
+    let real = |x: Option<f64>| x.map_or_else(none, |x| infallible(x.into_pyobject(py)));
+    let id = |i: Option<d::DocumentId>| i.map_or_else(none, |i| text(&i.hex()));
 
-    let (
-        inner,
-        site,
-        which,
-        name,
-        unit,
-        declared,
-        detail,
-        found,
-        header,
-        snapshot,
-        line,
-        column,
-        process,
-        document,
-    ) = match err {
-        // The site crosses as the kernel's own prose for where the float
-        // sits.
-        E::NonFinite { site } => (
-            none(),
-            text(&site.to_string()),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-        ),
-        E::ProfileProgram { node: n, refusal } => (
-            word(crate::tags::program_refusal_tag(refusal)),
-            none(),
-            node(n.id()),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-        ),
-        E::Distribution { var: p, fault } => (
-            word(crate::tags::distribution_fault_tag(fault)),
-            none(),
-            none(),
-            text(&pncad::document::sentence!(pncad::document::Speaker::TAG.var(p)).to_string()),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-        ),
-        E::DisplayUnit {
-            var: p,
-            unit: measures,
-            declared: was,
-        } => (
-            none(),
-            none(),
-            none(),
-            text(&pncad::document::sentence!(pncad::document::Speaker::TAG.var(p)).to_string()),
-            dim(*measures),
-            dim(*was),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-        ),
-        // `message` here, `message` at the parse arm and `detail` at
-        // the unreadable one are one concept — the reporter's own
-        // words — and cross on one attribute.
-        E::Serialize { message } => (
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            text(message),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-        ),
-        E::HeaderId { found: what } => (
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            text(what),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-        ),
-        E::IdMismatch {
-            header: from_header,
-            snapshot: from_snapshot,
-        } => (
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            text(&from_header.hex()),
-            text(&from_snapshot.hex()),
-            none(),
-            none(),
-            none(),
-            none(),
-        ),
-        E::Parse {
-            line: l,
-            column: c,
-            message,
-        } => (
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            text(message),
-            none(),
-            none(),
-            none(),
-            int(*l),
-            int(*c),
-            none(),
-            none(),
-        ),
-        // An index written before binders: where it stands, and no more.
-        E::IndexBeforeBinders { line: l, column: c } => (
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            int(*l),
-            int(*c),
-            none(),
-            none(),
-        ),
-        E::Unreadable {
-            line: l,
-            column: c,
-            detail: what,
-        } => (
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            text(what),
-            none(),
-            none(),
-            none(),
-            int(*l),
-            int(*c),
-            none(),
-            none(),
-        ),
-        // The refusal crosses as a WORD plus the reader's position, not
-        // as prose: `inner_variant` is the dimension check that failed,
-        // from the same map the expression text door's `kind` uses. No
-        // `detail` — there is nothing here that needs a sentence to be
-        // branchable, which is the whole point of the arm.
-        E::Dimension {
-            line: l,
-            column: c,
-            error,
-        } => (
-            word(crate::tags::expr_dimension_error_tag(error)),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            int(*l),
-            int(*c),
-            none(),
-            none(),
-        ),
-        E::Snapshot(inner) => (
-            word(crate::tags::snapshot_error_tag(inner)),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-        ),
-        E::ToleranceConflict {
-            process: committed,
-            document: recorded,
-        } => (
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            real(*committed),
-            real(*recorded),
-        ),
-        // `value` IS the document's recorded ε — the same concept the
-        // conflict arm reports as `document` — so it crosses there.
-        E::ToleranceInvalid { value, .. } => (
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            real(*value),
-        ),
-    };
+    let payload = crate::persist_payload::persist_payload(err);
     typed_err(
         py,
         ErrorClass::Persist,
@@ -569,20 +265,25 @@ pub(crate) fn persist_err(py: Python<'_>, err: &d::PersistError) -> PyErr {
         err.to_string(),
         &[
             ("variant", text(persist_error_tag(err))),
-            ("inner_variant", inner),
-            ("site", site),
-            ("node", which),
-            ("name", name),
-            ("unit", unit),
-            ("declared", declared),
-            ("detail", detail),
-            ("found", found),
-            ("header", header),
-            ("snapshot", snapshot),
-            ("line", line),
-            ("column", column),
-            ("process", process),
-            ("document", document),
+            ("inner_variant", inner_variant(py, payload.inner_variant)),
+            ("site", word(payload.site.as_deref())),
+            (
+                "node",
+                payload
+                    .node
+                    .map_or_else(none, |n| obj(Py::new(py, NodeId(n)).map(Py::into_any))),
+            ),
+            ("name", word(payload.name.as_deref())),
+            ("unit", word(payload.unit)),
+            ("declared", word(payload.declared)),
+            ("detail", word(payload.detail)),
+            ("found", word(payload.found)),
+            ("header", id(payload.header)),
+            ("snapshot", id(payload.snapshot)),
+            ("line", int(payload.line)),
+            ("column", int(payload.column)),
+            ("process", real(payload.process)),
+            ("document", real(payload.document)),
         ],
     )
 }
@@ -1439,7 +1140,10 @@ impl Doc {
     /// current values draw it; a name on one they do not resolves
     /// `Vanished` until they do.
     ///
-    /// Raises what `Doc.step` raises.
+    /// Raises what `Doc.step` raises, `StepHandleError`
+    /// `repeated_loop` where a block repeats the loop, and
+    /// `ValueError` for a piece a member of a block drew, which a
+    /// `Piece` does not name.
     #[pyo3(signature = (profile, r#loop, role))]
     fn piece(
         &self,
@@ -1466,8 +1170,10 @@ impl Doc {
     /// moves the segment — a value edit, a hole becoming the outer
     /// loop, a `set_program` that keeps the step.
     ///
-    /// Raises `ValueError` for a node that is not a profile, or whose
-    /// program does not replay and validate under the current values.
+    /// Raises `ValueError` for a node that is not a profile, whose
+    /// program does not replay and validate under the current values,
+    /// or one of whose pieces a member of a block drew, which a `Piece`
+    /// does not name.
     fn pieces(&self, profile: &NodeId) -> PyResult<Vec<Vec<super::step::Piece>>> {
         let program = profile_of(&self.inner, profile)?;
         let pieces = program
@@ -1534,7 +1240,7 @@ impl Doc {
                     let at = super::mate::MateRef(d::MateRef::new(placement.0, c.id));
                     let held = match c.kind {
                         d::ConstraintKind::Mate(mate) => {
-                            Py::new(py, super::mate::Mate(mate))?.into_any()
+                            Py::new(py, super::mate::Mate(mate.into()))?.into_any()
                         }
                         d::ConstraintKind::Value(value) => {
                             Py::new(py, super::mate::MateValue(value))?.into_any()
@@ -1610,18 +1316,29 @@ impl Doc {
 
     /// **Add `mate` to `placement`'s bundle**, and return the
     /// constraint's address: the gesture over `DocEdit.add_constraint`,
-    /// which writes the bundle whole again with the mate: each value the
-    /// mates then still leave is kept, and each freedom they leave that
-    /// no value sets is written the constant `0`, so the copy stays
-    /// pinned. The gesture reads the copy's geometry for which slides
-    /// those are (the two a plane leaves, the one an axis leaves); the
-    /// raw edit, which reads none, writes them in axis order. The
-    /// constraint's id is minted by the edit.
+    /// which writes the bundle whole again with the mate, read off the
+    /// copy where it stands. A mate fixing a direction written with no
+    /// `orient` is written the orientation nearest where the least turn
+    /// carrying the copy's direction onto the mated one stands it (at
+    /// that turn's pole, the one the pole refusal names). Each value
+    /// the mates then still leave is kept; each number on a freedom new
+    /// to the bundle, or read through the chart the mate changes, is
+    /// written the number it reads where the copy stands seated on the
+    /// mates, so the copy moves the least way that makes the mate hold,
+    /// and a number the bundle held re-written so is reported
+    /// `value_remeasured` in `last_maintenance`; a named variable or an
+    /// expression is kept as written. The gesture
+    /// reads the copy's geometry for which slides those are (the two a
+    /// plane leaves, the one an axis leaves); the raw edit, which reads
+    /// none, writes them in axis order, and the identity orientation.
+    /// The constraint's id is minted by the edit.
     ///
     /// Refuses typed on `EditError`: `constraint_on_non_placement`,
     /// `mate_refused` (the solve's own admission of the datum, with
     /// the fault — `mate_overconstrained` where the other mates already
-    /// fix what it fixes), and the slot doors' refusals.
+    /// fix what it fixes), `seat_unread` where the mate's `orient` is
+    /// unwritten and the copy reads no seat where it stands, and the
+    /// slot doors' refusals.
     fn constrain(
         &mut self,
         py: Python<'_>,
@@ -1645,6 +1362,48 @@ impl Doc {
             .first()
             .unwrap_or_else(|| unreachable!("an accepted constraint mints its id"));
         Ok(super::mate::MateRef(d::MateRef::new(placement.0, id)))
+    }
+
+    /// **Place a fresh copy of `source` into `target` on `mates`**, and
+    /// return the placement: the gesture over `Doc.place` with mates.
+    /// The copy stands where its body's own coordinates put it, so a mate
+    /// fixing a direction written with no `orient` is written the
+    /// orientation nearest where the least turn carrying its direction
+    /// onto the mated one stands it from the identity, as
+    /// `Doc.draw_on_face` writes a profile's; the slides
+    /// are the ones the mates leave read off the copy's geometry; and
+    /// every freedom is the constant `0`, so the copy stands at its
+    /// chart's zero. `resolver=` reads an instance's part. One action;
+    /// `label=` labels the placement.
+    ///
+    /// Refuses typed on `EditError`: the insert door's refusals,
+    /// `mate_refused` with the door's fault, and `seat_unread` where
+    /// that mate's `orient` is unwritten and the copy reads no seat.
+    #[pyo3(signature = (source, target, mates, *, label=None, resolver=None))]
+    fn place_mated(
+        &mut self,
+        py: Python<'_>,
+        source: BodyArg,
+        target: SpaceArg,
+        mates: Vec<super::mate::Mate>,
+        label: Option<&str>,
+        resolver: Option<&super::store::Workspace>,
+    ) -> PyResult<NodeId> {
+        let label = label.map(|text| label_from_text(py, text)).transpose()?;
+        let opts = d::EvalOptions {
+            resolver: seam(resolver),
+            ..d::EvalOptions::default()
+        };
+        let mates = mates.into_iter().map(|m| m.0).collect();
+        self.minting(label, |action| {
+            action.place_mated(
+                source.read(),
+                target.read(),
+                mates,
+                (&opts, &d::CancelToken::new()),
+            )
+        })
+        .map_err(|err| edit_err(py, &err))
     }
 
     /// The `(id, pin)` reference an instantiate node carries, or
@@ -2012,31 +1771,23 @@ impl Doc {
         let label = label.map(|text| label_from_text(py, text)).transpose()?;
         let face = name_from_text(face)?;
         let loops = loops_on_face(py, outline)?;
-        let spin = match spin {
-            Some(spin) => super::pose::scalar_at(py, d::Dimension::Angle, &spin, "spin")?,
-            None => d::Formula::zero(d::Dimension::Angle),
-        };
-        let slide = |s: &super::expr::SlotArg, at: usize| {
-            super::pose::scalar_at(
-                py,
-                d::Dimension::Length,
-                s,
-                &format!("slide at slides[{at}]"),
-            )
-        };
-        let slides = match slides {
-            Some((a, b)) => [slide(&a, 0)?, slide(&b, 1)?],
-            None => [
-                d::Formula::zero(d::Dimension::Length),
-                d::Formula::zero(d::Dimension::Length),
-            ],
-        };
-        let on = d::OnFace {
-            orient: orient.map(|o| o.0),
-            spin,
-            slides,
-            traced: super::trace::traced_faces(traced.unwrap_or_default())?,
-        };
+        let mut on = d::OnFace::nearest();
+        on.orient = orient.map(|o| o.0);
+        if let Some(spin) = spin {
+            on.spin = super::pose::scalar_at(py, d::Dimension::Angle, &spin, "spin")?;
+        }
+        if let Some((a, b)) = slides {
+            let slide = |s: &super::expr::SlotArg, at: usize| {
+                super::pose::scalar_at(
+                    py,
+                    d::Dimension::Length,
+                    s,
+                    &format!("slide at slides[{at}]"),
+                )
+            };
+            on.slides = [slide(&a, 0)?, slide(&b, 1)?];
+        }
+        on.traced = super::trace::traced_faces(traced.unwrap_or_default())?;
         let opts = d::EvalOptions {
             resolver: seam(resolver),
             ..d::EvalOptions::default()
@@ -2401,12 +2152,7 @@ impl Doc {
     /// inserted in. The world (`Doc.world`) is no inserted node, so it
     /// is not among them, as `node_count` does not count it.
     fn order(&self) -> Vec<NodeId> {
-        self.inner
-            .ids()
-            .into_iter()
-            .filter(|&id| id != d::RecipeNodeId::WORLD)
-            .map(NodeId)
-            .collect()
+        self.inner.ids().into_iter().map(NodeId).collect()
     }
 
     /// **The document's named free parameters**, by name, in
@@ -2491,23 +2237,29 @@ impl Doc {
             .map(|id| Var::of(&self.inner, id))
     }
 
-    /// **The variable port `port` of `node` defines** (`Doc::output`):
-    /// an operation's output, which lives exactly as long as its node.
+    /// **The variable port `port` of `node` defines** (`Doc::output`),
+    /// or with no `port` its first (`Doc::first_output`): an
+    /// operation's output, which lives exactly as long as its node.
     /// `None` for a node the document does not hold; a port the live
     /// node's signature does not have raises `ValueError`.
-    #[pyo3(signature = (node, port = 0))]
-    fn output(&self, node: &NodeId, port: u8) -> PyResult<Option<Var>> {
+    #[pyo3(signature = (node, port = None))]
+    fn output(&self, node: &NodeId, port: Option<u8>) -> PyResult<Option<Var>> {
         let Some(signature) = self.inner.signature(node.0) else {
             return Ok(None);
         };
-        match self.inner.output(node.0, port) {
+        let found = match port {
+            Some(port) => self.inner.output(node.0, port),
+            None => self.inner.first_output(node.0),
+        };
+        match found {
             Some(var) => Ok(Some(Var::of(&self.inner, var))),
             None => Err(pyo3::exceptions::PyValueError::new_err(format!(
-                "{} defines {} port(s), so it has no port {port}",
+                "{} defines {} port(s), so it has no {}",
                 pncad::document::sentence!(
                     pncad::document::Speaker::TAG.mention(&self.inner.spoken(node.0))
                 ),
-                signature.len()
+                signature.len(),
+                port.map_or_else(|| "first port".to_owned(), |port| format!("port {port}"))
             ))),
         }
     }
@@ -3201,6 +2953,56 @@ impl Node {
                 ids: Vec::new(),
                 on: None,
             }),
+        })
+    }
+
+    /// The path an ended PATHS chain authors, drawn on its own xy: one
+    /// open chain of line and arc legs whose numbers are read only
+    /// against each other.
+    ///
+    /// The node is built from the chain's RECORDED program, as
+    /// `Node.profile` builds a profile from a closed loop's. A path
+    /// builds no body; `Node.sweep` reads it.
+    #[staticmethod]
+    fn path(py: Python<'_>, path: PyRef<'_, super::path::OpenPath>) -> PyResult<Self> {
+        Ok(Self {
+            inner: d::Node::Path(d::ProfileProgram {
+                loops: vec![super::path::path_program(py, &path)?],
+                ids: Vec::new(),
+                on: None,
+            }),
+        })
+    }
+
+    /// Sweep an upstream profile along an upstream path, carried rigidly
+    /// without turning about the path.
+    ///
+    /// The path's start frame stands on the profile: its start at the
+    /// profile's origin, its start tangent along the profile's +z, and
+    /// its left, the side a counterclockwise turn bends toward, along
+    /// `heading`, an angle in the profile's plane from its x axis (`0`
+    /// along x, `turn/4` along y). Each line leg extrudes the section
+    /// and each arc leg revolves it; a corner turns it about the
+    /// corner. The body lies in the profile's coordinates.
+    ///
+    /// Nothing is pre-checked here. A cusp, a section that reaches
+    /// across a turn's axis or is not wholly outside a corner's bend,
+    /// and the chain sweep's other refusals arrive at `evaluate` as
+    /// `EvaluationError` `kind` `path_sweep`, with `place` naming the
+    /// leg or corner.
+    #[staticmethod]
+    fn sweep(
+        py: Python<'_>,
+        profile: OperandArg,
+        path: OperandArg,
+        heading: super::expr::SlotArg,
+    ) -> PyResult<Self> {
+        Ok(Self {
+            inner: d::Node::Sweep {
+                profile: profile.read(),
+                path: path.read(),
+                heading: slot_expr(py, d::SlotId::Heading, &heading)?,
+            },
         })
     }
 
@@ -4829,6 +4631,41 @@ impl DocEdit {
         })
     }
 
+    /// **Write how an assertion bounds what it checks**: `shape` is
+    /// `"at_least"`, `"at_most"`, `"equal"` or `"within"` (a band). A
+    /// value claim takes the relation and keeps its bound. A clearance
+    /// keeps each end both shapes hold, `"equal"` being both ends at its
+    /// one bound: made a band it reads that bound at both ends, and a
+    /// band made `"equal"` keeps its low end. An end it gains is
+    /// written at `0`, and an end it drops goes, reported
+    /// `bound_dropped` where it read a named variable.
+    ///
+    /// Raises `ValueError` at this call for another word, and
+    /// `EditError` at `apply` for a node the document does not hold
+    /// (`unknown_node`) or one that cannot take the shape
+    /// (`bound_shape`: `not_an_assertion`, `band_over_value`,
+    /// `unchanged`).
+    #[staticmethod]
+    fn set_bound_shape(node: &NodeId, shape: &str) -> PyResult<Self> {
+        let shape = match shape {
+            "at_least" => d::BoundShape::AtLeast,
+            "at_most" => d::BoundShape::AtMost,
+            "equal" => d::BoundShape::Equal,
+            "within" => d::BoundShape::Within,
+            other => {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "a bound shape is `at_least`, `at_most`, `equal` or `within`, not {other:?}"
+                )));
+            }
+        };
+        Ok(Self {
+            inner: d::DocEdit::SetBoundShape {
+                node: node.0,
+                shape,
+            },
+        })
+    }
+
     /// **Replace a node's whole LIST input** — a `Node.union`'s or a
     /// `Node.intersect`'s members, a `Node.subtract`'s tools, a
     /// `Node.loft`'s sections — with the
@@ -5276,7 +5113,7 @@ impl DocEdit {
         Self {
             inner: d::DocEdit::AddConstraint {
                 placement: placement.0,
-                mate: Box::new(mate.0.clone()),
+                mate: Box::new(mate.raw()),
                 fresh: Vec::new(),
             },
         }
@@ -5386,6 +5223,10 @@ impl DocEdit {
     /// `outline` is the profile description `Node.profile` takes —
     /// one closed loop, or `[outer, hole, hole]` in that order — read
     /// through the same door, so what this writes is what that mints.
+    /// A path's program is replaced the same way, by the ended chain
+    /// `Node.path` takes, and a program that is no path refuses
+    /// `profile_program_refused` with `inner_variant` `not_a_path` and
+    /// the path's fault on `path_fault`.
     /// `keep` is one dict per new loop, in `outline`'s order, mapping
     /// the handle of a step of that loop's NEW program (the `.step` its
     /// verb returned) to the `StepId` of the old step it keeps
@@ -5425,7 +5266,10 @@ impl DocEdit {
         outline: &Bound<'_, PyAny>,
         keep: Vec<Bound<'_, PyDict>>,
     ) -> PyResult<Self> {
-        let loops = loops_from_outline(py, outline)?;
+        let loops = match outline.cast::<super::path::OpenPath>() {
+            Ok(open) => vec![super::path::path_program(py, &open.borrow())?],
+            Err(_) => loops_from_outline(py, outline)?,
+        };
         let keep = keep
             .iter()
             .map(|kept| {

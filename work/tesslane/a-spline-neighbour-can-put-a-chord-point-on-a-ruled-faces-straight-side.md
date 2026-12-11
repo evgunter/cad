@@ -53,3 +53,5 @@ triangle of that column in its plane, and refuses only a vertex the
 route should have caught. (2) The route also sends a ruled face one of
 whose line edges is shared with a spline face; that reads a
 neighbour's surface kind, still from the loop. A body is owed first.
+
+2026-12-07 — (TESSLANE unit 6, PR 8613) `walk::splits_a_straight_side` retired with the curved lane's route; a ruled face is walked or laid on the lattice by its lift's image forms (`trimmed::walkable`, `trimmed::straight_sides`), and a chord point on a straight side is a polygon point the walk reads. Not re-measured here.

@@ -2,8 +2,11 @@
 id: a-select-arm-read-over-the-whole-box-leaves-its-domain-in-half-exp-and-a-ruled-regions-aim
 kind: issue
 title: Two value selections read an arm over the whole box that is bounded only on its own side of the selector: a hyperbola's half_exp and a ruled region's aim
-status: open
+status: parked
 opened: 2026-11-24
+blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
+priority: P2
+cost: M
 ---
 
 
@@ -39,3 +42,9 @@ vanishes on an edge along a floor's direction. So it does not take
 `quadratic_roots`' arms. It does read the same `a′ = a − k·b` and `r` an
 arm would, and whether it should take one door for both spellings is
 its owner's question.
+
+## Parked on the read door (2026-12-06)
+
+An arm choice is one of the reads ERROR-DESIGN E12 (Ev, PR 7852) sends
+through the value's expression; this row's two instances are taken
+with `a-validity-check-an-arm-choice-and-an-off-log-check-stop-at-the-values-non-answer`.

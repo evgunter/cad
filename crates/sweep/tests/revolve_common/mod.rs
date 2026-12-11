@@ -222,10 +222,9 @@ pub fn loop_probe_points(body: &Body<f64>, r#loop: LoopKey) -> Vec<Point3<f64>> 
 }
 
 /// The anchor both divergence folds below measure their tetrahedra
-/// from: the bounding-box centre of every probe point on the body,
-/// overflow-robust midpoint. Over ℝ a closed surface's divergence sum
-/// is the same from any single anchor, so this is a conditioning
-/// choice — ONE anchor, shared by every face, sitting at the body's
+/// from: the bounding-box centre of every probe point on the body.
+/// Over ℝ a closed surface's divergence sum is the same from any single
+/// anchor, so this is a conditioning choice — ONE anchor, shared by every face, sitting at the body's
 /// own scale rather than at whatever distance the body was placed from
 /// the world origin.
 pub fn probe_anchor(body: &Body<f64>) -> Point3<f64> {
@@ -241,7 +240,7 @@ pub fn probe_anchor(body: &Body<f64>) -> Point3<f64> {
         }
     }
     match bbox {
-        Some((lo, hi)) => lo + (hi - lo) * 0.5,
+        Some((lo, hi)) => lo.mid(hi),
         None => Point3::origin(),
     }
 }
@@ -522,9 +521,7 @@ pub fn assert_half_turn_caps(t: &sweep::Revolved<f64>, start_record: &geom::Surf
         .as_ref()
         .expect("the caps' coincidence is recorded");
     let cells = row.cells.map(|c| match c {
-        topo::RowCell::Result {
-            cell: topo::Cell::Face(f),
-        } => Some(f),
+        topo::Cell::Face(f) => Some(f),
         _ => None,
     });
     assert_eq!(

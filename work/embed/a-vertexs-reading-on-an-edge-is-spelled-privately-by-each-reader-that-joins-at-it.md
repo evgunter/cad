@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-22
 priority: P1
 cost: M
-blocked_on: [the-lift-states-one-held-line-breaks-its-runs-and-gives-a-joint-whole]
+blocked_on: [the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs, no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question]
 ---
 
 
@@ -201,3 +201,130 @@ like an improvement"). The sentence that states it lives in
 `docs/DESIGN.md`'s row is left as it was, since that row is not the
 place for that much detail. The row is a unit to cut, with the three
 probes above first.
+
+## 2026-12-05: the door reads a use's ends as the joint's one enclosure (EMBEDSMOOTH, `embedsmooth/lift-corners`)
+
+`boundary_of` now takes each use's two chart ends (`Use::image`) from
+the loop's lift, as the reading above states it: at each joint, one
+enclosure of the joint's point (`Lift::joint_point`, the meet where a
+row meets a column) and of the two images' own values there
+(`Lift::joint_reading`). The use that leaves the joint and the use
+that arrives at it hold that same enclosure, so no reader of
+`Use::image` sees two readings of one joint. It closed
+`work/embedsmooth/a-trimmed-spline-walls-seam-side-misses-its-edge-by-the-rim-rows-rounding-at-their-corner.md`,
+where the seam's end missed the rim row's held value by 2.5e-14.
+The rest of the unit is not done here: runs read as one side, the
+by-key readers (`joints`, `line_ends`, `run_on`'s run, the merge) and
+the two checks the design removes are all still in place, and the
+three probes are not run.
+
+## The ninth spelling (`embedchart/curve-ulp-past-v`, PR 8348, 2026-12-05)
+
+A second writer of `Along::stops`, which the same `Along::ending` reads:
+**a curve read alone through a corner, stopped at the corner's
+vertex** (`Graph::ends_at`, recorded in `graph_read`'s
+`GraphRun::Alone` arm, carried to `Along::stops` by `present_curved`).
+
+- **What it asks.** Is the column end on the vertex's side exactly the
+  vertex's own chart reading (`a1 == vc.hi()`, or `a0 == vc.lo()`, the
+  side chosen by `rising == (th.end == End::Finish)`)? Here `vc` is
+  `chart.on(column, at(t_V))` on the copy nearest the cell.
+- **What it bridges.** The curve's parameters past `t_V` that
+  `narrowed` brackets in the columns: points of the curve continued,
+  within the vertex's chart reading (2–4 ulps on the tie bar).
+- **Which gate has run before it.** None beyond the equality: the
+  bound is the reading's width, enforced where the stop is recorded.
+  A cell reaching past the reading records none
+  (`a_curve_read_alone_through_a_corner_ends_at_the_vertex_by_key_within_its_reading`).
+
+## The tenth spelling (`embedcorner/two-shared-arcs`, PR 8195, 2026-12-04)
+
+`one_way` (`injective.rs`) asks which way a use runs at a vertex,
+`plus == (End::of(rim, v) == End::Finish)` for the edge arriving and
+`== End::Start` for the edge leaving. It decides whether a face's loop
+runs on from one shared arc into the other at their common end. It is
+the same question the `traversed` binding in `present_curves_corner` spells, and
+`left_is_above` reads the use's `plus` for the face's side. Nothing is
+bridged: both read keys and flags, no length. Not unified here.
+
+## 2026-12-06: two more private spellings, from `embedchart/corner-extreme-stop` (PR 8377)
+
+The corner-extreme stop reads the plane chart `(P − origin)·ref` by
+hand twice more in `crates/topo/src/injective.rs`: `plane_reading` (an
+edge's cover range along a column's reference, less the frame
+origin's) and `corner_extreme`'s plane arm (the other edge's carrier
+ends, and the vertex's own reading `vc` it is compared with, which
+`graph_read` takes from the curve's chart curve). Not consolidated
+there; listed here so a single door for the plane chart reading takes
+them too.
+
+## 2026-12-06: The lift's half is built and waits here
+
+Branch `embed/joint-lift` @ `42a1aecdf4` (PR 8362, reviewed twice) holds
+the lift's half of this row, which no reader but this one reads, so it
+lands with this row's unit; what of it a reader on main needed landed
+from `embed/harmonic-corner` (the unit row
+`the-lift-states-one-held-line-breaks-its-runs-and-gives-a-joint-whole`).
+It holds: `Lift::joints` → `LiftJoints`, each joint a
+`JointWhole { point, arriving, entering, kind }` decided once, its
+`topo::pcurves::JointKind` (`InRun`, `Corner`, `Reverses`, `Singular`,
+`Unheld`, `Unjoined`) with its incidence on the chart's singular set at
+the caller's band, on the chart the lift was lifted on (`Lift.surface`);
+`Lift::runs(&LiftJoints)`, which goes on only across `InRun`;
+`props::quad_lane`'s `trim_rectangle` grouping its rows itself; and its
+rows (`pcurves::joint_kind_rows`, `sweep`
+`the_lift_reads_one_held_line`). Two pieces of "The final state" above
+are not built there, since no reader in that unit read them: the
+joint's one enclosure of its point and both values, and a run's line as
+one enclosure of its members' stated lines.
+
+Owed before it lands:
+
+- `Lift::joints` reads its surface by `.expect()`
+  (`clippy::expect_used`, red on hosted run 47666530504), reachable
+  through `Lift::read` of an `Empty`-boundary loop on a chart still
+  pending.
+- Two mutants survive its rows: `joints` reading the face's stored
+  chart in place of the lift's own, and the structural shortcut
+  widened.
+- `runs`' check that the joints are the lift's own passes another
+  loop's joints of equal length.
+- Two point conventions: `JointWhole::point` beside `Lift::joint_point`,
+  and `joints_on`'s `Corner` arm asks `corner` again, with a fallback
+  that cannot be reached.
+- `topo::pcurves::JointKind` beside `profile::JointKind`: one name, two
+  meanings.
+- `Lift::joint_reading` (PR 8821, `embedsmooth/lift-corners`), which
+  `clearance::image_ends` hulls for the certificate's door, beside
+  `JointWhole`: retire it onto `Lift::joints`. The two differ, so the
+  move is a decision, not a rename:
+  - `JointWhole::point` is the meet only at `JointKind::Corner`, and the
+    entering value elsewhere, a `Singular` or `Unheld` joint included;
+    `joint_reading`'s point is `joint_point` / `exit_point`, the meet
+    wherever a row meets a column;
+  - `JointWhole::arriving` is `None` at `JointKind::Unjoined`, where
+    `joint_reading` puts the row's own value;
+  - `JointWhole` is the joint into a row, so an open run's last exit has
+    none, where `joint_reading(i, true)` reads the row's own value.
+- The surface is cloned on every call.
+- Its mutant a1 is wider than its name.
+- `runs` and `trim_rectangle` disagree on a side that doubles back.
+
+A problem this row's reader meets, found by tracing where the
+quadrature lane's band comes from: a reader that decides a joint's
+incidence at its own band can disagree with the mint's decision of the
+same joint, since a body stores no band (there is no `Body::band`;
+`Lift::read` takes none). Each door that mints a joint element decides
+it (`singular_turn`, `singular_at`) at its own `Band::linear(tol)` when
+the body is built; `Lift::joints` decides it again at the band its
+caller hands it (in `props`, `Band::linear` of the `tol` passed to
+`topo::mass_properties`). The two bands differ:
+
+1. when a document is measured at its own tol, not the one the body was
+   built at;
+2. when a body built at one ε is read at another;
+3. when the body is imported or at rest, so the band it was minted at
+   is not known to the reader.
+
+So "the same band by construction" is not available; the certificate's
+reader states which decision it reads.

@@ -60,7 +60,8 @@ use geom_core::k_stats::decide;
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::predicate::BandError;
 use geom_core::{
-    Band, Decide, Indeterminate, InfSpeed, Margin, Point2, Real, RigidMotion, Sign, Tol, Vec2,
+    ArcSweep, Band, Decide, Indeterminate, InfSpeed, Margin, Point2, Real, RigidMotion, Sign, Tol,
+    UnitVec2, Vec2,
 };
 
 use super::axis::AxisFrame;
@@ -509,17 +510,14 @@ fn build<T: Decide + topo::AtRestPolicy>(
     // (`u_ref` rotated by t0; exactly `u_ref` for Full and t0 = 0). ----
     //
     // The sketch frame is the spine frame turned about its axis onto
-    // the window's start ([`RigidMotion::spun_toward`] of `(cos t0,
-    // sin t0)`; the frame itself for a full tube), its axes re-chosen
+    // the window's start ([`RigidMotion::spun_onto`] of
+    // [`UnitVec2::of_angle`] of `t0`; the frame itself for a full tube), its axes re-chosen
     // among their own ([`RigidMotion::rolled`]): sketch x the start
     // radial, sketch y the axis, and the normal `x × axis`, the turned
     // frame's `0 − v`. Rigid by construction, so nothing is re-squared.
     let start = match window {
         TubeWindow::Full => frame,
-        TubeWindow::Arc { t0, .. } => {
-            let (sin, cos) = t0.sin_cos();
-            frame.spun_toward(Vec2::new(cos, sin))
-        }
+        TubeWindow::Arc { t0, .. } => frame.spun_onto(UnitVec2::of_angle(t0)),
     };
     let sketch = start.rolled();
     let sketch_frame = AxisFrame::build_on(
@@ -547,12 +545,12 @@ fn build<T: Decide + topo::AtRestPolicy>(
     // for a window, where it is an ordinary ring in the start cap.
     // ----
     let c_sk = Point2::new(major_radius, T::zero());
-    let mut loops = vec![circle_traversal(c_sk, minor_radius, Sign::Negative, true)];
+    let mut loops = vec![circle_traversal(c_sk, minor_radius, ArcSweep::Cw, true)];
     if let Some(inner) = inner_radius {
         loops.push(if full {
-            circle_traversal(c_sk, inner, Sign::Negative, false)
+            circle_traversal(c_sk, inner, ArcSweep::Cw, false)
         } else {
-            circle_traversal(c_sk, inner, Sign::Positive, true)
+            circle_traversal(c_sk, inner, ArcSweep::Ccw, true)
         });
     }
     let mut classes = Vec::with_capacity(loops.len());
@@ -589,23 +587,20 @@ fn build<T: Decide + topo::AtRestPolicy>(
 /// duplication nothing will find. S131.)
 ///
 /// The two arguments are the two bits `swept_segments` carries. `turn`
-/// is the TRAVERSAL's own sense (its sweep follows: `−π` where
-/// [`crate::swept::turn_negates`] reads the turn as clockwise, `+π`
-/// otherwise — the crate's one reading, so the sweep and the carrier's
-/// axis and span agree at every turn). `reversed` says
+/// is the TRAVERSAL's own sense (its sweep follows: `−π` clockwise,
+/// `+π` counterclockwise). `reversed` says
 /// whether this traversal is the reversal of its canonical chain,
 /// which is what permutes the canonical labels — the involution's
 /// `(n - j) % n` / `n - 1 - j` written out for `n = 2`. The three
 /// combinations the doors use: the outer boundary (canonical
 /// counterclockwise, reversed for a positive-θ sweep) is
-/// `(Negative, true)`; a full period's hole loop (canonical
-/// clockwise, traversed forward) is `(Negative, false)`; a window's
-/// hole loop (canonical clockwise, reversed with the outer) is
-/// `(Positive, true)`.
+/// `(Cw, true)`; a full period's hole loop (canonical clockwise,
+/// traversed forward) is `(Cw, false)`; a window's hole loop
+/// (canonical clockwise, reversed with the outer) is `(Ccw, true)`.
 fn circle_traversal<T: Real>(
     centre: Point2<T>,
     radius: T,
-    turn: Sign,
+    turn: ArcSweep,
     reversed: bool,
 ) -> Vec<SweptSeg<T>> {
     let (lo, hi) = (
@@ -616,7 +611,7 @@ fn circle_traversal<T: Real>(
     // the centre moved by the radius along the sketch `x` axis, which
     // is the construction itself, for the positive radius a circle
     // carrier stores.
-    let x = Vec2::new(T::one(), T::zero());
+    let x = UnitVec2::exact_x();
     let arc = |a, b, radial, canonical_vertex, canonical_segment| SweptSeg {
         a,
         b,
@@ -636,7 +631,6 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
-    use crate::swept::arc_span;
     use profile::SegmentKind;
 
     /// **A tube escalation ends by its decision's kind.** The wall's
@@ -694,7 +688,7 @@ mod tests {
     /// for bit, at every turn and orientation the tube uses.
     #[test]
     fn a_half_turns_radials_point_at_its_own_ends() {
-        for turn in [Sign::Positive, Sign::Negative] {
+        for turn in [ArcSweep::Ccw, ArcSweep::Cw] {
             for reversed in [false, true] {
                 let (c, r) = (Point2::new(2.0_f64, 0.0), 0.75);
                 for (k, seg) in circle_traversal(c, r, turn, reversed).iter().enumerate() {
@@ -706,26 +700,33 @@ mod tests {
                     };
                     let what = format!("turn {turn:?}, reversed {reversed}, half {k}");
                     let bits = |p: Point2<f64>| (p.x.to_bits(), p.y.to_bits());
-                    assert_eq!(bits(c + rs * r), bits(seg.a), "{what}: the start radial");
-                    assert_eq!(bits(c + re * r), bits(seg.b), "{what}: the end radial");
+                    assert_eq!(
+                        bits(c + rs.get() * r),
+                        bits(seg.a),
+                        "{what}: the start radial"
+                    );
+                    assert_eq!(
+                        bits(c + re.get() * r),
+                        bits(seg.b),
+                        "{what}: the end radial"
+                    );
                 }
             }
         }
     }
 
     /// **The traversal's sweep agrees with the crate's reading of its
-    /// turn**, at every turn `Sign` has, `Zero` included: each half-turn
-    /// arc's span (its sweep signed by its turn) is `π`, bit for bit. A
-    /// sweep minted against another reading of `Zero` gives `−π` here.
+    /// turn**: each half-turn arc's span (its sweep signed by its turn)
+    /// is `π`, bit for bit, at either turn.
     #[test]
     fn the_traversals_sweep_reads_its_turn_as_the_carrier_does() {
-        for turn in [Sign::Positive, Sign::Negative, Sign::Zero] {
+        for turn in [ArcSweep::Ccw, ArcSweep::Cw] {
             for reversed in [false, true] {
                 for seg in circle_traversal(Point2::new(2.0_f64, 0.0), 1.0, turn, reversed) {
                     let SegmentKind::Arc { arc, turn: t, .. } = seg.kind.get() else {
                         panic!("a circle traversal is arcs");
                     };
-                    let span = arc_span(t, arc);
+                    let span = arc.angle_swept(t);
                     assert_eq!(
                         span.to_bits(),
                         core::f64::consts::PI.to_bits(),

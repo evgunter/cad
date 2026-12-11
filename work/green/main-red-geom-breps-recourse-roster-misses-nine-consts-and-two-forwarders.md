@@ -2,8 +2,9 @@
 id: main-red-geom-breps-recourse-roster-misses-nine-consts-and-two-forwarders
 kind: issue
 title: Main red: geom-brep's recourse roster finds nine undeclared const carriers and two undeclared forwarders (curve_face, props, tangent, curve_pair)
-status: open
+status: closed
 opened: 2026-12-01
+closed: 2026-12-05
 priority: P0
 cost: E
 ---
@@ -48,3 +49,7 @@ is a different list.
 **Owed:** each owning program declares its consts as `NameCarrier::Const`
 and its two forwarders as `NameCarrier::Call`, or routes them through a
 declared carrier.
+
+## Closed
+
+Already green on main `187e778503`: probe run 47579849135 (`slow=true`) passes `geom-brep::all recourse_roster::every_decided_name_is_read`. The roster lines for all nine consts and both forwarders (`past_band`, `ends_as`) landed with GREEN's PR #8086 (`green/p1-batch-a`, commit `434bb75458`), which did not close this row. Closed by `green/census-batch`.

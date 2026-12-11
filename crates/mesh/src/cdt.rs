@@ -1,6 +1,6 @@
 //! **A mesh point as spade sees it**, and the equality spade reads it
 //! by: the one home of both rules, called by every lane that hands a
-//! point to a CDT (`planar`'s insert feed, `curved`'s `insert`,
+//! point to a CDT (`planar`'s insert feed,
 //! `trimmed`'s `cdt_point`) and by [`ids_at_two_uvs`], which every
 //! lane's "one mesh vertex at two parameter locations" reasoning reads.
 //! The rules are spade's, not any lane's.
@@ -86,7 +86,7 @@ pub(crate) fn lattice_point(u: f64, v: f64, metric: f64) -> SpadePoint<f64> {
 /// (`one_location_per_branch`), so on an analytic chart an id here is
 /// a singular point's copies or one vertex on two branches.
 ///
-/// A lane whose CDT applies a further map (the trimmed lane's lattice
+/// A lane whose CDT applies a further map (the chart lane's lattice
 /// metric) keeps this agreement only if that map is injective on
 /// [`spade_point`]'s values; `trimmed`'s `cdt_point` says why it is.
 pub(crate) fn ids_at_two_uvs(entries: impl IntoIterator<Item = (f64, f64, u32)>) -> HashSet<u32> {

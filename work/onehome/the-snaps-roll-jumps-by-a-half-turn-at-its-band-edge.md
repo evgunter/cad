@@ -14,7 +14,9 @@ Raised by PR 6988's delta review (the decided least-turn mint, fork
 **What is there.** The viewer's snap turns a copy's mated direction onto
 its target through `mate::turn_onto`
 (`crates/editor-core/src/mate/turn.rs:42`, called at
-`crates/viewer/src/session/snap.rs:319`). Outside the least turn's band
+`crates/editor-core/src/mate/seat.rs`, `seat_after`, the seat the
+viewer's placement editor, `Recording::constrain` and
+`Recording::place_mated` read). Outside the least turn's band
 that is the decided mint (`RigidMotion::least_turn`), levered over the
 session box (`Lever::session_box()`, since a gesture has no extent in
 hand). Inside the band, where the mint refuses, it is the half turn

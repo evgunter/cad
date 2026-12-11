@@ -720,7 +720,7 @@ impl<T: KinkJacobian> Real for Dual<T> {
             } else {
                 self.value.powi(n - 1)
             };
-            T::count(n) * power * self.deriv
+            T::integer(n) * power * self.deriv
         };
         Self { value, deriv }
     }

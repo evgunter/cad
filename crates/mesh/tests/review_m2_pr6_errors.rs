@@ -32,7 +32,7 @@ fn survives_denormal_delta_typed_overflow_on_curved_bodies() {
     for body in [donut(), washer(), cone()] {
         match tessellate(&body, 5e-324, Tol::witness()) {
             Err(TessellateError::ResolutionOverflow { count }) => {
-                assert!(count > 16_777_216.0);
+                assert!(count > 16_777_216.0, "count {count}");
             }
             other => panic!("expected ResolutionOverflow, got {:?}", other.map(|_| ())),
         }

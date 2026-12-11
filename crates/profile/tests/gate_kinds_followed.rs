@@ -480,12 +480,10 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::PathFilletRadius, NO_FIXTURE),
     (Gate::PathJunctionSide, NO_FIXTURE),
     (Gate::PathRectangleSide, NO_FIXTURE),
-    (Gate::PathRunOutCarrier, NO_FIXTURE),
     (Gate::PathSeamArrivalLever, NO_FIXTURE),
     (Gate::PathSeamArrivalSide, NO_FIXTURE),
     (Gate::RayAdvance, NO_FIXTURE),
     (Gate::RaySide, NO_FIXTURE),
-    (Gate::SegmentDirection, NO_FIXTURE),
     (
         Gate::SegmentDirectionAxis,
         "read only at a symbolic scalar, where a chord's component is proved zero as an \
@@ -497,7 +495,6 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
         "read outside the log at the least band, a choice between two sound spellings: \
          it never refuses (audit row F43)",
     ),
-    (Gate::SegmentDirectionResolution, NO_FIXTURE),
     (Gate::SegmentGap, NO_FIXTURE),
 ];
 

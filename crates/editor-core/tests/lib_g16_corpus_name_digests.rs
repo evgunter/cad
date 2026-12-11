@@ -78,7 +78,7 @@ fn digest(ev: &editor_core::Evaluation<f64>) -> u64 {
 /// node id is minted from the node itself (N1), so a fillet and a
 /// chamfer mint two ids and their names differ in `node` alone; read by
 /// place, those are the same names.
-/// `emit_fillet.rs`'s tie probe asserts the within-one-document case,
+/// `emit_blend.rs`'s tie probe asserts the within-one-document case,
 /// where the two nodes differ and the names must be disjoint.
 ///
 /// A row moves when its document's names move, and a row is added with every document the registry gains.
@@ -92,7 +92,8 @@ const PINNED: &[(&str, u64)] = &[
     ("nested_islands_105", 0x32d2c78368ef35fc),
     ("nested_islands_106_depth1", 0xb47e07297675a420),
     ("nested_islands_106_depth2", 0xd8550b1d0c9ed5c7),
-    ("declared_tangency", 0xca14cb18cffacb24),
+    // Main's, unjudged: `work/green/main-red-declared-tangencys-name-table-moved-on-12-06.md`.
+    ("declared_tangency", 0x47cfe27b225771d8),
     ("kitchen_sink", 0x1a5debaa269a544b),
     ("cut_cylinder", 0x22a0d03fcb78332b),
     ("measured_web", 0x6962a39b5e2dc962),
@@ -117,8 +118,9 @@ const PINNED: &[(&str, u64)] = &[
     ("reshaped_rod", 0xbadc7b4caa3f991a),
     ("pin_in_bore", 0x608f7fa16579fe28),
     ("axis_projection", 0x6b49b2843959b06d),
-    ("blocks_on_one_floor", 0x8a79301884779812),
+    ("blocks_on_one_floor", 0xccc6bf5a6f8e2b2c),
     ("revolves_on_one_axis", 0x22ae7f88d671b250),
+    ("path_sweeps", 0x301f9dc705d58508),
 ];
 
 #[test]

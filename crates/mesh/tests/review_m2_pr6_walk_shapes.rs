@@ -1,5 +1,5 @@
-//! M2 PR 6 adversarial review — walk state machine and tie rules
-//! (assignments 4 and 5): wedge angles near π, axis-touching wedges,
+//! M2 PR 6 adversarial review — revolved shapes at the chart lane's
+//! poles and periods (assignments 4 and 5): wedge angles near π, axis-touching wedges,
 //! pole junctions on partial revolves, downward (mirror-nappe) cone
 //! walls, pole-to-pole bands' branches off the loop's lift, and the
 //! outward-shell assumption through the public API.
@@ -98,9 +98,9 @@ fn survives_axis_touching_wedge_angles() {
 
 #[test]
 fn survives_cone_wedges_apex_junctions_below_three_half_pi() {
-    // Apex-touching wedges: the apex junction's u assignment under
-    // partial angles either side of π (the unwrap_tie band edges) and
-    // up to the edge of the working window (θ ≤ 3π/2).
+    // Apex-touching wedges at partial angles either side of π and up to
+    // θ = 3π/2 − 0.01: the apex's chart `u` is the lift's at each of its
+    // traversals, on the walked cone.
     for theta in [0.3, PI - 0.01, PI + 0.01, 1.5 * PI - 0.01] {
         let body = rev(cone_profile(), Revolution::Partial(theta));
         for delta in [0.25, 0.04] {

@@ -178,7 +178,7 @@ fn probe_interval_half_cap_certifies() {
 // ------------------------------------------------------------------
 
 /// The 893 step at rim separations spanning the band, at the shape
-/// door (`require_iso_rectangle`, `mesh`'s), whose parse still reads
+/// door (`require_iso_rectangle`), whose parse still reads
 /// rim levels: chords of `0.25·zero` and `0.5·zero` accept (one level
 /// by this ε); `10·escalate` and `1000·escalate` refuse by the named
 /// predicate; the seam between `zero` and `escalate` may go either way

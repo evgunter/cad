@@ -2,11 +2,12 @@
 id: a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it
 kind: issue
 title: at Interval in a turned frame a clip's edge whose end's enclosure lies a rounding past the cover's few_ulps reads as reaching the cell beyond that end, so the wall cell there refuses Local at every depth
-status: dispatched
+status: closed
+closed: 2026-12-05
 opened: 2026-12-02
 priority: P1
 cost: M
-branch: embedchart/clip-end-k
+pr: 8328
 ---
 
 
@@ -181,3 +182,49 @@ stands wherever a cell's side lies there. `embedchart/clip-end-k` also
 re-pins this pose; whichever lands second reconciles it. The witness that remains is the crossing rods
 (`the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone`,
 unchanged on that branch).
+
+## The crossing rods under the joint's enclosure (EMBEDSMOOTH, PR 8821)
+
+The certificate's door reads each use's chart ends as the joint's one
+enclosure (`clearance::image_ends` over `Lift::joint_reading`: the
+joint's point, the meet at a corner, hulled with both images' own values
+there, as `crates/topo/README.md`'s lift row states for an enclosure
+reader); K's `corner_or_map` is gone. The witness this row's evidence
+names,
+`the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone`'s
+`A ∪ B` and `A ∖ B` mirrored at `Interval`, reads `Embedded` under it,
+with no pin. Not traced to the cell: whether the arc's end past `2π` is
+met by the enclosure's map side or its meet is not told apart.
+
+## Closed (EMBEDCHART, 2026-12-05)
+
+`embedchart/clip-end-k` reads an image's end at a corner as the corner:
+`clearance::boundary_of`'s images take each end from the lift's joint
+points (`clearance::image_ends`, `Lift::joint_point`), and the lift now
+sees a harmonic coordinate line (`Pcurve::coordinate_line`). At the
+pinned cell (the bore wall `1v11`, turned, `Interval`) the floor arc
+`4v3`'s end at the seam was its map's `[6.283185307179583,
+6.283185307179592]`; it is now the seam ruling `37v1`'s held `u`,
+`[6.283185307179585, 6.283185307179588]`, whose copy a turn back ends at
+`few_ulps(0)` exactly, the touch's own bound, so the reach and the touch
+read one value (`injective::corner_reach_rows`). That cell was traced
+before `embedchart/grid-on-line` (above) moved the wedge's window; the
+crossing rods' `A ∪ B` and `A ∖ B` mirrored and `a_nodes_corners_hold`'s
+last `Interval` leg hold too, each having refused at a wall's corner
+sliver where a rim's end at a seam ruling was read through its map. On
+the tree merged with PR 8309 the wedge times 1.1 at `Interval` refuses
+instead, beside the wedge's hole, where only the rulings' map ends
+covered the window's rounding past the rim; it is pinned there and
+filed (`a-cylinder-windows-strip-past-its-rim-is-covered-by-no-edge-once-its-rulings-end-at-their-corners`, P1). Residue filed: the per-copy slack this row's
+"Mechanism" names
+(`the-reach-and-the-cover-grant-few-ulps-at-the-cells-scale-on-a-periodic-axis-where-the-sheet-reads-a-turns`),
+the line moved a turn and back
+(`a-line-a-deck-moved-is-wrapped-back-to-its-cell-through-two-roundings-of-a-turn`),
+and `on_cell_side`'s raw cell
+(`on-cell-side-reads-the-raw-cell-not-the-rectangle-clipped-to-the-extent`).
+
+2026-12-09 (EMBEDSMOOTH, PR 8821): the tie K fixed is open again. The
+reach now reads the joint's enclosure, which at the cell above holds
+the floor's map past the seam, while the touch reads the seam's held
+value; no current row reaches such a cell. Filed as
+`work/embedsmooth/the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again.md`.

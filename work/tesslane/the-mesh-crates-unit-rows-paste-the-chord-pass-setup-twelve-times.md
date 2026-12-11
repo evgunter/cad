@@ -22,3 +22,5 @@ in body.vertex_points()" crates/mesh/src` lists them with the helper's own.
 
 Closing it: each site reads `witness_pass` (or a variant of it, where a site
 needs its own route table), and the loop lives once.
+
+2026-12-07 — (TESSLANE unit 6, PR 8613) `curved.rs` is gone and `walk.rs` (now `boundary`) holds none: the paste stands at six in `trimmed.rs` and one each in `tessellate.rs` and `chords.rs`.

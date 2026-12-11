@@ -797,17 +797,21 @@ impl<T: Decide> Found<T> {
         shared: Option<Sense>,
         band: Band,
     ) -> Result<Meetings<T>, MeetRefusal<T>> {
-        let held = self
+        let mut this = self;
+        if shared.is_none() {
+            this.points = joined_to_ends(a, b, this.points, band);
+        }
+        let held = this
             .held
             .iter()
-            .find(|(q, _)| !ringed(&self.points, *q, band))
+            .find(|(q, _)| !ringed(&this.points, *q, band))
             .map(|&(_, fault)| fault);
         let fault = match (held, shared) {
             (Some(fault), _) => Some(fault),
             (None, Some(_)) => None,
-            (None, None) => stretches(a, b, &self.points, band)
+            (None, None) => stretches(a, b, &this.points, band)
                 .and_then(|()| {
-                    let swapped: Vec<_> = self
+                    let swapped: Vec<_> = this
                         .points
                         .iter()
                         .map(|m| Meeting {
@@ -823,11 +827,11 @@ impl<T: Decide> Found<T> {
         match fault {
             None => Ok(Meetings {
                 shared,
-                points: self.points,
+                points: this.points,
             }),
             Some(fault) => Err(MeetRefusal {
                 fault,
-                found: self.points,
+                found: this.points,
                 shared,
             }),
         }
@@ -891,6 +895,60 @@ fn window_off<T: Decide>(
             }));
         }
     }))
+}
+
+/// **The end rule on a pair of spans** (C5's stretch rule; the curve ×
+/// face lane's [`Span::place_root`]): a meeting inside one span that a
+/// run of that span, from an end holding a meeting, joins to that end,
+/// the run everywhere on the other span's carrier
+/// ([`crate::curve_face::carrier_distance::run_on_curve`]), is that end's
+/// meeting and no second one. Read from each end of each span, nearest
+/// meeting first, until a run is not certified.
+fn joined_to_ends<T: Decide>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    mut points: Vec<Meeting<T>>,
+    band: Band,
+) -> Vec<Meeting<T>> {
+    for (own, other, first) in [(a, b, true), (b, a, false)] {
+        let hit = |m: &Meeting<T>| if first { m.on_a } else { m.on_b };
+        for end in [SpanEnd::Start, SpanEnd::Stop] {
+            if !points
+                .iter()
+                .any(|m| matches!(hit(m), Hit::End(e) if e == end))
+            {
+                continue;
+            }
+            let at = own.at(Hit::End(end));
+            loop {
+                let nearest = points
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(k, m)| match hit(m) {
+                        Hit::On { t, .. } => Some((k, t)),
+                        Hit::End(_) => None,
+                    })
+                    .reduce(|x, y| {
+                        let nearer = match end {
+                            SpanEnd::Start => before(y.1, x.1),
+                            SpanEnd::Stop => before(x.1, y.1),
+                        };
+                        if nearer { y } else { x }
+                    });
+                let Some((k, t)) = nearest else { break };
+                if !crate::curve_face::carrier_distance::run_on_curve(
+                    own.carrier(),
+                    (at, t),
+                    other.carrier(),
+                    band,
+                ) {
+                    break;
+                }
+                points.remove(k);
+            }
+        }
+    }
+    points
 }
 
 /// **Whether each meeting is the one meeting of its stretch** (C5): two
