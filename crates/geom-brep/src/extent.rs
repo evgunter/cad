@@ -1679,7 +1679,7 @@ impl<T: SpanLocate> Reach<T> {
         carrier.cover_over(ParamWindow::new(t0, t1)).map(|cover| {
             Self::Region(Region {
                 cover,
-                known: span_points(carrier, (t0, t1)).collect(),
+                known: points_in_span(carrier, (t0, t1)).collect(),
             })
         })
     }
@@ -1700,7 +1700,7 @@ impl<T: SpanLocate> Reach<T> {
         let known = vertices
             .iter()
             .map(|&p| KnownPoint(p))
-            .chain(edges.iter().flat_map(|&(c, span)| span_points(c, span)))
+            .chain(edges.iter().flat_map(|&(c, span)| points_in_span(c, span)))
             .collect();
         Self::Region(Region::holding(cover, known))
     }
@@ -1723,7 +1723,7 @@ impl<T: SpanLocate> Reach<T> {
 
 /// The points an edge's carrier places inside its span: its ends and its
 /// middle.
-fn span_points<T: SpanLocate>(
+fn points_in_span<T: SpanLocate>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
 ) -> impl Iterator<Item = KnownPoint<T>> + '_ {
