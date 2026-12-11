@@ -1919,7 +1919,6 @@ pub(crate) fn every_euler_op_error_once()
                 reading: crate::one_record::ClassReading::Definite(geom_core::MarginDiag::value(
                     5e-8,
                 )),
-                offered: crate::one_record::ClassOffer::EveryRecord,
             },
         },
         EulerOpError::NotMovedEdge {

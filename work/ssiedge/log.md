@@ -78,3 +78,24 @@ Rows moved with `git mv` and keep their ids.
   `the-nurbs-pair-boundary-pass-is-slow-beside-a-near-coincident-side-row` and `all-depends-on-the-branch-at-calls-before-it` are no different for it. — (SPLICE orchestrator)
 - 2026-11-14 — **Seam note from TESSLANE:** `work/tesslane/a-quadric-pairs-section-spline-carries-a-c0-knot-the-chord-pass-refuses` (P0) may be yours. Every boolean of a cylinder and a ball in a general pose builds and then refuses in the mesh's chord pass, because the section edge's spline carrier has an interior knot of full multiplicity; by Ev's ruling on PR 5913 an edge carrier is C¹ inside its cell, so the mint (`geom-brep` `ssi.rs` `cylinder_sphere_ssi`, `pair_section.rs`) is where it is fixed. If the mint is your ground, claim the row by moving it. (TESSLANE orchestrator)
 - 2026-11-14 — **Correction from TESSLANE** to its note above: the full-multiplicity knot is not minted in `ssi.rs` (`cylinder_sphere_ssi` has no production caller). It is `pair_section::seat_at`, and the row has moved to SECTARMS. Nothing here is yours. (TESSLANE orchestrator)
+- 2026-12-10 — **Merged PR 8920** (`ssiedge/rational-wall-three-eps`),
+  closing `a-rational-walls-plane-three-eps-off-its-edge-is-red-on-main`
+  (banded P1). First bad merge PR 7738: its chart-domain hold refused
+  with no located span, so refinement stopped instead of halving. The
+  hold now locates its escape, and a stall on the hold ends in the
+  hold's own refusal. Review: single FULL on Opus 5.5 (Fable outage),
+  APPROVE-WITH-FIXES, all taken. Filed: `a-limb-refusal-can-exist-without-its-location` (P3).
+- 2026-12-11 — **Merged PR 8922** (`ssiedge/tube-zero-lower-bound`), closing
+  the P0 row `a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero`.
+  One rule for every tube enclosure: lower end past the band clears;
+  the whole enclosure in the zero band is a decided sliver; else it
+  escalates carrying the enclosure. The chart arm divides by the
+  denominator's whole certified range. Review: single FULL on Opus 5.5
+  (Fable outage), two rounds: first APPROVE-WITH-FIXES with two MAJORs
+  (an upper-bound division minting false slivers; a near end in the
+  band deciding Zero), all taken; delta APPROVE-WITH-FIXES, two minors
+  taken. Filed: `a-boundary-slope-that-holds-zero-reads-as-a-decided-graze`
+  (P2), SCALAR's `tube-enclosure-decisions-are-hand-written-per-site`
+  (P3). Lily wall 8 at 1e-6 now escalates. Its row
+  `the-chart-tube-never-narrows-a-window-below-its-pcurve-span` (P0) is
+  parked on PR 7537, which measurably clears it.

@@ -48,14 +48,16 @@
 //! # The DAG, and what is opaque in it
 //!
 //! Nodes are `Param(symbol)`, `Lit(f64 bits)`, `Pi`, `Add`/`Sub`/`Mul`/
-//! `Neg`/`Powi`, `Div` as `Mul(a, Inv(b))`, and OPAQUE atoms for every
+//! `Neg`/`Powi`, `Div` as a quotient read as `a·b⁻¹`, and OPAQUE atoms for every
 //! other [`Real`] operation (`sqrt`, `abs`, the trigonometric family,
 //! `floor`, `min`, `max`, `copysign`, and the span-hull seam), keyed by
 //! the normal form of their arguments. Two atoms whose arguments have
 //! the same normal form are the SAME indeterminate — which is what lets
 //! `sqrt(x² + y²) − sqrt(y² + x²)` cancel — and an atom applied to a
 //! zero form folds to the value the function takes at zero where that
-//! value is rational (`sqrt 0 = 0`, `cos 0 = 1`, `acos 0 = π/2`).
+//! value is rational (`sqrt 0 = 0`, `cos 0 = 1`, `acos 0 = π/2`). A
+//! posed reading of [`Real`] is a reading node whose form is its plain
+//! formula's ([`scalar`]).
 //!
 //! The periodic reducers are deliberately NOT overridden: [`Real`]'s
 //! defaulted bodies are a fixed composition of `÷`, [`Real::floor`], `·`
@@ -455,7 +457,7 @@
 //! OPAQUE atoms, so a frame built through them carries two
 //! indeterminates that stand for nothing the tier can cancel against.
 //! On a `FaceFrame` over a body extruded from a frame tilted about `u`
-//! (`u = (1,0,t)`) that `z` is `1/sqrt(P(t))` — an `Inv` of a `sqrt`
+//! (`u = (1,0,t)`) that `z` is `1/sqrt(P(t))` — a reciprocal of a `sqrt`
 //! atom, positive wherever it has a value at all — and the `abs` over
 //! it is an atom UNRELATED to the `sqrt` it was built from, so nothing
 //! downstream cancels and the squares freeze.
@@ -1093,6 +1095,9 @@ pub mod revalue;
 /// split rests on.
 #[path = "sym/root.rs"]
 mod root;
+/// The scalar and the one function that makes its numbers (EX2).
+#[path = "sym/scalar.rs"]
+mod scalar;
 /// The decision read — the one value the tier reads (a parameter
 /// bracket in certification arithmetic) and the arm it certifies at the
 /// decision door and at `min`/`max` — and the exact polynomial square
@@ -1111,6 +1116,7 @@ use form::{Form, Poly, powi_form, within};
 pub use memo::{DriveMemo, MemoSize};
 pub use mint::{MintGuard, MintScope};
 use rational::Rat;
+pub use scalar::Sym;
 
 // ---------------------------------------------------------------- ids
 
@@ -1243,9 +1249,10 @@ enum SymOp {
     /// large exponent freezes rather than allocating its way to the
     /// ceiling.
     Powi,
-    /// `1/x`: a node of the DAG, read by the form as the reciprocal of
-    /// `x`'s form, so `Inv(b)·b` is the form one.
-    Inv,
+    /// `a / b`, numbered so, and read by the form as `a·b⁻¹`, so
+    /// `(a/b)·b − a` is the zero form and a quotient of two constants is
+    /// the rational it denotes.
+    Quotient,
     Sqrt,
     Abs,
     Sin,
@@ -1281,6 +1288,16 @@ enum SymOp {
     /// ([`signed`]) encloses no form that holds it, and it reaches the
     /// zero test alone.
     Free,
+    /// **A posed reading** of [`Real`] ([`scalar::Posed`] in the
+    /// payload): its one child is the plain formula's node, whose form
+    /// is its form, and its second slot the [`SymOp::Group`] holding the
+    /// operands its number is made from ([`scalar::operands`]).
+    Reading,
+    /// **A grouping entry**: up to three operands of a reading in its
+    /// slots (two and the next group where more follow), how many in
+    /// all in its payload. No number and no children, so no expression
+    /// walk meets it.
+    Group,
 }
 
 impl SymOp {
@@ -1296,7 +1313,6 @@ impl SymOp {
             Self::Mul => 6,
             Self::Neg => 7,
             Self::Powi => 8,
-            Self::Inv => 9,
             Self::Sqrt => 10,
             Self::Abs => 11,
             Self::Sin => 12,
@@ -1315,16 +1331,19 @@ impl SymOp {
             Self::Select => 25,
             Self::Free => 26,
             Self::LessSin => 27,
+            Self::Quotient => 28,
+            Self::Reading => 29,
+            Self::Group => 30,
         }
     }
 
     /// How many of the node's three child slots this op reads.
     fn arity(self) -> usize {
         match self {
-            Self::Param | Self::Opaque | Self::Lit | Self::Pi | Self::Free => 0,
+            Self::Param | Self::Opaque | Self::Lit | Self::Pi | Self::Free | Self::Group => 0,
             Self::Neg
             | Self::Powi
-            | Self::Inv
+            | Self::Reading
             | Self::Sqrt
             | Self::Abs
             | Self::Sin
@@ -1342,6 +1361,7 @@ impl SymOp {
             | Self::Min
             | Self::Max
             | Self::Copysign
+            | Self::Quotient
             | Self::Hull => 2,
             Self::Select => 3,
         }
@@ -1360,9 +1380,9 @@ struct SymNode {
 }
 
 impl SymNode {
-    /// **The one spelling of a literal's node**: what
-    /// [`Real::from_f64`], `zero` and `one` intern, and what
-    /// [`SpanLocate::plain_constant`] recomputes to recognise one.
+    /// **The one spelling of a literal's node**: what `Sym::literal`
+    /// interns ([`Real::from_f64`], `zero`, `one`, `chosen_point`), and
+    /// what [`SpanLocate::plain_constant`] recomputes to recognise one.
     fn literal(x: f64) -> Self {
         SymNode {
             op: SymOp::Lit,
@@ -3840,6 +3860,12 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
     let kids = if early && sess.rules.angle_sum {
         let settles = |i: usize| match node.op {
             SymOp::Add | SymOp::Sub | SymOp::Mul | SymOp::Neg => false,
+            // A denominator settles as a reciprocal's argument. Every
+            // reader of the quotient's form (an atom, a reciprocal, a
+            // decision) settles it again, so no input is known to answer
+            // differently without this line; it keeps the reciprocal
+            // read the one way rule H reads a reciprocal.
+            SymOp::Quotient => i == 1,
             SymOp::Powi => (node.payload as u32 as i32) < 0,
             SymOp::Select => i == 0,
             _ => true,
@@ -3850,6 +3876,15 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
         kids
     };
     let (a, b, third) = (kids[0], kids[1], kids[2]);
+    // A quotient is read as `a·b⁻¹`, one form: the reciprocal gets no
+    // per-node reduction or budget check of its own before the product.
+    let recip;
+    let (op, b) = if node.op == SymOp::Quotient {
+        recip = b.recip()?;
+        (SymOp::Mul, &recip)
+    } else {
+        (node.op, b)
+    };
     let budget = sess.budget;
     // Where A0 applies: in the early walk when one is configured
     // (ALONGSIDE — the plain form is untouched and can lose nothing),
@@ -3888,7 +3923,7 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
         });
         Some(Form::poly(Poly::indet(id)))
     };
-    match node.op {
+    match op {
         SymOp::Param => Some(Form::poly(Poly::indet(indet_param(node.payload)))),
         // A limb identity's free parameter: one indeterminate, with no
         // bracket (`SymOp::Free`'s docs).
@@ -3920,7 +3955,7 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
                 && !a.tainted(b)
                 && (a.is_zero() || b.is_zero()) =>
         {
-            Some(match (node.op, a.is_zero()) {
+            Some(match (op, a.is_zero()) {
                 (SymOp::Mul, _) => Form::zero(),
                 (SymOp::Add, true) => b.clone(),
                 (SymOp::Add, false) => a.clone(),
@@ -3932,7 +3967,10 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
         SymOp::Sub => a.add(&b.neg()?, budget),
         SymOp::Mul => a.mul(b, budget),
         SymOp::Neg => a.neg(),
-        SymOp::Inv => a.recip(),
+        SymOp::Quotient => unreachable!("a quotient is read as a product above"),
+        SymOp::Reading | SymOp::Group => {
+            unreachable!("`form_in` reads a reading as its child, and no walk reaches a group")
+        }
         SymOp::Powi => {
             let n = node.payload as u32 as i32;
             match u32::try_from(n) {
@@ -4324,6 +4362,21 @@ fn form_in(
                 stack.extend(pending.into_iter().map(|k| (k, false)));
                 continue;
             }
+        }
+        // A posed reading's form is its plain formula's, the same `Arc`:
+        // the reading is the same real.
+        if node.op == SymOp::Reading {
+            let f = memo
+                .get(&node.kids[0])
+                .cloned()
+                .unwrap_or_else(|| Arc::new(Form::poly(Poly::indet(node.kids[0].bits()))));
+            if plain && sess.unknown.contains_key(&node.kids[0]) {
+                sess.unknown.insert(id, ());
+            } else {
+                note(id, &f, false);
+            }
+            memo.insert(id, f);
+            continue;
         }
         let empty = Form::zero();
         let fa = if arity >= 1 {
@@ -5150,103 +5203,7 @@ fn count_decision(proven: bool) {
 
 // --------------------------------------------------------- the scalar
 
-/// **The symbolic tier's lane scalar**: the value `T` computes as
-/// today, plus a handle into the expression DAG (module docs).
-///
-/// Every [`Real`] operation computes the value at `T` VERBATIM — so a
-/// `Sym<T>` run is bit-identical to a `T` run in its numeric channel by
-/// construction — and mints one content-hashed node beside it. Only
-/// [`Decide::sign_within`] behaves differently, and only in the one
-/// direction E12 sanctions: a margin whose expression is identically
-/// zero answers `Zero` without consulting the enclosure.
-///
-/// `Copy`, because the handle is an id and evaluation code is
-/// arithmetic-dense (the same reason [`Real`] demands it).
-#[derive(Clone, Copy, Debug)]
-pub struct Sym<T> {
-    /// The numeric channel — the value a plain `T` run would carry.
-    /// Private, so it is written only by this module's constructors,
-    /// each from the op it mints (and [`Decide::free_identity`], from
-    /// its caller's reading): no code outside `sym.rs` can pair a node
-    /// with a number of its choosing. That is all privacy gives. It does
-    /// not make the number its expression's evaluation: [`Sym::param`]
-    /// binds one symbol at whatever value each call is handed (two calls
-    /// at two values are one symbol at two numbers), and an opaque minted
-    /// before a session can share a node with one the session mints
-    /// (`work/sym/an-opaque-minted-before-a-session-shares-a-name-with-the-sessions-first.md`).
-    /// The enclosure check on a proven zero (`discharge_checked`) stands
-    /// on the number being the expression's wherever neither happens.
-    value: T,
-    node: SymId,
-}
-
-impl<T: Copy> Sym<T> {
-    /// The numeric channel — the value a plain `T` run would carry.
-    #[must_use]
-    pub fn value(self) -> T {
-        self.value
-    }
-}
-
 impl<T> Sym<T> {
-    /// This value's DAG node.
-    #[must_use]
-    pub fn node(self) -> SymId {
-        self.node
-    }
-
-    /// A value carrying NO tracked expression: **its own fresh
-    /// indeterminate**, so its form is an unknown and every decision
-    /// that depends on it is the numeric one.
-    ///
-    /// The door for a lane that legitimately has no expression to track
-    /// — a bracket handed back by an engine that ran at another scalar
-    /// — where fabricating a node would claim an algebraic relationship
-    /// that was never computed.
-    ///
-    /// **Each call mints a DIFFERENT unknown, and that is the whole
-    /// point.** Two untracked reals are two unknowns: `x` and `y` with
-    /// nothing known about either. If they shared an id they would be
-    /// one unknown, `x − x` would be the zero polynomial, and
-    /// `opaque(1.0) − opaque(2.0)` would decide `Zero` — a theorem
-    /// about two values that are not equal. They are also never keyed
-    /// by the VALUE: two enclosures that happen to be bit-equal are
-    /// still two separate reals, and keying by bits would say they are
-    /// one.
-    ///
-    /// What separates them is the name each is minted under: the mint
-    /// scope open on this thread and the value's ordinal there.
-    /// [`mint`] argues why no two values a form can meet share one, and
-    /// why the name is the same under every schedule and in every
-    /// replay (D9).
-    #[must_use]
-    pub fn opaque(value: T) -> Self {
-        let (scope, ordinal) = mint::take();
-        #[cfg(feature = "sym-profile-testing")]
-        profile::record_opaque(indet_opaque(scope, ordinal));
-        Self {
-            value,
-            node: intern(SymNode::opaque(scope, ordinal)),
-        }
-    }
-
-    /// A value bound as the document PARAMETER `symbol` — the one door
-    /// that introduces an indeterminate. No bracket is recorded, so the
-    /// decision read ([`signed`]) can certify no decision over this
-    /// parameter; a caller holding the box's bounds uses
-    /// [`Self::param_over`].
-    #[must_use]
-    pub fn param(symbol: ParamSymbol, value: T) -> Self {
-        Self {
-            value,
-            node: intern(SymNode {
-                op: SymOp::Param,
-                payload: symbol.0,
-                kids: [SymId::UNRECORDED; 3],
-            }),
-        }
-    }
-
     /// [`Self::param`] over the bracket `[lo, hi]` the value was built
     /// from — the analysis box's own two `f64`s, which the caller that
     /// mints a parameter axis already holds. The bracket is recorded in
@@ -5281,62 +5238,6 @@ impl<T> Sym<T> {
         });
         Self::param(symbol, value)
     }
-
-    /// Mints the literal `x`, carrying `value` (`x` read at `T`).
-    fn literal(value: T, x: f64) -> Self {
-        Self {
-            value,
-            node: intern(SymNode::literal(x)),
-        }
-    }
-
-    /// Mints the node for a nullary op.
-    fn nullary(value: T, op: SymOp, payload: u64) -> Self {
-        Self {
-            value,
-            node: intern(SymNode {
-                op,
-                payload,
-                kids: [SymId::UNRECORDED; 3],
-            }),
-        }
-    }
-
-    /// Mints the node for a one-child op.
-    fn unary(self, value: T, op: SymOp, payload: u64) -> Self {
-        Sym {
-            value,
-            node: intern(SymNode {
-                op,
-                payload,
-                kids: [self.node, SymId::UNRECORDED, SymId::UNRECORDED],
-            }),
-        }
-    }
-
-    /// Mints the node for a two-child op.
-    fn binary(self, other: Self, value: T, op: SymOp) -> Self {
-        Sym {
-            value,
-            node: intern(SymNode {
-                op,
-                payload: 0,
-                kids: [self.node, other.node, SymId::UNRECORDED],
-            }),
-        }
-    }
-
-    /// Mints the node for a three-child op ([`SymOp::Select`]).
-    fn ternary(self, b: Self, c: Self, value: T, op: SymOp) -> Self {
-        Sym {
-            value,
-            node: intern(SymNode {
-                op,
-                payload: 0,
-                kids: [self.node, b.node, c.node],
-            }),
-        }
-    }
 }
 
 impl<T: Real> Sym<T> {
@@ -5368,7 +5269,7 @@ impl<T: Real> Sym<T> {
     ///
     /// **The value channel is untouched.** Nothing here reads, writes
     /// or derives a value except the witness check below, which only
-    /// answers yes or no. `self.value` and `other.value` stay exactly
+    /// answers yes or no. `self.value()` and `other.value()` stay exactly
     /// what their operations produced, at every lane — which is why the
     /// cheaper spelling of the same wish, having the constructor
     /// normalize by the declared radius (`(q - c) / r` instead of
@@ -5446,7 +5347,7 @@ impl<T: Real> Sym<T> {
         // proof (`Interval`'s disjoint certified enclosures),
         // `Disputed` an inexact witness that could not tell (`f64`,
         // `Probe`). Both refuse identically here — nothing is recorded.
-        match self.value.register_equal(other.value, tol) {
+        match self.value().register_equal(other.value(), tol) {
             refusal @ (SymRegistration::Contradicted | SymRegistration::Disputed) => {
                 count_registration_refused();
                 return refusal;
@@ -5462,7 +5363,20 @@ impl<T: Real> Sym<T> {
             if sess.budget.max_terms == 0 || !sess.rules.registered {
                 return SymRegistration::Witnessed;
             }
-            let (a, b) = (sess.alias(self.node), sess.alias(other.node));
+            // A reading is its plain formula to the algebra, so a
+            // registration on one is the plain formula's.
+            let plain = |mut id: SymId| {
+                while let Some(n) = sess.node_of(id)
+                    && n.op == SymOp::Reading
+                {
+                    id = n.kids[0];
+                }
+                id
+            };
+            let (a, b) = (
+                sess.alias(plain(self.node())),
+                sess.alias(plain(other.node())),
+            );
             if a == b {
                 return SymRegistration::Already;
             }
@@ -5483,7 +5397,7 @@ impl<T: Real> Add for Sym<T> {
     type Output = Self;
 
     fn add(self, rhs: Self) -> Self {
-        self.binary(rhs, self.value + rhs.value, SymOp::Add)
+        Sym::of(SymOp::Add, 0, [self, rhs])
     }
 }
 
@@ -5491,7 +5405,7 @@ impl<T: Real> Sub for Sym<T> {
     type Output = Self;
 
     fn sub(self, rhs: Self) -> Self {
-        self.binary(rhs, self.value - rhs.value, SymOp::Sub)
+        Sym::of(SymOp::Sub, 0, [self, rhs])
     }
 }
 
@@ -5499,20 +5413,16 @@ impl<T: Real> Mul for Sym<T> {
     type Output = Self;
 
     fn mul(self, rhs: Self) -> Self {
-        self.binary(rhs, self.value * rhs.value, SymOp::Mul)
+        Sym::of(SymOp::Mul, 0, [self, rhs])
     }
 }
 
-/// Division mints `a · Inv(b)` (module docs). The form reads `Inv(b)` as
-/// the reciprocal of `b`'s form ([`form`]'s quotient), so `(a/b)·b − a`
-/// is the zero form, and a quotient of two constants is the rational it
-/// denotes.
+/// Division mints a quotient ([`SymOp::Quotient`]), numbered `a / b`.
 impl<T: Real> Div for Sym<T> {
     type Output = Self;
 
     fn div(self, rhs: Self) -> Self {
-        let inv = rhs.unary(rhs.value, SymOp::Inv, 0);
-        self.binary(inv, self.value / rhs.value, SymOp::Mul)
+        Sym::of(SymOp::Quotient, 0, [self, rhs])
     }
 }
 
@@ -5520,7 +5430,7 @@ impl<T: Real> Neg for Sym<T> {
     type Output = Self;
 
     fn neg(self) -> Self {
-        self.unary(-self.value, SymOp::Neg, 0)
+        Sym::of(SymOp::Neg, 0, [self])
     }
 }
 
@@ -5532,13 +5442,7 @@ impl<F: crate::value_view::OverScalar> crate::value_view::OverScalar for SymOf<F
     type At<S: Real> = F::At<Sym<S>>;
 
     fn map<S: Real, U: Real>(x: &F::At<Sym<S>>, f: impl crate::lift::Lift<S, U>) -> F::At<Sym<U>> {
-        F::map(
-            x,
-            crate::lift::Tangentless(|s: Sym<S>| Sym {
-                value: f.of(s.value),
-                node: s.node,
-            }),
-        )
+        F::map(x, crate::lift::Tangentless(|s: Sym<S>| s.lifted(&f)))
     }
 }
 
@@ -5589,7 +5493,7 @@ impl<T: Real> Real for Sym<T> {
     type Expression = SymId;
 
     fn expression(self) -> Option<SymId> {
-        Some(self.node)
+        Some(self.node())
     }
 
     /// The symbolic scalar over its numeric channel's value: the
@@ -5599,10 +5503,7 @@ impl<T: Real> Real for Sym<T> {
     type Value = Sym<T::Value>;
 
     fn without_tangent(self) -> Sym<T::Value> {
-        Sym {
-            value: self.value.without_tangent(),
-            node: self.node,
-        }
+        self.tangentless()
     }
 
     /// The numeric channel's view, node for node: borrowed where it is.
@@ -5613,7 +5514,7 @@ impl<T: Real> Real for Sym<T> {
     }
 
     fn from_f64(x: f64) -> Self {
-        Self::literal(T::from_f64(x), x)
+        Self::literal(x)
     }
 
     fn from_computed(x: f64) -> Self {
@@ -5624,112 +5525,74 @@ impl<T: Real> Real for Sym<T> {
     /// [`Real::chosen_point`], so a run at `Sym<T>` anchors where one at
     /// `T` does and its value channel stays the `T` run's bit for bit
     /// (`work/onehome/moved-sym-interval-door-bodies-walk-wider-boxes-than-they-lift-since-7659.md`).
-    /// Where that point is an exact `f64` other than the value, its node
-    /// is that `f64`'s literal: the point is a choice, not a function of
-    /// the expression, and the literal states exactly the point it
-    /// carries. Unchanged where the value is a point already or `T`
-    /// chooses no exact one (a point scalar, a poisoned enclosure).
+    /// Where that point is an exact `f64` other than the value, the
+    /// result is that `f64`'s literal: the point is a choice, not a
+    /// function of the expression. A stated point `x` is `T`'s
+    /// `from_f64(x)`, so the literal numbers it as `T` chose it.
+    /// Unchanged where the value is a point already or `T` chooses no
+    /// exact one (a point scalar, a poisoned enclosure).
     fn chosen_point(self) -> Self {
-        if self.value.stated_point().is_some() {
+        if self.value().stated_point().is_some() {
             return self;
         }
-        let point = self.value.chosen_point();
-        match point.stated_point() {
-            Some(x) => Self::literal(point, x),
+        match self.value().chosen_point().stated_point() {
+            Some(x) => Self::literal(x),
             None => self,
         }
     }
 
     /// The lane scalar's.
     fn told_reading(&self) -> crate::told::Reading {
-        self.value.told_reading()
+        self.value().told_reading()
     }
 
     fn zero() -> Self {
         // The same node a `from_f64(0.0)` mints, so the two spellings
         // of the additive identity share one id.
-        Self::literal(T::zero(), 0.0)
+        Self::literal(0.0)
     }
 
     fn one() -> Self {
-        Self::literal(T::one(), 1.0)
+        Self::literal(1.0)
     }
 
     fn pi() -> Self {
-        Self::nullary(T::pi(), SymOp::Pi, 0)
+        Self::of(SymOp::Pi, 0, [])
     }
 
-    /// τ's VALUE is `T::tau()` — the base scalar's own constant, so the
-    /// numeric channel is untouched — while its NODE is `2·π`, which is
-    /// what τ is as a real. Both enclose the same real number, which is
-    /// all the identity test ever claims.
+    /// `2·π`: doubling is exact at every scalar (an enclosure's product
+    /// by a point power of two pads nothing), so its number is `T::tau()`
+    /// bit for bit.
     fn tau() -> Self {
-        let two = Self::from_f64(2.0);
-        let pi = Self::pi();
-        Sym {
-            value: T::tau(),
-            node: intern(SymNode {
-                op: SymOp::Mul,
-                payload: 0,
-                kids: [two.node, pi.node, SymId::UNRECORDED],
-            }),
-        }
+        Self::from_f64(2.0) * Self::pi()
     }
 
     fn sqrt(self) -> Self {
-        self.unary(self.value.sqrt(), SymOp::Sqrt, 0)
+        Self::of(SymOp::Sqrt, 0, [self])
     }
 
-    /// The plain formula's form, carrying `T`'s value
-    /// ([`Real::difference_dot`]): the same real, read to its digits.
     fn difference_dot(q: [Self; 3], o: [Self; 3], n: [Self; 3]) -> Self {
-        let plain = crate::real::plain_difference_dot(q, o, n);
-        Sym {
-            value: T::difference_dot(q.map(|x| x.value), o.map(|x| x.value), n.map(|x| x.value)),
-            node: plain.node,
-        }
+        Self::posed_difference_dot(q, o, n)
     }
 
-    /// The plain formula's form, carrying `T`'s value
-    /// ([`Real::harmonic_belly`]): the same real, read to its digits.
     fn harmonic_belly(curve: crate::StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
-        let plain = crate::real::plain_harmonic_belly(curve, o, n);
-        let value = |p: [Self; 3]| p.map(|x| x.value);
-        Self {
-            value: T::harmonic_belly(curve.map(|x| x.value), value(o), value(n)),
-            node: plain.node,
-        }
+        Self::posed_harmonic_belly(curve, o, n)
     }
 
-    /// The plain formulas' forms, carrying `T`'s values
-    /// ([`Real::quartic_sign_algebra`]): the same reals, read to their
-    /// digits.
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
-        let plain = crate::real::plain_quartic_sign_algebra(p, q_hat, s);
-        let value = T::quartic_sign_algebra(p.value, q_hat.value, s.value);
-        let [disc, depth] = plain;
-        [
-            Sym {
-                value: value[0],
-                node: disc.node,
-            },
-            Sym {
-                value: value[1],
-                node: depth.node,
-            },
-        ]
+        Self::posed_quartic(p, q_hat, s)
     }
 
     fn abs(self) -> Self {
-        self.unary(self.value.abs(), SymOp::Abs, 0)
+        Self::of(SymOp::Abs, 0, [self])
     }
 
     fn is_poison(self) -> bool {
-        self.value.is_poison()
+        self.value().is_poison()
     }
 
     fn is_bounded(self) -> bool {
-        self.value.is_bounded()
+        self.value().is_bounded()
     }
 
     /// **The one scalar that RECORDS** rather than only witnessing —
@@ -5740,94 +5603,65 @@ impl<T: Real> Real for Sym<T> {
     }
 
     fn powi(self, n: i32) -> Self {
-        self.unary(self.value.powi(n), SymOp::Powi, u64::from(n as u32))
+        Self::of(SymOp::Powi, u64::from(n as u32), [self])
     }
 
     fn sin_cos(self) -> (Self, Self) {
-        let (s, c) = self.value.sin_cos();
-        (self.unary(s, SymOp::Sin, 0), self.unary(c, SymOp::Cos, 0))
+        self.sin_cos_pair()
     }
 
     fn less_sin(self) -> Self {
-        self.unary(self.value.less_sin(), SymOp::LessSin, 0)
+        Self::of(SymOp::LessSin, 0, [self])
     }
 
-    /// The `Sin` node over `τ/12`, valued `1/2`: the tier folds a
-    /// constant angle itself (`trig_at_rational_pi`, rule H's settle).
     fn sin_of_a_twelfth() -> Self {
-        (Self::tau() / Self::from_f64(12.0)).unary(T::sin_of_a_twelfth(), SymOp::Sin, 0)
+        Self::posed_sin_of_a_twelfth()
     }
 
     fn tan(self) -> Self {
-        self.unary(self.value.tan(), SymOp::Tan, 0)
+        Self::of(SymOp::Tan, 0, [self])
     }
 
     fn asin(self) -> Self {
-        self.unary(self.value.asin(), SymOp::Asin, 0)
+        Self::of(SymOp::Asin, 0, [self])
     }
 
     fn acos(self) -> Self {
-        self.unary(self.value.acos(), SymOp::Acos, 0)
+        Self::of(SymOp::Acos, 0, [self])
     }
 
     fn atan(self) -> Self {
-        self.unary(self.value.atan(), SymOp::Atan, 0)
+        Self::of(SymOp::Atan, 0, [self])
     }
 
-    /// **The value channel meets; the node is `first`'s.** The value is
-    /// `T`'s meet of the two readings' values, so the symbolic run's value
-    /// channel is the plain run's (ERROR-DESIGN E12): at `Sym<Interval>`
-    /// the intersection, a tighter enclosure of `first`'s real than its
-    /// node's op-by-op evaluation and still an enclosure of it; at
-    /// `Sym<f64>` and over any scalar that does not meet, `first`'s value
-    /// alone. The expression is `first`'s at every `T`, and `second` is
-    /// built only where `T` meets: the closure passes through, so at a
-    /// point scalar it never runs and mints nothing. Where it runs, it
-    /// must mint nothing either, or names would differ between the two
-    /// scalars: a debug assertion holds it.
+    /// The named exception [`Sym::meeting`]: the value channel meets,
+    /// the node is `first`'s.
     fn meet_readings(first: Self, second: impl FnOnce() -> Self) -> Self {
-        let value = T::meet_readings(first.value, || {
-            let before = mint::place();
-            let second = second().value;
-            debug_assert!(
-                mint::place() == before,
-                "meet_readings: the second reading minted a name"
-            );
-            second
-        });
-        Sym {
-            value,
-            node: first.node,
-        }
+        Sym::meeting(first, second)
     }
 
     fn atan2(self, x: Self) -> Self {
-        self.binary(x, self.value.atan2(x.value), SymOp::Atan2)
+        Self::of(SymOp::Atan2, 0, [self, x])
     }
 
     fn min(self, other: Self) -> Self {
-        self.binary(other, self.value.min(other.value), SymOp::Min)
+        Self::of(SymOp::Min, 0, [self, other])
     }
 
     fn max(self, other: Self) -> Self {
-        self.binary(other, self.value.max(other.value), SymOp::Max)
+        Self::of(SymOp::Max, 0, [self, other])
     }
 
     fn floor(self) -> Self {
-        self.unary(self.value.floor(), SymOp::Floor, 0)
+        Self::of(SymOp::Floor, 0, [self])
     }
 
     fn copysign(self, sign: Self) -> Self {
-        self.binary(sign, self.value.copysign(sign.value), SymOp::Copysign)
+        Self::of(SymOp::Copysign, 0, [self, sign])
     }
 
     fn select_le_zero(self, when_le: Self, when_gt: Self) -> Self {
-        self.ternary(
-            when_le,
-            when_gt,
-            self.value.select_le_zero(when_le.value, when_gt.value),
-            SymOp::Select,
-        )
+        Self::of(SymOp::Select, 0, [self, when_le, when_gt])
     }
 }
 
@@ -5835,11 +5669,11 @@ impl<T: Real> Real for Sym<T> {
 /// numbers of its own and is never read here.
 impl<T: Bounds> Bounds for Sym<T> {
     fn lo(self) -> f64 {
-        Bounds::lo(self.value)
+        Bounds::lo(self.value())
     }
 
     fn hi(self) -> f64 {
-        Bounds::hi(self.value)
+        Bounds::hi(self.value())
     }
 }
 
@@ -5848,7 +5682,7 @@ impl<T: Bounds> Bounds for Sym<T> {
 /// tier neither widens nor narrows the answer.
 impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
     fn certified_bracket(self) -> Option<(f64, f64)> {
-        self.value.certified_bracket()
+        self.value().certified_bracket()
     }
 
     fn carried<C: Copy + core::fmt::Debug + Send + Sync + 'static>(
@@ -5875,23 +5709,23 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
 /// their forms — see [`SymOp::Hull`]).
 impl<T: SpanLocate> SpanLocate for Sym<T> {
     fn locate_spans<'a>(self, knots: &'a KnotVector) -> Option<SpanSet<'a>> {
-        self.value.locate_spans(knots)
+        self.value().locate_spans(knots)
     }
 
     fn enclosure_hull(self, other: Self) -> Self {
-        self.binary(other, self.value.enclosure_hull(other.value), SymOp::Hull)
+        self.hull(other)
     }
 
     fn point_value(self) -> Option<f64> {
-        self.value.point_value()
+        self.value().point_value()
     }
 
     fn structure_positive(self) -> bool {
-        self.value.structure_positive()
+        self.value().structure_positive()
     }
 
     fn structure_bracket(self) -> Option<(f64, f64)> {
-        self.value.structure_bracket()
+        self.value().structure_bracket()
     }
 
     /// A constant only when this value's node is the literal of its
@@ -5902,114 +5736,12 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
     /// (`constant_value`): expanding a form runs the session's work and
     /// moves the `SymCounts` a digest records, from inside a meter.
     fn plain_constant(self) -> Option<f64> {
-        let v = self.value.plain_constant()?;
-        (self.node == SymNode::literal(v).id()).then_some(v)
+        let v = self.value().plain_constant()?;
+        (self.node() == SymNode::literal(v).id()).then_some(v)
     }
 
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
         T::split_projective(crate::spline::projective::SymArm(arm))
-    }
-}
-
-/// **The whole of the tier's effect on decision-making** (E12): the
-/// symbolic step happens INSIDE the scalar, so `k_stats::decide`, its
-/// private `classify` and every funnel site are untouched by
-/// construction.
-///
-/// The two clauses of the theorem, in order:
-///
-/// 1. **the computation was defined on the whole input box**, checked
-///    in TWO places because one scalar cannot see both halves of it.
-///
-///    *The value side.* [`MarginKind::Invalid`](crate::MarginKind::Invalid) is the arm every scalar
-///    returns for a domain violation it can see —
-///    [`crate::Interval::sign_within`] for an uncertified enclosure,
-///    `f64` and [`crate::Probe`] for NaN — so the numeric channel
-///    already answers that question and this impl needs no bracket door
-///    of its own. Without it, `sqrt(-1) − sqrt(-1)` decides `Zero` on an
-///    expression with no real value.
-///
-///    *The form side*, and it is not decoration:
-///    **[`Form::poisoned`]**. At `f64` and `Probe` the only thing
-///    `Invalid` catches is NaN, and a violation can hide behind a
-///    perfectly finite value — `atan(1/(x−x)) − atan(1/(x−x))` is
-///    `atan(+inf) − atan(+inf)` = `π/2 − π/2` = a finite `0.0`, with no
-///    real behind it anywhere. So a form built through a division by the
-///    ZERO polynomial is poisoned, the poison propagates through every
-///    combinator, and a poisoned form is never zero. That is the half
-///    the value channel structurally cannot supply at a point scalar.
-///
-///    (At `Interval` the same expression violates the domain visibly —
-///    the division is empty and the decoration drops — so the value side
-///    catches it there. Both halves are present at every base scalar
-///    because neither one is sufficient at all of them.)
-/// 2. **the node's normal form is the zero polynomial**, computed with
-///    exact rational coefficients from the parameter symbols down.
-///    Nothing in that computation reads a value.
-///
-/// Together they say: the margin is a real number, and that real number
-/// is zero at every parameter point of the box. `Sign::Zero` is then a
-/// theorem, not a measurement — which is why no band is consulted and
-/// why the answer does not depend on the box's width.
-///
-/// **The numeric channel runs FIRST, always**, which costs one
-/// `sign_within` on the symbolic path and buys two things: clause 1 above
-/// and an honest K sample. At `Probe` the base scalar records the margin
-/// it classified before this impl overrides the answer, so the funnel's
-/// sample carries a real number and is merely RE-TAGGED
-/// ([`crate::k_stats`]'s `retag_at`) rather than replaced
-/// by one with no margin in it — at the index taken BEFORE the base
-/// scalar ran, so the row re-tagged is this decision's own.
-///
-/// **And a definite non-zero numeric answer is the answer.** A
-/// certified enclosure that excludes zero is a proof that the margin is
-/// not zero, and at a point scalar the rounded reading is what the
-/// construction compares; either way nothing the tier could say would
-/// change the sign returned, so the tier is asked nothing there: no
-/// form, no registry walk, no count. Whether the algebra or a
-/// registration WOULD have claimed `Zero` on a margin the numbers
-/// decided is a question about the kernel, asked by the test
-/// instrument (`sym::contradiction`, test-only) and by no shipped build (ERROR-DESIGN
-/// E12, "the two channels are checked where an answer is returned").
-///
-/// **Where the tier answers `Zero` at an EXACT witness, the certified
-/// enclosure contains 0** — asserted in debug builds, at every rung, a
-/// retry's and the registry door's included ([`Witness`](crate::Witness);
-/// the assertion's site argues it).
-///
-/// **Where the value reads no definite sign at an exact witness, the
-/// margin is read at one point of the box before the tier is asked**
-/// ([`point`]): an enclosure there that excludes 0 proves it no identity
-/// over the box, the tier is asked nothing, and the numeric reading is
-/// the answer (ERROR-DESIGN E12). A reading that holds 0, or declines,
-/// leaves the ask as it was.
-///
-/// Everything else is `T::sign_within` verbatim.
-impl<T: Decide> Decide for Sym<T> {
-    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
-        #[cfg(feature = "sym-revalue-testing")]
-        let noted = revalue::note(self.node, self.value);
-        let decided = self.decide_sign(band);
-        #[cfg(feature = "sym-revalue-testing")]
-        revalue::settle(noted, &decided);
-        decided
-    }
-
-    /// The value channel `self`'s and the node the identity's
-    /// ([`Decide::free_identity`]): the identity is built over a free
-    /// variable ([`SymOp::Free`]) minted at the value the caller reads
-    /// the carrier at, and its own value channel is discarded — the
-    /// margin's numeric reading is the caller's, never the identity's
-    /// evaluation over the box.
-    fn free_identity<F>(self, identity: F) -> Self
-    where
-        F: FnOnce(&dyn Fn(Self) -> Self) -> Self,
-    {
-        let free = |at: Self| Self::nullary(at.value, SymOp::Free, 0);
-        Sym {
-            value: self.value,
-            node: identity(&free).node,
-        }
     }
 }
 
@@ -6022,8 +5754,10 @@ impl<T: Decide> Sym<T> {
         #[cfg(feature = "probe")]
         let mark = crate::k_stats::sink_mark();
         note_witness(T::WITNESS);
-        let numeric = self.value.sign_within(band);
-        if let Some(deferred) = deferred::defer(self.node, numeric, self.value.enclosure_probe()) {
+        let numeric = self.value().sign_within(band);
+        if let Some(deferred) =
+            deferred::defer(self.node(), numeric, self.value().enclosure_probe())
+        {
             count_decision(false);
             return deferred;
         }
@@ -6035,7 +5769,7 @@ impl<T: Decide> Sym<T> {
             })
         ) {
             count_decision(false);
-            report::record(&numeric, false, None, self.value.enclosure_probe());
+            report::record(&numeric, false, None, self.value().enclosure_probe());
             return numeric;
         }
         let domain_violation = matches!(&numeric, Err(e) if e.margin.is_invalid());
@@ -6044,17 +5778,17 @@ impl<T: Decide> Sym<T> {
         // proved nothing returns.
         let refuted = !domain_violation
             && matches!(T::WITNESS, crate::Witness::Exact)
-            && point::refutes(self.node);
+            && point::refutes(self.node());
         let answered = if domain_violation || refuted {
             None
         } else {
-            discharge_checked(self.node, self.value.enclosure_probe())
+            discharge_checked(self.node(), self.value().enclosure_probe())
         };
         count_decision(answered.is_some());
         if answered.is_some() {
             #[cfg(feature = "probe")]
             crate::k_stats::retag_at(mark, crate::k_stats::SampleOutcome::Symbolic);
-            report::record(&numeric, true, None, self.value.enclosure_probe());
+            report::record(&numeric, true, None, self.value().enclosure_probe());
             // The form decided; what the numeric channel saw is still
             // the reading a refusal reports.
             let margin = match numeric {
@@ -6070,14 +5804,14 @@ impl<T: Decide> Sym<T> {
         // never pays for it. A refuted margin has none: no form blocked
         // it, and the report records its numeric outcome alone.
         if report::active() && refuted {
-            report::record(&numeric, false, None, self.value.enclosure_probe());
+            report::record(&numeric, false, None, self.value().enclosure_probe());
         } else if report::active() {
             #[cfg(feature = "sym-profile-testing")]
             let origin = profile::set_origin(profile::Origin::Report);
-            let text = report::render_node(self.node);
+            let text = report::render_node(self.node());
             #[cfg(feature = "sym-profile-testing")]
             profile::set_origin(origin);
-            report::record(&numeric, false, text, self.value.enclosure_probe());
+            report::record(&numeric, false, text, self.value().enclosure_probe());
         }
         numeric
     }
@@ -6759,9 +6493,9 @@ mod tests {
             let same = d.select_le_zero(x, y);
             let swapped = d.select_le_zero(y, x);
             (
-                picked.value,
-                picked.node == same.node,
-                picked.node == swapped.node,
+                picked.value(),
+                picked.node() == same.node(),
+                picked.node() == swapped.node(),
             )
         });
         assert_eq!(out.0, 0.25, "the value channel is f64's door");
@@ -6804,7 +6538,7 @@ mod tests {
             let pos = Sym::from_f64(1.0).select_le_zero(x, y);
             let tie = Sym::from_f64(0.0).select_le_zero(x, y);
             (
-                (neg.value, pos.value, tie.value),
+                (neg.value(), pos.value(), tie.value()),
                 (
                     decides_zero(neg - x),
                     decides_zero(pos - y),
@@ -7414,7 +7148,7 @@ mod tests {
                 if register {
                     let _ = n.register_equal(r, Tol::witness());
                 }
-                [resid[0].value.to_bits(), resid[1].value.to_bits()]
+                [resid[0].value().to_bits(), resid[1].value().to_bits()]
             })
             .0
         };
@@ -7426,7 +7160,7 @@ mod tests {
             let r = p("r", 0.5000000001).abs();
             let one = Sym::from_f64(1.0);
             let scale = r / r - one;
-            [(x * scale).value.to_bits(), (y * scale).value.to_bits()]
+            [(x * scale).value().to_bits(), (y * scale).value().to_bits()]
         })
         .0;
         assert_ne!(
@@ -8233,7 +7967,7 @@ mod meet_rows {
             let x = Sym::param(ParamSymbol::new(0x6d65), 0.25_f64);
             let got =
                 <Sym<f64> as Real>::meet_readings(x, || panic!("the second reading was built"));
-            got.node == x.node && got.value.to_bits() == x.value.to_bits()
+            got.node() == x.node() && got.value().to_bits() == x.value().to_bits()
         });
         assert!(same, "the meet at Sym<f64> is the first reading");
     }
@@ -8257,9 +7991,9 @@ mod meet_rows {
             );
             let met = <Sym<Interval> as Real>::meet_readings(x, || y);
             (
-                met.node == x.node,
-                Bounds::lo(met.value),
-                Bounds::hi(met.value),
+                met.node() == x.node(),
+                Bounds::lo(met.value()),
+                Bounds::hi(met.value()),
             )
         });
         assert_eq!(
@@ -8291,7 +8025,7 @@ mod meet_rows {
                 3.0,
                 4.0,
             );
-            Real::is_poison(<Sym<Interval> as Real>::meet_readings(x, || y).value)
+            Real::is_poison(<Sym<Interval> as Real>::meet_readings(x, || y).value())
         });
         assert!(poisoned, "a disjoint meet poisons the value channel");
     }
@@ -8327,7 +8061,7 @@ mod meet_rows {
                     let b = a * a + a;
                     let _ = <Sym<Interval> as Real>::meet_readings(b, || a * (a + Sym::one()));
                 }
-                Sym::opaque(Interval::from_bounds(0.0, 1.0)).node
+                Sym::opaque(Interval::from_bounds(0.0, 1.0)).node()
             })
             .0
         };
@@ -8336,5 +8070,148 @@ mod meet_rows {
             walk(false),
             "the second opaque's name moved with the meet"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod reading_rows {
+    //! **A posed reading is its plain formula to the algebra** (EX2): the
+    //! form, the walks and the registry read a reading as its child.
+
+    use super::*;
+    use crate::predicate::Margin;
+    use crate::tolerance::Tol;
+
+    fn budget() -> SymBudget {
+        SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        }
+    }
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).expect("the witness tolerance has a linear band")
+    }
+
+    /// Whether the tier proves `m` zero: the session's symbolic count
+    /// moves.
+    fn proven_zero(m: Sym<f64>) -> bool {
+        let before = session_counts().expect("a session").symbolic;
+        let _ = crate::k_stats::decide("sym_test", Margin::of(m), band());
+        session_counts().expect("a session").symbolic > before
+    }
+
+    /// Nine parameters at three values, for a reading's three vectors.
+    fn vectors(base: u64) -> [[Sym<f64>; 3]; 3] {
+        let v = |b: u64| {
+            [0.3, 0.7, 1.1]
+                .iter()
+                .zip(0..)
+                .map(|(&x, i)| Sym::param(ParamSymbol::new(b + i), x))
+                .collect::<Vec<_>>()
+                .try_into()
+                .expect("three")
+        };
+        [v(base), v(base + 3), v(base + 6)]
+    }
+
+    /// **Every posed reading is its plain formula to the algebra** (EX2,
+    /// `form_in`): the tier proves each reading minus its plain formula
+    /// zero. Red where a reading is opaque to the form, or takes a form
+    /// of its own.
+    #[test]
+    fn a_posed_reading_is_its_plain_formula_to_the_algebra() {
+        let (proven, _) = with_session(budget(), || {
+            let [q, o, n] = vectors(1);
+            let [at, axis, u_ref] = vectors(10);
+            let curve = crate::StoredHarmonic {
+                at,
+                axis,
+                u_ref,
+                semi: (q[0], q[1]),
+                phase: (o[0], n[2]),
+            };
+            let [disc, depth] = Sym::quartic_sign_algebra(q[0], q[1], q[2]);
+            let [plain_disc, plain_depth] =
+                crate::real::plain_quartic_sign_algebra(q[0], q[1], q[2]);
+            [
+                (
+                    "difference_dot",
+                    proven_zero(
+                        Sym::difference_dot(q, o, n) - crate::real::plain_difference_dot(q, o, n),
+                    ),
+                ),
+                (
+                    "harmonic_belly",
+                    proven_zero(
+                        Sym::harmonic_belly(curve, o, n)
+                            - crate::real::plain_harmonic_belly(curve, o, n),
+                    ),
+                ),
+                ("quartic_disc", proven_zero(disc - plain_disc)),
+                ("quartic_depth", proven_zero(depth - plain_depth)),
+                (
+                    "sin_of_a_twelfth",
+                    proven_zero(Sym::<f64>::sin_of_a_twelfth() - Sym::from_f64(0.5)),
+                ),
+            ]
+        });
+        for (what, proven) in proven {
+            assert!(
+                proven,
+                "{what}: the reading minus its plain formula is not proven zero"
+            );
+        }
+    }
+
+    /// **A walk does not meet a reading's group**: the closure of a
+    /// reading is its plain formula's and the reading's own node, and no
+    /// group entry. Red where a reading's arity reaches its group.
+    #[test]
+    fn a_walk_meets_no_group_under_a_reading() {
+        with_session(budget(), || {
+            let [q, o, n] = vectors(1);
+            let plain = crate::real::plain_difference_dot(q, o, n);
+            let posed = Sym::difference_dot(q, o, n);
+            SESSION.with(|s| {
+                let s = s.borrow();
+                let sess = s.as_ref().expect("a session");
+                let of = |m: Sym<f64>| sess.closure([m.node()].into_iter());
+                let reading = of(posed);
+                assert_eq!(reading.len(), of(plain).len() + 1);
+                assert!(
+                    !reading
+                        .keys()
+                        .any(|id| sess.node_of(*id).is_some_and(|n| n.op == SymOp::Group)),
+                    "a walk met a group"
+                );
+            });
+        });
+    }
+
+    /// **A registration on a reading is its plain formula's**: stated on
+    /// `difference_dot`'s reading, it proves both the reading and the
+    /// plain formula against the registered value, and stated on the
+    /// plain formula, both again.
+    #[test]
+    fn a_registration_keys_a_reading_through_to_its_plain_formula() {
+        for on_reading in [true, false] {
+            let ((reading, plain), _) = with_session(budget(), || {
+                let [q, o, n] = vectors(1);
+                let (posed, formula) = (
+                    Sym::difference_dot(q, o, n),
+                    crate::real::plain_difference_dot(q, o, n),
+                );
+                let r = Sym::param(ParamSymbol::new(30), posed.value());
+                let on = if on_reading { posed } else { formula };
+                assert_eq!(
+                    on.register_equal(r, Tol::witness()),
+                    SymRegistration::Recorded
+                );
+                (proven_zero(posed - r), proven_zero(formula - r))
+            });
+            assert!(reading && plain, "registered on the reading: {on_reading}");
+        }
     }
 }

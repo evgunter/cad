@@ -2379,10 +2379,14 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //    refuses `EdgeInFace { gap: SplineFace }`
     //    (`work/splice/an-unread-rider-related-only-by-its-own-vertices-refuses.md`).
     //    At 1e-6 it stops in the join instead. The minted torus × spline
-    //    section edge's uniqueness tube reads a graph margin whose lower
-    //    bound is exactly 0, and refuses `TubeStraddles`
-    //    (`work/ssiedge/a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero.md`),
-    //    though at 1e-6 wall 2 stops the probes before this one.
+    //    section edge's chart tube reads a transversality enclosure that
+    //    holds zero on four of its 28 windows at every rung, and escalates
+    //    (`Escalated { check: TransversalityTube }`,
+    //    `ssi_tube_transversality_straddle`): each window is a whole span
+    //    of the section's pcurve, which a rung's narrower pad never
+    //    narrows
+    //    (`work/ssiedge/the-chart-tube-never-narrows-a-window-below-its-pcurve-span.md`).
+    //    At 1e-6 wall 2 stops the probes before this one.
     //
     //    At 1e-12 the torus × spline section marches and the join mints
     //    its edge, whose at-rest certificate escalates on the leaf wall's
