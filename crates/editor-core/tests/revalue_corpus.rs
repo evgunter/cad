@@ -569,16 +569,14 @@ fn holds_until_parting(
 /// first, one `session_box_reach` per certified edge, so 78 more
 /// decisions and as many checks come before the parting: measured with
 /// the ask off and on in one binary, `3251 → 3329` compared and
-/// `7572 → 7650` checks. The pin is that measured reading, the one behind
-/// the drift assert: this row reds first at `drifted == 0`, on main too,
-/// so no tree reads the pin green until SYM's row
-/// (`work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md`)
-/// closes, and that lane re-takes it.
+/// `7448 → 7526` checks (the ask off reads SYM's re-pin, made when its
+/// valuation unit cleared the drift,
+/// `work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (3251, 7448),
+        (3329, 7526),
         PerRow {
             at_1e6: 1951,
             at_1e9: 1989,
@@ -603,10 +601,9 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// every ε row; the checks paired do not move.
 /// Each edge's certification then asks the session box of the edge
 /// first: 51 more decisions in step and 42 more checks before the
-/// parting, measured as `plate_param`'s is above (`2430 → 2481`
-/// compared, `4102 → 4144` checks, the ask off and on in one binary).
-/// The pin is that measured reading, behind the drift assert that reds
-/// first, and SYM's row re-takes it as `plate_param`'s.
+/// parting, measured as `plate_param`'s is above (`2557 → 2608`
+/// compared, `4030 → 4072` checks, the ask off and on in one binary; the
+/// ask off reads SYM's re-pin).
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     // 1462 until a point's distance from a wall read the rationalized
@@ -616,7 +613,7 @@ fn revalue_boss_union_apart_to_its_parting() {
     // more).
     holds_until_parting(
         "boss_union",
-        (2557, 4030),
+        (2608, 4072),
         PerRow {
             at_1e6: 1414,
             at_1e9: 1406,

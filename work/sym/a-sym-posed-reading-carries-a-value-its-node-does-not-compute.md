@@ -390,3 +390,11 @@ the belly's phase halves swapped (48662714228). Head `f6648eebc0`:
 (48663765776), 1e-6 (48663776251) and 1e-12 (48663785352); geom-core
 whole suite with `sym-revalue-testing` green at `1e72fbc4b6`, one
 doc-link commit before it (48662853781).
+
+## 2026-12-11: PR 7272's pins on this row's re-pin (ONEROUND)
+
+PR 7272 merged main after this row's valuation unit landed; `drifted`
+reads 0 on both rows, so its two pins are taken off this row's re-pin
+with the session box's ask off and on in one binary: `plate_param`
+(3251, 7448) → (3329, 7526), `boss_union` (2557, 4030) → (2608, 4072).
+The 2026-12-04 section's table above is superseded by these.

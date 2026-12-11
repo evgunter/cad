@@ -1149,10 +1149,12 @@ fn verb_slab_stage(verb: &str, c: f64, half: f64, built: impl FnOnce(&Extruded<S
 /// from the origin (`profile`'s
 /// `a_far_poses_table_validates_with_its_radials_minted`), read back as
 /// a table. Validation mints its radials from its points and passes it;
-/// the extrude's carrier-end check then reads the placed arc's end
-/// against its vertex at one rounding of a coordinate there, inside the
-/// band, and refuses typed
-/// (`work/boxfinish/a-recorded-radial-walked-the-radius-misses-its-vertex-by-a-rounding-at-far-poses.md`).
+/// the extrude's first edge then reaches about 9e6 m past the session
+/// box, and certification's ask of the box refuses it there
+/// (`OutsideSessionBox`), before the carrier-end check reads the placed
+/// arc's end against its vertex at one rounding of a coordinate there
+/// (`EndpointEnd`, where it refused before the ask;
+/// `work/boxfinish/a-recorded-radial-walked-the-radius-misses-its-vertex-by-a-rounding-at-far-poses.md`).
 /// Measured at the default tolerance only.
 #[test]
 fn a_far_poses_table_bulge_is_refused_typed_at_the_door() {
@@ -1191,7 +1193,7 @@ fn a_far_poses_table_bulge_is_refused_typed_at_the_door() {
         .map_err(|e| format!("{e:?}"));
     let refusal = got.expect_err("the door refuses the far arc's end");
     assert!(
-        refusal.contains("EndpointEnd") && refusal.contains("carrier_endpoint_end"),
+        refusal.contains("DescriptionUncertified") && refusal.contains("OutsideSessionBox"),
         "{refusal}"
     );
 }

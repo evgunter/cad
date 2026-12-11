@@ -63,3 +63,14 @@ its extrude refuses typed at the door, `DescriptionUncertified` →
 against the band `(1e-9, 1e-8)`, the same number base escalated
 `segment_direction` on (`sweep`'s
 `a_far_poses_table_bulge_is_refused_typed_at_the_door`).
+
+**Its witness stands past the session box (ONEROUND, PR 7272,
+2026-12-11).** With certification asking the session box of every edge
+(1 km per coordinate), the far bulge's door refuses at its first edge by
+the box (`OutsideSessionBox`, margin about `-9e6` m) before
+`carrier_endpoint_end` reads it, so `sweep`'s
+`a_far_poses_table_bulge_is_refused_typed_at_the_door` is pinned at the
+box's refusal. The rounding this row reads is a pose's at `5e6` m; inside
+the box a coordinate's rounding is about `1e-13` m, four orders under
+the band, so no witness inside the box is known to reach the miss.
+Whoever takes the row decides whether it still stands.
