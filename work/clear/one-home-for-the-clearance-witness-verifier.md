@@ -50,3 +50,17 @@ evaluation on the charts, the closest pair) are still spelled per
 caller, and the three test verifiers still decide by hand.
 
 - 2026-11-02 — moved from CLEARTAIL to CLEAR when CLEARTAIL merged back into CLEAR (the budget rule now counts P0/P1 only); id and body unchanged.
+
+## The copies now differ (2026-12-11, EMBEDWALK, `embedwalk/loft-crosses`)
+
+The verdict door's verifier (`topo::clearance::embedded`) now passes
+over a station pair that one face read against its own whole patch
+joins within the band (`Enclosure::joins`), so two stations of one
+short ruling are not confirmed as a crossing
+(`work/embedwalk/a-loft-wall-pinched-to-a-few-hundred-eps-reads-crosses-against-itself-within-the-band.md`).
+The other copies do not. `crates/editor-core/src/clearance.rs`
+`closest_pair` confirms the closest station pair of a strict
+same-body question as before, so the editor's clearance door can still
+read `Violated` on the pinched loft elbow where the verdict door
+refuses. Not measured there. `joins` is private to `topo::clearance`; a
+shared door would carry it to every caller.
