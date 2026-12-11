@@ -582,6 +582,20 @@ proof and an exact gcd. What the adjudication took, and what was done:
   memo or without, at the head or at `97340a8e99` (r1: 48715425659,
   48715428838, 48717091612; r2: 48713330449, 48715110851). It is
   dropped as a reading of an older tree, not a defect of the branch.
+- **The sweep for budget effects that neither freeze nor report**
+  (grep `form_in` and `form.rs` for a fallback on `within` or on a
+  `None`): the four above, plus `form_in`'s `Form::reduced` (this
+  branch's; a budget refusal there now notes `fell_short` too) and
+  three on main's ground that predate lowest terms — rule H's rewrite
+  dropped past the budget, the per-node A/B pass skipped past
+  `EARLY_AB_TERMS`, and its result dropped past the budget. Those three
+  are filed, not changed: each moves recourse labels on main's
+  documents. What the grep cannot see is a rule that gives up on a
+  `None` from arithmetic deep inside it and mints an atom instead
+  (`trig`, `root`, `turn`): a refusal noted there is read only when the
+  node itself fails, and that class is unswept.
 - **Filed**: `a-form-is-not-in-lowest-terms-past-a-declined-gcd` (P3)
   and `a-root-square-held-past-the-budget-breaks-e12s-no-power-of-two`
-  (P3), the two E12 deviations the fixes leave.
+  (P3), the two E12 deviations the fixes leave, and
+  `the-per-node-pass-and-rule-h-drop-a-reduction-past-the-budget-unreported`
+  (P3), the sweep's three.

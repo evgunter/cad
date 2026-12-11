@@ -4342,8 +4342,18 @@ fn form_in(
             let combined = combine(&node, kids, sess, early);
             let refusal = form::take_refusal();
             // A form a rule assembled from polynomials is brought to
-            // the invariant the arithmetic keeps (`Form::reduced`).
-            let combined = combined.map(|f| f.reduced(sess.cx(early)).unwrap_or(f));
+            // the invariant the arithmetic keeps (`Form::reduced`); one
+            // the budget refuses to bring there is kept as built, and
+            // that is the budget's.
+            let combined = combined.map(|f| match f.reduced(sess.cx(early)) {
+                Some(g) => g,
+                None => {
+                    if form::take_refusal() == Some(form::Refusal::Budget) {
+                        form::fell_short();
+                    }
+                    f
+                }
+            });
             // The per-node A/B reduction (`SymRules::early_ab`),
             // bounded in steps and in the size of the form it is asked
             // over, falling back to the un-reduced form when it does
