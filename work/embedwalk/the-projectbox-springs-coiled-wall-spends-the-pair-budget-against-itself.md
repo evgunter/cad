@@ -2,11 +2,13 @@
 id: the-projectbox-springs-coiled-wall-spends-the-pair-budget-against-itself
 kind: issue
 title: The tour's six-turn round-wire spring, four swept NURBS quarter-walls, spends the gate's pair budget on adjacent cells of each wall that the monotone arm will not certify: Budget(Pairs) in 39 to 55 s
-status: parked
+status: closed
 opened: 2026-12-10
+closed: 2026-12-10
 priority: P1
 cost: M
-blocked_on: [rect-jets-rational-quotient-reads-a-swept-circle-walls-partials-two-to-four-times-wide, a-narrow-sector-of-a-thin-tube-holding-both-shared-seams-is-halved-along-its-length]
+pr: 8913
+refs: [a-narrow-sector-of-a-thin-tube-holding-both-shared-seams-is-halved-along-its-length]
 ---
 
 
@@ -159,3 +161,39 @@ Parked on its two halves: the enclosure, filed on NURBS's slate as
 and the walk's multiplier (a failed Monotone pair halved on its metric
 axis, which never narrows the 45° hull), which is the narrow-sector
 row's agreed design: the reading names the cut its failure needs.
+
+## Re-measured on the enclosure's fix (2026-12-10, EMBEDWALK for NURBS)
+
+The enclosure half has closed (NURBS's
+`rect-jets-rational-quotient-reads-a-swept-circle-walls-partials-two-to-four-times-wide`,
+branch `nurbs/rect-jet-quotient`). On the instrument with that branch,
+probe run 48609443697, the spring's ask reads **Embedded** in 73 s,
+using 45,680 tasks of the 65,536 budget. Before, on run 48609393230,
+it refused `Budget(Pairs)` at 53 s. The adjacent-cell Monotone pairs
+split 16,708 times and certify 4,763. Their 45° failures are now
+failures of the sampled reading too (4,312 against 4,301). So the
+narrow-sector cut is no longer needed for the spring to pass. It would
+still cut the work the thin 45° hulls cost.
+
+## Closed (2026-12-10, PR 8913)
+
+On PR 8913's final code (instrument probe run 48656614706, branch
+`embedwalk/rect-jet-probe`), the spring's ask reads **Embedded** in
+56.7 s of gate time. It used 45,680 tasks under the 65,536 budget, with
+16,708 adjacent-cell splits against 4,763 certified. The enclosure was
+what this row waited on.
+
+The narrow-sector cut
+(`a-narrow-sector-of-a-thin-tube-holding-both-shared-seams-is-halved-along-its-length`)
+would still reduce the work here. The 45° hulls that fail now fail on
+the sampled reading too (4,312 against 4,301), and halving them along
+the helix leaves them 45° wide. They no longer cost the spring its
+budget, though.
+
+No assertion pins the spring's Embedded. On main the tour reaches
+`clearance::embedded` only through the measurement instrument's hook
+in `AtRestBody` (`embedwalk/spring-pairs-probe`). `clearance::embedded`
+is crate-private to `topo`, and the spring is built by the demo (sweep
+and pncad), which `topo` cannot depend on. A pin needs the at-rest
+gate to ask that question on the public path, and that is the gate's
+own landing.

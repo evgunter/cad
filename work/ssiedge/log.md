@@ -85,3 +85,26 @@ Rows moved with `git mv` and keep their ids.
   hold now locates its escape, and a stall on the hold ends in the
   hold's own refusal. Review: single FULL on Opus 5.5 (Fable outage),
   APPROVE-WITH-FIXES, all taken. Filed: `a-limb-refusal-can-exist-without-its-location` (P3).
+- 2026-12-11 — **Merged PR 8922** (`ssiedge/tube-zero-lower-bound`), closing
+  the P0 row `a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero`.
+  One rule for every tube enclosure: lower end past the band clears;
+  the whole enclosure in the zero band is a decided sliver; else it
+  escalates carrying the enclosure. The chart arm divides by the
+  denominator's whole certified range. Review: single FULL on Opus 5.5
+  (Fable outage), two rounds: first APPROVE-WITH-FIXES with two MAJORs
+  (an upper-bound division minting false slivers; a near end in the
+  band deciding Zero), all taken; delta APPROVE-WITH-FIXES, two minors
+  taken. Filed: `a-boundary-slope-that-holds-zero-reads-as-a-decided-graze`
+  (P2), SCALAR's `tube-enclosure-decisions-are-hand-written-per-site`
+  (P3). Lily wall 8 at 1e-6 now escalates. Its row
+  `the-chart-tube-never-narrows-a-window-below-its-pcurve-span` (P0) is
+  parked on PR 7537, which measurably clears it.
+- 2026-12-11 — PR 8943 (`ssiedge/census-tube-rule-reads`) fixes main's
+  red endpoint census. PR 8922's tube rule added reads: 4 in
+  `ssi/certify.rs` (27→31) and 13 in `ssi/enclose.rs` (35/34→48/37).
+  Each read is now dispositioned. All are sound, because every
+  `Clearance` is built from a certified enclosure. No production code
+  changed. Orchestrator meta-review: I checked the `Clearance`
+  construction sites and `chart_transverse_margin`'s denominator.
+  Lesson: 8922's CI ran without the slow set, so check main's slow set
+  after a merge that adds endpoint reads.

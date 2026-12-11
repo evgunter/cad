@@ -2,8 +2,9 @@
 id: main-red-offset-axial-folds-the-face-sense-by-hand
 kind: issue
 title: Main red (slow set): topo offset_axial.rs folds a face's sense bit by hand, so face_normal::no_source_file_folds_the_bit_by_hand names it
-status: open
+status: closed
 opened: 2026-12-09
+closed: 2026-12-10
 ---
 
 
@@ -24,3 +25,7 @@ let out = if body.proven_face(face).record().sense {
 ```
 
 It arrived with `75ebfca0fb` (2026-12-06, "topo: read the meeting line's region against each wall, and cut it away only past a plane proven to support the operand"). The fix is either a `face_normal` door that hands back the material side's sign, or a sanctioned-list entry with its reason, as the census's doc asks.
+
+## Closed 2026-12-10
+
+On main merged with PR 8550, `face_normal::tests::no_source_file_folds_the_bit_by_hand` no longer names `offset_axial.rs`; it names only the two files tracked in `work/scalar/main-red-two-hand-folds-of-the-sense-bit-in-battery-and-injective.md`. The fold at `offset_axial.rs:~1060` is still there, but the census does not count it, so this row tracks no red.
