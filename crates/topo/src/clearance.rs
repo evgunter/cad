@@ -301,6 +301,7 @@ impl ClearanceBound {
     /// `separation ≥ c` at an exact `c`.
     #[must_use]
     pub fn at_least(c: f64) -> Self {
+        // from_f64: concrete — the exact c the bound states
         Self::AtLeast(Interval::from_f64(c))
     }
 
@@ -5605,12 +5606,14 @@ fn support_separation(
 /// finite, or either support is poisoned.
 fn support_gap(ha: &Hull, hb: &Hull, n: Vec3<f64>) -> Option<Interval> {
     n.checked_nonzero_length().ok()?;
+    // from_f64: concrete — the support direction's f64 components, exactly
     let n = n.map(Interval::from_f64);
     let (sa, sb) = (ha.support(n), hb.support(n));
     if poisoned(sa) || poisoned(sb) {
         return None;
     }
     let gap = |lo: Interval, hi: Interval| {
+        // from_f64: concrete — a support's outer ends, exact f64 endpoints
         (Interval::from_f64(lo.lo()) - Interval::from_f64(hi.hi())) / n.norm()
     };
     let (ab, ba) = (gap(sb, sa), gap(sa, sb));
