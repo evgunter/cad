@@ -207,3 +207,28 @@ Process notes for a successor:
   - **Result.** Both sphere keels build, with their closed forms pinned. `ball ∖ tube` now stops at `PartsTouch` or `Pocket`. That stop is filed as a P1 on HELDRECORDS, and the tube-in-ball row is re-parked on it.
   - **Review.** FULL single review, Opus 5.5: mergeable with fixes (two unguarded halves, scalar-dependent pairing, a claim that did not cover `targets`). The fix pass was verified by the same reviewer.
   - **Filed** on INSIDE, all P3: `a-slit-is-not-paired-at-the-symbolic-scalar`, `seams-and-slits-are-two-homes-for-an-edge-the-face-lies-on-both-sides-of` (the class), and `the-planar-loop-walk-reads-an-ellipses-unplaced-reading-as-off-the-edge`. (INSIDE orchestrator)
+- 2026-12-10 — PR 8921 (`inside/refine-plan-cost`) merges; `main-slow-since-7801-the-face-door-spline-arm-runs-slow-rows-and-the-mesh-budget-job-for-hours` (P0) CLOSED.
+  - **What it does.** `geom_core::spline::plan_inputs::refine_in_place` runs `refine_plan`'s Boehm insertions in place on point knots, generic over the scalar and the control. It is the one home for geom-brep's `spline_incidence::refined` and topo's `spline_trim::refined`, which was a third copy of the slow chain, reached from `point_in_solid`. Wide knots keep the plan chain.
+  - **Numbers.** Bit-for-bit with the plan chain at f64, Interval, Dual and Dual<Interval>. At Sym, an entered value is now one unknown, not one per lookup: the value channels are unchanged, and that is the right reading of one knot.
+  - **Measured.** `quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale` 537 s → 20 s; mesh `tests/all` 680 s → 258 s; the mesh-budget job ~6 min.
+  - **Closed on my ruling.** The cost the row was opened for is gone, and its wrong answer was the test's (PR 8915). The remainder (258 s against 137 s on 11-21; gdb samples point at SSI, not the refine) is `mesh-tests-all-runs-twice-its-pre-7801-time-and-the-lead-is-ssi` (P2).
+  - **Review.** FULL single review, Opus 5.5: mergeable. The fix pass made the one home, and the same reviewer verified it, raising one MINOR (Sym, answered with a row). (INSIDE orchestrator)
+
+## 2026-12-10 — handed back (INSIDE orchestrator)
+
+The sitting's P0 and P1 rows are done, so the status goes back to `ready`.
+
+Closed, with their PRs:
+- the P0 slowdown since PR 7801 (8921), whose "wrong answer" was the test's (8915);
+- the ray window read off a ball (8916);
+- the region exhaustion on slit faces (8919).
+
+Left at P1: the tube-in-ball row, parked on HELDRECORDS's new P1. The tail is P2 and below; `plan.md` gives the order.
+
+Process notes for a successor:
+- On Ev's instruction, every lane and review ran on Opus 5.5 and no experiment rows were recorded. Each implementer ran in its own cloud session. Each review ran as a subagent here, and its reviewer also verified the fix pass.
+- Two of three reviews found a guard missing for one half of a fix. A brief for a two-part fix should ask the reviewer to mutate each half separately.
+- Filed this sitting:
+  - INSIDE P3s (from the lanes): `a-slit-is-not-paired-at-the-symbolic-scalar`, `seams-and-slits-are-two-homes-for-an-edge-the-face-lies-on-both-sides-of`, `the-planar-loop-walk-reads-an-ellipses-unplaced-reading-as-off-the-edge`;
+  - INSIDE P2 (from PR 8921): `mesh-tests-all-runs-twice-its-pre-7801-time-and-the-lead-is-ssi`;
+  - ONEROUND P3: `a-lever-folded-about-one-point-is-consumed-about-another` (the class from PR 8916's review).
