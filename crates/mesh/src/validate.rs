@@ -296,7 +296,6 @@ pub(crate) fn coordinate_scale(tri: [Point3<f64>; 3]) -> f64 {
     norm(tri[0]).max(norm(tri[1])).max(norm(tri[2]))
 }
 
-
 /// **A triangle whose winding is inside the rounding of its own
 /// positions** ([`resolved_normal`]): what it is, in the numbers the one
 /// definition reads.
@@ -351,10 +350,7 @@ pub(crate) fn resolved_normal(tri: [Point3<f64>; 3]) -> Result<Vec3<f64>, Unreso
 fn normal_rounding(tri: [Point3<f64>; 3]) -> (f64, f64) {
     let [a, b, c] = tri;
     let longest = (b - a).norm().max((c - b).norm()).max((a - c).norm());
-    (
-        rounding_allowance(coordinate_scale(tri)),
-        longest,
-    )
+    (rounding_allowance(coordinate_scale(tri)), longest)
 }
 
 /// [`normal_rounding`]'s bound: its two factors' product.

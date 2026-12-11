@@ -1451,10 +1451,7 @@ mod tests {
         ];
         let poisoned = |cert: f64, what: &str| {
             assert!(cert.is_nan(), "{what}: {cert}");
-            assert_eq!(
-                verdict(cert, 1.0),
-                Verdict::Exceeded
-            );
+            assert_eq!(verdict(cert, 1.0), Verdict::Exceeded);
         };
         for (alpha, uv, pole) in cases {
             poisoned(
@@ -2313,7 +2310,8 @@ mod tests {
     /// past δ here.
     #[test]
     fn a_certified_triangle_is_within_delta_anywhere_in_the_box() {
-        let mut rng = test_utils::fuzz::start("a_certified_triangle_is_within_delta_anywhere_in_the_box");
+        let mut rng =
+            test_utils::fuzz::start("a_certified_triangle_is_within_delta_anywhere_in_the_box");
         let mut certified = 0;
         for draw in 0..test_utils::fuzz::scaled(400) {
             let frame = Frame::random(&mut rng, 900.0);

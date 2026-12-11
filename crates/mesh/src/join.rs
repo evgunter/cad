@@ -708,7 +708,11 @@ fn landing(
     let stray = triangles.iter().flatten().any(|&h| {
         !corners.contains(&h)
             && (at(h) - point).norm()
-                <= crate::validate::rounding_allowance(crate::validate::coordinate_scale([at(h), point, point]))
+                <= crate::validate::rounding_allowance(crate::validate::coordinate_scale([
+                    at(h),
+                    point,
+                    point,
+                ]))
     });
     match apexes[..] {
         _ if stray => Err(TessellateError::Triangulation { face }),
@@ -775,7 +779,7 @@ mod tests {
     use crate::boundary::edge_key as side;
     use crate::chart_table::ChartRow;
     use crate::nurbs_cert::FaceBounds;
-        use crate::types::TessellateError;
+    use crate::types::TessellateError;
 
     std::thread_local! {
         /// Whether the census splits every side a face has inside
