@@ -1958,12 +1958,15 @@ pub fn circle_sphere_harmonic<T: Real>(
     // ([`geom::Frame::rounding`]: `d_n` the axis's, `d_u` the seam's):
     // `|b| = |√A − 1|(√A + 1) ≤ d_n(2 + d_n)`, `|a| ≤ d_u(2 + d_u)` since
     // `|‖u‖ − 1| ≤ ‖u − û‖`, and `|c| ≤ d_n + d_u + d_n·d_u`, `n̂ ⊥ û`. Zero
-    // at an enclosure scalar, whose frame encloses its rotation.
+    // at an enclosure scalar, whose frame encloses its rotation; the few
+    // operations here, on non-negative terms, are charged as a short
+    // chain.
     let (d_n, d_u) = frame.rounding();
     let (a, b) = (d_u * (two + d_u), d_n * (two + d_n));
     let c = d_n + d_u + d_n * d_u;
     let middle = a + b + a * b + c.powi(2);
     let defect = (a.max(b) + c).max(middle);
+    let defect = defect + geom_core::rounding_charge(defect);
     CircleSphereHarmonic {
         e_u,
         e_v,

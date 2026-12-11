@@ -3261,7 +3261,8 @@ fn parts(b: crate::ssi::enclose::Box3) -> Vec<crate::ssi::enclose::Box3> {
 
 /// An upper bound on the distance from any point of `b` to any point of
 /// the enclosure `p`: the diagonal of the box of per-axis far gaps
-/// (`carrier_net::diagonal`). `NaN` where either side is refused.
+/// (`carrier_net::diagonal`), rounded up by a relative `1e-12`, far past
+/// its few roundings. `NaN` where either side is refused.
 fn farthest(b: crate::ssi::enclose::Box3, p: Point3<geom_core::Interval>) -> f64 {
     use geom_core::{Bounds as _, Interval};
     let gap = |s: Interval, q: Interval| {
@@ -3272,7 +3273,7 @@ fn farthest(b: crate::ssi::enclose::Box3, p: Point3<geom_core::Interval>) -> f64
         }
     };
     let gaps = [gap(b.x, p.x), gap(b.y, p.y), gap(b.z, p.z)];
-    crate::carrier_net::diagonal(&gaps)
+    crate::carrier_net::diagonal(&gaps) * (1.0 + 1e-12)
 }
 
 /// **Why a section was not carried, decided**: the section's own

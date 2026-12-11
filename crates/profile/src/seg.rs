@@ -2142,18 +2142,12 @@ fn arc_clear_of_carrier<T: Decide>(
 /// definitely outside the circle ([`end_clear_of_circle`]) no point of
 /// it reaches the circle.
 ///
-/// **The miss, charged** (**`circle_foot_past_segment`**). The foot is
-/// read by its parameter `tc = (c − a)·û` along the segment, computed,
-/// so the miss is `line_span`'s margin `min(tc, L − tc)` with `tc`'s
-/// making added to it: it must read definitely negative with
-/// [`rounding_charge`](geom_core::rounding_charge) of `tc`'s production
-/// (the difference `c − a` at `c`'s and `a`'s coordinate magnitudes, the
-/// dot product at `|c − a|`) and of the span margin's own arithmetic
-/// (`L`). At `Interval` the readings hold of the real points and the
-/// charge only widens them.
+/// **The miss** (**`circle_foot_past_segment`**). The foot is read by
+/// its parameter `tc = (c − a)·û` along the segment, so the miss is
+/// `line_span`'s margin `min(tc, L − tc)`, which must read definitely
+/// negative.
 fn segment_clear_of_circle<T: Decide>(line: &Seg<T>, g: &ArcGeom<T>, tc: T, band: Band) -> bool {
-    let made = (g.arc.centre - line.a).norm() + reach(line.a) + reach(g.arc.centre) + line.len;
-    let miss = tc.min(line.len - tc) + geom_core::rounding_charge(made);
+    let miss = tc.min(line.len - tc);
     decide(Gate::CircleFootPastSegment, Margin::of(miss), band) == Ok(Sign::Negative)
         && [line.a, line.b]
             .into_iter()
@@ -2162,23 +2156,14 @@ fn segment_clear_of_circle<T: Decide>(line: &Seg<T>, g: &ArcGeom<T>, tc: T, band
 
 /// Whether a segment's end lies definitely outside a circle, or with
 /// `outside` false definitely inside it (**`circle_end_clear`**,
-/// positive = outside): `circle_side`'s margin `|q − c| − r`, charged.
-/// The end is stored, but the margin is not: the difference `q − c`,
-/// its norm and the subtraction of `r` round at the coordinates' and the
-/// radius's magnitude. Inside the arcs' reach that rounding stays below
-/// the band's room, but a line's end has no such reach, and far out it
-/// passes it, so the margin must read definite with
-/// [`rounding_charge`](geom_core::rounding_charge) of `|q|`, `|c|` and
-/// `r` taken against it.
+/// positive = outside): `circle_side`'s margin `|q − c| − r`.
 fn end_clear_of_circle<T: Decide>(g: &ArcGeom<T>, q: Point2<T>, outside: bool, band: Band) -> bool {
-    let charge = geom_core::rounding_charge(reach(q) + reach(g.arc.centre) + g.arc.radius);
-    let rim = g.arc.off_carrier(q);
-    let (margin, side) = if outside {
-        (rim - charge, Sign::Positive)
+    let side = if outside {
+        Sign::Positive
     } else {
-        (rim + charge, Sign::Negative)
+        Sign::Negative
     };
-    decide(Gate::CircleEndClear, Margin::of(margin), band) == Ok(side)
+    decide(Gate::CircleEndClear, Margin::of(g.arc.off_carrier(q)), band) == Ok(side)
 }
 
 /// Whether an arc certainly keeps off another circle, read from the

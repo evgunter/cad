@@ -536,16 +536,12 @@ impl Bracketed<'_> {
     }
 
     /// At the wall's point `p`: the stored surface's `φ` in metres there,
-    /// bounded above, the gradient whose chart image the bracket steps
-    /// along, and the least step's floor, in metres, below which `φ`
-    /// reads as no distance: the rounding of the coordinates `φ` is read
-    /// in, about the plane's origin or the partner's centre or axis.
-    fn at(self, p: Point3<f64>) -> (f64, Vec3<f64>, f64) {
-        let q = self.form.framed_point(p);
+    /// bounded above, and the gradient whose chart image the bracket
+    /// steps along.
+    fn at(self, p: Point3<f64>) -> (f64, Vec3<f64>) {
         (
             crate::implicit_residual(self.surface, p).abs() + self.form.lift().abs().hi(),
             crate::implicit_gradient(self.surface, p),
-            f64::EPSILON * geom_core::interval::norm_sup(&[q.x, q.y, q.z]),
         )
     }
 }
@@ -594,12 +590,19 @@ const BRACKET_DOUBLINGS: u32 = 64;
 /// `f64` parameter has no more bits to halve.
 const BRACKET_HALVINGS: u32 = 64;
 
+/// The least first step of [`bracket`]'s doubling, as a power of two of
+/// the window's narrower side: where `φ` reads zero (the wall's point on
+/// the partner) its own step is none, and from this one the doublings
+/// reach the window's width well inside [`BRACKET_DOUBLINGS`].
+const BRACKET_SEED: i32 = -32;
+
 /// **The wall's point at `at`, bracketed on the section inside `window`**:
 /// `q`, an enclosure's centre of `S(at)`, and a metre bound on its
 /// distance from a point of the section on the wall, or `None`.
 ///
 /// The segment through `at` along the plane height's chart gradient
-/// is doubled from the height's own step until the stored plane's
+/// is doubled from the height's own step (at least [`BRACKET_SEED`] of
+/// the window) until the stored plane's
 /// height ([`Bracketed::sign`]) is certified negative at one end and positive
 /// at the other (the wall's certified box at a point), then halved
 /// about the sign change for as long as the height's sign at the middle
@@ -620,12 +623,13 @@ fn bracket(
     window: UvRect,
 ) -> Option<(Point3<f64>, f64)> {
     let jet = net.ders(at.0, at.1);
-    let (phi, m, least) = partner.at(jet.point);
+    let (phi, m) = partner.at(jet.point);
     let (gu, gv) = (m.dot(jet.du), m.dot(jet.dv));
     let (d, g) = Vec2::new(gu, gv).checked_direction().ok()?;
     let (du, dv) = (d.x, d.y);
     let point = |t: f64| (at.0 + du * t, at.1 + dv * t);
-    let base = phi.max(least) / g;
+    let narrower = (window.u.1 - window.u.0).min(window.v.1 - window.v.0);
+    let base = (phi / g).max(narrower * 2f64.powi(BRACKET_SEED));
     let (u_domain, v_domain) = (net.knot_values_u().domain(), net.knot_values_v().domain());
     let inside = |(u, v): (f64, f64)| {
         window.holds((u, v))

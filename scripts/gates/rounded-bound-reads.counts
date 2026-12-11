@@ -10,7 +10,6 @@ crates/geom-brep/src/curve_face/circle_roots.rs door 2 widest_bound is FirstHarm
 crates/geom-brep/src/curve_face/pose.rs door 2 FirstHarmonic::noise: decided against the band as the noise meter, then a1 + noise as a constant's spread (harmonic_constant_as); returned by conic_quadric_noise to topo boolean/slit.rs, residual.abs() − noise
 crates/geom-brep/src/curve_pair/on_surface.rs other 1
 crates/geom-brep/src/half_angle.rs other 1
-crates/geom-brep/src/implicit.rs door 1 summed_bound is phase_error, the phase's noise: phase_noise / |(cos, sin)| in the root slack
 crates/geom-brep/src/pcurve_cache.rs door 1 summed_bound is the anchored read's slack: slack + rounding_charge(2·reach), over the chart's lever
 crates/geom-brep/src/pcurve_cache/spline_incidence.rs door 1 net_drift is the cut: gap − read − cut, clamped at zero
 crates/geom-brep/src/props/curved.rs other 1
