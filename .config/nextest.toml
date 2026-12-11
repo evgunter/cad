@@ -31,8 +31,9 @@ failure-output = "immediate-final"
 # The revolved notch in five poses at the door, three pairs and the whole, and with its rim inside the band (this box, opt 1, ε 1e-9, each alone):
 #    1.3 s  topo revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose
 #    2.1 s  topo revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose
-#   25.3 s  topo revolved_notch_bodies::at_f64::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose
-#   38.1 s  topo revolved_notch_bodies::at_interval::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose
+# The band rows since the per-cell depth floor (PR 8930, hosted runner, default ε, the whole topo set):
+#  413.8 s  topo revolved_notch_bodies::at_f64::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose
+#  462.1 s  topo revolved_notch_bodies::at_interval::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose
 # The second-order arm's witnesses, each body asked at the door in the
 # program's four poses (this box, opt 1):
 #   14.2 s  sweep::all wedge_end_doors::a_box_over_the_cusp_line_answers_every_op
@@ -771,10 +772,10 @@ failure-output = "immediate-final"
 #    0.27 s  editor-core::all value_chart_sweeps::a_wedge_resting_at_a_few_stations_stays_on_a_tilting_floor
 # A cone cavity's cap and wall across their hyperbola: two cavities
 # shelled in five poses, their cap and cone asked alone, and each whole
-# hollow walked to the depth budget (this box, dev profile, opt-level 1):
-#    9.3 s   sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola
-#    6.4 s   sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola
-#   11.7 s   sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_pair_budget_by_an_outer_plane_and_the_cavitys_cone
+# hollow walked to the pair budget (hosted runner, default ε, PR 8930):
+#   11.7 s   sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola
+#    6.6 s   sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola
+#   39.8 s   sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_pair_budget_by_an_outer_plane_and_the_cavitys_cone
 # The nearly domed vessel and its hollow at three shallow angles, in five
 # poses (this box, dev profile, opt-level 1):
 #    2.2 s   sweep::all a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_f64
