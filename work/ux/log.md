@@ -48,3 +48,6 @@
   Load 38/30 stands: the four design rows are the ones over budget,
   and splitting them off would leave Ev's layout report off the track
   that has its evidence; re-cut if the forks come back large.
+- 2026-12-10 — Ev, in chat: rows the exploratory drives find are filed
+  at P1 when they are of similar severity to the P1 slate already here
+  (not P2 by default); only findings clearly milder than those go lower.
