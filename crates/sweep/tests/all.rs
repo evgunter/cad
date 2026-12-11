@@ -404,6 +404,10 @@ mod offset_doors_end_with_the_join;
 mod offset_restates_a_neighbour_chart_rim;
 #[path = "one_door_for_coincident_sections.rs"]
 mod one_door_for_coincident_sections;
+#[path = "one_record_on_main_probes.rs"]
+mod one_record_on_main_probes;
+#[path = "one_record_on_main_torus_probe.rs"]
+mod one_record_on_main_torus_probe;
 #[path = "one_region_rows.rs"]
 mod one_region_rows;
 #[path = "one_segment_loop.rs"]

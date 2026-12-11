@@ -147,6 +147,8 @@ mod fragments;
 mod glue;
 #[cfg(test)]
 mod glued_pair_rows;
+#[cfg(test)]
+mod probe_main;
 mod holdings;
 #[cfg(test)]
 mod holdings_rows;

@@ -372,6 +372,31 @@ pub mod test_support {
 
     use crate::body::Body;
 
+    /// Scratch (probe branch only): the class reading of two faces of
+    /// two bodies, the candidate's listed first (`one_record::mint_across`).
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn class_reading_scratch<T: geom_brep::ScalarLanes>(
+        candidate: (&Body<T>, crate::FaceKey),
+        moving: (&Body<T>, crate::FaceKey),
+        band: geom_core::Band,
+    ) -> String {
+        let wearer = |(body, f): (&Body<T>, crate::FaceKey)| {
+            let face = body.get_face(f).expect("the face");
+            crate::one_record::Wearer {
+                record: face.surface,
+                face: f,
+                facing: face.sense,
+                moves: crate::one_record::moved_closure(body, &[f]),
+            }
+        };
+        let class = [(0, wearer(candidate)), (1, wearer(moving))];
+        match crate::one_record::mint_across(&[candidate.0, moving.0], &class, band) {
+            Ok(Some(across)) => format!("HELD kept member {}", across.kept_member()),
+            Ok(None) => "ONE RECORD".into(),
+            Err(e) => format!("UNHELD {e:?}"),
+        }
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub use crate::validate::unconfirmed;
 
