@@ -162,7 +162,7 @@ const INDIRECT: &[(&str, &str)] = &[
         "sym.rs: register_equal: return SymRegistration::Witnessed;",
         NOT_A_NAME,
     ),
-    ("sym.rs: sign_within: band", NOT_A_NAME),
+    ("sym/scalar.rs: sign_within: band", NOT_A_NAME),
 ];
 
 /// **The census meets the harness every roster shares**, and reads

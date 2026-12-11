@@ -2,7 +2,8 @@
 id: main-red-geom-core-and-geom-brep-recourse-rosters-at-7e37b47ce7
 kind: issue
 title: main is red (slow set): geom-core's roster lists sign_within at sym.rs, and geom-brep's misses WALL_FRAME
-status: open
+status: closed
+closed: 2026-12-11
 opened: 2026-12-11
 ---
 
@@ -28,3 +29,11 @@ touches neither file. Red on main `7e37b47ce7` (debug build, default ε):
 
 Each is one roster line: re-spell the `sym.rs` entry as `sym/scalar.rs`,
 and declare `WALL_FRAME` a carrier.
+
+## Fixed (2026-12-11, PR 9012)
+
+Both lines, in the PR that found them, since it edits both rosters and
+its gate runs them: the `INDIRECT` entry re-spelled
+`sym/scalar.rs: sign_within: band`, and `WALL_FRAME` declared a carrier.
+Both rows pass at that head.
+

@@ -52,6 +52,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SQUARE_EDGE_OVER"),
     NameCarrier::Const("SPHERE_NEAR"),
     NameCarrier::Const("SPHERE_FAR"),
+    NameCarrier::Const("WALL_FRAME"),
     NameCarrier::Const("PC_PARALLEL_GAP"),
     NameCarrier::Const("EXTERNAL"),
     NameCarrier::Const("INTERNAL"),
