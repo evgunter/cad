@@ -262,6 +262,9 @@ impl Poly {
             refused(Refusal::Budget);
             return None;
         }
+        if pairs > SORTED_PRODUCT_PAIRS {
+            return self.mul_sorted(other, pairs);
+        }
         let mut out = Self {
             terms: Vec::with_capacity(pairs),
         };
@@ -272,6 +275,33 @@ impl Poly {
         }
         out.terms.shrink_to_fit();
         Some(out)
+    }
+
+    /// **A large product, sorted once**: every term product in
+    /// `(a-term, b-term)` order, a STABLE sort by monomial, and each
+    /// monomial's products summed in that order — the sums the inserting
+    /// loop takes, in its order, so the ring refuses where it would; but
+    /// one sort where the loop shifts the vector once per new term,
+    /// which is quadratic in the product (the door's profile on `die`,
+    /// `work/sym/the-mitres-feet-distance-freezes-at-sym.md`).
+    fn mul_sorted(&self, other: &Self, pairs: usize) -> Option<Self> {
+        let mut products: Vec<(Mono, Rat)> = Vec::with_capacity(pairs);
+        for (ma, ca) in &self.terms {
+            for (mb, cb) in &other.terms {
+                products.push((mono_mul(ma, mb)?, ca.mul(cb)?));
+            }
+        }
+        products.sort_by(|x, y| x.0.cmp(&y.0));
+        let mut terms: Vec<(Mono, Rat)> = Vec::with_capacity(products.len());
+        for (m, c) in products {
+            match terms.last_mut() {
+                Some((lm, lc)) if *lm == m => *lc = lc.add(&c)?,
+                _ => terms.push((m, c)),
+            }
+        }
+        terms.retain(|(_, c)| !c.is_zero());
+        terms.shrink_to_fit();
+        Some(Self { terms })
     }
 
     /// The form's canonical digest — the key an opaque atom is minted
@@ -409,6 +439,10 @@ impl Poly {
         Self::from_sorted_terms(q)
     }
 }
+
+/// The term pairs past which [`Poly::mul`] sorts its products once
+/// rather than inserting each.
+const SORTED_PRODUCT_PAIRS: usize = 1024;
 
 /// The step cap of [`Poly::div_exact_any`]: a quotient past it is not
 /// one a held form could carry.

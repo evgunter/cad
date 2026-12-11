@@ -2,10 +2,11 @@
 id: an-unproven-plane-pairs-recourse-follows-operand-order-under-the-term-budget
 kind: issue
 title: An unproven plane pair that is not one construction reads Budget where main read OneConstruction, because the placement term of the sign-free offset is cubic in the normals; and the reason follows the order of a union's members through the margin the union recorded
-status: open
+status: review
 opened: 2026-11-24
 priority: P2
 cost: M
+branch: sym/lowterms
 ---
 
 
@@ -127,3 +128,14 @@ union's recorded margin is shown to be where it parts and held by its
 own row.
 
 Signed: (BOXFINISH one-plane lane)
+
+## 2026-12-10 — no row names the budget in either order (`sym/lowterms`)
+
+With the normal form in lowest terms and the door at 512 terms
+(`work/sym/the-mitres-feet-distance-freezes-at-sym.md`), every plane pair
+of `blocks_on_one_floor` reads `unproven/Numeric/OneConstruction`, in both
+orders of the union's members, and `shaft_and_bearing`'s vertex fusions
+likewise: `coincidence_door::two_blocks_resting_on_one_floor_are_one_plane_at_their_bases`
+and `two_copies_on_one_axis_glue_their_walls_on_one_axis` are re-pinned so.
+The recourse no longer misstates the cause, and it no longer follows the
+order. Close when `sym/lowterms` merges.
