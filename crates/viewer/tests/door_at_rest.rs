@@ -98,7 +98,7 @@ fn a_landings_door_reads_pending_until_its_own_answer_settles() {
         pending_line(report).is_some_and(|l| l.contains("unproven-coincidence")),
         "the Checks window says what is pending"
     );
-    let badge = checks_badge(Some(report)).expect("a pending report badges");
+    let badge = checks_badge(Some(report));
     assert_eq!(
         (badge.label().as_str(), badge.tone()),
         ("checks: pending", Tone::Advisory),

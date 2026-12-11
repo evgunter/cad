@@ -302,11 +302,13 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
             pair: Box::new(pair.clone()),
         }),
     });
-    // The body is offered to the product where the finding's node draws
-    // one ([`crate::world::body_read`], the door's own test).
+    // The body is offered to the product where the finding's node makes
+    // one ([`crate::world::body_read`], the door's own test) and the run
+    // gave it a value: a failed node has no body to add.
     let product = match &finding.evidence {
         CheckEvidence::Unused { .. } => crate::frame::finding_node(finding, doc)
             .filter(|&node| crate::world::body_read(doc, node, None).is_some())
+            .filter(|&node| !current.run_standing().lacks(node))
             .map(|node| {
                 Offer::commit(
                     ADD_TO_THE_PRODUCT,
@@ -332,7 +334,8 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
 
 /// **A product fault's offers** (D10 `[operations]`): for a slot that
 /// reads nothing or a body that is gone, **Add to the product** on each
-/// body the picture draws outside the product; for a slot reading a
+/// body the picture draws outside the product that the run gave a
+/// value (a failed node has no body to add); for a slot reading a
 /// copy outside the world, the same door on each such copy it can move
 /// back ([`crate::world::movable_into_world`]).
 fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
@@ -348,6 +351,7 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
                 .into_iter()
                 .filter(|&node| !picture.product.iter().any(|piece| piece.node == node))
                 .filter(|&node| crate::world::body_read(doc, node, None).is_some())
+                .filter(|&node| !current.run_standing().lacks(node))
                 .map(|node| {
                     add(
                         format!(

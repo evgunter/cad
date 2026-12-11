@@ -343,6 +343,37 @@ fn draw_badge(
     }
 }
 
+/// **The height of one toolbar row**: the tallest one-line control it
+/// holds — a button, or the single-line field New… opens, whose text
+/// stands inside a margin — so no control is cut by the row.
+fn toolbar_line_height(ui: &egui::Ui) -> f32 {
+    let text = ui.text_style_height(&egui::TextStyle::Body);
+    let field = text + 2.0 * ui.spacing().button_padding.y.max(2.0) + 2.0;
+    ui.spacing().interact_size.y.max(field)
+}
+
+/// **One toolbar row, `height` tall whatever it holds**: a horizontal
+/// scroll area across the panel, its content laid out left to right at
+/// unbounded width, so what does not fit the window scrolls sideways
+/// rather than wrapping onto a second line.
+fn one_line<R>(
+    ui: &mut egui::Ui,
+    id: &str,
+    height: f32,
+    content: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    egui::ScrollArea::horizontal()
+        .id_salt(id)
+        .auto_shrink([false, false])
+        .max_height(height)
+        .show(ui, |ui| {
+            ui.set_max_width(f32::INFINITY);
+            ui.set_min_height(height);
+            ui.horizontal_centered(content).inner
+        })
+        .inner
+}
+
 /// Put the toolkit's chrome on `polarity`'s ground.
 ///
 /// **The one place a [`Polarity`] meets `egui`**, and the reason
@@ -665,8 +696,6 @@ pub struct ViewerApp {
 /// Why the application could not start (closed enum, D4 ¶3).
 #[derive(Debug)]
 pub enum StartupError {
-    /// The document could not be authored.
-    Document(scene::SceneDocError),
     /// The document did not produce a drawable scene.
     Scene(scene::SceneError),
     /// The OS entropy source refused the starting document's id
@@ -704,9 +733,6 @@ impl StartupError {
         at: Option<pncad::geom_brep::recourse::ReadAt>,
     ) -> core::fmt::Result {
         match self {
-            Self::Document(error) => {
-                write!(f, "the starting document could not be authored: {error}")
-            }
             Self::Scene(error) => {
                 write!(
                     f,
@@ -1011,24 +1037,36 @@ impl ViewerApp {
     /// Every arm of [`StartupError`] except
     /// [`StartupError::NoWgpuRenderState`], which is [`Self::new`]'s.
     fn assemble(egui_ctx: &egui::Context, tol: Tol) -> Result<Self, StartupError> {
-        Self::assemble_with(egui_ctx, tol, prefs_store())
+        Self::assemble_with(egui_ctx, tol, prefs_store(), None)
+    }
+
+    /// [`Self::assemble`] on the plate fixture ([`scene::plate_with_hole`])
+    /// rather than an empty document: the part most rows here act on.
+    #[cfg(test)]
+    fn assemble_on_plate(egui_ctx: &egui::Context, tol: Tol) -> Result<Self, StartupError> {
+        let (plate, _) = scene::plate_with_hole(tol).expect("the plate authors");
+        Self::assemble_with(egui_ctx, tol, prefs_store(), Some(plate))
     }
 
     /// [`Self::assemble`] over the preferences `store` it reads and
-    /// writes.
+    /// writes, starting on `document` where one is given and otherwise
+    /// on an empty untitled document — what **New…** gives.
     fn assemble_with(
         egui_ctx: &egui::Context,
         tol: Tol,
         store: Store,
+        document: Option<pncad::document::Doc<pncad::document::ProfileProgram>>,
     ) -> Result<Self, StartupError> {
         let delta = DisplayTolerance::new(scene::INITIAL_DELTA).map_err(StartupError::Scene)?;
-        // The startup plate is a new document, so it mints its id as
-        // `SessionOp::NewDocument` does; the scene fixture derives one.
-        // The `Identity` arm is UNTESTED, and labelled as such:
-        // `getrandom` has no injection seam.
+        // The startup document is a new one, so it mints its id as
+        // `SessionOp::NewDocument` does. The `Identity` arm is
+        // UNTESTED, and labelled as such: `getrandom` has no injection
+        // seam.
         let id = pncad::workspace::random_document_id().map_err(StartupError::Identity)?;
-        let (document, _root) = scene::plate_with_hole(tol).map_err(StartupError::Document)?;
-        let document = document.under_identity(id);
+        let document = match document {
+            Some(document) => document.under_identity(id),
+            None => pncad::document::Doc::empty(id, tol),
+        };
         let mesh = scene::scene_of(&document, delta, tol).map_err(StartupError::Scene)?;
         // A provisional camera, because no pane has been laid out yet
         // and there is no aspect to fit against. It is provisional for
@@ -2078,13 +2116,14 @@ impl ViewerApp {
                     }
                     Some((report, (landed, _))) => {
                         if report.findings.is_empty() && report.pending.is_empty() {
-                            ui.label("checks: no findings");
+                            ui.label("no findings");
                         }
                         // The offers are read off the run only while it
                         // is the committed document's.
                         let current = self.session.current();
                         for row in frame::check_rows(report, landed, current) {
                             ui.horizontal_top(|ui| {
+                                ui.weak(row.severity.word());
                                 if ui
                                     .button(row.button)
                                     .on_hover_text("select what this finding is about")
@@ -2192,44 +2231,41 @@ impl ViewerApp {
         self.controls_shown = open;
     }
 
-    /// The toolbar row: the document's controls, and the two gesture
-    /// cancel doors while their gestures are in flight.
+    /// The toolbar: one row of the document's controls and the badges
+    /// that read its state, and under it the status strip.
     ///
-    /// **Wrapped, not one line.** A non-wrapping row is laid out on
-    /// one line and clipped, so a window narrower than the row's
-    /// natural width does not shrink the right-hand end — it puts it
-    /// out of reach, with nothing saying so. A cancel door in flight
-    /// sits in this row, and it is the ONE exit from a state in which
-    /// every other operation refuses [`Refusal::GestureInFlight`],
-    /// which is why it is in the panel that is always drawn. Wrapping
-    /// costs a second line only at widths where the alternative was a
-    /// control nobody could click.
+    /// **Its height never changes**, and that is what holds the
+    /// viewport still under the pointer: everything below the toolbar
+    /// is laid out from where it ends, so a toolbar that grew a line
+    /// when a tool said something, a badge appeared or a window
+    /// narrowed would move the picture between two clicks aimed at it.
+    /// So both rows are one line, each a horizontal scroll area of a
+    /// fixed height ([`toolbar_line_height`]), and the status strip is
+    /// drawn whether or not there is a status to show.
     ///
-    /// **The status line is a row of its own, under the controls, and
-    /// that row scrolls.** It is a [`crate::widgets::message`], whose
-    /// floor assumes a region that scrolls, and the panel does not; so
-    /// the row is a horizontal scroll area the width of the panel, and
-    /// a window narrower than the floor scrolls the line rather than
-    /// drawing it past the panel. The row also fixes where the line
-    /// begins: at the panel's left edge, at every width, rather than
-    /// wherever the wrapping row's cursor fell.
-    ///
-    /// **The document's name is truncated at the panel's edge**, with
-    /// the whole name on hover: the user chose it, so nothing here
-    /// bounds its width, and it is a name rather than a sentence.
+    /// **One line, scrolled sideways rather than clipped or wrapped.**
+    /// A window narrower than the row's natural width scrolls the rest
+    /// into reach rather than putting it out of reach: a cancel door in
+    /// flight sits in this row, and it is the ONE exit from a state in
+    /// which every other operation refuses [`Refusal::GestureInFlight`],
+    /// which is why it is in the panel that is always drawn. Each row
+    /// lays its content out at unbounded width, so a sentence in it — a
+    /// badge, the canceled line, the status — runs on along the line
+    /// rather than wrapping under itself.
     ///
     /// [`Refusal::GestureInFlight`]: crate::session::Refusal::GestureInFlight
     fn toolbar_ui(&mut self, ui: &mut egui::Ui, ops: &mut Vec<SessionOp>, chosen: &mut Theme) {
-        // Read before the controls: a control laid out past the
-        // panel widens this `Ui`, and the status row (its separator
-        // included) must not follow.
-        let panel_width = ui.available_width();
-        ui.horizontal_wrapped(|ui| {
+        let line = toolbar_line_height(ui);
+        let visible = ui.available_width();
+        one_line(ui, "viewer_toolbar_row", line, |ui| {
             // What is OPEN, not what the program is called: the
             // window title already carries the application's name,
             // and a toolbar that repeats it tells a user nothing
-            // they cannot see in their own title bar.
-            ui.add(egui::Label::new(document_name(self.session.path())).truncate());
+            // they cannot see in their own title bar. The user chose
+            // it, so it is cut at the panel's width, whole on hover.
+            ui.allocate_ui(egui::vec2(visible, line), |ui| {
+                ui.add(egui::Label::new(document_name(self.session.path())).truncate());
+            });
             ui.separator();
             // The New… control: one name field. The field is a draft; the
             // op is emitted only by its commit, gated on
@@ -2500,9 +2536,7 @@ impl ViewerApp {
             // this call site's — which is why the draw hands the
             // response back rather than naming a window.
             let checks = frame::checks_badge(self.session.checks());
-            if let Some(badge) = checks
-                && draw_badge(ui, &self.theme, &badge, self.session.doc(), ops).clicked()
-            {
+            if draw_badge(ui, &self.theme, &checks, self.session.doc(), ops).clicked() {
                 self.checks_shown = !self.checks_shown;
             }
             // The nodes the landed run failed, each a link that selects
@@ -2523,20 +2557,24 @@ impl ViewerApp {
                 && let Some(badge) = frame::product_badge(self.session.product_fault(), landed)
             {
                 draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
-            }
-            // The product's recourse, as the action it names: the one
-            // door, on each body drawn outside the product, read off the
-            // run only while it is the committed document's.
-            if let Some(ran) = self
-                .session
-                .current()
-                .and_then(|current| current.gather_refusal())
-            {
-                let offers = crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn;
-                if let Some(crate::widgets::Taken::Op(op)) =
-                    crate::widgets::offer_controls(ui, &offers, &self.theme)
+                // Its recourse beside it, read off the run only while it
+                // is the committed document's. A product that reads
+                // nothing yet is no fault and has no badge, so the
+                // bodies a new document has made are offered to the
+                // product in the Checks window and their own Properties,
+                // never as a row of buttons here.
+                if let Some(ran) = self
+                    .session
+                    .current()
+                    .and_then(|current| current.gather_refusal())
                 {
-                    self.offered.push(op);
+                    let offers =
+                        crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn;
+                    if let Some(crate::widgets::Taken::Op(op)) =
+                        crate::widgets::offer_controls(ui, &offers, &self.theme)
+                    {
+                        self.offered.push(op);
+                    }
                 }
             }
             // The display budget's: shown while the δ on screen is
@@ -2591,26 +2629,13 @@ impl ViewerApp {
             // name `crate::theme` gives it — the registry IS the
             // menu, so a theme cannot be shipped and left
             // unreachable.
-            //
-            // A combo lays itself out at the cursor whether the row has
-            // room or not (`egui`'s `button_frame` takes the rect before
-            // the wrap), so the wrapping row is asked first, against the
-            // width the picker took when it was last drawn: a picker that
-            // would run past the edge starts the next line.
-            let picker_id = ui.id().with("viewer_theme_width");
-            let last_width: Option<f32> = ui.ctx().data(|data| data.get_temp(picker_id));
-            if last_width.is_some_and(|width| ui.available_size_before_wrap().x < width) {
-                ui.end_row();
-            }
-            let picker = egui::ComboBox::from_id_salt("viewer_theme")
+            egui::ComboBox::from_id_salt("viewer_theme")
                 .selected_text(chosen.name)
                 .show_ui(ui, |ui| {
                     for theme in Theme::ALL {
                         ui.selectable_value(&mut *chosen, *theme, theme.name);
                     }
                 });
-            let width = picker.response.rect.width() + ui.spacing().item_spacing.x;
-            ui.ctx().data_mut(|data| data.insert_temp(picker_id, width));
             // **Beside the picker, not in the badge row above**:
             // it is the only badge that is about a control rather
             // than about the document or the picture, and a
@@ -2624,19 +2649,16 @@ impl ViewerApp {
                 draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
             }
         });
-        if let Some(status) = &self.status {
-            ui.scope(|ui| {
-                ui.set_max_width(panel_width);
-                ui.separator();
-                egui::ScrollArea::horizontal()
-                    .id_salt("viewer_status_line")
-                    .show(ui, |ui| {
-                        let said =
-                            crate::widgets::sentence(ui, status.said(), self.session.doc(), None);
-                        ops.extend(said.map(SessionOp::Follow));
-                    });
-            });
-        }
+        // The status strip, drawn empty while there is nothing to say:
+        // a strip that came and went with the status would move the
+        // viewport under the click that put it there.
+        ui.separator();
+        one_line(ui, "viewer_status_line", line, |ui| {
+            if let Some(status) = &self.status {
+                let said = crate::widgets::sentence(ui, status.said(), self.session.doc(), None);
+                ops.extend(said.map(SessionOp::Follow));
+            }
+        });
     }
 }
 
@@ -3568,10 +3590,11 @@ mod tests {
     /// What one headless frame of the toolbar occupied, and what it
     /// was given to occupy.
     struct Row {
-        /// The width the row's content laid itself out across.
+        /// How far right of the panel's left edge the row's content
+        /// was laid out: the right end of the last text run painted.
         occupied: f32,
-        /// The width the panel offered it.
-        available: f32,
+        /// The height of the whole toolbar panel, both its rows.
+        height: f32,
         /// The panel's own rectangle — the region a status line has to
         /// stay inside, and whose left edge is where egui would put a
         /// wrapped label's second line.
@@ -3590,8 +3613,6 @@ mod tests {
         /// vertical, and the panel's own border starts at the
         /// window's edge). `-inf` for none.
         rule_right: f32,
-        /// [`crate::widgets::message_floor`] in the panel.
-        floor: f32,
     }
 
     /// A status line longer than a narrow window's toolbar row, in the
@@ -3653,18 +3674,17 @@ mod tests {
         mut input: impl FnMut(&Row) -> Vec<egui::Event>,
     ) -> Row {
         let ctx = egui::Context::default();
-        let mut app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+        let mut app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
             .expect("startup that needs no graphics device");
         prepare(&mut app);
         let mut row = Row {
             occupied: f32::NAN,
-            available: f32::NAN,
+            height: f32::NAN,
             panel: egui::Rect::NOTHING,
             status: Vec::new(),
             painted: Vec::new(),
             status_clip: egui::Rect::NOTHING,
             rule_right: f32::NEG_INFINITY,
-            floor: f32::NAN,
         };
         let mut frame = 0;
         loop {
@@ -3684,22 +3704,18 @@ mod tests {
             let app = &mut app;
             let row = &mut row;
             let mut output = ctx.run_ui(input, |ui| {
-                egui::Panel::top("viewer_toolbar").show(ui, |ui| {
+                let panel = egui::Panel::top("viewer_toolbar").show(ui, |ui| {
                     let mut ops: Vec<SessionOp> = Vec::new();
                     let mut chosen = Theme::ALL[0];
-                    row.available = ui.available_width();
                     row.panel = ui.max_rect();
-                    row.floor = crate::widgets::message_floor(ui);
-                    // The row's OWN rect, through a scope: a panel's
-                    // `Ui` is expanded to the panel's width whatever
-                    // it holds, so its `min_rect` answers the window
-                    // rather than the toolbar.
-                    let laid_out = ui.scope(|ui| {
-                        app.toolbar_ui(ui, &mut ops, &mut chosen);
-                    });
-                    row.occupied = laid_out.response.rect.width();
+                    app.toolbar_ui(ui, &mut ops, &mut chosen);
                 });
+                row.height = panel.response.rect.height();
             });
+            row.occupied = painted_text(&output.shapes)
+                .iter()
+                .map(|(_, rect)| rect.right() - row.panel.left())
+                .fold(f32::NEG_INFINITY, f32::max);
             let painted = crate::pane::headless::landed_in(&output.shapes);
             row.painted = painted.iter().map(|landed| landed.text.clone()).collect();
             let landed =
@@ -3886,13 +3902,10 @@ mod tests {
         }
     }
 
-    /// **The canceled line wraps whole**: at the row's own left edge,
-    /// and never split between the end of one line of the toolbar and
-    /// the start of the next.
+    /// **The canceled line is never split** between the end of one
+    /// line of the toolbar and the start of the next: every line it has
+    /// begins in the same place.
     ///
-    /// It sits in the toolbar's wrapping row, where
-    /// `egui::Label::layout_in_ui` starts a label beside the widget
-    /// before it and puts its second line at the panel's left edge.
     /// Where the line falls on the row moves with the window, so the
     /// row sweeps the width across the range a phone and a half-tiled
     /// desktop window give, rather than guessing one width where the
@@ -3921,10 +3934,10 @@ mod tests {
     }
 
     /// **The row does not fit a narrow window.** This is the
-    /// measurement the wrapping answers, and the reason the row below
-    /// is a hold rather than a tautology: if the toolbar ever loses
-    /// enough controls to fit, this reads red, and the honest repair
-    /// is to retire both rows rather than to widen the number.
+    /// measurement the sideways scroll answers, and the reason the row
+    /// below is a hold rather than a tautology: if the toolbar ever
+    /// loses enough controls to fit, this reads red, and the honest
+    /// repair is to retire both rows rather than to widen the number.
     #[test]
     fn the_toolbar_asks_for_more_width_than_a_narrow_window_gives() {
         let natural = toolbar_row(UNBOUNDED).occupied;
@@ -3934,20 +3947,85 @@ mod tests {
         );
     }
 
-    /// **And it wraps rather than running off the edge.** A row laid
-    /// out past the window's right edge is clipped, and a clipped
-    /// control is not small — it is unreachable, which for the two
-    /// cancel doors means no exit from a gesture at all.
+    /// **And what does not fit scrolls into reach.** A control laid out
+    /// past the window's right edge and left there is not small — it is
+    /// unreachable, which for the two cancel doors means no exit from a
+    /// gesture at all. The row's last control is the palette picker:
+    /// at rest it lies past the edge of a narrow window, and a sideways
+    /// wheel over the row brings it inside.
     #[test]
-    fn the_toolbar_wraps_rather_than_running_past_a_narrow_window() {
-        let row = toolbar_row(NARROW);
+    fn a_narrow_toolbar_scrolls_its_last_control_into_reach() {
+        let picker = Theme::ALL[0].name;
+        let at_rest = toolbar_drawn(NARROW, |_| {}, Some(picker));
+        let laid = |row: &Row| {
+            row.status
+                .iter()
+                .map(|line| line.right())
+                .fold(f32::NEG_INFINITY, f32::max)
+        };
         assert!(
-            row.occupied <= row.available,
-            "the toolbar occupied {} points of the {} it was given, so {} points of it lie past the right edge",
-            row.occupied,
-            row.available,
-            row.occupied - row.available
+            laid(&at_rest) > at_rest.panel.right() + SLACK,
+            "the premise: at a {NARROW}-point window the picker lies past the edge ({} against \
+             panel {:?})",
+            laid(&at_rest),
+            at_rest.panel
         );
+        let mut step = 0;
+        let scrolled = toolbar_driven(
+            NARROW,
+            |_| {},
+            Some(picker),
+            |row| {
+                // Over the toolbar's first row, left of anything that
+                // takes the wheel itself.
+                let over = egui::pos2(row.panel.left() + 4.0, row.panel.top() + 6.0);
+                step += 1;
+                match step {
+                    1 => vec![
+                        egui::Event::PointerMoved(over),
+                        egui::Event::MouseWheel {
+                            unit: egui::MouseWheelUnit::Point,
+                            delta: egui::vec2(-4000.0, 0.0),
+                            phase: egui::TouchPhase::Move,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
+                    2..=40 => vec![egui::Event::PointerMoved(over)],
+                    _ => Vec::new(),
+                }
+            },
+        );
+        assert!(
+            laid(&scrolled) <= scrolled.panel.right() + SLACK,
+            "scrolled to its end, the picker is inside the panel ({} against {:?})",
+            laid(&scrolled),
+            scrolled.panel
+        );
+    }
+
+    /// **The toolbar's height is one number**: the same at every window
+    /// width, with a status on its strip or none, and with the canceled
+    /// line and its recourse in the row. Everything under the toolbar —
+    /// the viewport first — is laid out from where it ends, so a
+    /// toolbar that grew a line would move the picture between two
+    /// clicks aimed at it.
+    #[test]
+    fn the_toolbar_is_the_same_height_whatever_it_holds() {
+        let height = toolbar_row(UNBOUNDED).height;
+        assert!(height.is_finite() && height > 0.0, "the panel was drawn: {height}");
+        for width in [150.0, NARROW, 640.0, 1400.0, UNBOUNDED] {
+            for (what, row) in [
+                ("at rest", toolbar_row(width)),
+                ("with a status", toolbar_with(width, Some(STATUS))),
+                ("with the canceled line", canceled_line(width)),
+            ] {
+                assert!(
+                    (row.height - height).abs() <= SLACK,
+                    "{what} at a {width}-point window the toolbar is {} points tall, against {height}",
+                    row.height
+                );
+            }
+        }
     }
 
     /// Every text run a headless frame painted, with the rect it
@@ -3996,7 +4074,7 @@ mod tests {
             // row about `tooltip_delay`. Nothing else about the hover
             // changes.
             ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
-            let app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+            let app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
                 .expect("startup that needs no graphics device");
             Self {
                 ctx,
@@ -4274,52 +4352,27 @@ mod tests {
         }
     }
 
-    /// **And the STATUS LINE wraps under itself**, in the real
-    /// toolbar, which is Ev's second symptom measured where he saw it:
-    /// egui starts a label in a wrapping row beside the widget before
-    /// it and puts every line after the first at the panel's left
-    /// edge. So the reading that answers the symptom is not "it fits"
-    /// — it is that the lines begin under EACH OTHER.
+    /// **The STATUS LINE is one line**, in the real toolbar, at a narrow
+    /// window and an unbounded one alike: a line that wrapped would make
+    /// the strip as tall as the sentence, and the viewport under it
+    /// would move with every status that came and went.
     #[test]
-    fn the_toolbars_status_line_wraps_under_itself_rather_than_at_the_windows_edge() {
-        let row = toolbar_with(NARROW, Some(STATUS));
-        assert!(
-            row.status.len() > 1,
-            "the fixture has to be longer than what is left of a {NARROW}-point \
-             toolbar row, or this row is not about wrapping: {:?}",
-            row.status
-        );
-        let first = row.status[0].left();
-        let drift = row
-            .status
-            .iter()
-            .map(|line| (line.left() - first).abs())
-            .fold(f32::NEG_INFINITY, f32::max);
-        assert!(
-            drift <= SLACK,
-            "every line of the status begins under the first ({drift} points \
-             of drift across {:?})",
-            row.status
-        );
-        // **And the width it wrapped at is the WINDOW's**, which is
-        // the reading that says the rows above can fail: a wrap at a
-        // constant, or at anything but the row it is in, would read
-        // the same line count at both widths.
-        let wide = toolbar_with(UNBOUNDED, Some(STATUS));
-        assert_eq!(
-            wide.status.len(),
-            1,
-            "a window nothing constrains lays the same status out on one line \
-             ({:?})",
-            wide.status
-        );
+    fn the_toolbars_status_line_is_one_line_at_every_width() {
+        for width in [NARROW, UNBOUNDED] {
+            let row = toolbar_with(width, Some(STATUS));
+            assert_eq!(
+                row.status.len(),
+                1,
+                "at a {width}-point window the status is laid out on one line: {:?}",
+                row.status
+            );
+        }
     }
 
     /// **What of the status line is on screen lies inside the panel, at
-    /// every width**, the ones below the message floor included; where
-    /// the panel is as wide as the floor, the whole line does, so the
-    /// row scrolls only below the floor. The separator above the line
-    /// spans the panel and no further.
+    /// every width**, the ones below the message floor included; the
+    /// rest scrolls into reach. The separator above the line spans the
+    /// panel and no further.
     ///
     /// The sweep runs from below the floor to past a half-tiled
     /// desktop, in steps fine enough to put the controls' last line at
@@ -4348,19 +4401,6 @@ mod tests {
                     row.status_clip,
                     row.panel
                 );
-                // Unclipped: a line laid out past the panel and hidden
-                // by the scroll area's clip passes the reading above.
-                if row.panel.width() >= row.floor {
-                    assert!(
-                        line.right() <= row.panel.right() + SLACK,
-                        "at a {width}-point window, as wide as the floor ({}), the status \
-                         line is laid out {} points past the panel, so it scrolls where it \
-                         could wrap ({line:?}, panel {:?})",
-                        row.floor,
-                        line.right() - row.panel.right(),
-                        row.panel
-                    );
-                }
             }
             assert!(
                 row.rule_right.is_finite() && row.rule_right <= row.panel.right() + SLACK,
@@ -4372,9 +4412,9 @@ mod tests {
         }
     }
 
-    /// **Below the floor the status line scrolls**: it is laid out at
-    /// the floor, wider than the panel, and scrolling it to its end
-    /// brings that end on screen.
+    /// **A status line wider than the window scrolls**: it is laid
+    /// out on one line, wider than the panel, and scrolling it to its
+    /// end brings that end on screen.
     #[test]
     fn below_the_floor_the_toolbars_status_line_scrolls_to_the_rest() {
         let width = 150.0;
@@ -4472,7 +4512,7 @@ mod tests {
         }
         // A second app over the original's document, so the same id.
         let ctx = egui::Context::default();
-        let mut app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+        let mut app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
             .expect("startup that needs no graphics device");
         app.perform_batch(vec![SessionOp::Open(original.clone())]);
         app.perform_batch(vec![SessionOp::Save(copy.clone())]);
@@ -4563,7 +4603,7 @@ mod tests {
             row.painted
         );
         let ctx = egui::Context::default();
-        let mut app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+        let mut app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
             .expect("startup that needs no graphics device");
         let op = mirror(&mut app);
         app.perform_batch(vec![op]);
@@ -4601,7 +4641,7 @@ mod tests {
     fn an_undo_takes_a_standing_offer_down() {
         use pncad::document::{Node, Operand};
         let ctx = egui::Context::default();
-        let mut app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+        let mut app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
             .expect("startup that needs no graphics device");
         let doc = app.session.committed_doc();
         let body = doc
@@ -4675,7 +4715,7 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("a scratch directory");
         let plate = dir.join("plate.pncad");
         let start = || {
-            ViewerApp::assemble(&egui::Context::default(), pncad::tolerance::witness())
+            ViewerApp::assemble_on_plate(&egui::Context::default(), pncad::tolerance::witness())
                 .expect("startup that needs no graphics device")
         };
         let (mut first, mut second) = (start(), start());
@@ -4767,7 +4807,7 @@ mod tests {
     /// so the read a row owes is the one taken straight afterwards.
     fn started() -> (egui::Context, ViewerApp) {
         let ctx = egui::Context::default();
-        let app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+        let app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
             .expect("startup that needs no graphics device");
         (ctx, app)
     }
@@ -4921,7 +4961,7 @@ mod properties_pane_tests {
     #[test]
     fn the_wait_answers_a_frame_with_nothing_outstanding() {
         let ctx = egui::Context::default();
-        let mut app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+        let mut app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
             .expect("startup that needs no graphics device");
         let mut frame = eframe::Frame::_new_kittest();
         let painted: Vec<String> = settle(&mut app, quiescent, |app| {
@@ -4995,7 +5035,7 @@ mod properties_pane_tests {
         picks: impl FnOnce(RecipeNodeId) -> Vec<Selection>,
     ) -> (RecipeNodeId, Vec<String>) {
         let ctx = egui::Context::default();
-        let mut app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+        let mut app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
             .expect("startup that needs no graphics device");
         let mut frame = eframe::Frame::_new_kittest();
         let mut paint = |app: &mut ViewerApp, events: Vec<egui::Event>| {
@@ -5516,7 +5556,7 @@ mod properties_pane_tests {
             // A tooltip this row waited for would be a row about
             // `tooltip_delay`.
             ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
-            let mut app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+            let mut app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
                 .expect("startup that needs no graphics device");
             seams(&mut app);
             app.perform_batch(ops);
@@ -6625,7 +6665,7 @@ mod properties_pane_tests {
         let ctx = egui::Context::default();
         ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
         let mut app =
-            ViewerApp::assemble(&ctx, tol).expect("startup that needs no graphics device");
+            ViewerApp::assemble_on_plate(&ctx, tol).expect("startup that needs no graphics device");
         app.session = session;
         let mut pane = Driven {
             ctx,
@@ -6738,7 +6778,7 @@ mod properties_pane_tests {
         let ctx = egui::Context::default();
         ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
         let mut app =
-            ViewerApp::assemble(&ctx, tol).expect("startup that needs no graphics device");
+            ViewerApp::assemble_on_plate(&ctx, tol).expect("startup that needs no graphics device");
         app.session = session;
         let mut pane = Driven {
             ctx,
@@ -7257,7 +7297,7 @@ mod properties_pane_tests {
             std::fs::create_dir_all(&dir).expect("a scratch directory");
             let path = dir.join("other.pncad");
             let mut other =
-                ViewerApp::assemble(&egui::Context::default(), pncad::tolerance::witness())
+                ViewerApp::assemble_on_plate(&egui::Context::default(), pncad::tolerance::witness())
                     .expect("startup that needs no graphics device");
             other.perform_batch(vec![SessionOp::Save(path.clone())]);
             let (mut driven, profile) = plate_open();
@@ -10394,7 +10434,7 @@ mod properties_pane_tests {
             std::env::temp_dir().join(format!("drafts across documents {}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a scratch directory");
         let path = dir.join("other.pncad");
-        let mut other = ViewerApp::assemble(&egui::Context::default(), pncad::tolerance::witness())
+        let mut other = ViewerApp::assemble_on_plate(&egui::Context::default(), pncad::tolerance::witness())
             .expect("startup that needs no graphics device");
         other.perform_batch(vec![SessionOp::Save(path.clone())]);
         let other_id = other.session.committed_doc().id();
@@ -16829,7 +16869,7 @@ mod index_seam_tests {
         let ctx = egui::Context::default();
         let tol = pncad::tolerance::witness();
         let mut app =
-            ViewerApp::assemble(&ctx, tol).expect("startup that needs no graphics device");
+            ViewerApp::assemble_on_plate(&ctx, tol).expect("startup that needs no graphics device");
         let (document, _) = crate::scene::plate_with_hole(tol).expect("the startup document");
         let mut session = DocSession::inline(document, tol);
         session.pump();
