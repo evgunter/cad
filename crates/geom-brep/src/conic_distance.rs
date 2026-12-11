@@ -886,6 +886,15 @@ pub(crate) fn walk<T: Decide>(
         let w2_on = std::env::var("CDW_W2").is_ok();
         let p2 = |theta: T| pose(theta) || i1(theta);
         let l2 = |theta: T| pose_local(theta) || i1(theta);
+        // LD: the undecided arm read in double-double at root ± ε/2 of arc.
+        let dd1 = |theta: T| -> bool {
+            let speed = dref.conic.derivative_at(theta).norm();
+            let h = eps / (T::from_f64(2.0) * speed);
+            let (a, b) = (dref.dd_delta(theta - h), dref.dd_delta(theta + h));
+            let sg = |x: T| decide("probe_dd_side", Margin::sign_of(x), Band::enclosure_sign());
+            matches!((sg(a), sg(b)), (Ok(Sign::Positive), Ok(Sign::Negative)) | (Ok(Sign::Negative), Ok(Sign::Positive)))
+        };
+        let ld = |theta: T| pose_local(theta) || dd1(theta);
         let zero_res = |_: T| Rounded::exact(T::zero());
         let hook: Option<(&dyn Fn(T) -> bool, &dyn Fn(T) -> Rounded<T>)> = match mode.as_str() {
             "pose" => Some((&pose, &plain)),
@@ -893,6 +902,7 @@ pub(crate) fn walk<T: Decide>(
             "I1" => Some((&i1, &zero_res)),
             "P2" => Some((&p2, &plain)),
             "L2" => Some((&l2, &plain)),
+            "LD" => Some((&ld, &plain)),
             _ => None,
         };
         let meter = match (mode.as_str(), hook) {
