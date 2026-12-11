@@ -34,20 +34,23 @@
 //! **Two bounds, not one** ([`SymBudget`]): `max_terms` bounds a held
 //! half's size AFTER reduction (a form past it freezes, which is reach),
 //! and [`SymBudget::max_work`] bounds what one operation may spend on
-//! the way: the term pairs a product or a root substitution would
-//! form (past it either is refused before it is built, typed `Budget`),
-//! and one gcd's coefficient operations and one exact division's steps
-//! (past either the cancellation is not made). A product whose operands
+//! the way: the term pairs a product or a root substitution would form,
+//! and one gcd's coefficient operations and one exact division's steps.
+//! Past it a product or a substitution is refused before it is built —
+//! the product's node freezes, and so does the substitution's except
+//! inside a sum or a product, which holds the power (below) — and a gcd
+//! or a division makes no cancellation. A product whose operands
 //! multiply past `max_terms` pairs but cancel back below it is formed.
 //!
-//! **A budget effect that does not freeze is still reported.** Four
+//! **A budget effect that does not freeze is still reported.** Three
 //! things the budget can cost a form without failing it: a gcd out of
 //! work, a division at its step cap (each keeps a factor lowest terms
-//! would cancel), and a root square whose reduction is past the budget
-//! (held, its power kept). Each notes [`fell_short`](form::fell_short), and the walk
-//! marks the node and every node above it, so a decision such a form
-//! leaves unproven reads `Budget` — a larger budget might prove it —
-//! as one a freeze cost does.
+//! would cancel), and a root square whose reduction the budget refuses
+//! or whose form is past it (held, its power kept). Each notes
+//! [`fell_short`](form::fell_short), and the walk marks the node and
+//! every node above it, so a decision such a form leaves unproven reads
+//! `Budget` — a larger budget might prove it — as one a freeze cost
+//! does.
 
 use core::cmp::Ordering;
 use std::cell::Cell;
@@ -1432,9 +1435,10 @@ fn indets(p: &Poly) -> Vec<u128> {
 /// against its factor's terms — pass [`SymBudget::max_work`], as a
 /// product is refused ([`Poly::mul`]), however few monomials they
 /// would collapse to, and reads the degree once per pass. So it can
-/// refuse where a term-by-term sum would not (a large factor) and
-/// build where it would refuse on degree midway; where both build, the
-/// form is the same.
+/// refuse where a term-by-term sum would not (a large factor, or pairs
+/// past the bound whose monomials fall inside it) and build where it
+/// would refuse on degree midway; where both build, the form is the
+/// same.
 fn reduce_roots(mut num: Poly, cx: Cx) -> Option<(Poly, Keys)> {
     let mut keys = Keys::new();
     if cx.roots.is_none() {
@@ -1466,10 +1470,13 @@ fn reduce_roots(mut num: Poly, cx: Cx) -> Option<(Poly, Keys)> {
         let factors: Vec<Poly> = (0..=h as usize)
             .map(|k| nums[k].mul(&dens[h as usize - k], cx.budget))
             .collect::<Option<_>>()?;
-        let pairs = num.monos().try_fold(0usize, |n, m| {
-            n.checked_add(factors[(exp_of(m, id) / 2) as usize].terms.len())
-        });
+        let factor_of = |mono: &Mono| &factors[(exp_of(mono, id) / 2) as usize];
+        let pairs = num
+            .monos()
+            .try_fold(0usize, |n, m| n.checked_add(factor_of(m).terms.len()));
         if pairs.is_none_or(|p| p > cx.budget.max_work()) {
+            #[cfg(feature = "sym-profile-testing")]
+            profile::note(profile::FreezeCause::Terms);
             refused(Refusal::Budget);
             return None;
         }
@@ -1481,7 +1488,7 @@ fn reduce_roots(mut num: Poly, cx: Cx) -> Option<(Poly, Keys)> {
                 .filter(|(i, _)| *i != id || e % 2 == 1)
                 .map(|&(i, ex)| if i == id { (i, 1) } else { (i, ex) })
                 .collect();
-            for (m, c) in factors[(e / 2) as usize].terms() {
+            for (m, c) in factor_of(mono).terms() {
                 let c = coeff.mul(c)?;
                 match acc.entry(mono_mul(&rest, m)?) {
                     std::collections::btree_map::Entry::Occupied(mut o) => {
@@ -2315,34 +2322,75 @@ mod lowest_terms {
         assert!(sum.mul(&sum, budget(133)).is_some(), "16,900 ≤ 17,024");
     }
 
-    /// **A root substitution past the work bound is refused before it
-    /// is built**: `s²·Σ_{a+b=64} x^a·y^b` for `s = sqrt(x² + y²)` forms
-    /// 130 term pairs, past a one-term budget's 128, though they
-    /// collapse to 67 monomials; at a two-term budget it is formed.
-    /// Reds with the pair gate dropped from `reduce_roots`.
-    #[test]
-    fn a_root_substitution_past_the_work_bound_is_refused_before_it_is_built() {
-        let atoms = root_table();
+    /// `Σ c·x^a·y^b·s^e` over `(a, b, e)` with unit coefficients.
+    fn rooted_sum(terms: impl IntoIterator<Item = (u32, u32, u32)>) -> Poly {
         let mut num = Poly::zero();
-        for a in 0..=64u32 {
-            let m: Mono = [(1, a), (2, 64 - a), (S, 2)]
+        for (a, b, e) in terms {
+            let m: Mono = [(1, a), (2, b), (S, e)]
                 .into_iter()
-                .filter(|&(_, e)| e > 0)
+                .filter(|&(_, k)| k > 0)
                 .collect();
             num.insert(m, Rat::new(1, 1, 0).unwrap()).unwrap();
         }
+        num
+    }
+
+    /// **A root substitution past the work bound is refused before it
+    /// is built**, at the bound: `s²·Σ_{a+b=63} x^a·y^b` for
+    /// `s = sqrt(x² + y²)` forms 128 term pairs, a one-term budget's
+    /// `max_work`, and is formed; one plain term more is 129 pairs, and
+    /// is refused, though they collapse to 67 monomials. Reds with the
+    /// pair gate dropped from `reduce_roots`, or with it read at `>=`.
+    /// "Before" is held by the time bar, not here:
+    /// `sym::tests::a_decision_that_closes_only_with_rule_g_off` runs
+    /// past the fast set's bar with the gate moved below the loop.
+    #[test]
+    fn a_root_substitution_past_the_work_bound_is_refused_before_it_is_built() {
+        let atoms = root_table();
+        let at = (0..64).map(|a| (a, 63 - a, 2));
+        let num = rooted_sum(at.clone());
         let _ = REFUSED.take();
+        let (up, _) = reduce_roots(num, rooted(&atoms, budget(1))).expect("128 pairs ≤ 128");
+        assert_eq!(up.terms().len(), 66, "the pairs collapse to 66 monomials");
+        let past = rooted_sum(at.chain([(70, 0, 0)]));
         assert!(
-            reduce_roots(num.clone(), rooted(&atoms, budget(1))).is_none(),
-            "130 > 128"
+            reduce_roots(past.clone(), rooted(&atoms, budget(1))).is_none(),
+            "129 pairs > 128"
         );
         assert_eq!(
             REFUSED.take(),
             Some(Refusal::Budget),
             "refused on the budget"
         );
-        let (up, _) = reduce_roots(num, rooted(&atoms, budget(2))).expect("130 ≤ 256");
+        let (up, _) = reduce_roots(past, rooted(&atoms, budget(2))).expect("129 ≤ 256");
         assert_eq!(up.terms().len(), 67, "the pairs collapse to 67 monomials");
+    }
+
+    /// **Each term's pairs are counted against its own power's
+    /// factor**: 20 terms at `s⁴` (`X²`, three terms), 30 at `s²` (`X`,
+    /// two) and 8 plain (one) are 60 + 60 + 8 = 128 pairs, formed at a
+    /// one-term budget; a ninth plain term is 129, refused. Reds with
+    /// every term counted against the largest factor (174 pairs).
+    #[test]
+    fn a_root_substitutions_pairs_are_counted_per_power() {
+        let atoms = root_table();
+        let mixed = |plain: u32| {
+            rooted_sum(
+                (0..20)
+                    .map(|a| (a, 0, 4))
+                    .chain((0..30).map(|a| (a, 1, 2)))
+                    .chain((0..plain).map(|a| (a, 2, 0))),
+            )
+        };
+        let cx = rooted(&atoms, budget(1));
+        assert!(reduce_roots(mixed(8), cx).is_some(), "128 pairs ≤ 128");
+        let _ = REFUSED.take();
+        assert!(reduce_roots(mixed(9), cx).is_none(), "129 pairs > 128");
+        assert_eq!(
+            REFUSED.take(),
+            Some(Refusal::Budget),
+            "refused on the budget"
+        );
     }
 
     /// **A factor shared past the key's indeterminates cancels in a

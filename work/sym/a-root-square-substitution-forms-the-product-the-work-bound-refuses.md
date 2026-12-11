@@ -73,14 +73,13 @@ Branch `sym/rootsub`.
 - **The slow set.** `a_decision_that_closes_only_with_rule_g_off` is
   0.158 s in a parallel probe pass (run 48837902022), down from 14.06 s,
   and is out of the slow set. `a_decision_that_closes_only_with_rule_a_off`
-  is 2.97 s in the same pass, so it stays in. Its cost is not this one:
+  is 2.97 s in the same pass (3.05 s with the gate and 3.19 s without it in the review's like-for-like probes, runs 48846750973 and 48846846063), so it stays in. Its cost is not this one:
   filed as `rule-a-offs-decision-costs-five-times-mains-in-lowest-terms`.
 - **The suites.** geom-core whole with `sym-profile-testing` and the
   slow set ran in run 48837902022. editor-core whole with the slow set
   ran in run 48837743395. Neither has a red caused by this change. The
   three reds are source rosters that read files this diff does not
-  touch. Main's tree carries the same roster lines; the merge base was
-  not run here:
+  touch, and all three are red at the merge base (run 48847412768):
   - `recourse_roster` (`sym/scalar.rs: sign_within`);
   - `sym_rule_f_rows`' copysign sites (geom-brep and sweep);
   - `fix_loop_polygon_expr` (`persist/check.rs`).
