@@ -5814,7 +5814,7 @@ fn split_by<T: Real>(
     };
     match leaned {
         Some(r) => match halve(r.side == Which::Second, r.axis) {
-            Err(Uncut::Grid) => halve(larger_b, None),
+            Err(_) => halve(larger_b, None),
             made => made,
         },
         None => halve(larger_b, None),
