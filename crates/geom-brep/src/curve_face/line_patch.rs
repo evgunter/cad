@@ -131,12 +131,8 @@ use geom_core::spline::pieces::binomial;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::curve_pair::MeetFault;
-use crate::pcurve_cache::spline_incidence::{Cell as CutCell, Control, Cut, Fraction};
+use crate::pcurve_cache::spline_incidence::{Cell, Control, Cut, Fraction};
 use crate::roots::Unsettled;
-
-/// A cut's cell carrying values alone: the arm decides on values and
-/// reads no rounding ([`crate::pcurve_cache::spline_incidence::Carry`]).
-type Cell<T> = CutCell<T, T>;
 
 /// A residual's coefficient against the band: whether a region's points
 /// all stand off one plane through the line. The spline face door's own
@@ -1104,7 +1100,7 @@ pub fn read_measured<T: Decide>(
 ) -> Result<Vec<PatchCrossing<T>>, PatchRefusal<T>> {
     let o = line.origin;
     let about = Vec3::new(o.x, o.y, o.z);
-    let Some(Cut { cells, pu, pv }) = Cut::<T, T>::of(chart, about) else {
+    let Some(Cut { cells, pu, pv }) = Cut::<T>::of(chart, about) else {
         return Err(PatchRefusal::Whole(MeetFault::Unsupported {
             pose: "a spline chart that does not cut to Bézier cells",
         }));
@@ -1286,7 +1282,7 @@ fn cut(rect: [f64; 4], fraction: Fraction, along_u: bool) -> ([f64; 4], [f64; 4]
     let f = match fraction {
         Fraction::Half => 0.5,
         Fraction::ThreeEighths => 0.375,
-        Fraction::At(f) => f.value,
+        Fraction::At(f) => f,
     };
     let k = if along_u { 0 } else { 2 };
     let at = rect[k] + f * (rect[k + 1] - rect[k]);

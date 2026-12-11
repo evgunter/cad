@@ -88,3 +88,16 @@ cellwise, `Interval` only) and the row forms of
 reads). None is generic over the scalar but the arm's, which is why it
 did not reuse one. One home is a generic tensor form in `geom-core`'s
 `spline` read by all three.
+
+## Both copies lose the drift alike (2026-12-11, `oneround/spline-drift`)
+
+The two copies were changed the same way in one PR: `Tracked` and
+`Carry` are gone, each `Control` is a plain `[T; N]`, each `blend` is a
+one-line map of the kernel's one step (`SpanLocate::homogeneous_step`),
+each split takes a plain `f64` fraction, and each floor is its box gap
+(geom-brep's also its slab gap) at every scalar, with no `f64` charge.
+topo's trim pieces are now held about the chart domain's middle as
+per-channel enclosures (`Trim::origin`, `Piece::bbox` the hull of the
+nodes' enclosures). What is still written twice is the walk itself:
+`Control`, `blend`, `refined`, the cell split and the floor; the caps'
+drift stands as above.

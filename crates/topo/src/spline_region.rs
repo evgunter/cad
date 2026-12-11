@@ -35,8 +35,8 @@
 //!
 //! The face's trim in its chart, the query's placement in it and the
 //! chart's Bézier cells that meter both are the crate root's
-//! ([`crate::spline_trim`], whose docs say how a query is read and how
-//! its rounding is charged); this arm walks the cells and places each
+//! ([`crate::spline_trim`], whose docs say how a query is read and why
+//! its cut is well conditioned); this arm walks the cells and places each
 //! kept cell and foot through it.
 
 use std::collections::VecDeque;
@@ -54,7 +54,7 @@ use crate::splitting::Escalation;
 use crate::validate::decide;
 // What this arm's rows read of the trim beside what the arm itself does.
 #[cfg(test)]
-use crate::spline_trim::{Piece, SPLINE_TRIM_CLEAR, bezier_pieces, image_pieces};
+use crate::spline_trim::{Piece, SPLINE_TRIM_CLEAR, bezier_pieces};
 
 /// A cell's control hull, or a foot candidate, against the point: how
 /// far the point lies off the spline face's carrier.
@@ -250,7 +250,7 @@ fn carrier_walk<T: Decide<Value = T>>(
     let mut visits = 0usize;
     let mut pending: Option<Indeterminate> = None;
     while let Some((cell, known, depth)) = queue.pop_front() {
-        match cell.floor(q).decide(SPLINE_REGION_CARRIER, band) {
+        match decide(SPLINE_REGION_CARRIER, cell.floor(q), band) {
             Ok(Sign::Positive) => continue,
             Ok(_) => {}
             Err(diag) => keep(&mut pending, Some(diag)),

@@ -226,7 +226,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     // names the boolean's, the first to raise them.
     ("spline_trim_arm", &BOOLEAN),
     ("spline_trim_clear", &BOOLEAN),
-    ("spline_trim_weight", &BOOLEAN),
     ("stands_across_meeting", &BOOLEAN),
     ("tangent_lump_senses", &BOOLEAN),
     ("vertex_section_clear", &BOOLEAN),
@@ -275,12 +274,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
 /// The carriers that hand a name to a funnel from somewhere other than
 /// the call.
 const CARRIERS: &[NameCarrier] = &[
-    // `geom_core::running::dehomogenized`, `Tracked::dehomogenized` and
-    // `Tracked::net_drift` hand their caller's name to `Rounded::divisor`
-    // in geom-core.
-    NameCarrier::Call("dehomogenized"),
-    NameCarrier::Call("net_drift"),
-    NameCarrier::Const("SPLINE_TRIM_WEIGHT"),
     NameCarrier::Const("NEAR"),
     NameCarrier::Const("FAR"),
     // The tangent rows' closed table (`TangentRow::predicate`).
@@ -897,15 +890,6 @@ const INDIRECT: &[(&str, &str)] = &[
     // not clear; it is halved, and where it cannot be the query reads
     // `Side::Near` with this diagnostic.
     ("chain_parity.rs: decide: name", FORWARDS),
-    // `Floor::decide`: a spline cell's floor, the box gap less the read's
-    // and the cut's rounding, decided under the name its caller hands it;
-    // its one caller is the spline region's carrier walk
-    // (`cell.floor(q).decide(SPLINE_REGION_CARRIER, ..)`, a declared
-    // const). A refusal there leaves the cell walked rather than
-    // skipped and is kept as the walk's pending diagnostic: a walk that
-    // ends unsettled on it escalates the face placement as
-    // `ContainError::Escalated` on `ContainDecision::Carrier`.
-    ("spline_trim.rs: decide: name", FORWARDS),
     (
         "pcurves/pole_slit_tests.rs: only_a_net_closed_in_v_decides_a_v_element: super::DescribedChart::of(s)",
         NOT_A_NAME,

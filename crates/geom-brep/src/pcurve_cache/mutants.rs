@@ -24,7 +24,7 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 58] = [
+pub(super) const SITES: [&str; 56] = [
     "class-circle",
     "zero-winding",
     "torus-parallel",
@@ -54,8 +54,6 @@ pub(super) const SITES: [&str; 58] = [
     "ruling-unplaced",
     "meridian-standoff-unread",
     "spline-floor-net",
-    "spline-charge-dropped",
-    "spline-cut-uncharged",
     "spline-on-cut-short",
     "spline-shown-unread",
     "spline-refine-neighbour-run",
@@ -231,19 +229,6 @@ pub(super) fn skip_incidence() -> bool {
 /// lies on (its rows are `spline_incidence_rows`).
 pub(super) fn spline_floor_net() -> bool {
     on("spline-floor-net")
-}
-
-/// A spline chart's floor read at `f64` with no rounding charge at all:
-/// a sample a band past a far or large patch reads off a patch it lies
-/// within the band of (its rows are `spline_incidence_rows`).
-pub(super) fn spline_charge_dropped() -> bool {
-    on("spline-charge-dropped")
-}
-
-/// A spline chart's floor charged the read's rounding but not the cut's
-/// (its rows are `spline_incidence_rows`).
-pub(super) fn spline_cut_uncharged() -> bool {
-    on("spline-cut-uncharged")
 }
 
 /// A spline chart's walk stopped four cells past its first point read in
