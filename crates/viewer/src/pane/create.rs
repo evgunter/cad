@@ -3217,7 +3217,10 @@ mod revolve_default_axis {
             (None, crate::sketch::NOTHING_DRAWN),
         ] {
             let got = depth(extent);
-            assert!((got - want).abs() < 1e-15, "{extent:?} reads {got}, not {want}");
+            assert!(
+                (got - want).abs() < 1e-15,
+                "{extent:?} reads {got}, not {want}"
+            );
         }
     }
 

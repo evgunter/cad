@@ -2302,11 +2302,18 @@ is its preview.
   yet** (`drafts::Row::Blank`), not a shape to delete. Such a row is
   the editor's alone, never a step the document stores: it draws
   nothing, has no step number, and is left out of the program the
-  editor offers; `+` on any row and "Add step" add one, and picking
-  its verb makes it a step whose numbers are placed where it stands
-  (`sketch::placed_step`) — off the middle of the leg it splits, or a
-  turn off the chain's open end — so it is valid where it is put.
-  Adding it and picking its verb are each an undo step.
+  editor offers; `+` on any row but a loop's closing one, and "Add
+  step", add one. Picking its verb makes it a step whose numbers are
+  placed where it stands (`sketch::placed`) — off the middle of the
+  leg it splits, or a turn off the chain's open end, closing on the
+  start where it lands there — and previewed in the loop: the first
+  placing that adds no refusal is written, bent the other way or
+  smaller where the first does not fit. A target or an arc switched
+  to another form is placed the same way (`sketch::replaced`). A verb
+  no placing makes valid at its row is written at the first placing,
+  and its row shows the refusal. Adding a row and picking its verb
+  are each an undo step, and a blank row alone never spends an undo
+  the history owns.
 - **New plane**, **New axis** and **New frame** each insert a datum
   (`SessionOp::AddDatum`, DESIGN `[placement.datums]`) into the selected
   body's space, or the world with nothing selected, at its origin, and

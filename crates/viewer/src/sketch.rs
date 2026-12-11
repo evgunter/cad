@@ -2575,13 +2575,16 @@ pub fn replaced(
         let spec = |spec: &ArcData<f64>| Some((spec.mode(), spec.target().map(Target::kind)));
         let target = |at: &Target<f64>| Some((ArcMode::Radius, Some(at.kind())));
         match step {
-            Step::LineTo(at) | Step::ContinueTo(at) | Step::TangentArcTo(at) | Step::ArcOnto(at) => {
-                [target(at), None, None]
-            }
-            Step::ArcTo(arc) | Step::FilletArc { spec: arc, .. } | Step::ArcFillet { spec: arc, .. } => {
-                [None, spec(arc), None]
-            }
-            Step::ArcFilletArc { spec: arc, spec2, .. } => [None, spec(arc), spec(spec2)],
+            Step::LineTo(at)
+            | Step::ContinueTo(at)
+            | Step::TangentArcTo(at)
+            | Step::ArcOnto(at) => [target(at), None, None],
+            Step::ArcTo(arc)
+            | Step::FilletArc { spec: arc, .. }
+            | Step::ArcFillet { spec: arc, .. } => [None, spec(arc), None],
+            Step::ArcFilletArc {
+                spec: arc, spec2, ..
+            } => [None, spec(arc), spec(spec2)],
             Step::At(_)
             | Step::Angle(_)
             | Step::Toward { .. }
@@ -2612,8 +2615,16 @@ pub fn replaced(
             }
         }
         (
-            Step::ArcFilletArc { spec, radius, spec2 },
-            Step::ArcFilletArc { spec: s, radius: r, spec2: s2 },
+            Step::ArcFilletArc {
+                spec,
+                radius,
+                spec2,
+            },
+            Step::ArcFilletArc {
+                spec: s,
+                radius: r,
+                spec2: s2,
+            },
         ) => {
             *radius = *r;
             if from[1] == to[1] {
@@ -2864,7 +2875,10 @@ impl Site {
             Step::At(at) => *at = Point2::from_array(self.centre),
             Step::Turn(angle) => *angle = placing.side * core::f64::consts::FRAC_PI_2,
             Step::Line(len) => *len = size,
-            Step::LineTo(at) | Step::ContinueTo(at) | Step::TangentArcTo(at) | Step::ArcOnto(at) => {
+            Step::LineTo(at)
+            | Step::ContinueTo(at)
+            | Step::TangentArcTo(at)
+            | Step::ArcOnto(at) => {
                 point(at);
             }
             Step::FarEndTo(at) => *at = Point2::from_array(target),
@@ -3275,7 +3289,11 @@ mod tests {
             steps.push(step);
         }
         let last = super::placed_step(Verb::LineTo, None, (&steps, &[]), None, tol);
-        assert_eq!(last, Step::LineTo(Target::Start), "the fourth closes on the start");
+        assert_eq!(
+            last,
+            Step::LineTo(Target::Start),
+            "the fourth closes on the start"
+        );
         steps.push(last);
         let drawn = super::preview(super::profile_plane(), &[steps], tol, 1.0e-4)
             .expect("the square previews");
@@ -3333,7 +3351,11 @@ mod tests {
                 }
             }
         }
-        assert!(refused.is_empty(), "placed with a new refusal:\n{}", refused.join("\n"));
+        assert!(
+            refused.is_empty(),
+            "placed with a new refusal:\n{}",
+            refused.join("\n")
+        );
     }
 
     /// **Every verb's hover is its meaning, then the states it

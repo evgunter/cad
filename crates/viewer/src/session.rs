@@ -7822,7 +7822,10 @@ mod tests {
             (shortest - want).abs() < 1e-12,
             "the block's shortest edge is {want}, read {shortest}"
         );
-        assert!(super::shortest_edge(ev, block, 1).is_none(), "no second output");
+        assert!(
+            super::shortest_edge(ev, block, 1).is_none(),
+            "no second output"
+        );
     }
 
     /// **The hide admission is asked of the document the op reads, not
