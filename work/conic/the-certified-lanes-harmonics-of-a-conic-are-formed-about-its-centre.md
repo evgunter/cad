@@ -69,3 +69,5 @@ terms. They do this through `curve_pair::pose::belly`, read by the plane arm,
 `section_loops::line_clears_conic`. The polynomial's first degree should
 keep that reading when it takes these readers over. The arc-held
 sibling is `work/germ/an-arc-held-ellipses-plane-is-read-at-its-derived-centre.md`.
+
+`implicit`'s `sample_rounding` and `conic_residual_harmonics` (named above) are deleted by `oneround/dead-doors` (PR 8987): no production code called them; the harmonics the root doors read stand in `conic_sphere_harmonics` and `conic_cylinder_harmonics`.
