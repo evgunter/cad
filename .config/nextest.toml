@@ -436,14 +436,13 @@ failure-output = "immediate-final"
 # 6cf518d0f and 34a244086, a diff touching nothing in step-import), the
 # row new on main with e79727d30, so it is over the bar, not on it:
 #    1.33 s  step-import::all an_edge_is_read_on_its_description_whatever_recognition_says::a_straight_rim_recognition_declines_is_carried_on_its_column
-# A gated body imported twice, read alike: 0.36 s alone in a local run
-# (0.43 s at the median runner), over the 0.25 s bar a diff that edits its
-# file holds it to (PR 7272), and unchanged by that diff:
-#    0.36 s  step-import::all review_r1_tier_gate_probes::r1_import_is_deterministic_for_a_gated_body
-# Every cut into a partial-turn sphere face refused at the gate: 0.33 s alone on
-# PR 7272's hosted run 47467048799, over the 0.25 s bar a diff that edits its
-# file holds it to, and unchanged by that diff:
-#    0.33 s  sweep::all reach_split_gate_azimuth::every_cut_into_a_partial_turn_sphere_face_refuses_at_the_gate
+# Four rows PR 7272's diff selects for the 0.25 s bar, read alone on its
+# merged tree in a local run of the gate's time check, scaled to the
+# median runner:
+#    1.37 s  sweep::all a_sweep_keeps_the_frame_it_is_handed::an_arc_verbs_loop_read_as_a_table_over_a_box_reaches_its_pinned_stage
+#    0.68 s  sweep::all a_sweep_keeps_the_frame_it_is_handed::a_revolved_circles_latitude_over_a_centre_box_is_exact
+#    0.44 s  geom-brep plane_eq::tests::a_sign_factor_in_either_normal_or_both_costs_no_proof
+#    0.26 s  sweep::all a_sweep_keeps_the_frame_it_is_handed::a_revolves_latitude_identity_is_symbolic_without_a_registration
 # A spline dome's four quarters, each pair asked at its pole (hosted probe;
 # the four edge-sharing pairs about 0.27 s each):
 #    1.1 s   step-import::all a_spline_walls_pole_is_read_where_its_half_bands_meet::a_spline_domes_quarters_part_at_their_pole
@@ -1411,8 +1410,9 @@ not (
   (binary_id(geom::all) & (test(=surfaces_stretch_sup::the_bound_covers_the_named_carriers_and_never_reads_above_recipe_a))) |
   (binary_id(mesh) & (test(=nurbs_cert::tests::r1_moebius_ruling_degree1_cross_terms_dominated) | test(=nurbs_cert::tests::rational_face_bound_dominates_sampled_hessian) | test(=nurbs_cert::tests::the_bilinear_rational_stratum_is_dominated_at_every_weight_decade))) |
   (binary_id(mesh::all) & (test(=m7_nurbs_trimmed::delta_pair_measured_deviation_is_dominated_by_the_promise) | test(=review_m2_pr6_determinism::survives_eps_row_bitwise_independence))) |
-  (binary_id(sweep::all) & test(=reach_split_gate_azimuth::every_cut_into_a_partial_turn_sphere_face_refuses_at_the_gate)) |
-  (binary_id(step-import::all) & (test(=review_r1_tier_gate_probes::r1_import_is_deterministic_for_a_gated_body) | test(=parser::truncations_refuse_without_panicking) | test(=r1_dm1_probe::the_l_bracket_alone_adopts_its_reversed_slit) | test(=recognize_pins::a_displaced_seam_carrier_refuses_with_the_measured_residual) | test(=review_probes::g7_full_truncation_sweep) | test(=review_probes_m7_3::probe_arc_loft_weights_snapped_to_one_refuses))) |
+  (binary_id(sweep::all) & (test(=a_sweep_keeps_the_frame_it_is_handed::an_arc_verbs_loop_read_as_a_table_over_a_box_reaches_its_pinned_stage) | test(=a_sweep_keeps_the_frame_it_is_handed::a_revolved_circles_latitude_over_a_centre_box_is_exact) | test(=a_sweep_keeps_the_frame_it_is_handed::a_revolves_latitude_identity_is_symbolic_without_a_registration))) |
+  (binary_id(geom-brep) & test(=plane_eq::tests::a_sign_factor_in_either_normal_or_both_costs_no_proof)) |
+  (binary_id(step-import::all) & (test(=parser::truncations_refuse_without_panicking) | test(=r1_dm1_probe::the_l_bracket_alone_adopts_its_reversed_slit) | test(=recognize_pins::a_displaced_seam_carrier_refuses_with_the_measured_residual) | test(=review_probes::g7_full_truncation_sweep) | test(=review_probes_m7_3::probe_arc_loft_weights_snapped_to_one_refuses))) |
   (binary_id(stl::all) & (test(=export::the_acceptance_exports_agree_are_honest_and_are_byte_identical))) |
   (binary_id(sweep) & (test(=offer_rows::every_sphere_offer_passes_just_below_it))) |
   (binary_id(sweep::all) & test(=a_near_right_angle_drum_pair::a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume)) |
