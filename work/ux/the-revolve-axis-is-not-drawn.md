@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-10
 priority: P1
 cost: H
-design: true
 ---
 
 ## Finding
