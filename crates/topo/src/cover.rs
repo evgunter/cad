@@ -791,6 +791,8 @@ fn reach_below<T: Decide>(
     let view = body.face(face).ok_or(BoundaryReachUnread::StaleFace)?;
     let mut reaches = view.boundary().filter_map(|member| match member {
         BoundaryMember::Isolated { point, .. } if over == Boundary::EdgesAndLoneVertices => {
+            // census-origin: crates/topo/src/link/second_order.rs (`second_order::reach`'s
+            // point door, now a lone vertex read as the point of the face it is).
             Some(Ok(geom_brep::ExtentBall::point(point).lever_from(pivot)))
         }
         BoundaryMember::Isolated { .. } => Some(Err(BoundaryReachUnread::LoneVertex)),

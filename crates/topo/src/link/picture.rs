@@ -8,6 +8,8 @@
 //! [`super::Cone::crossing`], [`super::Cone::winds`], …) are written once
 //! over these primitives; each picture supplies them.
 
+// census-origin: crates/topo/src/link.rs (the point picture's ball fold, moved
+// from `Link::of` with this file's readers).
 use super::{
     ArcReach, Decide, Dir, Distance, LINK_AHEAD, LINK_AHEAD_STRADDLE, LINK_ARC_STRADDLE,
     LINK_PLANE, LINK_PLANE_STRADDLE, LINK_WEDGE, LINK_WEDGE_STRADDLE, Point3, Reading, Sector,
