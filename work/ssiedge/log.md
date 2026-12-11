@@ -222,3 +222,11 @@ main on this ground).
   (P3). Lily wall 8 at 1e-6 now escalates. Its row
   `the-chart-tube-never-narrows-a-window-below-its-pcurve-span` (P0) is
   parked on PR 7537, which measurably clears it.
+- 2026-12-11 — Main's CI on the 8922 merge commit is green: CI and
+  work-status both pass. Four unbanded rows were banded (merged): the
+  SSI search's limb-1 linearized-residual row is P1 M, the r3-box
+  widest-axis row is P3, and the chart-sweep f64-pairs and
+  tube-limb undecided-arm rows are P4. Dispatched
+  `ssiedge/limb-one-reads-the-measured-miss` for the limb-1 P1 row. It
+  gets a single FULL review on Opus while Fable is out. The P0 and
+  lily-8 lanes are reclaimed.
