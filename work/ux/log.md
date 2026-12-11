@@ -51,3 +51,7 @@
 - 2026-12-10 — Ev, in chat: rows the exploratory drives find are filed
   at P1 when they are of similar severity to the P1 slate already here
   (not P2 by default); only findings clearly milder than those go lower.
+- 2026-12-10 — Ev, in chat: this sitting may run long — iterate on the
+  GUI's design until it works well, with exploratory drives feeding new
+  rows; hand back whenever it seems right, and split off a program if
+  that turns out logical (Ev does not expect it to).
