@@ -137,7 +137,14 @@ mod tests {
                 doc: demo_tour::clevis::gallery_document(tol),
                 placements: 1,
                 at_rest: 0,
-                product: None,
+                // The foot's six, each merged across the mirror plane;
+                // on each side the ear's five planes (its two faces,
+                // its two flanks, the hub's end) and its arc top, and
+                // the hub's wall and the bore's each in two halves.
+                product: Some(Product {
+                    solids: 1,
+                    faces: 6 + 2 * (5 + 1 + 2 + 2),
+                }),
                 why: "one placement, the bored part: the ear, the hub and the bore are placed \
                       in the foot's space, not the world, and the mirror image is unioned \
                       into the half before the bore",
