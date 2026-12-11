@@ -809,6 +809,41 @@ mod tests {
     }
 
     #[test]
+    fn a_factor_shared_past_the_keys_variables_is_found_not_projected_away() {
+        // u = x + 2y − 3z shared; the numerator carries t and s, the
+        // key does not, so the projection runs and must not answer one.
+        let u = add(&add(&x(1), &mul(&c(2), &x(2))), &mul(&c(-3), &x(3)));
+        let num = mul(
+            &u,
+            &add(
+                &mul(&mul(&x(1), &x(4)), &x(5)),
+                &add(&mul(&x(2), &x(4)), &c(5)),
+            ),
+        );
+        let key = mul(&u, &add(&mul(&x(2), &x(2)), &x(3)));
+        assert_eq!(
+            gcd(&num, &key, &mut work()).expect("a gcd"),
+            monic(&u).unwrap().1,
+            "gcd(u·(xts + yt + 5), u·(y² + z)) = u"
+        );
+        assert_eq!(
+            gcd(&key, &num, &mut work()).expect("a gcd"),
+            monic(&u).unwrap().1
+        );
+        let mut w = work();
+        assert_eq!(projected_coprime(&num, &key, &mut w), Some(false));
+        // Coprime: the projection proves it.
+        let other = add(&mul(&x(2), &x(2)), &x(3));
+        assert_eq!(projected_coprime(&num, &other, &mut w), Some(true));
+        // Shared factor in the key's variables times a power.
+        let num2 = mul(&mul(&u, &u), &add(&x(4), &c(1)));
+        assert_eq!(
+            gcd(&num2, &key, &mut work()).expect("a gcd"),
+            monic(&u).unwrap().1
+        );
+    }
+
+    #[test]
     fn a_square_splits_out_of_a_key() {
         // f = (x − y)²·(x + y + 1)
         let s = add(&x(1), &mul(&c(-1), &x(2)));
