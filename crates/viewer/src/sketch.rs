@@ -2899,17 +2899,20 @@ impl Site {
         let toward = self.toward(placing);
         match &mut step {
             Step::At(at) => *at = Point2::from_array(self.centre),
-            Step::Angle(theta) => *theta = libm::atan2(toward[1], toward[0]),
+            Step::Angle(theta) => {
+                *theta = pncad::geom::Azimuth::of(toward[1], toward[0]).near(0.0);
+            }
             Step::Toward { dx, dy } => {
                 *dx = toward[0];
                 *dy = toward[1];
             }
             Step::Turn(angle) => {
                 *angle = match (self.split(), self.heading) {
-                    (Some(_), Some(h)) => libm::atan2(
+                    (Some(_), Some(h)) => pncad::geom::Azimuth::of(
                         h[0] * toward[1] - h[1] * toward[0],
                         h[0] * toward[0] + h[1] * toward[1],
-                    ),
+                    )
+                    .near(0.0),
                     _ => placing.side * core::f64::consts::FRAC_PI_2,
                 };
             }
