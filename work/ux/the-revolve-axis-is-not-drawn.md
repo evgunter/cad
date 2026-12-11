@@ -4,7 +4,7 @@ kind: issue
 title: a revolve's axis is only numbers in Properties - not drawn, not pickable, and not re-pointable at a datum once made
 status: open
 opened: 2026-12-10
-priority: P2
+priority: P1
 cost: H
 design: true
 ---

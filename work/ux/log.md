@@ -17,3 +17,7 @@
 - 2026-12-10 — Ev: the no-op path row is a viewer-only convenience,
   not a kernel step (defaults row's design flag dropped); the default
   units stay metres and `pi rad`, so the units row is closed.
+- 2026-12-10 — Ev: the revolve's axis is a reference (a datum whose
+  plane is the profile's), no numbers fallback; the row is P1 (Ev hit
+  it), which puts the slate over its 30 — an orchestrator's to cut or
+  re-price.
