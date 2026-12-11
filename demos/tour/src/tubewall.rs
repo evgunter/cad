@@ -76,9 +76,10 @@
 //!    the node a person modelling a bent pipe would reach for — placed
 //!    onto this scene's `+y` axis, and the scene holds the two equal:
 //!    census, stored bits, triangle counts per face class (outer walls,
-//!    inner walls, caps), corners, and volume and area to the bit. The hollow ring (`ring`) is the PROFILE
-//!    door's spelling of a hollow tube and stays one; this is the
-//!    parameter door's, through the document.
+//!    inner walls, caps), corners, and volume and area to the bit. The
+//!    hollow ring (`ring`) is the PROFILE door's spelling of a hollow
+//!    tube and stays one; this is the parameter door's, through the
+//!    document.
 //! 4. **Both hollow curved bodies round-trip through STEP.** The
 //!    hollow ring and this torus are one shape through two doors, and
 //!    each re-imports as one solid with its one cavity.
