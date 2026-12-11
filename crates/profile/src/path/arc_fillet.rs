@@ -144,14 +144,20 @@ pub(crate) struct ArcFilletTrims<T: Real> {
 }
 
 impl<T: Real> ArcFilletTrims<T> {
-    /// The fillet arc as this resolution built it, from `t1` — or from
-    /// the chain head the exact fit absorbed `t1` into — to `t2`
-    /// ([`super::fillet_arc`], [`super::fillet_facts`]).
+    /// The fillet arc as this resolution built it, from `t1` to `t2`
+    /// ([`super::fillet_arc`]). A side whose fit is Zero ends at its
+    /// authored anchor rather than at its joint, so the arc's ends are
+    /// on its circle only to that decision ([`super::fillet_facts`]).
     pub(crate) fn fillet(&self) -> crate::BuiltArc<T> {
+        let ends_at_joints = if self.fit_out == Sign::Positive {
+            self.fit_in
+        } else {
+            self.fit_out
+        };
         super::fillet_arc(
             self.arc,
             self.bulge,
-            super::fillet_facts(self.centre_facts, self.fit_in),
+            super::fillet_facts(self.centre_facts, ends_at_joints),
         )
         .sensed(self.sense)
     }
@@ -664,14 +670,14 @@ fn map_refusal<T: Bounds>(
                 })
                 .flatten();
             let leg = |leg: OverrunLeg<T>| {
-                let carrier = match leg.carrier_radius {
-                    None => FilletLegCarrier::Line,
-                    Some(r) => FilletLegCarrier::Arc {
+                let carrier = match (leg.carrier_radius, leg.angle) {
+                    (Some(r), Some(swept)) => FilletLegCarrier::Arc {
                         radius: length(r),
-                        angular_margin: angle(leg.margin / r),
+                        angular_margin: angle(swept),
                     },
+                    _ => FilletLegCarrier::Line,
                 };
-                LegFit::new(carrier, leg.setback, leg.leg_length, fit_reach)
+                LegFit::new(carrier, leg.setback, leg.leg_length, fit_reach).deciding(leg.margin)
             };
             CornerOutcome::Overrun(
                 CornerReason::AnchorOutsideTrimmedExtent {

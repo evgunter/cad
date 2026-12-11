@@ -389,7 +389,7 @@ fn grid_a_census_of_the_reports_that_changed() {
     );
     assert_eq!(
         (incoming, outgoing),
-        (1_555 - inside_in, 1_630 - inside_out),
+        (1_564 - inside_in, 1_621 - inside_out),
         "the worse-leg side census"
     );
 }

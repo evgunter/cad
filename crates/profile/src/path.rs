@@ -809,6 +809,13 @@ pub struct LegFit {
     /// it than the fit gate still reads a Zero fit, where the fillet
     /// ends at the anchor.
     pub anchor_at_least: Told,
+    /// The margin `fillet_leg_fit` decided, meters: `available −
+    /// setback` on a straight leg, and on a circular leg of radius R
+    /// whose offset radius is ρ, `min(R, ρ)` times
+    /// [`FilletLegCarrier::Arc`]'s angular margin — read off the
+    /// fillet's centre, so it, and not `setback`, is what the verdict
+    /// turned on.
+    pub margin: Told,
 }
 
 /// One derived corner of a carrier pair, and why no fillet of the
@@ -987,6 +994,17 @@ impl LegFit {
                 &(setback + fit_reach),
                 Dimension::Length,
             ),
+            margin: length(available - setback),
+        }
+    }
+
+    /// This leg's fit with the margin the gate decided, where it is not
+    /// `available − setback` (a circular leg's, [`Self::margin`]).
+    #[must_use]
+    pub(crate) fn deciding<T: Real>(self, margin: T) -> Self {
+        Self {
+            margin: length(margin),
+            ..self
         }
     }
 
@@ -5233,8 +5251,8 @@ impl<T: Decide> Core<T> {
 
     /// **Where a fillet's run in ends, if it is drawn**: at its tangent
     /// point `t1` where its fit is `Positive`. On a `Zero` fit the arc
-    /// springs off the incoming side's anchor `origin` (`t1` within the
-    /// band of it, and dead as a value), so a run in is drawn only where
+    /// springs off the incoming side's anchor `origin`, so a run in is
+    /// drawn only where
     /// the chain's head trails that anchor — the schedule decides
     /// whether the run in trails a bound arrival
     /// ([`schedule::Scheduled::trails`]), and the pen only how far: its
@@ -6644,10 +6662,10 @@ impl<T: Decide> PartialPath<T, NoPos, HasAng> {
             // (`ArrivalKind::EndsAtAnchor` suppressed it): the side ends
             // here, so the next direction is free and a declaration
             // would claim a tangency nobody constructed. (3) The side's
-            // last vertex is the tangent point `t2`, which the fit gate
-            // has just classified as coincident with `anchor` — the
-            // authored anchor is ABSORBED into it rather than emitted
-            // twice, exactly as the hand door absorbs its `next`.
+            // last vertex is where the arc ended: the authored anchor on
+            // an arc-carrier fillet (a Zero fit lands it there), and on a
+            // straight pair the tangent point `t2`, which the fit gate has
+            // just classified as within ε of `anchor`.
             self.core.not_drawn(PieceRole::Leg)?;
             let head = self.core.head()?;
             Ok(in_state(self.core, leg_end_tip(head, dir, arc.radius)))

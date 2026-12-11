@@ -169,6 +169,10 @@ fn grid_a(mut visit: impl FnMut(&[f64; 8], &PathError<f64>)) -> usize {
 /// crossings. The change is supposed to leave both channels' CONTENT
 /// alone and only stop discarding — so the same cells, read off the
 /// shipped envelope at the head, must reproduce those counts. This row
+/// One cell has moved since: the corners whose offset radius is Zero
+/// (r equal to a carrier radius, the senses putting the fillet inside
+/// it) refused as "no tangent circle" then and refuse in their own
+/// words now, so 30 more envelopes mix reasons (1 757).
 /// is the guard that number lost when the instrumentation was reverted.
 #[test]
 fn p1_grid_a_re_taken_at_the_head() {
@@ -210,7 +214,7 @@ fn p1_grid_a_re_taken_at_the_head() {
     if inside == 0 {
         assert_eq!(
             (len1, len2, mixed),
-            (8_182, 2_512, 1_727),
+            (8_182, 2_512, 1_757),
             "the PR body's length-1, length-2 and mixed-reason cells"
         );
     }
