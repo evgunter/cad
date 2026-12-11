@@ -606,7 +606,12 @@ consumed over exists (a trace read through a face chart's turn before
 the profile's loops resolve, a datum's turn before its readers) is a selection: its pose is decided over the
 session box, and its conditioning by the carriage that consumes it. A formula that loses digits where its
   result is decided (a squared residual over a small `2r`) is re-posed
-  (as a distance). A stored form that loses digits is re-minted in a
+  (as a distance). What a reader walks along a conic against a torus, a
+  sphere, a wall or a cone is the conic's distance from the surface, in
+  metres, read at the conic's point: its value and first three
+  derivatives at a cell's middle, and a bound on the fourth over the
+  cell. An expansion about a centre round the whole turn gives the
+  amplitudes that bound is built from, never a decided value. A stored form that loses digits is re-minted in a
   well-conditioned form: a conic is one of a family of placements
   behind the one `Conic` reading, held about its centre or about a
   point of the arc it serves with its parameter zero there; its
