@@ -331,7 +331,7 @@ and along the edge as `Side(YLo)`. Examples:
   every cut refuses in the split before a body is built
   (`work/embedcone/an-interval-cut-through-a-cones-apex-refuses-its-sector-window.md`),
   and the pin holds that refusal.
-- `a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth`.
+- `a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose`.
   The same two cones cut `1e-3` past the graze, sliver side, every
   pose. Mirrored is `Embedded`; every other pose refuses on the cone
   and its plane sharing an edge, at the departure arm. At `Interval`
@@ -501,3 +501,19 @@ on main is the ruling's departure; signed beside the ruling, it walks on
 to this pair. Filed as
 `a-cone-plane-cell-pair-touching-beside-the-apex-is-never-read-as-touching-and-halves-along-the-ruling-to-the-depth-floor`
 (EMBEDWALK's walk ground).
+
+## The thousandth sliver now holds (2026-12-10, EMBEDWALK, PR 8769)
+
+`a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose`
+(renamed from `…_refuses_beside_its_ruling_at_the_walks_depth`,
+`crates/sweep/tests/self_intersection_proves_injectivity.rs`) reads
+`Embedded` in every pose at f64, both cones; the `Interval` leg still
+refuses at the apex window. Hosted `probe.yml`, default ε, slow set:
+PR 8907's head `4acbc9cda9` (without PR 8643) refuses as the old pin
+read (run 48653688362); main `df0e599bd9` (8643, before 8907) already
+reads `Embedded` in its four poses (run 48653666001), and so do main
+before PR 8910 (run 48652100983) and main `65bc9018c8` (run
+48649168899). So the move is 8643's cover reading of a cell's support
+(`clearance` `Hull::Chart`), not 8910's `clip_to_cell`: 8907 was gated
+without 8643. The pin is re-pinned at `Embedded` by PR 8769, with
+EMBEDCONE's OK.

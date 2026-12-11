@@ -184,6 +184,7 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     // merge's and the half revolve's carry the same refusal.
     ("class_cell_on_record", &BOOLEAN),
     ("class_description_on_record", &BOOLEAN),
+    ("class_description_over_region", &BOOLEAN),
     // The sphere cover the boolean's seam reads stand on.
     ("cover_side", &BOOLEAN),
     ("cover_sphere_seam", &BOOLEAN),

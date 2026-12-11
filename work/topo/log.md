@@ -7861,3 +7861,13 @@ Picked up the track (`status: active`). Fable's usage is out; Ev, in chat: run e
   - The cause: the door bounds two planes' displacement over the ball enclosing both faces, while the class reading reads the faces' boundaries. That is one fact read two ways.
   - Ruled here, not taken to Ev: the row's PR 7140 condition is a valid class newly refusing, and the cause is an instrument, not a design choice. `[coincidence.door]` (Ev, 8544) reads "over the region each face covers". The geom-core consumed-extent clause defines the reach as the face's region read as its cover, with the ball only its payload.
   - Lane P is tightening the door's plane arm to one boundary reader, shared with `worst_cell`, in the same PR. It will measure every door consumer, then go to a single FULL review. If the tightening proves unsound, it hands back with the evidence and the question goes to Ev.
+
+## 2026-12-11 — 8924 merged
+
+- **[PR 8924](https://github.com/evgunter/cad/pull/8924) merged** at dcddfa55af. `gate ok` was green with no inherited reds.
+  - Fix pass: the gate and the class reading now share named readers (`geom_brep::edge_operand`, `attach::edge_sample_residuals`), and the defect texts list the readings the class does not take, once.
+  - Rows added: an `EdgeUnread` row. Valid planar input does reach it: a half disc offered a plane tilted just past ε.
+  - The `no_samples` row proved unbuildable: the reader bounds from above, so a sample can only beat it by rounding. Filed P3.
+  - Moved the `bounds-allowlist` pin for within_band.rs from 8 to 10, argued in the entry.
+  - Closed the P1 band-edge row; the chord reading is its own P2.
+- Lane P was told to build its shared door reader on 8924's `worst_cell`.
