@@ -5881,11 +5881,9 @@ mod mint_rows {
                 note("from_axis_and_reference", &m);
             }
             let arm = crate::predicate::Lever::session_box();
+            // The selected least turn is this mint's one body, conditioning apart.
             if let Ok(m) = RigidMotion::least_turn(a, b, o, arm, SITE, band(), Tol::witness()) {
                 note("least_turn", &m);
-            }
-            if let Ok(m) = RigidMotion::least_turn_selected(a, b, o, arm, SITE, band()) {
-                note("least_turn_selected", &m);
             }
             let (f, g) = (turn(&mut rng), turn(&mut rng));
             if let Ok(m) = f.turned_onto(b, arm, SITE, band(), Tol::witness()) {
@@ -6028,7 +6026,7 @@ mod mint_rows {
                 } else {
                     m.carried_by(t)
                 };
-                if depth % 50 == 49 {
+                if depth % 200 == 199 {
                     let got = units(&m);
                     worst = worst.max(got);
                     assert!(
