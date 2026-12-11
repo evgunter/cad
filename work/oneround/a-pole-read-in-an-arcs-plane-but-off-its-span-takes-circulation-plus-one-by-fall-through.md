@@ -4,7 +4,7 @@ kind: issue
 title: a pole near an arc's circle is read on the arc or given circulation +1, and props accepts an inside-out sphere face
 status: open
 opened: 2026-12-11
-priority: P0
+priority: P1
 cost: E
 parent: site-rounding-charges-owed-a-re-posing
 rides_with: a-sphere-loops-cusp-and-a-pole-against-an-arc-are-decided-at-the-band
@@ -92,3 +92,31 @@ of rows 2 and 3 for holding the pole off its vertices; it is asked to
 show which doors accept the wrong bit end to end. Both mechanisms are
 fixed by one meter, the pole's signed distance to the arc's circle,
 which the lane may land first as its own PR (`oneround/pole-meter`).
+
+## Corrected by the lane, 2026-12-11 21:52Z: row 4 was not a simple loop, and no wrong encoded side is known
+
+The lane's fourth fixture crossed itself (the meridians to the south
+pole crossed the cap); rebuilt with detours through the equator it
+reads correctly on base, and the lane argues the fall-through's error
+is always +4π in the turning, so it flips a side only for a pole truly
+left of the loop. What stands on base, the lane's claims, all three
+green on its head at ε 1e-6, 1e-9 and 1e-12:
+
+- **Row 1** (inside, chord): `Encoded(Positive)` where the loop encodes
+  no side. End to end, tier 3's check 6
+  (`boundary_material_sign_holding`) pushes `CurvedSenseInverted` for a
+  face whose sense bit is right: a valid body refused.
+- **Rows 2 and 3**: `Unencoded` where the truth is `Encoded(Negative)`.
+  Check 6 passes the inside-out bit and `curved_face` measures it. The
+  inside-out face holds a pole in its interior off any vertex, so tier
+  3's chart-singularity arm refuses that body as a whole: the wrong bit
+  is accepted by the props readers on a construction-state face, not by
+  validation. This is read from the code; no body was built through
+  `validate`.
+
+Re-banded P1 on that: the wrong reading reaches a props reader of a
+face validation refuses, and a valid body is refused by a wrong
+premise; neither is a wrong answer about a valid body. The lane lands
+the meter first as its own PR (`oneround/pole-meter`) and is asked to
+run rows 1 to 3 through `validate` once, so the end-to-end statements
+are measured.
