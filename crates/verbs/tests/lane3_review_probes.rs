@@ -17,7 +17,7 @@ type RunShellAtDual = fn(
     &topo::Replay<Dual64>,
     Tol,
     NoLane,
-) -> Result<VerbOut<Dual64>, VerbError<Dual64>>;
+) -> Result<VerbOut<Dual64, topo::ShellNaming>, VerbError<Dual64>>;
 
 /// The red is a compile error: the coercion holds only while the
 /// fourth argument is the uninhabited type.

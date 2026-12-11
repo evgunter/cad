@@ -237,6 +237,7 @@ fn a_records_outer_is_held_to_the_log_at_its_host_levels() {
                     editor_core::ProfileEdgeRef::Piece {
                         step: stray,
                         role: editor_core::PieceRole::Leg,
+                        member: Vec::new(),
                     }
                     .into(),
                 )],

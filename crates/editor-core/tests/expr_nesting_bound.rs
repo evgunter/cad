@@ -137,8 +137,8 @@ fn extrude_document(distance: Formula) -> (Recorder, RecipeNodeId) {
 }
 
 /// **A copy placed by a long pose chain**: the extrude of
-/// [`extrude_document`] placed into its own space by a plane mate of its
-/// start cap against its end cap's plane spun about a lateral edge by an
+/// [`extrude_document`] placed into its own space by an opposed plane
+/// mate of its start cap against its end cap's plane spun about a lateral edge by an
 /// angle `levels` deep, and then slid along its normal `slides`
 /// times — written inline in the mate's `to`.
 fn pose_chain_document(levels: usize, slides: usize) -> Recorder {
@@ -183,8 +183,8 @@ fn pose_chain_document(levels: usize, slides: usize) -> Recorder {
         &r.doc,
         vec![Mate {
             on: cap(editor_core::CapEnd::Start).into(),
-            to: fixture::flip(to).into(),
-            orient: editor_core::Orientation::IDENTITY,
+            to: to.into(),
+            sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
         }],
         Vec::new(),
     );

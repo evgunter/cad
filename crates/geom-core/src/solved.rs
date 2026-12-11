@@ -66,11 +66,10 @@
 //! });
 //! ```
 //!
-//! The door is the one entry of this module. A check that states no
-//! reach says so by type ([`Unstated`]), and its value leaves beside
-//! that and never beside a [`Reach`] of zero. It is spelled
-//! `decide_*` so the predicate censuses read the row each caller hands
-//! it as decided, as they read any funnel's
+//! The door is the one entry of this module, and every check states its
+//! reach: a value is never admitted with no bound on its other
+//! candidates. It is spelled `decide_*` so the predicate censuses read
+//! the row each caller hands it as decided, as they read any funnel's
 //! (`test_utils::source::predicate_census`).
 
 use crate::predicate::{Band, BandError, Decide, Indeterminate, Margin, Sign};
@@ -78,22 +77,21 @@ use crate::real::Certifies;
 
 /// **An admitted value with what its check bounded.** Only a door of
 /// this module makes one, and the value leaves it only beside the bound
-/// ([`Self::into_parts`]): `B` is [`Reach`] where the check stated one,
-/// and [`Unstated`] where it stated none.
+/// ([`Self::into_parts`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Admitted<V, B> {
+pub struct Admitted<V> {
     value: V,
-    bound: B,
+    bound: Reach,
 }
 
-impl<V, B> Admitted<V, B> {
+impl<V> Admitted<V> {
     /// The value and the bound its check gave.
-    pub fn into_parts(self) -> (V, B) {
+    pub fn into_parts(self) -> (V, Reach) {
         (self.value, self.bound)
     }
 
     /// What the check bounded.
-    pub const fn bound(&self) -> &B {
+    pub const fn bound(&self) -> &Reach {
         &self.bound
     }
 }
@@ -192,54 +190,16 @@ pub fn decide_reaching<T: Decide>(
 
 /// **What a candidate's check read** ([`decide_admit`]): the residual's
 /// margin at the candidate, what the check states of how far along
-/// another candidate it would admit could lie from it (`R`: a number of
-/// metres, [`Reach::along`], or [`Unstated`]), and whatever else the
-/// check computed there (the point it read, say).
-pub struct Checked<T, W, R = f64> {
+/// another candidate it would admit could lie from it (metres,
+/// [`Reach::along`]), and whatever else the check computed there (the
+/// point it read, say).
+pub struct Checked<T, W> {
     /// The residual at the candidate, decided against the door's band.
     pub residual: Margin<T>,
-    /// The check's bound on [`Reach::along`], or that it states none.
-    pub reach: R,
+    /// The check's bound on [`Reach::along`].
+    pub reach: f64,
     /// What else the check computed at the candidate.
     pub witness: W,
-}
-
-/// **A check that states no reach**, and the bound its value leaves
-/// beside: nothing is claimed of how far another candidate the check
-/// would admit lies. It is no [`Reach`], so no reader can move a band by
-/// it or take it for a reach of zero; a reader that decides on such a
-/// value decides on the candidate alone, and says so.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Unstated;
-
-mod states_seal {
-    pub trait Sealed {}
-    impl Sealed for f64 {}
-    impl Sealed for super::Unstated {}
-}
-
-/// **What a check may state of its reach** ([`Checked::reach`]), and the
-/// bound `B` its value then leaves beside: metres along give a [`Reach`],
-/// and [`Unstated`] gives itself. Sealed to those two.
-pub trait States<B>: states_seal::Sealed {
-    /// The bound, with the band's zero `across`; `None` where a stated
-    /// number bounds nothing (not finite, or negative).
-    fn bound(self, across: f64) -> Option<B>;
-}
-
-impl States<Reach> for f64 {
-    fn bound(self, across: f64) -> Option<Reach> {
-        (self.is_finite() && self >= 0.0).then_some(Reach {
-            across,
-            along: self,
-        })
-    }
-}
-
-impl States<Self> for Unstated {
-    fn bound(self, _across: f64) -> Option<Self> {
-        Some(self)
-    }
 }
 
 /// **Why [`decide_admit`] refused a candidate**: its residual read
@@ -272,10 +232,10 @@ pub enum Unadmitted {
 /// `candidate` an `f64` search proposed, and the `check` the site holds
 /// it to, read at `T` at the candidate. The check's residual is decided
 /// against `band` under `row`; a reading in the band's zero admits the
-/// candidate with what the check stated: a finite reach as a [`Reach`]
-/// (the band's zero across, the check's reach along), no reach as
-/// [`Unstated`]; and whatever else the check computed there (`W`). Any
-/// other reading refuses ([`Unadmitted`]).
+/// candidate with what the check stated, a finite reach as a [`Reach`]
+/// (the band's zero across, the check's reach along), and whatever else
+/// the check computed there (`W`). Any other reading refuses
+/// ([`Unadmitted`]).
 ///
 /// # Errors
 ///
@@ -283,12 +243,12 @@ pub enum Unadmitted {
 /// band, [`Unadmitted::Undecided`] where it is in its escalation,
 /// [`Unadmitted::Unbounded`] where the check stated a reach that bounds
 /// nothing.
-pub fn decide_admit<T: Certifies, W, R: States<B>, B>(
+pub fn decide_admit<T: Certifies, W>(
     row: &'static str,
     candidate: f64,
     band: Band,
-    check: impl FnOnce(T) -> Checked<T, W, R>,
-) -> Result<(Admitted<T, B>, W), Unadmitted> {
+    check: impl FnOnce(T) -> Checked<T, W>,
+) -> Result<(Admitted<T>, W), Unadmitted> {
     let value = T::from_computed(candidate);
     let Checked {
         residual,
@@ -296,10 +256,18 @@ pub fn decide_admit<T: Certifies, W, R: States<B>, B>(
         witness,
     } = check(value);
     match crate::k_stats::decide(row, residual, band) {
-        Ok(Sign::Zero) => match reach.bound(band.zero()) {
-            Some(bound) => Ok((Admitted { value, bound }, witness)),
-            None => Err(Unadmitted::Unbounded { row, candidate }),
-        },
+        // A reach that is not finite, or is negative, bounds nothing.
+        Ok(Sign::Zero) if reach.is_finite() && reach >= 0.0 => Ok((
+            Admitted {
+                value,
+                bound: Reach {
+                    across: band.zero(),
+                    along: reach,
+                },
+            },
+            witness,
+        )),
+        Ok(Sign::Zero) => Err(Unadmitted::Unbounded { row, candidate }),
         Ok(Sign::Positive | Sign::Negative) => Err(Unadmitted::Off { row, candidate }),
         Err(why) => Err(Unadmitted::Undecided(why)),
     }

@@ -244,13 +244,13 @@ fn coplanar_split_e2e_volume_and_watertight() {
             "{name} at tier 3"
         );
         // The pinch's tip copies share the cut vertex's point (D1 tier
-        // 3′), so the census clears the touch with no records.
+        // 3′); the tip line between them reads the half's own record.
         let points: std::collections::BTreeSet<_> = b.vertices().map(|(_, v)| v.point).collect();
         shared_points += b.vertices().count() - points.len();
         assert_eq!(
-            topo::validate_pseudomanifold(b, &topo::ContactRecords::default(), Tol::witness()),
+            topo::validate_pseudomanifold(b, b.records(), Tol::witness()),
             Ok(()),
-            "{name} passes the pseudomanifold door with no records"
+            "{name} passes the pseudomanifold door over its own records"
         );
         total += topo::test_support::pinned_volume("the measured body", b, Tol::witness()).volume;
         let m = mesh::tessellate(b, 5e-3, Tol::witness())

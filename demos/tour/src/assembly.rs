@@ -83,7 +83,7 @@
 //!   measured on the world's axes, carried onto the mated direction by
 //!   the least turn from where the mate's orientation puts the copy's,
 //!   and the spin is the turn left about the target face's own outward
-//!   normal, whichever side the rest's flip is written on. A seat on an
+//!   normal, whatever the rest's sense. A seat on an
 //!   upward face writes a turn about the world's vertical as it is, and
 //!   a seat under a downward face writes it negated (`stand_doc`).
 //!
@@ -104,11 +104,11 @@ use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
     Advisory, BodyRead, CancelToken, CheckEvidence, CheckId, ChecksConfig, Constraint, Coord,
     Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeValue,
-    FreeVar, LoopProgram, Mate, MateFault, MateRef, Node, OVERCONSTRAINED_RECOURSE, Operand,
-    Orientation, PartResolver, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Severity,
-    SitedFace, Subject, TargetAxis, UNPINNED_RECOURSE, VarId, VarName, apply, content_pin,
-    evaluate, flatten, inline, load, mixed_pins, parse_formula, product_named, product_recorded,
-    run_checks, run_checks_on, save, solve_document, split, stand,
+    FreeVar, LoopProgram, Mate, MateFault, MateRef, MateSense, Node, OVERCONSTRAINED_RECOURSE,
+    Operand, PartResolver, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Sensed, Severity,
+    SitedFace, SolvedPoses, Subject, TargetAxis, UNPINNED_RECOURSE, VarId, VarName, apply,
+    content_pin, evaluate, flatten, inline, load, mixed_pins, parse_formula, product_named,
+    product_recorded, run_checks, run_checks_on, save, split, stand,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -236,13 +236,6 @@ fn plane(instance: RecipeNodeId, local: &StableName) -> Operand {
     }))
 }
 
-/// `pose`, its sense reversed.
-fn flipped(pose: Operand) -> Operand {
-    Operand::Pose(Box::new(PoseDef::Flip {
-        pose: RoleRead::plain(pose),
-    }))
-}
-
 /// `plane` slid along its own normal by `by` metres — a standoff.
 fn standoff(plane: Operand, by: f64) -> Operand {
     Operand::Pose(Box::new(PoseDef::Slide {
@@ -253,13 +246,13 @@ fn standoff(plane: Operand, by: f64) -> Operand {
 }
 
 /// A face of the copy resting against a face of what it joins: the
-/// copy's plane equated with the other's FLIPPED, so the two outward
-/// normals face each other. `on` reads the copy the mate places.
+/// copy's plane and the other's, OPPOSED, so the two outward normals
+/// face each other. `on` reads the copy the mate places.
 fn rest(on: Operand, against: Operand) -> Mate<Formula> {
     Mate {
         on: on.into(),
-        to: flipped(against).into(),
-        orient: Orientation::IDENTITY,
+        to: against.into(),
+        sensed: Some(Sensed::new(MateSense::Opposed)),
     }
 }
 
@@ -1083,12 +1076,7 @@ fn stand_scene(ws: &Workspace, stand: &Stand, bench: &Bench, tol: Tol) -> Evalua
     // world's space — the near post by its pin, the rest because each
     // bundle's one mate pins it onto a copy that is — and no bundle
     // records a fault.
-    let poses = solve_document(
-        doc,
-        &with_store(ws),
-        &pncad::document::CancelToken::new(),
-        tol,
-    );
+    let poses = SolvedPoses::of(doc, &ev);
     for (copy, what) in [
         (stand.post_a, "the near post"),
         (stand.shelf_i, "the shelf"),
@@ -1290,7 +1278,7 @@ fn poses(
             "what re-keyed re-ran, and everything else was reused"
         );
         placed_as_composed(ws, stand, bench, &ev, degrees.to_radians(), tol);
-        far_post_solved(&doc, stand, &with_store(ws), degrees.to_radians(), tol);
+        far_post_solved(&doc, stand, &ev, degrees.to_radians());
         shelf_stays_on_the_pivot(&ev, stand, degrees, tol);
         let (gathered, _) = product_of(&doc, &ev, tol);
         let volume = pncad::topo::mass_properties(
@@ -1395,8 +1383,8 @@ fn placed_as_composed(
 /// no more — a solve that
 /// rotated it further and still landed its seating point would pass
 /// the translation check and put the part in sideways.
-fn far_post_solved(doc: &ProfileDoc, stand: &Stand, opts: &EvalOptions, swing: f64, tol: Tol) {
-    let solved = solve_document(doc, opts, &pncad::document::CancelToken::new(), tol)
+fn far_post_solved(doc: &ProfileDoc, stand: &Stand, ev: &Evaluation<f64>, swing: f64) {
+    let solved = SolvedPoses::of(doc, ev)
         .placement(doc, stand.post_b)
         .expect("the far post is placed");
     let (sin, cos) = swing.sin_cos();
@@ -1806,16 +1794,9 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
     // for bit — where an instance sits is document data, and a round
     // trip that dropped it would still pass every name check above
     // while moving the part.
-    let solved = |doc: &ProfileDoc, placement| {
-        solve_document(
-            doc,
-            &with_store(ws),
-            &pncad::document::CancelToken::new(),
-            tol,
-        )
-        .placement(doc, placement)
-        .expect("the shelf is placed in the world")
-    };
+    let stood = SolvedPoses::of(layout, &before_ev)
+        .placement(layout, shelf_i)
+        .expect("the shelf is placed in the world");
     // The restored shelf stands in the part's world, a space of its
     // own, at the pose its bundle gives it; that space is placed into
     // the world at the identity, the remainder instance's bundle.
@@ -1827,12 +1808,7 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
         on_the_world(&back.doc, back.placement),
         "the part's world is placed into the world by values alone"
     );
-    let poses = solve_document(
-        &back.doc,
-        &with_store(ws),
-        &pncad::document::CancelToken::new(),
-        tol,
-    );
+    let poses = SolvedPoses::of(&back.doc, &back_ev);
     assert_eq!(
         poses.relative(back.placement),
         Some(Frame::IDENTITY),
@@ -1840,7 +1816,7 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
     );
     assert_eq!(
         poses.relative(restored),
-        Some(solved(layout, shelf_i)),
+        Some(stood),
         "the round trip puts the shelf back where it stood, exactly"
     );
     println!(
@@ -1943,14 +1919,9 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
 fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, tol: Tol) {
     println!("\n-- the update door: moving a pin is a recorded edit --");
     let before = run(&bench.doc, &with_store(ws), tol);
-    let crate_before = solve_document(
-        &bench.doc,
-        &with_store(ws),
-        &pncad::document::CancelToken::new(),
-        tol,
-    )
-    .placement(&bench.doc, bench.crate_i)
-    .expect("the crate is placed on the shelf");
+    let crate_before = SolvedPoses::of(&bench.doc, &before)
+        .placement(&bench.doc, bench.crate_i)
+        .expect("the crate is placed on the shelf");
     let (before_body, _) = product_of(&bench.doc, &before, tol);
     let before_volume = pncad::topo::mass_properties(
         &crate::booleans::at_rest(&before_body, tol),
@@ -2021,14 +1992,10 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     // shelf's TOP face, so it rides up with the board by exactly the
     // thickness it gained, and the at-rest check passes the bench as it
     // stands.
-    let crate_after = solve_document(
-        &updated,
-        &with_store(ws),
-        &pncad::document::CancelToken::new(),
-        tol,
-    )
-    .placement(&updated, bench.crate_i)
-    .expect("the crate is placed on the thicker shelf");
+    let after_poses = SolvedPoses::of(&updated, &after);
+    let crate_after = after_poses
+        .placement(&updated, bench.crate_i)
+        .expect("the crate is placed on the thicker shelf");
     let risen = crate_after.translation[2] - crate_before.translation[2];
     assert!(
         (risen - SHELF_THICKNESS * 0.5).abs() < 1e-12,
@@ -2067,19 +2034,11 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     // lint, not a refusal. The post is referenced twice; move ONE with
     // the primitive and the lint reports the multiplicity with the
     // nodes holding each pin.
-    // Where the shelf sits on the posts as they are — read now, while
-    // the store still holds the version both posts pin: a seat's pose
-    // is read off the post's own cap face, so a solve of a document
-    // whose pin the store has moved past refuses that side rather than
-    // remember an old pose.
-    let shelf_before = solve_document(
-        &updated,
-        &with_store(ws),
-        &pncad::document::CancelToken::new(),
-        tol,
-    )
-    .placement(&updated, stand.shelf_i)
-    .expect("the shelf is solved before the migration");
+    // Where the shelf sits on the posts as they are: read off `after`,
+    // the evaluation taken before either post is migrated.
+    let shelf_before = after_poses
+        .placement(&updated, stand.shelf_i)
+        .expect("the shelf is solved before the migration");
     let mut shorter = ws
         .resolve(
             &DocRef {
@@ -2167,14 +2126,10 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     // the shelf's underside still holds, and the at-rest check passes both
     // seats. The face name is the state; the pose is derived.
     let ev = run(&migrated, &with_store(ws), tol);
-    let shelf_after = solve_document(
-        &migrated,
-        &with_store(ws),
-        &pncad::document::CancelToken::new(),
-        tol,
-    )
-    .placement(&migrated, stand.shelf_i)
-    .expect("the shelf is solved after the migration");
+    let migrated_poses = SolvedPoses::of(&migrated, &ev);
+    let shelf_after = migrated_poses
+        .placement(&migrated, stand.shelf_i)
+        .expect("the shelf is solved after the migration");
     let dropped = shelf_before.translation[2] - shelf_after.translation[2];
     assert!(
         (dropped - 0.04).abs() < 1e-12,
@@ -2188,14 +2143,9 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     // crate rests on the shelf's top face, so it comes down with the
     // shelf by the same height; the at-rest check finds nothing on the
     // migrated bench.
-    let crate_migrated = solve_document(
-        &migrated,
-        &with_store(ws),
-        &pncad::document::CancelToken::new(),
-        tol,
-    )
-    .placement(&migrated, bench.crate_i)
-    .expect("the crate is solved after the migration");
+    let crate_migrated = migrated_poses
+        .placement(&migrated, bench.crate_i)
+        .expect("the crate is solved after the migration");
     let crate_dropped = crate_after.translation[2] - crate_migrated.translation[2];
     assert!(
         (crate_dropped - 0.04).abs() < 1e-12,

@@ -54,7 +54,7 @@ fn cubic(z: [f64; 4]) -> NurbsCurve3<f64> {
 fn walked_crossing(carrier: &geom::Curve3<f64>) -> (f64, crate::curve_face::Along<f64>) {
     let span = Span::new(carrier, (0.0, 1.0));
     let walked = super::method(&span, &ground(), band());
-    match (&walked.roots[..], walked.reaches()) {
+    match (&walked.roots[..], &walked.reaches()[..]) {
         (&[t], &[along]) => (t, along),
         _ => panic!("one crossing with its reach: {walked:?}"),
     }
@@ -509,18 +509,14 @@ fn settled(
     net: &NurbsCurve3<Interval>,
     candidate: f64,
 ) -> Result<Interval, geom_core::solved::Unadmitted> {
-    use crate::curve_face::{Door, Proposal, StoreRefusal, StoresCrossing};
+    use crate::curve_face::{Proposal, StoreRefusal, StoresCrossing};
     use geom_core::Real as _;
     let plane = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     }
     .map_scalar(geom_core::lift::Stated(|x| Interval::from_bounds(x, x)));
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
-    let found = Proposal::stated(
-        &carrier,
-        Interval::from_bounds(candidate, candidate),
-        Door::SplineComposite,
-    );
+    let found = Proposal::stated_at(&carrier, Interval::from_bounds(candidate, candidate));
     let span = Span::new(&carrier, (Interval::zero(), Interval::one()));
     Interval::store(&found, &span, &plane, band())
         .map(|(t, _)| t)
@@ -688,7 +684,7 @@ fn admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse() {
 /// the reach. The same crossing at the span's middle is inside.
 #[test]
 fn a_roots_own_place_is_read_for_every_candidate_or_refuses() {
-    use crate::curve_face::{Door, JoinedKind, OwnPlace, Place, Proposal, own_place};
+    use crate::curve_face::{JoinedKind, OwnPlace, Place, Proposal, own_place};
     let shallow = |root: f64| {
         let z = move |t: f64| 1e-3 * (t - root);
         let net = cubic([z(0.0), z(1.0 / 3.0), z(2.0 / 3.0), z(1.0)]);
@@ -708,10 +704,7 @@ fn a_roots_own_place_is_read_for_every_candidate_or_refuses() {
     let (carrier, z) = shallow(root);
     let alone = [root - 9e-7, root, 1.0 - 2e-8, 1.0 - 5e-9].map(|c| {
         assert!(z(c).abs() <= ZERO, "{c} reads on the plane");
-        own(
-            &carrier,
-            Proposal::stated(&carrier, c, Door::SplineComposite),
-        )
+        own(&carrier, Proposal::stated_at(&carrier, c))
     });
     assert!(
         matches!(
@@ -726,10 +719,7 @@ fn a_roots_own_place_is_read_for_every_candidate_or_refuses() {
         "read for itself, a candidate answers by where it stands: {alone:?}"
     );
     let (t, along) = walked_crossing(&carrier);
-    let every = own(
-        &carrier,
-        Proposal::stated_within(&carrier, t, Door::SplineComposite, along),
-    );
+    let every = own(&carrier, Proposal::stated_within(&carrier, t, along));
     assert!(
         matches!(
             &every,
@@ -740,10 +730,7 @@ fn a_roots_own_place_is_read_for_every_candidate_or_refuses() {
     );
     let (carrier, _) = shallow(0.5);
     let (t, along) = walked_crossing(&carrier);
-    let middle = own(
-        &carrier,
-        Proposal::stated_within(&carrier, t, Door::SplineComposite, along),
-    );
+    let middle = own(&carrier, Proposal::stated_within(&carrier, t, along));
     assert!(
         matches!(middle, OwnPlace::Inside(_)),
         "the ends are far past the reach: {middle:?}"

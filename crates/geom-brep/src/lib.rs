@@ -134,6 +134,7 @@ pub mod pcurve;
 pub mod pcurve_cache;
 pub(crate) mod piece;
 pub mod plane_eq;
+pub mod plane_gap;
 pub mod props;
 pub mod quartic;
 pub mod recourse;
@@ -142,6 +143,7 @@ pub mod row_contact;
 pub mod rows;
 pub mod sector_shape;
 pub(crate) mod shape_operator;
+pub mod span_height;
 pub mod ssi;
 pub mod tangent;
 pub mod variety;
@@ -196,7 +198,7 @@ pub use edge_nurbs::{
     analytic_rung3, arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs, first_within,
     is_analytic, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs,
     probe_pick, sub_arc_angle_at_fraction, sub_arc_at, sub_arc_fraction_at_angle, sub_arc_joint,
-    sub_arc_tan_quarter,
+    sub_arc_joint_part, sub_arc_tan_quarter,
 };
 pub use edge_wedge::{
     Bend, WedgeClass, WedgeRefusal, WedgeVerdict, WedgeWalk, edge_wedge_over, edge_wedge_over_as,
@@ -212,7 +214,7 @@ pub use enters::{
 pub use extent::{
     BoundaryStations, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds, PlacedReach, Reach,
     SideLength, SpanPiece, anchored_at, centre_line, cover_diameter, decide_at_lever,
-    decide_at_lever_off, decide_at_levers, edge_coordinate_reach_below, edge_extent_inf,
+    decide_at_lever_off, decide_at_levers, edge_coordinate_along_below, edge_extent_inf,
     edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter,
     points_lever_from, span_pieced, span_pieces, span_reach_bounds, surface_anchored_at,
 };
@@ -231,17 +233,19 @@ pub use implicit::{
 pub use intersect::{
     ApexFansMeeting, ConeCylinderSection, ConeSphereSection, ConeTorusSection, ConicArcError,
     ConicBranch, EqualCylinderSection, OpenConic, OpenConicSection, PairRoute, ParallelAxes,
-    PlaneConeSection, PlaneCylinderSection, PlaneSite, PlaneSphereSection, PlaneTorusSection, Rung,
-    SectionError, SectionPlane, SphereSphereSection, cone_cone_apex_meeting, cone_cylinder_section,
-    cone_plane_apex_extrema, cone_sphere_section, cone_torus_section, cylinder_axes_coplanar,
-    cylinder_axes_parallel, cylinder_cylinder_section, parallel_axes_at, plane_cone_apex_extrema,
-    plane_cone_section, plane_cylinder_section, plane_cylinder_section_read, plane_sphere_section,
+    PlaneConeSection, PlaneCylinderSection, PlanePlaneSection, PlaneSite, PlaneSphereSection,
+    PlaneTorusSection, Rung, SectionError, SectionPlane, SphereSphereSection,
+    cone_cone_apex_meeting, cone_cylinder_section, cone_plane_apex_extrema, cone_sphere_section,
+    cone_torus_section, cylinder_axes_coplanar, cylinder_axes_parallel, cylinder_cylinder_section,
+    parallel_axes_at, plane_cone_apex_extrema, plane_cone_section, plane_cylinder_section,
+    plane_cylinder_section_read, plane_plane_section, plane_sphere_section,
     plane_torus_axis_normal, plane_torus_section, route, route_pose, sphere_sphere_section,
     tilted_section_major,
 };
 pub use keys::{CurveKey, PENDING_SURFACE, PointKey, SurfaceKey, SurfaceMiss, SurfacePair};
 pub use locus::{
-    TangentLocus, TangentLocusError, tangent_locus, tangent_locus_kinds, tangent_locus_of_faces,
+    Crossed, TangentLocus, TangentLocusError, carriers_crossed, tangent_locus, tangent_locus_kinds,
+    tangent_locus_of_faces,
 };
 pub use locus_certificate::{Certified, LocusCertificate};
 pub use mapped::{MappedCurve, MappedSource, SketchSegment, SubRange};
@@ -262,20 +266,20 @@ pub use offset_fit_lane::{OFFSET_FIT_DOOR_HOLDERS, OffsetFitLane, OffsetFitLaneO
 pub use offset_meters::ChartArmRefusal;
 pub use pair_section::{
     ApexContact, ArcPlace, AxisPose, CarriedComponent, CarriedSection, CarryError, CarryRefusal,
-    CcDecision, CcNode, CcStance, ChartReach, ClassCarrier, CoaxialTangent, Coincident,
-    ComponentEnds, ComponentShape, Components, ConeTorusPose, ConeTorusRefusal, CsDecision,
-    CsStance, CtStance, CylinderCylinderPose, CylinderSpherePose, CylinderTorusPose, FittedCarrier,
-    Gap, HeldRead, KnownPair, KnownRow, KtQuestion, KtStance, LoopTubeRefusal, NoCarrier, NodeEnd,
-    NodeEnds, NodeLine, NodeSet, PadBox, PadsStop, PairPose, PairSection, PairSide,
-    PlaneTorusMeridian, PlaneTorusPose, PoseRefusal, PtCut, PtPinch, PtStance, RaySense, Reached,
-    RegionPlacement, Ring, SectionComponent, SectionDecision, SectionNode, SectionPick,
-    SectionRead, SiteFoot, SiteReading, SiteRefusal, SpanEnd, SphereTorusPose, SplineImplicitPose,
-    SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance, TT_COINCIDENT, TT_COINCIDENT_FLOOR,
-    TorusCoincidence, TorusData, TorusDatum, TorusDisplacement, TorusGap, TorusPoseRefusal,
-    TorusQuestion, TorusTorusPose, TtStance, Turn, Winding, WindsRefusal, ZeroKind, ZeroVerdict,
-    axis_pose, coaxial_tangent, coaxial_tangent_circle, coaxial_tangent_kinds, line_tilt,
-    pair_section, pair_section_held, plane_torus_closed_form, spline_pair_section, square_part,
-    tori_coincide,
+    CcDecision, CcNode, CcStance, ChartReach, ClassCarrier, ClosedDoor, ClosedSection,
+    CoaxialTangent, Coincident, ComponentEnds, ComponentShape, Components, ConeTorusPose,
+    ConeTorusRefusal, CsDecision, CsStance, CtStance, CylinderCylinderPose, CylinderSpherePose,
+    CylinderTorusPose, DoorReach, FittedCarrier, Gap, KnownPair, KnownRow, KtQuestion, KtStance,
+    LoopTubeRefusal, NoCarrier, NodeEnd, NodeEnds, NodeLine, NodeSet, PadBox, PadsStop, PairPose,
+    PairSection, PairSide, PlaneTorusMeridian, PlaneTorusPose, PoseRefusal, PtCut, PtPinch,
+    PtStance, RaySense, Reached, RegionPlacement, Ring, SectionComponent, SectionDecision,
+    SectionNode, SectionPick, SectionRead, SiteFoot, SiteReading, SiteRefusal, SpanEnd,
+    SphereTorusPose, SplineImplicitPose, SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance,
+    TT_COINCIDENT, TT_COINCIDENT_FLOOR, TorusCoincidence, TorusData, TorusDatum, TorusDisplacement,
+    TorusGap, TorusPoseRefusal, TorusQuestion, TorusTorusPose, TtStance, Turn, Winding,
+    WindsRefusal, ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_circle,
+    coaxial_tangent_kinds, line_tilt, pair_section, plane_torus_closed_form, spline_pair_section,
+    square_part, tori_coincide,
 };
 /// [`CarryError`]'s and [`CarryRefusal`]'s compiler-derived kinds, for a
 /// roster that samples every arm.
@@ -292,7 +296,7 @@ pub use pcurve_cache::{
     IncidenceRefusal, IsoFamily, IsoFamilyRefusal, IsoReading, LaneGap, NoChartSup, NoSpeedBound,
     OffMargin, Pcurve, PcurveCache, PcurveCertificate, PcurveCertifyError, PcurveCheck, PcurveKind,
     Period, PoleEnd, ProjectedChart, ProjectedImage, RowAtRest, Ruling, SectorChannel,
-    SingularEnds, SpiricImage, WalkStop, WallTorus, angle_rate, azimuth_lever_inf,
+    SingularEnds, SpeedReader, SpiricImage, WalkStop, WallTorus, angle_rate, azimuth_lever_inf,
     chart_iso_family, chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf,
     chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, harmonic_form_of, harmonic_range,
     incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
@@ -328,4 +332,4 @@ pub use tangent::{
     TANGENT_DRIFT_COAXIAL, TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet,
     tangent_span_bounds,
 };
-pub use within_band::{BandReading, BandRefusal, ScalarLanes};
+pub use within_band::{BandReading, BandRefusal, Reader, ScalarLanes, edge_operand};

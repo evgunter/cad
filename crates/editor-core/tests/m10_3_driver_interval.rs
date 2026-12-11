@@ -271,7 +271,7 @@ pub(crate) fn sliver_axis() -> ProfileDoc {
     let target = fixture::space(&r.doc, block);
     let placed = editor_core::Placed::of(
         &r.doc,
-        vec![fixture::mate(edge.read.clone(), meet)],
+        vec![fixture::same(edge.read.clone(), meet)],
         Vec::new(),
     );
     r.insert(Node::place(

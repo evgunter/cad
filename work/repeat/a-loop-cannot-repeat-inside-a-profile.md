@@ -7,7 +7,7 @@ opened: 2026-11-20
 priority: P1
 cost: X
 points: 36
-blocked_on: [profile-readers-read-kernel-steps-through-the-written-address-map, a-profile-piece-name-carries-its-member, a-profiles-loop-list-repeats-a-loop-with-each, a-chain-repeats-a-run-of-its-steps-with-each, a-ring-closes-each-k-from-its-start-point, the-profile-editor-shows-and-writes-a-repeated-loop-or-run, python-writes-each-k-around-a-loop-or-a-run]
+blocked_on: [a-chain-repeats-a-run-of-its-steps-with-each, a-ring-closes-each-k-from-its-start-point, the-profile-editor-shows-and-writes-a-repeated-loop-or-run, python-writes-each-k-around-a-loop-or-a-run]
 ---
 
 

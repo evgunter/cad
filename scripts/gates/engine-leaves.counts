@@ -41,7 +41,7 @@ boolean-names-splitting     4  boolean/mod.rs
 boolean-names-splitting     7  boolean/ops.rs
 boolean-names-splitting     2  boolean/reduce.rs
 boolean-names-splitting     9  boolean/refusal_routes.rs
-boolean-names-splitting    18  boolean/sectors.rs
+boolean-names-splitting    14  boolean/sectors.rs
 
 crate-visible               5  boolean/carrier_pair.rs
 crate-visible               9  boolean/combine.rs
@@ -51,11 +51,11 @@ crate-visible              10  boolean/fate.rs
 crate-visible               5  boolean/glue.rs
 crate-visible               5  boolean/holdings.rs
 crate-visible               2  boolean/insert.rs
-crate-visible             140  boolean/mod.rs
+crate-visible             139  boolean/mod.rs
 crate-visible               3  boolean/nary.rs
-crate-visible              21  boolean/ops.rs
+crate-visible              20  boolean/ops.rs
 crate-visible               1  boolean/overlap.rs
-crate-visible              19  boolean/records.rs
+crate-visible              16  boolean/records.rs
 crate-visible               7  boolean/reduce.rs
 crate-visible              19  boolean/refusal_routes.rs
 crate-visible              12  boolean/section_cert.rs
@@ -73,21 +73,21 @@ crate-visible               4  splitting/neighborhood.rs
 crate-visible               1  splitting/order.rs
 crate-visible              13  splitting/pieced_arc.rs
 crate-visible               2  splitting/reassembly.rs
-crate-visible               7  splitting/spiric_arc.rs
+crate-visible               3  splitting/spiric_arc.rs
 crate-visible               3  splitting/spline_arc.rs
 
 names-boolean               1  attach.rs
-names-boolean               3  bound_side.rs
-names-boolean             285  census.rs  # work/onecopy/the-census-sort-of-a-boolean-refusal-has-no-legal-home-under-topo-homes
+names-boolean               2  bound_side.rs
+names-boolean             282  census.rs  # work/onecopy/the-census-sort-of-a-boolean-refusal-has-no-legal-home-under-topo-homes
 names-boolean               1  census/curved.rs
 names-boolean               6  census/confirm_only.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 names-boolean               1  census/finding_solids.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 names-boolean               1  census/in_plane.rs
 names-boolean               1  census/pierce_fuzz.rs
 names-boolean               1  census/point.rs
-names-boolean              40  census/self_touch.rs
+names-boolean              39  census/self_touch.rs
 names-boolean               3  cert_m3r1_probes.rs
-names-boolean              14  coincidence.rs
+names-boolean              25  coincidence.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 names-boolean              10  construction.rs
 names-boolean               1  euler.rs
 names-boolean              30  finish.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
@@ -97,9 +97,8 @@ names-boolean              14  instance.rs
 names-boolean              68  lib.rs
 names-boolean              94  lineage.rs
 names-boolean              85  link/cone_fuzz.rs
-names-boolean              23  merge_faces.rs
+names-boolean              28  merge_faces.rs  # work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
 names-boolean               1  offset_axial.rs
-names-boolean               1  offset_derive.rs
 names-boolean               1  offset_general.rs
 names-boolean               1  offset_together.rs
 names-boolean               1  one_region.rs
@@ -111,7 +110,7 @@ names-boolean               6  separation.rs
 names-boolean              36  shell.rs
 names-boolean               1  solid_contain/curved_edges.rs  # work/onecopy/the-containment-move-leaves-two-names-in-boolean
 names-boolean               2  surgery.rs
-names-boolean              28  test_support_holdings.rs
+names-boolean              25  test_support_holdings.rs
 names-boolean               6  test_support_samples.rs
 names-boolean              26  test_support_volume.rs
 names-boolean              33  tier3_tests.rs
@@ -125,6 +124,7 @@ names-splitting            16  chord_join/ring_side_rows.rs  # work/onedoor/chor
 names-splitting             7  chord_join/sibling_escalation_rows.rs
 names-splitting            61  contain.rs  # work/onedoor/chord-joins-ring-side-reads-the-splitting-engines-loop-containment
 names-splitting            18  contain_loop.rs  # work/onedoor/chord-joins-ring-side-reads-the-splitting-engines-loop-containment
+names-splitting             1  finish.rs  # work/onedoor/chord-joins-ring-side-reads-the-splitting-engines-loop-containment
 names-splitting            11  lib.rs
 names-splitting             1  lineage.rs
 names-splitting             3  offset_together.rs
@@ -141,7 +141,7 @@ names-splitting             2  surgery.rs
 names-splitting             2  test_support_fixtures.rs
 names-splitting            27  test_support_samples.rs
 names-splitting             4  tier3_tests.rs
-names-splitting             8  torus_region.rs  # work/onedoor/splitting-arc-readers-take-no-body
+names-splitting             6  torus_region.rs  # work/onedoor/splitting-arc-readers-take-no-body
 names-splitting            37  validate.rs
 names-splitting            19  vertex_section.rs
 
@@ -157,7 +157,7 @@ refused-binding             4  validate.rs
 
 splitting-names-boolean     5  splitting/classify.rs
 splitting-names-boolean     1  splitting/containment.rs
-splitting-names-boolean    36  splitting/finish.rs
+splitting-names-boolean    34  splitting/finish.rs
 splitting-names-boolean     2  splitting/mod.rs
 splitting-names-boolean     1  splitting/section.rs
 
@@ -167,7 +167,6 @@ ambiguous Crossing                       # chart_region.rs
 ambiguous Held                           # census.rs
 ambiguous Landing                        # attach.rs
 ambiguous Locus                          # census/point.rs
-ambiguous Oval                           # ring_path.rs
 ambiguous Partner                        # ring_path/spline_fuzz.rs
 ambiguous Piece                          # census/depth_gap.rs, injective.rs, ring_path.rs
 ambiguous Refusal                        # link.rs

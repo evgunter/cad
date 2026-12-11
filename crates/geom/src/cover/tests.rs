@@ -22,7 +22,9 @@ use crate::{Conic, Curve3, Frame, Line, Surface, SurfaceKind};
 
 test_utils::gated_to![
     "crates/geom/src/curves/boxes.rs",
-    "crates/geom/src/curves.rs"
+    "crates/geom/src/curves.rs",
+    "crates/geom/src/cover/gauge.rs",
+    "crates/geom/src/curves/conic.rs"
 ];
 
 fn iv(x: f64) -> Interval {
@@ -2476,6 +2478,7 @@ fn a_far_sections_cover_holds_its_stored_arc() {
     }
 }
 
+mod gauge_rows;
 mod held_arc_rows;
 mod held_arc_sweep;
 

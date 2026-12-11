@@ -62,15 +62,15 @@ const BASE_WIDTH: f64 = 4.0;
 const BLOCK_WIDTH: f64 = 1.0;
 const BLOCK_HEIGHT: f64 = 2.0;
 
-/// **`face`'s plane slid `h` along its own outward normal and flipped**:
-/// a target a face rests against at a standoff of `h`.
+/// **`face`'s plane slid `h` along its own outward normal**: a target a
+/// face rests against, opposed, at a standoff of `h`.
 fn standoff(face: SitedFace, h: f64) -> Operand {
     let plane = fixture::plane(face);
-    fixture::flip(Operand::Pose(Box::new(PoseDef::Slide {
+    Operand::Pose(Box::new(PoseDef::Slide {
         pose: RoleRead::plain(plane.clone()),
         along: RoleRead::through(plane, PoseRole::Normal),
         by: len(h),
-    })))
+    }))
 }
 
 /// A wide base slab pinned to the world and three blocks with empty
@@ -148,7 +148,7 @@ impl Scene {
     /// square to the base: a plane mate and the constant `0` on each
     /// freedom it leaves.
     fn rest_on_base(&mut self, block: RecipeNodeId, h: f64) -> MateRef {
-        let mate = fixture::mate(
+        let mate = fixture::opposed(
             fixture::plane(self.block_cap(block, CapEnd::Start)),
             standoff(self.base_top(), h),
         );
@@ -159,7 +159,7 @@ impl Scene {
     /// `(x, y)` and its axes the base's: the rest and its three values,
     /// which pin it.
     fn seat_on_base(&mut self, block: RecipeNodeId, x: f64, y: f64) -> MateRef {
-        let mate = fixture::mate(
+        let mate = fixture::opposed(
             fixture::plane(self.block_cap(block, CapEnd::Start)),
             standoff(self.base_top(), 0.0),
         );
@@ -204,7 +204,7 @@ impl Scene {
     /// A second rest of `block` on the base `h` above it, past the
     /// door: a plane mate beside the rest the bundle holds.
     fn second_rest(&mut self, block: RecipeNodeId, h: f64) -> MateRef {
-        let mate = fixture::mate(
+        let mate = fixture::opposed(
             fixture::plane(self.block_cap(block, CapEnd::Start)),
             standoff(self.base_top(), h),
         );

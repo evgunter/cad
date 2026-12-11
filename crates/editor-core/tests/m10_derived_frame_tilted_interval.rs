@@ -127,10 +127,12 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
         about: RoleRead::plain(fixture::axis(rim)),
         by: tilt,
     }));
-    let to = if derived {
-        tilted
+    // The boss's own start cap faces down, so it is rested on opposed;
+    // the cube's end cap faces up, the start cap's way.
+    let sense = if derived {
+        editor_core::MateSense::Same
     } else {
-        fixture::flip(tilted)
+        editor_core::MateSense::Opposed
     };
     let placement = r.insert(crate::fixture::stood(editor_core::BodyRead::plain(
         editor_core::Operand::from(boss),
@@ -143,14 +145,17 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
         placement,
         editor_core::Mate {
             on: fixture::plane(start).into(),
-            to: to.into(),
-            // The start cap faces the plane's normal unflipped: the copy
-            // stands upended, its `z` along `−z`.
-            orient: editor_core::Orientation::new(
-                editor_core::SignedAxis::PlusX,
-                editor_core::SignedAxis::MinusZ,
-            )
-            .expect("x and z lie along two axes"),
+            to: tilted.into(),
+            // The start cap faces the plane's normal as the sense reads
+            // it: the copy stands upended, its `z` along `−z`.
+            sensed: Some(editor_core::Sensed {
+                sense,
+                orient: editor_core::Orientation::new(
+                    editor_core::SignedAxis::PlusX,
+                    editor_core::SignedAxis::MinusZ,
+                )
+                .expect("x and z lie along two axes"),
+            }),
         },
         vec![
             (
@@ -171,13 +176,15 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
 /// its authored twin does.** The acceptance row of the unit, at the
 /// widths the twin certifies at on the symbolic lane.
 ///
-/// What carried it was rule E ([`SymRules::common_factor`], the
-/// quotient's common factor): with the rule off — `without_rule_e`,
-/// M10-10's tier bit for bit — the derived boss refused under `Guided`
-/// on the carrier's end endpoint while the twin certified. Under D's
-/// placement solve the tilted copy's map is composed from its charts'
-/// frames, and the derived boss certifies with the rule off too, which
-/// is asserted here so the row says what the rule no longer has to do.
+/// What carried it was SYM-5's rule E (the quotient's common factor):
+/// at M10-10's tier the derived boss refused under `Guided` on the
+/// carrier's end endpoint while the twin certified. Rule E is now the
+/// normal form's lowest terms, which has no dial, so no tier turns it
+/// off. Under D's placement solve the tilted copy's map is composed from
+/// its charts' frames, and the derived boss certifies at M10-10's other
+/// rules too — rules F, G, H and the decision read shut,
+/// `without_rules_f_g_h_and_the_read` — which is asserted here so the
+/// row says what those rules do not have to do.
 ///
 /// At a half-width of `5e-2` the derived boss used to refuse on the
 /// stored interval's own span (`interval_span_forward`, the class
@@ -201,18 +208,220 @@ fn m10_the_tilted_derived_boss_certifies_where_its_authored_twin_does() {
         );
     }
 
-    // Rule E no longer carries it: under D's placement solve the tilted
-    // copy's map is composed from its charts' frames, and with the rule
-    // off the derived boss certifies where the twin does too.
-    let off = SymRules::without_rule_e();
+    // Rules F, G, H and the read do not carry it: with them shut the
+    // derived boss certifies where the twin does too.
+    let off = SymRules::without_rules_f_g_h_and_the_read();
     let (derived_off, _) = sym(&boss_on_tilted(1.0e-3, true), off, budget());
     let (authored_off, _) = sym(&boss_on_tilted(1.0e-3, false), off, budget());
     assert!(
         authored_off.is_empty(),
-        "the twin certifies with rule E off too: {authored_off:?}"
+        "the twin certifies with rules F, G, H and the read off too: {authored_off:?}"
     );
     assert!(
         derived_off.is_empty(),
-        "the derived boss certifies with rule E off too: {derived_off:?}"
+        "the derived boss certifies with rules F, G, H and the read off too: {derived_off:?}"
+    );
+}
+
+/// Where the in-plane turn of [`boss_on_spun`] is written.
+#[derive(Clone, Copy, Debug)]
+enum SpunBy {
+    /// On the cube's copy, a spin about the world's `z` with no mate:
+    /// the cap the boss rests on is read off the turned cube. A cap
+    /// read as a plane carries no direction in it, so the boss does not
+    /// turn with the cube.
+    Cube,
+    /// On the boss's own mate onto the unturned cube's cap.
+    Mate,
+}
+
+/// **The in-plane spin**: a unit cube, and a boss resting on its top
+/// cap turned about the cap's normal by `atan2(t, 1)` (`turned`) or by
+/// nothing, with `t` the widened parameter — the turn written where
+/// `by` says. The document, the boss's placement and the cube's (its
+/// extrude, under [`SpunBy::Mate`]).
+fn boss_on_spun(
+    half: f64,
+    by: SpunBy,
+    turned: bool,
+) -> (
+    ProfileDoc,
+    editor_core::RecipeNodeId,
+    editor_core::RecipeNodeId,
+) {
+    use editor_core::{Coord, TargetAxis};
+    let mut r = Recorder::new();
+    r.push(DocEdit::DeclareVar {
+        name: VarName::from_static("t"),
+        def: editor_core::VarDecl::Free(FreeVar::Continuous {
+            dim: Dimension::Scalar,
+            value: 0.25,
+            display_unit: UnitSym::canonical_for(Dimension::Scalar),
+            distribution: Some(Distribution::Uniform {
+                lo: -half,
+                hi: half,
+            }),
+        }),
+    });
+    let zero_angle = || Formula::zero(Dimension::Angle);
+    let zero_length = || Formula::zero(Dimension::Length);
+    let turn = if turned {
+        let t = Formula::named(VarName::from_static("t"), Dimension::Scalar);
+        Formula::atan2(t, scl(1.0)).expect("an angle")
+    } else {
+        zero_angle()
+    };
+    let p = r.insert(Node::Profile(fixture::desc(vec![fixture::square(
+        0.0, 0.0, 1.0,
+    )])));
+    let cube = r.insert(Node::Extrude {
+        profile: p.into(),
+        distance: len(1.0),
+    });
+    let (under, cube_at, mate_spin) = match by {
+        SpunBy::Cube => {
+            let copy = r.insert(crate::fixture::stood(editor_core::BodyRead::plain(
+                editor_core::Operand::from(cube),
+            )));
+            r.write(
+                copy,
+                editor_core::Placed {
+                    mates: Vec::new(),
+                    values: vec![
+                        (Coord::slide(TargetAxis::X), zero_length()),
+                        (Coord::slide(TargetAxis::Y), zero_length()),
+                        (Coord::slide(TargetAxis::Z), zero_length()),
+                        (Coord::Spin(Some(TargetAxis::X)), zero_angle()),
+                        (Coord::Spin(Some(TargetAxis::Y)), zero_angle()),
+                        (Coord::Spin(Some(TargetAxis::Z)), turn),
+                    ],
+                },
+            );
+            (editor_core::Operand::output(copy, 0), copy, zero_angle())
+        }
+        SpunBy::Mate => (editor_core::Operand::from(cube), cube, turn),
+    };
+    let boss_p = r.insert(Node::Profile(fixture::desc(vec![fixture::square(
+        0.0, 0.0, 0.5,
+    )])));
+    let boss = r.insert(Node::Extrude {
+        profile: boss_p.into(),
+        distance: len(0.25),
+    });
+    let top =
+        editor_core::Operand::select(under, vec![fixture::fname(cube, RoleSeg::Cap(CapEnd::End))]);
+    let placement = r.insert(crate::fixture::stood(editor_core::BodyRead::plain(
+        editor_core::Operand::from(boss),
+    )));
+    let start = editor_core::Operand::select(
+        boss,
+        vec![fixture::fname(boss, RoleSeg::Cap(CapEnd::Start))],
+    );
+    r.constrain(
+        placement,
+        editor_core::Mate {
+            on: fixture::plane(start).into(),
+            to: fixture::plane(top).into(),
+            sensed: Some(editor_core::Sensed {
+                sense: editor_core::MateSense::Same,
+                orient: editor_core::Orientation::new(
+                    editor_core::SignedAxis::PlusX,
+                    editor_core::SignedAxis::MinusZ,
+                )
+                .expect("x and z lie along two axes"),
+            }),
+        },
+        vec![
+            (Coord::slide(TargetAxis::X), zero_length()),
+            (Coord::slide(TargetAxis::Y), zero_length()),
+            (Coord::SPIN, mate_spin),
+        ],
+    );
+    (r.doc, placement, cube_at)
+}
+
+/// The vertices of each of `nodes`' bodies at the document's nominal
+/// values, sorted.
+fn nominal_vertices<const N: usize>(
+    doc: &ProfileDoc,
+    nodes: [editor_core::RecipeNodeId; N],
+) -> [Vec<[f64; 3]>; N] {
+    let ev = evaluate::<f64>(
+        doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    );
+    nodes.map(|node| body_vertices(&ev, node))
+}
+
+fn body_vertices(ev: &Evaluation<f64>, node: editor_core::RecipeNodeId) -> Vec<[f64; 3]> {
+    let Some(NodeResult::Ok(value)) = ev.result(node) else {
+        panic!("{node} evaluates: {:?}", ev.result(node));
+    };
+    let editor_core::ValuePayload::Body(body) = &value.payload else {
+        panic!("{node} is a body: {:?}", value.payload);
+    };
+    let body = crate::fixture::in_space(body);
+    let mut points: Vec<[f64; 3]> = body
+        .vertices()
+        .map(|(v, _)| {
+            let p = topo::readback::vertex_point(&body, v).expect("a vertex point");
+            [p.x, p.y, p.z]
+        })
+        .collect();
+    points.sort_by(|a, b| a.partial_cmp(b).expect("finite"));
+    points
+}
+
+/// **A boss turned in the plane of the cap it rests on certifies on
+/// the symbolic lane**, at a half-width of `1e-3`, and with rules F, G,
+/// H and the decision read off:
+/// the mate's turn reaches the boss, and a turn of the cube under it
+/// reaches the cap's plane but not the boss.
+#[test]
+fn m10_the_spun_boss_certifies_on_the_symbolic_lane() {
+    let half = 1.0e-3;
+    let (by_cube, at_cube, turned_cube) = boss_on_spun(half, SpunBy::Cube, true);
+    let (by_mate, at_mate, _) = boss_on_spun(half, SpunBy::Mate, true);
+    let (unturned, at_unturned, unturned_cube) = boss_on_spun(half, SpunBy::Mate, false);
+
+    let [cube_corners, turned_cube] = nominal_vertices(&by_cube, [at_cube, turned_cube]);
+    let [mate_corners] = nominal_vertices(&by_mate, [at_mate]);
+    let [unturned_corners, unturned_cube] =
+        nominal_vertices(&unturned, [at_unturned, unturned_cube]);
+    let near = |a: &[[f64; 3]], b: &[[f64; 3]]| {
+        a.len() == b.len()
+            && a.iter()
+                .zip(b)
+                .all(|(p, q)| p.iter().zip(q).all(|(x, y)| (x - y).abs() < 1e-9))
+    };
+    assert!(
+        !near(&mate_corners, &unturned_corners),
+        "the mate's turn reaches the boss: {mate_corners:?}"
+    );
+    assert!(
+        !near(&turned_cube, &unturned_cube),
+        "the cube's turn reaches the cube: {turned_cube:?}"
+    );
+    assert!(
+        near(&cube_corners, &unturned_corners),
+        "a plane carries no direction in it, so the cube's turn leaves the boss unturned: \
+         {cube_corners:?}"
+    );
+
+    for (name, doc) in [("the cube's turn", &by_cube), ("the mate's turn", &by_mate)] {
+        let (refused, _) = sym(doc, SymRules::shipped(), budget());
+        assert!(refused.is_empty(), "{name} certifies: {refused:?}");
+    }
+    let (refused, _) = sym(
+        &by_mate,
+        SymRules::without_rules_f_g_h_and_the_read(),
+        budget(),
+    );
+    assert!(
+        refused.is_empty(),
+        "the mate's turn certifies with rules F, G, H and the read off: {refused:?}"
     );
 }

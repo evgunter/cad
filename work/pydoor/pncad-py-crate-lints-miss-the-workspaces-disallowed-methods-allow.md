@@ -2,7 +2,8 @@
 id: pncad-py-crate-lints-miss-the-workspaces-disallowed-methods-allow
 kind: issue
 title: pncad-py's [lints.clippy] lacks the workspace's disallowed_methods = allow, so crate_lints_match_the_workspace_minus_unsafe_code is red on main
-status: open
+status: closed
+closed: 2026-12-05
 opened: 2026-11-23
 priority: P1
 cost: E
@@ -26,3 +27,5 @@ ONEROUND's PR 7510 (`6bf0e19ef7`, "conic readers") added `disallowed_methods = "
 ## Settles when
 
 `crates/pncad-py/Cargo.toml`'s `[lints.clippy]` carries `disallowed_methods = "allow"`. Its library root also needs the census's deny line if the census's gate (`scripts/gates/conic-centre-reads.sh`) requires it there. The row is then green on main.
+
+- 2026-12-05 — closed: settled by `3ee94af629` (PR 7599's fix pass), which gave `crates/pncad-py/Cargo.toml` `disallowed_methods = "allow"`. (PYDOOR orchestrator)

@@ -261,12 +261,9 @@ fn a_torus_crossing_the_rim_builds_every_op() {
         for (op, r) in ops(&a, &b) {
             let r = match r {
                 Err(BooleanError::GermSectionUnbuilt {
-                    why:
-                        topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::March(
-                            geom_brep::SsiError::TubeStraddles { .. },
-                        )),
+                    why: topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::March(march)),
                     ..
-                }) if coarse => break,
+                }) if coarse && march.tube_enclosure_undecided() => break,
                 r => r.unwrap_or_else(|e| panic!("{label}, {op}: {e:?}")),
             };
             let b = r

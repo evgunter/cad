@@ -115,6 +115,14 @@ fn a_one_band_zone_covers_between_its_rims() {
 /// `(2, 0.5)` from `(2, 0)` out to `(2.5, 0.5)`, closed by a radial and an
 /// axial segment, revolved about y. The band lies at `y ∈ [0, 0.5]`, its
 /// tube reaches `y = 1`.
+///
+/// The cover may stand past the band by the chart window's allowance: a
+/// torus face's window is widened by `π·ε/ρ` radians at each end (the
+/// band's zero width over the tube radius, `topo`'s `cover` window
+/// fold), which is `π·ε` metres round a tube of any radius. It scales
+/// with ε, so the row reads it from the tolerance and not from a
+/// constant: a flat `1e-6` held at the default ε and went red at
+/// `CAD_TOLERANCE_EPS=1e-6`.
 #[test]
 fn a_one_band_torus_wall_covers_its_band() {
     let band = sweep::test_support::revolved_about_y(
@@ -127,8 +135,9 @@ fn a_one_band_torus_wall_covers_its_band() {
         Tol::witness(),
     );
     let (lo, hi) = cover_y("torus band", &band, torus);
+    let allowance = core::f64::consts::PI * Tol::witness().eps() + 1e-12;
     assert!(
-        lo >= -SLACK && hi <= 0.5 + SLACK,
+        lo >= -allowance && hi <= 0.5 + allowance,
         "torus band's cover y ∈ [{lo}, {hi}], the band's own [0, 0.5]"
     );
 }

@@ -234,7 +234,7 @@ pub(crate) fn overrun_cells(out: &Blended<f64>, p_k: V, q: V, what: &str) {
         joined, 1,
         "{what}: one edge from the turn foot to the mitre's end"
     );
-    let rec = out.naming.as_ref().expect("births");
+    let rec = &out.naming;
     assert_eq!(rec.mitres.len(), 1, "{what}: one mitre");
     assert_eq!(rec.turn_feet.len(), 1, "{what}: one turn foot");
     assert_eq!(rec.turn_feet[0].0, foot, "{what}: the turn foot is p_k");
@@ -336,7 +336,7 @@ fn the_three_witnesses_build_at_their_closed_form_volumes() {
             "{what}: the far band"
         );
         overrun_cells(&out, p_k, q, what);
-        let rec = out.naming.as_ref().expect("births");
+        let rec = &out.naming;
         let vertex = {
             let [a, b] = [ends(&body, edges[0]), ends(&body, edges[1])];
             a.into_iter()
@@ -735,7 +735,7 @@ fn a_later_chamfer_of_l_builds_where_its_foot_lands_on_the_overrun_edge() {
         let what = format!("lean {s}");
         let (body, edges) = leaning_turn(s);
         let out = chamfer(&body, &edges, &what);
-        let foot = out.naming.as_ref().expect("births").turn_feet[0].0;
+        let foot = out.naming.turn_feet[0].0;
         let b = &out.body;
         let l = b
             .edges_of_vertex(foot)

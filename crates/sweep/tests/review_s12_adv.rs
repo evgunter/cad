@@ -101,14 +101,7 @@ fn probe_torus_union_is_never_silently_wrong() {
         (BooleanOp::Subtract, s - meet),
         (BooleanOp::Intersect, meet),
     ] {
-        match boolean_op_with(
-            op,
-            &slab,
-            &torus,
-            &topo::BooleanInputs::default(),
-            SweepStrategy::Realized,
-            Tol::witness(),
-        ) {
+        match boolean_op_with(op, &slab, &torus, SweepStrategy::Realized, Tol::witness()) {
             Err(e) => println!("torus {op:?}: typed refusal: {e:?}"),
             Ok(out) => {
                 let b = &out.body().unwrap().body;
@@ -152,14 +145,7 @@ fn probe_cylinder_radial_poke_is_exact_or_typed() {
         (BooleanOp::Subtract, v_a - v_meet),
         (BooleanOp::Intersect, v_meet),
     ] {
-        match boolean_op_with(
-            op,
-            &a,
-            &b,
-            &topo::BooleanInputs::default(),
-            SweepStrategy::Realized,
-            Tol::witness(),
-        ) {
+        match boolean_op_with(op, &a, &b, SweepStrategy::Realized, Tol::witness()) {
             Err(e) => println!("radial poke {op:?}: typed refusal: {e:?}"),
             Ok(out) => {
                 let v = vol(&out.body().unwrap().body);
@@ -217,14 +203,7 @@ fn probe_horizontal_log_halfburied_is_exact_or_typed() {
         (BooleanOp::Subtract, v_a - v_meet),
         (BooleanOp::Intersect, v_meet),
     ] {
-        match boolean_op_with(
-            op,
-            &slab,
-            &log,
-            &topo::BooleanInputs::default(),
-            SweepStrategy::Realized,
-            Tol::witness(),
-        ) {
+        match boolean_op_with(op, &slab, &log, SweepStrategy::Realized, Tol::witness()) {
             Err(e) => println!("log {op:?}: typed refusal: {e:?}"),
             Ok(out) => {
                 let v = vol(&out.body().unwrap().body);
@@ -263,14 +242,7 @@ fn probe_contained_cylinder_reaches_the_fallback_soundly() {
         (BooleanOp::Subtract, 9.0 - PI * 0.09 * 0.4),
         (BooleanOp::Union, 9.0),
     ] {
-        match boolean_op_with(
-            op,
-            &a,
-            &b,
-            &topo::BooleanInputs::default(),
-            SweepStrategy::Realized,
-            Tol::witness(),
-        ) {
+        match boolean_op_with(op, &a, &b, SweepStrategy::Realized, Tol::witness()) {
             Err(e) => println!("contained boss {op:?}: typed refusal: {e:?}"),
             Ok(out) => {
                 let v = vol(&out.body().unwrap().body);

@@ -623,7 +623,7 @@ fn a_fillet_refused_at_the_close_names_its_own_step_at_the_preview_and_the_door(
     );
 
     // The document lands the profile and its evaluation refuses it,
-    // as the feature tree draws it.
+    // as its row draws it.
     let mut session = session(tol);
     let node = session_insert(
         &mut session,

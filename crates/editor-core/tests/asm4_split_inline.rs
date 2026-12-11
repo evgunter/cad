@@ -1658,6 +1658,7 @@ fn reshaped_component(
         let dropped = editor_core::ProfileEdgeRef::Piece {
             step: program.ids[0][position],
             role: editor_core::PieceRole::Leg,
+            member: Vec::new(),
         };
         let (doc, id) = insert(
             doc,
@@ -1957,6 +1958,7 @@ fn lateral_edge(body: RecipeNodeId, step: editor_core::StepId) -> StableName {
         path: vec![RoleSeg::LateralEdge(editor_core::ProfileVertexRef::Piece {
             step,
             role: editor_core::PieceRole::Leg,
+            member: Vec::new(),
         })],
     }
 }

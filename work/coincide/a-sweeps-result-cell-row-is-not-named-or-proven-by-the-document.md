@@ -4,6 +4,7 @@ kind: issue
 title: A partial revolve's coplanar-caps row names result cells, which the document layer neither names nor proves
 status: open
 opened: 2026-11-03
+refs: [editor-core-cannot-name-a-partings-result-cell-row, a-v-ring-keel-on-a-blocks-face-refuses-naming-its-corner-copies, a-keel-along-a-revolved-cylinders-ruling-refuses-at-the-revolves-seam]
 ---
 
 

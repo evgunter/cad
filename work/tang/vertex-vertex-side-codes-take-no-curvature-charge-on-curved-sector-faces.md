@@ -2,10 +2,12 @@
 id: vertex-vertex-side-codes-take-no-curvature-charge-on-curved-sector-faces
 kind: issue
 title: The vertex-vertex lane reads a bound's side against a curved sector face's tangent plane with no curvature charge, where the pierce lane charges it
-status: open
+status: closed
 opened: 2026-10-01
+closed: 2026-12-06
 priority: P3
 cost: M
+pr: 8579
 ---
 
 ## What
@@ -83,3 +85,11 @@ as a tie is, which is a change to the design and goes to the
 orchestrator first.
 
 Moved from TANGRIM to TANG on 2026-11-20, by `git mv`, when TANGRIM merged into TANG: TANGRIM held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TANG carries.
+
+## Closed (2026-12-06, SPLICE, `splice/germ-plane-since-7920`)
+
+The vertex-vertex lane no longer reads an uncharged first order wherever a bound has a curve behind it.
+- A bound's side is read where it goes past the vertex: an edge's span, or a divider's section of its face, against the partner face's carrier, end rule included (`boolean::sectors::side_read`, `geom_brep::curve_face::carrier_distance::departure`).
+- Where no departure reads (a cone or spline face, a torus or spline divider, a crossing reading that decides no meeting of the end), the bound's direction is charged at the face's lever as the pierce lane charges it (`charged_read`). A verdict the charge does not clear refuses `CurvedSectorSideUnsupported` rather than descending.
+
+Witness: `review_curved`'s disc slab beside the boss (`r = 0.05`, `c = −0.05`, `θ = 1e-4`), where the uncharged first order read the boss's long edge `In` the disc by 4e-6 at its reach, while past the vertex it stands outside.

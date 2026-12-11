@@ -398,7 +398,7 @@ mod tests {
         for normal in [Vec3::unit_x(), -Vec3::unit_x()] {
             let got = read(Point3::new(OFFSET, 3.0, -2.0), normal);
             assert!(
-                matches!(got, Pose::Lies),
+                matches!(got, Pose::Lies(_)),
                 "its own plane {normal:?}: {got:?}"
             );
         }

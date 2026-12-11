@@ -105,7 +105,7 @@ fn cone_interior_rim(scale: f64, vm_frac: f64) -> (Surface<Probe>, Vec<LoopEdge<
 /// The same L, on a sphere of radius `scale`: rims at latitudes
 /// `va`/`vm`/`vb`, meridian sides as great circles through the poles.
 /// Sphere rims carry the latitude direction pair
-/// `RimLevel::Unit(sin v, cos v)`, so the predicate's margin is the
+/// `UnitLevel(sin v, cos v)`, so the predicate's margin is the
 /// direction CHORD `√((Δ sin v)² + (Δ cos v)²) × R = 2·sin(Δv/2)·R` —
 /// the point deviation between the two rim circles, everywhere on the
 /// sphere.

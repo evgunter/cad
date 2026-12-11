@@ -501,7 +501,7 @@ pub fn patch_cells(n: &NurbsSurface<f64>) -> Result<Vec<PatchCell>, PatchBoundEr
 /// **What the caller owns.** Every cell bounds its own span; no bound
 /// holds for a region that crosses a crease, so the max over cells on
 /// both sides does not certify a box straddling one. The mesher's
-/// `NurbsCellGrid::cert` refuses such a box, and its trimmed lane cuts
+/// `NurbsCellGrid::cert` refuses such a box, and its chart lane cuts
 /// every triangle at the crease.
 ///
 /// # Errors

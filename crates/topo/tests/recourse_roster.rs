@@ -178,6 +178,13 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     // reach's reader (`cover::holds_points`); it refuses nothing, and a
     // vertex off its face's surface is tier 3's check 2's to refuse.
     ("cover_holds_point", &VALIDATION),
+    // The class reading (`one_record::worst_cell`), which every act that
+    // leaves faces on one record mints through; the Boolean's glue is
+    // the first door to raise it (`BooleanError::ClassUnheld`), the
+    // merge's and the half revolve's carry the same refusal.
+    ("class_cell_on_record", &BOOLEAN),
+    ("class_description_on_record", &BOOLEAN),
+    ("class_description_over_region", &BOOLEAN),
     // The sphere cover the boolean's seam reads stand on.
     ("cover_side", &BOOLEAN),
     ("cover_sphere_seam", &BOOLEAN),
@@ -308,7 +315,6 @@ const CARRIERS: &[NameCarrier] = &[
     // The `geom_brep::ReachRows` of the readings decided at a wedge's
     // reach (`geom_brep::decide_at_reach`): each a row and its straddle
     // row.
-    NameCarrier::Const("RIM_FACE_OPPOSED"),
     NameCarrier::Const("TOUCH_SHEETS_PART"),
     NameCarrier::Const("RIDER_WALL_BEND_ACROSS_ROWS"),
     NameCarrier::Const("RIDER_WALL_SIDE_ROWS"),
@@ -564,7 +570,6 @@ const INDIRECT: &[(&str, &str)] = &[
         "pcurves/decision.rs: turn_at_reach: SINGULAR_TURN",
         ROWS_NAME,
     ),
-    ("boolean/join.rs: stands_on: RIM_FACE_OPPOSED", ROWS_NAME),
     (
         "boolean/reduce.rs: sheets_part: TOUCH_SHEETS_PART",
         ROWS_NAME,
@@ -575,10 +580,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     (
         "boolean/slit.rs: walls_inside: RIDER_WALL_SIDE_ROWS",
-        ROWS_NAME,
-    ),
-    (
-        "boolean/join.rs: a_rim_faces_zero_over_a_positive_is_not_opposed_and_is_served: super::RIM_FACE_OPPOSED",
         ROWS_NAME,
     ),
     (
@@ -667,7 +668,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     ("boolean/sectors.rs: coincident_run: a.dir", CARRIER_CALL),
     ("boolean/sectors.rs: crescent: da", CARRIER_CALL),
-    ("boolean/sectors.rs: first_order_overlap: u", CARRIER_CALL),
+    ("boolean/sectors.rs: bounds_overlap: u", CARRIER_CALL),
     (
         "boolean/sectors.rs: parallel_same_as: reading.predicate",
         FORWARDS,

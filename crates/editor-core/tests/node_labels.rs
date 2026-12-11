@@ -1116,13 +1116,13 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
     );
     let changed = Diagnosis::StructuralParam {
         node: extrude,
-        param: SlotId::Stations,
+        param: SlotId::VDegree,
     };
     assert_eq!(
         changed.spoken(&doc),
         format!(
             "a structural parameter changed on the derivation path: slot {} of {plate}",
-            SlotId::Stations.label()
+            SlotId::VDegree.label()
         )
     );
     let vanished = ResolveError::Vanished {
@@ -1134,7 +1134,7 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
         vanished.spoken(&doc, &ev).to_string().starts_with(&format!(
             "the end cap of {plate} no longer resolves in this evaluation: a structural \
              parameter changed on the derivation path: slot {} of {plate}",
-            SlotId::Stations.label()
+            SlotId::VDegree.label()
         )),
         "{}",
         vanished.spoken(&doc, &ev)

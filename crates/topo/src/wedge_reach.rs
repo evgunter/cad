@@ -258,9 +258,11 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
         }
     }
 
-    /// **How far `face` runs from the edge on `carrier` over `span`**,
-    /// measured across it and from below, as its boundary stations read
-    /// it ([`geom_brep::BoundaryStations::run_from_edge`]). **A face that
+    /// **How far `face` runs from the edge on `carrier`**, measured
+    /// across it and from below, as its boundary stations read it
+    /// ([`geom_brep::BoundaryStations::run_from_edge`]). `span` is
+    /// unread: the run is from the carrier whole, and a caller wanting a
+    /// run from an arc of it does not get one here. **A face that
     /// spans the closed curve the edge lies on** (a disc on its rim, a
     /// cap, a tilted cut) has every station on that curve and reads a
     /// rounding here: the embedding question raises that run, where it
@@ -285,7 +287,8 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
     }
 
     /// [`Self::run_from_edge`] of each of an edge's two `faces`, the
-    /// edge's locus built once for both.
+    /// edge's locus built once for both. `span` is unread: the runs are
+    /// from the carrier whole.
     ///
     /// # Panics
     ///
@@ -320,6 +323,18 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
         self.face_stations(face)
             .of
             .run_from_edge_by_covers(carrier, span)
+    }
+
+    /// The stations `face`'s runs are read from
+    /// ([`geom_brep::BoundaryStations::points`]).
+    ///
+    /// # Panics
+    ///
+    /// As [`wedge_reach`].
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn stations_of(&self, face: FaceKey) -> Vec<Point3<T>> {
+        self.face_stations(face).of.points().to_vec()
     }
 
     /// **How far `face` runs from `vertex`**, from below
@@ -641,11 +656,18 @@ impl<T: geom_brep::ScalarLanes> ReadAbove<T> for Farther<'_, '_, '_, '_, '_, '_,
 ///
 /// As [`edge_wedge_reach`].
 #[must_use]
+#[track_caller]
 pub fn edge_faces<T: geom_core::Real>(body: &Body<T>, edge: EdgeKey) -> [FaceKey; 2] {
-    let data = &body.edges[edge];
-    [data.he_plus, data.he_minus].map(|he| {
-        body.face_of_half_edge(he)
-            .unwrap_or_else(|| unreachable!("{he:?}, a half of live {edge:?}, has no face"))
+    let data = crate::live::proven(&body.edges, edge, EntityId::Edge);
+    [(data.he_plus, "he_plus"), (data.he_minus, "he_minus")].map(|(he, link)| {
+        let half = crate::live::linked(
+            &body.half_edges,
+            he,
+            EntityId::HalfEdge,
+            EntityId::Edge(edge),
+            link,
+        );
+        body.face_of_parent_loop(he, half.parent_loop)
     })
 }
 
@@ -828,6 +850,10 @@ pub(crate) fn spanned<T: Decide>(rim: &RimPieces<'_, T>, carrier: &Curve3<T>) ->
     }
     geom_brep::oval_clearance(carrier, line)
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod rim_fuzz;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -1155,35 +1181,6 @@ mod wedge_reach_rows {
         assert!(super::held(face, Some(&sphere), cover, &off, band()).is_none());
     }
 
-    /// `src` with its comments and its string and char literals blanked,
-    /// so a needle is found only in code.
-    fn code_of(src: &str) -> String {
-        let b = src.as_bytes();
-        let mut out = String::with_capacity(src.len());
-        let mut i = 0;
-        while i < b.len() {
-            if b[i..].starts_with(b"//") {
-                while i < b.len() && b[i] != b'\n' {
-                    i += 1;
-                }
-            } else if b[i..].starts_with(b"/*") {
-                let end = src[i + 2..].find("*/").map_or(b.len(), |k| i + 2 + k + 2);
-                i = end;
-            } else if b[i] == b'"' {
-                i += 1;
-                while i < b.len() && b[i] != b'"' {
-                    i += if b[i] == b'\\' { 2 } else { 1 };
-                }
-                i += 1;
-                out.push_str("\"\"");
-            } else {
-                out.push(char::from(b[i]));
-                i += 1;
-            }
-        }
-        out
-    }
-
     /// The body of `function` in `code`, from its opening brace to the
     /// brace that closes it.
     fn body_of<'c>(code: &'c str, function: &str) -> &'c str {
@@ -1239,7 +1236,7 @@ mod wedge_reach_rows {
                 "crate::wedge_reach(",
             ),
         ] {
-            let code = code_of(src);
+            let code = test_utils::source::code_only(src);
             let body = body_of(&code, function);
             assert!(
                 body.contains(unfinished) && !body.contains(finished),

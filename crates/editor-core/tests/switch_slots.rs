@@ -77,7 +77,10 @@ fn profile_nodes_enumerate_program_slots() {
         ]
     );
     for s in slots {
-        assert!(!s.is_structural(), "no StepArg is structural (§4c)");
+        assert!(
+            !s.is_structural(),
+            "a circle's arguments are none structural (§4c); a block's index alone is"
+        );
         assert!(node.expr(s).is_some(), "slots() is expr()'s domain");
     }
     assert_eq!(radius_slot().dimension(), Some(Dimension::Length));
@@ -238,6 +241,7 @@ fn program_breaking_slot_edit_refuses_at_evaluation() {
         Some(NodeResult::Failed(e)) => match &e.kind {
             NodeErrorKind::ProfileReplay {
                 loop_: 0,
+                member: _,
                 error:
                     error @ profile::ReplayError {
                         kind: profile::ReplayErrorKind::Path(path),
@@ -306,7 +310,9 @@ fn define_var_never_refuses_for_downstream_profiles() {
     );
     match ev.nodes.get(&doc.ids()[0]) {
         Some(NodeResult::Failed(e)) => match &e.kind {
-            NodeErrorKind::ProfileReplay { loop_: 0, error } => {
+            NodeErrorKind::ProfileReplay {
+                loop_: 0, error, ..
+            } => {
                 assert_eq!(error.step(), 0, "the circle step names itself");
             }
             other => panic!("expected ProfileReplay, got {other:?}"),
@@ -523,6 +529,7 @@ test_utils::f6_variants! {
     /// value in `one_of_every_node_shape`.
     const NODE_KIND: ProfileNode = [
         Profile,
+        Path,
         Extrude,
         Revolve,
         Tube,
@@ -615,6 +622,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
     };
     nodes.extend([
         Node::Profile(fixture::desc(vec![fixture::square(0.0, 0.0, 0.5)])),
+        editor_core::test_support::straight_path(1.0),
         Node::Extrude {
             profile: nid(1).into(),
             distance: len(1.0),
@@ -660,8 +668,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         Node::Sweep {
             profile: nid(1).into(),
             path: nid(2).into(),
-            stations: Formula::count(4),
-            v_degree: Formula::count(1),
+            heading: ang(0.25),
         },
         Node::Fillet {
             radius: len(0.1),
@@ -747,7 +754,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
             constraints: vec![
                 constraint(
                     2,
-                    fixture::mate(
+                    fixture::same(
                         fixture::axis(fixture::head(fixture::fname(
                             nid(2),
                             RoleSeg::Cap(CapEnd::End),

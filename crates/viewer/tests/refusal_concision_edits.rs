@@ -13,7 +13,7 @@
 //! `StepIdFault` arm an edit door raises inside `StepIdsRefused`, every
 //! `SectionIdFault` arm one raises inside `SectionIdsRefused`, and
 //! the longest path refusals inside `ProfileProgramRefused` (the
-//! feature tree's rows in `editor-core/tests/refusal_concision_chains.rs`
+//! node rows in `editor-core/tests/refusal_concision_chains.rs`
 //! render every `PathError` arm).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -270,7 +270,7 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
         (
             "StructuralSlotNeedsStructuralEdit",
             EditError::StructuralSlotNeedsStructuralEdit {
-                slot: SlotId::Stations,
+                slot: SlotId::VDegree,
             },
         ),
         (
@@ -510,6 +510,7 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
                             editor_core::ProfileEdgeRef::Piece {
                                 step: editor_core::StepId::new(0, tagged(9)),
                                 role: editor_core::PieceRole::Leg,
+                                member: Vec::new(),
                             }
                             .into(),
                         )],
@@ -790,7 +791,7 @@ fn next_section_id_fault(fault: &SectionIdFault) -> Option<SectionIdFault> {
 }
 
 /// The path refusals a program edit forwards whole, at their longest:
-/// each one the feature tree's census measures over 60 words.
+/// each one the rows' census measures over 60 words.
 fn long_path_refusals() -> Vec<(&'static str, profile::PathError<f64>)> {
     fn l(x: f64) -> geom_core::Told {
         geom_core::Told::computed(&x, geom_core::Dimension::Length)

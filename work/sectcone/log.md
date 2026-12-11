@@ -142,3 +142,7 @@ Filed `the-lily-lanterns-weld-still-refuses-at-the-interior-loop-guard-at-1e-6` 
   - The host disk is small, so lanes should build on CI only.
   - When gates fail first, CI skips clippy and the slow roster, so run them or declare the names.
   - Merge main before merging a PR whose branch is behind: 7395 and 7651 each left main red that way.
+
+## 2026-12-07 — seam note from SHELL (PR 8639)
+
+The section value now decides the coaxial cone×cylinder pose and lists its circles as Closed components; route_pose's and the offset lane's cone×cylinder bypasses are gone. That settles `route-pose-reads-oblique-cone-cylinder-on-its-closed-form`, which SHELL closed with a pointer. Filed on your slate: P2 `the-coaxial-cone-cylinder-pose-records-no-coincidence`. PR 8611 (merged) added the gate as a third reader to `the-cone-torus-coaxial-pose-is-decided-twice-and-counted-three-times`, and evidence to `the-cone-poses-read-elsewhere-have-no-germ-frame`.

@@ -2,11 +2,13 @@
 id: the-side-readers-ray-rides-the-body-it-reads-over-a-box
 kind: unit
 title: The side reader's ray rides the body it reads: over a box it is a family of rays, and every reading subtracts two stored copies of one moving quantity
-status: dispatched
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: H
 branch: boxfinish/fixed-ray
+closed: 2026-12-05
+pr: 7848
 ---
 
 
@@ -135,3 +137,28 @@ middle of their enclosures and nothing else changed, at
   re-poses. It is re-asked on the built unit, not decided on the
   collapse.
 (BOXFINISH orchestrator)
+
+## Closed (2026-12-05): not built; the general reading reaches further
+
+Draft PR 7848 built the fixed ray (`geom::LinePlace` behind
+`topo::AimDoor`) and is closed unmerged; its branch
+`boxfinish/fixed-ray` stays. The measurement that decided it (M22a.2
+and M22c arm 4, two lanes, `work/boxfinish/log.md` 2026-12-05):
+
+- A first-order enclosure of the same asks, computed from the
+  expressions the symbolic box scalar already carries, moves the side
+  reader's widest half-width on the fixtures from 0.2 to 0.45 (brick)
+  and 0.05 to 0.3 and 0.15 (the two tilts) with the ray as on main, and
+  to 0.45 on every body once invalid margins are answered too. The
+  fixed ray reached caps to 0.45 and walls to 0.2.
+- No wrong side in 100 members × 9 widths × 5 bodies; 903 `f64`
+  rebuilds of certified leaves equal the witness's.
+- With the fixed ray, what was left standing on the lined brick was one
+  winding margin on a face the line never crosses, the same
+  invalid-margin reading the general arm answers.
+
+So the ray's width over a box is an instance of the wide-support
+question (`an-interval-over-a-box-covers-far-more-than-the-configurations-a-document-reaches`),
+answered at the read and not at the ray. `[ev]` PR 7835's door is not
+built for it; what is left of that PR is `Real::chosen_point`, already
+on main. The rows that waited on this one wait on the read door.
