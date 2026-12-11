@@ -55,3 +55,22 @@
   GUI's design until it works well, with exploratory drives feeding new
   rows; hand back whenever it seems right, and split off a program if
   that turns out logical (Ev does not expect it to).
+- 2026-12-10 — All three forks converged; `[ev]` PRs being written by
+  lanes (the revolve axis, the surfaces layout, the failure value).
+  Reconciliation: revolve two rounds (the designers crossed in round 1;
+  the fact that "the axis on the profile's own edge" was the filing
+  agent's line, not Ev's, settled the default at none), surfaces one
+  round, failure one round. Plain defects the designers found are filed
+  as P1 rows: `a-node-failure-is-told-in-metres-whatever-the-notation`,
+  `the-properties-pane-offers-what-does-nothing`,
+  `a-failures-site-is-said-twice`; the product offer on a failed node
+  went to the `ux/quiet-chrome` lane, which is moving that offer.
+  Still to file once Ev rules on the revolve: path sweep's `heading`
+  (an `Angle` slot in the profile's plane) as the same class.
+- 2026-12-10 — Ev, in chat: VNEWS is stale and will not get an
+  orchestrator soon; UX may adopt any of its rows or otherwise handle
+  VNEWS as it sees fit. Adopt as each UX unit touches their ground
+  (the verb-word rows `a-path-verb-says-nothing-about-itself-on-hover`
+  and `viewer-preview-names-a-verb-by-its-variant-identifier` go with
+  the surfaces unit; the "said once" paragraph and its tests with the
+  failure unit), moving each by `git mv` in the PR that claims it.
