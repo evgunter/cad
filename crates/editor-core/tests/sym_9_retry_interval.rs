@@ -387,7 +387,10 @@ fn sym_9_what_each_retry_recovers() {
 /// under `SymbolicDials::default()` — the shipped ladder, through the
 /// drive's own door (`sym::with_session_memo_retry`, with the drive's
 /// plain memo installed) — against the same leaf with
-/// `SymRetry::none()`.
+/// `SymRetry::none()`, both at [`LADDER_TERMS`]: with the normal form in
+/// lowest terms the leaf retries nothing at the drive's default budget
+/// (1517 theorems, `retried` 0), and at 64 terms its forms outgrow the
+/// budget and the ladder retries.
 ///
 /// Both leaves certify and take the same decisions, and the shipped
 /// receipt is the bare one with each retry moved from `numeric` to
@@ -396,11 +399,23 @@ fn sym_9_what_each_retry_recovers() {
 /// attempt reached, exactly when the ladder retried something; the bare
 /// drive writes neither. It is the heaviest leaf here: this row costs
 /// minutes in a debug build.
+/// The term budget [`sym_9_the_drive_writes_the_ladders_receipt`]
+/// reads the pad's leaf at, where its forms outgrow the budget and the
+/// ladder retries.
+const LADDER_TERMS: usize = 64;
+
+/// What the shipped ladder's leaf proves at [`LADDER_TERMS`].
+const LADDER_THEOREMS: u64 = 0;
+
 #[test]
 fn sym_9_the_drive_writes_the_ladders_receipt() {
     let tol = Tol::witness();
     let doc = crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(1.0e1 * tol.eps(), tol).0;
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let at = |dials: editor_core::drive::SymbolicDials| editor_core::drive::SymbolicDials {
+        max_terms: LADDER_TERMS,
+        ..dials
+    };
     let run = |symbolic: editor_core::drive::SymbolicDials| {
         editor_core::drive::drive(
             &doc,
@@ -416,11 +431,11 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
         )
         .expect("the pad drives")
     };
-    let shipped = run(editor_core::drive::SymbolicDials::default());
-    let bare = run(editor_core::drive::SymbolicDials {
+    let shipped = run(at(editor_core::drive::SymbolicDials::default()));
+    let bare = run(at(editor_core::drive::SymbolicDials {
         retry: SymRetry::none(),
         ..editor_core::drive::SymbolicDials::default()
-    });
+    }));
     let (line, human) = (
         shipped.serialize(),
         shipped.render(&doc, &analyzed).to_string(),
@@ -438,6 +453,7 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
         "the tier proves something on the leaf: {d:?}"
     );
     assert_eq!(b.retried, 0, "no ladder, nothing retried");
+    assert!(d.retried > 0, "the ladder retries at {LADDER_TERMS} terms: {d:?}");
     assert_eq!(
         [d.symbolic, d.numeric],
         [b.symbolic + d.retried, b.numeric - d.retried],
@@ -465,11 +481,13 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // Main read 1489 by 2026-12-10 (this pin red there, moved by
     // another change), 18 of them retried; 1489 -> 1517 with the normal
     // form in lowest terms (the mitre item, `sym/lowterms`), and none
-    // through the ladder (`retried` 0: the leaf no longer needs one).
+    // through the ladder (`retried` 0: the leaf no longer needs one), so
+    // the row reads the leaf at [`LADDER_TERMS`], where it proves
+    // LADDER_THEOREMS.
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
-        d.symbolic, 1517,
-        "the shipped ladder's leaf proves 1517 theorems: {d:?}"
+        d.symbolic, LADDER_THEOREMS,
+        "the shipped ladder's leaf proves {LADDER_THEOREMS} theorems at {LADDER_TERMS} terms: {d:?}"
     );
     let retried = d.retried > 0;
     assert_eq!(
