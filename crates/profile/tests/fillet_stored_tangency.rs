@@ -185,7 +185,6 @@ fn is_typed_door_refusal(err: &PathError<f64>) -> bool {
             | PathError::Escalated { .. }
             | PathError::NoCornerForFillet { .. }
             | PathError::NoCornerOfPair { .. }
-            | PathError::FilletOffsetLeverTooShort { .. }
     )
 }
 
@@ -322,28 +321,15 @@ fn a_fillet_the_stored_form_carries_builds_and_validates() {
 /// its fillet is stored as a chord, escalates at the chord's pair with
 /// its leg, the carriers' clearance in band.
 ///
-/// Where the door builds such a corner depends on ε: at 1e-6 the
-/// offset-lever gate admits turns whose fillet chord is a few Kε, and
-/// at finer ε it refuses them first, so the run prints how many
-/// corners it read within 10Kε.
+/// The run prints how many corners it read within 10Kε.
 #[test]
 fn a_shallow_arc_x_arc_corner_validates_wherever_its_legs_stand_apart() {
     let kk = tol().k() * tol().eps();
-    // The item's witness: at 1e-6 the door builds it with its legs
-    // 1.11Kε apart, and the finer rows refuse it at the door.
-    match arc_arc(5e-5, R) {
-        Ok(lp) => {
-            assert!(
-                tol().eps() >= 1e-6,
-                "theta = 5e-5: the door refuses it below eps = 1e-6"
-            );
-            validates(lp, tol()).unwrap_or_else(|e| panic!("theta = 5e-5: validates, got {e}"));
-        }
-        Err(e) => assert!(
-            tol().eps() < 1e-6,
-            "theta = 5e-5: the door builds it at eps = 1e-6, got {e}"
-        ),
-    }
+    // The item's witness: the door builds it at every row (its legs
+    // 1.11Kε apart at 1e-6), and it validates.
+    let lp =
+        arc_arc(5e-5, R).unwrap_or_else(|e| panic!("theta = 5e-5: the door builds it, got {e}"));
+    validates(lp, tol()).unwrap_or_else(|e| panic!("theta = 5e-5: validates, got {e}"));
     let (mut read, mut near, mut pair_escalated) = (0, 0, 0);
     for radius in [0.02, 0.05, 0.2, 0.5, 1.0] {
         for i in 0..=70 {
@@ -491,9 +477,9 @@ fn corpus() -> Vec<(String, ConstructedLoop<f64>)> {
     // three counts because the window they read moves with ε; a row
     // outside them says so rather than guessing.
     let expected = match format!("{:e}", tol().eps()).as_str() {
-        "1e-9" => Some(36),
+        "1e-9" => Some(47),
         "1e-6" => Some(45),
-        "1e-12" => Some(28),
+        "1e-12" => Some(47),
         _ => None,
     };
     if let Some(expected) = expected {
@@ -716,13 +702,13 @@ fn the_corpus_stored_loops_dump_to_the_bit() {
 /// verdict, its constructed joints, and each vertex and stored arc field
 /// as the bits they are stored as. What moved at a re-derivation is said
 /// in the PR that moved it, never here.
-const GOLDEN_DEFAULT: u64 = 0x0625_d4f8_4296_7c38;
+const GOLDEN_DEFAULT: u64 = 0x2cfc_e330_f905_d80a;
 /// The same at `CAD_TOLERANCE_EPS=1e-6`, where `arc x arc c=0.3
 /// r=0.05` validates: its legs stand ≈ 1.5Kε apart across the carriers'
 /// shallow crossing, which their ends settle.
-const GOLDEN_1E6: u64 = 0x92a4_04ca_02b0_684a;
+const GOLDEN_1E6: u64 = 0xcd2e_7a5e_a8e0_9efc;
 /// The same at `CAD_TOLERANCE_EPS=1e-12`.
-const GOLDEN_1E12: u64 = 0x951f_e405_885b_25b2;
+const GOLDEN_1E12: u64 = 0xbbe5_b8cf_824b_9ac4;
 
 /// **The transition, bracketed.** Every other row here reads a turn a
 /// long way from the crossing; this one reads both sides of it at the

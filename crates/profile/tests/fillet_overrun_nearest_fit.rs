@@ -389,7 +389,7 @@ fn grid_a_census_of_the_reports_that_changed() {
     );
     assert_eq!(
         (incoming, outgoing),
-        (1_555 - inside_in, 1_630 - inside_out),
+        (1_564 - inside_in, 1_621 - inside_out),
         "the worse-leg side census"
     );
 }
@@ -417,7 +417,7 @@ fn the_verdict_sequence_is_unchanged_by_the_pick() {
     });
     assert_eq!(esc, 0);
     // The two crossings, each: arm, turn, two enclosing gates, the two
-    // offset-circle clearances, the lever, then reach×2 + fit×2 for
+    // offset-circle clearances, then reach×2 + fit×2 for
     // BOTH candidates — the second candidate's four gates fire although
     // the first already overran.
     let per_corner = |turn: Sign, fits: [Sign; 4]| {
@@ -428,7 +428,6 @@ fn the_verdict_sequence_is_unchanged_by_the_pick() {
             ("fillet_enclosing_carrier", Positive),
             ("fillet_offset_circles_external", Positive),
             ("fillet_offset_circles_internal", Positive),
-            ("fillet_offset_lever", Positive),
             ("fillet_leg_reach", Positive),
             ("fillet_leg_reach", Positive),
             ("fillet_leg_fit", fits[0]),
@@ -460,7 +459,7 @@ fn the_verdict_sequence_is_unchanged_by_the_pick() {
         [Negative, Positive, Negative, Positive],
     ));
     assert_eq!(seq, expect, "authoring 674's verdict log");
-    assert_eq!(seq.len(), 40);
+    assert_eq!(seq.len(), 38);
 
     let (seq, esc) = sequence(|| {
         let _ = arc_arc(CASE_11131, R_11131);

@@ -79,17 +79,6 @@ const OFF_LATTICE_BOTH_OUTGOING: [f64; 8] = [0.0, 0.25, -1.0, 0.45, 1.9, 0.28, 1
 const OFF_LATTICE_BOTH_OUTGOING_R: f64 = 0.23;
 const OFF_LATTICE_BOTH_OUTGOING_AT: (f64, f64) = (-0.18856287843833558, -0.2423334068885618);
 
-/// Grid-A authoring 1806, r = 0.3: a symmetric corner (equal carrier
-/// radii, equal windings, equal anchor offsets) whose one overrunning
-/// candidate has `margin_in == margin_out` TO THE BIT
-/// (−0.07134169216330714 on both legs) while its setbacks differ in
-/// their last bits: incoming `0.1313416921633071` against
-/// `0.059999999999999956` available, outgoing `0.13134169216330713`
-/// against `0.059999999999999984`.
-const LEG_TIE: [f64; 8] = [0.0, 0.2, -1.0, 0.3, 2.0, 0.2, -1.0, 0.3];
-const LEG_TIE_R: f64 = 0.30000000000000004;
-const LEG_TIE_AT: (f64, f64) = (2.7755575615628914e-17, 4.163336342344337e-17);
-
 // ---------------------------------------------------------------- rows
 
 /// **C2, off the lattice.** The report carries the shallower
@@ -123,24 +112,6 @@ fn an_off_lattice_pair_both_worse_on_the_outgoing_leg_reports_the_least() {
     assert!(
         !close(setback, 0.7888498664262863),
         "the first-enumerated candidate"
-    );
-}
-
-/// **C5, the leg tie.** Equal margins to the bit name the incoming leg
-/// — pinned on the SIDE and on the incoming leg's own bits, which the
-/// outgoing leg's differ from, so reversing the tie flips the row
-/// without a census in between.
-#[test]
-fn a_bit_equal_leg_margin_tie_names_the_incoming_leg() {
-    let err = arc_arc(LEG_TIE, LEG_TIE_R).expect_err("refuses");
-    let (side, _, setback, available) = anchor_fit_at(&err, LEG_TIE_AT);
-    assert_eq!(side, FilletLeg::Incoming, "ties to the incoming leg");
-    assert_eq!(setback.to_bits(), 0.1313416921633071_f64.to_bits());
-    assert_eq!(available.to_bits(), 0.059999999999999956_f64.to_bits());
-    assert_eq!(
-        (setback - available).to_bits(),
-        (0.13134169216330713_f64 - 0.059999999999999984_f64).to_bits(),
-        "the two legs' deficits are the same bits"
     );
 }
 

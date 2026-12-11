@@ -120,6 +120,8 @@ mod cert4r2_e2e;
 mod cusp_joints;
 #[path = "enclose_refusal_r2_probes.rs"]
 mod enclose_refusal_r2_probes;
+#[path = "fillet_centre.rs"]
+mod fillet_centre;
 #[path = "fillet_overrun_nearest_fit.rs"]
 mod fillet_overrun_nearest_fit;
 #[path = "fillet_recourse_followability.rs"]

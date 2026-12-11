@@ -144,14 +144,20 @@ pub(crate) struct ArcFilletTrims<T: Real> {
 }
 
 impl<T: Real> ArcFilletTrims<T> {
-    /// The fillet arc as this resolution built it, from `t1` — or from
-    /// the chain head the exact fit absorbed `t1` into — to `t2`
-    /// ([`super::fillet_arc`], [`super::fillet_facts`]).
+    /// The fillet arc as this resolution built it, from `t1` to `t2`
+    /// ([`super::fillet_arc`]). A side whose fit is Zero ends at its
+    /// authored anchor rather than at its joint, so the arc's ends are
+    /// on its circle only to that decision ([`super::fillet_facts`]).
     pub(crate) fn fillet(&self) -> crate::BuiltArc<T> {
+        let ends_at_joints = if self.fit_out == Sign::Positive {
+            self.fit_in
+        } else {
+            self.fit_out
+        };
         super::fillet_arc(
             self.arc,
             self.bulge,
-            super::fillet_facts(self.centre_facts, self.fit_in),
+            super::fillet_facts(self.centre_facts, ends_at_joints),
         )
         .sensed(self.sense)
     }
@@ -426,8 +432,8 @@ fn derive<T: Decide>(
 ///
 /// The construction runs per corner, but not everything it can refuse
 /// is a fact about that corner: the carriers being tangent where they
-/// cross, a leg with no length scale, a band that cannot classify and
-/// the M8 lever gate are all facts about the pair or about the run.
+/// cross, a leg with no length scale and a band that cannot classify
+/// are all facts about the pair or about the run.
 /// Those become the resolve's whole-pair refusal, which outranks the
 /// envelope. What is left is a statement about this corner and becomes
 /// an entry beside its point.
@@ -442,7 +448,7 @@ enum CornerOutcome<T: Real> {
     Overrun(CornerReason, Overrun<T>, Option<f64>),
     /// A refusal that names no corner — the pair's carriers touch, the
     /// turn at the derived corner is zero at tolerance, a leg has no
-    /// length scale, the band failed, or the conditioning gate aborted. First one wins, and it OUTRANKS
+    /// length scale, or the band failed. First one wins, and it OUTRANKS
     /// the envelope: a fact about the pair answers before any fact
     /// about one of its corners does.
     Whole(PathError<T>),
@@ -522,32 +528,24 @@ fn map_refusal<T: Bounds>(
         ArcTrimRefusal::NoCorner { reason, .. } => {
             CornerOutcome::Reason(CornerReason::NoTangentCircle(reason))
         }
-        // M8's conditioning gate. Deliberately NOT laundered into a
-        // "no corner" reason: a corner and a tangent circle both exist
-        // here, and saying "no corner" about a corner that is right
-        // there would send the author looking for the wrong thing. The
-        // lever the message names is the one they can move, and this
-        // gate ABORTS the resolve (see `resolve`), so it is never an
-        // envelope entry.
-        ArcTrimRefusal::OffsetLeverTooShort {
+        // The fillet's circle is a leg's carrier at tolerance: a fact
+        // about THIS corner's turn side, like the enclosing class below
+        // (the pair's other crossing turns the other way, where ρ is
+        // R + r), so it is an entry and not an abort.
+        ArcTrimRefusal::CoincidesWithLegCarrier {
             leg,
             carrier_radius,
             offset_radius,
-            least_lever,
-            margin,
-        } => CornerOutcome::Whole(PathError::FilletOffsetLeverTooShort {
+        } => CornerOutcome::Reason(CornerReason::CoincidesWithLegCarrier {
             side: leg,
             carrier_radius: length(carrier_radius),
             offset_radius: length(offset_radius),
-            least_lever: length(least_lever),
-            margin: length(margin),
         }),
-        // The enclosing class, refused in its own words. Like the
-        // conditioning gate above it is deliberately NOT laundered into
-        // a "no corner" reason: the corner exists and the author can see
-        // it — what does not exist, at this radius and permanently, is a
-        // fillet OF it (`crates/profile/README.md`). Unlike that
-        // gate this one does NOT abort the resolve: rho's sign is a fact
+        // The enclosing class, refused in its own words. It is
+        // deliberately NOT laundered into a "no corner" reason: the
+        // corner exists and the author can see it — what does not
+        // exist, at this radius and permanently, is a fillet OF it
+        // (`crates/profile/README.md`). It does NOT abort the resolve: rho's sign is a fact
         // about THIS corner's turn side, and the pair's other crossing
         // turns the other way, where the same radius is an ordinary
         // tangency the author is entitled to. So it is an entry like any
@@ -672,14 +670,14 @@ fn map_refusal<T: Bounds>(
                 })
                 .flatten();
             let leg = |leg: OverrunLeg<T>| {
-                let carrier = match leg.carrier_radius {
-                    None => FilletLegCarrier::Line,
-                    Some(r) => FilletLegCarrier::Arc {
+                let carrier = match (leg.carrier_radius, leg.angle) {
+                    (Some(r), Some(swept)) => FilletLegCarrier::Arc {
                         radius: length(r),
-                        angular_margin: angle(leg.margin / r),
+                        angular_margin: angle(swept),
                     },
+                    _ => FilletLegCarrier::Line,
                 };
-                LegFit::new(carrier, leg.setback, leg.leg_length, fit_reach)
+                LegFit::new(carrier, leg.setback, leg.leg_length, fit_reach).deciding(leg.margin)
             };
             CornerOutcome::Overrun(
                 CornerReason::AnchorOutsideTrimmedExtent {
@@ -726,7 +724,7 @@ fn anchor_span<T: Bounds>(
 /// [`PathError`], in the order the answers outrank one another. A
 /// refusal that names NO corner comes first — a pair with no crossing
 /// or a tangency at one ([`PathError::NoCornerForFillet`]), a leg with
-/// no length scale, the M8 lever gate, a band failure — because it is
+/// no length scale, a band failure — because it is
 /// a fact about the pair. Otherwise
 /// [`PathError::NoCornerOfPair`]: the corners that refused at the
 /// answering stage, each with its own reason and point, the
@@ -903,24 +901,6 @@ pub(crate) fn resolve<T: Decide + Bounds>(
                         source,
                     )),
                     None => PathError::escalated(source),
-                });
-            }
-            // The M8 conditioning gate ABORTS the resolve exactly as an
-            // escalation does, and for the same reason: a joint space
-            // one of whose members the band cannot CERTIFY (a tangent
-            // point over an unsupported lever) cannot be honestly
-            // ranked. Falling through to another corner's build would
-            // let the twin corner of a near-tangent carrier pair mask
-            // the refusal — the silent-build class the gate exists to
-            // keep refused at every band.
-            Err(refusal @ ArcTrimRefusal::OffsetLeverTooShort { .. }) => {
-                return Err(match map_refusal(refusal, corner, radius) {
-                    CornerOutcome::Whole(e) => e,
-                    // `map_refusal` sends the conditioning gate down the
-                    // whole-pair arm; nothing else can arrive here.
-                    CornerOutcome::Reason(_) | CornerOutcome::Overrun(..) => unreachable!(
-                        "the offset-lever gate is a whole-pair refusal, never an entry"
-                    ),
                 });
             }
             Err(refusal) => match map_refusal(refusal, corner, radius) {

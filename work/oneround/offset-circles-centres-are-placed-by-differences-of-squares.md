@@ -6,6 +6,7 @@ status: open
 opened: 2026-10-29
 priority: P2
 cost: M
+parent: a-tangent-joint-is-a-point-of-both-curves-and-a-fillets-doors-read-its-centre
 ---
 
 Found by the sweep of `sect/circle-crossing-once`

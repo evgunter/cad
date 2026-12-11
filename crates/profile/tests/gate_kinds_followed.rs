@@ -31,14 +31,13 @@ use std::f64::consts::FRAC_PI_2;
 use geom_core::{Point2, Tol};
 use profile::{
     ArcSweep, Center, EscalatedAt, FILLET_ENCLOSING_RECOURSE, FILLET_NO_CORNER_RECOURSE,
-    FILLET_OFFSET_LEVER_RECOURSE, FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE,
-    Gate, Open, PathError, ProfileError, Start, Step, StructureRefusal, StructureRefusalKind,
-    replay_guided, replay_recording,
+    FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, Gate, Open, PathError,
+    ProfileError, Start, Step, StructureRefusal, StructureRefusalKind, replay_guided,
+    replay_recording,
 };
 
 use crate::fillet_recourse_followability::{
-    bend, lever_lens, lever_lens_least_lever, line_arc_internal, mixed_corner, short_leg_at_angle,
-    two_lobes,
+    bend, line_arc_internal, mixed_corner, short_leg_at_angle, two_lobes,
 };
 
 fn tol() -> Tol {
@@ -294,16 +293,6 @@ const DRIVEN: &[Driven] = &[
         lever: FILLET_TURN_INBAND_RECOURSE,
         offers: true,
         run: |e| path(short_leg_at_angle(500.0 * e, 1e-4, 0.05)),
-    },
-    Driven {
-        id: "the offset lever",
-        gate: Gate::FilletOffsetLever,
-        lever: FILLET_OFFSET_LEVER_RECOURSE,
-        offers: false,
-        run: |e| {
-            let big = 3e10 * e;
-            path(lever_lens(big, lever_lens_least_lever(big, e) + 5.0 * e))
-        },
     },
     Driven {
         id: "a straight pair's degenerate corner turn",
@@ -708,10 +697,6 @@ const FILLET_LEVERS: &[(&str, &str)] = &[
     (
         "FILLET_NO_CORNER_RECOURSE",
         profile::FILLET_NO_CORNER_RECOURSE,
-    ),
-    (
-        "FILLET_OFFSET_LEVER_RECOURSE",
-        profile::FILLET_OFFSET_LEVER_RECOURSE,
     ),
     (
         "FILLET_ENCLOSING_RECOURSE",

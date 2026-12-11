@@ -23,8 +23,9 @@
 //! - the boundary is never above the FLIP — the largest radius at which
 //!   this corner stops refusing with an entry, bisected on the replay to
 //!   adjacent floats — and where the corner itself flips there, the
-//!   margin at the flip is minus the gate's escalation threshold: the
-//!   band, read off the gate rather than a measured reach. Elsewhere the
+//!   margin at the flip, in the gate's currency (the run, times
+//!   min(R, ρ)/R on a circular leg), is minus the gate's escalation
+//!   threshold: the band, read off the gate rather than a measured reach. Elsewhere the
 //!   loop builds below it at the pair's other corner;
 //! - the sentence's radius X and its anchor distances S, typed back,
 //!   each leave a margin in `[0, ε/2]` — a Zero fit, the fillet ending
@@ -579,10 +580,21 @@ fn analyse(
         None => cen.fail(n, "no flip found below r".into()),
         Some(f) if f < bound => cen.fail(n, format!("bound {bound} above the flip {f}")),
         Some(f) => {
+            // The gate's own margin: the run, times min(R, ρ)/R on a
+            // circular leg (`sugar::Leg::fit`).
+            let lever = |c: &Carrier| match c.kind {
+                Kind::Circle { rr, .. } => c.rho(sigma, f).map_or(1.0, |rho| (rho / rr).min(1.0)),
+                Kind::Line { .. } => 1.0,
+            };
             let margin = cands_at(f)
                 .into_iter()
                 .find(|c| c.0 == reported)
-                .map(|(_, legs)| legs.map(|(sb, len)| len - sb))
+                .map(|(_, [a, b])| {
+                    [
+                        (a.1 - a.0) * lever(&sides[0].0),
+                        (b.1 - b.0) * lever(&sides[1].0),
+                    ]
+                })
                 .map(|[a, b]| a.min(b));
             match margin {
                 Some(m) if (m + esc).abs() <= 0.05 * esc => cen.at_the_flip += 1,

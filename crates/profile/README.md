@@ -390,16 +390,46 @@ carrier_radius, offset_radius, largest_tangent_radius }`:
 - `largest_tangent_radius` = (R₁ + R₂ − d)/2 is the existence bound the
   recourse endorses when the corner's two circular carriers define one.
 
-Zero (r within the band of R) is not the enclosing class, and this gate
-lets it through: it is a collapsed lever. `fillet_offset_lever` refuses
-that on the outgoing leg, the one its law reads. On the incoming leg a
-Zero ρ reaches `ArcCarrier::offset_circles` as a near-point offset
-circle, and the offset clearances decide it as they decide any other
-pair. In `path::arc_fillet::resolve` the Negative refusal rides the
-construction channel with the other corner refusals rather than
-aborting, because the carrier pair's other crossing turns the other way and may serve the same radius
-as an ordinary tangency. It is its own reason, not laundered into a "no
-corner" one: the corner exists; a fillet of it at this radius does not.
+Zero (r within ε of R, with those senses) refuses too, in its own words:
+`ArcTrimRefusal::CoincidesWithLegCarrier`, surfaced as
+`CornerReason::CoincidesWithLegCarrier { side, carrier_radius,
+offset_radius }`. The fillet's centre is then the carrier's centre and
+its circle the carrier itself, so no point of it is a tangent point; the
+margin decided is ρ, and the recourse is the radius. ρ in the band
+escalates `fillet_enclosing_carrier`. ρ is classified once per circular
+leg, on both legs, arc × arc and line × arc alike; only a ρ decided
+positive reaches the construction, and nothing after reads its sign.
+Both refusals ride the construction channel with the other corner
+refusals rather than aborting the resolve, because the carrier pair's
+other crossing turns the other way, where ρ is R + r, and may serve the
+same radius. Each is its own reason, not laundered into a "no corner"
+one: the corner exists; a fillet of it at this radius does not.
+
+**Where the centre is placed, and what the joint promises.** The
+fillet's centre P is placed by geom-core's `Circles` from the offset
+radii: the radical foot and the half-chord are products of the
+clearances the gates already decided, so P lies on both offset circles
+to a few roundings of the scene's magnitude, however short ρ is. The
+joint, the stored tangent point, is P pushed out along `P − O` to the
+leg (`Leg::tangent_point`): a point of both curves, on the leg's carrier
+to a rounding of R and on the fillet's circle to a rounding of r. Along
+them it is promised only to the stretch over which the two curves agree
+within ε: P's rounding across its spoke slides the joint along the leg
+by that rounding times R/|ρ|, while the fillet and the leg lie within ε
+of each other over `√(8·r·R·ε/|ρ|)` about it.
+
+So no verdict reads the joint's place along a circular leg. Reach
+(`fillet_leg_reach`) is the sign of P's side of the line through the
+leg's centre O and the corner. Fit (`fillet_leg_fit`) is read at the
+centre: its margin is `min(R, |ρ|)·Δθ`, Δθ the angle at O between P and
+the centre of the same fillet ending exactly at the leg's end
+(`Leg::fit`, which derives it). Where |ρ| ≥ R that is the run past the
+joint; on a nested leg (|ρ| < R) the window of runs the fit cannot
+decide is `K·ε·R/|ρ|` along the leg, and a run under `ε·R/|ρ|` is no
+run: every run the window drops lies within ε of the fillet's own
+circle, and a Zero fit ends the fillet at the authored anchor, on
+either side, never at its joint. The refusal payloads carry the margin
+decided (`LegFit::margin`). The pins are `tests/fillet_centre.rs`.
 
 **What stays.** `Leg::tangent_point`'s antipodal flip (the ρ < 0 tangent
 point) remains as the closed form's sign rule, unit-pinned and
@@ -451,7 +481,7 @@ own lever, and whether a smaller ε decides its margin. An escalation is
 minted from a gate, and `PathError::Escalated` and
 `ProfileError::Escalated` carry it, so each door derives its sentence
 from the gate, the verdict and the door's site by an exhaustive match;
-no ending is looked up by predicate name. The nine fillet gates' levers
+no ending is looked up by predicate name. The eight fillet gates' levers
 live in `src/fillet_recourse.rs`, several gates sharing one because they
 share a user situation (D4 ¶1's addendum). The door renders the corner
 it was resolving with that lever and no coincidence tail: a fillet the
@@ -461,26 +491,25 @@ the user may intend, and which a smaller ε decides in the request's
 favour, adds the conditional, valued tighten — `fillet_leg_fit` on a run
 in band only, since an overrun in band refuses at every smaller ε. Every
 other gate ends in its lever alone: `fillet_leg_reach`, classified
-against the exact-order band, which no ε moves, and
-`fillet_offset_lever`, whose least lever grows as ε shrinks, so a smaller
-tolerance decides it against the request. The
+against the exact-order band, which no ε moves. The
 stored-form read is a site of its own (`EscalatedAt::StoredForm`),
 whose escalations name the stored form's levers under the gate's kind,
 and a guided replay names the parameter box first and the gate's lever
 after it. `tests/recourse_roster.rs` holds the table against `src`: no
 funnel call there names a decision anywhere but the table.
 
-Seven of the nine take an in-band verdict from a request a caller can
+Six of the eight take an in-band verdict from a request a caller can
 author. `fillet_leg_fit` reads the run a fillet leaves on a leg against
-the run's linear band, the band validation reads a segment's length on,
-so a run validation would call degenerate is a Zero fit and is never
-built, and one in the band escalates at the fit. Of the other two,
+the run's linear band, the band validation reads a segment's length on
+(on a circular leg, in the currency of the centre — "Enclosing
+tangency"), so a run validation would call degenerate is a Zero fit and
+is never built, and one in the band escalates at the fit. Of the other two,
 `fillet_corner_arm` is shadowed by magnitude — its margin IS the lever
 arm, so putting it in the band puts a length-shaped path gate in the
 band on the same request — and `fillet_leg_reach` classifies against
-the exact-order band, which no representable `f64` lies inside. Two of
-the seven are levered or scene-scaled rather than radius-scaled, which is why their sentences name the leg extent and the
-bound on the lever's own window.
+the exact-order band, which no representable `f64` lies inside. One of
+the six, the corner turn, is levered rather than radius-scaled, which is
+why its sentence names the leg extent.
 
 ## The refusal envelope: every refusing crossing, named
 
@@ -492,12 +521,13 @@ names a corner at all is `PathError::NoCornerOfPair { radius, corners }`
 beside the reason, and the deixis of every sentence is "this corner".
 The requested radius is named once, on the envelope.
 
-`CornerReason` has four arms, each with its own payload:
+`CornerReason` has five arms, each with its own payload:
 `OutsideAnchors(CornerWindow)` (the advance and reach windows),
 `NoTangentCircle(NoCornerReason)`,
-`AnchorOutsideTrimmedExtent { side, carrier, setback, available }` and
+`AnchorOutsideTrimmedExtent { side, carrier, setback, available }`,
 `EnclosesLegCarrier { side, carrier_radius, offset_radius,
-largest_tangent_radius }`.
+largest_tangent_radius }` and `CoincidesWithLegCarrier { side,
+carrier_radius, offset_radius }`.
 
 Two refusals stay outside the envelope because they are not about a
 corner. `NoCornerForFillet { reason, radius }` carries the pair-level
@@ -505,10 +535,7 @@ conditions that name no corner (`PathNoCornerReason`:
 `CarriersTangent` and `CarriersDoNotMeet`, read on the carriers' own
 metre margins, and `TurnWithinTolerance`, the corner's turn levered by
 the shorter leg's arm or the anchors' separation, carrying both
-factors and ending in its turn gate's recourse). `FilletOffsetLeverTooShort`
-aborts the resolve where it fires, because a lever the band cannot
-support at one corner is a conditioning fact about the run rather than a
-fact about the pair.
+factors and ending in its turn gate's recourse).
 
 **Which corners are entries.** The resolve keeps two channels — corners
 the anchor windows discarded, and corners that passed them and then
@@ -523,10 +550,9 @@ entry order, and both channels yield the same variant); it would only
 add a sentence about a corner the author did not ask about.
 
 **A refusal that names no corner outranks the envelope.** The pair-level
-conditions (`NoCornerForFillet`) and the M8 conditioning gate
-(`FilletOffsetLeverTooShort`) are facts about the pair and about the
-run; a per-corner sentence in place of one of them would be a smaller
-and weaker claim about a situation the whole pair is in. Nothing is
+conditions (`NoCornerForFillet`) are facts about the pair; a per-corner
+sentence in place of one of them would be a smaller and weaker claim
+about a situation the whole pair is in. Nothing is
 discarded silently: the entries such a refusal outranks are statements
 about corners of a pair that has already been refused as a pair.
 

@@ -112,7 +112,6 @@ fn tag(e: &PathError<f64>) -> String {
             format!("Pair(r={radius},[{}])", entries.join(" "))
         }
         PathError::NoCornerForFillet { reason, .. } => format!("NoCorner({reason:?})"),
-        PathError::FilletOffsetLeverTooShort { .. } => "LeverShort".to_string(),
         other => format!("{other:?}").chars().take(60).collect(),
     }
 }
@@ -136,6 +135,7 @@ fn entry_tag(reason: &CornerReason) -> String {
             )
         }
         CornerReason::OutsideAnchors(window) => format!("Outside({window:?})"),
+        CornerReason::CoincidesWithLegCarrier { side, .. } => format!("Coincides({side:?})"),
     }
 }
 
