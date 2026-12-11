@@ -133,6 +133,16 @@ mod tests {
                       the union fuses the blade family, so its six blades are one body",
             },
             Shape {
+                name: "clevis",
+                doc: demo_tour::clevis::gallery_document(tol),
+                placements: 1,
+                at_rest: 0,
+                product: None,
+                why: "one placement, the bored part: the ear, the hub and the bore are placed \
+                      in the foot's space, not the world, and the mirror image is unioned \
+                      into the half before the bore",
+            },
+            Shape {
                 name: "plate",
                 doc: demo_tour::plate::gallery_document(tol),
                 placements: 1,
