@@ -1,14 +1,13 @@
 ---
 id: a-uses-mint-and-a-folds-given-decisions-take-the-shape-of-where-the-act-runs
-kind: unit
+kind: issue
 title: A use's mint and a fold's given decisions take the shape of where the act runs
-status: dispatched
+status: open
 opened: 2026-12-04
-priority: P1
+priority: P3
 cost: M
 parent: a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys
 refs: [8220]
-rides_with: one-record-per-set-of-faces-is-built
 ---
 
 
@@ -35,3 +34,13 @@ Under the door-act the mint is "the two faces wear one record by lineage", which
 - `GluedPairs::verified_one_carrier`, a `contains_key` on the glue's verdicts, read by `reduce::on_declared_shared_carrier` ("an edge bounding a face on that carrier lies on it"), `reduce::gate_operand_pairs` and `sectors.rs`'s `one` closure; the one-sided cover's `CoverSide::On` rows, built from the same keys (`GluedPairs::index`); and `rest_contacts`, which filters on them.
 - **A shell kept or dropped on one pair's use for all its faces** (`shell_witness::{on_kept, check_mutual}`, `ShellVerdict::On`), and the tables (`tables::{surviving_copy, lump_keeps_one, eq15_3_lump}`, `LumpPosture::of`), which read the use's orientation and never its faces. Two of the shell's orientation checks are pinned by no row, and were pinned by none before PR 8242 either: `on_kept`'s refusal of an On shell whose pairs read mixed orientations, and `check_mutual`'s comparison of the partner's orientation with this shell's. Made always-true on the base (`10905a9713`, where each compared the whole verdict), each leaves topo's `ci` profile green (4680 of 4680); PR 8242 changed what each compares (the use's orientation), not whether a row sees it.
 
+
+## Read against main, 2026-12-11
+
+`origin/main` at `4b4f980aee`. The unit it rides with (`one-record-per-set-of-faces-is-built`) is retired, and main did not build the door-act: its glue door proposes and the output merge acts on the class reading (PR 8544). So neither bullet at the top is what main is: a fold step on main is still given one-carrier decisions (`GivenDecision::{Rest, Continuation}`, `boolean/mod.rs:8588`), restated with no reading by `OneCarrierGlue::given` (`GluedPair::one_carrier_glue`, `boolean/mod.rs:1799`), which is `work/onedoor/a-given-one-carrier-verdict-is-used-over-faces-it-was-not-read-over.md`. `ops::OneRecordTokens` is gone from main.
+
+The two sections from PR 8242's review stand on main as written: `SameCarrier::used_on` (`boolean/carrier_pair/verdict.rs:162`) and `CarrierUse::on` (`:284`) still compare keys only, and `GluedPairs::verified_one_carrier` is still read by `reduce.rs` and `sectors.rs`.
+
+## Re-homed to ONEDOOR as an issue (2026-12-11, ONEROUND orchestrator)
+
+The unit this row rode with is closed unbuilt (`work/oneround/one-record-per-set-of-faces-is-built.md`), and main did not build the act at the door, so both bullets at the top are dead. What is left is the two sections from PR 8242's review, which stand on main: the key check that does not know which body or a record's later move, and the acts on glued faces that take neither a verdict nor a use. Neither is reached by a production path today, so the band is P3 (latent unsoundness); raise it if a path is found.

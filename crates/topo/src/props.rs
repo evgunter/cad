@@ -159,6 +159,8 @@ impl<T: Real> MassProperties<T> {
         let pad = if self.volume_pad == 0.0 {
             T::zero()
         } else {
+            // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — MassProperties::enclosure:
+            //   a pad held as T
             T::from_computed(self.volume_pad)
         };
         VolumeEnclosure {
@@ -846,6 +848,8 @@ fn deciding_walk<T: AtRestPolicy>(
             settle::Step::Settled(_) => match round.interval_volume() {
                 Some(Ok((volume, area))) if volume.is_certified() && area.is_certified() => {
                     step(VolumeEnclosure {
+                        // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — deciding_walk:
+                        //   a bracket end held as a T field
                         volume_lo: T::from_computed(volume.lo()),
                         volume_hi: T::from_computed(volume.hi()),
                         surface_area: T::from_computed(area.hi()),
@@ -6332,6 +6336,8 @@ impl<T: Real> FaceRun<T> {
             }
             None => {
                 let (mid, pad) = quad_lane::mid_pad(carry);
+                // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — carried:
+                //   an f64 flux middle added at T
                 c.flux = c.flux + T::from_computed(mid);
                 c.flux_pad += pad;
             }
@@ -6350,6 +6356,8 @@ fn quadrature_contribution<T: Real>(
     let (fc, fp) = quad_lane::mid_pad(flux);
     let (ac, ap) = quad_lane::mid_pad(area);
     let at = FaceContribution {
+        // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — quadrature_contribution:
+        //   an f64 flux held as T; quadrature_contribution: an f64 area held as T
         flux: T::from_computed(fc),
         area: T::from_computed(ac),
     };
