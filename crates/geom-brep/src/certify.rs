@@ -7100,16 +7100,19 @@ mod tests {
                     PlaneNurbsRefusal::TubeStraddles {
                         verdict: zero,
                         boxes: 8,
+                        stop: None,
                     }
                     .to_string(),
                     AnalyticRung3Refusal::TubeStraddles {
                         verdict: zero,
                         boxes: 8,
+                        stop: None,
                     }
                     .to_string(),
                     SsiError::TubeStraddles {
                         verdict: zero,
                         boxes: 8,
+                        stop: None,
                     }
                     .to_string(),
                 ],
@@ -8740,6 +8743,7 @@ mod tests {
                     lane(P::TubeStraddles {
                         verdict: zero,
                         boxes: 4,
+                        stop: None,
                     }),
                     end(escalated(CertCheck::TransversalityTube)),
                     cross,
@@ -8869,7 +8873,13 @@ mod tests {
         let cross = "Recourse: move the geometry so the surfaces cross at a clearer angle";
         let curve = "Recourse: move the geometry so the faces curve apart more clearly where \
                      they touch";
-        let tube = |verdict| CertifyError::PlaneNurbs(P::TubeStraddles { verdict, boxes: 4 });
+        let tube = |verdict| {
+            CertifyError::PlaneNurbs(P::TubeStraddles {
+                verdict,
+                boxes: 4,
+                stop: None,
+            })
+        };
         let separated = |verdict| CertifyError::TubeNotSeparated { verdict };
         let forward = |verdict| CertifyError::IntervalNotForward { verdict };
         let zero = |m| {
@@ -8962,15 +8972,18 @@ mod tests {
             let lane = P::TubeStraddles {
                 verdict: straddle,
                 boxes: 4,
+                stop: None,
             };
             let edge = CertifyError::PlaneNurbs(lane);
             let analytic = crate::edge_nurbs::AnalyticRung3Refusal::TubeStraddles {
                 verdict: straddle,
                 boxes: 4,
+                stop: None,
             };
             let ssi = crate::ssi::SsiError::TubeStraddles {
                 verdict: straddle,
                 boxes: 4,
+                stop: None,
             };
             let mut endings = vec![
                 Some(lane.ending(at)),

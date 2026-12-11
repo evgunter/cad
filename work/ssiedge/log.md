@@ -230,3 +230,33 @@ main on this ground).
   `ssiedge/limb-one-reads-the-measured-miss` for the limb-1 P1 row. It
   gets a single FULL review on Opus while Fable is out. The P0 and
   lily-8 lanes are reclaimed.
+- 2026-12-11 — PR 8943 (`ssiedge/census-tube-rule-reads`) fixes main's
+  red endpoint census. PR 8922's tube rule added reads: 4 in
+  `ssi/certify.rs` (27→31) and 13 in `ssi/enclose.rs` (35/34→48/37).
+  Each read is now dispositioned. All are sound, because every
+  `Clearance` is built from a certified enclosure. No production code
+  changed. Orchestrator meta-review: I checked the `Clearance`
+  construction sites and `chart_transverse_margin`'s denominator.
+  Lesson: 8922's CI ran without the slow set, so check main's slow set
+  after a merge that adds endpoint reads.
+- 2026-12-11 — **PR 8940 fix pass** (`ssiedge/limb-one-reads-the-measured-miss`).
+  Merged origin/main, taking PR 8943's census notes (`ssi/certify.rs`
+  pinned 30/4, one read under main's; `within_band.rs` 2/0) and main's
+  closed green row. Review: one FULL review on Opus, REQUEST-CHANGES,
+  all findings taken. `MissMeter<T>` lifts the point and decides the
+  floor in the reader's spelling. Limb 1 refuses by name
+  (`UnsupportedCertificate`) an operand or station it cannot meter. The
+  limb-one row gains an `Interval` half and a spindle row. The
+  `on_locus_max` doc states its two kinds. What moved:
+  `review_ssiflat_r2_probes` PROBEs 2 and 5. The interval lane's limb-1
+  escalation is gone where the residual is at rounding level (floor 0),
+  so they pin limb 2's `ssi_hull_sup` escalation and its enclosure.
+  Spindle and `Approx` operands now refuse at limb 1, with the kind
+  limb 2 already gave them.
+- 2026-12-11 — **PR 8940, Q2 follow-up.** A per-station `MissMeter::floor`
+  `None` cannot come from geometry. A point is a degree-0 piece, so
+  `piece_rows`' products stay under `QUOTIENT_MAX_DEGREE` and its rows
+  are never empty. The torus pose is a choice of expansion. A degenerate
+  point (a cone's apex, an uncertified lift) reads floor 0, which is no
+  miss, and limb 2 decides there. So the per-station refusal stays, with
+  that argument in a comment at the site.
