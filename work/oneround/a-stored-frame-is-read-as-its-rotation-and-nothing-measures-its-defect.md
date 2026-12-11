@@ -39,7 +39,10 @@ claim it is and no gate reads it back from its entries.
    cannot fire).
 2. What the deletion rests on is pinned: every mint of a `RigidMotion`
    stores axes within a fixed few rounding units of a rotation, tested
-   per mint against the oracle.
+   per mint against the oracle. The lane found this false of the
+   squaring mints (about `u/width` for a reference near the axis); the
+   unit `the-squaring-mints-form-the-seam-as-a-cross-product` makes it
+   true, and this unit stacks on its branch.
 3. Not this unit: `measured_frame`'s keep-or-re-square decision, which
    reads a rounding charge at `f64` (the census's Q7, a rigid motion is
    never exactly rigid); the second harmonic's amplitude that rides
