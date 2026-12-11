@@ -1582,14 +1582,15 @@ fn line_conic<T: Decide>(
 ) -> Result<Pose<T>, MeetFault> {
     let line = line_of(a.carrier())?;
     let k = conic_of(b.carrier())?;
-    let u = UnitVec3::squared(line.dir.get());
+    let geom::Line { origin: o, dir: d } = line;
+    let u = UnitVec3::squared(d.get());
     let e = band.escalate_width().at::<T>();
     let n = k.axis();
     let den = u.get().dot(n);
     // Where they can meet (module docs): the line's span and the conic's
-    // extent, both projected on the line from its span's start, the
-    // datum every reading here takes: the carrier's origin may stand
-    // anywhere on its line.
+    // extent, both projected on the line from its span's start, so the
+    // projections are read at the span's own scale wherever the
+    // carrier's origin stands along its line.
     let ends_a = line_ends(a)?;
     let (a0, _) = ends_a;
     let extent = k.height_along(a0, u.get()).extremes();
@@ -1615,10 +1616,10 @@ fn line_conic<T: Decide>(
             // The line's height above the plane runs `|d̂·n̂|` per metre,
             // so a point of it within the band's escalation `e` of the
             // plane is within `(e + |h|)/|d̂·n̂|` of the crossing's seed,
-            // `h` the seed's own height above the plane: the seed, `a₀ +
-            // d̂·t` with `t = (c − a₀)·n̂ / d̂·n̂`, is read where it landed,
+            // `h` the seed's own height above the plane: the seed, `o +
+            // d̂·t` with `t = (c − o)·n̂ / d̂·n̂`, is read where it landed,
             // a distance.
-            let point = a0 + u.get() * ((T::zero() - k.height_of(a0)) / den);
+            let point = o + u.get() * ((T::zero() - k.height_of(o)) / den);
             let height = k.height_of(point).abs();
             let polish = Polish {
                 span_a: a,
@@ -1637,21 +1638,21 @@ fn line_conic<T: Decide>(
     // In the plane: the conic's signed distance from the line, along the
     // line's normal in the plane, a first harmonic in the conic's angle.
     let m = n.cross(u.get()).normalize();
-    let big_r = k.height_along(a0, m);
+    let big_r = k.height_along(o, m);
     let swing = big_r.swing();
     if !definite_as(row::SWING, Margin::of(swing), band)? {
         return Err(MeetFault::Unsupported {
             pose: "a conic the band reads as thin as the line it lies beside",
         });
     }
-    let range = Range::along(big_r, T::zero(), k.belly_along(a0, m));
+    let range = Range::along(big_r, T::zero(), k.belly_along(o, m));
     // The pair's distance is `√(R² + H²)`, `R` the residual above and `H`
     // the conic's offset along `v = û × m`, the line's other normal: a
     // line the tilt read level lies over the plane by a slant, which `H`
     // holds (module docs, "A slanted pair in one plane").
     let level = Slant {
         r: big_r,
-        h: k.height_along(a0, u.get().cross(m)),
+        h: k.height_along(o, u.get().cross(m)),
         at: range.at_hi,
         e,
         zero: band.zero_width().at::<T>(),

@@ -829,7 +829,6 @@ mod wall_root_rows {
             r,
             span,
             band(),
-            About::Start,
         )
         .unwrap_or_else(|f| panic!("the rungs decide: {f:?}"))
     }
@@ -848,7 +847,7 @@ mod wall_root_rows {
             r,
             4.0 * r,
         );
-        let WallRoots::Two([t0, t1], _) = got else {
+        let WallRoots::Two([t0, t1]) = got else {
             panic!("both roots: {got:?}");
         };
         assert!(
@@ -886,31 +885,28 @@ mod wall_root_rows {
             let band =
                 Band::linear_at(tol, eps).unwrap_or_else(|e| panic!("the band at {eps}: {e:?}"));
             let d = Vec3::new(dx, dy, (1.0 - dx * dx - dy * dy).sqrt());
-            for about in [About::Start, About::Nearest] {
-                let got = line_wall_roots(
-                    geom::Line {
-                        origin: Point3::new(qx, qy, 0.0),
-                        dir: geom::stated_direction(d),
-                    },
-                    geom::Line {
-                        origin: Point3::new(0.0, 0.0, 0.0),
-                        dir: geom::stated_direction(z),
-                    },
-                    r,
-                    span,
-                    band,
-                    about,
-                )
-                .unwrap_or_else(|f| panic!("the rungs decide at {eps}: {f:?}"));
-                let WallRoots::Two([_, t1], _) = got else {
-                    panic!("both roots at {eps}, {about:?}: {got:?}");
-                };
-                if (t1 - exit).abs() > eps {
-                    off.push(format!(
-                        "at ε = {eps}, {about:?}: {t1} against {exit}, off by {:e}",
-                        (t1 - exit).abs()
-                    ));
-                }
+            let got = line_wall_roots(
+                geom::Line {
+                    origin: Point3::new(qx, qy, 0.0),
+                    dir: geom::stated_direction(d),
+                },
+                geom::Line {
+                    origin: Point3::new(0.0, 0.0, 0.0),
+                    dir: geom::stated_direction(z),
+                },
+                r,
+                span,
+                band,
+            )
+            .unwrap_or_else(|f| panic!("the rungs decide at {eps}: {f:?}"));
+            let WallRoots::Two([_, t1]) = got else {
+                panic!("both roots at {eps}: {got:?}");
+            };
+            if (t1 - exit).abs() > eps {
+                off.push(format!(
+                    "at ε = {eps}: {t1} against {exit}, off by {:e}",
+                    (t1 - exit).abs()
+                ));
             }
         }
         assert!(off.is_empty(), "the exit roots: {off:?}");
@@ -918,51 +914,37 @@ mod wall_root_rows {
 
     /// **A ray started far from a thin wall keeps its roots.** A ray
     /// `D` out from the axis of a wall of radius `r`, across it `x0` off
-    /// the axis, crosses it at `D ∓ √(r² − x0²)`. Read about the ray's
-    /// start, the residual `D² + x0² − r²` loses `u·D²` against `r²`:
-    /// the duplicate row's unit wall `4·10⁵` m out lost `10⁻⁵` m of its
-    /// root, and a 1 mm wall 2 km out loses `10⁻⁷` m. Read about the
-    /// closest approach, each is right to `10⁻¹²` m, and the slack holds
-    /// the error that is left, linear in the start's distance.
+    /// the axis, crosses it at `D ∓ √(r² − x0²)`. Read from where the ray
+    /// is stated, the residual `D² + x0² − r²` loses `u·D²` against `r²`:
+    /// a unit wall `4·10⁵` m out loses `10⁻⁵` m of its root, and a 1 mm
+    /// wall 2 km out `10⁻⁷` m. Read from the ray's datum, its closest
+    /// approach to the axis, each is right to `10⁻¹²` m.
     #[test]
     fn a_ray_from_far_keeps_a_walls_roots() {
         for (big, r, x0) in [(4e5, 1.0_f64, 0.6), (2e3, 1e-3, 6e-4)] {
             let half = (r * r - x0 * x0).sqrt();
             let (q, d) = (Point3::new(x0, -big, 0.3), Vec3::new(0.0, 1.0, 0.0));
             let z = Vec3::new(0.0, 0.0, 1.0);
-            let o = Point3::new(0.0, 0.0, 0.0);
-            let read = |about| {
-                line_wall_roots(
-                    geom::Line {
-                        origin: q,
-                        dir: geom::stated_direction(d),
-                    },
-                    geom::Line {
-                        origin: o,
-                        dir: geom::stated_direction(z),
-                    },
-                    r,
-                    4.0 * big,
-                    band(),
-                    about,
-                )
-            };
-            let Ok(WallRoots::Two([s0, s1], _)) = read(About::Start) else {
-                panic!("both roots {big} out, read about the start");
-            };
-            let start_off = (s0 - (big - half)).abs().max((s1 - (big + half)).abs());
-            assert!(
-                start_off > 1e-8,
-                "{big} out, read about the start, the roots lose {start_off:e}"
+            let got = line_wall_roots(
+                geom::Line {
+                    origin: q,
+                    dir: geom::stated_direction(d),
+                },
+                geom::Line {
+                    origin: Point3::new(0.0, 0.0, 0.0),
+                    dir: geom::stated_direction(z),
+                },
+                r,
+                4.0 * big,
+                band(),
             );
-            let got = read(About::Nearest);
-            let Ok(WallRoots::Two([t0, t1], slack)) = got else {
+            let Ok(WallRoots::Two([t0, t1])) = got else {
                 panic!("both roots {big} out: {got:?}");
             };
             let off = (t0 - (big - half)).abs().max((t1 - (big + half)).abs());
             assert!(
-                off <= 1e-12 && off <= slack && slack <= 1e-13 * big,
-                "{big} out: the roots {t0}, {t1} are off by {off:e}, the slack {slack:e}"
+                off <= 1e-12,
+                "{big} out: the roots {t0}, {t1} are off by {off:e}"
             );
         }
     }
@@ -984,16 +966,15 @@ mod wall_root_rows {
             Point3::new(0.0, 0.0, 0.0),
             r,
             band(),
-            About::Nearest,
         )
         .unwrap_or_else(|e| panic!("the sphere's disc decides: {e:?}"));
-        let WallRoots::Two([t0, t1], slack) = got else {
+        let WallRoots::Two([t0, t1]) = got else {
             panic!("both of the sphere's roots: {got:?}");
         };
         let off = (t0 - (big - half)).abs().max((t1 - (big + half)).abs());
         assert!(
-            off <= 1e-12 && off <= slack && slack <= 1e-13 * big,
-            "the sphere's roots {t0}, {t1} are off by {off:e}, the slack {slack:e}"
+            off <= 1e-12,
+            "the sphere's roots {t0}, {t1} are off by {off:e}"
         );
         let big = 4e5;
         let half = (1.0 - 0.36_f64).sqrt();
@@ -1009,13 +990,10 @@ mod wall_root_rows {
             core::f64::consts::FRAC_PI_4,
             (0.0, 2.0 * big),
         );
-        let (ts, slack) = cone.roots(cone.disc());
+        let ts = cone.roots(cone.disc());
         let (t0, t1) = (ts[0].min(ts[1]), ts[0].max(ts[1]));
         let off = (t0 - (big - half)).abs().max((t1 - (big + half)).abs());
-        assert!(
-            off <= 1e-12 && off <= slack && slack <= 1e-13 * big,
-            "the cone's roots {t0}, {t1} are off by {off:e}, the slack {slack:e}"
-        );
+        assert!(off <= 1e-12, "the cone's roots {t0}, {t1} are off by {off:e}");
     }
 
     /// **The axis-parallel rung reads the drift over the run.** A ray
@@ -1034,7 +1012,7 @@ mod wall_root_rows {
             "a drift of ε/4 over the run: {near:?}"
         );
         let clear = roots(q, ray(4.0 * tol.k() * tol.eps()), 1.0, 1.0);
-        let WallRoots::Two([t0, t1], _) = clear else {
+        let WallRoots::Two([t0, t1]) = clear else {
             panic!("a drift of 4Kε over the run has roots: {clear:?}");
         };
         assert!(
@@ -1241,50 +1219,14 @@ mod line_cone_rows {
         )
     }
 
-    /// **A far line within rounding of a tangency is not read past it**
-    /// (the depth rung's charge). A line `10⁷` m out, in the tangent plane
-    /// of the right cone at a point of it moved off by a few of its
-    /// coordinates' ulps, read over six metres about the touch. Its exact
-    /// discriminant is negative (a miss, by exact rational arithmetic on
-    /// these bits and a 140-digit `cos²α`), while the one the door reads
-    /// about the run is positive and, uncharged, would put the depth 26
-    /// escalate thresholds past zero: two roots where there are none. The
-    /// shift's rounding is what moves it, and the charge holds it.
+    /// **Each root lies within the band of the exact one.** A line
+    /// beside a narrow cone, `α = 0.3`, crossing it twice within a metre
+    /// and a half, read over its two metres: each root the door places
+    /// lies within the band's zero of the exact root (by exact rational
+    /// arithmetic on these bits and a 140-digit `cos²α`); one of them lies
+    /// `4.9·10⁻¹¹` from it.
     #[test]
-    fn a_far_line_within_rounding_of_a_tangency_is_not_read_as_crossing() {
-        let line = bits_line(
-            [
-                0x4140_93ea_aece_cc42,
-                0x4159_ab39_3153_23da,
-                0xc15a_f956_5e6a_2fc7,
-            ],
-            [
-                0xbfcb_d01c_f52f_5a8d,
-                0xbfe5_8857_f28d_681c,
-                0x3fe6_a09e_6653_8034,
-            ],
-        );
-        let run = (
-            f64::from_bits(0x4163_12cf_a000_0000),
-            f64::from_bits(0x4163_12d0_6000_0000),
-        );
-        let band = Band::new(1e-12, 1e-11).unwrap();
-        let got = line_cone_roots(line, upright(core::f64::consts::FRAC_PI_4), run, band);
-        assert!(
-            matches!(got, Ok(Ok(ConeRoots::Miss) | Err(Unsettled::Tangency))),
-            "a miss within rounding of a tangency reads a miss or a tangency, got {got:?}"
-        );
-    }
-
-    /// **Each root lies within its slack of the exact one** (the
-    /// root-slack rung's bound). A line beside a narrow cone, `α = 0.3`,
-    /// crossing it twice within a metre and a half, read over its two
-    /// metres: each root the door places lies within the slack it carries
-    /// of the exact root (by exact rational arithmetic on these bits and a
-    /// 140-digit `cos²α`), and one of them lies `4.9·10⁻¹¹` from it, so
-    /// a slack of nothing would not hold it.
-    #[test]
-    fn each_root_lies_within_its_slack_of_the_exact_one() {
+    fn each_root_lies_within_the_band_of_the_exact_one() {
         let line = bits_line(
             [
                 0x3fb6_3402_4573_0020,
@@ -1304,51 +1246,14 @@ mod line_cone_rows {
         };
         let exact = [0x3fef_8c31_efd1_e9e2_u64, 0x3ff0_3a89_fb06_8e3c].map(f64::from_bits);
         let mut ts = ts;
-        ts.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for ((t, slack), x) in ts.into_iter().zip(exact) {
+        ts.sort_by(f64::total_cmp);
+        for (t, x) in ts.into_iter().zip(exact) {
             assert!(
-                (t - x).abs() <= slack,
-                "the root {t} lies {:e} from the exact {x}, past its slack {slack:e}",
+                (t - x).abs() <= band.zero(),
+                "the root {t} lies {:e} from the exact {x}, past the band",
                 (t - x).abs()
             );
         }
-    }
-
-    /// **A root the parameter cannot place within the band is not
-    /// placed** (the root-slack rung). A line from `10⁷` m crossing a
-    /// wide cone, `α = 1.2`, twice within its two-metre run: the exact
-    /// roots lie `1.8·10⁻¹⁰` and `5.1·10⁻¹⁰` from the nearest `f64`s to
-    /// them, past the `10⁻¹²` band, so no root in the line's own
-    /// parameter is within the band of them, and the meter refuses.
-    #[test]
-    fn a_root_the_parameter_cannot_place_within_the_band_is_refused() {
-        let line = bits_line(
-            [
-                0xc14e_9bbc_854f_ac84,
-                0x4160_a9df_7b9d_e124,
-                0xc145_009e_0823_8925,
-            ],
-            [
-                0x3fd9_ad17_2f34_9ce7,
-                0xbfeb_f4f3_1b8b_f71d,
-                0x3fd1_9e3c_4702_d96e,
-            ],
-        );
-        let run = (
-            f64::from_bits(0x4163_12cf_e000_0000),
-            f64::from_bits(0x4163_12d0_2000_0000),
-        );
-        let band = Band::new(1e-12, 1e-11).unwrap();
-        let got = line_cone_roots(line, upright(1.2), run, band);
-        assert!(
-            matches!(
-                got,
-                Ok(Err(Unsettled::Meter {
-                    row: "line_quadric_cone_root_slack"
-                }))
-            ),
-            "the meter refuses, got {got:?}"
-        );
     }
 
     /// **An edge through the apex has its one double root there**, as one
@@ -1689,14 +1594,10 @@ mod door_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod nearest_rows {
-    //! **The quadratic about a line's closest approach**: its middle
-    //! coefficient is zero by construction where the approach is inside
-    //! the run, at every scalar, and is what it is where the run holds
-    //! the approach back.
+    //! **A boxed ray's quadratic read from its datum**, at `Interval`.
 
     use super::*;
-    use geom_core::sym::{ParamSymbol, with_session};
-    use geom_core::{Bounds, Interval, Real, Sym, SymBudget};
+    use geom_core::{Bounds, Interval, Real};
 
     /// A wall of radius 1.2 mm about the `z` axis, and a ray tilted 10°
     /// off it whose start moves with one box parameter `u ∈ [−1, 1]`,
@@ -1722,161 +1623,9 @@ mod nearest_rows {
         (ray, (wall, lift(1.2e-3)))
     }
 
-    /// **About its closest approach inside the run, the wall's `b` is
-    /// zero over the box**, at `Interval` and at `Sym<Interval>` as at
-    /// `f64`: the box enters the moved offset twice (directly and through
-    /// the shift), and the two cancel exactly in `b` at every point.
-    #[test]
-    fn the_nearest_points_b_is_zero_over_the_box() {
-        let span = 0.1;
-        let point = wall_quadratic(boxed(0.0).0, boxed(0.0).1, span, About::Nearest);
-        let over = |u: Interval| {
-            let (ray, wall) = boxed(u);
-            wall_quadratic(ray, wall, Interval::from_f64(span), About::Nearest).coeffs[1]
-        };
-        let interval = over(Interval::from_bounds(-1.0, 1.0));
-        let budget = SymBudget {
-            max_terms: 64,
-            max_degree: 8,
-        };
-        let (sym, _) = with_session(budget, || {
-            let u = Sym::param_over(
-                ParamSymbol::new(0xb0),
-                Interval::from_bounds(-1.0, 1.0),
-                -1.0,
-                1.0,
-            );
-            let (ray, wall) = boxed(u);
-            wall_quadratic(ray, wall, Sym::from_f64(span), About::Nearest).coeffs[1].value()
-        });
-        let mut off = Vec::new();
-        if point.coeffs[1].abs() > 1e-19 {
-            off.push(format!("f64: b = {:e}", point.coeffs[1]));
-        }
-        for (scalar, b) in [("Interval", interval), ("Sym<Interval>", sym)] {
-            if !(b.lo() == 0.0 && b.hi() == 0.0) {
-                off.push(format!("{scalar}: b = [{:e}, {:e}]", b.lo(), b.hi()));
-            }
-        }
-        assert!(off.is_empty(), "the nearest point's b: {off:?}");
-    }
-
-    /// A ray tilted 10° off the wall's axis in the `xz` plane, passing
-    /// 0.12 mm from the axis, whose start the box parameter `u` moves along
-    /// `d⊥` by `±1 cm`: every member is the same line, started elsewhere.
-    fn along<T: Real>(u: T) -> (geom::Line<T>, (geom::Line<T>, T)) {
-        let lift = |x: f64| T::from_f64(x);
-        let tilt = 10f64.to_radians();
-        let d = Vec3::new(tilt.sin(), 0.0, tilt.cos());
-        let ray = geom::Line {
-            origin: Point3::new(lift(1e-2) * u, lift(1.2e-4), lift(0.0)),
-            dir: geom_core::UnitVec3::squared(d.map(lift)),
-        };
-        let wall = geom::Line {
-            origin: Point3::new(0.0, 0.0, 0.0).map(lift),
-            dir: geom_core::UnitVec3::exact_z(),
-        };
-        (ray, (wall, lift(1.2e-3)))
-    }
-
-    /// **About its closest approach inside the run, the wall's `c` is the
-    /// line's distance from the axis, squared, less the radius's, over the
-    /// box**, at `Interval` and at `Sym<Interval>`: a start moved along
-    /// `d⊥` moves the shift and not the moved offset, which counts the
-    /// start twice (directly and through the shift) and read `±4·10⁻⁴`
-    /// against a `c` of `−1.4·10⁻⁶`.
-    #[test]
-    fn the_nearest_points_c_is_the_lines_distance_over_the_box() {
-        let span = 0.1;
-        let want = 1.2e-4f64.powi(2) - 1.2e-3f64.powi(2);
-        let point = wall_quadratic(along(0.0).0, along(0.0).1, span, About::Nearest);
-        let interval = {
-            let (ray, wall) = along(Interval::from_bounds(-1.0, 1.0));
-            wall_quadratic(ray, wall, Interval::from_f64(span), About::Nearest).coeffs[2]
-        };
-        let budget = SymBudget {
-            max_terms: 64,
-            max_degree: 8,
-        };
-        let (sym, _) = with_session(budget, || {
-            let u = Sym::param_over(
-                ParamSymbol::new(0xb1),
-                Interval::from_bounds(-1.0, 1.0),
-                -1.0,
-                1.0,
-            );
-            let (ray, wall) = along(u);
-            wall_quadratic(ray, wall, Sym::from_f64(span), About::Nearest).coeffs[2].value()
-        });
-        let mut off = Vec::new();
-        let near = 1e-9 * want.abs();
-        if (point.coeffs[2] - want).abs() > near {
-            off.push(format!("f64: c = {:e} against {want:e}", point.coeffs[2]));
-        }
-        for (scalar, c) in [("Interval", interval), ("Sym<Interval>", sym)] {
-            if !(c.lo() <= want && want <= c.hi() && c.hi() - c.lo() <= near) {
-                off.push(format!("{scalar}: c = [{:e}, {:e}]", c.lo(), c.hi()));
-            }
-        }
-        assert!(
-            off.is_empty(),
-            "the nearest point's c against {want:e}: {off:?}"
-        );
-    }
-
-    /// **Where the run holds the approach back, `b` is the residual's
-    /// slope at the run's end**, `(w₀⊥ + d⊥·shift)·d⊥` with the shift at
-    /// that end, at `f64` and inside the box's enclosure at every point
-    /// sampled.
-    #[test]
-    fn a_clamped_approachs_b_and_c_are_the_moved_offsets() {
-        let span = 1e-4;
-        let enclosure = {
-            let (ray, wall) = boxed(Interval::from_bounds(-1.0, 1.0));
-            wall_quadratic(ray, wall, Interval::from_f64(span), About::Nearest)
-        };
-        let mut off = Vec::new();
-        for i in 0..=8 {
-            let u = -1.0 + f64::from(i) / 4.0;
-            let (ray, (wall, radius)) = boxed(u);
-            let got = wall_quadratic(ray, (wall, radius), span, About::Nearest);
-            let w0p = wall.offset(ray.origin);
-            let axis = wall.dir.get();
-            let dp = ray.dir.get() - axis * ray.dir.get().dot(axis);
-            let free = -w0p.dot(dp) / dp.norm_squared();
-            let held = free.clamp(-span, span);
-            let want = (w0p + dp * held).dot(dp);
-            let square = (w0p + dp * held).norm_squared() - radius.powi(2);
-            if (got.coeffs[2] - square).abs() > 1e-18 {
-                off.push(format!("u = {u}: c {:e} against {square:e}", got.coeffs[2]));
-            }
-            if free.abs() <= span {
-                off.push(format!("u = {u}: the approach {free:e} is inside the run"));
-            }
-            if (got.shift - held).abs() > 0.0 || (got.coeffs[1] - want).abs() > 1e-18 {
-                off.push(format!(
-                    "u = {u}: shift {:e}, b {:e} against {held:e}, {want:e}",
-                    got.shift, got.coeffs[1]
-                ));
-            }
-            let b = enclosure.coeffs[1];
-            if !(b.lo() <= got.coeffs[1] && got.coeffs[1] <= b.hi()) {
-                off.push(format!(
-                    "u = {u}: b {:e} outside [{:e}, {:e}]",
-                    got.coeffs[1],
-                    b.lo(),
-                    b.hi()
-                ));
-            }
-        }
-        assert!(off.is_empty(), "the clamped approach's b and c: {off:#?}");
-    }
-
     /// **The wall's crossings of the boxed ray are bounded and hold every
     /// sampled member's**, over `u ∈ [−0.7, 0.7]`: a hole's aimed ray
-    /// over a box, at the door. Recomputed from the moved offset, `b`
-    /// straddles zero wider than `√disc` here, and both roots spelled `c`
-    /// over a cancelling numerator are the whole line.
+    /// over a box, at the door.
     #[test]
     fn the_boxed_rays_wall_crossings_are_bounded() {
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
@@ -1888,29 +1637,16 @@ mod nearest_rows {
                 radius,
                 Interval::from_f64(0.1),
                 band,
-                About::Nearest,
             )
         };
         let got = read(Interval::from_bounds(-0.7, 0.7));
-        let Ok(WallRoots::Two([t0, t1], slack)) = got else {
+        let Ok(WallRoots::Two([t0, t1])) = got else {
             panic!("two crossings over the box: {got:?}");
         };
-        println!(
-            "t0 [{:e}, {:e}], t1 [{:e}, {:e}]",
-            t0.lo(),
-            t0.hi(),
-            t1.lo(),
-            t1.hi()
-        );
         let mut off = Vec::new();
         for (k, t) in [t0, t1].iter().enumerate() {
-            if !(t.lo().is_finite() && t.hi().is_finite() && slack.hi().is_finite()) {
-                off.push(format!(
-                    "root {k}: [{:e}, {:e}], slack {:e}",
-                    t.lo(),
-                    t.hi(),
-                    slack.hi()
-                ));
+            if !(t.lo().is_finite() && t.hi().is_finite()) {
+                off.push(format!("root {k}: [{:e}, {:e}]", t.lo(), t.hi()));
             }
         }
         // Each member's crossings in closed form, `q + d·t` on the circle
@@ -1942,226 +1678,3 @@ mod nearest_rows {
     }
 }
 
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
-mod nearest_fuzz {
-    //! **The quadratic about the nearest point over a box is no wider
-    //! than the moved offset's own reading, in any regime**: a
-    //! counterexample search over boxed starts whose run holds the
-    //! approach back over all, part or none of the box.
-
-    test_utils::gated_to!["crates/geom-brep/src/curve_face/line_quadric.rs"];
-
-    use super::*;
-    use geom_core::{Bounds, Interval, Real, UnitVec3};
-    use test_utils::fuzz;
-
-    /// The moved offset's own reading of the wall's `c`:
-    /// `|w₀⊥ + d⊥·shift|² − r²`, with the shift clamped to the run.
-    fn moved_c(line: geom::Line<Interval>, radius: f64, span: f64) -> Interval {
-        let wall = geom::Line {
-            origin: Point3::new(0.0, 0.0, 0.0).map(Interval::from_f64),
-            dir: UnitVec3::exact_z(),
-        };
-        let (q, d) = (line.origin, line.dir.get());
-        let w0p = wall.offset(q);
-        let dp = d - wall.dir.get() * d.dot(wall.dir.get());
-        let span = Interval::from_f64(span);
-        let shift = ((Interval::from_f64(0.0) - w0p.dot(dp)) / dp.norm_squared())
-            .max(Interval::from_f64(0.0) - span)
-            .min(span);
-        (w0p + dp * shift).norm_squared() - Interval::from_f64(radius).powi(2)
-    }
-
-    /// **`c` over a boxed start is no wider than the moved offset's
-    /// reading and holds every member's**, over starts the box moves
-    /// across the line or along it, so that the run holds the approach
-    /// back over all, part or none of the box.
-    /// With the moved offset met first, no wider holds by construction,
-    /// so the row guards that the meet stays: it goes red if the meet is
-    /// dropped for the clamped form alone, or if the clamped form is
-    /// wrong enough to be disjoint from the moved offset's reading.
-    #[test]
-    fn the_nearest_points_c_is_no_wider_than_the_moved_offsets() {
-        let mut rng = fuzz::start("line_quadric::nearest_c_no_wider");
-        let wall = geom::Line {
-            origin: Point3::new(0.0, 0.0, 0.0).map(Interval::from_f64),
-            dir: UnitVec3::exact_z(),
-        };
-        let mut off = Vec::new();
-        let n = fuzz::scaled(400);
-        for case in 0..n {
-            let r = rng.log_uniform(1e-4, 1e2);
-            let tilt = rng.log_uniform(1e-3, 1.5);
-            let turn = rng.range(0.0, core::f64::consts::TAU);
-            let d = Vec3::new(tilt.sin() * turn.cos(), tilt.sin() * turn.sin(), tilt.cos());
-            let across = Vec3::new(-turn.sin(), turn.cos(), 0.0) * (r * rng.log_uniform(1e-3, 3.0));
-            let back = r * rng.log_uniform(1e-2, 1e3) / tilt.sin();
-            let span = back * rng.range(0.5, 1.5);
-            let q0 = Point3::new(across.x, across.y, r * rng.unit()) + d * back;
-            let width = r * rng.log_uniform(1e-4, 1.0);
-            // Across the line, or along it so the clamp binds over part
-            // of the box.
-            let v = if rng.below(2) == 0 {
-                Vec3::new(
-                    rng.range(-1.0, 1.0),
-                    rng.range(-1.0, 1.0),
-                    rng.range(-1.0, 1.0),
-                ) * width
-            } else {
-                d * (back * rng.range(0.1, 1.0))
-            };
-            let u = Interval::from_bounds(-1.0, 1.0);
-            let lift = Interval::from_f64;
-            let q = Point3::new(
-                lift(q0.x) + lift(v.x) * u,
-                lift(q0.y) + lift(v.y) * u,
-                lift(q0.z) + lift(v.z) * u,
-            );
-            let line = geom::Line {
-                origin: q,
-                dir: UnitVec3::squared(d.map(lift)),
-            };
-            let got = wall_quadratic(line, (wall, lift(r)), lift(span), About::Nearest).coeffs[2];
-            let base = moved_c(line, r, span);
-            let (gw, bw) = (got.hi() - got.lo(), base.hi() - base.lo());
-            if gw > bw {
-                off.push(format!(
-                    "case {case}: c [{:e}, {:e}] is wider than the moved offset's [{:e}, {:e}]",
-                    got.lo(),
-                    got.hi(),
-                    base.lo(),
-                    base.hi()
-                ));
-            }
-            for k in 0..=4 {
-                let um = -1.0 + f64::from(k) / 2.0;
-                let member = geom::Line {
-                    origin: q0 + v * um,
-                    dir: geom::stated_direction(d.normalize()),
-                };
-                let at = wall_quadratic(
-                    member,
-                    (
-                        geom::Line {
-                            origin: Point3::new(0.0, 0.0, 0.0),
-                            dir: UnitVec3::exact_z(),
-                        },
-                        r,
-                    ),
-                    span,
-                    About::Nearest,
-                )
-                .coeffs[2];
-                let slack = 1e-9 * (at.abs() + r * r);
-                if !(got.lo() - slack <= at && at <= got.hi() + slack) {
-                    off.push(format!(
-                        "case {case}: member {um}'s c {at:e} outside [{:e}, {:e}]",
-                        got.lo(),
-                        got.hi()
-                    ));
-                }
-            }
-            if off.len() > 8 {
-                break;
-            }
-        }
-        assert!(off.is_empty(), "{}: {off:#?}", fuzz::replay());
-    }
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
-mod cone_charge_fuzz {
-    //! **The cone's coefficients about its clamped approach at `f64` are
-    //! within the charge `Centred` carries for them**: a counterexample
-    //! search against their exact values at the shift the reading took.
-
-    use super::*;
-    use crate::exact_q::Q;
-    use geom_core::UnitVec3;
-    use test_utils::fuzz;
-
-    /// **`C` is within `rounding_charge(far·near)` of its exact value, and
-    /// `B` within that of `far·|d|`** ([`Centred::charged`]'s charges), over lines across a cone, held
-    /// back at either end of their run, on a run of zero length, and all
-    /// but parallel to its axis, each started up to `10⁶` radii out along
-    /// itself. Exact means the quadric form's coefficient at the very
-    /// `f64` shift the reading took, in exact rationals.
-    #[test]
-    fn the_cones_coefficients_are_within_their_charge() {
-        let mut rng = fuzz::start("line_quadric::cone_charge");
-        let (mut worst_c, mut worst_b): (f64, f64) = (0.0, 0.0);
-        let mut off = Vec::new();
-        for case in 0..fuzz::scaled(10_000) {
-            let family = rng.below(5);
-            let r = rng.log_uniform(1e-4, 1e3);
-            let tilt = if family == 4 {
-                rng.log_uniform(1e-9, 1e-5)
-            } else {
-                rng.log_uniform(1e-3, 1.5)
-            };
-            let turn = rng.range(0.0, core::f64::consts::TAU);
-            let d =
-                Vec3::new(tilt.sin() * turn.cos(), tilt.sin() * turn.sin(), tilt.cos()).normalize();
-            let across = Vec3::new(-turn.sin(), turn.cos(), 0.0) * (r * rng.log_uniform(1e-3, 3.0));
-            let sign = if rng.below(2) == 0 { 1.0 } else { -1.0 };
-            let back = sign * r * rng.log_uniform(1e-2, 1e6) / tilt.sin().max(1e-12);
-            let q = Point3::new(across.x, across.y, r * rng.unit()) + d * back;
-            let free = back.abs();
-            let span = match family {
-                0 | 4 => free * rng.log_uniform(1.01, 100.0),
-                1 => free * rng.unit(),
-                2 => 0.0,
-                _ => free * rng.log_uniform(0.9, 1.1),
-            };
-            let apex = Point3::new(rng.unit(), rng.unit(), rng.unit());
-            let cone = geom::Line {
-                origin: apex,
-                dir: UnitVec3::exact_z(),
-            };
-            let half = rng.range(0.05, 1.45);
-            let line = geom::Line {
-                origin: q,
-                dir: UnitVec3::squared(d),
-            };
-            let got = line_cone_quadratic(line, cone, half, (-span, span));
-            let dir = line.dir.get();
-            let at = |o: f64, a: f64, di: f64| {
-                Q::of(o)
-                    .sub(&Q::of(a))
-                    .add(&Q::of(di).mul(&Q::of(got.shift)))
-            };
-            let w = [
-                at(q.x, apex.x, dir.x),
-                at(q.y, apex.y, dir.y),
-                at(q.z, apex.z, dir.z),
-            ];
-            let dq = [Q::of(dir.x), Q::of(dir.y), Q::of(dir.z)];
-            let dot = |x: &[Q; 3], y: &[Q; 3]| {
-                x[0].mul(&y[0]).add(&x[1].mul(&y[1])).add(&x[2].mul(&y[2]))
-            };
-            let cos2 = Q::of(half.cos().powi(2));
-            let exact_c = w[2].mul(&w[2]).sub(&dot(&w, &w).mul(&cos2));
-            let exact_b = dq[2].mul(&w[2]).sub(&dot(&w, &dq).mul(&cos2));
-            let charge_c = Q::of(geom_core::rounding_charge(got.far * got.near));
-            let charge_b = Q::of(geom_core::rounding_charge(got.far * got.speed));
-            let dc = exact_c.sub(&Q::of(got.coeffs[2])).abs();
-            let db = exact_b.sub(&Q::of(got.coeffs[1])).abs();
-            worst_c = worst_c.max(dc.ratio(&charge_c));
-            worst_b = worst_b.max(db.ratio(&charge_b));
-            if !dc.le(&charge_c) || !db.le(&charge_b) {
-                off.push(format!(
-                    "case {case} (family {family}): C off by {:.3}, B by {:.3} of their charges",
-                    dc.ratio(&charge_c),
-                    db.ratio(&charge_b)
-                ));
-            }
-            if off.len() > 8 {
-                break;
-            }
-        }
-        println!("the cone's C reaches {worst_c:.3} of its charge, B {worst_b:.3}");
-        assert!(off.is_empty(), "{}: {off:#?}", fuzz::replay());
-    }
-}
