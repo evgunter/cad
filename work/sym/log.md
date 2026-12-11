@@ -1645,3 +1645,4 @@ The order in `plan.md` is unchanged past the closed rows.
   - The fix pass took every MINOR of both, and its gates were each shown red under the reviewers' mutants.
   - The revalue corpus and the fixed box are green at all three ε.
   - The item closes.
+- 2026-12-10 — **`sym/lowterms` to review.** Letter **H / ALGORITHMIC** (a GCD-based normal form with a projected coprimality test, a memo and a root relation: exactness depends on algebra that tests cannot exhaust). Tier **DUAL**, as logged at dispatch. The second reviewer is drawn per `docs/SECOND-REVIEWER-PROTOCOL.md` after this entry.
