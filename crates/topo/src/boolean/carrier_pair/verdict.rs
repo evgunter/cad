@@ -4,10 +4,12 @@
 //!
 //! A verdict that two faces lie on one carrier is used over the faces:
 //! one of the two is kept and the other dropped, or a sector of one is
-//! lumped with the other's material. So it is decided over a ball
-//! enclosing every face it is read over (the two decided faces, and on a
-//! glue's moving side the faces the glue moves), built here from their
-//! covers, never over the arm of a corner where they meet.
+//! lumped with the other's material. So it is decided over every face it
+//! is read over (the two decided faces, and on a glue's moving side the
+//! faces the glue moves), never over the arm of a corner where they
+//! meet: two planes' displacement over those faces themselves, read on
+//! their boundaries, and every other kind's over a ball enclosing them,
+//! built here from their covers, which levers every kind's angular data.
 //!
 //! The ball is read from above. The one-carrier verdict is a Zero, sound
 //! over the faces read at that lever. The same reading's `Apart` is a
@@ -25,6 +27,7 @@
 use std::collections::BTreeSet;
 
 use geom_brep::carrier_eq::PairDoorReading;
+use geom_brep::plane_gap::FacesReach;
 use geom_brep::{CarrierEqError, CarrierRelation, CarrierVerdict, ExtentBall, ScalarLanes};
 use geom_core::{Band, Decided, MarginDiag};
 
@@ -35,8 +38,9 @@ use crate::body::Body;
 use crate::entity::FaceKey;
 
 /// **Two faces on one carrier over the region read**: the pair's
-/// displacement bound decided Zero at every point of a ball enclosing
-/// every face it was read over, with the orientation their senses make,
+/// displacement bound decided Zero over every face it was read over (two
+/// planes' gap over those faces' own region, every other kind's bound
+/// over a ball enclosing them), with the orientation their senses make,
 /// and what it is a verdict about.
 ///
 /// It holds, for each of the two seats read (in the order read), the
@@ -120,8 +124,10 @@ impl<T: ScalarLanes> SameCarrier<T> {
         self.margin
     }
 
-    /// The region the verdict was read over: a ball enclosing every face
-    /// it was read over, in the reading's frame.
+    /// The ball enclosing every face the verdict was read over, in the
+    /// reading's frame: the arm the ladder levered its angular data at,
+    /// and the region a curved pair's bound was read over. Two planes'
+    /// coincidence was read over the faces themselves.
     #[must_use]
     pub const fn region(&self) -> ExtentBall<T> {
         self.region
@@ -373,8 +379,10 @@ pub(super) enum Over<'a> {
 
 /// **The face-pair reading**: the carrier ladder on the two faces'
 /// descriptions, each read from its seat, over one ball enclosing both
-/// faces (and the faces `over` names), built from their covers
-/// ([`geom_brep::carrier_eq::pair_door_reading`]); two torus faces the
+/// faces (and the faces `over` names), built from their covers, two
+/// planes' displacement read over those faces themselves
+/// ([`geom_brep::carrier_eq::pair_door_reading_over`]; a face no
+/// boundary or cover reads leaves the pair on the ball); two torus faces the
 /// ring reads apart are apart only where a point of one witnesses it
 /// ([`super::torus_pair_witnessed`]).
 ///
@@ -409,8 +417,23 @@ pub(super) fn read<T: ScalarLanes>(
         Over::Moved(side, moved) => glue_extent(a.body(), fa, b.body(), fb, (side, moved), band),
     }
     .map_err(PairUnread::Extent)?;
-    let ladder = match geom_brep::carrier_eq::pair_door_reading(&ca, &cb, &extent.consumed(), band)
-    {
+    // Every face read over, as the pieces of its region, each in its
+    // seat's frame; where one face does not read, none is read, and two
+    // planes are read over the ball.
+    let faces = [(a, &sides[0]), (b, &sides[1])]
+        .into_iter()
+        .try_fold(FacesReach::none(), |mut reach, (seat, side)| {
+            let mut pieces = Vec::new();
+            for &f in &side.faces {
+                pieces.extend(super::face_pieces(seat.body(), f, band)?);
+            }
+            reach.seat(seat.motion().copied(), pieces);
+            Some(reach)
+        })
+        .unwrap_or_else(FacesReach::none);
+    let door =
+        geom_brep::carrier_eq::pair_door_reading_over(&ca, &cb, &extent.consumed(), &faces, band);
+    let ladder = match door {
         Ok(PairDoorReading::RingApart {
             relation, upper, ..
         }) => super::torus_pair_witnessed((a, fa, &ca), (b, fb, &cb), (relation, upper), band),
