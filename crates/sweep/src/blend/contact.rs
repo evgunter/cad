@@ -4,7 +4,7 @@
 //! body, on two pieces of material or on one piece and itself, whose
 //! interiors touch along a curve ([`topo::Contact`]). A blend of a
 //! contact fills every void crescent at that line, and each crescent is
-//! one [`Link`]: its two supports the faces that bound the crescent on
+//! one [`Link`](super::chain::Link): its two supports the faces that bound the crescent on
 //! either side of the touch, its ball resting in the void between them.
 //! The arms, the predicates and the surgery read it as they read an
 //! edge's link. Each such link stands alone, joined to no other link.

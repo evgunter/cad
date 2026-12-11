@@ -2890,7 +2890,7 @@ pub(super) fn cap_incidence<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`BlendError::ContactUnbuilt`] ([`ContactUnbuilt::Caps`]) where a cap
+/// [`BlendError::ContactUnbuilt`] ([`super::ContactUnbuilt::Caps`]) where a cap
 /// is definitely oblique; [`BlendError::Escalated`] in band.
 fn contact_caps_square<T: Decide>(
     body: &Body<T>,
