@@ -55,3 +55,14 @@ branch read both alike. The notch whose rim stands 0.03, 0.3 or five
 bands over `P` reads the first as its whole body's verdict, mirrored, at
 `Interval` and 1e-12, whatever the gap
 (`revolved_notch_bodies::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose`).
+
+## 2026-12-10 — under the per-cell depth floor (EMBEDCONE, PR 8930)
+
+With the walk's depth floor read per cell (`clearance::below_floor`,
+PR 8930), the mirrored notch at `Interval` and ε `1e-12` reads
+`Embedded` as a whole body
+(`revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose`,
+hosted probe 48671025399), and the band rows' mirrored control (5
+bands) reads `Embedded` too: the departure between `S` and `stepR` is
+certified past forty halvings of the pair. PR 8930 drops the row's pins.
+Evidence only; the status is EMBED's.

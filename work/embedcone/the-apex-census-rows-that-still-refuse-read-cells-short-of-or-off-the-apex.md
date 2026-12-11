@@ -4,7 +4,7 @@ kind: issue
 title: Sixteen apex census tests still refuse on main: a plane through one or both rulings at a cone's apex signs neither face or only itself (shapes A, B, B′, S), a cone cell with no zero or Local off the apex (C, D), and the walk's budget with no departure reading (E)
 status: open
 opened: 2026-11-21
-priority: P1
+priority: P2
 cost: M
 ---
 
@@ -517,3 +517,65 @@ before PR 8910 (run 48652100983) and main `65bc9018c8` (run
 (`clearance` `Hull::Chart`), not 8910's `clip_to_cell`: 8907 was gated
 without 8643. The pin is re-pinned at `Embedded` by PR 8769, with
 EMBEDCONE's OK.
+
+## Re-measured on main with the per-cell floor (2026-12-11, embedcone/apex-funnel)
+
+Main `80588231f1` (PR 8930 merged), the gate-log harness
+(`embedcone/rate-axis-harness`) merged on top, hosted `probe.yml` with the
+slow set, f64. Counts are refused asks / asks; an ask ends at its first
+refusal. The harness caps each test (15 min, then 150 min on the re-runs),
+so a test that ran out of time is a lower bound, marked ≥.
+
+Runs: default ε sweep 48746783236, mesh 48746968381 and 48753489983;
+1e-6 sweep 48747102443 and 48753470869, mesh 48747253611 and 48753510303;
+1e-12 sweep 48747389399, mesh 48747543428 and 48753531241.
+
+| test | default | 1e-6 | 1e-12 |
+|---|---|---|---|
+| `r1_other_half_angles` | 4/1,640 Pairs (cone `2v1` against planes `5v1`, `6v3`) | 56/1,632 Pairs | **0**/1,632 |
+| `r1_apex_down` | 4/834 Pairs (cone `3v1` against `4v7`, `5v1`) | 38/826 Pairs | **0**/826 |
+| `r1_partial_windows` | **0**/3,152 | ≥47 of 1,257 Pairs (timed out at 150 min) | **0**/3,168 |
+| `r1_a_cone_on_a_cylinder` | **0**/413 | 20/413 Pairs | **0**/413 |
+| `r1_a_wedge_over_a_half_turn…` | **0**/7 | **0**/7 | **0**/7 |
+| `a_plane_through_a_30_degree_cones_apex…`, `…45_degree…` | **0**/117 each | 0/21 each, then the test fails at a split refusing `ConsecutiveOnSectors` (HONE's `a-crossing-vertex-under-a-grazing-plane-refuses-consecutive-on-sectors-as-a-kernel-bug`) | **0**/117 each |
+| `an_edge_along_the_axis…`, `an_edge_across_the_apex…` | **0**/189 each | **0**/189 each | 16/189 each, Departure at an edge, cone against a box plane |
+| `an_80_degree_cones_top_against_a_box…` | **0**/63 | **0**/63 | 6/63, Departure at an edge |
+| `a_small_box_whose_side_holds_the_wrap_seam…` | **0**/13 | **0**/13 | **0**/13 |
+| `a_box_face_through_a_virtual_apex_builds_every_op` | **0**/30 | **0**/3 | 12/30 Plane/Plane: Departure at an edge 8, Depth 4 |
+| `r2_partial_cones`, `r2_partial_over_a_half_turn…` | **0**/585, **0**/398 | **0**/581, **0**/396 | **0**/585, **0**/398 |
+| `a_needle_cone_cut_off_its_apex_lands_its_closed_forms` | 2/18: Sliver (`1v3`/`5v1`), Pairs (`2v1`/`4v3`) | 1/18 Sliver | 14/17 Pairs (`1v3`/`5v1`, `2v1`/`4v3`) |
+| `a_cap_moved_off_a_frustum_wedge_apex…` | panics before its asks (`replace_face_offset`, SHELL's row) | the same | the same |
+| mesh `a_cone_face_met_on_its_axis…` | 21/60: 18 Pairs Cone/Cone, 3 Departure at an edge | 21/60: 18 Pairs, 3 Depth | as at default |
+| mesh `ringed_curved_faces_that_still_refuse…` | 12/108 Departure at an edge, Torus/Plane | 0/72 | 12/108 |
+| mesh `split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes` | 3/17 Departure at an edge | 3/17 | 3/17 |
+
+The 1e-12 Departures on the box-edge rows are the ones PR 8930 pinned
+(`a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose`
+refuses under ε `1e-9`).
+
+**Traced** (default ε, trace trees `embedcone/apex-funnel-t2-*` counting
+every `Local` exit by line, and `-t3-*` counting every split by its arm,
+shared cell, refining side and the two cells' size ratio; runs
+48752567602, 48752591876, 48828731325, 48828737430). The four refusing
+asks of `r1_other_half_angles` and `r1_apex_down` read almost no `Local`
+(16 a pair): each cell pair is presented. They spend the budget on one
+cone/plane pair splitting at `Departure` across the shared **apex
+vertex** (about 35,000 to 40,000 splits an ask) and on that pair's distance
+splits (20,000 to 35,000), with cells of equal size and no refining side
+on most. That is the class of
+`a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget`: a pair
+at the apex whose departure no halving signs. `a_cone_face_met_on_its_axis`
+reads the same way at a shared edge. These do not share a cause with the
+funnels (`a-needle-funnel-cut-…`, which see).
+
+- 2026-12-11 — (lane `embedcone/apex-funnel`) **Moved since 2026-12-10:**
+  at the default ε every census test but `r1_other_half_angles`,
+  `r1_apex_down` (4 `Pairs` each), the cut needle cone and the mesh rows
+  holds; at 1e-12 the r1 rows hold too, and the box-edge and virtual-apex
+  rows refuse; at 1e-6 the r1 rows refuse `Pairs` many times over.
+  **Left:** the apex pairs no halving signs (the stuck-pair row), the
+  1e-12 box-edge Departures, the frustum wedge's panic, F.
+
+## Re-banded P1 → P2 (2026-12-11, EMBEDCONE orchestrator)
+
+No census test reads a wrong verdict, and no remaining refusal has a cause in the certificate (PR 8962's trace). At the default ε what refuses is the pair budget on a cone/plane pair no halving signs (`r1_other_half_angles`, `r1_apex_down`, `a_cone_face_met_on_its_axis`), which is `a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget` (P2), a design choice of which pairs to type; and the funnel shape, parked on EMBEDWALK. Off the default ε the refusals are timeouts under the harness cap at 1e-6 and edge departures at 1e-12, all pinned. P2 until one of those rows moves a verdict.

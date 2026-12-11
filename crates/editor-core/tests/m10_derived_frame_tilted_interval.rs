@@ -176,13 +176,15 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
 /// its authored twin does.** The acceptance row of the unit, at the
 /// widths the twin certifies at on the symbolic lane.
 ///
-/// What carried it was rule E ([`SymRules::common_factor`], the
-/// quotient's common factor): with the rule off — `without_rule_e`,
-/// M10-10's tier bit for bit — the derived boss refused under `Guided`
-/// on the carrier's end endpoint while the twin certified. Under D's
-/// placement solve the tilted copy's map is composed from its charts'
-/// frames, and the derived boss certifies with the rule off too, which
-/// is asserted here so the row says what the rule no longer has to do.
+/// What carried it was SYM-5's rule E (the quotient's common factor):
+/// at M10-10's tier the derived boss refused under `Guided` on the
+/// carrier's end endpoint while the twin certified. Rule E is now the
+/// normal form's lowest terms, which has no dial, so no tier turns it
+/// off. Under D's placement solve the tilted copy's map is composed from
+/// its charts' frames, and the derived boss certifies at M10-10's other
+/// rules too — rules F, G, H and the decision read shut,
+/// `without_rules_f_g_h_and_the_read` — which is asserted here so the
+/// row says what those rules do not have to do.
 ///
 /// At a half-width of `5e-2` the derived boss used to refuse on the
 /// stored interval's own span (`interval_span_forward`, the class
@@ -206,19 +208,18 @@ fn m10_the_tilted_derived_boss_certifies_where_its_authored_twin_does() {
         );
     }
 
-    // Rule E no longer carries it: under D's placement solve the tilted
-    // copy's map is composed from its charts' frames, and with the rule
-    // off the derived boss certifies where the twin does too.
-    let off = SymRules::without_rule_e();
+    // Rules F, G, H and the read do not carry it: with them shut the
+    // derived boss certifies where the twin does too.
+    let off = SymRules::without_rules_f_g_h_and_the_read();
     let (derived_off, _) = sym(&boss_on_tilted(1.0e-3, true), off, budget());
     let (authored_off, _) = sym(&boss_on_tilted(1.0e-3, false), off, budget());
     assert!(
         authored_off.is_empty(),
-        "the twin certifies with rule E off too: {authored_off:?}"
+        "the twin certifies with rules F, G, H and the read off too: {authored_off:?}"
     );
     assert!(
         derived_off.is_empty(),
-        "the derived boss certifies with rule E off too: {derived_off:?}"
+        "the derived boss certifies with rules F, G, H and the read off too: {derived_off:?}"
     );
 }
 
@@ -375,7 +376,8 @@ fn body_vertices(ev: &Evaluation<f64>, node: editor_core::RecipeNodeId) -> Vec<[
 }
 
 /// **A boss turned in the plane of the cap it rests on certifies on
-/// the symbolic lane**, at a half-width of `1e-3` and with rule E off:
+/// the symbolic lane**, at a half-width of `1e-3`, and with rules F, G,
+/// H and the decision read off:
 /// the mate's turn reaches the boss, and a turn of the cube under it
 /// reaches the cap's plane but not the boss.
 #[test]
@@ -413,9 +415,13 @@ fn m10_the_spun_boss_certifies_on_the_symbolic_lane() {
         let (refused, _) = sym(doc, SymRules::shipped(), budget());
         assert!(refused.is_empty(), "{name} certifies: {refused:?}");
     }
-    let (refused, _) = sym(&by_mate, SymRules::without_rule_e(), budget());
+    let (refused, _) = sym(
+        &by_mate,
+        SymRules::without_rules_f_g_h_and_the_read(),
+        budget(),
+    );
     assert!(
         refused.is_empty(),
-        "the mate's turn certifies with rule E off: {refused:?}"
+        "the mate's turn certifies with rules F, G, H and the read off: {refused:?}"
     );
 }
