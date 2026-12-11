@@ -4,6 +4,7 @@ kind: ruling
 title: what a direction drawn inside a sector is levered at, and whether its side of a face's plane is capped at the face
 status: open
 opened: 2026-12-05
+pr: 8972
 ---
 
 
