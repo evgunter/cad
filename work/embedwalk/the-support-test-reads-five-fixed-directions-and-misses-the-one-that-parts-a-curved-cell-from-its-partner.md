@@ -50,3 +50,38 @@ any `n` gives a true lower bound. The rows to pin are the two tests
 above, which refuse `Budget(Depth)` at the gate's budgets today. The
 cost is a handful of support reads per distance-path pair, so it is
 worth gating to pairs the five leave undecided.
+
+## Moved (2026-12-10, PR 8945, `embedwalk/support-search`)
+
+At the depth floor, where a pair that is not decided is refused,
+`apart_by_support` now searches for a better direction than the five
+wherever they leave the pair undecided (`searched_separation`,
+`crates/topo/src/clearance.rs`). It is a bounded pattern search on the
+unit sphere over the hulls' supports, starting from the best of the
+five: at most `SEARCH_ROUNDS = 12` rounds of up to eight directions,
+from a step of `SEARCH_STEP = 0.25` rad. The gap is certified along
+the result through the same support reads as before. Above the floor
+nothing changes. Searching at every depth read the same verdicts on
+both witnesses, but cost `review_curved`'s pair-budget asks about
+nine times their time.
+
+Both witnesses no longer refuse `Budget(Depth)` at the gate's budgets,
+and neither certifies. Each union now refuses
+`Uncertified { shared: Edge(_), arm: Departure }` at the same face pair,
+at the cylinder's section by the partner's plane:
+
+| witness (`sweep`) | bodies | main | now |
+|---|---|---|---|
+| `review_curved`, `r=0.05 c=-0.05 θ=1e-3`, both `lb` | A ∪ B, B ∪ A | `Budget(Depth)` at Cylinder `6v1` / Plane `9v1` (`2v3` / `7v1`) | `Departure` at the shared edge `10v1` (`20v1`) |
+| the strut, phase 2, tilt −0.4 / −π/4 / −0.9, plane `±0.6ε` or `±0.9ε` off the vertex | A ∪ B | `Budget(Depth)` at Cylinder `2v1` / Plane `5v3` | `Departure` at the shared edge `7v1` |
+
+Pinned by
+`review_arm_vs_reach_probes::review_curved_unions_beside_the_vertex_run_past_the_depth_floor_at_the_gates_budgets`
+and
+`a_split_through_a_wrap_edges_vertex::the_strut_unions_beside_the_vertex_run_past_the_depth_floor_at_the_gates_budgets`,
+which read `Budget(Depth)` on main (probe run 48710412340). The
+departure refusal is EMBED's ground, filed there as
+`a-curved-cell-parted-at-the-depth-floor-leaves-its-union-refusing-departure-at-the-shared-section-edge`.
+What is left here is whether a witness of another shape misses the
+parting direction by more than twelve rounds from a quarter radian
+reach.
