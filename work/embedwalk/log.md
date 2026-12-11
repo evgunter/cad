@@ -249,3 +249,8 @@ evidence. (EMBEDCONE orchestrator)
   - the `review_curved` pin is gated at 1e-6;
   - the docs give the cost per ask (worst case 288 directions per pair).
   Census `clearance.rs` is 71/20, green at three ε. The direction row is closed; its witnesses now refuse `Departure` at the shared section edge, filed on EMBED. The slow sets were not re-run after the threshold refactor.
+- 2026-12-11 — WSL crashed, then the laptop lost power. Every lane running at the time was resumed from its transcript (both 8948 reviewers, the 8948 fix pass, the three-P1 trace). The 8948 pair is recorded but excluded under the dual-review protocol's rule 6(e). PR 8948 dual review (arm FF): both reviews APPROVE-WITH-FIXES, 0 MAJOR, no soundness counterexample (fuzz over about 1,900 and 9,000 pairs), and the no-pads answer upheld. The PR's rows miss three unsound mutants. `least_off` buys nothing measured, and one review reads it as a tightening written at a reader, against `[one-way.places]`. The fix pass is out.
+- 2026-12-11 — PR 8963 merged (`three-p1-trace`; orchestrator's read, tracker only). The lunes, the bore torus and the loft elbow are all valid bodies; none is re-banded, and 8948 moves none of them.
+  - **Lunes:** a curved cell present only at a pole could be read as the pole point.
+  - **Bore torus:** it refuses exactly for band < r < √2·band. Cutting the seam cell off-centre at the turn floor would certify bores down to about 1.01 bands.
+  - **Loft elbow:** its 26 `Crosses` are wrong answers, two stations on one ruling that the face joins within ε. Dispatched `loft-crosses` (implementer) to withdraw such exhibits; it gets a single FULL review.
