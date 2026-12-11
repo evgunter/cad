@@ -454,6 +454,8 @@ impl<T: Real> Cell<T> {
     /// coordinate enters as one computed value ([`Real::from_computed`]).
     fn new(lo: [f64; 3], hi: [f64; 3]) -> Self {
         let p = |v: [f64; 3]| {
+            // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — new:
+            //   a cell corner read at T
             let [x, y, z] = v.map(T::from_computed);
             Point3::new(x, y, z)
         };
@@ -2719,6 +2721,8 @@ fn prism_inside<T: Decide>(
         return Ok(Some(least - slack));
     };
     let corner = |v: [f64; 3]| {
+        // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — prism_inside:
+        //   a cell corner read at T
         let [x, y, z] = v.map(T::from_computed);
         Point3::new(x, y, z)
     };
@@ -3243,6 +3247,8 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                         .collect();
                     let in_beside = |c: &Curve3<T>, span| depth_in(&strip.bounds, c, span);
                     let corner = |v: [f64; 3]| {
+                        // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — band_reach:
+                        //   a cell corner read at T
                         let [x, y, z] = v.map(T::from_computed);
                         Point3::new(x, y, z)
                     };

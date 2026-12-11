@@ -5483,6 +5483,7 @@ impl<T: Real> Real for Sym<T> {
     }
 
     fn from_computed(x: f64) -> Self {
+        // from_computed: scalar — Sym's impl: an opaque unknown over its numeric scalar's
         Self::opaque(T::from_computed(x))
     }
 
