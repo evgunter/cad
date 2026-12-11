@@ -7509,6 +7509,25 @@ fn body_reach(ev: &Evaluation<f64>, node: RecipeNodeId, index: u32) -> Option<f6
         .filter(|&r| r > 0.0)
 }
 
+/// **The shortest edge of `node`'s body at output `index`**, metres,
+/// read as the distance between each edge's two vertices: a closed
+/// edge (one vertex) measures nothing and is passed over. Read through
+/// the body door as [`body_reach`] is.
+pub(crate) fn shortest_edge(ev: &Evaluation<f64>, node: RecipeNodeId, index: u32) -> Option<f64> {
+    let (var, at) = ev.body_read_of(node, index)?;
+    let framed = ev.read_body(var, at).ok()?.ok()?;
+    let body = framed.body();
+    let point = |v| pncad::topo::readback::vertex_point(body, v).ok();
+    body.edges()
+        .filter_map(|(edge, _)| {
+            let (a, b) = body.edge_vertices(edge)?;
+            let (a, b) = (point(a)?, point(b)?);
+            Some(((b.x - a.x).powi(2) + (b.y - a.y).powi(2) + (b.z - a.z).powi(2)).sqrt())
+        })
+        .filter(|length| length.is_finite() && *length > 0.0)
+        .reduce(f64::min)
+}
+
 /// [`DocSession::space_evaluation`], over the two session fields it
 /// reads: the shown document is the scratch while a value gesture
 /// previews, the committed one otherwise ([`DocSession::doc`]).

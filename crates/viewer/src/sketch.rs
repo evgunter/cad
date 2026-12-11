@@ -2462,6 +2462,253 @@ pub fn fresh_step_at(verb: Verb, state: Option<TipState>) -> Step<f64> {
     step
 }
 
+/// **The size a step is placed at where nothing is drawn**: a round
+/// centimetre, a fifth of the frame an empty viewport shows.
+pub const NOTHING_DRAWN: f64 = 0.01;
+
+/// **A step of `verb` placed where its row stands**, between the steps
+/// `before` and `after` it in its loop: [`fresh_step_at`]'s step, its
+/// numbers set by what is drawn around it, so the step is valid where
+/// it is put rather than a fixed number that may double back.
+///
+/// - A point it runs to: off the middle of the leg it splits, bent out
+///   of the loop by a quarter of that leg, where a step follows it; at
+///   the open end of a chain, a quarter turn left off the leg it ends
+///   (along `+x` off a lone `at`), as long as the loop is wide.
+/// - A chain's first `at`, and a complete loop: on the origin, or the
+///   middle of `within` (the profile's drawn extent) where the profile
+///   draws something.
+/// - A length or a radius: the leg it sits on, or the loop's or the
+///   profile's size, scaled down to sit inside it.
+/// - A turn: a quarter turn, which a zero turn would not be.
+///
+/// Where nothing is drawn at all, sizes are [`NOTHING_DRAWN`].
+#[must_use]
+pub fn placed_step(
+    verb: Verb,
+    state: Option<TipState>,
+    (before, after): (&[Step<f64>], &[Step<f64>]),
+    within: Option<[[f64; 2]; 2]>,
+    tol: Tol,
+) -> Step<f64> {
+    let site = Site::of(before, after, within, tol);
+    let mut step = fresh_step_at(verb, state);
+    let size = site.size();
+    let target = site.target();
+    let point = |at: &mut Target<f64>| {
+        if let Target::Point(p) = at {
+            *p = Point2::from_array(target);
+        }
+    };
+    let spec = |spec: &mut ArcData<f64>| match spec {
+        ArcData::Radius { r, .. } | ArcData::Sweep { r, .. } => *r = size,
+        ArcData::ArcLen { r, len, .. } => {
+            *r = size;
+            *len = size;
+        }
+        ArcData::Bulge { target: at, .. } => point(at),
+        ArcData::Via { q, target: at } => {
+            point(at);
+            *q = Point2::from_array(site.bulge());
+        }
+        ArcData::Center { c, target: at, .. } => {
+            point(at);
+            let [x, y] = site.pen();
+            *c = Point2::new(0.5 * (x + target[0]), 0.5 * (y + target[1]));
+        }
+    };
+    match &mut step {
+        Step::At(at) => *at = Point2::from_array(site.centre),
+        Step::Turn(angle) => *angle = core::f64::consts::FRAC_PI_2,
+        Step::Line(len) => *len = size,
+        Step::LineTo(at)
+        | Step::ContinueTo(at)
+        | Step::TangentArcTo(at)
+        | Step::ArcOnto(at) => point(at),
+        Step::FarEndTo(at) => *at = Point2::from_array(target),
+        Step::ArcTo(arc) => spec(arc),
+        Step::Fillet { radius } => *radius = site.corner(),
+        Step::FilletArc { radius, spec: arc } | Step::ArcFillet { spec: arc, radius } => {
+            *radius = site.corner();
+            spec(arc);
+        }
+        Step::ArcFilletArc {
+            spec: arc,
+            radius,
+            spec2,
+        } => {
+            *radius = site.corner();
+            spec(arc);
+            spec(spec2);
+        }
+        Step::Circle { centre, radius } | Step::CircleSplit { centre, radius, .. } => {
+            *centre = Point2::from_array(site.centre);
+            *radius = 0.5 * site.room;
+        }
+        Step::Rectangle {
+            centre,
+            width,
+            height,
+        } => {
+            *centre = Point2::from_array(site.centre);
+            *width = site.room;
+            *height = site.room;
+        }
+        // No number of its own to place.
+        Step::Angle(_) | Step::Toward { .. } | Step::Tangent | Step::Cusp | Step::CloseTo => {}
+    }
+    step
+}
+
+/// **What is drawn around a row** ([`placed_step`]): where the chain
+/// before it ends and heads, where the step after it ends, which way
+/// the loop winds, and how much room there is.
+struct Site {
+    /// The end of the chain before the row, if it draws one.
+    pen: Option<[f64; 2]>,
+    /// The direction of the chain's last leg there, unit length.
+    heading: Option<[f64; 2]>,
+    /// The end of the leg after the row, where one follows it.
+    next: Option<[f64; 2]>,
+    /// Whether the loop drawn without the row winds counter-clockwise.
+    ccw: bool,
+    /// Where a loop with nothing before it is placed.
+    centre: [f64; 2],
+    /// The size of what is drawn: the loop's own, else the profile's,
+    /// else [`NOTHING_DRAWN`] — a length that sits inside it.
+    room: f64,
+}
+
+impl Site {
+    fn of(
+        before: &[Step<f64>],
+        after: &[Step<f64>],
+        within: Option<[[f64; 2]; 2]>,
+        tol: Tol,
+    ) -> Self {
+        let drawing = |steps: &[Step<f64>]| {
+            preview(profile_plane(), &[steps.to_vec()], tol, 1.0e-4)
+                .ok()
+                .and_then(|drawn| drawn.loops.into_iter().next())
+        };
+        let head = (!before.is_empty()).then(|| drawing(before)).flatten();
+        let whole: Vec<Step<f64>> = before.iter().chain(after).copied().collect();
+        let loop_ = drawing(&whole);
+        let pen = head.as_ref().and_then(|head| head.points.last().copied());
+        let heading = head.as_ref().and_then(|head| {
+            let [.., a, b] = head.points.as_slice() else {
+                return None;
+            };
+            unit([b[0] - a[0], b[1] - a[1]])
+        });
+        let next = match (&head, &loop_, after.is_empty()) {
+            (Some(head), Some(drawn), false) => {
+                let k = head.vertices.len();
+                drawn
+                    .vertices
+                    .get(k)
+                    .and_then(|&at| drawn.points.get(at))
+                    .or_else(|| drawn.end.closes().then(|| drawn.points.first()).flatten())
+                    .copied()
+            }
+            _ => None,
+        };
+        let points = loop_.as_ref().map_or(&[][..], |drawn| drawn.points.as_slice());
+        let area: f64 = points
+            .iter()
+            .zip(points.iter().cycle().skip(1))
+            .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
+            .sum();
+        let extent = |points: &[[f64; 2]]| {
+            points.iter().fold(None, |span: Option<[[f64; 2]; 2]>, &[x, y]| {
+                Some(match span {
+                    None => [[x, y], [x, y]],
+                    Some([lo, hi]) => [[lo[0].min(x), lo[1].min(y)], [hi[0].max(x), hi[1].max(y)]],
+                })
+            })
+        };
+        let wide = |span: Option<[[f64; 2]; 2]>, share: f64| {
+            span.map(|[lo, hi]| share * (hi[0] - lo[0]).max(hi[1] - lo[1]))
+                .filter(|size| size.is_finite() && *size > 0.0)
+        };
+        let room = wide(extent(points), 0.5)
+            .or_else(|| wide(within, 0.25))
+            .unwrap_or(NOTHING_DRAWN);
+        let centre = within.map_or([0.0, 0.0], |[lo, hi]| {
+            [0.5 * (lo[0] + hi[0]), 0.5 * (lo[1] + hi[1])]
+        });
+        Self {
+            pen,
+            heading,
+            next,
+            ccw: area >= 0.0,
+            centre,
+            room,
+        }
+    }
+
+    /// Where the step starts: the chain's end, else where a loop starts.
+    fn pen(&self) -> [f64; 2] {
+        self.pen.unwrap_or(self.centre)
+    }
+
+    /// The leg the row splits, where a step follows it.
+    fn split(&self) -> Option<([f64; 2], [f64; 2], f64)> {
+        let (pen, next) = (self.pen?, self.next?);
+        let leg = [next[0] - pen[0], next[1] - pen[1]];
+        let length = leg[0].hypot(leg[1]);
+        (length.is_finite() && length > 0.0).then_some((pen, leg, length))
+    }
+
+    /// **The length a step sits at**: half the leg it splits, else the
+    /// room around it.
+    fn size(&self) -> f64 {
+        self.split().map_or(self.room, |(_, _, length)| 0.5 * length)
+    }
+
+    /// **A fillet's radius at the chain's end**: a quarter of the
+    /// shorter of the legs either side of the corner, so it fits both.
+    fn corner(&self) -> f64 {
+        0.25 * self.size()
+    }
+
+    /// **The point a step runs to** ([`placed_step`]).
+    fn target(&self) -> [f64; 2] {
+        if let Some((pen, leg, _)) = self.split() {
+            // Outward is right of the way a counter-clockwise loop runs.
+            let out = if self.ccw {
+                [leg[1], -leg[0]]
+            } else {
+                [-leg[1], leg[0]]
+            };
+            return [
+                pen[0] + 0.5 * leg[0] + 0.25 * out[0],
+                pen[1] + 0.5 * leg[1] + 0.25 * out[1],
+            ];
+        }
+        let pen = self.pen();
+        let [dx, dy] = self.heading.map_or([1.0, 0.0], |[x, y]| [-y, x]);
+        [pen[0] + self.room * dx, pen[1] + self.room * dy]
+    }
+
+    /// **A point on the way to [`Self::target`]** for an arc through
+    /// one: off the chord's middle, to its left.
+    fn bulge(&self) -> [f64; 2] {
+        let (pen, to) = (self.pen(), self.target());
+        let chord = [to[0] - pen[0], to[1] - pen[1]];
+        [
+            pen[0] + 0.5 * chord[0] - 0.25 * chord[1],
+            pen[1] + 0.5 * chord[1] + 0.25 * chord[0],
+        ]
+    }
+}
+
+/// `v` scaled to unit length; `None` for a zero or non-finite one.
+fn unit([x, y]: [f64; 2]) -> Option<[f64; 2]> {
+    let length = x.hypot(y);
+    (length.is_finite() && length > 0.0).then(|| [x / length, y / length])
+}
+
 /// The first form `forms` admits, as a spec: its mode's starting
 /// numbers ([`fresh_arc`]) at its first admitted target form.
 pub fn fresh_spec(forms: &SpecForms) -> Option<ArcData<f64>> {

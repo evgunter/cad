@@ -701,9 +701,6 @@ const DEFAULT_TUBE_WALL: f64 = 0.001;
 /// tube's own `x`.
 const DEFAULT_ELBOW_WINDOW: [f64; 2] = [0.0, core::f64::consts::FRAC_PI_2];
 
-/// The depth an extrude is inserted at, metres.
-const DEFAULT_EXTRUDE_DISTANCE: f64 = 0.01;
-
 /// The profile-on-a-face form's commit.
 pub(crate) const NEW_PROFILE_ON_FACE: &str = "New profile on a face";
 
@@ -903,10 +900,10 @@ impl NoAxis {
     }
 }
 
-/// **The profile's x extent**, `(lo, hi)` in metres in its own
+/// **The profile's extent**, `[min, max]` in metres in its own
 /// coordinates, from its value: each loop's vertices and each arc's
 /// whole circle, so the bound is never narrower than the profile.
-fn profile_x_extent(value: &pncad::document::NodeValue<f64>) -> Result<(f64, f64), NoAxis> {
+fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Result<[[f64; 2]; 2], NoAxis> {
     let pncad::document::ValuePayload::Profile(profile) = &value.payload else {
         return Err(NoAxis::NoValue);
     };
@@ -915,17 +912,43 @@ fn profile_x_extent(value: &pncad::document::NodeValue<f64>) -> Result<(f64, f64
         .loops()
         .iter()
         .flat_map(|lp| {
-            let vertices = lp.vertices().iter().map(|p| (p.x, p.x));
+            let vertices = lp.vertices().iter().map(|p| [[p.x, p.y], [p.x, p.y]]);
             let arcs = lp.segments().iter().filter_map(|s| match s.kind {
                 pncad::profile::SegmentKind::Line { .. } => None,
                 pncad::profile::SegmentKind::Arc { arc, .. } => {
-                    Some((arc.centre.x - arc.radius, arc.centre.x + arc.radius))
+                    let (c, r) = (arc.centre, arc.radius);
+                    Some([[c.x - r, c.y - r], [c.x + r, c.y + r]])
                 }
             });
             vertices.chain(arcs).collect::<Vec<_>>()
         })
-        .reduce(|(lo, hi), (a, b)| (lo.min(a), hi.max(b)))
+        .reduce(|[lo, hi], [a, b]| {
+            [
+                [lo[0].min(a[0]), lo[1].min(a[1])],
+                [hi[0].max(b[0]), hi[1].max(b[1])],
+            ]
+        })
         .ok_or(NoAxis::NoLoops)
+}
+
+/// **The depth an extrude is inserted at**: a quarter of the profile's
+/// longer side (`extent`), at one figure in `unit`, so a plate comes
+/// out as a plate whatever its size and its depth row reads like a
+/// number a person typed. Where the extent is not to hand (the profile
+/// still evaluating, or drawing nothing), [`sketch::NOTHING_DRAWN`].
+///
+/// # Errors
+///
+/// A depth whose figure is not finite in `unit`.
+fn extrude_distance(
+    extent: Option<[[f64; 2]; 2]>,
+    unit: pncad::quantity::LengthUnit,
+) -> Result<Formula, DimensionError> {
+    let depth = extent
+        .map(|[lo, hi]| 0.25 * (hi[0] - lo[0]).max(hi[1] - lo[1]))
+        .filter(|depth| depth.is_finite() && *depth > 0.0)
+        .unwrap_or(crate::sketch::NOTHING_DRAWN);
+    crate::props::one_figure_length(depth, unit, crate::props::Rounding::Nearest)
 }
 
 /// **The x of a revolve's default axis**, written in the working unit,
@@ -1945,21 +1968,22 @@ impl ViewerBehavior<'_> {
         .to_string();
         let notation = *self.notation;
         let in_unit = |metres: f64| notation.length.def().quotient(metres);
-        let axis_x = if self.session.busy() {
+        let extent = if self.session.busy() {
             Err(NoAxis::Evaluating)
         } else {
             self.session
                 .evaluation()
                 .and_then(|evaluation| evaluation.value(profile))
                 .ok_or(NoAxis::NoValue)
-                .and_then(profile_x_extent)
-                .and_then(|(lo, hi)| revolve_axis_x(in_unit(lo), in_unit(hi)))
+                .and_then(profile_extent)
         };
+        let axis_x = extent
+            .and_then(|[lo, hi]| revolve_axis_x(in_unit(lo[0]), in_unit(hi[0])));
         let mut pushed: Option<(&'static str, SessionOp)> = None;
         let mut refused: Option<(FormKind, DimensionError)> = None;
         ui.horizontal(|ui| {
             if ui.button(format!("{EXTRUDE} {named}")).clicked() {
-                match notation.length_literal(DEFAULT_EXTRUDE_DISTANCE) {
+                match extrude_distance(extent.ok(), notation.length) {
                     Ok(distance) => {
                         pushed = Some((EXTRUDE_NOUN, SessionOp::AddExtrude { profile, distance }));
                     }
@@ -2304,7 +2328,10 @@ impl ViewerBehavior<'_> {
         };
         let (target, count) = (tool.target(), tool.count());
         let kind = self.drafts.blend_kind;
-        let work = crate::blend::default_size(self.notation.length)
+        let shortest = target.and_then(|target| {
+            crate::session::shortest_edge(self.session.evaluation()?, target.node(), target.body())
+        });
+        let work = crate::blend::default_size(self.notation.length, shortest)
             .map_err(CommitFault::from)
             .and_then(|size| match kind {
                 BlendKindChoice::Fillet => formed(tool.fillet_op(size)),
@@ -3143,7 +3170,7 @@ mod revolve_default_axis {
     use pncad::document::{Doc, LoopProgram, ProfileProgram};
     use pncad::geom_core::Tol;
 
-    use super::{NoAxis, profile_x_extent, revolve_axis_x};
+    use super::{NoAxis, profile_extent, revolve_axis_x};
     use crate::session::{DocSession, SessionOp};
 
     /// The x extent of a profile of `loops`, as the evaluation holds it.
@@ -3157,7 +3184,8 @@ mod revolve_default_axis {
             .expect("the profile is inserted");
         session.pump();
         let evaluation = session.evaluation().expect("the inline seam landed");
-        profile_x_extent(evaluation.value(made).expect("the profile evaluates"))
+        profile_extent(evaluation.value(made).expect("the profile evaluates"))
+            .map(|[lo, hi]| (lo[0], hi[0]))
     }
 
     /// **A circle split only at its top and bottom has vertices that

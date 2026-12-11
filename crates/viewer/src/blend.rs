@@ -121,21 +121,25 @@ vocabulary! {
     pub const ALL;
 }
 
-/// **The size a blend is inserted at**: a millimetre, written in
-/// `unit` at one significant figure, so the node's size row reads a
-/// round number in the unit the person works in (`1 mm`, `0.1 cm`,
-/// `0.04 in`). It is a constant and not a measure of the picked edges:
-/// how large a blend the body takes is bounded by the faces beside the
-/// edges, not by the edges' lengths, so no cheap measure of the picks
-/// is a size the body is sure to take. A size it cannot take is the
-/// node's refusal, on its badge.
+/// **The size a blend is inserted at**: a quarter of the shortest edge
+/// of the body it blends (`shortest`, metres), written in `unit` at one
+/// figure rounded down, so the node's size row reads a round number in
+/// the unit the person works in and sits well inside the body's
+/// smallest feature. Where no edge is to hand (the body still
+/// evaluating), a millimetre. How large a blend the body takes is
+/// bounded by the faces beside the edges, which no cheap measure is
+/// sure of; a size it cannot take is the node's refusal, on its badge.
 ///
 /// # Errors
 ///
-/// A unit whose millimetre is not finite.
-pub fn default_size(unit: LengthUnit) -> Result<Formula, DimensionError> {
+/// A size whose figure is not finite in `unit`.
+pub fn default_size(unit: LengthUnit, shortest: Option<f64>) -> Result<Formula, DimensionError> {
     const MILLIMETRE: f64 = 0.001;
-    crate::props::one_figure_length(MILLIMETRE, unit, crate::props::Rounding::Nearest)
+    let size = shortest
+        .map(|edge| 0.25 * edge)
+        .filter(|size| size.is_finite() && *size > 0.0)
+        .unwrap_or(MILLIMETRE);
+    crate::props::one_figure_length(size, unit, crate::props::Rounding::Down)
 }
 
 /// A typed tool event the chrome renders — every state change, or
