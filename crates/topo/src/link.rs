@@ -5003,6 +5003,8 @@ pub(crate) mod rest {
 
     mod apex;
     use apex::at_apex;
+    #[cfg(test)]
+    mod crosses_rows;
 
     /// **Whether one solid's link at a point where it touches itself
     /// bounds one material** (D1 tier 3, `crates/topo/README.md`): no two
@@ -5524,7 +5526,9 @@ pub(crate) mod rest {
     /// lie on the face — a cut, where another face of one link reaches
     /// the ray and neither material is a half-space there. Only the
     /// sectors in `cut` are read (their pieces built). A reading in band
-    /// notes it, unless the point is decidedly outside the face.
+    /// notes it, unless the point is decidedly outside the face; where the
+    /// ends' sides are not decided apart that point is the base's,
+    /// extrapolated ([`Picture::meet_to_clear`]), and clears the note only.
     fn crosses<T: Decide, R: Picture<T>>(
         other: &Cone<T, R>,
         cut: &[usize],
@@ -5548,12 +5552,14 @@ pub(crate) mod rest {
                 _ => (Zero, Zero),
             };
             let decided = s0 != Zero;
-            let x = c0.meet(
-                c1,
-                (c0.offset(p, t.outward), s0),
-                (c1.offset(p, t.outward), s1),
-            );
-            let place = x.and_then(|x| t.place(p, x, rd).ok());
+            let (o0, o1) = (c0.offset(p, t.outward), c1.offset(p, t.outward));
+            let x = c0.meet(c1, (o0, s0), (o1, s1));
+            // Undecided, the base's extrapolated point only clears the
+            // in-band note (`Picture::meet_to_clear`).
+            let place = match x {
+                Some(x) => t.place(p, x, rd).ok(),
+                None => t.place(p, c0.meet_to_clear(c1, o0, o1), rd).ok(),
+            };
             if decided && place == Some(Place::Inside) {
                 // On a cut: a ray lying on the face, the point on it.
                 let mut on_cut = Some(false);

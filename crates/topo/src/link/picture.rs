@@ -104,6 +104,21 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
     /// extrapolated.
     fn meet(self, w: Self, x: (T, Sign), y: (T, Sign)) -> Option<Self>;
 
+    /// **Where the line through `self` and `w` meets the plane, wherever
+    /// it falls**, `ox` and `oy` the two ends' offsets: the base's point,
+    /// extrapolated past an end where the two are not decided apart. Read
+    /// by one reader alone, `rest::crosses`, and only to clear its in-band
+    /// note: what it claims is that where the piece can meet the plane at
+    /// all, it meets it outside the face, so a placement decidedly
+    /// [`super::Place::Outside`] clears the note and no other placement
+    /// decides anything. Where one end is decided and the other in band
+    /// the point lies within the in-band end's offset of it, and that
+    /// claim stands. Where both ends are in band it is a point of no
+    /// particular standing (its quotient divides two in-band offsets), and
+    /// the claim is not obviously covered: the base read it so, and so
+    /// does this; it is filed on the unit's track.
+    fn meet_to_clear(self, w: Self, ox: T, oy: T) -> Self;
+
     /// A parity arc's two references off the wedge `(self, b)`, for the
     /// probe `q` ([`ArcReach::reference`]): its centroid's, then its
     /// rays' bisector's.
@@ -214,6 +229,10 @@ impl<T: Decide> Picture<T> for Point3<T> {
 
     fn meet(self, w: Self, (ox, _): (T, Sign), (oy, _): (T, Sign)) -> Option<Self> {
         Some(on_plane(self, w, ox, oy))
+    }
+
+    fn meet_to_clear(self, w: Self, ox: T, oy: T) -> Self {
+        on_plane(self, w, ox, oy)
     }
 
     fn references(self, b: Self, p: Point3<T>, q: Self, arc: ArcReach) -> [Self; 2] {
@@ -341,7 +360,13 @@ impl<T: Decide> Picture<T> for Dir<T> {
     }
 
     fn meet(self, w: Self, (ox, sx): (T, Sign), (oy, sy): (T, Sign)) -> Option<Self> {
-        opposite(sx, sy).then(|| self.between(w, ox / (ox - oy)))
+        opposite(sx, sy).then(|| self.meet_to_clear(w, ox, oy))
+    }
+
+    /// The chord's point at `ox/(ox − oy)`, past an end where it falls
+    /// there, as the base's point.
+    fn meet_to_clear(self, w: Self, ox: T, oy: T) -> Self {
+        self.between(w, ox / (ox - oy))
     }
 
     fn references(self, b: Self, p: Point3<T>, q: Self, arc: ArcReach) -> [Self; 2] {

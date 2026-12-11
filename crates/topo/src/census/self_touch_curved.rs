@@ -1158,3 +1158,40 @@ fn a_short_edge_beside_a_long_one_reads_as_the_base_read_it() {
         );
     }
 }
+
+/// **A corner seated on the post's arc, one box edge 3 m long lifted
+/// 3e-8 off the arc's tangent at its tip, refuses in band** (the
+/// reviewers' battery, Arc #157, near the origin and a kilometre off).
+/// The deciding reading is the arc's tangent, a direction of the
+/// wall's half plane, against the plane through that box edge: at the
+/// face's reach from the point, 1.503, it stands `9.6e-9` off, inside
+/// the band `(1e-9, 1e-8)`, and the verdict is `InBand`. `2417cd6b9a`
+/// read the half plane at its fan's rim, `1.01/cos(π/8)` past the
+/// face's reach (1.643, 9% beyond the face), where it stands `1.05e-8`
+/// off and decides `Crossing`. The half plane is read at its face's
+/// reach; the class this refuses is with Ev.
+#[test]
+fn a_box_edge_lifted_off_an_arcs_tangent_refuses_in_band_at_the_faces_reach() {
+    let edges = [
+        [-0.2465499, 0.08876159999999997, -0.20494530000000002],
+        [3.0000000000000004e-8, 3.0, 0.0],
+        [
+            -0.05900999999999999,
+            -0.04193789999999998,
+            0.15769950000000002,
+        ],
+    ];
+    for far in [0.0, 1e3] {
+        let c = Point3::new(0.3 + far, 0.2 - 2.0 * far, 0.5 * far);
+        let (body, corner, ties) = seat(c, Seat::Arc, edges);
+        let geo = snapshot(&body);
+        let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
+        let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
+        let verdict = self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
+        assert_eq!(
+            verdict,
+            TouchVerdict::Unread(TouchUnread::InBand),
+            "{far} off"
+        );
+    }
+}
