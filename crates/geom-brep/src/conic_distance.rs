@@ -91,7 +91,10 @@ use crate::half_angle::{
 use crate::roots::RootRefusal;
 use geom::Conic;
 use geom_core::k_stats::decide;
-use geom_core::{Band, Decide, Margin, Point3, Rounded, Sign, UnitVec3, Vec3};
+use geom_core::lift::{Certified, Lift};
+use geom_core::{
+    Band, CertifiedBounds, Decide, Interval, Margin, Point3, Rounded, Sign, UnitVec3, Vec3,
+};
 
 /// The row a cell's least distance from the spine (the axis, the centre,
 /// the core circle) is decided positive under, so that its fourth
@@ -300,6 +303,77 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
                 + six * c3 * w1.powi(2) * w2 / g_lo.powi(2)
                 + three * w1.powi(4) / g_lo.powi(3),
         )
+    }
+}
+
+impl<T: geom_core::Real> Surface<T> {
+    /// **This surface at another scalar**: its anchor and sizes through
+    /// the sealed `lift`, its axis re-minted there
+    /// ([`UnitVec3::map_scalar`]: from `f64` to `Interval` the unit
+    /// vector nearest the stored one, enclosed).
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the root window's reader, not wired yet")
+    )]
+    fn lifted<U: geom_core::Real>(&self, lift: &impl Lift<T, U>) -> Surface<U> {
+        let f = |x: T| lift.of(x);
+        let line = |l: geom::Line<T>| geom::Line {
+            origin: l.origin.map(f),
+            dir: l.dir.map_scalar(f),
+        };
+        match *self {
+            Self::Sphere(o, r) => Surface::Sphere(o.map(f), f(r)),
+            Self::Wall(l, r) => Surface::Wall(line(l), f(r)),
+            Self::Torus(l, big, r) => Surface::Torus(line(l), f(big), f(r)),
+        }
+    }
+}
+
+/// **`δ` read in outward-rounded arithmetic on the carrier as stored**:
+/// the carrier and the surface crossed into `Interval` through their
+/// certified enclosures ([`geom_core::lift::Certified`]), so a frame
+/// stated at `f64` reads as the enclosure of its polar factor
+/// ([`geom::Frame::map_scalar`]) and an axis as the enclosure of the
+/// unit vector nearest it, and [`ConicDistance::value`] read there. An
+/// end whose enclosure has a definite sign has that sign on the curve
+/// the carrier names, so two ends of opposite definite signs bracket a
+/// root of `δ` between them.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the root window's reader, not wired yet")
+)]
+pub(crate) struct Enclosed {
+    carrier: geom::Curve3<Interval>,
+    surface: Surface<Interval>,
+}
+
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the root window's reader, not wired yet")
+)]
+impl Enclosed {
+    /// `carrier`'s distance from `surface`, both lifted; `None` where the
+    /// carrier is no conic.
+    #[must_use]
+    pub(crate) fn new<T: CertifiedBounds>(
+        carrier: &geom::Curve3<T>,
+        surface: Surface<T>,
+    ) -> Option<Self> {
+        let lifted = carrier.map_scalar(Certified);
+        lifted.conic()?;
+        Some(Self {
+            carrier: lifted,
+            surface: surface.lifted(&Certified),
+        })
+    }
+
+    /// The enclosure of `δ` at `theta`.
+    #[must_use]
+    pub(crate) fn value(&self, theta: Interval) -> Interval {
+        match self.carrier.conic() {
+            Some(conic) => ConicDistance::new(conic, self.surface).value(theta),
+            None => geom_core::poison(),
+        }
     }
 }
 
@@ -682,5 +756,56 @@ mod tests {
             );
         }
         eprintln!("{report}");
+    }
+
+    /// **The enclosed read has the series' sign wherever `δ` is clear of
+    /// zero** ([`Enclosed`]): on every row, at 64 places round the turn,
+    /// the enclosure of `δ` on the lifted carrier is certified, and where
+    /// the series (read on the stored frame) is at least `1e-9` from zero
+    /// the enclosure's sign is definite and the series'. Where the series
+    /// changes sign between two places, the enclosures there are definite
+    /// and opposite: they bracket the crossing.
+    #[test]
+    fn the_enclosed_read_brackets_what_the_series_crosses() {
+        use geom_core::lift::Lift;
+        use geom_core::{Bounds, Interval};
+        let sign = |x: Interval| {
+            if x.lo() > 0.0 {
+                1
+            } else if x.hi() < 0.0 {
+                -1
+            } else {
+                0
+            }
+        };
+        let mut brackets = 0;
+        for (label, carrier, surface) in rows() {
+            let conic = carrier.conic().unwrap();
+            let d = ConicDistance::new(&conic, surface);
+            let enclosed = Enclosed::new(&carrier, surface).unwrap();
+            let n = 64;
+            let reads: Vec<(f64, Interval)> = (0..n)
+                .map(|i| {
+                    let t = f64::from(i) * core::f64::consts::TAU / f64::from(n) + 0.0123;
+                    let got = enclosed.value(geom_core::lift::Certified.of(t));
+                    assert!(got.is_certified(), "{label} at {t}: {got:?}");
+                    (delta(&d, t).derivative(0), got)
+                })
+                .collect();
+            for &(want, got) in &reads {
+                if want.abs() >= 1e-9 {
+                    let s = if want > 0.0 { 1 } else { -1 };
+                    assert_eq!(sign(got), s, "{label}: series {want}, enclosure {got:?}");
+                }
+            }
+            for k in 0..reads.len() {
+                let ((a, ga), (b, gb)) = (reads[k], reads[(k + 1) % reads.len()]);
+                if a.abs() >= 1e-9 && b.abs() >= 1e-9 && (a > 0.0) != (b > 0.0) {
+                    assert_eq!(sign(ga) * sign(gb), -1, "{label}: {ga:?} to {gb:?}");
+                    brackets += 1;
+                }
+            }
+        }
+        assert!(brackets > 0, "no row crosses at the places read");
     }
 }
