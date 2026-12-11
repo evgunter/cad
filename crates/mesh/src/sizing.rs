@@ -309,15 +309,17 @@ const MAX_ANGULAR_TURNS: f64 = (PIECES_PER_TURN + 1.0) / (PIECES_PER_TURN * PIEC
 const MAX_COUNT: f64 = 16_777_216.0; // 2^24
 
 /// The per-chord angular step for sagitta ≤ `target` on a circle of
-/// radius `rho`: `2·acos(1 − target/ρ)`, up to a whole turn at
-/// `target = 2ρ`, and `+∞` past it, where no chord of the circle sags
-/// past `target`. A NaN input is a NaN step, which [`turn_count`]
-/// refuses.
+/// radius `rho`: [`sagitta`] inverted in the chord's angle, read in
+/// its half-angle form `4·asin(√(target/2ρ))` (a chord subtending `φ`
+/// sags `ρ·(1 − cos(φ/2)) = 2ρ·sin²(φ/4)`), which cancels nothing at a
+/// small `target/ρ`. Up to a whole turn at `target = 2ρ`, and `+∞` past
+/// it, where no chord of the circle sags past `target`. A NaN input is a
+/// NaN step, which [`turn_count`] refuses.
 ///
 /// # Two theorems, one step
 ///
 /// **An edge chord.** A chord of a circle of radius ρ subtending φ
-/// deviates from it by exactly the sagitta `ρ·(1 − cos(φ/2))`, so at
+/// deviates from it by exactly the sagitta `2ρ·sin²(φ/4)`, so at
 /// `target = δ` the chord's worst point lands at δ
 /// (`edge_chord_steps_meet_the_bound_with_equality`).
 ///
@@ -328,19 +330,32 @@ const MAX_COUNT: f64 = 16_777_216.0; // 2^24
 /// A triangle whose corners lie on rulings within an azimuth range `Δu`
 /// lies in the hull of the cylinder between the range's two end rulings,
 /// whose projection is the circular segment of that chord, so its
-/// certificate `r − dist(axis, T)` is at most `r·(1 − cos(Δu/2))`
+/// certificate, its widest chord's sagitta, is at most `2r·sin²(Δu/4)`
 /// (`cylinder_rim_triangle_lands_at_delta`). A point on a side
 /// lies on that side's ruling, a segment of the triangle it divides, so
 /// the triangles it fans lie in that triangle's plane. Rims chorded at
 /// this step (`chords::tighten` at the walked face's δ) land the worst
 /// walked triangle, a rim chord's, at δ.
 pub(crate) fn sagitta_step(target: f64, rho: f64) -> f64 {
-    let cos = 1.0 - target / rho;
-    if cos < -1.0 {
+    let sin = (target / (2.0 * rho)).sqrt();
+    if sin > 1.0 {
         f64::INFINITY
     } else {
-        2.0 * geom_core::Real::acos(cos)
+        4.0 * geom_core::Real::asin(sin)
     }
+}
+
+/// **The sagitta of a chord of a circle of radius `rho`**, from the
+/// chord's half-length `half` and its distance `apothem` from the
+/// centre: `ρ − apothem`, read in its distance form
+/// `half² / (ρ + apothem)` (the two agree where `half² + apothem² = ρ²`),
+/// whose terms are all of one sign, so nothing cancels where a chord's
+/// sag is small beside `ρ`, and nothing amplifies a rounded `half` where
+/// the chord is near a diameter. [`sagitta_step`] is its inverse in the
+/// chord's angle: a chord subtending `φ` has half-length `ρ·sin(φ/2)`
+/// and apothem `ρ·cos(φ/2)`, and sags `2ρ·sin²(φ/4)`.
+pub(crate) fn sagitta(rho: f64, half: f64, apothem: f64) -> f64 {
+    half * half / (rho + apothem)
 }
 
 /// The parameter step for chord deviation ≤ `target` against a
@@ -797,7 +812,7 @@ pub(crate) fn cone_face_rho_max(
 /// follows:
 /// - **sign bit set** (`−0.0` and every negative, `−∞` included) or
 ///   **NaN**: not a length. Every caller's step is derived (`sqrt` of a
-///   non-negative ratio, or an `acos`), so this is a
+///   non-negative ratio, or an `asin`), so this is a
 ///   kernel defect, refused as [`TessellateError::StepNotPositive`]
 ///   rather than floored to one chord.
 /// - **`+0.0`**: the underflow end of a positive step, from a δ so fine
@@ -1412,7 +1427,7 @@ mod tests {
             );
             assert_eq!(
                 h,
-                2.0 * geom_core::Real::acos(1.0 - target / rho),
+                4.0 * geom_core::Real::asin((target / (2.0 * rho)).sqrt()),
                 "sagitta closed form"
             );
             let sag = rho * (1.0 - (0.5 * h).cos());

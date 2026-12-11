@@ -54,6 +54,8 @@
 mod common;
 mod euler_cube_support;
 
+#[path = "a_certified_mesh_is_within_delta_far_from_the_origin.rs"]
+mod a_certified_mesh_is_within_delta_far_from_the_origin;
 #[path = "a_cut_sphere_wedge_meshes.rs"]
 mod a_cut_sphere_wedge_meshes;
 #[path = "a_fraction_of_a_turn_counts_alike.rs"]
@@ -472,3 +474,5 @@ mod a_thin_lemons_poles_are_its_rows;
 mod route_rows;
 #[path = "the_one_slit_band.rs"]
 mod the_one_slit_band;
+#[path = "u12_battery.rs"]
+mod u12_battery;
