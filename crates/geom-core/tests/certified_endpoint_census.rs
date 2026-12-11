@@ -825,27 +825,28 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/clearance.rs",
-        73,
+        63,
         20,
         "the 20 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
          joins and winding (8) and `extent_of` (6: the hull's 2, each end asked, and a joint's \
          met reading compared with the row's stored one, 4, both of values `certified_lift` \
-         crossed, the test whether the meet moved it). Of the other 53, `least_off`'s 2 \
-         choose a direction off the offsets' midpoints, along which the bound is true \
-         whatever it is; `Hull::support`'s 2 \
+         crossed, the test whether the meet moved it). Of the other 43, `mid_of`'s 2 read an \
+         enclosure's midpoint, the walk's one spelling of a selection: the `coincidence` and \
+         `meeting_stations` seeds, `direction`'s chart line heading for the turn that chooses \
+         `split_axis`'s halving axis, `support_separation`'s directions (each cell's normal \
+         and the line between the boxes' centres) and `least_off`'s direction off the \
+         offsets, each a choice along which what is decided is true whatever it is; \
+         `Hull::support`'s 2 \
          join a cell's cover's range along `n` into one enclosure, its low end's low and its \
          high end's high, outward; `overlap`'s 4 \
          intersect two rows' readings of one joint's coordinate, values `certified_lift` \
-         crossed, for `extent_of`, whose hull asks each end; `split_axis`'s 4, \
-         `direction`'s 2 (a chart line's derivative read at its middles, for the turn that \
-         chooses `split_axis`'s halving axis, where the halves cover the cell on either axis) \
-         and the `coincidence` and `meeting_stations` seeds (2 and 4) are selections; `min_separation`'s admission (2), \
+         crossed, for `extent_of`, whose hull asks each end; `split_axis`'s 4 are a selection, \
+         where the halves cover the cell on either axis; `min_separation`'s admission (2), \
          `pair`'s (2), `witness`'s (2) and `overflow`'s (1) read a separation `poisoned` has \
          passed; `window_of`'s windows (6) and `row_at_interval`'s span (2, outward) read values `certified_lift` crossed, which refuses the face unless every crossing \
          certifies, and `window_of`'s two support ends (2) read the boundary's cover, which \
          `boundary_of` returns only where every lifted value certifies; `sheet_latitude`'s \
-         apex (1) is the high end of the lifted radii's apex latitude, stepped outward an ulp; `support_separation`'s 2 (each cell's normal and \
-         the line between the boxes' centres, read at their middles), `further`'s 2 and \
+         apex (1) is the high end of the lifted radii's apex latitude, stepped outward an ulp; `further`'s 2 and \
          `searched_separation`'s 2 are the choice of direction, and `support_gap`'s 4 the choice \
          of orientation and the supports' gap it reads after `poisoned` has passed both, a lower \
          bound along any direction; and `box_dependent`'s 2 store a straddling separation's ends as the \

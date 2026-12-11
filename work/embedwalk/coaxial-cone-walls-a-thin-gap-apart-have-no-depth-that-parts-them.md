@@ -46,7 +46,7 @@ depth gap as its first reader.
 ## Not read per cell either (2026-12-11, PR 8948)
 
 PR 8948's per-cell reading about a carrier's locus (`clearance`'s
-`parted_about_loci`) leaves cones out on purpose (`level_of`). A cone's
+`parted_about_loci`) leaves cones out on purpose (`Surface::lies_at_a_level` and `Surface::level_over` answer for none). A cone's
 cell spans a range of distances from its axis, and that range is first
 order in the cell's slant length, while the supports' sag is second
 order. Read per cell, the cone's frustum would part nothing that the
