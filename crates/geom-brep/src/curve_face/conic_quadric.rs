@@ -58,9 +58,7 @@
 //!     to the circle's nearest and farthest points, each with a running
 //!     bound on its rounding, so a shallow crossing is placed as well as
 //!     its near extreme is evaluated rather than as well as the
-//!     harmonics' m² terms are. A frame that is not orthonormal moves the
-//!     circle off that form, and its defect is charged to both extremes
-//!     (`crate::CircleSphereHarmonic::frame_error`). Every circle
+//!     harmonics' m² terms are. Every circle
 //!     whose axis passes through the sphere's centre has a constant
 //!     residual, and lies ON the sphere when it is zero.
 //! - **The ladder — `A₂` definite, or in the band's gap**: the five

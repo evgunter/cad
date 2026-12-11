@@ -38,7 +38,6 @@ pub(super) const SITES: [&str; 58] = [
     "fidelity-cone",
     "cone-drift",
     "radial-amplitude",
-    "frame",
     "envelope-fit",
     "skip-incidence",
     "radial-fold",
@@ -197,12 +196,6 @@ pub(super) fn cone_drift<T: Real>(d_sin: T, d_cos: T) -> Option<T> {
 /// The cylinder class selector: the radial pair's coefficients added.
 pub(super) fn radial_amplitude<T: Real>(a_r: Vec3<T>, b_r: Vec3<T>) -> Option<T> {
     on("radial-amplitude").then(|| a_r.norm() + b_r.norm())
-}
-
-/// The sphere's and the torus tube's frame defects: radial and axial
-/// added.
-pub(super) fn frame<T: Real>(d_radial: T, d_axis: T) -> Option<T> {
-    on("frame").then(|| d_radial + d_axis)
 }
 
 /// The envelope's refusal routed as a miss, not a bound on one.

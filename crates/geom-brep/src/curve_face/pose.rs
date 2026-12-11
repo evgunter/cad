@@ -2015,8 +2015,8 @@ pub(crate) fn quadric_harmonics<T: Decide>(
     })
 }
 
-/// A circle against a sphere's first harmonic, its frame's error charged
-/// to both extremes: [`conic_quadric`]'s zero lane there.
+/// A circle against a sphere's first harmonic: [`conic_quadric`]'s zero
+/// lane there.
 fn sphere_first<T: Decide>(
     circle: &geom::Circle<T>,
     center: Point3<T>,
@@ -2024,8 +2024,8 @@ fn sphere_first<T: Decide>(
 ) -> super::circle_roots::FirstHarmonic<T> {
     let h = crate::circle_sphere_harmonic(circle, center, radius);
     super::circle_roots::FirstHarmonic {
-        lo: h.lo.with_charge(h.frame_error),
-        hi: h.hi.with_charge(h.frame_error),
+        lo: h.lo,
+        hi: h.hi,
         cos_part: h.e_u,
         sin_part: h.e_v,
         phase_noise: h.phase_error,

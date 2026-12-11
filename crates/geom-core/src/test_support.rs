@@ -603,8 +603,8 @@ pub mod stored_belly {
 }
 
 /// **How far a motion's `f64` axes are from their polar factor**, the
-/// rotation [`RigidMotion::rounding`] bounds the distance to, read
-/// independently of that bound: `(‖w − Rẑ‖, ‖u − Rx̂‖)`. The Gram defect
+/// rotation a frame means, the oracle of the mint invariant
+/// (`rigid_motion`'s module docs): `(‖w − Rẑ‖, ‖u − Rx̂‖)`. The Gram defect
 /// `G = MᵀM − I` of the stored columns `M = [u v w]` is read exactly
 /// ([`crate::exact::Expansion`]) and rounded once per entry. Then
 /// `(M − R)eⱼ = R·S·eⱼ` with `S = (I + G)^½ − I`, summed as its series
