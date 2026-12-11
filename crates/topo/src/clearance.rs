@@ -5907,15 +5907,15 @@ type Rect = ((f64, f64), (f64, f64));
 /// cell is [`Uncut::Grid`]. A part is read by its own area from then
 /// on, so a sliver is at the floor sooner than its sibling.
 fn cut((u, v): Rect, root: Rect, axis: Axis, at: f64, floor: u32) -> Result<[Rect; 2], Uncut> {
-    if at_floor(u, v, root.0, root.1, floor) {
-        return Err(Uncut::Floor);
-    }
     let (lo, hi) = match axis {
         Axis::U => u,
         Axis::V => v,
     };
     if !(lo < at && at < hi) {
         return Err(Uncut::Grid);
+    }
+    if at_floor(u, v, root.0, root.1, floor) {
+        return Err(Uncut::Floor);
     }
     Ok(match axis {
         Axis::V => [(u, (lo, at)), (u, (at, hi))],
