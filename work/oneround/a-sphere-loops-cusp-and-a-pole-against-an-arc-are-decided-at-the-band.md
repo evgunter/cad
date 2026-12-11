@@ -4,7 +4,7 @@ kind: unit
 title: a sphere loop's cusp and a pole against an arc are decided at the band on re-posed quantities, and import's closed-form side reading stops reading past them
 status: dispatched
 opened: 2026-12-11
-priority: P1
+priority: P0
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/sphere-cusp
