@@ -8222,7 +8222,10 @@ mod apex_plane_rows {
                 .unwrap_or_else(|e| panic!("tilted {t:e}: {e:?}"));
             let apart = Vec3::new((0.5 * t).cos(), -(0.5 * t).sin(), 0.0);
             let square = n.get().cross(apart).norm();
-            assert!(square <= 1e-12, "tilted {t:e}: {n:?} is not along {apart:?}");
+            assert!(
+                square <= 1e-12,
+                "tilted {t:e}: {n:?} is not along {apart:?}"
+            );
         }
         assert!(matches!(
             cone_apex_plane((fa, &one), (fb, &cone(tilted(5e-10))), g, reach, band),

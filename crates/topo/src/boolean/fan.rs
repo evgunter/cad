@@ -435,7 +435,11 @@ pub(super) fn axes_apart<T: Decide>(
     arm: Lever<T>,
     band: Band,
 ) -> Result<bool, geom_core::Indeterminate> {
-    Ok(decide("bool_fans_coaxial", Margin::levered(a.cross(b).norm(), arm), band)? != Sign::Zero)
+    Ok(decide(
+        "bool_fans_coaxial",
+        Margin::levered(a.cross(b).norm(), arm),
+        band,
+    )? != Sign::Zero)
 }
 
 /// [`meeting`]'s plane-and-fan arm: the plane through the apex with unit
@@ -822,8 +826,9 @@ mod rows {
     /// `down` of half-angle `half` each, to the rounding of a unit dot.
     fn on_both(rays: &[Vec3<f64>], fans: [(Vec3<f64>, f64); 2]) -> bool {
         rays.iter().all(|d| {
-            fans.iter()
-                .all(|&(down, half)| (d.dot(down) / down.norm() - half.cos()).abs() <= 4.0 * f64::EPSILON)
+            fans.iter().all(|&(down, half)| {
+                (d.dot(down) / down.norm() - half.cos()).abs() <= 4.0 * f64::EPSILON
+            })
         })
     }
 

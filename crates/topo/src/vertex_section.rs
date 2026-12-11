@@ -105,8 +105,8 @@ impl<T: Decide> Offset<T> {
         name: &'static str,
         band: Band,
     ) -> Result<PlaneSide, VertexRefusal> {
-        let decided = decide_reported(name, Margin::of(self.value), band)
-            .map_err(VertexRefusal::Offset)?;
+        let decided =
+            decide_reported(name, Margin::of(self.value), band).map_err(VertexRefusal::Offset)?;
         Ok(PlaneSide::of_sign(decided.sign))
     }
 }
@@ -185,8 +185,8 @@ pub(crate) fn decide_vertex_on_plane<T: geom_brep::ScalarLanes>(
     ),
     band: Band,
 ) -> Result<Decided, VertexRefusal> {
-    let on_plane = decide_reported(name, Margin::of(offset.value), band)
-        .map_err(VertexRefusal::Offset)?;
+    let on_plane =
+        decide_reported(name, Margin::of(offset.value), band).map_err(VertexRefusal::Offset)?;
     if on_plane.sign != Sign::Zero {
         return Ok(on_plane);
     }
@@ -552,7 +552,13 @@ mod tests {
     fn wall_corner(psi: f64) -> (Body<f64>, VertexKey, Point3<f64>, SectionPlane<f64>) {
         use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
         let mut body = Body::<f64>::new();
-        cyl_wall_sheet(&mut body, CylFrame::canonical(1.0), (0.0, 1.0), (0.0, 1.0), Tol::witness());
+        cyl_wall_sheet(
+            &mut body,
+            CylFrame::canonical(1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            Tol::witness(),
+        );
         let at = Point3::new(1.0, 0.0, 0.0);
         let vertex = body
             .vertex_points()
@@ -622,7 +628,11 @@ mod tests {
         let turned = n + n.cross(line) * 1e-6;
         match read_corner(psi, turned) {
             Err(VertexRefusal::Section(diag)) => {
-                assert_eq!(diag.predicate, Some(VERTEX_SECTION_SIDE_STRADDLE), "{diag:?}");
+                assert_eq!(
+                    diag.predicate,
+                    Some(VERTEX_SECTION_SIDE_STRADDLE),
+                    "{diag:?}"
+                );
             }
             other => panic!("the straddle: {other:?}"),
         }

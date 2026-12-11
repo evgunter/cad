@@ -713,7 +713,12 @@ fn saddle_slab(theta: f64, d: f64) -> AtRestBody<f64> {
 fn a_slab_tangent_at_a_torus_saddle_refuses_on_the_tangency() {
     let torus = torus();
     let e = tol().eps();
-    for (theta, d) in [(0.0, 0.0), (2e-16, 1e-15), (4e-16, -2e-15), (0.1 * e, 0.3 * e)] {
+    for (theta, d) in [
+        (0.0, 0.0),
+        (2e-16, 1e-15),
+        (4e-16, -2e-15),
+        (0.1 * e, 0.3 * e),
+    ] {
         let r = topo::subtract(&torus, &saddle_slab(theta, d), tol());
         let Err(BooleanError::Escalated {
             decision: BooleanDecision::Coincidence(Coincide::VertexOnSection, _),
@@ -722,7 +727,11 @@ fn a_slab_tangent_at_a_torus_saddle_refuses_on_the_tangency() {
         else {
             panic!("θ {theta:e} δ {d:e}: {:?}", r.err());
         };
-        assert_eq!(diag.predicate, Some("vertex_section_sine"), "θ {theta:e} δ {d:e}");
+        assert_eq!(
+            diag.predicate,
+            Some("vertex_section_sine"),
+            "θ {theta:e} δ {d:e}"
+        );
     }
     let r = topo::subtract(&torus, &saddle_slab(30.0 * e, 0.0), tol());
     assert!(
