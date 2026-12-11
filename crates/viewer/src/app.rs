@@ -4489,12 +4489,14 @@ mod tests {
                         .shape
                         .visual_bounding_rect()
                         .intersect(clipped.clip_rect);
-                    // The panel's own ground, and the fade and arrow at a
+                    // The panel's own ground and frame, and the fade and arrow at a
                     // clipped edge of the whole toolbar, span both rows;
                     // they are not things the rows hold.
-                    let ground =
-                        matches!(clipped.shape, egui::Shape::Mesh(_) | egui::Shape::Path(_))
-                            || shown.contains_rect(first.union(second));
+                    let ground = matches!(clipped.shape, egui::Shape::Mesh(_) | egui::Shape::Path(_))
+                            || shown.contains_rect(first.union(second))
+                        // The panel's frame: its border runs the window's
+                        // width, past the panel's margins either side.
+                        || shown.left() < panel.left() - SLACK && shown.right() > panel.right() + SLACK;
                     if !shown.is_positive() || ground {
                         continue;
                     }
