@@ -381,7 +381,14 @@ pub(crate) fn scale_bar(metres_per_point: f64) -> Option<(f64, f64)> {
         return None;
     }
     let most = SCALE_BAR_POINTS * metres_per_point;
-    let decade = 10f64.powf(most.log10().floor());
+    // The decade at or under `most`, by steps of ten.
+    let mut decade = 1.0;
+    while decade > most {
+        decade /= 10.0;
+    }
+    while decade * 10.0 <= most {
+        decade *= 10.0;
+    }
     let length = [5.0, 2.0, 1.0]
         .into_iter()
         .map(|figure| figure * decade)
@@ -3815,7 +3822,6 @@ mod tests {
                 scene: &[],
                 profiles: marks::LegLane::default(),
                 datums: &[],
-                datums: &[],
                 previews: &previews,
                 constructions,
                 fit: false,
@@ -3866,7 +3872,6 @@ mod tests {
                 camera: &camera,
                 scene: &[],
                 profiles: marks::LegLane::default(),
-                datums: &[],
                 datums: &[],
                 previews: &previews,
                 constructions,

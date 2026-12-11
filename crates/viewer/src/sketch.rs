@@ -2344,16 +2344,14 @@ impl RevolveAxis {
     /// length.
     pub fn polylines(&self, view: Option<crate::screen::View>) -> Vec<Vec<Point3<f64>>> {
         let [tail, head] = self.ends;
-        let along = head - tail;
-        let length = along.norm();
+        let (d, length) = (head - tail).direction_and_length();
         let Some(px) = view.and_then(|view| view.screen_metres_at(head, 1.0)) else {
             return Vec::new();
         };
         if !(length.is_finite() && length > 0.0) {
             return Vec::new();
         }
-        let d = along * (1.0 / length);
-        let n = self.normal * (1.0 / self.normal.norm());
+        let (n, _) = self.normal.direction_and_length();
         let p = n.cross(d);
         let mut out = Vec::new();
         // Dash, gap, dot, gap, along the axis from its tail.
@@ -2379,7 +2377,10 @@ impl RevolveAxis {
         // The turn: right-handed about `d` runs from `p` toward `n`.
         let r = AXIS_TURN_PX * px;
         let sense = if self.right_handed { 1.0 } else { -1.0 };
-        let at = |theta: f64| head + (p * theta.cos() + n * theta.sin()) * r;
+        let at = |theta: f64| {
+            let (sin, cos) = pncad::geom_core::Real::sin_cos(theta);
+            head + (p * cos + n * sin) * r
+        };
         let sweep = 1.5 * std::f64::consts::PI;
         let legs = 24;
         out.push(
@@ -2389,8 +2390,9 @@ impl RevolveAxis {
         );
         let theta = sense * sweep;
         let end = at(theta);
-        let tangent = (p * -theta.sin() + n * theta.cos()) * sense;
-        let radial = p * theta.cos() + n * theta.sin();
+        let (sin, cos) = pncad::geom_core::Real::sin_cos(theta);
+        let tangent = (p * -sin + n * cos) * sense;
+        let radial = p * cos + n * sin;
         let barb = r * 0.6;
         for side in [1.0, -1.0] {
             out.push(vec![
