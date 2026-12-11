@@ -127,3 +127,5 @@ union's recorded margin is shown to be where it parts and held by its
 own row.
 
 Signed: (BOXFINISH one-plane lane)
+
+- 2026-12-11 — (TOPO orchestrator) **PR 8935 moved this row's scene.** After the face-pair door began reading two planes over the faces (merged at 2ff36e5fe9), `editor-core coincidence_door::two_blocks_resting_on_one_floor_are_one_plane_at_their_bases` reads `unproven/Numeric/OneConstruction` for its three plane pairs in both member orders, where main read `.../Budget`. That is the cause this row says is right, and it no longer follows member order there. Whether the row is settled is for its program to judge; the PR changed the row's pins.

@@ -7871,3 +7871,18 @@ Picked up the track (`status: active`). Fable's usage is out; Ev, in chat: run e
   - Moved the `bounds-allowlist` pin for within_band.rs from 8 to 10, argued in the entry.
   - Closed the P1 band-edge row; the chord reading is its own P2.
 - Lane P was told to build its shared door reader on 8924's `worst_cell`.
+
+## 2026-12-11 — 8935 merged; P0 and P1 done; hand-back
+
+- **[PR 8935](https://github.com/evgunter/cad/pull/8935) merged** at 2ff36e5fe9, with every CI job green and no inherited reds.
+  - The review was one Opus FULL reviewer. It found two MAJORs: claimed mutant kills that did not happen, and `pair_door_reading_over` trusting a caller's bound.
+  - The fix pass did every MUST and SHOULD:
+    - five rows, and every mutant now kills;
+    - `FacesReach` is built only from geometry;
+    - one `PlaneGap` and one boundary walk, shared with `worst_cell`;
+    - the grouping holds `Continuation`.
+  - MAY 9 (min of the two bounds) was not done: it would loosen moved-face scenes without measurement.
+  - Closed the P1 merge-door row and HONEONE's `the-face-pair-doors-plane-displacement-is-read-over-the-ball-not-the-faces`. Filed CHARTTAIL P3 `chart-region-reads-two-planes-over-two-faces-…`.
+  - A side effect is noted on BOXFINISH's `an-unproven-plane-pairs-recourse-follows-operand-order-under-the-term-budget`: its editor-core scene now reads OneConstruction in both orders, the cause that row calls right.
+- **The P0 and P1 rows are all closed.** The track is handed back as `ready`. P2/P3 rows remain dispatchable: the second-act sweep, the margin-ladder behaviour change, the minted chord, the re-chart cost, and the class reading's untaken limbs.
+- **Fable was out from 2026-12-10, resetting 12-14.** Every review this stretch ran on Opus, per Ev's standing instruction. 8925's dual pair was OO and uncoded.
