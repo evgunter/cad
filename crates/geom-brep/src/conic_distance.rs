@@ -98,12 +98,58 @@ use geom_core::{Band, Decide, Margin, Point3, Rounded, Sign, UnitVec3, Vec3};
 /// derivative is bounded there (module docs).
 const OFF_SPINE: &str = "conic_distance_off_spine";
 
+std::thread_local! {
+    /// Probe only: the cells `fourth` read, as strings.
+    pub static TRACE: core::cell::RefCell<Vec<Vec<String>>> = const { core::cell::RefCell::new(Vec::new()) };
+}
+
+/// Probe only: the largest `|δ⁗|` sampled (65 points) over `[m − w, m + w]`
+/// by a double-double Taylor series.
+#[cfg(feature = "test-support")]
+pub fn true_fourth(conic: &dyn Conic<f64>, surface: Surface<f64>, m: f64, w: f64) -> f64 {
+    use crate::curve_face::conic_oracle::exact::Dd;
+    #[derive(Clone, Copy)]
+    struct S([Dd; 5]);
+    impl S {
+        fn c(x: f64) -> Self { let mut s = [Dd::of(0.0); 5]; s[0] = Dd::of(x); Self(s) }
+        fn add(self, o: Self) -> Self { Self(core::array::from_fn(|k| self.0[k].add(o.0[k]))) }
+        fn sub(self, o: Self) -> Self { Self(core::array::from_fn(|k| self.0[k].sub(o.0[k]))) }
+        fn mul(self, o: Self) -> Self { Self(core::array::from_fn(|k| (0..=k).fold(Dd::of(0.0), |a, j| a.add(self.0[j].mul(o.0[k - j]))))) }
+        fn sqrt(self) -> Self {
+            let mut s = [Dd::of(0.0); 5]; s[0] = self.0[0].sqrt(); let t = s[0].add(s[0]);
+            for k in 1..5 { let c = (1..k).fold(Dd::of(0.0), |a, j| a.add(s[j].mul(s[k - j]))); s[k] = self.0[k].sub(c).div(t); }
+            Self(s)
+        }
+    }
+    let dot = |a: [S; 3], b: [S; 3]| a[0].mul(b[0]).add(a[1].mul(b[1])).add(a[2].mul(b[2]));
+    let (a, b) = conic.semi_axis_vectors();
+    let o = surface.anchor();
+    let c = conic.point_at(0.0) - o - a;
+    (0..=64).map(|i| {
+        let th = m - w + 2.0 * w * f64::from(i) / 64.0;
+        let (sn, k) = geom_core::Real::sin_cos(th);
+        let even = [1.0, 0.0, -0.5, 0.0, 1.0 / 24.0];
+        let odd = [0.0, 1.0, 0.0, -1.0 / 6.0, 0.0];
+        let cs = S(core::array::from_fn(|j| Dd::of(k * even[j] - sn * odd[j])));
+        let sns = S(core::array::from_fn(|j| Dd::of(sn * even[j] + k * odd[j])));
+        let q: [S; 3] = core::array::from_fn(|j| S::c(c.to_array()[j]).add(cs.mul(S::c(a.to_array()[j]))).add(sns.mul(S::c(b.to_array()[j]))));
+        let Surface::Torus(l, big, r) = surface else { return 0.0 };
+        let ax = l.dir.get().to_array().map(S::c);
+        let z = dot(q, ax);
+        let x: [S; 3] = core::array::from_fn(|j| q[j].sub(z.mul(ax[j])));
+        let rho = dot(x, x).sqrt();
+        let y = rho.sub(S::c(big));
+        let d = y.mul(y).add(z.mul(z)).sqrt().sub(S::c(r));
+        (d.0[4].to_f64() * 24.0).abs()
+    }).fold(0.0, f64::max)
+}
+
 /// `2/√3`, the third derivative's bound on a length (module docs).
 const NORM_THIRD: f64 = 1.154_700_538_379_251_6;
 
 /// The surface a [`ConicDistance`] is read against.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Surface<T: geom_core::Real> {
+pub enum Surface<T: geom_core::Real> {
     /// A sphere: its centre and radius.
     Sphere(Point3<T>, T),
     /// A cylinder's wall: its axis and radius.
@@ -132,7 +178,7 @@ impl<T: geom_core::Real> Surface<T> {
 
 /// **A conic's distance from a surface**, its jet at a parameter and its
 /// fourth-derivative bound over a cell (module docs).
-pub(crate) struct ConicDistance<'a, T: geom_core::Real> {
+pub struct ConicDistance<'a, T: geom_core::Real> {
     conic: &'a dyn Conic<T>,
     surface: Surface<T>,
     /// `P`'s first and second harmonics' amplitudes.
@@ -319,7 +365,23 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
             + (four * w1 * w3 + three * w2.powi(2)) / g_lo
             + six * c3 * w1.powi(2) * w2 / g_lo.powi(2)
             + three * w1.powi(4) / g_lo.powi(3);
+        let crude_terms = [
+            w4,
+            (four * w1 * w3 + three * w2.powi(2)) / g_lo,
+            six * c3 * w1.powi(2) * w2 / g_lo.powi(2),
+            three * w1.powi(4) / g_lo.powi(3),
+        ];
+        let trace = |alt: [T; 6]| {
+            if std::env::var("CDW_TRACE").is_ok() {
+                let f = |x: T| format!("{x:?}");
+                let mut v = vec![f(m), f(w), f(g_lo), f(w1), f(w2), f(w3), f(w4)];
+                v.extend(crude_terms.iter().map(|&x| f(x)));
+                v.extend(alt.iter().map(|&x| f(x)));
+                TRACE.with(|t| t.borrow_mut().push(v));
+            }
+        };
         if std::env::var("CDW_ALT").is_err() {
+            trace([T::zero(); 6]);
             return Some(crude);
         }
         // g's rates over the cell, k = 1..4.
@@ -339,7 +401,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         let gm = hypot(x.norm() - big, z);
         let e_lo = gm + r_small - w1 * w;
         let d_lo = q_lo * e_lo;
-        if !positive(d_lo) { return Some(crude); }
+        if !positive(d_lo) { trace([self.f4, T::zero(), T::zero(), d_lo, T::zero(), T::zero()]); return Some(crude); }
         let q_hi = qm + qk[0] * w;
         let e_hi = gm + r_small + w1 * w;
         // D^(k) by Leibniz on Q·E: Σ C(k,i) Q^(i) E^(k−i), Q^(0) ≤ q_hi, E^(0) ≤ e_hi.
@@ -359,8 +421,10 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
             lin = lin + c * w.powi((4 - j) as i32) / T::from_f64(fact[4 - j]);
         }
         let room = d_lo - lin;
+        let alt = cst / room;
+        trace([self.f4, cst - self.f4, lin, d_lo, room, alt]);
         if !positive(room) { return Some(crude); }
-        Some(crude.min(cst / room))
+        Some(crude.min(alt))
     }
 }
 

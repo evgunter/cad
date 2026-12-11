@@ -1,0 +1,125 @@
+diff --git a/crates/geom-brep/src/curve_face/circle_torus.rs b/crates/geom-brep/src/curve_face/circle_torus.rs
+index 2747a5e5a..d6733e9f9 100644
+--- a/crates/geom-brep/src/curve_face/circle_torus.rs
++++ b/crates/geom-brep/src/curve_face/circle_torus.rs
+@@ -433,7 +433,7 @@ fn circle_walk<T: Decide>(
+     // The walk's Taylor terms, read at the point (module docs, "The
+     // harmonics' noise, and the jet").
+     let jet = |theta| {
+-        crate::conic_torus_jet(
++        zeroed4(crate::conic_torus_jet(
+             circle,
+             geom::Line {
+                 origin: t_center,
+@@ -442,9 +442,10 @@ fn circle_walk<T: Decide>(
+             major_radius,
+             minor_radius,
+             theta,
+-        )
++        ))
+     };
+-    let noise = rounding_charge(h.terms) + T::from_f64(16.0) * dropped;
++    let _ = dropped;
++    let noise = T::zero();
+     let found = crate::half_angle::half_angle_roots_past(
+         &harmonics,
+         |theta| crate::implicit_residual(torus, point_at(theta)),
+@@ -474,7 +475,7 @@ fn circle_walk<T: Decide>(
+         &RootSlack {
+             row: ROOT_SLACK,
+             residual: &|theta| {
+-                crate::conic_torus_implicit(
++                zeroed(crate::conic_torus_implicit(
+                     circle,
+                     geom::Line {
+                         origin: t_center,
+@@ -483,7 +484,7 @@ fn circle_walk<T: Decide>(
+                     major_radius,
+                     minor_radius,
+                     theta,
+-                )
++                ))
+             },
+             f_per_metre_hi: T::one(),
+         },
+@@ -2193,3 +2194,10 @@ mod tests {
+         }
+     }
+ }
++
++fn zeroed<T: geom_core::Real>(r: geom_core::Rounded<T>) -> geom_core::Rounded<T> {
++    geom_core::Rounded::exact(r.value)
++}
++fn zeroed4<T: geom_core::Real>(r: [geom_core::Rounded<T>; 4]) -> [geom_core::Rounded<T>; 4] {
++    r.map(zeroed)
++}
+diff --git a/crates/geom-brep/src/curve_face/conic_quadric.rs b/crates/geom-brep/src/curve_face/conic_quadric.rs
+index bc8277cf6..7b1031c4e 100644
+--- a/crates/geom-brep/src/curve_face/conic_quadric.rs
++++ b/crates/geom-brep/src/curve_face/conic_quadric.rs
+@@ -409,7 +409,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
+                         &RootSlack {
+                             row: LADDER_ROOT_SLACK,
+                             residual: &|theta| {
+-                                crate::conic_quadric_residual(&conic, quadric, theta)
++                                geom_core::Rounded::exact(crate::conic_quadric_residual(&conic, quadric, theta).value)
+                             },
+                             f_per_metre_hi: T::one(),
+                         },
+@@ -475,7 +475,7 @@ pub(super) fn quadric_ladder<T: Decide>(
+     // m², before the `2r` division. It is a charge on the residual's
+     // evaluation (`geom_core::SHORT_CHAIN_ULPS`), so it covers the
+     // arm's readings together — `c₀ ∓ A₁` and the `A₂` it charges.
+-    let noise = rounding_charge(h.terms) / h.per;
++    let noise = T::zero();
+     let frame = ladder_frame(conic, (t0, t1), noise, h.floor);
+     Some(QuadricLadder { h, quadric, frame })
+ }
+diff --git a/crates/geom-brep/src/curve_face/ellipse_torus.rs b/crates/geom-brep/src/curve_face/ellipse_torus.rs
+index 3ce02f6a8..c9cc50ee7 100644
+--- a/crates/geom-brep/src/curve_face/ellipse_torus.rs
++++ b/crates/geom-brep/src/curve_face/ellipse_torus.rs
+@@ -134,7 +134,7 @@ fn torus_walk_metered<T: Decide>(
+         minor_radius,
+     );
+     let placed = |theta: T| {
+-        crate::conic_torus_residual(
++        geom_core::Rounded::exact(crate::conic_torus_residual(
+             conic,
+             geom::Line {
+                 origin: center,
+@@ -143,7 +143,11 @@ fn torus_walk_metered<T: Decide>(
+             major_radius,
+             minor_radius,
+             theta,
+-        )
++        ).value)
++    };
++    let jet = |theta: T| {
++        crate::conic_torus_jet(conic, geom::Line { origin: center, dir: axis }, major_radius, minor_radius, theta)
++            .map(|r| geom_core::Rounded::exact(r.value))
+     };
+     let meter = slack.map(|row| RootSlack {
+         row,
+@@ -153,9 +157,9 @@ fn torus_walk_metered<T: Decide>(
+     super::cross::Walked::of_walk(
+         (t0, t1),
+         certified_subdivision_past(
+-            Terms::Harmonics(&TrigPoly {
+-                cos: h.cos,
+-                sin: h.sin,
++            Terms::Local(crate::half_angle::Local {
++                at: &jet,
++                fourth: TrigPoly { cos: h.cos, sin: h.sin, degree: 4 }.fourth_bound(T::zero()),
+                 degree: 4,
+             }),
+             &|theta| crate::implicit_residual(surface, conic.point_at(theta)),
+@@ -163,7 +167,7 @@ fn torus_walk_metered<T: Decide>(
+                 t0,
+                 t1,
+                 speed_hi: conic.speed_hi(),
+-                noise: rounding_charge(h.terms),
++                noise: T::zero(),
+                 f_per_metre: floor,
+                 f_per_metre_hi: h.f_per_metre_surface,
+                 residual_reach: Some(minor_radius / T::from_f64(2.0)),
