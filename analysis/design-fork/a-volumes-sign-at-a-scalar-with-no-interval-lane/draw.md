@@ -9,3 +9,4 @@
 - Models as dispatched: A = Fable 5.2 (Agent tool, model `fable`), B = Opus 5.5 (model `opus`), C = Opus 5.5 (model `opus`). The harness's report of each agent's model is recorded with its first report.
 - Dispatched by 21:08Z as background agents of the orchestrator's session, each with a private copy of `problem.md`: A = agent `aaa4f946297ae1da4`, B = agent `a9c86986fa88f41bf`, C = agent `ad8d44be7c22d2c66`.
 - B's first report delivered by 21:12Z (saved as `round-1/B.md`, not read against the others until all are in; harness: 160,382 tokens, 37 tool uses, 210 s).
+- C's first report delivered by 21:12Z (saved as `round-1/C.md`, not read against the others until all are in; harness: 157,762 tokens, 37 tool uses, 271 s).
