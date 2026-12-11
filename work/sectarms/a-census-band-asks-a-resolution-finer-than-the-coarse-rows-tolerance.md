@@ -39,17 +39,27 @@ its band follows the resolution and the measured area. Widening the
 band is a change to what the census holds every other cell to, and was
 not made in the PR that met this.
 
-Measured on PR 7537's head (opt-level 2), pad against band:
+Measured on PR 7537's head after its trim-cost fix and the merge of
+main's in-place trim refinement (opt-level 2), pad against band; the
+default row is ε 1e-9:
 
 | result | ε rows | pad | band |
 |---|---|---|---|
-| lofted cylinder / slab through the wall / O∪B, B∪O | all | 1.09e-5 – 1.10e-5 | 6.79e-6 |
-| … / O∖B | all | 1.09e-5 – 1.10e-5 | 5.79e-6 |
+| lofted cylinder / slab through the wall / O∪B, B∪O, O∖B | 1e-6 | 1.09e-5 – 1.10e-5 | 5.79e-6 – 6.79e-6 |
+| … (the same three) | 1e-9, 1e-12: measured | 2.68e-6 | 5.79e-6 – 6.79e-6 |
 | … / O∩B, B∩O, B∖O | 1e-6 | 1.46e-6 – 1.64e-6 | 1e-6 |
-| lofted cylinder × a brick across the wall / B∪O | all | 7.59e-6 – 7.65e-6 | 6.35e-6 |
-| lofted cylinder × a cylinder rod across the wall / O∪B, B∪O, O∖B | 1e-6 | 7.36e-6 | 6.25e-6 – 6.32e-6 |
-| lofted cylinder × a slab through every wall / O∪B, B∪O | all | 1.09e-5 – 1.10e-5 | 7.29e-6 |
-| … / O∖B | all | 1.09e-5 – 1.10e-5 | 5.79e-6 |
+| lofted cylinder × a brick across the wall / O∪B, O∖B | 1e-9, 1e-12 | 7.55e-6 | 6.22e-6 – 6.35e-6 |
+| … / B∪O | all | 7.59e-6 – 7.65e-6 | 6.35e-6 |
+| lofted cylinder × a cylinder rod across the wall / O∪B, B∪O, O∖B | 1e-9, 1e-6 | 7.36e-6 – 7.54e-6 | 6.25e-6 – 6.32e-6 |
+| … (the same three) | 1e-12 | the mass-property door refuses: "a quadrature enclosure with a non-finite width or area", each after some twenty minutes | |
+| lofted cylinder × a slab through every wall / O∪B, B∪O, O∖B | 1e-6 | 1.09e-5 – 1.10e-5 | 5.79e-6 – 7.29e-6 |
+| … (the same three) | 1e-9: measured | 2.68e-6 | 5.79e-6 – 7.29e-6 |
 | … / O∩B, B∩O, B∖O | 1e-6 | 1.46e-6 – 1.64e-6 | 1e-6 – 1.005e-6 |
 | wavy loft × a slab through every wall / B∖O | 1e-6 | 2.24e-6 | 1e-6 |
 | wavy loft × a slab through every wall / O∩B, B∩O | 1e-6 | stops at its floor short of the resolution | |
+
+The refusal at 1e-12 is typed (`PropsError::QuadratureUnsupported`,
+`crates/geom-brep/src/props/quad/run.rs:755`, `mean_boundary_displacement`):
+some bracket on the rod's trimmed wall came back non-finite. Which one,
+and why only at 1e-12, is not traced; the image at 1e-12 holds the most
+knots, and each refusal costs some twenty minutes before it is reached.

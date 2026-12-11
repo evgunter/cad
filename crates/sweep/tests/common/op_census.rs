@@ -24,15 +24,28 @@ const WIDER_THAN_ITS_BAND: &str = "a bracket wider than its band";
 /// at its floor short of the resolution.
 const SHORT_OF_ITS_RESOLUTION: &str = "the measurement did not meet its resolution";
 
+/// What the mass-property door says of a quadrature bracket it refused
+/// on the way to a resolution.
+const A_REFUSED_BRACKET: &str = "a quadrature enclosure with a non-finite width or area";
+
 /// The 1e-6 row alone.
 const COARSE: &[f64] = &[1e-6];
+
+/// The default row and the 1e-6 row.
+const DEFAULT_AND_COARSE: &[f64] = &[1e-9, 1e-6];
+
+/// The default row and the 1e-12 row.
+const DEFAULT_AND_FINE: &[f64] = &[1e-9, 1e-12];
+
+/// The 1e-12 row alone.
+const FINE: &[f64] = &[1e-12];
 
 /// Every ε row.
 const EVERY: &[f64] = &test_utils::pinned_red::EVERY_ROW;
 
 /// **The results the census builds and cannot measure to its band**,
 /// each by its measure's name, the ε rows it stops at and what the stop
-/// says: at those rows [`result_volume`] holds each to stopping there,
+/// says (a result may have one entry per stop): at those rows [`result_volume`] holds each to stopping there,
 /// so it is not held to its volume oracle
 /// (`work/sectarms/a-census-band-asks-a-resolution-finer-than-the-coarse-rows-tolerance.md`).
 /// At any other row each is measured like any other result, and a pin
@@ -46,21 +59,23 @@ const EVERY: &[f64] = &test_utils::pinned_red::EVERY_ROW;
 /// grows with the area a quadrature lane measures, whatever the volume
 /// (the lofted cylinder joined to a slab through its wall: 6.7884435760
 /// against the closed form 6.7884435930, ± 1.1e-5 at 1e-6 m against a
-/// band of 6.8e-6).
+/// band of 6.8e-6). At 1e-12 the mass-property door refuses the cylinder
+/// rod's three wide results outright, on a quadrature bracket it could
+/// not close, each after some twenty minutes.
 const UNMEASURED: &[(&str, &[f64], &str)] = &[
     (
         "lofted cylinder / slab through the wall / O∪B",
-        EVERY,
+        COARSE,
         WIDER_THAN_ITS_BAND,
     ),
     (
         "lofted cylinder / slab through the wall / B∪O",
-        EVERY,
+        COARSE,
         WIDER_THAN_ITS_BAND,
     ),
     (
         "lofted cylinder / slab through the wall / O∖B",
-        EVERY,
+        COARSE,
         WIDER_THAN_ITS_BAND,
     ),
     (
@@ -79,38 +94,63 @@ const UNMEASURED: &[(&str, &[f64], &str)] = &[
         WIDER_THAN_ITS_BAND,
     ),
     (
+        "lofted cylinder × a brick across the wall / O∪B",
+        DEFAULT_AND_FINE,
+        WIDER_THAN_ITS_BAND,
+    ),
+    (
+        "lofted cylinder × a brick across the wall / O∖B",
+        DEFAULT_AND_FINE,
+        WIDER_THAN_ITS_BAND,
+    ),
+    (
         "lofted cylinder × a brick across the wall / B∪O",
         EVERY,
         WIDER_THAN_ITS_BAND,
     ),
     (
         "lofted cylinder × a cylinder rod across the wall / O∪B",
-        COARSE,
+        DEFAULT_AND_COARSE,
         WIDER_THAN_ITS_BAND,
     ),
     (
         "lofted cylinder × a cylinder rod across the wall / B∪O",
-        COARSE,
+        DEFAULT_AND_COARSE,
         WIDER_THAN_ITS_BAND,
     ),
     (
         "lofted cylinder × a cylinder rod across the wall / O∖B",
+        DEFAULT_AND_COARSE,
+        WIDER_THAN_ITS_BAND,
+    ),
+    (
+        "lofted cylinder × a cylinder rod across the wall / O∪B",
+        FINE,
+        A_REFUSED_BRACKET,
+    ),
+    (
+        "lofted cylinder × a cylinder rod across the wall / B∪O",
+        FINE,
+        A_REFUSED_BRACKET,
+    ),
+    (
+        "lofted cylinder × a cylinder rod across the wall / O∖B",
+        FINE,
+        A_REFUSED_BRACKET,
+    ),
+    (
+        "lofted cylinder × a slab through every wall / O∪B",
         COARSE,
         WIDER_THAN_ITS_BAND,
     ),
     (
-        "lofted cylinder × a slab through every wall / O∪B",
-        EVERY,
-        WIDER_THAN_ITS_BAND,
-    ),
-    (
         "lofted cylinder × a slab through every wall / B∪O",
-        EVERY,
+        COARSE,
         WIDER_THAN_ITS_BAND,
     ),
     (
         "lofted cylinder × a slab through every wall / O∖B",
-        EVERY,
+        COARSE,
         WIDER_THAN_ITS_BAND,
     ),
     (
@@ -267,13 +307,16 @@ pub fn result_volume(what: &str, r: &BooleanResult<f64>) -> Option<(f64, f64)> {
         BooleanResult::Empty => return Some((0.0, 0.0)),
         BooleanResult::Body(b) => &b.body,
     };
+    let eps = Tol::witness().eps();
     let (rows, says) = UNMEASURED
         .iter()
-        .find(|(cell, ..)| what.starts_with(cell))
+        .find(|&&(cell, rows, _)| {
+            what.starts_with(cell) && test_utils::kernel_limit::at_row(eps, rows)
+        })
         .map_or((&[][..], ""), |&(_, rows, says)| (rows, says));
     let mut got = None;
     test_utils::pinned_red::row(
-        Tol::witness().eps(),
+        eps,
         rows,
         what,
         &[what, says],
