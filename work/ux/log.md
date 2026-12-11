@@ -74,3 +74,17 @@
   and `viewer-preview-names-a-verb-by-its-variant-identifier` go with
   the surfaces unit; the "said once" paragraph and its tests with the
   failure unit), moving each by `git mv` in the PR that claims it.
+- 2026-12-10 — `[ev]` PRs open: 8950 (surfaces: creation bar,
+  selection-first inspector, variables pane, one-row values, G7),
+  8951 (a failure is one value drawn at its site, in the lever's
+  unit; G6 revised), 8952 (a revolve's axis is one `Axis2` read in the
+  profile's coordinates; open point: no default axis vs the left-most
+  straight piece). The failure fork took three rounds: round 1 crossed
+  (A and C moved to B's first positions while B moved to theirs),
+  round 2 brought B back, round 3 settled naming (headline/account, on
+  DESIGN `[tolerance.recourse]` (i)'s "story") and the offer form (a
+  sized lever is a Lead that opens the field with the bound stated).
+  Ev's comments on 8950–8952 are watched by a polling shell job. Noted
+  by 8952's writer: no "Draw on…" re-pick exists today (the profile's
+  `Frame` seat takes a face pick only), so the datum lead needs that
+  seat to grow a datum pick.
