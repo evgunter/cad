@@ -8122,7 +8122,7 @@ fn the_apex_window(refused: &SplitConeRefusal) -> bool {
 /// At `Interval` the split refuses to read the apex sector's window
 /// ([`the_apex_window`]) before any body is built, and the row holds
 /// that refusal on every leg: an `Interval` twin that builds is red here
-/// until it is pinned. [`a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth`]
+/// until it is pinned. [`a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose`]
 /// pins the thousandth.
 #[test]
 fn a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_both_rulings() {
@@ -8161,21 +8161,20 @@ fn a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_bo
     assert!(failed.is_empty(), "every side is embedded: {failed:#?}");
 }
 
-/// **A cone cut a thousandth past a graze refuses beside its ruling at
-/// the walk's depth**: [`cut_past_a_graze`]'s sliver side on the unit 45°
-/// cone and the one off the grid, `δ = 10⁻³` (the sliver about `0.09`
-/// wide in azimuth), at f64, in every [`SLIVER_POSES`] pose. As built,
-/// turned, moved out and in the non-dyadic pose it refuses
-/// `Uncertified` on the departure arm at the edge its cone face shares
-/// with its plane face: the walk reaches its depth with the cone's cells
-/// beside that ruling still about `0.05` wide across it, where the
-/// centred rate's second-order term (`n·Φ_uu` over that width) is larger
-/// than the departure it reads
-/// (`work/embedcone/the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex.md`).
-/// Mirrored it is `Embedded`. At `Interval` the split refuses
-/// ([`the_apex_window`]). Red if the exit moves: re-pin it.
+/// **A cone cut a thousandth past a graze is embedded in every pose**:
+/// [`cut_past_a_graze`]'s sliver side on the unit 45° cone and the one
+/// off the grid, `δ = 10⁻³` (the sliver about `0.09` wide in azimuth), at
+/// f64, `Embedded` in every [`SLIVER_POSES`] pose. Its cone face and its
+/// plane face share a ruling that runs to the apex, and the cone's cells
+/// beside that ruling are still about `0.05` wide across it at the
+/// walk's depth. Each cell's support is read off its carrier's cover in
+/// the carrier's frame (`topo::clearance`'s `Hull::Chart`), which parts
+/// those cells from the plane's; red, `Uncertified` on the departure arm
+/// at that edge in every pose but the mirror, where it is read off the
+/// partials enclosed in the world's axes. At `Interval` the split refuses
+/// ([`the_apex_window`]).
 #[test]
-fn a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth() {
+fn a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose() {
     use topo::clearance::Embedding;
     let mut failed = Vec::new();
     for ((r, h), grid) in [((1.0, 1.0), "on the grid"), ((0.7, 0.9), "off the grid")] {
@@ -8185,27 +8184,7 @@ fn a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_d
             let float = split_cone::<f64>(cut, pose);
             let verdict = door(&float, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict;
             println!("[apex planes] {what}: {verdict:?}");
-            let read = match verdict {
-                Embedding::Embedded => matches!(pose, SplitPose::Mirrored),
-                Embedding::Refused(EngineRefusal::Uncertified {
-                    a,
-                    b,
-                    shared: SharedCell::Edge(_),
-                    arm: CertificateArm::Departure,
-                }) => {
-                    !matches!(pose, SplitPose::Mirrored)
-                        && [a, b]
-                            .map(|f| surface(&float, f))
-                            .iter()
-                            .any(|s| matches!(s, Surface::Cone { .. }))
-                        && [a, b]
-                            .map(|f| surface(&float, f))
-                            .iter()
-                            .any(|s| matches!(s, Surface::Plane { .. }))
-                }
-                _ => false,
-            };
-            if !read {
+            if verdict != Embedding::Embedded {
                 failed.push(format!("{what}: {verdict:?}"));
             }
             if !try_split_cone::<Interval>(cut, pose).is_err_and(|e| the_apex_window(&e)) {
@@ -12420,27 +12399,28 @@ fn sector_rod<T: Scalar>(r: f64, theta: f64, phi: f64) -> topo::AtRestBody<T> {
 }
 
 /// **A narrow sector of a thin rod holds in a few splits in its stored
-/// chart's poses, and refuses turned at the pair budget**, at both
-/// scalars: [`sector_rod`]'s 20° sector at radii `1e-3` and `1e-4`, as
-/// built, a hundred units out and off the grid (radius times 1.3, its
-/// seams at azimuth 0.3) each `Embedded` in under 100 splits. A cell of the sector face holds both seams as
-/// opposite sides, which no presentation reads (`topo::injective`'s
-/// `zero_of`); the reading names the axis between them, and the walk
-/// halves it there (`topo::clearance`'s `split_by`). The seams are 20°
-/// apart, under the turn floor, so red where the named axis is not
-/// honoured: halved along its length by metres, the rod costs 14,249
-/// splits at `1e-3` and runs out of pairs at `1e-4`.
+/// chart's poses, and holds turned and mirrored**, at both scalars:
+/// [`sector_rod`]'s 20° sector at radii `1e-3` and `1e-4`, as built, a
+/// hundred units out and off the grid (radius times 1.3, its seams at
+/// azimuth 0.3) each `Embedded` in under 100 splits. A cell of the sector
+/// face holds both seams as opposite sides, which no presentation reads
+/// (`topo::injective`'s `zero_of`); the reading names the axis between
+/// them, and the walk halves it there (`topo::clearance`'s `split_by`).
+/// The seams are 20° apart, under the turn floor, so red where the named
+/// axis is not honoured: halved along its length by metres, the rod
+/// costs 14,249 splits at `1e-3` and runs out of pairs at `1e-4`.
 ///
 /// Turned about a generic axis and mirrored across a generic plane (its
-/// rows completed) it is `Embedded` at `1e-3`, and at `1e-4` refuses
-/// `Budget(Pairs)` between its two walls: a cell cut between the seams is
-/// not read there either
-/// (`work/embedwalk/a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget.md`,
-/// the turned rod). Those legs are not this change's guard: they hold or
-/// refuse alike with the named axis ignored, at a cost within 15% of it.
-/// Red if their exit moves: re-pin it.
+/// rows completed) it is `Embedded`: its two seam lines, which turned
+/// lift to directions a rounding wide, get a plane through them
+/// (`topo::injective`'s `stated_parallel`, and `Banded` at `Interval`).
+/// Red where they get none: at `1e-4` the walls then spend the pair
+/// budget. Below ε `1e-9`, at `Interval`, the turned and mirrored rod at
+/// `1e-4` still refuses `Budget(Pairs)` between its two walls
+/// (`work/embedwalk/a-turned-narrow-sector-of-a-thin-rod-spends-the-pair-budget-at-interval-below-1e-9.md`),
+/// pinned here so a move is seen.
 #[test]
-fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_refuses_turned_at_the_pair_budget() {
+fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
     use topo::clearance::Embedding;
     fn row<T: Scalar + geom_core::Certifies>(scalar: &str, wrong: &mut Vec<String>) {
         let theta = 20f64.to_radians();
@@ -12470,15 +12450,15 @@ fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_refuses_turned_at_th
                     "[sector rod] r {r:e}, {pose}, {scalar}: {:?} {:?}",
                     report.verdict, report.receipt
                 );
+                let refuses = posed && r == 1e-4 && scalar == "Interval" && tol().eps() < 1e-9;
                 let read = match report.verdict {
-                    Embedding::Embedded => !posed || r == 1e-3,
+                    Embedding::Embedded => !refuses,
                     Embedding::Refused(EngineRefusal::Budget {
                         stop: CellBudget::Pairs { .. },
                         a,
                         b,
                     }) => {
-                        posed
-                            && r == 1e-4
+                        refuses
                             && [a, b]
                                 .map(|f| surface(&body, f))
                                 .iter()
@@ -12499,4 +12479,126 @@ fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_refuses_turned_at_th
     row::<f64>("f64", &mut wrong);
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "each pose reads as pinned: {wrong:#?}");
+}
+
+/// [`tube_torus`] at `T`, at rest.
+fn tube_torus_at<T: Scalar>(minor: f64) -> topo::AtRestBody<T> {
+    use sweep::test_support::finished;
+    let at = T::from_f64;
+    let torus = sweep::tube_along_arc::<T>(
+        sweep::test_support::tube_frame(
+            Point3::new(T::zero(), T::zero(), T::zero()),
+            geom_core::Vec3::new(T::zero(), T::one(), T::zero()),
+            geom_core::Vec3::new(T::one(), T::zero(), T::zero()),
+            tol(),
+        ),
+        at(2.0),
+        sweep::TubeWindow::Full,
+        at(minor),
+        tol(),
+    )
+    .expect("the torus builds")
+    .body
+    .into_body();
+    finished("the torus", torus, tol())
+}
+
+/// [`thin_rod`] at `T`, at rest.
+fn thin_rod_at<T: Scalar>(r: f64) -> topo::AtRestBody<T> {
+    use sweep::test_support::finished;
+    let disc = profile::circle(Point2::new(T::zero(), T::zero()), T::from_f64(r), tol()).unwrap();
+    let profile = Profile::new(SketchPlane::xy(), vec![disc.into()])
+        .validate(tol())
+        .unwrap();
+    let depth = Extrusion::Distance {
+        depth: T::one(),
+        side: sweep::ExtrudeSide::Along,
+    };
+    let rod = extrude(&profile, depth, tol()).unwrap().body.into_body();
+    finished("the rod", rod, tol())
+}
+
+/// **A thin tube turned off its stored pose is embedded**, at both
+/// scalars: the torus and the rod of
+/// [`a_thin_tube_whose_halves_share_both_seams_is_embedded`], a thousand
+/// ε round, turned about `(1, 2, 3)` by `0.7`. Turned, the rod's two seam
+/// lines lift to directions a rounding wide that are not one value. At
+/// `f64` the body states them parallel (`injective`'s `stated_parallel`),
+/// and at `Interval` the plane through one holds the other to the band
+/// (`injective`'s `Banded`), read by its value. Red for the rod where two
+/// shared lines get a plane through them only as one value (65,527
+/// splits at the default ε, a micrometre round). Red for the torus where
+/// two cells, one on
+/// each half, are parted only along the torus's axis and only by their
+/// profile: their boxes, read in the world's axes, mix the run round the
+/// major circle into every component; the walk slices the tube along its
+/// length (65,533 splits). Each cell's cover read along its carrier's
+/// axis (`clearance`'s `support_separation`) parts them at the first
+/// halvings. Below ε `1e-9` a tube a thousand ε round, turned, need not
+/// finish: at `1e-12` the torus's volume does not decide its
+/// orientation, and that alone is stood down by name. There the
+/// turned rod refuses, pinned so a move is seen: at `f64` on a departure
+/// between a cap and its wall, at `Interval` on the pair budget between
+/// its walls
+/// (`work/embedwalk/a-turned-narrow-sector-of-a-thin-rod-spends-the-pair-budget-at-interval-below-1e-9.md`).
+#[test]
+fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
+    fn row<T: Scalar + geom_core::Certifies>(scalar: &str, wrong: &mut Vec<String>) {
+        let thin = 1e3 * tol().eps();
+        let axis = geom_core::Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt());
+        let turn = geom_core::Affine3::rotation_about_axis(Point3::origin(), axis, 0.7);
+        let bodies = [
+            ("the torus", tube_torus_at::<T>(thin)),
+            ("the rod", thin_rod_at::<T>(thin)),
+        ];
+        let rigid = geom_core::test_support::rigid(&turn, tol()).map_scalar(T::from_f64);
+        for (what, body) in bodies {
+            let turned = topo::transform_rigid(&body, &rigid).expect("the turn moves the body");
+            let turned = match topo::finish(topo::Built::of(turned), tol()) {
+                Ok(turned) => turned.into_body(),
+                Err(e)
+                    if what == "the torus"
+                        && tol().eps() < 1e-9
+                        && e.as_slice().iter().all(|f| {
+                            matches!(f, topo::ValidationError::OrientationUndecided { .. })
+                        }) =>
+                {
+                    test_utils::vacuity::stood_down(
+                        &format!("{what} at {scalar}, ε {:e}", tol().eps()),
+                        &format!("the turned tube does not finish: {e:?}"),
+                    );
+                    continue;
+                }
+                Err(e) => panic!("{what} at {scalar}: the turned tube does not finish: {e:?}"),
+            };
+            let report = embedding(&turned);
+            println!(
+                "[thintube-turned] {what} of radius {thin:e}, turned, at {scalar}: {:?} {:?}",
+                report.verdict, report.receipt
+            );
+            let refuses = what == "the rod" && tol().eps() < 1e-9;
+            let read = match report.verdict {
+                topo::clearance::Embedding::Embedded => !refuses,
+                topo::clearance::Embedding::Refused(EngineRefusal::Uncertified {
+                    arm: topo::clearance::CertificateArm::Departure,
+                    ..
+                }) => refuses && scalar == "f64",
+                topo::clearance::Embedding::Refused(EngineRefusal::Budget {
+                    stop: CellBudget::Pairs { .. },
+                    ..
+                }) => refuses && scalar == "Interval",
+                _ => false,
+            };
+            if !read {
+                wrong.push(format!(
+                    "{what} at {scalar}: {:?} {:?}",
+                    report.verdict, report.receipt
+                ));
+            }
+        }
+    }
+    let mut wrong = Vec::new();
+    row::<f64>("f64", &mut wrong);
+    row::<Interval>("Interval", &mut wrong);
+    assert!(wrong.is_empty(), "each tube reads as pinned: {wrong:#?}");
 }

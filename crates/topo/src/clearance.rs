@@ -4683,7 +4683,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             out.edges.push(Rim {
                 key: ek,
                 stated: (T::WITNESS == geom_core::Witness::Inexact)
-                    .then(|| stated_conic(curve.carrier()))
+                    .then(|| stated_carrier(curve.carrier()))
                     .flatten(),
                 arc: Some((carrier, span)),
                 ends,
@@ -5512,10 +5512,16 @@ impl Hull {
 /// direction**: with `n ≠ 0`, every point `p` of one cell and `q` of the
 /// other satisfy `|p − q| ≥ ⟨p − q, n⟩ / |n|`, so the gap between the
 /// two cells' supports along `n` over `|n|` bounds their separation
-/// from below, whichever way `n` points. `n` is the best of three
-/// directions by that bound — each cell's normal at its centre, and the
-/// line between the two boxes' centres — and only chooses: the bound is
-/// true along any `n`, so `n` itself is not certified. The raw compares
+/// from below, whichever way `n` points. `n` is the best of up to five
+/// directions by that bound — each cell's normal at its centre, the line
+/// between the two boxes' centres, and each carrier's axis where it is a
+/// surface of revolution ([`Surface::axis_line`]) — and only chooses: the
+/// bound is true along any `n`, so `n` itself is not certified. Along a
+/// carrier's axis a cell reaches as far as its profile does, however far
+/// round it runs, so two cells of a thin tube's two halves part there by
+/// the tube's width while they still run far round, where a box off the
+/// axis does not part them, nor a normal, along which the cells sag by
+/// how far round they run. The raw compares
 /// here are that choice and each direction's choice of orientation;
 /// neither decides anything. `None` where no direction is finite. Each
 /// support is read off the cell's hull as the caller hands it.
@@ -5534,8 +5540,16 @@ fn support_separation(
         mid(b.enc.y) - mid(a.enc.y),
         mid(b.enc.z) - mid(a.enc.z),
     );
+    let axis = |s: &Surface<Interval>| {
+        s.axis_line().map(|l| {
+            let d = l.dir.get();
+            Vec3::new(mid(d.x), mid(d.y), mid(d.z))
+        })
+    };
     [normal(&x.surface, a), normal(&y.surface, b), centres]
         .into_iter()
+        .chain(axis(&x.surface))
+        .chain(axis(&y.surface))
         .filter(|n| n.checked_nonzero_length().is_ok())
         .filter_map(|n| {
             let n = n.map(Interval::from_f64);
@@ -6383,16 +6397,21 @@ pub fn embedded<
 /// [`ClearanceLane::certified`] holds. Why a wiring row compares
 /// pointers rather than outputs: `certified_enclosure_impl_census`'s
 /// module doc.
-/// **A conic carrier as the body stores it**, each scalar its bracket's
-/// lower end: the stored conic itself where the body's scalar is a
-/// point scalar. `None` for any other kind, which no stated reading
-/// compares ([`crate::injective`]'s `one_stated_conic`), and where a
-/// size's bracket straddles zero ([`geom_core::lift::LowerEnd`]).
-fn stated_conic<T: Bounds>(carrier: &geom::Curve3<T>) -> Option<geom::Curve3<f64>> {
+/// **A line or conic carrier as the body stores it**, each scalar its
+/// bracket's lower end: the stored carrier itself where the body's
+/// scalar is a point scalar. `None` for any other kind, which no stated
+/// reading compares ([`crate::injective`]'s `one_stated_conic` and
+/// `stated_parallel`), and where a size's bracket straddles zero
+/// ([`geom_core::lift::LowerEnd`]).
+fn stated_carrier<T: Bounds>(carrier: &geom::Curve3<T>) -> Option<geom::Curve3<f64>> {
     use geom::Curve3;
     let lo = |x: T| Bounds::lo(x);
     let sizes = geom_core::lift::LowerEnd;
     match carrier {
+        Curve3::Line(l) => Some(Curve3::Line(geom::Line {
+            origin: l.origin.map(lo),
+            dir: l.dir.map_scalar(lo),
+        })),
         Curve3::Circle(c) => Some(Curve3::Circle(
             c.try_map_scalar(|at| at.map_scalar(lo), &sizes)?,
         )),

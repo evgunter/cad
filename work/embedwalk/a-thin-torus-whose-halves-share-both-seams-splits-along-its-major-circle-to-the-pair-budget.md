@@ -2,9 +2,12 @@
 id: a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget
 kind: issue
 title: A thin tube whose halves share both seams still refuses Budget(Pairs) turned off its stored pose, or with its seams not a half turn apart: the torus at minor radius 1e-6 turned about (1,2,3) by 0.7, and the rod at 1e-6 turned so
-status: open
+status: closed
 opened: 2026-12-06
 priority: P0
+branch: embedwalk/thin-torus-2
+pr: 8769
+closed: 2026-12-10
 ---
 
 ## What remains
@@ -73,3 +76,30 @@ seam directions that are enclosures), but it was not traced.
 `a_thin_tube_whose_halves_share_both_seams_is_embedded` is unchanged at 589
 splits. The turned torus was not measured.
 
+## Closed (2026-12-10, PR 8769)
+
+The turned torus and the turned rod are `Embedded` at `f64` and at
+`Interval`, at the default ε and at `1e-6`
+(`self_intersection_proves_injectivity::a_thin_tube_turned_off_its_stored_pose_is_embedded`,
+slow set; hosted `probe.yml`, before on main 48634739370 /
+48634755046, after 48639995206 / 48640017883). At the default ε main
+refuses both `Budget(Pairs)` (torus 31,372 discharged, rod 27,252 /
+65,527 splits); the head reads the rod at 16 / 7, and the whole row
+runs in 16 s on the review-fix head (run 48667049099; 0.57 s before the fix pass dropped the conic plane arm and the banded past-side reading, which the row does not need to certify).
+
+- **The torus**: two cells, one on each half, part only along the
+  torus's axis and only by the profile. Each cell's support is read off
+  its carrier's cover in the carrier's frame (EMBED's
+  `Surface::cover_over`, PR 8643), and `support_separation` also reads
+  the gap along each carrier's axis. Without the axis direction the
+  turned torus still refuses `Budget(Pairs)` (run 48634897333).
+- **The rod**: two seam lines get a plane where their stated
+  directions are equal bit for bit (`injective.rs` `stated_parallel`),
+  or, lifted, where the plane through one holds the other only to the
+  band (`Banded`), that side then read by value.
+
+Residue, filed: below ε `1e-9` the turned rod still refuses, and the
+torus does not finish once turned
+(`a-turned-narrow-sector-of-a-thin-rod-spends-the-pair-budget-at-interval-below-1e-9`).
+The seams not a half turn apart are a different cause and live on
+`a-narrow-sector-of-a-thin-tube-holding-both-shared-seams-is-halved-along-its-length`.

@@ -345,15 +345,15 @@ fn measured_miss<T: Decide + Bounds + CertifiedEnclosure>(
 /// Sealed by the lane traits' seal ([`crate::NurbsLaneOf`]'s): the
 /// kernel's scalars are its only implementors.
 pub trait ScalarLanes: Decide + crate::lane_seal::Sealed {
-    /// **The within-band reader** ([`read`]) on this scalar's value
-    /// channel: whether `carrier` over `params` stays within `band` of
-    /// `surface`, read against the surface's whole carrier (a cone's
-    /// double cone), as a pose reads it.
+    /// **The within-band reader** on this scalar's value channel, as
+    /// `reader` takes it: whether `carrier` over `params` stays within
+    /// `band` of `surface` ([`Reader`]).
     ///
     /// # Errors
     ///
     /// [`BandRefusal`].
     fn within_band(
+        reader: Reader,
         carrier: &Curve3<Self::Value>,
         params: (Self::Value, Self::Value),
         surface: &Surface<Self::Value>,
@@ -361,17 +361,59 @@ pub trait ScalarLanes: Decide + crate::lane_seal::Sealed {
     ) -> Result<BandReading, BandRefusal>;
 }
 
+/// **Which reading of the within-band reader** ([`read`]) a
+/// [`ScalarLanes::within_band`] call takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reader {
+    /// Against the surface's whole carrier (a cone's double cone), as a
+    /// pose reads it.
+    Pose,
+    /// As the edge certificate reads one operand ([`edge_operand`]).
+    EdgeOperand,
+}
+
+/// **The edge certificate's reading of a carrier against one operand**
+/// ([`read`] at [`Limb2Locus::Face`]: a cone read on the nappe its chart
+/// describes): the reading [`crate::analytic_edge_limbs`],
+/// [`crate::analytic_rung3`] and the tangent witness's limb 2 take of
+/// each analytic operand, and the one-record class reading takes of a
+/// cell against its kept record ([`Reader::EdgeOperand`]). One
+/// spelling, so the class cannot read what the certificate does not.
+///
+/// # Errors
+///
+/// [`BandRefusal`].
+pub fn edge_operand<T: Decide + Bounds + CertifiedEnclosure>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    operand: &Surface<T>,
+    band: Band,
+) -> Result<BandReading, BandRefusal> {
+    read(carrier, params, operand, Reader::EdgeOperand.locus(), band)
+}
+
+impl Reader {
+    /// The locus [`read`] takes for this reading.
+    fn locus(self) -> Limb2Locus {
+        match self {
+            Self::Pose => Limb2Locus::Carrier,
+            Self::EdgeOperand => Limb2Locus::Face,
+        }
+    }
+}
+
 /// The scalars whose method is the reader.
 macro_rules! the_reader {
     ($($scalar:ty),*) => {$(
         impl ScalarLanes for $scalar {
             fn within_band(
+                reader: Reader,
                 carrier: &Curve3<Self>,
                 params: (Self, Self),
                 surface: &Surface<Self>,
                 band: Band,
             ) -> Result<BandReading, BandRefusal> {
-                read(carrier, params, surface, Limb2Locus::Carrier, band)
+                read(carrier, params, surface, reader.locus(), band)
             }
         }
     )*};
@@ -386,12 +428,13 @@ where
     geom_core::Sym<T>: Decide<Value = geom_core::Sym<T>> + Bounds + CertifiedEnclosure,
 {
     fn within_band(
+        reader: Reader,
         carrier: &Curve3<Self>,
         params: (Self, Self),
         surface: &Surface<Self>,
         band: Band,
     ) -> Result<BandReading, BandRefusal> {
-        read(carrier, params, surface, Limb2Locus::Carrier, band)
+        read(carrier, params, surface, reader.locus(), band)
     }
 }
 
@@ -400,12 +443,13 @@ macro_rules! the_base {
     ($($base:ty),*) => {$(
         impl ScalarLanes for geom_core::Dual<$base> {
             fn within_band(
+                reader: Reader,
                 carrier: &Curve3<$base>,
                 params: ($base, $base),
                 surface: &Surface<$base>,
                 band: Band,
             ) -> Result<BandReading, BandRefusal> {
-                <$base as ScalarLanes>::within_band(carrier, params, surface, band)
+                <$base as ScalarLanes>::within_band(reader, carrier, params, surface, band)
             }
         }
     )*};
