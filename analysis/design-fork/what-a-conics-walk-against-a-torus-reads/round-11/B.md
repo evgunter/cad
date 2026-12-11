@@ -1,45 +1,122 @@
 ## For Ev
 
-**Addendum to the section already sent: the owed run is in, and the recommendation is now one answer, not a condition.** The recommended root step is the pose with double-double on the undecided arm and the window's ends read at `Interval`. The only thing still open is your ruling in choice 1.
+**The decision.** How a walk along a circle or ellipse certifies where the curve meets a torus, sphere or cylinder wall, now that no `f64` site may hold a rounding bound. The walk is settled and built. One ruling is yours: whether a sign read off a double-double value may place a root, and on what footing. With it, nothing main answers is refused on the batteries; without it, 17 carriers are.
 
-Three amendments to the section as sent:
+**Terms.**
+- *Main* is the kernel today. Its root step holds a *charge*: an `f64` estimate of rounding, which "Float rounding" in `crates/geom-core/README.md` now excludes.
+- A *walk* cuts the curve's parameter into cells. On each cell it bounds a function that vanishes on the surface, and so finds stretches with no crossing and *monotone pieces* holding exactly one.
+- The *root step* places each crossing within ε of the true one, or refuses.
+- ε is the run's tolerance: within ε is the same point, beyond Kε is definitely apart, and the *headroom* is (K − 1)·ε.
+- The *rounding reach* is the admission rule read as a length: the longest lever over which a short `f64` chain's rounding still fits the headroom. It is about 5e7 m at ε 1e-8 and 5 km at ε 1e-12.
+- A *pose* is a degenerate arrangement decided before a formula divides by something that vanishes there. Here it is a crossing too shallow to place: a near-tangent pose.
+- `Interval` evaluates with enclosures. *Double-double* evaluates with about 32 digits and rounds once.
 
-1. **Figures table, last row.** "Pose, double-double on the undecided arm" now reads: 2,171 answered, 0 of main's answers refused, 315 of main's refusals answered, 0 roots past ε. The note that positions were still owed goes. On the 3,426-carrier battery: 2,486, 0, 389, 0. Cost is 37 to 38 µs per carrier at the median, against main's 20.
+**The state.**
+- **Read at a point:** the distance to the surface, in metres. On a torus `δ = hypot(ρ − R, z) − r`. Every sign, bisection, root and margin comes from it.
+- **Stepped on a torus:** the torus's polynomial `F = G·(G + 4Rρ)`, `G = δ(δ + 2r)`. It is the distance times a positive factor.
+- **The bound:** `F` along a circle has degree two and along an ellipse four, so 16 values round the turn fix it; `Σ k⁴|Aₖ|` over its amplitudes bounds its fourth derivative. The 16 values and their transform are read in double-double. Nothing is expanded about the curve's centre.
+- **Sphere and wall:** the walk steps the distance, with the same root step.
+- **The root step:**
+1. Decide the crossing's pose: `reach · |δ′| / |C′| − L`, positive as an enclosure's sign. `L = |c − o| + the curve's larger radius + R`, with the point read about the surface's centre `o`. Positive: the root is placed, the value read as if exact.
+2. Not positive: read the distance at the root ± ε/2 along the curve. Two definite, opposite signs place the root. Recommended: read it in double-double, on the footing in choice 1. Built alternative: read it at `Interval`.
+3. Otherwise the root is unplaced. It refuses, as a tangency, any arc that overlaps the *window*: the narrowest bracket about the root whose two ends read definite, opposite signs at `Interval`, doubling outward from ε/2; failing that, the whole monotone piece. An arc clear of the window is answered as missing that crossing.
+- **Still charged:** one arm of the sphere and wall doors, the closed-form one for a curve whose squared distance is a single harmonic. Main holds the same charge, so nothing new refuses. It is owed the same root step and lands with its own figures.
+- **The cone** follows the torus and is not built.
 
-2. **Edge carriers.** With the window's ends read at `Interval`, the double-double arm gets 229 right and refuses 517, with no true crossing missed under either oracle. Another 118 answer one meeting more than the oracle counts strictly inside the arc, because the arc starts within the band of the surface and the end rule reads a meeting there.
- - A window whose ends are read in double-double is not in the state. On two carriers (R 100 / r 0.01, ε 1e-12) it answers "no meeting" where one exact oracle has a crossing on the arc and another has it 2.1e-11 m earlier, off the arc.
- - The two oracles read the same stored circle through two frames that differ by one rounding. Where readings of one curve disagree past Kε about a crossing, refusing is right, and the `Interval`-ended window does refuse.
+**The crate's figures.** 2,982 carriers at ε 1e-8, 1e-9 and 1e-12: nine torus shapes, spheres and walls; curves winding round the tube, along it, in a Villarceau circle's plane, and at a constant stand-off. Main answers 1,856, every root within ε of an exact oracle. No row is decided differently from main under any step.
 
-3. **Choice 1, what the double-double sign is.** The run confirms the footing as I described it: nothing in the built arm accounts for the double-double read's own rounding. It is taken as exact.
- - The estimate is that its error is about 1e-29 m inside the box, so the sign is true for crossings of sine above roughly 1e-28/ε (about 1e-16 at ε 1e-12).
- - That is an estimate, not an enclosure, and the probe's double-double square root has no error bound in the code.
- - So the choice stands as written:
-   - (a) admit double-double by one sentence in "Float rounding" and a pose at its own reach (recommended);
-   - (b) keep the text and read at `Interval`, refusing the 17;
-   - (c) enclose the double-double read. This needs outward-rounded double-double add, multiply, square root, sine and cosine, none of which is in the tree.
- - Under (a), the sentence is a claim about the double-double arithmetic, so the type that lands must have a square root, sine and cosine whose error the sentence covers, with tests that say so.
+| root step | answered | main answers, now refused | main refuses, now answered | roots past ε |
+|---|---|---|---|---|
+| main's charge kept | 1,919 | 6 | 69 | 0 |
+| charge deleted, nothing in its place | 2,381 | 0 | 525 | 180 carriers past Kε |
+| pose alone | 1,891 | 102 | 137 | 0 |
+| pose, `Interval` on the undecided arm | 2,032 | 17 | 193 | 0 |
+| pose, double-double on the undecided arm | 2,171 | 0 | 315 | 0 with a narrower window; this run's positions are still owed |
 
-Nothing else in the section changes: the state, the class of 17 under the `Interval` arm with its one body, choices 2 and 3, and the four decisions stand.
+- The last two rows include the sphere and wall walk. There, main's answers refused are 0 and 38 more carriers are answered.
+- On a 3,426-carrier battery with two more nearly closed rings: 2,338 answered, 17 refused and 258 gained for `Interval`; 2,486, 0 and 389 for double-double.
+- **864 edge carriers** have the arc's start set within 1e-5 m of a true crossing.
+
+| arm and window | right | refused | true crossing missed |
+|---|---|---|---|
+| `Interval` arm, window as in the state | 210 | 576 | 0 |
+| double-double arm, window as in the state | 229 | 517 | 0 |
+| a fixed window of the root ± Kε | – | – | 34 |
+
+- The fixed window is rejected.
+- The remaining edge carriers (78 and 118) answer one meeting more than the oracle counts strictly inside, because the arc starts within the band of the surface.
+- Cost: 33 to 38 µs per carrier at the median, against main's 20. The probe's `Interval` read is slow by construction, so this is an upper figure.
+
+**What newly refuses against main.**
+- **With the double-double arm:** nothing on either battery.
+- **With the `Interval` arm:** 17 carriers, each a circle along the tube 0.1 µm to 10 µm from tangency, each refused as a tangency, none answered wrongly.
+- R 1 / r 0.25 at ε 1e-12: 6.
+- R 600 / r 300 at ε 1e-9: 6.
+- R 4 / r 1 at ε 1e-9: 4.
+- R 100 / r 0.01, a Villarceau-like circle at ε 1e-9: 1.
+- **One body:** a torus of R 1, r 0.25 at the origin; a circle along its tube tilted 2e-4 and standing 1e-6 m inside tangency; ε 1e-12. Main certifies two crossings, correctly. The distance's enclosure there is wider than its change over ε/2 of the curve, so `Interval` cannot bracket them.
+
+**What is yours to decide.**
+
+1. **What a sign read off a double-double value is.**
+ - Under the rule as written it is an `f64`-kind value, computed as if exact. Nothing in it bounds its own rounding, so a root placed by it is believed placed, not shown.
+ - **(a) Recommended: admit double-double as `f64` is admitted, one precision up.**
+   - "Float rounding" gains one sentence: a double-double chain has its own rounding reach, the run's with u² in place of u, read through the same `Tolerance` door.
+   - A sign is read off a double-double value only on the definite arm of a pose at that reach, with the slope read in double-double too.
+   - Then the root is shown on the same footing as every `f64` value in the kernel. The pose is unbuilt; it should refuse nothing on these batteries.
+ - **(b) Keep the text.** The undecided arm reads at `Interval`, as built. The 17 above refuse.
+ - **(c) Keep the text and enclose the double-double read.** An `Interval` with double-double ends, unbuilt, with its own sine and cosine. It should answer what (a) answers, at more machinery and cost.
+2. **The window reads `Interval` inside the `f64` door,** at one root, instead of re-running the whole walk at `Interval`. I read the rule as allowing it: the enclosure is the bound. Say if you read it otherwise.
+3. **The cone.** Recommended: it lands later with its own run. Alternative: hold this PR for it.
+
+**This PR's four decisions.**
+1. Stands and still replaces PR 7523's third decision: every reader reads the distance at the point, nothing charged. Added: the torus's polynomial, its amplitudes in double-double, and the root step above.
+2. The cone follows the torus, separately.
+3. What newly refuses is the list above, replacing every earlier count.
+4. The README sentence: "What a reader reads at a point is the distance to the surface. On a torus the walk steps the surface's polynomial, formed at the point from that distance; its amplitudes come from values at points round the turn, read in double-double. A root is placed on the definite arm of its crossing's pose at the run's rounding reach, or where the distance read on its two sides brackets it; an unplaced root refuses within the bracket `Interval` can show."
 
 ## For the orchestrator
 
-**What the figure does.** It lands on the "double-double arm stands" branch of my round-11 condition:
-- no root past ε on either battery;
-- none decided differently;
-- no crossing missed on the edge rows with `Interval`-ended window, under either oracle.
+**Final state of the root step.** The local-lever pose; the undecided arm reading the distance in double-double at the root ± ε/2, behind a second pose at a double-double reach; the window with ends read at `Interval`; the sphere and wall walk arm on the same step; the first-harmonic arm left as main has it in this unit.
 
-The lane's counts equal the ones I had tallied from its rows. So my recommendation is unconditional except for Ev's choice 1.
+**The owed run, both branches.** Its rows are already on the lane's branch (commit `758d1dfd8`); I counted them, and the lane's report by position settles it.
+- **Double-double arm stands** if, for LD with the window's ends read at `Interval`:
+- no root is past ε on either battery;
+- no row is decided differently;
+- no crossing is missed on the edge rows;
+- each "one more" row has its arc's start within ε of the surface.
+My count of its rows: 0 of main's answers refused, 315 and 389 gained, edge rows 229 right, 517 refused, 118 one more, 0 missed.
+- **Otherwise** the arm is `Interval`: class 17, and choice 1 drops out.
+- If Ev declines 1(a) and 1(c), the arm is `Interval` whatever the figure.
+- **Window with double-double ends:** not in the state. My count of its edge rows shows 2 true crossings missed (ε 1e-12, R 100 / r 0.01, arc starting Kε before the crossing).
+- These may be the oracle's frame, not the read: at that tolerance u·R/sine exceeds Kε.
+- Even if re-judging on the matched oracle clears them, the `Interval`-ended window is shown and refuses only 24 more edge rows.
 
-**One condition not literally confirmed.** I asked that each "one more" row have its arc's start within ε of the surface. The lane says "within the band", which is how the end rule reads it. That is the end rule's behaviour, not the root step's, and it is the same under every window. If the PR wants it closed, the lane states the largest distance of an arc's start from the surface among the 118.
+**A double-double sign under the rule.** It is the rule's first half (computed as if exact), not its second (an enclosure). For a root to be shown, the code must hold one of:
+- the pose at a double-double reach, from the `Tolerance` door, decided with the slope read in double-double (an `f64` slope is noise below about 1e-16);
+- an enclosure of the two reads.
 
-**The double-double-ended window.** The 2 misses are what I guessed: right on the stored frame, wrong on the polar-factor frame. That clears the read but not the window. A "miss of the arc" that flips between two readings of one curve 2 Kε apart should be a refusal. Keep the `Interval`-ended window.
+Either way the read must take the stored û, the exact n̂ × û and exact products a·û. The lane's first probe did not, and was 3e-7 m off. An unstated "double-double rounding is negligible" is a rounding bound held nowhere.
 
-**The lane's answer on rounding.** It matches my reading: a believed sign. Two details for the landing unit under 1(a):
-- The double-double pose's threshold is a sine of about `L / reach` with u² in place of u: roughly 2e-17 at ε 1e-12 on a 1 km lever, smaller elsewhere. My earlier "about 1e-22" was loose. It should still refuse nothing on these batteries; that is arithmetic, not a run.
-- The probe's square root is one Newton step from the `f64` root with no stated error. The landed type needs one whose error the README sentence covers.
+**What moved me.**
+- The re-judged double-double read places every root of the stored curve. My round-10 "drop it" was wrong about misplacement.
+- LD answers all 17 and 122 more carriers than the `Interval` arm. The gap is large enough to ask Ev for.
+- The fixed ± Kε window missing 34 crossings confirms my round-10 objection. The window I asked for is built and sound on the edge rows.
+- The lever from the stored point and the double-double needing no trigonometry for the sums are both confirmed.
 
-**Still open, as before.**
-- Which curve is the conic: stored û with exact n̂ × û, or the polar factor. The two differ by 2.1e-11 m on a real row at ε 1e-12, so the oracle and the README should name one.
-- The first-harmonic arm and the cone remain charged.
+**What did not move.**
+- My conditioning argument stands against the double-double read as the whole reader with no pose. The lane confirms that a u-sized frame difference moves a sine-1e-7 crossing by tens of Kε.
+- LD answers that argument: it places only where the `f64` root and the double-double root agree within ε/2.
+- The other report's sentence ("a value read in double-double and rounded once decides its sign past its final rounding") is the believed form. I would not put it to Ev without the pose.
 
-**Re-run or taken.** I ran nothing further. The battery and edge counts are the lane's, and agree with my own count of its rows. Positions, both oracles' judgements and the 2.1e-11 m figure are the lane's. No scratch directory; `/home/user/cad` is untouched.
+**Open for the lane.**
+- Which curve is the conic: the stored û with exact n̂ × û, the `f64` `v_ref`, or the oracle's polar factor? The oracle should read the first, and the README's "the curve its stored numbers state" should name it.
+- The first-harmonic arm's end form: its "harmonic is constant" decided as a geometric pose (axis through the sphere's centre, or coaxial with the wall), its roots through the same step. Unmeasured.
+
+**Re-run or taken.**
+- I ran no cargo. I recounted the lane's rows for the landing state (2,032 / 17 / 193 and 2,338 / 17 / 258, the 17 by shape), LD under both windows, and all five edge-row files. These match the lane's figures where it reported them.
+- I am taking from the lane: every root position, D's re-judging on the matched frame, and the sphere and wall split.
+- "Should refuse nothing" for the double-double pose is my arithmetic (sines down to about 1e-22 pass), not a run.
+- The cone is still a model.
+
+**Housekeeping.** No scratch directory this round. `/home/user/cad` is untouched apart from `FETCH_HEAD`.
