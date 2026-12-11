@@ -12312,7 +12312,10 @@ fn sector_rod<T: Scalar>(r: f64, theta: f64, phi: f64) -> topo::AtRestBody<T> {
 /// of radius `1e-4` and under still refuse `Budget(Pairs)` between their
 /// two walls
 /// (`work/embedwalk/a-turned-narrow-sector-of-a-thin-rod-spends-the-pair-budget-at-interval-below-1e-9.md`),
-/// pinned here so a move is seen.
+/// pinned here so a move is seen. So is the 100° rod of radius `1e-6` a
+/// hundred units out, which refuses a cap against a wall on `Departure`
+/// as the whole rod of that radius there does
+/// (`work/embedwalk/a-thin-rod-a-hundred-units-out-refuses-a-cap-against-its-wall-on-departure.md`).
 #[test]
 fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
     use topo::clearance::Embedding;
@@ -12345,8 +12348,22 @@ fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
                     report.verdict, report.receipt
                 );
                 let refuses = posed && r <= 1e-4 && scalar == "Interval" && tol().eps() < 1e-9;
+                let departs = pose == "a hundred units out" && r <= 1e-6;
                 let read = match report.verdict {
-                    Embedding::Embedded => !refuses,
+                    Embedding::Embedded => !refuses && !departs,
+                    Embedding::Refused(EngineRefusal::Uncertified {
+                        a,
+                        b,
+                        arm: CertificateArm::Departure,
+                        ..
+                    }) => {
+                        let [a, b] = [a, b].map(|f| surface(&body, f));
+                        departs
+                            && [(&a, &b), (&b, &a)].iter().any(|(cap, wall)| {
+                                matches!(cap, Surface::Plane { .. })
+                                    && matches!(wall, Surface::Cylinder { .. })
+                            })
+                    }
                     Embedding::Refused(EngineRefusal::Budget {
                         stop: CellBudget::Pairs { .. },
                         a,
@@ -12360,7 +12377,7 @@ fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
                     }
                     _ => false,
                 };
-                if !read || (!posed && report.receipt.splits >= 100) {
+                if !read || (!posed && !departs && report.receipt.splits >= 100) {
                     wrong.push(format!(
                         "{degrees}° r {r:e}, {pose}, {scalar}: {:?} {:?}",
                         report.verdict, report.receipt
