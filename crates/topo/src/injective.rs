@@ -40107,11 +40107,17 @@ mod presentation_rows {
     /// `(1, 0), (1, 1), (0, 1)` with middle weight `w`, in `z = 0` and
     /// `z = 1`. Its `v = 0` iso lies in the plane `z = 0`.
     fn arc_wall(w: Interval) -> Surface<Interval> {
+        sheared_arc_wall(w, 0.0)
+    }
+
+    /// [`arc_wall`] sheared by `z ↦ z + shear·y`: its `v = 0` iso lies in
+    /// the plane `z = shear·y`.
+    fn sheared_arc_wall(w: Interval, shear: f64) -> Surface<Interval> {
         use geom_core::spline::{KnotVector, Knots};
         let knots = |p: usize, k: Vec<f64>| {
             Knots::from(KnotVector::clamped(k, p).unwrap()).lift(Interval::from_f64)
         };
-        let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
+        let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(shear.mul_add(y, z)));
         Surface::Nurbs(std::sync::Arc::new(
             geom::NurbsSurface::new(
                 knots(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
@@ -40153,9 +40159,10 @@ mod presentation_rows {
     }
 
     /// **A spline side reads `ψ` off its own restricted iso net**
-    /// ([`on_side`]). The iso lies in `z = 0`, so that plane reads zero
-    /// on a wide cell, where the centred form reads the patch's first
-    /// order, and [`sign_on`] certifies the cell off that side; a plane the iso crosses between its ends reads mixed; a
+    /// ([`on_side`]). On the wall sheared by `z ↦ z + y` the iso lies in
+    /// `z = y`, so that plane reads zero on a wide cell, where the centred
+    /// form reads the patch's first order through `y` and `z` hulled apart,
+    /// and [`sign_on`] certifies the cell off that side; a plane the iso crosses between its ends reads mixed; a
     /// plane the cell's piece of the iso lies strictly beside reads that
     /// sign though the whole iso crosses it; and every enclosure holds
     /// the iso's own points inside the cell, a plane through the iso's
@@ -40163,15 +40170,20 @@ mod presentation_rows {
     #[test]
     fn a_spline_side_reads_a_plane_off_its_restricted_iso_net() {
         let wall = arc_wall(iv0(std::f64::consts::FRAC_1_SQRT_2));
+        let sheared = sheared_arc_wall(iv0(std::f64::consts::FRAC_1_SQRT_2), 1.0);
         let cell = (0.2, 0.3);
-        let flat = plane_psi((0.0, 0.0, 1.0), (0.0, 0.0, 0.0));
-        let zero = on_iso(&flat, &wall, cell);
+        let flat = plane_psi((0.0, -1.0, 1.0), (0.0, 0.0, 0.0));
+        let zero = on_iso(&flat, &sheared, cell);
         assert!(
             is_zero(zero, band()),
-            "the iso in z = 0 reads zero: {zero:?}"
+            "the iso in z = y reads zero: {zero:?}"
+        );
+        assert!(
+            zero.lo() <= 0.0 && 0.0 <= zero.hi(),
+            "the iso lies in z = y exactly, so its reading holds zero: {zero:?}"
         );
         let p = Presented {
-            surface: &wall,
+            surface: &sheared,
             map: Map::Chart,
             x: cell,
             y: (0.0, 0.5),
@@ -40187,7 +40199,7 @@ mod presentation_rows {
         assert_eq!(
             signed(&flat, None, &p, None, arm(1.0), band()),
             Some(Sign::Positive),
-            "the side zero, the wall departs z = 0 upward across it"
+            "the side zero, the wall departs z = y upward across it"
         );
         let chord = plane_psi((1.0, 1.0, 0.0), (0.6, 0.6, 0.0));
         let crossed = on_iso(&chord, &wall, (0.0, 1.0));
