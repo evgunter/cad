@@ -7849,3 +7849,15 @@ Picked up the track (`status: active`). Fable's usage is out; Ev, in chat: run e
   - Filed P2 `a-merges-planar-join-re-reads-a-held-vertex-through-the-chord-it-mints` and P3 `the-class-reading-does-not-take-the-gates-tangent-touch-or-spline-limbs`.
   - Review: one Opus FULL reviewer.
 - **8925:** both Opus reviews gave APPROVE-WITH-FIXES with no MAJOR. The adjudicated fix list went back to lane L's implementer. The README worn-outside census gives way to DESIGN's "first-listed": git blame shows it was written by 8550's implementer commits, never ratified by Ev.
+
+## 2026-12-11 — 8925 merged; lane P's PR 8935 sent back to tighten the door before review
+
+- **[PR 8925](https://github.com/evgunter/cad/pull/8925) merged** at a2462a4410, annotated with its inherited fan-mev red.
+  - The fix pass did every MUST and SHOULD except MUST 3 (a real-Boolean row). That one is argued unreachable: every real-Boolean scene tried refuses at the classifier before the merge runs.
+  - The worn-outside census is gone, so first-listed governs.
+  - Closed `one-operation-compounds-its-acts-class-reads` and `the-n-ary-folds-build-or-refuse-turns-on-member-order`. Lane L's clone and target are reclaimed.
+- **Lane P opened [PR 8935](https://github.com/evgunter/cad/pull/8935)**, `gate ok` green.
+  - Routing the merge through the face-pair door makes six valid apex splits refuse at three ε. These are random base 2 of `split_through_an_apex`, a slow-set row the gate did not select.
+  - The cause: the door bounds two planes' displacement over the ball enclosing both faces, while the class reading reads the faces' boundaries. That is one fact read two ways.
+  - Ruled here, not taken to Ev: the row's PR 7140 condition is a valid class newly refusing, and the cause is an instrument, not a design choice. `[coincidence.door]` (Ev, 8544) reads "over the region each face covers". The geom-core consumed-extent clause defines the reach as the face's region read as its cover, with the ball only its payload.
+  - Lane P is tightening the door's plane arm to one boundary reader, shared with `worst_cell`, in the same PR. It will measure every door consumer, then go to a single FULL review. If the tightening proves unsound, it hands back with the evidence and the question goes to Ev.
