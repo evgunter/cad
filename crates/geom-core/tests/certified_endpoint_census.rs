@@ -575,7 +575,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/ssi/certify.rs",
-        26,
+        30,
         4,
         "Pinned red at main's count since GERM's sizes merges (PRs 7998, 8014, 8015): 4 new reads are not yet dispositioned (`work/germ/the-endpoint-census-reads-seven-undispositioned-reads-in-germs-files`). \
          the 4 that ask are the chart tube's span-hull window (`chart_tube_windows` refuses \
@@ -590,19 +590,31 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          at each end, which selects the axis the end's slice is cut across (structure), \
          `probe_tube_pair`'s 8 are its reads of the two pcurves, their tangents (a direction the \
          probe refuses unless positive finite) and their end states (where an end's slice is \
-         cut, structure)",
+         cut, structure). `tube_transversality`'s 4 read the ends of the \
+         `Clearance` it decides, and every `Clearance` holds a certified enclosure where it is \
+         built: `tube_margin` refuses an uncertified one by name, `Clearance::least` folds two \
+         into the ordered pair of their ends, `chart_transverse_margin` divides one by a \
+         denominator whose lower bound it proved positive (or widens it to an end at `±∞`, a \
+         valid half-unbounded or entire bracket), and the chain's seed is `[f64::MAX, +∞]`",
     ),
     (
         "crates/geom-brep/src/ssi/enclose.rs",
-        35,
-        34,
+        48,
+        37,
         "`Box3`'s disjointness, containment, centre, split, reach meet and intersection all \
          refuse by name, and so do the mignitude (`zero_free_lower_bound`, 4), `a_positive` \
          and the cone's gate (`Elevation::gate`, 3: `h`'s sign and `ρ²`'s floor, each read \
-         only after its enclosure is certified, a box it cannot decide refused). \
-         The remainder is `chart_transverse_margin`'s upper end of the stretch times the \
-         gradient's supremum, two finite positive points (each refused otherwise above it), so \
-         the product certifies, and the margin over it rounds down: a lower bound",
+         only after its enclosure is certified, a box it cannot decide refused), `tube_margin` \
+         (2) and `norm_inf` (1). Of the 11 that do not ask, `chart_transverse_margin` reads 3: \
+         the upper end of the stretch times the gradient's supremum, two finite positive points \
+         (each refused otherwise above it), so the product certifies; the lower end of the \
+         stretch's infimum times `norm_inf`'s, two points, so the product refuses only on a \
+         `NaN` or infinite operand, whose `NaN` lower end fails the `> 0` that admits it as a \
+         denominator; and a `Clearance::Clear`'s near end, certified by `tube_margin` just \
+         above, over that upper end rounded down: a lower bound. `Clearance::clear`'s 2 and \
+         `Clearance::least`'s 6 read the ends of a `Clearance`, whose enclosure is certified \
+         wherever one is built (argued at `ssi/certify.rs`'s note); `least`'s straddle `reach` \
+         only selects which of two sound straddles it keeps",
     ),
     ("crates/geom-brep/src/ssi/exhaust.rs", 2, 2, ""),
     (

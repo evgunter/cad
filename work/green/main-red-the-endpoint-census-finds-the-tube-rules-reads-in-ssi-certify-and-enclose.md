@@ -2,10 +2,13 @@
 id: main-red-the-endpoint-census-finds-the-tube-rules-reads-in-ssi-certify-and-enclose
 kind: issue
 title: Main red: the certified-endpoint census finds 4 undispositioned reads in ssi/certify.rs and 13 in ssi/enclose.rs (3 of them not asking) since the limb-3 one-rule merge
-status: open
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: E
+closed: 2026-12-11
+pr: 8943
+branch: ssiedge/census-tube-rule-reads
 ---
 
 Found by SSIEDGE's lane on `the-ssi-searchs-limb-1-reads-the-linearized-residual-not-the-within-band-readers-measured-miss` (PR 8940), whose slow set runs the census because the PR edits it.
@@ -22,3 +25,7 @@ Both files moved in `896179f3cc` ("limb 3: one rule for every tube enclosure", t
 ## What is needed
 
 Disposition the new reads in each file (ask `is_certified()` by name, or argue each safe at its site and extend the file's note) and move both pins.
+
+## Closed
+
+PR 8943 dispositions every added read in the census's ROSTER notes for both files and moves the pins to 31/4 and 48/37. Each read is sound as it stands. `tube_margin` and `norm_inf` ask `is_certified()` by name. Every `Clearance` holds a certified enclosure where it is built, so the reads of its ends in `tube_transversality`, `Clearance::clear` and `Clearance::least` are sound by construction. `chart_transverse_margin`'s denominator lower end is a product of two points whose refusal reads `NaN` and fails the `> 0` that admits it. Nothing filed.
