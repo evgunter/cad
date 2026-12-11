@@ -373,6 +373,48 @@ clean number.)
   Every proof kind's count is at least main's on every document.
   The total is 1.96× main, inside the target.
 
+## 2026-12-10 — the branch against the whole editor-core suite
+
+The first full editor-core run of the branch (run 48682437624, slow set
+included) failed 16 rows. Two fail on main as well (run 48691468691,
+the same 16 at the branch's then merge base's successor):
+`fix_loop_polygon_expr` (main's, untouched here) and `sym_9`'s
+receipt, whose pin main reads 1489 against 1436. One more
+(`recourse_roster`) was main's, fixed there and merged. What the branch
+moved, and what it did about it:
+
+- **A loss, fixed**: two of the literal D-tab's
+  `carrier_matches_mapped_source` margins went numeric (`[174, 6] ->
+  [172, 8]`). Their DAG froze at a sum over the denominators
+  `2⁵³·sqrt(N) + sqrt(M)`, constants only, whose common denominator
+  carried the binomials' coefficients past the ring's bound. A key
+  that is a binomial in roots of CONSTANT arguments (or a rational and
+  one such root) is now taken above the line by its conjugate
+  (`form.rs`, `rationalize_constants`): its norm is a non-zero
+  rational, so no zero source enters. A key over a parameter is never
+  touched (the rationalisation that cost 9 rows, above). The literal is
+  back at main's `[174, 6]`.
+- **Gains, re-pinned with what moved**: `sym_9`'s receipt 1489 (main)
+  -> 1517 theorems, none through the ladder; `m10_9`'s registry buys `r2_link`
+  4 -> 0 (the tier proves them) and the bracket 58 -> 77;
+  `decide_3`'s `r2_link` mapped source `[160, 20] -> [180, 0]`, its
+  wall slots `[103, 5] -> [108, 0]`, the bracket's `carrier_on_surface_1`
+  `[235, 8] -> [243, 0]`; the parameter D-tab `[166, 14] -> [172, 8]`;
+  the mated-box heading row proves (its pin, and
+  `coincide/a-heading-through-a-chart-on-a-mated-copy-outgrows-the-doors-budget`,
+  closed); the door's `Budget` recourses on `blocks_on_one_floor` and
+  `shaft_and_bearing` read `OneConstruction` in both member orders
+  (`boxfinish/an-unproven-plane-pairs-recourse-follows-operand-order-under-the-term-budget`
+  closed).
+- **Fixtures whose premise lowest terms removed**, re-cut rather than
+  dropped: the retrying pad no longer retries at the drive's default
+  budget, so its rows read it at 64 terms (22 retries); the freezing
+  plate's frozen set went 1,044 -> 0, so its row drives at 16 terms (6
+  frozen); the bracket certifies whole at `1e3·ε`, so the duplicate row
+  drives it at `2e3·ε` (two leaves). The blend-turn quiet row's turns
+  now prove, so it asserts that; the two clauses it read have no
+  fixture left (`the-quiet-law-has-no-unproven-blend-turn-left-to-read`).
+
 ## The design (weighed 2026-12-10, three designers, two rounds)
 
 **What is wrong.** The cause is the representation, not the 512-term
