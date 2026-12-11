@@ -468,9 +468,9 @@ fn bounded<T: Decide>(
         };
         let (datum, rate) = (tilt.read)(site);
         let read = Read::FromPoint(site);
-        let reach_from = held.read(read);
-        let half = rate.abs() * reach_from.1;
-        ((datum - half, datum + half), vec![(read, reach_from)])
+        let far = held.read(read).1;
+        let half = rate.abs() * far;
+        ((datum - half, datum + half), vec![(read, (T::zero(), far))])
     });
     match (range, tilted) {
         (None, None) => None,
