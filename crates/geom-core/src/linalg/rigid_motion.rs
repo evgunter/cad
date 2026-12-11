@@ -178,8 +178,8 @@
 //!
 //! # The mint invariant
 //!
-//! **At `f64` every mint stores axes within [`MINT_UNITS`] units of
-//! roundoff of a rotation**: each stored column within that distance of
+//! **At `f64` every mint stores axes within 32 units of roundoff of a
+//! rotation** (`MINT_UNITS`, held by the suites): each stored column within that distance of
 //! the matching column of the polar factor of the three. The mints by
 //! construction round a formula that is a rotation over the reals, each
 //! entry a short chain; the mints that decide nothing sign, permute or
@@ -5488,7 +5488,7 @@ mod mint_rows {
     use super::*;
     use test_utils::fuzz;
 
-    /// [`MINT_UNITS`](super::MINT_UNITS) in metres of a unit axis.
+    /// `MINT_UNITS` in metres of a unit axis.
     fn bound() -> f64 {
         f64::from(super::MINT_UNITS) * crate::UNIT_ROUNDOFF
     }
