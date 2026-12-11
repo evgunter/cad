@@ -1521,4 +1521,10 @@ A new sitting holds the track for its P0 and P1 rows: the bracket's mixed-convex
   - **Style.** Two duplicated idioms, and `blend::reach`'s second model of the turn region.
   - **Reviewer's test.** It turns red the two mutants the PR's test left green; it is adopted.
   - **Fix pass** dispatched to the implementer: M1, M2, N2, the Q1 drive-bys, and P3 rows for the lever's possible over-statement and the duplicate region model.
+- 2026-12-11 — **Merged PR 8995; `a-planar-turns-mitre-section-ball-is-built-from-the-links-arms` closes.**
+  - **The ball.** The mitre section's ball is the hull of each link's edge cover and its two trimlines' covers, through `Turn::trim_end`. Containment is witnessed by the PR's test, now guarded against a poison ball, and by the reviewer's asymmetric-overrun test. Both docs state the invariant, not the false symmetric-tangent argument.
+  - **Drive-bys.** `Turn::trim_end` and `Link::far_end`.
+  - **Filed.** P3 `a-turns-mitre-region-holds-both-edges-runs-where-the-section-consumes-its-arc` and P3 `the-mitre-region-is-a-second-construction-of-a-bands-region-at-a-turn`.
+  - **Not deleted.** `ExtentBall::unsourced` keeps one caller, SHELL's `replace_face::moved_region` (ONEROUND's `unsourced-levers-await-a-source`).
+  - **Review.** A FULL review on Opus 5.5, with Fable exhausted and the orchestrator judging the unit low-risk. Merged on `gate ok` with `closure` still running.
   (BAND orchestrator)

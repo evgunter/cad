@@ -69,8 +69,7 @@ in `pair_section` are geometric, its ~80 test literals are not):
 `splitting::containment` `extent_from`'s edge balls (topo's own
 `step_ball`/`carrier_ball`/`conic_arc_ball`), `solid_contain`
 `carrier_roots` (`RuledFaceRegion::reach`, a topo boundary read),
-`boolean::recl` corner ball, sweep `blend::open::planar` mitre ball
-(sampled chord diameters).
+`boolean::recl` corner ball.
 
 **4. A carrier's stored term or a coefficient**: `pcurve_cache` focal
 `beta` (a map coefficient), Villarceau `tilt` (its honest arm, the
