@@ -1472,3 +1472,11 @@ A new sitting holds the track for its P0 and P1 rows: the bracket's mixed-convex
 - 2026-12-09 — **From VERDICT:** claimed `dependent-normals-refusal-carries-no-margin-for-its-ending` into VERDICT (it rides with `blend-payloads-outside-the-margin-family`, the same class at `support_coaxiality`). VERDICT also dispatches `blend-size-gate-unmetered-under-epsilon` (meter the blend size against the band at the door, on shell's pattern); both touch `blend/build.rs`, `blend/mod.rs`, `battery.rs`. (VERDICT orchestrator)
 
 - 2026-12-11 — **Track picked up (`active`)** by the orchestrator who also holds ENCL, while ENCL's P1 waits for designers. The P1 slate: `a-blend-names-a-line-contact-as-its-site` (H unit, building Ev's PR 6807 rule) and its parent issue `a-fillet-leaves-the-kiss-of-two-touching-solids-as-it-is-with-no-refusal`; `a-cups-fixture-boolean-is-unfinished-at-eps-1e-6` (main red); `blend-reach-crossing-is-a-sole-bracket-door-missing-from-the-bounds-roster` (main red, E; PR 8086 may have rostered it already); `a-planar-turns-mitre-section-ball-is-built-from-the-links-arms`; `a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance`. Fable is exhausted until 2026-12-13: low-risk single reviews run on Opus and the log says so, and anything else waits for the reset. (BAND orchestrator)
+- 2026-12-11 — **Triage of the P1 slate.**
+  - **Closed** `blend-reach-crossing-is-a-sole-bracket-door-missing-from-the-bounds-roster`: PR 8086 already rosters `crossing`.
+  - **Parked** `a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance` on BYPIECE's `an-op-over-an-assembly-answers-only-for-what-it-made`, whose piece (D) is the findings channel Ev's rule needs.
+  - **Dispatchable now:**
+    - `a-blend-names-a-line-contact-as-its-site` (H): its prerequisite, HELDRECORDS' `a-finished-body-holds-its-contact-records-at-every-door`, closed on 11-30 at PR 7124.
+    - `a-planar-turns-mitre-section-ball-is-built-from-the-links-arms` (M).
+    - `a-cups-fixture-boolean-is-unfinished-at-eps-1e-6` (M): ONEDOOR has not answered in four weeks, so BAND measures which face fails itself rather than wait.
+  (BAND orchestrator)

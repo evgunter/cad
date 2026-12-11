@@ -2,10 +2,11 @@
 id: a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance
 kind: issue
 title: A concave fillet whose added material reaches a neighbouring piece of an assembly refuses FaceClearance; Ev's rule builds it with a new interference finding at the fillet
-status: open
+status: parked
 opened: 2026-12-06
 priority: P1
 cost: M
+blocked_on: [an-op-over-an-assembly-answers-only-for-what-it-made]
 ---
 
 
@@ -42,3 +43,7 @@ refusal"; `fillet(p ⊔ q)` is `fillet(p) ⊔ q`. The clearance read should
 take the band's own solid only, and the overlap with the other piece is
 reported as an interference finding at the fillet: the findings channel
 the blend lacks is EMBEDGATE's piece (D).
+
+## Parked (BAND orchestrator, 2026-12-11)
+
+Ev's rule builds the fillet **with** an interference finding at the fillet. The blend has no findings channel, and building it is piece (D) of BYPIECE's `an-op-over-an-assembly-answers-only-for-what-it-made`: a made-cell read at shell, split and blend, with a findings channel. Restricting `face_clearance` to the band's own solid before that channel exists would build the overlap with no finding, which is the silent result the rule forbids. So the row waits on that piece.
