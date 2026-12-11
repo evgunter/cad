@@ -171,6 +171,7 @@ impl<T: geom_core::Real> TrigPoly<T> {
         });
         let top = self.degree.min(4);
         let deg = T::integer(top);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let charged = |value: T, order: i32| Rounded {
             value,
             error: deg.powi(order) * noise,

@@ -4369,6 +4369,7 @@ fn pierce_span<T: Decide>(
     }
     let t = r0 / lever;
     let moved = (c0 * r1.abs() + c1 * r0.abs()) / (size * (size - slack));
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let reach = moved + geom_core::rounding_charge(t.abs());
     Some(PierceSpan {
         t: [t - reach, t + reach],
@@ -4390,6 +4391,7 @@ struct PierceSpan<T> {
 /// each coordinate `u`-relative and the dot against the unit normal
 /// adds a few `u` of `|p − o|` more, four times under the charge.
 fn residual_charge<T: Real>(f: &FaceGeo<T>, p: Point3<T>) -> T {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     geom_core::rounding_charge((p - f.origin).norm())
 }
 
@@ -4707,11 +4709,13 @@ fn reported_rung<A>(report: Vec<ValidationError>) -> Rung<A, Vec<ValidationError
 /// `e.p0 + dir·(t·len)` over `[lo, hi]`, a few `u` of the point's
 /// coordinates and of `t·len`.
 fn span_reach<T: Real>(e: &EdgeGeo<T>, [lo, hi]: [T; 2], lever: T, band: Band) -> T {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let c = geom_core::rounding_charge(
         (e.p0 - Point3::origin()).norm() + e.len * lo.abs().max(hi.abs()),
     );
     let height = lever * (hi - lo) + c * T::from_f64(2.0);
     let reach = (height + band.zero_width().at::<T>()) * (T::one() + lever / e.len);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     reach + geom_core::rounding_charge(reach)
 }
 
@@ -6121,6 +6125,7 @@ impl<T: Real> Closest<T> for Stretch<'_, T> {
         let mut closest = ee_lines_closest(self.edge, other);
         let [from, _] = closest.reach[0];
         let less = |[lo, hi]: [T; 2], by: T| {
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             let charge = geom_core::rounding_charge(by.abs() + lo.abs().max(hi.abs()));
             [lo - by - charge, hi - by + charge]
         };
@@ -6141,6 +6146,7 @@ fn lines_frame<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> (Vec3<T>, T, T) {
 /// rounding charge ([`ee_lines_closest`]).
 fn gap_from_ends<T: Real>(e: Vec3<T>, n: Vec3<T>, s: T) -> [T; 2] {
     let g = e.dot(n).abs() / s;
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let charge = geom_core::rounding_charge(e.norm() * (T::one() + s)) / s;
     [g - charge, g + charge]
 }
@@ -6156,6 +6162,7 @@ fn reach_axis<T: Real>(x: &EdgeGeo<T>, y: &EdgeGeo<T>, nn: T) -> Vec3<T> {
 /// rounding charge, `gap_hi` the gap's upper bound ([`ee_lines_closest`]).
 fn reach_from_end<T: Real>(e: Vec3<T>, w: Vec3<T>, flip: bool, gap_hi: T, s: T) -> [T; 2] {
     let r = if flip { -e.dot(w) } else { e.dot(w) };
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let charge = geom_core::rounding_charge(e.norm() + r.abs() + gap_hi / s) / s;
     [r - charge, r + charge]
 }
@@ -6415,6 +6422,7 @@ fn span_charge<T: Decide>(noise: T, band: Band) -> Option<T> {
     // The charge and the room it leaves, read back in metres of summed
     // span length through the charge's own rate: a margin the band can
     // read, since the room itself, `(K − 1)·ε`, never passes `Kε`.
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let per_metre = geom_core::rounding_charge(T::one());
     let room = ((band.escalate_width() - band.zero_width()).at::<T>() - noise) / per_metre;
     match geom_core::k_stats::check_unlogged("pm_census_span_precision", room, band, "F25") {
@@ -6506,6 +6514,7 @@ fn span_cmp<T: Decide>(
     if one_point(x, y, band, errors)? {
         return Some(core::cmp::Ordering::Equal);
     }
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     Some(
         match charged_cmp(
             SPAN_ORDER_CHARGED,
@@ -6640,6 +6649,7 @@ fn projected_overlap<T: Decide>(
             if one_point(lo, hi, band, errors)? {
                 Sign::Zero
             } else {
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 charged_cmp(
                     EE_OVERLAP_CHARGED,
                     geom_core::Rounded {

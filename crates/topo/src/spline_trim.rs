@@ -238,6 +238,7 @@ impl<T: Decide<Value = T>> Patch<T> {
         if !tracks::<T>() || mutant("spline-trim-charge-dropped") {
             return Floor::Uncharged(Margin::of(gap));
         }
+        // bare-rounding: door — a running door that forms no charge of its own.
         let Some(cut) = Tracked::net_drift(self.net.iter().copied(), SPLINE_TRIM_WEIGHT) else {
             return poison;
         };
@@ -259,6 +260,7 @@ impl<T: Decide<Value = T>> Patch<T> {
         let read = if mutant("spline-trim-read-dropped") {
             T::zero()
         } else {
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             rounding_charge(
                 T::from_f64(2.0) * (reach + (moved - Point3::origin()).norm() + self.centre.norm()),
             )
@@ -295,6 +297,7 @@ impl<T: Decide<Value = T>> Patch<T> {
         let mut right = self.clone();
         // The split point is a place: the step to the scalar is this
         // evaluator's own.
+        // bare-rounding: door — a running door that forms no charge of its own.
         let st = Tracked::placed(T::from_computed(s.value), s);
         for k in 0..=m {
             let mut row: Vec<Control<T, 4>> = (0..=n)
@@ -340,6 +343,7 @@ impl<T: Decide<Value = T>> Patch<T> {
 
     /// The four quarters, `((u-lo v-lo, u-lo v-hi), (u-hi v-lo, u-hi v-hi))`.
     pub(crate) fn quartered(&self) -> ((Self, Self), (Self, Self)) {
+        // bare-rounding: door — a running door that forms no charge of its own.
         let half = Rounded::exact(0.5);
         let (a, b) = self.split(true, half);
         (a.split(false, half), b.split(false, half))
@@ -355,10 +359,12 @@ impl<T: Decide<Value = T>> Patch<T> {
                 (cell.rect.v, rect.v)
             };
             if w0 > r0 {
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 cell = cell.split(along_u, Rounded::ratio((w0 - r0) / (r1 - r0))).1;
             }
             let (r0, r1) = if along_u { cell.rect.u } else { cell.rect.v };
             if w1 < r1 {
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 cell = cell.split(along_u, Rounded::ratio((w1 - r0) / (r1 - r0))).0;
             }
         }
@@ -417,6 +423,7 @@ fn middle<T: Decide>(x: T) -> f64 {
 /// **One insertion's step**: the [`blend`] of two homogeneous control
 /// points at the ratio `t`, a quotient of two differences of exact knots.
 fn inserted<T: Decide, const N: usize>(x: Control<T, N>, y: Control<T, N>, t: T) -> Control<T, N> {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     blend(x, y, Tracked::ratio(t))
 }
 
@@ -471,6 +478,7 @@ fn refined_by_plans<T: Decide<Value = T>, const N: usize>(
     let unit = geom_core::spline::Weights::new(vec![T::one(); row.len()]).ok()?;
     let plans = geom_core::spline::plan_inputs::refine_plan(knots, &unit, add).ok()?;
     let mut values: Vec<T> = knots.values().to_vec();
+    // bare-rounding: door — a running door that forms no charge of its own.
     let poison: Control<T, N> = [Tracked::exact(T::from_f64(f64::NAN)); N];
     let mut row = row;
     for plan in &plans {
@@ -522,7 +530,9 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
     );
     // Moved and out to homogeneous form.
     let homogeneous = |k: usize| -> Control<T, 4> {
+        // bare-rounding: door — a running door that forms no charge of its own.
         let (p, w) = (control[k], Tracked::exact(weights[k]));
+        // bare-rounding: door — a running door that forms no charge of its own.
         let at = |x: T, c: T| (Tracked::exact(x) - Tracked::exact(c)) * w;
         [at(p.x, centre.x), at(p.y, centre.y), at(p.z, centre.z), w]
     };
@@ -688,8 +698,10 @@ impl Piece {
             if control[2].value.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
                 return None;
             }
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             points.push(dehomogenized(*control, SPLINE_TRIM_WEIGHT)?);
         }
+        // bare-rounding: door — a running door that forms no charge of its own.
         let [du, dv, _] = box_drift(points);
         if !(du.is_finite() && dv.is_finite()) {
             return None;
@@ -703,6 +715,7 @@ impl Piece {
         }
         // Each side moved out by its bound, rounded outward.
         let side = |(lo, hi): (f64, f64), e: f64| {
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             (
                 Rounded::exact(lo).with_charge(e).outward_ends().0,
                 Rounded::exact(hi).with_charge(e).outward_ends().1,
@@ -723,6 +736,7 @@ impl Piece {
             lo.push(row[0]);
             hi.push(row[n - level]);
             for i in 0..n - level {
+                // bare-rounding: door — a running door that forms no charge of its own.
                 let half = Rounded::exact(0.5);
                 row[i] = core::array::from_fn(|c| row[i][c].step(row[i + 1][c], half));
             }
@@ -739,8 +753,10 @@ impl Piece {
     /// The piece moved by `(du, dv)`: `h_c + d_c·w`.
     pub(crate) fn shifted(&self, du: f64, dv: f64) -> Self {
         let step = |x: Rounded<f64>, d: f64, w: Rounded<f64>| {
+            // bare-rounding: door — a running door that forms no charge of its own.
             let r = x + Rounded::exact(d) * w;
             if mutant("spline-trim-shift-untracked") {
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 return Rounded::exact(r.value).with_charge(x.error);
             }
             r
@@ -1298,13 +1314,16 @@ pub(crate) fn image_pieces<T: Decide>(
 ) -> Option<Vec<Piece>> {
     let end = |p: geom_core::Point2<T>| {
         let [x, y] = [p.x, p.y].map(|c| {
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             let r = Tracked::exact(c).at_middle();
             if tracks::<T>() && !mutant("spline-trim-iso-end-uncharged") {
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 r.with_charge(rounding_charge(r.value.abs() + scale))
             } else {
                 r
             }
         });
+        // bare-rounding: door — a running door that forms no charge of its own.
         [x, y, Rounded::exact(1.0)]
     };
     match pcurve {
@@ -1323,10 +1342,15 @@ pub(crate) fn image_pieces<T: Decide>(
                         // The end's distance from the run's end point, both
                         // read in `f64` with their roundings, scaled back
                         // into homogeneous form.
+                        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                         let x = Tracked::exact(x).at_middle();
+                        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                         let q = Rounded::exact(h[c].value).div_exact(h[2].value);
+                        // bare-rounding: door — a running door that forms no charge of its own.
                         let off = Rounded::exact((x - q).magnitude());
+                        // bare-rounding: door — a running door that forms no charge of its own.
                         let w = Rounded::exact(h[2].value.abs());
+                        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                         h[c] = h[c].with_charge((off * w).magnitude());
                     }
                 };
@@ -1381,7 +1405,9 @@ pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
         .iter()
         .zip(image.weights())
         .map(|(c, &w)| {
+            // bare-rounding: door — a running door that forms no charge of its own.
             let w = Tracked::exact(w);
+            // bare-rounding: door — a running door that forms no charge of its own.
             [Tracked::exact(c.x) * w, Tracked::exact(c.y) * w, w]
         })
         .collect();

@@ -3356,6 +3356,7 @@ fn segment_form_sup<T: Real>(f0: T, f1: T, chord: T, terms: T) -> T {
     let big = f0.abs().max(f1.abs()).max(middle.abs());
     #[cfg(test)]
     let big = super::mutants::segment_form_ends(f0, f1, middle).unwrap_or(big);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     big + geom_core::rounding_charge(terms)
 }
 

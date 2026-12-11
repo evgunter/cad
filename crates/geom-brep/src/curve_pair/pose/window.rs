@@ -165,6 +165,7 @@ enum SpanRead {
 /// rule does not cover. It is owed a re-posing as a length
 /// (`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`).
 fn local_taylor<T: Decide>(jet: [T; 4], top: T, w: T) -> Taylor<T> {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     Taylor::over(jet.map(Rounded::exact), top, w)
 }
 
@@ -417,6 +418,7 @@ impl<T: Decide> Window<'_, T> {
     /// and each term and the sum past their own; an Interval reading
     /// encloses each step and is raised alike.
     fn along_b(&self, m: T, w: T, foot: &geom::Foot<'_, T>) -> T {
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let eps = T::from_f64(f64::EPSILON);
         let (_, va) = self.a.jet_at(m);
         let (_, vb) = self.span_b.carrier().ders1(foot.seed());

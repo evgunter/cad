@@ -4585,6 +4585,7 @@ enum Cusp {
 /// the reversed arriving one held against the shared rounding charge of
 /// the two tangents (`geom_core::rounding_charge`).
 fn require_turn_read<T: Decide>(arrive: Vec3<T>, depart: Vec3<T>) -> Result<(), PropsError> {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     match decide(
         "chart_singularity_cusp",
         Margin::sign_of(
@@ -5325,9 +5326,11 @@ pub(crate) fn sphere_pole_left<T: Decide>(
             // The height and its rounding, charged along its own chain
             // (geom-core's running bound): a difference of the stored
             // points, then a dot product with the stored axis.
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             let exact = |x: Point3<T>| [x.x, x.y, x.z].map(geom_core::running::Rounded::exact);
             let (pp, cc) = (exact(p), exact(arc.centre));
             let w = [pp[0] - cc[0], pp[1] - cc[1], pp[2] - cc[2]];
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             let reading = geom_core::running::dot(geom_core::running::exact_vec(arc.axis), w);
             plane_side(reading).map(|plane| circulation(arc, plane))
         })

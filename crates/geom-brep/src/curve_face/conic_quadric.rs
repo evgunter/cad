@@ -475,6 +475,7 @@ pub(super) fn quadric_ladder<T: Decide>(
     // m², before the `2r` division. It is a charge on the residual's
     // evaluation (`geom_core::SHORT_CHAIN_ULPS`), so it covers the
     // arm's readings together — `c₀ ∓ A₁` and the `A₂` it charges.
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let noise = rounding_charge(h.terms) / h.per;
     let frame = ladder_frame(conic, (t0, t1), noise, h.floor);
     Some(QuadricLadder { h, quadric, frame })
@@ -533,6 +534,7 @@ pub(super) fn cone_harmonics<T: Decide>(
 /// The rounding of a cone's form `F = Q/R` as the door evaluates it, in
 /// `F`'s units: the term bound's charge, over `R`.
 pub(super) fn cone_noise<T: Decide>(h: &crate::ConicHarmonics<T>) -> T {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     rounding_charge(h.terms) / h.per
 }
 
@@ -615,6 +617,7 @@ pub(super) fn apex_spread<T: Decide>(
 ) -> T {
     let two = T::from_f64(2.0);
     let off_apex = conic.point_at(theta_a) - apex;
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let delta = off_apex.norm()
         + geom_core::running::direction_rounding(
             (conic.frame().origin() - apex).norm() + conic.speed_hi(),
@@ -776,11 +779,13 @@ fn deflated_reading<T: Decide>(
     let two = T::from_f64(2.0);
     let (s, c) = theta.sin_cos();
     let (s2, c2) = (two * theta).sin_cos();
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     (
         Rounded {
             value: h.c0 + h.c1 * c + h.s1 * s + h.c2 * c2 + h.s2 * s2,
             error: noise,
         },
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         Rounded {
             value: h.s1 * c - h.c1 * s + two * (h.s2 * c2 - h.c2 * s2),
             error: two * noise,

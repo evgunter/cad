@@ -458,6 +458,7 @@ fn image<T: Decide + Bounds>(b: &Aabb, m: &RigidMotion<T>) -> Aabb {
                     // Outward rounding: four roundings of magnitude at
                     // most `mag` each, generously bounded. `MIN_POSITIVE`
                     // keeps a zero-magnitude row from padding by nothing.
+                    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                     let slop = 8.0 * f64::EPSILON * mag + f64::MIN_POSITIVE;
                     lo[r] = lo[r].min(l - slop);
                     hi[r] = hi[r].max(h + slop);

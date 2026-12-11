@@ -1609,6 +1609,7 @@ fn line_conic<T: Decide>(
     // charges the carrier origin's metres once, where a read from the
     // span's start would charge both ends' evaluation, twice as many
     // (`work/cpair/the-line-conic-router-reads-its-projections-from-the-lines-carrier-origin`).
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let at = OnOneLine::of(
         on_line(unit, ends_a),
         extent,
@@ -2064,6 +2065,7 @@ pub(super) fn one_curve<T: Decide>(
 pub(super) fn one_curve_gap<T: Decide>(e: &dyn Conic<T>, f: &dyn Conic<T>) -> T {
     let reach = |k: &dyn Conic<T>| k.speed_hi();
     let gap = (e.center() - f.center()).norm() + frame_gap(e, f).max(frame_gap(f, e));
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     gap + geom_core::rounding_charge(reach(e) + reach(f) + gap)
 }
 
@@ -2380,6 +2382,7 @@ fn coplanar_ellipses<T: Decide>(
     // semi-axes, which the admission rule does not cover, and is owed a
     // re-posing as a length
     // (`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`).
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let jet = |theta: T| level.jet_at(theta).map(geom_core::Rounded::exact);
     let local = Local {
         at: &jet,
@@ -2471,6 +2474,7 @@ impl<T: Decide> Level<'_, T> {
 /// `(N + 1)·u ≤ ½`. At an enclosure `c` is a point and the product is
 /// outward already, so this only widens it.
 pub(super) fn up<const N: u32, T: Decide>(x: T) -> T {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     x * T::from_f64(1.0 + f64::EPSILON * (N + 1) as f64)
 }
 
@@ -2487,6 +2491,7 @@ pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>
     let d = ka.center() - kb.center();
     // A derived centre rounds at its semi-axes' scale: charged on each
     // `|x₀|` as `one_curve_gap` charges the same two centres.
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let charge = geom_core::rounding_charge(ka.speed_hi() + kb.speed_hi());
     let x0 = (d.dot(ub).abs() + charge, d.dot(vb).abs() + charge);
     let (two, eight) = (T::from_f64(2.0), T::from_f64(8.0));

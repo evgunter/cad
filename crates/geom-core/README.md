@@ -624,14 +624,13 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   tree gate on bare `f64::EPSILON` and on every use of
   `running`'s charge doors (its `pub` items, and every call of a
   `with_…` method that adds a charge to a `Rounded`'s bound) outside
-  this crate. Every
-  site is a listed entry with its reason: in production, a formula or a
-  stored form owed a re-posing, an error-free transformation, or
-  test-support code; in a test, its oracle. An entry whose site has gone
-  must be dropped. A count
-  raised beside a new site is held only by review, not against the
-  merge base
-  (`work/ciw/the-bare-rounding-list-rises-in-the-diff-that-adds-its-site.md`).
+  this crate, in production code. Every
+  site carries a marker with its class and reason: a formula or a
+  stored form owed a re-posing, a pose read at rounding's zero, a conic
+  charged from its far centre, an error-free transformation, or a door
+  that forms no charge of its own. A marker whose site has gone must be
+  removed. A test's reading of the unit roundoff is its oracle, and is
+  not scanned.
 - **A verdict's lever arm** (`Lever<T>`, the arm of
   `Margin::levered`). It is the length at which a tilt (a sine, a
   cosine, an angle between directions) displaces the geometry it

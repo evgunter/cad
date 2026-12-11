@@ -591,6 +591,7 @@ fn resolves<T: Decide>(
     )
 )]
 pub fn resolution_headroom<T: Real>(scale: T, ulps: f64, band: Band) -> T {
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     T::from_f64(band.escalate() / (ulps * f64::EPSILON)) - scale
 }
 
@@ -1136,6 +1137,7 @@ fn read_back<T: Decide>(
         read,
         miss: miss.abs(),
         scale,
+        // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
         resolution: scale * T::from_f64(ulps * f64::EPSILON),
     };
     if !found.miss.is_bounded() {
@@ -1541,6 +1543,7 @@ pub(crate) fn joint_tangency<T: Decide>(
     band: Band,
 ) -> Result<JointReading<T>, Escalation> {
     let scale = heading_scale(prev).max(heading_scale(next));
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     let ulp = scale * T::from_f64(f64::EPSILON);
     match (&prev.kind, &next.kind) {
         (SegKind::Line, SegKind::Line) => {
@@ -2153,6 +2156,7 @@ fn arc_clear_of_carrier<T: Decide>(
 /// charge only widens them.
 fn segment_clear_of_circle<T: Decide>(line: &Seg<T>, g: &ArcGeom<T>, tc: T, band: Band) -> bool {
     let made = (g.arc.centre - line.a).norm() + reach(line.a) + reach(g.arc.centre) + line.len;
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     let miss = tc.min(line.len - tc) + geom_core::rounding_charge(made);
     decide(Gate::CircleFootPastSegment, Margin::of(miss), band) == Ok(Sign::Negative)
         && [line.a, line.b]
@@ -2171,6 +2175,7 @@ fn segment_clear_of_circle<T: Decide>(line: &Seg<T>, g: &ArcGeom<T>, tc: T, band
 /// [`rounding_charge`](geom_core::rounding_charge) of `|q|`, `|c|` and
 /// `r` taken against it.
 fn end_clear_of_circle<T: Decide>(g: &ArcGeom<T>, q: Point2<T>, outside: bool, band: Band) -> bool {
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     let charge = geom_core::rounding_charge(reach(q) + reach(g.arc.centre) + g.arc.radius);
     let rim = g.arc.off_carrier(q);
     let (margin, side) = if outside {
@@ -2218,6 +2223,7 @@ fn arc_clear_of_circle<T: Decide>(
     };
     let excludes = |q: Point2<T>| {
         let made = reach(g.arc.centre) + reach(q) + g.arc.radius * T::from_f64(5.0);
+        // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
         let miss = span_chord - q.distance(apex) + geom_core::rounding_charge(made);
         decide(Gate::CircleExtremePastArc, Margin::of(miss), band) == Ok(Sign::Negative)
     };

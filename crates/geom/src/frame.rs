@@ -352,8 +352,10 @@ pub fn plane_offset_rounded<T: Real>(
     q: Point3<T>,
 ) -> geom_core::running::Rounded<T> {
     use geom_core::running::{self, Rounded};
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let d = [(q.x, origin.x), (q.y, origin.y), (q.z, origin.z)]
         .map(|(a, b)| Rounded::exact(a) - Rounded::exact(b));
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     running::dot(d, running::exact_vec(normal))
 }
 

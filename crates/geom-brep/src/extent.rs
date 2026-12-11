@@ -1754,6 +1754,7 @@ impl<T: Real> Reach<T> {
                 let off_axis = off_perp.norm();
                 let m = n - a.get() * n.dot(a.get());
                 let len = m.norm().max(T::from_f64(f64::MIN_POSITIVE));
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 let along_normal =
                     (off_perp.dot(m).abs() + off_axis * T::from_f64(8.0 * f64::EPSILON)) / len;
                 (across.length() + off_axis.min(along_normal)) * c.abs() / (T::one() + cos)

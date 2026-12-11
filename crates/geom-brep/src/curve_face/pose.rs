@@ -1023,6 +1023,7 @@ pub(super) fn plane_conic<T: ScalarLanes>(
     };
     let graze = |at: T| Graze {
         at,
+        // bare-rounding: door — a running door that forms no charge of its own.
         form: Rounded::exact(depth),
         bend: r,
         speed: conic.speed_at(at),
@@ -1386,6 +1387,7 @@ impl<T: Decide> LineQuadric<T> {
     {
         let graze = |at, value, bend, radius| Graze {
             at,
+            // bare-rounding: door — a running door that forms no charge of its own.
             form: Rounded::exact(value),
             bend,
             speed: span.speeds().1.get(),
@@ -1896,6 +1898,7 @@ fn line_cone<T: ScalarLanes>(
         } => {
             let graze = Graze {
                 at,
+                // bare-rounding: door — a running door that forms no charge of its own.
                 form: Rounded::exact(value),
                 bend,
                 speed: line.dir.get().norm(),
@@ -2024,7 +2027,9 @@ fn sphere_first<T: Decide>(
 ) -> super::circle_roots::FirstHarmonic<T> {
     let h = crate::circle_sphere_harmonic(circle, center, radius);
     super::circle_roots::FirstHarmonic {
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         lo: h.lo.with_charge(h.frame_error),
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         hi: h.hi.with_charge(h.frame_error),
         cos_part: h.e_u,
         sin_part: h.e_v,
@@ -2124,6 +2129,7 @@ pub(crate) fn lane_first_as<T: Decide>(
     Ok(match decide(second_harmonic, Margin::of(second), band)? {
         Sign::Zero if !ladder_lane::forced() => {
             let (a1, noise) = (hypot(h.c1, h.s1), lane_noise(noise, second));
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             let extreme = |value| Rounded {
                 value,
                 error: noise,

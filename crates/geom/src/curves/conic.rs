@@ -585,12 +585,15 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
 /// arithmetic, `v_ref` crossed there in [`Vec3::cross`]'s order.
 fn running_frame<T: Real>(f: &Frame<T>) -> RunningFrame<T> {
     use geom_core::running::{cross, exact_vec};
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     let (n, u) = (exact_vec(f.axis()), exact_vec(f.u_ref()));
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     (exact_point(f.origin()), u, cross(n, u))
 }
 
 /// A point's coordinates entered exactly into running arithmetic.
 fn exact_point<T: Real>(p: Point3<T>) -> [Rounded<T>; 3] {
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     geom_core::running::exact_vec(Vec3::new(p.x, p.y, p.z))
 }
 
@@ -613,8 +616,10 @@ fn offsets<T: Real>(theta: T, (c0, s0): (T, T)) -> (T, T) {
 
 /// A sine or a cosine as computed, charged an ulp.
 fn transcendental<T: Real>(x: T) -> Rounded<T> {
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     Rounded {
         value: x,
+        // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
         error: T::from_f64(2.0 * geom_core::UNIT_ROUNDOFF) * x.abs(),
     }
 }
@@ -634,7 +639,9 @@ fn running_offsets<T: Real>(theta: T, (c0, s0): (T, T)) -> (Rounded<T>, Rounded<
     let doubled = transcendental(sh).square().doubled();
     // The stored phase enters exact; its two differences are charged
     // their rounding, which is none at the seam's own vertex.
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     let first = doubled - (Rounded::exact(T::one()) - Rounded::exact(c0));
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     (-first, transcendental(s) - Rounded::exact(s0))
 }
 
@@ -1027,6 +1034,7 @@ impl<T: Real> Conic<T> for Circle<T> {
 
     fn running_point(&self, theta: T) -> [Rounded<T>; 3] {
         let (c, u, v) = running_frame(&self.at);
+        // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
         let r = Rounded::exact(self.radius.get());
         let (sin, cos) = running_sin_cos(theta);
         core::array::from_fn(|i| c[i] + (u[i] * cos + v[i] * sin) * r)
@@ -1090,6 +1098,7 @@ impl<T: Real> Height<T> {
     /// and every product and sum its rounding.
     #[must_use]
     pub fn running_at(&self, theta: T) -> Rounded<T> {
+        // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
         let (at, p, q) = (
             Rounded::exact(self.at),
             Rounded::exact(self.p),
@@ -1828,6 +1837,7 @@ impl<T: Real> Conic<T> for Ellipse<T> {
 
     fn running_point(&self, theta: T) -> [Rounded<T>; 3] {
         let (at, u, v) = running_frame(&self.at);
+        // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
         let (a, b) = (
             Rounded::exact(self.semi_u.get()),
             Rounded::exact(self.semi_v.get()),

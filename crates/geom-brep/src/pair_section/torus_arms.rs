@@ -887,6 +887,7 @@ pub(super) fn square_pose<T: Decide>(
         e: w.dot(across),
         z0: w.dot(a.get()),
         slop: ((o - c).norm() + reach_along.abs() + w.norm())
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             * T::from_f64(SQUARE_TRACE_ULPS * f64::EPSILON),
     })
 }
@@ -1027,6 +1028,7 @@ fn square_folds<T: Decide>(
             continue;
         }
         let half = tubes.half_chord();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let drift = (slop + (e.abs() + big_r + rc) * T::from_f64(SQUARE_TRACE_ULPS * f64::EPSILON))
             * r
             * rc

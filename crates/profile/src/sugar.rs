@@ -1573,6 +1573,7 @@ impl<T: Real> ArcCarrier<T> {
         // (ci.yml's "interval-square powi(2) allowlist"). No sqrt — the
         // law is linear in 1/|ρ₂|, so scale² is wanted as it stands.
         let scale_squared = dist_squared + rho1.powi(2) + rho2.powi(2);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let least_lever = T::from_f64(LEVER_ULPS * f64::EPSILON) * other.radius * scale_squared
             / (dist * band.zero_width().at::<T>());
         // `other` is the OUTGOING leg at the one call site that reaches
