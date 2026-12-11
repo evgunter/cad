@@ -342,7 +342,11 @@ fn push_datums(
     datums: &[sketch::ShownDatum],
     view: Option<screen::View>,
 ) {
-    for polyline in datums.iter().filter_map(|datum| datum.sized(view)).flatten() {
+    for polyline in datums
+        .iter()
+        .filter_map(|datum| datum.sized(view))
+        .flatten()
+    {
         push_points(lane, &polyline);
     }
 }
@@ -3621,7 +3625,7 @@ mod tests {
                 scene: &[],
                 profiles: marks::LegLane::default(),
                 datums: &[],
-            datums: &[],
+                datums: &[],
                 previews: &previews,
                 constructions,
                 fit: false,
@@ -3673,7 +3677,7 @@ mod tests {
                 scene: &[],
                 profiles: marks::LegLane::default(),
                 datums: &[],
-            datums: &[],
+                datums: &[],
                 previews: &previews,
                 constructions,
                 fit: true,
