@@ -45,7 +45,7 @@ pub enum SaveAct {
 #[derive(Clone, Debug, PartialEq)]
 pub enum SessionOp {
     /// Move the selection: a pick in the viewport or a click on a
-    /// feature-tree row, which an open tool also takes as its pick
+    /// recipe graph box, which an open tool also takes as its pick
     /// (`tools::Tools::feed`).
     Select(Selection),
     /// **Move the selection to what a followed link names**: a mention
@@ -474,13 +474,27 @@ pub enum SessionOp {
     /// draws, on or off (G3): a DISPLAY operation over what the toggle
     /// reads now — off drops what draws it, on draws a body the picture
     /// leaves out; the
-    /// document and the feature tree keep it either way, and nothing is
+    /// document and the recipe graph keep it either way, and nothing is
     /// persisted ([`crate::display::DisplayState::set_body_on`]).
     SetBodyOn {
         /// The node building the body.
         node: RecipeNodeId,
         /// On, or off.
         on: bool,
+    },
+    /// **Stand the picture before `node`, or again at the document's
+    /// end** (`None`): a DISPLAY operation as [`SessionOp::SetBodyOn`]
+    /// is ([`crate::display::DisplayState::set_before`]). The picture
+    /// drawn and picked is then the one the document drew before
+    /// `node` ([`crate::world::Picture::before`]): what `node` and its
+    /// readers took over shown, their own drawings hidden. The re-pick
+    /// tool stands it so while it is open on one of `node`'s reads, so
+    /// a pick names what stands upstream of `node`
+    /// ([`crate::combine::RepickTool`]). Refused for a node the
+    /// document does not hold.
+    ShowBefore {
+        /// The node, or `None` for the document's end.
+        node: Option<RecipeNodeId>,
     },
     /// Hide or show a space, every body drawn in it: a DISPLAY operation
     /// as [`SessionOp::SetBodyOn`] is
@@ -936,6 +950,19 @@ pub enum SessionOp {
         /// The plane it is reflected across.
         plane: ToolPlane,
     },
+    /// **A creation once per member of a family** (D10 `[repetition]`):
+    /// the offer a seat for one body makes when it is handed a family
+    /// and refuses it by kind ([`Refusal::WrongNodeKind`]'s `each`). It
+    /// writes `{k in xs: op(xs[k])}`: the creation inside the binder the
+    /// family is yielded from, its seat reading the member at the
+    /// binder's own indices, and the binder yielding what it makes, so
+    /// each member has its own result. No new index is declared: the
+    /// binder ranges over the family's own keys. Nothing that reads the
+    /// family is taken over. The made node is the creation's.
+    ///
+    /// A seat that reads no family a binder yields refuses
+    /// [`Refusal::WrongNodeKind`], wanting a pattern.
+    EachMember(crate::session::author::EachMember),
     /// **Add an assertion** — the assertion tool's one committed action:
     /// a recorded claim between two seats, each a body, a face picked in
     /// the picture, or a read written as given.
@@ -974,6 +1001,21 @@ pub enum SessionOp {
     AssertQuieting {
         /// The assertion, as the finding carries it.
         quieting: pncad::document::Quieting,
+    },
+    /// **Assert how many solids a body is** — the assertion tool's
+    /// commit for its one-seat measure: `solids(of)`, the measure node
+    /// over the seat, and a `Node::Assertion` relating its count to the
+    /// bound, one action and one undo. `solids(of) ≥ 1` states that the
+    /// body exists, which is how a document says so: ∅, the body of no
+    /// solids, is read by every body seat by its algebra and refuses
+    /// nowhere (`docs/DESIGN.md` `[topology.conventions]`).
+    AssertSolids {
+        /// The body counted.
+        of: AssertedSeat,
+        /// How the count must relate to the bound.
+        relation: pncad::document::AssertionRelation,
+        /// The bound, a count.
+        bound: Formula,
     },
     /// Insert one pattern of an existing body — the pattern tool's one
     /// committed edit: an index `k = index(count)` and one placement of
@@ -1183,6 +1225,38 @@ pub enum SessionOp {
         /// Its new label, `None` to clear it.
         label: Option<Label>,
     },
+    /// **Write how an assertion bounds what it checks** — the
+    /// requirement's bound shape row, one `DocEdit::SetBoundShape`, one
+    /// undo. A clearance keeps the ends both shapes hold and gains one
+    /// at contact; choosing the shape the claim has is no action.
+    SetBoundShape {
+        /// The assertion.
+        node: RecipeNodeId,
+        /// The shape it is to have.
+        shape: pncad::document::BoundShape,
+    },
+    /// **Re-pick what a live node reads at one operand slot** — the
+    /// re-pick tool's one committed action (`crate::combine::RepickTool`):
+    /// one `DocEdit::SetParam` with a read, the slot door (DM6,
+    /// `crates/editor-core/REFERENCES.md`), so one undo step. The pick is
+    /// read as the tool inserting the node reads it ([`Repicked`]): a
+    /// split's plane as [`SessionOp::AddSplit`] reads its plane, a
+    /// fillet's edges as [`SessionOp::AddFillet`] reads its edges.
+    ///
+    /// A body seat of the wrong kind refuses [`Refusal::WrongNodeKind`],
+    /// as at the insert; the door refuses the rest in its own words: a
+    /// read of the wrong kind (`EditError::SlotVarKind`), in another
+    /// space (`EditError::SpaceMismatch`), or that would cycle
+    /// (`EditError::WouldCycle`). A plane read through a frame's role
+    /// is a frame where the slot door writes it, so it refuses by kind.
+    Repick {
+        /// The node whose read is re-picked.
+        node: RecipeNodeId,
+        /// The slot.
+        slot: pncad::document::OperandSlot,
+        /// What it reads from now on.
+        pick: Repicked,
+    },
     /// **Say what the document makes** (D10 `[operations]`): its
     /// product set to the one body of `bodies`, or to a `⊔` of them in
     /// the order given, inserted in the same action; to nothing where
@@ -1196,7 +1270,7 @@ pub enum SessionOp {
     },
     /// **Add to the product** (D10 `[operations]`): the one door a body
     /// reaches the product through, offered on the body under a viewport
-    /// pick, on a drawn body's tree row, and as the action of the
+    /// pick, on a selected body's Properties, and as the action of the
     /// product's recourses and the `unused` finding's. A copy in the
     /// world is added to the slot; a placement's copy nothing reads has
     /// its placement re-targeted into the world, a `new_space()` it
@@ -1206,13 +1280,14 @@ pub enum SessionOp {
     /// editor with the target set to the world; any other body is placed into
     /// the world by the identity bundle and that copy added. One action,
     /// one undo. A copy the product reads already is refused
-    /// ([`super::Refusal::InTheProduct`]).
+    /// ([`super::Refusal::InTheProduct`]), and so is a node the landed
+    /// run gave no value ([`super::Refusal::NoValue`]).
     AddToProduct {
         /// The node whose body is added: a pick's drawn node
-        /// ([`super::Selection::seat_node`]) or a tree row's.
+        /// ([`super::Selection::seat_node`]) or a graph box's.
         node: RecipeNodeId,
         /// The output body a viewport pick hit, for a node with several
-        /// outputs (a split's halves); `None` for a tree row.
+        /// outputs (a split's halves); `None` for a graph box.
         body: Option<u32>,
     },
     /// **Redefine the source `source` as a read of `onto`** (Ev, PR 6353
@@ -1484,8 +1559,10 @@ impl SessionOp {
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
+            | Self::EachMember(_)
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
+            | Self::AssertSolids { .. }
             | Self::Place { .. }
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
@@ -1534,6 +1611,7 @@ impl SessionOp {
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
+            | Self::ShowBefore { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginFreeMove { .. }
             | Self::PreviewFreeMove { .. }
@@ -1543,6 +1621,8 @@ impl SessionOp {
             | Self::EditProfile { .. }
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
+            | Self::SetBoundShape { .. }
+            | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
             | Self::RepointPlacements { .. }
@@ -1611,6 +1691,7 @@ impl SessionOp {
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
+            | Self::ShowBefore { .. }
             | Self::SetSpaceHidden { .. }
             | Self::AddMate { .. }
             | Self::SetBundle { .. }
@@ -1627,8 +1708,10 @@ impl SessionOp {
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
+            | Self::EachMember(_)
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
+            | Self::AssertSolids { .. }
             | Self::Place { .. }
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
@@ -1639,6 +1722,8 @@ impl SessionOp {
             | Self::AddInstance { .. }
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
+            | Self::SetBoundShape { .. }
+            | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
             | Self::RepointPlacements { .. }
@@ -1826,6 +1911,7 @@ impl SessionOp {
             | Self::Overwrite(_)
             | Self::SaveAnyway(SaveAct::Save | SaveAct::Overwrite, _)
             | Self::SetBodyOn { .. }
+            | Self::ShowBefore { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginGesture { .. }
             | Self::BeginVariableGesture { .. }
@@ -1868,8 +1954,10 @@ impl SessionOp {
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
+            | Self::EachMember(_)
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
+            | Self::AssertSolids { .. }
             | Self::Place { .. }
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
@@ -1880,6 +1968,8 @@ impl SessionOp {
             | Self::AddInstance { .. }
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
+            | Self::SetBoundShape { .. }
+            | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
             | Self::RepointPlacements { .. } => false,
@@ -1974,6 +2064,7 @@ impl SessionOp {
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
+            | Self::ShowBefore { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginFreeMove { .. }
             | Self::PreviewFreeMove { .. }
@@ -2012,8 +2103,10 @@ impl SessionOp {
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
+            | Self::EachMember(_)
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
+            | Self::AssertSolids { .. }
             | Self::Place { .. }
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
@@ -2024,6 +2117,8 @@ impl SessionOp {
             | Self::AddInstance { .. }
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
+            | Self::SetBoundShape { .. }
+            | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
             | Self::RepointPlacements { .. } => true,
@@ -2051,6 +2146,7 @@ impl SessionOp {
             | Self::AddLoft { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
+            | Self::EachMember(_)
             // The shell tool is under the create rule (no label field),
             // and its wall is edited on its slot row next.
             | Self::AddShell { .. } => true,
@@ -2059,6 +2155,7 @@ impl SessionOp {
             Self::AddBoolean { .. }
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
+            | Self::AssertSolids { .. }
             | Self::Place { .. }
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
@@ -2105,6 +2202,7 @@ impl SessionOp {
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
+            | Self::ShowBefore { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginFreeMove { .. }
             | Self::PreviewFreeMove { .. }
@@ -2114,6 +2212,8 @@ impl SessionOp {
             | Self::EditProfile { .. }
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
+            | Self::SetBoundShape { .. }
+            | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
             | Self::RepointPlacements { .. } => false,
@@ -2150,6 +2250,7 @@ impl SessionOp {
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
+            | Self::ShowBefore { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginFreeMove { .. }
             | Self::PreviewFreeMove { .. }
@@ -2188,8 +2289,10 @@ impl SessionOp {
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
+            | Self::EachMember(_)
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
+            | Self::AssertSolids { .. }
             | Self::Place { .. }
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
@@ -2200,6 +2303,8 @@ impl SessionOp {
             | Self::AddInstance { .. }
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
+            | Self::SetBoundShape { .. }
+            | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
             | Self::RepointPlacements { .. } => false,
@@ -2218,6 +2323,29 @@ pub enum ToolPlane {
     /// A plane read as written: a `Plane` variable, or a frame's
     /// coordinate plane read through its role.
     Read(pncad::document::pose::RoleRead<Operand>),
+}
+
+/// **What a re-pick writes into its slot** ([`SessionOp::Repick`]), as
+/// the tool that inserts the node holds it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Repicked {
+    /// A body or a profile, as a seat reads it: a family's member at
+    /// its indices (`xs[i]`), which the commit writes with the read.
+    Read(pncad::document::BodyRead<Formula>),
+    /// A plane, read as a split's or a mirror's is ([`ToolPlane`]).
+    Plane(ToolPlane),
+    /// A face, or a body read whole, read as an assertion's seat is
+    /// ([`AssertedSeat`]); the face a profile is drawn on is read as its
+    /// chart, a face it traces on the body it was picked on.
+    Seat(AssertedSeat),
+    /// Entities picked on one body, by name: a blend's edges, a shell's
+    /// open faces, read as their insert reads them.
+    Entities {
+        /// The node the entities were picked on.
+        target: RecipeNodeId,
+        /// The entities, by name.
+        names: Vec<StableName>,
+    },
 }
 
 /// **One seat of an assertion** ([`SessionOp::AddAssertion`]).
@@ -2245,30 +2373,16 @@ pub enum AssertedClaim {
     Clearance(pncad::document::ClearanceBounds<Formula>),
     /// The output of the measure `measure` names, over the two seats in
     /// order (a `Gap`'s outer then inner), related to the bound
-    /// (`pncad::document::Claim::Value`).
+    /// (`pncad::document::Claim::Value`). A count of solids reads one
+    /// seat and is [`SessionOp::AssertSolids`].
     Value {
-        /// The measure.
-        measure: pncad::document::MeasureVerb,
+        /// The measure between the two seats.
+        measure: pncad::document::PairMeasure,
         /// How the output must relate to the bound.
         relation: pncad::document::AssertionRelation,
         /// The bound, in the output's dimension.
         bound: Formula,
     },
-}
-
-/// **The primitive `verb` names over `a` and `b`**, in seat order.
-#[must_use]
-pub fn measured(
-    verb: pncad::document::MeasureVerb,
-    a: Operand,
-    b: Operand,
-) -> pncad::document::MeasurePrimitive<Operand> {
-    use pncad::document::{MeasurePrimitive as M, MeasureVerb as V};
-    match verb {
-        V::Gap => M::Gap { outer: a, inner: b },
-        V::Distance => M::Distance { a, b },
-        V::Angle => M::Angle { a, b },
-    }
 }
 
 /// **An operation that creates a node** — the only operation

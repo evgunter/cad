@@ -134,7 +134,10 @@ fn cube_at(doc: ProfileDoc, corner: V) -> (ProfileDoc, SitedRef, SitedRef) {
     );
     let (doc, pb) = in_world(doc, b, &Frame::translation(corner));
     let c0 = vpiece(&doc, b, 0, 0);
-    let edge = SitedRef::new(pb, crate::fixture::ename(b, RoleSeg::LateralEdge(c0)));
+    let edge = SitedRef::new(
+        pb,
+        crate::fixture::ename(b, RoleSeg::LateralEdge(c0.clone())),
+    );
     let foot = SitedRef::new(pb, vname(b, RoleSeg::CapVertex(CapEnd::Start, c0)));
     (doc, edge, foot)
 }

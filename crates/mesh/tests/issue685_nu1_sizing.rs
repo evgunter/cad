@@ -67,8 +67,8 @@ fn the_pi6_cone_wedge_is_pinned_at_the_measured_deltas() {
 fn an_apex_free_single_column_cone_patch_is_the_same_strip() {
     // Triangle revolved π/6: cone face from (2, 0)–(1, 1), apex off
     // the profile at (0, 2), ρ_max = 2, α = π/4, vspan = √2. At
-    // δ = 0.25, hu = 2·acos(1 − 0.25/√2) is the π/4 cap ≥ π/6: one
-    // column. At δ = 0.04, hu ≈ 0.477 < π/6: two columns, both rims two
+    // δ = 0.25, hu = 2·acos(1 − 0.25/√2) is past the angular cap, and
+    // the cap is past π/6: one column. At δ = 0.04, hu ≈ 0.477 < π/6: two columns, both rims two
     // chords, and no row: the two rims zip into four triangles.
     let lp = profile::ProfileLoop::polygon([
         Point2::new(1.0, 0.0),

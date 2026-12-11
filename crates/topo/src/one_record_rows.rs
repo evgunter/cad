@@ -1,0 +1,841 @@
+//! **A token retires each record onto its kept record.**
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom_core::Tol;
+
+use crate::body::Body;
+use crate::entity::FaceKey;
+use crate::test_support_fixtures::prism_z;
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+fn band() -> geom_core::Band {
+    geom_core::Band::linear(tol()).unwrap()
+}
+
+/// **A run's token retires each other record onto the kept one.** A
+/// prism's front wall is three coplanar faces,
+/// each on its own plane record; the run of the three keeps the first's
+/// record (none is worn outside the run) and retires the other two, each
+/// with the face it moves. Acted on, the three wear one record. Red
+/// where the token retires only one of the other records.
+#[test]
+fn a_run_retires_each_record_onto_the_kept_one() {
+    let mut prism = prism_z::<f64>(
+        &[
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (2.0, 0.0),
+            (3.0, 0.0),
+            (3.0, 1.0),
+            (0.0, 1.0),
+        ],
+        0.0,
+        1.0,
+        tol(),
+    );
+    let wall = [
+        prism.side_faces[0],
+        prism.side_faces[1],
+        prism.side_faces[2],
+    ];
+    let body = &mut prism.body;
+    let record = |body: &Body<f64>, f: FaceKey| body.get_face(f).unwrap().surface;
+    let records = wall.map(|f| record(body, f));
+    assert!(
+        records[0] != records[1] && records[1] != records[2] && records[0] != records[2],
+        "the fixture's wall is three records: {records:?}"
+    );
+    let token = body
+        .run_token(&wall, band())
+        .expect("every face of the wall lies on every record")
+        .expect("the run wears three records");
+    assert_eq!(token.kept(), records[0], "the first face's record is kept");
+    let retired: Vec<_> = token
+        .retired()
+        .map(|(record, moved)| (record, moved.iter().copied().collect::<Vec<_>>()))
+        .collect();
+    assert_eq!(
+        retired,
+        vec![(records[1], vec![wall[1]]), (records[2], vec![wall[2]])],
+        "each other record retires with its own face"
+    );
+    body.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol())
+        .unwrap();
+    assert_eq!(
+        wall.map(|f| record(body, f)),
+        [records[0]; 3],
+        "the act leaves the three on the kept record"
+    );
+}
+
+/// **A glue's class and the merge's run after it are read as one
+/// class.** A prism's front wall of three strips whose offset climbs
+/// 0.5ε over the first, stays level over the second and falls 0.5ε over
+/// the third, each strip on its own record. A glue (the merge rows'
+/// stand-in for a Boolean's) proposes the first two as one; the merge's
+/// run is all three. Read whole, the level strip's record holds every
+/// cell within 0.5ε and the wall becomes one face on it. Read in two
+/// acts, the glue keeps the first strip's record, the first that holds
+/// its two faces, and the merge then finds no record holding the wall
+/// as the glue left it: the first's misses the third's far end by 1.5ε,
+/// the third's misses the first's near end by 1.5ε. Red where the glue
+/// acts before the merge reads.
+#[test]
+fn a_glue_and_the_merge_after_it_read_one_class() {
+    let eps = tol().eps();
+    let prism = prism_z::<f64>(
+        &[
+            (0.0, 0.0),
+            (1.0, 0.5 * eps),
+            (2.0, 0.5 * eps),
+            (3.0, 0.0),
+            (3.0, 1.0),
+            (0.0, 1.0),
+        ],
+        0.0,
+        1.0,
+        tol(),
+    );
+    let mut body = prism.body;
+    let wall = &prism.side_faces[..3];
+    let level = body.get_face(wall[1]).unwrap().surface;
+    let out = body
+        .merge_coplanar_faces_glued(&[(wall[0], wall[1])], tol())
+        .expect("the level strip's record holds the wall");
+    let group = out
+        .groups
+        .iter()
+        .find(|g| g.kept == wall[0] || g.absorbed.contains(&wall[0]))
+        .expect("the wall is a group");
+    assert_eq!(1 + group.absorbed.len(), 3, "the wall is one face");
+    assert_eq!(
+        body.get_face(group.kept).unwrap().surface,
+        level,
+        "the merged wall wears the level strip's record"
+    );
+}
+
+// ---------------------------------------------------------------------
+// The refusal side: each reading and each rule of the mint, pinned by a
+// row that goes red where it is removed (the PR names the mutant each
+// row kills).
+// ---------------------------------------------------------------------
+
+mod refusal_side {
+    use super::*;
+    use crate::one_record::{
+        ClassReading, ClassUnheld, ClassUnread, OneRecord, Wearer, mint, read_as_kept,
+    };
+    use geom::Surface;
+    use geom_core::{Point3, Vec3};
+    use std::collections::BTreeSet;
+
+    fn eps() -> f64 {
+        tol().eps()
+    }
+
+    fn key(body: &Body<f64>, f: FaceKey) -> crate::SurfaceKey {
+        body.get_face(f).unwrap().surface
+    }
+
+    /// How far off the worst cell read, in ε.
+    fn off(refusal: &ClassUnheld) -> f64 {
+        let margin = match refusal.reading {
+            ClassReading::InBand(diag) => diag.margin,
+            ClassReading::Definite(margin) => margin,
+            ClassReading::Unread(why) => panic!("unread {why:?}"),
+        };
+        margin
+            .diagnostic_f64_for_error_text()
+            .value()
+            .unwrap()
+            .abs()
+            / eps()
+    }
+
+    /// One face `face` read against `kept` through the mint: the class
+    /// of `kept`, listed first and moving nothing, and `face`'s own
+    /// record, moving `face`. Where `kept` holds the face, the mint keeps
+    /// it (the first listed that holds); where it does not, the mint
+    /// keeps the face's own record, which nothing else is read against,
+    /// and the refusal is `kept`'s reading ([`read_as_kept`], the mint's
+    /// own reading of its first candidate).
+    fn offered(
+        body: &Body<f64>,
+        face: FaceKey,
+        kept: crate::SurfaceKey,
+    ) -> Result<Option<OneRecord>, ClassUnheld> {
+        let f = body.get_face(face).unwrap();
+        let class = [
+            Wearer {
+                record: kept,
+                face,
+                facing: f.sense,
+                moves: BTreeSet::new(),
+            },
+            Wearer {
+                record: f.surface,
+                face,
+                facing: f.sense,
+                moves: [face].into(),
+            },
+        ];
+        match mint(body, &class, band())? {
+            Some(token) if token.kept() == kept => Ok(Some(token)),
+            None => Ok(None),
+            Some(_) => Err(read_as_kept(body, &class, 0, band())
+                .expect("the mint passed over the first listed, which did not hold")),
+        }
+    }
+
+    fn plane_y(y: f64, up: f64) -> Surface<f64> {
+        Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(0.0, y, 0.0),
+                Vec3::new(0.0, up, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+        }
+    }
+
+    fn up(body: &Body<f64>, f: FaceKey) -> f64 {
+        match *body.get_surface(key(body, f)).unwrap() {
+            Surface::Plane { frame, .. } => frame.axis().y.signum(),
+            _ => unreachable!("a prism's side wall is a plane"),
+        }
+    }
+
+    /// A prism whose front wall is `n` strips at `y = 0`, each on its
+    /// own record.
+    fn flat_wall(n: usize) -> (Body<f64>, Vec<FaceKey>) {
+        let mut profile: Vec<(f64, f64)> = (0..=n).map(|i| (i as f64, 0.0)).collect();
+        profile.push((n as f64, 1.0));
+        profile.push((0.0, 1.0));
+        let prism = prism_z::<f64>(&profile, 0.0, 1.0, tol());
+        (prism.body, prism.side_faces[..n].to_vec())
+    }
+
+    /// A prism whose front wall rises `rise` over its one unit of
+    /// width: its vertices at `x = 1` stand `rise` off `y = 0`. Returns
+    /// the body, the wall, and a second record of the wall's own plane.
+    fn risen_wall(rise: f64) -> (Body<f64>, FaceKey, crate::SurfaceKey) {
+        let prism = prism_z::<f64>(
+            &[(0.0, 0.0), (1.0, rise), (1.0, 1.0), (0.0, 1.0)],
+            0.0,
+            1.0,
+            tol(),
+        );
+        let mut body = prism.body;
+        let wall = prism.side_faces[0];
+        let copy = body.get_surface(key(&body, wall)).unwrap().clone();
+        let risen = body.add_surface(copy);
+        (body, wall, risen)
+    }
+
+    /// **The cell reading, alone.** A wall whose vertices at `x = 1`
+    /// stand 1.5ε off `y = 0`, its own record restated as `y = 0` and
+    /// offered a second `y = 0` record. The two descriptions are one
+    /// plane, so the description reading is Zero everywhere; the far
+    /// vertices stand 1.5ε off the kept record, so the cell reading
+    /// refuses, in band, naming a vertex. Red where the plane arm's cell
+    /// reading is dropped.
+    #[test]
+    fn only_the_cell_reading_off_refuses_naming_a_vertex() {
+        let (mut body, wall, _) = risen_wall(1.5 * eps());
+        let up = up(&body, wall);
+        *body.surface_mut(key(&body, wall)).unwrap() = plane_y(0.0, up);
+        let kept = body.add_surface(plane_y(0.0, up));
+        let refusal =
+            offered(&body, wall, kept).expect_err("a vertex 1.5ε off the one plane both describe");
+        println!("cell alone: {refusal}");
+        assert!(
+            matches!(refusal.reading, ClassReading::InBand(_)),
+            "{refusal}"
+        );
+        assert!(
+            matches!(
+                refusal.cell,
+                crate::EntityId::Vertex(_) | crate::EntityId::Edge(_)
+            ),
+            "{refusal}"
+        );
+        assert!((off(&refusal) - 1.5).abs() < 1e-6, "{refusal}");
+    }
+
+    /// **A cell at the band's edge is read as the write gate reads it.**
+    /// A wall of strips standing 0, 0, −0.1, −0.3, −0.6, −1.0 and
+    /// −(0.5 + d) ε off `y = 0`: the second strip's record holds the last
+    /// strip's outer end at `d` ε. Over 9 values of `d` across
+    /// [0.98, 1.02], the last strip offered that record alone either holds
+    /// and the act certifies, or refuses in band, naming an edge only
+    /// where the certificate's reader reads it in its gap. Both endings
+    /// occur at every ε, since the scan straddles 1.0ε by far more than
+    /// any rounding. Red where the class reads an edge by its point
+    /// margins alone: the act then refuses with the kernel-defect wording.
+    #[test]
+    fn a_cell_at_the_band_edge_is_read_with_the_gates_instrument() {
+        let (mut held, mut refused) = (0, 0);
+        for k in 0..=8 {
+            let d = 0.98 + 0.005 * f64::from(k);
+            let mut profile: Vec<(f64, f64)> = [0.0, 0.0, -0.1, -0.3, -0.6, -1.0, -0.5 - d]
+                .iter()
+                .enumerate()
+                .map(|(i, &y)| (i as f64, y * eps()))
+                .collect();
+            profile.extend([(6.0, 1.0), (0.0, 1.0)]);
+            let prism = prism_z::<f64>(&profile, 0.0, 1.0, tol());
+            let (mut body, strips) = (prism.body, prism.side_faces);
+            let kept = key(&body, strips[1]);
+            match offered(&body, strips[5], kept) {
+                Err(refusal) => {
+                    refused += 1;
+                    assert!(
+                        matches!(refusal.reading, ClassReading::InBand(_)),
+                        "d {d}: {refusal}"
+                    );
+                    // A vertex's point margin can read just past ε itself;
+                    // an edge named is one the certificate's reader reads
+                    // in its gap.
+                    if let crate::EntityId::Edge(edge) = refusal.cell {
+                        let curve = body.proven_edge(edge).certified().unwrap();
+                        let read = geom_brep::edge_operand(
+                            curve.carrier(),
+                            curve.params(),
+                            body.get_surface(kept).unwrap(),
+                            band(),
+                        );
+                        assert!(
+                            matches!(read, Err(geom_brep::BandRefusal::Gap(_))),
+                            "d {d}: the edge named is one the certificate reads in its gap: \
+                             {read:?}"
+                        );
+                    }
+                }
+                Ok(token) => {
+                    held += 1;
+                    let token = token.expect("two records");
+                    body.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol())
+                        .unwrap_or_else(|e| {
+                            panic!("d {d}: a class the reading holds certifies: {e}")
+                        });
+                }
+            }
+        }
+        assert!(held > 0 && refused > 0, "held {held}, refused {refused}");
+    }
+
+    /// **The description reading, alone.** The same risen wall, its own
+    /// record restated as `y = 0` and offered the risen plane its
+    /// vertices lie on: every cell is on the kept record, so the cell
+    /// reading is Zero everywhere, and the own description stands 1.5ε
+    /// off it at `x = 1`, opposite to the tilt, so the description
+    /// reading refuses in band. Red where the plane arm's description
+    /// reading is dropped.
+    #[test]
+    fn only_the_description_reading_off_refuses() {
+        let (mut body, wall, risen) = risen_wall(1.5 * eps());
+        let up = up(&body, wall);
+        *body.surface_mut(key(&body, wall)).unwrap() = plane_y(0.0, up);
+        let refusal = offered(&body, wall, risen)
+            .expect_err("the own plane stands 1.5ε off the record its cells lie on");
+        println!("description alone: {refusal}");
+        assert!(
+            matches!(refusal.reading, ClassReading::InBand(_)),
+            "{refusal}"
+        );
+        assert!((off(&refusal) - 1.5).abs() < 1e-6, "{refusal}");
+        // Its own plane left as it was, the wall holds the risen record:
+        // the refusal is the restated description's, not the fixture's.
+        let (body, wall, risen) = risen_wall(1.5 * eps());
+        assert_eq!(offered(&body, wall, risen).map(|t| t.is_some()), Ok(true));
+    }
+
+    /// **Planes: the description reading against two records.** Both
+    /// strips' cells stand at `y = 0`; the first record is restated at
+    /// `y = −0.8ε` and the second at `y = +0.8ε`. Every cell is within
+    /// 0.8ε of either record, so the cell reading holds both ways; the
+    /// two descriptions stand 1.6ε apart, so the description reading
+    /// refuses, in band. Red where it is dropped.
+    #[test]
+    fn planes_whose_cells_hold_but_whose_descriptions_stand_apart_refuse() {
+        let (mut body, wall) = flat_wall(2);
+        let up = up(&body, wall[0]);
+        *body.surface_mut(key(&body, wall[0])).unwrap() = plane_y(-0.8 * eps(), up);
+        *body.surface_mut(key(&body, wall[1])).unwrap() = plane_y(0.8 * eps(), up);
+        let refusal = body
+            .run_token(&wall, band())
+            .expect_err("two descriptions 1.6ε apart are no one record");
+        println!("planes apart: {refusal}");
+        assert!(matches!(refusal.reading, ClassReading::InBand(_)));
+        assert!((off(&refusal) - 1.6).abs() < 1e-6, "{refusal}");
+    }
+
+    /// **Planes facing apart read the turned chart.** As above, with
+    /// the second record's chart turned (its normal reversed and its
+    /// face's sense with it). The description reading turns the own
+    /// chart, so it reads the same 1.6ε. Red where the reading ignores
+    /// the facing: `o − k` then reads zero at every cell.
+    #[test]
+    fn planes_facing_apart_read_the_turned_chart() {
+        let (mut body, wall) = flat_wall(2);
+        let up = up(&body, wall[0]);
+        *body.surface_mut(key(&body, wall[0])).unwrap() = plane_y(-0.8 * eps(), up);
+        *body.surface_mut(key(&body, wall[1])).unwrap() = plane_y(0.8 * eps(), -up);
+        let f = body.get_face_mut(wall[1]).unwrap();
+        f.sense = !f.sense;
+        let refusal = body
+            .run_token(&wall, band())
+            .expect_err("two descriptions 1.6ε apart are no one record");
+        println!("planes facing apart: {refusal}");
+        assert!(matches!(refusal.reading, ClassReading::InBand(_)));
+        assert!((off(&refusal) - 1.6).abs() < 1e-6, "{refusal}");
+    }
+
+    /// **The first listed record that holds is kept** (DESIGN
+    /// `[operations.operators]`). A wall of three strips on three
+    /// records, every cell on every one: listed in wall order the first
+    /// strip's record is kept, listed in reverse the third's. Red where
+    /// the mint keeps any but the first listed that holds.
+    #[test]
+    fn the_first_listed_record_that_holds_is_kept() {
+        let (body, wall) = flat_wall(3);
+        let wearer = |f: FaceKey| {
+            let record = body.get_face(f).unwrap();
+            Wearer {
+                record: record.surface,
+                face: f,
+                facing: record.sense,
+                moves: [f].into(),
+            }
+        };
+        for listed in [[0, 1, 2], [2, 1, 0], [1, 2, 0]] {
+            let class: Vec<Wearer> = listed.iter().map(|&i| wearer(wall[i])).collect();
+            let token = mint(&body, &class, band())
+                .expect("every record holds")
+                .expect("three records");
+            assert_eq!(
+                token.kept(),
+                key(&body, wall[listed[0]]),
+                "listed {listed:?}: the first listed"
+            );
+        }
+    }
+
+    /// **A record that does not hold is passed over.** A half-dome wall:
+    /// the first strip's record misses the far end by 1.2ε and the
+    /// second's holds every cell, so the second is kept. Red where the
+    /// mint keeps the first listed whether or not it holds.
+    #[test]
+    fn a_record_that_does_not_hold_is_passed_over() {
+        use crate::one_record::moved_closure;
+        let y = [0.0, 0.0, -0.12, -0.36, -0.72, -1.2];
+        let mut profile: Vec<(f64, f64)> = y
+            .iter()
+            .enumerate()
+            .map(|(i, &y)| (i as f64, y * eps()))
+            .collect();
+        profile.push((5.0, 1.0));
+        profile.push((0.0, 1.0));
+        let prism = prism_z::<f64>(&profile, 0.0, 1.0, tol());
+        let body = &prism.body;
+        let wearer = |f: FaceKey| {
+            let record = body.get_face(f).unwrap();
+            Wearer {
+                record: record.surface,
+                face: f,
+                facing: record.sense,
+                moves: moved_closure(body, &[f]),
+            }
+        };
+        let class: Vec<Wearer> = prism.side_faces[..5].iter().map(|&f| wearer(f)).collect();
+        let token = mint(body, &class, band())
+            .expect("the second record holds")
+            .expect("five records");
+        assert_eq!(
+            token.kept(),
+            key(body, prism.side_faces[1]),
+            "the first record that holds"
+        );
+    }
+
+    /// **A disc's rim is read on its whole circle.** A disc of radius 1
+    /// planted in a brick's top, its circle closed at the one vertex at
+    /// angle 0, read against a record tilted by `rise` at the rim about
+    /// an in-plane axis at angle `alpha` from the vertex. The rim's true
+    /// rise off the record is `rise` at every `alpha`, so 1.05ε refuses
+    /// in band at every `alpha`, between the circle's certification
+    /// samples too; 0.9ε holds. Red where a planar face's curved edge is
+    /// read at its samples (at `alpha = 22.5°` they see 0.970ε).
+    #[test]
+    fn a_disc_tilted_between_its_circles_samples_refuses() {
+        use crate::test_support_fixtures::{plane, plant_disc_face};
+        let read = |alpha: f64, rise: f64| {
+            let p = prism_z::<f64>(
+                &[(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)],
+                0.0,
+                1.0,
+                tol(),
+            );
+            let mut body = p.body;
+            let outer = body.get_face(p.top_face).unwrap().outer;
+            let crate::LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary
+            else {
+                panic!("the top's outer loop is a cycle");
+            };
+            let disc =
+                plant_disc_face(&mut body, first, Point3::new(2.0, 2.0, 1.0), 1.0, tol()).face;
+            // The record's normal ∝ z + θ·(a × z), a = (cos α, sin α, 0):
+            // a point of the rim at angle φ stands −θ·sin(φ − α) off it.
+            let (nx, ny) = (rise * alpha.sin(), -rise * alpha.cos());
+            let at = |x: f64, y: f64| Point3::new(2.0 + x, 2.0 + y, 1.0 - (nx * x + ny * y));
+            let kept = body.add_surface(plane(
+                &[at(-1.0, -1.0), at(1.0, -1.0), at(1.0, 1.0), at(-1.0, 1.0)],
+                tol(),
+            ));
+            offered(&body, disc, kept).map(|t| t.is_some())
+        };
+        for k in 0..16 {
+            let alpha = core::f64::consts::PI * f64::from(k) / 16.0;
+            let refusal = read(alpha, 1.05 * eps()).expect_err("the rim stands 1.05ε off");
+            assert!(
+                matches!(refusal.reading, ClassReading::InBand(_))
+                    && matches!(
+                        refusal.cell,
+                        crate::EntityId::Edge(_) | crate::EntityId::Vertex(_)
+                    ),
+                "alpha {alpha}: {refusal}"
+            );
+            assert_eq!(
+                read(alpha, 0.9 * eps()),
+                Ok(true),
+                "alpha {alpha}: 0.9ε holds"
+            );
+        }
+    }
+
+    /// The half disc's kept plane: through its centre, tilted by `t`
+    /// toward the rim direction `th`.
+    fn tilted(t: f64, th: f64) -> Surface<f64> {
+        let n = Vec3::new(-t * th.cos(), -t * th.sin(), 1.0);
+        let n = n * (1.0 / n.norm());
+        let x = Vec3::new(1.0, 0.0, -n.x / n.z);
+        let x = x * (1.0 / x.norm());
+        Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), n, x),
+        }
+    }
+
+    /// The largest tilt toward `th`, of `[0.9ε, 1.3ε]`, at which the half
+    /// disc `cap` offered [`tilted`] holds, bisected `steps` times, and
+    /// the least that does not.
+    fn largest_holding_tilt(body: &mut Body<f64>, cap: FaceKey, th: f64, steps: u32) -> (f64, f64) {
+        let (mut lo, mut hi) = (0.9 * eps(), 1.3 * eps());
+        let mut holds_at = |t: f64| {
+            let kept = body.add_surface(tilted(t, th));
+            offered(body, cap, kept).is_ok()
+        };
+        assert!(holds_at(lo), "rim direction {th}: a tilt of 0.9ε holds");
+        for _ in 0..steps {
+            let mid = 0.5 * (lo + hi);
+            if holds_at(mid) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        (lo, hi)
+    }
+
+    /// **A planar face bounded by an arc is read on its whole arc.** A
+    /// unit half disc in `z = 0`; the kept plane passes through its
+    /// centre, tilted by `t` toward the rim direction `th`. The face's
+    /// farthest point from the kept plane is the rim point at `th`, `t`
+    /// off. Over 96 rim directions, the largest tilt that holds, bisected,
+    /// never puts a rim point more than ε off, and at every eighth
+    /// direction the class held there certifies at the act's gate. Red where the arc is read at its
+    /// samples (it then holds one 1.015ε off), or where the class holds a
+    /// tilt the gate refuses.
+    #[test]
+    fn a_planar_face_with_an_arc_edge_is_read_on_its_whole_arc() {
+        let (mut body, cap, _) = crate::test_support_fixtures::half_disc_cap(0.0, tol());
+        let mut worst = (0.0_f64, 0.0_f64);
+        for j in 0..96 {
+            let th = core::f64::consts::PI * (f64::from(j) + 0.5) / 96.0;
+            let (lo, _) = largest_holding_tilt(&mut body, cap, th, 8);
+            let holds = lo / eps();
+            if holds > worst.0 {
+                worst = (holds, th);
+            }
+            // The act at every eighth direction: each certifies the arc
+            // anew.
+            if j % 8 != 0 {
+                continue;
+            }
+            let (mut acted, cap, _) = crate::test_support_fixtures::half_disc_cap(0.0, tol());
+            let kept = acted.add_surface(tilted(lo, th));
+            let token = offered(&acted, cap, kept)
+                .expect("the bisection's holding tilt")
+                .expect("two records");
+            acted
+                .one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol())
+                .unwrap_or_else(|e| {
+                    panic!("rim direction {th}: a held tilt {holds}ε certifies: {e}")
+                });
+        }
+        println!(
+            "half disc: the class holds a rim point up to {:.3}ε off the kept plane \
+             (rim direction {:.4} rad)",
+            worst.0, worst.1
+        );
+        assert!(worst.0 <= 1.0 + 1e-9, "a rim point {}ε off holds", worst.0);
+        assert!(
+            worst.0 >= 0.95,
+            "the class holds a rim point near ε: {}",
+            worst.0
+        );
+    }
+
+    /// **An edge the certificate's reader cannot decide is not read.** The
+    /// half disc, its kept plane tilted toward the rim direction π/8 just
+    /// past the largest tilt that holds: the rim stands ε off to within
+    /// rounding, where the within-band reader's enclosure reaches no
+    /// verdict on the arc. The class refuses typed, a limit naming the
+    /// arc (`ClassUnread::EdgeUnread`), as the reader refuses at that
+    /// record. Red where the class takes the reader's limit as a hold
+    /// (the gate then refuses the act with the kernel-defect wording) or
+    /// as a reading in band.
+    #[test]
+    fn an_edge_the_certificates_reader_cannot_decide_refuses_as_a_limit() {
+        let (mut body, cap, _) = crate::test_support_fixtures::half_disc_cap(0.0, tol());
+        let th = core::f64::consts::PI / 8.0;
+        let (_, hi) = largest_holding_tilt(&mut body, cap, th, 60);
+        let kept = body.add_surface(tilted(hi, th));
+        let refusal = offered(&body, cap, kept).expect_err("the least tilt that does not hold");
+        assert!(
+            matches!(
+                refusal.reading,
+                ClassReading::Unread(ClassUnread::EdgeUnread)
+            ),
+            "{refusal}"
+        );
+        assert_eq!(
+            refusal.refusal(),
+            geom_core::ladder::Refusal::Limit,
+            "{refusal}"
+        );
+        let crate::EntityId::Edge(arc) = refusal.cell else {
+            panic!("an edge is named: {refusal}");
+        };
+        let curve = body.proven_edge(arc).certified().unwrap();
+        let read = geom_brep::edge_operand(
+            curve.carrier(),
+            curve.params(),
+            body.get_surface(kept).unwrap(),
+            band(),
+        );
+        assert!(
+            matches!(read, Err(geom_brep::BandRefusal::Limit(_))),
+            "the certificate's reader reaches no verdict on the arc: {read:?}"
+        );
+    }
+
+    /// A prism whose front wall is two narrow strips with every vertex
+    /// on the unit cylinder about `z`, the chords' sagitta `sagitta`.
+    fn arc_wall(sagitta: f64) -> (Body<f64>, [FaceKey; 2]) {
+        let step = (8.0 * sagitta).sqrt();
+        let at = |i: f64| ((i * step).sin(), -(i * step).cos());
+        let (a, b, c) = (at(-1.0), at(0.0), at(1.0));
+        let prism = prism_z::<f64>(&[a, b, c, (c.0, 0.0), (a.0, 0.0)], 0.0, 1.0, tol());
+        (prism.body, [prism.side_faces[0], prism.side_faces[1]])
+    }
+
+    fn cylinder(centre: Point3<f64>, axis: Vec3<f64>, radius: f64) -> Surface<f64> {
+        Surface::Cylinder {
+            frame: geom::Frame::new(centre, axis, Vec3::new(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(radius, tol()),
+        }
+    }
+
+    /// The arc wall at `sagitta`, the first strip on the unit cylinder
+    /// and the second on `second`, read as a merge's run.
+    fn curved_at(
+        sagitta: f64,
+        second: Surface<f64>,
+    ) -> Result<Option<crate::SurfaceKey>, ClassUnheld> {
+        let (mut body, wall) = arc_wall(sagitta);
+        let z = Vec3::new(0.0, 0.0, 1.0);
+        *body.surface_mut(key(&body, wall[0])).unwrap() = cylinder(Point3::origin(), z, 1.0);
+        *body.surface_mut(key(&body, wall[1])).unwrap() = second;
+        let first = key(&body, wall[0]);
+        body.run_token(&wall, band()).map(|t| {
+            t.map(|t| {
+                assert_eq!(t.kept(), first);
+                t.kept()
+            })
+        })
+    }
+
+    fn curved(second: Surface<f64>) -> Result<Option<crate::SurfaceKey>, ClassUnheld> {
+        curved_at(0.01 * eps(), second)
+    }
+
+    /// **The curved arm refuses on the region reading alone.** Two
+    /// strips whose cells all lie on the unit cylinder. The second record
+    /// restated as that cylinder holds; with its radius 1.6ε larger,
+    /// every cell still reads Zero against the first record and only the
+    /// region reading refuses, in band, naming the face; 20ε larger,
+    /// definite; a plane reads nothing, saying the two are two kinds and
+    /// offering no tolerance. Red where the region reading is dropped,
+    /// reads zero, or where an unread class acts.
+    #[test]
+    fn the_curved_arm_refuses_on_the_region_reading_alone() {
+        let z = Vec3::new(0.0, 0.0, 1.0);
+        let o = Point3::origin();
+        assert!(
+            curved(cylinder(o, z, 1.0)).unwrap().is_some(),
+            "one cylinder holds"
+        );
+        assert!(
+            curved(cylinder(o, z, 1.0 + 0.5 * eps())).unwrap().is_some(),
+            "0.5ε holds"
+        );
+        let in_band = curved(cylinder(o, z, 1.0 + 1.6 * eps())).unwrap_err();
+        println!("curved in band: {in_band}");
+        assert!(
+            matches!(in_band.reading, ClassReading::InBand(_)),
+            "{in_band}"
+        );
+        assert!(
+            matches!(in_band.cell, crate::EntityId::Face(_)),
+            "{in_band}"
+        );
+        let definite = curved(cylinder(o, z, 1.0 + 20.0 * eps())).unwrap_err();
+        println!("curved definite: {definite}");
+        assert!(
+            matches!(definite.reading, ClassReading::Definite(_)),
+            "{definite}"
+        );
+        let unread = curved(plane_y(-1.0, -1.0)).unwrap_err();
+        println!("two kinds: {unread}");
+        assert!(
+            matches!(
+                unread.reading,
+                ClassReading::Unread(ClassUnread::TwoKinds { .. })
+            ),
+            "{unread}"
+        );
+        let said = unread.to_string();
+        assert!(
+            !said.contains("tighten ε") && !said.contains("has no bound"),
+            "an unread class offers no tolerance: {said}"
+        );
+        let text = said + &in_band.to_string() + &definite.to_string();
+        assert!(
+            !text.contains("kernel defect")
+                && !text.contains(geom_core::KERNEL_DEFECT_ENDING)
+                && !text.contains("no valid body"),
+            "{text}"
+        );
+    }
+
+    /// **The curved arm reads its cells.** The arc wall with chords of
+    /// sagitta 2ε, both strips on the one unit cylinder (two records):
+    /// the region reading is Zero, and the second strip's chord stands
+    /// 2ε inside the kept cylinder at its middle sample, so the cell
+    /// reading refuses in band, naming an edge. Red where the curved
+    /// arm's cell reading is dropped.
+    #[test]
+    fn the_curved_arm_reads_its_cells_where_the_descriptions_agree() {
+        let z = Vec3::new(0.0, 0.0, 1.0);
+        let refusal = curved_at(2.0 * eps(), cylinder(Point3::origin(), z, 1.0))
+            .expect_err("a chord 2ε inside the cylinder");
+        println!("curved cells: {refusal}");
+        assert!(
+            matches!(refusal.reading, ClassReading::InBand(_)),
+            "{refusal}"
+        );
+        assert!(
+            matches!(refusal.cell, crate::EntityId::Edge(_)),
+            "{refusal}"
+        );
+    }
+
+    /// **A tilted axis is levered at the face's reach.** The second
+    /// record is the unit cylinder tilted by `t` about the x-axis
+    /// through the wall's mid height. The strips reach 0.5 either side
+    /// of the pivot, so the true displacement over the face is about
+    /// `0.5·t`; the reading turns no later than `t = 2.1ε`. Red where
+    /// the cylinder bound drops its tilt term.
+    #[test]
+    fn a_tilted_axis_reads_at_the_faces_reach() {
+        let mut turned = None;
+        for k in 1..60 {
+            let t = 0.1 * f64::from(k) * eps();
+            let axis = Vec3::new(0.0, t.sin(), t.cos());
+            let centre = Point3::new(0.0, -0.5 * t.sin(), 0.5 - 0.5 * t.cos());
+            let got = curved(cylinder(centre, axis, 1.0));
+            if let Err(refusal) = got {
+                turned = Some((t / eps(), refusal.to_string()));
+                break;
+            }
+        }
+        let (t, text) = turned.expect("a tilt of 6ε refuses");
+        println!(
+            "tilt first refuses at {t}ε (true displacement over the face ≈ {}ε): {text}",
+            0.5 * t
+        );
+        assert!(
+            t <= 2.1,
+            "the tilt reads no later than the face's own reach: {t}"
+        );
+    }
+
+    /// **A cylinder sheet is read over its region against a shifted
+    /// record.** A cylinder wall sheet about azimuth π/2 is offered a
+    /// second cylinder record, the same cylinder shifted `d` along +x.
+    /// The sheet's cells stand `d·cos u ≤ 0.17·d` off it, so at
+    /// `d = 3ε` every cell reads Zero and only the description's bound
+    /// over the region (`d`) does not: the class refuses in band, naming
+    /// the face. At `d = 0.5ε` it holds; at `d = 30ε` it refuses
+    /// definite. Red where the curved arm's bound reads zero or nothing.
+    #[test]
+    fn a_cylinder_sheet_is_read_over_its_region_against_a_shifted_record() {
+        use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
+        let read = |d: f64| {
+            let mut body = Body::<f64>::new();
+            let face = cyl_wall_sheet(
+                &mut body,
+                CylFrame::canonical(1.0),
+                (1.4, 1.7),
+                (0.0, 1.0),
+                tol(),
+            );
+            let shifted = CylFrame {
+                origin: Point3::new(d, 0.0, 0.0),
+                ..CylFrame::canonical(1.0)
+            };
+            let kept = body.add_surface(shifted.surface(tol()));
+            (offered(&body, face, kept).map(|t| t.is_some()), face)
+        };
+        let (held, _) = read(0.5 * eps());
+        assert_eq!(held, Ok(true), "half an ε apart: the shifted record holds");
+        let (in_band, face) = read(3.0 * eps());
+        let refusal = in_band.expect_err("3ε apart over the region");
+        println!("cylinder sheet 3ε: {refusal}");
+        assert!(
+            matches!(refusal.reading, ClassReading::InBand(_))
+                && refusal.cell == crate::entity::EntityId::Face(face),
+            "the description's bound, in band, naming the face: {refusal}"
+        );
+        let (definite, _) = read(30.0 * eps());
+        let refusal = definite.expect_err("30ε apart");
+        assert!(
+            matches!(refusal.reading, ClassReading::Definite(_)),
+            "{refusal}"
+        );
+    }
+}

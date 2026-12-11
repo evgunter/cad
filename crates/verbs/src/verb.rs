@@ -1,15 +1,16 @@
 //! **The kernel's verbs, one payload type per run door, and the closed
 //! vocabulary they project onto** ([`VerbKind`]).
 //!
-//! Each payload holds one operation's parameters as data. Scalars sit
-//! at `T`; entity references are arena keys, resolved by whoever built
-//! the value. The OPERANDs are not here — they are borrowed at the run
-//! doors ([`Blend::run`], [`Boolean::run_pair`], [`Members::run_members`],
-//! [`Sweep::run_profile`], [`Split::run_split`], [`Shell::run_shell`]), because an operand is
-//! not a parameter of the operation, it is the thing operated on, and
-//! putting it in the payload would make every declaration own a clone
-//! of it. That holds for the sweeps' validated PROFILE exactly as it
-//! holds for a body: it is borrowed at the door and never stored.
+//! Each payload holds one operation's parameters as data. Scalars sit at
+//! `T`; entity references are arena keys, resolved by whoever built the
+//! value. The OPERANDs are not here — they are borrowed at the run doors
+//! ([`Blend::run`], [`Boolean::run_pair`], [`Members::run_members`],
+//! [`Extrude::run_profile`], [`Revolve::run_profile`],
+//! [`Split::run_split`], [`Shell::run_shell`]), because an operand is not a
+//! parameter of the operation, it is the thing operated on, and putting it
+//! in the payload would make every declaration own a clone of it. That
+//! holds for the sweeps' validated PROFILE exactly as it holds for a body:
+//! it is borrowed at the door and never stored.
 //!
 //! **Each door is a method of its own payload type**, so a verb cannot
 //! be handed to a door that does not answer it: there is no mismatch to
@@ -44,7 +45,7 @@ use core::fmt;
 
 use geom_core::Real;
 use sweep::{Revolution, RevolveAxis};
-use topo::{BooleanInputs, BooleanOp, EdgeKey, FaceKey, MemberInputs, NaryOp, SplitPlane};
+use topo::{BooleanOp, EdgeKey, FaceKey, NaryOp, SplitPlane};
 
 /// **The blend pair** — the verbs [`Blend::run`] answers.
 #[derive(Clone, Debug)]
@@ -70,20 +71,16 @@ pub enum Blend<T: Real> {
 /// [`Boolean::run_pair`] answers.
 ///
 /// The payload is the boolean door's own parameter list with the
-/// operands and the run witnesses removed: which regularized op, and
-/// its inputs ([`BooleanInputs`]) — arena keys into the two operands,
-/// resolved by whoever built the value (the recipe layer's name
-/// resolution never enters this crate). The candidate-sweep strategy is
-/// NOT here: it is a property of the run, not of the operation (both
-/// strategies produce bit-identical results), so it comes in at
-/// [`Boolean::run_pair`] beside the tolerance witness.
+/// operands and the run witnesses removed: which regularized op. Each
+/// operand's records are its own, read off the finished body the door
+/// takes. The candidate-sweep strategy is NOT here: it is a property of
+/// the run, not of the operation (both strategies produce bit-identical
+/// results), so it comes in at [`Boolean::run_pair`] beside the
+/// tolerance witness.
 #[derive(Clone, Debug)]
 pub struct Boolean {
     /// The regularized set operation.
     pub op: BooleanOp,
-    /// The operands' carried records, in operand arena keys, boxed so
-    /// the verb stays one small value whatever they hold.
-    pub inputs: Box<BooleanInputs>,
 }
 
 /// **A union or an intersect over a list of member bodies** — the verb
@@ -91,64 +88,60 @@ pub struct Boolean {
 /// (`topo::nary_boolean`), whose judgements and fold steps are the
 /// boolean's own.
 ///
-/// The payload is that door's parameter list with the member bodies
-/// and the run witnesses removed: which operation, and what each member
-/// carries ([`MemberInputs`]: its records and its rank), in list order.
+/// The payload is that door's parameter list with the members and the
+/// run witnesses removed: which operation, and the member pairs
+/// certified apart. Each member comes to [`Members::run_members`] as its
+/// body with its rank (`topo::NaryPlaced`); its records are its own,
+/// read off its finished body.
 /// Its kind is the boolean's ([`VerbKind::Boolean`]): a union of a list
 /// is the union verb, answered at a door of its own.
 #[derive(Clone, Debug)]
 pub struct Members {
     /// The operation.
     pub op: NaryOp,
-    /// Each member's records and rank, in list order.
-    pub members: Vec<MemberInputs>,
     /// The member pairs certified apart, which are not judged.
     pub apart: topo::Apart,
 }
 
-/// **The two sweeps of a profile** — the verbs [`Sweep::run_profile`]
-/// answers.
+/// **Extrudes the operand profile along its sketch normal** — the verb
+/// [`Extrude::run_profile`] answers.
+///
+/// The payload is the door's parameter list minus the operand: the
+/// depth and the side it goes toward. The door's second extrusion form —
+/// an explicit world VECTOR — is deliberately absent: no recipe spells
+/// one, so a payload for it would be a row every commitment on this
+/// vocabulary (content tag, wire spelling, Python constructor, viewer
+/// label) had to name and no document could ever reach.
 #[derive(Clone, Debug)]
-pub enum Sweep<T: Real> {
-    /// Extrudes the operand profile along its sketch normal.
-    ///
-    /// The payload is the door's parameter list minus the operand:
-    /// the depth and the side it goes toward. The door's second extrusion form —
-    /// an explicit world VECTOR — is deliberately absent: no recipe
-    /// spells one, so a variant for it would be an arm every
-    /// commitment on this vocabulary (content tag, wire spelling,
-    /// Python constructor, viewer label) had to name and no document
-    /// could ever reach.
-    Extrude {
-        /// The depth, a size (`sweep::Extrusion::Distance`).
-        distance: T,
-        /// Which side of the profile plane the depth goes toward.
-        side: sweep::ExtrudeSide,
-    },
-    /// Revolves the operand profile about an axis written in its own
-    /// sketch plane.
-    ///
-    /// Both fields are the kernel door's own values. The `Revolution`
-    /// in particular is CLASSIFIED, not raw: whether an authored angle
-    /// is the exact full turn or a partial one is a decided predicate
-    /// at the document layer's own funnel site, and its escalation is
-    /// a document-layer refusal — so what reaches the payload is the
-    /// classified value, exactly as the boolean's inputs reach it
-    /// already resolved to arena keys.
-    Revolve {
-        /// The axis of revolution, in sketch-plane coordinates.
-        axis: RevolveAxis<T>,
-        /// How far to revolve.
-        revolution: Revolution<T>,
-    },
+pub struct Extrude<T: Real> {
+    /// The depth, a size (`sweep::Extrusion::Distance`).
+    pub distance: T,
+    /// Which side of the profile plane the depth goes toward.
+    pub side: sweep::ExtrudeSide,
+}
+
+/// **Revolves the operand profile about an axis written in its own
+/// sketch plane** — the verb [`Revolve::run_profile`] answers.
+///
+/// Both fields are the kernel door's own values. The `Revolution` in
+/// particular is CLASSIFIED, not raw: whether an authored angle is the
+/// exact full turn or a partial one is a decided predicate at the
+/// document layer's own funnel site, and its escalation is a
+/// document-layer refusal — so what reaches the payload is the
+/// classified value.
+#[derive(Clone, Debug)]
+pub struct Revolve<T: Real> {
+    /// The axis of revolution, in sketch-plane coordinates.
+    pub axis: RevolveAxis<T>,
+    /// How far to revolve.
+    pub revolution: Revolution<T>,
 }
 
 /// **Parts the operand body by a plane into its two sides** — the verb
 /// [`Split::run_split`] answers.
 ///
 /// The plane is a kernel VALUE in the payload — a point and a unit
-/// normal — exactly as the boolean carries its inputs already
-/// resolved: whatever document object the plane was read off (a datum
+/// normal: whatever document object the plane was read off (a datum
 /// node, upstairs) is the recipe layer's business, and what reaches
 /// this crate is the split door's own `SplitPlane`. The body is the one
 /// operand and stays out of the payload like every other. What sets
@@ -204,9 +197,10 @@ pub struct Shell<T: Real> {
 /// scalars and the entity references, the halves of a payload no
 /// commitment is a function of.
 ///
-/// This is a projection, not a twin: each payload type's `kind` is
-/// where the mapping is written, each is exhaustive, and a new verb therefore cannot compile until it has a
-/// `VerbKind` and every match over `VerbKind` has been visited.
+/// This is a projection, not a twin: each payload type's `kind` is where
+/// the mapping is written, each is exhaustive, and a new verb therefore
+/// cannot compile until it has a `VerbKind` and every match over `VerbKind`
+/// has been visited.
 ///
 /// `sweep::blend::BlendKind` is a different thing that looks like this
 /// one: it is the label a blend REFUSAL carries, enumerating the two
@@ -219,9 +213,9 @@ pub enum VerbKind {
     Fillet,
     /// [`Blend::Chamfer`].
     Chamfer,
-    /// [`Sweep::Extrude`].
+    /// [`Extrude`].
     Extrude,
-    /// [`Sweep::Revolve`].
+    /// [`Revolve`].
     Revolve,
     /// [`Boolean`] running the named regularized op.
     Boolean(BooleanOp),
@@ -323,14 +317,19 @@ impl Members {
     }
 }
 
-impl<T: Real> Sweep<T> {
-    /// Which sweep this is.
+impl<T: Real> Extrude<T> {
+    /// [`VerbKind::Extrude`].
     #[must_use]
     pub fn kind(&self) -> VerbKind {
-        match self {
-            Self::Extrude { .. } => VerbKind::Extrude,
-            Self::Revolve { .. } => VerbKind::Revolve,
-        }
+        VerbKind::Extrude
+    }
+}
+
+impl<T: Real> Revolve<T> {
+    /// [`VerbKind::Revolve`].
+    #[must_use]
+    pub fn kind(&self) -> VerbKind {
+        VerbKind::Revolve
     }
 }
 

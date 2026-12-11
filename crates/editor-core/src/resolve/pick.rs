@@ -969,8 +969,9 @@ struct PickEntry {
     body: crate::eval::Held<f64>,
     naming_key: NamingKey,
     /// The computing frame of the run the body was built in
-    /// ([`Evaluation::computing_frame`]): no key hashes it, and a body
+    /// (`Evaluation::computing_frame`): no key hashes it, and a body
     /// built in another frame is another body under the same keys.
+    #[cfg(any(test, feature = "test-support"))]
     built_in: Option<[u64; 7]>,
     /// δ and the ambient ε and k, by bit pattern.
     tolerances: [u64; 3],
@@ -1350,11 +1351,14 @@ impl NodePick {
         let picture = memo.picture;
         if let Some(entry) = memo.nodes.get_mut(&(node, body))
             && entry.pick.document == eval.document
-            && ((entry.content_key == value.content_key
-                && entry.naming_key == value.naming_key
-                && entry.built_in == eval.computing_frame())
-                || entry.body.same(body_arc.holding()))
             && entry.tolerances == tolerances
+            && {
+                let keyed =
+                    entry.content_key == value.content_key && entry.naming_key == value.naming_key;
+                #[cfg(any(test, feature = "test-support"))]
+                let keyed = keyed && entry.built_in == eval.computing_frame();
+                keyed || entry.body.same(body_arc.holding())
+            }
         {
             entry.picture = picture;
             memo.patches.keep(&entry.keys);
@@ -1368,7 +1372,10 @@ impl NodePick {
             entry.pick = pick.clone();
             entry.content_key = value.content_key;
             entry.naming_key = value.naming_key;
-            entry.built_in = eval.computing_frame();
+            #[cfg(any(test, feature = "test-support"))]
+            {
+                entry.built_in = eval.computing_frame();
+            }
             memo.keep_tables(&keys);
             memo.node_hits += 1;
             return Ok(pick);
@@ -1392,6 +1399,7 @@ impl NodePick {
                 content_key: value.content_key,
                 body: body_arc.holding().clone(),
                 naming_key: value.naming_key,
+                #[cfg(any(test, feature = "test-support"))]
                 built_in: eval.computing_frame(),
                 tolerances,
                 pick: pick.clone(),
@@ -2764,6 +2772,48 @@ mod tests {
             .expect("the memo answers");
         assert!(std::sync::Arc::ptr_eq(&built, &served));
         assert_eq!((memo.table_hits(), memo.table_misses()), (1, 1));
+    }
+
+    /// **A patch split where the patches join is never served a stored
+    /// table.** The rod sliver through one memo over three pictures, each
+    /// face answered from the patch memo after the first and each split
+    /// again where the patches join: a split patch names no entry
+    /// (`mesh::PatchKeys::stored`), so its table is built every picture,
+    /// the others are served from the second on, and the index is the one
+    /// a build of every table makes.
+    #[test]
+    fn a_patch_split_where_the_patches_join_is_built_every_picture() {
+        let body = sweep::test_support::rod_sliver(Tol::witness());
+        let mut memo = PickMemo::new();
+        for picture in 0..3 {
+            let tess = tessellate_with(&body, 2e-2, Tol::witness(), &mut memo.patches)
+                .expect("the sliver meshes");
+            let n = tess.mesh.patches.len();
+            let split = (0..n).filter(|&i| tess.keys.stored(i).is_none()).count();
+            assert!(
+                split >= 2,
+                "picture {picture}: the join split both faces of the arc"
+            );
+            let served = MeshPick::build_with(&tess.mesh, &tess.keys, &mut memo)
+                .expect("the memoised index builds");
+            let fresh = MeshPick::build_every_table(&tess.mesh).expect("the index builds");
+            assert_eq!(
+                format!("{served:?}"),
+                format!("{fresh:?}"),
+                "picture {picture}: the memoised index is the fresh one"
+            );
+            let want = if picture == 0 {
+                (0, n)
+            } else {
+                (n - split, split)
+            };
+            assert_eq!(
+                (memo.table_hits(), memo.table_misses()),
+                want,
+                "picture {picture}: split patches built, the rest served"
+            );
+            memo.end_picture();
+        }
     }
 
     /// A served table whose triangle count is not the mesh patch's

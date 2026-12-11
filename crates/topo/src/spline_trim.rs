@@ -77,7 +77,7 @@
 
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_brep::Pcurve;
-use geom_core::running::{Tracked, dehomogenized};
+use geom_core::running::{Tracked, box_drift, dehomogenized};
 use geom_core::spline::Knots;
 use geom_core::{
     Allowance, Band, Decide, Indeterminate, InfSpeed, Margin, Point3, Rounded, Sign, Vec3,
@@ -238,20 +238,9 @@ impl<T: Decide<Value = T>> Patch<T> {
         if !tracks::<T>() || mutant("spline-trim-charge-dropped") {
             return Floor::Uncharged(Margin::of(gap));
         }
-        // The worst per channel, folded so a NaN bound stays NaN.
-        let mut worst = [0.0f64; 3];
-        for control in &self.net {
-            let Some(point) = Tracked::dehomogenized(*control, SPLINE_TRIM_WEIGHT) else {
-                return poison;
-            };
-            for c in 0..3 {
-                let e = point[c].rounding();
-                if e.is_nan() || e > worst[c] {
-                    worst[c] = e;
-                }
-            }
-        }
-        let cut = worst.iter().map(|e| e.powi(2)).sum::<f64>().sqrt();
+        let Some(cut) = Tracked::net_drift(self.net.iter().copied(), SPLINE_TRIM_WEIGHT) else {
+            return poison;
+        };
         if !cut.is_finite() {
             return poison;
         }
@@ -425,13 +414,22 @@ fn middle<T: Decide>(x: T) -> f64 {
     x.structure_bracket().map_or(f64::NAN, geom::bracket_mid)
 }
 
+/// **One insertion's step**: the [`blend`] of two homogeneous control
+/// points at the ratio `t`, a quotient of two differences of exact knots.
+fn inserted<T: Decide, const N: usize>(x: Control<T, N>, y: Control<T, N>, t: T) -> Control<T, N> {
+    blend(x, y, Tracked::ratio(t))
+}
+
 /// **A homogeneous row refined along `knots`** by inserting `add`,
+/// each step a [`blend`], so an enclosure holds the exact refined row
+/// and the `f64` bound follows the arithmetic: in place on point knots
+/// ([`geom_core::spline::plan_inputs::refine_in_place`]), and otherwise
 /// through the kernel's insertion plans
 /// ([`geom_core::spline::plan_inputs::refine_plan`]) applied in the
-/// scalar ([`geom_core::spline::CurvePlan::apply_homogeneous`]), each
-/// step a [`blend`], so an enclosure holds the exact refined row and the
-/// `f64` bound follows the arithmetic. Insertion keeps the knots' breaks.
-/// `None` where a knot has no value or a plan refuses.
+/// scalar ([`geom_core::spline::CurvePlan::apply_homogeneous`]). A value
+/// of `add` that is no held break enters as computed. Insertion keeps the
+/// knots' breaks. `None` where a knot has no value or an insertion
+/// refuses.
 fn refined<T: Decide<Value = T>, const N: usize>(
     knots: &Knots<T>,
     row: Vec<Control<T, N>>,
@@ -440,12 +438,35 @@ fn refined<T: Decide<Value = T>, const N: usize>(
     if add.is_empty() {
         return Some(row);
     }
+    let unread = |row: Vec<Control<T, N>>| {
+        (row.iter().all(|h| !h[N - 1].value().is_poison())).then_some(row)
+    };
+    let computed = |v: f64| T::from_computed(v);
+    if let Some(row) =
+        geom_core::spline::plan_inputs::refine_in_place(knots, &row, add, &computed, inserted)
+            .ok()?
+    {
+        return unread(row);
+    }
+    unread(refined_by_plans(knots, row, add, &computed)?)
+}
+
+/// [`refined`] through the kernel's insertion plans, each knot's value
+/// its held break where it is one and computed otherwise: the path for
+/// knots wider than a point, and the spelling the in-place path is held
+/// to.
+fn refined_by_plans<T: Decide<Value = T>, const N: usize>(
+    knots: &Knots<T>,
+    row: Vec<Control<T, N>>,
+    add: &[f64],
+    computed: &dyn Fn(f64) -> T,
+) -> Option<Vec<Control<T, N>>> {
     let runs: Vec<(T, usize)> = knots.runs().collect();
     // Every knot an insertion meets is a held break or one of `add`.
     let held = |v: f64| {
         runs.iter()
             .find(|(value, _)| value.value_channel() == v)
-            .map_or_else(|| T::from_computed(v), |(value, _)| *value)
+            .map_or_else(|| computed(v), |(value, _)| *value)
     };
     let unit = geom_core::spline::Weights::new(vec![T::one(); row.len()]).ok()?;
     let plans = geom_core::spline::plan_inputs::refine_plan(knots, &unit, add).ok()?;
@@ -459,14 +480,14 @@ fn refined<T: Decide<Value = T>, const N: usize>(
                 &values,
                 &pairs,
                 ((poison, poison[N - 1].value()), &held),
-                |x, y, t| blend(x, y, Tracked::ratio(t)),
+                inserted,
             )
             .into_iter()
             .map(|(c, _)| c)
             .collect();
         values = plan.knots().knots().iter().map(|&v| held(v)).collect();
     }
-    (row.iter().all(|h| !h[N - 1].value().is_poison())).then_some(row)
+    Some(row)
 }
 
 /// **The chart's Bézier cells**, ascending in `u` then `v`; `None` where
@@ -655,7 +676,7 @@ impl Piece {
         let mut r = Rect::point(f64::INFINITY, f64::INFINITY);
         r.u.1 = f64::NEG_INFINITY;
         r.v.1 = f64::NEG_INFINITY;
-        let mut worst = [0.0f64; 2];
+        let mut points = Vec::with_capacity(self.net.len());
         for control in &self.net {
             let [x, y] = Self::point(*control);
             if !x.is_finite() || !y.is_finite() {
@@ -667,13 +688,13 @@ impl Piece {
             if control[2].value.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
                 return None;
             }
-            let point = dehomogenized(*control, SPLINE_TRIM_WEIGHT)?;
-            let e = [point[0].error, point[1].error];
-            if !e.iter().all(|x| x.is_finite()) {
-                return None;
-            }
-            worst = [worst[0].max(e[0]), worst[1].max(e[1])];
+            points.push(dehomogenized(*control, SPLINE_TRIM_WEIGHT)?);
         }
+        let [du, dv, _] = box_drift(points);
+        if !(du.is_finite() && dv.is_finite()) {
+            return None;
+        }
+        let mut worst = [du, dv];
         if mutant("spline-trim-trim-uncharged") {
             return Some(r);
         }
@@ -1412,4 +1433,95 @@ fn window_arms<T: Decide<Value = T>>(
     least
         .map(|(u, v)| (InfSpeed::new(u), InfSpeed::new(v)))
         .ok_or(None)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod refine_rows {
+    use core::num::NonZeroUsize;
+
+    use geom_core::running::Tracked;
+    use geom_core::spline::Knots;
+    use geom_core::{Decide, Interval, Real};
+
+    use super::{Control, refined, refined_by_plans};
+
+    /// Whether [`refined`] and [`refined_by_plans`] answer one row alike,
+    /// every channel's value and bound bit for bit (`Debug` spells each
+    /// `f64` to its last bit); `true` where it refines.
+    fn agrees<T: Decide<Value = T>>(
+        knots: &Knots<T>,
+        row: &[Control<T, 3>],
+        add: &[f64],
+        label: &str,
+    ) -> bool {
+        let ours = refined(knots, row.to_vec(), add);
+        let theirs = refined_by_plans(knots, row.to_vec(), add, &|v| T::from_computed(v))
+            .filter(|r| r.iter().all(|h| !h[2].value().is_poison()));
+        assert_eq!(format!("{ours:?}"), format!("{theirs:?}"), "{label}");
+        ours.is_some()
+    }
+
+    /// **The trim door's refinement is the plan chain's, bit for bit**, at
+    /// `f64` and `Interval`: the Bézier cut [`super::bezier_cells`] asks
+    /// for, and the cut [`super::bezier_pieces`] asks for, which brings in
+    /// two values no knot holds, each to the degree, in seeded nets of
+    /// degree one to four.
+    ///
+    /// *Breaks if* the in-place path lands an insertion a place off,
+    /// reads a knot from a neighbouring run, or enters a new value other
+    /// than as computed.
+    #[test]
+    fn a_trim_row_refines_as_the_plans_do() {
+        let m = |n: usize| NonZeroUsize::new(n).unwrap();
+        let mut rng = test_utils::fuzz::start("spline-trim-refine-in-place");
+        let replay = test_utils::fuzz::replay();
+        let mut answered = 0;
+        for case in 0..test_utils::fuzz::scaled(40) {
+            let p = 1 + rng.below(4);
+            let mut breaks: Vec<f64> = (0..rng.below(20)).map(|_| rng.range(0.01, 0.99)).collect();
+            breaks.sort_by(f64::total_cmp);
+            breaks.dedup();
+            let runs: Vec<(f64, NonZeroUsize)> = core::iter::once((0.0, m(p + 1)))
+                .chain(breaks.iter().map(|&v| (v, m(1 + rng.below(p)))))
+                .chain(core::iter::once((1.0, m(p + 1))))
+                .collect();
+            let knots = Knots::new(runs.clone(), p).unwrap();
+            let cut = super::bezier_insertions(&knots).unwrap();
+            let (a, b) = (rng.range(0.0, 0.5), rng.range(0.5, 1.0));
+            let mut pieces = cut.clone();
+            pieces.extend(core::iter::repeat_n(a, p));
+            pieces.extend(core::iter::repeat_n(b, p));
+            let n = knots.values().len() - p - 1;
+            let label = format!(
+                "case {case}, degree {p}, {} breakpoints, {replay}",
+                breaks.len()
+            );
+            for (what, add) in [("the cells' cut", &cut), ("the pieces' cut", &pieces)] {
+                let row: Vec<[f64; 3]> = (0..n)
+                    .map(|_| {
+                        let w = rng.range(0.3, 3.0);
+                        [w * rng.range(-2.0, 2.0), w * rng.range(-2.0, 2.0), w]
+                    })
+                    .collect();
+                let at_f64: Vec<Control<f64, 3>> =
+                    row.iter().map(|c| c.map(Tracked::exact)).collect();
+                if agrees(&knots, &at_f64, add, &format!("{label}: {what}, f64")) {
+                    answered += 1;
+                }
+                let lifted = knots.lift(Interval::from_f64);
+                let at_interval: Vec<Control<Interval, 3>> = row
+                    .iter()
+                    .map(|c| c.map(|x| Tracked::exact(Interval::from_bounds(x, x + 1e-12))))
+                    .collect();
+                agrees(
+                    &lifted,
+                    &at_interval,
+                    add,
+                    &format!("{label}: {what}, Interval"),
+                );
+            }
+        }
+        assert!(answered > 0, "the search refined no row");
+    }
 }

@@ -1486,7 +1486,7 @@ fn verdict(body: &Body<f64>) -> (Vec<String>, [bool; 3], Vec<String>) {
 /// (`topo::finish`); the torus band mints, and `validate_geometric`
 /// refuses its volume. `mesh::tessellate` refuses all three
 /// `DomainUnread` with the door's `OuterOpen`: the face holds a ring, so
-/// `tessellate::route_of` sends it to the trimmed lane, which reads the
+/// `tessellate::route_of` sends it to the chart lane, which reads the
 /// face's domain through `Body::face_lift`, and the outer loop does not
 /// close. The frustum's ring holds the cone's apex in its hole, and its
 /// loops wind about the apex, so the door refuses before any polygon is
@@ -1784,7 +1784,7 @@ fn the_spiric_bounded_torus_walls_outer_loop_is_a_simple_polygon() {
 /// **These are the unposed fixtures' own readings, in the chart**: each
 /// apex here is at `v = 0.0` exactly and each pole within `64ε` of `π/2`
 /// because these bodies sit at the origin on the axes. They are not the
-/// lane's rule: the trimmed lane decides whether a vertex is a singular
+/// lane's rule: the chart lane decides whether a vertex is a singular
 /// point from the body's 3-D incidence at the run's band
 /// (`mesh::chart_table`'s `AnalyticRow::is_singular`), which a posed or
 /// scaled body reads the same way (`trimmed`'s
@@ -1861,9 +1861,10 @@ fn a_lift_runs_along_the_apex_row_through_the_faces_turn() {
 /// strut), and its rows minted: the wall holds one ring,
 /// `LoopBoundary::Empty`, and `topo::validate` passes it.
 /// `Body::face_lift` lifts the wall's outline alone, a lone vertex being
-/// no ring of the region (`FaceView::area_loops`). The mesh's own loop
-/// walk still refuses the face `EmptyLoop`
-/// (`work/tesslane/mesh-walk-refuses-a-face-holding-a-lone-ring.md`).
+/// no ring of the region (`FaceView::area_loops`). The mesh reads past it
+/// through both of its doors and meshes the wall (the walks that still
+/// refuse such a face elsewhere are
+/// `work/tesslane/mesh-walk-refuses-a-face-holding-a-lone-ring.md`'s).
 #[test]
 fn a_ring_that_is_one_vertex_bounds_no_area() {
     let mut body = rod(1.0, -2.0, 4.0);
@@ -1905,14 +1906,171 @@ fn a_ring_that_is_one_vertex_bounds_no_area() {
         lift.rings().is_empty(),
         "a lone vertex is no ring of the lift"
     );
-    match mesh::tessellate(&body, 1e-2, tol()) {
-        Err(mesh::TessellateError::EmptyLoop { face }) => {
-            assert_eq!(face, fk, "the mesh's walk names the wall");
+    // The wall's lane reads past the lone vertex (the chart lane's walk
+    // over every loop of the face retired with `mesh::join`), and the
+    // memo's key folds it as a loop with no edges: the wall meshes,
+    // closed, through either door, to the same bytes.
+    for delta in [0.1, 1e-2, 1e-3] {
+        let plain = mesh::tessellate(&body, delta, tol())
+            .unwrap_or_else(|e| panic!("δ {delta}: the wall meshes, got {e:?}"));
+        mesh::validate::check_mesh(&plain)
+            .unwrap_or_else(|e| panic!("δ {delta}: a closed manifold, got {e:?}"));
+        let mut memo = mesh::PatchMemo::new();
+        let with = mesh::tessellate_with(&body, delta, tol(), &mut memo)
+            .unwrap_or_else(|e| panic!("δ {delta}: through the memo too, got {e:?}"));
+        assert!(
+            with.mesh.patches == plain.patches
+                && with.mesh.positions.len() == plain.positions.len()
+                && with
+                    .mesh
+                    .positions
+                    .iter()
+                    .zip(&plain.positions)
+                    .all(|(a, b)| a.same_bits(*b)),
+            "δ {delta}: the memo's door meshes the same bytes"
+        );
+    }
+}
+
+/// The rod of [`a_ring_that_is_one_vertex_bounds_no_area`] with a lone
+/// vertex struck at `at` into its face of `kind` whose outer loop starts at
+/// `z`'s sign (`mev_line` from that loop's first half-edge, `kemr` of the
+/// strut, the rows minted), and that face.
+fn lone_ring_into(kind: SurfaceKind, top: bool, at: Point3<f64>) -> (Body<f64>, FaceKey) {
+    let mut body = rod(1.0, -2.0, 4.0);
+    let first_of = |body: &Body<f64>, fk: FaceKey| {
+        let outer = body.get_face(fk).expect("the face").outer;
+        match body.get_loop(outer).expect("its loop").boundary {
+            topo::LoopBoundary::Cycle { first } => first,
+            topo::LoopBoundary::Empty { .. } => panic!("the rod's loops have half-edges"),
         }
-        other => panic!(
-            "expected the mesh walk's EmptyLoop, got {:?}",
-            other.map(|m| m.patches.len())
+    };
+    let points: std::collections::HashMap<_, _> = body.vertex_points().collect();
+    let (fk, _) = body
+        .faces()
+        .find(|(fk, _)| {
+            kind_of(&body, *fk) == kind && {
+                let start = body
+                    .get_half_edge(first_of(&body, *fk))
+                    .expect("a half-edge")
+                    .start;
+                kind != SurfaceKind::Plane || (points[&start].z > 0.0) == top
+            }
+        })
+        .expect("the face");
+    let first = first_of(&body, fk);
+    let strut = body
+        .mev_line(
+            MevSite::Fan {
+                he1: first,
+                he2: first,
+            },
+            at,
+            tol(),
+        )
+        .expect("the strut");
+    body.kemr(strut.he_plus, strut.he_minus).expect("the ring");
+    topo::mint_pcurves(&mut body, tol()).expect("the rows mint");
+    let rings = body.get_face(fk).expect("the face").rings.clone();
+    assert!(
+        rings.len() == 1
+            && matches!(
+                body.get_loop(rings[0]).expect("the ring").boundary,
+                topo::LoopBoundary::Empty { .. }
+            )
+            && topo::validate(&body).is_ok(),
+        "{kind:?}: the face holds one ring, a lone vertex, and the body validates"
+    );
+    (body, fk)
+}
+
+/// One door's answer, as bytes: the patches and the positions' bits where
+/// it meshes, the refusal where it refuses.
+fn door_answer(r: Result<mesh::Mesh, mesh::TessellateError>) -> String {
+    match r {
+        Err(e) => format!("refused {e:?}"),
+        Ok(m) => {
+            let bits: Vec<[u64; 3]> = m
+                .positions
+                .iter()
+                .map(|p| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()])
+                .collect();
+            format!("meshed {:?} {bits:?}", m.patches)
+        }
+    }
+}
+
+/// **A lone ring answers alike through both doors.** A lone vertex struck
+/// into the rod's top cap (a plane) and, apart, into its wall: each door,
+/// `tessellate`, `tessellate_with` on a fresh memo, and `tessellate_with`
+/// on a memo that has just meshed the ring-free rod (the twin), gives the
+/// same answer, byte for byte where it meshes; and the twin meshed after
+/// the ringed face through one memo is the twin's plain mesh. The memo's key folds the
+/// ring (`memo::FaceInputs::gather`), so the ringed face never takes its
+/// twin's entry: the cap refuses `EmptyLoop` through every door (its lane
+/// walks every loop) and the wall meshes through every door (its lane reads
+/// past the ring). A ringed face of another curved kind is routed to the
+/// chart lane as the wall is (`tessellate::route_of`), so no rectangle
+/// lane face holds one. Red when the key skips the ring: the twin's entry
+/// then answers the cap.
+#[test]
+fn a_lone_ring_answers_alike_through_both_doors() {
+    let cases = [
+        (
+            "the top cap",
+            SurfaceKind::Plane,
+            Point3::new(0.3, 0.2, 2.0),
+            false,
         ),
+        (
+            "the wall",
+            SurfaceKind::Cylinder,
+            Point3::new(0.6f64.cos(), 0.6f64.sin(), 0.3),
+            true,
+        ),
+    ];
+    for (what, kind, at, meshes) in cases {
+        let (body, _) = lone_ring_into(kind, true, at);
+        let twin = rod(1.0, -2.0, 4.0);
+        for delta in [0.1, 1e-2] {
+            let plain = door_answer(mesh::tessellate(&body, delta, tol()));
+            let fresh = door_answer(
+                mesh::tessellate_with(&body, delta, tol(), &mut mesh::PatchMemo::new())
+                    .map(|t| t.mesh),
+            );
+            let mut memo = mesh::PatchMemo::new();
+            mesh::tessellate_with(&twin, delta, tol(), &mut memo)
+                .unwrap_or_else(|e| panic!("δ {delta}: the twin meshes, got {e:?}"));
+            let after =
+                door_answer(mesh::tessellate_with(&body, delta, tol(), &mut memo).map(|t| t.mesh));
+            // And the other way round: the ringed face first, then its
+            // twin through the same memo, which meshes as it does plain.
+            let mut memo = mesh::PatchMemo::new();
+            let first =
+                door_answer(mesh::tessellate_with(&body, delta, tol(), &mut memo).map(|t| t.mesh));
+            let twin_after =
+                door_answer(mesh::tessellate_with(&twin, delta, tol(), &mut memo).map(|t| t.mesh));
+            let twin_plain = door_answer(mesh::tessellate(&twin, delta, tol()));
+            let short = |s: &str| s.chars().take(120).collect::<String>();
+            assert!(
+                plain.starts_with(if meshes {
+                    "meshed"
+                } else {
+                    "refused EmptyLoop"
+                }) && fresh == plain
+                    && after == plain
+                    && first == plain
+                    && twin_after == twin_plain,
+                "{what} δ {delta}: plain {} | memo fresh {} | twin first, then {} | ringed \
+                 first {}, then the twin {} against its plain {}",
+                short(&plain),
+                short(&fresh),
+                short(&after),
+                short(&first),
+                short(&twin_after),
+                short(&twin_plain)
+            );
+        }
     }
 }
 

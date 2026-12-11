@@ -1,6 +1,6 @@
 //! **Placed balls mesh their own volume.** The unit ball's two faces are
-//! rimless pole-to-pole bands, whose meridian columns the walk reads off the
-//! loop's stored lift (`mesh::walk`'s band columns); a column read off a
+//! rimless pole-to-pole bands, whose meridians the chart lane reads off the
+//! loop's stored lift (`trimmed`'s polygon); a column read off a
 //! placement-dependent quantity would mesh the complementary half at some
 //! placement, so these rows mesh balls at many placements through the
 //! public doors and compare the volume.
@@ -13,7 +13,7 @@ use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::{Revolution, RevolveAxis, revolve};
 
 /// A unit ball whose sketch plane sits at `(d, d, d)`: its two bands are
-/// rimless pole-to-pole loops, whose columns the walk reads off the lift.
+/// rimless pole-to-pole loops, whose meridians the chart lane reads off the lift.
 fn placed_ball(d: f64) -> Result<topo::Body<f64>, String> {
     let plane =
         profile::SketchPlane::from_frame(RigidMotion::axes_xy(geom_core::Point3::new(d, d, d)));

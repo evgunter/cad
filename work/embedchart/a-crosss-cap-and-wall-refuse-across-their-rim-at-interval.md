@@ -1,8 +1,10 @@
 ---
 id: a-crosss-cap-and-wall-refuse-across-their-rim-at-interval
 kind: issue
-title: The equal rods' cross (∪, meeting axes) holds at f64 but refuses at Interval away from the nodes, at a rod's cap against its own wall across the rim or across a seam line, in every pose but the on-grid mirror
-status: open
+title: The equal rods' cross (∪, meeting axes) holds at f64 but refuses at Interval off the grid mirrored, at a rod's cap against its own wall across the rim
+status: closed
+closed: 2026-12-05
+pr: 8328
 opened: 2026-12-02
 priority: P2
 cost: M
@@ -76,3 +78,59 @@ walls (`7v5 × 10v5` across `16v5`, `9v3 × 12v7` across `26v3`,
 across `13v7` and `17v7`, `4v3 × 10v5` across `22v3`). All are
 `Departure` or depth-floor refusals. Lists:
 `embedchart/nodes-union-repin-measure`, `measure/nodes-union/readon-*.txt`.
+
+## The difference too (embedchart/lens-pencil, 2026-12-04)
+
+Once the lens's pencil reads `∖`'s nodes, `∖`'s two solids, each asked
+alone, hold at `f64` in all eight poses (on and off the grid); at
+`Interval` a solid holds or refuses `Uncertified { Departure }` across a
+cap's rim (on the grid edge `6v1`, cap `1v1` against wall `8v3`; turned or
+off the grid also edges `1v1`, `2v1` of the other solid's cap `2v1`). The
+row `self_intersection_proves_injectivity::a_nodes_lens_is_parted_by_its_pencil`
+(renamed from `a_nodes_lens_refuses_at_second_order`) pins it.
+
+## Re-measured 2026-12-05 (`embedchart/extent-sliver`)
+
+**Six of the seven legs hold.** With a face's extent read at its
+corners (`clearance::extent_of` meets the joint into a monotone row
+with the held line's end, unit
+`a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero`),
+`∪` at `Interval` holds on the grid in all four poses and off the grid
+as built, turned and a hundred units off (sweep `all`, dev profile at
+opt-level 1). Each of those legs' first exits above was a wall's cell
+past its seam line or rim keeping a sliver of the wall's extent.
+
+One leg is left, and `a_nodes_corners_hold` pins it
+(`UNION_REFUSES_AT_INTERVAL`):
+
+| leg | first exit |
+|---|---|
+| off the grid, mirrored across a generic plane | `Uncertified { Departure }`, cap `1v1 × 5v5` across the rim `6v1` |
+
+Not read on past that first exit, and not traced.
+
+## The last `∪` leg under the joint's enclosure (EMBEDSMOOTH, PR 8821)
+
+The certificate's door reads each use's chart ends as the joint's one
+enclosure (`clearance::image_ends` over `Lift::joint_reading`: the
+joint's point, the meet where a row meets a column, hulled with both
+images' own values there, as `crates/topo/README.md`'s lift row states
+for an enclosure reader). `a_nodes_corners_hold`'s last leg, off the
+grid mirrored across a generic plane, holds at `Interval` under it, and
+`∪` is asked at both scalars like `∩`. At the cell below, the rim's map
+end short of the ruling's held `u` is extended to that value by the
+hull, as the corner reading did. `∖` at `Interval`, which
+`a_nodes_lens_is_parted_by_its_pencil` still allows to refuse across a
+cap's rim, is not re-measured here.
+
+## Closed (EMBEDCHART, 2026-12-05)
+
+The last leg (off the grid, `∪`, mirrored across a generic plane) holds
+since `embedchart/clip-end-k`, confirmed by its own run, not assumed.
+It refused at the wall `5v5`'s cell `u ∈ (6.2801, τ)`, `v ∈ (5.5986,
+5.6)`, whose face part is the sliver at the corner where the rim `12v1`
+meets the seam ruling `13v1`: the rim's `u` end there was its map's
+`[−1.07e-14, 1.07e-14]` (a turn on), short of the ruling's held
+`[−2.97e-14, 2.95e-14]`. Read as the corner, it holds; with the end read
+by its map again it refuses at the same pair. `a_nodes_corners_hold`
+asserts every leg holding at both scalars.

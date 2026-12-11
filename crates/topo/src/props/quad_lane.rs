@@ -2845,7 +2845,7 @@ mod tests {
         /// the row through `p0` where the fixture's `pl` has no `v` part,
         /// the column through it otherwise (so `pl = (0, 0)` is a column
         /// that does not move).
-        fn piece<T: Real>(p0: (T, T), pl: (f64, f64)) -> LiftedRow<T> {
+        fn piece<T: geom_core::Decide>(p0: (T, T), pl: (f64, f64)) -> LiftedRow<T> {
             assert!(
                 pl.0 == 0.0 || pl.1 == 0.0,
                 "a side piece is a row or a column"
@@ -2867,13 +2867,13 @@ mod tests {
         }
 
         /// The piece from `a` to `b`, along one chart line.
-        fn from_to<T: Real>(a: (f64, f64), b: (f64, f64)) -> LiftedRow<T> {
+        fn from_to<T: geom_core::Decide>(a: (f64, f64), b: (f64, f64)) -> LiftedRow<T> {
             let f = T::from_f64;
             piece((f(a.0), f(a.1)), (b.0 - a.0, b.1 - a.1))
         }
 
         /// The loop through `corners`, one piece per side.
-        fn polygon<T: Real>(corners: &[(f64, f64)]) -> Vec<LiftedRow<T>> {
+        fn polygon<T: geom_core::Decide>(corners: &[(f64, f64)]) -> Vec<LiftedRow<T>> {
             (0..corners.len())
                 .map(|i| from_to(corners[i], corners[(i + 1) % corners.len()]))
                 .collect()
@@ -2895,7 +2895,7 @@ mod tests {
         }
 
         /// The two scalars a loop is read at, each reading its loop.
-        trait Reads: Real {
+        trait Reads: geom_core::Decide {
             fn read(rows: Vec<LiftedRow<Self>>) -> Result<TrimRectangle, PropsError> {
                 Self::read_collapsed(rows, &[])
             }

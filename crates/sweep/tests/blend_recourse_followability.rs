@@ -63,12 +63,13 @@ use sweep::ExtrudeSide;
 use sweep::blend::battery::corner_independence;
 use sweep::blend::build::{chamfer_edges, fillet_edges};
 use sweep::blend::{
-    ALL_RECOURSES, BlendDecision, BlendError, CHAMFER_ARM_RECOURSE, FILLET3_ASSEMBLY_RECOURSE,
-    FILLET3_BALL_ROOM_RECOURSE, FILLET3_CHAIN_RECOURSE, FILLET3_CLEARANCE_RECOURSE,
-    FILLET3_CONVEXITY_RECOURSE, FILLET3_CORNER_INDEPENDENCE_RECOURSE, FILLET3_CORNER_RECOURSE,
-    FILLET3_GEOMETRY_RECOURSE, FILLET3_KNIFE_RECOURSE, FILLET3_RADIUS_RECOURSE,
-    FILLET3_RING_RECOURSE, FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE,
-    FILLET3_TURN_RECOURSE, KnifeRefusal, UnbuiltEnd,
+    ALL_RECOURSES, BlendDecision, BlendError, BlendSizeRefusal, CHAMFER_ARM_RECOURSE,
+    FILLET3_ASSEMBLY_RECOURSE, FILLET3_BALL_ROOM_RECOURSE, FILLET3_CHAIN_RECOURSE,
+    FILLET3_CLEARANCE_RECOURSE, FILLET3_CONVEXITY_RECOURSE, FILLET3_CORNER_INDEPENDENCE_RECOURSE,
+    FILLET3_CORNER_RECOURSE, FILLET3_GEOMETRY_RECOURSE, FILLET3_KNIFE_RECOURSE,
+    FILLET3_RADIUS_RECOURSE, FILLET3_RING_RECOURSE, FILLET3_SIZE_RECOURSE,
+    FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE, FILLET3_TURN_RECOURSE, KnifeRefusal,
+    UnbuiltEnd,
 };
 use sweep::test_support::dome_rims::EQUATOR;
 use sweep::test_support::lantern_rims::NECK;
@@ -484,8 +485,6 @@ fn the_corner_recourse_names_a_fully_requested_uniform_corner_that_builds() {
     .expect("the mitre builds");
     let third = mitred
         .naming
-        .as_ref()
-        .expect("births")
         .meridian_remnants
         .iter()
         .find(|(_, source)| *source == corner[2])
@@ -1103,7 +1102,7 @@ fn carries_no_named_recourse(err: &BlendError, what: &str) {
     }
 }
 
-/// **`NonpositiveSize` advises "supply a positive radius or setback",
+/// **`Size` advises "supply a positive radius or setback",
 /// and the request it names builds.**
 ///
 /// The recourse TABLE routes this variant to `Recourse::None`, and the
@@ -1115,7 +1114,7 @@ fn carries_no_named_recourse(err: &BlendError, what: &str) {
 ///
 /// Reached through the CHAMFER door. The check is no longer only
 /// there — FILLET-E1 put the shared size gate in `build.rs`, so the
-/// fillet door answers `NonpositiveSize` too — and this row stays on
+/// fillet door answers `Size` too — and this row stays on
 /// the chamfer because that is where the SETBACK half of the sentence
 /// ("a positive radius or setback") is followable. The fillet door's
 /// own row is E1's.
@@ -1126,7 +1125,7 @@ fn a_nonpositive_size_gives_advice_the_recourse_table_says_it_has_none_of() {
     for size in [0.0, -0.1] {
         let err = refusal(&body, &edges, size, "a nonpositive setback", true);
         assert!(
-            matches!(err, BlendError::NonpositiveSize { .. }),
+            matches!(err, BlendError::Size { .. }),
             "a nonpositive size is refused at the door, got {err:?}"
         );
         carries_no_named_recourse(&err, "a nonpositive setback");
@@ -1138,6 +1137,52 @@ fn a_nonpositive_size_gives_advice_the_recourse_table_says_it_has_none_of() {
         );
     }
     chamfers(&body, &edges, 0.1, "the positive setback it names");
+}
+
+/// **A size under the band's zero advises a larger one, and the request
+/// it names builds**: both doors carry the size's own lever, decided and
+/// in band alike; the larger setback is followed through the chamfer, as
+/// the nonpositive row above follows its own.
+#[test]
+fn a_size_under_the_bands_zero_is_followed_to_a_larger_one() {
+    let body = cube(1.0, tol());
+    let edges = query::all_edges(&body);
+    let band = Band::linear(tol()).expect("the run's band forms");
+    let finished = sweep::test_support::at_rest(&body, tol());
+    for (size, what, decided_zero) in [
+        (band.zero() / 1e3, "a size the band decides zero", true),
+        (
+            (band.zero() + band.escalate()) / 2.0,
+            "a size in band",
+            false,
+        ),
+    ] {
+        for err in [
+            fillet_edges(&finished, &edges, size, tol()).map(|_| ()),
+            chamfer_edges(&finished, &edges, size, tol()).map(|_| ()),
+        ] {
+            let err = err.expect_err(what).error;
+            let refused_as = if decided_zero {
+                matches!(
+                    err,
+                    BlendError::Size {
+                        refusal: BlendSizeRefusal::Band(_),
+                    }
+                )
+            } else {
+                matches!(
+                    err,
+                    BlendError::Escalated {
+                        decision: BlendDecision::Size,
+                        ..
+                    }
+                )
+            };
+            assert!(refused_as, "{what}: refused at the door, got {err:?}");
+            carries(&err, FILLET3_SIZE_RECOURSE, what);
+        }
+    }
+    chamfers(&body, &edges, 0.1, "the larger setback it names");
 }
 
 /// **`RepeatedEdge` advises "request each edge once", and the request

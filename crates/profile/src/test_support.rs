@@ -23,6 +23,13 @@ pub fn bulge_loop<T: geom_core::Decide>(chain: Vec<(Point2<T>, T)>) -> ProfileLo
     ProfileLoop::from_chain(crate::lower_chain(&chain))
 }
 
+/// The containment rays' directions, `(cos, sin)` in retry order: the
+/// table validation reads, for a test that lays a vertex on a ray.
+#[must_use]
+pub fn ray_directions() -> [(f64, f64); 16] {
+    crate::validate::ray_directions()
+}
+
 /// How far past its boundary a fillet lever's value still fits exactly
 /// at `band`: the reach the fillet doors offer their levers within.
 #[must_use]
@@ -169,7 +176,8 @@ pub fn decided_facts<T: Real>(vp: &crate::ValidatedProfile<T>) -> String {
     out
 }
 
-/// One arc verb's loop as its door stores it, `q` the quantity that
+/// One arc verb's constructed loop as its door stores it, `q` the
+/// quantity that
 /// fixes the arc's radius: a radius, a bulge, a through-point's or a
 /// target's coordinate, a leg's length.
 ///
@@ -183,51 +191,54 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
     verb: &str,
     q: T,
     t: geom_core::Tol,
-) -> ProfileLoop<T> {
-    let l = T::from_f64;
+) -> crate::ConstructedLoop<T> {
+    let l = geom_core::test_support::fixture::<T>;
     let p = |x: f64, y: f64| Point2::new(l(x), l(y));
     match verb {
-        "circle" => crate::circle(p(0.3, 0.2), q, t).unwrap().loop_.into_loop(),
-        "split circle" => crate::circle_split(p(1.0, 0.5), q, 3, l(0.25), t)
-            .unwrap()
-            .loop_
-            .into_loop(),
-        "bulge" | "bulge cw" => crate::Open
-            .at(p(0.0, 0.0))
-            .line_to(p(4.0, 0.0), t)
-            .unwrap()
-            .arc_to(
-                crate::Bulge {
-                    p: p(4.0, 4.0),
-                    b: q,
-                },
-                t,
-            )
-            .unwrap()
-            .line_to(p(0.0, 4.0), t)
-            .unwrap()
-            .line_to(crate::Start, t)
-            .unwrap()
-            .loop_
-            .into_loop(),
-        "via" | "via cw" => crate::Open
-            .at(p(0.0, 0.0))
-            .line_to(p(4.0, 0.0), t)
-            .unwrap()
-            .arc_to(
-                crate::Via {
-                    q: Point2::new(q, l(2.0)),
-                    p: p(4.0, 4.0),
-                },
-                t,
-            )
-            .unwrap()
-            .line_to(p(0.0, 4.0), t)
-            .unwrap()
-            .line_to(crate::Start, t)
-            .unwrap()
-            .loop_
-            .into_loop(),
+        "circle" => crate::circle(p(0.3, 0.2), q, t).unwrap().loop_,
+        "split circle" => {
+            crate::circle_split(p(1.0, 0.5), q, 3, l(0.25), t)
+                .unwrap()
+                .loop_
+        }
+        "bulge" | "bulge cw" => {
+            crate::Open
+                .at(p(0.0, 0.0))
+                .line_to(p(4.0, 0.0), t)
+                .unwrap()
+                .arc_to(
+                    crate::Bulge {
+                        p: p(4.0, 4.0),
+                        b: q,
+                    },
+                    t,
+                )
+                .unwrap()
+                .line_to(p(0.0, 4.0), t)
+                .unwrap()
+                .line_to(crate::Start, t)
+                .unwrap()
+                .loop_
+        }
+        "via" | "via cw" => {
+            crate::Open
+                .at(p(0.0, 0.0))
+                .line_to(p(4.0, 0.0), t)
+                .unwrap()
+                .arc_to(
+                    crate::Via {
+                        q: Point2::new(q, l(2.0)),
+                        p: p(4.0, 4.0),
+                    },
+                    t,
+                )
+                .unwrap()
+                .line_to(p(0.0, 4.0), t)
+                .unwrap()
+                .line_to(crate::Start, t)
+                .unwrap()
+                .loop_
+        }
         "tangent" | "tangent cw" => {
             let far = if verb == "tangent" { 2.0 } else { -2.0 };
             crate::Open
@@ -242,24 +253,24 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .line_to(crate::Start, t)
                 .unwrap()
                 .loop_
-                .into_loop()
         }
-        "onto" => crate::Open
-            .at(p(0.0, 0.0))
-            .toward(l(0.0), l(1.0), t)
-            .unwrap()
-            .line(q, t)
-            .unwrap()
-            .toward(l(1.0), l(0.0), t)
-            .unwrap()
-            .tangent_arc_to(p(0.25, 1.0), t)
-            .unwrap()
-            .arc_onto(crate::Start, t)
-            .unwrap()
-            .toward(l(-1.0), l(0.0), t)
-            .unwrap()
-            .loop_
-            .into_loop(),
+        "onto" => {
+            crate::Open
+                .at(p(0.0, 0.0))
+                .toward(l(0.0), l(1.0), t)
+                .unwrap()
+                .line(q, t)
+                .unwrap()
+                .toward(l(1.0), l(0.0), t)
+                .unwrap()
+                .tangent_arc_to(p(0.25, 1.0), t)
+                .unwrap()
+                .arc_onto(crate::Start, t)
+                .unwrap()
+                .toward(l(-1.0), l(0.0), t)
+                .unwrap()
+                .loop_
+        }
         "sweep" | "sweep cw" => {
             let side = if verb == "sweep" {
                 crate::ArcSide::Left
@@ -284,7 +295,6 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .line_to(crate::Start, t)
                 .unwrap()
                 .loop_
-                .into_loop()
         }
         "fillet" => {
             let (east, north) = (0.0_f64, core::f64::consts::FRAC_PI_2);
@@ -316,7 +326,6 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .to(crate::Start, t)
                 .unwrap()
                 .loop_
-                .into_loop()
         }
         "arc len" | "arc len cw" => {
             let side = if verb == "arc len" {
@@ -342,36 +351,36 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .line_to(crate::Start, t)
                 .unwrap()
                 .loop_
-                .into_loop()
         }
         // The `Radius` arrival, an arc extension off the tip, with a
         // fillet between it and a straight arrival: the extension's arc
         // and a fillet in its carrier form.
-        "radius" => crate::Open
-            .at(p(2.0, -1.0))
-            .toward(l(0.0), l(1.0), t)
-            .unwrap()
-            .line(l(1.0), t)
-            .unwrap()
-            .arc_fillet(
-                crate::Radius {
-                    r: q,
-                    side: crate::ArcSide::Left,
-                },
-                l(0.5),
-                t,
-            )
-            .unwrap()
-            .toward(l(-1.0), l(0.0), t)
-            .unwrap()
-            .at(p(-1.0, 1.0), t)
-            .unwrap()
-            .line(l(1.0), t)
-            .unwrap()
-            .line_to(crate::Start, t)
-            .unwrap()
-            .loop_
-            .into_loop(),
+        "radius" => {
+            crate::Open
+                .at(p(2.0, -1.0))
+                .toward(l(0.0), l(1.0), t)
+                .unwrap()
+                .line(l(1.0), t)
+                .unwrap()
+                .arc_fillet(
+                    crate::Radius {
+                        r: q,
+                        side: crate::ArcSide::Left,
+                    },
+                    l(0.5),
+                    t,
+                )
+                .unwrap()
+                .toward(l(-1.0), l(0.0), t)
+                .unwrap()
+                .at(p(-1.0, 1.0), t)
+                .unwrap()
+                .line(l(1.0), t)
+                .unwrap()
+                .line_to(crate::Start, t)
+                .unwrap()
+                .loop_
+        }
         other => panic!("no such verb: {other}"),
     }
 }

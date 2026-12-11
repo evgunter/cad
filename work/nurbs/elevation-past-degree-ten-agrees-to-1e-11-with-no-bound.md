@@ -147,3 +147,12 @@ reaches it.
 the seed drew it, not the diff (which touches no spline code). It is
 this row's degree-25 case past its envelope; whoever bounds elevation
 past degree 10 pins the seed beside the fix.
+
+## Seen red on a PR's gate (2026-12-06)
+
+Hosted run 47643517387, job `test (kernel)`, on `161d091996` (PR 8493,
+`embed/cover-gauge`, which touches no elevation code):
+`geom::all curves_elevation_conditioning::high_degree_clusters_elevate_within_their_measured_envelope`
+red at `p=25, 4 knots: 2.1603419863705862e-11`, `CAD_FUZZ_SEED=0x28ab2acd993deb15
+CAD_FUZZ_EFFORT=1`. It reproduces locally at that seed on that head
+(gate env, opt-level 1).

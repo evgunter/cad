@@ -252,7 +252,7 @@ const SECTION_WITHIN_CAUSE: &str =
     "The section curve's own rounding over this edge can account for this miss.";
 
 /// Typed failure of the joining step.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum JoinError {
     /// The join order escalated: building its frame, or comparing two
     /// section points in it ([`OrderDecision`]).
@@ -285,14 +285,6 @@ pub enum JoinError {
     /// classifies a convex graze with its material, and rule (a) refuses
     /// a concave one ([`crate::SplitReduceError::KnifeEdge`]).
     DegenerateSection {
-        /// The completed null face.
-        face: FaceKey,
-    },
-    /// A slit trace whose tree holds an edge that is not a line: its
-    /// slit would be two coincident curved edges, which no contact record
-    /// backs and tier 3′ refuses
-    /// (`work/heldrecords/a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs.md`).
-    CurvedSlitTrace {
         /// The completed null face.
         face: FaceKey,
     },
@@ -700,7 +692,6 @@ impl JoinError {
             | Self::SectionUnresolved { .. }
             | Self::OpenConicChord { .. }
             | Self::RunEdgeCarrierUnsupported { .. }
-            | Self::CurvedSlitTrace { .. }
             | Self::SectionArcTangent { .. }
             | Self::SingleSiteSectionLoop { .. } => Ok(Refusal::Limit),
             // A kernel fault, a corruption, two readings that disagree.
@@ -896,14 +887,6 @@ impl JoinError {
                 "a section is degenerate: it bounds zero area, which no section the \
                  reduction admits does. {}",
                 geom_core::KERNEL_DEFECT_ENDING
-            ),
-            Self::CurvedSlitTrace { .. } => write!(
-                f,
-                "an arc lying in the cut, wrapped round at both ends by the material \
-                 across it, would leave two coincident arcs that no contact record backs \
-                 (`work/heldrecords/a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs.md`). \
-                 {}",
-                geom_core::NOT_YET_ENDING
             ),
             Self::RingHoming(e) => e.render_as(
                 f,
@@ -1371,7 +1354,8 @@ impl ChordJoiner {
     /// connects it to its own polygon, so it belongs in the face of
     /// the ring it meets. Refuses when that ring is pending in another
     /// face, or when the two halves share a pending loop (a polygon
-    /// completing inside a ring nothing has placed).
+    /// completing inside a ring nothing has placed). The move
+    /// (`ring_move_minting`) mints the rows the destination owes.
     ///
     /// Every lane runs it on a match's halves before anything reads
     /// which loop or face they are in: the role order, the
@@ -1380,6 +1364,7 @@ impl ChordJoiner {
         &mut self,
         body: &mut Body<T>,
         (h1, h2): (HalfEdgeKey, HalfEdgeKey),
+        tol: Tol,
     ) -> Result<(), JoinError> {
         let ((l1, f1), (l2, f2)) = (he_loop(body, h1)?, he_loop(body, h2)?);
         let (p1, p2) = (self.pending.contains_key(l1), self.pending.contains_key(l2));
@@ -1399,7 +1384,7 @@ impl ChordJoiner {
             (true, false) | (false, true) => {
                 let (ring, to) = if p1 { (l1, f2) } else { (l2, f1) };
                 if f1 != f2 {
-                    body.ring_move(ring, to)?;
+                    body.ring_move_minting(ring, to, tol)?;
                 }
                 self.pending.remove(ring);
             }
@@ -2921,7 +2906,7 @@ pub(crate) fn apex_section_ruling<T: geom_brep::ScalarLanes>(
 /// driver that nudges a part one way on `ClosedOffApex` and another on
 /// `NoRulingInside`. Then carry it and delete this paragraph and the
 /// disposition row with it.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum ApexSectionReading {
     /// The table reads the plane's section of the cone as a closed
     /// conic, standing off the apex.
@@ -5690,7 +5675,7 @@ impl ChordJoiner {
                 .get_half_edge(outside)
                 .ok_or_else(|| corrupt_he(outside))?
                 .parent_loop;
-            self.rehome_rings(body, oldf, newf, remainder)?;
+            self.rehome_rings(body, oldf, newf, remainder, tol)?;
         }
         Ok(minted)
     }
@@ -5734,7 +5719,7 @@ impl ChordJoiner {
             .ok_or_else(|| corrupt_he(plus))?
             .parent_loop;
         if !loop_holds_outer(body, oldf, outer, lone, self.band)? {
-            return self.rehome_rings(body, oldf, lone, held);
+            return self.rehome_rings(body, oldf, lone, held, tol);
         }
         if held == outer {
             return Err(invariant(
@@ -5742,24 +5727,24 @@ impl ChordJoiner {
             ));
         }
         let cut = self.cut_hole(body, oldf, lone, tol)?;
-        let enclosed = self.promote_ring(body, oldf, held)?;
-        self.rehome_rings(body, oldf, enclosed, cut)
+        let enclosed = self.promote_ring(body, oldf, held, tol)?;
+        self.rehome_rings(body, oldf, enclosed, cut, tol)
     }
 
-    /// **`ring` of `oldf` promoted to a face of its own** (`mfkrh`), a
-    /// fragment of `oldf` lying in its region with its material on the
-    /// same side, where `mfkrh` derives a promoted ring's face as facing
-    /// the other way. No door states the bit: `mfkrh` refuses a stated
-    /// sense on the old face's chart that disagrees with the one it
-    /// derives (`SenseContradictsChart`), so the bit is set after.
+    /// **`ring` of `oldf` promoted to a face of its own**, a fragment of
+    /// `oldf` lying in its region with its material on the same side:
+    /// `mfkrh_piece_minting` keeps `oldf`'s sense, where `mfkrh` derives
+    /// a promoted ring's face as facing the other way, and mints the
+    /// rows the new face owes.
     fn promote_ring<T: Decide + crate::props::AtRestPolicy>(
         &mut self,
         body: &mut Body<T>,
         oldf: FaceKey,
         ring: LoopKey,
+        tol: Tol,
     ) -> Result<FaceKey, JoinError> {
         body.get_face(oldf).ok_or_else(|| corrupt_face(oldf))?;
-        let promoted = body.mfkrh_piece(ring)?.face;
+        let promoted = body.mfkrh_piece_minting(ring, tol)?.face;
         self.slivers.insert(promoted, ());
         self.fragments
             .push((promoted, oldf))
@@ -5829,7 +5814,7 @@ impl ChordJoiner {
         // disagree with the sense set on it, and the seam zip reads each
         // wall-off face's conic against its partner's
         // (`boolean::zip::one_vertex_sense`).
-        self.promote_ring(body, oldf, ring)?;
+        self.promote_ring(body, oldf, ring, tol)?;
         let replan = JoinPlan::of(body, plan.halves, SegmentEdge::Locus(plan.locus), self.band)?;
         let walled_from = self.fragments.rows().len();
         // The halves' loop is now the promoted face's outer, which
@@ -5865,7 +5850,7 @@ impl ChordJoiner {
         };
         let cut = self.cut_hole(body, oldf, hole, tol)?;
         if let Some(disc) = disc {
-            self.rehome_rings(body, oldf, disc, cut)?;
+            self.rehome_rings(body, oldf, disc, cut, tol)?;
         }
         Ok(minted)
     }
@@ -5899,12 +5884,16 @@ impl ChordJoiner {
     /// the point-in-face door ([`strut_in_run`]), the reading
     /// `boolean::fate::rehome` re-homes its rings by. Any other ring no
     /// reading places refuses.
+    ///
+    /// A ring moves through `ring_move_minting`, which mints the rows
+    /// `newf` owes where the ring's own rows do not stand on it.
     fn rehome_rings<T: geom_brep::ScalarLanes>(
         &mut self,
         body: &mut Body<T>,
         oldf: FaceKey,
         newf: FaceKey,
         remainder: LoopKey,
+        tol: Tol,
     ) -> Result<(), JoinError> {
         let rings = body
             .get_face(oldf)
@@ -5958,14 +5947,14 @@ impl ChordJoiner {
                                holding it",
                     });
                 }
-                RingSide::In => body.ring_move(ring, newf)?,
+                RingSide::In => body.ring_move_minting(ring, newf, tol)?,
                 RingSide::Out => {}
                 RingSide::OnRun if is_pierce_ring(body, ring)? => {
                     self.pending.insert(ring, ());
                 }
                 RingSide::Undecided if is_pierce_ring(body, ring)? => {
                     match strut_in_run(body, ring, newf, self.band)? {
-                        Some(true) => body.ring_move(ring, newf)?,
+                        Some(true) => body.ring_move_minting(ring, newf, tol)?,
                         Some(false) => {}
                         None => return Err(JoinError::RingHomingAmbiguous { ring }),
                     }
@@ -7623,7 +7612,7 @@ mod pending_ring_tests {
         let (he1, he2) = (outer_from(body, face, a), outer_from(body, face, b));
         let made = body.mef_chord(MefSite::Chords { he1, he2 }, tol()).unwrap();
         let remainder = body.get_half_edge(he2).unwrap().parent_loop;
-        j.rehome_rings(body, face, made.face, remainder)?;
+        j.rehome_rings(body, face, made.face, remainder, tol())?;
         Ok(made.face)
     }
 
@@ -7641,7 +7630,7 @@ mod pending_ring_tests {
         h1: HalfEdgeKey,
         h2: HalfEdgeKey,
     ) -> Result<Vec<EdgeKey>, JoinError> {
-        j.place_pending(body, (h1, h2))?;
+        j.place_pending(body, (h1, h2), tol())?;
         let plan = j.plan(body, (h1, h2), SegmentEdge::Locus(None))?;
         let (p1, p2) = (
             body.half_edge_start_point(h1).unwrap(),

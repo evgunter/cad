@@ -89,7 +89,7 @@ fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
     let span = Span::new(&carrier, (T::zero(), T::from_f64(stop)));
     let walked = super::method(&span, surface, band());
-    let reaches = walked.reaches().to_vec();
+    let reaches = walked.reaches();
     let on = |_| false;
     let alone = place(&span, &walked.roots, &[], &on, band());
     let every = place(&span, &walked.roots, &reaches, &on, band());
@@ -258,24 +258,10 @@ fn a_leaf_and_its_witness_place_a_crossing_alike_or_refuse() {
     );
 }
 
-/// **On a thin torus the residual's root lies within the crossing's
-/// reach, and an end within it refuses.** The torus has a 100 m major
-/// radius and a 0.1 m tube; a cubic segment leaves its outer equator at a
-/// sine of `10⁻³`. The canonical quartic composed along the carrier
-/// carries terms of the order of `R⁴`, so at `f64` its sign change stands
-/// a dozen zero bands along the edge from the metred residual's own,
-/// found here to adjacent scalars; the stored crossing reads ON.
-///
-/// The form meters the distance through a divisor that is `R / r` times
-/// too large on this torus, so the walk's bound on where a point can read
-/// ON is that much longer than the band over the sine: more than a
-/// hundred thousand zero bands. The residual's root is within it. On the
-/// whole span the crossing is inside, the ends being farther off than
-/// that; with the span cut a hundred thousand zero bands past the
-/// crossing, where the crossing read for itself is inside, it refuses.
-#[test]
-fn on_a_thin_torus_the_residuals_root_is_within_reach_and_a_near_end_refuses() {
-    let (major, minor, sin) = (100.0, 0.1, 1e-3);
+/// A torus of `major` by `minor` radii and a cubic segment that leaves
+/// its outer equator at `q` at the sine `sin`, its parameter linear along
+/// it, and the segment's length.
+fn leaving_the_equator(major: f64, minor: f64, sin: f64) -> (Surface<f64>, NurbsCurve3<f64>, f64) {
     let n = unit(Vec3::new(0.3, 0.5, 0.81));
     let e1 = unit(n.cross(Vec3::unit_z()));
     let e2 = n.cross(e1);
@@ -289,41 +275,81 @@ fn on_a_thin_torus_the_residuals_root_is_within_reach_and_a_near_end_refuses() {
     let d = unit(e2 * (1.0f64 - sin * sin).sqrt() + e1 * sin);
     let len = 0.5 * (major + minor) * sin;
     let net = segment(3, q - d * (0.37 * len), q + d * (0.63 * len));
-    let root = residual_root(&net, &ring);
-    let off = |t: f64| crate::implicit_residual(&ring, net.eval(t)).abs();
-    assert!(
-        off(root) < 1e-3 * ZERO,
-        "the residual's root: {}",
-        off(root)
-    );
-    let at_f64: At<f64> = (|t| t, |r| r.metres(ZERO));
-    let whole = read(&net, &ring, 1.0, at_f64);
-    let Some(found) = whole.stored else {
-        panic!(
-            "the crossing is stored on the whole span: {:?}",
-            whole.every
+    (ring, net, len)
+}
+
+/// **On a ring, thin or not, the crossing is the residual's and its
+/// reach is the band over the sine.** A cubic segment leaves a torus's
+/// outer equator at a sine of `10⁻³` or `10⁻²`, on tori of 100 m by
+/// 0.1 m, 100 m by 1 cm and 10 m by 1 m. The composite is posed about the
+/// tube's core, so at `f64` its sign change stands within a twentieth of
+/// a zero band of the metred residual's own, found here to adjacent
+/// scalars (about the torus's centre it stood a dozen bands off on the
+/// first). The walk meters the distance through the divisor over the
+/// part of the piece within the band, of the tube's scale there, so the
+/// reach is the band over the sine to a tenth (through the hull's
+/// divisor it was `R / r` times that). An end cut a hundred thousand
+/// zero bands past the crossing is outside the reach, and the crossing
+/// is placed inside; an end half the reach past it reads ON itself, and
+/// the crossing is joined to it.
+#[test]
+fn on_a_ring_the_crossing_is_the_residuals_and_its_reach_the_band_over_the_sine() {
+    for (major, minor, sin) in [
+        (100.0, 0.1, 1e-3),
+        (100.0, 0.1, 1e-2),
+        (100.0, 0.01, 1e-2),
+        (10.0, 1.0, 1e-2),
+    ] {
+        let tag = format!("R {major}, r {minor}, sine {sin}");
+        let (ring, net, len) = leaving_the_equator(major, minor, sin);
+        let root = residual_root(&net, &ring);
+        let off = |t: f64| crate::implicit_residual(&ring, net.eval(t)).abs();
+        assert!(
+            off(root) < 1e-3 * ZERO,
+            "{tag}: the residual's root: {}",
+            off(root)
         );
-    };
-    assert!(off(found) <= ZERO, "the crossing reads ON: {}", off(found));
-    let along = (found - root).abs() * len;
-    assert!(
-        along > ZERO,
-        "the crossing lies {} zero bands along the edge from the residual's root",
-        along / ZERO
-    );
-    assert!(
-        along <= whole.reach && whole.reach > 1e5 * ZERO,
-        "the residual's root is within the reach: {} of {} zero bands",
-        along / ZERO,
-        whole.reach / ZERO
-    );
-    let near = read(&net, &ring, found + 1e5 * ZERO / len, at_f64);
-    assert!(
-        near.alone == Some("inside") && near.every.is_err() && near.stored.is_none(),
-        "an end within the reach: alone {:?}, for every candidate {:?}",
-        near.alone,
-        near.every
-    );
+        let at_f64: At<f64> = (|t| t, |r| r.metres(ZERO));
+        let whole = read(&net, &ring, 1.0, at_f64);
+        let Some(found) = whole.stored else {
+            panic!(
+                "{tag}: the crossing is stored on the whole span: {:?}",
+                whole.every
+            );
+        };
+        assert!(
+            off(found) <= ZERO,
+            "{tag}: the crossing reads ON: {}",
+            off(found)
+        );
+        let along = (found - root).abs() * len;
+        assert!(
+            along <= 0.05 * ZERO,
+            "{tag}: the crossing lies {} zero bands along the edge from the residual's root",
+            along / ZERO
+        );
+        let over_sine = ZERO / sin;
+        assert!(
+            (over_sine..=1.1 * over_sine).contains(&whole.reach),
+            "{tag}: the reach is {} zero bands, the band over the sine {}",
+            whole.reach / ZERO,
+            over_sine / ZERO
+        );
+        let far = read(&net, &ring, found + 1e5 * ZERO / len, at_f64);
+        assert!(
+            far.every == Ok("inside") && far.stored.is_some(),
+            "{tag}: an end past the reach: for every candidate {:?}, stored {:?}",
+            far.every,
+            far.stored
+        );
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
+        let span = Span::new(&carrier, (0.0, found + 0.5 * whole.reach / len));
+        let near = cross(&span, &ring, band()).map(|f| f.meetings);
+        assert!(
+            matches!(near.as_deref(), Ok([m]) if matches!(m.on_span, OnSpan::Joined { .. })),
+            "{tag}: an end within the reach reads ON, and the crossing is its: {near:?}"
+        );
+    }
 }
 
 /// **At `Interval` the readers answer as at `f64`, or refuse**: the
@@ -338,9 +364,10 @@ fn on_a_thin_torus_the_residuals_root_is_within_reach_and_a_near_end_refuses() {
 /// - A shallow line whose zero stands `10⁻¹³` inside the span's end: the
 ///   end's meeting or a window, never a crossing placed inside.
 /// - The thin torus of
-///   [`on_a_thin_torus_the_residuals_root_is_within_reach_and_a_near_end_refuses`],
-///   its span cut a hundred thousand zero bands past the `f64` crossing:
-///   no crossing is placed inside, and a window refuses.
+///   [`on_a_ring_the_crossing_is_the_residuals_and_its_reach_the_band_over_the_sine`]
+///   (100 m by 0.1 m, sine `10⁻³`), its span cut half the `f64` reach past
+///   the `f64` crossing: no crossing is placed inside, and a window
+///   refuses.
 #[test]
 fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     let point = |x: f64| Interval::from_bounds(x, x);
@@ -440,27 +467,20 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     assert!(!inside, "the end's meeting or a window, never one inside");
 
     // The thin torus, its span cut within the reach.
-    let (major, minor, sin) = (100.0, 0.1, 1e-3);
-    let n = unit(Vec3::new(0.3, 0.5, 0.81));
-    let e1 = unit(n.cross(Vec3::unit_z()));
-    let e2 = n.cross(e1);
-    let q = Point3::new(0.1, 0.2, 0.3);
-    let ring = Surface::Torus {
-        frame: geom::Frame::new(q - e1 * (major + minor), n, e1),
-        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
-    };
-    let d = unit(e2 * (1.0f64 - sin * sin).sqrt() + e1 * sin);
-    let len = 0.5 * (major + minor) * sin;
-    let net = segment(3, q - d * (0.37 * len), q + d * (0.63 * len));
+    let (ring, net, len) = leaving_the_equator(100.0, 0.1, 1e-3);
     let at_f64: At<f64> = (|t| t, |r| r.metres(ZERO));
-    let Some(found) = read(&net, &ring, 1.0, at_f64).stored else {
+    let whole = read(&net, &ring, 1.0, at_f64);
+    let Some(found) = whole.stored else {
         panic!("the f64 crossing is stored on the whole span");
     };
     let carrier = lifted(&net);
     let fat_ring = ring.map_scalar(geom_core::lift::Stated(&point));
-    let span = Span::new(&carrier, (point(0.0), point(found + 1e5 * ZERO / len)));
+    let span = Span::new(
+        &carrier,
+        (point(0.0), point(found + 0.5 * whole.reach / len)),
+    );
     let walked = super::method(&span, &fat_ring, band());
-    let placed = place(&span, &walked.roots, walked.reaches(), &on, band());
+    let placed = place(&span, &walked.roots, &walked.reaches(), &on, band());
     assert!(
         placed
             .meetings
@@ -475,10 +495,78 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
             .any(|(_, why)| matches!(why, PlaceWhy::Reach | PlaceWhy::End(_)))
             || walked.windows.iter().any(|(_, fault)| matches!(
                 fault,
-                MeetFault::Unsettled(Unsettled::Reach) | MeetFault::Touch(_)
+                MeetFault::Unsettled(Unsettled::Reach | Unsettled::Tangency) | MeetFault::Touch(_)
             )),
         "and a window refuses by the end's reading or the reach: {:?} {:?}",
         placed.refused,
         walked.windows
     );
+}
+
+/// **A crossing's reach holds every point that reads ON, at `f64` and
+/// at `Interval`**: on rings thin and fat, a cubic leaving the outer
+/// equator at sines from `10⁻³` to `1` is walked at each scalar (at
+/// `Interval` every datum a point), and the stored crossing's reach in
+/// metres is no shorter than the farthest point along the edge from it
+/// whose `f64` residual reads ON, found by a scan of twenty thousand
+/// steps over three times the band over the sine about it. At `f64` the
+/// reach on the thin rings exceeds that stretch by a part in two
+/// thousand or less, with nothing padded (DESIGN `[simple.conditioned]`);
+/// on the fat rings at a sine of one by about `r²/2R²`. Red under a
+/// reach shorter than the stretch it bounds, which the band-over-the-sine
+/// window of
+/// [`on_a_ring_the_crossing_is_the_residuals_and_its_reach_the_band_over_the_sine`]
+/// cannot see.
+#[test]
+fn a_crossings_reach_holds_every_point_that_reads_on() {
+    let point = |x: f64| Interval::from_bounds(x, x);
+    for (major, minor, sin) in [
+        (100.0, 0.1, 1e-3),
+        (100.0, 0.1, 1e-2),
+        (1.0, 0.9, 1e-1),
+        (1.0, 0.9, 1.0),
+        (1.0, 0.5, 1.0),
+    ] {
+        let tag = format!("R {major}, r {minor}, sine {sin}");
+        let (ring, net, len) = leaving_the_equator(major, minor, sin);
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.map_scalar(point)));
+        let fat_ring = ring.map_scalar(geom_core::lift::Stated(&point));
+        let span = Span::new(&carrier, (point(0.0), point(1.0)));
+        let walked = super::method(&span, &fat_ring, band());
+        let reaches = walked.reaches();
+        let (&[root], &[reach]) = (&walked.roots[..], &reaches[..]) else {
+            panic!(
+                "{tag}: one crossing at Interval: {:?}, windows {:?}",
+                walked.roots, walked.windows
+            );
+        };
+        let (found, reach) = (root.lo(), reach.metres(ZERO));
+        // The farthest point along the edge from `found` whose `f64`
+        // residual reads ON, by a scan.
+        let farthest = |found: f64| {
+            let half = (3.0 * ZERO / sin / len).min(0.3);
+            let steps = 20_000;
+            (0..=steps)
+                .map(|i| {
+                    #[allow(clippy::cast_precision_loss)]
+                    let t = found - half + 2.0 * half * (i as f64 / steps as f64);
+                    t
+                })
+                .filter(|&t| (0.0..=1.0).contains(&t))
+                .filter(|&t| crate::implicit_residual(&ring, net.eval(t)).abs() <= ZERO)
+                .map(|t| (t - found).abs() * len)
+                .fold(0.0, f64::max)
+        };
+        let flat = read(&net, &ring, 1.0, (|t| t, |r| r.metres(ZERO)));
+        let flat_found = flat
+            .stored
+            .unwrap_or_else(|| panic!("{tag}: stored at f64"));
+        for (at, reach, found) in [("Interval", reach, found), ("f64", flat.reach, flat_found)] {
+            let farthest = farthest(found);
+            assert!(
+                farthest > 0.0 && reach >= farthest,
+                "{tag}, {at}: the reach {reach:e} m against the farthest point that reads ON, {farthest:e} m"
+            );
+        }
+    }
 }

@@ -10,19 +10,22 @@
 //! Two regions ask it: an edge's at its certification ([`edge_in_box`],
 //! which `crate::certify`'s engine asks before any check), and a body's
 //! faces at the finished-body gate (`topo::session_box`'s fold, which
-//! reads the cover and the points and hands them to [`region_in_box`]).
+//! reads the cover and the points toward each face of the box and hands
+//! them to [`region_in_box`], so its refusal names the faces: its reach
+//! is a [`BoxReach`] of its own).
 
 use geom::Curve3;
 use geom::cover::{BoxAxes, Cover, ParamWindow};
 use geom_core::{Band, Decide, Lever, Margin, MarginDiag, Point3, Sign};
 
 /// The decision on a region's cover: its margin the box's extent less
-/// the cover's largest `|coordinate|`.
+/// the cover's largest `|coordinate|`, or, where the box is asked which
+/// of its faces a body's cover reaches past, its reach toward one.
 pub const SESSION_BOX_REACH: &str = "session_box_reach";
 
 /// The decision on points known to lie on a region, asked where its
 /// cover reaches past the box: its margin the box's extent less their
-/// largest `|coordinate|`.
+/// largest `|coordinate|`, or their reach toward one face of the box.
 pub const SESSION_BOX_POINT: &str = "session_box_point";
 
 /// The box's one recourse: the box bounds the model, not the tolerance,
@@ -32,19 +35,21 @@ pub const SESSION_BOX_RECOURSE: &str =
 
 /// **Why a region is not shown in the session box.** `U` names what has
 /// no cover and why: a face of a body with its cover's refusal, or an
-/// edge's own refusal ([`EdgeUncovered`]).
+/// edge's own refusal ([`EdgeUncovered`]). `P` is what the box reports of
+/// a reach past it ([`BoxReach::Past`]): its margin, or topo's faces of
+/// the box with the margin at each.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum BoxRefusal<U> {
+pub enum BoxRefusal<U, P = MarginDiag> {
     /// A point known to lie on the region is definitely past the box.
     Point {
         /// The box's extent less the points' reach, metres (negative).
-        margin: MarginDiag,
+        margin: P,
     },
     /// The region's cover reaches definitely past the box and no point
     /// known to lie on it does: a limit, not a finding.
     Unshown {
         /// The box's extent less the cover's reach, metres (negative).
-        margin: MarginDiag,
+        margin: P,
     },
     /// Part of the region has no cover, and no point read on it is
     /// definitely past the box. Its standing is `U`'s cause: a limit
@@ -69,15 +74,41 @@ pub fn past_the_box_as<T: Decide>(name: &'static str, reach: T, band: Band) -> O
     }
 }
 
+/// **A reach the box decides**: one largest `|coordinate|` (any
+/// [`Decide`] scalar, read by [`past_the_box_as`]), or a reach toward
+/// each face of the box (topo's, decided face by face, so its refusal
+/// names the faces). [`region_in_box`] reads either the same way.
+pub trait BoxReach: Copy {
+    /// What a refusal reports of a reach past the box.
+    type Past;
+    /// `name`'s decision on the box's extent less the reach: what is
+    /// definitely past the box, `None` where nothing is.
+    fn past_the_box(self, name: &'static str, band: Band) -> Option<Self::Past>;
+    /// Whether every reading the reach holds is a finite number.
+    fn reads_finite(&self) -> bool;
+}
+
+impl<T: Decide> BoxReach for T {
+    type Past = MarginDiag;
+
+    fn past_the_box(self, name: &'static str, band: Band) -> Option<MarginDiag> {
+        past_the_box_as(name, self, band)
+    }
+
+    fn reads_finite(&self) -> bool {
+        self.is_bounded()
+    }
+}
+
 /// **The decision core**: a region whose cover reaches `cover` (its
-/// largest `|coordinate|`, or what has no cover) is in the box where
-/// that is not definitely past it; otherwise `inside`, the largest
-/// `|coordinate|` of points known to lie on the region, decides which
-/// refusal it is. `inside` is read only where the cover does not decide.
+/// largest `|coordinate|` or its reach toward each face of the box, a
+/// [`BoxReach`]; or what has no cover) is in the box where that is not
+/// definitely past it; otherwise `inside`, the same reach of points known
+/// to lie on the region, decides which refusal it is. `inside` is read only where the cover does not decide.
 /// An `inside` that is no finite number is no point past the box: moving
 /// the geometry is no way through it, so the cover's refusal stands (the
 /// limit, or what has no cover and why). This is the one rule; it is
-/// applied twice because `T::max` poisons on NaN: [`edge_points_reach`]
+/// applied twice because a fold's `max` poisons on NaN: [`edge_points_reach`]
 /// drops each non-finite point before its fold, so one such point never
 /// hides a finite one past the box, and this guard catches an `inside`
 /// that is still not finite (a caller's own fold, such as topo's over a
@@ -86,23 +117,23 @@ pub fn past_the_box_as<T: Decide>(name: &'static str, reach: T, band: Band) -> O
 /// # Errors
 ///
 /// The [`BoxRefusal`].
-pub fn region_in_box<T: Decide, U>(
-    cover: Result<T, U>,
-    inside: impl FnOnce() -> T,
+pub fn region_in_box<R: BoxReach, U>(
+    cover: Result<R, U>,
+    inside: impl FnOnce() -> R,
     band: Band,
-) -> Result<(), BoxRefusal<U>> {
+) -> Result<(), BoxRefusal<U, R::Past>> {
     let unshown = match cover {
-        Ok(reach) => match past_the_box_as(SESSION_BOX_REACH, reach, band) {
+        Ok(reach) => match reach.past_the_box(SESSION_BOX_REACH, band) {
             None => return Ok(()),
             Some(margin) => BoxRefusal::Unshown { margin },
         },
         Err(what) => BoxRefusal::Uncovered(what),
     };
     let inside = inside();
-    if !inside.is_bounded() {
+    if !inside.reads_finite() {
         return Err(unshown);
     }
-    match past_the_box_as(SESSION_BOX_POINT, inside, band) {
+    match inside.past_the_box(SESSION_BOX_POINT, band) {
         Some(margin) => Err(BoxRefusal::Point { margin }),
         None => Err(unshown),
     }
@@ -266,8 +297,9 @@ pub fn edge_cover<T: geom_core::spline::SpanLocate>(
 
 /// **An edge's region, read from inside**: the largest `|coordinate|`
 /// of points known to lie on it, its two `ends` and its carrier's own
-/// points over `span` ([`crate::edge_coordinate_reach_below`], which
-/// reads `cover`'s box where it is the edge's own). A point that is not
+/// points over `span` ([`crate::edge_coordinate_along_below`] toward
+/// each of the box's six faces, which reads `cover`'s box where it is the
+/// edge's own coordinate range). A point that is not
 /// finite reads nothing, so it never hides another point past the box;
 /// with none finite the reach is zero, past nothing. That is
 /// [`region_in_box`]'s rule (no non-finite read is a point past the box)
@@ -282,8 +314,21 @@ pub fn edge_points_reach<T: Decide>(
     cover: Option<&Cover<T>>,
 ) -> T {
     let origin = Point3::origin();
-    let on_it =
-        crate::edge_coordinate_reach_below(carrier, span, cover.map(|c| c.box_in(&BoxAxes::World)));
+    let on_it = crate::edge_coordinate_along_below(
+        carrier,
+        span,
+        cover.map(|c| c.box_in(&BoxAxes::World)),
+        [
+            &|p: Point3<T>| p.x,
+            &|p| -p.x,
+            &|p| p.y,
+            &|p| -p.y,
+            &|p| p.z,
+            &|p| -p.z,
+        ],
+    )
+    .into_iter()
+    .fold(T::zero(), T::max);
     [on_it, (a - origin).norm_inf(), (b - origin).norm_inf()]
         .into_iter()
         .filter(|&x| geom_core::is_finite_length(x))

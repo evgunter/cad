@@ -12,8 +12,7 @@
 //!
 //! The aperture rows hold plane×cone to the file's BAND posture on the
 //! cone's convention `α ∈ (0, π/2)` (the module docs; the posture itself
-//! is the open row `the-tube-and-radius-guards-decide-on-the-band-where-
-//! check-1-reads-lo`). Each was red before the guard: a cone at the
+//! is the open row `a-cones-half-angle-band-has-no-lever-where-the-surface-is-minted`). Each was red before the guard: a cone at the
 //! stored right angle minted an axis-normal circle `h·tan α ≈ 3e16`
 //! metres wide, and a cone closed to `1e-300` answered its apex lane's
 //! tangent generator. Both answers are the correctly rounded values for
@@ -25,10 +24,8 @@
 use crate::shared::tol::{band, eps};
 use geom::{Surface, SurfaceKind};
 use geom_brep::Reach;
-use geom_brep::intersect::{
-    PlaneConeSection, SectionError, cone_cylinder_section, plane_cone_section, route, route_pose,
-};
-use geom_core::test_support::fixture_lever;
+use geom_brep::intersect::{PlaneConeSection, SectionError, plane_cone_section, route, route_pose};
+use geom_brep::pair_section::cones::CONES_UNCLASSIFIED;
 use geom_core::{Point3, Vec3};
 
 const PI_6: f64 = core::f64::consts::FRAC_PI_6;
@@ -181,7 +178,9 @@ fn each_scoped_arm_serves_its_own_poses_and_refuses_the_rest() {
     for (what, a, b, want) in &cases {
         assert_eq!(served(a, b), *want, "{what}");
     }
-    // cone × cylinder: the cone first and second.
+    // cone × cylinder, the cone first and second: the section value
+    // builds every pose, the coaxial circles in closed form and the
+    // quartic by its sweep.
     let z = Vec3::unit_z();
     for (what, c, want) in [
         ("coaxial", cyl(apex, z, 0.5), true),
@@ -193,31 +192,33 @@ fn each_scoped_arm_serves_its_own_poses_and_refuses_the_rest() {
         (
             "parallel but offset",
             cyl(Point3::new(0.1, 0.0, 1.0), z, 0.5),
-            false,
+            true,
         ),
-        ("tilted", cyl(apex, Vec3::new(0.2, 0.0, 1.0), 0.5), false),
+        ("tilted", cyl(apex, Vec3::new(0.2, 0.0, 1.0), 0.5), true),
     ] {
         assert_eq!(served(&cone, &c), want, "cone x cylinder, {what}");
     }
 }
 
-/// **The refused pose carries the ARM's grounds**, not the kind pair's
-/// note: a consumer that surfaces `note` must say why THIS pose is not
-/// served, and the kind-level note says what the arm does serve.
+/// **The refused pose carries the reading's grounds**, not the kind
+/// pair's note: a consumer that surfaces `note` must say why THIS pose is
+/// not served, and the kind-level note says what the arm does serve. Two
+/// cones through one apex, which the section value classifies by no
+/// reading, carry its words.
 #[test]
 fn a_refused_pose_carries_the_arms_own_grounds() {
     let cone = cone_z(PI_6);
-    let tilted = cyl(Point3::new(0.0, 0.0, 1.0), Vec3::new(0.2, 0.0, 1.0), 0.5);
-    let posed = route_pose(&cone, &tilted, &at_apex(4.0), band()).unwrap();
-    let kind = route(SurfaceKind::Cone, SurfaceKind::Cylinder);
-    assert!(!posed.implemented);
-    assert_ne!(posed.note, kind.note);
-    let Err(SectionError::RoutesToGeneralRung { why, .. }) =
-        cone_cylinder_section(&cone, &tilted, fixture_lever(4.0), band())
-    else {
-        panic!("the arm refuses this pose");
+    let through = Surface::Cone {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_x(), Vec3::unit_y()),
+        half_angle: geom::HalfAngle::fixture(0.4),
     };
-    assert_eq!(posed.note, why);
+    let kind = route(SurfaceKind::Cone, SurfaceKind::Cone);
+    for (a, b) in [(&cone, &through), (&through, &cone)] {
+        let posed = route_pose(a, b, &at_apex(4.0), band()).unwrap();
+        assert!(!posed.implemented);
+        assert_ne!(posed.note, kind.note);
+        assert_eq!(posed.note, CONES_UNCLASSIFIED);
+    }
 }
 
 /// **Cylinder × cylinder, read one-sidedly.** Asked with the most
@@ -247,9 +248,11 @@ fn cylinder_pairs_are_refused_only_where_no_evidence_admits_them() {
     }
 }
 
-/// **Every pose of the unscoped implemented pairs is served**: a cone
-/// against a sphere or a cone is among them, its coaxial and common-apex
-/// poses the closed forms' and every other the general rung's.
+/// **Every pose of the unscoped implemented pairs is served** where a
+/// reading classifies it: a cone against a sphere is among them, its
+/// coaxial pose the closed form's and every other the general rung's. Two
+/// cones through one apex, which the section value reads elsewhere and no
+/// closed form serves, are not.
 #[test]
 fn unscoped_pairs_answer_the_kind_table() {
     let cone = cone_z(PI_6);
@@ -262,7 +265,7 @@ fn unscoped_pairs_answer_the_kind_table() {
     assert!(served(&s, &sphere(Point3::new(1.0, 0.0, 0.0), 0.7)));
     assert!(served(&cone, &sphere(Point3::new(0.0, 0.0, -1.0), 0.5)));
     assert!(served(&cone, &sphere(Point3::new(0.3, 0.0, 2.0), 0.5)));
-    assert!(served(&cone, &cone_z(0.4)));
+    assert!(!served(&cone, &cone_z(0.4)));
 }
 
 /// **An in-band pose escalates**; it is neither served nor refused. The
@@ -328,19 +331,22 @@ fn a_closed_cone_refuses_the_apex_lane_division() {
 
 /// **The pose is read over the caller's reach.** A cylinder tilted off
 /// a cone's axis by `ε/10` is coaxial to within the band over a unit
-/// reach, and definitely tilted over a reach of a thousand: the same
-/// two surfaces are served for an edge near the apex and refused for
-/// one far from it. A `route_pose` that dropped its `extent` for a
-/// constant answers both the same.
+/// reach, and in the band over a reach of thirty: the same two surfaces
+/// are served for an edge near the apex and escalate for one far from
+/// it. A `route_pose` that dropped its reach for a constant answers
+/// both the same.
 #[test]
 fn the_pose_is_read_over_the_callers_reach() {
     let cone = cone_z(PI_6);
     let tilt = 0.1 * eps();
     let c = cyl(Point3::new(0.0, 0.0, 1.0), Vec3::new(tilt, 0.0, 1.0), 0.5);
     let near = route_pose(&cone, &c, &at_apex(1.0), band()).expect("decides at a unit reach");
-    let far = route_pose(&cone, &c, &at_apex(1e3), band()).expect("decides at a long reach");
+    let far = route_pose(&cone, &c, &at_apex(30.0), band());
     assert!(near.implemented, "within the band over a unit reach");
-    assert!(!far.implemented, "definitely tilted over a long reach");
+    assert!(
+        matches!(far, Err(SectionError::Escalated(ref d)) if d.predicate == Some("coc_axes_parallel")),
+        "in the band over a reach of thirty: {far:?}"
+    );
 }
 
 /// **A pose the arm cannot classify is not served.** The aperture

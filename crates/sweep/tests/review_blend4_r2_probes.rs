@@ -482,7 +482,7 @@ fn r2_the_concave_feet_land_on_their_walls_at_an_oblique_trihedron() {
     let ball = corner_ball(
         verts,
         normals,
-        r,
+        geom_core::Size::fixture(r),
         Convexity::Concave,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )

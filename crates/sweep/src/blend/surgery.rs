@@ -851,7 +851,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     // dropping it.
     let mut blended = source.clone();
     let mut body = blended.begin_surgery();
-    let mut rec = BlendNaming::default();
+    let mut rec = BlendNaming::unwritten();
     for feature in &features {
         super::consume::consume(&mut body, feature, &consuming, &mut rec, tol)?;
     }
@@ -1055,7 +1055,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         blend_faces,
         corner_faces,
         band_faces,
-        naming: Some(rec),
+        naming: rec,
         coincidences: verdict.coincidences().copied().collect(),
     })
 }
@@ -6921,7 +6921,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
                 Point3::new(0.3, -0.2, -0.05),
                 0.09,
-                0.02,
+                geom_core::Size::fixture(0.02),
                 false,
                 Convexity::Convex,
                 geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
@@ -7512,7 +7512,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "which the source body does not carry")]
     fn a_retirement_the_source_never_carried_is_red() {
-        let mut rec = BlendNaming::default();
+        let mut rec = BlendNaming::unwritten();
         rec.dead.edges.push(a_minted_edge());
         records_rooted(&topo::Body::<f64>::new(), &rec);
     }
@@ -7525,7 +7525,7 @@ mod tests {
         let e = a_minted_edge();
         let rec = BlendNaming {
             meridian_remnants: vec![(e, e)],
-            ..BlendNaming::default()
+            ..BlendNaming::unwritten()
         };
         records_rooted(&topo::Body::<f64>::new(), &rec);
     }
@@ -7629,7 +7629,7 @@ mod tests {
             let req = BlendRequest {
                 body: b,
                 edges: edges.to_vec(),
-                size,
+                size: geom_core::Size::fixture(size),
             };
             run_battery_for(&req, band, kind).expect("the battery passes the request")
         };

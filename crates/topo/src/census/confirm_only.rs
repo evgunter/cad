@@ -102,8 +102,8 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
 ///
 /// It decides apart only what a separating direction among those
 /// decides: two cells that touch nowhere and that none of them
-/// separates (an edge in the notch of an L-shaped face on its carrier)
-/// are not apart here
+/// separates (a sphere's face in the notch of an L-shaped face) are not
+/// apart here
 /// (`work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`).
 pub(crate) fn decided_apart<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -141,12 +141,14 @@ fn reading(finding: &ValidationError) -> Reading {
         ValidationError::CensusUnsupported { cause, .. } => match cause {
             // Nothing the kernel has speaks to the pair: its kinds are
             // outside every lane's set and nothing was measured, as the
-            // site that raised it states ([`ContactReach::NoLane`]: two carriers
-            // with no closed-form tangent locus, a kind outside the rest
-            // inventory, a pair outside the jet certificate's lane, an
-            // edge lying on a face's carrier, a face whose trim the
-            // containment door has no reading for, an edge and a face
-            // the curve × face reading has no arm for). Each lane is owed by
+            // site that raised it states ([`ContactReach::NoLane`]: two
+            // carriers outside the tangent locus, its coaxial circle and
+            // the point lanes, a kind outside the rest inventory, a pair
+            // outside the jet certificate's lane, an edge lying on a
+            // face's carrier not read outside the face (a curve touch), a
+            // face whose trim the containment door has no reading for, an
+            // edge and a face the curve × face reading has no arm for).
+            // Each lane is owed by
             // `work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`.
             CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
                 reach: ContactReach::NoLane,
@@ -235,13 +237,11 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::PoisonedSurfaceDescription { .. }
         | ValidationError::ApproxCertification { .. }
         | ValidationError::ApproxLaneUnsupported { .. }
-        | ValidationError::DegenerateTorus { .. }
-        | ValidationError::DegenerateTorusEscalated { .. }
         | ValidationError::SheetApexReached { .. }
         | ValidationError::PoisonedSurfaceDatum { .. }
-        | ValidationError::UnrepresentableSurfaceDatum { .. }
-        | ValidationError::SurfaceDatumUndecided { .. }
         | ValidationError::PoisonedCurveDatum { .. }
+        | ValidationError::CreasedSurface { .. }
+        | ValidationError::CreasedCurve { .. }
         | ValidationError::EdgeCertification { .. }
         | ValidationError::DescriptionNotAdjacent { .. }
         | ValidationError::PlanarFaceResidual { .. }

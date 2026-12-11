@@ -28,39 +28,51 @@ use topo::{Body, FaceKey, ReplaceFaceError};
 /// cross at every radius, so no room is decided before the arm reads
 /// the ball's centre.
 ///
-/// Positive and past every length, it is a limit of its own
-/// (`SizeBeyondRange`, naming the end that fails), not a size that is
-/// not positive; a finite size is the lever, and the control follows it.
+/// Positive and past every length, it is no size: the door's one mint
+/// refuses it unbounded (`BlendError::Size`), not as a size that is not
+/// positive; a finite size is the lever, and the control follows it.
 ///
-/// Mutant: `nonpositive_size_gate` without its finite upper end panics
-/// in `Circle::new: radius NaN` on the fillet.
+/// A door that skips the mint does not compile: the request holds a
+/// `Size`, which no unbounded value is.
 #[test]
 fn a_blend_of_infinite_size_is_refused_at_the_door() {
+    use geom_core::SizeRefusal;
+    use sweep::blend::BlendSizeRefusal;
     let t = Tol::witness();
     let made = keyed::lantern(t);
     let body = finished("the lantern", made.body.clone(), t);
     let lip = made.rim_in(&body, 0, lantern_rims::LIP);
     let f = fillet_edges(&body, &lip, f64::INFINITY, t).expect_err("no ball is infinite");
     assert!(
-        matches!(f.error, BlendError::SizeBeyondRange { size } if size == f64::INFINITY),
+        matches!(
+            f.error,
+            BlendError::Size {
+                refusal: BlendSizeRefusal::Size(SizeRefusal::Unbounded { .. })
+            }
+        ),
         "fillet: {f:?}"
     );
     let c = chamfer_edges(&body, &lip, f64::INFINITY, t).expect_err("no setback is infinite");
     assert!(
-        matches!(c.error, BlendError::SizeBeyondRange { size } if size == f64::INFINITY),
+        matches!(
+            c.error,
+            BlendError::Size {
+                refusal: BlendSizeRefusal::Size(SizeRefusal::Unbounded { .. })
+            }
+        ),
         "chamfer: {c:?}"
     );
     assert!(
-        f.to_string().contains("beyond the representable range"),
-        "the refusal names its limit: {f}"
+        f.to_string().contains("is not a finite length") && f.to_string().contains("finite radius"),
+        "the refusal names its limit and its lever: {f}"
     );
     let finite = chamfer_edges(&body, &lip, 0.01, t);
     assert!(
         !matches!(
             finite.as_ref().map_err(|e| &e.error),
-            Err(BlendError::SizeBeyondRange { .. } | BlendError::NonpositiveSize { .. })
+            Err(BlendError::Size { .. })
         ),
-        "the control: a finite setback passes the gate: {finite:?}"
+        "the control: a finite setback passes the door: {finite:?}"
     );
 }
 
@@ -188,14 +200,12 @@ fn a_spine_on_the_axis_reaches_predicate_3() {
         centre.x, 0.0,
         "the premise: the ball centre is on the axis, {centre:?}"
     );
-    let record = sheet
-        .blend(
-            trace(Vec3::new(1.0, 0.0, 0.0)),
-            trace(Vec3::new(0.0, 0.0, 1.0)),
-            1.0,
-            Branch::Rim,
-        )
-        .expect("the arm records the spine as a number");
+    let record = sheet.blend(
+        trace(Vec3::new(1.0, 0.0, 0.0)),
+        trace(Vec3::new(0.0, 0.0, 1.0)),
+        geom_core::Size::fixture(1.0),
+        Branch::Rim,
+    );
     let sweep::blend::arms::BandRecord::Torus { spine, tube, .. } = record.band else {
         panic!("a coaxial band is a torus");
     };

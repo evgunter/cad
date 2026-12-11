@@ -1110,6 +1110,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "gate-features"
+version = "0.0.0"
+dependencies = [
+ "bvh",
+ "geom",
+ "geom-brep",
+ "geom-core",
+ "profile",
+ "sweep",
+ "topo",
+]
+
+[[package]]
+name = "gate-features-app"
+version = "0.0.0"
+dependencies = [
+ "editor-core",
+ "pncad",
+]
+
+[[package]]
 name = "gauss-quad"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1197,6 +1218,7 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
+ "libm",
  "num-bigint",
  "proptest",
  "slotmap",
@@ -2020,6 +2042,7 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
+ "libm",
  "profile",
  "rayon",
  "spade",
@@ -2750,9 +2773,11 @@ version = "0.0.0"
 dependencies = [
  "geom-brep",
  "pncad",
+ "pncad-py",
  "pyo3",
  "quantity",
  "serde_json",
+ "sweep",
  "test-utils",
 ]
 
@@ -2980,6 +3005,7 @@ dependencies = [
 name = "quantity"
 version = "0.0.0"
 dependencies = [
+ "libm",
  "proptest",
  "test-utils",
 ]
@@ -3739,6 +3765,7 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
+ "libm",
  "mesh",
  "profile",
  "quantity",
@@ -3758,6 +3785,7 @@ dependencies = [
  "mesh",
  "profile",
  "quantity",
+ "step-export",
  "sweep",
  "test-utils",
  "topo",
@@ -3865,6 +3893,9 @@ dependencies = [
 [[package]]
 name = "test-utils"
 version = "0.0.0"
+dependencies = [
+ "libm",
+]
 
 [[package]]
 name = "thiserror"
@@ -3984,14 +4015,12 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
- "mesh",
+ "libm",
  "num-bigint",
  "proptest",
  "quantity",
  "rayon",
  "slotmap",
- "step-export",
- "stl",
  "strum",
  "test-utils",
  "topo",
@@ -4244,6 +4273,7 @@ dependencies = [
  "geom-brep",
  "geom-core",
  "getrandom 0.3.4",
+ "libm",
  "perceive-color",
  "perceive-cvd",
  "pncad",

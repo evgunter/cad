@@ -50,7 +50,7 @@ use topo::construction::Construct;
 use geom::Surface;
 use geom_brep::intersect::{EqualCylinderSection, SectionError, cylinder_cylinder_section};
 use geom_brep::{EdgeCurveSpec, ExtentBall};
-use geom_core::{Band, Bounds, Decide, Point3, Real, Tol, Vec3};
+use geom_core::{Band, Bounds, Decide, Point3, Real, Size, Tol, Vec3};
 use topo::construction::{FaceSurface, MefSite, MevSite};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 
@@ -60,8 +60,7 @@ use crate::blend::admit::{
     RequestedBoundary, StationKind,
 };
 use crate::blend::arms::{
-    ArmSize, BallSection, chamfer_corner_patch, corner_ball, frame_about, frame_along, line_meet,
-    perp_unit, refused_at, sized,
+    BallSection, chamfer_corner_patch, corner_ball, frame_about, frame_along, line_meet, perp_unit,
 };
 use crate::blend::band_end::{EndSection, MixedVertex, Overrun, Turn, TurnRunOut};
 use crate::blend::battery::{Convexity, signed};
@@ -190,10 +189,11 @@ pub(in crate::blend) fn corner_plan<'a, T: Decide + Bounds>(
     body: &Body<T>,
     links: CornerLinks<'a, T>,
     mixed: Option<MixedVertex>,
-    radius: T,
+    size: Size<T>,
     kind: BlendKind,
     band: Band,
 ) -> Result<Corner<'a, T>, BlendError> {
+    let radius = size.get();
     // Both corner tokens are derived from THIS vertex, here: the
     // faces two statements below, the links in the argument. That
     // pairing is what `octant_chart`'s agreement check reads, and it
@@ -217,7 +217,7 @@ pub(in crate::blend) fn corner_plan<'a, T: Decide + Bounds>(
             .vec();
     }
     if let Some(mixed) = mixed {
-        return mixed_corner_plan(links, faces, mixed, (p, normals), (radius, kind), band);
+        return mixed_corner_plan(links, faces, mixed, (p, normals), (size, kind), band);
     }
     // Any one incident link answers for all of them (`Corner`'s field
     // doc): the battery's corner predicate admits a corner patch only
@@ -225,7 +225,7 @@ pub(in crate::blend) fn corner_plan<'a, T: Decide + Bounds>(
     let convexity = links.first().convexity();
     let (arcs, feet, surface) = match kind {
         BlendKind::Fillet => {
-            let ball = corner_ball([p; 3], normals, radius, convexity, band)
+            let ball = corner_ball([p; 3], normals, size, convexity, band)
                 .map_err(corner_missed(vertex))?;
             // The ball at rest is at distance `radius` from every
             // support — inside the material at a convex corner, in the
@@ -311,7 +311,7 @@ fn mixed_corner_plan<'a, T: Decide>(
     faces: CornerFaces,
     mixed: MixedVertex,
     at: (Point3<T>, [Vec3<T>; 3]),
-    (radius, kind): (T, BlendKind),
+    (size, kind): (Size<T>, BlendKind),
     band: Band,
 ) -> Result<Corner<'a, T>, BlendError> {
     let vertex = links.vertex();
@@ -331,7 +331,7 @@ fn mixed_corner_plan<'a, T: Decide>(
         &all,
         faces.as_slice(),
         at,
-        (radius, kind),
+        (size, kind),
         band,
     )?;
     Ok(Corner {
@@ -379,9 +379,10 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
     links: &[&Link<T>],
     faces: &[FaceKey],
     (p, normals): (Point3<T>, [Vec3<T>; 3]),
-    (radius, kind): (T, BlendKind),
+    (size, kind): (Size<T>, BlendKind),
     band: Band,
 ) -> Result<MixedGeometry<T>, BlendError> {
+    let radius = size.get();
     // The odd link is the pair trihedron's third edge, and each pair
     // link's face of the odd edge is its other face there.
     let odd: Vec<&Link<T>> = links
@@ -450,8 +451,7 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
             // The patch's ring: `r + r` through the one mint, then decided a
             // ring on the run's band like any producer's torus.
             let at = EntityId::Vertex(vertex);
-            let tube = sized(radius, ArmSize::Ball).map_err(refused_at(at))?;
-            let ring = crate::blend::arms::corner_ring(tube, at, band)?;
+            let ring = crate::blend::arms::corner_ring(size, at, band)?;
             (
                 CornerArcs::Mixed {
                     sections: [rests[0], rests[1], section(odd, q, a_odd_unit)],
@@ -1956,7 +1956,7 @@ mod tests {
                 &body,
                 corner_links,
                 None,
-                R,
+                geom_core::Size::fixture(R),
                 BlendKind::Fillet,
                 geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
             )
@@ -2025,7 +2025,11 @@ mod tests {
             edge(o, (1.0, 0.0, 0.0)),
             edge(o, (0.0, 1.0, 0.0)),
         ];
-        let req = crate::blend::battery::BlendRequest { body, edges, size };
+        let req = crate::blend::battery::BlendRequest {
+            body,
+            edges,
+            size: geom_core::Size::fixture(size),
+        };
         let band = geom_core::Band::linear(Tol::witness()).expect("the run's band");
         let verdict =
             crate::blend::battery::run_battery(&req, band).expect("the flush corner passes");
@@ -2090,7 +2094,14 @@ mod tests {
             for o in here {
                 links.also(*o).expect("at v");
             }
-            corner_plan(&body, links, Some(mixed), size, BlendKind::Fillet, band)
+            corner_plan(
+                &body,
+                links,
+                Some(mixed),
+                geom_core::Size::fixture(size),
+                BlendKind::Fillet,
+                band,
+            )
         };
         let built = plan(0.1).expect("the buildable size plans");
         let Surface::Torus { ring, .. } = built.surface else {

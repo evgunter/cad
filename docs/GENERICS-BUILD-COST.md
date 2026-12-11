@@ -1,5 +1,8 @@
 # Are the core generics hurting build times? — measured findings (2026-08-12)
 
+*§12 (2026-12-08) finds the one place they do: editor-core instantiating
+verbs' doors at scalars no lower crate had made, now anchored in verbs.*
+
 **Verdict: no.** The hypothesis under test was that monomorphization of
 the kernel's `Real` generics — specifically the `f64` and `Interval`
 instantiations — is a material build-time cost. It is not. Copy counts in
@@ -669,10 +672,118 @@ slowest test leg at 9.0 + 15.2 = 24.2 min. The fold did not move it.
 
 ---
 
+## 12. Addendum — monomorphisation anchors in verbs (2026-12-08)
+
+The verdict at the top is about copy counts inside the geometry crates,
+and it still holds there. It does not hold at the top of the graph:
+editor-core's library is mostly code from below it, instantiated at
+scalars no lower crate instantiated. Under shared generics (rustc shares
+instantiations across crates at opt-level 0, 1, `s` and `z`, which is
+every gate build: libraries at 1 bar a few opt-2 leaves such as mesh,
+integration tests at 0), a crate reuses
+an upstream copy only when the upstream crate made one, and none did.
+`crates/verbs/src/mono_anchors.rs` now makes them.
+
+**Where editor-core's IR comes from** (rustc 1.97.0, the gate's profile
+env, `--emit=llvm-ir -Cno-prepopulate-passes`, the call graph read by
+`docs/perf-data/generics-anchors/llgraph.py`): 31.2 M IR lines in 554 k
+functions, of which 23.1 M (74 %) are upstream functions only editor-core
+instantiates. Only 0.2 % repeats an instance a lower crate's dump already
+holds: sharing works, there was nothing to share. Taking the upstream
+roots editor-core calls greedily by the IR under them, `verbs`
+`Boolean::run_pair` at its five scalars covers 49 % of the lib,
+`Blend::run` brings it to 57 %, and `Split::run_split`,
+`Extrude::run_profile` and roots in topo, sweep and profile to ~70 % at
+50-odd roots.
+
+**The mechanism.** One `#[used] static` of function pointers, each entry
+a door at one scalar (`&(Blend::<f64>::run as fn(_, _, _) -> _)`)
+coerced to `&dyn Sync`. The static forces the instantiation in the
+defining crate; no public API changes, nothing calls it, no `unsafe`, and
+the workspace lints pass (`#[used]` keeps it from `dead_code`). An
+`#[inline]` function is never shared and is not worth anchoring; none of
+the four doors is one. `crates/verbs/build.rs` sets `cfg(shared_generics)`
+from `OPT_LEVEL`, and the module exists only under it and outside
+`cfg(test)`: at opt-level 2 and 3 every crate makes its own copies anyway,
+and nothing downstream links a unit-test build. A `#[used]` static is kept
+in every binary that links verbs, so each such test binary, `pncad` and
+`viewer` at opt 0/1 carries the 20 instances whether it calls them or
+not; the gate rows below link their test binaries, so that cost is in
+them.
+
+**Measured** — `docs/perf-data/generics-anchors/measure-generics.yml.txt`;
+one hosted runner per row, base `40a4c3e886` and the anchored head built
+back to back from one restored `build-default` cache, the gate's scope
+(`cargo test --no-run -p <seed> -p test-utils -p gate-features`):
+
+| row | runs | base | anchored | Δ |
+|---|---|---|---|---|
+| editor-core lib, IR lines (verbs anchors) | 1 | 31.17 M | 12.38 M | −60 % |
+| editor-core lib, upstream-only IR (verbs anchors) | 1 | 23.09 M | 4.30 M | −81 % |
+| editor-core lib, IR lines (verbs, topo, sweep, profile) | 1 | 31.17 M | 9.08 M | −71 % |
+| sweep `tests/all.rs` IR lines (topo, sweep, profile; verbs is above it) | 1 | 20.79 M | 14.77 M | −29 %, its build 441 → 470 s |
+| editor-core-seeded gate build | 3 | 618 / 799 / 786 s | 517 / 657 / 656 s | −101 / −142 / −130 s |
+| rebuild after touching editor-core only | 2 | 470 / 589 s | 256 / 272 s | −214 / −317 s |
+| verbs-seeded gate build, anchors in `cfg(test)` too | 1 | 231 s | 511 s | +280 s |
+| verbs-seeded gate build | 1 | 156 s | 240 s | +84 s |
+| rebuild after touching verbs only | 1 | 1.3 s | 101 s | +100 s |
+| app shard, anchors in `cfg(test)` too | 1 | 776 s | 784 s | +8 s |
+| app shard | 1 | 661 s | 625 s | −35 s |
+| mesh-seeded gate build (four crates / verbs) | 1 + 1 | 297 / 306 s | 342 / 309 s | +45 / +4 s |
+| topo-seeded gate build (four crates / verbs) | 1 + 1 | 416 / 447 s | 458 / 458 s | +42 / +10 s |
+| `build --release -p verbs` (four crates, no cfg / verbs, cfg) | 1 + 1 | 176 / 121 s | 832 / 122 s | +656 / +1 s |
+
+The app shard is ci.yml's `app` scope in full (`verbs editor-core pncad
+pncad-py viewer mesh`). The third editor-core pair ran anchored first, to
+rule out an order effect. Three rows decide the shape:
+
+* **The work moves up the chain, and pays where it lands below the
+  seed.** An editor-core seed builds verbs as a dependency either way, so
+  verbs' anchored copies replace editor-core's own and that gate gets
+  about two minutes back. A verbs seed pays the anchors in verbs' own
+  library, which its tests wait on. The app shard, which holds both,
+  read −35 s on one pair, inside the spread between runners (the same
+  base build read 156 and 231 s for verbs, 618 and 799 s for
+  editor-core on different machines); so do the +4 and +10 s on the
+  mesh and topo seeds. Over the month before this change,
+  199 merges to main touched `crates/editor-core/src` and not
+  `crates/verbs/src`, 7 touched both, and none touched verbs alone.
+* **Anchors in topo, sweep and profile cost more than they save.** They
+  made the mesh- and topo-seeded gates ~40 s slower (those crates sit at
+  or below the seed) and editor-core's lib only 3.3 M lines smaller than
+  the verbs anchors alone. Only verbs carries anchors.
+* **At opt-level 3 nothing is shared**, so an anchor without the cfg is
+  a second full copy: with the four crates' anchors and no cfg,
+  `build --release -p verbs` went from 176 s to 832 s (verbs' anchors
+  alone without the cfg were not measured).
+  The `cfg(shared_generics)` gate is load-bearing.
+
+**The rot check.** A door renamed or re-shaped fails to compile. The
+quieter rot is a scalar editor-core starts calling a door with that the
+list does not hold: that door's whole callee tree goes back into
+editor-core, and nothing else would notice. Without anchors editor-core's
+lib defines all 20 anchored door instances; with them it defines none and
+verbs' defines all 20. `scripts/check-mono-anchors.py`, run after each
+test shard's build in ci.yml, reads editor-core's rlib with `nm -C` and is
+red on any of the four doors defined there.
+
+**A persistent runner** that keeps its target directory rebuilds only
+what a change reaches: an editor-core-only change rebuilds in 256–272 s
+instead of 470–589 s, and a verbs-only change rebuilds verbs' own build
+in 101 s instead of 1.3 s (its library holds almost no code of its own
+until the anchors put it there). The hosted gate restores the
+`build-default` cache, which holds no workspace member, so the cold rows
+are the hosted reading.
+
+---
+
 ## Reproducing
 
-The measurement scripts are not committed — they are throwaway harnesses,
-and the commands they wrap are short enough to restate:
+§12's harness is committed in `docs/perf-data/generics-anchors/` (the
+workflow ran from a `measure/**` branch that also carried `llgraph.py` and
+`cadattr.py` under `measure-gen/`, its matrix narrowed per run). The
+earlier sections' scripts are not committed — they were throwaway
+harnesses, and the commands they wrap are short enough to restate:
 
 * baselines — `cargo clean && cargo build --workspace --all-targets`,
   with a real appended item (not `touch`) for the incremental rows

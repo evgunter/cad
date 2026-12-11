@@ -196,7 +196,7 @@ fn outcome<T: geom_brep::ScalarLanes + Bounds>(
     let request = BlendRequest {
         body,
         edges: edges.to_vec(),
-        size: T::from_f64(D),
+        size: geom_core::Size::fixture(T::from_f64(D)),
     };
     match run_battery_for(&request, band, kind(verb)) {
         Ok(verdict) => {

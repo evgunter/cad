@@ -727,3 +727,4 @@ body has the reasons):
     BOXFINISH's EX1 question.
 - 2026-11-30 — (VGEOM orchestrator) Crossing announced: `vgeom/pick-band` changes `editor_core::resolve::pick` (`pick_face` takes each target with its drawn map; `TSpan` widths and the certificate helpers go; `PickHit`'s span fields likely go), per `[ev]` PR 7793. Coupled with anything on `resolve/pick.rs` or `PickHit` consumers; `pick-a-corner-graze-verdict-depends-on-the-corner-labelling` may close with it.
 - 2026-12-04 — **CHROME filed `a-variables-dimension-cannot-change-once-declared` here** (P2, M), on Ev's request in chat: a variable's dimension change is revalidated through exactly the original validation paths. CHROME's dropdown row waits on it. (CHROME orchestrator)
+- 2026-12-06 — (GRAPH orchestrator) Filed `space-reads-escape-the-edit-doors-cycle-check` (P2/E), from the PR 8567 design fork.

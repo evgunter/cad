@@ -1,25 +1,22 @@
-//! **Degenerate loops that DO carry a meridian**, so
-//! `walk::require_a_meridian` admits them, measured for what
-//! `tessellate` then answers. They are the known edge of that guard:
-//! it asks whether a meridian traversal exists, and these loops have
-//! one.
+//! **A rim-only cap wearing a spur** — a meridian strut from the rim
+//! toward the pole, walked up and back — measured for what `tessellate`
+//! answers, beside the valid seamed cap it only looks like.
 //!
-//! The zero-width loops that used to be measured here — meridians only,
-//! all on one column — are refused typed by the walk's other premise, on
-//! the EDGES their iso sides open
-//! ([`mesh::TessellateError::SingleColumnCurvedFace`]), and their rows
-//! live with that guard's class in `loops_with_no_rim.rs`. What is left
-//! here is the one shape the meridian guard admits and nothing else
-//! refuses structurally:
+//! **A cap wearing a strut stands outside `tessellate`'s contract.** The
+//! strut is a scaffolding edge (`EdgeCurveSpec::arc_of_circle`), not the
+//! face's wrap edge, and its tip is a valence-1 vertex: `topo::validate`
+//! passes the body and `topo::validate_closed` refuses it
+//! (`ScaffoldingStrutVertex`). The strut that stops short leaves the pole
+//! interior, so the cap's lift winds the chart round the pole, and the
+//! chart lane's domain read refuses it typed (`DomainUnread`). A STEP
+//! file stating it never reaches this lane: import makes the pole the
+//! tip of one wrap edge, the seamed statement
+//! (`step-import/tests/chart_singularity_vertex.rs`).
 //!
-//! * **A rim-only cap wearing a spur** — a meridian strut from the rim
-//!   toward the pole, walked up and back. A spur that reaches the pole
-//!   is the one-face seamed statement of the cap, and meshes; one that
-//!   stops short leaves the pole interior — the state the guard
-//!   refuses, in disguise — and is caught only by the deviation
-//!   certificate. A STEP file stating either never reaches this lane:
-//!   import makes the pole the tip of one wrap edge, the seamed
-//!   statement (`step-import/tests/chart_singularity_vertex.rs`).
+//! **The valid body is the seamed cap**: the same shape with a WRAP edge
+//! from rim to pole and back (`the_one_face_ball::wrap_tip_hemisphere`,
+//! tier-3 valid). It is what a strut reaching the pole only looks like,
+//! and it is the body the row holds to "meshes watertight".
 //!
 //! Every outcome here is read where debug assertions run, which is
 //! every profile this workspace builds; the census is a `debug_assert`,
@@ -156,43 +153,47 @@ fn cap_with_a_spur(tip: f64) -> Body<f64> {
     body
 }
 
-/// **What the spur buys, measured at two δ.** The guard admits both
-/// bodies — each loop has a meridian — so neither answer below is
-/// `MeridianFreeCurvedFace`, and that is the row's first claim. The
-/// rest is the record of what stands behind the guard:
-///
-/// * a spur that REACHES the pole is the one-face seamed statement of
-///   the cap, and it meshes watertight at both δ;
-/// * a spur that stops SHORT leaves the pole interior — the state the
-///   guard refuses, wearing a meridian — and is refused
-///   `CertificateExceeded` at both δ tried. That is a typed refusal and
-///   not a hole, but it is a comparison of a deviation bound against δ
-///   and not a statement about the loop: nothing structural refuses
-///   this face, and the row does not claim the answer holds at every δ.
+/// **A strutted cap outside the contract and the valid seamed cap, at
+/// two δ each: four cells, pinned as what they answer today.** The VALID
+/// seamed cap (a wrap edge from rim to pole and back, tier-3 valid)
+/// meshes watertight at both δ: a promise, a valid body meshed. The strut
+/// that stops SHORT of the pole refuses at the lift's door
+/// (`DomainUnread`), which reads no δ.
 #[test]
-fn a_spur_on_a_rim_only_cap_gets_past_the_guard_and_this_is_what_answers() {
+fn a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned() {
+    let seamed = crate::the_one_face_ball::wrap_tip_hemisphere();
+    assert_eq!(
+        topo::validate_geometric(&seamed, Tol::witness()),
+        Ok(()),
+        "the seamed cap is tier-3 valid"
+    );
+    let strutted = cap_with_a_spur(FRAC_PI_2 - 0.3);
+    assert!(
+        topo::validate(&strutted).is_ok() && topo::validate_closed(&strutted).is_err(),
+        "the strutted cap is tier-1 valid and tier 2 refuses it"
+    );
     let measured: Vec<(&str, f64, String)> = [
-        ("short of the pole", FRAC_PI_2 - 0.3),
-        ("to the pole", FRAC_PI_2),
+        ("a strut short of the pole", strutted),
+        ("the valid seamed cap", seamed),
     ]
     .into_iter()
-    .flat_map(|(name, tip)| {
-        let body = cap_with_a_spur(tip);
+    .flat_map(|(name, body)| {
         [0.01, 0.1].map(|delta| (name, delta, disposition(&body, SurfaceKind::Sphere, delta)))
     })
     .collect();
-    for (name, delta, got) in &measured {
-        assert_ne!(
-            got.as_str(),
-            "refused: MeridianFreeCurvedFace",
-            "{name}, δ = {delta}: the loop carries a meridian"
-        );
-    }
     let want = [
-        ("short of the pole", 0.01, "refused: CertificateExceeded"),
-        ("short of the pole", 0.1, "refused: CertificateExceeded"),
-        ("to the pole", 0.01, "mesh: Sphere face emitted, watertight"),
-        ("to the pole", 0.1, "mesh: Sphere face emitted, watertight"),
+        ("a strut short of the pole", 0.01, "refused: DomainUnread"),
+        ("a strut short of the pole", 0.1, "refused: DomainUnread"),
+        (
+            "the valid seamed cap",
+            0.01,
+            "mesh: Sphere face emitted, watertight",
+        ),
+        (
+            "the valid seamed cap",
+            0.1,
+            "mesh: Sphere face emitted, watertight",
+        ),
     ];
     let got: Vec<(&str, f64, &str)> = measured
         .iter()

@@ -164,8 +164,8 @@ fn carve_and_check(body: &Body<f64>, arcs: &[EdgeKey], signed: f64, what: &str) 
          less the n - 1 joins of the host trimlines"
     );
     assert_eq!(
-        out.naming.as_ref().map(|r| r.edge_joins.len()),
-        Some(n - 1),
+        out.naming.edge_joins.len(),
+        n - 1,
         "{what}: every host rim foot but the slit's is joined"
     );
     let moved = volume(&out.body, what) - v0;
@@ -352,7 +352,7 @@ fn an_open_three_link_chain_turns_at_both_junctions() {
         &BlendRequest {
             body: &body,
             edges,
-            size: RHO,
+            size: geom_core::Size::fixture(RHO),
         },
         band(),
     ) {

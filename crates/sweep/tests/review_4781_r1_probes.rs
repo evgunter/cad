@@ -657,10 +657,6 @@ fn review_4781_ee_record_after_a_later_op() {
     };
     let first: Vec<_> = u.contacts().edge_edge().collect();
     println!("first union ee: {first:?}");
-    let inputs = topo::BooleanInputs {
-        records_a: u.contacts().carried(),
-        ..topo::BooleanInputs::default()
-    };
     let far = boxed((10.0, 11.0), (0.0, 1.0), (0.0, 1.0));
     let notch = boxed((-0.5, 0.5), (-0.5, 0.5), (1.5, 3.0));
     let top = boxed((0.5, 1.5), (-0.2, 0.2), (1.5, 3.0));
@@ -692,14 +688,7 @@ fn review_4781_ee_record_after_a_later_op() {
             f64::NAN,
         ),
     ] {
-        match topo::boolean_op_with(
-            op,
-            &u.body,
-            cutter,
-            &inputs,
-            topo::SweepStrategy::Realized,
-            tol(),
-        ) {
+        match topo::boolean_op_with(op, &u.body, cutter, topo::SweepStrategy::Realized, tol()) {
             Ok(BooleanResult::Body(r)) => {
                 let ee: Vec<_> = r.contacts().edge_edge().collect();
                 let v =

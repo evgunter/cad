@@ -102,7 +102,9 @@ enum Disposition {
     /// Imports as a curve-set wireframe (no body, nothing to gate).
     Wireframe,
     /// Refuses typed; the string is a distinctive fragment of the
-    /// refusal's own message, so the ROW says why, not just that.
+    /// refusal's own message, so the ROW says why, not just that. A
+    /// number the import computes is pinned as a range, not as digits
+    /// ([`test_utils::pinned_text`]).
     Refused(&'static str),
     /// This file's disposition genuinely MOVES with the ambient ε, and
     /// its cells are pinned one by one in [`EPS_ROWS`] — a marker, not
@@ -215,7 +217,7 @@ fn eps_in_rows_for(rel: &str) -> &'static [(&'static str, Option<f64>)] {
 ///   precondition read the two walls' angle at the 1.6e-6 m edge's own
 ///   length, where they read as one ("tangent planes coincide"); at the
 ///   walls' extent they cross clearly.
-const EPS_ROWS: [(&str, f64, &str, Disposition); 39] = [
+const EPS_ROWS: [(&str, f64, &str, Disposition); 42] = [
     // -- tests/fixtures/wild/stepcode/TAIL_TURBINE.stp -----------------
     // Its cylinder × sphere section, at its own ε_in: the edge across the
     // marched loop's start at the default and fine bands, its sibling's
@@ -365,6 +367,21 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 39] = [
     (POLEFRUSTUM, 1e-9, "file", Refused(POLE_TWIN_CIRCLE_UNREAD)),
     (POLEFRUSTUM, 1e-6, "file", Refused(POLE_TWIN_CIRCLE_UNREAD)),
     (POLEFRUSTUM, 1e-12, "file", Refused(POLE_TWIN_CIRCLE_UNREAD)),
+    // -- tests/fixtures/wrap-tip-review/hole_grazing_the_pole.step -----
+    // The AMBIENT sweep only, at the file's own ε_in. The hole passes
+    // 1e-6 m from the north pole, so the pole's wrap edge is 1e-6 m long:
+    // at 1e-6 that lies inside the band's escalation, and its pcurve's
+    // map residual escalates at the at-rest gate
+    // (`wrap_tip_review_witnesses.rs`'s `refuses_at_the_band`); at the
+    // default and fine bands it imports.
+    (HOLE_GRAZING_THE_POLE, 1e-9, "file", Pass(1, 1, 2, 4, 4)),
+    (
+        HOLE_GRAZING_THE_POLE,
+        1e-6,
+        "file",
+        Refused(HOLE_GRAZE_MAP_RESIDUAL),
+    ),
+    (HOLE_GRAZING_THE_POLE, 1e-12, "file", Pass(1, 1, 2, 4, 4)),
 ];
 
 const FTC11: &str = "tests/fixtures/band/ftc11_uref_off.stp";
@@ -391,16 +408,22 @@ const NEARPOLAR_NOSPLIT: &str = "tests/fixtures/cert1-r1/nearpolar_nosplit.step"
 const NEARPOLAR_RIM_IN_BAND: &str =
     "(step_edge_on_description) lies in the band the file is read at";
 const DM1: &str = "tests/fixtures/wild/stepcode/dm1-id-214.stp";
+const HOLE_GRAZING_THE_POLE: &str = "tests/fixtures/wrap-tip-review/hole_grazing_the_pole.step";
+/// The grazing hole's refusal at ambient 1e-6: the at-rest gate's
+/// verdict on the 1e-6 m wrap edge's pcurve. That edge is minted, so the
+/// message names it by no file entity, only by its arena key, which
+/// allocation order sets and the pin does not read.
+const HOLE_GRAZE_MAP_RESIDUAL: &str = "Escalated { check: MapResidual";
 const POLEBAND: &str = "tests/fixtures/poleguard/poleband.step";
 const POLEBAND12: &str = "tests/fixtures/poleguard/poleband_eps12.step";
 const POLEFRUSTUM: &str = "tests/fixtures/poleguard/polefrustum.step";
 /// The poleguard twins' near-pole circle, whose 0.9e-9 m radius the band
 /// the file is read at cannot tell from zero.
-const POLE_TWIN_CIRCLE_UNREAD: &str = "a circle's radius, which must be positive: the file states \
-     8.999999995834905e-10 m, which the band it is read at";
+const POLE_TWIN_CIRCLE_UNREAD: &str = "a circle's radius, which must be positive: it reads \
+     ⟨1e-10..1e-9⟩ m, which the band it is read at";
 /// The ε-relative sibling's near-pole circle, 0.9e-12 m in radius.
-const POLE_SIBLING_CIRCLE_UNREAD: &str = "a circle's radius, which must be positive: the file \
-     states 9.000006867897335e-13 m, which the band it is read at";
+const POLE_SIBLING_CIRCLE_UNREAD: &str = "a circle's radius, which must be positive: it reads \
+     ⟨1e-13..1e-12⟩ m, which the band it is read at";
 // dm1's `#389` polyline gap ("edge #389: no intensional description
 // certifies", with an empty attempt list) is RETIRED, by execution and
 // not by unreachability: degree-1 carriers promote to `Curve3::Line`
@@ -418,27 +441,33 @@ const HALFCAP_EPS7: &str = "tests/fixtures/halfcap/halfcap_eps7.step";
 /// lies in the RUN's band of the pole, so whether the pole is a vertex
 /// of the face is undecided, and the import door ends the sized
 /// decision with its margin and the tolerance that decides it. Pinned
-/// as the whole message, face, margin, band and number included.
+/// as the whole message. The margin is the split vertex's offset from
+/// the pole, 1e-8 m by construction, at the band's top edge: it is
+/// pinned from a tenth below that edge up to it, so the headroom is
+/// one-sided and the upper bound is the band's own. The recourse, a
+/// tenth of the margin, is pinned the same way.
 const HALFCAP_EPS6_POLE: &str = "step import: face #56: whether a sphere pole or cone apex, \
      or where a meridian minted from one meets a face's boundary, lies on that boundary or at \
-     one of its vertices is undecided: margin 9.999999999789241e-9 \
+     one of its vertices is undecided: margin ⟨9e-9..1e-8⟩ \
      lies inside the ambiguity band (1e-9, 1e-8). Recourse: move the face's boundary, or its \
      vertex, onto that point or clear of it, or, if this distance is intended, tighten \
-     the tolerance below 9.999e-10 m";
-/// As [`HALFCAP_EPS6_POLE`], for the twin a decade nearer the pole.
+     the tolerance below ⟨9e-10..1e-9⟩ m";
+/// As [`HALFCAP_EPS6_POLE`], for the twin a decade nearer the pole:
+/// its offset, 1e-9 m, sits at the band's bottom edge, so the margin is
+/// pinned from that edge up to a tenth above it.
 const HALFCAP_EPS7_POLE: &str = "step import: face #56: whether a sphere pole or cone apex, \
      or where a meridian minted from one meets a face's boundary, lies on that boundary or at \
-     one of its vertices is undecided: margin 1.0000000011961913e-9 \
+     one of its vertices is undecided: margin ⟨1e-9..1.1e-9⟩ \
      lies inside the ambiguity band (1e-9, 1e-8). Recourse: move the face's boundary, or its \
      vertex, onto that point or clear of it, or, if this distance is intended, tighten \
-     the tolerance below 1e-10 m";
+     the tolerance below ⟨1e-10..1.1e-10⟩ m";
 
 /// `nist_ftc_09`'s refusal at every band. Its cylinder `#5130` bites
 /// parallel planes `#5116` and `#5144` by 56.8 µm, in the file's band
 /// (ε_in ≈ 34 µm), so whether it is tangent is the file's ambiguity, refused
 /// at the snap (`snap.rs`'s
 /// `nist09s_cylinder_5130_reads_tangent_in_the_files_band_and_refuses_at_the_snap`).
-const NIST09_TANGENCY_IN_BAND: &str = "entity #5130: the distance 5.6844521718398856e-5 m \
+const NIST09_TANGENCY_IN_BAND: &str = "entity #5130: the distance ⟨1e-5..1e-4⟩ m \
      (step_snap_relation) lies in the band the file is read at";
 
 /// Every committed STEP file, with the disposition measured at M7-7.
@@ -695,7 +724,7 @@ const CORPUS: &[(&str, Disposition)] = &[
         Pass(1, 1, 6, 12, 8),
     ),
     // -- tests/fixtures/poleguard/ (issue 896) ------------------------
-    // The mesh walk's undeclared-pole guard, import-door half: a
+    // The undeclared-pole state, import-door half: a
     // sphere truncated 9e-8 rad below its pole, so its top rim's
     // vertices sit 0.9e-9 m from a chart pole no vertex declares.
     // `poleguard.rs` states the route argument (any authoring of the
@@ -771,12 +800,13 @@ const CORPUS: &[(&str, Disposition)] = &[
     // A ball with the cap x > 8 cut away and its sphere split at the
     // equator into two faces of one surface, each holding a chart pole
     // inside it, which import makes the tip of one wrap edge
-    // (`poles_inside_a_seam_region.rs`). Its twin splits the lower face
-    // along the meridian through the south pole, which import splits
-    // there.
+    // (`poles_inside_a_seam_region.rs`); import's merge then glues the
+    // two halves into one face, the census `occ/side_cut.step` holds.
+    // Its twin splits the lower face along the meridian through the
+    // south pole, which import splits there.
     (
         "tests/fixtures/seam-region/side_cut_equator_split.step",
-        Pass(1, 1, 3, 7, 6),
+        Pass(1, 1, 2, 4, 4),
     ),
     (
         "tests/fixtures/seam-region/side_cut_meridian_split.step",
@@ -788,7 +818,8 @@ const CORPUS: &[(&str, Disposition)] = &[
     // (`work/importgate/a-nan-distance-reaches-a-band-read-on-a-tilted-axis-sphere.md`);
     // a cone walking two struts to its apex, refused `internal:`
     // (`work/importgate/a-two-strut-cone-apex-reports-an-internal-message-a-file-reaches.md`);
-    // and a hole a micrometre from a pole, each pole a wrap tip.
+    // and a hole a micrometre from a pole, each pole a wrap tip, which
+    // is ε-sensitive (its cells in [`EPS_ROWS`]).
     (
         "tests/fixtures/wrap-tip-review/hole_on_a_tilted_axis_sphere.step",
         Refused("the distance NaN m (step_built_sense)"),
@@ -797,16 +828,19 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/wrap-tip-review/cone_with_two_struts_to_its_apex.step",
         Refused("internal: a built vertex with no built fan anchor"),
     ),
-    (
-        "tests/fixtures/wrap-tip-review/hole_grazing_the_pole.step",
-        Pass(1, 1, 2, 4, 4),
-    ),
+    (HOLE_GRAZING_THE_POLE, EpsSensitive),
     // A ball stated as two lunes of one sphere, its poles each where
     // the two meridians meet (`records_follow_the_file.rs`'s pinch).
     (
         "tests/fixtures/seam-region/two_lunes.step",
         Pass(1, 1, 2, 2, 2),
     ),
+    // A dome whose wall is a cubic profile revolved to the axis, stated
+    // as two rational half-bands meeting at the pole with no edge there
+    // (`a_spline_walls_pole_is_read_where_its_half_bands_meet.rs`): each
+    // band splits at its double knot, so four spline quarters and the
+    // floor.
+    ("tests/fixtures/spline-pole/dome.step", Pass(1, 1, 5, 8, 5)),
     // #653's import route: one D-prism, stated four ways. The two
     // `split_*` files state the cylindrical face's vertical boundary as
     // two collinear `EDGE_CURVE`s, which is what every exporter emits
@@ -1197,34 +1231,6 @@ pub(crate) fn refusal_at_run_eps(rel: &str) -> Option<&'static str> {
 /// every body that ships — at each tolerance in the sweep.
 #[test]
 fn every_corpus_import_passes_the_shared_gate() {
-    // Pinned red at every ε, on the first corpus file that fails there: a
-    // quoted number one ulp off its table entry
-    // (`work/importgate/the-tier-gates-table-quotes-float-digits-an-ulp-moves.md`),
-    // halfcap_eps6's margin at the default ε and poleband_eps12's radius
-    // at 1e-6 and 1e-12.
-    let eps = Tol::witness().eps();
-    let says: &[&str] = if test_utils::kernel_limit::at_row(eps, &[1e-9]) {
-        &[
-            "tests/fixtures/halfcap/halfcap_eps6.step @ eps file: refused for a DIFFERENT reason",
-            "margin 9.99999999978924e-9 lies inside",
-        ]
-    } else {
-        &[
-            "tests/fixtures/poleguard/poleband_eps12.step @ eps file: refused for a DIFFERENT reason",
-            "the file states 9.000006867897334e-13 m",
-        ]
-    };
-    test_utils::pinned_red::row(
-        eps,
-        &test_utils::pinned_red::EVERY_ROW,
-        "the corpus tier gate",
-        says,
-        every_corpus_import_passes_the_shared_gate_row,
-    );
-}
-
-/// The row [`every_corpus_import_passes_the_shared_gate`] runs, under its pin.
-fn every_corpus_import_passes_the_shared_gate_row() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mut exposure = Exposure::new("tier_gate's import-door reading");
     // File-major, so each file is read once and each file's own ε_in
@@ -1271,9 +1277,9 @@ fn every_corpus_import_passes_the_shared_gate_row() {
                     let msg = e.render();
                     assert_adoption_reading(&who, &e, &mut exposure);
                     assert!(
-                        msg.contains(fragment),
+                        test_utils::pinned_text::reads(&msg, fragment),
                         "{who}: refused for a DIFFERENT reason than the table records \
-                         (want a message containing {fragment:?}): {msg}"
+                         (want a message reading as {fragment:?}): {msg}"
                     );
                 }
                 (got, want) => panic!("{who}: disposition changed — want {want:?}, got {got:?}"),

@@ -71,6 +71,8 @@ mod a_block_resting_in_the_zero_band_unions;
 mod a_callers_interval_is_refused_at_its_door;
 #[path = "a_circle_no_row_holds_ends_alike_in_every_form.rs"]
 mod a_circle_no_row_holds_ends_alike_in_every_form;
+#[path = "a_class_across_members_is_read_in_no_order.rs"]
+mod a_class_across_members_is_read_in_no_order;
 #[path = "a_conic_torus_whole_and_as_tiles_spend_alike.rs"]
 mod a_conic_torus_whole_and_as_tiles_spend_alike;
 #[path = "a_corner_reads_only_its_own_sectors.rs"]
@@ -79,18 +81,26 @@ mod a_corner_reads_only_its_own_sectors;
 mod a_corrupted_row_is_never_read_as_its_carrier_off_the_face;
 #[path = "a_decided_overlap_decides_its_pair.rs"]
 mod a_decided_overlap_decides_its_pair;
+#[path = "a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs"]
+mod a_definite_sign_over_a_face_is_levered_past_its_displacement_arm;
 #[path = "a_doubled_line_does_not_revert.rs"]
 mod a_doubled_line_does_not_revert;
 #[path = "a_dual_runs_no_row_certification_at_rest.rs"]
 mod a_dual_runs_no_row_certification_at_rest;
+#[path = "a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat.rs"]
+mod a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat;
 #[path = "a_face_inside_an_edges_wedge_refuses_at_tier_3_prime.rs"]
 mod a_face_inside_an_edges_wedge_refuses_at_tier_3_prime;
 #[path = "a_figure_eight_hole_cut_through_its_pinch.rs"]
 mod a_figure_eight_hole_cut_through_its_pinch;
+#[path = "a_glued_class_is_read_whole.rs"]
+mod a_glued_class_is_read_whole;
 #[path = "a_keel_on_the_floor_subtracts_as_a_slit.rs"]
 mod a_keel_on_the_floor_subtracts_as_a_slit;
 #[path = "a_keel_wrapped_at_both_ends_splits_as_a_ring.rs"]
 mod a_keel_wrapped_at_both_ends_splits_as_a_ring;
+#[path = "a_rim_moved_down_a_chain_keeps_its_arm.rs"]
+mod a_rim_moved_down_a_chain_keeps_its_arm;
 #[path = "a_slit_tip_at_a_cone_apex_reads_its_full_turn.rs"]
 mod a_slit_tip_at_a_cone_apex_reads_its_full_turn;
 #[path = "a_spline_faces_stated_image_ends_by_its_carriers_incidence.rs"]
@@ -121,8 +131,6 @@ mod bool4r2_base_probe;
 mod bool4r2_probes;
 #[path = "boolean_covered.rs"]
 mod boolean_covered;
-#[path = "boolean_discards.rs"]
-mod boolean_discards;
 #[path = "boolean_pinch_copies.rs"]
 mod boolean_pinch_copies;
 #[path = "box_with_hole.rs"]
@@ -163,8 +171,6 @@ mod contact9_side_codes;
 mod contained_flush_witness;
 #[path = "corner_table.rs"]
 mod corner_table;
-#[path = "crosslap_rest.rs"]
-mod crosslap_rest;
 #[path = "cube_by_hand.rs"]
 mod cube_by_hand;
 #[path = "cube_doors_agree.rs"]
@@ -229,8 +235,6 @@ mod m4_remint_transform;
 mod m5_pr7_split_meter;
 #[path = "m5_pr8_bvh_diff.rs"]
 mod m5_pr8_bvh_diff;
-#[path = "m5_s1_rest_zip.rs"]
-mod m5_s1_rest_zip;
 #[path = "m6_2_fitted_at_rest.rs"]
 mod m6_2_fitted_at_rest;
 #[path = "m6_3_chart_completion.rs"]
@@ -257,8 +261,6 @@ mod mate9_crossing_rung;
 mod merge_skip;
 #[path = "mesh12_parse_vs_certification.rs"]
 mod mesh12_parse_vs_certification;
-#[path = "mesh12_rim_row_reach.rs"]
-mod mesh12_rim_row_reach;
 #[path = "missed_ray_side.rs"]
 mod missed_ray_side;
 #[path = "narrow_needle_containment.rs"]
@@ -361,10 +363,6 @@ mod review_mate4a_r2_probes;
 mod review_mate9_r1_probes;
 #[path = "review_mate9_r2_probes.rs"]
 mod review_mate9_r2_probes;
-#[path = "review_s1_controls.rs"]
-mod review_s1_controls;
-#[path = "review_s1_probes.rs"]
-mod review_s1_probes;
 #[path = "review_s6_probe.rs"]
 mod review_s6_probe;
 #[path = "review_ssiflat_r1_probes.rs"]

@@ -2,10 +2,11 @@
 id: five-more-injectivity-margins-are-levered-at-a-cell-of-the-sweep
 kind: issue
 title: Five more sites of the injectivity check multiply an angle or a sign by an extent of the engine's own subdivision, as the departure did, in six functions: four by a cell's (the graph's advance, a corner's turn off a curve, the cusp, the monotone arm), two by a piece of an edge's span (the column, a corner's turn off a line)
-status: open
+status: parked
 opened: 2026-11-22
 priority: P1
 cost: H
+blocked_on: [no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question]
 ---
 
 
@@ -173,3 +174,11 @@ none decided. So the edge is not read at any depth, though its far end
 stands more than the band off the line. This is the second kind above
 (levered at a piece of the edge's span), and the edge's shortness is
 what makes the piece's rise fall under the band.
+
+## Parked on the unit that removes the lever (2026-12-06)
+
+Ev's ruling on PR 8452 takes the lever out of the certificate path:
+no length gates a cell's certificate, and tier 3 keeps no run for the
+question. This row is re-read at the measure-first of
+`no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question`,
+which says what of it survives.

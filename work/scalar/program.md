@@ -2,7 +2,7 @@
 id: scalar
 kind: program
 title: SCALAR — the doors between f64 and the scalar: what may be converted and where (DL5), unit directions and frames, margins and their recourse
-status: active
+status: ready
 opened: 2026-10-10
 group: kernel/geom/numeric
 prefix: scalar/

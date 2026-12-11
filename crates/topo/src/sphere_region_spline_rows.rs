@@ -48,6 +48,7 @@ fn circle() -> SphereFaceRegion<f64> {
             t1: TAU,
             turn: crate::region::fixture_turn(0.0, TAU),
             forward: true,
+            slit: false,
         }],
     )
 }
@@ -97,6 +98,7 @@ fn halves() -> SphereFaceRegion<f64> {
             t1,
             turn: None,
             forward: true,
+            slit: false,
         })
         .collect();
     SphereFaceRegion::on(sphere(), true, edges)
@@ -280,6 +282,7 @@ fn a_spline_rim_reads_at_a_dual_as_its_base_build() {
                 t1: lift(e.t1),
                 turn: None,
                 forward: e.forward,
+                slit: false,
             })
             .collect(),
     );

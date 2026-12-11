@@ -492,54 +492,6 @@ fn the_planar_lane_reads_neither_the_stored_plane_nor_the_sense() {
 }
 
 #[test]
-fn the_curved_lane_misses_when_its_chart_or_sense_changes_and_nothing_else_does() {
-    let base = rounded_prism();
-    let fk = face_where(&base, |s| matches!(s, Surface::Cylinder { .. }));
-    let at = position_of(&base, fk);
-
-    // The chart's u reference rotated a quarter turn about the axis:
-    // the same cylinder, the same rims and meridians, the same chord
-    // points — a surface parameter the walk reads and the chords do
-    // not.
-    let mut rotated = base.clone();
-    let Surface::Cylinder {
-        frame: carrier_frame,
-        radius,
-    } = *rotated.face_surface(fk).unwrap()
-    else {
-        panic!("a cylinder")
-    };
-    let (origin, axis, u_ref) = (
-        carrier_frame.origin(),
-        carrier_frame.axis(),
-        carrier_frame.u_ref(),
-    );
-    recharted(
-        &mut rotated,
-        fk,
-        Surface::Cylinder {
-            frame: geom::Frame::new(origin, axis, axis.cross(u_ref)),
-            radius,
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        misses_between(&base, &rotated),
-        vec![at],
-        "only the re-charted wall misses"
-    );
-
-    let mut flipped = base.clone();
-    let sense = flipped.get_face(fk).unwrap().sense;
-    flipped.set_face_sense(fk, !sense).unwrap();
-    assert_eq!(
-        misses_between(&base, &flipped),
-        vec![at],
-        "only the re-sensed wall misses"
-    );
-}
-
-#[test]
 fn the_trimmed_lane_misses_when_a_pcurve_changes_and_hits_when_a_plane_does() {
     let (base, _) = d9_mesh_goldens::tilted_halves();
     let wall = face_where(&base, |s| matches!(s, Surface::Cylinder { .. }));
@@ -779,7 +731,7 @@ fn the_trimmed_nurbs_lane_misses_when_its_surface_changes() {
 /// two straight edges both lie against the one chord-plane face, so one
 /// neighbour holds points of two edges of the wall that are not
 /// neighbours on its loop. The cut's elliptical rim puts the wall on the
-/// trimmed lane (an uncut wall is an iso rectangle, the curved lane's).
+/// lattice (an uncut wall's lift is two rows, which the walk takes).
 /// The arc spans `4·atan(0.1)` ≈ 23°, a few lattice cells across.
 fn shallow_segment() -> Body<f64> {
     use geom_core::{Point3, Vec3};
@@ -874,16 +826,15 @@ fn chord_face_split(body: &Body<f64>, wall: FaceKey) -> Body<f64> {
     body
 }
 
-/// **The trimmed lane misses when only the face across an edge changes**
-/// (`memo`'s docs, the trimmed lane's list; `trimmed::faces_across`).
-/// The wall's two straight edges have one face across them, then two:
-/// its surface, loops, carriers, chord points, parameters and pcurves
-/// are the same bits, and only which face lies across moved. Its
-/// shared-side rule reads that, so the wall misses, and the
-/// memo-assisted mesh of the split body is the fresh one
-/// (`misses_between`).
+/// **The chart lane hits when only the face across an edge changes**
+/// (`memo`'s docs, the chart lane's list). The wall's two straight edges
+/// have one face across them, then two: its surface, loops, carriers,
+/// chord points, parameters and pcurves are the same bits, and only which
+/// face lies across moved. No lane reads that, so the wall is answered
+/// from the memo, and the memo-assisted mesh of the split body is the
+/// fresh one (`misses_between`).
 #[test]
-fn the_trimmed_lane_misses_when_only_the_face_across_an_edge_changes() {
+fn the_trimmed_lane_hits_when_only_the_face_across_an_edge_changes() {
     let base = shallow_segment();
     let wall = face_where(&base, |s| matches!(s, Surface::Cylinder { .. }));
     let split = chord_face_split(&base, wall);
@@ -920,13 +871,13 @@ fn the_trimmed_lane_misses_when_only_the_face_across_an_edge_changes() {
 
     let missed = misses_between(&base, &split);
     assert!(
-        missed.contains(&position_of(&split, wall)),
-        "the wall misses: only its faces across moved (missed {missed:?})"
+        !missed.contains(&position_of(&split, wall)),
+        "the wall hits: only its faces across moved (missed {missed:?})"
     );
 }
 
-/// **The trimmed lane reads the face's sense**, so a flipped sense
-/// misses (`memo`'s docs, the trimmed lane's list): the lane checks its
+/// **The chart lane reads the face's sense**, so a flipped sense
+/// misses (`memo`'s docs, the chart lane's list): the lane checks its
 /// polygon's orientation against it (`trimmed::trim_orientation`). The
 /// flip is the one change, so a fresh run refuses `TrimLoopOrientation`;
 /// through a memo warmed on the unflipped body the wall misses, runs its

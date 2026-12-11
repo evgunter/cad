@@ -21,11 +21,8 @@ Consolidated register per Ev's ask at M6 closure (PR #243 comment 5224869607). O
 - **Lily wall 14** (near-tangency distance query): M8 signed clearance (min_clearance is C7's co-designed twin).
 - **Internal-tangency fixture row** (#161 §2c, never-reached lull item): rides the C7 implementation, whose subject it is.
 
-## Sense-gate residuals (#226 — already pinned in-tree with flip conditions; listed for one-place completeness)
-- Conic-trimmed cylinder walls slip both gates → flip: ellipse-rim material-side encoding.
-- Rimless-band half-flip invisible → flip: shell-level orientation check / second encoding channel (sized with the next props unit).
-- NURBS faces bit-free → flip: NURBS material-side encoding (stage-1 recognition era).
-- Arc-bounded planar caps check-6-exempt → flip: check 6's arc-bounded planar arm.
+## Sense-gate residuals (#226)
+Re-homed 2026-12-09 when VERDICT closed `m6-sense-gate-recorded-residuals`: conic-trimmed cylinder walls and circle/ellipse planar caps are closed; the rimless band's naming half is RESTFRONT's `same-surface-faces-sharing-an-edge-need-not-carry-one-sense-bit`; NURBS faces are RESTFRONT's `a-spline-faces-material-side-is-read-by-no-sense-gate`; the remaining planar loops are RESTFRONT's `check-6-planar-arm-skips-ellipse-and-nurbs-loops`.
 
 ## Hygiene / opportunistic
 - **Canary-gated latency refresh** (never-reached lull item): banked hygiene, opportunistic at the next lull; canary must be healthy (the 20-45× CPU pin history).

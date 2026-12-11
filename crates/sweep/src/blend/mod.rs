@@ -77,9 +77,10 @@
 //! the same reason the margin is: it is an enclosure at the interval
 //! scalar and stating one end of it as the distance is the same defect
 //! one field over. A quantity the caller REQUESTED — a blend radius, a
-//! chamfer size — stays a bare `f64`: it is thin by construction at
-//! every scalar, there is no enclosure of it to report, and
-//! [`BlendError::NonpositiveSize`]'s `size` has said so all along.
+//! chamfer size — is no measurement: it is thin by construction at
+//! every scalar, there is no enclosure of it to report, so a companion
+//! quoting it is a bare `f64`, and [`BlendError::Size`] tells it as
+//! given.
 //!
 //! Beside them sits one **routing** decision, which is not a validity
 //! predicate and is named apart for that reason:
@@ -257,6 +258,10 @@ impl core::error::Error for BlendRefusal {}
 /// whose levers its reader is handed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BlendDecision {
+    /// `fillet3_size`: the request's radius or setback is a size the
+    /// band decides positive, read at the door before any predicate
+    /// that quotes it ([`BlendError::Size`]'s definite arm).
+    Size,
     /// `fillet3_radius_headroom`: the ball fits inside the tightest bend
     /// of a support face.
     RadiusHeadroom,
@@ -369,7 +374,8 @@ pub enum BlendDecision {
 impl BlendDecision {
     /// Every decision, for the suites that read the closed set.
     #[cfg(any(test, feature = "test-support"))]
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
+        Self::Size,
         Self::RadiusHeadroom,
         Self::FaceClearance,
         Self::SpineRegularity,
@@ -423,6 +429,7 @@ impl BlendDecision {
     #[must_use]
     pub fn predicate(self) -> &'static str {
         match self {
+            Self::Size => "fillet3_size",
             Self::RadiusHeadroom => "fillet3_radius_headroom",
             Self::FaceClearance => "fillet3_face_clearance",
             Self::SpineRegularity => "fillet3_spine_regularity",
@@ -454,6 +461,7 @@ impl BlendDecision {
     #[must_use]
     pub fn subject(self) -> &'static str {
         match self {
+            Self::Size => "whether the radius or setback is larger than the run's zero",
             Self::RadiusHeadroom => {
                 "whether the radius fits inside the tightest bend of a support face"
             }
@@ -536,6 +544,7 @@ impl BlendDecision {
     #[must_use]
     pub fn lever(self) -> &'static str {
         match self {
+            Self::Size => FILLET3_SIZE_RECOURSE,
             Self::RadiusHeadroom => FILLET3_RADIUS_RECOURSE,
             Self::FaceClearance => FILLET3_CLEARANCE_RECOURSE,
             Self::SpineRegularity => FILLET3_SPINE_RECOURSE,
@@ -570,6 +579,7 @@ impl BlendDecision {
     /// is a miss and not a size (D4 ¶1 (i)), and the contact edge's arm.
     fn sized(self) -> Option<(&'static str, SizedPass)> {
         match self {
+            Self::Size => Some(("size", SizedPass::Positive)),
             Self::RadiusHeadroom | Self::SpineRegularity => {
                 Some(("curvature headroom", SizedPass::Positive))
             }
@@ -828,6 +838,17 @@ impl fmt::Display for ClassifiedMargin {
 }
 
 impl ClassifiedMargin {
+    /// What `predicate` decided, judged against `band`: the one place
+    /// this module's deciders turn a verdict into a refusal payload.
+    pub(crate) fn of(predicate: &'static str, decided: geom_core::Decided, band: Band) -> Self {
+        Self {
+            predicate,
+            reading: decided.margin,
+            band,
+            sign: decided.sign,
+        }
+    }
+
     /// The refused arm this verdict is, for the decision's one ending
     /// ([`BlendDecision::recourse`]): a decided Zero is band-decided,
     /// carrying its reading and band; a definite sign is sign-certain.
@@ -839,6 +860,34 @@ impl ClassifiedMargin {
                 band: self.band,
             }),
             Sign::Positive | Sign::Negative => RefusedArm::SignCertain(None),
+        }
+    }
+}
+
+/// **Why a link's support pair has no arm** in its verb's table
+/// ([`BlendError::SpineUnsupported`], [`BlendError::ChamferArmUnsupported`]).
+/// One recourse serves both, since each verb's names the kinds it covers
+/// and the axis they must share; what differs is the fact the refusal
+/// was decided on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PairMiss {
+    /// The pair's surface kinds have no row in the table. Read off the
+    /// stored kinds: nothing was measured.
+    Kinds,
+    /// The pair's kinds have a row, whose spine needs the two supports
+    /// to share one axis of revolution or one ruling, and
+    /// `fillet3_support_coaxiality` decided their departure from it
+    /// nonzero.
+    NotCoaxial(ClassifiedMargin),
+}
+
+impl fmt::Display for PairMiss {
+    /// Empty for [`PairMiss::Kinds`], whose payload's `supports` says it
+    /// all; the margin, after it, for a coaxiality refused.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Kinds => Ok(()),
+            Self::NotCoaxial(margin) => write!(f, "; {margin}"),
         }
     }
 }
@@ -908,7 +957,7 @@ impl fmt::Display for BlendSite {
 /// only its own site. What a band's end is where it IS built (the corner
 /// patch, the cut-off, the mitre, the overrun) is the battery's private
 /// verdict, so no tag here names a built end.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum UnbuiltEnd {
     /// The band ends at a vertex of valence other than three, where the
     /// rolling ball's contact set is not a spherical triangle and no end
@@ -926,6 +975,10 @@ pub enum UnbuiltEnd {
     DependentNormals {
         /// The vertex the band ends at.
         vertex: VertexKey,
+        /// `|det(n₁, n₂, n₃)|·r`, as `fillet3_corner_independence`
+        /// decided it; `None` where the corner ball's chart found its
+        /// feet dependent instead, whose frame door reports no reading.
+        margin: Option<ClassifiedMargin>,
     },
     /// The band ends where a CHART SEAM crosses an otherwise smooth rim:
     /// the two edges continuing the rim carry the same support pair, and
@@ -958,6 +1011,14 @@ pub enum UnbuiltEnd {
     FeetCross {
         /// The edge both feet stand on.
         edge: EdgeKey,
+        /// The feet's separation in metres, negative where they cross,
+        /// as `fillet3_cut_off_feet` decided it: along a straight link's
+        /// trimline, the distance from the first foot to the second; on
+        /// a rim two cut-offs share, the parameter span between them
+        /// times the rim carrier's speed floor, whose size bounds the
+        /// distance along the rim from below (the distance itself on a
+        /// line or a circle, whose speed is constant).
+        margin: ClassifiedMargin,
     },
     /// A band would have to stop where its edge runs on smoothly: into an
     /// unrequested edge tangent to its support, or, at a vertex whose
@@ -989,7 +1050,7 @@ impl UnbuiltEnd {
     pub fn recourse(self) -> &'static str {
         match self {
             Self::Seam { .. } => FILLET3_SEAM_VERTEX_RECOURSE,
-            Self::DependentNormals { .. } => FILLET3_DEPENDENT_NORMALS_RECOURSE,
+            Self::DependentNormals { .. } => FILLET3_CORNER_INDEPENDENCE_RECOURSE,
             Self::FeetCross { .. } => FEET_CROSS_RECOURSE,
             Self::FootInsideAFace { .. } => FOOT_INSIDE_A_FACE_RECOURSE,
             Self::RunOut { odd: Some(_), .. } => FILLET3_MIXED_CORNER_RECOURSE,
@@ -999,6 +1060,33 @@ impl UnbuiltEnd {
             | Self::RunOut { odd: None, .. } => FILLET3_CORNER_RECOURSE,
         }
     }
+
+    /// The decision this tag was refused on and the margin it decided,
+    /// where the tag carries one: its ending is that decision's, led by
+    /// [`Self::recourse`]. The margin names its predicate too, and the
+    /// two are held to one decision here.
+    fn decided(self) -> Option<(BlendDecision, ClassifiedMargin)> {
+        let (decision, margin) = match self {
+            Self::DependentNormals {
+                margin: Some(margin),
+                ..
+            } => (BlendDecision::CornerIndependence, margin),
+            Self::FeetCross { margin, .. } => (BlendDecision::CutOffFeet, margin),
+            Self::Valence { .. }
+            | Self::DependentNormals { margin: None, .. }
+            | Self::Seam { .. }
+            | Self::Indeterminate { .. }
+            | Self::CurvedEndFace { .. }
+            | Self::FootInsideAFace { .. }
+            | Self::RunOut { .. } => return None,
+        };
+        debug_assert_eq!(
+            margin.predicate,
+            decision.predicate(),
+            "{self:?} ends as {decision:?}'s refusal"
+        );
+        Some((decision, margin))
+    }
 }
 
 impl fmt::Display for UnbuiltEnd {
@@ -1007,10 +1095,13 @@ impl fmt::Display for UnbuiltEnd {
             Self::Valence { valence, .. } => {
                 write!(f, "a band would end at a valence-{valence} vertex")
             }
-            Self::DependentNormals { .. } => write!(
-                f,
-                "a band would end at a trihedron with dependent support normals"
-            ),
+            Self::DependentNormals { margin, .. } => {
+                f.write_str("a band would end at a trihedron with dependent support normals")?;
+                match margin {
+                    Some(margin) => write!(f, " ({margin})"),
+                    None => Ok(()),
+                }
+            }
             Self::Seam { .. } => write!(
                 f,
                 "a band would end at a chart-seam vertex on a smooth rim, which is not a \
@@ -1030,9 +1121,10 @@ impl fmt::Display for UnbuiltEnd {
             ),
             // Two cut-offs' feet on the rim they share, or a straight
             // link's two ends' feet along it.
-            Self::FeetCross { .. } => f.write_str(
+            Self::FeetCross { margin, .. } => write!(
+                f,
                 "two band ends set their feet along one edge, which is too short for them: \
-                 the feet cross or coincide",
+                 the feet cross or coincide ({margin})"
             ),
             Self::RunOut { odd: None, .. } => f.write_str(PARTIAL_TANGENT_RUN),
             Self::RunOut { odd: Some(_), .. } => {
@@ -1065,6 +1157,9 @@ pub const END_FACE_CURVED: &str = "a straight blend would have to stop against a
 /// only a fillet caller ever reads this sentence.
 pub const FILLET3_RADIUS_RECOURSE: &str =
     "reduce the fillet radius, or blend a support with more curvature headroom";
+/// The lever of `fillet3_size`: a radius or setback the run's tolerance
+/// cannot tell from zero builds no band, so the way out is a larger one.
+pub const FILLET3_SIZE_RECOURSE: &str = "supply a larger radius or setback";
 /// The recourse for a contact edge whose second-order separation the
 /// must-carry rule finds in band (`tangent_second_order` at the
 /// surgery's description pass). The margin the rule meters is
@@ -1254,14 +1349,6 @@ pub const FEET_CROSS_RECOURSE: &str = "the size is too large for this edge: use 
 pub const FOOT_INSIDE_A_FACE_RECOURSE: &str = "request every edge at the vertex where the band \
      ends, or, at a corner whose edges round both ways, the edge rounding unlike the other two \
      alone; where its feet stand just past the rim, a smaller size draws them back onto it";
-/// The recourse of [`UnbuiltEnd::DependentNormals`]: the faces' lean is
-/// the one lever that reaches a decided-dependent trihedron at every
-/// site that reads it. The battery's reading levers `|det(n₁, n₂, n₃)|`
-/// at the size, but the reach's unitless read of an end face tangent to
-/// the spine does not, so no size advice is offered here; the in-band
-/// arm keeps its own ([`FILLET3_CORNER_INDEPENDENCE_RECOURSE`]).
-pub const FILLET3_DEPENDENT_NORMALS_RECOURSE: &str = "tilt the faces meeting at the corner so \
-     that no one line lies parallel to all three";
 
 /// The recourse at a corner whose edges round both ways, requested in a
 /// way that does not build ([`UnbuiltEnd::RunOut`] with its odd edge), or
@@ -1308,7 +1395,8 @@ pub const FILLET3_CAP_TILT_RECOURSE: &str = "square the end face to the edge, wh
 pub const FILLET3_CARRIER_FRAME_RECOURSE: &str = "move the faces the blend rounds clearly off \
      meeting edge-on, back to back or along one line, so the band's surface has an axis and a \
      seam it can read";
-/// The lever of `fillet3_corner_independence`'s in-band arm.
+/// The lever of `fillet3_corner_independence`, in band and on its
+/// decided arm ([`UnbuiltEnd::DependentNormals`]) alike.
 ///
 /// The corner it is read at is already trivalent and requested as some
 /// end builds it, so the corner sentence's configuration clause is
@@ -1541,6 +1629,19 @@ pub enum Breach {
     Scaffolding,
 }
 
+/// **Why the request's radius or setback builds no band**
+/// ([`BlendError::Size`]): the one mint's refusal, or the band's verdict
+/// on the size it minted.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BlendSizeRefusal {
+    /// The number is no size ([`geom_core::Size::given`]): a zero, a
+    /// negative, NaN or an unbounded value, told as given.
+    Size(geom_core::SizeRefusal),
+    /// A size the band decides zero (`fillet3_size`): its reading, and
+    /// the band it was judged by.
+    Band(ClassifiedMargin),
+}
+
 /// The shared edge-blend refusal — both verbs' one error vocabulary,
 /// rendered verb-neutral (the door's [`BlendRefusal`] carries the
 /// verb). Closed enum, D3 style. Every variant is one of
@@ -1585,7 +1686,7 @@ pub enum BlendError {
         /// `fillet3_radius_headroom` classified it.
         margin: ClassifiedMargin,
         /// The blend radius, meters — the lever arm. A bare `f64`
-        /// deliberately, as [`BlendError::NonpositiveSize`]'s `size`
+        /// deliberately, as [`BlendError::Size`]'s told value
         /// is: this is the REQUEST, the number the caller handed in,
         /// thin by construction at every scalar. It is not a
         /// measurement and there is no enclosure of it to report.
@@ -1799,6 +1900,9 @@ pub enum BlendError {
         vertex: VertexKey,
         /// The edge that rounds the other way.
         odd: EdgeKey,
+        /// The face's lean off square to the odd edge, `|n̂ × τ̂|` at the
+        /// odd link's extent, as `fillet3_cap_transverse` decided it.
+        margin: ClassifiedMargin,
     },
     /// The link's support pair has no analytic blend arm in the
     /// battery's table (whose rows the payload's own roster names).
@@ -1812,6 +1916,9 @@ pub enum BlendError {
         edge: EdgeKey,
         /// The support pair, as text (the honest blocker).
         supports: &'static str,
+        /// Whether the kinds missed the table or their coaxiality was
+        /// refused, with the margin it was refused on.
+        miss: PairMiss,
     },
     /// **The CHAMFER's arm table**: the link's support pair is neither
     /// plane–plane, the strip's pair, nor a cylinder meeting a plane in
@@ -1826,6 +1933,9 @@ pub enum BlendError {
         edge: EdgeKey,
         /// The support pair, as text (the honest blocker).
         supports: &'static str,
+        /// Whether the kinds missed the table or their coaxiality was
+        /// refused, with the margin it was refused on.
+        miss: PairMiss,
     },
     /// **An edge whose wedge, read whole, settles no side for the band**
     /// (`topo::edge_wedge`, the reading tier 3 accepts a body by): a
@@ -1855,47 +1965,34 @@ pub enum BlendError {
         /// The edge the request repeats.
         edge: EdgeKey,
     },
-    /// **The band's size is not definitely positive** (D2 addendum row
-    /// 1: invalid input, checked at the door before anything resolves).
+    /// **The band's size is not one the run can build**: the request's
+    /// radius or setback refused at the one mint, as given
+    /// ([`geom_core::Size::given`]), or a size the band decides zero
+    /// (`fillet3_size`, [`BlendDecision::Size`]), at the door before
+    /// anything resolves. A zero, a negative (at an enclosure scalar, an
+    /// enclosure at or below zero at every point), NaN and a size under
+    /// the band's zero are invalid input (D2 addendum row 1); a size
+    /// past the float range is a limit (row 1(b)), whose lever is the
+    /// size itself. A size the band cannot sign — in band, or an
+    /// enclosure straddling zero — is [`BlendError::Escalated`] at
+    /// [`BlendDecision::Size`].
     ///
-    /// A zero or negative size is not a small blend, and neither is
-    /// one whose bracket straddles zero: there is no band to build and
-    /// no margin to meter. It is refused at the door because a
-    /// nonpositive size silently LEVERS the margins that quote it —
-    /// `fillet3_corner_independence`'s `|det(n₁,n₂,n₃)|·d` collapses
-    /// to zero at `d = 0`, so the consumer would read "a trihedron
-    /// with dependent support normals" about a cube corner whose
-    /// normals are exactly orthonormal. A false fact about the BODY is
-    /// worse than no diagnosis.
-    ///
-    /// **Not a metered predicate, deliberately.** Whether the caller
-    /// handed in a positive number is a fact about the REQUEST, not a
-    /// geometric quantity of the body, so it takes no `k_stats` name
-    /// and no band — a K-corpus row here would meter the caller.
-    NonpositiveSize {
-        /// The size as handed in, meters: its bracket's low end, so a
-        /// straddling or poisoned enclosure reports the end that fails.
-        size: f64,
-    },
-    /// **The band's size is positive and beyond the representable
-    /// range**: its bracket's upper end is not finite. A limit (D2
-    /// addendum row 1(b)), not invalid input: the request is a size,
-    /// and the kernel's arms build their conics from it and from sums
-    /// of it, which no unbounded length is. Its lever is the size
-    /// itself. Checked at the door with [`Self::NonpositiveSize`], and
-    /// for the reason that variant gives: it is a fact about the
-    /// request.
-    SizeBeyondRange {
-        /// The size as handed in, meters: its bracket's upper end, the
-        /// end that fails.
-        size: f64,
+    /// It is refused at the door because a size the band cannot tell
+    /// from zero LEVERS the margins that quote it into false facts about
+    /// the body: `fillet3_radius_headroom`'s `r − r²/arm` saturates at
+    /// `r` on a plane, so a sub-band radius reads as one that exceeds a
+    /// plane's curvature headroom, and `fillet3_corner_independence`'s
+    /// `|det(n₁,n₂,n₃)|·d` collapses with `d`, so a cube corner whose
+    /// normals are exactly orthonormal reads as dependent. The arms also
+    /// build their conics from the size and from sums of it, which no
+    /// unbounded length is.
+    Size {
+        /// Which read refused it.
+        refusal: BlendSizeRefusal,
     },
     /// **A size of the band is not a size** (DESIGN `[sizes]`), refused
     /// at the one mint ([`geom_core::Size`]), and where:
     ///
-    /// - the ball's radius, at its arm, before the battery: the
-    ///   request's own number, gated at the doors, so only a caller of
-    ///   the bare battery reaches it (a negative, a zero, `∞`, NaN);
     /// - a circular spine's radius, where predicate 3 decides it
     ///   `Positive` and it is past the float range;
     /// - a trim circle's radius, at the post-battery mint, where every
@@ -1909,8 +2006,7 @@ pub enum BlendError {
         at: EntityId,
         /// Which size.
         size: arms::ArmSize,
-        /// The mint's refusal, its value told in its role: the ball's as
-        /// given, every other as computed.
+        /// The mint's refusal, its value told as computed.
         refusal: geom_core::SizeRefusal,
     },
     /// **Frontier** (D2 addendum row 2): a property of the requested
@@ -2148,13 +2244,36 @@ pub enum UnsettledWedge {
 }
 
 impl BlendError {
-    /// **The one edge this refusal is about**, where it names one: a
-    /// link's, or the entity it was read at when that is an edge. A
-    /// consumer that holds names for the operand's edges says it by
-    /// name; the key itself is the operand's arena slot.
+    /// **The one edge this refusal is about**, where it names one: the
+    /// first edge of [`BlendError::site`], which puts the entity an arm
+    /// is about before the ones it stands beside. A consumer that holds
+    /// names for the operand's edges says it by name; the key itself is
+    /// the operand's arena slot.
     #[must_use]
     pub fn edge(&self) -> Option<EdgeKey> {
-        match self {
+        self.site().into_iter().find_map(|entry| match entry.key {
+            EntityId::Edge(edge) => Some(edge),
+            _ => None,
+        })
+    }
+
+    /// **The operand entities this refusal cites**, each once: every
+    /// face, edge and vertex an arm names, the one it is about first
+    /// (an oblique corner's odd edge before its vertex, a run-out's
+    /// unrequested edge before the vertex it leaves and the odd edge
+    /// beside it). A blend has one operand, so the side is `()`.
+    ///
+    /// Empty where the refusal names no entity: a band or size refusal,
+    /// a chain-wide fault, and the arms that carry another layer's
+    /// refusal (`NotFinished`, `Carry`, `Op`, `Join`). An `at` is cited
+    /// as an operand key wherever an arm carries one, `SurgeryInvariant`
+    /// and `BodyNotIntact` included: the surgery carves a copy keyed as
+    /// the operand, so an entity it held there is the operand's, and
+    /// one the carve minted is no key of the operand and reaches the
+    /// reader unnamed.
+    #[must_use]
+    pub fn site(&self) -> Vec<topo::SiteEntry<()>> {
+        let cited: Vec<EntityId> = match self {
             Self::ChainNotConnected { edge }
             | Self::KnifeEdge { edge, .. }
             | Self::BallDoesNotFit { edge, .. }
@@ -2164,41 +2283,68 @@ impl BlendError {
             | Self::WedgeUnsettled { edge, .. }
             | Self::RepeatedEdge { edge }
             | Self::UnsupportedChain { edge, .. }
-            | Self::ObliqueMixedCorner { odd: edge, .. }
-            | Self::UnbuiltEnd(
-                UnbuiltEnd::FeetCross { edge }
-                | UnbuiltEnd::RunOut {
-                    unrequested: edge, ..
-                },
-            )
+            | Self::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, .. })
             | Self::Escalated {
                 site: BlendSite::Link { edge },
                 ..
-            } => Some(*edge),
+            } => vec![EntityId::Edge(*edge)],
+            Self::RadiusHeadroom { face, .. }
+            | Self::FaceClearanceUncertified { face, .. }
+            | Self::RingClearance { face, .. } => vec![EntityId::Face(*face)],
+            Self::ChainNotG1 { vertex, .. }
+            | Self::UnbuiltEnd(
+                UnbuiltEnd::Valence { vertex, .. }
+                | UnbuiltEnd::DependentNormals { vertex, .. }
+                | UnbuiltEnd::Seam { vertex }
+                | UnbuiltEnd::Indeterminate { vertex }
+                | UnbuiltEnd::CurvedEndFace { vertex }
+                | UnbuiltEnd::FootInsideAFace { vertex },
+            )
+            | Self::Escalated {
+                site: BlendSite::Joint { vertex },
+                ..
+            } => vec![EntityId::Vertex(*vertex)],
+            Self::ObliqueMixedCorner { vertex, odd, .. } => {
+                vec![EntityId::Edge(*odd), EntityId::Vertex(*vertex)]
+            }
+            Self::UnbuiltEnd(UnbuiltEnd::RunOut {
+                vertex,
+                unrequested,
+                odd,
+            }) => {
+                let mut cited = vec![EntityId::Edge(*unrequested), EntityId::Vertex(*vertex)];
+                cited.extend(odd.as_ref().map(|o| EntityId::Edge(o.edge)));
+                cited
+            }
             Self::FaceClearance { at, .. }
             | Self::ComputedSize { at, .. }
             | Self::UnsupportedGeometry { at, .. }
             | Self::BodyNotIntact { at, .. }
             | Self::SurgeryInvariant { at, .. }
-            | Self::WhollyInside { at, .. } => match at {
-                EntityId::Edge(edge) => Some(*edge),
-                _ => None,
-            },
+            | Self::WhollyInside { at, .. } => vec![*at],
             Self::Band(_)
-            | Self::RadiusHeadroom { .. }
-            | Self::FaceClearanceUncertified { .. }
             | Self::SpineIrregular { .. }
-            | Self::ChainNotG1 { .. }
-            | Self::UnbuiltEnd(_)
-            | Self::Escalated { .. }
-            | Self::NonpositiveSize { .. }
-            | Self::SizeBeyondRange { .. }
+            | Self::Escalated {
+                site: BlendSite::Chain,
+                ..
+            }
+            | Self::Size { .. }
             | Self::NotFinished { .. }
             | Self::Carry { .. }
-            | Self::RingClearance { .. }
             | Self::Op { .. }
-            | Self::Join { .. } => None,
+            | Self::Join { .. } => Vec::new(),
+        };
+        let mut site: Vec<topo::SiteEntry<()>> = Vec::with_capacity(cited.len());
+        for key in cited {
+            if !site.iter().any(|e| e.key == key) {
+                site.push(topo::SiteEntry {
+                    side: (),
+                    key,
+                    point: None,
+                });
+            }
         }
+        site
     }
 }
 
@@ -2360,20 +2506,33 @@ impl BlendError {
                 "an edge is not {chain} like the rest of the chain ({margin}). Recourse: \
                  {FILLET3_CONVEXITY_RECOURSE}"
             ),
-            Self::UnbuiltEnd(end) => write!(f, "{end}. Recourse: {}", end.recourse()),
+            Self::UnbuiltEnd(end) => match end.decided() {
+                Some((decision, margin)) => write!(
+                    f,
+                    "{end}{}",
+                    ended(door.map(|door| decision.recourse_with(
+                        end.recourse(),
+                        margin.arm(),
+                        door
+                    )))
+                ),
+                None => write!(f, "{end}. Recourse: {}", end.recourse()),
+            },
+            // The lean is carried, not quoted: a definite lean offers no
+            // tolerance, and the text is at the word budget.
             Self::ObliqueMixedCorner { .. } => write!(
                 f,
                 "the corner's shared face leans off square to the edge rounding oppositely. \
                  Recourse: {FILLET3_MIXED_CORNER_RECOURSE}"
             ),
-            Self::SpineUnsupported { supports, .. } => write!(
+            Self::SpineUnsupported { supports, miss, .. } => write!(
                 f,
-                "an edge's support pair has no analytic blend ({supports}). Recourse: \
+                "an edge's support pair has no analytic blend ({supports}{miss}). Recourse: \
                  {FILLET3_SPINE_KIND_RECOURSE}"
             ),
-            Self::ChamferArmUnsupported { supports, .. } => write!(
+            Self::ChamferArmUnsupported { supports, miss, .. } => write!(
                 f,
-                "an edge's support pair has no chamfer band ({supports}). Recourse: \
+                "an edge's support pair has no chamfer band ({supports}{miss}). Recourse: \
                  {CHAMFER_ARM_RECOURSE}"
             ),
             // The payload view, without the shared coincidence tail: no
@@ -2394,15 +2553,19 @@ impl BlendError {
                 f,
                 "the request names one edge twice. Recourse: request each edge once"
             ),
-            Self::NonpositiveSize { size } => write!(
+            Self::Size {
+                refusal: BlendSizeRefusal::Size(refusal),
+            } => write!(
                 f,
-                "the band size {size} m is not definitely positive. Recourse: supply a \
-                 positive radius or setback"
+                "the band's {refusal}. Recourse: supply a {supply} radius or setback",
+                supply = refusal.wanted(),
             ),
-            Self::SizeBeyondRange { size } => write!(
+            Self::Size {
+                refusal: BlendSizeRefusal::Band(margin),
+            } => write!(
                 f,
-                "the band size {size} m is beyond the representable range. Recourse: supply a \
-                 finite radius or setback"
+                "the requested radius or setback is not larger than the run's zero ({margin}){}",
+                ended(door.map(|door| BlendDecision::Size.recourse(margin.arm(), door)))
             ),
             Self::ComputedSize { size, refusal, .. } => write!(
                 f,
@@ -2514,6 +2677,7 @@ impl core::error::Error for BlendError {}
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
 pub const ALL_RECOURSES: [(&str, &str); 32] = [
+    ("size", FILLET3_SIZE_RECOURSE),
     ("radius", FILLET3_RADIUS_RECOURSE),
     ("contact", FILLET3_CONTACT_RECOURSE),
     ("contact-arm", FILLET3_CONTACT_ARM_RECOURSE),
@@ -2544,7 +2708,6 @@ pub const ALL_RECOURSES: [(&str, &str); 32] = [
     ("chamfer-arm", CHAMFER_ARM_RECOURSE),
     ("feet-cross", FEET_CROSS_RECOURSE),
     ("foot-inside", FOOT_INSIDE_A_FACE_RECOURSE),
-    ("dependent-normals", FILLET3_DEPENDENT_NORMALS_RECOURSE),
     ("carrier-frame", FILLET3_CARRIER_FRAME_RECOURSE),
 ];
 
@@ -2556,12 +2719,12 @@ mod recourse_tests {
     use topo::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 
     use super::{
-        BlendDecision, BlendError, BlendSite, Breach, CHAMFER_ARM_RECOURSE, ClassifiedMargin,
-        Convexity, FILLET3_ASSEMBLY_RECOURSE, FILLET3_CHAIN_RECOURSE, FILLET3_CLEARANCE_RECOURSE,
-        FILLET3_CLEARANCE_SPLIT_RECOURSE, FILLET3_CONVEXITY_RECOURSE, FILLET3_GEOMETRY_RECOURSE,
-        FILLET3_INSIDE_RECOURSE, FILLET3_MIXED_CORNER_RECOURSE, FILLET3_RADIUS_RECOURSE,
-        FILLET3_RING_RECOURSE, FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE, OddEdge,
-        UnbuiltEnd,
+        BlendDecision, BlendError, BlendSite, BlendSizeRefusal, Breach, CHAMFER_ARM_RECOURSE,
+        ClassifiedMargin, Convexity, FILLET3_ASSEMBLY_RECOURSE, FILLET3_CHAIN_RECOURSE,
+        FILLET3_CLEARANCE_RECOURSE, FILLET3_CLEARANCE_SPLIT_RECOURSE, FILLET3_CONVEXITY_RECOURSE,
+        FILLET3_GEOMETRY_RECOURSE, FILLET3_INSIDE_RECOURSE, FILLET3_MIXED_CORNER_RECOURSE,
+        FILLET3_RADIUS_RECOURSE, FILLET3_RING_RECOURSE, FILLET3_SIZE_RECOURSE,
+        FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE, OddEdge, PairMiss, UnbuiltEnd,
     };
     use super::{
         FILLET3_BALL_ROOM_RECOURSE, FILLET3_KNIFE_RECOURSE, FILLET3_LAMINA_RECOURSE, KnifeRefusal,
@@ -2623,7 +2786,7 @@ mod recourse_tests {
     ///
     /// **What `Recourse::None` means, exactly.** It says the variant
     /// appends no named CONSTANT — not that it offers the caller
-    /// nothing. `NonpositiveSize` and `RepeatedEdge` both route here
+    /// nothing. `Size` and `RepeatedEdge` both route here
     /// and both end their own `Display` arm in a second request
     /// ("supply a positive radius or setback", "request each edge
     /// once"), which is a recourse by the definition issue 1278 uses.
@@ -2706,9 +2869,14 @@ mod recourse_tests {
             BlendError::WhollyInside { .. } => Recourse::Exactly(FILLET3_INSIDE_RECOURSE),
             // Invalid input (row 1), and the two forwarding variants.
             BlendError::RepeatedEdge { .. } => Recourse::None,
-            BlendError::NonpositiveSize { .. } => Recourse::None,
-            // A limit whose own Display ends on its lever, the size.
-            BlendError::SizeBeyondRange { .. } => Recourse::None,
+            // Invalid input or a limit, whose own Display ends on its
+            // lever, the size.
+            BlendError::Size {
+                refusal: BlendSizeRefusal::Size(_),
+            } => Recourse::None,
+            BlendError::Size {
+                refusal: BlendSizeRefusal::Band(_),
+            } => Recourse::Exactly(FILLET3_SIZE_RECOURSE),
             BlendError::ComputedSize { .. } => Recourse::None,
             BlendError::BodyNotIntact { .. } => Recourse::None,
             BlendError::NotFinished { .. } => Recourse::None,
@@ -2746,6 +2914,7 @@ mod recourse_tests {
             band,
             sign,
         };
+        let coaxiality = decided("fillet3_support_coaxiality", 1e-3, Sign::Positive);
         let mut seeds = vec![
             BlendError::Band(BandError::Empty {
                 zero: 1.0,
@@ -2832,21 +3001,47 @@ mod recourse_tests {
             BlendError::ObliqueMixedCorner {
                 vertex: VertexKey::default(),
                 odd: EdgeKey::default(),
+                margin: decided("fillet3_cap_transverse", 1e-3, Sign::Positive),
             },
             BlendError::SpineUnsupported {
                 edge: EdgeKey::default(),
                 supports: "a support pair with no analytic arm",
+                miss: PairMiss::Kinds,
+            },
+            BlendError::SpineUnsupported {
+                edge: EdgeKey::default(),
+                supports: "a curved support pair off one axis",
+                miss: PairMiss::NotCoaxial(coaxiality),
             },
             BlendError::ChamferArmUnsupported {
                 edge: EdgeKey::default(),
                 supports: "non-(plane–plane)",
+                miss: PairMiss::Kinds,
+            },
+            BlendError::ChamferArmUnsupported {
+                edge: EdgeKey::default(),
+                supports: "non-(plane–plane)",
+                miss: PairMiss::NotCoaxial(coaxiality),
             },
             BlendError::RepeatedEdge {
                 edge: EdgeKey::default(),
             },
-            BlendError::NonpositiveSize { size: 0.0 },
-            BlendError::SizeBeyondRange {
-                size: f64::INFINITY,
+            BlendError::Size {
+                refusal: BlendSizeRefusal::Size(
+                    geom_core::Size::given(0.0).expect_err("zero refuses"),
+                ),
+            },
+            BlendError::Size {
+                refusal: BlendSizeRefusal::Size(
+                    geom_core::Size::given(f64::INFINITY).expect_err("an infinite size refuses"),
+                ),
+            },
+            BlendError::Size {
+                refusal: BlendSizeRefusal::Band(decided(
+                    BlendDecision::Size.predicate(),
+                    1e-12,
+                    Sign::Zero,
+                )),
             },
             BlendError::ComputedSize {
                 at: EntityId::Edge(EdgeKey::default()),
@@ -2936,12 +3131,32 @@ mod recourse_tests {
         seeds.extend(
             [
                 UnbuiltEnd::Valence { vertex, valence: 4 },
-                UnbuiltEnd::DependentNormals { vertex },
+                UnbuiltEnd::DependentNormals {
+                    vertex,
+                    margin: None,
+                },
+                UnbuiltEnd::DependentNormals {
+                    vertex,
+                    margin: Some(decided("fillet3_corner_independence", 1e-12, Sign::Zero)),
+                },
+                // Above the floor at this band's K, so the tolerance is
+                // offered rather than named out of reach.
+                UnbuiltEnd::DependentNormals {
+                    vertex,
+                    margin: Some(decided("fillet3_corner_independence", 5e-10, Sign::Zero)),
+                },
                 UnbuiltEnd::Seam { vertex },
                 UnbuiltEnd::Indeterminate { vertex },
                 UnbuiltEnd::CurvedEndFace { vertex },
                 UnbuiltEnd::FootInsideAFace { vertex },
-                UnbuiltEnd::FeetCross { edge },
+                UnbuiltEnd::FeetCross {
+                    edge,
+                    margin: decided("fillet3_cut_off_feet", -1e-3, Sign::Negative),
+                },
+                UnbuiltEnd::FeetCross {
+                    edge,
+                    margin: decided("fillet3_cut_off_feet", 1e-12, Sign::Zero),
+                },
                 UnbuiltEnd::RunOut {
                     vertex,
                     unrequested: edge,
@@ -3011,6 +3226,47 @@ mod recourse_tests {
                 "{breach:?}"
             );
         }
+    }
+
+    /// **A decided-dependent corner whose spread a run's tolerance can
+    /// decide offers that tolerance**, after the decision's own lever;
+    /// one under the floor names it out of reach instead.
+    #[test]
+    fn a_decided_dependent_corner_offers_the_tolerance_that_decides_it() {
+        let band = Band::new(1e-9, 1e-6).expect("a band");
+        let render = |m: f64| {
+            let decided = geom_core::Decided {
+                sign: Sign::Zero,
+                margin: MarginDiag::value(m),
+            };
+            BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals {
+                vertex: VertexKey::default(),
+                margin: Some(ClassifiedMargin::of(
+                    BlendDecision::CornerIndependence.predicate(),
+                    decided,
+                    band,
+                )),
+            })
+            .render(geom_brep::recourse::Reading::Build)
+        };
+        let (offered, floor) = (render(5e-10), render(1e-12));
+        for text in [&offered, &floor] {
+            assert!(
+                text.contains(super::FILLET3_CORNER_INDEPENDENCE_RECOURSE),
+                "led by the decision's lever: {text}"
+            );
+        }
+        assert!(
+            offered.ends_with(
+                "if this spread of the face normals is intended, tighten the tolerance below \
+                 5e-13 m"
+            ),
+            "a spread of 5e-10 m at K = 1000 offers m/K: {offered}"
+        );
+        assert!(
+            floor.contains("no tolerance a run admits decides this spread"),
+            "a spread of 1e-12 m at K = 1000 is under the floor: {floor}"
+        );
     }
 
     #[test]
@@ -3148,6 +3404,42 @@ mod recourse_tests {
                  binding's prose gate instead of raising: {text}"
             );
         }
+    }
+
+    /// **A refusal's site cites what it is about first**, and every
+    /// other entity it names after: an oblique corner's odd edge before
+    /// its vertex, a run-out's unrequested edge before the vertex it
+    /// leaves, and a clearance screen's face, which `edge` cannot carry.
+    #[test]
+    fn a_site_cites_the_entity_an_arm_is_about_first() {
+        let keys = |e: &BlendError| e.site().into_iter().map(|s| s.key).collect::<Vec<_>>();
+        let seed = |is: fn(&BlendError) -> bool| {
+            seeds()
+                .into_iter()
+                .find(is)
+                .expect("the seeds hold the arm")
+        };
+        let (vertex, edge) = (VertexKey::default(), EdgeKey::default());
+        let corner = seed(|s| matches!(s, BlendError::ObliqueMixedCorner { .. }));
+        assert_eq!(
+            keys(&corner),
+            [EntityId::Edge(edge), EntityId::Vertex(vertex)],
+            "the odd edge, then its corner"
+        );
+        assert_eq!(corner.edge(), Some(edge), "`edge` is the site's first edge");
+        let run_out = BlendError::UnbuiltEnd(UnbuiltEnd::RunOut {
+            vertex,
+            unrequested: edge,
+            odd: None,
+        });
+        assert_eq!(
+            keys(&run_out),
+            [EntityId::Edge(edge), EntityId::Vertex(vertex)],
+            "the unrequested edge, then the vertex it leaves"
+        );
+        let screen = seed(|s| matches!(s, BlendError::FaceClearanceUncertified { .. }));
+        assert_eq!(keys(&screen), [EntityId::Face(FaceKey::default())]);
+        assert_eq!(screen.edge(), None, "a face-cited refusal is about no edge");
     }
 
     /// **A carrier frame's refusal is its decision's**, fed the

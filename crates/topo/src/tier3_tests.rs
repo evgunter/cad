@@ -405,13 +405,7 @@ fn the_finiteness_ladder_decides_check_1s_verdict() {
 /// The check-1 datum verdicts a body draws, in report order.
 fn datum_verdicts(errs: &[ValidationError]) -> Vec<ValidationError> {
     errs.iter()
-        .filter(|e| {
-            matches!(
-                e,
-                ValidationError::PoisonedSurfaceDatum { .. }
-                    | ValidationError::UnrepresentableSurfaceDatum { .. }
-            )
-        })
+        .filter(|e| matches!(e, ValidationError::PoisonedSurfaceDatum { .. }))
         .cloned()
         .collect()
 }
@@ -456,12 +450,11 @@ fn plane(origin: Point3<f64>, normal: Vec3<f64>) -> Surface<f64> {
 /// before the checks that read the surface for other questions — and it
 /// names the face, the kind and the datum.
 ///
-/// Two halves. A datum that is not a number (NaN or `±∞`), or a stored
-/// direction (`normal`, `axis`, `u_ref`) that is the zero vector, is
-/// `PoisonedSurfaceDatum`; a finite datum outside its variant's
-/// convention is `UnrepresentableSurfaceDatum`, which no surface a face
-/// holds now states: each kind's convention is held by its type (a
-/// radius, a ring, a sheet, a half-angle). The first six rungs are the
+/// A datum that is not a number (NaN or `±∞`), or a stored direction
+/// (`normal`, `axis`, `u_ref`) that is the zero vector, is
+/// `PoisonedSurfaceDatum`. No scalar datum is read: each kind's
+/// convention is held by its type (a radius, a ring, a sheet, a
+/// half-angle). The first six rungs are the
 /// measurement the carried row took before check 1 read any analytic
 /// datum, when every one of them was refused only by checks 3–5's
 /// escalations.
@@ -810,6 +803,154 @@ fn check_1_names_the_carrier_datum_that_describes_no_curve() {
     );
 }
 
+// ----------------------------------------------------------------------
+// Tier 3, check 1: a crease in a spline's knots (DESIGN `[topology]`:
+// every face chart and edge carrier is C¹ by its knot structure
+// strictly inside its cell).
+// ----------------------------------------------------------------------
+
+/// A net on the `z = 0` plane over the unit square, with knots `u` at
+/// degree `pu` and `v` at degree `pv`: its control points spaced evenly
+/// in each parameter, so every net here is the same flat square.
+fn flat_net(u: Vec<f64>, pu: usize, v: Vec<f64>, pv: usize) -> NurbsSurface<f64> {
+    let (ku, kv) = (
+        KnotVector::clamped(u, pu).unwrap(),
+        KnotVector::clamped(v, pv).unwrap(),
+    );
+    let (nu, nv) = (ku.control_count(), kv.control_count());
+    let at = |i: usize, n: usize| {
+        f64::from(u32::try_from(i).unwrap()) / f64::from(u32::try_from(n - 1).unwrap())
+    };
+    let control = (0..nu)
+        .flat_map(|iu| (0..nv).map(move |iv| Point3::new(at(iu, nu), at(iv, nv), 0.0)))
+        .collect();
+    NurbsSurface::new(ku, kv, control, vec![1.0; nu * nv]).unwrap()
+}
+
+/// **Check 1 names a face chart's crease**, by its axis, value and
+/// multiplicity, read off the knots: a degree-1 interior knot in `u` or
+/// in `v`, and a double knot at degree 2. The same flat square with no
+/// interior knot, or with a simple one at degree 2, draws none: a
+/// crease is a run of multiplicity at least the degree, not any knot.
+///
+/// The read is asked of the net directly: tier 3 calls it on every
+/// `Nurbs` face surface (check 1's face loop in `validate.rs`), and a
+/// whole-body run per case would time the battery, not the read.
+#[test]
+fn check_1_names_a_face_charts_crease() {
+    use geom_brep::ChartAxis;
+    let face = crate::entity::FaceKey::default();
+    let cases = [
+        (
+            "degree 1, a knot in u",
+            flat_net(
+                vec![0.0, 0.0, 0.5, 1.0, 1.0],
+                1,
+                vec![0.0, 0.0, 1.0, 1.0],
+                1,
+            ),
+            vec![(ChartAxis::U, 0.5, 1, 1)],
+        ),
+        (
+            "degree 1, a knot in v",
+            flat_net(
+                vec![0.0, 0.0, 1.0, 1.0],
+                1,
+                vec![0.0, 0.0, 0.25, 1.0, 1.0],
+                1,
+            ),
+            vec![(ChartAxis::V, 0.25, 1, 1)],
+        ),
+        (
+            "degree 2, a double knot in u and a simple one in v",
+            flat_net(
+                vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0],
+                2,
+                vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0],
+                2,
+            ),
+            vec![(ChartAxis::U, 0.5, 2, 2)],
+        ),
+        (
+            "degree 1, no interior knot",
+            flat_net(vec![0.0, 0.0, 1.0, 1.0], 1, vec![0.0, 0.0, 1.0, 1.0], 1),
+            vec![],
+        ),
+        (
+            "degree 2, a simple knot in each",
+            flat_net(
+                vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0],
+                2,
+                vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0],
+                2,
+            ),
+            vec![],
+        ),
+    ];
+    for (name, net, expected) in cases {
+        let expected: Vec<ValidationError> = expected
+            .into_iter()
+            .map(
+                |(axis, knot, multiplicity, degree)| ValidationError::CreasedSurface {
+                    face,
+                    axis,
+                    knot,
+                    multiplicity,
+                    degree,
+                },
+            )
+            .collect();
+        assert_eq!(
+            crate::validate::surface_crease_errors(face, &net),
+            expected,
+            "{name}"
+        );
+    }
+}
+
+/// **Check 1 names an edge carrier's crease**: a segment re-minted as a
+/// degree-1 spline through its midpoint, the same segment with a knot
+/// at `½`, draws one finding naming that knot. The same segment with no
+/// interior knot draws none, and so does an analytic kind (a line).
+///
+/// The read is asked of the carrier directly: tier 3 calls it on every
+/// certified edge carrier (check 1's carrier loop in `validate.rs`), and
+/// `sweep`'s `a_spline_edge_whose_belly_crosses_the_plane_refuses` reads
+/// the finding through `finish` on a whole body.
+#[test]
+fn check_1_names_an_edge_carriers_crease() {
+    let edge = crate::entity::EdgeKey::default();
+    let (p0, p1) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+    let mid = p0.lerp(p1, 0.5);
+    let spline = |knots: Vec<f64>, control: Vec<Point3<f64>>| {
+        let weights = vec![1.0; control.len()];
+        geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(KnotVector::clamped(knots, 1).unwrap(), control, weights)
+                .unwrap(),
+        ))
+    };
+    let line = geom::Curve3::line(p0, geom::stated_direction(Vec3::unit_x()));
+    let smooth = spline(vec![0.0, 0.0, 1.0, 1.0], vec![p0, p1]);
+    for (name, carrier) in [("a line", line), ("the smooth segment", smooth)] {
+        assert_eq!(
+            crate::validate::curve_crease_errors(edge, &carrier),
+            vec![],
+            "{name}"
+        );
+    }
+    let creased = spline(vec![0.0, 0.0, 0.5, 1.0, 1.0], vec![p0, mid, p1]);
+    assert_eq!(
+        crate::validate::curve_crease_errors(edge, &creased),
+        vec![ValidationError::CreasedCurve {
+            edge,
+            knot: 0.5,
+            multiplicity: 1,
+            degree: 1,
+        }],
+        "the creased segment"
+    );
+}
+
 /// **The carrier-datum read over the datums no mint lets through**:
 /// certification refuses a carrier whose datum is not a number, or
 /// whose radius or either semi-axis is not positive, before it reaches
@@ -820,7 +961,7 @@ fn check_1_names_the_carrier_datum_that_describes_no_curve() {
 /// kinds the body row cannot mint (a line, a spiric) are covered.
 #[test]
 fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
-    use crate::validate::{DatumVerdict as V, analytic_datum_verdicts, poisoned_curve_datums};
+    use crate::validate::poisoned_curve_datums;
     use geom::Curve3;
     use geom::CurveDatum as D;
     let nan = f64::NAN;
@@ -840,11 +981,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
         ring: geom::RingTorus::fixture(2.0, minor_radius, geom_core::Tol::witness()),
         offset,
     };
-    let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let verdict = |c: &Curve3<f64>| {
-        analytic_datum_verdicts::<f64, D>(poisoned_curve_datums(c), Vec::new(), band)
-    };
-    type Row = (&'static str, Curve3<f64>, Option<V<D>>);
+    type Row = (&'static str, Curve3<f64>, Vec<D>);
     let cases: Vec<Row> = vec![
         (
             "honest line",
@@ -852,7 +989,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
                 origin: o,
                 dir: geom::stated_direction(x),
             }),
-            None,
+            vec![],
         ),
         (
             // A zero vector has no direction: squared, it is poison.
@@ -861,7 +998,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
                 origin: o,
                 dir: geom_core::UnitVec3::squared(zero),
             }),
-            Some(V::Poisoned(vec![D::Dir])),
+            vec![D::Dir],
         ),
         (
             "line, NaN origin and infinite dir squared",
@@ -869,39 +1006,31 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
                 Point3::new(nan, 0.0, 0.0),
                 geom_core::UnitVec3::squared(Vec3::new(inf, 0.0, 0.0)),
             ),
-            Some(V::Poisoned(vec![D::Origin, D::Dir])),
+            vec![D::Origin, D::Dir],
         ),
-        ("honest circle", circle(o, z, 1.0, x), None),
+        ("honest circle", circle(o, z, 1.0, x), vec![]),
         (
             "circle, infinite center",
             circle(Point3::new(0.0, inf, 0.0), z, 1.0, x),
-            Some(V::Poisoned(vec![D::Center])),
+            vec![D::Center],
         ),
-        (
-            "circle, zero u_ref",
-            circle(o, z, 1.0, zero),
-            Some(V::Poisoned(vec![D::URef])),
-        ),
-        ("honest spiric", spiric(0.5, 0.3), None),
-        (
-            "spiric, NaN offset",
-            spiric(0.5, nan),
-            Some(V::Poisoned(vec![D::Offset])),
-        ),
+        ("circle, zero u_ref", circle(o, z, 1.0, zero), vec![D::URef]),
+        ("honest spiric", spiric(0.5, 0.3), vec![]),
+        ("spiric, NaN offset", spiric(0.5, nan), vec![D::Offset]),
         (
             "finite NURBS carrier",
             line_net(Point3::new(1.0, 0.0, 0.0)),
-            None,
+            vec![],
         ),
         (
             "NURBS carrier, infinite control point",
             line_net(Point3::new(inf, 0.0, 0.0)),
-            Some(V::Poisoned(vec![D::Control])),
+            vec![D::Control],
         ),
         (
             "NURBS carrier, NaN control point",
             line_net(Point3::new(0.0, nan, 0.0)),
-            Some(V::Poisoned(vec![D::Control])),
+            vec![D::Control],
         ),
     ];
     // The carriers whose frame, stated with a poisoned column, names no
@@ -911,21 +1040,17 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
     // poisoned.
     let lift_poisons_the_frame = ["circle, zero u_ref"];
     for (name, carrier, expected) in cases {
-        assert_eq!(verdict(&carrier), expected, "{name}, at f64");
+        assert_eq!(poisoned_curve_datums(&carrier), expected, "{name}, at f64");
         let lifted: Curve3<geom_core::Interval> = carrier.map_scalar(geom_core::lift::Stated(
             <geom_core::Interval as geom_core::Real>::from_f64,
         ));
         let expected = if lift_poisons_the_frame.contains(&name) {
-            Some(V::Poisoned(vec![D::Axis, D::URef]))
+            vec![D::Axis, D::URef]
         } else {
             expected
         };
         assert_eq!(
-            analytic_datum_verdicts::<geom_core::Interval, D>(
-                poisoned_curve_datums(&lifted),
-                Vec::new(),
-                band,
-            ),
+            poisoned_curve_datums(&lifted),
             expected,
             "{name}, at Interval"
         );
