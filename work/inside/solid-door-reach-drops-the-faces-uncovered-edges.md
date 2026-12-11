@@ -16,7 +16,8 @@ spot of its `{ .. }` pass).
 ## The finding
 
 `crates/topo/src/solid_contain.rs`, `partial_reach` and
-`selection_reach`: each reads `crate::cover::face_reach_from` and maps
+`selection_ball`: each reads a face's cover door (`crate::cover::face_reach_from`,
+`crate::cover::face_ball_about`) and maps
 its error with `.map_err(|_| PointInSolidError::CorruptFace { face })`.
 The error is `cover::FaceUncovered`, which carries the carrier's
 `Uncovered` reason and a `Vec<BoundaryUnknown>` naming each boundary

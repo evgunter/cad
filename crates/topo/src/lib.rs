@@ -698,15 +698,15 @@ pub mod test_support {
             .collect()
     }
 
-    /// How far each solid's aimed rays start from `aim`, over two
-    /// (`solid_contain`'s `selection_reach`): the reach's pins
-    /// read its scale.
+    /// The radius of each solid's ball about `aim` (`solid_contain`'s
+    /// `selection_ball`): an aimed ray from `aim` starts a radius before
+    /// the ball's near end, and the pins read the ball's scale off it.
     pub fn aim_reach(
         body: &Body<f64>,
         aim: geom_core::Point3<f64>,
         band: geom_core::Band,
     ) -> Vec<Result<f64, String>> {
-        crate::side_reader::beyond_report(body, aim, band)
+        crate::side_reader::aim_ball_radii(body, aim, band)
     }
 
     /// What each solid's aimed rays read before the volume, as text

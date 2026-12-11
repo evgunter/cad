@@ -28,9 +28,11 @@ fail-fast = false
 # turns into annotations and a step summary: a session reads the job log only
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
 failure-output = "immediate-final"
-# The revolved notch in five poses at the door, three pairs and the whole (this box, opt 1, ε 1e-12, three tests at once):
-#   30.9 s  topo revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose
-#   49.3 s  topo revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose
+# The revolved notch in five poses at the door, three pairs and the whole, and with its rim inside the band (this box, opt 1, ε 1e-9, each alone):
+#    1.3 s  topo revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose
+#    2.1 s  topo revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose
+#   25.3 s  topo revolved_notch_bodies::at_f64::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose
+#   38.1 s  topo revolved_notch_bodies::at_interval::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose
 # The second-order arm's witnesses, each body asked at the door in the
 # program's four poses (this box, opt 1):
 #   14.2 s  sweep::all wedge_end_doors::a_box_over_the_cusp_line_answers_every_op
@@ -279,10 +281,10 @@ failure-output = "immediate-final"
 #    4.52 s  mesh::all rowless_cylinders::two_holes_some_columns_apart_mesh_and_the_wider_gaps_by_the_correction
 # The lift measurements: the reach pins' bodies again, each loop's lift
 # sampled; the first is two booleans across a B-spline section (a local
-# run, 4 vCPUs):
-#   15.62 s  mesh::all lift_probes::the_spline_section_bodies_read_lifts_that_close
-#    2.87 s  mesh::all lift_probes::every_loop_of_a_door_built_curved_face_has_a_lift_that_closes
-#    1.73 s  mesh::all lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube
+# run of mesh's tests/all at the mesh budget job's profile, 4 vCPUs):
+#    4.46 s  mesh::all lift_probes::the_spline_section_bodies_read_lifts_that_close
+#    0.96 s  mesh::all lift_probes::every_loop_of_a_door_built_curved_face_has_a_lift_that_closes
+#    0.76 s  mesh::all lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube
 # The spiric images' speed bounds over 70 poses each, every bound read on
 # graded pieces, and the chord rule's arms on five bodies, each meshed by
 # its chord pass (a local debug run):
@@ -369,14 +371,15 @@ failure-output = "immediate-final"
 #   25 s     topo::all boxed_revolved_bodies_read_what_their_members_read::aims_beside_a_boxed_seams_vertices_read_no_wrong_side
 #    0.49 s  sweep::all a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk::a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk
 # Booleans of quadric pairs across a closed fitted section loop, each
-# built in several ops and meshed at up to three δ (a local debug run, 4
-# vCPUs, beside another lane's build):
-#  168 s     mesh::all quadric_pair_sections::two_rods_crossing_build_and_mesh
-#   94 s     mesh::all quadric_pair_sections::a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin
-#   85 s     mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale
-#  150 s     mesh::all quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops
-#   40 s     mesh::all quadric_pair_sections::a_loop_with_no_site_takes_one_from_a_cut_in
-#  254 s     mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders
+# built in several ops and meshed at up to three δ (a local run of mesh's
+# tests/all at the mesh budget job's profile, 4 vCPUs, four tests at a
+# time):
+#   28 s     mesh::all quadric_pair_sections::two_rods_crossing_build_and_mesh
+#   18 s     mesh::all quadric_pair_sections::a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin
+#   17 s     mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale
+#   62 s     mesh::all quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops
+#   13 s     mesh::all quadric_pair_sections::a_loop_with_no_site_takes_one_from_a_cut_in
+#   78 s     mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders
 # A projected net's speed bound against the chart map's derivative, 120
 # drawn nets on six charts (a local release run):
 #   44 s     geom-brep pcurve_cache::speed_net_search::a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span
@@ -917,6 +920,26 @@ failure-output = "immediate-final"
 #    0.38 s  sweep::all m5_pr12_fix_pass::f1_the_clearance_screen_is_conservative_by_direction_on_the_hexagon
 #    0.32 s  sweep::all pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates
 #    0.26 s  sweep::all m5_pr12_fix_pass::the_oblique_corners_mesh
+# The Dual lane of `Link::lowest_on` against differences and closed forms,
+# on the cone oracle's cones, knives and corners (hosted probe, slow set,
+# default ε, in the parallel pass; the order row, 0.24 s, runs in the
+# default gate):
+#   22.16 s  topo link::cone_oracle::beside_a_bisector_plane_a_finite_derivative_is_a_units
+#    9.05 s  topo link::cone_oracle::a_segment_in_a_bisector_plane_reads_a_unit_derivative
+#    6.86 s  topo link::cone_oracle::the_least_derivative_meets_its_differences_on_the_cones
+#    5.64 s  topo link::cone_oracle::three_pieces_near_tied_read_their_differences_derivative
+#    3.45 s  topo link::cone_oracle::an_inactive_tie_on_the_least_lends_it_nothing
+#    1.67 s  topo link::cone_oracle::a_grazing_pair_at_a_near_triple_point_reads_no_steep_tangent
+#    1.32 s  topo link::cone_oracle::a_ridge_tie_reads_its_closed_form
+#    0.51 s  topo link::cone_oracle::at_contact_a_derivative_is_a_faces_on_turned_knives
+#    0.48 s  topo link::cone_oracle::a_plateau_into_a_tie_reads_its_closed_form
+# A file edited for the lane's production witness; the CI gate's scaled
+# alone time 0.252 s (0.276 s fastest alone, on a runner at 1.095x):
+#    0.25 s  editor-core::all gap_reads_vertex_and_edge_cells::real_bodies::interval_lane_encloses_the_f64_gap
+# A gap across a ridge, its one-sided quotients to second order at four
+# contacts, each read through the f64 measure five times and the stackup
+# once; the CI gate's alone time 0.252 s (a runner at 1.000x):
+#    0.25 s  editor-core::all gap_reads_vertex_and_edge_cells::real_bodies::a_gap_across_a_ridge_differentiates_between_its_sides
 # A loft wall against itself at its collapsed side, the pinned corner at
 # both scalars and the lune at f64, each in five poses (a local dev-profile
 # run):
@@ -1091,6 +1114,7 @@ not (
   (binary_id(topo) & test(=clearance::lens_pencil_rows::the_curvature_is_read_from_below_at_any_angle_and_radius)) |
   (binary_id(topo) & test(=boolean::join::holding_rows::the_reverted_dome_holds_its_chords_with_the_normal_flipped)) |
   (binary_id(topo) & (test(=revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose) | test(=revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose))) |
+  (binary_id(topo) & (test(=revolved_notch_bodies::at_f64::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose) | test(=revolved_notch_bodies::at_interval::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose))) |
   (binary_id(topo) & (test(=boolean::carrier_touch::carrier_touch_rows::a_span_leaving_a_straight_edge_at_a_grazing_slope) | test(=boolean::carrier_touch::carrier_touch_rows::a_span_leaving_the_rim_is_off_the_face_at_interval))) |
   (binary_id(topo) & (test(=pcurves::staleness_posture::no_production_code_in_any_crate_calls_the_minting_pass) | test(=finish::tests::no_at_rest_policy_impl_writes_its_own_finish_or_leaf))) |
   (binary_id(sweep::all) & test(=completion_refuses_a_stale_row::a_fill_matches_the_whole_derivation)) |
@@ -1516,6 +1540,8 @@ not (
   (binary_id(sweep::all) & test(=a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume)) |
   (binary_id(sweep::all) & (test(=ring_carry_through_by_piece::interval_lane::a_polygonal_ring_decides_at_interval) | test(=review_m6_surgery_probes::p3_one_and_two_pip_ladders_and_tight_pair) | test(=review_s12_adv::probe_torus_union_is_never_silently_wrong) | test(=review_m6_5_pr2_sweep_probes::x4_disjoint_boolean_over_a_filleted_body_builds_past_the_plane_touches) | test(=review_m6_surgery_probes::p2_ring_touch_trio_through_the_front_door) | test(=ring_carry_through_by_piece::a_lens_ring_beside_a_hole_rim_builds_in_either_order) | test(=ring_carry_through_by_piece::a_concave_band_meters_a_polygonal_ring_off_the_stations) | test(=one_segment_loop::one_segment_circles_extrude_at_interval))) |
   (binary_id(topo::all) & (test(=union_flush_onto_edge_contact::a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op) | test(=a_vertex_read_by_two_sector_passes::an_edge_through_two_blocks_glued_faces_builds_at_rest))) |
+  (binary_id(topo) & (test(=link::cone_oracle::the_least_derivative_meets_its_differences_on_the_cones) | test(=link::cone_oracle::a_segment_in_a_bisector_plane_reads_a_unit_derivative) | test(=link::cone_oracle::three_pieces_near_tied_read_their_differences_derivative) | test(=link::cone_oracle::an_inactive_tie_on_the_least_lends_it_nothing) | test(=link::cone_oracle::at_contact_a_derivative_is_a_faces_on_turned_knives) | test(=link::cone_oracle::a_ridge_tie_reads_its_closed_form) | test(=link::cone_oracle::a_plateau_into_a_tie_reads_its_closed_form) | test(=link::cone_oracle::a_grazing_pair_at_a_near_triple_point_reads_no_steep_tangent) | test(=link::cone_oracle::beside_a_bisector_plane_a_finite_derivative_is_a_units))) |
+  (binary_id(editor-core::all) & (test(=gap_reads_vertex_and_edge_cells::real_bodies::interval_lane_encloses_the_f64_gap) | test(=gap_reads_vertex_and_edge_cells::real_bodies::a_gap_across_a_ridge_differentiates_between_its_sides))) |
   (binary_id(viewer::all) & test(=assertion_tool::solids_over_one_block_asserts_that_it_exists)) |
   (binary_id(editor-core::all) & (test(=intent_dprime3_assemble_product_slot::a_boolean_over_a_nested_seat_decides_it_as_over_the_seat) | test(=intent_dprime3_assemble_product_slot::a_census_row_is_cited_only_at_its_own_seat))) |
   (binary_id(editor-core::all) & (test(=msolve14_run_scalar::a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner) | test(=msolve14_run_scalar::a2_a_seed_on_the_bolts_spacing_moves_the_bolt_by_minus_two_and_holds_copy_two) | test(=msolve1_transform_aware::a2_a_rotated_target_seats_and_keeps_the_whole_frame) | test(=g_index_families::a_ring_canceled_mid_family_returns_the_completed_prefix))) |

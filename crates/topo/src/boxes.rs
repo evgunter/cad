@@ -180,7 +180,7 @@
 //!   read of [`face_cover`]) size the levers the split's sector rows,
 //!   the section table's plane×cylinder, plane×cone and plane×torus
 //!   arms, the germ frame, the link fan and the ray's skip questions
-//!   (`solid_contain::selection_reach`) are read on: a bigger cover
+//!   (`solid_contain::selection_ball`) are read on: a bigger cover
 //!   lengthens each, so a reading lands in band more readily and
 //!   REFUSES more. On a two-sided served row (the
 //!   plane×cylinder rulings) a lever past the face's own reach can
