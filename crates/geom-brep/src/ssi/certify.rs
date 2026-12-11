@@ -12,8 +12,9 @@
 //! At the fixed [`CERT_SAMPLES`] schedule over the carrier's parameter
 //! span:
 //!
-//! - **analytic operand**: `|f(C(t))|` in meters, the existing
-//!   linearized implicit residual, through `ssi_on_locus`;
+//! - **analytic operand**: the within-band reader's measured miss
+//!   ([`crate::within_band::MissMeter`]), the station's distance from
+//!   the surface read from below, through `ssi_on_locus`;
 //! - **NURBS operand**: no implicit form exists, so the residual is
 //!   `|C(t) − S(u*, v*)|` at a **certified foot point** from
 //!   `geom::surfaces::projection` (`ssi_on_locus_foot`). Any point of
@@ -320,9 +321,13 @@ pub struct SsiCertificate<T: Real> {
     /// The fixed sample count of limb 1 ([`CERT_SAMPLES`]).
     pub samples: u32,
     /// Limb 1: the largest on-locus residual over the schedule, in
-    /// meters (the sampled max — it steers, it does not certify).
-    /// **Scalar-typed**: evaluated at `T`, so it is an enclosure of the
-    /// residual on the interval lane.
+    /// meters (the sampled max — it steers, it does not certify), the
+    /// worst over the operands, and of two kinds. Against an analytic
+    /// operand it is **lifted**: the measured miss's floor, an `f64`
+    /// lower bound on the distance decided at `f64`, entered as a point
+    /// (zero where every sample's form value encloses zero). Against a
+    /// chart it is **scalar-typed**: the foot distance evaluated at `T`,
+    /// an enclosure of it on the interval lane.
     pub on_locus_max: T,
     /// Limb 2: the certified **sup-norm** bound over the whole span, in
     /// meters. This is the number that certifies. **Certification-derived**: the
@@ -532,10 +537,11 @@ fn frame_direction(d: [(f64, f64); 3]) -> Option<([f64; 3], f64)> {
 /// pair's section is a section of carriers (C5): on a cone, the double
 /// cone.
 ///
-/// Limb 1 stays beside it: it reads the linearized residual
-/// (`implicit::implicit_residual`) at the schedule, which the certificate
-/// reports and which is not bounded by the distance limb 2 bounds (outside
-/// a sphere, `F/2R` exceeds it at second order).
+/// Limb 1 is the within-band reader's measured miss
+/// ([`crate::within_band::MissMeter`]) at the schedule: each station's
+/// distance from the operand, read from below, so a station decided past
+/// the band is a miss of the carrier and one within it proves nothing
+/// limb 2 does not.
 fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -561,16 +567,28 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     // ---- limb 1: the fixed schedule ----
     // The schedule on the carrier's held span (its ends held, its
     // interior stations chosen points); the value channel names a
-    // refused sample.
-    let mut worst = T::zero();
+    // refused sample. Limb 1 is owed by every carrier (C2), so an operand
+    // the meter cannot read refuses it by name rather than passing
+    // unread. A station's floor is never `None` on geometry: a point is a
+    // degree-0 piece, whose rows' products are degree 0, under
+    // `QUOTIENT_MAX_DEGREE`, and never empty, and no form but the torus
+    // reads a pose, which is a choice of expansion and not a branch. A
+    // point where the form degenerates (a cone's apex, an uncertified
+    // lift) reads a floor of zero, no miss, and limb 2 decides there. So
+    // a station that does not read is a defect of the meter, refused by
+    // name.
+    let unread = || SsiError::UnsupportedCertificate {
+        what: "limb 1's measured miss reads no distance against this operand (a spindle \
+               sheet, a spline stand-in, or a chart frame or form row that does not certify)",
+    };
+    let meter = crate::within_band::MissMeter::of(surface).ok_or_else(unread)?;
+    let mut worst = 0.0_f64;
     for i in 0..CERT_SAMPLES {
         let t = sample_param(t0, t1, i);
         let station = crate::certify::held_station((t0, t1), (h0, h1), i, CERT_SAMPLES);
-        let r = crate::implicit::implicit_residual(surface, carrier.eval(station)).abs();
-        // `max`, not a `>` branch: the running worst is a scalar-typed
-        // quantity now, and generic evaluation code does not compare.
-        worst = worst.max(r);
-        let decided = decide_reported("ssi_on_locus", Margin::of(r), band);
+        let floor = meter.floor(carrier.eval(station)).ok_or_else(unread)?;
+        worst = worst.max(floor);
+        let decided = crate::within_band::MissMeter::<T>::decide("ssi_on_locus", floor, band);
         if locatable(&decided) {
             at.spans.push(RefusedSpan { lo: t, hi: t });
             if let Ok(read) = read.get_or_insert_with(reader) {
@@ -580,10 +598,11 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         limb_verdict(
             SsiLimb::OnLocus,
             decided,
-            || RefusedResidual::Over(r.hi()),
+            || RefusedResidual::Floor(floor),
             at,
         )?;
     }
+    let worst = T::from_computed(worst);
     // ---- limb 2: the reader's distance bound ----
     // A measured miss at a break is decided first, at the value's
     // predicate, then the bound over the carrier at the bound's; a
@@ -6494,5 +6513,143 @@ mod least_order_rows {
                 "{clear:e}: {got:?}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod limb_one_rows {
+    use geom::{Curve3, Surface};
+    use geom_core::{Band, Bounds, Decide, Interval, Point3, Real, Tol, Vec3};
+
+    use super::{Refused, RefusedResidual, SsiError, SsiLimb, analytic_limbs};
+    use crate::pcurve_cache::Limb2Locus;
+    use crate::within_band::BandReading;
+
+    const TAU: f64 = core::f64::consts::TAU;
+
+    fn frame<T: Real>() -> geom::Frame<T> {
+        geom::Frame::new(
+            Point3::new(T::zero(), T::zero(), T::zero()),
+            Vec3::new(T::zero(), T::zero(), T::one()),
+            Vec3::new(T::one(), T::zero(), T::zero()),
+        )
+    }
+
+    /// A sphere of radius `big` about the origin, and its equator pushed
+    /// out to radius `big + d`: every point of the circle `d` from it.
+    fn pushed_equator<T: Decide>(big: f64, d: f64) -> (Surface<T>, Curve3<T>) {
+        let sphere = Surface::Sphere {
+            frame: frame(),
+            radius: geom::Radius::fixture(T::from_f64(big), Tol::witness()),
+        };
+        let circle = Curve3::circle(
+            Point3::new(T::zero(), T::zero(), T::zero()),
+            Vec3::new(T::zero(), T::zero(), T::one()),
+            geom_core::Size::fixture(T::from_f64(big + d)),
+            Vec3::new(T::one(), T::zero(), T::zero()),
+        );
+        (sphere, circle)
+    }
+
+    /// The row at the scalar `$T`: the near circle passes limbs 1 and 2,
+    /// limb 1's worst the distance's floor; the far one refuses at limb 1
+    /// on its floor. A macro, so the row is spelled once at two concrete
+    /// scalars and names no bound.
+    macro_rules! near_passes_far_refuses {
+        ($T:ty, $lane:expr) => {{
+            type T = $T;
+            let lane: &str = $lane;
+            let (eps, big) = (1e-6, 1e-4);
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            let params = (T::zero(), T::from_f64(TAU));
+            let (sphere, near) = pushed_equator::<T>(big, 0.998 * eps);
+            let (worst, sup) =
+                analytic_limbs(&near, params, &sphere, band, &mut Refused::default())
+                    .unwrap_or_else(|e| {
+                        panic!(
+                            "{lane}: the search's limbs 1 and 2 pass where the reader does: {e:?}"
+                        )
+                    });
+            let (worst, sup) = (worst.hi(), sup.hi());
+            assert!(
+                worst <= 0.998 * eps && worst > 0.99 * eps && sup <= eps,
+                "{lane}: limb 1's worst {worst:e} is the distance's floor; limb 2's bound {sup:e} \
+             clears"
+            );
+            let (sphere, far) = pushed_equator::<T>(big, 20.0 * eps);
+            let mut at = Refused::default();
+            let refused = analytic_limbs(&far, params, &sphere, band, &mut at);
+            assert!(
+                matches!(
+                    refused,
+                    Err(SsiError::CertificateLimb {
+                        limb: SsiLimb::OnLocus,
+                        ..
+                    })
+                ),
+                "{lane}: a circle 20ε out is a miss at limb 1: {refused:?}"
+            );
+            let floor = match at.refusal.map(|r| r.residual) {
+                Some(RefusedResidual::Floor(floor)) => floor,
+                other => panic!("{lane}: limb 1 refuses on a floor: {other:?}"),
+            };
+            assert!(
+                floor <= 20.0 * eps && floor > 19.9 * eps,
+                "{lane}: the refused floor {floor:e} is the distance 2e-5 from below"
+            );
+        }};
+    }
+
+    /// **The search's limb 1 reads the reader's measured miss**: a circle
+    /// `0.998ε` outside a sphere of radius `100ε` is within the band, and
+    /// its linearized residual `d·(1 + d/2R)` reads `1.003ε`, past it. The
+    /// reader reads it within, and so do the search's limbs 1 and 2, at
+    /// `f64` and at `Interval`, limb 1's worst the distance rather than
+    /// the residual; a circle `20ε` out is refused at limb 1 on its floor.
+    #[test]
+    fn the_searchs_limb_one_reads_the_distance_not_the_linearized_residual() {
+        let eps = 1e-6;
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        let (sphere, near) = pushed_equator::<f64>(1e-4, 0.998 * eps);
+        let residual = crate::implicit::implicit_residual(&sphere, near.eval(0.3));
+        assert!(
+            residual > eps,
+            "FIXTURE: the linearized residual {residual:e} reads past the band {eps:e}"
+        );
+        let reader =
+            crate::within_band::read(&near, (0.0, TAU), &sphere, Limb2Locus::Carrier, band);
+        assert!(
+            matches!(reader, Ok(BandReading::Within { .. })),
+            "the reader reads the circle within the band: {reader:?}"
+        );
+        near_passes_far_refuses!(f64, "f64");
+        near_passes_far_refuses!(Interval, "Interval");
+    }
+
+    /// **Limb 1 refuses by name an operand its meter does not read**: a
+    /// spindle sheet has no composite chart, so the search's limb 1 is
+    /// not run silently past; it refuses as an unsupported certificate.
+    #[test]
+    fn limb_one_refuses_an_operand_it_cannot_meter_by_name() {
+        let band = Band::new(1e-6, 1e-5).unwrap();
+        let spindle = Surface::Spindle {
+            frame: frame::<f64>(),
+            sheet: geom::SpindleSheet::fixture(1.0, 2.0, Tol::witness()),
+        };
+        let circle = Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(3.0),
+            Vec3::unit_x(),
+        );
+        let refused = analytic_limbs(&circle, (0.0, TAU), &spindle, band, &mut Refused::default());
+        assert!(
+            matches!(
+                refused,
+                Err(SsiError::UnsupportedCertificate { what }) if what.starts_with("limb 1")
+            ),
+            "limb 1 names the operand it cannot meter: {refused:?}"
+        );
     }
 }
