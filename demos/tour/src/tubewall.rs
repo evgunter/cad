@@ -68,7 +68,15 @@
 //!    surface, and the assertion below is on triangle counts, which is
 //!    the strongest statement the tour can make without reaching into
 //!    the sizing lane.
-//! 3. **Both hollow curved bodies round-trip through STEP.** The
+//! 3. **The elbow has a recipe spelling, and it is the same body.**
+//!    `recipe_elbow` writes it as one `Node::HollowTube` in a `Doc` —
+//!    the node a person modelling a bent pipe would reach for — placed
+//!    onto this scene's `+y` axis, and the scene holds the two equal:
+//!    census, stored bits, meshes face for face, corners, and volume
+//!    and area to the bit. The hollow ring (`ring`) is the PROFILE
+//!    door's spelling of a hollow tube and stays one; this is the
+//!    parameter door's, through the document.
+//! 4. **Both hollow curved bodies round-trip through STEP.** The
 //!    hollow ring and this torus are one shape through two doors, and
 //!    each re-imports as one solid with its one cavity.
 
@@ -92,6 +100,11 @@ use crate::{SceneBody, TourStop, View};
 // `verbs_tubewall.rs`'s constants too, R for R and window for window.)
 use crate::scalar::axis_frame;
 use crate::tube::{DELTA as DELTA_ELBOW, MINOR as OUTER, R, T0, T1};
+use pncad::document::{Coord, TargetAxis};
+use pncad::prelude::{
+    CancelToken, Dimension, Doc, DocEdit, EvalOptions, Formula, Node, ProfileProgram, apply,
+    evaluate,
+};
 
 /// The wall thickness — the one number the solid door has no seat for
 /// (`verbs_tubewall.rs::WALL`).
@@ -120,6 +133,64 @@ fn hollow(window: TubeWindow<f64>, tol: Tol) -> pncad::sweep::Revolved<f64> {
         tol,
     )
     .expect("the hollow tube builds")
+}
+
+/// **The same elbow, as a recipe** — one `Node::HollowTube`, the
+/// spelling a person modelling in a `Doc` writes for "a bent pipe of
+/// this radius and this wall", placed so its spine axis stands on the
+/// world's `+y` where the door call above puts it. The node is built
+/// about its own `z`, its window read from its own `x`; a quarter turn
+/// back about `x` carries that `z` onto `+y` and leaves `x` where it
+/// is.
+fn recipe_elbow(tol: Tol) -> Body<f64> {
+    let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a finite length");
+    let ang = |v: f64| Formula::literal(v, Dimension::Angle).expect("a finite angle");
+    let mut doc: Doc<ProfileProgram> = Doc::empty_derived("hollow-elbow", tol);
+    let node = Node::HollowTube {
+        major_radius: len(R),
+        // Qualified: the prelude's `TubeWindow` is the sweep door's, not
+        // this node's (work/pydoor/the-preludes-tube-window-is-not-the-tube-nodes.md).
+        window: pncad::document::TubeWindow::Arc {
+            t0: ang(T0),
+            t1: ang(T1),
+        },
+        minor_radius: len(OUTER),
+        wall: len(WALL),
+    };
+    let applied = apply(
+        &doc,
+        &DocEdit::InsertNode {
+            node: Box::new(node),
+            fresh: Vec::new(),
+        },
+        tol,
+    )
+    .expect("the edit applies");
+    doc = applied.doc;
+    let tube = applied.record.minted.expect("insert mints an id");
+    let placed = crate::world::in_world_by(
+        &doc,
+        tube,
+        vec![(
+            Coord::Spin(Some(TargetAxis::X)),
+            crate::world::turn(4, true),
+        )],
+        tol,
+    );
+    let ev = evaluate::<f64>(
+        &placed.doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        tol,
+    );
+    let value = ev
+        .value(placed.placement)
+        .expect("the placed hollow tube evaluated");
+    match value.payload.one_body() {
+        Some(Some(b)) => crate::world::in_its_space(b, tol),
+        _ => panic!("expected a body, got {:?}", value.payload),
+    }
 }
 
 /// Every torus wall's stored minor radius, as the body holds it.
@@ -181,6 +252,14 @@ fn wall_triangles(body: &Body<f64>, mesh: &pncad::mesh::Mesh, r: f64) -> Vec<usi
     // of wall meshes" rather than "the same faces in the same iteration
     // order". Face order is the slotmap's business, and a reorder would
     // false-red an assertion that is about the SCHEDULE.
+    counts.sort_unstable();
+    counts
+}
+
+/// Every face's triangle count in `mesh`, sorted: the body's meshes as
+/// a multiset, independent of face iteration order.
+fn face_triangles(mesh: &pncad::mesh::Mesh) -> Vec<usize> {
+    let mut counts: Vec<usize> = mesh.patches.iter().map(|p| p.triangles.len()).collect();
     counts.sort_unstable();
     counts
 }
@@ -290,6 +369,52 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // shifting the tessellation baseline's per-scene total.
     assert_eq!((ve, ee, fe), (8, 12, 6), "elbow census");
 
+    // ---- the same elbow through the recipe: `Node::HollowTube` ----
+    let twin = recipe_elbow(tol);
+    assert_intent_stored_bit_exact(&twin, "the recipe elbow");
+    assert_eq!(
+        (
+            twin.shells().count(),
+            twin.vertices().count(),
+            twin.edges().count(),
+            twin.faces().count(),
+        ),
+        (1, ve, ee, fe),
+        "the recipe's hollow tube has the door's census"
+    );
+    let twin_mesh =
+        pncad::mesh::tessellate(&twin, DELTA_ELBOW, tol).expect("the recipe elbow tessellates");
+    assert_eq!(
+        face_triangles(&twin_mesh),
+        face_triangles(&elbow_mesh),
+        "the recipe's elbow meshes as the door's, face for face at δ = {DELTA_ELBOW}"
+    );
+    // The meshes and the measures below cannot see a mirrored window,
+    // so the placement is held to the door's frame by its corners.
+    let corners = |b: &Body<f64>| {
+        let mut ps: Vec<[f64; 3]> = b.vertex_points().map(|(_, p)| [p.x, p.y, p.z]).collect();
+        ps.sort_by(|a, b| a.partial_cmp(b).expect("finite coordinates"));
+        ps
+    };
+    for (got, want) in corners(&twin).iter().zip(corners(&elbow.body)) {
+        let gap = (0..3).map(|k| (got[k] - want[k]).abs()).fold(0.0, f64::max);
+        assert!(
+            gap < 1e-12,
+            "the placed recipe elbow's corner {got:?} stands where the door's {want:?} does"
+        );
+    }
+    let twin_props =
+        pncad::topo::mass_properties(&crate::booleans::at_rest(&twin, tol), tol, crate::printed())
+            .expect("mass properties");
+    assert_eq!(
+        (
+            twin_props.enclosure.volume,
+            twin_props.enclosure.surface_area
+        ),
+        (props.enclosure.volume, props.enclosure.surface_area),
+        "the recipe and the door build one solid: V and A equal to the bit"
+    );
+
     out.push(TourStop {
         name: "hollowelbow",
         caption: "THE WINDOWED HOLLOW ELBOW (a wall, and an open bore)".to_string(),
@@ -310,7 +435,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         ops: "sweep::tube_along_arc_hollow(origin, +y, +x, R = 2, Arc{t0 = 0.25, \
               t1 = 1.75}, r = 0.5, wall = 0.125): the annular section is a second \
               directly constructed traversal at r - wall, handed to the SAME revolve \
-              machinery as a hole loop — no second construction, no fork",
+              machinery as a hole loop — no second construction, no fork. Its recipe \
+              twin is Node::HollowTube, the same five numbers in a Doc, placed",
         delta: DELTA_ELBOW,
         note: Some(format!(
             "{ve} vertices, {ee} edges, {fe} faces in ONE shell and no cavity — a \
@@ -325,7 +451,11 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              At δ = {DELTA_ELBOW} the outer walls mesh at {outer_here:?} triangles — \
              EQUAL, face for face, to the solid `tube_along_arc` panel's, since they are \
              the same surface over the same window — and the inner walls at \
-             {inner_here:?}",
+             {inner_here:?}. The SAME elbow written as a recipe — one \
+             Node::HollowTube {{ major_radius, window: Arc, minor_radius, wall }}, placed \
+             a quarter turn about x so its own z stands on +y — evaluates to this body: \
+             the same census, the same stored bits, the same meshes face for face, the \
+             same corners, and V and A equal to the bit",
             props.enclosure.volume, props.enclosure.surface_area
         )),
         // `tube`'s camera: the ring lies in the world XZ plane (its
