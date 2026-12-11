@@ -1078,6 +1078,9 @@ failure-output = "immediate-final"
 #    2.21 s  sweep::all coaxial_cylinders_end_to_end_off_axis::coaxial_cylinders_end_to_end_build_within_the_band_and_refuse_past_it
 #    1.03 s  topo::all two_long_tops_beside_a_wall::a_cut_between_two_long_tops_that_lean_apart_builds_every_op
 #    0.349 s topo::all two_long_tops_beside_a_wall::a_short_tool_beside_a_leaning_top_builds_turned_or_not
+# A sweep table row over the fast set's 1 s cap on the hosted runner
+# (work/green/a-sweep-table-row-runs-at-1-07-s-alone-and-reds-a-closure-off-its-path.md):
+#    1.071 s sweep::all a_sweep_keeps_the_frame_it_is_handed::an_arc_verbs_loop_read_as_a_table_over_a_box_reaches_its_pinned_stage
 # The symbolic tier in lowest terms, each alone on the gate's build (PR
 # 8960's hosted runs; main's time beside it, from a probe at the merge base):
 #   14.06 s  geom-core sym::tests::a_decision_that_closes_only_with_rule_g_off (0.09 s on main: six attempts each substitute |X|² = X² into a 729-term numerator, the full 531 441-pair product a product would refuse, work/sym/a-root-square-substitution-forms-the-product-the-work-bound-refuses.md)
@@ -1579,7 +1582,7 @@ not (
   (binary_id(editor-core::all) & (test(=intent_dprime3_assemble_product_slot::a_boolean_over_a_nested_seat_decides_it_as_over_the_seat) | test(=intent_dprime3_assemble_product_slot::a_census_row_is_cited_only_at_its_own_seat))) |
   (binary_id(editor-core::all) & (test(=msolve14_run_scalar::a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner) | test(=msolve14_run_scalar::a2_a_seed_on_the_bolts_spacing_moves_the_bolt_by_minus_two_and_holds_copy_two) | test(=msolve1_transform_aware::a2_a_rotated_target_seats_and_keeps_the_whole_frame) | test(=g_index_families::a_ring_canceled_mid_family_returns_the_completed_prefix))) |
   (binary_id(editor-core::all) & test(=intent_dprime3_assemble_product_slot::inside_an_uncensused_arrival_the_census_confirms_its_records)) |
-  (binary_id(sweep::all) & test(=coaxial_cylinders_end_to_end_off_axis::coaxial_cylinders_end_to_end_build_within_the_band_and_refuse_past_it)) |
+  (binary_id(sweep::all) & (test(=coaxial_cylinders_end_to_end_off_axis::coaxial_cylinders_end_to_end_build_within_the_band_and_refuse_past_it) | test(=a_sweep_keeps_the_frame_it_is_handed::an_arc_verbs_loop_read_as_a_table_over_a_box_reaches_its_pinned_stage))) |
   (binary_id(topo::all) & (test(=two_long_tops_beside_a_wall::a_cut_between_two_long_tops_that_lean_apart_builds_every_op) | test(=two_long_tops_beside_a_wall::a_short_tool_beside_a_leaning_top_builds_turned_or_not)))
 )
 """
