@@ -263,14 +263,14 @@ fn uneven_cylinder_rims_mesh_within_delta() {
     t.report("uneven cylinder");
 }
 
-/// **The rounding edge** (`mesh::cert::admits`): δ chosen so a full
+/// **The rounding edge**: δ chosen so a full
 /// rim's chord count is exactly `n` — a user asking for an n-gon,
 /// `δ = r·(1 − cos(π/n))` — so the cylinder's worst triangle certifies
 /// at δ up to the last bit; the cone's analogue; and the torus's, at the
 /// δ whose rim step is exactly `2π/n`, where the torus's sizing and its
-/// certificate are an inverse pair. Before the verdict charged a
-/// certificate's own rounding to the promise rather than to δ, 463 of
-/// the 1 960 cylinder rows refused by about 1e-16.
+/// certificate are an inverse pair. None refuses: a face whose worst
+/// triangle reads past δ by the last bit is read again with one chord
+/// more (`mesh::tessellate`).
 #[test]
 fn a_worst_triangle_at_delta_to_the_last_bit_certifies() {
     let mut t = Tally::new(6);
@@ -404,35 +404,71 @@ fn far_cylinder(x0: f64) -> Body<f64> {
     try_far_cylinder(x0).expect("the far cylinder revolves")
 }
 
-/// **The rounding allowance is applied only while it is small**
-/// (`mesh::cert::verdict`, `cert::ALLOWANCE_SHARE`). The n-gon cylinder —
-/// δ = 1 − cos(π/n), its worst triangle on δ to the last bit — certifies
-/// at every `n` 900 m from the origin, where the allowance (8 epsilons of
-/// the coordinates) is far under a quarter of ε. The allowance is large
-/// against ε at the default ε only past the 1 km session box — the row
-/// once read it `RoundingUnresolved` at 1e6 m, `n = 10` — and a body
-/// there is refused by the box at its revolve (D4 ¶4), so that arm is not
-/// reached through a door at this ε;
-/// `cert::tests::the_verdict_admits_its_own_rounding_only_while_it_is_small`
-/// holds the verdict's edges at every ε. At the default ε only; it says
-/// so loudly at any other.
+/// **A face its certificate reads past δ in the last bit is read again
+/// with one chord more**: the unit cylinder at δ = 1 − cos(π/11), whose
+/// eleven-chord rims land the walk's worst triangle on δ and whose
+/// certificate reads it 1e-16 past, meshes with twelve chords on each
+/// rim (`mesh::tessellate`'s re-read), every wall triangle within δ.
+///
+/// *Breaks if* the re-read goes: the face refuses `CertificateExceeded`.
 #[test]
-fn a_large_rounding_allowance_is_flagged_not_absorbed() {
-    if common::eps().to_bits() != 1e-9_f64.to_bits() {
-        println!(
-            "SKIPPED (ε = {}): this row's witness is pinned at the default ε = 1e-9 and \
-             asserts NOTHING at this one",
-            common::eps()
-        );
-        return;
+fn a_face_read_past_delta_in_the_last_bit_takes_one_chord_more() {
+    let d = 1.0 - (PI / 11.0).cos();
+    let body = frustum(1.0, 1.0, 1.0, Revolution::Full).unwrap();
+    let mesh = mesh::tessellate(&body, d, Tol::witness()).expect("the eleven-gon meshes");
+    let mut wall = 0;
+    for patch in &mesh.patches {
+        let surface = body.face_surface(patch.face).unwrap();
+        if matches!(surface, geom::Surface::Cylinder { .. }) {
+            wall += patch.triangles.len();
+            for t in &patch.triangles {
+                let tri = t.map(|i| mesh.positions[i as usize]);
+                let worst = sampled_deviation(surface, tri, 6);
+                assert!(worst <= d, "a wall point {worst:e} from the wall, δ {d:e}");
+            }
+        }
     }
+    assert_eq!(
+        wall,
+        2 * 12,
+        "twelve chords on each rim, two triangles each"
+    );
+}
+
+/// **The n-gon 900 m from the origin meshes, certified**: the cylinder
+/// at δ = 1 − cos(π/n), its worst triangle on δ to the last bit, takes
+/// `n` chords on its rims or, where the certificate reads that triangle
+/// past δ, one more (`mesh::tessellate`'s re-read), and every one of its
+/// wall's triangles lies within δ of the wall. Nothing here reads ε. A
+/// body past the 1 km session box is refused at its revolve (D4 ¶4).
+#[test]
+fn the_n_gon_far_from_the_origin_meshes_at_n_or_one_more_chords() {
     let near = far_cylinder(9e2);
-    for n in 9..=200 {
+    for n in 9..=200_usize {
         #[allow(clippy::cast_precision_loss)]
         let d = 1.0 - (PI / n as f64).cos();
+        let mesh = mesh::tessellate(&near, d, Tol::witness())
+            .unwrap_or_else(|e| panic!("900 m out, n {n}: the n-gon refuses: {e:?}"));
+        let mut wall = 0;
+        for patch in &mesh.patches {
+            let surface = near.face_surface(patch.face).unwrap();
+            if !matches!(surface, geom::Surface::Cylinder { .. }) {
+                continue;
+            }
+            for t in &patch.triangles {
+                wall += 1;
+                let tri = t.map(|i| mesh.positions[i as usize]);
+                let worst = sampled_deviation(surface, tri, 6);
+                assert!(
+                    worst <= d + Tol::witness().eps() + 16.0 * f64::EPSILON * 1e3,
+                    "900 m out, n {n}: a wall point {worst:e} from the wall, δ {d:e}"
+                );
+            }
+        }
+        // The walk's two triangles per chord.
         assert!(
-            mesh::tessellate(&near, d, Tol::witness()).is_ok(),
-            "900 m out, n {n}: the n-gon refuses"
+            wall == 2 * n || wall == 2 * (n + 1),
+            "900 m out, n {n}: {wall} wall triangles, not 2n or 2(n + 1)"
         );
     }
     let far = try_far_cylinder(1e6);

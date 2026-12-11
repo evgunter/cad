@@ -144,7 +144,9 @@ crates/mesh/src/nurbs_cert.rs	test	8	oracle
 crates/mesh/src/trimmed.rs	test	1	oracle
 crates/mesh/src/validate.rs	prod	1	re-pose
 crates/mesh/src/validate.rs	test	5	oracle
+crates/mesh/tests/a_certified_mesh_is_within_delta_far_from_the_origin.rs	test	1	oracle
 crates/mesh/tests/lift_probes.rs	test	1	oracle
+crates/mesh/tests/sizing_theorem_rows.rs	test	1	oracle
 crates/pncad/tests/all.rs	test	1	oracle
 crates/profile/src/path.rs	test	7	oracle
 crates/profile/src/seg.rs	prod	6	far-centre
