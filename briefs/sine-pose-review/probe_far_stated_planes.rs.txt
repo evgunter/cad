@@ -1,0 +1,188 @@
+//! Reviewer probe for PR 9005 (not part of the tree): far-stated planes
+//! through a seam vertex, at the split and at the Boolean, printed.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
+
+use crate::revolve_common::{axis_y, validated};
+use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
+use profile::{ProfileLoop, RawLoop};
+use sweep::{Revolution, revolve};
+use topo::splitting::split;
+use topo::{AtRestBody, Body};
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+fn finished(body: Body<f64>) -> AtRestBody<f64> {
+    topo::finish(topo::Built::of(body), tol()).expect("a valid operand")
+}
+fn moved(body: &AtRestBody<f64>, by: Affine3<f64>) -> AtRestBody<f64> {
+    finished(topo::transform_rigid(body, &geom_core::test_support::rigid(&by, tol())).unwrap())
+}
+fn cylinder(phi: f64, h: f64) -> AtRestBody<f64> {
+    let circle = vec![(Point2::new(1.0, 0.0), 1.0), (Point2::new(-1.0, 0.0), 1.0)];
+    let cyl = finished(sweep::test_support::prism(circle, h, tol()));
+    moved(
+        &cyl,
+        Affine3::rotation_about_axis(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), phi),
+    )
+}
+fn frustum() -> AtRestBody<f64> {
+    let meridian = ProfileLoop::polygon([
+        Point2::new(0.0, 0.0),
+        Point2::new(1.0, 0.0),
+        Point2::new(2.0, 1.0),
+        Point2::new(0.0, 1.0),
+    ]);
+    let body = revolve(&validated(vec![meridian]), axis_y(), Revolution::Full, tol())
+        .expect("the meridian revolves")
+        .body;
+    finished(body.into_body())
+}
+fn class<E: core::fmt::Debug>(e: &E) -> String {
+    let s = format!("{e:?}");
+    let pred = ["vertex_section_side_straddle", "vertex_section_sine_straddle", "vertex_section_sine", "vertex_section_side", "vertex_section_clear", "vertex_section_resolution", "split_vertex_side", "bool_vertex_face_side"]
+        .iter()
+        .find(|p| s.contains(&format!("\"{p}\"")))
+        .copied()
+        .unwrap_or("-");
+    let head: String = s.chars().filter(|c| !c.is_whitespace()).take(70).collect();
+    format!("ERR {pred} {head}")
+}
+fn split_row(tag: &str, body: &AtRestBody<f64>, v: Point3<f64>, n: Vec3<f64>, along: Vec3<f64>, psi: f64, l: f64, d: f64) {
+    let e = tol().eps();
+    let plane = topo::test_support::split_plane(v + along * l + n * d, n, tol());
+    let offset = geom::plane_offset(plane.origin, plane.normal.get(), v);
+    let r = split(body, &plane, tol());
+    let res = match &r {
+        Ok(h) => {
+            let ok = [h.above.body(), h.below.body()]
+                .into_iter()
+                .flatten()
+                .all(|p| topo::validate_geometric(p, tol()).is_ok());
+            format!("OK valid={ok}")
+        }
+        Err(err) => class(err),
+    };
+    println!("PROBE|{tag}|psi={psi:e}|l={l}|d={d:e}|off={offset:e}|read/eps={:.4}|{res}", offset / psi.sin() / e);
+}
+
+#[test]
+fn probe_split_cylinder() {
+    let e = tol().eps();
+    for phi in [2.2f64, 0.7] {
+        let cyl = cylinder(phi, 1.0);
+        let (c, s) = (phi.cos(), phi.sin());
+        let v = Point3::new(c, s, 0.0);
+        let along = Vec3::new(-s, c, 0.0);
+        for psi in [3e-4f64, 1e-4, 3e-5, 1e-5, 3e-6, 1e-6] {
+            let n = Vec3::new(c * psi.cos(), s * psi.cos(), psi.sin());
+            for l in [0.0, 1.0, 30.0, 100.0, 125.0, 150.0, 175.0, 200.0, 225.0, 250.0, 270.0, 400.0, 700.0] {
+                split_row(&format!("cyl phi={phi}"), &cyl, v, n, along, psi, l, 0.0);
+            }
+            // The stated plane moved a known offset: the reading is the input's.
+            for m in [0.3, 3.0, 30.0] {
+                split_row(&format!("cyl-moved phi={phi}"), &cyl, v, n, along, psi, 0.0, m * e * psi.sin());
+                split_row(&format!("cyl-moved phi={phi}"), &cyl, v, n, along, psi, 0.0, -m * e * psi.sin());
+            }
+        }
+    }
+}
+
+#[test]
+fn probe_split_cone() {
+    let cone = frustum();
+    let v = Point3::new(1.0, 0.0, 0.0);
+    let r2 = 0.5f64.sqrt();
+    let (w, ruling, along) = (Vec3::new(r2, -r2, 0.0), Vec3::new(r2, r2, 0.0), Vec3::new(0.0, 0.0, 1.0));
+    for psi in [3e-4f64, 1e-4, 3e-5, 1e-5, 3e-6, 1e-6] {
+        let n = w * psi.cos() + ruling * psi.sin();
+        for l in [0.0, 1.0, 30.0, 100.0, 125.0, 150.0, 175.0, 200.0, 225.0, 250.0, 270.0, 400.0, 700.0] {
+            split_row("cone", &cone, v, n, along, psi, l, 0.0);
+        }
+    }
+}
+
+#[test]
+fn probe_boolean_cylinder() {
+    let phi = 2.2f64;
+    let cyl = cylinder(phi, 1.0);
+    let (c, s) = (phi.cos(), phi.sin());
+    for psi in [3f64.to_radians(), 1e-3, 1e-4, 1e-5] {
+        let n = Vec3::new(c * psi.cos(), s * psi.cos(), psi.sin());
+        for (back, ahead) in [(3.0, 3.0), (3.0, 100.0), (3.0, 175.0), (175.0, 3.0), (270.0, 270.0), (700.0, 700.0)] {
+            for d in [0.0f64] {
+                let slab = finished(sweep::test_support::prism_at(
+                    [(1.0, -back), (4.0, -back), (4.0, ahead), (1.0, ahead)]
+                        .iter()
+                        .map(|&(x, y)| (Point2::new(x, y), 0.0))
+                        .collect(),
+                    -3.0,
+                    6.0,
+                    tol(),
+                ));
+                let slab = moved(&slab, Affine3::rotation_about_axis(Point3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), -psi));
+                let slab = moved(&slab, Affine3::rotation_about_axis(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), phi));
+                let slab = moved(&slab, Affine3::translation(n * d));
+                let r = topo::subtract(&cyl, &slab, tol());
+                let res = match &r {
+                    Ok(_) => "OK".to_string(),
+                    Err(err) => class(err),
+                };
+                println!("PROBE|bool|psi={psi:e}|back={back}|ahead={ahead}|d={d:e}|{res}");
+            }
+        }
+    }
+}
+
+fn torus() -> AtRestBody<f64> {
+    let profile = profile::Profile::new(
+        profile::SketchPlane::<f64>::xy(),
+        vec![profile::test_support::bulge_loop(vec![
+            (Point2::new(1.0, 0.0), 1.0),
+            (Point2::new(3.0, 0.0), 1.0),
+        ])],
+    )
+    .validate(tol())
+    .unwrap();
+    finished(revolve(&profile, axis_y(), Revolution::Full, tol()).unwrap().body.into_body())
+}
+
+#[test]
+fn probe_saddle_text() {
+    let torus = torus();
+    let e = tol().eps();
+    let v = Point3::new(1.0, 0.0, 0.0);
+    for (theta, d) in [(0.0, 0.0), (0.1 * e, 0.3 * e), (1.0 * e, 0.0), (3.0 * e, 0.0), (6.0 * e, 0.0), (10.0 * e, 0.0), (30.0 * e, 0.0), (30.0 * e, 0.3 * e), (1e-3, 0.0), (1e-3, 3.0 * e * 1e-3)] {
+        let slab = finished(sweep::test_support::prism_at(
+            [(1.0, -3.0), (4.0, -3.0), (4.0, 3.0), (1.0, 3.0)].iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect(),
+            -3.0,
+            6.0,
+            tol(),
+        ));
+        let slab = moved(&slab, Affine3::rotation_about_axis(v, Vec3::new(0.0, 0.0, 1.0), theta));
+        let slab = moved(&slab, Affine3::translation(Vec3::new(d, 0.0, 0.0)));
+        match topo::subtract(&torus, &slab, tol()) {
+            Ok(_) => println!("SADDLE|theta={theta:e}|d={d:e}|OK"),
+            Err(err) => println!("SADDLE|theta={theta:e}|d={d:e}|{}|TEXT: {}", class(&err), err.render(geom_brep::recourse::Reading::Build)),
+        }
+    }
+}
+
+#[test]
+fn probe_far_family_builds() {
+    let phi = 2.2f64;
+    let cyl = cylinder(phi, 1.0);
+    let (c, s) = (phi.cos(), phi.sin());
+    let v = Point3::new(c, s, 0.0);
+    let along = Vec3::new(-s, c, 0.0);
+    for (psi, ls) in [(3e-4f64, [1100.0, 1350.0, 1600.0, 1850.0, 2100.0, 2350.0, 2600.0])] {
+        let n = Vec3::new(c * psi.cos(), s * psi.cos(), psi.sin());
+        for l in ls {
+            split_row("family", &cyl, v, n, along, psi, l, 0.0);
+        }
+    }
+    let plane = topo::test_support::split_plane(v + along * 175.0, Vec3::new(c * 1e-5f64.cos(), s * 1e-5f64.cos(), 1e-5f64.sin()), tol());
+    if let Err(err) = split(&cyl, &plane, tol()) {
+        println!("TEXT175: {err}");
+    }
+}
