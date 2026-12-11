@@ -1,0 +1,16 @@
+[package]
+name = "line-foot-battery"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Its own root: built against whichever tree it sits in (base or head).
+[workspace]
+
+[dependencies]
+geom-core = { path = "../../../../crates/geom-core", features = ["test-support"] }
+geom = { path = "../../../../crates/geom", features = ["test-support"] }
+geom-brep = { path = "../../../../crates/geom-brep" }
+topo = { path = "../../../../crates/topo" }
+sweep = { path = "../../../../crates/sweep", features = ["test-support"] }
+profile = { path = "../../../../crates/profile", features = ["test-support"] }

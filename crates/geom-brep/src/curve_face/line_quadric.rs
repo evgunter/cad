@@ -993,7 +993,10 @@ mod wall_root_rows {
         let ts = cone.roots(cone.disc());
         let (t0, t1) = (ts[0].min(ts[1]), ts[0].max(ts[1]));
         let off = (t0 - (big - half)).abs().max((t1 - (big + half)).abs());
-        assert!(off <= 1e-12, "the cone's roots {t0}, {t1} are off by {off:e}");
+        assert!(
+            off <= 1e-12,
+            "the cone's roots {t0}, {t1} are off by {off:e}"
+        );
     }
 
     /// **The axis-parallel rung reads the drift over the run.** A ray
@@ -1631,13 +1634,7 @@ mod nearest_rows {
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let read = |u: Interval| {
             let (ray, (wall, radius)) = boxed(u);
-            line_wall_roots(
-                ray,
-                wall,
-                radius,
-                Interval::from_f64(0.1),
-                band,
-            )
+            line_wall_roots(ray, wall, radius, Interval::from_f64(0.1), band)
         };
         let got = read(Interval::from_bounds(-0.7, 0.7));
         let Ok(WallRoots::Two([t0, t1])) = got else {
@@ -1677,4 +1674,3 @@ mod nearest_rows {
         assert!(off.is_empty(), "the boxed ray's crossings: {off:#?}");
     }
 }
-

@@ -1435,8 +1435,8 @@ fn line_wall<T: ScalarLanes>(
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
     line_wall_read(line, wall, span.params(), band)
-    .map_err(PoseRefusal::in_band(PoseRung::AxisParallel))?
-    .pose(span, on, surface, band)
+        .map_err(PoseRefusal::in_band(PoseRung::AxisParallel))?
+        .pose(span, on, surface, band)
 }
 
 /// [`line_wall`]'s span-free half, over the line's run `(t0, t1)`. A

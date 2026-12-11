@@ -622,7 +622,7 @@ fn every_door_name_carries_a_listed_prefix() {
     // (`crate::rows::LINE_TORUS`), where no literal here names them.
     census
         .names
-        .extend([crate::rows::LINE_TORUS.disc.to_owned()]);
+        .extend([crate::rows::LINE_TORUS.disc().to_owned()]);
     for (door, prefix) in super::DOOR_K_PREFIXES {
         assert!(
             census.names.iter().any(|n| n.starts_with(prefix)),
