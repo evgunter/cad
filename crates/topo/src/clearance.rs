@@ -2749,10 +2749,7 @@ where
         // split, because a split narrows the cells and never the box.
         // That is what keeps it an exhibit rather than a sample.
         let floor = walk.budgets.max_cell_depth;
-        let probe_here = pair.fresh
-            || pair.depth == floor
-            || at_floor(pair.a.u, pair.a.v, x.u, x.v, floor)
-            || at_floor(pair.b.u, pair.b.v, y.u, y.v, floor);
+        let probe_here = pair.fresh || pair.depth == floor;
         let mut split = Open {
             below: false,
             above: false,
