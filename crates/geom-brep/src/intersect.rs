@@ -2721,10 +2721,14 @@ pub fn plane_cone_section<T: Decide>(
         .map_err(SectionError::Escalated)?
     {
         // The cone's own frame at the circle's centre: held, so nothing
-        // is decided or re-squared. The radius is the gap, decided off
-        // the band, times the aperture rows' decided tangent: the apex
-        // lane served every plane through the apex this row can see, so
-        // a zero radius is a size refusal like any other.
+        // is decided or re-squared. The radius `|δ/c|·tan α` is never
+        // zero here. A gap past the band leaves it at least
+        // `ε·tan α ≥ ε²/extent`, far above underflow. A gap inside the
+        // band (zero included) reaches this row only from the apex lane's
+        // pair arm, which decided `D·extent` past the band; and a Zero
+        // here puts `s·arm ≤` the band with `arm ≥ extent`, so
+        // `D·extent ≤ sin α·s·extent` is under the band: the two cannot
+        // both hold. A zero radius is a size refusal like any other.
         true => Ok(PlaneConeSection::AxisNormalCircle(Curve3::Circle(
             geom::Circle::new(
                 carrier_frame.with_origin(apex + a * t),
@@ -2756,8 +2760,13 @@ pub fn plane_cone_section<T: Decide>(
                     let toward = u_major * (T::zero() - delta_sigma.unit_sign());
                     // `pn_conic_type` decided the tilt short of the
                     // generators, so both semi-axes are the apex's gap
-                    // times a positive factor; the apex lane served every
-                    // plane through the apex an ellipse's tilt reaches.
+                    // times a positive factor. Neither is zero: a gap
+                    // inside the band reaches here only past the apex
+                    // lane's point arm, whose bound `|δ|/|D|` then
+                    // passed the band, so `|δ| > ε·|D| > ε²/extent`; the
+                    // minor `|δ|·sin α/√k` is then above
+                    // `ε³/extent²`, far from underflow, and a gap past
+                    // the band is larger still.
                     let e = Curve3::ellipse_anchored(
                         vertex,
                         n,
