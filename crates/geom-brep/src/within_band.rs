@@ -389,20 +389,16 @@ pub fn edge_operand<T: Decide + Bounds + CertifiedEnclosure>(
     operand: &Surface<T>,
     band: Band,
 ) -> Result<BandReading, BandRefusal> {
-    read(carrier, params, operand, Limb2Locus::Face, band)
+    read(carrier, params, operand, Reader::EdgeOperand.locus(), band)
 }
 
-/// [`read`] as `reader` takes it.
-fn read_by<T: Decide + Bounds + CertifiedEnclosure>(
-    reader: Reader,
-    carrier: &Curve3<T>,
-    params: (T, T),
-    surface: &Surface<T>,
-    band: Band,
-) -> Result<BandReading, BandRefusal> {
-    match reader {
-        Reader::Pose => read(carrier, params, surface, Limb2Locus::Carrier, band),
-        Reader::EdgeOperand => edge_operand(carrier, params, surface, band),
+impl Reader {
+    /// The locus [`read`] takes for this reading.
+    fn locus(self) -> Limb2Locus {
+        match self {
+            Self::Pose => Limb2Locus::Carrier,
+            Self::EdgeOperand => Limb2Locus::Face,
+        }
     }
 }
 
@@ -417,7 +413,7 @@ macro_rules! the_reader {
                 surface: &Surface<Self>,
                 band: Band,
             ) -> Result<BandReading, BandRefusal> {
-                read_by(reader, carrier, params, surface, band)
+                read(carrier, params, surface, reader.locus(), band)
             }
         }
     )*};
@@ -438,7 +434,7 @@ where
         surface: &Surface<Self>,
         band: Band,
     ) -> Result<BandReading, BandRefusal> {
-        read_by(reader, carrier, params, surface, band)
+        read(carrier, params, surface, reader.locus(), band)
     }
 }
 
