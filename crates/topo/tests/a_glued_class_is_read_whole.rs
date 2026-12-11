@@ -8,17 +8,14 @@
 //! drift from one another by the profile's spread. The merge's run is
 //! the whole wall, and it acts only where some record the wall wears
 //! holds every cell it moves within ε; otherwise it refuses typed, the
-//! input to blame. One fold step reads the faces it moves against the
-//! record they land on, whatever verdict proposed the pair.
+//! input to blame. A Boolean's glue reads the class its pairs make whole,
+//! every record it wears offered.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
 use topo::test_support::{finished, prism_z};
-use topo::{
-    Body, BooleanError, ClassReading, ClassUnheld, FaceKey, MergeCoplanarError, NaryEnd,
-    NaryRefusal,
-};
+use topo::{Body, ClassReading, ClassUnheld, FaceKey, MergeCoplanarError};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -251,62 +248,62 @@ fn a_half_dome_keeps_the_first_record_that_holds_it() {
     topo::validate_geometric(&body, tol()).expect("the merged body passes tier 3");
 }
 
-/// **A fold step reads the faces it moves against the record they land
-/// on.** Three slabs: A flat, B falling 0.4ε per unit from A's edge, and
-/// C, 30 long, continuing B's plane, so C's far top corner stands 12.4ε
-/// off A's. The judgement of B and C reads them one carrier; the step
-/// joining C to the accumulation, whose top wears A's record, reads C's
-/// top against that record and refuses typed and definite, rather than
-/// handing B–C's verdict to the accumulation and C. Red where the step
-/// glues C onto A's record, or refuses with the kernel-defect wording.
+/// **A record a cell stands at the band's edge of is kept only where the
+/// write gate certifies it.** `half_dome(5, 0.1)` (offsets 0, 0, −0.1,
+/// −0.3, −0.6, −1.0, −1.5 ε) and `half_dome(6, 0.1)`: the second strip's
+/// record holds the far end at 1.0ε to within rounding, where a point
+/// margin can read Zero while the edge certificate's enclosure straddles
+/// ε. Each wall either merges onto a record the gate certifies (tier 3
+/// passes) or refuses typed in band; it never refuses with the
+/// kernel-defect wording. Red where the class reads an edge by its point
+/// margins alone: it then keeps the second strip's record and the act
+/// refuses `OneRecordUncertified`.
 #[test]
-fn a_fold_step_reads_the_faces_it_moves_against_the_kept_record() {
-    let tol = tol();
-    let s = -0.4 * tol.eps();
-    let z = |x: f64| if x <= 1.0 { 1.0 } else { 1.0 - s * (x - 1.0) };
-    let slab = |x0: f64, x1: f64| {
-        let profile = [(x0, 0.0), (x1, 0.0), (x1, z(x1)), (x0, z(x0))];
-        finished("a slab", prism_z::<f64>(&profile, 0.0, 1.0, tol).body, tol)
-    };
-    let blocks = [slab(0.0, 1.0), slab(1.0, 2.0), slab(2.0, 32.0)];
-    let members: Vec<topo::NaryMember<'_, f64>> = blocks
-        .iter()
-        .zip(0..)
-        .map(|(body, rank)| topo::NaryMember { body, rank })
-        .collect();
-    let run = topo::nary_boolean(
-        topo::NaryOp::Union,
-        &members,
-        topo::SweepStrategy::Realized,
-        tol,
-    );
-    let NaryEnd::Refused(NaryRefusal::Step { member: 2, error }) = &run.end else {
-        panic!("the step joining C refuses: {:?}", run.end);
-    };
-    let BooleanError::ClassUnheld { refusal } = &**error else {
-        panic!("the step refuses at the class reading: {error}");
-    };
-    assert!(
-        matches!(refusal.reading, ClassReading::Definite(_)),
-        "C's far corner stands definitely off A's record: {error}"
-    );
-    assert!(
-        !error.to_string().contains(geom_core::KERNEL_DEFECT_ENDING),
-        "the refusal blames the input: {error}"
-    );
+fn a_record_at_the_band_edge_of_a_cell_is_kept_only_where_the_gate_certifies_it() {
+    for t in [5, 6] {
+        let (mut body, _) = wall(&half_dome(t, 0.1), 0);
+        match body.merge_coplanar_faces(tol()) {
+            Ok(_) => topo::validate_geometric(&body, tol()).unwrap_or_else(|e| {
+                panic!("half_dome({t}, 0.1): the merged wall passes tier 3: {e:?}")
+            }),
+            Err(MergeCoplanarError::ClassUnheld { refusal }) => assert!(
+                matches!(refusal.reading, ClassReading::InBand(_)),
+                "half_dome({t}, 0.1): a cell at the band's edge refuses in band: {refusal}"
+            ),
+            Err(other) => panic!(
+                "half_dome({t}, 0.1): the wall merges or refuses its class in band, \
+                 not: {other}"
+            ),
+        }
+    }
 }
 
-/// **The glue's refusal turns on member order, and says so.** A U-shaped
-/// block whose two lands stand 1.5ε apart (two records, not adjacent, so
-/// the block is a finished body), united with a brick filling the notch
-/// whose top stands midway, 0.75ε from each land. The fill's record
-/// holds all three tops; neither land's holds the other. "U then fill"
-/// keeps a land's record (the census's), so the glue refuses typed in
-/// band, saying the record the glue keeps does not hold and naming
-/// member order in its recourse; "fill then U" keeps the fill's and
-/// builds (`work/topo/the-n-ary-folds-build-or-refuse-turns-on-member-order.md`).
+/// How many faces of `body` lie on a plane square to `up`.
+fn faces_across(body: &Body<f64>, up: [f64; 3]) -> usize {
+    body.faces()
+        .filter(|(_, face)| match body.get_surface(face.surface) {
+            Ok(geom::Surface::Plane { frame, .. }) => {
+                let n = frame.axis();
+                (n.x * up[0] + n.y * up[1] + n.z * up[2]).abs() > 0.9
+            }
+            _ => false,
+        })
+        .count()
+}
+
+/// **A staircase across a filled notch builds in either member order.**
+/// A U-shaped block whose two lands stand 1.5ε apart (two records, not
+/// adjacent, so the block is a finished body), united with a brick
+/// filling the notch whose top stands midway, 0.75ε from each land. The
+/// glue's pairs make the three tops one class, read whole: neither
+/// land's record holds the other land, and the fill's holds both. "U
+/// then fill" lists the lands first, neither holds, so the fill's is
+/// kept; "fill then U" keeps the fill's, the first listed. Both build
+/// with one top. Red where the glue offers only its census's record, so
+/// "U then fill" refuses
+/// (`work/topo/the-n-ary-folds-build-or-refuse-turns-on-member-order.md`).
 #[test]
-fn a_staircase_across_a_filled_notch_turns_on_member_order() {
+fn a_staircase_across_a_filled_notch_builds_in_either_order() {
     let tol = tol();
     let eps = tol.eps();
     let h = 0.75;
@@ -353,31 +350,18 @@ fn a_staircase_across_a_filled_notch_turns_on_member_order() {
             topo::SweepStrategy::Realized,
             tol,
         )
-        .end
     };
-    let end = union([&a, &b]);
-    let NaryEnd::Refused(NaryRefusal::Judgement { error, .. }) = &end else {
-        panic!("U then fill refuses at the glue: {end:?}");
-    };
-    let BooleanError::ClassUnheld { refusal } = &**error else {
-        panic!("U then fill refuses at the class reading: {error}");
-    };
-    let said = error.to_string();
-    println!("U then fill: {said}");
-    assert!(
-        matches!(refusal.reading, ClassReading::InBand(_))
-            && refusal.offered == topo::ClassOffer::GluesRecord,
-        "{said}"
-    );
-    assert!(
-        said.contains("the record the glue keeps")
-            && !said.contains("no record they wear")
-            && said.contains("the-n-ary-folds-build-or-refuse-turns-on-member-order"),
-        "the refusal names the glue's record and member order: {said}"
-    );
-    let end = union([&b, &a]);
-    assert!(
-        !matches!(end, NaryEnd::Refused(_)),
-        "fill then U builds: {end:?}"
-    );
+    for (label, order) in [("U then fill", [&a, &b]), ("fill then U", [&b, &a])] {
+        let run = union(order);
+        let Some(result) = run.result() else {
+            panic!("{label} builds: {:?}", run.end);
+        };
+        assert_eq!(
+            faces_across(&result.body, [0.0, 1.0, 0.0]),
+            2,
+            "{label}: the three tops are one face, the bottom another"
+        );
+        topo::validate_geometric(&result.body, tol)
+            .unwrap_or_else(|e| panic!("{label}: the result passes tier 3: {e:?}"));
+    }
 }

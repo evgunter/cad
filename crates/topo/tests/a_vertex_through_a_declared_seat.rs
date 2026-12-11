@@ -1258,9 +1258,18 @@ fn a_forged_record_of_the_seat_refuses_loudly() {
     });
     match apart {
         Err(BooleanError::ToolFuseRefused { why }) => {
-            let topo::ToolFuseRefusal::Step(step @ BooleanError::ClassUnheld { .. }) = &*why else {
+            let topo::ToolFuseRefusal::Class {
+                kept,
+                member,
+                error: step @ BooleanError::ClassUnheld { .. },
+            } = &*why
+            else {
                 panic!("a record of faces apart: {why:?}");
             };
+            assert_ne!(
+                kept, member,
+                "the class names two of the fused pieces: {why:?}"
+            );
             let said = step.to_string();
             assert!(
                 said.contains("a record declared it one") && !said.contains("every link reads"),

@@ -71,6 +71,8 @@ mod a_block_resting_in_the_zero_band_unions;
 mod a_callers_interval_is_refused_at_its_door;
 #[path = "a_circle_no_row_holds_ends_alike_in_every_form.rs"]
 mod a_circle_no_row_holds_ends_alike_in_every_form;
+#[path = "a_class_across_members_is_read_in_no_order.rs"]
+mod a_class_across_members_is_read_in_no_order;
 #[path = "a_conic_torus_whole_and_as_tiles_spend_alike.rs"]
 mod a_conic_torus_whole_and_as_tiles_spend_alike;
 #[path = "a_corner_reads_only_its_own_sectors.rs"]

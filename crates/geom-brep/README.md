@@ -277,8 +277,8 @@ reach, which may be no more than a fixed multiple of that settle reach:
 a site in it and not at the node is assigned to no arc and escalates. The ray the arc's end names (C5) is
 the null ray of the node's Hessian whose sector holds the chain's last
 boxes, and it is the carrier's end tangent; a mismatch refuses.
-With none certified, the narrowest rung probed speaks: its band verdict
-where it straddled, `SsiError::TubeNotOneArc` with what it found where
+With none certified, the narrowest rung probed speaks: its enclosure
+decided by the rule below where it did not clear, `SsiError::TubeNotOneArc` with what it found where
 it was a graph but not one arc. For
 plane×NURBS the chain is the
 wall pcurve's per-span windows, padded along each chart axis by the
@@ -321,12 +321,18 @@ by kind, a radius in metres or the per-axis chart pad (`SsiTube`), and
 the exhaustiveness accounting banks exactly the region it records.
 A component outside the chain is C3's exhaustiveness obligation, a
 separate theorem. Refusal
-is typed, never a retry loop: an enclosure that does not clear the
-band at any rung escalates (`ssi_tube_transversality`,
-`SsiError::TubeStraddles`). Two branches passing within the band of
-each other is a genuine sliver of the operand pair, and escalation is
-correct for it, F6's ladder speaking. The enclosure's own remaining
-slack can straddle too, and escalates the same way. Hull bounds are an entry requirement: no schedule-max-only
+is typed, never a retry loop, and one rule decides the chosen rung's
+transversality enclosure: its near end past the band proves the tube;
+the whole enclosure inside the zero band refuses as a sliver
+(`SsiError::TubeStraddles`), two branches passing within the band of
+each other, a genuine sliver of the operand pair at this tolerance
+(F6); and anything else escalates (`SsiError::CertificateEscalated` on
+the tube): a near end in the escalation band under
+`ssi_tube_transversality`, and an enclosure that holds zero or reaches
+past the band from inside it under `ssi_tube_transversality_straddle`
+and its ends' row, F6's ladder speaking. An enclosure that holds zero
+proves no bound, so it is never read as a margin of zero; the
+enclosure's own slack can straddle, and escalates the same way. Hull bounds are an entry requirement: no schedule-max-only
 certificate ever reaches an at-rest body, and the tube is required for
 every fitted `Intersection`, not only where several branches were found.
 The witness is `carrier(mid)`, minted from the cache the schedule sees.
