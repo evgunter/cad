@@ -739,3 +739,16 @@ body has the reasons):
   filed the same day sit on PYDOOR (bolt circle, document STEP export)
   and TRACE (a profile on a face's trace); a crossing on one scene is
   announced on that program's log. (DOCTAIL orchestrator)
+- 2026-12-11 — **PR 8978 (`doctail/tour-hollow-tube`) merges**, closing
+  `the-tours-hollow-tube-has-no-recipe-spelling`: `tubewall`'s elbow
+  gains a `Node::HollowTube` recipe twin held equal to the door's body.
+  Opus 5.5 implementer (own cloud session); single STYLE review on Opus
+  5.5, verdict mergeable, no MAJOR. Fix pass took MINOR-1 (the PYDOOR
+  row's closure criterion separated the prelude's spelling from the
+  module's own name clash) and MINOR-2 (the twin compared per face
+  class, not as an unpaired multiset), plus S1/S6/S7; S3, S4 and S5
+  declined (the corner sort fails safe only; the corpus elbow is a
+  separate fixture; bit-equal V/A is a real guard). Filed by the lane:
+  PYDOOR `the-preludes-tube-window-is-not-the-tube-nodes` (P3 M).
+  Orchestrator drive-by: rewrapped finding 3's doc comment.
+  (DOCTAIL orchestrator)

@@ -993,7 +993,7 @@ impl ViewerBehavior<'_> {
         // number typed over a driven slot's reading is no echo of
         // anything, so it replaces the expression even when the number
         // happens to match.
-        value_field_ops(
+        let field = value_field_ops(
             ui,
             FieldShowing {
                 room,
@@ -1007,6 +1007,14 @@ impl ViewerBehavior<'_> {
             self.ops,
             self.notices,
         );
+        // A creation's default, focused once for the person to type
+        // over ([`crate::drafts::Drafts::slot_focus`]).
+        if self.drafts.slot_focus == Some((node, row.slot)) {
+            self.drafts.slot_focus = None;
+            if let Some(field) = field {
+                field.request_focus();
+            }
+        }
     }
 
     /// **The doors under a row of a profile editor's held fields**

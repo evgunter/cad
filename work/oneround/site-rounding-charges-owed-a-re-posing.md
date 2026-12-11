@@ -328,7 +328,7 @@ when it is dispatched; until then it lives in `units.md`.
 | U2 | spline control drift, `Tracked` | 49 | M | filed: `spline-control-drift-is-not-charged-and-tracked-is-retired` |
 | U9 | span projection noise, with the `census.rs` sites of U1 and U5 | 17 + 3 | M | PR 8333 (it edits `census.rs`) |
 | U4 | line against quadric, and rays | 27 | M | filed: `a-line-against-a-quadric-is-read-from-its-foot-and-charges-no-shift` |
-| U3a | harmonic noise | 80 | H | Q5, Q6 |
+| U3a | harmonic noise | 80 | H | Q5 (Q6 is answered: `a-stored-frame-is-read-as-its-rotation-and-nothing-measures-its-defect`) |
 | U5 | vanishing sines, less `census.rs`'s two and `RuledCylinders`'s four | 19 | M | filed: `a-vanishing-sine-is-posed-at-the-band-before-any-division` |
 | U6 | the pair section's gap, and the ruled cone and cylinders (with U5's four in `ruling.rs`) | 45 + 4 | H | U1 (both edit `pair_section`) |
 | U11 | poses read at rounding | 13 | M | Q2, Q4 |
@@ -386,3 +386,72 @@ and `inside`'s
 (no unit here: `walk` charges nothing, and its re-posing is its own);
 `certread`'s `hand-written-ulp-pads-stand-in-for-interval-arithmetic`
 (its production hits are sites of U13, U8 and U1).
+
+## Q6 answered (2026-12-11): a stored frame is read as its rotation
+
+Two designers agree, and the clause the question set against the
+principle (PR 7323's "a reader that levers a frame charges these") was
+never put to Ev: the unit
+`a-stored-frame-is-read-as-its-rotation-and-nothing-measures-its-defect`
+deletes `Frame::rounding`, the terms built on it and `Frame::square`.
+Left by that answer, for the units named:
+
+- **The harmonic unit (U3a):** `curve_face::pose::lane_first_as` puts
+  the second harmonic's amplitude (`lane_noise(noise, A₂)`) in
+  `Rounded.error`, and it rides into `widest_bound` and
+  `weighted_bound`. It is a geometric range of the residual, not
+  rounding, and is held as one (or dropped where `A₂` is decided Zero).
+  It, not the frame share, is what keeps those two doors alive.
+- **The rigid-motion question (Q7):** `measured_frame` decides to keep a
+  product's bits or re-square it by reading `rounding_charge` margins at
+  `f64`. One designer leans to re-squaring always; the other notes a
+  no-op move would then change last bits. Weighed with Q7.
+- **The SSI unit (U15):** `ssi::certify::frame_direction`
+  (`FRAME_ROUNDING`) reads a lifted frame direction back at its
+  midpoint: the same family, not examined.
+- **Not a site, a gap:** a designer found no stored-form rule for a
+  surface whose radius or slant reach passes the run's rounding reach
+  (conics have the arc-held form; `rounding_reach` is read only by the
+  least-turn mint). Unverified.
+
+## Q5 in reconciliation (2026-12-11): what is agreed, and two sites it found
+
+Two designers agree that no reader takes a VALUE from a whole-turn
+harmonic expansion or from the torus's expanded quartic: values are read
+at the point from a well conditioned form, and `conic_torus_jet`'s
+charge is load-bearing until that re-posing lands (it is not a pad; the
+pads unit is told). They differ on what the torus walk reads (the
+quartic set up about a point of the core circle, or the distance to the
+tube) and on a cell's remainder; a second round is running.
+
+Sites it found that the census did not list, for the torus-walk unit
+(U3b): `circle_torus::parallel_roots` forms
+`(contour² − offset² − radius²)/(2·radius·offset)` and takes its `acos`,
+charged `rounding/sin spread` (owed a half-angle form from products of
+length differences; its vanishing sine is the tangent pose). And the
+ellipse against a torus (`ellipse_torus::torus_walk_metered`) does not
+read the jet at all: it reads the quartic's values off the harmonics
+with `noise` (`work/germ/conic-doors-walk-their-taylor-terms-through-the-harmonics-noise.md`).
+
+## After the first unit landed (2026-12-11, 20:58Z)
+
+**PR 8987 (U0) is on main** (`af9b6b44ea`): the rounding doors and readers no production code called are deleted, with the `rounded-bound-reads` gate. Names this row cites above that are gone with it: `geom_brep::implicit::sample_rounding`, `conic_residual_harmonics`, `conic_residual_extremes`, `conic_arc_residual_range`, `torus_curvature_bound`, and `unit_defect`. What reads the conic harmonics now is `curve_face`'s conic root doors (`conic_sphere_harmonics`, `conic_cylinder_harmonics`, `circle_sphere_harmonic`), which are sites of the torus-walk question below.
+
+**What the deleted gate registered and nothing now names by door:** the calls of `running`'s doors in `curve_pair::circle_roots`, `curve_face::pose`, `implicit`, `pcurve_cache` (`spline_incidence`, `spline_trim`), and `vertex_section`'s read of a `Rounded`'s `.error`. The bare-rounding gate counts them as sites of their files (its header says what it cannot see); each is in a unit of the cut or behind a question.
+
+**Corrections to the census, from the units so far.**
+- `Rounded::abs` keeps a production caller (`implicit::conic_cone_residual`, read by `curve_face::conic_quadric`); `running::euclidean` keeps `Tracked::net_drift` until the spline-drift unit retires it; `Tracked::rounding` has no reader and goes with that unit.
+- `Rounded::{quotient, select_le_zero, divisor}`, `direction_rounding` and `validate::resolved_as` keep callers (the sine-pose lane's finding); `fan::conditioned` had a second caller in `join.rs`.
+- `running::distance_toward_zero` is read by `topo::cover::holds_points`; the census's U8 ends that caller.
+
+**Q1 answered: a plane's stand-off from a point is its one posed reading.** Two designers agreed on their first reports. The census read the needle cone's apex gap as well conditioned over an ill conditioned sine; it is the reverse. `(apex − q)·n` with `q` far along the plane cancels terms the size of `|apex − q|`, so it loses digits exactly where the gap is decided, and its re-posing is already on main: `geom::plane_offset` on `Real::difference_dot` (PR 7411), which `intersect.rs` was never swept onto. Unit: `a-planes-stand-off-from-a-point-is-its-one-posed-reading-in-every-section-arm` (`oneround/apex-gap`, dispatched). **The class**, for every unit after it: a far-stated datum's offset spelled by hand, over a definite but small sine, is not a site with no re-posing; the offset is read through the door. Two other sites of the shape were found this week (a vertex on a grazing section plane; `torus_arms::{square_pose, square_folds}`'s fold drift) and the sine-pose lane is asked which reading each takes.
+
+**Q5 (what a conic's walk against a torus reads): five rounds, converged to a trade.** Agreed: nothing reads a whole-turn expansion's value; the torus quartic is never expanded about the torus's centre; signs, roots and margins are in metres from the distance read at the point; a crossing too shallow to place is the tangent pose, decided first; the half-angle ladder leaves these doors; main answers carriers that wind round the tube today (measured by both on the crate), so the answer keeps them, and the distance bounded at second order is rejected by both. What is left is what the walk steps over a cell: the distance itself (one function, any torus) or the surface's own form about a point of the carrier (the fewest cells; two functions in step). The last report is awaited before it is stated for Ev. `conic_torus_jet`'s charge is load-bearing until the torus is re-posed, and no unit deletes it first.
+
+**Q7 (a rigid motion from twelve numbers): round 2.** Three designers; after round 2 two of them meet on: the columns kept, no door from twelve numbers in production (STEP by `build_axes`, the editor's and viewer's frames a `RigidMotion` end to end), every product at a point scalar re-squared by one polar step with nothing measured. The third's round 2 is awaited.
+
+**Q8 and Q9 (where an iteration stops at the spacing of floats): round 2.** Three designers meet on the stop (observed progress; no count of spacings) and on reading a refusal's reason from an enclosure; they differ on details in reconciliation.
+
+**A question the census did not ask** (a designer's finding on Q7): `UnitVec3::measured` and its doors (`kept_or_squared`, `checked`, `held`, `stated`, `through_isometry`, `half_turned`) make the keep / square / poison decision on `rounding_charge` and `SQUARING_REACH` for one direction, at dozens of sites; and `topo::transform::map_carrier_stretched` reads the length `through_isometry` divided by, to rescale a line's parameter, span, chart image and pcurve rows. It is Q7's shape one dimension down and takes Q7's answer once that is settled, as a unit of its own.
+
+**What a gate cannot see** (a designer's finding on Q9): a count of float spacings (`n · finest_at(x).width()`) is not an `EPSILON` multiple or a `running` door, so the bare-rounding gate has no row for `ssi/march.rs`. The unit that removes the counts says whether a pattern for the shape is worth a gate row.
