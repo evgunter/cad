@@ -106,7 +106,8 @@ mod driven {
         driver.settle().expect("settles");
         // A half disc on the x axis: a path loop's blank row made an
         // `at`, an arc picked after it (to the leg `+x` off the origin,
-        // bulged to a semicircle), and a line closing on the start.
+        // bulged to a semicircle), and a line picked after that, which
+        // is placed on the start.
         driver
             .click("Add path loop", 0)
             .expect("the path loop's blank row");
@@ -131,13 +132,13 @@ mod driven {
             .key(egui::Key::Enter, egui::Modifiers::NONE)
             .expect("entered");
         driver.settle().expect("settles");
+        // The line is placed a quarter turn off the arc's end and as
+        // long as its chord, which is the start: it closes on it.
         pick(&mut driver, Some(1), "line_to");
-        driver.click("point", 1).expect("the line's target kind");
-        driver.settle().expect("settles");
-        driver
-            .click("Start (close)", 0)
-            .expect("closed on the start");
-        driver.settle().expect("settles");
+        assert!(
+            driver.shows("Start (close)"),
+            "the line placed off the arc's end closes on the start"
+        );
         for slot in [SlotId::Origin(Axis3::X), SlotId::AxisHeading] {
             // The profile's graph box, by the prefix its fresh tag follows.
             let row = driver

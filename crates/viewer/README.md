@@ -2365,7 +2365,7 @@ is its preview.
   to another form is placed the same way (`sketch::replaced`). Some
   steps no placing makes valid where they are put — a fillet's open
   arrival before a leg, `tangent` or `cusp` at a corner that is
-  neither, a compound fillet at a chain's open end — and they are
+  neither, a compound fillet (`fillet_arc`, `arc_fillet_arc`) — and they are
   written at the first placing with their row showing the refusal. Adding a row and picking its verb
   are each an undo step, and a blank row alone never spends an undo
   the history owns.

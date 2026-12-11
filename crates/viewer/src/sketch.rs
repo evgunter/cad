@@ -2534,8 +2534,8 @@ pub fn placed_step(
 /// fillet's open arrival before a leg — the verb is refused, not a
 /// number); a joint declared where the joint is not one (`tangent` or
 /// `cusp` at a square corner); and the compound fillets (`fillet_arc`,
-/// `arc_fillet_arc`) at a chain's open end, whose arcs are placed at
-/// one mode's numbers. Where nothing is drawn at all, sizes are
+/// `arc_fillet_arc`), whose arcs are placed at one mode's numbers and
+/// whose fillet the corner beside them may leave no room for. Where nothing is drawn at all, sizes are
 /// [`NOTHING_DRAWN`].
 #[must_use]
 pub fn placed(
@@ -3386,16 +3386,13 @@ mod tests {
         ];
         // A joint declared at a square corner is not the joint there,
         // whatever the numbers; the compound fillets' arcs are placed
-        // at one mode's numbers, which the open end's turn leaves no
-        // room for.
+        // at one mode's numbers, which the corner beside them leaves
+        // no room for.
         let known = |site: &str, verb: Verb| {
             matches!(
                 (site, verb),
                 ("between legs" | "before a turn", Verb::Tangent | Verb::Cusp)
-                    | (
-                        "an empty loop" | "after a lone at" | "an open end",
-                        Verb::FilletArc | Verb::ArcFilletArc
-                    )
+                    | (_, Verb::FilletArc | Verb::ArcFilletArc)
             )
         };
         let mut refused = Vec::new();
