@@ -37,3 +37,5 @@ evaluation of the rounded form at a pose where the noise decides a
 containment would be the stronger row.
 
 P3: the one charging method today is found, and the mutant caught.
+
+Read against the tree after `oneround/dead-doors` (2026-12-11): `Rounded::with_charge` is still the one charging method, called from `curve_face::pose`, `spline_trim` and `vertex_section`, so the first finding stands until its last caller goes: `spline-control-drift-is-not-charged-and-tracked-is-retired` (`spline_trim`), the census's harmonic-noise unit U3a (`pose`'s frame defect) and its vanishing-sine unit U5 (`vertex_section`'s skew). The second note is moot: `conic_residual_extremes` and its pin are deleted.

@@ -1,7 +1,13 @@
 //! **Running error bounds** — a value carried with a first-order bound
-//! on its accumulated rounding, for the meters that charge an
-//! evaluation chain's own error rather than a fixed count of ulps of a
-//! term bound.
+//! on its accumulated rounding.
+//!
+//! Under DESIGN `[simple.conditioned]` nothing at `f64` charges, pads or
+//! estimates float rounding: what must account for it is evaluated at
+//! `Interval`, whose enclosure is the bound. The doors here are read by
+//! production sites owed a re-posing (a distance form, a pose decided
+//! first), each counted as `re-pose` by
+//! `scripts/gates/bare-rounding-sites.tsv`. They are no home for a new
+//! charge, and a door goes with its last such site.
 //!
 //! Each correctly rounded operation adds `u·|result|`, `u` the unit
 //! roundoff ([`UNIT_ROUNDOFF`]), and carries its operands' bounds
@@ -15,8 +21,7 @@
 //! Several values' bounds are read as one by [`summed_bound`],
 //! [`widest_bound`] and [`weighted_bound`], a box of points' by
 //! [`box_drift`] and [`euclidean`], and a homogeneous net's by
-//! [`Tracked::net_drift`]; each hands back the bound as a bare scalar,
-//! which its caller then combines.
+//! [`Tracked::net_drift`].
 //!
 //! It is a rounding ESTIMATE in the `f64` lane's sense, not an
 //! enclosure: at `Interval` a [`Rounded`]'s value is already an enclosure
