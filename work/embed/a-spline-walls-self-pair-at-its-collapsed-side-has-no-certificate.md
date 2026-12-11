@@ -123,3 +123,12 @@ measured fact, not a design. The same blow-up candidate (a plane
 through `V` signing `D·n` apart) is the natural reading for the
 wall-against-wall pair; it meets flaws (a) through (e) as the self-pair
 does.
+
+## Measured on main (2026-12-11, EMBEDWALK)
+
+`mesh` `trimmed::collapsed_rows::a_collapsed_side_is_walked_as_its_unpinned_twins_strut_is_chorded`,
+which `embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`
+carried as a `Budget(Pairs)` refusal on two NURBS walls, now meets
+`CollapsedChart` first at the gate's ask: its first three non-embedded
+asks are `CollapsedChart` (0.02 s), then three `Budget(Pairs)` on
+Nurbs/Nurbs (`embedwalk/umbrella-trace-2-probe`, MEASUREMENT ONLY: the gate's ask logged and passed on main `7a8a776386`, each refused pair traced, each departure split's presentation states named; hosted `probe.yml` runs 48704418242 and 48707744177, slow set, default ε). It is carried here.

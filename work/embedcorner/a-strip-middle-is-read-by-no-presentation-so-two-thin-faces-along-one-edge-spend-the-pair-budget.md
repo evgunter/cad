@@ -70,3 +70,36 @@ The closed row's sketch: a planar presentation of the strip, the cell
 clipped to the face between two line edges across it from each other.
 Rebuild it with these bodies as its pins, and retire
 `a_strip_middle_is_not_read`.
+
+## Measured: a plane strip tangent to a cylinder at a closed conic's tip (2026-12-11, EMBEDWALK)
+
+From the second residue trace of
+`embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate` (`embedwalk/umbrella-trace-2-probe`, MEASUREMENT ONLY: the gate's ask logged and passed on main `7a8a776386`, each refused pair traced, each departure split's presentation states named; hosted `probe.yml` runs 48704418242 and 48707744177, slow set, default ε).
+Four `sweep` tests in `a_closed_conic_in_the_partners_face` refuse
+`Budget(Pairs)` at the same exit, on a plane strip against a cylinder:
+- `a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip`,
+  `short_arcs_at_a_crescents_tip` and
+  `short_arcs_at_a_turned_tip_at_the_finest_band`: Plane `3v1` /
+  Cylinder `4v1`, and Cylinder `7v1` / Plane `8v1`, 20 or 21 refusing
+  asks each (the three time out at 360 s with asks still to come);
+- `review3_a_meeting_off_the_carrier_says_so`: Plane `3v1` / Cylinder
+  `4v1`, 2 asks.
+
+The plane face is a strip: window `u ∈ ±3e-6`, `v ∈ ±0.5` (or
+`±0.25`). It shares both its long line edges and four vertices with
+the cylinder (radius `0.3`), and it lies on the cylinder's tangent
+plane along the ruling between them: the normals are 0.0006° apart
+(`3v1` / `4v1`) or 179.998° apart (`7v1` / `8v1`), and the carriers
+sampled over the refused cells meet to `1e-16`. Of the refusing ask's
+splits on each pair, 65,311 to 65,452 are departure splits with the
+plane `Local` at `present_plane`'s `[e1, e2]` arm (two line edges, no
+common end) and the cylinder presented by a side (`P-side`). The
+plane's cell is the one `refine` names on both pairs. At the budget the plane cell is the strip's whole width
+by `2.4e-4` to `1.2e-4` along it, at depth 34 or 35.
+
+Not determined: the strip bounds, with the cylinder, a sliver at most
+`(3e-6)² / (2 · 0.3) ≈ 1.5e-11` thick. So a strip presentation alone may
+not part the pair. The departure separator between a plane and the
+cylinder it is tangent to is
+`embedsmooth/no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth`'s
+shape.
