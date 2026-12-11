@@ -29,8 +29,12 @@
 //! Every other outcome — no prime whose lift divides, a work bound
 //! reached — is `None`, which the caller reads as "no cancellation
 //! found": a missed cancellation keeps a larger form, never a wrong
-//! one. The primes and evaluation points are fixed, so the answer is a
-//! function of the inputs; nothing is random.
+//! one. The primes and evaluation points are fixed, so nothing is
+//! random: the answer is a function of the two inputs, the [`Work`] it
+//! may spend, and the ring's coefficient bound
+//! ([`rational::coeff_bound`](super::rational::coeff_bound)), which
+//! the lift's reconstruction and the checking division both read — a
+//! retry attempt at a wider ring can find a gcd the default declined.
 //!
 //! **Cost.** A coprime pair — the common case, a numerator against a
 //! key it shares nothing with — exits at the first evaluation chain:
@@ -47,14 +51,56 @@ use num_traits::{One, Signed, Zero};
 use super::form::{Mono, Poly, grlex};
 use super::rational::Rat;
 
-/// The work a gcd may spend, in coefficient operations, counted down;
-/// past it the gcd declines.
-pub(super) struct Work(pub(super) u64);
+/// **The work a gcd may spend**, in coefficient operations counted
+/// down — Brown's evaluations, interpolations and univariate gcds,
+/// divisions and products alike — and the step cap of every exact
+/// division it runs ([`Poly::div_exact_any`]). Past either the gcd
+/// declines, and the work reads [`Work::exhausted`]: a decline the
+/// budget caused, which the caller reports, as against one the
+/// algebra caused (no prime whose lift divides), which it does not.
+pub(super) struct Work {
+    left: u64,
+    steps: usize,
+    out: bool,
+}
 
 impl Work {
+    /// `bound` coefficient operations, and divisions of at most `bound`
+    /// steps.
+    pub(super) fn new(bound: usize) -> Self {
+        Self {
+            left: bound as u64,
+            steps: bound,
+            out: false,
+        }
+    }
+
     fn spend(&mut self, n: usize) -> Option<()> {
-        self.0 = self.0.checked_sub(n as u64)?;
-        Some(())
+        match self.left.checked_sub(n as u64) {
+            Some(left) => {
+                self.left = left;
+                Some(())
+            }
+            None => {
+                self.out = true;
+                None
+            }
+        }
+    }
+
+    /// The step cap of one exact division under this work.
+    pub(super) fn steps(&self) -> usize {
+        self.steps
+    }
+
+    /// Notes that a division ran into [`Work::steps`].
+    pub(super) fn capped(&mut self) {
+        self.out = true;
+    }
+
+    /// Whether the work ran out, or a division reached its step cap.
+    pub(super) fn exhausted(&self) -> bool {
+        self.out
     }
 }
 
@@ -354,6 +400,13 @@ fn brown(a: &Mp, b: &Mp, k: usize, p: u64, work: &mut Work) -> Option<Mp> {
     }
     work.spend(a.len() + b.len())?;
     let (ga, gb) = (split_at(a, last), split_at(b, last));
+    // The univariate contents, their gcd and the divisions by them cost
+    // about the square of the degree per group: metered so, beside the
+    // evaluations below.
+    let width = |g: &[(Exps, Up)]| g.iter().map(|(_, u)| u.len()).max().unwrap_or(0);
+    let groups = ga.len() + gb.len() + 1;
+    let w = width(&ga).max(width(&gb));
+    work.spend(groups.saturating_mul(w).saturating_mul(w).saturating_mul(2))?;
     let content = |g: &[(Exps, Up)]| g.iter().fold(Up::new(), |acc, (_, u)| ugcd(&acc, u, p));
     let (ca, cb) = (content(&ga), content(&gb));
     let c = ugcd(&ca, &cb, p);
@@ -411,7 +464,7 @@ fn brown(a: &Mp, b: &Mp, k: usize, p: u64, work: &mut Work) -> Option<Mp> {
             continue;
         } else {
             let hv = h.take()?;
-            work.spend(hv.len() + img.len())?;
+            work.spend((hv.len() + img.len()).saturating_mul(q.len()))?;
             let scale = invm(ueval(&q, alpha, p), p);
             let mut keys: Vec<Exps> = hv.iter().map(|(e, _)| e.clone()).collect();
             keys.extend(img.iter().map(|(e, _)| e.clone()));
@@ -435,6 +488,7 @@ fn brown(a: &Mp, b: &Mp, k: usize, p: u64, work: &mut Work) -> Option<Mp> {
         }
         if q.len() - 1 > bound {
             let hv = h.take()?;
+            work.spend(hv.len().saturating_mul(q.len()).saturating_mul(2))?;
             let cont = content(&hv);
             let w: Vec<(Exps, Up)> = hv
                 .into_iter()
@@ -449,8 +503,8 @@ fn brown(a: &Mp, b: &Mp, k: usize, p: u64, work: &mut Work) -> Option<Mp> {
 // ------------------------------------------------------------ over Q
 
 /// The local variables of a set of polynomials: their indeterminate
-/// ids, sorted.
-fn variables<'a>(ps: impl IntoIterator<Item = &'a Poly>) -> Vec<u128> {
+/// ids, sorted and distinct.
+pub(super) fn variables<'a>(ps: impl IntoIterator<Item = &'a Poly>) -> Vec<u128> {
     let mut v: Vec<u128> = ps
         .into_iter()
         .flat_map(|p| p.monos().flat_map(|m| m.iter().map(|&(id, _)| id)))
@@ -586,7 +640,7 @@ pub(super) fn gcd(a: &Poly, b: &Poly, work: &mut Work) -> Option<Poly> {
         }
         terms.sort_by(|x, y| x.0.cmp(&y.0));
         let cand = Poly::from_sorted_terms(terms)?;
-        if a.div_exact_any(&cand).is_some() && b.div_exact_any(&cand).is_some() {
+        if a.div_exact_any(&cand, work).is_some() && b.div_exact_any(&cand, work).is_some() {
             return Some(cand);
         }
     }
@@ -684,7 +738,10 @@ fn derivative(p: &Poly, x: u128) -> Option<Poly> {
 }
 
 /// `p` scaled so its grlex-leading coefficient is one, with the scale
-/// it was divided by.
+/// it was divided by — the normalisation a denominator's key is held
+/// in. Not `root`'s `content_split`, which divides by the positive
+/// content instead and so keeps every coefficient's sign: the one a
+/// sign reading needs, where this one takes the leading sign away.
 pub(super) fn monic(p: &Poly) -> Option<(Rat, Poly)> {
     let (_, l) = super::form::leading(p)?;
     let l = l.clone();
@@ -705,7 +762,7 @@ pub(super) fn squarefree(f: &Poly, work: &mut Work) -> Option<Vec<(Poly, u32)>> 
         if h.as_constant().is_some() {
             pieces.push((g, 1));
         } else {
-            let rest = g.div_exact_any(&h)?;
+            let rest = g.div_exact_any(&h, work)?;
             todo.push(h);
             todo.push(monic(&rest)?.1);
         }
@@ -740,8 +797,8 @@ pub(super) fn coprime(mut pieces: Vec<(Poly, u32)>, work: &mut Work) -> Option<V
             Some((i, None)) => out[i].1 += eu,
             Some((i, Some(h))) => {
                 let (v, ev) = out.swap_remove(i);
-                pieces.push((monic(&u.div_exact_any(&h)?)?.1, eu));
-                pieces.push((monic(&v.div_exact_any(&h)?)?.1, ev));
+                pieces.push((monic(&u.div_exact_any(&h, work)?)?.1, eu));
+                pieces.push((monic(&v.div_exact_any(&h, work)?)?.1, ev));
                 pieces.push((h, eu + ev));
             }
         }
@@ -779,7 +836,7 @@ mod tests {
     }
 
     fn work() -> Work {
-        Work(10_000_000)
+        Work::new(10_000_000)
     }
 
     #[test]
@@ -874,7 +931,7 @@ mod tests {
         let a = mul(&u, &add(&x(1), &c(3)));
         let b = mul(&u, &add(&x(2), &c(3)));
         assert!(
-            gcd(&a, &b, &mut Work(3)).is_none(),
+            gcd(&a, &b, &mut Work::new(3)).is_none(),
             "three operations is not enough"
         );
     }

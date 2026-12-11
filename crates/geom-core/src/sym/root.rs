@@ -205,7 +205,10 @@ macro_rules! note {
 /// primitive integer polynomial — the coefficients of `p` divided by
 /// the gcd of their magnitudes, so the sign of every coefficient, and
 /// hence the sign of `p` at every point, is carried by `p'` alone.
-/// `None` for the zero polynomial and wherever the ring refuses.
+/// `None` for the zero polynomial and wherever the ring refuses. The
+/// other normalisation of a polynomial's scale is a key's
+/// ([`gcd::monic`](super::gcd::monic), leading coefficient one), which
+/// does not keep the sign.
 fn content_split(p: &Poly) -> Option<(Rat, Poly)> {
     let mut content: Option<Rat> = None;
     for (_, k) in p.terms() {

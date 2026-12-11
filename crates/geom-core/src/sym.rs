@@ -1381,7 +1381,9 @@ impl SymNode {
 /// frozen count is the evidence for whatever it is set to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SymBudget {
-    /// The most terms one form may hold.
+    /// **The REACH**: the most terms one half of a held form may keep,
+    /// after its cancellations — a form past it freezes. What one
+    /// operation may spend on the way is [`SymBudget::max_work`].
     pub max_terms: usize,
     /// The largest total degree one form may reach.
     pub max_degree: u32,
@@ -1396,10 +1398,15 @@ const WORK_PER_TERM: usize = 128;
 
 impl SymBudget {
     /// **The WORK bound**: the most term pairs one product may form, the
-    /// most terms a root substitution's running sum may reach, and the
-    /// coefficient operations one gcd may spend — a cost, failing typed
-    /// (`Budget`), where [`SymBudget::max_terms`] is the REACH, the size
-    /// a held form may keep per half after its cancellations. A form in
+    /// most terms a root substitution's running sum may reach, the
+    /// coefficient operations one gcd or square-free split may spend,
+    /// and the steps one exact division may take — a cost, where
+    /// [`SymBudget::max_terms`] is the REACH, the size a held form may
+    /// keep per half after its cancellations. A product or a
+    /// substitution past it fails and the node freezes typed `Budget`;
+    /// a gcd or a division past it makes no cancellation, and the node
+    /// is marked as the budget's ([`form::fell_short`]), so a decision
+    /// it leaves unproven reads `Budget` too. A form in
     /// lowest terms passes through products far larger than itself on
     /// its way back down (the box mitre's largest is 30 810 pairs for
     /// forms held at 395 terms), so the product is not gated on
@@ -2341,7 +2348,7 @@ struct AtomInfo {
 ///   (`budget`, `rules`, `retry`) and `witness`, the same for every
 ///   leaf of a drive.
 /// - **Caches valid for the leaf**: `forms_early`, `trig_closed`,
-///   `reductions`, `budget_frozen`. Each is a function of its key, the
+///   `reductions`, `budget_frozen`, `budget_short`. Each is a function of its key, the
 ///   dials and the brackets.
 /// - **A node's** ([`NodeState`], `node`): the registry, the counts,
 ///   the retry memos their guard counts, the door memo and the plain
@@ -2441,6 +2448,12 @@ struct Session {
     /// against one the ring's guards refused
     /// ([`form::Refusal::Ring`]).
     budget_frozen: IdSet,
+    /// **The nodes whose first early form the budget cost something
+    /// without freezing them** ([`form::fell_short`]: a gcd or a
+    /// division out of work, a root square held), and every node built
+    /// over one — read beside [`Session::budget_frozen`] by
+    /// [`froze_on_its_budget`].
+    budget_short: IdSet,
     /// Which table this session's nodes are in ([`table`]): the
     /// drive's, or one of its own.
     table: u64,
@@ -3046,8 +3059,14 @@ pub(crate) fn node_scope<'a, R>(
 /// One memoized per-node reduction ([`Session::reductions`]).
 struct Reduction {
     input: Arc<Form>,
+    /// The SESSION's rules, not the pass's ([`per_node_rules`]): the
+    /// pass's arithmetic applies the root relations wherever the
+    /// session's rule A is on ([`Session::cx`]).
     rules: SymRules,
     bits: u64,
+    /// Whether the budget cost the reduction something
+    /// ([`form::fell_short`]), reported again on a hit.
+    short: bool,
     /// The ids the reduction looked up in the atom table and did not
     /// find ([`algebra::reduce_noting`]), sorted — the entry answers
     /// only while every one of them is still absent.
@@ -3155,6 +3174,7 @@ impl Session {
             nodes_in: None,
             deferred: None,
             budget_frozen: IdSet::default(),
+            budget_short: IdSet::default(),
             unknown: IdSet::default(),
             table,
             points: IdMap::default(),
@@ -4284,6 +4304,9 @@ fn form_in(
                 .get(&node.kids[0])
                 .cloned()
                 .unwrap_or_else(|| Arc::new(Form::poly(Poly::indet(node.kids[0].bits()))));
+            if notes_causes && sess.budget_short.contains_key(&node.kids[0]) {
+                sess.budget_short.insert(id, ());
+            }
             if plain && sess.unknown.contains_key(&node.kids[0]) {
                 sess.unknown.insert(id, ());
             } else {
@@ -4320,6 +4343,7 @@ fn form_in(
             #[cfg(feature = "sym-profile-testing")]
             let t0 = profile::clock();
             form::take_refusal();
+            form::take_fell_short();
             let combined = combine(&node, kids, sess, early);
             let refusal = form::take_refusal();
             // A form a rule assembled from polynomials is brought to
@@ -4378,6 +4402,14 @@ fn form_in(
             };
             if over && notes_causes {
                 sess.budget_frozen.insert(id, ());
+            }
+            let short = form::take_fell_short()
+                || node
+                    .kids()
+                    .iter()
+                    .any(|k| sess.budget_short.contains_key(k));
+            if short && notes_causes {
+                sess.budget_short.insert(id, ());
             }
             let made = combined.filter(|f| within(budget, f));
             #[cfg(feature = "sym-profile-testing")]
@@ -4441,7 +4473,10 @@ fn mint_atom(sess: &mut Session, id: u128, early: bool, info: impl FnOnce() -> A
 /// carries to a power past one ([`algebra::squared`]). The budget and
 /// the step cap are fixed for the session; the rules and the ring bound
 /// are in the key, because a retry attempt runs its walks under its
-/// own. A record that is in the table never changes: `mint_atom` and
+/// own — the SESSION's rules, not only the pass's: the pass runs rule B
+/// alone ([`per_node_rules`]), but its arithmetic knows the roots
+/// wherever the session's rule A is on ([`Session::cx`]), so a
+/// rule-A-off attempt reduces a held root square differently. A record that is in the table never changes: `mint_atom` and
 /// the drive memo's seeding only insert an id that is absent, under a
 /// key that is a hash of the op, the payload and the argument's digest.
 /// A lookup that FOUND NOTHING can change — an atom minted since — so
@@ -4479,15 +4514,16 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
     }
     // Rule B's pass alone: the walk's product already applies
     // `sqrt(X)² = X` and `abs(X)² = X²` (`form`'s root relation), so a
-    // square of either left in a form is one held past the budget, which
-    // this pass would only refuse again.
+    // square of either left in a form is one held past the budget. The
+    // pass's own products still apply them, under `sess.cx(true)`.
     let rules = per_node_rules(sess.rules);
+    let session_rules = sess.rules;
     let bits = rational::coeff_bound();
     let key = f.digest();
     if let Some(bucket) = sess.reductions.get_mut(&key)
         && let Some(at) = bucket
             .iter()
-            .position(|r| r.rules == rules && r.bits == bits && *r.input == **f)
+            .position(|r| r.rules == session_rules && r.bits == bits && *r.input == **f)
     {
         let atoms = &sess.atoms;
         if bucket[at].absent.iter().all(|id| !atoms.contains_key(id)) {
@@ -4497,12 +4533,16 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
             {
                 sess.reduction_hits += 1;
             }
+            if bucket[at].short {
+                form::fell_short();
+            }
             return bucket[at].out.clone();
         }
         bucket.swap_remove(at);
         sess.reductions_held -= 1;
     }
     let (mut absent, mut twins) = (Vec::new(), Vec::new());
+    let before = form::take_fell_short();
     let out = algebra::reduce_noting(
         f,
         rules,
@@ -4513,6 +4553,10 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
         &mut twins,
     )
     .map(|g| if g == **f { Arc::clone(f) } else { Arc::new(g) });
+    let short = form::take_fell_short();
+    if before || short {
+        form::fell_short();
+    }
     // Rule B's `cos` twins are recorded here, where the form that
     // carries them is kept: every atom id in a memoized form is in the
     // atom table, so no later read of the table depends on whether
@@ -4526,8 +4570,9 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
         absent.dedup();
         sess.reductions.entry(key).or_default().push(Reduction {
             input: Arc::clone(f),
-            rules,
+            rules: session_rules,
             bits,
+            short,
             absent: absent.into_boxed_slice(),
             out: out.clone(),
         });
@@ -4917,11 +4962,13 @@ fn keeps_an_opaque_atom(id: SymId) -> Option<bool> {
 /// **Whether the early form of `id` froze a node on its budget**: an
 /// indeterminate of the form, read through every atom's arguments, is a
 /// node the walk froze because its form outgrew the session's term or
-/// degree bound (`form_in`'s freeze, [`Session::budget_frozen`]). A node
-/// the ring's guards froze (a coefficient past its bound, an exponent
-/// overflow) is not: a larger budget would not read it. A poisoned form
-/// is no freeze: it has no value to be too big for. `None` outside a
-/// session.
+/// degree bound (`form_in`'s freeze, [`Session::budget_frozen`]) — or
+/// the budget cost the form something without freezing it, at `id` or
+/// below ([`Session::budget_short`]: a cancellation a gcd or a division
+/// ran out of work for, a root square held). A node the ring's guards
+/// froze (a coefficient past its bound, an exponent overflow) is not: a
+/// larger budget would not read it. A poisoned form is no freeze: it
+/// has no value to be too big for. `None` outside a session.
 fn froze_on_its_budget(id: SymId) -> Option<bool> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
@@ -4929,6 +4976,9 @@ fn froze_on_its_budget(id: SymId) -> Option<bool> {
         let early = early_form(sess, id);
         if early.poisoned {
             return Some(false);
+        }
+        if sess.budget_short.contains_key(&id) {
+            return Some(true);
         }
         Some(any_indet(sess, &early, |x| {
             sess.budget_frozen.contains_key(&SymId(x))
@@ -7746,6 +7796,7 @@ mod tests {
                 input: Arc::new(Form::poly(Poly::indet(s))),
                 rules: sess.rules,
                 bits: rational::coeff_bound(),
+                short: false,
                 absent: Box::new([]),
                 out: None,
             });
@@ -7760,9 +7811,10 @@ mod tests {
     /// **Every ladder attempt is its own key**: the kept-atom ladder's
     /// two masks over the shipped set, and a ring retry, each miss the
     /// first attempt's entry and answer the reduction under THAT
-    /// attempt's rules and ring — except a mask that shuts only what the
-    /// pass does not run (rule A), which is the same reduction and hits. Reds with the rules or the ring bound
-    /// dropped from the key.
+    /// attempt's rules and ring — a mask that shuts only rule A, which
+    /// the pass does not run, included: the pass's arithmetic knows the
+    /// roots under the session's rule A. Reds with the rules or the ring
+    /// bound dropped from the key.
     #[test]
     fn every_ladder_attempt_is_its_own_key() {
         let (mut sess, _, f) = sqrt_session();
@@ -7772,14 +7824,12 @@ mod tests {
             bits: Some(512),
             ..SymRetry::kept_atom()
         };
-        let mut seen = vec![(per_node_rules(first), rational::coeff_bound())];
+        let mut seen = vec![(first, rational::coeff_bound())];
         for (_, rules, bits) in retry.attempts(first) {
             sess.rules = rules;
             let want = rational::with_coeff_bound(bits, || direct(&sess, &f));
             let got = rational::with_coeff_bound(bits, || ask(&mut sess, &f));
-            // An attempt whose mask differs only in what the pass does
-            // not run (rule A) is the same reduction, so the same key.
-            let key = (per_node_rules(rules), bits);
+            let key = (rules, bits);
             let hit = seen.contains(&key);
             seen.push(key);
             assert_eq!(got, (want, hit), "attempt {rules:?} at {bits}");
@@ -7788,6 +7838,47 @@ mod tests {
         assert!(
             ask(&mut sess, &f).1,
             "the first attempt's entry still answers"
+        );
+    }
+
+    /// **The rule-A-off attempt is not answered by the first's
+    /// reduction**: over `s = sin(x + 1)` and `r = sqrt(y)`, the form
+    /// `s²·r²` (a held root square beside rule B's) is reduced by rule
+    /// B alone in both attempts, but the first attempt's arithmetic
+    /// knows `r² = y` and the kept-atom ladder's rule-A-off attempt's
+    /// does not, so the two reductions differ and the second is its own
+    /// entry. Reds with the pass's rules (`per_node_rules`, which shuts
+    /// rule A in both) as the key in place of the session's.
+    #[test]
+    fn the_rule_a_off_attempt_is_not_answered_by_the_first_attempts_reduction() {
+        let (mut sess, s, _) = sqrt_session();
+        let arg = Form::poly(Poly::indet(indet_param(2)));
+        let r = indet_atom(SymOp::Sqrt.tag(), 0, &[arg.digest()]);
+        mint_atom(&mut sess, r, true, || AtomInfo {
+            op: SymOp::Sqrt,
+            payload: 0,
+            args: [Some(Arc::new(arg)), None, None],
+        });
+        let mut mono = vec![(s, 2), (r, 2)];
+        mono.sort_unstable();
+        let f = Arc::new(Form::poly(Poly::term(mono, Rat::one())));
+        let first = sess.rules;
+        let with_a = direct(&sess, &f);
+        assert_eq!(ask(&mut sess, &f), (with_a.clone(), false));
+        let (_, a_off, bits) = SymRetry::kept_atom()
+            .attempts(first)
+            .find(|(_, rules, _)| !rules.sqrt_square)
+            .expect("the kept-atom ladder shuts rule A in one attempt");
+        sess.rules = a_off;
+        let without_a = rational::with_coeff_bound(bits, || direct(&sess, &f));
+        assert_ne!(
+            without_a, with_a,
+            "the root relation is what the two attempts' reductions differ by"
+        );
+        assert_eq!(
+            rational::with_coeff_bound(bits, || ask(&mut sess, &f)),
+            (without_a, false),
+            "the rule-A-off attempt reduces under its own arithmetic"
         );
     }
 

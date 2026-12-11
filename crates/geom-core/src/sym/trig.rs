@@ -357,6 +357,10 @@ pub(super) struct Held {
     rules: super::SymRules,
     bits: u64,
     forms: Option<Rc<Closed>>,
+    /// Whether the budget cost the build something without refusing it
+    /// ([`form::fell_short`](super::form::fell_short)), reported again
+    /// on a hit.
+    short: bool,
 }
 
 fn closed_forms(arg: &Form, sess: &mut Session) -> Option<Rc<Closed>> {
@@ -369,13 +373,22 @@ fn closed_forms(arg: &Form, sess: &mut Session) -> Option<Rc<Closed>> {
         .get(&key)
         .and_then(|held| held.iter().find(|h| h.rules == rules && h.bits == bits))
     {
+        if held.short {
+            super::form::fell_short();
+        }
         return held.forms.clone();
     }
+    let before = super::form::take_fell_short();
     let built = build_closed_forms(arg, sess).map(Rc::new);
+    let short = super::form::take_fell_short();
+    if before || short {
+        super::form::fell_short();
+    }
     sess.trig_closed.entry(key).or_default().push(Held {
         rules,
         bits,
         forms: built.clone(),
+        short,
     });
     built
 }

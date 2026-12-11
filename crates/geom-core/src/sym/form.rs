@@ -12,11 +12,13 @@
 //! discharged, `carrier_endpoint_end` still indeterminate at `[0, 0.21]`.)
 //!
 //! **Every form is in LOWEST TERMS** (ERROR-DESIGN E12's identity test):
-//! its denominator is a product of monic, square-free, pairwise-coprime
-//! KEYS ([`Keys`]) that are never multiplied out to be combined, and no
-//! key shares a factor with the numerator. Exact trial division by the
-//! held keys is the fast path after every operation; a multivariate GCD
-//! over Q ([`gcd`], modular, in-repo) is the rest. So `P/P` is one, `0/D`
+//! its denominator is a product of monic, square-free KEYS ([`Keys`])
+//! that are never multiplied out to be combined, and no key shares a
+//! factor with the numerator. Exact trial division by the held keys is
+//! the fast path after every operation; a multivariate GCD over Q
+//! ([`gcd`], modular, in-repo) is the rest. (Two keys may share a
+//! factor with each other — a product adds both operands' keys as they
+//! are; [`Form`] says what that costs.) So `P/P` is one, `0/D`
 //! is zero, and two spellings of one rational function are one form —
 //! which is what lets them key one atom. No constant stands below the
 //! line: a denominator's scale goes above it, so `3 · 8⁻¹` and the literal
@@ -31,10 +33,21 @@
 //!
 //! **Two bounds, not one** ([`SymBudget`]): `max_terms` bounds a held
 //! half's size AFTER reduction (a form past it freezes, which is reach),
-//! and [`SymBudget::max_work`] bounds the term pairs a product and the
-//! GCD and division work behind it may spend (past it the operation
-//! fails and the node freezes typed `Budget`). A product whose operands
+//! and [`SymBudget::max_work`] bounds what one operation may spend on
+//! the way: a product's term pairs and a root substitution's running sum
+//! (past either the product fails and the node freezes typed `Budget`),
+//! and one gcd's coefficient operations and one exact division's steps
+//! (past either the cancellation is not made). A product whose operands
 //! multiply past `max_terms` pairs but cancel back below it is formed.
+//!
+//! **A budget effect that does not freeze is still reported.** Four
+//! things the budget can cost a form without failing it: a gcd out of
+//! work, a division at its step cap (each keeps a factor lowest terms
+//! would cancel), and a root square whose reduction is past the budget
+//! (held, its power kept). Each notes [`fell_short`], and the walk
+//! marks the node and every node above it, so a decision such a form
+//! leaves unproven reads `Budget` — a larger budget might prove it —
+//! as one a freeze cost does.
 
 use core::cmp::Ordering;
 use std::cell::Cell;
@@ -224,21 +237,22 @@ impl Poly {
     /// The product, or `None` for the caller to freeze.
     ///
     /// **Refused BEFORE it is built**, on bounds that cost nothing to
-    /// compute: at most `|a|·|b|` terms — an UPPER bound, since
-    /// colliding monomials merge, so a product that would have merged
-    /// down under the budget is refused too, and the frozen counts on
-    /// the measured documents say nothing sits in that gap — and
-    /// degree exactly `deg(a) + deg(b)`, which is exact for the leading
-    /// monomial because a product of two nonzero polynomials over a
-    /// field cannot cancel it. Building first and refusing after would
-    /// do the work and throw it away.
+    /// compute: more than [`SymBudget::max_work`] term pairs `|a|·|b|`
+    /// — the WORK bound, not the reach: a product past `max_terms`
+    /// terms is formed, and its form freezes only if it is still past
+    /// the reach once cancelled — and degree exactly
+    /// `deg(a) + deg(b)`, which is exact for the leading monomial
+    /// because a product of two nonzero polynomials over a field cannot
+    /// cancel it. Building first and refusing after would do the work
+    /// and throw it away.
     ///
-    /// Built by inserting each product term in `(a-term, b-term)` order
-    /// — the order the coefficient sums are taken in, which the ring's
-    /// refusals can see — each by binary search into the sorted vector;
-    /// the other spellings measured, and their numbers, are on the
-    /// item (`work/sym/symbolic-tier-costs-95-percent-of-the-m10-3-drive`,
-    /// `## The change (SYM-4)`).
+    /// Every product term is summed in `(a-term, b-term)` order — the
+    /// order the coefficient sums are taken in, which the ring's
+    /// refusals can see: by inserting each by binary search into the
+    /// sorted vector up to [`SORTED_PRODUCT_PAIRS`], and past it by one
+    /// stable sort ([`Poly::mul_sorted`]), which sums in the same order.
+    /// The holding of every term pair at once costs up to `max_work`
+    /// entries (about 50 MB at a 4,096-term budget).
     pub(super) fn mul(&self, other: &Self, budget: SymBudget) -> Option<Self> {
         let Some(pairs) = self.terms.len().checked_mul(other.terms.len()) else {
             #[cfg(feature = "sym-profile-testing")]
@@ -375,21 +389,31 @@ impl Poly {
     /// and the note is never read — `form_in` clears it before the next
     /// `combine`.
     pub(super) fn div_exact(&self, d: &Self, budget: SymBudget) -> Option<Self> {
-        self.div_exact_capped(d, budget.max_terms)
+        self.div_exact_capped(d, budget.max_terms, &mut false)
     }
 
     /// **`Q` with `self = Q·d` exactly, for any non-zero `d`** — a
-    /// constant divides every polynomial — under a fixed step cap; the
-    /// division the lowest-terms normalisation and the gcd's check run.
-    pub(super) fn div_exact_any(&self, d: &Self) -> Option<Self> {
+    /// constant divides every polynomial — capped at the work's
+    /// [`gcd::Work::steps`]; the division the lowest-terms
+    /// normalisation and the gcd's check run. A division stopped by the
+    /// cap marks the work [exhausted](gcd::Work::exhausted): it is a
+    /// budget's decline, not the algebra's.
+    pub(super) fn div_exact_any(&self, d: &Self, work: &mut gcd::Work) -> Option<Self> {
         match d.as_constant() {
             Some(c) if c.is_zero() => None,
             Some(c) => self.scaled(&c.recip()?),
-            None => self.div_exact_capped(d, DIV_STEPS_CAP),
+            None => {
+                let mut capped = false;
+                let q = self.div_exact_capped(d, work.steps(), &mut capped);
+                if capped {
+                    work.capped();
+                }
+                q
+            }
         }
     }
 
-    fn div_exact_capped(&self, d: &Self, cap: usize) -> Option<Self> {
+    fn div_exact_capped(&self, d: &Self, cap: usize, capped: &mut bool) -> Option<Self> {
         use std::collections::BTreeMap;
         use std::collections::btree_map::Entry;
 
@@ -408,6 +432,7 @@ impl Poly {
         let mut q: Vec<(Mono, Rat)> = Vec::new();
         while let Some((GrlexKey(rm), rc)) = rest.pop_last() {
             if q.len() >= cap {
+                *capped = true;
                 return None;
             }
             #[cfg(test)]
@@ -443,10 +468,6 @@ impl Poly {
 /// The term pairs past which [`Poly::mul`] sorts its products once
 /// rather than inserting each.
 const SORTED_PRODUCT_PAIRS: usize = 1024;
-
-/// The step cap of [`Poly::div_exact_any`]: a quotient past it is not
-/// one a held form could carry.
-const DIV_STEPS_CAP: usize = 1 << 16;
 
 /// A monomial ordered by [`grlex`] — the remainder map's key in
 /// [`Poly::div_exact`], so the leading term is the map's last.
@@ -673,6 +694,15 @@ impl<'a> Cx<'a> {
                 .is_some_and(|i| i.op == SymOp::Sqrt || (r.abs && i.op == SymOp::Abs))
         })
     }
+
+    /// Whether `p` carries one of the context's roots to a power past
+    /// one — what [`reduce_roots`] would substitute.
+    fn squares_in(&self, p: &Poly) -> bool {
+        self.roots.is_some()
+            && p.monos()
+                .flat_map(|m| m.iter())
+                .any(|&(id, e)| e >= 2 && self.is_root(id))
+    }
 }
 
 /// **The normal form: a quotient of two polynomials IN LOWEST TERMS**
@@ -681,12 +711,21 @@ impl<'a> Cx<'a> {
 ///
 /// # The invariants every constructor keeps
 ///
-/// - **The denominator is a product of keys** ([`Keys`]), each monic,
-///   never multiplied out to be read: [`Form::den`] is their expansion,
-///   held beside them for the readers that ask a polynomial. A sum takes
-///   the keys' least common multiple, a product adds exponents, and a
-///   reciprocal MINTS keys from the old numerator — split
-///   ([`gcd::squarefree`]) into square-free, pairwise-coprime factors.
+/// - **The denominator is a product of keys** ([`Keys`]), each monic
+///   and square-free, never multiplied out to be read: [`Form::den`] is
+///   their expansion, held beside them for the readers that ask a
+///   polynomial. A reciprocal MINTS keys from the old numerator — split
+///   ([`gcd::squarefree`]) into square-free factors pairwise coprime
+///   AMONG THEMSELVES; a product adds both operands' keys, exponents
+///   added where a key is the same key; a sum takes the keys' least
+///   common multiple BY KEY. **Two keys of one form may share a factor**
+///   — `1/(x² − 1) · 1/(x − 1)` holds `x² − 1` and `x − 1` — because
+///   nothing refines a product's keys against each other. The
+///   denominator's expansion is still the product, and the form is
+///   still in lowest terms and canonical (equality reads the
+///   expansions); what it costs is a sum over such keys, whose
+///   by-key multiple over-multiplies and leaves [`settle`] to cancel
+///   the excess against the numerator.
 ///   No constant stands below the line: a reciprocal's scale goes into
 ///   the numerator.
 /// - **No key divides the numerator**, and no key shares a factor with
@@ -728,9 +767,11 @@ impl<'a> Cx<'a> {
 /// — it is NOT "only what the value channel divided by":
 ///
 /// - **(i) the numerators of the reciprocals above the form** (each quotient's denominator).
-///   [`Form::recip`] mints them below the line, so every factor that
-///   enters this way denotes a real the value channel actually DIVIDED
-///   by, and clause 1 has refused any box where one vanishes.
+///   [`Form::recip`] mints them below the line, split into square-free
+///   factors, so every key that enters this way is a FACTOR of a real
+///   the value channel actually DIVIDED by — zero wherever that factor
+///   is, so the divisor is too — and clause 1 has refused any box where
+///   one vanishes.
 /// - **(ii) rule D's closed-form denominators.** `trig`'s
 ///   `build_closed_forms` manufactures `Dx·S` and, per halving,
 ///   `2·Dx·S·c₂`, factors nothing divided by. `S = sqrt(1 + X²) ≥ 1` for
@@ -816,9 +857,26 @@ fn add_keys(a: &mut Keys, b: &Keys, times: u32) {
     }
 }
 
-/// The work a gcd may spend under `budget`.
+/// The work one gcd, one square-free split or one exact division may
+/// spend under `budget`.
 fn gcd_work(budget: SymBudget) -> gcd::Work {
-    gcd::Work(budget.max_work() as u64)
+    gcd::Work::new(budget.max_work())
+}
+
+/// Notes [`fell_short`] where `work` ran out: the decline it caused is
+/// the budget's.
+fn report(work: &gcd::Work) {
+    if work.exhausted() {
+        fell_short();
+    }
+}
+
+/// `num / k` exactly, or `None`, under one division's work.
+fn divide_out(num: &Poly, k: &Poly, cx: Cx) -> Option<Poly> {
+    let mut work = gcd_work(cx.budget);
+    let q = num.div_exact_any(k, &mut work);
+    report(&work);
+    q
 }
 
 impl Form {
@@ -877,9 +935,10 @@ impl Form {
         !self.poisoned && self.num.is_zero()
     }
 
-    /// The sum over the keys' least common multiple. A sum of two
-    /// reduced numerators times root-free cofactors is reduced, so no
-    /// root relation is asked.
+    /// The sum over the keys' least common multiple, its numerator
+    /// reduced by the root relations: a root atom below the line is a
+    /// key of its own, so a cofactor can carry it, and `1/s + s` is
+    /// `(1 + s²)/s` before the relation takes `s²` to `X`.
     pub(super) fn add(&self, other: &Self, cx: Cx) -> Option<Self> {
         if self.tainted(other) {
             return Some(Self::poison());
@@ -917,7 +976,12 @@ impl Form {
             .num
             .mul(&ma, cx.budget)?
             .add(&other.num.mul(&mb, cx.budget)?)?;
-        settle(num, lcm, cx)
+        if !cx.squares_in(&num) {
+            return settle(num, lcm, cx);
+        }
+        reduce_and_settle(num, lcm, cx, |num, keys| {
+            settle(num, keys, Cx { roots: None, ..cx })
+        })
     }
 
     pub(super) fn neg(&self) -> Option<Self> {
@@ -948,50 +1012,36 @@ impl Form {
         let mut keys = self.keys.clone();
         add_keys(&mut keys, &other.keys, 1);
         let num = self.num.mul(&other.num, cx.budget)?;
-        // A square whose reduction is past the budget is HELD, the
-        // atom's power kept as the retry ladder's kept atom would keep
-        // it: not applying an identity is never a wrong form, and
-        // freezing the node instead loses what the held power meets.
-        let reduced = reduce_roots(num.clone(), cx).and_then(|(up, more)| {
-            let mut all = keys.clone();
-            add_keys(&mut all, &more, 1);
-            settle(up, all, cx)
-        });
-        reduced
-            .filter(|f| within(cx.budget, f))
-            .or_else(|| settle(num, keys, Cx { roots: None, ..cx }))
+        reduce_and_settle(num, keys, cx, |num, keys| {
+            settle(num, keys, Cx { roots: None, ..cx })
+        })
     }
 
-    /// **The product of two forms in lowest terms with no root key
-    /// below either line**, cancelled across (Henrici): a key of one
-    /// operand is coprime to that operand's own numerator, so it can
-    /// share a factor only with the other's — two smaller gcds than the
-    /// product's against every key, and the same quotient. A product
-    /// the root relations then change is settled whole again, its new
-    /// numerator against every key; one they leave alone is in lowest
-    /// terms as built.
+    /// **The product of two forms with no root key below either
+    /// line**, cancelled across (Henrici): a key of one operand is
+    /// coprime to that operand's own numerator, so it can share a
+    /// factor only with the other's — two smaller gcds than the
+    /// product's against every key. A product the root relations then
+    /// change is settled whole again, its new numerator against every
+    /// key; one they leave alone is assembled as built.
+    ///
+    /// **The same form as settling the whole product only while every
+    /// gcd answers and both operands are in lowest terms.** An operand
+    /// a declined gcd left holding a factor is not re-settled against
+    /// its own keys here, where the whole product's settle would try it
+    /// again; and at the work bound the two smaller gcds can answer
+    /// where the whole product's would decline, so the crossed form is
+    /// then the more reduced. Both are exact: neither is a wrong form.
     fn mul_crossed(&self, other: &Self, cx: Cx) -> Option<Self> {
         let (an, bk) = settle_parts(self.num.clone(), other.keys.clone(), cx)?;
         let (bn, ak) = settle_parts(other.num.clone(), self.keys.clone(), cx)?;
         let mut keys = ak;
         add_keys(&mut keys, &bk, 1);
         let num = an.mul(&bn, cx.budget)?;
-        let squared = cx.roots.is_some()
-            && num
-                .monos()
-                .flat_map(|m| m.iter())
-                .any(|&(id, e)| e >= 2 && cx.is_root(id));
-        if !squared {
+        if !cx.squares_in(&num) {
             return Self::held(num, keys, cx.budget);
         }
-        let reduced = reduce_roots(num.clone(), cx).and_then(|(up, more)| {
-            let mut all = keys.clone();
-            add_keys(&mut all, &more, 1);
-            settle(up, all, cx)
-        });
-        reduced
-            .filter(|f| within(cx.budget, f))
-            .or_else(|| Self::held(num, keys, cx.budget))
+        reduce_and_settle(num, keys, cx, |num, keys| Self::held(num, keys, cx.budget))
     }
 
     /// The form with every `sqrt`/`abs` square the context knows
@@ -1001,13 +1051,7 @@ impl Form {
         if self.poisoned || cx.roots.is_none() {
             return Some(self.clone());
         }
-        let squared = self
-            .num
-            .monos()
-            .chain(self.den.monos())
-            .flat_map(|m| m.iter())
-            .any(|&(id, e)| e >= 2 && cx.is_root(id));
-        if !squared {
+        if !cx.squares_in(&self.num) && !cx.squares_in(&self.den) {
             return Some(self.clone());
         }
         Self::poly(self.num.clone()).mul(&Self::poly(self.den.clone()).recip(cx)?, cx)
@@ -1060,7 +1104,10 @@ fn mint(p: &Poly, cx: Cx) -> Option<(Rat, Keys)> {
         add_keys(&mut keys, &vec![(k.digest(), Arc::new(k), e)], 1);
     }
     if m.as_constant().is_none() {
-        let pieces = gcd::squarefree(&m, &mut gcd_work(cx.budget)).unwrap_or_else(|| vec![(m, 1)]);
+        let mut work = gcd_work(cx.budget);
+        let pieces = gcd::squarefree(&m, &mut work);
+        report(&work);
+        let pieces = pieces.unwrap_or_else(|| vec![(m, 1)]);
         for (k, e) in pieces {
             add_keys(&mut keys, &vec![(k.digest(), Arc::new(k), e)], 1);
         }
@@ -1102,7 +1149,7 @@ fn settle_root(num: Poly, s: &Key, e: u32, x: &Form, cx: Cx) -> Option<(Poly, u3
     let mut e = e % 2;
     if e == 1
         && x.num.as_constant().is_none()
-        && let Some(q) = num.div_exact_any(&x.num)
+        && let Some(q) = divide_out(&num, &x.num, cx)
     {
         let (up, extra) = reduce_roots(q.mul(s, cx.budget)?.mul(&x.den, cx.budget)?, cx)?;
         num = up;
@@ -1123,6 +1170,39 @@ fn settle(num: Poly, keys: Keys, cx: Cx) -> Option<Form> {
     Form::held(num, out, cx.budget)
 }
 
+/// **A numerator over keys with the root relations applied**, then in
+/// lowest terms — or, where the reduction is refused on the budget or
+/// its form is past it, `hold(num, keys)`: the atom's power kept as
+/// the retry ladder's kept atom would keep it, which is never a wrong
+/// form, where freezing the node would lose what the held power meets.
+/// A hold the budget caused is noted ([`fell_short`]).
+fn reduce_and_settle(
+    num: Poly,
+    keys: Keys,
+    cx: Cx,
+    hold: impl FnOnce(Poly, Keys) -> Option<Form>,
+) -> Option<Form> {
+    let before = REFUSED.take();
+    let reduced = reduce_roots(num.clone(), cx).and_then(|(up, more)| {
+        let mut all = keys.clone();
+        add_keys(&mut all, &more, 1);
+        settle(up, all, cx)
+    });
+    let why = REFUSED.get();
+    if why.is_none() {
+        REFUSED.set(before);
+    }
+    match reduced {
+        Some(f) if within(cx.budget, &f) => Some(f),
+        reduced => {
+            if reduced.is_some() || why == Some(Refusal::Budget) {
+                fell_short();
+            }
+            hold(num, keys)
+        }
+    }
+}
+
 /// [`settle`]'s work: the numerator divided down and the keys left,
 /// before the denominator is expanded.
 fn settle_parts(mut num: Poly, keys: Keys, cx: Cx) -> Option<(Poly, Keys)> {
@@ -1139,7 +1219,7 @@ fn settle_parts(mut num: Poly, keys: Keys, cx: Cx) -> Option<(Poly, Keys)> {
         if let Some(s) = root_key(&k, cx) {
             // The atom above the line cancels first: `N·s / s = N`.
             while e > 0 {
-                match num.div_exact_any(&k) {
+                match divide_out(&num, &k, cx) {
                     Some(q) => {
                         num = q;
                         e -= 1;
@@ -1164,7 +1244,7 @@ fn settle_parts(mut num: Poly, keys: Keys, cx: Cx) -> Option<(Poly, Keys)> {
             continue;
         }
         while e > 0 {
-            match num.div_exact_any(&k) {
+            match divide_out(&num, &k, cx) {
                 Some(q) => {
                     num = q;
                     e -= 1;
@@ -1185,7 +1265,7 @@ fn settle_parts(mut num: Poly, keys: Keys, cx: Cx) -> Option<(Poly, Keys)> {
         }
         match settle_gcd(&num, &k, cx.budget) {
             Some(g) if g.as_constant().is_none() => {
-                let rest = k.div_exact_any(&g)?;
+                let rest = divide_out(&k, &g, cx)?;
                 let (_, rest) = gcd::monic(&rest)?;
                 todo.push((Arc::new(g), e));
                 if rest.as_constant().is_none() {
@@ -1277,48 +1357,65 @@ fn rationalize_constants(mut num: Poly, keys: Keys, cx: Cx) -> Option<(Poly, Key
     Some((num, out))
 }
 
+/// [`settle_gcd`]'s key: the two inputs' digests, the work bound and
+/// the ring's coefficient bound — every input the answer reads.
+type GcdKey = (u128, u128, usize, u64);
+
 std::thread_local! {
-    /// [`settle_gcd`]'s answers on this thread, by the two inputs'
-    /// digests and the work bound.
-    static SETTLE_GCDS: core::cell::RefCell<std::collections::HashMap<(u128, u128, usize), Option<Poly>>> =
+    /// [`settle_gcd`]'s answers on this thread, each with whether the
+    /// work ran out computing it.
+    static SETTLE_GCDS: core::cell::RefCell<std::collections::HashMap<GcdKey, (Option<Poly>, bool)>> =
         core::cell::RefCell::default();
 }
 
 /// The entries [`SETTLE_GCDS`] holds before it is emptied.
 const SETTLE_GCDS_CAP: usize = 1 << 14;
 
-/// **[`gcd::gcd`] of a numerator and a key, remembered.** The gcd is a
-/// pure function of the two polynomials and the work it may spend, and
-/// a proof asks the same pair again and again: the door's rows rebuild
-/// the same nodes, and a sum's keys meet the same numerators — on the
-/// corpus's `die`, 5016 of 9041 asks repeated a pair already asked
-/// (`sym/lowterms`, the door's profile). The digests are the canonical
-/// ones an atom is keyed by.
+/// **[`gcd::gcd`] of a numerator and a key, remembered.** The gcd reads
+/// the two polynomials, the work it may spend and the ring's
+/// coefficient bound (its lift and its checking division,
+/// [`gcd`]'s docs) and nothing else, so those four are the key; a
+/// retry attempt at a wider ring is its own entry. A proof asks the
+/// same pair again and again: the door's rows rebuild the same nodes,
+/// and a sum's keys meet the same numerators — on the corpus's `die`,
+/// 5016 of 9041 asks repeated a pair already asked (`sym/lowterms`, the
+/// door's profile). The digests are the canonical ones an atom is keyed
+/// by. It is kept on the thread, where it was measured; on the session
+/// it would need the same key, since a retry attempt runs inside one
+/// session at its own ring. An entry keeps whether its gcd ran out of
+/// work, and a hit reports that again ([`fell_short`]).
 fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
-    let key = (num.digest(), k.digest(), budget.max_work());
-    if let Some(hit) = SETTLE_GCDS.with(|m| m.borrow().get(&key).cloned()) {
-        return hit;
-    }
-    let g = gcd::gcd(num, k, &mut gcd_work(budget));
-    SETTLE_GCDS.with(|m| {
-        let mut m = m.borrow_mut();
-        if m.len() >= SETTLE_GCDS_CAP {
-            m.clear();
+    let key = (
+        num.digest(),
+        k.digest(),
+        budget.max_work(),
+        super::rational::coeff_bound(),
+    );
+    let (g, short) = match SETTLE_GCDS.with(|m| m.borrow().get(&key).cloned()) {
+        Some(hit) => hit,
+        None => {
+            let mut work = gcd_work(budget);
+            let g = gcd::gcd(num, k, &mut work);
+            let entry = (g, work.exhausted());
+            SETTLE_GCDS.with(|m| {
+                let mut m = m.borrow_mut();
+                if m.len() >= SETTLE_GCDS_CAP {
+                    m.clear();
+                }
+                m.insert(key, entry.clone());
+            });
+            entry
         }
-        m.insert(key, g.clone());
-    });
+    };
+    if short {
+        fell_short();
+    }
     g
 }
 
 /// The indeterminates `p` carries, sorted and distinct.
 fn indets(p: &Poly) -> Vec<u128> {
-    let mut v: Vec<u128> = p
-        .monos()
-        .flat_map(|m| m.iter().map(|&(id, _)| id))
-        .collect();
-    v.sort_unstable();
-    v.dedup();
-    v
+    gcd::variables([p])
 }
 
 /// **The root relations applied to a numerator**: every `sqrt`/`abs`
@@ -1328,6 +1425,15 @@ fn indets(p: &Poly) -> Vec<u128> {
 /// atom, so a substitution trades a square for squares of strictly
 /// older atoms. Answers the reduced numerator and the keys of the
 /// denominators the squares brought in.
+///
+/// **Its refusals are its own**, not those of a substitution term by
+/// term: it forms each power's factor `X.num^k · X.den^(h−k)` before
+/// reading the size, counts a monomial whose sum has cancelled against
+/// [`SymBudget::max_work`] until the end of the pass, and reads the
+/// degree once per pass. So it can refuse where a term-by-term sum
+/// would not (a large factor, or a sum that cancels back down) and
+/// build where it would refuse on degree midway; where both build, the
+/// form is the same.
 fn reduce_roots(mut num: Poly, cx: Cx) -> Option<(Poly, Keys)> {
     let mut keys = Keys::new();
     if cx.roots.is_none() {
@@ -1477,6 +1583,23 @@ pub(super) fn refused(why: Refusal) {
 /// The last refusal noted since the last read, cleared.
 pub(super) fn take_refusal() -> Option<Refusal> {
     REFUSED.take()
+}
+
+std::thread_local! {
+    static SHORT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Notes that the budget cost a form something without refusing it: a
+/// gcd or a division that ran out of work (a cancellation not made), or
+/// a root square held past the budget (module docs). The walk reads it
+/// per node ([`take_fell_short`]) and reports the decision `Budget`.
+pub(super) fn fell_short() {
+    SHORT.set(true);
+}
+
+/// Whether [`fell_short`] was noted since the last read, cleared.
+pub(super) fn take_fell_short() -> bool {
+    SHORT.take()
 }
 
 /// Whether a form is inside the session's freezing budget — both halves
@@ -1821,5 +1944,365 @@ mod tests {
         DIV_STEPS.set(0);
         assert_eq!(exact.div_exact(&d, budget()), Some(d.clone()));
         assert_eq!(DIV_STEPS.get(), d.terms().len() as u64);
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod lowest_terms {
+    //! The lowest-terms form's own rows: the gcd memo's key, the root
+    //! relation in a sum, what the keys keep, the budget effects that
+    //! do not freeze, and each step of the settle a mutant could drop
+    //! without any document noticing.
+    use super::*;
+    use crate::sym::rational::with_coeff_bound;
+    use num_bigint::BigInt;
+
+    fn budget(max_terms: usize) -> SymBudget {
+        SymBudget {
+            max_terms,
+            max_degree: 128,
+        }
+    }
+
+    fn big() -> SymBudget {
+        budget(4096)
+    }
+
+    fn x(i: u128) -> Poly {
+        Poly::indet(i)
+    }
+
+    fn c(n: i128) -> Poly {
+        Poly::constant(Rat::new(n, 1, 0).unwrap())
+    }
+
+    fn add(a: &Poly, b: &Poly) -> Poly {
+        a.add(b).unwrap()
+    }
+
+    fn mul(a: &Poly, b: &Poly) -> Poly {
+        a.mul(b, big()).unwrap()
+    }
+
+    fn clear_memo() {
+        SETTLE_GCDS.with(|m| m.borrow_mut().clear());
+    }
+
+    /// `u·(x + 1)` against the key `u·(y² + x)` for `u = (2⁷⁰ + 1)·x +
+    /// y`: square-free, of degree two, so `settle` asks the gcd, whose
+    /// answer `u` lifts at the ring's own bound and not at 32 bits.
+    fn shared_pair() -> (Poly, Poly) {
+        let wide = Rat::of_bigints(BigInt::from(2).pow(70) + 1, BigInt::from(1)).unwrap();
+        let u = add(&x(1).scaled(&wide).unwrap(), &x(2));
+        let num = mul(&u, &add(&x(1), &c(1)));
+        let key = gcd::monic(&mul(&u, &add(&mul(&x(2), &x(2)), &x(1))))
+            .unwrap()
+            .1;
+        (num, key)
+    }
+
+    fn found(g: &Option<Poly>) -> bool {
+        g.as_ref().is_some_and(|g| g.as_constant().is_none())
+    }
+
+    /// **The gcd memo keys the ring's coefficient bound**: the pair's
+    /// gcd is found at the default ring and declined at 32 bits, and an
+    /// answer at one bound is never the answer at the other, in either
+    /// order. Reds with the bound dropped from the key.
+    #[test]
+    fn the_gcd_memo_keys_the_ring_bound() {
+        let (num, key) = shared_pair();
+        clear_memo();
+        let wide = settle_gcd(&num, &key, big());
+        assert!(found(&wide), "at the default ring the gcd is u: {wide:?}");
+        let narrow = with_coeff_bound(32, || settle_gcd(&num, &key, big()));
+        assert!(narrow.is_none(), "a 32-bit ring declines: {narrow:?}");
+        clear_memo();
+        assert!(with_coeff_bound(32, || settle_gcd(&num, &key, big())).is_none());
+        assert_eq!(
+            settle_gcd(&num, &key, big()),
+            wide,
+            "a narrow ring's decline answered the default ring's ask"
+        );
+        assert_eq!(
+            Form::quotient(num.clone(), key.clone(), Cx::plain(big())).unwrap(),
+            {
+                clear_memo();
+                Form::quotient(num, key, Cx::plain(big())).unwrap()
+            },
+            "the quotient after a narrow ask is the fresh one"
+        );
+        clear_memo();
+    }
+
+    /// **The gcd memo keys the work bound**: a budget whose work runs
+    /// out declines the pair, a larger one finds the factor, and
+    /// neither answers for the other, in either order. Reds with the
+    /// work bound dropped from the key.
+    #[test]
+    fn the_gcd_memo_keys_the_work_bound() {
+        let (num, key) = shared_pair();
+        let (short, long) = (budget(1), big());
+        clear_memo();
+        let declined = settle_gcd(&num, &key, short);
+        assert!(declined.is_none(), "128 operations is not enough");
+        assert!(
+            found(&settle_gcd(&num, &key, long)),
+            "the short ask's decline answered"
+        );
+        clear_memo();
+        assert!(found(&settle_gcd(&num, &key, long)));
+        assert!(
+            settle_gcd(&num, &key, short).is_none(),
+            "the long ask's factor answered the short one"
+        );
+        clear_memo();
+    }
+
+    /// `sqrt(x² + y²)`, as the table of a walk that knows the roots.
+    const S: u128 = 101;
+    const T: u128 = 102;
+
+    fn root_table() -> IndetMap<AtomInfo> {
+        let mut atoms = IndetMap::default();
+        let arg = add(&mul(&x(1), &x(1)), &mul(&x(2), &x(2)));
+        atoms.insert(
+            S,
+            AtomInfo {
+                op: SymOp::Sqrt,
+                payload: 0,
+                args: [Some(Arc::new(Form::poly(arg))), None, None],
+            },
+        );
+        atoms.insert(
+            T,
+            AtomInfo {
+                op: SymOp::Sqrt,
+                payload: 0,
+                args: [Some(Arc::new(Form::poly(c(2)))), None, None],
+            },
+        );
+        atoms
+    }
+
+    fn rooted(atoms: &IndetMap<AtomInfo>, b: SymBudget) -> Cx<'_> {
+        Cx {
+            budget: b,
+            roots: Some(Roots { atoms, abs: true }),
+        }
+    }
+
+    fn squares(f: &Form, id: u128) -> bool {
+        f.num
+            .monos()
+            .chain(f.den.monos())
+            .flat_map(|m| m.iter())
+            .any(|&(i, e)| i == id && e >= 2)
+    }
+
+    /// **A sum over a root key reduces its square**: `1/s + s` is
+    /// `(1 + X)/s` for `s = sqrt(X)`, one form with no `s²` in it, and
+    /// so is `(s + 1)/s + s/t` with the root a cofactor of the other
+    /// key. Reds with `Form::add` leaving its numerator unreduced.
+    #[test]
+    fn a_sum_over_a_root_key_reduces_its_square() {
+        let atoms = root_table();
+        let cx = rooted(&atoms, big());
+        let s = Form::poly(x(S));
+        let inv = s.recip(cx).unwrap();
+        let sum = inv.add(&s, cx).unwrap();
+        assert!(!squares(&sum, S), "s² left in 1/s + s: {sum:?}");
+        let one_plus_x = add(&c(1), &add(&mul(&x(1), &x(1)), &mul(&x(2), &x(2))));
+        let spelled = Form::poly(one_plus_x).mul(&inv, cx).unwrap();
+        assert_eq!(sum, spelled, "1/s + s and (1 + X)/s are one form");
+        let t = x(3);
+        let a = Form::quotient(add(&x(S), &c(1)), x(S), cx).unwrap();
+        let b = Form::quotient(x(S), t, cx).unwrap();
+        let sum = a.add(&b, cx).unwrap();
+        assert!(!squares(&sum, S), "s² left in (s + 1)/s + s/t: {sum:?}");
+    }
+
+    /// **What a form's keys keep**: in `1/(x² − 1) · 1/(x − 1)` the two
+    /// keys share `x − 1` — nothing refines a product's keys against
+    /// each other — and still each key is monic and square-free, none
+    /// shares a factor with the numerator, the denominator is the
+    /// product, and the form is the one `1/((x − 1)²(x + 1))` mints.
+    #[test]
+    fn a_products_keys_may_share_a_factor_and_the_form_is_still_in_lowest_terms() {
+        let cx = Cx::plain(big());
+        let x2m1 = add(&mul(&x(1), &x(1)), &c(-1));
+        let xm1 = add(&x(1), &c(-1));
+        let a = Form::quotient(Poly::one(), x2m1.clone(), cx).unwrap();
+        let b = Form::quotient(Poly::one(), xm1.clone(), cx).unwrap();
+        let p = a.mul(&b, cx).unwrap();
+        let keys: Vec<&Poly> = p.keys.iter().map(|(_, k, _)| &**k).collect();
+        assert_eq!(keys.len(), 2, "{keys:?}");
+        let mut work = gcd::Work::new(1 << 20);
+        assert_eq!(
+            gcd::gcd(keys[0], keys[1], &mut work),
+            Some(xm1.clone()),
+            "the keys share x − 1"
+        );
+        for k in &keys {
+            assert_eq!(gcd::monic(k).unwrap().1, **k, "monic: {k:?}");
+            let pieces = gcd::squarefree(k, &mut gcd::Work::new(1 << 20)).unwrap();
+            assert!(pieces.iter().all(|(_, e)| *e == 1), "square-free: {k:?}");
+            assert_eq!(
+                gcd::gcd(&p.num, k, &mut gcd::Work::new(1 << 20)),
+                Some(Poly::one())
+            );
+        }
+        assert_eq!(p.den, mul(&x2m1, &xm1), "the denominator is the product");
+        let minted = Form::quotient(Poly::one(), mul(&x2m1, &xm1), cx).unwrap();
+        assert_eq!(p, minted, "one form");
+    }
+
+    /// **A held root square is the budget's**: `(s·x)·s` at a one-term
+    /// reach reduces to `X·x`, two terms, so the product holds `s²·x`
+    /// (one term) and notes [`fell_short`]. Reds with the note dropped.
+    #[test]
+    fn a_held_root_square_is_noted_as_the_budgets() {
+        let atoms = root_table();
+        let cx = rooted(&atoms, budget(1));
+        let a = Form::poly(mul(&x(S), &x(1)));
+        let b = Form::poly(x(S));
+        take_fell_short();
+        let p = a.mul(&b, cx).expect("held, not refused");
+        assert!(squares(&p, S), "the square is held: {p:?}");
+        assert!(take_fell_short(), "and noted as the budget's");
+        let roomy = a.mul(&b, rooted(&atoms, big())).unwrap();
+        assert!(!squares(&roomy, S), "reduced with room");
+        assert!(!take_fell_short(), "and not noted");
+    }
+
+    /// **A gcd out of work is the budget's**: the shared pair at a
+    /// one-term budget (128 operations) declines, the decline is noted,
+    /// and a memo hit notes it again; with room it is found and not
+    /// noted. Reds with the note dropped, at either the gcd or the hit.
+    #[test]
+    fn a_gcd_out_of_work_is_noted_as_the_budgets() {
+        let (num, key) = shared_pair();
+        clear_memo();
+        take_fell_short();
+        assert!(settle_gcd(&num, &key, budget(1)).is_none());
+        assert!(take_fell_short(), "the decline is the budget's");
+        assert!(settle_gcd(&num, &key, budget(1)).is_none());
+        assert!(take_fell_short(), "and so is the memo's answer");
+        assert!(found(&settle_gcd(&num, &key, big())));
+        assert!(!take_fell_short(), "a gcd with room notes nothing");
+        clear_memo();
+    }
+
+    /// **A division at its step cap is the budget's**: `(x²⁰⁰ − 1)/(x −
+    /// 1)` takes 200 steps, past a one-term budget's 128, so it declines
+    /// and notes it; `(x¹⁰⁰ − 1)/(x − 1)` fits and does not. The cap
+    /// scales with the budget (`SymBudget::max_work`).
+    #[test]
+    fn a_division_at_its_step_cap_is_noted_as_the_budgets() {
+        let pow = |n: u32| add(&Poly::term(vec![(1, n)], Rat::one()), &c(-1));
+        let d = add(&x(1), &c(-1));
+        let small = Cx::plain(budget(1));
+        take_fell_short();
+        assert!(divide_out(&pow(200), &d, small).is_none());
+        assert!(take_fell_short(), "the cap is the budget's");
+        assert!(divide_out(&pow(100), &d, small).is_some());
+        assert!(!take_fell_short(), "a division inside it notes nothing");
+        assert!(divide_out(&pow(200), &d, Cx::plain(budget(2))).is_some());
+        assert!(!take_fell_short(), "and the cap moves with the budget");
+    }
+
+    /// `2⁶⁴ − 1`, `2` and `−(2⁶⁴ − 1)` — three products landing on one
+    /// monomial `xyz`, in this order: summed in order, `2⁶⁴ + 1` passes
+    /// a 64-bit ring; summed in reverse, every partial sum fits.
+    /// `pad` extra terms in fresh indeterminates on each side carry the
+    /// product past [`SORTED_PRODUCT_PAIRS`] so the sorted product
+    /// takes it.
+    fn order_witness(pad: u128) -> (Poly, Poly) {
+        let w = Rat::of_bigints(BigInt::from(2).pow(64) - 1, BigInt::from(1)).unwrap();
+        let mut a = add(&add(&x(1), &x(2)), &x(3));
+        let mut b = Poly::zero();
+        b.insert(vec![(2, 1), (3, 1)], w.clone()).unwrap();
+        b.insert(vec![(1, 1), (3, 1)], Rat::new(2, 1, 0).unwrap())
+            .unwrap();
+        b.insert(vec![(1, 1), (2, 1)], w.neg().unwrap()).unwrap();
+        for i in 0..pad {
+            a = add(&a, &x(100 + i));
+            b = add(&b, &x(1000 + i));
+        }
+        (a, b)
+    }
+
+    /// **A product sums each monomial in `(a-term, b-term)` order**, on
+    /// both paths: the witness refuses at a 64-bit ring whether the
+    /// product is inserted term by term or sorted once, and its operands
+    /// swapped build. Reds with either path summing in another order.
+    #[test]
+    fn a_product_sums_in_operand_order_and_refuses_where_that_order_does() {
+        for pad in [0, 40] {
+            let (a, b) = order_witness(pad);
+            let pairs = a.terms().len() * b.terms().len();
+            assert_eq!(pad == 0, pairs <= SORTED_PRODUCT_PAIRS, "the path");
+            with_coeff_bound(64, || {
+                assert!(a.mul(&b, big()).is_none(), "in order, pad {pad}: refused");
+                assert!(b.mul(&a, big()).is_some(), "swapped, pad {pad}: built");
+            });
+        }
+    }
+
+    /// **A minted key is square-free**: `1/((x + 1)²·(x + y))` holds the
+    /// keys `x + 1` squared and `x + y`, not their product. Reds with
+    /// the square-free split dropped from `mint`.
+    #[test]
+    fn a_minted_key_is_square_free() {
+        let x1 = add(&x(1), &c(1));
+        let xy = add(&x(1), &x(2));
+        let f = Form::quotient(Poly::one(), mul(&mul(&x1, &x1), &xy), Cx::plain(big())).unwrap();
+        let mut keys: Vec<(Poly, u32)> =
+            f.keys.iter().map(|(_, k, e)| ((**k).clone(), *e)).collect();
+        keys.sort_by_key(|(_, e)| *e);
+        assert_eq!(keys, vec![(xy, 1), (x1, 2)], "{:?}", f.keys);
+    }
+
+    /// **A constant root binomial goes above the line**: `1/(√2 + 1)` is
+    /// `√2 − 1`, denominator one. Reds with `rationalize_constants`
+    /// dropped.
+    #[test]
+    fn a_constant_root_binomial_is_rationalised() {
+        let atoms = root_table();
+        let cx = rooted(&atoms, big());
+        let f = Form::quotient(Poly::one(), add(&x(T), &c(1)), cx).unwrap();
+        assert!(f.keys.is_empty(), "no key: {f:?}");
+        assert_eq!(f.num, add(&x(T), &c(-1)), "√2 − 1");
+    }
+
+    /// **A key sharing a proper factor with the numerator is split by
+    /// the gcd** — neither divides the other, and the key is not linear,
+    /// so only the gcd sees it — through a quotient and through a sum
+    /// over equal keys. Reds with the settle's gcd declining.
+    #[test]
+    fn a_shared_factor_neither_divides_is_cancelled_by_the_gcd() {
+        let cx = Cx::plain(big());
+        let x1 = add(&x(1), &c(1));
+        let (y2, y3) = (add(&x(2), &c(2)), add(&x(2), &c(-3)));
+        let k = mul(&x1, &y3);
+        let q = Form::quotient(mul(&x1, &y2), k.clone(), cx).unwrap();
+        assert_eq!(q, Form::quotient(y2, y3.clone(), cx).unwrap(), "quotient");
+        let over = |n: Poly| Form::quotient(n, k.clone(), cx).unwrap();
+        let sum = over(x(1)).add(&over(Poly::one()), cx).unwrap();
+        assert_eq!(sum, Form::quotient(Poly::one(), y3, cx).unwrap(), "sum");
+    }
+
+    /// **A factor shared past the key's indeterminates cancels in a
+    /// form**: `(x + y)(z + 3) / ((x + y)(x − 2))` is `(z + 3)/(x − 2)`,
+    /// where the projection onto the key's `x, y` must not call the pair
+    /// coprime. Reds with the projection always answering coprime.
+    #[test]
+    fn a_factor_shared_past_the_keys_indeterminates_cancels_in_a_form() {
+        let cx = Cx::plain(big());
+        let u = add(&x(1), &x(2));
+        let (z3, x2) = (add(&x(3), &c(3)), add(&x(1), &c(-2)));
+        let f = Form::quotient(mul(&u, &z3), mul(&u, &x2), cx).unwrap();
+        assert_eq!(f, Form::quotient(z3, x2, cx).unwrap());
     }
 }

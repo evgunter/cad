@@ -627,7 +627,15 @@ mod instrument {
             let x = f(PARAM);
             let o = f(OPAQUE);
             let over = Some(Arc::new(
-                Form::quotient(Poly::indet(PARAM), Poly::indet(OPAQUE)).unwrap(),
+                Form::quotient(
+                    Poly::indet(PARAM),
+                    Poly::indet(OPAQUE),
+                    super::super::super::form::Cx::plain(super::super::super::SymBudget {
+                        max_terms: 64,
+                        max_degree: 64,
+                    }),
+                )
+                .unwrap(),
             ));
             let atoms_at: [AtTop<'_>; 9] = [
                 (
