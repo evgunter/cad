@@ -5612,14 +5612,13 @@ const SEARCH_STEP: f64 = 0.25;
 /// chooses which of those bounds is returned, and decides nothing. A
 /// tie or a step that reads no further keeps the best of the five.
 fn searched_separation(ha: &Hull, hb: &Hull, from: (Vec3<f64>, Interval), goal: f64) -> Interval {
-    let unit = |v: Vec3<f64>| v / v.norm();
-    let (mut n, mut best) = (unit(from.0), from.1);
+    let (mut n, mut best) = (from.0.normalize(), from.1);
     // The coordinate axis least along `n`, crossed with it: a tangent.
     let least = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
         .into_iter()
         .min_by(|a, b| a.dot(n).abs().total_cmp(&b.dot(n).abs()))
         .unwrap_or_else(|| unreachable!("three axes"));
-    let mut t1 = unit(n.cross(least));
+    let mut t1 = n.cross(least).normalize();
     let mut step = SEARCH_STEP;
     for _ in 0..SEARCH_ROUNDS {
         if best.lo() >= goal {
@@ -5632,7 +5631,7 @@ fn searched_separation(ha: &Hull, hb: &Hull, from: (Vec3<f64>, Interval), goal: 
         let probe = |ts: [Vec3<f64>; 4]| {
             ts.into_iter()
                 .filter_map(|t| {
-                    let m = unit(n + t * step);
+                    let m = (n + t * step).normalize();
                     support_gap(ha, hb, m).map(|gap| (m, gap))
                 })
                 .reduce(further)
@@ -5641,7 +5640,7 @@ fn searched_separation(ha: &Hull, hb: &Hull, from: (Vec3<f64>, Interval), goal: 
         match probe(axes).or_else(|| probe(diagonals)) {
             Some((m, gap)) => {
                 (n, best) = (m, gap);
-                t1 = unit(t1 - n * t1.dot(n));
+                t1 = (t1 - n * t1.dot(n)).normalize();
             }
             None => step *= 0.5,
         }
