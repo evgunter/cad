@@ -144,6 +144,35 @@ pub fn true_fourth(conic: &dyn Conic<f64>, surface: Surface<f64>, m: f64, w: f64
     }).fold(0.0, f64::max)
 }
 
+/// Probe: sine and cosine of an f64 angle in double-double.
+#[cfg(feature = "test-support")]
+fn dd_sin_cos(th: f64) -> (crate::curve_face::conic_oracle::exact::Dd, crate::curve_face::conic_oracle::exact::Dd) {
+    use crate::curve_face::conic_oracle::exact::Dd;
+    let zero = Dd::of(0.0);
+    let pi8 = Dd::of(0.392_699_081_698_724_14).add(Dd::of(1.530_808_498_934_191_5e-17));
+    let k = (th / 0.392_699_081_698_724_14).round();
+    let t = Dd::of(th).sub(Dd::of(k).mul(pi8));
+    let t2 = t.mul(t);
+    let (mut sn, mut cs) = (t, Dd::of(1.0));
+    let (mut term_s, mut term_c) = (t, Dd::of(1.0));
+    for n in 1..12 {
+        let n = n as f64;
+        term_s = zero.sub(term_s.mul(t2).div(Dd::of((2.0 * n) * (2.0 * n + 1.0))));
+        term_c = zero.sub(term_c.mul(t2).div(Dd::of((2.0 * n - 1.0) * (2.0 * n))));
+        sn = sn.add(term_s);
+        cs = cs.add(term_c);
+    }
+    let half = Dd::of(0.5);
+    let r2 = Dd::of(2.0).sqrt();
+    let c1 = Dd::of(2.0).add(r2).sqrt().mul(half);
+    let s1 = Dd::of(2.0).sub(r2).sqrt().mul(half);
+    let c2 = r2.mul(half);
+    let j = (k as i64).rem_euclid(16) as usize;
+    let (c, s) = match j % 4 { 0 => (Dd::of(1.0), zero), 1 => (c1, s1), 2 => (c2, c2), _ => (s1, c1) };
+    let (ck, sk) = match j / 4 { 0 => (c, s), 1 => (zero.sub(s), c), 2 => (zero.sub(c), zero.sub(s)), _ => (s, zero.sub(c)) };
+    (sk.mul(cs).add(ck.mul(sn)), ck.mul(cs).sub(sk.mul(sn)))
+}
+
 /// `2/√3`, the third derivative's bound on a length (module docs).
 const NORM_THIRD: f64 = 1.154_700_538_379_251_6;
 
@@ -193,6 +222,10 @@ pub struct ConicDistance<'a, T: geom_core::Real> {
     s2: T,
     f4: T,
     famp: [T; 5],
+    /// Probe: read the point about the surface's anchor (CDW_LOCALREAD).
+    pub local_read: bool,
+    /// Probe: the cofactor's ceiling from its middle value (CDW_CEILMID).
+    pub ceil_mid: bool,
 }
 
 impl<'a, T: Decide> ConicDistance<'a, T> {
@@ -250,6 +283,8 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
             s2,
             f4,
             famp,
+            local_read: std::env::var("CDW_LOCALREAD").is_ok(),
+            ceil_mid: std::env::var("CDW_CEILMID").is_ok(),
         }
     }
 
@@ -260,6 +295,24 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
     }
 
     /// The point's offset split off the axis: `(X, z)`.
+    /// Probe: the offset from the anchor and its two derivatives at `theta`.
+    #[allow(clippy::disallowed_methods)]
+    pub fn q3(&self, theta: T) -> (Vec3<T>, Vec3<T>, Vec3<T>) {
+        if self.local_read {
+            let (a, b) = self.conic.semi_axis_vectors();
+            let (s, c) = theta.sin_cos();
+            let e = self.conic.center() - self.surface.anchor();
+            let ac = a * c + b * s;
+            (e + ac, b * c - a * s, ac * (T::zero() - T::one()))
+        } else {
+            (
+                self.conic.point_at(theta) - self.surface.anchor(),
+                self.conic.derivative_at(theta),
+                self.conic.second_derivative_at(theta),
+            )
+        }
+    }
+
     fn split(&self, q: Vec3<T>) -> (Vec3<T>, T) {
         self.surface.axis().map_or((q, T::zero()), |a| {
             let z = q.dot(a.get());
@@ -270,7 +323,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
     /// `δ` at `theta`.
     #[must_use]
     pub fn value(&self, theta: T) -> T {
-        let (x, z) = self.split(self.conic.point_at(theta) - self.surface.anchor());
+        let (x, z) = self.split(self.q3(theta).0);
         let rho = x.norm();
         match self.surface {
             Surface::Sphere(_, r) | Surface::Wall(_, r) => rho - r,
@@ -289,9 +342,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
     /// Probe: `δ`'s jet and `ρ`'s.
     pub fn jets(&self, theta: T) -> ([T; 4], [T; 4]) {
         let three = T::from_f64(3.0);
-        let q0 = self.conic.point_at(theta) - self.surface.anchor();
-        let q1 = self.conic.derivative_at(theta);
-        let q2 = self.conic.second_derivative_at(theta);
+        let (q0, q1, q2) = self.q3(theta);
         let (x0, z0) = self.split(q0);
         let (x1, z1) = self.split(q1);
         let (x2, z2) = self.split(q2);
@@ -337,14 +388,14 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
     /// Probe: `Q = (ρ + R)² + z² − r²` at `theta`.
     pub fn q_at(&self, theta: T) -> T {
         let Surface::Torus(_, big, r) = self.surface else { return T::one() };
-        let (x, z) = self.split(self.conic.point_at(theta) - self.surface.anchor());
+        let (x, z) = self.split(self.q3(theta).0);
         (x.norm() + big).powi(2) + z.powi(2) - r * r
     }
 
     /// Probe (remedy two): `F` at `theta` from the point.
     pub fn poly_value(&self, theta: T) -> T {
         let Surface::Torus(_, big, r) = self.surface else { return T::zero() };
-        let (x, z) = self.split(self.conic.point_at(theta) - self.surface.anchor());
+        let (x, z) = self.split(self.q3(theta).0);
         let rho = x.norm();
         let g = ((rho - big).powi(2) + z.powi(2)).sqrt();
         let gg = (g - r) * (g + r);
@@ -372,6 +423,69 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
             let amp = ((c * scale).powi(2) + (sn * scale).powi(2)).sqrt();
             acc + T::integer(k.pow(4)) * amp
         })
+    }
+
+    /// Probe: the stored data as f64 (centre − anchor, a·û, b·v̂, axis).
+    #[allow(clippy::disallowed_methods)]
+    fn stored(&self) -> ([f64; 3], [f64; 3], [f64; 3], [f64; 3], [f64; 3], f64, f64) {
+        let f = |x: T| format!("{x:?}").parse::<f64>().unwrap_or(f64::NAN);
+        let v3 = |v: Vec3<T>| [f(v.x), f(v.y), f(v.z)];
+        let c = self.conic.center();
+        let o = self.surface.anchor();
+        let (sa, sb) = self.conic.semi_axes();
+        let ax = self.surface.axis().map_or(Vec3::new(T::zero(), T::zero(), T::one()), |a| a.get());
+        let (big, r) = match self.surface { Surface::Torus(_, big, r) => (f(big), f(r)), _ => (0.0, 0.0) };
+        let _ = (sa, sb);
+        let (a, b) = (self.conic.u_ref(), self.conic.v_ref());
+        let scale = |v: Vec3<T>, k: T| [f(v.x) * 0.0 + f(v.x * T::one()), f(v.y), f(v.z)].map(|x| x * f(k));
+        let _ = scale;
+        (
+            [f(c.x) - 0.0, f(c.y), f(c.z)],
+            [f(o.x), f(o.y), f(o.z)],
+            [f(a.x) * f(sa), f(a.y) * f(sa), f(a.z) * f(sa)],
+            [f(b.x) * f(sb), f(b.y) * f(sb), f(b.z) * f(sb)],
+            v3(ax),
+            big,
+            r,
+        )
+    }
+
+    /// Probe: δ at `theta` read in double-double (centre and anchor
+    /// differenced, sine and cosine, every step), rounded once.
+    pub fn dd_delta(&self, theta: T) -> T {
+        #[cfg(feature = "test-support")]
+        {
+            use crate::curve_face::conic_oracle::exact::Dd;
+            let th = format!("{theta:?}").parse::<f64>().unwrap_or(f64::NAN);
+            let (c, o, a, b, ax, big, r) = self.stored();
+            let (s, k) = dd_sin_cos(th);
+            let q: [Dd; 3] = core::array::from_fn(|i| Dd::of(c[i]).sub(Dd::of(o[i])).add(k.mul(Dd::of(a[i]))).add(s.mul(Dd::of(b[i]))));
+            let z = q[0].mul(Dd::of(ax[0])).add(q[1].mul(Dd::of(ax[1]))).add(q[2].mul(Dd::of(ax[2])));
+            let x: [Dd; 3] = core::array::from_fn(|i| q[i].sub(z.mul(Dd::of(ax[i]))));
+            let rho = x[0].mul(x[0]).add(x[1].mul(x[1])).add(x[2].mul(x[2])).sqrt();
+            let y = rho.sub(Dd::of(big));
+            let d = y.mul(y).add(z.mul(z)).sqrt().sub(Dd::of(r));
+            T::from_f64(d.to_f64())
+        }
+        #[cfg(not(feature = "test-support"))]
+        {
+            self.value(theta)
+        }
+    }
+
+    /// Probe: δ at `theta` (an f64 point) at `Interval`, as (lo, hi).
+    pub fn interval_delta(&self, theta: f64) -> (f64, f64) {
+        use geom_core::{Bounds, Interval, Real};
+        let (c, o, a, b, ax, big, r) = self.stored();
+        let iv = Interval::from_f64;
+        let th = iv(theta);
+        let (s, k) = th.sin_cos();
+        let q: [Interval; 3] = core::array::from_fn(|i| (iv(c[i]) - iv(o[i])) + k * iv(a[i]) + s * iv(b[i]));
+        let z = q[0] * iv(ax[0]) + q[1] * iv(ax[1]) + q[2] * iv(ax[2]);
+        let x: [Interval; 3] = core::array::from_fn(|i| q[i] - z * iv(ax[i]));
+        let rho = (x[0].powi(2) + x[1].powi(2) + x[2].powi(2)).sqrt();
+        let d = ((rho - iv(big)).powi(2) + z.powi(2)).sqrt() - iv(r);
+        (d.lo(), d.hi())
     }
 
     /// Probe (remedy two, (i)): `Σ k⁴Aₖ` with `F`'s 16 point values and
@@ -436,6 +550,16 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         let d_hi = self.value(m).abs() + speed * w;
         // G + 4Rρ = (ρ + R)² + z² − r².
         let two = T::from_f64(2.0);
+        if self.ceil_mid {
+            // The value at the middle plus its rate's bound times w.
+            let rho_m = x.norm();
+            let d_m = self.value(m).abs();
+            let q_m = (rho_m + big).powi(2) + z.powi(2) - r * r;
+            let q_hi = (rho_hi + big).powi(2) + z_hi.powi(2) - r * r;
+            let q_rate = two * (rho_hi + big) * self.sigma + two * z_hi * self.z1;
+            let k_rate = speed * q_hi + (d_hi + two * r) * q_rate;
+            return (d_m + two * r) * q_m + k_rate * w;
+        }
         (d_hi + two * r) * ((rho_hi + big).powi(2) + z_hi.powi(2) - r * r)
     }
 
@@ -627,7 +751,7 @@ pub(crate) fn walk<T: Decide>(
     if std::env::var("CDW_R2").is_ok() && matches!(surface, Surface::Torus(..)) {
         let Surface::Torus(l, big, r) = surface else { unreachable!() };
         let pj = |theta: T| distance.poly_jet(theta);
-        let m4 = if std::env::var("CDW_DDSUM").is_ok() { distance.poly_fourth_dd(degree) } else { distance.poly_fourth(degree) };
+        let m4 = if std::env::var("CDW_F64SUM").is_ok() { distance.poly_fourth(degree) } else { distance.poly_fourth_dd(degree) };
         let closed = (big + r) / (big - r);
         let start32 = std::env::var("CDW_START32").ok().and_then(|v| v.parse::<f64>().ok());
         if let Some(th) = start32
@@ -686,10 +810,46 @@ pub(crate) fn walk<T: Decide>(
             Rounded::exact(dref.poly_value(theta))
                 .with_charge(T::zero() * v)
         };
-        let posed = std::env::var("CDW_POSE").is_ok();
-        let meter = if posed {
-            meter.map(|m| RootSlack { row: m.row, residual: &plain as &dyn Fn(T) -> Rounded<T>, f_per_metre_hi: T::one(), pose: Some(&pose) })
-        } else { meter };
+        let mode = std::env::var("CDW_MODE").unwrap_or_default();
+        if std::env::var("CDW_POSEWIN").is_ok() {
+            crate::half_angle::POSE_WINDOW.with(|c| c.set(band.escalate()));
+        }
+        let eps = T::from_f64(band.zero());
+        // I1: δ at Interval at root ± ε/2 of arc: definite, opposite signs.
+        let i1 = |theta: T| -> bool {
+            let speed = dref.conic.derivative_at(theta).norm();
+            let h = eps / (T::from_f64(2.0) * speed);
+            let f = |x: T| format!("{x:?}").parse::<f64>().unwrap_or(f64::NAN);
+            let (a, b) = (dref.interval_delta(f(theta - h)), dref.interval_delta(f(theta + h)));
+            (a.0 > 0.0 && b.1 < 0.0) || (a.1 < 0.0 && b.0 > 0.0)
+        };
+        let pose_local = |theta: T| -> bool {
+            let jet = dref.jet(theta);
+            let speed = dref.conic.derivative_at(theta).norm();
+            #[allow(clippy::disallowed_methods)]
+            let lever = (dref.conic.center() - l.origin).norm() + dref.conic.speed_hi() + big;
+            let margin = reach * jet[1].abs() / speed - lever;
+            matches!(decide("conic_distance_near_tangent", Margin::sign_of(margin), Band::enclosure_sign()), Ok(Sign::Positive))
+        };
+        let p2 = |theta: T| pose(theta) || i1(theta);
+        let l2 = |theta: T| pose_local(theta) || i1(theta);
+        let zero_res = |_: T| Rounded::exact(T::zero());
+        let hook: Option<(&dyn Fn(T) -> bool, &dyn Fn(T) -> Rounded<T>)> = match mode.as_str() {
+            "pose" => Some((&pose, &plain)),
+            "L" => Some((&pose_local, &plain)),
+            "I1" => Some((&i1, &zero_res)),
+            "P2" => Some((&p2, &plain)),
+            "L2" => Some((&l2, &plain)),
+            _ => None,
+        };
+        let meter = match (mode.as_str(), hook) {
+            ("D", _) => None,
+            (_, Some((h, res))) => meter.map(|m| RootSlack { row: m.row, residual: res, f_per_metre_hi: T::one(), pose: Some(h) }),
+            _ => meter,
+        };
+        let dd_res = |theta: T| dref.dd_delta(theta);
+        let val_res = |theta: T| dref.value(theta);
+        let residual: &dyn Fn(T) -> T = if mode == "D" { &dd_res } else { &val_res };
         let out = certified_subdivision_past(
             Terms::Local(Local {
                 at: &pj,
@@ -697,7 +857,7 @@ pub(crate) fn walk<T: Decide>(
                 degree,
                 ceiling: Some(&ceil),
             }),
-            &|theta| distance.value(theta),
+            &|theta| residual(theta),
             &SubdivisionFrame {
                 t0,
                 t1,

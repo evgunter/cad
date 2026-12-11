@@ -546,6 +546,9 @@ fn ladder_roots<T: Decide>(
 const SUBDIVISION_START: u32 = 16;
 
 std::thread_local! {
+    /// Probe: a pose refusal's window, metres of arc either side of the
+    /// root (0: the piece).
+    pub static POSE_WINDOW: core::cell::Cell<f64> = const { core::cell::Cell::new(0.0) };
     /// Probe: the walk's starting piece count.
     pub static START: core::cell::Cell<u32> = const { core::cell::Cell::new(SUBDIVISION_START) };
 }
@@ -1086,7 +1089,12 @@ fn subdivision<T: Decide>(
                 if let Some(pose) = meter.pose
                     && !pose(root)
                 {
-                    return Step::Stop((None, Unsettled::Tangency.into()));
+                    let h = POSE_WINDOW.with(core::cell::Cell::get);
+                    let window = (h > 0.0).then(|| {
+                        let w = T::from_f64(h) / speed_hi;
+                        (root - w, root + w)
+                    });
+                    return Step::Stop((window, Unsettled::Tangency.into()));
                 }
                 // `|F|` at the root, true to within `reach`: the true root
                 // lies within `reach / L` of it wherever `|F′| ≥ L` holds
