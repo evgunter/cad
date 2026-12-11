@@ -332,7 +332,7 @@ fn forwarding_cases() -> Vec<editor_core::NodeErrorKind> {
         }),
         K::Blend {
             verb: sweep::blend::BlendKind::Chamfer,
-            error: sweep::blend::BlendError::RepeatedEdge {
+            error: sweep::blend::BlendError::Repeated {
                 edge: topo::EdgeKey::default(),
             },
             site: Box::default(),

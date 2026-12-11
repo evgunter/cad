@@ -546,7 +546,7 @@ fn a_torus_mints_only_on_its_own_links_token() {
         sweep::blend::battery::spine_regularity(
             rec.band.spine(),
             rec.band.ball().expect("a ball"),
-            (topo::EdgeKey::default(), band),
+            (sweep::blend::Meet::Edge(topo::EdgeKey::default()), band),
         )
         .expect("predicate 3 passes")
         .expect("a circular spine hands back its token")

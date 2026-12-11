@@ -1118,7 +1118,7 @@ pub(in crate::blend) fn feet_in_order<T: Decide>(
     band: Band,
 ) -> Result<(), BlendError> {
     let decision = BlendDecision::CutOffFeet;
-    let decided = classify_reported(BlendSite::Link { edge }, decision, margin, band)?;
+    let decided = classify_reported(BlendSite::edge(edge), decision, margin, band)?;
     match decided.sign {
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::FeetCross {

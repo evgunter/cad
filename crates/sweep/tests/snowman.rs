@@ -837,7 +837,8 @@ fn the_snowman_waist_fillets() {
     );
     let req = sweep::blend::battery::BlendRequest {
         body: &body,
-        edges: waist.clone(),
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(waist.clone()),
         size: geom_core::Size::fixture(r),
     };
     let verdict = sweep::blend::battery::run_battery(&req, Band::linear(Tol::witness()).unwrap())

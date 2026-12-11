@@ -501,7 +501,8 @@ pub fn smooth_reading(
     let band = Band::linear(tol).expect("the run's band");
     let req = BlendRequest {
         body,
-        edges: vec![edge],
+        records: &topo::ContactRecords::default(),
+        meets: crate::blend::Meet::edges(vec![edge]),
         size: geom_core::Size::fixture(size),
     };
     let verdict =
@@ -554,7 +555,8 @@ pub fn all_links(body: &Body<f64>, tol: Tol) -> Vec<Link<f64>> {
     let verdict = run_battery(
         &BlendRequest {
             body,
-            edges,
+            records: &topo::ContactRecords::default(),
+            meets: crate::blend::Meet::edges(edges),
             size: geom_core::Size::fixture(R),
         },
         Band::linear(tol).unwrap(),
@@ -565,7 +567,7 @@ pub fn all_links(body: &Body<f64>, tol: Tol) -> Vec<Link<f64>> {
         .iter()
         .flat_map(|c| c.links().cloned())
         .collect();
-    links.sort_by_key(|l| l.edge);
+    links.sort_by_key(|l| l.edge());
     links
 }
 
@@ -2826,7 +2828,7 @@ pub fn minted_arm<E: core::fmt::Debug>(
         Some(ball) => crate::blend::battery::spine_regularity(
             record.band.spine(),
             ball,
-            (EdgeKey::default(), band),
+            (crate::blend::Meet::Edge(EdgeKey::default()), band),
         )
         .unwrap_or_else(|e| panic!("predicate 3 passes the spine, got {e}")),
         None => None,

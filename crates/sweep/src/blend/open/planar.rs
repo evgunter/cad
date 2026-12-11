@@ -388,11 +388,11 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
     let odd: Vec<&Link<T>> = links
         .iter()
         .copied()
-        .filter(|l| l.edge == mixed.pair.third)
+        .filter(|l| l.edge() == mixed.pair.third)
         .collect();
     let pair: Vec<(&Link<T>, FaceKey)> = links
         .iter()
-        .filter_map(|&l| mixed.pair.other_of(l.edge).map(|f| (l, f)))
+        .filter_map(|&l| mixed.pair.other_of(l.edge()).map(|f| (l, f)))
         .collect();
     let ([odd], [p1, p2]) = (&odd[..], &pair[..]) else {
         return Err(disagrees(
@@ -430,7 +430,7 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
             let q = p_e - n_e * toward;
             let section = |l: &Link<T>, centre: Point3<T>, normal: geom_core::UnitVec3<T>| {
                 (
-                    l.edge,
+                    l.edge(),
                     BallSection {
                         centre,
                         normal,
@@ -499,7 +499,10 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
             };
             let on_chord = |l: &Link<T>| -> Result<(EdgeKey, Point3<T>), BlendError> {
                 let a = trim(l, host)?;
-                Ok((l.edge, line_meet(a, chord_trim, a.dir.get().cross(d.get()))))
+                Ok((
+                    l.edge(),
+                    line_meet(a, chord_trim, a.dir.get().cross(d.get())),
+                ))
             };
             let host_feet = [on_chord(p1)?, on_chord(p2)?];
             feet[slot(host)?] = Foot::PerEdge(host_feet);
@@ -523,7 +526,7 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
         }
     };
     let meets = |(l, f): (&Link<T>, FaceKey)| -> Result<PairFeet<T>, BlendError> {
-        let (wall, on_e) = (feet[slot(f)?].of(l.edge), feet[slot(host)?].of(l.edge));
+        let (wall, on_e) = (feet[slot(f)?].of(l.edge()), feet[slot(host)?].of(l.edge()));
         let (Some(wall), Some(host)) = (wall, on_e) else {
             return Err(disagrees(
                 EntityId::Vertex(vertex),
@@ -531,7 +534,7 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
             ));
         };
         Ok(PairFeet {
-            edge: l.edge,
+            edge: l.edge(),
             wall,
             host,
         })
@@ -571,7 +574,7 @@ fn chamfer_feet<T: Decide + Bounds>(
                 match trim.as_line() {
                     Some(line) => Some(Ok(line)),
                     None => Some(Err(unbuilt_geometry(
-                        EntityId::Edge(l.edge),
+                        EntityId::Edge(l.edge()),
                         "a chamfer strip's trimline is not a line",
                     ))),
                 }
@@ -619,7 +622,7 @@ pub(in crate::blend) fn junction_plan<'a, T: Decide>(
         opens
             .iter()
             .map(AdmittedOpen::link)
-            .find(|l| l.edge == e)
+            .find(|l| l.edge() == e)
             .ok_or_else(|| {
                 disagrees(
                     EntityId::Vertex(vertex),
@@ -648,7 +651,7 @@ pub(in crate::blend) fn junction_plan<'a, T: Decide>(
     let trims = junction::mixed_trims(body, reader, host)?;
     Ok(JunctionPlan {
         junction,
-        reader: reader.edge,
+        reader: reader.edge(),
         reading: junction::read(p, reader, &trims, other)?,
     })
 }
@@ -682,10 +685,10 @@ pub(in crate::blend) fn mixed_link_plans<T: Decide>(
     let met = |l: &Link<T>| {
         junctions
             .iter()
-            .find_map(|jp| jp.junction.mate_of(l.edge).map(|mate| (jp, mate)))
+            .find_map(|jp| jp.junction.mate_of(l.edge()).map(|mate| (jp, mate)))
             .ok_or_else(|| {
                 disagrees(
-                    EntityId::Edge(l.edge),
+                    EntityId::Edge(l.edge()),
                     "a link of a band with junctions meets no planned junction",
                 )
             })
@@ -699,7 +702,7 @@ pub(in crate::blend) fn mixed_link_plans<T: Decide>(
             let (jp, mate) = met(l)?;
             let host = jp.junction.host();
             plans.push(MixedLinkPlan {
-                edge: l.edge,
+                edge: l.edge(),
                 host,
                 mate,
                 trims: junction::mixed_trims(body, l, host)?,
@@ -811,7 +814,7 @@ pub(in crate::blend) fn cut_off_plan<'a, T: Decide + Bounds>(
     let end = EndCut::plan(
         body,
         vertex,
-        l.edge,
+        l.edge(),
         (l.face_a, l.face_b),
         (q_a, q_b),
         along.get(),
@@ -1068,7 +1071,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
                 let l = opens
                     .iter()
                     .map(|o| o.link())
-                    .find(|l| l.edge == edge)
+                    .find(|l| l.edge() == edge)
                     .ok_or_else(|| {
                         disagrees(EntityId::Edge(edge), "a support's chord is no open link")
                     })?;
@@ -1097,7 +1100,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
     let mut cuts: Vec<CutRims> = Vec::with_capacity(cut_offs.len());
     for c in cut_offs {
         let l = c.link.link();
-        let (rims, row) = cut_off(body, &c.end, l.edge, (l.face_a, l.face_b), rec, tol)?;
+        let (rims, row) = cut_off(body, &c.end, l.edge(), (l.face_a, l.face_b), rec, tol)?;
         described.push(row);
         once(
             &mut foot_of,
@@ -1335,7 +1338,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
     // ---- Per link: merge the two strips across the dying edge. ----
     let mut hexagon: BTreeMap<EdgeKey, LoopKey> = BTreeMap::new();
     for o in opens {
-        let e = o.link().edge;
+        let e = o.link().edge();
         // `strip_half` holds a row per (boundary edge, support face)
         // carved above. A miss means the verdict's two support faces
         // for this link are not the faces whose boundary carries it.
@@ -1421,8 +1424,8 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
                       rec: &mut BlendNaming|
          -> Result<EdgeKey, BlendError> {
             let l = o.link();
-            let f = hex_face(body, l.edge)
-                .ok_or_else(|| unresolved(EntityId::Edge(l.edge), "a merged strip's face"))?;
+            let f = hex_face(body, l.edge())
+                .ok_or_else(|| unresolved(EntityId::Edge(l.edge()), "a merged strip's face"))?;
             // The arc spans the two feet flanking the corner in the
             // merged strip's cycle: from the foot whose half-edge ENDS
             // at the corner to the foot two positions on.
@@ -1452,10 +1455,10 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
             let carrier = match &c.arcs {
                 CornerArcs::Mixed { sections, .. } => sections
                     .iter()
-                    .find(|(e, _)| *e == l.edge)
+                    .find(|(e, _)| *e == l.edge())
                     .map(|(_, s)| ContactCarrier::Section(*s))
                     .ok_or_else(|| {
-                        disagrees(EntityId::Edge(l.edge), "a mixed corner's link section")
+                        disagrees(EntityId::Edge(l.edge()), "a mixed corner's link section")
                     })?,
                 CornerArcs::Ball(center, radius) => ContactCarrier::CornerArc {
                     center: *center,
@@ -1463,8 +1466,8 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
                 },
                 CornerArcs::Chords => ContactCarrier::Chord,
             };
-            described.push((created.edge, carrier, l.edge));
-            rec.arcs.push((created.edge, vertex, l.edge));
+            described.push((created.edge, carrier, l.edge()));
+            rec.arcs.push((created.edge, vertex, l.edge()));
             Ok(created.edge)
         };
         // The seed's arc is a VALUE: `sorted` keeps one link in a slot
@@ -1890,7 +1893,7 @@ mod tests {
     /// admit. The fixture FALSIFIES nothing about the geometry — the
     /// convexity carried is the one `all_links` resolved.
     fn open_chain(link: Link<f64>) -> Chain<f64> {
-        let (head, tail) = (link.start, link.end);
+        let (head, tail) = (link.start(), link.end());
         Chain::new(
             link,
             Vec::new(),
@@ -1920,7 +1923,7 @@ mod tests {
     fn a_corner_plan_takes_its_links_convexity() {
         let body = cube(L, Tol::witness());
         let links = all_links(&body, Tol::witness());
-        let v = links[0].start;
+        let v = links[0].start();
         let plan_with = |flip: bool| {
             let flipped: Vec<Link<f64>> = links
                 .iter()
@@ -1943,7 +1946,7 @@ mod tests {
                 .collect();
             let mut here = admitted.iter().filter(|o| {
                 let l = o.link();
-                l.start == v || l.end == v
+                l.start() == v || l.end() == v
             });
             let first = *here.next().expect("the seed link of this corner");
             let mut corner_links = CornerLinks::seed(v, first).expect("the seed link touches v");
@@ -2027,7 +2030,8 @@ mod tests {
         ];
         let req = crate::blend::battery::BlendRequest {
             body,
-            edges,
+            records: &topo::ContactRecords::default(),
+            meets: crate::blend::Meet::edges(edges),
             size: geom_core::Size::fixture(size),
         };
         let band = geom_core::Band::linear(Tol::witness()).expect("the run's band");
@@ -2088,7 +2092,7 @@ mod tests {
                 .collect();
             let mut here = admitted.iter().filter(|o| {
                 let l = o.link();
-                l.start == v || l.end == v
+                l.start() == v || l.end() == v
             });
             let mut links = CornerLinks::seed(v, *here.next().expect("a seed")).expect("at v");
             for o in here {

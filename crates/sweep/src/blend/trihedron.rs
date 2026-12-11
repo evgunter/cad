@@ -111,7 +111,7 @@ impl Trihedron {
         vertex: VertexKey,
         links: [&Link<T, B>; 2],
     ) -> Result<Result<Self, Misread>, BlendError> {
-        let edges = links.map(|l| l.edge);
+        let edges = links.map(|l| l.edge());
         let Some(third) = off_edge(body, vertex, &edges)? else {
             return Ok(Err(Misread::Valence));
         };

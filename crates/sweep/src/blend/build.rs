@@ -9,7 +9,7 @@
 //! nothing of the request's geometry: the operand gate
 //! ([`operand_gate`], below), which reads the body for its finish, and
 //! the request preamble ([`request_size`],
-//! [`repeated_edge_gate`]), which reads only the request.
+//! [`repeated_meet_gate`]), which reads only the request.
 //! Nothing here mints a surface,
 //! a point, or a topology entity before a verdict exists, and the one
 //! predicate arm that answers after the battery (predicate 2's reach,
@@ -72,7 +72,7 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, ShellKey
 use super::admit::{CornerFaces, CornerLinks};
 use super::arms::corner_chart;
 use super::battery::{BlendRequest, ball_side, run_battery, sided};
-use super::chain::Link;
+use super::chain::{Link, Meet};
 use super::surgery::{CORNER_SUPPORT_NOT_PLANAR, disagrees, unbuilt_geometry};
 use super::{
     BlendDecision, BlendError, BlendKind, BlendRefusal, BlendSite, BlendSizeRefusal,
@@ -143,7 +143,7 @@ impl<T: topo::AtRestPolicy> Blended<T> {
 /// or unbounded at every point) or a size the band decides zero, and
 /// [`BlendError::Escalated`] when the band cannot sign it
 /// ([`BlendDecision::Size`]); any refusal the battery produces;
-/// [`BlendError::RepeatedEdge`] when the request names one edge
+/// [`BlendError::Repeated`] when the request names one edge
 /// twice; [`BlendError::UnsupportedChain`], [`BlendError::UnbuiltEnd`],
 /// [`BlendError::ObliqueMixedCorner`] or
 /// [`BlendError::UnsupportedGeometry`] when the request is outside
@@ -155,16 +155,17 @@ impl<T: topo::AtRestPolicy> Blended<T> {
 /// clear a trimline, or a cap cycle does not clear the sliver a ruled
 /// cut-off removes; [`BlendError::Op`], carrying the operator's own
 /// typed refusal, when an Euler operator refuses.
-pub fn fillet_edges<F: topo::FinishedBody>(
+pub fn fillet_edges<F: topo::FinishedBody, M: Into<Meet> + Copy>(
     body: &F,
-    edges: &[EdgeKey],
+    meets: &[M],
     radius: F::Scalar,
     tol: Tol,
 ) -> Result<Filleted<F::Scalar>, BlendRefusal>
 where
     F::Scalar: Bounds,
 {
-    fillet_edges_inner(body, edges, radius, tol).map_err(|error| BlendRefusal {
+    let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();
+    fillet_edges_inner(body, &meets, radius, tol).map_err(|error| BlendRefusal {
         verb: BlendKind::Fillet,
         error,
     })
@@ -175,19 +176,20 @@ where
 /// one place the fillet's verb is attached.
 fn fillet_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &T::Finished,
-    edges: &[EdgeKey],
+    meets: &[Meet],
     radius: T,
     tol: Tol,
 ) -> Result<Filleted<T>, BlendError> {
     let operand = body;
     let (body, band) = operand_gate::<T>(operand, tol)?;
     let size = request_size(radius, band)?;
-    repeated_edge_gate(edges)?;
+    repeated_meet_gate(meets)?;
 
     // ---- The ordering contract: verdict first, unchanged. ----
     let request = BlendRequest {
         body,
-        edges: edges.to_vec(),
+        records: topo::FinishedBody::records(operand),
+        meets: meets.to_vec(),
         size,
     };
     let verdict = run_battery(&request, band)?;
@@ -212,11 +214,11 @@ fn operand_gate<T: Decide + topo::AtRestPolicy>(
 /// [`request_size`] are the whole preamble, and each has one
 /// home rather than a stanza per door: a per-door copy is what lets
 /// the two doors' input validation diverge.
-fn repeated_edge_gate(edges: &[EdgeKey]) -> Result<(), BlendError> {
-    let mut requested = edges.to_vec();
+fn repeated_meet_gate(meets: &[Meet]) -> Result<(), BlendError> {
+    let mut requested = meets.to_vec();
     requested.sort_unstable();
     match requested.windows(2).find(|w| w[0] == w[1]).map(|w| w[0]) {
-        Some(edge) => Err(BlendError::RepeatedEdge { edge }),
+        Some(meet) => Err(BlendError::Repeated { meet }),
         None => Ok(()),
     }
 }
@@ -466,7 +468,7 @@ pub type Chamfered<T> = Blended<T>;
 /// [`BlendError::Size`] when `distance` is no size (zero, negative,
 /// NaN or unbounded at every point) or a size the band decides zero,
 /// and [`BlendError::Escalated`] when the band cannot sign it
-/// ([`BlendDecision::Size`]); [`BlendError::RepeatedEdge`] when the request names one
+/// ([`BlendDecision::Size`]); [`BlendError::Repeated`] when the request names one
 /// edge twice; [`BlendError::ChamferArmUnsupported`] when a requested
 /// edge's supports are neither both planes nor a cylinder meeting a
 /// plane in a circle about its axis, or the latter's arc lies in a
@@ -482,16 +484,17 @@ pub type Chamfered<T> = Blended<T>;
 /// [`BlendError::RingClearance`] when a carried-through ring does not
 /// clear a trimline; [`BlendError::Op`] carrying an operator's own
 /// typed refusal.
-pub fn chamfer_edges<F: topo::FinishedBody>(
+pub fn chamfer_edges<F: topo::FinishedBody, M: Into<Meet> + Copy>(
     body: &F,
-    edges: &[EdgeKey],
+    meets: &[M],
     distance: F::Scalar,
     tol: Tol,
 ) -> Result<Chamfered<F::Scalar>, BlendRefusal>
 where
     F::Scalar: Bounds,
 {
-    chamfer_edges_inner(body, edges, distance, tol).map_err(|error| BlendRefusal {
+    let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();
+    chamfer_edges_inner(body, &meets, distance, tol).map_err(|error| BlendRefusal {
         verb: BlendKind::Chamfer,
         error,
     })
@@ -502,18 +505,19 @@ where
 /// one place the chamfer's verb is attached.
 fn chamfer_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &T::Finished,
-    edges: &[EdgeKey],
+    meets: &[Meet],
     distance: T,
     tol: Tol,
 ) -> Result<Chamfered<T>, BlendError> {
     let operand = body;
     let (body, band) = operand_gate::<T>(operand, tol)?;
     let size = request_size(distance, band)?;
-    repeated_edge_gate(edges)?;
+    repeated_meet_gate(meets)?;
 
     let request = BlendRequest {
         body,
-        edges: edges.to_vec(),
+        records: topo::FinishedBody::records(operand),
+        meets: meets.to_vec(),
         size,
     };
     let verdict = super::battery::run_battery_for(&request, band, BlendKind::Chamfer)?;
@@ -542,7 +546,7 @@ mod tests {
 
     /// One open chain per link, so the door has something to admit.
     fn open_chain(link: Link<f64>) -> Chain<f64> {
-        let (head, tail) = (link.start, link.end);
+        let (head, tail) = (link.start(), link.end());
         Chain::new(
             link,
             Vec::new(),
@@ -566,7 +570,7 @@ mod tests {
             })
             .collect();
         let here = *admitted.first().expect("a cube has requested links");
-        let vertex = here.link().start;
+        let vertex = here.link().start();
         let corner = CornerLinks::seed(vertex, here).expect("the seed link terminates here");
 
         // The corner's OWN faces still chart, so the refusals below are
@@ -603,7 +607,7 @@ mod tests {
         // (2) The OTHER END of this very edge: both supports shared, a
         // different third — the mismatch every face-membership test
         // admits, and the one that changes the score.
-        let adjacent = CornerFaces::admit(body, here.link().end)
+        let adjacent = CornerFaces::admit(body, here.link().end())
             .expect("the far end of a cube edge is a trivalent corner too");
         assert!(
             adjacent.contains(here.link().face_a) && adjacent.contains(here.link().face_b),

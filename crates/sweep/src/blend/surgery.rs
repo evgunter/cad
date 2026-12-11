@@ -581,12 +581,18 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<Blended<T>, BlendError> {
     let source: &Body<T> = operand;
+    if let Some(link) = verdict.contacts.first() {
+        return Err(unbuilt_geometry(
+            link.meet.entity(),
+            "a line contact's band reached a surgery that has no carve for it",
+        ));
+    }
     // Every chain is carved inside the one shell its links lie in; the
     // body's other shells and solids are carried through untouched.
     let mut link_shells: BTreeMap<EdgeKey, ShellKey> = BTreeMap::new();
     for chain in &verdict.chains {
         let shell = chain_shell(source, chain)?;
-        link_shells.extend(chain.links().map(|l| (l.edge, shell)));
+        link_shells.extend(chain.links().map(|l| (l.edge(), shell)));
     }
     let shells: Vec<ShellKey> = link_shells
         .values()
@@ -613,7 +619,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     bands.sort_by_key(|b| b.lowest().edge());
     let mut opens: Vec<AdmittedOpen<'_, T>> = bands.iter().flat_map(OpenBand::links).collect();
     opens.sort_by_key(AdmittedOpen::edge);
-    rims.sort_by_key(|r| r.chain.first().edge);
+    rims.sort_by_key(|r| r.chain.first().edge());
     shared_support_gate(&rims)?;
     // The two open bands part here: a PLANAR link ends at corners,
     // turns, junctions and cut-offs and carves its supports locally (below); a
@@ -652,7 +658,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     let mut cut_offs: Vec<CutOffPlan<'_, T>> = Vec::new();
     let mut turning: Vec<(&Turn<T>, Vec<AdmittedOpen<'_, T>>)> = Vec::new();
     for o in &planar {
-        for v in [o.link().start, o.link().end] {
+        for v in [o.link().start(), o.link().end()] {
             if is_junction(v) {
                 continue;
             }
@@ -900,13 +906,13 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     let link_sense = |link: &Link<T>| -> Result<bool, BlendError> {
         match kind {
             BlendKind::Chamfer if link.arm == BlendArm::CylinderPlaneCone => {
-                let (carrier, t0, t1) = super::battery::carrier_of(source, link.edge)?;
+                let (carrier, t0, t1) = super::battery::carrier_of(source, link.edge())?;
                 let at = carrier.eval(geom::mid_param(t0, t1));
                 let side = super::arms::frustum_rim_side(&link.blend, at)
                     .filter(|x| x.lo() > 0.0 || x.hi() < 0.0)
                     .ok_or_else(|| {
                         unbuilt_geometry(
-                            EntityId::Edge(link.edge),
+                            EntityId::Edge(link.edge()),
                             "a chamfer frustum's side of its rim is not certain",
                         )
                     })?;
@@ -923,10 +929,11 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             let (faces, mut arcs) =
                 rim_phase_mixed(&mut body, rim, mixed, &sources, &mut rec, (tol, band))?;
             for (face, surface, edge) in faces {
-                let l =
-                    rim.chain.links().find(|l| l.edge == edge).ok_or_else(|| {
-                        disagrees(EntityId::Edge(edge), "a mixed rim's band link")
-                    })?;
+                let l = rim
+                    .chain
+                    .links()
+                    .find(|l| l.edge() == edge)
+                    .ok_or_else(|| disagrees(EntityId::Edge(edge), "a mixed rim's band link"))?;
                 band_faces.push(face);
                 band_surfaces.push((surface, link_sense(l)?));
             }
@@ -1083,7 +1090,7 @@ fn chain_shell<T: Real>(source: &Body<T>, chain: &Chain<T>) -> Result<ShellKey, 
             let there = shell_of(source, f)?;
             if there != shell {
                 return Err(disagrees(
-                    EntityId::Edge(l.edge),
+                    EntityId::Edge(l.edge()),
                     "a link's supports in the chain's one shell",
                 ));
             }
@@ -1195,7 +1202,7 @@ fn resolve_rim<'a, T: Decide + Bounds>(
     for link in chain.links() {
         if !link.arm.is_coaxial() {
             return Err(unbuilt_chain(
-                link.edge,
+                link.edge(),
                 "a closed chain's band is not a torus or a cone, the only closed bands built",
             ));
         }
@@ -1224,7 +1231,7 @@ fn resolve_rim<'a, T: Decide + Bounds>(
             link0.face_a
         };
         let host_half = host_side_half(body, link0, host)
-            .ok_or_else(|| unresolved(EntityId::Edge(link0.edge), "a rim edge"))?;
+            .ok_or_else(|| unresolved(EntityId::Edge(link0.edge()), "a rim edge"))?;
         let host_loop = body
             .get_half_edge(host_half)
             .map(|h| h.parent_loop)
@@ -1291,7 +1298,7 @@ fn resolve_rim<'a, T: Decide + Bounds>(
         mates.push(s);
     }
     let plane_half = host_side_half(body, link0, plane)
-        .ok_or_else(|| unresolved(EntityId::Edge(link0.edge), "a rim edge"))?;
+        .ok_or_else(|| unresolved(EntityId::Edge(link0.edge()), "a rim edge"))?;
     let plane_loop = body
         .get_half_edge(plane_half)
         .map(|h| h.parent_loop)
@@ -1329,14 +1336,14 @@ fn resolve_rim<'a, T: Decide + Bounds>(
     // piece carrying exactly that one chain arc on its boundary — a
     // revolve's half-cap or an extruded wall's face; the gate reads the
     // arc, not the kind.
-    let chain_edges: Vec<EdgeKey> = chain.links().map(|l| l.edge).collect();
+    let chain_edges: Vec<EdgeKey> = chain.links().map(|l| l.edge()).collect();
     for (link, &s) in chain.links().zip(mates.iter()) {
         let sd = body
             .get_face(s)
             .ok_or_else(|| unresolved(EntityId::Face(s), "a rim's curved support"))?;
         if !sd.rings.is_empty() {
             return Err(unbuilt_chain(
-                link.edge,
+                link.edge(),
                 "a rim's curved support carries rings of its own",
             ));
         }
@@ -1350,9 +1357,9 @@ fn resolve_rim<'a, T: Decide + Bounds>(
             .into_iter()
             .filter(|e| chain_edges.contains(e))
             .collect();
-        if on_boundary != [link.edge] {
+        if on_boundary != [link.edge()] {
             return Err(unbuilt_chain(
-                link.edge,
+                link.edge(),
                 "a curved support does not carry exactly its own rim arc, as the band \
              replacement needs",
             ));
@@ -1366,7 +1373,7 @@ fn resolve_rim<'a, T: Decide + Bounds>(
         .len();
     if ring_len != chain.link_count() {
         return Err(unbuilt_chain(
-            link0.edge,
+            link0.edge(),
             "a rim ring carries edges outside the requested chain",
         ));
     }
@@ -1470,7 +1477,7 @@ fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
     let (ka, kb) = pair_of(link0)?;
     if ka == kb {
         return Err(unbuilt_chain(
-            link0.edge,
+            link0.edge(),
             "a closed rim's two supports are ONE surface, so the band has no two sides",
         ));
     }
@@ -1478,7 +1485,7 @@ fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
     for j in &chain.junctions {
         if !junction_pairs(body, links[j.arriving], links[j.leaving])?.one() {
             return Err(unbuilt_chain(
-                links[j.leaving].edge,
+                links[j.leaving].edge(),
                 "a closed chain's arcs do not share ONE support pair, as a seam-split rim's \
              arcs do",
             ));
@@ -1522,14 +1529,14 @@ fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
     // and carrying exactly the one arc it hosts. Under `Seams` the host
     // faces answer the same gate; under `Struts` the host is ONE face
     // whose whole outer cycle is the rim, checked below instead.
-    let chain_edges: Vec<EdgeKey> = chain.links().map(|l| l.edge).collect();
+    let chain_edges: Vec<EdgeKey> = chain.links().map(|l| l.edge()).collect();
     let half_band = |f: FaceKey, link: &Link<T>| -> Result<(), BlendError> {
         let fd = body
             .get_face(f)
             .ok_or_else(|| unresolved(EntityId::Face(f), "a rim arc's support"))?;
         if !fd.rings.is_empty() {
             return Err(unbuilt_chain(
-                link.edge,
+                link.edge(),
                 "a seam-split rim's support carries rings of its own",
             ));
         }
@@ -1543,9 +1550,9 @@ fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
             .into_iter()
             .filter(|e| chain_edges.contains(e))
             .collect();
-        if carried != [link.edge] {
+        if carried != [link.edge()] {
             return Err(unbuilt_chain(
-                link.edge,
+                link.edge(),
                 "a seam-split rim's support does not carry exactly its own rim arc, as the band \
              needs",
             ));
@@ -1611,7 +1618,7 @@ fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
         // so no finished fixture reaches this arm.
         if cycle != want {
             return Err(unbuilt_chain(
-                link0.edge,
+                link0.edge(),
                 "a hostless-crossing rim's host face carries edges outside the requested \
                  chain in its outer cycle",
             ));
@@ -1623,7 +1630,7 @@ fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
     let mut ends = Vec::with_capacity(chain.link_count());
     for (i, link) in chain.links().enumerate() {
         let half = host_side_half(body, link, hosts[i])
-            .ok_or_else(|| unresolved(EntityId::Edge(link.edge), "a rim arc's host-side half"))?;
+            .ok_or_else(|| unresolved(EntityId::Edge(link.edge()), "a rim arc's host-side half"))?;
         let (Some(s), Some(e)) = (
             body.get_half_edge(half).map(|h| h.start),
             body.half_edge_end(half),
@@ -1640,7 +1647,7 @@ fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
         let finishes = ends.iter().filter(|(_, e)| *e == ends[i].1).count();
         if starts != 1 || finishes != 1 {
             return Err(unbuilt_chain(
-                link.edge,
+                link.edge(),
                 "a seam-split rim's arcs do not walk one cycle on the host side",
             ));
         }
@@ -1677,7 +1684,7 @@ fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
         };
         if arcs.len() != 2 || seams.len() != want_seams {
             return Err(unbuilt_chain(
-                link.edge,
+                link.edge(),
                 "a seam-split rim's vertex carries more than two arcs and one seam meridian per \
              side",
             ));
@@ -1692,7 +1699,7 @@ fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
             // sampled normal.
             if sp != sm {
                 return Err(unbuilt_chain(
-                    link.edge,
+                    link.edge(),
                     "a rim vertex's extra edge is not a seam meridian, so the rim is not smooth",
                 ));
             }
@@ -1703,14 +1710,14 @@ fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
             };
             if slot.replace(seam).is_some() {
                 return Err(unbuilt_chain(
-                    link.edge,
+                    link.edge(),
                     "a rim vertex drops two seam meridians into ONE of its supports",
                 ));
             }
         }
         let Some(mate_seam) = mate_seam else {
             return Err(unbuilt_chain(
-                link.edge,
+                link.edge(),
                 "a rim vertex does not drop one seam meridian into each of its supports",
             ));
         };
@@ -1727,7 +1734,7 @@ fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
             (HostSide::Struts, None) => HostFoot::Strut,
             (HostSide::Seams, None) | (HostSide::Struts, Some(_)) => {
                 return Err(unbuilt_chain(
-                    link.edge,
+                    link.edge(),
                     "a rim vertex does not drop one seam meridian into each of its supports",
                 ));
             }
@@ -1777,22 +1784,22 @@ fn resolve_mixed_rim<'a, T: Decide>(
     let junction::ChainPassages {
         junctions: shapes,
         runs,
-    } = junction::admit_chain(body, chain, link0.edge)?;
+    } = junction::admit_chain(body, chain, link0.edge())?;
     // Faces, not surfaces: the carve cuts the host's one cycle, so every
     // junction must share ONE face. Links sharing only the host's surface
     // over several faces refuse here.
     let host = shapes[0].1.shared;
     if shapes.iter().any(|(_, s, _)| s.shared != host) {
-        return Err(unbuilt_chain(link0.edge, MIXED_RIM_NO_HOST));
+        return Err(unbuilt_chain(link0.edge(), MIXED_RIM_NO_HOST));
     }
     let mates: Vec<FaceKey> = links.iter().map(|l| l.across(host)).collect();
-    let chain_edges: Vec<EdgeKey> = links.iter().map(|l| l.edge).collect();
+    let chain_edges: Vec<EdgeKey> = links.iter().map(|l| l.edge()).collect();
 
     // The host's rim cycle is exactly the chain: a trim chord runs
     // between consecutive feet IN it, so an edge it did not name would
     // end up inside a strip the carve excises.
     let half0 = host_side_half(body, link0, host)
-        .ok_or_else(|| unresolved(EntityId::Edge(link0.edge), "a rim arc's host-side half"))?;
+        .ok_or_else(|| unresolved(EntityId::Edge(link0.edge()), "a rim arc's host-side half"))?;
     let lp = loop_of_half(body, half0)
         .ok_or_else(|| unresolved(EntityId::HalfEdge(half0), "a rim arc's host-side loop"))?;
     let mut cycle: Vec<EdgeKey> = loop_walk(body, lp)
@@ -1805,7 +1812,7 @@ fn resolve_mixed_rim<'a, T: Decide>(
     want.sort_unstable();
     if cycle != want {
         return Err(unbuilt_chain(
-            link0.edge,
+            link0.edge(),
             "a closed mixed chain is not a whole cycle of its shared face",
         ));
     }
@@ -1815,9 +1822,9 @@ fn resolve_mixed_rim<'a, T: Decide>(
             .into_iter()
             .filter(|e| chain_edges.contains(e))
             .collect();
-        if carried != [link.edge] {
+        if carried != [link.edge()] {
             return Err(unbuilt_chain(
-                link.edge,
+                link.edge(),
                 "a mixed rim's mate support does not carry exactly its own arc of the chain",
             ));
         }
@@ -1825,7 +1832,7 @@ fn resolve_mixed_rim<'a, T: Decide>(
     let mut crossings = Vec::with_capacity(links.len());
     for (i, link) in links.iter().enumerate() {
         let half = host_side_half(body, link, host)
-            .ok_or_else(|| unresolved(EntityId::Edge(link.edge), "a rim arc's host-side half"))?;
+            .ok_or_else(|| unresolved(EntityId::Edge(link.edge()), "a rim arc's host-side half"))?;
         let vertex = body
             .half_edge_end(half)
             .ok_or_else(|| unresolved(EntityId::HalfEdge(half), "a rim arc's host-side end"))?;
@@ -1874,7 +1881,7 @@ fn resolve_mixed_rim<'a, T: Decide>(
 /// its seam splits, its slit — carries this one value, and its
 /// consumer reads it as a SET.
 fn band_identity<T: Real>(rim: &RimPlan<'_, T>) -> Vec<EdgeKey> {
-    rim.chain.links().map(|l| l.edge).collect()
+    rim.chain.links().map(|l| l.edge()).collect()
 }
 
 /// Whether two rims of one plan rest on any common support face.
@@ -1953,7 +1960,7 @@ fn shared_support_gate<T: Real>(rims: &[RimPlan<'_, T>]) -> Result<(), BlendErro
             let annulus = |r: &RimPlan<'_, T>| matches!(r.shape, RimShape::Annulus(_));
             if annulus(a) != annulus(b) {
                 return Err(unbuilt_chain(
-                    b.chain.first().edge,
+                    b.chain.first().edge(),
                     "an annulus and a ladder or mixed rim share a support; blend them in \
                      SEQUENTIAL calls",
                 ));
@@ -2044,11 +2051,11 @@ fn refresh_annulus_seams<T: Decide + Bounds>(
     // ambiguous classification must not carve.
     if host_surface == mate_surface {
         return Err(unbuilt_chain(
-            rim.chain.first().edge,
+            rim.chain.first().edge(),
             "a rim's supports are ONE surface; blend the rims in SEQUENTIAL calls",
         ));
     }
-    let chain_edges: Vec<EdgeKey> = rim.chain.links().map(|l| l.edge).collect();
+    let chain_edges: Vec<EdgeKey> = rim.chain.links().map(|l| l.edge()).collect();
     // The three refusal arms in this loop are NOT KNOWN REACHABLE for
     // the compositions the gate serves (disclosed narrowings, #935 fix
     // pass): an earlier ANNULUS carve preserves this incidence at
@@ -2079,14 +2086,14 @@ fn refresh_annulus_seams<T: Decide + Bounds>(
                 &mut mate_seam
             } else {
                 return Err(unbuilt_chain(
-                    rim.chain.first().edge,
+                    rim.chain.first().edge(),
                     "an earlier band left a non-seam edge at a rim crossing; blend in SEQUENTIAL \
              calls",
                 ));
             };
             if slot.replace(e).is_some() {
                 return Err(unbuilt_chain(
-                    rim.chain.first().edge,
+                    rim.chain.first().edge(),
                     "an earlier band left two seam meridians in ONE support; blend in SEQUENTIAL \
              calls",
                 ));
@@ -2094,7 +2101,7 @@ fn refresh_annulus_seams<T: Decide + Bounds>(
         }
         let Some(mate) = mate_seam else {
             return Err(unbuilt_chain(
-                rim.chain.first().edge,
+                rim.chain.first().edge(),
                 "an earlier band consumed a seam meridian at a rim crossing; blend in \
              SEQUENTIAL calls",
             ));
@@ -2108,7 +2115,7 @@ fn refresh_annulus_seams<T: Decide + Bounds>(
             (HostFoot::Strut, None) => HostFoot::Strut,
             (HostFoot::Seam(_), None) | (HostFoot::Strut, Some(_)) => {
                 return Err(unbuilt_chain(
-                    rim.chain.first().edge,
+                    rim.chain.first().edge(),
                     "an earlier band consumed a seam meridian at a rim crossing; blend in \
              SEQUENTIAL calls",
                 ));
@@ -2144,25 +2151,25 @@ fn resolve_annulus<T: Decide + Bounds>(
     host_loop: LoopKey,
     host_half: HalfEdgeKey,
 ) -> Result<RimShape, BlendError> {
-    if link0.start != link0.end {
+    if link0.start() != link0.end() {
         return Err(unbuilt_chain(
-            link0.edge,
+            link0.edge(),
             "a one-link closed chain whose edge is not itself closed",
         ));
     }
-    let vertex = link0.start;
+    let vertex = link0.start();
     let sd = body
         .get_face(mate)
         .ok_or_else(|| unresolved(EntityId::Face(mate), "a rim's second support"))?;
     if !sd.rings.is_empty() {
         return Err(unbuilt_chain(
-            link0.edge,
+            link0.edge(),
             "a rim's second support carries rings of its own",
         ));
     }
     let ed = body
-        .get_edge(link0.edge)
-        .ok_or_else(|| unresolved(EntityId::Edge(link0.edge), "a rim edge"))?;
+        .get_edge(link0.edge())
+        .ok_or_else(|| unresolved(EntityId::Edge(link0.edge()), "a rim edge"))?;
     let mate_half = if ed.he_plus == host_half {
         ed.he_minus
     } else {
@@ -2170,13 +2177,13 @@ fn resolve_annulus<T: Decide + Bounds>(
     };
     let mate_loop = loop_of_half(body, mate_half)
         .ok_or_else(|| unresolved(EntityId::HalfEdge(mate_half), "a rim edge's mate-side half"))?;
-    let hostless = host_planar && is_lone_rim(body, host_loop, link0.edge)?;
+    let hostless = host_planar && is_lone_rim(body, host_loop, link0.edge())?;
     let host_foot = if hostless {
         HostFoot::Strut
     } else {
-        HostFoot::Seam(wall_seam(body, host_loop, link0.edge, vertex)?)
+        HostFoot::Seam(wall_seam(body, host_loop, link0.edge(), vertex)?)
     };
-    let mate_seam = wall_seam(body, mate_loop, link0.edge, vertex)?;
+    let mate_seam = wall_seam(body, mate_loop, link0.edge(), vertex)?;
     // The rim vertex carries the rim, the mate seam and the host seam
     // where there is one, and nothing else: the band's slit is minted
     // from the MATE seam's rim-side piece and the HOST foot's edge dies
@@ -2185,14 +2192,14 @@ fn resolve_annulus<T: Decide + Bounds>(
     let mut incident = fan_at(body.edges_of_vertex(vertex))
         .ok_or_else(|| unwalked(EntityId::Vertex(vertex), "a rim vertex's edge orbit"))?;
     incident.sort_unstable();
-    let mut expected = vec![link0.edge, mate_seam];
+    let mut expected = vec![link0.edge(), mate_seam];
     if let HostFoot::Seam(host_seam) = host_foot {
         expected.push(host_seam);
     }
     expected.sort_unstable();
     if incident != expected {
         return Err(unbuilt_chain(
-            link0.edge,
+            link0.edge(),
             "a one-edge rim's vertex carries more than the rim and its supports' seam \
              meridians",
         ));
@@ -2272,10 +2279,10 @@ pub(super) fn host_side_half<T: Decide>(
     host: FaceKey,
 ) -> Option<HalfEdgeKey> {
     if link.face_a == host {
-        Some(link.he_plus)
+        Some(link.he_plus())
     } else {
-        let e = body.get_edge(link.edge)?;
-        Some(if e.he_plus == link.he_plus {
+        let e = body.get_edge(link.edge())?;
+        Some(if e.he_plus == link.he_plus() {
             e.he_minus
         } else {
             e.he_plus
@@ -2463,7 +2470,7 @@ pub(super) fn strip_frame<T: Decide, B: Banded<T>>(
     l: &Link<T, B>,
     face: FaceKey,
 ) -> Result<(Point3<T>, Vec3<T>, T), BlendError> {
-    let mid = certified_curve(body, l.edge)?.mid_point();
+    let mid = certified_curve(body, l.edge())?.mid_point();
     let origin = open_trimline(l, face)?.origin;
     let m = (origin - mid).normalize();
     Ok((origin, m, (origin - mid).dot(m)))
@@ -2927,7 +2934,7 @@ fn ring_clearance_pass<T: Decide + Bounds>(
         if l.arm.is_coaxial() {
             continue;
         }
-        let takes = l.arm.is_plane_plane() && cut_off_at_both_ends(l.edge);
+        let takes = l.arm.is_plane_plane() && cut_off_at_both_ends(l.edge());
         for face in [l.face_a, l.face_b] {
             // The inward unit `m`: from the sharp edge toward the trim,
             // in the support plane (perpendicular to the trim by
@@ -2963,7 +2970,7 @@ fn ring_clearance_pass<T: Decide + Bounds>(
                     let sign = classify(BlendSite::Chain, decision, Margin::of(deep), band)?;
                     unclear.taken_ring(
                         TakenRing {
-                            crease: l.edge,
+                            crease: l.edge(),
                             face,
                             ring,
                             depth: deep,
@@ -3143,7 +3150,7 @@ fn ring_clearance_pass<T: Decide + Bounds>(
     // rim's link is read ([`support_boundary_clearance`]).
     for o in opens.iter().filter(|o| o.link().arm.is_coaxial()) {
         let l = o.link();
-        let ends = [l.start, l.end];
+        let ends = [l.start(), l.end()];
         for face in [l.face_a, l.face_b] {
             let level = StripLevel::of(body, l, face, true)?;
             // The outer cycle's edges at the link's two junctions are
@@ -3374,8 +3381,12 @@ fn support_boundary_clearance<T: Decide + Bounds>(
     rims: &[RimPlan<'_, T>],
     band: Band,
 ) -> Result<(), BlendError> {
-    let arcs: Vec<EdgeKey> = rim.chain.links().map(|l| l.edge).collect();
-    let rim_vertices: Vec<VertexKey> = rim.chain.links().flat_map(|l| [l.start, l.end]).collect();
+    let arcs: Vec<EdgeKey> = rim.chain.links().map(|l| l.edge()).collect();
+    let rim_vertices: Vec<VertexKey> = rim
+        .chain
+        .links()
+        .flat_map(|l| [l.start(), l.end()])
+        .collect();
     let drops_into_rim = |edge: EdgeKey| rim_vertices.iter().any(|&v| edge_touches(body, edge, v));
     let convexity = rim.chain.first().convexity;
     let per_link = matches!(rim.shape, RimShape::Mixed(_));
@@ -3387,7 +3398,7 @@ fn support_boundary_clearance<T: Decide + Bounds>(
     let mut seen: Vec<(EdgeKey, FaceKey)> = Vec::with_capacity(2 * rim.hosts.len());
     for (l, &face) in sides {
         // One read per face of a rim on one pair; per link of a mixed rim.
-        let key = (if per_link { l.edge } else { arcs[0] }, face);
+        let key = (if per_link { l.edge() } else { arcs[0] }, face);
         if seen.contains(&key) {
             continue;
         }
@@ -3575,12 +3586,12 @@ impl<T: Decide + Bounds> StripLevel<T> {
         reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
     )]
     fn of(body: &Body<T>, l: &Link<T>, face: FaceKey, windowed: bool) -> Result<Self, BlendError> {
-        let (rim_carrier, (t0, t1)) = stored_piece(body, l.edge)?;
+        let (rim_carrier, (t0, t1)) = stored_piece(body, l.edge())?;
         let (centre, direction, at_trim, rim_at) = if l.arm.is_coaxial() {
-            let ((ci, si), _) = rim_trim_circles(l.edge, &l.blend, l.face_a == face)?;
+            let ((ci, si), _) = rim_trim_circles(l.edge(), &l.blend, l.face_a == face)?;
             let Some(rim_circle) = rim_carrier.as_circle() else {
                 return Err(unbuilt_geometry(
-                    EntityId::Edge(l.edge),
+                    EntityId::Edge(l.edge()),
                     "a closed rim's arc is not a circle",
                 ));
             };
@@ -3617,7 +3628,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
         let rim_above = (rim_at - at_trim).lo() > 0.0;
         if !rim_above && (rim_at - at_trim).hi() >= 0.0 {
             return Err(unbuilt_geometry(
-                EntityId::Edge(l.edge),
+                EntityId::Edge(l.edge()),
                 "a rim and its trim are not separated on their support",
             ));
         }
@@ -4124,7 +4135,7 @@ fn co_requested_trim<T: Decide>(
             rims.iter()
                 .flat_map(|r| r.chain.links().map(move |l| (l, mixed_host(r)))),
         )
-        .find(|(l, _)| l.edge == edge)
+        .find(|(l, _)| l.edge() == edge)
     else {
         return Ok(None);
     };
@@ -4157,10 +4168,10 @@ pub(super) fn open_trimline<T: Real, B: Banded<T>>(
     match l.trim_record(face).map(|trim| trim.curve) {
         Some(TrimShape::Line(line)) => Ok(line),
         Some(_) => Err(unbuilt_geometry(
-            EntityId::Edge(l.edge),
+            EntityId::Edge(l.edge()),
             "an open link's trimline is not a line",
         )),
-        None => Err(not_a_support(l.edge)),
+        None => Err(not_a_support(l.edge())),
     }
 }
 
@@ -4526,8 +4537,8 @@ fn seamed_band<T: Decide>(
     let radial = (foot - centre) / radius;
     let seamed = |origin: Point3<T>, axis| {
         frame_about(origin, axis, radial, band).map_err(carrier_frame_refused(
-            BlendSite::Link { edge: link.edge },
-            EntityId::Edge(link.edge),
+            BlendSite::edge(link.edge()),
+            EntityId::Edge(link.edge()),
         ))
     };
     match link.blend.surface {
@@ -4562,7 +4573,7 @@ fn seamed_band<T: Decide>(
             ContactCarrier::SeamLine,
         )),
         _ => Err(unbuilt_geometry(
-            EntityId::Edge(link.edge),
+            EntityId::Edge(link.edge()),
             "a closed rim's band is neither a torus nor a cone",
         )),
     }
@@ -4589,13 +4600,13 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
     (tol, band): (Tol, Band),
 ) -> Result<(FaceKey, Surface<T>, Described<T>), BlendError> {
     let mut described: Described<T> = Vec::new();
-    let link_of = |e: EdgeKey| -> Option<&Link<T>> { rim.chain.links().find(|l| l.edge == e) };
+    let link_of = |e: EdgeKey| -> Option<&Link<T>> { rim.chain.links().find(|l| l.edge() == e) };
     // Selected by the carve's ROLES, never by slot
     // (`rim_trim_circles` docs): `trim_a` is the MATE-side trim on any
     // link whose `he_plus` lies on the cap side. The ladder's gates
     // require the mate to be a ring-free half-cap, not a sphere.
     let l0 = rim.chain.first();
-    let ((ca, sa), (cb, sb)) = rim_trim_circles(l0.edge, &l0.blend, l0.face_a == rim.host0())?;
+    let ((ca, sa), (cb, sb)) = rim_trim_circles(l0.edge(), &l0.blend, l0.face_a == rim.host0())?;
 
     // The rim edges' stored carriers, once.
     let carrier_of = |body: &Body<T>, e: EdgeKey| -> Result<RimCarrier<T>, BlendError> {
@@ -4614,7 +4625,7 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
     // descends into the cap (the revolve seam); split it where the
     // sphere trim circle crosses, minting the band's inner vertices
     // on EXISTING geometry rather than strutting into the cap. ----
-    let chain_edges: Vec<EdgeKey> = rim.chain.links().map(|l| l.edge).collect();
+    let chain_edges: Vec<EdgeKey> = rim.chain.links().map(|l| l.edge()).collect();
     let band_named = band_identity(rim);
     // Per plane-walk position: (rim vertex, upper remnant edge, the
     // SOURCE meridian it came from).
@@ -4775,9 +4786,9 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
     // ---- (5) Excise: kill each rim edge across its two strips. ----
     for l in rim.chain.links() {
         let half = host_side_half(body, l, rim.host0())
-            .ok_or_else(|| unresolved(EntityId::Edge(l.edge), "a rim edge's plane-side half"))?;
+            .ok_or_else(|| unresolved(EntityId::Edge(l.edge()), "a rim edge's plane-side half"))?;
         sources.kef_minted(body, half, "rim kef", tol)?;
-        rec.dead.edges.push(l.edge);
+        rec.dead.edges.push(l.edge());
     }
 
     // ---- (6) Fuse the pieces around the ring: kef every plane strut
@@ -5349,12 +5360,12 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
     let mut arcs: Vec<ArcPlan<T>> = Vec::with_capacity(n);
     for (i, l) in rim.chain.links().enumerate() {
         let host = rim.hosts[i];
-        let ((ca, sa), (cb, sb)) = rim_trim_circles(l.edge, &l.blend, l.face_a == host)?;
+        let ((ca, sa), (cb, sb)) = rim_trim_circles(l.edge(), &l.blend, l.face_a == host)?;
         let rc = rim_carrier(body, l, host)?;
         let (host_curve, hp0, hp1) = scaled(&rc, ca, sa, rc.plus_on_host);
         let (mate_curve, mp0, mp1) = scaled(&rc, cb, sb, !rc.plus_on_host);
         let half = host_side_half(body, l, host)
-            .ok_or_else(|| unresolved(EntityId::Edge(l.edge), "a rim arc's host-side half"))?;
+            .ok_or_else(|| unresolved(EntityId::Edge(l.edge()), "a rim arc's host-side half"))?;
         let (Some(s), Some(e)) = (
             body.get_half_edge(half).map(|h| h.start),
             body.half_edge_end(half),
@@ -5389,7 +5400,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
         targets[a.at.0] = Some(FootTarget {
             host: a.host_curve.eval(a.host_window.0),
             mate: a.mate_curve.eval(a.mate_window.1),
-            named: l.edge,
+            named: l.edge(),
         });
         starter[a.at.0] = Some(i);
     }
@@ -5429,7 +5440,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
      -> Result<SplitFragments, BlendError> {
         let expected = ExpectedSource {
             source: plan,
-            chain: rim.chain.first().edge,
+            chain: rim.chain.first().edge(),
         };
         junction::split_at(
             body,
@@ -5505,7 +5516,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
                     )
                 })?;
                 let he = host_side_half(body, l, rim.hosts[i]).ok_or_else(|| {
-                    unresolved(EntityId::Edge(l.edge), "a rim arc's host-side half")
+                    unresolved(EntityId::Edge(l.edge()), "a rim arc's host-side half")
                 })?;
                 // The foot target this crossing already holds — the
                 // arc that STARTS here, evaluated at its own window
@@ -5552,17 +5563,19 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
         // of a plane: the host cycle is the rim and its one strut, so no
         // chord spans two feet ([`lone_host_trim`]).
         let half = host_side_half(body, l0, rim.hosts[0])
-            .ok_or_else(|| unresolved(EntityId::Edge(l0.edge), "a rim arc's host-side half"))?;
+            .ok_or_else(|| unresolved(EntityId::Edge(l0.edge()), "a rim arc's host-side half"))?;
         let (trim, strut) = lone_host_trim(body, half, foot, strut, tol)?;
         host_feet[0] = HostAnchor::Strut { foot, strut };
         vec![trim]
     } else {
         let mut host_trims = Vec::with_capacity(n);
         for (i, l) in rim.chain.links().enumerate() {
-            let half = host_side_half(body, l, rim.hosts[i])
-                .ok_or_else(|| unresolved(EntityId::Edge(l.edge), "a rim arc's host-side half"))?;
-            let lp = loop_of_half(body, half)
-                .ok_or_else(|| unresolved(EntityId::Edge(l.edge), "a rim arc's host-side loop"))?;
+            let half = host_side_half(body, l, rim.hosts[i]).ok_or_else(|| {
+                unresolved(EntityId::Edge(l.edge()), "a rim arc's host-side half")
+            })?;
+            let lp = loop_of_half(body, half).ok_or_else(|| {
+                unresolved(EntityId::Edge(l.edge()), "a rim arc's host-side loop")
+            })?;
             // A seam host is picked by the two pieces at its feet; a
             // hostless one has no pieces, so its two halves are the ones
             // FLANKING this arc in the live loop.
@@ -5597,7 +5610,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
                 he2,
                 &arcs[i].host_curve,
                 arcs[i].host_window,
-                l.edge,
+                l.edge(),
                 "annulus host trim mef",
                 tol,
             )?);
@@ -5607,10 +5620,10 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
     let mut mate_trims = Vec::with_capacity(n);
     for (i, l) in rim.chain.links().enumerate() {
         let hhalf = host_side_half(body, l, rim.hosts[i])
-            .ok_or_else(|| unresolved(EntityId::Edge(l.edge), "a rim arc's host-side half"))?;
+            .ok_or_else(|| unresolved(EntityId::Edge(l.edge()), "a rim arc's host-side half"))?;
         let ed = body
-            .get_edge(l.edge)
-            .ok_or_else(|| unresolved(EntityId::Edge(l.edge), "a rim arc"))?;
+            .get_edge(l.edge())
+            .ok_or_else(|| unresolved(EntityId::Edge(l.edge()), "a rim arc"))?;
         let mhalf = if ed.he_plus == hhalf {
             ed.he_minus
         } else {
@@ -5625,7 +5638,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
             he2,
             &arcs[i].mate_curve,
             arcs[i].mate_window,
-            l.edge,
+            l.edge(),
             "annulus mate trim mef",
             tol,
         )?);
@@ -5636,7 +5649,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
     // sectors (the ladder's excise convention). ----
     for (i, l) in rim.chain.links().enumerate() {
         let dying = host_side_half(body, l, rim.hosts[i])
-            .ok_or_else(|| unresolved(EntityId::Edge(l.edge), "a rim arc's host-side half"))?;
+            .ok_or_else(|| unresolved(EntityId::Edge(l.edge()), "a rim arc's host-side half"))?;
         sources.kef_minted(body, dying, "annulus rim kef", tol)?;
     }
 
@@ -5706,7 +5719,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
         ));
     }
 
-    let link_edges: Vec<EdgeKey> = rim.chain.links().map(|l| l.edge).collect();
+    let link_edges: Vec<EdgeKey> = rim.chain.links().map(|l| l.edge()).collect();
     for (i, link) in link_edges.iter().enumerate() {
         described.push((
             host_trims[i].edge,
@@ -5759,9 +5772,9 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
     // owes no row in either direction.
     for (i, l) in rim.chain.links().enumerate() {
         rec.rim_trims
-            .push((host_trims[i].edge, l.edge, RimSide::Host));
+            .push((host_trims[i].edge, l.edge(), RimSide::Host));
         rec.rim_trims
-            .push((mate_trims[i].edge, l.edge, RimSide::Mate));
+            .push((mate_trims[i].edge, l.edge(), RimSide::Mate));
     }
     rec.slits.push((
         mate_feet[ann.closure].near,
@@ -5769,7 +5782,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
         band_named.clone(),
     ));
     for l in rim.chain.links() {
-        rec.dead.edges.push(l.edge);
+        rec.dead.edges.push(l.edge());
     }
     for (ix, c) in ann.crossings.iter().enumerate() {
         // The dying piece against the source seam it is a fragment of,
@@ -5829,14 +5842,15 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
     let links: Vec<&Link<T>> = rim.chain.links().collect();
     let n = links.len();
     let host = rim.host0();
-    let chain_edges: Vec<EdgeKey> = links.iter().map(|l| l.edge).collect();
+    let chain_edges: Vec<EdgeKey> = links.iter().map(|l| l.edge()).collect();
     let mut trims = Vec::with_capacity(n);
     let mut halves = Vec::with_capacity(n);
     for l in &links {
         trims.push(junction::mixed_trims(body, l, host)?);
         halves.push(
-            host_side_half(body, l, host)
-                .ok_or_else(|| unresolved(EntityId::Edge(l.edge), "a rim arc's host-side half"))?,
+            host_side_half(body, l, host).ok_or_else(|| {
+                unresolved(EntityId::Edge(l.edge()), "a rim arc's host-side half")
+            })?,
         );
     }
     // The link whose host-side traversal STARTS at each junction reads
@@ -5879,7 +5893,7 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
             body,
             c.vertex,
             &chain_edges,
-            links[starters[k]].edge,
+            links[starters[k]].edge(),
             readings[k].mate_foot,
             ExpectedSource {
                 source: c.mate_edge,
@@ -5916,7 +5930,7 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
     let mut host_trims = Vec::with_capacity(n);
     for (i, l) in links.iter().enumerate() {
         let lp = loop_of_half(body, halves[i])
-            .ok_or_else(|| unresolved(EntityId::Edge(l.edge), "a rim arc's host-side loop"))?;
+            .ok_or_else(|| unresolved(EntityId::Edge(l.edge()), "a rim arc's host-side loop"))?;
         let ((h1, v1), (h2, v2)) =
             flank(body, lp, |row| row.0 == halves[i], 1, 2)?.ok_or_else(|| {
                 disagrees(
@@ -5934,7 +5948,7 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
             .0
             .spec(foot_point(body, v1)?, foot_point(body, v2)?)
             .ok_or_else(|| {
-                unbuilt_geometry(EntityId::Edge(l.edge), "a mixed rim's host trim arc")
+                unbuilt_geometry(EntityId::Edge(l.edge()), "a mixed rim's host trim arc")
             })?;
         host_trims.push(
             body.mef(
@@ -5949,8 +5963,8 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
     let mut mate_trims = Vec::with_capacity(n);
     for (i, l) in links.iter().enumerate() {
         let ed = body
-            .get_edge(l.edge)
-            .ok_or_else(|| unresolved(EntityId::Edge(l.edge), "a rim arc"))?;
+            .get_edge(l.edge())
+            .ok_or_else(|| unresolved(EntityId::Edge(l.edge()), "a rim arc"))?;
         let mhalf = if ed.he_plus == halves[i] {
             ed.he_minus
         } else {
@@ -5965,7 +5979,7 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
                 .ok_or_else(|| unresolved(EntityId::HalfEdge(h), "a mate trim's foot"))
         };
         let spec = trims[i].1.spec(at(he1)?, at(he2)?).ok_or_else(|| {
-            unbuilt_geometry(EntityId::Edge(l.edge), "a mixed rim's mate trim arc")
+            unbuilt_geometry(EntityId::Edge(l.edge()), "a mixed rim's mate trim arc")
         })?;
         mate_trims.push(
             body.mef(
@@ -5997,7 +6011,7 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
             host_foot: host_feet[k],
             split: &mate_feet[k],
             section: readings[k].section,
-            reader: links[starters[k]].edge,
+            reader: links[starters[k]].edge(),
         };
         junction::pass(
             body,
@@ -6034,19 +6048,19 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
                  run's links into two faces",
             ));
         }
-        faces.push((face, surface.clone(), links[*run.first()].edge));
-        junction::name_run(rec, face, &run.map(|&i| links[i].edge));
+        faces.push((face, surface.clone(), links[*run.first()].edge()));
+        junction::name_run(rec, face, &run.map(|&i| links[i].edge()));
     }
 
     let mut described: Described<T> = Vec::new();
     for (i, l) in links.iter().enumerate() {
-        described.push((host_trims[i].edge, trims[i].0.contact(), l.edge));
-        described.push((mate_trims[i].edge, trims[i].1.contact(), l.edge));
+        described.push((host_trims[i].edge, trims[i].0.contact(), l.edge()));
+        described.push((mate_trims[i].edge, trims[i].1.contact(), l.edge()));
         rec.rim_trims
-            .push((host_trims[i].edge, l.edge, RimSide::Host));
+            .push((host_trims[i].edge, l.edge(), RimSide::Host));
         rec.rim_trims
-            .push((mate_trims[i].edge, l.edge, RimSide::Mate));
-        rec.dead.edges.push(l.edge);
+            .push((mate_trims[i].edge, l.edge(), RimSide::Mate));
+        rec.dead.edges.push(l.edge());
     }
     described.extend(sections);
     Ok((faces, described))
@@ -6336,7 +6350,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
                          the request's",
             })?;
             let (circle, end) = contact_arc_frame(center, radius, (p0, p1), plane, band).map_err(
-                carrier_frame_refused(BlendSite::Link { edge: link }, EntityId::Edge(edge)),
+                carrier_frame_refused(BlendSite::edge(link), EntityId::Edge(edge)),
             )?;
             (Curve3::Circle(circle), T::zero(), end)
         }
@@ -6431,7 +6445,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         // repaired by storing a description the routing did not
         // choose.
         let escalated = |escalation: geom_brep::MustCarryEscalation| BlendError::Escalated {
-            site: BlendSite::Link { edge: link },
+            site: BlendSite::edge(link),
             decision: BlendDecision::of_contact(escalation.rung()),
             source: escalation.diag(),
         };
@@ -6771,7 +6785,7 @@ mod tests {
             .expect("the graft added faces");
         let (here, there) = (shell(link.face_a), shell(foreign));
         assert_ne!(here, there, "the graft is a second shell");
-        let edge = link.edge;
+        let edge = link.edge();
         assert_eq!(
             super::chain_shell(&body, &open_chain(link.clone())).ok(),
             Some(here),
@@ -6894,7 +6908,7 @@ mod tests {
         );
     }
     fn open_chain(link: super::Link<f64>) -> super::Chain<f64> {
-        let (head, tail) = (link.start, link.end);
+        let (head, tail) = (link.start(), link.end());
         super::Chain::new(
             link,
             Vec::new(),
@@ -7628,7 +7642,8 @@ mod tests {
         let battery = |b: &Body<f64>, edges: &[EdgeKey], size: f64, kind: BlendKind| {
             let req = BlendRequest {
                 body: b,
-                edges: edges.to_vec(),
+                records: &topo::ContactRecords::default(),
+                meets: crate::blend::Meet::edges(edges.to_vec()),
                 size: geom_core::Size::fixture(size),
             };
             run_battery_for(&req, band, kind).expect("the battery passes the request")

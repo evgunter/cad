@@ -220,7 +220,11 @@ fn two_cut_offs_on_one_rim_build_apart_and_refuse_crossing() {
             let rim = edge(&body, [2.0, 0.0, 0.0], [2.0, 0.0, h]);
             match verb.run(&body, &pair) {
                 Err(BlendError::Escalated {
-                    site: BlendSite::Link { edge },
+                    site:
+                        BlendSite::Link {
+                            meet: sweep::blend::Meet::Edge(edge),
+                            ..
+                        },
                     decision: BlendDecision::CutOffFeet,
                     ..
                 }) if in_band => {

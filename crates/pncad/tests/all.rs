@@ -374,9 +374,19 @@ fn blend_site_and_convexity_are_matchable(
     chain: Convexity,
 ) -> (&'static str, bool) {
     let where_it_broke = match site {
-        BlendSite::Link { edge } => {
+        BlendSite::Link {
+            meet: Meet::Edge(edge),
+            ..
+        } => {
             named::<EdgeKey>(edge);
             "link"
+        }
+        BlendSite::Link {
+            meet: Meet::Contact(contact),
+            ..
+        } => {
+            named::<pncad::topo::Contact>(contact);
+            "contact"
         }
         BlendSite::Joint { vertex } => {
             named::<VertexKey>(vertex);

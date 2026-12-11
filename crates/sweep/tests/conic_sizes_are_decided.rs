@@ -214,7 +214,7 @@ fn a_spine_on_the_axis_reaches_predicate_3() {
     let got = sweep::blend::battery::spine_regularity(
         record.band.spine(),
         tube,
-        (topo::EdgeKey::default(), band),
+        (sweep::blend::Meet::Edge(topo::EdgeKey::default()), band),
     );
     assert!(
         matches!(got, Err(BlendError::SpineIrregular { .. })),

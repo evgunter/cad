@@ -343,7 +343,7 @@ pub(super) fn mixed_trims<T: Decide>(
     let tangential = l.arm.meets_supports_tangentially();
     let trim = |curve| MixedTrim { curve, tangential };
     if l.arm.is_coaxial() {
-        let ((ca, sa), (cb, sb)) = rim_trim_circles(l.edge, &l.blend, l.face_a == host)?;
+        let ((ca, sa), (cb, sb)) = rim_trim_circles(l.edge(), &l.blend, l.face_a == host)?;
         let rc = rim_carrier(body, l, host)?;
         let (hc, h0, h1) = scaled(&rc, ca, sa, rc.plus_on_host);
         let (mc, m0, m1) = scaled(&rc, cb, sb, !rc.plus_on_host);
@@ -356,7 +356,7 @@ pub(super) fn mixed_trims<T: Decide>(
     let line = |c: &Curve3<T>| match c {
         Curve3::Line(line) => Ok(trim(TrimCurve::Line(*line))),
         _ => Err(unbuilt_geometry(
-            EntityId::Edge(l.edge),
+            EntityId::Edge(l.edge()),
             "a plane–plane band's trimline on a plane is not a line",
         )),
     };
@@ -401,7 +401,7 @@ pub(super) fn read<T: Decide>(
     let of = |l: &Link<T>| {
         BallSection::of(&l.blend.record.band, p).ok_or_else(|| {
             unbuilt_geometry(
-                EntityId::Edge(l.edge),
+                EntityId::Edge(l.edge()),
                 "a junction's band has no rolling-ball section",
             )
         })
@@ -444,8 +444,8 @@ pub(super) fn band_chart<T: Decide>(
     let l = *run.first();
     let seamed = |origin: Point3<T>, axis, reference| {
         frame_about(origin, axis, reference, band).map_err(carrier_frame_refused(
-            BlendSite::Link { edge: l.edge },
-            EntityId::Edge(l.edge),
+            BlendSite::edge(l.edge()),
+            EntityId::Edge(l.edge()),
         ))
     };
     Ok(match (&l.blend.surface, at) {
@@ -521,7 +521,7 @@ fn run_middle<T: Decide>(
     origin: Point3<T>,
 ) -> Result<geom_core::Vec3<T>, BlendError> {
     let middle = |l: &Link<T>| -> Result<_, BlendError> {
-        let (c, (t0, t1)) = stored_piece(body, l.edge)?;
+        let (c, (t0, t1)) = stored_piece(body, l.edge())?;
         Ok((
             c.eval(geom::mid_param(t0, t1)) - origin,
             (c.eval(t1) - c.eval(t0)).norm(),
@@ -988,7 +988,7 @@ pub(super) fn rim_carrier<T: Decide>(
     link: &Link<T>,
     host: FaceKey,
 ) -> Result<RimCarrier<T>, BlendError> {
-    let e = link.edge;
+    let e = link.edge();
     let ed = body
         .get_edge(e)
         .ok_or_else(|| unresolved(EntityId::Edge(e), "a rim edge"))?;
@@ -1172,7 +1172,8 @@ mod tests {
         let band = Band::linear(tol).unwrap();
         let request = BlendRequest {
             body: &body,
-            edges,
+            records: &topo::ContactRecords::default(),
+            meets: crate::blend::Meet::edges(edges),
             size: geom_core::Size::fixture(0.1),
         };
         let verdict = run_battery(&request, band).expect("the run's verdict");
@@ -1192,7 +1193,7 @@ mod tests {
             .map(|(v, section)| {
                 let o = *opens
                     .iter()
-                    .find(|o| o.link().start == *v || o.link().end == *v)
+                    .find(|o| o.link().start() == *v || o.link().end() == *v)
                     .unwrap();
                 let c = cut_off_plan(
                     &body,
@@ -1353,12 +1354,12 @@ mod tests {
         let bottom_side = link(edge([2.0, 0.3, 0.0], [2.0, 1.0, 0.0]));
         let down = edge([1.7, 0.0, 0.5], [1.7, 0.0, 0.0]);
         let at = vertex([1.7, 0.0, 0.5]);
-        let named = top_line.edge;
+        let named = top_line.edge();
 
         let t = shape(&body, at, &top_line, &top_arc, named).expect("the junction reads");
         assert_eq!(
             t.edges,
-            [top_line.edge, top_arc.edge],
+            [top_line.edge(), top_arc.edge()],
             "arriving then leaving"
         );
         assert_eq!(t.third, down, "the mate edge is the one down");

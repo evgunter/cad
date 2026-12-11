@@ -195,7 +195,8 @@ fn outcome<T: geom_brep::ScalarLanes + Bounds>(
     let band = Band::linear(tol()).expect("the run's band");
     let request = BlendRequest {
         body,
-        edges: edges.to_vec(),
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(edges.to_vec()),
         size: geom_core::Size::fixture(T::from_f64(D)),
     };
     match run_battery_for(&request, band, kind(verb)) {

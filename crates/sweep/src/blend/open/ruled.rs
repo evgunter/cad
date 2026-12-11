@@ -114,7 +114,7 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
         band: Band,
     ) -> Result<Self, BlendError> {
         let l = link.link();
-        let edge = l.edge;
+        let edge = l.edge();
         let Surface::Cylinder { frame, .. } = l.blend.surface else {
             return Err(unbuilt_geometry(
                 EntityId::Edge(edge),
@@ -160,7 +160,7 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
         }
 
         let mut ends = Vec::with_capacity(2);
-        for v in [l.start, l.end] {
+        for v in [l.start(), l.end()] {
             // The battery's classification, read rather than re-made:
             // predicate 6 tagged this end `EndFace` and the verdict
             // carries it.
@@ -232,7 +232,7 @@ pub(in crate::blend) fn ruled_phase<T: Decide + Bounds + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<(FaceKey, Described<T>), BlendError> {
     let l = plan.link.link();
-    let crease = l.edge;
+    let crease = l.edge();
     let mut described: Described<T> = Vec::new();
 
     // ---- (1) Per cap: the cut-off ([`cut_off`]) — both rims split at

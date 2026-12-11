@@ -344,7 +344,8 @@ fn an_isosceles_turn_is_recorded_as_a_value_decided_coincidence() {
     ] {
         let request = sweep::blend::BlendRequest {
             body: &body,
-            edges: rim.to_vec(),
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(rim.to_vec()),
             size: geom_core::Size::fixture(D),
         };
         let band = Band::linear(tol()).expect("the run's band");
@@ -1107,7 +1108,8 @@ fn the_turn_foot_lies_on_both_trimlines_within_the_band() {
         ] {
             let request = sweep::blend::BlendRequest {
                 body: &body,
-                edges: edges.clone(),
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(edges.clone()),
                 size: geom_core::Size::fixture(D),
             };
             let verdict = run_battery_for(&request, band, kind).unwrap_or_else(|e| {
@@ -1129,7 +1131,7 @@ fn the_turn_foot_lies_on_both_trimlines_within_the_band() {
                         .chains
                         .iter()
                         .flat_map(|c| c.links())
-                        .find(|l| l.edge == *edge)
+                        .find(|l| l.edge() == *edge)
                         .expect("the turn's link");
                     let (line, _) = if link.face_a == face {
                         &link.blend.trim_a

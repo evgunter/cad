@@ -17,9 +17,135 @@ use topo::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use super::ClassifiedMargin;
 use super::arms::{BandRecord, Banded, BlendArm, EdgeBlend, TrimRecord};
 
-/// One resolved link of a chain: its edge, its two supports (with
-/// their outward normals already folded through the stored sense
-/// bits), the analytic arm it takes, and the blend that arm derives.
+/// **Where two faces meet**: the one key a blend request, a link and a
+/// refusal site name a blend site by. An edge of the body, or a line
+/// contact its records hold, a place where two pieces of material (or
+/// one piece and itself) touch along a curve.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Meet {
+    /// An edge, its two supports the faces its half-edges bound.
+    Edge(EdgeKey),
+    /// A line contact, the body's record of the two cells that touch.
+    Contact(topo::Contact),
+}
+
+impl From<EdgeKey> for Meet {
+    fn from(edge: EdgeKey) -> Self {
+        Self::Edge(edge)
+    }
+}
+
+impl From<topo::Contact> for Meet {
+    fn from(contact: topo::Contact) -> Self {
+        Self::Contact(contact)
+    }
+}
+
+impl Meet {
+    /// Each of `edges` as a meet.
+    pub fn edges(edges: impl IntoIterator<Item = EdgeKey>) -> Vec<Self> {
+        edges.into_iter().map(Self::Edge).collect()
+    }
+
+    /// The entities a refusal at this meet cites: the edge, or the
+    /// contact's two cells.
+    #[must_use]
+    pub fn cited(self) -> Vec<topo::EntityId> {
+        match self {
+            Self::Edge(edge) => vec![topo::EntityId::Edge(edge)],
+            Self::Contact(contact) => contact.cells().map(cell_entity).to_vec(),
+        }
+    }
+
+    /// The entity a refusal at this meet names: the edge, or the
+    /// contact's lesser cell.
+    #[must_use]
+    pub fn entity(self) -> topo::EntityId {
+        match self {
+            Self::Edge(edge) => topo::EntityId::Edge(edge),
+            Self::Contact(contact) => cell_entity(contact.cells()[0]),
+        }
+    }
+}
+
+/// A record's cell as the entity it is.
+pub(crate) fn cell_entity(cell: topo::Cell) -> topo::EntityId {
+    match cell {
+        topo::Cell::Vertex(v) => topo::EntityId::Vertex(v),
+        topo::Cell::Edge(e) => topo::EntityId::Edge(e),
+        topo::Cell::Face(f) => topo::EntityId::Face(f),
+    }
+}
+
+/// **Which link a reading is at**: where its faces meet and, at a
+/// contact, which crescent. The arms and the room predicates read it to
+/// name their refusals' site.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LinkAt {
+    pub(crate) meet: Meet,
+    pub(crate) crescent: u8,
+}
+
+impl LinkAt {
+    /// The link at `edge`.
+    pub(crate) fn edge(edge: EdgeKey) -> Self {
+        Self {
+            meet: Meet::Edge(edge),
+            crescent: 0,
+        }
+    }
+
+    /// The refusal site.
+    pub(crate) fn site(self) -> super::BlendSite {
+        super::BlendSite::Link {
+            meet: self.meet,
+            crescent: self.crescent,
+        }
+    }
+
+    /// The entity a refusal names.
+    pub(crate) fn entity(self) -> topo::EntityId {
+        self.meet.entity()
+    }
+}
+
+/// **A link's ends.** An edge link runs between its edge's two vertices;
+/// a contact link between the two points where its touch line ends, each
+/// named by the record that holds the touch there.
+#[derive(Clone, Debug)]
+pub enum LinkEnds<T: Real> {
+    /// An edge's ends.
+    Edge {
+        /// The `he_plus` half-edge, the traversal whose direction the
+        /// convexity margin is signed against.
+        he_plus: HalfEdgeKey,
+        /// The edge's start vertex (`he_plus`'s start).
+        start: VertexKey,
+        /// The edge's end vertex.
+        end: VertexKey,
+    },
+    /// A contact's two ends, in the touch line's direction.
+    Contact(Box<[ContactEnd<T>; 2]>),
+}
+
+/// **One end of a contact link**: the record of the touch where the line
+/// ends, and its point.
+#[derive(Clone, Copy, Debug)]
+pub struct ContactEnd<T: Real> {
+    /// The record holding the touch at this end.
+    pub record: topo::Contact,
+    /// Where the touch line ends.
+    pub point: geom_core::Point3<T>,
+    /// The plane face each side runs into here, in the contact's cell
+    /// order: one stored plane, the band's cap.
+    pub caps: [FaceKey; 2],
+}
+
+/// One resolved link: where its two faces meet, its two supports (with
+/// their outward normals already folded through the stored sense bits),
+/// the analytic arm it takes, and the blend that arm derives. An edge
+/// link is one link of a chain; a contact lowers to one link per void
+/// crescent at its line, each joined to no other link.
 ///
 /// **The band is a type parameter, so no entity exists before the
 /// battery passes.** The battery holds `Link<T, ArmRecord<T>>`, the arm's
@@ -27,19 +153,19 @@ use super::arms::{BandRecord, Banded, BlendArm, EdgeBlend, TrimRecord};
 /// whose band the one post-battery mint stated ([`super::arms::ArmRecord::mint`]).
 #[derive(Clone, Debug)]
 pub struct Link<T: Real, B = EdgeBlend<T>> {
-    /// The edge being blended.
-    pub edge: EdgeKey,
-    /// The face on the `he_plus` side.
+    /// Where the two supports meet.
+    pub meet: Meet,
+    /// Which void crescent of a contact this link fills, as the
+    /// lowering numbers them; 0 on an edge.
+    pub crescent: u8,
+    /// The face on the `he_plus` side (a contact's: on its first
+    /// cell's side).
     pub face_a: FaceKey,
-    /// The face on the `he_minus` side.
+    /// The face on the `he_minus` side (a contact's: on its second
+    /// cell's side).
     pub face_b: FaceKey,
-    /// The `he_plus` half-edge — the traversal whose direction the
-    /// convexity margin is signed against.
-    pub he_plus: HalfEdgeKey,
-    /// The edge's start vertex (`he_plus`'s start).
-    pub start: VertexKey,
-    /// The edge's end vertex.
-    pub end: VertexKey,
+    /// The link's ends.
+    pub ends: LinkEnds<T>,
     /// Which analytic arm the support pair takes.
     pub arm: BlendArm,
     /// The blend the arm derives — its band, and the two trimlines with
@@ -92,6 +218,70 @@ impl<T: Real, B: Banded<T>> Link<T, B> {
 }
 
 impl<T: Real, B> Link<T, B> {
+    /// **This link's edge.** Only an edge link reaches the stages that
+    /// read one: a contact link joins no chain, so the walk, the
+    /// junctions and the chain carves never hold it.
+    pub fn edge(&self) -> EdgeKey {
+        match self.meet {
+            Meet::Edge(edge) => edge,
+            Meet::Contact(_) => unreachable!("a contact link reached a stage that reads an edge"),
+        }
+    }
+
+    /// The edge's `he_plus` half-edge ([`Link::edge`]'s terms).
+    pub fn he_plus(&self) -> HalfEdgeKey {
+        self.edge_ends().0
+    }
+
+    /// The edge's start vertex ([`Link::edge`]'s terms).
+    pub fn start(&self) -> VertexKey {
+        self.edge_ends().1
+    }
+
+    /// The edge's end vertex ([`Link::edge`]'s terms).
+    pub fn end(&self) -> VertexKey {
+        self.edge_ends().2
+    }
+
+    fn edge_ends(&self) -> (HalfEdgeKey, VertexKey, VertexKey) {
+        match self.ends {
+            LinkEnds::Edge {
+                he_plus,
+                start,
+                end,
+            } => (he_plus, start, end),
+            LinkEnds::Contact(_) => {
+                unreachable!("a contact link reached a stage that reads an edge's ends")
+            }
+        }
+    }
+
+    /// **Rewire an edge link's ends**: a fixture door, for the walk's
+    /// and the junction verdict's rows that build a link the body does
+    /// not hold.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_edge_ends(&mut self, start: VertexKey, end: VertexKey) {
+        let he_plus = self.he_plus();
+        self.ends = LinkEnds::Edge {
+            he_plus,
+            start,
+            end,
+        };
+    }
+
+    /// The site a refusal at this link names.
+    pub fn site(&self) -> super::BlendSite {
+        self.at().site()
+    }
+
+    /// Which link this is: where its faces meet, and its crescent.
+    pub(crate) fn at(&self) -> LinkAt {
+        LinkAt {
+            meet: self.meet,
+            crescent: self.crescent,
+        }
+    }
+
     /// Whether `face` is one of this link's two supports.
     pub(crate) fn stands_on(&self, face: FaceKey) -> bool {
         self.face_a == face || self.face_b == face
@@ -295,8 +485,8 @@ pub(crate) fn walk_chains<T: Real, B: Clone>(links: Vec<Link<T, B>>) -> Vec<Chai
     // Every link counts at both its ends, a self-closed link's one
     // vertex included (the header's rule).
     for (i, l) in links.iter().enumerate() {
-        bump(l.start, i, &mut inc);
-        bump(l.end, i, &mut inc);
+        bump(l.start(), i, &mut inc);
+        bump(l.end(), i, &mut inc);
     }
     let junction = |v: VertexKey, inc: &[(VertexKey, Vec<usize>)]| -> Option<Vec<usize>> {
         inc.iter()
@@ -304,7 +494,7 @@ pub(crate) fn walk_chains<T: Real, B: Clone>(links: Vec<Link<T, B>>) -> Vec<Chai
             .filter(|(_, xs)| xs.len() == 2)
             .map(|(_, xs)| xs.clone())
     };
-    let ends = |i: usize| (links[i].start, links[i].end);
+    let ends = |i: usize| (links[i].start(), links[i].end());
     let mut used = vec![false; links.len()];
     let mut chains: Vec<Chain<T, B>> = Vec::new();
     for seed in 0..links.len() {

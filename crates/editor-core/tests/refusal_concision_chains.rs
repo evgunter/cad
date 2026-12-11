@@ -882,7 +882,7 @@ mod kernel {
             Band, ChainNotConnected, RadiusHeadroom, FaceClearanceUncertified,
             FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
-            ChamferArmUnsupported, WedgeUnsettled, Escalated, RepeatedEdge, Size,
+            ChamferArmUnsupported, WedgeUnsettled, Escalated, Repeated, Size,
         ComputedSize, UnsupportedChain,
         UnsupportedGeometry,
         BodyNotIntact, NotFinished, Carry, SurgeryInvariant,
@@ -4253,7 +4253,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated(radius)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    ..
+                },
                 decision: BlendDecision::RadiusHeadroom,
                 source: escalated("fillet3_radius_headroom"),
             },
@@ -4261,7 +4264,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated(clearance)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    ..
+                },
                 decision: BlendDecision::FaceClearance,
                 source: escalated("fillet3_face_clearance"),
             },
@@ -4277,7 +4283,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated(contact-arm)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    ..
+                },
                 decision: BlendDecision::ContactArm,
                 source: escalated("dihedral_arm"),
             },
@@ -4285,7 +4294,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated(contact-wedge)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    ..
+                },
                 decision: BlendDecision::ContactWedge,
                 source: escalated("dihedral_wedge"),
             },
@@ -4293,7 +4305,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated(contact)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    ..
+                },
                 decision: BlendDecision::ContactSecondOrder,
                 source: escalated("tangent_second_order"),
             },
@@ -4314,7 +4329,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 source: escalated("fillet3_ring_clearance"),
             },
         ),
-        ("RepeatedEdge", E::RepeatedEdge { edge }),
+        ("Repeated", E::Repeated { meet: edge }),
         (
             "Size",
             E::Size {
