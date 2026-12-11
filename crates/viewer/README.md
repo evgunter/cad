@@ -82,15 +82,15 @@ variable and makes the slot read it, as one undo step. **keep
 separate** keeps the typed value distinct. A slot reading a shared
 variable is driven by it: a drag there is refused, naming the
 variable, and a value typed there makes it its own again. A
-slot whose variable has no name has a **name…** button that opens an
-empty field; nothing is stored until you type a name and press
+slot whose variable has no name has **name…** behind its `⋯`, which
+opens an empty field; nothing is stored until you type a name and press
 **Name** or Enter.
 
-In the Properties panel, every named variable, and every index named
+In the Variables pane, every named variable, and every index named
 or not, is a row of the document-variables list, and the row is where
 it is edited:
 `[ t = 20 ] [ length ] [ mm ]` — its value field, its dimension and the
-unit its value is written in — with its `range?` door under it. A
+unit its value is written in — with its `range?` door behind its `⋯`. A
 defined variable's field says its formula and what it reads,
 `[ w = 2 * t = 40 mm ]`, and takes a new formula or a value; an index's
 row is its count, `[ count of k = 3 ]`. A variable's dimension is fixed
@@ -110,25 +110,51 @@ expression that names an undeclared variable refuses typed, and the
 refusal offers to create it — the form opened and prefilled, with the
 dimension left as your pick.
 
-The Properties panel at rest is its doors: the creation sections
-(**Add feature**, **Combine bodies**, **Reshape a body**, **Assemble
-parts**) fold, and inside each every tool and form is a button that
-opens it. A creation whose operation takes the selection is drawn
-beside the selection instead, while its operation would accept it:
-the **Extrude** and **Revolve** buttons while a profile is selected.
-Each inserts its node at default values, labelled "Extrude N" or
-"Revolve N", and selects it, so its Properties rows are where its
-distance, or its axis point, heading and angle, are written — as a
-number or as a formula over variables. A revolve's default axis runs
-along the profile's +y, at least one profile-width clear of its left
-side and rounded outward to a round number in the working unit, so
-every profile with loops revolves into a ring. The axis is read off
-the profile as the current document evaluates it: while that
-evaluation is outstanding, or for a profile with no loops, the Revolve
-button is disabled and its hover says why. A value written later that
-makes the revolve refuse shows on its badge. The toolbar's **Cancel
-drag** and **Cancel free-move** are there only while their gesture is
-in flight.
+Each surface has one scope. A one-line menu bar under
+the toolbar (**Add**, **Combine**, **Reshape**, **Assemble**,
+**Require**) lists everything that can be made, always, and never
+wraps. An entry that cannot apply now is greyed and its hover says
+what it waits for: **Extrude** and **Revolve** wait for a selected
+profile with a loop. The Properties pane is the inspector of the
+focus, top to bottom: the open tool, if one is open (its prompt, its
+picks, Commit and Cancel); the selected node's name, renamed in place,
+its status and **Delete**; the acts that take it (**Extrude**,
+**Revolve**, **Add to the product**), enabled only while they would
+produce something and reading the same admission as the menu bar; the
+node's own values; then, folded, **Reads / read by** and **Display**
+(shown, the free-move probe). What edits a node is one value,
+`EditSurface` (`Slots`, `Profile`, `Placement` or `Nothing`), which the
+inspector draws by matching on; `Nothing` is the only arm that says
+the node carries no parameters. The document's variables are the
+**Variables** pane, docked under the inspector with its own scroll and
+sized to its rows up to a cap, as the recipe graph's pane is; it does
+not move when the selection changes.
+
+A value is one row, `distance [10 mm] ⋯`: the unit is part of what the
+field shows and takes. Its doors (name its variable, set a range, pick
+a unit) sit behind the `⋯`, which a right-click on the field also
+opens. A door that has not been used draws nothing; one that has
+shows its state on the row (`= t`, `5..20 mm`). A profile's path is
+one row per step, `⠿ 1  line to  [10 mm] [0 mm]`: the verb is the
+viewer's phrase for it (one exhaustive match on `profile::Verb`), the
+verb menu shows each verb's sentence beside it, the step's number is
+drawn at its vertex, and the handle drags the step or opens a menu of
+insert after, remove and each field's doors. One `written in` row
+heads the editor and says what a bare number typed there is read as.
+
+**Extrude** and **Revolve** each insert their node at default values,
+labelled "Extrude N" or "Revolve N", and select it, so its values in
+the inspector are where its distance, or its axis point, heading and
+angle, are written — as a number or as a formula over variables. A
+revolve's default axis runs along the profile's +y, at least one
+profile-width clear of its left side and rounded outward to a round
+number in the working unit, so every profile with loops revolves into
+a ring. The axis is read off the profile as the current document
+evaluates it: while that evaluation is outstanding, or for a profile
+with no loops, **Revolve** is disabled and its hover says why. A value
+written later that makes the revolve refuse shows on its badge. The
+toolbar's **Cancel drag** and **Cancel free-move** are there only
+while their gesture is in flight.
 
 In the recipe graph, an instance whose part's file holds another
 version than the one it pins wears `↻` and says **its file holds
@@ -385,7 +411,7 @@ those when the demo is over.
 
 # Architecture
 
-This is the GUI/editor architecture (the GUI-DESIGN clauses G1–G6 and
+This is the GUI/editor architecture (the GUI-DESIGN clauses G1–G7 and
 the GQ answers) and the toolkit decision, stated as they stand. The
 viewer is layer 3; `docs/DESIGN.md` D1–D9 bind everything below it and
 are never overridden here.
@@ -3645,7 +3671,7 @@ all, so there is no second answer for this test to disagree with.
 
 ## The design plan
 
-The ratified clauses `G1`–`G6` and the GUI questions `GQ1`–`GQ7` live
+The ratified clauses `G1`–`G7` and the GUI questions `GQ1`–`GQ7` live
 in `crates/viewer/GUI-DESIGN.md`. This page is the record: what the
 code does and why it is arranged this way, kept current by whoever
 changes the code.

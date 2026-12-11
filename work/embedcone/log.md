@@ -230,3 +230,27 @@ which layer owns it (`clearance.rs` is EMBEDWALK's). Dispatched under
 PR 8907 loses the axis logic and lands the non-dyadic sliver pose, the apex
 exit traces and the new P2 apex-touching row; the lead row reopens with the
 candidates table.
+
+## 2026-12-10 — the rate-axis fork converged in one round (EMBEDCONE orchestrator)
+
+Three designers (A, B Opus; C Fable; bytes 72, 191). First reports split three
+ways (A: a per-cell depth floor; B: a self-limiting reading claim; C: a
+chart-coordinate cut). In round 1, each shown the others' (condensed, with run
+ids: a relaxation of the verbatim rule) and measuring combinations, all three
+converged: the walk's depth floor per cell on area carries every verdict; no rate
+channel now. C withdrew its cut (it regressed 33 asks on the floor); B withdrew
+C2 (it buys nothing on top of the floor). Not put to Ev. Filed the unit
+`a-cells-depth-floor-is-…` (P1, M); the rate row is now a P3 cost channel parked
+on it. The floor is EMBEDWALK's ground, now active again: asked its
+orchestrator directly whether EMBEDCONE builds it.
+EMBEDWALK consented the same day: EMBEDCONE builds it on `embedcone/cell-floor`,
+with the floor as one helper predicate (their narrow-sector build reworks
+`split_by`/`split_self` over it), geom-core's `certified_endpoint_census` run by
+hosted probe, the cost witnesses in the PR body, the two follow-up rows filed,
+`LEAN` re-measured (any change left to them), their pyramid and holed-plate rows
+re-measured (evidence only), and log lines on open and merge. No ratified text
+names the floor (grepped `docs/DESIGN.md` and the crate READMEs).
+
+## 2026-12-11 — PR 8930 (the per-cell depth floor) merged (EMBEDCONE orchestrator)
+
+Dual review, concurrent pair on `e356b9a8db` (row `docs/second-reviewer-log/rows/PR-8930.md`). No false certificate found. The one tallied MAJOR: the pins were measured at the default ε only (the new pin red at 1e-12, three rows red at 1e-6). One fix pass took every finding but three argued down into the follow-up rows: the floor read on the cell before the grid, direct floor rows with mutants, the full off-ε matrix against main, the notch rows' ~10× cost named. Gate ok on `cf9ae8c984`. Shape A of the apex census and its neighbours clear (`r1_partial_windows`, the 80° cone, the virtual-apex box, the partial cones); `r1_other_half_angles` and `r1_apex_down` now refuse on the pair budget. Next: the census row's remaining shapes re-measured on main with the floor, and the needle funnel. The rate row reopens at P3.

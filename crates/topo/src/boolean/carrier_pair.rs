@@ -104,6 +104,35 @@ fn seated_ball<T: geom_brep::ScalarLanes>(
     Some(seat.motion().map_or(ball, |m| ball.moved(m)))
 }
 
+/// **A face's region as the face-pair door reads two planes over it**
+/// ([`geom_brep::plane_gap::FacesReach`]), in its body's frame: a planar
+/// face by its boundary's pieces ([`crate::one_record::boundary_pieces`]);
+/// a face of any other kind (a face a glue moves beside the pair) as its
+/// whole cover ([`crate::cover::face_cover`]). `None` where neither
+/// reads: a boundary edge with no cover, or a face with no cover.
+fn face_pieces<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Option<Vec<geom_brep::plane_gap::RegionPiece<T>>> {
+    let record = body.proven_face(face).record().surface;
+    let planar = matches!(body.get_surface(record).ok()?, geom::Surface::Plane { .. });
+    if planar {
+        let mut pieces = Vec::new();
+        crate::one_record::boundary_pieces(
+            body,
+            face,
+            &mut std::collections::BTreeSet::new(),
+            |_, piece| pieces.push(piece),
+        )
+        .ok()?;
+        Some(pieces)
+    } else {
+        let cover = crate::cover::face_cover(body, face, band).ok()?;
+        Some(vec![geom_brep::plane_gap::RegionPiece::cover(cover)])
+    }
+}
+
 /// The face's boundary vertex positions (outer loop then rings; an
 /// empty loop contributes its lone vertex): points known to lie on the
 /// face. `None` where `face`, the caller's key, does not resolve.
