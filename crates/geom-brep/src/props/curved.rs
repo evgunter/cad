@@ -7618,16 +7618,21 @@ mod pole_climb_rows {
         }
     }
 
-    /// The north pole `(0, 0, 1)` against two arcs: a small circle whose
-    /// plane is `3e-9` below it (read first: in band), then the great
-    /// circle in the `xz` plane from `(−1, 0, 0)` over half a turn,
-    /// through the pole (on it).
+    /// The north pole `(0, 0, 1)` against two arcs: an arc of a circle
+    /// of angular radius `0.3` that passes `3e-9` from it (read first: in
+    /// band), then the great circle in the `xz` plane from `(−1, 0, 0)`
+    /// over half a turn, through the pole (on it).
     fn in_band_then_through_the_pole() -> SphereLoop<f64> {
-        let z = Vec3::new(0.0, 0.0, 1.0);
-        let c = 1.0 - 3e-9;
-        let r = (1.0 - c * c).sqrt();
+        let (beta, alpha) = (0.3_f64, 0.3 - 3e-9);
+        let axis = Vec3::new(alpha.sin(), 0.0, alpha.cos());
+        let centre = Point3::new(0.0, 0.0, 0.0) + axis * beta.cos();
         sphere_loop(vec![
-            arc(Point3::new(0.0, 0.0, c), z, Point3::new(r, 0.0, c), 1.0),
+            arc(
+                centre,
+                axis,
+                centre + Vec3::new(0.0, beta.sin(), 0.0),
+                1.0,
+            ),
             arc(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
@@ -7655,6 +7660,38 @@ mod pole_climb_rows {
             ),
             "the arc in band alone refuses"
         );
+    }
+
+    /// **A pole against an arc reads its circulation off its distance to
+    /// the arc's circle** ([`pole_against_arc`]): definite, its sign
+    /// (here outside the cap, `+1`); Zero and off the arc, unread rather
+    /// than defaulted; Zero with its foot in the span, on the arc.
+    #[test]
+    fn a_pole_against_an_arc_reads_its_circulation_off_the_circle() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let (o, z) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let cap = 0.01_f64;
+        let rim = arc(
+            Point3::new(0.0, 0.0, cap.cos()),
+            z,
+            Point3::new(cap.sin(), 0.0, cap.cos()),
+            1.0,
+        );
+        let at = |off: f64, azimuth: f64| {
+            let polar = cap + off;
+            Point3::new(
+                polar.sin() * azimuth.cos(),
+                polar.sin() * azimuth.sin(),
+                polar.cos(),
+            )
+        };
+        let read = |p| {
+            pole_against_arc(o, 1.0, &rim, p, band).unwrap()
+        };
+        assert_eq!(read(at(1e-6, -0.5)), (Some(1.0), false), "definite outside");
+        assert_eq!(read(at(-1e-6, -0.5)), (Some(-1.0), false), "definite inside");
+        assert_eq!(read(at(3e-10, -0.5)), (None, false), "Zero, off the arc");
+        assert_eq!(read(at(3e-10, 0.5)), (None, true), "Zero, on the arc");
     }
 
     /// **A member arc holding the pole answers past one in band**
@@ -7927,9 +7964,9 @@ mod pole_plane_rows {
         assert_eq!(plane_side(at(1e-17)), None, "a height inside its rounding");
         assert_eq!(
             plane_side(at(1e-15)),
-            Some(Sign::Positive),
+            Some(NonzeroSign::Positive),
             "above the plane"
         );
-        assert_eq!(plane_side(at(-1e-15)), Some(Sign::Negative), "below it");
+        assert_eq!(plane_side(at(-1e-15)), Some(NonzeroSign::Negative), "below it");
     }
 }
