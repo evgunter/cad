@@ -575,7 +575,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/ssi/certify.rs",
-        27,
+        26,
         4,
         "Pinned red at main's count since GERM's sizes merges (PRs 7998, 8014, 8015): 4 new reads are not yet dispositioned (`work/germ/the-endpoint-census-reads-seven-undispositioned-reads-in-germs-files`). \
          the 4 that ask are the chart tube's span-hull window (`chart_tube_windows` refuses \
@@ -590,8 +590,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          at each end, which selects the axis the end's slice is cut across (structure), \
          `probe_tube_pair`'s 8 are its reads of the two pcurves, their tangents (a direction the \
          probe refuses unless positive finite) and their end states (where an end's slice is \
-         cut, structure), and `analytic_limbs`' 1 is the same kind of evaluation read (limb 1's \
-         refused residual, steering refinement)",
+         cut, structure)",
     ),
     (
         "crates/geom-brep/src/ssi/enclose.rs",
@@ -660,12 +659,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     (
         "crates/geom-brep/src/within_band.rs",
         2,
-        2,
+        0,
         "`MissMeter::floor`'s pose anchors (2), the middles of a point's lifted coordinates \
          handed to `pose`: a selection of the form's expansion, which is the same polynomial \
-         in every pose, so they decide nothing. The function's ask is the chart's crossing \
-         (`composite::chart`'s `is_certified`), not these values: they count as asking by \
-         blind spot 2 only",
+         in every pose, so they decide nothing. The meter's ask is the chart's crossing \
+         (`composite::chart`'s `is_certified`, in `MissMeter::of`), and the floor's own \
+         (`distance_floor`'s), not these values",
     ),
     (
         "crates/geom-core/src/interval.rs",
