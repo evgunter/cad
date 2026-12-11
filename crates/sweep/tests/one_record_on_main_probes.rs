@@ -253,3 +253,29 @@ fn probe_walled_cut_edge() {
         }
     });
 }
+
+/// A plate and a tool of its length, the tool's bottom leaning `s` ε
+/// per unit: the order-dependence pose.
+#[test]
+#[ignore = "scratch probe"]
+fn probe_both_long() {
+    let e = tol().eps();
+    for s in [0.05, 0.3] {
+        guarded(&format!("both-long s={s}"), || {
+            let plate = blk((-10.0, 10.0), (0.0, 1.0), (-1.0, 0.0));
+            let tool = finished(
+                "tool",
+                mapped_cube::<f64>(
+                    move |u, v, w| {
+                        let gx = -10.0 + 20.0 * u;
+                        let b = s * e * gx;
+                        Point3::new(gx, 0.2 + 0.6 * v, b + w * (1.0 - b))
+                    },
+                    tol(),
+                ),
+                tol(),
+            );
+            run(&format!("both-long l=10 s={s}"), &plate, &tool);
+        });
+    }
+}

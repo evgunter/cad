@@ -1,0 +1,107 @@
+PROBE cyl-end k=0.3 AB U | BUILT f=10 v=9.424778 t3ok
+PROBE cyl-end k=0.3 AB S | BUILT f=6 v=6.283185 t3ok
+PROBE cyl-end k=0.3 AB I | EMPTY
+PROBE cyl-end k=0.3 BA U | BUILT f=10 v=9.424778 t3ok
+PROBE cyl-end k=0.3 BA S | BUILT f=6 v=3.141593 t3ok
+PROBE cyl-end k=0.3 BA I | EMPTY
+PROBE cyl-end k=0.9 AB U | ERR Escalated { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(-1.2727920491265398e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("bool_sector_within") } }
+PROBE cyl-end k=0.9 AB S | ERR Escalated { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(-1.2727920491265398e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("bool_sector_within") } }
+PROBE cyl-end k=0.9 AB I | ERR Escalated { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(-1.2727920491265398e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("bool_sector_within") } }
+PROBE cyl-end k=0.9 BA U | ERR Escalated { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(-1.2727923631450313e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("bool_sector_within") } }
+PROBE cyl-end k=0.9 BA S | ERR Escalated { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(-1.2727923631450313e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("bool_sector_within") } }
+PROBE cyl-end k=0.9 BA I | ERR Escalated { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(-1.2727923631450313e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("bool_sector_within") } }
+PROBE cyl-end k=3 AB U | ERR Escalated { decision: Coincidence(Rim, Moot), diag: Indeterminate { margin: MarginDiag(Value(3.0000000816876676e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("rim_circle_center") } }
+PROBE cyl-end k=3 AB S | ERR Escalated { decision: Coincidence(Rim, Moot), diag: Indeterminate { margin: MarginDiag(Value(3.0000000816876676e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("rim_circle_center") } }
+PROBE cyl-end k=3 AB I | ERR Escalated { decision: Coincidence(Rim, Moot), diag: Indeterminate { margin: MarginDiag(Value(3.0000000816876676e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("rim_circle_center") } }
+PROBE cyl-end k=3 BA U | ERR Escalated { decision: Coincidence(Rim, Moot), diag: Indeterminate { margin: MarginDiag(Value(2.9999999151542077e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("rim_circle_center") } }
+PROBE cyl-end k=3 BA S | ERR Escalated { decision: Coincidence(Rim, Moot), diag: Indeterminate { margin: MarginDiag(Value(2.9999999151542077e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("rim_circle_center") } }
+PROBE cyl-end k=3 BA I | ERR Escalated { decision: Coincidence(Rim, Moot), diag: Indeterminate { margin: MarginDiag(Value(2.9999999151542077e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("rim_circle_center") } }
+PROBE hundred-deep k=0.5 AB U | BUILT f=12 v=200.490000 t3ok
+PROBE hundred-deep k=0.5 AB S | BUILT f=7 v=199.990000 t3ok
+PROBE hundred-deep k=0.5 AB I | EMPTY
+PROBE hundred-deep k=0.5 BA U | BUILT f=12 v=200.490000 t3ok
+PROBE hundred-deep k=0.5 BA S | BUILT f=6 v=0.500000 t3ok
+PROBE hundred-deep k=0.5 BA I | EMPTY
+PROBE hundred-deep k=-0.5 AB U | BUILT f=12 v=200.490000 t3ok
+PROBE hundred-deep k=-0.5 AB S | BUILT f=7 v=199.990000 t3ok
+PROBE hundred-deep k=-0.5 AB I | EMPTY
+PROBE hundred-deep k=-0.5 BA U | BUILT f=12 v=200.490000 t3ok
+PROBE hundred-deep k=-0.5 BA S | BUILT f=6 v=0.500000 t3ok
+PROBE hundred-deep k=-0.5 BA I | EMPTY
+PROBE three-walls a=0.3 | before ["SurfaceKey(5v1):-0.600", "SurfaceKey(6v1):-0.300", "SurfaceKey(7v1):0.000"] merge Ok(()) after ["SurfaceKey(6v1):-0.300"]
+PROBE three-walls a=0.7 | before ["SurfaceKey(5v1):-1.400", "SurfaceKey(6v1):-0.700", "SurfaceKey(7v1):0.000"] merge Ok(()) after ["SurfaceKey(6v1):-0.700"]
+PROBE short-tool aligned AB U | BUILT f=10 v=104.000000 t3ok
+PROBE short-tool turned45 AB U | ERR NoRecordHolds { faces: [[FaceKey(1v1), FaceKey(11v9)], [FaceKey(2v1)]], undecided: true }
+PROBE walled len=50 exact AB U | ERR NoRecordHolds { faces: [[FaceKey(1v1), FaceKey(11v9)], [FaceKey(2v1)]], undecided: true }
+PROBE walled len=50 exact AB S | ERR NoRecordHolds { faces: [[FaceKey(1v1), FaceKey(11v9)], [FaceKey(2v1)]], undecided: true }
+PROBE walled len=50 exact AB I | ERR NoRecordHolds { faces: [[FaceKey(1v1), FaceKey(11v9)], [FaceKey(2v1)]], undecided: true }
+PROBE walled len=50 exact BA U | ERR NoRecordHolds { faces: [[FaceKey(2v1)], [FaceKey(1v1), FaceKey(11v9)]], undecided: true }
+PROBE walled len=50 exact BA S | ERR NoRecordHolds { faces: [[FaceKey(2v1)], [FaceKey(1v1), FaceKey(11v9)]], undecided: true }
+PROBE walled len=50 exact BA I | ERR NoRecordHolds { faces: [[FaceKey(2v1)], [FaceKey(1v1), FaceKey(11v9)]], undecided: true }
+PROBE walled len=50 area AB U | ERR NoRecordHolds { faces: [[FaceKey(1v1), FaceKey(11v9)], [FaceKey(2v1)]], undecided: true }
+PROBE walled len=50 area AB S | ERR NoRecordHolds { faces: [[FaceKey(1v1), FaceKey(11v9)], [FaceKey(2v1)]], undecided: true }
+PROBE walled len=50 area AB I | ERR NoRecordHolds { faces: [[FaceKey(1v1), FaceKey(11v9)], [FaceKey(2v1)]], undecided: true }
+PROBE walled len=50 area BA U | ERR NoRecordHolds { faces: [[FaceKey(2v1)], [FaceKey(1v1), FaceKey(11v9)]], undecided: true }
+PROBE walled len=50 area BA S | ERR NoRecordHolds { faces: [[FaceKey(2v1)], [FaceKey(1v1), FaceKey(11v9)]], undecided: true }
+PROBE walled len=50 area BA I | ERR NoRecordHolds { faces: [[FaceKey(2v1)], [FaceKey(1v1), FaceKey(11v9)]], undecided: true }
+PROBE walled len=1 exact AB U | BUILT f=10 v=6.000000 t3ok
+PROBE walled len=1 exact AB S | BUILT f=6 v=5.000000 t3ok
+PROBE walled len=1 exact AB I | BUILT f=6 v=1.000000 t3ok
+PROBE walled len=1 exact BA U | BUILT f=10 v=6.000000 t3ok
+PROBE walled len=1 exact BA S | EMPTY
+PROBE walled len=1 exact BA I | BUILT f=6 v=1.000000 t3ok
+PROBE walled len=1 area AB U | BUILT f=14 v=17.000000 t3ok
+PROBE walled len=1 area AB S | BUILT f=6 v=5.000000 t3ok
+PROBE walled len=1 area AB I | BUILT f=6 v=1.000000 t3ok
+PROBE walled len=1 area BA U | BUILT f=14 v=17.000000 t3ok
+PROBE walled len=1 area BA S | BUILT f=11 v=11.000000 t3ok
+PROBE walled len=1 area BA I | BUILT f=6 v=1.000000 t3ok
+PROBE walled-cut | ERR NoRecordHolds { faces: [[FaceKey(1v1), FaceKey(11v9)], [FaceKey(2v1)]], undecided: true }
+PROBE wedge standing 5deg k=0.5 AB U | BUILT f=11 v=18.087156 t3ok
+PROBE wedge standing 5deg k=0.5 AB S | BUILT f=6 v=18.000000 t3ok
+PROBE wedge standing 5deg k=0.5 AB I | EMPTY
+PROBE wedge standing 5deg k=0.5 BA U | BUILT f=11 v=18.087156 t3ok
+PROBE wedge standing 5deg k=0.5 BA S | BUILT f=6 v=0.087156 t3ok
+PROBE wedge standing 5deg k=0.5 BA I | EMPTY
+PROBE wedge sunk 5deg k=0.5 AB U | BUILT f=6 v=18.000000 t3ok
+PROBE wedge sunk 5deg k=0.5 AB S | BUILT f=11 v=17.956422 t3ok
+PROBE wedge sunk 5deg k=0.5 AB I | BUILT f=6 v=0.043578 t3ok
+PROBE wedge sunk 5deg k=0.5 BA U | BUILT f=6 v=18.000000 t3ok
+PROBE wedge sunk 5deg k=0.5 BA S | EMPTY
+PROBE wedge sunk 5deg k=0.5 BA I | BUILT f=6 v=0.043578 t3ok
+PROBE wedge standing 5deg k=-0.5 AB U | BUILT f=11 v=18.087156 t3ok
+PROBE wedge standing 5deg k=-0.5 AB S | BUILT f=6 v=18.000000 t3ok
+PROBE wedge standing 5deg k=-0.5 AB I | EMPTY
+PROBE wedge standing 5deg k=-0.5 BA U | BUILT f=11 v=18.087156 t3ok
+PROBE wedge standing 5deg k=-0.5 BA S | BUILT f=6 v=0.087156 t3ok
+PROBE wedge standing 5deg k=-0.5 BA I | EMPTY
+PROBE wedge sunk 5deg k=-0.5 AB U | BUILT f=6 v=18.000000 t3ok
+PROBE wedge sunk 5deg k=-0.5 AB S | BUILT f=11 v=17.956422 t3ok
+PROBE wedge sunk 5deg k=-0.5 AB I | BUILT f=6 v=0.043578 t3ok
+PROBE wedge sunk 5deg k=-0.5 BA U | BUILT f=6 v=18.000000 t3ok
+PROBE wedge sunk 5deg k=-0.5 BA S | EMPTY
+PROBE wedge sunk 5deg k=-0.5 BA I | BUILT f=6 v=0.043578 t3ok
+PROBE wedge standing 60deg k=0.5 AB U | BUILT f=11 v=18.866025 t3ok
+PROBE wedge standing 60deg k=0.5 AB S | BUILT f=6 v=18.000000 t3ok
+PROBE wedge standing 60deg k=0.5 AB I | EMPTY
+PROBE wedge standing 60deg k=0.5 BA U | BUILT f=11 v=18.866025 t3ok
+PROBE wedge standing 60deg k=0.5 BA S | BUILT f=6 v=0.866025 t3ok
+PROBE wedge standing 60deg k=0.5 BA I | EMPTY
+PROBE wedge sunk 60deg k=0.5 AB U | BUILT f=6 v=18.000000 t3ok
+PROBE wedge sunk 60deg k=0.5 AB S | BUILT f=11 v=17.566987 t3ok
+PROBE wedge sunk 60deg k=0.5 AB I | BUILT f=6 v=0.433013 t3ok
+PROBE wedge sunk 60deg k=0.5 BA U | BUILT f=6 v=18.000000 t3ok
+PROBE wedge sunk 60deg k=0.5 BA S | EMPTY
+PROBE wedge sunk 60deg k=0.5 BA I | BUILT f=6 v=0.433013 t3ok
+PROBE wedge standing 60deg k=-0.5 AB U | BUILT f=11 v=18.866025 t3ok
+PROBE wedge standing 60deg k=-0.5 AB S | BUILT f=6 v=18.000000 t3ok
+PROBE wedge standing 60deg k=-0.5 AB I | EMPTY
+PROBE wedge standing 60deg k=-0.5 BA U | BUILT f=11 v=18.866025 t3ok
+PROBE wedge standing 60deg k=-0.5 BA S | BUILT f=6 v=0.866025 t3ok
+PROBE wedge standing 60deg k=-0.5 BA I | EMPTY
+PROBE wedge sunk 60deg k=-0.5 AB U | BUILT f=6 v=18.000000 t3ok
+PROBE wedge sunk 60deg k=-0.5 AB S | BUILT f=11 v=17.566987 t3ok
+PROBE wedge sunk 60deg k=-0.5 AB I | BUILT f=6 v=0.433013 t3ok
+PROBE wedge sunk 60deg k=-0.5 BA U | BUILT f=6 v=18.000000 t3ok
+PROBE wedge sunk 60deg k=-0.5 BA S | EMPTY
+PROBE wedge sunk 60deg k=-0.5 BA I | BUILT f=6 v=0.433013 t3ok
