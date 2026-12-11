@@ -37,31 +37,27 @@
 //! apart are each read in the chart's cover: in where one is in, out
 //! where every one is out.
 //!
-//! # Rounding
+//! # Conditioning
 //!
 //! The chart's cells and the trim's pieces are cut by blends
-//! `x + (y − x)·t` (Boehm's insertions, through the kernel's plans, and
-//! de Casteljau), and the trim is read in `f64` at every scalar. A box
-//! of rounded points can exclude a point the exact box holds, so every
-//! box that decides is widened by a first-order bound on its points'
-//! rounding: each channel of a homogeneous point carries one
-//! ([`geom_core::running::Tracked`] in a cell, a [`Rounded`] in a piece),
-//! set where it is made and carried through every blend ([`blend`]), and
-//! out of homogeneous form a point is off by its quotient's bound
-//! ([`Tracked::dehomogenized`], [`dehomogenized`]). The net is held about the middle of the
-//! chart's control box, so the cut is in the patch's own size. A cell's
-//! floor is less the root sum of its worst per channel and
-//! [`geom_core::rounding_charge`] of twice the reach of its points, the
-//! moved point and the centre; a weight not shown positive, or a bound that is not finite,
-//! leaves it the poison. A piece's box is wider by its worst per channel
-//! (no box where one is not finite), a piece taken out of an enclosure by
-//! the enclosure's half-width as well, and a run's ends by the image's
-//! reach over its span's brackets. So the reading stays one-way: a point
-//! is off the carrier, and a query clear of the trim, only past the band
-//! and the charge. It is a rounding estimate, the `f64` lane's contract,
-//! as [`geom_core::running`]'s is; at an enclosure scalar the cells'
-//! arithmetic holds the exact points already and charges nothing.
-//! `geom_brep`'s spline incidence test cuts its cells the same way
+//! `x + (y − x)·t` with `t` in `[0, 1]` (Boehm's insertions, whose ratio
+//! is a quotient of two differences of sorted knots, and de Casteljau's
+//! halves and splits inside a cell's own range), on homogeneous points
+//! whose weights are shown positive: each cut point is a convex
+//! combination of exact control data, and out of homogeneous form a
+//! weighted average of the control points, so it is well conditioned and
+//! computed as if exact. Each is held near the datum it is read against:
+//! a cell's net about the middle of the chart's control box, so its
+//! coordinates are of the patch's size, not its placement, and a trim's
+//! pieces, and every query read against them, about the middle of the
+//! chart's knot domain ([`Trim::origin`]), so a chart whose domain lies
+//! far from zero against its width is cut at the domain's own size. A
+//! cell's floor is its box gap; a piece's box is the hull of its nodes.
+//! At an enclosure scalar a node is the enclosure the cut leaves (each
+//! homogeneous channel a bracket), and a run's ends also hold the image's
+//! enclosure at its span's bracketed ends, so the box holds every curve
+//! the enclosure stands for. `geom_brep`'s spline incidence test cuts its
+//! cells the same way
 //! (`work/splice/the-spline-chart-cell-walk-is-written-twice.md`); its
 //! floor adds a slab.
 //!
@@ -77,12 +73,8 @@
 
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_brep::Pcurve;
-use geom_core::running::{Tracked, box_drift, dehomogenized};
-use geom_core::spline::Knots;
-use geom_core::{
-    Allowance, Band, Decide, Indeterminate, InfSpeed, Margin, Point3, Rounded, Sign, Vec3,
-    rounding_charge,
-};
+use geom_core::spline::{Knots, SpanLocate};
+use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, Point3, Sign, Vec3};
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 
@@ -99,9 +91,6 @@ use crate::validate::decide;
 pub(crate) const SPLINE_TRIM_ARM: &str = "spline_trim_arm";
 /// A query's clearance from the face's trim along the chart.
 pub(crate) const SPLINE_TRIM_CLEAR: &str = "spline_trim_clear";
-/// A control point's weight against its own rounding: whether the point
-/// out of homogeneous form has a bound.
-pub(crate) const SPLINE_TRIM_WEIGHT: &str = "spline_trim_weight";
 
 // The trim's work bounds are the ring rule's, at the crate root
 // (`crate::pcurves`): one home for both readers of a point against a
@@ -146,41 +135,9 @@ impl Rect {
     }
 }
 
-/// **A cell's floor** ([`Patch::floor`]): charged the cut's rounding,
-/// an `f64` bound, where the scalar tracks rounding; the box gap alone
-/// where it does not.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Floor<T> {
-    /// The box gap less the read's rounding, less the cut's at `f64`.
-    Charged(Margin<T, Allowance>),
-    /// The box gap, or the poison.
-    Uncharged(Margin<T>),
-}
-
-impl<T: Decide> Floor<T> {
-    /// The floor decided under `name`.
-    pub(crate) fn decide(self, name: &'static str, band: Band) -> Result<Sign, Indeterminate> {
-        match self {
-            Self::Charged(m) => decide(name, m, band),
-            Self::Uncharged(m) => decide(name, m, band),
-        }
-    }
-}
-
-#[cfg(test)]
-impl Floor<f64> {
-    /// The floor's value at `f64`.
-    pub(crate) fn at_f64(self) -> f64 {
-        match self {
-            Self::Charged(m) => m.at_f64(),
-            Self::Uncharged(m) => m.value(),
-        }
-    }
-}
-
 /// **One Bézier cell of a chart**: its parameter rectangle and its
-/// control net in homogeneous form about `centre`, row-major in `u`,
-/// each point with its rounding bound (*Rounding*, module docs).
+/// control net in homogeneous form about `centre`, row-major in `u`
+/// (*Conditioning*, module docs).
 #[derive(Clone, Debug)]
 pub(crate) struct Patch<T: geom_core::Real> {
     pub(crate) rect: Rect,
@@ -201,19 +158,16 @@ impl<T: Decide<Value = T>> Patch<T> {
     fn points(&self) -> impl Iterator<Item = Point3<T>> + '_ {
         self.net
             .iter()
-            .map(|h| h.map(|c| c.value()))
             .map(|h| Point3::new(h[0] / h[3], h[1] / h[3], h[2] / h[3]))
     }
 
     /// **A lower bound on the distance from `q` to the cell**: its
     /// distance to the control net's box, which holds the cell (the
-    /// convex-hull property, every weight positive), less the read's
-    /// rounding and, as the margin's `f64` bound, the cut's, never below
-    /// zero (*Rounding*, module docs).
-    pub(crate) fn floor(&self, q: Point3<T>) -> Floor<T> {
-        let poison = Floor::Uncharged(Margin::of(T::from_f64(f64::NAN)));
-        // A weight not shown positive leaves the hull unproven.
-        if !self.net.iter().all(|h| h[3].value().structure_positive()) {
+    /// convex-hull property, every weight positive); the poison where a
+    /// weight is not shown positive.
+    pub(crate) fn floor(&self, q: Point3<T>) -> Margin<T> {
+        let poison = Margin::of(T::from_f64(f64::NAN));
+        if !self.net.iter().all(|h| h[3].structure_positive()) {
             return poison;
         }
         let moved = q - self.centre;
@@ -222,11 +176,9 @@ impl<T: Decide<Value = T>> Patch<T> {
             return poison;
         };
         let (mut lo, mut hi) = (first, first);
-        let mut reach = (first - Point3::origin()).norm();
         for p in points {
             lo = Point3::new(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
             hi = Point3::new(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
-            reach = reach.max((p - Point3::origin()).norm());
         }
         let axis = |lo: T, hi: T, x: T| (lo - x).max(x - hi).max(T::zero());
         let (gx, gy, gz) = (
@@ -234,36 +186,7 @@ impl<T: Decide<Value = T>> Patch<T> {
             axis(lo.y, hi.y, moved.y),
             axis(lo.z, hi.z, moved.z),
         );
-        let gap = (gx.powi(2) + gy.powi(2) + gz.powi(2)).sqrt();
-        if !tracks::<T>() || mutant("spline-trim-charge-dropped") {
-            return Floor::Uncharged(Margin::of(gap));
-        }
-        let Some(cut) = Tracked::net_drift(self.net.iter().copied(), SPLINE_TRIM_WEIGHT) else {
-            return poison;
-        };
-        if !cut.is_finite() {
-            return poison;
-        }
-        let cut = if mutant("spline-trim-cut-dropped") {
-            0.0
-        } else {
-            cut
-        };
-        // The read's own rounding, as `geom_brep`'s spline incidence
-        // charges it: twice the reach of the points, the moved point and
-        // the centre. No fixture makes this term decide alone: near the
-        // box the move and the differences are exact or round by `u` of
-        // coordinates the cut's charge already bounds by `u·|P_c|` at
-        // least; nor the cut's alone, which this covers wherever `q`
-        // meets a box face.
-        let read = if mutant("spline-trim-read-dropped") {
-            T::zero()
-        } else {
-            rounding_charge(
-                T::from_f64(2.0) * (reach + (moved - Point3::origin()).norm() + self.centre.norm()),
-            )
-        };
-        Floor::Charged(Margin::of(gap - read).less_floored(cut))
+        Margin::of((gx.powi(2) + gy.powi(2) + gz.powi(2)).sqrt())
     }
 
     /// The diagonal of the control net's box, read on its value channel:
@@ -282,10 +205,10 @@ impl<T: Decide<Value = T>> Patch<T> {
     }
 
     /// The cell split at the fraction `s` of its `u` range (`along_u`)
-    /// or its `v` range, by de Casteljau on each row. The caller hands the
-    /// fraction with what it owes: a halving's exact `½`, or a ratio of the
-    /// window's differences with its rounding ([`Patch::restricted`]).
-    pub(crate) fn split(&self, along_u: bool, s: Rounded<f64>) -> (Self, Self) {
+    /// or its `v` range, by de Casteljau on each row: `s` in `(0, 1)`, a
+    /// halving's `½` or a ratio of the cell's own differences
+    /// ([`Patch::restricted`]), so every step is a convex blend.
+    pub(crate) fn split(&self, along_u: bool, s: f64) -> (Self, Self) {
         let (n, m) = if along_u {
             (self.pu, self.pv)
         } else {
@@ -295,7 +218,7 @@ impl<T: Decide<Value = T>> Patch<T> {
         let mut right = self.clone();
         // The split point is a place: the step to the scalar is this
         // evaluator's own.
-        let st = Tracked::placed(T::from_computed(s.value), s);
+        let st = T::from_computed(s);
         for k in 0..=m {
             let mut row: Vec<Control<T, 4>> = (0..=n)
                 .map(|i| {
@@ -327,7 +250,7 @@ impl<T: Decide<Value = T>> Patch<T> {
             }
         }
         let (r0, r1) = if along_u { self.rect.u } else { self.rect.v };
-        let cut = r0 + (r1 - r0) * s.value;
+        let cut = r0 + (r1 - r0) * s;
         if along_u {
             left.rect.u = (r0, cut);
             right.rect.u = (cut, r1);
@@ -340,9 +263,8 @@ impl<T: Decide<Value = T>> Patch<T> {
 
     /// The four quarters, `((u-lo v-lo, u-lo v-hi), (u-hi v-lo, u-hi v-hi))`.
     pub(crate) fn quartered(&self) -> ((Self, Self), (Self, Self)) {
-        let half = Rounded::exact(0.5);
-        let (a, b) = self.split(true, half);
-        (a.split(false, half), b.split(false, half))
+        let (a, b) = self.split(true, 0.5);
+        (a.split(false, 0.5), b.split(false, 0.5))
     }
 
     /// The cell restricted to `rect`, a rectangle inside its own.
@@ -355,11 +277,11 @@ impl<T: Decide<Value = T>> Patch<T> {
                 (cell.rect.v, rect.v)
             };
             if w0 > r0 {
-                cell = cell.split(along_u, Rounded::ratio((w0 - r0) / (r1 - r0))).1;
+                cell = cell.split(along_u, (w0 - r0) / (r1 - r0)).1;
             }
             let (r0, r1) = if along_u { cell.rect.u } else { cell.rect.v };
             if w1 < r1 {
-                cell = cell.split(along_u, Rounded::ratio((w1 - r0) / (r1 - r0))).0;
+                cell = cell.split(along_u, (w1 - r0) / (r1 - r0)).0;
             }
         }
         cell
@@ -381,48 +303,30 @@ impl<T: Decide<Value = T>> Patch<T> {
             knots(self.rect.u, self.pu)?,
             knots(self.rect.v, self.pv)?,
             self.points().collect(),
-            self.net.iter().map(|h| h[3].value()).collect(),
+            self.net.iter().map(|h| h[3]).collect(),
         )
         .ok()?;
         Some(Surface::Nurbs(Arc::new(surface)))
     }
 }
 
-/// A homogeneous control point, each channel with its rounding
-/// (*Rounding*, module docs); the weight is the last channel.
-pub(crate) type Control<T, const N: usize> = [Tracked<T>; N];
-
-/// Whether the scalar's arithmetic rounds uncharged, so a cut carries
-/// rounding bounds: `f64`, not an enclosure.
-fn tracks<T: Decide>() -> bool {
-    T::WITNESS == geom_core::Witness::Inexact
-}
+/// A homogeneous control point; the weight is the last channel.
+pub(crate) type Control<T, const N: usize> = [T; N];
 
 /// **One blend `x + (y − x)·t`** of two homogeneous control points,
-/// each channel by [`Tracked::step`].
-fn blend<T: Decide, const N: usize>(
-    x: Control<T, N>,
-    y: Control<T, N>,
-    t: Tracked<T>,
-) -> Control<T, N> {
-    core::array::from_fn(|c| x[c].step(y[c], t))
+/// each channel by the kernel's one step ([`SpanLocate::homogeneous_step`]).
+fn blend<T: Decide, const N: usize>(x: Control<T, N>, y: Control<T, N>, t: T) -> Control<T, N> {
+    core::array::from_fn(|c| T::homogeneous_step(x[c], y[c], t))
 }
 
-/// The middle of a value's bracket, the value an `f64` rounding bound is
-/// read at; NaN for the poison.
+/// The middle of a value's bracket; NaN for the poison.
 fn middle<T: Decide>(x: T) -> f64 {
     x.structure_bracket().map_or(f64::NAN, geom::bracket_mid)
 }
 
-/// **One insertion's step**: the [`blend`] of two homogeneous control
-/// points at the ratio `t`, a quotient of two differences of exact knots.
-fn inserted<T: Decide, const N: usize>(x: Control<T, N>, y: Control<T, N>, t: T) -> Control<T, N> {
-    blend(x, y, Tracked::ratio(t))
-}
-
 /// **A homogeneous row refined along `knots`** by inserting `add`,
-/// each step a [`blend`], so an enclosure holds the exact refined row
-/// and the `f64` bound follows the arithmetic: in place on point knots
+/// each step a [`blend`] at a ratio of knots in `[0, 1]`, so an
+/// enclosure holds the exact refined row: in place on point knots
 /// ([`geom_core::spline::plan_inputs::refine_in_place`]), and otherwise
 /// through the kernel's insertion plans
 /// ([`geom_core::spline::plan_inputs::refine_plan`]) applied in the
@@ -439,11 +343,11 @@ fn refined<T: Decide<Value = T>, const N: usize>(
         return Some(row);
     }
     let unread = |row: Vec<Control<T, N>>| {
-        (row.iter().all(|h| !h[N - 1].value().is_poison())).then_some(row)
+        (row.iter().all(|h| !h[N - 1].is_poison())).then_some(row)
     };
     let computed = |v: f64| T::from_computed(v);
     if let Some(row) =
-        geom_core::spline::plan_inputs::refine_in_place(knots, &row, add, &computed, inserted)
+        geom_core::spline::plan_inputs::refine_in_place(knots, &row, add, &computed, blend)
             .ok()?
     {
         return unread(row);
@@ -471,16 +375,16 @@ fn refined_by_plans<T: Decide<Value = T>, const N: usize>(
     let unit = geom_core::spline::Weights::new(vec![T::one(); row.len()]).ok()?;
     let plans = geom_core::spline::plan_inputs::refine_plan(knots, &unit, add).ok()?;
     let mut values: Vec<T> = knots.values().to_vec();
-    let poison: Control<T, N> = [Tracked::exact(T::from_f64(f64::NAN)); N];
+    let poison: Control<T, N> = [T::from_f64(f64::NAN); N];
     let mut row = row;
     for plan in &plans {
-        let pairs: Vec<(Control<T, N>, T)> = row.iter().map(|c| (*c, c[N - 1].value())).collect();
+        let pairs: Vec<(Control<T, N>, T)> = row.iter().map(|c| (*c, c[N - 1])).collect();
         row = plan
             .apply_homogeneous(
                 &values,
                 &pairs,
-                ((poison, poison[N - 1].value()), &held),
-                inserted,
+                ((poison, poison[N - 1]), &held),
+                blend,
             )
             .into_iter()
             .map(|(c, _)| c)
@@ -498,8 +402,7 @@ fn refined_by_plans<T: Decide<Value = T>, const N: usize>(
 /// `geom_brep::patch_bound::patch_cells` reads an `f64` chart and
 /// `PatchSpans::decompose` one interval channel, and this door is
 /// generic over [`Decide`]. `geom_brep`'s spline incidence test cuts the
-/// same way with the same charge
-/// (`work/splice/the-spline-chart-cell-walk-is-written-twice.md`).
+/// same way (`work/splice/the-spline-chart-cell-walk-is-written-twice.md`).
 pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Option<Vec<Patch<T>>> {
     let (ku, kv) = (chart.knot_values_u(), chart.knot_values_v());
     let (pu, pv) = (ku.degree(), kv.degree());
@@ -522,8 +425,8 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
     );
     // Moved and out to homogeneous form.
     let homogeneous = |k: usize| -> Control<T, 4> {
-        let (p, w) = (control[k], Tracked::exact(weights[k]));
-        let at = |x: T, c: T| (Tracked::exact(x) - Tracked::exact(c)) * w;
+        let (p, w) = (control[k], weights[k]);
+        let at = |x: T, c: T| (x - c) * w;
         [at(p.x, centre.x), at(p.y, centre.y), at(p.z, centre.z), w]
     };
     let rows: Vec<Vec<Control<T, 4>>> = (0..nu)
@@ -546,7 +449,7 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
     if !columns
         .iter()
         .flatten()
-        .all(|h| h[3].value().structure_positive())
+        .all(|h| h[3].structure_positive())
     {
         return None;
     }
@@ -581,8 +484,8 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
 
 /// Whether the mutant `site` is named at compile time
 /// (`SPLINE_TRIM_MUTANT`, `option_env!` because
-/// `scripts/gates/no-ambient-env.sh` forbids a runtime read): the
-/// charges read wrong one at a time, each refused by a row in
+/// `scripts/gates/no-ambient-env.sh` forbids a runtime read): one
+/// reading made wrong at a time, each refused by a row in
 /// `spline_region_rows`.
 fn mutant(site: &str) -> bool {
     #[cfg(test)]
@@ -597,17 +500,25 @@ fn mutant(site: &str) -> bool {
     }
 }
 
-/// Every site [`mutant`] answers for.
+/// Every site [`mutant`] answers for: a piece's box of its nodes'
+/// middles, not their enclosures; a trim cut in absolute chart
+/// coordinates, not about its origin; and a halving's step fused.
 #[cfg(test)]
-const MUTANTS: [&str; 7] = [
-    "spline-trim-charge-dropped",
-    "spline-trim-cut-dropped",
-    "spline-trim-read-dropped",
-    "spline-trim-trim-uncharged",
-    "spline-trim-u-unwidened",
-    "spline-trim-shift-untracked",
-    "spline-trim-iso-end-uncharged",
+const MUTANTS: [&str; 3] = [
+    "spline-trim-node-middle",
+    "spline-trim-unmoved",
+    "spline-trim-step-fused",
 ];
+
+/// The origin a trim is held about (`Trim::origin`), the zero where the
+/// mutant cuts it in absolute chart coordinates.
+fn held_about(origin: [f64; 2]) -> [f64; 2] {
+    if mutant("spline-trim-unmoved") {
+        [0.0; 2]
+    } else {
+        origin
+    }
+}
 
 /// The interior knots of `knots` to insert so each reaches multiplicity
 /// `p`, the breaks of a Bézier decomposition; `None` past `p` or at a
@@ -627,16 +538,30 @@ fn bezier_insertions<T: Decide>(knots: &Knots<T>) -> Option<Vec<f64>> {
 }
 
 /// **One piece of the trim's chain**: a rational Bézier curve in the
-/// chart, its control points in homogeneous form, each with its rounding
-/// bound (*Rounding*, module docs).
+/// chart, about the trim's origin ([`Trim::origin`]), its control points
+/// in homogeneous form.
 #[derive(Clone, Debug)]
 pub(crate) struct Piece {
     pub(crate) net: Vec<Node>,
 }
 
-/// A piece's control point in homogeneous form, `[w·u, w·v, w]`, each
-/// channel in `f64` with its bound (*Rounding*, module docs).
-pub(crate) type Node = [Rounded<f64>; 3];
+/// One homogeneous channel of a piece's control point, as the enclosure
+/// `(lo, hi)` its cut leaves: a point (`lo == hi`) at `f64`, the bracket
+/// of the scalar's value at an enclosure.
+pub(crate) type Channel = (f64, f64);
+
+/// A piece's control point in homogeneous form, `[w·u, w·v, w]`.
+pub(crate) type Node = [Channel; 3];
+
+/// **The kernel's one blend step at `f64`**,
+/// [`SpanLocate::homogeneous_step`], at the half.
+fn half_step(x: f64, y: f64) -> f64 {
+    #[cfg(test)]
+    if mutant("spline-trim-step-fused") {
+        return (y - x).mul_add(0.5, x);
+    }
+    <f64 as SpanLocate>::homogeneous_step(x, y, 0.5)
+}
 
 impl Piece {
     pub(crate) fn segment(a: Node, b: Node) -> Self {
@@ -646,15 +571,14 @@ impl Piece {
     /// The chart point `p`, exact.
     #[cfg(test)]
     pub(crate) fn vertex(p: [f64; 2]) -> Node {
-        [
-            Rounded::exact(p[0]),
-            Rounded::exact(p[1]),
-            Rounded::exact(1.0),
-        ]
+        [(p[0], p[0]), (p[1], p[1]), (1.0, 1.0)]
     }
 
+    /// A node out of homogeneous form, on its channels' middles: at
+    /// `f64` the point itself.
     fn point(h: Node) -> [f64; 2] {
-        [h[0].value / h[2].value, h[1].value / h[2].value]
+        let [x, y, w] = h.map(geom::bracket_mid);
+        [x / w, y / w]
     }
 
     pub(crate) fn first(&self) -> Node {
@@ -669,52 +593,45 @@ impl Piece {
         (Self::point(self.first()), Self::point(self.last()))
     }
 
-    /// The control points' box, which holds the piece, widened on each
-    /// side by the worst rounding of a point; `None` for a point with no
-    /// value.
+    /// **The hull of the nodes' enclosures**, which holds the piece (the
+    /// convex-hull property, every weight positive): each node's
+    /// coordinate `h/w` over its channels' brackets, whose range is
+    /// reached at their corners, its weight bracket positive. `None` for a
+    /// weight not shown positive or a coordinate with no value.
     pub(crate) fn bbox(&self) -> Option<Rect> {
         let mut r = Rect::point(f64::INFINITY, f64::INFINITY);
         r.u.1 = f64::NEG_INFINITY;
         r.v.1 = f64::NEG_INFINITY;
-        let mut points = Vec::with_capacity(self.net.len());
-        for control in &self.net {
-            let [x, y] = Self::point(*control);
-            if !x.is_finite() || !y.is_finite() {
+        for &[x, y, w] in &self.net {
+            if w.0.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
                 return None;
             }
-            r.u = (r.u.0.min(x), r.u.1.max(x));
-            r.v = (r.v.0.min(y), r.v.1.max(y));
-            // The box holds the piece only where every weight is positive.
-            if control[2].value.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
+            let held = |(lo, hi): Channel| {
+                #[cfg(test)]
+                if mutant("spline-trim-node-middle") {
+                    let m = geom::bracket_mid((lo, hi)) / geom::bracket_mid(w);
+                    return (m, m);
+                }
+                let q = [lo / w.0, lo / w.1, hi / w.0, hi / w.1];
+                (
+                    q.into_iter().fold(f64::INFINITY, f64::min),
+                    q.into_iter().fold(f64::NEG_INFINITY, f64::max),
+                )
+            };
+            let (u, v) = (held(x), held(y));
+            if ![u.0, u.1, v.0, v.1].iter().all(|c| c.is_finite()) {
                 return None;
             }
-            points.push(dehomogenized(*control, SPLINE_TRIM_WEIGHT)?);
+            r.u = (r.u.0.min(u.0), r.u.1.max(u.1));
+            r.v = (r.v.0.min(v.0), r.v.1.max(v.1));
         }
-        let [du, dv, _] = box_drift(points);
-        if !(du.is_finite() && dv.is_finite()) {
-            return None;
-        }
-        let mut worst = [du, dv];
-        if mutant("spline-trim-trim-uncharged") {
-            return Some(r);
-        }
-        if mutant("spline-trim-u-unwidened") {
-            worst[0] = 0.0;
-        }
-        // Each side moved out by its bound, rounded outward.
-        let side = |(lo, hi): (f64, f64), e: f64| {
-            (
-                Rounded::exact(lo).with_charge(e).outward_ends().0,
-                Rounded::exact(hi).with_charge(e).outward_ends().1,
-            )
-        };
-        Some(Rect {
-            u: side(r.u, worst[0]),
-            v: side(r.v, worst[1]),
-        })
+        Some(r)
     }
 
-    /// The two halves of the piece's parameter, by de Casteljau.
+    /// The two halves of the piece's parameter, by de Casteljau, each
+    /// channel's ends stepped by the kernel's one step ([`half_step`]): at
+    /// the half, a step is increasing in both points, so a bracket's ends
+    /// step to the ends of its midpoint's.
     pub(crate) fn halves(&self) -> (Self, Self) {
         let n = self.net.len() - 1;
         let mut row = self.net.clone();
@@ -723,8 +640,10 @@ impl Piece {
             lo.push(row[0]);
             hi.push(row[n - level]);
             for i in 0..n - level {
-                let half = Rounded::exact(0.5);
-                row[i] = core::array::from_fn(|c| row[i][c].step(row[i + 1][c], half));
+                row[i] = core::array::from_fn(|c| {
+                    let (x, y) = (row[i][c], row[i + 1][c]);
+                    (half_step(x.0, y.0), half_step(x.1, y.1))
+                });
             }
         }
         hi.reverse();
@@ -736,14 +655,12 @@ impl Piece {
         self
     }
 
-    /// The piece moved by `(du, dv)`: `h_c + d_c·w`.
+    /// The piece moved by `(du, dv)`: `h_c + d_c·w`, over the weight's
+    /// bracket.
     pub(crate) fn shifted(&self, du: f64, dv: f64) -> Self {
-        let step = |x: Rounded<f64>, d: f64, w: Rounded<f64>| {
-            let r = x + Rounded::exact(d) * w;
-            if mutant("spline-trim-shift-untracked") {
-                return Rounded::exact(r.value).with_charge(x.error);
-            }
-            r
+        let step = |(lo, hi): Channel, d: f64, w: Channel| {
+            let (a, b) = (d * w.0, d * w.1);
+            (lo + a.min(b), hi + a.max(b))
         };
         Self {
             net: self
@@ -758,11 +675,19 @@ impl Piece {
 /// **A face's trim in its spline chart** (module docs): every loop's
 /// chain, each ring lifted into the outer loop's cover.
 pub(crate) struct Trim {
+    /// Every chain's pieces, about [`Self::origin`].
     pieces: Vec<Piece>,
-    /// The box of every piece.
+    /// The box of every piece, about the origin.
     reach: Rect,
-    /// The chart's knot domain.
+    /// The chart's knot domain, about the origin.
     domain: Rect,
+    /// **The point of the chart the trim is held about**: the middle of
+    /// its knot domain, read once per chart. A query is moved by it on
+    /// entry ([`Self::place`]), so it and the pieces are read at the
+    /// domain's own size wherever the domain lies; near the domain the
+    /// move is exact (Sterbenz), and elsewhere it rounds at the query's
+    /// distance from it.
+    origin: [f64; 2],
     /// The chart's period in each channel it is decided closed in.
     periods: [Option<f64>; 2],
     /// The piece visits one query's reading may make.
@@ -770,15 +695,14 @@ pub(crate) struct Trim {
 }
 
 /// **The chart a trim is read in**: its periods, its knot domain and
-/// the scale its images' ends are charged at.
+/// the origin its trim is held about ([`Trim::origin`]).
 struct TrimChart {
     /// The chart's period in each channel it is decided closed in.
     periods: [Option<f64>; 2],
     /// The chart's knot domain.
     domain: Rect,
-    /// The chart coordinates' magnitude an image's evaluation rounds at:
-    /// the domain's, and a period past it.
-    scale: f64,
+    /// The middle of the domain.
+    origin: [f64; 2],
 }
 
 impl TrimChart {
@@ -821,21 +745,17 @@ impl TrimChart {
             u: (u0.value_channel(), u1.value_channel()),
             v: (v0.value_channel(), v1.value_channel()),
         };
-        let scale = [domain.u.0, domain.u.1, domain.v.0, domain.v.1]
-            .into_iter()
-            .chain(periods.iter().flatten().copied())
-            .map(f64::abs)
-            .fold(0.0, f64::max);
+        let (cu, cv) = domain.centre();
         Ok(Self {
             periods,
             domain,
-            scale,
+            origin: [cu, cv],
         })
     }
 
-    /// **A loop's chain in this chart**: each row of `lift` as its image's
-    /// pieces over its edge's span, in its walk's direction, and the gap
-    /// at each joint closed by a segment.
+    /// **A loop's chain in this chart**, about its origin: each row of
+    /// `lift` as its image's pieces over its edge's span, in its walk's
+    /// direction, and the gap at each joint closed by a segment.
     ///
     /// # Errors
     ///
@@ -875,7 +795,7 @@ impl TrimChart {
             } else {
                 [exit, entry]
             };
-            let mut run = image_pieces(&row.pcurve, row.params(), ends, self.scale)
+            let mut run = image_pieces(&row.pcurve, row.params(), ends, self.origin)
                 .ok_or(SplineTrimGap::NoPieces)?;
             if !walks_forward(body, row.half_edge) {
                 run = run.into_iter().rev().map(Piece::reversed).collect();
@@ -933,6 +853,7 @@ pub(crate) fn ring_decks<T: Decide>(
     let trim = Trim::from_pieces(
         sheet.chain(body, outer).map_err(unread(None))?,
         sheet.domain,
+        sheet.origin,
         sheet.periods,
         PIECE_VISITS,
     )
@@ -979,33 +900,49 @@ impl Trim {
             chains.push(sheet.chain(body, &lift).ok()?);
         }
         let mut chains = chains.into_iter();
-        let outer = Self::from_pieces(chains.next()?, sheet.domain, sheet.periods, piece_visits)?;
+        let outer = Self::from_pieces(
+            chains.next()?,
+            sheet.domain,
+            sheet.origin,
+            sheet.periods,
+            piece_visits,
+        )?;
         let rings: Vec<Vec<Piece>> = chains.collect();
         outer.with_rings(cells, rings, band)
     }
 
-    /// The trim the chain `pieces` bounds, with no ring.
+    /// The trim the chain `pieces`, held about `origin`, bounds, with no
+    /// ring, on the knot `domain`.
     pub(crate) fn from_pieces(
         pieces: Vec<Piece>,
         domain: Rect,
+        origin: [f64; 2],
         periods: [Option<f64>; 2],
         piece_visits: usize,
     ) -> Option<Self> {
+        let reach = Self::reach_of(&pieces)?;
+        let origin = held_about(origin);
+        Some(Self {
+            pieces,
+            reach,
+            domain: domain.shifted(-origin[0], -origin[1]),
+            origin,
+            periods,
+            piece_visits,
+        })
+    }
+
+    /// The box of every piece; `None` where one has none.
+    fn reach_of(pieces: &[Piece]) -> Option<Rect> {
         let mut reach = pieces.first()?.bbox()?;
-        for p in &pieces {
+        for p in pieces {
             let b = p.bbox()?;
             reach = Rect {
                 u: (reach.u.0.min(b.u.0), reach.u.1.max(b.u.1)),
                 v: (reach.v.0.min(b.v.0), reach.v.1.max(b.v.1)),
             };
         }
-        Some(Self {
-            pieces,
-            reach,
-            domain,
-            periods,
-            piece_visits,
-        })
+        Some(reach)
     }
 
     /// **This outer trim with `rings` in its cover**, each moved by the
@@ -1024,13 +961,18 @@ impl Trim {
             let [du, dv] = shift.offset;
             pieces.extend(ring.iter().map(|p| p.shifted(du, dv)));
         }
-        Self::from_pieces(pieces, self.domain, self.periods, self.piece_visits)
+        let reach = Self::reach_of(&pieces)?;
+        Some(Self {
+            pieces,
+            reach,
+            ..self
+        })
     }
 
     /// **The ring rule over this trim** ([`crate::pcurves::place_ring`]):
-    /// the one shift that puts a ring whose chain starts at `at` in this
-    /// trim's region, each candidate read in the cover by
-    /// [`Self::place_in_cover`].
+    /// the one shift that puts a ring whose chain, held about this trim's
+    /// origin, starts at `at` in this trim's region, each candidate read in
+    /// the cover by [`Self::place_in_cover`].
     pub(crate) fn ring_shift<T: Decide<Value = T>>(
         &self,
         cells: &[Patch<T>],
@@ -1052,17 +994,20 @@ impl Trim {
     /// or `Out` only where every piece is decided clear of it, along the
     /// chart, past the band, in every copy of `q` a period apart on each
     /// closed channel. `cells` is the chart's Bézier decomposition, which
-    /// the window's arms are read off.
+    /// the window's arms are read off; `q` is in the chart's own
+    /// coordinates, and is read about the trim's origin.
     pub(crate) fn place<T: Decide<Value = T>>(
         &self,
         cells: &[Patch<T>],
         q: Rect,
         band: Band,
     ) -> Side {
-        self.read_window(cells, q, band, true)
+        let [ou, ov] = self.origin;
+        self.read_window(cells, q.shifted(-ou, -ov), band, true)
     }
 
-    /// [`Self::place`] of `q` alone, in the cover, with no copy.
+    /// [`Self::place`] of `q`, about the origin, alone, in the cover, with
+    /// no copy.
     fn place_in_cover<T: Decide<Value = T>>(
         &self,
         cells: &[Patch<T>],
@@ -1072,8 +1017,9 @@ impl Trim {
         self.read_window(cells, q, band, false)
     }
 
-    /// The window round `q` its reading is metered over: its arms, then
-    /// its way out, then the copies (`copies`) or `q` alone.
+    /// The window round `q` (about the origin) its reading is metered
+    /// over: its arms, read off the cells at the window's place in the
+    /// chart, then its way out, then the copies (`copies`) or `q` alone.
     fn read_window<T: Decide<Value = T>>(
         &self,
         cells: &[Patch<T>],
@@ -1101,7 +1047,8 @@ impl Trim {
             let Some(window) = window.overlap(self.domain) else {
                 return Side::Near(None);
             };
-            let arms = match window_arms(cells, window, band) {
+            let [ou, ov] = self.origin;
+            let arms = match window_arms(cells, window.shifted(ou, ov), band) {
                 Ok(arms) => arms,
                 Err(diag) => {
                     pending = pending.or(diag);
@@ -1262,14 +1209,13 @@ impl<T: Decide> ChainPiece<T> for Piece {
 }
 
 /// Close the chain's gap to `to`: a segment from its last end, where
-/// that end is not `to` itself in homogeneous form, so the computed chain
-/// is continuous (a query clear of every widened box reads the parity of
-/// the exact chain, *Rounding*).
+/// that end is not `to` itself in homogeneous form, so the chain is
+/// continuous.
 fn close_gap(chain: &mut Vec<Piece>, to: Node) {
     if let Some(last) = chain.last() {
         let from = last.last();
         #[allow(clippy::float_cmp)] // one control point, read twice
-        if from.map(|c| c.value) != to.map(|c| c.value) {
+        if from != to {
             chain.push(Piece::segment(from, to));
         }
     }
@@ -1281,69 +1227,72 @@ fn walks_forward<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> bool {
     proven(&body.edges, edge, EntityId::Edge).he_plus == he
 }
 
-/// **An image's pieces over its edge's span `[t0, t1]`**, forward: an
-/// iso line or an iso arc is the segment between its two `ends` (its
-/// image is that segment, whatever its parameterization; `ends` are the
-/// joints the loop's lift reads at its edge's start and end,
-/// [`crate::pcurves::Lift::joint_point`]), a fitted or general
-/// image its Bézier pieces over the span. `None` for any other kind, or
-/// where the decomposition does not run. An end is held at its
-/// bracket's middle, off by the bracket's half-width and, at `f64`, by a
-/// short chain's rounding at `scale` past it (`p0 + d·g`).
+/// **An image's pieces over its edge's span `[t0, t1]`**, forward, held
+/// about `origin` ([`Trim::origin`]): an iso line or an iso arc is the
+/// segment between its two `ends` (its image is that segment, whatever
+/// its parameterization; `ends` are the joints the loop's lift reads at
+/// its edge's start and end, [`crate::pcurves::Lift::joint_point`]), each
+/// end its bracket; a fitted or general image its Bézier pieces over the
+/// span ([`bezier_pieces`]), whose run's ends also hold the image's
+/// enclosure at the span's bracketed ends. `None` for any other kind, or
+/// where the decomposition does not run.
 pub(crate) fn image_pieces<T: Decide>(
     pcurve: &Pcurve<T>,
     (t0, t1): (T, T),
     [a, b]: [geom_core::Point2<T>; 2],
-    scale: f64,
+    origin: [f64; 2],
 ) -> Option<Vec<Piece>> {
-    let end = |p: geom_core::Point2<T>| {
-        let [x, y] = [p.x, p.y].map(|c| {
-            let r = Tracked::exact(c).at_middle();
-            if tracks::<T>() && !mutant("spline-trim-iso-end-uncharged") {
-                r.with_charge(rounding_charge(r.value.abs() + scale))
-            } else {
-                r
-            }
-        });
-        [x, y, Rounded::exact(1.0)]
-    };
+    let [ou, ov] = held_about(origin);
+    let moved = |x: T, o: f64| x.structure_bracket().map(|(lo, hi)| (lo - o, hi - o));
     match pcurve {
         Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => {
-            Some(vec![Piece::segment(end(a), end(b))])
+            let end = |p: geom_core::Point2<T>| Some([moved(p.x, ou)?, moved(p.y, ov)?, (1.0, 1.0)]);
+            Some(vec![Piece::segment(end(a)?, end(b)?)])
         }
         Pcurve::Fitted(image) | Pcurve::General(image) => {
-            let mut run =
-                bezier_pieces(&image.value_view(), t0.value_channel(), t1.value_channel())?;
-            if !tracks::<T>() {
-                // The span's ends are brackets, cut at their value: each
-                // end of the run is also off by the image's reach over its
-                // bracket, its enclosure's middle and half-width.
-                let reach = |h: &mut Node, at: geom_core::Point2<T>| {
-                    for (c, x) in [at.x, at.y].into_iter().enumerate() {
-                        // The end's distance from the run's end point, both
-                        // read in `f64` with their roundings, scaled back
-                        // into homogeneous form.
-                        let x = Tracked::exact(x).at_middle();
-                        let q = Rounded::exact(h[c].value).div_exact(h[2].value);
-                        let off = Rounded::exact((x - q).magnitude());
-                        let w = Rounded::exact(h[2].value.abs());
-                        h[c] = h[c].with_charge((off * w).magnitude());
-                    }
-                };
-                reach(run.first_mut()?.net.first_mut()?, image.eval(t0));
-                reach(run.last_mut()?.net.last_mut()?, image.eval(t1));
+            let mut run = bezier_pieces(
+                &image.value_view(),
+                t0.value_channel(),
+                t1.value_channel(),
+                origin,
+            )?;
+            if T::WITNESS == geom_core::Witness::Inexact {
+                return Some(run);
             }
+            // At an enclosure the span's ends are brackets, and the run is
+            // cut at their value: each end of the run also holds the
+            // image's enclosure over its bracket, in homogeneous form at
+            // the node's weight.
+            let hold = |h: &mut Node, at: geom_core::Point2<T>| -> Option<()> {
+                let w = h[2];
+                for (c, x) in [moved(at.x, ou)?, moved(at.y, ov)?].into_iter().enumerate() {
+                    let q = [x.0 * w.0, x.0 * w.1, x.1 * w.0, x.1 * w.1];
+                    let (lo, hi) = (
+                        q.into_iter().fold(h[c].0, f64::min),
+                        q.into_iter().fold(h[c].1, f64::max),
+                    );
+                    h[c] = (lo, hi);
+                }
+                Some(())
+            };
+            hold(run.first_mut()?.net.first_mut()?, image.eval(t0))?;
+            hold(run.last_mut()?.net.last_mut()?, image.eval(t1))?;
             Some(run)
         }
         _ => None,
     }
 }
 
-/// The Bézier pieces of `image` over `[a, b]`, ascending.
+/// **The Bézier pieces of `image` over `[a, b]`**, ascending, held about
+/// `origin`: each control point moved by it before it is weighted
+/// (`(x − o)·w`; a move of the curve's affine points, which leaves its
+/// weights as they are), then cut at the image's scalar, each node the
+/// enclosure of its channels.
 pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
     image: &NurbsCurve2<T>,
     a: f64,
     b: f64,
+    origin: [f64; 2],
 ) -> Option<Vec<Piece>> {
     let p = image.degree();
     let (lo, hi) = image.domain();
@@ -1376,21 +1325,22 @@ pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
     let mut bk: Vec<f64> = runs.iter().map(|&(v, _)| v).chain([a, b]).collect();
     bk.sort_by(f64::total_cmp);
     bk.dedup();
+    let [ou, ov] = held_about(origin).map(T::from_f64);
     let row = image
         .control()
         .iter()
         .zip(image.weights())
-        .map(|(c, &w)| {
-            let w = Tracked::exact(w);
-            [Tracked::exact(c.x) * w, Tracked::exact(c.y) * w, w]
-        })
+        .map(|(c, &w)| [(c.x - ou) * w, (c.y - ov) * w, w])
         .collect();
     let control = refined(image.knot_values(), row, &add)?;
     if control.len() != (bk.len() - 1) * p + 1 {
         return None;
     }
-    // Out of the scalar: each channel's bracket middle.
-    let out_of_scalar = |h: Control<T, 3>| -> Node { h.map(|c| c.at_middle()) };
+    // Out of the scalar: each channel's bracket.
+    let out_of_scalar = |h: Control<T, 3>| -> Option<Node> {
+        let [x, y, w] = h.map(|c| c.structure_bracket());
+        Some([x?, y?, w?])
+    };
     let mut out = Vec::new();
     for k in 0..bk.len() - 1 {
         if bk[k] < a || bk[k + 1] > b {
@@ -1399,7 +1349,7 @@ pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
         out.push(Piece {
             net: (k * p..=k * p + p)
                 .map(|i| out_of_scalar(control[i]))
-                .collect(),
+                .collect::<Option<_>>()?,
         });
     }
     (!out.is_empty()).then_some(out)
@@ -1440,14 +1390,13 @@ fn window_arms<T: Decide<Value = T>>(
 mod refine_rows {
     use core::num::NonZeroUsize;
 
-    use geom_core::running::Tracked;
     use geom_core::spline::Knots;
     use geom_core::{Decide, Interval, Real};
 
     use super::{Control, refined, refined_by_plans};
 
     /// Whether [`refined`] and [`refined_by_plans`] answer one row alike,
-    /// every channel's value and bound bit for bit (`Debug` spells each
+    /// every channel bit for bit (`Debug` spells each
     /// `f64` to its last bit); `true` where it refines.
     fn agrees<T: Decide<Value = T>>(
         knots: &Knots<T>,
@@ -1457,7 +1406,7 @@ mod refine_rows {
     ) -> bool {
         let ours = refined(knots, row.to_vec(), add);
         let theirs = refined_by_plans(knots, row.to_vec(), add, &|v| T::from_computed(v))
-            .filter(|r| r.iter().all(|h| !h[2].value().is_poison()));
+            .filter(|r| r.iter().all(|h| !h[2].is_poison()));
         assert_eq!(format!("{ours:?}"), format!("{theirs:?}"), "{label}");
         ours.is_some()
     }
@@ -1504,15 +1453,14 @@ mod refine_rows {
                         [w * rng.range(-2.0, 2.0), w * rng.range(-2.0, 2.0), w]
                     })
                     .collect();
-                let at_f64: Vec<Control<f64, 3>> =
-                    row.iter().map(|c| c.map(Tracked::exact)).collect();
+                let at_f64: Vec<Control<f64, 3>> = row.clone();
                 if agrees(&knots, &at_f64, add, &format!("{label}: {what}, f64")) {
                     answered += 1;
                 }
                 let lifted = knots.lift(Interval::from_f64);
                 let at_interval: Vec<Control<Interval, 3>> = row
                     .iter()
-                    .map(|c| c.map(|x| Tracked::exact(Interval::from_bounds(x, x + 1e-12))))
+                    .map(|c| c.map(|x| Interval::from_bounds(x, x + 1e-12)))
                     .collect();
                 agrees(
                     &lifted,

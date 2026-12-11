@@ -250,7 +250,7 @@ fn carrier_walk<T: Decide<Value = T>>(
     let mut visits = 0usize;
     let mut pending: Option<Indeterminate> = None;
     while let Some((cell, known, depth)) = queue.pop_front() {
-        match cell.floor(q).decide(SPLINE_REGION_CARRIER, band) {
+        match decide(SPLINE_REGION_CARRIER, cell.floor(q), band) {
             Ok(Sign::Positive) => continue,
             Ok(_) => {}
             Err(diag) => keep(&mut pending, Some(diag)),
