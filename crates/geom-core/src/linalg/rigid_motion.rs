@@ -95,7 +95,7 @@
 //! # The mints that decide nothing
 //!
 //! - [`RigidMotion::squared`] — a stated axis over its length and a
-//!   stated reference's part square to it over its own, poison where
+//!   stated reference's part square to it (`square_part`) over its own, poison where
 //!   either is zero; [`RigidMotion::squared_about`], the same about a
 //!   unit axis the caller already holds, the axis kept bit for bit.
 //!   Both are banned in production (`clippy.toml`): a frame there is a
@@ -179,23 +179,23 @@
 //! # The mint invariant
 //!
 //! **At `f64` every mint stores axes within 32 units of roundoff of a
-//! rotation** (`MINT_UNITS`, held by the suites): each stored column within that distance of
-//! the matching column of the polar factor of the three. The mints by
-//! construction round a formula that is a rotation over the reals, each
-//! entry a short chain; the mints that decide nothing sign, permute or
-//! re-place a minted frame's entries, or square stated directions, the
-//! seam posed as the part of the reference square to the axis that does
-//! not cancel (`square_part`), so at every width of the pair; and
-//! every product and image of a frame (a composition, an inverse, a
-//! frame carried, reflected, spun or turned) is measured as one
-//! (`measured_frame`): kept within its rounding, squared about its `w`
-//! past it, so no chain of products drifts. It is a property of
-//! construction and nothing reads it: a frame is read as the rotation it
-//! holds, its stored axes at `f64` and the enclosure of their polar
-//! factor at `Interval` ([`RigidMotion::map_scalar`]). The rows of
-//! `mint_rows` hold each mint, and chains of 4,000 products, to it
-//! against the exact distance (`crate::test_support::polar_distance`).
-//!
+//! rotation**: each stored column within that distance of the matching
+//! column of the polar factor of the three. Every product and image of a
+//! frame, and every mint by construction through `from_linear`, is
+//! measured by `measured_frame`, which keeps the columns only where each
+//! of the Gram defect's entries is within its charge (`16u` of terms
+//! near 2, so `32u`, and `35u` with the margin's own rounding); a column
+//! of that defect is then under `√3·35u` long, and the distance to the
+//! polar factor, half that to first order, under `30.3u`. A frame past
+//! the charge is squared about its `w`, and a squared seam is posed so it
+//! does not cancel (`square_part`), within a few units at every width.
+//! The mints that sign, permute or re-place a frame's axes store a
+//! minted frame's entries. So no chain of products drifts. It is a
+//! property of construction and nothing reads it: a frame is read as the
+//! rotation it holds, its stored axes at `f64` and the enclosure of their
+//! polar factor at `Interval` ([`RigidMotion::map_scalar`]). `mint_rows`
+//! holds each mint to it (`MINT_UNITS`) against the exact distance
+//! (`crate::test_support::polar_distance`).
 //!
 //! # Crossing scalars
 //!
@@ -1285,11 +1285,11 @@ impl<T: SpanLocate> RigidMotion<T> {
 
 impl<T: Real> RigidMotion<T> {
     /// **A frame squared with no decision**: the third axis `w` over its
-    /// own length, the first the part of `u` square to it, `u − a(a·u)`
-    /// over its own length, and the second their cross product. For a `u`
-    /// already square to rounding (a frame's own stated axes)
-    /// `a·u` is at the rounding's scale, so the subtraction moves `u` by
-    /// far less than its own width at an enclosure scalar. Each is
+    /// own length, the first the part of `u` square to it (`square_part`:
+    /// `w × (u × w)` at `f64`, `u − w(w·u)` at an enclosure) over its own
+    /// length, and the second their cross product. For a `u` already
+    /// square to rounding (a frame's own stated axes) the part moves `u`
+    /// by far less than its own width at an enclosure scalar. Each is
     /// unit, and the three orthonormal and right-handed, over the reals
     /// wherever `w` and `u`'s part square to it are not zero; where one
     /// is, the axes are poison (the totality policy's NaN or NaI, which
@@ -1388,16 +1388,23 @@ impl<T: Real> RigidMotion<T> {
 /// the outer product leaves a component along `a` within a few units of
 /// roundoff of the result's length, at every width: the frame it seams
 /// is a rotation to a few units (the mint invariant, module docs). A
-/// zero component reads `+0`: the outer product's difference of two zero
-/// products can read `−0`, which an `atan2` read off the seam turns by
-/// half a turn, so the zero vector is added (`−0 + 0 = +0`, every other
-/// value unchanged).
+/// zero component of the seam reads `+0`: the outer product's difference
+/// of two zero products can read `−0`, which an `atan2` read off the seam
+/// turns by half a turn, so the zero vector is added (`−0 + 0 = +0`, every
+/// other value unchanged).
+///
+/// It is [`Vec3::reject_from`]'s cross-form rejection about an axis that
+/// is unit by its witness, so without that door's division by `|a|²`,
+/// which here would add a rounding and move every bit for no reach the
+/// session box asks of it.
 ///
 /// At an enclosure scalar ([`Witness::Exact`](crate::Witness::Exact))
 /// it is `x − a(a·x)`: either form encloses the same real part, so there
-/// rounding is the enclosure's, and the difference's is the narrower
-/// (its `a` enters twice, not three times). The one spelling of a seam
-/// squared about an axis, for every mint that squares one.
+/// rounding is the enclosure's, and the frame the centred squaring
+/// (`Real::square_frame`) builds on the difference is the narrower
+/// (`mint_rows`' enclosure row says by how much); `Interval` frames
+/// squared from brackets keep their bits. The mints that square a seam
+/// about an axis read it here.
 fn square_part<T: Real>(a: Vec3<T>, x: Vec3<T>) -> Vec3<T> {
     match T::WITNESS {
         crate::Witness::Inexact => a.cross(x.cross(a)) + Vec3::zero(),
@@ -2047,13 +2054,13 @@ impl<T: Decide> RigidMotion<T> {
     /// predicate of its own.
     ///
     /// Evaluation order (fixed, D9): `u = normalize(u_raw)`, then
-    /// `v_perp = v_raw − u·(v_raw·u)`, then `v = normalize(v_perp)`,
-    /// then `w = u × v`. On a pair that is already exactly orthonormal
-    /// every step is exact and the
-    /// frame's axes are the caller's vectors bit for bit, with one
-    /// exception: a `−0.0` component of `v_raw` comes back `+0.0`,
-    /// because the residual subtracts `−0.0` from it and IEEE 754
-    /// gives that sum the positive sign.
+    /// `v_perp` the part of `v_raw` square to `u` (`square_part`: `u ×
+    /// (v_raw × u)` at `f64`, `v_raw − u·(v_raw·u)` at an enclosure), then
+    /// `v = normalize(v_perp)`, then `w = u × v`. On a pair that is
+    /// already exactly orthonormal every step is exact and the frame's
+    /// axes are the caller's vectors bit for bit, with one exception: a
+    /// `−0.0` component of `v_raw` comes back `+0.0`, because the part
+    /// writes a zero `+0`.
     ///
     /// # Errors
     ///
@@ -3398,8 +3405,9 @@ mod tests {
         for (o, axis_raw, ref_raw) in decided_corpus() {
             let f =
                 RigidMotion::from_axis_and_reference(o, axis_raw, ref_raw, SITE, band()).unwrap();
-            let aim = axis_raw.normalize();
-            let x = (aim.cross(ref_raw.cross(aim)) + Vec3::zero()).normalize();
+            // The seam's arithmetic is `mint_rows`' to hold; here the
+            // placement is the stored seam, the aim and their cross.
+            let (aim, x) = (axis_raw.normalize(), f.u().get());
             let hand =
                 Affine3::from_parts(Mat3::from_cols(x, aim.cross(x), aim), o - Point3::origin());
             assert_eq!(bits12(&f.to_affine()), bits12(&hand), "from_axis at {o:?}");
@@ -3436,14 +3444,15 @@ mod tests {
     /// **Gram–Schmidt on an exactly orthonormal pair changes no bit.**
     /// That is what lets a caller which used to hand two exact axes to
     /// a frame constructor route through the mint instead: the
-    /// normalize divides by exactly `1.0`, and the residual subtracts
-    /// exactly zero.
+    /// normalize divides by exactly `1.0`, and the part square to `u`
+    /// of an exact axis square to it is that axis, its products of `0`
+    /// and `±1` exact.
     #[test]
     fn gram_schmidt_keeps_an_exact_pair_bit_for_bit() {
         // Written as literals with `+0.0` in the zero slots, which is
         // how a call site spells a signed axis. A `−0.0` slot in the
-        // YIELDED axis is the one thing the residual does not carry:
-        // `−0.0 − (−0.0)` is `+0.0`, so the subtraction's sign wins.
+        // YIELDED axis is the one thing the part does not carry: it
+        // writes a zero `+0`.
         let axes = [
             Vec3::new(1.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
@@ -5914,6 +5923,10 @@ mod mint_rows {
             );
             note("spun_toward", &f.spun_toward(Vec2::new(raw.0.x, raw.0.y)));
             note(
+                "spun_onto",
+                &f.spun_onto(UnitVec2::normalized(Vec2::new(raw.1.y, raw.1.z))),
+            );
+            note(
                 "quarter_turned_renormalized",
                 &f.quarter_turned_renormalized(),
             );
@@ -6045,5 +6058,107 @@ mod mint_rows {
             }
         }
         println!("chains: worst {worst:.2}u");
+    }
+
+    /// **The decided mints admit written pairs, each within the bound**:
+    /// the static witness the sweep's `Ok` arms lean on, so a door that
+    /// refused every draw would not leave the sweep reading nothing.
+    #[test]
+    fn the_decided_mints_admit_written_pairs_within_the_bound() {
+        let o = Point3::new(1.5, -2.0, 0.25);
+        let pairs = [
+            (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
+            (Vec3::new(1.0, 2.0, 3.0), Vec3::new(-2.0, 1.0, 0.5)),
+            (Vec3::new(0.3, -0.4, 0.866), Vec3::new(0.3, -0.4, 0.867)),
+            (Vec3::new(1e3, -2e2, 7.0), Vec3::new(1e-3, 4e-3, -2e-3)),
+        ];
+        for (axis, reference) in pairs {
+            let aim = UnitVec3::new(axis, SITE, band()).unwrap();
+            for (name, m) in [
+                (
+                    "gram_schmidt",
+                    RigidMotion::gram_schmidt(o, axis, reference, SITE, band()),
+                ),
+                (
+                    "from_aim_and_reference",
+                    RigidMotion::from_aim_and_reference(o, aim, reference, SITE, band()),
+                ),
+                (
+                    "from_axis_and_reference",
+                    RigidMotion::from_axis_and_reference(o, axis, reference, SITE, band()),
+                ),
+            ] {
+                let m = m.unwrap_or_else(|e| panic!("{name} at {axis:?}, {reference:?}: {e:?}"));
+                assert!(
+                    units(&m) * crate::UNIT_ROUNDOFF <= bound(),
+                    "{name} at {axis:?}, {reference:?}: {:.2}u",
+                    units(&m)
+                );
+            }
+        }
+    }
+
+    /// **Whatever a decided mint admits at the least band is a rotation**:
+    /// a pair parallel in intent that its own rounding lets through is not
+    /// stored as a seam along the axis. Red with the seam squared as
+    /// `u − a(a·u)`, which admits `(1, 1, 1)` against itself with `u = −w`.
+    #[test]
+    fn what_the_least_band_admits_is_a_rotation() {
+        let least = Band::least();
+        let o = Point3::origin();
+        let mut seen = 0;
+        for a in [
+            [1.0, 1.0, 1.0],
+            [1.0, 1.0, 0.0],
+            [0.1, 0.2, 0.3],
+            [0.3, -0.4, 0.866],
+            [
+                0.267_261_241_912_424,
+                0.534_522_483_824_849,
+                0.801_783_725_737_273,
+            ],
+            [0.6, 0.0, 0.8],
+        ] {
+            let axis = Vec3::new(a[0], a[1], a[2]);
+            for k in [1.0, 2.0, 3.0] {
+                if let Ok(m) = RigidMotion::from_axis_and_reference(o, axis, axis * k, SITE, least)
+                {
+                    seen += 1;
+                    let cos = m.u().get().dot(m.w().get()).abs();
+                    assert!(cos < 1e-15, "{a:?} × {k}: u·w = {cos:e}");
+                    assert!(units(&m) * crate::UNIT_ROUNDOFF <= bound(), "{a:?} × {k}");
+                }
+            }
+        }
+        assert!(seen > 0, "the fixtures admit none: the row reads nothing");
+    }
+
+    /// **At an enclosure the seam is squared as the difference**, bit for
+    /// bit, over bracket axes and references: the choice `square_part`
+    /// makes. Its reason is the frame it seams: the centred squaring of a
+    /// sweep station's frame encloses `7.4e-14` wide with the cross form
+    /// and under its `5e-14` floor with the difference
+    /// (`sweep`'s `every_station_frame_is_minted_within_its_floor`),
+    /// although on a bare bracket part the difference is the wider (a
+    /// median 1.24 times, at half-widths `10⁻¹⁴` to `10⁻⁸`).
+    #[test]
+    fn at_an_enclosure_the_seam_is_squared_as_the_difference() {
+        use crate::interval::Interval;
+        use crate::real::Bounds;
+        let mut rng = fuzz::start("rigid_motion::mint_rows::enclosure_part");
+        let ends =
+            |v: Vec3<Interval>| [v.x, v.y, v.z].map(|c| (c.lo().to_bits(), c.hi().to_bits()));
+        for _ in 0..fuzz::scaled(200) {
+            let (a, x) = (unit(&mut rng).get(), vec(&mut rng, 1.0));
+            let spread = rng.log_uniform(1e-14, 1e-8);
+            let bracket = |v: Vec3<f64>| v.map(|c| Interval::from_bounds(c - spread, c + spread));
+            let (ai, xi) = (bracket(a), bracket(x));
+            assert_eq!(
+                ends(square_part(ai, xi)),
+                ends(xi - ai * ai.dot(xi)),
+                "{}",
+                fuzz::replay()
+            );
+        }
     }
 }

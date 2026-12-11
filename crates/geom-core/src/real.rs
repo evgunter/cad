@@ -215,6 +215,13 @@ impl SymRegistration {
 /// the same question about the same channel, so they read one marker
 /// rather than two roster copies.
 ///
+/// A frame reads it too, for what its stored entries claim (`f64`: one
+/// rotation rounded; an enclosure: that rotation enclosed, so
+/// `RigidMotion::map_scalar` and `measured_frame` treat them apart), and
+/// so which spelling of a seam the squaring mints take: at a point scalar
+/// the one well conditioned at every width, at an enclosure the one whose
+/// centred frame is the narrower (`rigid_motion`'s `square_part`).
+///
 /// **That they cannot drift is a property of the PIN, not of the
 /// marker**, and the difference is one a first cut got wrong: a const
 /// read in two places still lets a scalar declare one thing and answer
