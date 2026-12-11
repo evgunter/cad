@@ -4694,12 +4694,13 @@ pub enum BooleanError {
         /// The re-chart's refusal.
         source: EulerOpError,
     },
-    /// A one-carrier glue would leave its faces on one record, but the
-    /// record its census keeps does not hold every cell of the faces it
-    /// moves within ε ([`crate::one_record::ClassUnheld`]): the input's
-    /// geometry, refused with the class's lever. In a fold step, the
-    /// moved faces are read against the record they land on, whatever
-    /// verdict proposed the pair.
+    /// A class of faces the operation would leave on one record, read
+    /// whole, where no record it wears holds every cell of the faces it
+    /// moves within ε: a Boolean's glued classes with the output merge's
+    /// runs they meet, or an n-ary fold's class across its members, read
+    /// before any step (`NaryRefusal::Class`)
+    /// ([`crate::one_record::ClassUnheld`]): the input's geometry,
+    /// refused with the class's lever.
     ClassUnheld {
         /// The class reading's refusal.
         refusal: crate::one_record::ClassUnheld,
@@ -5600,7 +5601,9 @@ impl BooleanError {
             Self::ApexSection { reading, .. } => reading.refusal(),
             Self::Join(j) => j.error().refusal(),
             Self::ToolFuseRefused { why } => match why.as_ref() {
-                ToolFuseRefusal::Step(error) => error.refusal(),
+                ToolFuseRefusal::Step(error) | ToolFuseRefusal::Class { error, .. } => {
+                    error.refusal()
+                }
                 ToolFuseRefusal::Holding { .. } => Ok(Refusal::Limit),
             },
             Self::ResultInvalid { findings } => findings.refusal(),
@@ -6545,6 +6548,16 @@ impl BooleanError {
                     f,
                     "fusing the cut's resting tool pieces into one material refused: {error}",
                 ),
+                ToolFuseRefusal::Class {
+                    kept,
+                    member,
+                    error,
+                } => write!(
+                    f,
+                    "fusing the cut's resting tool pieces into one material refused on the \
+                     class their faces make, read across pieces {kept} and {member} of the \
+                     fused group before any of them was joined: {error}",
+                ),
                 ToolFuseRefusal::Holding { .. } => write!(
                     f,
                     "the cut's tool is pieces resting on each other, which the Boolean fuses \
@@ -6633,7 +6646,11 @@ impl BooleanError {
                 "a face the Boolean decided one carrier with its partner does not certify on \
                  the record they were left on: {source}. {KERNEL_DEFECT_ENDING}"
             ),
-            Self::ClassUnheld { refusal } => write!(f, "the Boolean's glue: {refusal}"),
+            Self::ClassUnheld { refusal } => write!(
+                f,
+                "the class of faces the operation's one-carrier verdicts glue, read whole \
+                 across its operands: {refusal}"
+            ),
             Self::JoinDesync { what } => write!(
                 f,
                 "A/B lockstep invariant violated: {what} (kernel bug or corrupt \
@@ -10159,6 +10176,20 @@ pub enum ToolFuseRefusal {
     /// solids carved out of it: a seat the union has no glue arm for
     /// refuses here, naming the carrier pair.
     Step(BooleanError),
+    /// The union's read of a class of the solids' faces its verdicts
+    /// glue, before any fold step, refused ([`crate::NaryRefusal::Class`]):
+    /// `kept` and `member` are the solids, by their places in the group
+    /// of `B`'s solids the fuse joins (its solids in `B`'s solid order),
+    /// whose face the refusal reads against and whose cell or face
+    /// refused; `error` is in those solids' keys.
+    Class {
+        /// The solid whose face wears the description read against.
+        kept: usize,
+        /// The solid whose cell or face refused.
+        member: usize,
+        /// The refusal.
+        error: BooleanError,
+    },
     /// What `face`, a face of the union, holds of `B`'s faces could not
     /// be read, so the cut cannot name the tool's faces it cuts along.
     Holding {
@@ -10252,11 +10283,17 @@ mod merge_lift {
     /// undescribed edge reaches a caller one way.
     impl From<MergeCoplanarError> for BooleanError {
         fn from(error: MergeCoplanarError) -> Self {
-            // The output merge's class reading refuses as the glue's does,
-            // typed, at the glue's standing.
-            if let MergeCoplanarError::ClassUnheld { refusal } = error {
-                return Self::ClassUnheld { refusal };
-            }
+            // The output merge reads the glue's classes with its runs, so
+            // its class reading and its act refuse as the Boolean's own.
+            let error = match error {
+                MergeCoplanarError::ClassUnheld { refusal } => {
+                    return Self::ClassUnheld { refusal };
+                }
+                MergeCoplanarError::OneRecordUncertified { error } => {
+                    return Self::OneRecordUncertified { source: error };
+                }
+                error => error,
+            };
             match error.kept_boundary() {
                 Some(described) => super::ops::of_describe(described),
                 None => Self::Merge(BooleanMerge(error)),
