@@ -250,3 +250,17 @@ hosted probe, the cost witnesses in the PR body, the two follow-up rows filed,
 `LEAN` re-measured (any change left to them), their pyramid and holed-plate rows
 re-measured (evidence only), and log lines on open and merge. No ratified text
 names the floor (grepped `docs/DESIGN.md` and the crate READMEs).
+
+## 2026-12-10 — PR 8930 (the per-cell depth floor) opened; review tier dual, letter H (EMBEDCONE orchestrator)
+
+The cell-floor lane opened PR 8930 at `gate ok` (head `e356b9a8db`, merged with
+main past PR 8769). **Review tier: dual, letter H** — the walk's depth floor is
+read by every ask the walk certifies, so a wrong floor moves verdicts across the
+kernel, and the floor is EMBEDWALK's ground, which it will build its narrow-sector
+work over (broad and hard to change later). Logged here at the review's dispatch,
+before the draw, rather than at spec as the tiers ask: a slip, noted. Concurrent
+pair under `docs/SECOND-REVIEWER-PROTOCOL.md` on the frozen head.
+The lane also found `certified_endpoint_census` red on main itself, in geom-brep's
+`ssi/certify.rs` (31/4 against 27/4 pinned) and `ssi/enclose.rs` (48/37 against
+35/34), on main `7f1367acbc` (run 48696691053): not this PR's and not this
+program's; reported to Ev.
