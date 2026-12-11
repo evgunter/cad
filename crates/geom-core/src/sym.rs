@@ -1397,13 +1397,13 @@ pub struct SymBudget {
 const WORK_PER_TERM: usize = 128;
 
 impl SymBudget {
-    /// **The WORK bound**: the most term pairs one product may form, the
-    /// most terms a root substitution's running sum may reach, the
+    /// **The WORK bound**: the most term pairs one product or one root
+    /// substitution may form, the
     /// coefficient operations one gcd or square-free split may spend,
     /// and the steps one exact division may take — a cost, where
     /// [`SymBudget::max_terms`] is the REACH, the size a held form may
     /// keep per half after its cancellations. A product or a
-    /// substitution past it fails and the node freezes typed `Budget`;
+    /// substitution past it is refused before it is built, typed `Budget`;
     /// a gcd or a division past it makes no cancellation, and the node
     /// is marked as the budget's ([`form::fell_short`]), so a decision
     /// it leaves unproven reads `Budget` too. A form in

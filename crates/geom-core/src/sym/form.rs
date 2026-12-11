@@ -34,8 +34,8 @@
 //! **Two bounds, not one** ([`SymBudget`]): `max_terms` bounds a held
 //! half's size AFTER reduction (a form past it freezes, which is reach),
 //! and [`SymBudget::max_work`] bounds what one operation may spend on
-//! the way: a product's term pairs and a root substitution's running sum
-//! (past either the product fails and the node freezes typed `Budget`),
+//! the way: the term pairs a product or a root substitution would
+//! form (past it either is refused before it is built, typed `Budget`),
 //! and one gcd's coefficient operations and one exact division's steps
 //! (past either the cancellation is not made). A product whose operands
 //! multiply past `max_terms` pairs but cancel back below it is formed.
@@ -1427,11 +1427,12 @@ fn indets(p: &Poly) -> Vec<u128> {
 /// denominators the squares brought in.
 ///
 /// **Its refusals are its own**, not those of a substitution term by
-/// term: it forms each power's factor `X.num^k · X.den^(h−k)` before
-/// reading the size, counts a monomial whose sum has cancelled against
-/// [`SymBudget::max_work`] until the end of the pass, and reads the
-/// degree once per pass. So it can refuse where a term-by-term sum
-/// would not (a large factor, or a sum that cancels back down) and
+/// term: it forms each power's factor `X.num^k · X.den^(h−k)`, refuses
+/// a pass BEFORE it is built whose term pairs — each numerator term
+/// against its factor's terms — pass [`SymBudget::max_work`], as a
+/// product is refused ([`Poly::mul`]), however few monomials they
+/// would collapse to, and reads the degree once per pass. So it can
+/// refuse where a term-by-term sum would not (a large factor) and
 /// build where it would refuse on degree midway; where both build, the
 /// form is the same.
 fn reduce_roots(mut num: Poly, cx: Cx) -> Option<(Poly, Keys)> {
@@ -1465,6 +1466,13 @@ fn reduce_roots(mut num: Poly, cx: Cx) -> Option<(Poly, Keys)> {
         let factors: Vec<Poly> = (0..=h as usize)
             .map(|k| nums[k].mul(&dens[h as usize - k], cx.budget))
             .collect::<Option<_>>()?;
+        let pairs = num.monos().try_fold(0usize, |n, m| {
+            n.checked_add(factors[(exp_of(m, id) / 2) as usize].terms.len())
+        });
+        if pairs.is_none_or(|p| p > cx.budget.max_work()) {
+            refused(Refusal::Budget);
+            return None;
+        }
         let mut acc: std::collections::BTreeMap<Mono, Rat> = std::collections::BTreeMap::new();
         for (mono, coeff) in num.terms() {
             let e = exp_of(mono, id);
@@ -1484,10 +1492,6 @@ fn reduce_roots(mut num: Poly, cx: Cx) -> Option<(Poly, Keys)> {
                         v.insert(c);
                     }
                 }
-            }
-            if acc.len() > cx.budget.max_work() {
-                refused(Refusal::Budget);
-                return None;
             }
         }
         let acc = Poly::from_sorted_terms(acc.into_iter().filter(|(_, c)| !c.is_zero()).collect())?;
@@ -2309,6 +2313,36 @@ mod lowest_terms {
         let sum = (0..130).fold(Poly::zero(), |acc, i| add(&acc, &x(i + 1)));
         assert!(sum.mul(&sum, budget(130)).is_none(), "16,900 > 16,640");
         assert!(sum.mul(&sum, budget(133)).is_some(), "16,900 ≤ 17,024");
+    }
+
+    /// **A root substitution past the work bound is refused before it
+    /// is built**: `s²·Σ_{a+b=64} x^a·y^b` for `s = sqrt(x² + y²)` forms
+    /// 130 term pairs, past a one-term budget's 128, though they
+    /// collapse to 67 monomials; at a two-term budget it is formed.
+    /// Reds with the pair gate dropped from `reduce_roots`.
+    #[test]
+    fn a_root_substitution_past_the_work_bound_is_refused_before_it_is_built() {
+        let atoms = root_table();
+        let mut num = Poly::zero();
+        for a in 0..=64u32 {
+            let m: Mono = [(1, a), (2, 64 - a), (S, 2)]
+                .into_iter()
+                .filter(|&(_, e)| e > 0)
+                .collect();
+            num.insert(m, Rat::new(1, 1, 0).unwrap()).unwrap();
+        }
+        let _ = REFUSED.take();
+        assert!(
+            reduce_roots(num.clone(), rooted(&atoms, budget(1))).is_none(),
+            "130 > 128"
+        );
+        assert_eq!(
+            REFUSED.take(),
+            Some(Refusal::Budget),
+            "refused on the budget"
+        );
+        let (up, _) = reduce_roots(num, rooted(&atoms, budget(2))).expect("130 ≤ 256");
+        assert_eq!(up.terms().len(), 67, "the pairs collapse to 67 monomials");
     }
 
     /// **A factor shared past the key's indeterminates cancels in a
