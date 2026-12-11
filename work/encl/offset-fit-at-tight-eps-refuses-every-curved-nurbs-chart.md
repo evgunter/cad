@@ -134,3 +134,85 @@ public-API body and both of its boundaries are pinned in
 ## Un-parked (band-rule triage, 2026-10-25)
 
 This row parked on `f64-refinement-inside-an-enclosure-has-five-more-sites` for its site 5 alone, the lerp form of `insert_once_ring`. PR 3524 closed that site (`work/encl/log.md`, 2026-09-30, which re-measured this row's figures against the fix). The site still open on that row, `crates/mesh/src/chords.rs`'s chord bound, does not touch the offset fit. What is left here is §1's limits question (`bowed()` at 1e-12 wants 2401 samples against the 2304 total cap) and §2's missing operand, and neither waits on that row.
+
+## Measured on main (2026-12-11)
+
+Release build of `04d6807259`, through a probe crate outside the
+workspace over `fit_offset` and `certify_offset` at the run's ε
+(`CAD_TOLERANCE_EPS`). The cap and the work budget were read from the
+environment in a local, uncommitted copy of `refine_rounds_at` to try
+other values, with a per-round trace beside them. One run per row on a
+4-core container (the 1e-12 `bowed()` mint read 2.4–3.7 s over three
+runs, so read timings to about ±50%); re-certification is the best of
+three `certify_offset` calls on the minted fit. "Samples" is every grid
+the rounds fitted, summed, the quantity `OFFSET_FIT_WORK` budgets.
+
+**At the shipped limits** (`OFFSET_FIT_SAMPLE_CAP = 2304`,
+`OFFSET_FIT_WORK = 16_384`), `d = 0.05` (`bowed()` reads the same at
+`−0.05` to four figures; the saddle is even in `d`, and linear in `|d|`):
+
+| fixture | ε | outcome | rounds | final grid | samples | bound | mint | re-cert |
+|---|---|---|---|---|---|---|---|---|
+| `bowed()` | 1e-9 | certifies | 3 | 11 × 11 | 214 | 9.250e-10 | 0.05 s | 0.04 s |
+| `bowed()` | 1e-12 | `WallReached { SampleCap }` | 8 | 45 × 45 | 4,638 | 2.071e-12 | 1.6 s | — |
+| saddle wall | 1e-9 | certifies | 9 | 49 × 26 | 3,967 | 3.844e-10 | 1.2 s | 0.43 s |
+| saddle wall | 1e-12 | `WallReached { SampleCap }` | 10 | 62 × 35 | 6,137 | 1.393e-10 | 2.1 s | — |
+
+**With the limits lifted**, at 1e-12:
+
+| fixture | cap | outcome | rounds | final grid | samples | bound | mint | re-cert |
+|---|---|---|---|---|---|---|---|---|
+| `bowed()` | ≥ 49² = 2401 | certifies | 9 | 49 × 49 (2,116 cells) | 7,039 | 7.851e-13 | 2.4 s | 0.87 s |
+| saddle wall | 56² = 3136 | `SampleCap`, as at 2304 | 10 | 62 × 35 | 6,137 | 1.393e-10 | 2.1 s | — |
+| saddle wall | 64² = 4096 | `SampleCap` | 11 | 83 × 43 | 9,706 | 6.797e-11 | 4.0 s | — |
+| saddle wall | 96² = 9216 | `SampleCap` | 13 | 114 × 63 | 21,543 | 8.899e-12 | 8.2 s | — |
+| saddle wall | unbounded | certifies | 16 | 218 × 112 (23,435 cells) | 78,959 | 5.600e-13 | 31.4 s | 9.6 s |
+
+**No floor.** On both fixtures the certified bound falls every round
+through 1e-12 and below, and stays about twice the sampled residual
+(`bowed()` 7.85e-13 against 3.83e-13; the saddle 5.60e-13 against
+2.90e-13), so the convex-form insertion holds and the tight end is a
+question of cost alone. The saddle falls by 249× for 11.3× the
+samples between 62 × 35 and 218 × 112, about `N^-2.3`: the bicubic
+rate, with nothing to cross but samples.
+
+**The decision: the cap and the budget stay.** What was weighed:
+
+- *What a raise admits.* `bowed()` misses the cap by one round: its
+  schedule jumps from 45 × 45 (2,025 samples) to 49 × 49 (2,401), and
+  any cap of 2401 or more certifies it. The saddle wall —
+  the fixture with a realistic thickness on a nonplanar loft wall —
+  needs 24,416 samples on its last grid and 78,959 over its rounds,
+  10.6× the cap and 4.8× the budget. Neither 56² nor 64² nor 96²
+  reaches it; they move the refusal on by none, one and three rounds.
+- *What it costs.* Both the mint and the re-certification scale with
+  the samples: re-certification is about 0.35–0.4 ms a sample (0.43 s at
+  1,274, 0.87 s at 2,401, 9.6 s at 24,416), and it is paid by every
+  face on every validation call. At the shipped cap a face that
+  certifies already costs up to about 0.9 s a validation, twenty times
+  `bowed()`'s 1e-9 figure. Certifying the saddle at 1e-12 would cost
+  31 s to mint and 9.6 s to re-certify per wall, four walls on the
+  curved loft: not a cost to defend.
+- *What a raise charges the faces it does not admit.* The loop cannot
+  predict a refusal, so a face that will not reach ε refines to the
+  cap and pays it in full before it refuses: the saddle's refusal
+  costs 2.1 s at 2304, 4.0 s at 64², 8.2 s at 96².
+- *Why not 49² alone.* It is the one raise every measured cost says is
+  cheap (4% on the cap), and it admits exactly one fixture, a gently
+  bowed unit patch, whose schedule happens to step from just under the
+  cap to just over it. A constant set to one fixture's next grid says
+  nothing about the next fixture's, and the evidence for any other
+  cap between 2401 and the saddle's 24,416 is the same one fixture.
+
+So the tight end of the gated range refuses on the saddle wall at any
+cap that costs seconds, and on `bowed()` by one round; both refusals
+are `WallReached { SampleCap }`, typed and loud, naming a face split
+as the caller's lever (a split piece needs fewer samples at the same
+rate), and both report the bound they reached. The work budget is not
+reached at 1e-12 on either fixture under the shipped cap (7,039 and
+6,137 of 16,384), so it stays on its own measurement.
+
+**§2 is split** onto its own row,
+`a-spline-walled-shells-cost-at-the-default-eps-is-unmeasured`, parked
+on ISOTAIL's `a-moved-lofts-top-rim-refuses-its-at-rest-certificate`
+with what the curved loft's shell measures today.
