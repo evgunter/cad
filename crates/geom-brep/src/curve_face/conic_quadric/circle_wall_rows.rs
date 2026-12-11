@@ -146,7 +146,8 @@ fn assert_matches_oracle(label: &str, pose: Pose, t0: f64, t1: f64, w: [f64; 3],
 /// `x` axis, lies inside the wall and touches it at `θ = 0` and `π`;
 /// moved `depth` along `x`, it crosses the wall by `|depth|` on one
 /// side. At the default band: a depth inside the zero band is no
-/// certified answer either way, and a definite depth is two certified
+/// certified answer either way, but a miss of the arc where the arc
+/// stands the escalation band off the wall, and a definite depth is two certified
 /// crossings, each on the wall — or, on the 50 m and 500 m walls,
 /// `Unsettled`: there the `f64` residual's rounding places the shallow
 /// roots 2e-10 to 4.6e-10 m from the true ones (the exact oracle), and
@@ -175,8 +176,12 @@ fn a_graze_is_read_by_its_depth() {
         };
         let got = conic_quadric_roots(&pose.carrier(), -1.0, 1.0, &wall(0.0, 0.0, r), band);
         if f64::abs(depth) <= band.zero() * 10.0 {
+            // Moved inward, the arc stands `|depth|` off the wall (its
+            // crossings are about `π`, off the arc): a miss of the arc is
+            // true where that is the escalation band's width.
+            let clear = -depth >= band.escalate() && matches!(got, Ok(Ok(CircleRoots::Miss)));
             assert!(
-                matches!(got, Ok(Err(_)) | Err(_)),
+                clear || matches!(got, Ok(Err(_)) | Err(_)),
                 "{label}: a graze in the band, got {got:?}"
             );
             continue;

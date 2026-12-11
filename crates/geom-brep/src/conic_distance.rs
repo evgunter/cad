@@ -72,9 +72,14 @@
 //! a torus) or four (an ellipse against a torus): the degree a door
 //! hands the walk with it bounds the roots round the turn.
 
+use crate::half_angle::{
+    Fourth, Local, ReadPast, RootSlack, SubdivisionFrame, SubdivisionRows, Terms,
+    certified_subdivision_past,
+};
+use crate::roots::RootRefusal;
 use geom::Conic;
 use geom_core::k_stats::decide;
-use geom_core::{Band, Decide, Margin, Point3, Sign, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Rounded, Sign, UnitVec3, Vec3};
 
 /// The row a cell's least distance from the spine (the axis, the centre,
 /// the core circle) is decided positive under, so that its fourth
@@ -212,9 +217,8 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
                 let g = (y.powi(2) + z0.powi(2)).sqrt();
                 let g1 = (y * rho1 + z0 * z1) / g;
                 let g2 = (rho1.powi(2) + z1.powi(2) + y * rho2 + z0 * z2 - g1.powi(2)) / g;
-                let g3 = (three * (rho1 * rho2 + z1 * z2) + y * rho3 + z0 * z3
-                    - three * g1 * g2)
-                    / g;
+                let g3 =
+                    (three * (rho1 * rho2 + z1 * z2) + y * rho3 + z0 * z3 - three * g1 * g2) / g;
                 [g - r, g1, g2, g3]
             }
         }
@@ -241,12 +245,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         if !positive(rho_lo) {
             return None;
         }
-        let (r1, r3, r5, r7) = (
-            rho_lo,
-            rho_lo.powi(3),
-            rho_lo.powi(5),
-            rho_lo.powi(7),
-        );
+        let (r1, r3, r5, r7) = (rho_lo, rho_lo.powi(3), rho_lo.powi(5), rho_lo.powi(7));
         let (two, three, four) = (T::from_f64(2.0), T::from_f64(3.0), T::from_f64(4.0));
         // Through `P`'s amplitudes, Faà di Bruno on `√P`.
         let rho1 = p1 / (two * r1);
@@ -292,6 +291,73 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
                 + three * w1.powi(4) / g_lo.powi(3),
         )
     }
+}
+
+/// A root-slack meter's row and the surface's residual it reads, with its
+/// running bound ([`walk`]).
+pub(crate) type Meter<'a, T> = (&'static str, &'a dyn Fn(T) -> Rounded<T>);
+
+/// **The certified subdivision on a conic's distance from `surface`**
+/// over the whole turn, read past what it refuses
+/// ([`crate::half_angle::certified_subdivision_past`]): `δ` read at the
+/// point, its fourth derivative bounded per piece, its zero set of
+/// `degree`, under `rows`. Each root is metered under `meter`'s row on
+/// the surface's residual `res = (D² − r²)/2r` (`D` the distance from the
+/// spine: the centre, the axis or the core circle), carried with its
+/// running bound. With `D = r + δ`, `|δ|(2r − |δ|) ≤ |δ|(D + r) = 2r·|res|`,
+/// so wherever `|res| ≤ c`, `|δ| ≤ 2r·|res|/(r + √(r(r − 2c)))`: a root
+/// the meter reads is ON the surface, its `|res|` within the escalation
+/// band `c`; on a surface too thin for that, `|δ| ≤ 2|res|`.
+///
+/// # Errors
+///
+/// What [`crate::half_angle::certified_subdivision_past`] refuses for the
+/// turn as a whole.
+pub(crate) fn walk<T: Decide>(
+    conic: &dyn Conic<T>,
+    surface: Surface<T>,
+    (t0, t1): (T, T),
+    (degree, rows): (u8, &SubdivisionRows),
+    meter: Option<Meter<'_, T>>,
+    band: Band,
+) -> Result<ReadPast<T>, RootRefusal> {
+    let distance = ConicDistance::new(conic, surface);
+    let r = match surface {
+        Surface::Sphere(_, r) | Surface::Wall(_, r) | Surface::Torus(_, _, r) => r,
+    };
+    let two = T::from_f64(2.0);
+    let thin = r - two * T::from_f64(band.escalate());
+    let ceiling = (two * r / (r + (r * thin.max(T::zero())).sqrt())).min(two);
+    let meter = meter.map(|(row, residual)| RootSlack {
+        row,
+        residual,
+        f_per_metre_hi: ceiling,
+    });
+    let jet = |theta: T| distance.jet(theta);
+    let over = |m: T, w: T| distance.fourth(m, w);
+    certified_subdivision_past(
+        Terms::Local(Local {
+            at: &jet,
+            fourth: Fourth::PerCell {
+                over: &over,
+                slope_hi: distance.slope_hi(),
+            },
+            degree,
+        }),
+        &|theta| distance.value(theta),
+        &SubdivisionFrame {
+            t0,
+            t1,
+            speed_hi: conic.speed_hi(),
+            noise: T::zero(),
+            f_per_metre: T::one(),
+            f_per_metre_hi: T::one(),
+            residual_reach: None,
+        },
+        rows,
+        meter.as_ref(),
+        band,
+    )
 }
 
 #[cfg(test)]
@@ -349,7 +415,10 @@ mod tests {
     }
 
     /// The conic's offset from `o` along `θ₀ + t`, as series.
-    #[expect(clippy::disallowed_methods, reason = "the oracle reads the conic's stored centre")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the oracle reads the conic's stored centre"
+    )]
     fn offset(conic: &dyn Conic<f64>, o: Point3<f64>, theta: f64) -> V {
         let (a, b) = conic.semi_axis_vectors();
         let c = conic.center() - o;
@@ -432,7 +501,11 @@ mod tests {
             ),
             (
                 "a Villarceau-like circle",
-                circle(at(0.25, 0.0, 0.0), [0.0, -0.968_245_836_551_854_2, 0.25], 1.0),
+                circle(
+                    at(0.25, 0.0, 0.0),
+                    [0.0, -0.968_245_836_551_854_2, 0.25],
+                    1.0,
+                ),
                 torus(1.0, 0.25),
             ),
             (
@@ -470,7 +543,11 @@ mod tests {
         let bound = d.fourth(m, w)?;
         let n = 64;
         let most = (0..=n)
-            .map(|i| delta(d, m - w + 2.0 * w * f64::from(i) / f64::from(n)).derivative(4).abs())
+            .map(|i| {
+                delta(d, m - w + 2.0 * w * f64::from(i) / f64::from(n))
+                    .derivative(4)
+                    .abs()
+            })
             .fold(0.0, f64::max);
         Some(most / bound)
     }

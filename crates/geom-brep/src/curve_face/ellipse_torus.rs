@@ -43,10 +43,8 @@ use geom_core::{Band, Decide};
 
 #[cfg(test)]
 use super::circle_roots::{CircleRoots, DoorRefusal};
-use crate::conic_distance::{ConicDistance, Surface};
-use crate::half_angle::{
-    Fourth, Local, RootSlack, SubdivisionFrame, SubdivisionRows, Terms, certified_subdivision_past,
-};
+use crate::conic_distance::Surface;
+use crate::half_angle::SubdivisionRows;
 #[cfg(test)]
 use crate::roots::Unsettled;
 /// The torus arm's subdivision rows (module docs).
@@ -106,13 +104,18 @@ pub(super) fn torus_walk<T: Decide>(
 }
 
 /// **A conic's walk against a torus on its distance from the surface**
-/// (module docs): `δ` read at the point, its fourth derivative bounded
-/// per piece ([`crate::conic_distance::ConicDistance`]), its zero set of
-/// `degree`, under `rows`, each root metered under `slack` (`None` only
-/// in this module's rows, which show the meter is what decides).
+/// ([`crate::conic_distance::walk`]), its zero set of `degree`, under
+/// `rows`, each root metered under `slack` (`None` only in this module's
+/// rows, which show the meter is what decides) on the torus's residual
+/// ([`crate::conic_torus_residual`]).
 pub(super) fn distance_walk<T: Decide>(
     conic: &dyn geom::Conic<T>,
-    (center, axis, major_radius, minor_radius): (geom_core::Point3<T>, geom_core::UnitVec3<T>, T, T),
+    (center, axis, major_radius, minor_radius): (
+        geom_core::Point3<T>,
+        geom_core::UnitVec3<T>,
+        T,
+        T,
+    ),
     (t0, t1): (T, T),
     (degree, rows): (u8, &SubdivisionRows),
     slack: Option<&'static str>,
@@ -122,63 +125,19 @@ pub(super) fn distance_walk<T: Decide>(
         origin: center,
         dir: axis,
     };
-    let distance = ConicDistance::new(
-        conic,
-        Surface::Torus(line, major_radius, minor_radius),
-    );
-    let placed = |theta: T| {
-        crate::conic_torus_residual(conic, line, major_radius, minor_radius, theta)
-    };
-    // The meter's ceiling on `|δ|` per metre of its reading: with
-    // `g = r + δ` the distance from the core circle,
-    // `|δ|(2r − |δ|) ≤ |δ|(g + r) = 2r·|res|`, so wherever `|res| ≤ c`,
-    // `|δ| ≤ 2r·|res|/(r + √(r(r − 2c)))`. A root the meter reads is ON
-    // the surface (`|δ|` in the zero band), so its `|res|` is within the
-    // escalation band, `c`; on a tube too thin for that, `|δ| ≤ 2|res|`.
-    let cap = T::from_f64(band.escalate());
-    let two = T::from_f64(2.0);
-    let thin = minor_radius - two * cap;
-    let ceiling = (two * minor_radius
-        / (minor_radius + (minor_radius * thin.max(T::zero())).sqrt()))
-    .min(two);
-    let meter = slack.map(|row| RootSlack {
-        row,
-        residual: &placed,
-        f_per_metre_hi: ceiling,
-    });
-    let jet = |theta: T| distance.jet(theta);
-    let over = |m: T, w: T| distance.fourth(m, w);
-    let dbg_found = certified_subdivision_past(
-            Terms::Local(Local {
-                at: &jet,
-                fourth: Fourth::PerCell {
-                    over: &over,
-                    slope_hi: distance.slope_hi(),
-                },
-                degree,
-            }),
-            &|theta| distance.value(theta),
-            &SubdivisionFrame {
-                t0,
-                t1,
-                speed_hi: conic.speed_hi(),
-                noise: T::zero(),
-                f_per_metre: T::one(),
-                f_per_metre_hi: T::one(),
-                residual_reach: None,
-            },
-            rows,
-            meter.as_ref(),
+    let placed =
+        |theta: T| crate::conic_torus_residual(conic, line, major_radius, minor_radius, theta);
+    super::cross::Walked::of_walk(
+        (t0, t1),
+        crate::conic_distance::walk(
+            conic,
+            Surface::Torus(line, major_radius, minor_radius),
+            (t0, t1),
+            (degree, rows),
+            slack.map(|row| (row, &placed as &dyn Fn(T) -> geom_core::Rounded<T>)),
             band,
-        );
-    #[cfg(test)]
-    if std::env::var("CDW_DEBUG").is_ok() {
-        match &dbg_found {
-            Ok(w) => eprintln!("roots {} refused {:?}", w.roots.len(), w.refused.iter().map(|r| format!("{:?}", r)).collect::<Vec<_>>()),
-            Err(e) => eprintln!("err {e:?}"),
-        }
-    }
-    super::cross::Walked::of_walk((t0, t1), dbg_found)
+        ),
+    )
 }
 
 #[cfg(test)]
@@ -665,14 +624,14 @@ mod torus_rows {
                 door_answer(ellipse_torus_roots(&e, t0, t1, &s, band)),
                 door_answer(
                     distance_walk(&conic, torus, (t0, t1), (4, &TORUS_ROWS), None, band)
-                    .map_err(DoorRefusal::Invariant)
-                    .and_then(|walked| {
-                        crate::curve_face::circle_roots::door_shape(
-                            &crate::curve_pair::Span::new(&e, (t0, t1)),
-                            &walked,
-                            band,
-                        )
-                    }),
+                        .map_err(DoorRefusal::Invariant)
+                        .and_then(|walked| {
+                            crate::curve_face::circle_roots::door_shape(
+                                &crate::curve_pair::Span::new(&e, (t0, t1)),
+                                &walked,
+                                band,
+                            )
+                        }),
                 ),
             )
         }

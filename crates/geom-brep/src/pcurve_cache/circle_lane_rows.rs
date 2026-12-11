@@ -1793,32 +1793,6 @@ fn a_thin_toruss_coefficients_charge_their_scale() {
     );
 }
 
-/// **A ring a float from fat keeps a floor.** `R` 1000, `r` the float
-/// below it: `R² − r²` is 2.27e-10, and formed as a difference it rounds
-/// to 2.33e-10, 2.4% above it, so `2r(R² − r²)` read that way is no
-/// floor. Formed as `2r(R − r)(R + r)`, padded, it is at or below the
-/// exact value, and above zero.
-#[test]
-fn a_ring_a_float_from_fat_keeps_its_floor() {
-    use crate::exact_q::Q;
-    let (big, small) = (1000.0_f64, 1000.0_f64.next_down());
-    let (bq, sq) = (Q::of(big), Q::of(small));
-    let exact = Q::of(2.0).mul(&sq).mul(&bq.mul(&bq).sub(&sq.mul(&sq)));
-    let difference = Q::of(2.0 * small * (big * big - small * small));
-    assert!(
-        exact.le(&difference) && !difference.le(&exact),
-        "the difference's floor stands above the exact one"
-    );
-    // `R − r` here is one ulp of 1000, under the band, so no witness
-    // holds these radii: the floor's formula is read on them directly.
-    let lo = crate::implicit::ring_floor_of(big, small);
-    assert!(
-        lo > 0.0 && Q::of(lo).le(&exact),
-        "the floor {lo} is not a positive floor under {}",
-        exact.ratio(&Q::of(1.0))
-    );
-}
-
 /// **The torus's charge holds on every family the suites build.** Thin
 /// tori (`r/R` up to 0.1), ordinary ones and fat ones (`r/R` from 0.9 to
 /// within 1e-5 of one), against circles and ellipses placed near the axis

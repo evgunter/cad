@@ -223,12 +223,11 @@ pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
 pub use implicit::{
     CircleSphereHarmonic, ConicHarmonics, ConicTorusHarmonics, SurfaceSide, circle_sphere_harmonic,
     cone_elevation, conic_cone_harmonics, conic_cone_residual, conic_cylinder_harmonics,
-    conic_quadric_residual, conic_sphere_harmonics, conic_torus_harmonics, conic_torus_implicit,
-    conic_torus_jet, conic_torus_residual, graph_acceleration, implicit_gradient,
-    implicit_graph_acceleration, implicit_hessian, implicit_hessian_form,
-    implicit_max_normal_curvature, implicit_outward_normal, implicit_residual,
-    implicit_section_acceleration, min_radius_of_curvature, min_radius_of_curvature_toward,
-    one_sheet_radius, ring_floor,
+    conic_quadric_residual, conic_sphere_harmonics, conic_torus_harmonics, conic_torus_residual,
+    graph_acceleration, implicit_gradient, implicit_graph_acceleration, implicit_hessian,
+    implicit_hessian_form, implicit_max_normal_curvature, implicit_outward_normal,
+    implicit_residual, implicit_section_acceleration, min_radius_of_curvature,
+    min_radius_of_curvature_toward, one_sheet_radius,
 };
 pub use intersect::{
     ApexFansMeeting, ConeCylinderSection, ConeSphereSection, ConeTorusSection, ConicArcError,

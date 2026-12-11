@@ -177,6 +177,7 @@ use geom_core::{Band, Decide, Margin, Rounded, Sign};
 
 use super::circle_roots::{CircleRoots, DoorRefusal};
 use super::cross::Walked;
+use crate::conic_distance::Surface as Distance;
 use crate::curve_pair::MeetFault;
 use crate::half_angle::half_angle_roots_past;
 use crate::half_angle::{DegreeTwo, HalfAngleFrame, HalfAngleRows, RootSlack, SubdivisionFrame};
@@ -397,22 +398,29 @@ pub(super) fn conic_quadric_method<T: Decide>(
                 )?
             }
             _ => {
-                let QuadricLadder { h, quadric, frame } =
-                    quadric_ladder(&conic, surface, (t0, t1)).ok_or(DESYNC)?;
+                let (distance, quadric) = match *surface {
+                    geom::Surface::Sphere { frame, radius, .. } => (
+                        Distance::Sphere(frame.origin(), radius.get()),
+                        (frame.origin(), None, radius.get()),
+                    ),
+                    geom::Surface::Cylinder { frame, radius, .. } => {
+                        let (origin, axis) = (frame.origin(), frame.axis_unit());
+                        (
+                            Distance::Wall(geom::Line { origin, dir: axis }, radius.get()),
+                            (origin, Some(axis), radius.get()),
+                        )
+                    }
+                    _ => return Err(DESYNC),
+                };
+                let placed = |theta: T| crate::conic_quadric_residual(&conic, quadric, theta);
                 Walked::of_walk(
                     (t0, t1),
-                    half_angle_roots_past(
-                        &DegreeTwo::new(h.c0, h.c1, h.s1, h.c2, h.s2),
-                        |theta| crate::implicit_residual(surface, conic.point_at(theta)),
-                        frame,
-                        &LADDER_ROWS,
-                        &RootSlack {
-                            row: LADDER_ROOT_SLACK,
-                            residual: &|theta| {
-                                crate::conic_quadric_residual(&conic, quadric, theta)
-                            },
-                            f_per_metre_hi: T::one(),
-                        },
+                    crate::conic_distance::walk(
+                        &conic,
+                        distance,
+                        (t0, t1),
+                        (2, LADDER_ROWS.verify()),
+                        Some((LADDER_ROOT_SLACK, &placed)),
                         band,
                     ),
                 )?
@@ -439,7 +447,6 @@ pub(super) fn conic_quadric_method<T: Decide>(
 /// which carries the harmonics' noise.
 pub(super) struct QuadricLadder<'a, T: Decide> {
     pub(super) h: crate::ConicHarmonics<T>,
-    quadric: (geom_core::Point3<T>, Option<geom_core::UnitVec3<T>>, T),
     pub(super) frame: HalfAngleFrame<'a, T>,
 }
 
@@ -450,25 +457,18 @@ pub(super) fn quadric_ladder<T: Decide>(
     surface: &geom::Surface<T>,
     (t0, t1): (T, T),
 ) -> Option<QuadricLadder<'static, T>> {
-    let (h, quadric) = match *surface {
+    let h = match *surface {
         geom::Surface::Sphere { frame, radius, .. } => {
-            let center = frame.origin();
-            (
-                crate::conic_sphere_harmonics(conic, center, radius.get()),
-                (center, None, radius.get()),
-            )
+            crate::conic_sphere_harmonics(conic, frame.origin(), radius.get())
         }
-        geom::Surface::Cylinder { frame, radius, .. } => {
-            let (origin, axis) = (frame.origin(), frame.axis_unit());
-            (
-                crate::conic_cylinder_harmonics(
-                    conic,
-                    geom::Line { origin, dir: axis },
-                    radius.get(),
-                ),
-                (origin, Some(axis), radius.get()),
-            )
-        }
+        geom::Surface::Cylinder { frame, radius, .. } => crate::conic_cylinder_harmonics(
+            conic,
+            geom::Line {
+                origin: frame.origin(),
+                dir: frame.axis_unit(),
+            },
+            radius.get(),
+        ),
         _ => return None,
     };
     // The harmonics' rounding, in residual metres: the term bound is in
@@ -477,7 +477,7 @@ pub(super) fn quadric_ladder<T: Decide>(
     // arm's readings together — `c₀ ∓ A₁` and the `A₂` it charges.
     let noise = rounding_charge(h.terms) / h.per;
     let frame = ladder_frame(conic, (t0, t1), noise, h.floor);
-    Some(QuadricLadder { h, quadric, frame })
+    Some(QuadricLadder { h, frame })
 }
 
 /// The ladder's root-slack row on a sphere or a wall (module docs, "Two
