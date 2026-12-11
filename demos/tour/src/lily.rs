@@ -2374,10 +2374,14 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //
     //    The slit pass then asks one of the leaf's circle rim arcs, a
     //    planar cap's edge, whether it lies in the leaf's other NURBS
-    //    wall, which holds both the arc's vertices. Nothing records the
-    //    pair; the arc's place on a spline face is not read, so the union
-    //    refuses `EdgeInFace { gap: SplineFace }`
-    //    (`work/splice/an-unread-rider-related-only-by-its-own-vertices-refuses.md`).
+    //    wall, which holds both the arc's vertices. The curve × face
+    //    table's spline-face arm reads the arc meeting that wall's chart
+    //    at its ends alone, so it lies in no piece of the wall, and the
+    //    union is built. Its result gate then measures it, and refuses
+    //    the volume of a face whose rational chart's weights vary along
+    //    `v`, which the trimmed spline lane does not integrate:
+    //    `ResultInvalid { VolumeUncomputable { Face { QuadratureUnsupported } } }`
+    //    (`work/quad/a-rational-chart-whose-weights-vary-along-v-has-no-trimmed-lane.md`).
     //    At 1e-6 it stops in the join instead. The minted torus × spline
     //    section edge's chart tube reads a transversality enclosure that
     //    holds zero on four of its 28 windows at every rung, and escalates
@@ -2436,17 +2440,26 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
                 _ => false,
             };
             match e {
-                // At the tour's own scalar the torus × spline section
-                // marches and is accounted, the pierce pass places its
-                // points, and the slit asks a rim arc of the leaf
-                // whether it lies in the leaf's other spline wall. The
-                // payload's keys name the join's working body, which the
-                // refusal hands back no view of, so the arc's and the
-                // wall's kinds cannot be read here, and the gap is the pin.
-                BooleanError::EdgeInFace {
-                    gap: pncad::topo::EdgeInFaceGap::SplineFace,
-                    ..
-                } => marches,
+                // At the tour's own scalar the union is built, and its
+                // result gate refuses a rational chart's volume. The
+                // finding's face key names the result, which the refusal
+                // hands back no view of, so the face's kind cannot be
+                // read here, and the lane's refusal is the pin.
+                BooleanError::ResultInvalid { findings } => {
+                    use pncad::geom_brep::PropsError;
+                    use pncad::prelude::{MassPropsError, ValidationError};
+                    marches
+                        && matches!(
+                            findings.as_slice(),
+                            [ValidationError::VolumeUncomputable {
+                                source: MassPropsError::Face {
+                                    source: PropsError::QuadratureUnsupported { what },
+                                    ..
+                                },
+                                ..
+                            }] if what.starts_with("a RATIONAL chart whose weights vary along v")
+                        )
+                }
                 // At 1e-12, the minted section edge's at-rest certificate
                 // on the leaf wall's image of the arc.
                 BooleanError::Join(join) => {

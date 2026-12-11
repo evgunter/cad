@@ -2,11 +2,12 @@
 id: the-join-reads-a-spline-implicit-section
 kind: unit
 title: The join reads a NURBS x implicit section: open components carried, chart pads in metres, GermLane::PlaneWall retired for a NURBS wall
-status: open
+status: review
 opened: 2026-11-02
 priority: P0
 cost: H
-refs: [point-containments-ray-test-has-no-spline-arm]
+refs: [point-containments-ray-test-has-no-spline-arm, a-two-edge-trim-loop-on-a-spline-face-has-no-volume-lane]
+branch: sectarms/join-spline-edge-in-face
 ---
 
 
@@ -68,3 +69,38 @@ patch arm of `curve_face::cross`), so no run here stops at
 The row's rows now assert each run builds a valid body or stops past the
 join and past containment; the edge-in-face stop is this unit's next
 measured layer, not containment's.
+
+## The result's edge-in-face check reads a carrier against a spline face and a spline against a plane it ends on (2026-12-11, `sectarms/join-spline-edge-in-face`)
+
+Re-measured on main at `c87e3da6` before the change: at ε 1e-9 and
+1e-6 the ball across the flat wall stopped at `EdgeInFace { gap:
+CarrierUnread }` in all five operations, across the flared wall at
+`EdgeInFace { gap: SplineFace }`; at 1e-12 every run stops at the chord's
+certificate (`Escalated { check: PlaneNurbsHullValue }`).
+
+The two gaps were one shape, `topo::boolean::slit::conic_or_line_on`
+leaving a pair unread that the curve × face table reads:
+
+- across the flat wall, the minted chord (a NURBS carrier on the wall
+  and the ball) is asked against the floor's plane, on which both its
+  ends lie: its net touches the plane, so the hull does not clear it,
+  and the composite door, which reads it meeting the plane at its ends
+  alone, was not asked of a plane;
+- across the flared wall, the floor's circle arc on the ball, both ends
+  on the wall, is asked against the wall: no carrier was read against a
+  spline face. The table's spline-face arm
+  (`geom_brep::NurbsLane::chart_meetings`) now reads it, off where every
+  box is clear or holds one transverse meeting.
+
+With both read, at ε 1e-9 and 1e-6 the unions in either order and the
+prism less the ball build, validate, and measure within their brackets
+of an independent quadrature of the ball's part inside the prism. The
+common part and the ball less the prism build and stop at the result's
+volume, a two-edge trim loop on the wall
+(`work/quad/a-two-edge-trim-loop-on-a-spline-face-has-no-volume-lane.md`).
+Pinned in `a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest`.
+
+What is left here: the NURBS wall's `GermLane::PlaneWall`/`WallPlane`
+(`topo/src/boolean/join.rs`), and the 1e-12 row, which stops at the
+chord's image
+(`a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`).
