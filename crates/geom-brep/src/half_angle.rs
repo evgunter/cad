@@ -7,9 +7,8 @@
 //! vocabulary wrap it.
 //!
 //! A residual that is a trigonometric polynomial `F(θ)` of degree TWO —
-//! a circle against a torus's implicit, or against a cylinder wall it is
-//! tilted to, an ellipse against a sphere or a wall — has at most four
-//! roots round the turn. [`half_angle_roots_past`] answers it with
+//! a conic against a cone's quadric form — has at most four roots round
+//! the turn. [`half_angle_roots_past`] answers it with
 //! [`certified_subdivision`], decided on the residual itself in the
 //! band's own metres (its docs: Taylor bounds on pieces, each piece
 //! clear or monotone, each root bisected and read ON the surface, a
@@ -17,12 +16,14 @@
 //! [`certified_subdivision_touching`] is the same walk, placing a touch
 //! on a convex piece where the plain walk refuses one.
 //!
-//! The subdivision is not bound to degree two: a residual of degree `N`
-//! (at most [`MAX_DEGREE`]) has at most `2N` roots, and its Taylor and
-//! noise bounds read every harmonic up to `N`. An ellipse against a
-//! torus's implicit is of degree four, an octic in the half-angle with no
-//! ladder, and it goes to the subdivision alone with a root-slack meter
-//! ([`RootSlack`]).
+//! The subdivision is not bound to degree two: a residual whose zero set
+//! is that of a trigonometric polynomial of degree `N` (at most
+//! [`MAX_DEGREE`]) has at most `2N` roots. It reads `F` off harmonics
+//! ([`Terms::Harmonics`]), or locally ([`Terms::Local`]): a conic's
+//! distance from a torus, a sphere or a wall
+//! ([`crate::conic_distance`]), whose zero set is the surface's implicit's,
+//! of degree four for an ellipse against a torus and two otherwise, goes
+//! to the subdivision alone with a root-slack meter ([`RootSlack`]).
 //!
 //! **The ladder runs first, for its escalations only.** Under the
 //! tangent half-angle `t = tan(φ/2)`, `F·(1 + t²)²` is a quartic in `t`,
@@ -71,13 +72,9 @@
 //! charged): `noise`, a residual error of `noise / f_per_metre` metres,
 //! `f_per_metre` the door's floor on `|F|` per metre of residual. The
 //! subdivision charges it to every Taylor term it reads (its docs), so a
-//! pose whose noise is past the band refuses there, unless the door
-//! reads `F` locally ([`Terms::Local`]): `F` and its derivatives read
-//! at the carrier point, each charged its own rounding, and a bound on
-//! `|F⁗|` of the door's own (the circle × torus door draws it from its
-//! harmonics, `noise` charged). A
-//! rounding estimate on `f64`, run on every scalar; the `Interval` lane
-//! carries its own enclosure.
+//! pose whose noise is past the band refuses there. A door that reads
+//! `F` locally ([`Terms::Local`]) reads no harmonics: its jet is read as
+//! exact, posed well conditioned where it is read.
 //!
 //! The ladder meters the same noise before it runs: a reading definitely
 //! past the band keeps it from running, and any other — one in the band's
@@ -654,7 +651,10 @@ const ROOT_SLOPE_ROOM: &str = "root_slack_slope_room";
 /// band could read clear.
 /// `terms` says where `F` is read ([`Terms`]): off rounded harmonics,
 /// each Taylor term charged its share of `noise` and `M₄` bounded by
-/// their amplitudes, or locally, from the door's jet and its own `M₄`.
+/// their amplitudes, or locally, from the door's jet and its own `M₄`
+/// ([`Fourth`]). A piece with no `M₄` of its own ([`Fourth::PerCell`]'s
+/// `None`) is decided on its value alone: clear where `|F(m)|` passes
+/// `slope_hi·w` (through the ceiling), else cut, never read monotone.
 ///
 /// **Without a meter** (`slack` `None`) a root is only a scalar whose
 /// residual, as evaluated, reads ON beside a sign change of it: within

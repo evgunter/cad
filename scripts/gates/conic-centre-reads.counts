@@ -13,7 +13,7 @@ crates/geom-brep/src/curve_face/spline_face.rs 1
 crates/geom-brep/src/curve_pair/on_surface.rs 3
 crates/geom-brep/src/curve_pair/pose.rs 6
 crates/geom-brep/src/edge_nurbs.rs 1
-crates/geom-brep/src/implicit.rs 8
+crates/geom-brep/src/implicit.rs 5
 crates/geom-brep/src/pair_section/gap.rs 3
 crates/geom-brep/src/pair_section/winds.rs 2
 crates/geom-brep/src/pcurve.rs 1

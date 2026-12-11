@@ -1,7 +1,7 @@
 //! **The circle × torus root door**: the certified crossings of a
 //! CIRCLE carrier with a torus, beside `topo`'s line × torus quartic.
 //!
-//! # The polynomial is a quartic, not an octic
+//! # The walk reads the distance from the tube
 //!
 //! With `q(θ) = C(θ) − c` for the carrier
 //! `C(θ) = C₀ + ρ(û cos θ + v̂ sin θ)`, `v̂ = n̂ × û`, the torus
@@ -10,102 +10,50 @@
 //! `h = q·â` are FIRST harmonics in `θ` (with `e(θ) = û cos θ +
 //! v̂ sin θ`, the cross term `2ρ(C₀ − c)·e(θ)` is the only
 //! `θ`-dependence of `S`, since `|e(θ)| = 1`), so `F` is a
-//! trigonometric polynomial of degree TWO, and the shared half-angle
-//! ladder ([`crate::half_angle::half_angle_roots_past`]) solves it — Bézout's
-//! eight for a conic against a quartic surface loses four to the
-//! circular points at infinity, through which both the circle and the
-//! (bicircular) torus pass. At most four crossings per turn. The
-//! harmonics are read from the torus's one home along a conic
-//! ([`crate::ConicTorusHarmonics`], of degree four on an ellipse);
-//! on a circle its third and fourth harmonics are rounding, charged to
-//! the noise.
+//! trigonometric polynomial of degree TWO — Bézout's eight for a conic
+//! against a quartic surface loses four to the circular points at
+//! infinity, through which both the circle and the (bicircular) torus
+//! pass. At most four crossings per turn.
+//!
+//! The walk does not read `F`: its terms are as large as
+//! `(|C₀ − c|² + ρ²)²` and cancel to the small values `F` takes where the
+//! carrier passes the tube. It reads `F`'s zero set as the carrier's
+//! distance from the tube, `δ = hypot(ρₐ − R, h) − r` (`ρₐ` the point's
+//! distance from the axis), at the point, with its fourth derivative
+//! bounded per piece ([`crate::conic_distance`]), the ellipse × torus
+//! door's walk ([`super::ellipse_torus::distance_walk`]) at degree two,
+//! under the `circle_torus_sub_*` rows. Signs, clear margins and where a
+//! root is placed are read in metres off `δ`.
 //!
 //! The door's rows are the special poses' (`curve_face_pose_torus_*`,
 //! the parallel arm's `curve_face_pose_contour_residual`,
 //! `_contour_side`, `_plane_height` and `_root_slack`, and
-//! `curve_face_pose_meridian`, below), then the ladder's:
-//! `circle_torus_pole`, `_pole_conditioning`, `_noise` and the
-//! quartic's `circle_torus_*`. An in-band classifying sign
-//! is [`DoorRefusal::Escalated`](super::circle_roots::DoorRefusal::Escalated); an in-band coaxial
-//! tilt or offset only routes the pose (`circle_torus_roots`, the door rows' reader,
-//! "Errors"). The ladder's answer is the certified subdivision's
-//! (`circle_torus_sub_*`), each root metered for its slack
-//! (`circle_torus_sub_root_slack`, "The root slack" below).
-//!
-//! # The harmonics' noise, and the jet
-//!
-//! `F`'s harmonics are sums of terms as large as `(|C₀ − c|² + ρ²)²` —
-//! `ρ⁴` for a large circle — which cancel to the small values `F` takes
-//! where the carrier passes the tube. `F = 2r·res·Q` with `Q ≥ R² − r²`
-//! on a ring torus, so the floor on `|F|` per metre of residual is
-//! `2r(R² − r²)`. The door reads the ring the torus holds
-//! ([`geom::RingTorus`]). The harmonics' rounding is a residual
-//! error past the band once `ρ⁴ ≳ 10ε·r·R²/(u·SHORT_CHAIN_ULPS)`: from
-//! `ρ ≈ 50` at the default band against a torus `R = 1, r = 0.25`.
-//!
-//! So the subdivision does not read its Taylor terms from the harmonics.
-//! The jet ([`crate::conic_torus_jet`]) reads `F`, `F′`, `F″` and
-//! `F‴` at the carrier point, by the chain rule through `|q|²` and
-//! `q·â`: every term is at the point's own scale (`|q| ≤ R + 2r` near the
-//! tube, one power of the carrier's speed per derivative). Its point is
-//! formed as `(C₀ − c) + E`, the torus's offset first, so it rounds at
-//! its own scale rather than the frame's `|C₀|`: `C₀ − c` is exact
-//! wherever the two centres agree within a factor two per coordinate
-//! (Sterbenz), and `|E|` is at most the carrier's size.
-//! Nothing is truncated: Taylor's remainder takes the one global bound on
-//! `|F⁗|` the harmonics give, `Σ k⁴Aₖ` with their noise charged, which is
-//! rounded only relative to the amplitudes it bounds. What the walk's
-//! decisions carry then grows like `u·ρ`, not `u·ρ⁴`. The noise still
-//! meters the ladder, which reads the harmonics and only escalates
-//! ([`super::circle_roots`], "The half-angle ladder, and the subdivision
-//! that answers").
-//!
-//! What remains is the residual read at the point in [`geom::Conic`]'s
-//! own order, which the walk's piece ends and the root slack take: it
-//! rounds at `u·|C|`. At `ρ = 1000` a crossing as shallow as a `1.6e-8` m
-//! dip is placed that over its slope from the truth, past the default
-//! band, and its root slack refuses
-//! (`no_wrong_certified_answer_across_circle_radii`), as a graze of a
-//! torus at the box's edge does
-//! (`a_graze_in_a_far_frame_is_answered_truly_or_not_at_all`). The jet's
-//! own charge is pinned on thin tori inside the box
-//! (`a_thin_torus_is_answered_truly_or_not_at_all_inside_the_box`).
-//!
-//! # The lever
-//!
-//! The ladder's lever is the length its roots spread over in
-//! `τ = 2ρ·t`: the smaller of the carrier's own `2ρ` and the torus's
-//! extent `R + r`. A circle smaller than the torus has its roots spread
-//! over its own size (the torus's extent there made the margins scale
-//! like `ρ¹⁰/(R + r)¹¹`, and small generic circles escalated), and one
-//! larger than the torus meets it only where it passes through the
-//! torus's extent. The biquadratic arm's accuracy is metered by the same
-//! lever, and taking the smaller length keeps its dropped term within
-//! the band on the spread the roots actually have.
+//! `curve_face_pose_meridian`, below), then the walk's. An in-band
+//! classifying sign is
+//! [`DoorRefusal::Escalated`](super::circle_roots::DoorRefusal::Escalated);
+//! an in-band coaxial tilt or offset only routes the pose
+//! (`circle_torus_roots`, the door rows' reader, "Errors").
 //!
 //! # The root slack
 //!
-//! The subdivision bisects a root on the `f64` residual and checks that
-//! it reads ON the torus. At a shallow crossing `F`'s slope along the
-//! carrier is small, so the residual's rounding moves its sign change
-//! along the arc by that rounding over the slope, far past the band while
-//! the point still reads on the surface. Each certified root therefore
-//! carries its slack (`circle_torus_sub_root_slack`,
-//! [`crate::half_angle::RootSlack`]): `F` at the root, read in its
-//! factored form `((ρ − R)² + h² − r²)·((ρ + R)² + h² − r²)` with a
-//! running bound on its rounding ([`crate::conic_torus_implicit`]),
-//! bounds the true `|F|` there, so the true root lies within that over
-//! `F`'s least slope near it; at the top speed `ρ` that is an arc length,
-//! and a root whose arc the band does not read as zero is refused. The
-//! reading is `F` itself, so no ceiling on `|F|` per metre of residual
-//! enters.
+//! The subdivision bisects a root on `δ` and checks that it reads ON the
+//! torus. At a shallow crossing `δ`'s slope along the carrier is small,
+//! so the residual's rounding moves its sign change along the arc by that
+//! rounding over the slope. Each certified root therefore carries its
+//! slack (`circle_torus_sub_root_slack`,
+//! [`crate::half_angle::RootSlack`]): the torus's residual at the root
+//! with a running bound on its rounding ([`crate::conic_torus_residual`]),
+//! read in metres of `δ`, over `δ`'s least slope near it, at the top
+//! speed `ρ`; a root whose arc the band does not read as zero is refused.
+//! It is the one rounding charge the walk reads: a crossing too shallow
+//! to place is owed a tangent pose decided first, whose band reaches to
+//! the run's rounding reach, which this door does not hold.
 //!
 //! # The special poses
 //!
 //! - **Coaxial** (the carrier's axis parallel to `â` and its centre on
 //!   the torus axis): `S` and `h` are constant, so `F` is constant and
-//!   the quartic is `F·(1 + t²)²` — a repeated complex pair the ladder
-//!   cannot answer. It is decided FIRST, geometrically
+//!   the walk has no sign change to read. It is decided FIRST, geometrically
 //!   (`curve_face_pose_torus_tilt`, `_offset`, both metres), and the
 //!   constant residual then decides it, its spread from the in-band
 //!   offset and tilt charged (`curve_face_pose_torus_constant`,
@@ -125,14 +73,13 @@
 //!   8 mm inside the stem's outer contour).
 //! - **A meridian** (the carrier's plane through the torus axis, its
 //!   centre on the centre circle, its radius the minor radius): `F ≡
-//!   0`, so the pole is on the torus at every anchor and the ladder
-//!   cannot answer. It is decided before the ladder, on one margin
+//!   0`, and the walk cannot answer. It is decided before the walk, on one margin
 //!   bounding every carrier point's distance from the torus
 //!   (`curve_face_pose_meridian`, [`meridian_deviation`]): Zero is
 //!   [`Roots::On`](crate::roots::Roots::On), in band an escalation, and a definite
-//!   deviation takes the ladder. The reduction records an
+//!   deviation takes the walk. The reduction records an
 //!   `On` arc only under `reduce::lying_on`'s certificates.
-//! - **A Villarceau circle** also has `F ≡ 0` and no rung: the ladder
+//! - **A Villarceau circle** also has `F ≡ 0` and no rung: the walk
 //!   answers it `Unsettled`, so no arm records it as lying on the
 //!   carrier. The reduction still reads an `Unsettled` window through
 //!   the face reading (`face_reading::window_off_face`), which can place
@@ -140,8 +87,7 @@
 //! - **A tangency** — the carrier grazing the tube, a double root — is a
 //!   contour-reach margin in band on the parallel arm, and on the
 //!   general arm a piece neither clear nor monotone down to the band's
-//!   width, refused `Unsettled` (module docs of [`super::circle_roots`],
-//!   "The half-angle ladder, and the subdivision that answers").
+//!   width, refused `Unsettled` ([`crate::half_angle::certified_subdivision`]).
 
 use geom::Conic;
 use geom_core::UnitVec3;
@@ -232,9 +178,9 @@ pub(super) fn torus_wrapper<T: crate::ScalarLanes>(
 /// **The conic × torus method**: the roots of an isolated conic from
 /// what its pose computed. A circle parallel to the axis, its extremes
 /// placed: the contours it crosses, in closed form ([`parallel_roots`]);
-/// otherwise the half-angle walk on the residual's harmonics, of degree
-/// two on a circle and four on an ellipse, read past what it refuses
-/// ([`crate::half_angle::certified_subdivision_past`]).
+/// otherwise the walk on the conic's distance from the tube, whose zero
+/// set is of degree two on a circle and four on an ellipse, read past
+/// what it refuses ([`super::ellipse_torus::distance_walk`]).
 ///
 /// # Errors
 ///
@@ -1451,9 +1397,9 @@ mod tests {
     /// executed): `ρ = 100` dipping 9.8e-8 m into the tube at `θ = 0`.
     /// `F`'s coefficients are `~ρ⁴`, so its `f64` rounding is about
     /// `ρ⁴·u` — a residual noise near 1e-7 m, above the dip — and the
-    /// unmetered door certified `Miss`. Read at the point (module docs,
-    /// "The harmonics' noise, and the jet"), the walk answers the dip's
-    /// two roots or refuses, on both lanes.
+    /// unmetered door certified `Miss`. Read as the distance at the point
+    /// (module docs, "The walk reads the distance from the tube"), the walk
+    /// answers the dip's two roots or refuses, on both lanes.
     #[test]
     fn a_large_circles_dip_below_its_own_noise_is_not_certified_away() {
         let pose = Pose {
@@ -1650,10 +1596,10 @@ mod tests {
     /// against it: the shallowest just past its escalation threshold),
     /// circles grazing the tube with an extremum depth of
     /// ±{1.6e-8, 1e-7, 1e-6, 1e-5} m, at radii 10 to 1000 m
-    /// ([`graze_answers`]). The walk reads its Taylor terms at the point
-    /// (module docs, "The harmonics' noise, and the jet"):
-    /// through the harmonics' `ρ⁴` noise it refused every pose from
-    /// `ρ = 30`. At `ρ = 1000` the shallowest dip's crossings are too
+    /// ([`graze_answers`]). The walk reads the distance at the point
+    /// (module docs, "The walk reads the distance from the tube"); through
+    /// the harmonics' `ρ⁴` noise it refused every pose from `ρ = 30`.
+    /// At `ρ = 1000` the shallowest dip's crossings are too
     /// shallow for the point's own rounding, `u·|C|`, to place within
     /// the band, and its root slack refuses.
     #[test]

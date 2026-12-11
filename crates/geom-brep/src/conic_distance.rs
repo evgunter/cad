@@ -30,7 +30,8 @@
 //! # The fourth derivative over a cell
 //!
 //! The rates come from the amplitudes of two simple forms along the conic.
-//! `X = e + α cos θ + β sin θ` (`e = ⊥(C₀ − o)`, `α = ⊥(a·û)`,
+//! `X = e + α cos θ + β sin θ` (`e = ⊥(C₀ − o)`, read off the point at
+//! `θ = 0` as `⊥(C(0) − o − a·û)`; `α = ⊥(a·û)`,
 //! `β = ⊥(b·v̂)`), so `P` is a trigonometric polynomial of degree two with
 //! first-harmonic amplitude `A₁ = 2·|(e·α, e·β)|` and second
 //! `A₂ = |((|α| − |β|)(|α| + |β|)/2, α·β)|`, and `z` is a first harmonic
@@ -44,13 +45,24 @@
 //! - `ρ₃ = P₃/2ρ̲ + 3P₁P₂/4ρ̲³ + 3P₁³/8ρ̲⁵`,
 //! - `ρ₄ = P₄/2ρ̲ + (4P₁P₃ + 3P₂²)/4ρ̲³ + 9P₁²P₂/4ρ̲⁵ + 15P₁⁴/16ρ̲⁷`.
 //!
+//! Each is also bounded through `ρ = |X|` itself: `X⁽ᵏ⁾` is `±X′` or
+//! `∓(X − e)` for `k ≥ 1`, at most `σ`, the root of the larger eigenvalue
+//! of the Gram matrix of `α` and `β`, `(|α|² + |β|²)/2 + A₂`; and a
+//! length's `k`-th derivative, a symmetric form, is bounded by
+//! `1, 1/ρ, (2/√3)/ρ², 3/ρ³` (`k = 1..4`: the largest of its values on
+//! one direction, `|∂ₜᵏ|y + t·h||` at angle `φ` to `y`, `sin²φ/ρ`,
+//! `3 sin²φ |cos φ|/ρ²`, `3 sin²φ |5 sin²φ − 4|/ρ³`, a symmetric form's
+//! norm being its largest value on one direction). So `ρ₁ ≤ σ`,
+//! `ρ₂ ≤ σ + σ²/ρ̲`, `ρ₃ ≤ σ + 3σ²/ρ̲ + (2/√3)σ³/ρ̲²` and
+//! `ρ₄ ≤ σ + 7σ²/ρ̲ + 6(2/√3)σ³/ρ̲² + 3σ⁴/ρ̲³`, and each rate is the lesser
+//! of its two bounds: the amplitudes' is the small one where the conic
+//! hugs a surface of revolution (a carrier along a tube), the length's
+//! where the conic is large against its distance from the axis.
+//!
 //! On a sphere or a wall `δ⁗ = ρ⁗`, bounded by `ρ₄`. On a torus
 //! `δ = g(w) − r` with `w = (ρ, z)` the conic's image in the half-plane
 //! through the axis and `g` the distance from the core point `(R, 0)`,
-//! whose `k`-th derivative, a symmetric form, is bounded by
-//! `1, 1/g, (2/√3)/g², 3/g³` (`k = 1..4`; the largest of its values on
-//! one direction, `|∂ₜᵏ|y + t·h||` at angle `φ` to `y`: `sin²φ/g`,
-//! `3 sin²φ |cos φ|/g²`, `3 sin²φ |5 sin²φ − 4|/g³`). With
+//! a length, its derivatives bounded as above. With
 //! `Wₖ = |(ρₖ, Z)|` bounding `|w⁽ᵏ⁾|` and `g̲` the least `g` over the cell,
 //! Faà di Bruno gives
 //!
@@ -58,7 +70,7 @@
 //!
 //! `W₁` is also at most the conic's top speed, since the half-plane image
 //! moves no faster than the point. The cell's least `ρ` is the larger of
-//! `ρ(m) − |C′|·w` and `√(P(m) − P₁·w)`, and its least `g` is
+//! `ρ(m) − σ·w` and `√(P(m) − P₁·w)`, and its least `g` is
 //! `g(m) − W₁·w` (`m` its middle, `w` its half-width).
 //!
 //! A cell whose least `ρ` (or, on a torus, `g`) is not definitely
@@ -136,15 +148,13 @@ pub(crate) struct ConicDistance<'a, T: geom_core::Real> {
 impl<'a, T: Decide> ConicDistance<'a, T> {
     /// `conic`'s distance from `surface`, with its amplitudes.
     #[must_use]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the conic's centre as a datum of the whole conic: the amplitudes of its simple forms about it, never a position"
-    )]
     pub(crate) fn new(conic: &'a dyn Conic<T>, surface: Surface<T>) -> Self {
         let axis = surface.axis();
         let perp = |x: Vec3<T>| axis.map_or(x, |a| x - a.get() * x.dot(a.get()));
         let (big_a, big_b) = conic.semi_axis_vectors();
-        let e = perp(conic.center() - surface.anchor());
+        // The centre's offset, read off the conic's point at `θ = 0`,
+        // `C₀ + a·û`.
+        let e = perp(conic.point_at(T::zero()) - surface.anchor() - big_a);
         let (alpha, beta) = (perp(big_a), perp(big_b));
         let hypot = |x: T, y: T| (x.powi(2) + y.powi(2)).sqrt();
         let (na, nb) = (alpha.norm(), beta.norm());
