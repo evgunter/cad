@@ -1033,6 +1033,8 @@ fn the_image_at_each_scalar_is_one_curve_to_the_band() {
 ///   band's far edge) is imaged, the image held at `u = 0` and the
 ///   carrier within the band of it; within a tenth of the band's zero,
 ///   within the zero.
+/// - The mint certifies a start within the band's zero and refuses one
+///   between the zero and the far edge, undecided.
 /// - A start past the band's far edge is the carrier crossing the seam,
 ///   refused as that, at the mint's lane too.
 ///
@@ -1070,6 +1072,29 @@ fn an_arc_starting_short_of_a_seam_is_pressed_against_it_within_the_band() {
             "an arc starting {short:e} rad short of the seam is held to the band from u = 0: \
              {gap:e} m off, starting at u = {start}"
         );
+        // The image is not the certificate: the mint certifies a start
+        // inside the band's zero and refuses, undecided, one between the
+        // zero and the far edge, as it did before the image held such a
+        // carrier.
+        let minted = mint::<f64>(FittedLane::certified(), &circle, span, &wall).certified;
+        let undecided = minted
+            .as_ref()
+            .is_err_and(|e| format!("{e:?}").contains("Indeterminate"));
+        assert!(
+            if short > zero {
+                undecided
+            } else {
+                minted.is_ok() || undecided
+            },
+            "an arc starting {short:e} rad short of the seam: the mint certifies inside the \
+             zero and is undecided past it: {minted:?}"
+        );
+        if short < zero && band().zero() == geom_core::tolerance::DEFAULT_EPS {
+            assert!(
+                minted.is_ok(),
+                "an arc starting {short:e} rad short of the seam: {minted:?}"
+            );
+        }
     }
     for short in [1.1 * far, 2.0 * far, 100.0 * far] {
         let span = (-short, 1.0);

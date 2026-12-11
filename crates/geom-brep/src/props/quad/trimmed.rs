@@ -1511,13 +1511,14 @@ impl OuterRule<'_> {
         self.round_cost_of(degrees, &vec![0; images], isos, round)
     }
 
-    /// [`Self::round_cost`] with each `General` image's own knot spans
-    /// read (`images`, one count of interior knots per image). An image
-    /// is cut into blocks at its own knots and at the round's uniform
-    /// cuts ([`bezier_blocks`]), so it costs the more of the two: an
-    /// image of no more knots than the round's blocks costs the
-    /// schedule's count, as it always has, and one of more knots costs
-    /// its knots, which the question's budget then reads.
+    /// The work of round `round` on a chart of bidegree `(p_u, p_v)`
+    /// whose loop has `General` images of `images` interior knots each
+    /// and `isos` iso chords, at the rule's weight. An image is cut into
+    /// blocks at its own knots and at the round's uniform cuts
+    /// ([`bezier_blocks`]), so it costs the more of the two: the round's
+    /// blocks where it has no more knots than that, and its knots where
+    /// it has more, which the question's budget then reads. An iso chord
+    /// costs its pieces.
     pub(super) fn round_cost_of(
         &self,
         (p_u, p_v): (usize, usize),

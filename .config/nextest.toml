@@ -1099,6 +1099,7 @@ not (
   (binary_id(sweep::all) & (test(=a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_f64) | test(=a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_interval))) |
   (binary_id(geom-brep) & test(=extent::tests::a_pieced_locus_reads_each_stations_distance_as_its_covers_do)) |
   (binary_id(geom-brep) & test(=extent::locus_fuzz::a_pieced_locus_reads_random_stations_as_its_covers_do)) |
+  (binary_id(geom-brep) & test(=ssi::certify::tests::a_genuine_dip_past_the_rim_is_refused_through_refinement)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover)) |
   (binary_id(geom-brep::all) & test(=closed_form_limb2::a_thin_torus_circle_certifies_through_its_composite)) |
   (binary_id(geom-brep) & (test(=within_band::rows::a_thin_rings_villarceau_circle_lies_on_its_torus) | test(=within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses))) |
