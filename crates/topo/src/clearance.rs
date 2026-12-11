@@ -142,7 +142,7 @@
 //! in `docs/predicate-dimension-audit.md`. No DECISION here compares a
 //! float raw, mints a tolerance, or reads a width as evidence.
 //!
-//! Four raw compares survive, and none is a decision. The first is
+//! Three raw compares survive, and none is a decision. The first is
 //! the proximity tree's admission test, which decides which pairs are EXAMINED
 //! rather than what any of them means. It is padded by the funnel's
 //! own escalate threshold (`c + band.escalate()`), so a pair it drops
@@ -154,17 +154,15 @@
 //! budget, which the sweep refuses typed. The third is
 //! [`support_separation`]'s choice of direction and
 //! [`searched_separation`]'s search for a better one, which pick which
-//! true lower bound is decided and decide nothing themselves,
-//! and the fourth is `least_off`'s, the same kind of choice for a point
-//! set's least distance from an axis or a centre. Stated because a
-//! reviewer should meet them here rather than find them.
+//! true lower bound is decided and decide nothing themselves. Stated
+//! because a reviewer should meet them here rather than find them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 use std::rc::Rc;
 
 use bvh::{Aabb, Bvh};
-use geom::cover::{Around, Cover};
+use geom::cover::Cover;
 use geom::{NurbsSurface, Surface};
 use geom_brep::{Channel, ChartAxis, Pcurve};
 use geom_core::interval::Interval;
@@ -5594,96 +5592,22 @@ impl Held<'_> {
     }
 }
 
-/// **A cell's hull as a cover, read about a locus**, with the points it
-/// is the convex hull of where it is a point set ([`Held`]). Met with
+/// **A cell's hull as a cover, read about a locus**: a point set's
+/// convex hull ([`Cover::net`]) or a chart's cover ([`Held`]), met with
 /// the cell's carrier at its level where it has one
 /// ([`Surface::level_over`]): each point of a face in the cell is a
 /// point of its carrier, a capped cell's cap among them. `None` where
 /// the points are none or a point holds a coordinate that is not a
-/// finite number ([`Cover::net`]).
-fn locus_cover(
-    surface: &Surface<Interval>,
-    hull: &Hull,
-) -> Option<(Cover<Interval>, Option<Vec<Point3<Interval>>>)> {
-    let (base, points) = match Held::of(hull) {
-        Held::Points(points) => (Cover::net(points.clone())?, Some(points)),
-        Held::Cover(cover) => (cover.clone(), None),
+/// finite number.
+fn locus_cover(surface: &Surface<Interval>, hull: &Hull) -> Option<Cover<Interval>> {
+    let base = match Held::of(hull) {
+        Held::Points(points) => Cover::net(points)?,
+        Held::Cover(cover) => cover.clone(),
     };
-    let cover = match surface.level_over(&base) {
+    Some(match surface.level_over(&base) {
         Some(level) => base.meet(level),
         None => base,
-    };
-    Some((cover, points))
-}
-
-/// **A lower bound on the least distance of a point set's convex hull
-/// from a line or a point**, read along one direction: each point's
-/// offset `w` from the site (off the axis, or from the centre) is linear
-/// in the point, so a point of the hull has an offset in the hull of the
-/// `w`s, and for any `n ≠ 0` its distance `|w|` is at least
-/// `⟨w, n⟩ / |n|`, so at least the least of the points' readings. `n`
-/// is the nearest point to the site of the hull of the `w`s' midpoints,
-/// read over each point and each segment between two, where the bound
-/// is the hull's least distance less rounding; it only chooses, as
-/// [`support_separation`]'s direction does. The least distance of a
-/// convex polygon from a line lies on an edge, not at a corner, in
-/// general. `None` about a circle, whose distance is not convex, and
-/// where no direction is finite.
-fn least_off(points: &[Point3<Interval>], site: &Around<Interval>) -> Option<Interval> {
-    let offsets: Vec<Vec3<Interval>> = match *site {
-        Around::Line(line) => {
-            let a = line.dir.get().normalize();
-            points
-                .iter()
-                .map(|&p| {
-                    let v = p - line.origin;
-                    v - a * v.dot(a)
-                })
-                .collect()
-        }
-        Around::Point(centre) => points.iter().map(|&p| p - centre).collect(),
-        Around::Circle(_) => return None,
-    };
-    let mids: Vec<Vec3<f64>> = offsets
-        .iter()
-        .map(|w| Vec3::new(mid_of(w.x), mid_of(w.y), mid_of(w.z)))
-        .collect();
-    let nearest_on = |a: Vec3<f64>, b: Vec3<f64>| {
-        let d = b - a;
-        let t = -a.dot(d) / d.dot(d);
-        if t.is_finite() {
-            a + d * t.clamp(0.0, 1.0)
-        } else {
-            a
-        }
-    };
-    let n = mids
-        .iter()
-        .enumerate()
-        .flat_map(|(i, &a)| mids[i..].iter().map(move |&b| nearest_on(a, b)))
-        .filter(|q| q.checked_nonzero_length().is_ok())
-        .min_by(|p, q| p.norm().total_cmp(&q.norm()))?
-        .map(Interval::from_f64);
-    offsets
-        .iter()
-        .map(|&w| w.dot(n) / n.norm())
-        .reduce(Interval::min)
-}
-
-/// **A cell's least and greatest distance from a site**: its cover's
-/// ([`Cover::range_about`]), the least raised to [`least_off`]'s where
-/// the hull is a point set, since a cover reads a point set's least
-/// distance off its ball or box.
-fn range_from(
-    cover: &Cover<Interval>,
-    points: Option<&[Point3<Interval>]>,
-    site: &Around<Interval>,
-) -> (Interval, Interval) {
-    let (near, far) = cover.range_about(site);
-    let near = points
-        .and_then(|p| least_off(p, site))
-        .map_or(near, |off| near.max(off));
-    (near, far)
+    })
 }
 
 /// **A lower bound on the distance between two cells, read in depth
@@ -5697,7 +5621,7 @@ fn range_from(
 /// (its radius, or its minor radius about the core), wherever round it
 /// runs, so the reading carries none of the sag a support along a
 /// direction does. Each range is an enclosure at `Interval`
-/// ([`range_from`]), and the gap is its interval difference: a range
+/// ([`Cover::range_about`]), and the gap is its interval difference: a range
 /// that does not certify decides nothing. Only that sign is read: the
 /// gap bounds the separation from below and from nowhere above.
 fn apart_about_loci(
@@ -5706,12 +5630,12 @@ fn apart_about_loci(
     c: Interval,
     band: Band,
 ) -> bool {
-    let (Some((ca, pa)), Some((cb, pb))) = (locus_cover(sa, ha), locus_cover(sb, hb)) else {
+    let (Some(ca), Some(cb)) = (locus_cover(sa, ha), locus_cover(sb, hb)) else {
         return false;
     };
     ca.about().into_iter().chain(cb.about()).any(|site| {
-        let (near_a, far_a) = range_from(&ca, pa.as_deref(), &site);
-        let (near_b, far_b) = range_from(&cb, pb.as_deref(), &site);
+        let (near_a, far_a) = ca.range_about(&site);
+        let (near_b, far_b) = cb.range_about(&site);
         [near_b - far_a, near_a - far_b]
             .into_iter()
             .any(|gap| definitely_positive(CLEARANCE_RADIAL_GAP, gap - c, band))
@@ -11150,9 +11074,7 @@ mod radial_rows {
     use geom::{Frame, Surface};
     use geom_core::{Band, Bounds, Interval, Point3, Real, Tol, Vec3};
 
-    use geom::cover::Around;
-
-    use super::{Cell, Hull, apart_about_loci, apart_by_support, least_off};
+    use super::{Cell, Hull, apart_about_loci, apart_by_support};
 
     /// One cell of a carrier, or a hull read against one, at the lane
     /// scalar the walk reads.
@@ -11478,39 +11400,6 @@ mod radial_rows {
                 (wall(pose, 0.0), against(pose, Hull::Box(enc)))
             });
         }
-    }
-
-    /// **A polygon's least distance from a line is read on its edge, not
-    /// at a corner, and at the least of its corners along the
-    /// direction.** The rectangle with corners `(1, ±1)` and `(3, ±1)` in
-    /// `x, y`, lifted on the plane `x − z = 0.5`, read about the `z`
-    /// axis: its points nearest the axis lie on the edge `x = 1` across
-    /// its middle, `1` off, each corner stands `√2` or more off, and along
-    /// the direction to that point, `+x`, the corners read `1` and `3`.
-    /// The bound holds the true distance `1` from below, within rounding.
-    /// Red if the direction is read off a corner, the bound off the ball,
-    /// or the corners' greatest reading along the direction is taken.
-    #[test]
-    fn a_polygons_least_distance_from_a_line_is_read_on_its_edge() {
-        let p = |x: f64, y: f64| at(Point3::new(x, y, x - 0.5));
-        let rectangle = [p(1.0, -1.0), p(1.0, 1.0), p(3.0, 1.0), p(3.0, -1.0)];
-        let axis = Around::Line(geom::Line {
-            origin: at(Point3::new(0.0, 0.0, 0.0)),
-            dir: geom_core::UnitVec3::squared(z().map(Interval::from_f64)),
-        });
-        let least = least_off(&rectangle, &axis).expect("a direction is read");
-        assert!(
-            least.hi() >= 1.0 - 1e-12 && least.lo() <= 1.0,
-            "the bound {least:?} is the true least distance 1, from below"
-        );
-        let corner = rectangle
-            .iter()
-            .map(|q| (q.x.powi(2) + q.y.powi(2)).sqrt().lo())
-            .fold(f64::INFINITY, f64::min);
-        assert!(
-            corner > 1.4,
-            "the least corner distance {corner} overshoots it"
-        );
     }
 }
 

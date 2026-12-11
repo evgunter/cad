@@ -1307,10 +1307,7 @@ Flagged, NOT fixed here (dispositions):
   comparand is `R − c`: `R` one cell's least distance from the locus
   less the other's greatest, each read off the cell's hull as a cover
   (`Cover::range_about`), a curved cell's met with its carrier at its
-  level (`Surface::level_over`), and a point set's least
-  distance from a line or a point raised to its offsets' least reading
-  along one direction (`least_off`, a direction that only chooses).
-  Distance from a line, a point
+  level (`Surface::level_over`). Distance from a line, a point
   or a circle is 1-Lipschitz, so `R` bounds the cells' separation from
   below, in METRES, and **the site is not flagged**; read off a part,
   it bounds the faces' separation to within the parts' ε concessions,

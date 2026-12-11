@@ -833,9 +833,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          crossed, the test whether the meet moved it). Of the other 43, `mid_of`'s 2 read an \
          enclosure's midpoint, the walk's one spelling of a selection: the `coincidence` and \
          `meeting_stations` seeds, `direction`'s chart line heading for the turn that chooses \
-         `split_axis`'s halving axis, `support_separation`'s directions (each cell's normal \
-         and the line between the boxes' centres) and `least_off`'s direction off the \
-         offsets, each a choice along which what is decided is true whatever it is; \
+         `split_axis`'s halving axis and `support_separation`'s directions (each cell's \
+         normal and the line between the boxes' centres), each a choice along which what \
+         is decided is true whatever it is; \
          `Hull::support`'s 2 \
          join a cell's cover's range along `n` into one enclosure, its low end's low and its \
          high end's high, outward; `overlap`'s 4 \
