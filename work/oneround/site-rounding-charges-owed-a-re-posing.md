@@ -306,3 +306,129 @@ division; a distance form in place of a squared one; a datum read at the
 point of use), and cuts them into units by reader family. Each unit
 counts what moves, and a class of valid bodies that newly refuses goes
 to Ev before it lands.
+
+## The census and the cut (2026-12-11)
+
+Taken by a read-only lane; the files are on `oneround/reposing-census`
+at `a2addf0122`, under `analysis/oneround/reposing-census/`: `sites.tsv`
+(one row per site, with its disposition), `units.md` (the cut, each
+unit's sites, re-posing, what moves and what could newly refuse),
+`questions.md` (the sites no re-posing removes, as twelve design
+questions) and `method.md` (the instruments and what they cannot see).
+The counts are the lane's: 215 site rows over 510 occurrences, and 16
+rows for `running`'s doors.
+
+The units, in the order the cut gives them. A unit is filed as a row
+when it is dispatched; until then it lives in `units.md`.
+
+| unit | what | sites | cost | waits on |
+|---|---|---|---|---|
+| U0 | doors and readers nothing calls, and the door gate | 12 | E | filed: `uncalled-rounding-doors-readers-and-the-door-gate-are-deleted` |
+| U1 | pads on well conditioned formulas | 60 | M | filed: `rounding-pads-on-well-conditioned-formulas-are-deleted` |
+| U2 | spline control drift, `Tracked` | 49 | M | filed: `spline-control-drift-is-not-charged-and-tracked-is-retired` |
+| U9 | span projection noise, with the `census.rs` sites of U1 and U5 | 17 + 3 | M | PR 8333 (it edits `census.rs`) |
+| U4 | line against quadric, and rays | 27 | M | filed: `a-line-against-a-quadric-is-read-from-its-foot-and-charges-no-shift` |
+| U3a | harmonic noise | 80 | H | Q5 (Q6 is answered: `a-stored-frame-is-read-as-its-rotation-and-nothing-measures-its-defect`) |
+| U5 | vanishing sines, less `census.rs`'s two and `RuledCylinders`'s four | 19 | M | filed: `a-vanishing-sine-is-posed-at-the-band-before-any-division` |
+| U6 | the pair section's gap, and the ruled cone and cylinders (with U5's four in `ruling.rs`) | 45 + 4 | H | U1 (both edit `pair_section`) |
+| U11 | poses read at rounding | 13 | M | Q2, Q4 |
+| U12 | the mesh certificate | 4 | M | filed: `the-mesh-certificate-reads-about-the-triangles-corner-and-charges-nothing` |
+| U13 | the injective chart's slack | 25 | M | filed: `chart-turns-are-read-off-stored-ends-and-the-injective-slack-goes` |
+| U14 | pcurve incidence | 20 | M | Q8 |
+| U16 | mass properties | 10 | M | Q11 |
+| U10 | profile arcs | 7 | M | Q3 |
+| U3b | the torus walk | 35 | H | Q5 |
+| U8 | the conic's running point, and carrier resolution | 26 | H | Q10 |
+| U7 | the apex gap on a needle cone | 9 | M | Q1 |
+| U15 | the SSI settle noise | 17 | M | Q9, Q12 |
+| U17 | rigid motion | 9 | M | Q7 |
+
+Twenty sites are no unit (not rounding, probes, the admission rule).
+
+**The questions** (`questions.md`): Q1 a needle cone's apex gap; Q2 the
+least turn's pole and the rounding reach (the fork-270 sentence above);
+Q3 an offset circle that shrinks to a point; Q4 a cusp narrower than
+the band; Q5 a torus walk's remainder, and the ellipse's harmonics; Q6
+a stored frame's orthonormality defect (rounding, or a discrepancy of
+the datum?); Q7 a rigid motion is never exactly rigid at `f64`; Q8 a
+refinement stop's floor; Q9 a Newton settle target in world
+coordinates; Q10 PR 7523's third decision; Q11 a volume sign read with
+no `Interval` lane; Q12 an enclosure builder's own `f64` terms.
+Designers weigh each before a unit it gates is built; Q2 and Q10 are
+already offered to Ev on PR 8299.
+
+**The doors** (`units.md`, "The doors"): deletable outright with their
+units; `Rounded::step` and `Tracked::at_middle` each hold the only copy
+of something that is not a charge and is re-spelled at its caller (U2);
+`with_charge`, `widest_bound`, `weighted_bound`, `lower_end` and
+`upper_end` carry a term that is not rounding and go when Q6 is
+answered and their last caller is re-posed.
+
+**Names above that have moved** (the census's corrections):
+`kernel_limit_ending` is `recourse::kernel_limit_end`;
+`section_cert::ruling`'s `shrunk` is gone; `end_slack` is in
+`geom_brep::props::quad::rotational`; `over_root_slope` and `charged`
+are in `curve_face::line_quadric`; `profile::seg::resolution_headroom`
+does not wait on the far-centre row (closed by PR 7203; `Arc2` is a 2D
+form of its own, U10); `pair_section::gap`'s list also holds
+`turning`'s `toward_zero`.
+
+**Rows on other slates that ask for a charge**, each re-framed by the
+unit named and edited by it: `charttail`'s
+`the-spline-chart-arms-read-an-uncharged-f64-cut` (U2); `cpair`'s
+`the-curve-pair-line-line-crossing-is-read-from-the-carriers-origins-uncharged`,
+`germ`'s
+`the-line-cone-depth-charge-leaves-the-lead-and-cos2-rounding-uncharged`
+and `inside`'s
+`a-rays-root-rounding-reaches-its-order-but-not-its-trim-test-or-the-blocking-arms`
+(U4); `embedwalk`'s
+`the-depth-gaps-f64-rounding-is-of-the-pads-order-near-the-least-tolerance`
+(no unit here: `walk` charges nothing, and its re-posing is its own);
+`certread`'s `hand-written-ulp-pads-stand-in-for-interval-arithmetic`
+(its production hits are sites of U13, U8 and U1).
+
+## Q6 answered (2026-12-11): a stored frame is read as its rotation
+
+Two designers agree, and the clause the question set against the
+principle (PR 7323's "a reader that levers a frame charges these") was
+never put to Ev: the unit
+`a-stored-frame-is-read-as-its-rotation-and-nothing-measures-its-defect`
+deletes `Frame::rounding`, the terms built on it and `Frame::square`.
+Left by that answer, for the units named:
+
+- **The harmonic unit (U3a):** `curve_face::pose::lane_first_as` puts
+  the second harmonic's amplitude (`lane_noise(noise, A₂)`) in
+  `Rounded.error`, and it rides into `widest_bound` and
+  `weighted_bound`. It is a geometric range of the residual, not
+  rounding, and is held as one (or dropped where `A₂` is decided Zero).
+  It, not the frame share, is what keeps those two doors alive.
+- **The rigid-motion question (Q7):** `measured_frame` decides to keep a
+  product's bits or re-square it by reading `rounding_charge` margins at
+  `f64`. One designer leans to re-squaring always; the other notes a
+  no-op move would then change last bits. Weighed with Q7.
+- **The SSI unit (U15):** `ssi::certify::frame_direction`
+  (`FRAME_ROUNDING`) reads a lifted frame direction back at its
+  midpoint: the same family, not examined.
+- **Not a site, a gap:** a designer found no stored-form rule for a
+  surface whose radius or slant reach passes the run's rounding reach
+  (conics have the arc-held form; `rounding_reach` is read only by the
+  least-turn mint). Unverified.
+
+## Q5 in reconciliation (2026-12-11): what is agreed, and two sites it found
+
+Two designers agree that no reader takes a VALUE from a whole-turn
+harmonic expansion or from the torus's expanded quartic: values are read
+at the point from a well conditioned form, and `conic_torus_jet`'s
+charge is load-bearing until that re-posing lands (it is not a pad; the
+pads unit is told). They differ on what the torus walk reads (the
+quartic set up about a point of the core circle, or the distance to the
+tube) and on a cell's remainder; a second round is running.
+
+Sites it found that the census did not list, for the torus-walk unit
+(U3b): `circle_torus::parallel_roots` forms
+`(contour² − offset² − radius²)/(2·radius·offset)` and takes its `acos`,
+charged `rounding/sin spread` (owed a half-angle form from products of
+length differences; its vanishing sine is the tangent pose). And the
+ellipse against a torus (`ellipse_torus::torus_walk_metered`) does not
+read the jet at all: it reads the quartic's values off the harmonics
+with `noise` (`work/germ/conic-doors-walk-their-taylor-terms-through-the-harmonics-noise.md`).

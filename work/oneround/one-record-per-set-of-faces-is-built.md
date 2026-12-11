@@ -6,8 +6,8 @@ status: dispatched
 opened: 2026-12-04
 priority: P1
 cost: H
-refs: [8220, the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid]
-branch: oneround/one-record-rule
+refs: [8220, 8330, 8544, the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid]
+branch: oneround/one-record-rows-on-main
 ---
 
 
@@ -44,3 +44,35 @@ The verdict/use unit built a record lineage beside `MemberLineage` and took it o
 
 **Records a merge retires with no door verdict, unmarked.** The same review took the token's reading out (`Reading::Unread` with it), so nothing now marks that `Body::run_token` retires records on the merge's own margins with no verdict of the face-pair door behind it, and `OneRecord::retiring` and `Retired::new` are `pub(crate)` and take any keys (three production callers: the Boolean's result lowering, `Body::run_token` and `Body::one_record_across`; and `merge_faces`' test door). This unit closes it: the door-act mints the set's one record from the rule's readings, and a token minted elsewhere has no door to come through.
 
+
+## Overtaken on main (2026-12-11)
+
+While this unit's stage 1 (PR 8330) was in its fix pass, the TOPO
+program built the rule on main: `crates/topo/README.md`,
+`[topo.one-record]` (PR 8544, approved by Ev 2026-12-10; PRs 8550, 8925,
+8924). The lane compared the two, item by item, and measured this unit's
+bodies on base `877b48a052`, head `703639733` and main `c87e3da600`
+(probes on `oneround/one-record-on-main-probes`, outputs under
+`review/one-record-on-main/`):
+
+- Main has the rule once (`one_record::mint`, `read_as_kept`, `chosen`,
+  `mint_across`), the class reading over the moved cells and the face's
+  own description, the merge, the half revolve and the n-ary door, each
+  in another shape. Main's Boolean door only proposes; its output merge
+  acts. Nothing is acted on at the door.
+- On every probed body main answers as the base, except two the base
+  refused (`OneRecordUncertified`) and main builds. The bodies only this
+  unit's head refused (the walled body, the turned tool, the coaxial
+  cylinders at 0.9ε) build on main. The bodies only this unit's head
+  built (a wedge tilted ±0.5ε, a hundred-deep tool) refuse on main as
+  they did on the base.
+
+**Ruled:** PR 8330 does not merge and stage 2 is not built. The lane's
+last pass (`oneround/one-record-rows-on-main`, against main) ports the
+rows worth having as pins of main's answers and files what is true of
+main on the owning programs' slates: the near-parallel pair as an edge's
+description, two readings of "one carrier" side by side, the torus class
+read over both whole tori, the revolve's untyped refusals, the door's
+box-overlap pairs, and one design row for what Ev approved on PR 8220
+and main does not do (a Boolean that glues before it computes). This
+row closes when that PR lands.

@@ -1836,3 +1836,11 @@ coincidence is now a margined verdict (no declarations), checked by the
   - **The P1 waits on designers.** Fable usage is exhausted this sitting, and the designer weighing needs one Fable designer, so it is not dispatched until Fable resets.
   - **Review posture.** Fable is out. Per `memories/orchestration-model.md`, a single review the orchestrator judges low-risk runs on Opus, and the unit's log says so; any other review waits for Ev.
   (ENCL orchestrator)
+- 2026-12-11 — **Merged PR 8973; the P0 `offset-fit-at-tight-eps-refuses-every-curved-nurbs-chart` closes.** No code changes. Measured at 1e-12:
+  - **No floor.** The certified bound falls every round on both fixtures, at about the bicubic rate, so the tight end is a question of cost only.
+  - **`bowed()`** certifies one round past the cap, on 49², with a 2.4 s mint and 0.87 s per re-certification.
+  - **The saddle wall** certifies only on 78,959 samples, with a 31 s mint and 9.6 s per re-certification, for each of the curved loft's four walls.
+  - **Decision: the cap (48²) and the work budget stay.** A raise admits one gentle fixture and makes every refusing face pay more before it refuses. Every pin re-read unchanged. The tables are in the row's close.
+  - **§2 split** to `a-spline-walled-shells-cost-at-the-default-eps-is-unmeasured` (P2), parked on ISOTAIL's rim row. It records that the curved loft's shell at 1e-9 runs 47.8 s before refusing at that rim, and only about 5 s of that is the four walls' fits.
+  - **Review tier, revised at adjudication: orchestrator's read.** The dispatch named a single Opus STYLE review. The diff turned out to be tracker text only, with measurements and a recorded cost judgement, and no code for a reviewer to falsify.
+  (ENCL orchestrator)
