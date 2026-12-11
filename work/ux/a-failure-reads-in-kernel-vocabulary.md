@@ -48,6 +48,17 @@ What a person cannot get from this:
 The profile refusal in `adding-a-path-step-breaks-the-profile` is the
 same shape.
 
+## Units (Ev, in chat, 2026-12-10)
+
+"When a unit is actually stated the failure message should use it."
+The working notation's default stays metres
+(`prefer-the-authors-unit-over-metres`, closed), but a refusal about a
+value the author wrote in a unit (the 60 mm radius here) speaks in
+that unit: "0.05 m apart" is "50 mm apart". So a refusal's numbers
+carry which slot they compare against, and the viewer renders them in
+the unit that slot was written in, falling back to the working
+notation for values nobody wrote.
+
 ## Direction
 
 The failure belongs with the picture (Ev's broader point that the
