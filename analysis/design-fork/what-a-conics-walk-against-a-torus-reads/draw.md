@@ -91,3 +91,4 @@ Each designer resumed with `round-10/lane-root-step.md` and the other's round-9 
 - (Record, 23:23Z): the lane's final-run message above went at 23:23Z (the line says "23:2xZ"); B's round-10 harness figure is 130,481 tokens in total, 5 tool uses.
 - Round 11 dispatched 23:32Z: each designer handed `round-11/lane-final.md` (the lane's final run, received 23:29Z and 23:31Z) and the other's round-10 report. Asked of the lane at 23:33Z, in flight: LD under a sound window in two forms, with the sphere and wall arms swapped in.
 - Round 11, A's report in at 23:35Z (`round-11/A.md`; harness 203,229 tokens in total, 2 tool uses; ran nothing, takes the lane's figures). Held unacted until B's.
+- (Record 23:35Z) the lane's LD run under sound windows received 23:34Z (`round-11/lane-ld-sound-window.md`), copied to both private dirs; sent to B while its round-11 report is still out; A's report states its branches on it.
