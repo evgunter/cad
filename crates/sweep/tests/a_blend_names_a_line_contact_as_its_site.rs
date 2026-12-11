@@ -261,3 +261,39 @@ fn a_contact_refuses_a_ball_past_its_room_and_the_chamfer() {
         chamfered.error
     );
 }
+
+/// **A feature in a crescent is read by the band's reach**: a small block
+/// floating in the kissing tubes' upper crescent, clear of both, lies
+/// wholly inside the horn a ball of radius 0.3 fills. The reach reads it
+/// there and the request refuses (a contact's band consumes no feature),
+/// where a ball too small to reach it builds.
+#[test]
+fn a_block_in_a_crescent_refuses_at_the_reach() {
+    let a = slab(vec![circle((0.0, 0.0), 1.0, 0.0)]);
+    let b = slab(vec![circle((2.0, 0.0), 1.0, 0.0)]);
+    let block = slab(vec![rect(0.99, 0.2, 1.01, 0.25)]);
+    let floating = union(
+        "the block in the crescent",
+        &union("the kiss", &a, &b),
+        &block,
+    );
+    assert_eq!(floating.solids().count(), 3, "three solids");
+    let contact = line_contact("the block in the crescent", &floating);
+    let refused = fillet_edges(&floating, &[Meet::Contact(contact)], 0.3, tol())
+        .expect_err("the block lies in the horn");
+    assert!(
+        matches!(
+            refused.error,
+            BlendError::WhollyInside { .. } | BlendError::FaceClearance { .. }
+        ),
+        "the reach reads the block: {:?}",
+        refused.error
+    );
+    let (built, dv) = filleted("the block below the ball", &floating, contact, 0.01);
+    assert_close("the block below the ball", dv, 2.0 * tube_horn(0.01));
+    assert_eq!(
+        built.solids().count(),
+        2,
+        "the tubes join; the block stays apart"
+    );
+}

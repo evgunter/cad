@@ -31,4 +31,4 @@ Builds the rule Ev approved on PR 6807 (`a-fillet-leaves-the-kiss-of-two-touchin
 
 2026-12-11, PR 8994. Built as the bullets above state. A contact lowers to one link per void crescent (`crates/sweep/src/blend/contact.rs`); the carve joins the two pieces and fills both crescents (`crates/sweep/src/blend/open/contact.rs`). Pinned in `crates/sweep/tests/a_blend_names_a_line_contact_as_its_site.rs`: kissing tubes in both seam forms, bridged tubes, a rod on a plate in both seam forms, the knife's `NoRoom` at a contact, and the chamfer's arm refusal there.
 
-What it does not build refuses `ContactUnbuilt`. The transverse touch and oblique caps are `a-transverse-line-contact-and-an-oblique-contact-cap-refuse`. The exact reach for a contact's band is `a-contacts-band-clearance-is-a-box-screen-not-the-reach`. The document's and Python's request is DOCTAIL's `the-document-has-no-request-for-a-line-contact-blend`.
+What it does not build refuses `ContactUnbuilt`. The transverse touch and oblique caps are `a-transverse-line-contact-and-an-oblique-contact-cap-refuse`. The document's and Python's request is DOCTAIL's `the-document-has-no-request-for-a-line-contact-blend`.

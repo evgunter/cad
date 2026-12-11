@@ -38,17 +38,24 @@ use std::collections::BTreeMap;
 
 use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
-use geom_core::{Band, Bounds, Decide, Point3, Real, Tol, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol, Vec3};
 use topo::construction::{Construct, FaceSurface, MefSite};
 use topo::{Body, Cell, Contact, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 
-use crate::blend::BlendError;
-use crate::blend::chain::{ContactEnd, Link, LinkEnds, Meet};
+use crate::blend::chain::{ContactEnd, ContactLink, Meet};
 use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
     ContactCarrier, Described, SourceFaces, disagrees, halves_of, op, open_trimline, point_of,
-    split_param_in_span, unbuilt_geometry, unresolved,
+    unbuilt_geometry, unresolved,
 };
+use crate::blend::{BlendDecision, BlendError};
+
+/// **Where a foot lands on a rim**: the parameter of `foot` on the
+/// edge, strictly inside its span, or `None`. The surgery hands in the
+/// cut-off's own reading (`surgery::split_param_in_span`), so a contact's
+/// foot lands by the rule a ruled band's does.
+pub(in crate::blend) type FootOnRim<'f, T> =
+    &'f dyn Fn(&Body<T>, EdgeKey, Point3<T>) -> Result<Option<T>, BlendError>;
 
 /// **One contact's bands, planned**: its two crescents' links, its ends,
 /// and per crescent, end and side the foot, per crescent and end the
@@ -57,7 +64,7 @@ pub(in crate::blend) struct ContactPlan<'a, T: Real> {
     contact: Contact,
     /// The band the plan's readings are decided at.
     band: Band,
-    links: [&'a Link<T>; 2],
+    links: [&'a ContactLink<T>; 2],
     ends: [ContactEnd<T>; 2],
     /// `[crescent][end][side]`.
     feet: [[[Point3<T>; 2]; 2]; 2],
@@ -65,32 +72,50 @@ pub(in crate::blend) struct ContactPlan<'a, T: Real> {
     arcs: [[Curve3<T>; 2]; 2],
 }
 
-impl<'a, T: Decide + Bounds> ContactPlan<'a, T> {
+impl<'a, T: Decide> ContactPlan<'a, T> {
     /// Plan the bands of the contact `links` (its two crescents, in
     /// crescent order) lowered to.
+    ///
+    /// **Each end arc runs from the side-0 foot to the side-1 foot**, laid
+    /// in its cap about the line's direction `τ`, the way the lowering
+    /// numbered the crescents. A ball tangent to both supports has its
+    /// feet along each support's outward normal from its centre `C`, so
+    /// the arc turns from `n_a` to `n_b` about `τ` by the sign of
+    /// `(n_a × n_b)·τ`. Writing each normal against `n₀`, side 0's
+    /// outward normal at the touch, and the crescent's direction `s`:
+    /// `n_a = c_a n₀ + σ_a s`, `n_b = −c_b n₀ + σ_b s` with `c_a, c_b > 0`,
+    /// so `n_a × n_b = (c_a σ_b + c_b σ_a) n₀ × s`. That bracket is
+    /// positive for every pair the lowering reads: two rods
+    /// (`σ_a, σ_b > 0`), a rod on a plane (`σ_b = 0`), and a rod in a bore
+    /// (`c_a σ_b + c_b σ_a = sin(φ − ψ)`, `φ > ψ` the feet's angles about
+    /// the rod's and the bore's axes, the rod's axis lying between the
+    /// bore's and the touch). The first crescent's `s` is `n₀ × τ`, and
+    /// `(n₀ × (n₀ × τ))·τ = −1`: its arc turns backward about `τ`, the
+    /// second's forward.
     ///
     /// # Errors
     ///
     /// [`BlendError::BodyNotIntact`] where the links are not one
     /// contact's two crescents; [`BlendError::UnsupportedGeometry`] where
-    /// a band is not a cylinder or a trimline not a line;
-    /// [`BlendError::Escalated`]-class frame refusals where an end arc's
-    /// frame is not decided.
-    pub(in crate::blend) fn plan(links: [&'a Link<T>; 2], band: Band) -> Result<Self, BlendError> {
-        let Meet::Contact(contact) = links[0].meet else {
-            unreachable!("a contact plan is handed a contact's links");
-        };
-        let at = links[0].meet.entity();
-        if links[1].meet != links[0].meet || links[0].crescent != 0 || links[1].crescent != 1 {
+    /// a band is not a cylinder or a trimline not a line; the frame mint's
+    /// refusal where an end arc's frame is not decided.
+    pub(in crate::blend) fn plan(
+        links: [&'a ContactLink<T>; 2],
+        band: Band,
+    ) -> Result<Self, BlendError> {
+        let contact = links[0].site.contact;
+        let at = links[0].meet().entity();
+        if links[1].site.contact != contact
+            || links[0].site.crescent != 0
+            || links[1].site.crescent != 1
+        {
             return Err(disagrees(
                 at,
                 "a contact's links are its two crescents, in order",
             ));
         }
-        let LinkEnds::Contact(ends) = &links[0].ends else {
-            unreachable!("a contact link holds a contact's ends");
-        };
-        let ends = **ends;
+        let ends = links[0].site.ends;
+        let tau = (ends[1].point - ends[0].point).direction_and_length().0;
         let mut feet = [[[Point3::new(T::zero(), T::zero(), T::zero()); 2]; 2]; 2];
         let mut arcs: Vec<[Curve3<T>; 2]> = Vec::with_capacity(2);
         for (c, l) in links.iter().enumerate() {
@@ -100,7 +125,6 @@ impl<'a, T: Decide + Bounds> ContactPlan<'a, T> {
                     "a contact's band is not a cylinder about its line",
                 ));
             };
-            let axis = frame.axis();
             let trims = [open_trimline(l, l.face_a)?, open_trimline(l, l.face_b)?];
             let mut per_end: Vec<Curve3<T>> = Vec::with_capacity(2);
             for (j, end) in ends.iter().enumerate() {
@@ -108,14 +132,12 @@ impl<'a, T: Decide + Bounds> ContactPlan<'a, T> {
                 for (k, trim) in trims.iter().enumerate() {
                     feet[c][j][k] = along(trim.origin, trim.dir.get());
                 }
-                let center = along(frame.origin(), axis);
+                let center = along(frame.origin(), frame.axis());
                 let circle_frame =
-                    crate::blend::arms::frame_along(center, axis, frame.u_ref(), band)
-                        .map_err(crate::blend::carrier_frame_refused(l.site(), at))?;
+                    crate::blend::arms::frame_along(center, tau, frame.u_ref(), band)
+                        .map_err(crate::blend::carrier_frame_refused(l.blend_site(), at))?;
                 let circle = Curve3::Circle(geom::Circle::new(circle_frame, radius.size()));
-                let [fa, fb] = feet[c][j];
-                let backward = (fa - center).cross(fb - center).dot(axis).hi() < 0.0;
-                per_end.push(if backward {
+                per_end.push(if c == 0 {
                     circle
                         .reversed()
                         .ok_or_else(|| unbuilt_geometry(at, "a contact band's end arc"))?
@@ -179,6 +201,10 @@ pub(in crate::blend) struct ContactCarve {
     rest: Vec<FaceKey>,
 }
 
+/// The carve's record a line reach is read off: each split rim piece's
+/// source, and the feet (`[crescent][end][side]`).
+type Cut<'c> = (&'c BTreeMap<EdgeKey, EdgeKey>, &'c [[[VertexKey; 2]; 2]; 2]);
+
 /// Every half-edge whose face is `face`.
 fn half_edges_of<T: Real>(body: &Body<T>, face: FaceKey) -> Vec<HalfEdgeKey> {
     body.half_edges()
@@ -233,10 +259,19 @@ fn faces_of<T: Decide>(body: &Body<T>, edge: EdgeKey) -> Result<[FaceKey; 2], Bl
     }
 }
 
-impl<T: Decide + Bounds> ContactPlan<'_, T> {
-    /// Whether `edge` reaches the touch line: an end of it is a vertex an
-    /// end record names, or the line's end lies inside its span.
-    fn reaches_line(&self, body: &Body<T>, edge: EdgeKey) -> Result<bool, BlendError> {
+impl<T: Decide> ContactPlan<'_, T> {
+    /// **Whether `edge` reaches the touch line**, read off the carve's
+    /// own record: an end of it is a vertex the contact or an end record
+    /// names (a seam on the line, or its end), or it is a piece of a rim
+    /// the carve split whose two ends are the feet the two crescents put
+    /// on that rim, at one end and on one side: the piece the line
+    /// crosses.
+    fn reaches_line(
+        &self,
+        body: &Body<T>,
+        edge: EdgeKey,
+        (piece_of, feet): Cut<'_>,
+    ) -> Result<bool, BlendError> {
         let Some((v0, v1)) = body.edge_vertices(edge) else {
             return Err(unresolved(
                 EntityId::Edge(edge),
@@ -255,15 +290,15 @@ impl<T: Decide + Bounds> ContactPlan<'_, T> {
         if on_line(v0) || on_line(v1) {
             return Ok(true);
         }
-        let (carrier, _, _) = crate::blend::battery::carrier_of(body, edge)?;
-        for end in &self.ends {
-            if let Some(t) = split_param_in_span(body, edge, end.point)?
-                && (carrier.eval(t) - end.point).norm().hi() <= self.band.escalate()
-            {
-                return Ok(true);
-            }
+        if !piece_of.contains_key(&edge) {
+            return Ok(false);
         }
-        Ok(false)
+        Ok((0..2).any(|j| {
+            (0..2).any(|k| {
+                let pair = [feet[0][j][k], feet[1][j][k]];
+                pair.contains(&v0) && pair.contains(&v1) && v0 != v1
+            })
+        }))
     }
 
     /// The face holding both `x` and `y`.
@@ -296,6 +331,8 @@ impl<T: Decide + Bounds> ContactPlan<'_, T> {
     pub(in crate::blend) fn carve_ends(
         &self,
         body: &mut Body<T>,
+        source: &Body<T>,
+        foot_on_rim: FootOnRim<'_, T>,
         rec: &mut BlendNaming,
         described: &mut Described<T>,
         tol: Tol,
@@ -346,7 +383,7 @@ impl<T: Decide + Bounds> ContactPlan<'_, T> {
                     rims.dedup();
                     let mut split = None;
                     for rim in rims {
-                        if let Some(t) = split_param_in_span(body, rim, foot)? {
+                        if let Some(t) = foot_on_rim(body, rim, foot)? {
                             split = Some((rim, t));
                             break;
                         }
@@ -377,11 +414,12 @@ impl<T: Decide + Bounds> ContactPlan<'_, T> {
                 let (x, y) = (feet[c][0][k], feet[c][1][k]);
                 let face = self.common_face(body, x, y)?;
                 let (hx, hy) = (he_from(body, face, x)?, he_from(body, face, y)?);
-                let (he1, he2, from, to) = if self.reaches_line(body, edge_of(body, hx)?)? {
-                    (hx, hy, x, y)
-                } else {
-                    (hy, hx, y, x)
-                };
+                let (he1, he2, from, to) =
+                    if self.reaches_line(body, edge_of(body, hx)?, (&piece_of, &feet))? {
+                        (hx, hy, x, y)
+                    } else {
+                        (hy, hx, y, x)
+                    };
                 let (px, py) = (
                     point_of(body, from)
                         .ok_or_else(|| unresolved(EntityId::Vertex(from), "a foot"))?,
@@ -429,11 +467,12 @@ impl<T: Decide + Bounds> ContactPlan<'_, T> {
                 let face = self.common_face(body, x, y)?;
                 let (hx, hy) = (he_from(body, face, x)?, he_from(body, face, y)?);
                 let edge = if loop_of(body, hx)? == loop_of(body, hy)? {
-                    let (he1, he2, from, to) = if self.reaches_line(body, edge_of(body, hx)?)? {
-                        (hx, hy, px, py)
-                    } else {
-                        (hy, hx, py, px)
-                    };
+                    let (he1, he2, from, to) =
+                        if self.reaches_line(body, edge_of(body, hx)?, (&piece_of, &feet))? {
+                            (hx, hy, px, py)
+                        } else {
+                            (hy, hx, py, px)
+                        };
                     let created = body
                         .mef(
                             MefSite::Chords { he1, he2 },
@@ -464,21 +503,17 @@ impl<T: Decide + Bounds> ContactPlan<'_, T> {
                 rec.contact_arcs.push((edge, self.contact));
                 arcs[c][j] = edge;
                 for f in faces_of(body, edge)? {
-                    if !self.holds_line(body, f)? && !beside.contains(&f) {
+                    if !self.holds_line(body, f, (&piece_of, &feet))? && !beside.contains(&f) {
                         beside.push(f);
                     }
                 }
             }
             // The cap, and a face beside it round the void a
-            // self-touching cap enclosed: the smaller becomes its ring.
+            // self-touching cap enclosed, which becomes its ring.
             caps[j] = match beside[..] {
                 [cap] => cap,
                 [a, b] => {
-                    let (outer, inner) = if loop_area(body, a)? >= loop_area(body, b)? {
-                        (a, b)
-                    } else {
-                        (b, a)
-                    };
+                    let (outer, inner) = self.cap_and_ring(body, source, cap0, [a, b])?;
                     body.kfmrh_minting(outer, inner, tol)
                         .map_err(|e| op("contact cap ring kfmrh", e))?;
                     outer
@@ -497,7 +532,7 @@ impl<T: Decide + Bounds> ContactPlan<'_, T> {
             faces.retain(|&f| !caps.contains(&f));
             let mut held = Vec::new();
             for f in faces {
-                if self.holds_line(body, f)? {
+                if self.holds_line(body, f, (&piece_of, &feet))? {
                     held.push(f);
                 }
             }
@@ -523,10 +558,47 @@ impl<T: Decide + Bounds> ContactPlan<'_, T> {
         })
     }
 
+    /// **Which of two faces a self-touching cap leaves is the cap**, and
+    /// which the loop round the void it enclosed (`fillet3_contact_cap_ring`):
+    /// the cap's outer loop turns about the plane's normal as the source
+    /// cap's did, the void's the other way. Each turn is decided, not read
+    /// off a bracket, and a pair that does not split one each way refuses.
+    fn cap_and_ring(
+        &self,
+        body: &Body<T>,
+        source: &Body<T>,
+        cap: FaceKey,
+        [a, b]: [FaceKey; 2],
+    ) -> Result<(FaceKey, FaceKey), BlendError> {
+        let at = Meet::Contact(self.contact);
+        let Ok(Surface::Plane { frame, .. }) = source.face_surface(cap) else {
+            return Err(disagrees(at.entity(), "a contact's cap is a plane"));
+        };
+        let n = frame.axis();
+        let site = self.links[0].blend_site();
+        let turn_of = |b: &Body<T>, f: FaceKey| -> Result<Sign, BlendError> {
+            crate::blend::classify(
+                site,
+                BlendDecision::ContactCapRing,
+                Margin::of(loop_turn(b, f, n)?),
+                self.band,
+            )
+        };
+        let source_turn = turn_of(source, cap)?;
+        match (turn_of(body, a)?, turn_of(body, b)?) {
+            (x, y) if x == source_turn && y != source_turn && y != Sign::Zero => Ok((a, b)),
+            (x, y) if y == source_turn && x != source_turn && x != Sign::Zero => Ok((b, a)),
+            _ => Err(disagrees(
+                at.entity(),
+                "a self-touching cap's two faces turn one each way about its plane",
+            )),
+        }
+    }
+
     /// Whether `face` holds an edge that reaches the line.
-    fn holds_line(&self, body: &Body<T>, face: FaceKey) -> Result<bool, BlendError> {
+    fn holds_line(&self, body: &Body<T>, face: FaceKey, cut: Cut<'_>) -> Result<bool, BlendError> {
         for h in half_edges_of(body, face) {
-            if self.reaches_line(body, edge_of(body, h)?)? {
+            if self.reaches_line(body, edge_of(body, h)?, cut)? {
                 return Ok(true);
             }
         }
@@ -534,23 +606,34 @@ impl<T: Decide + Bounds> ContactPlan<'_, T> {
     }
 }
 
-/// The magnitude of the area `face`'s outer loop encloses, read off its
-/// vertices: which of two faces is the cap and which the loop round a
-/// void inside it.
-fn loop_area<T: Decide + Bounds>(body: &Body<T>, face: FaceKey) -> Result<f64, BlendError> {
-    let points: Vec<Point3<T>> = half_edges_of(body, face)
+/// **Twice the signed area `face`'s outer loop encloses about `n`**, read
+/// off its vertices in loop order: the polygon through them, whose sign
+/// is the loop's turn about the plane's normal.
+fn loop_turn<T: Decide>(body: &Body<T>, face: FaceKey, n: Vec3<T>) -> Result<T, BlendError> {
+    let unread = || unresolved(EntityId::Face(face), "a cap face's outer loop");
+    let first = body
+        .get_face(face)
+        .and_then(|f| body.get_loop(f.outer))
+        .and_then(|l| match l.boundary {
+            topo::LoopBoundary::Cycle { first } => Some(first),
+            topo::LoopBoundary::Empty { .. } => None,
+        })
+        .ok_or_else(unread)?;
+    let points: Vec<Point3<T>> = body
+        .loop_cycle(first)
+        .ok_or_else(unread)?
         .into_iter()
-        .filter_map(|h| body.get_half_edge(h).map(|x| x.start))
-        .filter_map(|v| point_of(body, v))
-        .collect();
-    let Some(&first) = points.first() else {
-        return Err(unresolved(EntityId::Face(face), "a cap face's loop"));
+        .map(|h| body.get_half_edge(h).and_then(|x| point_of(body, x.start)))
+        .collect::<Option<_>>()
+        .ok_or_else(unread)?;
+    let Some(&o) = points.first() else {
+        return Err(unread());
     };
-    let mut twice = Vec3::new(T::zero(), T::zero(), T::zero());
+    let mut twice = T::zero();
     for w in points.windows(2) {
-        twice = twice + (w[0] - first).cross(w[1] - first);
+        twice = twice + (w[0] - o).cross(w[1] - o).dot(n);
     }
-    Ok(twice.norm().hi())
+    Ok(twice)
 }
 
 impl ContactCarve {
@@ -864,76 +947,10 @@ fn edge_bounds<T: Decide>(body: &Body<T>, edge: EdgeKey, face: FaceKey) -> bool 
     })
 }
 
-/// **The clearance of a contact's bands, screened by boxes**: each
-/// crescent's horn lies in the prism of the triangles its line's end
-/// points and feet span at the two ends (each support bulges away from
-/// the void, and the ball's arc toward the line), so a face whose
-/// certified box misses that prism's box is clear of it. The contact's
-/// own supports and caps bound the horn and are carved; any other face
-/// whose box meets it refuses ([`ContactUnbuilt::Clearance`]): the exact
-/// reach a chain's band is read by is not built for a contact's.
-///
-/// # Errors
-///
-/// [`BlendError::ContactUnbuilt`] as above; whatever
-/// [`open_trimline`] refuses.
-pub(in crate::blend) fn clear<T: geom_brep::ScalarLanes + Bounds>(
-    source: &Body<T>,
-    links: [&Link<T>; 2],
-    band: Band,
-) -> Result<(), BlendError> {
-    const SITE: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
-        "blend_contact_clearance",
-        "a contact band's horn prism",
-    );
-    let Meet::Contact(contact) = links[0].meet else {
-        unreachable!("a contact's clearance is read for a contact's links");
-    };
-    let LinkEnds::Contact(ends) = &links[0].ends else {
-        unreachable!("a contact link holds a contact's ends");
-    };
-    let mut bounding: Vec<FaceKey> = ends.iter().flat_map(|e| e.caps).collect();
-    for cell in contact.cells() {
-        match cell {
-            Cell::Face(f) => bounding.push(f),
-            Cell::Edge(e) => bounding.extend(faces_of(source, e)?),
-            Cell::Vertex(_) => {}
-        }
-    }
-    let boxes = topo::FaceBoxes::of(source, band);
-    for l in links {
-        let trims = [open_trimline(l, l.face_a)?, open_trimline(l, l.face_b)?];
-        let mut points: Vec<Point3<T>> = Vec::with_capacity(6);
-        for end in ends.iter() {
-            points.push(end.point);
-            for trim in &trims {
-                let d = trim.dir.get();
-                points.push(trim.origin + d * ((end.point - trim.origin).dot(d) / d.dot(d)));
-            }
-        }
-        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-        for p in &points {
-            for (i, x) in [p.x, p.y, p.z].into_iter().enumerate() {
-                lo[i] = lo[i].min(x.lo());
-                hi[i] = hi[i].max(x.hi());
-            }
-        }
-        for (face, _) in boxes.meeting(SITE, lo, hi) {
-            if !bounding.contains(&face) {
-                return Err(BlendError::ContactUnbuilt {
-                    contact,
-                    why: crate::blend::ContactUnbuilt::Clearance,
-                });
-            }
-        }
-    }
-    Ok(())
-}
-
 /// The band faces' link, for the surface pass.
 pub(in crate::blend) fn band_links<'a, T: Real>(
     plan: &ContactPlan<'a, T>,
     carve: &ContactCarve,
-) -> Vec<(FaceKey, &'a Link<T>)> {
+) -> Vec<(FaceKey, &'a ContactLink<T>)> {
     carve.bands.iter().copied().zip(plan.links).collect()
 }

@@ -171,7 +171,10 @@ pub use battery::{
     BatteryVerdict, BlendRequest, Convexity, ball_side, blend_sense, run_battery, run_battery_for,
 };
 pub use build::{Blended, Chamfered, Filleted, chamfer_edges, fillet_edges};
-pub use chain::{Chain, ChainClosure, ContactEnd, Junction, Link, LinkEnds, Meet};
+pub use chain::{
+    Chain, ChainClosure, ContactEnd, ContactLink, ContactSite, EdgeSite, Junction, Link, LinkSite,
+    Meet,
+};
 pub use naming::{BlendNaming, RimSide};
 pub use trihedron::Trihedron;
 
@@ -310,6 +313,11 @@ pub enum BlendDecision {
     /// `fillet3_ring_clearance`: a trimline clears a ring or edge in its
     /// support face.
     RingClearance,
+    /// `fillet3_contact_cap_ring`: which face a contact's end arcs leave
+    /// of a self-touching cap is the cap and which the loop round the
+    /// void it encloses, each read by the turn of its outer loop about
+    /// the cap's plane against the source cap's.
+    ContactCapRing,
     /// `fillet3_support_coaxiality`: a curved support pair shares the
     /// axis or ruling its arm is derived from. Passes only at zero.
     SupportCoaxiality,
@@ -375,7 +383,7 @@ pub enum BlendDecision {
 impl BlendDecision {
     /// Every decision, for the suites that read the closed set.
     #[cfg(any(test, feature = "test-support"))]
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::Size,
         Self::RadiusHeadroom,
         Self::FaceClearance,
@@ -389,6 +397,7 @@ impl BlendDecision {
         Self::KnifeRoom,
         Self::BallRoom,
         Self::RingClearance,
+        Self::ContactCapRing,
         Self::SupportCoaxiality,
         Self::ContactArm,
         Self::ContactWedge,
@@ -449,6 +458,7 @@ impl BlendDecision {
             Self::ContactSecondOrder => geom_brep::TANGENT_SECOND_ORDER,
             Self::CornerIndependence => "fillet3_corner_independence",
             Self::CapTransverse => "fillet3_cap_transverse",
+            Self::ContactCapRing => "fillet3_contact_cap_ring",
             Self::CutOffFeet => "fillet3_cut_off_feet",
             Self::TurnFeetGap => "fillet3_turn_feet_gap",
             Self::TurnOverrunChord => "fillet3_turn_overrun_chord",
@@ -499,6 +509,12 @@ impl BlendDecision {
             Self::ContactSecondOrder => "whether the faces curve apart",
             Self::CornerIndependence => {
                 "whether the three face normals at the corner are independent"
+            }
+            Self::ContactCapRing => {
+                "which face a line contact's end arcs leave of a cap that touches itself is \
+                 the cap and which the loop round the void it encloses (the margin is twice \
+                 the signed area a face's outer loop turns about the cap's plane, in square \
+                 meters)"
             }
             Self::CapTransverse => {
                 "whether a cylinder band's plane end face is perpendicular to its spine, \
@@ -566,6 +582,7 @@ impl BlendDecision {
             Self::ContactSecondOrder => FILLET3_CONTACT_RECOURSE,
             Self::CornerIndependence => FILLET3_CORNER_INDEPENDENCE_RECOURSE,
             Self::CapTransverse => FILLET3_CAP_TILT_RECOURSE,
+            Self::ContactCapRing => CONTACT_UNBUILT_RECOURSE,
             Self::CutOffFeet => FILLET3_CORNER_RECOURSE,
             Self::TurnFeetGap | Self::TurnOverrunChord | Self::TurnFeet | Self::MitreSection => {
                 FILLET3_TURN_RECOURSE
@@ -603,6 +620,7 @@ impl BlendDecision {
             | Self::SupportCoaxiality
             | Self::ContactWedge
             | Self::CapTransverse
+            | Self::ContactCapRing
             | Self::TurnFeetGap
             | Self::TurnOverrunChord
             | Self::TurnFeet
@@ -996,10 +1014,6 @@ pub enum ContactUnbuilt {
     /// An end does not run into one plane face per side, the two on one
     /// stored plane square to the line.
     Caps,
-    /// A face of the body other than the contact's supports and caps
-    /// may meet a band's horn: its certified box meets the box of the
-    /// prism that holds the horn.
-    Clearance,
 }
 
 impl ContactUnbuilt {
@@ -1019,10 +1033,6 @@ impl ContactUnbuilt {
             Self::Ends => "has no two recorded ends where its line leaves the two pieces' faces",
             Self::Caps => {
                 "does not end in one plane face on each side, both on one plane square to the line"
-            }
-            Self::Clearance => {
-                "has a face of the body near a band's horn that the contact's box screen cannot \
-                 certify clear"
             }
         }
     }

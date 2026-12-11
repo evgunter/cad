@@ -30,14 +30,11 @@
 //! surgery merges the two caps across the line.
 
 use geom::{Curve3, Surface};
-use geom_core::{Band, Bounds, Point3, Size, UnitVec3, Vec3};
-use topo::{Body, Cell, Contact, ContactRecords, EdgeKey, FaceKey};
+use geom_core::{Decide, Point3, Real, UnitVec3, Vec3};
+use topo::{Body, Cell, Contact, ContactRecords, FaceKey};
 
-use super::arms::{ArmRecord, Branch};
-use super::battery::{classify_arm, decided_as, measured, support_axis_row};
-use super::chain::{ContactEnd, Link, LinkAt, LinkEnds, Meet};
-use super::{BlendError, BlendKind, ContactUnbuilt};
-use geom_brep::Convexity;
+use super::chain::{ContactEnd, ContactSite};
+use super::{BlendError, ContactUnbuilt};
 
 /// One side of a contact: its cell, and the faces that meet the line on
 /// that side (one, or the two of a seam).
@@ -46,24 +43,34 @@ struct Side {
     faces: Vec<FaceKey>,
 }
 
-/// **Lower `contact` to one link per void crescent at its line**, in
-/// crescent order (`+t` first, then `−t`).
+/// **One void crescent of a contact, read before any arm**: its site,
+/// its two supports (side 0's, then side 1's), and the line it runs
+/// along. The battery reads the arm off it ([`super::battery`]).
+pub(crate) struct Crescent<T: Real> {
+    /// The crescent's site: the contact, its number, the line's ends.
+    pub(crate) site: ContactSite<T>,
+    /// The support on each side: `face_a` then `face_b`.
+    pub(crate) faces: (FaceKey, FaceKey),
+    /// The touch line, from the first end to the second.
+    pub(crate) carrier: Curve3<T>,
+    /// The line's length.
+    pub(crate) length: T,
+}
+
+/// **Lower `contact` to its two void crescents**, in crescent order: the
+/// first opens along `n × τ` for `n` the first side's outward normal and
+/// `τ` the line's direction, the second the other way.
 ///
 /// # Errors
 ///
 /// [`BlendError::ContactUnbuilt`] where `contact` is not one of the
 /// body's records, is not a touch along a line, is transverse, has no
-/// line the arms read, or does not end in one plane on both sides;
-/// whatever [`classify_arm`] refuses at a crescent (the knife's room,
-/// the chamfer's arm table).
-pub(crate) fn lower<T: geom_brep::ScalarLanes + Bounds>(
+/// line the arms read, or does not end in one plane on both sides.
+pub(crate) fn crescents<T: Decide>(
     body: &Body<T>,
     records: &ContactRecords,
     contact: Contact,
-    size: Size<T>,
-    band: Band,
-    kind: BlendKind,
-) -> Result<Vec<Link<T, ArmRecord<T>>>, BlendError> {
+) -> Result<[Crescent<T>; 2], BlendError> {
     let unbuilt = |why| BlendError::ContactUnbuilt { contact, why };
     if !records.rows().iter().any(|r| r.record == contact) {
         return Err(unbuilt(ContactUnbuilt::Unrecorded));
@@ -73,92 +80,37 @@ pub(crate) fn lower<T: geom_brep::ScalarLanes + Bounds>(
         return Err(unbuilt(ContactUnbuilt::NotALine));
     }
     let sides = [side(body, c0, contact)?, side(body, c1, contact)?];
-    let surface = |f: FaceKey| {
-        body.face_surface(f)
-            .cloned()
-            .map_err(|_| unbuilt(ContactUnbuilt::Line))
-    };
-    let sense = |f: FaceKey| {
-        body.get_face(f)
-            .map(|d| d.sense)
-            .ok_or_else(|| unbuilt(ContactUnbuilt::Line))
-    };
-    let line = touch_line(body, &sides, &surface).ok_or_else(|| unbuilt(ContactUnbuilt::Line))?;
+    let line = touch_line(body, &sides).ok_or_else(|| unbuilt(ContactUnbuilt::Line))?;
     let ends = contact_ends(body, records, contact, &sides, line)?;
-    let (start, end) = (ends[0].point, ends[1].point);
-    let length = (end - start).norm();
-    let dir = UnitVec3::squared(end - start);
-    let carrier = Curve3::Line(geom::Line { origin: start, dir });
-    let extent = super::battery::extent_of(&carrier, T::zero(), length);
-    let tau = dir.get();
-    let p = start + tau * (length * T::from_f64(0.5));
-    let normal = |f: FaceKey| -> Result<Vec3<T>, BlendError> {
-        Ok(geom_brep::implicit_outward_normal(&surface(f)?, sense(f)?, p).vec())
-    };
-    let t = normal(sides[0].faces[0])?.cross(tau).normalize();
-    let mut links = Vec::with_capacity(2);
-    for (crescent, toward) in [(0u8, t), (1u8, -t)] {
-        let at = LinkAt {
-            meet: Meet::Contact(contact),
-            crescent,
-        };
-        let face_a = facing(body, &sides[0], toward, tau, &normal)?;
-        let face_b = facing(body, &sides[1], toward, tau, &normal)?;
-        let (sa, sb) = (surface(face_a)?, surface(face_b)?);
-        let (n_a, n_b) = (normal(face_a)?, normal(face_b)?);
-        let senses = (sense(face_a)?, sense(face_b)?);
-        // The material lies beyond each sheet, so the crescent between
-        // them is void: a slit's side, read off the opposed normals.
-        let convexity = Convexity::Concave;
-        let convexity_margin = decided_as(
-            geom_brep::MATERIAL_CUSP_SIDE,
-            convexity,
-            measured(n_a.dot(n_b)),
-            band,
-        );
-        let (arm, blend, axis) = classify_arm(
-            &sa,
-            n_a,
-            &sb,
-            n_b,
-            senses,
-            &carrier,
-            p,
-            tau,
-            extent,
-            size,
-            convexity,
-            Branch::Knife(toward),
-            (at, (face_a, face_b)),
-            kind,
-            band,
-        )?;
-        let support_axis =
-            axis.map(|(relation, margin)| support_axis_row(face_a, face_b, relation, margin));
-        links.push(Link {
-            meet: Meet::Contact(contact),
-            crescent,
-            face_a,
-            face_b,
-            ends: LinkEnds::Contact(Box::new(ends)),
-            arm,
-            blend,
-            convexity,
-            convexity_margin,
-            arm_len: extent,
-            support_axis,
+    let (dir, length) = (ends[1].point - ends[0].point).direction_and_length();
+    let carrier = Curve3::Line(geom::Line {
+        origin: ends[0].point,
+        dir: UnitVec3::squared(dir),
+    });
+    let mut out = Vec::with_capacity(2);
+    for crescent in [0u8, 1] {
+        let face_a = facing(body, &sides[0], 0, crescent, &ends, contact)?;
+        let face_b = facing(body, &sides[1], 1, crescent, &ends, contact)?;
+        out.push(Crescent {
+            site: ContactSite {
+                contact,
+                crescent,
+                ends,
+            },
+            faces: (face_a, face_b),
+            carrier: carrier.clone(),
+            length,
         });
     }
-    Ok(links)
+    let Ok(out) = <[Crescent<T>; 2]>::try_from(out) else {
+        unreachable!("two crescents, pushed above")
+    };
+    Ok(out)
 }
 
 /// The side of `contact` its cell `cell` makes: the face, or a seam's
 /// two faces.
-fn side<T: geom_core::Decide>(
-    body: &Body<T>,
-    cell: Cell,
-    contact: Contact,
-) -> Result<Side, BlendError> {
+fn side<T: Decide>(body: &Body<T>, cell: Cell, contact: Contact) -> Result<Side, BlendError> {
     let unbuilt = |why| BlendError::ContactUnbuilt { contact, why };
     match cell {
         Cell::Face(f) => Ok(Side {
@@ -184,11 +136,16 @@ fn side<T: geom_core::Decide>(
 
 /// **The touch line**: a side's edge where a side is an edge, else the
 /// ruling where the two sheets touch. A point on it and its direction.
-fn touch_line<T: geom_core::Decide + Bounds>(
-    body: &Body<T>,
-    sides: &[Side; 2],
-    surface: &impl Fn(FaceKey) -> Result<Surface<T>, BlendError>,
-) -> Option<(Point3<T>, Vec3<T>)> {
+///
+/// Two cylinders touch where their axes' common normal meets them. Which
+/// side of each axis is read off the sense bits, not off a distance: a
+/// cylinder's implicit gradient points away from its axis
+/// (`geom_brep::implicit_gradient`), so `sense` true puts its material
+/// inside. Two rods (both inside) touch between their axes; a rod in a
+/// bore (one inside) touches on the bore's wall, along the common normal
+/// from the bore's axis through the rod's. Two cylinders whose material
+/// is outside both meet in no line contact of material.
+fn touch_line<T: Decide>(body: &Body<T>, sides: &[Side; 2]) -> Option<(Point3<T>, Vec3<T>)> {
     for s in sides {
         if let Cell::Edge(e) = s.cell {
             let (carrier, t0, _) = super::battery::carrier_of(body, e).ok()?;
@@ -198,35 +155,32 @@ fn touch_line<T: geom_core::Decide + Bounds>(
             return Some((l.origin + l.dir.get() * t0, l.dir.get()));
         }
     }
-    let (sa, sb) = (
-        surface(sides[0].faces[0]).ok()?,
-        surface(sides[1].faces[0]).ok()?,
-    );
+    let read = |f: FaceKey| Some((body.face_surface(f).ok()?.clone(), body.get_face(f)?.sense));
+    let ((sa, inside_a), (sb, inside_b)) = (read(sides[0].faces[0])?, read(sides[1].faces[0])?);
     match (&sa, &sb) {
         (
             Surface::Cylinder {
-                frame: f1,
-                radius: r1,
+                frame: fa,
+                radius: ra,
             },
             Surface::Cylinder {
-                frame: f2,
-                radius: r2,
+                frame: fb,
+                radius: rb,
             },
         ) => {
-            let (c1, a) = (f1.origin(), f1.axis());
-            let d = f2.origin() - c1;
-            let (u, dist) = (d - a * d.dot(a)).direction_and_length();
-            let (r1, r2) = (r1.get(), r2.get());
-            // Outside each other the cylinders touch on the segment
-            // between their axes; one inside the other, on the far side
-            // of the inner one.
-            let outside = (dist - (r1 + r2)).abs().lo() <= (dist - (r1 - r2).abs()).abs().lo();
-            let foot = if outside || r1.lo() > r2.lo() {
-                c1 + u * r1
-            } else {
-                c1 - u * r1
+            let axis = fa.axis();
+            let across = |from: Point3<T>, to: Point3<T>| {
+                let d = to - from;
+                (d - axis * d.dot(axis)).direction_and_length().0
             };
-            Some((foot, a))
+            let (ca, cb) = (fa.origin(), fb.origin());
+            let foot = match (inside_a, inside_b) {
+                (true, true) => ca + across(ca, cb) * ra.get(),
+                (true, false) => cb + across(cb, ca) * rb.get(),
+                (false, true) => ca + across(ca, cb) * ra.get(),
+                (false, false) => return None,
+            };
+            Some((foot, axis))
         }
         (Surface::Cylinder { frame, .. }, Surface::Plane { frame: plane })
         | (Surface::Plane { frame: plane }, Surface::Cylinder { frame, .. }) => {
@@ -238,7 +192,7 @@ fn touch_line<T: geom_core::Decide + Bounds>(
 }
 
 /// Whether `x` is a cell of `cell`'s boundary.
-fn bounds<T: geom_core::Decide>(body: &Body<T>, cell: Cell, x: Cell) -> bool {
+fn bounds<T: Decide>(body: &Body<T>, cell: Cell, x: Cell) -> bool {
     match (cell, x) {
         (Cell::Face(f), Cell::Edge(e)) => topo::readback::edge_sides(body, e).is_ok_and(|s| {
             let (a, b) = s.faces();
@@ -254,11 +208,11 @@ fn bounds<T: geom_core::Decide>(body: &Body<T>, cell: Cell, x: Cell) -> bool {
     }
 }
 
-/// **The contact's two ends**, in the line's direction: each a record of
+/// **The contact's two ends**, in the body's record order: each a record of
 /// the body whose two cells bound the contact's two cells, its point
 /// where the line leaves them, and the plane face each side runs into
 /// there.
-fn contact_ends<T: geom_core::Decide + Bounds>(
+fn contact_ends<T: Decide>(
     body: &Body<T>,
     records: &ContactRecords,
     contact: Contact,
@@ -296,19 +250,12 @@ fn contact_ends<T: geom_core::Decide + Bounds>(
             caps,
         });
     }
-    let [a, b] = <[ContactEnd<T>; 2]>::try_from(ends).map_err(|_| unbuilt(ContactUnbuilt::Ends))?;
-    // Along the line's direction: the start first.
-    let along = |e: &ContactEnd<T>| (e.point - origin).dot(dir);
-    Ok(if along(&a).lo() <= along(&b).lo() {
-        [a, b]
-    } else {
-        [b, a]
-    })
+    <[ContactEnd<T>; 2]>::try_from(ends).map_err(|_| unbuilt(ContactUnbuilt::Ends))
 }
 
 /// Where the line `(origin, dir)` leaves `cell`: a vertex's point, or
 /// where it crosses a circle's plane or meets a line.
-fn end_point<T: geom_core::Decide + Bounds>(
+fn end_point<T: Decide>(
     body: &Body<T>,
     cell: Cell,
     (origin, dir): (Point3<T>, Vec3<T>),
@@ -339,7 +286,7 @@ fn end_point<T: geom_core::Decide + Bounds>(
 
 /// The one face about the end cell `cell` that is not one of the
 /// side's supports: the cap the side runs into.
-fn cap<T: geom_core::Decide>(body: &Body<T>, cell: Cell, supports: &[FaceKey]) -> Option<FaceKey> {
+fn cap<T: Decide>(body: &Body<T>, cell: Cell, supports: &[FaceKey]) -> Option<FaceKey> {
     let around = match cell {
         Cell::Edge(e) => {
             let (a, b) = topo::readback::edge_sides(body, e).ok()?.faces();
@@ -353,41 +300,52 @@ fn cap<T: geom_core::Decide>(body: &Body<T>, cell: Cell, supports: &[FaceKey]) -
     caps.all(|f| f == cap).then_some(cap)
 }
 
-/// The side's support facing `toward`: its one face, or the face of its
-/// seam whose material leaves the line along `toward`.
-fn facing<T: geom_core::Decide + Bounds>(
+/// **Side `k`'s support for crescent `crescent`**: its one face, or the
+/// face of its seam that leaves the line toward that crescent.
+///
+/// Read off the traversal, not a normal. A seam's plus face leaves its
+/// edge along `n × τ_he` for `n` its outward normal and `τ_he` the
+/// plus half-edge's direction (`arms::inward_unit`), its minus face the
+/// other way. The first crescent opens along `n₀ × τ`, `n₀` the first
+/// side's outward normal and `τ` the line's direction from its first end:
+/// the touch is tangent, so the second side's normal there is `−n₀`.
+/// So the plus face opens toward the first crescent exactly when its
+/// edge runs along the line (its start vertex at the first end's record)
+/// on the first side, or against it on the second.
+fn facing<T: Decide>(
     body: &Body<T>,
     side: &Side,
-    toward: Vec3<T>,
-    tau: Vec3<T>,
-    normal: &impl Fn(FaceKey) -> Result<Vec3<T>, BlendError>,
+    k: usize,
+    crescent: u8,
+    ends: &[ContactEnd<T>; 2],
+    contact: Contact,
 ) -> Result<FaceKey, BlendError> {
     let [f] = side.faces[..] else {
         let Cell::Edge(e) = side.cell else {
             unreachable!("a side of two faces is a seam's")
         };
-        let sides = topo::readback::edge_sides(body, e)
-            .map_err(|_| super::surgery::unresolved(topo::EntityId::Edge(e), "a contact's seam"))?;
+        let unbuilt = || BlendError::ContactUnbuilt {
+            contact,
+            why: ContactUnbuilt::Ends,
+        };
+        let sides = topo::readback::edge_sides(body, e).map_err(|_| unbuilt())?;
         let (plus, minus) = sides.faces();
-        // The plus face leaves its edge along `n × τ` for `τ` its
-        // half-edge's direction (`arms::inward_unit`); the seam's line
-        // runs along `±τ`, and the minus face leaves the other way.
-        let he_dir = he_direction(body, e).unwrap_or(tau);
-        let inward = normal(plus)?.cross(he_dir);
-        return Ok(if inward.dot(toward).lo() > T::zero().lo() {
+        let start = body
+            .get_half_edge(sides.plus.half_edge)
+            .map(|h| h.start)
+            .ok_or_else(unbuilt)?;
+        let at = |j: usize| ends[j].record.cells().contains(&Cell::Vertex(start));
+        let along = match (at(0), at(1)) {
+            (true, false) => true,
+            (false, true) => false,
+            _ => return Err(unbuilt()),
+        };
+        let plus_opens_first = along != (k == 1);
+        return Ok(if plus_opens_first == (crescent == 0) {
             plus
         } else {
             minus
         });
     };
     Ok(f)
-}
-
-/// The direction of `edge`'s `he_plus` traversal along its line.
-fn he_direction<T: geom_core::Decide + Bounds>(body: &Body<T>, edge: EdgeKey) -> Option<Vec3<T>> {
-    let (carrier, _, _) = super::battery::carrier_of(body, edge).ok()?;
-    let Curve3::Line(l) = carrier else {
-        return None;
-    };
-    Some(l.dir.get())
 }

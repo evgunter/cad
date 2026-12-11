@@ -109,27 +109,74 @@ impl LinkAt {
     }
 }
 
-/// **A link's ends.** An edge link runs between its edge's two vertices;
-/// a contact link between the two points where its touch line ends, each
-/// named by the record that holds the touch there.
-#[derive(Clone, Debug)]
-pub enum LinkEnds<T: Real> {
-    /// An edge's ends.
-    Edge {
-        /// The `he_plus` half-edge, the traversal whose direction the
-        /// convexity margin is signed against.
-        he_plus: HalfEdgeKey,
-        /// The edge's start vertex (`he_plus`'s start).
-        start: VertexKey,
-        /// The edge's end vertex.
-        end: VertexKey,
-    },
-    /// A contact's two ends, in the touch line's direction.
-    Contact(Box<[ContactEnd<T>; 2]>),
+/// **Where a link's two faces meet, and how it ends**: the link's site.
+/// The edge-only stages (the walk, predicates 4 to 6, the junctions, the
+/// planar, ruled and rim carves) take `Link<T, B, EdgeSite>`, whose site
+/// is an edge with its traversal and its two vertices; a contact's link
+/// is `Link<T, B, ContactSite<T>>`, so it cannot reach them.
+pub trait LinkSite {
+    /// Where the link's faces meet.
+    fn meet(&self) -> Meet;
+    /// Which void crescent of a contact the link fills; 0 on an edge.
+    fn crescent(&self) -> u8;
+    /// The edge the link blends, if it is an edge's.
+    fn edge_key(&self) -> Option<EdgeKey>;
+}
+
+/// **An edge link's site**: its edge, the traversal its convexity is
+/// signed against, and its two vertices.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EdgeSite {
+    /// The edge being blended.
+    pub edge: EdgeKey,
+    /// The `he_plus` half-edge, the traversal whose direction the
+    /// convexity margin is signed against.
+    pub he_plus: HalfEdgeKey,
+    /// The edge's start vertex (`he_plus`'s start).
+    pub start: VertexKey,
+    /// The edge's end vertex.
+    pub end: VertexKey,
+}
+
+impl LinkSite for EdgeSite {
+    fn meet(&self) -> Meet {
+        Meet::Edge(self.edge)
+    }
+    fn crescent(&self) -> u8 {
+        0
+    }
+    fn edge_key(&self) -> Option<EdgeKey> {
+        Some(self.edge)
+    }
+}
+
+/// **A contact link's site**: the contact, which of its void crescents
+/// the link fills (the lowering's numbering), and the two ends of its
+/// touch line.
+#[derive(Clone, Copy, Debug)]
+pub struct ContactSite<T: Real> {
+    /// The contact record.
+    pub contact: topo::Contact,
+    /// The crescent's number.
+    pub crescent: u8,
+    /// The touch line's two ends, in its direction.
+    pub ends: [ContactEnd<T>; 2],
+}
+
+impl<T: Real> LinkSite for ContactSite<T> {
+    fn meet(&self) -> Meet {
+        Meet::Contact(self.contact)
+    }
+    fn crescent(&self) -> u8 {
+        self.crescent
+    }
+    fn edge_key(&self) -> Option<EdgeKey> {
+        None
+    }
 }
 
 /// **One end of a contact link**: the record of the touch where the line
-/// ends, and its point.
+/// ends, its point, and the cap each side runs into there.
 #[derive(Clone, Copy, Debug)]
 pub struct ContactEnd<T: Real> {
     /// The record holding the touch at this end.
@@ -141,31 +188,29 @@ pub struct ContactEnd<T: Real> {
     pub caps: [FaceKey; 2],
 }
 
-/// One resolved link: where its two faces meet, its two supports (with
-/// their outward normals already folded through the stored sense bits),
-/// the analytic arm it takes, and the blend that arm derives. An edge
-/// link is one link of a chain; a contact lowers to one link per void
-/// crescent at its line, each joined to no other link.
+/// A contact's link: a [`Link`] whose site is a contact's crescent.
+pub type ContactLink<T, B = EdgeBlend<T>> = Link<T, B, ContactSite<T>>;
+
+/// One resolved link: where its two faces meet ([`LinkSite`]), its two
+/// supports (with their outward normals already folded through the
+/// stored sense bits), the analytic arm it takes, and the blend that arm
+/// derives. An edge link is one link of a chain; a contact lowers to one
+/// link per void crescent at its line, each joined to no other link.
 ///
 /// **The band is a type parameter, so no entity exists before the
 /// battery passes.** The battery holds `Link<T, ArmRecord<T>>`, the arm's
 /// numbers ([`super::arms::ArmRecord`]); the verdict holds the default, `Link<T>`,
 /// whose band the one post-battery mint stated ([`super::arms::ArmRecord::mint`]).
 #[derive(Clone, Debug)]
-pub struct Link<T: Real, B = EdgeBlend<T>> {
-    /// Where the two supports meet.
-    pub meet: Meet,
-    /// Which void crescent of a contact this link fills, as the
-    /// lowering numbers them; 0 on an edge.
-    pub crescent: u8,
+pub struct Link<T: Real, B = EdgeBlend<T>, S = EdgeSite> {
+    /// Where the two supports meet, and how the link ends.
+    pub site: S,
     /// The face on the `he_plus` side (a contact's: on its first
     /// cell's side).
     pub face_a: FaceKey,
     /// The face on the `he_minus` side (a contact's: on its second
     /// cell's side).
     pub face_b: FaceKey,
-    /// The link's ends.
-    pub ends: LinkEnds<T>,
     /// Which analytic arm the support pair takes.
     pub arm: BlendArm,
     /// The blend the arm derives — its band, and the two trimlines with
@@ -194,7 +239,7 @@ pub struct Link<T: Real, B = EdgeBlend<T>> {
     pub support_axis: Option<topo::Coincidence>,
 }
 
-impl<T: Real> Link<T> {
+impl<T: Real, S> Link<T, EdgeBlend<T>, S> {
     /// **This link's trim on its support `face`** — the trimline there
     /// and the setback to it; `None` when `face` is neither support.
     pub(crate) fn trim_on(&self, face: FaceKey) -> Option<&super::arms::Trim<T>> {
@@ -203,7 +248,7 @@ impl<T: Real> Link<T> {
     }
 }
 
-impl<T: Real, B: Banded<T>> Link<T, B> {
+impl<T: Real, B: Banded<T>, S> Link<T, B, S> {
     /// **This link's trim on its support `face`, as numbers** — the
     /// one reading of [`Link::trim_on`] the battery has.
     pub(crate) fn trim_record(&self, face: FaceKey) -> Option<&TrimRecord<T>> {
@@ -218,42 +263,24 @@ impl<T: Real, B: Banded<T>> Link<T, B> {
 }
 
 impl<T: Real, B> Link<T, B> {
-    /// **This link's edge.** Only an edge link reaches the stages that
-    /// read one: a contact link joins no chain, so the walk, the
-    /// junctions and the chain carves never hold it.
+    /// This link's edge.
     pub fn edge(&self) -> EdgeKey {
-        match self.meet {
-            Meet::Edge(edge) => edge,
-            Meet::Contact(_) => unreachable!("a contact link reached a stage that reads an edge"),
-        }
+        self.site.edge
     }
 
-    /// The edge's `he_plus` half-edge ([`Link::edge`]'s terms).
+    /// The edge's `he_plus` half-edge.
     pub fn he_plus(&self) -> HalfEdgeKey {
-        self.edge_ends().0
+        self.site.he_plus
     }
 
-    /// The edge's start vertex ([`Link::edge`]'s terms).
+    /// The edge's start vertex.
     pub fn start(&self) -> VertexKey {
-        self.edge_ends().1
+        self.site.start
     }
 
-    /// The edge's end vertex ([`Link::edge`]'s terms).
+    /// The edge's end vertex.
     pub fn end(&self) -> VertexKey {
-        self.edge_ends().2
-    }
-
-    fn edge_ends(&self) -> (HalfEdgeKey, VertexKey, VertexKey) {
-        match self.ends {
-            LinkEnds::Edge {
-                he_plus,
-                start,
-                end,
-            } => (he_plus, start, end),
-            LinkEnds::Contact(_) => {
-                unreachable!("a contact link reached a stage that reads an edge's ends")
-            }
-        }
+        self.site.end
     }
 
     /// **Rewire an edge link's ends**: a fixture door, for the walk's
@@ -261,27 +288,39 @@ impl<T: Real, B> Link<T, B> {
     /// not hold.
     #[cfg(any(test, feature = "test-support"))]
     pub fn set_edge_ends(&mut self, start: VertexKey, end: VertexKey) {
-        let he_plus = self.he_plus();
-        self.ends = LinkEnds::Edge {
-            he_plus,
-            start,
-            end,
-        };
+        self.site.start = start;
+        self.site.end = end;
+    }
+}
+
+impl<T: Real, B> ContactLink<T, B> {
+    /// The contact's two ends.
+    pub fn ends(&self) -> &[ContactEnd<T>; 2] {
+        &self.site.ends
+    }
+}
+
+impl<T: Real, B, S: LinkSite> Link<T, B, S> {
+    /// Where the link's faces meet.
+    pub fn meet(&self) -> Meet {
+        self.site.meet()
     }
 
     /// The site a refusal at this link names.
-    pub fn site(&self) -> super::BlendSite {
+    pub fn blend_site(&self) -> super::BlendSite {
         self.at().site()
     }
 
     /// Which link this is: where its faces meet, and its crescent.
     pub(crate) fn at(&self) -> LinkAt {
         LinkAt {
-            meet: self.meet,
-            crescent: self.crescent,
+            meet: self.site.meet(),
+            crescent: self.site.crescent(),
         }
     }
+}
 
+impl<T: Real, B, S> Link<T, B, S> {
     /// Whether `face` is one of this link's two supports.
     pub(crate) fn stands_on(&self, face: FaceKey) -> bool {
         self.face_a == face || self.face_b == face

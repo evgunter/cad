@@ -588,19 +588,24 @@ a seam of one surface), so the touch is tangent and each crescent is a
 slit's, read by the knife's arm and room (`fillet3_knife_room`); the
 chamfer meets `ChamferArmUnsupported` there as at every knife.
 Predicates 1 and 3 read the link along its line, and predicate 6 decides
-each cap square to it (`fillet3_cap_transverse`). Predicate 2 is a box
-screen (`open::contact::clear`): a face of the body other than the
-contact's supports and caps whose certified box meets the box of a
-horn's prism refuses. The carve (`open::contact`) folds the two
-solids into one, cuts each support's strip along its trimlines, joins
-the two caps across the line (a cross-shell `kfmrh`, then each end arc
-an `mekr` or `mef`), merges the strips and end slivers into one annulus
-and splits it into the two bands; the piece sort at finish counts the
-solids. The contact's cells and its end records' cells are read as
-removed in the source, so the carry consumes those records. A
-transverse touch, an oblique or curved cap, a touch that is not
-straight and a contact without two recorded ends refuse
-`BlendError::ContactUnbuilt`. A requested edge that lies on a contact is
+each cap square to it (`fillet3_cap_transverse`). Predicate 2's reach
+reads a contact's link as a straight link's (`reach::straight_reach`),
+its window between the line's two end points and capped by the plane its
+caps share; the two crescents read as one chain, so neither meters the
+other's band, and a feature wholly inside a contact's band refuses, since
+it has no crease to consume one along. A contact's link is typed by its
+site (`Link<T, B, ContactSite<T>>`), so no edge-only stage takes it. The
+carve (`open::contact`) folds the two solids into one, cuts each
+support's strip along its trimlines, joins the two caps across the line
+(a cross-shell `kfmrh`, then each end arc an `mekr` or `mef`), merges the
+strips and end slivers into one annulus and splits it into the two
+bands; the piece sort at finish counts the solids. What reaches the line
+is read off the carve's own record, and a self-touching cap's two faces
+are told apart by `fillet3_contact_cap_ring`. The contact's cells and its
+end records' cells are read as removed in the source, so the carry
+consumes those records. A transverse touch, an oblique or curved cap, a
+touch that is not straight and a contact without two recorded ends
+refuse `BlendError::ContactUnbuilt`. A requested edge that lies on a contact is
 still a seam of its own solid, and its blend is the identity.
 
 **A rim's ball is decided to exist before any arm reads it.** At a

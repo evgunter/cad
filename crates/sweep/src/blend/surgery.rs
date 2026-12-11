@@ -234,7 +234,7 @@ use super::battery::{
     BatteryVerdict, Convexity, SupportPairs, blend_sense, face_clearance_margin, junction_pairs,
 };
 use super::build::{Blended, face_cycle, face_cycle_edges, fan_at, outward_of};
-use super::chain::{Chain, ChainClosure, Link, LinkAt};
+use super::chain::{Chain, ChainClosure, ContactLink, Link, LinkAt};
 use super::consume::Feature;
 use super::junction::{
     self, Passage, RimCarrier, rim_carrier, rim_trim_circles, scaled, strut_foot,
@@ -588,11 +588,10 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     for pair in verdict.contacts.chunks(2) {
         let [a, b] = pair else {
             return Err(disagrees(
-                verdict.contacts[0].meet.entity(),
+                verdict.contacts[0].meet().entity(),
                 "a contact lowers to its two crescents' links",
             ));
         };
-        super::open::contact::clear(source, [a, b], band)?;
         contact_plans.push(ContactPlan::plan([a, b], band)?);
     }
     // Every chain is carved inside the one shell its links lie in; the
@@ -836,7 +835,12 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     // and the reach's make one verdict (`reach::Unclear`).
     let consumed = super::reach::band_reach(
         source,
-        (&verdict.chains, &verdict.mixed, &verdict.turns),
+        (
+            &verdict.chains,
+            &verdict.contacts,
+            &verdict.mixed,
+            &verdict.turns,
+        ),
         radius,
         kind,
         band,
@@ -895,9 +899,18 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     }
     let mut contact_carves = Vec::with_capacity(contact_plans.len());
     for plan in &contact_plans {
-        contact_carves.push(plan.carve_ends(&mut body, &mut rec, &mut described, tol)?);
+        let foot_on_rim =
+            |b: &Body<T>, rim: EdgeKey, foot: Point3<T>| split_param_in_span(b, rim, foot);
+        contact_carves.push(plan.carve_ends(
+            &mut body,
+            source,
+            &foot_on_rim,
+            &mut rec,
+            &mut described,
+            tol,
+        )?);
     }
-    let mut contact_faces: Vec<(FaceKey, &Link<T>)> = Vec::new();
+    let mut contact_faces: Vec<(FaceKey, &ContactLink<T>)> = Vec::new();
     for (plan, carve) in contact_plans.iter().zip(&mut contact_carves) {
         carve.carve_bands(&mut body, source, &sources, &mut rec, tol)?;
         contact_faces.extend(super::open::contact::band_links(plan, carve));
@@ -1015,7 +1028,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             fk,
             FaceSurface::New {
                 surface: link.blend.surface.clone(),
-                sense: link_sense(link)?,
+                sense: minted_sense(link.convexity),
             },
         )
         .map_err(|e| op("contact band surface", e))?;
@@ -4183,7 +4196,9 @@ fn co_requested_trim<T: Decide>(
     else {
         return Ok(None);
     };
-    let (trim, _) = l.trim_on(face).ok_or_else(|| not_a_support(edge))?;
+    let (trim, _) = l
+        .trim_on(face)
+        .ok_or_else(|| not_a_support(EntityId::Edge(edge)))?;
     if let Some(host) = host {
         let (on_host, on_mate) = junction::mixed_trims(body, l, host)?;
         return Ok(Some(
@@ -4205,25 +4220,25 @@ fn co_requested_trim<T: Decide>(
 /// Every open band's trims are lines
 /// (`arms::plane_plane_blend` and the ruled arms mint them so), and
 /// one that is not refuses here rather than being read as one.
-pub(super) fn open_trimline<T: Real, B: Banded<T>>(
-    l: &Link<T, B>,
+pub(super) fn open_trimline<T: Real, B: Banded<T>, S: super::chain::LinkSite>(
+    l: &Link<T, B, S>,
     face: FaceKey,
 ) -> Result<geom::Line<T>, BlendError> {
     match l.trim_record(face).map(|trim| trim.curve) {
         Some(TrimShape::Line(line)) => Ok(line),
         Some(_) => Err(unbuilt_geometry(
-            EntityId::Edge(l.edge()),
+            l.meet().entity(),
             "an open link's trimline is not a line",
         )),
-        None => Err(not_a_support(l.edge())),
+        None => Err(not_a_support(l.meet().entity())),
     }
 }
 
 /// A boundary edge read on a face it does not bound — a body whose
 /// loops disagree with its edges, not a frontier.
-fn not_a_support(edge: EdgeKey) -> BlendError {
+fn not_a_support(at: EntityId) -> BlendError {
     disagrees(
-        EntityId::Edge(edge),
+        at,
         "an outer-boundary edge of a face does not have that face as a support",
     )
 }
