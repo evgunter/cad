@@ -8330,6 +8330,12 @@ fn a_cone_and_a_box_across_its_apex<T: Scalar>(
 /// of a pair. At `Interval` the op refuses to read the apex sector's
 /// window (`sector_apex_window`, as the slivers' split does,
 /// [`the_apex_window`]); red the day it builds, until that leg is asked.
+///
+/// Under an ε of `1e-9` every `f64` leg refuses instead, `Uncertified`
+/// on the departure arm across an edge between the cone face and a box
+/// plane: the cone's cells beside the ruling reach the floor (measured
+/// at `1e-12`; at `1e-6` every leg is `Embedded`). Pinned so, and red
+/// where one is read otherwise.
 #[test]
 fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
     use geom_core::{Affine3, Vec3};
@@ -8368,7 +8374,24 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
                 );
                 let what = format!("the {alpha}° cone, {op}, {pose}");
                 println!("{what}: {:?} {:?}", report.verdict, report.receipt);
-                if report.verdict != Embedding::Embedded {
+                let read = if tol().eps() < 1e-9 {
+                    matches!(
+                        report.verdict,
+                        Embedding::Refused(EngineRefusal::Uncertified {
+                            a,
+                            b,
+                            shared: SharedCell::Edge(_),
+                            arm: CertificateArm::Departure,
+                        }) if {
+                            let kinds = [a, b].map(|f| posed.face_surface(f).unwrap().clone());
+                            kinds.iter().any(|s| matches!(s, Surface::Cone { .. }))
+                                && kinds.iter().any(|s| matches!(s, Surface::Plane { .. }))
+                        }
+                    )
+                } else {
+                    report.verdict == Embedding::Embedded
+                };
+                if !read {
                     failed.push(format!("{what}: {:?}", report.verdict));
                 }
             }
@@ -12244,11 +12267,13 @@ fn cut_rounded_cylinder<T: Scalar + geom_core::Certifies>() -> topo::AtRestBody<
 /// end enclosures (`clearance::extent_of`): the wall's cell there, holding
 /// the ruling and the parallel and no curve, keeps a sliver of it.
 ///
-/// Pinned refusing `Uncertified`, the torus face against the wall across
-/// an edge, every leg at ε = `1e-6` or coarser, where the ruling's rise is
-/// under the band in each piece `leaves_line` reads
-/// (`work/embedcorner/leaves-line-reads-a-short-straight-other-edge-in-sixty-four-pieces-so-at-a-coarse-eps-its-rise-is-under-the-band.md`).
-/// A pinned leg that certifies is red too, so the pin moves with it.
+/// Every leg is `Embedded` at ε `1e-6` too, and at `1e-12` (measured).
+/// At `1e-6` it refused `Uncertified`, the torus face against the wall
+/// across an edge, while the walk's depth floor was one count per pair:
+/// the ruling's rise is under the band in each piece `leaves_line` reads
+/// (`work/embedcorner/leaves-line-reads-a-short-straight-other-edge-in-sixty-four-pieces-so-at-a-coarse-eps-its-rise-is-under-the-band.md`),
+/// and each cell's own floor (`topo::clearance`'s `at_floor`) reaches
+/// past it. Coarser than `1e-6` is not measured.
 #[test]
 fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {
     fn row<T: Scalar + geom_core::Certifies>(scalar: &str, wrong: &mut Vec<String>) {
@@ -12265,27 +12290,8 @@ fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {
         for (pose, body) in posed {
             let report = embedding_of_finished(&body);
             println!("[coordinate-line-corner] the cut, {pose}, at {scalar}: {report:?}");
-            let pinned = tol().eps() >= 1e-6;
-            let ok = match report.verdict {
-                Embedding::Embedded => !pinned,
-                Embedding::Refused(EngineRefusal::Uncertified {
-                    a,
-                    b,
-                    shared: SharedCell::Edge(_),
-                    arm: CertificateArm::Departure,
-                }) => {
-                    let kinds = [a, b].map(|f| surface(&body, f));
-                    pinned
-                        && kinds.iter().any(|s| matches!(s, Surface::Torus { .. }))
-                        && kinds.iter().any(|s| matches!(s, Surface::Cylinder { .. }))
-                }
-                _ => false,
-            };
-            if !ok {
-                wrong.push(format!(
-                    "{pose}, at {scalar}, pinned {pinned}: {:?}",
-                    report.verdict
-                ));
+            if report.verdict != Embedding::Embedded {
+                wrong.push(format!("{pose}, at {scalar}: {:?}", report.verdict));
             }
         }
     }
@@ -12418,7 +12424,10 @@ fn sector_rod<T: Scalar>(r: f64, theta: f64, phi: f64) -> topo::AtRestBody<T> {
 /// pinned here so a move is seen. So is the 100° rod of radius `1e-6` a
 /// hundred units out, which refuses a cap against a wall on `Departure`
 /// as the whole rod of that radius there does
-/// (`work/embedwalk/a-thin-rod-a-hundred-units-out-refuses-a-cap-against-its-wall-on-departure.md`).
+/// (`work/embedwalk/a-thin-rod-a-hundred-units-out-refuses-a-cap-against-its-wall-on-departure.md`);
+/// below ε `1e-9` that pair spends the pair budget instead, at both
+/// scalars, the cap's and the wall's cells each going to their own
+/// depth floor (`topo::clearance`'s `at_floor`; measured at `1e-12`).
 #[test]
 fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
     use topo::clearance::Embedding;
@@ -12451,9 +12460,11 @@ fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
                     report.verdict, report.receipt
                 );
                 let refuses = posed && r <= 1e-4 && scalar == "Interval" && tol().eps() < 1e-9;
-                let departs = pose == "a hundred units out" && r <= 1e-6;
+                let far = pose == "a hundred units out" && r <= 1e-6;
+                let spends = far && tol().eps() < 1e-9;
+                let departs = far && !spends;
                 let read = match report.verdict {
-                    Embedding::Embedded => !refuses && !departs,
+                    Embedding::Embedded => !refuses && !far,
                     Embedding::Refused(EngineRefusal::Uncertified {
                         a,
                         b,
@@ -12472,15 +12483,15 @@ fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
                         a,
                         b,
                     }) => {
-                        refuses
-                            && [a, b]
-                                .map(|f| surface(&body, f))
-                                .iter()
-                                .all(|s| matches!(s, Surface::Cylinder { .. }))
+                        let kinds = [a, b].map(|f| surface(&body, f));
+                        (refuses && kinds.iter().all(|s| matches!(s, Surface::Cylinder { .. })))
+                            || (spends
+                                && kinds.iter().any(|s| matches!(s, Surface::Plane { .. }))
+                                && kinds.iter().any(|s| matches!(s, Surface::Cylinder { .. })))
                     }
                     _ => false,
                 };
-                if !read || (!posed && !departs && report.receipt.splits >= 100) {
+                if !read || (!posed && !far && report.receipt.splits >= 100) {
                     wrong.push(format!(
                         "{degrees}° r {r:e}, {pose}, {scalar}: {:?} {:?}",
                         report.verdict, report.receipt

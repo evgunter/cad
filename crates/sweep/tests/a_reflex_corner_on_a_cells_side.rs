@@ -317,21 +317,49 @@ fn kind<T: Real>(body: &Body<T>, f: topo::FaceKey) -> &'static str {
 
 /// `body` refuses the door, `Uncertified` by the departure, across a
 /// shared edge, on a pair of the faces `kinds`: never embedded, never
-/// read to cross.
-fn refuses<T: Scalar>(what: &str, body: &Body<T>, kinds: Kinds) {
+/// read to cross. Where `gap`, it refuses instead as a sliver on the
+/// self-intersection gap ([`coarse_gap`]), on the same kinds.
+fn refuses<T: Scalar>(what: &str, body: &Body<T>, kinds: Kinds, gap: bool) {
     let verdict = verdict(what, body);
-    let Embedding::Refused(EngineRefusal::Uncertified {
-        a,
-        b,
-        arm: CertificateArm::Departure,
-        shared: topo::clearance::SharedCell::Edge(_),
-    }) = verdict
-    else {
-        panic!("{what}: refuses uncertified across an edge, by the departure: {verdict:?}")
+    let (a, b) = match verdict {
+        Embedding::Refused(EngineRefusal::Uncertified {
+            a,
+            b,
+            arm: CertificateArm::Departure,
+            shared: topo::clearance::SharedCell::Edge(_),
+        }) if !gap => (a, b),
+        Embedding::Refused(EngineRefusal::Sliver {
+            predicate: "self_intersection_gap",
+            a,
+            b,
+        }) if gap => (a, b),
+        _ => panic!(
+            "{what}: refuses {}: {verdict:?}",
+            if gap {
+                "as a sliver on the self-intersection gap"
+            } else {
+                "uncertified across an edge, by the departure"
+            }
+        ),
     };
     let mut got = [kind(body, a), kind(body, b)];
     got.sort_unstable();
     assert_eq!(got, kinds, "{what}: the refused pair");
+}
+
+/// **The coaxial seam's union at `Interval` and a coarse ε refuses on
+/// the self-intersection gap**: at ε `1e-6`, in every pose and at every
+/// sweep (`π/4`, `0.7`, `0.9`), `A ∪ B` is refused
+/// `Sliver { self_intersection_gap }` on a plane and a torus before the
+/// departure the other ε read, once each cell has its own depth floor
+/// (`topo::clearance`'s `at_floor`); under the per-pair floor it read
+/// the departure. Measured at `1e-6`; the default ε and `1e-12` read the
+/// departure.
+fn coarse_gap(witness: &str, op: &str, scalar: &str) -> bool {
+    witness.starts_with("the coaxial seam")
+        && op == "A ∪ B"
+        && scalar == "Interval"
+        && tol().eps() >= 1e-6
 }
 
 /// Every op's body, in every pose, is embedded, but where `pinned`
@@ -346,7 +374,7 @@ fn embedded_in_every_pose<T: Scalar>(
         for (pose, body) in poses(body) {
             let what = format!("{witness}, {op}, {pose}, at {scalar}");
             match pinned(op, pose) {
-                Some(kinds) => refuses(&what, &body, kinds),
+                Some(kinds) => refuses(&what, &body, kinds, coarse_gap(witness, op, scalar)),
                 None => assert_eq!(verdict(&what, &body), Embedding::Embedded, "{what}"),
             }
         }
