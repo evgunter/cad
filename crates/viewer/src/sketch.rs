@@ -2365,7 +2365,10 @@ impl RevolveAxis {
             out.push(vec![tail + d * t, tail + d * end]);
             let dot_at = end + gap;
             if dot_at < length {
-                out.push(vec![tail + d * dot_at, tail + d * (dot_at + dot).min(length)]);
+                out.push(vec![
+                    tail + d * dot_at,
+                    tail + d * (dot_at + dot).min(length),
+                ]);
             }
             t = dot_at + dot + gap;
         }
@@ -2390,7 +2393,10 @@ impl RevolveAxis {
         let radial = p * theta.cos() + n * theta.sin();
         let barb = r * 0.6;
         for side in [1.0, -1.0] {
-            out.push(vec![end, end - tangent * barb + radial * (side * barb * 0.5)]);
+            out.push(vec![
+                end,
+                end - tangent * barb + radial * (side * barb * 0.5),
+            ]);
         }
         out
     }

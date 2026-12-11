@@ -2042,7 +2042,10 @@ fn a_revolves_axis_is_drawn_on_its_profiles_plane() {
     let axes = |selected| viewer::sketch::revolve_axes(doc, ev, selected, &display, 1e-4, tol);
     for selected in [revolve, profile] {
         let [axis] = &axes(selected)[..] else {
-            panic!("one axis while {selected:?} is selected: {:?}", axes(selected))
+            panic!(
+                "one axis while {selected:?} is selected: {:?}",
+                axes(selected)
+            )
         };
         let [tail, head] = axis.ends;
         for end in [tail, head] {
@@ -2071,8 +2074,7 @@ fn a_revolves_axis_is_drawn_on_its_profiles_plane() {
     session.pump();
     let (doc, ev) = session.landed_pair().expect("landed");
     assert!(
-        viewer::sketch::revolve_axes(doc, ev, block, &session.display_view(), 1e-4, tol)
-            .is_empty(),
+        viewer::sketch::revolve_axes(doc, ev, block, &session.display_view(), 1e-4, tol).is_empty(),
         "a profile no revolve reads draws no axis"
     );
 }

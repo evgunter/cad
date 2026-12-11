@@ -417,7 +417,13 @@ fn paint_bearings(
         let colour = if away { dim } else { ink };
         painter.line_segment([centre, tip], egui::Stroke::new(1.5, colour));
         let label = centre + egui::vec2(dx as f32, dy as f32) * (reach + 9.0);
-        painter.text(label, egui::Align2::CENTER_CENTER, name, font.clone(), colour);
+        painter.text(
+            label,
+            egui::Align2::CENTER_CENTER,
+            name,
+            font.clone(),
+            colour,
+        );
     }
     let Some(view) = view_of(
         camera,
@@ -440,7 +446,10 @@ fn paint_bearings(
     let stroke = egui::Stroke::new(1.5, ink);
     painter.line_segment([left, right], stroke);
     for end in [left, right] {
-        painter.line_segment([end - egui::vec2(0.0, 4.0), end + egui::vec2(0.0, 4.0)], stroke);
+        painter.line_segment(
+            [end - egui::vec2(0.0, 4.0), end + egui::vec2(0.0, 4.0)],
+            stroke,
+        );
     }
     painter.text(
         egui::pos2((left.x + right.x) * 0.5, left.y - 6.0),
@@ -1741,12 +1750,18 @@ mod tests {
         };
         let [(x, xd, _), (y, yd, _), (z, zd, z_away)] = super::triad(&at(0.0));
         assert_eq!([x, y, z], ["x", "y", "z"]);
-        assert!(zd[1] < 0.0 && zd[0].abs() < 1e-12 && !z_away, "z is up: {zd:?}");
+        assert!(
+            zd[1] < 0.0 && zd[0].abs() < 1e-12 && !z_away,
+            "z is up: {zd:?}"
+        );
         // At yaw 0 the eye is on +x: y runs to the right, x toward the eye.
         assert!(yd[0] > 0.99, "y to the right: {yd:?}");
         assert!(xd[0].abs() < 1e-12, "x along the view: {xd:?}");
         let [(_, xq, _), (_, yq, _), _] = super::triad(&at(std::f64::consts::FRAC_PI_2));
-        assert!(xq[0] < -0.99 && yq[0].abs() < 1e-12, "turned: x {xq:?}, y {yq:?}");
+        assert!(
+            xq[0] < -0.99 && yq[0].abs() < 1e-12,
+            "turned: x {xq:?}, y {yq:?}"
+        );
     }
 
     fn framed() -> Camera {
