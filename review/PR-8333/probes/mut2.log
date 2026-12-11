@@ -1,0 +1,28 @@
+## D2 departure fed its bound from above alone: ['Summary [  97.340s] 5014 tests run: 5013 passed, 1 failed, 549 skipped'] 
+   RED census::departure_feed_rows::a_curved_bound_enters_the_cone_at_its_reach_from_the_vertex
+## D1 departure fed its bound from below alone: ['Summary [ 120.777s] 5014 tests run: 5013 passed, 1 failed, 549 skipped'] 
+   RED census::departure_feed_rows::a_curved_bound_enters_the_cone_at_its_reach_from_the_vertex
+## E1 face reach from above alone: ['Summary [ 136.542s] 5014 tests run: 5013 passed, 1 failed, 549 skipped'] 
+   RED census::self_touch_curved::a_whole_balls_tangent_plane_is_read_at_both_bounds_of_its_reach
+## E2 face reach from below alone: ['Summary [  75.724s] 5014 tests run: 5013 passed, 1 failed, 549 skipped'] 
+   RED census::self_touch_curved::a_whole_balls_tangent_plane_is_read_at_both_bounds_of_its_reach
+## G cusp at d0 arm: ['Summary [  77.546s] 5014 tests run: 5013 passed, 1 failed, 549 skipped'] 
+   RED link::second_order_rows::one_order_down_at_the_least_arm::a_cusp_is_read_at_its_shorter_departure
+## H kind at first end arm: ['Summary [  82.427s] 5014 tests run: 5014 passed, 549 skipped'] 
+## K thorns first horn arm: ['Summary [  76.381s] 5014 tests run: 5013 passed, 1 failed, 549 skipped'] 
+   RED link::second_order_rows::one_order_down_at_the_least_arm::a_thorn_is_read_at_its_shortest_horn
+## N1 Dir::side reads below only: ['Summary [ 103.302s] 5014 tests run: 5013 passed, 1 failed, 549 skipped'] 
+   RED link::dir_rows::a_directions_side_is_agreed_at_both_bounds_of_its_arm
+## F2 against (turn/lead/side_along) reads below only: ['Summary [  98.024s] 5014 tests run: 5014 passed, 549 skipped'] 
+## N2 offset from above: ['Summary [  93.332s] 5014 tests run: 5014 passed, 549 skipped'] 
+## N4 carried is the identity: ['Summary [  72.295s] 5014 tests run: 5014 passed, 549 skipped'] 
+## N5 clears reads below only: ['Summary [  66.883s] 5014 tests run: 5014 passed, 549 skipped'] 
+## N6 cut at the lesser reach of its wedge rays and itself: ['Summary [  68.814s] 5014 tests run: 5014 passed, 549 skipped'] 
+## N8 lone vertex passed over: ['Summary [  66.589s] 5014 tests run: 5010 passed, 4 failed, 549 skipped'] 
+   RED census::self_touch_curved::a_corner_on_a_whole_ball_reads_as_the_base_read_it
+   RED census::self_touch_curved::a_touch_inside_a_face_with_no_edge_reads_its_tangent_plane
+   RED census::self_touch_curved::a_whole_balls_tangent_plane_is_read_at_both_bounds_of_its_reach
+   RED cover::face_reach_below_rows::a_cone_caps_apex_held_lone_is_its_far_point
+## N9 crosses never clears on the extrapolated point: ['Summary [  68.798s] 5014 tests run: 5013 passed, 1 failed, 549 skipped'] 
+   RED link::rest::crosses_rows::a_piece_in_band_at_both_ends_clears_its_note_as_the_base_does
+DONE
