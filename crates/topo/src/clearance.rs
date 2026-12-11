@@ -3937,8 +3937,8 @@ fn lifted_ends<T: CertifiedBounds>((lo, hi): (T, T)) -> Option<(f64, f64)> {
 /// where that is less than a turn; the turn from its low end where it
 /// reaches one; the canonical turn where an end does not certify. Every
 /// whole-turn chart window comes here, as the turn from the widest gap
-/// ([`crate::cover::PeriodicChartWindow`], "a whole turn"), a turn and
-/// an ulp wide: this keeps its start, where the canonical turn would
+/// ([`crate::cover::PeriodicChartWindow`], "a whole turn"), a turn's
+/// enclosure wide: this keeps its start, where the canonical turn would
 /// move it back onto a line at `0`. A sphere's whole turn is the one
 /// exception: [`window_of`] puts it on the canonical turn, the grid
 /// every whole-sphere face is split on.

@@ -2317,29 +2317,17 @@ pub(crate) fn chart_has_no_singular_set<T: Real>(surface: &Surface<T>) -> bool {
     geom_brep::chart_singularity::singular_points(surface).is_empty()
 }
 
-/// **The widest extent a periodic window may carry**: one whole turn,
-/// one ulp wider, so the rounding of `TAU` itself can never make a band
-/// that really is a turn read as more than one.
-pub(crate) const TURN_CEILING: f64 = {
-    // `next_up` is not const on this toolchain; the bit pattern above
-    // `TAU` is, and it is the same number `f64::next_up` returns for a
-    // positive finite value.
-    f64::from_bits(TURN.to_bits() + 1)
-};
-
-/// **The turn from `lo`**: `TURN_CEILING` past it, rounded up and one ulp
-/// more, so at least one true turn and an ulp wide whatever the sum
-/// rounds to, and every angle has a value in it.
+/// **The turn from `lo`**: `lo` to `lo` moved a turn on, enclosed
+/// ([`wrap_by`]), so at least one true turn whatever the sum rounds to,
+/// and every angle has a value in it.
 pub(crate) fn turn_from(lo: f64) -> (f64, f64) {
-    (lo, (lo + TURN_CEILING).next_up())
+    (lo, wrap_by(at(lo), 1.0).hi())
 }
 
-/// The canonical full turn, one ulp wider at each end so the rounding
-/// of `TAU` itself can never shave a sliver of azimuth off a periodic
-/// window. An ulp guard is not a tolerance — the same idiom
-/// [`bvh::Aabb::padded`] uses, for the same reason.
+/// The canonical full turn: from an ulp under `0` to a turn's enclosure
+/// ([`turns`]).
 pub(crate) fn full_turn() -> (f64, f64) {
-    (0.0f64.next_down(), TURN_CEILING)
+    (0.0f64.next_down(), turns(1.0).hi())
 }
 
 /// **The range from `lo`'s least to `hi`'s greatest**: a box's two ends,
