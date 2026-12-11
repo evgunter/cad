@@ -28,6 +28,7 @@ fail-fast = false
 # turns into annotations and a step summary: a session reads the job log only
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
 failure-output = "immediate-final"
+success-output = "final"
 # The revolved notch in five poses at the door, three pairs and the whole, and with its rim inside the band (this box, opt 1, ε 1e-9, each alone):
 #    1.3 s  topo revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose
 #    2.1 s  topo revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose

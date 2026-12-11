@@ -12602,3 +12602,94 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "each tube reads as pinned: {wrong:#?}");
 }
+
+/// RV ORACLE: the crossings the door now reports, read against the
+/// fixture's own geometry rather than the door's certificate.
+#[test]
+fn rv_oracle_the_reported_crossings_are_where_the_fixture_puts_them() {
+    use topo::clearance::Embedding;
+    let mut bad = Vec::new();
+    for (cut, corner, rho) in [
+        (BASE_CUT_NEAR_FLAT, 0, 0.005),
+        (BASE_CUT_UPRIGHT_OFF_GRID, 0, 0.02),
+        (BASE_CUT_UPRIGHT_OFF_GRID, 1, 0.005),
+        (BASE_CUT_UPRIGHT, 0, 0.02),
+    ] {
+        let at = rim_corners(cut)[corner];
+        let body = with_ball_at(split_cone::<f64>(cut, SplitPose::AsBuilt), at, rho);
+        let report = door(&body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+        let what = format!("{cut:?}, a ball of {rho} at rim vertex {corner}");
+        let Embedding::Crosses(c) = report.verdict else {
+            bad.push(format!("{what}: {:?}", report.verdict));
+            continue;
+        };
+        let (sa, sb) = (surface(&body, c.faces.0), surface(&body, c.faces.1));
+        let p = sa.eval(c.stations[0].0, c.stations[0].1);
+        let q = sb.eval(c.stations[1].0, c.stations[1].1);
+        let centre = Point3::new(at.x, at.y, at.z);
+        let gap = (p - q).norm();
+        let (dp, dq) = ((p - centre).norm(), (q - centre).norm());
+        let balls = [&sa, &sb].map(|s| matches!(s, Surface::Sphere { .. }));
+        println!(
+            "RVORACLE {what}: gap {gap:e}, from the ball's centre {dp} and {dq}, ball faces {balls:?}, stated {:e}, splits {}",
+            c.distance, report.receipt.splits
+        );
+        if !(gap < 1e-6
+            && (dp - rho).abs() < 1e-6
+            && (dq - rho).abs() < 1e-6
+            && balls[0] != balls[1])
+        {
+            bad.push(format!("{what}: gap {gap:e}, {dp}, {dq}, {balls:?}"));
+        }
+    }
+    for o in [
+        [0.0; 3],
+        [100.0, 100.0, 100.0],
+        [900.0, -900.0, 900.0],
+        [0.1, 0.0, 0.0],
+    ] {
+        for mirror in [false, true] {
+            for from in 0..3 {
+                let body = void_touching_plate_at::<f64>(o, mirror, from).into_body();
+                let x = if mirror { 1.5 } else { 1.5 };
+                let apex = Point3::new(x + o[0], 1.0 + o[1], 1.0 + o[2]);
+                for reversed in [false, true] {
+                    let mut faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
+                    if reversed {
+                        faces.reverse();
+                    }
+                    let report = topo::clearance::embedded(
+                        &geometric(&body),
+                        faces,
+                        band(),
+                        Budgets {
+                            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                            max_cell_pairs: BUDGET,
+                        },
+                    );
+                    let what = format!(
+                        "the plate off {o:?}, mirrored {mirror}, from {from}, reversed {reversed}"
+                    );
+                    let Embedding::Crosses(c) = report.verdict else {
+                        bad.push(format!("{what}: {:?}", report.verdict));
+                        continue;
+                    };
+                    let p = surface(&body, c.faces.0).eval(c.stations[0].0, c.stations[0].1);
+                    let q = surface(&body, c.faces.1).eval(c.stations[1].0, c.stations[1].1);
+                    let shell =
+                        |k: FaceKey| body.faces().find(|&(f, _)| f == k).map(|(_, f)| f.shell);
+                    let apart = shell(c.faces.0) != shell(c.faces.1);
+                    let (gap, dp, dq) = ((p - q).norm(), (p - apex).norm(), (q - apex).norm());
+                    println!(
+                        "RVORACLE {what}: gap {gap:e}, from the void's apex {dp:e} and {dq:e}, two shells {apart}, splits {}",
+                        report.receipt.splits
+                    );
+                    if !(gap < 1e-6 && dp < 1e-5 && dq < 1e-5) {
+                        bad.push(format!("{what}: gap {gap:e}, {dp:e}, {dq:e}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
