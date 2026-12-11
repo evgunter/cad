@@ -1,0 +1,11 @@
+# PR 8930 — correspondence pre-note (orchestrator, UNBLINDED; written before the blind coding)
+
+Blind byte 251 (2026-12-11), odd → A = R2, B = R1 (the 8806 convention).
+
+- **BILATERAL headline:** an uneven (corner) cut is refused against the floor by its sliver child, so a cell nowhere near the floor can refuse `Depth`, unprobed, with a false Display (R1 MINOR 3 DEM at the function; R2 MINOR 3 BY-INSPECTION).
+- **BILATERAL, other:** the floor's exact shape is unguarded — the zero-span-axis mutant passes every pin (R1 MINOR 4, R2 MINOR 2, both DEM; R1 also no-slack and no-floor-probe green); the notch rows' ~6–12× slow-set cost is unnamed and nextest.toml stale (R1 MINOR 5, R2 MINOR 1, both DEM); grid-before-floor misnames the refusal (R1 NOTE 6, R2 NOTE 4); style: `share` vs `Cell::relative` zero-span, two spellings of "at the floor", the `2d` chain claim, the Depth Display, the `Question` doc's two probe points, `LEAN`'s false doc with no row, nextest line 774, the stale test name / dead `Refused` arm, the notch pin naming one face (R1 NOTE 8 / R2 style), the `BoxDependent` decline (R1 NOTE 7 / R2 style).
+- **UNILATERAL, R1 only:** MAJOR 1 — the new pin red at ε = 1e-12 (DEM); MAJOR 2 — three sweep rows red at ε = 1e-6, not re-pinned (DEM); `DEFAULT_MAX_CELL_DEPTH`'s twelve-digits justification stale; duplicate `split_axis` translation; the parent-read mutant; a Crosses oracle on ball and plate.
+- **UNILATERAL, R2 only:** the dial read in two currencies (pair count vs per-cell area); `split_by` "other cell" is "the larger cell" (NOTE 5); the partner ignored on `Floor` (style, unsure); the non-slow-set timing comparison; a flaky `section_cert::square_search` test outside the PR.
+- **Tally candidates:** R1's MAJOR 1 and MAJOR 2, both UNILATERAL and DEMONSTRATED; R2 measured no row off the default ε.
+- **Disclosures:** neither reported glimpsing another lane's branch or a PR comment. Both left the prescribed isolation intact; R1 left its probe branches on the remote (cited runs), R2 deleted its own.
+- **Adjudication:** every finding TAKEN into the fix pass (`PR-8930-fixpass.md`) except three ARGUED DOWN or deferred to the follow-up rows: the one-face notch pin, the partner ignored on `Floor`, `below_floor`'s `i64`.
