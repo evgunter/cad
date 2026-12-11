@@ -635,7 +635,11 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   (an edge over its span, a face's region, two faces' meet, a bounded
   carrier, each read as its cover), never from a length a caller
   vouches for. `ExtentBall` is its ball payload. A reach holds its
-  region as a cover and no carrier. Where a verdict reads its datum is
+  region as a cover, and the points known on it, and no carrier. A
+  point is known on it only where its construction places it (a
+  vertex, a point of an edge's carrier inside its span, or a point of
+  the whole carrier of a face with no boundary), never where a caller
+  computes it. Where a verdict reads its datum is
   derived from the extent, never chosen: a datum fixed by a carrier's
   form (an apex, a centre) is read there, and a datum free along an
   axis is read at the middle of the extent's window along it. A verdict
@@ -653,7 +657,8 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   past the band on one side, proved by a bound from below over the
   cover, decided past it. `SomeNonzero`: a known point's is past the
   band. Each is a type that holds what proves it: an All claim its
-  cover, `SomeNonzero` its point and that point's stand-off.
+  cover, `SomeNonzero` its point and a bound from below on that
+  point's stand-off.
   `AllNonzero` proves `SomeNonzero` at any known point; `SomeNonzero`
   proves neither All claim and refutes `AllZero`. `SomeZero`: a known
   point's is Zero. It proves neither All claim, refutes `AllNonzero`,
@@ -665,10 +670,12 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   A tilt moves a
   point by the tilt times its distance from the line it turns about,
   which passes through the site the datum is read at, and only the
-  part of that motion across the other carrier is stand-off. So the
-  tilt times the cover's far distance from that site, whichever it is,
-  is the half-width of an interval about what the datum reads there,
-  and every point's stand-off lies in it: a claim about every point. A
+  part of that motion across the other carrier is stand-off. Two
+  bounds hold over the cover, and either proves a claim about every
+  point. One is the cover's own range of the stand-off against the
+  other carrier, read without the tilt. The other, coarser, is the
+  tilt times the cover's far distance from that site, whichever it is:
+  the half-width of an interval about what the datum reads there. A
   point's own stand-off is what the datum reads at the line plus the
   tilt times a length only where the point is known to stand at that
   length from the line and to move squarely across the other carrier
@@ -708,3 +715,7 @@ determinism, Q1 on the comparison-free `Real`); `crates/geom-brep/README.md`
   face's tangent plane at a station, or its carrier), and the site and
   region of the joint turn at a pole. Both are levered from the span's
   middle, which proves only claims about every point.
+- What a section's class holds its reach against, where a tilt's
+  definite arm decides the class (a plane and a cylinder's rulings or
+  conic, two cylinders' parallel or crossing axes, a plane through a
+  cone's apex), and which points of it are known.
