@@ -209,7 +209,7 @@ fn edit_err_saying(py: Python<'_>, err: &d::EditError, message: String) -> PyErr
 /// keeps one map the only speller of its words. Where
 /// none does — a `serde_json` failure, a mate head or parameter name
 /// whose constructor refuses with one struct — the word is minted in
-/// `crate::tags`, where the tag inventory reads it.
+/// `crate::tags`.
 ///
 /// **This door's set of refusals is closed** because it takes a
 /// [`BoundaryEdit`] rather than a word: another boundary refusal is a

@@ -25,13 +25,13 @@
 //! them forward it to its own map and only the boundary's own word is
 //! minted. Every one of those enums is declared in `crate::errors`,
 //! because this file's recogniser admits no `enum`, and its map lives
-//! here so the words are inventoried with the rest.
+//! here with the rest.
 //!
 //! **A map is how a word stops being spellable; a [`STEP_IMPORT_WIREFRAME`]
 //! is not.** Reaching a word through an exhaustive `match` means naming
 //! a variant, so a raise site cannot invent one and a new arm stops the
-//! build until a word is written here. The `pub const` form pins the
-//! TEXT in the inventory and does nothing about the next literal at the
+//! build until a word is written here. The `pub const` form spells the
+//! TEXT once and does nothing about the next literal at the
 //! next call site; it is what is left for a word with no enum to hang
 //! off, and the one instance says at its own site why it has none.
 //!
@@ -74,16 +74,9 @@
 //! **The scope of that rule, said plainly.** It was decided over the
 //! seven pairs one unit was dispatched at and is asserted over the
 //! rest: **dozens of this file's words are minted by two or more
-//! maps**, and nobody has read most of them. The number is not
-//! written here, because a count in prose goes stale the first time a
-//! map grows and this one already had; the population is
-//! `src/tests.rs`'s `SHARED_TAG_WORDS`, which is derived from
-//! `TAG_INVENTORY` and is therefore the measurement. What holds the
-//! claim to the tree is not this paragraph but
-//! `every_word_two_tag_maps_share_is_on_the_committed_roster`, which
-//! reds when a word starts or stops colliding. That row does not
-//! decide a new pair — it asks, which is the part prose here could
-//! not do. `work/census/` carries the undispositioned remainder.
+//! maps**, and nobody has read most of them. `work/bind/`'s
+//! `sixty-one-tag-words-are-minted-by-two-or-more-maps-and-seven-are-read`
+//! carries the undispositioned remainder.
 //!
 //! **What does need saying is the opposite case**: two maps a caller
 //! reads ONE fact from, which must therefore agree word for word.
@@ -102,12 +95,10 @@
 //!
 //! **This file is READ as data.** The exhaustive matches guard the
 //! existence of a tag; nothing in the compiler guards its VALUE, and
-//! the values are the Python-facing contract. So
-//! `src/tests.rs`'s `the_whole_tag_table_matches_its_committed_inventory`
-//! parses this source at test time and compares every function's
-//! literals against an inventory committed there — a rename, an
-//! addition, a deletion or a new tag function reds on the default
-//! no-interpreter row. Its reader ENUMERATES rather than approximates:
+//! the values are the Python-facing contract. `src/tests.rs`'s
+//! `read_tag_table` parses this source at test time, and a test that
+//! needs a map's word roster reads it from there rather than restating
+//! it. The reader ENUMERATES rather than approximates:
 //! every top-level line here must be a comment or blank, a `use`
 //! item, a `pub fn NAME(..) -> &'static str {` or
 //! `pub fn NAME(..) -> Option<&'static str> {` closed by a `}` in
@@ -115,7 +106,7 @@
 //! arm's body must be a literal, a nested `match`, a block around one
 //! of those, a call to another tag function, or — in the partial maps
 //! — a bare `None` or a `Some(..)` around one of the rest. Anything
-//! else fails that test with
+//! else fails the reader with
 //! *I do not understand this* rather than being skipped — so an
 //! attribute, a helper, or a cleverer arm added here is a deliberate
 //! diff that teaches the reader too, never a silent hole.
@@ -335,7 +326,7 @@ pub fn select_refusal_tag(err: &pncad::select::SelectRefusal) -> &'static str {
 /// twice is what let the query door's wildcard and the contact-class
 /// crossing drift apart with nothing to red on it.
 ///
-/// This map is why the word is inventoried. What it does NOT do is
+/// This map is why the word is spelled once. What it does NOT do is
 /// close the class — a third crossing can still write a literal at its
 /// own raise site, because `SelectRefusal.reason`'s other words come
 /// from [`select_refusal_tag`] over a kernel enum, so there is no type
@@ -360,9 +351,8 @@ pub fn unmirrored_select_tag(which: UnmirroredSelect) -> &'static str {
 /// [`ValidationRefusal::Validate`]'s word is also
 /// [`program_refusal_tag`]'s `Validate` arm's, and the two are
 /// unrelated — a profile program that failed its own validator against
-/// a Python method name. Coincidence, held by
-/// `tests::every_word_two_tag_maps_share_is_on_the_committed_roster`
-/// rather than by a pin between the maps.
+/// a Python method name. A coincidence, so no pin holds the two maps
+/// together.
 pub fn validation_refusal_tag(refusal: ValidationRefusal) -> &'static str {
     match refusal {
         ValidationRefusal::Validate => "validate",
@@ -399,8 +389,7 @@ pub fn mass_props_error_tag(err: &pncad::topo::MassPropsError) -> &'static str {
 /// Exhaustive over that enum, so the boundary's set of refusals is
 /// closed: another needs a variant there and an arm here before it can
 /// be raised. Two arms FORWARD the kernel value whole rather than
-/// restating its word, so the delegation is the real one the inventory
-/// reads — the whole of each delegate's vocabulary is reachable
+/// restating its word, so the delegation is a real one — the whole of each delegate's vocabulary is reachable
 /// through this map, because the refusal a caller meets through the
 /// other door is the same value.
 pub fn boundary_edit_tag(refusal: BoundaryEdit<'_>) -> &'static str {
@@ -465,9 +454,8 @@ pub fn stl_refusal_tag(refusal: StlRefusal<'_>) -> &'static str {
 /// `StepImportError.variant` — and a binding mirror of its arms would
 /// be a second spelling of them.
 ///
-/// So this pins the TEXT and does not close the class: it puts the word
-/// where the inventory reads it, and a raise site can still spell a new
-/// one. What stands against a third arm of that kernel enum arriving
+/// So this spells the TEXT once and does not close the class: a raise
+/// site can still spell a new one. What stands against a third arm of that kernel enum arriving
 /// untagged is the compiler — the enum is not `#[non_exhaustive]` and
 /// the import door matches it exhaustively — which forces a decision,
 /// not a word in this file.
@@ -476,8 +464,8 @@ pub const STEP_IMPORT_WIREFRAME: &str = "wireframe";
 /// The `measure_refusal` of `MassMeasurement.met()` where the
 /// measurement stopped short of its resolution: no kernel refusal, but
 /// the typed answer of `topo::MassMeasurement::met`, `topo::Unmet`, a
-/// one-field struct whose word this is. Spelled here, beside the
-/// inventory's other constant, for the reason
+/// one-field struct whose word this is. Spelled here, beside this
+/// file's other constant, for the reason
 /// [`STEP_IMPORT_WIREFRAME`] gives.
 pub const MEASUREMENT_UNMET: &str = "unmet";
 
@@ -2406,8 +2394,7 @@ pub fn workspace_error_tag(err: &WorkspaceError) -> &'static str {
 /// — a caller distinguishing a malformed file from an unsupported
 /// entity from a tier refusal has no other way to do it, because the
 /// id and line live in prose. The arm COUNT is not
-/// written here: it is `TAG_INVENTORY`'s row for this function, which
-/// is derived from this file rather than remembered.
+/// written here: it is this function's own arm list.
 ///
 /// The nested arms keep their own tag rather than carrying the inner
 /// refusal's through: what the caller branches on is which STAGE of
@@ -2974,9 +2961,7 @@ pub fn interrogate_error_tag(err: &InterrogateError) -> &'static str {
 /// does not forbid is a site that ALSO passes a `reason` field of its
 /// own; the minted word is attached last and wins, and a
 /// `debug_assert` in `py::typed_err` names the site. So every word
-/// the door can put on the wire is a literal on this page — where
-/// `tests::the_whole_tag_table_matches_its_committed_inventory` reds
-/// on an addition and on a rename.
+/// the door can put on the wire is a literal on this page.
 ///
 /// A node with no value answers through [`node_standing_tag`], except
 /// the two words this door shipped before the ladder had one:
@@ -3767,11 +3752,9 @@ pub fn selection_fault_tag(fault: &pncad::document::SelectionFault) -> &'static 
         F::Count { .. } => "name_count",
         F::NotCanonical { .. } => "not_canonical",
         // Not `kind`: that word is `pose_fault_tag`'s (a pose read
-        // through a role of another kind), an unrelated fact, and the
-        // shared-word roster (`tests::every_word_two_tag_maps_share_is_on_the_committed_roster`)
-        // would have to carry the coincidence. The edit door raises
-        // this fault as its own arm, `selection_name_kind`; the load
-        // door raises it here.
+        // through a role of another kind), an unrelated fact. The edit
+        // door raises this fault as its own arm, `selection_name_kind`;
+        // the load door raises it here.
         F::Kind { .. } => "name_kind",
         F::Repeated { .. } => "repeated",
         F::OtherBody => "other_body",

@@ -4519,9 +4519,9 @@ fn target_lit(t: &Target<f64>) -> Result<ProgramTarget<Formula>, DimensionError>
 /// no last step, refused where the notation is written.
 ///
 /// **A variant added here breaks `crates/pncad-py/src/tags.rs`**, whose
-/// tag map is an exhaustive match over this enum, and the tag inventory
-/// beside it: the binding names every refusal a caller can catch, so a
-/// new arm is a compile break there and a new word there.
+/// tag map is an exhaustive match over this enum: the binding names
+/// every refusal a caller can catch, so a new arm is a compile break
+/// there until it has a word.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RecordedProgramError {
     /// A literal argument the expression layer refused.

@@ -684,7 +684,7 @@ pub(crate) fn typed_err(
         minted.is_none_or(|d| !fields.iter().any(|(name, _)| d.attributes.contains(name))),
         "{}'s `{}` is minted from the discriminant its class carries; a \
          raise site that passes one too is spelling a Python-visible \
-         word where no inventory reads it",
+         word no tag map holds",
         class.class_name(),
         minted.map_or("", |d| spelled_discriminant(&d, fields).unwrap_or(""))
     );
