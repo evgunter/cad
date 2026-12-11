@@ -116,8 +116,8 @@ fn the_f64_route_certifies_at_a_1e_12_band_at_any_process_eps() {
 /// PROBE 2 (claim C1/C3, the payload): at the interval scalar the same
 /// route escalates at a band below its own residuals, and the refusal
 /// carries a REAL enclosure — not a poison and not a hole — at any
-/// process ε. The described carrier's residuals sit near `4e-15`, so a
-/// `1e-15` band is inside their enclosures and limb 1 escalates first.
+/// process ε. Limb 1 measures no miss here (PROBE 5), and limb 2's
+/// bound sits near `3.6e-15`, so at a `1e-15` band limb 2 escalates.
 #[test]
 fn the_interval_route_escalates_with_a_legible_enclosure_at_any_process_eps() {
     use geom_core::interval::Interval;
@@ -127,7 +127,7 @@ fn the_interval_route_escalates_with_a_legible_enclosure_at_any_process_eps() {
         panic!("the door must refuse through its escalation arm: {err:?}");
     };
     let (what, margin) = (cause.predicate.unwrap_or("<unnamed>"), Some(cause.margin));
-    assert_eq!(what, "ssi_on_locus");
+    assert_eq!(what, "ssi_hull_sup");
     let Some(geom_core::ErrorTextReading::Enclosure { lo, hi }) =
         margin.map(geom_core::MarginDiag::diagnostic_f64_for_error_text)
     else {
@@ -225,29 +225,21 @@ fn a_structural_tube_refusal_reports_an_honest_typed_shape() {
 /// `Interval` the door's escalation carries its margin as an
 /// ENCLOSURE, and the consumer-visible text renders it.
 ///
-/// **Which limb escalates is measured, not chosen.** On the quarter
-/// turn limb 2's hull bound reads about 3.58e-15, under limb 1's worst
-/// sample (about 4.94e-15, its upper end): the tilted plane's and the
-/// arc's frames are stated at `Interval` by point axes
-/// (`(sin 0.6, 0, cos 0.6)` rounds off unit), so each is a choice,
-/// squared at `f64` and read by its polar enclosure
-/// (`RigidMotion::squared`), about an ulp of each entry wide, which
-/// limb 1 reads and limb 2 charges over the carrier's reach (squared
-/// over the points at `Interval` instead, 5.29e-15 and 6.66e-15; read
-/// as points, 3.13e-15 and 4.77e-15). Limb 2 stays under limb 1
-/// because every Bézier row of the composite is restricted from its own
-/// span window through the monotone step (`Certification::between`).
-/// Limb 2 stays under limb 1 over the arcs, tilts,
-/// radii and translations of this pair (hull/locus 0.06 to 0.88), so
-/// no band makes limb 2 the first limb in it, and the band here sits
-/// between the two: limb 1 escalates, limb 2 is under the band. Limb
-/// 2's own `Interval` payload is guarded where it can still be driven
-/// into the band, at `hull_limb` itself
-/// (`geom_brep`'s `the_hull_bound_escalates_with_an_enclosure_at_interval`).
+/// **Which limb escalates is measured, not chosen.** Limb 1 reads the
+/// within-band reader's measured miss, a certified floor under each
+/// sample's distance from the operand. On the quarter turn every
+/// sample's form value encloses zero: the tilted plane's and the arc's
+/// frames are stated at `Interval` by point axes (`(sin 0.6, 0, cos 0.6)`
+/// rounds off unit), each squared at `f64` and read by its polar
+/// enclosure (`RigidMotion::squared`), about an ulp of each entry wide.
+/// So no sample has a floor, and limb 1 reads zero at every band: it
+/// cannot escalate here. Limb 2's hull bound (about 3.6e-15) is the
+/// first reading a band can sit across; a band about it escalates limb
+/// 2 on its enclosure.
 ///
 /// Red if the margin is flattened to one `f64` (a value has one end,
-/// and renders as one), if the escalation moves off limb 1, or if limb
-/// 2's bound climbs back over limb 1's reading.
+/// and renders as one), if limb 1 reads a miss the arc does not have,
+/// or if the escalation moves off limb 2's bound.
 #[test]
 fn the_interval_escalation_carries_an_enclosure() {
     use geom_core::interval::Interval;
@@ -255,30 +247,30 @@ fn the_interval_escalation_carries_an_enclosure() {
     let cert = certify_at::<Interval>(1.0, ARC, tight_band())
         .expect("the quarter turn certifies at a 1e-12 band");
     let (locus, hull) = (cert.on_locus_max.hi(), cert.hull_sup);
-    let band = Band::new(4.0e-15, 5.5e-15).unwrap();
     assert!(
-        hull.hi() < band.zero() && band.zero() < locus && locus < band.escalate(),
-        "the band must sit between limb 2 ([{:e}, {:e}]) and limb 1 ({locus:e})",
+        locus == 0.0 && hull.hi() > 0.0,
+        "limb 1 measures no miss ({locus:e}) under limb 2's bound ([{:e}, {:e}])",
         hull.lo(),
         hull.hi()
     );
-    let err = certify_at::<Interval>(1.0, ARC, band).expect_err("limb 1 escalates in-band");
+    let band = Band::new(0.5 * hull.hi(), 2.0 * hull.hi()).unwrap();
+    let err = certify_at::<Interval>(1.0, ARC, band).expect_err("limb 2 escalates in-band");
     let SsiError::CertificateEscalated { ref cause, .. } = err else {
         panic!("the door must refuse through its escalation arm: {err:?}");
     };
-    assert_eq!(cause.predicate, Some("ssi_on_locus"));
+    assert_eq!(cause.predicate, Some("ssi_hull_sup"));
     let ErrorTextReading::Enclosure { lo, hi } =
         MarginDiag::diagnostic_f64_for_error_text(cause.margin)
     else {
         panic!(
-            "limb 1's margin at Interval must read as an enclosure: {:?}",
+            "limb 2's margin at Interval must read as an enclosure: {:?}",
             cause.margin
         );
     };
     assert!(
-        lo <= hi && hi <= locus && hi > band.zero(),
-        "the escalation must carry an in-band sample's enclosure, no higher than limb 1's \
-         worst {locus:e}: [{lo:e}, {hi:e}]"
+        lo <= hi && hi > band.zero() && hi < band.escalate(),
+        "the escalation must carry limb 2's in-band enclosure: [{lo:e}, {hi:e}] against \
+         {band:?}"
     );
     let shown = err.to_string();
     assert!(
