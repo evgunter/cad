@@ -345,6 +345,26 @@ scalar's `register_equal` checks the claim at its value and records
 nothing, and its `free_identity` drops the identity
 (`work/decide/register-equal-and-free-identity-are-answered-by-every-scalar.md`).
 
+**EX2 — a `Sym`'s number is its node evaluated.** The build is generic
+code that branches on numbers, so a `Sym<T>` run records a trace: each
+op computes `T`'s number, so the run takes the plain run's branches,
+and mints a content-hashed node beside it. A `Sym`'s number is its node
+evaluated at `T` under the run's inputs. Inputs are leaves whose number
+comes from outside: a literal, π, a parameter, an opaque value, the
+free variable. Every other number is made by one function from the op
+and its operands' numbers, which re-valuation also calls; a reading of
+`Real` that is more than one operation (`difference_dot`,
+`harmonic_belly`, `quartic_sign_algebra`, `sin_of_a_twelfth`) and
+division are entries of it. `Sym`'s fields are private to that
+function's module, so a number its node does not compute is written
+only by the named exceptions there, each with its reason:
+`meet_readings`, `free_identity`, the change-of-scalar lift (a sealed
+`Lift` carries a number to another scalar on the same node), and the
+enclosure hull, numbered from its operands' enclosures and not their
+reals, which re-valuation declines. The node table holds no numbers: one node is read
+at several scalars and over several boxes, so a number belongs to a
+`Sym<T>` value and not to its node.
+
 ## Choosing among spellings of one quantity (W1)
 
 **W1 — a spelling is chosen by what its width and its error scale

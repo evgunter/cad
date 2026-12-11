@@ -887,6 +887,12 @@ fn the_uniqueness_tube_margin_dies_on_a_tangent_pair() {
         SsiError::CertificateLimb { limb, .. } => {
             assert_eq!(limb, SsiLimb::Tube, "the tube limb is the one that dies");
         }
+        ref e @ SsiError::CertificateEscalated { .. } => {
+            assert!(
+                e.tube_enclosure_undecided(),
+                "the tube's enclosure is the one that dies: {e:?}"
+            );
+        }
         // A coarse fit of the equator may trip an earlier limb first;
         // that is still a refusal, but it is not the row's point, so
         // name it loudly if it happens.
@@ -3853,7 +3859,13 @@ fn a_rational_walls_corner_and_side_in_band_answer_a_region_only_where_coinciden
 /// region is reported and the metre-long branch along the edge is
 /// traced. Refined where limbs 1 and 2 refuse it, every wall's carrier
 /// certifies there and mid-wall at ε 1e-6, 1e-9 and 1e-12: one branch,
-/// a metre long, never a boundary refusal.
+/// a metre long, never a boundary refusal. On the square of weights
+/// `2, ½, 1, 4` the first fit's image dips about 2ε in `u` past the
+/// `u = 0` side, so limb 2's hold of the image to the knot rectangle
+/// refuses it first.
+///
+/// Red against: a refusal of that hold that does not locate the pieces
+/// that escape, so refinement stops at the first fit.
 #[test]
 fn a_rational_walls_plane_three_eps_off_its_edge_certifies_as_mid_wall() {
     let eps = band().zero();
@@ -6407,15 +6419,16 @@ fn a_sliver_the_march_could_step_through_refuses_as_near_tangent() {
     }
 }
 
-/// **A pair bending late refuses as near tangent once, without
-/// refining toward the wall.** Two branches `a = v − ½ − ψ` and `a = g`,
+/// **A pair bending late refuses on the tube once, without refining
+/// toward the wall.** Two branches `a = v − ½ − ψ` and `a = g`,
 /// `g = 1e-2`, straight to the knot at ¾ and bending by `β(u − ¾)²`
 /// after, `β = −3, 1`, at ε 1e-6: the march on the straight part can keep
 /// a step landing on the other branch, and its carrier, across the two,
 /// fails limbs 1 and 2 at a margin halving does not lower. Refinement
-/// asks limb 3 once where the refused residual stops falling, and the tube
-/// refuses with the clearer angle's lever, as main refused both pairs,
-/// where refining on would add three samples a round to the step wall.
+/// asks limb 3 once where the refused residual stops falling, and the
+/// tube escalates — its enclosure across both branches holds zero, which
+/// proves no sliver and no transversality — where refining on would add
+/// three samples a round to the step wall.
 /// Run at its own band.
 #[test]
 fn a_pair_bending_late_refuses_on_limb_3_without_refining_to_the_wall() {
@@ -6425,8 +6438,12 @@ fn a_pair_bending_late_refuses_on_limb_3_without_refining_to_the_wall() {
         let at = format!("β = {beta}");
         let r = ssi::plane_nurbs_ssi(&plane, &bend_pair(0.5, beta, 0.75, 1e-2), dom, b);
         assert!(
-            matches!(r, Err(SsiError::TubeStraddles { .. })) && near_tangent(&r),
-            "{at}: limb 3's refusal, the clearer angle, got {r:?}"
+            r.as_ref().is_err_and(SsiError::tube_enclosure_undecided) && near_tangent(&r),
+            "{at}: limb 3's escalation on its enclosure, the clearer angle, got {r:?}: {}",
+            r.as_ref()
+                .err()
+                .map(|e| e.ending(geom_brep::recourse::Reading::Build))
+                .unwrap_or_default()
         );
     }
 }
@@ -6435,7 +6452,8 @@ fn a_pair_bending_late_refuses_on_limb_3_without_refining_to_the_wall() {
 /// refusal**, and returns its last refused triple. The late-bend pair of
 /// [`bend_pair`] 1e-3 apart, `β = −3`, traced through `(0.1, 0.5)` at a
 /// march tolerance and band of 1e-9: the triple holds 178 control
-/// points, limbs 1 and 2 pass it, and limb 3's tube straddles the band.
+/// points, limbs 1 and 2 pass it, and limb 3's tube enclosure straddles
+/// zero, which escalates.
 #[test]
 fn the_uncertified_door_refines_until_limbs_1_and_2_pass() {
     let (plane, dom) = graph_cut();
@@ -6457,7 +6475,9 @@ fn the_uncertified_door_refines_until_limbs_1_and_2_pass() {
         band_at(1e-9),
     );
     assert!(
-        matches!(again, Err(SsiError::TubeStraddles { .. })),
+        again
+            .as_ref()
+            .is_err_and(SsiError::tube_enclosure_undecided),
         "limbs 1 and 2 pass the returned triple and limb 3's tube straddles: {again:?}"
     );
 }

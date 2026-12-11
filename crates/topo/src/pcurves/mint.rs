@@ -888,10 +888,11 @@ impl RowSpace {
 ///   picked together at the probe ([`probe_pick`]): the whole
 ///   row over the edge's interval, then the row over the arc it
 ///   measures, which a rim covering part of the row (a sub-edge) takes. Every
-///   description form of a circle reaches it — see the arm's own note — and
-///   a circle no row holds takes the general lane below in every form.
-/// - An [`geom_brep::EdgeDescription::Intersection`] over a spline or
-///   line carrier, and a LINE carrier in any other form, that lies on a
+///   description form of a circle but a tangency reaches it (an image this
+///   chart already states is kept as stated) — see the arm's own note — and
+///   a circle no row holds takes the general lane below in each of them.
+///   A tangency circle takes the tangency's refusal below.
+/// - A spline or line carrier in any form but a tangency that lies on a
 ///   boundary column maps as that column: the same iso line the
 ///   `IsoCurve` arm mints, recovered from the carrier because the
 ///   description names no chart coordinate; one on a boundary row (a
@@ -904,14 +905,14 @@ impl RowSpace {
 ///   a line an interior column). Any other locus or
 ///   carrier — a SPLINE on an interior
 ///   column is the executed case (#498), an off-iso straight edge
-///   another, and an ellipse — takes U2's `General`
-///   curve-in-UV arm at the honest Fitted grade: the wall's foot path
-///   of the carrier interpolated on the carrier's own knots, with a
-///   knot more wherever its measured miss passes its share of the band
-///   (`geom_brep`'s one image function). Where its certificate refuses the image, the
+///   another, and an ellipse in any form but a tangency — takes U2's
+///   `General` curve-in-UV arm at the honest Fitted grade: the wall's
+///   foot path of the carrier interpolated on the carrier's own knots,
+///   with a knot more wherever its measured miss passes its share of the
+///   band (`geom_brep`'s one image function). Where its certificate refuses the image, the
 ///   refusal is the lane's gap, "not yet".
-/// - Everything else on a NURBS chart refuses typed with the class
-///   named.
+/// - A tangency (`TangentIntersection`) on a NURBS chart refuses typed
+///   with the class named, behind the chart's incidence read.
 fn nurbs_iso_derive<T: AtRestPolicy>(
     body: &Body<T>,
     half_edge: HalfEdgeKey,
@@ -1204,16 +1205,19 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
             };
             iso_schedule("pcurve_iso_wall_seam", stated).map(image)
         }
-        // **The boundary-iso arms: an INTERSECTION seam, and a LINE rim
-        // in any other form.** The same wall–wall seam the `IsoCurve`
+        // **The boundary-iso arms: an INTERSECTION seam, and any other
+        // carrier but a circle in every form but a tangency — a LINE rim,
+        // a spline, an ellipse — as a chart image, a scaffold or an
+        // on-pair too.** The same wall–wall seam the `IsoCurve`
         // arm maps, stated INTRINSICALLY: the locus is `S₁ ∩ S₂`, and
         // where that locus IS this chart's own `u = u₀`/`u = u₁`
         // boundary column its chart image is the same iso line. The
         // description carries no chart coordinates at all — it names
         // two surfaces and a witness — so the image is recovered from
-        // the CARRIER against the chart's own domain. A straight edge
-        // described as a chart image or a scaffold is the same question
-        // about the same carrier, and takes the same schedule.
+        // the CARRIER against the chart's own domain. An edge described
+        // as a chart image, a scaffold or an on-pair, straight or curved,
+        // is the same question about the same carrier, and takes the
+        // same schedule.
         //
         // Keyed on the carrier and on BOUNDARY RESIDENCY, never on the
         // description form or the operand order: which of `s1`/`s2` is
@@ -1249,26 +1253,23 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         {
             iso_schedule("pcurve_iso_line_rim", Vec::new()).map(image)
         }
-        // An `OnPair` names the same two surfaces an `Intersection`
-        // does, and its locus is the same question about the carrier.
+        // Every other curved carrier, an ellipse among them, is the same
+        // question about the carrier in every form: an `OnPair` names the
+        // two surfaces an `Intersection` does, and another chart's image
+        // or a scaffold states nothing about this chart.
         geom_brep::EdgeDescription::Intersection { .. }
-        | geom_brep::EdgeDescription::OnPair { .. } => {
+        | geom_brep::EdgeDescription::OnPair { .. }
+        | geom_brep::EdgeDescription::Chart(_)
+        | geom_brep::EdgeDescription::Scaffold(_) => {
             iso_schedule("pcurve_iso_seam_column", Vec::new()).map(image)
         }
-        // No lane is written for the rest, a capability gap reached only
+        // A tangency has no lane written, a capability gap reached only
         // behind the chart's incidence read: a carrier shown off the wall,
         // or read in band, ends as that read.
-        geom_brep::EdgeDescription::TangentIntersection { .. }
-        | geom_brep::EdgeDescription::Chart(_)
-        | geom_brep::EdgeDescription::Scaffold(_) => Err(
+        geom_brep::EdgeDescription::TangentIntersection { .. } => Err(
             match geom_brep::read_edge_incidence(&carrier, t0, t1, surface, band) {
                 Err(error) => PcurveMintError::Certify { half_edge, error },
-                Ok(()) => refuse(
-                    "no iso derivation for this locus on a NURBS chart — only chart images of \
-             this chart, iso-line images of the neighbouring wall, boundary-iso \
-             Intersection seams, and LINE or CIRCLE cap rims have exact chart images \
-             (the trimmed-NURBS pcurve lane is the cut-loft unit's)",
-                ),
+                Ok(()) => refuse("no iso derivation for a tangency's locus on a NURBS chart"),
             },
         ),
     }

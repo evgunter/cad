@@ -229,14 +229,25 @@ where
         };
         let stalled = stopped_falling(before, Some(at.refusal.residual));
         // A refused residual that stopped falling may be a carrier across
-        // two arcs, which no halving answers: limb 3 is asked once.
-        // (A refusal located on the carrier is no answer of limb 3's: the
+        // two arcs, which no halving answers: limb 3 is asked once. Where
+        // what stalled is the image's hold to its rectangle, the stall is
+        // an escape no halving moves, and the hold's refusal names it. (A
+        // refusal located on the carrier is no answer of limb 3's: the
         // wall's image refusing the carrier off the wall again, which
         // the halving below goes on answering.)
         if !tube_asked && stalled {
             tube_asked = true;
-            if let Err(Located { error, at: None }) = certify(&states, Limbs::Tube) {
-                return Err(error);
+            if let Err(Located {
+                error: tube,
+                at: located,
+            }) = certify(&states, Limbs::Tube)
+            {
+                if at.refusal.rectangle {
+                    return Err(error);
+                }
+                if located.is_none() {
+                    return Err(tube);
+                }
             }
         }
         // The fit just read these same points, so this does not refuse.
@@ -620,6 +631,7 @@ mod tests {
                     limb: SsiLimb::HullSupChart,
                     margin: MarginDiag::value(value),
                     residual: RefusedResidual::Over(value),
+                    rectangle: false,
                 },
                 spans: vec![RefusedSpan {
                     lo: t(lo),

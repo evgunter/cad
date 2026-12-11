@@ -40,3 +40,5 @@ pin or the reading is the one to move, are open.
 
 The row is green at the default ε on main, with the change that moves
 the pin or the reading named.
+
+- 2026-12-10 — (TOPO op-lineage lane, PR 8925) **Still red, and the printed cause is now `CurveAlike`.** On PR 8925's hosted `slow set` (head `6e8c7be50c`, the run that selected this row because the diff edits `euler.rs`) the row fails as measured above, with the same `1v1` finding missing. Both the got and the pinned findings now print `cause: CurveAlike`, not `HigherOrder`. The reviewers of PR 8925 report the same on main's own tree, so the change of cause is main's, not that PR's.

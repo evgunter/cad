@@ -847,25 +847,6 @@ pub fn refine_plan(
     weights: &[f64],
     new_knots: &[f64],
 ) -> Result<Vec<CurvePlan>, KnotAlgebraError> {
-    let mut plans = Vec::with_capacity(new_knots.len());
-    refine_each(kv, weights, new_knots, |plan| plans.push(plan))?;
-    Ok(plans)
-}
-
-/// [`refine_plan`]'s plans handed to `each` one at a time, in order, so
-/// a caller that applies and drops each holds one plan at once: the
-/// plans together are as long as the net times its insertions.
-///
-/// # Errors
-///
-/// As [`refine_plan`]; the plans before the one refused have been
-/// handed over.
-pub fn refine_each(
-    kv: &KnotVector,
-    weights: &[f64],
-    new_knots: &[f64],
-    mut each: impl FnMut(CurvePlan),
-) -> Result<(), KnotAlgebraError> {
     check_weights(kv, weights)?;
     let mut sorted = new_knots.to_vec();
     // Structure sort: refuse NaN up front, then total order is the
@@ -876,6 +857,7 @@ pub fn refine_each(
         }
     }
     sorted.sort_by(f64::total_cmp);
+    let mut plans = Vec::with_capacity(sorted.len());
     let mut cur_kv = kv.clone();
     let mut cur_w = weights.to_vec();
     for u in sorted {
@@ -884,10 +866,10 @@ pub fn refine_each(
         if let Some(plan) = chain.pop() {
             cur_kv = plan.knots.clone();
             cur_w = plan.weights.clone();
-            each(plan);
+            plans.push(plan);
         }
     }
-    Ok(())
+    Ok(plans)
 }
 
 /// [`refine_plan`] for a **POLYNOMIAL** (unit-weight) coefficient

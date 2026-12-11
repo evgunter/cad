@@ -2632,23 +2632,14 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     let out = (verb.build)(edges, size)
         .run(&body, tol)
         .map_err(|refusal| match refusal {
-            // The kernel names its edge by key; the reader is told its
-            // name in the operand's table, or that it has none.
+            // The kernel names its entities by key; the reader is told
+            // each one's name in the operand's table, or that it has none.
             verbs::VerbError::Blend(sweep::blend::BlendRefusal { verb, error })
                 if !matches!(error, sweep::blend::BlendError::Carry { .. }) =>
             {
-                let site = super::site::read(
-                    error
-                        .edge()
-                        .map(|e| topo::SiteEntry {
-                            side: (),
-                            key: topo::EntityId::Edge(e),
-                            point: None,
-                        })
-                        .into_iter()
-                        .collect(),
-                    |()| super::site::Side::of_input(target_read, 0, &target_table, &body),
-                );
+                let site = super::site::read(error.site(), |()| {
+                    super::site::Side::of_input(target_read, 0, &target_table, &body)
+                });
                 NodeErrorKind::Blend {
                     verb,
                     error,
@@ -4725,6 +4716,7 @@ fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 carry: tool.carry,
                 seat: tool.read,
                 wraps: Vec::new(),
+                through: None,
             };
             // The tool taken in its own frame, once: read as it stands
             // wherever a cut computes in that frame.
@@ -4796,7 +4788,7 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             .iter()
             .map(|unit| {
                 let out = subtract_from(id, (unit, None), (b, body_b), boolean_sweep, tol)?;
-                Ok((unit.read, out))
+                Ok((unit.read, unit.through, out))
             })
             .collect::<Result<Vec<_>, NodeErrorKind>>()?;
         return distribute::assembled(id, outs, tol);
@@ -5355,7 +5347,7 @@ fn combine_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 let rows = unit.respelled(&out.coincidences)?;
                 out.with_coincidences(rows)
             };
-            Ok((unit.read, out))
+            Ok((unit.read, unit.through, out))
         })
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
     distribute::assembled(id, outs, tol)
@@ -6000,12 +5992,12 @@ fn nary_refused<T: Decide + topo::AtRestPolicy>(
     });
     let at = refused_at(&refusal, place);
     match refusal {
-        topo::NaryRefusal::Hull { error, .. } | topo::NaryRefusal::Judgement { error, .. } => {
-            NodeErrorKind::Boolean {
-                error,
-                site: Box::new(super::Site { entries: site, at }),
-            }
-        }
+        topo::NaryRefusal::Hull { error, .. }
+        | topo::NaryRefusal::Judgement { error, .. }
+        | topo::NaryRefusal::Class { error, .. } => NodeErrorKind::Boolean {
+            error,
+            site: Box::new(super::Site { entries: site, at }),
+        },
         topo::NaryRefusal::Step { member, error } => NodeErrorKind::FoldStep {
             member: place(member),
             read: members[member].read,
@@ -6019,6 +6011,12 @@ fn nary_refused<T: Decide + topo::AtRestPolicy>(
                 what: verdicts_disagree(op),
             })
         }
+        topo::NaryRefusal::ClassRelationsDisagree { .. } => {
+            NodeErrorKind::Naming(names::NamingError::Emission {
+                what: "the pairwise judgements glue one class of member faces under two \
+                       relations",
+            })
+        }
         topo::NaryRefusal::Arity { members } => unreachable!(
             "the n-ary door refused {members} members, though the lowering runs it over two or \
              more"
@@ -6027,8 +6025,9 @@ fn nary_refused<T: Decide + topo::AtRestPolicy>(
 }
 
 /// **Which of a combine's runs an n-ary refusal names**, by its
-/// members' places (`place`): a judgement's pair and a box read's
-/// member; `None` for a refusal a fold step raised, which
+/// members' places (`place`): a judgement's pair, a box read's
+/// member, and the two members a class read before the fold names;
+/// `None` for a refusal a fold step raised, which
 /// [`NodeErrorKind::FoldStep`] names, and for one no run raised.
 fn refused_at(refusal: &topo::NaryRefusal, place: impl Fn(usize) -> u32) -> Option<super::NaryAt> {
     match *refusal {
@@ -6038,6 +6037,14 @@ fn refused_at(refusal: &topo::NaryRefusal, place: impl Fn(usize) -> u32) -> Opti
         topo::NaryRefusal::Judgement { a, b, .. } => Some(super::NaryAt::Judgement {
             a: place(a),
             b: place(b),
+        }),
+        topo::NaryRefusal::Class { kept, member, .. } => Some(super::NaryAt::Class {
+            kept: place(kept),
+            member: place(member),
+        }),
+        topo::NaryRefusal::ClassRelationsDisagree { a, b, .. } => Some(super::NaryAt::Class {
+            kept: place(a),
+            member: place(b),
         }),
         topo::NaryRefusal::Step { .. }
         | topo::NaryRefusal::VerdictsDisagree { .. }
@@ -6224,6 +6231,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         parts += carry.parts;
         pieces.push(super::Piece {
             read,
+            through: None,
             bodies,
             family,
             table: Arc::clone(&table),

@@ -139,8 +139,9 @@ use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::live::{CycleLoop, NoCycle};
 use crate::ray_walk::{self, ParityRows, RayFault};
+use crate::spiric_oval::SpiricOval;
 use crate::splitting::pieced_arc::{ArcHit, ArcRefusal, PiecedArc, PiecedCrossing};
-use crate::splitting::spiric_arc::{Oval, SpiricArc};
+use crate::splitting::spiric_arc::SpiricArc;
 use crate::splitting::spline_arc::SplineArc;
 use crate::validate::decide;
 
@@ -1398,16 +1399,8 @@ pub(crate) fn carrier_loop<T: Decide>(
                 }
                 // A line: its segment is its two end vertices'.
                 geom::Curve3::Line(_) => LoopEdge::Chord,
-                geom::Curve3::Spiric {
-                    frame,
-                    ring,
-                    offset,
-                } => LoopEdge::Spiric(SpiricArc::new(
-                    Oval {
-                        frame,
-                        ring,
-                        offset,
-                    },
+                geom::Curve3::Spiric { .. } => LoopEdge::Spiric(SpiricArc::new(
+                    SpiricOval::of(curve.carrier()).ok_or_else(corrupt)?,
                     curve.params(),
                 )),
                 // A certified edge's span is forward, between point
@@ -2495,6 +2488,63 @@ mod tests {
                 "{s}ε along the arc from its end: on the arc, neither its end nor an escalation"
             );
         }
+    }
+
+    /// **No reading of a thin ellipse arc measured leaves its point
+    /// unplaced** ([`ConicHit::Unsettled`]): 300 000 arcs of ellipses of
+    /// semi-axes `1` and `b ∈ [1e-6, 1e-1]` over random spans, each read
+    /// at a point of the carrier past the span (or just short of its
+    /// start), moved up to `2ε` off the carrier. The span walk does run on
+    /// them (its straddles are among the answers); its refusal surfaces
+    /// only where the carrier reads the point on at a foot the span's ends
+    /// read past, which the end rule reads at an end first. Evidence for
+    /// `region::circle_edge_hit`'s fold of the arm, not a gate (about 11 s
+    /// unoptimised): run it with
+    /// `cargo nextest run -p topo --lib --run-ignored only -E 'test(no_thin_ellipse_reading_measured_is_unsettled)'`.
+    /// The seed is a fixture identifier; the count is what the claim
+    /// rests on.
+    #[test]
+    #[ignore = "evidence for an unreached arm; about 11 s"]
+    fn no_thin_ellipse_reading_measured_is_unsettled() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let eps = band.zero();
+        let mut seed: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut rnd = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let tau = core::f64::consts::TAU;
+        let mut unsettled = Vec::new();
+        for _ in 0..300_000 {
+            let b = 10f64.powf(-1.0 - 5.0 * rnd());
+            let carrier = geom::Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                geom_core::Size::fixture(1.0),
+                geom_core::Size::fixture(b),
+            ));
+            let t0 = tau * rnd();
+            let len = tau * (0.05 + 0.94 * rnd());
+            let Ok(Some(k)) = conic_of(&carrier, (t0, t0 + len), WALK_ROWS.conic(), band) else {
+                continue;
+            };
+            let qt = if rnd() < 0.5 {
+                t0 + len + (tau - len) * rnd()
+            } else {
+                t0 - 10f64.powf(-9.0 + 8.0 * rnd())
+            };
+            let normal = Vec3::new(b * qt.cos(), qt.sin(), 0.0).normalize();
+            let q = k.point(qt) + normal * (eps * 4.0 * (rnd() - 0.5));
+            if matches!(k.hit(q, band), Ok(ConicHit::Unsettled)) {
+                unsettled.push((b, t0, len, qt));
+            }
+        }
+        assert!(unsettled.is_empty(), "unplaced readings: {unsettled:?}");
     }
 
     /// The steep ellipse of [`a_steep_ellipse_reads_the_band_in_metres`].

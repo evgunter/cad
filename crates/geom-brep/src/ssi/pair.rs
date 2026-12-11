@@ -1473,6 +1473,7 @@ mod r2_ellipse_rows {
                 | SsiError::TubeNotOneArc { .. }
                 | SsiError::SelfCrossingLocus { .. },
             ) => {}
+            Err(ref e) if e.tube_enclosure_undecided() => {}
             Err(e) => panic!("the ellipse is traced, listed or its tube refused: {e:?}"),
         }
     }

@@ -4256,6 +4256,8 @@ MEMBERS_BOUND_AS = {
     "ValidationError::SheetApexReached": "ValidationFinding.variant",
     "ValidationError::PoisonedSurfaceDatum": "ValidationFinding.variant",
     "ValidationError::PoisonedCurveDatum": "ValidationFinding.variant",
+    "ValidationError::CreasedSurface": "ValidationFinding.variant",
+    "ValidationError::CreasedCurve": "ValidationFinding.variant",
     "ValidationError::EdgeCertification": "ValidationFinding.variant",
     "ValidationError::DescriptionNotAdjacent": "ValidationFinding.variant",
     "ValidationError::PlanarFaceResidual": "ValidationFinding.variant",
@@ -4521,6 +4523,7 @@ MEMBERS_NOT_BOUND = {
     "Piece::family": INTERIOR,
     "Piece::read": INTERIOR,
     "Piece::table": INTERIOR,
+    "Piece::through": INTERIOR,
     # The document a report was taken of, which the kernel's `render`
     # checks it is handed. Python's `McReport` holds that document
     # itself and renders from it, so there is no second document to

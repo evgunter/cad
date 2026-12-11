@@ -71,6 +71,8 @@ mod a_block_resting_in_the_zero_band_unions;
 mod a_callers_interval_is_refused_at_its_door;
 #[path = "a_circle_no_row_holds_ends_alike_in_every_form.rs"]
 mod a_circle_no_row_holds_ends_alike_in_every_form;
+#[path = "a_class_across_members_is_read_in_no_order.rs"]
+mod a_class_across_members_is_read_in_no_order;
 #[path = "a_conic_torus_whole_and_as_tiles_spend_alike.rs"]
 mod a_conic_torus_whole_and_as_tiles_spend_alike;
 #[path = "a_corner_reads_only_its_own_sectors.rs"]
@@ -91,10 +93,14 @@ mod a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat;
 mod a_face_inside_an_edges_wedge_refuses_at_tier_3_prime;
 #[path = "a_figure_eight_hole_cut_through_its_pinch.rs"]
 mod a_figure_eight_hole_cut_through_its_pinch;
+#[path = "a_glued_class_is_read_whole.rs"]
+mod a_glued_class_is_read_whole;
 #[path = "a_keel_on_the_floor_subtracts_as_a_slit.rs"]
 mod a_keel_on_the_floor_subtracts_as_a_slit;
 #[path = "a_keel_wrapped_at_both_ends_splits_as_a_ring.rs"]
 mod a_keel_wrapped_at_both_ends_splits_as_a_ring;
+#[path = "a_rim_moved_down_a_chain_keeps_its_arm.rs"]
+mod a_rim_moved_down_a_chain_keeps_its_arm;
 #[path = "a_slit_tip_at_a_cone_apex_reads_its_full_turn.rs"]
 mod a_slit_tip_at_a_cone_apex_reads_its_full_turn;
 #[path = "a_spline_faces_stated_image_ends_by_its_carriers_incidence.rs"]

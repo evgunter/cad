@@ -4,7 +4,7 @@ kind: issue
 title: A node arc's chord does not certify at rest, the fixed foot schedule's spans too coarse at the node for limb 3
 status: review
 opened: 2026-11-13
-priority: P1
+priority: P0
 cost: M
 branch: sectarms/one-image-function
 pr: 7537
@@ -149,3 +149,14 @@ too.
 
 A chord of a carried node arc certifies at rest, its node end read
 about the edge's end vertex.
+
+## Lily wall 8 waits on this too (SSIEDGE, 2026-12-10)
+
+Demo-tour lily wall 8 at ε 1e-6 stops on a straddling chart tube whose
+at-rest image is `general_chart_image`'s first rung: 28 uniform spans,
+the end span 3.6× the march's refined one near the wall's v=0 side.
+Every finer image tried clears it and reaches `EdgeInFace`, the 1e-9
+stop (measured on `ssiedge/lily8-chart-tube`). So SSIEDGE's P0
+`the-chart-tube-never-narrows-a-window-below-its-pcurve-span` waits on
+this row, which takes P0 by the blocker rule. SSIEDGE is measuring the
+witnesses on PR 7537's head.

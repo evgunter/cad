@@ -602,7 +602,9 @@ fn at_sym_a_fixed_box_is_the_build() {
     assert!(decisions.0 > 0, "the held run decides");
     assert_eq!(
         decisions.1, 0,
-        "a margin of the held run moved with a parameter symbol: a Fixed axis bound one"
+        "a margin of the held run moved with a parameter symbol: a Fixed axis bound one, or \
+         a node re-values to other bits than its number (then this count equals \
+         revalue_plate_param's drifted)"
     );
 }
 

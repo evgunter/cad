@@ -191,6 +191,8 @@ pub(crate) fn entry(index: u32) -> Option<Pending> {
 
 /// **How large the expressions behind `margin`'s Zeros are**: the
 /// distinct nodes of their DAGs and, among them, the parameter symbols,
+/// a posed reading counted beside the plain formula it reads (its own
+/// node and its child's, the group entries not),
 /// for the measurement rows that price the door. `None` where the
 /// margin stands for no deferred Zero, or outside its session.
 #[must_use]
@@ -254,6 +256,26 @@ pub fn render(margin: MarginDiag) -> Vec<String> {
             Pending::Zero(node, _) => {
                 out.push(super::report::render_early_of(node).unwrap_or_default());
             }
+            Pending::Proven => {}
+            Pending::Both(a, b) => stack.extend(entry(a).into_iter().chain(entry(b))),
+        }
+    }
+    out
+}
+
+/// **The nodes the forms behind `margin`'s Zeros froze**, each with the
+/// DAG below it `levels` deep (`report::explain_frozen`), for a probe
+/// that reads where a form stopped growing.
+#[must_use]
+pub fn explain_frozen(margin: MarginDiag, levels: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    let Some(first) = margin.pending() else {
+        return out;
+    };
+    let mut stack = vec![first];
+    while let Some(next) = stack.pop() {
+        match next {
+            Pending::Zero(node, _) => out.extend(super::report::explain_frozen(node, levels)),
             Pending::Proven => {}
             Pending::Both(a, b) => stack.extend(entry(a).into_iter().chain(entry(b))),
         }

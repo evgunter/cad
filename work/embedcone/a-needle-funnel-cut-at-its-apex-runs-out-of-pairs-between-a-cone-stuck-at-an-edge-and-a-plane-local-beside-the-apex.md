@@ -43,3 +43,33 @@ not out of depth). The test passes on main: the gate is not asked there.
 ## Count
 
 1 test, 1 body at 4 δ, f64. Cost to run: about 190 s at CI's build.
+
+## Measured on main (2026-12-09, the budget re-measure)
+
+This is evidence from `embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`'s `## Measured (2026-12-09)`. The harness is main `47fbdfc848` with a log-and-pass gate ask: each finished solid that holds no record asks `clearance::embedded` at depth 40 and 65,536 pairs. It lives on `embedwalk/budget-remeasure-instrument`, which is not for merge. Each test below has at least one body refusing on the budget. Each is routed here by its family and by the refusing pair's shape (shared edges, shared vertices, nearest vertex distance); none is traced pair by pair.
+
+These are this row's two funnel bodies. They still refuse `Budget(Pairs)` Cone/Plane in `mesh`.
+
+- `mesh` `reach_probes::a_needle_funnel_cut_at_its_apex_meshes_at_every_delta`: Pairs Cone/Plane
+- `mesh` `reach_probes::the_unit_funnel_cut_near_its_apex_meshes_at_every_delta`: Pairs Cone/Plane
+
+## Not moved by a split's named axis (2026-12-10, PR 8901)
+
+On the apex lane's measure tree with the named axis (run 48529624042), the
+body's four asks still refuse `Budget(Pairs)` at 274,352 splits in all, the
+same as before (48529327363). None of its splits took a named axis: its
+`Local` is not `zero_of`'s.
+
+
+## Not moved by a rate-named axis (2026-12-10, embedcone/rate-axis, a candidate not merged)
+
+On main's tree with the gate harness (before 48558087217, after
+48565835657 and 48569035844), the needle funnel's four asks still refuse
+`Budget(Pairs)` Cone/Plane at 273,760 splits in all, identical before
+and after, and the unit funnel's six at 502,074; no split of either took
+a named axis (`named=0`). Traced (run 48566189666, every
+`Unpresented::Local(None)` counted by line): of each refusing ask's
+131,293 `Local` exits, 131,182 are `graph` in `present_curved_as` —
+`graph_read` reads the curve as a graph over neither column axis in the
+cone's cell — and 81 and 30 two others. The cone is never presented, so
+no departure is read and no rate straddles.

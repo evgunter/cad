@@ -89,7 +89,7 @@
 //! - **`bool_point_in_solid_denom`**: the parallel-ray gate, a length:
 //!   `d·n` per planar face, and a wall's `|d⊥|` (the line × quadric
 //!   door's `curve_face_pose_axis_parallel`), each levered by how
-//!   far from `q` the selection reaches (`selection_reach`), so the
+//!   far from `q` the selection's ball reaches (`selection_ball`), so the
 //!   margin is how far the ray rises off the plane, or drifts off its
 //!   distance from the axis, over every length at which it could meet
 //!   the face.
@@ -292,7 +292,7 @@ pub enum PointInSolidError {
     InsideOut,
     /// A curved face's region reading ([`crate::region`]) left the point
     /// unplaced: no path of its walk settled against the face's whole
-    /// boundary ([`crate::ray_walk::NoRaySettled`]), or a boundary arc's
+    /// boundary ([`crate::ray_walk::NoRaySettled`]), or an ellipse arc's
     /// own reading did not place it (`region::circle_edge_hit`).
     RegionRayExhausted {
         /// The face whose region was walked.
@@ -1692,7 +1692,7 @@ pub(crate) fn sphere_chart_trim<T: geom_brep::ScalarLanes>(
         Some(rims) => {
             let mut bounding: Vec<(T, T)> = rims
                 .iter()
-                .map(|rim| ((rim.center - center).dot(axis.get()), rim.radius))
+                .map(|rim| ((rim.center() - center).dot(axis.get()), rim.radius()))
                 .collect();
             for level in levels {
                 if zero_as("bool_sphere_trim_pole_end", Margin::of(level.1))? {
@@ -2236,7 +2236,7 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
     }
 
     // ---- Closest-hit ray sweep over the fixed schedule. ----
-    let reach = selection_reach(body, faces, q, band)?;
+    let ball = selection_ball(body, faces, q, band)?;
     // A ray that crosses nothing reads the at-infinity side
     // (`missed_side`), which says how the ray's reading ranks.
     let read = MissedRead::new();
@@ -2244,7 +2244,7 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
         &SCHEDULE,
         |r| {
             let d = UnitVec3::squared(r.map(T::from_f64));
-            match cast_ray(body, &geos, &geom::Ray::new(q, d), reach, band)? {
+            match cast_ray(body, &geos, ball, d, band)? {
                 Some(side) => Ok(side),
                 None => missed_side(body, sel, band, tol, &read),
             }
@@ -2539,44 +2539,81 @@ fn at_hit(e: PointInSolidError) -> RayFault<PointInSolidError> {
     }
 }
 
-/// **How far from `q` any face of the selection reaches**: the radius of
-/// a ball about `q` holding every face in `faces`, each face's cover's
-/// far distance from `q` ([`crate::cover::face_reach_from`]). It is the
-/// lever the ray's two skip questions are metered over (the plane arm's
-/// `d·n̂`, the wall arm's axis-parallel rung): a ray that drifts off a
-/// face's plane, or off a wall's axis, by no more than the band's zero
-/// over this whole length meets no point of the face when `q` starts
-/// definitely further off the carrier than that ([`clear_of_carrier`]),
-/// so skipping it there is sound. The side-at-infinity reader starts an
-/// aimed ray twice this far from its aim, beyond every face.
+/// **The selection as its region about a point**: the ball about `q`
+/// holding every face of a selection ([`selection_ball`]), each face's
+/// ball about `q` ([`crate::cover::face_ball_about`]) folded about that
+/// one centre, its radius and its lever each the largest of the faces'.
+/// A ray's line runs through the centre ([`ray_crossings`]), so the
+/// ball reads the same both ways along it: the run of the line that can
+/// reach a face is the radius either side of the centre, and the arm
+/// the ray's margins are metered over is the ball's lever about its own
+/// centre. Nothing is read about any other point, so no pivot's offset
+/// enters either.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SelectionBall<T: geom_core::Real> {
+    center: Point3<T>,
+    radius: T,
+    lever: Lever<T>,
+}
+
+impl<T: geom_core::Real> SelectionBall<T> {
+    /// The point the ball is read about, the origin of every ray's line.
+    pub(crate) fn center(self) -> Point3<T> {
+        self.center
+    }
+
+    /// How far from the centre a face of the selection can stand.
+    pub(crate) fn radius(self) -> T {
+        self.radius
+    }
+}
+
+/// **The selection as its region about `q`** ([`SelectionBall`]). A ray
+/// reads two things off it. Its window, the radius either side of `q`
+/// along its unit direction: a crossing past the window's end would be
+/// missed, so the window must reach at least that far, and a cover's
+/// superset only lengthens it. And its lever, the arm the plane arm's
+/// `d·n̂` is metered over: a ray that drifts off a face's plane by no
+/// more than the band's zero over that arm meets no point of the face
+/// when `q` starts definitely further off the carrier than that
+/// ([`clear_of_carrier`]), so skipping it there is sound. The wall arm's
+/// axis-parallel rung is metered over the window itself
+/// ([`line_wall_roots`]'s `span`). The side-at-infinity reader starts an
+/// aimed ray a radius before the ball's near end, beyond every face.
 ///
 /// # Errors
 ///
 /// [`PointInSolidError::CorruptFace`] for a face with no cover (a
-/// poisoned net, data that is not a finite number), which no reach
-/// bounds.
+/// poisoned net, data that is not a finite number), which no ball
+/// holds.
 ///
 /// # Panics
 ///
 /// For an empty selection: every caller asks it of one holding a face.
-pub(crate) fn selection_reach<T: geom_brep::ScalarLanes>(
+pub(crate) fn selection_ball<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     faces: &[FaceKey],
     q: Point3<T>,
     band: Band,
-) -> Result<Lever<T>, PointInSolidError> {
-    let mut reach: Option<Lever<T>> = None;
+) -> Result<SelectionBall<T>, PointInSolidError> {
+    let mut ball: Option<(T, Lever<T>)> = None;
     for &face in faces {
-        let far = crate::cover::face_reach_from(body, face, q, band)
+        let b = crate::cover::face_ball_about(body, face, q, band)
             .map_err(|_| PointInSolidError::CorruptFace { face })?;
-        reach = Some(reach.map_or(far, |r| r.max(far)));
+        let (r, l) = (b.radius(), b.lever());
+        ball = Some(ball.map_or((r, l), |(r0, l0)| (r0.max(r), l0.max(l))));
     }
-    Ok(reach.unwrap_or_else(|| {
+    let (radius, lever) = ball.unwrap_or_else(|| {
         unreachable!(
-            "a selection's reach is asked only of one holding a face: the probe refuses an empty \
+            "a selection's ball is asked only of one holding a face: the probe refuses an empty \
              selection first, and an aimed ray is aimed at one of its faces"
         )
-    }))
+    });
+    Ok(SelectionBall {
+        center: q,
+        radius,
+        lever,
+    })
 }
 
 /// The crossing sign implied by a CHART-outward direction on a face
@@ -2712,25 +2749,28 @@ const SCHEDULE_ROWS: RayRows = crate::rows::SCHEDULE_RAY;
 fn cast_ray<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geos: &[(FaceKey, FaceGeo<T>)],
-    ray: &geom::Ray<T>,
-    reach: Lever<T>,
+    ball: SelectionBall<T>,
+    d: UnitVec3<T>,
     band: Band,
 ) -> Result<Option<SolidContainment>, RayFault<PointInSolidError>> {
-    let side = ray_crossings(body, geos, ray, reach, band, SCHEDULE_ROWS)?.first_count_as(
-        SCHEDULE_ROWS.order(),
-        band,
-        RayHit::count,
-        |a, b| {
-            a.pair_as(body, b, SCHEDULE_ROWS.order(), band)
-                .map_err(|f| f.map(|(face, diag, _)| PointInSolidError::Escalated { face, diag }))
-        },
-        |hits| {
-            RayHit::unread(hits, |_, faces, diag| PointInSolidError::Escalated {
-                face: faces[1],
-                diag,
-            })
-        },
-    )?;
+    let side = ray_crossings(body, geos, (ball, d, T::zero()), band, SCHEDULE_ROWS)?
+        .first_count_as(
+            SCHEDULE_ROWS.order(),
+            band,
+            RayHit::count,
+            |a, b| {
+                a.pair_as(body, b, SCHEDULE_ROWS.order(), band)
+                    .map_err(|f| {
+                        f.map(|(face, diag, _)| PointInSolidError::Escalated { face, diag })
+                    })
+            },
+            |hits| {
+                RayHit::unread(hits, |_, faces, diag| PointInSolidError::Escalated {
+                    face: faces[1],
+                    diag,
+                })
+            },
+        )?;
     Ok(side.map(side_before))
 }
 
@@ -3246,11 +3286,11 @@ fn crosses_by_turn<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     (normal, p): (Vec3<T>, Point3<T>),
-    reach: T,
+    arm: Lever<T>,
     ray: TurnRay,
 ) -> Result<Option<bool>, RayFault<PointInSolidError>> {
     match loop_turn(body, face, normal, p, |x| x)? {
-        Some(turn) => turned_inside(face, turn, reach, ray).map(Some),
+        Some(turn) => turned_inside(face, turn, arm, ray).map(Some),
         None => Ok(None),
     }
 }
@@ -3282,7 +3322,7 @@ fn wall_crosses_by_turn<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     (origin, axis, radius): (Point3<T>, UnitVec3<T>, T),
-    (p, reach): (Point3<T>, T),
+    (p, arm): (Point3<T>, Lever<T>),
     ray: TurnRay,
 ) -> Result<Option<bool>, RayFault<PointInSolidError>> {
     let band = ray.band;
@@ -3366,7 +3406,7 @@ fn wall_crosses_by_turn<T: Decide>(
     }
     let up = Vec3::new(T::zero(), T::zero(), T::one());
     match loop_turn(body, face, up, image(p), image)? {
-        Some(turn) => turned_inside(face, turn, reach, ray).map(Some),
+        Some(turn) => turned_inside(face, turn, arm, ray).map(Some),
         None => Ok(None),
     }
 }
@@ -3380,12 +3420,12 @@ fn wall_crosses_by_turn<T: Decide>(
 fn turned_inside<T: Decide>(
     face: FaceKey,
     turn: T,
-    reach: T,
+    arm: Lever<T>,
     ray: TurnRay,
 ) -> Result<bool, RayFault<PointInSolidError>> {
     Ok(geom_core::k_stats::check_unlogged(
         ray.rows.winding(),
-        (turn.abs() - T::pi()) * reach,
+        (turn.abs() - T::pi()) * arm.length(),
         ray.band,
         "F23",
     )
@@ -4171,6 +4211,10 @@ fn root_held<T: geom_brep::ScalarLanes>(
 /// offered as a [`RayHit`] at its advance, and as on an edge where it
 /// lands on a curved face's boundary or meets it tangentially.
 ///
+/// **The crossings of the ray along the unit `d` from advance `start`
+/// on the line through `ball`'s centre**, read within the ball
+/// ([`SelectionBall`]).
+///
 /// **Every edge is decided once, for both faces it bounds** (D10,
 /// Booleans): a line edge between two planar faces whose planes the ray
 /// crosses through the lines' closest point ([`edge_meets`]), and every
@@ -4202,13 +4246,16 @@ fn root_held<T: geom_brep::ScalarLanes>(
 pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geos: &[(FaceKey, FaceGeo<T>)],
-    ray: &geom::Ray<T>,
-    arm: Lever<T>,
+    (ball, d, start): (SelectionBall<T>, UnitVec3<T>, T),
     band: Band,
     rows: RayRows,
 ) -> Result<RayCrossings<T>, RayFault<PointInSolidError>> {
-    let geom::Line { origin: q, dir: d } = ray.line();
-    let reach = arm.length();
+    // The ray's line runs through the ball's centre, so the window every
+    // crossing is searched in is the radius either side of it, and the
+    // margins are metered over the ball's lever ([`SelectionBall`]).
+    let q = ball.center();
+    let ray = &geom::Ray::starting(q, d, start);
+    let (reach, arm) = (ball.radius, ball.lever);
     let mut crossings = Crossings::new();
     let turn_ray = TurnRay { band, rows };
     // A crossing at advance `t`, somewhere in `span`; behind the ray's
@@ -4243,9 +4290,9 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
         // count consumes; the advance `t` below is a ratio of two such
         // dots and cannot see the orientation at all.
         let denom = d.get().dot(normal);
-        // The cosine levered by the selection's reach: how far the ray
+        // The cosine levered by the selection's ball: how far the ray
         // rises off the plane over every length at which it could meet
-        // the face ([`selection_reach`]).
+        // the face ([`selection_ball`]).
         let outward = decide(rows.denom(), Margin::levered(denom, arm), band).map_err(escalate)?;
         if outward == Sign::Zero {
             // A ray parallel to the plane within the band rises off it
@@ -4447,7 +4494,7 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
         // through `q` (a corner-aligned query) must be skipped, not
         // grazed, when the face itself is elsewhere.
         let turned = match every_bound_read(body, face, &meets.clear) {
-            true => crosses_by_turn(body, face, (c.normal, c.p), reach, turn_ray)?,
+            true => crosses_by_turn(body, face, (c.normal, c.p), arm, turn_ray)?,
             false => None,
         };
         let inside = match turned {
@@ -4523,7 +4570,7 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                 ) if !meets.met.iter().any(|m| m.faces.contains(&r.face))
                     && every_bound_read(body, r.face, &meets.clear) =>
                 {
-                    wall_crosses_by_turn(body, r.face, (origin, axis, radius), (p, reach), turn_ray)
+                    wall_crosses_by_turn(body, r.face, (origin, axis, radius), (p, arm), turn_ray)
                 }
                 _ => Ok(None),
             };
@@ -5429,14 +5476,8 @@ mod per_solid_entry_tests {
                 .collect();
             let d = Vec3::new(0.5, 0.3, -1.0).normalize();
             let q = Point3::new(1.0 + 0.5 * g, 0.5, 1.0) - d * 2.0;
-            let reach = selection_reach(&body, sel.faces(), q, band).unwrap();
-            let got = cast_ray(
-                &body,
-                &geos,
-                &geom::Ray::new(q, geom::stated_direction(d)),
-                reach,
-                band,
-            );
+            let ball = selection_ball(&body, sel.faces(), q, band).unwrap();
+            let got = cast_ray(&body, &geos, ball, geom::stated_direction(d), band);
             assert!(
                 !matches!(
                     &got,
@@ -5446,6 +5487,75 @@ mod per_solid_entry_tests {
                 "cubes {m}ε apart: the ray refuses on a pair, {got:?}"
             );
         }
+    }
+
+    /// **A ray's window reaches the far side of the selection's ball**:
+    /// the unit cube with its top face carried on a bilinear patch of its
+    /// own square, and the ray from a point 3 below the cube's centre, so
+    /// the bottom plane is crossed near advance 2.5 and the top patch near
+    /// 3.5. A spline face is searched only within the window, the ball's
+    /// radius about the ray's origin (about 3.9): a window read about the
+    /// cube's centre instead (about 0.87), or short of the ball's far side
+    /// by a tenth, ends before the patch, and the ray reads the bottom
+    /// plane alone, an odd count from outside.
+    #[test]
+    fn a_rays_window_reaches_the_far_side_of_the_ball() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let mut body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let top = body
+            .faces()
+            .map(|(k, _)| k)
+            .find(|&k| {
+                let f = body.proven_face(k);
+                matches!(f.surface(), Ok(Surface::Plane { frame, .. }) if frame.origin().z > 0.5)
+            })
+            .expect("the cube has a top face");
+        let kv = || {
+            geom_core::spline::Knots::from(
+                geom_core::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            )
+        };
+        let mut control = Vec::new();
+        for y in [0.0, 1.0] {
+            for x in [0.0, 1.0] {
+                control.push(Point3::new(x, y, 1.0));
+            }
+        }
+        let patch = Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(kv(), kv(), control, vec![1.0; 4]).unwrap(),
+        ));
+        let key = body.get_face(top).unwrap().surface;
+        *body.surfaces.get_mut(key).unwrap() = patch.into();
+        crate::mint_pcurves_of(&mut body, &[top], tol).unwrap();
+        let sel = SolidFaces::select(&body, body.faces().map(|(k, _)| k).collect()).unwrap();
+        let geos: Vec<_> = sel
+            .faces()
+            .iter()
+            .map(|&face| (face, face_geo(&body, face, &sel.charts, band).unwrap()))
+            .collect();
+        assert!(
+            geos.iter()
+                .any(|(f, g)| *f == top && !matches!(g, FaceGeo::Plane(_))),
+            "the top face is read as a spline face"
+        );
+        let d = Vec3::new(0.1, 0.05, 1.0).normalize();
+        let q = Point3::new(0.5, 0.5, 0.5) - d * 3.0;
+        let ball = selection_ball(&body, sel.faces(), q, band).unwrap();
+        assert!(
+            ball.radius() * 0.9 < 3.4,
+            "a tenth short of the ball's radius is short of the patch's crossing: {}",
+            ball.radius()
+        );
+        let d = geom::stated_direction(d);
+        let crossings = ray_crossings(&body, &geos, (ball, d, 0.0), band, SCHEDULE_ROWS).unwrap();
+        let at: Vec<f64> = crossings.all().iter().map(|&((t, _), _, _)| t).collect();
+        assert_eq!(at.len(), 2, "the ray enters and leaves the cube: {at:?}");
+        assert!(
+            at.iter().any(|t| (3.0..4.0).contains(t)),
+            "the patch is crossed past the ball's radius from the origin: {at:?}"
+        );
     }
 
     /// **A carrier crossing beside another face is no pair** (PR 5422's
@@ -5484,14 +5594,8 @@ mod per_solid_entry_tests {
                     .collect();
                 let d = Vec3::new(1.0, 0.05, -slope).normalize();
                 let q = Point3::new(1.0, 0.5, 1.0 + 3.0 * tol.eps() * slope) - d * 0.3;
-                let reach = selection_reach(&body, sel.faces(), q, band).unwrap();
-                let got = cast_ray(
-                    &body,
-                    &geos,
-                    &geom::Ray::new(q, geom::stated_direction(d)),
-                    reach,
-                    band,
-                );
+                let ball = selection_ball(&body, sel.faces(), q, band).unwrap();
+                let got = cast_ray(&body, &geos, ball, geom::stated_direction(d), band);
                 let pair = matches!(
                     &got,
                     Err(RayFault::InBand(PointInSolidError::Escalated { diag, .. }))
@@ -5517,14 +5621,8 @@ mod per_solid_entry_tests {
             .map(|&face| (face, face_geo(&body, face, &sel.charts, band).unwrap()))
             .collect();
         let cast = |q: Point3<f64>, d: Vec3<f64>| {
-            let reach = selection_reach(&body, sel.faces(), q, band).unwrap();
-            cast_ray(
-                &body,
-                &geos,
-                &geom::Ray::new(q, geom_core::UnitVec3::squared(d)),
-                reach,
-                band,
-            )
+            let ball = selection_ball(&body, sel.faces(), q, band).unwrap();
+            cast_ray(&body, &geos, ball, geom_core::UnitVec3::squared(d), band)
         };
         let inside = Point3::new(0.5, 0.5, 0.5);
         assert!(matches!(

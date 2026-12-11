@@ -2,11 +2,12 @@
 id: plane-nurbs-limb-two-refuses-a-non-row-section
 kind: issue
 title: the plane x NURBS certificate's limb 2 refuses every section that is not a wall's row, by micrometres on a polynomial wall and millimetres on a rational one, while the march's own certificate passes
-status: open
+status: parked
 opened: 2026-10-08
 priority: P1
 cost: H
 refs: [plane-nurbs-certificate-bound-does-not-refine-with-eps, shell-of-a-lofted-body-meets-the-oblique-corner-on-a-slanted-spline-seam]
+blocked_on: [a-node-arcs-chord-misses-its-at-rest-chart-image]
 ---
 
 
@@ -170,3 +171,13 @@ band, read by the trace, the mint and rest alike. This row's
 measurements were taken on the deleted image and have not been taken
 again; it stays open until they are, or until its "done when" is read
 against the new image.
+
+## Parked on PR 7537 (SSIEDGE, 2026-12-11)
+
+Ev's one image function (PR 7032/7758), built on SECTARMS as PR 7537,
+replaces the edge certificate's degree-1 image with the function the
+mint and the trace call. On 7537's head the tilted cap's marched rim
+certifies at ε 1e-6, 1e-9 and 1e-12 (`a_tilted_caps_marched_rim_…`
+rewritten there to `…_certifies_and_the_cap_moves`). This row closes
+when 7537 lands, after a re-check on main. Whether limbs 1–2 are then
+read off the row rather than re-proved is `[ev]` PR 8918's open point.

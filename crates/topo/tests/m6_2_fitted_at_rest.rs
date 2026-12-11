@@ -68,11 +68,14 @@ fn a_rung3_edge_at_rest_carries_its_projected_rows_and_its_edge_the_tube() {
     let degenerate =
         geom_brep::analytic_rung3(&built.carrier, span, &built.cylinder, &built.cylinder, band);
     assert!(
-        matches!(
-            degenerate,
-            Err(geom_brep::AnalyticRung3Refusal::TubeStraddles { .. }
-                | geom_brep::AnalyticRung3Refusal::TubeNotOneArc { .. })
-        ),
+        degenerate.as_ref().is_err_and(|e| {
+            e.tube_straddled()
+                || matches!(
+                    e,
+                    geom_brep::AnalyticRung3Refusal::TubeStraddles { .. }
+                        | geom_brep::AnalyticRung3Refusal::TubeNotOneArc { .. }
+                )
+        }),
         "TUBE: a pair that crosses nowhere has no tube: {degenerate:?}"
     );
     let findings = topo::pcurves::validate_pcurves(&built.body, band);

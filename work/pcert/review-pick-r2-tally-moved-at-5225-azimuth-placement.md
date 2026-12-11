@@ -2,8 +2,9 @@
 id: review-pick-r2-tally-moved-at-5225-azimuth-placement
 kind: issue
 title: review_pick_r2's pinned tally moved at PR 5225's merge (azimuth placement); the nightly is red at every ε
-status: open
+status: closed
 opened: 2026-10-19
+closed: 2026-12-09
 priority: P2
 cost: E
 ---
@@ -186,3 +187,16 @@ Correction (2026-12-01, PR 7928's review): the pick decides no graze;
 a near-coplanar triangle is met at any slope, at a point of the
 triangle. The test is deleted all the same, and this row can still
 close with that PR.
+
+## Closed
+
+2026-12-09, vetted against main `f1ad5e4675`. The row's test is gone:
+PR 7928 (`vgeom/pick-band`, merged 2026-12-01) deleted
+`crates/viewer/tests/review_pick_r2.rs` in `836b57c730` along with the
+certified determinant whose tally it pinned, and no test or nextest
+filter names `review_pick_r2` or
+`the_certified_determinant_refuses_no_genuine_crossing_over_the_corpus`
+any more. The tally this row asked about no longer exists to re-pin or
+attribute. The question of whether #5920's refusal halving was right
+for its sphere mesh stays with TESS on
+`work/tesslane/review-pick-r2-refusals-halved-at-the-sphere-arms-pole-side.md`.

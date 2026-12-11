@@ -192,20 +192,16 @@ pub enum PlaneNurbsRefusal {
         /// door's words on it.
         margin: MarginDiag,
     },
-    /// The uniqueness tube's lower bound on the crossing angle is not
-    /// clear of the zero band — a genuine sliver of the operand pair
-    /// along the locus at this tolerance (F6: escalate, never guess).
+    /// The uniqueness tube decided the crossing angle zero — a sliver of
+    /// the operand pair along the locus at this tolerance (F6): its
+    /// transversality enclosure lies wholly inside the zero band. An
+    /// enclosure that does not clear the band but reaches past it proves
+    /// nothing, and escalates ([`PlaneNurbsRefusal::Escalated`] on the
+    /// tube).
     TubeStraddles {
-        /// The verdict on the transversality enclosure's **certified
-        /// clearance from zero**, levered — NOT a measurement of how far
-        /// the sliver straddles. An enclosure that contains zero has
-        /// certified clearance exactly `0.0` by construction (rung 3's
-        /// `zero_free_lower_bound`), and containing zero is what this
-        /// refusal reports, so the margin is `0.0` on every straddling
-        /// refusal and a small positive number only on the levered
-        /// rungs that failed the band instead. Read it as the bound the
-        /// certificate could prove, never as the geometry's own extent;
-        /// the informative companion is `boxes`.
+        /// The verdict on the chain's transversality, levered: the
+        /// enclosure's upper end. A bound the certificate read, not the
+        /// geometry's own extent.
         verdict: Refused,
         /// How many boxes of the tube's chain the clearance above was
         /// certified over — the resolution the verdict was reached at.
@@ -804,9 +800,9 @@ impl core::fmt::Display for PlaneNurbsRefusal {
             },
             Self::TubeStraddles { verdict, boxes } => write!(
                 f,
-                "{} is not clear of the zero band over {boxes} boxes of the chain — a sliver of \
-                 the surface pair along the locus at this tolerance; the bound reads {:e} m, \
-                 which is what the certificate could prove and not the sliver's own extent",
+                "{} lies inside the zero band over {boxes} boxes of the chain — a sliver of the \
+                 surface pair along the locus at this tolerance; the bound reads {:e} m, which \
+                 is what the certificate read and not the sliver's own extent",
                 crate::certify::TUBE_CROSSING_BOUND,
                 verdict.margin()
             ),
@@ -1531,7 +1527,8 @@ fn uniform_breaks(spans: usize) -> Option<KnotVector> {
 /// is not a definite miss. An in-band closed-form candidate does not
 /// stop the measured step, whose shown image is the answer. A lane
 /// choice reads the error as "not shown" and takes its general lane;
-/// a caller that must have the rim (a loft's section rim) reports it.
+/// a loft's section rim is such a choice (D3), and ends an undecided
+/// pick as it ends a definite miss, in its degree-1 lever.
 pub fn pick_arc_rim<T: Decide>(
     carrier: &Curve3<T>,
     (t0, span): (T, T),
@@ -2178,13 +2175,7 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     for operand in [s1, s2] {
         crate::within_band::as_limb(
             operand.kind(),
-            crate::within_band::read(
-                &curve,
-                params,
-                operand,
-                crate::pcurve_cache::Limb2Locus::Face,
-                band,
-            ),
+            crate::within_band::edge_operand(&curve, params, operand, band),
         )?;
     }
     // The tube is owed unless the pair's section states, for this pose,
@@ -2258,13 +2249,7 @@ pub fn analytic_edge_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     for operand in [s1, s2] {
         crate::within_band::as_limb(
             operand.kind(),
-            crate::within_band::read(
-                carrier,
-                params,
-                operand,
-                crate::pcurve_cache::Limb2Locus::Face,
-                band,
-            ),
+            crate::within_band::edge_operand(carrier, params, operand, band),
         )?;
     }
     Ok(())
@@ -2294,13 +2279,7 @@ pub(crate) fn tangent_witness_limb<T: Decide + Bounds + geom_core::CertifiedEncl
     }
     crate::within_band::as_limb(
         operand.kind(),
-        crate::within_band::read(
-            carrier,
-            params,
-            operand,
-            crate::pcurve_cache::Limb2Locus::Face,
-            band,
-        ),
+        crate::within_band::edge_operand(carrier, params, operand, band),
     )
 }
 
@@ -2886,12 +2865,13 @@ pub enum AnalyticRung3Refusal {
         /// The operand.
         operand: geom::SurfaceKind,
     },
-    /// The uniqueness tube's lower bound on the crossing angle is not
-    /// clear of the zero band — a sliver of the pair along the carrier
-    /// at this tolerance ([`PlaneNurbsRefusal::TubeStraddles`] reads the
-    /// same verdict).
+    /// The uniqueness tube decided the crossing angle zero — a sliver of
+    /// the pair along the carrier at this tolerance: its transversality
+    /// enclosure lies wholly inside the zero band
+    /// ([`PlaneNurbsRefusal::TubeStraddles`] reads the same verdict).
     TubeStraddles {
-        /// The verdict on the transversality's certified clearance.
+        /// The verdict on the transversality, levered: the enclosure's
+        /// upper end.
         verdict: Refused,
         /// How many boxes of the chain it was certified over.
         boxes: u32,
@@ -2917,6 +2897,22 @@ pub enum AnalyticRung3Refusal {
 }
 
 impl AnalyticRung3Refusal {
+    /// **Whether the tube escalated on a transversality enclosure it
+    /// could not decide** ([`crate::ssi::certify::tube_enclosure_undecided`]):
+    /// no bound was proved, so the tube could not read the arc, which no
+    /// tolerance in the band answers.
+    #[must_use]
+    pub fn tube_straddled(&self) -> bool {
+        matches!(
+            self,
+            Self::Escalated {
+                limb: Rung3Limb::Tube,
+                cause,
+                ..
+            } if crate::ssi::certify::tube_enclosure_undecided(cause)
+        )
+    }
+
     fn of_offset(operand: geom::SurfaceKind, e: crate::PcurveCertifyError) -> Self {
         match e {
             crate::PcurveCertifyError::Escalated { cause, .. } => Self::Escalated {
@@ -3130,12 +3126,10 @@ impl core::fmt::Display for AnalyticRung3Refusal {
             ),
             Self::TubeStraddles { verdict, boxes } => write!(
                 f,
-                "{} is not clear of the zero band over {boxes} boxes of the chain — {}'s \
-                 enclosure straddles zero, from a near-tangency of the two surfaces along the \
-                 carrier or from the enclosure's slack; the bound reads {:e} m, which is what \
-                 the certificate could prove",
+                "{} lies inside the zero band over {boxes} boxes of the chain — a near-tangency \
+                 of the two surfaces along the carrier at this tolerance; the bound reads {:e} \
+                 m, which is what the certificate read",
                 crate::certify::TUBE_CROSSING_BOUND,
-                crate::certify::CROSSING_ANGLE,
                 verdict.margin()
             ),
             Self::TubeNotOneArc { rungs, cause } => write!(

@@ -958,6 +958,16 @@ impl Mints {
         self.divisions[operand.index()].root(edge)
     }
 
+    /// The edge of `operand`'s clone the piece `edge` was split from,
+    /// where a split cut it off.
+    pub(in crate::boolean) fn parent(
+        &self,
+        operand: Operand,
+        edge: crate::entity::EdgeKey,
+    ) -> Option<crate::entity::EdgeKey> {
+        self.divisions[operand.index()].from(edge)
+    }
+
     /// Records `v`, minted inside face `face` of `operand`'s clone.
     pub(crate) fn push_in_face(&mut self, operand: Operand, v: VertexKey, face: FaceKey) {
         self.in_faces[operand.index()].push((v, face));
@@ -3284,20 +3294,43 @@ impl SlitFaceGap {
 /// with no reader that acts on the difference.
 ///
 /// **The falsifier is a caller that acts on the case by itself**: a
-/// placement driver that slides a part along its axis when it reads
-/// `OnBoundary`, which moves the rim off the node. Then carry it
+/// placement driver that, reading `Corner`, turns the cornered part about
+/// its own axis until the corner leaves the crossing point. Then carry it
 /// and delete this paragraph and the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeWhy {
-    /// An edge or a corner of the operand meets the node where the node
-    /// pass builds none: a vertex there whose faces beside the wall's are
-    /// other than one plane cap across a convex rim (a corner, a curved
-    /// neighbour, a reflex foot), a rim whose cap the other wall crosses
-    /// (a bore's square mouth across a rod), two rims that leave the
-    /// walls no ray in common, an edge of the wall's face the sweep
-    /// recorded no vertex of at the node, or a claimed vertex whose
-    /// contacts reach past its node.
-    OnBoundary(Operand),
+    /// A face round the operand's vertex at the node is neither a face
+    /// of its wall nor a plane.
+    CurvedNeighbour(Operand),
+    /// A plane face round the operand's vertex at the node lies in the
+    /// walls' tangent plane there.
+    TangentNeighbour(Operand),
+    /// Two transverse faces of the operand stand at the node: a second
+    /// plane face beside a cap, or a cap whose two edges there do not
+    /// leave it opposite.
+    Corner(Operand),
+    /// Two edges at the node lie in one of its sectors and their order is
+    /// not read: every edge of the operand's in one sector, or an edge of
+    /// the operand's in a sector the partner's rim cuts that is neither
+    /// its rim's nor a line the sweep read on one side of the partner's
+    /// cap or lying in it.
+    EdgesInOneSector(Operand),
+    /// Two rims through the node leave it tangent to each other, their
+    /// caps' line lying in the walls' tangent plane: naming the operand
+    /// whose rim is a straight ruling of its wall where one is, and both
+    /// (`None`) otherwise.
+    TangentRims(Option<Operand>),
+    /// Two rims through the node end their walls at caps on one plane.
+    CoplanarCaps,
+    /// Two vertices of the operand stand at one node.
+    TwoVertices(Operand),
+    /// A vertex of the operand the node pass claims has contacts reaching
+    /// past its node: a face of the other operand that is none of the
+    /// node's, or a vertex the sweep did not tag at the same node.
+    ContactsPastNode(Operand),
+    /// The node lies on an edge or a vertex of the operand's face the
+    /// sweep recorded no vertex at.
+    UntaggedBoundary(Operand),
     /// The operand's face trim gives the node no verdict.
     Unplaced(Operand),
     /// A crossing of an edge of one operand with the other's wall lies
@@ -4553,11 +4586,11 @@ pub enum BooleanError {
     /// does not build.** Two equal cylinder walls whose axes meet cut
     /// each other in two ellipses that cross at two NODES, `p ± r·n̂`
     /// (`n̂ = unit(â₁ × â₂)`), where the walls are tangent. A node inside
-    /// a face of each wall, on a seam of either, or on a rim whose plane
-    /// cap the other wall keeps out of (`vtxfac::rim_clear`: a rod's
-    /// square end, a bore's mouth cut steeper than the ellipses), is
-    /// built (`vtxfac::mint_node`); every other node refuses here, naming
-    /// A's and B's faces and why ([`NodeWhy`]).
+    /// a face of each wall, on a seam of either, or on a rim whose wall
+    /// ends at a plane cap, convex or reflex, is built
+    /// (`vtxfac::mint_node`, reading each operand's vertex as a star);
+    /// every other node refuses here, naming A's and B's faces and why
+    /// ([`NodeWhy`]).
     ///
     /// Radius equality and coplanar axes are decided by their margins
     /// (`geom_brep::cylinder_cylinder_section`); at definitely unequal
@@ -4651,15 +4684,27 @@ pub enum BooleanError {
     },
     /// A face a one-carrier glue moved onto the kept record has a
     /// boundary that does not certify there
-    /// ([`crate::Body::one_record`]): the glue decided the pair one
-    /// carrier over every face it moves, so the boundary lay within the
-    /// band of the kept carrier, and a certificate that refuses it
-    /// contradicts that verdict.
+    /// ([`crate::Body::one_record`]): the class reading held every cell
+    /// it moves within ε of the kept record, read with the gate's own
+    /// instruments, so this is the kernel's defect: the two disagreeing,
+    /// or a reading of the gate's the class does not take
+    /// ([`crate::Body::one_record`] lists them).
     ///
     /// An abort: a kernel fault (row 4).
     OneRecordUncertified {
         /// The re-chart's refusal.
         source: EulerOpError,
+    },
+    /// A class of faces the operation would leave on one record, read
+    /// whole, where no record it wears holds every cell of the faces it
+    /// moves within ε: a Boolean's glued classes with the output merge's
+    /// runs they meet, or an n-ary fold's class across its members, read
+    /// before any step (`NaryRefusal::Class`)
+    /// ([`crate::one_record::ClassUnheld`]): the input's geometry,
+    /// refused with the class's lever.
+    ClassUnheld {
+        /// The class reading's refusal.
+        refusal: crate::one_record::ClassUnheld,
     },
     /// The A/B lockstep invariant failed during joining, finishing, or
     /// the combine door (a kernel bug or corrupt reduction, loudly).
@@ -5199,6 +5244,8 @@ pub enum BooleanErrorKind {
     CarryRefused,
     /// [`BooleanError::OneRecordUncertified`].
     OneRecordUncertified,
+    /// [`BooleanError::ClassUnheld`].
+    ClassUnheld,
     /// [`BooleanError::JoinDesync`].
     JoinDesync,
     /// [`BooleanError::Carve`].
@@ -5479,6 +5526,7 @@ impl BooleanError {
             Self::JoinCarrierUnsupported { .. } => BooleanErrorKind::JoinCarrierUnsupported,
             Self::CarryRefused { .. } => BooleanErrorKind::CarryRefused,
             Self::OneRecordUncertified { .. } => BooleanErrorKind::OneRecordUncertified,
+            Self::ClassUnheld { .. } => BooleanErrorKind::ClassUnheld,
             Self::JoinDesync { .. } => BooleanErrorKind::JoinDesync,
             Self::Carve { .. } => BooleanErrorKind::Carve,
             Self::LineageRow { .. } => BooleanErrorKind::LineageRow,
@@ -5550,10 +5598,13 @@ impl BooleanError {
             Self::SplineCrossingUnsettled { why, .. } => why.refusal(),
             Self::PointInFaceRefused { refusal, .. } => refusal.refusal(),
             Self::Containment(e) => e.refusal(),
+            Self::ClassUnheld { refusal } => Ok(refusal.refusal()),
             Self::ApexSection { reading, .. } => reading.refusal(),
             Self::Join(j) => j.error().refusal(),
             Self::ToolFuseRefused { why } => match why.as_ref() {
-                ToolFuseRefusal::Step(error) => error.refusal(),
+                ToolFuseRefusal::Step(error) | ToolFuseRefusal::Class { error, .. } => {
+                    error.refusal()
+                }
                 ToolFuseRefusal::Holding { .. } => Ok(Refusal::Limit),
             },
             Self::ResultInvalid { findings } => findings.refusal(),
@@ -6182,8 +6233,52 @@ impl BooleanError {
             ),
             Self::NodeUnbuilt { why, .. } => {
                 let (where_, recourse) = match why {
-                    NodeWhy::OnBoundary(_) => (
-                        "where an edge or a corner of either part meets a point they cross at",
+                    NodeWhy::CurvedNeighbour(_) => (
+                        "where they cross, which a curved face of either part other than its \
+                         wall meets",
+                        "move or turn the parts so that no curved face of either part beside \
+                         its wall stands at a crossing point",
+                    ),
+                    NodeWhy::TangentNeighbour(_) => (
+                        "where they cross, which a flat face of either part touches there",
+                        "move or turn the parts so that no flat face of either part lies \
+                         tangent to the walls at a crossing point",
+                    ),
+                    NodeWhy::Corner(_) => (
+                        "where they cross, which a corner of either part meets",
+                        "move or turn the parts so that no corner of either part stands at \
+                         a crossing point",
+                    ),
+                    NodeWhy::EdgesInOneSector(_) => (
+                        "where they cross, which two edges of the parts leave between the same \
+                         two ellipses",
+                        "move or turn the parts so that fewer edges of either part meet at a \
+                         crossing point",
+                    ),
+                    NodeWhy::TangentRims(_) => (
+                        "where they cross, which both parts' rims leave tangent to each other",
+                        "move or turn the parts so that their rims at a crossing point leave \
+                         it in different directions",
+                    ),
+                    NodeWhy::CoplanarCaps => (
+                        "where they cross, at which both parts end their walls in one flat \
+                         face",
+                        "move or turn the parts so that their flat ends at a crossing point \
+                         do not lie in one plane",
+                    ),
+                    NodeWhy::TwoVertices(_) => (
+                        "where they cross, which two corners of one part meet",
+                        "move or turn the parts so that each crossing point holds at most one \
+                         corner of each part",
+                    ),
+                    NodeWhy::ContactsPastNode(_) => (
+                        "where they cross, at a corner of either part that also touches \
+                         elsewhere",
+                        "move or turn the parts so that a corner standing at a crossing point \
+                         touches the other part there alone",
+                    ),
+                    NodeWhy::UntaggedBoundary(_) => (
+                        "where they cross, on an edge of either part it found no crossing of",
                         "move or turn the parts so that no edge or corner of either part \
                          stands at a crossing point",
                     ),
@@ -6454,6 +6549,16 @@ impl BooleanError {
                     f,
                     "fusing the cut's resting tool pieces into one material refused: {error}",
                 ),
+                ToolFuseRefusal::Class {
+                    kept,
+                    member,
+                    error,
+                } => write!(
+                    f,
+                    "fusing the cut's resting tool pieces into one material refused on the \
+                     class their faces make, read across pieces {kept} and {member} of the \
+                     fused group before any of them was joined: {error}",
+                ),
                 ToolFuseRefusal::Holding { .. } => write!(
                     f,
                     "the cut's tool is pieces resting on each other, which the Boolean fuses \
@@ -6541,6 +6646,11 @@ impl BooleanError {
                 f,
                 "a face the Boolean decided one carrier with its partner does not certify on \
                  the record they were left on: {source}. {KERNEL_DEFECT_ENDING}"
+            ),
+            Self::ClassUnheld { refusal } => write!(
+                f,
+                "the class of faces the operation's one-carrier verdicts glue, read whole \
+                 across its operands: {refusal}"
             ),
             Self::JoinDesync { what } => write!(
                 f,
@@ -7316,6 +7426,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     )?;
     let mut mints = core::mem::take(&mut acc.splits);
     let node_tags = acc.take_nodes();
+    let line_sides = acc.take_line_sides();
     let mut planes = acc.take_planes();
     if FORGET_BRANCHES.with(core::cell::Cell::get) {
         planes.clear();
@@ -7614,7 +7725,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         (&mut a, &mut b),
         (a_operand, b_operand),
         &walls,
-        &claims,
+        (&claims, &line_sides, &mints),
         &tips,
         band,
         tol,
@@ -10066,6 +10177,20 @@ pub enum ToolFuseRefusal {
     /// solids carved out of it: a seat the union has no glue arm for
     /// refuses here, naming the carrier pair.
     Step(BooleanError),
+    /// The union's read of a class of the solids' faces its verdicts
+    /// glue, before any fold step, refused ([`crate::NaryRefusal::Class`]):
+    /// `kept` and `member` are the solids, by their places in the group
+    /// of `B`'s solids the fuse joins (its solids in `B`'s solid order),
+    /// whose face the refusal reads against and whose cell or face
+    /// refused; `error` is in those solids' keys.
+    Class {
+        /// The solid whose face wears the description read against.
+        kept: usize,
+        /// The solid whose cell or face refused.
+        member: usize,
+        /// The refusal.
+        error: BooleanError,
+    },
     /// What `face`, a face of the union, holds of `B`'s faces could not
     /// be read, so the cut cannot name the tool's faces it cuts along.
     Holding {
@@ -10159,6 +10284,17 @@ mod merge_lift {
     /// undescribed edge reaches a caller one way.
     impl From<MergeCoplanarError> for BooleanError {
         fn from(error: MergeCoplanarError) -> Self {
+            // The output merge reads the glue's classes with its runs, so
+            // its class reading and its act refuse as the Boolean's own.
+            let error = match error {
+                MergeCoplanarError::ClassUnheld { refusal } => {
+                    return Self::ClassUnheld { refusal };
+                }
+                MergeCoplanarError::OneRecordUncertified { error } => {
+                    return Self::OneRecordUncertified { source: error };
+                }
+                error => error,
+            };
             match error.kept_boundary() {
                 Some(described) => super::ops::of_describe(described),
                 None => Self::Merge(BooleanMerge(error)),
@@ -11078,7 +11214,7 @@ mod tests {
             BooleanError::NodeUnbuilt {
                 a_face: face,
                 b_face: face,
-                why: NodeWhy::OnBoundary(Operand::A),
+                why: NodeWhy::Corner(Operand::A),
             },
             BooleanError::JoinDesync { what: "a lockstep" },
             BooleanError::Carve {
@@ -11263,6 +11399,7 @@ mod tests {
                 BooleanErrorKind::JoinCarrierUnsupported => "JoinCarrierUnsupported",
                 BooleanErrorKind::CarryRefused => "CarryRefused",
                 BooleanErrorKind::OneRecordUncertified => "OneRecordUncertified",
+                BooleanErrorKind::ClassUnheld => "ClassUnheld",
                 BooleanErrorKind::JoinDesync => "JoinDesync",
                 BooleanErrorKind::Carve => "Carve",
                 BooleanErrorKind::LineageRow => "LineageRow",

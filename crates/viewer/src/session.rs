@@ -159,9 +159,9 @@ impl GestureTarget {
     ///
     /// # Errors
     ///
-    /// [`SlotValue::of`]'s, which is `Formula::literal`'s own
-    /// finiteness refusal reached for a `Count` target, where the
-    /// literal door is not on the path.
+    /// [`SlotValue::of`]'s, for a `Count` target where the literal door
+    /// is not on the path: `Formula::literal`'s own finiteness refusal,
+    /// or a count no `i64` holds.
     fn value_of(&self, value: f64) -> Result<SlotValue, pncad::document::DimensionError> {
         SlotValue::of(self.dimension(), value)
     }

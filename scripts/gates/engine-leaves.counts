@@ -41,7 +41,7 @@ boolean-names-splitting     4  boolean/mod.rs
 boolean-names-splitting     7  boolean/ops.rs
 boolean-names-splitting     2  boolean/reduce.rs
 boolean-names-splitting     9  boolean/refusal_routes.rs
-boolean-names-splitting    18  boolean/sectors.rs
+boolean-names-splitting    14  boolean/sectors.rs
 
 crate-visible               5  boolean/carrier_pair.rs
 crate-visible               9  boolean/combine.rs
@@ -53,7 +53,7 @@ crate-visible               5  boolean/holdings.rs
 crate-visible               2  boolean/insert.rs
 crate-visible             139  boolean/mod.rs
 crate-visible               3  boolean/nary.rs
-crate-visible              21  boolean/ops.rs
+crate-visible              20  boolean/ops.rs
 crate-visible               1  boolean/overlap.rs
 crate-visible              16  boolean/records.rs
 crate-visible               7  boolean/reduce.rs
@@ -73,7 +73,7 @@ crate-visible               4  splitting/neighborhood.rs
 crate-visible               1  splitting/order.rs
 crate-visible              13  splitting/pieced_arc.rs
 crate-visible               2  splitting/reassembly.rs
-crate-visible               7  splitting/spiric_arc.rs
+crate-visible               3  splitting/spiric_arc.rs
 crate-visible               3  splitting/spline_arc.rs
 
 names-boolean               1  attach.rs
@@ -141,7 +141,7 @@ names-splitting             2  surgery.rs
 names-splitting             2  test_support_fixtures.rs
 names-splitting            27  test_support_samples.rs
 names-splitting             4  tier3_tests.rs
-names-splitting             8  torus_region.rs  # work/onedoor/splitting-arc-readers-take-no-body
+names-splitting             6  torus_region.rs  # work/onedoor/splitting-arc-readers-take-no-body
 names-splitting            37  validate.rs
 names-splitting            19  vertex_section.rs
 
@@ -167,7 +167,6 @@ ambiguous Crossing                       # chart_region.rs
 ambiguous Held                           # census.rs
 ambiguous Landing                        # attach.rs
 ambiguous Locus                          # census/point.rs
-ambiguous Oval                           # ring_path.rs
 ambiguous Partner                        # ring_path/spline_fuzz.rs
 ambiguous Piece                          # census/depth_gap.rs, injective.rs, ring_path.rs
 ambiguous Refusal                        # link.rs

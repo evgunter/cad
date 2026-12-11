@@ -791,8 +791,11 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             self.band,
             |states, limbs| {
                 let fitted = fit_states(self.sys, states)?;
-                // A node end's grading climbs while the tube straddles
-                // (Self::graded); every other refusal stands at once.
+                // A node end's grading climbs while the tube's
+                // transversality enclosure is decided a sliver or left
+                // undecided across the band (Self::graded); every other
+                // refusal, an in-band clearance's escalation among them,
+                // stands at once.
                 let mut level = 0;
                 loop {
                     let carrier = self.graded((end, level), states, fitted.clone())?;
@@ -806,11 +809,10 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                         limbs,
                     ) {
                         Ok(cert) => return Ok((carrier, pa, pb, cert)),
-                        Err(certify::Located {
-                            error: SsiError::TubeStraddles { .. },
-                            ..
-                        }) if matches!(end, BranchEnd::Node { .. })
-                            && level + 1 < NODE_GRADE_LEVELS =>
+                        Err(certify::Located { error, .. })
+                            if grades_on(&error)
+                                && matches!(end, BranchEnd::Node { .. })
+                                && level + 1 < NODE_GRADE_LEVELS =>
                         {
                             level += 1;
                         }
@@ -1053,6 +1055,14 @@ fn runs_between(image: &NurbsCurve2<f64>, from: Point2<f64>, to: Point2<f64>) ->
 pub(crate) const HERMITE_IMAGE_ENDS: &str =
     "its wall image does not run from its crossing's chart point to the far crossing's";
 
+/// **Whether a node end's grading climbs on `error`**
+/// ([`Ends::finish`]): the tube's transversality enclosure decided a
+/// sliver or left undecided across the band. Every other refusal, an
+/// in-band clearance's escalation among them, stands at once.
+fn grades_on(error: &SsiError) -> bool {
+    matches!(error, SsiError::TubeStraddles { .. }) || error.tube_enclosure_undecided()
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
@@ -1115,6 +1125,42 @@ mod tests {
         };
         let got = neither(hermite(), march, 0.0, band);
         assert!(matches!(got, SsiError::StepCollapsed { .. }), "{got:?}");
+    }
+
+    /// **A node end grades on the tube's failure to read it, and on
+    /// nothing else of the tube's** ([`super::grades_on`]): a sliver and
+    /// an enclosure left undecided across the band climb, an in-band
+    /// clearance's escalation stands. Red under a fold of every tube
+    /// escalation into the climb.
+    #[test]
+    fn a_node_end_grades_only_on_the_tubes_failure_to_read_it() {
+        use super::grades_on;
+        use crate::ssi::certify::{TUBE_STRADDLE, TUBE_STRADDLE_END};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let escalated = |predicate| SsiError::CertificateEscalated {
+            limb: SsiLimb::Tube,
+            cause: Indeterminate {
+                margin: MarginDiag::value(5e-9),
+                band,
+                predicate: Some(predicate),
+                terminal_sliver: false,
+            },
+        };
+        let sliver = SsiError::TubeStraddles {
+            verdict: Refused::of(
+                geom_core::Decided {
+                    sign: geom_core::Sign::Zero,
+                    margin: MarginDiag::value(5e-10),
+                },
+                band,
+            )
+            .unwrap(),
+            boxes: 4,
+        };
+        assert!(grades_on(&sliver));
+        assert!(grades_on(&escalated(TUBE_STRADDLE)));
+        assert!(grades_on(&escalated(TUBE_STRADDLE_END)));
+        assert!(!grades_on(&escalated("ssi_tube_transversality")));
     }
 
     /// **A branch neither candidate certifies is short only where its

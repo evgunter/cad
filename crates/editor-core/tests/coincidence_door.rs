@@ -528,8 +528,8 @@ fn a_filleted_box_records_one_unproven_turn_per_corner() {
     assert_eq!(
         recourses(&proved),
         [Some(coincide::Recourse::Budget); 8],
-        "the feet distance freezes on the door's budget, which is no value computed apart \
-         from the variables: the recourse names the budget"
+        "the overrun chord's components freeze on the door's budget, which is no value \
+         computed apart from the variables: the recourse names the budget"
     );
     assert_eq!(unproven(&doc, &ev).len(), 8);
 }
@@ -1646,6 +1646,7 @@ fn a_union_records_a_vertex_touch_once() {
 
 /// **The door's cost on `node`'s rows, measured**: the deferred replay,
 /// then each row's margin discharged, with its time and its DAG's size,
+/// and for a row left unproven its forms and the nodes they froze,
 /// in the door's own session (`coincide::with_replay_session`); a dial
 /// opens another, at `TERMS` terms (the door's 256 unset) and without
 /// the drive's retry ladder under `NORETRY`. Release builds;
@@ -1689,6 +1690,9 @@ fn measure_rows(doc: &ProfileDoc, node: RecipeNodeId) {
             if !d {
                 for f in deferred::render(r.margin) {
                     eprintln!("  FORM {f}");
+                }
+                for f in deferred::explain_frozen(r.margin, 3) {
+                    eprintln!("  FROZE {f}");
                 }
             }
         }
@@ -1948,8 +1952,7 @@ fn proved_rows(
 }
 
 /// **The at-rest rows of `doc`'s `⊔`s**: the world product's, then each
-/// other `⊔`'s that gathered, each under the placement of the first of
-/// its two copies.
+/// other `⊔`'s that gathered, each under its first copy's node.
 fn at_rest_rows(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<(RecipeNodeId, NamedCoincidence)> {
     let Ok(product) = editor_core::product_recorded(doc, ev, Tol::witness()) else {
         return Vec::new();
@@ -1964,12 +1967,7 @@ fn at_rest_rows(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<(RecipeNodeId, Na
                 .filter_map(|assemble| assemble.gather.as_ref().ok())
                 .flat_map(|gathered| gathered.coincidences.iter()),
         )
-        .map(|r| {
-            let node = doc
-                .operation_of(r.copies.0.var)
-                .expect("a gathered copy is a placement's output");
-            (node, r.row.clone())
-        })
+        .map(|r| (r.copies.0.node, r.row.clone()))
         .collect()
 }
 
@@ -2062,8 +2060,8 @@ fn an_unproven_row_says_why_the_replay_left_it() {
             "with every variable a symbol, neither the carriers' verdict nor the deciding \
              margin is shown identically zero within the door's budget",
             "the row is not replayed with every variable a symbol",
-            "the row stands on a part, and the replay with every variable a symbol resolves no \
-             part",
+            "the row stands on a part, which the replay with every variable a symbol does not \
+             read through",
         ]
     );
 }
