@@ -43,3 +43,14 @@ operands, and the crossing's sensitivity to them is `1/sin θ` whatever
 frame they are read in. So `slop` and the drift's decision stay charged
 as they were.
 
+
+## Its two shares
+
+The trace is summed plain, `e = ((o − c) + d·t)·across`. So part of its
+rounding, `u·|o − c|`, is a far-stated offset read by hand, and
+`geom::plane_offset` (`Real::difference_dot`) would remove that part.
+What remains is the circle–circle crossing's own rounding. The centres'
+gap `e − σR` and the foot `(d² + r² − rc²)/2d` are both of size `r`, so
+that rounding is about `u·r`, and over `sin θ ≈ δ/r` it is about `2e-8`
+in the breaking pose. That figure is an estimate; the variant with the
+trace posed was not built or measured.
