@@ -1940,6 +1940,18 @@ impl ViewerApp {
             // to learns its id here and nowhere else.
             let made = outcome.made;
             let committed = outcome.refusal.is_none();
+            // A face selected while the profile-on-a-face form is open
+            // is the face it draws on: latched here, where the selection
+            // lands, so each pick re-points it once.
+            if committed {
+                self.drafts.selection_landed(
+                    &accepted_op,
+                    self.session.committed_doc(),
+                    self.session
+                        .evaluation_arc()
+                        .map(|evaluation| &**evaluation),
+                );
+            }
             // A refusal's leads are taken as it is heard: a door's target
             // change held over the copy's own constraints opens the
             // placement editor holding it, and an expression's unknown
@@ -3045,13 +3057,18 @@ impl eframe::App for ViewerApp {
         let held = self
             .drafts
             .door_loops(self.session.doc(), self.session.tol());
-        // The editor draws on the profile's own plane
-        // ([`sketch::profile_plane`]), carried as the committed drawing
+        // The editor draws on the plane the profile is drawn on
+        // ([`sketch::drawn_plane`]), carried as the committed drawing
         // of the node it edits is ([`DisplayView::outline_map`]), so
         // opening the edit of a moved profile leaves it where it was.
         let (tol, delta) = (self.session.tol(), self.delta.get());
         let edited_plane = sketch::carried_plane(
-            sketch::profile_plane(),
+            self.drafts
+                .profile_edit
+                .as_ref()
+                .map_or_else(sketch::profile_plane, |edit| {
+                    sketch::drawn_plane(self.session.evaluation_arc().map(|e| &**e), edit.node)
+                }),
             self.drafts.profile_edit.as_ref().and_then(|edit| {
                 display.outline_map(
                     sketch::edited_frame(self.session.committed_doc(), edit.node),
@@ -10584,6 +10601,7 @@ mod properties_pane_tests {
             crate::pane::viewport::frame_marks(
                 Some(self.on_screen()),
                 &self.app.display_view(),
+                None,
                 &self.app.session,
                 &self.app.tools,
                 &self.app.drafts,
@@ -13537,12 +13555,15 @@ mod properties_pane_tests {
         }
 
         /// **A face clicked while the form is open is the face drawn on**,
-        /// with no button pressed; an edge clicked instead says it is not a
-        /// face, and latches nothing.
+        /// with no button pressed, and each flat face clicked re-points
+        /// it; a curved face says it is curved and latches nothing; an
+        /// edge clicked says it is not a face while nothing is latched,
+        /// and says nothing once a face is.
         #[test]
         fn a_face_picked_while_the_form_is_open_is_latched() {
             let (session, _, cylinder) = cylinder(0.0);
             let [wall, bottom] = wall_and_cap(&session, cylinder, 0.0);
+            let top = face(&session, cylinder, SurfaceKind::Plane, 1.0);
             let rim = {
                 let (_, ev) = session.landed_pair().expect("landed");
                 pncad::select::all_edges(ev, cylinder)
@@ -13550,50 +13571,110 @@ mod properties_pane_tests {
                     .next()
                     .expect("the cylinder has edges")
             };
+            let edge = Selection::Edge(crate::session::EdgeSelection {
+                name: rim,
+                node: cylinder,
+                body: 0,
+            });
             let mut pane = Driven::with_seams(Vec::new(), |app| app.session = session);
             pane.app.drafts.on_face_open = true;
             pane.settle();
             pane.click(crate::pane::create::ADD_FEATURE);
+            let latched = |pane: &Driven| {
+                pane.app
+                    .drafts
+                    .on_face
+                    .as_ref()
+                    .map(crate::tree::HeldPick::face)
+                    .cloned()
+            };
+            let edge_said = |said: &[(String, egui::Rect)]| {
+                said.iter()
+                    .any(|(run, _)| run == "an edge is picked: pick a face")
+            };
             pane.app
-                .perform_batch(vec![SessionOp::Select(Selection::Edge(
-                    crate::session::EdgeSelection {
-                        name: rim,
-                        node: cylinder,
-                        body: 0,
-                    },
-                ))]);
+                .perform_batch(vec![SessionOp::Select(edge.clone())]);
             let said = pane.quiet();
             assert!(
-                said.iter()
-                    .any(|(run, _)| run == "an edge is picked: pick a face"),
+                edge_said(&said),
                 "an edge pick says it is not a face: {said:?}"
             );
-            assert!(pane.app.drafts.on_face.is_none(), "an edge latches nothing");
+            assert_eq!(latched(&pane), None, "an edge latches nothing");
             pane.app
                 .perform_batch(vec![SessionOp::Select(Selection::Face(bottom.clone()))]);
             pane.quiet();
             assert_eq!(
-                pane.app
-                    .drafts
-                    .on_face
-                    .as_ref()
-                    .map(crate::tree::HeldPick::face),
-                Some(&bottom),
+                latched(&pane),
+                Some(bottom.clone()),
                 "the face picked is latched with no button pressed"
             );
             pane.app
                 .perform_batch(vec![SessionOp::Select(Selection::Face(wall))]);
-            pane.quiet();
+            let said = pane.quiet();
             assert_eq!(
+                latched(&pane),
+                Some(bottom.clone()),
+                "a curved face latches nothing"
+            );
+            assert!(
+                said.iter()
+                    .any(|(run, _)| run == crate::pane::create::CURVED_FACE_PICKED),
+                "and says it is curved: {said:?}"
+            );
+            pane.app
+                .perform_batch(vec![SessionOp::Select(Selection::Face(top.clone()))]);
+            pane.quiet();
+            assert_eq!(latched(&pane), Some(top), "a second flat face re-points it");
+            pane.app.perform_batch(vec![SessionOp::Select(edge)]);
+            let said = pane.quiet();
+            assert!(
+                !edge_said(&said),
+                "an edge picked once a face is latched says nothing: {said:?}"
+            );
+            assert!(pane.app.drafts.trace_face.is_none(), "nor fills the trace");
+        }
+
+        /// **A face selected when the form opens is the face drawn on**,
+        /// and the form says so; closed and opened again on another face,
+        /// it draws on that one.
+        #[test]
+        fn a_form_opened_on_a_selected_face_latches_it_each_time() {
+            let (session, _, cylinder) = cylinder(0.0);
+            let [_, bottom] = wall_and_cap(&session, cylinder, 0.0);
+            let top = face(&session, cylinder, SurfaceKind::Plane, 1.0);
+            let mut pane = Driven::with_seams(Vec::new(), |app| app.session = session);
+            pane.settle();
+            pane.click(crate::pane::create::ADD_FEATURE);
+            let latched = |pane: &Driven| {
                 pane.app
                     .drafts
                     .on_face
                     .as_ref()
-                    .map(crate::tree::HeldPick::face),
-                Some(&bottom),
-                "a later pick re-points it only through the button"
-            );
-            assert!(pane.app.drafts.trace_face.is_none(), "nor fills the trace");
+                    .map(crate::tree::HeldPick::face)
+                    .cloned()
+            };
+            for face in [bottom, top] {
+                pane.app
+                    .perform_batch(vec![SessionOp::Select(Selection::Face(face.clone()))]);
+                pane.quiet();
+                assert!(!pane.app.drafts.on_face_open, "premise: closed");
+                pane.click(crate::pane::create::NEW_PROFILE_ON_FACE_DOOR);
+                let said = pane.quiet();
+                assert_eq!(
+                    latched(&pane),
+                    Some(face.clone()),
+                    "opened on it, it is latched"
+                );
+                assert!(
+                    said.iter()
+                        .any(|(run, _)| run.contains(crate::pane::create::SELECTED_FACE_LATCHED)),
+                    "and the form says so: {said:?}"
+                );
+                pane.click(NEW_PROFILE_ON_FACE);
+                pane.quiet();
+                let (profile, _) = added(&pane);
+                assert!(pane.app.session.committed_doc().node(profile).is_some());
+            }
         }
 
         /// **A crossing the piece does not make builds, and refuses on

@@ -372,28 +372,48 @@ pub(crate) fn triad(camera: &Camera) -> [(&'static str, [f64; 2], bool); 3] {
 /// round length ([`scale_bar`]) no longer than this.
 const SCALE_BAR_POINTS: f64 = 120.0;
 
-/// **The scale bar a view of `metres_per_point` draws**: the longest
-/// length of one, two or five times a power of ten metres spanning at
-/// most [`SCALE_BAR_POINTS`], and its span in points. `None` where the
-/// scale is not a positive finite length.
-pub(crate) fn scale_bar(metres_per_point: f64) -> Option<(f64, f64)> {
-    if !(metres_per_point.is_finite() && metres_per_point > 0.0) {
+/// The least span, in points, a scale bar is drawn at: a pane too
+/// narrow to hold one draws none.
+const SCALE_BAR_LEAST_POINTS: f64 = 24.0;
+
+/// **The scale bar a view of `metres_per_point` draws in `unit`**: the
+/// longest length of one, two or five times a power of ten of the unit
+/// spanning at most `room` points (and at most [`SCALE_BAR_POINTS`]),
+/// as metres, and its span in points. `None` where the scale is not a
+/// positive finite length, the unit cannot write it, or the room is
+/// less than [`SCALE_BAR_LEAST_POINTS`].
+pub(crate) fn scale_bar(
+    metres_per_point: f64,
+    unit: pncad::quantity::UnitDef,
+    room: f64,
+) -> Option<(f64, f64)> {
+    let span = SCALE_BAR_POINTS.min(room);
+    if !(metres_per_point.is_finite() && metres_per_point > 0.0 && span >= SCALE_BAR_LEAST_POINTS) {
         return None;
     }
-    let most = SCALE_BAR_POINTS * metres_per_point;
-    // The decade at or under `most`, by steps of ten.
-    let mut decade = 1.0;
-    while decade > most {
-        decade /= 10.0;
+    let most = crate::props::written(span * metres_per_point, unit)?;
+    if !(most > 0.0) {
+        return None;
     }
-    while decade * 10.0 <= most {
-        decade *= 10.0;
-    }
-    let length = [5.0, 2.0, 1.0]
+    #[allow(clippy::cast_possible_truncation)]
+    let exponent = libm::log10(most).floor() as i32;
+    // A power of ten divided by, not multiplied by its reciprocal, so a
+    // decimal multiple reads back as its shortest spelling.
+    let times = |figure: f64| {
+        if exponent >= 0 {
+            figure * 10_f64.powi(exponent)
+        } else {
+            figure / 10_f64.powi(-exponent)
+        }
+    };
+    // Ten and a half stand either side of the decade the floor names,
+    // for a logarithm rounded across a power of ten.
+    let length = [10.0, 5.0, 2.0, 1.0, 0.5]
         .into_iter()
-        .map(|figure| figure * decade)
+        .map(times)
         .find(|&length| length <= most)?;
-    Some((length, length / metres_per_point))
+    let metres = crate::props::authored_in(Some(unit), length);
+    Some((metres, metres / metres_per_point))
 }
 
 /// **The viewport's bearings**, painted over the picture: an
@@ -442,9 +462,13 @@ fn paint_bearings(
     .ok() else {
         return;
     };
+    // The bar's room: the pane's width less the triad's corner and the
+    // margins, so a narrow pane keeps it inside.
+    let room = f64::from(rect.width()) - f64::from(2.0 * (reach + 18.0)) - 18.0 - 8.0;
+    let unit = notation.length.def();
     let Some((metres, points)) = view
         .screen_metres_at(camera.target(), pixels_per_point)
-        .and_then(scale_bar)
+        .and_then(|metres_per_point| scale_bar(metres_per_point, unit, room))
     else {
         return;
     };
@@ -772,9 +796,11 @@ mod composed {
     ///
     /// A clearance row's witness pair is marked while the row is the
     /// selection or `row_hovered` names it ([`marks::witness`]).
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn frame_marks(
         on_screen: Option<&PickIndex>,
         display: &DisplayView,
+        view: Option<screen::View>,
         session: &DocSession,
         tools: &Tools,
         drafts: &Drafts,
@@ -818,8 +844,14 @@ mod composed {
             edges: tools.blend().and_then(crate::blend::BlendTool::held_edges),
             entities,
         };
-        let (mut highlight, mut edges) =
-            marks::compose(index, display, session.selection(), session.hover(), &held);
+        let (mut highlight, mut edges) = marks::compose(
+            index,
+            display,
+            view,
+            session.selection(),
+            session.hover(),
+            &held,
+        );
         let selected = match session.selection() {
             crate::session::Selection::Node(node) => Some(*node),
             _ => None,
@@ -1447,13 +1479,10 @@ impl ViewerBehavior<'_> {
         // selected and what is held. Recomputed every frame; nothing
         // retains it. A datum's mark is sized as it is drawn, against
         // the camera this frame settled on.
-        let marked = self
-            .display
-            .clone()
-            .seen_through(view_of(self.camera, viewport).ok());
         let composed = frame_marks(
             on_screen,
-            &marked,
+            self.display,
+            view_of(self.camera, viewport).ok(),
             self.session,
             self.tools,
             self.drafts,
@@ -1720,23 +1749,47 @@ mod tests {
     use pncad::geom_core::Tol;
     use pncad::select::HitTestError;
 
-    /// **The scale bar is the longest round length under its span**:
-    /// one, two or five times a power of ten, so a 2.5 mm part and an
-    /// 80 mm one framed alike read different lengths.
+    /// **The scale bar is the longest round length under its span, in
+    /// the working unit**: one, two or five times a power of ten of the
+    /// unit, so a 2.5 mm part and an 80 mm one framed alike read
+    /// different lengths, and an inch notation reads whole inches; a
+    /// pane too narrow for the full span gets a shorter bar, and one too
+    /// narrow for any, none.
     #[test]
     fn the_scale_bar_is_a_round_length_under_its_span() {
-        let bar = |metres_per_point: f64| super::scale_bar(metres_per_point).expect("a bar");
+        use pncad::quantity::{IN, M, MM};
+        let wide = 1.0e4;
+        let bar = |metres_per_point: f64, unit: pncad::quantity::LengthUnit, room: f64| {
+            super::scale_bar(metres_per_point, unit.def(), room).expect("a bar")
+        };
         // 120 pt at 0.1 mm a point is 12 mm: the bar is 10 mm.
-        let (metres, points) = bar(1.0e-4);
+        let (metres, points) = bar(1.0e-4, M, wide);
         assert!((metres - 0.01).abs() < 1e-15, "{metres}");
         assert!((points - 100.0).abs() < 1e-9, "{points}");
         // 120 pt at 1 mm a point is 120 mm: the bar is 100 mm.
-        assert!((bar(1.0e-3).0 - 0.1).abs() < 1e-15);
+        assert!((bar(1.0e-3, MM, wide).0 - 0.1).abs() < 1e-15);
         // 120 pt at 3 mm a point is 360 mm: the bar is 200 mm.
-        assert!((bar(3.0e-3).0 - 0.2).abs() < 1e-15);
+        assert!((bar(3.0e-3, M, wide).0 - 0.2).abs() < 1e-15);
         // 120 pt at 5 mm a point is 600 mm: the bar is 500 mm.
-        assert!((bar(5.0e-3).0 - 0.5).abs() < 1e-15);
-        assert!(super::scale_bar(0.0).is_none() && super::scale_bar(f64::NAN).is_none());
+        assert!((bar(5.0e-3, M, wide).0 - 0.5).abs() < 1e-15);
+        // 120 pt at 1 mm a point is 4.72 in: the bar is 2 in, 50.8 mm.
+        let (metres, _) = bar(1.0e-3, IN, wide);
+        assert!((metres - 0.0508).abs() < 1e-15, "{metres}");
+        // 120 pt at 0.5 mm a point is 2.36 in: the bar is 2 in too, and
+        // 0.1 mm a point, 0.47 in: the bar is 0.2 in.
+        assert!((bar(5.0e-4, IN, wide).0 - 0.0508).abs() < 1e-15);
+        assert!((bar(1.0e-4, IN, wide).0 - 0.00508).abs() < 1e-15);
+        // A pane with room for 60 pt at 1 mm a point: 50 mm, not 100.
+        let (metres, points) = bar(1.0e-3, MM, 60.0);
+        assert!(
+            (metres - 0.05).abs() < 1e-15 && points <= 60.0,
+            "{metres} {points}"
+        );
+        assert!(super::scale_bar(1.0e-3, MM.def(), 10.0).is_none());
+        assert!(
+            super::scale_bar(0.0, M.def(), wide).is_none()
+                && super::scale_bar(f64::NAN, M.def(), wide).is_none()
+        );
     }
 
     /// **The triad reads the camera**: from the default three-quarter
@@ -4442,6 +4495,7 @@ mod tests {
         super::frame_marks(
             Some(index),
             &session.display_view(),
+            None,
             session,
             &crate::tools::Tools::new(),
             &crate::drafts::Drafts::default(),

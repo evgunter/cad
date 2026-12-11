@@ -2078,3 +2078,79 @@ fn a_revolves_axis_is_drawn_on_its_profiles_plane() {
         "a profile no revolve reads draws no axis"
     );
 }
+
+/// **The turn arrow runs the way the revolve's angle evaluates**: a
+/// negative angle turns left-handed about the axis (the kernel turns a
+/// positive one right-handed, `sweep::revolve`), so the three-quarter
+/// arc about the head ends on the far side of the profile's plane from
+/// where a positive angle's does — from the plane's in-plane square
+/// `p = n × d`, a right-handed turn of 270° ends at `−n`, a left-handed
+/// one at `+n`, a fixed number of pixels out.
+#[test]
+fn a_revolves_turn_arrow_follows_its_evaluated_angle() {
+    use viewer::camera::Camera;
+    use viewer::input::ViewportSize;
+    let tol = Tol::witness();
+    let pane = ViewportSize {
+        width_px: 1280.0,
+        height_px: 720.0,
+    };
+    let camera = Camera::new(
+        pncad::geom_core::Point3::origin(),
+        0.2,
+        core::f64::consts::FRAC_PI_6,
+        core::f64::consts::FRAC_PI_4,
+        core::f64::consts::FRAC_PI_4,
+        0.2,
+    )
+    .expect("a camera");
+    let view = viewer::screen::view_of(&camera, pane).expect("a view");
+    for (angle, right_handed) in [(TAU / 4.0, true), (-TAU / 4.0, false)] {
+        let mut session = session(tol);
+        let profile = session_insert(
+            &mut session,
+            SessionOp::AddProfile {
+                loops: vec![circle_at([R, 0.0], RO)],
+            },
+        );
+        let revolve = session_insert(
+            &mut session,
+            SessionOp::AddRevolve {
+                profile,
+                axis_through: [len(0.0), len(0.0)],
+                axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+                angle: ang(angle),
+            },
+        );
+        session.pump();
+        let (doc, ev) = session.landed_pair().expect("landed");
+        let display = session.display_view();
+        let [axis] = &viewer::sketch::revolve_axes(doc, ev, revolve, &display, 1e-4, tol)[..]
+        else {
+            panic!("one axis");
+        };
+        assert_eq!(axis.right_handed, right_handed, "angle {angle}");
+        let head = axis.ends[1];
+        let r = view
+            .screen_metres_at(head, viewer::sketch::AXIS_TURN_PX)
+            .expect("a length");
+        let arc = viewer::sketch::RevolveAxis::polylines(axis, Some(view))
+            .into_iter()
+            .find(|line| line.len() > 2)
+            .expect("the turn's arc");
+        let (n, _) = axis.normal.direction_and_length();
+        let start = arc[0] - head;
+        let end = *arc.last().expect("an end") - head;
+        let p = (axis.ends[1] - axis.ends[0]).direction_and_length().0;
+        let p = n.cross(p);
+        assert!(
+            (start - p * r).norm() < 1e-9 * r,
+            "the arc starts at p, {r} m out: {start:?}"
+        );
+        let want = if right_handed { n * -r } else { n * r };
+        assert!(
+            (end - want).norm() < 1e-9 * r,
+            "angle {angle}: the arc ends at {want:?}, not {end:?}"
+        );
+    }
+}

@@ -1378,12 +1378,6 @@ pub struct DisplayView {
     /// them** ([`DisplayView::placing`]). `None` from
     /// [`DisplayState::view`], which knows no editor.
     pub previewed_placement: Option<PreviewedPlacement>,
-    /// **The view a screen-sized drawing is sized against**: a datum's
-    /// square ([`crate::sketch::ShownDatum::sized`]), which the
-    /// selection marks draw as the viewport does. `None` from
-    /// [`DisplayState::view`], which knows no camera; the viewport sets
-    /// it ([`DisplayView::seen_through`]).
-    pub screen: Option<crate::screen::View>,
 }
 
 /// **The copies drawn where the placement editor's draft stands them**,
@@ -1474,13 +1468,6 @@ impl DisplayView {
             previewed_placement: placement,
             ..self
         }
-    }
-
-    /// This view sized against the camera's `screen`
-    /// ([`DisplayView::screen`]).
-    #[must_use]
-    pub fn seen_through(self, screen: Option<crate::screen::View>) -> Self {
-        Self { screen, ..self }
     }
 
     /// **The placement editor's carry of `node`'s copy**, if it
@@ -2083,7 +2070,6 @@ impl DisplayState {
             hidden_spaces: self.hidden_spaces.clone(),
             previewed_profile: None,
             previewed_placement: None,
-            screen: None,
         }
     }
 

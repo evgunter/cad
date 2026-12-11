@@ -429,8 +429,11 @@ pub(crate) use super::wire::trace::DrawnFrame;
 
 /// **How far a profile's loops reach from its origin**, as a lever reads
 /// it ([`crate::mate::reach::loops_reach_from`]). A profile with no loop
-/// yet reaches nowhere: a frame's turn carries nothing of it, so its
-/// lever is zero and it stands on a face as it does on its own `xy`.
+/// yet reaches nowhere, a reach of zero: what its frame then levers is
+/// the frame's own offset alone, and where that decides nothing the frame
+/// takes its turn as it would before any loop exists (a face's chart its
+/// selection, a datum's chart no verdict), so the empty profile stands on
+/// a frame as it does on its own `xy`.
 pub(crate) fn loops_reach<T: crate::mate::SolveScalar>(
     validated: &profile::ValidatedProfile<T>,
     profile: crate::RecipeNodeId,

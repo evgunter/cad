@@ -2324,8 +2324,9 @@ pub struct RevolveAxis {
     /// The profile's plane's normal there, world: square to the axis.
     pub normal: pncad::geom_core::Vec3<f64>,
     /// Whether the revolve turns right-handed about the axis's
-    /// direction: its angle's sign, right-handed where the angle is not
-    /// a written number.
+    /// direction: the sign of its angle as it evaluates (the kernel
+    /// turns a positive angle right-handed, `sweep::revolve`),
+    /// right-handed where the angle has no one value.
     pub right_handed: bool,
 }
 
@@ -2335,6 +2336,10 @@ pub const AXIS_DASH_PX: f64 = 14.0;
 
 /// The radius of the arrow drawn around a revolve axis, in PIXELS.
 pub const AXIS_TURN_PX: f64 = 9.0;
+
+/// The most dashes a revolve axis is drawn with: past it, zoomed in on
+/// a long axis, the dashes lengthen instead of multiplying.
+pub const AXIS_DASHES_MAX: u32 = 256;
 
 impl RevolveAxis {
     /// **The drawing's polylines, sized against `view`**: the axis as a
@@ -2354,11 +2359,18 @@ impl RevolveAxis {
         let (n, _) = self.normal.direction_and_length();
         let p = n.cross(d);
         let mut out = Vec::new();
-        // Dash, gap, dot, gap, along the axis from its tail.
+        // Dash, gap, dot, gap, along the axis from its tail, at most
+        // `AXIS_DASHES_MAX` periods of it.
         let dash = AXIS_DASH_PX * px;
+        let period = dash * (1.0 + 0.3 + 0.12 + 0.3);
+        let stretch = (length / (period * f64::from(AXIS_DASHES_MAX))).max(1.0);
+        let (dash, period) = (dash * stretch, period * stretch);
         let (gap, dot) = (dash * 0.3, dash * 0.12);
-        let mut t = 0.0;
-        while t < length {
+        for k in 0..AXIS_DASHES_MAX {
+            let t = period * f64::from(k);
+            if t >= length {
+                break;
+            }
             let end = (t + dash).min(length);
             out.push(vec![tail + d * t, tail + d * end]);
             let dot_at = end + gap;
@@ -2368,9 +2380,8 @@ impl RevolveAxis {
                     tail + d * (dot_at + dot).min(length),
                 ]);
             }
-            t = dot_at + dot + gap;
         }
-        let tip = dash * 0.6;
+        let tip = AXIS_DASH_PX * px * 0.6;
         for side in [1.0, -1.0] {
             out.push(vec![head, head - d * tip + p * (side * tip * 0.45)]);
         }
@@ -2456,7 +2467,10 @@ fn revolve_axis(
             return None;
         };
         let (profile, _) = doc.defined_by(*profile)?;
-        let port = node.outputs().iter().position(|port| port.name == "axis")?;
+        // The revolve's one axis-kind output.
+        let port = node.outputs().iter().position(|port| {
+            port.kind == pncad::document::PortKind::Of(pncad::document::VarKind::Axis)
+        })?;
         let axis = doc.output(revolve, u8::try_from(port).ok()?)?;
         let PoseValue::Axis(line) = editor_core::eval::bound_pose(
             doc,
@@ -2469,34 +2483,27 @@ fn revolve_axis(
         else {
             return None;
         };
-        let ValuePayload::Profile(value) = &evaluation.value(profile)?.payload else {
-            return None;
-        };
-        // The axis in the profile's own coordinates: it lies in its
-        // plane, so its foot and heading there are all of it.
-        let plane = value.validated.plane();
-        let (o, u, v) = (plane.origin(), plane.u().get(), plane.v().get());
-        let (foot, dir) = (line.foot(), line.dir().get());
-        let foot = [(foot - o).dot(u), (foot - o).dot(v)];
-        let dir = [dir.dot(u), dir.dot(v)];
-        Some((profile, foot, dir))
+        Some((profile, line))
     };
-    let Some((profile, foot, dir)) = read() else {
+    let Some((profile, line)) = read() else {
         return Vec::new();
     };
-    let right_handed = doc
-        .slot_value(revolve, SlotId::RevolveAngle)
-        .is_none_or(|(angle, _)| angle >= 0.0);
+    if display.hidden_outlines.contains(&profile) {
+        return Vec::new();
+    }
+    let right_handed = revolve_angle(doc, revolve).is_none_or(|angle| angle >= 0.0);
     let Some(Ok(drawn)) = drawing(doc, evaluation, chord, profile) else {
         return Vec::new();
     };
+    // The axis and the drawing both stand in the profile's space, the
+    // drawing on the frame the profile is drawn on ([`drawn_plane`]).
+    let (foot, dir) = (line.foot(), line.dir().get());
     // The span of the profile's points along the axis, and a margin.
-    let along = |[x, y]: [f64; 2]| (x - foot[0]) * dir[0] + (y - foot[1]) * dir[1];
     let (lo, hi) = drawn
         .loops
         .iter()
         .flat_map(|lp| lp.points.iter().copied())
-        .map(along)
+        .map(|[x, y]| (drawn.plane.to_world(Point2::new(x, y)) - foot).dot(dir))
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), t| {
             (lo.min(t), hi.max(t))
         });
@@ -2504,30 +2511,66 @@ fn revolve_axis(
         return Vec::new();
     }
     let margin = 0.15 * (hi - lo);
-    let at = |t: f64| Point2::new(foot[0] + dir[0] * t, foot[1] + dir[1] * t);
+    let ends = [foot + dir * (lo - margin), foot + dir * (hi + margin)];
+    let normal = drawn.plane.normal().get();
     let shown = crate::world::shown_spaces(doc, &crate::world::RunStanding::of(evaluation));
     let mut drawings = Vec::new();
     for (space, copy, placing) in shown_placings(doc, evaluation, &shown, doc.node_space(profile)) {
         if space.is_some_and(|space| display.hidden_spaces.contains(&space)) {
             continue;
         }
-        let Ok(frame) = placing.compose(drawn.plane.frame()) else {
-            continue;
-        };
-        let plane = SketchPlane::from_frame(frame);
         let map = display.outline_map(crate::display::FrameKey::drawn(space, profile), copy);
-        let world = |p: Point3<f64>| map.map_or(p, |map| map.transform_point(p));
-        let normal = plane.normal().get();
+        let world = |p: Point3<f64>| {
+            let p = placing.transform_point(p);
+            map.map_or(p, |map| map.transform_point(p))
+        };
+        let normal = placing.transform_vec(normal);
         drawings.push(RevolveAxis {
-            ends: [
-                world(plane.to_world(at(lo - margin))),
-                world(plane.to_world(at(hi + margin))),
-            ],
+            ends: ends.map(world),
             normal: map.map_or(normal, |map| map.transform_vec(normal)),
             right_handed,
         });
     }
     drawings
+}
+
+/// **A revolve's angle as it evaluates** under the document's
+/// variables ([`crate::props::formula_row`]), radians; `None` where it
+/// has no one value.
+fn revolve_angle(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId) -> Option<f64> {
+    let expr = doc.slot_expansion(revolve, SlotId::RevolveAngle)?;
+    let row = crate::props::formula_row(doc, SlotId::RevolveAngle, String::new(), &expr);
+    match row.value.ok()?.one()? {
+        crate::props::SlotValue::Continuous(angle) => Some(angle),
+        crate::props::SlotValue::Count(_) => None,
+    }
+}
+
+/// **The plane a profile's loops stand on in its space**: its own `xy`
+/// ([`profile_plane`]) carried by the frame it is drawn on, where it is
+/// drawn on one (a face's chart, a datum:
+/// [`editor_core::eval::ProfileValue::drawn_frame`]); `Err` for a
+/// frame that does not compose.
+fn on_its_frame(
+    profile: &editor_core::eval::ProfileValue<f64>,
+) -> Result<SketchPlane<f64>, pncad::geom_core::RigidMotionError> {
+    let plane = *profile.validated.plane();
+    profile.drawn_frame().map_or(Ok(plane), |frame| {
+        frame.compose(plane.frame()).map(SketchPlane::from_frame)
+    })
+}
+
+/// **The plane `node`'s loops are drawn on in its space**
+/// ([`on_its_frame`]), which an edit preview of it is drawn on too;
+/// the profile's own `xy` for a node with no profile value yet.
+pub fn drawn_plane(evaluation: Option<&Evaluation<f64>>, node: RecipeNodeId) -> SketchPlane<f64> {
+    evaluation
+        .and_then(|evaluation| evaluation.value(node))
+        .and_then(|value| match &value.payload {
+            ValuePayload::Profile(profile) => on_its_frame(profile).ok(),
+            _ => None,
+        })
+        .unwrap_or_else(profile_plane)
 }
 
 /// `node`'s drawing: `None` for a node with no validated profile
@@ -2541,6 +2584,9 @@ fn drawing(
 ) -> Option<Result<CommittedProfile, ()>> {
     let ValuePayload::Profile(profile) = &evaluation.value(node)?.payload else {
         return None;
+    };
+    let Ok(plane) = on_its_frame(profile) else {
+        return Some(Err(()));
     };
     let loops = profile
         .validated
@@ -2562,7 +2608,7 @@ fn drawing(
         loops
             .map(|loops| CommittedProfile {
                 node,
-                plane: *profile.validated.plane(),
+                plane,
                 loops,
                 datum: false,
                 frame: crate::display::FrameKey::drawn(doc.node_space(node), node),

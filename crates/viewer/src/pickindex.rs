@@ -1134,6 +1134,7 @@ type DrawnOutline<'a> = (RecipeNodeId, bool, Cow<'a, [Vec<Point3<f64>>]>);
 #[derive(Debug)]
 struct Outline {
     node: RecipeNodeId,
+    /// A profile's loops, in its space; empty for a datum.
     loops: Vec<Vec<Point3<f64>>>,
     /// A datum's drawing ([`PickedKind::Datum`]), which is sized on
     /// screen where it is measured ([`crate::sketch::ShownDatum`]);
@@ -1149,11 +1150,17 @@ struct Outline {
 
 impl Outline {
     fn of(profile: crate::sketch::CommittedProfile) -> Self {
-        let loops = profile
-            .loops
-            .iter()
-            .map(|lp| lp.drawn_on(&profile.plane))
-            .collect();
+        // A datum's loops are sized where it is measured, so none are
+        // kept in metres here.
+        let loops = if profile.datum {
+            Vec::new()
+        } else {
+            profile
+                .loops
+                .iter()
+                .map(|lp| lp.drawn_on(&profile.plane))
+                .collect()
+        };
         Self {
             node: profile.node,
             loops,
@@ -2621,13 +2628,15 @@ impl PickIndex {
     /// outline as `display` shows it ([`DisplayView::outline`]: none
     /// where it is hidden, under its space's frame where that is
     /// moved). What the pick measures a cursor against and what the
-    /// profile marks light.
+    /// profile marks light. A datum's is sized against `screen`
+    /// ([`crate::sketch::ShownDatum::sized`]), and is empty without one.
     pub fn drawn_outline<'a>(
         &'a self,
         node: RecipeNodeId,
         display: &'a DisplayView,
+        screen: Option<crate::screen::View>,
     ) -> Cow<'a, [Vec<Point3<f64>>]> {
-        self.drawings_of(node, display)
+        self.drawings_of(node, display, screen)
             .into_iter()
             .next()
             .unwrap_or(Cow::Borrowed(&[][..]))
@@ -2641,8 +2650,9 @@ impl PickIndex {
         &'a self,
         node: RecipeNodeId,
         display: &'a DisplayView,
+        screen: Option<crate::screen::View>,
     ) -> Vec<Cow<'a, [Vec<Point3<f64>>]>> {
-        self.drawn_outlines(display, display.screen)
+        self.drawn_outlines(display, screen)
             .into_iter()
             .filter(|(drawn, _, _)| *drawn == node)
             .map(|(_, _, loops)| loops)
