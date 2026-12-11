@@ -3753,6 +3753,97 @@ fn face_side_of(
 /// the cell.
 pub(crate) type PlanePart = Vec<Vec<[Point3<Interval>; 4]>>;
 
+/// **A sphere face's part of a cell its extent misses: the cell's
+/// slivers at the poles.** Where every whole-turn copy of the face's
+/// azimuth extent is apart from the cell's `u`, the face holds no point
+/// of the cell's image but at the poles, and this names the chart
+/// rectangles, at most one per pole, whose images hold every point of
+/// the face that the cell's image holds: the cell's `v` from its low end
+/// up to `south` and from `north` up to its high end, each kept where the
+/// cell reaches it. Empty where the cell reaches neither, a cell whose
+/// image holds no point of the face. `None`, the cell read whole, off a
+/// sphere, where [`face_extent`] does not read the face's extent as one
+/// rectangle ([`Extent::Known`]), where that extent's `v` is not on the
+/// canonical sheet ([`on_canonical_sheet`]), where a copy of its `u`
+/// meets the cell's or does not certify, and where the turns to try are
+/// not finite or more than [`turn_ladder`] tries.
+///
+/// **Why the rectangles hold the face's points in the cell.** Let `x`
+/// be a point of the face, `x = S(u, v)` with `(u, v)` in the cell.
+///
+/// 1. The face lies within its extent: `x = S(u', v')` for some `(u', v')`
+///    in it ([`face_extent`]: the face lies within the hull of its outer
+///    loop's lift, checked against its lines' face sides; the premise
+///    [`sheets`] reads a cell that misses the extent as holding none of
+///    the face by). Here `S(u, v) = c + R·(radial(u)·cos v + axis·sin v)`
+///    in a rigid frame with `R > 0` (`geom::Surface::Sphere`).
+/// 2. `south` is at least `−π/2` and at least the latitude of any point
+///    `S(u', v')` with `v'` in the extent and below `−π/2`: that point is
+///    `S(u' + π, −π − v')`, whose latitude `−π − v'` is at most
+///    `−π − v_lo`, enclosed. Likewise `north`, at most `π/2` and at most
+///    `π − v_hi`.
+/// 3. Suppose `south < v < north`. Then `−π/2 < v < π/2`, so `x` is no
+///    pole and its latitude is `v`, and on that open band `S` is one to
+///    one up to whole turns of `u`. If `−π/2 ≤ v' ≤ π/2`, then `v'` is no
+///    pole's latitude, as `x` is no pole, so `v' = v` and `u' = u + kτ`
+///    for an integer `k`: `u` lies in the extent's copy moved by `−k`
+///    turns. Every copy that can meet the cell's `u` is tried
+///    ([`turn_ladder`], a turn more each side) and decided apart from it,
+///    enclosed ([`turns`]), so none is. If `v' < −π/2`, `x`'s latitude
+///    is `−π − v' ≤ south` by 2, against `v > south`; likewise past
+///    `π/2`. So `v ≤ south` or `v ≥ north`, and `(u, v)` lies in a
+///    rectangle named here.
+///
+/// No ε is conceded: a copy within rounding of the cell's `u` is not
+/// apart, and the cell is then read whole. A cell reaching both poles
+/// names two rectangles. Only a sphere is read: a cone's apex and a
+/// spindle sheet's apexes are singular too, but their charts and extents
+/// are not read here, and such a cell is read whole.
+pub(crate) fn sphere_pole_slivers(
+    surface: &Surface<Interval>,
+    b: &Boundary,
+    (u, v): ((f64, f64), (f64, f64)),
+    band: Band,
+) -> Option<Vec<((f64, f64), (f64, f64))>> {
+    if !matches!(surface, Surface::Sphere { .. }) || !(u.0 <= u.1 && v.0 <= v.1) {
+        return None;
+    }
+    let Ok(Extent::Known(extent)) = face_extent(surface, b, band) else {
+        return None;
+    };
+    let (ulo, uhi) = extent[Axis::U.index()];
+    let (vlo, vhi) = extent[Axis::V.index()];
+    if !on_canonical_sheet(surface, (vlo, vhi)) {
+        return None;
+    }
+    let apart = turn_ladder((ulo, uhi), u)?.into_iter().all(|k| {
+        let (lo, hi) = (at(ulo) + turns(k), at(uhi) + turns(k));
+        lo.is_certified() && hi.is_certified() && (u.1 < lo.lo() || hi.hi() < u.0)
+    });
+    if !apart {
+        return None;
+    }
+    let (pi, s, n) = (Interval::pi(), pole_latitude(false), pole_latitude(true));
+    let (south_twin, north_twin) = (-pi - at(vlo), pi - at(vhi));
+    if ![s, n, south_twin, north_twin]
+        .iter()
+        .all(|x| x.is_certified())
+    {
+        return None;
+    }
+    let south = s.hi().max(south_twin.hi());
+    let north = n.lo().min(north_twin.lo());
+    Some(
+        [
+            (v.0 <= south).then(|| (u, (v.0, v.1.min(south)))),
+            (north <= v.1).then(|| (u, (v.0.max(north), v.1))),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+    )
+}
+
 /// **A presented rectangle `(x, y)` clipped to `cell`, as quadrilaterals
 /// that each hold the face's part of the cell in it** ([`PlanePart`]):
 /// every point of that part lies in the cell too. On the chart it is
