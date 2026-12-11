@@ -109,7 +109,7 @@ expression that names an undeclared variable refuses typed, and the
 refusal offers to create it — the form opened and prefilled, with the
 dimension left as your pick.
 
-Each surface has one scope (GUI-DESIGN G7). A one-line menu bar under
+Each surface has one scope. A one-line menu bar under
 the toolbar (**Add**, **Combine**, **Reshape**, **Assemble**,
 **Require**) lists everything that can be made, always, and never
 wraps. An entry that cannot apply now is greyed and its hover says

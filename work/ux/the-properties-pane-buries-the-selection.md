@@ -37,8 +37,7 @@ is off in the right pane." Driven in a 1400 × 900 window:
 `properties_ui` (`crates/viewer/src/pane/properties.rs:56`) draws five
 scopes in call order (creation, the open tool, the selection, the
 variables, the part-file sources), so where a thing sits is the height
-of everything above it. Each scope has its own surface instead
-(GUI-DESIGN G7):
+of everything above it. Each scope has its own surface instead:
 
 - **A create bar**: one non-wrapping line of menus under the toolbar
   (`Add ▾  Combine ▾  Reshape ▾  Assemble ▾  Require ▾`) lists
