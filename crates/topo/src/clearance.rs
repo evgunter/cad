@@ -5907,7 +5907,7 @@ fn below_floor<T: Real>(root: &Window<'_, T>, u: (f64, f64), v: (f64, f64), halv
     // `2^-halvings`, exact; past the exponent range it is 0 (or
     // infinite), which no area is under (or every area is).
     let floor = 0.5f64.powi(i32::try_from(halvings).unwrap_or(i32::MAX));
-    share(u, root.u) * share(v, root.v) < floor * core::f64::consts::FRAC_1_SQRT_2
+    share(u, root.u) * share(v, root.v) < floor * 0.3
 }
 
 // ------------------------------------------------------ the lane door
