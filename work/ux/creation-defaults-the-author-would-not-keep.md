@@ -1,11 +1,12 @@
 ---
 id: creation-defaults-the-author-would-not-keep
 kind: issue
-title: creation gestures fill in more than a minimal sensible default: a whole sample part, a four-step square, a step that need not be valid
-status: open
+title: the revolve's default axis stands a profile-width clear, so a first revolve makes a ring
+status: parked
 opened: 2026-12-10
 priority: P1
 cost: M
+blocked_on: [8952]
 ---
 
 ## The rule (Ev, in chat, 2026-12-10)
