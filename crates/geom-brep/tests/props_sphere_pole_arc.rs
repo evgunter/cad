@@ -75,7 +75,8 @@ fn notched_cap(inset: f64, forward: bool) -> Vec<LoopEdge<f64>> {
     vec![arc, great_arc(to, from, 1, 0)]
 }
 
-/// [`notched_arc`], run forward with a notch of half-width `gap`, closed
+/// [`notched_arc`] of angular radius `beta`, run forward with a notch
+/// of half-width `gap`, closed
 /// through the south pole: from each end of the
 /// notch away from the cap to the equator, a fiftieth of a radian either
 /// side of the meridian opposite the cap, then to the south pole. The
@@ -83,8 +84,8 @@ fn notched_cap(inset: f64, forward: bool) -> Vec<LoopEdge<f64>> {
 /// side, and the loop is simple: its two components are the far side
 /// and the cap joined through the notch to the corridor between the
 /// two arcs out of it, which holds the north pole's foot.
-fn keyhole(inset: f64, gap: f64) -> Vec<LoopEdge<f64>> {
-    let (arc, from, to) = notched_arc(0.01, inset, gap, true);
+fn keyhole(beta: f64, inset: f64, gap: f64) -> Vec<LoopEdge<f64>> {
+    let (arc, from, to) = notched_arc(beta, inset, gap, true);
     let south = p3(0.0, 0.0, -1.0);
     let equator = |at: Point3<f64>| p3(-(0.02_f64.cos()), 0.02_f64.sin().copysign(at.y), 0.0);
     vec![
@@ -130,7 +131,7 @@ fn a_pole_inside_a_notched_small_circle_reads_its_side() {
 #[test]
 fn a_pole_inside_a_notched_keyhole_refuses_the_bit_that_holds_it() {
     assert_eq!(
-        reads(&keyhole(50.0 * eps(), 20.0 * eps())),
+        reads(&keyhole(0.01, 50.0 * eps(), 20.0 * eps())),
         (Ok(MaterialSign::Encoded(Sign::Negative)), [false, true]),
         "the north pole is left of the loop"
     );
@@ -165,9 +166,27 @@ fn a_pole_outside_a_reversed_notched_small_circle_reads_its_side() {
 fn a_pole_in_band_of_a_notched_keyhole_reads_its_side_off_the_arc() {
     for inset in [0.5 * eps(), -0.5 * eps()] {
         assert_eq!(
-            reads(&keyhole(inset, 15.0 * eps())),
+            reads(&keyhole(0.01, inset, 15.0 * eps())),
             (Ok(MaterialSign::Encoded(Sign::Negative)), [false, true]),
             "inset {inset:e}: the north pole is left of the loop"
         );
     }
+}
+
+/// **A pole on a large circle whose notch is a few bands wide reads its
+/// foot in the notch.** The arc spans a whole turn less `2·12ε/ρ`, so
+/// whether the pole's foot is in its span is decided a few bands from
+/// its ends, where the arc's direction from its midpoint moves by the
+/// half-gap's sine per radian: read as the span's half-angle cosine
+/// against the foot's, the sign is within the directions' rounding once
+/// the half-gap's angle nears `√u` (at the finest ε rows), and the pole
+/// reads on the arc. Read on the chord to the notch's midpoint, it is off
+/// the arc and left of the loop.
+#[test]
+fn a_pole_in_a_narrow_notch_of_a_large_circle_reads_off_the_arc() {
+    assert_eq!(
+        reads(&keyhole(1.2, 0.0, 12.0 * eps())),
+        (Ok(MaterialSign::Encoded(Sign::Negative)), [false, true]),
+        "the north pole is left of the loop"
+    );
 }

@@ -99,12 +99,9 @@ pub enum MaterialSign {
     ///   is no defect, as the flipped bit describes the complement,
     ///   another valid body;
     ///   and, the same answer by the band rather than by the geometry,
-    ///   one with a pole off its loop but within the ambiguity band of
-    ///   a great (or near-great) carrier's plane: its antipode is the
-    ///   same distance from that plane, so both readings escalate and
-    ///   neither pole is read, though the face may hold neither
-    ///   (`props_sphere_pole_side.rs`,
-    ///   `a_pole_in_the_band_of_a_great_carriers_plane_leaves_the_loop_unread`);
+    ///   one each of whose poles is off its loop but within the
+    ///   ambiguity band of an arc of it, so neither is read, though the
+    ///   face may hold neither;
     /// * one whose loop has a pole off it on EACH side, neither at a tip
     ///   the face holds (a rim-only cap or a tilted cap holding a pole).
     ///   Under either sense such a face holds a pole that is not its
@@ -5077,8 +5074,10 @@ pub fn sphere_region_cover<T: Decide>(
 /// so on a small circle a band on the height would read a pole many
 /// bands off the circle as in its plane.
 ///
-/// Its sign is the arc's circulation about the point ([`circulation`]);
-/// Zero leaves it unread (`None`).
+/// Its sign is the arc's circulation about the point ([`circulation`]).
+/// Zero, or in band with the foot clear of the arc, leaves it unread
+/// (`None`); in band with the foot not clear, the point is in band of the
+/// arc, and the distance's escalation is the answer.
 fn pole_against_arc<T: Decide>(
     center: Point3<T>,
     radius: T,
@@ -5090,26 +5089,29 @@ fn pole_against_arc<T: Decide>(
     let distance = (arc.radius.atan2((arc.centre - center).dot(arc.axis))
         - arc.axis.cross(w).norm().atan2(arc.axis.dot(w)))
         * radius;
-    Ok(
-        match classify_as(
-            "props_sphere_pole_circle",
-            Margin::of(distance),
+    let on_arc = || {
+        classify_as(
+            "props_sphere_pole_on_arc",
+            arc_point_margin(arc, p),
             band,
             PropsCheck::Inventory,
-        )? {
-            Sign::Positive => (Some(circulation(arc, NonzeroSign::Positive)), false),
-            Sign::Negative => (Some(circulation(arc, NonzeroSign::Negative)), false),
-            Sign::Zero => {
-                let on = classify_as(
-                    "props_sphere_pole_on_arc",
-                    arc_point_margin(arc, p),
-                    band,
-                    PropsCheck::Inventory,
-                )? != Sign::Negative;
-                (None, on)
-            }
+        )
+        .map(|s| s != Sign::Negative)
+    };
+    match classify_as(
+        "props_sphere_pole_circle",
+        Margin::of(distance),
+        band,
+        PropsCheck::Inventory,
+    ) {
+        Ok(Sign::Positive) => Ok((Some(circulation(arc, NonzeroSign::Positive)), false)),
+        Ok(Sign::Negative) => Ok((Some(circulation(arc, NonzeroSign::Negative)), false)),
+        Ok(Sign::Zero) => Ok((None, on_arc()?)),
+        Err(banded) => match on_arc() {
+            Ok(false) => Ok((None, false)),
+            _ => Err(banded),
         },
-    )
+    }
 }
 
 /// **Which side of the loop the pole in direction `pole` lies on**:
@@ -5608,22 +5610,33 @@ fn sphere_meridian_pole_margins<T: Decide>(
 /// turn on), and `dt` the span, which its caller has decided is one
 /// certification produces, `0 < dt ≤ τ`.
 ///
-/// Sign: the point lies in the closed span iff its direction is within
-/// `dt/2` of the span's midpoint direction — one dot test,
-/// `⟨P, M⟩ − cos(dt/2)`, whose zero set on the circle is exactly the two
-/// span endpoints. Magnitude: the CHORD to the nearer span endpoint,
-/// the point deviation of moving the point onto the span boundary once
-/// levered by the radius. Direction arithmetic, no `atan2` and no range
-/// reduction: an angle extraction is wide at its branch cut (an arc
-/// anchored at a pole put an interval enclosure exactly there, live on
-/// the die-fillet corpus) and a mod-2π `floor` spans its integer step
-/// at a period boundary, either widening the margin to the whole period
-/// and forcing an escalation the scalar lane does not have.
+/// Sign: for a span of at most half a turn, the point is in it iff its
+/// chord to the span's midpoint is at most the half-span's chord,
+/// `2·sin(dt/4)`; for a longer span, iff its chord to the gap's
+/// midpoint is at least the half-gap's, `2·sin((τ − dt)/4)`. Each zero
+/// set on the circle is exactly the two span endpoints, where the chord
+/// moves at least `cos(π/4)` per radian, so the sign is read to the
+/// direction's own precision however near a whole turn the span is.
+/// Magnitude: the CHORD to the nearer span endpoint, the point
+/// deviation of moving the point onto the span boundary once levered by
+/// the radius. Direction arithmetic, no `atan2` and no range reduction:
+/// an angle extraction is wide at its branch cut (an arc anchored at a
+/// pole put an interval enclosure exactly there, live on the die-fillet
+/// corpus) and a mod-2π `floor` spans its integer step at a period
+/// boundary, either widening the margin to the whole period and forcing
+/// an escalation the scalar lane does not have.
 fn span_membership<T: Real>(ps: T, pc: T, dt: T) -> T {
-    let (sd2, cd2) = (dt * T::from_f64(0.5)).sin_cos();
+    let quarter = T::from_f64(0.25);
+    let (sm, cm) = (dt * T::from_f64(0.5)).sin_cos();
     let (sdt, cdt) = dt.sin_cos();
-    let f = ps * cd2 + pc * sd2 - cd2;
     // powi(2), not x*x (see `UnitLevel::gap`).
+    let to_middle = ((ps - cm).powi(2) + (pc - sm).powi(2)).sqrt();
+    let to_gap = ((ps + cm).powi(2) + (pc + sm).powi(2)).sqrt();
+    let two = T::from_f64(2.0);
+    let f = (dt - T::pi()).select_le_zero(
+        two * (dt * quarter).sin() - to_middle,
+        to_gap - two * ((T::tau() - dt) * quarter).sin(),
+    );
     let chord_a = ((ps - T::one()).powi(2) + pc.powi(2)).sqrt();
     let chord_b = ((ps - cdt).powi(2) + (pc - sdt).powi(2)).sqrt();
     // `copysign` transfers the membership sign onto the chord; at an
@@ -7619,9 +7632,10 @@ mod pole_climb_rows {
     }
 
     /// The north pole `(0, 0, 1)` against two arcs: an arc of a circle
-    /// of angular radius `0.3` that passes `3e-9` from it (read first: in
-    /// band), then the great circle in the `xz` plane from `(−1, 0, 0)`
-    /// over half a turn, through the pole (on it).
+    /// of angular radius `0.3` that passes `3e-9` from it, over the
+    /// pole's foot (read first: in band), then the great circle in the
+    /// `xz` plane from `(−1, 0, 0)` over half a turn, through the pole (on
+    /// it).
     fn in_band_then_through_the_pole() -> SphereLoop<f64> {
         let (beta, alpha) = (0.3_f64, 0.3 - 3e-9);
         let axis = Vec3::new(alpha.sin(), 0.0, alpha.cos());
@@ -7631,7 +7645,7 @@ mod pole_climb_rows {
                 centre,
                 axis,
                 centre + Vec3::new(0.0, beta.sin(), 0.0),
-                1.0,
+                2.0,
             ),
             arc(
                 Point3::new(0.0, 0.0, 0.0),
@@ -7663,9 +7677,10 @@ mod pole_climb_rows {
     }
 
     /// **A pole against an arc reads its circulation off its distance to
-    /// the arc's circle** ([`pole_against_arc`]): definite, its sign
-    /// (here outside the cap, `+1`); Zero and off the arc, unread rather
-    /// than defaulted; Zero with its foot in the span, on the arc.
+    /// the arc's circle** ([`pole_against_arc`]): definite, its sign;
+    /// Zero or in band with its foot clear of the arc, unread rather than
+    /// defaulted; Zero with its foot in the span, on the arc; in band
+    /// with its foot in the span, in band of the arc.
     #[test]
     fn a_pole_against_an_arc_reads_its_circulation_off_the_circle() {
         let band = Band::new(1e-9, 1e-8).unwrap();
@@ -7692,6 +7707,14 @@ mod pole_climb_rows {
         assert_eq!(read(at(-1e-6, -0.5)), (Some(-1.0), false), "definite inside");
         assert_eq!(read(at(3e-10, -0.5)), (None, false), "Zero, off the arc");
         assert_eq!(read(at(3e-10, 0.5)), (None, true), "Zero, on the arc");
+        assert_eq!(read(at(3e-9, -0.5)), (None, false), "in band, off the arc");
+        assert!(
+            matches!(
+                pole_against_arc(o, 1.0, &rim, at(3e-9, 0.5), band),
+                Err(PropsError::Escalated { .. })
+            ),
+            "in band, over the arc"
+        );
     }
 
     /// **A member arc holding the pole answers past one in band**
