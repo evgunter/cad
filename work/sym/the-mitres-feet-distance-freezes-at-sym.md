@@ -510,3 +510,78 @@ at 1 543 terms.
   `inari`'s backend), so FLINT is at most an offline oracle.
 
 **Decided** (Ev, 2026-12-10, PR 8917): "yes, of course! good catch." E12's sentence now reads lowest terms, with `sqrt` and `abs` as algebraic atoms.
+
+## 2026-12-10 — the fix pass after the two reviews
+
+Both reviews (`review/lowterms-r1.md` on `sym/lowterms-review-r1`,
+`review/lowterms-r2.md` on `sym/lowterms-review-r2`) found no false
+proof and an exact gcd. What the adjudication took, and what was done:
+
+- **The build under `sym-profile-testing`**: `signed.rs`'s test called
+  `Form::quotient` with two arguments. The two profile rows it hid are
+  re-cut to test their names: the `Terms` freeze is now a product past
+  the WORK bound (two 130-parameter sums, 16,900 pairs against 16,640),
+  and rule G's clock reads the split (`sqrt(x²/y²) − |x|/|y|`) and pins
+  the exact quotient as asked and never dividing
+  (`rule-g-s-exact-quotient-is-a-no-op-in-lowest-terms`).
+- **The gcd memo's key** is now `(numerator, key, max_work, the ring's
+  coefficient bound)`: the gcd reads the ring through its lift and its
+  checking division, so a retry attempt at a wider ring is its own
+  entry. Kept on the thread, where it was measured.
+- **The per-node reduction memo** keys the session's rules, not the
+  pass's: the pass's arithmetic knows the roots exactly where the
+  session's rule A is on, so the kept-atom ladder's rule-A-off attempt
+  is its own entry.
+- **`Form::add` reduces root squares** in its numerator: a root below
+  the line is a key of its own, so a cofactor carries it (`1/s + s`
+  held `s²`). The doc that said otherwise is gone.
+- **The keys' invariant, said as it is**: each key is monic and
+  square-free, the keys one reciprocal mints are pairwise coprime, and
+  two keys of a product may share a factor (`1/(x² − 1)·1/(x − 1)`);
+  the form is still in lowest terms and canonical.
+- **Budget effects that do not freeze are reported.** A gcd or
+  square-free split out of work, an exact division at its step cap
+  (now `max_work` steps, which is the old fixed 65,536 at the door's
+  512 terms), and a root square held past the budget each note
+  `form::fell_short`; the walk marks the node and every node above it
+  (`Session::budget_short`), and `froze_on_its_budget` reads it, so a
+  decision such a form leaves unproven reads `Budget`. Brown's
+  univariate contents, gcds and interpolation are metered in `Work`.
+- **`reduce_roots` is not refusal-identical** to a term-by-term
+  substitution, and its docs now say so: it forms each power's factor
+  before the size check, counts a cancelled monomial against the work
+  bound until the pass ends, and reads the degree once per pass; where
+  both build, the form is the same. The "all exact; none changes a
+  form" of the speed-ups above holds for the forms both spellings
+  build, not for where they refuse.
+- **`Form::mul_crossed` is the whole product's settle only while every
+  gcd answers** and both operands are in lowest terms; at the work
+  bound the crossed form can be the more reduced. Its docs say so.
+- **`sqrt_rational` splits a factor two out of a constant root**
+  (`root.rs`): `sqrt(2f) = sqrt(2)·sqrt(f)`, so two dyadic constants
+  that differ by a power of two meet as products of the same atoms.
+  It changes the constant normal form, and was recorded only in commit
+  messages before this line.
+- **The dial-off row that stopped proving**:
+  `decide_4_root_quotient_rows::the_split_spelling_is_what_the_quotient_trades`'s
+  dial-off arm was `proven` on main and is `refused` here, so "no
+  geom-core row stops proving" above was wrong for a non-shipped tier.
+  The split spelling `sqrt(N/D) − sqrt(N)/sqrt(D)` met with the exact
+  quotient off because the root was minted over `N/D` as written; in
+  lowest terms `N/D` is `Q` before any root is minted, with the dial
+  on or off, and meeting `sqrt(N)` would need `N` factored. The trade
+  is right: the shipped tier refused it on main too, and lowest terms
+  gives every tier the meetings the exact quotient gave one.
+- **`sym_9_the_drive_writes_the_ladders_receipt`** read `retried 0` at
+  the drive's default budget, so its ladder column was never written.
+  It now reads the pad's leaf at 64 terms, where 11 of its 1510
+  theorems are retried (hosted run 48722099660).
+- **The `[178, 2]` reading** of the parameter D-tab, which an earlier
+  entry on this branch pinned and then re-pinned `[172, 8]`: neither
+  review reproduced it, in any order of the documents, with the gcd
+  memo or without, at the head or at `97340a8e99` (r1: 48715425659,
+  48715428838, 48717091612; r2: 48713330449, 48715110851). It is
+  dropped as a reading of an older tree, not a defect of the branch.
+- **Filed**: `a-form-is-not-in-lowest-terms-past-a-declined-gcd` (P3)
+  and `a-root-square-held-past-the-budget-breaks-e12s-no-power-of-two`
+  (P3), the two E12 deviations the fixes leave.
