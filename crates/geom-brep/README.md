@@ -96,8 +96,11 @@ other components, and any near-miss region where the surfaces approach
 without crossing) (`intersect::tube_bounds`, read by
 `edge_nurbs::analytic_rung3`). Limb 2 within ε of both surfaces then puts the
 carrier on the named component, which the witness mid-pin identifies.
-(1) On-locus residual at the fixed `CERT_SAMPLES` schedule: `|f(C(t))|`
-in metres for an analytic operand (`implicit.rs`); for a NURBS operand
+(1) On-locus residual at the fixed `CERT_SAMPLES` schedule: for an
+analytic operand the within-band reader's measured miss, the point's
+distance from the surface read from below (`within_band::MissMeter`), so
+a sample decided past the band is a miss and one within it proves
+nothing limb 2 does not; for a NURBS operand
 `|C(t) − S(u*,v*)|` at the projected foot point; any point of the
 surface bounds the distance from above, so a foot is owed no limb of
 its own.
@@ -211,11 +214,40 @@ certificate it is the carrier's distance from the surface, bounded
 below by `|f|` over an upper bound on the factor that divides it to
 metres, read off the break's point. Against a NURBS operand it is the
 bound's own quantity at a point, a bound on the miss.
-(3) The uniqueness tube: over a chain of boxes of certified radius
-around the carrier, the enclosure of `(∇f₁ × ∇f₂)·e` excludes zero, so
-by a mean-value argument each slice holds at most one solution, and each
+(3) The uniqueness tube: over a chain of boxes around the carrier, each
+padded by a rung of the radius ladder, the enclosure of limb 3's graph
+quantity excludes zero, so each slice of a box holds at most one
+solution, and each
 connected piece of the solution set in a box ends on the box's boundary
-at two points. The solution set in the chain is one arc, and it spans
+at two points. Two solutions `x`, `y` on one slice give
+`∇f₁(ξ₁)·(x − y) = 0` and `∇f₂(ξ₂)·(x − y) = 0` at mean-value points
+`ξ₁`, `ξ₂` of their chord, so the quantity is `(∇f₁(ξ₁) × ∇f₂(ξ₂))·e`
+with the two gradients read at independent points of the box. Where
+both forms are quadratic (a plane, a sphere, a cylinder)
+`f(x) − f(y) = ∇f((x + y)/2)·(x − y)` exactly: both points are the
+chord's midpoint, which lies in the box, and the quantity is read at
+one point of the box (`ssi::enclose::graph_quantity`). A torus's form
+is quartic and a cone's is its elevation, and a pair with either reads
+two points. Which reading a pair takes is its forms' alone, never one
+reading tried after the other. On the ℝ³ arm the chain is limb 3's own
+cover of the carrier: one box a span of its certification net, and at
+a rung every box still to halve is halved at its span's midpoint, round
+by round, until every box is a graph or the rounds stop. A box is still
+to halve where, padded by the rung, it is no graph, it is wider than
+the rung, and its padding alone does not hold it: the rung's own box
+about the carrier's point at the middle of its span is a graph. A box
+no wider than its rung, or one whose rung-box about that point is no
+graph, is held by its padding, which halving does not narrow; the
+second is a stop rule and not a theorem (a half reads across its own
+axis), under which the same rungs proved as without it on every case
+measured (1,344 carriers, pairs and rungs). The rounds stop by the
+crate's rule (`crate::descent`, in its own units, `CoverStop`): the
+rung is lost, some box being no graph and not to be halved, so no
+other is halved; the widest box still to halve did not narrow over two
+rounds running, a backstop no row reaches; or the next round would
+pass the work bound, sixteen halvings a box of the first cover and 2048
+at the least. A half is the same curve's hull over half the span, so
+the carrier is not touched and nothing is re-proposed. The solution set in the chain is one arc, and it spans
 the carrier; the proof is the same at every door, a search's and an
 edge's at rest. For a carrier between two analytic surfaces the three
 limbs are the edge certificate's own (`edge_nurbs::analytic_edge_limbs`,
@@ -258,9 +290,10 @@ boundary pass reads within ε of the plane and not clear. So the arc
 spans the carrier (chart edges walked in runs of one sign or monotone,
 ℝ³ faces by Krawczyk). A
 rung whose chain is a graph but not one arc gives way to a narrower one. A
-chain may end at a node of the section (C5). Its radius is then read
+chart chain may end at a node of the section (C5). Its radius is then read
 box by box, narrowing in proportion to the box's distance from the
-node, and the pad a site reads is the widest of the cells it lies in
+node. The pad a site reads there is not that radius but its own claim,
+the widest of the cells the site lies in
 (the carry's, C5: the boxes' windows cut to the knot rectangle, less
 the cells the partner's form clears of the band, the node's own box
 kept whole), each the farthest that cell's image stands from the
@@ -298,41 +331,62 @@ cleared by the mean-value form along the coordinate axes and each
 chart's normal), and an end is reached where the slice through it holds
 a solution or a box about it, `ε/8` per axis at that axis's chart speed,
 holds one on its boundary (`ssi/four.rs`). At rest the edge certificate
-derives both charts' images of the carrier from the fixed foot schedule,
-decides each interior sample's two normals transversal, and certifies
-the pair with this tube (`edge_nurbs::nurbs_pair_limbs`). A plane,
+reads both charts' rows of the carrier from the one image function
+(below), decides each interior sample's two normals transversal, and
+certifies the pair with this tube (`edge_nurbs::nurbs_pair_limbs`). A plane,
 sphere, cylinder or ring torus beside one spline chart is certified at
 rest through one door (`edge_nurbs::residual_nurbs_limbs`), on the wall
 pcurve's chain and the chart form above. Each interior sample's two
 normals, the partner's at the wall's foot (a curved partner's gradient
 there) and the wall's own, are decided transversal at the shorter of the
 extent and either surface's curvature radius there. The wall's image of
-the carrier is derived from the same foot schedule: beside a plane it is
-the feet's degree-1 interpolant, and beside a curved partner, whose arc
-bends in the chart, it is the image the pcurve mint climbs to for the
-same carrier (`edge_nurbs::general_chart_image`), whose nodes depend on
-the band. An image is evidence: limb 2 bounds its distance from the
-carrier on the wall's knot rectangle, and holds the image to the
-rectangle, since past it the composite reads the boundary cell's
+the carrier is the wall's pcurve row, from the one image function the
+pcurve mint and the trace also call. Limbs 1 and 2 on a spline chart
+are that row's certificate. An image whose refinement reaches its cap
+ends as a cap reached, never as a refusal of the edge. An image is evidence:
+limb 2 bounds its distance from the carrier on the wall's knot
+rectangle, and holds the image to the rectangle, since past it the composite reads the boundary cell's
 polynomial extension (`ssi::certify::chart_domain_limb`: an escape in
 the band is added to the bound, one past it refuses). A pcurve row's
 check 4 holds its fitted image the same way. The certificate records the tube
 by kind, a radius in metres or the per-axis chart pad (`SsiTube`), and
 the exhaustiveness accounting banks exactly the region it records.
+On the ℝ³ arm the tube and the pad are two claims about one carrier.
+The tube is the widest rung whose cover proves one arc, and the
+accounting reads it. The narrow rung is the narrowest whose own cover
+is a graph and proves one arc, read from the ladder's floor up; no
+trilean decides its margin, since a zero-free enclosure and a one-arc
+proof are certified at any size. The carry asks it of each branch it
+carries, and no other reader does, so a search nobody carries and an
+edge at rest record none. A marched component's pad is the narrow
+cover's reach, read box by box, the farthest a box of it stands from
+the carrier; an open arc, which runs on past its carrier's ends inside
+the tube, reads the tube's first and last boxes with it. A loop's
+winding is read over the narrow cover too, whose boxes meet only their
+neighbours. Neither cover is stored: it is a function of the carrier,
+the pair and the rung, and a reader re-derives it by the one function
+limb 3 proved over, at the box count the certificate recorded for that
+rung or not at all (`ssi::certify::counted_chain`), so the region
+banked is the region proved.
 A component outside the chain is C3's exhaustiveness obligation, a
 separate theorem. Refusal
 is typed, never a retry loop, and one rule decides the chosen rung's
 transversality enclosure: its near end past the band proves the tube;
 the whole enclosure inside the zero band refuses as a sliver
-(`SsiError::TubeStraddles`), two branches passing within the band of
-each other, a genuine sliver of the operand pair at this tolerance
-(F6); and anything else escalates (`SsiError::CertificateEscalated` on
-the tube): a near end in the escalation band under
-`ssi_tube_transversality`, and an enclosure that holds zero or reaches
-past the band from inside it under `ssi_tube_transversality_straddle`
-and its ends' row, F6's ladder speaking. An enclosure that holds zero
-proves no bound, so it is never read as a margin of zero; the
-enclosure's own slack can straddle, and escalates the same way. Hull bounds are an entry requirement: no schedule-max-only
+(`SsiError::TubeStraddles`, naming on the ℝ³ arm where its narrowest
+rung's cover stopped), two branches passing within the band of each
+other, a genuine sliver of the operand pair at this tolerance (F6); and
+anything else escalates (`SsiError::CertificateEscalated` on the tube):
+a near end in the escalation band under `ssi_tube_transversality`, and
+an enclosure that holds zero or reaches past the band from inside it
+under `ssi_tube_transversality_straddle` and its ends' row, F6's ladder
+speaking. An enclosure that holds zero proves no bound, so it is never
+read as a margin of zero. A pair that reads two points can straddle
+where the surfaces cross cleanly, since the range of two independent
+gradients over a box is wider than the crossing's own; the cover's
+halving narrows it with the box, and where the stop rule ends that
+first the enclosure is decided the same way, as is the enclosure's own
+slack. Hull bounds are an entry requirement: no schedule-max-only
 certificate ever reaches an at-rest body, and the tube is required for
 every fitted `Intersection`, not only where several branches were found.
 The witness is `carrier(mid)`, minted from the cache the schedule sees.
@@ -425,16 +479,10 @@ margin each earlier round refused (`SsiError::RefinementExhausted`). At
 the wall, a refused residual that stopped falling over the last two
 rounds ends in the tolerance as the arithmetic's floor; one still
 falling ends as the curvature-held march's does.
-A certified ℝ³ analytic branch is refined once more where limb 3
-certifies it narrowly (`refine_for_tube`): the tube's rung is the
-whole chain's, so where a chain box wider than the ladder's next rung
-up is no graph padded by it, the gaps that box meets are halved the
-same way, the carrier is refitted and certified again, and the finer
-carrier is kept only where its tube is wider. These rounds keep a
-certified carrier throughout and refuse nothing: they stop where no box
-holds the tube, nothing halves, the step wall would be passed, the
-finer tube is no wider, or the finer carrier does not certify; each
-kept round climbs a rung, so there are at most `SSI_TUBE_RUNGS`.
+A certified branch is not refined for its tube. The tube's rung is the
+whole chain's, and where a chain box is wide against a rung limb 3
+halves its own cover of the carrier (C2), so the samples a branch was
+certified on are the samples it keeps.
 Before any march, the
 plane × NURBS lane decides its own domain boundary, the wall's knot
 rectangle, against the plane, one side at a time (`ssi::boundary`: the
@@ -1128,8 +1176,8 @@ branch, a loop's on a closed one, each claimed winding held, else a
 desync), and
 otherwise the march's own closed branches (`Components::Marched`), each
 winding about an operand as the fitted loop's turns about the
-operand's axis and core circle, read over the loop's uniqueness tube
-in ℝ³, say (`pair_section::winds`); a point is read on a carried loop within the
+operand's axis and core circle, read over the loop's narrow chain
+in ℝ³ (C2), say (`pair_section::winds`); a point is read on a carried loop within the
 band padded by the loop's pad (`CarriedComponent::pad`, where its
 closeness and uniqueness are argued). A reader that needs a list no closed form
 counts carries; a site's component is its foot on the carried section,

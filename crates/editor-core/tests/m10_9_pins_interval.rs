@@ -134,9 +134,11 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
             certifies_at: 3.029e2,
             refuses_at: Some(4.395e2),
             refused_by: None,
-            // Door shut the link certifies whole: the four decisions the
-            // registry discharges are numeric, inside the band.
-            door: Door::Buys(4),
+            // Door shut the link certifies whole. The four decisions the
+            // registry discharged are theorems of the tier's own algebra
+            // with the normal form in lowest terms (the mitre item,
+            // `sym/lowterms`), so shut it reads the shipped receipt.
+            door: Door::Buys(0),
             at: Box::new(move |s: f64| crate::m10_9_r2_probes_interval::link(s, tol).0),
         },
         Study {
@@ -154,8 +156,11 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
             // (`work/sym/the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided.md`).
             // Fifty-eight on this tree: a wedge's reading decided at both
             // bounds of its reach (`geom_brep::decide_at_reach`) asks its
-            // 14 Zeros again, and the door discharges 7 of them.
-            door: Door::Buys(58),
+            // 14 Zeros again, and the door discharges 7 of them. 58 -> 77
+            // with the normal form in lowest terms (`sym/lowterms`): the
+            // shipped replay proves 1372 where the door-shut one proves
+            // 1295, its frozen count unmoved at 366.
+            door: Door::Buys(77),
             at: Box::new(move |s: f64| crate::m10_7_r2_probes_interval::bracket(s, tol).0),
         },
         Study {

@@ -10,7 +10,7 @@
 //! `S`'s own argument — stands in a residual forever. That is what a
 //! candidate norm on a tilted frame is made of: the normal's own root
 //! `S = sqrt(P)` beside `‖v‖ = sqrt(1/S²)`, which rule A turns into
-//! `sqrt(1/X)` and rule E's scale step then spells as
+//! `sqrt(1/X)` and the normal form then spells as
 //! `sqrt((16/17)/(1 + 8t/17 + 16t²/17))` — a root over a QUOTIENT,
 //! keyed on a form nothing else is keyed on.
 //!
@@ -39,8 +39,8 @@
 //!
 //! `sqrt(N/D) = sqrt(N)/sqrt(D)` needs `D > 0` where it is used, not
 //! merely `N/D ≥ 0`: at `N ≤ 0, D < 0` the left side is real and
-//! neither root on the right is. `D ≠ 0` is rule E's four-source
-//! denominator argument ([`quotient`]) — a denominator the form carries
+//! neither root on the right is. `D ≠ 0` is the normal form's
+//! four-source denominator argument ([`Form`](form::Form)'s "why the zero test stays a theorem") — a denominator the form carries
 //! has a value, so it is non-zero wherever the expression has one.
 //! What is left is a SIGN for `D`, and it is PROVED from the form,
 //! never inferred from what else the session happens to hold:
@@ -103,18 +103,16 @@
 //! `canonical_root && root_quotient`). Where `D` does not divide `N`,
 //! or `Q`'s own root declines, the split is asked as before.
 //!
-//! **Why it is needed.** Rule E ([`quotient`]) divides out the
-//! MONOMIAL both halves share, and says of itself that it is not a
-//! polynomial GCD: `(x + 1)` dividing both halves stays. A root keyed
-//! through the split of such a quotient keys its halves' factors
-//! separately — `|R³|/R²`, say, where the value is `|R|` — and on wide
-//! coefficients the split declines on the ring and keys the whole
-//! quotient. R1's boss at `bulge = 2` carries exactly that at its
-//! `arc_span` identity: `2^-59·sqrt(5)·|c + 2^59·h| − sqrt(P/Q)` with
-//! `Q = (1 + h/a)⁴`, `a = c·2^-59`, and `P = 5a²(1 + h/a)⁶` — the
-//! chord's own polynomial to the fourth power in both halves. With the
-//! factor divided out the root is `sqrt(5(a + h)²)`, whose canonical
-//! form is the first term's atom, and the residual is zero.
+//! **What it reaches, now that every form is in lowest terms**:
+//! nothing the normal form does not. An argument `N/D` is already in
+//! lowest terms when the root is minted, so `D` divides `N` only where
+//! `D` is one, and the step is a no-op on every argument the walk can
+//! hand it (`decide_4_root_quotient_rows` measures that: every fold it
+//! pins proves with the dial off too). It was written for R1's boss at
+//! `bulge = 2`, whose `arc_span` identity carries
+//! `sqrt(P/Q)` with the chord's polynomial `(1 + h/a)⁴` in both halves
+//! — a factor the earlier monomial-only rule E left standing and the
+//! GCD now cancels as the quotient is formed.
 //!
 //! **Why it is an equality of reals, with no value read.** The quotient
 //! comes from [`Poly::div_exact`], whose loop holds `rest = N − q·D`
@@ -122,8 +120,8 @@
 //! as polynomials. So `N/D = Q` as rational functions, and at every
 //! point where `D ≠ 0` the two denote one real; `sqrt(N/D) = sqrt(Q)`
 //! there, on both sides of zero and at a zero of `Q` (both roots are
-//! `0`). `D ≠ 0` at every point clause 1 admits is [`quotient`]'s
-//! four-source argument, which this step inherits whole and extends by
+//! `0`). `D ≠ 0` at every point clause 1 admits is the normal form's
+//! four-source argument ([`Form`](form::Form)'s "why the zero test stays a theorem"), which this step inherits whole and extends by
 //! nothing: it mints no denominator (its output has none). Nothing
 //! here consults the box, the atom table or a bracket, so a zero
 //! reached through it is a THEOREM.
@@ -190,7 +188,7 @@
 
 use std::sync::Arc;
 
-use super::form::{Form, Poly};
+use super::form::{Cx, Form, Poly};
 use super::rational::Rat;
 use super::{AtomInfo, Session, SymOp, indet_atom, manifest, mint_atom, signed};
 
@@ -207,7 +205,10 @@ macro_rules! note {
 /// primitive integer polynomial — the coefficients of `p` divided by
 /// the gcd of their magnitudes, so the sign of every coefficient, and
 /// hence the sign of `p` at every point, is carried by `p'` alone.
-/// `None` for the zero polynomial and wherever the ring refuses.
+/// `None` for the zero polynomial and wherever the ring refuses. The
+/// other normalisation of a polynomial's scale is a key's
+/// ([`gcd::monic`](super::gcd::monic), leading coefficient one), which
+/// does not keep the sign.
 fn content_split(p: &Poly) -> Option<(Rat, Poly)> {
     let mut content: Option<Rat> = None;
     for (_, k) in p.terms() {
@@ -238,14 +239,32 @@ fn atom(op: SymOp, arg: Form, sess: &mut Session) -> Form {
 
 /// `sqrt(c)` for a rational `c ≥ 0`: exact where the rational is a
 /// square, else `s · sqrt(f)` for the square-part split `c = s²·f`,
-/// with `sqrt(f)` a CONSTANT atom two spellings of `c` share.
+/// with `sqrt(f)` a CONSTANT atom two spellings of `c` share. A factor
+/// two in `f` is its own atom, `sqrt(2f') = sqrt(2)·sqrt(f')`: every
+/// `f64` literal is dyadic, so two constants that differ by a power of
+/// two — `16/17` against `17/16`, a monic denominator's scale against
+/// the literal's — meet as products of the same atoms, which the normal
+/// form then cancels (`sqrt(2K)/(sqrt(2)·sqrt(K))` is one).
 fn sqrt_rational(c: &Rat, sess: &mut Session) -> Option<Form> {
     if let Some(r) = c.sqrt_exact() {
         return Some(Form::poly(Poly::constant(r)));
     }
     let (s, f) = c.split_square()?;
-    let k = atom(SymOp::Sqrt, Form::poly(Poly::constant(f)), sess);
-    k.mul(&Form::poly(Poly::constant(s)), sess.budget)
+    let two = Rat::new(2, 1, 0)?;
+    let (_, _, e) = f.parts();
+    let k = if e % 2 != 0 {
+        let odd = f.mul(&two.recip()?)?;
+        let root2 = atom(SymOp::Sqrt, Form::poly(Poly::constant(two)), sess);
+        if odd == Rat::one() {
+            root2
+        } else {
+            let rest = atom(SymOp::Sqrt, Form::poly(Poly::constant(odd)), sess);
+            root2.mul(&rest, sess.cx(true))?
+        }
+    } else {
+        atom(SymOp::Sqrt, Form::poly(Poly::constant(f)), sess)
+    };
+    k.mul(&Form::poly(Poly::constant(s)), sess.cx(true))
 }
 
 /// The sign of a polynomial's LAST term in STORAGE order — `Mono`'s own
@@ -290,7 +309,7 @@ fn sign_normalised(f: &Form) -> Option<Form> {
 /// `abs` NODES a document writes, which are keyed on the form as
 /// written. A document's `|R|` and a walk's `sqrt(R²)` are exactly
 /// that pair.
-fn magnitude_key(f: &Form) -> Option<(Rat, Form)> {
+fn magnitude_key(f: &Form, cx: Cx) -> Option<(Rat, Form)> {
     let (cn, mut n) = content_split(&f.num)?;
     let (cd, mut d) = content_split(&f.den)?;
     if last_stored_is_negative(&n)? {
@@ -300,7 +319,7 @@ fn magnitude_key(f: &Form) -> Option<(Rat, Form)> {
         d = d.neg()?;
     }
     let k = cn.mul(&cd.recip()?)?;
-    Some((k, Form::quotient(n, d)?))
+    Some((k, Form::quotient(n, d, cx)?))
 }
 
 /// **The `Abs` atom's door**: the indeterminate an `abs` NODE mints
@@ -323,9 +342,9 @@ pub(super) fn magnitude_atom(arg: &Form, sess: &mut Session) -> Option<Form> {
 }
 
 fn magnitude_atom_in(arg: &Form, sess: &mut Session) -> Option<Form> {
-    let (k, primitive) = magnitude_key(arg)?;
+    let (k, primitive) = magnitude_key(arg, sess.cx(true))?;
     let a = atom(SymOp::Abs, primitive, sess);
-    a.mul(&Form::poly(Poly::constant(k)), sess.budget)
+    a.mul(&Form::poly(Poly::constant(k)), sess.cx(true))
 }
 
 /// `|R|` for the exact polynomial root `R` of a perfect square — the
@@ -398,10 +417,10 @@ fn sqrt_poly(p: &Poly, sess: &mut Session) -> Option<Form> {
         Some(r) => magnitude_of_root(r, sess)?,
         None => atom(SymOp::Sqrt, Form::poly(primitive), sess),
     };
-    let mut out = base.mul(&Form::poly(Poly::constant(s)), sess.budget)?;
+    let mut out = base.mul(&Form::poly(Poly::constant(s)), sess.cx(true))?;
     if f != Rat::one() {
-        let k = atom(SymOp::Sqrt, Form::poly(Poly::constant(f)), sess);
-        out = out.mul(&k, sess.budget)?;
+        let k = sqrt_rational(&f, sess)?;
+        out = out.mul(&k, sess.cx(true))?;
     }
     Some(out)
 }
@@ -504,7 +523,7 @@ fn split(arg: &Form, sess: &mut Session) -> Option<Form> {
     note!("declined: a half's root");
     let num = sqrt_poly(&n, sess)?;
     let den = sqrt_poly(&d, sess)?;
-    let out = num.mul(&den.recip()?, sess.budget)?;
+    let out = num.mul(&den.recip(sess.cx(true))?, sess.cx(true))?;
     #[cfg(feature = "sym-profile-testing")]
     super::profile::root_renote(branch);
     Some(out)
