@@ -2727,10 +2727,8 @@ where
         let at_floor = |c: Cell, w: &Window<'_, T>| {
             below_floor(w, c.u, c.v, i64::from(walk.budgets.max_cell_depth) - 1)
         };
-        let probe_here = pair.fresh
-            || pair.depth == walk.budgets.max_cell_depth
-            || at_floor(pair.a, x)
-            || at_floor(pair.b, y);
+        let probe_here = pair.fresh || pair.depth == walk.budgets.max_cell_depth;
+        let _ = (&at_floor, x, y);
         let mut split = Open {
             below: false,
             above: false,
