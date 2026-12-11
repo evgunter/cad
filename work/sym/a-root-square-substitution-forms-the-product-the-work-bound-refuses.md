@@ -2,7 +2,8 @@
 id: a-root-square-substitution-forms-the-product-the-work-bound-refuses
 kind: issue
 title: A root square's substitution forms the whole product the work bound refuses, then holds
-status: open
+status: review
+branch: sym/rootsub
 opened: 2026-12-11
 priority: P2
 cost: E
@@ -47,3 +48,53 @@ Done when a root substitution is refused on the pairs it would form,
 the same way a product is, with the documentation saying so, and
 `a_decision_that_closes_only_with_rule_g_off` is back under the
 per-test bar and out of the slow set.
+
+## Implemented
+
+Branch `sym/rootsub`.
+
+- **The refusal.** `form::reduce_roots` now refuses a pass before it
+  builds it. Once each power's factor `X.num^k · X.den^(h−k)` is formed,
+  it sums the term pairs, each numerator term against its factor's
+  terms (`Σ |factor|`). If that sum passes `SymBudget::max_work`, it
+  notes `refused(Refusal::Budget)` and answers `None`, so
+  `reduce_and_settle` holds the power and notes `fell_short`, as before.
+- **The size read is gone.** The old check read the map's size inside
+  the loop. The pair count bounds that size, so the check could no
+  longer fire, and it is removed.
+- **The docs.** `SymBudget::max_work`, the form module's "Two bounds"
+  paragraph and `reduce_roots`' own doc now say the bound limits the
+  term pairs a product or a root substitution would form.
+- **The guard row.**
+  `sym::form::lowest_terms::a_root_substitution_past_the_work_bound_is_refused_before_it_is_built`:
+  `s²·Σ_{a+b=64} x^a·y^b` for `s = sqrt(x² + y²)` forms 130 pairs, past
+  budget(1)'s 128, though they collapse to 67 monomials. It reds with
+  the gate dropped ("130 > 128", shown locally).
+- **The slow set.** `a_decision_that_closes_only_with_rule_g_off` is
+  0.158 s in a parallel probe pass (run 48837902022), down from 14.06 s,
+  and is out of the slow set. `a_decision_that_closes_only_with_rule_a_off`
+  is 2.97 s in the same pass, so it stays in. Its cost is not this one:
+  filed as `rule-a-offs-decision-costs-five-times-mains-in-lowest-terms`.
+- **The suites.** geom-core whole with `sym-profile-testing` and the
+  slow set ran in run 48837902022. editor-core whole with the slow set
+  ran in run 48837743395. Neither has a red caused by this change. The
+  three reds are source rosters that read files this diff does not
+  touch. Main's tree carries the same roster lines; the merge base was
+  not run here:
+  - `recourse_roster` (`sym/scalar.rs: sign_within`);
+  - `sym_rule_f_rows`' copysign sites (geom-brep and sweep);
+  - `fix_loop_polygon_expr` (`persist/check.rs`).
+- **The door's census, paired twice** at merge base `06d3bd1b3b`:
+  - head 48837686447 and 48840032523;
+  - main 48837691965 and 48840039807.
+
+  Every proof kind on all 35 documents is identical to main's in all
+  four runs. The door's totals were 73.6 / 61.9 s on head and
+  63.4 / 75.0 s on main: the pairs disagree in sign, so the difference
+  is runner noise. No pin moved.
+- **Swept** for a size read after building where the pairs were known
+  before, in `sym/` (`.len() > …max_terms|max_work`). This change
+  covers `form.rs`. `turn.rs`'s product is capped by its step count.
+  `algebra::poly_subst_square` has the same gap, filed as
+  `the-rule-substitution-of-a-square-is-not-refused-on-its-term-pairs`.
+  The grep cannot see a bound spelled as a field other than these two.
