@@ -2,7 +2,10 @@
 id: the-sweeps-survivor-cap-declines-a-unit-scale-saddles-node
 kind: issue
 title: The regularity sweep's survivor cap declines a unit-scale saddle's node, so 3b lists only nodes whose in-band disc is small
-status: open
+status: closed
+closed: 2026-12-11
+branch: sectarms/sweep-survivor-cap
+pr: 8958
 priority: P1
 cost: M
 opened: 2026-11-04
@@ -49,7 +52,24 @@ could be counted against the cap only after the cluster is decided, or
 the cap could be read per cluster. Add a row with the `k = 1` cross saddle
 listing its node.
 
-## A nearly osculating node waits on it
+## How it closed
+
+The cap counts the floor cells outside every decided point's region
+(`sweep::REGULAR_SURVIVORS`, now the sweep's own constant). Past it, the
+clusters held so far are decided, the cells a decided point's region
+covers leave the count, and every cell, above the floor or at it, that
+a decided region covers is accounted by that point and not halved
+further. All three fixtures above list their node, at every ε
+(`sweep::rows::a_unit_scale_saddles_node_is_decided`,
+`node_rows::a_unit_scale_node_is_listed`).
+
+The nearly osculating row below does not close with it: measured on
+main, its sweep runs out of the recursion's cells before any cell
+reaches the floor. It moved to
+`the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc`, and the
+unit that waits on it waits on that.
+
+## A nearly osculating node (moved)
 
 `a-spline-implicit-arc-is-carried-to-its-node` owes a row for a nearly
 osculating node: a sphere of radius 1 centred `(0, 0, 1)` resting on the
