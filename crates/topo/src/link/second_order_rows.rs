@@ -1011,9 +1011,9 @@ fn a_thorn_is_read_over_the_tie_of_its_horns_interval() {
 
 /// **Each reading one order down is levered at the least of the
 /// departures it reads** (the fix pass's mutant rows): a bend difference
-/// `k` across the ray reads `k·l²/2`, so with `k = 2e-10` it is Zero at
-/// the short arm 2 (`4e-10`, inside the band's zero) and decided at the
-/// long arm 1e3 (`1e-4`). Every reader below reads it at 2, whichever of
+/// `k` across the ray reads `k·l²/2`, so with `k` a fifth of the band's
+/// zero it is Zero at the short arm 2 (`0.4` of the zero) and decided at
+/// the long arm 1e3 (`1e5` zeros). Every reader below reads it at 2, whichever of
 /// its operands is long. Red under the mutants that lever `cusp` at its
 /// first departure's arm, `one_circle` at its first arc's, and `thorns` at
 /// its first horn's. The wedge pairs pin the verdict of sheets along one
@@ -1022,7 +1022,12 @@ fn a_thorn_is_read_over_the_tie_of_its_horns_interval() {
 mod one_order_down_at_the_least_arm {
     use super::*;
 
-    const K: f64 = 2e-10;
+    /// The bend difference: a fifth of the band's zero, so `k·2²/2` reads
+    /// Zero at the short arm and `k·1e6/2` decided at the long one at
+    /// every ε.
+    fn faint() -> f64 {
+        0.2 * band().zero()
+    }
 
     #[test]
     fn a_cusp_is_read_at_its_shorter_departure() {
@@ -1032,7 +1037,7 @@ mod one_order_down_at_the_least_arm {
             let got = second_order::cusp(
                 m,
                 (Dir::row(d0), Dir::row(d1)),
-                [v(0.0, 0.0, 0.0), v(0.0, K, 0.0)],
+                [v(0.0, 0.0, 0.0), v(0.0, faint(), 0.0)],
                 band(),
             )
             .map(|c| matches!(c, second_order::Cusp::Horn));
@@ -1055,7 +1060,7 @@ mod one_order_down_at_the_least_arm {
             circle: true,
             bend,
         };
-        let (a, c) = (arc(k[0], v(0.0, 1.0, 0.0)), arc(k[1], v(0.0, 1.0, K)));
+        let (a, c) = (arc(k[0], v(0.0, 1.0, 0.0)), arc(k[1], v(0.0, 1.0, faint())));
         let (long, short) = (Dir::row(v(1e3, 0.0, 0.0)), Dir::row(v(2.0, 0.0, 0.0)));
         for (qa, qc) in [(long, short), (short, long)] {
             assert!(
@@ -1067,8 +1072,8 @@ mod one_order_down_at_the_least_arm {
     }
 
     /// A thorn whose polygon one order down is a sliver: the edges' bends
-    /// `0`, `(0, 2, 0)` and `(0, 1, K)`, each face's two edges about 1
-    /// apart (its cusp decided at every arm) and each vertex about `K` off
+    /// `0`, `(0, 2, 0)` and `(0, 1, k)`, each face's two edges about 1
+    /// apart (its cusp decided at every arm) and each vertex about `k` off
     /// the side across from it (the thorn's readings faint). The first
     /// face's departures `first` long, the others 2.
     fn faint_thorn(p: Point3<f64>, first: f64) -> Vec<TangentPiece<f64>> {
@@ -1076,12 +1081,12 @@ mod one_order_down_at_the_least_arm {
         let [l, a, b] = [
             bound(keys[0], [0.0; 3]),
             bound(keys[1], [0.0, 2.0, 0.0]),
-            bound(keys[2], [0.0, 1.0, K]),
+            bound(keys[2], [0.0, 1.0, faint()]),
         ];
         let faces: [(Vec3<f64>, [Bound<f64>; 2], f64); 3] = [
             (v(0.0, 0.0, -1.0), [a, l], first),
-            (v::<f64>(0.0, -K, 1.0).normalize(), [l, b], 2.0),
-            (v::<f64>(0.0, K, 1.0).normalize(), [b, a], 2.0),
+            (v::<f64>(0.0, -faint(), 1.0).normalize(), [l, b], 2.0),
+            (v::<f64>(0.0, faint(), 1.0).normalize(), [b, a], 2.0),
         ];
         faces
             .into_iter()
@@ -1115,12 +1120,12 @@ mod one_order_down_at_the_least_arm {
         let [l, a, b] = [
             bound(keys[0], [0.0; 3]),
             bound(keys[1], [0.0, 2.0, 0.0]),
-            bound(keys[2], [0.0, 1.0, K]),
+            bound(keys[2], [0.0, 1.0, faint()]),
         ];
         let faces: [(Vec3<f64>, [Bound<f64>; 2]); 3] = [
             (v(0.0, 0.0, -1.0), [a, l]),
-            (v::<f64>(0.0, -K, 1.0).normalize(), [l, b]),
-            (v::<f64>(0.0, K, 1.0).normalize(), [b, a]),
+            (v::<f64>(0.0, -faint(), 1.0).normalize(), [l, b]),
+            (v::<f64>(0.0, faint(), 1.0).normalize(), [b, a]),
         ];
         faces
             .into_iter()
@@ -1133,12 +1138,12 @@ mod one_order_down_at_the_least_arm {
     }
 
     /// [`two_wedges`] with the first pair's departures `la` long and the
-    /// second's `lb`, the bends `−1` and `−1 − K`.
+    /// second's `lb`, the bends `−1` and `−1 − k`.
     fn faint_wedges(p: Point3<f64>, la: f64, lb: f64) -> Vec<TangentPiece<f64>> {
         let k = edges(2);
         let (e1, e2) = (
             bound(k[0], [0.0, -1.0, 0.0]),
-            bound(k[1], [0.0, -1.0 - K, 0.0]),
+            bound(k[1], [0.0, -1.0 - faint(), 0.0]),
         );
         let (xa, xb) = (v::<f64>(la, 0.0, 0.0), v::<f64>(lb, 0.0, 0.0));
         vec![

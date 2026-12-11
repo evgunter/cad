@@ -1172,6 +1172,14 @@ fn a_short_edge_beside_a_long_one_reads_as_the_base_read_it() {
 /// reach; the class this refuses is with Ev.
 #[test]
 fn a_box_edge_lifted_off_an_arcs_tangent_refuses_in_band_at_the_faces_reach() {
+    let (zero, escalate) = (band().zero(), band().escalate());
+    if !(zero < 9.6e-9 && 9.6e-9 < escalate) {
+        test_utils::vacuity::stood_down(
+            "a band not holding 9.6e-9",
+            "the deciding reading is decided at this band, so the face's reach is not what refuses",
+        );
+        return;
+    }
     let edges = [
         [-0.2465499, 0.08876159999999997, -0.20494530000000002],
         [3.0000000000000004e-8, 3.0, 0.0],
