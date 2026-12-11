@@ -2029,3 +2029,17 @@ The sphere-cusp lane's correction of 21:52Z reached this session at 22:05Z (thir
 **Held:** PR 9004's first review report is in (not mergeable; three MAJORs) and is unacted until the pair's second reports (it is writing up; 8 of 15 of its mutants survived, its summary). **Check-in at 22:36Z:** every lane and review session is working; PR 9010 has a new head (`1ef47085be`, run in flight), PR 9012 is red at lint and its slow set on `203ff11c07`, PR 7272 has a new head (`9195af0685`, run in flight), PR 9008 is red and its lane is on it; none has settled, so their reviews wait. No comment of Ev's on any of this track's PRs since 21:00Z.
 
 **The certified-role lane's pre-push report** (its claims): no newly refusing class; one mutant survives (the role read from the bare sum's sign), for which it tries once more for a distinguishing body and otherwise files a P3 row; told to push with three items in its PR body. Its coupling to BOXFINISH's piece-sort and body-scalar-map lanes (signatures losing the certify argument, the probe at `Dual64`, the base re-read in `role_walk`) is noted on `work/boxfinish/log.md`.
+
+## 2026-12-11 22:48Z: the crate measured the walk's agreed state; a final round runs on it
+
+**The lane's re-run** (its claims; probe branch at `caffdeaf1`; 2,982 rows, the first battery plus 102 constant stand-off rows, every figure by root position against the exact oracle). The agreed state, built on the torus doors (the polynomial stepped as distance times cofactor, amplitudes from a 16-point transform of its point values, signs and roots on the distance), against main:
+- 6 answered to refused (R 600 / r 300 winding at ε 1e-8, on the root slack, as on the built walk), 69 refused to answered, 0 decided to different, every answer placed (1,919 of 1,919).
+- Of the 81 rows the built walk loses, 75 are answered; of its 55 gains, 49 are kept (6 lost: a winding stand-off of 1e-7 at 1e-8, Tangency or Touch).
+- Constant stand-off: 102 of 102 certified misses (main 98, the built walk 94).
+- Cost at main's: 0.122 s for the battery against 0.129, the built walk 0.354; 24 µs on the hugging rows against 25 and 217.
+- The interpolated sum's rounding stays under the admission floor (16 u·size) everywhere except the nearly closed ring's ellipses (R 300, r 299.99: 33 to 180); three verdict groups there answer on such a sum, none wrong.
+- A spindle or horn torus is not reachable (`Surface::Torus` holds a `geom::RingTorus`).
+- Its root slack still carries a charged residual, and its first form of the meter lost 90 rows: asked what it reads and whether the charge is what refuses the six.
+- The quotient route (the distance stepped, bounded through the cofactor's derivatives): 52 answered to refused, 35 of the 81; bound by ρ's rates near the axis on the nearly closed ring, as attributed. The cone is not built under the agreed state.
+
+**Round 8** went to both designers with the other's round-7 report and these figures: each checks the crate against the conditions it named and writes the section Ev will read on PR 9001. The lane was asked four attributions meanwhile (the two hugging rows still refused; the root slack; the six gains lost; what refusing past the floor costs on the nearly closed ring). **To tell Ev when PR 9001 is rewritten** (the condition of PR 7140): against main the agreed state as built newly refuses six rows, one family (a winding carrier on R 600 / r 300 at ε 1e-8); the count is restated once the root slack is attributed.
