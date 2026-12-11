@@ -59,7 +59,7 @@ much of this surface as METHODS — `Node.fillet` for the kernel's
 `fillet_edges`, `Evaluation.select` for the free `select`, `Doc.apply`
 for `apply` — and renames where a Python keyword or convention demands
 it (`IN` is `inch`; `RecipeNodeId` is `NodeId`). So a curated name is
-accounted for in exactly one of three ways:
+accounted for in exactly one of four ways:
 
 1. `pncad.pyi` declares a top-level name spelled identically —
    `Doc`, `Node`, `Selector`, `SegTag`, `circle`, `Pose`. This is
@@ -111,12 +111,21 @@ accounted for in exactly one of three ways:
      member lists;
    - a TUPLE struct's fields have no names, so there is nothing for a
      namesake to spell and nothing to owe a row.
-2. `BOUND_AS` maps it to the Python spelling that answers the same
+2. A convention derives its Python spelling and the stub declares it.
+   For a curated name: an all-caps constant crosses lower-cased (`MM`
+   is `mm`). For a member: an arm of a matched enum crosses as a tag
+   word on its namesake's `variant` attribute (`EditError::UnknownNode`
+   is `EditError.variant == "unknown_node"`), the word minted by an
+   exhaustive match in `crates/pncad-py/src/tags.rs`. A convention
+   accounts nothing the stub does not declare, so a name or arm whose
+   derived spelling is absent is unaccounted and fails here. An
+   explicit row below takes precedence over a convention.
+3. `BOUND_AS` maps it to the Python spelling that answers the same
    question, and THAT SPELLING IS VERIFIED to exist in the stub — a
    mapping naming a spelling the stub does not declare fails. Without
    that check the roster would be decorative: any curated name could be
    waved off by writing a plausible method name beside it.
-3. `NOT_BOUND` lists it with the family it belongs to.
+4. `NOT_BOUND` lists it with the family it belongs to.
 
 What `BOUND_AS` claims: a Python caller can do the thing the curated
 Rust name does, at that spelling. What it does NOT claim: the same
@@ -131,8 +140,10 @@ not checked at all: nothing here verifies that Python's `Frame` is the
 BOTH DIRECTIONS DECAY, exactly as the Rust guard's do. An entry in
 either roster that is no longer a curated façade name is stale, and so
 is a `NOT_BOUND` entry Python has since started binding, or a
-`BOUND_AS` entry whose curated name Python now spells identically. A
-roster that only ever grows is a roster nobody is reading.
+`BOUND_AS` entry whose curated name Python now spells identically. So
+is a `BOUND_AS` or `MEMBERS_BOUND_AS` row that says exactly what a
+convention derives: the rosters hold only what a convention cannot
+produce. A roster that only ever grows is a roster nobody is reading.
 
 THE SURFACE-DEBT ID SPACE, WHICH THIS CENSUS OWNS
 -------------------------------------------------
@@ -455,6 +466,76 @@ def arms_spelled_by_a_property(spelled, attributes):
     return out
 
 
+# --- the conventions, derived rather than listed ------------------------
+
+#: The attribute a matched enum's Python namesake carries its arm on as a
+#: tag word. Each word is minted by an exhaustive match in
+#: `crates/pncad-py/src/tags.rs`, so a kernel arm added without one stops
+#: the bindings compiling.
+TAG_ATTRIBUTE = "variant"
+
+
+def conventional_name_bindings(curated, top):
+    """`{NAME: spelling}` — every curated name not spelled identically
+    that a convention binds: an all-caps constant the stub declares
+    lower-cased at top level (`MM` -> `mm`)."""
+    return {
+        name: name.lower()
+        for name in curated
+        if name not in top and name.isupper() and name.lower() in top
+    }
+
+
+def conventional_member_bindings(spelled):
+    """`{Type::Arm: Type.variant}` — every arm of a matched enum that the
+    namesake does not spell, where the namesake declares the tag
+    attribute the arm crosses as."""
+    declarations = curated_declarations()
+    return {
+        f"{name}::{member}": f"{name}.{TAG_ATTRIBUTE}"
+        for name, member in unspelled_members(spelled)
+        if declarations[name][0].kind == "enum"
+        and f"{name}.{TAG_ATTRIBUTE}" in spelled
+    }
+
+
+def unaccounted_names(curated, top):
+    """Curated names neither spelled identically, nor bound by a
+    convention, nor listed in a roster."""
+    conventional = conventional_name_bindings(curated, top)
+    return sorted(
+        n
+        for n in curated
+        if n not in top
+        and n not in conventional
+        and n not in BOUND_AS
+        and n not in NOT_BOUND
+    )
+
+
+def unaccounted_members(spelled):
+    """`Type::Member` keys neither spelled by the namesake, nor bound by
+    a convention, nor listed in a member roster."""
+    conventional = conventional_member_bindings(spelled)
+    return sorted(
+        key
+        for key in (f"{name}::{member}" for name, member in unspelled_members(spelled))
+        if key not in conventional
+        and key not in MEMBERS_BOUND_AS
+        and key not in MEMBERS_NOT_BOUND
+    )
+
+
+def redundant_rows(table, conventional):
+    """Rows of a bound-as roster that say exactly what a convention
+    already derives."""
+    return sorted(
+        f"{key} -> {spelling}"
+        for key, spelling in table.items()
+        if conventional.get(key) == spelling
+    )
+
+
 # --- the audit page's gap ids -----------------------------------------
 
 #: The `## `-level sections of `docs/guide/north-star-audit.md` that
@@ -529,7 +610,8 @@ def audit_gap_ids():
 
 #: Curated names Python binds under a DIFFERENT spelling. Each value is
 #: verified to exist in the stub, so an entry cannot wave a name away
-#: with a method that is not there.
+#: with a method that is not there. A row saying exactly what a
+#: convention derives is redundant, and `test_the_rosters_decay` fails it.
 #:
 #: Four spelling shifts account for all of it:
 #:
@@ -569,15 +651,13 @@ def audit_gap_ids():
 #:   tag is `EvaluationError.kind`;
 #:   `DocumentId` is the 32 hex digits `Doc.id` answers.
 #: - **A rename.** `RecipeNodeId` is `NodeId` (the stub says what it is
-#:   NOT: an arena key). The unit constants are lower-cased, and two
-#:   whose symbols are not Python identifiers shift further: `IN` is
-#:   `inch` because `in` is a keyword, and `PI` is `pi_rad` because its
-#:   symbol `pi rad` is two words. The stub comments on both at the
-#:   declaration. (Not counted here: the table grows a row whenever
-#:   `quantity` does, and a number written beside it would date at the
-#:   next one.)
+#:   NOT: an arena key). A unit constant crosses lower-cased, which is
+#:   derived (`conventional_name_bindings`) and owes no row; the two
+#:   whose symbols are not Python identifiers shift further and are
+#:   rows: `IN` is `inch` because `in` is a keyword, and `PI` is
+#:   `pi_rad` because its symbol `pi rad` is two words. The stub
+#:   comments on both at the declaration.
 BOUND_AS = {
-    "CM": "cm",
     # The pose module's authoring door: a pose defined at the seat that
     # reads it, as Python's `PoseDef` constructors write it (D10).
     "pose": "PoseDef",
@@ -653,7 +733,6 @@ BOUND_AS = {
     # (`fresh_unheld`, `fresh_kind`).
     "LowerFault": "EvalError.variant",
     "FreshFault": "EvalError.variant",
-    "DEG": "deg",
     "AssertionVerdict": "Verdict",
     # An assertion's claim is chosen by its constructor: a value against
     # a bound is `Node.assertion`, a clearance within its bounds
@@ -679,8 +758,6 @@ BOUND_AS = {
     "GeometryWitness": "ClearancePair",
     "DocumentId": "Doc.id",
     "IN": "inch",
-    "M": "m",
-    "MM": "mm",
     # THE SECOND SAME-SPELLED PAIR was here, and this roster is where
     # it ends up now that the collision is gone. `pncad.pyi` published
     # a `DimensionError` class that was the QUANTITY boundary's
@@ -1436,7 +1513,6 @@ BOUND_AS = {
     "ProfilePieces": "Doc.pieces",
     "ProductReadFault": "EditError.inner_variant",
     "Pick": "PickRead",
-    "RAD": "rad",
     "RecipeNodeId": "NodeId",
     "ResolveFault": "EvaluationError.kind",
     "ValuePayload": "Value.kind",
@@ -3771,17 +3847,18 @@ NOT_BOUND = {
 #: is actually about, which is the same reason `BOUND_AS` and `NOT_BOUND` are
 #: two tables rather than one column.
 #:
-#: THREE SHAPES ACCOUNT FOR ALL OF IT.
+#: A row the tag-word convention derives is redundant, and
+#: `test_the_member_rosters_decay` fails it. Three shapes account for every
+#: row that remains.
 #:
-#: - **An arm that crosses as a TAG WORD**, which is most of this table.
-#:   Python's exceptions carry their refusal as ATTRIBUTES, and the arm is a
-#:   `variant`/`kind` STRING rather than a bound payload class — the
-#:   flattened-payload bullet of `NOT_BOUND`, one level in. Each word is
-#:   minted by an exhaustive match in `crates/pncad-py/src/tags.rs`, so a
-#:   kernel arm added without one stops the bindings compiling; what the row
-#:   adds is the other direction, that a reader of the ARM can find the word.
-#:   A few VALUE enums cross the same way and are noted where their attribute
-#:   is not called `variant`.
+#: - **An arm that crosses as a TAG WORD somewhere other than its own
+#:   namesake's `variant`.** Python's exceptions carry their refusal as
+#:   ATTRIBUTES, and the arm is a STRING rather than a bound payload class —
+#:   the flattened-payload bullet of `NOT_BOUND`, one level in. The
+#:   conventional case, the word on the namesake's own `variant`, is derived
+#:   (`conventional_member_bindings`) and owes no row; a row here names the
+#:   other attribute (`Resolution.status`, `SelectRefusal.reason`) or the
+#:   other class (`ValidationFinding.variant`) the word rides on.
 #: - **An arm that crosses as a CONSTRUCTOR** — the `Node::Extrude` ->
 #:   `Node.extrude` shift, at the arms rule 1 could not see:
 #:   `DocEdit::SetStructuralParam` is one door per slot.
@@ -3804,15 +3881,6 @@ MEMBERS_BOUND_AS = {
     # builds one per dimension, so the arm is the three constructors.
     "FreeVar::Continuous": ("FreeVar.length", "FreeVar.angle", "FreeVar.scalar"),
     "FreeValue::Continuous": ("FreeValue.length", "FreeValue.angle", "FreeValue.scalar"),
-    # --- an arm that crosses as a TAG WORD -------------------------
-    # A crossing is whatever KIND of edge crossed the cut, and a mate
-    # is the only kind that can — so the one arm crosses as the one
-    # tag word. It was accounted by SPELLING until the arm's payload
-    # lost the `mate` field whose getter happened to share the arm's
-    # snake-cased name (`InterfaceCrossing::Mate`'s own doc argues why
-    # a crossing carries no provenance); the shape that hid it is
-    # listed in `ARMS_SPELLED_BY_A_PROPERTY`.
-    "InterfaceCrossing::Mate": "InterfaceCrossing.variant",
     # --- a kind no edge presents ------------------------------------
     # An edge on a periodic cubic (a closed fitted section loop) is read
     # as its clamped view over the edge's span, a spline, so a selection
@@ -3828,11 +3896,6 @@ MEMBERS_BOUND_AS = {
     # spelled there.
     "Value::coord": "MateValue.coord",
     "Value::by": "MateValue.by",
-    # Why the at-rest check could not look, a value: the tag word.
-    "AtRestEvidence::NoLane": "AtRestEvidence.variant",
-    "AtRestEvidence::Malformed": "AtRestEvidence.variant",
-    "AtRestEvidence::InsideArrival": "AtRestEvidence.variant",
-    "AtRestEvidence::NotGathered": "AtRestEvidence.variant",
     # A part's own census findings, carried: a route is three facts and
     # Python reads all three without holding the type, and the
     # finding's nodes are said from the part's (`str(row.finding)`), a
@@ -3842,303 +3905,15 @@ MEMBERS_BOUND_AS = {
     "CarriedInterference::route": "CarriedInterference.of",
     "CarriedCoincidence::route": "CarriedCoincidence.of",
     "CarriedCoincidence::doc": "CarriedCoincidence.finding",
-    # The registry's evidence, a value: which resident found what.
-    "CheckEvidence::Connectedness": "CheckEvidence.variant",
-    "CheckEvidence::Escalated": "CheckEvidence.variant",
-    "CheckEvidence::Unsupported": "CheckEvidence.variant",
-    "CheckEvidence::NotAtRest": "CheckEvidence.variant",
-    "CheckEvidence::StaleExpectation": "CheckEvidence.variant",
-    "CheckEvidence::UnprovenCoincidence": "CheckEvidence.variant",
-    "CheckEvidence::Unused": "CheckEvidence.variant",
-    "ChecksError::Placement": "ChecksError.variant",
-    "ChecksError::Band": "ChecksError.variant",
-    "ChecksError::EvaluationOfAnotherDocument": "ChecksError.variant",
-    "ChecksError::Product": "ChecksError.variant",
-    "ChecksError::Canceled": "ChecksError.variant",
-    # What an accepted edit did that the caller did not ask for, read
-    # off `Doc.last_maintenance`: the offset a placing mate cleared, and
-    # the references a delete stranded — a payload name on its carrying
-    # node, an appearance key on the store.
-    #
-    # THE MEASUREMENT for the third of these, the same one this file
-    # makes at `SetAppearanceMeta`: a `stranded_appearance` needs a key
-    # in the appearance store, the only doors that write that store are
-    # `DocEdit::{SetAppearance, SetAppearanceMeta}`, and neither is
-    # bound because the facade leaves `Attr` and the record types out.
-    # So the arm is bound, tagged and readable, and no Python program
-    # can make one appear. Filed as
-    # `work/pydoor/stranded-appearance-is-bound-but-unreachable-from-python.md`.
-    # `Maintenance::StrandedSelection` has no such gap: `Node.fillet`
-    # takes a name selection and `DocEdit.delete_node` is bound.
-    "Maintenance::Strand": "Maintenance.variant",
-    "Maintenance::StrandedRead": "Maintenance.variant",
-    "Maintenance::StrandedAppearance": "Maintenance.variant",
-    "Maintenance::StrandedSelection": "Maintenance.variant",
-    # A re-target through `DocEdit.set_param` at `target_space` makes
-    # one appear.
-    "Maintenance::StrandedSpace": "Maintenance.variant",
-    # A re-target of the copy the product slot reads makes one appear.
-    "Maintenance::ProductOutsideWorld": "Maintenance.variant",
-    "Maintenance::AnonymousVarRemoved": "Maintenance.variant",
-    "Maintenance::YieldRemoved": "Maintenance.variant",
-    "Maintenance::ValueDropped": "Maintenance.variant",
-    "Maintenance::BoundDropped": "Maintenance.variant",
-    "Maintenance::ValueRemeasured": "Maintenance.variant",
-    "DistributionFault::NonFinite": "DistributionFault.variant",
-    "DistributionFault::SigmaNotPositive": "DistributionFault.variant",
-    "DistributionFault::NominalOutsideSupport": "DistributionFault.variant",
-    "EditError::UnknownNode": "EditError.variant",
-    "EditError::WorldIsUndeletable": "EditError.variant",
-    "EditError::ConstraintOnNonPlacement": "EditError.variant",
-    "EditError::SpaceMismatch": "EditError.variant",
-    "EditError::PickPath": "EditError.variant",
-    "EditError::PlacementReadsNoSource": "EditError.variant",
-    "EditError::SourceRead": "EditError.variant",
-    "EditError::ProductRead": "EditError.variant",
     "DocEdit::SetProduct": "Doc.set_product",
-    "EditError::UnknownConstraint": "EditError.variant",
-    "EditError::ProfileProgramRefused": "EditError.variant",
-    "EditError::UnresolvedInput": "EditError.variant",
-    "EditError::WouldCycle": "EditError.variant",
-    "EditError::SelectionShape": "EditError.variant",
-    "EditError::SelectionNameKind": "EditError.variant",
-    "EditError::PoseShape": "EditError.variant",
-    "EditError::IndexedRead": "EditError.variant",
-    "EditError::Yields": "EditError.variant",
-    "EditError::SetMembersOnNonList": "EditError.variant",
-    "EditError::SetLoftSectionsOnNonLoft": "EditError.variant",
-    "EditError::LoftShape": "EditError.variant",
-    "EditError::LoftSectionsSpelled": "EditError.variant",
-    "EditError::SetProgramOnNonProfile": "EditError.variant",
-    "EditError::LoftSectionCount": "EditError.variant",
-    "EditError::StepIdsRefused": "EditError.variant",
-    "EditError::SectionIdsRefused": "EditError.variant",
-    "EditError::NameStepNeverMinted": "EditError.variant",
-    "EditError::OperandUnresolved": "EditError.variant",
-    "EditError::AmbiguousOutput": "EditError.variant",
-    "EditError::DefinesNothing": "EditError.variant",
-    "EditError::UnknownSlot": "EditError.variant",
-    "EditError::SlotDimensionMismatch": "EditError.variant",
-    "EditError::StructuralSlotNeedsStructuralEdit": "EditError.variant",
-    "EditError::NotStructuralSlot": "EditError.variant",
-    "EditError::PayloadUnknownVarName": "EditError.variant",
-    "EditError::PayloadVarKind": "EditError.variant",
-    "EditError::ConstructionReadsObserved": "EditError.variant",
-    "EditError::AssertionDimension": "EditError.variant",
-    "EditError::SlotUnknownVarName": "EditError.variant",
-    "EditError::SlotVarKind": "EditError.variant",
-    "EditError::ContinuousVarCannotBeCount": "EditError.variant",
-    "EditError::UnknownVar": "EditError.variant",
-    "EditError::VarNameTaken": "EditError.variant",
-    "EditError::VarNameUnchanged": "EditError.variant",
-    "EditError::AnonymousVarUnread": "EditError.variant",
-    "EditError::SharedVarNeedsName": "EditError.variant",
-    "EditError::DeleteAnonymousVar": "EditError.variant",
-    "EditError::SlotUnresolvedVar": "EditError.variant",
-    "EditError::PayloadUnresolvedVar": "EditError.variant",
-    "EditError::FreshUnheld": "EditError.variant",
-    "EditError::FreshKind": "EditError.variant",
-    "EditError::FreshUnread": "EditError.variant",
-    "EditError::VarKindFixed": "EditError.variant",
-    "EditError::NotAFreeVar": "EditError.variant",
-    "EditError::VarIsAnOutput": "EditError.variant",
-    "EditError::DefinitionCycle": "EditError.variant",
-    "EditError::DefinitionTooLarge": "EditError.variant",
-    "EditError::DefinitionUnknownVarName": "EditError.variant",
-    "EditError::DefinitionUnresolvedVar": "EditError.variant",
-    "EditError::DefinitionVarKind": "EditError.variant",
-    "EditError::VarValueKindMismatch": "EditError.variant",
-    "EditError::VarCountHasNoUnit": "EditError.variant",
-    "EditError::VarCountHasNoDistribution": "EditError.variant",
-    "EditError::VarUnitMismatch": "EditError.variant",
-    "EditError::PathOffTree": "EditError.variant",
-    "EditError::Dimension": "EditError.variant",
-    "EditError::DeclareNamesMissingNode": "EditError.variant",
-    "EditError::ReadSiteMissingNode": "EditError.variant",
-    "EditError::NonFiniteVar": "EditError.variant",
-    "EditError::InvalidDistribution": "EditError.variant",
-    "EditError::RebindTargetMissingNode": "EditError.variant",
-    "EditError::RebindUnknownName": "EditError.variant",
-    "EditError::RebindKindMismatch": "EditError.variant",
-    "EditError::RebindIdentity": "EditError.variant",
-    "EditError::RebindNoReferences": "EditError.variant",
-    "EditError::WitnessOnNonSketch": "EditError.variant",
-    "EditError::DuplicateWitnessEntry": "EditError.variant",
-    "EditError::TakeOverRepeatsCopy": "EditError.variant",
-    "EditError::TakeOverNotASource": "EditError.variant",
-    "EditError::TakeOverSharedSource": "EditError.variant",
-    "EditError::SourceReaderRefused": "EditError.variant",
-    "EditError::EmptyWitnessBulk": "EditError.variant",
-    "EditError::NameUnresolvedInEvaluation": "EditError.variant",
-    "EditError::EvaluationOfAnotherDocument": "EditError.variant",
-    "EditError::RebindAppearanceCollision": "EditError.variant",
-    "EditError::AppearanceWrongKind": "EditError.variant",
-    "EditError::AppearanceNamesMissingNode": "EditError.variant",
-    "EditError::AppearanceBodyNotARead": "EditError.variant",
-    "EditError::AppearanceNotSet": "EditError.variant",
-    "EditError::InvalidTolerance": "EditError.variant",
-    "EditError::MetaUnversioned": "EditError.variant",
-    "EditError::MetaNonFinite": "EditError.variant",
-    "EditError::MetaNotSet": "EditError.variant",
-    "EditError::RebindMetadataCollision": "EditError.variant",
-    "EditError::TwoBinders": "EditError.variant",
-    "EditError::PlacementAxis": "EditError.variant",
-    "EditError::MateRefused": "EditError.variant",
-    "EditError::UpdateOnNonInstance": "EditError.variant",
-    "EditError::PinUnchanged": "EditError.variant",
-    "EditError::LabelUnchanged": "EditError.variant",
-    "EditError::BoundShape": "EditError.variant",
-    "EditError::SeatUnread": "EditError.variant",
-    "EvalError::UnresolvedVar": "EvalError.variant",
-    "EvalError::OutputRead": "EvalError.variant",
-    "EvalError::VarKindMismatch": "EvalError.variant",
-    "EvalError::DefinitionRefused": "EvalError.variant",
-    "EvalError::CountExprInContinuousEval": "EvalError.variant",
-    "EvalError::ContinuousExprInCountEval": "EvalError.variant",
-    "EvalError::CountOverflow": "EvalError.variant",
-    "EvalError::CountToScalarOutOfRange": "EvalError.variant",
-    "EvalError::IndexOutsideMember": "EvalError.variant",
-    "EvalError::ModByNonPositive": "EvalError.variant",
-    "EvalError::NonFiniteResult": "EvalError.variant",
-    # A name or fresh read evaluated outside a document: the lowering's
-    # own words ride `EvalError.variant` (`unlowered_name`, ...).
-    "EvalError::Unlowered": "EvalError.variant",
-    "FmtQuantityError::NonFinite": "FmtQuantityError.variant",
-    "HitTestError::Standing": "HitTestError.variant",
-    "HitTestError::EvaluationOfAnotherDocument": "HitTestError.variant",
-    "HitTestError::Ambiguous": "HitTestError.variant",
-    "HitTestError::AcrossSpaces": "HitTestError.variant",
-    "HitTestError::Unnamed": "HitTestError.variant",
-    "InlineError::UnknownNode": "InlineError.variant",
-    "InlineError::NotAnInstance": "InlineError.variant",
-    "InlineError::UnplaceablePart": "InlineError.variant",
-    "InlineError::Unresolved": "InlineError.variant",
-    "InlineError::EpsilonSeam": "InlineError.variant",
-    "InlineError::PartCarriesMetadata": "InlineError.variant",
-    "InlineError::VarNameConflict": "InlineError.variant",
-    "InlineError::UnreadPose": "InlineError.variant",
-    "InlineError::UnresolvedVarCrossesCut": "InlineError.variant",
-    "InlineError::SelectionSpansMembers": "InlineError.variant",
-    "InlineError::InstanceBodyNameReferenced": "InlineError.variant",
-    "InlineError::StrandedPartName": "InlineError.variant",
-    "InlineError::StrandedPartRead": "InlineError.variant",
-    "InlineError::NameOnDroppedStep": "InlineError.variant",
-    "InlineError::NameOnDroppedSection": "InlineError.variant",
-    "InlineError::Edit": "InlineError.variant",
-    "FlattenError::UnknownNode": "FlattenError.variant",
-    "FlattenError::NotAPlacement": "FlattenError.variant",
-    "FlattenError::NotTheIdentity": "FlattenError.variant",
-    "FlattenError::NotANewSpace": "FlattenError.variant",
-    "FlattenError::SpaceShared": "FlattenError.variant",
-    "FlattenError::ReadUncarried": "FlattenError.variant",
-    "FlattenError::SelectionSpansMembers": "FlattenError.variant",
-    "FlattenError::BothNamed": "FlattenError.variant",
-    "FlattenError::Edit": "FlattenError.variant",
-    "MateFault::PosesOfAnotherDocument": "MateFault.variant",
-    "MateFault::Overconstrained": "MateFault.variant",
-    "MateFault::NotOnTheCopy": "MateFault.variant",
-    "MateFault::NotTheDatumsOwn": "MateFault.variant",
-    "MateFault::KindsDiffer": "MateFault.variant",
-    "MateFault::NoChart": "MateFault.variant",
-    "MateFault::Backwards": "MateFault.variant",
-    "MateFault::Unoriented": "MateFault.variant",
-    "MateFault::Reversed": "MateFault.variant",
     # A mate's sense and orientation, held together where its kind
     # fixes a direction: Python's `Mate` reads them as its own `sense`
     # and `orient`.
     "Mate::sensed": "Mate.sense",
-    "MateFault::SideUnevaluated": "MateFault.variant",
-    "MateFault::ReadUnevaluated": "MateFault.variant",
-    "MateFault::Unleverable": "MateFault.variant",
-    "MateFault::Unpinned": "MateFault.variant",
     # A bundle with no mate goes whole: `Doc.remove_mate` on any of its
     # values writes this edit (`DocEdit::removing`) and answers the
     # others' addresses.
     "DocEdit::RemoveConstraints": "Doc.remove_mate",
-    "NodePickError::Standing": "NodePickError.variant",
-    "NodePickError::NotABody": "NodePickError.variant",
-    "NodePickError::NoSuchBody": "NodePickError.variant",
-    "NodePickError::Tessellate": "NodePickError.variant",
-    "ParseError::UnexpectedChar": "ParseError.variant",
-    "ParseError::UnexpectedEnd": "ParseError.variant",
-    "ParseError::UnexpectedToken": "ParseError.variant",
-    "ParseError::TrailingInput": "ParseError.variant",
-    "ParseError::MalformedNumber": "ParseError.variant",
-    "ParseError::IntegerOverflow": "ParseError.variant",
-    "ParseError::RatioPartNotInteger": "ParseError.variant",
-    "ParseError::UnknownUnit": "ParseError.variant",
-    "ParseError::UnknownFunction": "ParseError.variant",
-    "ParseError::WrongArity": "ParseError.variant",
-    "ParseError::UnknownParam": "ParseError.variant",
-    "ParseError::Dimension": "ParseError.variant",
-    "PathError::JunctionTurnWithinTolerance": "PathError.variant",
-    "PathError::JunctionCusp": "PathError.variant",
-    "PathError::CuspDoublesBackOverLeg": "PathError.variant",
-    "PathError::SeamTurnWithinTolerance": "PathError.variant",
-    "PathError::SeamArrivalOffDirection": "PathError.variant",
-    "PathError::SeamArrivalLeverTooShort": "PathError.variant",
-    "PathError::ContinuationTargetOffRay": "PathError.variant",
-    "PathError::NoCornerForFillet": "PathError.variant",
-    "PathError::NoCornerOfPair": "PathError.variant",
-    "PathError::FilletOffsetLeverTooShort": "PathError.variant",
-    "PathError::FilletArcFlattenedInStorage": "PathError.variant",
-    "PathError::FilletCarrierBelowSceneResolution": "PathError.variant",
-    "PathError::ArcLegOnOpenFillet": "PathError.variant",
-    "PathError::ArcLegOnBoundArrival": "PathError.variant",
-    "PathError::SeamRetrimsArcFirstSide": "PathError.variant",
-    "PathError::NonpositiveLeg": "PathError.variant",
-    "PathError::NonpositiveFilletRadius": "PathError.variant",
-    "PathError::NonpositiveCircleRadius": "PathError.variant",
-    "PathError::NonpositiveRectangleSide": "PathError.variant",
-    "PathError::DegenerateArcSpec": "PathError.variant",
-    "PathError::ArcSweepNotShortOfFullTurn": "PathError.variant",
-    "PathError::CircleSplitCount": "PathError.variant",
-    "PathError::PolygonTooFewVertices": "PathError.variant",
-    "PathError::ZeroDirection": "PathError.variant",
-    "PathError::NonFiniteDirection": "PathError.variant",
-    "PathError::UnderflowedDirection": "PathError.variant",
-    "PathError::ArcViaCollinear": "PathError.variant",
-    "PathError::DegenerateArcChord": "PathError.variant",
-    "PathError::ArcCenterNotEquidistant": "PathError.variant",
-    "PathError::DegenerateArcCenter": "PathError.variant",
-    "PathError::ArcMissesAuthoredPoint": "PathError.variant",
-    "PathError::ArcMissBelowSceneResolution": "PathError.variant",
-    "PathError::FarEndAnchorWithoutFillet": "PathError.variant",
-    "PathError::Escalated": "PathError.variant",
-    "PathError::Band": "PathError.variant",
-    "PathError::Structure": "PathError.variant",
-    "PathError::UnderdeterminedLeg": "PathError.variant",
-    "PathError::OverdeterminedJunction": "PathError.variant",
-    "PathError::ScheduleDisagrees": "PathError.variant",
-    # A refusal a later step raises about an earlier one: `variant` is
-    # its refusal's tag, and the message names the step that raised it.
-    "PathError::Deferred": "PathError.variant",
-    "PersistError::NonFinite": "PersistError.variant",
-    "PersistError::ProfileProgram": "PersistError.variant",
-    "PersistError::Distribution": "PersistError.variant",
-    "PersistError::DisplayUnit": "PersistError.variant",
-    "PersistError::Serialize": "PersistError.variant",
-    "PersistError::HeaderId": "PersistError.variant",
-    "PersistError::IdMismatch": "PersistError.variant",
-    "PersistError::Parse": "PersistError.variant",
-    "PersistError::Unreadable": "PersistError.variant",
-    "PersistError::Dimension": "PersistError.variant",
-    "PersistError::IndexBeforeBinders": "PersistError.variant",
-    "PersistError::ToleranceConflict": "PersistError.variant",
-    "PersistError::ToleranceInvalid": "PersistError.variant",
-    "ProductError::EvaluationOfAnotherDocument": "ProductError.variant",
-    "ProductError::EmptyProduct": "ProductError.variant",
-    "ProductError::StrandedProduct": "ProductError.variant",
-    "ProductError::ProductOutsideWorld": "ProductError.variant",
-    "ProductError::Graft": "ProductError.variant",
-    "ProductError::ProductInvalid": "ProductError.variant",
-    "ProductError::ContactLineage": "ProductError.variant",
-    "ProductError::Frame": "ProductError.variant",
-    "ProductError::ReadRefused": "ProductError.variant",
-    "ReadbackError::Dangling": "ReadbackError.variant",
-    "ReadbackError::NoCanonicalFrame": "ReadbackError.variant",
-    "ReadbackError::NoCarrier": "ReadbackError.variant",
-    "ReadbackError::PendingSurface": "ReadbackError.variant",
     # The VERDICT's three arms are `status`, not `variant`: `variant`
     # beside it is the failure's own arm, which is why the two words
     # are separate here (`ResolveError`/`ResolveIndeterminate` in
@@ -4159,86 +3934,6 @@ MEMBERS_BOUND_AS = {
     "SelectRefusal::Frame": "SelectRefusal.reason",
     "SelectRefusal::Family": "SelectRefusal.reason",
     "SelectRefusal::NoMember": "SelectRefusal.reason",
-    "SplitError::EmptyCut": "SplitError.variant",
-    "SplitError::UnknownCutNode": "SplitError.variant",
-    "SplitError::CutsTheWorld": "SplitError.variant",
-    "SplitError::PartIdCollides": "SplitError.variant",
-    "SplitError::SeveredEdge": "SplitError.variant",
-    "SplitError::RemainderReadUncarried": "SplitError.variant",
-    "SplitError::ProductReadSevered": "SplitError.variant",
-    "SplitError::NamedReadUncarried": "SplitError.variant",
-    "SplitError::NoMaterial": "SplitError.variant",
-    "SplitError::UncutVarReference": "SplitError.variant",
-    "SplitError::SpaceStraddlesCut": "SplitError.variant",
-    "SplitError::DefinitionStraddlesCut": "SplitError.variant",
-    "SplitError::UnresolvedVarCrossesCut": "SplitError.variant",
-    "SplitError::Stopped": "SplitError.variant",
-    "SplitError::PartNameReachesRemainder": "SplitError.variant",
-    "SplitError::NameStraddlesCut": "SplitError.variant",
-    "SplitError::NameOnDroppedStep": "SplitError.variant",
-    "SplitError::NameOnDroppedSection": "SplitError.variant",
-    "SplitError::BodyNameCrossesCut": "SplitError.variant",
-    "SplitError::NameOutsidePartWorld": "SplitError.variant",
-    "SplitError::Pin": "SplitError.variant",
-    "SplitError::PartEdit": "SplitError.variant",
-    "SplitError::RemainderEdit": "SplitError.variant",
-    "StepImportError::Syntax": "StepImportError.variant",
-    "StepImportError::DanglingReference": "StepImportError.variant",
-    "StepImportError::WrongEntityType": "StepImportError.variant",
-    "StepImportError::MalformedRecord": "StepImportError.variant",
-    "StepImportError::UnsupportedEntity": "StepImportError.variant",
-    "StepImportError::UnsupportedUnit": "StepImportError.variant",
-    "StepImportError::NothingToImport": "StepImportError.variant",
-    "StepImportError::Structure": "StepImportError.variant",
-    "StepImportError::MissingUncertainty": "StepImportError.variant",
-    "StepImportError::InvalidEpsOverride": "StepImportError.variant",
-    "StepImportError::UnbandedUncertainty": "StepImportError.variant",
-    "StepImportError::MalformedReal": "StepImportError.variant",
-    "StepImportError::Topology": "StepImportError.variant",
-    "StepImportError::Assembly": "StepImportError.variant",
-    "StepImportError::Adoption": "StepImportError.variant",
-    "StepImportError::WallColumnStructure": "StepImportError.variant",
-    "StepImportError::RecognitionAmbiguous": "StepImportError.variant",
-    "StepImportError::Join": "StepImportError.variant",
-    "StepImportError::Merge": "StepImportError.variant",
-    "StepImportError::Interpretation": "StepImportError.variant",
-    "StepImportError::SingularityUndecided": "StepImportError.variant",
-    "StepImportError::SingularitySideUndecided": "StepImportError.variant",
-    "StepImportError::SingularityMeetUnread": "StepImportError.variant",
-    "StepImportError::Placement": "StepImportError.variant",
-    "StepImportError::Instance": "StepImportError.variant",
-    "StepImportError::C0KnotUnsplit": "StepImportError.variant",
-    "StepImportError::NotYetSupported": "StepImportError.variant",
-    "StepImportError::BuildEscalated": "StepImportError.variant",
-    "StepImportError::TierInvalid": "StepImportError.variant",
-    "StlError::DegenerateTriangle": "StlError.variant",
-    "StlError::IndexOutOfRange": "StlError.variant",
-    "StlError::TooManyTriangles": "StlError.variant",
-    "StlError::Io": "StlError.variant",
-    "TessellateError::InvalidChordalTolerance": "TessellateError.variant",
-    "TessellateError::UnsupportedSurface": "TessellateError.variant",
-    "TessellateError::UnsupportedNurbsFace": "TessellateError.variant",
-    "TessellateError::UnsupportedCurve": "TessellateError.variant",
-    "TessellateError::NullScaffoldEdge": "TessellateError.variant",
-    "TessellateError::DomainUnread": "TessellateError.variant",
-    "TessellateError::EmptyLoop": "TessellateError.variant",
-    "TessellateError::MissingEntity": "TessellateError.variant",
-    "TessellateError::ResolutionOverflow": "TessellateError.variant",
-    "TessellateError::StepNotPositive": "TessellateError.variant",
-    "TessellateError::CertificateExceeded": "TessellateError.variant",
-    "TessellateError::RoundingUnresolved": "TessellateError.variant",
-    "TessellateError::Triangulation": "TessellateError.variant",
-    "TessellateError::SelfTouchingTrimLoop": "TessellateError.variant",
-    "TessellateError::PinchWedge": "TessellateError.variant",
-    "TessellateError::BoundaryBoundsNoRegion": "TessellateError.variant",
-    "TessellateError::ChordedLoopsDoNotBoundFace": "TessellateError.variant",
-    "TessellateError::Band": "TessellateError.variant",
-    "TessellateError::TrimLoopOrientation": "TessellateError.variant",
-    "TessellateError::FoldedTriangle": "TessellateError.variant",
-    "TessellateError::UnresolvedWinding": "TessellateError.variant",
-    "TessellateError::SphereTrimShape": "TessellateError.variant",
-    "UpdateError::NoSuchReference": "UpdateError.variant",
-    "UpdateError::AlreadyPinned": "UpdateError.variant",
     # The one door that reports MANY faults at once, so the word rides
     # the FINDING rather than the exception: `len(findings) ==
     # failure_count`, one `variant` each (`crates/pncad-py/src/
@@ -4360,44 +4055,6 @@ MEMBERS_BOUND_AS = {
     "ValidationError::StaleNullFaceOwnership": "ValidationFinding.variant",
     "ValidationError::NullEdgeAtRest": "ValidationFinding.variant",
     "ValidationError::NullFaceAtRest": "ValidationFinding.variant",
-    # --- the analysis lane's arms, in this file's alphabet at last -
-    # `analysis.rs` joined `FACADE_FILES` at LIB-MC, so three types
-    # rule 1 had already accounted by spelling now owe their members
-    # too. All of them cross the way every refusal arm in this table
-    # crosses — as the word on `variant`, which is what a caller
-    # branches on.
-    "AnalysisPolicyError::QuantileMassOutOfRange": "AnalysisPolicyError.variant",
-    "MeasureUnavailable::BandHasNoMeasure": "MeasureUnavailable.variant",
-    # The advisory lane's three ways of having no estimate. The band
-    # arm CARRIES the `MeasureUnavailable` one line above, and its word
-    # is that refusal's own: the run cannot draw from a band for the
-    # same reason a mass door cannot price one, and two words for one
-    # fault would let a caller who already branches on
-    # `band_has_no_measure` miss it here. Its parameter rides on
-    # `McRefusal.param`, the node and the rendered cause of the third
-    # arm on `McRefusal.node` and `McRefusal.cause`.
-    "McRefusal::BandHasNoMeasure": "McRefusal.variant",
-    "McRefusal::NoSamples": "McRefusal.variant",
-    "McRefusal::NominalDoesNotBuild": "McRefusal.variant",
-    "McRefusal::Stopped": "McRefusal.variant",
-    # A range request's refusals, each the word on `variant` with its
-    # payload on the attributes the class lists. `Drive` carries the
-    # driver's refusal and answers in the driver's word.
-    "RangeRefusal::SeedNotABracket": "RangeRefusal.variant",
-    "RangeRefusal::NotAContinuousParam": "RangeRefusal.variant",
-    "RangeRefusal::UnknownNode": "RangeRefusal.variant",
-    "RangeRefusal::UnknownSlot": "RangeRefusal.variant",
-    "RangeRefusal::StructuralSlot": "RangeRefusal.variant",
-    "RangeRefusal::SlotIsDefined": "RangeRefusal.variant",
-    "RangeRefusal::Derivation": "RangeRefusal.variant",
-    "RangeRefusal::SeedIsNotTheAnalyzedAxis": "RangeRefusal.variant",
-    "RangeRefusal::MoreThanOneAxisVaries": "RangeRefusal.variant",
-    "RangeRefusal::EvaluationOfAnotherDocument": "RangeRefusal.variant",
-    "RangeRefusal::Drive": "RangeRefusal.variant",
-    # A place's arm crosses as its word (`"leg"`, `"corner_after"`),
-    # its leg as `index`.
-    "PathPlace::Leg": "PathPlace.variant",
-    "PathPlace::CornerAfter": "PathPlace.variant",
     # --- an arm or a field that crosses as a DOOR ------------------
     # An analyzed axis's DIMENSION, which is the parameter's own — the
     # field is `dim` in the kernel and the reader is `dimension`, the
@@ -4796,11 +4453,7 @@ class TestBindingCensus(unittest.TestCase):
         — which is what nothing was doing when the assembly, checks,
         picking, expression-read and content-pin families accumulated.
         """
-        unaccounted = sorted(
-            n
-            for n in self.curated
-            if n not in self.top and n not in BOUND_AS and n not in NOT_BOUND
-        )
+        unaccounted = unaccounted_names(self.curated, self.top)
         self.assertEqual(
             unaccounted,
             [],
@@ -4829,12 +4482,7 @@ class TestBindingCensus(unittest.TestCase):
         it. `Node::Union` and `DocEdit::SetMembers` were the same shape
         behind two more names this file accounts whole.
         """
-        unaccounted = sorted(
-            f"{name}::{member}"
-            for name, member in unspelled_members(self.members)
-            if f"{name}::{member}" not in MEMBERS_BOUND_AS
-            and f"{name}::{member}" not in MEMBERS_NOT_BOUND
-        )
+        unaccounted = unaccounted_members(self.members)
         self.assertEqual(
             unaccounted,
             [],
@@ -4842,7 +4490,8 @@ class TestBindingCensus(unittest.TestCase):
             "identically are neither spelled by the namesake nor listed: "
             "spell each on the namesake (an arm as a same-named class "
             "attribute or a snake-cased constructor, a field as a same-named "
-            "attribute), or add it to MEMBERS_BOUND_AS with the Python "
+            "attribute, an enum arm as a tag word on `variant`), or add it to "
+            "MEMBERS_BOUND_AS with the Python "
             "spelling that answers the same question, or to MEMBERS_NOT_BOUND "
             "with the family it belongs to.",
         )
@@ -4927,6 +4576,12 @@ class TestBindingCensus(unittest.TestCase):
             for row in rows
             if row in declared and row not in unspelled
         )
+        stale += [
+            f"{row} (the convention derives it; drop the row)"
+            for row in redundant_rows(
+                MEMBERS_BOUND_AS, conventional_member_bindings(self.members)
+            )
+        ]
         self.assertEqual(stale, [], "stale member rows — remove them")
 
     def test_the_rosters_decay(self):
@@ -4953,7 +4608,54 @@ class TestBindingCensus(unittest.TestCase):
             for n in BOUND_AS
             if n in self.top
         )
+        stale += [
+            f"{row} (the convention derives it; drop the mapping)"
+            for row in redundant_rows(
+                BOUND_AS, conventional_name_bindings(self.curated, self.top)
+            )
+        ]
         self.assertEqual(stale, [], "stale roster entries — remove them")
+
+    def test_the_conventions_bind_and_their_absence_reds(self):
+        """**The conventions, run rather than argued.**
+
+        A convention accounts a name or an arm only where the stub
+        declares the spelling it derives, so taking that spelling out
+        must bring the name back unaccounted, naming itself. And a row
+        saying exactly what a convention derives is redundant: the
+        decay tests red it, so the rosters hold only what a convention
+        cannot produce.
+        """
+        top = self.top - {"mm"}
+        self.assertNotIn("MM", unaccounted_names(self.curated, self.top))
+        self.assertIn(
+            "MM",
+            unaccounted_names(self.curated, top),
+            "the constant convention did not notice `mm` leaving the stub",
+        )
+        members = self.members - {"EditError.variant"}
+        self.assertNotIn("EditError::UnknownNode", unaccounted_members(self.members))
+        self.assertIn(
+            "EditError::UnknownNode",
+            unaccounted_members(members),
+            "the tag-word convention did not notice `EditError.variant` "
+            "leaving the stub",
+        )
+        self.assertEqual(
+            redundant_rows(
+                {"EditError::UnknownNode": "EditError.variant"},
+                conventional_member_bindings(self.members),
+            ),
+            ["EditError::UnknownNode -> EditError.variant"],
+            "a member row the convention derives was not read as redundant",
+        )
+        self.assertEqual(
+            redundant_rows(
+                {"MM": "mm"}, conventional_name_bindings(self.curated, self.top)
+            ),
+            ["MM -> mm"],
+            "a name row the convention derives was not read as redundant",
+        )
 
 
 
