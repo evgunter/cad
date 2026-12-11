@@ -19,7 +19,7 @@ Each is `T::from_f64(0.5)` and becomes `T::lit(geom_core::lit!(0.5))`: a mechani
 
 Test code holds several thousand more `from_f64` calls the gate does not walk. The bare door is a trait method, so it closes (a sealed argument, or leaving the public trait) only when they have a spelling too; say which in the sweep.
 
-When this row and the owed entries of `scripts/gates/from-f64-sites.tsv` are done, `Real::from_f64` has no caller but the doors and the scalar impls, and the exemption by shape comes out of the gate.
+When this row and the sites marked `// from_f64: owed(…)` (`scripts/gates/from-f64-allowlist.sh`) are done, `Real::from_f64` has no caller but the doors and the scalar impls, and the exemption by shape comes out of the gate.
 
 Cost: M.
 
