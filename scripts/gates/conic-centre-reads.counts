@@ -6,7 +6,7 @@
 crates/editor-core/src/mate/reach.rs 1
 crates/geom-brep/src/carrier_net.rs 1
 crates/geom-brep/src/certify.rs 1
-crates/geom-brep/src/curve_face/circle_torus.rs 2
+crates/geom-brep/src/curve_face/circle_torus.rs 1
 crates/geom-brep/src/curve_face/conic_oracle/exact.rs 2
 crates/geom-brep/src/curve_face/conic_quadric.rs 1
 crates/geom-brep/src/curve_face/spline_face.rs 1
