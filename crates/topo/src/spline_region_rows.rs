@@ -1330,6 +1330,7 @@ fn at_a_dual_the_carrier_walk_is_the_f64_one_across_the_band() {
 /// 500 m; the rational quadratic image lying along the far channel's
 /// value `c` exactly, weights three decades apart; the knot domain; and
 /// a chart point by its near and far coordinates.
+#[allow(clippy::type_complexity)] // the fixture's four parts, destructured by each row
 fn far_sheet(
     c: f64,
     far: usize,

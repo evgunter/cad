@@ -600,11 +600,10 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
                 .unwrap_or_else(|| T::from_f64(f64::NAN));
         }
         let gap = box_gap(&points, q);
-        let gap = match slab_gap(&points, self.pu, self.pv, q) {
+        match slab_gap(&points, self.pu, self.pv, q) {
             Some(slab) => gap.max(slab),
             None => gap,
-        };
-        gap
+        }
     }
 }
 
