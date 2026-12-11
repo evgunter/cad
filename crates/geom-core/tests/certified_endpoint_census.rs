@@ -575,7 +575,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/ssi/certify.rs",
-        31,
+        30,
         4,
         "Pinned red at main's count since GERM's sizes merges (PRs 7998, 8014, 8015): 4 new reads are not yet dispositioned (`work/germ/the-endpoint-census-reads-seven-undispositioned-reads-in-germs-files`). \
          the 4 that ask are the chart tube's span-hull window (`chart_tube_windows` refuses \
@@ -590,8 +590,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          at each end, which selects the axis the end's slice is cut across (structure), \
          `probe_tube_pair`'s 8 are its reads of the two pcurves, their tangents (a direction the \
          probe refuses unless positive finite) and their end states (where an end's slice is \
-         cut, structure), and `analytic_limbs`' 1 is the same kind of evaluation read (limb 1's \
-         refused residual, steering refinement). `tube_transversality`'s 4 read the ends of the \
+         cut, structure). `tube_transversality`'s 4 read the ends of the \
          `Clearance` it decides, and every `Clearance` holds a certified enclosure where it is \
          built: `tube_margin` refuses an uncertified one by name, `Clearance::least` folds two \
          into the ordered pair of their ends, `chart_transverse_margin` divides one by a \
@@ -672,12 +671,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     (
         "crates/geom-brep/src/within_band.rs",
         2,
-        2,
-        "`measured_miss`'s pose anchors (2), the middles of a sample's lifted coordinates \
+        0,
+        "`MissMeter::floor`'s pose anchors (2), the middles of a point's lifted coordinates \
          handed to `pose`: a selection of the form's expansion, which is the same polynomial \
-         in every pose, so they decide nothing. The function's ask is the chart's crossing \
-         (`composite::chart`'s `is_certified`), not these values: they count as asking by \
-         blind spot 2 only",
+         in every pose, so they decide nothing. The meter's ask is the chart's crossing \
+         (`composite::chart`'s `is_certified`, in `MissMeter::of`), and the floor's own \
+         (`distance_floor`'s), not these values",
     ),
     (
         "crates/geom-core/src/interval.rs",
@@ -826,12 +825,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/clearance.rs",
-        71,
+        73,
         20,
         "the 20 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
          joins and winding (8) and `extent_of` (6: the hull's 2, each end asked, and a joint's \
          met reading compared with the row's stored one, 4, both of values `certified_lift` \
-         crossed, the test whether the meet moved it). Of the other 51, `least_off`'s 2 \
+         crossed, the test whether the meet moved it). Of the other 53, `least_off`'s 2 \
          choose a direction off the offsets' midpoints, along which the bound is true \
          whatever it is; `Hull::support`'s 2 \
          join a cell's cover's range along `n` into one enclosure, its low end's low and its \
@@ -845,10 +844,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          passed; `window_of`'s windows (6) and `row_at_interval`'s span (2, outward) read values `certified_lift` crossed, which refuses the face unless every crossing \
          certifies, and `window_of`'s two support ends (2) read the boundary's cover, which \
          `boundary_of` returns only where every lifted value certifies; `sheet_latitude`'s \
-         apex (1) is the high end of the lifted radii's apex latitude, stepped outward an ulp; `support_separation`'s 8 are the choice of direction (each cell's normal and \
-         the line between the boxes' centres, read at their middles) and of orientation, and the \
-         supports' gap it reads after `poisoned` has passed both, a lower bound along any \
-         direction; and `box_dependent`'s 2 store a straddling separation's ends as the \
+         apex (1) is the high end of the lifted radii's apex latitude, stepped outward an ulp; `support_separation`'s 2 (each cell's normal and \
+         the line between the boxes' centres, read at their middles), `further`'s 2 and \
+         `searched_separation`'s 2 are the choice of direction, and `support_gap`'s 4 the choice \
+         of orientation and the supports' gap it reads after `poisoned` has passed both, a lower \
+         bound along any direction; and `box_dependent`'s 2 store a straddling separation's ends as the \
          refusal's payload, which certifies nothing; `embedded`'s 3 choose the witness pair \
          by its separation's upper end (2), a selection `confirms` then decides at the strict \
          site, and report the confirmed separation's upper end (1)",
