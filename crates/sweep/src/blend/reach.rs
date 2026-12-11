@@ -1807,7 +1807,7 @@ fn corner_reach<T: Decide + Bounds>(
             // it lies behind (an oblique corner), the band runs past the
             // vertex and the plane bounds nothing here.
             for l in &links {
-                let far = if l.start == v { l.end } else { l.start };
+                let far = l.far_end(v);
                 let tau = point_of(body, far)? - pv;
                 // A sign read alone: `tau` is the edge's chord, not unit,
                 // so the offset is not metres, and only its sign (which

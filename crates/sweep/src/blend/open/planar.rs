@@ -746,15 +746,18 @@ pub(in crate::blend) fn planned_stations<T: Real>(
         });
     }
     for t in turns {
-        let mut on = vec![(
-            t.meet.trihedron.shared,
-            Foot::At(t.meet.crossing),
-            StationKind::Mitre,
-        )];
-        on.extend(t.meet.trihedron.others.iter().filter_map(|&f| {
-            t.foot_on(f)
-                .map(|p| (f, Foot::At(p), StationKind::TurnFoot))
-        }));
+        let shared = t.meet.trihedron.shared;
+        let on = core::iter::once(shared)
+            .chain(t.meet.trihedron.others)
+            .filter_map(|f| {
+                let kind = if f == shared {
+                    StationKind::Mitre
+                } else {
+                    StationKind::TurnFoot
+                };
+                t.trim_end(f).map(|p| (f, Foot::At(p), kind))
+            })
+            .collect();
         planned.push(PlannedStation {
             vertex: t.vertex,
             on,
@@ -871,10 +874,11 @@ const MITRE_NOT_AN_ELLIPSE: &str = "a turn's two cylinder bands do not meet in a
 /// each lying in both planes. A fillet's are two cylinders of the one
 /// request's radius, each tangent to the shared face, so their axes
 /// meet and the section is two ellipses in the axes' bisector planes.
-/// The mitre is the one in the trihedron's plane of symmetry, whose
-/// normal is the difference of the two edges' unit directions out of
-/// the vertex: the section door is handed each band's cylinder with its
-/// axis along that direction, and its `a₁ − a₂` ellipse is the mitre.
+/// The mitre is the one in the bisector plane through the axes' meeting
+/// point whose normal is the difference of the two edges' unit
+/// directions out of the vertex: the section door is handed each band's
+/// cylinder with its axis along that direction, and its `a₁ − a₂`
+/// ellipse is the mitre.
 /// `at` is the foot's parameter on the third edge, read by the caller.
 ///
 /// At an overrun the far band is planned cut off at the near band's
@@ -980,48 +984,26 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
 }
 
 /// **The region a fillet turn's mitre section is consumed on**: the
-/// ball a cover names ([`ExtentBall::of_cover`]) of the two bands over
-/// their edges' runs and the turn's run-out, held as the hull of each
-/// edge's cover and its two trimlines' covers.
-///
-/// A cylinder band on two plane supports about a straight edge lies, at
-/// each station, in the triangle of the edge's point and its two
-/// trimlines' points there: its arc's end tangents are the supports'
-/// traces, which meet at the edge. Each trimline is covered over the
-/// window from the vertex `p` and the edge's far end to where the turn
-/// ends it: the crossing on the shared face ([`TurnMeet::crossing`]),
-/// the foot on the band's other face ([`Turn::foot_on`]). The mitre
-/// arc lies in the triangle of `p` and its two ends, where its end
-/// tangents meet; an overrun's cut-off arc in the triangle of `p`, the
-/// mitre's end and the far foot. A band point behind `p` stands on a
-/// segment from a station's triangle to the mitre or the cut-off, so the
-/// hull holds both bands up to the turn's own cut. A run that does not
-/// read (a vertex, a cover, a line trimline or a foot missing) reads the
-/// poison ball ([`ExtentBall::of_covered`]), which the section door
-/// escalates.
-///
-/// [`TurnMeet::crossing`]: crate::blend::band_end::TurnMeet::crossing
+/// ball a cover names ([`ExtentBall::of_cover`]) of the hull of each
+/// band's edge cover and its two trimlines' covers, each trimline over
+/// the window from the vertex `p` and the edge's far end to where the
+/// turn ends it ([`Turn::trim_end`]). It holds both bands over their
+/// edges' runs and the turn's run-out
+/// (`a_turns_mitre_region_holds_both_bands`,
+/// `an_asymmetric_overruns_mitre_region_holds_both_bands`). A run that
+/// does not read reads the poison ball ([`ExtentBall::of_covered`]),
+/// which the section door escalates.
 fn mitre_region<T: Decide>(
     body: &Body<T>,
     turn: &Turn<T>,
     links: [&Link<T>; 2],
     p: Point3<T>,
 ) -> ExtentBall<T> {
-    let shared = turn.meet.trihedron.shared;
     let band_cover = |l: &Link<T>| -> Option<geom::cover::Cover<T>> {
-        let far_end = if l.start == turn.vertex {
-            l.end
-        } else {
-            l.start
-        };
-        let far = point_of(body, far_end)?;
+        let far = point_of(body, l.far_end(turn.vertex))?;
         let edge = topo::edge_cover(body, l.edge).ok()?;
         l.supports().into_iter().try_fold(edge, |hull, face| {
-            let ended = if face == shared {
-                turn.meet.crossing
-            } else {
-                turn.foot_on(face)?
-            };
+            let ended = turn.trim_end(face)?;
             let curve = &l.trim_on(face)?.0;
             let line = curve.as_line()?;
             let [a, b, c] = [p, far, ended].map(|x| line.param(x));
@@ -2313,7 +2295,9 @@ mod tests {
                     .unwrap_or_else(|| panic!("{what}: a link of the turn's edge"))
             });
             let p = point(turn.vertex);
-            let region = super::mitre_region(&body, turn, links, p);
+            let region = super::mitre_region(&body, turn, links, p)
+                .readable()
+                .unwrap_or_else(|| panic!("{what}: the mitre region reads"));
             let out = turn.meet.out;
             let reach = (turn.meet.crossing - p).norm().max((turn.foot - p).norm());
             let (mut sampled, mut far, mut stray) = (0, 0.0_f64, 0.0_f64);
@@ -2329,12 +2313,7 @@ mod tests {
                     geom::Curve3::Line(line) => line,
                     _ => panic!("{what}: a plane band's trimline is a line"),
                 });
-                let run = (point(if l.start == turn.vertex {
-                    l.end
-                } else {
-                    l.start
-                }) - p)
-                    .norm();
+                let run = (point(l.far_end(turn.vertex)) - p).norm();
                 let mitre = out[i] - out[1 - i];
                 for k in 0..=80 {
                     let t = -2.0 * reach + (run + 2.0 * reach) * f64::from(k) / 80.0;
