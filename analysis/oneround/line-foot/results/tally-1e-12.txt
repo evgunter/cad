@@ -1,12 +1,6 @@
 # eps 1e-12: 8160 readings; verdicts that moved, base -> head
-moved	155	door	cone	edge	refused:Method	meet2	eg	1 20 2e-11
-moved	20	door	cone	edge	refused:Pose	meet0	eg	300 -20 -2e-11
-moved	81	door	cone	edge	refused:Pose	meet1	eg	30 0.3 3e-13
-moved	20	door	cone	edge	refused:Pose	meet2	eg	300 20 2e-11
-moved	147	door	cone	origin	refused:Method	meet2	eg	1 100 1e-10
-moved	13	door	cone	origin	refused:Pose	meet0	eg	1000 -20 -2e-11
-moved	80	door	cone	origin	refused:Pose	meet1	eg	30 -0.3 -3e-13
-moved	13	door	cone	origin	refused:Pose	meet2	eg	1000 20 2e-11
+moved	1	door	cone	edge	meet1	refused:Pose	eg	30 0.3 3e-13
+moved	1	door	cone	edge	refused:Pose	meet1	eg	30 -0.3 -3e-13
 moved	22	door	cylinder	edge	meet0	meet1	eg	1000 0.3 3e-13
 moved	7	door	cylinder	edge	meet0	meet2	eg	2500 100 1e-10
 moved	35	door	cylinder	edge	meet0	refused:Pose	eg	300 -10 -1e-11
@@ -72,8 +66,8 @@ judged	contain	torus	edge/shallow	base ok=144 WRONG=0 touch=0 refused=0 band=0	h
 judged	contain	torus	edge/wall	base ok=48 WRONG=0 touch=0 refused=0 band=48	head ok=48 WRONG=0 touch=0 refused=0 band=48
 judged	contain	torus	origin/shallow	base ok=144 WRONG=0 touch=0 refused=0 band=0	head ok=144 WRONG=0 touch=0 refused=0 band=0
 judged	contain	torus	origin/wall	base ok=48 WRONG=0 touch=0 refused=0 band=48	head ok=48 WRONG=0 touch=0 refused=0 band=48
-judged	door	cone	edge	base ok=95 WRONG=0 touch=0 refused=205 band=480	head ok=290 WRONG=0 touch=0 refused=10 band=480
-judged	door	cone	origin	base ok=87 WRONG=0 touch=0 refused=213 band=480	head ok=260 WRONG=0 touch=0 refused=40 band=480
+judged	door	cone	edge	base ok=95 WRONG=0 touch=0 refused=205 band=480	head ok=95 WRONG=0 touch=0 refused=205 band=480
+judged	door	cone	origin	base ok=87 WRONG=0 touch=0 refused=213 band=480	head ok=87 WRONG=0 touch=0 refused=213 band=480
 judged	door	cylinder	edge	base ok=262 WRONG=28 touch=10 refused=0 band=480	head ok=300 WRONG=0 touch=0 refused=0 band=480
 judged	door	cylinder	origin	base ok=265 WRONG=26 touch=9 refused=0 band=480	head ok=300 WRONG=0 touch=0 refused=0 band=480
 judged	door	sphere	edge	base ok=248 WRONG=36 touch=13 refused=3 band=480	head ok=300 WRONG=0 touch=0 refused=0 band=480

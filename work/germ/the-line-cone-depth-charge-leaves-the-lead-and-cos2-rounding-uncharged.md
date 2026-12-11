@@ -34,14 +34,10 @@ Charge `A`'s rounding and `cos²α`'s into `Centred::charged`, stated as the
 depth rung's audit row states its margin (`docs/predicate-dimension-audit.md`),
 with a row whose pose the uncharged form decides wrongly, if one exists.
 
-## Closed (`oneround/line-foot`, 2026-12-11): no charge is owed
+## Closed (`oneround/line-foot`, 2026-12-11): no further charge is owed
 
-The depth rung no longer charges the shift either: the line × cone
-quadratic is read from the line's datum, its closest approach to the
-apex clamped to the run, so `C` and `B` are formed from an offset of the
-run's scale and `disc` is decided as read (`[simple.conditioned]`,
-Ev on PR 8299). The two roundings this row asked to charge are
-well conditioned where they are decided:
+The two roundings this row asked to charge are well conditioned where
+they are decided:
 
 - `A = (d·â)² − |d|²cos²α` is formed from the direction and the axis
   alone, so its rounding is a few `u·|d|²`. It is decided first, by the
@@ -49,11 +45,16 @@ well conditioned where they are decided:
   least `ε/run`, so `A`'s rounding read at its lever is `u·run`, a short
   chain on an in-box length, which the run's admission rule covers.
 - `cos²α` rounds by a relative `u`, the same in every coefficient: a
-  relative perturbation of the cone's half-angle by `u`, which moves the
-  surface by at most `u` times the run's reach, again the coordinates'
-  floor.
+  relative perturbation of the half-angle by `u`, which moves the surface
+  by at most `u` times the run's reach, again the coordinates' floor.
 
-Measured: the base-against-head battery
-(`analysis/oneround/line-foot/`) reads no wrong verdict on cones at ε
-1e-9 and 1e-12, from lines stated 1 m to 2.5 km along themselves from
-their foot, the cone at the origin and at the box's edge.
+What the depth still charges (`line_quadric::ConeCharge`) is the
+formation's rounding at the apex's distance: the quadratic is read from
+the line's datum (`oneround/line-foot`), but its coefficients are formed
+from the datum's offset from the apex, which a narrow cone puts far from
+the run (half-angle `1e-7` at radius 1: `10⁷` m). Read uncharged, that
+offset made `tools/tess-meter`'s near-cylinder frustum wedge
+(`r1_mesh5_reach`) refuse `NegativeVolume` at its finish, a body main
+builds; so the charge stays until that formula is re-posed (the cone read
+about a point of its own beside the run), which is the parent census
+row's, not this one's.

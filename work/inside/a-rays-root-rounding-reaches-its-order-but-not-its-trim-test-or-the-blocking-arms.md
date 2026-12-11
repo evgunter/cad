@@ -50,17 +50,16 @@ Owed: fold each root's slack into the readers that place its point, or
 state for each why its error cannot move a verdict. Decide `hi − lo`
 signed, or clamp it at zero.
 
-## 2026-12-11: the ray's root slack is gone (`oneround/line-foot`)
+## 2026-12-11: the wall's, sphere's and plane's slack is gone (`oneround/line-foot`)
 
-A wall's, a sphere's and a cone's roots, and a plane's crossing, carry no
-slack now: each is read on its pose's definite arm (the discriminant, the
-cone's depth, the plane's rate, each decided past the band first) from
-the line's datum, its closest approach to the quadric, and is taken as
-exact there (`[simple.conditioned]`, Ev on PR 8299). The plane's advance
-is the start's offset read by `geom::plane_offset` (compensated) over
-the decided rate. So the trim test, the partial arms' reach and
-`reach_margin` read the same roots everything else does, and there is
-no slack left to fold into them. Left on this row: the torus roots'
-slack (`rounding_charge(|t|)` in `carrier_roots` and `ray_crossings`,
-deleted by `oneround/pads-deleted`), and `curved_edges`' `hi − lo`
-premise at `Interval`, which is not a rounding charge.
+A wall's and a sphere's roots, and a plane's crossing, carry no slack
+now: each is read on its pose's definite arm (the discriminant, the
+plane's rate, each decided past the band first) from the line's datum,
+and is taken as exact there (`[simple.conditioned]`, Ev on PR 8299). The
+plane's advance is the start's offset read by `geom::plane_offset`
+(compensated) over the decided rate. Left on this row: a cone's roots
+keep their slack (`line_quadric::ConeCharge`, the apex's distance) and
+the readers this row names still take a cone root as exact; the torus
+roots' slack (`rounding_charge(|t|)`, deleted by `oneround/pads-deleted`);
+and `curved_edges`' `hi − lo` premise at `Interval`, which is not a
+rounding charge.

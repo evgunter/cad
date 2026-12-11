@@ -56,12 +56,13 @@ nearer zero, `circle_roots::first_harmonic_roots`).
 
 Moved from HONEROOT to GERM on 2026-11-20, by `git mv`, when HONEROOT merged into GERM: HONEROOT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one GERM carries.
 
-## 2026-12-11: the line lanes agree (`oneround/line-foot`)
+## 2026-12-11: wall and sphere settled (`oneround/line-foot`)
 
-The cone's root meter (`line_quadric_cone_root_slack`) is deleted with
-the root slack it read: a line's roots against a wall, a sphere and a
-cone are read plain on the definite arm of the graze pose, under Ev's
-rule on PR 8299 that nothing at `f64` charges rounding. What this row
-still asks is whether the circle doors' root meters
-(`bool_circle_*_root_slack`, `circle_roots`) go the same way, which is
-those doors' re-posing, not this one's.
+A line's roots against a wall and a sphere are read plain on the
+discriminant's definite arm, under Ev's rule on PR 8299 that nothing at
+`f64` charges rounding, from the line's datum, where the formation is
+well conditioned. The cone keeps its meter (`line_quadric_cone_root_slack`)
+because its quadratic is formed at the apex's distance
+(`line_quadric::ConeCharge`). What this row still asks is whether the
+circle doors' root meters (`bool_circle_*_root_slack`, `circle_roots`) go
+the wall's way, which is those doors' re-posing, not this one's.

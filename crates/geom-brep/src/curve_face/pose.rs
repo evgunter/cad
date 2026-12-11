@@ -1622,7 +1622,9 @@ pub(super) enum ConeRead<T: Real> {
 ///   `lies`, the line runs parallel to a generator, the method's
 ///   degenerate form;
 /// - **the depth** (`curve_face_pose_cone_depth`), `disc/(|A|·R)`, `R`
-///   at least the residual's factor over the run: positive, two roots; negative, apart; Zero, a
+///   at least the residual's factor over the run, `disc` held to its
+///   rounding from the apex's distance (`line_quadric::ConeCharge`):
+///   positive, two roots; negative, apart; Zero, a
 ///   graze at the vertex once the vertex's residual read through the
 ///   floor is in the zero band too (`curve_face_pose_cone_graze`).
 ///
@@ -1655,7 +1657,7 @@ pub(super) fn line_cone_read<T: Decide>(
     } = cone;
     let dd = dir.get().norm_squared();
     let (lo, hi) = super::ascending((t0, t1));
-    let centred = line_cone_quadratic(line, cone, half_angle, (lo, hi));
+    let (centred, charge) = line_cone_quadratic(line, cone, half_angle, (lo, hi));
     // The line's offset from the apex at `t`, read from its datum.
     let at = |t: T| centred.offset_at(dir.get(), t);
     let foot = centred.shift;
@@ -1782,7 +1784,7 @@ pub(super) fn line_cone_read<T: Decide>(
     let reach = at(lo).norm().max(at(hi).norm()).max(at(vertex).norm());
     let depth = geom_core::k_stats::decide_reported(
         "curve_face_pose_cone_depth",
-        Margin::of(disc / (a2.abs() * reach)),
+        Margin::of(charge.charged(&centred, disc) / (a2.abs() * reach)),
         band,
     )
     .map_err(PoseRefusal::in_band(PoseRung::Discriminant))?;
@@ -1802,7 +1804,7 @@ pub(super) fn line_cone_read<T: Decide>(
             // apex itself.
             let (sin, cos) = half_angle.sin_cos();
             let qv = at(vertex).norm();
-            let above = qv.min(disc.abs() / (a2.abs() * sin.min(cos) * qv));
+            let above = qv.min(charge.disc_bound(&centred, disc) / (a2.abs() * sin.min(cos) * qv));
             let confirm = match decide("curve_face_pose_cone_graze", Margin::of(above), band) {
                 Ok(Sign::Zero) => Ok(()),
                 Ok(Sign::Positive | Sign::Negative) => Err(zero_band(

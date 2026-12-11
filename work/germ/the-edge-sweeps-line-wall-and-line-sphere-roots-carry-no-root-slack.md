@@ -53,10 +53,12 @@ sphere arms are unchanged and still owe what this row says.
 
 ## Closed (`oneround/line-foot`, 2026-12-11)
 
-No line × quadric root carries slack now, the cone's included: every arm
-reads its quadratic from the line's datum and its roots on the pose's
-definite arm, as exact (`[simple.conditioned]`, Ev on PR 8299). The edge
-door reads the wall and the sphere from the datum too; the `Interval`
+The wall and sphere roots carry no slack on either door now: both read
+their quadratic from the line's datum and their roots on the
+discriminant's definite arm, as exact (`[simple.conditioned]`, Ev on
+PR 8299). The edge door reads them from the datum too; the `Interval`
 widening this row measured came from an enclosure-valued shift, and the
 datum is taken at one point of its value
-(`geom_core::Real::chosen_point`), so no shift width enters a root.
+(`geom_core::Real::chosen_point`), so no shift width enters a root. The
+cone keeps its meter, for its own reason (`line_quadric::ConeCharge`:
+the apex's distance), not the asymmetry this row describes.

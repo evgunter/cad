@@ -2801,9 +2801,11 @@ pub(crate) struct RayHit<T> {
     /// crossing, or where the ray passes an edge, within the band of
     /// both its faces.
     pub(crate) at: T,
-    /// The rounding a torus's root is charged, the moving back of the
-    /// depressed quartic's root: `pair` orders two crossings only past
-    /// both. Zero for every other crossing, read on its pose's definite
+    /// The rounding a crossing read off its carrier is charged: `pair`
+    /// orders two crossings only past both. A cone's root carries its
+    /// quadratic's charge (`line_quadric::ConeCharge`, read at that root);
+    /// a torus's the moving back of the depressed quartic's root. Zero for
+    /// a plane's, a wall's and a sphere's, each read on its pose's definite
     /// arm, for an edge's passage, which its span holds, and for a mark.
     pub(crate) slack: T,
     /// What the ray reads nothing at here ([`edge_meets`]), if anything:
@@ -3656,12 +3658,13 @@ fn worse<E>(
 /// **A ray against a cone face's carrier**: the line × cone door
 /// ([`line_cone_roots`]) read over `run`, a window of the ray's line's
 /// parameter off which no point of the line is on the face.
-/// `None` is a definite miss; `Some` the two roots.
+/// `None` is a definite miss; `Some` the two roots, each with its slack.
 ///
 /// # Errors
 ///
 /// A graze: a ray needs an outward side at each crossing, so what the
-/// door leaves undecided (a tangency, a generator-parallel line) grazes, and so does the apex's double root
+/// door leaves undecided (a tangency, a generator-parallel line, a root
+/// the meter cannot place) grazes, and so does the apex's double root
 /// ([`ConeRoots::Apex`]), where the cone has no tangent plane. A rung in
 /// band, escalated at `face`.
 fn cone_door<T: geom_brep::ScalarLanes>(
@@ -3669,7 +3672,7 @@ fn cone_door<T: geom_brep::ScalarLanes>(
     (cone, face): ((geom::Line<T>, T), FaceKey),
     run: (T, T),
     band: Band,
-) -> Result<Option<[T; 2]>, RayFault<PointInSolidError>> {
+) -> Result<Option<[(T, T); 2]>, RayFault<PointInSolidError>> {
     match line_cone_roots(ray.line(), cone, run, band)
         .map_err(|diag| RayFault::InBand(PointInSolidError::Escalated { face, diag }))?
     {
@@ -3780,8 +3783,8 @@ fn carrier_roots<T: geom_brep::ScalarLanes>(
                         // Unordered: `A` may be negative, and the count
                         // orders by advance anyway.
                         Some(ts) => {
-                            for t in ts {
-                                push(t, T::zero(), RootSide::Cone);
+                            for (t, slack) in ts {
+                                push(t, slack, RootSide::Cone);
                             }
                         }
                         None => missed.push(face),
@@ -4630,7 +4633,7 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                 else {
                     continue;
                 };
-                for t in ts {
+                for (t, _) in ts {
                     let ahead = ray_walk::crossing_side(ray.ahead(t, rows.advance(), band))
                         .map_err(|f| f.map(|diag| PointInSolidError::Escalated { face, diag }))?;
                     if ahead == Sign::Negative {

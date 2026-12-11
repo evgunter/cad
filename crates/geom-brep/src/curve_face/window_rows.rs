@@ -916,13 +916,14 @@ fn merged_windows_keep_the_why_of_the_one_starting_first() {
     );
 }
 
-/// **A shallow line × cone crossing is placed within the band**: a line
-/// at height 1 passing `δ = 1e-6` inside the cone of half-angle `0.5`, at
-/// `ε = 1e-12`, read from its datum on the depth's definite arm. Each of
-/// its two shallow roots lies within the band's zero of the
-/// double-double root `2 ± √(δ(2R − δ))`.
+/// **A line × cone root whose slack the meter refuses is a window over
+/// the root ± its slack** (`line_quadric_cone_root_slack`): a line at
+/// height 1 passing `δ = 1e-6` inside the cone of half-angle `0.5`, at
+/// `ε = 1e-12`. Its two shallow roots are each in a local window, which
+/// holds the double-double root `2 ± √(δ(2R − δ))`. Red where the slack's
+/// window is the whole span.
 #[test]
-fn a_line_cones_shallow_roots_are_placed_within_the_band() {
+fn a_line_cones_refused_slack_is_a_window_over_each_root() {
     let b = band(1e-12);
     let cone = Surface::Cone {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -936,14 +937,15 @@ fn a_line_cones_shallow_roots_are_placed_within_the_band() {
     });
     let depth = Dd::of(r).sub(Dd::of(y));
     let half = depth.mul(Dd::of(2.0 * r).sub(depth)).sqrt().to_f64();
-    let got = cross(&Span::new(&l, (0.0, 4.0)), &cone, b)
-        .unwrap_or_else(|r| panic!("two definite crossings: {r:?}"));
+    let Err(got) = cross(&Span::new(&l, (0.0, 4.0)), &cone, b) else {
+        panic!("the slack refuses")
+    };
     for root in [2.0 - half, 2.0 + half] {
         assert!(
-            got.meetings
-                .iter()
-                .any(|m| (m.place.value() - root).abs() <= b.zero()),
-            "a meeting within the band of the root at {root}: {got:?}"
+            got.windows.iter().any(|w| w.window.0 <= root
+                && root <= w.window.1
+                && w.window.1 - w.window.0 < 1e-6),
+            "a local window holds the root at {root}: {got:?}"
         );
     }
 }
@@ -1366,7 +1368,8 @@ fn every_unread_point_is_in_a_window(
 /// `Kε` of the surface by its residual, edges bisected; a line crossing both nappes `3ε`
 /// from a cone's apex (the apex window), holding each true crossing and
 /// `Kε` of arc about it; a circle crossing a
-/// sphere `1e-8` deep (the first harmonic's refused slack), holding its
+/// sphere `1e-8` deep (the first harmonic's refused slack) and a line
+/// crossing a cone `1e-6` deep (the line × cone slack), each holding its
 /// double-double root and `Kε` of arc about it. Red where any of them is
 /// understated: a method window's `Kε` widening dropped, the apex's `+Kε`
 /// dropped, or a slack dropped or shrunk to its root.
@@ -1454,6 +1457,20 @@ fn each_window_source_holds_what_the_band_cannot_read() {
             root,
             b12.escalate() / 0.5,
         );
+    }
+    let rc = 0.5_f64.tan();
+    let y = rc - 1e-6;
+    let l = Curve3::Line(geom::Line {
+        origin: Point3::new(-2.0, y, 1.0),
+        dir: geom_core::UnitVec3::exact_x(),
+    });
+    let depth = Dd::of(rc).sub(Dd::of(y));
+    let half = depth.mul(Dd::of(2.0 * rc).sub(depth)).sqrt().to_f64();
+    let Err(r) = cross(&Span::new(&l, (0.0, 4.0)), &cone, b12) else {
+        panic!("the line × cone slack refuses")
+    };
+    for root in [2.0 - half, 2.0 + half] {
+        root_held("line × cone slack", &r.windows, root, b12.escalate());
     }
     for lift in [-3e-9, 3e-9] {
         let c = hanging(1.0, lift);

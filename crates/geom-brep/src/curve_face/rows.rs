@@ -617,12 +617,6 @@ fn every_door_name_carries_a_listed_prefix() {
         outside.is_empty(),
         "names decided in curve_face outside every listed prefix: {outside:?}"
     );
-    // The line door decides its torus ladder's rows by handing them to
-    // the shared quartic ladder outside `curve_face/`
-    // (`crate::rows::LINE_TORUS`), where no literal here names them.
-    census
-        .names
-        .extend([crate::rows::LINE_TORUS.disc().to_owned()]);
     for (door, prefix) in super::DOOR_K_PREFIXES {
         assert!(
             census.names.iter().any(|n| n.starts_with(prefix)),

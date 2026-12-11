@@ -8,6 +8,7 @@ family and kind: the verdicts that differ, by direction; and on each
 side the readings judged wrong against the truth outside the band's
 escalation (K = 10, so |truth| > 10.1 eps), and the refusals there.
 """
+
 import collections
 import sys
 
@@ -15,7 +16,7 @@ K = 10.0
 
 
 def judge(row, eps):
-    fam, kind, _, place, a, b, truth, verdict = row
+    fam, _kind, _, _place, _a, b, truth, verdict = row
     if fam == "door":
         k = float(b)
         if abs(k) <= K * 1.01:
@@ -48,18 +49,20 @@ def main():
     moved = collections.Counter()
     judged = {"base": collections.Counter(), "head": collections.Counter()}
     examples = {}
-    for b, h in zip(base, head):
+    for b, h in zip(base, head, strict=False):
         assert b[:7] == h[:7], (b, h)
         key = (b[0], b[1], b[3] if b[0] == "door" else b[3] + "/" + b[4])
         if b[7] != h[7]:
-            moved[key + (b[7], h[7])] += 1
-            examples.setdefault(key + (b[7], h[7]), h[:7])
+            moved[(*key, b[7], h[7])] += 1
+            examples.setdefault((*key, b[7], h[7]), h[:7])
         for side, r in (("base", b), ("head", h)):
-            judged[side][key + (judge(r, eps),)] += 1
+            judged[side][(*key, judge(r, eps))] += 1
     print(f"# eps {eps:g}: {len(base)} readings; verdicts that moved, base -> head")
     for k, n in sorted(moved.items()):
         print(f"moved\t{n}\t" + "\t".join(k) + "\teg\t" + " ".join(examples[k][4:7]))
-    print("# judged against the truth outside K eps (ok / WRONG / touch / refused / band)")
+    print(
+        "# judged against the truth outside K eps (ok / WRONG / touch / refused / band)"
+    )
     keys = sorted({k[:3] for s in judged.values() for k in s})
     for k in keys:
         cells = []
@@ -68,7 +71,10 @@ def main():
             cells.append(
                 side
                 + " "
-                + " ".join(f"{v}={c[k + (v,)]}" for v in ("ok", "WRONG", "touch", "refused", "band"))
+                + " ".join(
+                    f"{v}={c[(*k, v)]}"
+                    for v in ("ok", "WRONG", "touch", "refused", "band")
+                )
             )
         print("judged\t" + "\t".join(k) + "\t" + "\t".join(cells))
 
