@@ -1564,8 +1564,11 @@ suits the slot.
 - *Poses:* `Point`, `Direction`, `Axis`, `Plane`, `Pivot`, `Flag`, `Frame`
   ([variables.poses]).
 - *2-D poses:* `Point2`, `Direction2`, `Axis2`, in one profile's
-  coordinates ([variables.poses]). An `Axis2` is a directed line in
-  the profile's plane, the same line wherever along it its point sits.
+  coordinates ([variables.poses]). An `Axis2` is a line of the
+  profile: a directed line in its plane, the same line wherever along
+  it its point sits. Every profile has two, its x and y axes; a
+  straight piece gives the line along it; any other is one of the two
+  axes moved (PATHS-DESIGN §1b).
 - *Shapes:* `Body`; `Bodies`, an ordered list of bodies whose length
   is a `Count`; `Profile`; and `Path`. An operation defines a shape; a
   **source** or a pick reads one ([placement.placement]). A

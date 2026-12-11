@@ -28,24 +28,28 @@ profile's plane as its own.
 
 ## Design
 
-**The axis is one read of a line in the profile's own coordinates.**
-The revolve reads one `Axis2` (`[variables.kinds]`): a directed line
-in its profile's plane, the same line wherever along it its point
-sits. It holds no number for its axis. The read is one of
+**The axis is one read of a line of the profile.** The revolve reads
+one `Axis2` (`[variables.kinds]`): a directed line in its profile's
+plane, the same line wherever along it its point sits. It holds no
+number for its axis. A line of the profile is one kind
 (PATHS-DESIGN §1b):
 
-1. a straight piece of the profile, `Along { piece }`: through where
-   the piece starts, along its ray, by the piece's minted step id.
-   This is "revolve about this edge", and it follows the edge when
-   the profile changes;
-2. the profile's own x or y axis. For a profile drawn on a datum,
-   this is that datum's axis;
-3. a named axis line the profile owns: a line through a `Point2`
-   along a `Direction2`, each read off a piece, or moved from 1 or 2
-   by a slide or a spin. Its numbers, if it has any, are its own rows.
-   It is the datum whose plane is always the profile's: it is written
-   in the profile's coordinates, so it cannot leave the plane and
-   nothing checks that it lies in it.
+- every profile has two lines without being asked, its x and y axes.
+  For a profile drawn on a datum, these are that datum's axes;
+- picking a straight piece gives the line along it, `Along { piece }`:
+  through where the piece starts, along its ray, by the piece's
+  minted step id. This is "revolve about this edge". It is a read of
+  the piece, not a copy, so it follows the piece when the profile is
+  edited;
+- any other line is the x or y axis moved by a slide along x, a slide
+  along y and a spin, each move its own row. This is the datum whose
+  plane is always the profile's: it is written in the profile's
+  coordinates, so it cannot leave the plane and nothing checks that it
+  lies in it.
+
+Stored, a line is one of two variants, the read of a piece or an axis
+moved (the x or y axis itself is the second with no moves): two ways
+to make one kind, and every reader of a line takes either.
 
 No 3-D pose is read by the axis slot. A datum's axis or a body's edge
 is an `Axis`, not an `Axis2`: a kind mismatch at the door, never an
@@ -62,8 +66,8 @@ and their slot ids go. The node's 3-D `axis` output stays: it is the
 lift that coaxial mates and the coincidence door read. If old
 documents are migrated (optional: nothing is released, and
 re-authoring the fixtures also works), an old document's three
-numbers become a named axis line, the profile's x axis moved by
-those two slides and that spin.
+numbers become a line of the profile, its x axis moved by those two
+slides and that spin.
 
 **Refusals**, all typed: at the edit door and at load, a 3-D pose (a
 kind mismatch), a line from other coordinates (§1b's refusal), and an
@@ -77,35 +81,51 @@ viewport draws the axis on the profile's plane as a dash-dot line,
 with an arrow for the way it turns. The Properties row reads
 `axis: along piece 4 of "Profile 1"` with the **Re-pick tool…**
 button and **Flip**, which negates the angle. Re-pick highlights the
-profile's straight pieces, its x and y axes and its named axis lines.
-**New axis line** makes a named line where the axis is and re-points
-to it. A named line is drawn in the sketch and listed in the
-profile's rows, with no graph box of its own.
+profile's lines: its straight pieces, its x and y axes and the lines
+it already has. **New axis line** makes a line where the axis is (its
+moves read off where it stands) and re-points to it. A line is drawn
+in the sketch and listed in the profile's rows, with no graph box of
+its own.
 
 **A 3-D datum** reaches the axis through the frame the profile is
 drawn on: draw the profile on datum D, and D's x and y axes are the
-profile's own (item 2). Moving D then moves profile, axis and body
-together. Clicking D in the axis pick seats nothing, says why (D is
-not in the profile's coordinates), and offers a lead that opens the
-profile's **Draw on…** re-pick with D seated, listing what moves:
-every reader of the profile moves with it. That re-pick does not
-exist yet: the `Frame` slot goes through the generic Re-pick tool,
-whose seat (`FaceRole::DrawnOn`, `crates/viewer/src/combine.rs:1035`)
-takes faces only, so it has to learn to seat a datum.
+profile's own. Moving D then moves profile, axis and body together.
+Clicking D in the axis pick seats nothing, says why (D is not in the
+profile's coordinates), and offers a lead that opens the profile's
+**Draw on…** re-pick with D seated, listing what moves: every reader
+of the profile moves with it.
 
-**The default axis is Ev's ruling.** Either:
+**Putting an existing profile on a datum** is that re-pick, and it is
+part of this work: a profile made free or on a face, and revolved,
+is re-seated on D afterwards, and its revolve, its axis and every
+other reader move with it. The profile's frame is one `Frame` read,
+`ProfileProgram::on: Option<DrawnOn>` (`crates/editor-core/src/program.rs:528`),
+and editor-core already evaluates a profile drawn on a datum
+(`frame_datum`, `crates/editor-core/src/eval/wire/pose.rs`). Two cases:
 
-- **none**: with a profile selected, **Revolve** opens the axis pick
-  with the candidates drawn, and the click inserts the revolve with a
-  full turn, as one undo step. The axis is an operand, seated by pick
-  like a subtract's tool; the pick that creates is the pick that
-  re-points; or
-- **the left-most straight piece with the whole profile to one
-  side**: the revolve inserts at once. A rectangle has four such
-  pieces and a circle none, so a profile with no straight piece needs
-  a second rule that writes a number.
+- **from a face to a datum** is viewer work only. The `Frame` slot
+  is re-picked through the generic Re-pick tool, which writes the slot
+  door's `SetParam` (`repick_write`, `crates/viewer/src/combine.rs:973`).
+  Its seat (`FaceRole::DrawnOn`, `crates/viewer/src/combine.rs:1035`)
+  takes faces only, so it learns to seat a datum (whose output is a
+  `Frame`, the slot's kind), and the tool gets the **Draw on…** name
+  and the list of what moves. A profile that traces faces of the old
+  face's body keeps those reads; whether they still stand on the
+  datum is the slot door's frame rules' call (`check_written_node`),
+  and the list of what moves names them;
+- **from free to a datum, or from a frame back to free**, needs an
+  editor-core door. A free profile has no `Frame` slot to re-pick,
+  `on` is written only when the profile is inserted (the draw-on-face
+  action), and `SetProgram` cannot carry the plane by construction
+  (DM6, its `compile_fail` doctest in `crates/editor-core/src/edit.rs`).
+  The door writes `on` whole, through `check_written_node` as the slot
+  door does.
 
-That ruling settles the revolve line of
+**No default axis.** With a profile selected, **Revolve** opens the
+axis pick with the candidates drawn, and the click inserts the revolve
+with a full turn, as one undo step. The axis is an operand, seated by
+pick like a subtract's tool, and the pick that creates is the pick
+that re-points. This settles the revolve line of
 `creation-defaults-the-author-would-not-keep`.
 
 ## Order
@@ -113,7 +133,9 @@ That ruling settles the revolve line of
 Drawing the axis needs none of this: it reads today's `axis` output
 and lands now. Picking and re-pointing wait on SELFREF U1, U3 and U4
 and on U7 (`work/selfref/a-revolves-axis-line-holds-a-point2-and-a-direction2.md`),
-and named lines moved by a spin on
-`work/selfref/a-profile-point-has-no-2d-spin-move.md`. A path sweep's
+and lines moved by a spin on
+`work/selfref/a-profile-point-has-no-2d-spin-move.md`. Re-seating a
+profile from a face to a datum waits on nothing; from free, on the
+editor-core door above. A path sweep's
 `heading`, a bare `Angle` in the profile's plane, is the same class
 and wants a `Direction2` read; it needs its own row.

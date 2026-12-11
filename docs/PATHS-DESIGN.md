@@ -868,21 +868,25 @@ along a `Direction2` by a `Length` (`[variables.poses]`):
   it names that face (and its crossing) as its own data: it does not
   read the face an earlier trace step ran onto.
 
-An `Axis2`, a directed line in the profile's plane
-(`[variables.kinds]`), is DEFINED in one of three ways, and a revolve's
-axis reads one whole:
+An `Axis2` is a **line of the profile**: a directed line in its plane
+(`[variables.kinds]`). It is one kind, and a revolve's axis reads one
+whole. Every profile has two lines without being asked, its x and y
+axes; on a profile drawn on a frame they are that frame's x and y axes.
+A line is DEFINED in one of two ways, as every 2-D pose above is, by a
+read or by a move:
 
-- `Along { piece }` — the line through where a straight piece starts,
-  along its ray; an arc piece refuses (a role the verb does not draw);
-- the profile's own x or y axis, which on a profile drawn on a frame is
-  that frame's x or y axis;
-- a line through a `Point2` along a `Direction2`, each defined as
-  above.
+- `Along { piece }` — the line lying along a straight piece: through
+  where the piece starts, along its ray. It is a read, so it follows
+  the piece when the profile is edited, and an arc piece refuses (a
+  role the verb does not draw);
+- the profile's x or y axis moved by a slide along the profile's x by
+  a `Length`, a slide along its y by a `Length`, and a spin about
+  where it then stands by an `Angle`, each move its own row. With no
+  moves it is that axis itself.
 
-Any 2-D pose may also be moved by a spin about a `Point2` by an
-`Angle`. A named 2-D pose is listed in the profile's rows and drawn in
-its sketch, and a node reading the profile may read it, as a revolve
-reads a named axis line.
+A line, like any 2-D pose, may be named. A named line is listed in the
+profile's rows and drawn in its sketch, and a node reading the profile
+may read it, as a revolve reads its axis.
 
 `Start` is a named value of the same kind. Its position is the entry
 vertex. Its direction is the entry's absolute bearing where the entry
