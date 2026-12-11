@@ -67,3 +67,104 @@ are the limit of this shape, with the ruling's length zero.
   measured.
 - Which `(tilt, angle, d)` each refusal belongs to (the log does not
   carry them).
+
+## Traced (2026-12-11, validity, cause and PR 8948, `embedwalk/three-p1-probe-*`, MEASUREMENT ONLY)
+
+**Harness.** As on
+`two-lunes-of-one-balls-sphere-sharing-meridians-and-a-pole-spend-the-pair-budget`'s
+section of this date. `sweep`'s probe file `three_p1_probe` builds the
+test's 36 lofts, logs each one's `(tilt, angle, d)`, and asks each
+`clearance::embedded` at the gate's budgets. Hosted `probe.yml`, `sweep`,
+slow set, default ε: main 48828295598, main + PR 8948 48828514529, the
+monotone arm read as a sign 48828301448, that and one face's chart-apart
+cells read by `monotone` over their hull 48828308184.
+
+**Which ask is which** (main): 26 `Crosses` on Nurbs `6v1` against
+itself, at `5.9e-10` to `9.9e-10`, and 10 `Budget(Pairs)` on the same
+self pair. The 10 are `d = 3000 ε` at tilt 0 (angle 0.1, 0.4, 1.2),
+tilt 0.3 (0.4, 1.2), tilt 0.6 and tilt 1 (1.2), and `d = 1000 ε` at
+tilt 0 (0.4, 1.2) and tilt 0.3 (1.2). So the budget refusals are on the
+widest pinches, not the narrowest.
+
+**The pinch, in closed form.** The wall is ruled between the unit
+circle and its image under the turn. Its shortest ruling is at
+`(1, 0, 0)`, `2d·sin(angle/2)`, and the two rims' least distance is that
+ruling's component off the rims' tangent (computed from the turn, not
+read from the body):
+
+| `d` | shortest ruling | rims' least distance |
+|---|---|---|
+| 300 ε | 3.0 to 33.9 bands | 1.6 (tilt 1, angle 0.1) to 33.9 bands |
+| 1000 ε | 10.0 to 112.9 bands | 5.4 to 112.9 bands |
+| 3000 ε | 30.0 to 338.8 bands | 16.2 to 338.8 bands |
+
+The rulings 0.05 rad off the pinch are already `1.2e-4` to `4.8e-2` m
+long. Two different rulings are `Δφ` apart along the circle.
+
+**Every `Crosses` is two points of one ruling.** Each verdict's stations
+are at `u = 0.5` (the pinch) and differ in `v` alone: `(0.5, 1/32)`
+against `(0.5, 1/16)` at `d = 300 ε`, angle 0.1, `9.37e-10` apart, which
+is `Δv` × the shortest ruling `3.0e-8` exactly. `d = 1000 ε`, angle
+0.1: `Δv = 1/128` × `1.0e-7` = `7.81e-10`. The widest-pinch `Crosses`
+(`d = 3000 ε`) are at `v ≈ 0.51`, `Δv ≈ 2⁻⁸` to `2⁻¹⁰`, the same reading.
+The two points are joined in the face by the ruling's segment between
+them, which is shorter than ε.
+
+**The body is valid.** The face's two rims, the only pieces of its
+boundary that do not meet, are at least 1.6 bands apart (16 ε, the
+test's stated bound, read here at tilt 1, angle 0.1, `d = 300 ε`). The
+wall is injective at tilt 0: a turn about an axis in the circle's
+plane keeps each point in its plane `y = sin φ`, and the two rulings in
+one such plane are chords at different distances from the axis. For the
+tilted axes this was not shown off the pinch, but no `Crosses` station
+is off it. Every
+`Crosses` here is a pair of points the face joins within ε, so none of
+them is a meeting. These are wrong answers on a valid body, not in-band
+contact. No re-banding to by-design.
+
+**Cause.**
+- **`Crosses`.** The exhibit arm (`clearance.rs`, the offer at a fresh
+  root or at the floor) confirms a self pair from two stations of
+  chart-disjoint cells whose separation is under the band. It never asks
+  whether the face itself joins the two stations within the band. For
+  one face read against itself, chart-disjoint is not apart in the face.
+- **`Budget(Pairs)`.** Neither monotone reading certifies the pinch cells.
+  Reading `monotone`'s least eigenvalue as a sign, not at the band, moved
+  no verdict (48828301448: the same 26 and 10; certified up to 11,625
+  from 7,379 on a budget ask). Adding `monotone` over the chart hull of
+  two chart-apart cells of the face moved none either (48828308184:
+  certified up to 22,207, every verdict and every `Crosses` station
+  unchanged). So the band on `SELF_INTERSECTION_MONOTONE` is not what
+  stops it. The arm's frame is the centre's polar factor. Over a
+  rectangle that crosses the pinch, the `u` column turns by more than the
+  `v` column's length (a ruling of `3e-8` to `3e-6` m) can carry, so the
+  symmetric part's least eigenvalue is not positive. That is a reading,
+  not a log.
+
+**Proposed fix.**
+- EMBEDWALK, `clearance.rs`'s exhibit arm (`offer` / `confirms` for a
+  self pair): before confirming a crossing between two stations of one
+  face, bound the length of the image of the chart segment between them
+  where that segment lies in the face (an enclosure of `∫|S′|` along
+  it). Where it is within the band, the stations are one point at the
+  band, and the pair is not a crossing. This is the arm's own definition,
+  "two points of the boundary that are not one point of it". It turns the
+  26 wrong `Crosses` into the walk's other answers. On its own it makes
+  them refusals, not `Embedded`.
+- A certificate for a short-ruled wall's own chart is a design question
+  (EMBED for `injective::monotone`'s frame, EMBEDWALK for the cut). The
+  two candidates read here: `monotone` over rectangles cut narrow in `u`
+  at the pinch, which the metric rule does not choose since `u` is the
+  long side only away from the pinch; or a ruled-surface reading, two
+  points of one ruling being apart by their `Δv` × the ruling's length,
+  decided by a sign.
+
+**PR 8948 moves none of the 36** (48828514529: the same verdicts, the
+same stations, the same receipts). A Nurbs wall has no level about a
+locus.
+
+**Not verified.** No fix was built. The closed-form table assumes the
+loft's rulings pair the two sections at equal parameters (the sections
+are one profile placed twice). The monotone arm's failing eigenvalue
+across the pinch was not logged on these heads. The residue trace
+measured `9.3e-9` at one cell.

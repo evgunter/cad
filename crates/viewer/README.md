@@ -4,7 +4,8 @@
 cargo run -p viewer --features app -- [document.pncad]
 ```
 
-The optional path is opened at startup through the same typed `Open`
+With no path it opens on an empty untitled document, what **New…**
+gives. The optional path is opened at startup through the same typed `Open`
 operation the dialog feeds — and it is the only way to open a document
 on a system with no file-chooser backend (below).
 
@@ -351,8 +352,9 @@ Four things are known-absent by design:
 
 - **No file I/O.** The browser build links no `rfd`, so Open…/Save As…,
   and Save for the startup document, are disabled with their reason showing — the same posture a Linux box
-  with no portal and no zenity gets. It opens on the built-in startup
-  document and stays there. Document I/O in a browser needs the
+  with no portal and no zenity gets. It opens on an empty untitled
+  document, as the desktop build does, and New… is its only door to
+  another. Document I/O in a browser needs the
   download/upload or OPFS story GUI-5 owns.
 - **No touch orbit or pan.** A pinch zooms — a touchscreen's, and a
   trackpad's the browser reports as a gesture, through
@@ -1287,13 +1289,21 @@ committed profiles this view cannot draw, the
 held edges the index cannot name, and
 the three display seams that hold a refusal (scene, pick index,
 projection) — each a function of the typed value it reads, so each
-one's SILENCE is a row a test can write. The profiles and held-edges
+one's SILENCE is a row a test can write. The checks badge is the one
+member that is never silent: it is always drawn, in the advisory tone,
+counting the findings by severity (`frame::CheckSeverity`, `unused` the
+lowest) — `checks: clear`, `checks: 1 warning, 2 notes` — so whether
+any check is flagging anything reads at a glance without reading as a
+failure, which only a node that failed to evaluate does; a registry
+that was run and refused reads `checks: refused`, its own words on
+hover and in the window, never `not run`. The at-rest badge is
+advisory for the same reason, whatever it counts. The profiles and held-edges
 reads are the two members that HOLD nothing: each writer
 re-takes its read every frame and the application zeroes it whether or
 not the viewport drew, so it says what the last frame found. The toolbar draws
 before the panes, so it trails the view it describes by one frame and
 no more — a bounded lag, where a latch with no sweeper is unbounded. **The population is every
-`frame` function returning `Option<Badge>`** — eleven — and that rule
+`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — eleven — and that rule
 ranges over the property rather than over the `_badge` naming
 convention it happens to agree with today; it is complete because
 `Badge`'s fields and its three constructors are private to `frame`, so
@@ -1499,10 +1509,9 @@ sets a style wrap mode, so a label's wrap is decided by the layout it
 happens to be in. A whole sentence — a refusal, a fault, a check
 finding, the status line — is not what either of the layout's two
 answers is for: in an ordinary horizontal row it is laid out at
-infinite width and drawn past the region's right-hand edge, and in the
-toolbar's wrapping row (where the canceled line sits) every line after
-the first is placed at the panel's left edge, which for a top panel is
-the window's.
+infinite width and drawn past the region's right-hand edge, and in a
+wrapping row every line after the first is placed at the region's left
+edge rather than under the sentence's first.
 `widgets::message` lays the sentence out at the region's own width and
 hands it over already laid out, which is the one path egui neither
 extends nor re-places; it asks for the wrap explicitly, so a future
@@ -1530,10 +1539,19 @@ The region is taken down to a floor and no further:
 `widgets::message_floor` is the widest number `readout::number`
 returns (`widgets::widest_number`, over `readout::widest_render`) and
 one space after it. Below the floor a message stops narrowing and the
-pane's `ScrollArea::both()` scrolls — the toolbar's status line, in a
-panel that does not scroll, has a row of its own under the controls
-that scrolls sideways (`app`'s `toolbar_ui`) — and a line never breaks
-inside a number `readout` renders. `widgets::message`'s doc says why the space
+pane's `ScrollArea::both()` scrolls — and a line never breaks
+inside a number `readout` renders. The toolbar is the exception that
+does not wrap at all: its two rows, the controls and under them the
+reads followed by the status line, are each one line of a fixed height
+(`app`'s `toolbar_ui`, `fixed_row`). The floor is the toolbar's width
+contract too: at or above it the controls a row cannot hold fold into
+a menu at its end, the least used first, so every control is in the
+panel; below it the toolbar is laid out at the floor and scrolls
+sideways as one unit (`sideways`, which has no scroll bar to take a
+click and draws a cue at a clipped edge). The second row is laid out
+at unbounded width and scrolls on its own, so a badge, the canceled
+line or the status runs on along its row rather than making the
+toolbar taller. `widgets::message`'s doc says why the space
 is there and what the floor does not cover, and states the rule for
 which texts are bounded by characters and which by their region.
 
@@ -1549,11 +1567,10 @@ region widths; that below the floor it stops narrowing and never breaks
 inside a rendered number; that egui's own scroll container hands its content the
 visible width rather than an infinite one, so a pane that scrolls both
 ways still wraps its sentences instead of answering with a scrollbar —
-and `app`'s `the_toolbars_status_line_wraps_under_itself_rather_than_at_the_windows_edge`
-measures the status line in the real toolbar, which is where the
-second symptom was reported, with
+and `app`'s `the_toolbars_status_line_is_one_line_at_every_width`
+measures the status line in the real toolbar, with
 `the_toolbars_status_line_is_drawn_inside_the_panel_at_every_width` and
-`below_the_floor_the_toolbars_status_line_scrolls_to_the_rest` beside it.
+`a_status_line_wider_than_its_region_scrolls_to_the_rest` beside it.
 
 **Startup is split by what it needs, and the two context-wide styles
 are on the deviceless side.** `ViewerApp::new` takes an
@@ -2210,12 +2227,22 @@ the other posture** — disabled rather than absent, saying their
 refusal: Undo and Redo (`Refusal::nothing_to_step`), Open…, Save and
 Save As… with no chooser backend, and a part-chooser entry that cannot
 be picked (the open document's own file). **And reachable at every window width**:
-the toolbar is laid out `horizontal_wrapped`, so a window narrower than
-the row gets a second line rather than a clipped one — a clipped
-control is not small, it is gone, and for these two that would mean no
-exit from the gesture at all. `ViewerApp::toolbar_ui`'s two rows hold
-both halves: that the row does not fit a narrow window, so the wrapping
-is answering something, and that it stays inside one.
+the cancel doors never fold into the toolbar's menu, and a window
+narrower than the floor scrolls the toolbar into reach rather than
+clipping it — a clipped control is not small, it is gone, and for these
+two that would mean no exit from the gesture at all. The row does not
+wrap either: a second line would move the viewport under the pointer,
+and the toolbar's height is one number
+(`the_toolbar_is_the_same_height_whatever_it_holds`).
+`ViewerApp::toolbar_ui`'s rows hold the halves: that the controls do not
+fit a narrow window, so the folding is answering something
+(`the_toolbar_asks_for_more_width_than_a_narrow_window_gives`); that
+every painted part lies inside its row and the first row is whole at or
+above the floor (`every_painted_toolbar_rect_lies_inside_its_row`); that
+a plain wheel scrolls the toolbar below the floor
+(`below_the_floor_a_plain_wheel_scrolls_the_toolbar_into_reach`); and
+that a control in an overflowing row takes its click
+(`a_control_in_an_overflowing_row_takes_its_click`).
 
 **The door cannot be reached during a live pointer drag**, which is the
 half of the defect it does not answer: it is a toolbar control, and
