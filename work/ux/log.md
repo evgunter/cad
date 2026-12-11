@@ -156,3 +156,20 @@
     - the viewer pick and the Draw on… re-seat (datum seat; a free→datum editor-core door);
     - file PATHS' path-sweep `heading` row (the same class).
 - 8961: "idea is good, but gui details don't belong in DESIGN.md". The viewer rule moved to a GUI-DESIGN G4 bullet; DESIGN keeps the plain-text spelling. Merging on gate ok. Then `node-names-carry-their-digest` is unparked and goes with the layout lane.
+
+## 2026-12-11 — batch 1 done; 8952 merged; exploratory drive 1
+
+- 8959 (minimal-defaults) merged on gate ok after its fix pass:
+  - undo with a leftover blank row;
+  - `placed_step` previewed where it is put, across `Verb::ALL` × sites, with the unplaceable cases documented;
+  - the sibling pickers re-placed.
+- `adding-a-path-step-breaks-the-profile` is closed. `creation-defaults-…` is closed: its residue, no default axis, is built with the revolve pick.
+- 8952 merged (after a main merge; GitHub had no merge ref, so it had no CI).
+  - Filed `work/selfref/a-path-sweeps-heading-is-a-bare-angle.md` (P2), the same class as the revolve axis.
+  - The revolve row is ready for its kernel half (SELFREF U7, amended) and the viewer pick plus Draw on… re-seat. It waits for a lane.
+- Batch 1 is done, so exploratory drive 1 is dispatched on main 17cbe570a6, reusing the minimal-defaults clone and target.
+- 8981 (viewport) review:
+  - must-fix: an empty profile on a face through the origin probably still refuses. That is doctail's open row, now carried by 8981.
+  - should-fix: the axis on a framed profile; the face latch only works once; the scale bar in inches; the turn sense from the literal.
+  - The fix pass was sent to the lane.
+- Ops: SSH pushes hang intermittently. Lanes and the orchestrator fall back to HTTPS via the gh credential helper (per command, with no config change).
