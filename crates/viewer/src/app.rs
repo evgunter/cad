@@ -15094,7 +15094,13 @@ mod properties_pane_tests {
                     slot.label()
                 );
             }
-            let painted = driven.quiet();
+            // The viewport's orientation triad labels its axes `x`, `y`
+            // and `z` in its lower-left corner; the rows are in the pane.
+            let painted: Vec<_> = driven
+                .quiet()
+                .into_iter()
+                .filter(|(_, rect)| rect.center().x > 120.0)
+                .collect();
             // The row's range buttons are tagged by field: the first
             // `x` run that is a button alone is the anchor's.
             let at = nth(&painted, |run| run == "x", 0);
