@@ -2360,9 +2360,13 @@ mod tests {
     /// `[0, 10]` spans, reads each signed coordinate at that box's
     /// corners, worked by hand: `7` toward `+x`, `3` toward `-x`, `2`
     /// toward `+y`, `0` toward `-y` (never below zero), `0` toward `+z`,
-    /// `5` toward `-z`; an ellipse handed a box past its own points
-    /// reads its samples instead. *Breaks if* the corner arm reads one
-    /// corner alone, or the box of a carrier whose cover is not its own.
+    /// `5` toward `-z`. An ellipse's cover's world box is its own
+    /// coordinate range ([`cover_is_exact`] at [`CoverRead::Coordinates`]),
+    /// so a box handed for it is read at its corners too; with no box the
+    /// ellipse reads its samples, which reach its own extremes here.
+    /// *Breaks if* the corner arm reads one corner alone, an ellipse's box
+    /// is not read as its own, or a missing box reads anything but the
+    /// edge's points.
     #[test]
     fn an_exact_cover_reads_each_signed_coordinate_at_its_corners() {
         let line = Curve3::Line(geom::Line {
@@ -2386,10 +2390,12 @@ mod tests {
             Point3::new(50.0, 50.0, 50.0),
         );
         let read = toward_each_face(&ellipse, (0.0, core::f64::consts::TAU), Some(loose));
+        assert_eq!(read, [50.0; 6], "an ellipse's box is read at its corners");
+        let read = toward_each_face(&ellipse, (0.0, core::f64::consts::TAU), None);
         for (got, want) in read.into_iter().zip([2.0, 2.0, 1.0, 1.0, 0.0, 0.0]) {
             assert!(
                 (got - want).abs() < 1e-9,
-                "an inexact cover reads samples: {read:?}"
+                "with no box the ellipse reads its samples: {read:?}"
             );
         }
     }

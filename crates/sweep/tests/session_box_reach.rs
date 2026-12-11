@@ -490,10 +490,9 @@ fn an_arc_whose_middle_alone_is_past_the_box_refuses_past_it() {
         Err(e) => {
             let said = format!("{e:?}");
             assert!(
-                said.contains(
-                    "OutsideSessionBox { walls: PastWalls([PastWall { wall: BoxWall { axis: X, \
-                     positive: true }, margin: MarginDiag(Value(-5"
-                ),
+                // The arc's certification asks the box first, so the door
+                // refuses at the edge, by one margin.
+                said.contains("OutsideSessionBox { margin: MarginDiag(Value(-5"),
                 "{said}"
             );
         }
