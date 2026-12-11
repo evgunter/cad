@@ -206,3 +206,5 @@ The in-box wrong readings come from the line door on the fat sections (`a` = 1e9
 is `geom_brep::chart_pcurve_over`'s image, `injective::plane_curve`);
 its reading of the conic's frame now happens in `geom_brep`'s plane
 image. The claim is unchanged.
+
+`implicit::conic_residual_harmonics` (named above) is deleted by `oneround/dead-doors` (PR 8987), with no production caller; the quadric harmonics stand in `conic_sphere_harmonics` and `conic_cylinder_harmonics`.
