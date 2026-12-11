@@ -435,37 +435,37 @@ fn the_boolean_reads_a_grazing_vertex_against_its_section() {
     }
 }
 
-/// The plane exactly through the seam vertex of the cylinder turned
-/// `φ = 2.2`, at dihedral `ψ`, its stored origin `l` along the rim's
-/// tangent, in the plane: the vertex's offset is the evaluation's
-/// rounding alone, a few ulps of `l`.
-fn through_the_seam(psi: f64, l: f64) -> Result<topo::splitting::SplitResult<f64>, SplitError> {
+/// The plane through the seam vertex of the cylinder turned `φ = 2.2`,
+/// at dihedral `ψ`, stated by an origin `l` along the rim's tangent:
+/// the split's result, and the section reading the stored plane makes,
+/// its offset from the vertex (the stored origin's own, a few ulps of
+/// `l`, read exactly) over `sin ψ`.
+fn through_the_seam(
+    psi: f64,
+    l: f64,
+) -> (Result<topo::splitting::SplitResult<f64>, SplitError>, f64) {
     let phi = 2.2;
     let (cyl, v, n) = pose(phi, psi);
     let along = Vec3::new(-phi.sin(), phi.cos(), 0.0);
     let plane = topo::test_support::split_plane(v + along * l, n, tol());
-    split(&cyl, &plane, tol())
+    let offset = geom::plane_offset(plane.origin, plane.normal.get(), v);
+    (split(&cyl, &plane, tol()), offset / psi.sin())
 }
 
-/// Whether `r` refuses on the section reading, at either door and in
-/// whatever shape the refusal takes: the one ending this family must not
-/// reach, since its reading is the rounding's and not the input's.
-fn offers_the_section_lever<B, E: core::fmt::Debug>(r: &Result<B, E>) -> bool {
-    r.as_ref()
-        .err()
-        .is_some_and(|e| format!("{e:?}").contains("\"vertex_section_side\""))
-}
-
-/// **A reading within the kernel's own resolution keeps the offset's
-/// verdict.** On the plane through the seam vertex, a few kilometres of
-/// stored origin put the offset's rounding, over `sin ψ`, past `ε/K`:
-/// the section reading is not admitted, and the vertex reads ON by its
-/// offset as it always did. No row refuses at the vertex; every body the
-/// split returns is valid; and at the default band the plane at
-/// `ψ = 3·10⁻⁴` builds at every origin.
+/// **A plane stated far along the rim reads its own section.** The plane
+/// through the seam vertex, stated by an origin up to `2.6 km` along the
+/// rim's tangent, passes the vertex by the stored origin's own offset, a
+/// few ulps of the distance, read exactly. Over `sin ψ` it is the stored
+/// plane's section reading, wherever it lands: each refusal on the
+/// section reports that reading, and every side the split returns is
+/// valid. `ψ` runs from `3·10⁻⁴` down to `0.1·K·u/ε`, where that
+/// reading lands about the band.
 #[test]
-fn an_unresolved_section_reading_keeps_the_offsets_verdict() {
-    let family: [(f64, &[f64]); 3] = [
+fn a_far_stated_planes_section_reading_is_the_stored_planes() {
+    let (e, k) = (tol().eps(), tol().k());
+    let vanishing = (0.1 * k * geom_core::UNIT_ROUNDOFF / e).asin();
+    let near: Vec<f64> = (1..=25).map(|i| 0.1 * f64::from(i)).collect();
+    let family: [(f64, &[f64]); 4] = [
         (
             3e-4,
             &[1100.0, 1350.0, 1600.0, 1850.0, 2100.0, 2350.0, 2600.0],
@@ -478,13 +478,12 @@ fn an_unresolved_section_reading_keeps_the_offsets_verdict() {
             1e-5,
             &[100.0, 125.0, 150.0, 175.0, 200.0, 225.0, 250.0, 270.0],
         ),
+        (vanishing, &near),
     ];
-    let default_band = tol().eps() == geom_core::tolerance::DEFAULT_EPS;
     for (psi, lengths) in family {
         for &l in lengths {
             let label = format!("ψ {psi:e} L {l}");
-            let r = through_the_seam(psi, l);
-            assert!(!offers_the_section_lever(&r), "{label}: {:?}", r.err());
+            let (r, want) = through_the_seam(psi, l);
             match &r {
                 Ok(halves) => {
                     for part in [halves.above.body(), halves.below.body()]
@@ -497,42 +496,12 @@ fn an_unresolved_section_reading_keeps_the_offsets_verdict() {
                         );
                     }
                 }
-                Err(err) => assert!(
-                    !(default_band && psi == 3e-4),
-                    "{label}: the default band builds here: {err:?}"
-                ),
-            }
-        }
-    }
-}
-
-/// **A reading through a vanishing sine offers no lever.** At
-/// `ψ = 0.1·K·u/ε` the rounding of an offset a few ulps of a metre
-/// lands, over `sin ψ`, about the band by the rounding's choice: no row
-/// refuses at the vertex on it, and every side a row returns passes
-/// tier 3 (the split refuses the rest at its at-rest gate,
-/// `a-split-along-a-seam-at-a-vanishing-tilt-returns-an-invalid-body`).
-#[test]
-fn a_reading_through_a_vanishing_sine_offers_no_lever() {
-    let (e, k) = (tol().eps(), tol().k());
-    let psi = (0.1 * k * geom_core::UNIT_ROUNDOFF / e).asin();
-    for i in 1..=25 {
-        let l = 0.1 * f64::from(i);
-        let r = through_the_seam(psi, l);
-        assert!(
-            !offers_the_section_lever(&r),
-            "ψ {psi:e} L {l}: the kernel's rounding offered as the user's lever: {:?}",
-            r.as_ref().err()
-        );
-        if let Ok(halves) = &r {
-            for part in [halves.above.body(), halves.below.body()]
-                .into_iter()
-                .flatten()
-            {
-                assert!(
-                    topo::validate_geometric(part, tol()).is_ok(),
-                    "ψ {psi:e} L {l}: a side returned that tier 3 refuses"
-                );
+                Err(SplitError::Reduce(SplitReduceError::SliverSection { diag, .. })) => {
+                    let (predicate, got) = reported(diag);
+                    assert_eq!(predicate, "vertex_section_side", "{label}");
+                    assert_reads(&label, got, want, psi.sin());
+                }
+                Err(_) => {}
             }
         }
     }
@@ -690,74 +659,6 @@ fn a_supporting_slab_at_a_rim_vertex_keeps_the_solid() {
     }
 }
 
-/// `work`'s result, and whether it read a vertex's section reading its
-/// rounding does not admit (decided `vertex_section_clear`).
-fn reading_unadmitted<R>(work: impl FnOnce() -> R) -> (R, bool) {
-    let bracket = geom_core::k_stats::Bracket::open();
-    let r = work();
-    let recorded = bracket.finish();
-    let clear = "vertex_section_clear";
-    let read = recorded.verdicts.iter().any(|v| v.predicate == clear)
-        || recorded.escalations.iter().any(|e| e.predicate() == clear);
-    (r, read)
-}
-
-/// **A reading its own rounding does not admit offers no lever, at
-/// every band and at both doors.** The plane meets the seam vertex at
-/// dihedral `ψ = 4uL/ε`, its stored origin `L` along the rim's tangent:
-/// the offset's rounding, about `1.9uL`, lands over `sin ψ` near `ε/2`,
-/// past the `ε/K` that admits the reading. The plane is set `√K·ε·sin ψ`
-/// off the vertex either way, so the reading itself lies mid-band, where
-/// an admitted one would refuse with the section's lever. The seam's
-/// ruling must leave the plane's band over the cylinder's height,
-/// `ψ·h ≥ 6Kε`, which at a coarse band takes a tall cylinder and a far
-/// origin (`h = L`). No row refuses on the section reading; what the
-/// join then does with the vertex the offset puts on the plane is its
-/// own gate's. Each row first reaches that reading: it decides
-/// `vertex_section_clear`, which only an unadmitted reading is read
-/// under, so an earlier refusal cannot pass it.
-#[test]
-fn an_unadmitted_section_reading_offers_no_lever_at_either_door() {
-    let (e, k) = (tol().eps(), tol().k());
-    let u = geom_core::UNIT_ROUNDOFF;
-    let phi = 2.2;
-    assert!(k >= 4.0, "the rows need the charge near ε/2 past ε/K");
-    let reach = (6.0 * k * e * e / (4.0 * u)).sqrt().max(1.0);
-    assert!(
-        reach <= 500.0,
-        "the fixture stays in the session box: {reach}"
-    );
-    let psi = (4.0 * u * reach / e).asin();
-    let (cyl, v, n) = pose_of_height(phi, psi, reach);
-    let along = Vec3::new(-phi.sin(), phi.cos(), 0.0);
-    for side in [1.0, -1.0] {
-        let d = side * k.sqrt() * e * psi.sin();
-        let label = format!("ψ {psi:e} L {reach} δ {d:+e}");
-        let plane = topo::test_support::split_plane(v + along * reach + n * d, n, tol());
-        let (r, unadmitted) = reading_unadmitted(|| split(&cyl, &plane, tol()));
-        assert!(
-            unadmitted,
-            "{label}: the split reads the section unadmitted"
-        );
-        assert!(
-            !offers_the_section_lever(&r),
-            "{label}: the split: {:?}",
-            r.err()
-        );
-        let slab = seam_slab((phi, psi), (3.0, reach), reach, n * d);
-        let (r, unadmitted) = reading_unadmitted(|| topo::subtract(&cyl, &slab, tol()));
-        assert!(
-            unadmitted,
-            "{label}: the Boolean reads the section unadmitted"
-        );
-        assert!(
-            !offers_the_section_lever(&r),
-            "{label}: the Boolean: {:?}",
-            r.err()
-        );
-    }
-}
-
 /// The torus of radii `(2, 1)` about `y`: its seam vertex on the inner
 /// equator, `(1, 0, 0)`, is a saddle of the wall.
 fn torus() -> AtRestBody<f64> {
@@ -778,45 +679,62 @@ fn torus() -> AtRestBody<f64> {
     )
 }
 
-/// **A sine within its own rounding of zero reads no side.** The slab
-/// `x ≥ 1` is tangent to the torus at its saddle vertex `(1, 0, 0)`,
-/// where its plane cuts the wall in two branches crossing at the vertex
-/// and the section's sine reads `0 ± 8.9e-16`. Turned `θ` about the
-/// vertex and moved `δ` off it, both far below the band, the sine reads
-/// `θ` inside that bound, and a quotient by it has no bound to give:
-/// the vertex keeps its offset's verdict, and the Boolean ends where the
-/// untilted slab does, at the torus's frontier, not on a side the
-/// division made up (it read `±13 m` off).
-#[test]
-fn a_slab_tangent_at_a_torus_saddle_reads_no_side_off_its_sine() {
-    let torus = torus();
+/// The slab `x ≥ 1` turned `θ` about `z` through the torus's saddle
+/// vertex `(1, 0, 0)` and moved `δ` along `x`.
+fn saddle_slab(theta: f64, d: f64) -> AtRestBody<f64> {
     let v = Point3::new(1.0, 0.0, 0.0);
-    for (theta, d) in [(0.0, 0.0), (2e-16, 1e-15), (4e-16, -2e-15)] {
-        let slab = finished(sweep::test_support::prism_at(
-            [(1.0, -3.0), (4.0, -3.0), (4.0, 3.0), (1.0, 3.0)]
-                .iter()
-                .map(|&(x, y)| (Point2::new(x, y), 0.0))
-                .collect(),
-            -3.0,
-            6.0,
-            tol(),
-        ));
-        let slab = moved(
-            &slab,
-            Affine3::rotation_about_axis(v, Vec3::new(0.0, 0.0, 1.0), theta),
-        );
-        let slab = moved(&slab, Affine3::translation(Vec3::new(d, 0.0, 0.0)));
-        let r = topo::subtract(&torus, &slab, tol());
-        assert!(
-            matches!(
-                r,
-                Err(BooleanError::CurvedBooleanUnsupported {
-                    kind: geom::SurfaceKind::Torus,
-                    ..
-                })
-            ),
-            "θ {theta:e} δ {d:e}: {:?}",
-            r.err()
-        );
+    let slab = finished(sweep::test_support::prism_at(
+        [(1.0, -3.0), (4.0, -3.0), (4.0, 3.0), (1.0, 3.0)]
+            .iter()
+            .map(|&(x, y)| (Point2::new(x, y), 0.0))
+            .collect(),
+        -3.0,
+        6.0,
+        tol(),
+    ));
+    let slab = moved(
+        &slab,
+        Affine3::rotation_about_axis(v, Vec3::new(0.0, 0.0, 1.0), theta),
+    );
+    moved(&slab, Affine3::translation(Vec3::new(d, 0.0, 0.0)))
+}
+
+/// **A slab tangent at a torus saddle refuses on the tangency.** The slab
+/// `x ≥ 1` is tangent to the torus at its saddle vertex `(1, 0, 0)`,
+/// where its plane cuts the wall in two branches crossing at the vertex.
+/// Turned `θ` about the vertex and moved `δ` off it, both within the
+/// band at the wall's reach from the vertex (at least the torus's inner
+/// diameter, 2), the section's sine is posed Zero before anything divides
+/// by it: the vertex refuses on its section, typed, by the sine's name,
+/// where a quotient through the sine read a side `±13 m` off. Turned
+/// `30ε` (`15ε` at that reach), the sine is posed apart, and the
+/// difference ends where the untilted slab's did before the pose, at the
+/// torus's frontier.
+#[test]
+fn a_slab_tangent_at_a_torus_saddle_refuses_on_the_tangency() {
+    let torus = torus();
+    let e = tol().eps();
+    for (theta, d) in [(0.0, 0.0), (2e-16, 1e-15), (4e-16, -2e-15), (0.1 * e, 0.3 * e)] {
+        let r = topo::subtract(&torus, &saddle_slab(theta, d), tol());
+        let Err(BooleanError::Escalated {
+            decision: BooleanDecision::Coincidence(Coincide::VertexOnSection, _),
+            diag,
+        }) = &r
+        else {
+            panic!("θ {theta:e} δ {d:e}: {:?}", r.err());
+        };
+        assert_eq!(diag.predicate, Some("vertex_section_sine"), "θ {theta:e} δ {d:e}");
     }
+    let r = topo::subtract(&torus, &saddle_slab(30.0 * e, 0.0), tol());
+    assert!(
+        matches!(
+            r,
+            Err(BooleanError::CurvedBooleanUnsupported {
+                kind: geom::SurfaceKind::Torus,
+                ..
+            })
+        ),
+        "θ 30ε: {:?}",
+        r.err()
+    );
 }
