@@ -257,25 +257,31 @@ fn a_box_fillet_authors_from_picks_with_a_canonical_selection() {
 
 /// **A blend is inserted at its default size, and the size is its row**:
 /// the tool holds no size field, so the commit writes
-/// `blend::default_size` in the working unit, a round number; the
-/// fillet's radius row then takes a formula over a variable, and the
-/// body follows the variable.
+/// `blend::default_size` in the working unit, a round number: a quarter
+/// of the body's shortest edge, rounded down, or a millimetre where no
+/// edge is read; the fillet's radius row then takes a formula over a
+/// variable, and the body follows the variable.
 ///
-/// Red if the default is not a round number in the working unit, if the
-/// radius is no row of the fillet, or if the body does not follow a
-/// formula written there.
+/// Red if the default is not a round number in the working unit, if it
+/// does not scale with the edge, if the radius is no row of the fillet,
+/// or if the body does not follow a formula written there.
 #[test]
 fn a_blend_inserted_with_no_size_field_takes_a_formula_at_its_size_row() {
     use pncad::quantity::{CM, IN, M, MM};
-    let at = |unit| {
-        let written = viewer::blend::default_size(unit).expect("a finite size");
+    let at = |unit, shortest| {
+        let written = viewer::blend::default_size(unit, shortest).expect("a finite size");
         let doc = Doc::<ProfileProgram>::empty_derived("blend-default", Tol::witness());
         doc.unparse(&written)
     };
     assert_eq!(
-        [at(MM), at(CM), at(M), at(IN)],
+        [at(MM, None), at(CM, None), at(M, None), at(IN, None)],
         ["1 mm", "0.1 cm", "0.001 m", "0.04 in"],
         "a millimetre, at one significant figure in the working unit"
+    );
+    assert_eq!(
+        [at(MM, Some(0.02)), at(MM, Some(0.039)), at(MM, Some(0.002))],
+        ["5 mm", "9 mm", "0.5 mm"],
+        "a quarter of the shortest edge, rounded down to one figure"
     );
 
     let tol = Tol::witness();
@@ -283,7 +289,7 @@ fn a_blend_inserted_with_no_size_field_takes_a_formula_at_its_size_row() {
     let target = common::xy_box_in(&mut session, [SIDE; 3]);
     session.pump();
     let mut tools = picked_all(&session, target);
-    let size = viewer::blend::default_size(MM).expect("a finite size");
+    let size = viewer::blend::default_size(MM, None).expect("a finite size");
     let op = blend(&tools).fillet_op(size).expect("commits");
     let fillet = commit(&mut session, &mut tools, op);
     let rows = viewer::props::slot_rows(session.committed_doc(), fillet);

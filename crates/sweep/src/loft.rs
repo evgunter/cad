@@ -1146,6 +1146,9 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
         profile::SegmentKind::Line { .. } => {
             // A crease value is structure: the strip's `u` knots are the
             // sections' sub-arc breaks `k/m`, unioned, so a constant.
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: a crease value of the compatible strip's u knots (the sections' sub-arc
+            //   breaks k/m and a line's 0 and 1, unioned), where a line section is cut
             let at = |u: f64| seg.a + (seg.b - seg.a) * T::from_f64(u);
             let points: Vec<Point2<T>> = core::iter::once(seg.a)
                 .chain(cuts.iter().map(|&u| at(u)))
@@ -1181,6 +1184,9 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
                 }
                 // `s` is `u·m − k` on structure (`u` a break of the strip's
                 // knots), a constant.
+                // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+                //   place: a crease's place on its sub-arc, u·m − k, arithmetic at f64 on the
+                //   strip's u knots
                 let from_middle = geom_brep::sub_arc_angle_at_fraction(T::from_f64(s), tan_q);
                 let into = T::integer(k) + T::lit(geom_core::lit!(0.5)) + from_middle / delta;
                 Ok(into / steps)

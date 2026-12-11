@@ -429,6 +429,9 @@ fn spline_pieces<T: SpanLocate>(
             k if k == SPLINE_PIECES => (hi, window.hi),
             k => {
                 let cut = lo + (hi - lo) * f64::from(k) / f64::from(SPLINE_PIECES);
+                // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+                //   place: a spline window's interior cut, a point the cover chooses from the
+                //   window's point ends (geom-brep `net_param`'s posture)
                 (cut, T::from_f64(cut))
             }
         })
