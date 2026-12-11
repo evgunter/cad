@@ -1541,16 +1541,21 @@ mod tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let regions = patch_on_frames();
         let class = crate::region::refusal_class;
-        let by_frame = patch_edge_queries(&[-1e-8, 1e-8])
-            .into_iter()
-            .filter(|&(_, p)| {
-                let first = class(regions[0].contains(p, band));
-                regions
-                    .iter()
-                    .skip(1)
-                    .any(|r| class(r.contains(p, band)) != first)
-            })
-            .count();
+        let mut by_frame = 0;
+        for (what, p) in patch_edge_queries(&[-1e-8, 1e-8]) {
+            let classes: Vec<_> = regions.iter().map(|r| class(r.contains(p, band))).collect();
+            if classes.iter().any(|c| *c != classes[0]) {
+                by_frame += 1;
+                println!("{what}: {classes:?}");
+            }
+            // A frame may refuse where another answers; none answers
+            // against another.
+            let answers: Vec<bool> = classes.iter().filter_map(|c| c.ok().flatten()).collect();
+            assert!(
+                answers.iter().all(|&a| a == answers[0]),
+                "{what}: frames answer against each other: {classes:?}"
+            );
+        }
         assert_eq!(
             by_frame, KEPT_TORUS,
             "queries a frame answers at the escalation"
