@@ -102,3 +102,16 @@
   - D2: asks for a quick mockup.
   - D3: asks what evidence there is for the earlier working-notation rule (PR 7154).
   - A mockup and the archaeology are in preparation.
+
+## 2026-12-11 — after the WSL crash
+
+- 8951: posted a mockup of the failure drawn at its site, from a real failed-fillet screenshot on `analysis/mockup/failure-at-the-picture`. Posted the D3 archaeology: Ev never gave a reason for the working-notation rule; on #7154 it was agent text, accepted under "the rules are fine". Recommended D3 as written.
+- 8950, Ev's answers:
+  - D1 "sounds great".
+  - D2: not prescriptive; asked for a process note instead. G7 is rewritten as two questions to ask of a layout by using it.
+  - D3: asked whether anything outside the GUI reads the verb words. Answered: nothing does in practice; the phrase stays in the kernel's table so there is one declaration.
+  - Asked Ev to confirm the G7 wording before merging. My watcher had missed this comment, so the watcher now keeps a seen-file.
+- 8952: it was opened with 8950's body (the two writers shared a scratch file). The body is rewritten from the revolve reports. The diff is aligned with the reports: migrating old documents is optional, and the Draw on… seat takes faces only today.
+- 8961, Ev: never show the id; a node's name gets its own look and a hover that gives the id. DESIGN.md is rewritten to say that, and Ev is asked to confirm the wording.
+- 8959 (minimal-defaults): CI green; its lane died in the crash before reporting. A Fable review has been dispatched.
+- 8956: the fix pass was resumed after the crash. It had uncommitted work and a red CI.
