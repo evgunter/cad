@@ -11,4 +11,31 @@ design: true
 refs: [8965]
 ---
 
-From PR 8965 (Q7e). **Ev did not follow this one and asked for its own `[ev]` PR, unless the designers think it clearly right** — so it gets an `[ev]` PR that explains it. Proposal: topo's `boolean` and `splitting` (`pub mod` today) become modules whose items are `pub(in crate::<engine>)`, with only their doors re-exported at the crate root, so "nothing outside an engine names its insides" (`[topo.homes]`) is a compile error and `scripts/gates/engine-leaves.sh` is deleted. The 1,818 sites the gate pins are the move list. Alternative weighed by one designer: separate crates (stronger, but changes the homes `[topo.homes]` names). Until it lands, engine-leaves compares with the merge base (PR 8966).
+**The question (Ev, PR 8965 Q7e, asked for an explanation).** `[topo.homes]`
+(`crates/topo/README.md`) already rules that an operation's directory
+(`boolean/`, `splitting/`) is a leaf: its `pub` items are its doors,
+re-exported by `lib.rs`; nothing outside it imports from it, test code
+included; neither operation imports the other. Today Rust does not hold
+that rule. `boolean` and `splitting` are `pub mod`, so any module of
+`topo` can write `crate::boolean::<anything>`, and a grep gate holds the
+rule instead: `scripts/gates/engine-leaves.sh` counts every outside
+mention of an engine's items, 1,818 of them, and since PR 8966 reds when a
+count rises above the merge base's.
+
+**Proposal.** Make Rust's visibility say what the clause says. Each item
+inside an engine is declared `pub(in crate::boolean)` (or
+`crate::splitting`), visible only inside its own engine; the doors stay
+`pub` and are re-exported at the crate root. An outside module, or the
+other engine, that names an engine's insides then fails to compile, and
+`engine-leaves.sh` is deleted. The rule is unchanged; only its holder
+moves from a text count to the compiler. The cost is the move itself:
+the 1,818 outside mentions are code that today reaches into an engine and
+must move to the engine, go through a door, or become a crate-root
+reading (the clause's rule 2). That move is owed under the clause
+already; the gate's counts are its list.
+
+**The alternative weighed.** Split each engine into its own crate
+(`topo-boolean`, `topo-splitting`). "Neither names the other" becomes a
+Cargo fact as well, but the homes the clause names change, and a
+crate-root reading both engines share would have to move to a third
+crate. The designers leaned to visibility.
