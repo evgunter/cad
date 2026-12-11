@@ -466,47 +466,41 @@ fn edge_cues(ui: &egui::Ui, inner: egui::Rect, offset: f32, content: f32) {
     }
 }
 
-/// **The toolbar's controls**, each a button on its first row or, where
-/// the row is too narrow for all of them, an entry in the menu at its
-/// end ([`Control::FOLDED_FIRST`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Control {
-    New,
-    Open,
-    Save,
-    SaveAs,
-    Undo,
-    Redo,
-    ZoomToFit,
-    Controls,
+crate::vocab::vocabulary! {
+    /// **The toolbar's controls**, each a button on its first row or,
+    /// where the row is too narrow for all of them, an entry in the menu
+    /// at its end ([`Control::fold_rank`]).
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Control {
+        New,
+        Open,
+        Save,
+        SaveAs,
+        Undo,
+        Redo,
+        ZoomToFit,
+        Controls,
+    }
+
+    /// The row's order.
+    const ROW;
 }
 
 impl Control {
-    /// The row's order.
-    const ROW: [Self; 8] = [
-        Self::New,
-        Self::Open,
-        Self::Save,
-        Self::SaveAs,
-        Self::Undo,
-        Self::Redo,
-        Self::ZoomToFit,
-        Self::Controls,
-    ];
-
-    /// **The order they leave a row too narrow for all of them**: the
-    /// least used first, so the history and Save stay on the row the
-    /// longest.
-    const FOLDED_FIRST: [Self; 8] = [
-        Self::Controls,
-        Self::ZoomToFit,
-        Self::SaveAs,
-        Self::Open,
-        Self::New,
-        Self::Redo,
-        Self::Save,
-        Self::Undo,
-    ];
+    /// **When it leaves a row too narrow for all of them**: the least
+    /// used first, so the history and Save stay on the row the longest.
+    fn fold_rank(self) -> u8 {
+        match self {
+            Self::Controls => 0,
+            Self::ZoomToFit => 1,
+            Self::SaveAs => 2,
+            Self::Open => 3,
+            Self::New => 4,
+            Self::Redo => 5,
+            Self::Save => 6,
+            Self::Undo => 7,
+        }
+    }
 
     /// What the button says.
     fn label(self) -> &'static str {
@@ -2424,7 +2418,7 @@ impl ViewerApp {
     /// below-a-phone-wide-window.md`). At or above it every control is
     /// inside the panel: the controls a row too narrow for all of them
     /// cannot hold fold into the menu at its end, the least used first
-    /// ([`Control::FOLDED_FIRST`]), and the document's name takes at
+    /// ([`Control::fold_rank`]), and the document's name takes at
     /// most a third of the row. Below it the toolbar is laid out at the
     /// floor and scrolls sideways as one unit. Each row also scrolls on
     /// its own, for what is wider than any folding: the New… form, whose
@@ -2493,7 +2487,7 @@ impl ViewerApp {
 
     /// **The toolbar's first row**: the document's name and its
     /// controls, `laid` points wide. What the row cannot hold folds
-    /// into the menu at its end, [`Control::FOLDED_FIRST`] first; a
+    /// into the menu at its end, in [`Control::fold_rank`]'s order; a
     /// cancel door in flight and the New… form while it is open never
     /// fold, and the name has what is left, a third of the row at most.
     fn controls_row(&mut self, ui: &mut egui::Ui, ops: &mut Vec<SessionOp>, laid: f32) {
@@ -2547,7 +2541,9 @@ impl ViewerApp {
                     button_width(ui, MORE_CONTROLS)
                 }
         };
-        for control in Control::FOLDED_FIRST {
+        let mut folding = Control::ROW;
+        folding.sort_by_key(|control| control.fold_rank());
+        for control in folding {
             if needs(&inline, &folded) <= laid {
                 break;
             }
@@ -3792,7 +3788,10 @@ mod tests {
     #![allow(clippy::expect_used)]
     #![allow(clippy::panic)]
 
-    use super::{CANCELED_LINE, GRAPH_SHARE_CAP, Polarity, Theme, ViewerApp, graph_fraction};
+    use super::{
+        CANCELED_LINE, CONTROLS, GRAPH_SHARE_CAP, MORE_CONTROLS, Polarity, Theme, ViewerApp,
+        graph_fraction, toolbar_line_height,
+    };
     use crate::session::SessionOp;
     use eframe::egui;
 
