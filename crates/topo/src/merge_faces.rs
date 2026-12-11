@@ -30,7 +30,7 @@
 //! class reading holds ([`Body::class_token`]): some record the run
 //! wears holds every cell the merge moves, its interior vertices
 //! included, within ε. The act leaves the run on the first such record
-//! by the key rule, then the surgery runs; a curved run whose surgery the
+//! in its listed order, then the surgery runs; a curved run whose surgery the
 //! inventory stops is left on that record unmerged. A run no record
 //! holds refuses typed ([`MergeCoplanarError::ClassUnheld`]). Which face survives the surgery does not enter: a plug in
 //! another member's hole is read like any other member
@@ -1915,8 +1915,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// ([`Body::class_token`]) reads every cell the merge moves
     /// (each member's vertices, the interior ones the pruning deletes
     /// included, and its edges) against each record the run wears, and
-    /// the run is left on the first that holds by the key rule
-    /// (module docs) before the surgery, so a deleted vertex was read
+    /// the run is left on the first listed that holds (module docs)
+    /// before the surgery, so a deleted vertex was read
     /// against the description that replaces it. A run no record holds
     /// refuses ([`MergeCoplanarError::ClassUnheld`]). The survivor wears
     /// that record, with its arena-first member's sense.
@@ -2124,7 +2124,6 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                             record: face.surface,
                             face: f,
                             facing: face.sense,
-                            worn_outside: false,
                             moves: crate::one_record::moved_closure(self, &[f]),
                         })
                     })

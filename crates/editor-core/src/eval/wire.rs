@@ -6011,6 +6011,12 @@ fn nary_refused<T: Decide + topo::AtRestPolicy>(
                 what: verdicts_disagree(op),
             })
         }
+        topo::NaryRefusal::ClassRelationsDisagree { .. } => {
+            NodeErrorKind::Naming(names::NamingError::Emission {
+                what: "the pairwise judgements glue one class of member faces under two \
+                       relations",
+            })
+        }
         topo::NaryRefusal::Arity { members } => unreachable!(
             "the n-ary door refused {members} members, though the lowering runs it over two or \
              more"
@@ -6019,8 +6025,9 @@ fn nary_refused<T: Decide + topo::AtRestPolicy>(
 }
 
 /// **Which of a combine's runs an n-ary refusal names**, by its
-/// members' places (`place`): a judgement's pair and a box read's
-/// member; `None` for a refusal a fold step raised, which
+/// members' places (`place`): a judgement's pair, a box read's
+/// member, and the two members a class read before the fold names;
+/// `None` for a refusal a fold step raised, which
 /// [`NodeErrorKind::FoldStep`] names, and for one no run raised.
 fn refused_at(refusal: &topo::NaryRefusal, place: impl Fn(usize) -> u32) -> Option<super::NaryAt> {
     match *refusal {
@@ -6031,8 +6038,15 @@ fn refused_at(refusal: &topo::NaryRefusal, place: impl Fn(usize) -> u32) -> Opti
             a: place(a),
             b: place(b),
         }),
+        topo::NaryRefusal::Class { kept, member, .. } => Some(super::NaryAt::Class {
+            kept: place(kept),
+            member: place(member),
+        }),
+        topo::NaryRefusal::ClassRelationsDisagree { a, b, .. } => Some(super::NaryAt::Class {
+            kept: place(a),
+            member: place(b),
+        }),
         topo::NaryRefusal::Step { .. }
-        | topo::NaryRefusal::Class { .. }
         | topo::NaryRefusal::VerdictsDisagree { .. }
         | topo::NaryRefusal::Arity { .. } => None,
     }

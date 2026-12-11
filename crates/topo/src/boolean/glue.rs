@@ -60,12 +60,42 @@ pub(crate) fn written_first<X: Copy>((side, x): (Operand, X), y: X) -> (X, X) {
     }
 }
 
+/// **Whether `face`'s record is also worn by a face of `body` outside
+/// `decided`**, the faces the verdicts leave on one record: the census
+/// [`kept_of`] reads on each side. Keys only.
+fn worn_outside<T: geom_core::Real>(
+    body: &Body<T>,
+    face: FaceKey,
+    decided: &BTreeSet<FaceKey>,
+) -> bool {
+    let Some(record) = body.get_face(face).map(|f| f.surface) else {
+        return false;
+    };
+    body.faces()
+        .any(|(f, g)| g.surface == record && f != face && !decided.contains(&f))
+}
+
+/// **Which side a glue's verdict is read against** ([`GlueCensus`]):
+/// the side whose record alone is also worn by faces outside those the
+/// verdicts leave on one record, else `first`, the first-written side.
+/// `worn` is [`worn_outside`] per side. A census of keys: it proposes
+/// the faces the verdict is read over and keeps no record; the class
+/// reading keeps the first listed record that holds
+/// ([`crate::one_record::mint`]).
+fn kept_of<S: Copy>(worn: &[(S, bool)], first: S) -> S {
+    let mut outside = worn.iter().filter(|&&(_, w)| w);
+    match (outside.next(), outside.next()) {
+        (Some(&(side, _)), None) => side,
+        _ => first,
+    }
+}
+
 /// **What a one-carrier glue of `fa` on `a` and `fb` on `b` is read
 /// over**, a census of keys (`[coincidence.door]`; this crate's README
 /// `[topo.one-record.boolean]`): a side to read against — the one whose
 /// record alone is also worn by a face of its operand outside `decided`,
 /// each operand's faces in a pair this glue leaves on one record, else
-/// [`FIRST_WRITTEN`]'s ([`crate::one_record::kept_of`]) — and the faces
+/// [`FIRST_WRITTEN`]'s ([`kept_of`]) — and the faces
 /// of the other side: its decided face and that face's closure under
 /// same-record adjacency ([`crate::one_record::moved_closure`]). The
 /// verdict is read over the two decided faces and every such face
@@ -98,16 +128,10 @@ impl GlueCensus {
         kept: Option<Operand>,
     ) -> Self {
         let kept = kept.unwrap_or_else(|| {
-            crate::one_record::kept_of(
+            kept_of(
                 &[
-                    (
-                        Operand::A,
-                        crate::one_record::worn_outside(a, fa, &decided[0]),
-                    ),
-                    (
-                        Operand::B,
-                        crate::one_record::worn_outside(b, fb, &decided[1]),
-                    ),
+                    (Operand::A, worn_outside(a, fa, &decided[0])),
+                    (Operand::B, worn_outside(b, fb, &decided[1])),
                 ],
                 FIRST_WRITTEN,
             )

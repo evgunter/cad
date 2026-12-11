@@ -128,7 +128,7 @@ fn a_glue_and_the_merge_after_it_read_one_class() {
 mod refusal_side {
     use super::*;
     use crate::one_record::{
-        ClassReading, ClassUnheld, ClassUnread, OneRecord, Retired, Wearer, mint, worst_cell,
+        ClassReading, ClassUnheld, ClassUnread, OneRecord, Wearer, mint, read_as_kept,
     };
     use geom::Surface;
     use geom_core::{Point3, Vec3};
@@ -157,29 +157,38 @@ mod refusal_side {
             / eps()
     }
 
-    /// One face `face` read against `kept`, the one record offered: the
-    /// class reading's refusal naming `face`, or the token retiring the
-    /// face's own record onto `kept`.
+    /// One face `face` read against `kept` through the mint: the class
+    /// of `kept`, listed first and moving nothing, and `face`'s own
+    /// record, moving `face`. Where `kept` holds the face, the mint keeps
+    /// it (the first listed that holds); where it does not, the mint
+    /// keeps the face's own record, which nothing else is read against,
+    /// and the refusal is `kept`'s reading ([`read_as_kept`], the mint's
+    /// own reading of its first candidate).
     fn offered(
         body: &Body<f64>,
         face: FaceKey,
         kept: crate::SurfaceKey,
     ) -> Result<Option<OneRecord>, ClassUnheld> {
-        let own = body.get_face(face).unwrap().surface;
-        if own == kept {
-            return Ok(None);
-        }
-        let surface = body.get_surface(kept).unwrap();
-        match worst_cell(body, &BTreeSet::from([face]), surface, true, band()) {
-            Some((cell, reading, _)) => Err(ClassUnheld {
-                kept: face,
-                cell,
-                reading,
-            }),
-            None => Ok(Some(OneRecord::retiring(
-                kept,
-                vec![Retired::new(own, true, [face].into())],
-            ))),
+        let f = body.get_face(face).unwrap();
+        let class = [
+            Wearer {
+                record: kept,
+                face,
+                facing: f.sense,
+                moves: BTreeSet::new(),
+            },
+            Wearer {
+                record: f.surface,
+                face,
+                facing: f.sense,
+                moves: [face].into(),
+            },
+        ];
+        match mint(body, &class, band())? {
+            Some(token) if token.kept() == kept => Ok(Some(token)),
+            None => Ok(None),
+            Some(_) => Err(read_as_kept(body, &class, 0, band())
+                .expect("the mint passed over the first listed, which did not hold")),
         }
     }
 
@@ -324,42 +333,42 @@ mod refusal_side {
         assert!((off(&refusal) - 1.6).abs() < 1e-6, "{refusal}");
     }
 
-    /// **The key rule chooses among the records that hold.** A wall of
-    /// three strips on three records, every cell on every one; the
-    /// third is stated worn outside the class. Its record is kept, not
-    /// the first that holds. Red where the mint keeps the first record
-    /// that holds without the key rule.
+    /// **The first listed record that holds is kept** (DESIGN
+    /// `[operations.operators]`). A wall of three strips on three
+    /// records, every cell on every one: listed in wall order the first
+    /// strip's record is kept, listed in reverse the third's. Red where
+    /// the mint keeps any but the first listed that holds.
     #[test]
-    fn a_record_worn_outside_that_holds_is_kept_over_the_first() {
+    fn the_first_listed_record_that_holds_is_kept() {
         let (body, wall) = flat_wall(3);
-        let class: Vec<Wearer> = wall
-            .iter()
-            .enumerate()
-            .map(|(i, &f)| {
-                let record = body.get_face(f).unwrap();
-                Wearer {
-                    record: record.surface,
-                    face: f,
-                    facing: record.sense,
-                    worn_outside: i == 2,
-                    moves: [f].into(),
-                }
-            })
-            .collect();
-        let token = mint(&body, &class, band())
-            .expect("every record holds")
-            .expect("three records");
-        assert_eq!(token.kept(), key(&body, wall[2]), "the record worn outside");
+        let wearer = |f: FaceKey| {
+            let record = body.get_face(f).unwrap();
+            Wearer {
+                record: record.surface,
+                face: f,
+                facing: record.sense,
+                moves: [f].into(),
+            }
+        };
+        for listed in [[0, 1, 2], [2, 1, 0], [1, 2, 0]] {
+            let class: Vec<Wearer> = listed.iter().map(|&i| wearer(wall[i])).collect();
+            let token = mint(&body, &class, band())
+                .expect("every record holds")
+                .expect("three records");
+            assert_eq!(
+                token.kept(),
+                key(&body, wall[listed[0]]),
+                "listed {listed:?}: the first listed"
+            );
+        }
     }
 
-    /// **The worn-outside rule.** A half-dome wall: the first strip's
-    /// record misses the far end by 1.2ε and the second's holds every
-    /// cell. Stated as worn by no face outside the class, the second
-    /// record is kept; with the first stated worn outside, the class
-    /// refuses though the second holds. Red where a record worn outside
-    /// that does not hold is passed over.
+    /// **A record that does not hold is passed over.** A half-dome wall:
+    /// the first strip's record misses the far end by 1.2ε and the
+    /// second's holds every cell, so the second is kept. Red where the
+    /// mint keeps the first listed whether or not it holds.
     #[test]
-    fn a_record_worn_outside_that_does_not_hold_refuses_the_class() {
+    fn a_record_that_does_not_hold_is_passed_over() {
         use crate::one_record::moved_closure;
         let y = [0.0, 0.0, -0.12, -0.36, -0.72, -1.2];
         let mut profile: Vec<(f64, f64)> = y
@@ -371,30 +380,24 @@ mod refusal_side {
         profile.push((0.0, 1.0));
         let prism = prism_z::<f64>(&profile, 0.0, 1.0, tol());
         let body = &prism.body;
-        let class = |first_worn_outside: bool| -> Vec<Wearer> {
-            prism.side_faces[..5]
-                .iter()
-                .enumerate()
-                .map(|(i, &f)| {
-                    let record = body.get_face(f).unwrap();
-                    Wearer {
-                        record: record.surface,
-                        face: f,
-                        facing: record.sense,
-                        worn_outside: i == 0 && first_worn_outside,
-                        moves: moved_closure(body, &[f]),
-                    }
-                })
-                .collect()
+        let wearer = |f: FaceKey| {
+            let record = body.get_face(f).unwrap();
+            Wearer {
+                record: record.surface,
+                face: f,
+                facing: record.sense,
+                moves: moved_closure(body, &[f]),
+            }
         };
-        let second = key(body, prism.side_faces[1]);
-        let token = mint(body, &class(false), band())
+        let class: Vec<Wearer> = prism.side_faces[..5].iter().map(|&f| wearer(f)).collect();
+        let token = mint(body, &class, band())
             .expect("the second record holds")
             .expect("five records");
-        assert_eq!(token.kept(), second, "the first record that holds");
-        let refusal = mint(body, &class(true), band())
-            .expect_err("the first record is worn outside and does not hold");
-        assert_eq!(refusal.kept, prism.side_faces[0], "{refusal}");
+        assert_eq!(
+            token.kept(),
+            key(body, prism.side_faces[1]),
+            "the first record that holds"
+        );
     }
 
     /// **A disc's rim is read on its whole circle.** A disc of radius 1

@@ -7,12 +7,15 @@
 //! tops glues where some member's top plane holds every top cell within
 //! ε, whichever order lists it, so every order builds or every order
 //! refuses, and every order that builds leaves one top. Member order
-//! chooses only which of the holding descriptions is kept.
+//! chooses only which of the holding descriptions is kept: the first
+//! listed that holds.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point3, Tol};
-use topo::test_support::{FaceGeometry, describe_as_intersections, finished, prism_ops, prism_z};
+use topo::test_support::{
+    FaceGeometry, brick, describe_as_intersections, finished, prism_ops, prism_z,
+};
 use topo::{AtRestBody, Body, NaryEnd, NaryRefusal};
 
 fn tol() -> Tol {
@@ -32,6 +35,29 @@ fn faces_across(body: &Body<f64>, up: [f64; 3]) -> usize {
         .count()
 }
 
+/// The outward normals of `body`'s planar faces that face along `up`.
+fn up_normals(body: &Body<f64>, up: [f64; 3]) -> Vec<[f64; 3]> {
+    body.faces()
+        .filter_map(|(_, face)| match body.get_surface(face.surface) {
+            Ok(geom::Surface::Plane { frame, .. }) => {
+                let n = frame.axis();
+                let n = if face.sense {
+                    [n.x, n.y, n.z]
+                } else {
+                    [-n.x, -n.y, -n.z]
+                };
+                (n[0] * up[0] + n[1] * up[1] + n[2] * up[2] > 0.9).then_some(n)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// How far apart two normals stand.
+fn apart(a: [f64; 3], b: [f64; 3]) -> f64 {
+    (0..3).map(|i| (a[i] - b[i]).abs()).fold(0.0, f64::max)
+}
+
 /// Every order of `n` members.
 fn orders(n: usize) -> Vec<Vec<usize>> {
     if n == 0 {
@@ -48,13 +74,15 @@ fn orders(n: usize) -> Vec<Vec<usize>> {
     out
 }
 
-/// A scene: its members, the axis its tops face along, and whether a
-/// fold of it builds.
+/// A scene: its members, the axis its tops face along, whether a fold of
+/// it builds, and the members whose top description does not hold every
+/// top cell of the others (worked out by hand beside each scene).
 struct Scene {
     name: &'static str,
     blocks: Vec<AtRestBody<f64>>,
     up: [f64; 3],
     builds: bool,
+    unheld: &'static [usize],
 }
 
 /// The tilt across y: a long block, a unit block, and a unit block whose
@@ -137,48 +165,63 @@ fn scenes() -> Vec<Scene> {
             blocks: tilt(0.4 * eps),
             up: z,
             builds: true,
+            // Every corner stands within 0.4ε of every top plane.
+            unheld: &[],
         },
         Scene {
             name: "fall along x, s = -0.48ε",
             blocks: fall(-0.48 * eps),
             up: z,
             builds: true,
+            // The flat top misses C's far corner by 0.96ε; the fall
+            // misses A's near corner by 0.48ε.
+            unheld: &[],
         },
         Scene {
             name: "lever, length 1",
             blocks: lever(1.0, -0.4 * eps),
             up: y,
             builds: true,
+            // A's plane misses C's far corner by 0.8ε.
+            unheld: &[],
         },
         Scene {
             name: "lever, length 3",
             blocks: lever(3.0, -0.4 * eps),
             up: y,
             builds: true,
+            // A's plane misses C's far corner by 0.4ε·(1 + length).
+            unheld: &[0],
         },
         Scene {
             name: "lever, length 30",
             blocks: lever(30.0, -0.4 * eps),
             up: y,
             builds: true,
+            // A's plane misses C's far corner by 0.4ε·(1 + length).
+            unheld: &[0],
         },
         Scene {
             name: "lever, length 100",
             blocks: lever(100.0, -0.4 * eps),
             up: y,
             builds: true,
+            // A's plane misses C's far corner by 0.4ε·(1 + length).
+            unheld: &[0],
         },
         Scene {
             name: "four stairs, 0.9ε each",
             blocks: stairs(0.9 * eps),
             up: y,
             builds: false,
+            unheld: &[0, 1, 2, 3],
         },
     ]
 }
 
-/// A fold's end: (faces across the tops' normal, faces), or its refusal.
-type End = Result<[usize; 2], String>;
+/// A fold's end: (faces across the tops' normal, faces) and the outward
+/// normals of its faces facing along the tops' normal, or its refusal.
+type End = Result<([usize; 2], Vec<[f64; 3]>), String>;
 
 /// The n-ary union of `blocks` in `order`: its faces square to `up` and
 /// its faces in all, or its refusal.
@@ -201,7 +244,10 @@ fn nary(blocks: &[AtRestBody<f64>], order: &[usize], up: [f64; 3]) -> End {
         (NaryEnd::Built, Some(result)) => {
             topo::validate_geometric(&result.body, tol())
                 .map_err(|e| format!("built and fails tier 3: {e:?}"))?;
-            Ok([faces_across(&result.body, up), result.body.faces().count()])
+            Ok((
+                [faces_across(&result.body, up), result.body.faces().count()],
+                up_normals(&result.body, up),
+            ))
         }
         (end, _) => Err(format!("{end:?}")),
     }
@@ -218,16 +264,23 @@ fn chain(blocks: &[AtRestBody<f64>], order: &[usize], up: [f64; 3]) -> End {
             Err(e) => return Err(format!("refused at member {i}: {e}")),
         };
     }
-    Ok([faces_across(&acc, up), acc.faces().count()])
+    Ok((
+        [faces_across(&acc, up), acc.faces().count()],
+        up_normals(&acc, up),
+    ))
 }
 
 /// **Every member order of each scene builds, or every one refuses.**
 /// Each scene that builds leaves one top in every order, with as many
-/// faces; the four stairs refuse in every order, typed: no member's top
-/// plane holds every top cell. Red where a class is read step by step
-/// (the lever of length 3, 30 or 100 then refuses where the middle
-/// slab's plane holds every top), or a step reads its accumulation's
-/// record in place of the members' (the orders then part).
+/// faces, on the description of the first member in that order whose top
+/// plane holds every top cell, to the bit; the four stairs refuse in
+/// every order, typed: no member's top plane holds every top cell. Red
+/// where a class is read step by step (the lever of length 3, 30 or 100
+/// then refuses where the middle slab's plane holds every top), where a
+/// step reads its accumulation's record in place of the members' (the
+/// orders then part), or where another holding description than the
+/// first listed is kept (the lever of length 1 in list order then wears
+/// C's plane).
 #[test]
 fn every_member_order_of_each_scene_builds_or_refuses_alike() {
     for scene in scenes() {
@@ -240,7 +293,7 @@ fn every_member_order_of_each_scene_builds_or_refuses_alike() {
             .collect();
         for (order, end) in &ends {
             match end {
-                Ok([tops, faces]) => {
+                Ok(([tops, faces], normals)) => {
                     assert!(
                         scene.builds,
                         "{}: {order:?} builds, {faces} faces",
@@ -248,9 +301,24 @@ fn every_member_order_of_each_scene_builds_or_refuses_alike() {
                     );
                     assert_eq!(*tops, 2, "{}: {order:?} leaves one top", scene.name);
                     assert_eq!(
-                        Ok([*tops, *faces]),
-                        ends[0].1,
+                        Some([*tops, *faces]),
+                        ends[0].1.as_ref().ok().map(|e| e.0),
                         "{}: {order:?} builds as the first order does",
+                        scene.name
+                    );
+                    let first = order
+                        .iter()
+                        .copied()
+                        .find(|m| !scene.unheld.contains(m))
+                        .expect("a scene that builds has a member that holds");
+                    let want = up_normals(&scene.blocks[first], scene.up);
+                    let [top] = normals[..] else {
+                        panic!("{}: {order:?} has one top: {normals:?}", scene.name);
+                    };
+                    assert!(
+                        apart(top, want[0]) == 0.0,
+                        "{}: {order:?} wears member {first}'s top plane, the first listed that \
+                         holds: {top:?} against {want:?}",
                         scene.name
                     );
                 }
@@ -263,6 +331,113 @@ fn every_member_order_of_each_scene_builds_or_refuses_alike() {
                     );
                 }
             }
+        }
+    }
+}
+
+/// **A member whose top record is also worn outside the class builds in
+/// every order** (DESIGN `[operations.operators]`: the first listed
+/// description that holds is kept). The lever of length 3, its first
+/// member a U: a slab over `[-3, 1]` with a notch cut out of its top
+/// over `[-2, 0]`, so its top is two faces on one record, the right
+/// prong in the class and the left one outside it. The U's plane misses
+/// C's far corner by 1.6ε; B's and C's hold every top cell. Every order
+/// builds, tier-3 valid, with the class on the plane of whichever of B
+/// and C it lists first, to the bit; the left prong keeps the U's own
+/// level record, and the notch floor its own. Red where a record worn
+/// outside the class is kept, or refuses, before a later one that holds.
+#[test]
+fn a_member_whose_top_is_worn_outside_the_class_builds_in_every_order() {
+    let eps = tol().eps();
+    let s = -0.4 * eps;
+    let z = move |x: f64| if x <= 1.0 { 1.0 } else { 1.0 - s * (x - 1.0) };
+    let up = [0.0, 1.0, 0.0];
+    let u = {
+        let notch = finished(
+            "the notch",
+            brick::<f64>((-2.0, 0.0), (0.5, 2.0), (-1.0, 2.0), tol()),
+            tol(),
+        );
+        match topo::subtract(&slab(-3.0, 1.0, z), &notch, tol()) {
+            Ok(topo::BooleanResult::Body(b)) => b.body,
+            other => panic!("the U: {other:?}"),
+        }
+    };
+    let level = [0.0, 1.0, 0.0];
+    assert_eq!(
+        up_normals(&u, up)
+            .iter()
+            .filter(|&&n| apart(n, level) == 0.0)
+            .count(),
+        3,
+        "the U's two prongs and its notch floor face up level"
+    );
+    let blocks = vec![u, slab(1.0, 2.0, z), slab(2.0, 5.0, z)];
+    for order in orders(3) {
+        let end = nary(&blocks, &order, up);
+        let Ok((_, normals)) = &end else {
+            panic!("{order:?} builds: {end:?}");
+        };
+        let first = order.iter().copied().find(|&m| m != 0).unwrap();
+        let sloped = up_normals(&blocks[first], up)[0];
+        assert_eq!(
+            normals.iter().filter(|&&n| apart(n, level) == 0.0).count(),
+            2,
+            "{order:?}: the left prong and the notch floor keep their level records: {normals:?}"
+        );
+        assert_eq!(
+            normals
+                .iter()
+                .filter(|&&n| apart(n, level) != 0.0)
+                .map(|&n| apart(n, sloped))
+                .collect::<Vec<_>>(),
+            vec![0.0],
+            "{order:?}: the class wears member {first}'s plane, the first listed that holds"
+        );
+    }
+}
+
+/// **A class that joins a Rest pair and a Continuation pair folds alike
+/// in every order.** Slab A's top continues slab B's, `s` above it, and
+/// a box sits on A's top, its bottom resting on it: one class whose
+/// records face two ways (the box's bottom against the slabs' tops).
+/// Every order builds, tier-3 valid, with as many faces, at `s` of 0,
+/// 0.4ε and 0.8ε: the class's facing, read across both relations,
+/// leaves every member valid and the orders alike.
+#[test]
+fn a_rest_and_a_continuation_in_one_class_fold_alike() {
+    let eps = tol().eps();
+    let boxed = |x: (f64, f64), y: (f64, f64), z: (f64, f64)| {
+        let profile = [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
+        finished(
+            "a box",
+            prism_z::<f64>(&profile, z.0, z.1, tol()).body,
+            tol(),
+        )
+    };
+    for k in [0.0, 0.4, 0.8] {
+        let s = k * eps;
+        let blocks = vec![
+            slab(0.0, 1.0, |_| 1.0),
+            slab(1.0, 2.0, move |_| 1.0 + s),
+            boxed((0.25, 0.75), (1.0 + 0.5 * s, 2.0), (0.25, 0.75)),
+        ];
+        let ends: Vec<(Vec<usize>, End)> = orders(3)
+            .into_iter()
+            .map(|order| {
+                let end = nary(&blocks, &order, [0.0, 1.0, 0.0]);
+                (order, end)
+            })
+            .collect();
+        for (order, end) in &ends {
+            let Ok((counts, _)) = end else {
+                panic!("{k}ε: {order:?} builds: {end:?}");
+            };
+            assert_eq!(
+                Some(*counts),
+                ends[0].1.as_ref().ok().map(|e| e.0),
+                "{k}ε: {order:?} builds as the first order does"
+            );
         }
     }
 }

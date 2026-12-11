@@ -7113,7 +7113,6 @@ impl GluedClasses {
                         record,
                         face,
                         facing: facing[&record],
-                        worn_outside: false,
                         moves,
                     })
                 })

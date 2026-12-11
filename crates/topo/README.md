@@ -2114,20 +2114,18 @@ reads no extent.
   such bound (a spline, a fitted surface), or a face whose cover ball
   does not read, refuse typed (`ClassReading::Unread`, its cause
   `ClassUnread`), offering no tolerance: no ε reads what has no bound.
-- **`[topo.one-record.kept]` The kept record** is, of the records that
-  hold the class, the one that alone is also worn by a face outside the
-  faces the act leaves on one record — for the Boolean, the faces of its
-  glued classes and the merge runs they lie in; for a merge, the run;
-  for the n-ary fold, the member faces of the class; for a half revolve,
-  the two caps. Where both or neither is, it is the first of those that
-  hold in the order the act lists its records: for the Boolean, A's
-  records before B's, each side in the order of its pairs, then the
-  runs' records in arena order; for a merge, the run's arena-first
-  member's record; for the n-ary fold, member order, each member's
-  records in its face order; for a half revolve, the first cap's. One rule computes it for every act
-  (`one_record::kept_of`), a census of keys over the records the value
-  reading found holding: the reading filters, the census chooses. A record worn
-  outside the class must hold, or the class refuses. The copies of a
+- **`[topo.one-record.kept]` The kept record** is the first of the
+  records that hold the class in the order the act lists them (DESIGN
+  `[operations.operators]`): for the Boolean, A's records before B's,
+  each side in the order of its pairs, then the runs' records in arena
+  order; for a merge, the run's arena-first member's record first; for
+  the n-ary fold, member order, each member's records in its face order;
+  for a half revolve, the first cap's. One reading computes it for every
+  act (`one_record::mint`, `one_record::mint_across`), in list order,
+  stopping at the first record that holds. A record also worn by a face
+  outside the class is not preferred: the act moves only the class's
+  faces (`[topo.one-record.act]`), so a face outside it keeps that record
+  whichever record the class keeps. The copies of a
   cell the Boolean's result holds where two operands' copies meet — the
   lump's region, a seam's edges, a shared point — are the first-written
   side's (`boolean::glue::FIRST_WRITTEN`), and a kept face of the other
@@ -2136,9 +2134,11 @@ reads no extent.
   input to blame (`one_record::ClassUnheld`): in band where its worst
   cell stands in the band of the record named, definite where it stands
   past it though every link read Zero. Both name the worst cell and the
-  face whose record it was read against (a record worn outside that
-  does not hold, else the one the key rule would keep), and carry the
-  class's lever: tighten ε, or move the geometry. Every act offers every
+  face whose record it was read against, the first listed, and carry the
+  class's lever: tighten ε, or move the geometry. A class across a
+  fold's members names the two members (`NaryRefusal::Class`, its site
+  the face in one member's keys and the cell in the other's), as a cut's
+  tool fuse does (`ToolFuseRefusal::Class`). Every act offers every
   record the class wears, so whether a class glues does not turn on the
   order its records are listed in. Which link to leave
   unglued would be a guess, so neither keeps the faces apart
@@ -2168,7 +2168,9 @@ reads no extent.
 - **`[topo.one-record.boolean]` The Boolean.** Its glue door reads each
   pair over its two faces first; those it decides one carrier are the
   decided faces its census starts from (`boolean::glue::GlueCensus`):
-  the kept side and the moved side's faces, in the operands' keys. It
+  the side read against (the one whose record alone is also worn
+  outside the decided faces, else the first-written) and the other
+  side's faces, in the operands' keys. It
   then reads each such pair again over the two decided faces and every
   moved face (`carrier_pair::glue_extent`). Where that reading is in
   band or Distinct the pair is not glued, and the stage that meets it
@@ -2182,7 +2184,8 @@ reads no extent.
   every result face its side's decided face and that face's closure
   left. The class is not acted on there: the output merge reads it with
   every run one of its faces lies in, as one class
-  (`[topo.one-record.merge]`), every record it wears offered. Where no
+  (`[topo.one-record.merge]`), every record it wears offered, the first
+  listed that holds kept. Where no
   result face wears a record, it is offered all the same, named by a
   face it moves. A result face the lowering does not reach but which an
   edge joins on its record to one it does is a kernel defect, refused
@@ -2194,16 +2197,23 @@ reads no extent.
   its member, make classes, one per set of member records the verdicts
   link (`nary::one_description_per_class`). Each is read whole across
   the members (`one_record::mint_across`): a member record holds where
-  every cell of every other member's faces of the class, read in that
-  member as it was handed, reads Zero against it, and the kept record is
+  every cell of the class's faces on every other record, each read in
+  its own member as it was handed, reads Zero against it, and the kept record is
   chosen as `[topo.one-record.kept]` says. Each member whose faces it
   moves is handed to the fold with them on the kept description, added
   to the member as a record of its own where the member does not wear
-  it, and finished again (`one_record::Across::act_on`). So every step
-  reads the class's faces on one description, and no step reads what an
-  earlier step's act left; a class no member's description holds
-  refuses before any step, in every member order. Two members are one
-  step, whose own glue and merge read the class.
+  it, and finished again (`one_record::Across::act_on`); a face of the
+  member outside the class keeps its record. So every step reads the
+  class's faces on bit-identical copies of one description: each step's
+  glue and merge still read them and act again, but what they read
+  holds by construction, and the description no step moves is the one
+  read against every member's own cells. Where two verdicts state two
+  chart relations between one class's records it refuses
+  (`NaryRefusal::ClassRelationsDisagree`), and a class no member's
+  description holds refuses before any step, in every member order.
+  Two members with no given verdicts are one step, whose own glue and
+  merge read the class; given verdicts (a cut's tool fuse) are read
+  before that step as with more members.
 - **`[topo.one-record.merge]` The merge is the one home.** A run whose
   links the merge's margins decide one carrier across distinct records
   is the class its reading decides one record, then the surgery

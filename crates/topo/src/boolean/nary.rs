@@ -469,9 +469,7 @@ pub enum NaryRefusal {
     /// Two judgements' verdicts glue one accumulation face to one face
     /// of the member a step joins under two relations: two decisions
     /// from values, of two member pairs, that a merge across their
-    /// faces brought onto one pair; or two verdicts state two chart
-    /// relations between the records of one class across the members,
-    /// `face` and `joining` the second verdict's.
+    /// faces brought onto one pair.
     VerdictsDisagree {
         /// The member the step joins.
         member: usize,
@@ -479,6 +477,21 @@ pub enum NaryRefusal {
         face: FaceKey,
         /// The member's face.
         joining: FaceKey,
+    },
+    /// The judgements' verdicts state two chart relations between the
+    /// records of one class across the members, read before any fold
+    /// step ([`one_description_per_class`]): the verdict pairing face
+    /// `face_a` of member `a` with face `face_b` of member `b` contradicts
+    /// the relation the class's other verdicts already gave them.
+    ClassRelationsDisagree {
+        /// One member of the contradicting verdict.
+        a: usize,
+        /// Its face, in member `a`'s keys.
+        face_a: FaceKey,
+        /// The other member.
+        b: usize,
+        /// Its face, in member `b`'s keys.
+        face_b: FaceKey,
     },
 }
 
@@ -488,7 +501,9 @@ impl NaryRefusal {
     /// disagree, which no boolean raised.
     pub fn error(&self) -> Option<&BooleanError> {
         match self {
-            Self::Arity { .. } | Self::VerdictsDisagree { .. } => None,
+            Self::Arity { .. }
+            | Self::VerdictsDisagree { .. }
+            | Self::ClassRelationsDisagree { .. } => None,
             Self::Hull { error, .. }
             | Self::Judgement { error, .. }
             | Self::Step { error, .. }
@@ -540,6 +555,16 @@ impl NaryRefusal {
                 f,
                 "two judgements glue accumulation face {face:?} to member {member}'s face \
                  {joining:?} under two relations"
+            ),
+            Self::ClassRelationsDisagree {
+                a,
+                face_a,
+                b,
+                face_b,
+            } => write!(
+                f,
+                "the judgements glue member {a}'s face {face_a:?} and member {b}'s face \
+                 {face_b:?} into one class under two relations"
             ),
         }
     }
@@ -892,9 +917,8 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
 /// member order, each member's in its face order, every cell of every
 /// member's faces read in that member, as the members handed them. It
 /// glues where some member's description holds every cell of it within
-/// ε, keeping the first listed such description (the key rule's census
-/// first, [`crate::one_record::kept_of`]); each member whose faces it
-/// moves is handed to the fold with them on that description
+/// ε, keeping the first listed such description; each member whose
+/// faces it moves is handed to the fold with them on that description
 /// ([`crate::one_record::Across::act_on`]), finished again. A member no
 /// class moves is none: the fold reads it as given.
 ///
@@ -904,8 +928,8 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
 /// ([`BooleanError::ClassUnheld`]), a moved boundary that does not
 /// certify on the kept description ([`BooleanError::OneRecordUncertified`]),
 /// or a moved member that does not finish ([`BooleanError::ResultInvalid`]).
-/// [`NaryRefusal::VerdictsDisagree`] where two verdicts state two chart
-/// relations between the records of one class.
+/// [`NaryRefusal::ClassRelationsDisagree`] where two verdicts state two
+/// chart relations between the records of one class.
 fn one_description_per_class<T: Decide + AtRestPolicy>(
     members: &[NaryMember<'_, T>],
     verdicts: &[PairVerdict<T>],
@@ -960,10 +984,11 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
                 let stated = facing[&n] == agree;
                 match facing.get(&other) {
                     Some(&had) if had != stated => {
-                        return Err(NaryRefusal::VerdictsDisagree {
-                            member: fy.0,
-                            face: fx.1,
-                            joining: fy.1,
+                        return Err(NaryRefusal::ClassRelationsDisagree {
+                            a: fx.0,
+                            face_a: fx.1,
+                            b: fy.0,
+                            face_b: fy.1,
                         });
                     }
                     Some(_) => {}
@@ -974,11 +999,6 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
                 }
             }
         }
-        let decided: BTreeSet<MemberFace> = listed
-            .iter()
-            .filter(|n| facing.contains_key(n))
-            .flat_map(|&n| moves[&n].iter().map(move |&f| (n.0, f)))
-            .collect();
         let class: Vec<crate::one_record::Seated> = listed
             .iter()
             .filter(|n| facing.contains_key(n) && !classes.iter().any(|c: &Vec<crate::one_record::Seated>| c.iter().any(|(m, w)| (*m, w.record) == **n)))
@@ -997,9 +1017,6 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
                         record,
                         face,
                         facing: facing[&(m, record)],
-                        worn_outside: bodies[m]
-                            .faces()
-                            .any(|(f, g)| g.surface == record && !decided.contains(&(m, f))),
                         moves: moved.clone(),
                     },
                 )
@@ -1040,13 +1057,23 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
                     })?;
             }
             let records = crate::FinishedBody::records(members[m].body).clone();
-            T::finish(crate::Built::of(body).recording(records), tol)
-                .map(Some)
-                .map_err(|findings| NaryRefusal::Class {
-                    kept: moving[0].kept_member(),
-                    member: m,
-                    error: Box::new(BooleanError::result_refused(findings)),
-                })
+            // The verdicts and the fold's lineage name the member's faces
+            // by key: the re-chart and the finish keep every one.
+            let faces: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
+            let finished =
+                T::finish(crate::Built::of(body).recording(records), tol).map_err(|findings| {
+                    NaryRefusal::Class {
+                        kept: moving[0].kept_member(),
+                        member: m,
+                        error: Box::new(BooleanError::result_refused(findings)),
+                    }
+                })?;
+            debug_assert!(
+                faces.iter().all(|&f| finished.get_face(f).is_some())
+                    && finished.faces().count() == faces.len(),
+                "member {m}'s faces keep their keys through the re-chart and the finish"
+            );
+            Ok(Some(finished))
         })
         .collect()
 }
@@ -1707,11 +1734,22 @@ pub(super) fn tool_material<T: Decide + Bounds + AtRestPolicy>(
                 members: group.members,
                 steps: run.steps,
             },
-            Err(NaryEnd::Refused(
-                NaryRefusal::Step { error, .. } | NaryRefusal::Class { error, .. },
-            )) => {
+            Err(NaryEnd::Refused(NaryRefusal::Step { error, .. })) => {
                 return Err(BooleanError::ToolFuseRefused {
                     why: Box::new(super::ToolFuseRefusal::Step(*error)),
+                });
+            }
+            Err(NaryEnd::Refused(NaryRefusal::Class {
+                kept,
+                member,
+                error,
+            })) => {
+                return Err(BooleanError::ToolFuseRefused {
+                    why: Box::new(super::ToolFuseRefusal::Class {
+                        kept,
+                        member,
+                        error: *error,
+                    }),
                 });
             }
             Err(_) => {

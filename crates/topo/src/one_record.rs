@@ -8,8 +8,7 @@
 //! that holds within ε every cell the act moves and the description
 //! each moved face wore, read over the region each face covers
 //! ([`worst_cell`]). The kept record is the
-//! key rule's ([`kept_of`]) among those that hold. Where none holds, or
-//! a record worn outside the class does not, the act refuses typed as
+//! first listed that holds. Where none holds, the act refuses typed as
 //! the input's ([`ClassUnheld`]). [`Body::one_record`] is the one act
 //! that consumes a token; no caller hands it a record. A face the
 //! token does not move keeps its record, whatever record it wears.
@@ -112,38 +111,6 @@ pub(crate) fn charts_agree(materials_agree: bool, [a, b]: [bool; 2]) -> bool {
     materials_agree == (a == b)
 }
 
-/// **Whether `face`'s record is also worn by a face of `body` outside
-/// `decided`**, the faces the verdicts leave on one record: the census
-/// [`kept_of`] reads on each side. Keys only.
-pub(crate) fn worn_outside<T: Real>(
-    body: &Body<T>,
-    face: FaceKey,
-    decided: &BTreeSet<FaceKey>,
-) -> bool {
-    let Some(record) = body.get_face(face).map(|f| f.surface) else {
-        return false;
-    };
-    body.faces()
-        .any(|(f, g)| g.surface == record && f != face && !decided.contains(&f))
-}
-
-/// **Which side's record a verdict keeps**, the one rule every act's
-/// census runs: the side whose record alone is also worn by faces
-/// outside those the verdicts leave on one record, else `first`, the
-/// first in the act's own order (the Boolean's first-written side, a
-/// merge's arena-first record). `worn` is [`worn_outside`] per side, two
-/// for a pair, one per record for a merge's run; in [`mint`] only the
-/// records the value reading found holding. A key census: it reads no
-/// value itself, so among the records the reading let through it cannot
-/// choose by rounding between two descriptions in band of each other.
-pub(crate) fn kept_of<S: Copy>(worn: &[(S, bool)], first: S) -> S {
-    let mut outside = worn.iter().filter(|&&(_, w)| w);
-    match (outside.next(), outside.next()) {
-        (Some(&(side, _)), None) => side,
-        _ => first,
-    }
-}
-
 /// **The faces a verdict moves, from those it decided on the moving
 /// side**: `decided`, and every face joined to one of these by an edge
 /// across which the two wear one record, to closure. The closure stays
@@ -192,9 +159,6 @@ pub(crate) struct Wearer {
     /// whole class: two records' charts face one way where their
     /// `facing` agree ([`charts_agree`]).
     pub(crate) facing: bool,
-    /// Whether it is also worn by a face outside the faces the act
-    /// leaves on one record ([`worn_outside`]): the key rule's census.
-    pub(crate) worn_outside: bool,
     /// The faces wearing it that the act moves where another record is
     /// kept: its decided faces' closure under same-record adjacency
     /// ([`moved_closure`]).
@@ -256,13 +220,12 @@ pub enum ClassUnread {
 
 /// **A proposed class the record it would keep does not hold**: faces
 /// whose links each read one carrier (or which a record declared one),
-/// which the act would leave on one record, but where no record the act may keep (or a record worn
-/// outside the class) holds every cell the act moves within ε. The
+/// which the act would leave on one record, but where no record the
+/// class wears holds every cell the act moves within ε. The
 /// input's geometry, not a kernel defect: which link to leave unglued
 /// would be a guess (DESIGN `[verdicts.consumers]`,
 /// `[intrinsic.no-guess]`), so the act refuses, naming the worst cell
-/// against the record the key rule would keep ([`kept_of`]), or against
-/// a record worn outside the class that does not hold.
+/// against the first record the act lists.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClassUnheld {
     /// A face wearing the record the worst cell was read against; where
@@ -596,22 +559,22 @@ fn region_bound<T: geom_brep::ScalarLanes>(
 
 /// **The class reading: the one mint of a [`OneRecord`]** (module docs).
 /// `class` lists the records a proposed class wears in the act's order:
-/// a Boolean's operand A's records before B's, a merge's run in arena
-/// order (its arena-first member's record first), a half revolve's caps
-/// as it names them. The order decides only where the key rule finds no
-/// single record worn outside. A record `r` holds where every cell of the
-/// faces the act moves when `r` is kept (each other record's
-/// [`Wearer::moves`], as they wear it) reads Zero against `r` at `band`
-/// ([`worst_cell`]). The kept record is the key rule's ([`kept_of`])
-/// among those that hold, each other record retired with its moved
-/// faces.
+/// a Boolean's operand A's records before B's, then the merge runs'
+/// records; a merge's run in arena order (its arena-first member's
+/// record first); a half revolve's caps as it names them. A record `r`
+/// holds where every cell of the faces the act moves when `r` is kept
+/// (each other record's [`Wearer::moves`], as they wear it) reads Zero
+/// against `r` at `band` ([`worst_cell`]). The kept record is the first
+/// listed that holds (DESIGN `[operations.operators]`), each other
+/// record retired with its moved faces; a face that wears a retired
+/// record and is not moved keeps it.
 ///
 /// Returns none where the class wears one record: nothing moves.
 ///
 /// # Errors
 ///
-/// [`ClassUnheld`] where a record worn outside the class does not hold,
-/// naming its worst cell; else where no record holds, naming the worst cell against the record the key rule would keep.
+/// [`ClassUnheld`] where no record holds, naming the worst cell against
+/// the first listed.
 ///
 /// # Panics
 ///
@@ -628,36 +591,7 @@ pub(crate) fn mint<T: geom_brep::ScalarLanes>(
     if class.iter().all(|w| w.record == first.record) {
         return Ok(None);
     }
-    let unheld = |i: usize| -> Option<ClassUnheld> {
-        let kept = &class[i];
-        let surface = body.get_surface(kept.record).unwrap_or_else(|miss| {
-            unreachable!(
-                "the class reading: face {:?} wears record {:?}, which reads {miss:?}",
-                kept.face, kept.record
-            )
-        });
-        class
-            .iter()
-            .filter(|w| w.record != kept.record)
-            .filter_map(|w| {
-                let moved: BTreeSet<FaceKey> = w
-                    .moves
-                    .iter()
-                    .copied()
-                    .filter(|&f| body.get_face(f).is_some_and(|g| g.surface == w.record))
-                    .collect();
-                worst_cell(body, &moved, surface, w.facing == kept.facing, band)
-            })
-            .reduce(|a, b| if worse(&b, &a) { b } else { a })
-            .map(|(cell, reading, _)| ClassUnheld {
-                kept: kept.face,
-                cell,
-                reading,
-            })
-    };
-    let read: Vec<Option<ClassUnheld>> = (0..class.len()).map(unheld).collect();
-    let worn: Vec<bool> = class.iter().map(|w| w.worn_outside).collect();
-    let kept = &class[chosen(&worn, read)?];
+    let kept = &class[chosen(class.len(), |i| read_as_kept(body, class, i, band))?];
     let retired = class
         .iter()
         .filter(|w| w.record != kept.record)
@@ -674,33 +608,66 @@ pub(crate) fn mint<T: geom_brep::ScalarLanes>(
     Ok(Some(OneRecord::retiring(kept.record, retired)))
 }
 
-/// **Which record of a class is kept**, given each record's census
-/// (`worn`, [`Wearer::worn_outside`]) and its reading as the kept one
-/// (`read`, none where it holds): a record worn outside that does not
-/// hold refuses with its reading; else the key rule's ([`kept_of`])
-/// among those that hold, the first that holds where the census does
-/// not choose; else, none holding, the refusal of the one the key rule
-/// would keep.
-fn chosen<R: Clone>(worn: &[bool], read: Vec<Option<R>>) -> Result<usize, R> {
-    if let Some(refusal) = worn
+/// **The class read against its `i`th record**: the worst cell of the
+/// faces the act moves were that record kept (every other record's
+/// [`Wearer::moves`] still wearing it), where one does not read Zero
+/// against its description at `band` ([`worst_cell`]); none where the
+/// record holds them all. [`mint`]'s reading of each candidate.
+///
+/// # Panics
+///
+/// As [`worst_cell`]; where the record does not resolve to a described
+/// surface: a face of the class wears it.
+pub(crate) fn read_as_kept<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    class: &[Wearer],
+    i: usize,
+    band: Band,
+) -> Option<ClassUnheld> {
+    let kept = &class[i];
+    let surface = body.get_surface(kept.record).unwrap_or_else(|miss| {
+        unreachable!(
+            "the class reading: face {:?} wears record {:?}, which reads {miss:?}",
+            kept.face, kept.record
+        )
+    });
+    class
         .iter()
-        .zip(&read)
-        .find_map(|(&w, r)| r.as_ref().filter(|_| w))
-    {
-        return Err(refusal.clone());
+        .filter(|w| w.record != kept.record)
+        .filter_map(|w| {
+            let moved: BTreeSet<FaceKey> = w
+                .moves
+                .iter()
+                .copied()
+                .filter(|&f| body.get_face(f).is_some_and(|g| g.surface == w.record))
+                .collect();
+            worst_cell(body, &moved, surface, w.facing == kept.facing, band)
+        })
+        .reduce(|a, b| if worse(&b, &a) { b } else { a })
+        .map(|(cell, reading, _)| ClassUnheld {
+            kept: kept.face,
+            cell,
+            reading,
+        })
+}
+
+/// **Which record of a class is kept**, given the class's `n` records
+/// and its reading against each as the kept one (`read`, none where it
+/// holds): the first listed that holds, read in list order and no
+/// further; none holding, the refusal of the first listed.
+fn chosen<R>(n: usize, mut read: impl FnMut(usize) -> Option<R>) -> Result<usize, R> {
+    let mut first = None;
+    for i in 0..n {
+        match read(i) {
+            None => return Ok(i),
+            Some(refusal) => {
+                first.get_or_insert(refusal);
+            }
+        }
     }
-    let holding: Vec<(usize, bool)> = (0..read.len())
-        .filter(|&i| read[i].is_none())
-        .map(|i| (i, worn[i]))
-        .collect();
-    let Some(&(first, _)) = holding.first() else {
-        let all: Vec<(usize, bool)> = worn.iter().copied().enumerate().collect();
-        let named = kept_of(&all, 0);
-        return Err(read.into_iter().nth(named).flatten().unwrap_or_else(|| {
-            unreachable!("the class reading: record {named} holds, though none held")
-        }));
-    };
-    Ok(kept_of(&holding, first))
+    Err(first.unwrap_or_else(|| {
+        unreachable!("the class reading: a class of two records or more reads its first")
+    }))
 }
 
 /// **A class read whole across several bodies**: the n-ary fold's
@@ -800,9 +767,7 @@ pub(crate) fn mint_across<T: geom_brep::ScalarLanes>(
                 },
             })
     };
-    let read: Vec<Option<ClassUnheldAcross>> = (0..class.len()).map(unheld).collect();
-    let worn: Vec<bool> = class.iter().map(|(_, w)| w.worn_outside).collect();
-    let k = chosen(&worn, read)?;
+    let k = chosen(class.len(), unheld)?;
     let (kb, kept) = &class[k];
     Ok(Some(Across {
         kept: (*kb, kept.record),
@@ -1033,9 +998,8 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// record**: the act ([`Body::one_record`]) on the token the class
     /// reading mints over the two faces ([`mint`]), and the row it
     /// records. `verdict` proposes the pair. The kept record is, of the
-    /// two that hold every cell the act moves, the one alone also worn by
-    /// faces outside the two ([`kept_of`]), else `first`'s, the face the
-    /// sweep wrote first; the moved face's closure under same-record
+    /// two, `first`'s where it holds every cell the act moves (the face
+    /// the sweep wrote first), else the other's; the moved face's closure under same-record
     /// adjacency moves with it ([`moved_closure`]). A smooth join that is
     /// no slit faces one way across the edge, so the two faces' material
     /// sides agree.
@@ -1089,7 +1053,6 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         if k1 == k2 {
             return Ok(None);
         }
-        let decided: BTreeSet<FaceKey> = [first, second].into();
         let class: Vec<Wearer> = [first, second]
             .into_iter()
             .map(|f| {
@@ -1098,7 +1061,6 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
                     record: record.surface,
                     face: f,
                     facing: record.sense,
-                    worn_outside: worn_outside(self, f, &decided),
                     moves: moved_closure(self, &[f]),
                 }
             })
@@ -1150,8 +1112,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// class lowered onto it. A run faces one way across every edge it
     /// was proposed over, so each record only the run lists faces as its
     /// faces' senses say; a glued class states its own records' facing.
-    /// Each record's census ([`Wearer::worn_outside`]) is taken against
-    /// every face the class holds. None where the class wears one record.
+    /// None where the class wears one record.
     ///
     /// # Errors
     ///
@@ -1215,20 +1176,9 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
                     record: record.surface,
                     face: f,
                     facing: record.sense,
-                    worn_outside: false,
                     moves: moved_closure(self, &on),
                 }),
             }
-        }
-        let decided: BTreeSet<FaceKey> = class
-            .iter()
-            .flat_map(|w| w.moves.iter().copied())
-            .chain(run.iter().copied())
-            .collect();
-        for w in &mut class {
-            w.worn_outside = self
-                .faces()
-                .any(|(g, d)| d.surface == w.record && !decided.contains(&g));
         }
         mint(self, &class, band)
     }
