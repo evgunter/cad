@@ -274,6 +274,8 @@ pub struct Local<'a, T> {
     pub fourth: Fourth<'a, T>,
     /// `F`'s degree.
     pub degree: u8,
+    /// Probe: a per-piece ceiling on `|F|` per metre, replacing the frame's.
+    pub ceiling: Option<&'a dyn Fn(T, T) -> T>,
 }
 
 /// **Where a [`Local`] reading bounds `|F⁗|`.**
@@ -1024,7 +1026,11 @@ fn subdivision<T: Decide>(
             }
         };
         let piece = Taylor::over(jet, fourth_hi, half);
-        let clear = piece.least / f_per_metre_hi;
+        let cell_ceiling = match terms {
+            Terms::Local(Local { ceiling: Some(c), .. }) => c(m, half),
+            _ => f_per_metre_hi,
+        };
+        let clear = piece.least / cell_ceiling;
         let clear = residual_reach.map_or(clear, |reach| clear.min(reach));
         if definitely_as(rows.clear(), clear) {
             return Step::Settled;
@@ -1516,6 +1522,7 @@ mod subdivision_guard_rows {
                     at: &jet,
                     fourth: Fourth::Everywhere(Interval::one()),
                     degree: 1,
+                    ceiling: None,
                 }),
                 &|t: Interval| (t - a).sin_cos().0,
                 &frame,

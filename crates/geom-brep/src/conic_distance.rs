@@ -192,12 +192,13 @@ pub struct ConicDistance<'a, T: geom_core::Real> {
     s1: T,
     s2: T,
     f4: T,
+    famp: [T; 5],
 }
 
 impl<'a, T: Decide> ConicDistance<'a, T> {
     /// `conic`'s distance from `surface`, with its amplitudes.
     #[must_use]
-    pub(crate) fn new(conic: &'a dyn Conic<T>, surface: Surface<T>) -> Self {
+    pub fn new(conic: &'a dyn Conic<T>, surface: Surface<T>) -> Self {
         let axis = surface.axis();
         let perp = |x: Vec3<T>| axis.map_or(x, |a| x - a.get() * x.dot(a.get()));
         let (big_a, big_b) = conic.semi_axis_vectors();
@@ -217,6 +218,13 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         let (fa, fb) = (big_a.norm(), big_b.norm());
         let s1 = T::from_f64(2.0) * hypot(ef.dot(big_a), ef.dot(big_b));
         let s2 = hypot((fa - fb) * (fa + fb) * half, big_a.dot(big_b));
+        let famp: [T; 5] = match surface {
+            Surface::Torus(l, big, r) => {
+                let h = crate::conic_torus_harmonics(conic, l, big, r);
+                core::array::from_fn(|k| if k == 0 { h.cos[0].abs() } else { hypot(h.cos[k], h.sin[k]) })
+            }
+            _ => [T::zero(); 5],
+        };
         let f4 = match surface {
             Surface::Torus(l, big, r) => {
                 let h = crate::conic_torus_harmonics(conic, l, big, r);
@@ -241,6 +249,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
             s1,
             s2,
             f4,
+            famp,
         }
     }
 
@@ -260,7 +269,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
 
     /// `δ` at `theta`.
     #[must_use]
-    pub(crate) fn value(&self, theta: T) -> T {
+    pub fn value(&self, theta: T) -> T {
         let (x, z) = self.split(self.conic.point_at(theta) - self.surface.anchor());
         let rho = x.norm();
         match self.surface {
@@ -274,6 +283,11 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
     /// derivatives divide by zero.
     #[must_use]
     pub(crate) fn jet(&self, theta: T) -> [T; 4] {
+        self.jets(theta).0
+    }
+
+    /// Probe: `δ`'s jet and `ρ`'s.
+    pub fn jets(&self, theta: T) -> ([T; 4], [T; 4]) {
         let three = T::from_f64(3.0);
         let q0 = self.conic.point_at(theta) - self.surface.anchor();
         let q1 = self.conic.derivative_at(theta);
@@ -287,7 +301,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         let rho2 = (x1.dot(x1) + x0.dot(x2) - rho1.powi(2)) / rho;
         let rho3 = (three * x1.dot(x2) + x0.dot(x3) - three * rho1 * rho2) / rho;
         match self.surface {
-            Surface::Sphere(_, r) | Surface::Wall(_, r) => [rho - r, rho1, rho2, rho3],
+            Surface::Sphere(_, r) | Surface::Wall(_, r) => ([rho - r, rho1, rho2, rho3], [rho, rho1, rho2, rho3]),
             Surface::Torus(_, big, r) => {
                 let y = rho - big;
                 let g = (y.powi(2) + z0.powi(2)).sqrt();
@@ -295,9 +309,83 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
                 let g2 = (rho1.powi(2) + z1.powi(2) + y * rho2 + z0 * z2 - g1.powi(2)) / g;
                 let g3 =
                     (three * (rho1 * rho2 + z1 * z2) + y * rho3 + z0 * z3 - three * g1 * g2) / g;
-                [g - r, g1, g2, g3]
+                ([g - r, g1, g2, g3], [rho, rho1, rho2, rho3])
             }
         }
+    }
+
+    /// Probe (remedy two): `F = G(G + 4Rρ)`, `G = δ(δ + 2r)`, and its jet,
+    /// from the distance's jet and `ρ`'s.
+    pub fn poly_jet(&self, theta: T) -> [T; 4] {
+        let Surface::Torus(_, big, r) = self.surface else { return [T::zero(); 4] };
+        let (d, rho) = self.jets(theta);
+        let two = T::from_f64(2.0);
+        let three = T::from_f64(3.0);
+        let u = [d[0] + r, d[1], d[2], d[3]];
+        let g = [
+            (u[0] - r) * (u[0] + r),
+            two * u[0] * u[1],
+            two * (u[1].powi(2) + u[0] * u[2]),
+            two * (three * u[1] * u[2] + u[0] * u[3]),
+        ];
+        let four_r = T::from_f64(4.0) * big;
+        let h: [T; 4] = core::array::from_fn(|k| g[k] + four_r * rho[k]);
+        let b = [[1.0, 0.0, 0.0, 0.0], [1.0, 1.0, 0.0, 0.0], [1.0, 2.0, 1.0, 0.0], [1.0, 3.0, 3.0, 1.0]];
+        core::array::from_fn(|k| (0..=k).fold(T::zero(), |acc, i| acc + T::from_f64(b[k][i]) * g[i] * h[k - i]))
+    }
+
+    /// Probe: `Q = (ρ + R)² + z² − r²` at `theta`.
+    pub fn q_at(&self, theta: T) -> T {
+        let Surface::Torus(_, big, r) = self.surface else { return T::one() };
+        let (x, z) = self.split(self.conic.point_at(theta) - self.surface.anchor());
+        (x.norm() + big).powi(2) + z.powi(2) - r * r
+    }
+
+    /// Probe (remedy two): `F` at `theta` from the point.
+    pub fn poly_value(&self, theta: T) -> T {
+        let Surface::Torus(_, big, r) = self.surface else { return T::zero() };
+        let (x, z) = self.split(self.conic.point_at(theta) - self.surface.anchor());
+        let rho = x.norm();
+        let g = ((rho - big).powi(2) + z.powi(2)).sqrt();
+        let gg = (g - r) * (g + r);
+        gg * (gg + T::from_f64(4.0) * big * rho)
+    }
+
+    /// Probe (remedy two): `Σ k⁴Aₖ` up to `degree`, the amplitudes
+    /// interpolated from 16 point values of `F` round the turn.
+    pub fn poly_fourth(&self, degree: u8) -> T {
+        let n = 16;
+        let vals: Vec<(T, T)> = (0..n)
+            .map(|j| {
+                let th = T::tau() * T::integer(j as u32) / T::integer(n as u32);
+                (th, self.poly_value(th))
+            })
+            .collect();
+        (1..=u32::from(degree)).fold(T::zero(), |acc, k| {
+            let (mut c, mut sn) = (T::zero(), T::zero());
+            for &(th, f) in &vals {
+                let (s_, c_) = (T::integer(k) * th).sin_cos();
+                c = c + f * c_;
+                sn = sn + f * s_;
+            }
+            let scale = T::from_f64(2.0) / T::integer(n as u32);
+            let amp = ((c * scale).powi(2) + (sn * scale).powi(2)).sqrt();
+            acc + T::integer(k.pow(4)) * amp
+        })
+    }
+
+    /// Probe (remedy two): a ceiling on the cofactor `F/δ =
+    /// (δ + 2r)(G + 4Rρ)` over `[m − w, m + w]`.
+    pub fn cofactor_hi(&self, m: T, w: T) -> T {
+        let Surface::Torus(_, big, r) = self.surface else { return T::one() };
+        let (x, z) = self.split(self.conic.point_at(m) - self.surface.anchor());
+        let speed = self.conic.speed_hi();
+        let rho_hi = x.norm() + self.sigma * w;
+        let z_hi = z.abs() + self.z1 * w;
+        let d_hi = self.value(m).abs() + speed * w;
+        // G + 4Rρ = (ρ + R)² + z² − r².
+        let two = T::from_f64(2.0);
+        (d_hi + two * r) * ((rho_hi + big).powi(2) + z_hi.powi(2) - r * r)
     }
 
     /// **A bound on `|δ⁗|` over the cell `[m − w, m + w]`**, or `None`
@@ -420,6 +508,22 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
             cst = cst + c * tj(j);
             lin = lin + c * w.powi((4 - j) as i32) / T::from_f64(fact[4 - j]);
         }
+        if std::env::var("CDW_R1").is_ok() {
+            // Remedy one: δ = F·(1/D), Leibniz, F⁽ʲ⁾ ≤ Σ kʲAₖ, 1/D's rates by Faà di Bruno.
+            let fj = |j: i32| (0..5).fold(T::zero(), |acc, k| acc + T::from_f64(f64::from(k as u32).powi(j)) * self.famp[k]);
+            let (k1, k2, k3, k4) = (dk[1], dk[2], dk[3], dk[4]);
+            let x = d_lo;
+            let rec = [
+                T::one() / x,
+                k1 / x.powi(2),
+                k2 / x.powi(2) + two * k1.powi(2) / x.powi(3),
+                k3 / x.powi(2) + six * k1 * k2 / x.powi(3) + six * k1.powi(3) / x.powi(4),
+                k4 / x.powi(2) + (T::from_f64(8.0) * k1 * k3 + six * k2.powi(2)) / x.powi(3)
+                    + T::from_f64(36.0) * k1.powi(2) * k2 / x.powi(4) + T::from_f64(24.0) * k1.powi(4) / x.powi(5),
+            ];
+            let r1 = (0..=4).fold(T::zero(), |acc, j| acc + T::from_f64(binom(4, j)) * fj(j as i32) * rec[4 - j]);
+            return Some(crude.min(r1));
+        }
         let room = d_lo - lin;
         let alt = cst / room;
         trace([self.f4, cst - self.f4, lin, d_lo, room, alt]);
@@ -468,6 +572,51 @@ pub(crate) fn walk<T: Decide>(
         residual,
         f_per_metre_hi: ceiling,
     });
+    if std::env::var("CDW_R2").is_ok() && matches!(surface, Surface::Torus(..)) {
+        let Surface::Torus(l, big, r) = surface else { unreachable!() };
+        let pj = |theta: T| distance.poly_jet(theta);
+        let m4 = distance.poly_fourth(degree);
+        let ceil = |m: T, w: T| distance.cofactor_hi(m, w);
+        // The meter reads F at the root: res·2r·Q, Q = (ρ + R)² + z² − r²
+        // read at the point, its bound scaled alike; ceiling 1.
+        let _ = l;
+        let two_r = T::from_f64(2.0) * r;
+        let dref = &distance;
+        let scaled = meter.as_ref().map(|m| {
+            let res = m.residual;
+            move |theta: T| {
+                let q = dref.q_at(theta) * two_r;
+                let x = res(theta);
+                Rounded { value: x.value * q, error: x.error * q }
+            }
+        });
+        let _ = big;
+        let meter = match (&meter, &scaled) {
+            (Some(m), Some(f)) => Some(RootSlack { row: m.row, residual: f as &dyn Fn(T) -> Rounded<T>, f_per_metre_hi: T::one() }),
+            _ => None,
+        };
+        return certified_subdivision_past(
+            Terms::Local(Local {
+                at: &pj,
+                fourth: Fourth::Everywhere(m4),
+                degree,
+                ceiling: Some(&ceil),
+            }),
+            &|theta| distance.value(theta),
+            &SubdivisionFrame {
+                t0,
+                t1,
+                speed_hi: conic.speed_hi(),
+                noise: T::zero(),
+                f_per_metre: T::one(),
+                f_per_metre_hi: T::one(),
+                residual_reach: None,
+            },
+            rows,
+            meter.as_ref(),
+            band,
+        );
+    }
     let jet = |theta: T| distance.jet(theta);
     let over = |m: T, w: T| distance.fourth(m, w);
     certified_subdivision_past(
@@ -478,6 +627,7 @@ pub(crate) fn walk<T: Decide>(
                 slope_hi: distance.slope_hi(),
             },
             degree,
+            ceiling: None,
         }),
         &|theta| distance.value(theta),
         &SubdivisionFrame {
