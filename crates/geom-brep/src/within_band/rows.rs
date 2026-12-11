@@ -171,17 +171,9 @@ fn a_crossing_conic_is_ruled_out_at_the_measured_miss() {
     let took = start.elapsed();
     assert!(matches!(got, Ok(BandReading::Off { .. })), "{got:?}");
     let meter = super::MissMeter::of(&s).unwrap();
-    let at = |k: f64| {
-        let p = c.eval(k * TAU);
-        Point3::new(
-            Interval::from_f64(p.x),
-            Interval::from_f64(p.y),
-            Interval::from_f64(p.z),
-        )
-    };
     assert!(
         meter
-            .first_miss([0.5, 0.0, 1.0, 0.25, 0.75].map(at), band)
+            .first_miss([0.5, 0.0, 1.0, 0.25, 0.75].map(|k| c.eval(k * TAU)), band)
             .is_some(),
         "the second stage reads the miss alone"
     );
