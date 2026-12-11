@@ -10839,19 +10839,20 @@ fn continues(e: &Rim, o: &Rim, v: VertexKey) -> bool {
     if o.uses.len() != 1 || !one_conic(e, o) || e.ends[0] == e.ends[1] || o.ends[0] == o.ends[1] {
         return false;
     }
-    let width = |span: &(Interval, Interval)| span_width(*span);
-    // Where one arc starts at the parameter the other ends at, as stored,
-    // the two run from the first's start to the second's end, read as
-    // its whole turn is ([`whole_turn`]); elsewhere by their widths. A
-    // NaN reads as more than a turn.
-    let ((e0, e1), (o0, o1)) = ((se.0.lo(), se.1.hi()), (so.0.lo(), so.1.hi()));
-    let within_a_turn = if e1 == o0 {
-        o1 <= e0 + TURN
-    } else if o1 == e0 {
-        e1 <= o0 + TURN
+    // Where one arc starts at the parameter the other ends at, as stored
+    // (one enclosure), the two run from the first's start to the second's
+    // end; elsewhere they are read by their widths. Either is read at
+    // `Interval` against a turn's enclosure, and a NaN reads as more than
+    // a turn.
+    let same = |a: Interval, b: Interval| a.lo() == b.lo() && a.hi() == b.hi();
+    let total = if same(se.1, so.0) {
+        so.1 - se.0
+    } else if same(so.1, se.0) {
+        se.1 - so.0
     } else {
-        width(se) + width(so) <= TURN
+        (se.1 - se.0) + (so.1 - so.0)
     };
+    let within_a_turn = total.hi() <= turns(1.0).hi();
     if !within_a_turn {
         return false;
     }
