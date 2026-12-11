@@ -391,7 +391,8 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
 }
 
 /// **The plane–plane band's seam reference is its first support's foot
-/// direction, `±n_a`, to the bit of its own renormalization**: `n_a` on a
+/// direction, `±n_a`, to the bit of its own renormalization** (a zero
+/// written `+0`): `n_a` on a
 /// convex chain, its exact negation on a concave one, squared into the
 /// band's frame about the edge (`geom::Frame::new`, whose residual here
 /// is the foot direction itself, the edge being square to it), never the
@@ -429,7 +430,8 @@ fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
             (u_ref.y, want.y, "y"),
             (u_ref.z, want.z, "z"),
         ] {
-            assert_bits(got, want, &format!("{convexity} u_ref.{c}"));
+            // A seam squared at `f64` writes a zero as `+0`.
+            assert_bits(got, want + 0.0, &format!("{convexity} u_ref.{c}"));
         }
         let ivv = |v: Vec3<f64>| v.map(iv);
         let n_i = ivv(n);

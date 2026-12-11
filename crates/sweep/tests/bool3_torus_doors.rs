@@ -764,11 +764,14 @@ fn a_boolean_on_a_torus_decides_no_ring() {
             (vec![], vec![]),
             "{what}: a reader re-decided the ring, by name (the boolean, tier 3)"
         );
-        // The one reading that classifies the ring half's value: the seam
-        // length of a parallel on the inner equator, a circle of radius
-        // `R − r` (`on_surface_circle_frame`, a frame's decision, not the
-        // ring's). Any other is a reader of the ring.
-        let named = ["on_surface_circle_frame"];
+        // The readings that classify the ring half's value as a circle's
+        // radius: the seam length of a parallel on the inner equator, a
+        // circle of radius `R − r` (`on_surface_circle_frame`, a frame's
+        // decision, not the ring's), and that circle's belly past a
+        // section plane through its centre, whose depth is its radius
+        // (`curve_face_pose_belly_graze`, a plane–circle pose). Any other
+        // is a reader of the ring.
+        let named = ["on_surface_circle_frame", "curve_face_pose_belly_graze"];
         for (run, hits) in [("the boolean", &during_values), ("tier 3", &tier3_values)] {
             let others: Vec<_> = hits
                 .iter()

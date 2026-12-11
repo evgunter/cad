@@ -176,6 +176,27 @@
 //! by quarter turns about an exact axis).
 //! [`RigidMotion::to_affine`] uses the stored `w`, whichever it is.
 //!
+//! # The mint invariant
+//!
+//! **At `f64` every mint stores axes within [`MINT_UNITS`] units of
+//! roundoff of a rotation**: each stored column within that distance of
+//! the matching column of the polar factor of the three. The mints by
+//! construction round a formula that is a rotation over the reals, each
+//! entry a short chain; the mints that decide nothing sign, permute or
+//! re-place a minted frame's entries, or square stated directions, the
+//! seam posed as the part of the reference square to the axis that does
+//! not cancel (`square_part`), so at every width of the pair; and
+//! every product and image of a frame (a composition, an inverse, a
+//! frame carried, reflected, spun or turned) is measured as one
+//! (`measured_frame`): kept within its rounding, squared about its `w`
+//! past it, so no chain of products drifts. It is a property of
+//! construction and nothing reads it: a frame is read as the rotation it
+//! holds, its stored axes at `f64` and the enclosure of their polar
+//! factor at `Interval` ([`RigidMotion::map_scalar`]). The rows of
+//! `mint_rows` hold each mint, and chains of 4,000 products, to it
+//! against the exact distance (`crate::test_support::polar_distance`).
+//!
+//!
 //! # Crossing scalars
 //!
 //! **A frame enters a lane only by being minted there**: by an exact
@@ -277,6 +298,12 @@ use crate::predicate::{Band, Decide, Indeterminate, Lever, Margin, Sign};
 use crate::real::Real;
 use crate::spline::SpanLocate;
 use crate::tolerance::Tol;
+
+/// The mint invariant's bound, in units of roundoff ([module
+/// docs](self), "The mint invariant"): a statement of what construction
+/// keeps, held by the suites and read by nothing.
+#[cfg(test)]
+const MINT_UNITS: u32 = 32;
 
 /// **A motion that cannot be non-rigid.** An origin and a right-handed
 /// orthonormal triple; the only spellings are the mints the
@@ -1335,7 +1362,7 @@ impl<T: Real> RigidMotion<T> {
 
     /// **[`RigidMotion::squared`] about a unit axis the caller holds**:
     /// `w` kept bit for bit, and `u`'s part square to it normalized
-    /// (`u − w(w·u)` over its length), the one step of the squaring a
+    /// (`w × (u × w)` over its length), the one step of the squaring a
     /// witness axis leaves. For a frame derived from an axis and a raw
     /// reference, as a section plane's from its normal and a chord: no
     /// frame carries it, so its `u` is the reference's residual, and
@@ -1347,11 +1374,38 @@ impl<T: Real> RigidMotion<T> {
     }
 }
 
+/// **`x`'s part square to the unit `a`**: at a point scalar posed as
+/// `a × (x × a)`, equal to `x − a(a·x)` over the reals and well
+/// conditioned where that is not. The difference cancels to the part's
+/// size as `x` nears the axis, keeping a component along `a` of `x`'s
+/// own rounding, so its direction is off square by about `u/width`
+/// (`width` the sine of `x`'s angle off `a`). Here each component of
+/// `x × a` is a difference of two products of the part's own size, and
+/// the outer product leaves a component along `a` within a few units of
+/// roundoff of the result's length, at every width: the frame it seams
+/// is a rotation to a few units (the mint invariant, module docs). A
+/// zero component reads `+0`: the outer product's difference of two zero
+/// products can read `−0`, which an `atan2` read off the seam turns by
+/// half a turn, so the zero vector is added (`−0 + 0 = +0`, every other
+/// value unchanged).
+///
+/// At an enclosure scalar ([`Witness::Exact`](crate::Witness::Exact))
+/// it is `x − a(a·x)`: either form encloses the same real part, so there
+/// rounding is the enclosure's, and the difference's is the narrower
+/// (its `a` enters twice, not three times). The one spelling of a seam
+/// squared about an axis, for every mint that squares one.
+fn square_part<T: Real>(a: Vec3<T>, x: Vec3<T>) -> Vec3<T> {
+    match T::WITNESS {
+        crate::Witness::Inexact => a.cross(x.cross(a)) + Vec3::zero(),
+        crate::Witness::Exact => x - a * a.dot(x),
+    }
+}
+
 /// The `u` and `v` axes [`RigidMotion::squared_about`] squares about `w`:
-/// `u − w(w·u)` over its length, then `w × u`.
+/// `u`'s part square to `w` ([`square_part`]) over its length, then
+/// `w × u`.
 fn squared_square_to<T: Real>(w: UnitVec3<T>, u: Vec3<T>) -> (UnitVec3<T>, UnitVec3<T>) {
-    let a = w.get();
-    let u = UnitVec3::squared(u - a * a.dot(u));
+    let u = UnitVec3::squared(square_part(w.get(), u));
     (u, UnitVec3::cross_of_orthonormal(w, u))
 }
 
@@ -2030,10 +2084,11 @@ impl<T: Decide> RigidMotion<T> {
         site: &'static str,
         band: Band,
     ) -> Result<UnitVec3<T>, OrthonormalizeError> {
-        let k = kept.get();
-        UnitVec3::new(raw - k * raw.dot(k), site, band).map_err(|error| OrthonormalizeError {
-            axis: OrthoAxis::V,
-            error,
+        UnitVec3::new(square_part(kept.get(), raw), site, band).map_err(|error| {
+            OrthonormalizeError {
+                axis: OrthoAxis::V,
+                error,
+            }
         })
     }
 
@@ -3338,7 +3393,7 @@ mod tests {
             let f =
                 RigidMotion::from_axis_and_reference(o, axis_raw, ref_raw, SITE, band()).unwrap();
             let aim = axis_raw.normalize();
-            let x = (ref_raw - aim * ref_raw.dot(aim)).normalize();
+            let x = (aim.cross(ref_raw.cross(aim)) + Vec3::zero()).normalize();
             let hand =
                 Affine3::from_parts(Mat3::from_cols(x, aim.cross(x), aim), o - Point3::origin());
             assert_eq!(bits12(&f.to_affine()), bits12(&hand), "from_axis at {o:?}");
@@ -5682,5 +5737,309 @@ mod least_turn_spelling_probe {
             bits(at_f64),
             "Dual<f64>"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::cast_precision_loss
+)]
+mod mint_rows {
+    //! **Every mint stores a rotation to a few rounding units**
+    //! ([module docs](super), "The mint invariant"): each `f64` mint's
+    //! stored axes against the polar factor of themselves
+    //! ([`crate::test_support::polar_distance`], read exactly and
+    //! independently of any bound), over a counterexample search.
+    use super::tests::{SITE, band};
+    use super::*;
+    use test_utils::fuzz;
+
+    /// [`MINT_UNITS`](super::MINT_UNITS) in metres of a unit axis.
+    fn bound() -> f64 {
+        f64::from(super::MINT_UNITS) * crate::UNIT_ROUNDOFF
+    }
+
+    /// The farther of a frame's axis and seam from its polar factor, in
+    /// units of roundoff.
+    fn units(m: &RigidMotion<f64>) -> f64 {
+        let (axis, seam) = crate::test_support::polar_distance(m);
+        axis.max(seam) / crate::UNIT_ROUNDOFF
+    }
+
+    fn vec(rng: &mut fuzz::Rng, reach: f64) -> Vec3<f64> {
+        Vec3::new(
+            rng.range(-reach, reach),
+            rng.range(-reach, reach),
+            rng.range(-reach, reach),
+        )
+    }
+
+    /// A direction drawn off the sphere, or, one draw in four, within
+    /// `10⁻³` of an axis or of the aim pole, where the mints divide by the
+    /// least.
+    fn unit(rng: &mut fuzz::Rng) -> UnitVec3<f64> {
+        loop {
+            let v = if rng.below(4) == 0 {
+                let mut v = vec(rng, 1e-3);
+                let k = rng.below(3);
+                let sign = if rng.below(2) == 0 { 1.0 } else { -1.0 };
+                match k {
+                    0 => v.x = sign,
+                    1 => v.y = sign,
+                    _ => v.z = sign,
+                }
+                v
+            } else {
+                vec(rng, 1.0)
+            };
+            if v.norm() > 1e-2 {
+                return UnitVec3::new(v, SITE, band()).unwrap();
+            }
+        }
+    }
+
+    fn point(rng: &mut fuzz::Rng) -> Point3<f64> {
+        Point3::origin() + vec(rng, 100.0)
+    }
+
+    fn turn(rng: &mut fuzz::Rng) -> RigidMotion<f64> {
+        RigidMotion::rotation_about_axis(point(rng), unit(rng), rng.range(-7.0, 7.0)).unwrap()
+    }
+
+    /// **Each mint, over its inputs drawn at random, stores axes within
+    /// the mint invariant's bound of their polar factor.** One draw per
+    /// mint per round; the worst of each is printed. Red where a mint
+    /// stores a stated pair without squaring it, or where `measured_frame`
+    /// keeps a product past its rounding.
+    #[test]
+    fn every_mint_stores_a_rotation_within_its_bound() {
+        let mut rng = fuzz::start("rigid_motion::mint_rows::every_mint");
+        let mut worst: Vec<(&'static str, f64)> = Vec::new();
+        let mut note = |name: &'static str, m: &RigidMotion<f64>| {
+            let got = units(m);
+            match worst.iter_mut().find(|(n, _)| *n == name) {
+                Some(w) => w.1 = w.1.max(got),
+                None => worst.push((name, got)),
+            }
+            assert!(
+                got * crate::UNIT_ROUNDOFF <= bound(),
+                "{name}: {got:.2}u off its rotation, past {}u: {m:?}; {}",
+                super::MINT_UNITS,
+                fuzz::replay()
+            );
+        };
+        for _ in 0..fuzz::scaled(400) {
+            let (a, b, o) = (unit(&mut rng), unit(&mut rng), point(&mut rng));
+            let angle = rng.range(-7.0, 7.0);
+            let raw = (vec(&mut rng, 10.0), vec(&mut rng, 10.0));
+            note("rotation", &RigidMotion::rotation(a, angle).unwrap());
+            note(
+                "rotation_by",
+                &RigidMotion::rotation_by(a, Angle::radians(angle)).unwrap(),
+            );
+            let den = 1 + rng.below(24) as u64;
+            let num = rng.below(48) as i64 - 24;
+            let turns = Turns::new(num, den).unwrap();
+            note(
+                "rotation_by(turns)",
+                &RigidMotion::rotation_by(a, Angle::from_turns(turns)).unwrap(),
+            );
+            note("turned", &RigidMotion::turned(o, a, turns));
+            note(
+                "rotation_then_translation",
+                &RigidMotion::rotation_then_translation(a, angle, o - Point3::origin()).unwrap(),
+            );
+            note(
+                "rotation_about_axis",
+                &RigidMotion::rotation_about_axis(o, a, angle).unwrap(),
+            );
+            note(
+                "rotation_about_axis_by",
+                &RigidMotion::rotation_about_axis_by(o, a, Angle::radians(angle)).unwrap(),
+            );
+            note(
+                "rotation_about_normalized_axis",
+                &RigidMotion::rotation_about_normalized_axis(o, raw.0, angle).unwrap(),
+            );
+            note("squared", &RigidMotion::squared(o, raw.0, raw.1));
+            note("squared_about", &RigidMotion::squared_about(o, a, raw.1));
+            note(
+                "squared_about_stated",
+                &RigidMotion::squared_about_stated(o, a, raw.1),
+            );
+            note("aimed", &RigidMotion::aimed(o, a).unwrap());
+            if let Ok(m) = RigidMotion::gram_schmidt(o, raw.0, raw.1, SITE, band()) {
+                note("gram_schmidt", &m);
+            }
+            if let Ok(m) = RigidMotion::from_aim_and_reference(o, a, raw.1, SITE, band()) {
+                note("from_aim_and_reference", &m);
+            }
+            if let Ok(m) = RigidMotion::from_axis_and_reference(o, raw.0, raw.1, SITE, band()) {
+                note("from_axis_and_reference", &m);
+            }
+            let arm = crate::predicate::Lever::session_box();
+            if let Ok(m) = RigidMotion::least_turn(a, b, o, arm, SITE, band(), Tol::witness()) {
+                note("least_turn", &m);
+            }
+            if let Ok(m) = RigidMotion::least_turn_selected(a, b, o, arm, SITE, band()) {
+                note("least_turn_selected", &m);
+            }
+            let (f, g) = (turn(&mut rng), turn(&mut rng));
+            if let Ok(m) = f.turned_onto(b, arm, SITE, band(), Tol::witness()) {
+                note("turned_onto", &m);
+            }
+            note("compose", &f.compose(g).unwrap());
+            note("inverse", &f.inverse().unwrap());
+            note(
+                "relative",
+                &RigidMotion::relative(Some(&f), Some(&g)).unwrap().unwrap(),
+            );
+            note("carried_by", &f.carried_by(g));
+            let mirror = {
+                let mut map = g.to_affine();
+                map.linear.c1 = -map.linear.c1;
+                map
+            };
+            note("reflected_by", &f.reflected_by(&mirror, Negated::V));
+            note(
+                "spun_about",
+                &f.spun_about(b, Angle::radians(angle)).unwrap(),
+            );
+            note("spun_toward", &f.spun_toward(Vec2::new(raw.0.x, raw.0.y)));
+            note(
+                "quarter_turned_renormalized",
+                &f.quarter_turned_renormalized(),
+            );
+            note("renormalized", &f.renormalized(SITE, band()).unwrap());
+            note(
+                "check_rigid",
+                &RigidMotion::check_rigid(&f.to_affine()).unwrap(),
+            );
+            // The signed permutations store `f`'s own entries.
+            for (name, m) in [
+                ("reversed", f.reversed()),
+                ("reversed_as_difference", f.reversed_as_difference()),
+                ("rolled", f.rolled()),
+                ("quarter_turned", f.quarter_turned()),
+                ("half_turned", f.half_turned()),
+                (
+                    "with_signed_axes",
+                    f.with_signed_axes((2, true), (0, false)).unwrap(),
+                ),
+                ("select_le_zero", RigidMotion::select_le_zero(angle, f, g)),
+                ("translated", f.translated(raw.0).unwrap()),
+                ("standing_at", f.standing_at(o).unwrap()),
+                ("turn_alone", f.turn_alone()),
+                ("map_scalar", f.map_scalar(|x| x)),
+            ] {
+                note(name, &m);
+            }
+        }
+        for (name, w) in &worst {
+            println!("{name}: worst {w:.2}u");
+        }
+    }
+
+    /// **The squaring mints store a rotation at every width of the pair**:
+    /// a reference at angle `10⁻ᵏ` off the axis, `k` from 1 to 15 (past
+    /// the narrowest pair a decided mint admits at the witness band), at
+    /// lengths `10⁻¹` to `10`. Red where a seam is squared as `u − a(a·u)`,
+    /// whose defect is about `u/width`: 1,900u at width `10⁻³`.
+    #[test]
+    fn the_squaring_mints_store_a_rotation_at_every_width() {
+        let mut rng = fuzz::start("rigid_motion::mint_rows::widths");
+        for k in 1..=15 {
+            let width = 10f64.powi(-k);
+            let mut worst = 0.0_f64;
+            for _ in 0..fuzz::scaled(24) {
+                let a = unit(&mut rng);
+                let across = square_part(a.get(), vec(&mut rng, 1.0));
+                if across.norm() < 1e-3 {
+                    continue;
+                }
+                let across = across / across.norm();
+                let length = rng.log_uniform(0.1, 10.0);
+                let reference = (a.get() * (1.0 - width * width).sqrt() + across * width) * length;
+                let o = point(&mut rng);
+                let mut minted = vec![
+                    (
+                        "squared",
+                        RigidMotion::squared(o, a.get() * length, reference),
+                    ),
+                    ("squared_about", RigidMotion::squared_about(o, a, reference)),
+                    (
+                        "squared_about_stated",
+                        RigidMotion::squared_about_stated(o, a, reference),
+                    ),
+                ];
+                for (name, m) in [
+                    (
+                        "gram_schmidt",
+                        RigidMotion::gram_schmidt(o, a.get(), reference, SITE, band()),
+                    ),
+                    (
+                        "from_aim_and_reference",
+                        RigidMotion::from_aim_and_reference(o, a, reference, SITE, band()),
+                    ),
+                    (
+                        "from_axis_and_reference",
+                        RigidMotion::from_axis_and_reference(o, a.get(), reference, SITE, band()),
+                    ),
+                ] {
+                    if let Ok(m) = m {
+                        minted.push((name, m));
+                    }
+                }
+                for (name, m) in minted {
+                    let got = units(&m);
+                    worst = worst.max(got);
+                    assert!(
+                        got * crate::UNIT_ROUNDOFF <= bound(),
+                        "{name} at width {width:e}: {got:.2}u off its rotation, past {}u; {}",
+                        super::MINT_UNITS,
+                        fuzz::replay()
+                    );
+                }
+            }
+            println!("width {width:e}: worst {worst:.2}u");
+        }
+    }
+
+    /// **A chain of compositions stays within the mint invariant at every
+    /// depth**: 32 chains of 4,000 random turns, each product
+    /// [`RigidMotion::compose`]'s and, on alternate chains,
+    /// [`RigidMotion::carried_by`]'s. A product past its rounding is
+    /// squared ([`RigidMotion::measured_frame`]), so no depth drifts past
+    /// the bound. Red where the product's re-squaring is dropped: the
+    /// chain then drifts as the square root of its depth.
+    #[test]
+    fn a_chain_of_compositions_stays_within_the_bound() {
+        let mut rng = fuzz::start("rigid_motion::mint_rows::chains");
+        let mut worst = 0.0_f64;
+        for chain in 0..32 {
+            let mut m = turn(&mut rng);
+            for depth in 0..4_000 {
+                let t = turn(&mut rng);
+                m = if chain % 2 == 0 {
+                    t.compose(m).unwrap()
+                } else {
+                    m.carried_by(t)
+                };
+                if depth % 50 == 49 {
+                    let got = units(&m);
+                    worst = worst.max(got);
+                    assert!(
+                        got * crate::UNIT_ROUNDOFF <= bound(),
+                        "chain {chain}, depth {depth}: {got:.2}u off its rotation, past {}u; {}",
+                        super::MINT_UNITS,
+                        fuzz::replay()
+                    );
+                }
+            }
+        }
+        println!("chains: worst {worst:.2}u");
     }
 }

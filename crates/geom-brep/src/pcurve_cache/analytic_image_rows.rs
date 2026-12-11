@@ -603,7 +603,7 @@ fn stated_images_on_their_carriers(g: &mut fuzz::Rng) {
 #[test]
 fn a_cone_image_at_a_steep_sample_certifies() {
     /// The schedule's widest read at `f64`, at the computed stations.
-    const F64_MAX_RESIDUAL: f64 = 3.552_713_678_800_501e-15;
+    const F64_MAX_RESIDUAL: f64 = 2.512_147_933_894_040_3e-15;
     let surface = Surface::Cone {
         frame: geom::Frame::new(
             Point3::new(1.2322203379484655, 8.256594057242634, -7.770083324538339),

@@ -20,9 +20,12 @@
 //! a tilted sketch plane — whose frame axes are irrational — building
 //! `u·ε + n·K·ε` and reading its in-plane part back rounds. It came
 //! back one ulp high at ε = 1e-12, and the gate refused it, correctly.
-//! These rows want a vector both gates ADMIT, so they sit a billionth
-//! inside the threshold instead of exactly on it; every margin above
-//! is unchanged to twelve digits.
+//! The normal component, `K·ε`, is the extrusion's height gate's
+//! escalation itself, and read back off a tilted frame it rounds to
+//! either side of it. These rows want a vector both gates ADMIT, so each
+//! component sits a billionth on the admitted side of its threshold
+//! (the normal one at `K·ε/`[`IN_PLANE`]) instead of exactly on it;
+//! every margin above is unchanged to twelve digits.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -87,7 +90,7 @@ fn print_rk_probe() {
         "y" => v,
         _ => u,
     };
-    let w = in_plane * (IN_PLANE * eps) + n * (k * eps);
+    let w = in_plane * (IN_PLANE * eps) + n * (k * eps / IN_PLANE);
     let short = f * k * eps;
     match extrude(&rect(plane, 2.0, short), Extrusion::Vector(w), tol) {
         Ok(built) => {
