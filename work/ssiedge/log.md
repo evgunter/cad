@@ -260,3 +260,29 @@ main on this ground).
   point (a cone's apex, an uncertified lift) reads floor 0, which is no
   miss, and limb 2 decides there. So the per-station refusal stays, with
   that argument in a comment at the site.
+- 2026-12-11 — **Merged PR 8940** (`ssiedge/limb-one-reads-the-measured-miss`),
+  closing the P1 row `the-ssi-searchs-limb-1-reads-the-linearized-residual…`.
+  The SSI search's limb 1 now reads the within-band reader's measured miss
+  (`MissMeter`), so one instrument does the job and the search and reader
+  cannot disagree in the ε²/2R sliver. Review: single FULL on Opus
+  (Fable outage), REQUEST-CHANGES. Two slow topo rows went red because the
+  interval lane's limb-1 escalation moved to limb 2, and the README
+  provenance was misstated (it is #85 → #7898, a ratified decision). All
+  findings were taken. The orchestrator followed up on the per-station
+  refusal: a station's floor reads on every geometry, and the apex floor is
+  0, so the refusal stays, with that argument at the site. Filed:
+  SELECT's `sites-decide-the-linearized-implicit-residual-…` (P2), SPLICE's
+  `the-readers-closed-form-reads-a-circle-just-inside-a-sphere-…` (P2).
+- 2026-12-11 — **Sitting ends; track handed back (`ready`).** No P0 or P1
+  row is left to dispatch:
+  - The P0 `the-chart-tube-never-narrows-a-window-below-its-pcurve-span`
+    and the P1 `plane-nurbs-limb-two-refuses-a-non-row-section` are parked
+    on SECTARMS' PR 7537 (the one image function). Its head clears both:
+    see `ssiedge/one-image-function-witnesses`. Re-check and close them
+    when 7537 lands.
+  - The P1 design row `plane-nurbs-certificate-bound-does-not-refine-with-eps`
+    waits on Ev in `[ev]` PR 8918. When Ev answers, the successor should:
+    fill the second half of the fork-log row (A = Opus 5.5, B = Fable 5.2,
+    bytes 207/204, draws on `analysis/design-fork/limb-two-chart-image`),
+    merge if approved, and schedule the follow-on unit on top of 7537.
+  - The tail is P2 and below.

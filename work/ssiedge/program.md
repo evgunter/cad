@@ -2,7 +2,7 @@
 id: ssiedge
 kind: program
 title: SSIEDGE — the plane×NURBS lane's edges: near-tangent poses, sides, slabs and placement
-status: active
+status: ready
 opened: 2026-10-08
 group: kernel/geom/ssi
 prefix: ssiedge/
