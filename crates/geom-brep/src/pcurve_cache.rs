@@ -11085,6 +11085,9 @@ pub(crate) fn own_interval<T: Real>(carrier: &Curve3<T>) -> (T, T) {
         Curve3::Circle(..) | Curve3::Ellipse(..) | Curve3::Spiric { .. } => (T::zero(), T::tau()),
         Curve3::Nurbs(net) => {
             let (a, b) = net.domain();
+            // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at
+            //   f64: own_interval: a net's knot-domain ends, knots of its bare KnotVector, which
+            //   holds no value in a scalar
             (T::from_f64(a), T::from_f64(b))
         }
         // One turn from the base knot.
@@ -14363,6 +14366,10 @@ mod incidence {
             unreachable!("line_incidence: the line arm reads a line")
         };
         let (t0, t1) = span;
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: a
+        //   sample schedule's fraction: a line's critical parameter read at its data's middles, a
+        //   place in the span to read the distance at; a definite Off does not rely on its value,
+        //   the supremum (a Zero read as within the band) relies on its placement
         let inner: Vec<T> = super::line_incidence::critical_fractions(line, surface, span)
             .into_iter()
             .map(|l| t0 + (t1 - t0) * T::from_f64(l))

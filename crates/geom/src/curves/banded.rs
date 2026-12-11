@@ -274,6 +274,9 @@ impl<T: SpanLocate> BandedLu<T> {
                 }
                 let mut s = x[i][c];
                 if let Some((l, y)) = poison {
+                    // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — none of the
+                    //   four (a value-channel read): a dropped term's structural zero, signed as
+                    //   its pivot
                     s = s - T::from_f64(l) * y;
                 } else if flips {
                     s = s - T::from_f64(-0.0);

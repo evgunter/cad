@@ -279,6 +279,7 @@ impl PlaneUnitTarget for f64 {
 /// The enclosure of `v/|v|` ([`Real::enclose_unit`]).
 impl PlaneUnitTarget for Interval {
     fn unit_from_f64(v: Vec2<f64>, _: sealed::Token) -> Vec2<Self> {
+        // from_f64: concrete — the direction's f64 components, exactly
         let at = |x: f64| Interval::from_f64(x);
         let [x, y, _] = Interval::enclose_unit([at(v.x), at(v.y), Interval::zero()])
             .unwrap_or([Interval::from_f64(f64::NAN); 3]);

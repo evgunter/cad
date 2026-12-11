@@ -2238,6 +2238,8 @@ fn interior_witness<T: geom_brep::ScalarLanes + Bounds>(
     }
     // Stage 2: the pair's own arrangement.
     decomposition_witness(uv_a, uv_b, |x, y| {
+        // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — interior_witness:
+        //   a place read at T
         strictly_inside_both(T::from_computed(x), T::from_computed(y))
     })
 }
@@ -3370,6 +3372,8 @@ fn point_in_polygon<T: Decide>(
     let inside = ray_walk::walk(
         &SCHEDULE_2D,
         |r| {
+            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
+            //   held as f64): a fixed ray direction of the schedule
             let d = r.map(T::from_f64).normalize();
             let side_axis = Vec2::new(T::zero() - d.y, d.x); // in-plane ⟂, unit
             RayFault::of(

@@ -4266,6 +4266,9 @@ pub(crate) fn held_station<T: Real>(domain: (f64, f64), held: (T, T), i: u32, sa
     match schedule_fraction(i, samples).get() {
         0.0 => held.0,
         1.0 => held.1,
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
+        //   held_station: an interior station of a fixed sample schedule, a point the schedule
+        //   chose (the ends are the carrier's held ends)
         _ => T::from_f64(schedule_param(domain.0, domain.1, i, samples)),
     }
 }
@@ -6319,6 +6322,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 // (`description::row_of`, the admission guard), so over a
                 // piece it lies in the hull of its two ends' images.
                 let read = |lo: f64, hi: f64| {
+                    // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — run_checks:
+                    //   a row piece's ends, a place its image is bracketed at
                     let (lo_t, hi_t) = (T::from_computed(lo), T::from_computed(hi));
                     let bracket = |x: T| (x.lo(), x.hi());
                     let ends = |image: &Pcurve<T>, k: usize| {
