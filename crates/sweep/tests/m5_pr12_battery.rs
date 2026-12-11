@@ -103,7 +103,8 @@ fn the_battery_passes_on_a_box_at_a_fitting_radius() {
     let body = block(1.0, 1.0, 1.0, Tol::witness());
     let req = BlendRequest {
         body: &body,
-        edges: query::all_edges(&body),
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(query::all_edges(&body)),
         size: geom_core::Size::fixture(0.2),
     };
     let verdict = run_battery(&req, band()).expect("the box at r = 0.2 is a valid fillet request");
@@ -143,7 +144,8 @@ fn the_battery_passes_on_a_pip_rim_as_a_closed_chain() {
     assert!(!edges.is_empty(), "the S13 pip leaves a plane–sphere rim");
     let req = BlendRequest {
         body: &body,
-        edges,
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(edges),
         size: geom_core::Size::fixture(0.05),
     };
     let verdict = run_battery(&req, band()).expect("the pip rim at r = 0.05 is valid");
@@ -182,7 +184,8 @@ fn p1_radius_headroom_refuses_on_a_ball_tighter_than_the_blend() {
     let body = keyed::disc_of_arcs(2, 0.5, 1.0, Tol::witness());
     let req = BlendRequest {
         body: &body,
-        edges: body.cap_rim(0, Cap::Bottom),
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(body.cap_rim(0, Cap::Bottom)),
         size: geom_core::Size::fixture(0.9),
     };
     match run_battery(&req, band()) {
@@ -221,7 +224,8 @@ fn p1_a_ball_outside_a_pips_sphere_has_no_headroom_limit() {
     let body = pipped(0.5, 0.3);
     let req = BlendRequest {
         body: &body,
-        edges: rim_edges(&body),
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(rim_edges(&body)),
         size: geom_core::Size::fixture(0.9),
     };
     match run_battery(&req, band()) {
@@ -243,7 +247,8 @@ fn p2_face_clearance_refuses_when_two_blends_meet_across_a_face() {
     let body = block(1.0, 1.0, 1.0, Tol::witness());
     let req = BlendRequest {
         body: &body,
-        edges: query::all_edges(&body),
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(query::all_edges(&body)),
         size: geom_core::Size::fixture(0.6),
     };
     match run_battery(&req, band()) {
@@ -281,7 +286,8 @@ fn p2_face_clearance_passes_just_under_the_half_side() {
     let body = block(1.0, 1.0, 1.0, Tol::witness());
     let req = BlendRequest {
         body: &body,
-        edges: query::all_edges(&body),
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(query::all_edges(&body)),
         size: geom_core::Size::fixture(0.45),
     };
     run_battery(&req, band()).expect("0.45 still leaves 0.1 m of face");
@@ -302,7 +308,8 @@ fn p3_spine_regularity_refuses_before_the_torus_is_minted() {
     let edges = rim_edges(&body);
     let req = BlendRequest {
         body: &body,
-        edges,
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(edges),
         size: geom_core::Size::fixture(0.2),
     };
     match run_battery(&req, band()) {
@@ -356,7 +363,8 @@ fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
         );
         let req = BlendRequest {
             body: &body,
-            edges: edges.clone(),
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(r),
         };
         let bracket = geom_core::k_stats::Bracket::open();
@@ -563,12 +571,12 @@ fn an_uncovered_pair_refuses_before_an_earlier_links_headroom() {
     );
     let alone = refusal(&base);
     assert!(
-        matches!(alone, BlendError::SpineUnsupported { edge, .. } if base.contains(&edge)),
+        matches!(alone, BlendError::SpineUnsupported { meet: sweep::blend::Meet::Edge(edge), .. } if base.contains(&edge)),
         "the base rim alone has no arm: {alone:?}"
     );
     let both = refusal(&[rod.as_slice(), base.as_slice()].concat());
     assert!(
-        matches!(both, BlendError::SpineUnsupported { edge, .. } if base.contains(&edge)),
+        matches!(both, BlendError::SpineUnsupported { meet: sweep::blend::Meet::Edge(edge), .. } if base.contains(&edge)),
         "the base rim's classification answers before the rod's headroom: {both:?}"
     );
 }
@@ -599,7 +607,7 @@ fn an_earlier_links_resolution_refuses_before_a_later_links_uncovered_pair() {
     );
     let base_first = refusal(&[base.as_slice(), rod.as_slice()].concat());
     assert!(
-        matches!(base_first, BlendError::ChamferArmUnsupported { edge, .. } if base.contains(&edge)),
+        matches!(base_first, BlendError::ChamferArmUnsupported { meet: sweep::blend::Meet::Edge(edge), .. } if base.contains(&edge)),
         "base first: the base rim's table answers: {base_first:?}"
     );
 }
@@ -640,7 +648,8 @@ fn p4_chain_g1_refuses_at_a_cornered_junction() {
         .collect();
     let req = BlendRequest {
         body: &body,
-        edges: two,
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(two),
         size: geom_core::Size::fixture(0.1),
     };
     match run_battery(&req, band()) {
@@ -674,7 +683,8 @@ fn p4_chain_g1_refuses_at_a_cornered_junction() {
         .expect("the half-round's top arc");
     let req = BlendRequest {
         body: &round,
-        edges: vec![front, arc],
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(vec![front, arc]),
         size: geom_core::Size::fixture(0.1),
     };
     match run_battery(&req, band()) {
@@ -733,7 +743,8 @@ fn p5_convexity_sign_flip_refuses_across_the_notch() {
     for e in &verticals {
         let req = BlendRequest {
             body: &body,
-            edges: vec![*e],
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(vec![*e]),
             size: geom_core::Size::fixture(0.1),
         };
         match run_battery(&req, band()) {
@@ -787,7 +798,8 @@ fn p6_mixed_convexity_corner_refuses_the_odd_edge_with_another() {
     let rim = between([1.0, 1.0, 1.0], [2.0, 1.0, 1.0]);
     let req = BlendRequest {
         body: &body,
-        edges: vec![reflex, rim],
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(vec![reflex, rim]),
         size: geom_core::Size::fixture(0.1),
     };
     match run_battery(&req, band()) {

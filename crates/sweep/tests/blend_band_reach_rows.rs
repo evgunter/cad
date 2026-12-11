@@ -161,7 +161,8 @@ fn verdicts(
     let at_f64 = band_reach(
         &BlendRequest {
             body: f,
-            edges: fe,
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(fe),
             size: geom_core::Size::fixture(r),
         },
         band(),
@@ -169,7 +170,8 @@ fn verdicts(
     let at_interval = band_reach(
         &BlendRequest {
             body: i,
-            edges: ie,
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(ie),
             size: geom_core::Size::fixture(iv(r)),
         },
         band(),
@@ -296,7 +298,8 @@ fn a_ledge_s_two_bands_meter_each_other_until_their_trimlines_meet() {
     for (r, refuses) in [(0.3, false), (0.49, false), (0.5, true), (0.6, true)] {
         let req = BlendRequest {
             body: &body,
-            edges: both.clone(),
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(both.clone()),
             size: geom_core::Size::fixture(r),
         };
         match (refuses, band_reach(&req, band())) {
@@ -382,7 +385,8 @@ fn a_spine_into_a_junction_ends_its_window_at_the_shared_section() {
         assert!(!edges.is_empty(), "{what}: its rim");
         let req = BlendRequest {
             body,
-            edges,
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(edges),
             size: geom_core::Size::fixture(0.2),
         };
         band_reach(&req, band()).unwrap_or_else(|e| {
@@ -463,10 +467,11 @@ fn an_open_arc_link_s_reach_is_its_whole_turn() {
         );
         let req = BlendRequest {
             body: &body,
-            edges: arc_of(&body),
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(arc_of(&body)),
             size: geom_core::Size::fixture(0.2),
         };
-        assert!(!req.edges.is_empty(), "{what}: the arc");
+        assert!(!req.meets.is_empty(), "{what}: the arc");
         let e = band_reach(&req, band()).expect_err("the whole turn takes in the flat");
         let BlendError::FaceClearance {
             at: EntityId::Face(f),

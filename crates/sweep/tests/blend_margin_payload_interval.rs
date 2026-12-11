@@ -118,7 +118,7 @@ mod certified {
         let err = spine_regularity(
             sweep::blend::arms::Spine::Circle(Interval::from_f64(1.0) / kappa),
             geom_core::Size::new(Interval::from_f64(0.5)).unwrap(),
-            (topo::EdgeKey::default(), band()),
+            (sweep::blend::Meet::Edge(topo::EdgeKey::default()), band()),
         )
         .expect_err("a spine curving faster than 1/r folds");
         match err {

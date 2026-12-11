@@ -681,7 +681,8 @@ fn a_closed_rim_with_one_turn_breaks_there_into_one_open_mixed_chain() {
     let band = geom_core::Band::linear(tol()).expect("the run's band");
     let request = sweep::blend::BlendRequest {
         body: &body,
-        edges: rim.clone(),
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(rim.clone()),
         size: geom_core::Size::fixture(D),
     };
     let verdict = sweep::blend::run_battery(&request, band).expect("the verdict admits the turn");

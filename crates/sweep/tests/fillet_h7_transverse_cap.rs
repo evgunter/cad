@@ -747,7 +747,8 @@ fn the_cap_lever_is_the_links_extent() {
             let verdict = run_battery(
                 &BlendRequest {
                     body: below,
-                    edges: vec![e],
+                    records: &topo::ContactRecords::default(),
+                    meets: sweep::blend::Meet::edges(vec![e]),
                     size: geom_core::Size::fixture(ROD_FILLET),
                 },
                 band,

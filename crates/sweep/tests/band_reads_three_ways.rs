@@ -266,7 +266,8 @@ fn the_three_way_reading_replays_at_interval() {
         let at_f64 = band_reach(
             &BlendRequest {
                 body: &f,
-                edges: vec![the_edge(&f)],
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(vec![the_edge(&f)]),
                 size: geom_core::Size::fixture(R),
             },
             band(),
@@ -274,7 +275,8 @@ fn the_three_way_reading_replays_at_interval() {
         let at_interval = band_reach(
             &BlendRequest {
                 body: &i,
-                edges: vec![the_edge(&i)],
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(vec![the_edge(&i)]),
                 size: geom_core::Size::fixture(iv(R)),
             },
             band(),

@@ -328,7 +328,8 @@ fn a_knifes_end_is_recorded_as_the_blends_choice() {
         let edge = knife_at(what, &body, on_the_z_axis);
         let req = BlendRequest {
             body: &body,
-            edges: vec![edge],
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(vec![edge]),
             size: geom_core::Size::fixture(0.3),
         };
         let bracket = geom_core::k_stats::Bracket::open();
@@ -409,7 +410,7 @@ fn a_lune_refuses_a_ball_wider_than_its_crescent() {
             .err()
             .unwrap_or_else(|| panic!("{what}: built a ball wider than its crescent"));
         let BlendError::KnifeEdge {
-            edge: at,
+            meet: sweep::blend::Meet::Edge(at),
             margin,
             refusal: KnifeRefusal::NoRoom { radius },
         } = refusal.error
@@ -952,7 +953,7 @@ fn the_chamfer_refuses_every_knife_at_its_one_arm() {
             .err()
             .unwrap_or_else(|| panic!("{what}: chamfered a knife"));
         assert!(
-            matches!(refusal.error, BlendError::ChamferArmUnsupported { edge: at, .. } if at == edge),
+            matches!(refusal.error, BlendError::ChamferArmUnsupported { meet: sweep::blend::Meet::Edge(at), .. } if at == edge),
             "{what}: {:?}",
             refusal.error
         );

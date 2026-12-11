@@ -78,7 +78,8 @@ fn probe_a_pipped_cube_all_edges() {
     println!("PROBE A: pipped cube has {} edges", edges.len());
     let req = BlendRequest {
         body: &pipped,
-        edges: edges.clone(),
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(edges.clone()),
         size: geom_core::Size::fixture(0.12),
     };
     match run_battery(&req, band()) {
@@ -176,7 +177,8 @@ fn probe_d_rim_arc_orientation() {
         if is_circle {
             let req = BlendRequest {
                 body: &pipped,
-                edges: vec![k],
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(vec![k]),
                 size: geom_core::Size::fixture(0.02),
             };
             let verdict = run_battery(&req, band());

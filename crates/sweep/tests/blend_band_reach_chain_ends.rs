@@ -101,7 +101,8 @@ fn a_cut_off_face_at_another_links_end_is_metered_against_the_link() {
         let (body, edges) = trapezoid(w);
         let req = BlendRequest {
             body: &body,
-            edges: edges.clone(),
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(r),
         };
         let e = band_reach(&req, band()).expect_err("the back face cuts L1's band");
@@ -133,7 +134,8 @@ fn a_cut_off_face_at_another_links_end_is_metered_against_the_link() {
     let (body, edges) = trapezoid(0.6);
     let req = BlendRequest {
         body: &body,
-        edges: edges.clone(),
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(edges.clone()),
         size: geom_core::Size::fixture(r),
     };
     if let Err(e) = band_reach(&req, band()) {
@@ -195,7 +197,8 @@ fn an_l_shaped_end_plates_arm_over_the_band_is_metered_and_refused() {
     let edges = edge(&body);
     let req = BlendRequest {
         body: &body,
-        edges: edges.clone(),
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(edges.clone()),
         size: geom_core::Size::fixture(r),
     };
     let e = band_reach(&req, band()).expect_err("the arm stands in the band");
@@ -292,7 +295,8 @@ fn the_trapezoids_back_face_reads_alike_at_interval() {
         let at_f64 = verdict(band_reach(
             &BlendRequest {
                 body: &fb,
-                edges: fe,
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(fe),
                 size: geom_core::Size::fixture(0.5),
             },
             band(),
@@ -300,7 +304,8 @@ fn the_trapezoids_back_face_reads_alike_at_interval() {
         let at_interval = verdict(band_reach(
             &BlendRequest {
                 body: &ib,
-                edges: ie,
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(ie),
                 size: geom_core::Size::fixture(iv(0.5)),
             },
             band(),
@@ -358,7 +363,8 @@ fn a_jointed_chains_far_end_face_is_metered_against_the_near_link() {
     let (body, edges) = leaning_cut_off(Some(3.95));
     let req = BlendRequest {
         body: &body,
-        edges: edges.clone(),
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(edges.clone()),
         size: geom_core::Size::fixture(r),
     };
     let e = band_reach(&req, band()).expect_err("the end face cuts the near link's band");
@@ -382,7 +388,8 @@ fn a_jointed_chains_far_end_face_is_metered_against_the_near_link() {
         let (body, edges) = leaning_cut_off(station);
         let req = BlendRequest {
             body: &body,
-            edges: edges.clone(),
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(r),
         };
         if let Err(e) = band_reach(&req, band()) {
@@ -424,7 +431,8 @@ fn a_curved_end_face_fails_loud_at_the_meter() {
     assert_eq!(edges.len(), 1, "the line AB");
     let req = BlendRequest {
         body: &body,
-        edges: edges.clone(),
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(edges.clone()),
         size: geom_core::Size::fixture(0.5),
     };
     let e = band_reach(&req, band()).expect_err("a curved end face bounds no window");
@@ -477,7 +485,8 @@ fn the_bands_of_chains_that_meet_at_turns_are_metered_against_each_other() {
         assert_eq!(edges.len(), 3, "h = {h}: the three edges");
         let req = BlendRequest {
             body: &body,
-            edges: edges.clone(),
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(0.5),
         };
         let meter = band_reach(&req, band());
@@ -537,7 +546,8 @@ fn a_far_end_face_just_clear_of_the_band_builds() {
     for (what, body, edges) in cases {
         let req = BlendRequest {
             body: &body,
-            edges: edges.clone(),
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(0.5),
         };
         if let Err(e) = band_reach(&req, band()) {
@@ -575,7 +585,8 @@ fn a_chain_into_a_corner_patch_builds() {
         assert_eq!(edges.len(), 4, "wx = {wx}: the four edges");
         let req = BlendRequest {
             body: &body,
-            edges: edges.clone(),
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(0.5),
         };
         if let Err(e) = band_reach(&req, band()) {

@@ -373,6 +373,11 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 //   whether the pair's kinds have no arm, or its arm's supports were
 //   decided off one axis, by how much.
 // - `KnifeRefusal` is `KnifeEdge`'s: why the knife is not built.
+// - `Meet` is where a link's faces meet, an edge or a line contact:
+//   `BlendSite::Link`'s and the knife's, ball's, arms' and repeat's,
+//   and the key a blend request names its sites by.
+// - `ContactUnbuilt` is `ContactUnbuilt`'s: why a line contact's band
+//   is not built.
 //
 // The Python half of the CUR3 treatment does NOT apply to these, and
 // that is measured rather than skipped: `BlendError` projects no arms
@@ -383,8 +388,8 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 pub use geom_core::Sign;
 pub use sweep::blend::battery::Convexity;
 pub use sweep::blend::{
-    BlendDecision, BlendSite, BlendSizeRefusal, Breach, ClassifiedMargin, KnifeRefusal, OddEdge,
-    PairMiss, UnbuiltEnd, UnsettledWedge,
+    BlendDecision, BlendSite, BlendSizeRefusal, Breach, ClassifiedMargin, ContactUnbuilt,
+    KnifeRefusal, Meet, OddEdge, PairMiss, UnbuiltEnd, UnsettledWedge,
 };
 // **`RevolvedKind` is `Revolved::kind`**, and it is the same claim one
 // value over: the payloads above are what a carried REFUSAL says, this
