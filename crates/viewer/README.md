@@ -2309,9 +2309,11 @@ is its preview.
   start where it lands there — and previewed in the loop: the first
   placing that adds no refusal is written, bent the other way or
   smaller where the first does not fit. A target or an arc switched
-  to another form is placed the same way (`sketch::replaced`). A verb
-  no placing makes valid at its row is written at the first placing,
-  and its row shows the refusal. Adding a row and picking its verb
+  to another form is placed the same way (`sketch::replaced`). Some
+  steps no placing makes valid where they are put — a fillet's open
+  arrival before a leg, `tangent` or `cusp` at a corner that is
+  neither, a compound fillet at a chain's open end — and they are
+  written at the first placing with their row showing the refusal. Adding a row and picking its verb
   are each an undo step, and a blank row alone never spends an undo
   the history owns.
 - **New plane**, **New axis** and **New frame** each insert a datum

@@ -3212,7 +3212,7 @@ mod revolve_default_axis {
         };
         for (extent, want) in [
             (Some([[0.0, 0.0], [0.04, 0.02]]), 0.01),
-            (Some([[-0.1, -0.3], [0.1, 0.3]]), 0.2),
+            (Some([[-0.1, -0.4], [0.1, 0.4]]), 0.2),
             (Some([[0.0, 0.0], [0.0, 0.0]]), crate::sketch::NOTHING_DRAWN),
             (None, crate::sketch::NOTHING_DRAWN),
         ] {

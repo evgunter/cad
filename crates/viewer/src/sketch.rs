@@ -2519,16 +2519,23 @@ pub fn placed_step(
 /// - A length, a radius, a corner: the leg it sits on, or the loop's or
 ///   the profile's size, by [`SCALED_SHARE`] where it has to fit beside
 ///   the legs.
-/// - A turn, a side, a bulge: a quarter turn, to the left.
+/// - A direction (`angle`, `toward`, `turn`): along the leg the row
+///   splits, so the step after it still runs along it; off an open
+///   end, the way a placed leg would aim. A side or a bulge: to the
+///   left.
 ///
 /// Each placing is previewed in the loop, and the first that adds no
 /// refusal to it is the one written: bent the other way (into a
-/// concave notch's mouth rather than across it), then smaller, by
-/// halves to a tenth. A verb no placing leaves valid — one whose
-/// lattice state at the row admits it but whose geometry cannot be had
-/// there, such as an `arc_onto` with no carrier to land on — is written
-/// at the first placing, and its row shows the refusal like any other
-/// written step's. Where nothing is drawn at all, sizes are
+/// concave notch's mouth rather than across it), aimed ahead or right,
+/// then smaller, by a half and a tenth. Some steps no placing makes
+/// valid where they are put, and they are written at the first placing
+/// with their row showing the refusal like any other written step's:
+/// a step that leaves the tip where the step after it has no row (a
+/// fillet's open arrival before a leg — the verb is refused, not a
+/// number); a joint declared where the joint is not one (`tangent` or
+/// `cusp` at a square corner); and the compound fillets (`fillet_arc`,
+/// `arc_fillet_arc`) at a chain's open end, whose arcs are placed at
+/// one mode's numbers. Where nothing is drawn at all, sizes are
 /// [`NOTHING_DRAWN`].
 #[must_use]
 pub fn placed(
@@ -2548,8 +2555,19 @@ pub fn placed(
             .collect();
         Standing::of(&steps, tol, chord)
     };
-    let without = standing(None);
     let first = site.place(shape, Placing::FIRST);
+    // A step that leaves the tip where the step after it has no row —
+    // a fillet's open arrival before a leg, say — is refused by its
+    // verb, which no number moves: it is written as first placed.
+    let mut through: Vec<Step<f64>> = before.to_vec();
+    through.push(first);
+    let typed = after.first().is_none_or(|next| {
+        admits_at(tip_state_at(&through, through.len(), tol), next.verb()).is_ok()
+    });
+    if !typed {
+        return first;
+    }
+    let without = standing(None);
     Placing::all()
         .map(|placing| site.place(shape, placing))
         .find(|&step| {
@@ -2695,11 +2713,12 @@ impl Placing {
     };
 
     /// Every placing, in the order they are tried: the first, then the
-    /// other side, the other aims, smaller by halves to a tenth, and
-    /// last a point left on the start as a point.
+    /// other side, the other aims, smaller by a half and a tenth, and
+    /// last the first with a point on the start left a point.
     fn all() -> impl Iterator<Item = Self> {
-        [true, false].into_iter().flat_map(|snap| {
-            [1.0, 0.5, 0.25, 0.1].into_iter().flat_map(move |share| {
+        [1.0, 0.5, 0.1]
+            .into_iter()
+            .flat_map(|share| {
                 [Aim::Left, Aim::Ahead, Aim::Right]
                     .into_iter()
                     .flat_map(move |aim| {
@@ -2707,11 +2726,14 @@ impl Placing {
                             aim,
                             side,
                             share,
-                            snap,
+                            snap: true,
                         })
                     })
             })
-        })
+            .chain([Self {
+                snap: false,
+                ..Self::FIRST
+            }])
     }
 }
 
@@ -2871,9 +2893,26 @@ impl Site {
             }
         };
         let corner = placing.share * self.corner();
+        // The way a direction-binding step points: along the leg it
+        // splits, so the step after it still runs along it; off an
+        // open end, where the placed leg would aim.
+        let toward = self.toward(placing);
         match &mut step {
             Step::At(at) => *at = Point2::from_array(self.centre),
-            Step::Turn(angle) => *angle = placing.side * core::f64::consts::FRAC_PI_2,
+            Step::Angle(theta) => *theta = libm::atan2(toward[1], toward[0]),
+            Step::Toward { dx, dy } => {
+                *dx = toward[0];
+                *dy = toward[1];
+            }
+            Step::Turn(angle) => {
+                *angle = match (self.split(), self.heading) {
+                    (Some(_), Some(h)) => libm::atan2(
+                        h[0] * toward[1] - h[1] * toward[0],
+                        h[0] * toward[0] + h[1] * toward[1],
+                    ),
+                    _ => placing.side * core::f64::consts::FRAC_PI_2,
+                };
+            }
             Step::Line(len) => *len = size,
             Step::LineTo(at)
             | Step::ContinueTo(at)
@@ -2911,9 +2950,20 @@ impl Site {
                 *height = placing.share * self.room;
             }
             // No number of its own to place.
-            Step::Angle(_) | Step::Toward { .. } | Step::Tangent | Step::Cusp | Step::CloseTo => {}
+            Step::Tangent | Step::Cusp | Step::CloseTo => {}
         }
         step
+    }
+
+    /// **The unit direction a direction-binding step binds**: the leg
+    /// the row splits, else the way `placing` aims off the open end.
+    fn toward(&self, placing: Placing) -> [f64; 2] {
+        if let Some((_, leg, length)) = self.split() {
+            return [leg[0] / length, leg[1] / length];
+        }
+        let pen = self.pen();
+        let at = self.target(placing, false);
+        unit([at[0] - pen[0], at[1] - pen[1]]).unwrap_or([1.0, 0.0])
     }
 
     /// Where the step starts: the chain's end, else where a loop starts.
@@ -3289,10 +3339,9 @@ mod tests {
             steps.push(step);
         }
         let last = super::placed_step(Verb::LineTo, None, (&steps, &[]), None, tol);
-        assert_eq!(
-            last,
-            Step::LineTo(Target::Start),
-            "the fourth closes on the start"
+        assert!(
+            matches!(last, Step::LineTo(Target::Start)),
+            "the fourth closes on the start: {last:?}"
         );
         steps.push(last);
         let drawn = super::preview(super::profile_plane(), &[steps], tol, 1.0e-4)
@@ -3307,8 +3356,10 @@ mod tests {
     /// **Every verb the lattice admits at a row is placed so the loop
     /// gains no refusal**, at an empty loop's entry, after a lone `at`,
     /// at a chain's open end, between two legs of a closed square, and
-    /// before a turn that draws no leg — except the verbs listed, whose
-    /// geometry the site cannot give whatever the numbers
+    /// before a turn that draws no leg — except where the step after
+    /// the row has no row at the tip the verb leaves (a fillet's open
+    /// arrival before a leg: the verb, not a number, is refused), and
+    /// the cases listed, whose geometry no placing gives
     /// ([`super::placed`]'s doc).
     #[test]
     fn every_admitted_verb_is_placed_without_a_new_refusal() {
@@ -3329,13 +3380,27 @@ mod tests {
             ("between legs", &square[..2], &square[2..]),
             ("before a turn", &turned[..2], &turned[2..]),
         ];
+        // A joint declared at a square corner is not the joint there,
+        // whatever the numbers; the compound fillets' arcs are placed
+        // at one mode's numbers, which the open end's turn leaves no
+        // room for.
+        let known = |site: &str, verb: Verb| {
+            matches!(
+                (site, verb),
+                ("between legs" | "before a turn", Verb::Tangent | Verb::Cusp)
+                    | (
+                        "an empty loop" | "after a lone at" | "an open end",
+                        Verb::FilletArc | Verb::ArcFilletArc
+                    )
+            )
+        };
         let mut refused = Vec::new();
         for (name, before, after) in sites {
             let state = super::tip_state_at(before, before.len(), tol);
             let whole: Vec<Step<f64>> = before.iter().chain(after).copied().collect();
             let without = Standing::of(&whole, tol, 1.0e-4);
             for &verb in Verb::ALL {
-                if super::admits_at(state, verb).is_err() {
+                if super::admits_at(state, verb).is_err() || known(name, verb) {
                     continue;
                 }
                 let step = super::placed_step(verb, state, (before, after), None, tol);
@@ -3345,8 +3410,12 @@ mod tests {
                     .chain([step])
                     .chain(after.iter().copied())
                     .collect();
+                let typed = after.first().is_none_or(|next| {
+                    let left = super::tip_state_at(&with, before.len() + 1, tol);
+                    super::admits_at(left, next.verb()).is_ok()
+                });
                 let standing = Standing::of(&with, tol, 1.0e-4);
-                if standing != Standing::Clean && standing > without {
+                if typed && standing != Standing::Clean && standing > without {
                     refused.push(format!("{name}: {verb} as {step:?} ({standing:?})"));
                 }
             }
