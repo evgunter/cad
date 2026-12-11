@@ -134,7 +134,6 @@ use crate::curve_pair::MeetFault;
 use crate::pcurve_cache::spline_incidence::{Cell, Control, Cut, Fraction};
 use crate::roots::Unsettled;
 
-
 /// A residual's coefficient against the band: whether a region's points
 /// all stand off one plane through the line. The spline face door's own
 /// name for a box's clearance (`spline_face`'s).
