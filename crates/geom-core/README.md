@@ -669,8 +669,12 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   distances from that point, each read from below and from above. A
   verdict used over more or less reads the extent it is used over. A
   direction drawn between them has no extent of its own, and a verdict
-  on it reads the extent it is used over: that same part, or the face
-  the direction lies in. That point is the origin of a tilt bound,
+  on it reads the extent it is used over, as far as that runs along
+  the direction. Inside the wedge of two extents that is the segment
+  joining their far points, each read from below and from above, and
+  not their lesser; turned outside it (a corner past half a turn), that
+  same part; else the face the direction lies in, or, for a cone's
+  axis, its rulings. That point is the origin of a tilt bound,
   not a claim about the entity: any point is sound provided the datum
   and its lever are read at the same one, so a record whose verdicts
   all read from one point over one extent may hold that extent's lever,
