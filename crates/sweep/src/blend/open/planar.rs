@@ -1023,9 +1023,7 @@ fn mitre_region<T: Decide>(
                 turn.foot_on(face)?
             };
             let curve = &l.trim_on(face)?.0;
-            let geom::Curve3::Line(line) = curve else {
-                return None;
-            };
+            let line = curve.as_line()?;
             let [a, b, c] = [p, far, ended].map(|x| line.param(x));
             let window = geom::cover::ParamWindow::new(a.min(b).min(c), a.max(b).max(c));
             Some(hull.hull(curve.cover_over(window).ok()?))
