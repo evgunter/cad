@@ -1220,7 +1220,8 @@ fn split_rim<T: Decide + Bounds + topo::AtRestPolicy>(
 
 /// One new edge awaiting its description, as
 /// [`Described`](crate::blend::surgery::Described) holds it.
-pub(in crate::blend) type DescribedEdge<T> = (EdgeKey, ContactCarrier<T>, EdgeKey);
+pub(in crate::blend) type DescribedEdge<T> =
+    (EdgeKey, ContactCarrier<T>, crate::blend::chain::LinkAt);
 
 /// The two split rims of one cut-off end — `face_a`'s, then `face_b`'s —
 /// as [`cut_off`] leaves them for [`fold_sliver`].
@@ -1287,7 +1288,14 @@ pub(in crate::blend) fn cut_off<T: Decide + Bounds + topo::AtRestPolicy>(
         )
         .map_err(|e| op("end cut-off mef", e))?;
     rec.arcs.push((created.edge, v, crease));
-    Ok((CutRims { a, b }, (created.edge, end.carrier(), crease)))
+    Ok((
+        CutRims { a, b },
+        (
+            created.edge,
+            end.carrier(),
+            crate::blend::chain::LinkAt::edge(crease),
+        ),
+    ))
 }
 
 /// **Carve step 3 at one end**: fold the sliver into `band` across the

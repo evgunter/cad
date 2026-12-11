@@ -994,8 +994,12 @@ pub enum ContactUnbuilt {
     /// two sides' boundary cells at each.
     Ends,
     /// An end does not run into one plane face per side, the two on one
-    /// stored plane.
+    /// stored plane square to the line.
     Caps,
+    /// A face of the body other than the contact's supports and caps
+    /// may meet a band's horn: its certified box meets the box of the
+    /// prism that holds the horn.
+    Clearance,
 }
 
 impl ContactUnbuilt {
@@ -1013,7 +1017,13 @@ impl ContactUnbuilt {
                  a cylinder and a plane, or a straight edge"
             }
             Self::Ends => "has no two recorded ends where its line leaves the two pieces' faces",
-            Self::Caps => "does not end in one plane face on each side, both on one plane",
+            Self::Caps => {
+                "does not end in one plane face on each side, both on one plane square to the line"
+            }
+            Self::Clearance => {
+                "has a face of the body near a band's horn that the contact's box screen cannot \
+                 certify clear"
+            }
         }
     }
 }
@@ -2635,7 +2645,8 @@ impl BlendError {
             ),
             Self::Repeated { .. } => write!(
                 f,
-                "the request names one edge or contact twice. Recourse: request each once"
+                "the request names one edge or contact twice. Recourse: request each edge or \
+                 contact once"
             ),
             Self::ContactUnbuilt { why, .. } => write!(
                 f,
@@ -2880,7 +2891,7 @@ mod recourse_tests {
     /// appends no named CONSTANT — not that it offers the caller
     /// nothing. `Size` and `Repeated` both route here
     /// and both end their own `Display` arm in a second request
-    /// ("supply a positive radius or setback", "request each edge
+    /// ("supply a positive radius or setback", "request each edge or contact
     /// once"), which is a recourse by the definition issue 1278 uses.
     /// That advice is owed a followability pin exactly like a named
     /// sentence, and has one:
@@ -3118,6 +3129,15 @@ mod recourse_tests {
             },
             BlendError::Repeated {
                 meet: crate::blend::Meet::Edge(EdgeKey::default()),
+            },
+            BlendError::ContactUnbuilt {
+                contact: topo::Contact::new(
+                    &topo::Body::<f64>::new(),
+                    topo::Cell::Edge(EdgeKey::default()),
+                    topo::Cell::Face(FaceKey::default()),
+                )
+                .expect("two cells of an empty body bound nothing"),
+                why: super::ContactUnbuilt::Transverse,
             },
             BlendError::Size {
                 refusal: BlendSizeRefusal::Size(

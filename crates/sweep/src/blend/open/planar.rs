@@ -1288,7 +1288,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
                     } => ContactCarrier::CornerArc { center, radius },
                     CornerArcs::Ball(..) | CornerArcs::Chords => ContactCarrier::Chord,
                 },
-                m.pair.third,
+                crate::blend::chain::LinkAt::edge(m.pair.third),
             ));
             rec.trims.push((created.edge, m.pair.third, f));
         }
@@ -1321,7 +1321,11 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
                     tol,
                 )
                 .map_err(|e| op("trimline mef", e))?;
-            described.push((created.edge, trim_carrier(chord.edge, f)?, chord.edge));
+            described.push((
+                created.edge,
+                trim_carrier(chord.edge, f)?,
+                crate::blend::chain::LinkAt::edge(chord.edge),
+            ));
             // The chord runs foot(from) → foot(to): it parallels its
             // own source edge, in this support face. Birth data,
             // straight off the plan.
@@ -1466,7 +1470,11 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
                 },
                 CornerArcs::Chords => ContactCarrier::Chord,
             };
-            described.push((created.edge, carrier, l.edge()));
+            described.push((
+                created.edge,
+                carrier,
+                crate::blend::chain::LinkAt::edge(l.edge()),
+            ));
             rec.arcs.push((created.edge, vertex, l.edge()));
             Ok(created.edge)
         };
@@ -1758,7 +1766,11 @@ fn overrun_cut<T: Decide + topo::AtRestPolicy>(
         )
         .map_err(|e| op("overrun mev", e))?;
     let crease = t.links[o.far].edge();
-    described.push((created.edge, planned.carrier.clone(), crease));
+    described.push((
+        created.edge,
+        planned.carrier.clone(),
+        crate::blend::chain::LinkAt::edge(crease),
+    ));
     rec.arcs.push((created.edge, t.turn.vertex, crease));
     rec.feet.push((created.vertex, t.turn.vertex, near));
     Ok(created.vertex)
@@ -1814,7 +1826,11 @@ fn turn_fusion<T: Decide + topo::AtRestPolicy>(
             tol,
         )
         .map_err(|e| op("mitre mef", e))?;
-    described.push((created.edge, t.mitre.clone(), t.links[0].edge()));
+    described.push((
+        created.edge,
+        t.mitre.clone(),
+        crate::blend::chain::LinkAt::edge(t.links[0].edge()),
+    ));
     rec.mitres.push((created.edge, v));
     let (sp, sm) = halves_of(body, strut)
         .ok_or_else(|| unresolved(EntityId::Edge(strut), "a turn's strut"))?;

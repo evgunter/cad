@@ -277,6 +277,22 @@ pub struct BlendNaming {
     /// piece of the edge the carve split there.
     pub sections: Vec<(EdgeKey, EdgeKey, VertexKey)>,
 
+    /// Band face ← the line contact whose void crescent it fills.
+    pub contact_bands: Vec<(FaceKey, topo::Contact)>,
+    /// Trimline edge ← (the line contact, the support face it lies in).
+    pub contact_trims: Vec<(EdgeKey, topo::Contact, FaceKey)>,
+    /// End arc edge ← the line contact whose band it ends, in the cap
+    /// the contact's two pieces now share.
+    pub contact_arcs: Vec<(EdgeKey, topo::Contact)>,
+    /// Foot vertex ← (the line contact, the support face whose rim it
+    /// splits).
+    pub contact_feet: Vec<(VertexKey, topo::Contact, FaceKey)>,
+    /// What a contact's carve made of each source cell it changed
+    /// (`open::contact`): its supports and caps divided, their strips
+    /// and slivers removed, its rims divided at their feet. The removed
+    /// members are keys of the body before the strips and slivers died
+    /// ([`Self::carry_contacts`]'s `removed`).
+    pub contact_fates: Vec<(topo::Cell, topo::Fate)>,
     /// What the blend retired from the source.
     pub dead: Retired,
 
@@ -314,6 +330,11 @@ impl BlendNaming {
             meridian_remnants: Vec::new(),
             slits: Vec::new(),
             sections: Vec::new(),
+            contact_bands: Vec::new(),
+            contact_trims: Vec::new(),
+            contact_arcs: Vec::new(),
+            contact_feet: Vec::new(),
+            contact_fates: Vec::new(),
             dead: Retired::default(),
             edge_joins: Vec::new(),
             source: topo::SourceGeometry::default(),
@@ -421,6 +442,9 @@ impl BlendNaming {
                 }),
             );
         }
+        for (cell, fate) in &self.contact_fates {
+            lineage = remove(lineage, *cell, fate.clone());
+        }
         lineage.from_source(self.source.clone())
     }
 
@@ -436,9 +460,15 @@ impl BlendNaming {
         &self,
         records: &topo::ContactRecords,
         body: &topo::Body<T>,
+        removed: Option<&topo::Body<T>>,
         band: geom_core::Band,
         region: Option<T::RegionLane>,
     ) -> Result<topo::ContactRecords, topo::CarryRefusal> {
-        records.carried_through(0, &self.lineage(), body, band, region)
+        match removed {
+            Some(removed) => {
+                records.carried_through_removing(0, &self.lineage(), body, removed, band, region)
+            }
+            None => records.carried_through(0, &self.lineage(), body, band, region),
+        }
     }
 }

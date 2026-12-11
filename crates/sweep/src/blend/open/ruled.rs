@@ -280,7 +280,7 @@ pub(in crate::blend) fn ruled_phase<T: Decide + Bounds + topo::AtRestPolicy>(
         described.push((
             created.edge,
             ContactCarrier::TrimLine(open_trimline(l, face)?),
-            crease,
+            crate::blend::chain::LinkAt::edge(crease),
         ));
         rec.trims.push((created.edge, crease, face));
         trims.push(created.edge);

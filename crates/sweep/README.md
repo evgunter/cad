@@ -572,6 +572,37 @@ and a cylinder meeting a plane in a circle, a knife's supports are
 never either on a valid body, and a knife meets
 `ChamferArmUnsupported` as any other curved pair does.
 
+**A blend site is an edge or a recorded line contact.** A request names
+where two faces meet by one key, `blend::Meet`: an edge, or a contact
+record of the operand (`topo::Contact`) whose two cells, on two pieces
+of material or on one piece and itself, touch along a line. The
+battery lowers a contact to one `Link` per void crescent at the line
+(`blend::contact`), each keyed by the contact and an internal crescent
+index and joined to no other link. Its supports are the faces that
+bound the crescent on either side: the side's face, or of an edge on
+the line the face of its seam that leaves the line toward the crescent.
+Its ends are the contact's two end records, the touches of its sides'
+boundary cells where the line leaves them, each running into one plane
+cap per side on one stored plane. A side's sheet is smooth (a face, or
+a seam of one surface), so the touch is tangent and each crescent is a
+slit's, read by the knife's arm and room (`fillet3_knife_room`); the
+chamfer meets `ChamferArmUnsupported` there as at every knife.
+Predicates 1 and 3 read the link along its line, and predicate 6 decides
+each cap square to it (`fillet3_cap_transverse`). Predicate 2 is a box
+screen (`open::contact::clear`): a face of the body other than the
+contact's supports and caps whose certified box meets the box of a
+horn's prism refuses. The carve (`open::contact`) folds the two
+solids into one, cuts each support's strip along its trimlines, joins
+the two caps across the line (a cross-shell `kfmrh`, then each end arc
+an `mekr` or `mef`), merges the strips and end slivers into one annulus
+and splits it into the two bands; the piece sort at finish counts the
+solids. The contact's cells and its end records' cells are read as
+removed in the source, so the carry consumes those records. A
+transverse touch, an oblique or curved cap, a touch that is not
+straight and a contact without two recorded ends refuse
+`BlendError::ContactUnbuilt`. A requested edge that lies on a contact is
+still a seam of its own solid, and its blend is the identity.
+
 **A rim's ball is decided to exist before any arm reads it.** At a
 rim the ball's centre is the crossing of the supports' `r`-offsets that
 returns the rim as `r → 0`, and past some radius the offsets do not

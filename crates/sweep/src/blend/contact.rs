@@ -215,9 +215,7 @@ fn touch_line<T: geom_core::Decide + Bounds>(
         ) => {
             let (c1, a) = (f1.origin(), f1.axis());
             let d = f2.origin() - c1;
-            let across = d - a * d.dot(a);
-            let dist = across.norm();
-            let u = across / dist;
+            let (u, dist) = (d - a * d.dot(a)).direction_and_length();
             let (r1, r2) = (r1.get(), r2.get());
             // Outside each other the cylinders touch on the segment
             // between their axes; one inside the other, on the far side
@@ -329,7 +327,7 @@ fn end_point<T: geom_core::Decide + Bounds>(
                     let d2 = l.dir.get();
                     let w = origin - l.origin;
                     let b = dir.dot(d2);
-                    let t = (b * d2.dot(w) - dir.dot(w)) / (T::one() - b * b);
+                    let t = (b * d2.dot(w) - dir.dot(w)) / (T::one() - b.powi(2));
                     Some(origin + dir * t)
                 }
                 _ => None,

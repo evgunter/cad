@@ -837,7 +837,7 @@ fn record<T: Real>(
         Section::Circle(circle) => ContactCarrier::Section(circle),
         Section::Generator => ContactCarrier::Generator,
     };
-    described.push((split.near, carrier, link));
+    described.push((split.near, carrier, crate::blend::chain::LinkAt::edge(link)));
     record_feet(rec, split, host_foot, vertex, band);
     rec.sections.push((split.near, split.source, vertex));
     rec.dead.vertices.push(vertex);

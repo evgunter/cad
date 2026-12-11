@@ -234,12 +234,13 @@ use super::battery::{
     BatteryVerdict, Convexity, SupportPairs, blend_sense, face_clearance_margin, junction_pairs,
 };
 use super::build::{Blended, face_cycle, face_cycle_edges, fan_at, outward_of};
-use super::chain::{Chain, ChainClosure, Link};
+use super::chain::{Chain, ChainClosure, Link, LinkAt};
 use super::consume::Feature;
 use super::junction::{
     self, Passage, RimCarrier, rim_carrier, rim_trim_circles, scaled, strut_foot,
 };
 use super::naming::{BlendNaming, RimSide, second_support_is_host};
+use super::open::contact::ContactPlan;
 use super::open::end_face::{CapSliver, CycleReading, EndCut, foot_param, shared_rims_clear};
 use super::open::planar::{
     BlankPlan, Corner, CutOffPlan, JunctionPlan, MixedLinkPlan, TurnPlan, blank_phase, corner_plan,
@@ -581,11 +582,18 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<Blended<T>, BlendError> {
     let source: &Body<T> = operand;
-    if let Some(link) = verdict.contacts.first() {
-        return Err(unbuilt_geometry(
-            link.meet.entity(),
-            "a line contact's band reached a surgery that has no carve for it",
-        ));
+    // A contact's two crescents are planned together, before anything
+    // is built ([`super::open::contact`]).
+    let mut contact_plans: Vec<ContactPlan<'_, T>> = Vec::new();
+    for pair in verdict.contacts.chunks(2) {
+        let [a, b] = pair else {
+            return Err(disagrees(
+                verdict.contacts[0].meet.entity(),
+                "a contact lowers to its two crescents' links",
+            ));
+        };
+        super::open::contact::clear(source, [a, b], band)?;
+        contact_plans.push(ContactPlan::plan([a, b], band)?);
     }
     // Every chain is carved inside the one shell its links lie in; the
     // body's other shells and solids are carried through untouched.
@@ -885,8 +893,21 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         let l = plan.link();
         blend_rows.push((l, face, l.link().blend.surface.clone()));
     }
+    let mut contact_carves = Vec::with_capacity(contact_plans.len());
+    for plan in &contact_plans {
+        contact_carves.push(plan.carve_ends(&mut body, &mut rec, &mut described, tol)?);
+    }
+    let mut contact_faces: Vec<(FaceKey, &Link<T>)> = Vec::new();
+    for (plan, carve) in contact_plans.iter().zip(&mut contact_carves) {
+        carve.carve_bands(&mut body, source, &sources, &mut rec, tol)?;
+        contact_faces.extend(super::open::contact::band_links(plan, carve));
+    }
     blend_rows.sort_by_key(|(o, _, _)| o.edge());
-    let blend_faces: Vec<FaceKey> = blend_rows.iter().map(|(_, f, _)| *f).collect();
+    let blend_faces: Vec<FaceKey> = blend_rows
+        .iter()
+        .map(|(_, f, _)| *f)
+        .chain(contact_faces.iter().map(|(f, _)| *f))
+        .collect();
     // **A face's sense bit, the face's and not the verb's.** A
     // rolling-ball band's or corner ball's chart normal is the radial
     // one, which is outward exactly on a convex chain, so it folds the
@@ -989,6 +1010,16 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         )
         .map_err(|e| op("blend face surface", e))?;
     }
+    for &(fk, link) in &contact_faces {
+        body.set_face_surface(
+            fk,
+            FaceSurface::New {
+                surface: link.blend.surface.clone(),
+                sense: link_sense(link)?,
+            },
+        )
+        .map_err(|e| op("contact band surface", e))?;
+    }
     for (i, c) in corners.iter().enumerate() {
         let fk = corner_faces[i];
         body.set_face_surface(
@@ -1016,6 +1047,18 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
 
     body.close_already_checked();
     let mut body = blended;
+    for (plan, carve) in contact_plans.iter().zip(&contact_carves) {
+        rec.contact_fates.extend(carve.fates(&body, plan.ends()));
+    }
+    let mut shells = shells;
+    for &(fk, _) in &contact_faces {
+        if let Some(shell) = body.get_face(fk).map(|f| f.shell)
+            && !shells.contains(&shell)
+        {
+            shells.push(shell);
+        }
+    }
+    shells.sort_unstable();
 
     // The records name only keys the caller handed in
     // (`records_rooted`), checked at the one place that still holds both
@@ -1050,6 +1093,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         .carry_contacts(
             topo::FinishedBody::records(operand),
             &body,
+            (!contact_carves.is_empty()).then_some(source),
             band,
             T::region_lane(),
         )
@@ -4285,7 +4329,7 @@ pub(super) enum ContactCarrier<T: Real> {
 /// The third element is the REQUESTED link the contact edge belongs
 /// to — the site a refusal at the description pass names, since the
 /// contact edge's own key is one no caller holds.
-pub(super) type Described<T> = Vec<(EdgeKey, ContactCarrier<T>, EdgeKey)>;
+pub(super) type Described<T> = Vec<(EdgeKey, ContactCarrier<T>, LinkAt)>;
 
 // ------------------------------------------------------------------
 // The rim phase: one torus band per closed chain, in place.
@@ -4724,7 +4768,7 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
         described.push((
             created.edge,
             trim_contact(l0, curve, t0, t1),
-            plane_walk[i].2,
+            crate::blend::chain::LinkAt::edge(plane_walk[i].2),
         ));
     }
 
@@ -4778,7 +4822,11 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
             )
             .map_err(|e| op("rim mate trim mef", e))?;
         let (curve, t0, t1) = scaled(&rc, cb, sb, !rc.plus_on_host);
-        described.push((created.edge, trim_contact(l0, curve, t0, t1), e));
+        described.push((
+            created.edge,
+            trim_contact(l0, curve, t0, t1),
+            crate::blend::chain::LinkAt::edge(e),
+        ));
         rec.rim_trims.push((created.edge, e, RimSide::Mate));
         tb_edges.push(created.edge);
     }
@@ -4849,7 +4897,11 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
             // The slit SURVIVES as the band's own double-traversed
             // meridian: a birth row, not a death.
             rec.slits.push((mr, msrc, band_named.clone()));
-            described.push((mr, slit, plane_walk[idx].2));
+            described.push((
+                mr,
+                slit,
+                crate::blend::chain::LinkAt::edge(plane_walk[idx].2),
+            ));
             band_surface = Some(seamed);
         } else {
             sources.kef_minted(body, hp, "rim strut kef", tol)?;
@@ -5729,7 +5781,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
                 arcs[i].host_window.0,
                 arcs[i].host_window.1,
             ),
-            *link,
+            crate::blend::chain::LinkAt::edge(*link),
         ));
     }
     for (i, link) in link_edges.iter().enumerate() {
@@ -5741,12 +5793,16 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
                 arcs[i].mate_window.0,
                 arcs[i].mate_window.1,
             ),
-            *link,
+            crate::blend::chain::LinkAt::edge(*link),
         ));
     }
     // The slit is the band's own seam; the arc the closure crossing
     // starts is the link it belongs to.
-    described.push((mate_feet[ann.closure].near, slit, link_edges[closure_arc]));
+    described.push((
+        mate_feet[ann.closure].near,
+        slit,
+        crate::blend::chain::LinkAt::edge(link_edges[closure_arc]),
+    ));
 
     // Birth data. A host foot is the band's foot on the host support; a
     // mate foot is a split of that support's seam; the closure
@@ -6054,8 +6110,16 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
 
     let mut described: Described<T> = Vec::new();
     for (i, l) in links.iter().enumerate() {
-        described.push((host_trims[i].edge, trims[i].0.contact(), l.edge()));
-        described.push((mate_trims[i].edge, trims[i].1.contact(), l.edge()));
+        described.push((
+            host_trims[i].edge,
+            trims[i].0.contact(),
+            crate::blend::chain::LinkAt::edge(l.edge()),
+        ));
+        described.push((
+            mate_trims[i].edge,
+            trims[i].1.contact(),
+            crate::blend::chain::LinkAt::edge(l.edge()),
+        ));
         rec.rim_trims
             .push((host_trims[i].edge, l.edge(), RimSide::Host));
         rec.rim_trims
@@ -6187,6 +6251,54 @@ impl SourceFaces {
         body.kef_minting(dying, tol).map_err(|e| op(site, e))?;
         Ok(())
     }
+
+    /// **Merge a face into its neighbour across one edge**, where the
+    /// carve left the two on one stored surface facing one way: the one
+    /// move besides [`Self::kef_minted`]'s that may kill a SOURCE face,
+    /// since the face it kills is held whole by the one it joins.
+    ///
+    /// # Errors
+    ///
+    /// [`BlendError::SurgeryInvariant`] where the two faces are not on
+    /// one surface facing one way, or the half does not resolve;
+    /// [`BlendError::Op`] where the kill refuses.
+    pub(super) fn kef_merging<T: Decide>(
+        &self,
+        body: &mut Body<T>,
+        dying: HalfEdgeKey,
+        site: &'static str,
+        tol: Tol,
+    ) -> Result<(), BlendError> {
+        let broken = || {
+            invariant_broken(
+                EntityId::HalfEdge(dying),
+                "a merge's two faces lie on one stored surface facing one way",
+            )
+        };
+        let mate = body
+            .get_half_edge(dying)
+            .and_then(|h| halves_of(body, h.edge))
+            .map(|(a, b)| if a == dying { b } else { a })
+            .ok_or_else(broken)?;
+        let face = |he| body.face_of_half_edge(he).and_then(|f| body.get_face(f));
+        let dying_face = match (face(dying), face(mate)) {
+            (Some(x), Some(y)) if x.surface == y.surface && x.sense == y.sense => {
+                body.face_of_half_edge(dying).ok_or_else(broken)?
+            }
+            _ => return Err(broken()),
+        };
+        // The face the merge kills is the carve's to kill: it is held
+        // whole by the one it joins.
+        let mut allowed = self.consumed.clone();
+        if let Err(at) = allowed.binary_search(&dying_face) {
+            allowed.insert(at, dying_face);
+        }
+        Self {
+            faces: self.faces.clone(),
+            consumed: allowed,
+        }
+        .kef_minted(body, dying, site, tol)
+    }
 }
 
 /// **A cut-off arc's window from `p0` to `p1`** on its carrier: `p0`'s
@@ -6271,7 +6383,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     edge: EdgeKey,
     carrier: ContactCarrier<T>,
-    link: EdgeKey,
+    link: LinkAt,
     band: Band,
     tol: Tol,
 ) -> Result<(), BlendError> {
@@ -6349,9 +6461,8 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
                 detail: "a contact arc's radius is no size, though it is a minted band's or \
                          the request's",
             })?;
-            let (circle, end) = contact_arc_frame(center, radius, (p0, p1), plane, band).map_err(
-                carrier_frame_refused(BlendSite::edge(link), EntityId::Edge(edge)),
-            )?;
+            let (circle, end) = contact_arc_frame(center, radius, (p0, p1), plane, band)
+                .map_err(carrier_frame_refused(link.site(), EntityId::Edge(edge)))?;
             (Curve3::Circle(circle), T::zero(), end)
         }
         // The plan ran the section forward from one foot to the other;
@@ -6389,7 +6500,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         // refuses at the requested link as an unbuilt geometry.
         .ok_or_else(|| {
             unbuilt_geometry(
-                EntityId::Edge(link),
+                link.entity(),
                 "a junction's section does not certify as the shared row of its two bands",
             )
         })?;
@@ -6445,7 +6556,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         // repaired by storing a description the routing did not
         // choose.
         let escalated = |escalation: geom_brep::MustCarryEscalation| BlendError::Escalated {
-            site: BlendSite::edge(link),
+            site: link.site(),
             decision: BlendDecision::of_contact(escalation.rung()),
             source: escalation.diag(),
         };
@@ -6580,6 +6691,13 @@ fn records_rooted<T: Real>(source: &topo::Body<T>, rec: &BlendNaming) {
         meridian_remnants,
         slits,
         sections,
+        contact_bands,
+        contact_trims,
+        contact_arcs,
+        contact_feet,
+        // The fates name source cells by construction: each is a cell the
+        // carve read off the source.
+        contact_fates: _,
         dead:
             super::naming::Retired {
                 faces: _,
@@ -6634,10 +6752,29 @@ fn records_rooted<T: Real>(source: &topo::Body<T>, rec: &BlendNaming) {
              source body does not carry (kernel bug)",
         );
     }
+    let contact_sources = contact_bands
+        .iter()
+        .map(|(_, c)| c)
+        .chain(contact_trims.iter().map(|(_, c, _)| c))
+        .chain(contact_arcs.iter().map(|(_, c)| c))
+        .chain(contact_feet.iter().map(|(_, c, _)| c));
+    for c in contact_sources {
+        assert!(
+            c.cells().iter().all(|&cell| match cell {
+                topo::Cell::Vertex(v) => source.get_vertex(v).is_some(),
+                topo::Cell::Edge(e) => source.get_edge(e).is_some(),
+                topo::Cell::Face(f) => source.get_face(f).is_some(),
+            }),
+            "surgery postcondition: a birth row names {c:?} as its source, whose cells the \
+             source body does not carry (kernel bug)",
+        );
+    }
     let face_sources = trims
         .iter()
         .map(|(_, _, f)| f)
-        .chain(feet.iter().map(|(_, _, f)| f));
+        .chain(feet.iter().map(|(_, _, f)| f))
+        .chain(contact_trims.iter().map(|(_, _, f)| f))
+        .chain(contact_feet.iter().map(|(_, _, f)| f));
     for f in face_sources {
         assert!(
             source.get_face(*f).is_some(),

@@ -1,0 +1,263 @@
+//! **A blend names a line contact as its site** (BAND,
+//! `work/band/a-blend-names-a-line-contact-as-its-site.md`).
+//!
+//! Two pieces of material that touch along a line (or one piece that
+//! touches itself) hold a contact record of the two cells that touch. A
+//! fillet requested at that record fills every void crescent at the line,
+//! each with the knife's band, and the result is one solid where the
+//! pieces were two: the band joins them. Each row builds its operand
+//! through the public doors, requests the record by `Meet::Contact`, and
+//! checks the volume the fillet added against the crescents' closed form
+//! (Green's theorem over the three arcs that bound each horn, times the
+//! prism's unit depth), the result's solid count, and that the record is
+//! consumed. The refusals are pinned beside them: a ball past the room a
+//! crescent opens to (`KnifeRefusal::NoRoom`), and the chamfer, whose
+//! arms are not a knife's pair.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::f64::consts::PI;
+
+use geom_core::{Point2, Tol};
+use profile::test_support::bulge_loop;
+use profile::{ProfileLoop, SketchPlane};
+use sweep::blend::{BlendError, KnifeRefusal, Meet, chamfer_edges, fillet_edges};
+use sweep::test_support::{corners, extruded, finished};
+use topo::{AtRestBody, BooleanResult, Cell, Contact, ContactKind};
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+/// `loops` extruded over `z ∈ [0, 1]`, finished.
+fn slab(loops: Vec<ProfileLoop<f64>>) -> AtRestBody<f64> {
+    finished(
+        "a slab",
+        extruded(SketchPlane::xy(), loops, 1.0, tol()),
+        tol(),
+    )
+}
+
+fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> ProfileLoop<f64> {
+    bulge_loop(corners(&[(x0, y0), (x1, y0), (x1, y1), (x0, y1)]))
+}
+
+/// The circle of radius `r` about `c`, two half-turn bulges from the
+/// point at angle `seam` and its antipode: where the circle's chart is
+/// split, which decides whether an edge lies on a touch.
+fn circle(c: (f64, f64), r: f64, seam: f64) -> ProfileLoop<f64> {
+    let (s, k) = seam.sin_cos();
+    bulge_loop(vec![
+        (Point2::new(c.0 + r * k, c.1 + r * s), 1.0),
+        (Point2::new(c.0 - r * k, c.1 - r * s), 1.0),
+    ])
+}
+
+fn union(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
+    match topo::union(a, b, tol()) {
+        Ok(BooleanResult::Body(r)) => r.body,
+        other => panic!("{what}: {other:?}"),
+    }
+}
+
+fn volume(what: &str, body: &AtRestBody<f64>) -> f64 {
+    topo::test_support::pinned_volume(what, body, tol()).volume
+}
+
+/// The one record of `body` that touches along a line (its cells are no
+/// vertex) and lies on `x = at.0, y = at.1` — read by kind, and placed by
+/// its cells' own points.
+fn line_contact(what: &str, body: &AtRestBody<f64>) -> Contact {
+    let found: Vec<Contact> = body
+        .records()
+        .rows()
+        .iter()
+        .map(|r| r.record)
+        .filter(|c| {
+            matches!(
+                c.kind(),
+                ContactKind::EdgeEdge(..) | ContactKind::EdgeFace(..) | ContactKind::FaceFace(..)
+            ) && c.cells().iter().all(|cell| match *cell {
+                // A cap rim's touch at a point is not the line.
+                Cell::Edge(e) => {
+                    let (v0, v1) = body.edge_vertices(e).unwrap();
+                    let p = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                    (p(v0).z - p(v1).z).abs() > 0.5
+                }
+                Cell::Face(_) => true,
+                Cell::Vertex(_) => false,
+            })
+        })
+        .collect();
+    let [contact] = found[..] else {
+        panic!("{what}: one line contact, found {found:?}");
+    };
+    contact
+}
+
+/// The fillet of `contact` at `r`, built: the result, and the volume it
+/// added.
+fn filleted(
+    what: &str,
+    operand: &AtRestBody<f64>,
+    contact: Contact,
+    r: f64,
+) -> (AtRestBody<f64>, f64) {
+    let out = fillet_edges(operand, &[Meet::Contact(contact)], r, tol()).unwrap_or_else(|e| {
+        panic!(
+            "{what} at r = {r}: refused {:?}: {}",
+            e.error,
+            e.render(geom_brep::recourse::Reading::Build)
+        )
+    });
+    assert_eq!(
+        out.blend_faces.len(),
+        2,
+        "{what}: one band per void crescent"
+    );
+    let body = finished(what, out.body, tol());
+    let dv = volume(what, &body) - volume(what, operand);
+    (body, dv)
+}
+
+fn assert_close(what: &str, got: f64, want: f64) {
+    assert!(
+        (got - want).abs() < 1e-9 * want.abs().max(1.0),
+        "{what}: ΔV {got} against the closed form {want}"
+    );
+}
+
+/// **One horn between two unit circles about `(0, 0)` and `(2, 0)`**,
+/// touching at `(1, 0)`: the ball of radius `r` rests `1 + r` from both
+/// centres, at `(1, h)`, `h = √(r² + 2r)`. The horn is the triangle of
+/// the three centres less the two unit sectors (half-angle `α = atan h`
+/// each) and the ball's sector (`π − 2α`).
+fn tube_horn(r: f64) -> f64 {
+    let h = (r * r + 2.0 * r).sqrt();
+    let alpha = h.atan();
+    h - alpha - r * r * (PI - 2.0 * alpha) / 2.0
+}
+
+/// **One horn between a unit circle about `(0, 1)` and the line `y = 0`**
+/// it touches at the origin: the ball rests at `(2√r, r)`. The horn is
+/// the trapezoid of the two centres over their feet on the line, less
+/// the circle's sector (angle `θ`, `cos θ = (1 − r)/(1 + r)`) and the
+/// ball's (`π − θ`).
+fn rod_horn(r: f64) -> f64 {
+    let x = 2.0 * r.sqrt();
+    let theta = ((1.0 - r) / (1.0 + r)).acos();
+    x * (1.0 + r) / 2.0 - theta / 2.0 - r * r * (PI - theta) / 2.0
+}
+
+/// The kiss's records, consumed: none of them is on the result.
+fn consumed(what: &str, before: &AtRestBody<f64>, after: &AtRestBody<f64>, contact: Contact) {
+    assert!(
+        !after.records().rows().iter().any(|r| r.record == contact),
+        "{what}: the contact's record is consumed"
+    );
+    assert!(
+        after.records().len() < before.records().len(),
+        "{what}: the touch's records are consumed ({} → {})",
+        before.records().len(),
+        after.records().len()
+    );
+}
+
+/// **Two unit tubes kissing**, seams on the line (an edge–edge record)
+/// and off it (face–face): one solid, both crescents filled, the record
+/// consumed.
+#[test]
+fn two_kissing_tubes_fillet_into_one_solid() {
+    for (form, seam) in [("seams on the line", 0.0), ("seams off the line", PI / 2.0)] {
+        let a = slab(vec![circle((0.0, 0.0), 1.0, seam)]);
+        let b = slab(vec![circle((2.0, 0.0), 1.0, seam)]);
+        let kiss = union(form, &a, &b);
+        assert_eq!(kiss.solids().count(), 2, "{form}: two solids before");
+        let contact = line_contact(form, &kiss);
+        for r in [0.05, 0.3] {
+            let what = format!("{form} at r = {r}");
+            let (built, dv) = filleted(&what, &kiss, contact, r);
+            assert_close(&what, dv, 2.0 * tube_horn(r));
+            assert_eq!(built.solids().count(), 1, "{what}: one solid");
+            consumed(&what, &kiss, &built, contact);
+        }
+    }
+}
+
+/// **The same tubes bridged elsewhere**: a block across both tubes above
+/// the kiss makes them one solid that touches itself along the kiss,
+/// round the void the block closes off. Its fillet fills both crescents
+/// and the solid loses its self-contact, that void now a through hole.
+#[test]
+fn bridged_tubes_lose_their_self_contact() {
+    let a = slab(vec![circle((0.0, 0.0), 1.0, PI / 2.0)]);
+    let b = slab(vec![circle((2.0, 0.0), 1.0, PI / 2.0)]);
+    let block = slab(vec![rect(-0.5, 0.5, 2.5, 1.5)]);
+    let bridged = union("the bridged tubes", &union("the kiss", &a, &b), &block);
+    assert_eq!(bridged.solids().count(), 1, "one solid before");
+    let contact = line_contact("the bridged tubes", &bridged);
+    let r = 0.05;
+    let (built, dv) = filleted("the bridged tubes", &bridged, contact, r);
+    assert_close("the bridged tubes", dv, 2.0 * tube_horn(r));
+    assert_eq!(built.solids().count(), 1, "one solid after");
+    consumed("the bridged tubes", &bridged, &built, contact);
+}
+
+/// **A rod on a plate**, its seam on the line (an edge–face record) and
+/// off it (face–face): the same result either way.
+#[test]
+fn a_rod_on_a_plate_fillets_alike_whatever_its_seam() {
+    let plate = slab(vec![rect(-2.0, -1.0, 2.0, 0.0)]);
+    for (form, seam) in [("seam on the line", -PI / 2.0), ("seam off the line", 0.0)] {
+        let rod = slab(vec![circle((0.0, 1.0), 1.0, seam)]);
+        let on = union(form, &plate, &rod);
+        assert_eq!(on.solids().count(), 2, "{form}: two solids before");
+        let contact = line_contact(form, &on);
+        let r = 0.2;
+        let what = format!("{form} at r = {r}");
+        let (built, dv) = filleted(&what, &on, contact, r);
+        assert_close(&what, dv, 2.0 * rod_horn(r));
+        assert_eq!(built.solids().count(), 1, "{what}: one solid");
+        consumed(&what, &on, &built, contact);
+    }
+}
+
+/// **A ball past the crescent's room refuses**: a rod of radius `½`
+/// resting inside a unit bore touches it along a line, and its crescents
+/// close at a ball of radius `½`, the gap across from the touch. Past it the knife's room is decided
+/// definitely negative and the request refuses typed at the contact; the
+/// chamfer refuses its arm there, as at every knife.
+#[test]
+fn a_contact_refuses_a_ball_past_its_room_and_the_chamfer() {
+    let block = slab(vec![
+        rect(-2.0, -2.0, 2.0, 2.0),
+        circle((0.0, 0.0), 1.0, 0.0),
+    ]);
+    let rod = slab(vec![circle((0.5, 0.0), 0.5, 0.0)]);
+    let inside = union("the rod in the bore", &block, &rod);
+    let contact = line_contact("the rod in the bore", &inside);
+    let refused = fillet_edges(&inside, &[Meet::Contact(contact)], 0.6, tol())
+        .expect_err("a ball past the room refuses");
+    assert!(
+        matches!(
+            refused.error,
+            BlendError::KnifeEdge {
+                meet: Meet::Contact(c),
+                refusal: KnifeRefusal::NoRoom { .. },
+                ..
+            } if c == contact
+        ),
+        "the knife's room refuses at the contact: {:?}",
+        refused.error
+    );
+    let chamfered = chamfer_edges(&inside, &[Meet::Contact(contact)], 0.1, tol())
+        .expect_err("the chamfer has no knife arm");
+    assert!(
+        matches!(
+            chamfered.error,
+            BlendError::ChamferArmUnsupported { meet: Meet::Contact(c), .. } if c == contact
+        ),
+        "the chamfer refuses its arm at the contact: {:?}",
+        chamfered.error
+    );
+}
