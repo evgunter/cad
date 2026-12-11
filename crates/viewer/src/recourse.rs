@@ -302,13 +302,13 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
             pair: Box::new(pair.clone()),
         }),
     });
-    // The body is offered to the product where the finding's node makes
-    // one ([`crate::world::body_read`], the door's own test) and the run
-    // gave it a value: a failed node has no body to add.
+    // The body is offered to the product where the finding's node has
+    // one to add ([`crate::world::has_a_body_to_add`]).
     let product = match &finding.evidence {
         CheckEvidence::Unused { .. } => crate::frame::finding_node(finding, doc)
-            .filter(|&node| crate::world::body_read(doc, node, None).is_some())
-            .filter(|&node| !current.run_standing().lacks(node))
+            .filter(|&node| {
+                crate::world::has_a_body_to_add(doc, current.run_standing(), node, None)
+            })
             .map(|node| {
                 Offer::commit(
                     ADD_TO_THE_PRODUCT,
@@ -332,26 +332,27 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
     assertion.into_iter().chain(product).collect()
 }
 
-/// **A product fault's offers** (D10 `[operations]`): for a slot that
-/// reads nothing or a body that is gone, **Add to the product** on each
-/// body the picture draws outside the product that the run gave a
-/// value (a failed node has no body to add); for a slot reading a
-/// copy outside the world, the same door on each such copy it can move
-/// back ([`crate::world::movable_into_world`]).
+/// **A product fault's offers** (D10 `[operations]`): for a slot
+/// reading a body that is gone, **Add to the product** on each body
+/// the picture draws outside the product that has one to add
+/// ([`crate::world::has_a_body_to_add`]: a failed node has none); for a
+/// slot reading a copy outside the world, the same door on each such
+/// copy it can move back ([`crate::world::movable_into_world`]).
 fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
     let doc = current.doc();
     let by = Speaker::of(doc);
     let add =
         |label: String, node| Offer::commit(label, SessionOp::AddToProduct { node, body: None });
     match fault.kind() {
-        ProductErrorKind::EmptyProduct | ProductErrorKind::StrandedProduct => {
+        ProductErrorKind::StrandedProduct => {
             let picture = crate::world::Picture::of(doc, current.run_standing());
             picture
                 .nodes()
                 .into_iter()
                 .filter(|&node| !picture.product.iter().any(|piece| piece.node == node))
-                .filter(|&node| crate::world::body_read(doc, node, None).is_some())
-                .filter(|&node| !current.run_standing().lacks(node))
+                .filter(|&node| {
+                    crate::world::has_a_body_to_add(doc, current.run_standing(), node, None)
+                })
                 .map(|node| {
                     add(
                         format!(
@@ -377,6 +378,11 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
                 )
             })
             .collect(),
+        // A slot that reads nothing is no fault (`frame::badge_site`):
+        // it draws no badge for offers to stand beside, and the bodies a
+        // new document has made are offered to the product in the
+        // Checks window and their own Properties.
+        ProductErrorKind::EmptyProduct => Vec::new(),
         // Each is the kernel's or a piece's to answer, in its own
         // sentence: no door of the product's makes it.
         ProductErrorKind::EvaluationOfAnotherDocument
@@ -688,6 +694,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::PlacementFails { .. }
         | Refusal::StrandedPick { .. }
         | Refusal::InTheProduct { .. }
+        | Refusal::NoValue { .. }
         | Refusal::ClaimHeld { .. } => Offers::default(),
     }
 }

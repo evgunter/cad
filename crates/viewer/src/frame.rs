@@ -2480,11 +2480,12 @@ pub fn tool_news(refusal: &PanelRefusal) -> Message {
 /// exactly when [`crate::session::DocSession::at_rest`] is — its own
 /// `None`, passed through; that doc says when.
 ///
-/// Nothing at rest refuses, so the badge counts what the check found.
-/// A document with no loud finding is [`Tone::Advisory`]: there is
-/// nothing to act on. A loud overlap between copies, or a finding the
-/// census could not look at, is [`Tone::Actionable`]: only the reader
-/// can answer it, and it leads the badge. The badge says "clear" only
+/// Nothing at rest refuses, so the badge counts what the check found,
+/// and it is [`Tone::Advisory`] whatever it counts: red is for a node
+/// that failed to evaluate, and an overlap between copies that evaluated
+/// is a finding about a document that works. A loud overlap, or a
+/// finding the census could not look at, leads the badge, because only
+/// the reader can answer it. The badge says "clear" only
 /// where the census could look at everything, and counts what it could
 /// not look at by finding: a scalar that runs no census, a `⊔` that did
 /// not gather and a malformed body are no pair.
@@ -2506,12 +2507,7 @@ pub fn at_rest_badge(at_rest: Option<&AtRestBadge>) -> Option<Badge> {
         (0, 0, _) => format!("at rest: {blind}"),
         _ => format!("at rest: {interference}; {blind}"),
     };
-    let tone = if loud > 0 || could_not_look > 0 {
-        Tone::Actionable
-    } else {
-        Tone::Advisory
-    };
-    Some(Badge::read(Subject::Document, text, tone))
+    Some(Badge::read(Subject::Document, text, Tone::Advisory))
 }
 
 /// **How much a check's finding asks of the person reading it** — a
@@ -2575,8 +2571,11 @@ pub fn check_severity(finding: &CheckFinding) -> CheckSeverity {
 /// ([`failed_badge`]). It counts the findings by [`CheckSeverity`],
 /// highest first: `checks: 1 warning, 2 notes`.
 ///
-/// `None` from the session — nothing has landed, or the registry
-/// refused — reads `checks: not run`; an EMPTY report, `checks: clear`.
+/// No report reads `checks: not run` where nothing has landed or the
+/// product gave the registry no subject (the product's own badge says
+/// why), and `checks: refused` where the registry was run and refused
+/// (`refused`, its own words, which the badge's hover says); an EMPTY
+/// report reads `checks: clear`.
 /// The report's SKIPPED checks do not count: "not checked" is a
 /// different answer from "checked and found something", and the window
 /// is where that distinction is drawn.
@@ -2588,8 +2587,9 @@ pub fn check_severity(finding: &CheckFinding) -> CheckSeverity {
 /// **A check still running at rest** ([`ChecksReport::pending`]) is
 /// not a finding: alone the badge says pending, and alongside findings
 /// it says more may come.
-pub fn checks_badge(report: Option<&ChecksReport>) -> Badge {
+pub fn checks_badge(report: Option<&ChecksReport>, refused: Option<&str>) -> Badge {
     let words = match report {
+        None if refused.is_some() => "checks: refused".to_owned(),
         None => "checks: not run".to_owned(),
         Some(report) => {
             let mut counts: BTreeMap<core::cmp::Reverse<CheckSeverity>, usize> = BTreeMap::new();
@@ -2611,9 +2611,13 @@ pub fn checks_badge(report: Option<&ChecksReport>) -> Badge {
             }
         }
     };
+    let detail = match (report, refused) {
+        (None, Some(refusal)) => format!("the checks could not run: {refusal}"),
+        _ => "show what the checks found".to_owned(),
+    };
     Badge::read(Subject::Document, words, Tone::Advisory)
         .opens()
-        .detailed("show what the checks found")
+        .detailed(detail)
 }
 
 /// **The Checks window's line for the checks still running at rest**

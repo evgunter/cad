@@ -864,8 +864,7 @@ impl ViewerBehavior<'_> {
                     bodies: crate::world::product_without(doc, var),
                 });
             }
-        } else if read.is_some()
-            && !standing.lacks(node)
+        } else if crate::world::has_a_body_to_add(doc, &standing, node, body)
             && crate::world::is_drawn(doc, &standing, node)
             && ui.button(ADD_TO_THE_PRODUCT).clicked()
         {

@@ -1268,7 +1268,10 @@ member that is never silent: it is always drawn, in the advisory tone,
 counting the findings by severity (`frame::CheckSeverity`, `unused` the
 lowest) — `checks: clear`, `checks: 1 warning, 2 notes` — so whether
 any check is flagging anything reads at a glance without reading as a
-failure, which only a node that failed to evaluate does. The profiles and held-edges
+failure, which only a node that failed to evaluate does; a registry
+that was run and refused reads `checks: refused`, its own words on
+hover and in the window, never `not run`. The at-rest badge is
+advisory for the same reason, whatever it counts. The profiles and held-edges
 reads are the two members that HOLD nothing: each writer
 re-takes its read every frame and the application zeroes it whether or
 not the viewport drew, so it says what the last frame found. The toolbar draws
@@ -1512,11 +1515,17 @@ returns (`widgets::widest_number`, over `readout::widest_render`) and
 one space after it. Below the floor a message stops narrowing and the
 pane's `ScrollArea::both()` scrolls — and a line never breaks
 inside a number `readout` renders. The toolbar is the exception that
-does not wrap at all: its two rows, the controls and the status strip
-under them, are each one line of a fixed height that scrolls sideways
-(`app`'s `toolbar_ui`, `one_line`), laid out at unbounded width, so a
-badge, the canceled line or the status runs on along its row rather
-than making the toolbar taller. `widgets::message`'s doc says why the space
+does not wrap at all: its two rows, the controls and under them the
+reads followed by the status line, are each one line of a fixed height
+(`app`'s `toolbar_ui`, `fixed_row`). The floor is the toolbar's width
+contract too: at or above it the controls a row cannot hold fold into
+a menu at its end, the least used first, so every control is in the
+panel; below it the toolbar is laid out at the floor and scrolls
+sideways as one unit (`sideways`, which has no scroll bar to take a
+click and draws a cue at a clipped edge). The second row is laid out
+at unbounded width and scrolls on its own, so a badge, the canceled
+line or the status runs on along its row rather than making the
+toolbar taller. `widgets::message`'s doc says why the space
 is there and what the floor does not cover, and states the rule for
 which texts are bounded by characters and which by their region.
 
@@ -2192,15 +2201,22 @@ the other posture** — disabled rather than absent, saying their
 refusal: Undo and Redo (`Refusal::nothing_to_step`), Open…, Save and
 Save As… with no chooser backend, and a part-chooser entry that cannot
 be picked (the open document's own file). **And reachable at every window width**:
-the toolbar is one line that scrolls sideways, so a window narrower
-than the row scrolls the rest into reach rather than clipping it — a
-clipped control is not small, it is gone, and for these two that would
-mean no exit from the gesture at all. It does not wrap either: a second
-line would move the viewport under the pointer, and the toolbar's
-height is one number (`the_toolbar_is_the_same_height_whatever_it_holds`).
-`ViewerApp::toolbar_ui`'s rows hold both halves: that the row does not
-fit a narrow window, so the scroll is answering something, and that its
-last control scrolls inside one.
+the cancel doors never fold into the toolbar's menu, and a window
+narrower than the floor scrolls the toolbar into reach rather than
+clipping it — a clipped control is not small, it is gone, and for these
+two that would mean no exit from the gesture at all. The row does not
+wrap either: a second line would move the viewport under the pointer,
+and the toolbar's height is one number
+(`the_toolbar_is_the_same_height_whatever_it_holds`).
+`ViewerApp::toolbar_ui`'s rows hold the halves: that the controls do not
+fit a narrow window, so the folding is answering something
+(`the_toolbar_asks_for_more_width_than_a_narrow_window_gives`); that
+every painted part lies inside its row and the first row is whole at or
+above the floor (`every_painted_toolbar_rect_lies_inside_its_row`); that
+a plain wheel scrolls the toolbar below the floor
+(`below_the_floor_a_plain_wheel_scrolls_the_toolbar_into_reach`); and
+that a control in an overflowing row takes its click
+(`a_control_in_an_overflowing_row_takes_its_click`).
 
 **The door cannot be reached during a live pointer drag**, which is the
 half of the defect it does not answer: it is a toolbar control, and

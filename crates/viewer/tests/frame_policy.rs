@@ -851,23 +851,26 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
             "the at-rest verdict ends when the document accepts another act",
         ),
         (
-            Some(frame::checks_badge(Some(&ChecksReport {
-                document: DocumentId(1),
-                findings: vec![CheckFinding {
-                    check: CheckId::Connectedness,
-                    subject: editor_core::FindingSubject::Output {
-                        placement: RecipeNodeId::new(0, tagged(3)),
-                        output_ix: 0,
-                    },
-                    evidence: CheckEvidence::Connectedness {
-                        actual: 2,
-                        expected: 1,
-                    },
-                    quiet: None,
-                }],
-                skipped: Vec::new(),
-                pending: Vec::new(),
-            }))),
+            Some(frame::checks_badge(
+                Some(&ChecksReport {
+                    document: DocumentId(1),
+                    findings: vec![CheckFinding {
+                        check: CheckId::Connectedness,
+                        subject: editor_core::FindingSubject::Output {
+                            placement: RecipeNodeId::new(0, tagged(3)),
+                            output_ix: 0,
+                        },
+                        evidence: CheckEvidence::Connectedness {
+                            actual: 2,
+                            expected: 1,
+                        },
+                        quiet: None,
+                    }],
+                    skipped: Vec::new(),
+                    pending: Vec::new(),
+                }),
+                None,
+            )),
             frame::Subject::Document,
             "so do the advisory checks",
         ),
@@ -1478,7 +1481,7 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
     };
     for (what, report, words) in [
         (
-            "nothing landed, or the registry refused",
+            "nothing landed, or the product gave the registry no subject",
             None,
             "checks: not run",
         ),
@@ -1525,7 +1528,7 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
             "checks: 1 note, more pending",
         ),
     ] {
-        let badge = frame::checks_badge(report.as_ref());
+        let badge = frame::checks_badge(report.as_ref(), None);
         assert_eq!(badge.label(), words, "{what}");
         assert_eq!(badge.tone(), frame::Tone::Advisory, "{what}: never loud");
         assert_eq!(
@@ -1534,6 +1537,27 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
             "{what}: it opens the window whatever it says"
         );
     }
+    // The registry run and refused is a refusal, said in its own words
+    // on hover — not "not run", and not loud either.
+    let refused = frame::checks_badge(None, Some("the tolerance forms no band"));
+    assert_eq!(refused.label(), "checks: refused");
+    assert_eq!(refused.tone(), frame::Tone::Advisory);
+    assert!(
+        refused
+            .detail()
+            .is_some_and(|detail| detail.contains("the tolerance forms no band")),
+        "the hover says the registry's own words: {:?}",
+        refused.detail()
+    );
+    assert_eq!(
+        frame::checks_badge(
+            Some(&report(Vec::new(), Vec::new(), Vec::new())),
+            Some("stale")
+        )
+        .label(),
+        "checks: clear",
+        "a report outranks a refusal beside it"
+    );
     assert!(
         frame::check_severity(&unused()) < frame::check_severity(&split(None)),
         "unused is below a body in pieces"
@@ -1694,12 +1718,11 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
     );
     assert_eq!(certified.label(), "at rest: clear");
 
-    // An overlap no assertion quiets is the reader's to answer; one
-    // every assertion quiets is reported and asks nothing.
-    for (loud, quiet, tone) in [
-        (1, 2, frame::Tone::Actionable),
-        (0, 2, frame::Tone::Advisory),
-    ] {
+    // An overlap no assertion quiets leads the badge; one every
+    // assertion quiets is reported after it. Either is a finding about
+    // copies that evaluated, so neither is red: red is for a node that
+    // failed to evaluate.
+    for (loud, quiet, tone) in [(1, 2, frame::Tone::Advisory), (0, 2, frame::Tone::Advisory)] {
         let badge = frame::at_rest_badge(Some(&AtRestBadge {
             loud,
             quiet,
@@ -1744,8 +1767,8 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
         .expect("a finding the census could not look at badges");
         assert_eq!(
             blind.tone(),
-            frame::Tone::Actionable,
-            "and the reader is the only one who can answer what the census could not look at"
+            frame::Tone::Advisory,
+            "what the census could not look at is a finding, not a failure"
         );
         assert_eq!(blind.label(), label);
     }
@@ -1809,7 +1832,7 @@ fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
         skipped: Vec::new(),
         pending: Vec::new(),
     };
-    let badge = frame::checks_badge(Some(&report));
+    let badge = frame::checks_badge(Some(&report), None);
     assert_eq!(badge.affordance(), frame::Affordance::Opens);
     assert_eq!(badge.label(), "checks: 1 warning");
     assert!(
