@@ -13,14 +13,37 @@
 //!
 //! # The null-edge representation (ratified shape)
 //!
-//! A null edge is a **distinct scaffolding representation, not a
-//! relaxed certification**: its curve-arena entry is
-//! [`CurveGeom::NullScaffold`] — carrying the F9 attribute and *no
-//! carrier at all* — rather than a certified
-//! [`geom_brep::EdgeCurve`] with a degenerate interval. The
-//! forward-span certification gate (M2 PR 3: a certified interval's
-//! arc length is definitely positive) is untouched; zero length is
-//! representable only *by type*, and the type is transient:
+//! An edge with no locus of its own has **no carrier**: a distinct
+//! scaffolding representation, not a relaxed certification. Its
+//! curve-arena entry is [`CurveGeom::NullScaffold`], *no carrier at
+//! all*, rather than a certified [`geom_brep::EdgeCurve`] on a
+//! degenerate interval or on a made-up curve. Three edges are of this
+//! kind:
+//!
+//! - a **null edge** of the splitting and Boolean pipelines, which
+//!   carries the F9 attribute ([`NullEdge`]): which side it faces;
+//! - a **null joint**: an edge between two vertices on one stored point
+//!   (one `PointKey`), minted to be killed,
+//!   which merges them. That they share the stored point is structure:
+//!   its mint refuses two vertices on two stored points, and its kill
+//!   moves nothing;
+//! - a **self-loop whose curve has not arrived**, which takes its
+//!   first description later.
+//!
+//! A joint and a self-loop carry no side attribute. Certification, and
+//! the session box with it, is asked of an edge that has a locus and
+//! never of these: nothing is decided on a region no body occupies.
+//!
+//! Two vertices on two stored points are never joined by a null joint.
+//! That they are one point is a coincidence, which its margin decides
+//! whatever their bits: zero joins them, apart refuses, and in the band
+//! it escalates. Joining them is a **move** of one vertex onto the
+//! other's stored point, a step of its own made before any joint, and
+//! every edge ending at the moved vertex is certified again there.
+//!
+//! The forward-span certification gate (M2 PR 3: a certified
+//! interval's arc length is definitely positive) is untouched; zero
+//! length is representable only *by type*, and the type is transient:
 //!
 //! - **Tier 1 accepts** null entities (mid-op states are legal, as for
 //!   every other scaffolding shape — empty loops, struts), checking
