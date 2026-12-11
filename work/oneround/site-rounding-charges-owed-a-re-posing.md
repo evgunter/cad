@@ -328,7 +328,7 @@ when it is dispatched; until then it lives in `units.md`.
 | U2 | spline control drift, `Tracked` | 49 | M | filed: `spline-control-drift-is-not-charged-and-tracked-is-retired` |
 | U9 | span projection noise, with the `census.rs` sites of U1 and U5 | 17 + 3 | M | PR 8333 (it edits `census.rs`) |
 | U4 | line against quadric, and rays | 27 | M | filed: `a-line-against-a-quadric-is-read-from-its-foot-and-charges-no-shift` |
-| U3a | harmonic noise | 80 | H | Q5, Q6 |
+| U3a | harmonic noise | 80 | H | Q5 (Q6 is answered: `a-stored-frame-is-read-as-its-rotation-and-nothing-measures-its-defect`) |
 | U5 | vanishing sines, less `census.rs`'s two and `RuledCylinders`'s four | 19 | M | filed: `a-vanishing-sine-is-posed-at-the-band-before-any-division` |
 | U6 | the pair section's gap, and the ruled cone and cylinders (with U5's four in `ruling.rs`) | 45 + 4 | H | U1 (both edit `pair_section`) |
 | U11 | poses read at rounding | 13 | M | Q2, Q4 |
@@ -386,3 +386,30 @@ and `inside`'s
 (no unit here: `walk` charges nothing, and its re-posing is its own);
 `certread`'s `hand-written-ulp-pads-stand-in-for-interval-arithmetic`
 (its production hits are sites of U13, U8 and U1).
+
+## Q6 answered (2026-12-11): a stored frame is read as its rotation
+
+Two designers agree, and the clause the question set against the
+principle (PR 7323's "a reader that levers a frame charges these") was
+never put to Ev: the unit
+`a-stored-frame-is-read-as-its-rotation-and-nothing-measures-its-defect`
+deletes `Frame::rounding`, the terms built on it and `Frame::square`.
+Left by that answer, for the units named:
+
+- **The harmonic unit (U3a):** `curve_face::pose::lane_first_as` puts
+  the second harmonic's amplitude (`lane_noise(noise, A₂)`) in
+  `Rounded.error`, and it rides into `widest_bound` and
+  `weighted_bound`. It is a geometric range of the residual, not
+  rounding, and is held as one (or dropped where `A₂` is decided Zero).
+  It, not the frame share, is what keeps those two doors alive.
+- **The rigid-motion question (Q7):** `measured_frame` decides to keep a
+  product's bits or re-square it by reading `rounding_charge` margins at
+  `f64`. One designer leans to re-squaring always; the other notes a
+  no-op move would then change last bits. Weighed with Q7.
+- **The SSI unit (U15):** `ssi::certify::frame_direction`
+  (`FRAME_ROUNDING`) reads a lifted frame direction back at its
+  midpoint: the same family, not examined.
+- **Not a site, a gap:** a designer found no stored-form rule for a
+  surface whose radius or slant reach passes the run's rounding reach
+  (conics have the arc-held form; `rounding_reach` is read only by the
+  least-turn mint). Unverified.
