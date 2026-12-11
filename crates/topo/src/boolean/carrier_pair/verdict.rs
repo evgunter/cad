@@ -4,10 +4,12 @@
 //!
 //! A verdict that two faces lie on one carrier is used over the faces:
 //! one of the two is kept and the other dropped, or a sector of one is
-//! lumped with the other's material. So it is decided over a ball
-//! enclosing every face it is read over (the two decided faces, and on a
-//! glue's moving side the faces the glue moves), built here from their
-//! covers, never over the arm of a corner where they meet.
+//! lumped with the other's material. So it is decided over every face it
+//! is read over (the two decided faces, and on a glue's moving side the
+//! faces the glue moves), never over the arm of a corner where they
+//! meet: two planes' displacement over those faces themselves, read on
+//! their boundaries, and every other kind's over a ball enclosing them,
+//! built here from their covers, which levers every kind's angular data.
 //!
 //! The ball is read from above. The one-carrier verdict is a Zero, sound
 //! over the faces read at that lever. The same reading's `Apart` is a
@@ -373,8 +375,10 @@ pub(super) enum Over<'a> {
 
 /// **The face-pair reading**: the carrier ladder on the two faces'
 /// descriptions, each read from its seat, over one ball enclosing both
-/// faces (and the faces `over` names), built from their covers
-/// ([`geom_brep::carrier_eq::pair_door_reading`]); two torus faces the
+/// faces (and the faces `over` names), built from their covers, two
+/// planes' displacement read over those faces themselves
+/// ([`geom_brep::carrier_eq::pair_door_reading_over`]; a face no
+/// boundary or cover reads leaves the pair on the ball); two torus faces the
 /// ring reads apart are apart only where a point of one witnesses it
 /// ([`super::torus_pair_witnessed`]).
 ///
@@ -409,8 +413,25 @@ pub(super) fn read<T: ScalarLanes>(
         Over::Moved(side, moved) => glue_extent(a.body(), fa, b.body(), fb, (side, moved), band),
     }
     .map_err(PairUnread::Extent)?;
-    let ladder = match geom_brep::carrier_eq::pair_door_reading(&ca, &cb, &extent.consumed(), band)
-    {
+    // Two planes' displacement is read over the faces themselves, each
+    // on its seat; every other kind over the ball.
+    let over_faces = |gap| {
+        let mut sup = T::zero();
+        for (seat, side) in [(a, &sides[0]), (b, &sides[1])] {
+            for &f in &side.faces {
+                sup = sup.max(super::seated_gap_over(seat, f, gap, band)?);
+            }
+        }
+        Some(sup)
+    };
+    let door = geom_brep::carrier_eq::pair_door_reading_over(
+        &ca,
+        &cb,
+        &extent.consumed(),
+        over_faces,
+        band,
+    );
+    let ladder = match door {
         Ok(PairDoorReading::RingApart {
             relation, upper, ..
         }) => super::torus_pair_witnessed((a, fa, &ca), (b, fb, &cb), (relation, upper), band),

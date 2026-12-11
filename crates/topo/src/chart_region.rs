@@ -1422,10 +1422,10 @@ fn face_area<T: geom_core::Real>(
 /// arcs, not a small-angle bound.
 ///
 /// **The lever is the pair's own extent, per vertex.** Door 1 reads
-/// the same disagreement as one displacement over a ball enclosing both
-/// faces, the tilt levered to the ball's far reach and summed with the
-/// offset (`carrier_plane_reach` via `carrier_eq::pair_door_reading`).
-/// Here the tilt's contribution to each term is `r·sin θ` with `r` that
+/// the two planes' gap, one offset less the other, over the two faces'
+/// boundaries (`carrier_plane_reach` via
+/// `carrier_eq::pair_door_reading_over`); this reads each face's points
+/// off each plane. Here the tilt's contribution to each term is `r·sin θ` with `r` that
 /// vertex's own distance from the carrier origin, and the offset term
 /// rides in the same length. A tilt a peg absorbs and a tilt that opens
 /// a millimetre across a table get different answers.

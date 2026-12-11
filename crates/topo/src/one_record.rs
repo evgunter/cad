@@ -444,6 +444,15 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
             [(ko, kn, T::zero()), (ko, turn - kn, turn.dot(ko - oo))]
         });
         const NAMES: [&str; 2] = ["class_cell_on_record", "class_description_on_record"];
+        if let Some(fs) = affine {
+            let on_boundary = affine_over_boundary(body, f, fs, &mut seen, |i, cell, value| {
+                read(NAMES[i], cell, value);
+            });
+            if let Err(edge) = on_boundary {
+                return unread(EntityId::Edge(edge), ClassUnread::EdgeUnbounded);
+            }
+            continue;
+        }
         for member in face.boundary() {
             let v = member.vertex();
             if seen.insert(v) {
@@ -452,69 +461,25 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
                         "the class reading: {f:?}'s loop holds {v:?}, which reads {miss:?}"
                     )
                 });
-                match affine {
-                    Some(fs) => {
-                        for (name, (o, n, c)) in NAMES.into_iter().zip(fs) {
-                            read(name, EntityId::Vertex(v), (point - o).dot(n) + c);
-                        }
-                    }
-                    None => read(
-                        "class_cell_on_record",
-                        EntityId::Vertex(v),
-                        geom_brep::implicit_residual(kept, point),
-                    ),
-                }
+                read(
+                    "class_cell_on_record",
+                    EntityId::Vertex(v),
+                    geom_brep::implicit_residual(kept, point),
+                );
             }
         }
         for edge in body.run_edges(&face.half_edges()) {
-            match affine {
-                Some(fs) => {
-                    // A line edge bounds each affine function at its
-                    // carrier's two ends, read off the plane's origin.
-                    if let Some(curve) = body.proven_edge(edge).certified()
-                        && curve.carrier().as_line().is_some()
-                    {
-                        let (t0, t1) = curve.params();
-                        for p in [t0, t1].map(|t| curve.carrier().eval(t)) {
-                            for (name, (o, n, c)) in NAMES.into_iter().zip(fs) {
-                                read(name, EntityId::Edge(edge), (p - o).dot(n) + c);
-                            }
-                        }
-                        continue;
-                    }
-                    // Any other edge's cover bounds each on the whole
-                    // edge. A null scaffold edge is zero long: its locus
-                    // is its ends, read above.
-                    let cover = match crate::cover::edge_cover(body, edge) {
-                        Ok(cover) => cover,
-                        Err(crate::cover::EdgeUncovered::Scaffold) => continue,
-                        Err(_) => {
-                            return unread(EntityId::Edge(edge), ClassUnread::EdgeUnbounded);
-                        }
-                    };
-                    for (name, (o, n, c)) in NAMES.into_iter().zip(fs) {
-                        let (lo, hi) = cover.range_along(n);
-                        let at = c - (o - geom_core::Point3::origin()).dot(n);
-                        read(name, EntityId::Edge(edge), affine_sup(lo + at, hi + at));
-                    }
-                }
-                None => {
-                    // A null scaffold edge is zero long: its locus is its
-                    // ends, read above.
-                    let Some(curve) = body.proven_edge(edge).certified() else {
-                        continue;
-                    };
-                    for i in 1..(geom_brep::CERT_SAMPLES - 1) {
-                        read(
-                            "class_cell_on_record",
-                            EntityId::Edge(edge),
-                            geom_brep::implicit_residual(
-                                kept,
-                                curve.carrier().eval(curve.sample_param(i)),
-                            ),
-                        );
-                    }
-                }
+            // A null scaffold edge is zero long: its locus is its ends,
+            // read above.
+            let Some(curve) = body.proven_edge(edge).certified() else {
+                continue;
+            };
+            for i in 1..(geom_brep::CERT_SAMPLES - 1) {
+                read(
+                    "class_cell_on_record",
+                    EntityId::Edge(edge),
+                    geom_brep::implicit_residual(kept, curve.carrier().eval(curve.sample_param(i))),
+                );
             }
         }
     }
@@ -523,8 +488,80 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
 
 /// The larger magnitude of an affine function whose range over an edge
 /// is `[lo, hi]`: its largest `|·|` there.
-fn affine_sup<T: geom_core::Real>(lo: T, hi: T) -> T {
+pub(crate) fn affine_sup<T: geom_core::Real>(lo: T, hi: T) -> T {
     lo.abs().max(hi.abs())
+}
+
+/// An affine function of the point, `n·(p − o) + c`, as `(o, n, c)`.
+pub(crate) type Affine<T> = (geom_core::Point3<T>, geom_core::Vec3<T>, T);
+
+/// **Affine functions read over a planar face's boundary**: each of `fs`
+/// at each vertex of `f`'s loops not yet in `seen` (scaffold-chord ends
+/// and lone ring vertices included), and over each boundary edge: a line
+/// at its carrier's two ends, read off the function's origin as the
+/// vertices are (an affine function on a segment is largest at an end);
+/// any other kind by [`affine_sup`] of the function's range over the
+/// edge's cover ([`crate::cover::edge_cover`],
+/// [`geom::cover::Cover::range_along`]), a sound bound on the whole edge
+/// whatever its kind. A null scaffold edge is zero long, its locus its
+/// ends, which are read. `read` takes the function's index, the cell
+/// and the value there (a vertex's and a line end's signed, a cover's
+/// largest magnitude).
+///
+/// An affine function's largest magnitude over a planar region is
+/// reached on its boundary, so on a planar face the largest `|·|` read
+/// bounds it on the face's whole region. The class reading reads a moved
+/// face's two planes by it ([`worst_cell`]) and the face-pair door two
+/// planes' displacement over the faces it decides
+/// ([`crate::boolean::carrier_pair_decided`]).
+///
+/// # Errors
+///
+/// The first boundary edge with no cover (its carrier's reading refused,
+/// or an end is not a finite point), which bounds nothing.
+pub(crate) fn affine_over_boundary<T: geom_brep::ScalarLanes, const N: usize>(
+    body: &Body<T>,
+    f: FaceKey,
+    fs: [Affine<T>; N],
+    seen: &mut BTreeSet<crate::entity::VertexKey>,
+    mut read: impl FnMut(usize, EntityId, T),
+) -> Result<(), crate::entity::EdgeKey> {
+    let face = body.proven_face(f);
+    for member in face.boundary() {
+        let v = member.vertex();
+        if seen.insert(v) {
+            let point = crate::readback::vertex_point(body, v).unwrap_or_else(|miss| {
+                unreachable!("{f:?}'s loop holds {v:?}, which reads {miss:?}")
+            });
+            for (i, (o, n, c)) in fs.into_iter().enumerate() {
+                read(i, EntityId::Vertex(v), (point - o).dot(n) + c);
+            }
+        }
+    }
+    for edge in body.run_edges(&face.half_edges()) {
+        if let Some(curve) = body.proven_edge(edge).certified()
+            && curve.carrier().as_line().is_some()
+        {
+            let (t0, t1) = curve.params();
+            for p in [t0, t1].map(|t| curve.carrier().eval(t)) {
+                for (i, (o, n, c)) in fs.into_iter().enumerate() {
+                    read(i, EntityId::Edge(edge), (p - o).dot(n) + c);
+                }
+            }
+            continue;
+        }
+        let cover = match crate::cover::edge_cover(body, edge) {
+            Ok(cover) => cover,
+            Err(crate::cover::EdgeUncovered::Scaffold) => continue,
+            Err(_) => return Err(edge),
+        };
+        for (i, (o, n, c)) in fs.into_iter().enumerate() {
+            let (lo, hi) = cover.range_along(n);
+            let at = c - (o - geom_core::Point3::origin()).dot(n);
+            read(i, EntityId::Edge(edge), affine_sup(lo + at, hi + at));
+        }
+    }
+    Ok(())
 }
 
 /// **How far the face `f`'s own description `own` stands from `kept`

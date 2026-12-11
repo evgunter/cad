@@ -104,6 +104,57 @@ fn seated_ball<T: geom_brep::ScalarLanes>(
     Some(seat.motion().map_or(ball, |m| ball.moved(m)))
 }
 
+/// **Two planes' gap over a face read from its seat**
+/// ([`geom_brep::carrier_eq::pair_door_reading_over`]): its largest
+/// magnitude over the face's region, the gap read in the seat's frame
+/// and the face in its body's. A planar face is read on its boundary
+/// ([`crate::one_record::affine_over_boundary`]); a face of any other
+/// kind (a face a glue moves beside the pair) over its cover
+/// ([`crate::cover::face_cover`]), which holds its whole region. `None`
+/// where neither reads: a boundary edge with no cover, or a face with
+/// no cover.
+fn seated_gap_over<T: geom_brep::ScalarLanes>(
+    seat: Seat<'_, T>,
+    face: FaceKey,
+    gap: geom_brep::carrier_eq::PlaneGap<T>,
+    band: Band,
+) -> Option<T> {
+    let body = seat.body();
+    // `n·(M p − o) + c` is `(Lᵀn)·p + n·(M 0 − o) + c`, `L` the motion's
+    // linear part.
+    let (o, n, c) = match seat.motion() {
+        None => (gap.origin, gap.normal, gap.offset),
+        Some(m) => (
+            Point3::origin(),
+            m.linear().transpose() * gap.normal,
+            gap.offset
+                + gap
+                    .normal
+                    .dot(m.transform_point(Point3::origin()) - gap.origin),
+        ),
+    };
+    let record = body.proven_face(face).record().surface;
+    let planar = matches!(body.get_surface(record).ok()?, geom::Surface::Plane { .. });
+    if planar {
+        let mut sup = T::zero();
+        crate::one_record::affine_over_boundary(
+            body,
+            face,
+            [(o, n, c)],
+            &mut std::collections::BTreeSet::new(),
+            |_, _, value| sup = sup.max(value.abs()),
+        )
+        .ok()?;
+        Some(sup)
+    } else {
+        let (lo, hi) = crate::cover::face_cover(body, face, band)
+            .ok()?
+            .range_along(n);
+        let at = c - (o - Point3::origin()).dot(n);
+        Some(crate::one_record::affine_sup(lo + at, hi + at))
+    }
+}
+
 /// The face's boundary vertex positions (outer loop then rings; an
 /// empty loop contributes its lone vertex): points known to lie on the
 /// face. `None` where `face`, the caller's key, does not resolve.

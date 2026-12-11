@@ -7,7 +7,7 @@ opened: 2026-11-30
 priority: P1
 cost: M
 branch: topo/merge-face-pair-door
-blocked_on: [the-face-pair-doors-plane-displacement-is-read-over-the-ball-not-the-faces]
+pr: 8935
 ---
 
 

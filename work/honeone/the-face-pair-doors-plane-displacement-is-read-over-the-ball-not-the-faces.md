@@ -2,10 +2,12 @@
 id: the-face-pair-doors-plane-displacement-is-read-over-the-ball-not-the-faces
 kind: issue
 title: The face-pair door reads two planes' displacement over the ball enclosing the faces, so a pair within ε at every point of both faces reads in band, where the class reading at the vertices holds it
-status: open
+status: review
 opened: 2026-12-10
 priority: P2
 cost: M
+pr: 8935
+branch: topo/merge-face-pair-door
 ---
 
 
@@ -55,5 +57,17 @@ Read the plane arm's displacement over the faces' boundaries, as
 vertex; a curved boundary edge at its cover's range), rather than over
 the enclosing ball; or have the door read the plane pair through the
 same home `worst_cell` reads. The ball stays the arm for the angular
-data the ladder levers. The TOPO row above waits on this, or on a
-ruling that the refusal is right.
+data the ladder levers.
+
+## Fixed
+
+PR 8935, with the TOPO row above. One reader of affine functions over a
+planar face's boundary, `topo::one_record::affine_over_boundary`, reads
+both the class's "Two planes" arm and the door's: the door hands the
+plane ladder's coincidence the gap between the two planes
+(`geom_brep::carrier_eq::PlaneGap`) through
+`pair_door_reading_over`, and `boolean::carrier_pair`'s
+`seated_gap_over` reads it on each face read over, from its seat. The
+ball's bound stays where no boundary reads (an edge with no cover) and
+for every curved kind. The split row above is green at the three eps
+rows.

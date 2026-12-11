@@ -575,6 +575,10 @@ fn ladder_reading<T: Decide>(
 /// comes back as such, for the door to ask the faces for a witness
 /// ([`PairDoorReading::RingApart`]).
 ///
+/// This reads every kind's bound over the extent's ball: the door for
+/// a reader that holds no faces. A door that holds them reads two
+/// planes over the faces themselves ([`pair_door_reading_over`]).
+///
 /// # Errors
 ///
 /// As [`carrier_eq`].
@@ -584,20 +588,88 @@ pub fn pair_door_reading<T: Decide>(
     extent: &ConsumedExtent<T>,
     band: Band,
 ) -> Result<PairDoorReading, CarrierEqError> {
+    pair_door_reading_over(c1, c2, extent, |_| None, band)
+}
+
+/// [`pair_door_reading`] with two planes' displacement read over the
+/// faces the verdict is read over: `faces` takes the displacement as
+/// an affine function ([`PlaneGap`]) and returns its largest magnitude
+/// over those faces' regions, read on their boundaries, or `None`
+/// where a boundary cannot be read. Two planes whose `faces` reads
+/// decide their coincidence on that reading, under the same rows; where
+/// it reads `None`, on the ball's bound. Every other kind reads the
+/// ball's bound, its displacement not affine in the point.
+///
+/// The region a verdict is used over is the faces' regions, read as
+/// their covers; the ball is that region's payload (`crates/geom-core/README.md`,
+/// the consumed extent; DESIGN `[coincidence.door]`). Each face lies in
+/// the ball, so on two planes the faces' reading is that region's, from
+/// above, where the ball's bounds it over the whole ball.
+///
+/// # Errors
+///
+/// As [`carrier_eq`].
+pub fn pair_door_reading_over<T: Decide>(
+    c1: &CarrierDesc<T>,
+    c2: &CarrierDesc<T>,
+    extent: &ConsumedExtent<T>,
+    faces: impl FnOnce(PlaneGap<T>) -> Option<T>,
+    band: Band,
+) -> Result<PairDoorReading, CarrierEqError> {
     match ladder_reading(c1, c2, extent, band)? {
         PairDoorReading::Verdict(CarrierVerdict::One { relation, margin }) => {
-            let margin = coincident_over_extent(c1, c2, extent, margin, band).map_err(|diag| {
-                CarrierEqError::Undecided {
+            let over_faces = match (c1, c2) {
+                (CarrierDesc::Plane(p1), CarrierDesc::Plane(p2)) => {
+                    faces(PlaneGap::of(p1, p2, relation))
+                }
+                _ => None,
+            };
+            let margin = coincident_over_extent(c1, c2, extent, over_faces, margin, band).map_err(
+                |diag| CarrierEqError::Undecided {
                     coincidence: CoincidenceMeasure::not_zero(diag),
                     relation,
-                }
-            })?;
+                },
+            )?;
             Ok(PairDoorReading::Verdict(CarrierVerdict::One {
                 relation,
                 margin,
             }))
         }
         reading => Ok(reading),
+    }
+}
+
+/// **Two planes' displacement as an affine function of the point**,
+/// `normal·(x − origin) + offset`: the first plane's signed offset less
+/// the second's, the second's normal turned where the two face apart.
+/// On either plane it is the point's signed distance from the other, so
+/// its largest magnitude over a region of the two is the displacement's
+/// there; it is affine, so over a planar region that largest is reached
+/// on the region's boundary.
+#[derive(Clone, Copy, Debug)]
+pub struct PlaneGap<T: geom_core::Real> {
+    /// The point the function is read off: the first plane's origin.
+    pub origin: Point3<T>,
+    /// `n₁ − s·n₂`, `s` the sign the pair's senses make.
+    pub normal: Vec3<T>,
+    /// `−s·n₂·(o₁ − o₂)`, the function's value at `origin`.
+    pub offset: T,
+}
+
+impl<T: geom_core::Real> PlaneGap<T> {
+    /// The two planes' gap, `relation` the orientation the ladder read;
+    /// `Distinct` reads as aligned.
+    #[must_use]
+    pub fn of(p1: &PlaneDesc<T>, p2: &PlaneDesc<T>, relation: CarrierRelation) -> Self {
+        let turned = match relation {
+            CarrierRelation::SameOpposite => -p2.normal,
+            CarrierRelation::SameOriented | CarrierRelation::Distinct => p2.normal,
+        };
+        Self {
+            origin: p1.origin,
+            normal: p1.normal - turned,
+            offset: -turned.dot(p1.origin - p2.origin),
+        }
     }
 }
 
@@ -855,13 +927,15 @@ fn coincident_over_extent<T: Decide>(
     c1: &CarrierDesc<T>,
     c2: &CarrierDesc<T>,
     extent: &ConsumedExtent<T>,
+    over_faces: Option<T>,
     data: MarginDiag,
     band: Band,
 ) -> Result<MarginDiag, Indeterminate> {
     // Two tori's coincidence already stands on this bound.
-    let Some(((row, straddle), upper)) = reading(c1, c2, extent.reach) else {
+    let Some(((row, straddle), over_ball)) = reading(c1, c2, extent.reach) else {
         return Ok(data);
     };
+    let upper = over_faces.unwrap_or(over_ball);
     match decide_reported(row, Margin::of(upper), band) {
         Ok(Decided {
             sign: Sign::Zero,
@@ -1373,6 +1447,89 @@ mod tests {
                 );
             }
             other => panic!("the pair door: {other:?}"),
+        }
+    }
+
+    /// **Two planes decide on the faces' reading where the door holds
+    /// faces.** Planes `0.6·ε` apart at the ball's centre and tilted
+    /// `0.6·ε` across its radius: each datum decides zero, the ball's
+    /// sum (`1.2·ε`) does not. Faces whose boundaries read the gap at
+    /// `0.5·ε` glue the pair; faces that cannot be read leave it on the
+    /// ball's sum, in band. A sphere pair never asks the faces. Mutant:
+    /// the faces' reading ignored refuses the first.
+    #[test]
+    fn two_planes_decide_on_the_faces_reading_and_on_the_ball_without_it() {
+        let e = band().zero();
+        let t = 0.6 * e;
+        let a = CarrierDesc::Plane(fixtures::plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]));
+        let b = CarrierDesc::Plane(fixtures::plane(
+            [0.0, 0.0, 0.6 * e],
+            [t.sin(), 0.0, t.cos()],
+        ));
+        let extent = ConsumedExtent::arm(1.0);
+        match pair_door_reading_over(&a, &b, &extent, |_| Some(0.5 * e), band()) {
+            Ok(PairDoorReading::Verdict(CarrierVerdict::One {
+                relation: CarrierRelation::SameOriented,
+                ..
+            })) => {}
+            other => panic!("read over the faces: {other:?}"),
+        }
+        match pair_door_reading_over(&a, &b, &extent, |_| None, band()) {
+            Err(CarrierEqError::Undecided {
+                coincidence: CoincidenceMeasure::Undecided(diag),
+                ..
+            }) => assert_eq!(diag.predicate, Some(PLANE_REACH.0), "{diag:?}"),
+            other => panic!("read over the ball: {other:?}"),
+        }
+        let s = sphere([0.0, 0.0, 0.0], 2.0, true);
+        let asked = core::cell::Cell::new(false);
+        let _ = pair_door_reading_over(
+            &s,
+            &s,
+            &extent,
+            |_| {
+                asked.set(true);
+                None
+            },
+            band(),
+        );
+        assert!(!asked.get(), "a sphere pair asked the faces");
+    }
+
+    /// **Two planes' gap is each one's distance off the other**: at a
+    /// point of either plane, aligned or facing apart, the gap's value
+    /// is the point's signed distance from the other plane, up to the
+    /// sign. Mutant: the second normal left unturned on an opposite pair
+    /// reads twice the first offset.
+    #[test]
+    fn a_plane_gap_reads_each_planes_distance_off_the_other() {
+        let t: f64 = 0.01;
+        let p1 = fixtures::plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+        for (sign, relation) in [
+            (1.0, CarrierRelation::SameOriented),
+            (-1.0, CarrierRelation::SameOpposite),
+        ] {
+            let p2 = fixtures::plane([0.0, 0.0, 0.25], [sign * t.sin(), 0.0, sign * t.cos()]);
+            let gap = PlaneGap::of(&p1, &p2, relation);
+            let value = |x: Point3<f64>| gap.normal.dot(x - gap.origin) + gap.offset;
+            let off = |p: &PlaneDesc<f64>, x: Point3<f64>| p.normal.dot(x - p.origin);
+            // Points of the second plane, read off the first.
+            let (u, v) = (Vec3::new(t.cos(), 0.0, -t.sin()), Vec3::new(0.0, 1.0, 0.0));
+            for (a, b) in [(0.0, 0.0), (3.0, -2.0), (-5.0, 1.5)] {
+                let x = p2.origin + u * a + v * b;
+                assert!(
+                    (value(x) - off(&p1, x)).abs() < 1e-12,
+                    "{relation:?} at {x:?}"
+                );
+            }
+            // Points of the first, read off the second.
+            for (a, b) in [(0.0, 0.0), (4.0, 1.0), (-2.0, -3.0)] {
+                let x = Point3::new(a, b, 0.0);
+                assert!(
+                    (value(x).abs() - off(&p2, x).abs()).abs() < 1e-12,
+                    "{relation:?} at {x:?}"
+                );
+            }
         }
     }
 
