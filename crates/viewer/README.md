@@ -135,7 +135,7 @@ a unit) sit behind the `⋯`, which a right-click on the field also
 opens. A door that has not been used draws nothing; one that has
 shows its state on the row (`= t`, `5..20 mm`). A profile's path is
 one row per step, `⠿ 1  line to  [10 mm] [0 mm]`: the verb is the
-phrase the kernel's verb table declares beside its method name, the
+viewer's phrase for it (one exhaustive match on `profile::Verb`), the
 verb menu shows each verb's sentence beside it, the step's number is
 drawn at its vertex, and the handle drags the step or opens a menu of
 insert after, remove and each field's doors. One `written in` row

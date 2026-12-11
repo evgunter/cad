@@ -49,16 +49,18 @@ row:
 ...
 ```
 
-- **Verbs are a person's phrases, declared in the kernel.** Each verb's
-  row of `transition_table!` (`crates/profile/src/path/program.rs:781`)
-  declares the word every surface prints beside the method name, and
-  that word is a phrase: "start at", "line to", "fillet corner", as
-  `FarEndTo` already declares "to (far end)" (line 1889). The menu,
-  the rows and the refusals read that one declaration, and the menu
-  shows each verb's sentence (`Verb::meaning`, line 716) beside it.
-  The API method name
-  stays the identifier. This is a hand-off to the profile crate; it
-  subsumes VNEWS's
+- **Verbs are a person's phrases, held by the viewer.** One exhaustive
+  `match` on `profile::Verb` in the viewer gives each verb its phrase:
+  "start at", "line to", "fillet corner". A new verb therefore does not
+  compile until it has a phrase. The menu, the rows and the viewer's
+  refusals read that one match, and the menu shows each verb's sentence
+  (`Verb::meaning`, `crates/profile/src/path/program.rs:716`) beside it.
+  The sentence stays in the kernel, because it also heads the variant's
+  rustdoc. The kernel keeps no GUI-only word (Ev, PR 8950: nothing
+  GUI-only in the kernel unless the kernel would plausibly want it). Its
+  refusals speak method names, so the display words now in
+  `transition_table!` (e.g. `FarEndTo`'s "to (far end)", line 1889) go
+  back to what the kernel needs. This subsumes VNEWS's
   `viewer-preview-names-a-verb-by-its-variant-identifier` and
   `a-path-verb-says-nothing-about-itself-on-hover`.
 - **One handle per row** (`⠿`) in place of `× ⬆ ⬇ +`: dragging it
