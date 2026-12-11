@@ -63,11 +63,11 @@ in the right pane). A node's failure is one value with four parts,
 each written once, and every surface that shows it draws that value,
 never words of its own (GUI-DESIGN G6):
 
-- **What.** The *story*: one line in the decision's lever, comparing
-  things the person made, written in the kernel once per decision
-  (`[tolerance.recourse]`). The mechanism ("clearance screen",
-  "conservative by direction") is the *detail*, written beside it in
-  the same place. No layer above the kernel writes refusal words, so
+- **What.** The decision's story (`[tolerance.recourse]` (i)), written
+  in the kernel once per decision, in two parts: the *headline*, one
+  line in the decision's lever comparing things the person made, and
+  the *account*, the mechanism ("clearance screen", "conservative by
+  direction"), written beside it in the same place. No layer above the kernel writes refusal words, so
   there is no second copy to keep in step.
 - **Where.** The site, as a mention in `editor-core`'s `Sentence` (a
   named face, edge, vertex or profile step), which the `Speaker` says
@@ -86,14 +86,17 @@ never words of its own (GUI-DESIGN G6):
   (the blend's size, the geometry at the site, declaring a cusp).
   `editor-core` resolves it to the slot it edits; each door spells it,
   so `.cusp()` is the Python door's spelling and not kernel prose. The
-  viewer's `recourse` map turns it into an offer: the radius field
-  opened with the bound stated beside it, or one click that sets it.
+  viewer's `recourse` map turns it into an offer. A sized lever is a
+  lead: it opens the radius field with "under 50 mm" stated beside it,
+  never a one-click value nobody would keep (49.99 mm). An act the
+  failure fully determines (declaring a cusp) is one click.
 
 On screen, the fillet case: a callout at the yellow face, **Fillet 1
 failed**: the 60 mm setback does not fit across this face (50 mm
-wide), with the node a link and the offer beside it; the brown body
+wide), with the node a link and the lead to its radius field ("under
+50 mm") beside it; the brown body
 captioned "showing Extrude 1 in place of Fillet 1"; Properties draws
-the same value whole (story, detail, site list, offers, the carried
+the same value whole (headline, account, site list, offers, the carried
 chain). A failure whose site lights nothing docks its callout at the
 viewport's edge; a node the failure merely reached stays quiet.
 

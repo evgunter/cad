@@ -154,7 +154,7 @@ recipe alone. Which box a failure belongs to is one answer every surface
 reads; it is wider than the DAG where a mate solve refuses across
 placements (GQ2). A failure is one value. Every surface that shows
 it draws that value, never words of its own: the viewport draws its
-story and offers at its site, and the node's properties draw it
+headline and offers at its site, and the node's properties draw it
 whole, which a click on the box's status opens (G4). A box
 selects as a viewport pick does, and seats an open tool the same
 way. The graph holds no edit doors: edits stay in the forms.
