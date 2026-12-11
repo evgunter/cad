@@ -11072,7 +11072,7 @@ mod radial_rows {
     use std::rc::Rc;
 
     use geom::{Frame, Surface};
-    use geom_core::{Band, Bounds, Interval, Point3, Real, Tol, Vec3};
+    use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
 
     use super::{Cell, Hull, apart_about_loci, apart_by_support};
 
