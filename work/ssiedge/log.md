@@ -208,3 +208,17 @@ main on this ground).
   pair circles certifying), and that the climb's knot-crossing
   re-projection is costly (~39 s per rim image on a 62×35 fit). Its
   filed rows never reached main.
+- 2026-12-11 — **Merged PR 8922** (`ssiedge/tube-zero-lower-bound`), closing
+  the P0 row `a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero`.
+  One rule for every tube enclosure: lower end past the band clears;
+  the whole enclosure in the zero band is a decided sliver; else it
+  escalates carrying the enclosure. The chart arm divides by the
+  denominator's whole certified range. Review: single FULL on Opus 5.5
+  (Fable outage), two rounds: first APPROVE-WITH-FIXES with two MAJORs
+  (an upper-bound division minting false slivers; a near end in the
+  band deciding Zero), all taken; delta APPROVE-WITH-FIXES, two minors
+  taken. Filed: `a-boundary-slope-that-holds-zero-reads-as-a-decided-graze`
+  (P2), SCALAR's `tube-enclosure-decisions-are-hand-written-per-site`
+  (P3). Lily wall 8 at 1e-6 now escalates. Its row
+  `the-chart-tube-never-narrows-a-window-below-its-pcurve-span` (P0) is
+  parked on PR 7537, which measurably clears it.
