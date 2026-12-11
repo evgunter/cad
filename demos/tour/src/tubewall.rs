@@ -34,6 +34,9 @@
 //! tube's: same surface, same window, same δ, so `tube_along_arc`'s
 //! outer half-walls and this elbow's must mesh identically, and a
 //! sizing change that moved one and not the other would be a fork.
+//! And it pins the RECIPE spelling: one placed `Node::HollowTube`
+//! evaluates to this elbow, its census, stored bits, per-class triangle
+//! counts, corners, volume and area equal to the door's.
 //!
 //! The torus pins the cavity: `Revolved::cavities` names it,
 //! `classify_shells` gives it the `Void` role, and its signed volume is
@@ -72,8 +75,8 @@
 //!    `recipe_elbow` writes it as one `Node::HollowTube` in a `Doc` —
 //!    the node a person modelling a bent pipe would reach for — placed
 //!    onto this scene's `+y` axis, and the scene holds the two equal:
-//!    census, stored bits, meshes face for face, corners, and volume
-//!    and area to the bit. The hollow ring (`ring`) is the PROFILE
+//!    census, stored bits, triangle counts per face class (outer walls,
+//!    inner walls, caps), corners, and volume and area to the bit. The hollow ring (`ring`) is the PROFILE
 //!    door's spelling of a hollow tube and stays one; this is the
 //!    parameter door's, through the document.
 //! 4. **Both hollow curved bodies round-trip through STEP.** The
@@ -100,10 +103,9 @@ use crate::{SceneBody, TourStop, View};
 // `verbs_tubewall.rs`'s constants too, R for R and window for window.)
 use crate::scalar::axis_frame;
 use crate::tube::{DELTA as DELTA_ELBOW, MINOR as OUTER, R, T0, T1};
-use pncad::document::{Coord, TargetAxis};
-use pncad::prelude::{
-    CancelToken, Dimension, Doc, DocEdit, EvalOptions, Formula, Node, ProfileProgram, apply,
-    evaluate,
+use pncad::document::{
+    CancelToken, Coord, Dimension, Doc, DocEdit, EvalOptions, Formula, Node, ProfileProgram,
+    TargetAxis, apply, evaluate,
 };
 
 /// The wall thickness — the one number the solid door has no seat for
@@ -148,8 +150,9 @@ fn recipe_elbow(tol: Tol) -> Body<f64> {
     let mut doc: Doc<ProfileProgram> = Doc::empty_derived("hollow-elbow", tol);
     let node = Node::HollowTube {
         major_radius: len(R),
-        // Qualified: the prelude's `TubeWindow` is the sweep door's, not
-        // this node's (work/pydoor/the-preludes-tube-window-is-not-the-tube-nodes.md).
+        // Qualified because this module also holds the sweep door's
+        // `TubeWindow`, a different type under the same name
+        // (work/pydoor/the-preludes-tube-window-is-not-the-tube-nodes.md).
         window: pncad::document::TubeWindow::Arc {
             t0: ang(T0),
             t1: ang(T1),
@@ -157,6 +160,8 @@ fn recipe_elbow(tol: Tol) -> Body<f64> {
         minor_radius: len(OUTER),
         wall: len(WALL),
     };
+    // Inserted by hand: Rust's document authoring has no `Doc::insert`
+    // (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md).
     let applied = apply(
         &doc,
         &DocEdit::InsertNode {
@@ -256,10 +261,15 @@ fn wall_triangles(body: &Body<f64>, mesh: &pncad::mesh::Mesh, r: f64) -> Vec<usi
     counts
 }
 
-/// Every face's triangle count in `mesh`, sorted: the body's meshes as
-/// a multiset, independent of face iteration order.
-fn face_triangles(mesh: &pncad::mesh::Mesh) -> Vec<usize> {
-    let mut counts: Vec<usize> = mesh.patches.iter().map(|p| p.triangles.len()).collect();
+/// The triangle count of every planar face of `body` — the elbow's
+/// annular caps — read off `mesh`, sorted as [`wall_triangles`] is.
+fn cap_triangles(body: &Body<f64>, mesh: &pncad::mesh::Mesh) -> Vec<usize> {
+    let mut counts: Vec<usize> = mesh
+        .patches
+        .iter()
+        .filter(|p| matches!(body.face_surface(p.face), Ok(Surface::Plane { .. })))
+        .map(|p| p.triangles.len())
+        .collect();
     counts.sort_unstable();
     counts
 }
@@ -384,11 +394,26 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     );
     let twin_mesh =
         pncad::mesh::tessellate(&twin, DELTA_ELBOW, tol).expect("the recipe elbow tessellates");
-    assert_eq!(
-        face_triangles(&twin_mesh),
-        face_triangles(&elbow_mesh),
-        "the recipe's elbow meshes as the door's, face for face at δ = {DELTA_ELBOW}"
-    );
+    let door_caps = cap_triangles(&elbow.body, &elbow_mesh);
+    assert_eq!(door_caps.len(), 2, "the door's elbow has two planar caps");
+    for (class, twin_counts, door_counts) in [
+        (
+            "outer walls",
+            wall_triangles(&twin, &twin_mesh, OUTER),
+            outer_here.clone(),
+        ),
+        (
+            "inner walls",
+            wall_triangles(&twin, &twin_mesh, INNER),
+            inner_here.clone(),
+        ),
+        ("caps", cap_triangles(&twin, &twin_mesh), door_caps),
+    ] {
+        assert_eq!(
+            twin_counts, door_counts,
+            "the recipe elbow's {class} mesh at the door's triangle counts at δ = {DELTA_ELBOW}"
+        );
+    }
     // The meshes and the measures below cannot see a mirrored window,
     // so the placement is held to the door's frame by its corners.
     let corners = |b: &Body<f64>| {
@@ -454,8 +479,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              {inner_here:?}. The SAME elbow written as a recipe — one \
              Node::HollowTube {{ major_radius, window: Arc, minor_radius, wall }}, placed \
              a quarter turn about x so its own z stands on +y — evaluates to this body: \
-             the same census, the same stored bits, the same meshes face for face, the \
-             same corners, and V and A equal to the bit",
+             the same census, the same stored bits, the same triangle counts on its \
+             outer walls, inner walls and caps, the same corners, and V and A equal to \
+             the bit",
             props.enclosure.volume, props.enclosure.surface_area
         )),
         // `tube`'s camera: the ring lies in the world XZ plane (its
