@@ -1,8 +1,8 @@
 # GUI design — the ratified plan
 
-The viewer's design plan: clauses `G1`–`G6` and the GUI questions
-`GQ1`–`GQ7`, ratified with GUI v1 and listed in `docs/DESIGN.md`'s
-companion table. **Changing what a clause here decides is a design
+The viewer's design plan: clauses `G1`–`G7` and the GUI questions
+`GQ1`–`GQ7`, ratified with GUI v1 (G7, how a layout is judged, with the UX
+program's layout) and listed in `docs/DESIGN.md`'s companion table. **Changing what a clause here decides is a design
 decision and waits for Ev** (`CLAUDE.md`, *Git workflow*); re-wording
 one because an approved change renamed a symbol or moved a count is not
 a second decision and lands with that change.
@@ -107,6 +107,11 @@ mated one.
   lone `0` is a constant, not a variable (DESIGN
   `[variables.literals]`), so typing it draws no offer, and a default
   `0` is never the one offered.
+- A node is named by its label alone, or by its kind when it has none,
+  never by its tag. The name has a look of its own that marks it as a
+  node, it is a link to the node, and its hover gives the rest: its
+  kind, its tag, and whatever else tells two nodes apart. Plain text
+  outside the viewer keeps DESIGN's `"label" (tag)` spelling.
 
 ## Colour (G5)
 
@@ -157,6 +162,15 @@ status, which a click on the box's status opens with the node's
 properties; every other surface points at that box (G4). A box
 selects as a viewport pick does, and seats an open tool the same
 way. The graph holds no edit doors: edits stay in the forms.
+
+## Judging a layout (G7)
+
+G7 is a check to run on a layout by using it, not a rule to follow to
+the letter. Ask:
+- Can everything a person uses often be found in a place that looks
+  the same every time?
+- Does finding something require scanning lots of similar-looking
+  text?
 
 ## The GUI questions
 

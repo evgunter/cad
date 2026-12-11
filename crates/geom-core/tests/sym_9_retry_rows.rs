@@ -178,13 +178,15 @@ fn a_retrys_form_never_serves_the_first_attempt() {
     );
 }
 
-/// **A fewer-rules retry closes a MEASURED rule loss.** The fixture is
+/// **The rule-E loss SYM-9's fewer-rules retry was built against is
+/// closed at the first attempt.** The fixture is
 /// `sym_rule_e_rows::rule_e_can_cost_a_theorem_to_the_coefficient_ring`
-/// — a residual `without_rule_e` reaches and `shipped` does not,
-/// because rule E's scale step pushes the product past the ring. As a
-/// RETRY it is recovered: the first attempt is the shipped tier and
-/// nothing moves it, and the second attempt runs the same algebra with
-/// one rule taken away.
+/// — a residual SYM-5's rule E froze on the coefficient ring, because
+/// its scale step pushed a product past `COEFF_BITS`, and which a retry
+/// with the rule shut recovered. The normal form is now in lowest terms
+/// with no scale step and no dial, so the shipped tier proves it with no
+/// ladder and nothing is re-asked; the ladder's own mechanism is pinned
+/// by the 512-bit rows above.
 fn rule_e_residual() -> Sym<f64> {
     let l33 = 5_559_060_566_555_523.0_f64; // 3^33, exact in f64
     let l27 = 7_625_597_484_987.0_f64; // 3^27
@@ -200,32 +202,17 @@ fn rule_e_residual() -> Sym<f64> {
 }
 
 #[test]
-fn a_fewer_rules_retry_closes_the_rule_e_loss() {
-    let (base, c0) = through(SymRetry::none(), rule_e_residual);
-    println!("no ladder          : {base} {c0:?}");
-    assert_ne!(base, "proven", "rule E costs this theorem (SYM-5 R2's row)");
-
-    let mask = SymRules {
-        common_factor: false,
-        ..SymRules::all()
-    };
-    let retry = SymRetry {
-        without: [Some(mask), None],
-        ..SymRetry::none()
-    };
-    let (l, c) = through(retry, rule_e_residual);
-    println!("rule E shut, retry : {l} {c:?}");
-    assert_eq!(l, "proven", "the fewer-rules attempt reaches it");
-    assert_eq!(c.symbolic, 1);
-    assert_eq!(c.retried, 1);
-
-    // **The measured ladder does not reach it.** `SymRetry::kept_atom`
-    // carries rule G and rule A only, so a loss demonstrated at the
-    // scalar and not paid by any measured document stays numeric.
-    let (l, c) = through(SymRetry::kept_atom(), rule_e_residual);
-    println!("kept_atom          : {l} {c:?}");
-    assert_ne!(l, "proven");
-    assert_eq!(c.retried, 0);
+fn the_rule_e_loss_is_closed_at_the_first_attempt() {
+    for (name, retry) in [
+        ("none", SymRetry::none()),
+        ("kept_atom", SymRetry::kept_atom()),
+    ] {
+        let (l, c) = through(retry, rule_e_residual);
+        println!("{name:<10}: {l} {c:?}");
+        assert_eq!(l, "proven", "lowest terms reaches it ({name})");
+        assert_eq!(c.symbolic, 1);
+        assert_eq!(c.retried, 0, "the first attempt closes it ({name})");
+    }
 }
 
 /// **A plain theorem is never re-asked, at any ladder.** The receipt

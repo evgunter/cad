@@ -2,11 +2,13 @@
 id: a-zero-numerator-keeps-its-denominator-and-freezes-its-square
 kind: issue
 title: A form whose numerator is the zero polynomial keeps its denominator, so a power or product of it freezes on that denominator's size
-status: open
+status: closed
 opened: 2026-12-10
 priority: P3
 cost: E
+branch: sym/lowterms
 refs: [the-mitres-feet-distance-freezes-at-sym]
+closed: 2026-12-11
 ---
 
 
@@ -30,3 +32,15 @@ needs settling: any zero form over a large denominator, freezing at
 its next product. Whether the fold belongs in `Form::held` (the plain
 form's representation) or in the early walk is the same kind of
 choice as the constant-denominator fold.
+
+## 2026-12-10 — subsumed by lowest terms (`sym/lowterms`)
+
+Every form is now a quotient in lowest terms (`crates/geom-core/src/sym/form.rs`,
+`settle`): a zero numerator settles to the form zero with no keys, so `0/D`
+is `0` at the operation that forms it and its square or product carries no
+denominator. The zero-normalisation arm in `sym.rs`'s `combine` is retired
+with it. Close when `sym/lowterms` merges.
+
+## Closed
+
+Closed 2026-12-11 by PR 8960 (`sym/lowterms`), merged.

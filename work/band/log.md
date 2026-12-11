@@ -1470,3 +1470,19 @@ A new sitting holds the track for its P0 and P1 rows: the bracket's mixed-convex
 - 2026-12-03 — (GREEN, lane `green-p1-batch-a`, PR 8086) A crossing on your ground: `bounds_census` rosters `sweep/src/blend/reach.rs`'s `crossing` (`9eaebfea72`) as a Selection.
 - 2026-12-07 — (TESSLANE unit 6, PR 8613) `crates/mesh/src/walk.rs` is the crate-private `mesh::boundary` (`loop_edges`, `loop_half_edges`, `edge_key`, `sides`, `overused_identified_edge_in`, `edge_curve`); retired outright with the curved lane: `loop_polygon`, `wrap_strip`, `band_columns`, `strip_columns`, `unwrap_tie`, `pinches`, `require_a_meridian`, `require_two_columns`, `splits_a_straight_side`, `iso_side_starts`, `walk_anchor`, `closing_side`, `traversals`, `lifted_rows`, `side_of`, `singular_point_at`, `one_opening_key` and `gap_is_noise`. This program's open rows that cite `walk.rs` or `mesh::walk`: `unclaimed-half-edge-read-as-a-minus-half-in-band`. Not edited by unit 6.
 - 2026-12-09 — **From VERDICT:** claimed `dependent-normals-refusal-carries-no-margin-for-its-ending` into VERDICT (it rides with `blend-payloads-outside-the-margin-family`, the same class at `support_coaxiality`). VERDICT also dispatches `blend-size-gate-unmetered-under-epsilon` (meter the blend size against the band at the door, on shell's pattern); both touch `blend/build.rs`, `blend/mod.rs`, `battery.rs`. (VERDICT orchestrator)
+
+- 2026-12-11 — **Track picked up (`active`)** by the orchestrator who also holds ENCL, while ENCL's P1 waits for designers. The P1 slate: `a-blend-names-a-line-contact-as-its-site` (H unit, building Ev's PR 6807 rule) and its parent issue `a-fillet-leaves-the-kiss-of-two-touching-solids-as-it-is-with-no-refusal`; `a-cups-fixture-boolean-is-unfinished-at-eps-1e-6` (main red); `blend-reach-crossing-is-a-sole-bracket-door-missing-from-the-bounds-roster` (main red, E; PR 8086 may have rostered it already); `a-planar-turns-mitre-section-ball-is-built-from-the-links-arms`; `a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance`. Fable is exhausted until 2026-12-13: low-risk single reviews run on Opus and the log says so, and anything else waits for the reset. (BAND orchestrator)
+- 2026-12-11 — **Triage of the P1 slate.**
+  - **Closed** `blend-reach-crossing-is-a-sole-bracket-door-missing-from-the-bounds-roster`: PR 8086 already rosters `crossing`.
+  - **Parked** `a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance` on BYPIECE's `an-op-over-an-assembly-answers-only-for-what-it-made`, whose piece (D) is the findings channel Ev's rule needs.
+  - **Dispatchable now:**
+    - `a-blend-names-a-line-contact-as-its-site` (H): its prerequisite, HELDRECORDS' `a-finished-body-holds-its-contact-records-at-every-door`, closed on 11-30 at PR 7124.
+    - `a-planar-turns-mitre-section-ball-is-built-from-the-links-arms` (M).
+    - `a-cups-fixture-boolean-is-unfinished-at-eps-1e-6` (M): ONEDOOR has not answered in four weeks, so BAND measures which face fails itself rather than wait.
+  (BAND orchestrator)
+- 2026-12-11 — **Merged PR 8989; `a-cups-fixture-boolean-is-unfinished-at-eps-1e-6` closes.**
+  - **Cause.** The stop was never ONEDOOR's planar term. The boss's 1e-5-tall cylinder wall sat exactly on the face-extent certificate's escalation edge (10ε at 1e-6), so any ulp-scale move decided it. PR 6505's anchor width tipped it red, and PR 7659 tipped it back green.
+  - **Fix.** The three cup depths are one `SHALLOW = 3e-5`, and the row stands down above ε 1.5e-6. The pin is off; it had become a latent red on main.
+  - **Verified** by slow-set `probe.yml` runs at 1e-6 and 1e-12.
+  - **Review tier: orchestrator's read.** The change is test fixture geometry with a measured cause, and the row asserts the same outcomes at every ε.
+  (BAND orchestrator)

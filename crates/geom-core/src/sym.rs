@@ -228,20 +228,17 @@
 //! at `θ = 4·atan b` (the lowering's stored sweep) and the carrier's
 //! `cos t`, `sin t` at `t = (i/8)·σ·θ` (the span, the sweep signed by
 //! the decided turn σ) — are then rational functions of the same atoms,
-//! and **rules A/B per node** ([`SymRules::early_ab`]) close the ring:
-//! the substitution is linear (`algebra::poly_subst_square` accumulates
-//! one numerator over one common denominator), bounded by
-//! [`EARLY_STEPS`] and [`EARLY_AB_TERMS`], and skipped on a form past
-//! the size cap. With them, the early walk also takes the **zero
-//! normalization** `0/d + x = x`, `0/d · x = 0` (`combine`): the
-//! quotient form cancels no common factor, so a zero numerator dragged
-//! its denominator into every sum — an arc's `n̂ · apothem` at bulge one
-//! is `0/‖chord‖`, its centre became `mid·‖chord‖/‖chord‖`, and rule A
-//! expanded the `‖chord‖²` that rode along into polynomials of rising
-//! degree with 53-bit coefficients that froze at every ring width.
-//! All three are behind dials; [`SymRules::without_the_algebra`] is
-//! M10-9's set of rules (over today's plain form, which folds a
-//! constant denominator: `sym::form`), and `m10_9_pins_interval` holds
+//! and **rules A/B** close the ring: rule A as the walk's product
+//! forms (`form`'s root relation, `sqrt(X)² = X`), rule B per node
+//! ([`SymRules::early_ab`]), its substitution linear
+//! (`algebra::poly_subst_square` accumulates one numerator over one
+//! common denominator) and bounded by [`EARLY_STEPS`] and
+//! [`EARLY_AB_TERMS`]. A zero numerator drags no denominator: the form
+//! is in lowest terms, so an arc's `n̂ · apothem` at bulge one, once
+//! `0/‖chord‖`, is the form zero where it is formed.
+//! The rules are behind dials; [`SymRules::without_the_algebra`] is
+//! M10-9's set of rules (over today's plain form, which is in lowest
+//! terms: `sym::form`), and `m10_9_pins_interval` holds
 //! M10-9's rows under it.
 //!
 //! **What it reached on the plate, at the nominal** — a record, in the
@@ -365,87 +362,33 @@
 //! before. What the PLAIN form alone reaches is
 //! [`form`]'s own docs.
 //!
-//! # Rule E — the quotient's common factor (SYM-5)
+//! # Lowest terms — what was rule E (SYM-5)
 //!
-//! **What a normalisation costs the plain form, and what it buys
-//! back.** [`form`]'s quotient cancels no common factor, so a unit
-//! vector — `v / sqrt(v·v)`, three quotients over one atom `A` —
-//! leaves `A` in both halves of everything built from it, each further
-//! normalisation multiplies the shared power and each square doubles
-//! it. [`SymRules::common_factor`] divides that factor out in the
-//! EARLY walk, at every node: the monomial both halves share, and then
-//! the whole quotient when the numerator is a rational multiple of the
-//! denominator. Both are equalities of rational functions wherever the
-//! denominator is non-zero, which clause 1 guarantees; `quotient`
-//! carries the argument and the shapes it must not fold.
+//! **A normalisation's shared factor is gone by construction.** A unit
+//! vector — `v / sqrt(v·v)`, three quotients over one atom `A` — once
+//! left `A` in both halves of everything built from it, each further
+//! normalisation multiplying the shared power, and the already-unit
+//! vector's own norm `sqrt(P/P)` was the number one carried as an
+//! opaque atom. SYM-5's rule E divided the shared monomial out per
+//! node in the early walk. The normal form now does it in both walks
+//! and for every factor, not only a monomial: every [`form::Form`] is
+//! a quotient IN LOWEST TERMS over keyed, pairwise-coprime,
+//! square-free denominator factors, with an in-repo multivariate GCD
+//! ([`gcd`]) behind exact trial division by the held keys. `P/P` is
+//! the constant one at the operation that forms it, so `sqrt(P/P)` is
+//! A0's `sqrt(1)`. [`form`]'s header carries the invariant, the root
+//! relation the product applies in the walk that knows the roots, and
+//! the budget split (a reach bound on a held half, a separate work
+//! bound on term pairs that fails typed `Budget`); there is no dial,
+//! because the form has one shape.
 //!
-//! **What it reaches, measured** (the tilted derived frame:
-//! `Datum::Frame { u: (1,0,0), v: (0,1,t) }`, a cube extruded from it,
-//! a `FaceFrame` on its cap, a boss on that —
-//! `editor-core/tests/m10_derived_frame_tilted_interval`). With the
-//! rule off the derived boss refuses under `Guided` at every rung
-//! (`carrier_endpoint_start` at `[0, 1.8e-2]` under the plain form and
-//! A0, `newell_plane_residual` straddling under the shipped set, 632
-//! frozen on DEGREE with kids at total degree 69–128) while its
-//! authored twin certifies; with it on the derived boss certifies
-//! where the twin does at `ε/8` and `1e-3` — NOT at `5e-2`, where the
-//! refusal left is the value channel's (a clause-1 `Invalid` margin,
-//! `work/props/a-widened-derived-placement-normalises-a-straddling-newell-sum`)
-//! and the tier has already proved the residual zero. Raising
-//! the budget to 4,096 / 65,536 does NOT do it — 483 frozen and the
-//! same refusal — so this is reach and not a cost wall. The frozen
-//! forms carry `sqrt(P/P)` for a degree-8 `P`: the number one, held as
-//! an opaque atom because neither half of `P/P` is a constant for A0
-//! to read.
-//!
-//! **What it moves on the measured documents** (`m10_bulge_interval`,
-//! `m10_10_pins_interval`): R1's boss at `bulge = 2`
-//! `carrier_on_surface_2` 63/0/0/27 → 81/0/0/9 in THEOREMS — 18
-//! numeric decisions became theorems — `witness_on_surface_2`
-//! 7/0/0/3 → 9/0/0/1, and `carrier_matches_mapped_source` 72/0/48/6 →
-//! 72/0/54/0 through the door; its whole-certifying CEILING moves
-//! `8.2611e2 · ε → 9.3559e2 · ε` (1.13×), which is the move
-//! `work/decide/rule-d-reaches-the-unit-bulge-only` measured a 512-bit
-//! ring making and the rule makes at [`rational::COEFF_BITS`]. The
-//! D-tab's `carrier_endpoint_start` 24/0/8/4 → 24/0/12/0 on both
-//! spellings, and its `carrier_matches_mapped_source` 126/0/36/18 →
-//! 126/0/42/12 on the literal against 126/0/38/16 on the parameter —
-//! the one row where the two spellings part. **No count falls
-//! anywhere, and no ceiling on the five measured documents moves by a
-//! digit** (plate, annulus, link, bracket, pad: the bracket at both
-//! ends and the counts at ceiling + δ are identical with the rule on
-//! and off).
-//!
-//! **What it costs** — on the affordability line's OWN instrument, one
-//! whole-box leaf (`m10_10_leaf_cost_with_and_without_the_algebra`),
-//! release, rule E off → on: plate at `1e2 · ε` 0.132 → 0.358 s, plate
-//! at its REAL study 0.141 → 0.340, annulus 0.120 → 0.287, bracket
-//! 0.438 → **1.699**, link 3.312 → **2.427**, pad 3.850 → **14.404**.
-//! The line is 1.6 s, so the bracket, the pad AND the link are over it
-//! — the link at BOTH dials, and cheaper with the rule than without,
-//! because the forms the rule shrinks are the ones the walk then
-//! multiplies. That is a disclosed deviation and not a silence.
-//!
-//! On the OTHER instrument — one probe of the ceiling bisection, which
-//! is not what the line is defined for — the same five read
-//! 0.23 → 0.47, 0.17 → 0.34, 0.53 → 1.23, 3.42 → 2.28 and
-//! 3.73 → 10.90. It SHIPS on the balance: a document class the tier
-//! could not reach at all, a ceiling moved on a sixth, four pinned
-//! splits raised, nothing lost, and the pad and the bracket are
-//! documents the tier already carries at no dial.
-//! [`SymRules::without_rule_e`] is M10-10's set of rules.
-//!
-//! **The reach is the DOCUMENT's, not a class.** Reached: the tilt
-//! about `v` above, non-unit authored axes, and derived frames stacked
-//! two deep — under `Pinned` that document certifies at both dials and
-//! the rule is what makes it affordable (219.4 s off against 1.1 s on),
-//! and under `Guided` the rule takes its refusals 4 → 1, the one left
-//! being the value channel's clause-1 `Invalid` on the boss. NOT
-//! reached: a tilt about `u`, where the rule turns the degree wall
-//! into a TERM wall, and a `FaceFrame` on a REVOLVED body's cap, which
-//! neither dial certifies. [`quotient`]'s header carries the mechanism
-//! and `editor-core/tests/m10_derived_frame_tilted_interval`'s
-//! `sym5_the_reach_on_documents_the_unit_did_not_build` the numbers.
+//! **What the rule was measured to reach stays reached**: the tilted
+//! derived frame (`editor-core/tests/m10_derived_frame_tilted_interval`)
+//! and R1's boss at bulge 2 (`m10_bulge_interval`, `m10_10_pins_interval`)
+//! are the rows that pin it. The scale step's sign convention is the
+//! form's: a denominator is monic, so the rules that read a form's
+//! SYNTAX (`manifest::nonneg`, `signed::poly_sqrt`) read one
+//! representative per rational function.
 //!
 //! # Rule F — the manifest sign (SYM-8)
 //!
@@ -1050,6 +993,9 @@ pub mod deferred;
 /// and the pure operations on a form.
 #[path = "sym/form.rs"]
 mod form;
+/// The multivariate gcd over `Q` that keeps a form in lowest terms.
+#[path = "sym/gcd.rs"]
+mod gcd;
 /// Rule F: the manifest sign — `copysign` and `abs` atoms whose sign
 /// the form already shows, and the non-negativity predicate rule D
 /// shares with it.
@@ -1073,10 +1019,6 @@ pub mod profile;
 /// of the document's variables, asked of the expression.
 #[path = "sym/question.rs"]
 mod question;
-/// Rule E: the quotient's common factor — the shared monomial divided
-/// out, and a constant ratio folded to its constant.
-#[path = "sym/quotient.rs"]
-mod quotient;
 /// The coefficient tower: the exact rational the normal form's
 /// coefficients are, the integer under it, and the bound they are
 /// frozen at.
@@ -1439,13 +1381,43 @@ impl SymNode {
 /// frozen count is the evidence for whatever it is set to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SymBudget {
-    /// The most terms one form may hold.
+    /// **The REACH**: the most terms one half of a held form may keep,
+    /// after its cancellations — a form past it freezes. What one
+    /// operation may spend on the way is [`SymBudget::max_work`].
     pub max_terms: usize,
     /// The largest total degree one form may reach.
     pub max_degree: u32,
 }
 
+/// The work bound per term of reach ([`SymBudget::max_work`]). Measured
+/// on the box mitre, the form that sets the door's budget: its largest
+/// product is 30 810 term pairs for forms held at 395 terms, a ratio of
+/// 78; 128 is that rounded up to a power of two, so the door's 512
+/// terms afford 65 536 pairs.
+const WORK_PER_TERM: usize = 128;
+
 impl SymBudget {
+    /// **The WORK bound**: the most term pairs one product or one root
+    /// substitution may form, the coefficient operations one gcd or
+    /// square-free split may spend, and the steps one exact division
+    /// may take — a cost, where [`SymBudget::max_terms`] is the REACH,
+    /// the size a held form may keep per half after its cancellations.
+    /// A product past it is refused before it is built and its node
+    /// freezes typed `Budget`; so is a root substitution, except inside
+    /// a sum or a product, where its power is held instead. A held
+    /// power, and a gcd or a division past the bound, which makes no
+    /// cancellation, mark the node as the budget's
+    /// ([`form::fell_short`]), so a decision such a form leaves
+    /// unproven reads `Budget` too. A form in
+    /// lowest terms passes through products far larger than itself on
+    /// its way back down (the box mitre's largest is 30 810 pairs for
+    /// forms held at 395 terms), so the product is not gated on
+    /// the reach; [`WORK_PER_TERM`] sets the ratio.
+    #[must_use]
+    pub const fn max_work(&self) -> usize {
+        self.max_terms.saturating_mul(WORK_PER_TERM)
+    }
+
     /// A budget of zero terms: every form freezes, so every decision
     /// falls to the numeric channel. The differential that shows the
     /// tier's only effect is the identities it discharges.
@@ -1633,13 +1605,14 @@ pub struct SymRules {
     /// DAG per decision the plain form did not answer, memoized per
     /// leaf.
     pub early: bool,
-    /// **Rules A/B PER NODE in the early walk**, under a step cap
+    /// **Rule B PER NODE in the early walk**, under a step cap
     /// ([`EARLY_STEPS`]) and a size cap ([`EARLY_AB_TERMS`]), with the
-    /// un-reduced form kept where a reduction does not fit. This is
-    /// how a nested atom is reached — `sqrt(…)²` inside another atom's
-    /// argument, which a reduction over the top residual never sees —
-    /// and it is what closes the ring behind rule D. Needs `early`, and
-    /// applies whichever of `sqrt_square`/`pythagoras` is on.
+    /// un-reduced form kept where a reduction does not fit. Rule A
+    /// (`sqrt_square`) and `abs_square` need no pass: the early walk's
+    /// product applies them as it forms ([`form`]), which is how a
+    /// nested atom is reached — `sqrt(…)²` inside another atom's
+    /// argument, which a reduction over the top residual never sees.
+    /// With rule B it closes the ring behind rule D. Needs `early`.
     ///
     /// Affordable by construction rather than by luck: the substitution
     /// is LINEAR in the form (`algebra::poly_subst_square` accumulates
@@ -1647,8 +1620,7 @@ pub struct SymRules {
     /// cross-multiplying term by term, which is what made the first
     /// cut cost 138 s per nominal plate replay), memoized per node by
     /// content-hash id like every form, and skipped outright on a form
-    /// past the size cap, where a reduction could only feed a product
-    /// the budget is about to freeze anyway.
+    /// past the size cap.
     pub early_ab: bool,
     /// **D — trig of `atan`, exact**: a `sin`/`cos` node in the early
     /// walk whose argument form is `q · atan(X)`, `q` dyadic, rewrites
@@ -1670,34 +1642,6 @@ pub struct SymRules {
     /// value is read. It is what closes a ring turned by `k · turn/N`
     /// for an `N` whose `cos(turn/N)` is irrational. Needs `early`.
     pub angle_sum: bool,
-    /// **E — the quotient's COMMON FACTOR** ([`quotient`]): in the
-    /// early walk every form has the monomial its numerator and
-    /// denominator share divided out, and a numerator that is a
-    /// rational multiple of its denominator folds to that rational.
-    /// Both are equalities of rational functions wherever the
-    /// denominator is non-zero, which clause 1 guarantees — a point
-    /// where a form's denominator vanishes is one the value channel
-    /// divided by zero at, and the whole-box certification has already
-    /// refused there.
-    ///
-    /// It is what a NORMALISATION needs. `Vec3::normalize` is
-    /// `self / self.norm()`, so a unit vector reaches the DAG as three
-    /// quotients over one `sqrt(v·v)` atom and everything built from it
-    /// carries that atom in both halves; the plain form cancels no
-    /// common factor, so each further normalisation multiplies the
-    /// shared power and each square doubles it. On a derived frame
-    /// whose axes carry a parameter the forms reach total degree 128 in
-    /// a handful of terms and freeze — and the already-unit vector's
-    /// own norm is `sqrt(P/P)`, the literal number one carried as an
-    /// opaque atom because neither half of `P/P` is a constant for A0
-    /// to read.
-    ///
-    /// No step cap beside it: unlike rules A/B the fold cannot
-    /// reintroduce anything, it is one pass over the terms, and every
-    /// form it returns has at most the terms and at most the degree of
-    /// the one it was given ([`quotient`]'s docs carry the argument).
-    /// Needs `early`.
-    pub common_factor: bool,
     /// **F — the MANIFEST SIGN** ([`manifest`]): in the early walk a
     /// `copysign(Y, X)` node becomes `abs(Y)` and an `abs(X)` node
     /// becomes `X` wherever the FORM of `X` is manifestly POSITIVE —
@@ -1782,23 +1726,18 @@ pub struct SymRules {
     /// a root whose argument `N/D` has a denominator that divides its
     /// numerator EXACTLY — `N = Q·D` as polynomials, the division's
     /// exact remainder reaching zero ([`form`]'s `Poly::div_exact`) — is
-    /// minted over the polynomial `Q`, before the split is asked. It is
-    /// rule E's quotient carried past the monomial at the one door every
-    /// root goes through: a factor both halves share that is a
-    /// POLYNOMIAL (a chord's `(a + x)⁴`) is invisible to rule E, and the
-    /// split then keys the halves' factors apart (`|p³|/p²` for `|p|`)
-    /// or declines on the ring. Read as `canonical_root &&
-    /// root_quotient`, so like [`Self::abs_square`] it only ever takes
-    /// the step AWAY from a tier that has rule G.
+    /// minted over the polynomial `Q`, before the split is asked. Read as
+    /// `canonical_root && root_quotient`, so like [`Self::abs_square`] it
+    /// only ever takes the step AWAY from a tier that has rule G.
     ///
-    /// An equality of reals wherever `D ≠ 0`, which clause 1 grants
-    /// ([`quotient`]'s four-source argument), and no value is read, so
-    /// a zero through it is a THEOREM. **It is a trade, not only a
-    /// gain**: the root re-keyed to `sqrt(Q)` no longer meets the split
-    /// spelling `sqrt(N)/sqrt(D)` of the same value — meeting both needs
-    /// a factorisation of `N` — and no measured document moves on that
-    /// shape. [`root`]'s header carries the argument, the trade and what
-    /// it does not reach.
+    /// **A no-op over the lowest-terms form**: a root's argument is in
+    /// lowest terms before it is minted, so `D` divides `N` only where
+    /// `D` is one, and the step never fires
+    /// (`work/sym/rule-g-s-exact-quotient-is-a-no-op-in-lowest-terms.md`
+    /// holds the dial's retirement). An equality of reals wherever
+    /// `D ≠ 0`, which clause 1 grants (`form::Form`'s "why the zero test
+    /// stays a theorem"), so a zero through it would be a THEOREM.
+    /// [`root`]'s header carries the argument.
     pub root_quotient: bool,
     /// **The DECISION READ** ([`signed::decision`], [`signed::order`]):
     /// in the early walk a `Select` whose decision is certified
@@ -1849,7 +1788,6 @@ impl SymRules {
             early_ab: true,
             trig_of_atan: true,
             angle_sum: true,
-            common_factor: true,
             manifest_sign: true,
             canonical_root: true,
             abs_square: true,
@@ -1877,7 +1815,7 @@ impl SymRules {
     /// | the door (`registered`) | none alone; the `i = 0` sample of the scaffold residual and both endpoint pinnings | ~0 | **yes** |
     /// | D + A/B per node (`trig_of_atan`, `early_ab`, `sqrt_square`, `pythagoras`), with A1's `atan2` and half-π folds under D's dial | the plate's four identity residuals all go: the plate certifies 0.24–0.26 and the annulus 0.70–0.84 of their REAL studies, their ceilings bounded by dependency widening of real margins; pad 1.20× | plate 0.15 s at its real study, pad 2.1 → 10.5 s, link 0.43 → 4.1 s (with rule D's `sin`/`cos` pair built once) | **yes** |
     /// | A/B over the top residual (`sqrt_square`/`pythagoras` at `discharge`'s site, once the walks have declined) | none, alone or with rule D: the plate's nominal split is M10-9's under it alone and rule D's with D (`CAD_M10_10_RULES=top_only`, `d_top_only`); M10-8 measured it inert and it still is | +18% on the plate's `1e2·ε` leaf (0.131 → 0.154 s with rule D), +12% on the link (0.76 → 0.85 s) | ships only because it shares the per-node walk's dials — disclosed as M10-10's D17, not chosen |
-    /// | E, the quotient's common factor (`common_factor`, SYM-5) | none on the five; R1's boss at bulge 2 `8.2611e2 → 9.3559e2 · ε` (1.13×), and a derived frame whose AXES carry a parameter certifies where its authored twin does, which no dial reached before | one whole-box leaf, release: plate 0.13 → 0.36 s, annulus 0.12 → 0.29, bracket 0.44 → 1.70, link 3.31 → 2.43, pad 3.85 → 14.40 | **yes**, with the bracket, the pad and the link over the 1.6 s line disclosed |
+    /// | E, the quotient's common factor (retired: subsumed by the normal form's lowest terms; the dial is gone) | none on the five; R1's boss at bulge 2 `8.2611e2 → 9.3559e2 · ε` (1.13×), and a derived frame whose AXES carry a parameter certifies where its authored twin does, which no dial reached before | one whole-box leaf, release: plate 0.13 → 0.36 s, annulus 0.12 → 0.29, bracket 0.44 → 1.70, link 3.31 → 2.43, pad 3.85 → 14.40 | **yes**, with the bracket, the pad and the link over the 1.6 s line disclosed |
     /// | F, the manifest sign (`manifest_sign`, SYM-8) | none: shut alone (every other rule as shipped) it moves no receipt, split or ceiling on the eight measured documents, the five `m10_9` studies or the tilted-frame family. It was measured on Duff's basis, whose `copysign(1, n.z)` it folded (the tilt-`u` frame's `carrier_endpoint_end` 24/0/0/1 → 33/0/0/0 then); the axis-order basis mints no `copysign`, and on this tree the rule has no measured document consumer (`work/sym/the-negative-arm-lost-its-document-consumer`) | one coefficient-sign scan per `abs`/`copysign` node; the six leaf numbers live once, in the module header's rule-F section | **yes** |
     /// | F's NEGATIVE arm (the same dial, SYM-12) | none, as rule F: the tilt-`u` cube's START cap and its `FlipZ` twin certify as the end cap does with the dial on or off (`m10_derived_frame_tilted_interval`'s `m10_the_start_cap_and_flip_z_certify_as_the_end_cap_does_and_rule_f_is_inert`); its Duff-era reach is in the module header | a negation plus the predicate only on a numerator whose every coefficient is negative; the release leaf instrument's reading is in the header's cost paragraph below the rule-F section, the one place those numbers live | **yes** |
     /// | G, the canonical root (`canonical_root`, DECIDE-3) | the tilted derived boss certifies at both halves and both lifts and the tilt-`u` one outright; the link, the bracket and the pad gain theorems and the plate's ledger loses its `Early/Assertion` and `Door/Decision` freezes | the differential is `without_canonical_root`; the numbers live in the PR that shipped it and in [`root`] | **yes** |
@@ -1898,7 +1836,6 @@ impl SymRules {
             early_ab: true,
             trig_of_atan: true,
             angle_sum: true,
-            common_factor: true,
             manifest_sign: true,
             canonical_root: true,
             abs_square: true,
@@ -1921,7 +1858,6 @@ impl SymRules {
             early_ab: false,
             trig_of_atan: false,
             angle_sum: false,
-            common_factor: false,
             manifest_sign: false,
             canonical_root: false,
             abs_square: false,
@@ -1933,15 +1869,15 @@ impl SymRules {
     }
 
     /// **The shipped set with the form-level algebra OFF** — rules A/B
-    /// per node, rule D, rule E and rule F shut, the constant fold, the
+    /// per node, rule D and rule F shut, the constant fold, the
     /// early walk and the registered-identity door as they were: M10-9's
-    /// set of rules over today's plain form, and the
+    /// set of rules over today's plain form (in lowest terms, which M10-9's was not), and the
     /// differential every claim about what the algebra costs and what
     /// it buys is measured against.
     ///
-    /// **EIGHT dials, and each was added the day its rule shipped.** A
+    /// **Every dial, each added the day its rule shipped.** A
     /// rule that rewrites a form in the EARLY walk is form-level
-    /// algebra whatever its argument reads, so rule E (SYM-5), rule F
+    /// algebra whatever its argument reads, so rule F
     /// (SYM-8), rule G ([`Self::canonical_root`]) and the decision read
     /// ([`Self::decision_read`]) belong here beside A/B and D; leaving
     /// one out makes this constructor a differential against a tier
@@ -1955,7 +1891,6 @@ impl SymRules {
             early_ab: false,
             trig_of_atan: false,
             angle_sum: false,
-            common_factor: false,
             manifest_sign: false,
             canonical_root: false,
             // Read as a conjunction with `canonical_root`, so they say the
@@ -1986,7 +1921,7 @@ impl SymRules {
     /// the defect and is retired here. Rule F stays ON, because a
     /// door differential that also shut a fold rule would measure two
     /// things at once — [`Self::without_the_algebra`] and
-    /// [`Self::without_rule_e`], which DO name earlier tiers, shut it.
+    /// [`Self::without_rules_f_g_h_and_the_read`], which DO name earlier tiers, shut it.
     #[must_use]
     pub const fn shipped_without_the_door() -> Self {
         Self {
@@ -1994,17 +1929,14 @@ impl SymRules {
             ..Self::shipped()
         }
     }
-    /// **The shipped set with rule E SHUT** — the quotient's common
-    /// factor left uncancelled: M10-10's set of rules, and
-    /// the differential every claim about what rule E costs and what it
-    /// buys is measured against ([`Self::common_factor`]). Rule F, rule
-    /// G and the decision read are shut with it, because M10-10's tier
-    /// had none of the three; [`Self::without_rules_f_g_and_the_read`] is the other
-    /// half of the pair and keeps rule E on.
+    /// **The shipped set with rules F, G, H and the decision read
+    /// SHUT** — the rules M10-10's tier had, over today's normal form
+    /// (which is in lowest terms, so SYM-5's rule E is in it and has
+    /// no dial). [`Self::without_rules_f_g_and_the_read`] is the same
+    /// with rule H's angle sums on.
     #[must_use]
-    pub const fn without_rule_e() -> Self {
+    pub const fn without_rules_f_g_h_and_the_read() -> Self {
         Self {
-            common_factor: false,
             angle_sum: false,
             manifest_sign: false,
             canonical_root: false,
@@ -2140,7 +2072,6 @@ impl SymRules {
             early_ab: self.early_ab && mask.early_ab,
             trig_of_atan: self.trig_of_atan && mask.trig_of_atan,
             angle_sum: self.angle_sum && mask.angle_sum,
-            common_factor: self.common_factor && mask.common_factor,
             manifest_sign: self.manifest_sign && mask.manifest_sign,
             canonical_root: self.canonical_root && mask.canonical_root,
             abs_square: self.abs_square && mask.abs_square,
@@ -2414,7 +2345,7 @@ struct AtomInfo {
 ///   (`budget`, `rules`, `retry`) and `witness`, the same for every
 ///   leaf of a drive.
 /// - **Caches valid for the leaf**: `forms_early`, `trig_closed`,
-///   `reductions`, `budget_frozen`. Each is a function of its key, the
+///   `reductions`, `budget_frozen`, `budget_short`. Each is a function of its key, the
 ///   dials and the brackets.
 /// - **A node's** ([`NodeState`], `node`): the registry, the counts,
 ///   the retry memos their guard counts, the door memo and the plain
@@ -2514,6 +2445,12 @@ struct Session {
     /// against one the ring's guards refused
     /// ([`form::Refusal::Ring`]).
     budget_frozen: IdSet,
+    /// **The nodes whose first early form the budget cost something
+    /// without freezing them** ([`form::fell_short`]: a gcd or a
+    /// division out of work, a root square held), and every node built
+    /// over one — read beside [`Session::budget_frozen`] by
+    /// [`froze_on_its_budget`].
+    budget_short: IdSet,
     /// Which table this session's nodes are in ([`table`]): the
     /// drive's, or one of its own.
     table: u64,
@@ -2866,6 +2803,21 @@ impl NodeRecord {
 }
 
 impl Session {
+    /// The arithmetic's context for one walk: the session's budget and,
+    /// in the early walk under rule A, the `sqrt`/`abs` atoms whose
+    /// squares the product knows (`form::Roots`; `abs` behind rule G
+    /// and its companion as well).
+    fn cx(&self, early: bool) -> form::Cx<'_> {
+        let r = self.rules;
+        form::Cx {
+            budget: self.budget,
+            roots: (early && r.early && r.sqrt_square).then_some(form::Roots {
+                atoms: &self.atoms,
+                abs: r.canonical_root && r.abs_square,
+            }),
+        }
+    }
+
     /// Records `a ≡ b` in the open node's registry as
     /// [`Sym::register_equal`] does past its witness: resolved through
     /// the registry first, and dropped where the two are already one
@@ -3104,8 +3056,14 @@ pub(crate) fn node_scope<'a, R>(
 /// One memoized per-node reduction ([`Session::reductions`]).
 struct Reduction {
     input: Arc<Form>,
+    /// The SESSION's rules, not the pass's ([`per_node_rules`]): the
+    /// pass's arithmetic applies the root relations wherever the
+    /// session's rule A is on ([`Session::cx`]).
     rules: SymRules,
     bits: u64,
+    /// Whether the budget cost the reduction something
+    /// ([`form::fell_short`]), reported again on a hit.
+    short: bool,
     /// The ids the reduction looked up in the atom table and did not
     /// find ([`algebra::reduce_noting`]), sorted — the entry answers
     /// only while every one of them is still absent.
@@ -3213,6 +3171,7 @@ impl Session {
             nodes_in: None,
             deferred: None,
             budget_frozen: IdSet::default(),
+            budget_short: IdSet::default(),
             unknown: IdSet::default(),
             table,
             points: IdMap::default(),
@@ -3880,12 +3839,11 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
     // per-node reduction or budget check of its own before the product.
     let recip;
     let (op, b) = if node.op == SymOp::Quotient {
-        recip = b.recip()?;
+        recip = b.recip(sess.cx(early))?;
         (SymOp::Mul, &recip)
     } else {
         (node.op, b)
     };
-    let budget = sess.budget;
     // Where A0 applies: in the early walk when one is configured
     // (ALONGSIDE — the plain form is untouched and can lose nothing),
     // otherwise in the plain form (REPLACING — cheaper, and measured
@@ -3935,37 +3893,9 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
             Rat::of_f64(f64::from_bits(node.payload)).map(|c| Form::poly(Poly::constant(c)))
         }
         SymOp::Pi => Some(Form::poly(Poly::indet(INDET_PI))),
-        // **The zero normalization the algebra needs** (early walk,
-        // with a rule that expands atoms on): `0/d + x = x`, `0/d · x =
-        // 0`. The quotient form cancels no common factor, so a zero
-        // NUMERATOR keeps its denominator and drags it into every sum
-        // it joins — an arc's `n̂ · apothem` at bulge one is `0/‖chord‖`,
-        // its centre becomes `mid · ‖chord‖/‖chord‖`, and rule A then
-        // expands the `‖chord‖²` that ride along into polynomials of
-        // rising degree with 53-bit coefficients, which is what froze
-        // the plate's odd-sample residuals at every ring width. Sound
-        // by the argument the quotient form already rests on: `0/d` is
-        // the zero rational function, and a point where `d` vanishes is
-        // one clause 1 has already refused. Kept behind the algebra
-        // dials so the tier with them off is the earlier one bit for
-        // bit; the plain walk never takes it.
-        SymOp::Add | SymOp::Sub | SymOp::Mul
-            if early
-                && (sess.rules.early_ab || sess.rules.trig_of_atan)
-                && !a.tainted(b)
-                && (a.is_zero() || b.is_zero()) =>
-        {
-            Some(match (op, a.is_zero()) {
-                (SymOp::Mul, _) => Form::zero(),
-                (SymOp::Add, true) => b.clone(),
-                (SymOp::Add, false) => a.clone(),
-                (_, true) => b.neg()?,
-                (_, false) => a.clone(),
-            })
-        }
-        SymOp::Add => a.add(b, budget),
-        SymOp::Sub => a.add(&b.neg()?, budget),
-        SymOp::Mul => a.mul(b, budget),
+        SymOp::Add => a.add(b, sess.cx(early)),
+        SymOp::Sub => a.add(&b.neg()?, sess.cx(early)),
+        SymOp::Mul => a.mul(b, sess.cx(early)),
         SymOp::Neg => a.neg(),
         SymOp::Quotient => unreachable!("a quotient is read as a product above"),
         SymOp::Reading | SymOp::Group => {
@@ -3974,8 +3904,8 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
         SymOp::Powi => {
             let n = node.payload as u32 as i32;
             match u32::try_from(n) {
-                Ok(n) => powi_form(a, n, budget),
-                Err(_) => powi_form(&a.recip()?, n.unsigned_abs(), budget),
+                Ok(n) => powi_form(a, n, sess.cx(early)),
+                Err(_) => powi_form(&a.recip(sess.cx(early))?, n.unsigned_abs(), sess.cx(early)),
             }
         }
         // A0: a sqrt/abs of a CONSTANT form folds exactly; then rule F
@@ -4160,7 +4090,7 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
             // asked last, behind every fold that reads no value.
             if read
                 && matches!(node.op, SymOp::Min | SymOp::Max)
-                && let Some(f) = signed::order(node.op, a, b, sess, budget)
+                && let Some(f) = signed::order(node.op, a, b, sess)
             {
                 return Some(f);
             }
@@ -4241,7 +4171,8 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
 /// the tier stood before the algebra plus the constant fold; it is what
 /// a decision is FIRST tested against, and a plain form that is zero is
 /// an unconditional theorem. The EARLY walk (`early = true`,
-/// `SymRules::early`) applies rules A/B per node under [`EARLY_STEPS`]
+/// `SymRules::early`) applies the root relation in its products, rule B
+/// per node under [`EARLY_STEPS`]
 /// and the rest of the algebra — ALONGSIDE the plain memo,
 /// never replacing it, so a rule can only ADD a discharge and never
 /// lose one the plain form reached. That split is measured, not
@@ -4370,6 +4301,9 @@ fn form_in(
                 .get(&node.kids[0])
                 .cloned()
                 .unwrap_or_else(|| Arc::new(Form::poly(Poly::indet(node.kids[0].bits()))));
+            if notes_causes && sess.budget_short.contains_key(&node.kids[0]) {
+                sess.budget_short.insert(id, ());
+            }
             if plain && sess.unknown.contains_key(&node.kids[0]) {
                 sess.unknown.insert(id, ());
             } else {
@@ -4406,14 +4340,28 @@ fn form_in(
             #[cfg(feature = "sym-profile-testing")]
             let t0 = profile::clock();
             form::take_refusal();
+            form::take_fell_short();
             let combined = combine(&node, kids, sess, early);
             let refusal = form::take_refusal();
+            // A form a rule assembled from polynomials is brought to
+            // the invariant the arithmetic keeps (`Form::reduced`); one
+            // the budget refuses to bring there is kept as built, and
+            // that is the budget's.
+            let combined = combined.map(|f| match f.reduced(sess.cx(early)) {
+                Some(g) => g,
+                None => {
+                    if form::take_refusal() == Some(form::Refusal::Budget) {
+                        form::fell_short();
+                    }
+                    f
+                }
+            });
             // The per-node A/B reduction (`SymRules::early_ab`),
             // bounded in steps and in the size of the form it is asked
             // over, falling back to the un-reduced form when it does
             // not fit.
             // From here the form is SHARED (`Arc`), so that a form the
-            // reduction's memo and rule E hand back unchanged is one
+            // reduction's memo hands back unchanged is one
             // allocation in the walk memo and the reduction memo alike.
             // Rule H's product rewrite, before the A/B reduction, which
             // then finds no `sin` square it has not already met.
@@ -4455,31 +4403,20 @@ fn form_in(
             } else {
                 combined
             };
-            // **Rule E**, after the per-node A/B reduction and before
-            // the budget check. AFTER is the order that lets the rule
-            // act on what the reduction leaves, and the walk ledger
-            // (`editor-core/tests/m10_sym_profile_interval`) pins it:
-            // planted BEFORE the reduction, the plate's
-            // `Early/Decision` digest reds (the same 308 calls build the
-            // same 24,376 forms, none frozen, with other contents) and
-            // the slab's lines hold. It is also the order
-            // `trig::sqrt_atom` applies to a form it builds by hand,
-            // which is what makes the two spellings of one arc key one
-            // atom.
-            // Before the budget check, because the rule can only
-            // SHRINK a form in terms and degree, so one it cancels may
-            // fit where the raw one would have frozen.
-            let combined = if early && sess.rules.common_factor {
-                combined.map(quotient::cancel_shared)
-            } else {
-                combined
-            };
             let over = match &combined {
                 Some(f) => !within(budget, f),
                 None => refusal == Some(form::Refusal::Budget),
             };
             if over && notes_causes {
                 sess.budget_frozen.insert(id, ());
+            }
+            let short = form::take_fell_short()
+                || node
+                    .kids()
+                    .iter()
+                    .any(|k| sess.budget_short.contains_key(k));
+            if short && notes_causes {
+                sess.budget_short.insert(id, ());
             }
             let made = combined.filter(|f| within(budget, f));
             #[cfg(feature = "sym-profile-testing")]
@@ -4543,7 +4480,10 @@ fn mint_atom(sess: &mut Session, id: u128, early: bool, info: impl FnOnce() -> A
 /// carries to a power past one ([`algebra::squared`]). The budget and
 /// the step cap are fixed for the session; the rules and the ring bound
 /// are in the key, because a retry attempt runs its walks under its
-/// own. A record that is in the table never changes: `mint_atom` and
+/// own — the SESSION's rules, not only the pass's: the pass runs rule B
+/// alone ([`per_node_rules`]), but its arithmetic knows the roots
+/// wherever the session's rule A is on ([`Session::cx`]), so a
+/// rule-A-off attempt reduces a held root square differently. A record that is in the table never changes: `mint_atom` and
 /// the drive memo's seeding only insert an id that is absent, under a
 /// key that is a hash of the op, the payload and the argument's digest.
 /// A lookup that FOUND NOTHING can change — an atom minted since — so
@@ -4563,18 +4503,34 @@ fn mint_atom(sess: &mut Session, id: u128, early: bool, info: impl FnOnce() -> A
 /// reduction** — `find_square` finds nothing in it, so the reduction
 /// answers the form unchanged — and is answered so without a lookup
 /// and without an entry, the same `Arc` back.
+/// The rules the per-node pass runs: the session's, with the two the
+/// walk's product already applies (`sqrt_square`, `abs_square`) shut.
+const fn per_node_rules(rules: SymRules) -> SymRules {
+    SymRules {
+        sqrt_square: false,
+        abs_square: false,
+        ..rules
+    }
+}
+
 fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
     #[cfg(feature = "sym-profile-testing")]
     profile::reduce_begin();
     if !algebra::squared(f).any(|id| sess.atoms.contains_key(&id)) {
         return Some(Arc::clone(f));
     }
-    let (rules, bits) = (sess.rules, rational::coeff_bound());
+    // Rule B's pass alone: the walk's product already applies
+    // `sqrt(X)² = X` and `abs(X)² = X²` (`form`'s root relation), so a
+    // square of either left in a form is one held past the budget. The
+    // pass's own products still apply them, under `sess.cx(true)`.
+    let rules = per_node_rules(sess.rules);
+    let session_rules = sess.rules;
+    let bits = rational::coeff_bound();
     let key = f.digest();
     if let Some(bucket) = sess.reductions.get_mut(&key)
         && let Some(at) = bucket
             .iter()
-            .position(|r| r.rules == rules && r.bits == bits && *r.input == **f)
+            .position(|r| r.rules == session_rules && r.bits == bits && *r.input == **f)
     {
         let atoms = &sess.atoms;
         if bucket[at].absent.iter().all(|id| !atoms.contains_key(id)) {
@@ -4584,22 +4540,30 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
             {
                 sess.reduction_hits += 1;
             }
+            if bucket[at].short {
+                form::fell_short();
+            }
             return bucket[at].out.clone();
         }
         bucket.swap_remove(at);
         sess.reductions_held -= 1;
     }
     let (mut absent, mut twins) = (Vec::new(), Vec::new());
+    let before = form::take_fell_short();
     let out = algebra::reduce_noting(
         f,
         rules,
-        sess.budget,
+        sess.cx(true),
         &sess.atoms,
         EARLY_STEPS,
         &mut absent,
         &mut twins,
     )
     .map(|g| if g == **f { Arc::clone(f) } else { Arc::new(g) });
+    let short = form::take_fell_short();
+    if before || short {
+        form::fell_short();
+    }
     // Rule B's `cos` twins are recorded here, where the form that
     // carries them is kept: every atom id in a memoized form is in the
     // atom table, so no later read of the table depends on whether
@@ -4613,8 +4577,9 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
         absent.dedup();
         sess.reductions.entry(key).or_default().push(Reduction {
             input: Arc::clone(f),
-            rules,
+            rules: session_rules,
             bits,
+            short,
             absent: absent.into_boxed_slice(),
             out: out.clone(),
         });
@@ -4656,22 +4621,19 @@ fn plain_form(sess: &mut Session, root: SymId) -> Arc<Form> {
     walk(sess, root, WalkKind::Plain, 0, first)
 }
 
-/// The most rule-A/B substitutions the early walk takes per node
-/// before it gives the un-reduced form back — the bound that makes the
+/// The most rule-B substitutions the early walk takes per node before
+/// it gives the un-reduced form back — the bound that makes the
 /// per-node reduction a fixed cost rather than a pass over the form.
-/// One step clears every even power of ONE atom across the whole form,
-/// so the count is the number of distinct reducible atoms a node's
-/// form carries (plus the ones a substitution re-introduces), which on
-/// the arc family is under a dozen.
+/// One step clears every even power of ONE `sin` atom across the whole
+/// form. Rule A is not in this pass: the walk's product applies
+/// `sqrt(X)² = X` as it forms a product ([`form`]).
 const EARLY_STEPS: usize = 64;
 
-/// The largest form (numerator terms plus denominator terms) the
+/// The largest form (numerator terms plus denominator terms) rule B's
 /// per-node reduction is asked over. A form past it is left as it is:
-/// the reduction is linear in the form but a substituted argument
-/// multiplies into every term, and a form this size is one the budget
-/// is about to freeze in its next product whether or not its squares
-/// were cleared. The arc family's residuals are a handful of terms per
-/// node; this is a cost wall, not a reach.
+/// the reduction is linear in the form but a substituted `1 − cos²`
+/// multiplies into every term. A cost wall for rule B alone; rule A's
+/// squares are cleared by the product at any size the budget holds.
 const EARLY_AB_TERMS: usize = 512;
 
 /// The early-reduced form of `root` (`SymRules::early`), memoized in
@@ -5007,11 +4969,13 @@ fn keeps_an_opaque_atom(id: SymId) -> Option<bool> {
 /// **Whether the early form of `id` froze a node on its budget**: an
 /// indeterminate of the form, read through every atom's arguments, is a
 /// node the walk froze because its form outgrew the session's term or
-/// degree bound (`form_in`'s freeze, [`Session::budget_frozen`]). A node
-/// the ring's guards froze (a coefficient past its bound, an exponent
-/// overflow) is not: a larger budget would not read it. A poisoned form
-/// is no freeze: it has no value to be too big for. `None` outside a
-/// session.
+/// degree bound (`form_in`'s freeze, [`Session::budget_frozen`]) — or
+/// the budget cost the form something without freezing it, at `id` or
+/// below ([`Session::budget_short`]: a cancellation a gcd or a division
+/// ran out of work for, a root square held). A node the ring's guards
+/// froze (a coefficient past its bound, an exponent overflow) is not: a
+/// larger budget would not read it. A poisoned form is no freeze: it
+/// has no value to be too big for. `None` outside a session.
 fn froze_on_its_budget(id: SymId) -> Option<bool> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
@@ -5019,6 +4983,9 @@ fn froze_on_its_budget(id: SymId) -> Option<bool> {
         let early = early_form(sess, id);
         if early.poisoned {
             return Some(false);
+        }
+        if sess.budget_short.contains_key(&id) {
+            return Some(true);
         }
         Some(any_indet(sess, &early, |x| {
             sess.budget_frozen.contains_key(&SymId(x))
@@ -5137,7 +5104,7 @@ fn rungs(
         #[cfg(feature = "sym-profile-testing")]
         let t0 = profile::clock();
         let reduced = rational::with_coeff_bound(bits, || {
-            algebra::reduce(plain, rules, sess.budget, &sess.atoms)
+            algebra::reduce(plain, rules, form::Cx::plain(sess.budget), &sess.atoms)
         });
         #[cfg(feature = "sym-profile-testing")]
         profile::reduce_top_done(t0);
@@ -6739,24 +6706,24 @@ mod tests {
                 let sess = slot.as_mut().expect("a session");
                 let sixth = Form::poly(Poly::term(vec![(INDET_PI, 1)], Rat::new(1, 6, 0).unwrap()));
                 let s = turn::mint(SymOp::Sin, &sixth, sess).expect("the atom");
+                let cx = form::Cx::plain(sess.budget);
                 let lin = |c: i128, k: i128| {
                     Form::poly(Poly::constant(Rat::new(c, 1, 0).unwrap()))
                         .add(
-                            &s.mul(
-                                &Form::poly(Poly::constant(Rat::new(k, 1, 0).unwrap())),
-                                sess.budget,
-                            )
-                            .unwrap(),
-                            sess.budget,
+                            &s.mul(&Form::poly(Poly::constant(Rat::new(k, 1, 0).unwrap())), cx)
+                                .unwrap(),
+                            cx,
                         )
                         .unwrap()
                 };
                 let (a, b) = (lin(1, -2), lin(1, 1));
-                let den = a.mul(&b, sess.budget).unwrap();
-                let settled =
-                    turn::settle(&Form::quotient(Poly::one(), a.num.clone()).unwrap(), sess);
+                let den = a.mul(&b, cx).unwrap();
+                let settled = turn::settle(
+                    &Form::quotient(Poly::one(), a.num.clone(), cx).unwrap(),
+                    sess,
+                );
                 let linearised =
-                    turn::linearise(&Form::quotient(Poly::one(), den.num).unwrap(), sess);
+                    turn::linearise(&Form::quotient(Poly::one(), den.num, cx).unwrap(), sess);
                 (settled.map(|f| f.poisoned), linearised.map(|f| f.poisoned))
             })
         });
@@ -7726,8 +7693,10 @@ mod tests {
         });
         assert_eq!(rows, ["numeric"; 2]);
     }
-    /// A session with `s = sqrt(x + 1)` minted, and the form `s² + s`
-    /// over it, which rule A takes to `x + 1 + s`.
+    /// A session with `s = sin(x + 1)` minted, and the form `s² + s`
+    /// over it, which rule B takes to `1 − c² + s` for `c` the `cos`
+    /// twin. (The per-node pass is rule B's alone: the walk's product
+    /// applies rule A, `per_node_rules`.)
     fn sqrt_session() -> (Session, u128, Arc<Form>) {
         let mut sess = Session::new(budget(), SymRules::shipped(), SymRetry::none(), None);
         let (s, arg) = sqrt_atom();
@@ -7737,13 +7706,15 @@ mod tests {
 
     fn sqrt_atom() -> (u128, Form) {
         let x = Form::poly(Poly::indet(indet_param(1)));
-        let arg = x.add(&Form::poly(Poly::one()), budget()).unwrap();
-        (indet_atom(SymOp::Sqrt.tag(), 0, &[arg.digest()]), arg)
+        let arg = x
+            .add(&Form::poly(Poly::one()), form::Cx::plain(budget()))
+            .unwrap();
+        (indet_atom(SymOp::Sin.tag(), 0, &[arg.digest()]), arg)
     }
 
     fn mint_sqrt(sess: &mut Session, s: u128, arg: &Form) {
         mint_atom(sess, s, true, || AtomInfo {
-            op: SymOp::Sqrt,
+            op: SymOp::Sin,
             payload: 0,
             args: [Some(Arc::new(arg.clone())), None, None],
         });
@@ -7759,7 +7730,13 @@ mod tests {
     /// The reduction itself, under the session's rules at the ring
     /// bound in force.
     fn direct(sess: &Session, f: &Form) -> Option<Form> {
-        algebra::reduce_steps(f, sess.rules, sess.budget, &sess.atoms, EARLY_STEPS)
+        algebra::reduce_steps(
+            f,
+            per_node_rules(sess.rules),
+            sess.cx(true),
+            &sess.atoms,
+            EARLY_STEPS,
+        )
     }
 
     /// The memo's answer, and whether an ENTRY answered it.
@@ -7770,7 +7747,7 @@ mod tests {
     }
 
     /// **The reduction memo answers what the reduction builds**: a form
-    /// carrying a `sqrt` atom squared is reduced once and answered by
+    /// carrying a `sin` atom squared is reduced once and answered by
     /// its entry the second time, both answers the reduction's own.
     /// Another rule set or another ring bound is another key, and a
     /// form none of whose squared ids is in the atom table is its own
@@ -7797,7 +7774,7 @@ mod tests {
         assert_eq!(
             ask(&mut sess, &f),
             (Some((*f).clone()), false),
-            "another rule set is another key, and without rule A nothing is substituted"
+            "another rule set is another key, and without rule B nothing is substituted"
         );
         assert_eq!(sess.reductions[&f.digest()].len(), 3);
 
@@ -7826,6 +7803,7 @@ mod tests {
                 input: Arc::new(Form::poly(Poly::indet(s))),
                 rules: sess.rules,
                 bits: rational::coeff_bound(),
+                short: false,
                 absent: Box::new([]),
                 out: None,
             });
@@ -7840,8 +7818,10 @@ mod tests {
     /// **Every ladder attempt is its own key**: the kept-atom ladder's
     /// two masks over the shipped set, and a ring retry, each miss the
     /// first attempt's entry and answer the reduction under THAT
-    /// attempt's rules and ring. Reds with the rules or the ring bound
-    /// dropped from the key.
+    /// attempt's rules and ring — a mask that shuts only rule A, which
+    /// the pass does not run, included: the pass's arithmetic knows the
+    /// roots under the session's rule A. Reds with the rules or the ring
+    /// bound dropped from the key.
     #[test]
     fn every_ladder_attempt_is_its_own_key() {
         let (mut sess, _, f) = sqrt_session();
@@ -7851,16 +7831,61 @@ mod tests {
             bits: Some(512),
             ..SymRetry::kept_atom()
         };
+        let mut seen = vec![(first, rational::coeff_bound())];
         for (_, rules, bits) in retry.attempts(first) {
             sess.rules = rules;
             let want = rational::with_coeff_bound(bits, || direct(&sess, &f));
             let got = rational::with_coeff_bound(bits, || ask(&mut sess, &f));
-            assert_eq!(got, (want, false), "attempt {rules:?} at {bits}");
+            let key = (rules, bits);
+            let hit = seen.contains(&key);
+            seen.push(key);
+            assert_eq!(got, (want, hit), "attempt {rules:?} at {bits}");
         }
         sess.rules = first;
         assert!(
             ask(&mut sess, &f).1,
             "the first attempt's entry still answers"
+        );
+    }
+
+    /// **The rule-A-off attempt is not answered by the first's
+    /// reduction**: over `s = sin(x + 1)` and `r = sqrt(y)`, the form
+    /// `s²·r²` (a held root square beside rule B's) is reduced by rule
+    /// B alone in both attempts, but the first attempt's arithmetic
+    /// knows `r² = y` and the kept-atom ladder's rule-A-off attempt's
+    /// does not, so the two reductions differ and the second is its own
+    /// entry. Reds with the pass's rules (`per_node_rules`, which shuts
+    /// rule A in both) as the key in place of the session's.
+    #[test]
+    fn the_rule_a_off_attempt_is_not_answered_by_the_first_attempts_reduction() {
+        let (mut sess, s, _) = sqrt_session();
+        let arg = Form::poly(Poly::indet(indet_param(2)));
+        let r = indet_atom(SymOp::Sqrt.tag(), 0, &[arg.digest()]);
+        mint_atom(&mut sess, r, true, || AtomInfo {
+            op: SymOp::Sqrt,
+            payload: 0,
+            args: [Some(Arc::new(arg)), None, None],
+        });
+        let mut mono = vec![(s, 2), (r, 2)];
+        mono.sort_unstable();
+        let f = Arc::new(Form::poly(Poly::term(mono, Rat::one())));
+        let first = sess.rules;
+        let with_a = direct(&sess, &f);
+        assert_eq!(ask(&mut sess, &f), (with_a.clone(), false));
+        let (_, a_off, bits) = SymRetry::kept_atom()
+            .attempts(first)
+            .find(|(_, rules, _)| !rules.sqrt_square)
+            .expect("the kept-atom ladder shuts rule A in one attempt");
+        sess.rules = a_off;
+        let without_a = rational::with_coeff_bound(bits, || direct(&sess, &f));
+        assert_ne!(
+            without_a, with_a,
+            "the root relation is what the two attempts' reductions differ by"
+        );
+        assert_eq!(
+            rational::with_coeff_bound(bits, || ask(&mut sess, &f)),
+            (without_a, false),
+            "the rule-A-off attempt reduces under its own arithmetic"
         );
     }
 

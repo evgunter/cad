@@ -4,9 +4,8 @@ kind: issue
 title: A rate that straddles zero names the axis whose term dominates its width, under a bound the walk keeps on how far it follows a hint
 status: open
 opened: 2026-12-10
-priority: P1
+priority: P3
 cost: M
-design: true
 ---
 
 ## Finding
@@ -110,3 +109,18 @@ Run eight times in one process with the axis switched on and off in turn
 Whichever is taken, the bracket's mirrored pin moves (its budget
 refusal's faces), and the thousandth sliver's next exit is filed as
 `a-cone-plane-cell-pair-touching-beside-the-apex-is-never-read-as-touching-and-halves-along-the-ruling-to-the-depth-floor`.
+
+## 2026-12-10 — the fork's answer: not needed for shape A
+
+The three-designer fork converged on `a-cells-depth-floor-is-read-off-its-own-area-not-one-count-per-pair`:
+A was short of halvings, not of an axis. On top of that floor a grounded rate
+channel (designer B's C2: a transversal strip that signs, parts the pair, and
+nothing else missing) moves no verdict but saves 20–45% of splits on four apex
+rows (runs 48643185525, 48642817797, 48643302665); a chart-coordinate cut without
+B's clauses regressed 33 asks (run 48643326496). If built, it is a cost unit:
+B's claim as its license, carried in chart coordinates (named only on
+`Map::Chart`, or as an `(axis, parameter)` cut the walk checks lies inside the
+cell). The tangent-parallel torus chain (run 48632208619) is the case any such
+channel must refuse to name.
+
+- 2026-12-11 — the floor it was parked on landed (PR 8930). Open at P3 as an optional cost channel: its license is a measured cost the floor leaves (the witnesses in PR 8930's body), not a verdict.

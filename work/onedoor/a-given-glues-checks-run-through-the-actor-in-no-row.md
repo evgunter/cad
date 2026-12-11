@@ -2,11 +2,10 @@
 id: a-given-glues-checks-run-through-the-actor-in-no-row
 kind: issue
 title: Four checks on a glued pair's path are pinned by no row: the second operand's moved faces through the actor, a given glue's two checks, and a dead turn in fan::meeting
-status: dispatched
+status: open
 opened: 2026-12-05
 priority: P3
 cost: E
-rides_with: one-record-per-set-of-faces-is-built
 ---
 
 
@@ -26,3 +25,7 @@ Three rows, each through the actor that makes the check and each red under its m
 ## Not this row
 
 One `match` on `glue.verdict()` is written at three sites that the unread-use register counts (`boolean::mod` twice, `boolean::ops` once). The confirming read raised it as one act written three times; it stays three, because the register counts the sites that act on an unread record and a shared helper would take two of them out of the count.
+
+## Re-homed to ONEDOOR (2026-12-11, ONEROUND orchestrator)
+
+It rode with `one-record-per-set-of-faces-is-built`, which closed unbuilt when main built the rule another way (PR 8544). The four checks are on ground ONEDOOR owns (`crates/topo/src/boolean/*`). They were not re-read against main after `[topo.one-record]` landed: whoever takes the row re-plants the mutants first.

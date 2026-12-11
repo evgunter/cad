@@ -25,6 +25,6 @@ What stands in the way:
 
 Options, none chosen:
 
-- **(A)** Move the point reads into `geom-core` with 2D forms and add a 2D curvature door; `profile`'s references enter `lever-doors.counts` as new pins, which the no-rise rule must be changed to admit.
+- **(A)** Move the point reads into `geom-core` with 2D forms and add a 2D curvature door; `profile`'s references are new counted sites in `lever-doors.sh`, which the no-rise rule must be changed to admit.
 - **(B)** Make `geom-core`'s point-level reads a source the ratchet no longer holds, leaving review to hold which points; this changes the gate's doctrine for every crate.
 - **(C)** Keep the six pinned until the records unit and a curvature-door unit (what PR 7294 does).
