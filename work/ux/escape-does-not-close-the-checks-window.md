@@ -10,6 +10,6 @@ cost: E
 
 ## Finding
 
-`click "checks: 1 finding(s)"` opens the Checks window over the
+`click "checks: 1 note"` (the checks badge) opens the Checks window over the
 viewport; `key Escape` leaves it open (the next dump still has
 `Checks` and its finding). Escape closes the floating windows.

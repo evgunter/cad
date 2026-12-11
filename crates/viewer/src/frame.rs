@@ -226,12 +226,13 @@
 //! camera moves in.
 
 use pncad::document::sentence;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use pncad::document::{
-    CheckEvidence, CheckFinding, ChecksReport, Doc, DocumentId, Evaluation, FindingSubject,
-    Maintenance, NamedCell, ProductError, ProductErrorKind, ProfileProgram, RecipeNodeId, Run,
-    Said, Sentence, SlotId, Speaker,
+    CheckEvidence, CheckFinding, CheckId, ChecksReport, Doc, DocumentId, Evaluation,
+    FindingSubject, Maintenance, NamedCell, ProductError, ProductErrorKind, ProfileProgram,
+    RecipeNodeId, Run, Said, Sentence, SlotId, Speaker,
 };
 use pncad::prelude::EntityKind;
 use pncad::quantity::LengthUnit;
@@ -1870,9 +1871,9 @@ pub enum Affordance {
 /// differences were not cosmetic. **Where the `None` decision lives
 /// decides whether a row can assert it**: [`product_badge`]'s carve-out
 /// for the arms another channel carries was testable because it was a
-/// function, while the checks badge's "only when there are findings"
-/// rule was an `&&` inside a `ui` closure and no test could reach it.
-/// Every member is a function here, so every member's silence is a row.
+/// function, while a rule inside a `ui` closure is one no test can
+/// reach. Every member is a function here, so every member's silence —
+/// and the checks badge's presence — is a row.
 ///
 /// The other three differences go the same way: the [`Tone`] rule is
 /// stated by the value instead of picked per site, the affordance is
@@ -2479,11 +2480,12 @@ pub fn tool_news(refusal: &PanelRefusal) -> Message {
 /// exactly when [`crate::session::DocSession::at_rest`] is — its own
 /// `None`, passed through; that doc says when.
 ///
-/// Nothing at rest refuses, so the badge counts what the check found.
-/// A document with no loud finding is [`Tone::Advisory`]: there is
-/// nothing to act on. A loud overlap between copies, or a finding the
-/// census could not look at, is [`Tone::Actionable`]: only the reader
-/// can answer it, and it leads the badge. The badge says "clear" only
+/// Nothing at rest refuses, so the badge counts what the check found,
+/// and it is [`Tone::Advisory`] whatever it counts: red is for a node
+/// that failed to evaluate, and an overlap between copies that evaluated
+/// is a finding about a document that works. A loud overlap, or a
+/// finding the census could not look at, leads the badge, because only
+/// the reader can answer it. The badge says "clear" only
 /// where the census could look at everything, and counts what it could
 /// not look at by finding: a scalar that runs no census, a `⊔` that did
 /// not gather and a malformed body are no pair.
@@ -2505,57 +2507,117 @@ pub fn at_rest_badge(at_rest: Option<&AtRestBadge>) -> Option<Badge> {
         (0, 0, _) => format!("at rest: {blind}"),
         _ => format!("at rest: {interference}; {blind}"),
     };
-    let tone = if loud > 0 || could_not_look > 0 {
-        Tone::Actionable
-    } else {
-        Tone::Advisory
-    };
-    Some(Badge::read(Subject::Document, text, tone))
+    Some(Badge::read(Subject::Document, text, Tone::Advisory))
 }
 
-/// **What the chrome badges about the advisory checks**, and `None`
-/// when there is nothing to say.
+/// **How much a check's finding asks of the person reading it** — a
+/// check's severity, in the chrome. It orders the Checks window and is
+/// what the checks badge counts by; it never colours the badge, which
+/// stays quiet whatever it counts (the badge's own doc says why).
 ///
-/// # The two `None`s, and why they are one function now
+/// Distinct from the registry's [`pncad::document::Severity`], which is
+/// a per-run knob saying whether a check runs and whether it refuses:
+/// this one is a fixed property of what each check reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CheckSeverity {
+    /// Work in progress the document has not used yet, or a finding an
+    /// assertion already quiets: worth knowing, nothing is wrong.
+    Note,
+    /// A result that holds at today's values and that nothing has shown
+    /// holds across the family.
+    Caution,
+    /// What the geometry says is probably not what was meant: a body in
+    /// pieces, copies that overlap, a pair the census could not look at.
+    Warning,
+}
+
+impl CheckSeverity {
+    /// The word the Checks window and the badge say it with.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Note => "note",
+            Self::Caution => "caution",
+            Self::Warning => "warning",
+        }
+    }
+
+    /// `count` findings of this severity, in words.
+    fn counted(self, count: usize) -> String {
+        let plural = if count == 1 { "" } else { "s" };
+        format!("{count} {}{plural}", self.word())
+    }
+}
+
+/// **The severity of `finding`**: its check's, or [`CheckSeverity::Note`]
+/// for a finding an assertion quiets — checked and intended, which the
+/// window still lists, naming the assertion.
+pub fn check_severity(finding: &CheckFinding) -> CheckSeverity {
+    if finding.quiet.is_some() {
+        return CheckSeverity::Note;
+    }
+    match finding.check {
+        // Made and not yet used: every feature is, for a moment, the
+        // tip of a chain nothing reads.
+        CheckId::Unused => CheckSeverity::Note,
+        CheckId::UnprovenCoincidence => CheckSeverity::Caution,
+        CheckId::Connectedness | CheckId::AtRest => CheckSeverity::Warning,
+    }
+}
+
+/// **What the chrome badges about the advisory checks**: always a
+/// badge, so whether any check is flagging anything can be read at a
+/// glance, and always [`Tone::Advisory`], so it is never mistaken for a
+/// failure — red is for a node that failed to evaluate
+/// ([`failed_badge`]). It counts the findings by [`CheckSeverity`],
+/// highest first: `checks: 1 warning, 2 notes`.
 ///
-/// `None` from the session means the registry refused or nothing has
-/// landed; an EMPTY report means the checks ran and found nothing.
-/// Both are silence here, and the second is the rule that used to be
-/// an `&&` in a `ui` closure — the one a row could not reach, which is
-/// this item's own argument for the vocabulary. The report's SKIPPED
-/// checks do not light the badge either: "not checked" is a different
-/// answer from "checked and found something", and the window is where
-/// that distinction is drawn.
+/// No report reads `checks: not run` where nothing has landed or the
+/// product gave the registry no subject (the product's own badge says
+/// why), and `checks: refused` where the registry was run and refused
+/// (`refused`, its own words, which the badge's hover says); an EMPTY
+/// report reads `checks: clear`.
+/// The report's SKIPPED checks do not count: "not checked" is a
+/// different answer from "checked and found something", and the window
+/// is where that distinction is drawn.
 ///
-/// It REPORTS rather than blocks: the scene below is drawn either way,
-/// because a product whose copies interpenetrate renders a picture that
-/// looks almost right and the finding is the only thing that says
-/// otherwise. So it is [`Tone::Actionable`] and it
-/// [`Affordance::Opens`] — the findings' own sentences, each carrying
-/// its own recourse, live in the window it opens and never here.
+/// It REPORTS rather than blocks: the scene below is drawn either way.
+/// It [`Affordance::Opens`] the Checks window, where the findings' own
+/// sentences, each carrying its own recourse, live — never here.
 ///
 /// **A check still running at rest** ([`ChecksReport::pending`]) is
-/// neither: its badge says pending, and alongside findings it says
-/// more may come. Pending is a state of the report, not a finding, so
-/// on its own it is [`Tone::Advisory`].
-pub fn checks_badge(report: Option<&ChecksReport>) -> Option<Badge> {
-    let report = report?;
-    let count = report.findings.len();
-    let pending = !report.pending.is_empty();
-    let (words, tone) = match (count, pending) {
-        (0, false) => return None,
-        (0, true) => ("checks: pending".to_owned(), Tone::Advisory),
-        (count, false) => (format!("checks: {count} finding(s)"), Tone::Actionable),
-        (count, true) => (
-            format!("checks: {count} finding(s), more pending"),
-            Tone::Actionable,
-        ),
+/// not a finding: alone the badge says pending, and alongside findings
+/// it says more may come.
+pub fn checks_badge(report: Option<&ChecksReport>, refused: Option<&str>) -> Badge {
+    let words = match report {
+        None if refused.is_some() => "checks: refused".to_owned(),
+        None => "checks: not run".to_owned(),
+        Some(report) => {
+            let mut counts: BTreeMap<core::cmp::Reverse<CheckSeverity>, usize> = BTreeMap::new();
+            for finding in &report.findings {
+                *counts
+                    .entry(core::cmp::Reverse(check_severity(finding)))
+                    .or_default() += 1;
+            }
+            let found = counts
+                .into_iter()
+                .map(|(core::cmp::Reverse(severity), count)| severity.counted(count))
+                .collect::<Vec<_>>()
+                .join(", ");
+            match (found.is_empty(), report.pending.is_empty()) {
+                (true, true) => "checks: clear".to_owned(),
+                (true, false) => "checks: pending".to_owned(),
+                (false, true) => format!("checks: {found}"),
+                (false, false) => format!("checks: {found}, more pending"),
+            }
+        }
     };
-    Some(
-        Badge::read(Subject::Document, words, tone)
-            .opens()
-            .detailed("show what the checks found"),
-    )
+    let detail = match (report, refused) {
+        (None, Some(refusal)) => format!("the checks could not run: {refusal}"),
+        _ => "show what the checks found".to_owned(),
+    };
+    Badge::read(Subject::Document, words, Tone::Advisory)
+        .opens()
+        .detailed(detail)
 }
 
 /// **The Checks window's line for the checks still running at rest**
@@ -2579,6 +2641,9 @@ pub fn pending_line(report: &ChecksReport) -> Option<String> {
 /// the cells it names that can be selected.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckRow {
+    /// How much the finding asks of the reader ([`check_severity`]):
+    /// the window lists the highest first.
+    pub severity: CheckSeverity,
     /// What the button selects: the node the finding is about (for a
     /// copy's finding the operation defining the body its placement
     /// places, [`crate::world::original_of`]; the deciding node of an
@@ -2707,7 +2772,8 @@ pub fn finding_node(finding: &CheckFinding, landed: &Doc<ProfileProgram>) -> Opt
     })
 }
 
-/// **The Checks window's rows**, each body spoken from `landed`, each
+/// **The Checks window's rows**, the most severe first
+/// ([`check_severity`]), each body spoken from `landed`, each
 /// with the acts its finding offers where `current` is the run the
 /// report is of ([`crate::recourse::offers`]); none while it is not.
 ///
@@ -2728,7 +2794,7 @@ pub fn check_rows(
     current: Option<Current<'_>>,
 ) -> Vec<CheckRow> {
     let by = report.speaker(landed);
-    report
+    let mut rows: Vec<CheckRow> = report
         .findings
         .iter()
         .map(|finding| {
@@ -2757,6 +2823,7 @@ pub fn check_rows(
                 }
             };
             CheckRow {
+                severity: check_severity(finding),
                 select,
                 button,
                 sentence,
@@ -2764,7 +2831,10 @@ pub fn check_rows(
                 offers,
             }
         })
-        .collect()
+        .collect();
+    // Stable, so findings of one severity keep the registry's order.
+    rows.sort_by_key(|row| core::cmp::Reverse(row.severity));
+    rows
 }
 
 /// **One row of what the selection says about placements**
@@ -3087,7 +3157,7 @@ fn badge_site(kind: ProductErrorKind) -> BadgeSite {
 /// fault raised by a landing cannot survive the landing.
 ///
 /// **Its meaning is in its own words.** It is [`Tone::Actionable`],
-/// the tone the at-rest refusal and the checks findings already carry,
+/// the tone the at-rest refusal and the failed nodes already carry,
 /// and that tone's stated contract is that no MEANING rests on its
 /// colour — every badge using it says its own words, and the colour
 /// carries only salience. This badge satisfies it,
