@@ -21,47 +21,94 @@ profile edge the author works out its coordinates and heading in
 Ev (in chat, 2026-12-10) made a revolve and found no way to switch
 its axis to a datum afterwards: the node stores `axis_through: [x, y]`
 and `AxisHeading` as numbers in the profile's 2-D coordinates
-(`crates/editor-core/src/node.rs:1636`), so there is nothing to
-re-point.
+(`crates/editor-core/src/node.rs:1643`), so there is nothing to
+re-point. Ev's direction: the axis is a **reference**, not numbers,
+with no numbers fallback, and a datum standing for it has the
+profile's plane as its own.
 
-## Direction (Ev, in chat, 2026-12-10)
+## Design
 
-The revolve's axis is a **reference**, not numbers, and Ev does not
-want a numbers fallback. Ev's suggestion: it points at a datum, and
-the datum's plane is always taken to be the profile's plane.
+**The axis is one read of a line in the profile's own coordinates.**
+The revolve reads one `Axis2` (`[variables.kinds]`): a directed line
+in its profile's plane, the same line wherever along it its point
+sits. It holds no number for its axis. The read is one of
+(PATHS-DESIGN §1b):
 
-How that sits on `[placement.datums]` (`docs/DESIGN.md:2030`): a datum
-is a bare frame placed by mates, and an axis is read off it through a
-role. "Its plane is the profile's plane" is a datum whose xy plane is
-mated to the profile's plane. What that mate leaves free is two
-in-plane slides and a spin, exactly today's `x`, `y` and heading. So:
+1. a straight piece of the profile, `Along { piece }`: through where
+   the piece starts, along its ray, by the piece's minted step id.
+   This is "revolve about this edge", and it follows the edge when
+   the profile changes;
+2. the profile's own x or y axis. For a profile drawn on a datum,
+   this is that datum's axis;
+3. a named axis line the profile owns: a line through a `Point2`
+   along a `Direction2`, each read off a piece, or moved from 1 or 2
+   by a slide or a spin. Its numbers, if it has any, are its own rows.
+   It is the datum whose plane is always the profile's: it is written
+   in the profile's coordinates, so it cannot leave the plane and
+   nothing checks that it lies in it.
 
-- `Revolve` on a profile inserts a datum placed on the profile's plane
-  and a revolve reading that datum's x axis. The three numbers become
-  the datum's placement values, edited in its rows like any datum's,
-  and the axis is a drawn, pickable recipe object.
-- The axis can be re-pointed at any axis role that lies in the
-  profile's plane: another datum's, a straight segment of the profile,
-  a straight edge of a body. A datum on the profile's plane cannot
-  leave it; any other target is checked, and one that leaves the plane
-  refuses with a typed reason (no silent projection).
-- The default placement is on the profile's left-most straight
-  segment, which also settles the default in
-  `creation-defaults-the-author-would-not-keep`.
+No 3-D pose is read by the axis slot. A datum's axis or a body's edge
+is an `Axis`, not an `Axis2`: a kind mismatch at the door, never an
+in-plane check (`[variables.poses]`: an incidence is a construction,
+never a check between two; the check the revolve once made is F15 in
+`docs/predicate-dimension-audit.md`). A free profile lifts nowhere, so
+a profile exposes no plane as a role.
 
-Open for the design pass:
+**Stored.** `Revolve { profile, axis, angle }`. There is no sense
+field: the angle is signed (a negative angle turns the other way,
+`partial_angle_reverses` in `crates/sweep/src/revolve/mod.rs`), so the
+way the revolve turns is stored once. `axis_through`, `axis_heading`
+and their slot ids go. The node's 3-D `axis` output stays: it is the
+lift that coaxial mates and the coincidence door read. An old
+document's three numbers become a named axis line, the profile's x
+axis moved by those two slides and that spin.
 
-1. Whether a profile exposes its plane as a role a mate can read. A
-   profile on a face reads the face's chart; a free profile's plane is
-   its frame's xy. If not, that door comes first.
-2. How the stored revolve changes: the axis slots are replaced by a
-   read. That is a persist format change with a migration for
-   documents holding the old slots (move the old numbers onto a minted
-   datum).
-3. Whether the auto-made datum is drawn in the graph as its own box or
-   folded under the revolve.
+**Refusals**, all typed: at the edit door and at load, a 3-D pose (a
+kind mismatch), a line from other coordinates (§1b's refusal), and an
+arc piece (a role the verb does not draw); a piece the program later
+drops leaves the read unresolved, never re-pointed; at evaluation,
+only the revolve's existing refusal of a profile that crosses its
+axis.
 
-## Fix (display, whatever the stored shape)
+**Gestures.** While the revolve or its profile is selected, the
+viewport draws the axis on the profile's plane as a dash-dot line,
+with an arrow for the way it turns. The Properties row reads
+`axis: along piece 4 of "Profile 1"` with the **Re-pick tool…**
+button and **Flip**, which negates the angle. Re-pick highlights the
+profile's straight pieces, its x and y axes and its named axis lines.
+**New axis line** makes a named line where the axis is and re-points
+to it. A named line is drawn in the sketch and listed in the
+profile's rows, with no graph box of its own.
 
-Draw the axis while the revolve is selected, and offer the profile's
-straight segments, datum axes and the world axes as picks for it.
+**A 3-D datum** reaches the axis through the frame the profile is
+drawn on: draw the profile on datum D, and D's x and y axes are the
+profile's own (item 2). Moving D then moves profile, axis and body
+together. Clicking D in the axis pick seats nothing, says why (D is
+not in the profile's coordinates), and offers a lead that opens the
+profile's **Draw on…** re-pick with D seated, listing what moves:
+every reader of the profile moves with it.
+
+**The default axis is Ev's ruling.** Either:
+
+- **none**: with a profile selected, **Revolve** opens the axis pick
+  with the candidates drawn, and the click inserts the revolve with a
+  full turn, as one undo step. The axis is an operand, seated by pick
+  like a subtract's tool; the pick that creates is the pick that
+  re-points; or
+- **the left-most straight piece with the whole profile to one
+  side**: the revolve inserts at once. A rectangle has four such
+  pieces and a circle none, so a profile with no straight piece needs
+  a second rule that writes a number.
+
+That ruling settles the revolve line of
+`creation-defaults-the-author-would-not-keep`.
+
+## Order
+
+Drawing the axis needs none of this: it reads today's `axis` output
+and lands now. Picking and re-pointing wait on SELFREF U1, U3 and U4
+and on U7 (`work/selfref/a-revolves-axis-line-holds-a-point2-and-a-direction2.md`),
+and named lines moved by a spin on
+`work/selfref/a-profile-point-has-no-2d-spin-move.md`. A path sweep's
+`heading`, a bare `Angle` in the profile's plane, is the same class
+and wants a `Direction2` read; it needs its own row.

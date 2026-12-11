@@ -868,6 +868,22 @@ along a `Direction2` by a `Length` (`[variables.poses]`):
   it names that face (and its crossing) as its own data: it does not
   read the face an earlier trace step ran onto.
 
+An `Axis2`, a directed line in the profile's plane
+(`[variables.kinds]`), is DEFINED in one of three ways, and a revolve's
+axis reads one whole:
+
+- `Along { piece }` — the line through where a straight piece starts,
+  along its ray; an arc piece refuses (a role the verb does not draw);
+- the profile's own x or y axis, which on a profile drawn on a frame is
+  that frame's x or y axis;
+- a line through a `Point2` along a `Direction2`, each defined as
+  above.
+
+Any 2-D pose may also be moved by a spin about a `Point2` by an
+`Angle`. A named 2-D pose is listed in the profile's rows and drawn in
+its sketch, and a node reading the profile may read it, as a revolve
+reads a named axis line.
+
 `Start` is a named value of the same kind. Its position is the entry
 vertex. Its direction is the entry's absolute bearing where the entry
 writes one; where the entry's plain point (`start(p)`) is left by a
