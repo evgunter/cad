@@ -191,6 +191,8 @@ pub(crate) fn entry(index: u32) -> Option<Pending> {
 
 /// **How large the expressions behind `margin`'s Zeros are**: the
 /// distinct nodes of their DAGs and, among them, the parameter symbols,
+/// a posed reading counted beside the plain formula it reads (its own
+/// node and its child's, the group entries not),
 /// for the measurement rows that price the door. `None` where the
 /// margin stands for no deferred Zero, or outside its session.
 #[must_use]

@@ -18,7 +18,8 @@
 #
 # EXEMPT, not in the table: the angle home `crates/geom/src/azimuth.rs`,
 # and the scalar implementations of `Real::atan2`
-# (`crates/geom-core/src/{real,dual,interval,sym,sym/point,k_stats}.rs`).
+# (`crates/geom-core/src/{real,dual,interval,sym,sym/scalar,k_stats}.rs`;
+# `sym/scalar.rs` holds `Sym`'s one valuation, which re-valuation calls).
 #
 # THE CLASSES. Each row names one; the class says why the site is not a
 # door's question. There is NO in-frame class: the angle of a point or
@@ -99,7 +100,7 @@ EXEMPT = {
     "crates/geom-core/src/interval.rs",
     "crates/geom-core/src/sym.rs",
     "crates/geom-core/src/real.rs",
-    "crates/geom-core/src/sym/point.rs",
+    "crates/geom-core/src/sym/scalar.rs",
     "crates/geom-core/src/k_stats.rs",
 }
 CLASSES = {"turn", "harmonic", "chart", "upper-half", "past-at-real", "user", "awaits-6443"}

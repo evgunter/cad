@@ -37,6 +37,7 @@ fn edge(k: u64, curve: geom::Curve3<f64>, (t0, t1): (f64, f64), forward: bool) -
         t1,
         turn: crate::region::fixture_turn(t0, t1),
         forward,
+        slit: false,
     }
 }
 
