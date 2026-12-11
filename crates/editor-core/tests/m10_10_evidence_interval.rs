@@ -382,10 +382,11 @@ fn rules_named(name: &str) -> SymRules {
         "all" => SymRules::all(),
         "shut" => SymRules::shipped_without_the_door(),
         "off" => SymRules::without_the_algebra(),
-        // SYM-5's differential: the shipped set with rule E (the
-        // quotient's common factor) shut, which is M10-10's tier bit
-        // for bit.
-        "no_e" => SymRules::without_rules_f_g_h_and_the_read(),
+        // M10-10's tier over today's normal form: the shipped set with
+        // rules F, G, H and the decision read shut. (SYM-5's rule E, the
+        // quotient's common factor, is the form's lowest terms now and
+        // has no dial.)
+        "no_fgh" => SymRules::without_rules_f_g_h_and_the_read(),
         // SYM-8's differential: the shipped set with rule F (the
         // manifest sign, both arms) SHUT and nothing else.
         "no_f" => SymRules::without_rule_f(),
@@ -440,7 +441,7 @@ fn rules_named(name: &str) -> SymRules {
             ..SymRules::without_the_algebra()
         },
         other => panic!(
-            "unknown rule set {other:?}: shipped | none | all | shut | off | no_e | no_f | sym5 \
+            "unknown rule set {other:?}: shipped | none | all | shut | off | no_fgh | no_f | sym5 \
              | no_reads | no_q | no_h | d_only | ab_only | top_only | d_top_only"
         ),
     }

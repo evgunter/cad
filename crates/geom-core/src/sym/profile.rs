@@ -156,8 +156,9 @@ pub struct OpProfile {
     /// The highest total degree any form built reached.
     pub max_degree_out: u32,
     /// Wall time building every node of this kind, frozen ones
-    /// included: `combine`, the per-node reduction, rule E and the
-    /// budget check, by `Instant` ([`NodeCost::time`] per node).
+    /// included: `combine` (the lowest-terms settle inside it), the
+    /// per-node reduction and the budget check, by `Instant`
+    /// ([`NodeCost::time`] per node).
     pub time: Duration,
 }
 

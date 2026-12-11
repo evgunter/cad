@@ -2277,20 +2277,38 @@ mod lowest_terms {
     }
 
     /// **A key sharing a proper factor with the numerator is split by
-    /// the gcd** — neither divides the other, and the key is not linear,
-    /// so only the gcd sees it — through a quotient and through a sum
-    /// over equal keys. Reds with the settle's gcd declining.
+    /// the gcd** — `u = x² + y` against the key `u·(y² + x)`, which is
+    /// square-free and not linear, so neither the mint's split nor a
+    /// trial division sees it — through a quotient, and through a sum
+    /// over the one key whose operands share nothing with it and whose
+    /// sum does. Reds with the settle's gcd declining.
     #[test]
     fn a_shared_factor_neither_divides_is_cancelled_by_the_gcd() {
         let cx = Cx::plain(big());
-        let x1 = add(&x(1), &c(1));
-        let (y2, y3) = (add(&x(2), &c(2)), add(&x(2), &c(-3)));
-        let k = mul(&x1, &y3);
-        let q = Form::quotient(mul(&x1, &y2), k.clone(), cx).unwrap();
-        assert_eq!(q, Form::quotient(y2, y3.clone(), cx).unwrap(), "quotient");
+        let u = add(&mul(&x(1), &x(1)), &x(2));
+        let v = add(&mul(&x(2), &x(2)), &x(1));
+        let w = add(&x(2), &c(2));
+        let k = mul(&u, &v);
+        let want = Form::quotient(w.clone(), v.clone(), cx).unwrap();
+        let q = Form::quotient(mul(&u, &w), k.clone(), cx).unwrap();
+        assert_eq!(q, want, "u·w / (u·v) is w/v");
         let over = |n: Poly| Form::quotient(n, k.clone(), cx).unwrap();
-        let sum = over(x(1)).add(&over(Poly::one()), cx).unwrap();
-        assert_eq!(sum, Form::quotient(Poly::one(), y3, cx).unwrap(), "sum");
+        let (a, b) = (over(mul(&mul(&x(1), &x(1)), &w)), over(mul(&x(2), &w)));
+        assert_eq!(a.keys.len(), 1, "x²·w shares nothing with the key: {a:?}");
+        let sum = a.add(&b, cx).unwrap();
+        assert_eq!(sum, want, "x²·w/(u·v) + y·w/(u·v) is w/v");
+    }
+
+    /// **A product past the work bound is refused before it is built**:
+    /// a 130-term sum squared is 16,900 term pairs, past a 130-term
+    /// budget's 16,640, and at a 133-term budget it is formed (its
+    /// 8,515 terms are the caller's to freeze). Reds with the pair gate
+    /// dropped from `Poly::mul`.
+    #[test]
+    fn a_product_past_the_work_bound_is_refused_before_it_is_built() {
+        let sum = (0..130).fold(Poly::zero(), |acc, i| add(&acc, &x(i + 1)));
+        assert!(sum.mul(&sum, budget(130)).is_none(), "16,900 > 16,640");
+        assert!(sum.mul(&sum, budget(133)).is_some(), "16,900 ≤ 17,024");
     }
 
     /// **A factor shared past the key's indeterminates cancels in a

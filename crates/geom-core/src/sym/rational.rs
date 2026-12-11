@@ -372,7 +372,7 @@ pub(super) const COEFF_BITS: u64 = 256;
 // is where the operations are: `Poly::add`, `Poly::insert`,
 // `Poly::scaled` and `Poly::neg` grow an integer and take no
 // `SymBudget`, so a bound carried as a parameter would be a signature
-// change through `form`, `algebra`, `quotient`, `root`, `manifest`,
+// change through `form`, `gcd`, `algebra`, `root`, `manifest`,
 // `signed` and `trig` to reach the two sites that read it. The tier is
 // already scoped on a thread local (`sym::SESSION`), and this one is
 // set and restored by the same scope.
@@ -487,8 +487,6 @@ impl Rat {
         Some(Self { num, den, exp2 })
     }
 
-    /// The exact value of a finite `f64`; `None` for a non-finite one
-    /// (which cannot be a coefficient of a real polynomial).
     /// `n / d` from two big integers, under the ring's bound; `None`
     /// where it refuses.
     pub(super) fn of_bigints(n: BigInt, d: BigInt) -> Option<Self> {
@@ -500,6 +498,8 @@ impl Rat {
         (self.num.big(), self.den.big(), self.exp2)
     }
 
+    /// The exact value of a finite `f64`; `None` for a non-finite one
+    /// (which cannot be a coefficient of a real polynomial).
     pub(super) fn of_f64(x: f64) -> Option<Self> {
         if !x.is_finite() {
             #[cfg(feature = "sym-profile-testing")]
