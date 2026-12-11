@@ -1063,11 +1063,20 @@ impl ViewerApp {
         // UNTESTED, and labelled as such: `getrandom` has no injection
         // seam.
         let id = pncad::workspace::random_document_id().map_err(StartupError::Identity)?;
-        let document = match document {
-            Some(document) => document.under_identity(id),
-            None => pncad::document::Doc::empty(id, tol),
+        // An empty document draws nothing yet, which is a picture and
+        // not a refusal: the product slot reads nothing until a body is
+        // made.
+        let (document, mesh) = match document {
+            Some(document) => {
+                let document = document.under_identity(id);
+                let mesh = scene::scene_of(&document, delta, tol).map_err(StartupError::Scene)?;
+                (document, mesh)
+            }
+            None => (
+                pncad::document::Doc::empty(id, tol),
+                SceneMesh::nothing(delta),
+            ),
         };
-        let mesh = scene::scene_of(&document, delta, tol).map_err(StartupError::Scene)?;
         // A provisional camera, because no pane has been laid out yet
         // and there is no aspect to fit against. It is provisional for
         // exactly one frame: `pending_fit` below makes the viewport fit
@@ -2240,8 +2249,9 @@ impl ViewerApp {
     /// when a tool said something, a badge appeared or a window
     /// narrowed would move the picture between two clicks aimed at it.
     /// So both rows are one line, each a horizontal scroll area of a
-    /// fixed height ([`toolbar_line_height`]), and the status strip is
-    /// drawn whether or not there is a status to show.
+    /// fixed height (the controls' [`toolbar_line_height`], a line of
+    /// text for the status), and the status strip is drawn whether or
+    /// not there is a status to show.
     ///
     /// **One line, scrolled sideways rather than clipped or wrapped.**
     /// A window narrower than the row's natural width scrolls the rest
@@ -2653,7 +2663,8 @@ impl ViewerApp {
         // a strip that came and went with the status would move the
         // viewport under the click that put it there.
         ui.separator();
-        one_line(ui, "viewer_status_line", line, |ui| {
+        let said = ui.text_style_height(&egui::TextStyle::Body) + 2.0;
+        one_line(ui, "viewer_status_line", said, |ui| {
             if let Some(status) = &self.status {
                 let said = crate::widgets::sentence(ui, status.said(), self.session.doc(), None);
                 ops.extend(said.map(SessionOp::Follow));

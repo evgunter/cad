@@ -534,6 +534,50 @@ fn an_unused_node_offers_the_product_door_only_where_it_draws_a_body() {
     );
 }
 
+/// **A failed node offers no product door**: an extrude the run gives
+/// no value is still unused, and the Checks window still says so, but
+/// it has no body to add, so neither its finding nor the product's
+/// recourse offers **Add to the product** on it.
+///
+/// Red if the door is offered on a node whose evaluation failed.
+#[test]
+fn a_failed_node_offers_no_product_door() {
+    let tol = Tol::witness();
+    let mut session = blocks(tol, 3.0 * SIDE);
+    let profile = session.perform(SessionOp::AddProfile {
+        loops: vec![
+            pncad::document::LoopProgram::circle(-0.05, 0.0, 0.005).expect("a finite circle"),
+        ],
+    });
+    let profile = profile.made.expect("a profile");
+    let extrude = session.perform(SessionOp::AddExtrude {
+        profile,
+        distance: len(0.0),
+    });
+    assert!(extrude.refusal.is_none(), "{:?}", extrude.refusal);
+    let extrude = extrude.made.expect("an extrude");
+    session.pump();
+    assert!(
+        session.run_standing().lacks(extrude),
+        "the premise: an extrude of no distance has no value"
+    );
+    let findings = offered(&session);
+    let (_, offers) = findings
+        .iter()
+        .find(|(f, _)| {
+            matches!(f.evidence, CheckEvidence::Unused { .. })
+                && f.subject == pncad::document::FindingSubject::Node(extrude)
+        })
+        .expect("the failed extrude is reported unused");
+    assert_eq!(offers, &[], "no body, no door");
+    assert!(
+        !viewer::test_support::product_commits(session.current())
+            .iter()
+            .any(|commit| commit.op == SessionOp::AddToProduct { node: extrude, body: None }),
+        "and the product's recourse does not offer it either"
+    );
+}
+
 /// **A face a coincidence finding names is a link that resolves**: the
 /// touching blocks' at-rest coincidence, its cells drawn as the Checks
 /// window draws them ([`viewer::frame::check_rows`]); each face cell
