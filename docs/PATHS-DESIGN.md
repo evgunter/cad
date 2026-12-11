@@ -1244,8 +1244,8 @@ authoring, never the geometry:
   anchor the step authored, or the entry point the seam fillet's
   RunOut ends at (`AnchorOutsideTrimmedExtent`, #101's
   `TangentJointOutOfRange` fit gating generalized, carrying the
-  side's carrier kind); or the permanently refused enclosing class;
-- the conditioning gate `FilletOffsetLeverTooShort`;
+  side's carrier kind); the permanently refused enclosing class; or a
+  fillet circle that is a leg's own carrier (`CoincidesWithLegCarrier`);
 - `CuspDoublesBackOverLeg`: a `.cusp()` left on a straight leg whose
   next segment leaves that vertex straight, which can only run back
   over the leg, so the close refuses it at the cusp point;

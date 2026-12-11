@@ -6,6 +6,7 @@ status: open
 opened: 2026-10-12
 priority: P3
 cost: M
+parent: a-tangent-joint-is-a-point-of-both-curves-and-a-fillets-doors-read-its-centre
 ---
 
 (Filed by the ENCL lane on `encl/eps-floor` from its sweep for text that claims a size range with no number.)
