@@ -825,12 +825,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/clearance.rs",
-        69,
+        71,
         20,
         "the 20 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
          joins and winding (8) and `extent_of` (6: the hull's 2, each end asked, and a joint's \
          met reading compared with the row's stored one, 4, both of values `certified_lift` \
-         crossed, the test whether the meet moved it). Of the other 49, `Hull::support`'s 2 \
+         crossed, the test whether the meet moved it). Of the other 51, `Hull::support`'s 2 \
          join a cell's cover's range along `n` into one enclosure, its low end's low and its \
          high end's high, outward; `overlap`'s 4 \
          intersect two rows' readings of one joint's coordinate, values `certified_lift` \
@@ -842,10 +842,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          passed; `window_of`'s windows (6) and `row_at_interval`'s span (2, outward) read values `certified_lift` crossed, which refuses the face unless every crossing \
          certifies, and `window_of`'s two support ends (2) read the boundary's cover, which \
          `boundary_of` returns only where every lifted value certifies; `sheet_latitude`'s \
-         apex (1) is the high end of the lifted radii's apex latitude, stepped outward an ulp; `support_separation`'s 8 are the choice of direction (each cell's normal and \
-         the line between the boxes' centres, read at their middles) and of orientation, and the \
-         supports' gap it reads after `poisoned` has passed both, a lower bound along any \
-         direction; and `box_dependent`'s 2 store a straddling separation's ends as the \
+         apex (1) is the high end of the lifted radii's apex latitude, stepped outward an ulp; `support_separation`'s 2 (each cell's normal and \
+         the line between the boxes' centres, read at their middles), `further`'s 2 and \
+         `searched_separation`'s 2 are the choice of direction, and `support_gap`'s 4 the choice \
+         of orientation and the supports' gap it reads after `poisoned` has passed both, a lower \
+         bound along any direction; and `box_dependent`'s 2 store a straddling separation's ends as the \
          refusal's payload, which certifies nothing; `embedded`'s 3 choose the witness pair \
          by its separation's upper end (2), a selection `confirms` then decides at the strict \
          site, and report the confirmed separation's upper end (1)",
