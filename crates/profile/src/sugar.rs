@@ -1301,19 +1301,20 @@ impl<T: Real> Leg<T> {
                 }
                 .height(tangent),
             },
-            Some(arc) => {
-                let to_tangent = tangent - arc.center;
-                let angle = to_tangent.y.atan2(to_tangent.x);
-                arc.radius
-                    * match self.side {
-                        FilletLeg::Incoming => {
-                            signed_swept(angle, arc.corner_angle, arc.sweep.sign::<T>())
-                        }
-                        FilletLeg::Outgoing => {
-                            signed_swept(arc.corner_angle, angle, arc.sweep.sign::<T>())
-                        }
-                    }
-            }
+            Some(arc) => arc.radius * Self::turned(arc, self.side, tangent),
+        }
+    }
+
+    /// The signed angle swept at a circular leg's centre from the corner
+    /// to the spoke through `q`, positive on the corner side
+    /// ([`signed_swept`]).
+    fn turned(arc: ArcCarrier<T>, side: FilletLeg, q: Point2<T>) -> T {
+        let spoke = q - arc.center;
+        let at = spoke.y.atan2(spoke.x);
+        let turn = arc.sweep.sign::<T>();
+        match side {
+            FilletLeg::Incoming => signed_swept(at, arc.corner_angle, turn),
+            FilletLeg::Outgoing => signed_swept(arc.corner_angle, at, turn),
         }
     }
 }
@@ -1385,15 +1386,9 @@ impl<T: Real> Leg<T> {
                 }
             }
             Some(arc) => {
-                let spoke = center - arc.center;
-                let at = spoke.y.atan2(spoke.x);
-                let turn = arc.sweep.sign::<T>();
-                let theta = match self.side {
-                    FilletLeg::Incoming => signed_swept(at, arc.corner_angle, turn),
-                    FilletLeg::Outgoing => signed_swept(arc.corner_angle, at, turn),
-                };
+                let theta = Self::turned(arc, self.side, center);
                 let angle = arc.extent - theta;
-                let rho = spoke.norm_squared().sqrt();
+                let rho = (center - arc.center).norm_squared().sqrt();
                 LegFitAt {
                     setback: arc.radius * theta,
                     margin: arc.radius.min(rho) * angle,
