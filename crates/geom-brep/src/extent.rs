@@ -1638,6 +1638,16 @@ impl<T: SpanLocate> Reach<T> {
     }
 }
 
+/// **A cover's range along `dir`, read from `pivot`**: bounds on
+/// `(x − pivot)·dir` over the region the cover holds
+/// ([`Cover::range_along`]), exact on a segment and a conic arc.
+#[must_use]
+pub fn cover_range_from<T: Real>(cover: &Cover<T>, pivot: Point3<T>, dir: Vec3<T>) -> (T, T) {
+    let base = (pivot - Point3::origin()).dot(dir);
+    let (lo, hi) = cover.range_along(dir);
+    (lo - base, hi - base)
+}
+
 impl<T: Real> Reach<T> {
     /// The lever a tilt pinned at `pivot` is metered at. For a reach
     /// that holds its region ([`Self::Ball`], [`Self::Region`]), an
@@ -1695,11 +1705,7 @@ impl<T: Real> Reach<T> {
                 above,
                 ..
             } => (at(*from) - *below, at(*from) + *above),
-            Self::Region(cover) => {
-                let base = (pivot - Point3::origin()).dot(dir);
-                let (lo, hi) = cover.range_along(dir);
-                (lo - base, hi - base)
-            }
+            Self::Region(cover) => cover_range_from(cover, pivot, dir),
         }
     }
 
