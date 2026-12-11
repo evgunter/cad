@@ -38,7 +38,7 @@
 # WHAT IT CANNOT SEE: a bound read through any other spelling — a
 # `Rounded` destructured (`let Rounded { value, error } = …`), a bound
 # read through a door this gate does not list and then combined by hand
-# (`Tracked::rounding`, `magnitude() − value`, `upper_end() −
+# (`magnitude() − value`, `upper_end() −
 # lower_end()`), a `Rounded` built from a bound formed by hand
 # (`Rounded { value, error: … }`, the bare-rounding gate's subject), and
 # any file outside `crates/*/src` (`demos/`, `tools/`, `benches/`,
@@ -52,7 +52,7 @@ set -euo pipefail
 
 REGISTER=scripts/gates/rounded-bound-reads.counts
 HOME_FILE=crates/geom-core/src/running.rs
-BOUND_DOORS='summed_bound|widest_bound|weighted_bound|box_drift|euclidean|net_drift'
+BOUND_DOORS='summed_bound|widest_bound|weighted_bound'
 EXIT_RE="\.error([^[:alnum:]_(]|\$)|(^|[^[:alnum:]_])(${BOUND_DOORS})[[:space:]]*\(|\.noise[[:space:]]*\([[:space:]]*\)"
 EXEMPT_RE='^crates/geom-core/'
 KINDS='door|size|other|mutant'

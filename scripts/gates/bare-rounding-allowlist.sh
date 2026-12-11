@@ -80,8 +80,8 @@
 #               scope only);
 #   door        a call of one of `running`'s doors that forms no charge
 #               of its own: an exact input (`Rounded::exact`), or a bound
-#               carried or read whole by the home (`summed_bound`,
-#               `Tracked::net_drift`), where a hand formula stood.
+#               carried or read whole by the home (`summed_bound`),
+#               where a hand formula stood.
 #
 # WHAT REDS:
 #
