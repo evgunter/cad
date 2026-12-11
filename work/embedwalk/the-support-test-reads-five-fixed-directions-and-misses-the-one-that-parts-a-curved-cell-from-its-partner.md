@@ -2,16 +2,19 @@
 id: the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner
 kind: issue
 title: The support test reads five fixed directions and misses the one that parts a curved cell from its partner at the depth floor
-status: open
+status: closed
 opened: 2026-12-10
+closed: 2026-12-10
+pr: 8945
 priority: P1
 cost: M
+refs: [a-curved-cell-parted-at-the-depth-floor-leaves-its-union-refusing-departure-at-the-shared-section-edge]
 ---
 
 
 ## Finding
 
-`support_separation` (`crates/topo/src/clearance.rs:5505`) bounds two
+`support_separation` (`crates/topo/src/clearance.rs:5525`) bounds two
 cells' separation along the best of five directions: each cell's
 normal at its centre, the line between the boxes' centres, and each
 carrier's axis. The bound holds along any direction, and the
@@ -76,12 +79,32 @@ at the cylinder's section by the partner's plane:
 | the strut, phase 2, tilt −0.4 / −π/4 / −0.9, plane `±0.6ε` or `±0.9ε` off the vertex | A ∪ B | `Budget(Depth)` at Cylinder `2v1` / Plane `5v3` | `Departure` at the shared edge `7v1` |
 
 Pinned by
-`review_arm_vs_reach_probes::review_curved_unions_beside_the_vertex_run_past_the_depth_floor_at_the_gates_budgets`
+`review_arm_vs_reach_probes::review_curved_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor`
 and
-`a_split_through_a_wrap_edges_vertex::the_strut_unions_beside_the_vertex_run_past_the_depth_floor_at_the_gates_budgets`,
+`a_split_through_a_wrap_edges_vertex::the_strut_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor`,
 which read `Budget(Depth)` on main (probe run 48710412340). The
 departure refusal is EMBED's ground, filed there as
 `a-curved-cell-parted-at-the-depth-floor-leaves-its-union-refusing-departure-at-the-shared-section-edge`.
 What is left here is whether a witness of another shape misses the
 parting direction by more than twelve rounds from a quarter radian
 reach.
+
+## Closed (2026-12-10, PR 8945)
+
+Neither witness shows the finding any more: at the gate's budgets each
+pair the five directions missed is parted along a searched one, and no
+union refuses `Budget(Depth)`. The two pins read so on PR 8945's head at
+the default ε, at 1e-6 and at 1e-12 (probe runs 48726486921, 48726491146
+and 48726495075). At 1e-6 `review_curved`'s pose is in band and its
+unions do not build, so its pin asks nothing there. The unit row
+`clearance::support_rows::a_pair_the_five_directions_miss_is_parted_along_a_searched_one`
+reads the search on the reduced pair, and fails when the search is
+skipped (run 48710450402) or its bound is inflated by one escalation
+(run 48726499435).
+
+What the witnesses refuse now is the departure arm at the shared section
+edge. That is EMBED's ground, filed as
+`a-curved-cell-parted-at-the-depth-floor-leaves-its-union-refusing-departure-at-the-shared-section-edge`.
+No witness is known whose parting direction lies beyond twelve rounds
+from a quarter-radian first step; such a pair would be refused
+`Budget(Depth)` as before.

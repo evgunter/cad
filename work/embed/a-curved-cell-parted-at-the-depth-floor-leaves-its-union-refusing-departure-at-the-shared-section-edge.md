@@ -39,7 +39,11 @@ one. The pins are
 `review_arm_vs_reach_probes::review_curved_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor`
 and
 `a_split_through_a_wrap_edges_vertex::the_strut_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor`,
-which assert this refusal and say to re-pin when it moves.
+which assert this refusal and say to re-pin when it moves. Both read
+it at the default ε and at 1e-12, and the strut's at 1e-6 too (probe
+runs 48726486921, 48726495075, 48726491146); at 1e-6
+`review_curved`'s pose is in band and its unions refuse to build
+(`LineWedges` `Overlap`), so that pin asks nothing there.
 
 Not traced: which cell pair at the section edge the departure arm
 refuses, and whether its presentation of the edge or the edge's end at
