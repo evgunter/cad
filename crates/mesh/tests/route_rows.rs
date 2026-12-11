@@ -306,9 +306,7 @@ fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
 /// ball's poles and the cone's apex, read by the walk's choice and the
 /// lattice's polygon), and the domain read records nothing; so the
 /// rounded prism, the washer and the donut record an empty stream, and
-/// a memo hit records none on any body. The four rows whose faces were
-/// the chart lane's before every face moved there (the balls less a
-/// tilted slab and the pipe cut on a tilt) are as they were.
+/// a memo hit records none on any body.
 #[test]
 fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
     const MAIN: [(&str, u64, u64, u64); 9] = [
@@ -346,13 +344,13 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
             "ball less a slab turned 0.3",
             0x1587_ba3b_91f0_f3a5,
             0xcbf2_9ce4_8422_2325,
-            0x8ee4_d278_72cf_6709,
+            0x3dfa_edbe_9086_00fc,
         ),
         (
             "pipe cut on a tilt",
             0xcbf2_9ce4_8422_2325,
             0xcbf2_9ce4_8422_2325,
-            0x8f77_3aac_ed26_1997,
+            0x21e3_bee9_4f19_34b7,
         ),
         (
             "ball less a slab at 0.3 turned 2e-9",

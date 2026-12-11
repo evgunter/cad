@@ -457,8 +457,9 @@ const JUNCTION_OPEN: [(f64, u8, f64, f64); 2] = [(0.7, 3, 3e-4, 0.3), (0.95, 3, 
 /// A pose of [`AXIAL`] beside the margin range its escalation is pinned in.
 type PinnedMargin = ((f64, u8, f64, f64), (f64, f64));
 
-const MAP_RESIDUAL: [PinnedMargin; 2] = [
+const MAP_RESIDUAL: [PinnedMargin; 3] = [
     ((0.7, 2, 3e-5, 0.3), (3.5e-12, 3.8e-12)),
+    ((0.95, 1, 3e-5, 0.3), (3.5e-12, 3.8e-12)),
     ((0.95, 2, 1e-4, 0.5), (1.7e-12, 1.9e-12)),
 ];
 
