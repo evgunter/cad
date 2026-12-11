@@ -788,20 +788,27 @@ impl ProfileEdit {
     /// Apply a row edit to held loop `loop_`, and to what each of its
     /// rows was loaded as; a row it makes is written in `notation`.
     ///
-    /// # Errors
-    ///
-    /// [`HeldStep::fresh`]'s, for the step a row is made of.
-    ///
     /// The edit names rows as the editor draws them, blank rows
     /// included ([`Self::rows`]). A blank row is the editor's alone:
     /// adding, moving or removing one changes no held step, and
     /// replacing one inserts its step where the row stands.
+    ///
+    /// # Errors
+    ///
+    /// [`HeldStep::fresh`]'s, for the step a row is made of; the draft
+    /// is then as it was.
     pub(crate) fn edit_row(
         &mut self,
         loop_: usize,
         edit: RowEdit,
         notation: Notation,
     ) -> Result<(), RecordedProgramError> {
+        let made = match &edit {
+            RowEdit::Replace { step, .. } | RowEdit::Insert { step, .. } => {
+                Some(HeldStep::fresh(*step, notation, &|_| None)?)
+            }
+            RowEdit::Remove(_) | RowEdit::Swap(..) | RowEdit::Clear | RowEdit::Blank(_) => None,
+        };
         let rows = &mut self.rows[loop_];
         let blank = |rows: &[Row], row: usize| rows.get(row) == Some(&Row::Blank);
         let step_of = |rows: &[Row], row: usize| steps_before(rows, row);
@@ -842,12 +849,6 @@ impl ProfileEdit {
                 rows.clear();
                 RowEdit::Clear
             }
-        };
-        let made = match &edit {
-            RowEdit::Replace { step, .. } | RowEdit::Insert { step, .. } => {
-                Some(HeldStep::fresh(*step, notation, &|_| None)?)
-            }
-            RowEdit::Remove(_) | RowEdit::Swap(..) | RowEdit::Clear | RowEdit::Blank(_) => None,
         };
         edit.shape(&mut self.loaded_as[loop_], |_| None);
         edit.shape(&mut self.loops[loop_], |_| {
@@ -1049,10 +1050,9 @@ impl ProfileEdit {
     /// changes pending, not yet offered, offered and still to land, or
     /// waiting on another change — which is what letting go of it would
     /// lose. A draft whose op has landed loses nothing but the changes
-    /// that waited on it.
+    /// that waited on it, and a blank row holds no value to lose.
     fn holds_changes(&self) -> bool {
-        self.offer
-            .holds_changes(self.differs_from_base() || self.has_blank())
+        self.offer.holds_changes(self.differs_from_base())
     }
 
     /// **Whether "Discard pending changes" has anything to discard**:
@@ -1700,11 +1700,17 @@ impl Drafts {
         });
     }
 
-    /// **Undo takes back a pending draft first**: when the editor holds
-    /// changes the document does not, they are let go of
-    /// ([`Self::let_go`], said) and the undo is spent on them — the
-    /// history does not step; the editor reopens on the document's
-    /// program. Answers whether it did.
+    /// **Undo takes back the draft's own changes first**: the last
+    /// change made over the program the document holds — a pending one,
+    /// a blank row, one formed and not yet landed — is taken back
+    /// ([`ProfileEdit::take_back`]), said when it was the draft's last;
+    /// a draft holding changes no mark reaches is let go of
+    /// ([`Self::let_go`], said). Either way the undo is spent and the
+    /// history does not step. A blank row alone is no change the
+    /// document is without, so it never spends an undo the history
+    /// owns: the history steps, and the draft resumes from before its
+    /// landed change ([`ProfileEdit::resume`]). Answers whether the
+    /// draft took the undo.
     pub(crate) fn undo_pending(&mut self) -> bool {
         let Some(edit) = self.profile_edit.as_mut() else {
             return false;
@@ -2962,6 +2968,51 @@ mod tests {
             "said"
         );
         assert!(!drafts.undo_pending(), "nothing left for the draft to undo");
+    }
+
+    /// **A blank row left over a landed change does not spend its
+    /// undo.** A blank row added to the square, then a corner moved
+    /// and landed: the draft goes on over the landing with its blank
+    /// row, and Undo is the history's — the draft reopens as it stood
+    /// before the move, blank row and all, nothing said dropped.
+    #[test]
+    fn a_blank_row_left_over_a_landed_change_leaves_its_undo_to_the_history() {
+        use super::Row::{Blank, Step as Held};
+        let (before, mut drafts, profile) = held_path(crate::test_support::square_path());
+        let take = |_: &ProfileProgram<pncad::document::Formula>, _, _| Ok(());
+        let edit = drafts.profile_edit(&before, profile).expect("held");
+        edit.edit_row(0, RowEdit::Blank(4), Notation::CANONICAL)
+            .expect("blank");
+        edit.changed();
+        assert!(edit.offer(false, false, take).is_none());
+        let moved = Step::LineTo(Target::Point(Point2::new(0.02, 0.0)));
+        edit.edit_row(
+            0,
+            RowEdit::Replace {
+                index: 1,
+                step: moved,
+            },
+            Notation::CANONICAL,
+        )
+        .expect("moved");
+        edit.changed();
+        let op = edit.offer(false, false, take).expect("the move is offered");
+        let after = applied(&before, edit);
+        drafts.landed(&op, Some(&after));
+        let edit = drafts.profile_edit(&after, profile).expect("held");
+        assert_eq!(edit.rows(0), [Held, Held, Held, Held, Blank, Held]);
+        assert!(
+            !drafts.undo_pending(),
+            "the landed move is the history's to undo, blank row or no"
+        );
+        let edit = drafts.profile_edit(&before, profile).expect("held");
+        assert_eq!(
+            edit.rows(0),
+            [Held, Held, Held, Held, Blank, Held],
+            "the draft reopens from before the move"
+        );
+        assert!(!edit.differs_from_base(), "over the square as it was");
+        assert!(drafts.take_dropped().is_empty(), "nothing was lost");
     }
 
     /// **A held step is its committed step through every row edit
