@@ -372,6 +372,23 @@ clean number.)
 
   Every proof kind's count is at least main's on every document.
   The total is 1.96× main, inside the target.
+- **At the branch's head, paired** (main at the branch's merge base and
+  the branch dispatched together, so on like runners: runs 48706318049
+  and 48706329261; with the constant-binomial rationalisation and the
+  sorted product below): `die` 29.8 -> 66.1 s, `die_composed_tour` 16.3
+  -> 24.7 s, `corner_table` 2.6 -> 4.5 s, `crossing_slots` 1.7 -> 3.4 s,
+  `die_tool` 1.0 -> 2.5 s, every other document within noise; **corpus
+  total 60.6 -> 109.2 s, 1.80×**, no proof kind's count below main's on
+  any document. The box's eight turns prove at 0.12–0.18 s each (main:
+  unproven, 14–24 ms). Single runs of one tree vary by about 10–15%
+  between runners (the unpaired head census read 146.5 s with every
+  document, `kiss_carry` and `revolves_on_one_axis` included, ~13%
+  slower), so the paired pair is the number.
+- **One more fix after the first census**: `Poly::mul` past 1,024 term
+  pairs collects every product and sorts once (stable, so each
+  monomial's sum is taken in the inserting loop's order and the ring
+  refuses where it did) instead of inserting each product into a sorted
+  vector, which shifted it once per new term.
 
 ## 2026-12-10 — the branch against the whole editor-core suite
 

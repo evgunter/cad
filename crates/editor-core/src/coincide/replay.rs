@@ -67,11 +67,12 @@ use crate::program::ProfileProgram;
 /// and above every row proves; at 384 and below every row freezes.
 /// 512 is that size with headroom for a corner the box does not
 /// exercise. Measured per row through both walks at the CI test profile
-/// (opt-level 1): 0.58–1.07 s at 512 against 0.35–0.45 s for a row that
-/// freezes at 256; a filleted disc's supports and joints prove here in
-/// 13 ms each. Over the corpus the door at 512 takes 120 s at that
+/// (opt-level 1), before the arithmetic's costs were cut: 0.58–1.07 s
+/// at 512 against 0.35–0.45 s for a row that freezes at 256; the door
+/// now proves each in 0.12–0.18 s. A filleted disc's supports and
+/// joints prove here in 13 ms each. Over the corpus the door at 512 takes 109 s at that
 /// profile against 61 s for the door at 256 before lowest terms (the
-/// item's census).
+/// item's paired census).
 const BUDGET: SymBudget = SymBudget {
     max_terms: 512,
     max_degree: crate::drive::DEFAULT_SYM_MAX_DEGREE,
