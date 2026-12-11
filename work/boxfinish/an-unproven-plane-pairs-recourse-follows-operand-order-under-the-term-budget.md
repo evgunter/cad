@@ -139,3 +139,11 @@ likewise: `coincidence_door::two_blocks_resting_on_one_floor_are_one_plane_at_th
 and `two_copies_on_one_axis_glue_their_walls_on_one_axis` are re-pinned so.
 The recourse no longer misstates the cause, and it no longer follows the
 order. Close when `sym/lowterms` merges.
+
+Main reached the same labels another way (c165e203ac): the door reads each
+pair's gap over the faces' boundary points rather than its bound over a
+ball, so the residual is affine in them. With main merged into
+`sym/lowterms` the door does both, and the floor row reads as it did on
+each side: every plane pair `unproven/Numeric/OneConstruction` save the one
+`SameConstruction` pair, in both orders, and no row names the budget
+(probe run 48736053019, `coincidence_door` whole with the slow set).

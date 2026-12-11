@@ -3334,11 +3334,12 @@ fn the_balls_interval_union_encloses_its_closed_form_under_a_bounded_pad() {
 /// each residual whole, a function of the variables it does not show
 /// zero, and names one construction as the recourse. Each pair's
 /// residual is the two planes' gap over the faces' boundary points,
-/// affine in them, and fits the term budget in either order of the
-/// union's members (it passed the budget while the door read the gap's
-/// bound over a ball: `work/boxfinish/an-unproven-plane-pairs-recourse-follows-operand-order-under-the-term-budget.md`).
+/// affine in them, held in lowest terms, and fits the door's budget in
+/// either order of the union's members, so no row names the budget (it
+/// once did, and followed the order:
+/// `work/boxfinish/an-unproven-plane-pairs-recourse-follows-operand-order-under-the-term-budget.md`).
 /// With the members named in the other order the same rows are proven
-/// and the rows read in another order.
+/// and the rows read in another order; the two literal lists pin both.
 /// The world's `⊔`
 /// records the union's base, which the union mints from the two, on the
 /// floor's top at rest, and the carrier verdict proves it: the base and
