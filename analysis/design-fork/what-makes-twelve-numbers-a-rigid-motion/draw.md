@@ -1,0 +1,9 @@
+# Draw: what-makes-twelve-numbers-a-rigid-motion
+
+- Date: 2026-12-11 (drawn at 20:26Z, at dispatch).
+- Protocol: `01b2fbcb3f` (`docs/DESIGN-FORK-PROTOCOL.md`).
+- Bytes (`/dev/urandom`, in order): 2, 209.
+- First byte 2 is below 86: three designers.
+- Second byte 209 is not 255; 209 mod 3 = 2: **Fable is C; the two Opus designers are A and B.**
+- Models as dispatched: A = Opus 5.5 (Agent tool, model `opus`), B = Opus 5.5 (Agent tool, model `opus`), C = Fable 5.2 (Agent tool, model `fable`). The harness's report of each agent's model is recorded with its first report.
+- Program: ONEROUND; the question is one of the re-posing census's (Q7; `work/oneround/site-rounding-charges-owed-a-re-posing.md`).
