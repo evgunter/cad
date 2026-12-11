@@ -8,3 +8,4 @@
 - Models as dispatched: A = Opus 5.5 (Agent tool, model `opus`), B = Fable 5.2 (Agent tool, model `fable`). The harness's report of each agent's model is recorded with its first report.
 - Program: ONEROUND; the question is one of the re-posing census's (Q1; `work/oneround/site-rounding-charges-owed-a-re-posing.md`).
 - Dispatched 20:33Z as background agents of the orchestrator's session, each with a private copy of `problem.md`: A = agent `a611eec581a2c48c5`, B = agent `ad500e21c22aeb1b3`.
+- Correction: the dispatch time above was written from memory and is wrong. The clock read 20:28Z just after the dispatch was recorded; the agents were launched within the five minutes before that.
