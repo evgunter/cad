@@ -179,7 +179,10 @@ fn decide_3_no_predicate_loses_a_decision() {
                 // The `_2` slot holds. With main's direction mint under it
                 // the two sides meet here too, `[235, 8]` on both: seven
                 // and six fewer, the trade gone with them (the same row).
-                ("r2_filleted_bracket", "carrier_on_surface_1") => Some(([235, 8], [235, 8])),
+                // With the normal form in lowest terms (`sym/lowterms`)
+                // the eight left are theorems on both sides
+                // (`[235, 8] -> [243, 0]`).
+                ("r2_filleted_bracket", "carrier_on_surface_1") => Some(([243, 0], [243, 0])),
                 _ => None,
             };
             let traded = matches!(
