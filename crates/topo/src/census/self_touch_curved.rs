@@ -1203,3 +1203,31 @@ fn a_box_edge_lifted_off_an_arcs_tangent_refuses_in_band_at_the_faces_reach() {
         );
     }
 }
+
+/// **A parallelepiped's corner at a thorn's tip, its edges some 3e5
+/// apart in length, reads as `2417cd6b9a` read it** (the reviewers'
+/// second battery, Thorn #231; [`thorn_and_corner`]): one edge about 30 m
+/// long, two about 1e-4 m, the last of them lifted `7e-10` off the plane
+/// of `y` and `z` through the tip. Its parity arcs
+/// at the probes' extent read nothing; read out at the references' own
+/// extent, as the point picture reads its references at their own reach
+/// ([`crate::link`]'s `ArcReach::Out`), they read, and the corner rests.
+/// The same at a ratio of 3e3, where the near reading already answers.
+#[test]
+fn a_corner_in_a_thorn_with_edges_3e5_apart_rests_as_the_base_read_it() {
+    let c = Point3::new(0.3, 0.2, 0.0);
+    let short = Vec3::new(2.44715e-5, 7.05144e-5, 3.5884300000000005e-5);
+    let lifted = Vec3::new(-0.0001, 0.0, 7e-10);
+    for long in [
+        Vec3::new(-1e-5, -22.94289, 18.5775),
+        Vec3::new(-1e-5, -22.94289, 18.5775) * 0.01,
+    ] {
+        let (body, corner, ties) = thorn_and_corner(c, [short, long, lifted]);
+        let (_, verdict) = read(&body, corner, &ties);
+        assert!(
+            matches!(verdict, TouchVerdict::Rest(_)),
+            "|long| {:e}: {verdict:?}",
+            long.norm()
+        );
+    }
+}

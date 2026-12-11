@@ -34,9 +34,10 @@ impl<T: geom_core::Real> Pictured<T> for Point3<T> {
 /// **A ray or a probe of a cone, as its picture reads it**: every act a
 /// cone's readers take on one, about the cone's point `p`.
 pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
-    /// The reaches a parity arc's reference is read at, in turn: a ray of
-    /// points at the probe's distance, then out at its own; a direction at
-    /// its arm alone, the one reach it has.
+    /// The reaches a parity arc's reference is read at, in turn: at the
+    /// probe's distance or extent, then out at the reference's own where
+    /// that reads nothing ([`ArcReach`]), in both pictures: a direction's
+    /// reference has an extent of its own as a point's has a reach.
     const REACHES: &'static [ArcReach];
 
     /// The ball the wedges `wedges` about `p` fill, inside each face's
@@ -80,7 +81,7 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
     /// **Where the ray along `self` cuts the wedge `(a, b)`** in the plane
     /// of unit normal `m` ([`super::Link::pieces`]): a point of its far
     /// side, or the direction itself, drawn between the wedge's rays.
-    fn cut(self, p: Point3<T>, m: Vec3<T>, wedge: (Self, Self)) -> Self;
+    fn cut(self, p: Point3<T>, m: Vec3<T>, wedge: (Self, Self)) -> Option<Self>;
 
     /// **`self`'s distance off a plane outside its sector, as the
     /// widened stretch of a parity arc reads it** ([`super::Cone::against`]):
@@ -92,10 +93,10 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
     }
 
     /// The probe a fraction `t` of the way from `self` to `w`.
-    fn between(self, w: Self, t: T) -> Self;
+    fn between(self, w: Self, t: T) -> Option<Self>;
 
     /// The probe midway from `self` to `w`.
-    fn mid(self, w: Self) -> Self;
+    fn mid(self, w: Self) -> Option<Self>;
 
     /// Where a quantity affine from `self` to `w`, `ox` at `self` and
     /// `oy` at `w`, vanishes ([`on_plane`]), given the signs the two were
@@ -119,12 +120,12 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
     /// particular standing (its quotient divides two in-band offsets), and
     /// the claim is not obviously covered: the base read it so, and so
     /// does this; it is filed on the unit's track.
-    fn meet_to_clear(self, w: Self, ox: T, oy: T) -> Self;
+    fn meet_to_clear(self, w: Self, ox: T, oy: T) -> Option<Self>;
 
     /// A parity arc's two references off the wedge `(self, b)`, for the
     /// probe `q` ([`ArcReach::reference`]): its centroid's, then its
     /// rays' bisector's.
-    fn references(self, b: Self, p: Point3<T>, q: Self, arc: ArcReach) -> [Self; 2];
+    fn references(self, b: Self, p: Point3<T>, q: Self, arc: ArcReach) -> [Option<Self>; 2];
 
     /// The probe `w` carried as a parity arc's end for the probe `q`.
     fn carried(self, p: Point3<T>, q: Self, arc: ArcReach) -> Self;
@@ -217,33 +218,33 @@ impl<T: Decide> Picture<T> for Point3<T> {
         n.dot(self - p)
     }
 
-    fn cut(self, p: Point3<T>, m: Vec3<T>, wedge: (Self, Self)) -> Self {
-        super::ray_meets(p, m, self, wedge)
+    fn cut(self, p: Point3<T>, m: Vec3<T>, wedge: (Self, Self)) -> Option<Self> {
+        Some(super::ray_meets(p, m, self, wedge))
     }
 
-    fn between(self, w: Self, t: T) -> Self {
-        self + (w - self) * t
+    fn between(self, w: Self, t: T) -> Option<Self> {
+        Some(self + (w - self) * t)
     }
 
-    fn mid(self, w: Self) -> Self {
-        Point3::mid(self, w)
+    fn mid(self, w: Self) -> Option<Self> {
+        Some(Point3::mid(self, w))
     }
 
     fn meet(self, w: Self, (ox, _): (T, Sign), (oy, _): (T, Sign)) -> Option<Self> {
         Some(on_plane(self, w, ox, oy))
     }
 
-    fn meet_to_clear(self, w: Self, ox: T, oy: T) -> Self {
-        on_plane(self, w, ox, oy)
+    fn meet_to_clear(self, w: Self, ox: T, oy: T) -> Option<Self> {
+        Some(on_plane(self, w, ox, oy))
     }
 
-    fn references(self, b: Self, p: Point3<T>, q: Self, arc: ArcReach) -> [Self; 2] {
+    fn references(self, b: Self, p: Point3<T>, q: Self, arc: ArcReach) -> [Option<Self>; 2] {
         let ray = (self - p).norm().min((b - p).norm());
         [
             (self - p) + (b - p),
             (self - p).normalize() + (b - p).normalize(),
         ]
-        .map(|c| arc.reference(p, q, c, ray))
+        .map(|c| Some(arc.reference(p, q, c, ray)))
     }
 
     fn carried(self, p: Point3<T>, q: Self, arc: ArcReach) -> Self {
@@ -278,7 +279,7 @@ impl<T: geom_core::Real> Pictured<T> for Dir<T> {
 /// as the base's. Readings are about the cone's point `p`: a sector on
 /// its own apex off `p` is read over the reading's slack, as every link's.
 impl<T: Decide> Picture<T> for Dir<T> {
-    const REACHES: &'static [ArcReach] = &[ArcReach::Near];
+    const REACHES: &'static [ArcReach] = &[ArcReach::Near, ArcReach::Out];
 
     fn ball_of(
         _: Point3<T>,
@@ -336,52 +337,67 @@ impl<T: Decide> Picture<T> for Dir<T> {
 
     /// A cut stands at the wedge's far side along the cutting ray: its
     /// unit `r̂ = α·â + β·b̂` in the wedge's plane, the wedge's own rays
-    /// weighted so; the cutting ray's reach does not enter.
-    fn cut(self, _: Point3<T>, m: Vec3<T>, (a, b): (Self, Self)) -> Self {
+    /// weighted so; the cutting ray's reach does not enter. Its caller
+    /// (`Link::pieces`) has decided the ray strictly inside the wedge, so
+    /// `α` and `β` are positive; where rounding leaves one of no single
+    /// sign the cut has no extent and the piece refuses ([`Dir::drawn`]).
+    fn cut(self, _: Point3<T>, m: Vec3<T>, (a, b): (Self, Self)) -> Option<Self> {
         let (r, ua, ub) = (self.unit().get(), a.unit().get(), b.unit().get());
         let d = ua.cross(ub).dot(m);
-        let alpha = (r.cross(ub).dot(m) / d).max(T::zero());
-        let beta = (ua.cross(r).dot(m) / d).max(T::zero());
+        let alpha = r.cross(ub).dot(m) / d;
+        let beta = ua.cross(r).dot(m) / d;
         Dir::drawn(a, alpha / a.sum_norm(), b, beta / b.sum_norm())
     }
 
     /// The probe on the chord between the two ends' far points from
     /// below, `(1 − t)·P₀ + t·P₁`.
-    fn between(self, w: Self, t: T) -> Self {
+    fn between(self, w: Self, t: T) -> Option<Self> {
         let below = geom_brep::LeverSide::Below;
         Dir::drawn(
             self,
-            (T::one() - t) / self.spread_at(below),
+            (T::one() - t) / self.spread(below),
             w,
-            t / w.spread_at(below),
+            t / w.spread(below),
         )
     }
 
-    fn mid(self, w: Self) -> Self {
+    fn mid(self, w: Self) -> Option<Self> {
         self.between(w, T::from_f64(0.5))
     }
 
     fn meet(self, w: Self, (ox, sx): (T, Sign), (oy, sy): (T, Sign)) -> Option<Self> {
-        opposite(sx, sy).then(|| self.meet_to_clear(w, ox, oy))
+        if opposite(sx, sy) {
+            self.meet_to_clear(w, ox, oy)
+        } else {
+            None
+        }
     }
 
     /// The chord's point at `ox/(ox − oy)`, past an end where it falls
-    /// there, as the base's point.
-    fn meet_to_clear(self, w: Self, ox: T, oy: T) -> Self {
+    /// there, as the base's point. Past an end one weight is negative, so
+    /// the sum `Σ(wᵢ / lᵢ)` is bounded with that end's reach the other way
+    /// round; where it can vanish or change sign the point has no extent
+    /// and `None` keeps the note ([`Dir::drawn`]).
+    fn meet_to_clear(self, w: Self, ox: T, oy: T) -> Option<Self> {
         self.between(w, ox / (ox - oy))
     }
 
-    fn references(self, b: Self, p: Point3<T>, q: Self, arc: ArcReach) -> [Self; 2] {
-        // The base's two: the far points' sum, and the rays' unit bisector,
-        // each carried to the probe's extent.
+    /// The base's two: the far points' sum, and the rays' unit bisector,
+    /// each at the probe's extent ([`ArcReach::Near`]) or out at the
+    /// greater of that and the wedge's shorter ray's
+    /// ([`ArcReach::Out`]), as the point picture carries its references.
+    fn references(self, b: Self, _: Point3<T>, q: Self, arc: ArcReach) -> [Option<Self>; 2] {
         let centroid = self.mid(b);
         let bisector = Dir::drawn(self, T::one() / self.sum_norm(), b, T::one() / b.sum_norm());
-        [centroid, bisector].map(|c| c.carried(p, q, arc))
+        let ray = self.arm().min(b.arm());
+        [centroid, bisector].map(|c| c.map(|c| Dir::carried_to(c.unit(), arc_extent(arc, q, ray))))
     }
 
-    /// The reference's direction carried to the probe's extent.
-    fn carried(self, _: Point3<T>, q: Self, _: ArcReach) -> Self {
-        Dir::lesser_of(self.unit(), q, [])
+    /// The end `self` at the probe's extent ([`ArcReach::Near`]) or out at
+    /// the greater of that and its own ([`ArcReach::Out`]), as the point
+    /// picture carries an end.
+    fn carried(self, _: Point3<T>, q: Self, arc: ArcReach) -> Self {
+        Dir::carried_to(self.unit(), arc_extent(arc, q, self.arm()))
     }
 
     /// The chord between the two ends' far points, each end at its own
@@ -397,7 +413,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let name = arc.name();
         let d = metric::settle_at_sides(
             (name, LINK_ARC_STRADDLE),
-            self.arm().is_exact() && w.arm().is_exact(),
+            &[self.spreads(), w.spreads()],
             |side| (Distance::of_chord(self, w, side), rd),
         )?;
         match d.sign {
@@ -417,4 +433,18 @@ fn opposite(a: Sign, b: Sign) -> bool {
         (a, b),
         (Sign::Positive, Sign::Negative) | (Sign::Negative, Sign::Positive)
     )
+}
+
+/// **The extent a parity arc's far end is read at** ([`ArcReach`]): the
+/// probe `q`'s, or out at the greater of that and `ray`, the end's own
+/// reach, as [`ArcReach::reference`] places a point.
+fn arc_extent<T: Decide>(
+    arc: ArcReach,
+    q: Dir<T>,
+    ray: geom_brep::LeverBounds<T>,
+) -> geom_brep::LeverBounds<T> {
+    match arc {
+        ArcReach::Near => q.arm(),
+        ArcReach::Out => q.arm().max(ray),
+    }
 }

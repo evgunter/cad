@@ -71,7 +71,7 @@ fn a_turn_is_levered_at_the_lesser_of_its_two_arms() {
     // Drawn between them, the direction reads the wedge's far side
     // along it, `|v| / (1/1e3 + 1/1)`: about 2, past the short arm,
     // short of the long one.
-    let drawn = Dir::drawn(long, 1.0, short, 1.0);
+    let drawn = Dir::drawn(long, 1.0, short, 1.0).expect("a positive sum");
     let v = (unit(1.0, 0.0, 0.0).get() + unit(1.0, 5e-10, 0.0).get()).norm();
     let far = v / (1.0 / 1e3 + 1.0);
     assert!(

@@ -80,7 +80,10 @@ pub(super) fn at_apex<T: Decide>(
         } else {
             super::super::Material::In
         };
-        match rest.cone.material_round(nappes[j].centre(l), rd) {
+        match nappes[j]
+            .centre(l)
+            .and_then(|c| rest.cone.material_round(c, rd))
+        {
             Some(around) if around == want => {}
             // The nappe winds a third value beside the rest's two.
             Some(super::super::Material::In | super::super::Material::Out) => {
@@ -255,7 +258,7 @@ impl<T: Decide> WholeNappe<T> {
     /// `l`**, drawn among its rulings: a ruling and the one opposite it
     /// across the axis, each at `l`, their sum along the axis read over
     /// the far side between them, `l·cos α` deep.
-    fn centre(&self, l: geom_brep::LeverBounds<T>) -> Dir<T> {
+    fn centre(&self, l: geom_brep::LeverBounds<T>) -> Option<Dir<T>> {
         let r = UnitVec3::squared(self.ruling);
         let opposite =
             UnitVec3::squared(self.axis * (T::from_f64(2.0) * self.axis.dot(r.get())) - r.get());

@@ -8,47 +8,37 @@ use super::*;
 /// reach from the vertex, [`crate::star::Departure`]). A direction drawn
 /// in a wedge (a cut, a probe, a reference, a nappe's axis among its
 /// rulings) is a weighted sum of rays `v = Σ wᵢ·ûᵢ`, read over the wedge's
-/// far side along it, `|v| / Σ(wᵢ / lᵢ)` ([`geom_brep::LeverBounds::far_side`]):
-/// the base's point on the segment joining the rays' far points, as an
-/// extent, so no reader chooses an arm. A half or whole tangent plane's
-/// directions are read at the face's reach ([`Dir::on_face`]); a corner
-/// past half a turn reads its turned rays at the lesser of its bounds
-/// ([`Dir::lesser_of`], an open point on the unit's row). It holds no
-/// point but a line edge's far vertex, which one reader takes
-/// (`rest::on_carrier`); every reading of it is decided at both bounds of
-/// its parts' reaches together ([`metric::settle_at_sides`]).
+/// far side along it, `|v| / Σ(wᵢ / lᵢ)` ([`geom_brep::Spread`]): the
+/// base's point on the segment joining the rays' far points, as an
+/// extent, so no reader chooses an arm. It is held as that sum and the
+/// sum `Σ(wᵢ / lᵢ)` bounded from both sides, both linear in the weights,
+/// so drawing among drawn directions needs no list of rays. A half or
+/// whole tangent plane's directions are read at the face's reach
+/// ([`Dir::on_face`]); a corner past half a turn reads its turned rays at
+/// the lesser of its bounds ([`Dir::corner_turned`]). It holds no point but
+/// a line edge's far vertex, which one reader takes (`rest::on_carrier`);
+/// every reading of it is decided at both bounds of its reaches together
+/// ([`metric::settle_at_sides`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Dir<T: Real> {
-    parts: [Option<Part<T>>; 8],
+    /// `Σ wᵢ·ûᵢ`.
+    v: Vec3<T>,
+    /// `Σ(wᵢ / lᵢ)`, from both sides.
+    spread: geom_brep::Spread<T>,
+    /// The far side along `v`, from both sides: positive by construction
+    /// ([`geom_brep::Spread::far_side`]).
+    extent: geom_brep::LeverBounds<T>,
     /// A line edge's far vertex, where the direction is one.
     far: Option<Point3<T>>,
 }
 
-/// One ray a [`Dir`] is drawn from: its unit, its reach, its weight.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Part<T: Real> {
-    u: UnitVec3<T>,
-    reach: geom_brep::LeverBounds<T>,
-    w: T,
-}
-
-impl<T: Real> Dir<T> {
+impl<T: Decide> Dir<T> {
+    /// The unit `u` at `reach`: a ray of weight 1, its far side its reach.
     fn one(u: UnitVec3<T>, reach: geom_brep::LeverBounds<T>) -> Self {
         Self {
-            parts: [
-                Some(Part {
-                    u,
-                    reach,
-                    w: T::one(),
-                }),
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-            ],
+            v: u.get(),
+            spread: geom_brep::Spread::of_reach(reach),
+            extent: reach,
             far: None,
         }
     }
@@ -77,92 +67,86 @@ impl<T: Real> Dir<T> {
         Self::one(u, reach)
     }
 
-    /// **The unit `u` read at the least extent of `of`**: a corner's turned
-    /// rays past half a turn (the lesser of its two bounds), a horn cycle's
-    /// ray (the least of its horns'), an axis carried to the ray it is read
-    /// against. Its open point is on the unit's row.
-    pub(crate) fn lesser_of(
+    /// **A corner's turned ray past half a turn** (`corner_fan`): the unit
+    /// `u` at the lesser of the corner's two bounds' extents. Its open
+    /// point is filed (`a-reflex-corners-turned-rays-read-at-the-lesser-bound`).
+    pub(crate) fn corner_turned(u: UnitVec3<T>, d0: Self, d1: Self) -> Self {
+        Self::one(u, d0.extent.min(d1.extent))
+    }
+
+    /// **A horn cycle's ray** (`second_order::thorns`): the unit `u` at the
+    /// least extent of the cycle's horns' ends.
+    pub(crate) fn cycle_ray(
         u: UnitVec3<T>,
-        of: Self,
-        more: impl IntoIterator<Item = Self>,
+        first: Self,
+        ends: impl IntoIterator<Item = Self>,
     ) -> Self {
-        let extent = more
+        let extent = ends
             .into_iter()
-            .map(Self::arm)
-            .fold(of.arm(), geom_brep::LeverBounds::min);
+            .map(|d| d.extent)
+            .fold(first.extent, geom_brep::LeverBounds::min);
+        Self::one(u, extent)
+    }
+
+    /// **The unit `u` carried to an extent another direction or a wedge
+    /// holds**: a parity arc's reference or far end at the probe's extent
+    /// or out at its own ([`super::picture::Picture::carried`]), an axis
+    /// read at the ray it is read against (`rest::on_carrier`).
+    pub(crate) fn carried_to(u: UnitVec3<T>, extent: geom_brep::LeverBounds<T>) -> Self {
         Self::one(u, extent)
     }
 
     /// **The weighted sum `a·wa + b·wb` of two directions' rays**, read
-    /// over the far side of the wedge they span ([`Dir`]).
-    pub(crate) fn drawn(a: Self, wa: T, b: Self, wb: T) -> Self {
-        let mut parts: [Option<Part<T>>; 8] = [None; 8];
-        let mut n = 0;
-        for (d, k) in [(a, wa), (b, wb)] {
-            for p in d.parts.into_iter().flatten() {
-                let w = p.w * k;
-                if let Some(q) = parts[..n].iter_mut().flatten().find(|q| {
-                    let (a, b) = (q.u.get(), p.u.get());
-                    a.x.told_reading() == b.x.told_reading()
-                        && a.y.told_reading() == b.y.told_reading()
-                        && a.z.told_reading() == b.z.told_reading()
-                }) {
-                    q.w = q.w + w;
-                } else {
-                    assert!(n < 8, "a direction drawn from more than eight rays");
-                    parts[n] = Some(Part { w, ..p });
-                    n += 1;
-                }
-            }
-        }
-        Self { parts, far: None }
+    /// over the far side of the wedge they span ([`Dir`]). A weight's sign
+    /// picks which bound of each reach bounds the sum from which side
+    /// ([`geom_brep::Spread::weighted`]). `None` where the result has no
+    /// extent: a weight whose sign is not one for every value it stands
+    /// for, a sum `Σ(wᵢ / lᵢ)` that can vanish or change sign (a point
+    /// extrapolated past an end), or rays that cancel. Every reader but
+    /// [`super::picture::Picture::meet_to_clear`] draws with weights of one
+    /// sign that do not all vanish, where it is never `None`.
+    pub(crate) fn drawn(a: Self, wa: T, b: Self, wb: T) -> Option<Self> {
+        let spread = a.spread.weighted(wa)?.plus(b.spread.weighted(wb)?);
+        let v = a.v * wa + b.v * wb;
+        let extent = spread.far_side(v.norm())?;
+        Some(Self {
+            v,
+            spread,
+            extent,
+            far: None,
+        })
     }
 
     /// The parts' weighted sum `v = Σ wᵢ·ûᵢ`.
     pub(super) fn sum(self) -> Vec3<T> {
-        self.parts
-            .into_iter()
-            .flatten()
-            .fold(Vec3::zero(), |v, p| v + p.u.get() * p.w)
-    }
-
-    /// The parts with their weights, for the far-side extent.
-    fn weighted(self) -> impl Iterator<Item = (T, geom_brep::LeverBounds<T>)> {
-        self.parts.into_iter().flatten().map(|p| (p.w, p.reach))
+        self.v
     }
 
     /// **`Σ(wᵢ / lᵢ)` at one side**: the far side's denominator.
     pub(super) fn spread(self, side: geom_brep::LeverSide) -> T {
-        self.weighted()
-            .fold(T::zero(), |s, (w, l)| s + w / l.at(side).length())
+        self.spread.at(side)
     }
 
-    /// `Σ(wᵢ / lᵢ)` at one side.
-    pub(crate) fn spread_at(self, side: geom_brep::LeverSide) -> T {
-        self.spread(side)
+    /// `Σ(wᵢ / lᵢ)` from both sides, for [`metric::settle_at_sides`].
+    pub(super) fn spreads(self) -> geom_brep::Spread<T> {
+        self.spread
     }
 
-    /// The norm of the parts' weighted sum: a drawn direction's weights
-    /// over its unit are its parts' over this.
+    /// The norm of the weighted sum: a drawn direction's weights over its
+    /// unit are its parts' over this.
     pub(crate) fn sum_norm(self) -> T {
-        self.sum().norm()
-    }
-
-    /// Whether every reach it is drawn over is exact.
-    fn exact(self) -> bool {
-        self.weighted().all(|(_, l)| l.is_exact())
+        self.v.norm()
     }
 
     /// The unit direction.
     pub(crate) fn unit(self) -> UnitVec3<T> {
-        UnitVec3::squared(self.sum())
+        UnitVec3::squared(self.v)
     }
 
     /// **The extent it is read over**, from below and from above: a
     /// bound's reach, or a drawn direction's far side ([`Dir`]).
     pub(crate) fn arm(self) -> geom_brep::LeverBounds<T> {
-        let parts: Vec<_> = self.weighted().collect();
-        geom_brep::LeverBounds::far_side(self.sum().norm(), &parts)
+        self.extent
     }
 
     /// A line edge's far vertex, where this is a line edge's departure.
@@ -179,10 +163,7 @@ impl<T: Real> Dir<T> {
     /// **A row's direction stated at its length**: the unit along `v`
     /// at the extent `|v|`, exact, as a row hand-states a departure.
     #[cfg(test)]
-    pub(crate) fn row(v: Vec3<T>) -> Self
-    where
-        T: Decide,
-    {
+    pub(crate) fn row(v: Vec3<T>) -> Self {
         Self::one(
             UnitVec3::squared(v),
             geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(v.norm())),
@@ -193,10 +174,7 @@ impl<T: Real> Dir<T> {
     /// edge's far vertex `apex + v`, which a reader that needs a real
     /// point takes.
     #[cfg(test)]
-    pub(crate) fn row_line(apex: Point3<T>, v: Vec3<T>) -> Self
-    where
-        T: Decide,
-    {
+    pub(crate) fn row_line(apex: Point3<T>, v: Vec3<T>) -> Self {
         Self {
             far: Some(apex + v),
             ..Self::row(v)
@@ -214,7 +192,7 @@ impl<T: Decide> Dir<T> {
         n: Vec3<T>,
         rd: Reading<T>,
     ) -> Result<Sign, metric::Refusal> {
-        metric::settle_at_sides(names, self.exact(), |side| {
+        metric::settle_at_sides(names, &[self.spread], |side| {
             (Distance::of_dir(self, n, side), rd)
         })
         .map(|d| d.sign)
@@ -230,7 +208,7 @@ impl<T: Decide> Dir<T> {
         x: Self,
         rd: Reading<T>,
     ) -> Result<Sign, metric::Refusal> {
-        metric::settle_at_sides(names, self.exact() && x.exact(), |side| {
+        metric::settle_at_sides(names, &[self.spread, x.spread], |side| {
             (Distance::of_dirs(self, across, x, side), rd)
         })
         .map(|d| d.sign)

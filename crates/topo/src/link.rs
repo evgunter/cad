@@ -692,13 +692,13 @@ pub(crate) mod metric {
     /// where every reach is `exact`.
     pub(crate) fn settle_at_sides<T: Decide>(
         names: (&'static str, &'static str),
-        exact: bool,
+        of: &[geom_brep::Spread<T>],
         read: impl Fn(geom_brep::LeverSide) -> (Distance<T>, Reading<T>),
     ) -> Result<Decided, Refusal> {
         let band = read(geom_brep::LeverSide::Below).1.band;
         geom_brep::settle_at_sides(
             names.1,
-            exact,
+            of,
             |side| {
                 let (d, r) = read(side);
                 settle_reported(names.0, d, r)
@@ -2666,9 +2666,12 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 // constructors), and each ray's point stands at its reach off
                 // `p`. Were it to fail, the reference would be NaN, and its
                 // clearance refuses in band, not answers.
-                s0.wedges
-                    .iter()
-                    .flat_map(move |&(a, b)| a.references(b, p, q, arc).map(|w| (arc, t, base, w)))
+                s0.wedges.iter().flat_map(move |&(a, b)| {
+                    a.references(b, p, q, arc)
+                        .into_iter()
+                        .flatten()
+                        .map(move |w| (arc, t, base, w))
+                })
             });
         // Whether a tighter band may give a reference where none read: a
         // plane `q` reads in band of, a side the cone's own reading did not
@@ -2743,17 +2746,17 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             _ => oq,
         };
         let zero = reach.unwrap_or_else(|| rd.band.zero_width().at::<T>() + rd.slack());
-        let at = |t: T| q.between(w, t);
+        let at = |t: T| q.between(w, t).ok_or(Unsettled::Unplaced);
         let missed = |hit: bool| if hit { Ok(0) } else { Err(Unsettled::Unplaced) };
         match (sq, at_w) {
             (None, Sign::Zero) => Err(Unsettled::Unplaced),
             (None, sw) => {
                 let ow = if sw == Sign::Positive { ow } else { -ow };
-                missed(s.misses(p, (q, at(zero / (zero + ow))), rd))
+                missed(s.misses(p, (q, at(zero / (zero + ow))?), rd))
             }
             (Some(sq), Sign::Zero) => {
                 let z = if sq == Sign::Positive { zero } else { -zero };
-                missed(s.misses(p, (at(oq / (oq + z)), w), rd))
+                missed(s.misses(p, (at(oq / (oq + z))?, w), rd))
             }
             (Some(at_q), at_w) if at_q == at_w => Ok(0),
             (Some(at_q), _) => {
@@ -2882,7 +2885,9 @@ impl<T: Decide, R: Picture<T>> Link<T, R> {
                 if !inside {
                     continue;
                 }
-                let c = r.cut(p, m, (a, b));
+                let Some(c) = r.cut(p, m, (a, b)) else {
+                    return Err(TouchUnread::InBand);
+                };
                 // In turn from `a`: after every cut it is left of.
                 let mut slot = cuts.len();
                 while slot > 0 {
@@ -3372,9 +3377,9 @@ fn corner_fan<T: Decide>(
         own: false,
     };
     let u = d0.unit();
-    let quarter = Dir::lesser_of(UnitVec3::squared(m.cross(u.get())), d0, [d1]);
-    let back = Dir::lesser_of(u.reversed(), d0, [d1]);
-    let three = Dir::lesser_of(quarter.unit().reversed(), d0, [d1]);
+    let quarter = Dir::corner_turned(UnitVec3::squared(m.cross(u.get())), d0, d1);
+    let back = Dir::corner_turned(u.reversed(), d0, d1);
+    let three = Dir::corner_turned(quarter.unit().reversed(), d0, d1);
     let mut rays = vec![d0];
     let fan = |rays: Vec<Dir<T>>| CornerTurn::Fan(rays.windows(2).map(|w| (w[0], w[1])).collect());
     if spur {
@@ -5186,7 +5191,7 @@ pub(crate) mod rest {
         let Some(far) = r.far() else {
             return false;
         };
-        let along = Dir::lesser_of(frame.axis_unit(), r, []);
+        let along = Dir::carried_to(frame.axis_unit(), r.arm());
         Picture::turn(along, p, m, r, rd).ok() == Some(Sign::Zero)
             && Round::of(&face.surface, face.sense)
                 .and_then(|round| Distance::off(&round, (far, far)))
@@ -5426,7 +5431,11 @@ pub(crate) mod rest {
                 if crosses_in_ball(link, &others, &rays, (c0, c1), rd, &mut notes) {
                     return TouchVerdict::Crossing;
                 }
-                let probe = c0.mid(c1);
+                let Some(probe) = c0.mid(c1) else {
+                    notes.in_band = true;
+                    probes.push((k, (c0, c1)));
+                    continue;
+                };
                 for &j in &others {
                     let t = &link.cone.sectors[j];
                     if link.cone.side(t, probe, rd) != Some(Sign::Zero) {
@@ -5504,7 +5513,7 @@ pub(crate) mod rest {
         // differ. A pair is read along both pieces ([`ladder`]): where it
         // reads, it reads the pieces' one cell each.
         let ladder = ladder::<T>();
-        let at = |(k, (c0, c1)): (usize, (R, R)), t: T| (k, c0.between(c1, t));
+        let at = |(k, (c0, c1)): (usize, (R, R)), t: T| Some((k, c0.between(c1, t)?));
         let mut tied = vec![false; probes.len()];
         if let Some(first) = tied.first_mut() {
             *first = true;
@@ -5522,7 +5531,7 @@ pub(crate) mod rest {
                     }
                     let read = ladder.iter().find_map(|&tj| {
                         ladder.iter().find_map(|&ti| {
-                            let (q, w) = (at(probes[j], tj), at(probes[i], ti));
+                            let (q, w) = (at(probes[j], tj)?, at(probes[i], ti)?);
                             link.cone.winds(q, w, rd).map(|d| (d, q, w))
                         })
                     });
@@ -5642,7 +5651,7 @@ pub(crate) mod rest {
                     sectors[k]
                         .wedges
                         .iter()
-                        .any(|&(a, b)| inside(a) || inside(b) || inside(a.mid(b)))
+                        .any(|&(a, b)| inside(a) || inside(b) || a.mid(b).is_none_or(inside))
                 })
         })
     }
@@ -5753,7 +5762,7 @@ pub(crate) mod rest {
             let probe = Picture::mid(a, b);
             let around = match &remainder {
                 // A remainder of horns alone is thorns of material.
-                Some(r) => r.cone.material_round(probe, rd),
+                Some(r) => probe.and_then(|probe| r.cone.material_round(probe, rd)),
                 None => Some(match lenses[0].kind {
                     Lens::Void => Material::In,
                     Lens::Sliver => Material::Out,
@@ -5851,7 +5860,9 @@ pub(crate) mod rest {
             // in-band note (`Picture::meet_to_clear`).
             let place = match x {
                 Some(x) => t.place(p, x, rd).ok(),
-                None => t.place(p, c0.meet_to_clear(c1, o0, o1), rd).ok(),
+                None => c0
+                    .meet_to_clear(c1, o0, o1)
+                    .and_then(|x| t.place(p, x, rd).ok()),
             };
             if decided && place == Some(Place::Inside) {
                 // On a cut: a ray lying on the face, the point on it.

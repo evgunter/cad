@@ -25,10 +25,11 @@ fn a_face_hinged_on_a_short_ray_reads_a_probe_as_the_base_does() {
             let (pa, pb) = (p + la, p + lb);
             for t in [0.25, 0.5, 0.75] {
                 let (dir, point) = if t == 0.5 {
-                    (a.mid(b), pa.mid(pb))
+                    (a.mid(b), Some(Point3::mid(pa, pb)))
                 } else {
-                    (a.between(b, t), pa.between(pb, t))
+                    (a.between(b, t), Picture::between(pa, pb, t))
                 };
+                let (dir, point) = (dir.expect("a probe of a wedge"), point.expect("a point"));
                 let sd = Picture::side(
                     dir,
                     p,
@@ -88,7 +89,7 @@ fn a_wedges_mid_lies_on_the_wedges_plane() {
             wedges: vec![(a, b)],
             closed: false,
         };
-        let side = Picture::side(a.mid(b), p, &plane, rd);
+        let side = Picture::side(a.mid(b).expect("a mid of a wedge"), p, &plane, rd);
         assert_eq!(side.ok(), Some(Sign::Zero), "δ {delta:e}");
     }
 }
@@ -108,4 +109,44 @@ fn a_probes_off_reach_is_its_offset_and_the_slack() {
     let by_dir = Picture::off_reach(Dir::row(v / v.norm()), p, n, 2e-9);
     assert!((by_point - want).abs() < 1e-18, "the point: {by_point:e}");
     assert!((by_dir - want).abs() < 1e-18, "the direction: {by_dir:e}");
+}
+
+/// **An extrapolated meet has an extent only where its sum `Σ(wᵢ / lᵢ)`
+/// keeps one sign** (`Picture::meet_to_clear`): ends of exact reach 1 and
+/// of reach known within `[1, 2]`. Past the second end (`t = 2, 4, 10`) the
+/// first weight is negative and the sum with the second's reach from
+/// above vanishes or goes negative, so there is no extent and no lever is
+/// made; past the first (`t = −1`) the sum stays positive at both sides,
+/// and the extent is a positive, finite length, its bound from below
+/// short of its bound from above.
+#[test]
+fn an_extrapolated_meets_extent_is_a_length_bounded_from_both_sides_or_none() {
+    use geom_brep::LeverBounds;
+    use geom_core::UnitVec3;
+    use geom_core::test_support::fixture_lever;
+    let between = LeverBounds::Between {
+        below: fixture_lever(1.0),
+        above: fixture_lever(2.0),
+    };
+    let u0 = UnitVec3::squared(Vec3::new((1.0f64 - 0.09).sqrt(), 0.0, 0.3));
+    let u1 = UnitVec3::squared(Vec3::new(0.0, (1.0f64 - 0.04).sqrt(), -0.2));
+    let (a, b) = (
+        Dir::at(u0, LeverBounds::Exact(fixture_lever(1.0))),
+        Dir::at(u1, between),
+    );
+    for (ox, oy) in [(1.0, 0.5), (1.0, 0.75), (1.0, 0.9)] {
+        let t = ox / (ox - oy);
+        assert!(
+            Picture::meet_to_clear(a, b, ox, oy).is_none(),
+            "t = {t}: the sum can vanish or change sign"
+        );
+    }
+    let arm = Picture::meet_to_clear(a, b, -0.5, -1.0)
+        .expect("t = −1: the sum keeps its sign")
+        .arm();
+    let (lo, hi) = (arm.below().length(), arm.above().length());
+    assert!(
+        lo > 0.0 && hi.is_finite() && lo <= hi,
+        "t = −1: [{lo}, {hi}]"
+    );
 }

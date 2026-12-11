@@ -223,7 +223,7 @@ pub(super) fn thorns<T: Decide>(
             Ok(Climb::Answered { answer, .. }) => answer?,
             Ok(Climb::Passed | Climb::Undecided(())) | Err(_) => return Err(unread),
         };
-        let ray = Dir::lesser_of(
+        let ray = Dir::cycle_ray(
             horns[start].ends[0].0.unit(),
             horns[start].ends[0].0,
             cycle.iter().flat_map(|&i| horns[i].ends.map(|(d, _)| d)),

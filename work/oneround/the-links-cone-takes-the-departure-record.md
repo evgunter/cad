@@ -61,7 +61,7 @@ The readers' primitives, as each picture supplies them (points: as today; direct
 | a probe along a chord (`c0.mid(c1)`, `ladder`, `crossing`'s `at(t)`) | `q + (w − q)·t` | the direction of `(1 − t)·f₀q̂ + t·f₁ŵ`, `f` the ends' far sides from below, at the wedge's far side along it |
 | where an arc meets a plane (`on_plane`, `ray_meets`) | the chord's point at `oq/(oq − ow)` | the same chord's point, the offsets the far points' from below in metres; refused unless the two are decided of opposite sign |
 | `crossing`'s widened stretch `zero/(zero + ow)` | `ow` in metres | `ow` in metres, the far point's from below |
-| `ArcReach` references (centroid `(a − p) + (b − p)`, bisector) | carried to `q`'s distance, or out to the ray's reach | the same two, each at the wedge's far side along it; one reach (no `Out`: a direction has no distance to carry it to) |
+| `ArcReach` references (centroid `(a − p) + (b − p)`, bisector) | carried to `q`'s distance, or out to the ray's reach | the same two, carried to the probe's extent, or out at the greater of that and the wedge's shorter ray's: both reaches, as a point's, since a reference has an extent of its own |
 | `ArcReach::clears_as` (the segment's clearance of `p`) | `to_segment` | `to_segment` of the two far points, at each bound |
 | `Link::of`'s `ball` and `reach`; `rest::near` | as today | none: a tangent link confirms nothing "inside the ball", every reading already at its arm |
 
