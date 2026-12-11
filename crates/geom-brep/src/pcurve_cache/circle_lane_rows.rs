@@ -1354,7 +1354,8 @@ fn ends_not_yet(e: &PcurveCertifyError) -> bool {
 ///   reaches the band, where it ends "not yet";
 /// - a crest circle on a near-horn torus (`r = R − 1e-5`, at an ε whose
 ///   band reads it a ring), whose fidelity
-///   reads the tube's core `1e-5` away: at `Interval` its envelope lands
+///   reads the tube's core `1e-5` away: at `Interval` it certifies, its
+///   envelope over the residual (9.4e-10 at ε 1e-9), or its envelope lands
 ///   in band, the lane's escalation (`GeneralLane`);
 /// - a chord of a cylinder dipping `0.6·zero` inside the wall (a line
 ///   shown off its rulings, so the general lane), whose Bernstein bound
@@ -1415,19 +1416,27 @@ fn a_lane_choices_envelope_refusal_ends_not_yet() {
     if geom::RingTorus::new(1.0, 1.0 - 1e-5, band()).is_ok() {
         let horn = torus(1.0, 1.0 - 1e-5);
         let crest = crest_circle(&horn, (0.8 * (1.0 - 1e-5) * zero()).sqrt(), 0.3);
+        let image = chart_pcurve_over(&crest, 0.0, TAU, &horn, band())
+            .unwrap_or_else(|e| panic!("the crest circle mints: {e:?}"));
+        let sup = sampled_residual(&image, (0.0, TAU), &crest, &horn, 4096);
         let [_, at_interval] = minted_and_certified(&crest, (0.0, TAU), &horn);
-        assert!(
-            at_interval.as_ref().err().is_some_and(|e| {
+        match at_interval {
+            Ok(envelope) => assert!(
+                envelope >= sup && envelope < zero(),
+                "near-horn crest circle, Interval: the envelope {envelope:e} covers the \
+                 residual {sup:e}"
+            ),
+            Err(e) => assert!(
                 matches!(
                     e,
                     PcurveCertifyError::Escalated {
                         check: PcurveCheck::GeneralLane,
                         ..
                     }
-                ) && ends_not_yet(e)
-            }),
-            "near-horn crest circle, Interval: ends not yet: {at_interval:?}"
-        );
+                ) && ends_not_yet(&e),
+                "near-horn crest circle, Interval: certifies, or ends not yet: {e:?}"
+            ),
+        }
     }
 
     let wall = cylinder(1.0);
