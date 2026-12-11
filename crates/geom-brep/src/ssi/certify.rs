@@ -5631,7 +5631,7 @@ mod least_order_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod limb_one_rows {
     use geom::{Curve3, Surface};
-    use geom_core::{Band, Bounds, CertifiedEnclosure, Decide, Interval, Point3, Real, Tol, Vec3};
+    use geom_core::{Band, Bounds, Decide, Interval, Point3, Real, Tol, Vec3};
 
     use super::{Refused, RefusedResidual, SsiError, SsiLimb, analytic_limbs};
     use crate::pcurve_cache::Limb2Locus;
@@ -5663,45 +5663,53 @@ mod limb_one_rows {
         (sphere, circle)
     }
 
-    /// The row at the scalar `T`: the near circle passes limbs 1 and 2,
+    /// The row at the scalar `$T`: the near circle passes limbs 1 and 2,
     /// limb 1's worst the distance's floor; the far one refuses at limb 1
-    /// on its floor.
-    fn near_passes_far_refuses<T: Decide + Bounds + CertifiedEnclosure>(lane: &str) {
-        let (eps, big) = (1e-6, 1e-4);
-        let band = Band::new(eps, 10.0 * eps).unwrap();
-        let params = (T::zero(), T::from_f64(TAU));
-        let (sphere, near) = pushed_equator::<T>(big, 0.998 * eps);
-        let (worst, sup) = analytic_limbs(&near, params, &sphere, band, &mut Refused::default())
-            .unwrap_or_else(|e| {
-                panic!("{lane}: the search's limbs 1 and 2 pass where the reader does: {e:?}")
-            });
-        let (worst, sup) = (worst.hi(), sup.hi());
-        assert!(
-            worst <= 0.998 * eps && worst > 0.99 * eps && sup <= eps,
-            "{lane}: limb 1's worst {worst:e} is the distance's floor; limb 2's bound {sup:e} \
+    /// on its floor. A macro, so the row is spelled once at two concrete
+    /// scalars and names no bound.
+    macro_rules! near_passes_far_refuses {
+        ($T:ty, $lane:expr) => {{
+            type T = $T;
+            let lane: &str = $lane;
+            let (eps, big) = (1e-6, 1e-4);
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            let params = (T::zero(), T::from_f64(TAU));
+            let (sphere, near) = pushed_equator::<T>(big, 0.998 * eps);
+            let (worst, sup) =
+                analytic_limbs(&near, params, &sphere, band, &mut Refused::default())
+                    .unwrap_or_else(|e| {
+                        panic!(
+                            "{lane}: the search's limbs 1 and 2 pass where the reader does: {e:?}"
+                        )
+                    });
+            let (worst, sup) = (worst.hi(), sup.hi());
+            assert!(
+                worst <= 0.998 * eps && worst > 0.99 * eps && sup <= eps,
+                "{lane}: limb 1's worst {worst:e} is the distance's floor; limb 2's bound {sup:e} \
              clears"
-        );
-        let (sphere, far) = pushed_equator::<T>(big, 20.0 * eps);
-        let mut at = Refused::default();
-        let refused = analytic_limbs(&far, params, &sphere, band, &mut at);
-        assert!(
-            matches!(
-                refused,
-                Err(SsiError::CertificateLimb {
-                    limb: SsiLimb::OnLocus,
-                    ..
-                })
-            ),
-            "{lane}: a circle 20ε out is a miss at limb 1: {refused:?}"
-        );
-        let floor = match at.refusal.map(|r| r.residual) {
-            Some(RefusedResidual::Floor(floor)) => floor,
-            other => panic!("{lane}: limb 1 refuses on a floor: {other:?}"),
-        };
-        assert!(
-            floor <= 20.0 * eps && floor > 19.9 * eps,
-            "{lane}: the refused floor {floor:e} is the distance 2e-5 from below"
-        );
+            );
+            let (sphere, far) = pushed_equator::<T>(big, 20.0 * eps);
+            let mut at = Refused::default();
+            let refused = analytic_limbs(&far, params, &sphere, band, &mut at);
+            assert!(
+                matches!(
+                    refused,
+                    Err(SsiError::CertificateLimb {
+                        limb: SsiLimb::OnLocus,
+                        ..
+                    })
+                ),
+                "{lane}: a circle 20ε out is a miss at limb 1: {refused:?}"
+            );
+            let floor = match at.refusal.map(|r| r.residual) {
+                Some(RefusedResidual::Floor(floor)) => floor,
+                other => panic!("{lane}: limb 1 refuses on a floor: {other:?}"),
+            };
+            assert!(
+                floor <= 20.0 * eps && floor > 19.9 * eps,
+                "{lane}: the refused floor {floor:e} is the distance 2e-5 from below"
+            );
+        }};
     }
 
     /// **The search's limb 1 reads the reader's measured miss**: a circle
@@ -5726,8 +5734,8 @@ mod limb_one_rows {
             matches!(reader, Ok(BandReading::Within { .. })),
             "the reader reads the circle within the band: {reader:?}"
         );
-        near_passes_far_refuses::<f64>("f64");
-        near_passes_far_refuses::<Interval>("Interval");
+        near_passes_far_refuses!(f64, "f64");
+        near_passes_far_refuses!(Interval, "Interval");
     }
 
     /// **Limb 1 refuses by name an operand its meter does not read**: a
