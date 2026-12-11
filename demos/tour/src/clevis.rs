@@ -176,6 +176,8 @@ fn document(tol: Tol) -> Recipe {
 
     // The mirror plane is the foot's start cap, read as a plane: the
     // part's mid-plane, wherever the foot is.
+    // GAP (work/selfref/a-face-read-as-a-plane-has-no-constructor.md):
+    // "this face as a plane" is spelled as its whole operand tree.
     let start = Selector::of(
         NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(CapEnd::Start)),
     );
