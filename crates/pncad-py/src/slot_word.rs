@@ -12,12 +12,11 @@
 //! # Why it is not in `tags.rs`
 //!
 //! That module holds the tag FUNCTIONS — `(..) -> &'static str` and
-//! nothing else — and is read as a TABLE by the guard that pins every
-//! word this crate can put on the wire. A function answering a
-//! `SlotId` is not one of those, and a reader enumerating tag values
-//! would stop at it rather than enumerate it. Sited here, the guard
-//! reads the forward map whole and this file is checked against the
-//! inventory that guard pins.
+//! nothing else — and is read as a TABLE by the tests' tag-table
+//! reader. A function answering a `SlotId` is not one of those, and a
+//! reader enumerating tag values would stop at it rather than
+//! enumerate it. Sited here, the reader reads the forward map whole
+//! and this file is checked against the words it reads there.
 //!
 //! # The words with no reading
 //!

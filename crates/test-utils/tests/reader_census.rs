@@ -775,7 +775,7 @@ const HAND_ROLLED_AT_THE_HOMES_ARRIVAL: [&str; 6] = [
 /// item that still spells one. The shrink gate holds it against the
 /// merge base with [`HAND_ROLLED_AT_THE_HOMES_ARRIVAL`], so a new reason,
 /// a new file for one, or a new item, is an edit the base refuses.
-const NOT_SCOPE_AT_THE_HOMES_ARRIVAL: [&str; 11] = [
+const NOT_SCOPE_AT_THE_HOMES_ARRIVAL: [&str; 10] = [
     "LexerTables crates/test-utils/src/source.rs::DECLARERS",
     "LexerTables crates/test-utils/src/source.rs::ITEM_KEYWORDS",
     "LexerTables crates/test-utils/src/source.rs::funnel_sites",
@@ -784,7 +784,6 @@ const NOT_SCOPE_AT_THE_HOMES_ARRIVAL: [&str; 11] = [
     "SkipsADeclaringLet crates/pncad/tests/all.rs::first_arg_literals",
     "SkipsUseDeclarations crates/pncad-py/src/tests.rs::matches",
     "SkipsUseDeclarations crates/pncad-py/src/tests.rs::top_form",
-    "SkipsUseDeclarations crates/topo/src/boolean/offer_rows.rs::every_site_names_the_decision_it_raises",
     "SkipsUseDeclarations crates/topo/src/source_walk.rs::uses_blanked",
     "Visibility crates/sweep/tests/review_fillet_split_r2_probes.rs::the_seam_and_the_open_bands_export_one_public_item_and_widen_nothing_else",
 ];
@@ -875,15 +874,6 @@ const SCOPE_LEDGER: &[ScopeEntry] = &[
         seen: Seen::Needle,
         disposition: NotScope(NotScopeWhy::OwnNeedles, "SCOPE_KEYWORD_LITERALS"),
         items: &["the_scope_needle_finds_a_binding_keyword_spelled_to_be_searched_for"],
-    },
-    ScopeEntry {
-        path: "crates/topo/src/boolean/offer_rows.rs",
-        seen: Seen::Needle,
-        disposition: NotScope(
-            NotScopeWhy::SkipsUseDeclarations,
-            "a `use` line is no passing site",
-        ),
-        items: &["every_site_names_the_decision_it_raises"],
     },
     ScopeEntry {
         path: "crates/topo/src/source_walk.rs",

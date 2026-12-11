@@ -1169,8 +1169,7 @@ impl Maintenance {
     /// The stable tag: one of the words the stub lists for this
     /// attribute. The word decides which of the payload
     /// attributes below carry.
-    // The map is `crate::tags::maintenance_tag`, whose words
-    // `TAG_INVENTORY` pins.
+    // The map is `crate::tags::maintenance_tag`.
     #[getter]
     fn variant(&self) -> &'static str {
         maintenance_tag(&self.0)

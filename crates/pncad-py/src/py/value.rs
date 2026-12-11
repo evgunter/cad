@@ -2835,8 +2835,7 @@ pub(crate) fn import_step(
         // the other arm of `StepImport`, which this door does not
         // adopt. Its tag is the arm's name and shares the namespace
         // with `step_import_error_tag`'s, which does not mint it; the
-        // word is `crate::tags::STEP_IMPORT_WIREFRAME`, where the tag
-        // inventory reads it. A THIRD arm of the kernel's success enum
+        // word is `crate::tags::STEP_IMPORT_WIREFRAME`. A THIRD arm of the kernel's success enum
         // stops this match compiling, and owes a word in that file.
         Ok(pncad::step_import::StepImport::Wireframe { .. }) => Err(typed_err(
             py,

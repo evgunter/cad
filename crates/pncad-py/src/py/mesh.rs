@@ -185,10 +185,10 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
 /// The `variant` is [`crate::tags::stl_refusal_tag`] over the whole
 /// refusal, read once above the match: this door's arms decide the
 /// PAYLOAD, and the word is the tag module's for every arm including
-/// the boundary's own. That is what puts each of them where the tag
-/// inventory reads it. It pins those words; it does not stop a raise
-/// site elsewhere spelling one, and what makes this the only site is
-/// that nothing else raises `ErrorClass::StlExport`.
+/// the boundary's own, so each of them is spelled in one map. That
+/// does not stop a raise site elsewhere spelling one, and what makes
+/// this the only site is that nothing else raises
+/// `ErrorClass::StlExport`.
 fn stl_err(py: Python<'_>, refusal: StlRefusal<'_>) -> PyErr {
     use StlRefusal as R;
     use stl::{BinaryHeaderError as H, SolidNameError as N, StlError as W};
