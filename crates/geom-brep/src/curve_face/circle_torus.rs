@@ -364,22 +364,12 @@ pub(super) fn coaxial<T: Decide>(
     (constant, two * delta * (g0 + two * delta) / minor_radius)
 }
 
-/// **The meridian rung's deviation** ([`meridian_deviation`]), with the
-/// centre term's rounding: `w₀` and its split along the axis are read off
-/// coordinates as large as `|C| + |c|`.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
+/// **The meridian rung's deviation** ([`meridian_deviation`]).
 pub(super) fn meridian<T: Decide>(
     circle: &geom::Circle<T>,
-    (t_center, t_axis, major_radius, minor_radius): (Point3<T>, Vec3<T>, T, T),
+    (t_axis, major_radius, minor_radius): (Vec3<T>, T, T),
     axes: &Axes<T>,
 ) -> T {
-    let origin = Point3::new(T::zero(), T::zero(), T::zero());
-    let rounding = rounding_charge(
-        (circle.frame().origin() - origin).norm() + (t_center - origin).norm() + major_radius,
-    );
     meridian_deviation(
         circle.axis(),
         circle.radius(),
@@ -389,7 +379,7 @@ pub(super) fn meridian<T: Decide>(
         t_axis,
         major_radius,
         minor_radius,
-    ) + rounding
+    )
 }
 
 /// The general walk of a circle against a torus (module docs): the

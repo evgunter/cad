@@ -43,7 +43,7 @@ use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
 use geom_core::{
     Band, Circles, Decide, Indeterminate, Margin, MarginDiag, Point2, Point3, Real, Sign, Vec2,
-    Vec3, rounding_charge,
+    Vec3,
 };
 
 use super::gap::{Core, Gap, GapRows, Spine, critical_gap};
@@ -291,13 +291,6 @@ impl<T: Real> Ring<T> {
         ExtentBall::of_covered(Cover::tube(&self.frame(), self.big_r(), self.r()).as_ref())
     }
 
-    /// The size of the torus's coordinates: its centre's distance from
-    /// the origin and its reach from it, what a reading's rounding is a
-    /// charge of.
-    pub(super) fn size(self) -> T {
-        (self.center - Point3::origin()).norm() + self.big_r() + self.r()
-    }
-
     /// The parallel of radius `rho` at height `z`: the torus's own frame
     /// moved up its axis, so nothing is decided or re-squared.
     fn parallel(self, rho: geom_core::Size<T>, z: T) -> Curve3<T> {
@@ -312,9 +305,8 @@ impl<T: Real> Ring<T> {
 pub(super) const CT_GAP: GapRows = crate::rows::CT_GAP;
 /// The torus × torus gap's rows.
 pub(super) const TT_GAP: GapRows = crate::rows::TT_GAP;
-/// The sphere × torus gap's row: the closed form's, read across its
-/// rounding.
-const ST_GAP: [&str; 2] = ["st_critical_gap", "st_critical_gap_floor"];
+/// The sphere × torus gap's row: the closed form's.
+const ST_GAP: &str = "st_critical_gap";
 
 /// The sweep's verdict as the pose holds it.
 pub(super) fn swept<T: Decide>(
@@ -580,7 +572,7 @@ impl<T: Decide> SphereTorusPose<T> {
                 let tube = decide_across_reported(
                     ["st_coaxial_tube", "st_coaxial_tube_floor"],
                     cut,
-                    s + rounding_charge(ring.size() + radius.get() + d),
+                    s,
                     band,
                 )
                 .map_err(undecided_gap)?;
@@ -706,8 +698,8 @@ impl<T: Decide> SphereTorusPose<T> {
 /// h²)`, to the core points in its half-plane and opposite (the sweep's
 /// one-variable `D` has its critical points there and nowhere else). The
 /// gap is the least of their distances from the levels `r + r_s` and
-/// `|r − r_s|`, read across its rounding (the coordinates' size). A
-/// `Zero` is read at the core point whose distance it was.
+/// `|r − r_s|`. A `Zero` is read at the core point whose distance it
+/// was.
 fn sphere_gap<T: Decide>(
     ring: Ring<T>,
     (perp, rho, h): (Vec3<T>, T, T),
@@ -721,12 +713,10 @@ fn sphere_gap<T: Decide>(
         of(Vec2::new(rho + ring.big_r(), h).norm()),
     );
     let gap = near.min(far);
-    let size = ring.size() + radius + rho + h.abs();
-    let read =
-        decide_across_reported(ST_GAP, gap, rounding_charge(size), band).map_err(undecided_gap)?;
+    let read = decide_reported(ST_GAP, Margin::of(gap), band).map_err(undecided_gap)?;
     let side = (near - far).select_le_zero(T::one(), T::zero() - T::one());
     let at = ring.center + perp / rho * (ring.big_r() * side);
-    Ok(closed_gap(ST_GAP[0], read, Some(at)))
+    Ok(closed_gap(ST_GAP, (read.sign, read.margin), Some(at)))
 }
 
 /// The sphere × torus section over its decided pose.

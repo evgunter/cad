@@ -48,15 +48,12 @@
 //!   (`(hi·δlo − lo·δhi)/(hi − lo)` where the extremes straddle zero, the
 //!   pose's crossing, and larger off it) — the NEAR extreme's error, plus
 //!   only a share `|near|/(hi − lo)` of the far one's — so
-//!   the root moves by `δR / |R′|`, `|R′| = √(−lo·hi)` at both roots;
-//!   the phase's error moves it by itself, and the angle arithmetic
-//!   rounds by [`geom_core::SHORT_CHAIN_ULPS`] half-ulps of a turn. That
-//!   arc length must be definitely inside the band, or the span and trim
-//!   decisions the caller makes on the point are made on the wrong
-//!   point. An unreadable reading refuses here too. A door whose only
-//!   account is one uniform `noise` charges it to both extremes and
-//!   nothing to the phase, and the slack is then `noise / |R′|` plus the
-//!   angle charge.
+//!   the root moves by `δR / |R′|`, `|R′| = √(−lo·hi)` at both roots.
+//!   That arc length must be definitely inside the band, or the span
+//!   and trim decisions the caller makes on the point are made on the
+//!   wrong point. An unreadable reading refuses here too. A door whose
+//!   only account is one uniform `noise` charges it to both extremes,
+//!   and the slack is then `noise / |R′|`.
 //!
 //! The half-chord is measured from the extreme nearer zero,
 //! `2·asin(√(|near|/(hi − lo)))` past it, which reads the near extreme
@@ -150,15 +147,12 @@ pub type FirstHarmonicRoots<T> = Roots<T, 2, OnCarrier>;
 /// `hi = c₀ + A₁` — the one spelling of the range the door decides on,
 /// `c₀` and `A₁` read off it — and the phase's two components.
 ///
-/// Each comes with a bound on its error as the door evaluated it:
-/// the extremes' in metres of residual (their rounding, and
-/// any term the caller dropped to reach this form, which must bound the
-/// residual's error at every `θ` where it is not specific to one
-/// extreme), and `phase_noise` in the units of `(cos_part, sin_part)`.
-/// A door whose only account is one uniform `noise` passes it as both
-/// extremes' and no phase charge: a residual error bounded at every `θ`
-/// already moves the roots by no more than that over `|R′|`, the
-/// phase's share included.
+/// Each extreme comes with a bound on its error as the door evaluated
+/// it, in metres of residual: any term the caller dropped to reach this
+/// form, which must bound the residual's error at every `θ` where it is
+/// not specific to one extreme. A residual error bounded at every `θ`
+/// moves the roots by no more than that over `|R′|`, the phase's share
+/// included.
 #[derive(Clone, Copy, Debug)]
 pub struct FirstHarmonic<T> {
     /// The least residual, `c₀ − A₁`, with the bound on its error.
@@ -169,8 +163,6 @@ pub struct FirstHarmonic<T> {
     pub cos_part: T,
     /// The phase's sine component.
     pub sin_part: T,
-    /// The bound on the phase components' error, in their units.
-    pub phase_noise: T,
 }
 
 impl<T: Decide> FirstHarmonic<T> {
@@ -212,21 +204,18 @@ pub fn harmonic_roots_as<T: Decide>(
         hi,
         cos_part,
         sin_part,
-        phase_noise,
     } = *h;
     let (lo_value, hi_value) = (lo.value, hi.value);
     // At either root `R = lo·(1 − cos ψ)/2 + hi·(1 + cos ψ)/2` with
     // `(1 + cos ψ)/2 = −lo/(hi − lo)`: the extremes' errors move the
     // residual there by their shares under those two weights' magnitudes,
     // which is `(hi·δlo − lo·δhi)/(hi − lo)` where the extremes straddle
-    // zero; the phase's moves the root itself; `|R′| = √(−lo·hi)` at both
-    // roots.
+    // zero; `|R′| = √(−lo·hi)` at both roots.
     let swing = hi_value - lo_value;
     let slope = ((T::zero() - lo_value) * hi_value).max(T::zero()).sqrt();
     let at_root =
         geom_core::running::weighted_bound([(hi_value / swing, lo), (lo_value / swing, hi)]);
-    let phase = phase_noise / (cos_part.powi(2) + sin_part.powi(2)).sqrt();
-    let angle = at_root / slope + phase + geom_core::rounding_charge(T::tau());
+    let angle = at_root / slope;
     let held = matches!(
         decide(root_slack, Margin::of(speed * angle), band),
         Ok(Sign::Zero | Sign::Negative)
@@ -307,7 +296,6 @@ mod tests {
             },
             cos_part: 1.0,
             sin_part: 0.0,
-            phase_noise: 0.0,
         };
         assert_eq!(h.most(), 0.75, "the larger magnitude, bound included");
     }
@@ -328,7 +316,6 @@ mod tests {
             },
             cos_part: 1.0,
             sin_part: 0.0,
-            phase_noise: 0.0,
         };
         assert_eq!(harmonic(0.25, 0.1).noise(), 0.25, "the lower's wider");
         assert_eq!(harmonic(0.1, 0.25).noise(), 0.25, "the upper's wider");
