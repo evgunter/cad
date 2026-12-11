@@ -263,25 +263,41 @@ pub enum Terms<'a, T> {
     Local(Local<'a, T>),
 }
 
-/// **`F` read locally**: its jet at a carrier parameter, each term with
-/// a bound on its rounding, a bound on `|F⁗|` over every angle, and the
-/// degree `F` has as a trigonometric polynomial (at most four), which
-/// bounds the roots round the turn. A reading of the true `F` that does
-/// not pass through harmonics, so posing `F` about a far origin charges
-/// it nothing.
+/// **`F` read locally**: its jet at a carrier parameter, a bound on
+/// `|F⁗|` ([`Fourth`]), and the degree `F`'s zero set has as a
+/// trigonometric polynomial (at most four), which bounds the roots round
+/// the turn. A reading of `F` that does not pass through harmonics: its
+/// values are read as exact ("Float rounding", `crates/geom-core/README.md`),
+/// so `F` must be posed well conditioned where it is read.
 #[derive(Clone, Copy)]
 pub struct Local<'a, T> {
     /// `F`, `F′`, `F″` and `F‴` at a parameter.
     pub at: &'a Jet<'a, T>,
-    /// The bound on `|F⁗|` over every angle.
-    pub fourth: T,
+    /// The bound on `|F⁗|`.
+    pub fourth: Fourth<'a, T>,
     /// `F`'s degree.
     pub degree: u8,
 }
 
-/// `F` and its first three derivatives at a carrier parameter, each
-/// with a bound on its rounding ([`Local`]).
-pub type Jet<'a, T> = dyn Fn(T) -> [Rounded<T>; 4] + 'a;
+/// **Where a [`Local`] reading bounds `|F⁗|`.**
+#[derive(Clone, Copy)]
+pub enum Fourth<'a, T> {
+    /// One bound over every angle.
+    Everywhere(T),
+    /// A bound over each piece `[m − w, m + w]`, `over(m, w)`, or `None`
+    /// where `F` may not be smooth on the piece: such a piece is decided
+    /// on its value alone, `|F|` moving at most `slope_hi` per radian.
+    PerCell {
+        /// The piece's bound, or `None`.
+        over: &'a dyn Fn(T, T) -> Option<T>,
+        /// A bound on `|F′|` everywhere.
+        slope_hi: T,
+    },
+}
+
+/// `F` and its first three derivatives at a carrier parameter
+/// ([`Local`]).
+pub type Jet<'a, T> = dyn Fn(T) -> [T; 4] + 'a;
 
 /// **The root-slack meter** a caller of [`certified_subdivision`] may
 /// hand it: `residual`, the surface's residual (metres) at a carrier
@@ -880,9 +896,25 @@ fn subdivision<T: Decide>(
         residual_reach,
     } = *frame;
     let two = T::from_f64(2.0);
-    let (degree, fourth_hi) = match terms {
-        Terms::Harmonics(f) => (f.degree.min(4), f.fourth_bound(noise)),
-        Terms::Local(local) => (local.degree, local.fourth),
+    let degree = match terms {
+        Terms::Harmonics(f) => f.degree.min(4),
+        Terms::Local(local) => local.degree,
+    };
+    // A bound on `|F⁗|` over `[m − w, m + w]`, or, where the piece is
+    // decided on its value alone, the bound on `|F′|` it is read with
+    // ([`Fourth::PerCell`]).
+    let fourth_over = |m: T, w: T| -> Result<T, T> {
+        match terms {
+            Terms::Harmonics(f) => Ok(f.fourth_bound(noise)),
+            Terms::Local(Local {
+                fourth: Fourth::Everywhere(bound),
+                ..
+            }) => Ok(bound),
+            Terms::Local(Local {
+                fourth: Fourth::PerCell { over, slope_hi },
+                ..
+            }) => over(m, w).ok_or(slope_hi),
+        }
     };
     let n_deg = usize::from(degree);
     // `F` and its first three derivatives at `t`, each with a bound on
@@ -890,7 +922,7 @@ fn subdivision<T: Decide>(
     // locally, else the harmonics' ([`TrigPoly::taylor_at`]).
     let taylor = |t: T| -> [Rounded<T>; 4] {
         match terms {
-            Terms::Local(local) => (local.at)(t),
+            Terms::Local(local) => (local.at)(t).map(Rounded::exact),
             Terms::Harmonics(f) => f.taylor_at(t, noise),
         }
     };
@@ -960,8 +992,37 @@ fn subdivision<T: Decide>(
     let mut visit = |((l, sl), (r, sr)): ((T, Sign), (T, Sign))| {
         let half = (r - l) / two;
         let m = l + half;
+        // A piece neither settled nor refused: cut at a share whose sign
+        // is definite, until its arc length is inside the band.
+        let cut = || {
+            if !definitely_as(rows.width(), speed_hi * (r - l)) {
+                return Step::Stop((None, Unsettled::Tangency.into()));
+            }
+            first_in_gap.set(None);
+            let Some((c, sc)) = SPLITS.iter().find_map(|&share| {
+                let c = l + (r - l) * T::lit(share);
+                side(c).map(|s| (c, s))
+            }) else {
+                return Step::Stop((None, uncut()));
+            };
+            Step::Halve([((l, sl), (c, sc)), ((c, sc), (r, sr))])
+        };
         // The true `F` over the piece, from its jet at `m`.
         let jet = taylor(m);
+        let fourth_hi = match fourth_over(m, half) {
+            Ok(bound) => bound,
+            Err(slope_hi) => {
+                // Decided on its value alone: `|F|` moves at most
+                // `slope_hi` per radian, and the piece is clear or cut.
+                let clear = (jet[0].value.abs() - slope_hi * half) / f_per_metre_hi;
+                let clear = residual_reach.map_or(clear, |reach| clear.min(reach));
+                return if definitely_as(rows.clear(), clear) {
+                    Step::Settled
+                } else {
+                    cut()
+                };
+            }
+        };
         let piece = Taylor::over(jet, fourth_hi, half);
         let clear = piece.least / f_per_metre_hi;
         let clear = residual_reach.map_or(clear, |reach| clear.min(reach));
@@ -1020,6 +1081,9 @@ fn subdivision<T: Decide>(
                         // what admits the window's slope. The room is the one
                         // the divisor just read positive.
                         let w = (two * reach / at_root[1].room()).min(half);
+                        let Ok(fourth_hi) = fourth_over(root, w) else {
+                            return least_slope;
+                        };
                         let window = Taylor::over(at_root, fourth_hi, w).least_slope;
                         (reach - window * w).select_le_zero(window.max(least_slope), least_slope)
                     });
@@ -1088,17 +1152,7 @@ fn subdivision<T: Decide>(
         // The clear margin is a lower bound on the residual, not a
         // reading of it: a looser bound reads it lower, so where it falls
         // says how good the bound is, not how near the carrier passes.
-        if !definitely_as(rows.width(), speed_hi * (r - l)) {
-            return Step::Stop((None, Unsettled::Tangency.into()));
-        }
-        first_in_gap.set(None);
-        let Some((c, sc)) = SPLITS.iter().find_map(|&share| {
-            let c = l + (r - l) * T::lit(share);
-            side(c).map(|s| (c, s))
-        }) else {
-            return Step::Stop((None, uncut()));
-        };
-        Step::Halve([((l, sl), (c, sc)), ((c, sc), (r, sr))])
+        cut()
     };
     // Read past: a refused piece is recorded and the walk goes on. Each
     // window is the piece, or a root's slack, where its meetings lie, its
@@ -1372,38 +1426,34 @@ mod subdivision_guard_rows {
     }
 
     /// **A touch's fall charges `F`'s own bound at the extremum.**
-    /// `F = 1 − cos(θ − 0.3) + 10⁻¹¹` read locally, a hair off zero at its
-    /// least: read exactly, the piece about the least is one touch. With
-    /// `F` within `2·10⁻⁸` there (two escalation bands), `F` may reach
-    /// `−2·10⁻⁸` between the roots that bound admits, so the fall is past
-    /// the band and no touch is placed. Read at the fall's other end
-    /// (`−G − e₀`) the bound drops out and the touch stands on a value
-    /// the reading does not hold.
+    /// `F = 1 − cos(θ − 0.3) + 10⁻¹¹` read off its harmonics, a hair off
+    /// zero at its least: read exactly, the piece about the least is one
+    /// touch. With the harmonics within `2·10⁻⁸` of `F` (two escalation
+    /// bands), `F` may reach `−2·10⁻⁸` between the roots that bound
+    /// admits, so the fall is past the band and no touch is placed. Read
+    /// at the fall's other end (`−G − e₀`) the bound drops out and the
+    /// touch stands on a value the reading does not hold.
     #[test]
     fn a_touchs_fall_charges_the_values_bound() {
-        let (eps, a, delta) = (1e-9, 0.3, 1e-11);
-        let touching = |e0: f64| {
-            let jet = move |t: f64| {
-                let (s, c) = (t - a).sin_cos();
-                let mut terms = [1.0 - c + delta, s, c, -s].map(Rounded::exact);
-                terms[0].error = e0;
-                terms
-            };
+        let (eps, a, delta) = (1e-9, 0.3f64, 1e-11);
+        let (sa, ca) = a.sin_cos();
+        let f = TrigPoly {
+            cos: [1.0 + delta, -ca, 0.0, 0.0, 0.0],
+            sin: [0.0, -sa, 0.0, 0.0, 0.0],
+            degree: 1,
+        };
+        let touching = |noise: f64| {
             let frame = SubdivisionFrame {
                 t0: -0.5,
                 t1: 0.5,
                 speed_hi: 1.0,
-                noise: 0.0,
+                noise,
                 f_per_metre: 1.0,
                 f_per_metre_hi: 1.0,
                 residual_reach: None,
             };
             certified_subdivision_touching(
-                Terms::Local(Local {
-                    at: &jet,
-                    fourth: 1.0,
-                    degree: 1,
-                }),
+                Terms::Harmonics(&f),
                 &|t: f64| 1.0 - (t - a).cos() + delta,
                 &frame,
                 &crate::rows::COPLANAR,
@@ -1421,134 +1471,6 @@ mod subdivision_guard_rows {
         assert!(
             !matches!(charged, Ok(n) if n > 0),
             "{charged:?}: a touch placed where F's bound reaches two bands past zero"
-        );
-    }
-
-    /// **A root whose own slope has no room is metered on its piece.**
-    /// `F = sin(θ − 0.3)` read locally, its jet exact but for `F′` within
-    /// `10⁻⁶` of a root, where the bound is `2` against a slope of `1`:
-    /// the root's reading does not hold `F′` off zero, though each piece's
-    /// midpoint reads it monotone. The slack is then the residual's bound
-    /// over the piece's least slope (about `0.9`): `10⁻¹²` is inside the
-    /// band and the roots are certified; `10⁻⁷`, ten bands, refuses the
-    /// meter. Read on the root's own negative room, the second's arc is
-    /// negative and it is certified.
-    #[test]
-    fn a_root_slope_inside_its_bound_is_metered_on_the_piece() {
-        let eps = 1e-9;
-        let a = 0.3;
-        let jet = |t: f64| {
-            let (s, c) = (t - a).sin_cos();
-            let mut terms = [s, c, -s, -c].map(Rounded::exact);
-            terms[1].error = if s.abs() < 1e-6 { 2.0 } else { 0.0 };
-            terms
-        };
-        let metered = |bound: f64| {
-            let frame = SubdivisionFrame {
-                t0: -0.5,
-                t1: 0.5,
-                speed_hi: 1.0,
-                noise: 0.0,
-                f_per_metre: 1.0,
-                f_per_metre_hi: 1.0,
-                residual_reach: None,
-            };
-            let residual = |t: f64| Rounded {
-                value: (t - a).sin(),
-                error: bound,
-            };
-            certified_subdivision(
-                Terms::Local(Local {
-                    at: &jet,
-                    fourth: 1.0,
-                    degree: 1,
-                }),
-                &|t: f64| (t - a).sin(),
-                &frame,
-                &ROWS,
-                Some(&RootSlack {
-                    row: "half_angle_guard_root_slack",
-                    residual: &residual,
-                    f_per_metre_hi: 1.0,
-                }),
-                Band::new(eps, 10.0 * eps).unwrap(),
-            )
-        };
-        match metered(1e-12) {
-            Ok(Roots::Certified(found)) => assert_eq!(found.count(), 2, "{:?}", found.roots()),
-            other => panic!("{other:?} for a slack inside the band on the piece's slope"),
-        }
-        assert!(
-            matches!(
-                metered(1e-7),
-                Err(RootRefusal::Unsettled(Unsettled::Meter {
-                    row: "half_angle_guard_root_slack"
-                }))
-            ),
-            "a slack of ten bands on the piece's slope is certified"
-        );
-    }
-
-    /// **The piece's slope is the lever, not the root's unbounded one.**
-    /// `F = sin(θ − 0.3)` read locally; within `10⁻⁶` of a root the jet
-    /// reads `F′` as `2.9 cos` under a bound of `3`, which holds the
-    /// true slope of `±1` and does not hold `F′` off zero. A residual bound
-    /// of `2·10⁻⁹` over the piece's least slope (about `0.96`) is an arc
-    /// of two zero bands, which is not inside the band, so the meter
-    /// refuses. Read on the root's own value (`2.9`) or its magnitude
-    /// (`5.9`), the arc is under one band and the roots are certified on
-    /// a slope the reading does not hold.
-    #[test]
-    fn a_root_slope_inside_its_bound_is_not_read_as_the_lever() {
-        let eps = 1e-9;
-        let a = 0.3;
-        let jet = |t: f64| {
-            let (s, c) = (t - a).sin_cos();
-            let (off, wide) = if s.abs() < 1e-6 {
-                (1.9 * c.signum(), 3.0)
-            } else {
-                (0.0, 0.0)
-            };
-            [(s, 0.0), (c + off, wide), (-s, 0.0), (-c, 0.0)]
-                .map(|(value, error)| Rounded { value, error })
-        };
-        let frame = SubdivisionFrame {
-            t0: -0.5,
-            t1: 0.5,
-            speed_hi: 1.0,
-            noise: 0.0,
-            f_per_metre: 1.0,
-            f_per_metre_hi: 1.0,
-            residual_reach: None,
-        };
-        let residual = |t: f64| Rounded {
-            value: (t - a).sin(),
-            error: 2e-9,
-        };
-        let got = certified_subdivision(
-            Terms::Local(Local {
-                at: &jet,
-                fourth: 1.0,
-                degree: 1,
-            }),
-            &|t: f64| (t - a).sin(),
-            &frame,
-            &ROWS,
-            Some(&RootSlack {
-                row: "half_angle_guard_root_slack",
-                residual: &residual,
-                f_per_metre_hi: 1.0,
-            }),
-            Band::new(eps, 10.0 * eps).unwrap(),
-        );
-        assert!(
-            matches!(
-                got,
-                Err(RootRefusal::Unsettled(Unsettled::Meter {
-                    row: "half_angle_guard_root_slack"
-                }))
-            ),
-            "{got:?}: a slack of two bands on the piece's slope is certified"
         );
     }
 
@@ -1573,7 +1495,7 @@ mod subdivision_guard_rows {
             } else {
                 c
             };
-            [s, c, zero - s, zero - c].map(|value| Rounded { value, error: zero })
+            [s, c, zero - s, zero - c]
         };
         let metered = |bound: f64| {
             let frame = SubdivisionFrame {
@@ -1592,7 +1514,7 @@ mod subdivision_guard_rows {
             certified_subdivision(
                 Terms::Local(Local {
                     at: &jet,
-                    fourth: Interval::one(),
+                    fourth: Fourth::Everywhere(Interval::one()),
                     degree: 1,
                 }),
                 &|t: Interval| (t - a).sin_cos().0,

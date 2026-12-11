@@ -2380,10 +2380,10 @@ fn coplanar_ellipses<T: Decide>(
     // semi-axes, which the admission rule does not cover, and is owed a
     // re-posing as a length
     // (`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`).
-    let jet = |theta: T| level.jet_at(theta).map(geom_core::Rounded::exact);
+    let jet = |theta: T| level.jet_at(theta);
     let local = Local {
         at: &jet,
-        fourth: level.fourth(),
+        fourth: crate::half_angle::Fourth::Everywhere(level.fourth()),
         degree: 2,
     };
     let residual = |theta: T| geom::level_clearance(kb.level_at(ka.point_at(theta)), small);

@@ -150,17 +150,15 @@ use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 use super::circle_roots::CircleRoots;
 #[cfg(test)]
 use super::circle_roots::DoorRefusal;
-use crate::half_angle::{
-    DegreeTwo, HalfAngleFrame, HalfAngleRows, Local, RootSlack, SubdivisionFrame,
-};
+use crate::half_angle::SubdivisionRows;
 #[cfg(test)]
 use crate::roots::{OnCarrier, Roots};
 use crate::roots::{RootRefusal, Unsettled};
 use geom_core::k_stats::decide;
 use geom_core::rounding_charge;
 
-/// The circle × torus lane's ladder rows.
-const CIRCLE_TORUS_ROWS: HalfAngleRows = crate::rows::CIRCLE_TORUS;
+/// The circle × torus walk's subdivision rows.
+const CIRCLE_TORUS_ROWS: SubdivisionRows = crate::rows::CIRCLE_TORUS;
 
 /// The general arm's root-slack row (module docs, "The root slack").
 const ROOT_SLACK: &str = "circle_torus_sub_root_slack";
@@ -267,22 +265,18 @@ pub(super) fn torus_method<T: Decide>(
                 ),
             )
         }
-        (&geom::Curve3::Circle(circle), Formed::TorusWalk { floor }) => circle_walk(
+        (&geom::Curve3::Circle(circle), Formed::TorusWalk) => circle_walk(
             &circle,
             (t_center, t_axis, major_radius, minor_radius),
             (t0, t1),
-            torus,
-            floor,
             band,
         ),
-        (geom::Curve3::Ellipse(..), Formed::TorusWalk { floor }) => {
+        (geom::Curve3::Ellipse(..), Formed::TorusWalk) => {
             let conic = span.carrier().conic().ok_or(DESYNC)?;
             super::ellipse_torus::torus_walk(
                 &conic,
                 (t_center, t_axis, major_radius, minor_radius),
                 (t0, t1),
-                torus,
-                floor,
                 band,
             )
         }
@@ -392,104 +386,23 @@ pub(super) fn meridian<T: Decide>(
     ) + rounding
 }
 
-/// The general walk of a circle against a torus (module docs): the
-/// residual's harmonics of degree two, its third and fourth charged,
-/// read by the half-angle subdivision, its clear margin read through the
-/// ring's `floor` on `|F|` per metre.
+/// The general walk of a circle against a torus (module docs): its
+/// distance from the tube, walked as the ellipse's is
+/// ([`super::ellipse_torus::distance_walk`]), its zero set of degree two.
 fn circle_walk<T: Decide>(
     circle: &geom::Circle<T>,
-    (t_center, t_axis, major_radius, minor_radius): (Point3<T>, UnitVec3<T>, T, T),
+    torus: (Point3<T>, UnitVec3<T>, T, T),
     (t0, t1): (T, T),
-    torus: &geom::Surface<T>,
-    floor: T,
     band: Band,
 ) -> Result<super::cross::Walked<T>, &'static str> {
-    let two = T::from_f64(2.0);
-    let radius = circle.radius();
-    let point_at = |theta: T| circle.point_at(theta);
-    // `F` along the carrier from the torus's one home along a conic
-    // ([`crate::ConicTorusHarmonics`]): of degree two on a circle, its
-    // third and fourth harmonics no more than the frame's rounding. The
-    // walk's bound on `|F⁗|` charges `2⁴·noise` (Bernstein at degree two),
-    // and theirs as computed is up to `4⁴·dropped`, so they are charged
-    // sixteen-fold. The rounding share covers the rest of the degree-four
-    // `F` the jet reads: the exact third and fourth harmonics against the
-    // computed ones, and the jet's exact `v̂ = n̂ × û` against the rounded
-    // `v_ref` the harmonics are built from.
-    let h = crate::conic_torus_harmonics(
+    super::ellipse_torus::distance_walk(
         circle,
-        geom::Line {
-            origin: t_center,
-            dir: t_axis,
-        },
-        major_radius,
-        minor_radius,
-    );
-    let hypot = |x: T, y: T| (x.powi(2) + y.powi(2)).sqrt();
-    let dropped = hypot(h.cos[3], h.sin[3]) + hypot(h.cos[4], h.sin[4]);
-    let harmonics = DegreeTwo::new(h.cos[0], h.cos[1], h.sin[1], h.cos[2], h.sin[2]);
-    // The lever (module docs, "The lever").
-    let lever = (two * radius).min(major_radius + minor_radius);
-    // The walk's Taylor terms, read at the point (module docs, "The
-    // harmonics' noise, and the jet").
-    let jet = |theta| {
-        crate::conic_torus_jet(
-            circle,
-            geom::Line {
-                origin: t_center,
-                dir: t_axis,
-            },
-            major_radius,
-            minor_radius,
-            theta,
-        )
-    };
-    let noise = rounding_charge(h.terms) + T::from_f64(16.0) * dropped;
-    let found = crate::half_angle::half_angle_roots_past(
-        &harmonics,
-        |theta| crate::implicit_residual(torus, point_at(theta)),
-        HalfAngleFrame {
-            walk: SubdivisionFrame {
-                t0,
-                t1,
-                speed_hi: radius,
-                noise,
-                f_per_metre: floor,
-                // The clear margin is read through the torus's ceiling on
-                // `|F|` per metre, as the ellipse × torus door reads it:
-                // a lower bound on the residual, so a piece reads clear
-                // only past the band.
-                f_per_metre_hi: h.f_per_metre_surface,
-                residual_reach: Some(minor_radius / two),
-            },
-            jet: Some(Local {
-                at: &jet,
-                fourth: harmonics.poly().fourth_bound(noise),
-                degree: 2,
-            }),
-            speed_lo: radius,
-            lever,
-        },
-        &CIRCLE_TORUS_ROWS,
-        &RootSlack {
-            row: ROOT_SLACK,
-            residual: &|theta| {
-                crate::conic_torus_implicit(
-                    circle,
-                    geom::Line {
-                        origin: t_center,
-                        dir: t_axis,
-                    },
-                    major_radius,
-                    minor_radius,
-                    theta,
-                )
-            },
-            f_per_metre_hi: T::one(),
-        },
+        torus,
+        (t0, t1),
+        (2, &CIRCLE_TORUS_ROWS),
+        Some(ROOT_SLACK),
         band,
-    );
-    super::cross::Walked::of_walk((t0, t1), found)
+    )
 }
 
 /// **A bound on every carrier point's distance from the torus, read as

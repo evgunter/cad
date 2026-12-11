@@ -43,12 +43,12 @@ use geom_core::{Band, Decide};
 
 #[cfg(test)]
 use super::circle_roots::{CircleRoots, DoorRefusal};
+use crate::conic_distance::{ConicDistance, Surface};
 use crate::half_angle::{
-    RootSlack, SubdivisionFrame, SubdivisionRows, Terms, TrigPoly, certified_subdivision_past,
+    Fourth, Local, RootSlack, SubdivisionFrame, SubdivisionRows, Terms, certified_subdivision_past,
 };
 #[cfg(test)]
 use crate::roots::Unsettled;
-use geom_core::rounding_charge;
 /// The torus arm's subdivision rows (module docs).
 const TORUS_ROWS: SubdivisionRows = crate::rows::ELLIPSE_TORUS;
 
@@ -87,88 +87,79 @@ pub fn ellipse_torus_roots<T: crate::ScalarLanes>(
 /// The torus arm's root-slack row.
 const TORUS_ROOT_SLACK: &str = "ellipse_torus_root_slack";
 
-/// The ellipse's walk (module docs), its clear margin read through the
-/// ring's `floor` on `|F|` per metre, its root-slack meter under
+/// The ellipse's walk (module docs), its root-slack meter under
 /// [`TORUS_ROOT_SLACK`].
-/// The meter's ceiling on `|F| / |res|` is the smaller of the carrier's
-/// and the surface's ([`crate::ConicTorusHarmonics`]): a root it
-/// meters reads ON the surface.
 pub(super) fn torus_walk<T: Decide>(
     conic: &dyn geom::Conic<T>,
     torus: (geom_core::Point3<T>, geom_core::UnitVec3<T>, T, T),
     (t0, t1): (T, T),
-    surface: &geom::Surface<T>,
-    floor: T,
     band: Band,
 ) -> Result<super::cross::Walked<T>, &'static str> {
-    torus_walk_metered(
+    distance_walk(
         conic,
         torus,
         (t0, t1),
-        surface,
-        floor,
+        (4, &TORUS_ROWS),
         Some(TORUS_ROOT_SLACK),
         band,
     )
 }
 
-/// [`torus_walk`], its root-slack meter under `slack` (`None` only in
-/// this module's rows, which show the meter is what decides).
-fn torus_walk_metered<T: Decide>(
+/// **A conic's walk against a torus on its distance from the surface**
+/// (module docs): `δ` read at the point, its fourth derivative bounded
+/// per piece ([`crate::conic_distance::ConicDistance`]), its zero set of
+/// `degree`, under `rows`, each root metered under `slack` (`None` only
+/// in this module's rows, which show the meter is what decides).
+pub(super) fn distance_walk<T: Decide>(
     conic: &dyn geom::Conic<T>,
-    torus: (geom_core::Point3<T>, geom_core::UnitVec3<T>, T, T),
+    (center, axis, major_radius, minor_radius): (geom_core::Point3<T>, geom_core::UnitVec3<T>, T, T),
     (t0, t1): (T, T),
-    surface: &geom::Surface<T>,
-    floor: T,
+    (degree, rows): (u8, &SubdivisionRows),
     slack: Option<&'static str>,
     band: Band,
 ) -> Result<super::cross::Walked<T>, &'static str> {
-    let (center, axis, major_radius, minor_radius) = torus;
-    let h = crate::conic_torus_harmonics(
+    let line = geom::Line {
+        origin: center,
+        dir: axis,
+    };
+    let distance = ConicDistance::new(
         conic,
-        geom::Line {
-            origin: center,
-            dir: axis,
-        },
-        major_radius,
-        minor_radius,
+        Surface::Torus(line, major_radius, minor_radius),
     );
     let placed = |theta: T| {
-        crate::conic_torus_residual(
-            conic,
-            geom::Line {
-                origin: center,
-                dir: axis,
-            },
-            major_radius,
-            minor_radius,
-            theta,
-        )
+        crate::conic_torus_residual(conic, line, major_radius, minor_radius, theta)
     };
+    // `|δ| = 2r·|res|/(g + r) ≤ 2|res|`, `g ≥ 0` the distance from the
+    // core circle: the meter's ceiling on `|F|` per metre of its reading.
     let meter = slack.map(|row| RootSlack {
         row,
         residual: &placed,
-        f_per_metre_hi: h.f_per_metre_hi.min(h.f_per_metre_surface),
+        f_per_metre_hi: T::from_f64(2.0),
     });
+    let jet = |theta: T| distance.jet(theta);
+    let over = |m: T, w: T| distance.fourth(m, w);
     super::cross::Walked::of_walk(
         (t0, t1),
         certified_subdivision_past(
-            Terms::Harmonics(&TrigPoly {
-                cos: h.cos,
-                sin: h.sin,
-                degree: 4,
+            Terms::Local(Local {
+                at: &jet,
+                fourth: Fourth::PerCell {
+                    over: &over,
+                    slope_hi: distance.slope_hi(),
+                },
+                degree,
             }),
-            &|theta| crate::implicit_residual(surface, conic.point_at(theta)),
+            &|theta| distance.value(theta),
             &SubdivisionFrame {
                 t0,
                 t1,
                 speed_hi: conic.speed_hi(),
-                noise: rounding_charge(h.terms),
-                f_per_metre: floor,
-                f_per_metre_hi: h.f_per_metre_surface,
-                residual_reach: Some(minor_radius / T::from_f64(2.0)),
+                noise: T::zero(),
+                f_per_metre: T::one(),
+                f_per_metre_hi: T::one(),
+                residual_reach: None,
             },
-            &TORUS_ROWS,
+            rows,
             meter.as_ref(),
             band,
         ),
@@ -290,19 +281,25 @@ mod tests {
                 let minor_radius = ring.minor_radius();
                 let (center, axis) = (frame.origin(), frame.axis());
                 let conic = e.conic().unwrap();
-                let h = crate::conic_torus_harmonics(
-                    &conic,
-                    geom::Line {
-                        origin: center,
-                        dir: geom::stated_direction(axis),
-                    },
-                    major_radius,
-                    minor_radius,
-                );
-                let noise = rounding_charge(h.terms)
-                    / crate::ring_floor(
-                        geom::RingTorus::new(major_radius, minor_radius, band).unwrap(),
-                    );
+                let line = geom::Line {
+                    origin: center,
+                    dir: geom::stated_direction(axis),
+                };
+                // The root slack's own reading at the true crossings: its
+                // rounding, in metres of the distance.
+                let noise = truth
+                    .iter()
+                    .map(|&r| {
+                        2.0 * crate::conic_torus_residual(
+                            &conic,
+                            line,
+                            major_radius,
+                            minor_radius,
+                            r,
+                        )
+                        .error
+                    })
+                    .fold(0.0, f64::max);
                 let slope = truth
                     .iter()
                     .map(|&r| {
@@ -652,15 +649,7 @@ mod torus_rows {
             (
                 door_answer(ellipse_torus_roots(&e, t0, t1, &s, band)),
                 door_answer(
-                    torus_walk_metered(
-                        &conic,
-                        torus,
-                        (t0, t1),
-                        &s,
-                        crate::implicit::ring_floor_of(torus.2, torus.3),
-                        None,
-                        band,
-                    )
+                    distance_walk(&conic, torus, (t0, t1), (4, &TORUS_ROWS), None, band)
                     .map_err(DoorRefusal::Invariant)
                     .and_then(|walked| {
                         crate::curve_face::circle_roots::door_shape(

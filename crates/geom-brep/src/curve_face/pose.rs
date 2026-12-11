@@ -137,9 +137,8 @@ pub(super) enum Formed<T: Real> {
         far: super::circle_torus::Band3,
         near: super::circle_torus::Band3,
     },
-    /// A conic against a torus on the general walk, `Lies` excluded, and
-    /// the ring's floor on `|F|` per metre.
-    TorusWalk { floor: T },
+    /// A conic against a torus on the general walk, `Lies` excluded.
+    TorusWalk,
     /// A spiric across a plane not parallel to its own: the line where
     /// the two planes meet, a unit direction from its point nearest the
     /// spiric's foot ([`super::spiric_plane`]), `across`, the unit in
@@ -2470,10 +2469,8 @@ fn conic_torus<T: ScalarLanes>(
     if culled(span, conic, surface, band) {
         return Ok(Pose::Apart);
     }
-    let floor = crate::ring_floor(ring);
     let walk = || -> Result<Pose<T>, PoseRefusal> {
-        Ok(unless_lies(span, surface, band)?
-            .unwrap_or(Pose::Isolated(Form(Formed::TorusWalk { floor }))))
+        Ok(unless_lies(span, surface, band)?.unwrap_or(Pose::Isolated(Form(Formed::TorusWalk))))
     };
     let &geom::Curve3::Circle(circle) = span.carrier() else {
         return walk();
