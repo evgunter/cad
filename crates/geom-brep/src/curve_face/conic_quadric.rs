@@ -568,6 +568,7 @@ fn cone_ladder<T: Decide>(
                 row: CONE_ROOT_SLACK,
                 residual: &placed,
                 f_per_metre_hi: T::one(),
+                pose: None,
             },
             band,
         ),

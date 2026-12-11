@@ -337,6 +337,9 @@ pub struct RootSlack<'a, T> {
     pub residual: &'a dyn Fn(T) -> Rounded<T>,
     /// The ceiling on `|F| / |residual|` near the surface.
     pub f_per_metre_hi: T,
+    /// Probe: the near-tangent pose, decided at a root before its slack;
+    /// `false` refuses the root as a tangency.
+    pub pose: Option<&'a dyn Fn(T) -> bool>,
 }
 
 /// The roots and touches [`certified_subdivision_touching`] certifies:
@@ -1075,6 +1078,11 @@ fn subdivision<T: Decide>(
                 }
             }
             if let Some(meter) = slack {
+                if let Some(pose) = meter.pose
+                    && !pose(root)
+                {
+                    return Step::Stop((None, Unsettled::Tangency.into()));
+                }
                 // `|F|` at the root, true to within `reach`: the true root
                 // lies within `reach / L` of it wherever `|F′| ≥ L` holds
                 // that far ([`RootSlack`]).
@@ -1531,6 +1539,7 @@ mod subdivision_guard_rows {
                     row: "half_angle_guard_root_slack",
                     residual: &residual,
                     f_per_metre_hi: Interval::one(),
+                    pose: None,
                 }),
                 Band::new(eps, 10.0 * eps).unwrap(),
             )

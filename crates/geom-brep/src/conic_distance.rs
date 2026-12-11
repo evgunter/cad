@@ -571,6 +571,7 @@ pub(crate) fn walk<T: Decide>(
         row,
         residual,
         f_per_metre_hi: ceiling,
+        pose: None,
     });
     if std::env::var("CDW_R2").is_ok() && matches!(surface, Surface::Torus(..)) {
         let Surface::Torus(l, big, r) = surface else { unreachable!() };
@@ -593,9 +594,44 @@ pub(crate) fn walk<T: Decide>(
         });
         let _ = big;
         let meter = match (&meter, &scaled) {
-            (Some(m), Some(f)) => Some(RootSlack { row: m.row, residual: f as &dyn Fn(T) -> Rounded<T>, f_per_metre_hi: T::one() }),
+            (Some(m), Some(f)) => Some(RootSlack { row: m.row, residual: f as &dyn Fn(T) -> Rounded<T>, f_per_metre_hi: T::one(), pose: None }),
             _ => None,
         };
+        // The near-tangent pose (CDW_POSE): a crossing whose sine,
+        // |δ′|/|C′| at the root, does not clear L/R_reach — L the length
+        // its rounding is a short chain at (the point's and the anchor's
+        // distance from the world origin), R_reach the run's rounding
+        // reach — is a tangency; otherwise the slack reads the value
+        // alone, no charge.
+        let reach = T::from_f64(geom_core::tolerance::rounding_reach(band.zero(), band.k()));
+        let anchor_far = {
+            let o = l.origin;
+            (o - geom_core::Point3::new(T::zero(), T::zero(), T::zero())).norm()
+        };
+        let pose = |theta: T| -> bool {
+            let jet = dref.jet(theta);
+            let speed = dref.conic.derivative_at(theta).norm();
+            let at = (dref.conic.point_at(theta) - geom_core::Point3::new(T::zero(), T::zero(), T::zero())).norm();
+            let lever = if std::env::var("CDW_POSE_LOCAL").is_ok() {
+                (dref.conic.point_at(theta) - l.origin).norm() + big
+            } else {
+                at + anchor_far + big
+            };
+            let margin = reach * jet[1].abs() / speed - lever;
+            matches!(decide("conic_distance_near_tangent", Margin::sign_of(margin), Band::enclosure_sign()), Ok(Sign::Positive))
+        };
+        let plain = |theta: T| {
+            let q = dref.q_at(theta) * two_r;
+            let v = dref.value(theta);
+            let _ = q;
+            // F at the root from the point, no bound.
+            Rounded::exact(dref.poly_value(theta))
+                .with_charge(T::zero() * v)
+        };
+        let posed = std::env::var("CDW_POSE").is_ok();
+        let meter = if posed {
+            meter.map(|m| RootSlack { row: m.row, residual: &plain as &dyn Fn(T) -> Rounded<T>, f_per_metre_hi: T::one(), pose: Some(&pose) })
+        } else { meter };
         return certified_subdivision_past(
             Terms::Local(Local {
                 at: &pj,
