@@ -2562,7 +2562,7 @@ fn an_uncertified_part_refuses_only_inside_the_edges_interval() {
     let FramedCarrier::Net(net) = &image.carrier else {
         unreachable!("a spline carrier")
     };
-    let twin = super::super::orthonormal_chart(&cylinder);
+    let twin = cylinder.clone();
     let hull = lane
         .projected_hull(
             &image,
@@ -2620,7 +2620,7 @@ fn an_uncertified_sector_bound_escalates() {
     let FramedCarrier::Net(net) = &image.carrier else {
         unreachable!("a spline carrier")
     };
-    let twin = super::super::orthonormal_chart(&torus);
+    let twin = torus.clone();
     let hull = lane
         .projected_hull(
             &image,
@@ -2678,7 +2678,7 @@ fn the_hull_lane_reads_an_uncertified_control_as_escalating() {
     )
     .unwrap();
     image.carrier = FramedCarrier::Net(Arc::new(corrupt.clone()));
-    let twin = super::super::orthonormal_chart(&torus);
+    let twin = torus.clone();
     let hull = lane
         .projected_hull(
             &image,
@@ -2729,7 +2729,7 @@ fn a_corrupt_net_escalates_the_azimuth_sector_on_a_cylinder() {
     )
     .unwrap();
     image.carrier = FramedCarrier::Net(Arc::new(corrupt.clone()));
-    let twin = super::super::orthonormal_chart(&cylinder);
+    let twin = cylinder.clone();
     let hull = lane
         .projected_hull(
             &image,

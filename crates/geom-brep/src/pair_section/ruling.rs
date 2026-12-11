@@ -2952,18 +2952,15 @@ pub(crate) fn coverage(
     let v3 = |v: Vec3<f64>| Vec3::new(lift(v.x), lift(v.y), lift(v.z));
     let along = |k: Vec3<Interval>| V3::along(k, Iv::point(Interval::one()));
     // The rulings over a cell, `p + t·a`: a cylinder's round its wall
-    // along its axis, from its own frame squared from its seam
-    // reference; a cone's from its apex along its generators, which turn.
+    // along its axis, from its own frame; a cone's from its apex along its
+    // generators, which turn.
     type Rulings = Box<dyn Fn(&Cell<Interval>) -> (V3<Interval>, V3<Interval>)>;
     let rulings: Rulings = match *ruled {
         geom::Surface::Cylinder {
             frame: carrier_frame,
             radius: rho,
         } => {
-            let Some(frame) = ruled.frame().map(|f| f.square()) else {
-                return Err(unread);
-            };
-            let (u, v) = (frame.u_ref, frame.axis.cross(frame.u_ref));
+            let (u, v) = (carrier_frame.u_ref(), carrier_frame.v_ref());
             let (o, a, u, v) = (
                 p3(carrier_frame.origin()),
                 v3(carrier_frame.axis()),
@@ -2979,11 +2976,8 @@ pub(crate) fn coverage(
             })
         }
         geom::Surface::Cone { frame, half_angle } => {
-            let Some(square) = ruled.frame().map(|f| f.square()) else {
-                return Err(unread);
-            };
-            let (axis, n) = (square.axis, square.u_ref);
-            let (apex, axis, n, m) = (p3(frame.origin()), v3(axis), v3(n), v3(axis.cross(n)));
+            let (axis, n, m) = (frame.axis(), frame.u_ref(), frame.v_ref());
+            let (apex, axis, n, m) = (p3(frame.origin()), v3(axis), v3(n), v3(m));
             let (s, c) = lift(half_angle.get()).sin_cos();
             Box::new(move |cell| {
                 let a = along(axis * c)

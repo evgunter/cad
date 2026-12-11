@@ -14808,7 +14808,7 @@ mod tests {
         let checks = every_check!(
             ParamSpan, MapResidual, Envelope, ChartWinding, ChartClass, GeneralLane,
             ImageIdentity, AzimuthPeriod, TubePeriod, ChartIncidence, Sector;
-            Frame, Centre, Radius, Line, Drift, FidelityU, FidelityV, Incidence, Fidelity
+            Centre, Radius, Line, Drift, FidelityU, FidelityV, Incidence, Fidelity
         );
         for check in checks {
             let side = match check.routing() {

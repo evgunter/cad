@@ -95,8 +95,7 @@
 //!   ellipse or spiric is a [`Frame`], a `RigidMotion`, unit and square
 //!   by its type (fork 274 decision 1), so no gate reads it back from
 //!   its entries. At an enclosure scalar those entries enclose a
-//!   rotation; at `f64` they hold one to their rounding, which the
-//!   readers that lever it charge ([`Frame::rounding`]). Nor does it
+//!   rotation; at `f64` they are read as the rotation they hold. Nor does it
 //!   certify a line's `dir`, unit by its type, or a plane's unit
 //!   `normal` — each spans the same locus at any length. A spline's stored datum is its
 //!   control net, and the same check refuses a net — a face's or an

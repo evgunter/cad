@@ -2425,11 +2425,10 @@ fn limb2_enclosure_as<T: Decide>(
 /// **Limb 2's symbolic identity** ([`limb2_enclosure_as`]): the residual of
 /// the carrier's own description against `operand`, with the carrier's
 /// parameter free (`free` mints it). The operand is read as the
-/// composite reads it, its frame made orthonormal
-/// ([`crate::pcurve_cache::orthonormal_chart`]), so the identity is a
-/// residual of the surface the margin bounds the distance from; its
-/// implicit form ([`crate::implicit::implicit_residual`]) vanishes
-/// exactly on that surface.
+/// composite reads it, through the rotation its frame holds, so the
+/// identity is a residual of the surface the margin bounds the distance
+/// from; its implicit form ([`crate::implicit::implicit_residual`])
+/// vanishes exactly on that surface.
 ///
 /// A closed form is one description over its whole interval, so its
 /// residual is one. A spline is a polynomial per knot span, so it is
@@ -2444,8 +2443,7 @@ fn free_residual<T: Decide>(
     operand: &Surface<T>,
     free: &dyn Fn(T) -> T,
 ) -> T {
-    let twin = crate::pcurve_cache::orthonormal_chart(operand);
-    let at = |t: T| crate::implicit::implicit_residual(&twin, carrier.eval(free(t)));
+    let at = |t: T| crate::implicit::implicit_residual(operand, carrier.eval(free(t)));
     let Curve3::Nurbs(net) = carrier else {
         return at(params.0);
     };

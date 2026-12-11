@@ -145,7 +145,7 @@ fn twin_net(
     Surface<f64>,
     CanonicalSurface,
 ) {
-    let twin = orthonormal_chart(surface);
+    let twin = surface.clone();
     let (o, e) = projected::chart_frame(&twin).unwrap();
     let Curve3::Nurbs(n) = carrier else {
         panic!("the rows' carriers are nets")
@@ -517,7 +517,7 @@ fn check_4_reads_a_625_span_chord_in_one_part_a_span() {
     assert!(envelope <= 1e-4, "the envelope {envelope:e} clears");
     assert_eq!(composed, 1, "check 4 composes once");
     let at = Interval::from_f64;
-    let twin = orthonormal_chart(&s.map_scalar(geom_core::lift::Stated(&at)));
+    let twin = s.map_scalar(geom_core::lift::Stated(&at));
     let (o, e) = projected::chart_frame(&twin).unwrap();
     let Curve3::Nurbs(n) = c.map_scalar(geom_core::lift::Stated(at)) else {
         panic!("the chord is a net")
