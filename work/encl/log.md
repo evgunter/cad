@@ -1838,4 +1838,11 @@ coincidence is now a margined verdict (no declarations), checked by the
   (ENCL orchestrator)
 - 2026-12-11 — **Dispatched** `offset-fit-at-tight-eps-refuses-every-curved-nurbs-chart` (P0) to an Opus 5.5 lane on `encl/offset-fit-tight-cap`. The lane measures first: `bowed()` and the curved loft's saddle wall at 1e-9 and 1e-12, under today's cap and under raised ones. It then either changes `OFFSET_FIT_SAMPLE_CAP` and re-baselines the pins that move, or writes the measured case for keeping it into the row. §2 splits into its own P2 row, parked on ISOTAIL's `a-moved-lofts-top-rim-refuses-its-at-rest-certificate`, where the shelled loft now stops.
   - **Review tier: single STYLE review, on Opus 5.5.** The change is a constant and re-baselined pins, or no code at all, and each claim it makes is a measurement a reader can re-take. Fable is exhausted, and the orchestrator judges this low-risk (`memories/orchestration-model.md`). If the lane finds a floor or changes the fit's arithmetic, the tier is reconsidered at adjudication.
+- 2026-12-11 — **Merged PR 8973; the P0 `offset-fit-at-tight-eps-refuses-every-curved-nurbs-chart` closes.** No code changes. Measured at 1e-12:
+  - **No floor.** The certified bound falls every round on both fixtures, at about the bicubic rate, so the tight end is a question of cost only.
+  - **`bowed()`** certifies one round past the cap, on 49², with a 2.4 s mint and 0.87 s per re-certification.
+  - **The saddle wall** certifies only on 78,959 samples, with a 31 s mint and 9.6 s per re-certification, for each of the curved loft's four walls.
+  - **Decision: the cap (48²) and the work budget stay.** A raise admits one gentle fixture and makes every refusing face pay more before it refuses. Every pin re-read unchanged. The tables are in the row's close.
+  - **§2 split** to `a-spline-walled-shells-cost-at-the-default-eps-is-unmeasured` (P2), parked on ISOTAIL's rim row. It records that the curved loft's shell at 1e-9 runs 47.8 s before refusing at that rim, and only about 5 s of that is the four walls' fits.
+  - **Review tier, revised at adjudication: orchestrator's read.** The dispatch named a single Opus STYLE review. The diff turned out to be tracker text only, with measurements and a recorded cost judgement, and no code for a reviewer to falsify.
   (ENCL orchestrator)

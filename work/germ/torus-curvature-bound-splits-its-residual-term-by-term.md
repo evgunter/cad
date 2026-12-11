@@ -15,3 +15,5 @@ Filed by the TANG orchestrator from a designer's report on `a-torus-meridian-rim
 ## Finding
 
 `geom_brep::tangent`'s circle arm bounded the torus residual `(|p−c|² + R² − r²)/2r − (R/r)·|w|` by bounding each summand's second derivative and adding them. On a meridian the two summands swing by about `R` each and cancel exactly, so the bound reads 1.21 m on a circle that lies on the torus (TANG is retiring that arm for C2 limb 2). `implicit.rs` `torus_curvature_bound` (the arc residual curvature of the torus spec's PR-2) looks like the same summand-wise construction: worked by hand at about 0.24 per rad² on a meridian, non-zero on exact circles. Measure it, and check whether its consumers (the circle and arc residual range) should read the composite (C2 limb 2: "the cancellation that is the whole content of the claim survives into the bound").
+
+`torus_curvature_bound` and both its consumers (`circle_arc_residual_range`, `circle_residual_curvature_bound`) are deleted by `oneround/dead-doors` (2026-12-11): no production code called them. Nothing is left here to measure.
