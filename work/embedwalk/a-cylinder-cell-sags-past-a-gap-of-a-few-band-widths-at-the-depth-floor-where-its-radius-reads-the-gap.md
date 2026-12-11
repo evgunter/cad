@@ -75,3 +75,33 @@ reading is the one the `## The smallest fix` section names for a sphere.
 The torus's is the distance from its core circle. A point of either
 tube lies at its minor radius from that circle exactly, so the walls'
 gap is the difference of the two minor radii.
+
+## Fixed (2026-12-11, PR 8948)
+
+`topo::clearance`'s distance path reads a cell pair's depths about a
+curved carrier's locus where the box margin, the supports and the parts
+leave it open (`parted_about_loci`, site `clearance_radial_gap`). The
+loci are a cylinder's axis, a sphere's centre, and a torus's or a
+spindle sheet's core circle. Each cell's hull is read as a cover
+(`Cover::range_about`), and a curved cell's hull is met with its
+carrier at its level (`Cover::wall`, `Surface::cover`). A point set's least
+distance from a line or a point is read along the direction to its
+nearest point (`least_off`), not off its ball. That is the partner
+outside the radius, whose least radius is not at a corner. A cone is
+left out because it lies at no level about its axis
+(`coaxial-cone-walls-a-thin-gap-apart-have-no-depth-that-parts-them`).
+
+The reading takes no pad. Its cells are carriers lifted into the
+question's frame, so it reads no vertex and no placement. A plane
+face's part carries the same ε concessions that the support arm's
+reading of it already carries, unpadded.
+
+The witnesses, asked `clearance::embedded` at the gate's budgets by new
+`sweep` rows, are red on main `9007f10902` (probe run 48718533556) and
+green on the PR (48719410786):
+
+| row (`sweep`) | main | PR |
+|---|---|---|
+| `reach_wall_chord_rows::a_cube_corner_twenty_eps_inside_the_drum_wall_is_embedded_at_the_gate` (`δ = 20ε`) | `Budget(Depth)` Cylinder `3v1` / Plane `6v1` | `Embedded`, 0.06 s |
+| `verbs_tubewall_r2_probes::r2_the_thinnest_accepted_walls_are_embedded_at_the_gate` (first build `1.02e-8`, ×2, ×4) | `Budget(Pairs)` Torus `1v5` / `4v1`, 9.6 s | `Embedded`, 0.67 s |
+| `snowman::a_ball_less_a_nested_ball_two_band_widths_in_is_embedded_at_the_gate` (`gap = 2·escalate`) | `Budget(Depth)` Sphere `1v3` / `2v1` | `Embedded`, 0.02 s |
