@@ -1354,8 +1354,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
     let mut vertex_merges = desc.vertex_merges();
     let mut cone_splits = cones.splits().clone();
-    let glued_pairs =
-        OneRecordTokens::of_result(op, &body, (a, b), decls, (&desc, &fin.graft), band)?;
+    let glued_pairs = GluedClasses::of_result(op, &body, (a, b), decls, (&desc, &fin.graft))?;
     let mut discarded = [BTreeSet::new(), BTreeSet::new()];
     // A substituted fragment leaves the result as a discard does.
     for (operand, face) in fin
@@ -3501,7 +3500,7 @@ pub(super) struct OutputStage {
 pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     desc: &mut Descendants,
-    glued: &OneRecordTokens,
+    glued: &GluedClasses,
     (seam_edges, struts, cuts): (&mut SeamEdges, &[EdgeKey], &super::slit::CutRoots),
     recorded: &BTreeSet<VertexKey>,
     band: Band,
@@ -3570,10 +3569,8 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
         desc.substitute(row)?;
     }
     // The closing sweeps the arena, so a glued surface no face held (a
-    // dropped copy's) is gone now: its token licenses nothing, as a
-    // consumed side does at `OneRecordTokens::of_result`.
-    glued.act(body, tol)?;
-    let merged = body.merge_coplanar_faces_unjoined(tol)?;
+    // dropped copy's) is gone now and offers nothing.
+    let merged = body.merge_coplanar_faces_glued_unjoined(glued.classes(), tol)?;
     super::edge_join::record_killed_lineage(
         &mut killed_lineage,
         &split_from,
@@ -6921,31 +6918,48 @@ pub(super) fn used_on_every_moved_face<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// **The one-record tokens a Boolean's glue minted**, lowered to its
-/// result's faces, which its output stage acts on before the merge
-/// ([`Self::act`]). Only the Boolean's result lowering builds them
-/// ([`Self::of_result`]).
+/// **The classes a Boolean's glue proposed**, lowered to its result's
+/// faces, which its output merge reads with its runs, each class whole
+/// once ([`Body::merge_coplanar_faces_glued_unjoined`]). Only the
+/// Boolean's result lowering builds them ([`Self::of_result`]).
 #[derive(Clone, Debug, Default)]
-pub(crate) struct OneRecordTokens {
-    tokens: Vec<crate::one_record::OneRecord>,
+pub(super) struct GluedClasses {
+    classes: Vec<Vec<crate::one_record::Wearer>>,
 }
 
-impl OneRecordTokens {
-    /// No token.
+/// **One glued pair, lowered**: its two records in the result's keys,
+/// A's then B's, whether their charts face one way, and the result faces
+/// each side moves where the other's record is kept.
+struct Link {
+    records: [SurfaceKey; 2],
+    agree: bool,
+    moves: [BTreeSet<FaceKey>; 2],
+}
+
+impl GluedClasses {
+    /// No class.
     pub(crate) fn none() -> Self {
         Self::default()
     }
 
-    /// **Each glued one-carrier pair's token, minted by the class reading
-    /// over the result's faces it moves and lowered to them through the
-    /// Boolean's face lineage**, never through records
-    /// ([`lowered_faces`]): the kept and other records are the two
-    /// decided faces' records in the result's keys, and the moved set is
-    /// every result face the moved operand faces the glue read over
-    /// ([`super::glue::GlueCensus`]) left that still wears the other
-    /// record: their fragments, read through the faces the join merged
-    /// back. A pair one of whose records the result does not hold
-    /// licenses nothing. A pair whose two faces share a record asks
+    /// The classes, each its records in the operands' order.
+    pub(super) fn classes(&self) -> &[Vec<crate::one_record::Wearer>] {
+        &self.classes
+    }
+
+    /// **Each class the glue's one-carrier pairs make, lowered to the
+    /// result's faces through the Boolean's face lineage**, never through
+    /// records ([`lowered_faces`]). Pairs that share a record are one
+    /// class: pair verdicts propose which faces may be one and never
+    /// compose, so the class is read whole, every record it wears offered
+    /// (DESIGN `[operations.operators]`). Its records are listed A's
+    /// first, then B's, each side in the order of the pairs, and each
+    /// record moves every result face the decided face on its side and
+    /// that face's closure under same-record adjacency
+    /// ([`crate::one_record::moved_closure`], read on the operand) left
+    /// that still wears it: their fragments, read through the faces the
+    /// join merged back. A pair one of whose records the result does not
+    /// hold licenses nothing; a pair whose two faces share a record asks
     /// nothing.
     ///
     /// The record's relation says whether the two operand faces'
@@ -6956,151 +6970,167 @@ impl OneRecordTokens {
     /// record the result holds is the one revert leaves it
     /// ([`crate::revert::reverted_sense`]). `b` is therefore B as the
     /// caller gave it, never the reverted copy the result was built
-    /// from, whose senses revert has already turned.
+    /// from, whose senses revert has already turned. A class's first
+    /// record faces as a result face wearing it does, and each other as
+    /// its pairs say against it.
     ///
     /// # Errors
     ///
-    /// [`BooleanError::ClassUnheld`] where the census's kept record does
-    /// not hold every cell of the result faces a pair's token moves
-    /// ([`crate::one_record::mint`], offered that record alone: the glue's
-    /// verdict was read over that move). [`BooleanError::JoinDesync`]
-    /// where a result face an edge joins on the other record to a moved
-    /// face is no lowered face: the lineage lost a fragment of a face the
-    /// verdict was read over, a kernel defect.
+    /// [`BooleanError::JoinDesync`] where a result face an edge joins on
+    /// one record to a face a class moves is no lowered face (the lineage
+    /// lost a fragment of a face the verdict was read over), or where two
+    /// pairs state two chart relations between one class's records: a
+    /// kernel defect.
     pub(super) fn of_result<T: geom_brep::ScalarLanes>(
         op: BooleanOp,
         result: &Body<T>,
         (a, b): (&Body<T>, &Body<T>),
         decls: &Glue<T>,
         (desc, graft): (&Descendants, &GraftMap),
-        band: Band,
     ) -> Result<Self, BooleanError> {
         let views = [KeyView::Direct, KeyView::Graft(graft)];
         let decided = decls.one_carrier_faces();
-        type Minted = Result<crate::one_record::OneRecord, crate::one_record::ClassUnheld>;
-        let tokens: Vec<Option<Minted>> = decls
+        let wears = |f: FaceKey, record: SurfaceKey| {
+            result.get_face(f).is_some_and(|g| g.surface == record)
+        };
+        let links: Vec<Link> = decls
             .pairs
             .iter()
-            .map(|pair| {
-                (|| {
-                    let glue = pair.one_carrier_glue()?;
-                    let (fa, fb) = (a.get_face(pair.a)?, b.face(pair.b)?);
-                    // A-clone surface keys ARE result keys (carve/clone
-                    // preserve them); B bridges through the graft.
-                    let ka = fa.surface;
-                    let kb = graft.surfaces.get(fb.record().surface).copied()?;
-                    (ka != kb && result.get_surface(ka).is_ok() && result.get_surface(kb).is_ok())
-                        .then_some(())?;
-                    let census = pair.census(a, b, &decided);
-                    let (kept, other) = match census.kept {
-                        Operand::A => (ka, kb),
-                        Operand::B => (kb, ka),
-                    };
-                    let subtracts = op == BooleanOp::Subtract;
-                    let b_sense = if subtracts {
-                        crate::revert::reverted_sense(fb.expect_described(), fb.sense())
+            .filter_map(|pair| {
+                let glue = pair.one_carrier_glue()?;
+                let (fa, fb) = (a.get_face(pair.a)?, b.face(pair.b)?);
+                // A-clone surface keys ARE result keys (carve/clone
+                // preserve them); B bridges through the graft.
+                let ka = fa.surface;
+                let kb = graft.surfaces.get(fb.record().surface).copied()?;
+                (ka != kb && result.get_surface(ka).is_ok() && result.get_surface(kb).is_ok())
+                    .then_some(())?;
+                used_on_every_moved_face(
+                    &glue,
+                    (a, b),
+                    (pair.a, pair.b),
+                    &pair.census(a, b, &decided),
+                );
+                let subtracts = op == BooleanOp::Subtract;
+                let b_sense = if subtracts {
+                    crate::revert::reverted_sense(fb.expect_described(), fb.sense())
+                } else {
+                    fb.sense()
+                };
+                let agree = crate::one_record::charts_agree(
+                    glue.aligned() != subtracts,
+                    [fa.sense, b_sense],
+                );
+                let lowered = |side: Operand, operand: &Body<T>, f: FaceKey, record| {
+                    crate::one_record::moved_closure(operand, &[f])
+                        .into_iter()
+                        .flat_map(|g| lowered_faces(result, desc, (side, &views[side.index()]), g))
+                        .filter(|&g| wears(g, record))
+                        .collect::<BTreeSet<FaceKey>>()
+                };
+                Some(Link {
+                    records: [ka, kb],
+                    agree,
+                    moves: [
+                        lowered(Operand::A, a, pair.a, ka),
+                        lowered(Operand::B, b, pair.b, kb),
+                    ],
+                })
+            })
+            .collect();
+        let listed: Vec<SurfaceKey> = links
+            .iter()
+            .map(|l| l.records[0])
+            .chain(links.iter().map(|l| l.records[1]))
+            .fold(Vec::new(), |mut out, r| {
+                if !out.contains(&r) {
+                    out.push(r);
+                }
+                out
+            });
+        let desync = |what| Err(BooleanError::JoinDesync { what });
+        let mut facing: BTreeMap<SurfaceKey, bool> = BTreeMap::new();
+        let mut classes = Vec::new();
+        for &first in &listed {
+            if facing.contains_key(&first) {
+                continue;
+            }
+            let sense = result
+                .faces()
+                .find(|(_, g)| g.surface == first)
+                .is_none_or(|(f, _)| result.proven_face(f).record().sense);
+            facing.insert(first, sense);
+            let mut members = vec![first];
+            let mut pending = vec![first];
+            while let Some(r) = pending.pop() {
+                for link in links.iter().filter(|l| l.records.contains(&r)) {
+                    let other = if link.records[0] == r {
+                        link.records[1]
                     } else {
-                        fb.sense()
+                        link.records[0]
                     };
-                    let charts_agree = crate::one_record::charts_agree(
-                        glue.aligned() != subtracts,
-                        [fa.sense, b_sense],
-                    );
-                    let side = census.moving();
-                    used_on_every_moved_face(&glue, (a, b), (pair.a, pair.b), &census);
-                    let view = &views[side.index()];
-                    let moved: BTreeSet<FaceKey> = census
-                        .moved
-                        .iter()
-                        .flat_map(|&f| lowered_faces(result, desc, (side, view), f))
-                        .filter(|&f| result.get_face(f).is_some_and(|g| g.surface == other))
-                        .collect();
-                    let wearing = |record| {
+                    let stated = facing[&r] == link.agree;
+                    match facing.get(&other) {
+                        Some(&had) if had != stated => {
+                            return desync(
+                                "two one-carrier verdicts state two chart relations between \
+                                 the records of one glued class",
+                            );
+                        }
+                        Some(_) => {}
+                        None => {
+                            facing.insert(other, stated);
+                            members.push(other);
+                            pending.push(other);
+                        }
+                    }
+                }
+            }
+            let moves = |r: SurfaceKey| -> BTreeSet<FaceKey> {
+                links
+                    .iter()
+                    .flat_map(|l| {
+                        (0..2)
+                            .filter(move |&i| l.records[i] == r)
+                            .map(move |i| &l.moves[i])
+                    })
+                    .flatten()
+                    .copied()
+                    .collect()
+            };
+            let class: Vec<crate::one_record::Wearer> = listed
+                .iter()
+                .filter(|r| members.contains(r))
+                .filter_map(|&record| {
+                    let moves = moves(record);
+                    let face = moves.first().copied().or_else(|| {
                         result
                             .faces()
                             .find(|(_, g)| g.surface == record)
                             .map(|(f, _)| f)
-                    };
-                    // The face the kept record is read against. Where the
-                    // result keeps no face that wears it (each was cut
-                    // away), the moved faces still land on it, so they
-                    // are read against it all the same, named by the
-                    // first of them; with no moved face either, nothing
-                    // moves and the token licenses nothing.
-                    let first_moved = moved.first().copied();
-                    let (kept_face, facing) = match wearing(kept) {
-                        Some(f) => (f, result.proven_face(f).record().sense),
-                        None => (first_moved?, true),
-                    };
-                    // `worn_outside` is false on both: the glue offers the
-                    // census's kept record alone (`may_keep`), whose census
-                    // already read which side is worn outside the decided
-                    // faces ([`crate::one_record::kept_of`]), so the mint's
-                    // own worn-outside rule has no second choice to make.
-                    let class = [
-                        crate::one_record::Wearer {
-                            record: kept,
-                            face: kept_face,
-                            facing,
-                            worn_outside: false,
-                            may_keep: true,
-                            moves: BTreeSet::new(),
-                        },
-                        crate::one_record::Wearer {
-                            record: other,
-                            face: first_moved.or_else(|| wearing(other))?,
-                            facing: facing == charts_agree,
-                            worn_outside: false,
-                            may_keep: false,
-                            moves: moved,
-                        },
-                    ];
-                    crate::one_record::mint(result, &class, band).transpose()
-                })()
-            })
-            .collect();
-        let tokens: Vec<crate::one_record::OneRecord> = tokens
-            .into_iter()
-            .flatten()
-            .collect::<Result<_, _>>()
-            .map_err(|refusal| BooleanError::ClassUnheld { refusal })?;
-        for token in &tokens {
-            let moved: Vec<FaceKey> = token.moved().into_iter().collect();
-            if crate::one_record::moved_closure(result, &moved).len() != moved.len() {
-                return Err(BooleanError::JoinDesync {
-                    what: "a result face an edge joins on the other record to a face a \
-                           one-carrier verdict moves is no fragment of a face it was read over",
-                });
+                    })?;
+                    Some(crate::one_record::Wearer {
+                        record,
+                        face,
+                        facing: facing[&record],
+                        moves,
+                    })
+                })
+                .collect();
+            for w in &class {
+                let moved: Vec<FaceKey> = w.moves.iter().copied().collect();
+                if crate::one_record::moved_closure(result, &moved).len() != moved.len() {
+                    return desync(
+                        "a result face an edge joins on one record to a face a glued class \
+                         moves is no fragment of a face its verdicts were read over",
+                    );
+                }
+            }
+            if class.len() > 1 {
+                classes.push(class);
             }
         }
-        Ok(Self { tokens })
-    }
-
-    /// **Each token's act** ([`Body::one_record`]), in glue order. A
-    /// face an earlier token moved keeps the record it was left on: a
-    /// token moves only faces that still wear its other record, so no
-    /// two verdicts compose into one neither decided.
-    ///
-    /// # Errors
-    ///
-    /// [`BooleanError::OneRecordUncertified`]: a moved boundary that
-    /// does not certify on the kept record after the class reading held
-    /// every cell it moves there: the gate's instrument and the reading's
-    /// disagree at the band's edge, a kernel defect
-    /// ([`crate::Body::one_record`]).
-    pub(super) fn act<T: Decide + crate::props::AtRestPolicy>(
-        &self,
-        body: &mut Body<T>,
-        tol: Tol,
-    ) -> Result<(), BooleanError> {
-        for token in &self.tokens {
-            if body.get_surface(token.kept()).is_err() {
-                continue;
-            }
-            body.one_record(crate::policy_lane::KernelSite::OneRecord, token, tol)
-                .map_err(|source| BooleanError::OneRecordUncertified { source })?;
-        }
-        Ok(())
+        Ok(Self { classes })
     }
 }
 
@@ -9093,13 +9123,12 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 _ => BooleanResultKind::Assembly,
             };
             let mut desc = Descendants::default();
-            let glued_pairs = OneRecordTokens::of_result(
+            let glued_pairs = GluedClasses::of_result(
                 op,
                 &body,
                 (a_pristine, b_pristine),
                 decls,
                 (&desc, &graft),
-                band,
             )?;
             let none = BTreeSet::new();
             let ledger = ledger(red, decls, ([&none, &none], [&red.a, &red.b]))?;
@@ -9502,7 +9531,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
     } = finish_output(
         &mut body,
         &mut desc,
-        &OneRecordTokens::none(),
+        &GluedClasses::none(),
         (
             &mut SeamEdges::default(),
             &[],

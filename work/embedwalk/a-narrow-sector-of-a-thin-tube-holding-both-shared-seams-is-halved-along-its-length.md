@@ -1,12 +1,12 @@
 ---
 id: a-narrow-sector-of-a-thin-tube-holding-both-shared-seams-is-halved-along-its-length
 kind: issue
-title: A narrow sector of a thin tube refuses Budget(Pairs) - its cells hold both shared seams as opposite sides and are halved along its length; a 20-degree sector of a 1e-4 rod refuses at 65,527 splits
-status: parked
+title: A narrow sector of a thin tube holding both shared seams was halved along its length to the pair budget; the 20-degree sector at 1e-3 and 1e-4 is now Embedded in every pose at the default ε, and the 100° and 170° sectors and the spring are unmeasured since
+status: open
 opened: 2026-12-07
 priority: P1
 cost: H
-blocked_on: [a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget, 8643]
+refs: [a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget, 8643]
 ---
 
 
@@ -128,7 +128,6 @@ Pinned by `a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_refuses_turn
 `probe.yml`: before 48529327363, after 48529624042. The 100° and 170°
 sectors were not re-measured.
 
-
 ## Not moved by a rate-named axis (2026-12-10, embedcone/rate-axis, a candidate not merged)
 
 `a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_refuses_turned_at_the_pair_budget`
@@ -136,3 +135,30 @@ reads the same verdicts and exactly the same split counts with a
 straddling departure naming its axis (gate harness on main's tree,
 before 48558073648, after 48569026704: door 206,652 splits, 2 refused,
 f64 and Interval; gate 103,465 f64 / 103,391 Interval, 1 refused).
+
+## Taken over from the thin-torus row
+
+2026-12-07: the 170°/190° and 100°/260° seam receipts were also listed
+on
+`a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget`,
+closed by PR 8769 for the turned pose. That PR's fixes (a cell's
+support gap also read along its carrier's axis; a plane through two
+seams alike to the band) do not reach this cause, a cell holding two
+shared sides opposite each other that `zero_of` does not present, so
+the uneven seams are this row's alone.
+
+## Both triggers fired (2026-12-10, PR 8769)
+
+PR 8643 merged and PR 8769 closes the thin-torus row, so the row is
+open. On 8769's head (hosted `probe.yml` run 48639995206, default ε,
+slow set) the 20° sector at `1e-3` and `1e-4` is `Embedded` in every
+pose at both scalars, turned and mirrored in 9 splits: its two seam
+lines now get a plane through them. The row there is renamed
+`a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`.
+At ε 1e-12 the turned and mirrored sector at `1e-4` still refuses at
+`Interval`
+(`a-turned-narrow-sector-of-a-thin-rod-spends-the-pair-budget-at-interval-below-1e-9`),
+and at `1e-6` the fixture does not build
+(`the-narrow-sector-rods-profile-does-not-validate-at-1e-6`). The 100°
+and 170° sectors and the spring were not re-measured.
+

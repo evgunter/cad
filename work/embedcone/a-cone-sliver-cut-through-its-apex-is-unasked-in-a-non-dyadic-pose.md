@@ -13,7 +13,7 @@ cost: E
 
 Filed by lane `embedcone/apex-planes` (2026-12-10, PR 8840's fix pass).
 `a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_both_rulings`
-and `a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth`
+and `a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose`
 (`crates/sweep/tests/self_intersection_proves_injectivity.rs`) ask two
 cones, one off the dyadic grid in its radius and height (`0.7`, `0.9`),
 in every `SplitPose`. The apex, the axis and the cut stay on the grid in
@@ -35,7 +35,7 @@ split cone by a third of a radian about the axis `(1, 2, 2)/3` through
 to the four, and every sliver pin loops it:
 `a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_both_rulings`
 (`Embedded` non-dyadic, as in every pose),
-`a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth`
+`a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose`
 and `a_cone_cut_a_millionth_past_a_graze_refuses_at_its_apex_short_of_the_pair_budget`.
 Measured before the rate's axis (run 48562006686), the non-dyadic pose
 read as as built and out in each pin except the millionth's `10⁻⁵`,

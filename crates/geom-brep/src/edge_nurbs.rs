@@ -2154,13 +2154,7 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     for operand in [s1, s2] {
         crate::within_band::as_limb(
             operand.kind(),
-            crate::within_band::read(
-                &curve,
-                params,
-                operand,
-                crate::pcurve_cache::Limb2Locus::Face,
-                band,
-            ),
+            crate::within_band::edge_operand(&curve, params, operand, band),
         )?;
     }
     // The tube is owed unless the pair's section states, for this pose,
@@ -2234,13 +2228,7 @@ pub fn analytic_edge_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     for operand in [s1, s2] {
         crate::within_band::as_limb(
             operand.kind(),
-            crate::within_band::read(
-                carrier,
-                params,
-                operand,
-                crate::pcurve_cache::Limb2Locus::Face,
-                band,
-            ),
+            crate::within_band::edge_operand(carrier, params, operand, band),
         )?;
     }
     Ok(())
@@ -2270,13 +2258,7 @@ pub(crate) fn tangent_witness_limb<T: Decide + Bounds + geom_core::CertifiedEncl
     }
     crate::within_band::as_limb(
         operand.kind(),
-        crate::within_band::read(
-            carrier,
-            params,
-            operand,
-            crate::pcurve_cache::Limb2Locus::Face,
-            band,
-        ),
+        crate::within_band::edge_operand(carrier, params, operand, band),
     )
 }
 

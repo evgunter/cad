@@ -713,7 +713,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          lift is handed. `Bracket::of`'s 2 read a bracket into an enclosure without certifying \
          it, as its docs say, for `geom`'s conic boxes at the evaluation scalar; \
          `LowerEnd::try_of`'s 2 take a stored size's lower end, refusing a bracket across \
-         zero, for `clearance`'s `stated_conic`, which reads it only at a point scalar \
+         zero, for `clearance`'s `stated_carrier`, which reads it only at a point scalar \
          (`Witness::Inexact`), where the two ends are the one stored value",
     ),
     ("crates/geom-core/src/spline/algebra.rs", 1, 1, ""),
