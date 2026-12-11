@@ -6,36 +6,28 @@ one record per statement, so a call split over lines is one text) and
 counts every REFERENCE to a held door outside that door's home: a call,
 a fn pointer and a `use` of a free fn each spell the name once.
 
-    lever_doors.py PINS [--base BASE_PINS] [--renames FILE] [--lines PATH]
-
-The pins are `pin_ledger`'s: `DOOR COUNT FILE`, one line per door and
-file, so a site swapped for another door's in one file moves two pins.
+    lever_doors.py [--counts-only] [--lines PATH]
 
 Each statement is NORMALISED before it is matched: the space about `::`
 goes, a turbofish on one of the three types goes (`ExtentBall::<f64>::`),
 and a qualified path to one is read as the type (`<ExtentBall<f64>>::`).
 
-Prints, then `TOTAL n`:
+Prints, then `TOTAL n` (`--counts-only`: the COUNT lines alone, for the
+merge base's tree):
 
-    ROSE door path: pin -> now    more references than the pin
-    FELL door path: pin -> now    fewer: lower the pin
-    RAISED door path: base -> pin the pins of one door and origin, summed,
-                                  above the merge base's (`pin_ledger`)
+    COUNT door n path             the references to one door in one file,
+                                  held to the base's by `census_ratchet.py`
     ALIAS path:line               one of the three types, or a held free
                                   fn, renamed or aliased, which would take
                                   a door's references out of the count
     IMPL path:line                an impl block of one of the three types
                                   outside its home, whose `Self::door(…)`
                                   the count cannot see
-    MALFORMED / DUPLICATE text    a pin line that is not `DOOR COUNT FILE`,
-                                  or a second line for one door and file
     SITE path:line door           each counted reference in `--lines PATH`
                                   (`ALL` for every file)
 """
 import re
 import sys
-
-import pin_ledger
 
 CURVATURE_HOME = 'crates/geom-brep/src/curvature_arm.rs'
 EXTENT_HOME = 'crates/geom-brep/src/extent.rs'
@@ -87,8 +79,7 @@ def option(name):
 
 
 out = []
-pins, origins, bad, dup = pin_ledger.read_pins(sys.argv[1], DOORS)
-out += [f'MALFORMED {b}' for b in bad] + [f'DUPLICATE {d}' for d in dup]
+counts_only = '--counts-only' in sys.argv
 lines_for = option('--lines')
 counts = {}
 for rec in sys.stdin:
@@ -114,9 +105,7 @@ for rec in sys.stdin:
         if alias.search(code):
             out.append(f'ALIAS {path}:{ln}')
 
-out += pin_ledger.moved(pins, counts)
-base = option('--base')
-if base:
-    out += pin_ledger.raised(pins, origins, base, option('--renames'), DOORS)
-
+out += [f'COUNT {door} {n} {path}' for (door, path), n in sorted(counts.items(), key=lambda kv: (kv[0][1], kv[0][0]))]
+if counts_only:
+    out = [line for line in out if line.startswith('COUNT ')]
 print('\n'.join([*out, f'TOTAL {sum(counts.values())}']))

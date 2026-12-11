@@ -205,7 +205,7 @@ impl<T: ScalarLanes> OneCarrierGlue<T> {
     /// **A given pair's orientation, with no reading behind it**: a fold
     /// step's pair (`GivenDecision`), whose step faces need not be the
     /// faces the deciding reading enclosed
-    /// (`work/oneround/a-given-one-carrier-verdict-is-used-over-faces-it-was-not-read-over.md`).
+    /// (`work/onedoor/a-given-one-carrier-verdict-is-used-over-faces-it-was-not-read-over.md`).
     /// Its uses are minted by [`Self::unread_use_on`] alone.
     pub(in crate::boolean) fn given(aligned: bool) -> Self {
         Self(Grounds::Given { aligned })

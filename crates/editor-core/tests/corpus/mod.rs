@@ -324,7 +324,7 @@ pub fn documents() -> Vec<CorpusDoc> {
         // (every ε, the Interval lane under DM1c, persistence, latency).
         face_sketch::document(),
         // `part_select` (DOCM-2): a split's two halves read by port and
-        // a pattern's middle instance selected by a `Node::Part`, each
+        // a row's middle member read as `row[1]` and placed, each
         // consumed downstream, so every standard row (every ε, the
         // Interval lane, persistence, latency) runs both.
         part_select::document(),
