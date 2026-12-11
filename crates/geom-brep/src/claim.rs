@@ -43,8 +43,9 @@
 //! ```compile_fail,E0451
 //! use geom_brep::claim::SomeNonzero;
 //! use geom_brep::KnownPoint;
-//! fn forged(point: KnownPoint<f64>) -> SomeNonzero<f64> {
-//!     SomeNonzero { point, side: None, floor: 1.0 }
+//! fn forged(point: KnownPoint<f64>, against: geom::Surface<f64>) -> SomeNonzero<f64> {
+//!     let band = geom_core::Band::rounding();
+//!     SomeNonzero { point, against, band, side: None, floor: 1.0 }
 //! }
 //! ```
 //!
@@ -94,10 +95,10 @@ use crate::extent::{KnownPoint, Reach, same_point};
 /// Zero only to the last subnormal at `f64`, and at an enclosure answers
 /// only where the enclosure is certain.
 fn at_least<T: Decide>(x: T, y: T) -> bool {
+    let difference = x - y;
     // NO-DECISION: two numbers a claim holds compared exactly, at no tolerance; no geometry is read here.
-    (x - y)
-        .sign_within(Band::least())
-        .is_ok_and(|d| d.sign != Sign::Negative)
+    let read = difference.sign_within(Band::least());
+    read.is_ok_and(|d| d.sign != Sign::Negative)
 }
 
 /// `[lo, hi]` holds `[a, b]`, ends included.
