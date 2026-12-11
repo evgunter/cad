@@ -7,3 +7,4 @@
 - Second byte 46 is even: **Opus is A, Fable is B.**
 - Models as dispatched: A = Opus 5.5 (Agent tool, model `opus`), B = Fable 5.2 (Agent tool, model `fable`). The harness's report of each agent's model is recorded with its first report.
 - Program: ONEROUND; the question is one of the re-posing census's (`work/oneround/site-rounding-charges-owed-a-re-posing.md`).
+- Dispatched 19:32Z as background agents of the orchestrator's session, each with a private copy of `problem.md`: A = agent `a73b6cf01a16986ba`, B = agent `a5f8a2114955c078c`.
