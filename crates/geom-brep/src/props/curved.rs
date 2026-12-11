@@ -4899,7 +4899,7 @@ pub fn sphere_region_material_sign<T: Decide>(
             region.members.iter().flat_map(|m| &m.arcs),
             |arc| {
                 Rung::holds(
-                    pole_against_arc(arc, p, band).map(|(_, on)| on),
+                    pole_against_arc(center, radius, arc, p, band).map(|(_, on)| on),
                     (),
                     PropsError::refusal,
                 )
@@ -5062,29 +5062,54 @@ pub fn sphere_region_cover<T: Decide>(
     Err(untiled)
 }
 
-/// Where the point `p` on the sphere stands against `arc`: the side of
-/// its carrier plane (`props_sphere_pole_plane`, in metres), and whether
-/// it lies on the arc itself, in that plane and within the arc's span
+/// **Where the point `p` on the sphere stands against `arc`**: its
+/// signed distance to the arc's carrier circle along the sphere
+/// (`props_sphere_pole_circle`, in metres, positive in the cap the
+/// circle's axis points into), and whether it lies on the arc itself,
+/// that distance Zero and its foot on the circle within the arc's span
 /// (`props_sphere_pole_on_arc`, [`arc_point_margin`]).
+///
+/// The distance is `R·(atan2(ρ, h) − atan2(|â × w|, â·w))`, the cap's
+/// angular radius less the point's angle from the axis, with `w = p − c`
+/// and `h = (C − c)·â`: two angles each read from a pair of lengths, no
+/// difference of near-equal lengths and nothing divided. A pole's height
+/// over the arc's plane is this distance times `ρ/R` near the circle,
+/// so on a small circle a band on the height would read a pole many
+/// bands off the circle as in its plane.
+///
+/// Its sign is the arc's circulation about the point ([`circulation`]);
+/// Zero leaves it unread (`None`).
 fn pole_against_arc<T: Decide>(
+    center: Point3<T>,
+    radius: T,
     arc: &SphereArc<T>,
     p: Point3<T>,
     band: Band,
-) -> Result<(Sign, bool), PropsError> {
-    let plane = classify_as(
-        "props_sphere_pole_plane",
-        Margin::of(arc.axis.dot(p - arc.centre)),
-        band,
-        PropsCheck::Inventory,
-    )?;
-    let on = plane == Sign::Zero
-        && classify_as(
-            "props_sphere_pole_on_arc",
-            arc_point_margin(arc, p),
+) -> Result<(Option<T>, bool), PropsError> {
+    let w = p - center;
+    let distance = (arc.radius.atan2((arc.centre - center).dot(arc.axis))
+        - arc.axis.cross(w).norm().atan2(arc.axis.dot(w)))
+        * radius;
+    Ok(
+        match classify_as(
+            "props_sphere_pole_circle",
+            Margin::of(distance),
             band,
             PropsCheck::Inventory,
-        )? != Sign::Negative;
-    Ok((plane, on))
+        )? {
+            Sign::Positive => (Some(circulation(arc, NonzeroSign::Positive)), false),
+            Sign::Negative => (Some(circulation(arc, NonzeroSign::Negative)), false),
+            Sign::Zero => {
+                let on = classify_as(
+                    "props_sphere_pole_on_arc",
+                    arc_point_margin(arc, p),
+                    band,
+                    PropsCheck::Inventory,
+                )? != Sign::Negative;
+                (None, on)
+            }
+        },
+    )
 }
 
 /// **Which side of the loop the pole in direction `pole` lies on**:
@@ -5092,8 +5117,8 @@ fn pole_against_arc<T: Decide>(
 /// normal (so the pole-free side is the left one), `Some(Negative)`
 /// when it is left, `None` when the pole lies on the loop.
 ///
-/// The pole is on the loop when it lies in some arc's carrier plane
-/// (`props_sphere_pole_plane`, in metres) and within that arc's span
+/// The pole is on the loop when it lies on some arc's carrier circle
+/// (`props_sphere_pole_circle`, in metres) and within that arc's span
 /// (`props_sphere_pole_on_arc`, [`arc_point_margin`]).
 ///
 /// Otherwise the loop is projected stereographically from the pole onto
@@ -5113,7 +5138,10 @@ fn pole_against_arc<T: Decide>(
 ///   is read through a quarter-turn shift so its branch cut sits half a
 ///   turn from both ends of that range. A whole circle
 ///   (`props_sphere_pole_arc_full`) sweeps a whole turn along its
-///   circulation.
+///   circulation. A pole within the band of an arc's circle and off the
+///   arc leaves its circulation unread, which [`pole_turning`] needs
+///   only where the arc's image sweeps half a turn or more; there the
+///   loop is refused (`props_sphere_pole_arc_leads`).
 ///
 /// The sum is a whole turn up to rounding and is decided by its sign,
 /// levered by `R` (`props_sphere_pole_winding`). It is a winding about a
@@ -5135,9 +5163,9 @@ fn pole_side<T: Decide>(
     // read in band is kept and refuses only where no other arc holds the
     // pole; every arc off it adds its circulation.
     let on_an_arc = climb(Answering::Any, &lp.arcs, |arc| {
-        let on = pole_against_arc(arc, p, band).map(|(plane, on)| {
+        let on = pole_against_arc(center, radius, arc, p, band).map(|(c, on)| {
             if !on {
-                circulations.push(Some(circulation(arc, plane)));
+                circulations.push(c);
             }
             on
         });
@@ -5149,7 +5177,9 @@ fn pole_side<T: Decide>(
         Climb::Passed => {}
     }
     let Some(turning) = pole_turning(center, pole, lp, &circulations, band)? else {
-        unreachable!("every circulation is read, so the turning is")
+        return Err(PropsError::SphereLoop {
+            what: "props_sphere_pole_arc_leads",
+        });
     };
     Ok(
         match classify_as(
@@ -5166,16 +5196,13 @@ fn pole_side<T: Decide>(
 }
 
 /// An arc's image's circulation about the pole, `+1` or `−1`, from the
-/// side of its carrier plane the pole lies on, `plane` ([`pole_side`]):
-/// `−1` exactly where the cap left of the arc holds the pole.
-fn circulation<T: Real>(arc: &SphereArc<T>, plane: Sign) -> T {
+/// side of its carrier circle the pole lies on, `side` (`Positive` in
+/// the cap the circle's axis points into): `−1` exactly where the cap
+/// left of the arc holds the pole.
+fn circulation<T: Real>(arc: &SphereArc<T>, side: NonzeroSign) -> T {
     // The cap left of a forward arc is the one its axis points into.
-    let left_holds_pole = if arc.forward { plane } else { plane.flip() };
-    if left_holds_pole == Sign::Positive {
-        -T::one()
-    } else {
-        T::one()
-    }
+    let left_holds_pole = if arc.forward { side } else { side.flip() };
+    left_holds_pole.flip().unit()
 }
 
 /// **The turning of a sphere loop's stereographic image from the pole
@@ -5278,13 +5305,14 @@ pub(crate) enum PoleLeft {
 /// The side of an arc's carrier plane a pole's height puts it on, read
 /// past the height's own rounding (`chart_singularity_pole_plane`), or
 /// `None` where the rounding holds the plane.
-fn plane_side<T: Decide>(height: geom_core::Rounded<T>) -> Option<Sign> {
+fn plane_side<T: Decide>(height: geom_core::Rounded<T>) -> Option<NonzeroSign> {
     match decide(
         "chart_singularity_pole_plane",
         Margin::sign_of(height.toward_zero()),
         Band::enclosure_sign(),
     ) {
-        Ok(plane @ (Sign::Positive | Sign::Negative)) => Some(plane),
+        Ok(Sign::Positive) => Some(NonzeroSign::Positive),
+        Ok(Sign::Negative) => Some(NonzeroSign::Negative),
         _ => None,
     }
 }
@@ -5367,15 +5395,20 @@ fn pole_arc_full<T: Decide>(extent: Extent<T>, radius: T, band: Band) -> Result<
         })
 }
 
-/// Whether the point `p`, on `arc`'s carrier, lies within its stored
-/// span, as a margin ([`span_membership`], levered by the circle
-/// radius).
+/// Whether the foot of the point `p` on `arc`'s carrier circle (its
+/// direction from the circle's centre, in the circle's plane) lies
+/// within the arc's stored span, as a margin ([`span_membership`],
+/// levered by the circle radius). [`span_membership`] reads a direction
+/// on the circle; a point off it is read at its foot.
 fn arc_point_margin<T: Decide>(arc: &SphereArc<T>, p: Point3<T>) -> Margin<T> {
     let w0 = arc.start - arc.centre;
-    let rr = arc.radius.powi(2);
     let q = p - arc.centre;
-    let (ps, pc) = (q.dot(w0) / rr, q.dot(arc.axis.cross(w0)) / rr);
-    Margin::levered(span_membership(ps, pc, arc.extent.get()), arc.arm)
+    let (ps, pc) = (q.dot(w0), q.dot(arc.axis.cross(w0)));
+    let foot = (ps.powi(2) + pc.powi(2)).sqrt();
+    Margin::levered(
+        span_membership(ps / foot, pc / foot, arc.extent.get()),
+        arc.arm,
+    )
 }
 
 /// **The rim span door**: [`require_circle_span`] at a coaxial

@@ -440,7 +440,7 @@ fn the_recorded_verdicts_are_a_face_fact_under_re_anchoring() {
 /// side:** the two poles read on opposite sides of the rim
 /// (`props_sphere_pole_winding`, once `Positive` and once `Negative`),
 /// each off a whole circle's projection (`props_sphere_pole_arc_full`)
-/// from a pole off the rim's plane (`props_sphere_pole_plane`), beside
+/// from a pole off the rim's plane (`props_sphere_pole_circle`), beside
 /// the loop's own premises and the area range it measures under.
 #[test]
 fn the_rim_only_cap_records_two_opposite_pole_readings() {
@@ -454,8 +454,8 @@ fn the_rim_only_cap_records_two_opposite_pole_readings() {
         ("props_sphere_loop_area Positive", 1),
         ("props_sphere_loop_cusp Positive", 1),
         ("props_sphere_pole_arc_full Zero", 2),
-        ("props_sphere_pole_plane Negative", 1),
-        ("props_sphere_pole_plane Positive", 1),
+        ("props_sphere_pole_circle Negative", 1),
+        ("props_sphere_pole_circle Positive", 1),
         ("props_sphere_pole_winding Negative", 1),
         ("props_sphere_pole_winding Positive", 1),
     ]
@@ -628,7 +628,7 @@ fn half_cap_with_a_pole_off_its_equator(th: f64, off: f64) -> (Surface<f64>, Vec
 /// unread** (review of PR 4573, R1 N2) — the residual
 /// `MaterialSign::Unencoded` documents beside its two faces. A pole
 /// whose offset from a great (or near-great) carrier's plane lands in
-/// the ambiguity band escalates `props_sphere_pole_plane`, and the
+/// the ambiguity band escalates `props_sphere_pole_circle`, and the
 /// other pole, its antipode, is the same distance from that plane on
 /// the other side, so it escalates too: neither pole is read, and the
 /// loop answers `Unencoded` though the face holds neither. The face

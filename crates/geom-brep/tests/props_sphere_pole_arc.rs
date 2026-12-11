@@ -75,13 +75,24 @@ fn notched_cap(inset: f64, forward: bool) -> Vec<LoopEdge<f64>> {
     vec![arc, great_arc(to, from, 1, 0)]
 }
 
-/// [`notched_arc`] closed through the south pole, down one meridian and
-/// up the other: the south pole is a vertex of the loop, so only the
-/// north pole reads a side.
+/// [`notched_arc`] closed through the south pole: from each end of the
+/// notch away from the cap to the equator, a fiftieth of a radian either
+/// side of the meridian opposite the cap, then to the south pole. The
+/// south pole is a vertex of the loop, so only the north pole reads a
+/// side, and the loop is simple: its two components are the far side
+/// and the cap joined through the notch to the corridor between the
+/// two arcs out of it, which holds the north pole's foot.
 fn keyhole(inset: f64, forward: bool) -> Vec<LoopEdge<f64>> {
     let (arc, from, to) = notched_arc(0.01, inset, 20.0 * eps(), forward);
     let south = p3(0.0, 0.0, -1.0);
-    vec![arc, great_arc(to, south, 1, 2), great_arc(south, from, 2, 0)]
+    let equator = |at: Point3<f64>| p3(-(0.02_f64.cos()), 0.02_f64.sin().copysign(at.y), 0.0);
+    vec![
+        arc,
+        great_arc(to, equator(to), 1, 2),
+        great_arc(equator(to), south, 2, 3),
+        great_arc(south, equator(from), 3, 4),
+        great_arc(equator(from), from, 4, 0),
+    ]
 }
 
 /// The face's side as the loop encodes it, and whether each bit
@@ -137,19 +148,5 @@ fn a_pole_outside_a_reversed_notched_small_circle_reads_its_side() {
         reads(&notched_cap(-50.0 * eps(), false)),
         (Ok(MaterialSign::Encoded(Sign::Negative)), [false, true]),
         "both poles are left of the loop"
-    );
-}
-
-/// **The same pole, the notch closed through the south pole**: the face
-/// is the loop's right side. With the circulation defaulted to `+1` the
-/// north pole reads right of the loop, the loop encodes the LEFT side,
-/// and the bit that holds the north pole in its interior is measured
-/// while the right one is refused.
-#[test]
-fn a_pole_outside_a_reversed_notched_keyhole_refuses_the_bit_that_holds_it() {
-    assert_eq!(
-        reads(&keyhole(-50.0 * eps(), false)),
-        (Ok(MaterialSign::Encoded(Sign::Negative)), [false, true]),
-        "the north pole is left of the loop"
     );
 }
