@@ -16,7 +16,9 @@ use geom_core::{Point3, Real};
 
 use geom_core::spline::SpanLocate;
 
-use super::{Cover, Covered, Entity, Lattice, ParamWindow, Pieced, Uncovered, Unknown};
+use super::{
+    Around, Core, Cover, Covered, Entity, Lattice, ParamWindow, Pieced, Uncovered, Unknown,
+};
 use crate::{Conic, Curve3, Line, Surface};
 
 impl<T: Real> Surface<T> {
@@ -191,6 +193,93 @@ impl<T: Real> Surface<T> {
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => Ok(boundary.hull(self.cover()?).convex()),
+        }
+    }
+}
+
+impl<T: Real> Cover<T> {
+    /// **The range of a point's signed distance from `carrier` over the
+    /// region**: a lower bound on the least, an upper bound on the
+    /// greatest, read from this cover's own readings with each kind's
+    /// closed form. A plane's distance along its frame's axis
+    /// ([`Cover::range_along`], exact on a polygon's convex hull); a
+    /// sphere's, a cylinder's and a ring torus's from its centre, axis or
+    /// core, positive outside ([`Cover::range_about`]); a cone's
+    /// `ρ·cos α − |h|·sin α`, `ρ` the distance from its axis and `h` the
+    /// height along it from the apex, positive off the axis past either
+    /// nappe. Exact on a point. `None` for a spindle sheet and a spline,
+    /// whose distance is no function of these readings.
+    pub fn stand_off_range(&self, carrier: &Surface<T>) -> Option<(T, T)> {
+        let less = |(lo, hi): (T, T), by: T| (lo - by, hi - by);
+        let axis = |frame: &crate::Frame<T>| Line {
+            origin: frame.origin(),
+            dir: frame.axis_unit(),
+        };
+        Some(match carrier {
+            Surface::Plane { frame } => {
+                let n = frame.axis_unit().get();
+                less(
+                    self.range_along(n),
+                    (frame.origin() - Point3::origin()).dot(n),
+                )
+            }
+            Surface::Sphere { frame, radius } => less(
+                self.range_about(&Around::Point(frame.origin())),
+                radius.get(),
+            ),
+            Surface::Cylinder { frame, radius } => {
+                less(self.range_about(&Around::Line(axis(frame))), radius.get())
+            }
+            Surface::Torus { frame, ring } => less(
+                self.range_about(&Around::Circle(Core {
+                    axis: axis(frame),
+                    radius: ring.major_radius(),
+                })),
+                ring.minor_radius(),
+            ),
+            Surface::Cone { frame, half_angle } => {
+                let a = frame.axis_unit().get();
+                let (rho_lo, rho_hi) = self.range_about(&Around::Line(axis(frame)));
+                let (h_lo, h_hi) = less(
+                    self.range_along(a),
+                    (frame.origin() - Point3::origin()).dot(a),
+                );
+                let h_least = h_lo.max(T::zero()) + (T::zero() - h_hi).max(T::zero());
+                let h_most = h_lo.abs().max(h_hi.abs());
+                let (sin, cos) = half_angle.get().sin_cos();
+                (rho_lo * cos - h_most * sin, rho_hi * cos - h_least * sin)
+            }
+            Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        })
+    }
+}
+
+impl<T: Real> Surface<T> {
+    /// **A bound from below on a point's distance from a carrier whose
+    /// distance [`Cover::stand_off_range`] does not read**, unsigned: a
+    /// spindle sheet's, the point's distance from its meridian arc
+    /// ([`crate::sheet_distance`]); a spline's, the point's distance from
+    /// the carrier's cover. `None` for the kinds that range reads, and
+    /// for a spline with no cover.
+    pub fn distance_floor(&self, p: Point3<T>) -> Option<T> {
+        match self {
+            Surface::Spindle { frame, sheet } => {
+                let (h, rho) = Line {
+                    origin: frame.origin(),
+                    dir: frame.axis_unit(),
+                }
+                .height_and_distance(p);
+                let (major, minor) = sheet.radii();
+                Some(crate::sheet_distance(major, minor, rho, h))
+            }
+            Surface::Nurbs(_) | Surface::Approx(_) => {
+                Some(self.cover().ok()?.distance_range(&super::Site::Point(p)).0)
+            }
+            Surface::Plane { .. }
+            | Surface::Sphere { .. }
+            | Surface::Cylinder { .. }
+            | Surface::Cone { .. }
+            | Surface::Torus { .. } => None,
         }
     }
 }

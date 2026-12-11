@@ -1613,9 +1613,9 @@ pub struct Region<T: Real> {
 }
 
 impl<T: Real> Region<T> {
-    /// The cover that holds the region.
+    /// The cover the region is held as.
     #[must_use]
-    pub fn cover(&self) -> &Cover<T> {
+    pub fn held(&self) -> &Cover<T> {
         &self.cover
     }
 
@@ -1727,8 +1727,7 @@ fn points_in_span<T: SpanLocate>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
 ) -> impl Iterator<Item = KnownPoint<T>> + '_ {
-    let mid = (t0 + t1) * T::from_f64(0.5);
-    [t0, mid, t1]
+    [t0, geom_core::mid_param(t0, t1), t1]
         .into_iter()
         .map(|t| KnownPoint(carrier.eval(t)))
 }
@@ -1756,14 +1755,21 @@ impl<T: Real> Reach<T> {
         })
     }
 
+    /// The region the reach holds as a cover; none for a ball or a
+    /// measured length.
+    #[must_use]
+    pub fn region(&self) -> Option<&Region<T>> {
+        match self {
+            Self::Region(region) => Some(region),
+            Self::Ball(_) | Self::Measured { .. } | Self::Face { .. } => None,
+        }
+    }
+
     /// The points known on the reach: a [`Self::Region`]'s; none for a
     /// ball or a measured length, which hold no geometry of their own.
     #[must_use]
     pub fn known(&self) -> &[KnownPoint<T>] {
-        match self {
-            Self::Region(region) => region.known(),
-            Self::Ball(_) | Self::Measured { .. } | Self::Face { .. } => &[],
-        }
+        self.region().map_or(&[], Region::known)
     }
 }
 
