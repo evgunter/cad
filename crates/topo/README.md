@@ -2131,7 +2131,8 @@ reads no extent.
   each side in the order of its pairs, then the runs' records in arena
   order; for a merge, the run's arena-first member's record first; for
   the n-ary fold, member order, each member's records in its face order;
-  for a half revolve, the first cap's. One reading computes it for every
+  for a half revolve, the first cap's; for import, the file's order. One
+  reading computes it for every
   act (`one_record::mint`, `one_record::mint_across`), in list order,
   stopping at the first record that holds. A record also worn by a face
   outside the class is not preferred: the act moves only the class's

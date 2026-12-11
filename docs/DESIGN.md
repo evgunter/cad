@@ -836,6 +836,9 @@ can't be adopted fail loudly in a typed import error. An imported body
 is never distinguishable from a native one: no state is reachable only
 through import, so anything import admits is a state some native
 construction could reach, and anything else it refuses at the door.
+Conversely, a file the kernel's export writes from a finished body
+imports, at the tolerance the body was built at, to a body within ε of
+it.
 
 - **ε and persistence.** A document records the ε it was authored
   under; the application pins the run's ε to the document's; an
@@ -1444,7 +1447,13 @@ structure) or refuses typed, naming the lane that would recover it. Pipeline:
    file's band (tangent, coaxial, axis-normal, two records of one
    locus) is made exact by one construction from a closed catalogue,
    solving each connected class of such relations jointly; where the
-   construction is symmetric, the record earlier in the file stays.
+   construction is symmetric, the record earlier in the file stays; of two
+   or more records of one locus, the earliest in the file that holds the
+   class of faces moving onto it (`[topo.one-record.kept]`).
+   Two records that read undecided as one locus at the file's band,
+   over faces that share no edge, stay two records: nothing import
+   builds stands on that reading. A file adopted at a tolerance the
+   two stand within reads them Zero, and they are one record as above.
    A net side whose control points read one point at the file's band is
    made exactly that point, the first control point in file order
    (**Extensibility**, above: a spline chart's singular set is read off its net).
