@@ -594,6 +594,42 @@ proof and an exact gcd. What the adjudication took, and what was done:
   `None` from arithmetic deep inside it and mints an atom instead
   (`trig`, `root`, `turn`): a refusal noted there is read only when the
   node itself fails, and that class is unswept.
+- **The census after the fix pass, paired** (main at the merge base
+  `9007f10902`, the pre-fix head `efe187c279` and the fix pass's head
+  `12e0dba886`, the probe commit on each; `census_the_door_over_the_corpus`):
+
+  | tree | run | corpus door | `die` | `die_composed_tour` |
+  |---|---|---|---|---|
+  | main | 48724613036 | 58.5 s | 28.5 s | 15.8 s |
+  | main, again | 48729307903 | 59.0 s | 29.2 s | — |
+  | pre-fix head | 48729303385 | 104.8 s (1.78×) | 64.1 s | 23.1 s |
+  | fix-pass head | 48724618817 | 129.7 s (2.22×) | 79.1 s | 28.8 s |
+  | fix-pass head, again | 48726830232 | 119.1 s (2.02×) | 73.3 s | 26.2 s |
+  | head, Brown unmetered | 48726818275 | 130.8 s | 78.4 s | 29.0 s |
+  | head, sums not reduced | 48726825480 | 125.6 s | 76.3 s | 27.9 s |
+
+  The fix pass costs about 15% over the pre-fix head and puts the door
+  at the 2× line. Neither the metered Brown work nor the sum's root
+  reduction is the cost (each variant runs as slow as the head); which
+  of the remaining changes is (the memo keys, the saved short flags,
+  `mul`'s reduce-then-settle) is not measured. No proof kind's count
+  is below main's on any document: `die`'s `VertexFusion` reads
+  `MarginIdentity` 24 → 40 and `PlaneLadder` `CarrierVerdict` 6 → 10.
+- **What moved in the recourse, and whether the gains are real.** Against
+  main, `die`'s 56 `VertexFusion` `Budget` rungs read 44
+  `OneConstruction` and 12 more proofs; `blocks_on_one_floor`'s 3 and
+  `kitchen_sink`'s 1 `PlaneLadder` `Budget` read `OneConstruction`. These
+  hold with the fix pass's reporting on, so no gcd, split, division or
+  held square fell short on them: they are lowest terms' gains, not a
+  budget effect read as something else, and the boxfinish row's closing
+  note stands. Against the pre-fix head, four rungs move the other way,
+  `OneConstruction` → `Budget` (`die` 1 `PlaneLadder`; `die_pips`,
+  `die_tool`, `die_composed` 1 `VertexFusion` each). With Brown's work
+  unmetered, three of the four read `OneConstruction` again, so for
+  those three the cause is a gcd out of work, which the pre-fix head
+  hid. The pins in `coincidence_door` (`blocks_on_one_floor`,
+  `shaft_and_bearing`) did not move: editor-core is green on them at
+  `dea6317dea` (run 48721129563).
 - **Filed**: `a-form-is-not-in-lowest-terms-past-a-declined-gcd` (P3)
   and `a-root-square-held-past-the-budget-breaks-e12s-no-power-of-two`
   (P3), the two E12 deviations the fixes leave, and
