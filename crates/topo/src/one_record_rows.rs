@@ -266,6 +266,68 @@ mod refusal_side {
         assert!((off(&refusal) - 1.5).abs() < 1e-6, "{refusal}");
     }
 
+    /// **A cell at the band's edge is read as the write gate reads it.**
+    /// A wall of strips standing 0, 0, −0.1, −0.3, −0.6, −1.0 and
+    /// −(0.5 + d) ε off `y = 0`: the second strip's record holds the last
+    /// strip's outer end at `d` ε. Over 9 values of `d` across
+    /// [0.98, 1.02], the last strip offered that record alone either holds
+    /// and the act certifies, or refuses in band, naming an edge only
+    /// where the certificate's reader reads it in its gap. Both endings
+    /// occur at every ε, since the scan straddles 1.0ε by far more than
+    /// any rounding. Red where the class reads an edge by its point
+    /// margins alone: the act then refuses with the kernel-defect wording.
+    #[test]
+    fn a_cell_at_the_band_edge_is_read_with_the_gates_instrument() {
+        let (mut held, mut refused) = (0, 0);
+        for k in 0..=8 {
+            let d = 0.98 + 0.005 * f64::from(k);
+            let mut profile: Vec<(f64, f64)> = [0.0, 0.0, -0.1, -0.3, -0.6, -1.0, -0.5 - d]
+                .iter()
+                .enumerate()
+                .map(|(i, &y)| (i as f64, y * eps()))
+                .collect();
+            profile.extend([(6.0, 1.0), (0.0, 1.0)]);
+            let prism = prism_z::<f64>(&profile, 0.0, 1.0, tol());
+            let (mut body, strips) = (prism.body, prism.side_faces);
+            let kept = key(&body, strips[1]);
+            match offered(&body, strips[5], kept) {
+                Err(refusal) => {
+                    refused += 1;
+                    assert!(
+                        matches!(refusal.reading, ClassReading::InBand(_)),
+                        "d {d}: {refusal}"
+                    );
+                    // A vertex's point margin can read just past ε itself;
+                    // an edge named is one the certificate's reader reads
+                    // in its gap.
+                    if let crate::EntityId::Edge(edge) = refusal.cell {
+                        let curve = body.proven_edge(edge).certified().unwrap();
+                        let read = geom_brep::edge_operand(
+                            curve.carrier(),
+                            curve.params(),
+                            body.get_surface(kept).unwrap(),
+                            band(),
+                        );
+                        assert!(
+                            matches!(read, Err(geom_brep::BandRefusal::Gap(_))),
+                            "d {d}: the edge named is one the certificate reads in its gap: \
+                             {read:?}"
+                        );
+                    }
+                }
+                Ok(token) => {
+                    held += 1;
+                    let token = token.expect("two records");
+                    body.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol())
+                        .unwrap_or_else(|e| {
+                            panic!("d {d}: a class the reading holds certifies: {e}")
+                        });
+                }
+            }
+        }
+        assert!(held > 0 && refused > 0, "held {held}, refused {refused}");
+    }
+
     /// **The description reading, alone.** The same risen wall, its own
     /// record restated as `y = 0` and offered the risen plane its
     /// vertices lie on: every cell is on the kept record, so the cell
@@ -455,36 +517,74 @@ mod refusal_side {
         }
     }
 
+    /// The half disc's kept plane: through its centre, tilted by `t`
+    /// toward the rim direction `th`.
+    fn tilted(t: f64, th: f64) -> Surface<f64> {
+        let n = Vec3::new(-t * th.cos(), -t * th.sin(), 1.0);
+        let n = n * (1.0 / n.norm());
+        let x = Vec3::new(1.0, 0.0, -n.x / n.z);
+        let x = x * (1.0 / x.norm());
+        Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), n, x),
+        }
+    }
+
+    /// The largest tilt toward `th`, of `[0.9ε, 1.3ε]`, at which the half
+    /// disc `cap` offered [`tilted`] holds, bisected `steps` times, and
+    /// the least that does not.
+    fn largest_holding_tilt(body: &mut Body<f64>, cap: FaceKey, th: f64, steps: u32) -> (f64, f64) {
+        let (mut lo, mut hi) = (0.9 * eps(), 1.3 * eps());
+        let mut holds_at = |t: f64| {
+            let kept = body.add_surface(tilted(t, th));
+            offered(body, cap, kept).is_ok()
+        };
+        assert!(holds_at(lo), "rim direction {th}: a tilt of 0.9ε holds");
+        for _ in 0..steps {
+            let mid = 0.5 * (lo + hi);
+            if holds_at(mid) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        (lo, hi)
+    }
+
     /// **A planar face bounded by an arc is read on its whole arc.** A
     /// unit half disc in `z = 0`; the kept plane passes through its
     /// centre, tilted by `t` toward the rim direction `th`. The face's
     /// farthest point from the kept plane is the rim point at `th`, `t`
-    /// off. Over 96 rim directions, the class never holds a rim point
-    /// more than ε off. Red where the arc is read at its samples (it
-    /// then holds one 1.015ε off).
+    /// off. Over 96 rim directions, the largest tilt that holds, bisected,
+    /// never puts a rim point more than ε off, and at every eighth
+    /// direction the class held there certifies at the act's gate. Red where the arc is read at its
+    /// samples (it then holds one 1.015ε off), or where the class holds a
+    /// tilt the gate refuses.
     #[test]
     fn a_planar_face_with_an_arc_edge_is_read_on_its_whole_arc() {
         let (mut body, cap, _) = crate::test_support_fixtures::half_disc_cap(0.0, tol());
         let mut worst = (0.0_f64, 0.0_f64);
         for j in 0..96 {
             let th = core::f64::consts::PI * (f64::from(j) + 0.5) / 96.0;
-            let mut holds = 0.0_f64;
-            for k in 180..260 {
-                let t = 0.005 * f64::from(k) * eps();
-                let n = Vec3::new(-t * th.cos(), -t * th.sin(), 1.0);
-                let n = n * (1.0 / n.norm());
-                let x = Vec3::new(1.0, 0.0, -n.x / n.z);
-                let x = x * (1.0 / x.norm());
-                let kept = body.add_surface(Surface::Plane {
-                    frame: geom::Frame::new(Point3::origin(), n, x),
-                });
-                if offered(&body, cap, kept).is_ok() {
-                    holds = holds.max(t / eps());
-                }
-            }
+            let (lo, _) = largest_holding_tilt(&mut body, cap, th, 8);
+            let holds = lo / eps();
             if holds > worst.0 {
                 worst = (holds, th);
             }
+            // The act at every eighth direction: each certifies the arc
+            // anew.
+            if j % 8 != 0 {
+                continue;
+            }
+            let (mut acted, cap, _) = crate::test_support_fixtures::half_disc_cap(0.0, tol());
+            let kept = acted.add_surface(tilted(lo, th));
+            let token = offered(&acted, cap, kept)
+                .expect("the bisection's holding tilt")
+                .expect("two records");
+            acted
+                .one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol())
+                .unwrap_or_else(|e| {
+                    panic!("rim direction {th}: a held tilt {holds}ε certifies: {e}")
+                });
         }
         println!(
             "half disc: the class holds a rim point up to {:.3}ε off the kept plane \
@@ -496,6 +596,50 @@ mod refusal_side {
             worst.0 >= 0.95,
             "the class holds a rim point near ε: {}",
             worst.0
+        );
+    }
+
+    /// **An edge the certificate's reader cannot decide is not read.** The
+    /// half disc, its kept plane tilted toward the rim direction π/8 just
+    /// past the largest tilt that holds: the rim stands ε off to within
+    /// rounding, where the within-band reader's enclosure reaches no
+    /// verdict on the arc. The class refuses typed, a limit naming the
+    /// arc (`ClassUnread::EdgeUnread`), as the reader refuses at that
+    /// record. Red where the class takes the reader's limit as a hold
+    /// (the gate then refuses the act with the kernel-defect wording) or
+    /// as a reading in band.
+    #[test]
+    fn an_edge_the_certificates_reader_cannot_decide_refuses_as_a_limit() {
+        let (mut body, cap, _) = crate::test_support_fixtures::half_disc_cap(0.0, tol());
+        let th = core::f64::consts::PI / 8.0;
+        let (_, hi) = largest_holding_tilt(&mut body, cap, th, 60);
+        let kept = body.add_surface(tilted(hi, th));
+        let refusal = offered(&body, cap, kept).expect_err("the least tilt that does not hold");
+        assert!(
+            matches!(
+                refusal.reading,
+                ClassReading::Unread(ClassUnread::EdgeUnread)
+            ),
+            "{refusal}"
+        );
+        assert_eq!(
+            refusal.refusal(),
+            geom_core::ladder::Refusal::Limit,
+            "{refusal}"
+        );
+        let crate::EntityId::Edge(arc) = refusal.cell else {
+            panic!("an edge is named: {refusal}");
+        };
+        let curve = body.proven_edge(arc).certified().unwrap();
+        let read = geom_brep::edge_operand(
+            curve.carrier(),
+            curve.params(),
+            body.get_surface(kept).unwrap(),
+            band(),
+        );
+        assert!(
+            matches!(read, Err(geom_brep::BandRefusal::Limit(_))),
+            "the certificate's reader reaches no verdict on the arc: {read:?}"
         );
     }
 

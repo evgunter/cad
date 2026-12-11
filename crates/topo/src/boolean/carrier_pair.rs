@@ -140,9 +140,9 @@ fn seated_gap_over<T: geom_brep::ScalarLanes>(
         crate::one_record::affine_over_boundary(
             body,
             face,
-            [(o, n, c)],
+            (o, n, c),
             &mut std::collections::BTreeSet::new(),
-            |_, _, value| sup = sup.max(value.abs()),
+            |_, value| sup = sup.max(value.abs()),
         )
         .ok()?;
         Some(sup)
