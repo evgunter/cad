@@ -732,13 +732,17 @@ pub(crate) fn boundary_reach_below<T: Decide>(
     reach_below(body, face, pivot, Boundary::Edges)
 }
 
-/// **How far `face` reaches from `pivot`, from below, over every point
-/// of its boundary**: [`boundary_reach_below`] with a lone vertex read as
+/// **How far `face` reaches from `pivot`, from below**: over every point
+/// of its boundary, [`boundary_reach_below`] with a lone vertex read as
 /// the point of the face it is, its distance from `pivot`, rather than
 /// refused. A lone vertex can be the face's far point (a cone face's apex
 /// held as a lone loop), and passing it over would leave the bound below
-/// the truth by as much. The lesser bound of a tangent half or whole
-/// plane's arm (`census::tangent_sectors`).
+/// the truth by as much. A face whose boundary holds no edge is its whole
+/// carrier, so on a closed carrier it reads the carrier's farthest point
+/// from `pivot` ([`carrier_far_point`]: a sphere's, a torus's), however
+/// near the touch its lone vertices stand; on any other kind, its lone
+/// vertices. The lesser bound of a tangent half or whole plane's arm
+/// (`census::tangent_sectors`).
 ///
 /// # Errors
 ///
@@ -748,6 +752,16 @@ pub(crate) fn face_reach_below<T: Decide>(
     face: FaceKey,
     pivot: Point3<T>,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
+    let view = body.face(face).ok_or(BoundaryReachUnread::StaleFace)?;
+    let edgeless = !view
+        .boundary()
+        .any(|member| matches!(member, BoundaryMember::Edge { .. }));
+    if edgeless
+        && let Ok(surface) = body.face_surface(face)
+        && let Some(far) = carrier_far_point(surface, pivot)
+    {
+        return Ok(point_reach(far, pivot));
+    }
     reach_below(body, face, pivot, Boundary::EdgesAndLoneVertices)
 }
 
@@ -791,9 +805,7 @@ fn reach_below<T: Decide>(
     let view = body.face(face).ok_or(BoundaryReachUnread::StaleFace)?;
     let mut reaches = view.boundary().filter_map(|member| match member {
         BoundaryMember::Isolated { point, .. } if over == Boundary::EdgesAndLoneVertices => {
-            // census-origin: crates/topo/src/link/second_order.rs (`second_order::reach`'s
-            // point door, now a lone vertex read as the point of the face it is).
-            Some(Ok(geom_brep::ExtentBall::point(point).lever_from(pivot)))
+            Some(Ok(point_reach(point, pivot)))
         }
         BoundaryMember::Isolated { .. } => Some(Err(BoundaryReachUnread::LoneVertex)),
         BoundaryMember::Edge { edge, .. } => match edge_reach_bounds(body, edge, pivot) {
@@ -804,6 +816,45 @@ fn reach_below<T: Decide>(
     });
     let first = reaches.next().ok_or(BoundaryReachUnread::NoEdge)??;
     reaches.try_fold(first, |far, reach| Ok(far.max(reach?)))
+}
+
+/// **How far a point of a face stands from `pivot`**: a lone vertex, or a
+/// closed carrier's farthest point ([`face_reach_below`]); the one place
+/// a face's reach from below is read off a point.
+fn point_reach<T: Decide>(point: Point3<T>, pivot: Point3<T>) -> geom_core::Lever<T> {
+    // census-origin: crates/topo/src/link/second_order.rs (`second_order::reach`'s
+    // point door, now a point of the face read as the point it is).
+    geom_brep::ExtentBall::point(point).lever_from(pivot)
+}
+
+/// **A closed carrier's farthest point from `pivot`**, every point of a
+/// face whose boundary holds no edge being a point of the face: a
+/// sphere's across its centre, `c + (c − p)·r/|c − p|`; a torus's on the
+/// tube circle across the axis from the pivot, out along the line from
+/// the pivot through that circle's point, the far side of the tube. A
+/// tighter construction of the region than the cover's ball, written in
+/// the cover's arm. `None` for every other kind (a spindle sheet, an open
+/// carrier, a spline), and where the pivot stands at the centre or on the
+/// axis, which no point of the face can (a structure decision).
+fn carrier_far_point<T: Decide>(surface: &Surface<T>, pivot: Point3<T>) -> Option<Point3<T>> {
+    let out_from = |c: Point3<T>, r: T| {
+        let d = c - pivot;
+        geom_core::structure_nonzero(d.norm_squared()).then(|| c + d * (r / d.norm()))
+    };
+    match surface {
+        Surface::Sphere { frame, radius } => out_from(frame.origin(), radius.get()),
+        Surface::Torus { frame, ring } => {
+            let axis = frame.axis_unit().get();
+            let d = pivot - frame.origin();
+            let radial = d - axis * d.dot(axis);
+            if !geom_core::structure_nonzero(radial.norm_squared()) {
+                return None;
+            }
+            let across = frame.origin() - radial * (ring.major_radius() / radial.norm());
+            out_from(across, ring.minor_radius())
+        }
+        _ => None,
+    }
 }
 
 /// Why a face's boundary gave no reach from below

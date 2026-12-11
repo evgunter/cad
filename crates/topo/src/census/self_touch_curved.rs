@@ -1010,11 +1010,12 @@ fn a_touch_inside_a_face_with_no_edge_reads_its_tangent_plane() {
 }
 
 /// **A whole ball's tangent plane is read over the face's reach at both
-/// bounds**: from below its lone vertex's distance from the point (the
-/// pole `(0, 0, 1)` from `(1, 0, 0)`, `√2`), from above the cover's far
-/// distance, past the ball's diameter. Every direction of the plane
-/// carries both. Red under the mutants that hand the plane its reach
-/// from above alone or from below alone.
+/// bounds**: from below the ball's farthest point from the touch (the
+/// face is its whole carrier, so across the centre, `|p − c| + r = 2`,
+/// wherever its lone vertex stands), from above the cover's far distance,
+/// no nearer. Every direction of the plane carries both. Red where the
+/// plane takes its reach from above alone or from below alone, or where
+/// the reach from below stops at the lone vertex (`√2` here).
 #[test]
 fn a_whole_balls_tangent_plane_is_read_at_both_bounds_of_its_reach() {
     let (body, face) = whole_ball(Point3::new(0.0, 0.0, 1.0));
@@ -1032,12 +1033,12 @@ fn a_whole_balls_tangent_plane_is_read_at_both_bounds_of_its_reach() {
                     panic!("the reach at both bounds: {:?}", d.arm());
                 };
                 assert!(
-                    (below.length() - 2f64.sqrt()).abs() < 1e-12,
-                    "from below the lone vertex: {below:?}"
+                    (below.length() - 2.0).abs() < 1e-12,
+                    "from below the antipode: {below:?}"
                 );
                 assert!(
-                    above.length() >= 2.0,
-                    "from above past the diameter: {above:?}"
+                    above.length() >= below.length(),
+                    "from above no nearer: {above:?}"
                 );
                 read += 1;
             }
@@ -1229,5 +1230,56 @@ fn a_corner_in_a_thorn_with_edges_3e5_apart_rests_as_the_base_read_it() {
             "|long| {:e}: {verdict:?}",
             long.norm()
         );
+    }
+}
+
+/// **A box edge off a whole ball rests wherever the ball's lone vertex
+/// stands** (row D-R1 of the second reading): a whole sphere face whose
+/// one loop is a lone vertex `gap` radians from the touch, a
+/// parallelepiped's corner on the ball with one 0.3 m edge lifted `3e-7`
+/// at its tip. `2417cd6b9a` rests it at every gap. Read from the lone
+/// vertex, the tangent plane's reach from below fell with the gap and
+/// refused the body below `escalate / gap`; read from the carrier, the
+/// ball's farthest point, it rests at every gap.
+#[test]
+fn a_box_edge_off_a_whole_ball_rests_wherever_its_lone_vertex_stands() {
+    let tol = Tol::witness();
+    for gap in [1.0f64, 1e-2, 1e-4] {
+        let d = 1e-6;
+        let n = Vec3::new(0.6, 0.0, 0.8);
+        let t = Vec3::unit_y();
+        let w = n.cross(t);
+        let (mut body, face) = whole_ball(Point3::origin() + n * gap.cos() + w * gap.sin());
+        let p = Point3::origin() + n;
+        let edges = [[d * 0.3, 0.3, 0.0], [0.3, -0.1, 0.1], [0.3, 0.05, -0.1]];
+        let [mut a, mut b, e] = edges.map(|[x, y, z]| n * x + t * y + w * z);
+        if a.cross(b).dot(e) < 0.0 {
+            std::mem::swap(&mut a, &mut b);
+        }
+        let part = mapped_cube::<f64>(move |u, v, q| p + a * u + b * v + e * q, tol);
+        let before: BTreeSet<VertexKey> = body.vertices.keys().collect();
+        let keep = census_entity_solid(&body, EntityId::Vertex(*before.first().unwrap())).unwrap();
+        let gone = crate::instance::graft_disjoint(&mut body, &part).unwrap();
+        for sh in body.solids.remove(gone).unwrap().shells {
+            body.shells[sh].solid = keep;
+            body.solids[keep].shells.push(sh);
+        }
+        body.solid_provenance.remove(gone);
+        let corner = body
+            .vertices
+            .keys()
+            .find(|&v| {
+                !before.contains(&v) && (body.points[body.vertices[v].point] - p).norm() < 1e-9
+            })
+            .unwrap();
+        let ties = Ties {
+            vf: vec![(corner, face)],
+            ..Ties::default()
+        };
+        let geo = snapshot(&body);
+        let keys = touch_keys(&geo, &ties, &[corner]).unwrap();
+        let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
+        let got = self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
+        assert!(matches!(got, TouchVerdict::Rest(_)), "gap {gap:e}: {got:?}");
     }
 }
