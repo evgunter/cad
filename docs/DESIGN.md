@@ -1303,9 +1303,10 @@ structure) or refuses typed, naming the lane that would recover it. Pipeline:
    or more records of one locus, the earliest in the file that every face
    moving onto it reads Zero against, over that face
    (`[topo.one-record.kept]`).
-   Two records that read undecided as one locus, over faces that share
-   no edge, stay two records: nothing import builds stands on that
-   reading.
+   Two records that read undecided as one locus at the file's band
+   (past ε_in and within K·ε_in), over faces that share no edge, stay
+   two records: nothing import builds stands on that reading. Within
+   ε_in they read Zero and are one record, as above.
    A net side whose control points read one point at the file's band is
    made exactly that point, the first control point in file order
    (**Extensibility**, above: a spline chart's singular set is read off its net).
