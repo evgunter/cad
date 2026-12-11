@@ -830,6 +830,7 @@ fn limb_verdict(
                 limb,
                 margin,
                 residual: definite(),
+                rectangle: false,
             });
             Err(SsiError::CertificateLimb { limb, margin })
         }
@@ -839,6 +840,7 @@ fn limb_verdict(
                     limb,
                     margin: cause.margin,
                     residual: RefusedResidual::InBand,
+                    rectangle: false,
                 });
             }
             Err(SsiError::CertificateEscalated { limb, cause })
@@ -1213,6 +1215,9 @@ pub(crate) fn hull_limb<T: Decide>(
 /// arms, so it bounds how far the extension's point is from the chart's
 /// own, and an escape inside the band is the reach [`hull_limb`] adds to
 /// the hull bound, as the iso lanes' `pcurve_iso_domain` adds theirs.
+/// A refusal refinement can locate is located on the pieces that escape,
+/// as the hull limb's is on its uncleared ones: the image shares the
+/// carrier's parameter.
 ///
 /// # Errors
 ///
@@ -1228,12 +1233,11 @@ pub(crate) fn chart_domain_limb<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
     at: &mut Refused,
 ) -> Result<f64, SsiError> {
-    let (over_u, over_v) = image_escape(image, span, knots_u.domain(), knots_v.domain()).ok_or(
-        SsiError::UnsupportedCertificate {
+    let ((over_u, over_v), escaped) = image_escape(image, span, knots_u.domain(), knots_v.domain())
+        .ok_or(SsiError::UnsupportedCertificate {
             what: "the image's coordinates have no certified enclosure over the edge's \
                    interval, so nothing holds it to its chart's knot rectangle",
-        },
-    )?;
+        })?;
     // A channel the net closes in is a seam an image may cross: its
     // window past the rectangle is a period over, which the composite
     // reads on the boundary cell's extension and not on the chart a
@@ -1259,13 +1263,34 @@ pub(crate) fn chart_domain_limb<T: Decide + Bounds + CertifiedEnclosure>(
     let reach =
         (at_up(arm_u.get().hi()) * at_up(over_u) + at_up(arm_v.get().hi()) * at_up(over_v)).hi();
     let decided = decide_reported("ssi_chart_domain", Margin::<T>::bound(reach), band);
-    limb_verdict(arm.sup_limb, decided, || RefusedResidual::Over(reach), at)?;
+    if locatable(&decided) {
+        let held = |past: f64, over: f64| past > 0.0 && over > 0.0;
+        at.spans.extend(
+            escaped
+                .iter()
+                .filter(|e| held(e.past.0, over_u) || held(e.past.1, over_v))
+                .map(|e| RefusedSpan { lo: e.lo, hi: e.hi }),
+        );
+    }
+    limb_verdict(arm.sup_limb, decided, || RefusedResidual::Over(reach), at).inspect_err(|_| {
+        if let Some(refusal) = at.refusal.as_mut() {
+            refusal.rectangle = true;
+        }
+    })?;
     Ok(reach)
 }
 
 /// The halvings [`image_escape`] cuts a piece by while its enclosure
 /// leaves the rectangle.
 const ESCAPE_ROUNDS: usize = 16;
+
+/// A piece of an image whose enclosure leaves the rectangle: its
+/// parameter interval and its escape past each channel.
+struct Escaped {
+    lo: f64,
+    hi: f64,
+    past: (f64, f64),
+}
 
 /// **Certified upper bounds of a 2-D image's escape past the rectangle
 /// `u × v`** over the pieces of its Bernstein form that meet `span`:
@@ -1274,13 +1299,14 @@ const ESCAPE_ROUNDS: usize = 16;
 /// a piece cut in half while it leaves the rectangle, for
 /// [`ESCAPE_ROUNDS`] rounds. The control hull alone over-states an
 /// escape by the curve's sag, which halving shrinks quadratically.
-/// `None` where an enclosure refuses.
+/// Beside the bounds, the last round's pieces that leave it. `None`
+/// where an enclosure refuses.
 fn image_escape(
     (knots, weights, coords): (&KnotVector, &[f64], &[Vec<Interval>]),
     (lo, hi): (f64, f64),
     u: (f64, f64),
     v: (f64, f64),
-) -> Option<(f64, f64)> {
+) -> Option<((f64, f64), Vec<Escaped>)> {
     let at = |x: f64| Interval::from_bounds(x, x);
     let past = |(d0, d1): (f64, f64), x: Interval| {
         let below = Bounds::hi(at(d0) - at(Bounds::lo(x)));
@@ -1289,6 +1315,7 @@ fn image_escape(
     };
     let mut cuts = vec![lo, hi];
     let mut over = (0.0_f64, 0.0_f64);
+    let mut escaped = Vec::new();
     for round in 0..=ESCAPE_ROUNDS {
         let data = CurveCertData::new(knots, weights, coords)
             .ok()?
@@ -1296,7 +1323,7 @@ fn image_escape(
         let (breaks, us) = data.coordinate_spans(0);
         let (_, vs) = data.coordinate_spans(1);
         over = (0.0, 0.0);
-        let mut halves = Vec::new();
+        escaped.clear();
         for ((ends, eu), ev) in breaks.windows(2).zip(&us).zip(&vs) {
             let (a, b) = (ends[0], ends[1]);
             if b <= lo || hi <= a {
@@ -1311,15 +1338,19 @@ fn image_escape(
             }
             over = (over.0.max(pu), over.1.max(pv));
             if pu > 0.0 || pv > 0.0 {
-                halves.push(geom_core::bracket_mid((a, b)));
+                escaped.push(Escaped {
+                    lo: a,
+                    hi: b,
+                    past: (pu, pv),
+                });
             }
         }
-        if halves.is_empty() || round == ESCAPE_ROUNDS {
+        if escaped.is_empty() || round == ESCAPE_ROUNDS {
             break;
         }
-        cuts.extend(halves);
+        cuts.extend(escaped.iter().map(|e| geom_core::bracket_mid((e.lo, e.hi))));
     }
-    Some(over)
+    Some((over, escaped))
 }
 
 /// The uniform breaks limb 2's composite is cut at: the carrier
@@ -2535,6 +2566,9 @@ pub(crate) struct LimbRefusal {
     pub(crate) margin: geom_core::MarginDiag,
     /// What refinement drives down.
     pub(crate) residual: RefusedResidual,
+    /// Whether it is limb 2's hold of the image to its chart's knot
+    /// rectangle ([`chart_domain_limb`]) rather than a bound on a residual.
+    pub(crate) rectangle: bool,
 }
 
 impl LimbRefusal {
@@ -4420,6 +4454,379 @@ mod tests {
             Some(0.5),
             "clear"
         );
+    }
+
+    /// **Limb 2's hold of the image to the knot rectangle locates its
+    /// refusal on the pieces that escape**: on the flat unit patch, the
+    /// quadratic image from `(0.2, 0.5)` to `(0.8, 0.5)` about the control
+    /// point `(0.5, −0.5000002)` dips 1e-7 m past `v = 0` around `t = ½`.
+    /// The refusal names the pieces over the dip and none off it, so
+    /// refinement halves there. Red against a
+    /// refusal that records no span, which stops refinement at the first
+    /// fit.
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+    fn the_rectangle_holds_refusal_is_located_on_the_escape() {
+        use super::{CHART_HULL, SsiError, chart_domain_limb};
+        use geom::{NurbsCurve2, NurbsSurface};
+        use geom_core::spline::KnotVector;
+        use geom_core::{Band, Point2, Point3};
+        let linear = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let chart = NurbsSurface::new(
+            linear(),
+            linear(),
+            vec![
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(0.0, 1.0, 0.0),
+                Point3::new(1.0, 0.0, 0.0),
+                Point3::new(1.0, 1.0, 0.0),
+            ],
+            vec![1.0; 4],
+        )
+        .unwrap();
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let image = NurbsCurve2::new(
+            knots.clone(),
+            vec![
+                Point2::new(0.2, 0.5),
+                Point2::new(0.5, -0.5000002),
+                Point2::new(0.8, 0.5),
+            ],
+            vec![1.0; 3],
+        )
+        .unwrap();
+        let band = Band::new(1.0e-10, 1.0e-8).unwrap();
+        let mut at = super::Refused::default();
+        let err = chart_domain_limb::<f64>(
+            (&knots, &[1.0; 3], &image.certified_coords()),
+            (0.0, 1.0),
+            (&linear(), &linear()),
+            &chart,
+            &CHART_HULL,
+            band,
+            &mut at,
+        )
+        .expect_err("an escape past the band refuses");
+        assert!(
+            matches!(err, SsiError::CertificateLimb { .. }),
+            "past the band: {err:?}"
+        );
+        assert!(
+            at.spans.iter().any(|r| r.lo <= 0.5 && 0.5 <= r.hi),
+            "the dip is located: {:?}",
+            at.spans
+        );
+        assert!(
+            at.spans.iter().all(|r| 0.4 < r.lo && r.hi < 0.6),
+            "and nothing off it: {:?}",
+            at.spans
+        );
+    }
+
+    /// The flat unit patch `S(u, v) = (u, v, 0)`, with its knots.
+    #[allow(clippy::unwrap_used)]
+    fn flat_unit_patch() -> (
+        geom::NurbsSurface<f64>,
+        geom_core::spline::KnotVector,
+        geom_core::spline::KnotVector,
+    ) {
+        use geom_core::Point3;
+        let linear =
+            || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let patch = geom::NurbsSurface::new(
+            linear(),
+            linear(),
+            vec![
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(0.0, 1.0, 0.0),
+                Point3::new(1.0, 0.0, 0.0),
+                Point3::new(1.0, 1.0, 0.0),
+            ],
+            vec![1.0; 4],
+        )
+        .unwrap();
+        (patch, linear(), linear())
+    }
+
+    /// A tube closed in `u` (its first control row is its last), open in
+    /// `v`, with its knots.
+    #[allow(clippy::unwrap_used)]
+    fn tube_closed_in_u() -> (
+        geom::NurbsSurface<f64>,
+        geom_core::spline::KnotVector,
+        geom_core::spline::KnotVector,
+    ) {
+        use geom_core::Point3;
+        let ku = || {
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2)
+                .unwrap()
+        };
+        let kv = || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let mut control = Vec::new();
+        for (x, y) in [(1.0, 0.0), (-1.0, 2.0), (-1.0, -2.0), (1.0, 0.0)] {
+            for z in [0.0, 1.0] {
+                control.push(Point3::new(x, y, z));
+            }
+        }
+        let tube = geom::NurbsSurface::new(ku(), kv(), control, vec![1.0; 8]).unwrap();
+        (tube, ku(), kv())
+    }
+
+    /// The polyline image through `points` at uniform knots on `[0, 1]`,
+    /// with its knots and weights.
+    #[allow(clippy::unwrap_used, clippy::cast_precision_loss)]
+    fn polyline_image(
+        points: &[(f64, f64)],
+    ) -> (
+        geom::NurbsCurve2<f64>,
+        geom_core::spline::KnotVector,
+        Vec<f64>,
+    ) {
+        use geom_core::Point2;
+        let n = points.len() - 1;
+        let mut knots = vec![0.0, 0.0];
+        knots.extend((1..n).map(|i| i as f64 / n as f64));
+        knots.extend([1.0, 1.0]);
+        let knots = geom_core::spline::KnotVector::clamped(knots, 1).unwrap();
+        let weights = vec![1.0; points.len()];
+        let image = geom::NurbsCurve2::new(
+            knots.clone(),
+            points.iter().map(|&(u, v)| Point2::new(u, v)).collect(),
+            weights.clone(),
+        )
+        .unwrap();
+        (image, knots, weights)
+    }
+
+    /// Limb 2's hold of `image` to `chart`'s knot rectangle over `span`
+    /// on the band `(1e-10, 1e-8)`, with what it left refinement.
+    #[allow(clippy::unwrap_used)]
+    fn hold_to_rectangle(
+        (image, knots, weights): &(
+            geom::NurbsCurve2<f64>,
+            geom_core::spline::KnotVector,
+            Vec<f64>,
+        ),
+        span: (f64, f64),
+        (chart, ku, kv): &(
+            geom::NurbsSurface<f64>,
+            geom_core::spline::KnotVector,
+            geom_core::spline::KnotVector,
+        ),
+    ) -> (Result<f64, super::SsiError>, super::Refused) {
+        let band = geom_core::Band::new(1.0e-10, 1.0e-8).unwrap();
+        let mut at = super::Refused::default();
+        let read = super::chart_domain_limb::<f64>(
+            (knots, weights, &image.certified_coords()),
+            span,
+            (ku, kv),
+            chart,
+            &super::CHART_HULL,
+            band,
+            &mut at,
+        );
+        (read, at)
+    }
+
+    /// **An escape through a closed channel is not held and locates
+    /// nothing; beside an escape through an open one, the refusal is
+    /// located on the open one alone**: on a tube closed in `u`, a
+    /// polyline image leaves `u = 1` by 1e-7 around `t = ¼` and `v = 0` by
+    /// 1e-7 around `t = ¾`, and its refusal names pieces around `¾` alone. The
+    /// same image with its `v` dip lifted inside leaves through the seam
+    /// alone: no refusal and no span. On the flat patch, open in `u`,
+    /// that escape refuses and is located.
+    ///
+    /// Red against: a span recorded for every escaping piece whatever its
+    /// channel, and a seam escape that refuses.
+    #[test]
+    #[allow(clippy::panic)]
+    fn a_seam_escape_is_not_located_and_an_open_one_beside_it_is() {
+        use super::SsiError;
+        let tube = tube_closed_in_u();
+        let both = polyline_image(&[
+            (0.9, 0.5),
+            (1.000_000_1, 0.5),
+            (0.5, 0.5),
+            (0.5, -1e-7),
+            (0.5, 0.5),
+        ]);
+        let (read, at) = hold_to_rectangle(&both, (0.0, 1.0), &tube);
+        assert!(
+            matches!(read, Err(SsiError::CertificateLimb { .. })),
+            "the open channel's escape refuses: {read:?}"
+        );
+        assert!(at.refusal.is_some(), "the refusal is recorded");
+        assert!(
+            at.spans.iter().any(|r| r.lo <= 0.75 && 0.75 <= r.hi)
+                && at.spans.iter().all(|r| 0.69 < r.lo && r.hi < 0.81),
+            "the spans cover the v dip alone: {:?}",
+            at.spans
+        );
+        let seam = polyline_image(&[
+            (0.9, 0.5),
+            (1.000_000_1, 0.5),
+            (0.5, 0.5),
+            (0.5, 0.1),
+            (0.5, 0.5),
+        ]);
+        let (read, at) = hold_to_rectangle(&seam, (0.0, 1.0), &tube);
+        assert!(
+            matches!(read, Ok(reach) if reach == 0.0),
+            "a seam escape alone is not held: {read:?}"
+        );
+        assert!(
+            at.spans.is_empty() && at.refusal.is_none(),
+            "and leaves refinement nothing: {at:?}"
+        );
+        let (read, at) = hold_to_rectangle(&seam, (0.0, 1.0), &flat_unit_patch());
+        assert!(read.is_err(), "open in u, the escape refuses: {read:?}");
+        assert!(
+            at.spans.iter().any(|r| r.lo <= 0.25 && 0.25 <= r.hi)
+                && at.spans.iter().all(|r| 0.1 < r.lo && r.hi < 0.4),
+            "the spans cover the u escape alone: {:?}",
+            at.spans
+        );
+    }
+
+    /// **An escape in the band is located as one past it is**: a dip of
+    /// 1e-9 m on the band `(1e-10, 1e-8)` escalates at
+    /// `ssi_chart_domain`, and the refusal carries its runs, so
+    /// refinement halves there rather than returning the escalation at
+    /// the first fit. Both dips are located, and nothing between them.
+    ///
+    /// Red against: a refusal located only past the band, and a span
+    /// across the gap between the dips.
+    #[test]
+    #[allow(clippy::panic)]
+    fn an_escape_in_the_band_is_located_on_both_dips() {
+        use super::SsiError;
+        let image = polyline_image(&[
+            (0.5, 0.5),
+            (0.5, -1e-9),
+            (0.5, 0.5),
+            (0.5, -1e-9),
+            (0.5, 0.5),
+        ]);
+        let (read, at) = hold_to_rectangle(&image, (0.0, 1.0), &flat_unit_patch());
+        let Err(SsiError::CertificateEscalated { cause, .. }) = &read else {
+            panic!("in the band: {read:?}");
+        };
+        assert_eq!(cause.predicate, Some("ssi_chart_domain"));
+        assert!(
+            matches!(
+                at.refusal.map(|r| r.residual),
+                Some(crate::ssi::refine::RefusedResidual::InBand)
+            ),
+            "{at:?}"
+        );
+        let covers = |t: f64| at.spans.iter().any(|r| r.lo <= t && t <= r.hi);
+        assert!(covers(0.25) && covers(0.75), "both dips: {:?}", at.spans);
+        assert!(
+            !covers(0.5) && at.spans.iter().all(|r| r.hi <= 0.5 || 0.5 <= r.lo),
+            "nothing between them: {:?}",
+            at.spans
+        );
+    }
+
+    /// **A carrier that genuinely dips past its wall's rim is refused
+    /// through refinement, not certified, and in a few rounds**: the
+    /// circle of radius 0.3 on the flat unit patch whose lowest point
+    /// lies `d` past `v = 0`, its image the carrier's own, held fixed
+    /// while refinement halves the states, as a dip no density of
+    /// samples moves. The hold's refusal is located, so refinement
+    /// halves once; the refused reach does not fall, so limb 3 is asked,
+    /// and where it refuses, refinement returns the hold's own refusal,
+    /// its reach the dip (escalated at `ssi_chart_domain` in the band),
+    /// not limb 3's.
+    ///
+    /// Red against: refinement that certifies the dip once the hold's
+    /// refusal is located, that halves a reach which does not fall past a
+    /// few rounds, or that returns limb 3's refusal for a stalled hold
+    /// (`TubeNotOneArc`).
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_genuine_dip_past_the_rim_is_refused_through_refinement() {
+        use super::{Lane, Limbs, SsiError, SsiLimb, certify_located};
+        use crate::ssi::ChartedNurbs;
+        use crate::ssi::march::MarchContext;
+        use crate::ssi::march::tests::{FixedSpeedR3, unit_ctx};
+        use geom::{NurbsCurve2, NurbsCurve3, Surface};
+        use geom_core::{Band, ErrorTextReading, MarginDiag, Point2, Point3, Vec3};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let (wall, ..) = flat_unit_patch();
+        let rho = 0.3_f64;
+        for d in [3e-9, 3e-8, 4e-7] {
+            let (cx, cy, h) = (0.5, rho - d, 0.1);
+            let (a0, a1) = (-0.39_f64, 0.61_f64);
+            let (m, th) = (0.5 * (a0 + a1), 0.5 * (a1 - a0));
+            let at = |phi: f64, r: f64| (cx + r * phi.sin(), cy - r * phi.cos());
+            let pts = [at(a0, rho), at(m, rho / th.cos()), at(a1, rho)];
+            let w = vec![1.0, th.cos(), 1.0];
+            let k = || {
+                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+                    .unwrap()
+            };
+            let carrier = NurbsCurve3::new(
+                k(),
+                pts.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect(),
+                w.clone(),
+            )
+            .unwrap();
+            let pcurve = NurbsCurve2::new(
+                k(),
+                pts.iter().map(|&(x, y)| Point2::new(x, y)).collect(),
+                w,
+            )
+            .unwrap();
+            let sphere = Surface::Sphere {
+                frame: geom::Frame::new(Point3::new(cx, cy, h), Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(
+                    (rho * rho + h * h).sqrt(),
+                    geom_core::Tol::witness(),
+                ),
+            };
+            let ctx = MarchContext {
+                max_steps: crate::ssi::SSI_MAX_STEPS,
+                ..unit_ctx(band)
+            };
+            let states: Vec<[f64; 3]> = [-0.8, -0.4, 0.0, 0.4, 0.8].map(|x| [x, 0.0, 0.0]).to_vec();
+            let mut rounds = 0;
+            let got = crate::ssi::refine::refine_by_certificate(
+                &FixedSpeedR3::at_speed(1.0),
+                states,
+                &ctx,
+                band,
+                |_, limbs| {
+                    rounds += usize::from(limbs == Limbs::All);
+                    let lane = Lane::Chart {
+                        partner: &sphere,
+                        wall: ChartedNurbs::mint(&wall).unwrap(),
+                        pcurve: &pcurve,
+                    };
+                    certify_located(&carrier, lane, 1.0, band, limbs).map(|_| ())
+                },
+            );
+            let held = match &got {
+                Err(SsiError::CertificateEscalated { limb, cause }) => {
+                    *limb == SsiLimb::HullSupChart && cause.predicate == Some("ssi_chart_domain")
+                }
+                Err(SsiError::CertificateLimb { limb, margin }) => {
+                    let reach = MarginDiag::diagnostic_f64_for_error_text(*margin);
+                    *limb == SsiLimb::HullSupChart
+                        && matches!(reach, ErrorTextReading::Value(r) if r >= d && r < 1.01 * d)
+                }
+                _ => false,
+            };
+            assert!(
+                held,
+                "a dip of {d:e} m past the rim is refused by the hold, its reach the dip: {got:?}"
+            );
+            assert!(
+                rounds <= 3,
+                "{d:e}: {rounds} rounds for a reach that does not fall"
+            );
+        }
     }
 
     /// **Limb 2's bound escalates at `Interval` with its margin as an
