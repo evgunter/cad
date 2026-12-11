@@ -2,12 +2,13 @@
 id: a-cells-depth-floor-is-read-off-its-own-area-not-one-count-per-pair
 kind: unit
 title: The walk's depth floor is read off each cell's own area (2⁻⁴⁰ of its window), not one 40-deep count shared by both cells of a pair
-status: review
+status: closed
 pr: 8930
 branch: embedcone/cell-floor
 opened: 2026-12-10
 priority: P1
 cost: M
+closed: 2026-12-11
 ---
 
 ## The unit
@@ -90,3 +91,7 @@ Follow-ups filed: `a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-bud
 - the far 100° rod at every ε (now the pair budget).
 
 **`LEAN`'s sentence** now states what was measured. Its re-derivation is filed as `work/embedwalk/lean-is-re-derived-under-the-per-cell-depth-floor.md`.
+
+## Closed
+
+2026-12-11 — PR 8930 merged (dual review, a concurrent pair on `e356b9a8db`, then one fix pass to `cf9ae8c984`). The floor is `clearance::at_floor`, one predicate on the cell, read before the grid by the split's cut and by `probe_here`; `clearance::floor_rows` pins it, each row red under its mutant. Off-default-ε readings measured against main at 1e-6 and 1e-12 over sweep, mesh, editor-core and topo, and re-pinned. Follow-ups: `a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget`, `a-pair-budget-refusal-names-the-deepest-touching-pair-it-stopped` (both P2), EMBEDWALK's `lean-is-re-derived-under-the-per-cell-depth-floor` (P3).
