@@ -3369,14 +3369,15 @@ mod tests {
         use super::Standing;
         let tol = Tol::witness();
         let square = test_support::square_path();
-        let turned = vec![
+        let turned = [
             Step::At(Point2::new(0.0, 0.0)),
             line_to(0.01, 0.0),
             Step::Turn(core::f64::consts::FRAC_PI_2),
             Step::Line(0.01),
             Step::LineTo(Target::Start),
         ];
-        let sites: [(&str, &[Step<f64>], &[Step<f64>]); 5] = [
+        type Site<'a> = (&'a str, &'a [Step<f64>], &'a [Step<f64>]);
+        let sites: [Site<'_>; 5] = [
             ("an empty loop", &[], &[]),
             ("after a lone at", &square[..1], &[]),
             ("an open end", &square[..3], &[]),
