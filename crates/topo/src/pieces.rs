@@ -410,6 +410,12 @@ mod tests {
     }
 
     fn sort(body: &mut Body<f64>) -> Result<(), PieceSortError> {
+        sort_at(body)
+    }
+
+    fn sort_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
+        body: &mut Body<T>,
+    ) -> Result<(), PieceSortError> {
         let tol = Tol::witness();
         sort_into_pieces(body, Band::linear(tol).unwrap(), tol, None, None)
     }
@@ -505,21 +511,30 @@ mod tests {
     }
 
     /// The two cubes of the rows below beside a third whose every plane's
-    /// origin is NaN, so no aimed ray reads it and its `V/A` margin cannot
-    /// be read; `two` keeps both cubes, else only the first.
-    fn beside_a_poisoned_cube(two: bool) -> Body<f64> {
+    /// origin is NaN, at a dual: no aimed ray reads it, and the dual reads
+    /// its volume's sign off the walk's sums, which the NaN poisons (a
+    /// certifying scalar reads it off the cube's corners, which hold no
+    /// NaN); `two` keeps both cubes, else only the first.
+    fn beside_a_poisoned_cube(two: bool) -> Body<geom_core::Dual64> {
+        use geom_core::Real as _;
         let tol = Tol::witness();
-        let cube = ([(0.0, 1.0), (0.0, 1.0), (0.0, 1.0)], false);
-        let other = ([(3.0, 4.0), (0.0, 1.0), (0.0, 1.0)], false);
-        let mut body = if two {
-            one_solid(&[cube, other])
+        let cubes: &[[Range; 3]] = if two {
+            &[
+                [(0.0, 1.0), (0.0, 1.0), (0.0, 1.0)],
+                [(3.0, 4.0), (0.0, 1.0), (0.0, 1.0)],
+            ]
         } else {
-            one_solid(&[cube])
+            &[[(0.0, 1.0), (0.0, 1.0), (0.0, 1.0)]]
         };
-        let mut poisoned = brick((6.0, 7.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let mut body = Body::<geom_core::Dual64>::new();
+        for &[x, y, z] in cubes {
+            crate::graft_disjoint_all_keyed(&mut body, &brick(x, y, z, tol)).unwrap();
+        }
+        let nan = geom_core::Dual64::from_f64(f64::NAN);
+        let mut poisoned = brick::<geom_core::Dual64>((6.0, 7.0), (0.0, 1.0), (0.0, 1.0), tol);
         for surface in poisoned.surfaces.values_mut() {
             if let crate::SurfaceSlot::Described(geom::Surface::Plane { frame, .. }) = surface {
-                *frame = frame.with_origin(geom_core::Point3::new(f64::NAN, f64::NAN, f64::NAN));
+                *frame = frame.with_origin(geom_core::Point3::new(nan, nan, nan));
             }
         }
         crate::graft_disjoint_all_keyed(&mut body, &poisoned).unwrap();
@@ -537,7 +552,7 @@ mod tests {
     fn a_poisoned_role_beside_two_pieces_offers_no_tolerance() {
         let mut body = beside_a_poisoned_cube(true);
         let third = body.shells().nth(2).unwrap().0;
-        let err = sort(&mut body).expect_err("the third shell's margin is poisoned");
+        let err = sort_at(&mut body).expect_err("the third shell's margin is poisoned");
         assert!(
             matches!(err, PieceSortError::RoleUnread { shell, .. } if shell == third),
             "{err:?}"
@@ -565,13 +580,13 @@ mod tests {
     fn an_unread_shell_beside_one_piece_stays_under_its_solid() {
         let mut body = beside_a_poisoned_cube(false);
         let before: Vec<_> = body.shells().map(|(k, _)| k).collect();
-        sort(&mut body).expect("silent beside one decided Outer");
+        sort_at(&mut body).expect("silent beside one decided Outer");
         assert_eq!(filed_with(&body, before[1]), before, "nothing moved");
     }
 
     /// The solid holding `shell` after the sort, and its shells.
     fn filed_with(
-        body: &Body<f64>,
+        body: &Body<impl geom_core::Decide>,
         shell: crate::entity::ShellKey,
     ) -> Vec<crate::entity::ShellKey> {
         body.solids()

@@ -1689,7 +1689,7 @@ pub(crate) enum Certified {
 /// row `carried_refusal_payloads_are_matchable_through_the_prelude` and a
 /// Python word per arm, both the façade crate's to write.
 ///
-/// **The falsifier is a Python caller who must tell a lane-free scalar's
+/// **The falsifier is a Python caller who must tell a dual's
 /// limit from a quadrature's** without reading the sentence. When the
 /// façade carries the reading, delete this paragraph and the disposition
 /// row with it.
@@ -1702,9 +1702,9 @@ pub enum SignLimit {
     /// A curved face's quadrature enclosure was still open at the last
     /// round its schedule runs.
     Quadrature,
-    /// The scalar holds no interval lane, so its sums are read against a
-    /// stated bound on their rounding ([`rounding_bound`]), and the volume
-    /// lies within it.
+    /// The scalar is a dual, whose lane holds no values, so its sums are
+    /// read against a stated bound on their rounding ([`rounding_bound`]),
+    /// and the volume lies within it.
     Scalar,
 }
 
@@ -8024,19 +8024,21 @@ mod wiring_rows {
     /// walk's sums against the stated bound.
     #[test]
     fn every_certifying_scalar_holds_its_quadrature_lane() {
-        fn holds<T: AtRestPolicy<QuadLane = QuadLane<T>>>() -> bool
-        where
-            T: geom_core::Certifies + geom_core::CertifiedBounds,
-        {
-            T::quad_lane().is_some_and(|lane| {
-                std::ptr::fn_addr_eq(lane.closed_form, QuadLane::<T>::certified().closed_form)
-            })
-        }
-        assert!(holds::<f64>(), "f64");
-        assert!(holds::<geom_core::Sym<f64>>(), "Sym<f64>");
-        assert!(holds::<geom_core::interval::Interval>(), "Interval");
+        // Which lane each `Some` holds is the pointer rows below.
+        assert!(<f64 as AtRestPolicy>::quad_lane().is_some(), "f64");
+        assert!(
+            <geom_core::Sym<f64> as AtRestPolicy>::quad_lane().is_some(),
+            "Sym<f64>"
+        );
+        assert!(
+            <geom_core::interval::Interval as AtRestPolicy>::quad_lane().is_some(),
+            "Interval"
+        );
         #[cfg(feature = "probe")]
-        assert!(holds::<geom_core::Probe>(), "Probe");
+        assert!(
+            <geom_core::Probe as AtRestPolicy>::quad_lane().is_some(),
+            "Probe"
+        );
     }
 
     #[cfg(feature = "probe")]
