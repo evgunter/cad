@@ -579,8 +579,7 @@ mod tests {
         let on_plane = decide_reported("bool_vertex_face_side", Margin::of(0.0), band).unwrap();
         let far = |v: VertexKey| {
             let q = body.resolve_vertex_point(v, crate::live::Proven);
-            let o = geom::plane_offset(plane.origin, plane.normal.get(), q);
-            Ok(PlaneSide::of_sign(if o > 0.0 { Sign::Positive } else { Sign::Negative }))
+            Offset::of(plane.origin, plane.normal.get(), q).side_as("bool_vertex_face_side", band)
         };
         let offset = Offset::of(plane.origin, normal, at);
         read_sections(

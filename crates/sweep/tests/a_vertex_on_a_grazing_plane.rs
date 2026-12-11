@@ -707,9 +707,8 @@ fn saddle_slab(theta: f64, d: f64) -> AtRestBody<f64> {
 /// diameter, 2), the section's sine is posed Zero before anything divides
 /// by it: the vertex refuses on its section, typed, by the sine's name,
 /// where a quotient through the sine read a side `±13 m` off. Turned
-/// `30ε` (`15ε` at that reach), the sine is posed apart, and the
-/// difference ends where the untilted slab's did before the pose, at the
-/// torus's frontier.
+/// `30ε` (`60ε` and more at that reach), the sine is posed apart and the
+/// vertex reads ON by its section: the difference goes on past it.
 #[test]
 fn a_slab_tangent_at_a_torus_saddle_refuses_on_the_tangency() {
     let torus = torus();
@@ -727,10 +726,10 @@ fn a_slab_tangent_at_a_torus_saddle_refuses_on_the_tangency() {
     }
     let r = topo::subtract(&torus, &saddle_slab(30.0 * e, 0.0), tol());
     assert!(
-        matches!(
+        !matches!(
             r,
-            Err(BooleanError::CurvedBooleanUnsupported {
-                kind: geom::SurfaceKind::Torus,
+            Err(BooleanError::Escalated {
+                decision: BooleanDecision::Coincidence(Coincide::VertexOnSection, _),
                 ..
             })
         ),

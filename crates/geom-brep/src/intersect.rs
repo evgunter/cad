@@ -2392,7 +2392,7 @@ pub fn cone_cone_apex_meeting<T: Real>(
     let cos_diff = two * ((alpha1 + alpha2) / two).sin() * ((alpha2 - alpha1) / two).sin();
     let on_sum = c1 * n1 + c2 * n2;
     let on_diff = cos_diff * n1 + c2 * apart / (n1 + n2);
-    let det = sum2 * diff2 - apart * apart;
+    let det = sum2 * diff2 - apart.powi(2);
     let base = sum * ((diff2 * on_sum - apart * on_diff) / det)
         + diff * ((sum2 * on_diff - apart * on_sum) / det);
     let (by_diff, by_sum) = (diff.cross(a1), a1.cross(sum));

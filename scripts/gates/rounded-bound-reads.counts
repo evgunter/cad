@@ -25,7 +25,6 @@ crates/topo/src/boolean/ops.rs other 1
 crates/topo/src/boolean/trace.rs other 1
 crates/topo/src/spline_trim.rs door 2 net_drift is the floor's cut, handed to Margin::less_floored; box_drift's sides widen the piece's box, each through with_charge and outward_ends
 crates/topo/src/spline_trim.rs mutant 1
-crates/topo/src/vertex_section.rs size 1 resolved_as: the reading's bound against the section's resolution
 crates/viewer/src/pickcache.rs other 4
 crates/viewer/src/pickindex.rs other 2
 crates/viewer/src/session/select.rs other 1

@@ -124,7 +124,6 @@ crates/geom/src/curves/conic.rs	prod	15	far-centre
 crates/geom/src/curves/conic.rs	test	9	oracle
 crates/geom/src/curves/conic/door_rows.rs	test	5	oracle
 crates/geom/src/curves/fit.rs	test	1	oracle
-crates/geom/src/frame.rs	prod	4	re-pose
 crates/geom/src/frame.rs	test	1	oracle
 crates/geom/src/pole_form.rs	test	2	oracle
 crates/geom/tests/curves/arc_window_adversarial.rs	test	6	oracle
@@ -185,7 +184,7 @@ crates/sweep/tests/a_keel_on_a_bores_ruling.rs	test	1	oracle
 crates/sweep/tests/a_slit_tip_on_a_curved_face_reads_its_full_turn.rs	test	1	oracle
 crates/sweep/tests/a_sweep_keeps_the_frame_it_is_handed.rs	test	2	oracle
 crates/sweep/tests/a_thin_cap_keeps_its_digits.rs	test	2	oracle
-crates/sweep/tests/a_vertex_on_a_grazing_plane.rs	test	3	oracle
+crates/sweep/tests/a_vertex_on_a_grazing_plane.rs	test	2	oracle
 crates/sweep/tests/blend2_r2_probes.rs	test	3	oracle
 crates/sweep/tests/blend_arms_centre_placement.rs	test	1	oracle
 crates/sweep/tests/blend_tworims.rs	test	1	oracle
@@ -212,7 +211,6 @@ crates/sweep/tests/spiric_rim.rs	test	1	oracle
 crates/sweep/tests/split_through_a_ruling.rs	test	2	oracle
 crates/sweep/tests/the_football_revolves.rs	test	1	oracle
 crates/sweep/tests/volume_premises_door_bodies.rs	test	1	oracle
-crates/topo/src/boolean/fan.rs	prod	1	pose
 crates/topo/src/boolean/fan.rs	test	1	oracle
 crates/topo/src/boolean/planar_lane_rows.rs	test	1	oracle
 crates/topo/src/boolean/section_cert/cone_pair_search.rs	test	8	oracle
@@ -245,7 +243,6 @@ crates/topo/src/spline_trim.rs	prod	36	re-pose,door
 crates/topo/src/spline_trim.rs	test	2	oracle
 crates/topo/src/test_support_samples.rs	test	1	oracle
 crates/topo/src/transform.rs	test	1	oracle
-crates/topo/src/vertex_section.rs	prod	6	re-pose
 crates/topo/tests/a_seamless_pipe_cut_by_an_oblique_plane_measures.rs	test	1	oracle
 crates/topo/tests/census_g2_carrier.rs	test	2	oracle
 crates/topo/tests/join_star_fixture.rs	test	1	oracle
