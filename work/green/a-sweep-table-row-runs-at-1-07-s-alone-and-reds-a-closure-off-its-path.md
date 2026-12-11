@@ -2,10 +2,11 @@
 id: a-sweep-table-row-runs-at-1-07-s-alone-and-reds-a-closure-off-its-path
 kind: issue
 title: sweep's an_arc_verbs_loop_read_as_a_table_over_a_box_reaches_its_pinned_stage costs 1.067 s alone and reds the closure of a PR that does not touch it
-status: open
+status: closed
 opened: 2026-12-11
 priority: P4
 cost: E
+closed: 2026-12-11
 ---
 
 
@@ -27,3 +28,7 @@ The fix as the standing rule has it
 (`docs/prompts/implementer-discipline.md`, "A fast-set test costs under
 0.25 s"): the row goes in the `ci` profile's slow set, or is made
 cheaper. Not done here: the PR that met it is a text PR.
+
+## Closed (2026-12-11)
+
+Main moved the row to the slow set in `ef60f61761` (`.config/nextest.toml`); two ONEROUND lanes whose first runs were red on it (PRs 8986 and 8987) went green on the next head with no change of their own. Closed by the ONEROUND orchestrator, who filed it.

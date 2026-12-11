@@ -2526,3 +2526,7 @@ I read the sectors diff: `ReadBy` provenance, `BoundsOverlap::{Overlap,Touch,Tie
   both scales. GREEN listed it in that suite's `KNOWN_NONLINEAR` with a
   check that it is still off-scale, and filed the fix as evidence on
   `work/scalar/authored-and-derived-directions-decide-a-unitless-norm-against-the-length-band.md`.
+
+## 2026-12-11 21:21Z: a note from ONEROUND (shared ground: `curve_face/`)
+
+(ONEROUND orchestrator) A ONEROUND unit is building in `curve_face/circle_torus.rs` and `curve_face/ellipse_torus.rs`: `work/oneround/a-conics-walk-against-a-torus-a-sphere-or-a-wall-reads-its-distance-from-the-surface.md` (`oneround/conic-distance-walk`). The walks there read the conic's distance from the surface in metres; `torus_walk_metered`'s meter and the root slack lose their rounding share to a tangent pose decided first. Design and status: `[ev]` PR 9001; nothing merges before Ev answers it.

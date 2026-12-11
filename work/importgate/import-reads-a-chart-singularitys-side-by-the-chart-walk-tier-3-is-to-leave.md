@@ -41,3 +41,45 @@ by retirement. It lands with or after the RESTCURVE row above, never
 before it. Filed by RESTCURVE's region-arm lane.
 
 - 2026-11-02 — moved from FOREIGN to IMPORTGATE by `git mv` when FOREIGN merged into IMPORTGATE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and FOREIGN had fallen far under it).
+
+## Evidence added 2026-12-11 (ONEROUND orchestrator)
+
+Two designers weighing the sphere loop's cusp question for ONEROUND
+(`analysis/design-fork/a-sphere-loops-junction-that-turns-by-nearly-half-a-turn`,
+`round-2/A.md` and `round-2/B.md`) both end at this row's move, and
+add to it:
+
+- **For a sphere the instrument import reads is the closed form, not
+  only the walk.** `locate` takes its side from
+  `geom_brep::props::curved::sphere_pole_left` (the stereographic
+  turning sum, with `Cusp::Rounding` and a plane test held against
+  rounding, looser than props' own premises), and falls to `walk_loop`
+  through `Sides::left_holds` where that declines. STEP import is
+  `sphere_pole_left`'s only consumer, so it, `PoleLeft`, `Cusp`,
+  `require_turn_read`, `plane_side` and the sphere arm of
+  `Sides::left_holds` go with this row.
+- **Measured on the crate** (`origin/main` at `4b3825279a`; unit
+  sphere, two section circles through one chord, poles 0.64 from the
+  lens): the walk decides lenses 1e-2 and 1e-3 of the radius wide and
+  straddles at 1e-4, with identical numbers at a band 400 times finer.
+  Nothing in the walk's decision reads the band, so on a 0.25 mm sphere
+  at ε = 1 µm it reads a 0.25 µm lens.
+- **Not everything in "Owed" can retire.** Tier 3 still reads a spindle
+  sheet's apex through `chart_singularity::holds`
+  (`topo::validate`'s `sheet_unshown`: the sheet's door leaves a point
+  on its axis unread), so `walk_loop`, `holds` and `Sides` stay for
+  that caller until the sheet door reads its axis points; only the
+  sphere arm goes.
+- **Unchecked by either:** whether `Charted` or pcurve data blocks a
+  body-free entry to the door, and whether a tied sub-band lens returns
+  the door's "no path settles" (which tier 3 lists as exempt and import
+  must refuse on).
+
+ONEROUND's unit
+`work/oneround/a-sphere-loops-cusp-and-a-pole-against-an-arc-are-decided-at-the-band.md`
+(`oneround/sphere-cusp`, in flight) does the half that does not wait
+for the door entry: props' premises at the band on re-posed
+quantities, and `sphere_pole_left` refusing an in-band or Zero cusp
+and an in-band pole where it falls to the walk today. After it the
+function holds no rounding charge and reads nothing the band holds;
+this row then deletes it.
