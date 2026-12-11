@@ -1600,29 +1600,46 @@ impl Enclosure<'_> {
 
     /// **Whether the face joins station `a` to station `b` within the
     /// band**, so that the two are one point of the boundary there and
-    /// no crossing. Only for one face read against its own whole patch:
-    /// the chart rectangle the two stations span lies in the face, and
-    /// the patch over it lies in the hull of its restricted control
-    /// points ([`NurbsSurface::rect_net`]). Where each of those points is
-    /// decided within the band of `a`'s point, a coincidence at
-    /// [`SELF_INTERSECTION_GAP`], the ball about `a`'s point holds the
-    /// hull, and so a path in the face from `a` to `b`. Any other
-    /// reading, an undecided one included, joins nothing.
+    /// no crossing. Only for one face read against its own whole patch,
+    /// where every chart rectangle between two of its points lies in the
+    /// face. The chart path is the polyline through `k + 1` stops from
+    /// `a` to `b`, each leg in the rectangle its two stops span, and the
+    /// patch over that rectangle in the hull of its restricted control
+    /// points ([`NurbsSurface::rect_net`]). Where every such point is
+    /// decided within the band of the path's middle point, a coincidence
+    /// at [`SELF_INTERSECTION_GAP`], the ball about that point holds the
+    /// path's image. `k` runs `1, 4, 16, 64`: one rectangle's corners
+    /// stand off a path oblique to the chart's axes by its sides, and
+    /// narrower legs shrink them. Any other reading, an undecided one
+    /// included, joins nothing.
     fn joins(&self, a: (f64, f64), b: (f64, f64), band: Band) -> bool {
         let Some(patch) = self.a.spline_chart().filter(|_| self.one_patch) else {
             return false;
         };
-        let span = |s: f64, t: f64| (s.min(t), s.max(t));
-        let Some(net) = patch.rect_net(span(a.0, b.0), span(a.1, b.1)) else {
-            return false;
+        let stop = |i: u32, k: u32| {
+            if i == k {
+                return b;
+            }
+            let t = f64::from(i) / f64::from(k);
+            (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
         };
+        let span = |s: f64, t: f64| (s.min(t), s.max(t));
         let at = |x: f64| Interval::from_bounds(x, x);
-        let centre = self.a.eval(at(a.0), at(a.1));
-        net.iter().all(|&p| {
+        let (mu, mv) = stop(1, 2);
+        let centre = self.a.eval(at(mu), at(mv));
+        let near = |p: Point3<Interval>| {
             matches!(
                 decide(SELF_INTERSECTION_GAP, Margin::of((p - centre).norm()), band),
                 Ok(Sign::Zero)
             )
+        };
+        [1, 4, 16, 64].into_iter().any(|k| {
+            (0..k).all(|i| {
+                let (p, q) = (stop(i, k), stop(i + 1, k));
+                patch
+                    .rect_net(span(p.0, q.0), span(p.1, q.1))
+                    .is_some_and(|net| net.into_iter().all(near))
+            })
         })
     }
 
@@ -11147,6 +11164,22 @@ mod self_join_rows {
         lifted(&NurbsSurface::new(ku, kv, control, vec![1.0; 6]).unwrap())
     }
 
+    /// The bilinear sheet `S(u, v) = (u − v, height · v, 0)` over the
+    /// unit square: its rulings in `v` run oblique to its `u` isos, so two
+    /// stations one ruling's step apart along `(1, 1)` sit `height` times
+    /// that step apart while their chart rectangle's corners stand the
+    /// whole step off.
+    fn sheared(height: f64) -> Surface<Interval> {
+        let k = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control = vec![
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(-1.0, height, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(0.0, height, 0.0),
+        ];
+        lifted(&NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap())
+    }
+
     fn on<'s>(
         s: &Surface<Interval>,
         one_patch: bool,
@@ -11194,7 +11227,11 @@ mod self_join_rows {
     /// [`SELF_INTERSECTION_GAP`], and the face's ruling joins them within
     /// the band: withdrawn. On [`folded_top`] the stations `(t, ½)` and
     /// `(1 − t, ½)` where the iso passes through itself coincide too, but
-    /// the face between them reaches the loop: confirmed. Red if a
+    /// the face between them reaches the loop: confirmed. On
+    /// [`sheared`], two stations a step apart along `(1, 1)` coincide
+    /// though their chart rectangle's corner stands the step off, past
+    /// the band: the path between them is read leg by leg, and joined.
+    /// Red if a
     /// self-crossing is confirmed between two points of one short ruling
     /// (the guard reads nothing), or if every coincidence of one face is
     /// withdrawn (the guard does not read the face between them). A
@@ -11216,6 +11253,22 @@ mod self_join_rows {
         assert!(
             !on(&wall, false, &cell).joins(a, b, band()),
             "two windows that are not one whole patch join nothing"
+        );
+        let sheet = sheared(0.1);
+        let step = 1.5 * band().zero();
+        let (a, b) = ((0.5, 0.5), (0.5 + step, 0.5 + step));
+        let over = on(&sheet, true, &cell);
+        assert!(
+            coincide(over.separation(a, b)),
+            "the oblique stations coincide"
+        );
+        assert!(
+            !coincide(over.separation(a, (b.0, a.1))),
+            "the oblique stations' chart rectangle reaches past the band"
+        );
+        assert!(
+            over.joins(a, b, band()),
+            "the face joins two stations along an oblique path"
         );
         let fold = lifted(&folded_top());
         let t = fold_station(&fold);
