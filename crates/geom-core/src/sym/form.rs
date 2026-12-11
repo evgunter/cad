@@ -1147,7 +1147,7 @@ fn settle_parts(mut num: Poly, keys: Keys, cx: Cx) -> Option<(Poly, Keys)> {
             add_keys(&mut out, &vec![(k.digest(), k, e)], 1);
             continue;
         }
-        match gcd::gcd(&num, &k, &mut gcd_work(cx.budget)) {
+        match settle_gcd(&num, &k, cx.budget) {
             Some(g) if g.as_constant().is_none() => {
                 let rest = k.div_exact_any(&g)?;
                 let (_, rest) = gcd::monic(&rest)?;
@@ -1167,6 +1167,39 @@ fn settle_parts(mut num: Poly, keys: Keys, cx: Cx) -> Option<(Poly, Keys)> {
         return settle_parts(num, out, cx);
     }
     Some((num, out))
+}
+
+std::thread_local! {
+    /// [`settle_gcd`]'s answers on this thread, by the two inputs'
+    /// digests and the work bound.
+    static SETTLE_GCDS: core::cell::RefCell<std::collections::HashMap<(u128, u128, usize), Option<Poly>>> =
+        core::cell::RefCell::default();
+}
+
+/// The entries [`SETTLE_GCDS`] holds before it is emptied.
+const SETTLE_GCDS_CAP: usize = 1 << 14;
+
+/// **[`gcd::gcd`] of a numerator and a key, remembered.** The gcd is a
+/// pure function of the two polynomials and the work it may spend, and
+/// a proof asks the same pair again and again: the door's rows rebuild
+/// the same nodes, and a sum's keys meet the same numerators — on the
+/// corpus's `die`, 5016 of 9041 asks repeated a pair already asked
+/// (`sym/lowterms`, the door's profile). The digests are the canonical
+/// ones an atom is keyed by.
+fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
+    let key = (num.digest(), k.digest(), budget.max_work());
+    if let Some(hit) = SETTLE_GCDS.with(|m| m.borrow().get(&key).cloned()) {
+        return hit;
+    }
+    let g = gcd::gcd(num, k, &mut gcd_work(budget));
+    SETTLE_GCDS.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() >= SETTLE_GCDS_CAP {
+            m.clear();
+        }
+        m.insert(key, g.clone());
+    });
+    g
 }
 
 /// The indeterminates `p` carries, sorted and distinct.

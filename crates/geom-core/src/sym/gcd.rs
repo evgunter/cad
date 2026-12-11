@@ -270,26 +270,18 @@ fn mp_from(mut terms: Vec<(Exps, u64)>, p: u64) -> Mp {
 /// each group a univariate polynomial in variable `k` (whose exponent
 /// is zeroed in the key), keys descending.
 fn split_at(a: &Mp, k: usize) -> Vec<(Exps, Up)> {
-    let mut groups: Vec<(Exps, Up)> = Vec::new();
+    let mut groups: std::collections::BTreeMap<Exps, Up> = std::collections::BTreeMap::new();
     for (e, c) in a {
         let mut key = e.clone();
         let d = usize::from(key[k]);
         key[k] = 0;
-        let at = match groups.iter().position(|(g, _)| *g == key) {
-            Some(i) => i,
-            None => {
-                groups.push((key, Up::new()));
-                groups.len() - 1
-            }
-        };
-        let up = &mut groups[at].1;
+        let up = groups.entry(key).or_default();
         if up.len() <= d {
             up.resize(d + 1, 0);
         }
         up[d] = *c;
     }
-    groups.sort_by(|a, b| b.0.cmp(&a.0));
-    groups
+    groups.into_iter().rev().collect()
 }
 
 fn join(groups: &[(Exps, Up)], k: usize, p: u64) -> Mp {
@@ -528,6 +520,9 @@ pub(super) fn gcd(a: &Poly, b: &Poly, work: &mut Work) -> Option<Poly> {
     if !va.iter().any(|v| vb.binary_search(v).is_ok()) {
         return Some(Poly::one());
     }
+    if projected_coprime(a, b, work)? || projected_coprime(b, a, work)? {
+        return Some(Poly::one());
+    }
     let mut acc: Option<(Vec<Exps>, Vec<BigInt>, BigInt)> = None;
     for &p in primes() {
         let (Some(ap), Some(bp)) = (image(a, &vars, p), image(b, &vars, p)) else {
@@ -596,6 +591,67 @@ pub(super) fn gcd(a: &Poly, b: &Poly, work: &mut Work) -> Option<Poly> {
         }
     }
     None
+}
+
+/// **Coprime, proved on a projection**: `a`'s variables that `b` lacks
+/// set to fixed points of `Z/p`, and the gcd taken in `b`'s variables
+/// alone — for a numerator of hundreds of terms against a key in a
+/// handful of variables, a gcd of a few terms instead of one in every
+/// variable of both.
+///
+/// Why a constant image proves `gcd(a, b) = 1` over `Q`. The gcd `g`
+/// divides `b`, so it lies in `b`'s variables. Take `g` monic under
+/// grlex and `b = g·r`. Every coefficient of `b` has a `p`-integral
+/// image and none vanishes (the prime is skipped otherwise), so `b`'s
+/// content has `p`-adic valuation zero and its leading coefficient,
+/// `r`'s, is a `p`-unit — so `r`'s content has valuation at most zero
+/// and, contents multiplying (Gauss), `g`'s has valuation at least
+/// zero: `g` is `p`-integral with leading coefficient one, and its
+/// image `ḡ` is non-constant. `ḡ` divides `b̄`, and it divides `ā`
+/// with the other variables at ANY values, since `g` does not involve
+/// them. So a non-constant `g` gives a non-constant gcd of the
+/// projected images, and Brown's image ([`brown`]) is never of lower
+/// degree than the true one where the leading coefficients survive.
+/// `Some(false)` is no claim either way — the caller computes the gcd
+/// in full.
+fn projected_coprime(a: &Poly, b: &Poly, work: &mut Work) -> Option<bool> {
+    let vb = variables([b]);
+    let va = variables([a]);
+    if va.iter().all(|v| vb.binary_search(v).is_ok()) {
+        return Some(false);
+    }
+    'primes: for &p in primes().iter().take(2) {
+        let Some(bp) = image(b, &vb, p) else {
+            continue;
+        };
+        if bp.len() != b.terms().len() {
+            continue;
+        }
+        work.spend(a.terms().len())?;
+        let mut terms = Vec::with_capacity(a.terms().len());
+        for (m, c) in a.terms() {
+            let Some(mut cc) = rat_mod(c, p) else {
+                continue 'primes;
+            };
+            let mut e = vec![0u16; vb.len()];
+            for &(id, d) in m {
+                match vb.binary_search(&id) {
+                    Ok(i) => e[i] = u16::try_from(d).ok()?,
+                    Err(_) => {
+                        let j = va.binary_search(&id).ok()? as u64;
+                        cc = mulm(cc, powm(point(1000 + j, p), u64::from(d), p), p);
+                    }
+                }
+            }
+            terms.push((e, cc));
+        }
+        let ap = mp_from(terms, p);
+        if ap.is_empty() {
+            return Some(false);
+        }
+        return Some(is_constant(&brown(&ap, &bp, vb.len(), p, work)?));
+    }
+    Some(false)
 }
 
 fn degree_of(s: &[Exps]) -> u32 {
