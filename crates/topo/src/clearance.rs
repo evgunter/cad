@@ -2146,6 +2146,7 @@ fn walk<T: Real, Q: Question<T>>(
                 continue;
             };
             deepest = deepest.max(task.pair.depth);
+            crate::gate_measure::visit(x.face, y.face);
             if q.pair(&mut w, task, x, y).is_break() {
                 w.receipt.abandoned += w.left + w.next.len();
                 return (w.receipt, deepest);
@@ -6498,6 +6499,8 @@ pub fn embedded<
     if crate::gate_measure::on() {
         let n = faces.len();
         let _ = crate::gate_measure::named_take();
+        let _ = crate::gate_measure::exits_take();
+        let _ = crate::gate_measure::visits_take();
         let t = std::time::Instant::now();
         let report = embedded_unlogged(of, faces, band, budgets);
         let named = crate::gate_measure::named_take();

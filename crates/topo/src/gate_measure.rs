@@ -17,6 +17,42 @@ thread_local! {
     static TIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static NAMED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static GATE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static EXITS: std::cell::RefCell<std::collections::BTreeMap<u32, usize>> =
+        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+    static VISITS: std::cell::RefCell<std::collections::BTreeMap<(FaceKey, FaceKey), usize>> =
+        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+/// A `Local` exit of `injective`, by line.
+pub fn exit(line: u32) {
+    EXITS.with(|e| *e.borrow_mut().entry(line).or_default() += 1);
+}
+
+/// A cell pair the walk classified, by its two faces.
+pub fn visit(a: FaceKey, b: FaceKey) {
+    VISITS.with(|e| *e.borrow_mut().entry((a, b)).or_default() += 1);
+}
+
+pub fn exits_take() -> String {
+    let m = EXITS.with(|e| std::mem::take(&mut *e.borrow_mut()));
+    let mut v: Vec<(u32, usize)> = m.into_iter().collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1));
+    v.iter()
+        .take(8)
+        .map(|(l, n)| format!("L{l}:{n}"))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+pub fn visits_take() -> String {
+    let m = VISITS.with(|e| std::mem::take(&mut *e.borrow_mut()));
+    let mut v: Vec<((FaceKey, FaceKey), usize)> = m.into_iter().collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1));
+    v.iter()
+        .take(4)
+        .map(|((a, b), n)| format!("{a:?}/{b:?}:{n}"))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// A split that halved an axis a reading named.
@@ -140,7 +176,7 @@ pub fn log<T: geom_core::Real>(
     };
     let c = &r.receipt;
     write(&format!(
-        "{tag}\t{}\t{}\t{}\t{}\t{:.3}\t{}\t{}\t{}\t{}\tsplits={} refused={} discharged={} named={}\n",
+        "{tag}\t{}\t{}\t{}\t{}\t{:.3}\t{}\t{}\t{}\t{}\tsplits={} refused={} discharged={} named={} exits={} visits={}\n",
         bin(),
         test_name(),
         std::any::type_name::<T>(),
@@ -154,5 +190,7 @@ pub fn log<T: geom_core::Real>(
         c.refused,
         c.discharged,
         hinted,
+        exits_take(),
+        visits_take(),
     ));
 }
