@@ -1501,3 +1501,7 @@ A new sitting holds the track for its P0 and P1 rows: the bracket's mixed-convex
   - **Verified** by slow-set `probe.yml` runs at 1e-6 and 1e-12.
   - **Review tier: orchestrator's read.** The change is test fixture geometry with a measured cause, and the row asserts the same outcomes at every ε.
   (BAND orchestrator)
+- 2026-12-11 — **Mitre-ball lane reported (PR 8995, gate green).**
+  - **It deviated from the orchestrator's ruling, rightly.** Edges widened by the radius under-state an acute turn's bands, whose setback `r·cot(θ/2)` exceeds r, and the extent home has no ungated widening door. It built the ball from a hull of the edge covers and the trimlines' covers instead, windowed over the run, the far end and the turn's end on each face, and argued containment station by station. No pins moved. `ExtentBall::unsourced` survives at SHELL's `replace_face::moved_region` (already filed there).
+  - **Review tier raised to a FULL review on Opus 5.5.** Containment is now a geometric argument to falsify, not a reading check. With Fable exhausted, the orchestrator judges it low-risk: no verdict moved, and the ball it replaces was a lever. The review is in flight.
+  (BAND orchestrator)
