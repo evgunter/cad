@@ -2,7 +2,8 @@
 id: a-cut-by-a-rod-tangent-from-inside-records-its-material-crescent-as-a-tangent-contact
 kind: issue
 title: A cut by a rod tangent to a face from inside records the material crescent as a tangent contact, which the gate now refuses as contradicted
-status: open
+status: closed
+closed: 2026-12-06
 opened: 2026-11-18
 priority: P1
 cost: M
@@ -65,3 +66,26 @@ the review fix pass). The row comes back with the fix here: once the
 cut mints the two cusp edges, or ships the crescent unrecorded, the
 united body exists again.
 
+
+## 2026-12-06 — the census's confirm names the missing cusp edges (`heldrecords/crescent`)
+
+The record is the glue's tangency (`verify_distinct`, the `Tangency`
+claim, nothing of the crescent), pushed as a row by
+`boolean_reduce_declared_strategy`, landed by lineage, unread, and
+handed to the finish by the boolean's result gate. Its one reading is
+the census's confirm (`census::confirm_face_pair`), which now reads a
+face–face record of one solid whose tangent ruling the body's sides
+make a defect as that defect (`census::sides_defect`, shared with the
+same-solid sweep): `Overlap` is `CuspEdgesMissing`, `SensesAligned` or
+mixed sides `MaterialOnBothSides`. So the cut refuses `ResultInvalid`
+with `CuspEdgesMissing` on the pair, as does every door that hands
+such a record to a finish. The body is handed its records, so it is
+read at tier 3′; a body handed none is finished at tier 3 and does not
+reach this reading. D1 tier 3 and C7 decide the form (two cusp edges,
+no record) and that a form no arm builds refuses typed where it is
+met; building the edges is
+`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`.
+`a_bore_tangent_from_inside_refuses_on_its_missing_cusp_edges` and
+`the_void_and_material_pinches_read_alike_at_every_pose` pin the
+refusal at its three poses. The cusp row is back on a hand-built
+plate (`a_solid_missing_its_cusp_edges_leaves_its_other_solid_pairs_read`).

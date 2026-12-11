@@ -16,10 +16,10 @@
 //! too, each seam adding its two pieces to its node. A rod capped at the
 //! axes' meeting point has its rim through both nodes, and builds: the
 //! tee, and two rods both capped there, whose caps cross in a line from
-//! node to node. A bore's square mouth and a rod's foot on a plate
-//! through a node refuse typed, as does an edge along one of the
-//! section's ellipses; a mouth cut steeply enough builds; and a seam or a
-//! rim near a node answers alike in either operand order. Rods and bores build in every pairing: two crossing bores, a
+//! node to node. A mouth cut steeply builds (the rest of the class of a
+//! rim through a node, `rim_star_nodes`); an edge along one of the
+//! section's ellipses refuses typed; and a seam or a rim near a node
+//! answers alike in either operand order. Rods and bores build in every pairing: two crossing bores, a
 //! slanted bore whose difference is one solid pinched to itself, and a
 //! rod against a bore, each in its row below. The last row turns the rod within a hair of the bore's
 //! axis, where the walls are glued and no node is read: there the
@@ -29,7 +29,7 @@
 
 use core::f64::consts::PI;
 
-use crate::common::germ_pair::{cyl, repose, spin};
+use crate::common::germ_pair::{cyl, repose, repose_map, spin};
 use crate::common::touch_union::only_curved_within_reach;
 use geom_core::{Point3, Tol, Vec3};
 use sweep::test_support::finished;
@@ -163,16 +163,6 @@ fn equal_cylinders_with_meeting_axes_build_every_operation_at_the_closed_forms()
         let nodes = [Point3::new(r, 0.0, 0.0), Point3::new(-r, 0.0, 0.0)];
         assert_family(&a, &b, (theta, r), nodes, &format!("{deg}°, r = {r}"));
     }
-}
-
-/// The map [`repose`] moves a body by.
-fn repose_map() -> geom_core::Affine3<f64> {
-    let r = geom_core::Affine3::rotation_about_axis(
-        Point3::new(0.0, 0.0, 0.0),
-        Vec3::new(1.0, 2.0, 3.0).normalize(),
-        0.7,
-    );
-    geom_core::Affine3::from_parts(r.linear, r.translation + Vec3::new(0.3, -0.45, 0.6))
 }
 
 /// **The same family re-posed**: the nodes move with the operands, and
@@ -482,80 +472,6 @@ fn a_rim_through_the_nodes_builds_at_an_oblique_angle() {
     }
 }
 
-/// **A bore's square mouth and a rod's foot through the nodes refuse
-/// typed.**
-/// Two rims the one-sided fan does not build, each a circle through both
-/// nodes as a rod's capped end is:
-///
-/// - *a bore's mouth*, opening square to its axis in its brick's face at
-///   the axes' meeting point. Along a rod's rim the rod's wall lies inside the other
-///   rod's, so its cap meets that wall at the node alone; along the
-///   mouth the bore's wall lies inside the rod's too, and its material
-///   is outside it, so the rod's wall cuts the brick's face in a curve
-///   tangent to the mouth at each node;
-/// - *a rod's foot*, where a rod stands on a plate whose top is at the
-///   meeting point: the wall meets the plate in a reflex edge, and the
-///   plate runs on under the node.
-///
-/// Each refuses `NodeUnbuilt(OnBoundary)`, naming the operand with the
-/// rim in either operand order, the other rod through or capped there
-/// itself. Every operation, both poses.
-#[test]
-fn a_bores_square_mouth_and_a_rods_foot_through_the_nodes_refuse_typed() {
-    let tol = Tol::witness();
-    let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
-    let bore = bored([(-3.0, 3.0), (-3.0, 3.0), (0.0, 3.0)], rod(-1.0, 4.0));
-    let plate = finished(
-        "the plate",
-        sweep::test_support::brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (-3.0, 0.0), tol),
-        tol,
-    );
-    let post = topo::union(&plate, &finished("the rod", rod(0.0, 3.0), tol), tol)
-        .expect("the post")
-        .body()
-        .expect("the post is a body")
-        .body
-        .clone()
-        .into_body();
-    use topo::Operand::{A, B};
-    for (rim, rimmed) in [("the bore's mouth", bore), ("the rod's foot", post)] {
-        for (what, rod) in [
-            ("a rod through", across(&rod(-4.0, 4.0))),
-            ("a rod capped there", across(&rod(0.0, 4.0))),
-        ] {
-            for (pose, x, rod) in [
-                ("direct", rimmed.clone(), rod.clone()),
-                ("re-posed", repose(&rimmed), repose(&rod)),
-            ] {
-                let (x, rod) = (
-                    finished("the rimmed", x, tol),
-                    finished("the rod", rod, tol),
-                );
-                for (op, r, named) in [
-                    ("x ∪ rod", topo::union(&x, &rod, tol), A),
-                    ("rod ∪ x", topo::union(&rod, &x, tol), B),
-                    ("x ∩ rod", topo::intersect(&x, &rod, tol), A),
-                    ("rod ∩ x", topo::intersect(&rod, &x, tol), B),
-                    ("x ∖ rod", topo::subtract(&x, &rod, tol), A),
-                    ("rod ∖ x", topo::subtract(&rod, &x, tol), B),
-                ] {
-                    assert!(
-                        matches!(
-                            r,
-                            Err(topo::BooleanError::NodeUnbuilt {
-                                why: topo::NodeWhy::OnBoundary(operand),
-                                ..
-                            }) if operand == named
-                        ),
-                        "{rim} (x), {what}, {pose}, {op}: the rim through the node, naming \
-                         {named:?}, got {r:?}"
-                    );
-                }
-            }
-        }
-    }
-}
-
 /// How one cell of a near-node row answered.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Answer {
@@ -603,8 +519,28 @@ impl Answer {
 ///   (`work/tang/two-caps-one-off-the-station-desync-the-join.md`).
 ///
 /// Every operation in both operand orders, the differences both ways:
-/// all six build, at the closed forms, or all six refuse with one kind
-/// of refusal, and none ends in a kernel fault.
+/// each operation answers alike in either operand order, and none ends
+/// in a kernel fault at the offsets read here. Ten zeros off, which this
+/// row does not read, every *one cap* cell ends in the join's in-band
+/// escalation, which aborts
+/// (`work/embedcorner/a-cap-ten-zeros-off-a-node-aborts-at-the-join.md`).
+/// Every pose but one builds in all six cells, at the closed forms, or
+/// refuses in all six with one kind of refusal.
+///
+/// That one is *one cap* from the crossings' band edge to `√(2Kε)`: the
+/// rim bulges `d²/2` out of `A`'s wall between its two crossings, so a
+/// result that keeps `B`'s cap keeps a lune that thin, and the result's
+/// gate refuses it (`[tolerance]`'s structural act). `A ∪ B`, `B ∪ A`
+/// and `B ∖ A` keep it and refuse; `A ∩ B`, `B ∩ A` and `A ∖ B` do not
+/// and build. The refusal stands as the lune's width reads: at four of
+/// the five offsets (15 and 40 zeros, `0.03` and `0.3·√escalate`) the
+/// width reads Zero, which no act built reads, so it stands unbuilt
+/// (row 2, `Refusal::Limit`); at `√escalate` it reads in band, the
+/// operands' ill-conditioning, ranked by its margin (row 1). At the
+/// band edge `√(2Kε)` itself the cells answer by operand order, `A ∪ B`
+/// building where `B ∪ A` refuses, the one exception to "alike", which
+/// the row does not read
+/// (`work/embedcorner/the-lune-at-the-band-edge-answers-by-operand-order.md`).
 ///
 /// **Listed apart, two poses that answer by operand order**
 /// (`work/tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order.md`).
@@ -632,7 +568,7 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
     let (zero, root) = (band.zero(), band.escalate().sqrt());
     let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
     let (v_through, v_capped) = (4.0 * PI, 2.0 * PI);
-    let (mut built, mut ring_refused, mut splits) = (0, 0, 0);
+    let (mut built, mut ring_refused, mut splits, mut lunes) = (0, 0, 0, 0);
     // In zeros of the band, then in `√escalate` (with that multiple).
     let offsets = [0.3, 0.8, 1.0, 1.5, 4.0, 7.0, 15.0, 40.0]
         .map(|k| (k * zero, None))
@@ -756,6 +692,34 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
                         "{cut}: every cell escalates: {answers:?}"
                     );
                 }
+                Owes::Alike
+                    if what == "one cap" && k > 7.5 && d < (2.0 * band.escalate()).sqrt() =>
+                {
+                    let lune = Answer::Refused(topo::BooleanErrorKind::ResultInvalid);
+                    assert_eq!(
+                        answers,
+                        [lune, lune, Built, Built, Built, lune],
+                        "{cut}: the cells that keep the lune refuse it, the others build"
+                    );
+                    // In band at `√escalate`, Zero at every other offset.
+                    let in_band = roots == Some(1.0);
+                    for (op, r, _) in &cells {
+                        let Err(e) = r else {
+                            continue;
+                        };
+                        let standing = e.refusal();
+                        assert!(
+                            if in_band {
+                                matches!(standing, Ok(geom_core::ladder::Refusal::Margin(_)))
+                            } else {
+                                standing == Ok(geom_core::ladder::Refusal::Limit)
+                            },
+                            "{cut}, {op}: the lune stands as its width reads \
+                             (in band: {in_band}): {standing:?}"
+                        );
+                    }
+                    lunes += 1;
+                }
                 Owes::Alike => assert!(
                     answers.iter().all(|x| *x == answers[0]),
                     "{cut}: every operation and order answers alike: {answers:?}"
@@ -843,6 +807,10 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
         "the ring's cells were read: {ring_refused}"
     );
     assert_eq!(splits, 4, "both poses that answer by order, at two offsets");
+    assert_eq!(
+        lunes, 5,
+        "the lune refused at 15 and 40 zeros, 0.03, 0.3 and 1·√escalate"
+    );
 }
 
 /// **An arc beside a far node refuses as itself.** `A` is three parts
@@ -921,21 +889,18 @@ fn steep_mouthed_bore() -> Body<f64> {
     bored_from(finished("the brick", brick, tol), rod(-9.0, 9.0))
 }
 
-/// **A bore's steep mouth through the nodes builds.** Whether a rim
-/// builds is one reading: the partner's wall keeps out of the rim's cap
-/// (`vtxfac::rim_clear`). A rod's square end passes it and a bore's
-/// square mouth does not. A mouth cut steeper than the section's
-/// ellipses passes it too: along such a mouth the rod's wall lies
-/// outside the bore's material. The bore of [`steep_mouthed_bore`]
+/// **A bore's steep mouth through the nodes builds.** A mouth cut
+/// steeper than the section's ellipses is a convex rim whose cap the
+/// rod's wall keeps out of: along it the rod's wall lies outside the
+/// bore's material, so the node mints the walls' rays alone. The bore of [`steep_mouthed_bore`]
 /// against a rod about `y`, through or capped at the meeting point on
 /// the mouth's side, builds every operation in both orders at the closed
 /// forms: the rod and the brick share `3√5·π/2`, a slab `3` thick cut at
 /// the mouth's slope, less the half bicylinder `8/3` the bore removes.
 ///
 /// The same rod capped there on the other side has its rim's gap
-/// opposite the mouth's: no ray is left to both walls, the parts touch
-/// at the nodes alone, and the node refuses `NodeUnbuilt(OnBoundary)`,
-/// naming the first operand, each having a rim there.
+/// opposite the mouth's, and the parts touch at the nodes alone
+/// (`rim_star_nodes::two_rims_with_opposite_gaps_touch_at_the_nodes`).
 #[test]
 fn a_bores_steep_mouth_through_the_nodes_builds() {
     let tol = Tol::witness();
@@ -982,27 +947,6 @@ fn a_bores_steep_mouth_through_the_nodes_builds() {
             );
         }
     }
-    let r = finished("the rod", across(&rod(0.0, 4.0)), tol);
-    for (op, got) in [
-        ("bore ∪ rod", topo::union(&bore, &r, tol)),
-        ("rod ∪ bore", topo::union(&r, &bore, tol)),
-        ("bore ∩ rod", topo::intersect(&bore, &r, tol)),
-        ("rod ∩ bore", topo::intersect(&r, &bore, tol)),
-        ("bore ∖ rod", topo::subtract(&bore, &r, tol)),
-        ("rod ∖ bore", topo::subtract(&r, &bore, tol)),
-    ] {
-        assert!(
-            matches!(
-                got,
-                Err(topo::BooleanError::NodeUnbuilt {
-                    why: topo::NodeWhy::OnBoundary(topo::Operand::A),
-                    ..
-                })
-            ),
-            "a rod capped on the far side, {op}: two rims with opposite gaps, naming the \
-             first operand, got {got:?}"
-        );
-    }
 }
 
 /// A unit rod about `z` over `z ∈ [z0, z1]`, its seam turned `phi`.
@@ -1029,7 +973,10 @@ fn rod_at(z0: f64, z1: f64, phi: f64) -> Body<f64> {
 ///   pierce reads the partner wall through the plane the sweep found it
 ///   on. A cap builds at its closed form (at ε 1e-12 its short ruling
 ///   refuses at its pcurve,
-///   `work/pcert/a-short-ruling-on-a-cylinder-chart-mints-its-pcurve-at-the-seams-u.md`).
+///   `work/pcert/a-short-ruling-on-a-cylinder-chart-mints-its-pcurve-at-the-seams-u.md`),
+///   but in a cell that keeps the lune between its rim and the partner
+///   wall, `δ²/2` wide, which tier 3 refuses as narrower than the zero
+///   ([`keeps_the_lune`]).
 ///   A seam's arcs from each pierce to the node, `2δ` long at a dihedral
 ///   of `δ`, are described by the two walls, whose crossing angle there
 ///   reads `Zero` (margin `2.5e-14` for A's seam, `1.8e-13` for B's, at
@@ -1119,6 +1066,14 @@ fn an_edge_near_a_node_crosses_through_the_bisector_planes() {
                                 ),
                                 "{cut}: the crossings' distance in band, got {r:?}"
                             ),
+                            // A cell that keeps the cap's lune, `δ²/2` wide,
+                            // refuses it at tier 3, its width in the zero.
+                            Want::PastThePierce if capped && keeps_the_lune(what, order, op) => {
+                                assert!(
+                                    narrow(&r, true),
+                                    "{cut}: the cap's lune, narrower than the zero, got {r:?}"
+                                );
+                            }
                             // At ε 1e-12 the ruling where the cap meets the
                             // partner wall between the two pierces mints its
                             // pcurve at the wall's seam
@@ -1191,6 +1146,34 @@ fn an_edge_near_a_node_crosses_through_the_bisector_planes() {
             }
         }
     }
+}
+
+/// Whether a cell keeps a single cap's lune, the piece of the cap
+/// between its rim and the partner wall: `∪` in either order, and the
+/// capped rod less the other (`what` "A's cap" or "B's cap", `order`
+/// "A, B" or "B, A").
+fn keeps_the_lune(what: &str, order: &str, op: &str) -> bool {
+    op == "∪" || (op == "∖" && (what == "A's cap") == (order == "A, B"))
+}
+
+/// Whether `r` refuses at the result's gate with every finding a tie
+/// read narrow (`TieRefused::Narrow`), in the zero where `zero`, else
+/// in band.
+fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, zero: bool) -> bool {
+    let Err(topo::BooleanError::ResultInvalid { findings }) = r else {
+        return false;
+    };
+    !findings.as_slice().is_empty()
+        && findings.as_slice().iter().all(|f| match f {
+            topo::ValidationError::TiedVertexUnread { cause, .. } => {
+                if zero {
+                    *cause == topo::TieRefused::Narrow(topo::TieGap::Zero)
+                } else {
+                    matches!(cause, topo::TieRefused::Narrow(topo::TieGap::InBand(_)))
+                }
+            }
+            _ => false,
+        })
 }
 
 /// Whether `r` is the join's refusal, at its mint, of a piece of the
@@ -1445,7 +1428,7 @@ fn the_near_node_poses_at_the_witness_band_row() {
 
 /// **A single cap just past the band builds as the parting leaves it**:
 /// A's or B's cap `δ = √(2·c·K·ε)` off the other rod's axis, `c` 1.1,
-/// 1.2 and 1.3, and `δ = 1e-4`. The cap's rim arcs from each pierce to
+/// 1.2 and 1.3. The cap's rim arcs from each pierce to
 /// the node lie within about `δ²/2 = c·K·ε` of the other rod's wall,
 /// in band of it, and the arc's two faces leave it on opposite sides of
 /// the wall: the parting's gate reads that as the arc not lying in the
@@ -1454,7 +1437,9 @@ fn the_near_node_poses_at_the_witness_band_row() {
 /// every ε: no cell refuses at the parting (`EdgeInFace`), and each
 /// that builds is at its closed form. At ε 1e-9 and 1e-6 every cell
 /// builds; at 1e-12 the merge refuses some, as it does without the
-/// parting.
+/// parting. At `δ = 1e-4`, short of `√(2·K·ε)`, a cell that keeps the
+/// lune between the rim and the wall ([`keeps_the_lune`]) refuses it at
+/// tier 3, `5e-9` wide: in band at the witness ε, in the zero at 1e-6.
 #[test]
 fn a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it() {
     let tol = Tol::witness();
@@ -1502,6 +1487,11 @@ fn a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it() {
                         ("∖", topo::subtract(x, y, tol), vx - cap),
                     ] {
                         let cut = format!("{what} δ = {d:e}, {pose} ({order}), {op}");
+                        if d == 1e-4 && at_witness && keeps_the_lune(what, order, op) {
+                            let zero = d * d / 2.0 <= band.zero();
+                            assert!(narrow(&r, zero), "{cut}: the cap's lune, got {r:?}");
+                            continue;
+                        }
                         let out = match r {
                             Ok(BooleanResult::Body(out)) => out,
                             Err(e) if !at_witness => {
@@ -1703,9 +1693,12 @@ fn rod_y(h: f64) -> Body<f64> {
 }
 
 /// A built body's volume against `want`: within its certified bracket,
-/// and within half a percent of its mesh's enclosed volume (the chordal
-/// deficit at `2e-3` is a fraction of that), an oracle independent of
-/// the quadrature.
+/// and within its mesh's chordal deficit of the mesh's enclosed volume,
+/// `δ ·` the body's surface area at `δ = 2e-3`
+/// (`mesh::validate::check_volume`, whose doc carries the argument), an
+/// oracle independent of the quadrature. Every row that reads it holds
+/// within that bound; a fitted fraction of the volume is not read, since
+/// a prism inscribed at δ passes one by itself.
 fn assert_volume(body: &topo::AtRestBody<f64>, want: f64, what: &str) {
     let tol = Tol::witness();
     let m = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol)).unwrap();
@@ -1725,11 +1718,8 @@ fn assert_volume(body: &topo::AtRestBody<f64>, want: f64, what: &str) {
     {
         panic!("{what}: a watertight mesh, got {e:?}");
     }
-    let meshed = mesh::validate::signed_volume(&mesh);
-    assert!(
-        (meshed - want).abs() <= 5e-3 * want,
-        "{what}: the mesh encloses {meshed}, want {want}"
-    );
+    mesh::validate::check_volume(&mesh, want, m.enclosure.surface_area, 2e-3)
+        .unwrap_or_else(|e| panic!("{what}: the mesh's volume against the body's, {e:?}"));
 }
 
 /// **Two crossing bores build every operation**: each brick's wall
@@ -1969,16 +1959,16 @@ fn a_rod_against_a_bore_builds_every_operation() {
     }
 }
 
-/// A built body's volume within half a percent of its mesh's enclosed
-/// volume: volume only, since the results pinch at the nodes.
+/// A built body's measured volume against its mesh's enclosed volume,
+/// within the mesh's chordal deficit, `δ ·` the body's surface area at
+/// `δ = 2e-3` (`mesh::validate::check_volume`), as [`assert_volume`]
+/// reads it: volume only, since the results pinch at the nodes.
 fn mesh_agrees(body: &topo::AtRestBody<f64>, tol: Tol, what: &str) {
     let mesh = mesh::tessellate(body, 2e-3, tol).expect("the result tessellates");
-    let meshed = mesh::validate::signed_volume(&mesh);
-    let v = topo::test_support::pinned_volume("the measured body", body, tol).volume;
-    assert!(
-        (meshed - v).abs() <= 5e-3 * v,
-        "{what}: the mesh encloses {meshed}, the body {v}"
-    );
+    let m = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap_or_else(|e| panic!("{what}: the body's mass properties, {e:?}"));
+    mesh::validate::check_volume(&mesh, m.enclosure.volume, m.enclosure.surface_area, 2e-3)
+        .unwrap_or_else(|e| panic!("{what}: the mesh's volume against the body's, {e:?}"));
 }
 
 /// **Two crossing bores at a slant, one of them turned inside its brick**:
@@ -2082,14 +2072,7 @@ fn slanted_bores_build_every_operation_one_difference_pinched_to_itself_row() {
             close(vu.0 + vi.0, vx.0 + vy.0, vu.1 + vi.1 + vx.1 + vy.1, "∪ + ∩");
             close(vd.0, vx.0 - vi.0, vd.1 + vx.1 + vi.1, "∖");
             for (got, op) in [(&i, "∩"), (&u, "∪"), (&d, "∖")] {
-                let mesh = mesh::tessellate(&got.body, 2e-3, tol).expect("the result tessellates");
-                let meshed = mesh::validate::signed_volume(&mesh);
-                let v = measure(&got.body).0;
-                assert!(
-                    (meshed - v).abs() <= 5e-3 * v,
-                    "{}: the mesh encloses {meshed}, the body {v}",
-                    cut(op)
-                );
+                mesh_agrees(&got.body, tol, &cut(op));
             }
             for (got, op) in [(&i, "∩"), (&u, "∪")] {
                 assert_eq!(got.solids, 1, "{}: one solid", cut(op));
@@ -2965,7 +2948,8 @@ fn mitred(phi: f64) -> Body<f64> {
 ///   `NodeUnbuilt(EdgeAlongBranch)`, naming the mitred operand.
 /// - With the seams turned off, no edge crosses at the node and the
 ///   sweep records no vertex there; the node lies on the ellipse edge of
-///   its face, and refuses `NodeUnbuilt(OnBoundary)`, naming it too.
+///   its face, and refuses `NodeUnbuilt(UntaggedBoundary)`, naming it
+///   too.
 ///
 /// Every operation, both operand orders.
 #[test]
@@ -2990,7 +2974,7 @@ fn an_edge_along_a_branch_through_a_node_refuses_typed() {
             let want = if along {
                 topo::NodeWhy::EdgeAlongBranch(mitre)
             } else {
-                topo::NodeWhy::OnBoundary(mitre)
+                topo::NodeWhy::UntaggedBoundary(mitre)
             };
             assert_eq!(why, want, "{what}, {op}");
         }

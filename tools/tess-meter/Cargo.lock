@@ -79,6 +79,7 @@ version = "0.0.0"
 dependencies = [
  "geom",
  "geom-core",
+ "libm",
  "slotmap",
  "strum",
 ]
@@ -134,6 +135,7 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
+ "libm",
  "rayon",
  "spade",
  "topo",
@@ -186,6 +188,9 @@ dependencies = [
 [[package]]
 name = "quantity"
 version = "0.0.0"
+dependencies = [
+ "libm",
+]
 
 [[package]]
 name = "quote"
@@ -308,6 +313,9 @@ dependencies = [
 [[package]]
 name = "test-utils"
 version = "0.0.0"
+dependencies = [
+ "libm",
+]
 
 [[package]]
 name = "topo"
@@ -317,6 +325,7 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
+ "libm",
  "quantity",
  "slotmap",
  "strum",

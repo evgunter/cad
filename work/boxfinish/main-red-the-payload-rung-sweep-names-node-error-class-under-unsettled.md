@@ -2,10 +2,11 @@
 id: main-red-the-payload-rung-sweep-names-node-error-class-under-unsettled
 kind: issue
 title: main red (lint): payload-rung-sweep --check names NodeErrorClass under drive's Unsettled, on no disposition list, since PR 7458
-status: open
+status: closed
 opened: 2026-11-23
 priority: P2
 cost: E
+closed: 2026-12-05
 ---
 
 
@@ -18,3 +19,13 @@ Found by `oneround/box-region` (PR 7225), whose lint job reds on it (run 4513201
 `drive.rs`'s `Unsettled` started carrying `NodeErrorClass` in PR 7458's merge `50c82758` (`boxfinish/split-reads`): the first-parent `-S` search for `NodeErrorClass` in `drive.rs` finds that merge.
 
 **What is owed.** Carry `NodeErrorClass` where `Unsettled` is carried, or argue the non-carriage beside `Unsettled` and add the `CROSS_LIST_DISPOSITIONS` row the check names.
+
+## Closed (2026-12-05)
+
+Fixed on main by commit `a6fe272c768` ("payload-rung sweep:
+NodeErrorClass is the evaluation vocabulary, carried beside
+NodeErrorKind"): `scripts/payload-rung-sweep.py`'s
+`CROSS_LIST_DISPOSITIONS` carries the argued row, and
+`python3 scripts/payload-rung-sweep.py --check` exits 0 on main
+`820d7b5c63`. The row was left open after the fix. (BOXFINISH
+orchestrator)

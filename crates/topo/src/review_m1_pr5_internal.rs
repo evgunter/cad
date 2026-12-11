@@ -270,7 +270,7 @@ pub(crate) const ALLOWED: &[(&str, &str)] = &[
     ),
     (
         "split_edge",
-        "calls `split_edge_minting` with the carrier's own point — same body, same assertion",
+        "calls `split_edge_landing` with the carrier's own point — same body, same assertion",
     ),
     // ---- A datum write that moves no cell. ----
     (

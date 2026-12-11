@@ -28,8 +28,8 @@
 //!
 //! Common to every lane:
 //! - δ (the chordal tolerance; every lane's step and the certificates'
-//!   bar derive from it) and the ambient tolerance's ε and k (the lanes' `Eps` and the
-//!   shape band the curved lane and the dispatch read derive from those);
+//!   bar derive from it) and the ambient tolerance's ε and k (the lanes'
+//!   `Eps` and the chart lane's band derive from those);
 //! - the surface's KIND (the dispatch reads it);
 //! - for each loop in face order (outer, then rings), for each edge in
 //!   walk order: its traversal direction, its certified carrier
@@ -39,26 +39,16 @@
 //! The planar lane reads nothing more: its chart frame comes from the
 //! boundary, not from the stored plane.
 //!
-//! The curved lane additionally reads the surface's fields (the chart),
-//! the face's `sense` (the pole-to-pole band's azimuth choice) and the
-//! identity structure of the edges' split-lineage carriers (`geom_brep::props`' torus folding
-//! asks whether two arcs are pieces of one original edge) — the last
-//! folded as a relabeling, like the chord ids, since a root edge key
-//! is an arena key.
-//!
-//! The trimmed lane additionally reads the surface's fields (an
+//! The chart lane additionally reads the surface's fields (an
 //! `Approx` face through its fit, which is the geometry the lane
 //! meshes), the face's `sense` (its polygon's orientation check,
 //! `trimmed::trim_orientation`, and its outward normal), each edge's
 //! chord PARAMETERS (it evaluates pcurves on that
 //! schedule), each half-edge's image where the face's domain places it
 //! (`topo::Body::face_lift`: the loop's lift, and a ring's moved into its
-//! outer loop's sheet), and the face across each edge (the chord pass's
-//! `ChordPass::holders`, which the shared-side rule reads in
-//! `trimmed::faces_across` to tell which two boundary points one
-//! neighbour holds both of) — the last folded as a relabeling numbered by
-//! first appearance along the walk, since a face key is an arena key,
-//! with a seam (an edge the face holds both halves of) folded as none.
+//! outer loop's sheet). No lane reads anything about the faces across its
+//! edges: a side two faces both make is split where the patches join
+//! (`crate::join`), from what the patch itself holds.
 //!
 //! # The entry identity a consumer can cache against
 //!
@@ -104,10 +94,10 @@ use geom_core::spline::KnotVector;
 use geom_core::{Point2, Point3, Tol, Vec2, Vec3};
 use topo::{Body, FaceKey};
 
+use crate::boundary::loop_half_edges;
 use crate::chords::ChordPass;
 use crate::tessellate::{Lane, Patch, PatchVertex};
 use crate::types::TessellateError;
-use crate::walk::loop_half_edges;
 
 /// A face's content digest: 128 bits of FNV-1a over its key bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -136,7 +126,10 @@ impl PatchDigest {
 /// The identity of one memo entry, minted at the insert that created
 /// it and never reused.
 ///
-/// **The invariant.** Two faces reported under one id have the same
+/// **The invariant.** A face is reported under an id only where its
+/// placed corners are its entry's: a patch the join split
+/// (`crate::join`) carries points no entry holds, and is reported under
+/// none. Two faces reported under one id have the same
 /// key bytes — a hit compares the entry's FULL key, so this is decided
 /// on the far side of that comparison, which a digest is not — and
 /// therefore the same PLACED corners, bit for bit: a face's corners
@@ -175,10 +168,11 @@ struct FaceRow {
 /// — and the id of the memo entry its patch came from or became, where
 /// there is one ([`StoredPatchId`]).
 ///
-/// The id is absent exactly where the memo holds no entry for the
-/// face: its lane refused, or it named a shared id outside its own
-/// boundary walk (the key-completeness defect [`PatchMemo::record`]
-/// names).
+/// The id is absent where the memo holds no entry for the face (its
+/// lane refused, or it named a shared id outside its own boundary walk:
+/// the key-completeness defect [`PatchMemo::record`] names), and where
+/// the face has an entry but the join split its patch, so that its
+/// placed corners are not the entry's (`crate::join`).
 ///
 /// **Equality is over the digests alone, and the ids are excluded on
 /// purpose.** A digest is a function of the face's inputs, so two
@@ -224,15 +218,33 @@ impl PatchKeys {
 
     /// The memo entry the face at position `i` was answered from or
     /// stored as — the identity its placed corners are bit-identical
-    /// under ([`StoredPatchId`]).
+    /// under ([`StoredPatchId`]) — and `None` where there is none or the
+    /// join split the face's patch.
     pub fn stored(&self, i: usize) -> Option<StoredPatchId> {
         self.0.get(i).and_then(|row| row.stored)
     }
 
-    /// Every entry id the tessellation used, in face-arena order,
-    /// skipping the faces the memo holds nothing for.
+    /// Every entry id the tessellation reports, in face-arena order,
+    /// skipping the faces it reports none for ([`Self::stored`]).
     pub fn stored_ids(&self) -> impl Iterator<Item = StoredPatchId> + '_ {
         self.0.iter().filter_map(|row| row.stored)
+    }
+
+    /// Names no entry for the face at position `i`: its placed corners are
+    /// not the entry's (the join split it, `crate::join`).
+    ///
+    /// # Panics
+    ///
+    /// Where no face is at `i`: the fold names only faces it placed, so
+    /// one out of range is a bug.
+    pub(crate) fn unstore(&mut self, i: usize) {
+        let Some(row) = self.0.get_mut(i) else {
+            unreachable!(
+                "face {i} of {}: the join names only faces it placed",
+                self.0.len()
+            );
+        };
+        row.stored = None;
     }
 
     pub(crate) fn push(&mut self, digest: PatchDigest, stored: Option<StoredPatchId>) {
@@ -318,7 +330,8 @@ impl PatchMemo {
     }
 
     /// The memo's heap footprint, approximately: every entry's key
-    /// bytes, its identity, its interior points and its triangles. A
+    /// bytes, its identity, its interior points, its triangles and the
+    /// chart corners its splits read (`crate::join::Splits`). A
     /// measurement door, not a budget.
     pub fn bytes(&self) -> usize {
         self.entries
@@ -328,6 +341,7 @@ impl PatchMemo {
                     + core::mem::size_of::<StoredPatchId>()
                     + e.patch.interior.len() * core::mem::size_of::<Point3<f64>>()
                     + e.patch.triangles.len() * core::mem::size_of::<[StoredVertex; 3]>()
+                    + e.patch.splits.bytes()
             })
             .sum()
     }
@@ -587,12 +601,44 @@ pub(crate) enum Placement<'m> {
 }
 
 impl Placement<'_> {
-    /// This face's triangles, as mesh ids, with its interior points
-    /// appended to `positions` — the one allocation either arm makes.
-    pub(crate) fn place(self, positions: &mut Vec<Point3<f64>>) -> Vec<[u32; 3]> {
+    /// **Each triangle's corners as shared mesh ids**, `None` for a point
+    /// of the patch's own (`crate::join::census`).
+    pub(crate) fn corners(&self, mut each: impl FnMut([Option<u32>; 3])) {
         match self {
-            Self::Lane(patch) => patch.place(positions),
-            Self::Memo { stored, boundary } => stored.place(&boundary, positions),
+            Self::Lane(patch) => {
+                for t in &patch.triangles {
+                    each(t.map(PatchVertex::shared));
+                }
+            }
+            Self::Memo { stored, boundary } => {
+                for t in &stored.triangles {
+                    each(t.map(|v| match v {
+                        StoredVertex::Boundary(i) => Some(boundary[i as usize]),
+                        StoredVertex::Local(_) => None,
+                    }));
+                }
+            }
+        }
+    }
+
+    /// This face's triangles, as mesh ids, with its interior points
+    /// appended to `positions` — the one allocation either arm makes —
+    /// and, where `split`, its notes for the join's split: moved out of a
+    /// lane's patch, copied out of a memo entry, which keeps its own.
+    pub(crate) fn place(
+        self,
+        positions: &mut Vec<Point3<f64>>,
+        split: bool,
+    ) -> (Vec<[u32; 3]>, Option<crate::join::Splits>) {
+        match self {
+            Self::Lane(mut patch) => {
+                let splits = split.then(|| core::mem::take(&mut patch.splits));
+                (patch.place(positions), splits)
+            }
+            Self::Memo { stored, boundary } => (
+                stored.place(&boundary, positions),
+                split.then(|| stored.splits.clone()),
+            ),
         }
     }
 }
@@ -637,6 +683,9 @@ enum StoredVertex {
 pub(crate) struct StoredPatch {
     interior: Vec<Point3<f64>>,
     triangles: Vec<[StoredVertex; 3]>,
+    /// The patch's splits (`crate::join`): a function of the face, as the
+    /// rest of the patch is.
+    splits: crate::join::Splits,
 }
 
 impl StoredPatch {
@@ -661,6 +710,7 @@ impl StoredPatch {
         Some(Self {
             interior: patch.interior.clone(),
             triangles,
+            splits: patch.splits.clone(),
         })
     }
 
@@ -705,21 +755,11 @@ pub(crate) struct EdgeInputs {
     pub(crate) ids: Vec<u32>,
     /// The chord points, in the same order.
     pub(crate) positions: Vec<Point3<f64>>,
-    /// The chord parameters, in the same order (the trimmed lane's
+    /// The chord parameters, in the same order (the chart lane's
     /// pcurve schedule).
     pub(crate) chord_params: Vec<f64>,
-    /// The half-edge's stored pcurve, if any (the trimmed lane's).
+    /// The half-edge's stored pcurve, if any (the chart lane's).
     pub(crate) pcurve: Option<Pcurve<f64>>,
-    /// The edge's split-lineage root, as an identity: `None` where the
-    /// lineage does not resolve. Folded as a relabeling, never as the
-    /// key it is.
-    pub(crate) lineage: Option<u32>,
-    /// The face across the edge ([`ChordPass::across`]), as an identity
-    /// numbered by first appearance along the face's walk: `None` where
-    /// the face holds both halves (a seam). The trimmed lane's
-    /// shared-side rule reads it (`trimmed::faces_across`), and the face
-    /// across is an arena key, so it is folded as a relabeling.
-    pub(crate) across: Option<u32>,
 }
 
 /// Everything a face's lane reads — the memo key, as a value. The
@@ -732,15 +772,17 @@ pub(crate) struct FaceInputs {
     pub(crate) k: f64,
     pub(crate) surface: Surface<f64>,
     pub(crate) sense: bool,
-    /// Outer loop first, then rings in face order; each in walk order.
+    /// Outer loop first, then rings in face order; each in walk order. A
+    /// lone-vertex ring is a loop with no edges.
     pub(crate) loops: Vec<Vec<EdgeInputs>>,
 }
 
 impl FaceInputs {
     /// Read the face's inputs off the body, the chord pass and, on the
-    /// trimmed lane, the face's `domain` (`trimmed::face_domain`, `None` on
+    /// chart lane, the face's `domain` (`trimmed::face_domain`, `None` on
     /// the other lanes). Refuses exactly where the lanes refuse on the same
-    /// reads (a missing entity, an empty loop, a null-scaffold edge).
+    /// reads (a missing entity, a null-scaffold edge); a lone-vertex ring,
+    /// which one lane reads past and another refuses, is folded instead.
     ///
     /// This clones every carrier, pcurve and chord position list of
     /// the face, hit or miss, once per picture: the memo's whole cost
@@ -763,12 +805,7 @@ impl FaceInputs {
             .face(fk)
             .ok_or(TessellateError::MissingEntity { what: "face" })?;
         let mut loops = Vec::new();
-        // Split-lineage roots relabeled by first occurrence over the
-        // whole face, the way the chord ids are.
-        let mut roots: HashMap<topo::EdgeKey, u32> = HashMap::new();
-        // The faces across the edges, relabeled the same way.
-        let mut neighbours: HashMap<FaceKey, u32> = HashMap::new();
-        // Each half-edge's image where the trimmed lane reads it: the
+        // Each half-edge's image where the chart lane reads it: the
         // face's domain (`trimmed::face_domain`), the one value the lane
         // reads, every loop. A moved ring's image is read afresh from its
         // stored row in the new gauge, so it is not a function of the
@@ -783,10 +820,30 @@ impl FaceInputs {
             })
             .unwrap_or_default();
         for (lk, _, _) in face.loops() {
+            // A lone-vertex ring is a fact of the face: it bounds no area
+            // (`topo`'s `FaceView::area_loops`) and the chart lane reads
+            // past it, but the planar lane walks every loop and refuses it
+            // (`boundary::loop_half_edges`, `EmptyLoop`). So the key neither
+            // refuses on it (the wall would refuse through the memo and
+            // mesh through `tessellate`) nor skips it (a ringed plane face
+            // would share its ring-free twin's entry and be served where
+            // `tessellate` refuses): it folds the loop as one with no
+            // edges, at its slot in face order. No cycle has no edges, so
+            // that marker names this loop's kind and nothing else, and its
+            // vertex is not folded because no lane reads more of the ring
+            // than that it is there: each lane's answer is a function of
+            // the face's other inputs and of which loops are rings.
+            if matches!(
+                body.get_loop(lk).map(|l| &l.boundary),
+                Some(topo::LoopBoundary::Empty { .. })
+            ) {
+                loops.push(Vec::new());
+                continue;
+            }
             let walk = loop_half_edges(body, lk, fk)?;
             let mut edges = Vec::with_capacity(walk.len());
             for (hek, ek, forward) in walk {
-                let curve = crate::walk::edge_curve(body, ek)?;
+                let curve = crate::boundary::edge_curve(body, ek)?;
                 let ids = chords
                     .ids
                     .get(&ek)
@@ -801,15 +858,6 @@ impl FaceInputs {
                         what: "edge chord parameters",
                     })?
                     .clone();
-                let root = body.split_root(ek, |_| false).ok();
-                #[allow(clippy::cast_possible_truncation)]
-                let next = roots.len() as u32;
-                let lineage = root.map(|r| *roots.entry(r).or_insert(next));
-                #[allow(clippy::cast_possible_truncation)]
-                let next = neighbours.len() as u32;
-                let across = chords
-                    .across(ek, fk)?
-                    .map(|f| *neighbours.entry(f).or_insert(next));
                 edges.push(EdgeInputs {
                     forward,
                     carrier: curve.carrier().clone(),
@@ -818,8 +866,6 @@ impl FaceInputs {
                     ids,
                     chord_params,
                     pcurve: lifted.remove(&hek),
-                    lineage,
-                    across,
                 });
             }
             loops.push(edges);
@@ -872,28 +918,21 @@ impl FaceInputs {
         w.tag(b"pncad-patch-key-1");
         w.u8(match self.lane {
             Lane::Planar => 0,
-            Lane::Curved => 1,
             Lane::Trimmed => 2,
-            Lane::Walked => 3,
         });
         w.f64(self.chordal);
         w.f64(self.eps);
         w.f64(self.k);
-        let (curved, trimmed) = match self.lane {
-            Lane::Planar => (false, false),
-            Lane::Curved => (true, false),
-            Lane::Trimmed | Lane::Walked => (false, true),
-        };
-        // The dispatch reads the surface's kind on every lane; the
-        // curved and trimmed lanes read its fields.
+        let trimmed = self.lane == Lane::Trimmed;
+        // The dispatch reads the surface's kind on every lane; the chart
+        // lane reads its fields.
         w.surface_kind(&self.surface);
-        if curved || trimmed {
+        if trimmed {
             w.surface(&self.surface);
         }
-        // The curved lane reads the sense for its pole band's azimuth;
-        // the trimmed lane for its polygon's orientation check
-        // (`trimmed::trim_orientation`) and its outward normal.
-        if curved || trimmed {
+        // The chart lane reads the sense for its polygon's orientation
+        // check (`trimmed::trim_orientation`) and its outward normal.
+        if trimmed {
             w.bool(self.sense);
         }
         // The identity relabeling over the whole face's sequence.
@@ -919,15 +958,6 @@ impl FaceInputs {
                     for p in &e.positions {
                         w.p3(*p);
                     }
-                    if curved {
-                        match e.lineage {
-                            None => w.u8(0),
-                            Some(c) => {
-                                w.u8(1);
-                                w.u32(c);
-                            }
-                        }
-                    }
                     if trimmed {
                         w.len(e.chord_params.len());
                         for &t in &e.chord_params {
@@ -938,13 +968,6 @@ impl FaceInputs {
                             Some(p) => {
                                 w.u8(1);
                                 w.pcurve(p);
-                            }
-                        }
-                        match e.across {
-                            None => w.u8(0),
-                            Some(f) => {
-                                w.u8(1);
-                                w.u32(f);
                             }
                         }
                     }
@@ -1364,8 +1387,6 @@ mod tests {
                 at0: 0.0,
                 rate: 1.0,
             }),
-            lineage: Some(ids[0]),
-            across: Some(ids[0]),
         }
     }
 
@@ -1438,13 +1459,13 @@ mod tests {
         }
     }
 
-    /// `(what moved, the move, misses on [planar, curved, trimmed])`.
-    type Row = (&'static str, fn(&mut FaceInputs), [bool; 3]);
+    /// `(what moved, the move, misses on [planar, chart])`.
+    type Row = (&'static str, fn(&mut FaceInputs), [bool; 2]);
 
     const ROWS: &[Row] = &[
-        ("δ", |f| f.chordal *= 2.0, [true, true, true]),
-        ("ε", |f| f.eps *= 2.0, [true, true, true]),
-        ("k", |f| f.k += 1.0, [true, true, true]),
+        ("δ", |f| f.chordal *= 2.0, [true, true]),
+        ("ε", |f| f.eps *= 2.0, [true, true]),
+        ("k", |f| f.k += 1.0, [true, true]),
         (
             "the surface's kind",
             |f| {
@@ -1457,7 +1478,7 @@ mod tests {
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 }
             },
-            [true, true, true],
+            [true, true],
         ),
         (
             "a surface parameter",
@@ -1466,17 +1487,13 @@ mod tests {
                     *radius = geom::Radius::fixture(radius.get() * 2.0, geom_core::Tol::witness());
                 }
             },
-            [false, true, true],
+            [false, true],
         ),
-        (
-            "the face's sense",
-            |f| f.sense = !f.sense,
-            [false, true, true],
-        ),
+        ("the face's sense", |f| f.sense = !f.sense, [false, true]),
         (
             "an edge's direction",
             |f| f.loops[0][1].forward = false,
-            [true, true, true],
+            [true, true],
         ),
         (
             "an edge's carrier",
@@ -1486,12 +1503,12 @@ mod tests {
                     geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, 2.0)),
                 )
             },
-            [true, true, true],
+            [true, true],
         ),
         (
             "an edge's parameter interval",
             |f| f.loops[0][1].params = (0.0, 2.0),
-            [true, true, true],
+            [true, true],
         ),
         (
             "the chord ids, renumbered one-to-one",
@@ -1502,22 +1519,22 @@ mod tests {
                     }
                 }
             },
-            [false, false, false],
+            [false, false],
         ),
         (
             "the chord ids' identity structure",
             |f| f.loops[0][1].ids = vec![12, 13, 14],
-            [true, true, true],
+            [true, true],
         ),
         (
             "a chord position",
             |f| f.loops[0][1].positions[1] = p(-7.0),
-            [true, true, true],
+            [true, true],
         ),
         (
             "a chord parameter",
             |f| f.loops[0][1].chord_params[1] = 0.25,
-            [false, false, true],
+            [false, true],
         ),
         (
             "a pcurve",
@@ -1528,42 +1545,61 @@ mod tests {
                     rate: 1.0,
                 })
             },
-            [false, false, true],
+            [false, true],
         ),
         (
             "a pcurve's presence",
             |f| f.loops[0][1].pcurve = None,
-            [false, false, true],
-        ),
-        (
-            "the carriers' identity structure",
-            |f| f.loops[0][1].lineage = f.loops[0][0].lineage,
-            [false, true, false],
-        ),
-        (
-            "a carrier lineage that stops resolving",
-            |f| f.loops[0][1].lineage = None,
-            [false, true, false],
-        ),
-        (
-            "the faces across' identity structure",
-            |f| f.loops[0][1].across = f.loops[0][0].across,
-            [false, false, true],
-        ),
-        (
-            "an edge that becomes a seam",
-            |f| f.loops[0][1].across = None,
-            [false, false, true],
+            [false, true],
         ),
     ];
+
+    /// **A patch names the entry its placed corners are, and a patch the
+    /// join split names none** (`PatchKeys::unstore`): what a consumer
+    /// caching against the entry (the pick index's tables) reads. The rod
+    /// sliver (`trimmed::tests::a_rod_sliver`), whose cylinder face and the
+    /// plane face across each make sides of one arc, through one memo in
+    /// two pictures (a miss, then hits): every patch reported under an entry
+    /// has that entry's triangles, and every split one, which has two more
+    /// per split, reports none.
+    #[test]
+    fn a_patch_split_where_the_patches_join_names_no_entry() {
+        let body = crate::trimmed::tests::a_rod_sliver();
+        let mut memo = PatchMemo::new();
+        for picture in ["a miss", "hits"] {
+            let t = crate::tessellate_with(&body, 2e-2, Tol::witness(), &mut memo)
+                .unwrap_or_else(|e| panic!("{picture}: meshes, got {e:?}"));
+            let mut split = 0;
+            for (i, p) in t.mesh.patches.iter().enumerate() {
+                let entry = &memo.entries[&t.keys.get(i).expect("a row per face")];
+                let placed = p.triangles.len();
+                if placed == entry.patch.triangles.len() {
+                    assert_eq!(
+                        t.keys.stored(i),
+                        Some(entry.id),
+                        "{picture}: patch {i} as stored"
+                    );
+                } else {
+                    split += 1;
+                    assert_eq!(
+                        t.keys.stored(i),
+                        None,
+                        "{picture}: patch {i}, split, names no entry"
+                    );
+                }
+            }
+            assert!(
+                split >= 2,
+                "{picture}: the join split both faces of the arc, {split}"
+            );
+            memo.end_picture();
+        }
+    }
 
     #[test]
     fn each_input_moves_the_key_of_exactly_the_lanes_that_read_it() {
         for (what, moved, expect) in ROWS {
-            for (i, lane) in [Lane::Planar, Lane::Curved, Lane::Trimmed]
-                .into_iter()
-                .enumerate()
-            {
+            for (i, lane) in [Lane::Planar, Lane::Trimmed].into_iter().enumerate() {
                 let base = sample(lane);
                 let mut after = sample(lane);
                 moved(&mut after);
@@ -1580,8 +1616,7 @@ mod tests {
 
     #[test]
     fn the_key_folds_the_lane_and_a_renumbered_boundary_is_the_same_face() {
-        assert_ne!(sample(Lane::Planar).key(), sample(Lane::Curved).key());
-        assert_ne!(sample(Lane::Curved).key(), sample(Lane::Trimmed).key());
+        assert_ne!(sample(Lane::Planar).key(), sample(Lane::Trimmed).key());
         let a = sample(Lane::Trimmed);
         let mut b = sample(Lane::Trimmed);
         for e in &mut b.loops[0] {
@@ -1597,6 +1632,7 @@ mod tests {
     fn a_stored_patch_is_placed_against_the_new_boundary_ids() {
         let patch = Patch {
             interior: vec![p(0.5)],
+            splits: crate::join::Splits::default(),
             triangles: vec![
                 [
                     PatchVertex::Shared(10),
@@ -1644,6 +1680,7 @@ mod tests {
             b"a".to_vec(),
             StoredPatch {
                 interior: Vec::new(),
+                splits: crate::join::Splits::default(),
                 triangles: Vec::new(),
             },
         );
@@ -1670,6 +1707,7 @@ mod tests {
                     key: b"b".to_vec(),
                     stored: Some(StoredPatch {
                         interior: Vec::new(),
+                        splits: crate::join::Splits::default(),
                         triangles: Vec::new(),
                     }),
                 },

@@ -279,7 +279,7 @@ impl Quarter {
 
     /// `m·π/2`.
     pub fn angle<T: Real>(self) -> T {
-        T::pi() * T::count_ratio(self.0, 2_u32)
+        T::pi() * (T::integer(self.0) * T::lit(geom_core::lit!(0.5)))
     }
 }
 
@@ -313,7 +313,7 @@ impl Azimuth<geom_core::Interval> {
     pub fn about_middle(self) -> Option<geom_core::Interval> {
         use geom_core::{Bounds, Interval};
         let mid = |x: Interval| geom_core::mid_param(x.lo(), x.hi());
-        let theta = Interval::from_computed(mid(self.y).atan2(mid(self.x)));
+        let theta = Interval::from_computed(Real::atan2(mid(self.y), mid(self.x)));
         let (s, c) = theta.sin_cos();
         let along = self.x * c + self.y * s;
         let across = self.y * c - self.x * s;

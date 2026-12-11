@@ -27,7 +27,7 @@ use crate::ray_walk::RayFault;
 use crate::solid_contain::SolidContainment;
 use crate::solid_contain::{
     FaceGeo, PointInSolidError, RayHit, RayRows, SolidFaces, face_geo, ray_crossings,
-    selection_reach, side_before, uncrossable,
+    selection_ball, side_before, uncrossable,
 };
 
 /// An aimed ray's rows ([`side_at_infinity`]).
@@ -187,8 +187,10 @@ pub(crate) enum SideUnread<V> {
     },
 }
 
-/// **A pair's words**: the aimed face and point, the two faces met and
-/// their gap, the one text every refusal naming an [`AimedPair`] renders.
+/// **A pair's words**: the question the two faces the ray met put, at
+/// the aimed point, and their gap, the one text every refusal naming an
+/// [`AimedPair`] renders. The faces are named in words, not keys (which
+/// ride in `Debug`): a reader at rest has no arena to look them up in.
 pub(crate) struct PairPayload<'a>(pub(crate) &'a AimedPair);
 
 impl core::fmt::Display for PairPayload<'_> {
@@ -196,11 +198,8 @@ impl core::fmt::Display for PairPayload<'_> {
         let p = self.0;
         write!(
             f,
-            "a ray aimed at {} at {} met {} and {} in band of each other: {}",
-            EntityId::Face(p.aimed),
+            "whether the two faces a ray aimed at {} met stand apart is undecided: {}",
             p.aim,
-            EntityId::Face(p.near),
-            EntityId::Face(p.far),
             p.gap.payload()
         )
     }
@@ -496,9 +495,14 @@ pub(crate) const AIM_INCIDENCE: (f64, f64) = (0.984_807_753_012_208, 0.173_648_1
 /// it): an axis frame's tangent would lay the ray in a coordinate plane,
 /// parallel to every face of a box across it, where a turn the model has
 /// no reason to share lays it parallel to none.
-fn aim_turn() -> (f64, f64) {
-    geom_core::GOLDEN_ANGLE.sin_cos()
-}
+/// Written out, `(sin, cos)`: the ray is scratch and its turn a free
+/// choice, so it is a number the source fixes, a point at every scalar
+/// (`the_aim_turn_is_the_golden_angles`, in this module's tests, holds
+/// it to the angle).
+const AIM_TURN: (geom_core::Lit, geom_core::Lit) = (
+    geom_core::lit!(0.6754902942615238),
+    geom_core::lit!(-0.7373688780783197),
+);
 
 /// **The side at infinity of `sel`'s faces** — the one reader of a
 /// shell's role (D10, Booleans: `Out` is an outer boundary, `In` a
@@ -513,7 +517,7 @@ fn aim_turn() -> (f64, f64) {
 /// selection's reach from that point, beyond every face, so its start
 /// lies on the side at infinity, and meets the face at 10° from its
 /// outward normal ([`AIM_INCIDENCE`]), turned about it off the coordinate
-/// planes ([`aim_turn`]). It reads the side as the sign of its count of
+/// planes ([`AIM_TURN`]). It reads the side as the sign of its count of
 /// crossings (D10, Booleans; [`ray_crossings`]): a ray within the band
 /// of an edge meets it, half a crossing for each face the edge bounds,
 /// crossings in band of each other are summed, and the first nonzero
@@ -734,16 +738,17 @@ enum Aimed {
 
 /// **One aimed ray**: the line through `aim` on `face` at
 /// [`AIM_INCIDENCE`] to `normal`, turned off the coordinate planes
-/// ([`aim_turn`]), read from twice the selection's reach before `aim`
-/// off the sign of its count.
+/// ([`AIM_TURN`]), read off the sign of its count from a start a radius
+/// before the near end of the selection's ball about `aim`
+/// ([`selection_ball`]).
 ///
 /// The ray is its line through `aim` along `−out` and the advance it
 /// starts at, never a start point and a direction read back off it: the
 /// crossing walk reads every crossing from `aim`
 /// ([`geom::Ray::starting`]), so a crossing is as wide as `aim`, `out`
 /// and the face crossed make it, and the start's width, which is the
-/// reach's, enters only the forward tests ([`geom::Ray::ahead`]), where
-/// a crossing of a face lies at least the reach past the start. `out` is
+/// ball's, enters only the forward tests ([`geom::Ray::ahead`]), where
+/// a crossing of a face lies at least the ball's radius past the start. `out` is
 /// unit as `normal` is, so an advance along it is a length; that a
 /// face's stored normal is unit is the body's to hold, and nothing here
 /// checks it.
@@ -765,22 +770,17 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
     // The ray is scratch: no output keeps its aim, and only the
     // crossings it reads decide.
     let (b1, b2) = normal.orthonormal_basis();
-    let (turn_sin, turn_cos) = aim_turn();
-    let tangent = b1 * T::from_f64(turn_cos) + b2 * T::from_f64(turn_sin);
+    let (turn_sin, turn_cos) = AIM_TURN;
+    let tangent = b1 * T::lit(turn_cos) + b2 * T::lit(turn_sin);
     let out = normal * T::lit(geom_core::lit!(AIM_INCIDENCE.0))
         + tangent * T::lit(geom_core::lit!(AIM_INCIDENCE.1));
-    let reach = selection_reach(body, faces, aim, band)?;
-    let start = reach.length() * T::from_f64(-2.0);
-    let crossings = match ray_crossings(
-        body,
-        geos,
-        // The aim squared: the face's normal is unit only to its
-        // carrier's convention, and the ray's advance is in metres.
-        &geom::Ray::starting(aim, -UnitVec3::squared(out), start),
-        reach,
-        band,
-        AIMED_ROWS,
-    ) {
+    let ball = selection_ball(body, faces, aim, band)?;
+    // The aim squared: the face's normal is unit only to its carrier's
+    // convention, and the ray's advance is in metres.
+    let dir = -UnitVec3::squared(out);
+    // A radius before the ball's near end along the line through `aim`.
+    let start = ball.radius() * T::from_f64(-2.0);
+    let crossings = match ray_crossings(body, geos, (ball, dir, start), band, AIMED_ROWS) {
         Ok(crossings) => crossings,
         Err(RayFault::Blocked(e) | RayFault::Fatal(e)) => {
             return Ok(Aimed::SetAside(SetAsideWhy::Limit(e)));
@@ -834,12 +834,13 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
         },
     )
 }
-/// **How far each solid's aimed rays start from `aim`, over two**
-/// ([`selection_reach`]): the probes read the reach's scale off it. A
-/// solid with no face aims no ray, and reads as such: the reach is asked
-/// only of a selection holding a face, as every production caller asks.
+/// **The radius of each solid's ball about `aim`** ([`selection_ball`]):
+/// an aimed ray from `aim` starts a radius before the ball's near end
+/// ([`aimed_ray`]), and the probes read the ball's scale off it. A solid
+/// with no face aims no ray, and reads as such: the ball is asked only of
+/// a selection holding a face, as every production caller asks.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn beyond_report(
+pub(crate) fn aim_ball_radii(
     body: &Body<f64>,
     aim: Point3<f64>,
     band: Band,
@@ -850,8 +851,8 @@ pub(crate) fn beyond_report(
             if sel.faces().is_empty() {
                 return Err("a solid with no face aims no ray".to_owned());
             }
-            selection_reach(body, sel.faces(), aim, band)
-                .map(|reach| reach.length())
+            selection_ball(body, sel.faces(), aim, band)
+                .map(crate::solid_contain::SelectionBall::radius)
                 .map_err(|e| format!("{e:?}"))
         })
         .collect()
@@ -1087,10 +1088,16 @@ pub(crate) fn ray_counts(
     }
     let n = geos.len().max(1);
     geos.rotate_left(turn % n);
-    let reach = selection_reach(body, sel.faces(), ray.line().origin, band)
-        .map_err(|e| format!("{e:?}"))?;
-    let crossings =
-        ray_crossings(body, &geos, ray, reach, band, AIMED_ROWS).map_err(|e| format!("{e:?}"))?;
+    let ball =
+        selection_ball(body, sel.faces(), ray.line().origin, band).map_err(|e| format!("{e:?}"))?;
+    let crossings = ray_crossings(
+        body,
+        &geos,
+        (ball, ray.line().dir, ray.start()),
+        band,
+        AIMED_ROWS,
+    )
+    .map_err(|e| format!("{e:?}"))?;
     Ok(crossings
         .all()
         .into_iter()
@@ -1104,6 +1111,21 @@ mod aimed_ray_tests {
     use super::*;
     use crate::test_support_fixtures::brick;
     use geom_core::Tol;
+
+    /// The written turn lies in the enclosure of the golden angle's
+    /// `(sin, cos)` (`Interval::sin_cos` of the angle's point), so the
+    /// pair is the angle's to the enclosure's width on every platform,
+    /// whichever way a platform's own `sin_cos` rounds.
+    #[test]
+    fn the_aim_turn_is_the_golden_angles() {
+        use geom_core::{Bounds, Interval, Real};
+        let (sin, cos) = Interval::from_f64(geom_core::GOLDEN_ANGLE).sin_cos();
+        let (s, c) = (AIM_TURN.0.get(), AIM_TURN.1.get());
+        assert!(Bounds::lo(sin) <= s && s <= Bounds::hi(sin), "sin {s}");
+        assert!(Bounds::lo(cos) <= c && c <= Bounds::hi(cos), "cos {c}");
+        // Narrow enough to tell a mistyped digit.
+        assert!(Bounds::hi(sin) - Bounds::lo(sin) < 1e-12);
+    }
 
     /// **A ray that starts before its line's origin reads what lies
     /// between them**: the crossings and marks of a ray from its start
@@ -1276,7 +1298,7 @@ mod pre_filter_tests {
         let aim = Point3::new(0.5, 0.5, 0.5);
         let band = Band::linear(Tol::witness()).expect("the witness tolerance is a band");
         assert!(
-            selection_reach(&body, &faces, aim, band).is_ok(),
+            selection_ball(&body, &faces, aim, band).is_ok(),
             "the planar brick has a reach"
         );
         let spline = *faces.last().expect("a brick has faces");
@@ -1284,7 +1306,7 @@ mod pre_filter_tests {
         *body.surfaces.get_mut(key).expect("its surface resolves") =
             crate::fixtures::poisoned_net(|_| true).into();
         assert_eq!(
-            selection_reach(&body, &faces, aim, band).map(|r| r.length()),
+            selection_ball(&body, &faces, aim, band).map(|b| b.radius()),
             Err(PointInSolidError::CorruptFace { face: spline }),
             "the poisoned net's face refuses"
         );

@@ -54,8 +54,10 @@ fn strands(applied: &[Maintenance]) -> Vec<(RecipeNodeId, StableName)> {
             | Maintenance::StrandedSpace { .. }
             | Maintenance::ProductOutsideWorld { .. }
             | Maintenance::ValueDropped { .. }
+            | Maintenance::ValueRemeasured { .. }
             | Maintenance::AnonymousVarRemoved { .. }
-            | Maintenance::YieldRemoved { .. } => None,
+            | Maintenance::YieldRemoved { .. }
+            | Maintenance::BoundDropped { .. } => None,
         })
         .collect()
 }
@@ -81,8 +83,10 @@ fn appearance_strands(applied: &[Maintenance]) -> Vec<StableName> {
             | Maintenance::StrandedSpace { .. }
             | Maintenance::ProductOutsideWorld { .. }
             | Maintenance::ValueDropped { .. }
+            | Maintenance::ValueRemeasured { .. }
             | Maintenance::AnonymousVarRemoved { .. }
-            | Maintenance::YieldRemoved { .. } => None,
+            | Maintenance::YieldRemoved { .. }
+            | Maintenance::BoundDropped { .. } => None,
         })
         .collect()
 }

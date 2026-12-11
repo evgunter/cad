@@ -73,9 +73,10 @@ pub use ::profile::{
     ChainShape, ClosedLoop, ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral,
     FormLowered, FormTarget, LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OrderFault,
     PartialPath, PathError, PathErrorKind, PathNoCornerReason, PenAt, PointLeg, Radius, Recourse,
-    Refused, ReplayError, ReplayErrorKind, ShapeFault, ShapeFaultKind, SpecForms, Start, Step,
-    StepForm, Sweep, Takes, TangentArcTarget, Target, TargetKind, TipState, TurnLever, Verb, Via,
-    Vocabulary, arc_specs_at, chain_shape, chain_states, circle, circle_split, rectangle, replay,
+    Refused, ReplayError, ReplayErrorKind, Schedule, Scheduled, Settles, ShapeFault,
+    ShapeFaultKind, SpecForms, Start, Step, StepForm, Sweep, Takes, TangentArcTarget, Target,
+    TargetKind, TipState, TurnLever, Verb, Via, Vocabulary, arc_specs_at, chain_shape,
+    chain_states, circle, circle_split, path_shape, rectangle, replay,
 };
 // The §2c family's traits and arrival builders: the admissibility
 // matrix (one impl per admissible (state, mode) pair) and the states a
@@ -87,6 +88,13 @@ pub use ::profile::path::{
 // `arc_onto`'s pending states: the target bound, its one director
 // pending.
 pub use ::profile::path::{ArcOnto, ArcOntoStart};
+// A path: a chain that ends open at a leg end (`PartialPath::end`),
+// the chain it lowers to and what that chain reads as, and its replay
+// doors, plain, recording and guided as a loop's are.
+pub use ::profile::{
+    Joint, JointKind, Leg, OpenPath, PlanarChain, replay_open, replay_open_guided,
+    replay_open_recording,
+};
 
 // The data types (nameable, not mintable) and the bulge sugar that
 // computes a single segment's parameter — sugar over ARITHMETIC, not a
@@ -106,9 +114,8 @@ pub use ::profile::{
 // types a caller must be able to name.
 pub use ::profile::{
     ArcCheck, BlendArc, ContactKind, DecidedJoint, EscalationSite, FilletLeg, FilletLegCarrier,
-    JointCarriers, LoopRole, NoCornerReason, OverrunLegs, ProfileError, RecordedDirection,
-    SegmentDirections, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile, ValidatedSegment,
-    ValueNotAPoint,
+    JointCarriers, LoopRole, NoCornerReason, OverrunLegs, ProfileError, SegmentDirections,
+    SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile, ValidatedSegment, ValueNotAPoint,
 };
 // The gate an escalation carries (`ProfileError::Escalated`,
 // `PathError::Escalated`, a guided refusal's; its ending kind is

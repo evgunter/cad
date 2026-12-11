@@ -1583,8 +1583,9 @@ pub trait Construct<T: geom_core::Real> {
     /// rule); `v.emanating` is rebound to `n⁻` iff it was `hm` (which
     /// no longer starts at v); all other anchors are untouched.
     ///
-    /// **Minting order** (D9, exact): point, first-child curve,
-    /// second-child curve, vertex, edge, `he_plus`, `he_minus`. **Kill
+    /// **Minting order** (D9, exact): point (none where the split lands
+    /// on a held vertex's key, the crate's `split_edge_onto`), first-child
+    /// curve, second-child curve, vertex, edge, `he_plus`, `he_minus`. **Kill
     /// order**: the parent's curve iff orphaned, after the parent edge
     /// is repointed to the first-child curve.
     ///

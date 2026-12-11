@@ -282,7 +282,9 @@ fn a_skewed_wedge_chamfers_with_every_face_outward() {
 /// chain's junction readings, and an edge's wedge is read through the
 /// whole-edge fold, its sign under the fold's own `dihedral_sign`, with
 /// no arm gate of its own. The two battery rows that reach the funnel
-/// from such a scene are face-clearance and corner-independence.
+/// from such a scene are face-clearance and corner-independence, beside
+/// the door's own size decision (`fillet3_size`), which both verbs ask,
+/// and the surgery's band-surface frame (`fillet3_carrier_frame`).
 #[cfg(feature = "probe")]
 #[test]
 fn the_chamfers_probe_rows_are_exactly_its_own_questions() {
@@ -329,7 +331,12 @@ fn the_chamfers_probe_rows_are_exactly_its_own_questions() {
     names.dedup();
     assert_eq!(
         names,
-        vec!["fillet3_corner_independence", "fillet3_face_clearance",],
+        vec![
+            "fillet3_carrier_frame",
+            "fillet3_corner_independence",
+            "fillet3_face_clearance",
+            "fillet3_size"
+        ],
         "the chamfer's battery rows: ball facts absent, nothing new minted, \
          and no junction ever asks chain G1 or its arm on an all-corners request"
     );
@@ -518,8 +525,8 @@ fn an_overrunning_sliver_corner_refuses_or_stays_valid() {
 /// metered, through the one gate they share.
 ///
 /// **This row's expectation was amended when the finding was adopted**
-/// (review r1, MINOR-1): the door now refuses `BlendError::
-/// NonpositiveSize` before anything resolves. What the row pins is
+/// (review r1, MINOR-1): the door now refuses `BlendError::Size`
+/// before anything resolves. What the row pins is
 /// unchanged in substance — a nonpositive setback must refuse, and
 /// must refuse by naming the request rather than the geometry — so the
 /// assertion moved to the honest verdict rather than the row being
@@ -538,7 +545,7 @@ fn a_nonpositive_setback_refuses_as_invalid_input() {
         let err = chamfer_edges(&pad, &edges, d, Tol::witness())
             .expect_err("a nonpositive setback must not mint a body");
         assert!(
-            matches!(err.error, BlendError::NonpositiveSize { .. }),
+            matches!(err.error, BlendError::Size { .. }),
             "a nonpositive setback names the request, not the corner, at d = {d}: {err:?}"
         );
         let text = err.render(geom_brep::recourse::Reading::Build);

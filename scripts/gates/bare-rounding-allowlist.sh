@@ -53,8 +53,11 @@
 # THE LIST is `bare-rounding-sites.tsv` beside this file, one row per
 # (file, scope): file, scope, count, reason. The reason is one word, or
 # for a file whose sites are of more than one kind, its words joined by
-# commas (`re-pose,far-centre`). Every `prod` row other than
-# `exact-arith` and `fixture` is scheduled by
+# commas (`re-pose,far-centre`). A `door` site's bound leaving the home
+# bare is scheduled by
+# `work/oneround/a-rounding-bound-leaves-its-home-as-a-bare-scalar.md`.
+# Every other `prod` row other than `exact-arith` and `fixture` is
+# scheduled by
 # `work/oneround/site-rounding-charges-owed-a-re-posing.md`, which lists
 # its file (a `far-centre` site there points on to the far-centre conic
 # row); `oracle` rows are a test's own reading of the unit roundoff,
@@ -74,7 +77,11 @@
 #               product), which reads the unit roundoff to compute
 #               exactly, not to charge;
 #   fixture     test-support code compiled into the library (`prod`
-#               scope only).
+#               scope only);
+#   door        a call of one of `running`'s doors that forms no charge
+#               of its own: an exact input (`Rounded::exact`), or a bound
+#               carried or read whole by the home (`summed_bound`,
+#               `Tracked::net_drift`), where a hand formula stood.
 #
 # WHAT REDS:
 #
@@ -135,7 +142,7 @@ list_path, mounts_path = sys.argv[1], sys.argv[2]
 RUNNING, LIB = "crates/geom-core/src/running.rs", "crates/geom-core/src/lib.rs"
 FIXED = re.compile(r"\bf64::EPSILON\b|\bcarrier_resolution::resolution\s*\(")
 USE = re.compile(r"\buse\s+([^;]*);")
-REASONS = {"oracle", "re-pose", "pose", "far-centre", "exact-arith", "fixture"}
+REASONS = {"oracle", "re-pose", "pose", "far-centre", "exact-arith", "fixture", "door"}
 
 
 def strip(text):

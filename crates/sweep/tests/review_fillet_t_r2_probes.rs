@@ -42,7 +42,7 @@ fn corner_arcs_are_minted_in_seeded_edge_order() {
         tol(),
     )
     .unwrap();
-    let rec = out.naming.as_ref().expect("the surgery records its births");
+    let rec = &out.naming;
     let mut per_corner: BTreeMap<VertexKey, Vec<EdgeKey>> = BTreeMap::new();
     for (_, vertex, source_edge) in &rec.arcs {
         per_corner.entry(*vertex).or_default().push(*source_edge);

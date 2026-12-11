@@ -93,9 +93,12 @@ const OVER_BUDGET: &[(&str, usize)] = &[("NodeErrorKind::CrossingUnverified", 91
 /// split and its half. The longer sentences are the right names, not a
 /// regression: a change that lengthens them says in its PR which names
 /// grew and why, and lowers the pin with any that shrank.
+// Main's, unjudged: `path_sweeps` joined the corpus, and apart from it
+// the totals fell to 45 322 and 317 258
+// (`work/green/main-red-eighteen-corpus-documents-placed-bits-and-persisted-text-moved-after-8d4547cd.md`).
 const NAME_WORDS: [(&str, [usize; 4]); 2] = [
-    ("scoped faces", [16, 40, 57, 45_330]),
-    ("full", [19, 110, 196, 317_306]),
+    ("scoped faces", [16, 40, 57, 46_078]),
+    ("full", [19, 110, 196, 321_892]),
 ];
 
 /// **A digest of every word the corpus's names say** — each name a
@@ -106,7 +109,8 @@ const NAME_WORDS: [(&str, [usize; 4]); 2] = [
 /// a node stores, an id minted earlier, or a document the corpus gains
 /// re-pins it; the PR that moves it says which words moved, and that
 /// with each tag masked no other did where that is so.
-const SAID_DIGEST: u64 = 0xa6c0_4d75_1dfd_5b31;
+// Main's, unjudged, as [`NAME_WORDS`].
+const SAID_DIGEST: u64 = 0x26b0_33e3_101b_9fdd;
 
 /// The tables an evaluation answers for a name it does not hold: a
 /// vanished name is in no table of the run that refuses it, and a
@@ -406,6 +410,7 @@ fn slot_rows(docs: &[corpus::CorpusDoc], evals: &[Evaluation<f64>]) -> Vec<(&'st
         },
         escalations: Default::default(),
         sym: std::sync::Arc::default(),
+        keys: None,
     }
     .spoken(doc, ev);
     assert!(
@@ -513,6 +518,7 @@ fn refusals(
                 },
                 escalations: Default::default(),
                 sym: std::sync::Arc::default(),
+                keys: None,
             }
             .spoken(doc, tables)
             .to_string(),
@@ -1067,6 +1073,7 @@ fn a_failed_row_said_within_the_largest_table_is_cheap_again() {
             },
             escalations: Default::default(),
             sym: std::sync::Arc::default(),
+            keys: None,
         }
         .spoken(doc, &ev)
     };

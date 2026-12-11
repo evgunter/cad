@@ -69,7 +69,7 @@ pub fn distance_from_anchor(
             let q = from(center);
             let h = q.dot(axis);
             let rho = (q - axis * h).norm();
-            (rho - major_radius).hypot(h) - minor_radius
+            libm::hypot(rho - major_radius, h) - minor_radius
         }
         _ => unreachable!("the oracle reads spheres, walls and tori"),
     }
@@ -145,7 +145,9 @@ pub fn graze(
     tangent: Vec3<f64>,
     (rho, depth, b): (f64, f64, f64),
 ) -> geom::Curve3<f64> {
-    let toward = (normal * b.cos() + normal.cross(tangent) * b.sin()).normalize();
+    let toward = (normal * geom_core::Real::cos(b)
+        + normal.cross(tangent) * geom_core::Real::sin(b))
+    .normalize();
     geom::Curve3::circle(
         on + normal * depth - toward * rho,
         toward.cross(tangent).normalize(),
@@ -339,7 +341,8 @@ pub fn cross_reading(
     match super::cross(&on, surface, band) {
         Err(_) => CrossReading::Refused,
         Ok(Crossings {
-            pose: Pose::Lies, ..
+            pose: Pose::Lies(_),
+            ..
         }) => CrossReading::Lies,
         Ok(Crossings { pose, meetings }) => {
             if meetings

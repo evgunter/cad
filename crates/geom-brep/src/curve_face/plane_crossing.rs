@@ -173,7 +173,8 @@ pub(crate) mod tests {
         };
         match cross(&Span::new(carrier, (t0, t1)), &plane, band) {
             Ok(Crossings {
-                pose: Pose::Lies, ..
+                pose: Pose::Lies(_),
+                ..
             }) => Meet::InPlane,
             Ok(Crossings {
                 pose: Pose::Apart, ..
@@ -483,7 +484,7 @@ pub(crate) mod tests {
             "parallel off the plane: {off:?}"
         );
         let on = parallel(0.25 * band().zero());
-        assert!(matches!(on, Pose::Lies), "in the plane: {on:?}");
+        assert!(matches!(on, Pose::Lies(_)), "in the plane: {on:?}");
     }
 
     /// **A line clear of a plane is apart whatever its drift reads.** A

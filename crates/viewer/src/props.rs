@@ -198,6 +198,9 @@ pub enum SlotValue {
     Count(i64),
 }
 
+/// `2^63`: one past the greatest `i64`, and the least `i64`'s magnitude.
+const COUNT_BOUND: f64 = 9_223_372_036_854_775_808.0;
+
 impl SlotValue {
     /// **The one rule for which arm a widget's `f64` becomes.**
     ///
@@ -226,6 +229,10 @@ impl SlotValue {
     /// the user typed leaves as an ordinary count that no one asked
     /// for, and every guard downstream of it sees a number.
     ///
+    /// [`DimensionError::CountOutOfRange`] for a finite value in a
+    /// `Count` dimension that no `i64` holds, which the same cast would
+    /// otherwise saturate to `i64::MAX` or `i64::MIN`.
+    ///
     /// The continuous arm refuses nothing here: its value reaches
     /// `Formula::literal` intact and is refused there, which is the
     /// arrangement this arm is being brought into line with rather
@@ -234,6 +241,11 @@ impl SlotValue {
         if dimension == Dimension::Count {
             if !value.is_finite() {
                 return Err(DimensionError::NonFiniteLiteral);
+            }
+            // `as` truncates toward zero, and saturates only outside
+            // `[i64::MIN, -i64::MIN)`, whose ends are both exact doubles.
+            if !(-COUNT_BOUND..COUNT_BOUND).contains(&value) {
+                return Err(DimensionError::CountOutOfRange);
             }
             Ok(Self::Count(value as i64))
         } else {

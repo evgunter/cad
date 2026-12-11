@@ -44,7 +44,7 @@ impl Hole {
     /// `below` under [`MEET`] along the axis `n`, `u` horizontal,
     /// `u × v = n`.
     pub fn frame(&self) -> [[f64; 3]; 4] {
-        let (s, c) = self.lean.to_radians().sin_cos();
+        let (s, c) = geom_core::Real::sin_cos(self.lean.to_radians());
         let k = TILT.mul_add(TILT, 1.0).sqrt();
         let n = [TILT * c / k, TILT * s / k, 1.0 / k];
         let u = [-s, c, 0.0];
@@ -110,7 +110,7 @@ pub fn leaned(a0: f64, a1: f64, k: usize, lean: f64) -> Hole {
 /// so its hole notches the top's boundary rather than lying inside it.
 pub fn notch(a0: f64, a1: f64, k: usize, r: f64) -> Hole {
     let at = |a: f64| {
-        let (s, c) = a.to_radians().sin_cos();
+        let (s, c) = geom_core::Real::sin_cos(a.to_radians());
         (r.mul_add(c, MEET[0]), r.mul_add(s, MEET[1]))
     };
     let k = k as f64;
@@ -539,7 +539,8 @@ fn corner_sweep(
 ) -> Result<(f64, f64), &'static str> {
     use std::f64::consts::TAU;
     let m = points.len();
-    let angle = |d: geom_core::Vec3<f64>| d.dot(v).atan2(d.dot(u)).rem_euclid(TAU);
+    let angle =
+        |d: geom_core::Vec3<f64>| geom_core::Real::atan2(d.dot(v), d.dot(u)).rem_euclid(TAU);
     let (prev, here, next) = (points[(i + m - 1) % m], points[i], points[(i + 1) % m]);
     let (out, back) = (next - here, prev - here);
     if out.norm() < 1e-12 || back.norm() < 1e-12 {
@@ -649,7 +650,7 @@ impl Pose {
     pub fn turn(label: &'static str, axis: [f64; 3], angle: f64, t: [f64; 3]) -> Self {
         let l = axis.iter().map(|a| a.powi(2)).sum::<f64>().sqrt();
         let [x, y, z] = axis.map(|a| a / l);
-        let (s, c) = angle.sin_cos();
+        let (s, c) = geom_core::Real::sin_cos(angle);
         let d = 1.0 - c;
         let r = [
             [c + x.powi(2) * d, x * y * d - z * s, x * z * d + y * s],
@@ -737,7 +738,7 @@ pub fn sunk_on_an_edge(pose: &Pose, dip: f64, tol: Tol) -> Body<f64> {
     let tilt = Pose::turn(
         "tilt",
         [0.0, 1.0, 0.0],
-        (dip / 0.75).asin(),
+        geom_core::Real::asin(dip / 0.75),
         [0.25, 0.0, 1.0],
     );
     let tilted = Pose::rest().after(pose).after(&tilt);
@@ -816,7 +817,7 @@ pub(crate) fn posed_pyramid_kept<T: geom_core::Decide + crate::AtRestPolicy>(
 ) -> Result<T::Finished, crate::NotFinished> {
     let n = base.len();
     assert!(n >= 3, "a pyramid needs at least three base corners");
-    let lift = |q: [f64; 3]| pose.at(q).map(T::from_f64);
+    let lift = |q: [f64; 3]| pose.at(q).map(geom_core::test_support::fixture::<T>);
     let bot: Vec<_> = base.iter().map(|&q| lift(q)).collect();
     let top = lift(apex);
     let face = |corners: &[Point3<T>]| FaceSurface::New {
@@ -907,7 +908,7 @@ pub(crate) fn posed_pyramid_kept<T: geom_core::Decide + crate::AtRestPolicy>(
 #[must_use]
 pub fn corners(bearing: f64, rise: f64, r: f64) -> [[f64; 3]; 3] {
     let corner = |d: f64, r: f64| {
-        let (s, c) = (bearing + d).to_radians().sin_cos();
+        let (s, c) = geom_core::Real::sin_cos((bearing + d).to_radians());
         [r * c, r * s, rise]
     };
     [corner(15.0, r), corner(-15.0, r), corner(0.0, 0.6 * r)]
@@ -1015,7 +1016,7 @@ pub fn on_the_lying_faces() -> [[[f64; 3]; 3]; 2] {
 /// above it.
 #[must_use]
 pub fn bearing(deg: f64, r: f64, z: f64) -> [f64; 3] {
-    let (s, c) = deg.to_radians().sin_cos();
+    let (s, c) = geom_core::Real::sin_cos(deg.to_radians());
     [r * c, r * s, z]
 }
 
@@ -1104,8 +1105,8 @@ pub fn apex_pyramid_kept(
 #[must_use]
 pub fn fin() -> Vec<[f64; 3]> {
     let sph = |az: f64, el: f64, l: f64| {
-        let (sa, ca) = az.to_radians().sin_cos();
-        let (se, ce) = el.to_radians().sin_cos();
+        let (sa, ca) = geom_core::Real::sin_cos(az.to_radians());
+        let (se, ce) = geom_core::Real::sin_cos(el.to_radians());
         [l * ca * ce, l * sa * ce, l * se]
     };
     vec![

@@ -417,6 +417,7 @@ fn push_constructions(
                         (anchor, heading)
                     }
                     Carrier::Line { anchor, dir } => {
+                        let dir = dir.get();
                         let length = if ahead { reach(anchor) } else { -reach(anchor) };
                         push_segment(
                             lane,
@@ -471,8 +472,8 @@ fn push_circle(
     let at = |k: u32| {
         let turn = std::f64::consts::TAU * f64::from(k) / f64::from(CONSTRUCTION_LEGS_PER_TURN);
         [
-            centre.x + radius * turn.cos(),
-            centre.y + radius * turn.sin(),
+            centre.x + radius * pncad::geom_core::Real::cos(turn),
+            centre.y + radius * pncad::geom_core::Real::sin(turn),
         ]
     };
     for k in 0..CONSTRUCTION_LEGS_PER_TURN {
@@ -1000,7 +1001,7 @@ fn viewer_modifiers(modifiers: egui::Modifiers) -> (bool, bool) {
 /// two-axis vector being unlikely to grow a third; what the pattern
 /// buys here is that the drop is written at the site rather than
 /// implied by a field access.
-fn scroll_event(delta: egui::Vec2) -> Option<ViewportEvent> {
+pub(crate) fn scroll_event(delta: egui::Vec2) -> Option<ViewportEvent> {
     let egui::Vec2 { y: points, x: _ } = delta;
     (points != 0.0).then(|| ViewportEvent::Scroll {
         // egui reports scroll in points; a wheel notch is
@@ -1271,7 +1272,7 @@ impl ViewerBehavior<'_> {
                         // from it, and a panel still reading `no picks
                         // yet` would otherwise be the only answer.
                         // Said here, where the click is known to be a
-                        // viewport pick; a deselect in the tree is
+                        // viewport pick; a deselect in the graph is
                         // no attempt to seat anything and stays quiet.
                         if matches!(op, SessionOp::Select(crate::session::Selection::None))
                             && let Some(kind) = self.tools.open_kind()
@@ -1326,10 +1327,8 @@ impl ViewerBehavior<'_> {
             .zip(landed)
             .and_then(|(index, doc)| marks::stand_in_said(index, doc, self.session.hover()))
         {
-            let site = self
-                .session
-                .landed_pair()
-                .and_then(|(doc, run)| marks::site_said(self.site, run, doc, self.session.hover()));
+            let site =
+                landed.and_then(|doc| marks::site_said(self.site, doc, self.session.hover()));
             response.clone().on_hover_text(match site {
                 Some(site) => format!("{said}; {site}"),
                 None => said,
@@ -1696,8 +1695,8 @@ mod tests {
         // The fault is built by hand rather than provoked, and that is
         // the honest way round. A fault a document can REACH by an
         // ordinary edit — a placed body driven to a zero distance — is
-        // a failed placement, which `frame::badge_site` sends to the feature
-        // tree. The ones it keeps for this channel are not authorable
+        // a failed placement, which `frame::badge_site` sends to the node's
+        // status. The ones it keeps for this channel are not authorable
         // from the panels.
         let tol = Tol::witness();
         let (doc, extrude) = scene::plate_with_hole(tol).expect("the plate authors");
@@ -1718,19 +1717,19 @@ mod tests {
         assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
         session.pump();
         let fault = session.product_fault().expect("the gather refuses");
-        // …and it is one the tree carries, so the badge stays silent
+        // …and it is one a node's status carries, so the badge stays silent
         // and the tree row is the channel. Both halves asserted, since
         // silence is only correct while the other channel speaks.
         assert!(
             product_badge(Some(fault), session.committed_doc()).is_none(),
-            "a failed placement is the tree's to badge: {fault}"
+            "a failed placement is its status's to badge: {fault}"
         );
         assert!(
             session
                 .tree_rows()
                 .iter()
                 .any(|row| matches!(row.status, crate::tree::RowStatus::Failed { .. })),
-            "and the tree does badge it"
+            "and its status does badge it"
         );
 
         // Now the frame the issue is about: the message the landing
@@ -4204,7 +4203,7 @@ mod tests {
     }
 
     /// The marks a frame draws over `session` with `row` hovered in the
-    /// tree.
+    /// graph.
     fn marks_with(
         session: &DocSession,
         index: &PickIndex,

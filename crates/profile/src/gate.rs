@@ -216,8 +216,6 @@ gates! {
     PathLegLength => "path_leg_length", Sized(LEG_LENGTH_LEVER), "whether an authored leg has any length";
     /// A rectangle's width or height metered against zero.
     PathRectangleSide => "path_rectangle_side", Sized(COINCIDENCE_RECOURSE), "whether a rectangle's side is zero or negative";
-    /// An emitted segment told apart from a fillet's arrival carrier: its end's lateral miss from the arrival ray and its advance along it, or its end's and arc midpoint's radial misses from the arrival circle.
-    PathRunOutCarrier => "path_run_out_carrier", Sized(COINCIDENCE_RECOURSE), "whether an emitted segment lands on a fillet's arrival carrier";
     /// The lever arm the seam arrival's own turn and side gates are metered through.
     PathSeamArrivalLever => "path_seam_arrival_lever", Sized(COINCIDENCE_RECOURSE), "whether the seam arrival has a leg long enough to measure";
     /// The cosine of the seam arrival's turn, levered by its arm. Decided at the path door alone:
@@ -233,10 +231,6 @@ gates! {
     SegmentDirectionAxis => "segment_direction_axis", Lever(COINCIDENCE_RECOURSE), "which way a direction along an axis points";
     /// The sign of a bulge, which signs its lowering's radials, read exactly and outside the log (audit row F43).
     SegmentDirectionSign => "segment_direction_sign", Lever(COINCIDENCE_RECOURSE), "whether the quantity that signs a direction is positive or negative";
-    /// How far a table segment's recorded direction, walked its own length from the segment's start (a line) or its centre (an arc's radial), lands from the vertex it points at. The one reading of a table's direction, and what "unit" means: the miss bounds (|d| − 1)·ℓ by the triangle inequality, so the direction is a unit to within ε at arm ℓ; no at-rest check reads a stored direction's length, so a director stored as a plane's normal is a unit only at its chord's lever.
-    SegmentDirection => "segment_direction", Sized(COINCIDENCE_RECOURSE), "whether a segment's recorded direction points at its vertex";
-    /// The magnitude a recorded direction's miss was read at, against the one where its f64 rounding reaches the band.
-    SegmentDirectionResolution => "segment_direction_resolution", Lever(ARC_SCENE_RESOLUTION_RECOURSE), "whether the scene can read a recorded direction's miss of its vertex at its magnitude";
     /// How far apart two straight segments' projections lie along the first one's line.
     SegmentGap => "segment_gap", Sized(COINCIDENCE_RECOURSE), "whether two straight segments lie apart along one of them";
     /// A segment's bow: its quarter-angle tangent, levered by its length.

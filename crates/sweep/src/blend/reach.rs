@@ -96,7 +96,7 @@ use std::collections::{BTreeMap, VecDeque};
 use geom::cover::{BoxAxes, Cover};
 use geom::{Curve3, Frame, Surface};
 use geom_core::k_stats::TestSite;
-use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, RigidMotion, Sign, Vec3};
+use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, RigidMotion, Sign, Size, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, VertexKey};
 
 use super::arms::{chamfer_corner_patch, corner_ball, line_meet};
@@ -619,8 +619,8 @@ impl<T: Real> Bound<T> {
 /// approximating surface).
 ///
 /// Every torus read here is a ring torus (`R > r`): a stored face's by
-/// tier 3, which refuses a horn or spindle at rest (`DegenerateTorus`),
-/// and a band's by predicate 3 (the spine's radius exceeds the ball's).
+/// its ring ([`geom::RingTorus`]), and a band's by predicate 3 (the
+/// spine's radius exceeds the ball's).
 /// On a spindle sheet `|(ρ − R, z)| − r` would be no distance off the
 /// lemon near its apexes.
 fn surface_distance<T: Real>(s: &Surface<T>, x: Point3<T>) -> Option<T> {
@@ -932,7 +932,7 @@ fn centroid<T: Real>(pts: &[Point3<T>]) -> Point3<T> {
         .fold(Vec3::new(T::zero(), T::zero(), T::zero()), |s, p| {
             s + (*p - Point3::origin())
         });
-    Point3::origin() + sum / T::count(pts.len())
+    Point3::origin() + sum / T::integer(pts.len())
 }
 
 /// The side bound of one support in space: its signed distance, signed
@@ -1737,9 +1737,10 @@ fn corner_reach<T: Decide + Bounds>(
     v: VertexKey,
     here: &[(usize, &Link<T>)],
     mixed: &[MixedVertex],
-    (size, kind): (T, BlendKind),
+    (ball, kind): (Size<T>, BlendKind),
     band: Band,
 ) -> Result<Option<CornerReach<T>>, BlendError> {
+    let size = ball.get();
     let links: Vec<&Link<T>> = here.iter().map(|(_, l)| *l).collect();
     let mut chains: Vec<usize> = here.iter().map(|(ci, _)| *ci).collect();
     chains.sort_unstable();
@@ -1775,7 +1776,7 @@ fn corner_reach<T: Decide + Bounds>(
             *m,
             here,
             (&faces, pv, normals),
-            (size, kind, band),
+            (ball, kind, band),
             chains,
         )
         .map(Some);
@@ -1784,7 +1785,7 @@ fn corner_reach<T: Decide + Bounds>(
     let mut confine = None;
     let (q, anchors, surface) = match kind {
         BlendKind::Fillet => {
-            let ball = corner_ball([pv; 3], normals, size, links[0].convexity, band)
+            let ball = corner_ball([pv; 3], normals, ball, links[0].convexity, band)
                 .map_err(corner_missed(v))?;
             let c = ball.center;
             bounds.push((Role::Band, Bound::OutsideBall { o: c, r: size }));
@@ -1952,7 +1953,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
     m: MixedVertex,
     here: &[(usize, &Link<T>)],
     (faces, pv, normals): (&[FaceKey], Point3<T>, [Vec3<T>; 3]),
-    (size, kind, band): (T, BlendKind, Band),
+    (ball, kind, band): (Size<T>, BlendKind, Band),
     chains: Vec<usize>,
 ) -> Result<CornerReach<T>, BlendError> {
     let v = m.vertex;
@@ -1963,7 +1964,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
         host_normal: n_e,
         pair,
         ..
-    } = mixed_corner_geometry((v, m), &links, faces, (pv, normals), (size, kind), band)?;
+    } = mixed_corner_geometry((v, m), &links, faces, (pv, normals), (ball, kind), band)?;
     // The patch is the pair's link, and does to the material what the
     // pair's bands do: the reach is named by a pair band's chain.
     let chain = here
@@ -2989,7 +2990,7 @@ fn section_vertices<T: Real, B>(
 pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     (chains, mixed, turns): (&[Chain<T>], &[MixedVertex], &[Turn<T>]),
-    size: T,
+    ball: Size<T>,
     kind: BlendKind,
     band: Band,
     mut unclear: Unclear<T>,
@@ -3021,7 +3022,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         if !fan.iter().all(|e| requested.binary_search(e).is_ok()) {
             continue;
         }
-        if let Some((r, ends)) = corner_reach(body, v, &at(v), mixed, (size, kind), band)? {
+        if let Some((r, ends)) = corner_reach(body, v, &at(v), mixed, (ball, kind), band)? {
             reaches.push(r);
             corners.push((v, ends));
         }
@@ -4510,7 +4511,7 @@ mod tests {
         let req = BlendRequest {
             body: &body,
             edges: rim,
-            size: 0.1,
+            size: geom_core::Size::fixture(0.1),
         };
         let band = Band::linear(t).expect("the witness band");
         let verdict = run_battery_for(&req, band, BlendKind::Fillet).expect("the battery passes");

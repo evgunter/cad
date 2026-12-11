@@ -2,10 +2,13 @@
 id: the-tier-gates-table-quotes-float-digits-an-ulp-moves
 kind: issue
 title: tier_gate's corpus table quotes refusal margins and radii to the last digit, and halfcap_eps6 and poleband_eps12 now print one ulp off
-status: open
+status: closed
 opened: 2026-12-02
 priority: P1
 cost: E
+closed: 2026-12-05
+pr: 8389
+branch: importgate/tier-gate-ulp
 ---
 
 Moved here from GREEN's main-red row
@@ -55,3 +58,7 @@ Decide whether the table should quote a margin or a length to its last
 digit. If not, match the refusal's class and its decade. If so, find
 the merge that moved each one, say whether the move is right, and
 re-take the digits. Then lift the pins.
+
+## Closed
+
+2026-12-05, PR 8389: tier_gate now pins each computed number in a refusal by a range (`test_utils::pinned_text::reads`, `⟨lo..hi⟩`), not by its printed digits, and the corpus gate is unpinned. Probes on the final head pass at default, 1e-6, 1e-9 and 1e-12 (runs 47587219008, 47587224723, 47587227689, 47587231968). Not bisected; the range pins make the ulp moot. The poleband message's "the file states" was false (it printed the metre-scaled value of a millimetre file); it now reads "it reads … m". (IMPORTGATE orchestrator)

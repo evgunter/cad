@@ -76,15 +76,16 @@ fn assert_cylinder_outward(label: &str, body: &Body<f64>, mesh: &mesh::Mesh) {
         let (origin, axis) = (frame.origin(), frame.axis());
         for tri in &patch.triangles {
             let [a, b, c] = tri.map(|i| mesh.positions[i as usize]);
-            let centroid = a + ((b - a) + (c - a)) / 3.0;
-            let d = centroid - origin;
-            let out = d - axis * d.dot(axis);
-            let out = if face.sense { out } else { -out };
-            assert!(
-                (b - a).cross(c - a).dot(out) > 0.0,
-                "{label}: face {:?} triangle {tri:?} is wound against its face",
-                patch.face
-            );
+            for p in [a, b, c] {
+                let d = p - origin;
+                let out = d - axis * d.dot(axis);
+                let out = if face.sense { out } else { -out };
+                assert!(
+                    (b - a).cross(c - a).dot(out) > 0.0,
+                    "{label}: face {:?} triangle {tri:?} is wound against its face at {p:?}",
+                    patch.face
+                );
+            }
         }
     }
 }
@@ -99,7 +100,7 @@ fn tilted_halves_tessellate_watertight_across_the_delta_schedule() {
         let mut last_err = f64::INFINITY;
         for delta in DELTAS {
             let mesh = mesh::tessellate(body, delta, Tol::witness()).unwrap_or_else(|e| {
-                panic!("{label}: the PR 11 trimmed lane tessellates at {delta}: {e:?}")
+                panic!("{label}: the PR 11 chart lane tessellates at {delta}: {e:?}")
             });
             check_mesh(&mesh)
                 .unwrap_or_else(|e| panic!("{label} at {delta}: watertightness: {e:?}"));
@@ -187,7 +188,7 @@ fn shared_edges_consume_one_chord_set() {
 }
 
 /// D9: byte-identical meshes for identical (body, δ) through the
-/// trimmed lane.
+/// chart lane.
 #[test]
 fn trimmed_lane_is_bit_deterministic() {
     let (above, _) = halves();

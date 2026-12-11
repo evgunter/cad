@@ -34,3 +34,5 @@ Left by `a-node-name-the-viewer-shows-is-not-a-link-to-it`, which made the statu
 ## 2026-12-04 — the badge half landed (VNEWS)
 
 `frame::Badge` now holds a `Sentence` (`Badge::said`), and `app::draw_badge` draws a read badge through `widgets::sentence_drawn`, each mention a link followed as `SessionOp::Follow`. `frame::product_badge` keeps `fault.spoken(doc)` and the pick-index badge keeps its refusal and its first undrawn copy as sentences (the tooltip listing every copy stays text, by design). Landed by VNEWS's failed-nodes badge PR, which needed it. Still text, and still this row's: `drafts::latch_said` and `session::OutOfBudget::said` (neither is a toolbar `Badge`), and every pane line, panel refusal and viewer fault above.
+
+§6 note (PR 8538): `crates/viewer/src/pane/features.rs` is deleted; the placement editor's edit refusals on the row and the row's disabled hover texts went with it. A node's refusal is now said in its status (`pane/status.rs`).

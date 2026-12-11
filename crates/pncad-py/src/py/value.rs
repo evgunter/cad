@@ -52,6 +52,15 @@ fn inner_kind(py: Python<'_>, kind: &d::NodeErrorKind) -> Py<PyAny> {
     }
 }
 
+/// Where along its path a path sweep's refusal is, as the exception
+/// carries it: `None` for every other refusal.
+fn place_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
+    match super::path::place_of(kind) {
+        Some(place) => Ok(Py::new(py, place)?.into_any()),
+        None => Ok(py.None().into_any()),
+    }
+}
+
 /// Raise `EvaluationError` with a stable `reason` tag.
 ///
 /// The reason is an [`EvalReason`], not a `&str`, and it rides on the
@@ -62,10 +71,10 @@ fn inner_kind(py: Python<'_>, kind: &d::NodeErrorKind) -> Py<PyAny> {
 /// any future one, because no raise of this class can be written
 /// without naming a variant of the enum.
 ///
-/// `kind`, `inner_kind`, `through` and `document` are ALWAYS present on
-/// the exception — `None` where the reason has no failing kind, no arm
-/// under that kind, no poisoning ancestor, or the node is the evaluated
-/// document's own — so
+/// `kind`, `inner_kind`, `place`, `through` and `document` are ALWAYS
+/// present on the exception — `None` where the reason has no failing
+/// kind, no arm under that kind, no place along a path, no poisoning
+/// ancestor, or the node is the evaluated document's own — so
 /// stub-guided code can read them without an `AttributeError` trap — a
 /// stub that over-promises is worse than one that says `None`.
 fn eval_err(py: Python<'_>, message: impl Into<String>, reason: EvalReason, node: NodeId) -> PyErr {
@@ -83,6 +92,7 @@ fn eval_err(py: Python<'_>, message: impl Into<String>, reason: EvalReason, node
             ("node", node),
             ("kind", py.None().into_any()),
             ("inner_kind", py.None().into_any()),
+            ("place", py.None().into_any()),
             ("through", py.None().into_any()),
             ("document", py.None().into_any()),
         ],
@@ -188,6 +198,10 @@ pub(crate) fn refused(
         Ok(bound) => bound.unbind().into_any(),
         Err(failed) => return failed,
     };
+    let place = match place_attr(py, kind) {
+        Ok(place) => place,
+        Err(failed) => return failed,
+    };
     let document = match document {
         Some(doc_ref) => match super::store::DocRef(*doc_ref).into_pyobject(py) {
             Ok(bound) => bound.unbind().into_any(),
@@ -210,6 +224,7 @@ pub(crate) fn refused(
                     .into_any(),
             ),
             ("inner_kind", inner_kind(py, kind)),
+            ("place", place),
             ("through", py.None().into_any()),
             ("document", document),
         ],
@@ -322,6 +337,10 @@ fn poisoning(
                     .into_any(),
             ));
             fields.push(("inner_kind", inner_kind(py, &error.kind)));
+            match place_attr(py, &error.kind) {
+                Ok(place) => fields.push(("place", place)),
+                Err(failed) => return failed,
+            }
             format!(
                 "{}; the failure there: {}",
                 standing.spoken(doc),
@@ -331,6 +350,7 @@ fn poisoning(
         None => {
             fields.push(("kind", py.None().into_any()));
             fields.push(("inner_kind", py.None().into_any()));
+            fields.push(("place", py.None().into_any()));
             standing.spoken(doc).to_string()
         }
     };
@@ -594,27 +614,27 @@ impl Settle {
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
 #[derive(Clone)]
 pub(crate) struct MassMeasurement {
-    /// The volume and area enclosures.
-    #[pyo3(get)]
-    enclosure: MassProperties,
-    stop: topo::Stop,
+    measured: topo::MassMeasurement<f64>,
 }
 
 impl From<topo::MassMeasurement<f64>> for MassMeasurement {
     fn from(measured: topo::MassMeasurement<f64>) -> Self {
-        Self {
-            enclosure: measured.enclosure.into(),
-            stop: measured.stop,
-        }
+        Self { measured }
     }
 }
 
 #[pymethods]
 impl MassMeasurement {
+    /// The volume and area enclosures.
+    #[getter]
+    fn enclosure(&self) -> MassProperties {
+        self.measured.enclosure.into()
+    }
+
     /// Why the measurement stopped, as `topo::Stop::word` spells it.
     #[getter]
     fn stop(&self) -> &'static str {
-        self.stop.word()
+        self.measured.stop.word()
     }
 
     /// What a deciding predicate decided, a `SettleVerdict` spelled as
@@ -623,17 +643,15 @@ impl MassMeasurement {
     /// `None` where none settled.
     #[getter]
     fn verdict(&self, py: Python<'_>) -> Py<PyAny> {
-        match self.stop {
-            topo::Stop::Settled(topo::SettleVerdict::Sign(role)) => {
+        match self.measured.verdict() {
+            Some(topo::SettleVerdict::Sign(role)) => {
                 PyString::new(py, role.word()).unbind().into_any()
             }
-            topo::Stop::Settled(topo::SettleVerdict::Holds(holds)) => {
-                pyo3::types::PyBool::new(py, holds)
-                    .to_owned()
-                    .unbind()
-                    .into_any()
-            }
-            _ => py.None(),
+            Some(topo::SettleVerdict::Holds(holds)) => pyo3::types::PyBool::new(py, holds)
+                .to_owned()
+                .unbind()
+                .into_any(),
+            None => py.None(),
         }
     }
 
@@ -645,27 +663,29 @@ impl MassMeasurement {
     /// `ValidationError` with `measure_refusal == "unmet"` and `stop`,
     /// the stop the measurement reached instead.
     fn met(&self, py: Python<'_>) -> PyResult<MassProperties> {
-        if self.stop == topo::Stop::Met {
-            return Ok(self.enclosure);
-        }
         let word = |w: &str| PyString::new(py, w).unbind().into_any();
-        Err(typed_err(
-            py,
-            ErrorClass::Validation(ValidationRefusal::MassProperties),
-            topo::Unmet { stop: self.stop }.to_string(),
-            &[
-                ("measure_refusal", word(crate::tags::MEASUREMENT_UNMET)),
-                ("stop", word(self.stop.word())),
-            ],
-        ))
+        self.measured
+            .met()
+            .map(MassProperties::from)
+            .map_err(|unmet| {
+                typed_err(
+                    py,
+                    ErrorClass::Validation(ValidationRefusal::MassProperties),
+                    unmet.to_string(),
+                    &[
+                        ("measure_refusal", word(crate::tags::MEASUREMENT_UNMET)),
+                        ("stop", word(unmet.stop.word())),
+                    ],
+                )
+            })
     }
 
     fn __repr__(&self) -> String {
         format!(
             "MassMeasurement(stop={}, volume={} ± {} m^3)",
-            self.stop.word(),
-            self.enclosure.volume,
-            self.enclosure.volume_pad
+            self.measured.stop.word(),
+            self.measured.enclosure.volume,
+            self.measured.enclosure.volume_pad
         )
     }
 }
@@ -1731,10 +1751,11 @@ impl Evaluation {
     }
 
     /// **The coincidences `node` decided from values** (D10), in
-    /// decision order, each with what the coincidence door decided
-    /// about it. A node with no value raises as [`Self::value`] does;
-    /// a door the run's `cancel=` token stopped raises `ChecksError`
-    /// `canceled`, as `run_checks` does.
+    /// decision order, a `⊔`'s census's rows between its members among
+    /// them, each with what the coincidence door decided about it. A
+    /// node with no value raises as [`Self::value`] does; a door the
+    /// run's `cancel=` token stopped raises `ChecksError` `canceled`, as
+    /// `run_checks` does.
     fn coincidences(&self, py: Python<'_>, node: &NodeId) -> PyResult<Vec<Coincidence>> {
         self.value(py, node)?;
         let Some(value) = self.inner.value(node.0) else {
@@ -3056,6 +3077,7 @@ pub(crate) fn evaluate(
         seed: defaults.seed,
         symbols: defaults.symbols,
         pin: defaults.pin,
+        #[cfg(feature = "test-support")]
         computing_twist: defaults.computing_twist,
         member_budget: member_budget.unwrap_or(defaults.member_budget),
     };
@@ -3203,7 +3225,8 @@ impl Coincidence {
     /// `tangent_witness`, `coaxial_sphere`, `sphere_on_torus_axis`,
     /// `coaxial_cylinder_torus`, `coaxial_tori`, `crossing_cylinders`,
     /// `split_on`, `battery_turn`, `battery_joint`, `battery_support_axis`,
-    /// `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest` or `smooth_join`.
+    /// `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest`, `smooth_join`,
+    /// `arc_on_face` or `line_on_curved_face`.
     #[getter]
     fn site(&self) -> &'static str {
         self.site

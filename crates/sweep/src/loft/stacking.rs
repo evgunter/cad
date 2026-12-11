@@ -630,7 +630,7 @@ fn facing_both<T: Decide>(
     count: usize,
     band: Band,
 ) -> Result<(), LoftError> {
-    let count = T::count(count.max(1));
+    let count = T::integer(count.max(1));
     let facing = |place: &SketchPlane<T>| {
         decide(
             "loft_stacking",

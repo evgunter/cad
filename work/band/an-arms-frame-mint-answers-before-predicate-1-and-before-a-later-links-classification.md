@@ -33,7 +33,7 @@ refusal on link `i`:
 
 GERM's size build once planned a pass order that put predicate 1 and
 every link's classification ahead of every arm
-(`docs/GERM-SIZES-BUILD-SPEC.md` §S6). It is not built: no arm
+(the `[sizes]` build spec (`docs/GERM-SIZES-BUILD-SPEC.md`, deleted when its last stage merged; read it at `358240c112`) §S6). It is not built: no arm
 overflows, which was its one reason. The arm's other refusal in
 resolution, the ball's `Size::given`, goes when the request's size is
 minted once at the door (that spec's §S7, ruled Q1). The frame mint is

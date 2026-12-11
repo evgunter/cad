@@ -348,9 +348,13 @@ fn charts<T: Real>() -> Vec<(&'static str, ProjectedChart<T>, (bool, bool))> {
     charts_about(2.0)
 }
 
-/// [`charts`], the torus's major radius `major`.
+/// [`charts`], the torus's major radius `major` The one spelling of the
+/// six charts a projected image is read on, each with which of its
+/// channels are angles; `speed_rows` and `speed_net_search` read it.
 #[allow(clippy::type_complexity)]
-fn charts_about<T: Real>(major: f64) -> Vec<(&'static str, ProjectedChart<T>, (bool, bool))> {
+pub(super) fn charts_about<T: Real>(
+    major: f64,
+) -> Vec<(&'static str, ProjectedChart<T>, (bool, bool))> {
     let (sin, cos) = 0.4f64.sin_cos();
     let cone = |nappe| ProjectedChart::Cone {
         sin: T::from_f64(sin),
@@ -449,6 +453,53 @@ fn a_projected_images_rate_box_holds_its_chords_on_every_chart() {
     }
 }
 
+/// **A projected net's rate box refuses a span past the net's domain**,
+/// on every chart, at both scalars and at either end: past the domain
+/// the image is the end span's polynomial extended, which no piece's box
+/// reads (each clips the span to its own knots), so an answer there
+/// would enclose only the part of the span on the domain. A span on the
+/// domain is read, and the whole domain is never refused as past it.
+#[test]
+fn a_projected_nets_rate_box_refuses_a_span_past_its_domain() {
+    for ((name, chart, _), (_, wide_chart, _)) in charts::<f64>().into_iter().zip(charts()) {
+        for (net_name, net) in [("cubic", cubic()), ("hyperbola", hyperbola())] {
+            let (d0, d1) = net.domain();
+            let wide_net = Arc::new(net.map_scalar(Interval::from_f64));
+            let image = projected(chart, FramedCarrier::Net(net), d0, d1);
+            let wide = projected(wide_chart, FramedCarrier::Net(wide_net), d0, d1);
+            let mid = 0.5 * (d0 + d1);
+            for (a, b) in [(d0 - 0.1, mid), (mid, d1 + 0.1), (d0 - 0.1, d1 + 0.1)] {
+                let what = format!("{name} {net_name} over ({a}, {b})");
+                assert_eq!(
+                    at_f64(&image)(a, b).unwrap_err(),
+                    NoSpeedBound::OutsideDomain,
+                    "{what}: f64"
+                );
+                assert_eq!(
+                    at_interval(&wide)(a, b).unwrap_err(),
+                    NoSpeedBound::OutsideDomain,
+                    "{what}: Interval"
+                );
+            }
+            // A divisor may not decide over the whole span (the torus
+            // hyperbola's tube reads none), but the domain is never the
+            // refusal there; a 64th of it at its start is read.
+            let piece = d0 + (d1 - d0) / 64.0;
+            assert!(
+                at_f64(&image)(d0, piece).is_ok() && at_interval(&wide)(d0, piece).is_ok(),
+                "{name} {net_name}: a span on the domain is read"
+            );
+            for whole in [at_f64(&image)(d0, d1), at_interval(&wide)(d0, d1)] {
+                assert_ne!(
+                    whole.err(),
+                    Some(NoSpeedBound::OutsideDomain),
+                    "{name} {net_name}: the whole domain is inside it"
+                );
+            }
+        }
+    }
+}
+
 /// **A 64th of the span decides the hyperbola's azimuth monotone on a
 /// cone, with room**: the cavities' section is a rational quadratic
 /// whose azimuth on the cone turns one way all along it. Every 64th of
@@ -481,9 +532,9 @@ fn a_64th_of_a_hyperbolas_span_decides_its_azimuth_on_a_cone() {
 }
 
 /// **A general image's rate box holds its chords**, polynomial and
-/// rational, and a fitted image refuses.
+/// rational, and a fitted image on the same net reads the same box.
 #[test]
-fn a_general_images_rate_box_holds_its_chords_and_a_fitted_one_refuses() {
+fn a_general_images_rate_box_holds_its_chords_and_a_fitted_one_reads_it_too() {
     let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0], 2).unwrap();
     let pts = vec![
         Point2::new(0.0, 0.0),
@@ -509,11 +560,135 @@ fn a_general_images_rate_box_holds_its_chords_and_a_fitted_one_refuses() {
             NoSpeedBound::OutsideDomain,
             "{what}: a span past the domain refuses"
         );
-        assert_eq!(
-            Pcurve::Fitted(net).rate_box(0.0, 1.0).unwrap_err(),
-            NoSpeedBound::Fitted,
-            "no derivative bound is wired for a fitted image"
-        );
+        for (lo, hi) in [(0.0, 1.0), (0.1, 0.45)] {
+            let read = |p: &Pcurve<f64>| {
+                p.rate_box(lo, hi)
+                    .map(|w| [w.u_min, w.u_max, w.v_min, w.v_max])
+            };
+            assert_eq!(
+                read(&Pcurve::Fitted(Arc::clone(&net))),
+                read(&image),
+                "{what}: a fitted image's rate box over ({lo}, {hi}) is its net's"
+            );
+        }
+    }
+}
+
+/// **A net image read at a point holds its derivative there**: a
+/// general image with a crease (a double knot at degree 2) at `0.4`,
+/// read at an interior point, at the crease and at the domain's end, at
+/// both scalars, and a projected net on a plane's chart read at a break
+/// and at its knot, and over a span ending exactly on the break. At a
+/// point away from a crease the box is the one derivative, within a
+/// one-sided chord's slope of it; at the crease it holds the slope of a
+/// chord on either side, which differ, and is no wider than their
+/// spread, and read from one side ([`Pcurve::rate_from`]) it is that
+/// side's alone. The span ending on the break reads the piece past it at
+/// the break and holds the chords on both sides. Red if a point is read
+/// as a stretch of no width (`NetUnbounded`), by one side alone, as a
+/// box degraded past the two sides, or from the side not asked.
+#[test]
+fn a_net_image_read_at_a_point_holds_its_derivative_there() {
+    const H: f64 = 1e-7;
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.4, 0.4, 1.0, 1.0, 1.0], 2).unwrap();
+    let pts = vec![
+        Point2::new(0.0, 0.0),
+        Point2::new(0.5, 1.0),
+        Point2::new(1.0, 0.8),
+        Point2::new(1.6, 0.1),
+        Point2::new(2.0, 0.6),
+    ];
+    let net = Arc::new(geom::NurbsCurve2::new(kv, pts, vec![1.0, 2.0, 1.0, 0.5, 1.0]).unwrap());
+    let image = Pcurve::General(Arc::clone(&net));
+    let wide = Pcurve::General(Arc::new(net.map_scalar(Interval::from_f64)));
+    let slope = |a: f64, b: f64| {
+        let (p, q) = (net.eval_at(a), net.eval_at(b));
+        [(q.x - p.x) / (b - a), (q.y - p.y) / (b - a)]
+    };
+    let holds = |what: &str, w: [(f64, f64); 2], s: [f64; 2], slack: f64| {
+        for (axis, (r, x)) in w.iter().zip(s).enumerate() {
+            assert!(
+                r.0 - slack <= x && x <= r.1 + slack,
+                "{what}: axis {axis}'s slope {x} in {r:?}"
+            );
+        }
+    };
+    for (t, crease) in [(0.2, false), (0.4, true), (1.0, false)] {
+        let below = slope(t - H, t);
+        let above = (t < 1.0).then(|| slope(t, t + H));
+        for (scalar, read) in [
+            ("f64", at_f64(&image)(t, t)),
+            ("Interval", at_interval(&wide)(t, t)),
+        ] {
+            let what = format!("{scalar} at {t}");
+            let w = read.unwrap_or_else(|e| panic!("{what}: a point is read: {e:?}"));
+            holds(&what, w, below, 1e-5);
+            if let Some(above) = above {
+                holds(&what, w, above, 1e-5);
+            }
+            if !crease {
+                for (axis, r) in w.iter().enumerate() {
+                    assert!(
+                        r.1 - r.0 <= 1e-12,
+                        "{what}: axis {axis} is one value: {r:?}"
+                    );
+                }
+            }
+        }
+        if let (true, Some(above)) = (crease, above) {
+            assert!(
+                (below[0] - above[0]).abs() > 0.1,
+                "the two sides' slopes differ at the crease: {below:?} {above:?}"
+            );
+            let w = at_f64(&image)(t, t).unwrap_or_else(|e| panic!("the crease is read: {e:?}"));
+            for (axis, r) in w.iter().enumerate() {
+                let spread = (below[axis] - above[axis]).abs();
+                assert!(
+                    r.1 - r.0 <= spread + 1e-4,
+                    "the crease's axis {axis} box {r:?} is no wider than the sides' spread {spread}"
+                );
+            }
+            for (side, chord) in [
+                (geom::ParamSide::Below, below),
+                (geom::ParamSide::Above, above),
+            ] {
+                let w = image
+                    .rate_from(t, side)
+                    .unwrap_or_else(|e| panic!("the crease from {side:?} is read: {e:?}"));
+                let w = [(w.u_min, w.u_max), (w.v_min, w.v_max)];
+                holds(&format!("from {side:?} at the crease"), w, chord, 1e-5);
+                for (axis, r) in w.iter().enumerate() {
+                    assert!(
+                        r.1 - r.0 <= 1e-12,
+                        "from {side:?}, axis {axis} is that side's one value: {r:?}"
+                    );
+                }
+            }
+        }
+    }
+    let turning = turning_net(&[1.0, 1.0, 20.0, 1.0]);
+    let plane = projected_on(
+        ProjectedChart::Plane,
+        FramedCarrier::Net(Arc::clone(&turning)),
+        &[0.0, 0.3, 1.0],
+        &[0, 0],
+    );
+    for t in [0.3, 0.5] {
+        let w = at_f64(&plane)(t, t)
+            .unwrap_or_else(|e| panic!("a projected net at {t} is read: {e:?}"));
+        let chord = |a: f64, b: f64| {
+            let p = plane.eval(a);
+            let q = plane.eval(b);
+            [(q.x - p.x) / (b - a), (q.y - p.y) / (b - a)]
+        };
+        holds(&format!("projected at {t}"), w, chord(t - H, t), 1e-4);
+        holds(&format!("projected at {t}"), w, chord(t, t + H), 1e-4);
+        if t == 0.3 {
+            let w = at_f64(&plane)(0.1, t)
+                .unwrap_or_else(|e| panic!("a span ending on the break is read: {e:?}"));
+            holds("a span ending on the break", w, chord(t - H, t), 1e-4);
+            holds("a span ending on the break", w, chord(t, t + H), 1e-4);
+        }
     }
 }
 

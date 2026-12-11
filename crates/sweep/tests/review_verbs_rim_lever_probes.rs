@@ -166,7 +166,7 @@ fn metered_lever(body: &Body<f64>, edge: EdgeKey) -> Option<f64> {
     let req = BlendRequest {
         body,
         edges: vec![edge],
-        size: 0.01,
+        size: geom_core::Size::fixture(0.01),
     };
     run_battery(&req, band())
         .ok()
@@ -296,7 +296,7 @@ fn straight_edges_meter_bit_identically_to_the_endpoint_chord() {
         let req = BlendRequest {
             body: &body,
             edges: edges.clone(),
-            size: (w.min(h).min(d)) * 0.1,
+            size: geom_core::Size::fixture((w.min(h).min(d)) * 0.1),
         };
         let verdict = run_battery(&req, band()).expect("a prism's edges all resolve");
         for chain in &verdict.chains {
@@ -426,7 +426,7 @@ fn co_surface_seams_read_smooth_while_transverse_rims_do_not() {
             &BlendRequest {
                 body: &transverse,
                 edges: vec![rim],
-                size: r * 0.02,
+                size: geom_core::Size::fixture(r * 0.02),
             },
             band(),
         );
@@ -459,7 +459,7 @@ fn closed_rims_decide_both_convexity_signs_at_diameter_levers() {
             &BlendRequest {
                 body: &body,
                 edges: vec![rim],
-                size: r * 0.02,
+                size: geom_core::Size::fixture(r * 0.02),
             },
             band(),
         )
@@ -500,7 +500,7 @@ fn closed_rims_decide_both_convexity_signs_at_diameter_levers() {
             &BlendRequest {
                 body: &boss,
                 edges: vec![root],
-                size: rim_r * 0.02,
+                size: geom_core::Size::fixture(rim_r * 0.02),
             },
             band(),
         )

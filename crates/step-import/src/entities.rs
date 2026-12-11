@@ -524,8 +524,9 @@ impl<'a> Resolver<'a> {
         id
     }
 
-    /// A length the file states as a root a kernel construction takes
-    /// only positive (a radius, a semi-axis), read at the file's band
+    /// A length the file states, in metres, as a root a kernel
+    /// construction takes only positive (a radius, a semi-axis), read at
+    /// the file's band
     /// ([`interpret::FileBand::positive_length`]) before anything reads it.
     fn root_length(
         &self,
@@ -538,7 +539,7 @@ impl<'a> Resolver<'a> {
         self.budget.positive_length(id, what, length)
     }
 
-    /// A cylinder's or a sphere's radius as the file states it: its
+    /// A cylinder's or a sphere's radius the file states, in metres: its
     /// surface's witness, minted at the file's band
     /// ([`interpret::FileBand::radius`]).
     fn root_radius(

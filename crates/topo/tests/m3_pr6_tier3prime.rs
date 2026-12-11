@@ -5,12 +5,14 @@
 //! Every promotion scenario tests BOTH directions: the boolean result
 //! is green under its carried contacts AND red (`UnrecordedContact`)
 //! when the declarations are withheld — the census never blesses
-//! (F1/F2) — with one exception. Where every touch is between
-//! vertices the boolean decided one point, it put them on one point
-//! key, and the census reads the key as structure: withheld, the result
-//! stays green, and the scenario pins the shared key instead. That
-//! exception is the design, ratified on PR 4793: the record is the
-//! lint's evidence, not the census's. Scenarios are generic over
+//! (F1/F2) — with one exception. Where the boolean decided two
+//! vertices one point, it put them on one point key, and the census
+//! reads the key as structure (ratified on PR 4793): withheld, a
+//! vertex touch stays green, and the scenario pins the shared key
+//! instead. A line overlap between two shared keys is no exception:
+//! the census infers no record from shared bounds (Ev, PR 5967,
+//! decision 3, which superseded PR 4793's reading of the shared ends),
+//! so withheld, it refuses unrecorded. Scenarios are generic over
 //! `T` (f64 ε rows via CI; the explicit Interval lane at the bottom,
 //! per suite convention).
 
@@ -77,9 +79,11 @@ fn assert_promoted<
     }
 }
 
-/// The keyed pair: 3′ passes with the carried contacts and without
-/// them, because each vertex-vertex record's two vertices sit on one
-/// point key, which the census reads as structure.
+/// The keyed pair: 3′ passes with the carried contacts. Withheld, each
+/// vertex-vertex touch still passes, its two vertices on one point key,
+/// which the census reads as structure, and each edge-edge overlap
+/// refuses unrecorded, the census inferring no record from its shared
+/// bounds.
 fn assert_keyed<
     T: topo::CertifiedPolicy
         + geom_core::CertifiedBounds
@@ -95,10 +99,32 @@ fn assert_keyed<
         let key = |v| b.body.get_vertex(v).unwrap().point;
         assert_eq!(key(x), key(y), "a recorded vertex pair shares its key");
     }
+    let ordered = |a: topo::EdgeKey, b: topo::EdgeKey| (a.min(b), a.max(b));
+    let mut owed: Vec<_> = b
+        .contacts()
+        .edge_edge()
+        .map(|(x, y)| ordered(x, y))
+        .collect();
+    owed.sort();
+    let withheld = validate_pseudomanifold(&b.body, &ContactRecords::default(), Tol::witness())
+        .err()
+        .unwrap_or_default();
+    let mut refused: Vec<_> = withheld
+        .iter()
+        .map(|e| match e {
+            ValidationError::UnrecordedContact {
+                contact: topo::CensusContact::EdgeEdgeOverlap { a, b },
+                ..
+            } => Some(ordered(*a, *b)),
+            _ => None,
+        })
+        .collect();
+    refused.sort();
     assert_eq!(
-        validate_pseudomanifold(&b.body, &ContactRecords::default(), Tol::witness()),
-        Ok(()),
-        "withheld, the touch reads off its shared key: ratified on PR 4793: the record is the lint's evidence, not the census's"
+        refused,
+        owed.into_iter().map(Some).collect::<Vec<_>>(),
+        "withheld, a vertex touch reads off its shared key (PR 4793), and each \
+         line overlap refuses unrecorded (Ev, PR 5967, decision 3): {withheld:?}"
     );
 }
 
@@ -127,8 +153,8 @@ fn corner_kiss_promoted() {
 /// Wedge touch / tangent edge (PR 4's diagonal edge-edge tie): two
 /// bricks sharing exactly one edge — the union assembly carries the
 /// two shared-endpoint v-v records and puts each pair on one key, and
-/// the census reads the full-length coincident-edge SEGMENT between
-/// the two shared keys as structure.
+/// the full-length coincident-edge SEGMENT between the two shared keys
+/// reads its edge-edge record.
 fn tangent_edge_scenario<
     T: topo::CertifiedPolicy
         + geom_core::CertifiedBounds
@@ -138,6 +164,7 @@ fn tangent_edge_scenario<
     let b = finished_brick::<T>((1.0, 2.0), (0.0, 1.0), (1.0, 2.0));
     let body = run_body(union as BoolOp<T>, &a, &b);
     assert_eq!(body.contacts().vertex_vertex().count(), 2);
+    assert_eq!(body.contacts().edge_edge().count(), 1);
     assert_keyed(&body);
 }
 
@@ -295,8 +322,8 @@ fn flush_rests_scenario<
 
     let corner = finished_brick::<T>((0.0, 1.0), (0.0, 1.0), (1.0, 3.0));
     // The join builds the corner-flush mate (the same frontier as the
-    // crosslap; `crosslap_rest.rs` holds the headline pins,
-    // `m5_s1_rest_zip.rs` the exact-volume row for this shape).
+    // crosslap; `stl/tests/crosslap_rest.rs` holds the headline pins,
+    // `stl/tests/m5_s1_rest_zip.rs` the exact-volume row for this shape).
     let glued = run_body(union as BoolOp<T>, &slab, &corner);
     assert!(
         glued.contacts().vertex_vertex().next().is_none()

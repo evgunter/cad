@@ -2,11 +2,12 @@
 id: an-aimed-rays-own-direction-is-read-on-a-selected-frame
 kind: issue
 title: An aimed ray's own direction is read on a selected frame, so on a seam normal it is the hull of two frames
-status: open
+status: parked
 opened: 2026-11-23
 priority: P2
 cost: M
 refs: [the-side-readers-ray-rides-the-body-it-reads-over-a-box]
+blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 
@@ -38,3 +39,12 @@ body's every face sits on the seam.
 face holds and nothing selects (its plane's stored `u_ref`), or the
 seam face's ray shown to be set aside and never read wrong, with a row
 at `Interval` aiming at a seam face.
+
+## Parked on the read door (2026-12-06)
+
+ERROR-DESIGN E12 (Ev, PR 7852): over a box a read encloses the
+value's expression, and no site is re-spelled for the box's sake. This
+row schedules a re-spelling, so it waits for the door and is re-judged
+with it: whether the defect is still there with the door on, and
+whether what remains is the door's or the site's
+(`sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`).

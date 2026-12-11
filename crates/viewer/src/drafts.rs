@@ -25,7 +25,7 @@ use pncad::quantity::UnitDef;
 use pncad::trace::TraceMarks;
 
 use crate::blend::BlendKindChoice;
-use crate::combine::{AssertionMeasure, BoundChoice, PatternOutputChoice};
+use crate::combine::{AssertionMeasure, PatternOutputChoice};
 use crate::forms::{PatternLayoutChoice, ShapeKind};
 use crate::props::{self, Notation, SlotRow};
 use crate::seats::{FaceRole, SeatError};
@@ -120,7 +120,7 @@ pub(crate) struct Drafts {
     /// A LATCH of the viewport's face pick rather than a read of the
     /// live selection: a face is not a node a combo can list, so the
     /// selection IS this form's picker, and an author who picks a face
-    /// and then clicks the feature tree to check something must not
+    /// and then clicks the recipe graph to check something must not
     /// lose it.
     ///
     /// Held as every face pick is ([`HeldPick`]), its nodes spoken again
@@ -149,8 +149,6 @@ pub(crate) struct Drafts {
     pub(crate) blend_kind: BlendKindChoice,
     /// The assertion form's choice of measure.
     pub(crate) assertion_measure: AssertionMeasure,
-    /// The assertion form's choice of how it bounds the measure.
-    pub(crate) assertion_bound: BoundChoice,
     /// **The path editor opened on a committed profile** — its
     /// program as written, held for the edit door
     /// ([`Drafts::profile_edit`] loads it). `None` while no profile is
@@ -1163,7 +1161,6 @@ impl Default for Drafts {
             part_instance: 1,
             blend_kind: BlendKindChoice::Fillet,
             assertion_measure: AssertionMeasure::default(),
-            assertion_bound: BoundChoice::default(),
             profile_edit: None,
             dropped: Vec::new(),
             label_text: None,
@@ -1551,7 +1548,6 @@ impl Drafts {
             crate::recourse::Lead::AssertGap { pair, .. } => {
                 tools.open_assertion(crate::combine::AssertionTool::led(&pair));
                 self.assertion_measure = AssertionMeasure::Gap;
-                self.assertion_bound = BoundChoice::AtMost;
                 None
             }
             crate::recourse::Lead::EditPlacement { placement, .. } => tools
@@ -1621,7 +1617,6 @@ impl Drafts {
             part_instance,
             blend_kind,
             assertion_measure,
-            assertion_bound,
             creation_labels,
             dropped,
             // Held about the outgoing document.
@@ -1653,7 +1648,6 @@ impl Drafts {
             part_instance,
             blend_kind,
             assertion_measure,
-            assertion_bound,
             creation_labels,
             dropped,
             ..Self::default()
@@ -1930,19 +1924,16 @@ pub(crate) enum CommitFault {
     Refused(Box<Refusal>),
     /// A pattern row's default spacing could not be written.
     Spacing(crate::combine::RowSpacingFault),
-    /// The assertion form's band bounds a measure's value, which a band
-    /// cannot (`AssertionMeasure::claim`).
-    BandOverValue,
 }
 
 impl CommitFault {
     /// **Whether the commit is withheld over this fault** before the
-    /// click: a pick it waits for, or a claim the form's choices cannot
-    /// make — the faults the form itself is still short of. A literal or
-    /// a measure the click would be refused over is said at the click.
+    /// click: a pick it waits for, the fault the form itself is still
+    /// short of. A literal or a measure the click would be refused over
+    /// is said at the click.
     pub(crate) fn withholds(&self) -> bool {
         match self {
-            Self::Seat(_) | Self::BandOverValue => true,
+            Self::Seat(_) => true,
             Self::Dimension(_)
             | Self::Program(_)
             | Self::Traced(_)
@@ -1991,9 +1982,6 @@ impl std::fmt::Display for CommitFault {
             Self::Traced(error) => error.fmt(f),
             Self::Refused(refusal) => refusal.fmt(f),
             Self::Spacing(fault) => fault.fmt(f),
-            Self::BandOverValue => f.write_str(
-                "a band bounds a clearance; bound a value from one side, or at one value",
-            ),
         }
     }
 }
@@ -2065,7 +2053,7 @@ mod tests {
     #[test]
     fn a_replaced_document_keeps_only_the_chrome() {
         use crate::blend::BlendKindChoice;
-        use crate::combine::{AssertionMeasure, BoundChoice, PatternOutputChoice};
+        use crate::combine::{AssertionMeasure, PatternOutputChoice};
         use crate::forms::PatternLayoutChoice;
         use pncad::document::{
             Coord, Dimension, Operand, ProfileProgram, SlotId, TargetAxis, VarId, VarName,
@@ -2103,7 +2091,6 @@ mod tests {
             part_instance: 3,
             blend_kind: BlendKindChoice::Chamfer,
             assertion_measure: AssertionMeasure::Gap,
-            assertion_bound: BoundChoice::Between,
             dropped: vec![notice.clone()],
             // Held about the document.
             expr_target: Some((node, SlotId::Distance)),
@@ -2172,7 +2159,6 @@ mod tests {
                 drafts.part_instance,
                 drafts.blend_kind,
                 drafts.assertion_measure,
-                drafts.assertion_bound,
             ),
             (
                 PatternLayoutChoice::Circular,
@@ -2180,7 +2166,6 @@ mod tests {
                 3,
                 BlendKindChoice::Chamfer,
                 AssertionMeasure::Gap,
-                BoundChoice::Between,
             ),
             "the forms' choices"
         );

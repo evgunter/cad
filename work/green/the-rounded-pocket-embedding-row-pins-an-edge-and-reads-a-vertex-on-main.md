@@ -32,3 +32,12 @@ the refusal from the line's edge to its vertex. The row is in the slow
 set (`.config/nextest.toml`), so no per-PR gate sees it. Either the pin
 widens to the vertex, citing the row that moved it, or the vertex
 reading is the red to fix.
+
+## 2026-12-05: re-pinned by EMBEDCHART's extent unit
+
+The row is re-pinned by
+`work/embedchart/a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero.md`
+(branch `embedchart/extent-sliver`, PR 8266), whose fix moves the
+pocket's pinned legs to `Embedded`. On main `139954ba57` the as-built
+leg refuses `Budget { Depth 40 }` across `3v1 × 39v3`, not at the
+vertex above. This row closes when that PR lands.

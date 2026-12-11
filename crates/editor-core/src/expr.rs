@@ -204,6 +204,10 @@ pub enum DimensionError {
     /// into recipe data would smuggle poison past every downstream
     /// check).
     NonFiniteLiteral,
+    /// A finite number offered as a count that no `i64` holds: a count
+    /// is exact, so an unrepresentable one is refused rather than
+    /// rounded to the nearest end of the range.
+    CountOutOfRange,
     /// A written quantity's display unit measures a different quantity
     /// than its dimension (`mm` can only suffix a `Length`; `deg` only
     /// an `Angle`; a `Scalar` takes no unit). LIB-SWITCH §4g: the
@@ -293,6 +297,10 @@ impl core::fmt::Display for DimensionError {
                 f.write_str("a count literal must be an integer (use Formula::count)")
             }
             Self::NonFiniteLiteral => f.write_str("a literal value must be finite"),
+            Self::CountOutOfRange => f.write_str(
+                "the count does not fit a 64-bit integer: counts are exact, so an \
+                 unrepresentable one is refused rather than rounded",
+            ),
             Self::DisplayUnitMismatch { unit, literal } => write!(
                 f,
                 "the display unit measures {unit} but the literal is {literal}"
@@ -2125,6 +2133,19 @@ pub fn eval_var<T: Decide>(var: VarId, dim: Dimension, params: &VarEnv<T>) -> Re
     eval(&Expr::var(var, dim), params)
 }
 
+/// **A count promoted to a scalar**, as `count_to_scalar` promotes it
+/// (spec D4): exactly, for every count an `i32` holds.
+///
+/// # Errors
+///
+/// [`EvalError::CountToScalarOutOfRange`] for a count past `i32`.
+pub(crate) fn count_to_scalar<T: geom_core::Real>(n: i64) -> Result<T, EvalError> {
+    // i32::try_from is total on i64 (no abs, no panic — i64::MIN is a
+    // typed refusal); f64::from(i32) is exact.
+    let small = i32::try_from(n).map_err(|_| EvalError::CountToScalarOutOfRange(n))?;
+    Ok(T::integer(small))
+}
+
 /// **A structural slot's variable evaluated**: [`eval_count`] of a lone
 /// `Count` reader of `var`.
 ///
@@ -2220,14 +2241,7 @@ fn eval_inner<T: Real, L: LeafSet>(root: &ExprTree<L>, params: &VarEnv<T>) -> Re
                     }
                 },
                 K::Leaf(own) => Visit::Value(own.value(expr.dim)?),
-                K::CountToScalar(a) => {
-                    let n = eval_count(a, params)?;
-                    // i32::try_from is total on i64 (no abs, no panic —
-                    // i64::MIN is a typed refusal); f64::from(i32) is exact.
-                    let small =
-                        i32::try_from(n).map_err(|_| EvalError::CountToScalarOutOfRange(n))?;
-                    Visit::Value(T::count(small))
-                }
+                K::CountToScalar(a) => Visit::Value(count_to_scalar(eval_count(a, params)?)?),
                 binary_kind!(a, b) => Visit::Two(a, b),
                 K::Neg(a) | K::Sin(a) | K::Cos(a) | K::Tan(a) => Visit::One(a),
             })

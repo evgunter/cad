@@ -167,10 +167,13 @@ fn cylinder(v: V3, m: V3, psi: f64) -> AtRestBody<f64> {
 /// wall it leaves by at most about 8 µm within its reach (the sagitta
 /// charge reads a lower bound of 4.2 µm), inside the band's escalation
 /// threshold of 10 µm. The side it lies on is not certain at that ε, so
-/// the escalation is the geometry's.
-const REFUSES_AT_1E6: &[(&str, &str)] = &[(
+/// the escalation is the geometry's. Each pose is pinned at its margin,
+/// valid and in band, to three figures, and its band
+/// ([`crate::common::escalation::in_band_on`]).
+const REFUSES_AT_1E6: &[(&str, &str, &str)] = &[(
     "Lbot cyl fib4 psi=0.9 seam cp S",
     "bool_pierce_sector_side_curved",
+    "4.203e-6 in Band { zero: 1e-6, escalate: 9.999999999999999e-6 }",
 )];
 
 /// The faces of `body` with a loop that pinches: passes one point key at
@@ -311,7 +314,7 @@ fn a_face_through_two_vertices_on_one_point_tessellates() {
             "S",
             0.05,
         ),
-        // On a cylinder's wall: the trimmed lane, which meshes it at every
+        // On a cylinder's wall: the chart lane, which meshes it at every
         // δ from 1 to 0.05.
         (
             "Lbot cyl fib4 psi=0.9 seam cp S",
@@ -338,16 +341,13 @@ fn a_face_through_two_vertices_on_one_point_tessellates() {
         };
         // At ε 1e-6 these poses read a margin in band ([`REFUSES_AT_1E6`]).
         if tol().eps() == 1e-6
-            && let Some(&(_, predicate)) = REFUSES_AT_1E6.iter().find(|(t, _)| *t == tag)
+            && let Some(&(_, predicate, reading)) = REFUSES_AT_1E6.iter().find(|(t, ..)| *t == tag)
         {
-            let escalated = match &run {
-                Err(topo::BooleanError::Escalated { diag, .. }) => diag.predicate,
-                _ => None,
-            };
             assert_eq!(
-                escalated,
-                Some(predicate),
-                "{tag}: at ε 1e-6, expected an escalation on {predicate}, got {run:?}"
+                crate::common::escalation::in_band_on(&run, predicate).as_deref(),
+                Some(reading),
+                "{tag}: at ε 1e-6, expected an escalation on {predicate} at a valid margin in \
+                 band, got {run:?}"
             );
             continue;
         }

@@ -232,7 +232,7 @@ fn r2_p4_four_rims_in_a_sharing_cycle_compose_in_one_call() {
 /// so the CAP-seam retire path — which the unit's own partition rows
 /// never reach — is held to the same records-are-a-partition contract.
 fn partition_check(src: &Body<f64>, out: &Filleted<f64>) {
-    let rec = out.naming.as_ref().expect("the surgery keeps its records");
+    let rec = &out.naming;
     let mut minted_e: Vec<EdgeKey> = rec
         .rim_trims
         .iter()

@@ -1,8 +1,9 @@
 //! **The offset door sections a cone with a coaxial sphere or torus**
-//! (`topo::section_near`, the derive `offset_derive::section_closed`'s
-//! cone arm shares): each lane's own door reads the partner, the
-//! cylinder's answering the wrong lane for any other, and the circle
-//! nearest the seed is the section's. A native row of the arm the STEP
+//! (`topo::section_near`, the derive `offset_derive::section_closed`
+//! shares): the section value names the coaxial door
+//! (`geom_brep::ClosedDoor::ConeSphereCoaxial` or `ConeTorusCoaxial`),
+//! the door reads the circles, and the circle nearest the seed is the
+//! section's. A native row of the arm the STEP
 //! build reaches through the same door.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

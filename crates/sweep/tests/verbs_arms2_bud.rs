@@ -39,11 +39,11 @@
 
 use crate::common::approx::band;
 use geom::Surface;
-use geom_core::{Point2, Point3, Tol, Vec3};
+use geom_core::{Point2, Point3, Sign, Tol, Vec3};
 use sweep::Revolution;
-use sweep::blend::BlendError;
 use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
+use sweep::blend::{BlendError, PairMiss};
 use sweep::test_support::{
     CircleAt, RevolvedBody, Within, assert_circle_census, keyed, rim_trim_on,
 };
@@ -381,7 +381,7 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
     let req = BlendRequest {
         body: &source,
         edges: vec![mouth],
-        size: R,
+        size: geom_core::Size::fixture(R),
     };
     run_battery(&req, band()).expect("the coaxial mouth passes the battery");
 
@@ -420,14 +420,37 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
     let req = BlendRequest {
         body: &source,
         edges: vec![mouth],
-        size: R,
+        size: geom_core::Size::fixture(R),
     };
     match run_battery(&req, band()) {
-        Err(e @ BlendError::SpineUnsupported { .. }) => {
+        Err(e @ BlendError::SpineUnsupported { miss, .. }) => {
             let text = e.render(geom_brep::recourse::Reading::Build);
             assert!(
                 text.contains("do not share one axis of revolution"),
                 "the refusal must name the hypothesis that failed, not the kinds: {text}"
+            );
+            let PairMiss::NotCoaxial(margin) = miss else {
+                panic!("the refusal must carry the coaxiality it decided, got {miss:?}")
+            };
+            assert_eq!(margin.predicate, "fillet3_support_coaxiality");
+            assert_eq!(
+                margin.sign,
+                Sign::Positive,
+                "a departure decided off the axis"
+            );
+            assert_eq!(margin.band, band(), "judged against the run's band");
+            let departure = margin
+                .reading
+                .diagnostic_f64_for_error_text()
+                .value()
+                .expect("a point reading at f64");
+            assert!(
+                (1e-2..0.1).contains(&departure),
+                "a 0.05 rad tilt departs by centimetres at the mouth, got {departure} m"
+            );
+            assert!(
+                text.contains(&margin.to_string()),
+                "and the text quotes it: {text}"
             );
         }
         other => panic!("a non-coaxial sphere-cone pair must refuse, got {other:?}"),

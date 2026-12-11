@@ -35,3 +35,5 @@ trait both span types implement, or the curve composite as the
 one-parameter case of the patch one), with the ratio bound and the
 conditioned torus association on both. Moving the curve side moves the
 curve arms' certified numbers, so its pins need re-taking with it.
+
+- 2026-12-06 — SPLICE, PR 8520. The curve twin now poses each span per `TorusPose::of` (about the centre, or about a point `k` of the tube's core: `(C + 2k·p + |p|²)² + 4R²(p_z² − r²)`). The patch composite keeps its `A² + 4R²W²(Z² − r²)` association. On PR 8520's gate rows the two associations measure the same at the curve, except on the 200 m by 1 m ring's meridian (3.2e-13 against 6.8e-14 m). So the copies now differ in association as well as in spelling.

@@ -181,7 +181,7 @@ impl Axial {
 
     /// The cone's interior parameters (module docs).
     fn cone(&self, half_angle: f64, span: (f64, f64)) -> Vec<f64> {
-        let (sin, cos) = half_angle.sin_cos();
+        let (sin, cos) = geom_core::Real::sin_cos(half_angle);
         let t_h = Some(-self.h0 / self.w).filter(|t| t.is_finite());
         let marks: Vec<f64> = t_h.into_iter().chain(self.star).collect();
         let sigma = |t: f64| (self.h0 + self.w * t).signum();
@@ -202,7 +202,7 @@ impl Axial {
             && big > 0.0
             && d > 0.0
         {
-            let rho_c = (big * v.powi(2) * d.powi(2) / uu).cbrt();
+            let rho_c = libm::cbrt(big * v.powi(2) * d.powi(2) / uu);
             if rho_c > d {
                 let tau = (rho_c.powi(2) - d.powi(2)).sqrt() / v;
                 marks.extend([star - tau, star + tau]);

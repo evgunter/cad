@@ -1,0 +1,883 @@
+//! **A drive serves a node result once** (E6's leaf protocol: "a node
+//! whose inputs a leaf leaves unchanged is served from an earlier
+//! replay of the drive: result or refusal, and record, whole").
+//!
+//! A leaf served a node's result, value or refusal, reads and counts
+//! what a leaf that ran it reads and counts, so a drive's verdict,
+//! every leaf with its receipt, and its total are the same with the
+//! drive's node store on or off, on one thread or many.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::sync::Arc;
+
+use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
+use editor_core::drive::{DriveConfig, ParamBoxVerdict, drive};
+use editor_core::eval::testing::Store;
+use editor_core::{
+    CancelToken, EvalOptions, Evaluation, MemoDial, NodeResult, PriorRefusal, ProfileDoc, evaluate,
+};
+use geom_core::sym::{DriveMemo, with_session_memo_retry};
+use geom_core::{Interval, Sym, SymBudget, SymCounts, SymRetry, SymRules, Tol};
+
+fn budget() -> SymBudget {
+    SymBudget {
+        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
+        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+    }
+}
+
+fn table() -> Arc<DriveMemo> {
+    Arc::new(DriveMemo::new(budget(), SymRules::shipped()))
+}
+
+/// A document whose replays close decisions on the retry ladder: R2's
+/// rounded pad with its first leg spelled as an angle, at `scale`, as
+/// `a_nodes_result_at_the_symbolic_scalar_is_its_keys` spells it.
+///
+/// Read at [`RETRY_TERMS`]: with the normal form in lowest terms
+/// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`) nothing of
+/// the pad retries at the drive's default budget; at 64 terms its forms
+/// outgrow the budget and its drive retries 22 decisions (measured, the
+/// test profile).
+fn retrying(scale: f64, tol: Tol) -> ProfileDoc {
+    crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0
+}
+
+/// The term budget the retrying fixture's drives run at ([`retrying`]).
+const RETRY_TERMS: usize = 64;
+
+/// R2's filleted bracket past the box it certifies whole, so a drive
+/// splits it: its assertion (node 87) keys alike over boxes whose
+/// records differ in what they were built over.
+fn bracket(tol: Tol) -> ProfileDoc {
+    crate::m10_7_r2_probes_interval::bracket(1.0e3 * tol.eps(), tol).0
+}
+
+/// The bracket where an eight-leaf drive splits it, `2e3·ε`: with the
+/// normal form in lowest terms
+/// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`) the drive
+/// certifies [`bracket`]'s `1e3·ε` whole at its root box, where it used
+/// to split (measured: two certified leaves at `2e3`, the test profile).
+fn bracket_split(tol: Tol) -> ProfileDoc {
+    crate::m10_7_r2_probes_interval::bracket(2.0e3 * tol.eps(), tol).0
+}
+
+/// A document whose constructors register identities, with two
+/// features that read different variables: the two-hole plate.
+fn registering(tol: Tol) -> ProfileDoc {
+    crate::m10_7_plate::plate(5.0e-5, 1.0e-5, tol).0
+}
+
+fn driven(doc: &ProfileDoc, config: DriveConfig, tol: Tol) -> ParamBoxVerdict {
+    drive(
+        doc,
+        &analyzed_box(doc, &AnalysisPolicy::default()),
+        &config,
+        &editor_core::Stop::default(),
+        tol,
+    )
+    .expect("the document drives")
+}
+
+fn eight(parallel: bool, memo: MemoDial) -> DriveConfig {
+    capped(8, parallel, memo)
+}
+
+fn capped(max_leaves: usize, parallel: bool, memo: MemoDial) -> DriveConfig {
+    DriveConfig {
+        max_leaves,
+        parallel,
+        memo,
+        ..DriveConfig::default()
+    }
+}
+
+/// Every leaf's receipt, summed: what the drive's total was before it
+/// counted each node result once.
+fn summed(v: &ParamBoxVerdict) -> SymCounts {
+    let mut sum = SymCounts::default();
+    for c in v.certified() {
+        sum.absorb(c.decisions);
+    }
+    for r in v.refused() {
+        sum.absorb(r.decisions);
+    }
+    sum
+}
+
+/// **The store on against off, one thread against many**, on a drive
+/// whose ladder runs and on one whose constructors register: the
+/// serialized drive, every leaf with its receipt, and the total are the
+/// same in every state of the dial and under both schedules, and the
+/// store held results.
+///
+/// Mutant: a served node scope that closes with what ran (the work
+/// before its key) and not the held record leaves every served leaf's
+/// receipt short (`geom_core::sym::serve` a no-op).
+#[test]
+fn a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many() {
+    let tol = Tol::witness();
+    // The pad's leaves are the costliest here, so three of them.
+    for (label, doc, (max_leaves, terms)) in [
+        ("retrying", retrying(1.0e4, tol), (3, RETRY_TERMS)),
+        (
+            "registering",
+            registering(tol),
+            (8, editor_core::drive::DEFAULT_SYM_MAX_TERMS),
+        ),
+    ] {
+        let capped = |max_leaves, parallel, memo| {
+            let mut config = capped(max_leaves, parallel, memo);
+            config.symbolic.max_terms = terms;
+            config
+        };
+        let reference = driven(&doc, capped(max_leaves, false, MemoDial::Off), tol);
+        let leaves = reference.certified().len() + reference.refused().len();
+        assert!(leaves > 1, "{label}: the drive has more than one leaf");
+        assert!(
+            label != "retrying" || reference.decisions().retried > 0,
+            "premise: the retrying drive retries; re-cut the fixture if it stops"
+        );
+        for (parallel, memo) in [
+            (false, MemoDial::Nodes),
+            (true, MemoDial::Nodes),
+            (false, MemoDial::Table),
+            (true, MemoDial::Off),
+        ] {
+            let other = driven(&doc, capped(max_leaves, parallel, memo), tol);
+            let what = format!("{label}: parallel {parallel}, {memo:?}");
+            assert_eq!(reference.serialize(), other.serialize(), "{what}");
+            assert_eq!(reference.certified(), other.certified(), "{what}");
+            assert_eq!(reference.refused(), other.refused(), "{what}");
+            assert_eq!(
+                reference.decisions(),
+                other.decisions(),
+                "{what}: the total"
+            );
+            assert_eq!(
+                other.node_store().entries > 0,
+                memo == MemoDial::Nodes,
+                "{what}: the store holds results exactly when it is on"
+            );
+            eprintln!(
+                "{what}: {leaves} leaves, total {:?}, leaves summed {:?}, entries {}",
+                other.decisions(),
+                summed(&other),
+                other.node_store().entries
+            );
+        }
+    }
+}
+
+/// **The drive's total counts each distinct node result once**: on a
+/// multi-leaf drive whose leaves share nodes, it is less than the sum
+/// of the leaves' receipts, and it is the same with the store on and
+/// off.
+///
+/// Red on main, where the total was that sum.
+#[test]
+fn a_drives_total_counts_each_node_result_once() {
+    let tol = Tol::witness();
+    let doc = registering(tol);
+    let on = driven(&doc, eight(true, MemoDial::Nodes), tol);
+    let off = driven(&doc, eight(false, MemoDial::Off), tol);
+    assert_eq!(on.decisions(), off.decisions(), "the total, on against off");
+    let sum = summed(&off);
+    assert!(
+        off.decisions().decisions() < sum.decisions(),
+        "the total {:?} counts the plate's shared nodes once, under the leaves' sum {sum:?}",
+        off.decisions()
+    );
+}
+
+/// The plate's root box and its half along the first axis that varies.
+fn root_and_half(doc: &ProfileDoc) -> (ParamBox, ParamBox, editor_core::VarId) {
+    let root = ParamBox::of(&analyzed_box(doc, &AnalysisPolicy::default()));
+    let (var, lo, hi) = root.varying().next().expect("an axis varies");
+    let mut axes = root.axes().clone();
+    axes.insert(
+        var,
+        BoxAxis::Varying {
+            lo,
+            hi: 0.5 * (lo + hi),
+        },
+    );
+    (root.clone(), ParamBox::from_axes(axes), var)
+}
+
+fn opts_over(box_: &ParamBox) -> EvalOptions {
+    EvalOptions {
+        param_box: Some(Arc::new(box_.clone())),
+        ..EvalOptions::default()
+    }
+}
+
+/// `doc`'s box, and its quarters along each axis that varies.
+fn quarters(doc: &ProfileDoc) -> Vec<ParamBox> {
+    let root = ParamBox::of(&analyzed_box(doc, &AnalysisPolicy::default()));
+    let mut boxes = vec![root.clone()];
+    for (var, lo, hi) in root.varying() {
+        let w = (hi - lo) / 4.0;
+        for k in 0..4 {
+            let mut axes = root.axes().clone();
+            axes.insert(
+                var,
+                BoxAxis::Varying {
+                    lo: lo + w * f64::from(k),
+                    hi: lo + w * f64::from(k + 1),
+                },
+            );
+            boxes.push(ParamBox::from_axes(axes));
+        }
+    }
+    boxes
+}
+
+/// **A held entry is a leaf's own only where the leaf's box agrees on
+/// what the node reads**: on R2's bracket, the box and its quarters
+/// along every axis on one store, and every node's result in each leaf,
+/// served or built, holds the record a leaf with no store holds. The bracket's assertion reads a measured value as a number,
+/// so it keys alike over boxes its upstream nodes do not, and is built
+/// over their records, which move with the box.
+///
+/// Mutant: a key without the read set's brackets serves the assertion
+/// across the quarters, with the other quarter's upstream records.
+#[test]
+fn a_node_result_is_held_under_the_brackets_of_what_the_node_reads() {
+    let tol = Tol::witness();
+    let doc = bracket(tol);
+    let leaf = |store: Option<&Store<Sym<Interval>>>, box_: &ParamBox, table: &Arc<DriveMemo>| {
+        with_session_memo_retry(
+            budget(),
+            SymRules::shipped(),
+            SymRetry::kept_atom(),
+            table,
+            || match store {
+                Some(store) => store.serve(&doc, box_, tol),
+                None => evaluate::<Sym<Interval>>(
+                    &doc,
+                    None,
+                    &CancelToken::new(),
+                    &opts_over(box_),
+                    tol,
+                ),
+            },
+        )
+        .0
+    };
+    let record = |ev: &Evaluation<Sym<Interval>>, id| match ev.result(id) {
+        Some(NodeResult::Ok(v)) => Some(Arc::clone(&v.sym)),
+        Some(NodeResult::Failed(e)) => Some(Arc::clone(&e.sym)),
+        _ => None,
+    };
+    let shared = table();
+    let boxes = quarters(&doc);
+    let store = Store::<Sym<Interval>>::new(&doc, &opts_over(&boxes[0]), Some(shared.token()));
+    let mut served = 0;
+    for box_ in &boxes {
+        let held = leaf(Some(&store), box_, &shared);
+        let fresh = leaf(None, box_, &table());
+        served += held.reused;
+        for id in &fresh.order {
+            assert_eq!(
+                record(&held, *id),
+                record(&fresh, *id),
+                "{id:?}: a leaf's record, served or built, is a fresh leaf's"
+            );
+        }
+    }
+    assert!(
+        served > 0,
+        "leaves were served what reads no variable they split"
+    );
+}
+
+/// **A store built under another table, or under none, is not read**:
+/// a leaf in a session on one table takes nothing from a store of
+/// another's, and puts nothing in it.
+#[test]
+fn a_store_of_another_table_or_of_none_is_not_read() {
+    let tol = Tol::witness();
+    let doc = registering(tol);
+    let (root, _, _) = root_and_half(&doc);
+    let opts = opts_over(&root);
+    let other = table();
+    for (label, token) in [("no table", None), ("another table", Some(other.token()))] {
+        let store = Store::<Sym<Interval>>::new(&doc, &opts, token);
+        let ev = with_session_memo_retry(
+            budget(),
+            SymRules::shipped(),
+            SymRetry::kept_atom(),
+            &table(),
+            || store.serve(&doc, &root, tol),
+        )
+        .0;
+        assert_eq!(ev.prior_refused, Some(PriorRefusal::Table), "{label}");
+        assert_eq!(store.entries(), 0, "{label}: nothing is put in it");
+    }
+}
+
+/// **A deferring session takes no prior from another session**: a
+/// deferring session is on a table of its own, so an evaluation built
+/// in one is refused in the next whole ([`PriorRefusal::Table`]), and a
+/// margin's deferred entry is never read in a session whose list it is
+/// not on. A prior built in the same deferring session is read
+/// (`docm4_evaluation_identity`'s
+/// `a_prior_under_the_other_symbols_setting_is_refused` holds that).
+///
+/// Mutant: `PriorRefusal::of` without its table comparison reads it,
+/// every node reused.
+#[test]
+fn a_deferring_session_takes_no_prior_from_another_session() {
+    let tol = Tol::witness();
+    let doc = registering(tol);
+    let (root, _, _) = root_and_half(&doc);
+    let opts = opts_over(&root);
+    let deferring = |prior: Option<&Evaluation<Sym<Interval>>>| {
+        geom_core::sym::deferred::with_deferred_session(
+            budget(),
+            SymRules::shipped(),
+            SymRetry::kept_atom(),
+            || evaluate(&doc, prior, &CancelToken::new(), &opts, tol),
+        )
+        .0
+    };
+    let first = deferring(None);
+    let second = deferring(Some(&first));
+    assert_eq!(second.prior_refused, Some(PriorRefusal::Table));
+    assert_eq!(second.reused, 0, "no node is taken from the prior");
+}
+
+/// **A family whose every member is served carries the family's
+/// record**: the plate's row of three holes evaluated over the root box
+/// with that box's own evaluation as its prior (every member served)
+/// holds the record a fresh build holds.
+///
+/// Red on main, where a family whose members were all reused kept an
+/// empty record.
+#[test]
+fn a_family_served_whole_carries_its_record() {
+    let tol = Tol::witness();
+    let p = crate::m10_7_plate::plate_with_holes(5.0e-5, 1.0e-5, tol);
+    let (doc, _k, row) = crate::fixture::row(
+        p.doc,
+        p.holes[0],
+        ("k", 3),
+        editor_core::TargetAxis::Y,
+        5.0e-3,
+    );
+    let (root, _, _) = root_and_half(&doc);
+    let opts = opts_over(&root);
+    let shared = table();
+    let over = |prior: Option<&Evaluation<Sym<Interval>>>, table: &Arc<DriveMemo>| {
+        with_session_memo_retry(
+            budget(),
+            SymRules::shipped(),
+            SymRetry::kept_atom(),
+            table,
+            || evaluate::<Sym<Interval>>(&doc, prior, &CancelToken::new(), &opts, tol),
+        )
+        .0
+    };
+    let first = over(None, &shared);
+    let served = over(Some(&first), &shared);
+    let record = |ev: &Evaluation<Sym<Interval>>| {
+        // A row of holes is a family that is no one value
+        // (`NodeResult::Members`): its record is the family's.
+        let family = ev
+            .result(row)
+            .and_then(NodeResult::family)
+            .expect("the row built, a family of its members");
+        (
+            family.sym.counts(),
+            family.sym.registrations(),
+            family.sym.read(),
+        )
+    };
+    assert!(
+        served.reused > 0,
+        "the second run took its nodes from the first"
+    );
+    assert!(record(&first).0.decisions() > 0, "the family decided");
+    assert_eq!(
+        record(&served),
+        record(&first),
+        "the family's record, served or built"
+    );
+}
+
+/// The planted notch over its whole box, which straddles the branch
+/// change: a node there refuses on an escalation.
+fn refusing() -> (ProfileDoc, ParamBox) {
+    let doc = crate::m10_3_driver_interval::notch(-0.25, 0.3);
+    let root = ParamBox::of(&analyzed_box(&doc, &AnalysisPolicy::default()));
+    (doc, root)
+}
+
+/// **A leaf served a refusal records what a leaf that ran it records**:
+/// the node's refusal, its escalation log, its record and its keys,
+/// and the leaf's receipt. E6's leaf comparison reads a failed node's
+/// log, so a store that served a shorter one would move a verdict.
+///
+/// Mutant: a served refusal whose record is replaced by what ran before
+/// its key (`recorded` writing a reused failure's record) reads an
+/// empty record.
+#[test]
+fn a_served_refusal_is_the_refusal_a_run_records() {
+    let tol = Tol::witness();
+    let (doc, box_) = refusing();
+    let opts = opts_over(&box_);
+    let shared = table();
+    let store = Store::<Sym<Interval>>::new(&doc, &opts, Some(shared.token()));
+    let leaf = |served: bool, table: &Arc<DriveMemo>| {
+        with_session_memo_retry(
+            budget(),
+            SymRules::shipped(),
+            SymRetry::kept_atom(),
+            table,
+            || {
+                if served {
+                    store.serve(&doc, &box_, tol)
+                } else {
+                    evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts, tol)
+                }
+            },
+        )
+    };
+    let (_built, _) = leaf(true, &shared);
+    let (served, served_counts) = leaf(true, &shared);
+    let (fresh, fresh_counts) = leaf(false, &table());
+    assert!(served.reused > 0, "the second leaf was served");
+    let failures = |ev: &Evaluation<Sym<Interval>>| -> Vec<String> {
+        ev.order
+            .iter()
+            .filter_map(|id| match ev.result(*id) {
+                Some(NodeResult::Failed(e)) => Some(format!(
+                    "{:?} {:?} {:?} {:?} {:?}",
+                    e.node, e.kind, e.escalations, e.sym, e.keys
+                )),
+                _ => None,
+            })
+            .collect()
+    };
+    let failed = failures(&fresh);
+    assert!(
+        fresh.order.iter().any(|id| matches!(
+            fresh.result(*id),
+            Some(NodeResult::Failed(e)) if e.keys.is_some() && !e.escalations.is_empty()
+        )),
+        "a node refuses past its keys with escalations: {failed:?}"
+    );
+    assert_eq!(failures(&served), failed, "the refusals, served or run");
+    assert_eq!(
+        SymCounts {
+            frozen: 0,
+            ..served_counts
+        },
+        SymCounts {
+            frozen: 0,
+            ..fresh_counts
+        },
+        "the leaf's receipt"
+    );
+}
+
+/// Two blocks joined by `⊔`, A = [0, 2]² × [0, 1] and B standing on it,
+/// less a tool whose height reads the toleranced `h`: the subtract
+/// reads the door's census (`Carry::kept`), and the door reads no
+/// variable. `h`'s tolerance is a tenth of the run's ε, so the tool's
+/// edges certify over the box at every ε row.
+fn a_door_and_its_reader(tol: Tol) -> (ProfileDoc, editor_core::RecipeNodeId) {
+    use editor_core::{
+        Bodies, Dimension, Distribution, DocEdit, Formula, FreeVar, Node, UnitSym, VarName,
+    };
+    let doc = ProfileDoc::empty_derived("node-store-census-reader", tol);
+    let doc = crate::fixture::step(
+        doc,
+        DocEdit::DeclareVar {
+            name: VarName::from_static("h"),
+            def: editor_core::VarDecl::Free(FreeVar::Continuous {
+                dim: Dimension::Length,
+                value: 0.5,
+                display_unit: UnitSym::canonical_for(Dimension::Length),
+                distribution: Some(Distribution::Uniform {
+                    lo: -0.1 * tol.eps(),
+                    hi: 0.1 * tol.eps(),
+                }),
+            }),
+        },
+    )
+    .0;
+    let (doc, a) = crate::blocks::block(doc, (0.0, 2.0), (0.0, 2.0), 1.0);
+    let (doc, b) = crate::blocks::block_on(doc, a, (0.5, 1.5), (0.5, 1.5), 1.0, 1.0);
+    let (doc, door) = crate::fixture::insert(
+        doc,
+        Node::Assemble {
+            members: Bodies::spelled(vec![a.into(), b.into()]),
+        },
+    );
+    let (doc, profile) = crate::fixture::insert(
+        doc,
+        Node::Profile(crate::fixture::desc(vec![vec![
+            (0.25, 0.25),
+            (0.75, 0.25),
+            (0.75, 0.75),
+            (0.25, 0.75),
+        ]])),
+    );
+    let (doc, tool) = crate::fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: Formula::named(VarName::from_static("h"), Dimension::Length),
+        },
+    );
+    let (doc, tool) = crate::fixture::slid(doc, a, tool, [0.0, 0.0, -0.25]);
+    let (doc, cut) = crate::fixture::insert(
+        doc,
+        Node::Subtract {
+            from: door.into(),
+            tool: tool.into(),
+        },
+    );
+    let _ = door;
+    (doc, cut)
+}
+
+/// **A door's census is run by a reader in every leaf**: two leaves on
+/// one store, the root box and its half along `h`, the second's
+/// subtract (a new key: it reads `h`) logging what a leaf with no store
+/// logs. The census runs in its first reader's frame (`product::Census`),
+/// so a door served to the second leaf with its census run by the
+/// first's reader would hand the second's subtract a verdict it did not
+/// decide (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
+///
+/// Mutant: the store serving and publishing a value that carries a
+/// census, and a node that reads one (`Carry::touches_census` taken out
+/// of `eval_node_in` and `eval_node`), leaves the second leaf's subtract
+/// without the census's verdict rows.
+#[test]
+fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
+    let tol = Tol::witness();
+    let (doc, cut) = a_door_and_its_reader(tol);
+    let (root, half, _) = root_and_half(&doc);
+    let store = Store::<Interval>::new(&doc, &opts_over(&root), None);
+    let first = store.serve(&doc, &root, tol);
+    let log = |ev: &Evaluation<Interval>| {
+        let v = ev.value(cut).unwrap_or_else(|| {
+            let failed: Vec<String> = ev
+                .order
+                .iter()
+                .filter_map(|id| match ev.result(*id) {
+                    Some(NodeResult::Failed(e)) => Some(format!("{id:?}: {}", e.kind)),
+                    _ => None,
+                })
+                .collect();
+            panic!("the cut builds: {failed:?}")
+        });
+        (v.verdicts.clone(), v.escalations.clone(), v.marks.clone())
+    };
+    assert!(!log(&first).0.is_empty(), "the cut decided");
+    let second = store.serve(&doc, &half, tol);
+    let fresh = evaluate::<Interval>(&doc, None, &CancelToken::new(), &opts_over(&half), tol);
+    assert!(
+        second.reused > 0,
+        "the second leaf was served what reads no h"
+    );
+    assert_eq!(
+        log(&second),
+        log(&fresh),
+        "the cut's log, served leaf against fresh"
+    );
+}
+
+/// **A run served from the evaluator's own prior counts what it rests
+/// on**: the registering plate over one box, evaluated in a session on
+/// one table, and again in a second session on it with the first as its
+/// prior. Every node is reused, and the second receipt is the first's,
+/// because a reused node's scope closes with the held record
+/// (`geom_core::sym::serve`) at the top of the document as it does
+/// inside a family.
+///
+/// Red on the code before this unit, where a node reused at the top of
+/// the document added nothing to the receipt (`sym::carry` returned at
+/// the root scope).
+#[test]
+fn a_run_served_from_its_prior_counts_what_it_rests_on() {
+    let tol = Tol::witness();
+    let doc = registering(tol);
+    let (root, _, _) = root_and_half(&doc);
+    let opts = opts_over(&root);
+    let shared = table();
+    let session = |prior: Option<&Evaluation<Sym<Interval>>>| {
+        let (ev, counts) = with_session_memo_retry(
+            budget(),
+            SymRules::shipped(),
+            SymRetry::kept_atom(),
+            &shared,
+            || evaluate::<Sym<Interval>>(&doc, prior, &CancelToken::new(), &opts, tol),
+        );
+        (
+            ev,
+            SymCounts {
+                frozen: 0,
+                ..counts
+            },
+        )
+    };
+    let (first, built) = session(None);
+    let (second, served) = session(Some(&first));
+    assert!(built.decisions() > 0, "the plate decided");
+    assert_eq!(second.recomputed, 0, "every node was taken from the prior");
+    assert_eq!(served, built, "the served run's receipt is the built run's");
+}
+
+/// Two distinct circles of the toleranced radius `r` on two distinct
+/// sketches, each extruded, the second placed in the first's space, and
+/// a union reading both: two nodes whose records are content-identical
+/// (each registers its rim over the same expressions), and a reader of
+/// both.
+fn two_equal_features(tol: Tol) -> (ProfileDoc, [editor_core::RecipeNodeId; 4]) {
+    use editor_core::{
+        Bodies, Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node,
+        ProfileProgram, UnitSym, VarName,
+    };
+    let doc = ProfileDoc::empty_derived("node-store-two-equal-features", tol);
+    let doc = crate::fixture::step(
+        doc,
+        DocEdit::DeclareVar {
+            name: VarName::from_static("r"),
+            def: editor_core::VarDecl::Free(FreeVar::Continuous {
+                dim: Dimension::Length,
+                value: 1.0,
+                display_unit: UnitSym::canonical_for(Dimension::Length),
+                distribution: Some(Distribution::Uniform {
+                    lo: -0.1 * tol.eps(),
+                    hi: 0.1 * tol.eps(),
+                }),
+            }),
+        },
+    )
+    .0;
+    let feature = |doc: ProfileDoc| {
+        let (doc, profile) = crate::fixture::insert(
+            doc,
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::Circle {
+                    centre: [crate::fixture::len(0.0), crate::fixture::len(0.0)],
+                    radius: Formula::named(VarName::from_static("r"), Dimension::Length),
+                }],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        crate::fixture::insert(
+            doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: crate::fixture::len(1.0),
+            },
+        )
+    };
+    let (doc, a) = feature(doc);
+    let (doc, b) = feature(doc);
+    let (doc, b_here) = crate::fixture::slid(doc, a, b, [0.0, 0.0, 0.0]);
+    let (doc, union) = crate::fixture::insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(vec![a.into(), b_here.into()]),
+        },
+    );
+    (doc, [a, b, b_here, union])
+}
+
+/// **Two distinct nodes with content-identical records are one record
+/// to a reader of both, and a drive over them is the same with the
+/// store on, off, and with every held entry forced into a duplicate.**
+/// A record's identity is its content (`geom_core::sym::NodeRecord`), so
+/// the union reads the two features' identical registrations once; what
+/// that collapses is idempotent (an identity recorded twice is one), and
+/// no count or receipt sums over it.
+///
+/// Mutant: de-duplicating by address (`EachOnce` keyed by the `Arc`'s
+/// pointer) gives a forced duplicate's record a second address for the
+/// same content, and the debug duplicate check fails the forced drive.
+#[test]
+fn two_nodes_with_one_records_content_read_as_one_record_on_every_schedule() {
+    let tol = Tol::witness();
+    let (doc, [a, b, b_here, union]) = two_equal_features(tol);
+    let root = ParamBox::of(&analyzed_box(&doc, &AnalysisPolicy::default()));
+    let ev = with_session_memo_retry(
+        budget(),
+        SymRules::shipped(),
+        SymRetry::kept_atom(),
+        &table(),
+        || evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts_over(&root), tol),
+    )
+    .0;
+    let record = |id| match ev.result(id) {
+        Some(NodeResult::Ok(v)) => Arc::clone(&v.sym),
+        Some(NodeResult::Failed(e)) => Arc::clone(&e.sym),
+        other => panic!("{id:?} reached its keys: {other:?}"),
+    };
+    assert!(record(a).registrations() > 0, "a feature registers its rim");
+    assert!(
+        a != b && record(a) == record(b),
+        "two distinct nodes, one record's content"
+    );
+    // The union reads each feature's record and what it was built over
+    // (its profile's): the second feature's, and its profile's, are the
+    // first's content, so one record each.
+    assert_eq!(
+        record(union).read(),
+        record(a).read() + record(a).registrations() + record(b_here).registrations(),
+        "the union reads the two features' one record once"
+    );
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let run = |parallel, memo, forced| {
+        let config = eight(parallel, memo);
+        let stop = editor_core::Stop::default();
+        if forced {
+            editor_core::eval::testing::drive_forcing_duplicates(
+                &doc, &analyzed, &config, &stop, tol,
+            )
+        } else {
+            drive(&doc, &analyzed, &config, &stop, tol)
+        }
+        .expect("the document drives")
+    };
+    let reference = run(false, MemoDial::Off, false);
+    for (parallel, memo, forced) in [
+        (false, MemoDial::Nodes, false),
+        (true, MemoDial::Nodes, false),
+        (false, MemoDial::Nodes, true),
+        (true, MemoDial::Nodes, true),
+    ] {
+        let other = run(parallel, memo, forced);
+        let what = format!("parallel {parallel}, {memo:?}, forced {forced}");
+        assert_eq!(reference.serialize(), other.serialize(), "{what}");
+        assert_eq!(reference.certified(), other.certified(), "{what}");
+        assert_eq!(reference.refused(), other.refused(), "{what}");
+        assert_eq!(
+            reference.decisions(),
+            other.decisions(),
+            "{what}: the total"
+        );
+    }
+}
+
+/// **The suite's parallel drives read the same with every held entry
+/// forced into a duplicate**: the retrying bracket, the registering
+/// plate, the planted notch, the plate's row of holes and the banded
+/// plate of `m10_4_stackup_interval` (where a record by address first
+/// showed two identities for one content), on many
+/// threads, each duplicate checked against its held entry in a debug
+/// build (`Duplicate::check`: keys, logs and the record by identity),
+/// and the verdict, every leaf with its receipt, and the total equal
+/// to the drive's with no store.
+///
+/// Mutant: a key without its brackets serves a node a record built over
+/// other upstream records (R2's bracket's assertion), and the check
+/// fails. Every leaf here computes every node itself, so no node is
+/// built over another leaf's records: records by address do not red it
+/// (the mixed row below does).
+#[test]
+fn every_held_entry_forced_into_a_duplicate_changes_nothing_a_reader_sees() {
+    let tol = Tol::witness();
+    let p = crate::m10_7_plate::plate_with_holes(5.0e-5, 1.0e-5, tol);
+    let (row, _, _) = crate::fixture::row(
+        p.doc,
+        p.holes[0],
+        ("k", 3),
+        editor_core::TargetAxis::Y,
+        5.0e-3,
+    );
+    for (label, doc) in [
+        ("bracket", bracket_split(tol)),
+        ("registering", registering(tol)),
+        ("notch", refusing().0),
+        ("row", row),
+        (
+            "banded plate",
+            crate::m10_4_stackup_interval::plate(
+                Some(crate::m10_4_stackup_interval::band(0.12)),
+                Some(crate::m10_4_stackup_interval::band(0.12)),
+            )
+            .0,
+        ),
+    ] {
+        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+        let stop = editor_core::Stop::default();
+        let off = drive(&doc, &analyzed, &eight(true, MemoDial::Off), &stop, tol).expect("drives");
+        let forced = editor_core::eval::testing::drive_forcing_duplicates(
+            &doc,
+            &analyzed,
+            &eight(true, MemoDial::Nodes),
+            &stop,
+            tol,
+        )
+        .expect("drives");
+        assert!(
+            off.certified().len() + off.refused().len() > 1,
+            "{label}: more than one leaf"
+        );
+        assert_eq!(off.serialize(), forced.serialize(), "{label}");
+        assert_eq!(off.certified(), forced.certified(), "{label}");
+        assert_eq!(off.refused(), forced.refused(), "{label}");
+        assert_eq!(off.decisions(), forced.decisions(), "{label}: the total");
+    }
+}
+
+/// **A drive whose leaves are served some nodes and compute others reads
+/// the same as one with no store**: the two-band plate of
+/// `m10_4_stackup_interval` on many threads, with about a third of its
+/// held entries answered as duplicates, chosen by key under each of six
+/// seeds (`drive_forcing_some_duplicates`). A node a leaf computes is
+/// then built over records served from other leaves, and the debug
+/// check (`Duplicate::check`) compares it with the entry another leaf
+/// built over its own; the verdict, every leaf with its receipt, and the
+/// total equal the drive's with no store.
+///
+/// Mutant: a record's identity by address (`EachOnce` keyed by the
+/// `Arc`'s pointer) builds such a node over two copies of one upstream
+/// content, and the check fails (at seeds 1 and 5, node 55).
+#[test]
+fn a_drive_served_some_nodes_and_computing_others_reads_as_one_with_no_store() {
+    let tol = Tol::witness();
+    let (doc, _, _) = crate::m10_4_stackup_interval::plate(
+        Some(crate::m10_4_stackup_interval::band(0.12)),
+        Some(crate::m10_4_stackup_interval::band(0.12)),
+    );
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let stop = editor_core::Stop::default();
+    let config = |memo| DriveConfig {
+        max_leaves: 16,
+        parallel: true,
+        memo,
+        ..DriveConfig::default()
+    };
+    let off = drive(&doc, &analyzed, &config(MemoDial::Off), &stop, tol).expect("drives");
+    assert!(
+        off.certified().len() + off.refused().len() > 1,
+        "more than one leaf"
+    );
+    for seed in 0..6 {
+        let mixed = editor_core::eval::testing::drive_forcing_some_duplicates(
+            &doc,
+            &analyzed,
+            &config(MemoDial::Nodes),
+            seed,
+            &stop,
+            tol,
+        )
+        .expect("drives");
+        assert!(
+            mixed.node_store().entries > 0,
+            "seed {seed}: the store held results"
+        );
+        assert_eq!(off.serialize(), mixed.serialize(), "seed {seed}");
+        assert_eq!(off.certified(), mixed.certified(), "seed {seed}");
+        assert_eq!(off.refused(), mixed.refused(), "seed {seed}");
+        assert_eq!(off.decisions(), mixed.decisions(), "seed {seed}: the total");
+    }
+}

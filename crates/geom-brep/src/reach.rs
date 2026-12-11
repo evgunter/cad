@@ -65,14 +65,15 @@ enum Above<'r, T: Real> {
 
 impl<T: Real> core::fmt::Debug for ReachBounds<'_, T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let above = match self.above {
+        let Self { points, cap, above } = self;
+        let above = match above {
             Above::Exact => "exact",
             Above::Lazy(_) => "lazy",
             Above::Missing => "missing",
         };
         f.debug_struct("ReachBounds")
-            .field("points", &self.points)
-            .field("cap", &self.cap)
+            .field("points", points)
+            .field("cap", cap)
             .field("above", &above)
             .finish()
     }

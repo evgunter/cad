@@ -116,7 +116,6 @@ pub struct Assembled<T: Real> {
     pub(crate) body: Body<T>,
     pub(crate) carried: ContactRecords,
     pub(crate) arrivals: Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
-    pub(crate) first_row: u32,
 }
 
 /// **A `⊔`'s graft whose pcurve rows are complete**: the argument of a
@@ -159,7 +158,6 @@ impl<T: Real> Assembled<T> {
             body: Body::new(),
             carried: ContactRecords::default(),
             arrivals: Arc::default(),
-            first_row: 0,
         }
     }
 
@@ -172,7 +170,6 @@ impl<T: Real> Assembled<T> {
             body,
             carried: ContactRecords::default(),
             arrivals: Arc::new(arrivals),
-            first_row: 0,
         }
     }
 
@@ -186,14 +183,6 @@ impl<T: Real> Assembled<T> {
     #[must_use]
     pub fn arrival_of(&self, solid: crate::SolidKey) -> Option<u32> {
         self.arrivals.get(&solid).copied()
-    }
-
-    /// This, its census's rows numbered from `first_row` in the door's
-    /// own list ([`crate::Backing::Decided`]): the rows the door's value
-    /// holds ahead of them.
-    #[must_use]
-    pub fn numbering_from(self, first_row: u32) -> Self {
-        Self { first_row, ..self }
     }
 }
 
@@ -297,7 +286,7 @@ pub struct CensusedLeaf<T: AtRestPolicy> {
     /// The leaf.
     pub leaf: T::Leaf,
     /// The census's rows ([`Censused::rows`]); none where none ran.
-    pub rows: Vec<crate::Coincidence>,
+    pub rows: Vec<crate::OwnRow>,
     /// The census's findings ([`Censused::findings`]); none where none
     /// ran.
     pub findings: Vec<ValidationError>,
@@ -311,8 +300,11 @@ pub struct Censused<T: AtRestPolicy> {
     /// each touch the census recorded between two of them.
     pub body: T::Finished,
     /// The census's decisions those new records cite, in the order it
-    /// made them ([`crate::DecisionSite::CensusAtRest`]).
-    pub rows: Vec<crate::Coincidence>,
+    /// made them ([`crate::DecisionSite::CensusAtRest`]): a record's
+    /// [`crate::Backing::Decided`]`(k)` is row `k`, and the gate refuses
+    /// a body any of whose records cites past them. A holder that lists
+    /// them after rows of its own renumbers the citations with them.
+    pub rows: Vec<crate::OwnRow>,
     /// What the census reports and does not record
     /// ([`crate::RecordedAtRest::findings`]).
     pub findings: Vec<ValidationError>,
@@ -717,7 +709,7 @@ pub struct Replay<T: Real> {
     records: ContactRecords,
     /// A `⊔`'s leaf at a box scalar: the arrivals its taker's census
     /// decides between ([`AtRestPolicy::take`]).
-    assembled: Option<(Arc<std::collections::BTreeMap<crate::SolidKey, u32>>, u32)>,
+    assembled: Option<Arc<std::collections::BTreeMap<crate::SolidKey, u32>>>,
 }
 
 impl<T: Real> fmt::Debug for Replay<T> {
@@ -766,14 +758,13 @@ impl<T: Real> Replay<T> {
             body,
             carried,
             arrivals,
-            first_row,
         } = assembled;
         geom_core::k_stats::checking(|| crate::validate::validate_closed(&body))
             .map_err(NotFinished::new)?;
         Ok(Self {
             body,
             records: carried,
-            assembled: Some((arrivals, first_row)),
+            assembled: Some(arrivals),
         })
     }
 
@@ -801,12 +792,11 @@ impl<T: Real> Replay<T> {
     /// A `⊔`'s leaf as its door hands it to a gate; `None` for any
     /// other leaf.
     pub(crate) fn assembled(&self) -> Option<Assembled<T>> {
-        let (arrivals, first_row) = self.assembled.as_ref()?;
+        let arrivals = self.assembled.as_ref()?;
         Some(Assembled {
             body: self.body.clone(),
             carried: self.records.clone(),
             arrivals: Arc::clone(arrivals),
-            first_row: *first_row,
         })
     }
 }
@@ -994,14 +984,7 @@ pub fn points_in_session_box(
 ) -> Result<(), NotFinished> {
     let band = geom_core::Band::linear(tol)
         .map_err(|error| NotFinished::new(vec![ValidationError::Band { error }]))?;
-    // A NaN coordinate reads as past the box, never as no reach.
-    let reach = points
-        .into_iter()
-        .flat_map(|p| [p.x, p.y, p.z])
-        .map(|c| if c.is_nan() { f64::INFINITY } else { c.abs() })
-        .fold(0.0, f64::max)
-        + slack;
-    crate::session_box::reach_in_session_box(reach, band)
+    crate::session_box::points_reach_in_session_box(points, slack, band)
         .map_err(|finding| NotFinished::new(vec![finding]))
 }
 
@@ -1284,6 +1267,18 @@ impl NotFinished {
         self.findings
     }
 
+    /// **The census reading in band this refusal is**, where it is one:
+    /// every finding reads a recorded pair in the band
+    /// ([`CensusEscalation::of`]), and the first is the one a door's
+    /// escalated refusal carries. `None` where any finding is not, so
+    /// a finding that is a fault refuses as one.
+    #[must_use]
+    pub fn census_escalation(&self) -> Option<CensusEscalation> {
+        let readings: Option<Vec<CensusEscalation>> =
+            self.findings.iter().map(CensusEscalation::of).collect();
+        readings?.first().copied()
+    }
+
     /// Each family the findings fall in, in the order its first finding
     /// was made, with its findings in theirs.
     #[must_use]
@@ -1297,6 +1292,217 @@ impl NotFinished {
             }
         }
         groups
+    }
+}
+
+impl NotFinished {
+    /// **What this refusal is to a caller** ([`geom_core::ladder::Refusal`]),
+    /// read off its findings alone ([`ValidationError::refusal`]), whatever
+    /// order the gate made them in:
+    ///
+    /// 1. any definite finding aborts, whatever stands beside it;
+    /// 2. else any finding unbuilt or at a limit makes the refusal a limit:
+    ///    no tolerance clears it, so none is offered for the rest;
+    /// 3. else, where any finding is in band, the refusal offers a
+    ///    tolerance only where every finding left (in band, or at the
+    ///    kernel's limit) offers one, and then the binding one, the
+    ///    smallest, which decides every other margin too. Where any offers
+    ///    none it is in band with no margin, the move: a finding in band
+    ///    with no margin, or a margin no run's tolerance decides, is
+    ///    cleared by moving the geometry alone; and beside a finding at
+    ///    the kernel's limit no tolerance clears both, since tightening
+    ///    does not settle that limit and loosening, its last resort, widens
+    ///    the band the margins sit in;
+    /// 4. else the kernel's limit ([`Refusal::Unsettled`]).
+    ///
+    /// The ladder's [`geom_core::ladder::Evidence`] keeps the first reading
+    /// of each kind, which is a climb's order; a gate's findings are in
+    /// arena order, and its margins are independent, so this ranks them by
+    /// value instead.
+    ///
+    /// # Errors
+    ///
+    /// [`geom_core::ladder::Aborts`] where any finding is definite.
+    ///
+    /// [`Refusal::Unsettled`]: geom_core::ladder::Refusal::Unsettled
+    pub fn refusal(&self) -> geom_brep::recourse::Standing {
+        use geom_core::ladder::Refusal;
+        let standings = self
+            .findings
+            .iter()
+            .map(ValidationError::refusal)
+            .collect::<Result<Vec<_>, _>>()?;
+        if standings.contains(&Refusal::Limit) {
+            return Ok(Refusal::Limit);
+        }
+        if !standings
+            .iter()
+            .any(|s| matches!(s, Refusal::Margin(_) | Refusal::InBand))
+        {
+            return Ok(Refusal::Unsettled);
+        }
+        let offers: Option<Vec<(geom_core::Indeterminate, f64)>> = standings
+            .iter()
+            .map(|s| match s {
+                Refusal::Margin(cause) => cause.offered_band().map(|band| (*cause, band.zero())),
+                Refusal::InBand | Refusal::Limit | Refusal::Unsettled => None,
+            })
+            .collect();
+        Ok(offers
+            .and_then(|offers| {
+                offers.into_iter().min_by(|(a, x), (b, y)| {
+                    // Two margins offering one tolerance are ranked by their
+                    // predicate, then by their whole reading's `Debug`, only
+                    // so the pick does not depend on the findings' order:
+                    // `MarginDiag` (a value, an enclosure, or poison, with
+                    // its tag) has no total order of its own to break the
+                    // tie with, and either pick offers the same tolerance.
+                    x.total_cmp(y)
+                        .then_with(|| a.predicate.cmp(&b.predicate))
+                        .then_with(|| format!("{a:?}").cmp(&format!("{b:?}")))
+                })
+            })
+            .map_or(Refusal::InBand, |(binding, _)| Refusal::Margin(binding)))
+    }
+}
+
+/// **What a census reading in band was deciding**, as a door's
+/// escalated refusal names it ([`CensusEscalation`]): its subject is the
+/// census's own words for the finding ([`Self::subject`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CensusDecision {
+    /// Whether two of the body's cells touch as their record states
+    /// ([`ValidationError::CensusEscalated`]).
+    Touch,
+    /// Whether two long straight edges on one line overlap, read past
+    /// their ends' rounding ([`ValidationError::CensusEscalated`] on a
+    /// span-precision predicate): a precision limit, not a pose.
+    SpanOverlap,
+    /// Whether two faces touch, as the contact certifier reads a
+    /// recorded pair ([`crate::contact::ContactRefusal::Escalated`]).
+    FacesTouch,
+    /// How two faces' regions overlap on their carrier
+    /// ([`crate::ChartRegionError::Escalated`]).
+    RegionsOverlap,
+    /// Where a point lies against a face
+    /// ([`crate::ContainError::Escalated`]): the walk's decision where
+    /// the escalation names one, and how its reading stood.
+    Containment {
+        /// The walk's decision, where the escalation carries one.
+        decision: Option<crate::ContainDecision>,
+        /// How its refused reading stood.
+        escalation: crate::Escalation,
+    },
+}
+
+impl CensusDecision {
+    /// What the decision decides, as a clause with no colon or dash of
+    /// its own: the census's own subject for it.
+    #[must_use]
+    pub const fn subject(self) -> &'static str {
+        match self {
+            Self::Touch => crate::validate::BODY_TOUCH_SUBJECT,
+            Self::SpanOverlap => crate::validate::SPAN_OVERLAP_SUBJECT,
+            Self::FacesTouch => crate::validate::FACES_TOUCH_SUBJECT,
+            Self::RegionsOverlap => crate::chart_region::OVERLAP_SUBJECT,
+            Self::Containment { decision, .. } => crate::contain::placement_subject(decision),
+        }
+    }
+}
+
+/// **A census reading of a recorded pair in the band**: the decision it
+/// was taking, with its typed reason, and the predicate's diagnostic,
+/// its margin inside it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CensusEscalation {
+    /// What the census was deciding.
+    pub decision: CensusDecision,
+    /// The escalating predicate and its margin.
+    pub cause: geom_core::Indeterminate,
+}
+
+impl CensusEscalation {
+    /// `finding` where it is a census reading in band with a margin.
+    /// A census finding with no margin to carry (two coincident edges'
+    /// wedges read in band, a ray walk every ray of which grazed) is
+    /// not one. Each census cause is matched whole, so a cause added to
+    /// one is placed here by whoever adds it.
+    #[must_use]
+    pub fn of(finding: &ValidationError) -> Option<Self> {
+        use crate::ChartRegionError as Region;
+        use crate::ContainError as Contain;
+        use crate::contact::ContactRefusal as Lane;
+        use crate::validate::CensusUnsupportedCause as Cause;
+        let (decision, cause) = match finding {
+            ValidationError::CensusEscalated { cause } => (
+                if crate::census::is_span_precision(cause.predicate) {
+                    CensusDecision::SpanOverlap
+                } else {
+                    CensusDecision::Touch
+                },
+                *cause,
+            ),
+            ValidationError::CensusUnsupported { cause, .. } => match cause {
+                Cause::ContactLane(Lane::Escalated { diag }) => (CensusDecision::FacesTouch, *diag),
+                Cause::ContactLane(Lane::NotCertifiable { .. }) => return None,
+                Cause::ChartRegion(Region::Escalated(diag)) => {
+                    (CensusDecision::RegionsOverlap, *diag)
+                }
+                Cause::ChartRegion(
+                    Region::ChartDivergence { .. }
+                    | Region::NonPlanarTrim { .. }
+                    | Region::TrimOffFace { .. }
+                    | Region::MissingCache { .. }
+                    | Region::ArmUnbounded { .. }
+                    | Region::SeamBranch
+                    | Region::PeriodFold
+                    | Region::CarrierTilt
+                    | Region::TouchingBoundary
+                    | Region::DegenerateLoop { .. }
+                    | Region::NoOutline(_)
+                    | Region::ShortLoop { .. }
+                    | Region::RayExhausted
+                    | Region::WitnessSegmentCapExceeded { .. }
+                    | Region::WitnessCellCapExceeded { .. }
+                    | Region::EdgeScale
+                    | Region::FaceUncovered(_)
+                    | Region::PendingFace { .. }
+                    | Region::Corrupt,
+                ) => return None,
+                Cause::Containment(Contain::Escalated {
+                    decision,
+                    escalation,
+                    diag,
+                }) => (
+                    CensusDecision::Containment {
+                        decision: *decision,
+                        escalation: *escalation,
+                    },
+                    *diag,
+                ),
+                Cause::Containment(
+                    Contain::RayExhausted(_)
+                    | Contain::StaleFace(_)
+                    | Contain::EmptyLoop(_)
+                    | Contain::LoopUnreadable(_)
+                    | Contain::Uncrossable(_)
+                    | Contain::Curved(_)
+                    | Contain::ArcEndClearOfCorners(_),
+                )
+                | Cause::CurvedEdge(_)
+                | Cause::Meeting(_)
+                | Cause::FaceUnboundable => return None,
+            },
+            _ => return None,
+        };
+        Some(Self { decision, cause })
+    }
+
+    /// The recourse the census ends this finding with, its family's own
+    /// ([`crate::validate::census_escalation_recourse`]).
+    #[must_use]
+    pub fn recourse(&self) -> std::borrow::Cow<'static, str> {
+        crate::validate::census_escalation_recourse(self)
     }
 }
 
@@ -1392,9 +1598,6 @@ pub enum FindingFamily {
     /// A stored description disagrees with the geometry it describes,
     /// or holds numbers that describe nothing.
     Description,
-    /// A surface's stored size breaks its kind's convention (a ring
-    /// torus, a datum in range): a size the user may intend.
-    Convention,
     /// A certificate re-derived at rest failed, or the lane that derives
     /// it does not run at this scalar.
     Certificate,
@@ -1447,7 +1650,6 @@ impl FindingFamily {
             | Self::Structure
             | Self::Scaffolding
             | Self::Description
-            | Self::Convention
             | Self::Certificate
             | Self::Planar
             | Self::Dihedral
@@ -1504,13 +1706,12 @@ impl FindingFamily {
     }
 
     /// Every family, in declaration order.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 16] = [
         Self::SessionBox,
         Self::Tolerance,
         Self::Structure,
         Self::Scaffolding,
         Self::Description,
-        Self::Convention,
         Self::Certificate,
         Self::Planar,
         Self::Dihedral,
@@ -1533,7 +1734,6 @@ impl FindingFamily {
             Self::Structure => "the topology is broken",
             Self::Scaffolding => "construction scaffolding is left at rest",
             Self::Description => "a stored description does not describe its geometry",
-            Self::Convention => "a surface breaks its kind's convention",
             Self::Certificate => "a certificate does not hold at rest",
             Self::Planar => "a flat face leaves its plane",
             Self::Dihedral => "faces meet badly at an edge",
@@ -1560,7 +1760,6 @@ impl FindingFamily {
                 Some(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
             }
             Self::SessionBox
-            | Self::Convention
             | Self::Certificate
             | Self::Planar
             | Self::Dihedral
@@ -1630,13 +1829,11 @@ impl ValidationError {
             | Self::PoisonedSurfaceDescription { .. }
             | Self::PoisonedSurfaceDatum { .. }
             | Self::PoisonedCurveDatum { .. }
+            | Self::CreasedSurface { .. }
+            | Self::CreasedCurve { .. }
             | Self::DescriptionNotAdjacent { .. }
             | Self::TransverseNotIntrinsic { .. }
             | Self::TangentNotIntrinsic { .. } => F::Description,
-            Self::UnrepresentableSurfaceDatum { .. }
-            | Self::SurfaceDatumUndecided { .. }
-            | Self::DegenerateTorus { .. }
-            | Self::DegenerateTorusEscalated { .. } => F::Convention,
             Self::ApproxCertification { .. }
             | Self::ApproxLaneUnsupported { .. }
             | Self::EdgeCertification { .. }
@@ -1707,6 +1904,123 @@ impl ValidationError {
 #[cfg(test)]
 mod tests {
     use super::FindingFamily;
+
+    /// **A refusal is the census's escalation only where every finding
+    /// is a reading in band with a margin, and it carries the first,
+    /// ending in its family's own recourse.** One row per arm of
+    /// [`super::CensusEscalation::of`]: each finding maps to its decision
+    /// with its typed reason and cause, and the escalation's recourse is
+    /// the one the finding itself renders. Red where an arm is dropped
+    /// (the finding folds to a fault), where a decision loses its
+    /// reason, where the reading takes an escalation over a fault beside
+    /// it, or where a recourse is spelled apart from its family's.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_refusal_is_an_escalation_only_where_every_finding_reads_in_band() {
+        use super::{CensusDecision, CensusEscalation, NotFinished};
+        use crate::validate::{CensusSubject, CensusUnsupportedCause as Cause, ValidationError};
+        let cause = |predicate| geom_core::Indeterminate {
+            margin: geom_core::MarginDiag::value(3e-9),
+            band: geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            predicate: Some(predicate),
+            terminal_sliver: false,
+        };
+        let unsupported = |cause| ValidationError::CensusUnsupported {
+            subject: CensusSubject::FacePair(Default::default(), Default::default()),
+            cause,
+        };
+        // A loop boundary's straddle, as the walk raises it.
+        let (placed, straddle) = crate::contain::CONTAINMENT_RAISED[2];
+        let rows = [
+            (
+                ValidationError::CensusEscalated {
+                    cause: cause("plane_eq_offset"),
+                },
+                CensusDecision::Touch,
+                "plane_eq_offset",
+            ),
+            (
+                ValidationError::CensusEscalated {
+                    cause: cause(crate::census::SPAN_ROUNDING),
+                },
+                CensusDecision::SpanOverlap,
+                crate::census::SPAN_ROUNDING,
+            ),
+            (
+                unsupported(Cause::ContactLane(
+                    crate::contact::ContactRefusal::Escalated {
+                        diag: cause("contact_gap"),
+                    },
+                )),
+                CensusDecision::FacesTouch,
+                "contact_gap",
+            ),
+            (
+                unsupported(Cause::ChartRegion(crate::ChartRegionError::Escalated(
+                    cause("region_overlap"),
+                ))),
+                CensusDecision::RegionsOverlap,
+                "region_overlap",
+            ),
+            (
+                unsupported(Cause::Containment(crate::ContainError::Escalated {
+                    decision: placed,
+                    escalation: straddle,
+                    diag: cause("loop_boundary"),
+                })),
+                CensusDecision::Containment {
+                    decision: placed,
+                    escalation: straddle,
+                },
+                "loop_boundary",
+            ),
+        ];
+        let read =
+            |findings: Vec<ValidationError>| NotFinished::for_tests(findings).census_escalation();
+        for (finding, decision, predicate) in &rows {
+            let got = read(vec![finding.clone()]);
+            assert_eq!(
+                got,
+                Some(CensusEscalation {
+                    decision: *decision,
+                    cause: cause(predicate),
+                }),
+                "{predicate}: its decision, reason and cause"
+            );
+            let recourse = got.unwrap().recourse();
+            let own = finding.to_string();
+            assert!(
+                own.ends_with(recourse.as_ref()) && recourse.starts_with("Recourse"),
+                "{predicate}: the finding's own recourse {recourse:?}, in {own:?}"
+            );
+            assert!(
+                own.contains(decision.subject()),
+                "{predicate}: the finding's own subject {:?}, in {own:?}",
+                decision.subject()
+            );
+        }
+        let (touch, faces) = (rows[0].0.clone(), rows[2].0.clone());
+        let fault = ValidationError::NegativeVolume {
+            solid: Default::default(),
+        };
+        assert_eq!(
+            read(vec![faces, touch.clone()]).map(|e| e.decision),
+            Some(CensusDecision::FacesTouch),
+            "every finding in band: the first"
+        );
+        assert_eq!(
+            read(vec![touch.clone(), fault.clone()]),
+            None,
+            "a fault behind it"
+        );
+        assert_eq!(read(vec![fault, touch]), None, "a fault ahead of it");
+        let unread = unsupported(Cause::ChartRegion(crate::ChartRegionError::RayExhausted));
+        assert_eq!(
+            read(vec![unread]),
+            None,
+            "an in-band reading with no margin"
+        );
+    }
 
     /// **`ALL` names every family once, in declaration order**: the
     /// move asks each family of `ALL` ([`super::asked_after_isometry`]), so
@@ -1828,5 +2142,477 @@ mod tests {
             found,
             [("f64".to_string(), "leaf"), ("Probe".to_string(), "finish")]
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)] // a row's failure mechanism
+pub(crate) mod standing_tests {
+    use crate::entity::{EdgeKey, FaceKey, VertexKey};
+    use crate::{NotFinished, TieRefused, ValidationError};
+    use geom_core::ladder::{Aborts, Refusal};
+    use geom_core::{Band, Indeterminate, MarginDiag};
+
+    /// An in-band tie whose parting reads `margin`.
+    fn tie_at(margin: f64) -> ValidationError {
+        ValidationError::TiedVertexUnread {
+            vertex: VertexKey::default(),
+            edges: [EdgeKey::default(), EdgeKey::default()],
+            cause: TieRefused::InBand(Indeterminate {
+                margin: MarginDiag::value(margin),
+                band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
+                predicate: Some("tied_vertex_parting"),
+                terminal_sliver: false,
+            }),
+        }
+    }
+
+    pub(crate) fn in_band() -> ValidationError {
+        tie_at(1.8e-9)
+    }
+
+    /// In band with no margin to size a tolerance by.
+    fn unsized_in_band() -> ValidationError {
+        ValidationError::SeamRegionCoverUnresolved {
+            face: FaceKey::default(),
+        }
+    }
+
+    pub(crate) fn narrow_zero() -> ValidationError {
+        ValidationError::TiedVertexUnread {
+            vertex: VertexKey::default(),
+            edges: [EdgeKey::default(), EdgeKey::default()],
+            cause: TieRefused::Narrow(crate::TieGap::Zero),
+        }
+    }
+
+    pub(crate) fn definite() -> ValidationError {
+        ValidationError::MergeableFacesAtRest {
+            edge: EdgeKey::default(),
+            faces: [FaceKey::default(), FaceKey::default()],
+        }
+    }
+
+    /// The standing a gate refusal over `findings` stands as.
+    fn standing(findings: Vec<ValidationError>) -> Result<Refusal, Aborts> {
+        NotFinished::new(findings).refusal()
+    }
+
+    /// `findings`' standing, asserted alike in either order.
+    fn alike_either_way(a: ValidationError, b: ValidationError) -> Result<Refusal, Aborts> {
+        let ab = standing(vec![a.clone(), b.clone()]);
+        assert_eq!(ab, standing(vec![b, a]), "the order of the findings");
+        ab
+    }
+
+    /// **A refusal in band refuses typed, by its binding margin**: two
+    /// ties in band at different margins, in either order, offer the
+    /// tolerance that decides both, the smaller margin's.
+    #[test]
+    fn a_gate_refusal_in_band_refuses_typed() {
+        let Ok(Refusal::Margin(cause)) = alike_either_way(tie_at(1.8e-9), tie_at(1.1e-9)) else {
+            panic!("in band: {:?}", standing(vec![in_band()]));
+        };
+        assert_eq!(
+            cause.margin,
+            MarginDiag::value(1.1e-9),
+            "the binding margin, the smaller"
+        );
+    }
+
+    /// **A margin beside a finding in band with no margin refuses in band,
+    /// with no tolerance offered**, in either order: no tightening is
+    /// shown to clear the one with no margin.
+    #[test]
+    fn a_margin_beside_an_unsized_finding_in_band_offers_no_tolerance() {
+        assert_eq!(
+            alike_either_way(in_band(), unsized_in_band()),
+            Ok(Refusal::InBand)
+        );
+    }
+
+    /// **A margin beside a finding at the kernel's limit refuses in band,
+    /// with no tolerance offered**, in either order: tightening does not
+    /// settle the limit, and its last resort, loosening, widens the band
+    /// the margin sits in. Alone, the limit stands unsettled. Red where the
+    /// margin's tolerance is offered over the finding it cannot clear.
+    #[test]
+    fn a_margin_beside_a_finding_at_the_kernels_limit_offers_no_tolerance() {
+        let (name, unsettled) = crate::test_support_samples::validation_error_samples()
+            .into_iter()
+            .find(|(_, f)| f.refusal() == Ok(Refusal::Unsettled))
+            .expect("a sample at the kernel's limit");
+        assert_eq!(
+            standing(vec![unsettled.clone()]),
+            Ok(Refusal::Unsettled),
+            "{name} alone"
+        );
+        assert_eq!(
+            alike_either_way(in_band(), unsettled),
+            Ok(Refusal::InBand),
+            "{name} beside a margin"
+        );
+    }
+
+    /// **A tie whose two sides stay within the zero of each other
+    /// refuses unbuilt**: no act reads a lune narrower than the zero.
+    #[test]
+    fn a_gate_refusal_zero_unbuilt_refuses_unbuilt() {
+        assert_eq!(
+            standing(vec![narrow_zero()]),
+            Ok(Refusal::Limit),
+            "Zero-unbuilt"
+        );
+        assert_eq!(
+            alike_either_way(in_band(), narrow_zero()),
+            Ok(Refusal::Limit),
+            "an unbuilt finding ranks before one in band, as a ladder ranks a limit"
+        );
+    }
+
+    /// **A definite finding beside in-band ones still aborts**, whichever
+    /// order the gate made them in: the row a rule that takes any typed
+    /// finding as the refusal's standing gets wrong.
+    #[test]
+    fn a_definite_finding_beside_in_band_ones_aborts() {
+        assert_eq!(alike_either_way(in_band(), definite()), Err(Aborts));
+        for findings in [
+            vec![narrow_zero(), in_band(), definite()],
+            vec![definite(), unsized_in_band(), narrow_zero()],
+        ] {
+            assert_eq!(standing(findings.clone()), Err(Aborts), "{findings:?}");
+        }
+        assert_eq!(standing(vec![definite()]), Err(Aborts), "definite alone");
+    }
+
+    /// **What a finding's words at rest end in**, the class its standing
+    /// must agree with ([`a_finding_stands_as_its_ending_reads`]).
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Ends {
+        /// A kernel's or a file's defect: the finding aborts.
+        Defect,
+        /// No way through yet (row 2): typed.
+        NotYet,
+        /// The last resort a precision limit offers, or a narrower box:
+        /// typed.
+        KernelLimit,
+        /// A tolerance its margin sizes: typed.
+        Sized,
+        /// A lever on the geometry alone: typed, unless the finding is
+        /// listed in [`DEFINITE_WITH_A_LEVER`] or [`NOT_SPLIT`].
+        Lever,
+    }
+
+    fn ends(words: &str) -> Option<Ends> {
+        if words.contains(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
+            || words.contains(geom_core::KERNEL_DEFECT_ENDING)
+        {
+            Some(Ends::Defect)
+        } else if words.contains(geom_core::NOT_YET_ENDING) {
+            Some(Ends::NotYet)
+        } else if words.contains(geom_core::KERNEL_LIMIT_RECOURSE)
+            || words.contains(geom_brep::recourse::BOX_SCALAR_RECOURSE)
+        {
+            Some(Ends::KernelLimit)
+        } else if words.contains("tighten the tolerance below") {
+            Some(Ends::Sized)
+        } else if words.contains("Recourse:") {
+            Some(Ends::Lever)
+        } else {
+            None
+        }
+    }
+
+    /// **Definite findings whose words name a lever by design**: invalid
+    /// input the caller's move cures (row 1(a)), which aborts, by a
+    /// segment of the sample's name, each with why.
+    const DEFINITE_WITH_A_LEVER: &[(&str, &str)] = &[
+        ("Band", "a band the run's tolerance cannot form"),
+        ("OutsideSessionBox", "a body past the session box"),
+        (
+            "PendingFace",
+            "a face pending its description, scaffolding no finished body holds",
+        ),
+        ("PendingSurface", "a face pending its description"),
+        ("PlaceholderChart", "a face pending its description"),
+        (
+            "SessionBoxUncovered(not described)",
+            "a face pending its description",
+        ),
+        ("RingMeetsOuter", "a hole decided touching its outline"),
+        ("RingMeetsRing", "two holes decided touching"),
+        ("RingOutsideOuter", "a hole decided outside its outline"),
+        ("CycleOffFaceSide", "a loop decided off its face's region"),
+        (
+            "UnrecordedContact",
+            "a contact decided where no record holds one",
+        ),
+        ("StaleContactDeclaration", "a record no contact witnesses"),
+        ("InstanceInterference", "two instances decided overlapping"),
+        ("SameSideInterference", "two instances decided overlapping"),
+        ("TouchInterference", "two instances decided overlapping"),
+        ("LaminaWedge", "two faces decided flat against each other"),
+        ("SliverInsideOut", "a solid decided inside-out"),
+        ("InsideOut", "a solid decided inside-out"),
+        ("SingularTurn", "a corner decided on a pole"),
+        (
+            "TangentOrientationFlips",
+            "an edge described as one tangency that is not one",
+        ),
+        ("WrongLane", "a door handed a pair its lane does not take"),
+        (
+            "FittedGradeAtClosedFormDoor",
+            "an image handed to the wrong door",
+        ),
+        (
+            "ResolutionFinerThanEps",
+            "a measurement asked finer than the tolerance",
+        ),
+        ("Budget", "a measurement given less than one reading"),
+        ("EmptyContains", "a measurement asked of an empty range"),
+        (
+            "CarrierTilt",
+            "a declaration whose carriers are decided apart",
+        ),
+    ];
+
+    /// **Payloads that mix classes, not split yet**: they abort until a
+    /// field says which class they are
+    /// (`work/embedcorner/findings-that-abort-though-not-definite.md`).
+    const NOT_SPLIT: &[(&str, &str)] = &[
+        (
+            "CensusUndecidable",
+            "may-overlap carries its cause in its words alone",
+        ),
+        (
+            "ShortLoop",
+            "a collapsed loop beside a periodic wrap not built",
+        ),
+        (
+            "MergeUndecidedAtRest/Pcurve",
+            "the merge's row completion, worded as the merge's, over a mint refusal of any class",
+        ),
+        (
+            "MergeUndecidedAtRest/KeptBoundaryMixed",
+            "stations mixed past first order, or none read",
+        ),
+    ];
+
+    /// **Row-2 lanes whose words name a workaround lever**: the kernel
+    /// has not built the lane (row 2, "not yet"), and the words add what
+    /// the caller can do meanwhile by changing the model. Row 2 holds:
+    /// the lever avoids the lane, it does not make the kernel read it.
+    const ROW_TWO_WITH_A_LEVER: &[(&str, &str)] = &[
+        (
+            "ApproxLaneUnsupported",
+            "no offset-fit door at the interval scalar; check at f64",
+        ),
+        (
+            "CensusLaneUnsupported",
+            "a census lane not run here; the words name the model change",
+        ),
+        (
+            "SessionBoxUnshown",
+            "a cover the session box cannot show; the geometry moves inward",
+        ),
+        (
+            "SheetApexReached",
+            "no lane reads a spindle face's side at an apex; end the face there",
+        ),
+        (
+            "ChordScale",
+            "a chord past the reading's scale; shorter edges avoid it",
+        ),
+        (
+            "CensusUnsupported/ChartRegion/ArmUnbounded",
+            "an unbounded arm the chart reads no region over",
+        ),
+        (
+            "CensusUnsupported/ChartRegion/EdgeScale",
+            "an edge past the chart's scale",
+        ),
+        (
+            "CensusUnsupported/ChartRegion/SeamBranch",
+            "a seam branch the chart region does not read",
+        ),
+        (
+            "WitnessCellCapExceeded",
+            "the witness's cell cap; simpler boundaries avoid it",
+        ),
+        (
+            "WitnessSegmentCapExceeded",
+            "the witness's segment cap; simpler boundaries avoid it",
+        ),
+        (
+            "ChartSingularityUndecided/SplineSide",
+            "a spline's side at a chart singularity, not read yet",
+        ),
+        (
+            "Pcurve/Certify/FittedLaneUnsupported",
+            "a fitted pcurve lane not built; a closed form avoids it",
+        ),
+        (
+            "ShellRoleUndecided/Props",
+            "a curved face's volume the kernel cannot measure yet; the cut moves",
+        ),
+        (
+            "TiedVertexUnread/CurveAlike",
+            "two sides that curve alike: no act reads them as one yet",
+        ),
+        (
+            "TiedVertexUnread/Narrow(Zero)",
+            "two sides within the zero of each other: no act reads a lune that narrow yet",
+        ),
+    ];
+
+    /// Whether `pattern` names the sample `name`: one of its `/`
+    /// segments, or, where it holds a `/` itself, the name's start.
+    fn names(name: &str, pattern: &str) -> bool {
+        if pattern.contains('/') {
+            name.starts_with(pattern)
+        } else {
+            name.split('/').any(|segment| segment == pattern)
+        }
+    }
+
+    /// **An enclosure straddling the band's edge stands as the ladder
+    /// keeps it**: such a margin is no reading wholly in band
+    /// ([`geom_core::ladder::in_band`], a reader's test for whether a
+    /// tighter band alone may decide it, which a straddle's lower end
+    /// keeps from saying), yet a ladder keeps it in band, row 1
+    /// ([`geom_core::ladder::Kept::of`]): it is not poisoned, and a
+    /// smaller tolerance or a move reaches it. A tie read so stands
+    /// typed; the containment door's margin and straddle read so are
+    /// samples of [`a_finding_stands_as_its_ending_reads`]
+    /// (`test_support_samples`' `contain_errors`, `edge`). Red where the
+    /// tie reads the straddle as a fault.
+    #[test]
+    fn an_enclosure_straddling_the_band_edge_stands_as_the_ladder_keeps_it() {
+        use geom_core::ladder::Kept;
+        let band = Band::new(1e-9, 1e-8).expect("a well-formed band");
+        let straddle = Indeterminate {
+            margin: MarginDiag::enclosure(5e-9, 2e-8),
+            band,
+            predicate: Some("t"),
+            terminal_sliver: false,
+        };
+        assert!(!geom_core::ladder::in_band(&straddle));
+        assert!(matches!(Kept::of(straddle), Kept::InBand(_)));
+        let tie = ValidationError::TiedVertexUnread {
+            vertex: VertexKey::default(),
+            edges: [EdgeKey::default(), EdgeKey::default()],
+            cause: TieRefused::InBand(straddle),
+        };
+        assert!(
+            matches!(tie.refusal(), Ok(Refusal::Margin(m)) if m.margin == straddle.margin),
+            "a tie"
+        );
+    }
+
+    /// **The class of ending a standing offers**: an abort a defect, and
+    /// a typed standing the ending its own recourse names
+    /// ([`Refusal::recourse`]): a margin a sized tolerance, in band a
+    /// move, unsettled the last resort, a limit "not yet".
+    fn standing_ends(standing: Result<Refusal, Aborts>) -> Ends {
+        use geom_core::ladder::Ending;
+        match standing {
+            Err(Aborts) => Ends::Defect,
+            Ok(refusal) => match refusal.recourse() {
+                Ending::Sized(_) => Ends::Sized,
+                Ending::Move => Ends::Lever,
+                Ending::KernelLimit => Ends::KernelLimit,
+                Ending::NotYet => Ends::NotYet,
+            },
+        }
+    }
+
+    /// Whether a finding standing `standing` agrees with the class its
+    /// words end in, `ending` ([`ends`]): exactly the class its standing
+    /// offers ([`standing_ends`]), so a finding in band cannot stand "not
+    /// yet", nor a row-2 one offer a tolerance. Words that end in no
+    /// recognised class say nothing either way.
+    fn ending_agrees(ending: Option<Ends>, standing: Result<Refusal, Aborts>) -> bool {
+        ending.is_none_or(|ending| ending == standing_ends(standing))
+    }
+
+    /// **Where `finding`'s standing and its words at rest part**, for a
+    /// row over samples an engine builds, whose names this module may not
+    /// spell (`scripts/gates/engine-leaves.sh`): its words and standing,
+    /// or `None` where they agree ([`a_finding_stands_as_its_ending_reads`]'s
+    /// rule, with no listed exemption).
+    pub(crate) fn ending_disagrees(finding: &ValidationError) -> Option<String> {
+        let words = finding.render(geom_brep::recourse::Reading::AtRest);
+        let standing = finding.refusal();
+        (!ending_agrees(ends(&words), standing)).then(|| format!("{standing:?}: {words}"))
+    }
+
+    /// **A finding's standing agrees with its ending, class for class**:
+    /// the class its words at rest end in (a defect, not yet, a last
+    /// resort, a sized tolerance, a lever) is the class its standing's
+    /// own recourse names ([`standing_ends`]), unless it is listed as
+    /// definite with a lever by design, as a payload not split yet, or
+    /// as a row-2 lane whose words name a workaround lever. Every listed
+    /// entry excuses a sample, and every class of ending is reached.
+    #[test]
+    fn a_finding_stands_as_its_ending_reads() {
+        let mut wrong = Vec::new();
+        let mut reached = Vec::new();
+        let mut used = Vec::new();
+        for (name, finding) in crate::test_support_samples::validation_error_samples() {
+            let words = finding.render(geom_brep::recourse::Reading::AtRest);
+            let standing = finding.refusal();
+            let ending = ends(&words);
+            reached.extend(ending);
+            let way_through = matches!(
+                ending,
+                Some(Ends::NotYet | Ends::KernelLimit | Ends::Sized | Ends::Lever)
+            );
+            // A listed definite or unsplit finding may abort though its
+            // words offer a way through; a listed row-2 lane may stand
+            // "not yet" though its words name a workaround lever.
+            let excused = DEFINITE_WITH_A_LEVER
+                .iter()
+                .chain(NOT_SPLIT)
+                .find(|(pattern, _)| names(&name, pattern))
+                .filter(|_| way_through && standing == Err(Aborts))
+                .or_else(|| {
+                    ROW_TWO_WITH_A_LEVER
+                        .iter()
+                        .find(|(pattern, _)| names(&name, pattern))
+                        .filter(|_| ending == Some(Ends::Lever) && standing == Ok(Refusal::Limit))
+                });
+            if let Some((pattern, _)) = excused {
+                used.push(*pattern);
+            }
+            let agrees = ending_agrees(ending, standing) || excused.is_some();
+            if !agrees {
+                wrong.push(format!("{name} {ending:?} {standing:?}: {words}"));
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "{} disagree:\n{}",
+            wrong.len(),
+            wrong.join("\n")
+        );
+        for class in [
+            Ends::Defect,
+            Ends::NotYet,
+            Ends::KernelLimit,
+            Ends::Sized,
+            Ends::Lever,
+        ] {
+            assert!(reached.contains(&class), "no sample ends {class:?}");
+        }
+        for (pattern, why) in DEFINITE_WITH_A_LEVER
+            .iter()
+            .chain(NOT_SPLIT)
+            .chain(ROW_TWO_WITH_A_LEVER)
+        {
+            assert!(
+                used.contains(pattern),
+                "{pattern} ({why}) excuses no sample: drop it"
+            );
+        }
     }
 }
