@@ -8398,13 +8398,11 @@ prefix `budget/`; tag `(BUDGET orchestrator)`; ab_band `9700-9799`.
 | 17 | `blend-battery-levers-a-chains-g1-from-below` | band | open | The blend battery levers a chain's G1 and co-ruling at a sampled extent from below, and a Zero there is acted on |
 | 17 | `c5-plane-torus-cone-cylinder-arms` | secttorus | open | C5 table - plane x torus and cone x cylinder section arms (blocking the Klein wall-pair debt) |
 | 17 | `coaxial-cones-a-hair-apart-refuse-on-the-sweep` | sectcone | open | Two coaxial cones whose apexes stand a hair apart refuse on the value's sweep, where the retired coaxial arm read the parallels |
-| 17 | `constants-spelled-through-from-computed` | scalar | open | Exact f64 constants at a concrete Interval, and a census threshold, spelled through from_computed |
 | 17 | `few-ulps-is-taken-at-several-scales-across-injectives-readings` | embed | open | few_ulps is taken at several differently spelled scales across injective.rs's touch, cover and placement readings |
 | 17 | `hand-minted-indeterminate-ratchet-gate` | cleavetail | open | no gate stops a new hand-minted Indeterminate before the seal: pin each file's production count so it only falls |
 | 17 | `is-exact-zero-reads-tags-copies-and-decisions-off-a-number` | decide | open | geom_core::is_exact_zero's callers read three things off a number: a tag the kernel wrote, a copy against its original, and a branch that changes what is built |
 | 17 | `lever-arms-read-as-f64-bounds-still-enter-lever-t` | scalar | open | Lever arms read as f64 bounds still enter Lever<T>, where a door's other callers lever at a T arm |
 | 17 | `line-conic-recomputes-its-crossings-height-which-is-zero-by-construction` | cpair | open | line_conic reads the plane crossing's height above the plane, zero by construction, and over a box counts the box twice in it |
-| 17 | `literal-from-f64-sites-move-onto-the-constant-door` | scalar | open | The literal from_f64 sites move onto Real::lit, and the bare door closes behind them |
 | 17 | `main-red-the-folded-oblique-cut-spends-its-f64-budget-at-1e-12-since-the-posed-belly` | germ | open | Since PR 7553's posed belly, the folded oblique cut's f64 body spends its budget at ε 1e-12 where its Interval twin reads the fold |
 | 17 | `patch-image-iso-still-carries-a-point-and-a-slope` | boxfinish | open | PatchImage::Iso(Point2, Vec2) still carries the diagonal-capable form of an iso line, read off the image's structure at one site |
 | 17 | `plane-cone-trileans-lever-a-span-from-the-apex-and-a-face-at-its-own-reach` | germ | open | plane × cone levers its trileans from the apex over a span, but at the consumed region's own reach over a face |
