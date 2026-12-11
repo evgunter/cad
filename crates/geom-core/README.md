@@ -677,6 +677,9 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   read from below and from above, and a record whose verdicts read from
   different points, or are used over different extents, holds its
   region, not a lever.
+  A lever read from one point is known from another only to within the
+  distance between the two, and a datum read at the first has their
+  offset as a term of its reading at the second, in metres.
 - **The session box** is one predicate over the region a piece of
   geometry occupies, never a carrier's stored terms. The region is read
   from outside as its cover, and from inside off points known to lie on
