@@ -314,7 +314,7 @@ failure-output = "immediate-final"
 #    0.63 s  sweep::all a_sweep_keeps_the_frame_it_is_handed::an_arc_wall_whose_radial_turns_with_a_boxed_bulge_stores_every_members_direction
 #    0.43 s  sweep::all a_sweep_keeps_the_frame_it_is_handed::a_partial_revolve_on_a_tilted_plane_stores_its_frames_exactly
 #   67.6 s   sweep::all a_sweep_keeps_the_frame_it_is_handed::each_arc_verbs_slab_over_a_box_reaches_its_pinned_stage (local)
-#    1.07 s  sweep::all a_sweep_keeps_the_frame_it_is_handed::an_arc_verbs_loop_read_as_a_table_over_a_box_reaches_its_pinned_stage (hosted)
+#    1.066 s sweep::all a_sweep_keeps_the_frame_it_is_handed::an_arc_verbs_loop_read_as_a_table_over_a_box_reaches_its_pinned_stage (PR 8966's hosted run, alone)
 # The side reader's rays over a boxed brick at the symbolic box scalar:
 # every face's own aim over a table of boxes, and two counterexample
 # searches at EFFORT 1 (a local run, 4 vCPUs):
