@@ -112,6 +112,14 @@ use Disposition::{Home, NotRust, Unconverted};
 /// red: it excuses nothing, and it goes stale silently.
 const LEDGER: &[Entry] = &[
     Entry {
+        path: "crates/geom-core/tests/sym_constant_denominator_rows.rs",
+        disposition: Unconverted(
+            "unowned — the Form-literal ban reads `sym/` as raw lines; making `Form`'s \
+             fields private to `sym/form.rs` would make a literal elsewhere a compile \
+             error and retire the scan",
+        ),
+    },
+    Entry {
         path: "crates/step-import/src/parse.rs",
         disposition: NotRust("STEP Part 21"),
     },
