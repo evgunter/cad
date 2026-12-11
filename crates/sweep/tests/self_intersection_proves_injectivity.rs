@@ -8525,12 +8525,12 @@ fn door<T: Scalar + geom_core::Certifies>(
 /// walk's depth floor was one count per pair some were told a refusal
 /// met before it, the level a pair was refused at moving with the pose;
 /// each cell's own floor (`topo::clearance`'s `at_floor`) reaches the
-/// crossing from every placement. A refusal, were one met, is a
-/// finding, so the ask ends at it: it counts one cell pair refused and
-/// leaves pairs abandoned. Red where a placement holds, where one is
-/// refused, and where a refusal is kept and the walk reads on.
+/// crossing from every placement. Red where a placement holds or is
+/// refused. That a refusal ends the ask is guarded by
+/// [`a_budget_refusal_names_its_two_faces_and_ends_the_ask`] and
+/// [`two_bricks_a_band_apart_refuse_as_a_sliver_and_end_the_ask`].
 #[test]
-fn a_body_that_does_not_pass_is_told_one_finding_or_another_and_never_that_it_holds() {
+fn a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_that_it_holds() {
     use geom_core::{Affine3, Vec3};
     use topo::clearance::Embedding;
     fn class<T: Scalar + geom_core::Certifies>(body: &Body<T>, reversed: bool) -> &'static str {
@@ -8550,14 +8550,7 @@ fn a_body_that_does_not_pass_is_told_one_finding_or_another_and_never_that_it_ho
         match report.verdict {
             Embedding::Embedded => "embedded",
             Embedding::Crosses(_) => "crosses",
-            Embedding::Refused(_) => {
-                let r = report.receipt;
-                assert!(
-                    r.refused == 1 && r.abandoned > 0,
-                    "a refusal ends the ask: {r:?}"
-                );
-                "refused"
-            }
+            Embedding::Refused(_) => "refused",
         }
     }
     fn at<T: Scalar + geom_core::Certifies>() -> BTreeSet<&'static str> {

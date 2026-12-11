@@ -31,3 +31,11 @@ certificate failed still does. A payload change to `EngineRefusal::Budget`
 **Ground.** `clearance.rs` is EMBEDWALK's; the payload's readers in
 `editor-core` are CLEAR's surface. Filed here because this program's
 asks are the witnesses; move it if the owner prefers.
+
+## 2026-12-10 — a pin that names one face
+
+`revolved_notch_bodies::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose`
+pins its 0.3-band reads as `Pairs("P")`, one face, where its old
+`Depth(["P", "T"])` named two: a `Budget(Pairs)` refusal carries only
+the pair it was admitting. A refusal that names the deepest touching
+pair would let this pin name both faces again.

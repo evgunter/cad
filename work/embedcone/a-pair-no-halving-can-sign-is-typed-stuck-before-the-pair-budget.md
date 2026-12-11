@@ -48,3 +48,11 @@ no longer stops.
 (both cells holding the shared vertex or ruling, the separator's rate
 signed nowhere on a smaller cell), and whether that typing is the same
 one the sphere row needs.
+
+## 2026-12-10 — `split_by`'s floor ignores the partner
+
+`split_by` refuses a pair at the floor when the cell it would halve is at
+the floor, even if the partner is still large; it does not move the
+halving to the partner. On both reviews' corpora, a mutant that does
+fall back to the partner moved no verdict. A pair typed stuck early
+would make the question moot; until then it is noted here.

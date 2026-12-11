@@ -5757,8 +5757,9 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
 /// rod and the cone cut out all pass at 1.5 under the per-pair floor
 /// (hosted probe 48660951003) and at 1, 1.5 and 2 under the per-cell one
 /// (48671303146, 48668984609, 48669027520), so the lower guard below no
-/// longer bounds it (EMBEDWALK's `lean-is-re-derived-under-the-per-cell-depth-floor`). Following the
-/// side without bound starves the other cell of halvings it needs: the
+/// longer bounds it
+/// (`work/embedwalk/lean-is-re-derived-under-the-per-cell-depth-floor.md`).
+/// Following the side without bound starves the other cell of halvings it needs: the
 /// notched rod, the cone cut out through its base at its line corner,
 /// and the holed plate turned then run out of depth. The rows guarding
 /// each side: `self_intersection_proves_injectivity`'s
