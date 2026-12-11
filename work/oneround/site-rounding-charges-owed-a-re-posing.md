@@ -326,14 +326,14 @@ when it is dispatched; until then it lives in `units.md`.
 | U0 | doors and readers nothing calls, and the door gate | 12 | E | filed: `uncalled-rounding-doors-readers-and-the-door-gate-are-deleted` |
 | U1 | pads on well conditioned formulas | 60 | M | filed: `rounding-pads-on-well-conditioned-formulas-are-deleted` |
 | U2 | spline control drift, `Tracked` | 49 | M | filed: `spline-control-drift-is-not-charged-and-tracked-is-retired` |
-| U9 | span projection noise | 17 | M | PR 8333 (it edits `census.rs`) |
-| U4 | line against quadric, and rays | 27 | M | nothing |
+| U9 | span projection noise, with the `census.rs` sites of U1 and U5 | 17 + 3 | M | PR 8333 (it edits `census.rs`) |
+| U4 | line against quadric, and rays | 27 | M | filed: `a-line-against-a-quadric-is-read-from-its-foot-and-charges-no-shift` |
 | U3a | harmonic noise | 80 | H | Q5, Q6 |
-| U5 | vanishing sines | 25 | M | nothing |
-| U6 | the pair section's gap, and the ruled cone | 45 | H | nothing |
+| U5 | vanishing sines, less `census.rs`'s two and `RuledCylinders`'s four | 19 | M | filed: `a-vanishing-sine-is-posed-at-the-band-before-any-division` |
+| U6 | the pair section's gap, and the ruled cone and cylinders (with U5's four in `ruling.rs`) | 45 + 4 | H | U1 (both edit `pair_section`) |
 | U11 | poses read at rounding | 13 | M | Q2, Q4 |
-| U12 | the mesh certificate | 4 | M | nothing |
-| U13 | the injective chart's slack | 25 | M | nothing |
+| U12 | the mesh certificate | 4 | M | filed: `the-mesh-certificate-reads-about-the-triangles-corner-and-charges-nothing` |
+| U13 | the injective chart's slack | 25 | M | filed: `chart-turns-are-read-off-stored-ends-and-the-injective-slack-goes` |
 | U14 | pcurve incidence | 20 | M | Q8 |
 | U16 | mass properties | 10 | M | Q11 |
 | U10 | profile arcs | 7 | M | Q3 |
