@@ -593,6 +593,9 @@ impl Piece {
         r.u.1 = f64::NEG_INFINITY;
         r.v.1 = f64::NEG_INFINITY;
         for &[x, y, w] in &self.net {
+            if ![x, y, w].iter().all(|c| c.0.is_finite() && c.1.is_finite()) {
+                return None;
+            }
             if w.0.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
                 return None;
             }
