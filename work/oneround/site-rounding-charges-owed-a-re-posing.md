@@ -413,3 +413,22 @@ Left by that answer, for the units named:
   surface whose radius or slant reach passes the run's rounding reach
   (conics have the arc-held form; `rounding_reach` is read only by the
   least-turn mint). Unverified.
+
+## Q5 in reconciliation (2026-12-11): what is agreed, and two sites it found
+
+Two designers agree that no reader takes a VALUE from a whole-turn
+harmonic expansion or from the torus's expanded quartic: values are read
+at the point from a well conditioned form, and `conic_torus_jet`'s
+charge is load-bearing until that re-posing lands (it is not a pad; the
+pads unit is told). They differ on what the torus walk reads (the
+quartic set up about a point of the core circle, or the distance to the
+tube) and on a cell's remainder; a second round is running.
+
+Sites it found that the census did not list, for the torus-walk unit
+(U3b): `circle_torus::parallel_roots` forms
+`(contour² − offset² − radius²)/(2·radius·offset)` and takes its `acos`,
+charged `rounding/sin spread` (owed a half-angle form from products of
+length differences; its vanishing sine is the tangent pose). And the
+ellipse against a torus (`ellipse_torus::torus_walk_metered`) does not
+read the jet at all: it reads the quartic's values off the harmonics
+with `noise` (`work/germ/conic-doors-walk-their-taylor-terms-through-the-harmonics-noise.md`).
