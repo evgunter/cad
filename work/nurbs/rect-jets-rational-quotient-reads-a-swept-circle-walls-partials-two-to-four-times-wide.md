@@ -42,8 +42,10 @@ instrument branch above.
 hull of the coefficient ratios of `N_d/W²` (`quotient_slopes` in
 `crates/geom/src/surfaces/nurbs.rs`, on
 `geom_core::spline::cell_first_quotients` cut to the meet), met with
-the quotient-of-hulls reading it had before. Both readings are sound,
-so their meet is too, and it is never wider than either.
+the quotient-of-hulls reading it had before (`Real::meet_readings`:
+the weaker decoration, and a disjoint pair refused loud). Both readings
+are sound, so their meet is too, and it is never wider than either.
+Each axis's hull stands or falls on its own.
 
 - **The pin**: `a_swept_circles_partials_over_a_45_degree_cell_are_enclosed_near_their_range`
   (`crates/geom/tests/surfaces/rect_enclosure.rs`), on a quarter torus
@@ -65,9 +67,14 @@ so their meet is too, and it is never wider than either.
   `a_spline_side_reads_a_plane_off_its_restricted_iso_net` held a witness
   that the centred form reads an axis-aligned wall's side loosely. With
   the tight `S_u` that form reads the side as zero, so the witness moved
-  to a wall sheared by `z ↦ z + y`. On probe run 48618973361 (`topo` and
-  `geom-core`, filtered to injective, embed, monotone and the census,
-  slow set included), every row passes except the census's
-  `injective.rs` count. That is 348 against 346, already red on main;
-  its fix is PR 8910's. The census's `surfaces/nurbs.rs` row is
-  re-pinned at 22 reads, 10 of them asking.
+  to a wall sheared by `z ↦ z + y`, whose iso reading must also hold
+  its exact zero.
+- **After review** (final code): the spring reads Embedded in 56.7 s
+  (instrument run 48656614706). On the slow sets, sweep's run 48665005546
+  fails the same 26 rows as main at the merge base (run 48666697307),
+  and none besides. Topo's slow set (run 48656538117) fails main's 7
+  (run 48666762362), the iso-net row (fixed after that run; the PR gate
+  is green on it), and `link::cone_fuzz` at a fresh seed that reads no
+  NURBS. That last is filed on CENSUSREAD as
+  `the-cone-fuzz-calls-a-drawn-cone-a-fixture-defect-at-seed-0x91772ce9534bf9d6`.
+  The census's `surfaces/nurbs.rs` row reads 20 reads, 2 of them asking.
