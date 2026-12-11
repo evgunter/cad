@@ -226,13 +226,11 @@ test_utils::every_suite_file_is_aggregated!();
 /// Roles, not line numbers: lines move, so every citation in this
 /// crate's ε inventory names a target instead. A **carrier** passes
 /// the band on (a parameter, a field, a hand-off); a **terminal read**
-/// is one of `Eps`'s two operations, and the operation column is
-/// the inventory.
+/// is `Eps`'s operation, and the operation column is the inventory.
 ///
-/// - **`tessellate.rs` — 3 carriers, no reads.** ε ENTERS the crate
-///   here and nowhere else: `Eps::at(tol)` bound to a local, the
-///   `SizingTols` field initialiser, and the hand-off to `join::Run`.
-///   1 + 1 + 1 = 3.
+/// - **`tessellate.rs` — 2 carriers, no reads.** ε ENTERS the crate
+///   here and nowhere else: `Eps::at(tol)` bound to a local, and the
+///   `SizingTols` field initialiser. 1 + 1 = 2.
 /// - **`sizing.rs` — 2 carriers, no reads.** The `SizingTols::eps`
 ///   field declaration and the `tol.eps()` inside `Eps::at` — the
 ///   crate's ONE raw read of `Tol::eps()`, which is the seam and is
@@ -248,28 +246,22 @@ test_utils::every_suite_file_is_aggregated!();
 ///   what makes an ε change miss every face, so the memo can never
 ///   serve a patch meshed under another band. 1 + 2 + 1 = 4, and no
 ///   operation.
-/// - **`trimmed.rs` — 3 carriers, 1 `pad`.** Two hand-offs to
-///   `cert::verdict` (the emit pass's and `walk_face`'s), and
+/// - **`trimmed.rs` — 1 carrier, 1 `pad`.**
 ///   `d / tol.eps.pad(bound)` in the deviation probe. **Not a bar**: ε is a continuous addend
 ///   in a denominator, so it scales `worst_ratio` — a `pub`
 ///   measurement field — at every call, monotonically. The block is
 ///   absent from a default build (`budget` feature). The one token and
 ///   the one call are the same expression.
-/// - **`cert.rs` — 4 carriers, 1 `dominates`.** `verdict`'s `eps`
-///   parameter and its one read, `dominates(measured)`; `read`'s `eps`
-///   parameter and its hand-off to `verdict`. 1 + 1 + 1 + 1 = 4.
-/// - **`join.rs` — 2 carriers, no reads.** `Run::eps`, the field, and
-///   its hand-off to `cert::FaceVerdict::read`. 1 + 1 = 2.
 ///
-/// **Two terminal reads across the crate** — `cert.rs`'s `dominates` and
-/// `trimmed.rs`'s `pad`, the whole of the read column.
+/// **One terminal read across the crate** — `trimmed.rs`'s `pad`, the
+/// whole of the read column.
 ///
 /// # Why the operation column is the pin that matters
 ///
 /// The carrier column is a token walk and always was. The operation
 /// column is not: `Eps` holds its band in a private field with no
-/// accessor, so **a `mesh` read of ε is one of these two calls or it
-/// does not compile**. What that leaves for a textual row is the one
+/// accessor, so **a `mesh` read of ε is this call or it does not
+/// compile**. What that leaves for a textual row is the one
 /// thing the type cannot forbid — a raw f64 re-extracted through a new
 /// accessor on `Eps` itself, or a second `Tol::eps()`. The second is
 /// the easy half: it spells `eps`, so it moves the carrier count of
@@ -298,14 +290,14 @@ test_utils::every_suite_file_is_aggregated!();
 ///    is dead code and reds the lint gate, and USED it must name the
 ///    band at its call site, which moves that file's carrier count —
 ///    while a raw comparison put where an operation stood moves the
-///    read count down: a raw comparison put over `cert::verdict`'s
-///    `dominates` call reds this row on `cert.rs`'s read column. The
+///    read count down: a raw sum put over the deviation probe's `pad`
+///    call reds this row on `trimmed.rs`'s read column. The
 ///    CARRIER column does not see the accessor's own body — `fn raw(self) ->
 ///    f64` in `sizing.rs` spells no `eps` — which is why the READ
 ///    column, not the carrier column, is this row's load-bearing half.
-///    **The residue is UFCS**: `Eps::dominates(band, x)`, with the
+///    **The residue is UFCS**: `Eps::pad(band, x)`, with the
 ///    band held under a name that is not `eps`, is a real read that
-///    neither column sees — the read column matches `.dominates(`
+///    neither column sees — the read column matches `.pad(`
 ///    with a leading dot, and the carrier column matches the
 ///    identifier `eps`. Nothing in the crate is written that way and
 ///    nothing checks that it stays so; it is recorded here because a
@@ -313,8 +305,8 @@ test_utils::every_suite_file_is_aggregated!();
 ///    scratch. Widening the read column to the bare method name would
 ///    fire on this row's own prose, which is the trade not taken.
 /// 2. **Which KIND of read it is — no longer the reader's alone.** The
-///    operation column says whether a read dominates or pads, because
-///    the caller had to pick one to compile. Whether the band edge is
+///    operation column says the read pads, because the caller had to
+///    pick an operation to compile. Whether the band edge is
 ///    the one the read wants is the reader's, at the site, and `Eps`'s
 ///    own rows pin the edge it turns on.
 /// 3. **The test half of each file** — deliberately, because a test
@@ -386,28 +378,18 @@ fn mounts_a_module(lines: &[&str], i: usize) -> bool {
 #[test]
 #[allow(clippy::expect_used)]
 fn the_eps_inventory_is_pinned() {
-    // The two operations, in the order the read column reports them.
-    const OPS: [&str; 2] = ["dominates", "pad"];
+    // The operation, as the read column reports it.
+    const OPS: [&str; 1] = ["pad"];
     // (file, ε CARRIER tokens, one READ count per op above).
-    // `cert.rs`'s one read is the certificate verdict's
-    // (`cert::verdict`): whether the rounding allowance is small beside
-    // ε, so that it may be applied. `cert.rs` carries the band two steps
-    // more (`cert::FaceVerdict::read`, the one reading of a face's
-    // triangles, takes it and hands it to that verdict), and `trimmed.rs`
-    // two (its emit pass's and its walk's, `walk_face`). `join.rs` carries
-    // it to `read` for the pieces of a side split where the patches join
-    // (`join::split`), which `tessellate.rs` hands it.
-    const PINNED: [(&str, usize, [usize; 2]); 6] = [
-        ("cert.rs", 4, [1, 0]),
-        ("join.rs", 2, [0, 0]),
-        ("memo.rs", 4, [0, 0]),
-        ("sizing.rs", 2, [0, 0]),
-        ("tessellate.rs", 3, [0, 0]),
-        ("trimmed.rs", 3, [0, 1]),
+    const PINNED: [(&str, usize, [usize; 1]); 4] = [
+        ("memo.rs", 4, [0]),
+        ("sizing.rs", 2, [0]),
+        ("tessellate.rs", 2, [0]),
+        ("trimmed.rs", 1, [1]),
     ];
     let src = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("src");
     let needle = concat!("e", "ps");
-    let mut found: Vec<(String, usize, [usize; 2])> = Vec::new();
+    let mut found: Vec<(String, usize, [usize; 1])> = Vec::new();
     for path in test_utils::source::rust_sources(&src) {
         let name = path
             .strip_prefix(&src)
@@ -439,11 +421,9 @@ fn the_eps_inventory_is_pinned() {
             })
             .count();
         // CALLS, not definitions: the leading `.` is what separates
-        // `eps.dominates(d)` from `fn dominates(` in `sizing.rs`,
-        // and it is why the file that DEFINES the operations
-        // reports none of them. Prose cannot reach this either — the
-        // walk is over `code_only`, and `dominates` is a word this
-        // crate's comments use.
+        // `eps.pad(b)` from `fn pad(` in `sizing.rs`, and it is why the
+        // file that DEFINES the operation reports none of it. Prose
+        // cannot reach this either — the walk is over `code_only`.
         let reads = OPS.map(|op| prod.matches(&format!(".{op}(")).count());
         if carriers > 0
             || reads.iter().any(|n| *n > 0)
@@ -453,7 +433,7 @@ fn the_eps_inventory_is_pinned() {
         }
     }
     found.sort();
-    let pinned: Vec<(String, usize, [usize; 2])> = PINNED
+    let pinned: Vec<(String, usize, [usize; 1])> = PINNED
         .iter()
         .map(|(path, carriers, reads)| ((*path).to_string(), *carriers, *reads))
         .collect();
@@ -473,8 +453,8 @@ fn the_eps_inventory_is_pinned() {
     // drift from the sentence in this row's docs.
     let total: usize = found.iter().flat_map(|(_, _, r)| r.iter()).sum();
     assert_eq!(
-        total, 2,
-        "the crate has two terminal ε reads; the operation columns must sum to them"
+        total, 1,
+        "the crate has one terminal ε read; the operation column must sum to it"
     );
 }
 #[path = "r2_mesh7_probes.rs"]

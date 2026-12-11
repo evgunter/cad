@@ -138,11 +138,11 @@ crates/geom/tests/n3r1_probes.rs	test	1	oracle
 crates/geom/tests/r2_turn_probes.rs	test	1	oracle
 crates/geom/tests/reversal_contract/mod.rs	test	1	oracle
 crates/geom/tests/surfaces/review_m2_pr1_interval.rs	test	1	oracle
-crates/mesh/src/cert.rs	prod	1	re-pose
 crates/mesh/src/cert.rs	test	1	oracle
 crates/mesh/src/chart_table.rs	prod	1	pose
 crates/mesh/src/nurbs_cert.rs	test	8	oracle
 crates/mesh/src/trimmed.rs	test	1	oracle
+crates/mesh/src/validate.rs	prod	1	re-pose
 crates/mesh/src/validate.rs	test	5	oracle
 crates/mesh/tests/lift_probes.rs	test	1	oracle
 crates/pncad/tests/all.rs	test	1	oracle

@@ -256,7 +256,7 @@ pub(crate) struct SizingTols {
     /// The chordal tolerance δ.
     pub delta: f64,
     /// The kernel ε, as a band. No sizing rule takes it; see above for
-    /// what its reads may do, [`Eps`] for the two they are spelled
+    /// what its reads may do, [`Eps`] for the one they are spelled
     /// with, and `the_eps_inventory_is_pinned` for where they are.
     pub eps: Eps,
     /// The linear decision band props classifies with, minted from
