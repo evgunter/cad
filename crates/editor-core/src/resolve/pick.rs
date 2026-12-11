@@ -969,8 +969,9 @@ struct PickEntry {
     body: crate::eval::Held<f64>,
     naming_key: NamingKey,
     /// The computing frame of the run the body was built in
-    /// ([`Evaluation::computing_frame`]): no key hashes it, and a body
+    /// (`Evaluation::computing_frame`): no key hashes it, and a body
     /// built in another frame is another body under the same keys.
+    #[cfg(any(test, feature = "test-support"))]
     built_in: Option<[u64; 7]>,
     /// δ and the ambient ε and k, by bit pattern.
     tolerances: [u64; 3],
@@ -1350,11 +1351,14 @@ impl NodePick {
         let picture = memo.picture;
         if let Some(entry) = memo.nodes.get_mut(&(node, body))
             && entry.pick.document == eval.document
-            && ((entry.content_key == value.content_key
-                && entry.naming_key == value.naming_key
-                && entry.built_in == eval.computing_frame())
-                || entry.body.same(body_arc.holding()))
             && entry.tolerances == tolerances
+            && {
+                let keyed =
+                    entry.content_key == value.content_key && entry.naming_key == value.naming_key;
+                #[cfg(any(test, feature = "test-support"))]
+                let keyed = keyed && entry.built_in == eval.computing_frame();
+                keyed || entry.body.same(body_arc.holding())
+            }
         {
             entry.picture = picture;
             memo.patches.keep(&entry.keys);
@@ -1368,7 +1372,10 @@ impl NodePick {
             entry.pick = pick.clone();
             entry.content_key = value.content_key;
             entry.naming_key = value.naming_key;
-            entry.built_in = eval.computing_frame();
+            #[cfg(any(test, feature = "test-support"))]
+            {
+                entry.built_in = eval.computing_frame();
+            }
             memo.keep_tables(&keys);
             memo.node_hits += 1;
             return Ok(pick);
@@ -1392,6 +1399,7 @@ impl NodePick {
                 content_key: value.content_key,
                 body: body_arc.holding().clone(),
                 naming_key: value.naming_key,
+                #[cfg(any(test, feature = "test-support"))]
                 built_in: eval.computing_frame(),
                 tolerances,
                 pick: pick.clone(),

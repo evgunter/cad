@@ -2,11 +2,14 @@
 id: profile-readers-read-kernel-steps-through-the-written-address-map
 kind: unit
 title: Every reader of a profile's kernel loop or step index reads it through one map to the written address, identity today
-status: open
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: H
 parent: a-loop-cannot-repeat-inside-a-profile
+pr: 8491
+branch: repeat/profile-readers-read-the-written-address-map
+closed: 2026-12-06
 ---
 
 
@@ -133,3 +136,7 @@ anchor a second index.
   naming, and only a full read can check that no reader was missed.
   Difficulty **M**: mechanical once found, with the anchor the one hard
   read.
+
+## Closed
+
+2026-12-06, PR 8491. `WrittenAt` (one map from kernel loop and step to written loop, member and step, identity today) is built by resolution and read by every routed reader. The single FULL review was on Opus 5.5 (Fable unavailable). It raised one MAJOR: the step-segment doors had stopped refusing a stale record and map. The fix pass gave the map each written loop's count and checks it against the program. The review's class findings are Check-first items 4–6 on `a-profiles-loop-list-repeats-a-loop-with-each`.

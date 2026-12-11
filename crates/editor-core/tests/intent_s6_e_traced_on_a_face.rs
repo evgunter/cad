@@ -548,19 +548,11 @@ fn a_boss_on_a_box_mated_flat_onto_the_cap_is_tangent_for_every_tilt() {
     );
     let box_top = cap(plate, CapEnd::End);
     let (doc, boss) = boss_tracing(doc, (placement, box_top), cylinder, unslid(), -0.8);
-    // Pinned red: through the box's chart on the cap's, the heading's form
-    // outgrows the door's budget
+    // Through the box's chart on the cap's, the heading's form needs the
+    // door's 512 terms, in lowest terms
     // (`work/coincide/a-heading-through-a-chart-on-a-mated-copy-outgrows-the-doors-budget.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
-        "the boss on the box mated onto the placed cylinder's cap",
-        &["Unproven", "replay: Numeric", "recourse: ReadTheAxis"],
-        || {
-            let proof = tangency_of(doc, cylinder, boss);
-            assert!(by_its_heading(&proof), "{proof:?}");
-        },
-    );
+    let proof = tangency_of(doc, cylinder, boss);
+    assert!(by_its_heading(&proof), "{proof:?}");
 }
 
 /// **A boss traced on a hole drilled through the same chart proves**:
@@ -746,14 +738,21 @@ fn a_faces_chart_reads_a_trace_before_anything_is_drawn_there() {
     let body = BodyRead::plain(Operand::output(cylinder, 0));
     let bottom = cap(cylinder, CapEnd::Start);
     assert_eq!(
-        editor_core::nearest_to_face(&doc, &ev, &body, &bottom).ok(),
+        editor_core::nearest_to_face(&doc, &ev, &body, &bottom, Tol::witness()).ok(),
         editor_core::Orientation::new(
             editor_core::SignedAxis::PlusX,
             editor_core::SignedAxis::MinusZ
         ),
         "the nearest orientation puts z down the cap's normal"
     );
-    let frame = editor_core::chart_on_face(&doc, Some(&ev), body, bottom, &OnFace::nearest());
+    let frame = editor_core::chart_on_face(
+        &doc,
+        Some(&ev),
+        body,
+        bottom,
+        &OnFace::nearest(),
+        Tol::witness(),
+    );
     let mut scratch = doc.clone();
     let probe = Node::Profile(ProfileProgram {
         loops: Vec::new(),

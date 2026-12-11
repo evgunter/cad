@@ -162,9 +162,7 @@ fn r1_the_minted_mate_reads_the_parts_own_faces_under_a_rotated_placement() {
     // The edit lands once, into the post's bundle, and the document
     // stays green.
     common::commit_mate(&mut session, proposal.op());
-    for row in session.tree_rows() {
-        assert_eq!(row.status, RowStatus::Ok, "after the mate: {row:?}");
-    }
+    common::assert_every_row_built(&session, "after the mate");
 
     // The independent check, on the SOLVED state: the two picked
     // faces rest, read through the same shipped door off the landed
@@ -413,9 +411,8 @@ fn r1_hide_probe_and_mate_compose_without_a_silent_state() {
         second.refusal.is_some(),
         "a second mate on the same pair is refused at the door"
     );
-    let rows = session.tree_rows();
     assert_eq!(
-        common::row_of(&rows, bench.post_b).constraints.len(),
+        common::constraints_of(&session, bench.post_b).len(),
         4,
         "the first mate and its three values, and nothing of the second"
     );
@@ -455,9 +452,7 @@ fn r1_the_memo_bounds_scan_at_resolution_a_changed_store_is_not_re_read() {
     let tol = Tol::witness();
     let bench = asm::bench("r1restore", tol);
     let mut session = asm::open_bench(&bench, tol);
-    for row in session.tree_rows() {
-        assert_eq!(row.status, RowStatus::Ok, "the open resolves: {row:?}");
-    }
+    common::assert_every_row_built(&session, "the open resolves");
 
     // Take the post document out of the folder, its store with it,
     // WITHOUT touching the session, then ask for as many fresh
@@ -811,9 +806,7 @@ fn r1_a_patterned_instance_is_drawn_through_its_copies_and_its_space_is_not_show
         "the pattern assembly opens"
     );
     session.pump();
-    for row in session.tree_rows() {
-        assert_eq!(row.status, RowStatus::Ok, "it resolves: {row:?}");
-    }
+    common::assert_every_row_built(&session, "it resolves");
     let index = asm::index_of(&session);
     let baseline = index
         .scene_for(&session.display_view())

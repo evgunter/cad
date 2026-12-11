@@ -162,7 +162,9 @@ A canonical position is not a name. Profile-entity names
 its step's minted id and its role in that step's fixed list
 (`crates/editor-core/src/names/README.md`, "N1, the profile pieces") —
 which the replay records per segment (`ReplayStructure::pieces`), so no
-value edit, loop-role change or sense flip moves a name.
+value edit, loop-role change or sense flip moves a name. Which piece a
+segment is comes from the value-free walk's schedule, and the replay only
+fills it (the names README, N1, "One namer: the walk's schedule").
 `eval/anchor.rs` reads each loop's reversal as a `LoopAnchor` off the f64
 validation's own record (`CanonicalStructure`), and pairs each
 canonical segment and vertex with its piece (`ProfilePieces`). A step
@@ -594,9 +596,11 @@ Moved from DESIGN `[topology]` on 2026-10-17, verbatim. Bracketed ids (`[topolog
   identically zero by the symbolic tier's structural question
   (ERROR-DESIGN E12), signed by a
   reading of the other component; the chord over its length
-  otherwise). A table's are minted the same way, once at validate. A
-  door that needs a direction reads it here, and the mint is the one
-  place that divides the difference of two vertices by its length. The
+  otherwise). A table carries none, and has its minted the same way,
+  once at validate. Each is a `geom_core::UnitVec2`, a unit by the
+  maker that made it. A door that needs a direction reads it here, and
+  the mint is the one place that divides the difference of two
+  vertices by its length. The
   form is redundant (the vertices lie on the
   carrier, a recorded direction agrees with them, Δθ agrees with them
   mod 2π, 0 < |Δθ| ≤ 2π), and those

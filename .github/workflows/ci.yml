@@ -3,9 +3,11 @@ name: CI
 # The per-PR gate is sized for latency: the free plan runs 20 jobs at once
 # across every open PR, so a run's job-minutes are the queue everyone waits
 # in. What runs here is the default-eps suite minus the slow set
-# (.config/nextest.toml's `ci` profile), the slow-set tests the diff adds or
-# edits, lint, and the rows whose subject the
-# diff touched directly. Everything else — every eps row over the whole suite,
+# (.config/nextest.toml's `ci` profile) — on a closure-tier diff over the
+# crates it seeds, the rest of its dependent closure tested by closure.yml
+# outside this gate and only linted here; on the all tier over everything —
+# the slow-set tests the diff adds or edits (the `slow` job, beside the
+# test job), lint, and the rows whose subject the diff touched directly. Everything else — every eps row over the whole suite,
 # the slow set, k-lint, the render lanes, rustdoc, wasm32 — runs in
 # nightly.yml. The selection and its evidence: work/ciw/latency-cut.md. A
 # ready PR whose head commit's subject carries `[render]` has its render
@@ -61,7 +63,7 @@ jobs:
       render_dispatch: ${{ steps.render-tag.outputs.render_dispatch }}
       tier: ${{ steps.classify.outputs.TIER }}
       test_scope: ${{ steps.classify.outputs.TEST_SCOPE }}
-      test_shards: ${{ steps.classify.outputs.TEST_SHARDS }}
+      gate_shards: ${{ steps.classify.outputs.GATE_SHARDS }}
       run_build: ${{ steps.classify.outputs.RUN_BUILD }}
       test_filter: ${{ steps.classify.outputs.TEST_FILTER }}
       seeds: ${{ steps.classify.outputs.SEEDS }}
@@ -78,6 +80,9 @@ jobs:
       run_sym_instrument: ${{ steps.paths.outputs.sym_instrument }}
       run_filter_selftest: ${{ steps.paths.outputs.filter_selftest }}
       eps_extra: ${{ steps.paths.outputs.eps_extra }}
+      slow_expr: ${{ steps.classify.outputs.SLOW_EXPR }}
+      slow_scope: ${{ steps.classify.outputs.SLOW_SCOPE }}
+      slow_targets: ${{ steps.classify.outputs.SLOW_TARGETS }}
       base: ${{ steps.base.outputs.sha }}
     steps:
       # A dispatch naming a PR gates that PR's test merge with its base, as
@@ -155,6 +160,10 @@ jobs:
             FILTER=(--base "$BASE")
             echo "$BASE" > base.txt
             git diff --name-only --no-renames "$BASE"...HEAD | tee changed.txt
+            # The tokens the test job's 0.25 s bar reads, for the slow job's
+            # selection (SLOW_*).
+            scripts/check-fast-set-times.py --new-since "$BASE" > new-tests.txt
+            FILTER+=(--slow-tokens new-tests.txt)
           fi
           scripts/ci-filter.py "${FILTER[@]}" > filter.out
           if [ "$DRAFT" = "true" ]; then
@@ -268,9 +277,14 @@ jobs:
           python3 scripts/check-fast-set-times.py --selftest
           python3 scripts/fast_set_alone.py --selftest
           python3 scripts/fast-set-drift.py --selftest
+      - name: closure red-after-merge reporter self-test
+        run: python3 scripts/closure-red.py --selftest
       - name: change filter self-test
         if: needs.filter.outputs.run_filter_selftest == 'true'
-        run: python3 scripts/ci-filter.py --selftest
+        run: |
+          python3 scripts/ci-filter.py --selftest
+          python3 scripts/check-gate-features.py --selftest
+          python3 scripts/check-mono-anchors.py --selftest
       - name: install ruff (pinned, official prebuilt)
         # The release download has gone 504 for whole mornings, failing every
         # lint job on an outage. The same pinned version from PyPI is the
@@ -343,7 +357,10 @@ jobs:
           # diagnostics from cargo's cache, as JSON, and
           # scripts/conic_centre_census.py holds the production reads of
           # the crates this run checked at their pins
-          # (scripts/gates/conic-centre-reads.sh holds this wiring).
+          # (scripts/gates/conic-centre-reads.sh holds this wiring), and
+          # scripts/system_libm_census.py holds the production calls
+          # into the system libm at zero, read off two library-only passes
+          # (scripts/gates/system-libm-calls.sh holds that wiring).
           if [ "$TIER" = all ]; then
             SCOPE="--workspace --exclude viewer"
           else
@@ -351,9 +368,21 @@ jobs:
           fi
           # shellcheck disable=SC2086 # SCOPE is a list of -p flags
           cargo clippy $SCOPE --all-targets --all-features -- -D warnings --force-warn clippy::disallowed_methods
+          DIAGNOSTICS="$RUNNER_TEMP/clippy-diagnostics.json"
           # shellcheck disable=SC2086
-          cargo clippy $SCOPE --all-targets --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods \
-            | python3 scripts/conic_centre_census.py --check
+          cargo clippy $SCOPE --all-targets --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods > "$DIAGNOSTICS"
+          # Production for the system-libm census is what the library and
+          # binary targets compile, at default features and at all: no test
+          # harness, so `cfg(not(test))` code is read and `cfg(test)` is not.
+          LIBRARIES="$RUNNER_TEMP/clippy-libraries.json"
+          # shellcheck disable=SC2086
+          cargo clippy $SCOPE --lib --bins --message-format=json -- --force-warn clippy::disallowed_methods > "$LIBRARIES"
+          # shellcheck disable=SC2086
+          cargo clippy $SCOPE --lib --bins --all-features --message-format=json -- --force-warn clippy::disallowed_methods >> "$LIBRARIES"
+          status=0
+          python3 scripts/conic_centre_census.py --check < "$DIAGNOSTICS" || status=1
+          python3 scripts/system_libm_census.py --check --scope "$SCOPE" --tests "$DIAGNOSTICS" < "$LIBRARIES" || status=1
+          exit "$status"
       - name: rustdoc (the doc gate's workspace pass)
         if: needs.filter.outputs.run_build == 'true'
         # clippy is blind to rustdoc's lints, so without this a PR that
@@ -373,11 +402,11 @@ jobs:
     name: test (${{ matrix.shard }})
     runs-on: ubuntu-latest
     needs: filter
-    if: needs.filter.outputs.run_build == 'true' && needs.filter.outputs.test_shards != '[]'
+    if: needs.filter.outputs.run_build == 'true' && needs.filter.outputs.gate_shards != '[]'
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.filter.outputs.test_shards) }}
+        include: ${{ fromJSON(needs.filter.outputs.gate_shards) }}
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
@@ -429,6 +458,9 @@ jobs:
             scripts/check-fast-set-times.py --new-since "$BASE" > "$RUNNER_TEMP/new-tests.txt"
           fi
           echo "$(wc -w < "$RUNNER_TEMP/new-tests.txt") tokens: the diff's added Rust identifiers, and the fns and modules of the files it edits"
+      # A resolve, no compile (crates/gate-features/Cargo.toml).
+      - name: the scope resolves every member with the --workspace features
+        run: python3 scripts/check-gate-features.py ${{ matrix.scope }}
       - name: build
         id: build
         run: cargo nextest run --no-run --profile ci ${{ matrix.scope }}
@@ -451,6 +483,10 @@ jobs:
             echo "::error::the build wrote $built integration binaries and the opt-level-0 wrapper logged $seen"
             exit 1
           fi
+      # crates/verbs/src/mono_anchors.rs pays only while editor-core links
+      # every verb door from verbs; a door it code-generates again is red.
+      - name: editor-core code-generates no anchored verb door
+        run: python3 scripts/check-mono-anchors.py target "$RUNNER_TEMP/opt0-marker"
       - name: test (default eps; a fast-set test costing 0.25 s alone if added or edited, 1 s otherwise, fails it)
         env:
           TEST_FILTER: ${{ needs.filter.outputs.test_filter }}
@@ -504,24 +540,6 @@ jobs:
         run: |
           echo "The slow set did not run: this run seeds no crate, and the nightly runs the whole slow set. TIER=all because of ${ALL_REASON:-a reason the filter did not report}." \
             | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: test (the slow-set tests this diff adds or edits)
-        if: '!cancelled() && needs.filter.outputs.seeds != '''''
-        env:
-          SEEDS: ${{ needs.filter.outputs.seeds }}
-          TEST_FILTER: ${{ needs.filter.outputs.test_filter }}
-        run: |
-          # The `ci` profile skips the slow set. A slow test runs here when
-          # the diff's added lines spell it or the diff edits the file it
-          # lives in (scripts/slow_set.py, `selected`); the nightly runs the
-          # whole set.
-          slow="$(python3 scripts/slow_set.py --new-expr "$RUNNER_TEMP/new-tests.txt")"
-          pkgs="$(echo "$SEEDS" | tr ',' '\n' | sed 's/.*/package(&)/' | paste -sd'|')"
-          echo "slow set over: $pkgs"
-          rc=0
-          cargo nextest run --profile ci --ignore-default-filter ${{ matrix.scope }} \
-            -E "($pkgs) & $slow${TEST_FILTER:+ & ($TEST_FILTER)}" --no-fail-fast --no-tests=pass || rc=$?
-          scripts/nextest-failures.py "slow set" "$rc"
-          exit $rc
       - name: doc-tests
         if: '!cancelled()'
         run: cargo test --doc ${{ matrix.scope }}
@@ -543,6 +561,89 @@ jobs:
       - name: failing tests (name, panic, seed) and slow fast-set tests
         if: failure()
         run: cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed or ran slow; the red is in another step"
+
+  # THE SLOW-SET TESTS THIS DIFF ADDS OR EDITS, on a runner of their own
+  # beside the test job rather than after its build, fast set and eps rows.
+  # The `ci` profile skips the slow set. A slow test runs here when the
+  # diff's added lines spell it or the diff edits the file it lives in
+  # (scripts/slow_set.py, `selected`), in a seed; the nightly runs the whole
+  # set. The filter names the tests (SLOW_EXPR), the packages owning them
+  # with the pin crates (SLOW_SCOPE) and the test targets holding them
+  # (SLOW_TARGETS): this job builds those targets alone, no example, no
+  # other test binary and no doc-test (scripts/ci-filter.py, `slow_shard`).
+  # The test job checks that every slow-set name exists.
+  slow:
+    name: slow set (the tests this diff adds or edits)
+    runs-on: ubuntu-latest
+    needs: filter
+    if: needs.filter.outputs.run_build == 'true' && needs.filter.outputs.slow_scope != ''
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_STRIP: debuginfo
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      CARGO_PROFILE_DEV_LTO: "off"
+      CARGO_PROFILE_TEST_LTO: "off"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.filter.outputs.sha }}
+      - name: prune local-only tooling (hosted CI may not depend on it)
+        run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build-default
+          save-if: false
+      # The test job's opt-level-0 wrapper, set after rust-cache for the
+      # same reason.
+      - name: integration-test binaries build at opt-level 0
+        run: |
+          {
+            echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
+            echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+          } >> "$GITHUB_ENV"
+          touch "$RUNNER_TEMP/opt0-marker"
+      - name: install cargo-nextest (pinned, official prebuilt)
+        uses: ./.github/actions/install-nextest
+        with:
+          version: ${{ env.NEXTEST_VERSION }}
+      - name: the scope resolves every member with the --workspace features
+        run: python3 scripts/check-gate-features.py ${{ needs.filter.outputs.slow_scope }}
+      - name: build
+        run: cargo nextest run --no-run --profile ci ${{ needs.filter.outputs.slow_scope }} ${{ needs.filter.outputs.slow_targets }}
+      - name: every integration binary built went through the opt-level-0 wrapper
+        run: |
+          built=$(find target/debug/deps -maxdepth 1 -type f -name 'all-*' -perm -u+x \
+            -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
+          touch "$CAD_OPT0_LOG"
+          seen=$(wc -l < "$CAD_OPT0_LOG")
+          cat "$CAD_OPT0_LOG"
+          bad=$(grep -Ev '^(rewrote \S+|kept \S+ [23sz])$' "$CAD_OPT0_LOG" || true)
+          if [ -n "$bad" ]; then
+            echo "::error::the opt-level-0 wrapper met an integration binary cargo built at neither opt 1 nor above it: $bad"
+            exit 1
+          fi
+          if [ "$seen" -ne "$built" ]; then
+            echo "::error::the build wrote $built integration binaries and the opt-level-0 wrapper logged $seen"
+            exit 1
+          fi
+      - name: test (the slow-set tests this diff adds or edits)
+        env:
+          SLOW_EXPR: ${{ needs.filter.outputs.slow_expr }}
+          TEST_FILTER: ${{ needs.filter.outputs.test_filter }}
+        run: |
+          echo "runner: $(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1)"
+          rc=0
+          cargo nextest run --profile ci --ignore-default-filter \
+            ${{ needs.filter.outputs.slow_scope }} ${{ needs.filter.outputs.slow_targets }} \
+            -E "$SLOW_EXPR${TEST_FILTER:+ & ($TEST_FILTER)}" --no-fail-fast --no-tests=pass || rc=$?
+          scripts/nextest-failures.py "slow set" "$rc"
+          exit $rc
+      - name: failing tests (name, panic, seed)
+        if: failure()
+        run: cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed; the red is in another step"
 
   viewer:
     name: viewer app feature (eframe + wgpu, wasm32)
@@ -809,9 +910,46 @@ jobs:
       # The `ci` profile (demos/tour/.config/nextest.toml) leaves out the
       # tour rows that run only nightly. The `ci-tour` cargo profile is
       # release at opt-level 1, with its assertions still armed; its header
-      # in demos/tour/Cargo.toml has the measurement.
+      # in demos/tour/Cargo.toml has the measurement. The scene walk at
+      # eps 1e-12 runs in `demos-walk` below, beside this suite.
       - name: demos tour suite
-        run: cd demos/tour && cargo nextest run --cargo-profile ci-tour --profile ci --no-fail-fast
+        run: cd demos/tour && cargo nextest run --cargo-profile ci-tour --profile ci --no-fail-fast -E 'not test(=eps_regression::tour_runs_green_at_eps_1e_12)'
+
+  # The tour's scene walk at eps 1e-12 (`eps_regression`), split out of
+  # `demos` because it takes longer than everything else in that job put
+  # together: 814 s alone on a hosted runner (2026-12-10). Inside the suite
+  # it shared the runner's four cores with the other 98 tests, and both the
+  # kernel and the tests use rayon. It took 1450-1510 s there, so the
+  # `demos` job took ~36 min: about a 10-min build, then 6 min of other
+  # tests, then the walk running on alone. As its own job it costs one more
+  # build and takes the gate's longest pole on a demos run to about the
+  # build plus 814 s. Same profiles, same test. `--no-tests=fail` makes a
+  # renamed test red rather than silently gone.
+  demos-walk:
+    name: demos (tour walk at eps 1e-12)
+    runs-on: ubuntu-latest
+    needs: filter
+    if: needs.filter.outputs.run_demos == 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.filter.outputs.sha }}
+      - name: prune local-only tooling (hosted CI may not depend on it)
+        run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: demos
+          save-if: false
+          workspaces: |
+            demos/tour
+            demos/wild
+      - name: install cargo-nextest (pinned, official prebuilt)
+        uses: ./.github/actions/install-nextest
+        with:
+          version: ${{ env.NEXTEST_VERSION }}
+      - name: the tour's scene walk at eps 1e-12
+        run: cd demos/tour && cargo nextest run --cargo-profile ci-tour --profile ci --no-tests=fail -E 'test(=eps_regression::tour_runs_green_at_eps_1e_12)'
 
   tools:
     name: tools (k-lint, tess-lint, tess-meter)
@@ -955,7 +1093,7 @@ jobs:
   gate-ok:
     name: gate ok
     if: always() && !cancelled() && github.event_name != 'push' && github.event.action != 'closed'
-    needs: [filter, lint, test, viewer, python, topo-release, sym-instrument, mesh-budget, step-import, demos, tools, interval]
+    needs: [filter, lint, test, slow, viewer, python, topo-release, sym-instrument, mesh-budget, step-import, demos, demos-walk, tools, interval]
     runs-on: ubuntu-latest
     steps:
       - name: every job that ran is green

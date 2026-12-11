@@ -88,6 +88,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("DIHEDRAL_WEDGE_STRADDLE"),
     NameCarrier::Const("TANGENT_SECOND_ORDER_STRADDLE"),
     NameCarrier::Const("TANGENT_TUBE_MARGIN_STRADDLE"),
+    NameCarrier::Const("TUBE_STRADDLE"),
+    NameCarrier::Const("TUBE_STRADDLE_END"),
     // Whether a fold's arm sets a reach at both bounds
     // (`ReachBounds::above`).
     NameCarrier::Const("REACH_FOLD_BINDS"),
@@ -127,6 +129,7 @@ const CARRIERS: &[NameCarrier] = &[
     // those names are read.
     NameCarrier::Call("frame_seam"),
     NameCarrier::Call("apart_in_order_as"),
+    NameCarrier::Call("agreed"),
     NameCarrier::Call("stops"),
     NameCarrier::Call("probe_pick"),
     NameCarrier::Call("span_incidence_as"),
@@ -179,13 +182,16 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("ROOT_ON"),
     NameCarrier::Const("STRETCH"),
     NameCarrier::Const("NARROW"),
+    NameCarrier::Const("NARROW_CLEAR"),
+    NameCarrier::Const("NARROW_WINDING"),
     NameCarrier::Const("WINDING"),
     // `props::curved`'s cone-apex lobe names.
     NameCarrier::Const("LOBES"),
     NameCarrier::Const("LOBE_VERTEX"),
     NameCarrier::Const("SIDE"),
     NameCarrier::Const("TANGENT_DRIFT_COAXIAL"),
-    NameCarrier::Call("past_band"),
+    NameCarrier::Call("one_side_as"),
+    NameCarrier::Call("side_as"),
     NameCarrier::Call("ends_as"),
     NameCarrier::Call("extremes_as"),
     NameCarrier::Const("AT_THE_END"),

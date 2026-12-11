@@ -261,8 +261,7 @@ fn generator<T: Real>(u: f64, v0: f64, v1: f64, a: u32, b: u32) -> LoopEdge<T> {
 /// rims sit at the extremes of `min_max`. The traversed segments leave
 /// the branch at the apex, where `u` jumps to the mirror nappe, and
 /// the branch door is what says so. (`NappeSpanning` is the FLUX arm's
-/// refusal and is not on the shape door's path — `mesh` cites the
-/// shape door, not `curved_face`.)
+/// refusal and is not on the shape door's path.)
 #[test]
 fn an_apex_crossing_generator_is_not_one_chart_branch() {
     let bow: Vec<LoopEdge<f64>> = vec![

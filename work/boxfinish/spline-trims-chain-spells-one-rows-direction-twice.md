@@ -2,10 +2,11 @@
 id: spline-trims-chain-spells-one-rows-direction-twice
 kind: issue
 title: spline_trim's chain reads one row's direction twice: LiftedRow::plus for its ends and walks_forward for its pieces
-status: open
+status: parked
 opened: 2026-11-23
 priority: P3
 cost: E
+blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 
@@ -23,3 +24,12 @@ Not checked: that the two agree on every half-edge (a closed edge whose
 two half-edges are one; a seam). If they are one fact, the chain should
 read it once, from the row; if they can differ, the site owes the case
 where they do.
+
+## Parked on the read door (2026-12-06)
+
+ERROR-DESIGN E12 (Ev, PR 7852): over a box a read encloses the
+value's expression, and no site is re-spelled for the box's sake. This
+row schedules a re-spelling, so it waits for the door and is re-judged
+with it: whether the defect is still there with the door on, and
+whether what remains is the door's or the site's
+(`sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`).

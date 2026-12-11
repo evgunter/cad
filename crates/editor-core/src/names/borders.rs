@@ -278,7 +278,7 @@ impl<K: Ord + Clone> Obstacles<K> {
                 // copies, and every edge found is kept, not the first:
                 // each lies along the stretch's locus, where the discard's
                 // region meets it, so each is where its obstacle borders
-                // a piece (N2). `topo`'s `boolean_discards::bordered_edges`
+                // a piece (N2). `stl`'s test `boolean_discards::bordered_edges`
                 // reads it alike.
                 for &(u, w) in stretches {
                     let (us, ws) = (settler.settle_cones(u)?, settler.settle_cones(w)?);

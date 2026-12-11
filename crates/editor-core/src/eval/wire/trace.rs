@@ -143,7 +143,7 @@ pub(crate) struct Drawn<T: geom_core::Real> {
 /// pole refused over the session box.
 pub(crate) fn drawn<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
-    results: &Results<T>,
+    results: &Results<'_, T>,
     program: &ProfileProgram,
     env: &VarEnv<T>,
     tol: Tol,
@@ -160,7 +160,7 @@ pub(crate) fn drawn<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 /// As [`drawn`].
 pub(crate) fn drawn_in<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
-    results: &Results<T>,
+    results: &Results<'_, T>,
     program: &ProfileProgram,
     decided: Option<&DrawnFrame<T>>,
     env: &VarEnv<T>,

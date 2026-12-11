@@ -48,7 +48,9 @@
 // `ProgramRefusal` rides with `EditError` by the `NodeRefusal` rule below:
 // it is `EditError::ProfileProgramRefused`'s payload, and nothing else
 // this crate carries answers in it, so without it a consumer can match
-// the variant and read its refusal only out of prose. `AttrKind` rides
+// the variant and read its refusal only out of prose; `PathFault` rides
+// with it as `ProgramRefusal::NotAPath`'s payload, and `StraySeat` as
+// `ProgramRefusal::StrayIndexRead`'s. `AttrKind` rides
 // for the same reason at the appearance arms — it is what
 // `EditError::{RebindAppearanceCollision, AppearanceNotSet}` name, and
 // which of the three display attributes collided is the whole of what
@@ -86,17 +88,18 @@
 // arm can name what it caught; `LoftFault` is the same for
 // `EditError::LoftShape`. `SectionId` and `SectionIdFault` are the same
 // pair for `DocEdit::SetLoftSections` and
-// `EditError::SectionIdsRefused`.
+// `EditError::SectionIdsRefused`; `BoundShapeFault` for
+// `EditError::BoundShape`.
 // `AuthoredStep` is how an author who recorded a step reaches its id
 // and its pieces (`ProfileProgram::step`, `ProfileProgram::piece`) and
 // keeps it across a reshaping (`keep_grid`); `StepHandleRefusal` is
 // what those doors refuse with, and the shape types are what an
 // `AuthoredStep` is made of.
 pub use editor_core::{
-    Applied, AttrKind, CarryForwardDoor, Doc, DocEdit, EditError, EditRecord, LoftFault,
-    Maintenance, MaintenanceNet, MetaVersionError, NameCarrier, ProductReadFault, ProgramRefusal,
-    Recorded, Recording, SectionId, SectionIdFault, SlotValue, StepId, StepIdFault, Took, apply,
-    apply_replayed, slot_admits,
+    Applied, AttrKind, BoundShapeFault, CarryForwardDoor, Doc, DocEdit, EditError, EditRecord,
+    LoftFault, Maintenance, MaintenanceNet, MetaVersionError, NameCarrier, PathFault,
+    ProductReadFault, ProgramRefusal, Recorded, Recording, SectionId, SectionIdFault, SlotValue,
+    StepId, StepIdFault, StraySeat, Took, apply, apply_replayed, slot_admits,
 };
 // `OperandRead` is the element of `Doc::operand_reads`, and `ReadIndex`
 // what `Doc::read_index` answers: what a node reads, and what reads it.
@@ -173,7 +176,9 @@ pub use editor_core::{Label, LabelFault};
 // `Claim` and `ClearanceBounds` are what `Node::Assertion` holds: a
 // value against a bound, or a clearance between two seats within its
 // bounds; `BoundEnd` addresses a clearance's bound slot
-// (`SlotId::ClearanceBound`).
+// (`SlotId::ClearanceBound`), `BoundShape` is how a claim bounds
+// (`DocEdit::SetBoundShape`), and `ReshapedEnd` is what each end holds
+// when `ClearanceBounds::reshaped` changes that shape.
 // `SitedFace` is a mate's head — a `SitedRef` whose name is a
 // `FaceName`, so a mate whose head names an edge does not compile —
 // and `FaceName`/`NotAFaceName` are the type that makes that true and
@@ -181,9 +186,10 @@ pub use editor_core::{Label, LabelFault};
 // mate needs all three: the constructor is the door, and its refusal
 // is what a caller who read a name out of a file has to handle.
 pub use editor_core::{
-    ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, Claim, ClearanceBounds, FaceName,
-    MeasureOutcome, MeasurePrimitive, MeasureVerb, Measured, NotAFaceName, ObservedRefusal,
-    SitedFace, SitedRef, UnevaluatedReason, measure,
+    ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
+    ClearanceBounds, FaceName, MeasureOutcome, MeasurePrimitive, MeasureReads, MeasureVerb,
+    Measured, NotAFaceName, ObservedRefusal, PairMeasure, ReshapedEnd, SitedFace, SitedRef,
+    UnevaluatedReason, measure,
 };
 
 // Expressions and their text door.
@@ -318,6 +324,9 @@ pub use editor_core::DocParamField;
 // without naming the type that makes it unit, and it names it at the
 // crate that mints it — the constructor's refusal (`UnitVec3Error`,
 // there too) is the only way a pose direction is rejected.
+// `PathSweepRefusal` rides with `NodeErrorKind`: it is the payload of
+// its `PathSweep` arm, and `PathPlace` is where along the path its
+// `Build` arm refused.
 // `NodeRefusal` rides with `NodeErrorKind` for the same reason: it is
 // what `MateFault::PlacerRefused` and `EditError::PlacementAxis` carry
 // an evaluation refusal in, so a consumer can match either variant but
@@ -352,18 +361,21 @@ pub use editor_core::DocParamField;
 // `Framed` is a body value: its body in its own coordinates and the
 // frame it computed in, which a payload holds wherever it holds a body;
 // `EvalCounters` counts what an evaluation built (a copy builds
-// nothing); `ComputingTwist` is `EvalOptions::computing_twist`'s type,
-// the second computing frame a test runs an evaluation in;
-// `DEFAULT_MEMBER_BUDGET` is `EvalOptions::member_budget`'s one default,
+// nothing); `DEFAULT_MEMBER_BUDGET` is `EvalOptions::member_budget`'s one default,
 // which a caller raising or lowering the budget reads it against.
 pub use editor_core::{
-    BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, ComputingTwist,
-    DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
-    FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, HeldVersion, Mispaired, NodeError,
-    NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, PoseValue,
-    PriorRefusal, SplitSide, Stop, Stopped, ValuePayload, evaluate,
+    BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, DEFAULT_MEMBER_BUDGET,
+    DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation, FamilyBodies,
+    FamilyPlace, FamilyResult, Framed, Held, HeldVersion, Mispaired, NodeError, NodeErrorClass,
+    NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, PathPlace, PathSweepRefusal,
+    PoseValue, PriorRefusal, SplitSide, StoodBy, Stop, Stopped, ValuePayload, evaluate,
 };
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
+// `ComputingTwist` is `EvalOptions::computing_twist`'s type, the second
+// computing frame a test runs an evaluation in: a test's setting, which
+// only a test build compiles.
+#[cfg(feature = "test-support")]
+pub use editor_core::ComputingTwist;
 // A dual evaluates bound to its build of record (DUAL-DESIGN DL3):
 // `evaluate_recorded` takes the base-scalar evaluation and refuses every
 // node it refused; `evaluate` is the door of a scalar that is its own
@@ -447,7 +459,8 @@ pub use editor_core::{
 // Mates: a placement's constraints (`Constraint`, addressed by a
 // `MateRef`), each a `Mate` of two poses of one kind — `on` read off
 // the copy's geometry, `to` a pose of the space the placement places
-// into, with the `Orientation` a mate fixing a direction carries — or
+// into, with the `MateSense` and the `Orientation` a mate fixing a
+// direction holds (`Sensed`) — or
 // a `Value` setting one freedom (`Coord`: a slide along one of the
 // target space's axes as `TargetAxis` names it, the spin about the
 // target's own direction, or a spin about an axis of a chain), which names no
@@ -460,7 +473,10 @@ pub use editor_core::{
 // `Placed` — its mates and its values — built by the one pure
 // constructor `Placed::of` (each freedom the mates leave and no value
 // sets written the constant `0`), and `Placed::bundle` writes it
-// whole; `stand` is the identity bundle. `unobservable` reports each
+// whole; `stand` is the identity bundle. A `Mating` is a mate as a
+// gesture takes it (`Recording::constrain`, `Recording::place_mated`),
+// its sense written, and its orientation `None` where the gesture writes
+// the one nearest where the copy stands. `unobservable` reports each
 // number an evaluation shows moves nothing (`Unobservable`): a pose
 // move inside its pose's own symmetry, a spin value about a line its
 // copy is round about. `member_of` is A11's member vocabulary itself
@@ -495,12 +511,12 @@ pub use editor_core::LeverRefusal;
 /// direction is written across ([`crate::pattern::linear_pattern`]).
 pub use editor_core::mate::slides_across;
 pub use editor_core::{
-    Composing, Constraint, ConstraintKind, Coord, FrameMove, Mate, MateFault, MateRef, MateSide,
-    Member, NoChartWhy, OVERCONSTRAINED_RECOURSE, Orientation, PinRefusal, Placed, Placing,
-    PoseRefusal, PoseSymmetry, ReachRefusal, SignedAxis, SlideAxes, SolvedPoses, Subgroup,
-    SubgroupFamily, TargetAxis, UNPINNED_RECOURSE, Unobservable, Value, corner_frame,
-    corner_frame_in, head_face, head_of, in_space, member_of, member_reading, moved_frame,
-    relative_freedom_components, solve_document, stand, unobservable,
+    Composing, Constraint, ConstraintKind, Coord, FrameMove, Mate, MateFault, MateRef, MateSense,
+    MateSide, Mating, Member, NoChartWhy, OVERCONSTRAINED_RECOURSE, Orientation, PinRefusal,
+    Placed, Placing, PoseRefusal, PoseSymmetry, ReachRefusal, SenseWritten, Sensed, SignedAxis,
+    SlideAxes, SolvedPoses, Subgroup, SubgroupFamily, TargetAxis, UNPINNED_RECOURSE, Unobservable,
+    Value, corner_frame, corner_frame_in, head_face, head_of, in_space, member_of, member_reading,
+    moved_frame, relative_freedom_components, solve_document, stand, unobservable,
 };
 
 // **What the at-rest check reports** (A5): the census each `⊔` runs
@@ -633,10 +649,14 @@ pub use topo::coincidence;
 // `ProgramStep::AlongTrace` say which crossing and which way
 // (`TraceCrossing`, `TracePassage`, `TraceSense`), and a resolution
 // that refuses says why (`ProgramResolveFault`, `TraceRefusal`,
-// `TraceStepFault`).
+// `TraceStepFault`). A resolution answers the kernel's loops beside
+// where each was written (`ResolvedProgram`, `WrittenAt`,
+// `LoopWrittenAt`; `WrittenAtFault` refuses a map built by hand), which
+// the step-edges door reads its records through.
 pub use editor_core::{
-    CanonicalSegment, DrawnOn, LoopProgram, ProfileDoc, ProfileProgram, ProgramArcData,
-    ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError,
-    StepArg, StepSegmentsError, TraceCrossing, TracePassage, TraceRefusal, TraceSense,
-    TraceStepFault, WrittenLoopFault, pen_fault, resolve_loops, resolve_written_loops,
+    CanonicalSegment, DrawnOn, LoopProgram, LoopWrittenAt, ProfileDoc, ProfileProgram,
+    ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
+    RecordedProgramError, ResolvedProgram, StepArg, StepSegmentsError, TraceCrossing, TracePassage,
+    TraceRefusal, TraceSense, TraceStepFault, WrittenAt, WrittenAtFault, WrittenLoopFault,
+    pen_fault, resolve_loops, resolve_written_loops,
 };

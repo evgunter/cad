@@ -2,11 +2,13 @@
 id: a-rounding-bound-leaves-its-home-as-a-bare-scalar
 kind: issue
 title: A rounding bound leaves geom_core::running as a bare scalar, and a Rounded's fields are public
-status: open
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: H
-design: true
+pr: 8299
+closed: 2026-12-11
+refs: [8299]
 ---
 
 Found by the review of `oneround/rounded-fields` (PR 8247), which moved
@@ -59,3 +61,14 @@ Notes, none above NOTE, by the reviewer (`analysis/oneround/rounded-fields/delta
 - The register's notes restate production expressions by hand and nothing reads them.
 - `bare-rounding-sites.tsv` gained the reason `door` on five files; `implicit.rs` holds a `summed_bound` site and still reads `re-pose,far-centre`.
 - `roots::rounded_readings` (one caller) and `spread_readings` are two four-line functions differing in one expression each; `net_drift` builds a `Rounded` with a zero value from its running drift to feed `box_drift` again.
+
+## Closed
+
+Closed unbuilt on Ev's answer to PR 8299 (2026-12-05: "1. yes, i want to
+keep this principle 2. with re-posing is good"). Under
+`[simple.conditioned]` nothing at `f64` holds a rounding bound, so a bound
+that leaves `geom_core::running` gets no type: each charge is a site owed
+a re-posing, and goes with it. The work is the row
+`site-rounding-charges-owed-a-re-posing`. The gate notes above (the
+hand-kept `BOUND_DOORS`, the exits it does not count) die with the doors
+they count; until then they are that row's.

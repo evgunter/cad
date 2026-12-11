@@ -2,12 +2,12 @@
 id: a-definite-sign-over-a-face-is-levered-past-its-displacement-arm
 kind: issue
 title: a definite sign over a face is levered at its far distance from a point, which is past the arm of a turn about an axis through that point
-status: open
+status: parked
 opened: 2026-11-30
 priority: P1
 cost: H
-design: true
 refs: [8239]
+blocked_on: [the-three-claims-are-types-in-geom-brep-made-by-two-doors]
 ---
 
 

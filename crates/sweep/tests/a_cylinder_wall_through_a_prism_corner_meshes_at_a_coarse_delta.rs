@@ -2,7 +2,7 @@
 //! `v = (2, 1, 0)` of the notched prism, its axis across the corner's
 //! outward direction, united with the prism. The union's cylinder face
 //! keeps a quarter turn, and its boundary passes `v` twice, once on each
-//! side of the notch: the trimmed lane reads `v` off two pcurves, which
+//! side of the notch: the chart lane reads `v` off two pcurves, which
 //! agree only to rounding. At δ = 1 that face has one interior lattice
 //! column. Pinned: the face meshes, and the mesh is closed, manifold
 //! and holds the union's volume, there and at δ = 0.1.

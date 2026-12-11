@@ -128,7 +128,7 @@ use geom_core::{Affine3, Band, Decide, Point2, Point3, Real, RigidMotion, Vec2, 
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
 use std::sync::Arc;
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
-use topo::{Body, BooleanInputs, EdgeKey, FaceKey, LoopBoundary};
+use topo::{Body, EdgeKey, FaceKey, LoopBoundary};
 
 use crate::blend::BlendKind;
 use crate::blend::arms::ArmRecord;
@@ -221,7 +221,7 @@ pub fn brick<T: Decide + topo::AtRestPolicy>(
 /// cells across, between two section-ellipse arcs whose plane faces have
 /// no interior point, so each joins the points of its arc freely and
 /// the tessellation splits sides of them where the patches join. One home
-/// for `mesh`'s trimmed-lane and join rows and `editor_core`'s pick-memo
+/// for `mesh`'s chart-lane and join rows and `editor_core`'s pick-memo
 /// row.
 ///
 /// # Panics
@@ -538,7 +538,12 @@ fn square<T: Decide>(l: f64) -> Vec<(Point2<T>, T)> {
 /// `f64` whatever the lane's arithmetic is.
 pub fn corners<T: Decide>(pts: &[(f64, f64)]) -> Vec<(Point2<T>, T)> {
     pts.iter()
-        .map(|&(x, y)| (Point2::new(x, y).map(T::from_f64), T::zero()))
+        .map(|&(x, y)| {
+            (
+                Point2::new(x, y).map(geom_core::test_support::fixture::<T>),
+                T::zero(),
+            )
+        })
         .collect()
 }
 
@@ -701,7 +706,7 @@ pub mod dome_rims {
 /// differential pair.
 pub fn dome_profile(r: f64) -> Vec<(Point2<f64>, f64)> {
     let a45 = core::f64::consts::FRAC_1_SQRT_2;
-    let bulge = (core::f64::consts::FRAC_PI_4 / 4.0).tan();
+    let bulge = geom_core::Real::tan(core::f64::consts::FRAC_PI_4 / 4.0);
     vec![
         (Point2::new(0.5 * r, 0.0), 0.0),
         (Point2::new(r, 0.0), bulge),
@@ -878,8 +883,8 @@ pub fn ball_poled_z_at<T: Decide + topo::AtRestPolicy>(r: T, c: Vec3<T>, tol: To
 /// axis, and a plane×sphere section is polar for the ball's chart only
 /// when the plane is normal to that axis. A pip is cut by a face plane,
 /// so its ball is charted with the pole along that face's normal and
-/// the section stays polar by construction, which keeps its faces
-/// inside the iso-rectangle inventory the tessellator walks.
+/// the section stays polar by construction: each face is a band between
+/// two latitudes of its own chart.
 /// [`ball_poled_y`] and [`ball_poled_z`] name the two poles suites use
 /// most; this door takes any.
 pub fn ball_poled(r: f64, c: Vec3<f64>, pole: Vec3<f64>, tol: Tol) -> Body<f64> {
@@ -910,7 +915,7 @@ pub fn ball_poled(r: f64, c: Vec3<f64>, pole: Vec3<f64>, tol: Tol) -> Body<f64> 
                 &Affine3::rotation_about_axis(
                     Point3::new(0.0, 0.0, 0.0),
                     axis.normalize(),
-                    y.dot(pole).clamp(-1.0, 1.0).acos(),
+                    geom_core::Real::acos(y.dot(pole).clamp(-1.0, 1.0)),
                 ),
                 tol,
             ),
@@ -939,7 +944,7 @@ pub fn ball_poled(r: f64, c: Vec3<f64>, pole: Vec3<f64>, tol: Tol) -> Body<f64> 
 /// bore is on-axis at `0.5`. Takes `rev` because the partial revolve is
 /// a different refusal's fixture.
 pub fn spool(rev: crate::Revolution<f64>, tol: Tol) -> Body<f64> {
-    let bulge = (core::f64::consts::FRAC_PI_6 / 2.0).tan();
+    let bulge = geom_core::Real::tan(core::f64::consts::FRAC_PI_6 / 2.0);
     let (ex, ey) = (1.75, 0.25 * 3.0f64.sqrt());
     revolved_about_y(
         vec![
@@ -1204,7 +1209,7 @@ pub fn elbow_path() -> NurbsCurve3<f64> {
     segment_curve(bulge_arc(
         Point2::new(0.0, 0.0),
         Point2::new(ELBOW_R, ELBOW_R),
-        (core::f64::consts::PI / 8.0).tan(),
+        geom_core::Real::tan(core::f64::consts::PI / 8.0),
     ))
     .expect("the elbow path is a well-formed quarter arc")
     .map_points(|p| place.transform_point(p))
@@ -1375,7 +1380,11 @@ pub fn rigid_places(ms: &[geom_core::Affine3<f64>], tol: geom_core::Tol) -> Vec<
 pub fn lift_sections<T: Real>(sections: &[Section]) -> Vec<Section<ProfileLoop<T>>> {
     sections
         .iter()
-        .map(|s| s.iter().map(|lp| lp.map_scalar(T::from_f64)).collect())
+        .map(|s| {
+            s.iter()
+                .map(|lp| lp.map_scalar(geom_core::test_support::fixture::<T>))
+                .collect()
+        })
         .collect()
 }
 
@@ -1392,7 +1401,7 @@ pub fn lift_places<T: Decide>(places: &[SketchPlane<f64>], tol: Tol) -> Vec<Sket
         .iter()
         .map(|p| {
             SketchPlane::from_frame(geom_core::test_support::rigid(
-                &p.placement().map(T::from_f64),
+                &p.placement().map(geom_core::test_support::fixture::<T>),
                 tol,
             ))
         })
@@ -1491,6 +1500,13 @@ pub fn faces_around<T: Real>(body: &Body<T>, face: FaceKey) -> Vec<FaceKey> {
     out
 }
 
+/// **A blend record no surgery wrote**, for a row that plants its own
+/// rows to reach a reading no blend run makes.
+#[must_use]
+pub fn unwritten_blend_naming() -> crate::blend::BlendNaming {
+    crate::blend::BlendNaming::unwritten()
+}
+
 /// **Naming totality on any blend result — open bands, corners and
 /// closed-rim bands — in every direction the birth records owe.**
 ///
@@ -1518,10 +1534,7 @@ pub fn assert_naming_totality<T: topo::AtRestPolicy>(
     requested: &[EdgeKey],
     what: &str,
 ) {
-    let rec = out
-        .naming
-        .as_ref()
-        .unwrap_or_else(|| panic!("{what}: the surgery records its births"));
+    let rec = &out.naming;
     // Every birth row of every band — the blank phase's, the ruled
     // band's and the rim phase's — so the walk is total over whatever
     // the request carved.
@@ -1781,7 +1794,7 @@ pub mod pappus {
         let (u, v) = ((f1.0 - c.0, f1.1 - c.1), (f2.0 - c.0, f2.1 - c.1));
         let theta = angle(u, v);
         let area = 0.5 * rho.powi(2) * theta;
-        let d = 4.0 * rho * (theta / 2.0).sin() / (3.0 * theta);
+        let d = 4.0 * rho * geom_core::Real::sin(theta / 2.0) / (3.0 * theta);
         let bis = unit((u.0 + v.0, u.1 + v.1));
         (area, area * (c.0 + d * bis.0))
     }
@@ -1794,8 +1807,9 @@ pub mod pappus {
     pub fn segment(o: (f64, f64), big_r: f64, a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
         let (u, v) = ((a.0 - o.0, a.1 - o.1), (b.0 - o.0, b.1 - o.1));
         let phi = angle(u, v);
-        let area = 0.5 * big_r.powi(2) * (phi - phi.sin());
-        let d = 4.0 * big_r * (phi / 2.0).sin().powi(3) / (3.0 * (phi - phi.sin()));
+        let area = 0.5 * big_r.powi(2) * (phi - geom_core::Real::sin(phi));
+        let d = 4.0 * big_r * geom_core::Real::sin(phi / 2.0).powi(3)
+            / (3.0 * (phi - geom_core::Real::sin(phi)));
         let bis = unit((u.0 + v.0, u.1 + v.1));
         (area, area * (o.0 + d * bis.0))
     }
@@ -1810,7 +1824,7 @@ pub mod pappus {
     fn angle(u: (f64, f64), v: (f64, f64)) -> f64 {
         let dot = u.0 * v.0 + u.1 * v.1;
         let cross = u.0 * v.1 - u.1 * v.0;
-        cross.abs().atan2(dot)
+        geom_core::Real::atan2(cross.abs(), dot)
     }
 
     fn unit(v: (f64, f64)) -> (f64, f64) {
@@ -1907,11 +1921,10 @@ pub fn wedge_fill(k: (f64, f64), da: (f64, f64), db: (f64, f64), r: f64) -> f64 
         (v.0 / n, v.1 / n)
     };
     let (da, db) = (unit(da), unit(db));
-    let wedge = (da.0 * db.1 - da.1 * db.0)
-        .abs()
-        .atan2(da.0 * db.0 + da.1 * db.1);
-    let t = r / (wedge / 2.0).tan();
-    let d = r / (wedge / 2.0).sin();
+    let wedge =
+        geom_core::Real::atan2((da.0 * db.1 - da.1 * db.0).abs(), da.0 * db.0 + da.1 * db.1);
+    let t = r / geom_core::Real::tan(wedge / 2.0);
+    let d = r / geom_core::Real::sin(wedge / 2.0);
     let bis = unit((da.0 + db.0, da.1 + db.1));
     let fa = (k.0 + t * da.0, k.1 + t * da.1);
     let fb = (k.0 + t * db.0, k.1 + t * db.1);
@@ -2123,11 +2136,11 @@ pub struct RodChord {
 #[must_use]
 pub fn rod_chord_at(flat: f64) -> RodChord {
     let half = (ROD_R.powi(2) - flat.powi(2)).sqrt();
-    let wall = 2.0 * (core::f64::consts::PI - half.atan2(flat));
+    let wall = 2.0 * (core::f64::consts::PI - geom_core::Real::atan2(half, flat));
     RodChord {
         half,
-        wall_bulge: (wall / 4.0).tan(),
-        section_bulge: ((core::f64::consts::TAU - wall) / 4.0).tan(),
+        wall_bulge: geom_core::Real::tan(wall / 4.0),
+        section_bulge: geom_core::Real::tan((core::f64::consts::TAU - wall) / 4.0),
     }
 }
 
@@ -2237,7 +2250,7 @@ pub fn rod_d_profile_at<T: Decide + topo::AtRestPolicy>(tol: Tol) -> Body<T> {
 /// a length other than [`ROD_L`], which the prism factor `A · L` and
 /// the cap lever are pinned on.
 pub fn rod_d_profile_of_length_at<T: Decide + topo::AtRestPolicy>(len: f64, tol: Tol) -> Body<T> {
-    let f = T::from_f64;
+    let f = geom_core::test_support::fixture::<T>;
     let c = rod_chord_at(ROD_FLAT);
     let lp = bulge_loop(vec![
         (Point2::new(f(ROD_FLAT), f(c.half)), f(c.wall_bulge)),
@@ -2307,9 +2320,9 @@ pub fn rod_section_cut(big_r: f64, flat: f64, r: f64) -> f64 {
         let (p, q) = (quad[i], quad[(i + 1) % 4]);
         twice += p.0 * q.1 - q.0 * p.1;
     }
-    let theta = ((flat - r) / (big_r - r)).acos();
-    let phi = theta - (flat / big_r).acos();
-    0.5 * twice - 0.5 * r.powi(2) * theta + 0.5 * big_r.powi(2) * (phi - phi.sin())
+    let theta = geom_core::Real::acos((flat - r) / (big_r - r));
+    let phi = theta - geom_core::Real::acos(flat / big_r);
+    0.5 * twice - 0.5 * r.powi(2) * theta + 0.5 * big_r.powi(2) * (phi - geom_core::Real::sin(phi))
 }
 
 /// **A disc authored as `n` equal arcs, extruded `h` along `+z`** — a
@@ -2390,7 +2403,6 @@ macro_rules! unites {
                     BooleanOp::Union,
                     &finished("the fixture's operand A", a, tol),
                     &finished("the fixture's operand B", b, tol),
-                    &BooleanInputs::default(),
                     SweepStrategy::Realized,
                     tol,
                 )
@@ -2417,7 +2429,7 @@ pub fn cylinder_of_arcs_in<T: Decide + topo::AtRestPolicy>(
     h: f64,
     tol: Tol,
 ) -> Body<T> {
-    let f = T::from_f64;
+    let f = geom_core::test_support::fixture::<T>;
     let verts = arc_polygon(n, r, c)
         .into_iter()
         .map(|(p, bulge)| (p.map(f), f(bulge)))
@@ -2745,8 +2757,13 @@ pub fn realized(op: BooleanOp, a: &Body<f64>, b: &Body<f64>, tol: Tol) -> Body<f
 /// chain to close with straight legs ([`profile::test_support::bulge_loop`]).
 #[must_use]
 pub fn arc_run(c: Point2<f64>, r: f64, a0: f64, total: f64, k: usize) -> Vec<(Point2<f64>, f64)> {
-    let bulge = (total / (4.0 * k as f64)).tan();
-    let at = |a: f64| Point2::new(c.x + r * a.cos(), c.y + r * a.sin());
+    let bulge = geom_core::Real::tan(total / (4.0 * k as f64));
+    let at = |a: f64| {
+        Point2::new(
+            c.x + r * geom_core::Real::cos(a),
+            c.y + r * geom_core::Real::sin(a),
+        )
+    };
     (0..k)
         .map(|i| (at(a0 + total * i as f64 / k as f64), bulge))
         .chain(core::iter::once((at(a0 + total), 0.0)))
@@ -2758,11 +2775,17 @@ pub fn arc_run(c: Point2<f64>, r: f64, a0: f64, total: f64, k: usize) -> Vec<(Po
 #[must_use]
 pub fn arc_polygon(n: usize, r: f64, c: Point2<f64>) -> Vec<(Point2<f64>, f64)> {
     assert!(n >= 2, "a closed loop of arcs needs at least two vertices");
-    let bulge = (core::f64::consts::PI / (2.0 * n as f64)).tan();
+    let bulge = geom_core::Real::tan(core::f64::consts::PI / (2.0 * n as f64));
     (0..n)
         .map(|i| {
             let th = 2.0 * core::f64::consts::PI * (i as f64) / (n as f64);
-            (Point2::new(c.x + r * th.cos(), c.y + r * th.sin()), bulge)
+            (
+                Point2::new(
+                    c.x + r * geom_core::Real::cos(th),
+                    c.y + r * geom_core::Real::sin(th),
+                ),
+                bulge,
+            )
         })
         .collect()
 }
@@ -3018,7 +3041,9 @@ fn completed_loft<T: topo::AtRestPolicy>(
 ///
 /// [`crate::loft_body`]'s at `f64` short of its finish, the assembly's
 /// at `T`, and the finish's there.
-pub fn f64_body_held_as_points<T: geom_core::Decide + topo::AtRestPolicy>(
+pub fn f64_body_held_as_points<
+    T: geom_core::Decide + topo::AtRestPolicy + geom_core::PlaneUnitTarget,
+>(
     sections: &[Section],
     places: &[profile::SketchPlane<f64>],
     v_degree: usize,
@@ -3034,7 +3059,9 @@ pub fn f64_body_held_as_points<T: geom_core::Decide + topo::AtRestPolicy>(
 /// # Errors
 ///
 /// [`f64_body_held_as_points`]'s, short of the finish.
-pub fn f64_body_held_as_points_construction<T: geom_core::Decide + topo::AtRestPolicy>(
+pub fn f64_body_held_as_points_construction<
+    T: geom_core::Decide + topo::AtRestPolicy + geom_core::PlaneUnitTarget,
+>(
     sections: &[Section],
     places: &[profile::SketchPlane<f64>],
     v_degree: usize,

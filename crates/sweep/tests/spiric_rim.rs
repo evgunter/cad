@@ -339,7 +339,7 @@ fn the_minted_rim_survives_a_rigid_re_pose() {
 
 /// **Row 11 — the census through public doors**, on the vessel's
 /// cavity: the mesh meshes it (its spiric-bounded torus wall on the
-/// trimmed lane's torus row), and the STEP writer, which now WRITES an
+/// chart lane's torus row), and the STEP writer, which now WRITES an
 /// export-only spline, refuses this body for a different reason than "no
 /// arm": the sagitta certificate cannot state `ε/4` under the node cap
 /// at the kernel's ε (`work/curved/spiric-step-spline-bound-is-second-order.md`),

@@ -59,6 +59,8 @@ use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::{Body, BooleanError, JoinError};
 
+use crate::common::departure_floor::each_solid_refuses_departure;
+
 fn tol() -> Tol {
     Tol::witness()
 }
@@ -714,14 +716,7 @@ fn a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round() 
                     ),
                 ] {
                     runs += 1;
-                    let got = boolean_op_with(
-                        op,
-                        first,
-                        second,
-                        &topo::BooleanInputs::default(),
-                        SweepStrategy::Realized,
-                        tol(),
-                    );
+                    let got = boolean_op_with(op, first, second, SweepStrategy::Realized, tol());
                     let got = match got {
                         Ok(_) if single_site => Err("builds: the single-site row's pin".into()),
                         Ok(out) => check(
@@ -750,6 +745,68 @@ fn a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round() 
         }
     }
     report(&failures, runs);
+}
+
+/// One pose of
+/// [`a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round`]:
+/// the cylinder at `phase`, turning `sweep`, tilted about x by `t`,
+/// and the brick `z ≤ z₀` whose top passes `offset` above the turned
+/// bottom vertex.
+fn strut_pose(
+    phase: f64,
+    sweep: f64,
+    t: f64,
+    offset: f64,
+) -> (topo::AtRestBody<f64>, topo::AtRestBody<f64>) {
+    let half = 5.0;
+    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), t);
+    let lift = |p: [f64; 3]| turn.transform_point(Point3::new(p[0], p[1], p[2])).z;
+    let z0 = lift([phase.cos(), phase.sin(), 0.0]) + offset;
+    let a = topo::test_support::finished(
+        "the tilted cylinder",
+        topo::transform_rigid(
+            &cylinder(phase, sweep),
+            &geom_core::test_support::rigid(&turn, tol()),
+        )
+        .unwrap(),
+        tol(),
+    );
+    let brick = sweep::test_support::brick::<f64>((-half, half), (-half, half), (-half, z0), tol());
+    (
+        a,
+        topo::test_support::finished("the half-space", brick, tol()),
+    )
+}
+
+/// **The strut's unions at phase 2 tilted toward −x are refused at the
+/// departure arm at the shared section edge past the depth floor.** The
+/// gate's ask over each solid of A ∪ B at the poses
+/// [`a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round`]
+/// builds with its plane `0.6ε` or `0.9ε` off the vertex: the cylinder's
+/// cell at the strut vertex and the brick top's cell beside it part
+/// along a direction `10°` off the top's normal, which none of the five
+/// fixed directions is
+/// (`work/embedwalk/the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner.md`);
+/// the search finds it, and each solid then refuses at the departure arm
+/// ([`each_solid_refuses_departure`]).
+#[test]
+fn the_strut_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor() {
+    let eps = tol().eps();
+    for (t, offset) in [
+        (-0.4, 0.9 * eps),
+        (-0.4, -0.9 * eps),
+        (-FRAC_PI_4, 0.6 * eps),
+        (-FRAC_PI_4, -0.6 * eps),
+        (-0.9, 0.6 * eps),
+        (-0.9, -0.6 * eps),
+    ] {
+        let (a, b) = strut_pose(2.0, TAU, t, offset);
+        each_solid_refuses_departure(
+            &format!("tilt {t}, offset {offset:e}: A ∪ B"),
+            boolean_op_with(BooleanOp::Union, &a, &b, SweepStrategy::Realized, tol()),
+            tol(),
+        );
+    }
 }
 
 /// The held rows' refusal: the join's ring role order (`join.rs`
@@ -798,14 +855,7 @@ fn tangent_boolean(build: Build, sweep: f64, t: f64, held: bool, what: &str) -> 
         (BooleanOp::Union, "A ∪ B", slab + above),
     ] {
         let what = format!("{what}: {name}");
-        let got = boolean_op_with(
-            op,
-            &a,
-            &b,
-            &topo::BooleanInputs::default(),
-            SweepStrategy::Realized,
-            tol(),
-        );
+        let got = boolean_op_with(op, &a, &b, SweepStrategy::Realized, tol());
         let got = match got {
             Ok(_) if held => Err("builds: the held row's pin".into()),
             Ok(out) => match out.body() {
@@ -927,14 +977,7 @@ fn a_ball_tangent_to_a_two_arc_holes_rim_is_held_or_builds_sound() {
         (BooleanOp::Intersect, "A ∩ B"),
         (BooleanOp::Union, "A ∪ B"),
     ] {
-        let got = boolean_op_with(
-            op,
-            &a,
-            &b,
-            &topo::BooleanInputs::default(),
-            SweepStrategy::Realized,
-            tol(),
-        );
+        let got = boolean_op_with(op, &a, &b, SweepStrategy::Realized, tol());
         let out = match got {
             Ok(out) => out,
             Err(BooleanError::CurvedPierceUnsupported {

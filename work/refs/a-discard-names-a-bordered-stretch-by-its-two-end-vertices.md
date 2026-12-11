@@ -19,7 +19,7 @@ end vertices, in result keys before the zip's fusions. Readers settle
 the ends through `BooleanNaming::fused_into` and look the edge up by its
 end pair: `crates/editor-core/src/names/borders.rs` (`by_ends` /
 `any_by_ends`, where it pushes every edge on the pair into the
-discard's seams) and `crates/topo/tests/boolean_discards.rs`
+discard's seams) and `crates/stl/tests/boolean_discards.rs`
 `bordered_edges` (a map keyed by end pair, so the last edge wins).
 
 Where one pair of result vertices is joined by more than one edge (a

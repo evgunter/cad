@@ -2,7 +2,8 @@
 id: the-python-facade-holds-code-that-is-not-a-call-to-the-rust-facade
 kind: issue
 title: The Python façade holds code that is not a call to the Rust façade: a rest is hand-assembled from a raw mate in Python and the viewer, with no façade gesture
-status: open
+status: closed
+closed: 2026-12-06
 opened: 2026-10-26
 priority: P1
 cost: M
@@ -30,3 +31,5 @@ Before PR 5742's ruling (b), the spin read the flip, so the same contact turned 
 1. **A façade rest gesture.** "Rest this placement's shape on that face" goes in `pncad` (an editor-core edit beside `sketch_on_face`, re-exported), owning the flip. Python's door calls it, and the viewer's placement editor calls it for a face–face rest. This is placement API, so INTENT builds the gesture, and BIND moves the Python side onto it.
 2. **The audit the rule asks for.** Read `crates/pncad-py/src/py/*` for anything beyond marshalling (argument conversion, error projection, tag mapping) and a call into `pncad`: a default chosen, a pose assembled, a convention applied. List each with its `file:line`, and move it into `pncad` or delete it. Conversions that only change representation stay.
 3. **A guard, if one is cheap** (Ev, 2026-10-26: the architecture should lead additions to the right place; a gate is the fallback). Either a test that fails when `pncad-py` builds a `Mate`, `PoseDef` or `Node` itself outside a passthrough, or a note in the bindings' README saying where such code belongs. Prefer whichever the audit shows the code actually needs.
+
+- 2026-12-06 — closed by PR 8479: 11 sites moved into the kernel, `Doc::first_output` owns `port=0`, a census (`signature_defaults.rs`) fails on any non-`None` pyo3 default with a shrink-only allowlist, and the README cites Ev's PR 5742 rule verbatim. Part 1 (the rest gesture) went to `pydoor/a-rest-on-a-face-has-no-facade-gesture`; the rest of the class is filed (PYDOOR gestures and evaluation-side logic, DOCTAIL, CERTREAD, COINCIDE, BORDERS rows). Full review on Opus; fix pass taken. (BIND orchestrator)

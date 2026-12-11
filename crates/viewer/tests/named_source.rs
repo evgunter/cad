@@ -1268,7 +1268,7 @@ fn a_mirror_whose_plane_is_on_a_copy_is_not_on_that_copy() {
 
 /// **A placement's source row links the body behind it through the named
 /// source, and the body's read-by rows are its placements** — the two
-/// copies the fixture made, which is also what the tree badge counts.
+/// copies the fixture made, which is also what the status badge counts.
 ///
 /// *Breaks if* the source seat drops the variable's link or its body's,
 /// a reader at the source seat goes missing from the body's Properties,

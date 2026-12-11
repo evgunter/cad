@@ -770,7 +770,7 @@ fn role_np(role: PieceRole) -> String {
 /// 0 step 2`).
 pub(crate) fn piece(e: &ProfileEdgeRef, feature: RecipeNodeId, by: Speaker<'_>) -> Sentence {
     match e {
-        ProfileEdgeRef::Piece { step, role } => {
+        ProfileEdgeRef::Piece { step, role, member } => {
             let step = match by.step(*step) {
                 Some(at)
                     if feature == at.profile()
@@ -781,9 +781,14 @@ pub(crate) fn piece(e: &ProfileEdgeRef, feature: RecipeNodeId, by: Speaker<'_>) 
                 Some(at) => sentence!(format_args!("{at} in "), by.node(at.profile())),
                 None => Sentence::from(format!("the profile step {step}")),
             };
-            match role {
+            let piece = match role {
                 PieceRole::Leg => step,
                 _ => sentence!(format_args!("{} of ", role_np(*role)), step),
+            };
+            if member.is_empty() {
+                piece
+            } else {
+                sentence!(format_args!("member {}'s ", member_values(member)), piece)
             }
         }
         ProfileEdgeRef::Section { circle, role } => Sentence::from(format!(
@@ -837,11 +842,7 @@ fn pieces(said: impl Iterator<Item = Sentence>) -> Sentence {
 }
 
 fn vertex(v: &ProfileVertexRef, feature: RecipeNodeId, by: Speaker<'_>) -> Sentence {
-    let edge = match *v {
-        ProfileVertexRef::Piece { step, role } => ProfileEdgeRef::Piece { step, role },
-        ProfileVertexRef::Section { circle, role } => ProfileEdgeRef::Section { circle, role },
-    };
-    sentence!("the start of ", piece(&edge, feature, by))
+    sentence!("the start of ", piece(&v.piece(), feature, by))
 }
 
 /// The role the walk stopped at, in words, before its feature: one
@@ -857,9 +858,15 @@ fn head<'n, 's>(
     let (lead, segs) = match path {
         [] => return vec![text(format!("the {}", leaf.kind.noun()))],
         [seg] => return role(seg, leaf, by, cites),
-        // A sub-arc piece or joint of a loft entity, said before the
-        // whole it cuts.
-        [whole, part @ (RoleSeg::SubArc(_) | RoleSeg::SubArcJoint(_))] => {
+        // A sub-arc piece or joint of a loft entity, or a leg's piece
+        // or joint of a path sweep's, said before the whole it cuts.
+        [
+            whole,
+            part @ (RoleSeg::SubArc(_)
+            | RoleSeg::SubArcJoint(_)
+            | RoleSeg::Leg(_)
+            | RoleSeg::LegJoint(_)),
+        ] => {
             let mut items = role(part, leaf, by, cites);
             items.push(text(" "));
             items.extend(role(whole, leaf, by, cites));
@@ -982,6 +989,15 @@ fn role<'n, 's>(
             "the joint of sub-arcs {} and {} of",
             q,
             u64::from(*q) + 1
+        ))),
+        RoleSeg::Leg(k) => one(Sentence::from(format!(
+            "the sweep's leg {} of",
+            u64::from(*k) + 1
+        ))),
+        RoleSeg::LegJoint(k) => one(Sentence::from(format!(
+            "the joint of the sweep's legs {} and {} of",
+            k,
+            u64::from(*k) + 1
         ))),
         RoleSeg::Band(r) => one(sentence!("the band face over ", run(r, f, by))),
         RoleSeg::BandRim(v) => one(sentence!("the band rim over ", vertex(v, f, by))),
@@ -1171,6 +1187,7 @@ mod tests {
         ProfileEdgeRef::Piece {
             step: StepId::new(0, step << 16),
             role: PieceRole::Leg,
+            member: Vec::new(),
         }
     }
 
@@ -1200,6 +1217,33 @@ mod tests {
 
     fn open(at: &[&[u16]]) -> Detail {
         Detail::Open(at.iter().map(|pos| pos.to_vec()).collect())
+    }
+
+    /// **A piece says its member only where it has one**: outside any
+    /// block nothing more, and one a block's member drew its member's
+    /// values first, a tuple for several.
+    #[test]
+    fn a_piece_says_its_member_only_where_it_has_one() {
+        let said = |member: crate::names::MemberAt| {
+            piece(
+                &ProfileEdgeRef::Piece {
+                    step: StepId::new(0, 1 << 16),
+                    role: PieceRole::Leg,
+                    member,
+                },
+                EXTRUDE,
+                Speaker::TAG,
+            )
+            .to_string()
+        };
+        let bare = said(Vec::new());
+        assert!(!bare.contains("member"), "no member said: {bare}");
+        let (i, j) = (crate::VarId::new(1, 9), crate::VarId::new(1, 10));
+        assert_eq!(said(vec![(i, 2)]), format!("member 2's {bare}"));
+        assert_eq!(
+            said(vec![(i, 2), (j, 0)]),
+            format!("member (2, 0)'s {bare}")
+        );
     }
 
     /// **A crossing says its sense, and a meeting no edge passes

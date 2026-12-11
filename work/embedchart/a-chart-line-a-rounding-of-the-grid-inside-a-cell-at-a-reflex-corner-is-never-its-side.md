@@ -2,10 +2,13 @@
 id: a-chart-line-a-rounding-of-the-grid-inside-a-cell-at-a-reflex-corner-is-never-its-side
 kind: issue
 title: A chart line through a reflex corner that lies a rounding of the window's grid inside the cell is never its side: the cell is cut, its edges stop at the vertex, and it refuses at every depth
-status: open
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: M
+closed: 2026-12-05
+pr: 8309
+branch: embedchart/grid-on-line
 ---
 
 
@@ -67,3 +70,11 @@ whole-turn hull, and the cell is the L shape. This row is taken by the
 unit on `a-cell-with-a-reflex-vertex-strictly-inside-is-cut-at-the-vertexs-line`
 (W, a whole-turn window with no slack anchored in the widest gap; K,
 the walk's corner cut), which closes it when it lands.
+
+## Closed by `embedchart/grid-on-line` (2026-12-05)
+
+W gives a whole-turn channel no slack and starts it in the widest gap
+between the face's lines, so no line sits a rounding inside the cells
+along the window's end; K cuts the cell holding the corner at its line.
+The bar's `f64` rows go 10/20 → 2/20 (the mirrored pose's own row) and
+its census door 12/26 → 0/26; the reproducer is re-pinned embedded.

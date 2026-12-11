@@ -1547,7 +1547,8 @@ fn a_lofts_walls_have_windows_and_its_boundary_is_injective() {
 /// are 0.5 apart, and a bound under that by more than the depths' pads
 /// is answered at the root, so the two bounds here sit inside the pads:
 /// `≥ 0.5 − 2·escalate` and `≤ 0.5 − escalate`, each undecided at every
-/// cell pair down to a depth of six, where each refuses. Asked as one
+/// cell pair until a split would take a cell below `2^-6` of its window,
+/// where each refuses. Asked as one
 /// band, the sweep splits as often as either bound alone, not as often
 /// as both together.
 #[test]

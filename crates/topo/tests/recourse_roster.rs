@@ -178,6 +178,13 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     // reach's reader (`cover::holds_points`); it refuses nothing, and a
     // vertex off its face's surface is tier 3's check 2's to refuse.
     ("cover_holds_point", &VALIDATION),
+    // The class reading (`one_record::worst_cell`), which every act that
+    // leaves faces on one record mints through; the Boolean's glue is
+    // the first door to raise it (`BooleanError::ClassUnheld`), the
+    // merge's and the half revolve's carry the same refusal.
+    ("class_cell_on_record", &BOOLEAN),
+    ("class_description_on_record", &BOOLEAN),
+    ("class_description_over_region", &BOOLEAN),
     // The sphere cover the boolean's seam reads stand on.
     ("cover_side", &BOOLEAN),
     ("cover_sphere_seam", &BOOLEAN),
@@ -199,7 +206,11 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     // (`side_reader::SIDE`), the side the boolean's shells sort by.
     ("side_read", &BOOLEAN),
     ("sector_apex_tilt", &BOOLEAN),
+    // The apex readings' both-bounds straddles (`sector_shape`'s
+    // `decide_at_lever` over the corner's arm), the same doors' rows.
+    ("sector_apex_tilt_straddle", &BOOLEAN),
     ("sector_apex_window", &BOOLEAN),
+    ("sector_apex_window_straddle", &BOOLEAN),
     ("session_box_point", &BOOLEAN),
     ("session_box_reach", &BOOLEAN),
     ("spline_pair_shared_corner", &BOOLEAN),
@@ -297,11 +308,13 @@ const CARRIERS: &[NameCarrier] = &[
     // `offset_axial::classify`'s two `(name, straddle)` pairs, handed to
     // its sine closure and on to `validate::decide_levered`.
     NameCarrier::Const("ALIGNMENT"),
+    // The row `parallel_face::face_alignment` refuses on where a face's
+    // two reaches straddle the band.
+    NameCarrier::Const("COPLANAR_STRADDLE"),
     NameCarrier::Const("AXIS_PARALLEL"),
     // The `geom_brep::ReachRows` of the readings decided at a wedge's
     // reach (`geom_brep::decide_at_reach`): each a row and its straddle
     // row.
-    NameCarrier::Const("RIM_FACE_OPPOSED"),
     NameCarrier::Const("TOUCH_SHEETS_PART"),
     NameCarrier::Const("RIDER_WALL_BEND_ACROSS_ROWS"),
     NameCarrier::Const("RIDER_WALL_SIDE_ROWS"),
@@ -424,7 +437,9 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SECOND_ORDER"),
     NameCarrier::Const("SECTION_PIN_WITHIN"),
     NameCarrier::Const("SECTOR_APEX_TILT"),
+    NameCarrier::Const("SECTOR_APEX_TILT_STRADDLE"),
     NameCarrier::Const("SECTOR_APEX_WINDOW"),
+    NameCarrier::Const("SECTOR_APEX_WINDOW_STRADDLE"),
     NameCarrier::Const("SESSION_BOX_POINT"),
     NameCarrier::Const("SESSION_BOX_REACH"),
     NameCarrier::Const("CELL_REGION_SINGULAR"),
@@ -532,6 +547,8 @@ const SAME_NAMED_TRAVEL: &str = "a spline wall piece's `travel()`, its extent fr
                                  direction of travel, which shares the declared `travel` carrier's \
                                  token and takes no name";
 
+const ROW_AND_STRADDLE: &str = "a row and its straddle handed to the both-bounds door as a pair of \
+                                declared consts, each read where it is declared";
 const PAIRED: &str = "a row and its floor handed on as an array: its literals are read, the rest \
                       forwards its caller's name";
 const CLOSURE_FORWARDS: &str = "a closure bound in this `fn` hands on its callers' names, read where \
@@ -553,7 +570,6 @@ const INDIRECT: &[(&str, &str)] = &[
         "pcurves/decision.rs: turn_at_reach: SINGULAR_TURN",
         ROWS_NAME,
     ),
-    ("boolean/join.rs: stands_on: RIM_FACE_OPPOSED", ROWS_NAME),
     (
         "boolean/reduce.rs: sheets_part: TOUCH_SHEETS_PART",
         ROWS_NAME,
@@ -564,10 +580,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     (
         "boolean/slit.rs: walls_inside: RIDER_WALL_SIDE_ROWS",
-        ROWS_NAME,
-    ),
-    (
-        "boolean/join.rs: a_rim_faces_zero_over_a_positive_is_not_opposed_and_is_served: super::RIM_FACE_OPPOSED",
         ROWS_NAME,
     ),
     (
@@ -656,7 +668,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     ("boolean/sectors.rs: coincident_run: a.dir", CARRIER_CALL),
     ("boolean/sectors.rs: crescent: da", CARRIER_CALL),
-    ("boolean/sectors.rs: first_order_overlap: u", CARRIER_CALL),
+    ("boolean/sectors.rs: bounds_overlap: u", CARRIER_CALL),
     (
         "boolean/sectors.rs: parallel_same_as: reading.predicate",
         FORWARDS,
@@ -1038,14 +1050,27 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     ("splitting/spline_arc.rs: all_as: row", FORWARDS),
     (
+        "sector_shape.rs: apex_extrema_inside: (SECTOR_APEX_TILT, SECTOR_APEX_TILT_STRADDLE)",
+        ROW_AND_STRADDLE,
+    ),
+    (
+        "sector_shape.rs: ruling_chord: (SECTOR_APEX_WINDOW, SECTOR_APEX_WINDOW_STRADDLE)",
+        ROW_AND_STRADDLE,
+    ),
+    ("star/corner.rs: corner_holds: ", ACCESSOR_LIKE_A_DOOR),
+    (
+        "star/corner.rs: corner_holds: (name, names.straddle())",
+        CLOSURE_FORWARDS,
+    ),
+    (
+        "star/corner.rs: corner_holds: (names.bend(), names.bend_straddle())",
+        ROW_FIELD,
+    ),
+    (
         "test_support_samples.rs: rejected_negative_as: predicate",
         FORWARDS,
     ),
     ("validate.rs: decide: name", FORWARDS),
-    ("validate.rs: decide_agreed: name", FORWARDS),
-    ("validate.rs: decide_agreed: straddle", FORWARDS),
-    ("validate.rs: decide_at_lever: names", ROW_FIELD),
-    ("validate.rs: decide_at_lever: names.0", ROW_FIELD),
     ("validate.rs: decide_levered: names", ROW_FIELD),
     ("validate.rs: decide_nonzero: name", FORWARDS),
     ("validate.rs: decide_positive: name", FORWARDS),

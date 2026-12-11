@@ -49,6 +49,7 @@ crates/geom-brep/src/pcurve_cache/spline_incidence.rs	1	owed(f64-data-left-lifte
 crates/geom-brep/src/pcurve_cache/spline_incidence.rs	1	owed(f64-data-left-lifted-when-the-built-at-t-unit-closed)	of	geom_core::bracket_mid((lo[2], hi[2]))	Net::of: as lo[0]
 crates/geom-brep/src/pcurve_cache/spline_incidence.rs	1	place-step	split_at	r.value	Cell::split_at's cut point, a place stepped inside the module's own evaluator
 crates/geom-brep/src/props/curved.rs	1	owed(constants-spelled-through-from-computed)	sphere_region_cover	c	sphere_region_cover: a census threshold (a count and a half), a constant spelled as computed
+crates/geom-brep/src/ssi/certify.rs	1	owed(certificate-bound-fields-hold-limb-bounds-as-t)	analytic_limbs	worst	analytic_limbs: limb 1's worst measured-miss floor, an f64 bound, held as T in on_locus_max
 crates/geom-brep/src/ssi/certify.rs	1	owed(certificate-bound-fields-hold-limb-bounds-as-t)	certificate	<fn>	certificate: rung.tube lifted into T
 crates/geom-brep/src/ssi/certify.rs	1	owed(certificate-bound-fields-hold-limb-bounds-as-t)	tube_transversality	clearance	tube_transversality: a clearance bound held as T
 crates/geom-brep/src/ssi/certify.rs	1	owed(certificate-bound-fields-hold-limb-bounds-as-t)	hull_limb	bound	hull_limb: a limb bound held as T, the hull with its knot-rectangle reach
@@ -76,6 +77,7 @@ crates/sweep/src/blend/reach.rs	1	owed(a-place-read-inside-a-reading-held-at-t-n
 crates/sweep/src/blend/reach.rs	1	owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel)	new	<fn>	new: a cell corner read at T
 crates/sweep/src/blend/reach.rs	1	owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel)	prism_inside	<fn>	prism_inside: a cell corner read at T
 crates/topo/src/boolean/ops/interior_cuts.rs	1	owed(certificate-bound-fields-hold-limb-bounds-as-t)	tube_corners	<block> if (corner >> i) & 1 == 0	tube_corners: a loop tube's corners, the march's f64 bounds lifted into T
+crates/topo/src/boolean/sectors.rs	1	owed(lever-arms-read-as-f64-bounds-still-enter-lever-t)	charge_lever	arm	charge_lever: PierceLever::Within(T::from_computed(arm)), a spline face's chart arm charging a bound's side
 crates/topo/src/boolean/vtxfac.rs	1	owed(lever-arms-read-as-f64-bounds-still-enter-lever-t)	read_vertex_on_face	arm	read_vertex_on_face: PierceLever::Within(T::from_computed(arm))
 crates/topo/src/chart_region.rs	1	owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel)	interior_witness	x	interior_witness: a place read at T
 crates/topo/src/chart_region.rs	1	owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel)	interior_witness	y	interior_witness: a place read at T
@@ -109,4 +111,4 @@ demos/tour/src/lily.rs	3	owed(f64-data-left-lifted-when-the-built-at-t-unit-clos
 demos/tour/src/lily.rs	3	owed(f64-data-left-lifted-when-the-built-at-t-unit-closed)	leaf	<fn>	f64 frames and points a demo lifts into its scalar
 demos/tour/src/lily.rs	2	owed(f64-data-left-lifted-when-the-built-at-t-unit-closed)	roll_the_mouth	<fn>	f64 frames and points a demo lifts into its scalar
 demos/tour/src/projectbox.rs	2	owed(f64-data-left-lifted-when-the-built-at-t-unit-closed)	spring	<fn>	f64 frames and points a demo lifts into its scalar
-crates/geom/src/azimuth.rs	1	owed(constants-spelled-through-from-computed)	about_middle	mid(self.y).atan2(mid(self.x))	Azimuth::about_middle: a reference angle chosen at f64 at the concrete Interval, about which the enclosed angle is read: a choice, from_f64's
+crates/geom/src/azimuth.rs	1	owed(constants-spelled-through-from-computed)	about_middle	Real::atan2(mid(self.y), mid(self.x))	Azimuth::about_middle: a reference angle chosen at f64 at the concrete Interval, about which the enclosed angle is read: a choice, from_f64's

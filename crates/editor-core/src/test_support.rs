@@ -74,6 +74,24 @@ pub fn len2(v: [f64; 2]) -> [Formula; 2] {
     [len(v[0]), len(v[1])]
 }
 
+/// **A straight path** ([`Node::Path`]): one line leg `metres` long,
+/// from its own origin along its own x — the least path a sweep reads.
+///
+/// # Panics
+///
+/// If `metres` is not finite.
+pub fn straight_path(metres: f64) -> crate::AuthoredNode {
+    Node::Path(ProfileProgram {
+        loops: vec![LoopProgram::Chain(vec![
+            crate::ProgramStep::At(len2([0.0, 0.0])),
+            crate::ProgramStep::Angle(ang(0.0)),
+            crate::ProgramStep::Line(len(metres)),
+        ])],
+        ids: Vec::new(),
+        on: None,
+    })
+}
+
 // --- the stored form ------------------------------------------------
 
 /// **Every member's body of a family of bodies**, in member order: the
@@ -613,15 +631,13 @@ pub fn placed_against_in(
             by: len(along),
         }))
     };
-    let flipped = m.dot(d) < 0.0;
-    let on = plane(body, copy_face);
-    let on = if flipped {
-        crate::Operand::Pose(Box::new(PoseDef::Flip {
-            pose: RoleRead::plain(on),
-        }))
+    // The two faces facing each other rest opposed; laid one way, flush.
+    let sense = if m.dot(d) < 0.0 {
+        crate::mate::MateSense::Opposed
     } else {
-        on
+        crate::mate::MateSense::Same
     };
+    let on = plane(body, copy_face);
     // The orientation nearest where `at` turns the copy, which puts its
     // face's normal on the target's: the least turn is the identity, the
     // slides are the target's own coordinates across the normal, and the
@@ -643,7 +659,7 @@ pub fn placed_against_in(
         (0.0, -1.0) => {
             Formula::neg(Formula::turn_over(4).expect("a quarter turn")).expect("an angle")
         }
-        (c, s) => ang(s.atan2(c)),
+        (c, s) => ang(geom_core::Real::atan2(s, c)),
     };
     let across = [TargetAxis::of_index(k + 1), TargetAxis::of_index(k + 2)];
     let across = if across[0] < across[1] {
@@ -663,7 +679,7 @@ pub fn placed_against_in(
         mates: vec![crate::Mate {
             on: on.into(),
             to: to.into(),
-            orient,
+            sensed: Some(crate::mate::Sensed { sense, orient }),
         }],
         values: vec![
             (Coord::slide(across[0]), slide(coordinate(across[0]))),
@@ -1716,7 +1732,7 @@ pub fn quieting(
 #[must_use]
 pub fn saying(
     row: &crate::coincide::NamedCoincidence,
-) -> Option<(&'static [crate::measure::MeasureVerb], bool)> {
+) -> Option<(&'static [crate::measure::PairMeasure], bool)> {
     crate::checks::at_rest::saying_of(row)
 }
 

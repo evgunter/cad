@@ -1,7 +1,7 @@
 //! **A ruled face whose straight side holds a point**: a cylinder or
-//! cone face with a ruling carried by more than one edge, which the
-//! route sends to the chart lane (`tessellate::route_of`'s
-//! `walk::splits_a_straight_side` fact), where it is walked (`ruled_walk`).
+//! cone face with a ruling carried by more than one edge. Its lift is
+//! still two rows, so the chart lane walks it (`ruled_walk`), and the
+//! point divides the one walked triangle on that side.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -70,14 +70,11 @@ pub(super) fn split_and_placed(
 
 /// **A notched wall with a split ruling answers as the unsplit wall
 /// does.** The pipe of `reach_probes`' notched-wall row with the bar half
-/// in its wall (`A ∪ B`): its wall's loop is no iso-rectangle, the doors
-/// decide so (`props_rim_level`), and the route sends it to the chart
-/// lane on that answer, which meshes it. Each line edge split at its
-/// middle in turn, a ruling of the notch's sides among them: the split
-/// side is a fact the route reads only of a rectangle
-/// (`tessellate::route_of`'s `walk::splits_a_straight_side`
-/// fact), so the doors' answer still routes the face and every cell
-/// answers as the unsplit body does.
+/// in its wall (`A ∪ B`): its wall's lift is more than two rows, so the
+/// chart lane lays its lattice. Each line edge split at its middle in
+/// turn, a ruling of the notch's sides among them: a point on a side
+/// changes no row of the lift, and every cell answers as the unsplit
+/// body does.
 #[test]
 fn a_notched_wall_with_a_split_ruling_answers_as_the_unsplit_wall() {
     use crate::reach_probes::{got, op_of, rod};
@@ -177,7 +174,7 @@ fn volume_read(solid: &Body<f64>) -> bool {
 /// triangles over its `n` boundary points, and a split adds a point to
 /// each traversal of its edge, so that is what a walked face and its
 /// planar neighbours owe; it fails where a face is chorded otherwise than
-/// the unsplit one (the chart lane's headroom on a walked face's rims) or
+/// the unsplit one or
 /// gains interior points (a lattice, a refinement).
 fn holds_the_count_relation(what: &str, split: &Body<f64>, solid: &Body<f64>, delta: f64) {
     holds_the_relation(what, split, solid, delta, 0);
@@ -908,7 +905,7 @@ fn run_cells(bodies: &[DraftBody<'_>], deltas: &[f64]) -> usize {
 /// of their slant radius, a length a split reaches ([`draft_cones`]), are
 /// one point of the cone's development, where the chart lane's CDT runs.
 /// A cone face with a split side and no other trim is walked in its chart
-/// (`tessellate::Lane::Walked`), which rounds no slant radius, so the points stay
+/// (`ruled_walk`), which rounds no slant radius, so the points stay
 /// apart.
 ///
 /// The wall, a full turn: its one cone face walks its seam twice. The seam
@@ -1178,8 +1175,8 @@ fn a_one_chord_face_to_the_apex_split_beside_both_rim_ends_meshes() {
 /// **A split beside a large cone's rim end, whose development made a run
 /// anchored on a needle triangle, meshes.** A cone of half-angle 45°
 /// through its apex, a full turn (two half faces), one ruling split beside
-/// its rim end, placed obliquely: the faces are walked
-/// (`tessellate::Lane::Walked`), and hold the count relation
+/// its rim end, placed obliquely: the faces are walked (`ruled_walk`),
+/// and hold the count relation
 /// ([`holds_the_count_relation`]; the volume where the body finishes).
 /// Triangulated in the development, the split vertex and the ruling's end
 /// were a run whose ruling-side triangle took a lattice node near the
@@ -1215,8 +1212,8 @@ fn a_split_beside_a_large_cones_rim_end_meshes() {
 /// turn, its seam split at its middle and placed obliquely. The whole
 /// ruling side lies inside one cut of the development's slant radius,
 /// where the split vertex and the side's two ends were one point and no
-/// run, and the face refused `DevelopedMerge`. It is walked
-/// (`tessellate::Lane::Walked`) in its chart, and holds the count relation
+/// run, and the face refused `DevelopedMerge`. It is walked (`ruled_walk`)
+/// in its chart, and holds the count relation
 /// ([`holds_the_count_relation`]).
 ///
 /// **By ε**, each ε on the band it builds: the default and `10⁻⁶`, radius
@@ -1649,13 +1646,13 @@ fn a_run_anchored_by_the_apex_on_a_needle_refuses_unresolved() {
 }
 
 /// **A split beside the apex of a needle cone the band cannot place
-/// refuses: this row pins the walk's fallback.** A cone of half-angle
-/// 0.001° and height 1 through its apex, a full turn, its line edge 0 split
-/// `10⁻⁸` from its apex end, placed obliquely. The route asks whether the
-/// face's vertices are the apex (`trimmed::walkable`); the split vertex is
-/// within the band of it and the band does not decide, so the route does
-/// not walk the face, and the lattice and CDT refuse it
-/// `SphereTrimShape { SingularUndecided }` at δ 0.1 and 0.01.
+/// refuses.** A cone of half-angle 0.001° and height 1 through its apex,
+/// a full turn, its line edge 0 split `10⁻⁸` from its apex end, placed
+/// obliquely. The chart lane reads which of the face's vertices are the
+/// apex before it chooses an emitter (`trimmed::singular_vertices`); the
+/// split vertex is within the band of it and the band does not decide, so
+/// the face refuses `SphereTrimShape { SingularUndecided }` at δ 0.1 and
+/// 0.01.
 ///
 /// **By ε.** At the default as above. At `10⁻¹²` the band decides the
 /// vertex off the apex, the face is walked, and it meshes. At `10⁻⁶` the
@@ -1717,9 +1714,9 @@ fn a_split_beside_the_apex_of_a_needle_cone_refuses_undecided() {
 /// - **its caps' chords alone split** (no ruled face has a split side, so
 ///   nothing is walked): refuses so, here and on main;
 /// - **every line edge split**, the cylinder face's rulings too: refuses
-///   so here. On main it meshed, only because main's chart lane chorded the
-///   ruled face's rim finer (its headroom), which gave the caps an arc they
-///   can hold; the walk chords the rim as the unsplit face's is chorded.
+///   so here. It meshed when the chart lane chorded the ruled face's rim at
+///   half of δ, which gave the caps an arc they can hold; the walk chords
+///   the rim as the unsplit face's is chorded.
 ///
 /// The 0.2 rad prism at δ 0.03 is the same (12 cells over both, six split
 /// patterns each, refuse here and mesh on main). The class is the planar
@@ -1777,15 +1774,16 @@ fn the_join_splits_the_same_at_every_eps() {
     let split = split_and_placed(&body, &[seam], &[0.5]);
     let solid = split_and_placed(&body, &[], &[]);
     for (delta, cuts, digest) in [
-        (0.3, 25, 0x3d77_e08a_d06d_ff71_u64),
-        (0.04, 0, 0x882f_0997_46ad_3e90),
+        (0.3, 25, 0x9214_57ba_4e7c_0e2b_u64),
+        (0.04, 0, 0x0430_0400_b87e_aacf),
     ] {
         let what = "the ball bored with sign 1, its seam split at [0.5]";
         holds_the_relation(what, &split, &solid, delta, cuts);
         assert_eq!(
             mesh_digest(&split, delta),
             digest,
-            "{what}, δ {delta}: the mesh's bytes"
+            "{what}, δ {delta}: the mesh's bytes: {:#x}",
+            mesh_digest(&split, delta)
         );
     }
 }

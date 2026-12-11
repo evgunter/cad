@@ -453,13 +453,18 @@ jobs:
         run: scripts/tess_budget_sweep.sh target/tess-budget-fresh.csv --sizing-only
       - name: tessellation-budget lint (gate — a grown budget fails this row)
         if: matrix.row == 'release-budget'
-        # One finding, pinned red at main's reading while
-        # work/lathe/the-klein-loops-tess-budget-rows-want-a-re-cut-at-their-sub-arc-walls.md
-        # stays open: klein/klein_loop's face 2 is a different face since
-        # PR 7478 cut the loop's walls at their sub-arc joints. The gate
-        # passes as pinned only when that finding is its ONLY one; any other
-        # finding is a plain red, and a pass means the row's re-cut landed
-        # and this step goes back to a plain gate.
+        # Two findings, pinned red at main's reading while their rows
+        # stay open:
+        # - work/lathe/the-klein-loops-tess-budget-rows-want-a-re-cut-at-their-sub-arc-walls.md:
+        #   klein/klein_loop's face 2 is a different face since PR 7478 cut
+        #   the loop's walls at their sub-arc joints;
+        # - work/instr/the-teapot-vessels-tess-budget-rows-want-a-re-cut-at-its-sphere-face.md:
+        #   teapot/teapotvessel's face 0 is a sphere where the baseline
+        #   holds a NURBS face.
+        # The gate passes as pinned only when those findings are its ONLY
+        # ones and each is there; any other finding is a plain red, and a
+        # pinned finding gone means its row's re-cut landed: drop its pin
+        # (the last one gone, this step goes back to a plain gate).
         run: |
           set +e -uo pipefail
           cd tools/tess-lint && cargo run -- \
@@ -467,19 +472,31 @@ jobs:
             --baseline ../../docs/tess-budget-data/tess-budget-baseline.csv \
             2>&1 | tee ../../tess-lint-gate.out
           status=${PIPESTATUS[0]}
-          pinned='FINDING klein/klein_loop face 2: a different face: nu 44.0 -> 22.0'
-          others=$(grep -E '^ *FINDING ' ../../tess-lint-gate.out | grep -vF "$pinned" | LC_ALL=C sort -u)
+          pinned=(
+            'FINDING klein/klein_loop face 2: a different face: nu 44.0 -> 22.0'
+            'FINDING teapot/teapotvessel face 0: a different face: chart nurbs -> sphere'
+          )
+          drop=()
+          for p in "${pinned[@]}"; do drop+=(-e "$p"); done
+          others=$(grep -E '^ *FINDING ' ../../tess-lint-gate.out | grep -vF "${drop[@]}" | LC_ALL=C sort -u)
+          gone=""
+          for p in "${pinned[@]}"; do
+            grep -qF "$p" ../../tess-lint-gate.out || gone="$gone [$p]"
+          done
           case "$status" in
             2)
-              if [ -z "$others" ] && grep -qF "$pinned" ../../tess-lint-gate.out; then
-                echo "::warning title=tess-budget gate pinned red::fails on the pinned klein_loop finding alone (work/lathe/the-klein-loops-tess-budget-rows-want-a-re-cut-at-their-sub-arc-walls.md)"
-              else
-                echo "::error title=tess-budget gate red::a finding other than the pinned klein_loop one: $others"
+              if [ -n "$others" ]; then
+                echo "::error title=tess-budget gate red::a finding other than the pinned ones: $others"
                 exit 1
+              elif [ -n "$gone" ]; then
+                echo "::error title=tess-budget pin gone::a pinned finding is gone, so its row's re-cut landed: drop its pin and close its row:$gone"
+                exit 1
+              else
+                echo "::warning title=tess-budget gate pinned red::fails on the pinned findings alone (the klein_loop and teapotvessel rows named in this step)"
               fi
               ;;
             0)
-              echo "::error title=tess-budget gate passed::the pinned klein_loop finding is gone: restore this step as a plain gate and close work/lathe/the-klein-loops-tess-budget-rows-want-a-re-cut-at-their-sub-arc-walls.md"
+              echo "::error title=tess-budget gate passed::every pinned finding is gone: restore this step as a plain gate and close the rows it names"
               exit 1
               ;;
             *)
@@ -577,7 +594,10 @@ jobs:
     runs-on: ubuntu-latest
     needs: gate
     if: needs.gate.outputs.run == 'true'
-    timeout-minutes: 120
+    # The build is CPU-bound on 4 cores, so its time moves with the runner's
+    # speed by up to 1.3x night to night (98 to 120+ min in 2026-12). The
+    # limit sits well past the slowest runner's build; a hosted job may run 360.
+    timeout-minutes: 200
     outputs:
       archived: ${{ steps.upload.outcome == 'success' }}
     # opt-level 2: the suite runs three times from this one build, so it is
@@ -650,14 +670,21 @@ jobs:
           cat "$CARGO_HOME/config.toml"
       # The sampler writes to this step's log, which an exit-143 shutdown
       # keeps and a lost-communication one does not (scripts/ci-resource-sampler.sh).
+      # The build holds the load at 5-6 on 4 cores and memory near empty, and
+      # a starved runner agent loses its server ("starves it for CPU/Memory"):
+      # so the build runs niced, and the agent's processes are the OOM
+      # killer's last choice, so a kill lands on a rustc, with a log.
       - name: build and archive every test binary
         id: build
         run: |
           set -o pipefail
+          for pid in $(pgrep -f 'Runner\.(Listener|Worker)'); do
+            echo -1000 | sudo tee "/proc/$pid/oom_score_adj" >/dev/null || true
+          done
           scripts/ci-resource-sampler.sh 60 &
           sampler=$!
           rc=0
-          cargo nextest archive --workspace --timings --archive-file "$RUNNER_TEMP/full-suite.tar.zst" 2>&1 \
+          nice -n 10 cargo nextest archive --workspace --timings --archive-file "$RUNNER_TEMP/full-suite.tar.zst" 2>&1 \
             | tee "$RUNNER_TEMP/build.log" || rc=$?
           kill "$sampler" || true
           if grep -F 'did not match any packages' "$RUNNER_TEMP/build.log"; then
@@ -748,17 +775,23 @@ jobs:
     # archive, and the rows still run from it.
     if: '!cancelled() && needs.full-suite-build.outputs.archived == ''true'''
     timeout-minutes: 120
-    # The 1e-12 row is about six hours of test time, so it runs as three
-    # `--partition hash:k/3` shards. `full-suite-coverage` lists the legs too.
+    # A row with more test time than one runner gets through in its budget
+    # runs as `--partition hash:k/n` shards: the default row (about 7.5 hours
+    # of test time on 2026-12-05) in three, the 1e-12 row in five.
+    # `full-suite-coverage` lists the legs too.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - eps: default
+          - {eps: default, partition: 'hash:1/3', part: 1of3}
+          - {eps: default, partition: 'hash:2/3', part: 2of3}
+          - {eps: default, partition: 'hash:3/3', part: 3of3}
           - eps: 1e-6
-          - {eps: 1e-12, partition: 'hash:1/3', part: 1of3}
-          - {eps: 1e-12, partition: 'hash:2/3', part: 2of3}
-          - {eps: 1e-12, partition: 'hash:3/3', part: 3of3}
+          - {eps: 1e-12, partition: 'hash:1/5', part: 1of5}
+          - {eps: 1e-12, partition: 'hash:2/5', part: 2of5}
+          - {eps: 1e-12, partition: 'hash:3/5', part: 3of5}
+          - {eps: 1e-12, partition: 'hash:4/5', part: 4of5}
+          - {eps: 1e-12, partition: 'hash:5/5', part: 5of5}
     steps:
       # The archive holds the test binaries only; `--workspace-remap` points
       # them at this checkout for `.config/nextest.toml`, each test's cwd and
@@ -780,10 +813,21 @@ jobs:
         with:
           name: full-suite-archive
           path: ${{ runner.temp }}/archive
+      # The 1e-12 legs' runners were shut down mid-suite on every night from
+      # 2026-11-28 to 2026-12-05, each leg at a reproducible point in its
+      # order; the build job's swap is for the same kind of peak.
+      - name: add 12 GB of swap
+        run: |
+          sudo fallocate -l 12G /suite.swap
+          sudo chmod 600 /suite.swap
+          sudo mkswap /suite.swap
+          sudo swapon /suite.swap
+          free -m
       # nextest is interrupted at BUDGET_MIN, so it records the tests it was
       # running as failed and writes its junit report for the steps below;
       # one that ignores the interrupt is killed GRACE_MIN later. Their sum
       # stays under this step's timeout-minutes, which kills with no report.
+      # The sampler's lines in this log outlive a runner shutdown.
       - name: the whole suite at this eps (the ci profile with its slow-set filter ignored)
         timeout-minutes: 115
         env:
@@ -794,12 +838,16 @@ jobs:
           GRACE_MIN: 5
         run: |
           [ "$EPS" = default ] || export CAD_TOLERANCE_EPS="$EPS"
+          scripts/ci-resource-sampler.sh 120 &
+          sampler=$!
           rc=0
-          timeout --signal=INT --kill-after="${GRACE_MIN}m" "${BUDGET_MIN}m" \
+          scripts/budgeted-run.sh "${BUDGET_MIN}m" "${GRACE_MIN}m" \
             cargo nextest run --archive-file "$RUNNER_TEMP/archive/full-suite.tar.zst" \
             --workspace-remap "$GITHUB_WORKSPACE" \
+            --tool-config-file "nightly:$GITHUB_WORKSPACE/.config/nextest-nightly.toml" \
             --profile ci --ignore-default-filter --no-fail-fast \
             ${PARTITION:+--partition "$PARTITION"} || rc=$?
+          kill "$sampler" || true
           # Before nextest-failures.py, which deletes the junit report.
           cp target/nextest/ci/junit.xml "$RUNNER_TEMP/junit.xml" 2>/dev/null || true
           scripts/nextest-failures.py "$LABEL" "$rc"
@@ -848,7 +896,8 @@ jobs:
       - name: every eps row reported every listed test
         run: |
           scripts/full-suite-coverage.py "$RUNNER_TEMP/test-list.json" "$RUNNER_TEMP/junit" \
-            default 1E-06 1E-12-1of3 1E-12-2of3 1E-12-3of3
+            default-1of3 default-2of3 default-3of3 1E-06 \
+            1E-12-1of5 1E-12-2of5 1E-12-3of5 1E-12-4of5 1E-12-5of5
   # Names the merge that turned each test red at an eps row where the last
   # scheduled main nightly to report it had it green. Scheduled runs only:
   # their baselines are scheduled main runs, and a dispatched nightly may be
@@ -972,7 +1021,7 @@ jobs:
           GRACE_MIN: 2
         run: |
           r=0
-          timeout --signal=INT --kill-after="${GRACE_MIN}m" "${BUDGET_MIN}m" \
+          scripts/budgeted-run.sh "${BUDGET_MIN}m" "${GRACE_MIN}m" \
             cargo nextest run --profile ci --workspace --exclude viewer \
             --features "$FEATURES" --no-fail-fast || r=$?
           scripts/nextest-failures.py "all-features" "$r"

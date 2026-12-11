@@ -2,7 +2,8 @@
 id: check-rigid-squares-a-column-by-multiplying-two-copies-of-it
 kind: issue
 title: check_rigid's three unit-column residuals spell a self-product at Sym<Interval>, where the tight square is the spelling
-status: open
+status: closed
+closed: 2026-12-09
 opened: 2026-09-21
 priority: P2
 cost: E
@@ -55,3 +56,20 @@ scale up to twice the real study. The readout is R1's, from DECIDE-1's
 review probe.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+
+## Closed
+
+Obsolete: the harm the row names has no path left. The residuals moved to
+`crates/geom-core/src/linalg/rigid_motion.rs` (`charged_margins`, which
+still spells `l.c0.dot(l.c0)`). Its production door,
+`RigidMotion::check_rigid`, takes an `Affine3<f64>`, and at `f64` the
+self-dot and the tight square are the same products. No production door
+decides rigidity from a box scalar's entries any more. The
+`Sym<Interval>` path the row cites (`decide_flagged`, where a widened
+residual refused) is gone, and `admitted_for_a_suite` is test-support
+only. The one enclosure reader left is the frame door's
+`measured_frame`. It poisons only when a margin's bracket stands past
+its charge from zero, so a spuriously wide lower bound can only keep a
+frame that a tight bracket would also keep. It cannot refuse one. The
+spelling is not ideal, but changing it would buy nothing measurable, and
+the file is geom-core's, not SHELL's.

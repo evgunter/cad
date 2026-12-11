@@ -453,16 +453,23 @@ impl Undecided {
     /// in its lever alone where the reading straddles its bound.
     #[must_use]
     pub fn recourse(&self, at: impl Into<ReadAt>) -> String {
+        self.end().render(at)
+    }
+
+    /// **[`Self::recourse`]'s ending, as the decision that picks it**,
+    /// which a reader at rest stands the refusal by
+    /// ([`crate::recourse::End::standing`]). A spline net's collapsed side
+    /// is a reading not built yet (row 2), beside the lever that avoids it.
+    #[must_use]
+    pub fn end(&self) -> crate::recourse::End<'_> {
+        use crate::recourse::End;
         match self {
-            Self::Boundary(cause) => ON_BOUNDARY.recourse(RefusedArm::Undecided(cause), at),
+            Self::Boundary(cause) => End::Sized(ON_BOUNDARY, RefusedArm::Undecided(cause)),
             Self::Side(SideUnread::Banded(cause)) => {
-                LOOP_SIDE.recourse(RefusedArm::Undecided(cause), at)
+                End::Sized(LOOP_SIDE, RefusedArm::Undecided(cause))
             }
-            Self::Side(SideUnread::Straddle) => LOOP_SIDE.recourse(RefusedArm::Straddle, at),
-            Self::SplineSide => {
-                let _: ReadAt = at.into();
-                SPLINE_SIDE_RECOURSE.to_owned()
-            }
+            Self::Side(SideUnread::Straddle) => End::Sized(LOOP_SIDE, RefusedArm::Straddle),
+            Self::SplineSide => End::Text(SPLINE_SIDE_RECOURSE.into(), Ok(Refusal::Limit)),
         }
     }
 }
@@ -754,11 +761,11 @@ fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T>
     let Some(speed) = speed_bound(&e.carrier) else {
         return Near::Unsettled;
     };
-    let n = T::count(SAMPLED_SPANS);
+    let n = T::integer(SAMPLED_SPANS);
     // Each sample with whether it is interior to the edge (its ends are
     // vertices, read before).
     let at = |i: u32| {
-        let t = t0 + (t1 - t0) * T::count(i) / n;
+        let t = t0 + (t1 - t0) * T::integer(i) / n;
         (t, e.carrier.eval(t), i != 0 && i != SAMPLED_SPANS)
     };
     type Sample<T> = (T, Point3<T>, bool);
@@ -1078,9 +1085,9 @@ pub fn walk_loop<T: Decide>(
         } else {
             (e.t1, e.t0)
         };
-        let n = T::count(WALK_SAMPLES);
+        let n = T::integer(WALK_SAMPLES);
         for i in 0..=WALK_SAMPLES {
-            let t = a + (b - a) * T::count(i) / n;
+            let t = a + (b - a) * T::integer(i) / n;
             samples.push(read(k, t, 0, i == WALK_SAMPLES)?);
         }
     }
@@ -1126,7 +1133,7 @@ pub fn walk_loop<T: Decide>(
             break;
         }
         let total = reading.error;
-        let share = total / T::count(2 * samples.len());
+        let share = total / T::integer(2 * samples.len());
         let heavy: Vec<usize> = reading
             .errors
             .iter()
@@ -1464,7 +1471,7 @@ fn sum_walk<T: Decide>(
     let past = |c: i32| {
         decide(
             "chart_singularity_winding",
-            Margin::sign_of(total - pi * T::count(c)),
+            Margin::sign_of(total - pi * T::integer(c)),
             Band::enclosure_sign(),
         )
     };

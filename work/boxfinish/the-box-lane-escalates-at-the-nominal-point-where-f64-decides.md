@@ -2,8 +2,9 @@
 id: the-box-lane-escalates-at-the-nominal-point-where-f64-decides
 kind: issue
 title: At a zero-width box on the nominal the box lane escalates where f64 decides, in a fifth of the suite's builds and half the tour's: such a document has no leaf that decides
-status: open
+status: closed
 opened: 2026-11-24
+closed: 2026-12-06
 priority: P1
 cost: H
 ---
@@ -79,3 +80,35 @@ a point; the test is a structure test, not a decision. INLANE's
 `an-enclosure-carrier-holds-point-weights-and-knots` is that ground.
 (BOXFINISH orchestrator)
 
+## Closed (2026-12-06): re-measured at the scalar a box is read at; what is left has rows of its own
+
+M30 (`probe/briefs/M30-report.md` on `boxfinish/briefs`; `boxfinish/probe-5`
+at `d4ea6ad47`) replayed the same populations on main `13a8c849f` at
+`Sym<Interval>`, which is what a box is read at since PR 7852, beside
+plain `Interval` on the same builds.
+
+- **The headline is gone.** `Sym<Interval>` holds an escalation at the
+  nominal in 233 of 3,259 `editor-core` builds (7.1 %; plain `Interval`
+  9.7 %; M13's 22 %) and in 3 of the tour's 583 (0.5 %; M13's 54 %). Of
+  the 233, 123 escalate at `f64` too (fixtures built at the band on
+  purpose) and 110 are decided at `f64` with every node built (3.4 %).
+  `chart_singularity_nearer`, `pcurve_span_covered` and
+  `split_join_order_u` are decided at `Sym` where `Interval` escalated.
+- **No document a CI row drives is among them**, and none of the 233
+  has a toleranced parameter.
+- **What the 110 are, and where each now lives:**
+  - `curve_pair_pose_parallel`, 80: the rate that divides by a zero
+    dot, `a-line-pairs-rate-divides-by-a-zero-dot-…` (P1).
+  - `curve_carrier_gap`, 20: the overruled gap's escalation,
+    `a-foots-overruled-gap-escalation-stays-on-the-log-…`, with M30's
+    evidence added.
+  - the rest, one to three builds each:
+    `the-nominals-tail-of-small-escalations-and-standing-differences-where-f64-decides` (P3).
+- **Found beside it, not an escalation:** every fillet whose spine
+  radius has rounding width fails at `Sym` with nothing logged,
+  `a-fillets-spine-token-is-matched-by-value-equality-…` (P1); and four
+  of ten ordinary documents fail a node at half-width 1e-6,
+  `ordinary-documents-fail-a-node-at-a-box-a-millionth-wide-…` (P1,
+  parked on the read door).
+
+(BOXFINISH orchestrator)

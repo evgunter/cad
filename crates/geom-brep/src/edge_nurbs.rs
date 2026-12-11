@@ -190,24 +190,23 @@ pub enum PlaneNurbsRefusal {
         /// door's words on it.
         margin: MarginDiag,
     },
-    /// The uniqueness tube's lower bound on the crossing angle is not
-    /// clear of the zero band — a genuine sliver of the operand pair
-    /// along the locus at this tolerance (F6: escalate, never guess).
+    /// The uniqueness tube decided the crossing angle zero — a sliver of
+    /// the operand pair along the locus at this tolerance (F6): its
+    /// transversality enclosure lies wholly inside the zero band. An
+    /// enclosure that does not clear the band but reaches past it proves
+    /// nothing, and escalates ([`PlaneNurbsRefusal::Escalated`] on the
+    /// tube).
     TubeStraddles {
-        /// The verdict on the transversality enclosure's **certified
-        /// clearance from zero**, levered — NOT a measurement of how far
-        /// the sliver straddles. An enclosure that contains zero has
-        /// certified clearance exactly `0.0` by construction (rung 3's
-        /// `zero_free_lower_bound`), and containing zero is what this
-        /// refusal reports, so the margin is `0.0` on every straddling
-        /// refusal and a small positive number only on the levered
-        /// rungs that failed the band instead. Read it as the bound the
-        /// certificate could prove, never as the geometry's own extent;
-        /// the informative companion is `boxes`.
+        /// The verdict on the chain's transversality, levered: the
+        /// enclosure's upper end. A bound the certificate read, not the
+        /// geometry's own extent.
         verdict: Refused,
         /// How many boxes of the tube's chain the clearance above was
         /// certified over — the resolution the verdict was reached at.
         boxes: u32,
+        /// Why the chain stopped halving; `None` for a chart chain,
+        /// which is not halved ([`crate::ssi::CoverStop`]).
+        stop: Option<crate::ssi::CoverStop>,
     },
     /// The uniqueness tube was a graph at some rung, but at none was its
     /// chain proved to hold one arc spanning the carrier and nothing
@@ -764,13 +763,18 @@ impl core::fmt::Display for PlaneNurbsRefusal {
                     limb.name()
                 ),
             },
-            Self::TubeStraddles { verdict, boxes } => write!(
+            Self::TubeStraddles {
+                verdict,
+                boxes,
+                stop,
+            } => write!(
                 f,
-                "{} is not clear of the zero band over {boxes} boxes of the chain — a sliver of \
-                 the surface pair along the locus at this tolerance; the bound reads {:e} m, \
-                 which is what the certificate could prove and not the sliver's own extent",
+                "{} lies inside the zero band over {boxes} boxes of the chain — a sliver of the \
+                 surface pair along the locus at this tolerance; the bound reads {:e} m, which \
+                 is what the certificate read and not the sliver's own extent{}",
                 crate::certify::TUBE_CROSSING_BOUND,
-                verdict.margin()
+                verdict.margin(),
+                crate::ssi::certify::HalvedUntil(*stop)
             ),
             Self::Escalated { limb, cause } => {
                 write!(f, "{} escalated: {}", limb.name(), cause.payload())
@@ -1375,21 +1379,34 @@ fn row_end_weights<T: SpanLocate>(chart: &NurbsSurface<T>, end: bool) -> Vec<T> 
     }
 }
 
-/// **The `k`-th of `m` uniform breakpoints on `[0, 1]`**, `k/m` as one
-/// correctly rounded `f64` division: where a circle's sub-arcs join.
+/// **The `k`-th of `m` uniform breakpoints on `[0, 1]`**, the share
+/// `k` of `m`: where a circle's sub-arcs join.
 ///
-/// One spelling for every reader of a joint, because the mesher's
-/// crease line is only exact if they agree to the bit:
-/// `sweep::skin::segment_curve` places its joint knots here, the arc
-/// rim's sub-arc locator ([`Pcurve::IsoArc`]'s `breaks`) is built
-/// here, and the mesher's chord schedule spaces every edge's points
-/// here. A chord schedule of `q·m` points then lands on each joint
-/// exactly, since `(q·k)/(q·m)` and `k/m` are the same real, rounded
-/// once.
+/// One value for every reader of a joint, because the mesher's crease
+/// line is only exact if they agree to the bit:
+/// `sweep::skin::segment_curve` enters its joint knots from it
+/// ([`geom_core::Real::share`]), and the arc rim's sub-arc locator
+/// ([`Pcurve::IsoArc`]'s `breaks`) and the mesher's chord schedule read
+/// its `f64` ([`Share::get`](geom_core::Share::get)). A chord schedule
+/// of `q·m` points then lands on each joint exactly, since
+/// `(q·k)/(q·m)` and `k/m` are the same real, rounded once.
 #[must_use]
-#[allow(clippy::cast_precision_loss)]
-pub fn sub_arc_joint(k: usize, m: usize) -> f64 {
-    k as f64 / m as f64
+pub fn sub_arc_joint(k: usize, m: usize) -> geom_core::Share {
+    geom_core::Share::of(k, m)
+}
+
+/// **Joint `k` of an arc of `m` sub-arcs as its part of the sweep**,
+/// `k/m` formed at `T`: the fraction whose angle is `k·Δ` exactly,
+/// `Δ = θ/m` the sub-arc's sweep the tangent-intersection points are
+/// built from. The one form of it: the skin's joint control point
+/// (`sweep::skin::segment_curve`) and the loft's cut at a joint
+/// (`sweep::loft`) are the arc's point at this fraction, so they are
+/// one point at every scalar. The knot the joint sits at is structure
+/// and is [`sub_arc_joint`]'s share, a different thing: the rounded
+/// `f64` the knot vector holds.
+#[must_use]
+pub fn sub_arc_joint_part<T: Real>(k: usize, m: usize) -> T {
+    T::integer(k) / T::integer(m)
 }
 
 /// **Where an arc of `m` uniform sub-arcs is at its fraction `u ∈ [0, 1]`**
@@ -1411,7 +1428,7 @@ pub fn sub_arc_at(u: f64, m: usize) -> Option<(usize, f64)> {
         .index()
         .saturating_sub(breaks.degree())
         .min(m - 1);
-    let s = if u == sub_arc_joint(k, m) {
+    let s = if u == sub_arc_joint(k, m).get() {
         0.0
     } else if u == 1.0 {
         1.0
@@ -1458,7 +1475,7 @@ pub fn sub_arc_angle_at_fraction<T: Real>(s: T, tan_q: T) -> T {
 fn uniform_breaks(spans: usize) -> Option<KnotVector> {
     let mut knots = vec![0.0, 0.0];
     for k in 1..spans {
-        knots.push(sub_arc_joint(k, spans));
+        knots.push(sub_arc_joint(k, spans).get());
     }
     knots.extend([1.0, 1.0]);
     KnotVector::clamped(knots, 1).ok()
@@ -1493,7 +1510,8 @@ fn uniform_breaks(spans: usize) -> Option<KnotVector> {
 /// is not a definite miss. An in-band closed-form candidate does not
 /// stop the measured step, whose shown image is the answer. A lane
 /// choice reads the error as "not shown" and takes its general lane;
-/// a caller that must have the rim (a loft's section rim) reports it.
+/// a loft's section rim is such a choice (D3), and ends an undecided
+/// pick as it ends a definite miss, in its degree-1 lever.
 pub fn pick_arc_rim<T: Decide>(
     carrier: &Curve3<T>,
     (t0, span): (T, T),
@@ -2144,13 +2162,7 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     for operand in [s1, s2] {
         crate::within_band::as_limb(
             operand.kind(),
-            crate::within_band::read(
-                &curve,
-                params,
-                operand,
-                crate::pcurve_cache::Limb2Locus::Face,
-                band,
-            ),
+            crate::within_band::edge_operand(&curve, params, operand, band),
         )?;
     }
     // The tube is owed unless the pair's section states, for this pose,
@@ -2224,13 +2236,7 @@ pub fn analytic_edge_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     for operand in [s1, s2] {
         crate::within_band::as_limb(
             operand.kind(),
-            crate::within_band::read(
-                carrier,
-                params,
-                operand,
-                crate::pcurve_cache::Limb2Locus::Face,
-                band,
-            ),
+            crate::within_band::edge_operand(carrier, params, operand, band),
         )?;
     }
     Ok(())
@@ -2260,13 +2266,7 @@ pub(crate) fn tangent_witness_limb<T: Decide + Bounds + geom_core::CertifiedEncl
     }
     crate::within_band::as_limb(
         operand.kind(),
-        crate::within_band::read(
-            carrier,
-            params,
-            operand,
-            crate::pcurve_cache::Limb2Locus::Face,
-            band,
-        ),
+        crate::within_band::edge_operand(carrier, params, operand, band),
     )
 }
 
@@ -2339,7 +2339,7 @@ pub(crate) fn limb2<T: Decide>(
     read: Result<crate::pcurve_cache::projected::OffsetRead<T>, crate::PcurveCertifyError>,
     ends: Option<[(geom_core::Interval, geom_core::Interval); 2]>,
     band: Band,
-) -> Result<(), AnalyticRung3Refusal> {
+) -> Result<MarginDiag, AnalyticRung3Refusal> {
     use crate::pcurve_cache::projected::{Offset, OffsetRead};
     let kind = operand.kind();
     let refused = |e| AnalyticRung3Refusal::of_offset(kind, e);
@@ -2361,7 +2361,7 @@ pub(crate) fn limb2<T: Decide>(
             .and_then(|()| upper_bound(kind, bound.map_err(refused)?, upper, size, band)),
     };
     match (decided, ends) {
-        (Err(AnalyticRung3Refusal::Limb { .. }), _) | (_, None) | (Ok(()), _) => decided,
+        (Err(AnalyticRung3Refusal::Limb { .. }), _) | (_, None) | (Ok(_), _) => decided,
         // The sup is at an end, so the ends decide where they measure:
         // both in the band certify, one past it is a miss, and one whose
         // enclosure excludes zero but lies in the ambiguity band (or
@@ -2396,7 +2396,7 @@ fn limb2_enclosure_as<T: Decide>(
     upper: f64,
     band: Band,
     identity: impl FnOnce(&dyn Fn(T) -> T) -> T,
-) -> Result<(), AnalyticRung3Refusal> {
+) -> Result<MarginDiag, AnalyticRung3Refusal> {
     let (predicate, limb) = if floor > 0.0 {
         ("ssi_hull_value", Rung3Limb::HullValue)
     } else {
@@ -2407,8 +2407,9 @@ fn limb2_enclosure_as<T: Decide>(
         .free_identity(identity);
     match crate::dihedral::decide_reported(predicate, geom_core::Margin::of(enclosure), band) {
         Ok(Decided {
-            sign: Sign::Zero, ..
-        }) => Ok(()),
+            sign: Sign::Zero,
+            margin,
+        }) => Ok(margin),
         Ok(Decided { margin, .. }) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
         Err(cause) if floor > 0.0 => Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),
@@ -2492,7 +2493,7 @@ fn measured_ends(
     operand: geom::SurfaceKind,
     ends: [(geom_core::Interval, geom_core::Interval); 2],
     band: Band,
-) -> Option<Result<(), AnalyticRung3Refusal>> {
+) -> Option<Result<MarginDiag, AnalyticRung3Refusal>> {
     use crate::ladder::{Answering, Climb, Rung, climb};
     // One end's distance from the plane, decided.
     let decide = |(measure, lever): (geom_core::Interval, geom_core::Interval)| {
@@ -2548,7 +2549,17 @@ fn measured_ends(
         }
         Climb::Undecided(Some(refusal)) => Some(Err(refusal)),
         Climb::Undecided(None) => None,
-        Climb::Passed => Some(Ok(())),
+        // Both ends passed: the worse of their two Zeros, read again
+        // detached as the miss above is.
+        Climb::Passed => {
+            let (margins, _unrecorded) =
+                geom_core::k_stats::detached(|| ends.map(|end| decide(end).1));
+            let [a, b] = margins.map(|decided| match decided {
+                Ok(Decided { margin, .. }) => margin,
+                Err(_) => unreachable!("an end the identity passed was decided"),
+            });
+            Some(Ok(a.worst(b)))
+        }
     }
 }
 
@@ -2613,7 +2624,7 @@ fn upper_bound<T: Decide>(
     upper: f64,
     size: crate::pcurve_cache::projected::NetSize,
     band: Band,
-) -> Result<(), AnalyticRung3Refusal> {
+) -> Result<MarginDiag, AnalyticRung3Refusal> {
     let limit = |margin| AnalyticRung3Refusal::KernelLimit {
         operand,
         bound: upper,
@@ -2623,8 +2634,9 @@ fn upper_bound<T: Decide>(
     };
     match crate::dihedral::decide_reported("ssi_hull_sup", geom_core::Margin::of(bound), band) {
         Ok(Decided {
-            sign: Sign::Zero, ..
-        }) => Ok(()),
+            sign: Sign::Zero,
+            margin,
+        }) => Ok(margin),
         Ok(Decided { margin, .. }) => Err(limit(margin)),
         Err(cause) => Err(limit(cause.margin)),
     }
@@ -2840,15 +2852,19 @@ pub enum AnalyticRung3Refusal {
         /// The operand.
         operand: geom::SurfaceKind,
     },
-    /// The uniqueness tube's lower bound on the crossing angle is not
-    /// clear of the zero band — a sliver of the pair along the carrier
-    /// at this tolerance ([`PlaneNurbsRefusal::TubeStraddles`] reads the
-    /// same verdict).
+    /// The uniqueness tube decided the crossing angle zero — a sliver of
+    /// the pair along the carrier at this tolerance: its transversality
+    /// enclosure lies wholly inside the zero band
+    /// ([`PlaneNurbsRefusal::TubeStraddles`] reads the same verdict).
     TubeStraddles {
-        /// The verdict on the transversality's certified clearance.
+        /// The verdict on the transversality, levered: the enclosure's
+        /// upper end.
         verdict: Refused,
         /// How many boxes of the chain it was certified over.
         boxes: u32,
+        /// Why the narrowest rung's cover stopped halving short of a
+        /// graph ([`crate::ssi::CoverStop`]).
+        stop: Option<crate::ssi::CoverStop>,
     },
     /// The tube was a graph at some rung, but at none was its chain
     /// proved to hold one arc spanning the carrier and nothing else.
@@ -2871,6 +2887,22 @@ pub enum AnalyticRung3Refusal {
 }
 
 impl AnalyticRung3Refusal {
+    /// **Whether the tube escalated on a transversality enclosure it
+    /// could not decide** ([`crate::ssi::certify::tube_enclosure_undecided`]):
+    /// no bound was proved, so the tube could not read the arc, which no
+    /// tolerance in the band answers.
+    #[must_use]
+    pub fn tube_straddled(&self) -> bool {
+        matches!(
+            self,
+            Self::Escalated {
+                limb: Rung3Limb::Tube,
+                cause,
+                ..
+            } if crate::ssi::certify::tube_enclosure_undecided(cause)
+        )
+    }
+
     fn of_offset(operand: geom::SurfaceKind, e: crate::PcurveCertifyError) -> Self {
         match e {
             crate::PcurveCertifyError::Escalated { cause, .. } => Self::Escalated {
@@ -2916,7 +2948,15 @@ impl AnalyticRung3Refusal {
 
     fn of_tube(e: SsiError) -> Self {
         match e {
-            SsiError::TubeStraddles { verdict, boxes } => Self::TubeStraddles { verdict, boxes },
+            SsiError::TubeStraddles {
+                verdict,
+                boxes,
+                stop,
+            } => Self::TubeStraddles {
+                verdict,
+                boxes,
+                stop,
+            },
             SsiError::TubeNotOneArc { rungs, cause } => Self::TubeNotOneArc { rungs, cause },
             SsiError::CertificateEscalated {
                 limb: SsiLimb::Tube,
@@ -3081,15 +3121,18 @@ impl core::fmt::Display for AnalyticRung3Refusal {
                  one crossing",
                 operand.name()
             ),
-            Self::TubeStraddles { verdict, boxes } => write!(
+            Self::TubeStraddles {
+                verdict,
+                boxes,
+                stop,
+            } => write!(
                 f,
-                "{} is not clear of the zero band over {boxes} boxes of the chain — {}'s \
-                 enclosure straddles zero, from a near-tangency of the two surfaces along the \
-                 carrier or from the enclosure's slack; the bound reads {:e} m, which is what \
-                 the certificate could prove",
+                "{} lies inside the zero band over {boxes} boxes of the chain — a near-tangency \
+                 of the two surfaces along the carrier at this tolerance; the bound reads {:e} \
+                 m, which is what the certificate read{}",
                 crate::certify::TUBE_CROSSING_BOUND,
-                crate::certify::CROSSING_ANGLE,
-                verdict.margin()
+                verdict.margin(),
+                crate::ssi::certify::HalvedUntil(*stop)
             ),
             Self::TubeNotOneArc { rungs, cause } => write!(
                 f,
@@ -3232,7 +3275,7 @@ where
     let mut uv = Vec::with_capacity(PXN_FIT_SAMPLES as usize);
     let mut params = Vec::with_capacity(PXN_FIT_SAMPLES as usize);
     for i in 0..PXN_FIT_SAMPLES {
-        let frac = schedule_fraction(i, PXN_FIT_SAMPLES);
+        let frac = schedule_fraction(i, PXN_FIT_SAMPLES).get();
         let p = eval(crate::certify::held_station(
             (t0, t1),
             (h0, h1),
@@ -3387,7 +3430,7 @@ where
     // them: the first curved rung's nodes, projected once.
     let first: Vec<PathFoot> = (0..PXN_FIT_SAMPLES)
         .map(|i| {
-            let at = schedule_fraction(i, PXN_FIT_SAMPLES);
+            let at = schedule_fraction(i, PXN_FIT_SAMPLES).get();
             PathFoot {
                 at,
                 foot: on_straight(at),
@@ -3482,7 +3525,7 @@ fn rung_feet(
 ) -> Result<Vec<PathFoot>, PlaneNurbsRefusal> {
     (0..feet)
         .map(|i| {
-            let at = schedule_fraction(i, feet);
+            let at = schedule_fraction(i, feet).get();
             foot(at).map(|foot| PathFoot { at, foot })
         })
         .collect()
@@ -3805,9 +3848,15 @@ fn on_carrier_domain<T: SpanLocate>(
 fn refusal(e: SsiError) -> PlaneNurbsRefusal {
     match e {
         SsiError::CertificateLimb { limb, margin } => PlaneNurbsRefusal::Limb { limb, margin },
-        SsiError::TubeStraddles { verdict, boxes } => {
-            PlaneNurbsRefusal::TubeStraddles { verdict, boxes }
-        }
+        SsiError::TubeStraddles {
+            verdict,
+            boxes,
+            stop,
+        } => PlaneNurbsRefusal::TubeStraddles {
+            verdict,
+            boxes,
+            stop,
+        },
         SsiError::CertificateEscalated { limb, cause } => {
             PlaneNurbsRefusal::Escalated { limb, cause }
         }
@@ -3861,7 +3910,7 @@ mod tests {
             assert_eq!(sub_arc_at(1.0, m), Some((m - 1, 1.0)), "m = {m}: u = 1");
             for k in 1..m {
                 assert_eq!(
-                    sub_arc_at(sub_arc_joint(k, m), m),
+                    sub_arc_at(sub_arc_joint(k, m).get(), m),
                     Some((k, 0.0)),
                     "m = {m}: joint {k}"
                 );
@@ -3870,10 +3919,10 @@ mod tests {
                 let u = f64::from(i) / 200.0;
                 let (k, s) = sub_arc_at(u, m).unwrap();
                 assert!(
-                    k < m && sub_arc_joint(k, m) <= u && u < sub_arc_joint(k + 1, m),
+                    k < m && sub_arc_joint(k, m).get() <= u && u < sub_arc_joint(k + 1, m).get(),
                     "m = {m}, u = {u}: sub-arc {k}"
                 );
-                if u != sub_arc_joint(k, m) {
+                if u != sub_arc_joint(k, m).get() {
                     assert_eq!(s, u * m as f64 - k as f64, "m = {m}, u = {u}");
                 }
                 assert!((0.0..1.0).contains(&s), "m = {m}, u = {u}: s = {s}");
@@ -4587,7 +4636,7 @@ mod tests {
             geom::Line::chord(Point3::new(0.0, 1e-6, 0.0), Point3::new(1.0, 3e-6, 0.0));
         let line = Curve3::Line(chord).map_scalar(geom_core::lift::Stated(lift));
         let ends = line_plane_ends(&line, (lift(0.0), lift(len)), &wall).unwrap();
-        let reach = |got: Option<Result<(), AnalyticRung3Refusal>>| match got {
+        let reach = |got: Option<Result<MarginDiag, AnalyticRung3Refusal>>| match got {
             Some(Err(AnalyticRung3Refusal::Limb { margin, .. })) => margin.readable().to_string(),
             other => panic!("both ends decided off answer a miss: {other:?}"),
         };

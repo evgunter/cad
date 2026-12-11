@@ -2,10 +2,11 @@
 id: a-point-built-on-a-frame-of-normalized-directions-does-not-fold-onto-its-wall
 kind: issue
 title: A point built on a cylinder or sphere whose frame is made of normalized f64 directions is not proven on it over a box on the radius: the gap's numerator does not fold where the frame's axes are unit only to rounding
-status: open
+status: parked
 opened: 2026-11-22
 priority: P2
 cost: M
+blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 Found by the review of PR 7370 (`boxfinish/radial-readers`), measured
@@ -50,3 +51,12 @@ orthonormality as a fact of the form and not of its rounding.
 point built on a cylinder or a sphere whose frame is a rigid motion of
 normalized directions reads a proven Zero at `Sym<Interval>` over a
 box on the radius.
+
+## Parked on the read door (2026-12-06)
+
+ERROR-DESIGN E12 (Ev, PR 7852): over a box a read encloses the
+value's expression, and no site is re-spelled for the box's sake. This
+row schedules a re-spelling, so it waits for the door and is re-judged
+with it: whether the defect is still there with the door on, and
+whether what remains is the door's or the site's
+(`sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`).
