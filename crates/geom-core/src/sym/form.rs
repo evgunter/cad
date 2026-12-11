@@ -1168,6 +1168,78 @@ fn settle_parts(mut num: Poly, keys: Keys, cx: Cx) -> Option<(Poly, Keys)> {
     {
         return settle_parts(num, out, cx);
     }
+    rationalize_constants(num, out, cx)
+}
+
+/// **A constant root binomial below the line taken above it**: a key
+/// `a·s + b·t` (or `a·s + b`) whose terms are each a `sqrt`/`abs` atom
+/// of a CONSTANT argument, or a rational, is a non-zero algebraic
+/// NUMBER, and `(a·s + b·t)(a·s − b·t) = a²·S − b²·T` is rational. So
+/// `N/(a·s + b·t)^e = N·(a·s − b·t)^e / (a²·S − b²·T)^e`, the numerator
+/// reduced by the root relation. Left below the line such a key makes
+/// every sum over it carry the binomial's coefficients through a common
+/// denominator, which the ring refuses past its bound where the forms
+/// it would cancel against are rational (two of the literal D-tab's
+/// mapped-source margins froze so). A key over a parameter is never
+/// touched: a denominator is not made root-free in general ([`Form`]).
+/// The factor multiplied in is a non-zero constant, so no new zero
+/// source enters the form.
+fn rationalize_constants(mut num: Poly, keys: Keys, cx: Cx) -> Option<(Poly, Keys)> {
+    if cx.roots.is_none() {
+        return Some((num, keys));
+    }
+    let constant_root = |id: u128| {
+        cx.is_root(id)
+            && cx
+                .square(id)
+                .is_some_and(|x| !x.poisoned && x.keys.is_empty() && x.num.as_constant().is_some())
+    };
+    let binomial = |k: &Poly| -> Option<Poly> {
+        let [(m1, c1), (m2, c2)] = k.terms() else {
+            return None;
+        };
+        let rooty = |m: &Mono| match m.as_slice() {
+            [] => Some(false),
+            [(id, 1)] if constant_root(*id) => Some(true),
+            _ => None,
+        };
+        let (r1, r2) = (rooty(m1)?, rooty(m2)?);
+        if !r1 && !r2 {
+            return None;
+        }
+        // The conjugate: the second root term's sign flipped.
+        let flip_second = r2;
+        let mut conj = Poly::zero();
+        conj.insert(m1.clone(), if flip_second { c1.clone() } else { c1.neg()? })?;
+        conj.insert(m2.clone(), if flip_second { c2.neg()? } else { c2.clone() })?;
+        Some(conj)
+    };
+    let mut out = Keys::new();
+    let mut changed = false;
+    for (d, k, e) in keys {
+        let Some(conj) = binomial(&k) else {
+            out.push((d, k, e));
+            continue;
+        };
+        let (norm, extra) = reduce_roots(k.mul(&conj, cx.budget)?, cx)?;
+        let Some(r) = norm
+            .as_constant()
+            .filter(|r| !r.is_zero() && extra.is_empty())
+        else {
+            out.push((d, k, e));
+            continue;
+        };
+        let inv = r.recip()?;
+        for _ in 0..e {
+            num = num.mul(&conj, cx.budget)?.scaled(&inv)?;
+        }
+        changed = true;
+    }
+    if !changed {
+        return Some((num, out));
+    }
+    let (num, extra) = reduce_roots(num, cx)?;
+    add_keys(&mut out, &extra, 1);
     Some((num, out))
 }
 
