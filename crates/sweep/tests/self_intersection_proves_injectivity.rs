@@ -12290,31 +12290,38 @@ fn sector_rod<T: Scalar>(r: f64, theta: f64, phi: f64) -> topo::AtRestBody<T> {
 
 /// **A narrow sector of a thin rod holds in a few splits in its stored
 /// chart's poses, and holds turned and mirrored**, at both scalars:
-/// [`sector_rod`]'s 20° sector at radii `1e-3` and `1e-4`, as built, a
-/// hundred units out and off the grid (radius times 1.3, its seams at
-/// azimuth 0.3) each `Embedded` in under 100 splits. A cell of the sector
-/// face holds both seams as opposite sides, which no presentation reads
+/// [`sector_rod`]'s 20° sector at radii `1e-3` and `1e-4`, its 100° sector
+/// at `1e-6` and its 170° sector at `1e-3`, as built, a hundred units out
+/// and off the grid (radius times 1.3, its seams at azimuth 0.3) each
+/// `Embedded` in under 100 splits. A cell of the sector face holds both
+/// seams as opposite sides, which no presentation reads
 /// (`topo::injective`'s `zero_of`); the reading names the axis between
 /// them, and the walk halves it there (`topo::clearance`'s `split_by`).
-/// The seams are 20° apart, under the turn floor, so red where the named
-/// axis is not honoured: halved along its length by metres, the rod
-/// costs 14,249 splits at `1e-3` and runs out of pairs at `1e-4`.
+/// The turn floor cuts the 20° sector nowhere between its seams and the
+/// 100° sector once, which leaves both seams in each half, so red where
+/// the named axis is not honoured: halved along its length by metres, the
+/// 20° rod costs 14,249 splits at `1e-3`, and it at `1e-4` and the 100°
+/// rod at `1e-6` run out of pairs.
 ///
 /// Turned about a generic axis and mirrored across a generic plane (its
 /// rows completed) it is `Embedded`: its two seam lines, which turned
 /// lift to directions a rounding wide, get a plane through them
 /// (`topo::injective`'s `stated_parallel`, and `Banded` at `Interval`).
 /// Red where they get none: at `1e-4` the walls then spend the pair
-/// budget. Below ε `1e-9`, at `Interval`, the turned and mirrored rod at
-/// `1e-4` still refuses `Budget(Pairs)` between its two walls
+/// budget. Below ε `1e-9`, at `Interval`, the turned and mirrored rods
+/// of radius `1e-4` and under still refuse `Budget(Pairs)` between their
+/// two walls
 /// (`work/embedwalk/a-turned-narrow-sector-of-a-thin-rod-spends-the-pair-budget-at-interval-below-1e-9.md`),
-/// pinned here so a move is seen.
+/// pinned here so a move is seen. So is the 100° rod of radius `1e-6` a
+/// hundred units out, which refuses a cap against a wall on `Departure`
+/// as the whole rod of that radius there does
+/// (`work/embedwalk/a-thin-rod-a-hundred-units-out-refuses-a-cap-against-its-wall-on-departure.md`).
 #[test]
 fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
     use topo::clearance::Embedding;
     fn row<T: Scalar + geom_core::Certifies>(scalar: &str, wrong: &mut Vec<String>) {
-        let theta = 20f64.to_radians();
-        for r in [1e-3, 1e-4] {
+        for (degrees, r) in [(20f64, 1e-3), (20.0, 1e-4), (100.0, 1e-6), (170.0, 1e-3)] {
+            let theta = degrees.to_radians();
             let poses: [(&str, topo::AtRestBody<T>); 5] = [
                 ("as built", sector_rod(r, theta, 0.0)),
                 ("turned", moved(&sector_rod(r, theta, 0.0), &generic_turn())),
@@ -12337,12 +12344,26 @@ fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
                 };
                 let report = embedding(&body);
                 println!(
-                    "[sector rod] r {r:e}, {pose}, {scalar}: {:?} {:?}",
+                    "[sector rod] {degrees}° r {r:e}, {pose}, {scalar}: {:?} {:?}",
                     report.verdict, report.receipt
                 );
-                let refuses = posed && r == 1e-4 && scalar == "Interval" && tol().eps() < 1e-9;
+                let refuses = posed && r <= 1e-4 && scalar == "Interval" && tol().eps() < 1e-9;
+                let departs = pose == "a hundred units out" && r <= 1e-6;
                 let read = match report.verdict {
-                    Embedding::Embedded => !refuses,
+                    Embedding::Embedded => !refuses && !departs,
+                    Embedding::Refused(EngineRefusal::Uncertified {
+                        a,
+                        b,
+                        arm: CertificateArm::Departure,
+                        ..
+                    }) => {
+                        let [a, b] = [a, b].map(|f| surface(&body, f));
+                        departs
+                            && [(&a, &b), (&b, &a)].iter().any(|(cap, wall)| {
+                                matches!(cap, Surface::Plane { .. })
+                                    && matches!(wall, Surface::Cylinder { .. })
+                            })
+                    }
                     Embedding::Refused(EngineRefusal::Budget {
                         stop: CellBudget::Pairs { .. },
                         a,
@@ -12356,9 +12377,9 @@ fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
                     }
                     _ => false,
                 };
-                if !read || (!posed && report.receipt.splits >= 100) {
+                if !read || (!posed && !departs && report.receipt.splits >= 100) {
                     wrong.push(format!(
-                        "r {r:e}, {pose}, {scalar}: {:?} {:?}",
+                        "{degrees}° r {r:e}, {pose}, {scalar}: {:?} {:?}",
                         report.verdict, report.receipt
                     ));
                 }

@@ -2,10 +2,11 @@
 id: a-cell-the-class-reading-holds-at-the-band-edge-escalates-its-certificate
 kind: issue
 title: A cell the class reading holds at the edge of the zero band can escalate the moved edge's certificate, which then refuses with the kernel-defect wording
-status: review
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: E
+closed: 2026-12-11
 ---
 
 Found by the TOPO class-read lane (branch `topo/glued-class-read`, 2026-12-06) while building the gating rows of `a-merge-flattens-interior-vertices-it-never-re-reads`.
@@ -32,3 +33,7 @@ The description reading is unchanged. `half_dome(5, 0.1)` and `half_dome(6, 0.1)
 **The third path is a different defect.** The class and the gate agree on `half_dome(4, 0.1)`. The merge's planar join then mints a chord through a vertex standing exactly ε off and re-decides it: filed as `work/topo/a-merges-planar-join-re-reads-a-held-vertex-through-the-chord-it-mints.md`. The gate limbs the class does not take are filed as `work/topo/the-class-reading-does-not-take-the-gates-tangent-touch-or-spline-limbs.md`.
 
 **Left at review on PR 8924** (its review, 2026-12-11). This row asked for all three readings to agree: the class, the gate, and the join. PR 8924 makes the class and the gate agree. The join's minted-chord reading is split to the P2 row `a-merges-planar-join-re-reads-a-held-vertex-through-the-chord-it-mints`, and `half_dome(4, 0.1)` still refuses there at 1e-9 and 1e-12. Whether this row closes on PR 8924 or waits for the P2 is the orchestrator's call at merge.
+
+## Closed 2026-12-11
+
+PR 8924 merged at dcddfa55af (single Opus FULL review, fix pass done). The class reading now reads each moved cell with the gate's own named readers (`geom_brep::edge_operand`, `attach::edge_sample_residuals`), so a record it holds is one the gate certifies; the half-dome grid at three ε never refuses `OneRecordUncertified`. The third reading this row named, the merge's planar join re-reading a held vertex through the chord it mints, is its own defect: `a-merges-planar-join-re-reads-a-held-vertex-through-the-chord-it-mints` (P2). Also filed: `the-class-reading-does-not-take-the-gates-tangent-touch-or-spline-limbs` (P3), `the-class-readings-residual-samples-have-no-row-that-needs-them` (P3).

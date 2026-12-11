@@ -49,3 +49,24 @@ same pair of walls as the sector's, so likely the same banded reading;
 the f64 departure is another cause. The torus at `1e-12` does not
 finish once turned (its volume does not decide its orientation), so
 it is stood down by name. The row pins both refusals.
+
+## The 100° and 170° sectors (2026-12-10, main `933083f6b6`)
+
+Hosted `probe.yml` at ε 1e-12, run 48691264889 (a temporary probe test
+on `sector_rod`, as built, turned and mirrored). Every f64 read and
+every as-built read is `Embedded` in 7 splits; at `Interval`:
+
+| sector, radius | turned | mirrored |
+|---|---|---|
+| 100°, `1e-4` | `Embedded`, 7 splits | `Embedded`, 35,672 splits, 17.6 s |
+| 100°, `1e-5` | `Budget(Pairs)` 3v1 × 4v1, 65,527 / 26,335 discharged, 22 s | `Budget(Pairs)`, 65,527 / 27,249, 23 s |
+| 100°, `1e-6` | `Budget(Pairs)`, 65,527 / 27,189, 23 s | `Budget(Pairs)`, 65,527 / 27,289, 23 s |
+| 170°, `1e-3` | `Embedded`, 7 splits | `Embedded`, 7 splits |
+| 170°, `1e-4` | `Embedded`, 7 splits | `Embedded`, 17,074 splits, 8.2 s |
+
+So the class is not the 20° sector's alone: a wider sector refuses or
+spends tens of thousands of splits at `Interval` once its radius is small
+against its length, the same pair of walls. At the default ε every one
+of these is `Embedded` in 7 splits (run 48691251561). The 100° sector
+at `1e-6` is pinned beside the 20° one in
+`a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`.
