@@ -590,7 +590,11 @@ This section is where that rule's parts live.
   edge, `u · box`. The check is a comparison against a constant, so the
   least admissible ε follows from K, and K < 2 is allowed at the price
   of a larger least ε. This is the one
-  statement about rounding, and no site charges it.
+  statement about rounding, and no site charges it. A double-double
+  read, a short chain on stored in-box data rounded once, is admitted
+  as an `f64` read is, one precision up: its floor is the admission
+  floor with u² for u, read through the `Tolerance` door, and its sign
+  is definite only past that floor.
 - **Re-posing, never charging.** A quantity a formula would divide by
   that can vanish (a sine, a radius, a determinant) is a pose decided
   first (coaxial, parallel, tangent), and the formula divides only on
@@ -606,12 +610,15 @@ consumed over exists (a trace read through a face chart's turn before
 the profile's loops resolve, a datum's turn before its readers) is a selection: its pose is decided over the
 session box, and its conditioning by the carriage that consumes it. A formula that loses digits where its
   result is decided (a squared residual over a small `2r`) is re-posed
-  (as a distance). What a reader walks along a conic against a torus, a
-  sphere, a wall or a cone is the conic's distance from the surface, in
-  metres, read at the conic's point: its value and first three
-  derivatives at a cell's middle, and a bound on the fourth over the
-  cell. An expansion about a centre round the whole turn gives the
-  amplitudes that bound is built from, never a decided value. A stored form that loses digits is re-minted in a
+  (as a distance). Along a conic against a torus, a sphere or a wall,
+  what a reader reads at a point is the distance to the surface; on a
+  torus the walk steps the surface's polynomial formed from it, bounded
+  from amplitudes of values at points round the turn read in
+  double-double, never from an expansion about a centre. A root is
+  placed on the definite arm of its crossing's pose at the rounding
+  reach, or where the distance read in double-double on its two sides
+  decides opposite signs past the double-double floor; an unplaced root
+  refuses over the narrowest bracket `Interval` shows. A stored form that loses digits is re-minted in a
   well-conditioned form: a conic is one of a family of placements
   behind the one `Conic` reading, held about its centre or about a
   point of the arc it serves with its parameter zero there; its
