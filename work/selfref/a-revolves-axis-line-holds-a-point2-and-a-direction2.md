@@ -29,9 +29,10 @@ and no written point of its own (Ev's "no numbers fallback"), and no
 sense: the angle is signed, and a negative angle turns the other way.
 `axis_through`, `axis_heading`, `SlotId::Origin` and
 `SlotId::AxisHeading` go; the 3-D `axis` output stays, as the lift
-coaxial mates read. An old document's three numbers become a named
-axis line, the profile's x axis moved by those two slides and that
-spin. The `Axis2` kind is built here, on U1 and U4's variable kinds; a
+coaxial mates read. If old documents are migrated (optional: nothing is released, and
+re-authoring the fixtures also works), an old document's three
+numbers become a named axis line, the profile's x axis moved by
+those two slides and that spin. The `Axis2` kind is built here, on U1 and U4's variable kinds; a
 named line moved by a spin also needs
 `a-profile-point-has-no-2d-spin-move`. The GUI half (the drawn axis,
 the pick, **Flip**) is `work/ux/the-revolve-axis-is-not-drawn.md`.

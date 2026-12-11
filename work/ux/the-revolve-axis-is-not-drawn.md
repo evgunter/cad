@@ -59,9 +59,11 @@ field: the angle is signed (a negative angle turns the other way,
 `partial_angle_reverses` in `crates/sweep/src/revolve/mod.rs`), so the
 way the revolve turns is stored once. `axis_through`, `axis_heading`
 and their slot ids go. The node's 3-D `axis` output stays: it is the
-lift that coaxial mates and the coincidence door read. An old
-document's three numbers become a named axis line, the profile's x
-axis moved by those two slides and that spin.
+lift that coaxial mates and the coincidence door read. If old
+documents are migrated (optional: nothing is released, and
+re-authoring the fixtures also works), an old document's three
+numbers become a named axis line, the profile's x axis moved by
+those two slides and that spin.
 
 **Refusals**, all typed: at the edit door and at load, a 3-D pose (a
 kind mismatch), a line from other coordinates (§1b's refusal), and an
@@ -86,7 +88,10 @@ profile's own (item 2). Moving D then moves profile, axis and body
 together. Clicking D in the axis pick seats nothing, says why (D is
 not in the profile's coordinates), and offers a lead that opens the
 profile's **Draw on…** re-pick with D seated, listing what moves:
-every reader of the profile moves with it.
+every reader of the profile moves with it. That re-pick does not
+exist yet: the `Frame` slot goes through the generic Re-pick tool,
+whose seat (`FaceRole::DrawnOn`, `crates/viewer/src/combine.rs:1035`)
+takes faces only, so it has to learn to seat a datum.
 
 **The default axis is Ev's ruling.** Either:
 
