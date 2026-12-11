@@ -73,3 +73,55 @@ a named axis (`named=0`). Traced (run 48566189666, every
 `graph_read` reads the curve as a graph over neither column axis in the
 cone's cell — and 81 and 30 two others. The cone is never presented, so
 no departure is read and no rate straddles.
+
+## Traced on main with the per-cell floor (2026-12-11, embedcone/apex-funnel)
+
+Main `80588231f1`, the gate-log harness, hosted `probe.yml`, slow set, f64
+(runs: default 48746968381, 48753489983; 1e-6 48747253611, 48753510303;
+1e-12 48747543428, 48753531241). Refused asks / asks:
+
+| body | default | 1e-6 | 1e-12 |
+|---|---|---|---|
+| needle funnel | 4/20, `Pairs` cone `1v3` / plane `5v1` | 8/12: those 4 and 4 on `3v1`/`4v3` | 4/20 |
+| unit funnel | 6/84, `Pairs` `1v3`/`5v1` | 12/78: those 6 and 6 on `3v1`/`4v3` | 6/84 |
+| sweep `a_needle_cone_cut_off_its_apex_lands_its_closed_forms` | 2/18: `Pairs` `2v1`/`4v3`, `Sliver` `1v3`/`5v1` | 1/18 `Sliver` | 14/17 `Pairs` |
+
+**The exit is the plane's, not the cone's.** Trace trees
+`embedcone/apex-funnel-t2-*` (runs 48752567602, 48752591876) count each
+`Local` exit by line and each `None` of `graph_read`; `-t3-*` (runs
+48828731325, 48828737430) count each split by its arm, shared cell,
+refining side and the two cells' size ratio, and each `runs` failure by
+its cause. In each refusing funnel ask:
+
+- `present_curved_as` fails on both column axes about 65,600 times, each time
+  at `graph_read`'s first step: `runs` returns none because the edge is a
+  **closed curve wholly within the cell's columns** (`runs-closed-flat`
+  131,080 of 131,080 on the needle funnel's ask; the same on the unit
+  funnel's). The face is the plane `5v1`, the section's ellipse disc, whose
+  whole boundary lies in its cell. At `h = 10⁻⁵` on the needle funnel the
+  disc is about `4·10⁻⁷` across, its root window.
+- Every certify split is `Departure` across the shared edge, refining the
+  **plane's side** (`Second`). In it, the cone's cell is 10 to 10⁵ times the
+  plane's in diameter (log₁₀ ratio 1 to 5; 43,709 of 65,531 at 100×).
+- `split_by` leans to the refining side only within `LEAN = 2` of the larger
+  cell (`clearance.rs`, `leaned`), so every split halves the cone. The
+  plane's cell is never halved, and its reading cannot change. The walk
+  halves the cone until the pair budget runs out.
+
+So the brief's reading (the cone never presented) was the count of the
+plane's exits. The cut needle cone's `2v1`/`4v3` `Pairs` legs are the same
+shape (`runs-closed-flat` 91,076, refining `Second`).
+
+**Where the fix lies.** The choice of which cell to halve is the walk's
+(`crates/topo/src/clearance.rs`, EMBEDWALK's ground). A side whose reading
+fails because its cell holds its face's whole closed boundary needs no
+partner halved, so the lean bound starves the only side that can help.
+Filed as `work/embedwalk/a-cell-holding-its-faces-whole-closed-boundary-is-never-halved-past-the-lean-bound.md`.
+No arm in `injective.rs` reads this cell: a cell with a closed boundary on
+both sides of the shared edge has no graph presentation at any reading,
+so the fix is in the walk, not in the certificate.
+
+- 2026-12-11 — (lane `embedcone/apex-funnel`) **Traced:** the refusing
+  pair's `Local` is the plane's ellipse disc held whole in its cell; the
+  lean bound sends every split to the cone. **Left:** the walk's lean
+  (EMBEDWALK row above).
