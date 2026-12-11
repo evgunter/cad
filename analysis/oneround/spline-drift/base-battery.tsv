@@ -1,0 +1,2832 @@
+incidence	1e-9	case0	l1	o0	d0	p2	q0	step-9	Err:Incidence
+incidence	1e-9	case0	l1	o0	d0	p2	q1	step-10	Err:Incidence
+incidence	1e-9	case0	l1	o0	d0	p2	q2	step-10	Err:Incidence
+incidence	1e-9	case0	l1	o0	d0	p2	q3	step11	Ok:Off
+incidence	1e-9	case0	l1	o0	d0	p2	q4	step-0.5	Ok:On
+incidence	1e-9	case0	l1	o0	d0	p2	q5	step-11	Ok:Off
+incidence	1e-9	case0	l1	o0	d0	p2	q6	step-9	Err:Incidence
+incidence	1e-9	case0	l1	o0	d0	p2	q7	step-0.99	Ok:On
+incidence	1e-9	case0	l1	o0	d0	p2	q8	step-11	Ok:Off
+incidence	1e-9	case0	l1	o0	d0	p2	q9	step-1.01	Err:Incidence
+incidence	1e-9	case0	l1	o0	d0	p2	q10	step1.01	Err:Incidence
+incidence	1e-9	case0	l1	o0	d0	p2	q11	step1.01	Err:Incidence
+incidence	1e-9	case0	l1	o0	d0	p2	q12	step10	Err:Incidence
+incidence	1e-9	case0	l1	o0	d0	p2	q13	step-1.01	Err:Incidence
+incidence	1e-9	case0	l1	o0	d0	p2	q14	step-11	Ok:Off
+incidence	1e-9	case0	l1	o0	d0	p2	q15	step0.5	Ok:On
+solid	1e-9	case0	l1	o0	d0	q0	step11	Out)
+solid	1e-9	case0	l1	o0	d0	q1	step-11	In)
+solid	1e-9	case0	l1	o0	d0	q2	step-10	Err
+solid	1e-9	case0	l1	o0	d0	q3	step0	OnBoundary)
+incidence	1e-9	case0	l1	o0	d0	p2	q16	step-10	Err:Incidence
+incidence	1e-9	case0	l1	o0	d0	p2	q17	step11	Ok:Off
+incidence	1e-9	case0	l1	o0	d0	p2	q18	step11	Ok:Off
+incidence	1e-9	case0	l1	o0	d0	p2	q19	step-9	Err:Incidence
+incidence	1e-9	case0	l1	o0	d0	p2	q20	step-11	Ok:Off
+incidence	1e-9	case0	l1	o0	d0	p2	q21	step0	Ok:On
+incidence	1e-9	case0	l1	o0	d0	p2	q22	step-10	Err:Incidence
+incidence	1e-9	case0	l1	o0	d0	p2	q23	step1.01	Err:Incidence
+incidence	1e-9	case1	l10	o0	d0	p3	q0	step9	Err:Incidence
+incidence	1e-9	case1	l10	o0	d0	p3	q1	step0.99	Ok:On
+solid	1e-9	case0	l1	o0	d0	q4	step-11	In)
+incidence	1e-9	case1	l10	o0	d0	p3	q2	step0.99	Ok:On
+incidence	1e-9	case1	l10	o0	d0	p3	q3	step0.5	Ok:On
+incidence	1e-9	case1	l10	o0	d0	p3	q4	step-10	Err:Incidence
+incidence	1e-9	case1	l10	o0	d0	p3	q5	step-1.01	Err:Incidence
+incidence	1e-9	case1	l10	o0	d0	p3	q6	step-9	Err:Incidence
+incidence	1e-9	case1	l10	o0	d0	p3	q7	step0	Ok:On
+incidence	1e-9	case1	l10	o0	d0	p3	q8	step-1.01	Err:Incidence
+incidence	1e-9	case1	l10	o0	d0	p3	q9	step0.99	Ok:On
+incidence	1e-9	case1	l10	o0	d0	p3	q10	step0.5	Ok:On
+region	1e-9	case0	l1	o0	d0	q0	step-0.99	In
+region	1e-9	case0	l1	o0	d0	q1	step-11	OffCarrier
+solid	1e-9	case0	l1	o0	d0	q5	step-0.99	OnBoundary)
+solid	1e-9	case0	l1	o0	d0	q6	step-10	Err
+solid	1e-9	case0	l1	o0	d0	q7	step-0.5	OnBoundary)
+solid	1e-9	case1	l10	o0	d1000	q0	step0	OnBoundary)
+solid	1e-9	case1	l10	o0	d1000	q1	step10	Err
+incidence	1e-9	case1	l10	o0	d0	p3	q11	step-10	Err:Incidence
+incidence	1e-9	case1	l10	o0	d0	p3	q12	step0.99	Ok:On
+incidence	1e-9	case1	l10	o0	d0	p3	q13	step0	Ok:On
+incidence	1e-9	case1	l10	o0	d0	p3	q14	step0.5	Ok:On
+incidence	1e-9	case1	l10	o0	d0	p3	q15	step1.01	Err:Incidence
+incidence	1e-9	case1	l10	o0	d0	p3	q16	step9	Err:Incidence
+region	1e-9	case0	l1	o0	d0	q2	step0.5	Unsettled
+solid	1e-9	case1	l10	o0	d1000	q2	step1.01	Err
+incidence	1e-9	case1	l10	o0	d0	p3	q17	step-10	Err:Incidence
+incidence	1e-9	case1	l10	o0	d0	p3	q18	step-0.99	Ok:On
+incidence	1e-9	case1	l10	o0	d0	p3	q19	step-0.99	Ok:On
+region	1e-9	case0	l1	o0	d0	q3	step0	Unsettled
+incidence	1e-9	case1	l10	o0	d0	p3	q20	step-11	Ok:Off
+incidence	1e-9	case1	l10	o0	d0	p3	q21	step0.99	Ok:On
+incidence	1e-9	case1	l10	o0	d0	p3	q22	step-0.99	Ok:On
+incidence	1e-9	case1	l10	o0	d0	p3	q23	step-10	Err:Incidence
+incidence	1e-9	case2	l100	o0	d0	p2	q0	step-11	Ok:Off
+incidence	1e-9	case2	l100	o0	d0	p2	q1	step9	Err:Incidence
+incidence	1e-9	case2	l100	o0	d0	p2	q2	step9	Err:Incidence
+incidence	1e-9	case2	l100	o0	d0	p2	q3	step0.5	Ok:On
+incidence	1e-9	case2	l100	o0	d0	p2	q4	step-1.01	Err:Incidence
+solid	1e-9	case1	l10	o0	d1000	q3	step-0.99	OnBoundary)
+incidence	1e-9	case2	l100	o0	d0	p2	q5	step10	Err:Incidence
+incidence	1e-9	case2	l100	o0	d0	p2	q6	step-1.01	Err:Incidence
+incidence	1e-9	case2	l100	o0	d0	p2	q7	step-0.5	Ok:On
+incidence	1e-9	case2	l100	o0	d0	p2	q8	step-0.99	Ok:On
+region	1e-9	case0	l1	o0	d0	q4	step-1.01	Unsettled
+incidence	1e-9	case2	l100	o0	d0	p2	q9	step-10	Err:Incidence
+incidence	1e-9	case2	l100	o0	d0	p2	q10	step-9	Err:Incidence
+incidence	1e-9	case2	l100	o0	d0	p2	q11	step-11	Ok:Off
+incidence	1e-9	case2	l100	o0	d0	p2	q12	step0.99	Ok:On
+incidence	1e-9	case2	l100	o0	d0	p2	q13	step-0.5	Ok:On
+incidence	1e-9	case2	l100	o0	d0	p2	q14	step-9	Err:Incidence
+incidence	1e-9	case2	l100	o0	d0	p2	q15	step0.99	Ok:On
+solid	1e-9	case1	l10	o0	d1000	q4	step-0.99	OnBoundary)
+region	1e-9	case0	l1	o0	d0	q5	step9	Unsettled
+incidence	1e-9	case2	l100	o0	d0	p2	q16	step-10	Err:Incidence
+region	1e-9	case0	l1	o0	d0	q6	step1.01	Unsettled
+incidence	1e-9	case2	l100	o0	d0	p2	q17	step-10	Err:Incidence
+incidence	1e-9	case2	l100	o0	d0	p2	q18	step-9	Err:Incidence
+incidence	1e-9	case2	l100	o0	d0	p2	q19	step10	Err:Incidence
+solid	1e-9	case1	l10	o0	d1000	q5	step-1.01	Err
+region	1e-9	case0	l1	o0	d0	q7	step9	Unsettled
+region	1e-9	case0	l1	o0	d0	q8	step10	Unsettled
+solid	1e-9	case1	l10	o0	d1000	q6	step-0.99	OnBoundary)
+region	1e-9	case0	l1	o0	d0	q9	step9	Unsettled
+incidence	1e-9	case2	l100	o0	d0	p2	q20	step-10	Err:Incidence
+incidence	1e-9	case2	l100	o0	d0	p2	q21	step1.01	Err:Incidence
+incidence	1e-9	case2	l100	o0	d0	p2	q22	step11	Ok:Off
+incidence	1e-9	case2	l100	o0	d0	p2	q23	step1.01	Err:Incidence
+incidence	1e-9	case3	l1000	o0	d0	p3	q0	step-0.5	Ok:On
+incidence	1e-9	case3	l1000	o0	d0	p3	q1	step-0.5	Ok:On
+incidence	1e-9	case3	l1000	o0	d0	p3	q2	step11	Ok:Off
+incidence	1e-9	case3	l1000	o0	d0	p3	q3	step0	Ok:On
+incidence	1e-9	case3	l1000	o0	d0	p3	q4	step11	Ok:Off
+incidence	1e-9	case3	l1000	o0	d0	p3	q5	step-11	Ok:Off
+incidence	1e-9	case3	l1000	o0	d0	p3	q6	step-0.5	Ok:On
+incidence	1e-9	case3	l1000	o0	d0	p3	q7	step-0.5	Ok:On
+region	1e-9	case0	l1	o0	d0	q10	step0.99	Unsettled
+region	1e-9	case0	l1	o0	d0	q11	step11	OffCarrier
+solid	1e-9	case1	l10	o0	d1000	q7	step1.01	Err
+solid	1e-9	case2	l100	o0	d0	q0	step10	Err
+incidence	1e-9	case3	l1000	o0	d0	p3	q8	step-1.01	Err:Incidence
+incidence	1e-9	case3	l1000	o0	d0	p3	q9	step11	Ok:Off
+region	1e-9	case0	l1	o0	d0	q12	step-0.99	In
+region	1e-9	case0	l1	o0	d0	q13	step-1.01	Unsettled
+region	1e-9	case0	l1	o0	d0	q14	step-11	OffCarrier
+region	1e-9	case0	l1	o0	d0	q15	step-11	OffCarrier
+incidence	1e-9	case3	l1000	o0	d0	p3	q10	step1.01	Err:Incidence
+incidence	1e-9	case3	l1000	o0	d0	p3	q11	step9	Err:Incidence
+solid	1e-9	case2	l100	o0	d0	q1	step1.01	Err
+solid	1e-9	case2	l100	o0	d0	q2	step0	OnBoundary)
+region	1e-9	case0	l1	o0	d0	q16	step-9	Unsettled
+solid	1e-9	case2	l100	o0	d0	q3	step-10	Err
+incidence	1e-9	case3	l1000	o0	d0	p3	q12	step10	Err:Incidence
+solid	1e-9	case2	l100	o0	d0	q4	step0	OnBoundary)
+solid	1e-9	case2	l100	o0	d0	q5	step0.5	OnBoundary)
+incidence	1e-9	case3	l1000	o0	d0	p3	q13	step10	Err:Incidence
+incidence	1e-9	case3	l1000	o0	d0	p3	q14	step0	Ok:On
+incidence	1e-9	case3	l1000	o0	d0	p3	q15	step10	Err:Incidence
+incidence	1e-9	case3	l1000	o0	d0	p3	q16	step0.5	Ok:On
+region	1e-9	case0	l1	o0	d0	q17	step1.01	Unsettled
+region	1e-9	case0	l1	o0	d0	q18	step-0.5	Unsettled
+solid	1e-9	case2	l100	o0	d0	q6	step-1.01	Err
+solid	1e-9	case2	l100	o0	d0	q7	step10	Err
+incidence	1e-9	case3	l1000	o0	d0	p3	q17	step10	Err:Incidence
+incidence	1e-9	case3	l1000	o0	d0	p3	q18	step10	Err:Incidence
+incidence	1e-9	case3	l1000	o0	d0	p3	q19	step11	Ok:Off
+incidence	1e-9	case3	l1000	o0	d0	p3	q20	step-0.5	Ok:On
+incidence	1e-9	case3	l1000	o0	d0	p3	q21	step-10	Err:Incidence
+incidence	1e-9	case3	l1000	o0	d0	p3	q22	step0	Ok:On
+incidence	1e-9	case3	l1000	o0	d0	p3	q23	step0.99	Ok:On
+incidence	1e-9	case4	l1	o450	d0	p2	q0	step-0.99	Ok:On
+incidence	1e-9	case4	l1	o450	d0	p2	q1	step-9	Err:Incidence
+incidence	1e-9	case4	l1	o450	d0	p2	q2	step-9	Err:Incidence
+incidence	1e-9	case4	l1	o450	d0	p2	q3	step-10	Err:Incidence
+incidence	1e-9	case4	l1	o450	d0	p2	q4	step-0.5	Ok:On
+incidence	1e-9	case4	l1	o450	d0	p2	q5	step11	Ok:Off
+incidence	1e-9	case4	l1	o450	d0	p2	q6	step-10	Err:Incidence
+incidence	1e-9	case4	l1	o450	d0	p2	q7	step-11	Ok:Off
+incidence	1e-9	case4	l1	o450	d0	p2	q8	step-1.01	Err:Incidence
+incidence	1e-9	case4	l1	o450	d0	p2	q9	step0.5	Ok:On
+incidence	1e-9	case4	l1	o450	d0	p2	q10	step0.99	Ok:On
+incidence	1e-9	case4	l1	o450	d0	p2	q11	step-9	Err:Incidence
+incidence	1e-9	case4	l1	o450	d0	p2	q12	step-1.01	Err:Incidence
+incidence	1e-9	case4	l1	o450	d0	p2	q13	step1.01	Err:Incidence
+incidence	1e-9	case4	l1	o450	d0	p2	q14	step0	Ok:On
+incidence	1e-9	case4	l1	o450	d0	p2	q15	step0.5	Ok:On
+incidence	1e-9	case4	l1	o450	d0	p2	q16	step1.01	Err:Incidence
+region	1e-9	case0	l1	o0	d0	q19	step0.5	Unsettled
+incidence	1e-9	case4	l1	o450	d0	p2	q17	step10	Err:Incidence
+incidence	1e-9	case4	l1	o450	d0	p2	q18	step11	Ok:Off
+incidence	1e-9	case4	l1	o450	d0	p2	q19	step11	Ok:Off
+incidence	1e-9	case4	l1	o450	d0	p2	q20	step-9	Err:Incidence
+incidence	1e-9	case4	l1	o450	d0	p2	q21	step-1.01	Err:Incidence
+incidence	1e-9	case4	l1	o450	d0	p2	q22	step-1.01	Err:Incidence
+incidence	1e-9	case4	l1	o450	d0	p2	q23	step9	Err:Incidence
+incidence	1e-9	case5	l10	o450	d0	p3	q0	step0.99	Ok:On
+incidence	1e-9	case5	l10	o450	d0	p3	q1	step-10	Err:Incidence
+incidence	1e-9	case5	l10	o450	d0	p3	q2	step0	Ok:On
+region	1e-9	case1	l10	o0	d0	q0	step-0.99	In
+incidence	1e-9	case5	l10	o450	d0	p3	q3	step10	Err:Incidence
+incidence	1e-9	case5	l10	o450	d0	p3	q4	step0.5	Ok:On
+incidence	1e-9	case5	l10	o450	d0	p3	q5	step9	Err:Incidence
+incidence	1e-9	case5	l10	o450	d0	p3	q6	step-11	Ok:Off
+incidence	1e-9	case5	l10	o450	d0	p3	q7	step-11	Ok:Off
+incidence	1e-9	case5	l10	o450	d0	p3	q8	step0	Ok:On
+incidence	1e-9	case5	l10	o450	d0	p3	q9	step0.99	Ok:On
+incidence	1e-9	case5	l10	o450	d0	p3	q10	step1.01	Err:Incidence
+incidence	1e-9	case5	l10	o450	d0	p3	q11	step9	Err:Incidence
+incidence	1e-9	case5	l10	o450	d0	p3	q12	step11	Ok:Off
+incidence	1e-9	case5	l10	o450	d0	p3	q13	step-11	Ok:Off
+incidence	1e-9	case5	l10	o450	d0	p3	q14	step-11	Ok:Off
+incidence	1e-9	case5	l10	o450	d0	p3	q15	step-1.01	Err:Incidence
+incidence	1e-9	case5	l10	o450	d0	p3	q16	step-1.01	Err:Incidence
+solid	1e-9	case3	l1	o400	d1000	q0	step-1.01	Err
+incidence	1e-9	case5	l10	o450	d0	p3	q17	step-10	Err:Incidence
+incidence	1e-9	case5	l10	o450	d0	p3	q18	step-0.99	Ok:On
+incidence	1e-9	case5	l10	o450	d0	p3	q19	step1.01	Err:Incidence
+incidence	1e-9	case5	l10	o450	d0	p3	q20	step11	Ok:Off
+region	1e-9	case1	l10	o0	d0	q1	step1.01	Unsettled
+incidence	1e-9	case5	l10	o450	d0	p3	q21	step-1.01	Err:Incidence
+incidence	1e-9	case5	l10	o450	d0	p3	q22	step1.01	Err:Incidence
+incidence	1e-9	case5	l10	o450	d0	p3	q23	step11	Ok:Off
+incidence	1e-9	case6	l100	o450	d0	p2	q0	step-11	Ok:Off
+incidence	1e-9	case6	l100	o450	d0	p2	q1	step0.5	Ok:On
+incidence	1e-9	case6	l100	o450	d0	p2	q2	step-10	Err:Incidence
+incidence	1e-9	case6	l100	o450	d0	p2	q3	step1.01	Err:Incidence
+solid	1e-9	case3	l1	o400	d1000	q1	step11	Out)
+incidence	1e-9	case6	l100	o450	d0	p2	q4	step9	Err:Incidence
+incidence	1e-9	case6	l100	o450	d0	p2	q5	step-0.99	Ok:On
+incidence	1e-9	case6	l100	o450	d0	p2	q6	step-0.5	Ok:On
+incidence	1e-9	case6	l100	o450	d0	p2	q7	step-0.99	Ok:On
+incidence	1e-9	case6	l100	o450	d0	p2	q8	step-1.01	Err:Incidence
+incidence	1e-9	case6	l100	o450	d0	p2	q9	step-11	Ok:Off
+incidence	1e-9	case6	l100	o450	d0	p2	q10	step11	Ok:Off
+incidence	1e-9	case6	l100	o450	d0	p2	q11	step1.01	Err:Incidence
+incidence	1e-9	case6	l100	o450	d0	p2	q12	step0	Ok:On
+incidence	1e-9	case6	l100	o450	d0	p2	q13	step0.5	Ok:On
+incidence	1e-9	case6	l100	o450	d0	p2	q14	step-1.01	Err:Incidence
+incidence	1e-9	case6	l100	o450	d0	p2	q15	step-10	Err:Incidence
+incidence	1e-9	case6	l100	o450	d0	p2	q16	step-1.01	Err:Incidence
+incidence	1e-9	case6	l100	o450	d0	p2	q17	step9	Err:Incidence
+incidence	1e-9	case6	l100	o450	d0	p2	q18	step-0.99	Ok:On
+incidence	1e-9	case6	l100	o450	d0	p2	q19	step-1.01	Err:Incidence
+incidence	1e-9	case6	l100	o450	d0	p2	q20	step0.5	Ok:On
+incidence	1e-9	case6	l100	o450	d0	p2	q21	step10	Err:Incidence
+solid	1e-9	case3	l1	o400	d1000	q2	step11	Out)
+incidence	1e-9	case6	l100	o450	d0	p2	q22	step10	Err:Incidence
+incidence	1e-9	case6	l100	o450	d0	p2	q23	step11	Ok:Off
+solid	1e-9	case3	l1	o400	d1000	q3	step-0.5	OnBoundary)
+region	1e-9	case1	l10	o0	d0	q2	step-0.5	Unsettled
+region	1e-9	case1	l10	o0	d0	q3	step-10	Unsettled
+region	1e-9	case1	l10	o0	d0	q4	step-11	OffCarrier
+incidence	1e-9	case7	l1000	o0	d0	p3	q0	step1.01	Err:Incidence
+incidence	1e-9	case7	l1000	o0	d0	p3	q1	step10	Err:Incidence
+incidence	1e-9	case7	l1000	o0	d0	p3	q2	step-9	Err:Incidence
+incidence	1e-9	case7	l1000	o0	d0	p3	q3	step9	Err:Incidence
+incidence	1e-9	case7	l1000	o0	d0	p3	q4	step-10	Err:Incidence
+incidence	1e-9	case7	l1000	o0	d0	p3	q5	step0.99	Ok:On
+solid	1e-9	case3	l1	o400	d1000	q4	step-1.01	Err
+incidence	1e-9	case7	l1000	o0	d0	p3	q6	step-9	Err:Incidence
+incidence	1e-9	case7	l1000	o0	d0	p3	q7	step-11	Ok:Off
+region	1e-9	case1	l10	o0	d0	q5	step9	Unsettled
+incidence	1e-9	case7	l1000	o0	d0	p3	q8	step11	Ok:Off
+incidence	1e-9	case7	l1000	o0	d0	p3	q9	step0	Ok:On
+incidence	1e-9	case7	l1000	o0	d0	p3	q10	step0.99	Ok:On
+incidence	1e-9	case7	l1000	o0	d0	p3	q11	step-0.99	Ok:On
+incidence	1e-9	case7	l1000	o0	d0	p3	q12	step-11	Ok:Off
+incidence	1e-9	case7	l1000	o0	d0	p3	q13	step-11	Ok:Off
+solid	1e-9	case3	l1	o400	d1000	q5	step-11	In)
+solid	1e-9	case3	l1	o400	d1000	q6	step-0.99	OnBoundary)
+region	1e-9	case1	l10	o0	d0	q6	step-1.01	Unsettled
+region	1e-9	case1	l10	o0	d0	q7	step-9	Unsettled
+region	1e-9	case1	l10	o0	d0	q8	step10	Unsettled
+incidence	1e-9	case7	l1000	o0	d0	p3	q14	step1.01	Err:Incidence
+region	1e-9	case1	l10	o0	d0	q9	step11	OffCarrier
+solid	1e-9	case3	l1	o400	d1000	q7	step-9	Err
+solid	1e-9	case4	l10	o400	d0	q0	step0	OnBoundary)
+region	1e-9	case1	l10	o0	d0	q10	step-0.99	Unsettled
+solid	1e-9	case4	l10	o400	d0	q1	step0.99	OnBoundary)
+solid	1e-9	case4	l10	o400	d0	q2	step-0.5	OnBoundary)
+incidence	1e-9	case7	l1000	o0	d0	p3	q15	step-1.01	Err:Incidence
+incidence	1e-9	case7	l1000	o0	d0	p3	q16	step-11	Ok:Off
+incidence	1e-9	case7	l1000	o0	d0	p3	q17	step0.99	Ok:On
+solid	1e-9	case4	l10	o400	d0	q3	step-0.5	OnBoundary)
+solid	1e-9	case4	l10	o400	d0	q4	step-10	Err
+incidence	1e-9	case7	l1000	o0	d0	p3	q18	step10	Err:Incidence
+region	1e-9	case1	l10	o0	d0	q11	step0.99	Unsettled
+incidence	1e-9	case7	l1000	o0	d0	p3	q19	step-10	Err:Incidence
+incidence	1e-9	case7	l1000	o0	d0	p3	q20	step0.99	Ok:On
+solid	1e-9	case4	l10	o400	d0	q5	step9	Err
+incidence	1e-9	case7	l1000	o0	d0	p3	q21	step1.01	Err:Incidence
+incidence	1e-9	case7	l1000	o0	d0	p3	q22	step9	Err:Incidence
+incidence	1e-9	case7	l1000	o0	d0	p3	q23	step-9	Err:Incidence
+incidence	1e-9	case8	l1	o-999	d0	p2	q0	step-0.99	Ok:On
+incidence	1e-9	case8	l1	o-999	d0	p2	q1	step-0.5	Ok:On
+incidence	1e-9	case8	l1	o-999	d0	p2	q2	step9	Err:Incidence
+incidence	1e-9	case8	l1	o-999	d0	p2	q3	step11	Ok:Off
+incidence	1e-9	case8	l1	o-999	d0	p2	q4	step11	Ok:Off
+incidence	1e-9	case8	l1	o-999	d0	p2	q5	step-1.01	Err:Incidence
+incidence	1e-9	case8	l1	o-999	d0	p2	q6	step0	Ok:On
+incidence	1e-9	case8	l1	o-999	d0	p2	q7	step0.5	Ok:On
+incidence	1e-9	case8	l1	o-999	d0	p2	q8	step-11	Ok:Off
+incidence	1e-9	case8	l1	o-999	d0	p2	q9	step1.01	Err:Incidence
+incidence	1e-9	case8	l1	o-999	d0	p2	q10	step0	Ok:On
+incidence	1e-9	case8	l1	o-999	d0	p2	q11	step9	Err:Incidence
+incidence	1e-9	case8	l1	o-999	d0	p2	q12	step10	Err:Incidence
+incidence	1e-9	case8	l1	o-999	d0	p2	q13	step-0.99	Ok:On
+region	1e-9	case1	l10	o0	d0	q12	step9	Unsettled
+incidence	1e-9	case8	l1	o-999	d0	p2	q14	step-10	Err:Incidence
+region	1e-9	case1	l10	o0	d0	q13	step-11	OffCarrier
+incidence	1e-9	case8	l1	o-999	d0	p2	q15	step-10	Err:Incidence
+incidence	1e-9	case8	l1	o-999	d0	p2	q16	step0	Ok:On
+incidence	1e-9	case8	l1	o-999	d0	p2	q17	step0	Ok:On
+incidence	1e-9	case8	l1	o-999	d0	p2	q18	step11	Ok:Off
+incidence	1e-9	case8	l1	o-999	d0	p2	q19	step1.01	Err:Incidence
+incidence	1e-9	case8	l1	o-999	d0	p2	q20	step-1.01	Err:Incidence
+incidence	1e-9	case8	l1	o-999	d0	p2	q21	step-9	Err:Incidence
+incidence	1e-9	case8	l1	o-999	d0	p2	q22	step-11	Ok:Off
+incidence	1e-9	case8	l1	o-999	d0	p2	q23	step11	Ok:Off
+incidence	1e-9	case9	l10	o-999	d0	p3	q0	step1.01	Err:Incidence
+incidence	1e-9	case9	l10	o-999	d0	p3	q1	step-9	Err:Incidence
+incidence	1e-9	case9	l10	o-999	d0	p3	q2	step0	Ok:On
+incidence	1e-9	case9	l10	o-999	d0	p3	q3	step0	Ok:On
+incidence	1e-9	case9	l10	o-999	d0	p3	q4	step-9	Err:Incidence
+incidence	1e-9	case9	l10	o-999	d0	p3	q5	step0	Ok:On
+solid	1e-9	case4	l10	o400	d0	q6	step1.01	Err
+region	1e-9	case1	l10	o0	d0	q14	step0.99	Unsettled
+incidence	1e-9	case9	l10	o-999	d0	p3	q6	step-10	Err:Incidence
+incidence	1e-9	case9	l10	o-999	d0	p3	q7	step1.01	Err:Incidence
+incidence	1e-9	case9	l10	o-999	d0	p3	q8	step-1.01	Err:Incidence
+incidence	1e-9	case9	l10	o-999	d0	p3	q9	step1.01	Err:Incidence
+incidence	1e-9	case9	l10	o-999	d0	p3	q10	step-11	Ok:Off
+incidence	1e-9	case9	l10	o-999	d0	p3	q11	step0	Ok:On
+incidence	1e-9	case9	l10	o-999	d0	p3	q12	step-1.01	Err:Incidence
+incidence	1e-9	case9	l10	o-999	d0	p3	q13	step-11	Ok:Off
+incidence	1e-9	case9	l10	o-999	d0	p3	q14	step9	Err:Incidence
+solid	1e-9	case4	l10	o400	d0	q7	step-11	In)
+incidence	1e-9	case9	l10	o-999	d0	p3	q15	step-9	Err:Incidence
+incidence	1e-9	case9	l10	o-999	d0	p3	q16	step-1.01	Err:Incidence
+incidence	1e-9	case9	l10	o-999	d0	p3	q17	step-0.99	Ok:On
+incidence	1e-9	case9	l10	o-999	d0	p3	q18	step-1.01	Err:Incidence
+incidence	1e-9	case9	l10	o-999	d0	p3	q19	step-0.5	Ok:On
+incidence	1e-9	case9	l10	o-999	d0	p3	q20	step-0.5	Ok:On
+incidence	1e-9	case9	l10	o-999	d0	p3	q21	step-11	Ok:Off
+incidence	1e-9	case9	l10	o-999	d0	p3	q22	step0.5	Ok:On
+incidence	1e-9	case9	l10	o-999	d0	p3	q23	step-10	Err:Incidence
+incidence	1e-9	case10	l100	o-999	d0	p2	q0	step9	Err:Incidence
+incidence	1e-9	case10	l100	o-999	d0	p2	q1	step9	Err:Incidence
+incidence	1e-9	case10	l100	o-999	d0	p2	q2	step-10	Err:Incidence
+incidence	1e-9	case10	l100	o-999	d0	p2	q3	step0.5	Ok:On
+incidence	1e-9	case10	l100	o-999	d0	p2	q4	step-9	Err:Incidence
+incidence	1e-9	case10	l100	o-999	d0	p2	q5	step9	Err:Incidence
+incidence	1e-9	case10	l100	o-999	d0	p2	q6	step10	Err:Incidence
+incidence	1e-9	case10	l100	o-999	d0	p2	q7	step-9	Err:Incidence
+incidence	1e-9	case10	l100	o-999	d0	p2	q8	step0	Ok:On
+incidence	1e-9	case10	l100	o-999	d0	p2	q9	step9	Err:Incidence
+solid	1e-9	case5	l100	o400	d1000	q0	step0	OnBoundary)
+incidence	1e-9	case10	l100	o-999	d0	p2	q10	step9	Err:Incidence
+incidence	1e-9	case10	l100	o-999	d0	p2	q11	step-1.01	Err:Incidence
+incidence	1e-9	case10	l100	o-999	d0	p2	q12	step9	Err:Incidence
+incidence	1e-9	case10	l100	o-999	d0	p2	q13	step9	Err:Incidence
+incidence	1e-9	case10	l100	o-999	d0	p2	q14	step11	Ok:Off
+incidence	1e-9	case10	l100	o-999	d0	p2	q15	step11	Ok:Off
+incidence	1e-9	case10	l100	o-999	d0	p2	q16	step-9	Err:Incidence
+incidence	1e-9	case10	l100	o-999	d0	p2	q17	step-11	Ok:Off
+incidence	1e-9	case10	l100	o-999	d0	p2	q18	step10	Err:Incidence
+incidence	1e-9	case10	l100	o-999	d0	p2	q19	step10	Err:Incidence
+incidence	1e-9	case10	l100	o-999	d0	p2	q20	step10	Err:Incidence
+incidence	1e-9	case10	l100	o-999	d0	p2	q21	step-1.01	Err:Incidence
+incidence	1e-9	case10	l100	o-999	d0	p2	q22	step-11	Ok:Off
+incidence	1e-9	case10	l100	o-999	d0	p2	q23	step9	Err:Incidence
+region	1e-9	case1	l10	o0	d0	q15	step1.01	Unsettled
+region	1e-9	case1	l10	o0	d0	q16	step-11	OffCarrier
+region	1e-9	case1	l10	o0	d0	q17	step9	Unsettled
+solid	1e-9	case5	l100	o400	d1000	q1	step-1.01	Err
+incidence	1e-9	case11	l1000	o-999	d0	p3	q0	step-1.01	Err:Incidence
+incidence	1e-9	case11	l1000	o-999	d0	p3	q1	step9	Err:Incidence
+incidence	1e-9	case11	l1000	o-999	d0	p3	q2	step-11	Ok:Off
+incidence	1e-9	case11	l1000	o-999	d0	p3	q3	step-0.5	Ok:On
+incidence	1e-9	case11	l1000	o-999	d0	p3	q4	step11	Ok:Off
+incidence	1e-9	case11	l1000	o-999	d0	p3	q5	step-0.99	Ok:On
+incidence	1e-9	case11	l1000	o-999	d0	p3	q6	step-0.99	Ok:On
+incidence	1e-9	case11	l1000	o-999	d0	p3	q7	step-0.99	Ok:On
+incidence	1e-9	case11	l1000	o-999	d0	p3	q8	step-0.5	Ok:On
+incidence	1e-9	case11	l1000	o-999	d0	p3	q9	step-0.99	Ok:On
+incidence	1e-9	case11	l1000	o-999	d0	p3	q10	step11	Ok:Off
+incidence	1e-9	case11	l1000	o-999	d0	p3	q11	step0.99	Ok:On
+incidence	1e-9	case11	l1000	o-999	d0	p3	q12	step-11	Ok:Off
+incidence	1e-9	case11	l1000	o-999	d0	p3	q13	step-10	Err:Incidence
+incidence	1e-9	case11	l1000	o-999	d0	p3	q14	step-9	Err:Incidence
+solid	1e-9	case5	l100	o400	d1000	q2	step1.01	Err
+region	1e-9	case1	l10	o0	d0	q18	step0	Unsettled
+solid	1e-9	case5	l100	o400	d1000	q3	step-0.99	OnBoundary)
+solid	1e-9	case5	l100	o400	d1000	q4	step-0.5	OnBoundary)
+incidence	1e-9	case11	l1000	o-999	d0	p3	q15	step-1.01	Err:Incidence
+incidence	1e-9	case11	l1000	o-999	d0	p3	q16	step-11	Ok:Off
+region	1e-9	case1	l10	o0	d0	q19	step-0.99	Unsettled
+region	1e-9	case2	l100	o0	d0	q0	step-0.5	In
+solid	1e-9	case5	l100	o400	d1000	q5	step0.99	OnBoundary)
+incidence	1e-9	case11	l1000	o-999	d0	p3	q17	step-1.01	Err:Incidence
+incidence	1e-9	case11	l1000	o-999	d0	p3	q18	step0.5	Ok:On
+incidence	1e-9	case11	l1000	o-999	d0	p3	q19	step-9	Err:Incidence
+incidence	1e-9	case11	l1000	o-999	d0	p3	q20	step-0.5	Ok:On
+incidence	1e-9	case11	l1000	o-999	d0	p3	q21	step9	Err:Incidence
+incidence	1e-9	case11	l1000	o-999	d0	p3	q22	step-0.5	Ok:On
+incidence	1e-9	case11	l1000	o-999	d0	p3	q23	step0.5	Ok:On
+incidence	1e-9	case12	l1	o0	d1000	p2	q0	step0.99	Ok:On
+incidence	1e-9	case12	l1	o0	d1000	p2	q1	step-1.01	Err:Incidence
+region	1e-9	case2	l100	o0	d0	q1	step-1.01	Unsettled
+solid	1e-9	case5	l100	o400	d1000	q6	step0.99	Err
+region	1e-9	case2	l100	o0	d0	q2	step9	Unsettled
+solid	1e-9	case5	l100	o400	d1000	q7	step0	OnBoundary)
+incidence	1e-9	case12	l1	o0	d1000	p2	q2	step10	Err:Incidence
+incidence	1e-9	case12	l1	o0	d1000	p2	q3	step0.99	Ok:On
+incidence	1e-9	case12	l1	o0	d1000	p2	q4	step-11	Ok:Off
+incidence	1e-9	case12	l1	o0	d1000	p2	q5	step11	Ok:Off
+incidence	1e-9	case12	l1	o0	d1000	p2	q6	step-9	Err:Incidence
+incidence	1e-9	case12	l1	o0	d1000	p2	q7	step0.5	Ok:On
+incidence	1e-9	case12	l1	o0	d1000	p2	q8	step-9	Err:Incidence
+incidence	1e-9	case12	l1	o0	d1000	p2	q9	step1.01	Err:Incidence
+region	1e-9	case2	l100	o0	d0	q3	step10	Unsettled
+region	1e-9	case2	l100	o0	d0	q4	step10	Unsettled
+incidence	1e-9	case12	l1	o0	d1000	p2	q10	step10	Err:Incidence
+incidence	1e-9	case12	l1	o0	d1000	p2	q11	step1.01	Err:Incidence
+incidence	1e-9	case12	l1	o0	d1000	p2	q12	step-0.99	Ok:On
+incidence	1e-9	case12	l1	o0	d1000	p2	q13	step-10	Err:Incidence
+incidence	1e-9	case12	l1	o0	d1000	p2	q14	step-10	Err:Incidence
+solid	1e-9	case6	l1	o849	d0	q0	step-0.99	OnBoundary)
+region	1e-9	case2	l100	o0	d0	q5	step-0.99	Unsettled
+solid	1e-9	case6	l1	o849	d0	q1	step0.99	OnBoundary)
+region	1e-9	case2	l100	o0	d0	q6	step-10	Unsettled
+incidence	1e-9	case12	l1	o0	d1000	p2	q15	step-10	Err:Incidence
+incidence	1e-9	case12	l1	o0	d1000	p2	q16	step1.01	Err:Incidence
+incidence	1e-9	case12	l1	o0	d1000	p2	q17	step0.99	Ok:On
+incidence	1e-9	case12	l1	o0	d1000	p2	q18	step10	Err:Incidence
+incidence	1e-9	case12	l1	o0	d1000	p2	q19	step0	Ok:On
+incidence	1e-9	case12	l1	o0	d1000	p2	q20	step0	Ok:On
+incidence	1e-9	case12	l1	o0	d1000	p2	q21	step11	Ok:Off
+incidence	1e-9	case12	l1	o0	d1000	p2	q22	step-11	Ok:Off
+incidence	1e-9	case12	l1	o0	d1000	p2	q23	step-0.5	Ok:On
+incidence	1e-9	case13	l10	o0	d1000	p3	q0	step-0.99	Ok:On
+incidence	1e-9	case13	l10	o0	d1000	p3	q1	step0.99	Ok:On
+incidence	1e-9	case13	l10	o0	d1000	p3	q2	step-1.01	Err:Incidence
+incidence	1e-9	case13	l10	o0	d1000	p3	q3	step9	Err:Incidence
+incidence	1e-9	case13	l10	o0	d1000	p3	q4	step10	Err:Incidence
+incidence	1e-9	case13	l10	o0	d1000	p3	q5	step11	Ok:Off
+incidence	1e-9	case13	l10	o0	d1000	p3	q6	step-1.01	Err:Incidence
+region	1e-9	case2	l100	o0	d0	q7	step9	Unsettled
+incidence	1e-9	case13	l10	o0	d1000	p3	q7	step-1.01	Err:Incidence
+incidence	1e-9	case13	l10	o0	d1000	p3	q8	step-0.99	Ok:On
+incidence	1e-9	case13	l10	o0	d1000	p3	q9	step9	Err:Incidence
+incidence	1e-9	case13	l10	o0	d1000	p3	q10	step11	Ok:Off
+incidence	1e-9	case13	l10	o0	d1000	p3	q11	step11	Ok:Off
+incidence	1e-9	case13	l10	o0	d1000	p3	q12	step-1.01	Err:Incidence
+incidence	1e-9	case13	l10	o0	d1000	p3	q13	step-0.99	Ok:On
+incidence	1e-9	case13	l10	o0	d1000	p3	q14	step0	Ok:On
+incidence	1e-9	case13	l10	o0	d1000	p3	q15	step-9	Err:Incidence
+incidence	1e-9	case13	l10	o0	d1000	p3	q16	step0	Ok:On
+incidence	1e-9	case13	l10	o0	d1000	p3	q17	step-11	Ok:Off
+incidence	1e-9	case13	l10	o0	d1000	p3	q18	step0.99	Ok:On
+solid	1e-9	case6	l1	o849	d0	q2	step1.01	Err
+solid	1e-9	case6	l1	o849	d0	q3	step0	OnBoundary)
+solid	1e-9	case6	l1	o849	d0	q4	step0	OnBoundary)
+solid	1e-9	case6	l1	o849	d0	q5	step-0.5	OnBoundary)
+region	1e-9	case2	l100	o0	d0	q8	step1.01	Unsettled
+incidence	1e-9	case13	l10	o0	d1000	p3	q19	step-10	Err:Incidence
+solid	1e-9	case6	l1	o849	d0	q6	step11	Out)
+solid	1e-9	case6	l1	o849	d0	q7	step0	OnBoundary)
+solid	1e-9	case7	l10	o840	d1000	q0	step-11	In)
+region	1e-9	case2	l100	o0	d0	q9	step-1.01	Unsettled
+solid	1e-9	case7	l10	o840	d1000	q1	step10	Err
+solid	1e-9	case7	l10	o840	d1000	q2	step-11	In)
+incidence	1e-9	case13	l10	o0	d1000	p3	q20	step-10	Err:Incidence
+incidence	1e-9	case13	l10	o0	d1000	p3	q21	step1.01	Err:Incidence
+incidence	1e-9	case13	l10	o0	d1000	p3	q22	step0	Ok:On
+incidence	1e-9	case13	l10	o0	d1000	p3	q23	step-11	Ok:Off
+incidence	1e-9	case14	l100	o0	d1000	p2	q0	step-9	Err:Incidence
+incidence	1e-9	case14	l100	o0	d1000	p2	q1	step0.99	Ok:On
+incidence	1e-9	case14	l100	o0	d1000	p2	q2	step1.01	Err:Incidence
+incidence	1e-9	case14	l100	o0	d1000	p2	q3	step-1.01	Err:Incidence
+incidence	1e-9	case14	l100	o0	d1000	p2	q4	step-11	Ok:Off
+incidence	1e-9	case14	l100	o0	d1000	p2	q5	step-0.99	Ok:On
+incidence	1e-9	case14	l100	o0	d1000	p2	q6	step9	Err:Incidence
+incidence	1e-9	case14	l100	o0	d1000	p2	q7	step11	Ok:Off
+incidence	1e-9	case14	l100	o0	d1000	p2	q8	step0	Ok:On
+incidence	1e-9	case14	l100	o0	d1000	p2	q9	step0.5	Ok:On
+region	1e-9	case2	l100	o0	d0	q10	step0	Unsettled
+incidence	1e-9	case14	l100	o0	d1000	p2	q10	step-1.01	Err:Incidence
+incidence	1e-9	case14	l100	o0	d1000	p2	q11	step-1.01	Err:Incidence
+incidence	1e-9	case14	l100	o0	d1000	p2	q12	step0.99	Ok:On
+solid	1e-9	case7	l10	o840	d1000	q3	step-1.01	Err
+region	1e-9	case2	l100	o0	d0	q11	step0.5	Unsettled
+incidence	1e-9	case14	l100	o0	d1000	p2	q13	step-10	Err:Incidence
+incidence	1e-9	case14	l100	o0	d1000	p2	q14	step-0.5	Ok:On
+incidence	1e-9	case14	l100	o0	d1000	p2	q15	step-10	Err:Incidence
+incidence	1e-9	case14	l100	o0	d1000	p2	q16	step-11	Ok:Off
+incidence	1e-9	case14	l100	o0	d1000	p2	q17	step1.01	Err:Incidence
+incidence	1e-9	case14	l100	o0	d1000	p2	q18	step-0.99	Ok:On
+incidence	1e-9	case14	l100	o0	d1000	p2	q19	step0.5	Ok:On
+incidence	1e-9	case14	l100	o0	d1000	p2	q20	step0.5	Ok:On
+incidence	1e-9	case14	l100	o0	d1000	p2	q21	step11	Ok:Off
+incidence	1e-9	case14	l100	o0	d1000	p2	q22	step-1.01	Err:Incidence
+incidence	1e-9	case14	l100	o0	d1000	p2	q23	step0	Ok:On
+region	1e-9	case2	l100	o0	d0	q12	step9	Unsettled
+solid	1e-9	case7	l10	o840	d1000	q4	step1.01	Err
+solid	1e-9	case7	l10	o840	d1000	q5	step0.5	OnBoundary)
+region	1e-9	case2	l100	o0	d0	q13	step0	In
+solid	1e-9	case7	l10	o840	d1000	q6	step-0.99	OnBoundary)
+solid	1e-9	case7	l10	o840	d1000	q7	step-11	In)
+solid	1e-9	case8	l100	o750	d0	q0	step0	OnBoundary)
+incidence	1e-9	case15	l1000	o0	d1000	p3	q0	step-1.01	Err:Incidence
+region	1e-9	case2	l100	o0	d0	q14	step0.99	Unsettled
+region	1e-9	case2	l100	o0	d0	q15	step-11	OffCarrier
+solid	1e-9	case8	l100	o750	d0	q1	step0	OnBoundary)
+region	1e-9	case2	l100	o0	d0	q16	step1.01	Unsettled
+solid	1e-9	case8	l100	o750	d0	q2	step-1.01	Err
+incidence	1e-9	case15	l1000	o0	d1000	p3	q1	step-10	Err:Incidence
+incidence	1e-9	case15	l1000	o0	d1000	p3	q2	step9	Err:Incidence
+incidence	1e-9	case15	l1000	o0	d1000	p3	q3	step0	Ok:On
+incidence	1e-9	case15	l1000	o0	d1000	p3	q4	step0.5	Ok:On
+solid	1e-9	case8	l100	o750	d0	q3	step0	OnBoundary)
+incidence	1e-9	case15	l1000	o0	d1000	p3	q5	step-0.99	Ok:On
+solid	1e-9	case8	l100	o750	d0	q4	step-11	In)
+solid	1e-9	case8	l100	o750	d0	q5	step-0.5	OnBoundary)
+solid	1e-9	case8	l100	o750	d0	q6	step-10	Err
+solid	1e-9	case8	l100	o750	d0	q7	step0.5	OnBoundary)
+region	1e-9	case2	l100	o0	d0	q17	step1.01	Unsettled
+region	1e-9	case2	l100	o0	d0	q18	step11	OffCarrier
+incidence	1e-9	case15	l1000	o0	d1000	p3	q6	step1.01	Err:Incidence
+incidence	1e-9	case15	l1000	o0	d1000	p3	q7	step0.99	Ok:On
+incidence	1e-9	case15	l1000	o0	d1000	p3	q8	step-0.99	Ok:On
+region	1e-9	case2	l100	o0	d0	q19	step-1.01	Unsettled
+region	1e-9	case3	l1	o400	d0	q0	step11	OffCarrier
+incidence	1e-9	case15	l1000	o0	d1000	p3	q9	step1.01	Err:Incidence
+region	1e-9	case3	l1	o400	d0	q1	step0	Unsettled
+incidence	1e-9	case15	l1000	o0	d1000	p3	q10	step1.01	Err:Incidence
+incidence	1e-9	case15	l1000	o0	d1000	p3	q11	step0.5	Ok:On
+incidence	1e-9	case15	l1000	o0	d1000	p3	q12	step0	Ok:On
+incidence	1e-9	case15	l1000	o0	d1000	p3	q13	step9	Err:Incidence
+incidence	1e-9	case15	l1000	o0	d1000	p3	q14	step0.5	Ok:On
+incidence	1e-9	case15	l1000	o0	d1000	p3	q15	step-0.5	Ok:On
+incidence	1e-9	case15	l1000	o0	d1000	p3	q16	step-9	Err:Incidence
+incidence	1e-9	case15	l1000	o0	d1000	p3	q17	step0.5	Ok:On
+region	1e-9	case3	l1	o400	d0	q2	step-9	Unsettled
+region	1e-9	case3	l1	o400	d0	q3	step-10	Unsettled
+incidence	1e-9	case15	l1000	o0	d1000	p3	q18	step-1.01	Err:Incidence
+incidence	1e-9	case15	l1000	o0	d1000	p3	q19	step9	Err:Incidence
+incidence	1e-9	case15	l1000	o0	d1000	p3	q20	step-1.01	Err:Incidence
+incidence	1e-9	case15	l1000	o0	d1000	p3	q21	step0.99	Ok:On
+incidence	1e-9	case15	l1000	o0	d1000	p3	q22	step-9	Err:Incidence
+incidence	1e-9	case15	l1000	o0	d1000	p3	q23	step-10	Err:Incidence
+incidence	1e-9	case16	l1	o450	d1000	p2	q0	step-0.99	Ok:On
+incidence	1e-9	case16	l1	o450	d1000	p2	q1	step10	Err:Incidence
+incidence	1e-9	case16	l1	o450	d1000	p2	q2	step11	Ok:Off
+incidence	1e-9	case16	l1	o450	d1000	p2	q3	step0	Ok:On
+incidence	1e-9	case16	l1	o450	d1000	p2	q4	step-11	Ok:Off
+incidence	1e-9	case16	l1	o450	d1000	p2	q5	step-0.5	Ok:On
+region	1e-9	case3	l1	o400	d0	q4	step1.01	Unsettled
+incidence	1e-9	case16	l1	o450	d1000	p2	q6	step1.01	Err:Incidence
+incidence	1e-9	case16	l1	o450	d1000	p2	q7	step0.99	Ok:On
+incidence	1e-9	case16	l1	o450	d1000	p2	q8	step9	Err:Incidence
+incidence	1e-9	case16	l1	o450	d1000	p2	q9	step-0.5	Ok:On
+incidence	1e-9	case16	l1	o450	d1000	p2	q10	step1.01	Err:Incidence
+incidence	1e-9	case16	l1	o450	d1000	p2	q11	step-10	Err:Incidence
+incidence	1e-9	case16	l1	o450	d1000	p2	q12	step0.5	Ok:On
+incidence	1e-9	case16	l1	o450	d1000	p2	q13	step1.01	Err:Incidence
+incidence	1e-9	case16	l1	o450	d1000	p2	q14	step-1.01	Err:Incidence
+incidence	1e-9	case16	l1	o450	d1000	p2	q15	step0	Ok:On
+incidence	1e-9	case16	l1	o450	d1000	p2	q16	step11	Ok:Off
+incidence	1e-9	case16	l1	o450	d1000	p2	q17	step-0.99	Ok:On
+incidence	1e-9	case16	l1	o450	d1000	p2	q18	step11	Ok:Off
+incidence	1e-9	case16	l1	o450	d1000	p2	q19	step-11	Ok:Off
+incidence	1e-9	case16	l1	o450	d1000	p2	q20	step0	Ok:On
+incidence	1e-9	case16	l1	o450	d1000	p2	q21	step-1.01	Err:Incidence
+incidence	1e-9	case16	l1	o450	d1000	p2	q22	step11	Ok:Off
+incidence	1e-9	case16	l1	o450	d1000	p2	q23	step0.99	Ok:On
+incidence	1e-9	case17	l10	o450	d1000	p3	q0	step9	Err:Incidence
+incidence	1e-9	case17	l10	o450	d1000	p3	q1	step1.01	Err:Incidence
+incidence	1e-9	case17	l10	o450	d1000	p3	q2	step0	Ok:On
+region	1e-9	case3	l1	o400	d0	q5	step9	Unsettled
+region	1e-9	case3	l1	o400	d0	q6	step-11	OffCarrier
+incidence	1e-9	case17	l10	o450	d1000	p3	q3	step11	Ok:Off
+incidence	1e-9	case17	l10	o450	d1000	p3	q4	step-11	Ok:Off
+incidence	1e-9	case17	l10	o450	d1000	p3	q5	step10	Err:Incidence
+incidence	1e-9	case17	l10	o450	d1000	p3	q6	step-10	Err:Incidence
+incidence	1e-9	case17	l10	o450	d1000	p3	q7	step0.5	Ok:On
+incidence	1e-9	case17	l10	o450	d1000	p3	q8	step-0.5	Ok:On
+incidence	1e-9	case17	l10	o450	d1000	p3	q9	step-11	Ok:Off
+incidence	1e-9	case17	l10	o450	d1000	p3	q10	step0	Ok:On
+incidence	1e-9	case17	l10	o450	d1000	p3	q11	step0.5	Ok:On
+incidence	1e-9	case17	l10	o450	d1000	p3	q12	step10	Err:Incidence
+incidence	1e-9	case17	l10	o450	d1000	p3	q13	step-1.01	Err:Incidence
+incidence	1e-9	case17	l10	o450	d1000	p3	q14	step-11	Ok:Off
+incidence	1e-9	case17	l10	o450	d1000	p3	q15	step-11	Ok:Off
+incidence	1e-9	case17	l10	o450	d1000	p3	q16	step-1.01	Err:Incidence
+region	1e-9	case3	l1	o400	d0	q7	step-1.01	Unsettled
+incidence	1e-9	case17	l10	o450	d1000	p3	q17	step11	Ok:Off
+incidence	1e-9	case17	l10	o450	d1000	p3	q18	step9	Err:Incidence
+region	1e-9	case3	l1	o400	d0	q8	step-0.5	In
+incidence	1e-9	case17	l10	o450	d1000	p3	q19	step-9	Err:Incidence
+incidence	1e-9	case17	l10	o450	d1000	p3	q20	step11	Ok:Off
+incidence	1e-9	case17	l10	o450	d1000	p3	q21	step0.5	Ok:On
+incidence	1e-9	case17	l10	o450	d1000	p3	q22	step9	Err:Incidence
+incidence	1e-9	case17	l10	o450	d1000	p3	q23	step-0.99	Ok:On
+incidence	1e-9	case18	l100	o450	d1000	p2	q0	step0	Ok:On
+incidence	1e-9	case18	l100	o450	d1000	p2	q1	step10	Err:Incidence
+incidence	1e-9	case18	l100	o450	d1000	p2	q2	step11	Ok:Off
+incidence	1e-9	case18	l100	o450	d1000	p2	q3	step-0.99	Ok:On
+incidence	1e-9	case18	l100	o450	d1000	p2	q4	step-11	Ok:Off
+incidence	1e-9	case18	l100	o450	d1000	p2	q5	step10	Err:Incidence
+incidence	1e-9	case18	l100	o450	d1000	p2	q6	step0.5	Ok:On
+incidence	1e-9	case18	l100	o450	d1000	p2	q7	step0	Ok:On
+incidence	1e-9	case18	l100	o450	d1000	p2	q8	step0	Ok:On
+incidence	1e-9	case18	l100	o450	d1000	p2	q9	step-1.01	Err:Incidence
+incidence	1e-9	case18	l100	o450	d1000	p2	q10	step-1.01	Err:Incidence
+incidence	1e-9	case18	l100	o450	d1000	p2	q11	step9	Err:Incidence
+incidence	1e-9	case18	l100	o450	d1000	p2	q12	step-0.99	Ok:On
+incidence	1e-9	case18	l100	o450	d1000	p2	q13	step-11	Ok:Off
+incidence	1e-9	case18	l100	o450	d1000	p2	q14	step9	Err:Incidence
+incidence	1e-9	case18	l100	o450	d1000	p2	q15	step-0.99	Ok:On
+incidence	1e-9	case18	l100	o450	d1000	p2	q16	step11	Ok:Off
+incidence	1e-9	case18	l100	o450	d1000	p2	q17	step1.01	Err:Incidence
+incidence	1e-9	case18	l100	o450	d1000	p2	q18	step0.99	Ok:On
+incidence	1e-9	case18	l100	o450	d1000	p2	q19	step1.01	Err:Incidence
+incidence	1e-9	case18	l100	o450	d1000	p2	q20	step11	Ok:Off
+incidence	1e-9	case18	l100	o450	d1000	p2	q21	step-0.99	Ok:On
+incidence	1e-9	case18	l100	o450	d1000	p2	q22	step0.5	Ok:On
+incidence	1e-9	case18	l100	o450	d1000	p2	q23	step-11	Ok:Off
+incidence	1e-9	case19	l1000	o0	d1000	p3	q0	step-0.99	Ok:On
+incidence	1e-9	case19	l1000	o0	d1000	p3	q1	step-9	Err:Incidence
+incidence	1e-9	case19	l1000	o0	d1000	p3	q2	step-9	Err:Incidence
+incidence	1e-9	case19	l1000	o0	d1000	p3	q3	step-0.5	Ok:On
+incidence	1e-9	case19	l1000	o0	d1000	p3	q4	step-0.5	Ok:On
+region	1e-9	case3	l1	o400	d0	q9	step-0.5	Unsettled
+incidence	1e-9	case19	l1000	o0	d1000	p3	q5	step1.01	Err:Incidence
+incidence	1e-9	case19	l1000	o0	d1000	p3	q6	step0	Ok:On
+incidence	1e-9	case19	l1000	o0	d1000	p3	q7	step-11	Ok:Off
+incidence	1e-9	case19	l1000	o0	d1000	p3	q8	step-0.99	Ok:On
+incidence	1e-9	case19	l1000	o0	d1000	p3	q9	step-11	Ok:Off
+incidence	1e-9	case19	l1000	o0	d1000	p3	q10	step0	Ok:On
+incidence	1e-9	case19	l1000	o0	d1000	p3	q11	step-0.99	Ok:On
+incidence	1e-9	case19	l1000	o0	d1000	p3	q12	step9	Err:Incidence
+incidence	1e-9	case19	l1000	o0	d1000	p3	q13	step11	Ok:Off
+incidence	1e-9	case19	l1000	o0	d1000	p3	q14	step9	Err:Incidence
+incidence	1e-9	case19	l1000	o0	d1000	p3	q15	step-0.99	Ok:On
+incidence	1e-9	case19	l1000	o0	d1000	p3	q16	step-0.5	Ok:On
+incidence	1e-9	case19	l1000	o0	d1000	p3	q17	step-1.01	Err:Incidence
+incidence	1e-9	case19	l1000	o0	d1000	p3	q18	step-0.5	Ok:On
+incidence	1e-9	case19	l1000	o0	d1000	p3	q19	step-9	Err:Incidence
+incidence	1e-9	case19	l1000	o0	d1000	p3	q20	step-0.99	Ok:On
+region	1e-9	case3	l1	o400	d0	q10	step0.99	Unsettled
+incidence	1e-9	case19	l1000	o0	d1000	p3	q21	step-10	Err:Incidence
+incidence	1e-9	case19	l1000	o0	d1000	p3	q22	step-10	Err:Incidence
+incidence	1e-9	case19	l1000	o0	d1000	p3	q23	step-0.99	Ok:On
+incidence	1e-9	case20	l1	o-999	d1000	p2	q0	step-9	Err:Incidence
+incidence	1e-9	case20	l1	o-999	d1000	p2	q1	step0.5	Ok:On
+incidence	1e-9	case20	l1	o-999	d1000	p2	q2	step-10	Err:Incidence
+incidence	1e-9	case20	l1	o-999	d1000	p2	q3	step-1.01	Err:Incidence
+region	1e-9	case3	l1	o400	d0	q11	step9	Unsettled
+incidence	1e-9	case20	l1	o-999	d1000	p2	q4	step10	Err:Incidence
+incidence	1e-9	case20	l1	o-999	d1000	p2	q5	step-9	Err:Incidence
+incidence	1e-9	case20	l1	o-999	d1000	p2	q6	step0.5	Ok:On
+incidence	1e-9	case20	l1	o-999	d1000	p2	q7	step0	Ok:On
+incidence	1e-9	case20	l1	o-999	d1000	p2	q8	step-10	Err:Incidence
+incidence	1e-9	case20	l1	o-999	d1000	p2	q9	step0.5	Ok:On
+region	1e-9	case3	l1	o400	d0	q12	step-0.99	In
+incidence	1e-9	case20	l1	o-999	d1000	p2	q10	step-10	Err:Incidence
+incidence	1e-9	case20	l1	o-999	d1000	p2	q11	step-10	Err:Incidence
+incidence	1e-9	case20	l1	o-999	d1000	p2	q12	step-11	Ok:Off
+incidence	1e-9	case20	l1	o-999	d1000	p2	q13	step-1.01	Err:Incidence
+incidence	1e-9	case20	l1	o-999	d1000	p2	q14	step-11	Ok:Off
+incidence	1e-9	case20	l1	o-999	d1000	p2	q15	step-9	Err:Incidence
+incidence	1e-9	case20	l1	o-999	d1000	p2	q16	step9	Err:Incidence
+incidence	1e-9	case20	l1	o-999	d1000	p2	q17	step9	Err:Incidence
+incidence	1e-9	case20	l1	o-999	d1000	p2	q18	step1.01	Err:Incidence
+incidence	1e-9	case20	l1	o-999	d1000	p2	q19	step-1.01	Err:Incidence
+incidence	1e-9	case20	l1	o-999	d1000	p2	q20	step1.01	Err:Incidence
+incidence	1e-9	case20	l1	o-999	d1000	p2	q21	step-10	Err:Incidence
+incidence	1e-9	case20	l1	o-999	d1000	p2	q22	step-0.5	Ok:On
+incidence	1e-9	case20	l1	o-999	d1000	p2	q23	step9	Err:Incidence
+region	1e-9	case3	l1	o400	d0	q13	step0.99	Unsettled
+incidence	1e-9	case21	l10	o-999	d1000	p3	q0	step10	Err:Incidence
+incidence	1e-9	case21	l10	o-999	d1000	p3	q1	step1.01	Err:Incidence
+incidence	1e-9	case21	l10	o-999	d1000	p3	q2	step0.99	Ok:On
+incidence	1e-9	case21	l10	o-999	d1000	p3	q3	step11	Ok:Off
+incidence	1e-9	case21	l10	o-999	d1000	p3	q4	step0.5	Ok:On
+incidence	1e-9	case21	l10	o-999	d1000	p3	q5	step0	Ok:On
+incidence	1e-9	case21	l10	o-999	d1000	p3	q6	step-1.01	Err:Incidence
+incidence	1e-9	case21	l10	o-999	d1000	p3	q7	step-0.5	Ok:On
+incidence	1e-9	case21	l10	o-999	d1000	p3	q8	step-11	Ok:Off
+incidence	1e-9	case21	l10	o-999	d1000	p3	q9	step-0.5	Ok:On
+incidence	1e-9	case21	l10	o-999	d1000	p3	q10	step9	Err:Incidence
+incidence	1e-9	case21	l10	o-999	d1000	p3	q11	step-11	Ok:Off
+incidence	1e-9	case21	l10	o-999	d1000	p3	q12	step0	Ok:On
+incidence	1e-9	case21	l10	o-999	d1000	p3	q13	step-9	Err:Incidence
+incidence	1e-9	case21	l10	o-999	d1000	p3	q14	step11	Ok:Off
+incidence	1e-9	case21	l10	o-999	d1000	p3	q15	step0.5	Ok:On
+incidence	1e-9	case21	l10	o-999	d1000	p3	q16	step0.99	Ok:On
+incidence	1e-9	case21	l10	o-999	d1000	p3	q17	step10	Err:Incidence
+incidence	1e-9	case21	l10	o-999	d1000	p3	q18	step0.99	Ok:On
+incidence	1e-9	case21	l10	o-999	d1000	p3	q19	step-0.99	Ok:On
+incidence	1e-9	case21	l10	o-999	d1000	p3	q20	step0.99	Ok:On
+incidence	1e-9	case21	l10	o-999	d1000	p3	q21	step1.01	Err:Incidence
+incidence	1e-9	case21	l10	o-999	d1000	p3	q22	step-10	Err:Incidence
+incidence	1e-9	case21	l10	o-999	d1000	p3	q23	step-11	Ok:Off
+incidence	1e-9	case22	l100	o-999	d1000	p2	q0	step-11	Ok:Off
+incidence	1e-9	case22	l100	o-999	d1000	p2	q1	step-10	Err:Incidence
+incidence	1e-9	case22	l100	o-999	d1000	p2	q2	step-0.99	Ok:On
+incidence	1e-9	case22	l100	o-999	d1000	p2	q3	step1.01	Err:Incidence
+incidence	1e-9	case22	l100	o-999	d1000	p2	q4	step0	Ok:On
+incidence	1e-9	case22	l100	o-999	d1000	p2	q5	step11	Ok:Off
+incidence	1e-9	case22	l100	o-999	d1000	p2	q6	step10	Err:Incidence
+incidence	1e-9	case22	l100	o-999	d1000	p2	q7	step-11	Ok:Off
+incidence	1e-9	case22	l100	o-999	d1000	p2	q8	step0.5	Ok:On
+incidence	1e-9	case22	l100	o-999	d1000	p2	q9	step11	Ok:Off
+incidence	1e-9	case22	l100	o-999	d1000	p2	q10	step-0.5	Ok:On
+incidence	1e-9	case22	l100	o-999	d1000	p2	q11	step-9	Err:Incidence
+incidence	1e-9	case22	l100	o-999	d1000	p2	q12	step-0.5	Ok:On
+incidence	1e-9	case22	l100	o-999	d1000	p2	q13	step-9	Err:Incidence
+incidence	1e-9	case22	l100	o-999	d1000	p2	q14	step11	Ok:Off
+incidence	1e-9	case22	l100	o-999	d1000	p2	q15	step-0.99	Ok:On
+region	1e-9	case3	l1	o400	d0	q14	step0.5	Unsettled
+incidence	1e-9	case22	l100	o-999	d1000	p2	q16	step-10	Err:Incidence
+incidence	1e-9	case22	l100	o-999	d1000	p2	q17	step10	Err:Incidence
+incidence	1e-9	case22	l100	o-999	d1000	p2	q18	step-1.01	Err:Incidence
+incidence	1e-9	case22	l100	o-999	d1000	p2	q19	step0	Ok:On
+incidence	1e-9	case22	l100	o-999	d1000	p2	q20	step-1.01	Err:Incidence
+incidence	1e-9	case22	l100	o-999	d1000	p2	q21	step-9	Err:Incidence
+incidence	1e-9	case22	l100	o-999	d1000	p2	q22	step1.01	Err:Incidence
+incidence	1e-9	case22	l100	o-999	d1000	p2	q23	step1.01	Err:Incidence
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q0	step11	Ok:Off
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q1	step0.99	Ok:On
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q2	step0.5	Ok:On
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q3	step-9	Err:Incidence
+region	1e-9	case3	l1	o400	d0	q15	step0.99	Unsettled
+region	1e-9	case3	l1	o400	d0	q16	step11	OffCarrier
+region	1e-9	case3	l1	o400	d0	q17	step-11	OffCarrier
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q4	step-10	Err:Incidence
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q5	step-9	Err:Incidence
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q6	step0.5	Ok:On
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q7	step0.5	Ok:On
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q8	step0	Ok:On
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q9	step-0.5	Ok:On
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q10	step-9	Err:Incidence
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q11	step9	Err:Incidence
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q12	step11	Ok:Off
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q13	step0.99	Ok:On
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q14	step0.5	Ok:On
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q15	step0	Ok:On
+region	1e-9	case3	l1	o400	d0	q18	step-0.5	Unsettled
+region	1e-9	case3	l1	o400	d0	q19	step-11	OffCarrier
+region	1e-9	case4	l10	o400	d0	q0	step-11	OffCarrier
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q16	step-1.01	Err:Incidence
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q17	step-0.99	Ok:On
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q18	step9	Err:Incidence
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q19	step0.5	Ok:On
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q20	step-11	Ok:Off
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q21	step10	Err:Incidence
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q22	step-0.99	Ok:On
+incidence	1e-9	case23	l1000	o-999	d1000	p3	q23	step0.5	Ok:On
+incidence	1e-9	case24	l1	o0	d1000000	p2	q0	step0.5	Ok:On
+incidence	1e-9	case24	l1	o0	d1000000	p2	q1	step9	Err:Incidence
+region	1e-9	case4	l10	o400	d0	q1	step10	Unsettled
+incidence	1e-9	case24	l1	o0	d1000000	p2	q2	step-10	Err:Incidence
+incidence	1e-9	case24	l1	o0	d1000000	p2	q3	step-0.99	Ok:On
+incidence	1e-9	case24	l1	o0	d1000000	p2	q4	step-0.99	Ok:On
+incidence	1e-9	case24	l1	o0	d1000000	p2	q5	step9	Err:Incidence
+incidence	1e-9	case24	l1	o0	d1000000	p2	q6	step-0.99	Ok:On
+region	1e-9	case4	l10	o400	d0	q2	step10	Unsettled
+region	1e-9	case4	l10	o400	d0	q3	step-11	OffCarrier
+incidence	1e-9	case24	l1	o0	d1000000	p2	q7	step10	Err:Incidence
+incidence	1e-9	case24	l1	o0	d1000000	p2	q8	step0.99	Ok:On
+incidence	1e-9	case24	l1	o0	d1000000	p2	q9	step-11	Ok:Off
+incidence	1e-9	case24	l1	o0	d1000000	p2	q10	step-10	Err:Incidence
+incidence	1e-9	case24	l1	o0	d1000000	p2	q11	step10	Err:Incidence
+incidence	1e-9	case24	l1	o0	d1000000	p2	q12	step9	Err:Incidence
+incidence	1e-9	case24	l1	o0	d1000000	p2	q13	step-11	Ok:Off
+incidence	1e-9	case24	l1	o0	d1000000	p2	q14	step0	Ok:On
+incidence	1e-9	case24	l1	o0	d1000000	p2	q15	step-10	Err:Incidence
+incidence	1e-9	case24	l1	o0	d1000000	p2	q16	step0.5	Ok:On
+incidence	1e-9	case24	l1	o0	d1000000	p2	q17	step9	Err:Incidence
+incidence	1e-9	case24	l1	o0	d1000000	p2	q18	step1.01	Err:Incidence
+incidence	1e-9	case24	l1	o0	d1000000	p2	q19	step-10	Err:Incidence
+incidence	1e-9	case24	l1	o0	d1000000	p2	q20	step10	Err:Incidence
+incidence	1e-9	case24	l1	o0	d1000000	p2	q21	step-0.5	Ok:On
+incidence	1e-9	case24	l1	o0	d1000000	p2	q22	step-0.5	Ok:On
+incidence	1e-9	case24	l1	o0	d1000000	p2	q23	step1.01	Err:Incidence
+incidence	1e-9	case25	l10	o0	d1000000	p3	q0	step-0.99	Ok:On
+incidence	1e-9	case25	l10	o0	d1000000	p3	q1	step9	Err:Incidence
+incidence	1e-9	case25	l10	o0	d1000000	p3	q2	step0.99	Ok:On
+incidence	1e-9	case25	l10	o0	d1000000	p3	q3	step-10	Err:Incidence
+incidence	1e-9	case25	l10	o0	d1000000	p3	q4	step11	Ok:Off
+incidence	1e-9	case25	l10	o0	d1000000	p3	q5	step-1.01	Err:Incidence
+incidence	1e-9	case25	l10	o0	d1000000	p3	q6	step0	Ok:On
+incidence	1e-9	case25	l10	o0	d1000000	p3	q7	step0.99	Ok:On
+incidence	1e-9	case25	l10	o0	d1000000	p3	q8	step11	Ok:Off
+incidence	1e-9	case25	l10	o0	d1000000	p3	q9	step-11	Ok:Off
+incidence	1e-9	case25	l10	o0	d1000000	p3	q10	step-11	Ok:Off
+incidence	1e-9	case25	l10	o0	d1000000	p3	q11	step0	Ok:On
+incidence	1e-9	case25	l10	o0	d1000000	p3	q12	step0.99	Ok:On
+incidence	1e-9	case25	l10	o0	d1000000	p3	q13	step9	Err:Incidence
+incidence	1e-9	case25	l10	o0	d1000000	p3	q14	step0.99	Ok:On
+incidence	1e-9	case25	l10	o0	d1000000	p3	q15	step11	Ok:Off
+incidence	1e-9	case25	l10	o0	d1000000	p3	q16	step-11	Ok:Off
+incidence	1e-9	case25	l10	o0	d1000000	p3	q17	step-0.99	Ok:On
+incidence	1e-9	case25	l10	o0	d1000000	p3	q18	step1.01	Err:Incidence
+incidence	1e-9	case25	l10	o0	d1000000	p3	q19	step9	Err:Incidence
+incidence	1e-9	case25	l10	o0	d1000000	p3	q20	step-1.01	Err:Incidence
+incidence	1e-9	case25	l10	o0	d1000000	p3	q21	step11	Ok:Off
+incidence	1e-9	case25	l10	o0	d1000000	p3	q22	step-9	Err:Incidence
+incidence	1e-9	case25	l10	o0	d1000000	p3	q23	step0.99	Ok:On
+incidence	1e-9	case26	l100	o0	d1000000	p2	q0	step-1.01	Err:Incidence
+region	1e-9	case4	l10	o400	d0	q4	step-1.01	Unsettled
+incidence	1e-9	case26	l100	o0	d1000000	p2	q1	step11	Ok:Off
+incidence	1e-9	case26	l100	o0	d1000000	p2	q2	step11	Ok:Off
+incidence	1e-9	case26	l100	o0	d1000000	p2	q3	step-11	Ok:Off
+incidence	1e-9	case26	l100	o0	d1000000	p2	q4	step1.01	Err:Incidence
+incidence	1e-9	case26	l100	o0	d1000000	p2	q5	step10	Err:Incidence
+incidence	1e-9	case26	l100	o0	d1000000	p2	q6	step-1.01	Err:Incidence
+incidence	1e-9	case26	l100	o0	d1000000	p2	q7	step-1.01	Err:Incidence
+incidence	1e-9	case26	l100	o0	d1000000	p2	q8	step-9	Err:Incidence
+incidence	1e-9	case26	l100	o0	d1000000	p2	q9	step-10	Err:Incidence
+incidence	1e-9	case26	l100	o0	d1000000	p2	q10	step-0.5	Ok:On
+incidence	1e-9	case26	l100	o0	d1000000	p2	q11	step9	Err:Incidence
+incidence	1e-9	case26	l100	o0	d1000000	p2	q12	step0	Ok:On
+incidence	1e-9	case26	l100	o0	d1000000	p2	q13	step1.01	Err:Incidence
+incidence	1e-9	case26	l100	o0	d1000000	p2	q14	step-11	Ok:Off
+incidence	1e-9	case26	l100	o0	d1000000	p2	q15	step0	Ok:On
+incidence	1e-9	case26	l100	o0	d1000000	p2	q16	step-9	Err:Incidence
+incidence	1e-9	case26	l100	o0	d1000000	p2	q17	step0.5	Ok:On
+incidence	1e-9	case26	l100	o0	d1000000	p2	q18	step-11	Ok:Off
+incidence	1e-9	case26	l100	o0	d1000000	p2	q19	step-0.5	Ok:On
+incidence	1e-9	case26	l100	o0	d1000000	p2	q20	step-0.99	Ok:On
+incidence	1e-9	case26	l100	o0	d1000000	p2	q21	step-0.5	Ok:On
+incidence	1e-9	case26	l100	o0	d1000000	p2	q22	step9	Err:Incidence
+incidence	1e-9	case26	l100	o0	d1000000	p2	q23	step-0.99	Ok:On
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q0	step0.99	Ok:On
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q1	step-0.5	Ok:On
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q2	step-11	Ok:Off
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q3	step-1.01	Err:Incidence
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q4	step-11	Ok:Off
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q5	step11	Ok:Off
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q6	step0.99	Ok:On
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q7	step1.01	Err:Incidence
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q8	step-0.5	Ok:On
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q9	step10	Err:Incidence
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q10	step-9	Err:Incidence
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q11	step0.5	Ok:On
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q12	step-9	Err:Incidence
+region	1e-9	case4	l10	o400	d0	q5	step-0.5	Unsettled
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q13	step-10	Err:Incidence
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q14	step0	Ok:On
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q15	step1.01	Err:Incidence
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q16	step1.01	Err:Incidence
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q17	step-9	Err:Incidence
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q18	step-0.5	Ok:On
+region	1e-9	case4	l10	o400	d0	q6	step0	Unsettled
+region	1e-9	case4	l10	o400	d0	q7	step-11	OffCarrier
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q19	step-1.01	Err:Incidence
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q20	step1.01	Err:Incidence
+region	1e-9	case4	l10	o400	d0	q8	step1.01	Unsettled
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q21	step1.01	Err:Incidence
+region	1e-9	case4	l10	o400	d0	q9	step-1.01	Unsettled
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q22	step-10	Err:Incidence
+incidence	1e-9	case27	l1000	o0	d1000000	p3	q23	step-0.99	Ok:On
+incidence	1e-9	case28	l1	o450	d1000000	p2	q0	step0	Ok:On
+incidence	1e-9	case28	l1	o450	d1000000	p2	q1	step0	Ok:On
+incidence	1e-9	case28	l1	o450	d1000000	p2	q2	step-10	Err:Incidence
+incidence	1e-9	case28	l1	o450	d1000000	p2	q3	step-0.99	Ok:On
+incidence	1e-9	case28	l1	o450	d1000000	p2	q4	step9	Err:Incidence
+incidence	1e-9	case28	l1	o450	d1000000	p2	q5	step-10	Err:Incidence
+incidence	1e-9	case28	l1	o450	d1000000	p2	q6	step-11	Ok:Off
+incidence	1e-9	case28	l1	o450	d1000000	p2	q7	step-1.01	Err:Incidence
+incidence	1e-9	case28	l1	o450	d1000000	p2	q8	step10	Err:Incidence
+region	1e-9	case4	l10	o400	d0	q10	step1.01	Unsettled
+region	1e-9	case4	l10	o400	d0	q11	step9	Unsettled
+incidence	1e-9	case28	l1	o450	d1000000	p2	q9	step-10	Err:Incidence
+incidence	1e-9	case28	l1	o450	d1000000	p2	q10	step-1.01	Err:Incidence
+incidence	1e-9	case28	l1	o450	d1000000	p2	q11	step0.5	Ok:On
+incidence	1e-9	case28	l1	o450	d1000000	p2	q12	step-0.99	Ok:On
+incidence	1e-9	case28	l1	o450	d1000000	p2	q13	step11	Ok:Off
+incidence	1e-9	case28	l1	o450	d1000000	p2	q14	step0	Ok:On
+incidence	1e-9	case28	l1	o450	d1000000	p2	q15	step-9	Err:Incidence
+incidence	1e-9	case28	l1	o450	d1000000	p2	q16	step0.5	Ok:On
+incidence	1e-9	case28	l1	o450	d1000000	p2	q17	step1.01	Err:Incidence
+incidence	1e-9	case28	l1	o450	d1000000	p2	q18	step9	Err:Incidence
+incidence	1e-9	case28	l1	o450	d1000000	p2	q19	step-11	Ok:Off
+incidence	1e-9	case28	l1	o450	d1000000	p2	q20	step0.5	Ok:On
+incidence	1e-9	case28	l1	o450	d1000000	p2	q21	step11	Ok:Off
+incidence	1e-9	case28	l1	o450	d1000000	p2	q22	step0.99	Ok:On
+incidence	1e-9	case28	l1	o450	d1000000	p2	q23	step11	Ok:Off
+incidence	1e-9	case29	l10	o450	d1000000	p3	q0	step-1.01	Err:Incidence
+incidence	1e-9	case29	l10	o450	d1000000	p3	q1	step0.99	Ok:On
+incidence	1e-9	case29	l10	o450	d1000000	p3	q2	step-1.01	Err:Incidence
+incidence	1e-9	case29	l10	o450	d1000000	p3	q3	step-1.01	Err:Incidence
+incidence	1e-9	case29	l10	o450	d1000000	p3	q4	step-0.99	Ok:On
+incidence	1e-9	case29	l10	o450	d1000000	p3	q5	step11	Ok:Off
+incidence	1e-9	case29	l10	o450	d1000000	p3	q6	step-0.5	Ok:On
+incidence	1e-9	case29	l10	o450	d1000000	p3	q7	step-0.5	Ok:On
+incidence	1e-9	case29	l10	o450	d1000000	p3	q8	step-11	Ok:Off
+incidence	1e-9	case29	l10	o450	d1000000	p3	q9	step11	Ok:Off
+incidence	1e-9	case29	l10	o450	d1000000	p3	q10	step1.01	Err:Incidence
+incidence	1e-9	case29	l10	o450	d1000000	p3	q11	step-1.01	Err:Incidence
+incidence	1e-9	case29	l10	o450	d1000000	p3	q12	step-0.5	Ok:On
+incidence	1e-9	case29	l10	o450	d1000000	p3	q13	step-9	Err:Incidence
+incidence	1e-9	case29	l10	o450	d1000000	p3	q14	step1.01	Err:Incidence
+incidence	1e-9	case29	l10	o450	d1000000	p3	q15	step-1.01	Err:Incidence
+incidence	1e-9	case29	l10	o450	d1000000	p3	q16	step-10	Err:Incidence
+region	1e-9	case4	l10	o400	d0	q12	step1.01	Unsettled
+incidence	1e-9	case29	l10	o450	d1000000	p3	q17	step-10	Err:Incidence
+region	1e-9	case4	l10	o400	d0	q13	step-1.01	Unsettled
+incidence	1e-9	case29	l10	o450	d1000000	p3	q18	step10	Err:Incidence
+incidence	1e-9	case29	l10	o450	d1000000	p3	q19	step-11	Ok:Off
+incidence	1e-9	case29	l10	o450	d1000000	p3	q20	step-1.01	Err:Incidence
+incidence	1e-9	case29	l10	o450	d1000000	p3	q21	step1.01	Err:Incidence
+incidence	1e-9	case29	l10	o450	d1000000	p3	q22	step-0.5	Ok:On
+incidence	1e-9	case29	l10	o450	d1000000	p3	q23	step-0.5	Ok:On
+incidence	1e-9	case30	l100	o450	d1000000	p2	q0	step-0.99	Ok:On
+incidence	1e-9	case30	l100	o450	d1000000	p2	q1	step-9	Err:Incidence
+incidence	1e-9	case30	l100	o450	d1000000	p2	q2	step-9	Err:Incidence
+incidence	1e-9	case30	l100	o450	d1000000	p2	q3	step9	Err:Incidence
+incidence	1e-9	case30	l100	o450	d1000000	p2	q4	step-0.99	Ok:On
+incidence	1e-9	case30	l100	o450	d1000000	p2	q5	step11	Ok:Off
+incidence	1e-9	case30	l100	o450	d1000000	p2	q6	step-11	Ok:Off
+incidence	1e-9	case30	l100	o450	d1000000	p2	q7	step-1.01	Err:Incidence
+incidence	1e-9	case30	l100	o450	d1000000	p2	q8	step-10	Err:Incidence
+incidence	1e-9	case30	l100	o450	d1000000	p2	q9	step0.5	Ok:On
+incidence	1e-9	case30	l100	o450	d1000000	p2	q10	step10	Err:Incidence
+incidence	1e-9	case30	l100	o450	d1000000	p2	q11	step0	Ok:On
+incidence	1e-9	case30	l100	o450	d1000000	p2	q12	step-1.01	Err:Incidence
+incidence	1e-9	case30	l100	o450	d1000000	p2	q13	step-11	Ok:Off
+incidence	1e-9	case30	l100	o450	d1000000	p2	q14	step9	Err:Incidence
+incidence	1e-9	case30	l100	o450	d1000000	p2	q15	step-1.01	Err:Incidence
+region	1e-9	case4	l10	o400	d0	q14	step9	Unsettled
+region	1e-9	case4	l10	o400	d0	q15	step11	OffCarrier
+region	1e-9	case4	l10	o400	d0	q16	step0	In
+incidence	1e-9	case30	l100	o450	d1000000	p2	q16	step10	Err:Incidence
+incidence	1e-9	case30	l100	o450	d1000000	p2	q17	step9	Err:Incidence
+incidence	1e-9	case30	l100	o450	d1000000	p2	q18	step0	Ok:On
+incidence	1e-9	case30	l100	o450	d1000000	p2	q19	step-1.01	Err:Incidence
+incidence	1e-9	case30	l100	o450	d1000000	p2	q20	step9	Err:Incidence
+incidence	1e-9	case30	l100	o450	d1000000	p2	q21	step-11	Ok:Off
+incidence	1e-9	case30	l100	o450	d1000000	p2	q22	step-9	Err:Incidence
+incidence	1e-9	case30	l100	o450	d1000000	p2	q23	step0.99	Ok:On
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q0	step0.99	Ok:On
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q1	step-1.01	Err:Incidence
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q2	step-11	Ok:Off
+region	1e-9	case4	l10	o400	d0	q17	step0	Unsettled
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q3	step11	Ok:Off
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q4	step-10	Err:Incidence
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q5	step-0.99	Ok:On
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q6	step0	Ok:On
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q7	step-11	Ok:Off
+region	1e-9	case4	l10	o400	d0	q18	step1.01	Unsettled
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q8	step10	Err:Incidence
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q9	step-0.99	Ok:On
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q10	step-9	Err:Incidence
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q11	step-10	Err:Incidence
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q12	step-9	Err:Incidence
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q13	step-0.5	Ok:On
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q14	step-0.5	Ok:On
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q15	step0.99	Ok:On
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q16	step0.99	Ok:On
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q17	step0	Ok:On
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q18	step-0.5	Ok:On
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q19	step0	Ok:On
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q20	step9	Err:Incidence
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q21	step10	Err:Incidence
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q22	step-1.01	Err:Incidence
+incidence	1e-9	case31	l1000	o0	d1000000	p3	q23	step9	Err:Incidence
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q0	step-9	Err:Incidence
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q1	step0	Ok:On
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q2	step-9	Err:Incidence
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q3	step0.99	Ok:On
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q4	step-10	Err:Incidence
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q5	step0.5	Ok:On
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q6	step0	Ok:On
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q7	step-10	Err:Incidence
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q8	step-9	Err:Incidence
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q9	step0	Ok:On
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q10	step-1.01	Err:Incidence
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q11	step-1.01	Err:Incidence
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q12	step9	Err:Incidence
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q13	step10	Err:Incidence
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q14	step10	Err:Incidence
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q15	step-11	Ok:Off
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q16	step1.01	Err:Incidence
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q17	step-11	Ok:Off
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q18	step-1.01	Err:Incidence
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q19	step-0.5	Ok:On
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q20	step0.99	Ok:On
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q21	step-1.01	Err:Incidence
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q22	step9	Err:Incidence
+incidence	1e-9	case32	l1	o-999	d1000000	p2	q23	step-9	Err:Incidence
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q0	step-9	Err:Incidence
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q1	step-11	Ok:Off
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q2	step-0.99	Ok:On
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q3	step10	Err:Incidence
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q4	step1.01	Err:Incidence
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q5	step-1.01	Err:Incidence
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q6	step0.5	Ok:On
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q7	step10	Err:Incidence
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q8	step0.5	Ok:On
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q9	step9	Err:Incidence
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q10	step-11	Ok:Off
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q11	step-11	Ok:Off
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q12	step-11	Ok:Off
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q13	step1.01	Err:Incidence
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q14	step-0.99	Ok:On
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q15	step0.5	Ok:On
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q16	step-0.5	Ok:On
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q17	step10	Err:Incidence
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q18	step-1.01	Err:Incidence
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q19	step0	Ok:On
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q20	step-9	Err:Incidence
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q21	step0.5	Ok:On
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q22	step10	Err:Incidence
+incidence	1e-9	case33	l10	o-999	d1000000	p3	q23	step0.5	Ok:On
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q0	step-9	Err:Incidence
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q1	step0.99	Ok:On
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q2	step-0.99	Ok:On
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q3	step10	Err:Incidence
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q4	step0.5	Ok:On
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q5	step-0.5	Ok:On
+region	1e-9	case4	l10	o400	d0	q19	step-1.01	Unsettled
+region	1e-9	case5	l100	o400	d0	q0	step-10	Unsettled
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q6	step-10	Err:Incidence
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q7	step9	Err:Incidence
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q8	step-0.5	Ok:On
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q9	step9	Err:Incidence
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q10	step10	Err:Incidence
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q11	step-10	Err:Incidence
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q12	step-1.01	Err:Incidence
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q13	step1.01	Err:Incidence
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q14	step-0.99	Ok:On
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q15	step-0.99	Ok:On
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q16	step0	Ok:On
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q17	step-0.99	Ok:On
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q18	step0	Ok:On
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q19	step9	Err:Incidence
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q20	step1.01	Err:Incidence
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q21	step0.5	Ok:On
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q22	step-10	Err:Incidence
+incidence	1e-9	case34	l100	o-999	d1000000	p2	q23	step10	Err:Incidence
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q0	step-11	Ok:Off
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q1	step0.99	Ok:On
+region	1e-9	case5	l100	o400	d0	q1	step0	Unsettled
+region	1e-9	case5	l100	o400	d0	q2	step-10	Unsettled
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q2	step1.01	Err:Incidence
+region	1e-9	case5	l100	o400	d0	q3	step-1.01	Unsettled
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q3	step-1.01	Err:Incidence
+region	1e-9	case5	l100	o400	d0	q4	step-9	Unsettled
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q4	step-9	Err:Incidence
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q5	step0	Ok:On
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q6	step0	Ok:On
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q7	step-10	Err:Incidence
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q8	step0.99	Ok:On
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q9	step-1.01	Err:Incidence
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q10	step-0.99	Ok:On
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q11	step0	Ok:On
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q12	step10	Err:Incidence
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q13	step0	Ok:On
+region	1e-9	case5	l100	o400	d0	q5	step-1.01	Unsettled
+region	1e-9	case5	l100	o400	d0	q6	step-1.01	Unsettled
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q14	step-1.01	Err:Incidence
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q15	step0	Ok:On
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q16	step-10	Err:Incidence
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q17	step9	Err:Incidence
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q18	step11	Ok:Off
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q19	step9	Err:Incidence
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q20	step-0.5	Ok:On
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q21	step-0.99	Ok:On
+region	1e-9	case5	l100	o400	d0	q7	step1.01	Unsettled
+region	1e-9	case5	l100	o400	d0	q8	step-11	OffCarrier
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q22	step-10	Err:Incidence
+region	1e-9	case5	l100	o400	d0	q9	step1.01	Unsettled
+incidence	1e-9	case35	l1000	o-999	d1000000	p3	q23	step1.01	Err:Incidence
+region	1e-9	case5	l100	o400	d0	q10	step1.01	Unsettled
+region	1e-9	case5	l100	o400	d0	q11	step-9	Unsettled
+region	1e-9	case5	l100	o400	d0	q12	step1.01	Unsettled
+region	1e-9	case5	l100	o400	d0	q13	step0.99	Unsettled
+region	1e-9	case5	l100	o400	d0	q14	step11	OffCarrier
+region	1e-9	case5	l100	o400	d0	q15	step-0.5	Unsettled
+region	1e-9	case5	l100	o400	d0	q16	step1.01	Unsettled
+region	1e-9	case5	l100	o400	d0	q17	step-0.99	Unsettled
+region	1e-9	case5	l100	o400	d0	q18	step-9	Unsettled
+region	1e-9	case5	l100	o400	d0	q19	step-0.99	Unsettled
+region	1e-9	case6	l1	o899	d0	q0	step0.5	In
+region	1e-9	case6	l1	o899	d0	q1	step-9	Unsettled
+region	1e-9	case6	l1	o899	d0	q2	step10	Unsettled
+region	1e-9	case6	l1	o899	d0	q3	step-0.99	Unsettled
+region	1e-9	case6	l1	o899	d0	q4	step1.01	Unsettled
+region	1e-9	case6	l1	o899	d0	q5	step0	In
+region	1e-9	case6	l1	o899	d0	q6	step-0.99	Unsettled
+region	1e-9	case6	l1	o899	d0	q7	step-9	Unsettled
+region	1e-9	case6	l1	o899	d0	q8	step-0.99	In
+region	1e-9	case6	l1	o899	d0	q9	step11	OffCarrier
+region	1e-9	case6	l1	o899	d0	q10	step-11	OffCarrier
+region	1e-9	case6	l1	o899	d0	q11	step1.01	Unsettled
+region	1e-9	case6	l1	o899	d0	q12	step11	OffCarrier
+region	1e-9	case6	l1	o899	d0	q13	step-0.99	Unsettled
+region	1e-9	case6	l1	o899	d0	q14	step10	Unsettled
+region	1e-9	case6	l1	o899	d0	q15	step1.01	Unsettled
+region	1e-9	case6	l1	o899	d0	q16	step10	Unsettled
+region	1e-9	case6	l1	o899	d0	q17	step0	Unsettled
+region	1e-9	case6	l1	o899	d0	q18	step-9	Unsettled
+region	1e-9	case6	l1	o899	d0	q19	step9	Unsettled
+region	1e-9	case7	l10	o890	d0	q0	step-0.5	In
+region	1e-9	case7	l10	o890	d0	q1	step1.01	Unsettled
+region	1e-9	case7	l10	o890	d0	q2	step0.5	Unsettled
+region	1e-9	case7	l10	o890	d0	q3	step-11	OffCarrier
+region	1e-9	case7	l10	o890	d0	q4	step-10	Unsettled
+region	1e-9	case7	l10	o890	d0	q5	step-1.01	Unsettled
+region	1e-9	case7	l10	o890	d0	q6	step9	Unsettled
+region	1e-9	case7	l10	o890	d0	q7	step0.99	Unsettled
+region	1e-9	case7	l10	o890	d0	q8	step1.01	Unsettled
+region	1e-9	case7	l10	o890	d0	q9	step-10	Unsettled
+region	1e-9	case7	l10	o890	d0	q10	step11	OffCarrier
+region	1e-9	case7	l10	o890	d0	q11	step10	Unsettled
+region	1e-9	case7	l10	o890	d0	q12	step-0.99	In
+region	1e-9	case7	l10	o890	d0	q13	step1.01	Unsettled
+region	1e-9	case7	l10	o890	d0	q14	step0.99	Unsettled
+region	1e-9	case7	l10	o890	d0	q15	step-11	OffCarrier
+region	1e-9	case7	l10	o890	d0	q16	step0.99	In
+region	1e-9	case7	l10	o890	d0	q17	step0.5	Unsettled
+region	1e-9	case7	l10	o890	d0	q18	step-0.99	Unsettled
+region	1e-9	case7	l10	o890	d0	q19	step10	Unsettled
+region	1e-9	case8	l100	o800	d0	q0	step-10	Unsettled
+region	1e-9	case8	l100	o800	d0	q1	step-0.99	Unsettled
+region	1e-9	case8	l100	o800	d0	q2	step-9	Unsettled
+region	1e-9	case8	l100	o800	d0	q3	step-11	OffCarrier
+region	1e-9	case8	l100	o800	d0	q4	step1.01	Unsettled
+region	1e-9	case8	l100	o800	d0	q5	step0.5	In
+region	1e-9	case8	l100	o800	d0	q6	step0.5	Unsettled
+region	1e-9	case8	l100	o800	d0	q7	step10	Unsettled
+region	1e-9	case8	l100	o800	d0	q8	step11	OffCarrier
+region	1e-9	case8	l100	o800	d0	q9	step-9	Unsettled
+region	1e-9	case8	l100	o800	d0	q10	step0	Unsettled
+region	1e-9	case8	l100	o800	d0	q11	step9	Unsettled
+region	1e-9	case8	l100	o800	d0	q12	step-0.99	In
+region	1e-9	case8	l100	o800	d0	q13	step9	Unsettled
+region	1e-9	case8	l100	o800	d0	q14	step-11	OffCarrier
+region	1e-9	case8	l100	o800	d0	q15	step-1.01	Unsettled
+region	1e-9	case8	l100	o800	d0	q16	step9	Unsettled
+region	1e-9	case8	l100	o800	d0	q17	step-9	Unsettled
+region	1e-9	case8	l100	o800	d0	q18	step-11	OffCarrier
+region	1e-9	case8	l100	o800	d0	q19	step-10	Unsettled
+region	1e-9	case9	l1	o0	d1000	q0	step-0.99	In
+region	1e-9	case9	l1	o0	d1000	q1	step0	In
+region	1e-9	case9	l1	o0	d1000	q2	step0.99	Unsettled
+region	1e-9	case9	l1	o0	d1000	q3	step0	Unsettled
+region	1e-9	case9	l1	o0	d1000	q4	step-0.5	In
+region	1e-9	case9	l1	o0	d1000	q5	step-0.99	Unsettled
+region	1e-9	case9	l1	o0	d1000	q6	step-11	OffCarrier
+region	1e-9	case9	l1	o0	d1000	q7	step-11	OffCarrier
+region	1e-9	case9	l1	o0	d1000	q8	step-11	OffCarrier
+region	1e-9	case9	l1	o0	d1000	q9	step10	Unsettled
+region	1e-9	case9	l1	o0	d1000	q10	step-0.5	Unsettled
+region	1e-9	case9	l1	o0	d1000	q11	step0	Unsettled
+region	1e-9	case9	l1	o0	d1000	q12	step-10	Unsettled
+region	1e-9	case9	l1	o0	d1000	q13	step-1.01	Unsettled
+region	1e-9	case9	l1	o0	d1000	q14	step-1.01	Unsettled
+region	1e-9	case9	l1	o0	d1000	q15	step10	Unsettled
+region	1e-9	case9	l1	o0	d1000	q16	step0.5	In
+region	1e-9	case9	l1	o0	d1000	q17	step9	Unsettled
+region	1e-9	case9	l1	o0	d1000	q18	step-10	Unsettled
+region	1e-9	case9	l1	o0	d1000	q19	step-10	Unsettled
+region	1e-9	case10	l10	o0	d1000	q0	step-11	OffCarrier
+region	1e-9	case10	l10	o0	d1000	q1	step10	Unsettled
+region	1e-9	case10	l10	o0	d1000	q2	step-10	Unsettled
+region	1e-9	case10	l10	o0	d1000	q3	step0.99	Unsettled
+region	1e-9	case10	l10	o0	d1000	q4	step1.01	Unsettled
+region	1e-9	case10	l10	o0	d1000	q5	step-0.5	Unsettled
+region	1e-9	case10	l10	o0	d1000	q6	step-9	Unsettled
+region	1e-9	case10	l10	o0	d1000	q7	step0	Unsettled
+region	1e-9	case10	l10	o0	d1000	q8	step11	OffCarrier
+region	1e-9	case10	l10	o0	d1000	q9	step1.01	Unsettled
+region	1e-9	case10	l10	o0	d1000	q10	step-9	Unsettled
+region	1e-9	case10	l10	o0	d1000	q11	step-11	OffCarrier
+region	1e-9	case10	l10	o0	d1000	q12	step10	Unsettled
+region	1e-9	case10	l10	o0	d1000	q13	step-0.99	Unsettled
+region	1e-9	case10	l10	o0	d1000	q14	step-9	Unsettled
+region	1e-9	case10	l10	o0	d1000	q15	step1.01	Unsettled
+region	1e-9	case10	l10	o0	d1000	q16	step-10	Unsettled
+region	1e-9	case10	l10	o0	d1000	q17	step-0.99	Unsettled
+region	1e-9	case10	l10	o0	d1000	q18	step0.5	Unsettled
+region	1e-9	case10	l10	o0	d1000	q19	step11	OffCarrier
+region	1e-9	case11	l100	o0	d1000	q0	step0.99	In
+region	1e-9	case11	l100	o0	d1000	q1	step9	Unsettled
+region	1e-9	case11	l100	o0	d1000	q2	step-1.01	Unsettled
+region	1e-9	case11	l100	o0	d1000	q3	step9	Unsettled
+region	1e-9	case11	l100	o0	d1000	q4	step0	In
+region	1e-9	case11	l100	o0	d1000	q5	step9	Unsettled
+region	1e-9	case11	l100	o0	d1000	q6	step-10	Unsettled
+region	1e-9	case11	l100	o0	d1000	q7	step1.01	Unsettled
+region	1e-9	case11	l100	o0	d1000	q8	step-11	OffCarrier
+region	1e-9	case11	l100	o0	d1000	q9	step0.99	Unsettled
+region	1e-9	case11	l100	o0	d1000	q10	step0	Unsettled
+region	1e-9	case11	l100	o0	d1000	q11	step-0.5	Unsettled
+region	1e-9	case11	l100	o0	d1000	q12	step11	OffCarrier
+region	1e-9	case11	l100	o0	d1000	q13	step0.99	Unsettled
+region	1e-9	case11	l100	o0	d1000	q14	step11	OffCarrier
+region	1e-9	case11	l100	o0	d1000	q15	step1.01	Unsettled
+region	1e-9	case11	l100	o0	d1000	q16	step0	In
+region	1e-9	case11	l100	o0	d1000	q17	step0.5	Unsettled
+region	1e-9	case11	l100	o0	d1000	q18	step-1.01	Unsettled
+region	1e-9	case11	l100	o0	d1000	q19	step-9	Unsettled
+region	1e-9	case12	l1	o400	d1000	q0	step-10	Unsettled
+region	1e-9	case12	l1	o400	d1000	q1	step0.99	Unsettled
+region	1e-9	case12	l1	o400	d1000	q2	step0	Unsettled
+region	1e-9	case12	l1	o400	d1000	q3	step-10	Unsettled
+region	1e-9	case12	l1	o400	d1000	q4	step0	In
+region	1e-9	case12	l1	o400	d1000	q5	step11	OffCarrier
+region	1e-9	case12	l1	o400	d1000	q6	step-11	OffCarrier
+region	1e-9	case12	l1	o400	d1000	q7	step-10	Unsettled
+region	1e-9	case12	l1	o400	d1000	q8	step0.5	In
+region	1e-9	case12	l1	o400	d1000	q9	step0.5	Unsettled
+region	1e-9	case12	l1	o400	d1000	q10	step-1.01	Unsettled
+region	1e-9	case12	l1	o400	d1000	q11	step9	Unsettled
+region	1e-9	case12	l1	o400	d1000	q12	step-11	OffCarrier
+region	1e-9	case12	l1	o400	d1000	q13	step0.99	Unsettled
+region	1e-9	case12	l1	o400	d1000	q14	step0.5	Unsettled
+region	1e-9	case12	l1	o400	d1000	q15	step0	Unsettled
+region	1e-9	case12	l1	o400	d1000	q16	step-11	OffCarrier
+region	1e-9	case12	l1	o400	d1000	q17	step11	OffCarrier
+region	1e-9	case12	l1	o400	d1000	q18	step-0.5	Unsettled
+region	1e-9	case12	l1	o400	d1000	q19	step11	OffCarrier
+region	1e-9	case13	l10	o400	d1000	q0	step0	In
+region	1e-9	case13	l10	o400	d1000	q1	step10	Unsettled
+region	1e-9	case13	l10	o400	d1000	q2	step0.5	Unsettled
+region	1e-9	case13	l10	o400	d1000	q3	step-11	OffCarrier
+region	1e-9	case13	l10	o400	d1000	q4	step1.01	Unsettled
+region	1e-9	case13	l10	o400	d1000	q5	step9	Unsettled
+region	1e-9	case13	l10	o400	d1000	q6	step-11	OffCarrier
+region	1e-9	case13	l10	o400	d1000	q7	step0	Unsettled
+region	1e-9	case13	l10	o400	d1000	q8	step0	In
+region	1e-9	case13	l10	o400	d1000	q9	step-11	OffCarrier
+region	1e-9	case13	l10	o400	d1000	q10	step0.5	Unsettled
+region	1e-9	case13	l10	o400	d1000	q11	step0.5	Unsettled
+region	1e-9	case13	l10	o400	d1000	q12	step11	OffCarrier
+region	1e-9	case13	l10	o400	d1000	q13	step1.01	Unsettled
+region	1e-9	case13	l10	o400	d1000	q14	step10	Unsettled
+region	1e-9	case13	l10	o400	d1000	q15	step-10	Unsettled
+region	1e-9	case13	l10	o400	d1000	q16	step0.5	In
+region	1e-9	case13	l10	o400	d1000	q17	step-9	Unsettled
+region	1e-9	case13	l10	o400	d1000	q18	step10	Unsettled
+region	1e-9	case13	l10	o400	d1000	q19	step10	Unsettled
+region	1e-9	case14	l100	o400	d1000	q0	step1.01	Unsettled
+region	1e-9	case14	l100	o400	d1000	q1	step-9	Unsettled
+region	1e-9	case14	l100	o400	d1000	q2	step-0.5	Unsettled
+region	1e-9	case14	l100	o400	d1000	q3	step0.99	Unsettled
+region	1e-9	case14	l100	o400	d1000	q4	step-10	Unsettled
+region	1e-9	case14	l100	o400	d1000	q5	step11	OffCarrier
+region	1e-9	case14	l100	o400	d1000	q6	step-11	OffCarrier
+region	1e-9	case14	l100	o400	d1000	q7	step9	Unsettled
+region	1e-9	case14	l100	o400	d1000	q8	step10	Unsettled
+region	1e-9	case14	l100	o400	d1000	q9	step1.01	Unsettled
+region	1e-9	case14	l100	o400	d1000	q10	step-11	OffCarrier
+region	1e-9	case14	l100	o400	d1000	q11	step-0.5	Unsettled
+region	1e-9	case14	l100	o400	d1000	q12	step9	Unsettled
+region	1e-9	case14	l100	o400	d1000	q13	step10	Unsettled
+region	1e-9	case14	l100	o400	d1000	q14	step-0.99	Unsettled
+region	1e-9	case14	l100	o400	d1000	q15	step0.5	Unsettled
+region	1e-9	case14	l100	o400	d1000	q16	step-9	Unsettled
+region	1e-9	case14	l100	o400	d1000	q17	step-1.01	Unsettled
+region	1e-9	case14	l100	o400	d1000	q18	step-10	Unsettled
+region	1e-9	case14	l100	o400	d1000	q19	step10	Unsettled
+region	1e-9	case15	l1	o899	d1000	q0	step1.01	Unsettled
+region	1e-9	case15	l1	o899	d1000	q1	step-10	Unsettled
+region	1e-9	case15	l1	o899	d1000	q2	step0	Unsettled
+region	1e-9	case15	l1	o899	d1000	q3	step-11	OffCarrier
+region	1e-9	case15	l1	o899	d1000	q4	step-0.99	In
+region	1e-9	case15	l1	o899	d1000	q5	step-0.5	In
+region	1e-9	case15	l1	o899	d1000	q6	step-0.5	Unsettled
+region	1e-9	case15	l1	o899	d1000	q7	step10	Unsettled
+region	1e-9	case15	l1	o899	d1000	q8	step0.5	In
+region	1e-9	case15	l1	o899	d1000	q9	step10	Unsettled
+region	1e-9	case15	l1	o899	d1000	q10	step-0.5	Unsettled
+region	1e-9	case15	l1	o899	d1000	q11	step-10	Unsettled
+region	1e-9	case15	l1	o899	d1000	q12	step0.5	In
+region	1e-9	case15	l1	o899	d1000	q13	step-10	Unsettled
+region	1e-9	case15	l1	o899	d1000	q14	step10	Unsettled
+region	1e-9	case15	l1	o899	d1000	q15	step-0.5	Unsettled
+region	1e-9	case15	l1	o899	d1000	q16	step-9	Unsettled
+region	1e-9	case15	l1	o899	d1000	q17	step-1.01	Unsettled
+region	1e-9	case15	l1	o899	d1000	q18	step-1.01	Unsettled
+region	1e-9	case15	l1	o899	d1000	q19	step10	Unsettled
+region	1e-9	case16	l10	o890	d1000	q0	step-10	Unsettled
+region	1e-9	case16	l10	o890	d1000	q1	step1.01	Unsettled
+region	1e-9	case16	l10	o890	d1000	q2	step0.5	Unsettled
+region	1e-9	case16	l10	o890	d1000	q3	step-0.5	Unsettled
+region	1e-9	case16	l10	o890	d1000	q4	step11	OffCarrier
+region	1e-9	case16	l10	o890	d1000	q5	step9	Unsettled
+region	1e-9	case16	l10	o890	d1000	q6	step-0.99	Unsettled
+region	1e-9	case16	l10	o890	d1000	q7	step0	Unsettled
+region	1e-9	case16	l10	o890	d1000	q8	step0	In
+region	1e-9	case16	l10	o890	d1000	q9	step-1.01	Unsettled
+region	1e-9	case16	l10	o890	d1000	q10	step0.99	Unsettled
+region	1e-9	case16	l10	o890	d1000	q11	step0	Unsettled
+region	1e-9	case16	l10	o890	d1000	q12	step-9	Unsettled
+region	1e-9	case16	l10	o890	d1000	q13	step10	Unsettled
+region	1e-9	case16	l10	o890	d1000	q14	step11	OffCarrier
+region	1e-9	case16	l10	o890	d1000	q15	step0.5	Unsettled
+region	1e-9	case16	l10	o890	d1000	q16	step-10	Unsettled
+region	1e-9	case16	l10	o890	d1000	q17	step-11	OffCarrier
+region	1e-9	case16	l10	o890	d1000	q18	step0	Unsettled
+region	1e-9	case16	l10	o890	d1000	q19	step9	Unsettled
+region	1e-9	case17	l100	o800	d1000	q0	step-9	Unsettled
+region	1e-9	case17	l100	o800	d1000	q1	step-11	OffCarrier
+region	1e-9	case17	l100	o800	d1000	q2	step-11	OffCarrier
+region	1e-9	case17	l100	o800	d1000	q3	step10	Unsettled
+region	1e-9	case17	l100	o800	d1000	q4	step-0.99	In
+region	1e-9	case17	l100	o800	d1000	q5	step-0.99	Unsettled
+region	1e-9	case17	l100	o800	d1000	q6	step-9	Unsettled
+region	1e-9	case17	l100	o800	d1000	q7	step-9	Unsettled
+region	1e-9	case17	l100	o800	d1000	q8	step-10	Unsettled
+region	1e-9	case17	l100	o800	d1000	q9	step-0.99	Unsettled
+region	1e-9	case17	l100	o800	d1000	q10	step11	OffCarrier
+region	1e-9	case17	l100	o800	d1000	q11	step9	Unsettled
+region	1e-9	case17	l100	o800	d1000	q12	step0	In
+region	1e-9	case17	l100	o800	d1000	q13	step1.01	Unsettled
+region	1e-9	case17	l100	o800	d1000	q14	step0	Unsettled
+region	1e-9	case17	l100	o800	d1000	q15	step0.99	Unsettled
+region	1e-9	case17	l100	o800	d1000	q16	step1.01	Unsettled
+region	1e-9	case17	l100	o800	d1000	q17	step11	OffCarrier
+region	1e-9	case17	l100	o800	d1000	q18	step11	OffCarrier
+region	1e-9	case17	l100	o800	d1000	q19	step-0.99	Unsettled
+region	1e-9	case18	l1	o0	d1000000	q0	step0.5	In
+region	1e-9	case18	l1	o0	d1000000	q1	step-0.99	Unsettled
+region	1e-9	case18	l1	o0	d1000000	q2	step-1.01	Unsettled
+region	1e-9	case18	l1	o0	d1000000	q3	step0	Unsettled
+region	1e-9	case18	l1	o0	d1000000	q4	step10	Unsettled
+region	1e-9	case18	l1	o0	d1000000	q5	step1.01	Unsettled
+region	1e-9	case18	l1	o0	d1000000	q6	step1.01	Unsettled
+region	1e-9	case18	l1	o0	d1000000	q7	step-11	OffCarrier
+region	1e-9	case18	l1	o0	d1000000	q8	step9	Unsettled
+region	1e-9	case18	l1	o0	d1000000	q9	step-9	Unsettled
+region	1e-9	case18	l1	o0	d1000000	q10	step-1.01	Unsettled
+region	1e-9	case18	l1	o0	d1000000	q11	step0.99	Unsettled
+region	1e-9	case18	l1	o0	d1000000	q12	step-0.99	In
+region	1e-9	case18	l1	o0	d1000000	q13	step-0.99	Unsettled
+region	1e-9	case18	l1	o0	d1000000	q14	step-10	Unsettled
+region	1e-9	case18	l1	o0	d1000000	q15	step-0.5	Unsettled
+region	1e-9	case18	l1	o0	d1000000	q16	step-1.01	Unsettled
+region	1e-9	case18	l1	o0	d1000000	q17	step-0.5	Unsettled
+region	1e-9	case18	l1	o0	d1000000	q18	step1.01	Unsettled
+region	1e-9	case18	l1	o0	d1000000	q19	step11	OffCarrier
+region	1e-9	case19	l10	o0	d1000000	q0	step0.5	Unsettled
+region	1e-9	case19	l10	o0	d1000000	q1	step11	OffCarrier
+region	1e-9	case19	l10	o0	d1000000	q2	step10	Unsettled
+region	1e-9	case19	l10	o0	d1000000	q3	step-0.99	Unsettled
+region	1e-9	case19	l10	o0	d1000000	q4	step-1.01	Unsettled
+region	1e-9	case19	l10	o0	d1000000	q5	step-10	Unsettled
+region	1e-9	case19	l10	o0	d1000000	q6	step-0.5	Unsettled
+region	1e-9	case19	l10	o0	d1000000	q7	step-9	Unsettled
+region	1e-9	case19	l10	o0	d1000000	q8	step0	Unsettled
+region	1e-9	case19	l10	o0	d1000000	q9	step11	OffCarrier
+region	1e-9	case19	l10	o0	d1000000	q10	step0.5	Unsettled
+region	1e-9	case19	l10	o0	d1000000	q11	step0.99	Unsettled
+region	1e-9	case19	l10	o0	d1000000	q12	step10	Unsettled
+region	1e-9	case19	l10	o0	d1000000	q13	step0.5	In
+region	1e-9	case19	l10	o0	d1000000	q14	step11	OffCarrier
+region	1e-9	case19	l10	o0	d1000000	q15	step-10	Unsettled
+region	1e-9	case19	l10	o0	d1000000	q16	step-9	Unsettled
+region	1e-9	case19	l10	o0	d1000000	q17	step1.01	Unsettled
+region	1e-9	case19	l10	o0	d1000000	q18	step-1.01	Unsettled
+region	1e-9	case19	l10	o0	d1000000	q19	step-0.5	Unsettled
+region	1e-9	case20	l100	o0	d1000000	q0	step-1.01	Unsettled
+region	1e-9	case20	l100	o0	d1000000	q1	step0.5	Unsettled
+region	1e-9	case20	l100	o0	d1000000	q2	step-0.99	Unsettled
+region	1e-9	case20	l100	o0	d1000000	q3	step-0.99	Unsettled
+region	1e-9	case20	l100	o0	d1000000	q4	step10	Unsettled
+region	1e-9	case20	l100	o0	d1000000	q5	step11	OffCarrier
+region	1e-9	case20	l100	o0	d1000000	q6	step1.01	Unsettled
+region	1e-9	case20	l100	o0	d1000000	q7	step0.5	Unsettled
+region	1e-9	case20	l100	o0	d1000000	q8	step11	OffCarrier
+region	1e-9	case20	l100	o0	d1000000	q9	step-9	Unsettled
+region	1e-9	case20	l100	o0	d1000000	q10	step0	Unsettled
+region	1e-9	case20	l100	o0	d1000000	q11	step-11	OffCarrier
+region	1e-9	case20	l100	o0	d1000000	q12	step10	Unsettled
+region	1e-9	case20	l100	o0	d1000000	q13	step-0.5	Unsettled
+region	1e-9	case20	l100	o0	d1000000	q14	step0.99	Unsettled
+region	1e-9	case20	l100	o0	d1000000	q15	step-1.01	Unsettled
+region	1e-9	case20	l100	o0	d1000000	q16	step-11	OffCarrier
+region	1e-9	case20	l100	o0	d1000000	q17	step11	OffCarrier
+region	1e-9	case20	l100	o0	d1000000	q18	step9	Unsettled
+region	1e-9	case20	l100	o0	d1000000	q19	step-9	Unsettled
+region	1e-9	case21	l1	o400	d1000000	q0	step0	In
+region	1e-9	case21	l1	o400	d1000000	q1	step10	Unsettled
+region	1e-9	case21	l1	o400	d1000000	q2	step-0.99	Unsettled
+region	1e-9	case21	l1	o400	d1000000	q3	step10	Unsettled
+region	1e-9	case21	l1	o400	d1000000	q4	step0.99	In
+region	1e-9	case21	l1	o400	d1000000	q5	step1.01	Unsettled
+region	1e-9	case21	l1	o400	d1000000	q6	step9	Unsettled
+region	1e-9	case21	l1	o400	d1000000	q7	step11	OffCarrier
+region	1e-9	case21	l1	o400	d1000000	q8	step10	Unsettled
+region	1e-9	case21	l1	o400	d1000000	q9	step0.5	Unsettled
+region	1e-9	case21	l1	o400	d1000000	q10	step0.5	Unsettled
+region	1e-9	case21	l1	o400	d1000000	q11	step-11	OffCarrier
+region	1e-9	case21	l1	o400	d1000000	q12	step9	Unsettled
+region	1e-9	case21	l1	o400	d1000000	q13	step-0.99	Unsettled
+region	1e-9	case21	l1	o400	d1000000	q14	step0.5	Unsettled
+region	1e-9	case21	l1	o400	d1000000	q15	step0.5	Unsettled
+region	1e-9	case21	l1	o400	d1000000	q16	step10	Unsettled
+region	1e-9	case21	l1	o400	d1000000	q17	step11	OffCarrier
+region	1e-9	case21	l1	o400	d1000000	q18	step-0.99	Unsettled
+region	1e-9	case21	l1	o400	d1000000	q19	step11	OffCarrier
+region	1e-9	case22	l10	o400	d1000000	q0	step-11	OffCarrier
+region	1e-9	case22	l10	o400	d1000000	q1	step-0.5	Unsettled
+region	1e-9	case22	l10	o400	d1000000	q2	step9	Unsettled
+region	1e-9	case22	l10	o400	d1000000	q3	step9	Unsettled
+region	1e-9	case22	l10	o400	d1000000	q4	step-1.01	Unsettled
+region	1e-9	case22	l10	o400	d1000000	q5	step0	Unsettled
+region	1e-9	case22	l10	o400	d1000000	q6	step11	OffCarrier
+region	1e-9	case22	l10	o400	d1000000	q7	step-9	Unsettled
+region	1e-9	case22	l10	o400	d1000000	q8	step1.01	Unsettled
+region	1e-9	case22	l10	o400	d1000000	q9	step11	OffCarrier
+region	1e-9	case22	l10	o400	d1000000	q10	step-1.01	Unsettled
+region	1e-9	case22	l10	o400	d1000000	q11	step0.99	Unsettled
+region	1e-9	case22	l10	o400	d1000000	q12	step0	Unsettled
+region	1e-9	case22	l10	o400	d1000000	q13	step1.01	Unsettled
+region	1e-9	case22	l10	o400	d1000000	q14	step0	Unsettled
+region	1e-9	case22	l10	o400	d1000000	q15	step-1.01	Unsettled
+region	1e-9	case22	l10	o400	d1000000	q16	step1.01	Unsettled
+region	1e-9	case22	l10	o400	d1000000	q17	step1.01	Unsettled
+region	1e-9	case22	l10	o400	d1000000	q18	step-1.01	Unsettled
+region	1e-9	case22	l10	o400	d1000000	q19	step11	OffCarrier
+region	1e-9	case23	l100	o400	d1000000	q0	step0.99	In
+region	1e-9	case23	l100	o400	d1000000	q1	step1.01	Unsettled
+region	1e-9	case23	l100	o400	d1000000	q2	step-1.01	Unsettled
+region	1e-9	case23	l100	o400	d1000000	q3	step-0.5	Unsettled
+region	1e-9	case23	l100	o400	d1000000	q4	step11	OffCarrier
+region	1e-9	case23	l100	o400	d1000000	q5	step0	In
+region	1e-9	case23	l100	o400	d1000000	q6	step0.99	Unsettled
+region	1e-9	case23	l100	o400	d1000000	q7	step1.01	Unsettled
+region	1e-9	case23	l100	o400	d1000000	q8	step-10	Unsettled
+region	1e-9	case23	l100	o400	d1000000	q9	step0	In
+region	1e-9	case23	l100	o400	d1000000	q10	step9	Unsettled
+region	1e-9	case23	l100	o400	d1000000	q11	step10	Unsettled
+region	1e-9	case23	l100	o400	d1000000	q12	step-1.01	Unsettled
+region	1e-9	case23	l100	o400	d1000000	q13	step11	OffCarrier
+region	1e-9	case23	l100	o400	d1000000	q14	step-0.5	Unsettled
+region	1e-9	case23	l100	o400	d1000000	q15	step-11	OffCarrier
+region	1e-9	case23	l100	o400	d1000000	q16	step10	Unsettled
+region	1e-9	case23	l100	o400	d1000000	q17	step9	Unsettled
+region	1e-9	case23	l100	o400	d1000000	q18	step-11	OffCarrier
+region	1e-9	case23	l100	o400	d1000000	q19	step9	Unsettled
+incidence	1e-12	case0	l1	o0	d0	p2	q0	step-9	Err:Incidence
+incidence	1e-12	case0	l1	o0	d0	p2	q1	step-10	Err:Incidence
+solid	1e-12	case0	l1	o0	d0	q0	step11	Out)
+solid	1e-12	case0	l1	o0	d0	q1	step-11	In)
+incidence	1e-12	case0	l1	o0	d0	p2	q2	step-10	Err:Incidence
+incidence	1e-12	case0	l1	o0	d0	p2	q3	step11	Ok:Off
+incidence	1e-12	case0	l1	o0	d0	p2	q4	step-0.5	Ok:On
+incidence	1e-12	case0	l1	o0	d0	p2	q5	step-11	Ok:Off
+incidence	1e-12	case0	l1	o0	d0	p2	q6	step-9	Err:Incidence
+incidence	1e-12	case0	l1	o0	d0	p2	q7	step-0.99	Ok:On
+solid	1e-12	case0	l1	o0	d0	q2	step-10	Err
+incidence	1e-12	case0	l1	o0	d0	p2	q8	step-11	Ok:Off
+incidence	1e-12	case0	l1	o0	d0	p2	q9	step-1.01	Err:Incidence
+incidence	1e-12	case0	l1	o0	d0	p2	q10	step1.01	Err:Incidence
+solid	1e-12	case0	l1	o0	d0	q3	step0	OnBoundary)
+solid	1e-12	case0	l1	o0	d0	q4	step-11	In)
+solid	1e-12	case0	l1	o0	d0	q5	step-0.99	OnBoundary)
+incidence	1e-12	case0	l1	o0	d0	p2	q11	step1.01	Err:Incidence
+solid	1e-12	case0	l1	o0	d0	q6	step-10	Err
+incidence	1e-12	case0	l1	o0	d0	p2	q12	step10	Err:Incidence
+incidence	1e-12	case0	l1	o0	d0	p2	q13	step-1.01	Err:Incidence
+solid	1e-12	case0	l1	o0	d0	q7	step-0.5	OnBoundary)
+incidence	1e-12	case0	l1	o0	d0	p2	q14	step-11	Ok:Off
+incidence	1e-12	case0	l1	o0	d0	p2	q15	step0.5	Ok:On
+region	1e-12	case0	l1	o0	d0	q0	step-0.99	Unsettled
+solid	1e-12	case1	l10	o0	d1000	q0	step0	OnBoundary)
+solid	1e-12	case1	l10	o0	d1000	q1	step10	Err
+region	1e-12	case0	l1	o0	d0	q1	step-11	OffCarrier
+incidence	1e-12	case0	l1	o0	d0	p2	q16	step-10	Err:Incidence
+incidence	1e-12	case0	l1	o0	d0	p2	q17	step11	Ok:Off
+incidence	1e-12	case0	l1	o0	d0	p2	q18	step11	Ok:Off
+incidence	1e-12	case0	l1	o0	d0	p2	q19	step-9	Err:Incidence
+incidence	1e-12	case0	l1	o0	d0	p2	q20	step-11	Ok:Off
+incidence	1e-12	case0	l1	o0	d0	p2	q21	step0	Ok:On
+incidence	1e-12	case0	l1	o0	d0	p2	q22	step-10	Err:Incidence
+incidence	1e-12	case0	l1	o0	d0	p2	q23	step1.01	Err:Incidence
+incidence	1e-12	case1	l10	o0	d0	p3	q0	step9	Err:Incidence
+incidence	1e-12	case1	l10	o0	d0	p3	q1	step0.99	Ok:On
+incidence	1e-12	case1	l10	o0	d0	p3	q2	step0.99	Ok:On
+incidence	1e-12	case1	l10	o0	d0	p3	q3	step0.5	Ok:On
+region	1e-12	case0	l1	o0	d0	q2	step0.5	Unsettled
+incidence	1e-12	case1	l10	o0	d0	p3	q4	step-10	Err:Incidence
+solid	1e-12	case1	l10	o0	d1000	q2	step1.01	Err
+solid	1e-12	case1	l10	o0	d1000	q3	step-0.99	OnBoundary)
+solid	1e-12	case1	l10	o0	d1000	q4	step-0.99	OnBoundary)
+incidence	1e-12	case1	l10	o0	d0	p3	q5	step-1.01	Err:Incidence
+incidence	1e-12	case1	l10	o0	d0	p3	q6	step-9	Err:Incidence
+incidence	1e-12	case1	l10	o0	d0	p3	q7	step0	Ok:On
+region	1e-12	case0	l1	o0	d0	q3	step0	Unsettled
+region	1e-12	case0	l1	o0	d0	q4	step-1.01	Unsettled
+incidence	1e-12	case1	l10	o0	d0	p3	q8	step-1.01	Err:Incidence
+incidence	1e-12	case1	l10	o0	d0	p3	q9	step0.99	Ok:On
+incidence	1e-12	case1	l10	o0	d0	p3	q10	step0.5	Ok:On
+region	1e-12	case0	l1	o0	d0	q5	step9	Unsettled
+solid	1e-12	case1	l10	o0	d1000	q5	step-1.01	Err
+solid	1e-12	case1	l10	o0	d1000	q6	step-0.99	OnBoundary)
+region	1e-12	case0	l1	o0	d0	q6	step1.01	Unsettled
+incidence	1e-12	case1	l10	o0	d0	p3	q11	step-10	Err:Incidence
+incidence	1e-12	case1	l10	o0	d0	p3	q12	step0.99	Ok:On
+incidence	1e-12	case1	l10	o0	d0	p3	q13	step0	Ok:On
+incidence	1e-12	case1	l10	o0	d0	p3	q14	step0.5	Ok:On
+region	1e-12	case0	l1	o0	d0	q7	step9	Unsettled
+region	1e-12	case0	l1	o0	d0	q8	step10	Unsettled
+solid	1e-12	case1	l10	o0	d1000	q7	step1.01	Err
+incidence	1e-12	case1	l10	o0	d0	p3	q15	step1.01	Err:Incidence
+incidence	1e-12	case1	l10	o0	d0	p3	q16	step9	Err:Incidence
+region	1e-12	case0	l1	o0	d0	q9	step9	Unsettled
+incidence	1e-12	case1	l10	o0	d0	p3	q17	step-10	Err:Incidence
+incidence	1e-12	case1	l10	o0	d0	p3	q18	step-0.99	Ok:On
+incidence	1e-12	case1	l10	o0	d0	p3	q19	step-0.99	Ok:On
+incidence	1e-12	case1	l10	o0	d0	p3	q20	step-11	Ok:Off
+incidence	1e-12	case1	l10	o0	d0	p3	q21	step0.99	Ok:On
+incidence	1e-12	case1	l10	o0	d0	p3	q22	step-0.99	Ok:On
+solid	1e-12	case2	l100	o0	d0	q0	step10	Err
+region	1e-12	case0	l1	o0	d0	q10	step0.99	Unsettled
+region	1e-12	case0	l1	o0	d0	q11	step11	OffCarrier
+incidence	1e-12	case1	l10	o0	d0	p3	q23	step-10	Err:Incidence
+incidence	1e-12	case2	l100	o0	d0	p2	q0	step-11	Err:Incidence
+incidence	1e-12	case2	l100	o0	d0	p2	q1	step9	Err:Incidence
+incidence	1e-12	case2	l100	o0	d0	p2	q2	step9	Err:Incidence
+incidence	1e-12	case2	l100	o0	d0	p2	q3	step0.5	Ok:On
+incidence	1e-12	case2	l100	o0	d0	p2	q4	step-1.01	Err:Incidence
+incidence	1e-12	case2	l100	o0	d0	p2	q5	step10	Err:Incidence
+incidence	1e-12	case2	l100	o0	d0	p2	q6	step-1.01	Err:Incidence
+incidence	1e-12	case2	l100	o0	d0	p2	q7	step-0.5	Ok:On
+incidence	1e-12	case2	l100	o0	d0	p2	q8	step-0.99	Ok:On
+incidence	1e-12	case2	l100	o0	d0	p2	q9	step-10	Err:Incidence
+incidence	1e-12	case2	l100	o0	d0	p2	q10	step-9	Err:Incidence
+region	1e-12	case0	l1	o0	d0	q12	step-0.99	In
+incidence	1e-12	case2	l100	o0	d0	p2	q11	step-11	Ok:Off
+incidence	1e-12	case2	l100	o0	d0	p2	q12	step0.99	Ok:On
+incidence	1e-12	case2	l100	o0	d0	p2	q13	step-0.5	Ok:On
+incidence	1e-12	case2	l100	o0	d0	p2	q14	step-9	Err:Incidence
+incidence	1e-12	case2	l100	o0	d0	p2	q15	step0.99	Ok:On
+incidence	1e-12	case2	l100	o0	d0	p2	q16	step-10	Err:Incidence
+incidence	1e-12	case2	l100	o0	d0	p2	q17	step-10	Err:Incidence
+incidence	1e-12	case2	l100	o0	d0	p2	q18	step-9	Err:Incidence
+incidence	1e-12	case2	l100	o0	d0	p2	q19	step10	Err:Incidence
+region	1e-12	case0	l1	o0	d0	q13	step-1.01	Unsettled
+region	1e-12	case0	l1	o0	d0	q14	step-11	OffCarrier
+region	1e-12	case0	l1	o0	d0	q15	step-11	OffCarrier
+region	1e-12	case0	l1	o0	d0	q16	step-9	Unsettled
+incidence	1e-12	case2	l100	o0	d0	p2	q20	step-10	Err:Incidence
+solid	1e-12	case2	l100	o0	d0	q1	step1.01	Err
+solid	1e-12	case2	l100	o0	d0	q2	step0	OnBoundary)
+incidence	1e-12	case2	l100	o0	d0	p2	q21	step1.01	Err:Incidence
+solid	1e-12	case2	l100	o0	d0	q3	step-10	Err
+solid	1e-12	case2	l100	o0	d0	q4	step0	OnBoundary)
+solid	1e-12	case2	l100	o0	d0	q5	step0.5	OnBoundary)
+incidence	1e-12	case2	l100	o0	d0	p2	q22	step11	Err:Incidence
+incidence	1e-12	case2	l100	o0	d0	p2	q23	step1.01	Err:Incidence
+incidence	1e-12	case3	l1000	o0	d0	p3	q0	step-0.5	Ok:On
+incidence	1e-12	case3	l1000	o0	d0	p3	q1	step-0.5	Ok:On
+region	1e-12	case0	l1	o0	d0	q17	step1.01	Unsettled
+incidence	1e-12	case3	l1000	o0	d0	p3	q2	step11	Err:Incidence
+incidence	1e-12	case3	l1000	o0	d0	p3	q3	step0	Ok:On
+region	1e-12	case0	l1	o0	d0	q18	step-0.5	Unsettled
+incidence	1e-12	case3	l1000	o0	d0	p3	q4	step11	Err:Incidence
+solid	1e-12	case2	l100	o0	d0	q6	step-1.01	Err
+incidence	1e-12	case3	l1000	o0	d0	p3	q5	step-11	Err:Incidence
+incidence	1e-12	case3	l1000	o0	d0	p3	q6	step-0.5	Ok:On
+incidence	1e-12	case3	l1000	o0	d0	p3	q7	step-0.5	Ok:On
+region	1e-12	case0	l1	o0	d0	q19	step0.5	Unsettled
+solid	1e-12	case2	l100	o0	d0	q7	step10	Err
+region	1e-12	case1	l10	o0	d0	q0	step-0.99	In
+incidence	1e-12	case3	l1000	o0	d0	p3	q8	step-1.01	Err:Incidence
+region	1e-12	case1	l10	o0	d0	q1	step1.01	Unsettled
+solid	1e-12	case3	l1	o400	d1000	q0	step-1.01	Err
+incidence	1e-12	case3	l1000	o0	d0	p3	q9	step11	Err:Incidence
+incidence	1e-12	case3	l1000	o0	d0	p3	q10	step1.01	Ok:On
+region	1e-12	case1	l10	o0	d0	q2	step-0.5	Unsettled
+incidence	1e-12	case3	l1000	o0	d0	p3	q11	step9	Err:Incidence
+solid	1e-12	case3	l1	o400	d1000	q1	step11	Err
+region	1e-12	case1	l10	o0	d0	q3	step-10	Unsettled
+incidence	1e-12	case3	l1000	o0	d0	p3	q12	step10	Err:Incidence
+region	1e-12	case1	l10	o0	d0	q4	step-11	OffCarrier
+solid	1e-12	case3	l1	o400	d1000	q2	step11	Err
+solid	1e-12	case3	l1	o400	d1000	q3	step-0.5	OnBoundary)
+region	1e-12	case1	l10	o0	d0	q5	step9	Unsettled
+incidence	1e-12	case3	l1000	o0	d0	p3	q13	step10	Err:Incidence
+incidence	1e-12	case3	l1000	o0	d0	p3	q14	step0	Ok:On
+incidence	1e-12	case3	l1000	o0	d0	p3	q15	step10	Err:Incidence
+incidence	1e-12	case3	l1000	o0	d0	p3	q16	step0.5	Ok:On
+region	1e-12	case1	l10	o0	d0	q6	step-1.01	Unsettled
+solid	1e-12	case3	l1	o400	d1000	q4	step-1.01	Err
+region	1e-12	case1	l10	o0	d0	q7	step-9	Unsettled
+incidence	1e-12	case3	l1000	o0	d0	p3	q17	step10	Err:Incidence
+region	1e-12	case1	l10	o0	d0	q8	step10	Unsettled
+incidence	1e-12	case3	l1000	o0	d0	p3	q18	step10	Err:Incidence
+region	1e-12	case1	l10	o0	d0	q9	step11	OffCarrier
+incidence	1e-12	case3	l1000	o0	d0	p3	q19	step11	Err:Incidence
+incidence	1e-12	case3	l1000	o0	d0	p3	q20	step-0.5	Ok:On
+solid	1e-12	case3	l1	o400	d1000	q5	step-11	Err
+incidence	1e-12	case3	l1000	o0	d0	p3	q21	step-10	Err:Incidence
+incidence	1e-12	case3	l1000	o0	d0	p3	q22	step0	Ok:On
+solid	1e-12	case3	l1	o400	d1000	q6	step-0.99	OnBoundary)
+region	1e-12	case1	l10	o0	d0	q10	step-0.99	Unsettled
+incidence	1e-12	case3	l1000	o0	d0	p3	q23	step0.99	Err:Incidence
+incidence	1e-12	case4	l1	o450	d0	p2	q0	step-0.99	Ok:On
+incidence	1e-12	case4	l1	o450	d0	p2	q1	step-9	Err:Incidence
+incidence	1e-12	case4	l1	o450	d0	p2	q2	step-9	Err:Incidence
+incidence	1e-12	case4	l1	o450	d0	p2	q3	step-10	Err:Incidence
+incidence	1e-12	case4	l1	o450	d0	p2	q4	step-0.5	Ok:On
+region	1e-12	case1	l10	o0	d0	q11	step0.99	Unsettled
+region	1e-12	case1	l10	o0	d0	q12	step9	Unsettled
+region	1e-12	case1	l10	o0	d0	q13	step-11	OffCarrier
+solid	1e-12	case3	l1	o400	d1000	q7	step-9	Err
+incidence	1e-12	case4	l1	o450	d0	p2	q5	step11	Err:Incidence
+incidence	1e-12	case4	l1	o450	d0	p2	q6	step-10	Err:Incidence
+solid	1e-12	case4	l10	o400	d0	q0	step0	OnBoundary)
+incidence	1e-12	case4	l1	o450	d0	p2	q7	step-11	Err:Incidence
+incidence	1e-12	case4	l1	o450	d0	p2	q8	step-1.01	Ok:On
+incidence	1e-12	case4	l1	o450	d0	p2	q9	step0.5	Ok:On
+incidence	1e-12	case4	l1	o450	d0	p2	q10	step0.99	Ok:On
+incidence	1e-12	case4	l1	o450	d0	p2	q11	step-9	Err:Incidence
+incidence	1e-12	case4	l1	o450	d0	p2	q12	step-1.01	Ok:On
+incidence	1e-12	case4	l1	o450	d0	p2	q13	step1.01	Ok:On
+incidence	1e-12	case4	l1	o450	d0	p2	q14	step0	Ok:On
+incidence	1e-12	case4	l1	o450	d0	p2	q15	step0.5	Ok:On
+incidence	1e-12	case4	l1	o450	d0	p2	q16	step1.01	Ok:On
+incidence	1e-12	case4	l1	o450	d0	p2	q17	step10	Err:Incidence
+region	1e-12	case1	l10	o0	d0	q14	step0.99	Unsettled
+solid	1e-12	case4	l10	o400	d0	q1	step0.99	Err
+incidence	1e-12	case4	l1	o450	d0	p2	q18	step11	Err:Incidence
+solid	1e-12	case4	l10	o400	d0	q2	step-0.5	OnBoundary)
+region	1e-12	case1	l10	o0	d0	q15	step1.01	Unsettled
+region	1e-12	case1	l10	o0	d0	q16	step-11	OffCarrier
+solid	1e-12	case4	l10	o400	d0	q3	step-0.5	OnBoundary)
+region	1e-12	case1	l10	o0	d0	q17	step9	Unsettled
+incidence	1e-12	case4	l1	o450	d0	p2	q19	step11	Err:Incidence
+incidence	1e-12	case4	l1	o450	d0	p2	q20	step-9	Err:Incidence
+incidence	1e-12	case4	l1	o450	d0	p2	q21	step-1.01	Ok:On
+incidence	1e-12	case4	l1	o450	d0	p2	q22	step-1.01	Ok:On
+incidence	1e-12	case4	l1	o450	d0	p2	q23	step9	Err:Incidence
+incidence	1e-12	case5	l10	o450	d0	p3	q0	step0.99	Ok:On
+incidence	1e-12	case5	l10	o450	d0	p3	q1	step-10	Err:Incidence
+incidence	1e-12	case5	l10	o450	d0	p3	q2	step0	Ok:On
+incidence	1e-12	case5	l10	o450	d0	p3	q3	step10	Err:Incidence
+incidence	1e-12	case5	l10	o450	d0	p3	q4	step0.5	Ok:On
+incidence	1e-12	case5	l10	o450	d0	p3	q5	step9	Err:Incidence
+solid	1e-12	case4	l10	o400	d0	q4	step-10	Err
+solid	1e-12	case4	l10	o400	d0	q5	step9	Err
+solid	1e-12	case4	l10	o400	d0	q6	step1.01	OnBoundary)
+region	1e-12	case1	l10	o0	d0	q18	step0	Unsettled
+incidence	1e-12	case5	l10	o450	d0	p3	q6	step-11	Err:Incidence
+solid	1e-12	case4	l10	o400	d0	q7	step-11	Err
+region	1e-12	case1	l10	o0	d0	q19	step-0.99	Unsettled
+region	1e-12	case2	l100	o0	d0	q0	step-0.5	In
+incidence	1e-12	case5	l10	o450	d0	p3	q7	step-11	Err:Incidence
+incidence	1e-12	case5	l10	o450	d0	p3	q8	step0	Ok:On
+incidence	1e-12	case5	l10	o450	d0	p3	q9	step0.99	Ok:On
+incidence	1e-12	case5	l10	o450	d0	p3	q10	step1.01	Ok:On
+incidence	1e-12	case5	l10	o450	d0	p3	q11	step9	Err:Incidence
+solid	1e-12	case5	l100	o400	d1000	q0	step0	Err
+solid	1e-12	case5	l100	o400	d1000	q1	step-1.01	OnBoundary)
+incidence	1e-12	case5	l10	o450	d0	p3	q12	step11	Err:Incidence
+region	1e-12	case2	l100	o0	d0	q1	step-1.01	Unsettled
+region	1e-12	case2	l100	o0	d0	q2	step9	Unsettled
+solid	1e-12	case5	l100	o400	d1000	q2	step1.01	Err
+region	1e-12	case2	l100	o0	d0	q3	step10	Unsettled
+incidence	1e-12	case5	l10	o450	d0	p3	q13	step-11	Err:Incidence
+solid	1e-12	case5	l100	o400	d1000	q3	step-0.99	OnBoundary)
+solid	1e-12	case5	l100	o400	d1000	q4	step-0.5	OnBoundary)
+region	1e-12	case2	l100	o0	d0	q4	step10	Unsettled
+incidence	1e-12	case5	l10	o450	d0	p3	q14	step-11	Err:Incidence
+incidence	1e-12	case5	l10	o450	d0	p3	q15	step-1.01	Ok:On
+incidence	1e-12	case5	l10	o450	d0	p3	q16	step-1.01	Ok:On
+incidence	1e-12	case5	l10	o450	d0	p3	q17	step-10	Err:Incidence
+incidence	1e-12	case5	l10	o450	d0	p3	q18	step-0.99	Ok:On
+incidence	1e-12	case5	l10	o450	d0	p3	q19	step1.01	Ok:On
+region	1e-12	case2	l100	o0	d0	q5	step-0.99	In
+region	1e-12	case2	l100	o0	d0	q6	step-10	Unsettled
+solid	1e-12	case5	l100	o400	d1000	q5	step0.99	Err
+incidence	1e-12	case5	l10	o450	d0	p3	q20	step11	Err:Incidence
+incidence	1e-12	case5	l10	o450	d0	p3	q21	step-1.01	Ok:On
+incidence	1e-12	case5	l10	o450	d0	p3	q22	step1.01	Ok:On
+region	1e-12	case2	l100	o0	d0	q7	step9	Unsettled
+incidence	1e-12	case5	l10	o450	d0	p3	q23	step11	Err:Incidence
+region	1e-12	case2	l100	o0	d0	q8	step1.01	Unsettled
+incidence	1e-12	case6	l100	o450	d0	p2	q0	step-11	Err:Incidence
+incidence	1e-12	case6	l100	o450	d0	p2	q1	step0.5	Ok:On
+incidence	1e-12	case6	l100	o450	d0	p2	q2	step-10	Err:Incidence
+incidence	1e-12	case6	l100	o450	d0	p2	q3	step1.01	Ok:On
+incidence	1e-12	case6	l100	o450	d0	p2	q4	step9	Err:Incidence
+incidence	1e-12	case6	l100	o450	d0	p2	q5	step-0.99	Ok:On
+incidence	1e-12	case6	l100	o450	d0	p2	q6	step-0.5	Ok:On
+incidence	1e-12	case6	l100	o450	d0	p2	q7	step-0.99	Ok:On
+solid	1e-12	case5	l100	o400	d1000	q6	step0.99	Err
+incidence	1e-12	case6	l100	o450	d0	p2	q8	step-1.01	Err:Incidence
+region	1e-12	case2	l100	o0	d0	q9	step-1.01	Unsettled
+solid	1e-12	case5	l100	o400	d1000	q7	step0	Err
+solid	1e-12	case6	l1	o849	d0	q0	step-0.99	OnBoundary)
+incidence	1e-12	case6	l100	o450	d0	p2	q9	step-11	Err:Incidence
+region	1e-12	case2	l100	o0	d0	q10	step0	Unsettled
+solid	1e-12	case6	l1	o849	d0	q1	step0.99	OnBoundary)
+incidence	1e-12	case6	l100	o450	d0	p2	q10	step11	Err:Incidence
+incidence	1e-12	case6	l100	o450	d0	p2	q11	step1.01	Ok:On
+incidence	1e-12	case6	l100	o450	d0	p2	q12	step0	Ok:On
+incidence	1e-12	case6	l100	o450	d0	p2	q13	step0.5	Ok:On
+incidence	1e-12	case6	l100	o450	d0	p2	q14	step-1.01	Ok:On
+incidence	1e-12	case6	l100	o450	d0	p2	q15	step-10	Err:Incidence
+incidence	1e-12	case6	l100	o450	d0	p2	q16	step-1.01	Ok:On
+incidence	1e-12	case6	l100	o450	d0	p2	q17	step9	Err:Incidence
+incidence	1e-12	case6	l100	o450	d0	p2	q18	step-0.99	Ok:On
+solid	1e-12	case6	l1	o849	d0	q2	step1.01	OnBoundary)
+solid	1e-12	case6	l1	o849	d0	q3	step0	OnBoundary)
+solid	1e-12	case6	l1	o849	d0	q4	step0	OnBoundary)
+solid	1e-12	case6	l1	o849	d0	q5	step-0.5	OnBoundary)
+region	1e-12	case2	l100	o0	d0	q11	step0.5	Unsettled
+incidence	1e-12	case6	l100	o450	d0	p2	q19	step-1.01	Err:Incidence
+incidence	1e-12	case6	l100	o450	d0	p2	q20	step0.5	Ok:On
+incidence	1e-12	case6	l100	o450	d0	p2	q21	step10	Err:Incidence
+incidence	1e-12	case6	l100	o450	d0	p2	q22	step10	Err:Incidence
+region	1e-12	case2	l100	o0	d0	q12	step9	Unsettled
+region	1e-12	case2	l100	o0	d0	q13	step0	In
+incidence	1e-12	case6	l100	o450	d0	p2	q23	step11	Err:Incidence
+incidence	1e-12	case7	l1000	o0	d0	p3	q0	step1.01	Ok:On
+incidence	1e-12	case7	l1000	o0	d0	p3	q1	step10	Err:Incidence
+solid	1e-12	case6	l1	o849	d0	q6	step11	Err
+incidence	1e-12	case7	l1000	o0	d0	p3	q2	step-9	Err:Incidence
+incidence	1e-12	case7	l1000	o0	d0	p3	q3	step9	Err:Incidence
+solid	1e-12	case6	l1	o849	d0	q7	step0	OnBoundary)
+region	1e-12	case2	l100	o0	d0	q14	step0.99	Unsettled
+region	1e-12	case2	l100	o0	d0	q15	step-11	OffCarrier
+incidence	1e-12	case7	l1000	o0	d0	p3	q4	step-10	Err:Incidence
+incidence	1e-12	case7	l1000	o0	d0	p3	q5	step0.99	Ok:On
+incidence	1e-12	case7	l1000	o0	d0	p3	q6	step-9	Err:Incidence
+solid	1e-12	case7	l10	o840	d1000	q0	step-11	Err
+region	1e-12	case2	l100	o0	d0	q16	step1.01	Unsettled
+incidence	1e-12	case7	l1000	o0	d0	p3	q7	step-11	Err:Incidence
+solid	1e-12	case7	l10	o840	d1000	q1	step10	Err
+incidence	1e-12	case7	l1000	o0	d0	p3	q8	step11	Err:Incidence
+incidence	1e-12	case7	l1000	o0	d0	p3	q9	step0	Ok:On
+incidence	1e-12	case7	l1000	o0	d0	p3	q10	step0.99	Ok:On
+incidence	1e-12	case7	l1000	o0	d0	p3	q11	step-0.99	Ok:On
+region	1e-12	case2	l100	o0	d0	q17	step1.01	Unsettled
+region	1e-12	case2	l100	o0	d0	q18	step11	OffCarrier
+region	1e-12	case2	l100	o0	d0	q19	step-1.01	Unsettled
+incidence	1e-12	case7	l1000	o0	d0	p3	q12	step-11	Err:Incidence
+solid	1e-12	case7	l10	o840	d1000	q2	step-11	Err
+region	1e-12	case3	l1	o400	d0	q0	step11	Unsettled
+region	1e-12	case3	l1	o400	d0	q1	step0	In
+incidence	1e-12	case7	l1000	o0	d0	p3	q13	step-11	Err:Incidence
+incidence	1e-12	case7	l1000	o0	d0	p3	q14	step1.01	Ok:On
+region	1e-12	case3	l1	o400	d0	q2	step-9	Unsettled
+solid	1e-12	case7	l10	o840	d1000	q3	step-1.01	Err
+incidence	1e-12	case7	l1000	o0	d0	p3	q15	step-1.01	Err:Incidence
+region	1e-12	case3	l1	o400	d0	q3	step-10	Unsettled
+incidence	1e-12	case7	l1000	o0	d0	p3	q16	step-11	Err:Incidence
+solid	1e-12	case7	l10	o840	d1000	q4	step1.01	Err
+solid	1e-12	case7	l10	o840	d1000	q5	step0.5	OnBoundary)
+solid	1e-12	case7	l10	o840	d1000	q6	step-0.99	OnBoundary)
+incidence	1e-12	case7	l1000	o0	d0	p3	q17	step0.99	Err:Incidence
+region	1e-12	case3	l1	o400	d0	q4	step1.01	Unsettled
+incidence	1e-12	case7	l1000	o0	d0	p3	q18	step10	Err:Incidence
+incidence	1e-12	case7	l1000	o0	d0	p3	q19	step-10	Err:Incidence
+solid	1e-12	case7	l10	o840	d1000	q7	step-11	Err
+region	1e-12	case3	l1	o400	d0	q5	step9	Unsettled
+incidence	1e-12	case7	l1000	o0	d0	p3	q20	step0.99	Err:Incidence
+solid	1e-12	case8	l100	o750	d0	q0	step0	OnBoundary)
+solid	1e-12	case8	l100	o750	d0	q1	step0	OnBoundary)
+incidence	1e-12	case7	l1000	o0	d0	p3	q21	step1.01	Err:Incidence
+incidence	1e-12	case7	l1000	o0	d0	p3	q22	step9	Err:Incidence
+region	1e-12	case3	l1	o400	d0	q6	step-11	Unsettled
+incidence	1e-12	case7	l1000	o0	d0	p3	q23	step-9	Err:Incidence
+incidence	1e-12	case8	l1	o-999	d0	p2	q0	step-0.99	Ok:On
+incidence	1e-12	case8	l1	o-999	d0	p2	q1	step-0.5	Ok:On
+incidence	1e-12	case8	l1	o-999	d0	p2	q2	step9	Err:Incidence
+incidence	1e-12	case8	l1	o-999	d0	p2	q3	step11	Err:Incidence
+region	1e-12	case3	l1	o400	d0	q7	step-1.01	Unsettled
+region	1e-12	case3	l1	o400	d0	q8	step-0.5	In
+solid	1e-12	case8	l100	o750	d0	q2	step-1.01	Err
+incidence	1e-12	case8	l1	o-999	d0	p2	q4	step11	Err:Incidence
+incidence	1e-12	case8	l1	o-999	d0	p2	q5	step-1.01	Ok:On
+incidence	1e-12	case8	l1	o-999	d0	p2	q6	step0	Ok:On
+incidence	1e-12	case8	l1	o-999	d0	p2	q7	step0.5	Ok:On
+solid	1e-12	case8	l100	o750	d0	q3	step0	OnBoundary)
+incidence	1e-12	case8	l1	o-999	d0	p2	q8	step-11	Err:Incidence
+incidence	1e-12	case8	l1	o-999	d0	p2	q9	step1.01	Ok:On
+incidence	1e-12	case8	l1	o-999	d0	p2	q10	step0	Ok:On
+incidence	1e-12	case8	l1	o-999	d0	p2	q11	step9	Err:Incidence
+incidence	1e-12	case8	l1	o-999	d0	p2	q12	step10	Err:Incidence
+incidence	1e-12	case8	l1	o-999	d0	p2	q13	step-0.99	Ok:On
+incidence	1e-12	case8	l1	o-999	d0	p2	q14	step-10	Err:Incidence
+incidence	1e-12	case8	l1	o-999	d0	p2	q15	step-10	Err:Incidence
+incidence	1e-12	case8	l1	o-999	d0	p2	q16	step0	Ok:On
+incidence	1e-12	case8	l1	o-999	d0	p2	q17	step0	Ok:On
+incidence	1e-12	case8	l1	o-999	d0	p2	q18	step11	Err:Incidence
+incidence	1e-12	case8	l1	o-999	d0	p2	q19	step1.01	Ok:On
+incidence	1e-12	case8	l1	o-999	d0	p2	q20	step-1.01	Ok:On
+incidence	1e-12	case8	l1	o-999	d0	p2	q21	step-9	Err:Incidence
+region	1e-12	case3	l1	o400	d0	q9	step-0.5	Unsettled
+solid	1e-12	case8	l100	o750	d0	q4	step-11	Err
+solid	1e-12	case8	l100	o750	d0	q5	step-0.5	OnBoundary)
+incidence	1e-12	case8	l1	o-999	d0	p2	q22	step-11	Err:Incidence
+region	1e-12	case3	l1	o400	d0	q10	step0.99	Unsettled
+solid	1e-12	case8	l100	o750	d0	q6	step-10	Err
+solid	1e-12	case8	l100	o750	d0	q7	step0.5	OnBoundary)
+incidence	1e-12	case8	l1	o-999	d0	p2	q23	step11	Err:Incidence
+incidence	1e-12	case9	l10	o-999	d0	p3	q0	step1.01	Ok:On
+incidence	1e-12	case9	l10	o-999	d0	p3	q1	step-9	Err:Incidence
+incidence	1e-12	case9	l10	o-999	d0	p3	q2	step0	Ok:On
+incidence	1e-12	case9	l10	o-999	d0	p3	q3	step0	Ok:On
+incidence	1e-12	case9	l10	o-999	d0	p3	q4	step-9	Err:Incidence
+incidence	1e-12	case9	l10	o-999	d0	p3	q5	step0	Ok:On
+region	1e-12	case3	l1	o400	d0	q11	step9	Unsettled
+incidence	1e-12	case9	l10	o-999	d0	p3	q6	step-10	Err:Incidence
+incidence	1e-12	case9	l10	o-999	d0	p3	q7	step1.01	Ok:On
+incidence	1e-12	case9	l10	o-999	d0	p3	q8	step-1.01	Ok:On
+incidence	1e-12	case9	l10	o-999	d0	p3	q9	step1.01	Ok:On
+incidence	1e-12	case9	l10	o-999	d0	p3	q10	step-11	Err:Incidence
+incidence	1e-12	case9	l10	o-999	d0	p3	q11	step0	Ok:On
+incidence	1e-12	case9	l10	o-999	d0	p3	q12	step-1.01	Ok:On
+region	1e-12	case3	l1	o400	d0	q12	step-0.99	In
+incidence	1e-12	case9	l10	o-999	d0	p3	q13	step-11	Err:Incidence
+incidence	1e-12	case9	l10	o-999	d0	p3	q14	step9	Err:Incidence
+incidence	1e-12	case9	l10	o-999	d0	p3	q15	step-9	Err:Incidence
+incidence	1e-12	case9	l10	o-999	d0	p3	q16	step-1.01	Ok:On
+incidence	1e-12	case9	l10	o-999	d0	p3	q17	step-0.99	Ok:On
+incidence	1e-12	case9	l10	o-999	d0	p3	q18	step-1.01	Ok:On
+incidence	1e-12	case9	l10	o-999	d0	p3	q19	step-0.5	Ok:On
+incidence	1e-12	case9	l10	o-999	d0	p3	q20	step-0.5	Ok:On
+region	1e-12	case3	l1	o400	d0	q13	step0.99	Unsettled
+incidence	1e-12	case9	l10	o-999	d0	p3	q21	step-11	Err:Incidence
+incidence	1e-12	case9	l10	o-999	d0	p3	q22	step0.5	Ok:On
+incidence	1e-12	case9	l10	o-999	d0	p3	q23	step-10	Err:Incidence
+incidence	1e-12	case10	l100	o-999	d0	p2	q0	step9	Err:Incidence
+incidence	1e-12	case10	l100	o-999	d0	p2	q1	step9	Err:Incidence
+incidence	1e-12	case10	l100	o-999	d0	p2	q2	step-10	Err:Incidence
+incidence	1e-12	case10	l100	o-999	d0	p2	q3	step0.5	Ok:On
+incidence	1e-12	case10	l100	o-999	d0	p2	q4	step-9	Err:Incidence
+incidence	1e-12	case10	l100	o-999	d0	p2	q5	step9	Err:Incidence
+incidence	1e-12	case10	l100	o-999	d0	p2	q6	step10	Err:Incidence
+incidence	1e-12	case10	l100	o-999	d0	p2	q7	step-9	Err:Incidence
+incidence	1e-12	case10	l100	o-999	d0	p2	q8	step0	Ok:On
+incidence	1e-12	case10	l100	o-999	d0	p2	q9	step9	Err:Incidence
+incidence	1e-12	case10	l100	o-999	d0	p2	q10	step9	Err:Incidence
+incidence	1e-12	case10	l100	o-999	d0	p2	q11	step-1.01	Ok:On
+incidence	1e-12	case10	l100	o-999	d0	p2	q12	step9	Err:Incidence
+incidence	1e-12	case10	l100	o-999	d0	p2	q13	step9	Err:Incidence
+region	1e-12	case3	l1	o400	d0	q14	step0.5	Unsettled
+incidence	1e-12	case10	l100	o-999	d0	p2	q14	step11	Err:Incidence
+incidence	1e-12	case10	l100	o-999	d0	p2	q15	step11	Err:Incidence
+incidence	1e-12	case10	l100	o-999	d0	p2	q16	step-9	Err:Incidence
+region	1e-12	case3	l1	o400	d0	q15	step0.99	Unsettled
+incidence	1e-12	case10	l100	o-999	d0	p2	q17	step-11	Err:Incidence
+incidence	1e-12	case10	l100	o-999	d0	p2	q18	step10	Err:Incidence
+incidence	1e-12	case10	l100	o-999	d0	p2	q19	step10	Err:Incidence
+incidence	1e-12	case10	l100	o-999	d0	p2	q20	step10	Err:Incidence
+incidence	1e-12	case10	l100	o-999	d0	p2	q21	step-1.01	Ok:On
+region	1e-12	case3	l1	o400	d0	q16	step11	Unsettled
+incidence	1e-12	case10	l100	o-999	d0	p2	q22	step-11	Err:Incidence
+incidence	1e-12	case10	l100	o-999	d0	p2	q23	step9	Err:Incidence
+region	1e-12	case3	l1	o400	d0	q17	step-11	Unsettled
+incidence	1e-12	case11	l1000	o-999	d0	p3	q0	step-1.01	Err:Incidence
+region	1e-12	case3	l1	o400	d0	q18	step-0.5	Unsettled
+incidence	1e-12	case11	l1000	o-999	d0	p3	q1	step9	Err:Incidence
+incidence	1e-12	case11	l1000	o-999	d0	p3	q2	step-11	Err:Incidence
+incidence	1e-12	case11	l1000	o-999	d0	p3	q3	step-0.5	Ok:On
+region	1e-12	case3	l1	o400	d0	q19	step-11	Unsettled
+incidence	1e-12	case11	l1000	o-999	d0	p3	q4	step11	Err:Incidence
+incidence	1e-12	case11	l1000	o-999	d0	p3	q5	step-0.99	Ok:On
+incidence	1e-12	case11	l1000	o-999	d0	p3	q6	step-0.99	Ok:On
+region	1e-12	case4	l10	o400	d0	q0	step-11	Unsettled
+incidence	1e-12	case11	l1000	o-999	d0	p3	q7	step-0.99	Err:Incidence
+incidence	1e-12	case11	l1000	o-999	d0	p3	q8	step-0.5	Ok:On
+incidence	1e-12	case11	l1000	o-999	d0	p3	q9	step-0.99	Ok:On
+incidence	1e-12	case11	l1000	o-999	d0	p3	q10	step11	Err:Incidence
+incidence	1e-12	case11	l1000	o-999	d0	p3	q11	step0.99	Ok:On
+region	1e-12	case4	l10	o400	d0	q1	step10	Unsettled
+incidence	1e-12	case11	l1000	o-999	d0	p3	q12	step-11	Err:Incidence
+incidence	1e-12	case11	l1000	o-999	d0	p3	q13	step-10	Err:Incidence
+region	1e-12	case4	l10	o400	d0	q2	step10	Unsettled
+incidence	1e-12	case11	l1000	o-999	d0	p3	q14	step-9	Err:Incidence
+incidence	1e-12	case11	l1000	o-999	d0	p3	q15	step-1.01	Ok:On
+region	1e-12	case4	l10	o400	d0	q3	step-11	Unsettled
+incidence	1e-12	case11	l1000	o-999	d0	p3	q16	step-11	Err:Incidence
+incidence	1e-12	case11	l1000	o-999	d0	p3	q17	step-1.01	Err:Incidence
+incidence	1e-12	case11	l1000	o-999	d0	p3	q18	step0.5	Ok:On
+region	1e-12	case4	l10	o400	d0	q4	step-1.01	Unsettled
+incidence	1e-12	case11	l1000	o-999	d0	p3	q19	step-9	Err:Incidence
+incidence	1e-12	case11	l1000	o-999	d0	p3	q20	step-0.5	Ok:On
+region	1e-12	case4	l10	o400	d0	q5	step-0.5	In
+incidence	1e-12	case11	l1000	o-999	d0	p3	q21	step9	Err:Incidence
+incidence	1e-12	case11	l1000	o-999	d0	p3	q22	step-0.5	Ok:On
+incidence	1e-12	case11	l1000	o-999	d0	p3	q23	step0.5	Ok:On
+incidence	1e-12	case12	l1	o0	d1000	p2	q0	step0.99	Ok:On
+incidence	1e-12	case12	l1	o0	d1000	p2	q1	step-1.01	Err:Incidence
+incidence	1e-12	case12	l1	o0	d1000	p2	q2	step10	Err:Incidence
+incidence	1e-12	case12	l1	o0	d1000	p2	q3	step0.99	Ok:On
+incidence	1e-12	case12	l1	o0	d1000	p2	q4	step-11	Ok:Off
+incidence	1e-12	case12	l1	o0	d1000	p2	q5	step11	Ok:Off
+incidence	1e-12	case12	l1	o0	d1000	p2	q6	step-9	Err:Incidence
+incidence	1e-12	case12	l1	o0	d1000	p2	q7	step0.5	Ok:On
+incidence	1e-12	case12	l1	o0	d1000	p2	q8	step-9	Err:Incidence
+incidence	1e-12	case12	l1	o0	d1000	p2	q9	step1.01	Err:Incidence
+incidence	1e-12	case12	l1	o0	d1000	p2	q10	step10	Err:Incidence
+incidence	1e-12	case12	l1	o0	d1000	p2	q11	step1.01	Err:Incidence
+incidence	1e-12	case12	l1	o0	d1000	p2	q12	step-0.99	Ok:On
+region	1e-12	case4	l10	o400	d0	q6	step0	Unsettled
+incidence	1e-12	case12	l1	o0	d1000	p2	q13	step-10	Err:Incidence
+region	1e-12	case4	l10	o400	d0	q7	step-11	Unsettled
+incidence	1e-12	case12	l1	o0	d1000	p2	q14	step-10	Err:Incidence
+region	1e-12	case4	l10	o400	d0	q8	step1.01	Unsettled
+incidence	1e-12	case12	l1	o0	d1000	p2	q15	step-10	Err:Incidence
+incidence	1e-12	case12	l1	o0	d1000	p2	q16	step1.01	Err:Incidence
+incidence	1e-12	case12	l1	o0	d1000	p2	q17	step0.99	Ok:On
+incidence	1e-12	case12	l1	o0	d1000	p2	q18	step10	Err:Incidence
+incidence	1e-12	case12	l1	o0	d1000	p2	q19	step0	Ok:On
+incidence	1e-12	case12	l1	o0	d1000	p2	q20	step0	Ok:On
+incidence	1e-12	case12	l1	o0	d1000	p2	q21	step11	Ok:Off
+incidence	1e-12	case12	l1	o0	d1000	p2	q22	step-11	Ok:Off
+incidence	1e-12	case12	l1	o0	d1000	p2	q23	step-0.5	Ok:On
+incidence	1e-12	case13	l10	o0	d1000	p3	q0	step-0.99	Ok:On
+incidence	1e-12	case13	l10	o0	d1000	p3	q1	step0.99	Ok:On
+incidence	1e-12	case13	l10	o0	d1000	p3	q2	step-1.01	Err:Incidence
+incidence	1e-12	case13	l10	o0	d1000	p3	q3	step9	Err:Incidence
+incidence	1e-12	case13	l10	o0	d1000	p3	q4	step10	Err:Incidence
+incidence	1e-12	case13	l10	o0	d1000	p3	q5	step11	Ok:Off
+incidence	1e-12	case13	l10	o0	d1000	p3	q6	step-1.01	Err:Incidence
+region	1e-12	case4	l10	o400	d0	q9	step-1.01	Unsettled
+incidence	1e-12	case13	l10	o0	d1000	p3	q7	step-1.01	Err:Incidence
+incidence	1e-12	case13	l10	o0	d1000	p3	q8	step-0.99	Ok:On
+incidence	1e-12	case13	l10	o0	d1000	p3	q9	step9	Err:Incidence
+incidence	1e-12	case13	l10	o0	d1000	p3	q10	step11	Ok:Off
+incidence	1e-12	case13	l10	o0	d1000	p3	q11	step11	Ok:Off
+incidence	1e-12	case13	l10	o0	d1000	p3	q12	step-1.01	Err:Incidence
+incidence	1e-12	case13	l10	o0	d1000	p3	q13	step-0.99	Ok:On
+incidence	1e-12	case13	l10	o0	d1000	p3	q14	step0	Ok:On
+incidence	1e-12	case13	l10	o0	d1000	p3	q15	step-9	Err:Incidence
+incidence	1e-12	case13	l10	o0	d1000	p3	q16	step0	Ok:On
+incidence	1e-12	case13	l10	o0	d1000	p3	q17	step-11	Ok:Off
+incidence	1e-12	case13	l10	o0	d1000	p3	q18	step0.99	Ok:On
+incidence	1e-12	case13	l10	o0	d1000	p3	q19	step-10	Err:Incidence
+region	1e-12	case4	l10	o400	d0	q10	step1.01	Unsettled
+region	1e-12	case4	l10	o400	d0	q11	step9	Unsettled
+incidence	1e-12	case13	l10	o0	d1000	p3	q20	step-10	Err:Incidence
+region	1e-12	case4	l10	o400	d0	q12	step1.01	In
+incidence	1e-12	case13	l10	o0	d1000	p3	q21	step1.01	Err:Incidence
+incidence	1e-12	case13	l10	o0	d1000	p3	q22	step0	Ok:On
+incidence	1e-12	case13	l10	o0	d1000	p3	q23	step-11	Ok:Off
+incidence	1e-12	case14	l100	o0	d1000	p2	q0	step-9	Err:Incidence
+incidence	1e-12	case14	l100	o0	d1000	p2	q1	step0.99	Ok:On
+incidence	1e-12	case14	l100	o0	d1000	p2	q2	step1.01	Err:Incidence
+incidence	1e-12	case14	l100	o0	d1000	p2	q3	step-1.01	Err:Incidence
+incidence	1e-12	case14	l100	o0	d1000	p2	q4	step-11	Ok:Off
+incidence	1e-12	case14	l100	o0	d1000	p2	q5	step-0.99	Ok:On
+incidence	1e-12	case14	l100	o0	d1000	p2	q6	step9	Err:Incidence
+incidence	1e-12	case14	l100	o0	d1000	p2	q7	step11	Ok:Off
+incidence	1e-12	case14	l100	o0	d1000	p2	q8	step0	Ok:On
+incidence	1e-12	case14	l100	o0	d1000	p2	q9	step0.5	Ok:On
+incidence	1e-12	case14	l100	o0	d1000	p2	q10	step-1.01	Err:Incidence
+incidence	1e-12	case14	l100	o0	d1000	p2	q11	step-1.01	Err:Incidence
+incidence	1e-12	case14	l100	o0	d1000	p2	q12	step0.99	Ok:On
+incidence	1e-12	case14	l100	o0	d1000	p2	q13	step-10	Err:Incidence
+incidence	1e-12	case14	l100	o0	d1000	p2	q14	step-0.5	Ok:On
+incidence	1e-12	case14	l100	o0	d1000	p2	q15	step-10	Err:Incidence
+incidence	1e-12	case14	l100	o0	d1000	p2	q16	step-11	Ok:Off
+region	1e-12	case4	l10	o400	d0	q13	step-1.01	In
+incidence	1e-12	case14	l100	o0	d1000	p2	q17	step1.01	Err:Incidence
+incidence	1e-12	case14	l100	o0	d1000	p2	q18	step-0.99	Ok:On
+incidence	1e-12	case14	l100	o0	d1000	p2	q19	step0.5	Ok:On
+incidence	1e-12	case14	l100	o0	d1000	p2	q20	step0.5	Ok:On
+incidence	1e-12	case14	l100	o0	d1000	p2	q21	step11	Ok:Off
+incidence	1e-12	case14	l100	o0	d1000	p2	q22	step-1.01	Err:Incidence
+incidence	1e-12	case14	l100	o0	d1000	p2	q23	step0	Ok:On
+incidence	1e-12	case15	l1000	o0	d1000	p3	q0	step-1.01	Ok:On
+incidence	1e-12	case15	l1000	o0	d1000	p3	q1	step-10	Err:Incidence
+incidence	1e-12	case15	l1000	o0	d1000	p3	q2	step9	Err:Incidence
+region	1e-12	case4	l10	o400	d0	q14	step9	Unsettled
+incidence	1e-12	case15	l1000	o0	d1000	p3	q3	step0	Ok:On
+incidence	1e-12	case15	l1000	o0	d1000	p3	q4	step0.5	Ok:On
+incidence	1e-12	case15	l1000	o0	d1000	p3	q5	step-0.99	Ok:On
+incidence	1e-12	case15	l1000	o0	d1000	p3	q6	step1.01	Err:Incidence
+incidence	1e-12	case15	l1000	o0	d1000	p3	q7	step0.99	Err:Incidence
+incidence	1e-12	case15	l1000	o0	d1000	p3	q8	step-0.99	Ok:On
+region	1e-12	case4	l10	o400	d0	q15	step11	Unsettled
+region	1e-12	case4	l10	o400	d0	q16	step0	In
+incidence	1e-12	case15	l1000	o0	d1000	p3	q9	step1.01	Err:Incidence
+incidence	1e-12	case15	l1000	o0	d1000	p3	q10	step1.01	Err:Incidence
+incidence	1e-12	case15	l1000	o0	d1000	p3	q11	step0.5	Ok:On
+incidence	1e-12	case15	l1000	o0	d1000	p3	q12	step0	Ok:On
+incidence	1e-12	case15	l1000	o0	d1000	p3	q13	step9	Err:Incidence
+incidence	1e-12	case15	l1000	o0	d1000	p3	q14	step0.5	Ok:On
+incidence	1e-12	case15	l1000	o0	d1000	p3	q15	step-0.5	Ok:On
+incidence	1e-12	case15	l1000	o0	d1000	p3	q16	step-9	Err:Incidence
+incidence	1e-12	case15	l1000	o0	d1000	p3	q17	step0.5	Ok:On
+incidence	1e-12	case15	l1000	o0	d1000	p3	q18	step-1.01	Err:Incidence
+incidence	1e-12	case15	l1000	o0	d1000	p3	q19	step9	Err:Incidence
+region	1e-12	case4	l10	o400	d0	q17	step0	Unsettled
+incidence	1e-12	case15	l1000	o0	d1000	p3	q20	step-1.01	Err:Incidence
+incidence	1e-12	case15	l1000	o0	d1000	p3	q21	step0.99	Err:Incidence
+incidence	1e-12	case15	l1000	o0	d1000	p3	q22	step-9	Err:Incidence
+incidence	1e-12	case15	l1000	o0	d1000	p3	q23	step-10	Err:Incidence
+incidence	1e-12	case16	l1	o450	d1000	p2	q0	step-0.99	Ok:On
+incidence	1e-12	case16	l1	o450	d1000	p2	q1	step10	Err:Incidence
+incidence	1e-12	case16	l1	o450	d1000	p2	q2	step11	Err:Incidence
+incidence	1e-12	case16	l1	o450	d1000	p2	q3	step0	Ok:On
+region	1e-12	case4	l10	o400	d0	q18	step1.01	Unsettled
+incidence	1e-12	case16	l1	o450	d1000	p2	q4	step-11	Err:Incidence
+incidence	1e-12	case16	l1	o450	d1000	p2	q5	step-0.5	Ok:On
+incidence	1e-12	case16	l1	o450	d1000	p2	q6	step1.01	Ok:On
+incidence	1e-12	case16	l1	o450	d1000	p2	q7	step0.99	Ok:On
+incidence	1e-12	case16	l1	o450	d1000	p2	q8	step9	Err:Incidence
+incidence	1e-12	case16	l1	o450	d1000	p2	q9	step-0.5	Ok:On
+incidence	1e-12	case16	l1	o450	d1000	p2	q10	step1.01	Err:Incidence
+incidence	1e-12	case16	l1	o450	d1000	p2	q11	step-10	Err:Incidence
+incidence	1e-12	case16	l1	o450	d1000	p2	q12	step0.5	Ok:On
+incidence	1e-12	case16	l1	o450	d1000	p2	q13	step1.01	Ok:On
+incidence	1e-12	case16	l1	o450	d1000	p2	q14	step-1.01	Ok:On
+incidence	1e-12	case16	l1	o450	d1000	p2	q15	step0	Ok:On
+region	1e-12	case4	l10	o400	d0	q19	step-1.01	Unsettled
+incidence	1e-12	case16	l1	o450	d1000	p2	q16	step11	Err:Incidence
+incidence	1e-12	case16	l1	o450	d1000	p2	q17	step-0.99	Ok:On
+incidence	1e-12	case16	l1	o450	d1000	p2	q18	step11	Err:Incidence
+region	1e-12	case5	l100	o400	d0	q0	step-10	Unsettled
+incidence	1e-12	case16	l1	o450	d1000	p2	q19	step-11	Err:Incidence
+incidence	1e-12	case16	l1	o450	d1000	p2	q20	step0	Ok:On
+incidence	1e-12	case16	l1	o450	d1000	p2	q21	step-1.01	Ok:On
+incidence	1e-12	case16	l1	o450	d1000	p2	q22	step11	Err:Incidence
+incidence	1e-12	case16	l1	o450	d1000	p2	q23	step0.99	Ok:On
+incidence	1e-12	case17	l10	o450	d1000	p3	q0	step9	Err:Incidence
+incidence	1e-12	case17	l10	o450	d1000	p3	q1	step1.01	Ok:On
+incidence	1e-12	case17	l10	o450	d1000	p3	q2	step0	Ok:On
+region	1e-12	case5	l100	o400	d0	q1	step0	Unsettled
+incidence	1e-12	case17	l10	o450	d1000	p3	q3	step11	Err:Incidence
+region	1e-12	case5	l100	o400	d0	q2	step-10	Unsettled
+incidence	1e-12	case17	l10	o450	d1000	p3	q4	step-11	Err:Incidence
+incidence	1e-12	case17	l10	o450	d1000	p3	q5	step10	Err:Incidence
+incidence	1e-12	case17	l10	o450	d1000	p3	q6	step-10	Err:Incidence
+incidence	1e-12	case17	l10	o450	d1000	p3	q7	step0.5	Ok:On
+incidence	1e-12	case17	l10	o450	d1000	p3	q8	step-0.5	Ok:On
+region	1e-12	case5	l100	o400	d0	q3	step-1.01	Unsettled
+incidence	1e-12	case17	l10	o450	d1000	p3	q9	step-11	Err:Incidence
+incidence	1e-12	case17	l10	o450	d1000	p3	q10	step0	Ok:On
+incidence	1e-12	case17	l10	o450	d1000	p3	q11	step0.5	Ok:On
+incidence	1e-12	case17	l10	o450	d1000	p3	q12	step10	Err:Incidence
+region	1e-12	case5	l100	o400	d0	q4	step-9	Unsettled
+incidence	1e-12	case17	l10	o450	d1000	p3	q13	step-1.01	Err:Incidence
+region	1e-12	case5	l100	o400	d0	q5	step-1.01	Unsettled
+incidence	1e-12	case17	l10	o450	d1000	p3	q14	step-11	Err:Incidence
+region	1e-12	case5	l100	o400	d0	q6	step-1.01	Unsettled
+incidence	1e-12	case17	l10	o450	d1000	p3	q15	step-11	Err:Incidence
+region	1e-12	case5	l100	o400	d0	q7	step1.01	Unsettled
+incidence	1e-12	case17	l10	o450	d1000	p3	q16	step-1.01	Err:Incidence
+region	1e-12	case5	l100	o400	d0	q8	step-11	Unsettled
+incidence	1e-12	case17	l10	o450	d1000	p3	q17	step11	Err:Incidence
+incidence	1e-12	case17	l10	o450	d1000	p3	q18	step9	Err:Incidence
+incidence	1e-12	case17	l10	o450	d1000	p3	q19	step-9	Err:Incidence
+region	1e-12	case5	l100	o400	d0	q9	step1.01	Unsettled
+incidence	1e-12	case17	l10	o450	d1000	p3	q20	step11	Err:Incidence
+incidence	1e-12	case17	l10	o450	d1000	p3	q21	step0.5	Ok:On
+incidence	1e-12	case17	l10	o450	d1000	p3	q22	step9	Err:Incidence
+region	1e-12	case5	l100	o400	d0	q10	step1.01	Unsettled
+incidence	1e-12	case17	l10	o450	d1000	p3	q23	step-0.99	Err:Incidence
+incidence	1e-12	case18	l100	o450	d1000	p2	q0	step0	Ok:On
+region	1e-12	case5	l100	o400	d0	q11	step-9	Unsettled
+region	1e-12	case5	l100	o400	d0	q12	step1.01	In
+incidence	1e-12	case18	l100	o450	d1000	p2	q1	step10	Err:Incidence
+incidence	1e-12	case18	l100	o450	d1000	p2	q2	step11	Err:Incidence
+incidence	1e-12	case18	l100	o450	d1000	p2	q3	step-0.99	Ok:On
+region	1e-12	case5	l100	o400	d0	q13	step0.99	Unsettled
+incidence	1e-12	case18	l100	o450	d1000	p2	q4	step-11	Err:Incidence
+incidence	1e-12	case18	l100	o450	d1000	p2	q5	step10	Err:Incidence
+incidence	1e-12	case18	l100	o450	d1000	p2	q6	step0.5	Ok:On
+incidence	1e-12	case18	l100	o450	d1000	p2	q7	step0	Ok:On
+incidence	1e-12	case18	l100	o450	d1000	p2	q8	step0	Ok:On
+region	1e-12	case5	l100	o400	d0	q14	step11	Unsettled
+incidence	1e-12	case18	l100	o450	d1000	p2	q9	step-1.01	Err:Incidence
+incidence	1e-12	case18	l100	o450	d1000	p2	q10	step-1.01	Err:Incidence
+incidence	1e-12	case18	l100	o450	d1000	p2	q11	step9	Err:Incidence
+incidence	1e-12	case18	l100	o450	d1000	p2	q12	step-0.99	Err:Incidence
+region	1e-12	case5	l100	o400	d0	q15	step-0.5	Unsettled
+incidence	1e-12	case18	l100	o450	d1000	p2	q13	step-11	Err:Incidence
+incidence	1e-12	case18	l100	o450	d1000	p2	q14	step9	Err:Incidence
+incidence	1e-12	case18	l100	o450	d1000	p2	q15	step-0.99	Ok:On
+region	1e-12	case5	l100	o400	d0	q16	step1.01	In
+incidence	1e-12	case18	l100	o450	d1000	p2	q16	step11	Err:Incidence
+incidence	1e-12	case18	l100	o450	d1000	p2	q17	step1.01	Ok:On
+incidence	1e-12	case18	l100	o450	d1000	p2	q18	step0.99	Err:Incidence
+region	1e-12	case5	l100	o400	d0	q17	step-0.99	In
+incidence	1e-12	case18	l100	o450	d1000	p2	q19	step1.01	Err:Incidence
+region	1e-12	case5	l100	o400	d0	q18	step-9	Unsettled
+incidence	1e-12	case18	l100	o450	d1000	p2	q20	step11	Err:Incidence
+incidence	1e-12	case18	l100	o450	d1000	p2	q21	step-0.99	Ok:On
+incidence	1e-12	case18	l100	o450	d1000	p2	q22	step0.5	Ok:On
+incidence	1e-12	case18	l100	o450	d1000	p2	q23	step-11	Err:Incidence
+incidence	1e-12	case19	l1000	o0	d1000	p3	q0	step-0.99	Ok:On
+incidence	1e-12	case19	l1000	o0	d1000	p3	q1	step-9	Err:Incidence
+region	1e-12	case5	l100	o400	d0	q19	step-0.99	Unsettled
+incidence	1e-12	case19	l1000	o0	d1000	p3	q2	step-9	Err:Incidence
+incidence	1e-12	case19	l1000	o0	d1000	p3	q3	step-0.5	Ok:On
+incidence	1e-12	case19	l1000	o0	d1000	p3	q4	step-0.5	Ok:On
+incidence	1e-12	case19	l1000	o0	d1000	p3	q5	step1.01	Ok:On
+incidence	1e-12	case19	l1000	o0	d1000	p3	q6	step0	Ok:On
+region	1e-12	case6	l1	o899	d0	q0	step0.5	In
+incidence	1e-12	case19	l1000	o0	d1000	p3	q7	step-11	Err:Incidence
+incidence	1e-12	case19	l1000	o0	d1000	p3	q8	step-0.99	Ok:On
+region	1e-12	case6	l1	o899	d0	q1	step-9	Unsettled
+incidence	1e-12	case19	l1000	o0	d1000	p3	q9	step-11	Err:Incidence
+incidence	1e-12	case19	l1000	o0	d1000	p3	q10	step0	Ok:On
+incidence	1e-12	case19	l1000	o0	d1000	p3	q11	step-0.99	Ok:On
+incidence	1e-12	case19	l1000	o0	d1000	p3	q12	step9	Err:Incidence
+incidence	1e-12	case19	l1000	o0	d1000	p3	q13	step11	Err:Incidence
+region	1e-12	case6	l1	o899	d0	q2	step10	Unsettled
+incidence	1e-12	case19	l1000	o0	d1000	p3	q14	step9	Err:Incidence
+incidence	1e-12	case19	l1000	o0	d1000	p3	q15	step-0.99	Err:Incidence
+incidence	1e-12	case19	l1000	o0	d1000	p3	q16	step-0.5	Ok:On
+incidence	1e-12	case19	l1000	o0	d1000	p3	q17	step-1.01	Err:Incidence
+incidence	1e-12	case19	l1000	o0	d1000	p3	q18	step-0.5	Ok:On
+incidence	1e-12	case19	l1000	o0	d1000	p3	q19	step-9	Err:Incidence
+incidence	1e-12	case19	l1000	o0	d1000	p3	q20	step-0.99	Ok:On
+region	1e-12	case6	l1	o899	d0	q3	step-0.99	Unsettled
+incidence	1e-12	case19	l1000	o0	d1000	p3	q21	step-10	Err:Incidence
+incidence	1e-12	case19	l1000	o0	d1000	p3	q22	step-10	Err:Incidence
+incidence	1e-12	case19	l1000	o0	d1000	p3	q23	step-0.99	Ok:On
+incidence	1e-12	case20	l1	o-999	d1000	p2	q0	step-9	Err:Incidence
+incidence	1e-12	case20	l1	o-999	d1000	p2	q1	step0.5	Ok:On
+incidence	1e-12	case20	l1	o-999	d1000	p2	q2	step-10	Err:Incidence
+incidence	1e-12	case20	l1	o-999	d1000	p2	q3	step-1.01	Ok:On
+incidence	1e-12	case20	l1	o-999	d1000	p2	q4	step10	Err:Incidence
+region	1e-12	case6	l1	o899	d0	q4	step1.01	Unsettled
+incidence	1e-12	case20	l1	o-999	d1000	p2	q5	step-9	Err:Incidence
+incidence	1e-12	case20	l1	o-999	d1000	p2	q6	step0.5	Ok:On
+incidence	1e-12	case20	l1	o-999	d1000	p2	q7	step0	Ok:On
+incidence	1e-12	case20	l1	o-999	d1000	p2	q8	step-10	Err:Incidence
+incidence	1e-12	case20	l1	o-999	d1000	p2	q9	step0.5	Ok:On
+incidence	1e-12	case20	l1	o-999	d1000	p2	q10	step-10	Err:Incidence
+incidence	1e-12	case20	l1	o-999	d1000	p2	q11	step-10	Err:Incidence
+region	1e-12	case6	l1	o899	d0	q5	step0	In
+incidence	1e-12	case20	l1	o-999	d1000	p2	q12	step-11	Err:Incidence
+incidence	1e-12	case20	l1	o-999	d1000	p2	q13	step-1.01	Ok:On
+region	1e-12	case6	l1	o899	d0	q6	step-0.99	Unsettled
+incidence	1e-12	case20	l1	o-999	d1000	p2	q14	step-11	Err:Incidence
+incidence	1e-12	case20	l1	o-999	d1000	p2	q15	step-9	Err:Incidence
+incidence	1e-12	case20	l1	o-999	d1000	p2	q16	step9	Err:Incidence
+incidence	1e-12	case20	l1	o-999	d1000	p2	q17	step9	Err:Incidence
+incidence	1e-12	case20	l1	o-999	d1000	p2	q18	step1.01	Ok:On
+incidence	1e-12	case20	l1	o-999	d1000	p2	q19	step-1.01	Ok:On
+incidence	1e-12	case20	l1	o-999	d1000	p2	q20	step1.01	Ok:On
+incidence	1e-12	case20	l1	o-999	d1000	p2	q21	step-10	Err:Incidence
+incidence	1e-12	case20	l1	o-999	d1000	p2	q22	step-0.5	Ok:On
+incidence	1e-12	case20	l1	o-999	d1000	p2	q23	step9	Err:Incidence
+region	1e-12	case6	l1	o899	d0	q7	step-9	Unsettled
+region	1e-12	case6	l1	o899	d0	q8	step-0.99	In
+incidence	1e-12	case21	l10	o-999	d1000	p3	q0	step10	Err:Incidence
+incidence	1e-12	case21	l10	o-999	d1000	p3	q1	step1.01	Ok:On
+incidence	1e-12	case21	l10	o-999	d1000	p3	q2	step0.99	Ok:On
+region	1e-12	case6	l1	o899	d0	q9	step11	Unsettled
+region	1e-12	case6	l1	o899	d0	q10	step-11	Unsettled
+incidence	1e-12	case21	l10	o-999	d1000	p3	q3	step11	Err:Incidence
+incidence	1e-12	case21	l10	o-999	d1000	p3	q4	step0.5	Ok:On
+incidence	1e-12	case21	l10	o-999	d1000	p3	q5	step0	Ok:On
+incidence	1e-12	case21	l10	o-999	d1000	p3	q6	step-1.01	Ok:On
+incidence	1e-12	case21	l10	o-999	d1000	p3	q7	step-0.5	Ok:On
+region	1e-12	case6	l1	o899	d0	q11	step1.01	Unsettled
+incidence	1e-12	case21	l10	o-999	d1000	p3	q8	step-11	Err:Incidence
+region	1e-12	case6	l1	o899	d0	q12	step11	Unsettled
+incidence	1e-12	case21	l10	o-999	d1000	p3	q9	step-0.5	Err:Incidence
+incidence	1e-12	case21	l10	o-999	d1000	p3	q10	step9	Err:Incidence
+region	1e-12	case6	l1	o899	d0	q13	step-0.99	In
+region	1e-12	case6	l1	o899	d0	q14	step10	Unsettled
+incidence	1e-12	case21	l10	o-999	d1000	p3	q11	step-11	Err:Incidence
+incidence	1e-12	case21	l10	o-999	d1000	p3	q12	step0	Ok:On
+incidence	1e-12	case21	l10	o-999	d1000	p3	q13	step-9	Err:Incidence
+incidence	1e-12	case21	l10	o-999	d1000	p3	q14	step11	Err:Incidence
+incidence	1e-12	case21	l10	o-999	d1000	p3	q15	step0.5	Ok:On
+incidence	1e-12	case21	l10	o-999	d1000	p3	q16	step0.99	Ok:On
+incidence	1e-12	case21	l10	o-999	d1000	p3	q17	step10	Err:Incidence
+incidence	1e-12	case21	l10	o-999	d1000	p3	q18	step0.99	Ok:On
+region	1e-12	case6	l1	o899	d0	q15	step1.01	Unsettled
+incidence	1e-12	case21	l10	o-999	d1000	p3	q19	step-0.99	Ok:On
+incidence	1e-12	case21	l10	o-999	d1000	p3	q20	step0.99	Ok:On
+incidence	1e-12	case21	l10	o-999	d1000	p3	q21	step1.01	Ok:On
+incidence	1e-12	case21	l10	o-999	d1000	p3	q22	step-10	Err:Incidence
+region	1e-12	case6	l1	o899	d0	q16	step10	Unsettled
+incidence	1e-12	case21	l10	o-999	d1000	p3	q23	step-11	Err:Incidence
+incidence	1e-12	case22	l100	o-999	d1000	p2	q0	step-11	Err:Incidence
+incidence	1e-12	case22	l100	o-999	d1000	p2	q1	step-10	Err:Incidence
+incidence	1e-12	case22	l100	o-999	d1000	p2	q2	step-0.99	Ok:On
+incidence	1e-12	case22	l100	o-999	d1000	p2	q3	step1.01	Ok:On
+incidence	1e-12	case22	l100	o-999	d1000	p2	q4	step0	Ok:On
+region	1e-12	case6	l1	o899	d0	q17	step0	Unsettled
+incidence	1e-12	case22	l100	o-999	d1000	p2	q5	step11	Err:Incidence
+region	1e-12	case6	l1	o899	d0	q18	step-9	Unsettled
+incidence	1e-12	case22	l100	o-999	d1000	p2	q6	step10	Err:Incidence
+region	1e-12	case6	l1	o899	d0	q19	step9	Unsettled
+incidence	1e-12	case22	l100	o-999	d1000	p2	q7	step-11	Err:Incidence
+incidence	1e-12	case22	l100	o-999	d1000	p2	q8	step0.5	Ok:On
+region	1e-12	case7	l10	o890	d0	q0	step-0.5	In
+incidence	1e-12	case22	l100	o-999	d1000	p2	q9	step11	Err:Incidence
+incidence	1e-12	case22	l100	o-999	d1000	p2	q10	step-0.5	Ok:On
+incidence	1e-12	case22	l100	o-999	d1000	p2	q11	step-9	Err:Incidence
+incidence	1e-12	case22	l100	o-999	d1000	p2	q12	step-0.5	Ok:On
+incidence	1e-12	case22	l100	o-999	d1000	p2	q13	step-9	Err:Incidence
+incidence	1e-12	case22	l100	o-999	d1000	p2	q14	step11	Err:Incidence
+region	1e-12	case7	l10	o890	d0	q1	step1.01	Unsettled
+incidence	1e-12	case22	l100	o-999	d1000	p2	q15	step-0.99	Err:Incidence
+incidence	1e-12	case22	l100	o-999	d1000	p2	q16	step-10	Err:Incidence
+incidence	1e-12	case22	l100	o-999	d1000	p2	q17	step10	Err:Incidence
+region	1e-12	case7	l10	o890	d0	q2	step0.5	Unsettled
+incidence	1e-12	case22	l100	o-999	d1000	p2	q18	step-1.01	Err:Incidence
+incidence	1e-12	case22	l100	o-999	d1000	p2	q19	step0	Ok:On
+region	1e-12	case7	l10	o890	d0	q3	step-11	Unsettled
+incidence	1e-12	case22	l100	o-999	d1000	p2	q20	step-1.01	Err:Incidence
+incidence	1e-12	case22	l100	o-999	d1000	p2	q21	step-9	Err:Incidence
+region	1e-12	case7	l10	o890	d0	q4	step-10	Unsettled
+incidence	1e-12	case22	l100	o-999	d1000	p2	q22	step1.01	Err:Incidence
+incidence	1e-12	case22	l100	o-999	d1000	p2	q23	step1.01	Err:Incidence
+region	1e-12	case7	l10	o890	d0	q5	step-1.01	Unsettled
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q0	step11	Err:Incidence
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q1	step0.99	Err:Incidence
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q2	step0.5	Ok:On
+region	1e-12	case7	l10	o890	d0	q6	step9	Unsettled
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q3	step-9	Err:Incidence
+region	1e-12	case7	l10	o890	d0	q7	step0.99	Unsettled
+region	1e-12	case7	l10	o890	d0	q8	step1.01	In
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q4	step-10	Err:Incidence
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q5	step-9	Err:Incidence
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q6	step0.5	Ok:On
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q7	step0.5	Ok:On
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q8	step0	Ok:On
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q9	step-0.5	Ok:On
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q10	step-9	Err:Incidence
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q11	step9	Err:Incidence
+region	1e-12	case7	l10	o890	d0	q9	step-10	Unsettled
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q12	step11	Err:Incidence
+region	1e-12	case7	l10	o890	d0	q10	step11	Unsettled
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q13	step0.99	Err:Incidence
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q14	step0.5	Ok:On
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q15	step0	Ok:On
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q16	step-1.01	Ok:On
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q17	step-0.99	Ok:On
+region	1e-12	case7	l10	o890	d0	q11	step10	Unsettled
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q18	step9	Err:Incidence
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q19	step0.5	Ok:On
+region	1e-12	case7	l10	o890	d0	q12	step-0.99	In
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q20	step-11	Err:Incidence
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q21	step10	Err:Incidence
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q22	step-0.99	Err:Incidence
+incidence	1e-12	case23	l1000	o-999	d1000	p3	q23	step0.5	Ok:On
+incidence	1e-12	case24	l1	o0	d1000000	p2	q0	step0.5	Ok:On
+incidence	1e-12	case24	l1	o0	d1000000	p2	q1	step9	Err:Incidence
+region	1e-12	case7	l10	o890	d0	q13	step1.01	Unsettled
+incidence	1e-12	case24	l1	o0	d1000000	p2	q2	step-10	Err:Incidence
+incidence	1e-12	case24	l1	o0	d1000000	p2	q3	step-0.99	Ok:On
+incidence	1e-12	case24	l1	o0	d1000000	p2	q4	step-0.99	Ok:On
+incidence	1e-12	case24	l1	o0	d1000000	p2	q5	step9	Err:Incidence
+incidence	1e-12	case24	l1	o0	d1000000	p2	q6	step-0.99	Ok:On
+incidence	1e-12	case24	l1	o0	d1000000	p2	q7	step10	Err:Incidence
+incidence	1e-12	case24	l1	o0	d1000000	p2	q8	step0.99	Ok:On
+incidence	1e-12	case24	l1	o0	d1000000	p2	q9	step-11	Ok:Off
+incidence	1e-12	case24	l1	o0	d1000000	p2	q10	step-10	Err:Incidence
+region	1e-12	case7	l10	o890	d0	q14	step0.99	Unsettled
+incidence	1e-12	case24	l1	o0	d1000000	p2	q11	step10	Err:Incidence
+region	1e-12	case7	l10	o890	d0	q15	step-11	Unsettled
+incidence	1e-12	case24	l1	o0	d1000000	p2	q12	step9	Err:Incidence
+incidence	1e-12	case24	l1	o0	d1000000	p2	q13	step-11	Ok:Off
+incidence	1e-12	case24	l1	o0	d1000000	p2	q14	step0	Ok:On
+region	1e-12	case7	l10	o890	d0	q16	step0.99	In
+incidence	1e-12	case24	l1	o0	d1000000	p2	q15	step-10	Err:Incidence
+incidence	1e-12	case24	l1	o0	d1000000	p2	q16	step0.5	Ok:On
+incidence	1e-12	case24	l1	o0	d1000000	p2	q17	step9	Err:Incidence
+region	1e-12	case7	l10	o890	d0	q17	step0.5	In
+incidence	1e-12	case24	l1	o0	d1000000	p2	q18	step1.01	Err:Incidence
+incidence	1e-12	case24	l1	o0	d1000000	p2	q19	step-10	Err:Incidence
+incidence	1e-12	case24	l1	o0	d1000000	p2	q20	step10	Err:Incidence
+incidence	1e-12	case24	l1	o0	d1000000	p2	q21	step-0.5	Ok:On
+incidence	1e-12	case24	l1	o0	d1000000	p2	q22	step-0.5	Ok:On
+region	1e-12	case7	l10	o890	d0	q18	step-0.99	Unsettled
+incidence	1e-12	case24	l1	o0	d1000000	p2	q23	step1.01	Err:Incidence
+incidence	1e-12	case25	l10	o0	d1000000	p3	q0	step-0.99	Ok:On
+incidence	1e-12	case25	l10	o0	d1000000	p3	q1	step9	Err:Incidence
+incidence	1e-12	case25	l10	o0	d1000000	p3	q2	step0.99	Ok:On
+incidence	1e-12	case25	l10	o0	d1000000	p3	q3	step-10	Err:Incidence
+incidence	1e-12	case25	l10	o0	d1000000	p3	q4	step11	Ok:Off
+region	1e-12	case7	l10	o890	d0	q19	step10	Unsettled
+incidence	1e-12	case25	l10	o0	d1000000	p3	q5	step-1.01	Err:Incidence
+incidence	1e-12	case25	l10	o0	d1000000	p3	q6	step0	Ok:On
+incidence	1e-12	case25	l10	o0	d1000000	p3	q7	step0.99	Ok:On
+incidence	1e-12	case25	l10	o0	d1000000	p3	q8	step11	Ok:Off
+incidence	1e-12	case25	l10	o0	d1000000	p3	q9	step-11	Ok:Off
+incidence	1e-12	case25	l10	o0	d1000000	p3	q10	step-11	Ok:Off
+incidence	1e-12	case25	l10	o0	d1000000	p3	q11	step0	Ok:On
+incidence	1e-12	case25	l10	o0	d1000000	p3	q12	step0.99	Ok:On
+incidence	1e-12	case25	l10	o0	d1000000	p3	q13	step9	Err:Incidence
+incidence	1e-12	case25	l10	o0	d1000000	p3	q14	step0.99	Ok:On
+incidence	1e-12	case25	l10	o0	d1000000	p3	q15	step11	Ok:Off
+incidence	1e-12	case25	l10	o0	d1000000	p3	q16	step-11	Ok:Off
+incidence	1e-12	case25	l10	o0	d1000000	p3	q17	step-0.99	Ok:On
+incidence	1e-12	case25	l10	o0	d1000000	p3	q18	step1.01	Err:Incidence
+incidence	1e-12	case25	l10	o0	d1000000	p3	q19	step9	Err:Incidence
+region	1e-12	case8	l100	o800	d0	q0	step-10	Unsettled
+incidence	1e-12	case25	l10	o0	d1000000	p3	q20	step-1.01	Err:Incidence
+incidence	1e-12	case25	l10	o0	d1000000	p3	q21	step11	Ok:Off
+incidence	1e-12	case25	l10	o0	d1000000	p3	q22	step-9	Err:Incidence
+incidence	1e-12	case25	l10	o0	d1000000	p3	q23	step0.99	Ok:On
+region	1e-12	case8	l100	o800	d0	q1	step-0.99	In
+incidence	1e-12	case26	l100	o0	d1000000	p2	q0	step-1.01	Err:Incidence
+incidence	1e-12	case26	l100	o0	d1000000	p2	q1	step11	Ok:Off
+incidence	1e-12	case26	l100	o0	d1000000	p2	q2	step11	Ok:Off
+incidence	1e-12	case26	l100	o0	d1000000	p2	q3	step-11	Err:Incidence
+region	1e-12	case8	l100	o800	d0	q2	step-9	Unsettled
+incidence	1e-12	case26	l100	o0	d1000000	p2	q4	step1.01	Err:Incidence
+incidence	1e-12	case26	l100	o0	d1000000	p2	q5	step10	Err:Incidence
+incidence	1e-12	case26	l100	o0	d1000000	p2	q6	step-1.01	Err:Incidence
+region	1e-12	case8	l100	o800	d0	q3	step-11	Unsettled
+incidence	1e-12	case26	l100	o0	d1000000	p2	q7	step-1.01	Err:Incidence
+incidence	1e-12	case26	l100	o0	d1000000	p2	q8	step-9	Err:Incidence
+incidence	1e-12	case26	l100	o0	d1000000	p2	q9	step-10	Err:Incidence
+incidence	1e-12	case26	l100	o0	d1000000	p2	q10	step-0.5	Ok:On
+incidence	1e-12	case26	l100	o0	d1000000	p2	q11	step9	Err:Incidence
+incidence	1e-12	case26	l100	o0	d1000000	p2	q12	step0	Ok:On
+incidence	1e-12	case26	l100	o0	d1000000	p2	q13	step1.01	Err:Incidence
+incidence	1e-12	case26	l100	o0	d1000000	p2	q14	step-11	Ok:Off
+incidence	1e-12	case26	l100	o0	d1000000	p2	q15	step0	Ok:On
+incidence	1e-12	case26	l100	o0	d1000000	p2	q16	step-9	Err:Incidence
+incidence	1e-12	case26	l100	o0	d1000000	p2	q17	step0.5	Ok:On
+incidence	1e-12	case26	l100	o0	d1000000	p2	q18	step-11	Ok:Off
+incidence	1e-12	case26	l100	o0	d1000000	p2	q19	step-0.5	Ok:On
+incidence	1e-12	case26	l100	o0	d1000000	p2	q20	step-0.99	Ok:On
+incidence	1e-12	case26	l100	o0	d1000000	p2	q21	step-0.5	Ok:On
+incidence	1e-12	case26	l100	o0	d1000000	p2	q22	step9	Err:Incidence
+incidence	1e-12	case26	l100	o0	d1000000	p2	q23	step-0.99	Ok:On
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q0	step0.99	Ok:On
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q1	step-0.5	Ok:On
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q2	step-11	Err:Incidence
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q3	step-1.01	Ok:On
+region	1e-12	case8	l100	o800	d0	q4	step1.01	Unsettled
+region	1e-12	case8	l100	o800	d0	q5	step0.5	In
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q4	step-11	Err:Incidence
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q5	step11	Err:Incidence
+region	1e-12	case8	l100	o800	d0	q6	step0.5	Unsettled
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q6	step0.99	Err:Incidence
+region	1e-12	case8	l100	o800	d0	q7	step10	Unsettled
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q7	step1.01	Err:Incidence
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q8	step-0.5	Ok:On
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q9	step10	Err:Incidence
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q10	step-9	Err:Incidence
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q11	step0.5	Ok:On
+region	1e-12	case8	l100	o800	d0	q8	step11	Unsettled
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q12	step-9	Err:Incidence
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q13	step-10	Err:Incidence
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q14	step0	Ok:On
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q15	step1.01	Err:Incidence
+region	1e-12	case8	l100	o800	d0	q9	step-9	Unsettled
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q16	step1.01	Err:Incidence
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q17	step-9	Err:Incidence
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q18	step-0.5	Ok:On
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q19	step-1.01	Ok:On
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q20	step1.01	Err:Incidence
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q21	step1.01	Ok:On
+region	1e-12	case8	l100	o800	d0	q10	step0	Unsettled
+region	1e-12	case8	l100	o800	d0	q11	step9	Unsettled
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q22	step-10	Err:Incidence
+incidence	1e-12	case27	l1000	o0	d1000000	p3	q23	step-0.99	Err:Incidence
+incidence	1e-12	case28	l1	o450	d1000000	p2	q0	step0	Ok:On
+incidence	1e-12	case28	l1	o450	d1000000	p2	q1	step0	Ok:On
+incidence	1e-12	case28	l1	o450	d1000000	p2	q2	step-10	Err:Incidence
+incidence	1e-12	case28	l1	o450	d1000000	p2	q3	step-0.99	Ok:On
+incidence	1e-12	case28	l1	o450	d1000000	p2	q4	step9	Err:Incidence
+incidence	1e-12	case28	l1	o450	d1000000	p2	q5	step-10	Err:Incidence
+region	1e-12	case8	l100	o800	d0	q12	step-0.99	In
+incidence	1e-12	case28	l1	o450	d1000000	p2	q6	step-11	Err:Incidence
+region	1e-12	case8	l100	o800	d0	q13	step9	Unsettled
+incidence	1e-12	case28	l1	o450	d1000000	p2	q7	step-1.01	Err:Incidence
+incidence	1e-12	case28	l1	o450	d1000000	p2	q8	step10	Err:Incidence
+region	1e-12	case8	l100	o800	d0	q14	step-11	Unsettled
+incidence	1e-12	case28	l1	o450	d1000000	p2	q9	step-10	Err:Incidence
+incidence	1e-12	case28	l1	o450	d1000000	p2	q10	step-1.01	Ok:On
+incidence	1e-12	case28	l1	o450	d1000000	p2	q11	step0.5	Ok:On
+incidence	1e-12	case28	l1	o450	d1000000	p2	q12	step-0.99	Ok:On
+region	1e-12	case8	l100	o800	d0	q15	step-1.01	Unsettled
+incidence	1e-12	case28	l1	o450	d1000000	p2	q13	step11	Err:Incidence
+incidence	1e-12	case28	l1	o450	d1000000	p2	q14	step0	Ok:On
+incidence	1e-12	case28	l1	o450	d1000000	p2	q15	step-9	Err:Incidence
+incidence	1e-12	case28	l1	o450	d1000000	p2	q16	step0.5	Ok:On
+incidence	1e-12	case28	l1	o450	d1000000	p2	q17	step1.01	Err:Incidence
+incidence	1e-12	case28	l1	o450	d1000000	p2	q18	step9	Err:Incidence
+region	1e-12	case8	l100	o800	d0	q16	step9	Unsettled
+incidence	1e-12	case28	l1	o450	d1000000	p2	q19	step-11	Err:Incidence
+incidence	1e-12	case28	l1	o450	d1000000	p2	q20	step0.5	Ok:On
+incidence	1e-12	case28	l1	o450	d1000000	p2	q21	step11	Err:Incidence
+incidence	1e-12	case28	l1	o450	d1000000	p2	q22	step0.99	Ok:On
+region	1e-12	case8	l100	o800	d0	q17	step-9	Unsettled
+region	1e-12	case8	l100	o800	d0	q18	step-11	Unsettled
+incidence	1e-12	case28	l1	o450	d1000000	p2	q23	step11	Err:Incidence
+incidence	1e-12	case29	l10	o450	d1000000	p3	q0	step-1.01	Ok:On
+incidence	1e-12	case29	l10	o450	d1000000	p3	q1	step0.99	Ok:On
+incidence	1e-12	case29	l10	o450	d1000000	p3	q2	step-1.01	Ok:On
+region	1e-12	case8	l100	o800	d0	q19	step-10	Unsettled
+incidence	1e-12	case29	l10	o450	d1000000	p3	q3	step-1.01	Err:Incidence
+incidence	1e-12	case29	l10	o450	d1000000	p3	q4	step-0.99	Ok:On
+region	1e-12	case9	l1	o0	d1000	q0	step-0.99	In
+region	1e-12	case9	l1	o0	d1000	q1	step0	In
+incidence	1e-12	case29	l10	o450	d1000000	p3	q5	step11	Err:Incidence
+incidence	1e-12	case29	l10	o450	d1000000	p3	q6	step-0.5	Ok:On
+incidence	1e-12	case29	l10	o450	d1000000	p3	q7	step-0.5	Ok:On
+region	1e-12	case9	l1	o0	d1000	q2	step0.99	Unsettled
+incidence	1e-12	case29	l10	o450	d1000000	p3	q8	step-11	Err:Incidence
+incidence	1e-12	case29	l10	o450	d1000000	p3	q9	step11	Err:Incidence
+region	1e-12	case9	l1	o0	d1000	q3	step0	Unsettled
+region	1e-12	case9	l1	o0	d1000	q4	step-0.5	In
+incidence	1e-12	case29	l10	o450	d1000000	p3	q10	step1.01	Err:Incidence
+incidence	1e-12	case29	l10	o450	d1000000	p3	q11	step-1.01	Err:Incidence
+incidence	1e-12	case29	l10	o450	d1000000	p3	q12	step-0.5	Ok:On
+incidence	1e-12	case29	l10	o450	d1000000	p3	q13	step-9	Err:Incidence
+region	1e-12	case9	l1	o0	d1000	q5	step-0.99	In
+region	1e-12	case9	l1	o0	d1000	q6	step-11	OffCarrier
+region	1e-12	case9	l1	o0	d1000	q7	step-11	OffCarrier
+region	1e-12	case9	l1	o0	d1000	q8	step-11	OffCarrier
+incidence	1e-12	case29	l10	o450	d1000000	p3	q14	step1.01	Err:Incidence
+incidence	1e-12	case29	l10	o450	d1000000	p3	q15	step-1.01	Ok:On
+region	1e-12	case9	l1	o0	d1000	q9	step10	Unsettled
+incidence	1e-12	case29	l10	o450	d1000000	p3	q16	step-10	Err:Incidence
+region	1e-12	case9	l1	o0	d1000	q10	step-0.5	Unsettled
+incidence	1e-12	case29	l10	o450	d1000000	p3	q17	step-10	Err:Incidence
+incidence	1e-12	case29	l10	o450	d1000000	p3	q18	step10	Err:Incidence
+incidence	1e-12	case29	l10	o450	d1000000	p3	q19	step-11	Err:Incidence
+region	1e-12	case9	l1	o0	d1000	q11	step0	Unsettled
+region	1e-12	case9	l1	o0	d1000	q12	step-10	Unsettled
+incidence	1e-12	case29	l10	o450	d1000000	p3	q20	step-1.01	Err:Incidence
+incidence	1e-12	case29	l10	o450	d1000000	p3	q21	step1.01	Ok:On
+incidence	1e-12	case29	l10	o450	d1000000	p3	q22	step-0.5	Ok:On
+incidence	1e-12	case29	l10	o450	d1000000	p3	q23	step-0.5	Ok:On
+incidence	1e-12	case30	l100	o450	d1000000	p2	q0	step-0.99	Err:Incidence
+incidence	1e-12	case30	l100	o450	d1000000	p2	q1	step-9	Err:Incidence
+incidence	1e-12	case30	l100	o450	d1000000	p2	q2	step-9	Err:Incidence
+incidence	1e-12	case30	l100	o450	d1000000	p2	q3	step9	Err:Incidence
+region	1e-12	case9	l1	o0	d1000	q13	step-1.01	Unsettled
+incidence	1e-12	case30	l100	o450	d1000000	p2	q4	step-0.99	Err:Incidence
+incidence	1e-12	case30	l100	o450	d1000000	p2	q5	step11	Err:Incidence
+incidence	1e-12	case30	l100	o450	d1000000	p2	q6	step-11	Err:Incidence
+region	1e-12	case9	l1	o0	d1000	q14	step-1.01	Unsettled
+region	1e-12	case9	l1	o0	d1000	q15	step10	Unsettled
+region	1e-12	case9	l1	o0	d1000	q16	step0.5	In
+incidence	1e-12	case30	l100	o450	d1000000	p2	q7	step-1.01	Err:Incidence
+incidence	1e-12	case30	l100	o450	d1000000	p2	q8	step-10	Err:Incidence
+incidence	1e-12	case30	l100	o450	d1000000	p2	q9	step0.5	Ok:On
+incidence	1e-12	case30	l100	o450	d1000000	p2	q10	step10	Err:Incidence
+incidence	1e-12	case30	l100	o450	d1000000	p2	q11	step0	Ok:On
+incidence	1e-12	case30	l100	o450	d1000000	p2	q12	step-1.01	Err:Incidence
+region	1e-12	case9	l1	o0	d1000	q17	step9	Unsettled
+incidence	1e-12	case30	l100	o450	d1000000	p2	q13	step-11	Err:Incidence
+incidence	1e-12	case30	l100	o450	d1000000	p2	q14	step9	Err:Incidence
+incidence	1e-12	case30	l100	o450	d1000000	p2	q15	step-1.01	Ok:On
+incidence	1e-12	case30	l100	o450	d1000000	p2	q16	step10	Err:Incidence
+incidence	1e-12	case30	l100	o450	d1000000	p2	q17	step9	Err:Incidence
+incidence	1e-12	case30	l100	o450	d1000000	p2	q18	step0	Ok:On
+region	1e-12	case9	l1	o0	d1000	q18	step-10	Unsettled
+region	1e-12	case9	l1	o0	d1000	q19	step-10	Unsettled
+incidence	1e-12	case30	l100	o450	d1000000	p2	q19	step-1.01	Err:Incidence
+incidence	1e-12	case30	l100	o450	d1000000	p2	q20	step9	Err:Incidence
+region	1e-12	case10	l10	o0	d1000	q0	step-11	OffCarrier
+region	1e-12	case10	l10	o0	d1000	q1	step10	Unsettled
+incidence	1e-12	case30	l100	o450	d1000000	p2	q21	step-11	Err:Incidence
+region	1e-12	case10	l10	o0	d1000	q2	step-10	Unsettled
+incidence	1e-12	case30	l100	o450	d1000000	p2	q22	step-9	Err:Incidence
+incidence	1e-12	case30	l100	o450	d1000000	p2	q23	step0.99	Ok:On
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q0	step0.99	Ok:On
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q1	step-1.01	Err:Incidence
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q2	step-11	Err:Incidence
+region	1e-12	case10	l10	o0	d1000	q3	step0.99	Unsettled
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q3	step11	Err:Incidence
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q4	step-10	Err:Incidence
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q5	step-0.99	Ok:On
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q6	step0	Ok:On
+region	1e-12	case10	l10	o0	d1000	q4	step1.01	Unsettled
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q7	step-11	Err:Incidence
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q8	step10	Err:Incidence
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q9	step-0.99	Ok:On
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q10	step-9	Err:Incidence
+region	1e-12	case10	l10	o0	d1000	q5	step-0.5	Unsettled
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q11	step-10	Err:Incidence
+region	1e-12	case10	l10	o0	d1000	q6	step-9	Unsettled
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q12	step-9	Err:Incidence
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q13	step-0.5	Ok:On
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q14	step-0.5	Ok:On
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q15	step0.99	Ok:On
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q16	step0.99	Ok:On
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q17	step0	Ok:On
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q18	step-0.5	Ok:On
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q19	step0	Ok:On
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q20	step9	Err:Incidence
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q21	step10	Err:Incidence
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q22	step-1.01	Err:Incidence
+region	1e-12	case10	l10	o0	d1000	q7	step0	Unsettled
+region	1e-12	case10	l10	o0	d1000	q8	step11	OffCarrier
+incidence	1e-12	case31	l1000	o0	d1000000	p3	q23	step9	Err:Incidence
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q0	step-9	Err:Incidence
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q1	step0	Ok:On
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q2	step-9	Err:Incidence
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q3	step0.99	Err:Incidence
+region	1e-12	case10	l10	o0	d1000	q9	step1.01	Unsettled
+region	1e-12	case10	l10	o0	d1000	q10	step-9	Unsettled
+region	1e-12	case10	l10	o0	d1000	q11	step-11	OffCarrier
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q4	step-10	Err:Incidence
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q5	step0.5	Ok:On
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q6	step0	Ok:On
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q7	step-10	Err:Incidence
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q8	step-9	Err:Incidence
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q9	step0	Ok:On
+region	1e-12	case10	l10	o0	d1000	q12	step10	Unsettled
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q10	step-1.01	Err:Incidence
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q11	step-1.01	Ok:On
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q12	step9	Err:Incidence
+region	1e-12	case10	l10	o0	d1000	q13	step-0.99	Unsettled
+region	1e-12	case10	l10	o0	d1000	q14	step-9	Unsettled
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q13	step10	Err:Incidence
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q14	step10	Err:Incidence
+region	1e-12	case10	l10	o0	d1000	q15	step1.01	Unsettled
+region	1e-12	case10	l10	o0	d1000	q16	step-10	Unsettled
+region	1e-12	case10	l10	o0	d1000	q17	step-0.99	In
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q15	step-11	Err:Incidence
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q16	step1.01	Ok:On
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q17	step-11	Err:Incidence
+region	1e-12	case10	l10	o0	d1000	q18	step0.5	Unsettled
+region	1e-12	case10	l10	o0	d1000	q19	step11	OffCarrier
+region	1e-12	case11	l100	o0	d1000	q0	step0.99	In
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q18	step-1.01	Err:Incidence
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q19	step-0.5	Ok:On
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q20	step0.99	Ok:On
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q21	step-1.01	Err:Incidence
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q22	step9	Err:Incidence
+incidence	1e-12	case32	l1	o-999	d1000000	p2	q23	step-9	Err:Incidence
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q0	step-9	Err:Incidence
+region	1e-12	case11	l100	o0	d1000	q1	step9	Unsettled
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q1	step-11	Err:Incidence
+region	1e-12	case11	l100	o0	d1000	q2	step-1.01	Unsettled
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q2	step-0.99	Err:Incidence
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q3	step10	Err:Incidence
+region	1e-12	case11	l100	o0	d1000	q3	step9	Unsettled
+region	1e-12	case11	l100	o0	d1000	q4	step0	In
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q4	step1.01	Err:Incidence
+region	1e-12	case11	l100	o0	d1000	q5	step9	Unsettled
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q5	step-1.01	Err:Incidence
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q6	step0.5	Ok:On
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q7	step10	Err:Incidence
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q8	step0.5	Ok:On
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q9	step9	Err:Incidence
+region	1e-12	case11	l100	o0	d1000	q6	step-10	Unsettled
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q10	step-11	Err:Incidence
+region	1e-12	case11	l100	o0	d1000	q7	step1.01	Unsettled
+region	1e-12	case11	l100	o0	d1000	q8	step-11	Unsettled
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q11	step-11	Err:Incidence
+region	1e-12	case11	l100	o0	d1000	q9	step0.99	Unsettled
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q12	step-11	Err:Incidence
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q13	step1.01	Err:Incidence
+region	1e-12	case11	l100	o0	d1000	q10	step0	Unsettled
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q14	step-0.99	Err:Incidence
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q15	step0.5	Ok:On
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q16	step-0.5	Ok:On
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q17	step10	Err:Incidence
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q18	step-1.01	Err:Incidence
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q19	step0	Ok:On
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q20	step-9	Err:Incidence
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q21	step0.5	Ok:On
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q22	step10	Err:Incidence
+incidence	1e-12	case33	l10	o-999	d1000000	p3	q23	step0.5	Ok:On
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q0	step-9	Err:Incidence
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q1	step0.99	Err:Incidence
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q2	step-0.99	Ok:On
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q3	step10	Err:Incidence
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q4	step0.5	Ok:On
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q5	step-0.5	Ok:On
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q6	step-10	Err:Incidence
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q7	step9	Err:Incidence
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q8	step-0.5	Ok:On
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q9	step9	Err:Incidence
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q10	step10	Err:Incidence
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q11	step-10	Err:Incidence
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q12	step-1.01	Err:Incidence
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q13	step1.01	Err:Incidence
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q14	step-0.99	Err:Incidence
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q15	step-0.99	Err:Incidence
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q16	step0	Ok:On
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q17	step-0.99	Ok:On
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q18	step0	Ok:On
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q19	step9	Err:Incidence
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q20	step1.01	Err:Incidence
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q21	step0.5	Ok:On
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q22	step-10	Err:Incidence
+incidence	1e-12	case34	l100	o-999	d1000000	p2	q23	step10	Err:Incidence
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q0	step-11	Err:Incidence
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q1	step0.99	Err:Incidence
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q2	step1.01	Ok:On
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q3	step-1.01	Err:Incidence
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q4	step-9	Err:Incidence
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q5	step0	Ok:On
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q6	step0	Ok:On
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q7	step-10	Err:Incidence
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q8	step0.99	Err:Incidence
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q9	step-1.01	Ok:On
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q10	step-0.99	Ok:On
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q11	step0	Ok:On
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q12	step10	Err:Incidence
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q13	step0	Ok:On
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q14	step-1.01	Err:Incidence
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q15	step0	Ok:On
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q16	step-10	Err:Incidence
+region	1e-12	case11	l100	o0	d1000	q11	step-0.5	Unsettled
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q17	step9	Err:Incidence
+region	1e-12	case11	l100	o0	d1000	q12	step11	Unsettled
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q18	step11	Err:Incidence
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q19	step9	Err:Incidence
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q20	step-0.5	Ok:On
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q21	step-0.99	Ok:On
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q22	step-10	Err:Incidence
+region	1e-12	case11	l100	o0	d1000	q13	step0.99	Unsettled
+incidence	1e-12	case35	l1000	o-999	d1000000	p3	q23	step1.01	Err:Incidence
+region	1e-12	case11	l100	o0	d1000	q14	step11	Unsettled
+region	1e-12	case11	l100	o0	d1000	q15	step1.01	Unsettled
+region	1e-12	case11	l100	o0	d1000	q16	step0	In
+region	1e-12	case11	l100	o0	d1000	q17	step0.5	Unsettled
+region	1e-12	case11	l100	o0	d1000	q18	step-1.01	Unsettled
+region	1e-12	case11	l100	o0	d1000	q19	step-9	Unsettled
+region	1e-12	case12	l1	o400	d1000	q0	step-10	Unsettled
+region	1e-12	case12	l1	o400	d1000	q1	step0.99	Unsettled
+region	1e-12	case12	l1	o400	d1000	q2	step0	Unsettled
+region	1e-12	case12	l1	o400	d1000	q3	step-10	Unsettled
+region	1e-12	case12	l1	o400	d1000	q4	step0	In
+region	1e-12	case12	l1	o400	d1000	q5	step11	Unsettled
+region	1e-12	case12	l1	o400	d1000	q6	step-11	Unsettled
+region	1e-12	case12	l1	o400	d1000	q7	step-10	Unsettled
+region	1e-12	case12	l1	o400	d1000	q8	step0.5	In
+region	1e-12	case12	l1	o400	d1000	q9	step0.5	Unsettled
+region	1e-12	case12	l1	o400	d1000	q10	step-1.01	Unsettled
+region	1e-12	case12	l1	o400	d1000	q11	step9	Unsettled
+region	1e-12	case12	l1	o400	d1000	q12	step-11	Unsettled
+region	1e-12	case12	l1	o400	d1000	q13	step0.99	Unsettled
+region	1e-12	case12	l1	o400	d1000	q14	step0.5	Unsettled
+region	1e-12	case12	l1	o400	d1000	q15	step0	Unsettled
+region	1e-12	case12	l1	o400	d1000	q16	step-11	Unsettled
+region	1e-12	case12	l1	o400	d1000	q17	step11	Unsettled
+region	1e-12	case12	l1	o400	d1000	q18	step-0.5	Unsettled
+region	1e-12	case12	l1	o400	d1000	q19	step11	Unsettled
+region	1e-12	case13	l10	o400	d1000	q0	step0	In
+region	1e-12	case13	l10	o400	d1000	q1	step10	Unsettled
+region	1e-12	case13	l10	o400	d1000	q2	step0.5	Unsettled
+region	1e-12	case13	l10	o400	d1000	q3	step-11	Unsettled
+region	1e-12	case13	l10	o400	d1000	q4	step1.01	Unsettled
+region	1e-12	case13	l10	o400	d1000	q5	step9	Unsettled
+region	1e-12	case13	l10	o400	d1000	q6	step-11	Unsettled
+region	1e-12	case13	l10	o400	d1000	q7	step0	Unsettled
+region	1e-12	case13	l10	o400	d1000	q8	step0	In
+region	1e-12	case13	l10	o400	d1000	q9	step-11	Unsettled
+region	1e-12	case13	l10	o400	d1000	q10	step0.5	Unsettled
+region	1e-12	case13	l10	o400	d1000	q11	step0.5	Unsettled
+region	1e-12	case13	l10	o400	d1000	q12	step11	Unsettled
+region	1e-12	case13	l10	o400	d1000	q13	step1.01	In
+region	1e-12	case13	l10	o400	d1000	q14	step10	Unsettled
+region	1e-12	case13	l10	o400	d1000	q15	step-10	Unsettled
+region	1e-12	case13	l10	o400	d1000	q16	step0.5	In
+region	1e-12	case13	l10	o400	d1000	q17	step-9	Unsettled
+region	1e-12	case13	l10	o400	d1000	q18	step10	Unsettled
+region	1e-12	case13	l10	o400	d1000	q19	step10	Unsettled
+region	1e-12	case14	l100	o400	d1000	q0	step1.01	Unsettled
+region	1e-12	case14	l100	o400	d1000	q1	step-9	Unsettled
+region	1e-12	case14	l100	o400	d1000	q2	step-0.5	Unsettled
+region	1e-12	case14	l100	o400	d1000	q3	step0.99	Unsettled
+region	1e-12	case14	l100	o400	d1000	q4	step-10	Unsettled
+region	1e-12	case14	l100	o400	d1000	q5	step11	Unsettled
+region	1e-12	case14	l100	o400	d1000	q6	step-11	Unsettled
+region	1e-12	case14	l100	o400	d1000	q7	step9	Unsettled
+region	1e-12	case14	l100	o400	d1000	q8	step10	Unsettled
+region	1e-12	case14	l100	o400	d1000	q9	step1.01	Unsettled
+region	1e-12	case14	l100	o400	d1000	q10	step-11	Unsettled
+region	1e-12	case14	l100	o400	d1000	q11	step-0.5	Unsettled
+region	1e-12	case14	l100	o400	d1000	q12	step9	Unsettled
+region	1e-12	case14	l100	o400	d1000	q13	step10	Unsettled
+region	1e-12	case14	l100	o400	d1000	q14	step-0.99	Unsettled
+region	1e-12	case14	l100	o400	d1000	q15	step0.5	Unsettled
+region	1e-12	case14	l100	o400	d1000	q16	step-9	Unsettled
+region	1e-12	case14	l100	o400	d1000	q17	step-1.01	Unsettled
+region	1e-12	case14	l100	o400	d1000	q18	step-10	Unsettled
+region	1e-12	case14	l100	o400	d1000	q19	step10	Unsettled
+region	1e-12	case15	l1	o899	d1000	q0	step1.01	In
+region	1e-12	case15	l1	o899	d1000	q1	step-10	Unsettled
+region	1e-12	case15	l1	o899	d1000	q2	step0	Unsettled
+region	1e-12	case15	l1	o899	d1000	q3	step-11	Unsettled
+region	1e-12	case15	l1	o899	d1000	q4	step-0.99	In
+region	1e-12	case15	l1	o899	d1000	q5	step-0.5	In
+region	1e-12	case15	l1	o899	d1000	q6	step-0.5	Unsettled
+region	1e-12	case15	l1	o899	d1000	q7	step10	Unsettled
+region	1e-12	case15	l1	o899	d1000	q8	step0.5	In
+region	1e-12	case15	l1	o899	d1000	q9	step10	Unsettled
+region	1e-12	case15	l1	o899	d1000	q10	step-0.5	Unsettled
+region	1e-12	case15	l1	o899	d1000	q11	step-10	Unsettled
+region	1e-12	case15	l1	o899	d1000	q12	step0.5	In
+region	1e-12	case15	l1	o899	d1000	q13	step-10	Unsettled
+region	1e-12	case15	l1	o899	d1000	q14	step10	Unsettled
+region	1e-12	case15	l1	o899	d1000	q15	step-0.5	Unsettled
+region	1e-12	case15	l1	o899	d1000	q16	step-9	Unsettled
+region	1e-12	case15	l1	o899	d1000	q17	step-1.01	In
+region	1e-12	case15	l1	o899	d1000	q18	step-1.01	Unsettled
+region	1e-12	case15	l1	o899	d1000	q19	step10	Unsettled
+region	1e-12	case16	l10	o890	d1000	q0	step-10	Unsettled
+region	1e-12	case16	l10	o890	d1000	q1	step1.01	In
+region	1e-12	case16	l10	o890	d1000	q2	step0.5	Unsettled
+region	1e-12	case16	l10	o890	d1000	q3	step-0.5	Unsettled
+region	1e-12	case16	l10	o890	d1000	q4	step11	Unsettled
+region	1e-12	case16	l10	o890	d1000	q5	step9	Unsettled
+region	1e-12	case16	l10	o890	d1000	q6	step-0.99	Unsettled
+region	1e-12	case16	l10	o890	d1000	q7	step0	Unsettled
+region	1e-12	case16	l10	o890	d1000	q8	step0	In
+region	1e-12	case16	l10	o890	d1000	q9	step-1.01	Unsettled
+region	1e-12	case16	l10	o890	d1000	q10	step0.99	Unsettled
+region	1e-12	case16	l10	o890	d1000	q11	step0	Unsettled
+region	1e-12	case16	l10	o890	d1000	q12	step-9	Unsettled
+region	1e-12	case16	l10	o890	d1000	q13	step10	Unsettled
+region	1e-12	case16	l10	o890	d1000	q14	step11	Unsettled
+region	1e-12	case16	l10	o890	d1000	q15	step0.5	Unsettled
+region	1e-12	case16	l10	o890	d1000	q16	step-10	Unsettled
+region	1e-12	case16	l10	o890	d1000	q17	step-11	Unsettled
+region	1e-12	case16	l10	o890	d1000	q18	step0	Unsettled
+region	1e-12	case16	l10	o890	d1000	q19	step9	Unsettled
+region	1e-12	case17	l100	o800	d1000	q0	step-9	Unsettled
+region	1e-12	case17	l100	o800	d1000	q1	step-11	Unsettled
+region	1e-12	case17	l100	o800	d1000	q2	step-11	Unsettled
+region	1e-12	case17	l100	o800	d1000	q3	step10	Unsettled
+region	1e-12	case17	l100	o800	d1000	q4	step-0.99	Unsettled
+region	1e-12	case17	l100	o800	d1000	q5	step-0.99	Unsettled
+region	1e-12	case17	l100	o800	d1000	q6	step-9	Unsettled
+region	1e-12	case17	l100	o800	d1000	q7	step-9	Unsettled
+region	1e-12	case17	l100	o800	d1000	q8	step-10	Unsettled
+region	1e-12	case17	l100	o800	d1000	q9	step-0.99	Unsettled
+region	1e-12	case17	l100	o800	d1000	q10	step11	Unsettled
+region	1e-12	case17	l100	o800	d1000	q11	step9	Unsettled
+region	1e-12	case17	l100	o800	d1000	q12	step0	In
+region	1e-12	case17	l100	o800	d1000	q13	step1.01	In
+region	1e-12	case17	l100	o800	d1000	q14	step0	Unsettled
+region	1e-12	case17	l100	o800	d1000	q15	step0.99	Unsettled
+region	1e-12	case17	l100	o800	d1000	q16	step1.01	Unsettled
+region	1e-12	case17	l100	o800	d1000	q17	step11	Unsettled
+region	1e-12	case17	l100	o800	d1000	q18	step11	Unsettled
+region	1e-12	case17	l100	o800	d1000	q19	step-0.99	Unsettled
+region	1e-12	case18	l1	o0	d1000000	q0	step0.5	Unsettled
+region	1e-12	case18	l1	o0	d1000000	q1	step-0.99	Unsettled
+region	1e-12	case18	l1	o0	d1000000	q2	step-1.01	Unsettled
+region	1e-12	case18	l1	o0	d1000000	q3	step0	Unsettled
+region	1e-12	case18	l1	o0	d1000000	q4	step10	Unsettled
+region	1e-12	case18	l1	o0	d1000000	q5	step1.01	Unsettled
+region	1e-12	case18	l1	o0	d1000000	q6	step1.01	Unsettled
+region	1e-12	case18	l1	o0	d1000000	q7	step-11	OffCarrier
+region	1e-12	case18	l1	o0	d1000000	q8	step9	Unsettled
+region	1e-12	case18	l1	o0	d1000000	q9	step-9	Unsettled
+region	1e-12	case18	l1	o0	d1000000	q10	step-1.01	Unsettled
+region	1e-12	case18	l1	o0	d1000000	q11	step0.99	Unsettled
+region	1e-12	case18	l1	o0	d1000000	q12	step-0.99	In
+region	1e-12	case18	l1	o0	d1000000	q13	step-0.99	Unsettled
+region	1e-12	case18	l1	o0	d1000000	q14	step-10	Unsettled
+region	1e-12	case18	l1	o0	d1000000	q15	step-0.5	Unsettled
+region	1e-12	case18	l1	o0	d1000000	q16	step-1.01	Unsettled
+region	1e-12	case18	l1	o0	d1000000	q17	step-0.5	Unsettled
+region	1e-12	case18	l1	o0	d1000000	q18	step1.01	Unsettled
+region	1e-12	case18	l1	o0	d1000000	q19	step11	OffCarrier
+region	1e-12	case19	l10	o0	d1000000	q0	step0.5	Unsettled
+region	1e-12	case19	l10	o0	d1000000	q1	step11	OffCarrier
+region	1e-12	case19	l10	o0	d1000000	q2	step10	Unsettled
+region	1e-12	case19	l10	o0	d1000000	q3	step-0.99	Unsettled
+region	1e-12	case19	l10	o0	d1000000	q4	step-1.01	Unsettled
+region	1e-12	case19	l10	o0	d1000000	q5	step-10	Unsettled
+region	1e-12	case19	l10	o0	d1000000	q6	step-0.5	Unsettled
+region	1e-12	case19	l10	o0	d1000000	q7	step-9	Unsettled
+region	1e-12	case19	l10	o0	d1000000	q8	step0	Unsettled
+region	1e-12	case19	l10	o0	d1000000	q9	step11	OffCarrier
+region	1e-12	case19	l10	o0	d1000000	q10	step0.5	Unsettled
+region	1e-12	case19	l10	o0	d1000000	q11	step0.99	Unsettled
+region	1e-12	case19	l10	o0	d1000000	q12	step10	Unsettled
+region	1e-12	case19	l10	o0	d1000000	q13	step0.5	In
+region	1e-12	case19	l10	o0	d1000000	q14	step11	OffCarrier
+region	1e-12	case19	l10	o0	d1000000	q15	step-10	Unsettled
+region	1e-12	case19	l10	o0	d1000000	q16	step-9	Unsettled
+region	1e-12	case19	l10	o0	d1000000	q17	step1.01	Unsettled
+region	1e-12	case19	l10	o0	d1000000	q18	step-1.01	Unsettled
+region	1e-12	case19	l10	o0	d1000000	q19	step-0.5	Unsettled
+region	1e-12	case20	l100	o0	d1000000	q0	step-1.01	Unsettled
+region	1e-12	case20	l100	o0	d1000000	q1	step0.5	Unsettled
+region	1e-12	case20	l100	o0	d1000000	q2	step-0.99	Unsettled
+region	1e-12	case20	l100	o0	d1000000	q3	step-0.99	Unsettled
+region	1e-12	case20	l100	o0	d1000000	q4	step10	Unsettled
+region	1e-12	case20	l100	o0	d1000000	q5	step11	Unsettled
+region	1e-12	case20	l100	o0	d1000000	q6	step1.01	Unsettled
+region	1e-12	case20	l100	o0	d1000000	q7	step0.5	Unsettled
+region	1e-12	case20	l100	o0	d1000000	q8	step11	Unsettled
+region	1e-12	case20	l100	o0	d1000000	q9	step-9	Unsettled
+region	1e-12	case20	l100	o0	d1000000	q10	step0	Unsettled
+region	1e-12	case20	l100	o0	d1000000	q11	step-11	OffCarrier
+region	1e-12	case20	l100	o0	d1000000	q12	step10	Unsettled
+region	1e-12	case20	l100	o0	d1000000	q13	step-0.5	Unsettled
+region	1e-12	case20	l100	o0	d1000000	q14	step0.99	Unsettled
+region	1e-12	case20	l100	o0	d1000000	q15	step-1.01	Unsettled
+region	1e-12	case20	l100	o0	d1000000	q16	step-11	Unsettled
+region	1e-12	case20	l100	o0	d1000000	q17	step11	Unsettled
+region	1e-12	case20	l100	o0	d1000000	q18	step9	Unsettled
+region	1e-12	case20	l100	o0	d1000000	q19	step-9	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q0	step0	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q1	step10	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q2	step-0.99	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q3	step10	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q4	step0.99	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q5	step1.01	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q6	step9	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q7	step11	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q8	step10	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q9	step0.5	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q10	step0.5	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q11	step-11	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q12	step9	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q13	step-0.99	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q14	step0.5	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q15	step0.5	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q16	step10	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q17	step11	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q18	step-0.99	Unsettled
+region	1e-12	case21	l1	o400	d1000000	q19	step11	Unsettled
+region	1e-12	case22	l10	o400	d1000000	q0	step-11	Unsettled
+region	1e-12	case22	l10	o400	d1000000	q1	step-0.5	Unsettled
+region	1e-12	case22	l10	o400	d1000000	q2	step9	Unsettled
+region	1e-12	case22	l10	o400	d1000000	q3	step9	Unsettled
+region	1e-12	case22	l10	o400	d1000000	q4	step-1.01	Unsettled
+region	1e-12	case22	l10	o400	d1000000	q5	step0	Unsettled
+region	1e-12	case22	l10	o400	d1000000	q6	step11	Unsettled
+region	1e-12	case22	l10	o400	d1000000	q7	step-9	Unsettled
+region	1e-12	case22	l10	o400	d1000000	q8	step1.01	Unsettled
+region	1e-12	case22	l10	o400	d1000000	q9	step11	Unsettled
+region	1e-12	case22	l10	o400	d1000000	q10	step-1.01	Unsettled
+region	1e-12	case22	l10	o400	d1000000	q11	step0.99	Unsettled
+region	1e-12	case22	l10	o400	d1000000	q12	step0	Unsettled
+region	1e-12	case22	l10	o400	d1000000	q13	step1.01	Unsettled
+region	1e-12	case22	l10	o400	d1000000	q14	step0	Unsettled
+region	1e-12	case22	l10	o400	d1000000	q15	step-1.01	Unsettled
+region	1e-12	case22	l10	o400	d1000000	q16	step1.01	Unsettled
+region	1e-12	case22	l10	o400	d1000000	q17	step1.01	In
+region	1e-12	case22	l10	o400	d1000000	q18	step-1.01	Unsettled
+region	1e-12	case22	l10	o400	d1000000	q19	step11	Unsettled
+region	1e-12	case23	l100	o400	d1000000	q0	step0.99	In
+region	1e-12	case23	l100	o400	d1000000	q1	step1.01	Unsettled
+region	1e-12	case23	l100	o400	d1000000	q2	step-1.01	Unsettled
+region	1e-12	case23	l100	o400	d1000000	q3	step-0.5	Unsettled
+region	1e-12	case23	l100	o400	d1000000	q4	step11	Unsettled
+region	1e-12	case23	l100	o400	d1000000	q5	step0	In
+region	1e-12	case23	l100	o400	d1000000	q6	step0.99	Unsettled
+region	1e-12	case23	l100	o400	d1000000	q7	step1.01	Unsettled
+region	1e-12	case23	l100	o400	d1000000	q8	step-10	Unsettled
+region	1e-12	case23	l100	o400	d1000000	q9	step0	In
+region	1e-12	case23	l100	o400	d1000000	q10	step9	Unsettled
+region	1e-12	case23	l100	o400	d1000000	q11	step10	Unsettled
+region	1e-12	case23	l100	o400	d1000000	q12	step-1.01	Unsettled
+region	1e-12	case23	l100	o400	d1000000	q13	step11	Unsettled
+region	1e-12	case23	l100	o400	d1000000	q14	step-0.5	Unsettled
+region	1e-12	case23	l100	o400	d1000000	q15	step-11	Unsettled
+region	1e-12	case23	l100	o400	d1000000	q16	step10	Unsettled
+region	1e-12	case23	l100	o400	d1000000	q17	step9	Unsettled
+region	1e-12	case23	l100	o400	d1000000	q18	step-11	Unsettled
+region	1e-12	case23	l100	o400	d1000000	q19	step9	Unsettled

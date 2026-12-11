@@ -1,0 +1,14 @@
+battery: base 2832 readings, head 2832; keys only on one side: 4
+  incidence 1e-12          863 readings, 175 moved
+  incidence 1e-9           864 readings, 32 moved
+  region 1e-12             480 readings, 69 moved
+  region 1e-9              480 readings, 0 moved
+  solid 1e-12               71 readings, 10 moved
+  solid 1e-9                72 readings, 0 moved
+    incidence 1e-12        Err:Incidence    -> Ok:Off            148   e.g. incidence	1e-12	case0	l1	o0	d0	p2	q16	step-10
+    incidence 1e-12        Ok:On            -> Err:Incidence      27   e.g. incidence	1e-12	case10	l100	o-999	d0	p2	q21	step-1.01
+    incidence 1e-9         Err:Incidence    -> Ok:Off             32   e.g. incidence	1e-9	case0	l1	o0	d0	p2	q16	step-10
+    region 1e-12           Unsettled        -> In                  2   e.g. region	1e-12	case3	l1	o400	d0	q4	step1.01
+    region 1e-12           Unsettled        -> OffCarrier         67   e.g. region	1e-12	case11	l100	o0	d1000	q12	step11
+    solid 1e-12            Err              -> In)                 6   e.g. solid	1e-12	case3	l1	o400	d1000	q5	step-11
+    solid 1e-12            Err              -> OnBoundary)         1   e.g. solid	1e-12	case3	l1	o400	d1000	q4	step-1.01
