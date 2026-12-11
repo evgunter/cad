@@ -7,6 +7,7 @@ opened: 2026-12-11
 priority: P2
 cost: E
 parent: site-rounding-charges-owed-a-re-posing
+rides_with: a-sphere-loops-cusp-and-a-pole-against-an-arc-are-decided-at-the-band
 ---
 
 
