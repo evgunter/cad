@@ -1059,7 +1059,7 @@ pub fn scene_of_body(
 ///
 /// δ is a chord tolerance in metres, and nothing about an absolute
 /// length knows how big a model is or how curved: the same 0.1 mm the
-/// application starts at is a small picture of the startup plate and
+/// application starts at is a small picture of the plate fixture and
 /// a 1.6·10⁵-triangle picture of the tour's `hollowring`
 /// (a torus of R = 0.30 m), and a body a few times larger or a δ a
 /// decade finer asks for millions. What that costs is latency and
