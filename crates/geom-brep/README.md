@@ -343,7 +343,7 @@ extent and either surface's curvature radius there. The wall's image of
 the carrier is the wall's pcurve row, from the one image function the
 pcurve mint and the trace also call. Limbs 1 and 2 on a spline chart
 are that row's certificate. An image whose refinement reaches its cap
-ends as not yet, never as a refusal of the edge. An image is evidence:
+ends as a cap reached, never as a refusal of the edge. An image is evidence:
 limb 2 bounds its distance from the carrier on the wall's knot
 rectangle, and holds the image to the rectangle, since past it the composite reads the boundary cell's
 polynomial extension (`ssi::certify::chart_domain_limb`: an escape in
