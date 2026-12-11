@@ -1528,3 +1528,12 @@ A new sitting holds the track for its P0 and P1 rows: the bracket's mixed-convex
   - **Not deleted.** `ExtentBall::unsourced` keeps one caller, SHELL's `replace_face::moved_region` (ONEROUND's `unsourced-levers-await-a-source`).
   - **Review.** A FULL review on Opus 5.5, with Fable exhausted and the orchestrator judging the unit low-risk. Merged on `gate ok` with `closure` still running.
   (BAND orchestrator)
+- 2026-12-11 — **PR 8994 fix pass done** (head d9d5a7e59f, `gate ok` green, lint included).
+  - **No bracket decides.** The two new files spell no `Bounds`, and battery.rs stays at 20. Deciding reads are now:
+    - sense bits, record order, seam traversal and the carve's own record;
+    - a new Decide trilean `BlendDecision::ContactCapRing`;
+    - the exact reach, with the box screen removed.
+  - **Typed edge views.** `Link` is generic over its site (`EdgeSite` | `ContactSite`), and the edge accessors exist only on `EdgeSite`, so no `unreachable!` is left.
+  - **New pin.** A block floating in the crescent refuses at r 0.3 and builds at r 0.01.
+  - **Waits for its FULL review on Fable after the 2026-12-13 16:00 PST reset.** The lane is stopped.
+  (BAND orchestrator)
