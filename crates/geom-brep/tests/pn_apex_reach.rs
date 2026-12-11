@@ -1107,17 +1107,14 @@ fn through_the_apex_from_afar(
     plane_cone_section(&plane, &cone, &at_apex(&cone, 1.0), band())
 }
 
-/// **A plane through the apex exactly, its section's start past the band
-/// for its stored origin's rounding, is the apex** (the `Zero` arms of
-/// the section's radius mints): the gap reads zero, `pn_apex_on_plane`,
-/// and the rounding of a far origin carries the apex outcome's bound past
-/// the band, so the gate passes it on. The circle's radius `|t|·tan α`
-/// and the ellipse's semi-axes, each the gap times a factor, are then
-/// exactly zero, which the mint refuses as zero and the section tells as
-/// the apex (`PlaneConeSection::ApexPoint`). The axis-normal plane leans
-/// `2⁻⁴⁰` (read as normal), its origin `(2⁸⁰, 0, −2⁴⁰)` away; the tilted
-/// one is `(0.6, 0, 0.8)`, its origin `2⁴⁰·(0.8, 0, −0.6)` away, cut
-/// across a `π/6` cone, an ellipse. Red with either zero told as a size.
+/// **A plane through the apex exactly, stated from afar, is the apex**:
+/// its stored origin stands far along it, and the stored numbers hold the
+/// apex exactly, so its stand-off reads zero ([`geom_brep::PlaneSite::offset`])
+/// and the apex lane serves the apex point
+/// (`PlaneConeSection::ApexPoint`). The axis-normal plane leans `2⁻⁴⁰`
+/// (read as normal), its origin `(2⁸⁰, 0, −2⁴⁰)` away; the tilted one is
+/// `(0.6, 0, 0.8)`, its origin `2⁴⁰·(0.8, 0, −0.6)` away, cut across a
+/// `π/6` cone, an ellipse.
 #[test]
 fn a_plane_through_the_apex_from_afar_is_the_apex() {
     let lean = 2.0_f64.powi(-40);
