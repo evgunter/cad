@@ -99,3 +99,12 @@ Rows moved with `git mv` and keep their ids.
   (P3). Lily wall 8 at 1e-6 now escalates. Its row
   `the-chart-tube-never-narrows-a-window-below-its-pcurve-span` (P0) is
   parked on PR 7537, which measurably clears it.
+- 2026-12-11 — PR 8943 (`ssiedge/census-tube-rule-reads`) fixes main's
+  red endpoint census. PR 8922's tube rule added reads: 4 in
+  `ssi/certify.rs` (27→31) and 13 in `ssi/enclose.rs` (35/34→48/37).
+  Each read is now dispositioned. All are sound, because every
+  `Clearance` is built from a certified enclosure. No production code
+  changed. Orchestrator meta-review: I checked the `Clearance`
+  construction sites and `chart_transverse_margin`'s denominator.
+  Lesson: 8922's CI ran without the slow set, so check main's slow set
+  after a merge that adds endpoint reads.

@@ -25,3 +25,14 @@ nightly's 1e-6 row is therefore red on this row and asserts nothing.
 The fix is the fixture's: scale the radii with ε, or stand the small
 radius down by name below the ε it builds at
 (`test_utils::vacuity::stood_down`), not a silent return.
+
+## Which radii build at 1e-6 (2026-12-10, main `933083f6b6`)
+
+Hosted `probe.yml` at ε 1e-6, run 48692444040 (a temporary probe test
+building `sector_rod` at each radius): the 20° sector builds at none of
+`1e-3`, `1.3e-3` (`ArcDiameterClearance`), `1e-4`, `1.3e-4`
+(`SegmentStraightness`); the 100° sector builds at `1e-3` and `1e-4`
+but not `1e-5` (`SegmentStraightness`) or `1e-6` (`VertexSeparation`);
+the 170° sector builds at `1e-3` and `1e-4`. Every one that builds is
+`Embedded` in 7 splits in every pose at both scalars. The pin now also
+holds the 100° sector at `1e-6`, which does not build here either.
