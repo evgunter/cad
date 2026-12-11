@@ -8,6 +8,7 @@ priority: P0
 cost: H
 refs: [point-containments-ray-test-has-no-spline-arm, a-two-edge-trim-loop-on-a-spline-face-has-no-volume-lane]
 branch: sectarms/join-spline-edge-in-face
+pr: 8993
 ---
 
 
