@@ -65,3 +65,22 @@ the part's, and the census needs the record citing them.
 2026-11-01: moved from `work/cleave/` by CLEAVE's split on its semantic seams (Ev, in chat: CLEAVE measured 114 budget points against 30). TOUCHREC holds a result's records of its own touches and the glue's kept copy; id and body unchanged. (CLEAVE orchestrator)
 
 Moved from TOUCHREC to HELDRECORDS on 2026-11-20, by `git mv`, when TOUCHREC merged into HELDRECORDS: TOUCHREC held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HELDRECORDS carries.
+
+## 2026-12-06 — both forms pass 3′ on their own records
+
+`heldrecords/slit-pinch-records`: the Boolean's parting now records a
+line's two coincident edges edge–edge (`crates/topo/src/boolean/slit.rs`
+`part_riders`, citing what `consumed` reads), and the union carries that
+record. Both forms of this row pass tier 3′ on their own records at
+every pose, with no pair of lines on one segment left to the census's
+shared-bounds exemption; with the parting's record withheld (a local
+toggle, not committed) the ring's form refuses 3′ again. Pinned by:
+
+- the slit's five cells,
+  `a_keel_on_the_floor_subtracts_as_a_slit::a_partner_flush_beside_the_keel_unions_with_the_slit_at_tier_three`,
+  which pinned the refusal before;
+- the ring's form (apex at 0.1 or 0.2, edge to 0.3, 0.4, 0.5 or 0.8, both
+  orders),
+  `a_ring_crossed_along_its_line_places_its_germs_apart::a_pyramid_beside_the_ray_unites_at_tier_3_prime_on_its_records`.
+
+Nothing of the row's "Owed" is left; it can close.

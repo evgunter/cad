@@ -1510,3 +1510,213 @@ fn a_split_across_a_ringed_wall_mints_each_segment_on_one_curve() {
         );
     }
 }
+
+/// **A seam corner's section faces are embedded beside their ellipse's
+/// arcs, in every pose, at both scalars.** The halves of
+/// [`a_plane_through_a_seam_corner_is_one_section_face_per_half`]: each
+/// half's section face is a strip of a long ellipse (semi-axes up to
+/// `1/cos 1.4` and 1) between two of its arcs and two cap chords, so
+/// every point of the face lies between the ellipse's two semi-axes
+/// from its centre. Each face's run from either arc is read off the
+/// chords' points, and the chords cross the ellipse's inside. Asked
+/// as built, turned, mirrored and a hundred units out
+/// ([`crate::band_open_mixed_chain::door_in_every_pose`]); the corner
+/// at `(cos 1, sin 1, ·)` is off the dyadic grid.
+///
+/// At `Interval` below `ε = 10⁻¹¹` a cap and the section face refuse
+/// across their straight chord, as main refuses them, another reading's
+/// (`work/embed/a-section-face-against-a-cap-across-their-straight-chord-refuses-at-interval-at-the-finest-eps.md`):
+/// there the row asserts each pose `Embedded` or refused across a
+/// straight chord ([`refused_across_a_straight_chord`]), and any other
+/// refusal, one across the ellipse's arc among them, is red.
+///
+/// Red, a cylinder wall against a section face across an arc split to
+/// the depth floor, if a station's distance from the ellipse is read
+/// about its mean circle alone, which reads zero anywhere between its
+/// semi-axes
+/// (`work/embed/a-plane-face-on-a-conics-plane-keeps-a-run-of-one-rounding-from-the-conics-arcs.md`).
+#[test]
+fn a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose() {
+    use topo::clearance::Embedding;
+    use topo::splitting::SplitPart;
+    fn row<T>(scalar: &str)
+    where
+        T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedBounds,
+        T: topo::CertifiedPolicy + geom_core::Certifies,
+        T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+    {
+        let at = T::from_f64;
+        for (turn, z, t) in [(1.0f64, 2.5, 1.4f64), (FRAC_PI_2_OFF, 2.5, 1.4)] {
+            let cylinder = topo::test_support::finished(
+                "the turned cylinder",
+                sweep::test_support::prism(
+                    vec![
+                        (Point2::new(at(turn.cos()), at(turn.sin())), at(1.0)),
+                        (Point2::new(at(-turn.cos()), at(-turn.sin())), at(1.0)),
+                    ],
+                    at(2.5),
+                    tol(),
+                ),
+                tol(),
+            );
+            let plane = topo::test_support::split_plane(
+                Point3::new(at(turn.cos()), at(turn.sin()), at(z)),
+                Vec3::new(at(t.sin()), at(0.0), at(t.cos())),
+                tol(),
+            );
+            let halves = split(&cylinder, &plane, tol())
+                .unwrap_or_else(|e| panic!("seams at {turn}, at {scalar}: splits: {e:?}"));
+            for (side, part) in [("below", halves.below), ("above", halves.above)] {
+                let SplitPart::Body(half) = part else {
+                    panic!("seams at {turn} {side}, at {scalar}: material on both sides");
+                };
+                let shape = half.clone().into_body();
+                for (pose, report) in crate::band_open_mixed_chain::door_in_every_pose(half) {
+                    // At `Interval` below `ε = 10⁻¹¹` a cap and the section
+                    // face refuse across their straight chord, as on main.
+                    let chord = scalar == "Interval"
+                        && tol().eps() < 1e-11
+                        && refused_across_a_straight_chord(&shape, &report.verdict);
+                    assert!(
+                        matches!(report.verdict, Embedding::Embedded) || chord,
+                        "seams at {turn}, {side}, {pose}, at {scalar}: {:?} {:?}",
+                        report.verdict,
+                        report.receipt
+                    );
+                }
+            }
+        }
+    }
+    row::<f64>("f64");
+    row::<geom_core::Interval>("Interval");
+}
+
+/// A seam a twentieth of a radian past a quarter turn.
+const FRAC_PI_2_OFF: f64 = core::f64::consts::FRAC_PI_2 + 0.05;
+
+/// **A block through a seam corner's section face beside its arc reads
+/// its crossing**, at both scalars: the halves of
+/// [`a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose`]
+/// (seams at `1`), each with a block a tenth wide grafted in as a solid
+/// of its own about `(0.713, 0.701, 1.5)`, a point of the section's
+/// ellipse on an arc both the section face and a wall face hold. The
+/// block passes through both faces beside that arc, and the door reads
+/// `Crosses`: the crossing of the block's faces with the section face,
+/// found by its own witness. It does not ask the lever beside the arc,
+/// and holds with every kept run read a thousand times too long. Below
+/// `ε = 10⁻¹¹` the walk refuses before the witness (on the pair budget,
+/// or across the cap's straight chord,
+/// `work/embed/a-section-face-against-a-cap-across-their-straight-chord-refuses-at-interval-at-the-finest-eps.md`),
+/// which is read as never `Embedded`. Red if the crossing is missed, or
+/// the half reads `Embedded`.
+#[test]
+fn a_block_through_a_seam_corners_section_face_beside_its_arc_reads_its_crossing() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
+    use topo::splitting::SplitPart;
+    fn row<T>(scalar: &str)
+    where
+        T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedBounds,
+        T: topo::CertifiedPolicy + geom_core::Certifies + geom_brep::ScalarLanes,
+        T: topo::validate::ConstructionFacts,
+        T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+    {
+        let at = T::from_f64;
+        let (turn, z, t) = (1.0f64, 2.5, 1.4f64);
+        let cylinder = topo::test_support::finished(
+            "the turned cylinder",
+            sweep::test_support::prism(
+                vec![
+                    (Point2::new(at(turn.cos()), at(turn.sin())), at(1.0)),
+                    (Point2::new(at(-turn.cos()), at(-turn.sin())), at(1.0)),
+                ],
+                at(2.5),
+                tol(),
+            ),
+            tol(),
+        );
+        let plane = topo::test_support::split_plane(
+            Point3::new(at(turn.cos()), at(turn.sin()), at(z)),
+            Vec3::new(at(t.sin()), at(0.0), at(t.cos())),
+            tol(),
+        );
+        let halves = split(&cylinder, &plane, tol()).expect("the cylinder splits");
+        // The wall's point at height 1.5 on the plane `x sin t + z cos t = d`.
+        let d = turn.cos() * t.sin() + z * t.cos();
+        let phi = ((d - 1.5 * t.cos()) / t.sin()).acos();
+        let (cx, cy) = (phi.cos(), phi.sin());
+        let block = sweep::test_support::brick::<T>(
+            (cx - 0.05, cx + 0.05),
+            (cy - 0.05, cy + 0.05),
+            (1.45, 1.55),
+            tol(),
+        );
+        for (side, part) in [("below", halves.below), ("above", halves.above)] {
+            let SplitPart::Body(half) = part else {
+                panic!("{side}, at {scalar}: material on both sides");
+            };
+            let mut body = half.into_body();
+            topo::graft_disjoint(&mut body, &block).expect("the block grafts");
+            let of = topo::geometric(&body, tol()).unwrap_or_else(|_| {
+                topo::test_support::geometric_but_mergeable(&body, tol())
+                    .expect("tier 3's local battery passes")
+            });
+            let report = topo::clearance::embedded(
+                &of,
+                body.faces().map(|(k, _)| k).collect(),
+                geom_core::Band::linear(tol()).unwrap(),
+                Budgets {
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 1024,
+                },
+            );
+            // At the finest ε the walk refuses before it reaches the
+            // crossing's witness: on the pair budget, or across the cap's
+            // straight chord (the row the seam corner's row cites).
+            let fine = tol().eps() < 1e-11 && matches!(report.verdict, Embedding::Refused(_));
+            assert!(
+                matches!(report.verdict, Embedding::Crosses(_)) || fine,
+                "the block through the {side} half at {scalar} reads its crossing: {report:?}"
+            );
+        }
+    }
+    row::<f64>("f64");
+    row::<geom_core::Interval>("Interval");
+}
+
+/// **Whether `verdict` refuses across a straight chord of `body`**: the
+/// departure arm across an edge whose carrier is a line, or the depth
+/// floor on two faces whose every shared edge is a line. The one refusal
+/// the seam corner's and the brick's rows stand down on, at `Interval`
+/// below `ε = 10⁻¹¹`
+/// (`work/embed/a-section-face-against-a-cap-across-their-straight-chord-refuses-at-interval-at-the-finest-eps.md`);
+/// a refusal across an ellipse's arc is not one.
+pub(crate) fn refused_across_a_straight_chord<T: geom_core::Real>(
+    body: &topo::Body<T>,
+    verdict: &topo::clearance::Embedding,
+) -> bool {
+    use topo::clearance::{CellBudget, CertificateArm, Embedding, EngineRefusal, SharedCell};
+    let line = |e| topo::query::edge_carrier_kind(body, e) == Some(geom::CurveKind::Line);
+    match verdict {
+        Embedding::Refused(EngineRefusal::Uncertified {
+            shared: SharedCell::Edge(e),
+            arm: CertificateArm::Departure,
+            ..
+        }) => line(*e),
+        Embedding::Refused(EngineRefusal::Budget {
+            stop: CellBudget::Depth { .. },
+            a,
+            b,
+        }) => {
+            let shared: Vec<_> = body
+                .edges()
+                .map(|(e, _)| e)
+                .filter(|&e| {
+                    let faces = topo::edge_faces(body, e);
+                    faces.contains(a) && faces.contains(b)
+                })
+                .collect();
+            !shared.is_empty() && shared.into_iter().all(line)
+        }
+        _ => false,
+    }
+}

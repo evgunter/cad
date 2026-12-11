@@ -1277,11 +1277,34 @@ impl CertifyError {
     /// a carrier's incidence by what was read, through the one map every
     /// incidence ending goes through ([`crate::IncidenceRead::ending`]).
     pub(crate) fn own_ending(&self, at: ReadAt) -> Option<String> {
+        self.with_own_end(|end| end.render(at))
+    }
+
+    /// **The ending this door reads off the refusal itself, as the
+    /// decision that picks it**, handed to `f` ([`Self::own_ending`],
+    /// [`Self::standing`]). An edge described as one tangency that is
+    /// not one is a definite contradiction of the description stored or
+    /// handed in: it aborts beside its lever.
+    fn with_own_end<R>(&self, f: impl FnOnce(crate::recourse::End<'_>) -> R) -> Option<R> {
         match self {
-            Self::StatedInterval { refused } => Some(refused.ending(at)),
-            Self::TangentOrientationFlips { .. } => Some(TANGENT_ORIENTATION_FLIPS.to_owned()),
-            _ => self.incidence_read().map(|read| read.ending(at)),
+            Self::StatedInterval { refused } => Some(f(refused.end())),
+            Self::TangentOrientationFlips { .. } => Some(f(crate::recourse::End::Text(
+                TANGENT_ORIENTATION_FLIPS.into(),
+                Err(geom_core::ladder::Aborts),
+            ))),
+            _ => self.incidence_read().map(|read| f(read.end())),
         }
+    }
+
+    /// **This refusal's standing at `at`**, the class of [`Self::ending`]
+    /// ([`crate::recourse::Standing`]): its own ending's where the door
+    /// reads one, its decision's otherwise, and `None` for a refusal no
+    /// decision owns, whose reader ends it.
+    #[must_use]
+    pub fn standing(&self, at: impl Into<ReadAt>) -> Option<crate::recourse::Standing> {
+        let at = at.into();
+        self.with_own_end(|end| end.standing(at))
+            .or_else(|| self.decided().map(|decision| decision.standing(at)))
     }
 
     /// **The incidence read this refusal carries**
@@ -1489,7 +1512,13 @@ impl StatedSpan {
     /// is there.
     #[must_use]
     pub fn ending(&self, at: impl Into<ReadAt>) -> String {
-        self.check().span_ending().recourse(self.arm(), at)
+        self.end().render(at)
+    }
+
+    /// [`Self::ending`]'s [`crate::recourse::End`].
+    #[must_use]
+    pub fn end(&self) -> crate::recourse::End<'_> {
+        crate::recourse::End::Sized(self.check().span_ending(), self.arm())
     }
 }
 
@@ -1902,18 +1931,28 @@ impl DoorCheck for CertCheck {
     fn recourse(self, arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> String {
         let at = at.into();
         match (self.ending(), at) {
-            (Ending::Sized(sized), at) => sized.recourse(arm, at),
             (Ending::Residual(residual), ReadAt::File(file)) => {
                 residual.residual_in_file(arm, file)
             }
-            (Ending::Unsized(no_size) | Ending::Residual(no_size), at) => no_size.recourse(arm, at),
-            (Ending::Undefined(recourse), _) => geom_core::lever_recourse(recourse, None),
-            (Ending::NotYet, at) => crate::recourse::not_yet(arm, at),
-            (Ending::Incidence, at) => crate::IncidenceRead::arm_ending(arm, at),
-            (Ending::Stated(lever), at) => match arm {
-                RefusedArm::SignCertain(_) => Unsized::Defect.recourse(arm, at),
+            _ => self.end(arm).render(at),
+        }
+    }
+
+    fn end(self, arm: RefusedArm<'_>) -> crate::recourse::End<'_> {
+        use crate::recourse::End;
+        match self.ending() {
+            Ending::Sized(sized) => End::Sized(sized, arm),
+            Ending::Unsized(no_size) | Ending::Residual(no_size) => End::Unsized(no_size, arm),
+            Ending::Undefined(recourse) => End::Text(
+                geom_core::lever_recourse(recourse, None).into(),
+                Ok(geom_core::ladder::Refusal::InBand),
+            ),
+            Ending::NotYet => End::NotYet(arm),
+            Ending::Incidence => crate::IncidenceRead::arm_end(arm),
+            Ending::Stated(lever) => match arm {
+                RefusedArm::SignCertain(_) => End::Unsized(Unsized::Defect, arm),
                 RefusedArm::Zero(_) | RefusedArm::Undecided(_) | RefusedArm::Straddle => {
-                    lever.recourse(arm, at)
+                    End::Lever(lever, arm)
                 }
             },
         }
@@ -2949,20 +2988,17 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         crate::offset_meters::chart_arm(&chart.map_scalar(point), p.map(point), point(reach))
     }
 
-    /// The steps the storing door moves a line's candidate toward a spline
-    /// chart before its check ([`Self::admit_stored`]): each squares the
-    /// offset over the chart's curvature radius, so two reach the band from
-    /// its escalation on any chart the line's search reads, and the rest
-    /// are margin.
-    const CHART_STEPS: usize = 4;
-
     /// **The storing door's admitting side**
     /// ([`crate::curve_face::StoresCrossing`], DUAL-DESIGN DL5.2): the
     /// proposal's candidate (its bracket's middle; at an enclosure scalar
     /// one number for the whole family) entered in `T`, and its check run
     /// there. Against an analytic face the check is the surface's residual
     /// at the carrier's point, decided within the band's zero; against a
-    /// spline chart, the point's distance from its foot on the chart.
+    /// spline chart, the point's distance from its foot on the chart. A
+    /// conic's bisected root and a line's crossing of a spline chart are
+    /// admitted only inside the bracket their search proved holds the
+    /// crossing, and the reach each is admitted with is that bracket's
+    /// length (the door's module docs).
     ///
     /// # Errors
     ///
@@ -2973,94 +3009,102 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         surface: &Surface<T>,
         band: Band,
     ) -> Result<(T, crate::curve_face::Bounded<T>), crate::curve_face::StoreRefusal> {
-        use crate::curve_face::{Bounded, Door, StoreRefusal};
-        use geom_core::solved::{Checked, Unstated, decide_admit};
+        use crate::curve_face::{Bounded, Door, Held, StoreRefusal};
+        use geom_core::solved::{Checked, decide_admit};
         let iterate = found.iterate();
         let candidate = geom::bracket_mid((iterate.lo(), iterate.hi()));
         let carrier = span.carrier();
-        let residual =
-            |at: T| geom_core::Margin::of(crate::implicit_residual(surface, carrier.eval(at)));
+        let door = found.door();
         // What the check bounds along the carrier is the searched door's
         // own statement, read up to a number the door can refuse on, and
-        // the admitted value leaves with the reach the door made of it. A
-        // searched door that states none is admitted beside `Unstated`:
-        // no number stands in for a bound it does not have.
-        let on_residual = |row| {
-            match found.along() {
-                Some(along) => decide_admit(row, candidate, band, |at: T| Checked {
-                    residual: residual(at),
-                    reach: along.metres(band.zero()),
-                    witness: (),
+        // the admitted value leaves with the reach the door made of it.
+        let along = found.along();
+        let reach = along.metres(band.zero());
+        // The least and greatest parameter the search's bracket holds.
+        let bracket = {
+            let (lo, hi) = along.over();
+            (lo.lo(), hi.hi())
+        };
+        // No parameter outside the bracket is a candidate of this root.
+        let inside = || {
+            if bracket.0 <= candidate && candidate <= bracket.1 {
+                Ok(())
+            } else {
+                Err(StoreRefusal::OutsideBracket {
+                    door,
+                    candidate,
+                    bracket,
                 })
-                .map(|(t, ())| {
-                    let (t, reach) = t.into_parts();
-                    (t, Bounded::Admitted(reach))
-                }),
-                None => decide_admit(row, candidate, band, |at: T| Checked {
-                    residual: residual(at),
-                    reach: Unstated,
-                    witness: (),
-                })
-                .map(|(t, ())| (t.into_parts().0, Bounded::Unstated(found.door()))),
             }
+        };
+        let residual = |at: T| crate::implicit_residual(surface, carrier.eval(at));
+        let on_residual = |row| {
+            decide_admit(row, candidate, band, |at: T| Checked {
+                residual: geom_core::Margin::of(residual(at)),
+                reach,
+                witness: (),
+            })
+            .map(|(t, ())| {
+                let (t, reach) = t.into_parts();
+                (t, Bounded::Admitted(reach))
+            })
             .map_err(StoreRefusal::Unadmitted)
         };
-        match found.door() {
+        match (door, found.held()) {
             // Each door's own row for its root's point: the composite's is
             // its search's; a bisected conic's and a line's on a spline
             // face are the stored check's, named for the door.
-            Door::SplineComposite => on_residual("spline_composite_root_on"),
-            Door::ConicQuadric | Door::ConicTorus => on_residual("conic_stored_root_on"),
-            Door::SplineFace => {
+            (Door::SplineComposite, Held::Stretch(..)) => on_residual("spline_composite_root_on"),
+            (Door::ConicQuadric | Door::ConicTorus, Held::Bisected(_)) => {
+                inside()?;
+                // The sign change the bisection closed on, read again at
+                // the bracket's two ends: the residual the walk bisected,
+                // at the carrier's point, on the sign alone.
+                let side = |at: f64| crate::implicit_residual(surface, carrier.eval_at(at));
+                let sides = side(bracket.0) * side(bracket.1);
+                match geom_core::k_stats::prove(
+                    "conic_stored_root_bracket",
+                    geom_core::Margin::sign_of(sides),
+                ) {
+                    Ok(geom_core::Sign::Negative | geom_core::Sign::Zero) => {}
+                    Ok(geom_core::Sign::Positive) => return Err(StoreRefusal::Unbracketed(None)),
+                    Err(diag) => return Err(StoreRefusal::Unbracketed(Some(diag))),
+                }
+                on_residual("conic_stored_root_on")
+            }
+            (Door::SplineFace, Held::Advance(_)) => {
+                inside()?;
                 let chart = surface.spline_chart().ok_or(StoreRefusal::Desync)?;
                 let lane = Self::certified();
                 let row = "spline_face_stored_root_on";
-                // The cell the line's search closed on is as long as the
-                // band's escalation along the line, so its middle need not
-                // read ON. The candidate is moved toward the chart first, a
-                // search step ahead of the check and never a substitute
-                // for it: the moved candidate is the one checked. With
-                // `w` the point's offset from its foot, the chart's tangent
-                // plane at the foot is met a step `|w|²/(w·d)` back along
-                // the line. A step that leaves the bracket the
-                // search proved is not taken, so the stored parameter
-                // stays where every reader placed the proposal.
-                let (lo, hi) = found.iterate_bracket();
-                let (lo, hi) = (lo.lo(), hi.hi());
-                let mid = |x: T| geom::bracket_mid((x.lo(), x.hi()));
-                // The carrier's direction where the search closed.
-                let along = carrier.deriv(iterate);
-                let moved = |at: f64| {
-                    let p = carrier.eval_at(at);
-                    let foot = lane.surface_foot(chart, p).ok()?;
-                    let w = p - foot.foot;
-                    let next = at - mid(w.dot(w)) / mid(w.dot(along));
-                    (lo..=hi).contains(&next).then_some(next)
-                };
-                let candidate = (0..Self::CHART_STEPS)
-                    .try_fold(candidate, |at, _| moved(at).ok_or(at))
-                    .unwrap_or_else(|at| at);
                 let (t, foot) = decide_admit(row, candidate, band, |at: T| {
                     let (residual, witness) = match lane.surface_foot(chart, carrier.eval(at)) {
                         Ok(foot) => (geom_core::Margin::of(foot.distance), true),
                         Err(_) => (geom_core::Margin::of(T::zero()), false),
                     };
-                    // The line's search states no reach for its cell.
                     Checked {
                         residual,
-                        reach: Unstated,
+                        reach,
                         witness,
                     }
                 })
                 .map_err(StoreRefusal::Unadmitted)?;
-                foot.then_some((t.into_parts().0, Bounded::Unstated(Door::SplineFace)))
+                let (t, reach) = t.into_parts();
+                foot.then_some((t, Bounded::Admitted(reach)))
                     .ok_or(StoreRefusal::NoFoot)
             }
-            Door::PlaneCrossing
-            | Door::LineRoots
-            | Door::SpiricPlane
-            | Door::Spiric
-            | Door::Sheet => Err(StoreRefusal::Desync),
+            (
+                Door::SplineComposite
+                | Door::ConicQuadric
+                | Door::ConicTorus
+                | Door::SplineFace
+                | Door::PlaneCrossing
+                | Door::LineRoots
+                | Door::SpiricPlane
+                | Door::Spiric
+                | Door::Sheet,
+                _,
+            ) => Err(StoreRefusal::Desync),
         }
     }
 
@@ -4124,19 +4168,19 @@ pub fn sample_param<T: Real>(t0: T, t1: T, i: u32) -> T {
 /// by inclusion isotonicity its read's enclosure lies in that read's,
 /// and a decision can only move out of the band, never across it.
 pub(crate) fn held_station<T: Real>(domain: (f64, f64), held: (T, T), i: u32, samples: u32) -> T {
-    match schedule_fraction(i, samples) {
+    match schedule_fraction(i, samples).get() {
         0.0 => held.0,
         1.0 => held.1,
         _ => T::from_f64(schedule_param(domain.0, domain.1, i, samples)),
     }
 }
 
-/// The fraction `i / (samples − 1)` of a uniform `samples`-point
+/// The share `i` of `samples − 1` of a uniform `samples`-point
 /// schedule — an exact dyadic when `samples − 1` is a power of two, as
 /// every fixed schedule in this crate's certificates is. The same
 /// precondition as [`schedule_param`].
-pub(crate) fn schedule_fraction(i: u32, samples: u32) -> f64 {
-    f64::from(i) / f64::from(samples - 1)
+pub(crate) fn schedule_fraction(i: u32, samples: u32) -> geom_core::Share {
+    geom_core::Share::of(i, samples - 1)
 }
 
 /// **The one uniform sample schedule** over a parameter interval: sample
@@ -4175,11 +4219,11 @@ pub fn schedule_param<T: Real>(t0: T, t1: T, i: u32, samples: u32) -> T {
         samples >= 2 && i < samples,
         "schedule_param: sample {i} of a {samples}-point schedule"
     );
-    match schedule_fraction(i, samples) {
+    match schedule_fraction(i, samples).get() {
         0.0 => t0,
         0.5 => geom::mid_param(t0, t1),
         1.0 => t1,
-        _ => t0 + (t1 - t0) * T::count_ratio(i, samples - 1),
+        _ => T::station(t0, t1, i, samples - 1),
     }
 }
 
@@ -4427,12 +4471,11 @@ fn mapped_source<T: Decide>(
     let Some(mc) = declared else {
         return Ok(());
     };
-    let frac = T::count_ratio(i, CERT_SAMPLES - 1);
     check_residual(
         "carrier_matches_mapped_source",
         CertCheck::MappedSource,
         i,
-        Margin::of(p.distance(mc.eval(frac))),
+        Margin::of(p.distance(mc.at_station(i, CERT_SAMPLES - 1))),
         band,
         max_residual,
     )
@@ -5850,12 +5893,11 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             // keeps it legal.
             Resolved::Scaffold(mc) => {
                 let p = spec.carrier.eval(t);
-                let s = T::count_ratio(i, CERT_SAMPLES - 1);
                 check_residual(
                     "carrier_matches_mapped_source",
                     CertCheck::MappedSource,
                     i,
-                    Margin::of(p.distance(mc.eval(s))),
+                    Margin::of(p.distance(mc.at_station(i, CERT_SAMPLES - 1))),
                     band,
                     &mut max_residual,
                 )?;
@@ -7058,16 +7100,19 @@ mod tests {
                     PlaneNurbsRefusal::TubeStraddles {
                         verdict: zero,
                         boxes: 8,
+                        stop: None,
                     }
                     .to_string(),
                     AnalyticRung3Refusal::TubeStraddles {
                         verdict: zero,
                         boxes: 8,
+                        stop: None,
                     }
                     .to_string(),
                     SsiError::TubeStraddles {
                         verdict: zero,
                         boxes: 8,
+                        stop: None,
                     }
                     .to_string(),
                 ],
@@ -7292,7 +7337,7 @@ mod tests {
         m = m.max(spec.carrier.eval(t1).distance(end));
         for i in 0..CERT_SAMPLES {
             let p = spec.carrier.eval(sample_param(t0, t1, i));
-            let frac = schedule_fraction(i, CERT_SAMPLES);
+            let frac = schedule_fraction(i, CERT_SAMPLES).get();
             let v = v0 + (v1 - v0) * frac;
             m = m.max(p.distance(surface.eval(u, v)));
         }
@@ -7502,7 +7547,7 @@ mod tests {
             let p = mapped
                 .carrier
                 .eval(sample_param(mapped.param_start, mapped.param_end, i));
-            let s = schedule_fraction(i, CERT_SAMPLES);
+            let s = schedule_fraction(i, CERT_SAMPLES).get();
             mapped_legacy = mapped_legacy.max(p.distance(mc.eval(s)));
         }
         let mapped_delta = ulps(mapped_cert.max_residual, mapped_legacy);
@@ -8698,6 +8743,7 @@ mod tests {
                     lane(P::TubeStraddles {
                         verdict: zero,
                         boxes: 4,
+                        stop: None,
                     }),
                     end(escalated(CertCheck::TransversalityTube)),
                     cross,
@@ -8827,7 +8873,13 @@ mod tests {
         let cross = "Recourse: move the geometry so the surfaces cross at a clearer angle";
         let curve = "Recourse: move the geometry so the faces curve apart more clearly where \
                      they touch";
-        let tube = |verdict| CertifyError::PlaneNurbs(P::TubeStraddles { verdict, boxes: 4 });
+        let tube = |verdict| {
+            CertifyError::PlaneNurbs(P::TubeStraddles {
+                verdict,
+                boxes: 4,
+                stop: None,
+            })
+        };
         let separated = |verdict| CertifyError::TubeNotSeparated { verdict };
         let forward = |verdict| CertifyError::IntervalNotForward { verdict };
         let zero = |m| {
@@ -8920,15 +8972,18 @@ mod tests {
             let lane = P::TubeStraddles {
                 verdict: straddle,
                 boxes: 4,
+                stop: None,
             };
             let edge = CertifyError::PlaneNurbs(lane);
             let analytic = crate::edge_nurbs::AnalyticRung3Refusal::TubeStraddles {
                 verdict: straddle,
                 boxes: 4,
+                stop: None,
             };
             let ssi = crate::ssi::SsiError::TubeStraddles {
                 verdict: straddle,
                 boxes: 4,
+                stop: None,
             };
             let mut endings = vec![
                 Some(lane.ending(at)),

@@ -24,6 +24,12 @@
 //! 8. Scopes that meet are 0 apart at every realization, read off
 //!    topology: an upper bound between them is `Within` over any box,
 //!    and a lower bound above 0 is `Violated` by the meeting pair.
+//! 9. A verdict over a prior run is this run's. One that read the `f64`
+//!    rebuild (a pair, or a refusal its verifier raised) is served only
+//!    where this run's rebuild stands at the same point and builds the
+//!    same result at both sides, so a box elsewhere, or an expression or
+//!    a definition edited to another of one enclosure and nominal, is
+//!    decided again; one that read none is served across boxes.
 //!
 //! # The fixture, and why it is the dumbbell
 //!
@@ -159,12 +165,13 @@ const SPREAD: f64 = 0.05;
 /// uniform over `±SPREAD`, and one clearance assertion between the two
 /// facing walls per entry of `bounds`, in order.
 fn facing(bounds: &[ClearanceBounds<f64>]) -> Dumbbell {
-    facing_in(Recorder::new(), bounds)
+    let mut r = Recorder::new();
+    declare_gap(&mut r);
+    facing_in(r, gap_translation(), bounds, false)
 }
 
-/// [`facing`], recorded after whatever `r` already holds.
-fn facing_in(mut r: Recorder, bounds: &[ClearanceBounds<f64>]) -> Dumbbell {
-    use crate::m10_5_clearance_interval::{extruded, translated};
+/// `gap`, uniform over `±SPREAD`, as [`facing`] declares it.
+fn declare_gap(r: &mut Recorder) {
     r.push(DocEdit::DeclareVar {
         name: name("gap"),
         def: editor_core::VarDecl::Free(FreeVar::Continuous {
@@ -177,13 +184,30 @@ fn facing_in(mut r: Recorder, bounds: &[ClearanceBounds<f64>]) -> Dumbbell {
             }),
         }),
     });
-    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
-    let a = extruded(&mut r, &square, 1.0);
-    let by = Formula::add(
+}
+
+/// [`facing`]'s translation of the second block: `1 + 0.4 + gap`.
+fn gap_translation() -> Formula {
+    Formula::add(
         len(1.0 + NECK_GAP),
         Formula::named(name("gap"), Dimension::Length),
     )
-    .expect("a length plus a length");
+    .expect("a length plus a length")
+}
+
+/// [`facing`]'s two blocks, the second placed `by` along x, recorded
+/// after whatever `r` already holds (the variables `by` reads among it);
+/// each assertion between the first block's `x = 1` wall and the
+/// copy's `x = 0` wall, the copy's first where `copy_first`.
+fn facing_in(
+    mut r: Recorder,
+    by: Formula,
+    bounds: &[ClearanceBounds<f64>],
+    copy_first: bool,
+) -> Dumbbell {
+    use crate::m10_5_clearance_interval::{extruded, translated};
+    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    let a = extruded(&mut r, &square, 1.0);
     let b = translated(&mut r, a, by);
     let assertions = bounds
         .iter()
@@ -195,7 +219,12 @@ fn facing_in(mut r: Recorder, bounds: &[ClearanceBounds<f64>]) -> Dumbbell {
             let wall = |at: RecipeNodeId, seg: u32| {
                 SitedRef::new(at, fixture::fname(a, fixture::wall(&r.doc, a, seg)))
             };
-            r.insert(Node::clearance(wall(a, 1), wall(b, 3), bound))
+            let (first, second) = if copy_first {
+                (wall(b, 3), wall(a, 1))
+            } else {
+                (wall(a, 1), wall(b, 3))
+            };
+            r.insert(Node::clearance(first, second, bound))
         })
         .collect();
     let selection = |at: RecipeNodeId, seg: u32| editor_core::clearance::Selection {
@@ -216,9 +245,16 @@ fn facing_in(mut r: Recorder, bounds: &[ClearanceBounds<f64>]) -> Dumbbell {
 
 /// A box over [`facing`]'s `gap`, `[lo, hi]` as offsets from its nominal.
 fn gap_box(doc: &ProfileDoc, lo: f64, hi: f64) -> ParamBox {
-    let gap = doc.var_named("gap").expect("the fixture declares it");
+    axis_box(
+        doc.var_named("gap").expect("the fixture declares it"),
+        (lo, hi),
+    )
+}
+
+/// A box of `var` alone, `[lo, hi]` as offsets from its nominal.
+fn axis_box(var: editor_core::VarId, (lo, hi): (f64, f64)) -> ParamBox {
     ParamBox::from_axes(
-        [(gap, editor_core::analysis::BoxAxis::Varying { lo, hi })]
+        [(var, editor_core::analysis::BoxAxis::Varying { lo, hi })]
             .into_iter()
             .collect(),
     )
@@ -238,13 +274,22 @@ fn eval_over<T: editor_core::test_support::AnyEvaluate>(
     doc: &ProfileDoc,
     box_: Option<ParamBox>,
 ) -> editor_core::Evaluation<T> {
+    eval_over_prior(doc, box_, None)
+}
+
+/// [`eval_over`], over `prior`.
+fn eval_over_prior<T: editor_core::test_support::AnyEvaluate>(
+    doc: &ProfileDoc,
+    box_: Option<ParamBox>,
+    prior: Option<&editor_core::Evaluation<T>>,
+) -> editor_core::Evaluation<T> {
     let opts = EvalOptions {
         param_box: box_.map(std::sync::Arc::new),
         ..EvalOptions::default()
     };
     editor_core::test_support::evaluate_any::<T>(
         doc,
-        None,
+        prior,
         &CancelToken::new(),
         &opts,
         Tol::witness(),
@@ -982,18 +1027,9 @@ fn scopes_that_meet_are_within_any_upper_bound_over_a_box() {
 
 /// The dumbbell asserting `bound`, with a free length `idle` no body
 /// reads; `idle`; and the document's `Interval` evaluation over a box of
-/// `idle`, as offsets from its nominal, over `prior`.
-#[allow(clippy::type_complexity)]
-fn idle_boxes(
-    bound: ClearanceBounds<f64>,
-) -> (
-    RecipeNodeId,
-    editor_core::VarId,
-    impl Fn(
-        (f64, f64),
-        Option<&editor_core::Evaluation<geom_core::Interval>>,
-    ) -> editor_core::Evaluation<geom_core::Interval>,
-) {
+/// The dumbbell under `bound`, beside a declared `idle` no body reads:
+/// the document, its assertion and `idle`.
+fn idle_doc(bound: ClearanceBounds<f64>) -> (ProfileDoc, RecipeNodeId, editor_core::VarId) {
     let f = dumbbell(&[bound]);
     let (doc, _) = fixture::step(
         f.doc,
@@ -1008,18 +1044,74 @@ fn idle_boxes(
         },
     );
     let idle = doc.var_named("idle").expect("declared");
-    let over = move |(lo, hi): (f64, f64),
+    (doc, f.assertions[0], idle)
+}
+
+/// The dumbbell under `bound` beside `idle`, and its evaluation over a
+/// box of `idle`, as offsets from its nominal, over `prior`.
+#[allow(clippy::type_complexity)]
+fn idle_boxes(
+    bound: ClearanceBounds<f64>,
+) -> (
+    RecipeNodeId,
+    editor_core::VarId,
+    impl Fn(
+        (f64, f64),
+        Option<&editor_core::Evaluation<geom_core::Interval>>,
+    ) -> editor_core::Evaluation<geom_core::Interval>,
+) {
+    let (doc, assertion, idle) = idle_doc(bound);
+    let over = move |span: (f64, f64),
                      prior: Option<&editor_core::Evaluation<geom_core::Interval>>| {
-        let axes = [(idle, editor_core::analysis::BoxAxis::Varying { lo, hi })];
-        let opts = EvalOptions {
-            param_box: Some(std::sync::Arc::new(ParamBox::from_axes(
-                axes.into_iter().collect(),
-            ))),
-            ..EvalOptions::default()
-        };
-        editor_core::evaluate(&doc, prior, &CancelToken::new(), &opts, Tol::witness())
+        eval_over_prior(&doc, Some(axis_box(idle, span)), prior)
     };
-    (f.assertions[0], idle, over)
+    (assertion, idle, over)
+}
+
+/// **A drive's node store serves a clearance only at its own box**: two
+/// leaves on one store over two boxes of `idle`, which no body reads,
+/// so every lane key of the violated clearance is one over both and only
+/// the rebuild's point tells them apart. The second leaf's pair stands
+/// at its own box's midpoint, as a leaf with no store reports it.
+///
+/// Mutant: the store keying a clearance as any other node (no node read
+/// as reading the rebuild, `eval::reads_the_rebuild` false) serves the
+/// first leaf's verdict, pair at `+0.15`, to the second.
+#[test]
+fn a_drives_store_serves_a_clearance_only_at_its_own_box() {
+    let tol = Tol::witness();
+    let (doc, assertion, idle) = idle_doc(ClearanceBounds::AtLeast(0.5));
+    let store = editor_core::eval::testing::Store::<geom_core::Interval>::new(
+        &doc,
+        &EvalOptions::default(),
+        None,
+    );
+    let point = |ev: &editor_core::Evaluation<geom_core::Interval>| {
+        let report = report_of(ev, assertion);
+        let ClearanceVerdict::Violated(w) = report.verdict() else {
+            panic!("0.5 above a 0.4 gap is violated: {}", report.render());
+        };
+        w.param.offsets.clone()
+    };
+    let first = store.serve(&doc, &axis_box(idle, (0.1, 0.2)), tol);
+    let second = store.serve(&doc, &axis_box(idle, (0.3, 0.4)), tol);
+    let fresh = editor_core::evaluate::<geom_core::Interval>(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions {
+            param_box: Some(std::sync::Arc::new(axis_box(idle, (0.3, 0.4)))),
+            ..EvalOptions::default()
+        },
+        tol,
+    );
+    assert_ne!(point(&first), point(&fresh), "the two midpoints differ");
+    assert!(second.reused > 0, "the second leaf was served the bodies");
+    assert_eq!(
+        point(&second),
+        point(&fresh),
+        "the served leaf's pair stands at its own box's midpoint"
+    );
 }
 
 /// **A clearance over a prior of another box, neither box about the
@@ -1129,7 +1221,13 @@ fn an_undecided_clearance_is_not_split_on_a_variable_beside_it() {
             }),
         }),
     });
-    let f = facing_in(r, &[ClearanceBounds::AtMost(0.42)]);
+    declare_gap(&mut r);
+    let f = facing_in(
+        r,
+        gap_translation(),
+        &[ClearanceBounds::AtMost(0.42)],
+        false,
+    );
     let (doc, square) = fixture::insert(
         f.doc,
         Node::Profile(ProfileProgram {
@@ -1200,4 +1298,268 @@ fn an_undecided_clearance_is_not_split_on_a_variable_beside_it() {
         boxes.iter().any(|b| span(b, gap) != span(&root, gap)),
         "the splits are on the variable the seats read"
     );
+}
+
+/// `t`, a free scalar.
+fn t() -> Formula {
+    Formula::named(name("t"), Dimension::Scalar)
+}
+
+/// `1 m + 0.4 m + 1 m · by`: [`facing`]'s translation with `by` in
+/// `gap`'s place.
+fn gap_of(by: Formula) -> Formula {
+    let metres = Formula::mul(len(1.0), by).expect("a length times a scalar");
+    Formula::add(len(1.0 + NECK_GAP), metres).expect("a length plus a length")
+}
+
+/// [`facing`]'s blocks, the second placed along x by the length `g`, a
+/// variable DEFINED as [`gap_of`]`(by)` over the free scalar `t`
+/// (nominal `nominal`): the walls stand `0.4 m + 1 m · by` apart.
+fn defined_gap(
+    nominal: f64,
+    by: Formula,
+    bounds: &[ClearanceBounds<f64>],
+    copy_first: bool,
+) -> Dumbbell {
+    let mut r = Recorder::new();
+    r.push(DocEdit::DeclareVar {
+        name: name("t"),
+        def: editor_core::VarDecl::Free(FreeVar::Continuous {
+            dim: Dimension::Scalar,
+            value: nominal,
+            display_unit: UnitSym::canonical_for(Dimension::Scalar),
+            distribution: None,
+        }),
+    });
+    r.push(DocEdit::DeclareVar {
+        name: name("g"),
+        def: editor_core::VarDecl::defined(gap_of(by)),
+    });
+    facing_in(
+        r,
+        Formula::named(name("g"), Dimension::Length),
+        bounds,
+        copy_first,
+    )
+}
+
+/// `t`, and `t·t/w`: over `t ∈ [0, w]` both enclose `[0, w]` (each step
+/// exact for `w` a power of two), both are 0 at the nominal, and at the
+/// midpoint they are `w/2` and `w/4`.
+fn linear_and_square(w: f64) -> (Formula, Formula) {
+    let squared = Formula::mul(t(), t()).expect("a scalar times a scalar");
+    let over = Formula::div(squared, Formula::scalar(w).expect("finite")).expect("over a scalar");
+    (t(), over)
+}
+
+/// `t`, and `4 − 3/t`: over `t ∈ [1, 3]` both enclose `[1, 3]` to the
+/// bit (`3/1` and `3/3` are exact), both are 1 at the nominal, and at
+/// the midpoint they are 2 and 2.5 (the unit's own example).
+fn linear_and_reciprocal() -> (Formula, Formula) {
+    let four = Formula::scalar(4.0).expect("finite");
+    let three = Formula::scalar(3.0).expect("finite");
+    let over = Formula::div(three, t()).expect("over a scalar");
+    (
+        t(),
+        Formula::sub(four, over).expect("a scalar less a scalar"),
+    )
+}
+
+/// **A definition replaced by another of one enclosure and nominal**:
+/// [`defined_gap`] over `first`, and the same document with `g`
+/// redefined over `second` (`DocEdit::DefineVar`), each evaluated over
+/// `t ∈ nominal + [0, width]` at `T`; the second also over the first's
+/// run as its prior. The assertion, the first run, the second's fresh
+/// run, the second's served run, and whether every node's keys agreed
+/// over the two fresh runs.
+#[allow(clippy::type_complexity)]
+fn redefined<T: editor_core::test_support::AnyEvaluate>(
+    (nominal, width): (f64, f64),
+    (first, second): (Formula, Formula),
+    bound: ClearanceBounds<f64>,
+    copy_first: bool,
+) -> (RecipeNodeId, [editor_core::Evaluation<T>; 3], bool) {
+    let f = defined_gap(nominal, first, &[bound], copy_first);
+    let (two, _) = fixture::step(
+        f.doc.clone(),
+        DocEdit::DefineVar {
+            var: editor_core::VarRef::Name(name("g")),
+            def: editor_core::VarDecl::defined(gap_of(second)),
+            fresh: Vec::new(),
+        },
+    );
+    let over = |doc: &ProfileDoc, prior| {
+        let t = doc.var_named("t").expect("the fixture declares it");
+        eval_over_prior::<T>(doc, Some(axis_box(t, (0.0, width))), prior)
+    };
+    let keys = |ev: &editor_core::Evaluation<T>| {
+        ev.order
+            .iter()
+            .map(|&id| ev.value(id).map(|v| (v.content_key, v.naming_key)))
+            .collect::<Vec<_>>()
+    };
+    let prior = over(&f.doc, None);
+    let fresh = over(&two, None);
+    let served = over(&two, Some(&prior));
+    let agreed = keys(&prior) == keys(&fresh);
+    (f.assertions[0], [prior, fresh, served], agreed)
+}
+
+/// The distance of the pair a violated verdict cites.
+fn violated_at<T: editor_core::EvalScalar>(
+    ev: &editor_core::Evaluation<T>,
+    assertion: RecipeNodeId,
+) -> f64 {
+    let report = report_of(ev, assertion);
+    let ClearanceVerdict::Violated(w) = report.verdict() else {
+        panic!("5 above a gap under 3 is violated: {}", report.render());
+    };
+    w.geometry.distance
+}
+
+/// The redefined gap under `clearance ≥ 5` (violated everywhere, citing
+/// a pair), at `Interval`: every key agrees over the two documents, the
+/// first document's pair is not the second's, and over the first's run
+/// the second's verdict is its own, its bodies served and the clearance
+/// alone decided again.
+fn a_redefined_gap_is_decided_again(
+    span: (f64, f64),
+    definitions: (Formula, Formula),
+    copy_first: bool,
+) {
+    let (assertion, [prior, fresh, served], agreed) = redefined::<geom_core::Interval>(
+        span,
+        definitions,
+        ClearanceBounds::AtLeast(5.0),
+        copy_first,
+    );
+    eprintln!(
+        "first {} · second fresh {} · second over the first {} (reused {}, recomputed {})",
+        violated_at(&prior, assertion),
+        violated_at(&fresh, assertion),
+        violated_at(&served, assertion),
+        served.reused,
+        served.recomputed,
+    );
+    assert!(
+        agreed,
+        "the construction: every key agrees over the two documents"
+    );
+    assert_ne!(
+        violated_at(&prior, assertion),
+        violated_at(&fresh, assertion),
+        "the two rebuilds' pairs differ"
+    );
+    assert_eq!(
+        report_of(&served, assertion).verdict(),
+        report_of(&fresh, assertion).verdict(),
+        "over the first document's run, the second's verdict is its own"
+    );
+    assert_eq!(served.recomputed, 1, "the clearance alone is decided again");
+}
+
+/// **A gap redefined to another of one enclosure and nominal, over a
+/// box half a metre wide, is not served the first definition's pair**:
+/// `g = 1.4 m + 1 m·t` redefined `1.4 m + 1 m·t·t/0.5` over
+/// `t ∈ [0, 0.5]`; the changed body is the SECOND side's alone. On main
+/// the first definition's pair is served, 0.65 m where the document's
+/// own run gives 0.525 m. Red where a served pair is held to the point
+/// alone, and where it is held to the first side's rebuild alone.
+#[test]
+fn a_gap_redefined_at_an_ordinary_width_is_not_served_the_first_pair_second_side() {
+    a_redefined_gap_is_decided_again((0.0, 0.5), linear_and_square(0.5), false);
+}
+
+/// The same with the copy at the FIRST side. Red where a served pair is
+/// held to the point alone, and where it is held to the second side's
+/// rebuild alone.
+#[test]
+fn a_gap_redefined_at_an_ordinary_width_is_not_served_the_first_pair_first_side() {
+    a_redefined_gap_is_decided_again((0.0, 0.5), linear_and_square(0.5), true);
+}
+
+/// **The unit's own example, `t` against `4 − 3/t` over `t ∈ [1, 3]`**:
+/// the rebuilds stand half a metre apart (2.4 m against 2.9 m). Red
+/// where a served pair is held to the point alone.
+#[test]
+fn the_units_own_example_is_not_served_the_first_pair() {
+    a_redefined_gap_is_decided_again((1.0, 2.0), linear_and_reciprocal(), false);
+}
+
+/// **At the symbolic scalar over `Interval` the two definitions key
+/// apart**, so the redefined gap's bodies are built again and no prior
+/// pair is offered to the guard. Red where a value's key at the symbolic
+/// scalar stops holding its expression.
+#[test]
+fn a_gap_redefined_at_the_symbolic_scalar_is_its_own_verdict() {
+    let (assertion, [_, fresh, served], agreed) = redefined::<geom_core::Sym<geom_core::Interval>>(
+        (0.0, 0.5),
+        linear_and_square(0.5),
+        ClearanceBounds::AtLeast(5.0),
+        false,
+    );
+    assert!(!agreed, "at the symbolic scalar a key holds its expression");
+    assert_eq!(
+        report_of(&served, assertion).verdict(),
+        report_of(&fresh, assertion).verdict()
+    );
+}
+
+/// **A clearance that read the rebuild is served over a run of the same
+/// document at the same box**: the defined gap, violated over
+/// `t ∈ [0, 0.5]`, evaluated again with the first run as its prior. The
+/// rebuild stands at the same point and builds the same sides, so every
+/// node is served, the clearance among them. Red if the hold asks more
+/// than the point and the sides' rebuild keys.
+#[test]
+fn a_clearance_that_read_the_rebuild_is_served_over_its_own_run() {
+    let f = defined_gap(0.0, t(), &[ClearanceBounds::AtLeast(5.0)], false);
+    let t = f.doc.var_named("t").expect("declared");
+    let leaf = || Some(axis_box(t, (0.0, 0.5)));
+    let first = eval_over::<geom_core::Interval>(&f.doc, leaf());
+    let again = eval_over_prior(&f.doc, leaf(), Some(&first));
+    let _ = violated_at(&first, f.assertions[0]);
+    assert_eq!(again.recomputed, 0, "no node is decided again");
+    assert_eq!(again.reused, first.order.len(), "every node is served");
+    assert_eq!(
+        report_of(&again, f.assertions[0]).verdict(),
+        report_of(&first, f.assertions[0]).verdict()
+    );
+}
+
+/// **A refusal its verifier raised reading the rebuild is held to the
+/// rebuild as a pair is**: the redefined gap under `clearance ≤ 0.6`
+/// over `t ∈ [0, 0.5]`, where the walls stand 0.4 m to 0.9 m apart, so
+/// the proving pair holds at the rebuild's point and not over the box:
+/// refused box-dependent, read off the rebuild. Over the first
+/// document's run the redefined document's refusal is decided again
+/// (`recomputed 1`) and is its own. No upper bound from 0.30 to 1.10, in
+/// steps of 0.02, gave a refusal that differs between the two
+/// documents: the refusal's separation is read over the box, which the
+/// two definitions enclose alike. Red where only a verdict citing a pair
+/// holds what it read of the rebuild.
+#[test]
+fn a_refusal_read_off_the_rebuild_is_decided_again_over_a_redefined_gap() {
+    let (assertion, [_, fresh, served], agreed) = redefined::<geom_core::Interval>(
+        (0.0, 0.5),
+        linear_and_square(0.5),
+        ClearanceBounds::AtMost(0.6),
+        false,
+    );
+    assert!(agreed, "every key agrees over the two documents");
+    let ClearanceVerdict::Refused(ClearanceRefusal::Engine {
+        refusal: EngineRefusal::BoxDependent { .. },
+        ..
+    }) = report_of(&fresh, assertion).verdict()
+    else {
+        panic!(
+            "0.6 over walls 0.4 to 0.9 apart is box-dependent: {}",
+            report_of(&fresh, assertion).render()
+        );
+    };
+    assert_eq!(
+        report_of(&served, assertion).verdict(),
+        report_of(&fresh, assertion).verdict()
+    );
+    assert_eq!(served.recomputed, 1, "the refusal is decided again");
 }

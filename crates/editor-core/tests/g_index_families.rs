@@ -921,16 +921,18 @@ fn a_members_own_values_decide_which_pieces_it_names() {
     let Some(Node::Profile(program)) = doc.node(profile) else {
         panic!("{profile} is a profile")
     };
-    let fillet = program.ids[0][2];
-    let named = |member: u32, role: PieceRole| {
+    let (fillet, far_end) = (program.ids[0][2], program.ids[0][4]);
+    let named = |member: u32, step, role: PieceRole| {
         fixture::table(&ev, ext)
             .iter()
             .any(|(name, _)| match name.path.as_slice() {
                 [RoleSeg::Member { at, of }] if at.as_slice() == [(k, member)] => {
                     match of.path.as_slice() {
-                        [RoleSeg::Lateral(run)] => run
-                            .pieces()
-                            .contains(&ProfileEdgeRef::Piece { step: fillet, role }),
+                        [RoleSeg::Lateral(run)] => run.pieces().contains(&ProfileEdgeRef::Piece {
+                            step,
+                            role,
+                            member: Vec::new(),
+                        }),
                         _ => false,
                     }
                 }
@@ -938,20 +940,29 @@ fn a_members_own_values_decide_which_pieces_it_names() {
             })
     };
     for member in [0, 1] {
-        for role in [PieceRole::RunIn, PieceRole::Arc, PieceRole::RunOut] {
+        for role in [PieceRole::RunIn, PieceRole::Arc] {
             assert!(
-                named(member, role),
+                named(member, fillet, role),
                 "member {member} names its fillet's {role:?}"
             );
         }
-    }
-    assert!(named(2, PieceRole::Arc), "member 2 names its fillet's arc");
-    for role in [PieceRole::RunIn, PieceRole::RunOut] {
         assert!(
-            !named(2, role),
-            "member 2's {role:?} fits Zero: no wall names it"
+            named(member, far_end, PieceRole::Leg),
+            "member {member} names its far end's leg"
         );
     }
+    assert!(
+        named(2, fillet, PieceRole::Arc),
+        "member 2 names its fillet's arc"
+    );
+    assert!(
+        !named(2, fillet, PieceRole::RunIn),
+        "member 2's run in fits Zero: no wall names it"
+    );
+    assert!(
+        !named(2, far_end, PieceRole::Leg),
+        "member 2's run out fits Zero, which leaves its far end's leg no length: no wall names it"
+    );
     assert_every_name_is_a_members(&ev, ext);
 }
 

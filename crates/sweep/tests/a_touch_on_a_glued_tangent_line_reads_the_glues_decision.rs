@@ -491,12 +491,10 @@ fn unit_disc() -> AtRestBody<f64> {
 fn the_confirm_graze(got: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool {
     matches!(
         got,
-        Err(topo::BooleanError::ResultInvalid { findings })
-            if findings.as_slice().iter().all(|e| matches!(
-                e,
-                ValidationError::CensusEscalated { cause }
-                    if cause.predicate == Some("conic_quadric_sub_side")
-            ))
+        Err(topo::BooleanError::Escalated {
+            decision: topo::BooleanDecision::Census(topo::CensusDecision::Touch),
+            diag,
+        }) if diag.predicate == Some("conic_quadric_sub_side")
     )
 }
 
@@ -680,10 +678,9 @@ fn a_bore_rim_beside_the_glued_line_refuses_within_the_strip() {
 /// less a unit disc about `(1, 0)` over the same height, its caps
 /// coplanar. Neither has a vertex on the ruling, and nothing divides the
 /// inner wall, so the walls' face–face record lands. At rest and turned,
-/// each difference refuses `ResultInvalid` on that record alone: the
-/// finish's record reading finds the crescent material
-/// (`ContactContradicted`, the tangent table's `Overlap` row). The line
-/// owes two coincident cusp edges, which no arm builds
+/// each difference refuses `ResultInvalid` on that pair alone: the
+/// finish's confirm of the record reads the crescent material, the line
+/// missing the two coincident cusp edges it owes, which no arm builds
 /// (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
 #[test]
 fn a_material_crescent_the_reading_reaches_refuses_typed() {
@@ -718,16 +715,10 @@ fn a_material_crescent_the_reading_reaches_refuses_typed() {
                     Err(topo::BooleanError::ResultInvalid { findings })
                         if matches!(
                             findings.as_slice(),
-                            [ValidationError::ContactContradicted {
-                                verdict: topo::ContactVerdict::Tangent(topo::TangentRuling::Row {
-                                    row: topo::TangentRow::Overlap,
-                                    ..
-                                }),
-                                ..
-                            }]
+                            [ValidationError::CuspEdgesMissing { .. }]
                         )
                 ),
-                "{label}: the gate refuses the record on its material crescent, got {:?}",
+                "{label}: the gate refuses the material crescent's missing cusp edges, got {:?}",
                 got.map(|_| ())
             );
         }

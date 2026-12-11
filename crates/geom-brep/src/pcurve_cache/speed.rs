@@ -9,12 +9,15 @@
 //! Every bound is a supremum over the span or over the image's whole
 //! period, never a sample. The spiric, focal-section and projected bounds
 //! and the general image's hull are read in outward-rounded interval
-//! arithmetic, so each dominates in floats as well as in reals, with two
+//! arithmetic, so each dominates in floats as well as in reals, with three
 //! decisions inside them taken at `f64`: whether a span holds a harmonic
-//! extremum's phase ([`harmonic_extremes`]) and whether it holds a
-//! projected line's nearest point ([`line_levers`]). A span whose end sits
-//! within rounding of either reads the end, which is below the extremum
-//! only to second order in that rounding. Where the spiric's pieces fall
+//! extremum's phase ([`harmonic_extremes`]), whether it holds a
+//! projected line's nearest point ([`line_levers`]), and which knot spans
+//! and image pieces of a projected net an asked span meets
+//! ([`net_stretches`]). A span whose end sits within rounding of either of
+//! the first two reads the end, which is below the extremum only to second
+//! order in that rounding; the third compares the asked ends with the
+//! net's own knots, which are the same `f64`s. Where the spiric's pieces fall
 //! ([`spiric_breaks`]) is a choice, not a decision: any cover of the span
 //! is sound. The harmonic, iso-line and arc-rim bounds are their closed
 //! forms in plain `f64`: each is attained, so its rounding can leave it an
@@ -32,7 +35,8 @@
 //!   the sinusoid vanishes: every rim and meridian).
 //! - **Iso line** `P = p0 + pl·t`: `|pl|` per axis, exact.
 //! - **Arc rim**: `|pd|` per axis times the chart parameter's rate
-//!   ([`iso_arc_rate`]), attained at a sub-arc end.
+//!   (`rate::iso_arc_g_rate`, the rate box's own), attained at a sub-arc
+//!   end.
 //! - **General** spline image: the hull of its differenced control net
 //!   ([`general_speeds`]), a convexity fact.
 //! - **Fitted**: no bound is wired; it refuses ([`NoSpeedBound::Fitted`]).
@@ -45,11 +49,13 @@
 
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
-use geom_core::spline::{KnotVector, SplineCoeffs};
+use geom_core::spline::{KnotVector, ParamRange, SplineCoeffs};
 use geom_core::{Bounds, Vec2, Vec3};
 
-use super::projected::{FramedCarrier, ProjectedChart, ProjectedImage, in_frame, radial_of};
-use super::{Channel, FocalImage, SpiricImage, harmonic_form_of, iso_arc_skew, iso_arc_spans};
+use super::projected::{
+    FramedCarrier, ProjectedChart, ProjectedImage, in_frame, piece_controls, radial_of,
+};
+use super::{Channel, FocalImage, SpiricImage, harmonic_form_of, iso_arc_spans};
 
 /// Why an image has no certified per-axis speed bound
 /// ([`Pcurve::speed_bound`](super::Pcurve::speed_bound)).
@@ -68,7 +74,10 @@ pub enum NoSpeedBound {
     NotASpan,
     /// A closed-form image whose coefficients give no finite bound.
     NonFinite,
-    /// A spline net whose derivative bound does not certify.
+    /// A spline net with no certified bound to read: its speed statement
+    /// refuses, a span's speed is not certified or not finite, a span's
+    /// ends do not compare, or a restricted control or weight does not
+    /// certify (a weight not certified positive among them).
     NetUnbounded,
     /// An arc rim whose breaks hold no sub-arc.
     NoSubArc,
@@ -80,8 +89,9 @@ pub enum NoSpeedBound {
     /// singular set: a cylinder's, cone's, sphere's or torus's axis, a
     /// torus's core circle) reads no positive lower bound over the span.
     /// The bound read is the closed form's for a conic or a line, and for
-    /// a net its control box's over the whole domain, which can reach the
-    /// singular set where the curve does not.
+    /// a net the lever of the net restricted to each part of the span
+    /// (cut at its knots and the image's piece breaks, and halved while
+    /// wide against its distance).
     ThroughSingularSet,
 }
 
@@ -95,7 +105,10 @@ pub(super) fn harmonic_speeds(u: Channel<f64>, v: Channel<f64>) -> (f64, f64) {
     )
 }
 
-/// An arc rim's per-axis bounds: `|pd|` per axis times [`iso_arc_rate`].
+/// An arc rim's per-axis bounds: `|pd|` per axis times the chart
+/// parameter's greatest rate (`rate::iso_arc_g_rate`'s `most`, attained
+/// at a sub-arc end), or [`NoSpeedBound::NonFinite`] where the end
+/// weights give no finite rate (a pair whose ratio is not positive).
 pub(super) fn iso_arc_speeds(
     pd: Vec2<f64>,
     angle: f64,
@@ -106,32 +119,11 @@ pub(super) fn iso_arc_speeds(
     if spans == 0 {
         return Err(NoSpeedBound::NoSubArc);
     }
-    let rate = iso_arc_rate(angle, spans, ends);
+    let (_, rate) = super::rate::iso_arc_g_rate(angle, spans, ends);
+    if rate.is_nan() {
+        return Err(NoSpeedBound::NonFinite);
+    }
     Ok((pd.x.abs() * rate, pd.y.abs() * rate))
-}
-
-/// **An arc rim's `sup |dg/dt|`**, a closed form over the whole span
-/// with no sampling. With `s = ½ + tan(φ/2)/(2·tan(h/4))` and
-/// `g = (k + s)/m`, `dg/dt = sec²(φ/2) / (4·m·tan(h/4))`, maximal at the
-/// sub-arc ends (`|φ| = h/2`), where it is `1/(2·m·sin(h/2))`. A row at
-/// unequal end weights (`ends`) moves the chart parameter through
-/// `σ = λs/(λs + 1 − s)` on each sub-arc, whose `dσ/ds` lies between
-/// `λ` and `1/λ`, so the sup is scaled by the largest of those.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a certification file may not name Real (certification-doors): libm's trig, the same function"
-)]
-pub(super) fn iso_arc_rate(angle: f64, spans: usize, ends: &[f64]) -> f64 {
-    #[allow(clippy::cast_precision_loss)]
-    let m = spans as f64;
-    let skew = ends
-        .windows(2)
-        .map(|e| {
-            let lambda = iso_arc_skew(e[0], e[1]);
-            lambda.max(1.0 / lambda)
-        })
-        .fold(1.0_f64, f64::max);
-    skew / (2.0 * m * libm::sin(angle / (2.0 * m)))
 }
 
 /// The per-axis speed sups `(s_u, s_v)` of a **general curve-in-UV**
@@ -327,7 +319,10 @@ pub(super) fn focal_section_speeds(image: &FocalImage<f64>) -> Result<(f64, f64)
 /// | torus | azimuth | `1/ρ` | tube angle | `1/m`, `m = √((ρ − R)² + z²)` |
 ///
 /// so the lever arms read are lower bounds on `ρ`, `|p|` and `m` over
-/// the span ([`Levers`]). The deck map's `v_sign` moves no magnitude.
+/// the span ([`Levers`]). A conic and a line are one stretch, their
+/// closed forms over the span; a net is one stretch per part of the span
+/// ([`net_stretches`]), and the bound is the largest over the stretches
+/// ([`over`]). The deck map's `v_sign` moves no magnitude.
 ///
 /// **How tight.** Each bound is attained only where the carrier moves
 /// along its channel's gradient at the least lever; a channel the carrier
@@ -338,32 +333,336 @@ pub(super) fn focal_section_speeds(image: &FocalImage<f64>) -> Result<(f64, f64)
 pub(super) fn projected_speeds(
     image: &ProjectedImage<f64>,
     params: (f64, f64),
+    spans: Option<&NetSpans>,
 ) -> Result<(f64, f64), NoSpeedBound> {
-    let carrier = image.carrier();
-    if let FramedCarrier::Net(net) = carrier {
-        let (d0, d1) = net.domain();
-        if !(params.0 >= d0 && params.1 <= d1) {
-            return Err(NoSpeedBound::OutsideDomain);
-        }
+    let read = levers_read(image);
+    let stretches = match image.carrier() {
+        FramedCarrier::Conic {
+            centre: c, a, b, ..
+        } => vec![Stretch {
+            speed: conic_speed(*a, *b)?,
+            levers: conic_levers(*c, *a, *b, params),
+        }],
+        FramedCarrier::Line { point, dir, .. } => vec![Stretch {
+            speed: line_speed(*dir)?,
+            levers: line_levers(*point, *dir, params),
+        }],
+        FramedCarrier::Net(net) => match spans {
+            Some(spans) => net_stretches(image, spans, params, read)?,
+            None => net_stretches(image, &NetSpans::of(net)?, params, read)?,
+        },
+    };
+    let speed = stretches.iter().fold(0.0_f64, |s, x| s.max(x.speed));
+    let channel = |lever: Option<Lever>| lever.map_or(Ok(speed), |arm| over(&stretches, arm));
+    let u = if image.pole().is_some() && matches!(image.chart(), ProjectedChart::Sphere) {
+        pole_azimuth_speed(image)?
+    } else {
+        channel(read[0])?
+    };
+    Ok((u, channel(read[1])?))
+}
+
+/// Which lever each channel of the image's chart divides by, `None`
+/// where a channel reads none: a plane's two, a ruled chart's `v` (the
+/// carrier's own speed), and the azimuth of a sphere image through a pole
+/// (its own closed form, [`pole_azimuth_speed`]). The one keying of the
+/// chart: [`projected_speeds`] reads the bound by it, and a net's parts
+/// are halved against these levers and no other ([`Levers::wide_against`]).
+fn levers_read(image: &ProjectedImage<f64>) -> [Option<Lever>; 2] {
+    match *image.chart() {
+        ProjectedChart::Plane => [None, None],
+        ProjectedChart::Cylinder | ProjectedChart::Cone { .. } => [Some(Lever::Axis), None],
+        ProjectedChart::Sphere if image.pole().is_some() => [None, Some(Lever::Origin)],
+        ProjectedChart::Sphere => [Some(Lever::Axis), Some(Lever::Origin)],
+        ProjectedChart::Torus { major } => [Some(Lever::Axis), Some(Lever::Core { major })],
     }
-    let speed = carrier_speed(carrier)?;
-    let levers = Levers::of(carrier, params);
-    let over = |lever: f64| {
-        if lever > 0.0 {
-            Ok((Interval::point(speed) / Interval::point(lever)).hi())
+}
+
+/// One stretch of a carrier: a bound on `|C′|` over it, and its levers.
+#[derive(Clone, Copy, Debug)]
+struct Stretch {
+    speed: f64,
+    levers: Levers,
+}
+
+/// Which lever arm a channel's bound divides by: the distance from the
+/// chart's axis, from its origin, or from a torus's core circle.
+#[derive(Clone, Copy, Debug)]
+enum Lever {
+    Axis,
+    Origin,
+    Core { major: f64 },
+}
+
+/// The largest over `stretches` of a stretch's speed over its own lever:
+/// each quotient holds on its stretch, so the largest holds on them all.
+/// A stretch whose lever reads no positive lower bound refuses
+/// ([`NoSpeedBound::ThroughSingularSet`]).
+fn over(stretches: &[Stretch], lever: Lever) -> Result<f64, NoSpeedBound> {
+    stretches.iter().try_fold(0.0_f64, |worst, s| {
+        let arm = match lever {
+            Lever::Axis => s.levers.rho,
+            Lever::Origin => s.levers.norm,
+            Lever::Core { major } => s.levers.tube(major),
+        };
+        if arm > 0.0 {
+            Ok(worst.max((Interval::point(s.speed) / Interval::point(arm)).hi()))
         } else {
             Err(NoSpeedBound::ThroughSingularSet)
         }
-    };
-    match *image.chart() {
-        ProjectedChart::Plane => Ok((speed, speed)),
-        ProjectedChart::Cylinder | ProjectedChart::Cone { .. } => Ok((over(levers.rho)?, speed)),
-        ProjectedChart::Sphere if image.pole().is_some() => {
-            Ok((pole_azimuth_speed(image)?, over(levers.norm)?))
-        }
-        ProjectedChart::Sphere => Ok((over(levers.rho)?, over(levers.norm)?)),
-        ProjectedChart::Torus { major } => Ok((over(levers.rho)?, over(levers.tube(major))?)),
+    })
+}
+
+/// A net's stretches over `[t0, t1]`: the span cut at the net's knots and
+/// at the image's own piece breaks, each part with its knot span's own
+/// `sup|C′|` ([`geom::NurbsCurve3::span_speed_upper_bounds`], rational nets
+/// included) and the levers of the net RESTRICTED to that part
+/// ([`part_stretches`]).
+///
+/// The piece breaks are not needed for soundness. They are cut at
+/// because a part is halved within a budget ([`PART_RESTRICTIONS`]) and
+/// the mint's pieces are not: an arc of a thin ring's equator, minted in
+/// hundreds of pieces short against the tube's width, reads on them and
+/// refuses as one piece
+/// (`speed_net_rows::a_thin_rings_equator_arc_reads_on_the_images_own_pieces`).
+///
+/// **Which spans a span meets**: every knot span whose closure meets
+/// it, so a span that ends on a knot, or sits on one with no width, reads
+/// both sides of it: at a kink the image's derivative at the knot is one
+/// side's, so the larger is read. A knot span touched at one point gives
+/// a part of no width. The overlap is read at `f64` on the held knots'
+/// ends because its ends are then cut into parts
+/// ([`geom::NurbsCurve3::accel_upper_bound_over`] compares brackets at the
+/// net's scalar: it keeps a largest bound and cuts nothing).
+///
+/// A part that still reaches the singular set refuses
+/// ([`NoSpeedBound::ThroughSingularSet`], in [`over`]). That a minted
+/// image's parts never do where the curve stands off the set is not
+/// proved; `speed_net_rows::a_net_through_the_axis_refuses` holds the
+/// true case.
+///
+/// The net's interval speed pieces are read once per [`NetSpans`]: a
+/// [`SpeedReader`](super::SpeedReader) holds one for all the spans it is
+/// asked, and every other ask builds its own
+/// (`work/tesslane/a-nets-speed-table-is-rebuilt-on-every-ask.md`).
+fn net_stretches(
+    image: &ProjectedImage<f64>,
+    net: &NetSpans,
+    (t0, t1): (f64, f64),
+    read: [Option<Lever>; 2],
+) -> Result<Vec<Stretch>, NoSpeedBound> {
+    let (d0, d1) = net.domain;
+    if !(t0 >= d0 && t1 <= d1) {
+        return Err(NoSpeedBound::OutsideDomain);
     }
+    let NetSpans { inet, spans, .. } = net;
+    let breaks = image.breaks().knots();
+    let mut stretches = Vec::new();
+    for &((a, b), sup) in spans {
+        let (lo, hi) = (a.lo().max(t0), b.hi().min(t1));
+        // A span clear of the asked one is skipped. Ends that do not
+        // compare (a NaN) bound nothing, so they refuse; the domain check
+        // above and `max`/`min` leave none to reach here.
+        match lo.partial_cmp(&hi) {
+            Some(std::cmp::Ordering::Greater) => continue,
+            Some(_) => {}
+            None => return Err(NoSpeedBound::NetUnbounded),
+        }
+        if !(sup.is_certified() && sup.hi().is_finite()) {
+            return Err(NoSpeedBound::NetUnbounded);
+        }
+        let mut cuts = vec![lo];
+        cuts.extend(breaks.iter().copied().filter(|&k| k > lo && k < hi));
+        cuts.dedup();
+        cuts.push(hi);
+        for part in cuts.windows(2) {
+            let part = ParamRange::new(part[0], part[1]).ok_or(NoSpeedBound::NotASpan)?;
+            stretches.extend(part_stretches(inet, part, sup.hi(), read)?);
+        }
+    }
+    assert!(
+        !stretches.is_empty(),
+        "a span inside a net's domain meets one of its nonempty knot spans: they tile the domain"
+    );
+    Ok(stretches)
+}
+
+/// **What a net's speed bound reads whatever span it is asked over**:
+/// the net in certification arithmetic and its knot spans' `sup|C′|`
+/// ([`geom::NurbsCurve3::span_speed_upper_bounds`]), read once for a
+/// caller that asks many spans of one image
+/// ([`SpeedReader`](super::SpeedReader)).
+#[derive(Debug)]
+pub(super) struct NetSpans {
+    domain: (f64, f64),
+    inet: geom::NurbsCurve3<Interval>,
+    spans: Vec<((Interval, Interval), Interval)>,
+}
+
+impl NetSpans {
+    /// The net's spans, or [`NoSpeedBound::NetUnbounded`] where its
+    /// derivative bound does not certify.
+    pub(super) fn of(net: &geom::NurbsCurve3<f64>) -> Result<Self, NoSpeedBound> {
+        let inet = net.map_scalar(Interval::point);
+        let spans = inet
+            .span_speed_upper_bounds()
+            .ok_or(NoSpeedBound::NetUnbounded)?;
+        Ok(Self {
+            domain: net.domain(),
+            inet,
+            spans,
+        })
+    }
+}
+
+/// How far a part's upper bound on `ρ` may stand above its lever before
+/// the part is halved. A choice: on a part that is not halved the lever
+/// is then within twice the curve's least distance from the axis.
+const HALVE_PAST: f64 = 2.0;
+
+/// How many times a part is halved at most, against whichever lever. A
+/// part at this depth is `2⁻²⁰` of its knot span and is read as it
+/// stands. A part that reaches the axis at a point costs a few
+/// restrictions a level; one that stays wide however it is halved doubles
+/// a level, which [`PART_RESTRICTIONS`] ends.
+const HALVING_DEPTH: u32 = 20;
+
+/// How many restrictions one part may cost before the rest of it is read
+/// as it stands, as at [`HALVING_DEPTH`]. What is left reads whatever
+/// lever it has: a sound, looser bound where every remaining part's box
+/// stands off the singular set, and a refusal in [`over`] where one does
+/// not, which a curve standing off the set can meet too (a stretch in a
+/// torus's core circle's plane, nearer the core than its parts are short
+/// when the budget ends: its meridian box holds the core point). The
+/// budget guards a part that stays wide however it is halved, whose
+/// count doubles per level.
+const PART_RESTRICTIONS: usize = 512;
+
+/// The stretches of one part of a net (inside one knot span, inside one
+/// piece of the image), each with `speed`: the part's levers
+/// ([`hull_levers`]) where it is not wide against a lever its chart
+/// reads, and else its two halves', to
+/// [`HALVING_DEPTH`] and within [`PART_RESTRICTIONS`]; a part at either
+/// is read as it stands. Which levers a part is judged wide against are
+/// the ones the chart's channels read (`arms`, [`levers_read`];
+/// [`Levers::wide_against`]): the axis, a torus's core circle too, and on
+/// a plane chart none, so nothing is halved there.
+///
+/// How loose a part's lever reads then does not follow how the chart
+/// frame is turned about its axis; neither the hull lever nor the halving
+/// does that alone. This is measured, not proved: the static rows of
+/// `speed_net_rows` hold the measured numbers, and the residue is
+/// `work/tesslane/the-projected-speed-bounds-spread-over-chart-turns-is-measured-not-proved.md`.
+fn part_stretches(
+    inet: &geom::NurbsCurve3<Interval>,
+    part: ParamRange,
+    speed: f64,
+    arms: [Option<Lever>; 2],
+) -> Result<Vec<Stretch>, NoSpeedBound> {
+    let mut stretches = Vec::new();
+    let mut open = vec![(part, 0_u32)];
+    let mut read = 0_usize;
+    while let Some((part, depth)) = open.pop() {
+        read += 1;
+        let levers = hull_levers(&piece_controls(inet, part))?;
+        let (a, b) = (part.start(), part.end());
+        let mid = geom::bracket_mid((a, b));
+        let wide = arms.iter().flatten().any(|&arm| levers.wide_against(arm));
+        let may_halve = depth < HALVING_DEPTH && read < PART_RESTRICTIONS;
+        if wide && may_halve && a < mid && mid < b {
+            for (lo, hi) in [(mid, b), (a, mid)] {
+                let half = ParamRange::new(lo, hi).ok_or(NoSpeedBound::NotASpan)?;
+                open.push((half, depth + 1));
+            }
+        } else {
+            stretches.push(Stretch { speed, levers });
+        }
+    }
+    Ok(stretches)
+}
+
+/// The levers of a part of a net from its restricted controls: the
+/// larger, lever by lever, of the box's ([`box_levers`]) and the hull's.
+///
+/// **The hull lever.** For any direction `d`, every point `p` of the
+/// controls' convex hull has `|p| ≥ d·p/|d| ≥ minᵢ d·pᵢ/|d|`, in the
+/// plane across the axis for `ρ` and in space for the distance from the
+/// origin. That holds of the curve because a rational part with every weight positive lies in the hull of
+/// its controls, and [`piece_controls`] keeps a net's positive weights
+/// positive (each restricted weight is a combination of the span's with
+/// ratios in `[0, 1]`); a weight that does not certify positive here
+/// refuses. `d` is read twice, as the mean of the controls and as the
+/// midpoint of the two end controls, at `f64`: any `d` is sound, and
+/// these turn with the part.
+///
+/// Where no direction has every control on its positive side the box's
+/// lever stands, which is what halving a wide part is for.
+fn hull_levers(controls: &[(Vec3<Interval>, Interval)]) -> Result<Levers, NoSpeedBound> {
+    let i = Interval::point;
+    // A control that does not certify carries ordinary ends and boxes
+    // nothing; a weight not certified positive leaves the hull. No net
+    // the constructors admit was found to reach this (controls at ±1e308
+    // and weights 600 orders apart refuse at their span's speed first;
+    // subnormal weights box soundly): it stands for the premise above.
+    let sound = |c: &(Vec3<Interval>, Interval)| {
+        c.0.x.is_certified()
+            && c.0.y.is_certified()
+            && c.0.z.is_certified()
+            && c.1.is_certified()
+            && c.1.lo() > 0.0
+    };
+    let (Some(first), Some(last)) = (controls.first(), controls.last()) else {
+        return Err(NoSpeedBound::NetUnbounded);
+    };
+    if !controls.iter().all(sound) {
+        return Err(NoSpeedBound::NetUnbounded);
+    }
+    let range = |f: fn(&Vec3<Interval>) -> Interval| {
+        controls
+            .iter()
+            .map(|c| f(&c.0))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| {
+                (l.min(x.lo()), h.max(x.hi()))
+            })
+    };
+    let (x, y, z) = (range(|p| p.x), range(|p| p.y), range(|p| p.z));
+    let boxed = box_levers(x, y, z);
+    let mid = |v: Interval| geom::mid_param(v.lo(), v.hi());
+    let centre = |p: &Vec3<Interval>| Vec3::new(mid(p.x), mid(p.y), mid(p.z));
+    #[allow(clippy::cast_precision_loss)]
+    let count = controls.len() as f64;
+    let mean = controls
+        .iter()
+        .fold(Vec3::new(0.0, 0.0, 0.0), |m, c| m + centre(&c.0) / count);
+    let ends = (centre(&first.0) + centre(&last.0)) * 0.5;
+    // The least `d·p` over the controls on `d`'s length, where positive.
+    let support = |d: Vec3<f64>| {
+        let len = hyp(hyp(i(d.x), i(d.y)), i(d.z));
+        let least = controls
+            .iter()
+            .map(|c| (i(d.x) * c.0.x + i(d.y) * c.0.y + i(d.z) * c.0.z).lo())
+            .fold(f64::INFINITY, f64::min);
+        if least > 0.0 && len.lo() > 0.0 {
+            (i(least) / len).lo()
+        } else {
+            0.0
+        }
+    };
+    let across = |d: Vec3<f64>| Vec3::new(d.x, d.y, 0.0);
+    let rho = boxed
+        .rho
+        .max(support(across(mean)))
+        .max(support(across(ends)));
+    let gap_z = i(z.0.max(-z.1).max(0.0));
+    Ok(Levers {
+        rho,
+        rho_hi: boxed.rho_hi,
+        norm: hyp(i(rho), gap_z)
+            .lo()
+            .max(support(mean))
+            .max(support(ends)),
+        z,
+    })
 }
 
 /// The azimuth's speed bound of an image with a pole end
@@ -401,53 +700,44 @@ fn pole_azimuth_speed(image: &ProjectedImage<f64>) -> Result<f64, NoSpeedBound> 
     }
 }
 
-/// `sup|C′|` of a framed carrier: a conic's largest eigenvalue of the
-/// Gram matrix of `(a, b)`, a line's `|dir|`, a net's certified quotient
-/// bound ([`geom::NurbsCurve3::speed_upper_bound`], rational nets
-/// included).
-fn carrier_speed(carrier: &FramedCarrier<f64>) -> Result<f64, NoSpeedBound> {
-    match carrier {
-        FramedCarrier::Conic { a, b, .. } => {
-            finite(gram_max(dot(*a, *a), dot(*b, *b), dot(*a, *b)).sqrt().hi())
-        }
-        FramedCarrier::Line { dir, .. } => finite(dot(*dir, *dir).sqrt().hi()),
-        FramedCarrier::Net(net) => {
-            let bound = net.map_scalar(Interval::point).speed_upper_bound().get();
-            if bound.is_certified() && bound.hi().is_finite() {
-                Ok(bound.hi())
-            } else {
-                Err(NoSpeedBound::NetUnbounded)
-            }
-        }
-    }
+/// `sup|C′|` of a conic: the root of the largest eigenvalue of the Gram
+/// matrix of `(a, b)`.
+fn conic_speed(a: Vec3<f64>, b: Vec3<f64>) -> Result<f64, NoSpeedBound> {
+    finite(gram_max(dot(a, a), dot(b, b), dot(a, b)).sqrt().hi())
 }
 
-/// Lower bounds over a span on a framed carrier's distance from the
-/// chart axis (`rho`) and from the chart origin (`norm`), with an
-/// enclosure of its height `z` and an upper bound on `ρ`, each holding in
-/// floats. A bound that fails (a NaN) reads as `0`, never as a lever.
+/// `sup|C′|` of a line: `|dir|`.
+fn line_speed(dir: Vec3<f64>) -> Result<f64, NoSpeedBound> {
+    finite(dot(dir, dir).sqrt().hi())
+}
+
+/// Bounds over a span on where a framed carrier stands in the chart
+/// frame, each holding in floats. A bound that fails (a NaN) reads as
+/// `0`, never as a lever. A conic's and a line's are closed forms; a
+/// net's part's are read off its restricted controls ([`hull_levers`]),
+/// and which reading each field is there is said on it.
 #[derive(Clone, Copy, Debug)]
 struct Levers {
+    /// A lower bound on the distance from the chart axis. Of a net's
+    /// part: the larger of the box's and the hull's.
     rho: f64,
+    /// An upper bound on the distance from the chart axis. Of a net's
+    /// part: the box's far corner.
     rho_hi: f64,
+    /// A lower bound on the distance from the chart origin. Of a net's
+    /// part: the larger of the box's (on `rho` above) and the hull's in
+    /// space.
     norm: f64,
+    /// An enclosure of the height along the axis. Of a net's part: the
+    /// box's.
     z: (f64, f64),
 }
 
 impl Levers {
-    fn of(carrier: &FramedCarrier<f64>, params: (f64, f64)) -> Self {
-        match carrier {
-            FramedCarrier::Conic {
-                centre: c, a, b, ..
-            } => conic_levers(*c, *a, *b, params),
-            FramedCarrier::Line { point, dir, .. } => line_levers(*point, *dir, params),
-            FramedCarrier::Net(net) => net_levers(net.control()),
-        }
-    }
-
     /// A lower bound on the distance from a torus's core circle
     /// (radius `major` in the plane `z = 0`): the distance from `(R, 0)`
-    /// to the box `[ρ_lo, ρ_hi] × [z_lo, z_hi]` of the meridian half-plane.
+    /// to the box `[rho, rho_hi] × z` of the meridian half-plane, so of a
+    /// net's part a box whose near `ρ` side is the hull's.
     /// Rounded down, in interval arithmetic.
     fn tube(self, major: f64) -> f64 {
         let i = Interval::point;
@@ -458,6 +748,43 @@ impl Levers {
             gap(self.z.0, self.z.1, 0.0),
         )
         .lo()
+    }
+
+    /// Whether a part with these levers is wide against `lever`, so that
+    /// halving it can tighten the bound that lever divides: its upper
+    /// bound on `ρ` more than [`HALVE_PAST`] times its distance from the
+    /// axis; its meridian box's far corner more than that above its
+    /// distance from the core circle. Never against the origin: that
+    /// lever is read off the hull in space, which no row found to follow
+    /// the frame, and nothing is halved for it.
+    fn wide_against(self, lever: Lever) -> bool {
+        match lever {
+            Lever::Axis => self.rho_hi > HALVE_PAST * self.rho,
+            Lever::Core { major } => self.tube_far(major) > HALVE_PAST * self.tube(major),
+            Lever::Origin => false,
+        }
+    }
+
+    /// An upper bound on the distance from the core point `(R, 0)` to
+    /// that box's farthest corner, rounded up.
+    ///
+    /// **A torus's tube lever is tightened by halving alone**
+    /// ([`part_stretches`] halves a part while this exceeds
+    /// [`HALVE_PAST`] times [`Self::tube`]). No hull lever stands in the
+    /// meridian half-plane: `ρ` is not linear in the controls, so the
+    /// controls have no hull there. Measured on a one-span rational
+    /// quarter of a meridian circle started at tube angle `s`, the box
+    /// alone reads `r·sin s` (a bound `1/s` times the image's speed), and
+    /// halved it reads 1.27 to 1.56 times the speed at every `s`; over
+    /// 600 drawn meridian arcs, 1.58 at most. Measured, not proved tight.
+    fn tube_far(self, major: f64) -> f64 {
+        let i = Interval::point;
+        let far = |lo: f64, hi: f64, x: f64| i((i(x) - i(lo)).hi().max((i(hi) - i(x)).hi()));
+        hyp(
+            far(self.rho, self.rho_hi, major),
+            far(self.z.0, self.z.1, 0.0),
+        )
+        .hi()
     }
 }
 
@@ -533,23 +860,10 @@ fn line_levers(point: Vec3<f64>, dir: Vec3<f64>, (t0, t1): (f64, f64)) -> Levers
     }
 }
 
-/// A net's levers from its control points' box: a NURBS curve with
-/// positive weights lies in its control hull, so in the hull's box, whose
-/// nearest point to the axis or the origin bounds the curve's from below.
-/// The box is the whole domain's, so the lever is too, whatever span is
-/// asked: a net that runs near the axis anywhere reads that lever
-/// everywhere, and a box reaching the axis refuses
-/// ([`NoSpeedBound::ThroughSingularSet`]) though the curve may not.
-fn net_levers(control: &[geom_core::Point3<f64>]) -> Levers {
-    let range = |f: fn(&geom_core::Point3<f64>) -> f64| {
-        control
-            .iter()
-            .map(f)
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
-                (lo.min(x), hi.max(x))
-            })
-    };
-    let (x, y, z) = (range(|p| p.x), range(|p| p.y), range(|p| p.z));
+/// The levers of a box in the chart frame that holds a stretch of the
+/// curve: its nearest point to the axis or the origin bounds the curve's
+/// from below. A box reaching the axis reads no lever.
+fn box_levers(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Levers {
     let i = Interval::point;
     let gap = |(lo, hi): (f64, f64)| i(lo.max(-hi).max(0.0));
     let far = |(lo, hi): (f64, f64)| i(lo.abs().max(hi.abs()));

@@ -2,11 +2,12 @@
 id: the-ray-walks-curved-and-fallback-readings-subtract-an-aim-from-a-carriers-own-origin
 kind: issue
 title: The ray walk's curved-carrier readings and the fallback aim subtract two points that may share a boxed term; none is measured over a box
-status: open
+status: parked
 opened: 2026-11-15
 priority: P2
 cost: M
 refs: [the-side-readers-ray-rides-the-body-it-reads-over-a-box]
+blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 
@@ -60,3 +61,12 @@ per reading: its enclosure against members' `f64` values, as the
 unit's rows hold the planar two
 (`side_reader::boxed_brick_rows::a_moving_caps_turn_is_as_narrow_as_a_members`,
 `a_moving_caps_aim_is_stepped_by_its_members_step`).
+
+## Parked on the read door (2026-12-06)
+
+ERROR-DESIGN E12 (Ev, PR 7852): over a box a read encloses the
+value's expression, and no site is re-spelled for the box's sake. This
+row schedules a re-spelling, so it waits for the door and is re-judged
+with it: whether the defect is still there with the door on, and
+whether what remains is the door's or the site's
+(`sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`).

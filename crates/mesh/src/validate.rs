@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use crate::cert;
 use crate::types::Mesh;
+use geom::Surface;
 use geom_core::{Point3, Vec3};
 use topo::FaceKey;
 
@@ -54,7 +55,7 @@ pub enum MeshError {
     /// REFUSAL is decided on structure and reads no count: TESS-1
     /// ruled that (`work/tesslane/TESS-1.md`, `## Closed` — "no float
     /// decides it"; the spec itself is deleted) and
-    /// [`crate::TessellateError::MeridianFreeCurvedFace`] is built that
+    /// [`crate::TessellateError::DomainUnread`] is built that
     /// way. This is the other thing: a property RE-DERIVED from the
     /// emitted mesh, where the count is the only evidence there is.
     /// `tessellate` re-derives it too, in the cross-face census, which
@@ -155,7 +156,7 @@ pub fn check_mesh(mesh: &Mesh) -> Result<(), MeshError> {
             }
             for k in 0..3 {
                 let (a, b) = (tri[k], tri[(k + 1) % 3]);
-                let key = crate::walk::edge_key(a, b);
+                let key = crate::boundary::edge_key(a, b);
                 let entry = edges.entry(key).or_insert((0, 0));
                 entry.0 += 1;
                 entry.1 += if a < b { 1 } else { -1 };
@@ -310,8 +311,7 @@ pub struct Unresolved {
 pub(crate) fn resolved_normal(tri: [Point3<f64>; 3]) -> Result<Vec3<f64>, Unresolved> {
     let [a, b, c] = tri;
     let normal = (b - a).cross(c - a);
-    let longest = (b - a).norm().max((c - b).norm()).max((a - c).norm());
-    let allowance = cert::rounding_allowance(cert::coordinate_scale(tri));
+    let (allowance, longest) = normal_rounding(tri);
     if normal.norm() > allowance * longest {
         Ok(normal)
     } else {
@@ -323,21 +323,69 @@ pub(crate) fn resolved_normal(tri: [Point3<f64>; 3]) -> Result<Vec3<f64>, Unreso
     }
 }
 
-/// A triangle's centroid, the point its fold is read at.
-pub(crate) fn centroid(tri: [Point3<f64>; 3]) -> Point3<f64> {
-    Point3::new(
-        (tri[0].x + tri[1].x + tri[2].x) / 3.0,
-        (tri[0].y + tri[1].y + tri[2].y) / 3.0,
-        (tri[0].z + tri[1].z + tri[2].z) / 3.0,
+/// **The rounding of a triangle's normal**, as its two factors:
+/// [`cert::rounding_allowance`] at its coordinate scale
+/// ([`cert::coordinate_scale`]), and its longest side. Their product
+/// bounds how far the cross product of its stored corners moves when each
+/// coordinate moves by its rounding: [`resolved_normal`] holds the normal's
+/// length above it, and [`folded`] each dot with its face's normal.
+fn normal_rounding(tri: [Point3<f64>; 3]) -> (f64, f64) {
+    let [a, b, c] = tri;
+    let longest = (b - a).norm().max((c - b).norm()).max((a - c).norm());
+    (
+        cert::rounding_allowance(cert::coordinate_scale(tri)),
+        longest,
     )
 }
 
-/// **Whether a triangle with `normal` is folded against `outward`**, its
-/// face's outward normal at its [`centroid`]: a zero dot, or a NaN where
-/// either is poison, is a fold. The one reading of a fold every lane and
-/// the join's split make.
-pub(crate) fn wound_against(normal: Vec3<f64>, outward: Vec3<f64>) -> bool {
-    normal.dot(outward).partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater)
+/// [`normal_rounding`]'s bound: its two factors' product.
+pub(crate) fn normal_bound(tri: [Point3<f64>; 3]) -> f64 {
+    let (allowance, longest) = normal_rounding(tri);
+    allowance * longest
+}
+
+/// **Whether a triangle with `normal` is folded against its face**, the
+/// face on `surface` under `sense`: folded at a corner where the normal's
+/// dot with the face's outward unit normal there
+/// (`geom_brep::implicit_outward_normal` at the corner's stored position
+/// `tri`, a point of the carrier, so its foot is itself) does not exceed
+/// the rounding of the normal itself ([`normal_bound`], the bound
+/// [`resolved_normal`] holds its length to): a winding against the face
+/// that its corners' rounding decides is a fold, and so is a NaN. The
+/// bound is the triangle normal's rounding, which the dot inherits; it
+/// does not carry the outward normal's own rounding, about `|n|·ε·s/ρ` at
+/// coordinate scale `s` and local radius of curvature `ρ`, which exceeds
+/// it only where the triangle's height is more than `8ρ`. No tie has been
+/// built there; that is a stated limit, not a proof. A corner
+/// with no normal (`no_normal`, a cone's apex or a spindle sheet's,
+/// `crate::chart_table::AnalyticRow::folded`) is not read, and a triangle
+/// with no corner read is folded: nothing attests it. A sphere's pole has
+/// a normal, and on a sphere a triangle's three corner dots are one number
+/// (its plane's signed distance from the centre). The one reading of a
+/// fold every lane and the join's split make.
+///
+/// It is a condition at the vertices and bounds nothing between them: a
+/// sliver beside a sphere's pole within one step of the lattice (`u`
+/// 3.410, 3.222, 2.974 at `v` −1.461, −1.392, −0.771) faces outward at its
+/// corners while the image of its chart patch turns past square to it, by
+/// a dot of −0.008.
+pub(crate) fn folded(
+    surface: &Surface<f64>,
+    sense: bool,
+    normal: Vec3<f64>,
+    tri: [Point3<f64>; 3],
+    no_normal: [bool; 3],
+) -> bool {
+    let bound = normal_bound(tri);
+    let mut read = false;
+    for k in (0..3).filter(|&k| !no_normal[k]) {
+        read = true;
+        let outward = geom_brep::implicit_outward_normal(surface, sense, tri[k]).vec();
+        if normal.dot(outward).partial_cmp(&bound) != Some(core::cmp::Ordering::Greater) {
+            return true;
+        }
+    }
+    !read
 }
 
 /// The first of `triangles`, indices into `positions`, whose winding is
@@ -487,5 +535,391 @@ mod tests {
         assert_eq!(found.unresolved.height, 4.0 * f64::EPSILON);
         assert_eq!(found.unresolved.allowance, 8.0 * f64::EPSILON);
         assert_eq!(found.unresolved.corners[2], mesh.positions[3].to_array());
+    }
+
+    /// The frame every row below lays its charts in, off the origin.
+    fn frame() -> geom::Frame<f64> {
+        geom::Frame::new(
+            Point3::new(0.3, -0.2, 0.1),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        )
+    }
+
+    /// **A fold reads at each corner, on every analytic chart, under
+    /// either face sense.** Each triangle is laid in its chart and wound
+    /// both ways; it reads folded exactly when, at one of its corners read,
+    /// its normal does not face the way the face does there, read in
+    /// closed form: away from the axis's foot (a cylinder, a cone), from
+    /// the centre (a sphere), from the core circle at the corner's azimuth
+    /// (a torus, a spindle sheet). A corner with no normal, where the
+    /// implicit form's gradient vanishes (a cone's apex, a spindle sheet's),
+    /// is not read: the row's own reading of its singular points
+    /// (`AnalyticRow::folded`), checked here against the gradient.
+    ///
+    /// The triangles: one inside the chart; one with a corner at each pole
+    /// or apex, and the same with that corner labelled by a copy of its
+    /// `u` 3π away (a ruled walk's apex carries the far end ruling's),
+    /// which reads alike, since no `u` is read; one across the seam; and on
+    /// a torus whose tube (0.05) is thinner than the triangles' sag, two
+    /// whose flat centroid lies past the core circle, so a read at its foot
+    /// on the carrier answers the far side of the tube.
+    #[test]
+    fn a_fold_reads_at_each_corner_on_every_chart_under_either_sense() {
+        use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
+        let tol = geom_core::Tol::witness();
+        let frame = frame();
+        let (o, axis) = (frame.origin(), frame.axis());
+        let foot = move |p: Point3<f64>| o + axis * (p - o).dot(axis);
+        let core = move |major: f64| move |p: Point3<f64>| o + (p - foot(p)).normalize() * major;
+        let apex_v = geom::sheet_apex(0.5, 1.0).v;
+        let (none, first) = ([false; 3], [true, false, false]);
+        let far = |[[u, v], b, c]: [[f64; 2]; 3]| [[u + 3.0 * PI, v], b, c];
+        type Triangle = (&'static str, [[f64; 2]; 3], [bool; 3]);
+        type Case = (
+            &'static str,
+            Surface<f64>,
+            Box<dyn Fn(Point3<f64>) -> Point3<f64>>,
+            Vec<Triangle>,
+        );
+        let cone_apex = [[1.0, 0.0], [0.8, 1.0], [1.2, 1.0]];
+        let north = [[1.0, FRAC_PI_2], [0.8, -0.5], [1.2, -0.5]];
+        let south = [[1.0, -FRAC_PI_2], [0.8, 0.5], [1.2, 0.5]];
+        let up = [[1.0, apex_v], [0.8, apex_v - 0.5], [1.2, apex_v - 0.5]];
+        let down = [[1.0, -apex_v], [0.8, 0.5 - apex_v], [1.2, 0.5 - apex_v]];
+        let cases: Vec<Case> = vec![
+            (
+                "cylinder",
+                Surface::Cylinder {
+                    frame,
+                    radius: geom::Radius::fixture(1.0, tol),
+                },
+                Box::new(foot),
+                vec![
+                    ("inside", [[0.2, 0.1], [0.5, 0.1], [0.3, 0.6]], none),
+                    (
+                        "seam",
+                        [[TAU - 0.2, 0.0], [TAU + 0.2, 0.0], [TAU, 0.5]],
+                        none,
+                    ),
+                ],
+            ),
+            (
+                "cone",
+                Surface::Cone {
+                    frame,
+                    half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+                },
+                Box::new(foot),
+                vec![
+                    ("inside", [[1.0, 1.0], [1.4, 1.0], [1.2, 1.5]], none),
+                    ("apex", cone_apex, first),
+                    ("apex at a far copy", far(cone_apex), first),
+                    (
+                        "seam",
+                        [[TAU - 0.2, 1.0], [TAU + 0.2, 1.0], [TAU, 1.5]],
+                        none,
+                    ),
+                ],
+            ),
+            (
+                "sphere",
+                Surface::Sphere {
+                    frame,
+                    radius: geom::Radius::fixture(1.0, tol),
+                },
+                Box::new(move |_| o),
+                vec![
+                    ("inside", [[1.0, 0.1], [1.4, 0.1], [1.2, 0.5]], none),
+                    ("north pole", north, first),
+                    ("south pole", south, first),
+                    ("north pole at a far copy", far(north), first),
+                    (
+                        "seam",
+                        [[TAU - 0.2, 0.1], [TAU + 0.2, 0.1], [TAU, 0.5]],
+                        none,
+                    ),
+                ],
+            ),
+            (
+                "torus",
+                Surface::Torus {
+                    frame,
+                    ring: geom::RingTorus::fixture(1.0, 0.5, tol),
+                },
+                Box::new(core(1.0)),
+                vec![
+                    ("inside", [[0.2, 0.1], [0.5, 0.1], [0.3, 0.6]], none),
+                    (
+                        "seam",
+                        [
+                            [TAU - 0.2, TAU - 0.2],
+                            [TAU + 0.2, TAU - 0.2],
+                            [TAU, TAU + 0.2],
+                        ],
+                        none,
+                    ),
+                ],
+            ),
+            (
+                "thin torus",
+                Surface::Torus {
+                    frame,
+                    ring: geom::RingTorus::fixture(10.0, 0.05, tol),
+                },
+                Box::new(core(10.0)),
+                vec![
+                    (
+                        "upper, past the core",
+                        [[0.0, 0.5], [1.0, 0.5], [0.0, 1.2]],
+                        none,
+                    ),
+                    (
+                        "lower, past the core",
+                        [[0.0, -1.2], [1.0, -1.2], [0.0, -0.5]],
+                        none,
+                    ),
+                ],
+            ),
+            (
+                "needle cone",
+                Surface::Cone {
+                    frame,
+                    half_angle: geom::HalfAngle::fixture(0.02f64.atan()),
+                },
+                Box::new(foot),
+                vec![(
+                    "beside the apex, facing away at one corner",
+                    [
+                        [1.262_527, 0.998_326],
+                        [1.890_834, 1.002_151],
+                        [0.0, 0.994_05],
+                    ],
+                    none,
+                )],
+            ),
+            (
+                "spindle",
+                Surface::Spindle {
+                    frame,
+                    sheet: geom::SpindleSheet::fixture(0.5, 1.0, tol),
+                },
+                Box::new(core(0.5)),
+                vec![
+                    ("inside", [[0.2, 0.1], [0.5, 0.1], [0.3, 0.6]], none),
+                    ("upper apex", up, first),
+                    ("lower apex", down, first),
+                    (
+                        "seam",
+                        [[TAU - 0.2, 0.1], [TAU + 0.2, 0.1], [TAU, 0.5]],
+                        none,
+                    ),
+                ],
+            ),
+        ];
+        let (mut flat_misreads, mut mixed) = (0, false);
+        for (name, surface, centre, triangles) in &cases {
+            for (which, uv, singular) in triangles {
+                for (uv, singular) in [
+                    (*uv, *singular),
+                    (
+                        [uv[0], uv[2], uv[1]],
+                        [singular[0], singular[2], singular[1]],
+                    ),
+                ] {
+                    let tri = uv.map(|[u, v]| surface.eval(u, v));
+                    let normal = resolved_normal(tri).expect("a resolved triangle");
+                    // A flagged corner has a normal where the implicit
+                    // form's gradient there does not vanish.
+                    let dots: Vec<f64> = (0..3)
+                        .filter(|&k| {
+                            !singular[k]
+                                || geom_brep::implicit_gradient(surface, tri[k]).norm() > 1e-12
+                        })
+                        .map(|k| normal.dot(tri[k] - centre(tri[k])))
+                        .collect();
+                    mixed |= dots.iter().any(|&d| d > 0.0) && dots.iter().any(|&d| d < 0.0);
+                    let row = crate::chart_table::AnalyticRow::new(surface, 1.0)
+                        .expect("an analytic row");
+                    for sense in [true, false] {
+                        let against = dots
+                            .iter()
+                            .any(|&d| if sense { d <= 0.0 } else { d >= 0.0 });
+                        assert_eq!(
+                            row.folded(sense, normal, tri, singular),
+                            against,
+                            "{name}, {which}, sense {sense}, chart corners {uv:?}: folded exactly \
+                             when wound against the face at a corner read"
+                        );
+                    }
+                    let flat = Point3::new(
+                        (tri[0].x + tri[1].x + tri[2].x) / 3.0,
+                        (tri[0].y + tri[1].y + tri[2].y) / 3.0,
+                        (tri[0].z + tri[1].z + tri[2].z) / 3.0,
+                    );
+                    let carrier = geom_brep::implicit_outward_normal(surface, true, flat).vec();
+                    let outward = dots.iter().all(|&d| d > 0.0);
+                    flat_misreads += usize::from(outward && normal.dot(carrier) <= 0.0);
+                }
+            }
+        }
+        assert!(
+            mixed,
+            "some triangle faces the face's way at one corner and away at another, so a fold \
+             at any corner is told apart from a fold at every corner"
+        );
+        assert_eq!(
+            flat_misreads, 2,
+            "the thin torus's two triangles, each in its outward winding, and no other, are ones \
+             a read at the flat centroid's foot calls folded, so the row tells the two reads apart"
+        );
+    }
+
+    /// **A pole's fan triangle reads folded once it turns past square, at
+    /// each of its corners.** On the unit sphere, the north pole and two
+    /// corners at latitude 1.178 whose azimuths stand θ apart, wound so
+    /// that below θ = π the triangle faces up with the cap. On a sphere the
+    /// three corner dots are one number (the plane's signed distance from
+    /// the centre), and its sign turns at θ = π, where the triangle holds
+    /// the axis: there the dots are within rounding of zero and their sign
+    /// is the rounding's, so the tie is not pinned. Under the face's sense,
+    /// then reversed:
+    ///
+    /// - θ = π − 10⁻³: not folded, then folded;
+    /// - θ = π + 10⁻³: folded, then not; the image of the chart centroid
+    ///   reads it outward (it samples the sector's middle);
+    /// - θ = 3.5: folded, then not.
+    ///
+    /// Beside them the thin tube's triangle (radii 10 and 0.05) is not
+    /// folded, then folded, which a read at the flat centroid's foot gets
+    /// wrong.
+    #[test]
+    fn a_pole_fan_triangle_reads_folded_once_it_turns_past_square() {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let tol = geom_core::Tol::witness();
+        let frame = geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let sphere = Surface::Sphere {
+            frame,
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        let lat = 1.178_272_400_451_276_8;
+        let fan = |a: f64, b: f64| [[a, lat], [b, lat], [0.5 * (a + b), FRAC_PI_2]];
+        let a = -4.712_388_980_384_69;
+        let tube = Surface::Torus {
+            frame,
+            ring: geom::RingTorus::fixture(10.0, 0.05, tol),
+        };
+        let pole = [false, false, true];
+        type Case<'a> = (
+            &'a str,
+            &'a Surface<f64>,
+            [[f64; 2]; 3],
+            [bool; 3],
+            [bool; 2],
+        );
+        let cases: [Case<'_>; 4] = [
+            (
+                "θ = π − 1e-3",
+                &sphere,
+                fan(a, a + PI - 1e-3),
+                pole,
+                [false, true],
+            ),
+            (
+                "θ = π + 1e-3",
+                &sphere,
+                fan(a, a + PI + 1e-3),
+                pole,
+                [true, false],
+            ),
+            ("θ = 3.5", &sphere, fan(a, a + 3.5), pole, [true, false]),
+            (
+                "the thin tube",
+                &tube,
+                [[0.0, 0.5], [1.0, 0.5], [0.0, 1.2]],
+                [false; 3],
+                [false, true],
+            ),
+        ];
+        for (name, surface, uv, singular, verdicts) in cases {
+            let row = crate::chart_table::AnalyticRow::new(surface, 1.0).expect("an analytic row");
+            let tri = uv.map(|[u, v]| surface.eval(u, v));
+            let normal = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
+            for (sense, verdict) in [true, false].into_iter().zip(verdicts) {
+                assert_eq!(
+                    row.folded(sense, normal, tri, singular),
+                    verdict,
+                    "{name}, sense {sense}"
+                );
+            }
+            if matches!(surface, Surface::Sphere { .. }) {
+                let n = normal.normalize();
+                let dots = tri.map(|c| n.dot(c - Point3::new(0.0, 0.0, 0.0)));
+                assert!(
+                    dots.iter().all(|d| (d - dots[0]).abs() <= 1e-15),
+                    "{name}: on a sphere the three corner dots are one number, {dots:?}"
+                );
+            }
+        }
+    }
+
+    /// **A cone's apex fan wider than π reads folded at its rim corners,
+    /// and its apex is not read.** On a 45° cone the apex and two rim
+    /// corners θ apart, wound outward below π: at θ = π + 0.5 its normal
+    /// faces away from the cone at both rim corners. The apex has no normal:
+    /// flagged, it is not read, and the triangle below π is not folded;
+    /// unflagged, its poison normal reads as a fold.
+    #[test]
+    fn a_cone_apex_fan_wider_than_pi_reads_folded_at_its_rim() {
+        use core::f64::consts::{FRAC_PI_4, PI};
+        let cone = Surface::Cone {
+            frame: frame(),
+            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+        };
+        let fan = |theta: f64| [[0.0, 1.0], [theta, 1.0], [0.0, 0.0]];
+        let apex = [false, false, true];
+        let at = |uv: [[f64; 2]; 3]| {
+            let tri = uv.map(|[u, v]| cone.eval(u, v));
+            (tri, (tri[1] - tri[0]).cross(tri[2] - tri[0]))
+        };
+        let row = crate::chart_table::AnalyticRow::new(&cone, 1.0).expect("an analytic row");
+        let (narrow, n) = at(fan(PI - 0.5));
+        let sense = !row.folded(true, n, narrow, apex);
+        assert_ne!(
+            row.folded(true, n, narrow, apex),
+            row.folded(false, n, narrow, apex),
+            "below π: wound with the face under exactly one sense"
+        );
+        assert!(
+            folded(&cone, sense, n, narrow, [false; 3]),
+            "below π, the apex read: its poison normal is a fold"
+        );
+        let (wide, n) = at(fan(PI + 0.5));
+        assert!(
+            row.folded(sense, n, wide, apex),
+            "past π, wound alike: folded at its rim corners"
+        );
+    }
+
+    /// **A triangle with no corner read is folded**, under either sense:
+    /// every corner flagged on a cone, whose flagged corners have no normal.
+    #[test]
+    fn a_triangle_with_no_corner_read_is_folded() {
+        let cone = Surface::Cone {
+            frame: frame(),
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        };
+        let tri = [[0.0, 1.0], [0.5, 1.0], [0.2, 1.5]].map(|[u, v]| cone.eval(u, v));
+        let normal = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
+        for sense in [true, false] {
+            assert!(
+                folded(&cone, sense, normal, tri, [true; 3]),
+                "sense {sense}"
+            );
+        }
     }
 }

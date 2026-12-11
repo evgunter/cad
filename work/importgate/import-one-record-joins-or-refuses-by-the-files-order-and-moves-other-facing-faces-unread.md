@@ -2,12 +2,13 @@
 id: import-one-record-joins-or-refuses-by-the-files-order-and-moves-other-facing-faces-unread
 kind: issue
 title: Import's one-record stage joins or refuses by the file's order, and moves a joined record's other-facing faces unread
-status: open
+status: parked
 opened: 2026-12-04
 priority: P1
 cost: M
 design: true
 pr: 8221
+blocked_on: [8221]
 ---
 
 

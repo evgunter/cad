@@ -48,7 +48,9 @@
 use core::f64::consts::{PI, SQRT_2};
 
 use crate::band_closed_mixed_chain_shapes::{assert_touch_escalation, tightest_interval};
-use crate::band_open_mixed_chain::assert_chamfer_unbuilt_at_the_tightest;
+use crate::band_open_mixed_chain::{
+    assert_chamfer_unbuilt_at_the_tightest, assert_shared_row_unadmitted,
+};
 use geom_core::Point2;
 use geom_core::{Affine3, Bounds, CertifiedBounds, Decide, Interval, Point3, Tol, Vec3};
 use sweep::blend::{BlendError, Blended, chamfer_edges, fillet_edges};
@@ -131,49 +133,21 @@ impl Verb {
     }
 
     /// The refusal pinned at `Interval` at ε = 1e-12, as these
-    /// witnesses read it: the fillet's torus touch stalls
-    /// ([`assert_torus_touch_stalls`]) or a section's shared row
-    /// escalates its touch first, as on every mixed rim
-    /// ([`assert_touch_escalation`]); the chamfer's mixed chain refuses
-    /// as every one does. Which of the fillet's two comes first is the
-    /// fixture's, by its radius and pose, and the stall's height is
-    /// measured on these posts: the pins say what these bodies do, not
-    /// what every crossing does at that ε.
+    /// witnesses read it: a section's shared row escalates its touch, as
+    /// on every mixed rim ([`assert_touch_escalation`]), or does not admit
+    /// ([`assert_shared_row_unadmitted`]); the chamfer's mixed chain
+    /// refuses as every one does. Which of the fillet's two comes first is
+    /// the fixture's, by its radius and pose: the pins say what these
+    /// bodies do, not what every crossing does at that ε.
     fn tightest(self, what: &str, e: &BlendError) {
         match self {
             Self::Fillet if format!("{e:?}").contains("shared_row_touch") => {
                 assert_touch_escalation(what, e);
             }
-            Self::Fillet => assert_torus_touch_stalls(what, e),
+            Self::Fillet => assert_shared_row_unadmitted(what, e),
             Self::Chamfer => assert_chamfer_unbuilt_at_the_tightest(what, e),
         }
     }
-}
-
-/// **The post's torus at `Interval` at the tightest ε**: the band's
-/// contact edge's tangent touch stalls, the enclosure of its gap's hull
-/// ending just past ε, as the post's own rim does when filleted alone
-/// and as the teardrop's arc band does
-/// (`band_open_mixed_chain::assert_torus_touch_stalls`): the torus
-/// composite's conditioning
-/// (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
-/// The poses move it, up to `2.2e-12` measured turned; it stays inside the
-/// escalation band. Red when that row's fix lands, so the pin moves with
-/// it.
-fn assert_torus_touch_stalls(what: &str, e: &BlendError) {
-    let text = format!("{e:?}");
-    let stalled = text.contains("surgery contact edge")
-        && text.contains("check: TangentHull")
-        && text.contains("tangent_gap_hull_sup");
-    let hi = text
-        .split("hi: ")
-        .nth(1)
-        .and_then(|rest| rest.split(',').next())
-        .and_then(|x| x.trim().parse::<f64>().ok());
-    assert!(
-        stalled && hi.is_some_and(|hi| 1.0e-12 < hi && hi <= 1.0e-11),
-        "{what}: at Interval at ε 1e-12 the post's torus touch stalls just past ε, got {e:?}"
-    );
 }
 
 /// A finished body's volume and area, each with the half-width of its
@@ -477,7 +451,7 @@ fn row<T: Scalar>(scalar: &str, verb: Verb, w: &Witness<T>, r: f64) {
         validate_geometric(&out.body, tol())
             .unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
         assert_naming_totality(&body, &out, &w.edges, &what);
-        let rec = out.naming.as_ref().expect("the carve's birth records");
+        let rec = &out.naming;
         let [(band, covered)] = &rec.bands[..] else {
             panic!("{what}: one band face across the cut, got {:?}", rec.bands);
         };

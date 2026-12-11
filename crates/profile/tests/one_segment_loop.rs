@@ -12,7 +12,7 @@
 
 use core::f64::consts::{PI, TAU};
 
-use geom_core::{Arc2, Bounds, Interval, Point2, Real, Sign, Tol};
+use geom_core::{Arc2, ArcSweep, Bounds, Interval, Point2, Real, Sign, Tol};
 use profile::{
     ArcCheck, ConstructedLoop, ConstructedProfile, LoopRole, Profile, ProfileError, ProfileLoop,
     RawLoop, Segment, SegmentKind, SegmentRef, SketchPlane,
@@ -74,7 +74,7 @@ fn a_one_segment_circle_validates_with_its_carrier_verbatim() {
         };
         // Canonical outers run counterclockwise: the clockwise input is
         // reversed, which negates the sweep and keeps the carrier.
-        assert_eq!(got, Sign::Positive, "the outer runs counterclockwise");
+        assert_eq!(got, ArcSweep::Ccw, "the outer runs counterclockwise");
         assert_eq!(bits(&arc.centre), bits(&Point2::new(0.25, -0.5)));
         assert_eq!(arc.radius.to_bits(), 1.5f64.to_bits());
         assert_eq!(arc.sweep.to_bits(), TAU.to_bits(), "input turn {turn:?}");
@@ -99,7 +99,7 @@ fn a_one_segment_circle_validates_at_interval_and_lifts_verbatim() {
             panic!("an arc");
         };
         let lohi = |x: Interval| (x.lo(), x.hi());
-        assert_eq!(turn, Sign::Positive);
+        assert_eq!(turn, ArcSweep::Ccw);
         assert_eq!(lohi(arc.centre.x), (0.25, 0.25));
         assert_eq!(lohi(arc.centre.y), (-0.5, -0.5));
         assert_eq!(lohi(arc.radius), (1.5, 1.5));
@@ -146,7 +146,7 @@ fn a_one_segment_circle_is_a_hole_and_holds_one() {
     let SegmentKind::Arc { turn, .. } = vp.loops()[1].segments()[0].kind else {
         panic!("an arc");
     };
-    assert_eq!(turn, Sign::Negative, "a hole runs clockwise");
+    assert_eq!(turn, ArcSweep::Cw, "a hole runs clockwise");
 
     let vp = validate(vec![square(0.5), circle(0.0, 0.0, 2.0, -TAU)])
         .expect("a square hole in a one-segment circle validates");

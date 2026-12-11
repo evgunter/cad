@@ -82,36 +82,45 @@ impl NaryOp {
     }
 }
 
-/// **What one member carries besides its body**: its own contact
-/// records, carried into the step that joins it, and its rank, which
-/// orders a pairwise judgement's two operands: the member of the lesser
-/// rank is operand A, the earlier listed on a tie. With two members no
-/// rank is read: their one step is `m0 ∘ m1`, in list order.
-#[derive(Clone, Debug, Default)]
-pub struct MemberInputs {
-    /// The member's own contact records.
-    pub records: OperandRecords,
-    /// The member's rank.
-    pub rank: u32,
-}
-
-/// One member of an n-ary operation: its body and what it carries.
+/// **One member of an n-ary operation**: its finished body, whose own
+/// contact records ([`crate::FinishedBody::records`]) the step that
+/// joins it carries, and its rank, which orders a pairwise judgement's
+/// two operands: the member of the lesser rank is operand A, the
+/// earlier listed on a tie. With two members no rank is read: their one
+/// step is `m0 ∘ m1`, in list order.
+///
+/// A member has no records beside its body:
+///
+/// ```compile_fail,E0560
+/// fn member<'a>(
+///     body: &'a topo::AtRestBody<f64>,
+///     records: topo::OperandRecords,
+/// ) -> topo::NaryMember<'a, f64> {
+///     topo::NaryMember { body, rank: 0, records }
+/// }
+/// ```
+///
+/// ```
+/// fn member(body: &topo::AtRestBody<f64>) -> topo::NaryMember<'_, f64> {
+///     topo::NaryMember { body, rank: 0 }
+/// }
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct NaryMember<'m, T: crate::props::AtRestPolicy> {
     /// The member's finished body.
     pub body: &'m T::Finished,
-    /// Its records and rank.
-    pub inputs: &'m MemberInputs,
+    /// Its rank.
+    pub rank: u32,
 }
 
 /// **A member of an n-ary Boolean where it stands** ([`nary_placed`]):
 /// its finished body placed in the run's computing frame
-/// ([`super::Placed`]), and its records and rank.
-pub struct NaryPlaced<'m, 'i, T: crate::props::AtRestPolicy> {
+/// ([`super::Placed`]), and its rank ([`NaryMember::rank`]).
+pub struct NaryPlaced<'m, T: crate::props::AtRestPolicy> {
     /// The member, placed.
     pub placed: super::Placed<'m, T::Finished>,
-    /// Its records and rank.
-    pub inputs: &'i MemberInputs,
+    /// Its rank.
+    pub rank: u32,
 }
 
 /// **The member pairs certified apart** before any judgement runs:
@@ -315,10 +324,12 @@ pub struct NaryJudgement<T: crate::props::AtRestPolicy> {
     pub a: usize,
     /// Operand B's member.
     pub b: usize,
-    /// The pair boolean's result. It is run with no records carried in,
-    /// so its contacts are the touches it decided between the two
-    /// members, complete relative to no member records: the members'
-    /// own records reach the result through the fold steps.
+    /// The pair boolean's result. It carries each member's own records
+    /// in (`BooleanInputs::of`), as any pair verb over finished bodies
+    /// does (DM5: a meeting one operand already decided is that
+    /// operand's record, carried); its coincidence rows are the touches
+    /// it decided between the two members, which are the union's
+    /// judged rows.
     pub body: BooleanBody<T>,
 }
 
@@ -440,6 +451,21 @@ pub enum NaryRefusal {
         /// The pair boolean's refusal.
         error: Box<BooleanError>,
     },
+    /// A class of member faces the judgements' verdicts glue, read
+    /// whole across the members before any fold step, refused
+    /// ([`one_description_per_class`]): no member's description holds it
+    /// ([`BooleanError::ClassUnheld`], naming a face of member `kept` and
+    /// a cell of member `member`), or moving `member`'s faces onto the
+    /// kept description refused.
+    Class {
+        /// The member whose face wears the description read against, or
+        /// whose description is kept.
+        kept: usize,
+        /// The member whose cell is the worst, or whose faces moved.
+        member: usize,
+        /// The refusal, in those members' keys.
+        error: Box<BooleanError>,
+    },
     /// Two judgements' verdicts glue one accumulation face to one face
     /// of the member a step joins under two relations: two decisions
     /// from values, of two member pairs, that a merge across their
@@ -452,6 +478,21 @@ pub enum NaryRefusal {
         /// The member's face.
         joining: FaceKey,
     },
+    /// The judgements' verdicts state two chart relations between the
+    /// records of one class across the members, read before any fold
+    /// step ([`one_description_per_class`]): the verdict pairing face
+    /// `face_a` of member `a` with face `face_b` of member `b` contradicts
+    /// the relation the class's other verdicts already gave them.
+    ClassRelationsDisagree {
+        /// One member of the contradicting verdict.
+        a: usize,
+        /// Its face, in member `a`'s keys.
+        face_a: FaceKey,
+        /// The other member.
+        b: usize,
+        /// Its face, in member `b`'s keys.
+        face_b: FaceKey,
+    },
 }
 
 impl NaryRefusal {
@@ -460,10 +501,13 @@ impl NaryRefusal {
     /// disagree, which no boolean raised.
     pub fn error(&self) -> Option<&BooleanError> {
         match self {
-            Self::Arity { .. } | Self::VerdictsDisagree { .. } => None,
-            Self::Hull { error, .. } | Self::Judgement { error, .. } | Self::Step { error, .. } => {
-                Some(error)
-            }
+            Self::Arity { .. }
+            | Self::VerdictsDisagree { .. }
+            | Self::ClassRelationsDisagree { .. } => None,
+            Self::Hull { error, .. }
+            | Self::Judgement { error, .. }
+            | Self::Step { error, .. }
+            | Self::Class { error, .. } => Some(error),
         }
     }
 }
@@ -493,6 +537,16 @@ impl NaryRefusal {
                 "the fold step joining member {member}: {}",
                 read_at(error.as_ref(), at)
             ),
+            Self::Class {
+                kept,
+                member,
+                error,
+            } => write!(
+                f,
+                "the class the judgements glue across members {kept} and {member}, read before \
+                 the fold: {}",
+                read_at(error.as_ref(), at)
+            ),
             Self::VerdictsDisagree {
                 member,
                 face,
@@ -501,6 +555,16 @@ impl NaryRefusal {
                 f,
                 "two judgements glue accumulation face {face:?} to member {member}'s face \
                  {joining:?} under two relations"
+            ),
+            Self::ClassRelationsDisagree {
+                a,
+                face_a,
+                b,
+                face_b,
+            } => write!(
+                f,
+                "the judgements glue member {a}'s face {face_a:?} and member {b}'s face \
+                 {face_b:?} into one class under two relations"
             ),
         }
     }
@@ -527,7 +591,7 @@ struct PairVerdict<T: Real> {
 ///
 /// Each member pair whose boxes meet ([`crate::Separation::hull`]) is
 /// judged as its own pair boolean, operand A the member of the lesser
-/// rank ([`MemberInputs::rank`]), in list order; a pair whose boxes do
+/// rank ([`NaryMember::rank`]), in list order; a pair whose boxes do
 /// not meet is not run. Whether one refuses depends on the members,
 /// never on their order. Then the fold: step `k` joins member `k + 1`
 /// to the accumulation, given each verdict on that member between its
@@ -552,15 +616,6 @@ struct PairVerdict<T: Real> {
 ///
 /// ```compile_fail,E0603
 /// let _: Option<topo::boolean::GluedPair> = None;
-/// ```
-///
-/// Nor has a boolean's inputs a field to hand one in.
-///
-/// ```compile_fail,E0560
-/// let _ = topo::BooleanInputs {
-///     given: None,
-///     ..topo::BooleanInputs::default()
-/// };
 /// ```
 ///
 /// # Panics
@@ -592,11 +647,11 @@ pub fn nary_boolean_apart<T: Decide + Bounds + AtRestPolicy>(
     sweep: SweepStrategy,
     tol: Tol,
 ) -> NaryRun<T> {
-    let placed: Vec<NaryPlaced<'_, '_, T>> = members
+    let placed: Vec<NaryPlaced<'_, T>> = members
         .iter()
         .map(|m| NaryPlaced {
             placed: super::Placed::own(m.body),
-            inputs: m.inputs,
+            rank: m.rank,
         })
         .collect();
     nary_placed(op, &placed, apart, sweep, tol)
@@ -633,7 +688,7 @@ pub type NaryPlacedRun<'m, T> = Result<(NaryRun<T>, NaryTaken<'m, T>), (usize, c
 /// by its place in `members`, with the box's finding.
 pub fn nary_placed<'m, T: Decide + Bounds + AtRestPolicy>(
     op: NaryOp,
-    members: &[NaryPlaced<'m, '_, T>],
+    members: &[NaryPlaced<'m, T>],
     apart: &Apart,
     sweep: SweepStrategy,
     tol: Tol,
@@ -648,7 +703,7 @@ pub fn nary_placed<'m, T: Decide + Bounds + AtRestPolicy>(
         .zip(members)
         .map(|(body, m)| NaryMember {
             body: &**body,
-            inputs: m.inputs,
+            rank: m.rank,
         })
         .collect();
     // Two members are one pair: its one step is its judgement.
@@ -721,7 +776,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
     };
     let mut judged = Vec::new();
     if pairwise {
-        let ranks: Vec<u32> = members.iter().map(|m| m.inputs.rank).collect();
+        let ranks: Vec<u32> = members.iter().map(|m| m.rank).collect();
         for (a, b) in judged_pairs(&hulls, &ranks).filter(|&(a, b)| !apart.holds(a, b)) {
             // A subtract judges its kept body against a tool as that cut,
             // the kept body its operand A, and two tools as their union:
@@ -737,10 +792,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
                 pair_op,
                 members[a].body,
                 members[b].body,
-                &BooleanInputs {
-                    records_a: members[a].inputs.records.clone(),
-                    records_b: members[b].inputs.records.clone(),
-                },
+                &BooleanInputs::of(members[a].body, members[b].body),
                 (None, None),
                 sweep,
                 tol,
@@ -773,9 +825,24 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
     // through the lineage the fold advances; two members judged by their
     // one step decide its own.
     let verdicts: Option<&[PairVerdict<T>]> = given.or(pairwise.then_some(judged.as_slice()));
+    // Each glued class across the members is decided once, before any
+    // step, and its faces wear the kept description for every reading
+    // the fold makes.
+    let worn = match verdicts {
+        Some(verdicts) => one_description_per_class(members, verdicts, tol).map_err(refused)?,
+        None => Vec::new(),
+    };
+    let members: Vec<NaryMember<'_, T>> = members
+        .iter()
+        .enumerate()
+        .map(|(m, member)| NaryMember {
+            body: worn.get(m).and_then(Option::as_ref).unwrap_or(member.body),
+            rank: member.rank,
+        })
+        .collect();
+    let members = members.as_slice();
     let mut lineage = MemberLineage::of_member(0, members[0].body);
     let mut holdings = Holdings::of_member(0, members[0].body);
-    let mut records_a = members[0].inputs.records.clone();
     for member in 1..members.len() {
         let acc = steps.last().map_or(members[0].body, |s| &s.body.body);
         let given = match verdicts {
@@ -784,10 +851,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             }
             None => None,
         };
-        let inputs = BooleanInputs {
-            records_a,
-            records_b: members[member].inputs.records.clone(),
-        };
+        let inputs = BooleanInputs::of(acc, members[member].body);
         let clones = super::CloneSlot::default();
         let stepped = boolean_op_given(
             op.op(),
@@ -834,7 +898,6 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             members,
             band,
         );
-        records_a = body.contacts().carried();
         steps.push(NaryStep {
             member,
             body,
@@ -843,6 +906,176 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
         });
     }
     Ok(())
+}
+
+/// **Each glued class across the members, decided once before any fold
+/// step** (DESIGN `[operations.operators]`, `[verdicts.closeness]`): the
+/// member faces the one-carrier `verdicts` pair, with each face's closure
+/// under same-record adjacency in its member, are classes, one per set of
+/// member records the verdicts link. Each class is read whole across the
+/// members ([`crate::one_record::mint_across`]): its records listed in
+/// member order, each member's in its face order, every cell of every
+/// member's faces read in that member, as the members handed them. It
+/// glues where some member's description holds every cell of it within
+/// ε, keeping the first listed such description; each member whose
+/// faces it moves is handed to the fold with them on that description
+/// ([`crate::one_record::Across::act_on`]), finished again. A member no
+/// class moves is none: the fold reads it as given.
+///
+/// # Errors
+///
+/// [`NaryRefusal::Class`]: a class no member's description holds
+/// ([`BooleanError::ClassUnheld`]), a moved boundary that does not
+/// certify on the kept description ([`BooleanError::OneRecordUncertified`]),
+/// or a moved member that does not finish ([`BooleanError::ResultInvalid`]).
+/// [`NaryRefusal::ClassRelationsDisagree`] where two verdicts state two
+/// chart relations between the records of one class.
+fn one_description_per_class<T: Decide + AtRestPolicy>(
+    members: &[NaryMember<'_, T>],
+    verdicts: &[PairVerdict<T>],
+    tol: Tol,
+) -> Result<Vec<Option<T::Finished>>, NaryRefusal> {
+    type Node = (usize, crate::SurfaceKey);
+    let bodies: Vec<&Body<T>> = members.iter().map(|m| &**m.body).collect();
+    let mut moves: BTreeMap<Node, BTreeSet<FaceKey>> = BTreeMap::new();
+    let mut links: Vec<(Node, Node, bool, MemberFace, MemberFace)> = Vec::new();
+    for v in verdicts {
+        let Some(aligned) = v.decision.class().aligned() else {
+            continue;
+        };
+        let (fa, fb) = v.faces;
+        let (Some(a), Some(b)) = (bodies[v.a].get_face(fa), bodies[v.b].get_face(fb)) else {
+            continue;
+        };
+        let (na, nb) = ((v.a, a.surface), (v.b, b.surface));
+        moves
+            .entry(na)
+            .or_default()
+            .extend(crate::one_record::moved_closure(bodies[v.a], &[fa]));
+        moves
+            .entry(nb)
+            .or_default()
+            .extend(crate::one_record::moved_closure(bodies[v.b], &[fb]));
+        let agree = crate::one_record::charts_agree(aligned, [a.sense, b.sense]);
+        links.push((na, nb, agree, (v.a, fa), (v.b, fb)));
+    }
+    // Each member's records in its face order.
+    let place = |(m, record): Node| {
+        bodies[m]
+            .faces()
+            .position(|(f, g)| g.surface == record && moves[&(m, record)].contains(&f))
+    };
+    let mut listed: Vec<Node> = moves.keys().copied().collect();
+    listed.sort_by_key(|&n| (n.0, place(n)));
+    let band = Band::linear(tol).unwrap_or_else(|e| {
+        unreachable!("the n-ary fold reads its members' classes at a band it cannot read: {e}")
+    });
+    let mut facing: BTreeMap<Node, bool> = BTreeMap::new();
+    let mut classes = Vec::new();
+    for &first in &listed {
+        if facing.contains_key(&first) {
+            continue;
+        }
+        facing.insert(first, true);
+        let mut pending = vec![first];
+        while let Some(n) = pending.pop() {
+            for &(x, y, agree, fx, fy) in links.iter().filter(|l| l.0 == n || l.1 == n) {
+                let other = if x == n { y } else { x };
+                let stated = facing[&n] == agree;
+                match facing.get(&other) {
+                    Some(&had) if had != stated => {
+                        return Err(NaryRefusal::ClassRelationsDisagree {
+                            a: fx.0,
+                            face_a: fx.1,
+                            b: fy.0,
+                            face_b: fy.1,
+                        });
+                    }
+                    Some(_) => {}
+                    None => {
+                        facing.insert(other, stated);
+                        pending.push(other);
+                    }
+                }
+            }
+        }
+        let class: Vec<crate::one_record::Seated> = listed
+            .iter()
+            .filter(|n| facing.contains_key(n) && !classes.iter().any(|c: &Vec<crate::one_record::Seated>| c.iter().any(|(m, w)| (*m, w.record) == **n)))
+            .map(|&(m, record)| {
+                let moved = &moves[&(m, record)];
+                let face = bodies[m]
+                    .faces()
+                    .map(|(f, _)| f)
+                    .find(|f| moved.contains(f))
+                    .unwrap_or_else(|| {
+                        unreachable!("member {m}'s record {record:?} moves no face, though a verdict's face wears it")
+                    });
+                (
+                    m,
+                    crate::one_record::Wearer {
+                        record,
+                        face,
+                        facing: facing[&(m, record)],
+                        moves: moved.clone(),
+                    },
+                )
+            })
+            .collect();
+        classes.push(class);
+    }
+    let mut across = Vec::new();
+    for class in &classes {
+        match crate::one_record::mint_across(&bodies, class, band) {
+            Ok(Some(a)) => across.push(a),
+            Ok(None) => {}
+            Err(unheld) => {
+                return Err(NaryRefusal::Class {
+                    kept: unheld.kept,
+                    member: unheld.member,
+                    error: Box::new(BooleanError::ClassUnheld {
+                        refusal: unheld.refusal,
+                    }),
+                });
+            }
+        }
+    }
+    (0..members.len())
+        .map(|m| {
+            let moving: Vec<&crate::one_record::Across<T>> =
+                across.iter().filter(|a| a.moves_in(m)).collect();
+            if moving.is_empty() {
+                return Ok(None);
+            }
+            let mut body: Body<T> = (**members[m].body).clone();
+            for a in &moving {
+                a.act_on(m, &mut body, tol)
+                    .map_err(|source| NaryRefusal::Class {
+                        kept: a.kept_member(),
+                        member: m,
+                        error: Box::new(BooleanError::OneRecordUncertified { source }),
+                    })?;
+            }
+            let records = crate::FinishedBody::records(members[m].body).clone();
+            // The verdicts and the fold's lineage name the member's faces
+            // by key: the re-chart and the finish keep every one.
+            let faces: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
+            let finished =
+                T::finish(crate::Built::of(body).recording(records), tol).map_err(|findings| {
+                    NaryRefusal::Class {
+                        kept: moving[0].kept_member(),
+                        member: m,
+                        error: Box::new(BooleanError::result_refused(findings)),
+                    }
+                })?;
+            debug_assert!(
+                faces.iter().all(|&f| finished.get_face(f).is_some())
+                    && finished.faces().count() == faces.len(),
+                "member {m}'s faces keep their keys through the re-chart and the finish"
+            );
+            Ok(Some(finished))
+        })
+        .collect()
 }
 
 /// **The holdings of the step joining member `member`**, in member faces:
@@ -1382,8 +1615,7 @@ fn tool_parts<T: Decide + AtRestPolicy>(
         };
         let body = crate::carve::solids_alone(tool, &[keep]).map_err(|_| unread())?;
         let held = within.records(&body, 0).map_err(|_| unread())?;
-        T::finish(crate::Built::of(body).recording(held), tol)
-            .map_err(|findings| BooleanError::ResultInvalid { findings })
+        T::finish(crate::Built::of(body).recording(held), tol).map_err(BooleanError::result_refused)
     };
     let mut parts = Vec::with_capacity(groups.len());
     for (g, own) in groups.iter().zip(own) {
@@ -1404,20 +1636,7 @@ fn tool_parts<T: Decide + AtRestPolicy>(
                 row: None,
             })
             .collect();
-        // Each member's records are the ones its own body holds, read
-        // off it.
-        let inputs = members
-            .iter()
-            .map(|member: &T::Finished| MemberInputs {
-                records: crate::FinishedBody::records(member).carried(),
-                rank: 0,
-            })
-            .collect();
-        parts.push(GroupParts {
-            members,
-            inputs,
-            verdicts,
-        });
+        parts.push(GroupParts { members, verdicts });
     }
     Ok(Some(ToolParts {
         groups: parts,
@@ -1457,7 +1676,6 @@ struct ToolParts<T: AtRestPolicy> {
 /// them, by the members' places in the group.
 struct GroupParts<T: AtRestPolicy> {
     members: Vec<T::Finished>,
-    inputs: Vec<MemberInputs>,
     verdicts: Vec<PairVerdict<T>>,
 }
 
@@ -1466,8 +1684,7 @@ impl<T: AtRestPolicy> GroupParts<T> {
     fn views(&self) -> Vec<NaryMember<'_, T>> {
         self.members
             .iter()
-            .zip(&self.inputs)
-            .map(|(body, inputs)| NaryMember { body, inputs })
+            .map(|body| NaryMember { body, rank: 0 })
             .collect()
     }
 }
@@ -1522,10 +1739,23 @@ pub(super) fn tool_material<T: Decide + Bounds + AtRestPolicy>(
                     why: Box::new(super::ToolFuseRefusal::Step(*error)),
                 });
             }
+            Err(NaryEnd::Refused(NaryRefusal::Class {
+                kept,
+                member,
+                error,
+            })) => {
+                return Err(BooleanError::ToolFuseRefused {
+                    why: Box::new(super::ToolFuseRefusal::Class {
+                        kept,
+                        member,
+                        error: *error,
+                    }),
+                });
+            }
             Err(_) => {
                 return Err(BooleanError::ClassificationInvariant {
-                    what: "a cut's tool's fold of its solids ends other than built or refused at \
-                           a step",
+                    what: "a cut's tool's fold of its solids ends other than built, refused at \
+                           a step, or refused on a class read before the steps",
                 });
             }
         };
@@ -1669,7 +1899,6 @@ mod tests {
                         .unwrap_or_default()
                 },
                 &|s| groups.get(&s).copied(),
-                0,
             );
             assert_eq!(
                 recorded.records.face_face().count(),

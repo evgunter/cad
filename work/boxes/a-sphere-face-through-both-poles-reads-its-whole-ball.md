@@ -4,7 +4,7 @@ kind: issue
 title: A sphere face reads no chart window unless its side is encoded and every boundary edge is a latitude rim or a meridian arc, so a ball a boolean cuts, or a wedge running pole to pole, covers its whole ball and the session box refuses as a limit a body in the box whose ball pokes out
 status: open
 opened: 2026-11-21
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -39,3 +39,5 @@ The overshoot is up to the ball's diameter.
 **The shape of a fix.** A window for a face outside the trim's class: the azimuth and latitude ranges of each boundary circle's chart image, as the torus walk reads a harmonic image's box. For the wedge, a side for a loop through both poles read another way: its two meridians bound an azimuth window whatever the tips. Not a few lines. The side reading is the material sign's, and a tilted circle's chart image is not an iso-line.
 
 **Why P2.** The session box (PR 7225) refuses a valid body that main admits, wherever such a face's whole ball reaches past the box. That needs a face whose ball stands within its own diameter of a box face. Every ball cut by a box near the wall is such a face.
+
+Re-banded P2 → P1 on 2026-12-05 by Ev in chat ("feel free to reband those to P1 or P0"), on the OFFER designers' finding that this face kind accounts for 15 of the 85 refusals of inside bodies in PR 7225's sample. It is the source fix for the limit refusal Ev flagged on PR 7225. P1 rather than P0: the refusal occurs only near the 1 km wall, so it is not a normal verb on normal geometry.

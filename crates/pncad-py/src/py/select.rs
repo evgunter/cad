@@ -119,6 +119,9 @@ pub(crate) enum SegTag {
     LoftSectionVertex,
     SubArc,
     SubArcJoint,
+    // Path sweep
+    Leg,
+    LegJoint,
     // Revolve
     Band,
     BandRim,
@@ -183,6 +186,8 @@ impl SegTag {
             Self::LoftSectionVertex => s::SegTag::LoftSectionVertex,
             Self::SubArc => s::SegTag::SubArc,
             Self::SubArcJoint => s::SegTag::SubArcJoint,
+            Self::Leg => s::SegTag::Leg,
+            Self::LegJoint => s::SegTag::LegJoint,
             Self::Band => s::SegTag::Band,
             Self::BandRim => s::SegTag::BandRim,
             Self::Meridian => s::SegTag::Meridian,
@@ -943,6 +948,8 @@ mod growth_tripwire {
             s::SegTag::LoftSectionVertex => SegTag::LoftSectionVertex,
             s::SegTag::SubArc => SegTag::SubArc,
             s::SegTag::SubArcJoint => SegTag::SubArcJoint,
+            s::SegTag::Leg => SegTag::Leg,
+            s::SegTag::LegJoint => SegTag::LegJoint,
             s::SegTag::Band => SegTag::Band,
             s::SegTag::BandRim => SegTag::BandRim,
             s::SegTag::Meridian => SegTag::Meridian,

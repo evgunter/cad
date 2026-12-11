@@ -2,11 +2,12 @@
 id: the-bound-side-reading-takes-the-departure-record
 kind: unit
 title: The bound-side reading and the boolean's sector passes take the departure record and the corner's arm; the seams the departure unit left close
-status: open
+status: parked
 opened: 2026-11-30
 priority: P1
 cost: H
 parent: unsourced-levers-await-a-source
+blocked_on: [a-definite-sign-over-a-face-is-levered-past-its-displacement-arm]
 ---
 
 

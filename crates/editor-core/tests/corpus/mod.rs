@@ -70,6 +70,7 @@ pub mod kiss_carry;
 pub mod loft_prism;
 pub mod measured_web;
 pub mod part_select;
+pub mod path_sweeps;
 pub mod pin_in_bore;
 pub mod plate_param;
 pub mod reshaped_rod;
@@ -151,6 +152,7 @@ impl Revolved {
         let leg = editor_core::ProfileEdgeRef::Piece {
             step: program.ids[0][k],
             role: editor_core::PieceRole::Leg,
+            member: Vec::new(),
         };
         crate::fixture::fname(self.revolve, editor_core::RoleSeg::Band(leg.into()))
     }
@@ -403,6 +405,9 @@ pub fn documents() -> Vec<CorpusDoc> {
         axis_projection::document(),
         blocks_on_one_floor::document(),
         revolves_on_one_axis::document(),
+        // A path sweep along an L and along an S, so `Sweep` and `Path`
+        // carry the standard rows.
+        path_sweeps::document(),
     ]
 }
 
@@ -510,8 +515,6 @@ pub fn read_body<T: Decide + topo::AtRestPolicy>(
 /// evaluation frontier, read by every suite that requires each kind
 /// evaluated somewhere (`m4_pr8_corpus`, `names_verbatim_edge_evaluator`).
 ///
-/// - `Sweep`: every recipe-expressible sweep refuses at one door, for
-///   the reason `eval::wire::SWEEP_FRONTIER` states.
 /// - `World` and `Space`: each defines one `Space` variable, which
 ///   holds nothing, and is scheduled nowhere (`eval::schedule`); a
 ///   placement reads it as its target and a constraint the world as a
@@ -519,7 +522,7 @@ pub fn read_body<T: Decide + topo::AtRestPolicy>(
 ///
 /// Each reader holds its entries in both directions, so a kind that
 /// starts evaluating reds until it is removed here.
-pub const NEVER_EVALUATES: [&str; 3] = ["Sweep", "World", "Space"];
+pub const NEVER_EVALUATES: [&str; 2] = ["World", "Space"];
 
 /// **The node kinds that evaluate, but only in documents beside this
 /// registry** — so [`documents`] cannot cover them while
@@ -539,15 +542,15 @@ pub const BESIDE_THE_REGISTRY: [&str; 1] = ["Shell"];
 /// `Datum` or `Mate`: `work/ciw/corpus-node-kinds-roster-is-hand-written`,
 /// and for `Datum`
 /// `work/ciw/no-corpus-document-holds-a-datum.md`.
-pub const NODE_KINDS: [&str; 21] = [
+pub const NODE_KINDS: [&str; 22] = [
     "Profile",
+    "Path",
     "Extrude",
     "Revolve",
     // M5 PR 12's constant-radius rolling-ball fillet — COVERED, by
     // the registered `die_fillet` document (the Interval-scalar
     // blocker that once held it out of the registry is gone; see
-    // `documents()`). Not an exemption: `Loft`/`Sweep` below still
-    // are.
+    // `documents()`).
     "Fillet",
     // LIB-G16's twin — COVERED, by the registered `die_chamfer`
     // document.
@@ -562,12 +565,8 @@ pub const NODE_KINDS: [&str; 21] = [
     // D′3's fourth operator — COVERED, by every document whose product
     // reads several world copies.
     "Assemble",
-    // M5 PR 10's definitional feature nodes. `Loft` is COVERED since
-    // M6-3 (the loft body assembles; `loft_prism` is registered).
-    // `Sweep` alone stays at zero: its NODE lane waits on the
-    // joined-path composition lane (banked past M6 — the one
-    // remaining `CurvedSolidFrontier` arm), and the report shows the
-    // zero rather than pretending coverage.
+    // M5 PR 10's definitional feature nodes: `Loft` is covered by
+    // `loft_prism`, and `Sweep` by `path_sweeps`.
     "Loft",
     "Sweep",
     // LIB-TUBE's pair — COVERED, by four registered documents now
@@ -583,8 +582,7 @@ pub const NODE_KINDS: [&str; 21] = [
     // dual has no shell door, and membership requires every document
     // green at `Dual64`), so the row is listed and reported UNCOVERED
     // by `vocabulary_coverage_is_total`'s frontier rather than
-    // pretending coverage — the `Sweep` disposition, for a different
-    // reason.
+    // pretending coverage.
     "Shell",
     // M10-2's measurement sinks. Listed because `measured_web` now
     // registers them: the hold-out that kept them off this roster was
@@ -609,9 +607,9 @@ pub const NODE_KINDS: [&str; 21] = [
 ///
 /// It is a SUBSET, deliberately and visibly: `SetMembers`,
 /// `SetLoftSections`, `RemoveConstraint`, `RemoveConstraints`,
-/// `RenameVar`, `DeleteVar` and `UpdateReference` are arms of `DocEdit`
-/// that no corpus document authors, and listing them here would report
-/// seven permanent misses
+/// `RenameVar`, `DeleteVar`, `UpdateReference` and `SetBoundShape` are
+/// arms of `DocEdit` that no corpus document authors, and listing them
+/// here would report eight permanent misses
 /// rather than covering anything. `AddConstraint` is not listed
 /// either: no corpus document authors one, its placements being
 /// written whole.
@@ -695,6 +693,7 @@ pub fn sub_kinds<P, S: editor_core::Slot>(node: &Node<P, S>) -> Vec<&'static str
             TubeWindow::Arc { .. } => "HollowTube::Arc",
         }],
         Node::Profile(_)
+        | Node::Path(_)
         | Node::Extrude { .. }
         | Node::Revolve { .. }
         | Node::Fillet { .. }
@@ -725,6 +724,7 @@ pub fn sub_kinds<P, S: editor_core::Slot>(node: &Node<P, S>) -> Vec<&'static str
 pub fn node_kind<P, S: editor_core::Slot>(node: &Node<P, S>) -> &'static str {
     match node {
         Node::Profile(_) => "Profile",
+        Node::Path(_) => "Path",
         Node::Extrude { .. } => "Extrude",
         Node::Revolve { .. } => "Revolve",
         Node::Fillet { .. } => "Fillet",
@@ -784,6 +784,7 @@ pub fn edit_kind(edit: &DocEdit<ProfileProgram>) -> &'static str {
         DocEdit::SetConstraints { .. } => "SetConstraints",
         DocEdit::UpdateReference { .. } => "UpdateReference",
         DocEdit::SetLabel { .. } => "SetLabel",
+        DocEdit::SetBoundShape { .. } => "SetBoundShape",
     }
 }
 

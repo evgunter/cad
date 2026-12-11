@@ -1,0 +1,13 @@
+# Points of the concrete `Interval` per file, `Interval::from_f64(x)` with
+# `x` no literal, as scripts/gates/from-f64-allowlist.sh reads them
+# (its CONCRETE rule). The class is outside DL5.2's rule: the table
+# governs generic `T`, and at the concrete `Interval` an embed claims only
+# that the `f64` is exact. So an entry carries no reason; the count is
+# pinned so that a new site is read by whoever adds it.
+crates/geom-brep/src/carrier_net.rs 5
+crates/geom-core/src/interval.rs 1
+crates/geom-core/src/interval/certification.rs 1
+crates/geom-core/src/linalg/unit_vec2.rs 1
+crates/geom-core/src/sym/point.rs 1
+crates/topo/src/clearance.rs 4
+crates/topo/src/offset_derive.rs 1

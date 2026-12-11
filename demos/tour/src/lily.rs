@@ -2297,7 +2297,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //    three seams are the same ball turned a third of a turn about the
     //    lantern's axis ([`seamed_lantern`]); the seam a third of a turn
     //    round misses the zone's seam meridian, so its section is a
-    //    ring of the zone's one face, and the trimmed lane meshes that
+    //    ring of the zone's one face, and the chart lane meshes that
     //    face's outer loop less the ring. The scene's lanterns do not
     //    carry the seams yet
     //    (`work/tesslane/the-lily-lanterns-can-take-their-three-tepal-seams.md`).
@@ -2324,7 +2324,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     let drawn = pncad::mesh::tessellate(&seamed, 2e-3, tol).unwrap_or_else(|e| {
         panic!(
             "the lantern carved with its three tepal seams refuses {e:?} — wall 7 was \
-             retired when the trimmed lane read a ringed sphere face; re-derive it \
+             retired when the chart lane read a ringed sphere face; re-derive it \
              before trusting it"
         )
     });
@@ -2379,15 +2379,19 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //    refuses `EdgeInFace { gap: SplineFace }`
     //    (`work/splice/an-unread-rider-related-only-by-its-own-vertices-refuses.md`).
     //    At 1e-6 it stops in the join instead. The minted torus × spline
-    //    section edge's uniqueness tube reads a graph margin whose lower
-    //    bound is exactly 0, and refuses `TubeStraddles`
-    //    (`work/ssiedge/a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero.md`),
-    //    though at 1e-6 wall 2 stops the probes before this one.
+    //    section edge's chart tube reads a transversality enclosure that
+    //    holds zero on four of its 28 windows at every rung, and escalates
+    //    (`Escalated { check: TransversalityTube }`,
+    //    `ssi_tube_transversality_straddle`): each window is a whole span
+    //    of the section's pcurve, which a rung's narrower pad never
+    //    narrows
+    //    (`work/ssiedge/the-chart-tube-never-narrows-a-window-below-its-pcurve-span.md`).
+    //    At 1e-6 wall 2 stops the probes before this one.
     //
-    //    At 1e-12 the torus × spline section's march spends its budget
-    //    with the fitted carrier's limb 2 against the thin stem torus in
-    //    band, the torus composite's conditioning
-    //    (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
+    //    At 1e-12 the torus × spline section marches and the join mints
+    //    its edge, whose at-rest certificate escalates on the leaf wall's
+    //    image of the arc (`Escalated { check: PlaneNurbsHullValue }`)
+    //    (`work/sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung.md`).
     crate::walls::join_wall(
         "lily",
         8,
@@ -2443,19 +2447,23 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
                     gap: pncad::topo::EdgeInFaceGap::SplineFace,
                     ..
                 } => marches,
-                // At 1e-12, the march's budget on the fitted carrier's
-                // limb 2 in band against the thin stem torus.
-                BooleanError::GermSectionUnbuilt {
-                    a_kind: SurfaceKind::Torus,
-                    b_kind: SurfaceKind::Nurbs,
-                    why:
-                        SectionUnbuilt::Refused(pncad::geom_brep::SectionError::Unaccounted { cause }),
-                    ..
-                } => {
+                // At 1e-12, the minted section edge's at-rest certificate
+                // on the leaf wall's image of the arc.
+                BooleanError::Join(join) => {
+                    use pncad::geom_brep::{CertCheck, CertifyError};
+                    use pncad::topo::{EulerOpError, JoinError};
                     marches
                         && tol.eps() <= 1e-12
-                        && cause.contains("limb 2")
-                        && cause.contains("budget")
+                        && matches!(
+                            join.error(),
+                            JoinError::Euler(EulerOpError::DescriptionUncertified {
+                                error: CertifyError::Escalated {
+                                    check: CertCheck::PlaneNurbsHullValue,
+                                    ..
+                                },
+                                ..
+                            })
+                        )
                 }
                 // PINNED, not wanted: a scalar handed no march lane (the
                 // K sweep's) reads the ridge wall's section one refusal

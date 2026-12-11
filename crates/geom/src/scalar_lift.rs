@@ -14,12 +14,15 @@
 //! The enum arms delegate to their payloads, and each payload's lift
 //! sits beside its private fields because that is the only place that
 //! can construct it: [`NurbsCurve3::map_scalar`] (and `NurbsCurve2`'s)
-//! in `curves/nurbs.rs`, [`NurbsSurface::map_scalar`] in
-//! `surfaces/nurbs.rs`, [`SurfaceDescription::map_scalar`] and
-//! [`ApproxSurface::map_scalar`] in `surfaces/approx.rs` — each through
-//! a `from_validated_parts` door that takes the count argument below
-//! rather than re-validating. The leaf maps are `geom_core`'s `Point2/3::map`,
-//! `Vec2/3::map`, `Mat3::map` and `Affine3::map`. One name, `map_scalar`
+//! in `curves/nurbs.rs` and [`NurbsSurface::map_scalar`] in
+//! `surfaces/nurbs.rs`, each through a `from_validated_parts` door that
+//! takes the count argument below rather than re-validating;
+//! [`PeriodicNurbs3::map_scalar`], [`Circle::map_scalar`] and
+//! [`Ellipse::map_scalar`] in `curves/`;
+//! [`SurfaceDescription::map_scalar`] and [`ApproxSurface::map_scalar`]
+//! in `surfaces/approx.rs`, which delegate to the NURBS rung. The leaf
+//! maps are `geom_core`'s `Point2/3::map`, `Vec2/3::map`, `Mat3::map`
+//! and `Affine3::map`. One name, `map_scalar`
 //! on every geometry type whose fields are all structural and `map` on
 //! every leaf; a reader looking for "where does this crate lift X" finds
 //! it on X. A frame is not such a type: it has two named reads out of
@@ -27,25 +30,17 @@
 //!
 //! # The fallible direction, and where it exists
 //!
-//! A lift can REFUSE where whether a component has an image is decided
-//! by the target scalar's TYPE rather than by any component's value —
-//! the lane → `f64` crossing is the one such caller in the tree. That
-//! direction is named `try_map`: the same structural walk with
+//! A lift that can REFUSE has its own name beside the infallible one:
+//! `try_map` on [`Vec3`](geom_core::Vec3), [`Mat3`](geom_core::Mat3)
+//! and [`Affine3`](geom_core::Affine3) — the same structural walk with
 //! `f: Fn(T) -> Result<U, E>`, the first refusal returned and no
-//! component after it consulted.
-//!
-//! **It is deliberately partial, and the convention above does not
-//! promise it everywhere.** `try_map` exists on `Vec3`, `Mat3` and
-//! `Affine3` — whose `map`s are written AS it, so each walk's
-//! component placement is stated once for both directions — and on
-//! `profile`'s `SketchPlane`. The other three leaves (`Point2`,
-//! `Point3`, `Vec2`) and every
-//! `map_scalar` rung have no fallible twin, because nothing has asked
-//! for one. The rule is one name per direction, on the types that have
-//! that direction — not both names on every type; minting the rest
-//! ahead of a consumer is what
-//! `work/props/the-scalar-lift-convention-mints-doors-faster-than-consumers.md`
-//! is measuring.
+//! component after it consulted, each `map` written AS its `try_map` so
+//! the walk's component placement is stated once for both directions —
+//! and `try_map_scalar` on [`Circle`] and [`Ellipse`], through a sealed
+//! [`TryLift`](geom_core::lift::TryLift) that has no image for some
+//! sizes. The other leaves and `map_scalar` rungs have no fallible
+//! twin. The rule is one name per direction, on the types that have
+//! that direction — not both names on every type.
 //!
 //! # What a lift is, and is not
 //!
@@ -150,7 +145,7 @@ use crate::curves::Curve3;
 use crate::surfaces::Surface;
 
 #[cfg(doc)]
-use crate::curves::NurbsCurve3;
+use crate::curves::{Circle, Ellipse, NurbsCurve3, PeriodicNurbs3};
 #[cfg(doc)]
 use crate::surfaces::{ApproxSurface, NurbsSurface, SurfaceDescription};
 #[cfg(doc)]

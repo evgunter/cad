@@ -199,7 +199,7 @@ pub const QUOTIENT_MAX_DEGREE: usize = super::pieces::BINOMIAL_EXACT_MAX;
 /// `lo = u_{i+1}` to `hi = u_{i+p+1}`.
 #[must_use]
 pub fn span_derivative_scale<T: Real>(p: usize, lo: T, hi: T) -> T {
-    let p = T::count(p);
+    let p = T::integer(p);
     p / (hi - lo)
 }
 
@@ -1118,13 +1118,34 @@ struct SecondRaised<T> {
 /// `b_k` exactly one).
 /// `None` on a degree below one, an index past an array, or a common
 /// degree above [`QUOTIENT_MAX_DEGREE`]; empty when no span is
-/// nonempty.
+/// nonempty. The pieces of [`speed_pieces_by_span`], in its order.
 pub fn speed_pieces<T: Real, const D: usize>(
     knots: &Knots<T>,
     points: &[[T; D]],
     weights: Option<&[T]>,
     splits: usize,
 ) -> Option<Vec<QuotientPiece<T, D>>> {
+    Some(
+        speed_pieces_by_span(knots, points, weights, splits)?
+            .into_iter()
+            .flat_map(|(_, pieces)| pieces)
+            .collect(),
+    )
+}
+
+/// [`speed_pieces`] held by the span each piece is cut from: each
+/// nonempty span's knot index `i` (the span `[uᵢ, uᵢ₊₁)` of
+/// [`Knots::values`]) with its pieces, in ascending span order, as
+/// [`accel_pieces_by_span`] holds the second order's. A reader of one
+/// span's bound reads that span's own pieces, never a count's guess at
+/// which they are.
+#[allow(clippy::type_complexity)]
+pub fn speed_pieces_by_span<T: Real, const D: usize>(
+    knots: &Knots<T>,
+    points: &[[T; D]],
+    weights: Option<&[T]>,
+    splits: usize,
+) -> Option<Vec<(usize, Vec<QuotientPiece<T, D>>)>> {
     let kv = knots.structure();
     let mut out = Vec::new();
     for span in (kv.first_span()..=kv.last_span()).filter_map(|i| knots.span(i).map(|s| s.span())) {
@@ -1143,7 +1164,7 @@ pub fn speed_pieces<T: Real, const D: usize>(
                 Raised::of(&n, product(&w, &w, weight_times)?)?
             }
         };
-        out.extend(raised.pieces((halving_count(splits), 1))?);
+        out.push((span.index(), raised.pieces((halving_count(splits), 1))?));
     }
     Some(out)
 }

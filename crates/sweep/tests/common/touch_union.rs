@@ -237,15 +237,6 @@ fn assert_union(
     let errs = topo::validate_pseudomanifold(&r.body, &stripped, tol())
         .err()
         .unwrap_or_default();
-    let overlap = |e: &ValidationError| {
-        matches!(
-            e,
-            ValidationError::UnrecordedContact {
-                contact: topo::CensusContact::EdgeEdgeOverlap { .. },
-                ..
-            }
-        )
-    };
     for (x, y) in r.contacts().vertex_vertex() {
         let key = |v| {
             r.body
@@ -259,10 +250,29 @@ fn assert_union(
             "{what}: a recorded vertex pair shares one key"
         );
     }
+    let (overlaps, rest): (Vec<_>, Vec<_>) = errs.into_iter().partition(|e| {
+        matches!(
+            e,
+            ValidationError::UnrecordedContact {
+                contact: topo::CensusContact::EdgeEdgeOverlap { .. },
+                ..
+            }
+        )
+    });
+    let names_the_pair = |e: &ValidationError| {
+        matches!(
+            e,
+            ValidationError::UnrecordedContact {
+                contact: topo::CensusContact::EdgeEdgeOverlap { a, b },
+                ..
+            } if (*a, *b) == pair || (*b, *a) == pair
+        )
+    };
     assert!(
-        !errs.iter().any(overlap) && only_curved_within_reach(&r.body, &errs),
+        matches!(overlaps[..], [ref o] if names_the_pair(o))
+            && only_curved_within_reach(&r.body, &rest),
         "{what}: without its edge–edge record the overlap between the two shared \
-         keys reads as structure (the shared ends ratified on PR 4793: the records are \
-         the lint's evidence, not the census's): {errs:?}"
+         keys refuses unrecorded (the census infers no record from shared bounds): \
+         {overlaps:?} {rest:?}"
     );
 }

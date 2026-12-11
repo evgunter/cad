@@ -2,7 +2,7 @@
 //! (GAUTH-3). A directory of part documents, a new assembly authored
 //! into it through `SessionOp::AddInstance`, the two instances mated
 //! with the shipped op, saved, reloaded and re-evaluated — plus every
-//! refusal arm the door owns, and the tree badges an authored
+//! refusal arm the door owns, and the status badges an authored
 //! reference can end up wearing.
 //!
 //! The fixture is the gallery-shaped workspace the GUI-4 suites use
@@ -611,7 +611,7 @@ fn the_chooser_lists_the_sessions_read_and_a_re_read_lists_the_folder_again() {
 // --- what an authored reference can end up badging -----------------
 //
 // The instantiate node's resolution refusals are the document layer's
-// and render on the feature tree GUI-3 built. These rows drive them
+// and render on the node rows GUI-3 built. These rows drive them
 // from the AUTHORED path: an instance placed by the door above, whose
 // part then moves, vanishes, or turns out to record another ε.
 

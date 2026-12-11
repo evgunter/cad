@@ -35,7 +35,7 @@ pub fn in_band() -> f64 {
 /// ([`sweep::test_support::f64_body_held_as_points`]), so the rows here
 /// have a rational spline wall to read at every scalar. At `f64` that is
 /// the loft's own body.
-pub fn semicircle_prism<T: AtRestPolicy>() -> Body<T> {
+pub fn semicircle_prism<T: AtRestPolicy + geom_core::PlaneUnitTarget>() -> Body<T> {
     let v = |x: f64, y: f64, bulge: f64| (Point2::new(x, y), bulge);
     let profile = || {
         vec![bulge_loop(vec![

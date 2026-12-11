@@ -469,7 +469,7 @@ fn an_arc_between_lines_chamfers_with_its_lines() {
     let out = chamfer(&body, &top, s).unwrap_or_else(|e| panic!("the top chamfers, got {e:?}"));
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("tier-3, {e:?}"));
     assert_naming_totality(&body, &out, &top, "the rounded outline's top");
-    let rec = out.naming.as_ref().expect("the carve's birth records");
+    let rec = &out.naming;
     assert_eq!(rec.sections.len(), 2, "a section at each junction");
     let (v0, v1) = (volume(&body), volume(&out.body));
     assert!(

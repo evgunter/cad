@@ -2,10 +2,11 @@
 id: the-trimmed-sphere-arm-has-no-worst-triangle-theorem
 kind: issue
 title: the trimmed lane's sphere arm has no worst-triangle theorem, so it sizes at UNPROVED_HEADROOM = ½ of δ
-status: open
+status: closed
 opened: 2026-10-28
 priority: P2
 cost: M
+closed: 2026-11-23
 ---
 
 
@@ -49,3 +50,8 @@ bounds by the lattice steps), giving the triangle's deviation
 for the step, and the factor goes.
 
 - 2026-11-14 — moved from TESSSIZE to TESSLANE by `git mv` when TESS and TESSSIZE merged into their successor TESSLANE (`docs/doc-ledger/tess-and-tesssize-leave-the-tracker.md`), id and body unchanged.
+
+
+## Closed (2026-11-23, `tesslane/certificate-decides`) — not owed
+
+The bound this row asked for, on the circumradius of a constrained Delaunay triangle beside a trim chord in the sphere arm's lattice, was owed only so that the lattice step alone could hold that triangle; the certificate holds it now. The one account of what replaced the bound, with its measurements, is `a-refused-certificate-adds-a-point-and-no-face-sizes-below-delta` (stage 1 and the rulings): every chart-lane face sizes at δ from its chart's cell bound, and a triangle whose certificate reads over δ adds a point and the face is triangulated again, under its own round budget (`correction::MAX_CORRECTION_ROUNDS`). The correction's termination is a budget and not a proof, and `a-cone-face-with-a-split-side-has-no-worst-triangle-theorem`, a walked face sized by the walk's own theorems, is not touched by this closing.

@@ -659,14 +659,7 @@ pub fn union<F: crate::FinishedBody>(
 where
     F::Scalar: Decide + Bounds,
 {
-    boolean_op_with(
-        BooleanOp::Union,
-        a,
-        b,
-        &BooleanInputs::of(a, b),
-        SweepStrategy::Realized,
-        tol,
-    )
+    boolean_op_with(BooleanOp::Union, a, b, SweepStrategy::Realized, tol)
 }
 
 /// A ∩* B (module docs).
@@ -688,14 +681,7 @@ pub fn intersect<F: crate::FinishedBody>(
 where
     F::Scalar: Decide + Bounds,
 {
-    boolean_op_with(
-        BooleanOp::Intersect,
-        a,
-        b,
-        &BooleanInputs::of(a, b),
-        SweepStrategy::Realized,
-        tol,
-    )
+    boolean_op_with(BooleanOp::Intersect, a, b, SweepStrategy::Realized, tol)
 }
 
 /// A ∖* B (module docs).
@@ -717,24 +703,54 @@ pub fn subtract<F: crate::FinishedBody>(
 where
     F::Scalar: Decide + Bounds,
 {
-    boolean_op_with(
-        BooleanOp::Subtract,
-        a,
-        b,
-        &BooleanInputs::of(a, b),
-        SweepStrategy::Realized,
-        tol,
-    )
+    boolean_op_with(BooleanOp::Subtract, a, b, SweepStrategy::Realized, tol)
 }
 
-/// The shared pipeline (module docs), with an explicit
-/// [`SweepStrategy`] — the idealized/realized door (PERF-PLAN §4.4):
+/// The shared pipeline (module docs), each operand's own records
+/// ([`crate::FinishedBody::records`]) carried into the result, with an
+/// explicit [`SweepStrategy`] — the idealized/realized door (PERF-PLAN §4.4):
 /// the tree only changes candidate GENERATION, so both strategies
 /// produce bit-identical results; the differential suite runs full
 /// ops through both and pins exactly that. Production wrappers pass
 /// [`SweepStrategy::Realized`]. It is the placed door
 /// ([`boolean_placed`]) over two operands already in the computing
 /// frame, so the two are one implementation.
+///
+/// # The records are the operands'
+///
+/// No caller hands the op a record: the door takes none, and the type
+/// the op carries them in is the boolean engine's own.
+///
+/// ```compile_fail,E0603
+/// let _: Option<topo::boolean::BooleanInputs> = None;
+/// ```
+///
+/// ```compile_fail,E0061
+/// fn op(a: &topo::AtRestBody<f64>, records: &topo::OperandRecords) {
+///     let _ = topo::boolean_op_with(
+///         topo::BooleanOp::Union,
+///         a,
+///         a,
+///         records,
+///         topo::SweepStrategy::Realized,
+///         geom_core::Tol::witness(),
+///     );
+/// }
+/// ```
+///
+/// The same call without the records compiles:
+///
+/// ```
+/// fn op(a: &topo::AtRestBody<f64>) {
+///     let _ = topo::boolean_op_with(
+///         topo::BooleanOp::Union,
+///         a,
+///         a,
+///         topo::SweepStrategy::Realized,
+///         geom_core::Tol::witness(),
+///     );
+/// }
+/// ```
 ///
 /// # Panics
 ///
@@ -749,14 +765,13 @@ pub fn boolean_op_with<F: crate::FinishedBody>(
     op: BooleanOp,
     a: &F,
     b: &F,
-    inputs: &BooleanInputs,
     strategy: SweepStrategy,
     tol: Tol,
 ) -> Result<BooleanResult<F::Scalar>, BooleanError>
 where
     F::Scalar: Decide + Bounds,
 {
-    boolean_placed(op, (Placed::own(a), Placed::own(b)), inputs, strategy, tol)
+    boolean_placed(op, (Placed::own(a), Placed::own(b)), strategy, tol)
         .map(|(result, _)| result)
         .map_err(|refusal| match refusal {
             PlacedBooleanError::Boolean(error) => error,
@@ -872,7 +887,8 @@ pub enum PlacedBooleanError {
 
 /// **The pair Boolean over two placed operands**: each taken into the
 /// computing frame by its placement ([`Placed::taken`], `a` first), then
-/// the shared pipeline over the two (module docs; a subtract whose tool
+/// the shared pipeline over the two, each one's own records carried
+/// (module docs; a subtract whose tool
 /// is cut by material first, `nary::cut_by_material`), returned with the
 /// two it read ([`PairTaken`]). The moves are the
 /// door's, so an operand's data is read into another's frame here and
@@ -892,7 +908,6 @@ pub enum PlacedBooleanError {
 pub fn boolean_placed<'p, F: crate::FinishedBody>(
     op: BooleanOp,
     (a, b): (Placed<'p, F>, Placed<'p, F>),
-    inputs: &BooleanInputs,
     strategy: SweepStrategy,
     tol: Tol,
 ) -> Result<(BooleanResult<F::Scalar>, PairTaken<'p, F>), PlacedBooleanError>
@@ -909,6 +924,7 @@ where
         b: taken(b, super::Operand::B)?,
     };
     let (a, b) = (&*read.a, &*read.b);
+    let inputs = &BooleanInputs::of(a, b);
     let result = match op {
         BooleanOp::Subtract => super::nary::cut_by_material(a, b, inputs, strategy, tol)
             .map_err(PlacedBooleanError::Boolean)?,
@@ -1033,7 +1049,7 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// where four or more sheets meet along one carrier, reversing each
 /// face's side always mis-pairs them. A curved pair whose one-curve
 /// reading escalates in band is not read as one here, so it is reverted;
-/// tier 3 refuses it where the two tie at a vertex (`HigherOrder`), and
+/// tier 3 refuses it where the two tie at a vertex (`CurveAlike`), and
 /// nothing else does.
 ///
 /// # Errors
@@ -1338,7 +1354,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
     let mut vertex_merges = desc.vertex_merges();
     let mut cone_splits = cones.splits().clone();
-    let glued_pairs = OneRecordTokens::of_result(op, &body, (a, b), decls, (&desc, &fin.graft))?;
+    let glued_pairs = GluedClasses::of_result(op, &body, (a, b), decls, (&desc, &fin.graft))?;
     let mut discarded = [BTreeSet::new(), BTreeSet::new()];
     // A substituted fragment leaves the result as a discard does.
     for (operand, face) in fin
@@ -1355,7 +1371,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         merged,
         slivers,
         edge_joins,
-        killed_lineage,
+        mut killed_lineage,
         class_zeros,
     } = finish_output(
         &mut body,
@@ -1376,13 +1392,40 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         [&fin.clone_a, &fin.clone_b],
         band,
     )?;
-    coincidences.extend(join_rows(&class_zeros, &ledger, views, [a, b]));
+    let mut read_back = ReadBack::new(|c| output_input_end(c, &ledger, views, &desc, [a, b]));
+    coincidences.extend(join_rows(&class_zeros, &read_back));
     share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
-    let (parted, contacts) = super::slit::part_riders(&mut body, &contacts, band, tol)?;
+    let (parted, contacts) = super::slit::part_riders(
+        &mut body,
+        &contacts,
+        (&mut coincidences, &mut read_back),
+        band,
+        tol,
+    )?;
     // Each parted edge now bounds a face of each operand, as a seam does.
     seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
+    let (contacts, remerge) = merge_after_parting(
+        &mut body,
+        &parted,
+        contacts,
+        &mut seam_edges,
+        &mut killed_lineage,
+        band,
+        tol,
+    )?;
+    let (merged, output, edge_joins) = Remerge::fold(
+        remerge,
+        (merged, output, edge_joins),
+        &mut coincidences,
+        &read_back,
+    )?;
     body.sweep_and_close();
-    let body = gate(finished, &Held::of(&contacts, decls), band, tol)?;
+    let body = gate(
+        finished,
+        &Held::of((&contacts, &coincidences), decls),
+        band,
+        tol,
+    )?;
     interior_loops?;
     let (graft_vertices, graft_edges, graft_dead_edges, mut graft_faces) = graft_rows(&fin.graft);
     // The naming's face divisions: the cut-ins', then the join's.
@@ -1482,6 +1525,196 @@ fn name_parted(
         });
     }
     Ok(())
+}
+
+/// **The output stage's merge and join, again after the parting**
+/// ([`super::slit::part_riders`]). The merge is the op's final stage
+/// (`docs/DESIGN.md`, the merge stage), and a parting comes after the
+/// output's first one: dividing a face along an edge lying in it can
+/// leave pieces the merge glues, a curved wall's run round its period
+/// opened along the parted edge among them. Where anything was parted,
+/// the faces are merged and the edges joined once more
+/// ([`finish_output`]'s merge, re-description and join, the join
+/// leaving every vertex a record names,
+/// where the first stage leaves those its carry lands records on), and
+/// the records are carried onto the merged faces with their own
+/// citations. The op's rows name its inputs' cells, which no merge
+/// moves.
+///
+/// Returns the records, and the second stage where it merged a group.
+///
+/// # Errors
+///
+/// The merge's, the description's and the join's, as
+/// [`finish_output`]'s; [`BooleanError::CarryRefused`]
+/// ([`super::RefusedRow::PartingMerge`]) for a record the carry onto
+/// the merged faces cannot place; [`BooleanError::JoinDesync`] for a
+/// record landing on two cells the merge minted.
+#[allow(clippy::too_many_arguments)] // the stage's inputs, as `finish_output`'s
+fn merge_after_parting<T: Decide + AtRestPolicy>(
+    body: &mut Body<T>,
+    parted: &[super::slit::Parted],
+    contacts: ContactRecords,
+    seam_edges: &mut SeamEdges,
+    killed_lineage: &mut BTreeMap<EdgeKey, EdgeKey>,
+    band: Band,
+    tol: Tol,
+) -> Result<(ContactRecords, Option<Remerge>), BooleanError> {
+    if parted.is_empty() {
+        return Ok((contacts, None));
+    }
+    let split_from = super::edge_join::split_records(body);
+    let mut merged = body.merge_coplanar_faces_unjoined(tol)?;
+    if merged.groups.is_empty() {
+        return Ok((contacts, None));
+    }
+    super::edge_join::record_killed_lineage(
+        killed_lineage,
+        &split_from,
+        merged
+            .groups
+            .iter()
+            .flat_map(|g| g.killed_edges.iter().copied()),
+    );
+    seam_edges.retain(|&e| body.get_edge(e).is_some());
+    describe_minted_edges(body, &seam_edges.listed, &merged, band, tol)?;
+    let recorded: BTreeSet<VertexKey> = contacts
+        .rows()
+        .iter()
+        .flat_map(|r| r.record.cells())
+        .filter_map(|c| match c {
+            Cell::Vertex(v) => Some(v),
+            Cell::Edge(_) | Cell::Face(_) => None,
+        })
+        .collect();
+    let (joins, class_zeros) = join_stage(
+        body,
+        &mut Descendants::default(),
+        &recorded,
+        &split_from,
+        killed_lineage,
+        band,
+        tol,
+    )?;
+    seam_edges.retain(|&e| body.get_edge(e).is_some());
+    merged.joins = joins;
+    let lineage = merged.lineage();
+    let cells: Vec<[Cell; 2]> = contacts.rows().iter().map(|r| r.record.cells()).collect();
+    let landed = super::records::landings(
+        &cells,
+        &lineage,
+        (&[&*body], None),
+        &mut super::records::Confirms::new(1),
+        band,
+        T::region_lane(),
+    )
+    .map_err(|refusal| BooleanError::CarryRefused {
+        row: super::RefusedRow::PartingMerge,
+        refusal,
+    })?;
+    let mut carried = ContactRecords::default();
+    for l in landed {
+        // A merge's lineage mints nothing, so no landing reads as a
+        // minted meeting: a guard, failing loud.
+        if l.minted {
+            return Err(BooleanError::JoinDesync {
+                what: "a record carried onto the faces merged after the parting landed on two \
+                       cells the merge minted",
+            });
+        }
+        carried.push(Cited::new(l.pair, contacts.rows()[l.row].cites.clone()));
+    }
+    Ok((
+        carried,
+        Some(Remerge {
+            merged,
+            class_zeros,
+        }),
+    ))
+}
+
+/// **What the merge after the parting made** ([`merge_after_parting`]):
+/// its groups, with the joins after it in [`MergeCoplanarOutcome::joins`](crate::merge_faces::MergeCoplanarOutcome::joins),
+/// and the class Zeros those joins acted on ([`join_rows`]).
+struct Remerge {
+    merged: crate::merge_faces::MergeCoplanarOutcome,
+    class_zeros: Vec<super::edge_join::ClassZero>,
+}
+
+/// The output stage's naming rows: its merge, its substitutions and its
+/// joins ([`BooleanNaming`]).
+type OutputRows = (
+    crate::merge_faces::MergeCoplanarOutcome,
+    crate::lineage::Substitutions,
+    Vec<super::EdgeJoin>,
+);
+
+impl Remerge {
+    /// `first`, the output stage's rows, with the merge after the
+    /// parting's after them where it ran ([`Self::after`]); the rows of
+    /// the class Zeros its joins acted on ([`join_rows`]), read by the
+    /// op's read-back as the parting left it, added to `coincidences`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::after`].
+    fn fold<F: Fn(Cell) -> Result<End, Unspelled>>(
+        remerge: Option<Self>,
+        (merged, mut output, mut joins): OutputRows,
+        coincidences: &mut Vec<crate::Coincidence>,
+        read_back: &ReadBack<F>,
+    ) -> Result<OutputRows, BooleanError> {
+        let Some(remerge) = remerge else {
+            return Ok((merged, output, joins));
+        };
+        coincidences.extend(join_rows(&remerge.class_zeros, read_back));
+        let merged = remerge.after(merged, &mut output, &mut joins)?;
+        Ok((merged, output, joins))
+    }
+
+    /// The output stage's naming rows with this stage's after them:
+    /// `first`'s groups, each one this stage absorbed or kept again
+    /// folded into this stage's group, so each live face's group names
+    /// every face it holds; `output`'s substitutions, then this stage's
+    /// ([`output_substitutions`]); `joins`, then this stage's. The skips
+    /// are this stage's, which read the whole body again.
+    ///
+    /// # Errors
+    ///
+    /// [`BooleanError::LineageRow`] at the first row the substitutions
+    /// refuse.
+    fn after(
+        self,
+        first: crate::merge_faces::MergeCoplanarOutcome,
+        output: &mut crate::lineage::Substitutions,
+        joins: &mut Vec<super::EdgeJoin>,
+    ) -> Result<crate::merge_faces::MergeCoplanarOutcome, BooleanError> {
+        let Self { merged, .. } = self;
+        output.extend(&output_substitutions(&[], &merged, &[], &merged.joins)?)?;
+        joins.extend(merged.joins.iter().copied());
+        let mut earlier = first.groups;
+        let mut groups = Vec::new();
+        for mut g in merged.groups {
+            let (into, rest): (Vec<_>, Vec<_>) = earlier
+                .into_iter()
+                .partition(|f| f.kept == g.kept || g.absorbed.contains(&f.kept));
+            earlier = rest;
+            for f in into.into_iter().rev() {
+                g.absorbed.splice(0..0, f.absorbed);
+                g.killed_edges.splice(0..0, f.killed_edges);
+                g.rings_made.splice(0..0, f.rings_made);
+                g.killed_vertices.splice(0..0, f.killed_vertices);
+            }
+            groups.push(g);
+        }
+        earlier.extend(groups);
+        Ok(crate::merge_faces::MergeCoplanarOutcome {
+            groups: earlier,
+            joins: Vec::new(),
+            skipped: merged.skipped,
+            placeholders: merged.placeholders,
+        })
+    }
 }
 
 /// `map` with each vertex on either side read as the vertex a zip's
@@ -3254,7 +3487,9 @@ pub(super) struct OutputStage {
 /// ([`super::slit::merge_slivers`]), and the join
 /// ([`super::edge_join::join_stage`]), each writing its rows into the
 /// op's one `desc`. The result then has maximal faces and maximal edges,
-/// and its records are carried over `desc` after. `seam_edges` loses the
+/// and its records are carried over `desc` after; where a parting then
+/// divides a face, [`merge_after_parting`] merges and joins again, and
+/// only after it are the faces maximal. `seam_edges` loses the
 /// edges the closing and the slivers' merge kill.
 ///
 /// # Errors
@@ -3265,7 +3500,7 @@ pub(super) struct OutputStage {
 pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     desc: &mut Descendants,
-    glued: &OneRecordTokens,
+    glued: &GluedClasses,
     (seam_edges, struts, cuts): (&mut SeamEdges, &[EdgeKey], &super::slit::CutRoots),
     recorded: &BTreeSet<VertexKey>,
     band: Band,
@@ -3334,10 +3569,8 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
         desc.substitute(row)?;
     }
     // The closing sweeps the arena, so a glued surface no face held (a
-    // dropped copy's) is gone now: its token licenses nothing, as a
-    // consumed side does at `OneRecordTokens::of_result`.
-    glued.act(body, tol)?;
-    let merged = body.merge_coplanar_faces_unjoined(tol)?;
+    // dropped copy's) is gone now and offers nothing.
+    let merged = body.merge_coplanar_faces_glued_unjoined(glued.classes(), tol)?;
     super::edge_join::record_killed_lineage(
         &mut killed_lineage,
         &split_from,
@@ -3976,6 +4209,30 @@ impl KeyView<'_> {
             Self::Absent => None,
         }
     }
+
+    /// The clone edge whose image is `e`, the inverse of [`Self::edge`].
+    fn edge_from(&self, e: EdgeKey) -> Option<EdgeKey> {
+        match self {
+            Self::Direct => Some(e),
+            Self::Graft(g) => g
+                .edges
+                .iter()
+                .find_map(|(from, &to)| (to == e).then_some(from)),
+            Self::Absent => None,
+        }
+    }
+
+    /// The clone face whose image is `f`, the inverse of [`Self::face`].
+    fn face_from(&self, f: FaceKey) -> Option<FaceKey> {
+        match self {
+            Self::Direct => Some(f),
+            Self::Graft(g) => g
+                .faces
+                .iter()
+                .find_map(|(from, &to)| (to == f).then_some(from)),
+            Self::Absent => None,
+        }
+    }
 }
 
 /// **Whose keys a cell the carry reads is in.** On a re-entry
@@ -4013,7 +4270,9 @@ pub(super) struct Descendants {
     /// its clone keys, read before its key view: the join minted
     /// `chord` on a segment that IS `edge` (`join::Connected::along`),
     /// so where the op drops `edge`, the chord holds its interior.
-    /// Read only where `edge` left the result.
+    /// Read forward only where `edge` left the result
+    /// ([`Self::live`]); read backward, a chord as the edge it lies
+    /// along, wherever it is ([`output_input_end`]).
     along: [Vec<(EdgeKey, EdgeKey)>; 2],
     /// Each operand's face divisions, `(new face, divided-from face)` in
     /// its clone keys, read before its key view: the join's chord-mef
@@ -4883,7 +5142,6 @@ fn carried<T: Decide + AtRestPolicy>(
             &mut confirms,
             band,
             T::region_lane(),
-            None,
         )
         .map_err(|refusal| {
             // A carried record cites the operand's record it is; a ring
@@ -5520,22 +5778,25 @@ fn cite_rows(
 /// join made on an iso-family or a carrier reading, naming the two
 /// edges as the input edges they lie on ([`join_input_edge`]), `gone`
 /// first, decided one carrier continuing through the joined vertex
-/// ([`crate::Relation::SameOriented`]). Two pieces of one input edge
-/// are one construction read twice, and an edge the op minted (a chord
-/// or a section edge) lies on no input edge, so neither is a row: the
+/// ([`crate::Relation::SameOriented`]). A chord the join minted along an
+/// input edge reads as that edge ([`Descendants::along`]), so a join onto
+/// it is a row. Two pieces of one input edge are one construction read
+/// twice, and an edge the op minted on no input edge (a section edge, a
+/// chord across a face) lies on no input edge, so neither is a row: the
 /// first is structure, the second is
-/// `work/pcert/a-join-onto-an-op-minted-edge-records-no-row.md`.
-fn join_rows<T: Real>(
+/// `work/pcert/a-join-onto-an-op-minted-edge-records-no-row.md`. Each
+/// edge is read by the op's one read-back `read`, which after a parting
+/// reads a cell the parting minted as the cell it was minted from
+/// ([`ReadBack`]).
+fn join_rows<F: Fn(Cell) -> Result<End, Unspelled>>(
     zeros: &[super::edge_join::ClassZero],
-    ledger: &Ledger,
-    views: [&KeyView<'_>; 2],
-    inputs: [&Body<T>; 2],
+    read: &ReadBack<F>,
 ) -> Vec<crate::Coincidence> {
     zeros
         .iter()
         .filter_map(|z| {
-            let gone = join_input_edge(z.gone, ledger, views, inputs)?;
-            let kept = join_input_edge(z.kept, ledger, views, inputs)?;
+            let gone = join_input_edge(z.gone, read)?;
+            let kept = join_input_edge(z.kept, read)?;
             (gone != kept).then_some(crate::Coincidence {
                 cells: [gone, kept],
                 more: [None; 3],
@@ -5548,30 +5809,193 @@ fn join_rows<T: Real>(
         .collect()
 }
 
-/// The input edge the output stage's edge `e` lies on: `e` read through
-/// each operand's view ([`KeyView`]) into its clone and back to its
-/// input by the one reader a row's cells take ([`input_end`]), kept only
-/// where that input, as it entered, holds the edge read. `None` for an
-/// edge the op minted (a chord, a section edge), which the reader leaves
-/// as itself.
-fn join_input_edge<T: Real>(
+/// The input edge the edge `e` lies on, by the op's one read-back
+/// ([`ReadBack::input_end`]); `None` for an edge the op minted, or one
+/// whose lineage that reading does not follow.
+fn join_input_edge<F: Fn(Cell) -> Result<End, Unspelled>>(
     e: EdgeKey,
+    read: &ReadBack<F>,
+) -> Option<crate::RowCell> {
+    read.input_end(Cell::Edge(e))
+        .ok()
+        .map(|(input, cell)| crate::RowCell::Input { input, cell })
+}
+
+/// **The op's one read-back from the result's cells to its input's**:
+/// `read` takes a cell of the body as it came to the parting to the cell
+/// of the op's input it lies in ([`output_input_end`]), and the parting
+/// writes into it each cell it mints ([`super::slit::part_riders`]), so
+/// every reading after the parting takes a cell the parting minted to the
+/// cell it was minted from first. The rows read cells only through
+/// [`Self::input_end`], so no reading after a parting can leave the
+/// parting's lineage out.
+pub(super) struct ReadBack<F> {
+    read: F,
+    /// Each edge the parting minted, to the edge of the body as it came
+    /// in that it was minted from, on its carrier: each division's pieces
+    /// of the edge and of every loop edge it crossed, each piece of a
+    /// boundary edge an end rests on, each parting's twin.
+    edges: crate::lineage::Minted<EdgeKey>,
+    /// Each face the parting divided off another, to that face.
+    faces: crate::lineage::Minted<FaceKey>,
+}
+
+impl<F: Fn(Cell) -> Result<End, Unspelled>> ReadBack<F> {
+    /// The read-back `read`, before any parting.
+    pub(super) fn new(read: F) -> Self {
+        Self {
+            read,
+            edges: crate::lineage::Minted::new(crate::lineage::LineageRows::EdgeDivisions(None)),
+            faces: crate::lineage::Minted::new(crate::lineage::LineageRows::FaceDivisions),
+        }
+    }
+
+    /// The cell of the op's input `cell` lies in: a cell the parting
+    /// minted read as the cell it was minted from, then by `read`. A
+    /// vertex is read as given: the parting's lineage holds no vertex,
+    /// and no row reads one back here (a parting's row is an edge and a
+    /// face, a join's two edges).
+    ///
+    /// # Errors
+    ///
+    /// `read`'s ([`Unspelled`]).
+    pub(super) fn input_end(&self, cell: Cell) -> Result<End, Unspelled> {
+        (self.read)(match cell {
+            Cell::Edge(e) => Cell::Edge(self.edges.root(e)),
+            Cell::Face(f) => Cell::Face(self.faces.root(f)),
+            Cell::Vertex(_) => cell,
+        })
+    }
+
+    /// Records that the parting minted edge `new` from `from`.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::lineage::Minted::push`]'s.
+    pub(super) fn minted_edge(
+        &mut self,
+        row: (EdgeKey, EdgeKey),
+    ) -> Result<(), crate::lineage::RowRefusal> {
+        self.edges.push(row)
+    }
+
+    /// Records that the parting divided face `new` off `from`.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::lineage::Minted::push`]'s.
+    pub(super) fn minted_face(
+        &mut self,
+        row: (FaceKey, FaceKey),
+    ) -> Result<(), crate::lineage::RowRefusal> {
+        self.faces.push(row)
+    }
+
+    /// **Every edge of `body` reads back to an input edge or as one the op
+    /// minted, and every face to an input face**, where debug assertions
+    /// are on: each stage before the reading hands its mints to it, or
+    /// keeps a surviving cell's key where it kills one. The parting reads
+    /// it on the body as it comes in and as it leaves.
+    ///
+    /// # Panics
+    ///
+    /// Where debug assertions are on and an edge reads back
+    /// [`Unspelled::Lineage`] or a face reads back to none: a stage
+    /// minted the cell and handed the read-back no lineage.
+    pub(super) fn debug_every_cell_reads_back<T: Real>(&self, body: &Body<T>) {
+        if !cfg!(debug_assertions) {
+            return;
+        }
+        for (e, _) in body.edges() {
+            let read = self.input_end(Cell::Edge(e));
+            debug_assert!(
+                read != Err(Unspelled::Lineage),
+                "edge {e:?} reads back to no input cell: a stage minted it without handing its \
+                 lineage to the read-back (provenance {:?})",
+                body.edge_provenance_of(self.edges.root(e))
+            );
+        }
+        for (f, _) in body.faces() {
+            let read = self.input_end(Cell::Face(f));
+            debug_assert!(
+                read.is_ok(),
+                "face {f:?} reads back to no input face ({read:?}): a stage minted it without \
+                 handing its lineage to the read-back (provenance {:?})",
+                body.face_provenance_of(self.faces.root(f))
+            );
+        }
+    }
+}
+
+/// **Why [`output_input_end`] reads a cell back to no input cell.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Unspelled {
+    /// An edge the op minted in an operand's clone (a chord or a section
+    /// edge the insertion minted, which the ledger's [`Incidence`]
+    /// holds): it lies on no input edge.
+    Minted,
+    /// A cell no clone holds and no lineage this reading follows takes
+    /// back to one: a cell a later stage minted on an input cell, whose
+    /// mint is not read here.
+    Lineage,
+}
+
+/// **The cell of the op's input an edge or a face of the output stage
+/// lies in**, for the parting's row ([`super::slit::part_riders`]) and
+/// the join's ([`join_input_edge`]): the cell read through each
+/// operand's view ([`KeyView`]) into its clone; an edge the join minted
+/// along an operand's edge as that edge ([`Descendants::along`]), a face
+/// through the join's divisions to the face it was divided from
+/// ([`Descendants::fragments`]); and back to the input by the one reader
+/// a row's cells take ([`input_end`]), kept only where that input, as it
+/// entered, holds the cell read. A merge or a division leaves a cell's
+/// carrier as it was, so the input cell carries the carrier the parting
+/// read.
+///
+/// The output stage's arena is operand A's clone's ([`KeyView::Direct`]),
+/// which B's cells were grafted into: so a key A's view reads is A's only
+/// where A's input, as it entered, holds it, every key the clone or the
+/// graft minted being one A's input never held. A key B's input holds is
+/// read only through the graft's own map, never compared with A's keys.
+///
+/// # Errors
+///
+/// [`Unspelled::Minted`] for an edge the op minted in a clone,
+/// [`Unspelled::Lineage`] for any other cell read back to none.
+pub(super) fn output_input_end<T: Real>(
+    cell: Cell,
     ledger: &Ledger,
     views: [&KeyView<'_>; 2],
+    desc: &Descendants,
     inputs: [&Body<T>; 2],
-) -> Option<crate::RowCell> {
-    Operand::BOTH.into_iter().find_map(|input| {
-        let key = match views[input.index()] {
-            KeyView::Direct => Some(e),
-            KeyView::Graft(g) => g
-                .edges
-                .iter()
-                .find_map(|(from, &to)| (to == e).then_some(from)),
-            KeyView::Absent => None,
-        }?;
-        let (input, cell) = input_end((input, Cell::Edge(key)), &ledger.mints);
-        super::records::holds(inputs[input.index()], cell)
-            .then_some(crate::RowCell::Input { input, cell })
+) -> Result<End, Unspelled> {
+    let mut minted = false;
+    let read = Operand::BOTH.into_iter().find_map(|input| {
+        let view = views[input.index()];
+        let key = match cell {
+            Cell::Edge(e) => {
+                let e = view.edge_from(e)?;
+                let along = desc.along[input.index()]
+                    .iter()
+                    .find_map(|&(edge, chord)| (chord == e).then_some(edge));
+                Cell::Edge(along.unwrap_or(e))
+            }
+            Cell::Face(f) => Cell::Face(desc.fragments[input.index()].root(view.face_from(f)?)),
+            Cell::Vertex(_) => return None,
+        };
+        let end = input_end((input, key), &ledger.mints);
+        if super::records::holds(inputs[end.0.index()], end.1) {
+            return Some(end);
+        }
+        if let Cell::Edge(e) = key {
+            minted |= ledger.incidence[input.index()].edge.contains_key(&e);
+        }
+        None
+    });
+    read.ok_or(if minted {
+        Unspelled::Minted
+    } else {
+        Unspelled::Lineage
     })
 }
 
@@ -5675,7 +6099,7 @@ pub(super) type Read = (End, Option<End>);
 
 /// What [`spell`] makes of a decision: its row's two cells, its further
 /// ones ([`crate::Coincidence::more`]) and its relation.
-type Spelled = (
+pub(super) type Spelled = (
     [crate::RowCell; 2],
     [Option<crate::RowCell>; 3],
     crate::Relation,
@@ -6274,7 +6698,6 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
         confirms,
         band,
         T::region_lane(),
-        None,
     )
     .map_err(refused)?;
     landed
@@ -6495,30 +6918,48 @@ pub(super) fn used_on_every_moved_face<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// **The one-record tokens a Boolean's glue minted**, lowered to its
-/// result's faces, which its output stage acts on before the merge
-/// ([`Self::act`]). Only the Boolean's result lowering builds them
-/// ([`Self::of_result`]).
+/// **The classes a Boolean's glue proposed**, lowered to its result's
+/// faces, which its output merge reads with its runs, each class whole
+/// once ([`Body::merge_coplanar_faces_glued_unjoined`]). Only the
+/// Boolean's result lowering builds them ([`Self::of_result`]).
 #[derive(Clone, Debug, Default)]
-pub(crate) struct OneRecordTokens {
-    tokens: Vec<crate::one_record::OneRecord>,
+pub(super) struct GluedClasses {
+    classes: Vec<Vec<crate::one_record::Wearer>>,
 }
 
-impl OneRecordTokens {
-    /// No token.
+/// **One glued pair, lowered**: its two records in the result's keys,
+/// A's then B's, whether their charts face one way, and the result faces
+/// each side moves where the other's record is kept.
+struct Link {
+    records: [SurfaceKey; 2],
+    agree: bool,
+    moves: [BTreeSet<FaceKey>; 2],
+}
+
+impl GluedClasses {
+    /// No class.
     pub(crate) fn none() -> Self {
         Self::default()
     }
 
-    /// **Each glued one-carrier pair's token lowered to the result's
-    /// faces through the Boolean's face lineage**, never through records
-    /// ([`lowered_faces`]): the kept and other records are the two
-    /// decided faces' records in the result's keys, and the moved set is
-    /// every result face the moved operand faces the glue read over
-    /// ([`super::glue::GlueCensus`]) left that still wears the other
-    /// record: their fragments, read through the faces the join merged
-    /// back. A pair one of whose records the result does not hold
-    /// licenses nothing. A pair whose two faces share a record asks
+    /// The classes, each its records in the operands' order.
+    pub(super) fn classes(&self) -> &[Vec<crate::one_record::Wearer>] {
+        &self.classes
+    }
+
+    /// **Each class the glue's one-carrier pairs make, lowered to the
+    /// result's faces through the Boolean's face lineage**, never through
+    /// records ([`lowered_faces`]). Pairs that share a record are one
+    /// class: pair verdicts propose which faces may be one and never
+    /// compose, so the class is read whole, every record it wears offered
+    /// (DESIGN `[operations.operators]`). Its records are listed A's
+    /// first, then B's, each side in the order of the pairs, and each
+    /// record moves every result face the decided face on its side and
+    /// that face's closure under same-record adjacency
+    /// ([`crate::one_record::moved_closure`], read on the operand) left
+    /// that still wears it: their fragments, read through the faces the
+    /// join merged back. A pair one of whose records the result does not
+    /// hold licenses nothing; a pair whose two faces share a record asks
     /// nothing.
     ///
     /// The record's relation says whether the two operand faces'
@@ -6529,14 +6970,17 @@ impl OneRecordTokens {
     /// record the result holds is the one revert leaves it
     /// ([`crate::revert::reverted_sense`]). `b` is therefore B as the
     /// caller gave it, never the reverted copy the result was built
-    /// from, whose senses revert has already turned.
+    /// from, whose senses revert has already turned. A class's first
+    /// record faces as a result face wearing it does, and each other as
+    /// its pairs say against it.
     ///
     /// # Errors
     ///
     /// [`BooleanError::JoinDesync`] where a result face an edge joins on
-    /// the other record to a moved face is no lowered face: the lineage
-    /// lost a fragment of a face the verdict was read over, a kernel
-    /// defect.
+    /// one record to a face a class moves is no lowered face (the lineage
+    /// lost a fragment of a face the verdict was read over), or where two
+    /// pairs state two chart relations between one class's records: a
+    /// kernel defect.
     pub(super) fn of_result<T: geom_brep::ScalarLanes>(
         op: BooleanOp,
         result: &Body<T>,
@@ -6546,86 +6990,147 @@ impl OneRecordTokens {
     ) -> Result<Self, BooleanError> {
         let views = [KeyView::Direct, KeyView::Graft(graft)];
         let decided = decls.one_carrier_faces();
-        let tokens: Vec<Option<crate::one_record::OneRecord>> = decls
+        let wears = |f: FaceKey, record: SurfaceKey| {
+            result.get_face(f).is_some_and(|g| g.surface == record)
+        };
+        let links: Vec<Link> = decls
             .pairs
             .iter()
-            .map(|pair| {
-                (|| {
-                    let glue = pair.one_carrier_glue()?;
-                    let (fa, fb) = (a.get_face(pair.a)?, b.face(pair.b)?);
-                    // A-clone surface keys ARE result keys (carve/clone
-                    // preserve them); B bridges through the graft.
-                    let ka = fa.surface;
-                    let kb = graft.surfaces.get(fb.record().surface).copied()?;
-                    (ka != kb && result.get_surface(ka).is_ok() && result.get_surface(kb).is_ok())
-                        .then_some(())?;
-                    let census = pair.census(a, b, &decided);
-                    let (kept, other) = match census.kept {
-                        Operand::A => (ka, kb),
-                        Operand::B => (kb, ka),
-                    };
-                    let subtracts = op == BooleanOp::Subtract;
-                    let b_sense = if subtracts {
-                        crate::revert::reverted_sense(fb.expect_described(), fb.sense())
-                    } else {
-                        fb.sense()
-                    };
-                    let charts_agree = crate::one_record::charts_agree(
-                        glue.aligned() != subtracts,
-                        [fa.sense, b_sense],
-                    );
-                    let side = census.moving();
-                    used_on_every_moved_face(&glue, (a, b), (pair.a, pair.b), &census);
-                    let view = &views[side.index()];
-                    let moved: BTreeSet<FaceKey> = census
-                        .moved
-                        .iter()
-                        .flat_map(|&f| lowered_faces(result, desc, (side, view), f))
-                        .filter(|&f| result.get_face(f).is_some_and(|g| g.surface == other))
-                        .collect();
-                    Some(crate::one_record::OneRecord::retiring(
-                        kept,
-                        vec![crate::one_record::Retired::new(other, charts_agree, moved)],
-                    ))
-                })()
+            .filter_map(|pair| {
+                let glue = pair.one_carrier_glue()?;
+                let (fa, fb) = (a.get_face(pair.a)?, b.face(pair.b)?);
+                // A-clone surface keys ARE result keys (carve/clone
+                // preserve them); B bridges through the graft.
+                let ka = fa.surface;
+                let kb = graft.surfaces.get(fb.record().surface).copied()?;
+                (ka != kb && result.get_surface(ka).is_ok() && result.get_surface(kb).is_ok())
+                    .then_some(())?;
+                used_on_every_moved_face(
+                    &glue,
+                    (a, b),
+                    (pair.a, pair.b),
+                    &pair.census(a, b, &decided),
+                );
+                let subtracts = op == BooleanOp::Subtract;
+                let b_sense = if subtracts {
+                    crate::revert::reverted_sense(fb.expect_described(), fb.sense())
+                } else {
+                    fb.sense()
+                };
+                let agree = crate::one_record::charts_agree(
+                    glue.aligned() != subtracts,
+                    [fa.sense, b_sense],
+                );
+                let lowered = |side: Operand, operand: &Body<T>, f: FaceKey, record| {
+                    crate::one_record::moved_closure(operand, &[f])
+                        .into_iter()
+                        .flat_map(|g| lowered_faces(result, desc, (side, &views[side.index()]), g))
+                        .filter(|&g| wears(g, record))
+                        .collect::<BTreeSet<FaceKey>>()
+                };
+                Some(Link {
+                    records: [ka, kb],
+                    agree,
+                    moves: [
+                        lowered(Operand::A, a, pair.a, ka),
+                        lowered(Operand::B, b, pair.b, kb),
+                    ],
+                })
             })
             .collect();
-        let tokens: Vec<crate::one_record::OneRecord> = tokens.into_iter().flatten().collect();
-        for token in &tokens {
-            let moved: Vec<FaceKey> = token.moved().into_iter().collect();
-            if crate::one_record::moved_closure(result, &moved).len() != moved.len() {
-                return Err(BooleanError::JoinDesync {
-                    what: "a result face an edge joins on the other record to a face a \
-                           one-carrier verdict moves is no fragment of a face it was read over",
-                });
-            }
-        }
-        Ok(Self { tokens })
-    }
-
-    /// **Each token's act** ([`Body::one_record`]), in glue order. A
-    /// face an earlier token moved keeps the record it was left on: a
-    /// token moves only faces that still wear its other record, so no
-    /// two verdicts compose into one neither decided.
-    ///
-    /// # Errors
-    ///
-    /// [`BooleanError::OneRecordUncertified`]: a moved boundary that
-    /// does not certify on the kept record after the glue decided it one
-    /// carrier over every face it moves, a kernel defect.
-    pub(super) fn act<T: Decide + crate::props::AtRestPolicy>(
-        &self,
-        body: &mut Body<T>,
-        tol: Tol,
-    ) -> Result<(), BooleanError> {
-        for token in &self.tokens {
-            if body.get_surface(token.kept()).is_err() {
+        let listed: Vec<SurfaceKey> = links
+            .iter()
+            .map(|l| l.records[0])
+            .chain(links.iter().map(|l| l.records[1]))
+            .fold(Vec::new(), |mut out, r| {
+                if !out.contains(&r) {
+                    out.push(r);
+                }
+                out
+            });
+        let desync = |what| Err(BooleanError::JoinDesync { what });
+        let mut facing: BTreeMap<SurfaceKey, bool> = BTreeMap::new();
+        let mut classes = Vec::new();
+        for &first in &listed {
+            if facing.contains_key(&first) {
                 continue;
             }
-            body.one_record(crate::policy_lane::KernelSite::OneRecord, token, tol)
-                .map_err(|source| BooleanError::OneRecordUncertified { source })?;
+            let sense = result
+                .faces()
+                .find(|(_, g)| g.surface == first)
+                .is_none_or(|(f, _)| result.proven_face(f).record().sense);
+            facing.insert(first, sense);
+            let mut members = vec![first];
+            let mut pending = vec![first];
+            while let Some(r) = pending.pop() {
+                for link in links.iter().filter(|l| l.records.contains(&r)) {
+                    let other = if link.records[0] == r {
+                        link.records[1]
+                    } else {
+                        link.records[0]
+                    };
+                    let stated = facing[&r] == link.agree;
+                    match facing.get(&other) {
+                        Some(&had) if had != stated => {
+                            return desync(
+                                "two one-carrier verdicts state two chart relations between \
+                                 the records of one glued class",
+                            );
+                        }
+                        Some(_) => {}
+                        None => {
+                            facing.insert(other, stated);
+                            members.push(other);
+                            pending.push(other);
+                        }
+                    }
+                }
+            }
+            let moves = |r: SurfaceKey| -> BTreeSet<FaceKey> {
+                links
+                    .iter()
+                    .flat_map(|l| {
+                        (0..2)
+                            .filter(move |&i| l.records[i] == r)
+                            .map(move |i| &l.moves[i])
+                    })
+                    .flatten()
+                    .copied()
+                    .collect()
+            };
+            let class: Vec<crate::one_record::Wearer> = listed
+                .iter()
+                .filter(|r| members.contains(r))
+                .filter_map(|&record| {
+                    let moves = moves(record);
+                    let face = moves.first().copied().or_else(|| {
+                        result
+                            .faces()
+                            .find(|(_, g)| g.surface == record)
+                            .map(|(f, _)| f)
+                    })?;
+                    Some(crate::one_record::Wearer {
+                        record,
+                        face,
+                        facing: facing[&record],
+                        moves,
+                    })
+                })
+                .collect();
+            for w in &class {
+                let moved: Vec<FaceKey> = w.moves.iter().copied().collect();
+                if crate::one_record::moved_closure(result, &moved).len() != moved.len() {
+                    return desync(
+                        "a result face an edge joins on one record to a face a glued class \
+                         moves is no fragment of a face its verdicts were read over",
+                    );
+                }
+            }
+            if class.len() > 1 {
+                classes.push(class);
+            }
         }
-        Ok(())
+        Ok(Self { classes })
     }
 }
 
@@ -6657,6 +7162,9 @@ fn lowered_faces<T: Real>(
 /// ([`gate`]): each record's two faces, carried, must lie in two shells.
 pub(super) struct Held<'a> {
     contacts: &'a ContactRecords,
+    /// How many rows the op returns beside the body, which `contacts`
+    /// cite ([`crate::Backing::Decided`]).
+    rows: usize,
     records: [&'a OperandRecords; 2],
 }
 
@@ -6666,19 +7174,22 @@ impl Held<'static> {
     fn nothing() -> Self {
         Self {
             contacts: Box::leak(Box::default()),
+            rows: 0,
             records: [Box::leak(Box::default()), Box::leak(Box::default())],
         }
     }
 }
 
 impl<'a> Held<'a> {
-    /// The records `contacts` carries from `decls`' operands.
+    /// The records `contacts` carries from `decls`' operands, citing
+    /// `rows`, the rows the op returns.
     pub(super) fn of<T: geom_brep::ScalarLanes>(
-        contacts: &'a ContactRecords,
+        (contacts, rows): (&'a ContactRecords, &[crate::Coincidence]),
         decls: &'a Glue<T>,
     ) -> Self {
         Self {
             contacts,
+            rows: rows.len(),
             records: [&decls.records_a, &decls.records_b],
         }
     }
@@ -6756,6 +7267,13 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<T::Finished, BooleanError> {
+    // A record cites a row the op hands back beside the body, which the
+    // carry renumbered it onto.
+    if held.contacts.cites_past(held.rows).is_some() {
+        return Err(BooleanError::JoinDesync {
+            what: "a contact record cites a row the op does not return",
+        });
+    }
     let mut body = body;
     // The sort reads stored rows on a spline face, which no closed-form
     // lift derives, so it reads them completed. A face completion leaves
@@ -6803,7 +7321,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
             .map(|_| ())
             .map_err(crate::NotFinished::as_slice),
     ));
-    let finished = finished.map_err(|findings| BooleanError::ResultInvalid { findings })?;
+    let finished = finished.map_err(BooleanError::result_refused)?;
     line?;
     Ok(finished)
 }
@@ -8360,7 +8878,7 @@ fn respell_through_cuts(
     let read = |(input, cell): End| ((input, cuts[input.index()].input_cell(cell)), None);
     let end = |cell| match cell {
         crate::RowCell::Input { input, cell } => Some((input, cell)),
-        crate::RowCell::Tool | crate::RowCell::Result { .. } => None,
+        crate::RowCell::Tool => None,
     };
     for row in rows {
         let [Some(x), Some(y)] = row.cells.map(end) else {
@@ -8605,7 +9123,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 _ => BooleanResultKind::Assembly,
             };
             let mut desc = Descendants::default();
-            let glued_pairs = OneRecordTokens::of_result(
+            let glued_pairs = GluedClasses::of_result(
                 op,
                 &body,
                 (a_pristine, b_pristine),
@@ -8626,7 +9144,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 merged,
                 slivers,
                 edge_joins,
-                killed_lineage,
+                mut killed_lineage,
                 class_zeros,
             } = finish_output(
                 &mut body,
@@ -8651,15 +9169,41 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 [&red.a, &red.b],
                 band,
             )?;
-            coincidences.extend(join_rows(
-                &class_zeros,
-                &ledger,
-                views,
-                [a_pristine, b_pristine],
-            ));
+            let mut read_back = ReadBack::new(|c| {
+                output_input_end(c, &ledger, views, &desc, [a_pristine, b_pristine])
+            });
+            coincidences.extend(join_rows(&class_zeros, &read_back));
             share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
-            let (parted, contacts) = super::slit::part_riders(&mut body, &contacts, band, tol)?;
-            let body = gate(body, &Held::of(&contacts, decls), band, tol)?;
+            let (parted, contacts) = super::slit::part_riders(
+                &mut body,
+                &contacts,
+                (&mut coincidences, &mut read_back),
+                band,
+                tol,
+            )?;
+            let mut seam_edges = SeamEdges::default();
+            seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
+            let (contacts, remerge) = merge_after_parting(
+                &mut body,
+                &parted,
+                contacts,
+                &mut seam_edges,
+                &mut killed_lineage,
+                band,
+                tol,
+            )?;
+            let (merged, output, edge_joins) = Remerge::fold(
+                remerge,
+                (merged, output, edge_joins),
+                &mut coincidences,
+                &read_back,
+            )?;
+            let body = gate(
+                body,
+                &Held::of((&contacts, &coincidences), decls),
+                band,
+                tol,
+            )?;
             let FallbackFates {
                 substituted,
                 uncut,
@@ -8707,7 +9251,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 null_copies: super::null_copy_rows(&red.null_edges),
                 edge_joins,
                 killed_lineage,
-                seam_edges: parted.iter().flat_map(|p| [p.kept, p.minted]).collect(),
+                seam_edges: seam_edges.listed,
                 face_fragments_a,
                 face_fragments_b,
                 cone_splits,
@@ -8987,7 +9531,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
     } = finish_output(
         &mut body,
         &mut desc,
-        &OneRecordTokens::none(),
+        &GluedClasses::none(),
         (
             &mut SeamEdges::default(),
             &[],
@@ -9007,14 +9551,22 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         [&red.a, &red.b],
         band,
     )?;
-    coincidences.extend(join_rows(&class_zeros, &ledger, [&a_view, &b_view], inputs));
+    coincidences.extend(join_rows(
+        &class_zeros,
+        &ReadBack::new(|c| output_input_end(c, &ledger, [&a_view, &b_view], &desc, inputs)),
+    ));
     share_recorded_points(
         &mut body,
         (&contacts, &coincidences),
         [&a_view, &b_view],
         band,
     )?;
-    let body = gate(body, &Held::of(&contacts, decls), band, tol)?;
+    let body = gate(
+        body,
+        &Held::of((&contacts, &coincidences), decls),
+        band,
+        tol,
+    )?;
     let own = |v: VertexKey| carved.contains(&v).then_some(v);
     let absent = |_: VertexKey| None;
     let kept: [super::discard::InResult<'_>; 2] = match kind {
@@ -10939,9 +11491,8 @@ mod tests {
         assert_eq!(
             merged,
             format!(
-                "merge_coplanar_faces: re-describing kept face {face:?}'s boundary edge \
-                 {edge:?}, whether the edge lies on both faces it bounds is undecided: {}. \
-                 {lever}",
+                "whether an edge of a face the merge keeps lies on both faces it bounds is \
+                 undecided: {}. {lever}",
                 in_band.payload()
             ),
             "the merge door: the same reading and lever"
@@ -11887,15 +12438,15 @@ mod join_row_rows {
         let edges: Vec<_> = a.edges().map(|(e, _)| e).collect();
         let (e1, e2) = (edges[0], edges[1]);
         let views = [&KeyView::Direct, &KeyView::Absent];
+        let desc = super::Descendants::default();
+        let (a, desc) = (&a, &desc);
+        let read = |ledger: Ledger| {
+            super::ReadBack::new(move |c| super::output_input_end(c, &ledger, views, desc, [a, a]))
+        };
         let margin = MarginDiag::value(2e-10);
         let zero = |gone, kept| ClassZero { gone, kept, margin };
 
-        let rows = join_rows(
-            &[zero(e1, e2)],
-            &ledger(&a, Mints::default()),
-            views,
-            [&a, &a],
-        );
+        let rows = join_rows(&[zero(e1, e2)], &read(ledger(a, Mints::default())));
         let [row] = rows.as_slice() else {
             panic!("one row for one join of two input edges, got {rows:?}");
         };
@@ -11926,7 +12477,7 @@ mod join_row_rows {
             })
             .unwrap();
         assert!(
-            join_rows(&[zero(e1, e2)], &ledger(&a, mints), views, [&a, &a]).is_empty(),
+            join_rows(&[zero(e1, e2)], &read(ledger(a, mints))).is_empty(),
             "two pieces of one input edge are one construction: no row"
         );
 
@@ -11947,14 +12498,160 @@ mod join_row_rows {
             "the split mints a key A's clone does not hold"
         );
         assert!(
-            join_rows(
-                &[zero(e1, minted)],
-                &ledger(&a, Mints::default()),
-                views,
-                [&a, &a]
-            )
-            .is_empty(),
+            join_rows(&[zero(e1, minted)], &read(ledger(a, Mints::default()))).is_empty(),
             "an edge the op minted names no input cell: no row"
+        );
+    }
+
+    /// **The joins after the parting read its mints through the op's one
+    /// read-back** ([`super::Remerge::fold`]): a class Zero the merge after
+    /// the parting joined, `gone` an edge the parting minted along input
+    /// edge `e2` (its twin, here a key the clone never held) and `kept`
+    /// input edge `e1`, is no row while the read-back holds no parting
+    /// lineage, and is the row `[e2, e1]` once the parting has written
+    /// the twin's ([`super::ReadBack::minted_edge`]). No suite fixture
+    /// reaches a class Zero in the merge after a parting, so the fold is
+    /// pinned here. *Breaks if* the fold reads its class Zeros by any
+    /// reader but the one the parting wrote into.
+    #[test]
+    fn the_joins_after_the_parting_read_its_twin_as_the_edge_it_parted() {
+        let tol = Tol::witness();
+        let a = crate::test_support::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let edges: Vec<_> = a.edges().map(|(e, _)| e).collect();
+        let (e1, e2) = (edges[0], edges[1]);
+        let mut later = a.clone();
+        let (t0, t1) = later
+            .get_curve_geom(later.get_edge(e2).unwrap().curve)
+            .unwrap()
+            .certified()
+            .unwrap()
+            .params();
+        let twin = crate::construction::Construct::split_edge(&mut later, e2, 0.5 * (t0 + t1), tol)
+            .unwrap()
+            .new_edge;
+        let views = [&KeyView::Direct, &KeyView::Absent];
+        let desc = super::Descendants::default();
+        let l = ledger(&a, Mints::default());
+        let mut read_back =
+            super::ReadBack::new(|c| super::output_input_end(c, &l, views, &desc, [&a, &a]));
+        let margin = MarginDiag::value(2e-10);
+        let fold = |read_back: &super::ReadBack<_>| {
+            let remerge = super::Remerge {
+                merged: Default::default(),
+                class_zeros: vec![ClassZero {
+                    gone: twin,
+                    kept: e1,
+                    margin,
+                }],
+            };
+            let first = (
+                Default::default(),
+                super::output_substitutions(&[], &Default::default(), &[], &[]).unwrap(),
+                Vec::new(),
+            );
+            let mut rows = Vec::new();
+            super::Remerge::fold(Some(remerge), first, &mut rows, read_back).unwrap();
+            rows
+        };
+        assert!(
+            fold(&read_back).is_empty(),
+            "before the parting writes its twin, the twin reads back to no input edge: no row"
+        );
+        read_back.minted_edge((twin, e2)).unwrap();
+        let rows = fold(&read_back);
+        let [row] = rows.as_slice() else {
+            panic!("one row once the twin reads back as the edge it parted, got {rows:?}");
+        };
+        assert_eq!(
+            row.cells,
+            [e2, e1].map(|e| crate::RowCell::edge(Operand::A, e)),
+            "the twin reads as the input edge it was parted from, gone first"
+        );
+    }
+
+    /// **The parting's read-back takes each mint to the input cell it
+    /// came from** ([`super::output_input_end`]): a chord the join minted
+    /// along an input edge reads as that edge, a fragment of an input
+    /// face as that face; an edge the clone minted on no input edge is
+    /// [`super::Unspelled::Minted`], and a key no clone and no lineage
+    /// holds [`super::Unspelled::Lineage`]. *Breaks if* an arm drops its
+    /// lineage or reads a minted edge as a lineage gap.
+    #[test]
+    fn the_read_back_takes_each_mint_to_its_input_cell() {
+        use super::{Descendants, Unspelled, output_input_end};
+        use crate::lineage::FaceDivisions;
+        let tol = Tol::witness();
+        let a = crate::test_support::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let e1 = a.edges().next().unwrap().0;
+        let f1 = a.faces().next().unwrap().0;
+        // An edge a clone of A minted by a split whose mint the reduction
+        // did not record, and a face key A does not hold: each stands for
+        // a cell a later stage minted.
+        let mut clone = a.clone();
+        let (t0, t1) = clone
+            .get_curve_geom(clone.get_edge(e1).unwrap().curve)
+            .unwrap()
+            .certified()
+            .unwrap()
+            .params();
+        let chord =
+            crate::construction::Construct::split_edge(&mut clone, e1, 0.5 * (t0 + t1), tol)
+                .unwrap()
+                .new_edge;
+        let fresh = crate::test_support_fixtures::brick_with_fresh_keys::<f64>(
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            tol,
+        );
+        let fragment = fresh
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| a.get_face(f).is_none())
+            .expect("the premise: a fresh face key A does not hold");
+        assert!(
+            a.get_edge(chord).is_none(),
+            "the premise: A does not hold the split's edge"
+        );
+        let views = [&KeyView::Direct, &KeyView::Absent];
+        let l = ledger(&a, Mints::default());
+        let read = |cell, desc: &Descendants| output_input_end(cell, &l, views, desc, [&a, &a]);
+
+        let along = Descendants::default().with_along([vec![(e1, chord)], Vec::new()]);
+        assert_eq!(
+            read(Cell::Edge(chord), &along),
+            Ok((Operand::A, Cell::Edge(e1))),
+            "a chord the join minted along an input edge reads as that edge"
+        );
+        assert_eq!(
+            read(Cell::Edge(chord), &Descendants::default()),
+            Err(Unspelled::Lineage),
+            "without the join's row, a key the ledger's clone does not hold is a lineage gap"
+        );
+
+        let mut divisions = FaceDivisions::new(LineageRows::FaceDivisions);
+        divisions.push((fragment, f1)).unwrap();
+        let fragments = Descendants::default()
+            .with_fragments([divisions, FaceDivisions::new(LineageRows::FaceDivisions)]);
+        assert_eq!(
+            read(Cell::Face(fragment), &fragments),
+            Ok((Operand::A, Cell::Face(f1))),
+            "a fragment of an input face reads as that face"
+        );
+
+        // The same edge where the ledger's clone holds it: minted.
+        let mut l = ledger(&a, Mints::default());
+        l.incidence[0] = Incidence::of(&clone, &BTreeSet::new(), &clone);
+        assert_eq!(
+            output_input_end(
+                Cell::Edge(chord),
+                &l,
+                views,
+                &Descendants::default(),
+                [&a, &a]
+            ),
+            Err(Unspelled::Minted),
+            "an edge the clone holds and no input does is minted"
         );
     }
 
@@ -11994,13 +12691,19 @@ mod join_row_rows {
         ];
         let ledger = super::ledger(&red, &decls, ([&scaffold[0], &scaffold[1]], [&a, &b])).unwrap();
         let views = [&KeyView::Direct, &KeyView::Absent];
+        let desc = super::Descendants::default();
         let (mut chords, mut read) = (0, 0);
         for (e, _) in red.a.edges() {
             assert!(
                 ledger.incidence[0].edge.contains_key(&e),
                 "the ledger's incidence holds every clone edge, chords too"
             );
-            match super::join_input_edge(e, &ledger, views, [&a, &b]) {
+            match super::join_input_edge(
+                e,
+                &super::ReadBack::new(|c| {
+                    super::output_input_end(c, &ledger, views, &desc, [&a, &b])
+                }),
+            ) {
                 Some(crate::RowCell::Input {
                     input: Operand::A,
                     cell: Cell::Edge(root),

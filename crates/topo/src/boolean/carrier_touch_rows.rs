@@ -477,20 +477,22 @@ fn floor_reads(carrier: &Curve3<f64>, span: (f64, f64), at: Point3<f64>) -> (boo
 /// ([`edge_clear_of_ball`]). The edge is [`elliptic_edge`]'s, the arc
 /// `t ∈ [0.3, 1.2]` of [`section`] (semi-axes 2 and 1); in its plane the
 /// arc runs from `(1.91, 0.30)` to `(0.72, 0.93)`. The ball of radius
-/// 1e-2 about the plane's point `(1.0, 0.45)` lies in the edge's box, so
-/// the box does not answer, and in the cover's annulus (polar radius
-/// 1.10 between 1 and 2, polar angle 0.42 within the arc's), so the
-/// cover does not either; it is 0.2 inside the ellipse, and the arc's
-/// pieces clear it. About the ellipse's point at `t = 1.204`, past the
-/// arc's end by 0.0045, the gate does not clear.
+/// 1e-2 about the plane's point `(1.830, 0.379)`, 0.016 inside the arc
+/// beside its point at `t = 0.4`, lies in the edge's box, so the box
+/// does not answer, and in the cover's annulus (polar radius 1.87
+/// between 1 and 2, polar angle 0.20 within the arc's) where the
+/// ellipse's gauge reads 0.0096 (near the major vertex it reads about
+/// half the distance), so the cover does not either; the arc's pieces
+/// clear it. About the ellipse's point at `t = 1.204`, past the arc's
+/// end by 0.0045, the gate does not clear.
 #[test]
 fn the_touch_gate_clears_an_elliptic_edge_of_a_ball_inside_the_ellipse_away_from_it() {
     let (body, edge) = elliptic_edge(false);
     let carrier = section(false);
     let tilt = core::f64::consts::FRAC_PI_3;
     let at = Point3::origin()
-        + Vec3::new(tilt.cos(), 0.0, -tilt.sin()) * 1.0
-        + Vec3::new(0.0, 1.0, 0.0) * 0.45;
+        + Vec3::new(tilt.cos(), 0.0, -tilt.sin()) * 1.830
+        + Vec3::new(0.0, 1.0, 0.0) * 0.379;
     assert!(
         boxes::edge_box(&body, edge, boxes::sweep_pad(band())).overlaps(&boxes::centred_box(
             at,
@@ -508,9 +510,46 @@ fn the_touch_gate_clears_an_elliptic_edge_of_a_ball_inside_the_ellipse_away_from
         (false, true),
         "the cover does not clear the ball inside the ellipse, and the pieces do"
     );
+    let near = crate::cover::arc_cover(&carrier, (0.3, 1.2))
+        .unwrap()
+        .distance_range(&geom::cover::Site::Point(at))
+        .0;
+    assert!(
+        (near - 0.0096).abs() < 1e-4,
+        "the cover reads the ball inside the ellipse at {near}, not its gauge's 0.0096"
+    );
     assert!(
         !edge_clear_of_ball(&body, edge, carrier.eval(1.204), 1e-2, band()).unwrap(),
         "the gate clears the elliptic edge of a ball its end enters"
+    );
+}
+
+/// **The touch gate clears an elliptic edge of a ball inside the ellipse
+/// by its cover alone** ([`edge_clear_of_ball`]): the edge of
+/// [`the_touch_gate_clears_an_elliptic_edge_of_a_ball_inside_the_ellipse_away_from_it`]
+/// and the ball of radius 1e-2 about the plane's point `(1.0, 0.45)`, in
+/// the edge's box and in the cover's annulus (polar radius 1.10, polar
+/// angle 0.42 within the arc's), about 0.4 inside the arc. The ellipse's
+/// gauge reads it at `1 − √(0.5² + 0.45²) = 0.327`, so the cover's
+/// nearest distance clears it before any piece is read, and the gate
+/// clears. Red if the gauge leaves the cover (the reading falls to the
+/// annulus's zero and the cover no longer clears).
+#[test]
+fn the_touch_gate_clears_an_elliptic_edge_of_a_ball_inside_the_ellipse_by_its_cover_alone() {
+    let (body, edge) = elliptic_edge(false);
+    let carrier = section(false);
+    let tilt = core::f64::consts::FRAC_PI_3;
+    let at = Point3::origin()
+        + Vec3::new(tilt.cos(), 0.0, -tilt.sin()) * 1.0
+        + Vec3::new(0.0, 1.0, 0.0) * 0.45;
+    assert!(
+        edge_clear_of_ball(&body, edge, at, 1e-2, band()).unwrap(),
+        "the gate does not clear the elliptic edge of the ball inside the ellipse"
+    );
+    assert_eq!(
+        floor_reads(&carrier, (0.3, 1.2), at),
+        (true, true),
+        "the cover alone does not clear the ball inside the ellipse"
     );
 }
 

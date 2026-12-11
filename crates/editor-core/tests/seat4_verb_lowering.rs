@@ -5,11 +5,10 @@
 //!
 //! The lowering the blend nodes run through is one generic function
 //! driven by a per-verb correspondence (`editor_core::verbs::blend`),
-//! the boolean runs through the two-operand lowering driven by its own
-//! (`editor_core::verbs::boolean`), the kernel doors are reached
-//! through the `verbs` run doors, and every migrated content tag is a
-//! function of the kernel's name for the verb rather than a number
-//! written inline. Every one of those is a re-plumbing, and a
+//! the boolean runs through the two-operand lowering, the kernel doors
+//! are reached through the `verbs` run doors, and every migrated content
+//! tag is a function of the kernel's name for the verb rather than a
+//! number written inline. Every one of those is a re-plumbing, and a
 //! re-plumbing's failure mode is a difference nobody looks for. So:
 //!
 //! - **The wire format**: a document carrying BOTH blends saves, loads
@@ -185,13 +184,15 @@ fn both_blends_evaluate_in_one_document() {
 /// [`the_blend_documents_evaluate_to_their_committed_digests`]:
 /// `die_fillet`, whose body moved when a blend band came to read its
 /// directions off its stored geometry. It waits on
-/// `work/onecopy/the-filleted-dies-body-moved-at-6533-and-is-pinned-unjudged.md`.
+/// `work/onecopy/the-filleted-dies-body-moved-at-6533-and-is-pinned-unjudged.md`,
+/// and again when conic radii became minted sizes, on
+/// `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`.
 /// `die_chamfer` is judged.
 #[test]
 fn the_blend_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
-        ("die_fillet", 0x81ac_5f87_2e20_3541_u64),
+        ("die_fillet", 0xf4fa_ea2b_5cc1_7e41_u64),
         ("die_chamfer", 0xbacc_688c_54ff_b021),
     ] {
         let doc = corpus::documents()

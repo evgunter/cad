@@ -1,0 +1,35 @@
+---
+id: a-sensitivity-request-is-one-gated-build-and-the-record-goes
+kind: unit
+title: A sensitivity request is one gated build with every parameter seeded, and the record, its binding and its refusals are deleted
+status: parked
+opened: 2026-12-06
+priority: P1
+cost: H
+parent: a-replay-finish-admits-a-body-the-builds-own-finish-refuses
+blocked_on: [a-replay-finish-admits-a-body-the-builds-own-finish-refuses, a-duals-tangent-holds-a-compiled-count-of-slots]
+---
+
+
+Cut from `a-replay-finish-admits-a-body-the-builds-own-finish-refuses` (Ev, PR 8350). The two designers' cuts as delivered: `probe/briefs/fork-replay-finish/build-cut-opus.md` and `build-cut-fable.md` on `boxfinish/briefs`; the probe's evidence: `probe/briefs/M27-report.md`, `probe3-dual-side-census.md` and its appendix, `fork-replay-finish/probe3-bound-both-cases.md`.
+
+## What it makes true
+
+`stackup::sensitivities` reads a dual evaluation or builds one with every parameter seeded (⌈n/K⌉ builds past the largest compiled count); the chamber verdict binds to the build's own base; a product's at-rest report is the base's. DUAL-DESIGN DL3's "no second evaluation, no build identity and no per-node refusal", ERROR-DESIGN E4's mechanism, E5's `nominal` and E1 (b) become true of the tree.
+
+- **Deleted, not adapted**: `of_record`; `evaluate_recorded`; `BoundToRecord`; `RecordBinding`; the part records' refusal sets; `NodeErrorKind::RecordRefused` and `RecordMispaired` (published by `pncad` and `pncad-py`); the report's build-identity binding and the drift comparison; the pass-to-pass threading in `stackup.rs`; `test_support::evaluate_bound` and every helper that builds a record to bind a dual; `scripts/gates/dual-doors-only-through-the-record.sh`. `OwnRecord` goes or is renamed for what it then means.
+- **Closes with it**: ONECOPY's `topos-doors-at-a-dual-take-no-tier-3-evidence-by-type` and its parked ruling (theirs to close; a note is on their log).
+
+## Its review tries to falsify
+
+- Every sensitivity on the corpus equals today's, bit for bit.
+- Nothing in production reads a second evaluation: no record type, no binding, no pin comparison left.
+- A handed dual evaluation states its slots' parameters and is rebuilt, not misread, when they do not cover the request; n above the largest count builds ⌈n/K⌉ times and agrees.
+
+## It owes
+
+**The undertaking to Ev**: a request's cost in both of today's cases (a plain build in hand or not), on the corpus and the tour, at the chosen count. Worse than 1.1 to 1.5 plain builds goes back to Ev before it merges.
+
+**Tier**: letter H; dual review. It deletes published surface and re-binds a verdict a user reads.
+
+**How the undertaking's second case is taken.** No production code hands a plain build to `sensitivities` or the stack-up door (tests only; the tour passes none), and this unit deletes the parameter. "A plain build in hand" is therefore measured as a plain build followed by a request, in a test. And check which names actually leave the Python surface: the error kinds may be published there while the doors are not bound.

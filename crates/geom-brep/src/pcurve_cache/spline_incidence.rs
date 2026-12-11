@@ -95,6 +95,7 @@
 use geom::{Curve3, NurbsSurface};
 use geom_core::k_stats::{decide, decide_reported, straddle};
 use geom_core::running::{Rounded, Tracked};
+use geom_core::spline::plan_inputs::refine_in_place;
 use geom_core::spline::{Knots, SpanLocate};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, Point3, Real, Sign, Vec3, rounding_charge,
@@ -168,17 +169,13 @@ fn span_incidence_as<T: Decide<Value = T>>(
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<Incidence, PcurveCertifyError> {
-    let n = f64::from(INCIDENCE_SAMPLES);
-    // Each fraction with the even schedule's index, or none where it is
-    // the carrier's own, read in order so each sample's foot starts from
-    // the last.
     // Each fraction with the even schedule's index, or the carrier's
     // own parameter there, read in order so each sample's foot starts
-    // from the last. A scheduled sample is the fraction, a count's
-    // ratio, between the held ends; an own sample is a place, the
-    // parameter the carrier's shape is set at.
+    // from the last. A scheduled sample is a station between the held
+    // ends; an own sample is a place, the parameter the carrier's shape
+    // is set at.
     let mut fractions: Vec<(f64, Result<u32, f64>)> = (0..=INCIDENCE_SAMPLES)
-        .map(|i| (f64::from(i) / n, Ok(i)))
+        .map(|i| (geom_core::Share::of(i, INCIDENCE_SAMPLES).get(), Ok(i)))
         .chain(
             own_parameters(carrier, (t0, t1))
                 .into_iter()
@@ -188,7 +185,7 @@ fn span_incidence_as<T: Decide<Value = T>>(
     fractions.sort_by(|a, b| a.0.total_cmp(&b.0));
     fractions.dedup_by(|a, b| a.0 == b.0);
     let samples = fractions.into_iter().map(|(_, at)| match at {
-        Ok(i) => carrier.eval(t0 + (t1 - t0) * T::count_ratio(i, INCIDENCE_SAMPLES)),
+        Ok(i) => carrier.eval(T::station(t0, t1, i, INCIDENCE_SAMPLES)),
         Err(t) => carrier.eval_at(t),
     });
     read_samples_as(name, chart, samples, band)
@@ -1023,15 +1020,18 @@ fn box_key<T: SpanLocate>(cell: &Cell<T>, q: [f64; 3], pu: usize, pv: usize) -> 
 }
 
 /// **A homogeneous row refined to a Bézier cut along `knots`**: every
-/// interior knot raised to the degree by Boehm's insertion, through the
-/// kernel's insertion plans ([`geom_core::spline::plan_inputs::refine_plan`])
-/// applied in the scalar ([`geom_core::spline::CurvePlan::apply_homogeneous`]):
-/// each ratio formed from the held knots, each step a [`blend`], so an
-/// enclosure holds the exact refined row and the `f64` bound follows the
-/// arithmetic. Not [`geom_core::spline::RingRefinement`]: it refines one
-/// `Interval` channel ([`geom_core::spline::CurvePlan::apply_certified`]),
-/// and this cut runs at every scalar, carrying the `f64` bound beside each
-/// point. `None` where a knot has no value or a plan refuses.
+/// interior knot raised to the degree by Boehm's insertion, each ratio
+/// formed from the held knots and each step a [`blend`], so an enclosure
+/// holds the exact refined row and the `f64` bound follows the
+/// arithmetic. On point knots the insertions run in place
+/// ([`refine_in_place`]); knots wider than a point take the kernel's
+/// insertion plans ([`geom_core::spline::plan_inputs::refine_plan`])
+/// applied in the scalar
+/// ([`geom_core::spline::CurvePlan::apply_homogeneous`]). Not
+/// [`geom_core::spline::RingRefinement`]: it refines one `Interval`
+/// channel ([`geom_core::spline::CurvePlan::apply_certified`]), and this
+/// cut runs at every scalar, carrying the `f64` bound beside each point.
+/// `None` where a knot has no value or an insertion refuses.
 pub(crate) fn refined<T: Decide, C: Carry<T>>(
     knots: &Knots<T>,
     row: Vec<Control<C>>,
@@ -1049,7 +1049,16 @@ pub(crate) fn refined<T: Decide, C: Carry<T>>(
     if add.is_empty() {
         return Some(row);
     }
+    let poison: Control<C> = [C::exact(T::from_f64(f64::NAN)); 4];
+    let unread =
+        |row: Vec<Control<C>>| (row.iter().all(|h| !h[3].value().is_poison())).then_some(row);
     // Every knot an insertion meets is one of the held breakpoints.
+    let none = |_: f64| T::from_f64(f64::NAN);
+    if let Some(row) =
+        refine_in_place(knots, &row, &add, &none, |x, y, t| blend(x, y, C::ratio(t))).ok()?
+    {
+        return unread(row);
+    }
     let held = Held::of(&runs);
     let fresh = |v: f64| held.at(v);
     let unit = geom_core::spline::Weights::new(vec![T::one(); row.len()]).ok()?;
@@ -1057,7 +1066,6 @@ pub(crate) fn refined<T: Decide, C: Carry<T>>(
     let mut values: Vec<T> = knots.values().to_vec();
     // The `f64` knots `values` was read from through `held`, once it has been.
     let mut read: &[f64] = &[];
-    let poison: Control<C> = [C::exact(T::from_f64(f64::NAN)); 4];
     let mut row = row;
     for plan in &plans {
         let pairs: Vec<(Control<C>, T)> = row.iter().map(|c| (*c, c[3].value())).collect();
@@ -1075,7 +1083,7 @@ pub(crate) fn refined<T: Decide, C: Carry<T>>(
         values = held.carried(read, &values, next);
         read = next;
     }
-    (row.iter().all(|h| !h[3].value().is_poison())).then_some(row)
+    unread(row)
 }
 
 /// **The held breakpoint for a knot's `f64` value**: the first run, in

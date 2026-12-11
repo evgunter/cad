@@ -57,3 +57,9 @@ cut and `rims_crossing…` refuse as before. Re-homed:
 `a-planes-four-walls-at-one-vertex-are-read-by-no-presentation`
 (`rims_crossing…`), and EMBEDWALK's
 `a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor`.
+
+Followed by `a-plane-tangent-to-a-hole-refuses-departure-at-its-plate-and-cutter-vertex-on-main`
+(PR 8469): `unsigned_against` typed every both-shared corner with no
+one-conic reading, a plane's two collinear shared lines included, and the
+plate and cutter's union refused at once at their tangent vertex; it now
+types only a corner holding a curved wall.

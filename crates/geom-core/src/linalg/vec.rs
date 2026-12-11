@@ -421,6 +421,14 @@ impl<T: Real> Vec2<T> {
         self.direction_and_length().0
     }
 
+    /// This vector scaled by the power of two its normalization reads it
+    /// at ([`Vec2::normalize`]'s prescale): exact, the same direction,
+    /// and squares that neither overflow nor underflow for any finite
+    /// vector. For a formula that reads only a vector's direction.
+    pub(crate) fn prescaled(self) -> Self {
+        prescaled(self, self.norm_witness()).0
+    }
+
     /// `(direction, length)`: [`normalize`](Self::normalize)'s unit
     /// vector beside this vector's Euclidean length, both read through
     /// the one prescale. Wherever the largest component lies in

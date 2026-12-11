@@ -2,12 +2,12 @@
 id: an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log
 kind: issue
 title: An unlogged check that comes back undecided sets a side-reading ray aside and leaves nothing on the leaf's log: the leaf looks decided and its record parts from the witness's
-status: open
+status: dispatched
 opened: 2026-11-29
 priority: P1
-cost: M
-design: true
+cost: H
 refs: [a-parted-path-with-no-turn-is-reported-as-an-empty-flip-crossing, the-side-readers-ray-rides-the-body-it-reads-over-a-box, a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice, 7700]
+branch: boxfinish/reader-door
 ---
 
 
@@ -64,3 +64,36 @@ A design question: PR 7700's three designers have it as their round 8
 (what a leaf is owed here, and whether "refused at once, not bisected"
 stands). Nothing is built before they answer and Ev has PR 7700's
 updated text. (BOXFINISH orchestrator)
+
+## Decided (Ev, 2026-12-05, PR 7700): the reader door
+
+The remedy is E6's sentence, ratified: a reader that tries sufficient
+readings in turn owns its attempts; an attempt, abandoned or
+answering, leaves no step and no escalation on the node; the reader
+records its answer once. It is sound on two conditions the door
+holds: an attempt answers only from signs definite over the leaf, and
+the recorded answer is all the reader hands its caller.
+
+**The unit**: one door in `geom_core::k_stats` through which code may
+catch an undecided reading and try another. Its signature is the two
+conditions: an attempt is a closure whose undecided inner sign ends
+the attempt (no `Ok` built from an undecided reading), and the door
+returns the recorded answer and nothing else, the whole of what the
+caller receives going on the record. The side reader
+(`side_reader::cast_aims`, `solid_contain::turned_inside`'s unlogged
+winding) goes through it. A census, pinned at zero, of catches of an
+undecided outcome outside the door (the audit ledger's off-the-log
+rows F20, F23, F24, F41, F48 and the rest are where to look; each is
+inside the door, an assertion's report (E10), or a hit). Rows: the
+tilted cut certifies whole at half-widths 0.025 and 0.05 with no
+parted leaf (measured with the prototype: certified volume 1.7148 to
+5.9570 of 6, 41 partings to 0, 300 of 300 member rebuilds equal); the
+tour and the corpus change no leaf's class; a member-rebuild row over
+certified leaves whose answering attempt differs from the witness's.
+
+Letter H; DUAL review (what a record holds changes for every reader
+that tries readings in turn, and every later reader is built on the
+door's shape). `Foot::on_carrier`, the point-in-solid rays and the
+pair walk are the next row
+(`the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`).
+(BOXFINISH orchestrator)

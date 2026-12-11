@@ -25,7 +25,7 @@ use editor_core::{
 };
 use fixture::resolver::with_resolver;
 use fixture::round_trip::{composed, same_up_to_ids};
-use fixture::{could_look, flip, head, insert, insert_pinned, len, plane, rest, run, solve, step};
+use fixture::{could_look, head, insert, insert_pinned, len, plane, rest, run, solve, step};
 use geom_core::Tol;
 
 // ---- substrate ----
@@ -318,7 +318,7 @@ fn a_standoff_places_the_copy_and_declares_no_contact() {
     let (doc, _, _) = plane_seated(
         doc,
         top,
-        fixture::mate(plane(head(p.top_cap(top))), flip(standoff)),
+        fixture::opposed(plane(head(p.top_cap(top))), standoff),
         len(1.0),
         len(1.0),
     );

@@ -64,3 +64,29 @@ itself moves nothing here: on its branch (merge base `d196c12ea`) the
 row passes locally and on hosted `probe.yml` (run 47454104174), and
 reverting its respellings in `geom-brep`, `geom`'s `about_middle` or
 topo's `aim_turn` leaves the reading unchanged.
+
+## Pinned at 1e-12 (GREEN, `green/flush-union-pin`, 2026-12-05)
+
+The row now runs under `test_utils::pinned_red::row` at ε = 1e-12: it
+must stop there on the `Interval` union's `CrossingInsertion` at
+`EdgeKey(11v1)`, `check: EndpointEnd, sample: 8`, enclosure
+`hi: 1.3642420526593924e-12`, `predicate: Some("carrier_endpoint_end")`
+(the bytes above), and goes red if it passes or stops any other way. At
+the default ε and 1e-6 it runs as written. Hosted `probe.yml` on main
+`2155f5259d`: red at 1e-12 with those bytes (run 47604258521), green at
+1e-6 (run 47604260948). A diagnostic probe printing both operations
+(run 47604262928) reads the `f64` union building and the `Interval`
+union refusing, so the refusal is `Interval`'s, as above. The bisect above holds on
+hosted CI: `probe.yml` on `d196c12ea` (PR 7609's first parent) passes at
+1e-12 (run 47604847059).
+GREEN's row
+`main-red-a-flush-union-at-the-session-boxs-wall-escalates-its-endpoint-end-check-at-1e-12`
+closed onto this one. Lifting the pin is part of this row's fix: when
+the `Interval` union builds at 1e-12 (or refuses at `bool_contact_edge`,
+which the row's skip names), the pin reds and comes out.
+
+Reproduce: `gh workflow run probe.yml --ref main -f package=sweep -f
+filter='test(/a_flush_union_at_the_session_boxs_wall_holds$/)' -f
+eps=1e-12` reads green while the stop holds; the same probe on a branch
+that calls `a_flush_union_at_the_session_boxs_wall_holds_row` directly
+prints the refusal.

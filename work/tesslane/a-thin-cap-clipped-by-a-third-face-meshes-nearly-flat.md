@@ -47,3 +47,23 @@ Main's trimmed lane (PR 7198, retired by PR 7573) took any CDT triangle with a s
 ## What a cure has to tell apart
 
 A thin region, where a face's patch can lie on its neighbour's surface, from a whole patch laid on its rim with no thin region: main's trimmed sphere arm and rowless cylinder arm lay the second on ordinary bodies, so "every corner is a shared point" does not separate them; the pair trigger does by asking the same of the face across, which a third face's corner defeats. No cure is proposed here.
+
+- 2026-12-05 — (TESSLANE, `tesslane/certificate-decides` integrated with `tesslane/join-split` at 0ac014e78ff) **One more cell of the family, at δ sizing.** The cap of `sweep` `snowman::a_cap_thinner_than_delta_encloses_its_volume` toward latitude 68°, azimuth 0°, height 0.03, at δ 0.1: 0.6576 of the body's volume while the chart lane sized at δ/2 (join-split alone), 0.2437 with every chart-lane face sized at δ. Mechanism, read off `mesh::join::census`' split list on the integrated tree: the list is empty on every face of the cap at δ 0.1, so neither the pair trigger nor the foot acts, and the cap is the two lanes' own triangulation of a rim that holds fewer chord points at δ (10 sphere triangles, 10 on the box's plane face, 2 on the third). With the split point forced to the chart midpoint the mesh is the same to every digit, so at δ 0.1 the cell no longer witnesses the foot. The same cap at δ 0.05 does (split lists of 6 and 9 sides; 0.6576 at the foot, `FoldedTriangle` at the chart midpoint) and at δ 0.03 the join again splits nothing and it encloses 0.7375 either way. The row holds the δ 0.1 cell to a closed manifold of positive volume, beside the latitude-45° cell (0.2383, split list empty).
+- 2026-12-05 — (TESSLANE, PR 7615 at `8851f0af83` against main at `8c59af5f8e`, which has PR 7573's join) **It is a family at δ sizing, not the one cell above.** Sizing every chart-lane face at δ about halves its triangles, and a cap lower than δ can then lose most of its volume: the certificate bounds each triangle's distance from its face and says nothing of volume (`crates/mesh/README.md`, "δ does not bound volume"). Two scans, each head against main, same construction (`snowman`'s `cap(lat, az, h)`: the unit ball less the box `x ≥ 0.5`, met with the half space toward `dir(lat, az)` at `1 − h`), ε `10⁻⁹`:
+  - *This lane's*, 16 caps × δ 1, 0.3, 0.1, 0.05, 0.03, 0.01, 3·10⁻³, 10⁻³ = 128 cells (latitudes 45° to 80°, azimuths 0°, 20°, 30°, 300°, h 0.03 and 0.05, and the snowman's h 0.001 cap; a 17th, latitude 69° azimuth 300°, does not build on either tree). Every cell meshes a closed manifold of positive volume on both trees; none refuses. Under half the body's volume: 24 on the head, 16 on main. Eight cells fall from at least half on main to under half on the head and none rises:
+
+    | lat | az | h | δ | main | head | triangles main → head |
+    |---|---|---|---|---|---|---|
+    | 45° | 300° | 0.03 | 0.1 | 0.621 | 0.238 | 14 → 14 |
+    | 55° | 300° | 0.03 | 0.1 | 0.616 | 0.034 | 20 → 18 |
+    | 68° | 0° | 0.03 | 0.1 | 0.658 | 0.244 | 52 → 22 |
+    | 68° | 20° | 0.03 | 0.1 | 0.518 | 0.281 | 56 → 24 |
+    | 69° | 0° | 0.03 | 0.1 | 0.620 | 0.168 | 66 → 26 |
+    | 72° | 20° | 0.03 | 0.05 | 0.695 | 0.020 | 88 → 58 |
+    | 80° | 0° | 0.03 | 0.05 | 0.793 | 0.325 | 88 → 54 |
+    | 80° | 0° | 0.03 | 0.03 | 0.801 | 0.326 | 114 → 70 |
+
+    Seven of the eight have h < δ and the eighth h = δ. The least share on the head is 0.020.
+  - *The addendum review's*, 17 three- and two-face caps × 8 δ = 136 cells: every cell closed and positive on both trees, none refused; under half 48 on the head against 32 on main; 16 cells fall from at least half to under half, none rise, all 16 with h < δ. Its two cells quoted to this lane (latitude 55°, azimuth 300°, δ 0.1: 0.616 → 0.034; latitude 69°, δ 0.1: 0.620 → 0.168) are in the table above to the digit. The two scans' caps are not the same list, so the counts are not expected to agree.
+
+  The mechanism of the row's own cell (latitude 68°, δ 0.1: an empty split list, the same mesh with the split point forced to the chart midpoint) is the line above and both reviews confirmed it; it is not shown to be the mechanism of every cell here.

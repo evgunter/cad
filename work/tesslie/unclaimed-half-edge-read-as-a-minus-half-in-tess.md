@@ -88,3 +88,11 @@ self-pair checks, and `merge_faces.rs`' `#[cfg(test)]` tear hooks.
 Cut out of TESS by its semantic-seam split (`work/README.md`, Track size) when TESS measured 146 budget points against 30. Moved by `git mv`; the id and body are unchanged.
 
 Moved from TESSWALK to TESSLIE on 2026-11-20, by `git mv`, when TESSWALK merged into TESSLIE: TESSWALK held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TESSLIE carries.
+
+## Re-read against the tree (2026-12-10)
+
+Both sites survive, and PR 8613 moved one of them.
+- `crates/mesh/src/boundary.rs`, `loop_half_edges` (was `walk.rs`' loop walk): `edge.he_plus == hek`. `loop_edges` projects it. The memo key, the chord pass, the planar lane and `sizing` read the direction through it.
+- `crates/mesh/src/trimmed.rs`, the chart lane's `loop_polygon` (was "the trimmed-face loop walk"): `let forward = edge.he_plus == hek`.
+
+`grep he_plus ==` over `crates/mesh/src` finds no other direction or mate read; every other hit is a doc comment, or `chords`' face pair, which reads both slots. `topo::Edge::claim` is still `pub(crate)` (`entity.rs`), so the repair's precondition, a public direction read, still stands. The other slates' tables cite `walk.rs` at the moved site. I did not edit them: one file, one item.

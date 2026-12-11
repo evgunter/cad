@@ -54,8 +54,8 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
     let s = SymRules::shipped();
     assert_eq!(SymRules::default(), s, "one default");
     assert!(
-        s.trig_of_atan && s.early_ab && s.sqrt_square && s.pythagoras && s.common_factor,
-        "rule D, rules A/B per node and rule E ship: {s:?}"
+        s.trig_of_atan && s.early_ab && s.sqrt_square && s.pythagoras,
+        "rule D and rules A/B per node ship: {s:?}"
     );
     assert!(
         s.canonical_root && s.decision_read,
@@ -71,7 +71,6 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
             && !off.early_ab
             && !off.sqrt_square
             && !off.pythagoras
-            && !off.common_factor
             && !off.manifest_sign
             && !off.canonical_root
             && !off.abs_square
@@ -123,7 +122,6 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
             early_ab: false,
             trig_of_atan: false,
             angle_sum: false,
-            common_factor: false,
             manifest_sign: false,
             canonical_root: false,
             abs_square: false,
@@ -145,7 +143,6 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
             early_ab: true,
             trig_of_atan: true,
             angle_sum: true,
-            common_factor: true,
             manifest_sign: true,
             canonical_root: true,
             abs_square: true,
