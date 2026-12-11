@@ -2364,4 +2364,161 @@ mod tests {
             );
         }
     }
+
+    /// **A leaning prism's top corner** (review probe): the trapezoid
+    /// `(0,0), (2,0), (2,1), (s,1)` in the `xz` plane extruded to
+    /// `y = −1.5`, so `x ≥ s z`. Its top corner `(s, 0, 1)` turns the
+    /// edges to `(2, 0, 1)` (dihedral 90°) and to `(s, −1.5, 1)`
+    /// (dihedral `90° + atan s`): an asymmetric turn, and for `s > 0`
+    /// the third edge leaves `p` at an obtuse face angle to the first.
+    fn leaning(s: f64) -> topo::Body<f64> {
+        use geom_core::{Point2, Point3, Vec3};
+        crate::test_support::prism_on(
+            crate::test_support::sketch_from_axes(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Tol::witness(),
+            ),
+            vec![
+                (Point2::new(0.0, 0.0), 0.0),
+                (Point2::new(4.0, 0.0), 0.0),
+                (Point2::new(4.0, 1.0), 0.0),
+                (Point2::new(s, 1.0), 0.0),
+            ],
+            1.5,
+            Tol::witness(),
+        )
+    }
+
+    /// **An asymmetric overrun's mitre region holds both bands, the
+    /// run-out behind `p` included.** On [`leaning`] at lean `s`, the
+    /// two top edges from `(s, 0, 1)` filleted at `r`: unequal dihedrals
+    /// (90° and `90° + atan s`), so the mitre plane misses `p`, and an
+    /// overrun (for `s > 0`) whose far band's foot on the third edge
+    /// stands `s·r` behind `p` along the first edge, past the radius off
+    /// either edge. Each band is sampled at every station along its edge and
+    /// behind `p`, its arc between its feet kept where it lies in the
+    /// body and outside the other band's removed prism (the kite less
+    /// the disc: `tests/band_turn_overrun_fillet.rs`' oracle). Every
+    /// sample stands in [`super::mitre_region`]'s ball.
+    ///
+    /// Red on two mutants the symmetric fixtures leave green: the
+    /// trimline windows over the edge span only (no run-out), and the
+    /// edges' covers widened by `r`.
+    #[test]
+    fn an_asymmetric_overruns_mitre_region_holds_both_bands() {
+        use geom_core::{Point3, Vec3};
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).expect("the run's band");
+        for (s, r) in [(3.0, 0.3), (-0.5, 0.3)] {
+            let body = leaning(s);
+            let corner = [s, 0.0, 1.0];
+            let ends = [[4.0, 0.0, 1.0], [s, -1.5, 1.0]];
+            let halves: [(Vec3<f64>, f64); 6] = [
+                (Vec3::new(0.0, 0.0, 1.0), 1.0),
+                (Vec3::new(0.0, 0.0, -1.0), 0.0),
+                (Vec3::new(0.0, 1.0, 0.0), 0.0),
+                (Vec3::new(0.0, -1.0, 0.0), 1.5),
+                (Vec3::new(1.0, 0.0, 0.0), 4.0),
+                (Vec3::new(-1.0, 0.0, s), 0.0),
+            ];
+            let inside = |x: Point3<f64>| {
+                halves
+                    .iter()
+                    .all(|(n, d)| n.dot(x - Point3::origin()) <= d + 1e-9)
+            };
+            let point = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            let near =
+                |x: Point3<f64>, y: [f64; 3]| (x - Point3::new(y[0], y[1], y[2])).norm() < 1e-9;
+            let edge = |b: [f64; 3]| {
+                topo::query::all_edges(&body)
+                    .into_iter()
+                    .find(|&e| {
+                        let (u, v) = body.edge_vertices(e).unwrap();
+                        (near(point(u), corner) && near(point(v), b))
+                            || (near(point(u), b) && near(point(v), corner))
+                    })
+                    .unwrap_or_else(|| panic!("s {s}: the edge to {b:?}"))
+            };
+            let req = crate::blend::battery::BlendRequest {
+                body: &body,
+                edges: ends.iter().map(|&b| edge(b)).collect(),
+                size: geom_core::Size::fixture(r),
+            };
+            let verdict = crate::blend::battery::run_battery(&req, band)
+                .unwrap_or_else(|e| panic!("s {s}: the battery passes, got {e:?}"));
+            let [turn] = &verdict.turns[..] else {
+                panic!("s {s}: one turn, got {}", verdict.turns.len());
+            };
+            assert!(turn.overrun().is_some(), "s {s}: the turn overruns");
+            let links = turn.meet.trihedron.edges.map(|e| {
+                verdict
+                    .chains
+                    .iter()
+                    .flat_map(|c| c.links())
+                    .find(|l| l.edge == e)
+                    .unwrap()
+            });
+            let p = point(turn.vertex);
+            let region = super::mitre_region(&body, turn, links, p);
+            let cylinder = |l: &Link<f64>| {
+                let Surface::Cylinder { frame, radius } = l.blend.surface else {
+                    panic!("s {s}: a fillet band is a cylinder");
+                };
+                let axis = geom::Line {
+                    origin: frame.origin(),
+                    dir: frame.axis_unit(),
+                };
+                (axis, radius.get())
+            };
+            let trims = |l: &Link<f64>| {
+                l.supports()
+                    .map(|f| l.trim_on(f).unwrap().0.as_line().expect("a line trimline"))
+            };
+            // Inside band `j`'s removed prism: on the edge's side of both
+            // its trimlines and off its cylinder.
+            let removed = |j: usize, x: Point3<f64>| {
+                let (axis, radius) = cylinder(links[j]);
+                let u = axis.dir.get();
+                trims(links[j]).iter().all(|line| {
+                    let t = line.foot(p);
+                    let w = (t - p) - u * (t - p).dot(u);
+                    (x - t).dot(w) < -1e-9
+                }) && (x - axis.foot(x)).norm() > radius + 1e-9
+            };
+            let (mut sampled, mut behind, mut stray) = (0, 0.0_f64, 0.0_f64);
+            for (i, l) in links.iter().enumerate() {
+                let (axis, radius) = cylinder(l);
+                let feet = trims(l);
+                for k in 0..=240 {
+                    let t = -4.0 + 8.0 * f64::from(k) / 240.0;
+                    let e = p + turn.meet.out[i] * t;
+                    let c = axis.foot(e);
+                    let [a, b]: [Vec3<f64>; 2] = feet.map(|f| f.foot(e) - c);
+                    for j in 0..=16 {
+                        let w = f64::from(j) / 16.0;
+                        let x = c + (a * (1.0 - w) + b * w).normalize() * radius;
+                        if !inside(x) || removed(1 - i, x) {
+                            continue;
+                        }
+                        sampled += 1;
+                        behind = behind.min((x - p).dot(turn.meet.out[i]));
+                        stray = stray.max(region.stand_off(x));
+                    }
+                }
+            }
+            assert!(sampled > 1000, "s {s}: {sampled} band points");
+            if s > 0.0 {
+                assert!(
+                    behind < -2.0 * r,
+                    "s {s}: the run-out reaches {behind} behind p, not past twice the radius"
+                );
+            }
+            assert!(
+                stray <= 1e-12,
+                "s {s}: a band point stands {stray} outside the mitre's region {region:?}"
+            );
+        }
+    }
 }
