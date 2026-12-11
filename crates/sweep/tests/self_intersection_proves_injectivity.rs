@@ -12450,6 +12450,13 @@ fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
                     "[sector rod] {degrees}° r {r:e}, {pose}, {scalar}: {:?} {:?}",
                     report.verdict, report.receipt
                 );
+                if let Embedding::Refused(EngineRefusal::Budget { a, b, .. }) = &report.verdict {
+                    println!(
+                        "SOFT SECTOR {degrees} {r:e} {pose} {scalar}: {:?} {:?}",
+                        surface(&body, *a),
+                        surface(&body, *b)
+                    );
+                }
                 let refuses = posed && r <= 1e-4 && scalar == "Interval" && tol().eps() < 1e-9;
                 let departs = pose == "a hundred units out" && r <= 1e-6;
                 let read = match report.verdict {

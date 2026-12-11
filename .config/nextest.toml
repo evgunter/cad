@@ -22,6 +22,7 @@
 # (.github/workflows/fast-set-drift.yml, scripts/fast-set-drift.py).
 
 [profile.ci]
+success-output = "immediate"
 fail-fast = false
 # A failing test's output is printed again at the end of the run, and its
 # name, panic and seed land in junit.xml, which scripts/nextest-failures.py
