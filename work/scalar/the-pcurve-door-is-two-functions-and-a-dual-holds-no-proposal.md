@@ -114,3 +114,15 @@ Ev ruled the question above on `[ev]` PR 8100 (DL5.3's paragraphs after "holds n
 `PcurveCache::recertify` itself is still `T: Decide` with an `Option` lane: `restated` (reached from `carry_rows`) calls it, and it closes with item 1.
 
 6. **`docs/DUAL-DESIGN.md` DL3's "the tier-3 pcurve pass has no dual caller"** is false by type and by run (the dual corpus calls the pass through `validate_geometric_structural`). What is true today: a dual may run the pass; it re-certifies no stored row; it still derives and certifies a face's missing rows until items 1–3 land. The unit's last slice makes the sentence true or proposes its re-wording; DL3 is not edited here.
+
+## `Carry` is deleted (2026-12-11, `oneround/spline-drift`, PR 9012)
+
+Evidence for "`spline_incidence.rs` is not one algorithm with private
+types": PR 9012 deletes `Carry` and its `Tracked` impl. `Cell<T>`,
+`Cut<T>` and `Control<T> = [T; 4]` hold plain `T`, `blend` is
+`SpanLocate::homogeneous_step`, `Fraction::At` holds an `f64`, and
+`Net::floor` is the box or slab gap with no `f64` charge.
+`curve_face/line_patch.rs` reads `Cell<T>` and `Cut::<T>::of` directly,
+and `composite/walk.rs` reads `Control<T>` and `refined` unchanged. A
+`Certifies` bound on the file meets those two readers at `SpanLocate` and
+`Decide` as before, with no carry type between.
