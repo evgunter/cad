@@ -10839,11 +10839,13 @@ fn continues(e: &Rim, o: &Rim, v: VertexKey) -> bool {
     if o.uses.len() != 1 || !one_conic(e, o) || e.ends[0] == e.ends[1] || o.ends[0] == o.ends[1] {
         return false;
     }
-    // Where one arc starts at the parameter the other ends at, as stored
-    // (one enclosure), the two run from the first's start to the second's
-    // end; elsewhere they are read by their widths. Either is read at
-    // `Interval` against a turn's enclosure, and a NaN reads as more than
-    // a turn.
+    // Two arcs whose far ends are one vertex, by key, close the conic:
+    // together they are its whole turn. Elsewhere, where one arc starts at
+    // the parameter the other ends at, as stored (one enclosure), the two
+    // run from the first's start to the second's end, and otherwise they
+    // are read by their widths, each at `Interval` against a turn's
+    // enclosure; a NaN reads as more than a turn.
+    let far = |r: &Rim| if r.ends[0] == v { r.ends[1] } else { r.ends[0] };
     let same = |a: Interval, b: Interval| a.lo() == b.lo() && a.hi() == b.hi();
     let total = if same(se.1, so.0) {
         so.1 - se.0
@@ -10852,7 +10854,7 @@ fn continues(e: &Rim, o: &Rim, v: VertexKey) -> bool {
     } else {
         (se.1 - se.0) + (so.1 - so.0)
     };
-    let within_a_turn = total.hi() <= turns(1.0).hi();
+    let within_a_turn = far(e) == far(o) || total.hi() <= turns(1.0).hi();
     if !within_a_turn {
         return false;
     }
