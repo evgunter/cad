@@ -991,12 +991,14 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
 /// window from the vertex `p` and the edge's far end to where the turn
 /// ends it: the crossing on the shared face ([`TurnMeet::crossing`]),
 /// the foot on the band's other face ([`Turn::foot_on`]). The mitre
-/// arc, and an overrun's cut-off arc, lie in the triangle of `p` and
-/// those two ends (each arc's end tangents meet on a line through `p`),
-/// and a band point behind `p` stands on a segment from a station's
-/// triangle to the mitre, so the hull holds both bands up to the
-/// turn's own cut. An edge or a trimline with no cover reads the poison
-/// ball ([`ExtentBall::of_covered`]), which the section door escalates.
+/// arc lies in the triangle of `p` and its two ends, where its end
+/// tangents meet; an overrun's cut-off arc in the triangle of `p`, the
+/// mitre's end and the far foot. A band point behind `p` stands on a
+/// segment from a station's triangle to the mitre or the cut-off, so the
+/// hull holds both bands up to the turn's own cut. A run that does not
+/// read (a vertex, a cover, a line trimline or a foot missing) reads the
+/// poison ball ([`ExtentBall::of_covered`]), which the section door
+/// escalates.
 ///
 /// [`TurnMeet::crossing`]: crate::blend::band_end::TurnMeet::crossing
 fn mitre_region<T: Decide>(
@@ -1007,7 +1009,12 @@ fn mitre_region<T: Decide>(
 ) -> ExtentBall<T> {
     let shared = turn.meet.trihedron.shared;
     let band_cover = |l: &Link<T>| -> Option<geom::cover::Cover<T>> {
-        let far = point_of(body, if l.start == turn.vertex { l.end } else { l.start })?;
+        let far_end = if l.start == turn.vertex {
+            l.end
+        } else {
+            l.start
+        };
+        let far = point_of(body, far_end)?;
         let edge = topo::edge_cover(body, l.edge).ok()?;
         l.supports().into_iter().try_fold(edge, |hull, face| {
             let ended = if face == shared {
@@ -2191,5 +2198,172 @@ mod tests {
             "{rendered}"
         );
         assert!(!rendered.contains("  "), "no run of spaces: {rendered}");
+    }
+
+    /// **A frustum over `[0, 2]²`, its walls leaning out by `-s` per unit
+    /// height** (`s < 0`): `x, y ∈ [s z, 2 − s z]`, `z ∈ [0, 1]`, two
+    /// prisms on its trapezoids met. Its top edges' dihedral is
+    /// `90° − atan |s|`, acute, so a fillet's trimlines stand farther
+    /// than its radius off the edge.
+    fn overhung_frustum(s: f64) -> topo::Body<f64> {
+        use geom_core::{Point2, Point3, Vec3};
+        let trapezoid = |(z0, z1): (f64, f64)| {
+            vec![
+                (Point2::new(s * z0, z0), 0.0),
+                (Point2::new(2.0 - s * z0, z0), 0.0),
+                (Point2::new(2.0 - s * z1, z1), 0.0),
+                (Point2::new(s * z1, z1), 0.0),
+            ]
+        };
+        let prism = |o: Point3<f64>, u: Vec3<f64>, z: (f64, f64)| {
+            crate::test_support::prism_on(
+                crate::test_support::sketch_from_axes(
+                    o,
+                    u,
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Tol::witness(),
+                ),
+                trapezoid(z),
+                10.0,
+                Tol::witness(),
+            )
+        };
+        // The second reaches past the first's top and bottom, so the two
+        // share no face plane.
+        let along_y = prism(
+            Point3::new(0.0, 5.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            (0.0, 1.0),
+        );
+        let along_x = prism(
+            Point3::new(-5.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            (-0.25, 1.5),
+        );
+        crate::test_support::realized(
+            topo::boolean::BooleanOp::Intersect,
+            &along_y,
+            &along_x,
+            Tol::witness(),
+        )
+    }
+
+    /// **A mitred fillet turn's section is read over a ball holding both
+    /// bands.** Each fixture is a symmetric turn at `p`, both top edges
+    /// from it filleted at `r`, so its mitre lies in the plane through
+    /// `p` normal to `u₁ − u₂`. Each band is sampled over its whole run
+    /// and past `p`: at each station, the arc about the band's axis
+    /// between its feet on its two trimlines, kept on its side of the
+    /// mitre. Every sample stands in [`super::mitre_region`]'s ball.
+    ///
+    /// The samples reach past the links' arms about `p` (the far end's
+    /// arc stands off the edge's end), so a ball read off the arms does
+    /// not hold them; on the overhung frustum they stand past the
+    /// radius off the edge (the trimlines stand `r·cot(θ/2)` off).
+    #[test]
+    fn a_turns_mitre_region_holds_both_bands() {
+        use geom_core::{Point3, Vec3};
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).expect("the run's band");
+        let fixtures = [
+            (
+                "a box's top corner",
+                crate::test_support::brick((0.0, 2.0), (0.0, 1.5), (0.0, 1.0), tol),
+                0.1,
+                [0.0, 0.0, 1.0],
+                [[2.0, 0.0, 1.0], [0.0, 1.5, 1.0]],
+            ),
+            (
+                "an overhung frustum's top corner",
+                overhung_frustum(-2.0),
+                0.3,
+                [-2.0, -2.0, 1.0],
+                [[4.0, -2.0, 1.0], [-2.0, 4.0, 1.0]],
+            ),
+        ];
+        for (what, body, r, corner, ends) in fixtures {
+            let point = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            let near =
+                |x: Point3<f64>, y: [f64; 3]| (x - Point3::new(y[0], y[1], y[2])).norm() < 1e-9;
+            let edge = |b: [f64; 3]| {
+                topo::query::all_edges(&body)
+                    .into_iter()
+                    .find(|&e| {
+                        let (u, v) = body.edge_vertices(e).unwrap();
+                        (near(point(u), corner) && near(point(v), b))
+                            || (near(point(u), b) && near(point(v), corner))
+                    })
+                    .unwrap_or_else(|| panic!("{what}: the edge to {b:?}"))
+            };
+            let req = crate::blend::battery::BlendRequest {
+                body: &body,
+                edges: ends.iter().map(|&b| edge(b)).collect(),
+                size: geom_core::Size::fixture(r),
+            };
+            let verdict = crate::blend::battery::run_battery(&req, band)
+                .unwrap_or_else(|e| panic!("{what}: the battery passes, got {e:?}"));
+            let [turn] = &verdict.turns[..] else {
+                panic!("{what}: one turn, got {}", verdict.turns.len());
+            };
+            assert!(turn.coincidence().is_some(), "{what}: the turn mitres");
+            let links = turn.meet.trihedron.edges.map(|e| {
+                verdict
+                    .chains
+                    .iter()
+                    .flat_map(|c| c.links())
+                    .find(|l| l.edge == e)
+                    .unwrap_or_else(|| panic!("{what}: a link of the turn's edge"))
+            });
+            let p = point(turn.vertex);
+            let region = super::mitre_region(&body, turn, links, p);
+            let out = turn.meet.out;
+            let reach = (turn.meet.crossing - p).norm().max((turn.foot - p).norm());
+            let (mut sampled, mut far, mut stray) = (0, 0.0_f64, 0.0_f64);
+            for (i, l) in links.iter().enumerate() {
+                let Surface::Cylinder { frame, radius } = l.blend.surface else {
+                    panic!("{what}: a fillet band is a cylinder");
+                };
+                let axis = geom::Line {
+                    origin: frame.origin(),
+                    dir: frame.axis_unit(),
+                };
+                let feet = l.supports().map(|f| match l.trim_on(f).unwrap().0 {
+                    geom::Curve3::Line(line) => line,
+                    _ => panic!("{what}: a plane band's trimline is a line"),
+                });
+                let run = (point(if l.start == turn.vertex {
+                    l.end
+                } else {
+                    l.start
+                }) - p)
+                    .norm();
+                let mitre = out[i] - out[1 - i];
+                for k in 0..=80 {
+                    let t = -2.0 * reach + (run + 2.0 * reach) * f64::from(k) / 80.0;
+                    let e = p + out[i] * t.min(run);
+                    let c = axis.foot(e);
+                    let [a, b]: [Vec3<f64>; 2] = feet.map(|f| f.foot(e) - c);
+                    for j in 0..=16 {
+                        let w = f64::from(j) / 16.0;
+                        let x = c + (a * (1.0 - w) + b * w).normalize() * radius.get();
+                        if (x - p).dot(mitre) < 0.0 {
+                            continue;
+                        }
+                        sampled += 1;
+                        far = far.max((x - p).norm());
+                        stray = stray.max(region.stand_off(x));
+                    }
+                }
+            }
+            let arms = links[0].arm_len.max(links[1].arm_len).length();
+            assert!(
+                sampled > 500 && far > arms,
+                "{what}: {sampled} band points, the farthest {far} from p against the arms' {arms}"
+            );
+            assert!(
+                stray <= 1e-12,
+                "{what}: a band point stands {stray} outside the mitre's region {region:?}"
+            );
+        }
     }
 }
