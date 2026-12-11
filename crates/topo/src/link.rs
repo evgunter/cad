@@ -7513,6 +7513,30 @@ mod tests {
             doors.len(),
             "`mod metric`'s only functions returning a `Distance` are its named constructors"
         );
+        // Two doors with one reader each: the extrapolated meet clears
+        // `rest::crosses`' in-band note and nothing else (the direction
+        // picture's own `meet` draws through it once it has decided the
+        // offsets apart), and a direction's offset in metres is read only
+        // by `Picture::offset`.
+        let census = |needle: &str| {
+            (
+                module.matches(needle).count(),
+                children
+                    .iter()
+                    .map(|c| c.matches(needle).count())
+                    .sum::<usize>(),
+            )
+        };
+        assert_eq!(
+            census(".meet_to_clear("),
+            (1, 1),
+            "`Picture::meet_to_clear`: read by `rest::crosses`, and by the direction's `meet`"
+        );
+        assert_eq!(
+            census(".metres_of()"),
+            (0, 1),
+            "`Distance::metres_of`: read by the direction picture's `offset` alone"
+        );
     }
 }
 

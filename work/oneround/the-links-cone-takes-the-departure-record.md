@@ -71,6 +71,4 @@ Order of the work: (1) the `Picture` trait and `Sector`/`Cone` generic over it, 
 
 ## Open points (filed with the arm ruling, 2026-12-05; not built)
 
-1. **Convexity at the corner.** The far-points segment is the face's far side along a drawn direction only where the face is convex at the corner; the base's wedges made the same premise.
-2. **A reflex corner's turned rays.** A corner past half a turn reads its turned rays at the lesser of its bounds (`Dir::lesser_of`), while a half or whole plane reads its face's reach.
-3. **Two cuts ordered against each other** are read at the wedge's far side, past both cutting rays, as the base read them.
+Each is a row of its own, so it outlives this one: `the-far-points-segment-is-a-faces-far-side-only-where-the-face-is-convex-at-the-corner`, `a-reflex-corners-turned-rays-read-at-the-lesser-bound`, `two-cuts-ordered-against-each-other-are-read-at-the-wedges-far-side`.
