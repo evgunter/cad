@@ -21,7 +21,7 @@
 //! [`MAX_DEGREE`]) has at most `2N` roots. It reads `F` off harmonics
 //! ([`Terms::Harmonics`]), or locally ([`Terms::Local`]): a conic's
 //! distance from a torus, a sphere or a wall
-//! ([`crate::conic_distance`]), whose zero set is the surface's implicit's,
+//! (`crate::conic_distance`), whose zero set is the surface's implicit's,
 //! of degree four for an ellipse against a torus and two otherwise, goes
 //! to the subdivision alone with a root-slack meter ([`RootSlack`]).
 //!

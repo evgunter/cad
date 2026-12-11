@@ -63,22 +63,20 @@
 //!     (`crate::CircleSphereHarmonic::frame_error`). Every circle
 //!     whose axis passes through the sphere's centre has a constant
 //!     residual, and lies ON the sphere when it is zero.
-//! - **The ladder — `A₂` definite, or in the band's gap**: the five
-//!   harmonics go to the shared half-angle ladder under the
-//!   `conic_quadric_*` ladder rows. The carrier's speed `|C′|` lies
-//!   in `[b, a]`, which the ladder's frame carries as such, so its root
-//!   variable is `τ = 2b·tan(φ/2)`; its lever is that variable's own
-//!   scale `2b` (a circle's `2ρ`), and it is not clamped by the surface's
-//!   size: the roots spread along the carrier, not across the surface (a
-//!   circle in a plane through a wall's axis meets it at points a whole
-//!   diameter apart whatever `r` is). Each root the subdivision certifies
-//!   carries its slack (`conic_quadric_sub_root_slack`): the
-//!   residual at the root with its running bound
-//!   ([`crate::conic_quadric_residual`]), over `F`'s least slope near
-//!   it, at the top speed. At a shallow crossing that slope is small, and
-//!   the `f64` residual's sign change sits that reading's rounding over
-//!   it from the true root; a root whose slack the band cannot hold is
-//!   refused.
+//! - **The walk — `A₂` definite, or in the band's gap**: on a sphere or a
+//!   wall the certified subdivision walks the carrier's distance from the
+//!   surface, `|⊥(C − o)| − r` read at the point
+//!   (`crate::conic_distance::walk`), under the `conic_quadric_sub_*`
+//!   rows; no ladder runs. Each root it certifies carries its slack
+//!   (`conic_quadric_sub_root_slack`): the residual at the root with its
+//!   running bound ([`crate::conic_quadric_residual`]), read in metres of
+//!   the distance, over the distance's least slope near it, at the top
+//!   speed; a root whose slack the band cannot hold is refused. On a cone
+//!   the five harmonics go to the shared half-angle ladder under the
+//!   `conic_quadric_*` ladder rows ("Against a cone" below). The
+//!   carrier's speed `|C′|` lies in `[b, a]`, which the ladder's frame
+//!   carries as such, so its root variable is `τ = 2b·tan(φ/2)`; its
+//!   lever is that variable's own scale `2b` (a circle's `2ρ`).
 //!
 //! The two arms' meters keep their cores' postures, which differ on a
 //! reading in the band's gap: the first-harmonic arm's refuse it, the

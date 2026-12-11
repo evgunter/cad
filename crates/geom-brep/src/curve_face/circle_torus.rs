@@ -20,8 +20,8 @@
 //! carrier passes the tube. It reads `F`'s zero set as the carrier's
 //! distance from the tube, `δ = hypot(ρₐ − R, h) − r` (`ρₐ` the point's
 //! distance from the axis), at the point, with its fourth derivative
-//! bounded per piece ([`crate::conic_distance`]), the ellipse × torus
-//! door's walk ([`super::ellipse_torus::distance_walk`]) at degree two,
+//! bounded per piece (`crate::conic_distance`), the ellipse × torus
+//! door's walk (`super::ellipse_torus::distance_walk`) at degree two,
 //! under the `circle_torus_sub_*` rows. Signs, clear margins and where a
 //! root is placed are read in metres off `δ`.
 //!
@@ -180,7 +180,7 @@ pub(super) fn torus_wrapper<T: crate::ScalarLanes>(
 /// placed: the contours it crosses, in closed form ([`parallel_roots`]);
 /// otherwise the walk on the conic's distance from the tube, whose zero
 /// set is of degree two on a circle and four on an ellipse, read past
-/// what it refuses ([`super::ellipse_torus::distance_walk`]).
+/// what it refuses (`super::ellipse_torus::distance_walk`).
 ///
 /// # Errors
 ///
@@ -334,7 +334,7 @@ pub(super) fn meridian<T: Decide>(
 
 /// The general walk of a circle against a torus (module docs): its
 /// distance from the tube, walked as the ellipse's is
-/// ([`super::ellipse_torus::distance_walk`]), its zero set of degree two.
+/// (`super::ellipse_torus::distance_walk`), its zero set of degree two.
 fn circle_walk<T: Decide>(
     circle: &geom::Circle<T>,
     torus: (Point3<T>, UnitVec3<T>, T, T),
