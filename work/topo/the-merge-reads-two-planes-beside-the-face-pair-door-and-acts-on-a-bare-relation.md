@@ -2,12 +2,13 @@
 id: the-merge-reads-two-planes-beside-the-face-pair-door-and-acts-on-a-bare-relation
 kind: issue
 title: The coplanar merge reads two planes through oriented_plane_eq beside the face-pair door and acts on a bare CarrierRelation, so merging two faces takes no whole-face verdict
-status: review
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: M
 branch: topo/merge-face-pair-door
 pr: 8935
+closed: 2026-12-11
 ---
 
 
@@ -32,3 +33,7 @@ refused six splits of random base 2 at every eps row: two faces within
 by the class reading's own reader
 (`work/honeone/the-face-pair-doors-plane-displacement-is-read-over-the-ball-not-the-faces.md`,
 PR 8935), and the row is green at all three.
+
+## Closed 2026-12-11
+
+PR 8935 merged at 2ff36e5fe9 (single Opus FULL review, fix pass done). The merge groups unglued planar pairs only through the face-pair door (`Continuation<T>`), and the door reads two planes over the faces' boundaries through `FacesReach` and one `PlaneGap`, shared with `worst_cell`. The apex split pairs now build; nothing moved One→Undecided. Follow-up: `work/charttail/chart-region-reads-two-planes-over-two-faces-beside-the-face-pair-doors-reader.md` (P3).
