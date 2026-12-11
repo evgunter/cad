@@ -122,3 +122,10 @@ Rows moved with `git mv` and keep their ids.
   so they pin limb 2's `ssi_hull_sup` escalation and its enclosure.
   Spindle and `Approx` operands now refuse at limb 1, with the kind
   limb 2 already gave them.
+- 2026-12-11 — **PR 8940, Q2 follow-up.** A per-station `MissMeter::floor`
+  `None` cannot come from geometry. A point is a degree-0 piece, so
+  `piece_rows`' products stay under `QUOTIENT_MAX_DEGREE` and its rows
+  are never empty. The torus pose is a choice of expansion. A degenerate
+  point (a cone's apex, an uncertified lift) reads floor 0, which is no
+  miss, and limb 2 decides there. So the per-station refusal stays, with
+  that argument in a comment at the site.

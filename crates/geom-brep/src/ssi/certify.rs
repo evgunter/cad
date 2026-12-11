@@ -514,9 +514,16 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     // ---- limb 1: the fixed schedule ----
     // The schedule on the carrier's held span (its ends held, its
     // interior stations chosen points); the value channel names a
-    // refused sample. Limb 1 is owed by every carrier (C2), so a station
+    // refused sample. Limb 1 is owed by every carrier (C2), so an operand
     // the meter cannot read refuses it by name rather than passing
-    // unread.
+    // unread. A station's floor is never `None` on geometry: a point is a
+    // degree-0 piece, whose rows' products are degree 0, under
+    // `QUOTIENT_MAX_DEGREE`, and never empty, and no form but the torus
+    // reads a pose, which is a choice of expansion and not a branch. A
+    // point where the form degenerates (a cone's apex, an uncertified
+    // lift) reads a floor of zero, no miss, and limb 2 decides there. So
+    // a station that does not read is a defect of the meter, refused by
+    // name.
     let unread = || SsiError::UnsupportedCertificate {
         what: "limb 1's measured miss reads no distance against this operand (a spindle \
                sheet, a spline stand-in, or a chart frame or form row that does not certify)",
