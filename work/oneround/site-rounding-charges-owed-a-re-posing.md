@@ -4,8 +4,9 @@ kind: issue
 title: The rounding charges the run-owns-rounding lane could not re-pose: each a quotient by a vanishing quantity or a squared form, owed a pose or a distance form
 status: open
 opened: 2026-11-02
-priority: P2
-cost: M
+priority: P1
+cost: H
+refs: [8299, 6329, 7523]
 ---
 
 
@@ -268,3 +269,40 @@ Correction (2026-12-01, PR 7928's review): the struck pick bullet's
 the gate rows are gone all the same.
 
 - 2026-12-06 — a re-pose for the torus's own charge (SPLICE, PR 8520's sweep). `geom_brep::implicit::conic_form_sup` charges the torus's degree-four `F` at `R⁴·ε` of its terms ("the torus's degree-four form cancels to `R⁴·ε`", `ConicTorusHarmonics::terms`). PR 8520 poses the curve and piece composites of the same form about a point `k` of the tube's core (`geom_core::spline::compose::TorusPose`). With `q = k + p`, `F = (C + 2k·p + |p|²)² + 4R²(p_z² − r²)`, `C = |k|² − R² − r²`. That is the same polynomial with no `R⁴` term, and on a span near the tube its terms are of size `R²r²`. A conic's harmonics about such a `k` (the conic's centre pushed to the core, where it is near the tube) would carry the charge at `R²r²·ε` instead. Not done there: `implicit.rs` is GERM's, and the charge is this row's.
+
+## The track's main line (2026-12-11)
+
+Ev on PR 8299 (2026-12-05): the principle stands (well conditioned, then
+`f64` is exact and nothing charges, pads or estimates rounding), and a
+charge goes with its site's re-posing. So this row is no longer the
+residue of one lane: every site that holds a rounding bound at `f64` is
+on it, re-priced P1 (a second treatment of rounding beside the ratified
+one, entrenching as doors are built on it) and H.
+
+Added to the list above:
+
+- **The doors this track added to `geom_core::running` since 2026-11-19**
+  (PRs 7145, 7221, 7652, 8247): they moved charges behind named doors
+  where they should have been removed. The bare-rounding list rose from
+  230 to 284 production sites over those units. No unit adds a door to
+  `running` or moves a formula into one.
+- **The conic readers of PR 7523's third decision**: readers of degree
+  two and up "read a rounding bound at the point", and `geom` returns
+  values with one. The README sentence of that PR (a conic is its stored
+  point plus two vectors; its centre is a datum) is a re-posing and
+  stands; the rounding bound read at the point is a site here unless Ev
+  asks for that decision to be re-weighed (asked on PR 8299, 2026-12-11).
+- **The charges PR 6380 kept "as amplification"** and the two a review
+  restored, which were not put to Ev.
+- **One sentence not audited**, from fork 270 (`f8cc36edf5`,
+  2026-11-14): at the least turn's pole "the pose's band also reaches as
+  far as the quotient's lever passes the run's rounding reach". It sizes
+  a band by conditioning where no re-posing removes the singularity;
+  offered to Ev on PR 8299 for a designers' read.
+
+**Owed first: a census and a cut.** One read-only pass that lists every
+site by the kind of re-posing it needs (a pose decided before a
+division; a distance form in place of a squared one; a datum read at the
+point of use), and cuts them into units by reader family. Each unit
+counts what moves, and a class of valid bodies that newly refuses goes
+to Ev before it lands.
