@@ -5708,7 +5708,8 @@ mod wiring {
             &[1e-6],
             "the close rings",
             &[
-                "δ 3e-4, counted: Refused(March(TubeStraddles { verdict: Zero(Classified { margin: MarginDiag(Value(0.0, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 } }), boxes: 208 }))",
+                "δ 3e-4, counted: Refused(March(CertificateEscalated { limb: Tube, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.0010652711591151907, hi: 0.13162176326106445,",
+                "predicate: Some(\"ssi_tube_transversality_straddle\")",
             ],
             close_rings_carry_counted_row,
         );

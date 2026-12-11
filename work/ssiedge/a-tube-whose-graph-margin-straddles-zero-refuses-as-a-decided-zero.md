@@ -2,10 +2,12 @@
 id: a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero
 kind: issue
 title: limb 3 reads a graph margin whose enclosure holds zero (a lower bound of 0, not proved) as a decided Zero verdict, so an unproved tube refuses TubeStraddles definitely instead of escalating
-status: open
+status: closed
 opened: 2026-10-28
 priority: P0
 cost: M
+pr: 8922
+closed: 2026-12-10
 refs: [ssi-limb-three-takes-the-widest-one-arc-rungs-band-verdict, a-two-chart-tube-cannot-prove-one-arc-along-a-chart-boundary]
 ---
 
@@ -76,3 +78,13 @@ Re-banded P0 from P1. Lily wall 8 waits on this row at 1e-6, and the
 curved joins' umbrella (`work/splice/curved-demo-joins-build.md`, P0)
 waits on lily wall 8 (`work/README.md`, Priority: a blocker inherits the
 band of what waits on it). — (SPLICE `splice/leaf-wall-closed-lift`)
+
+## Closed (2026-12-10, PR 8922)
+
+Limb 3 decides every transversality enclosure by one rule: its near end
+past the band passes, the whole enclosure inside the zero band refuses
+as a sliver (`TubeStraddles`), and anything else escalates
+(`CertificateEscalated` on the tube, `ssi_tube_transversality_straddle`
+or its ends' row, read by `SsiError::tube_enclosure_undecided`). A chart
+straddle is divided by the denominator's whole enclosure. Lily wall 8 at
+1e-6 now escalates on its tube, and waits on `the-chart-tube-never-narrows-a-window-below-its-pcurve-span`.

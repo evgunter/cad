@@ -1846,7 +1846,8 @@ pub(crate) mod tests {
             );
             let refused = topo::boolean::union(&cone, &ball, tol);
             assert!(
-                matches!(&refused, Err(e) if format!("{e:?}").contains("TubeStraddles")),
+                matches!(&refused, Err(e) if format!("{e:?}")
+                    .contains("ssi_tube_transversality_straddle")),
                 "pinned to refuse at ε 1e-6: {:?}",
                 refused.map(|_| "a body")
             );

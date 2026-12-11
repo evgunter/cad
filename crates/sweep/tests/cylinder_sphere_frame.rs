@@ -550,20 +550,36 @@ fn a_ball_across_a_cylinder_wall_r_0_2_across_the_rim() {
 const SLIVER: &str = "one loop, ball wider than the wall";
 
 /// The sliver pose's refusal at ε = 1e-6 in the run `op` (`swapped`
-/// when the ball is the first operand): its carry refuses its tube
+/// when the ball is the first operand): its carry's tube escalates on an
+/// enclosure that holds zero
 /// (`work/sectarms/a-sliver-loop-that-carried-as-a-clamped-fit-refuses-its-tube-as-a-periodic-one-at-a-coarse-band.md`).
 fn sliver_refusal(op: &str, swapped: bool) -> String {
-    let (a, a_kind, b, b_kind) = if swapped {
-        ("2v1", "Sphere", "3v1", "Cylinder")
+    let (a, a_kind, b, b_kind, lo, hi) = if swapped {
+        (
+            "2v1",
+            "Sphere",
+            "3v1",
+            "Cylinder",
+            "-9.553174346935932e-5",
+            "0.2810232404649367",
+        )
     } else {
-        ("4v1", "Cylinder", "1v1", "Sphere")
+        (
+            "3v1",
+            "Cylinder",
+            "2v1",
+            "Sphere",
+            "-3.1612969411880706e-5",
+            "0.2776372773940339",
+        )
     };
     format!(
         "{SLIVER}, {op}: refused at None: GermSectionUnbuilt {{ a_face: FaceKey({a}), \
          a_kind: {a_kind}, b_face: FaceKey({b}), b_kind: {b_kind}, why: Carry(March(\
-         TubeStraddles {{ verdict: Zero(Classified {{ margin: MarginDiag(Value(0.0, None, \
-         ZeroWord(0))), band: Band {{ zero: 1e-6, escalate: 9.999999999999999e-6 }} }}), \
-         boxes: 437 }})) }}"
+         CertificateEscalated {{ limb: Tube, cause: Indeterminate {{ margin: \
+         MarginDiag(Enclosure {{ lo: {lo}, hi: {hi}, tag: None, zero: ZeroWord(0) }}), \
+         terminal_sliver: false, band: Band {{ zero: 1e-6, escalate: 9.999999999999999e-6 }}, \
+         predicate: Some(\"ssi_tube_transversality_straddle\") }} }})) }}"
     )
 }
 
@@ -629,7 +645,8 @@ fn every_segment_joins_neighbouring_sites_along_its_loop() {
             if pose.label == SLIVER && test_utils::kernel_limit::at_row(tol.eps(), &[1e-6]) {
                 let refusal = format!("{:?}", sites.as_ref().err());
                 assert!(
-                    refusal.contains("Carry(March(TubeStraddles") && refusal.contains("boxes: 437"),
+                    refusal.contains("Carry(March(CertificateEscalated { limb: Tube")
+                        && refusal.contains("ssi_tube_transversality_straddle"),
                     "{label}: pinned to refuse its tube at ε = 1e-6, got {refusal}"
                 );
                 continue;

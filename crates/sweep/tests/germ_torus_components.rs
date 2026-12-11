@@ -107,12 +107,9 @@ fn stop(got: &Result<BooleanResult<f64>, BooleanError>, kind: Option<geom::Surfa
             ..
         }) => format!("loop guard {kind:?} × {other_kind:?}"),
         Err(BooleanError::GermSectionUnbuilt {
-            why:
-                topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::March(
-                    geom_brep::SsiError::TubeStraddles { .. },
-                )),
+            why: topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::March(march)),
             ..
-        }) => "tube straddles".to_owned(),
+        }) if march.tube_enclosure_undecided() => "tube straddles".to_owned(),
         Err(BooleanError::Escalated {
             decision: topo::BooleanDecision::PierceCurvature,
             ..
