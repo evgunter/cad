@@ -8604,7 +8604,10 @@ fn a_body_that_does_not_pass_is_told_one_finding_or_another_and_never_that_it_ho
                     let body = void_touching_plate_at::<T>(o, mirror, from).into_body();
                     for reversed in [false, true] {
                         let c = class(&body, reversed);
-                        println!("SOFT PLATE {} off {o:?}, mirrored {mirror}, base from {from}, reversed {reversed}: {c}", T::NAME);
+                        println!(
+                            "SOFT PLATE {} off {o:?}, mirrored {mirror}, base from {from}, reversed {reversed}: {c}",
+                            T::NAME
+                        );
                         assert_ne!(
                             c, "embedded",
                             "off {o:?}, mirrored {mirror}, base from {from}, reversed {reversed}"
