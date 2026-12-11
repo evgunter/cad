@@ -19323,6 +19323,18 @@ mod presentation_rows {
         }
     }
 
+    /// **A span from a stored end to that end moved a turn on spans a
+    /// whole turn** ([`whole_turn`]), at ends from `0.1` to `1000`. Where
+    /// `lo + TURN` rounds, `hi − lo` falls short of `TURN` (at `2.2`, and
+    /// at most ends past it); red if the turn is read off that difference.
+    #[test]
+    fn a_span_a_turn_on_from_its_stored_end_is_a_whole_turn() {
+        for lo in (1..10_000).map(|i| f64::from(i) * 0.1) {
+            let hi = lo + TURN;
+            assert!(whole_turn(lo, hi), "[{lo}, {hi}] is a whole turn");
+        }
+    }
+
     /// **A cell that touches a face's line from outside misses the copy
     /// of an extent that ends on that line, a turn or more out, and a
     /// cell one ulp further in meets it**, below the line and above it.
