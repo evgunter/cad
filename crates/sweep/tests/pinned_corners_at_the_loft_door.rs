@@ -612,11 +612,19 @@ fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds() {
 /// stations share their `u`; tilted 1 rad out of it they differ in `u`
 /// too, and the chart rectangle between them reaches past the band
 /// though the path between them does not. Asked at the gate's budgets,
-/// the door may answer `Embedded` or refuse. Red if it reads `Crosses`
-/// on this valid body.
+/// the door refuses `Budget(Pairs)`: the walk spends the pair budget
+/// splitting at the pinch, where it can neither separate the wall from
+/// itself nor exhibit a crossing (the row's still-open half,
+/// `work/embedwalk/a-loft-wall-pinched-to-a-few-hundred-eps-reads-crosses-against-itself-within-the-band.md`).
+/// `Embedded`, the body's true answer, passes too, so the row does not
+/// go red when that half lands. Red on `Crosses`, a wrong answer on
+/// this valid body, and on any other refusal, which would be a new
+/// reason the door cannot read the elbow.
 #[test]
 fn a_circle_elbows_pinched_wall_never_reads_crossing_itself() {
-    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    use topo::clearance::{
+        Budgets, CellBudget, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
+    };
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).expect("the witness tolerance has a band");
     for (tilt, angle) in [(0.0f64, 0.1), (0.0, 1.2), (1.0, 0.1)] {
@@ -646,6 +654,18 @@ fn a_circle_elbows_pinched_wall_never_reads_crossing_itself() {
         assert!(
             !matches!(report.verdict, Embedding::Crosses(_)),
             "tilt {tilt}, turn {angle}: the valid elbow is read crossing itself: {:?}",
+            report.verdict
+        );
+        assert!(
+            matches!(
+                report.verdict,
+                Embedding::Embedded
+                    | Embedding::Refused(EngineRefusal::Budget {
+                        stop: CellBudget::Pairs { .. },
+                        ..
+                    })
+            ),
+            "tilt {tilt}, turn {angle}: the elbow is embedded or spends the pair budget: {:?}",
             report.verdict
         );
     }

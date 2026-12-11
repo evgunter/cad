@@ -1612,10 +1612,15 @@ impl Enclosure<'_> {
     /// stand off a path oblique to the chart's axes by its sides, and
     /// narrower legs shrink them. Any other reading, an undecided one
     /// included, joins nothing.
+    ///
+    /// At most 85 rectangles are read, each afresh
+    /// ([`NurbsSurface::without_rect_memo`]): a leg's rectangle is one
+    /// pair's own, so keeping it in the walk's memo would only grow it.
     fn joins(&self, a: (f64, f64), b: (f64, f64), band: Band) -> bool {
         let Some(patch) = self.a.spline_chart().filter(|_| self.one_patch) else {
             return false;
         };
+        let patch = patch.without_rect_memo();
         let stop = |i: u32, k: u32| {
             if i == k {
                 return b;
@@ -11138,7 +11143,7 @@ mod self_join_rows {
     use geom_core::{Band, Bounds, Interval, Margin, Point3, Real, Sign, Tol};
 
     use super::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, Enclosure, SELF_INTERSECTION_GAP};
-    use crate::test_support_fixtures::{cube_topped_by, folded_top};
+    use crate::test_support_fixtures::{cube_topped_by, folded_top, thin_fold};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -11217,56 +11222,82 @@ mod self_join_rows {
         lo
     }
 
-    /// **Two stations of one ruling a band apart are joined; two stations
-    /// of a fold are not.** On [`pinched`] with its shortest ruling
-    /// `8 ·` the band's zero, the stations `(½, 1/32)` and `(½, 1/16)`
-    /// sit a quarter of the zero apart, a coincidence at
-    /// [`SELF_INTERSECTION_GAP`], and the face's ruling joins them within
-    /// the band: withdrawn. On [`folded_top`] the stations `(t, ½)` and
-    /// `(1 − t, ½)` where the iso passes through itself coincide too, but
-    /// the face between them reaches the loop: confirmed. On
-    /// [`sheared`], two stations a step apart along `(1, 1)` coincide
-    /// though their chart rectangle's corner stands the step off, past
-    /// the band: the path between them is read leg by leg, and joined.
-    /// Red if a
-    /// self-crossing is confirmed between two points of one short ruling
-    /// (the guard reads nothing), or if every coincidence of one face is
-    /// withdrawn (the guard does not read the face between them). A
-    /// window that is not one face's whole patch joins nothing.
+    /// **Two stations of one short ruling are joined.** On [`pinched`]
+    /// with its shortest ruling `8 ·` the band's zero, the stations
+    /// `(½, 1/32)` and `(½, 1/16)` sit a quarter of the zero apart, a
+    /// coincidence at [`SELF_INTERSECTION_GAP`], and the face's ruling
+    /// joins them within the band. Red if the guard reads nothing, so
+    /// that a self-crossing is confirmed between two points of one short
+    /// ruling.
     #[test]
-    fn a_short_ruling_joins_its_stations_and_a_fold_does_not() {
+    fn a_short_ruling_joins_its_stations() {
         let cell = core::cell::Cell::new(None);
         let wall = pinched(8.0 * band().zero());
         let (a, b) = ((0.5, 1.0 / 32.0), (0.5, 1.0 / 16.0));
         let over = on(&wall, true, &cell);
         assert!(
             coincide(over.separation(a, b)),
-            "the ruling's stations coincide at the band"
+            "the ruling's stations coincide at the band: {:?}",
+            over.separation(a, b)
         );
         assert!(
             over.joins(a, b, band()),
             "the ruling joins its two stations within the band"
         );
+    }
+
+    /// **Two windows that are not one face's whole patch join nothing**:
+    /// [`a_short_ruling_joins_its_stations`]'s stations, on an enclosure
+    /// not marked one patch. Red if the guard reads a pair whose chart
+    /// rectangle need not lie in the face.
+    #[test]
+    fn windows_that_are_not_one_whole_patch_join_nothing() {
+        let cell = core::cell::Cell::new(None);
+        let wall = pinched(8.0 * band().zero());
+        let (a, b) = ((0.5, 1.0 / 32.0), (0.5, 1.0 / 16.0));
         assert!(
             !on(&wall, false, &cell).joins(a, b, band()),
             "two windows that are not one whole patch join nothing"
         );
+    }
+
+    /// **The path between two stations is read leg by leg.** On
+    /// [`sheared`], two stations a step of `1.5 ·` the zero apart along
+    /// `(1, 1)` coincide, though their chart rectangle's corner stands
+    /// the step off, past the band: the face joins them along the
+    /// oblique path. Red if the guard reads only the rectangle the two
+    /// stations span.
+    #[test]
+    fn an_oblique_path_is_joined_leg_by_leg() {
+        let cell = core::cell::Cell::new(None);
         let sheet = sheared(0.1);
         let step = 1.5 * band().zero();
         let (a, b) = ((0.5, 0.5), (0.5 + step, 0.5 + step));
         let over = on(&sheet, true, &cell);
         assert!(
             coincide(over.separation(a, b)),
-            "the oblique stations coincide"
+            "the oblique stations coincide: {:?}",
+            over.separation(a, b)
         );
         assert!(
             !coincide(over.separation(a, (b.0, a.1))),
-            "the oblique stations' chart rectangle reaches past the band"
+            "the oblique stations' chart rectangle reaches past the band: {:?}",
+            over.separation(a, (b.0, a.1))
         );
         assert!(
             over.joins(a, b, band()),
             "the face joins two stations along an oblique path"
         );
+    }
+
+    /// **Two stations of a fold are not joined.** On [`folded_top`] the
+    /// stations `(t, ½)` and `(1 − t, ½)` where the iso passes through
+    /// itself coincide, but the face between them reaches the loop. Red
+    /// if every coincidence of one face is withdrawn, the face between
+    /// the two stations unread.
+    #[test]
+    fn a_folds_stations_are_not_joined() {
+        let cell = core::cell::Cell::new(None);
         let fold = lifted(&folded_top());
         let t = fold_station(&fold);
         let (a, b) = ((t, 0.5), (1.0 - t, 0.5));
@@ -11280,6 +11311,37 @@ mod self_join_rows {
             !over.joins(a, b, band()),
             "the face does not join the fold's two stations"
         );
+    }
+
+    /// **A fold is joined by the band's own scale**: on [`thin_fold`]
+    /// with its loop standing `k ·` the band's zero above the crossing,
+    /// the two stations `(½ ∓ s₀, ½)` where the iso passes through itself
+    /// coincide at every `k`, and the face joins them at `k = ¼`, its
+    /// whole loop within the zero of the path's middle point, but not at
+    /// `k = 4`. Red if an undecided sign joins, or if each leg is read
+    /// against a point of its own rather than the path's middle one:
+    /// either joins the loop of `4 ·` the zero.
+    #[test]
+    fn a_thin_fold_is_joined_under_the_band_and_not_past_it() {
+        let cell = core::cell::Cell::new(None);
+        for (k, joined) in [(0.25, true), (4.0, false)] {
+            let height = k * band().zero();
+            let eta = 4.0 * height / (1.35 - 6.0 * height);
+            let s0 = (1.5 * eta / (4.0 + 6.0 * eta)).sqrt();
+            let fold = lifted(&thin_fold(eta));
+            let (a, b) = ((0.5 - s0, 0.5), (0.5 + s0, 0.5));
+            let over = on(&fold, true, &cell);
+            assert!(
+                coincide(over.separation(a, b)),
+                "k {k}: the thin fold's stations {a:?} {b:?} coincide: {:?}",
+                over.separation(a, b)
+            );
+            assert_eq!(
+                over.joins(a, b, band()),
+                joined,
+                "k {k}: the loop {height:e} high joins its stations {a:?} {b:?}"
+            );
+        }
     }
 
     /// **A face folded through itself crosses itself at the verdict

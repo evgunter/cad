@@ -1533,6 +1533,17 @@ impl NurbsSurface<Interval> {
         }
     }
 
+    /// **The same chart, remembering nothing**: [`Self::with_rect_memo`]
+    /// undone, for a caller whose rectangles are read once each and would
+    /// only grow the memo it shares.
+    #[must_use]
+    pub fn without_rect_memo(&self) -> Self {
+        Self {
+            rects: None,
+            ..self.clone()
+        }
+    }
+
     /// How many readings the memo holds, or `None` where this chart
     /// keeps none ([`Self::with_rect_memo`]).
     pub fn memo_entries(&self) -> Option<usize> {
