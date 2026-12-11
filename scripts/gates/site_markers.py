@@ -123,7 +123,7 @@ with open(sites_path, encoding='utf-8') as fh:
             used.add((path, at))
             parsed = parse(path, at)
             cls, why = parsed if parsed else ('<malformed>', '')
-        print('\t'.join([path] + payload + [f'{path}:{ln}', cls, why]))
+        print('\t'.join([path, *payload, f'{path}:{ln}', cls, why]))
 
 with open(files_path, encoding='utf-8') as fh:
     files = [f for f in fh.read().split('\n') if f]
