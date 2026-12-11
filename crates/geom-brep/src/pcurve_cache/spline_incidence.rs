@@ -849,8 +849,8 @@ fn inside(u0: f64, u1: f64, v0: f64, v1: f64) -> Option<[f64; 4]> {
     Some([a, b, c, d])
 }
 
-/// The middle of a value's bracket: the walk's order, and the value an
-/// `f64` rounding bound is read at. NaN for the poison.
+/// The middle of a value's bracket, the walk's order. NaN for the
+/// poison.
 fn middle<T: SpanLocate>(x: T) -> f64 {
     x.structure_bracket().map_or(f64::NAN, geom::bracket_mid)
 }
@@ -896,7 +896,7 @@ fn box_key<T: SpanLocate>(cell: &Cell<T>, q: [f64; 3], pu: usize, pv: usize) -> 
 /// ([`geom_core::spline::CurvePlan::apply_homogeneous`]). Not
 /// [`geom_core::spline::RingRefinement`]: it refines one `Interval`
 /// channel ([`geom_core::spline::CurvePlan::apply_certified`]), and this
-/// cut runs at every scalar, carrying the `f64` bound beside each point.
+/// cut runs at every scalar.
 /// `None` where a knot has no value or an insertion refuses.
 pub(crate) fn refined<T: Decide>(
     knots: &Knots<T>,

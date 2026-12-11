@@ -35,8 +35,8 @@
 //!
 //! The face's trim in its chart, the query's placement in it and the
 //! chart's Bézier cells that meter both are the crate root's
-//! ([`crate::spline_trim`], whose docs say how a query is read and how
-//! its rounding is charged); this arm walks the cells and places each
+//! ([`crate::spline_trim`], whose docs say how a query is read and why
+//! its cut is well conditioned); this arm walks the cells and places each
 //! kept cell and foot through it.
 
 use std::collections::VecDeque;
