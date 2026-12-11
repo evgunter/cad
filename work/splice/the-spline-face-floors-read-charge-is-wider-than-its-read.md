@@ -2,7 +2,8 @@
 id: the-spline-face-floors-read-charge-is-wider-than-its-read
 kind: issue
 title: The spline face placement's floor charges its read at the points' reach, wider than the read rounds
-status: open
+status: closed
+closed: 2026-12-11
 opened: 2026-11-04
 priority: P3
 cost: E
@@ -39,3 +40,12 @@ Narrow it to `rounding_charge(|q − c| + gap)`. It needs its own review, with:
 
 `geom_brep`'s spline incidence charges the same term; one home for both is
 `work/splice/the-spline-chart-cell-walk-is-written-twice.md`.
+
+## Closed: the charge is gone (2026-12-11, `oneround/spline-drift`)
+
+Under `[simple.conditioned]` (Ev, PRs 6329 and 8299) the cell's cut is a
+convex blend of exact control data with weights shown positive, so it is
+well conditioned, and `Patch::floor` is the box gap at every scalar: no
+read charge, wide or narrow, and no cut charge. Nothing of this row is
+left; `a_cells_floor_is_lowered_by_its_cut_and_its_read` went with the
+charge.
