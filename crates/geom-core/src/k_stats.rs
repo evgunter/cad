@@ -1402,9 +1402,10 @@ pub fn decide_across<T: Decide>(
     decide_across_reported(names, datum, swing, band).map(|(sign, _)| sign)
 }
 
-/// [`decide_across`] with the margin the `far` row was decided on: the
-/// Zero verdict's own margin where the row reads Zero, the margin the
-/// floor stood past otherwise.
+/// [`decide_across`] with the margin the `far` row was decided on, in
+/// both arms: the Zero verdict's own where the row reads Zero, and the far
+/// row's past the band where the floor then decides a definite sign. The
+/// floor's own margin is not returned.
 ///
 /// # Errors
 ///
@@ -1423,7 +1424,7 @@ pub fn decide_across_reported<T: Decide>(
     match sign {
         Sign::Zero => Ok((Sign::Zero, margin)),
         Sign::Positive => {
-            let near = (datum - swing).max(T::zero()) + (datum + swing).min(T::zero());
+            let near = crate::nearest_to_zero(datum - swing, datum + swing);
             Ok(match decide_nonzero(floor, Margin::of(near), band)? {
                 NonzeroSign::Positive => (Sign::Positive, margin),
                 NonzeroSign::Negative => (Sign::Negative, margin),

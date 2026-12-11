@@ -556,6 +556,10 @@ fn choose(
         what: "the run's tolerance makes no band to build at",
     })?;
     let span = (spec.t0, spec.t1);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "known-point: the edge's own printed carrier over its own interval, the geometry the reach is of"
+    )]
     let region =
         geom_brep::Reach::of_span(&spec.carrier, span).map_err(|_| StepImportError::Topology {
             id,

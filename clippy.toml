@@ -46,6 +46,15 @@ disallowed-methods = [
     # RigidMotion::squared_about_stated about an axis the caller holds.
     { path = "geom_core::RigidMotion::squared", reason = "a frame squared from raw directions with no decision: decide it (RigidMotion::from_axis_and_reference, from_aim_and_reference), or state it about an axis held as a UnitVec3 (RigidMotion::squared_about_stated)" },
     { path = "geom_core::RigidMotion::squared_about", reason = "the interval squaring, which drops the stated-point read at an enclosure scalar: RigidMotion::squared_about_stated, or a decided mint (from_aim_and_reference)" },
+    # The constructors that place points known on a reach
+    # (`crates/geom-core/README.md`, "Float rounding", the consumed extent:
+    # a point is known on a reach only where its construction places it).
+    # A reader cannot make a `KnownPoint`; what the type cannot hold is the
+    # geometry a caller hands these, so each production caller says at the
+    # call why it is the reach's own
+    # (`#[expect(clippy::disallowed_methods, reason = "known-point: ...")]`).
+    { path = "geom_brep::extent::Reach::of_span", reason = "places points known on the reach from the carrier and span handed: say why they are the edge's own (known-point: …)" },
+    { path = "geom_brep::extent::Reach::of_face_region", reason = "places the vertices and edge points handed as known on the reach: say why they are the face's own (known-point: …)" },
     # THE SYSTEM LIBM (D9). std's inexact float functions call the
     # platform's libm, whose last ulp differs between platforms and glibc
     # versions; the kernel's transcendentals are the pure-Rust `libm`

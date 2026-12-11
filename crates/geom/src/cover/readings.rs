@@ -244,7 +244,7 @@ impl<T: Real> Cover<T> {
                     self.range_along(a),
                     (frame.origin() - Point3::origin()).dot(a),
                 );
-                let h_least = h_lo.max(T::zero()) + (T::zero() - h_hi).max(T::zero());
+                let h_least = geom_core::nearest_to_zero(h_lo, h_hi).abs();
                 let h_most = h_lo.abs().max(h_hi.abs());
                 let (sin, cos) = half_angle.get().sin_cos();
                 (rho_lo * cos - h_most * sin, rho_hi * cos - h_least * sin)

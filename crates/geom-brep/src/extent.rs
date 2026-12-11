@@ -2,7 +2,10 @@
 //! the lever arm it gives an angular datum (D4 ¶1: an angle means the
 //! displacement it induces at the extent over which the decision is
 //! consumed): a ball enclosing the consumed points ([`ExtentBall`]), and
-//! what a section classifier reads its axis rows across ([`Reach`]).
+//! what a section classifier reads its axis rows across ([`Reach`]). A
+//! reach that holds its region as a cover also holds the points known on
+//! it ([`Region`], [`KnownPoint`]), which the claims over an extent are
+//! read at (`crate::claim`).
 //!
 //! A ladder that pins a carrier's position at a PIVOT and its
 //! direction by an angle reads a relative tilt θ as a displacement of
@@ -1537,8 +1540,10 @@ pub fn span_reach_bounds<T: SpanLocate>(
 
 /// **What a section classifier reads its axis rows across**: where on
 /// an axis the gap is read ([`Reach::foot_on`]), and the lever a tilt
-/// pinned there is metered at ([`Reach::lever_from`]). The module docs
-/// state the rule its callers hold.
+/// pinned there is metered at ([`Reach::lever_from`]); a
+/// [`Reach::Region`] also holds the points known on it ([`Reach::known`]),
+/// and is the one variant the claims over an extent read
+/// (`crate::claim`). The module docs state the rule its callers hold.
 #[derive(Clone, Debug)]
 pub enum Reach<T: Real> {
     /// A ball enclosing the consumed region, read at the foot of its
@@ -1578,18 +1583,22 @@ pub enum Reach<T: Real> {
     },
     /// A region held as its cover and the points known on it
     /// ([`Region`]): an edge over its span ([`Self::of_span`]), a face
-    /// ([`Self::of_face_region`], [`Self::of_closed_face`]), or a cover with no
-    /// point known ([`Self::of_cover`]), read at the middle of its
+    /// ([`Self::of_face_region`]), or a cover with no point known
+    /// ([`Self::of_cover`]), read at the middle of its
     /// window along an axis ([`Self::foot_on`]) and levered by the
     /// cover's far distance from there ([`Self::lever_from`]).
     Region(Region<T>),
 }
 
-/// **A point known on a reach**: placed there by the reach's own
-/// construction from the geometry it consumes (a vertex, a point of an
-/// edge's carrier inside its span, a point of the whole carrier of a face
-/// with no boundary), never by its reader. Read with [`Self::point`];
-/// built only in this module.
+/// **A point known on a reach**: placed by one of the reach's
+/// constructors ([`Reach::of_span`]: a point of an edge's carrier inside
+/// its span; [`Reach::of_face_region`]: a vertex its caller hands, or a
+/// point of an edge carrier it hands). A reader of a reach cannot make
+/// one (it is built only in this module); what is held of the geometry a
+/// caller hands those constructors is that each caller states, at the
+/// call, why it is the reach's own (`clippy.toml`'s `disallowed-methods`,
+/// allowed at each site by its `known-point:` reason). Read with
+/// [`Self::point`].
 #[derive(Clone, Copy, Debug)]
 pub struct KnownPoint<T: Real>(Point3<T>);
 
@@ -1602,10 +1611,11 @@ impl<T: Real> KnownPoint<T> {
 }
 
 /// **A region as its cover and the points known on it**
-/// ([`Reach::Region`]). The cover holds the region; each known point is
-/// a point of the region its constructor placed. A reader reads both and
-/// adds neither: the fields are private and every constructor is on
-/// [`Reach`].
+/// ([`Reach::Region`]). The cover holds the region and every point
+/// known on it. A reader reads both and adds neither (the fields are
+/// private and every constructor is on [`Reach`]); each known point is
+/// one a constructor's caller placed, with its reason at the call
+/// ([`KnownPoint`]).
 #[derive(Clone, Debug)]
 pub struct Region<T: Real> {
     cover: Cover<T>,
@@ -1702,21 +1712,6 @@ impl<T: SpanLocate> Reach<T> {
             .map(|&p| KnownPoint(p))
             .chain(edges.iter().flat_map(|&(c, span)| points_in_span(c, span)))
             .collect();
-        Self::Region(Region::holding(cover, known))
-    }
-
-    /// **A face with no boundary as its region**: `cover`, the face's
-    /// cover, and one point of its whole `carrier`, which is a point of
-    /// the face because the face is all of the carrier: an analytic
-    /// chart's point at its parameter origin. A spline carrier's chart
-    /// window is its knots', which this door does not read, so it places
-    /// no point there. The cover is hulled with the point it places.
-    #[must_use]
-    pub fn of_closed_face(cover: Cover<T>, carrier: &geom::Surface<T>) -> Self {
-        let known = match carrier {
-            geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => Vec::new(),
-            _ => vec![KnownPoint(carrier.eval(T::zero(), T::zero()))],
-        };
         Self::Region(Region::holding(cover, known))
     }
 }
