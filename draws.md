@@ -14,7 +14,7 @@ Protocol `docs/DESIGN-FORK-PROTOCOL.md`. Dispatched 2026-12-10.
 | C | the reading names a cut (axis, parameter) in chart coordinates; the walk takes it only strictly inside the cell; no bound | "halve axis X" names an object the reading did not read (clipped/affine rectangles); 159/161 module tests, census not run | likely | partly | no |
 
 Agreement on the final state: **no**. Reconciliation rounds follow (rule 5).
-Tokens as the harness reports them (first report): A 198,814; B (pending final count); C 181,599.
+Tokens as the harness reports them (first report): A 198,814; B 243,826; C 181,599.
 
 Token counts, first report: B 243,826.
 
@@ -38,4 +38,4 @@ not needed), which is not this fork's final state. Not put to Ev: converged, no
 ratified text in the way (the floor's meaning is code documentation), the change
 can only move a refusal to `Embedded` where cells are genuinely signed, or move a
 refusal's kind.
-Tokens (harness, round 1 total): A 219,863; C 221,725; B pending.
+Tokens (harness, round 1 total): A 219,863; B 262,300; C 221,725.
