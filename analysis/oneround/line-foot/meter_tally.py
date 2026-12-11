@@ -8,7 +8,16 @@ base and head, rows whose counts differ first.
 import collections
 import glob
 import os
+import re
 import sys
+
+# The meter's prefixes; a line two appends interleaved into names two.
+PREFIXES = ("curve_face_pose_", "curve_pair_pose_", "line_quadric_", "bool_point_in_solid", "bool_ray_")
+NAME = re.compile(r"^[a-z0-9_]+$")
+
+
+def clean(name):
+    return NAME.match(name) and sum(name.count(p) for p in PREFIXES) == 1
 
 
 def counts(path):
@@ -17,7 +26,7 @@ def counts(path):
         with open(path) as f:
             for line in f:
                 parts = line.rstrip("\n").split("\t")
-                if len(parts) == 2:
+                if len(parts) == 2 and parts[1] in ("P", "N", "Z", "I") and clean(parts[0]):
                     c[tuple(parts)] += 1
     return c
 

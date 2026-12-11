@@ -1,0 +1,82 @@
+# eps 1e-12: 8160 readings; verdicts that moved, base -> head
+moved	155	door	cone	edge	refused:Method	meet2	eg	1 20 2e-11
+moved	20	door	cone	edge	refused:Pose	meet0	eg	300 -20 -2e-11
+moved	81	door	cone	edge	refused:Pose	meet1	eg	30 0.3 3e-13
+moved	20	door	cone	edge	refused:Pose	meet2	eg	300 20 2e-11
+moved	147	door	cone	origin	refused:Method	meet2	eg	1 100 1e-10
+moved	13	door	cone	origin	refused:Pose	meet0	eg	1000 -20 -2e-11
+moved	80	door	cone	origin	refused:Pose	meet1	eg	30 -0.3 -3e-13
+moved	13	door	cone	origin	refused:Pose	meet2	eg	1000 20 2e-11
+moved	22	door	cylinder	edge	meet0	meet1	eg	1000 0.3 3e-13
+moved	7	door	cylinder	edge	meet0	meet2	eg	2500 100 1e-10
+moved	35	door	cylinder	edge	meet0	refused:Pose	eg	300 -10 -1e-11
+moved	20	door	cylinder	edge	meet1	meet0	eg	2500 -100 -1e-10
+moved	15	door	cylinder	edge	meet1	meet2	eg	2500 20 2e-11
+moved	52	door	cylinder	edge	meet1	refused:Pose	eg	300 -3 -3e-12
+moved	12	door	cylinder	edge	meet2	meet0	eg	1000 -20 -2e-11
+moved	19	door	cylinder	edge	meet2	meet1	eg	1000 -1 -1e-12
+moved	49	door	cylinder	edge	meet2	refused:Pose	eg	300 10 1e-11
+moved	4	door	cylinder	edge	refused:Pose	meet0	eg	1 -10 -1e-11
+moved	24	door	cylinder	edge	refused:Pose	meet1	eg	300 -1 -1e-12
+moved	8	door	cylinder	edge	refused:Pose	meet2	eg	1 10 1e-11
+moved	14	door	cylinder	origin	meet0	meet1	eg	1000 0.3 3e-13
+moved	9	door	cylinder	origin	meet0	meet2	eg	1000 10 1e-11
+moved	39	door	cylinder	origin	meet0	refused:Pose	eg	30 -10 -1e-11
+moved	20	door	cylinder	origin	meet1	meet0	eg	1000 -20 -2e-11
+moved	13	door	cylinder	origin	meet1	meet2	eg	1000 10 1e-11
+moved	49	door	cylinder	origin	meet1	refused:Pose	eg	30 -1 -1e-12
+moved	12	door	cylinder	origin	meet2	meet0	eg	1000 -10 -1e-11
+moved	35	door	cylinder	origin	meet2	meet1	eg	1000 -0.3 -3e-13
+moved	37	door	cylinder	origin	meet2	refused:Pose	eg	30 10 1e-11
+moved	13	door	cylinder	origin	refused:Pose	meet0	eg	300 -10 -1e-11
+moved	37	door	cylinder	origin	refused:Pose	meet1	eg	300 -0.3 -3e-13
+moved	13	door	cylinder	origin	refused:Pose	meet2	eg	1 10 1e-11
+moved	30	door	sphere	edge	meet0	meet1	eg	2500 -0.3 -3e-13
+moved	13	door	sphere	edge	meet0	meet2	eg	2500 20 2e-11
+moved	34	door	sphere	edge	meet0	refused:Pose	eg	1 -10 -1e-11
+moved	21	door	sphere	edge	meet1	meet0	eg	1000 -100 -1e-10
+moved	17	door	sphere	edge	meet1	meet2	eg	1000 20 2e-11
+moved	50	door	sphere	edge	meet1	refused:Pose	eg	1000 -3 -3e-12
+moved	17	door	sphere	edge	meet2	meet0	eg	2500 -20 -2e-11
+moved	29	door	sphere	edge	meet2	meet1	eg	1000 -0.3 -3e-13
+moved	46	door	sphere	edge	meet2	refused:Pose	eg	300 3 3e-12
+moved	7	door	sphere	edge	refused:Pose	meet0	eg	30 -10 -1e-11
+moved	23	door	sphere	edge	refused:Pose	meet1	eg	30 1 1e-12
+moved	7	door	sphere	edge	refused:Pose	meet2	eg	300 10 1e-11
+moved	26	door	sphere	origin	meet0	meet1	eg	2500 -0.3 -3e-13
+moved	13	door	sphere	origin	meet0	meet2	eg	1000 100 1e-10
+moved	27	door	sphere	origin	meet0	refused:Pose	eg	30 -10 -1e-11
+moved	22	door	sphere	origin	meet1	meet0	eg	1000 -100 -1e-10
+moved	11	door	sphere	origin	meet1	meet2	eg	1000 10 1e-11
+moved	68	door	sphere	origin	meet1	refused:Pose	eg	2500 -3 -3e-12
+moved	14	door	sphere	origin	meet2	meet0	eg	2500 -100 -1e-10
+moved	20	door	sphere	origin	meet2	meet1	eg	300 1 1e-12
+moved	41	door	sphere	origin	meet2	refused:Pose	eg	300 3 3e-12
+moved	7	door	sphere	origin	refused:Pose	meet0	eg	1 -10 -1e-11
+moved	23	door	sphere	origin	refused:Pose	meet1	eg	30 -1 -1e-12
+moved	4	door	sphere	origin	refused:Pose	meet2	eg	30 10 1e-11
+# judged against the truth outside K eps (ok / WRONG / touch / refused / band)
+judged	contain	cone	edge/shallow	base ok=144 WRONG=0 touch=0 refused=0 band=0	head ok=144 WRONG=0 touch=0 refused=0 band=0
+judged	contain	cone	edge/wall	base ok=48 WRONG=0 touch=0 refused=0 band=48	head ok=48 WRONG=0 touch=0 refused=0 band=48
+judged	contain	cone	origin/shallow	base ok=144 WRONG=0 touch=0 refused=0 band=0	head ok=144 WRONG=0 touch=0 refused=0 band=0
+judged	contain	cone	origin/wall	base ok=48 WRONG=0 touch=0 refused=0 band=48	head ok=48 WRONG=0 touch=0 refused=0 band=48
+judged	contain	cylinder	edge/shallow	base ok=144 WRONG=0 touch=0 refused=0 band=0	head ok=144 WRONG=0 touch=0 refused=0 band=0
+judged	contain	cylinder	edge/wall	base ok=48 WRONG=0 touch=0 refused=0 band=48	head ok=48 WRONG=0 touch=0 refused=0 band=48
+judged	contain	cylinder	origin/shallow	base ok=144 WRONG=0 touch=0 refused=0 band=0	head ok=144 WRONG=0 touch=0 refused=0 band=0
+judged	contain	cylinder	origin/wall	base ok=48 WRONG=0 touch=0 refused=0 band=48	head ok=48 WRONG=0 touch=0 refused=0 band=48
+judged	contain	sphere	edge/shallow	base ok=144 WRONG=0 touch=0 refused=0 band=0	head ok=144 WRONG=0 touch=0 refused=0 band=0
+judged	contain	sphere	edge/wall	base ok=48 WRONG=0 touch=0 refused=0 band=48	head ok=48 WRONG=0 touch=0 refused=0 band=48
+judged	contain	sphere	origin/shallow	base ok=144 WRONG=0 touch=0 refused=0 band=0	head ok=144 WRONG=0 touch=0 refused=0 band=0
+judged	contain	sphere	origin/wall	base ok=48 WRONG=0 touch=0 refused=0 band=48	head ok=48 WRONG=0 touch=0 refused=0 band=48
+judged	contain	torus	edge/shallow	base ok=144 WRONG=0 touch=0 refused=0 band=0	head ok=144 WRONG=0 touch=0 refused=0 band=0
+judged	contain	torus	edge/wall	base ok=48 WRONG=0 touch=0 refused=0 band=48	head ok=48 WRONG=0 touch=0 refused=0 band=48
+judged	contain	torus	origin/shallow	base ok=144 WRONG=0 touch=0 refused=0 band=0	head ok=144 WRONG=0 touch=0 refused=0 band=0
+judged	contain	torus	origin/wall	base ok=48 WRONG=0 touch=0 refused=0 band=48	head ok=48 WRONG=0 touch=0 refused=0 band=48
+judged	door	cone	edge	base ok=95 WRONG=0 touch=0 refused=205 band=480	head ok=290 WRONG=0 touch=0 refused=10 band=480
+judged	door	cone	origin	base ok=87 WRONG=0 touch=0 refused=213 band=480	head ok=260 WRONG=0 touch=0 refused=40 band=480
+judged	door	cylinder	edge	base ok=262 WRONG=28 touch=10 refused=0 band=480	head ok=300 WRONG=0 touch=0 refused=0 band=480
+judged	door	cylinder	origin	base ok=265 WRONG=26 touch=9 refused=0 band=480	head ok=300 WRONG=0 touch=0 refused=0 band=480
+judged	door	sphere	edge	base ok=248 WRONG=36 touch=13 refused=3 band=480	head ok=300 WRONG=0 touch=0 refused=0 band=480
+judged	door	sphere	origin	base ok=255 WRONG=37 touch=6 refused=2 band=480	head ok=300 WRONG=0 touch=0 refused=0 band=480
+judged	door	torus	edge	base ok=292 WRONG=0 touch=0 refused=8 band=480	head ok=292 WRONG=0 touch=0 refused=8 band=480
+judged	door	torus	origin	base ok=288 WRONG=0 touch=0 refused=12 band=480	head ok=288 WRONG=0 touch=0 refused=12 band=480
