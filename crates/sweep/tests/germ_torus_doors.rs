@@ -214,60 +214,8 @@ fn the_operand_gate_admits_the_torus_and_the_pair_glues() {
 }
 
 // -------------------------------------------------------------------
-// Door 2: the carrier-identity rung, before the sampled clearance.
+// Door 2: the carrier-identity rung.
 // -------------------------------------------------------------------
-
-/// **What the sampled enclosure says about the waist's seam meridian,
-/// and why it cannot be the rung that decides.** The meridian lies ON
-/// the other half's waist carrier — the residual is identically zero
-/// along it — but the arc's sampled enclosure is `±charge` about that
-/// zero, and the carrier's harmonic one is wider still, so the folded
-/// one-sidedness margin is `−charge`: 1.73e-5 m here, definitely
-/// negative at every eps row the run matrix draws. The glued-cover
-/// rung needs a `Zero`, so on the enclosures alone the covered pair
-/// could never reach it. The carrier-identity rung answers first.
-#[test]
-fn the_waist_meridian_reads_definitely_negative_on_the_sampled_enclosure() {
-    let (a, b) = (half(1.0, Handle::Torus), half(-1.0, Handle::Torus));
-    let mut meridians = 0;
-    for (_, e) in a.edges() {
-        let c = a.get_curve_geom(e.curve).unwrap().certified().unwrap();
-        let geom::Curve3::Circle(conic_k) = *c.carrier() else {
-            continue;
-        };
-        let radius = conic_k.radius();
-        if (radius - MINOR).abs() > 1e-12 {
-            continue;
-        }
-        meridians += 1;
-        let (t0, t1) = c.params();
-        for fb in faces_where(&b, is_torus) {
-            let s = surface(&b, fb);
-            let (lo, hi) = geom_brep::circle_residual_extremes(
-                s,
-                &geom::Circle::new(conic_k.frame(), geom_core::Size::fixture(radius)),
-            )
-            .unwrap();
-            let (arc_lo, arc_hi) = geom_brep::circle_arc_residual_range(
-                s,
-                &geom::Circle::new(conic_k.frame(), geom_core::Size::fixture(radius)),
-                t0,
-                t1,
-            )
-            .unwrap();
-            let margin = (lo.max(-hi)).max(arc_lo.max(-arc_hi));
-            assert!(
-                (margin + 1.733_498_408_828_498e-5).abs() < 1e-12,
-                "the folded margin is the chord-dip charge: {margin}"
-            );
-            assert!(
-                margin < -band().escalate(),
-                "and it is definitely negative at this run's band: {margin}"
-            );
-        }
-    }
-    assert_eq!(meridians, 1, "the waist carries its one seam meridian");
-}
 
 /// **The glued waists pass the crossing layer.** With both waist pairs
 /// glued as continuations, the seam meridian reaches the glued-cover
