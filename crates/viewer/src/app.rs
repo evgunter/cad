@@ -402,15 +402,31 @@ fn sideways<R>(
     height: Option<f32>,
     content: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
+    sideways_within(ui, id, height, None, content)
+}
+
+/// [`sideways`], as wide as what it holds up to `cap` where it is given
+/// one, rather than as wide as what is left of the row.
+fn sideways_within<R>(
+    ui: &mut egui::Ui,
+    id: &str,
+    height: Option<f32>,
+    cap: Option<f32>,
+    content: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
     let shown = ui
         .scope(|ui| {
             ui.style_mut().always_scroll_the_only_direction = true;
             let area = egui::ScrollArea::horizontal()
                 .id_salt(id)
-                .auto_shrink([false, height.is_none()])
+                .auto_shrink([cap.is_some(), height.is_none()])
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
             let area = match height {
                 Some(height) => area.max_height(height),
+                None => area,
+            };
+            let area = match cap {
+                Some(cap) => area.max_width(cap),
                 None => area,
             };
             area.show(ui, |ui| {
@@ -2456,21 +2472,29 @@ impl ViewerApp {
                 rule.center().y,
                 ui.visuals().widgets.noninteractive.bg_stroke,
             );
+            // The second row: the reads at its left, then the status
+            // line. While there is a status the reads take at most half
+            // the row, so the line always has room to begin in; each
+            // half scrolls on its own.
             fixed_row(ui, laid, line, |ui| {
-                sideways(ui, "viewer_status_line", Some(line), |ui| {
+                let cap = if self.status.is_some() {
+                    laid / 2.0
+                } else {
+                    laid
+                };
+                sideways_within(ui, "viewer_reads", Some(line), Some(cap), |ui| {
                     ui.set_max_width(f32::INFINITY);
-                    ui.horizontal_centered(|ui| {
-                        let start = ui.cursor().min.x;
-                        self.reads_row(ui, ops, chosen);
-                        // The status line, after the reads; the row is
-                        // drawn empty while there is nothing to say, as
-                        // a row that came and went with the status
-                        // would move the viewport under the click that
-                        // put it there.
-                        if let Some(status) = &self.status {
-                            if ui.cursor().min.x > start {
-                                ui.separator();
-                            }
+                    ui.horizontal_centered(|ui| self.reads_row(ui, ops, chosen));
+                });
+                // The status line, after the reads; the row is drawn
+                // whether or not there is one, as a row that came and
+                // went with the status would move the viewport under the
+                // click that put it there.
+                if let Some(status) = &self.status {
+                    ui.separator();
+                    sideways(ui, "viewer_status_line", Some(line), |ui| {
+                        ui.set_max_width(f32::INFINITY);
+                        ui.horizontal_centered(|ui| {
                             let said = crate::widgets::sentence(
                                 ui,
                                 status.said(),
@@ -2478,9 +2502,9 @@ impl ViewerApp {
                                 None,
                             );
                             ops.extend(said.map(SessionOp::Follow));
-                        }
+                        });
                     });
-                });
+                }
             });
         });
     }
@@ -2741,9 +2765,10 @@ impl ViewerApp {
     /// **The toolbar's second row, before its status line**: the reads
     /// that badge the document's state, the reddest at the left — the
     /// nodes that failed, the product's verdict and its recourse — then
-    /// the standing choices, the checks, the display budget's δ, the
-    /// palette picker and what it says about the preferences, the
-    /// display seams' badges, and the evaluation's progress.
+    /// the evaluation's progress, the standing choices, the at-rest
+    /// verdict and the checks, the display budget's δ, the palette
+    /// picker and what it says about the preferences, and the display
+    /// seams' badges.
     fn reads_row(&mut self, ui: &mut egui::Ui, ops: &mut Vec<SessionOp>, chosen: &mut Theme) {
         // **The reads, one draw each.** Each is a function of
         // the typed value it reads — including its silence,
@@ -2788,6 +2813,77 @@ impl ViewerApp {
                     self.offered.push(op);
                 }
             }
+        }
+        // The indicator is a READ of session state, and the
+        // buttons beside it are the shipped token and its pair.
+        // Neither knows whether a thread is involved.
+        //
+        // ONE indicator for one wait: `progress` ranks what
+        // the session owes against what the index seam is
+        // doing, so the toolbar never lights two spinners for
+        // the same moment.
+        match self.progress() {
+            Some(frame::Progress::Evaluating) => {
+                ui.separator();
+                ui.spinner();
+                ui.label("evaluating…");
+                if ui.button(crate::widgets::CANCEL).clicked() {
+                    ops.push(SessionOp::CancelEvaluation);
+                }
+                // A background result is not a user event, so
+                // nothing else would wake the frame loop to
+                // collect it.
+                ui.ctx().request_repaint();
+            }
+            Some(frame::Progress::Canceled { index }) => {
+                let indexing = index == IndexSeam::Building;
+                ui.separator();
+                // The recourse is UNCONDITIONAL: the cancel is
+                // what the reader has to act on, and an index
+                // build behind it must not take the button
+                // away for the seconds it runs. The spinner
+                // reads left of the label because that is
+                // where the other two arms put theirs.
+                if indexing {
+                    ui.spinner();
+                }
+                // Two clauses in a wrapping row, so a sentence:
+                // `widgets::message`.
+                crate::widgets::message(ui, CANCELED_LINE);
+                let offers = crate::recourse::offers(crate::recourse::Failure::Canceled).drawn;
+                if let Some(crate::widgets::Taken::Op(op)) =
+                    crate::widgets::offer_controls(ui, &offers, &self.theme)
+                {
+                    ops.push(op);
+                }
+                if indexing {
+                    ui.weak("indexing…")
+                        .on_hover_text(crate::pickcache::NotIndexed::Building.to_string());
+                    ui.ctx().request_repaint();
+                }
+            }
+            // No Re-evaluate beside it: the same document runs out
+            // at the same family again.
+            Some(frame::Progress::Exhausted { index, out }) => {
+                ui.separator();
+                if index == IndexSeam::Building {
+                    ui.spinner();
+                    ui.ctx().request_repaint();
+                }
+                crate::widgets::message(ui, exhausted_line(self.session.doc(), out));
+            }
+            // No Cancel button beside it, and that is the
+            // seam's promise showing through the chrome: the
+            // build cannot be stopped, only outrun by a newer
+            // one (`evalseam`, the index seam).
+            Some(frame::Progress::Indexing) => {
+                ui.separator();
+                ui.spinner();
+                ui.label("indexing…")
+                    .on_hover_text(crate::pickcache::NotIndexed::Building.to_string());
+                ui.ctx().request_repaint();
+            }
+            None => {}
         }
         // The choices a refused save or offer left standing, each
         // until it is answered or dismissed.
@@ -2881,77 +2977,6 @@ impl ViewerApp {
             self.session.landed_pair().map(|(doc, _)| doc),
         ) {
             draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
-        }
-        // The indicator is a READ of session state, and the
-        // buttons beside it are the shipped token and its pair.
-        // Neither knows whether a thread is involved.
-        //
-        // ONE indicator for one wait: `progress` ranks what
-        // the session owes against what the index seam is
-        // doing, so the toolbar never lights two spinners for
-        // the same moment.
-        match self.progress() {
-            Some(frame::Progress::Evaluating) => {
-                ui.separator();
-                ui.spinner();
-                ui.label("evaluating…");
-                if ui.button(crate::widgets::CANCEL).clicked() {
-                    ops.push(SessionOp::CancelEvaluation);
-                }
-                // A background result is not a user event, so
-                // nothing else would wake the frame loop to
-                // collect it.
-                ui.ctx().request_repaint();
-            }
-            Some(frame::Progress::Canceled { index }) => {
-                let indexing = index == IndexSeam::Building;
-                ui.separator();
-                // The recourse is UNCONDITIONAL: the cancel is
-                // what the reader has to act on, and an index
-                // build behind it must not take the button
-                // away for the seconds it runs. The spinner
-                // reads left of the label because that is
-                // where the other two arms put theirs.
-                if indexing {
-                    ui.spinner();
-                }
-                // Two clauses in a wrapping row, so a sentence:
-                // `widgets::message`.
-                crate::widgets::message(ui, CANCELED_LINE);
-                let offers = crate::recourse::offers(crate::recourse::Failure::Canceled).drawn;
-                if let Some(crate::widgets::Taken::Op(op)) =
-                    crate::widgets::offer_controls(ui, &offers, &self.theme)
-                {
-                    ops.push(op);
-                }
-                if indexing {
-                    ui.weak("indexing…")
-                        .on_hover_text(crate::pickcache::NotIndexed::Building.to_string());
-                    ui.ctx().request_repaint();
-                }
-            }
-            // No Re-evaluate beside it: the same document runs out
-            // at the same family again.
-            Some(frame::Progress::Exhausted { index, out }) => {
-                ui.separator();
-                if index == IndexSeam::Building {
-                    ui.spinner();
-                    ui.ctx().request_repaint();
-                }
-                crate::widgets::message(ui, exhausted_line(self.session.doc(), out));
-            }
-            // No Cancel button beside it, and that is the
-            // seam's promise showing through the chrome: the
-            // build cannot be stopped, only outrun by a newer
-            // one (`evalseam`, the index seam).
-            Some(frame::Progress::Indexing) => {
-                ui.separator();
-                ui.spinner();
-                ui.label("indexing…")
-                    .on_hover_text(crate::pickcache::NotIndexed::Building.to_string());
-                ui.ctx().request_repaint();
-            }
-            None => {}
         }
         // The door's answer, the certified clearances and a
         // `range?` run's answer are background results too; they
@@ -4334,10 +4359,13 @@ mod tests {
     fn below_the_floor_a_plain_wheel_scrolls_the_toolbar_into_reach() {
         let width = 150.0;
         let at_rest = toolbar_row(width);
-        let (menu, _) = run_of(&at_rest, MORE_CONTROLS).expect("the menu is painted, in part");
+        // A control wholly outside a scroll area's visible part is not
+        // painted at all.
         assert!(
-            menu.right() > at_rest.panel.right() + SLACK,
-            "the premise: below the floor the menu lies past the edge ({menu:?}, panel {:?})",
+            run_of(&at_rest, MORE_CONTROLS)
+                .is_none_or(|(menu, _)| menu.right() > at_rest.panel.right() + SLACK),
+            "the premise: below the floor the menu lies past the edge ({:?}, panel {:?})",
+            run_of(&at_rest, MORE_CONTROLS),
             at_rest.panel
         );
         let mut step = 0;
@@ -4461,7 +4489,12 @@ mod tests {
                         .shape
                         .visual_bounding_rect()
                         .intersect(clipped.clip_rect);
-                    if !shown.is_positive() {
+                    // The panel's own ground and the fade at a clipped
+                    // edge span both rows; they are not things the rows
+                    // hold.
+                    let ground = matches!(clipped.shape, egui::Shape::Mesh(_))
+                        || shown.contains_rect(first.union(second));
+                    if !shown.is_positive() || ground {
                         continue;
                     }
                     let inside = |row: egui::Rect| row.expand(SLACK).contains_rect(shown);
@@ -4927,8 +4960,11 @@ mod tests {
     fn the_toolbars_status_line_is_drawn_inside_the_panel_at_every_width() {
         for width in (0..=26).map(|step| 120.0 + 20.0 * step as f32) {
             let row = toolbar_with(width, Some(STATUS));
+            // Below the floor the toolbar is laid out at the floor and the
+            // line may begin past the window's edge, until the toolbar is
+            // scrolled; at or above it, it begins on screen.
             assert!(
-                !row.status.is_empty(),
+                width < 200.0 || !row.status.is_empty(),
                 "the status line was painted at a {width}-point window"
             );
             for line in &row.status {
@@ -4956,12 +4992,12 @@ mod tests {
         }
     }
 
-    /// **A status line wider than the window scrolls**: it is laid
-    /// out on one line, wider than the panel, and scrolling it to its
-    /// end brings that end on screen.
+    /// **A status line wider than its region scrolls**: it is laid
+    /// out on one line, wider than the panel, and a sideways wheel over
+    /// it brings its end on screen.
     #[test]
-    fn below_the_floor_the_toolbars_status_line_scrolls_to_the_rest() {
-        let width = 150.0;
+    fn a_status_line_wider_than_its_region_scrolls_to_the_rest() {
+        let width = 200.0;
         let at_rest = toolbar_with(width, Some(STATUS));
         let widest = at_rest
             .status
@@ -4970,8 +5006,8 @@ mod tests {
             .fold(f32::NEG_INFINITY, f32::max);
         assert!(
             widest > at_rest.panel.right() + SLACK,
-            "at a {width}-point window the status is laid out wider than the panel, at the \
-             floor ({widest} against panel {:?})",
+            "at a {width}-point window the status is laid out wider than the panel \
+             ({widest} against panel {:?})",
             at_rest.panel
         );
         let mut step = 0;
@@ -4991,7 +5027,10 @@ mod tests {
                 };
                 // A sideways wheel over the line, then frames for
                 // egui's smoothed scroll to spend it in.
-                let over = egui::pos2(row.panel.center().x, first.center().y);
+                let over = egui::pos2(
+                    first.left().max(row.status_clip.left()) + 4.0,
+                    first.center().y,
+                );
                 step += 1;
                 match step {
                     1 => vec![
@@ -9606,15 +9645,27 @@ mod properties_pane_tests {
     }
 
     /// **A stranded product's recourse is painted beside its badge**,
-    /// on the toolbar's second row with the other reads: the plate's
-    /// placement deleted under the slot that reads its copy, the product
-    /// badge says so and offers the extrude to the product, and one
-    /// click on the painted offer answers it.
+    /// on the toolbar's second row with the other reads: the node the
+    /// plate's product reads deleted under the slot, the product badge
+    /// says so and offers a drawn body to the product, and one click on
+    /// the painted offer answers it.
     #[test]
     fn a_stranded_products_recourse_is_painted_beside_its_badge() {
-        let mut driven = Driven::with(Vec::new());
-        driven.settle();
-        driven.perform(SessionOp::DeleteNode { node: placement() });
+        let mut driven = Driven::with_seams(Vec::new(), |app| {
+            let tol = pncad::tolerance::witness();
+            let doc = app.session.committed_doc().clone();
+            let product = doc
+                .product()
+                .and_then(|var| doc.operation_of(var))
+                .expect("the plate's product is a node's output");
+            let (doc, _) = crate::test_support::edited(
+                &doc,
+                pncad::document::DocEdit::DeleteNode { id: product },
+                tol,
+            );
+            app.session = crate::session::DocSession::inline(doc, tol);
+            app.session.pump();
+        });
         driven.settle();
         assert!(
             matches!(

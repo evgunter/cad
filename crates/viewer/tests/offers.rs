@@ -572,17 +572,33 @@ fn a_failed_node_offers_no_product_door() {
         })
         .expect("the failed extrude is reported unused");
     assert_eq!(offers, &[], "no body, no door");
-    // Strand the product — one block's placement deleted under the slot
-    // that reads its copy — so its recourse offers the bodies drawn
+    // Strand the product — the node it reads deleted under the slot, as
+    // an edit of the document — so its recourse offers the bodies drawn
     // outside it.
-    let doc = session.committed_doc();
-    let placement = viewer::world::product_reads(doc)
-        .into_iter()
-        .find_map(|copy| doc.operation_of(copy))
-        .expect("the product reads a placed block");
-    let deleted = session.perform(SessionOp::DeleteNode { node: placement });
-    assert!(deleted.refusal.is_none(), "{:?}", deleted.refusal);
+    let doc = session.committed_doc().clone();
+    let product = doc
+        .product()
+        .and_then(|var| doc.operation_of(var))
+        .expect("the product is a node's output");
+    let (doc, _) = viewer::test_support::edited(
+        &doc,
+        pncad::document::DocEdit::DeleteNode { id: product },
+        tol,
+    );
+    let mut session = DocSession::inline(doc, tol);
     session.pump();
+    assert!(
+        matches!(
+            session.product_fault(),
+            Some(pncad::document::ProductError::StrandedProduct { .. })
+        ),
+        "the premise: the slot reads what is gone: {:?}",
+        session.product_fault()
+    );
+    assert!(
+        session.run_standing().lacks(extrude),
+        "and the extrude still has no value"
+    );
     let commits = viewer::test_support::product_commits(session.current());
     assert!(
         !commits.is_empty(),

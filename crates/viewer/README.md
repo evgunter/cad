@@ -1544,7 +1544,7 @@ ways still wraps its sentences instead of answering with a scrollbar —
 and `app`'s `the_toolbars_status_line_is_one_line_at_every_width`
 measures the status line in the real toolbar, with
 `the_toolbars_status_line_is_drawn_inside_the_panel_at_every_width` and
-`below_the_floor_the_toolbars_status_line_scrolls_to_the_rest` beside it.
+`a_status_line_wider_than_its_region_scrolls_to_the_rest` beside it.
 
 **Startup is split by what it needs, and the two context-wide styles
 are on the deviceless side.** `ViewerApp::new` takes an
