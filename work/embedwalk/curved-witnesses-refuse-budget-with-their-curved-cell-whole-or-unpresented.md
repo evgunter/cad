@@ -5,6 +5,7 @@ title: Curved faces' cells beside crossing carriers still refuse Budget(Depth): 
 status: open
 opened: 2026-12-10
 priority: P1
+refs: [the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner, a-cylinder-cell-sags-past-a-gap-of-a-few-band-widths-at-the-depth-floor-where-its-radius-reads-the-gap, a-curved-faces-corner-cell-has-no-part-reading-with-nothing-held-out]
 cost: M
 ---
 
@@ -54,3 +55,103 @@ one is presented:
 3. The 6020 seam's departure at a vertex, once parted at depth.
 
 Each wants its own trace before a fix.
+
+## Traced (2026-12-10, causes 1 and 2, `embedwalk/curved-witness-trace-probe`, MEASUREMENT ONLY)
+
+Main `933083f6b6` with the gate's ask logged and passed (the hook of
+`embedwalk/budget-remeasure-instrument`), and each distance-path pair
+the depth floor refuses logged: both cells, the hulls the walk reads,
+each of `support_separation`'s directions with its hull gap, the faces'
+own extent along it (face points on a 21×21 grid, each kept where a
+tiny cell about it does not read `Outside`, the extremes then refined
+on a shrinking grid), the true gap (the nearest face points, refined
+the same way), the pair rescaled about those points by `2^k`, the
+depth about a cylinder side's axis, and `present_chart` with nothing
+held out and with the cell's lone vertex held out, with the site of
+each `Unpresented` made on the way. Hosted probe runs 48692027284,
+48694107385 and 48695805320 (`sweep`, the four tests, default ε). The
+gate's verdicts are main's: the four tests refuse `Budget(Depth)` at the
+pairs this row names (`review_curved` also at the mirror pair Cylinder
+`2v3` / Plane `7v1`, the same geometry).
+
+No witness is a contact within the band. Every refusing pair is a
+valid body's two faces at a positive gap, and every curved cell's hull
+reads its carrier to rounding (`Hull::Chart` past the carrier's own
+points by under `1e-15`). What holds each pair:
+
+| witness | true gap | curved cell at the floor | best of the five directions (whole / part read exactly) | nearest-points direction | depth about the cylinder's axis | what parts it |
+|---|---|---|---|---|---|---|
+| `review_curved`, Cylinder `6v1` (`r = 0.05`) / Plane `9v1`, two asks | `6.54e-7`; `4.75e-6` | `Inside`, `du = 3.07e-3`, sag along its normal `5.9e-8`; `6.13e-3`, `2.4e-7` | `−2.14e-7 / −2.24e-7`; `−1.13e-6 / −1.14e-6` | `+3.42e-7`; `+4.31e-6` | the plane part is outside the radius: least radius `+7.8e-8` (face), its corners read only the greatest | a direction |
+| trimmed vertex, Cylinder `3v1` (`R = 1`) / Plane `6v1` (the cube's corner, `δ = 20ε`) | `2.000e-8` | `Inside`, `du = 1.53e-3`, sag `2.94e-7` | `−2.40e-7 / −2.40e-7` | `−5.1e-7` | `R −` the part's farthest corner: `+2.000e-8` at the floor and at every rescale `2^4 … 2^-10` | depth: no direction at the floor |
+| strut vertex, Cylinder `2v1` (`R = 1`) / Plane `5v3`, 12 asks | `6.66e-4` | the strut vertex `4v1` at its corner, `6.1e-3 × 3.9e-3`, the seam, the rim and the section in reach | along the plane's normal `−9.0e-10` or `+2.7e-11` by the offset, under the band either way; part = whole | `+6.66e-4` | the plane cell straddles the radius | a direction |
+| fillet overrun, Cylinder `5v3` (`R = 0.1`) / Plane `8v1`, 2 asks | `2.63e-4` | `Undecided`, `du = 2.45e-2`, the face's part is the cell's side `u = 2π` and a sliver at the vertex `19v5`: `1.2e-10` thick along the normal against the cell's `7.5e-6` | `−3.20e-5 / +1.69e-4` (`axA`; `ctr +6.3e-5`) | `−2.79e-3` whole, `+2.63e-4` part | the plane cell straddles the radius | the part |
+
+**Cause 1, "the face fills the cell", is one witness of two.** On
+`review_curved` the curved cell's sag (`5.9e-8`, `2.4e-7`) is a tenth of
+the gap or less, and its hull and the plane's part are what the faces
+are. The pair at the floor is parted along the direction between the
+faces' nearest points (`+3.4e-7`, `+4.3e-6`), and the five directions
+miss it: the cylinder's normal at the cell's centre is `6.4e-3 rad` off
+its normal at the nearest point, and over the cells' `1.5e-4` that
+costs more than the gap. The same pair recentred on its nearest points
+at the floor's size parts along that normal (`+2.5e-7`, `+2.8e-6`).
+The trimmed vertex is the cause as stated: the cube's corner stands
+`20ε` inside the drum's wall, the wall's cell at the floor sags `2.94e-7`
+(`du²/8`), and no direction parts the two hulls (the nearest points'
+`−5.1e-7`). Recentred and rescaled, the pair parts at `2^-2` (`+1.6e-9`)
+and below (`2^-4 +1.9e-8`): the cell's `u` must come under
+`√(8δ/R) = 4e-4`, two to four levels past depth 40. So it is reached,
+past the floor. The face-level depth gap read at the root
+(`parted_in_depth`, `crates/topo/src/clearance.rs:5377`) refuses the
+same `20ε`: its two pads are `2 × sweep_pad_width = 24ε`
+(`census::depth_gap::gap`, `boxes::sweep_pad_width`). The cell's own
+radius reads it at every depth.
+
+**Cause 2, "no presentation reads the cell", holds one witness of two.**
+- **Strut.** The cell at the strut vertex `4v1` is unread at every
+  depth. Shrunk toward the vertex it holds the seam, the rim circle
+  and the section ellipse down to `2^-10`. With nothing held out it
+  falls through `beside_curve` and `beside_wall` to `present_chart`'s
+  `beside_line` fallback (`Local(None)`); with the vertex held out
+  alone it refuses in `present_quadrant` and `leaves_line`. That is
+  not what holds the pair: the cell's part is the cell (the exact part
+  reads the hull's gaps), and the vertex is within `0.9ε` of the
+  plane, so no reading parts it along the plane's normal. The
+  nearest-points direction parts the whole cells at the floor by
+  `6.66e-4`.
+- **Fillet.** This one is the cause. The cell holding the vertex `19v5`
+  holds the section ellipse `e1` and the line `e2` there (`u = 2π`).
+  With nothing held out it is unread (the same fall-through:
+  `corner_of`, `crates/topo/src/injective.rs:10147`, names a corner
+  only against a near edge or a lone near vertex). Held out alone,
+  the vertex reads `Of(corner = true)`. Read whole, the cell overlaps
+  the plane cell along every direction tried (by `3.2e-5` to `2.8e-3`). Its
+  face's part is its side and a sliver, and that part parts the floor
+  pair along the walk's own directions (`axA +1.69e-4`, `ctr +6.3e-5`).
+  Shrunk to `2^-2` toward either end of its side, the cell leaves the
+  vertex and reads `Vacuous` or `Outside`. Whole hulls part at the rescale `2^-4`
+  (`+3.0e-5`), four or more levels past the floor.
+
+**The smallest fixes, each filed:**
+- **A direction** (EMBEDWALK, `support_separation`,
+  `crates/topo/src/clearance.rs:5505`): the bound holds along any `n`,
+  so choose `n` by the two hulls' supports, for instance a local search
+  from the best of the five toward the largest gap, and certify along
+  it as now. Parts `review_curved` and the strut at the floor. Filed as
+  `the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner`.
+- **The depth about a cylinder cell's axis** (EMBEDWALK): the cell lies
+  at its radius exactly, and a partner's plane part lies within its
+  farthest corner's radius (distance from a line is convex). Parts the
+  trimmed vertex at every depth. Filed as
+  `a-cylinder-cell-sags-past-a-gap-of-a-few-band-widths-at-the-depth-floor-where-its-radius-reads-the-gap`.
+- **A corner part with nothing held out** (EMBED,
+  `injective::present_chart`'s protocol, together with PR 8923's
+  posture question): the fillet's corner reads with its lone vertex
+  held out, and its part parts the pair at the floor. Filed on EMBED's
+  slate as
+  `a-curved-faces-corner-cell-has-no-part-reading-with-nothing-held-out`.
+
+None of the four is a contact within the band, so none is re-banded.
+Not traced here: cause 3 (`review_6020_seam_poses`), the inflection
+ruling, and the `band_mixed_chain_across_a_cut` rows, which this row
+names under cause 1.
