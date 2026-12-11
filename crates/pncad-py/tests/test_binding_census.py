@@ -119,7 +119,9 @@ accounted for in exactly one of four ways:
    exhaustive match in `crates/pncad-py/src/tags.rs`. A convention
    accounts nothing the stub does not declare, so a name or arm whose
    derived spelling is absent is unaccounted and fails here. An
-   explicit row below takes precedence over a convention.
+   explicit row below takes precedence over a convention, and an enum
+   in `VARIANT_IS_NOT_THE_ARM` is skipped by the tag-word convention,
+   so each of its arms owes a row.
 3. `BOUND_AS` maps it to the Python spelling that answers the same
    question, and THAT SPELLING IS VERIFIED to exist in the stub — a
    mapping naming a spelling the stub does not declare fails. Without
@@ -203,6 +205,7 @@ import functools
 import importlib.util
 import re
 import unittest
+import unittest.mock
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
@@ -474,6 +477,13 @@ def arms_spelled_by_a_property(spelled, attributes):
 #: the bindings compiling.
 TAG_ATTRIBUTE = "variant"
 
+#: Matched enums whose namesake's `variant` is NOT the arm's tag word, so
+#: the tag-word convention skips them and each arm owes its own row.
+VARIANT_IS_NOT_THE_ARM = {
+    "Resolution": "its `variant` is the failure's own arm; the verdict's "
+    "three arms are `status`",
+}
+
 
 def conventional_name_bindings(curated, top):
     """`{NAME: spelling}` — every curated name not spelled identically
@@ -495,8 +505,22 @@ def conventional_member_bindings(spelled):
         f"{name}::{member}": f"{name}.{TAG_ATTRIBUTE}"
         for name, member in unspelled_members(spelled)
         if declarations[name][0].kind == "enum"
+        and name not in VARIANT_IS_NOT_THE_ARM
         and f"{name}.{TAG_ATTRIBUTE}" in spelled
     }
+
+
+def stale_exclusions(exclusions, spelled):
+    """Names in `exclusions` the tag-word convention would not apply to
+    anyway: no matched enum, or a namesake with no `variant`."""
+    declarations = curated_declarations()
+    return sorted(
+        name
+        for name in exclusions
+        if name not in declarations
+        or declarations[name][0].kind != "enum"
+        or f"{name}.{TAG_ATTRIBUTE}" not in spelled
+    )
 
 
 def unaccounted_names(curated, top):
@@ -4655,6 +4679,33 @@ class TestBindingCensus(unittest.TestCase):
             ),
             ["MM -> mm"],
             "a name row the convention derives was not read as redundant",
+        )
+
+    def test_the_tag_word_exclusions_hold_and_decay(self):
+        """An excluded enum's arms owe rows: a `Resolution` arm whose row
+        is gone comes back unaccounted rather than being waved through
+        by its `variant`. And an exclusion naming no matched enum whose
+        namesake declares `variant` excludes nothing, so it is stale."""
+        trimmed = {
+            k: v for k, v in MEMBERS_BOUND_AS.items() if k != "Resolution::Resolved"
+        }
+        with unittest.mock.patch.dict(globals(), {"MEMBERS_BOUND_AS": trimmed}):
+            self.assertIn(
+                "Resolution::Resolved",
+                unaccounted_members(self.members),
+                "an excluded enum's arm with no row was accounted by the "
+                "tag-word convention",
+            )
+        self.assertEqual(
+            stale_exclusions({"NoSuchEnum": "made up"}, self.members),
+            ["NoSuchEnum"],
+            "an exclusion naming no matched enum was not read as stale",
+        )
+        self.assertEqual(
+            stale_exclusions(VARIANT_IS_NOT_THE_ARM, self.members),
+            [],
+            "VARIANT_IS_NOT_THE_ARM names an enum the tag-word convention "
+            "would not apply to anyway — drop the exclusion",
         )
 
 
