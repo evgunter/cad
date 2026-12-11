@@ -149,12 +149,12 @@ pub enum RoundMargin {
 pub(crate) enum RefusedResidual {
     /// A definite refusal: the upper end of the limb's residual
     /// enclosure, in metres — limb 2's bound over the whole carrier, or
-    /// limb 1's residual at the first sample that refused.
+    /// limb 1's foot distance at the first sample that refused.
     Over(f64),
-    /// A definite refusal on limb 2's value at a break of its
-    /// composite: the LOWER end of that value's enclosure, in metres, a
-    /// floor under the bound rather than an upper end, so it is compared
-    /// only with another floor.
+    /// A definite refusal on a measured miss — limb 1's at a sample, or
+    /// limb 2's value at a break of its composite: the LOWER end of the
+    /// distance's enclosure, in metres, a floor under the bound rather
+    /// than an upper end, so it is compared only with another floor.
     Floor(f64),
     /// Undecided: the residual lies in the band.
     InBand,

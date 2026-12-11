@@ -269,35 +269,15 @@ fn closed_form_lies<T: Decide>(
 }
 
 /// **Stage 2: a measured miss** — the first of the span's middle, ends
-/// and quarters whose point's distance from `surface` is decided past the band, with the
-/// classifier's margin, or `None`. The distance is the enclosure's own
-/// metred quantity read at the point: the surface's canonical form in
-/// its chart frame, in certification arithmetic, over its metres
-/// conversion there ([`crate::pcurve_cache::projected::distance_floor`],
-/// a certified lower bound), so a decided miss is a miss of the carrier
-/// whatever the scalar rounds.
+/// and quarters whose point's distance from `surface` is decided past the
+/// band ([`MissMeter`]), with the classifier's margin, or `None`.
 fn measured_miss<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
     surface: &Surface<T>,
     band: Band,
 ) -> Option<MarginDiag> {
-    let twin = crate::pcurve_cache::limb2_twin(surface);
-    let chart =
-        crate::curve_face::composite::chart(&twin, Interval::from_certified, |x| x.is_certified())
-            .ok()?;
-    let lift = |p: geom_core::Point3<T>| {
-        let at = geom_core::Point3::new(
-            Interval::from_certified(p.x),
-            Interval::from_certified(p.y),
-            Interval::from_certified(p.z),
-        ) - chart.origin;
-        geom_core::Vec3::new(
-            at.dot(chart.axes[0]),
-            at.dot(chart.axes[1]),
-            at.dot(chart.axes[2]),
-        )
-    };
+    let meter = MissMeter::of(surface)?;
     let shares = [
         T::from_f64(0.5),
         T::from_f64(0.0),
@@ -306,18 +286,7 @@ fn measured_miss<T: Decide + Bounds + CertifiedEnclosure>(
         T::from_f64(0.75),
     ];
     shares.into_iter().find_map(|k| {
-        let t = t0 + (t1 - t0) * k;
-        let q = lift(carrier.eval(t));
-        let at = |x: Interval| geom_core::mid_param(x.lo(), x.hi());
-        let pose = chart
-            .form
-            .pose([&[at(q.x)], &[at(q.y)], &[at(q.z)]], &[1.0], at);
-        let (num, den) =
-            chart
-                .form
-                .piece_rows([&[q.x], &[q.y], &[q.z]], &[Interval::one()], pose)?;
-        let value = *num.first()? / *den.first()?;
-        let floor = crate::pcurve_cache::projected::distance_floor(chart.meters, value, q);
+        let floor = meter.floor(carrier.eval(t0 + (t1 - t0) * k))?;
         match decide_reported(
             "within_band_miss",
             Margin::of(Interval::from_bounds(floor, floor)),
@@ -327,6 +296,68 @@ fn measured_miss<T: Decide + Bounds + CertifiedEnclosure>(
             Ok(_) | Err(_) => None,
         }
     })
+}
+
+/// **The measured miss's meter** against one analytic surface (C2's
+/// limb 1): a point's distance from the surface, read from below as the
+/// enclosure reads it — the surface's canonical form in its chart frame
+/// (framed by origin and axis alone, [`crate::pcurve_cache::limb2_twin`]),
+/// in certification arithmetic, over its metres conversion there
+/// ([`crate::pcurve_cache::projected::distance_floor`]). A floor is a
+/// certified lower bound on the distance whatever the scalar rounds, so
+/// one decided past the band is a miss of the carrier, and one in the
+/// band proves nothing.
+pub(crate) struct MissMeter {
+    chart: crate::curve_face::composite::Chart<Interval>,
+}
+
+impl MissMeter {
+    /// The meter of `surface`, or `None` where it has no composite chart
+    /// (a spline operand, a spindle sheet) or its frame does not read.
+    pub(crate) fn of<T: Bounds + CertifiedEnclosure>(surface: &Surface<T>) -> Option<Self> {
+        if !crate::edge_nurbs::is_analytic(surface) {
+            return None;
+        }
+        let twin = crate::pcurve_cache::limb2_twin(surface);
+        let chart = crate::curve_face::composite::chart(&twin, Interval::from_certified, |x| {
+            x.is_certified()
+        })
+        .ok()?;
+        Some(Self { chart })
+    }
+
+    /// The floor on `p`'s distance from the surface, in metres, or `None`
+    /// where the form's rows do not read there.
+    pub(crate) fn floor<T: geom_core::CertifiedBounds>(
+        &self,
+        p: geom_core::Point3<T>,
+    ) -> Option<f64> {
+        let chart = &self.chart;
+        let at = geom_core::Point3::new(
+            Interval::from_certified(p.x),
+            Interval::from_certified(p.y),
+            Interval::from_certified(p.z),
+        ) - chart.origin;
+        let q = geom_core::Vec3::new(
+            at.dot(chart.axes[0]),
+            at.dot(chart.axes[1]),
+            at.dot(chart.axes[2]),
+        );
+        let mid = |x: Interval| geom_core::mid_param(x.lo(), x.hi());
+        let pose = chart
+            .form
+            .pose([&[mid(q.x)], &[mid(q.y)], &[mid(q.z)]], &[1.0], mid);
+        let (num, den) =
+            chart
+                .form
+                .piece_rows([&[q.x], &[q.y], &[q.z]], &[Interval::one()], pose)?;
+        let value = *num.first()? / *den.first()?;
+        Some(crate::pcurve_cache::projected::distance_floor(
+            chart.meters,
+            value,
+            q,
+        ))
+    }
 }
 
 /// **What a scalar reads through the certified lanes**: the sealed
