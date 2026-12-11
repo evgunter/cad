@@ -65,10 +65,17 @@ fn samples(poly: &[(f64, f64)], z: f64) -> Vec<Point3<f64>> {
 
 /// An L-shaped (non-convex) profile, scaled.
 fn ell(s: f64, cx: f64, cy: f64) -> Vec<(f64, f64)> {
-    [(0.0, 0.0), (2.0, 0.0), (2.0, 0.6), (0.6, 0.6), (0.6, 2.0), (0.0, 2.0)]
-        .iter()
-        .map(|&(x, y)| (cx + s * x, cy + s * y))
-        .collect()
+    [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 0.6),
+        (0.6, 0.6),
+        (0.6, 2.0),
+        (0.0, 2.0),
+    ]
+    .iter()
+    .map(|&(x, y)| (cx + s * x, cy + s * y))
+    .collect()
 }
 
 /// **Every One the door reads on two planar faces holds every sampled
@@ -85,8 +92,16 @@ fn review_8935_door_ones_hold_every_sampled_face_point_in_band() {
     let mut apart_in_band = 0;
     for trial in 0..400 {
         let opposed = trial % 2 == 1;
-        let pa = ell(rng.range(0.5, 3.0), rng.range(-1.0, 0.0), rng.range(-1.0, 0.0));
-        let pb = ell(rng.range(0.5, 3.0), rng.range(-1.0, 0.0), rng.range(-1.0, 0.0));
+        let pa = ell(
+            rng.range(0.5, 3.0),
+            rng.range(-1.0, 0.0),
+            rng.range(-1.0, 0.0),
+        );
+        let pb = ell(
+            rng.range(0.5, 3.0),
+            rng.range(-1.0, 0.0),
+            rng.range(-1.0, 0.0),
+        );
         let a = prism_z::<f64>(&pa, 0.0, 1.0, Tol::witness());
         let b = prism_z::<f64>(&pb, 0.0, 1.0, Tol::witness());
         let reach = 6.0;
@@ -164,4 +179,73 @@ fn review_8935_door_ones_hold_every_sampled_face_point_in_band() {
          worst_one={worst:.4}ε"
     );
     assert!(near > 0, "the probe reached the loosened class");
+}
+
+/// **A disc's rim is read on its whole arc at the door.** A unit disc
+/// planted in a brick's top (one vertex, at angle 0), against a small
+/// square seated `0.4ε` above it and tilted `0.7ε` per unit about `x`:
+/// each plane datum is within the band, and the rim at angle 90° stands
+/// `1.1ε` off the square's plane, while the disc's one vertex stands
+/// `0.4ε` off it and the square's corners within `0.6ε` of the disc's.
+/// The door must not read the pair One. Red where the boundary reader
+/// reads only lines and vertices.
+#[test]
+fn review_8935_a_disc_rim_off_the_other_plane_is_not_one() {
+    use crate::test_support_fixtures::plant_disc_face;
+    let band = band();
+    let e = band.zero();
+    let p = prism_z::<f64>(
+        &[(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)],
+        0.0,
+        1.0,
+        Tol::witness(),
+    );
+    let mut a = p.body;
+    let outer = a.get_face(p.top_face).unwrap().outer;
+    let crate::LoopBoundary::Cycle { first } = a.get_loop(outer).unwrap().boundary else {
+        panic!("a cycle");
+    };
+    let disc = plant_disc_face(
+        &mut a,
+        first,
+        Point3::new(2.0, 2.0, 1.0),
+        1.0,
+        Tol::witness(),
+    )
+    .face;
+    let sq = prism_z::<f64>(
+        &[(-0.2, -0.2), (0.2, -0.2), (0.2, 0.2), (-0.2, 0.2)],
+        0.0,
+        1.0,
+        Tol::witness(),
+    );
+    let (d, theta) = (0.4 * e, 0.7 * e);
+    let xaxis = UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "x", band).unwrap();
+    let m = RigidMotion::translation(Vec3::new(2.0, 2.0, d + 1.0))
+        .unwrap()
+        .compose(RigidMotion::rotation(xaxis, theta).unwrap())
+        .unwrap()
+        .compose(RigidMotion::translation(Vec3::new(0.0, 0.0, -1.0)).unwrap())
+        .unwrap();
+    let o2 = m.transform_point(Point3::new(0.0, 0.0, 1.0));
+    let n2 = m.transform_vec(Vec3::new(0.0, 0.0, 1.0));
+    let rim = (0..360)
+        .map(|k| {
+            let t = f64::from(k).to_radians();
+            let x = Point3::new(2.0 + t.cos(), 2.0 + t.sin(), 1.0);
+            n2.dot(x - o2).abs()
+        })
+        .fold(0.0, f64::max);
+    let read = seated_pair_decided(
+        (Seat::own(&a), disc),
+        (Seat::at(&sq.body, m), sq.top_face),
+        band,
+    );
+    eprintln!("REVIEW8935 disc: rim {:.4}ε, read {read:?}", rim / e);
+    assert!(rim > e, "the rim stands past the band");
+    assert!(
+        !matches!(read, Ok(Ok(PairVerdict::One(_)))),
+        "the door read One with the rim {:.4}ε off: {read:?}",
+        rim / e
+    );
 }

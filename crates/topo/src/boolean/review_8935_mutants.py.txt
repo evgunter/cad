@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Apply one named review mutant to the clone (source edits only)."""
+import sys
+
+ROOT = "/root/.local/share/cad-work/topo-rv8935-R/cad/"
+M = {
+    # seated_gap_over: the gap pushed through the motion, not its transpose
+    "transpose": ("crates/topo/src/boolean/carrier_pair.rs",
+                  "m.linear().transpose() * gap.normal", "m.linear() * gap.normal"),
+    # the door reads only the two decided faces, not the faces a glue moves
+    "moved": ("crates/topo/src/boolean/carrier_pair/verdict.rs",
+              "            for &f in &side.faces {\n                sup = sup.max(",
+              "            for &f in side.faces.iter().filter(|&&f| f == fa || f == fb) {\n                sup = sup.max("),
+    # a glue-moved curved face reads zero gap
+    "curved0": ("crates/topo/src/boolean/carrier_pair.rs",
+                "        Some(crate::one_record::affine_sup(lo + at, hi + at))",
+                "        let _ = (lo, hi, at);\n        Some(T::zero())"),
+    # the boundary reader skips every edge that is not a line
+    "nolines": ("crates/topo/src/one_record.rs",
+                "            Err(crate::cover::EdgeUncovered::Scaffold) => continue,\n            Err(_) => return Err(edge),\n        };",
+                "            Err(crate::cover::EdgeUncovered::Scaffold) => continue,\n            Err(_) => return Err(edge),\n        };\n        if true { let _ = cover; continue; }"),
+    # an opposite pair's second normal left unturned
+    "unturned": ("crates/geom-brep/src/carrier_eq.rs",
+                 "            CarrierRelation::SameOpposite => -p2.normal,",
+                 "            CarrierRelation::SameOpposite => p2.normal,"),
+    # the door ignores the faces' reading
+    "ignore": ("crates/geom-brep/src/carrier_eq.rs",
+               "    let upper = over_faces.unwrap_or(over_ball);",
+               "    let upper = over_ball;"),
+    # the door asks the faces about every kind
+    "curvedask": ("crates/geom-brep/src/carrier_eq.rs",
+                  "                _ => None,\n            };\n            let margin = coincident_over_extent(",
+                  "                _ => faces(PlaneGap { origin: Point3::origin(), normal: Vec3::zero(), offset: T::zero() }),\n            };\n            let margin = coincident_over_extent("),
+}
+name = sys.argv[1]
+path, old, new = M[name]
+s = open(ROOT + path).read()
+assert s.count(old) == 1, (name, s.count(old))
+open(ROOT + path, "w").write(s.replace(old, new))
+print("applied", name, path)
