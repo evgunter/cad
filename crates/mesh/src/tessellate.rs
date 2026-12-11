@@ -727,7 +727,6 @@ fn tessellate_impl(
                             body,
                             bounds: &bounds,
                             delta: chordal,
-                            eps,
                         },
                         &mut positions,
                         &mut triangles,

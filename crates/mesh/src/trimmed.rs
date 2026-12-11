@@ -1587,11 +1587,11 @@ impl TrimmedFace<'_> {
                 if self.folded(normal, tri, singular) {
                     a_fold = true;
                 }
-                let (bound, scale) = self.row.cert(tri, uv, singular);
+                let bound = self.row.cert(tri, uv, singular);
                 // The attempt's verdict takes the triangle in, its worst bound
                 // a NaN kept once met (`cert::FaceVerdict`): what a refusal
                 // reports is what refused.
-                let verdict = measure.verdict.read(bound, tol.delta, scale, tol.eps);
+                let verdict = measure.verdict.read(bound, tol.delta);
                 // THE DEVIATION PASS (`crate::budget`, issue #320):
                 // barycentric samples of |S(w) − Π(w)| on this triangle,
                 // reduced to the largest ratio against the triangle's OWN
@@ -3806,8 +3806,7 @@ impl Creases {
 ///
 /// The lane's per-triangle refusals: [`TessellateError::UnresolvedWinding`],
 /// [`TessellateError::FoldedTriangle`],
-/// [`TessellateError::CertificateExceeded`],
-/// [`TessellateError::RoundingUnresolved`].
+/// [`TessellateError::CertificateExceeded`].
 #[allow(clippy::too_many_arguments)] // the face, its domain, and what the run shares
 fn walk_face(
     body: &Body<f64>,
@@ -3878,8 +3877,7 @@ fn walk_face(
         // a point at every `u`, not as `S(u, v)` at that copy's `u`
         // (`cert::cert_cone`'s `pole`), as the CDT arms read theirs. A cut
         // point is never the apex.
-        let (bound, scale) = row.cert(tri, c.map(|c| c.1), c.map(|c| c.2));
-        verdict.read(bound, tol.delta, scale, tol.eps);
+        verdict.read(row.cert(tri, c.map(|c| c.1), c.map(|c| c.2)), tol.delta);
         book.push(&mut triangles, ids, c.map(|c| c.1), c.map(|c| c.2));
     }
     verdict.refusal(fk, tol.delta)?;

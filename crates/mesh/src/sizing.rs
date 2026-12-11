@@ -134,11 +134,10 @@ use geom_core::{Band, Tol};
 /// the inventory pin. The type makes the bare read inconvenient and
 /// unnatural; the pin makes it visible. Neither alone is the claim.
 ///
-/// # The two operations, and their band edges
+/// # The operation, and its band edge
 ///
 /// | operation | true when | edge |
 /// |---|---|---|
-/// | [`dominates`](Eps::dominates)`(x)` | `x < band` | band EXCLUDED |
 /// | [`pad`](Eps::pad)`(b)` | — | `b + band`, widening UP |
 ///
 /// # The seam
@@ -152,8 +151,7 @@ use geom_core::{Band, Tol};
 ///
 /// # Why it lives in `sizing`, where nothing reads it
 ///
-/// Its consumers are [`crate::cert`], [`crate::join`],
-/// [`crate::trimmed`] and [`mod@crate::tessellate`]; this module reads ε
+/// Its consumer is [`crate::trimmed`]'s deviation probe; this module reads ε
 /// in none of its own rules and says so at [`SizingTols`]. It is here
 /// because **the band arrives as part of the call's tolerance bundle**
 /// — `SizingTols` is the struct that carries δ and ε together, and a
@@ -182,24 +180,9 @@ impl Eps {
         Self(band)
     }
 
-    /// **The band DOMINATES `scaled`**: a quantity already converted
-    /// to metres is small enough beside it to be float noise. Band
-    /// excluded, so a zero band dominates nothing; false on a NaN.
-    ///
-    /// **D2 addendum row 1**, for its caller [`crate::cert::verdict`],
-    /// which applies a certificate's rounding allowance only while the
-    /// band dominates it (four times over, `cert::ALLOWANCE_SHARE`). Nothing reads it to measure the
-    /// quality of a body's own coordinates. So this operation has no
-    /// deviation to record.
-    pub(crate) fn dominates(self, scaled: f64) -> bool {
-        scaled < self.0
-    }
-
     /// **The band PADS `bound`**: `bound` widened by one band,
     /// UPWARD — the conservative direction for a bound that will
-    /// divide. The one operation here that answers with a length
-    /// rather than a verdict, which is why it reads as a verb on a
-    /// value where the one above reads as a verdict about one.
+    /// divide.
     ///
     /// No D2-addendum row: the caller ([`crate::trimmed`]'s deviation
     /// probe) disposes of no state. It publishes a measurement, and
@@ -946,20 +929,6 @@ mod tests {
         assert!(worst <= target, "a chord deviates {worst} past {target}");
     }
 
-    /// **[`Eps`]'s band edge, pinned at the type**: `dominates` is
-    /// strict, and false on a poisoned length. Red if its strictness
-    /// flips, which is a moved mesh byte wherever a coordinate sits
-    /// exactly on the band.
-    #[test]
-    fn the_band_edge_is_where_dominates_turns() {
-        let e = Eps::exactly(1e-9);
-        assert!(!e.dominates(1e-9), "`dominates` excludes the band");
-        assert!(e.dominates(0.5e-9) && !e.dominates(2e-9));
-        // A ZERO band admits nothing.
-        assert!(!Eps::exactly(0.0).dominates(0.0));
-        assert!(!e.dominates(f64::NAN));
-    }
-
     /// **`pad` widens UP, by exactly one band.** The direction is the
     /// claim: [`crate::trimmed`]'s probe divides by the result, so a
     /// downward pad would inflate the ratio it publishes instead of
@@ -1017,11 +986,6 @@ mod tests {
                 f64::NEG_INFINITY,
                 f64::NAN,
             ] {
-                assert_eq!(
-                    e.dominates(x),
-                    x < band,
-                    "dominates at band {band:e}, x {x:e}"
-                );
                 assert_eq!(
                     e.pad(x).to_bits(),
                     (x + band).to_bits(),

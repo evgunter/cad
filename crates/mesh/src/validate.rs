@@ -4,7 +4,6 @@
 
 use std::collections::BTreeMap;
 
-use crate::cert;
 use crate::types::Mesh;
 use geom::Surface;
 use geom_core::{Point3, Vec3};
@@ -278,6 +277,26 @@ pub fn check_volume(mesh: &Mesh, volume: f64, area: f64, delta: f64) -> Result<(
     }
 }
 
+/// How far a winding's normal is held above the rounding of its own
+/// corners ([`resolved_normal`]), in f64 epsilons of their largest norm.
+/// A charge owed a re-posing
+/// (`work/oneround/the-winding-read-charges-its-normal-at-the-corners-distance-from-the-origin.md`).
+pub const ROUNDING_ULPS: f64 = 8.0;
+
+/// [`ROUNDING_ULPS`] epsilons of `scale`.
+pub(crate) fn rounding_allowance(scale: f64) -> f64 {
+    ROUNDING_ULPS * f64::EPSILON * scale
+}
+
+/// **A triangle's coordinate scale**: the largest of its three corners'
+/// norms (each corner's distance from the origin, not its largest
+/// coordinate), the magnitude a stored corner rounds at.
+pub(crate) fn coordinate_scale(tri: [Point3<f64>; 3]) -> f64 {
+    let norm = |p: Point3<f64>| (p - Point3::origin()).norm();
+    norm(tri[0]).max(norm(tri[1])).max(norm(tri[2]))
+}
+
+
 /// **A triangle whose winding is inside the rounding of its own
 /// positions** ([`resolved_normal`]): what it is, in the numbers the one
 /// definition reads.
@@ -288,7 +307,7 @@ pub struct Unresolved {
     /// Its height over its longest side: its cross product over that
     /// side's length.
     pub height: f64,
-    /// The height it would have to exceed: [`cert::ROUNDING_ULPS`] f64
+    /// The height it would have to exceed: [`ROUNDING_ULPS`] f64
     /// epsilons of the largest of its corners' norms.
     pub allowance: f64,
 }
@@ -296,8 +315,8 @@ pub struct Unresolved {
 /// **A triangle's normal as wound, `(b − a) × (c − a)`, where its
 /// winding is resolved above the rounding of its own positions**
 /// (`crates/mesh/README.md` `[mesh.winding]`, the one definition): its
-/// cross product exceeds [`cert::rounding_allowance`] at its coordinate
-/// scale ([`cert::coordinate_scale`]) times its longest side. The cross
+/// cross product exceeds [`rounding_allowance`] at its coordinate
+/// scale ([`coordinate_scale`]) times its longest side. The cross
 /// product is the longest side times the height over it, so this holds
 /// the height against the allowance.
 ///
@@ -324,8 +343,8 @@ pub(crate) fn resolved_normal(tri: [Point3<f64>; 3]) -> Result<Vec3<f64>, Unreso
 }
 
 /// **The rounding of a triangle's normal**, as its two factors:
-/// [`cert::rounding_allowance`] at its coordinate scale
-/// ([`cert::coordinate_scale`]), and its longest side. Their product
+/// [`rounding_allowance`] at its coordinate scale
+/// ([`coordinate_scale`]), and its longest side. Their product
 /// bounds how far the cross product of its stored corners moves when each
 /// coordinate moves by its rounding: [`resolved_normal`] holds the normal's
 /// length above it, and [`folded`] each dot with its face's normal.
@@ -333,7 +352,7 @@ fn normal_rounding(tri: [Point3<f64>; 3]) -> (f64, f64) {
     let [a, b, c] = tri;
     let longest = (b - a).norm().max((c - b).norm()).max((a - c).norm());
     (
-        cert::rounding_allowance(cert::coordinate_scale(tri)),
+        rounding_allowance(coordinate_scale(tri)),
         longest,
     )
 }
@@ -414,7 +433,7 @@ pub struct UnresolvedWinding {
 
 /// Whether **every triangle's winding is resolved above the rounding of
 /// its own positions** (`crates/mesh/README.md` `[mesh.winding]`): its
-/// height over its longest side exceeds [`cert::ROUNDING_ULPS`] f64
+/// height over its longest side exceeds [`ROUNDING_ULPS`] f64
 /// epsilons of the largest of its corners' norms (its cross product
 /// exceeds that allowance times the side). Shape is not otherwise read:
 /// a thin triangle passes, and so does one small beside the kernel's ε.

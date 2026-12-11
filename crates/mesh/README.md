@@ -29,7 +29,7 @@ Outward is each triangle against its own face. It does not say that
 the mesh as a whole encloses the body.
 
 - **One definition.** A triangle is resolved when its cross product
-  exceeds `cert::rounding_allowance` at its coordinate scale times its
+  exceeds `validate::rounding_allowance` at its coordinate scale times its
   longest side. It lives in `mesh::validate`.
 - **Read where faces join the mesh.** `tessellate` reads it for every
   triangle of every face, on every lane and for a memo hit too. A face
