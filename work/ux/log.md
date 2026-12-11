@@ -88,3 +88,17 @@
   by 8952's writer: no "Draw on…" re-pick exists today (the profile's
   `Frame` seat takes a face pick only), so the datum lead needs that
   seat to grow a datum pick.
+
+## 2026-12-11 — quiet-chrome reviewed; digest row to Ev; Ev on 8951
+
+- PR 8956 (ux/quiet-chrome) closes three of its four rows. The review found no must-fix on correctness. Fix pass sent:
+  - Toolbar overflow must meet Ev's PR-3607 ruling on the open CHROME phone-width row: badges move to the reserved second row, nothing scrolls at or above the floor, and a wheel scrolls the row.
+  - The failed-node refusal moves into the AddToProduct door.
+  - Missing rows added.
+  - `at_rest_badge` made Advisory (orchestrator ruling: "red only for a failed node" reaches it).
+- `node-names-carry-their-digest` contradicts DESIGN Band 1 "Node labels". Ev said "the hex can stay" on #7339; commit 714681a02a extended that to every surface. It is re-asked as [ev] PR 8961 (tag only where two nodes share a label), without designers: it is a narrow sub-choice Ev has already seen. The row is parked on 8961.
+- Ev on 8951 (2026-12-11T08:15Z):
+  - D1 "sounds good!"
+  - D2: asks for a quick mockup.
+  - D3: asks what evidence there is for the earlier working-notation rule (PR 7154).
+  - A mockup and the archaeology are in preparation.
