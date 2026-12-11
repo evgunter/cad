@@ -155,3 +155,35 @@ None of the four is a contact within the band, so none is re-banded.
 Not traced here: cause 3 (`review_6020_seam_poses`), the inflection
 ruling, and the `band_mixed_chain_across_a_cut` rows, which this row
 names under cause 1.
+
+## Measured: a torus cell whole beside a plane's part (2026-12-11, the umbrella's second residue trace)
+
+From `budget-refusals-on-valid-bodies-at-the-merged-gate`'s
+`## Traced (2026-12-11, …)` (`embedwalk/umbrella-trace-2-probe`, MEASUREMENT ONLY: the gate's ask logged and passed on main `7a8a776386`, each refused pair traced, each departure split's presentation states named; hosted `probe.yml` runs 48704418242 and 48707744177, slow set, default ε). `sweep`
+`germ_plane_torus_frame::a_band_pose_under_the_tubes_top_reaches_the_donuts_door`
+(the plane `y = 0.5 − δ` against the donut, major radius 2, minor 0.5,
+for `δ` of `5e-7` to `1e-3`) refuses `Budget(Depth)` on Torus `2v3` /
+Plane `4v3` and its mirror Plane `3v1` / Torus `12v3`, and once
+`Budget(Pairs)` (run 48704418242's third refusing ask, 183 s). The test
+times out at 360 s with asks still to come.
+
+The plane cuts the tube's top in two circles about `2√δ` apart. The
+torus face `2v3` starts at the inner circle (`v ≥ 1.57221`), and the
+plane face lies beyond. The two share nothing. At the floor (depth 40)
+the torus cell `u ∈ [8.70074, 8.70381]`, `v ∈ [1.57221, 1.57834]` is
+about `6e-3` m along the tube, wider than the strip between the
+circles, and `parted_on_faces` reads it whole against the plane's part
+(`parts=whole/part1`). Both cells are `Undecided`. Their carriers'
+samples come within `1.7e-5` with the normals 179.8° apart: the
+carriers are tangent there across the cap. The best of the five
+directions reads `−2.2e-16`, and the samples' nearest-points direction
+`−3.5e-3`. The split histogram of the refusing ask: 24,069 splits on
+each of the two pairs at the distance arm (lower bound at or below
+zero, `shares-nothing`), and 32,287 on each of `8v1` / `11v5` and
+`5v1` / `12v1`, the same kind.
+
+The `Budget(Pairs)` ask refuses on Plane `3v1` / Torus `8v3`, which
+share one edge and vertex `4v3`, at the departure arm (32,925 splits),
+with the carriers 179.9° apart beside their shared circle. That is
+`a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor`'s
+shape, and it is not traced further here.

@@ -25,9 +25,8 @@
 //! Each op's body is embedded through the door in the program's five
 //! poses at `f64`, but the bar's mirrored union and difference. At
 //! `Interval` the coaxial seam's and the bar's ops that hold the reflex
-//! corner refuse in every pose, the line through the corner enclosed
-//! wider than the touch, and the vertex-on-the-face's in its mirrored
-//! pose. The coaxial seam rebuilt with `A` swept `0.7` or `0.9` puts the
+//! corner refuse in every pose, and the vertex-on-the-face's in its
+//! mirrored pose, each on a plane and a torus across their edge. The coaxial seam rebuilt with `A` swept `0.7` or `0.9` puts the
 //! reflex vertex strictly inside the cells halving makes; the walk cuts
 //! such a cell at the vertex's line, and it is embedded as the seam is.
 
@@ -304,8 +303,7 @@ fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
 /// The kinds of a pair's two faces, in order of name.
 type Kinds = [&'static str; 2];
 
-/// Two tori; a plane and a torus.
-const TORI: Kinds = ["torus", "torus"];
+/// A plane and a torus.
 const PLANE_TORUS: Kinds = ["plane", "torus"];
 
 /// The kind of `body`'s surface on face `f`.
@@ -319,21 +317,49 @@ fn kind<T: Real>(body: &Body<T>, f: topo::FaceKey) -> &'static str {
 
 /// `body` refuses the door, `Uncertified` by the departure, across a
 /// shared edge, on a pair of the faces `kinds`: never embedded, never
-/// read to cross.
-fn refuses<T: Scalar>(what: &str, body: &Body<T>, kinds: Kinds) {
+/// read to cross. Where `gap`, it refuses instead as a sliver on the
+/// self-intersection gap ([`coarse_gap`]), on the same kinds.
+fn refuses<T: Scalar>(what: &str, body: &Body<T>, kinds: Kinds, gap: bool) {
     let verdict = verdict(what, body);
-    let Embedding::Refused(EngineRefusal::Uncertified {
-        a,
-        b,
-        arm: CertificateArm::Departure,
-        shared: topo::clearance::SharedCell::Edge(_),
-    }) = verdict
-    else {
-        panic!("{what}: refuses uncertified across an edge, by the departure: {verdict:?}")
+    let (a, b) = match verdict {
+        Embedding::Refused(EngineRefusal::Uncertified {
+            a,
+            b,
+            arm: CertificateArm::Departure,
+            shared: topo::clearance::SharedCell::Edge(_),
+        }) if !gap => (a, b),
+        Embedding::Refused(EngineRefusal::Sliver {
+            predicate: "self_intersection_gap",
+            a,
+            b,
+        }) if gap => (a, b),
+        _ => panic!(
+            "{what}: refuses {}: {verdict:?}",
+            if gap {
+                "as a sliver on the self-intersection gap"
+            } else {
+                "uncertified across an edge, by the departure"
+            }
+        ),
     };
     let mut got = [kind(body, a), kind(body, b)];
     got.sort_unstable();
     assert_eq!(got, kinds, "{what}: the refused pair");
+}
+
+/// **The coaxial seam's union at `Interval` and a coarse ε refuses on
+/// the self-intersection gap**: at ε `1e-6`, in every pose and at every
+/// sweep (`π/4`, `0.7`, `0.9`), `A ∪ B` is refused
+/// `Sliver { self_intersection_gap }` on a plane and a torus before the
+/// departure the other ε read, once each cell has its own depth floor
+/// (`topo::clearance`'s `at_floor`); under the per-pair floor it read
+/// the departure. Measured at `1e-6`; the default ε and `1e-12` read the
+/// departure.
+fn coarse_gap(witness: &str, op: &str, scalar: &str) -> bool {
+    witness.starts_with("the coaxial seam")
+        && op == "A ∪ B"
+        && scalar == "Interval"
+        && tol().eps() >= 1e-6
 }
 
 /// Every op's body, in every pose, is embedded, but where `pinned`
@@ -348,7 +374,7 @@ fn embedded_in_every_pose<T: Scalar>(
         for (pose, body) in poses(body) {
             let what = format!("{witness}, {op}, {pose}, at {scalar}");
             match pinned(op, pose) {
-                Some(kinds) => refuses(&what, &body, kinds),
+                Some(kinds) => refuses(&what, &body, kinds, coarse_gap(witness, op, scalar)),
                 None => assert_eq!(verdict(&what, &body), Embedding::Embedded, "{what}"),
             }
         }
@@ -356,14 +382,18 @@ fn embedded_in_every_pose<T: Scalar>(
 }
 
 /// **At `Interval` the ops that hold the reflex corner refuse**, in
-/// every pose, on the pair `kinds`. Traced on the coaxial seam: the
-/// stored line through the corner is an enclosure about a hundred ulps
-/// wide (some fifty either side of the cell's side), past the touch, so
-/// the cell is cut by the line and not presented
-/// (`work/embedchart/a-chart-line-enclosed-wider-than-the-touch-at-interval-cuts-the-cell-at-a-reflex-corner.md`).
-/// The bar's is pinned under that cause untraced; the mirrored
-/// vertex-on-the-face's ends at a cell on its corner line's non-face
-/// side, holding the line's enclosure, about twenty ulps wide.
+/// every pose, on the pair `kinds`. Traced on the coaxial seam, while
+/// the walk's depth floor was one count per pair: the stored line
+/// through the corner is an enclosure about a hundred ulps wide (some
+/// fifty either side of the cell's side), past the touch, so the cell
+/// is cut by the line and not presented
+/// (`work/embedchart/a-chart-line-enclosed-wider-than-the-touch-at-interval-cuts-the-cell-at-a-reflex-corner.md`);
+/// it refused then on its two tori. With each cell's own floor
+/// (`topo::clearance`'s `at_floor`) the walk reads past that pair,
+/// and the refusal met first is the departure on a plane and a torus
+/// across their edge, untraced. The mirrored vertex-on-the-face's ends
+/// at a cell on its corner line's non-face side, holding the line's
+/// enclosure, about twenty ulps wide.
 fn at_interval(
     reflex: &'static [&'static str],
     kinds: Kinds,
@@ -371,13 +401,14 @@ fn at_interval(
     move |op, _| reflex.contains(&op).then_some(kinds)
 }
 
-/// **The bar mirrored across a generic plane** refuses its union on two
-/// tori and its difference on a plane and a torus, at `f64`
-/// (`work/embedchart/the-bar-on-the-donuts-meridian-plane-mirrored-refuses-at-f64.md`).
+/// **The bar mirrored across a generic plane** refuses its union and
+/// its difference on a plane and a torus, at `f64`
+/// (`work/embedchart/the-bar-on-the-donuts-meridian-plane-mirrored-refuses-at-f64.md`;
+/// its union refused on two tori while the walk's depth floor was one
+/// count per pair).
 fn mirrored_bar(op: &str, pose: &str) -> Option<Kinds> {
     match (op, pose) {
-        ("T ∪ P", "mirrored across a generic plane") => Some(TORI),
-        ("T − P", "mirrored across a generic plane") => Some(PLANE_TORUS),
+        ("T ∪ P" | "T − P", "mirrored across a generic plane") => Some(PLANE_TORUS),
         _ => None,
     }
 }
@@ -405,7 +436,7 @@ fn the_coaxial_seam_refuses_at_interval() {
         "the coaxial seam",
         "Interval",
         coaxial_ops::<Interval>(turn),
-        at_interval(&["A ∪ B", "B − A"], TORI),
+        at_interval(&["A ∪ B", "B − A"], PLANE_TORUS),
     );
 }
 
@@ -424,21 +455,17 @@ fn the_bar_on_the_meridian_plane_at_f64() {
 }
 
 /// [`the_bar_on_the_meridian_plane_at_f64`], at `Interval`: `T ∪ P` and
-/// `T − P` refuse in every pose. `T − P` and the mirrored `T ∪ P` on a
-/// plane and a torus ([`at_interval`]); the other `T ∪ P` on its two
-/// tori across their shared parallel, as the mirrored `T ∪ P` does at
-/// `f64` ([`mirrored_bar`]), once the plane's pair is cut at its corner.
+/// `T − P` refuse in every pose, on a plane and a torus
+/// ([`at_interval`]). `T ∪ P` refused on its two tori across their
+/// shared parallel, but mirrored, while the walk's depth floor was one
+/// count per pair.
 #[test]
 fn the_bar_on_the_meridian_plane_at_interval() {
     embedded_in_every_pose(
         "the bar",
         "Interval",
         bar_ops::<Interval>(),
-        |op, pose| match (op, pose) {
-            ("T ∪ P", "mirrored across a generic plane") | ("T − P", _) => Some(PLANE_TORUS),
-            ("T ∪ P", _) => Some(TORI),
-            _ => None,
-        },
+        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS),
     );
 }
 
@@ -489,7 +516,7 @@ fn the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex() {
             &witness,
             "Interval",
             coaxial_ops::<Interval>(turn),
-            at_interval(&["A ∪ B", "B − A"], TORI),
+            at_interval(&["A ∪ B", "B − A"], PLANE_TORUS),
         );
     }
 }

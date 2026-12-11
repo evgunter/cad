@@ -1016,6 +1016,7 @@ mod tests {
             )
             .unwrap(),
             boxes: 4,
+            stop: None,
         };
         assert!(grades_on(&sliver));
         assert!(grades_on(&escalated(TUBE_STRADDLE)));

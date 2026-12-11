@@ -2,11 +2,10 @@
 id: a-straddling-rate-names-the-axis-to-halve-under-a-bound-the-walk-keeps
 kind: issue
 title: A rate that straddles zero names the axis whose term dominates its width, under a bound the walk keeps on how far it follows a hint
-status: parked
+status: open
 opened: 2026-12-10
 priority: P3
 cost: M
-blocked_on: [a-cells-depth-floor-is-read-off-its-own-area-not-one-count-per-pair]
 ---
 
 ## Finding
@@ -123,3 +122,5 @@ B's claim as its license, carried in chart coordinates (named only on
 `Map::Chart`, or as an `(axis, parameter)` cut the walk checks lies inside the
 cell). The tangent-parallel torus chain (run 48632208619) is the case any such
 channel must refuse to name.
+
+- 2026-12-11 — the floor it was parked on landed (PR 8930). Open at P3 as an optional cost channel: its license is a measured cost the floor leaves (the witnesses in PR 8930's body), not a verdict.

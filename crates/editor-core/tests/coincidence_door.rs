@@ -3338,13 +3338,13 @@ fn the_balls_interval_union_encloses_its_closed_form_under_a_bounded_pad() {
 /// flush, and its abutting walls opposed, are flush through the cubes'
 /// heights and the slides' values, no mate's statement: the door reads
 /// each residual whole, a function of the variables it does not show
-/// zero, and names one construction as the recourse; three of the
-/// four pairs' residuals pass the term budget, and the door names the
-/// budget. With the union's members named in the other order the same
-/// rows are proven. The two literal lists pin what the union records
-/// today, the abutting pair's reason included, which is not the same in
-/// the two orders; why is held by
-/// `work/boxfinish/an-unproven-plane-pairs-recourse-follows-operand-order-under-the-term-budget.md`.
+/// zero, and names one construction as the recourse. Each pair's
+/// residual is the two planes' gap over the faces' boundary points,
+/// affine in them, and fits the term budget in either order of the
+/// union's members (it passed the budget while the door read the gap's
+/// bound over a ball: `work/boxfinish/an-unproven-plane-pairs-recourse-follows-operand-order-under-the-term-budget.md`).
+/// With the members named in the other order the same rows are proven
+/// and the rows read in another order.
 /// The world's `⊔`
 /// records the union's base, which the union mints from the two, on the
 /// floor's top at rest, and the carrier verdict proves it: the base and
@@ -3367,9 +3367,9 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
         [
             flush,
             "SameOriented PlaneLadder SameConstruction",
-            "SameOriented PlaneLadder unproven/Numeric/Budget",
-            "SameOpposite PlaneLadder unproven/Numeric/Budget",
-            "SameOriented PlaneLadder unproven/Numeric/Budget",
+            flush,
+            "SameOpposite PlaneLadder unproven/Numeric/OneConstruction",
+            flush,
             on,
             on,
             on,
@@ -3398,8 +3398,8 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
         [
             flush,
             "SameOriented PlaneLadder SameConstruction",
-            "SameOriented PlaneLadder unproven/Numeric/Budget",
-            "SameOriented PlaneLadder unproven/Numeric/Budget",
+            flush,
+            flush,
             "SameOpposite PlaneLadder unproven/Numeric/OneConstruction",
             on,
             on,
@@ -3407,7 +3407,7 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
             on,
             census,
         ],
-        "the members exchanged: the abutting pair's recorded residual fits the budget"
+        "the members exchanged: every residual fits the budget"
     );
     let at_rest: Vec<String> = at_rest_rows(&cd.doc, &ev)
         .iter()

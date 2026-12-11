@@ -7817,3 +7817,72 @@ Picked up the track (`status: active`). Fable's usage is out; Ev, in chat: run e
   - Merge 8550 once main is merged in and `gate ok` passes on the base reds, or the open rows have cleared them.
   - Then work the P1 rows above, in that order: band-edge, lineage, member order, two planes.
 - The track goes back `ready`: P2 and lower rows are dispatchable, but every P0 and P1 row waits on Ev or on 8550.
+
+## 2026-12-10 — Ev ruled; 8544, 8547 and 8550 merged; P1 dispatch
+
+- **Ev ruled on 8544, 2026-12-10:** option (a), the bound is per operation. Cross-operation drift is filed as a P3 design row: neither sticky records nor a kept-record preference; it would need "more information along than one record".
+- Ev merged 8547 into 8544's branch. 8544 merged at 6da113d7ee, with both fork-log rows completed.
+- **PR 8550 (P0) merged at ce57ce8209.** `gate ok` was red only on three slow-set rows inherited from main, each annotated on the PR with its open issue.
+- **Closed:**
+  - the P0 `a-merge-flattens-…`;
+  - P1 `a-fold-step-glues-a-pair-…` (answered by the class reading);
+  - `main-red-offset-axial-…` (the census no longer names the file).
+- **Dispatched, three lanes on Opus 5.5:**
+  - **Lane L** (`topo/op-lineage-class`): P1 `one-operation-compounds-its-acts-class-reads` together with P1 `the-n-ary-folds-build-or-refuse-turns-on-member-order`. Both touch nary.rs/ops.rs and one ruling covers them, as 8547's clause plus 8544's lineage sentence. Tier: DUAL, letter H, because it changes what every n-ary fold and Boolean output merge reads.
+  - **Lane E** (`topo/band-edge-cert`): P1 `a-cell-the-class-reading-holds-at-the-band-edge-escalates-its-certificate`. Tier: single FULL review, because it decides where two instruments meet at the band edge, a correctness risk.
+  - **Lane P** (`topo/merge-face-pair-door`): P1 `the-merge-reads-two-planes-beside-the-face-pair-door-…`. Tier: single FULL review, because it changes which verdict the merge's grouping reads.
+
+## 2026-12-10 — Lane L handed back: PR 8925 under dual review on Opus
+
+- **Lane L** opened [PR 8925](https://github.com/evgunter/cad/pull/8925), frozen for review at `6e8c7be50c`.
+  - The n-ary fold reads each class once across the members (`one_description_per_class`, `mint_across`), keeps the first-listed record that holds, and refuses with `NaryRefusal::Class` before any step otherwise. The Boolean glue no longer acts: the output merge reads each class once on the untouched result. `ClassOffer` is gone.
+  - Measured: n-ary builds alike in every member order of every scene; the stairs refuse alike in 24 of 24 orders.
+  - Its one red CI row is the fan-mev euler row, an inherited main red (`work/green/main-red-the-fan-mev-…`). It is selected because the diff touches euler.rs.
+  - Disclosed for review: the worn-outside census of `[topo.one-record.kept]` against "first-listed" in `[operations.operators]`. Filed P2 `a-second-act-in-one-operation-reads-the-firsts-output`.
+- **Review:** the protocol draw was 163 (FF), but both Fable reviewers hit the Fable limit on their first request (it resets 2026-12-14). Per Ev's standing instruction they were re-run on Opus, as an OO pair with unchanged briefs. The record is on `analysis/second-reviewer/topo-op-lineage-class`.
+
+## 2026-12-10 — Lane E handed back: PR 8924 under single FULL review; 8925 in its fix pass
+
+- **Lane E** opened [PR 8924](https://github.com/evgunter/cad/pull/8924), frozen at `2c65ce39da`, with `gate ok` green.
+  - The class reading now reads each moved cell with the write gate's own instruments: `implicit_residual` for vertices and samples, and the new `ScalarLanes::edge_within_band` for each certified edge. A refusal at the gate is a kernel defect again; the hedged texts are restored.
+  - Across the half-dome grid at three ε, nothing refuses `OneRecordUncertified`.
+  - Filed P2 `a-merges-planar-join-re-reads-a-held-vertex-through-the-chord-it-mints` and P3 `the-class-reading-does-not-take-the-gates-tangent-touch-or-spline-limbs`.
+  - Review: one Opus FULL reviewer.
+- **8925:** both Opus reviews gave APPROVE-WITH-FIXES with no MAJOR. The adjudicated fix list went back to lane L's implementer. The README worn-outside census gives way to DESIGN's "first-listed": git blame shows it was written by 8550's implementer commits, never ratified by Ev.
+
+## 2026-12-11 — 8925 merged; lane P's PR 8935 sent back to tighten the door before review
+
+- **[PR 8925](https://github.com/evgunter/cad/pull/8925) merged** at a2462a4410, annotated with its inherited fan-mev red.
+  - The fix pass did every MUST and SHOULD except MUST 3 (a real-Boolean row). That one is argued unreachable: every real-Boolean scene tried refuses at the classifier before the merge runs.
+  - The worn-outside census is gone, so first-listed governs.
+  - Closed `one-operation-compounds-its-acts-class-reads` and `the-n-ary-folds-build-or-refuse-turns-on-member-order`. Lane L's clone and target are reclaimed.
+- **Lane P opened [PR 8935](https://github.com/evgunter/cad/pull/8935)**, `gate ok` green.
+  - Routing the merge through the face-pair door makes six valid apex splits refuse at three ε. These are random base 2 of `split_through_an_apex`, a slow-set row the gate did not select.
+  - The cause: the door bounds two planes' displacement over the ball enclosing both faces, while the class reading reads the faces' boundaries. That is one fact read two ways.
+  - Ruled here, not taken to Ev: the row's PR 7140 condition is a valid class newly refusing, and the cause is an instrument, not a design choice. `[coincidence.door]` (Ev, 8544) reads "over the region each face covers". The geom-core consumed-extent clause defines the reach as the face's region read as its cover, with the ball only its payload.
+  - Lane P is tightening the door's plane arm to one boundary reader, shared with `worst_cell`, in the same PR. It will measure every door consumer, then go to a single FULL review. If the tightening proves unsound, it hands back with the evidence and the question goes to Ev.
+
+## 2026-12-11 — 8924 merged
+
+- **[PR 8924](https://github.com/evgunter/cad/pull/8924) merged** at dcddfa55af. `gate ok` was green with no inherited reds.
+  - Fix pass: the gate and the class reading now share named readers (`geom_brep::edge_operand`, `attach::edge_sample_residuals`), and the defect texts list the readings the class does not take, once.
+  - Rows added: an `EdgeUnread` row. Valid planar input does reach it: a half disc offered a plane tilted just past ε.
+  - The `no_samples` row proved unbuildable: the reader bounds from above, so a sample can only beat it by rounding. Filed P3.
+  - Moved the `bounds-allowlist` pin for within_band.rs from 8 to 10, argued in the entry.
+  - Closed the P1 band-edge row; the chord reading is its own P2.
+- Lane P was told to build its shared door reader on 8924's `worst_cell`.
+
+## 2026-12-11 — 8935 merged; P0 and P1 done; hand-back
+
+- **[PR 8935](https://github.com/evgunter/cad/pull/8935) merged** at 2ff36e5fe9, with every CI job green and no inherited reds.
+  - The review was one Opus FULL reviewer. It found two MAJORs: claimed mutant kills that did not happen, and `pair_door_reading_over` trusting a caller's bound.
+  - The fix pass did every MUST and SHOULD:
+    - five rows, and every mutant now kills;
+    - `FacesReach` is built only from geometry;
+    - one `PlaneGap` and one boundary walk, shared with `worst_cell`;
+    - the grouping holds `Continuation`.
+  - MAY 9 (min of the two bounds) was not done: it would loosen moved-face scenes without measurement.
+  - Closed the P1 merge-door row and HONEONE's `the-face-pair-doors-plane-displacement-is-read-over-the-ball-not-the-faces`. Filed CHARTTAIL P3 `chart-region-reads-two-planes-over-two-faces-…`.
+  - A side effect is noted on BOXFINISH's `an-unproven-plane-pairs-recourse-follows-operand-order-under-the-term-budget`: its editor-core scene now reads OneConstruction in both orders, the cause that row calls right.
+- **The P0 and P1 rows are all closed.** The track is handed back as `ready`. P2/P3 rows remain dispatchable: the second-act sweep, the margin-ladder behaviour change, the minted chord, the re-chart cost, and the class reading's untaken limbs.
+- **Fable was out from 2026-12-10, resetting 12-14.** Every review this stretch ran on Opus, per Ev's standing instruction. 8925's dual pair was OO and uncoded.
