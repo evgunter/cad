@@ -439,7 +439,10 @@ impl ProfileEdit {
     fn load(node: RecipeNodeId, program: ProfileProgram<Formula>, said: String) -> Self {
         let loops = sketch::held_rows(&program);
         let mark = Mark {
-            rows: loops.iter().map(|steps| vec![Row::Step; steps.len()]).collect(),
+            rows: loops
+                .iter()
+                .map(|steps| vec![Row::Step; steps.len()])
+                .collect(),
             loaded_as: program.kept_in_place(),
             loops,
             base: program,
@@ -1273,7 +1276,10 @@ impl RowEdit {
 /// **Which held step row `row` of `rows` is, or would be**: the steps
 /// the rows before it hold — a blank row holds none.
 pub(crate) fn steps_before(rows: &[Row], row: usize) -> usize {
-    rows[..row].iter().filter(|each| **each == Row::Step).count()
+    rows[..row]
+        .iter()
+        .filter(|each| **each == Row::Step)
+        .count()
 }
 
 /// **The naming field**: the slot it is drawn under, the variable it
@@ -1543,8 +1549,19 @@ impl Drafts {
                     (Some(held), Some(now)) => held.resume(now),
                     _ => None,
                 };
+                // Changes that waited on a landed op the document no
+                // longer holds are not made over another program: the
+                // resumed draft goes on without them, and says so.
+                let stranded = self.profile_edit.as_ref().is_some_and(|held| {
+                    matches!(&held.offer, Offer::Landed { deferred, .. } if !deferred.is_empty())
+                });
                 let mut loaded = match resumed {
-                    Some(resumed) => resumed,
+                    Some(resumed) => {
+                        if stranded {
+                            self.say_dropped(resumed.said.clone(), DropWhy::NotLanded);
+                        }
+                        resumed
+                    }
                     None => {
                         let why = match (&self.profile_edit, &current) {
                             (Some(was), _) if was.node != node => DropWhy::SelectionLeft,
@@ -2824,8 +2841,15 @@ mod tests {
             let steps = drawn_steps(edit, &doc);
             let placed =
                 sketch::placed_step(Verb::LineTo, None, (&steps[..at], &steps[at..]), None, tol);
-            edit.edit_row(0, RowEdit::Replace { index: at, step: placed }, Notation::CANONICAL)
-                .expect("the picked verb makes a step");
+            edit.edit_row(
+                0,
+                RowEdit::Replace {
+                    index: at,
+                    step: placed,
+                },
+                Notation::CANONICAL,
+            )
+            .expect("the picked verb makes a step");
             assert_eq!(edit.rows(0), vec![Held; 6], "row {at} holds its step");
             let steps = drawn_steps(edit, &doc);
             assert!(
@@ -2862,7 +2886,11 @@ mod tests {
         assert_eq!(edit.rows(0), [Held, Held, Blank, Held, Held]);
         let mut kept = ids[0].clone();
         kept.remove(2);
-        assert_eq!(edit.ids()[0], kept, "the step row 3 showed went: the program's step 2");
+        assert_eq!(
+            edit.ids()[0],
+            kept,
+            "the step row 3 showed went: the program's step 2"
+        );
         edit.edit_row(0, RowEdit::Remove(2), Notation::CANONICAL)
             .expect("the blank goes");
         assert_eq!(edit.rows(0), [Held; 4]);
@@ -2891,10 +2919,16 @@ mod tests {
             "a blank row offers nothing"
         );
         let steps = drawn_steps(edit, &before);
-        let placed =
-            sketch::placed_step(Verb::LineTo, None, (&steps[..4], &steps[4..]), None, tol);
-        edit.edit_row(0, RowEdit::Replace { index: 4, step: placed }, Notation::CANONICAL)
-            .expect("filled");
+        let placed = sketch::placed_step(Verb::LineTo, None, (&steps[..4], &steps[4..]), None, tol);
+        edit.edit_row(
+            0,
+            RowEdit::Replace {
+                index: 4,
+                step: placed,
+            },
+            Notation::CANONICAL,
+        )
+        .expect("filled");
         edit.changed();
         let op = edit
             .offer(false, false, take)
@@ -2903,19 +2937,28 @@ mod tests {
         drafts.landed(&op, Some(&after));
         let edit = drafts.profile_edit(&after, profile).expect("held");
         assert_eq!(edit.rows(0), [Held; 6], "landed, the filled row is a step");
-        assert!(!drafts.undo_pending(), "a landed change is the history's to undo");
+        assert!(
+            !drafts.undo_pending(),
+            "a landed change is the history's to undo"
+        );
         let edit = drafts.profile_edit(&before, profile).expect("held");
         assert_eq!(
             edit.rows(0),
             [Held, Held, Held, Held, Blank, Held],
             "undone, the draft is as it stood before the landed change"
         );
-        assert!(drafts.undo_pending(), "the blank row is the draft's to undo");
+        assert!(
+            drafts.undo_pending(),
+            "the blank row is the draft's to undo"
+        );
         let edit = drafts.profile_edit(&before, profile).expect("held");
         assert_eq!(edit.rows(0), [Held; 5], "the blank row is taken back");
         assert!(!edit.discardable());
         assert!(
-            drafts.take_dropped().iter().any(|dropped| dropped.why == super::DropWhy::Undo),
+            drafts
+                .take_dropped()
+                .iter()
+                .any(|dropped| dropped.why == super::DropWhy::Undo),
             "said"
         );
         assert!(!drafts.undo_pending(), "nothing left for the draft to undo");

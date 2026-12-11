@@ -86,20 +86,39 @@ mod driven {
             .click("New profile", 0)
             .expect("the profile is added");
         driver.settle().expect("settles");
-        driver.click("Add path loop", 0).expect("the path template");
+        // A half disc on the x axis: a path loop's blank row made an
+        // `at`, an arc picked after it (to the leg `+x` off the origin,
+        // bulged to a semicircle), and a line closing on the start.
+        driver
+            .click("Add path loop", 0)
+            .expect("the path loop's blank row");
         driver.settle().expect("settles");
-        driver.click("line_to", 0).expect("a line row");
-        driver.click("arc_to", 0).expect("an arc row");
-        driver.settle().expect("settles");
-        driver.click("0.5", 0).expect("the arc's field");
+        let pick = |driver: &mut Driver, add: Option<usize>, verb: &str| {
+            if let Some(after) = add {
+                driver.click("+", after).expect("a blank row added");
+                driver.settle().expect("settles");
+            }
+            driver
+                .click("pick a verb", 0)
+                .expect("the blank row's verbs");
+            driver.settle().expect("settles");
+            driver.click(verb, 0).expect("the verb picked");
+            driver.settle().expect("settles");
+        };
+        pick(&mut driver, None, "at");
+        pick(&mut driver, Some(0), "arc_to");
+        driver.click("0.5", 0).expect("the arc's bulge");
         driver.type_text("1").expect("typed");
         driver
             .key(egui::Key::Enter, egui::Modifiers::NONE)
             .expect("entered");
         driver.settle().expect("settles");
-        driver.click("×", 2).expect("a row removed");
+        pick(&mut driver, Some(1), "line_to");
+        driver.click("point", 1).expect("the line's target kind");
         driver.settle().expect("settles");
-        driver.click("×", 2).expect("another row removed");
+        driver
+            .click("Start (close)", 0)
+            .expect("closed on the start");
         driver.settle().expect("settles");
         for slot in [SlotId::Origin(Axis3::X), SlotId::AxisHeading] {
             // The profile's graph box, by the prefix its fresh tag follows.

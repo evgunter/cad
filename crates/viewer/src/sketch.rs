@@ -2474,7 +2474,8 @@ pub const NOTHING_DRAWN: f64 = 0.01;
 /// - A point it runs to: off the middle of the leg it splits, bent out
 ///   of the loop by a quarter of that leg, where a step follows it; at
 ///   the open end of a chain, a quarter turn left off the leg it ends
-///   (along `+x` off a lone `at`), as long as the loop is wide.
+///   and as long (along `+x` off a lone `at`), so legs picked one after
+///   another draw a square.
 /// - A chain's first `at`, and a complete loop: on the origin, or the
 ///   middle of `within` (the profile's drawn extent) where the profile
 ///   draws something.
@@ -2521,10 +2522,9 @@ pub fn placed_step(
         Step::At(at) => *at = Point2::from_array(site.centre),
         Step::Turn(angle) => *angle = core::f64::consts::FRAC_PI_2,
         Step::Line(len) => *len = size,
-        Step::LineTo(at)
-        | Step::ContinueTo(at)
-        | Step::TangentArcTo(at)
-        | Step::ArcOnto(at) => point(at),
+        Step::LineTo(at) | Step::ContinueTo(at) | Step::TangentArcTo(at) | Step::ArcOnto(at) => {
+            point(at)
+        }
         Step::FarEndTo(at) => *at = Point2::from_array(target),
         Step::ArcTo(arc) => spec(arc),
         Step::Fillet { radius } => *radius = site.corner(),
@@ -2570,6 +2570,8 @@ struct Site {
     heading: Option<[f64; 2]>,
     /// The end of the leg after the row, where one follows it.
     next: Option<[f64; 2]>,
+    /// The length of the chain's last leg before the row.
+    last_leg: Option<f64>,
     /// Whether the loop drawn without the row winds counter-clockwise.
     ccw: bool,
     /// Where a loop with nothing before it is placed.
@@ -2586,61 +2588,69 @@ impl Site {
         within: Option<[[f64; 2]; 2]>,
         tol: Tol,
     ) -> Self {
-        let drawing = |steps: &[Step<f64>]| {
-            preview(profile_plane(), &[steps.to_vec()], tol, 1.0e-4)
+        let pen = |steps: &[Step<f64>]| {
+            pncad::profile::path::program::pen(steps, None, tol)
                 .ok()
-                .and_then(|drawn| drawn.loops.into_iter().next())
+                .flatten()
         };
-        let head = (!before.is_empty()).then(|| drawing(before)).flatten();
-        let whole: Vec<Step<f64>> = before.iter().chain(after).copied().collect();
-        let loop_ = drawing(&whole);
-        let pen = head.as_ref().and_then(|head| head.points.last().copied());
-        let heading = head.as_ref().and_then(|head| {
-            let [.., a, b] = head.points.as_slice() else {
-                return None;
-            };
-            unit([b[0] - a[0], b[1] - a[1]])
+        let here = pen(before);
+        // The end of the leg after the row: where the step after it
+        // leaves the pen, or the chain's start where that step closes
+        // the loop.
+        let next = after.first().and_then(|first| {
+            let through: Vec<Step<f64>> = before.iter().chain([first]).copied().collect();
+            pen(&through).map(|tip| tip.at).or_else(|| {
+                replay(&through, tol)
+                    .is_ok()
+                    .then(|| pen(&before[..1.min(before.len())]))
+                    .flatten()
+                    .map(|start| start.at)
+            })
         });
-        let next = match (&head, &loop_, after.is_empty()) {
-            (Some(head), Some(drawn), false) => {
-                let k = head.vertices.len();
-                drawn
-                    .vertices
-                    .get(k)
-                    .and_then(|&at| drawn.points.get(at))
-                    .or_else(|| drawn.end.closes().then(|| drawn.points.first()).flatten())
-                    .copied()
-            }
-            _ => None,
-        };
-        let points = loop_.as_ref().map_or(&[][..], |drawn| drawn.points.as_slice());
+        // The loop's leg ends without the row, for which way it winds
+        // and how much room it takes.
+        let whole: Vec<Step<f64>> = before.iter().chain(after).copied().collect();
+        let points: Vec<[f64; 2]> = (1..=whole.len())
+            .filter_map(|k| pen(&whole[..k]))
+            .map(|tip| [tip.at.x, tip.at.y])
+            .collect();
         let area: f64 = points
             .iter()
             .zip(points.iter().cycle().skip(1))
             .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
             .sum();
-        let extent = |points: &[[f64; 2]]| {
-            points.iter().fold(None, |span: Option<[[f64; 2]; 2]>, &[x, y]| {
+        let extent = points
+            .iter()
+            .fold(None, |span: Option<[[f64; 2]; 2]>, &[x, y]| {
                 Some(match span {
                     None => [[x, y], [x, y]],
                     Some([lo, hi]) => [[lo[0].min(x), lo[1].min(y)], [hi[0].max(x), hi[1].max(y)]],
                 })
-            })
-        };
+            });
         let wide = |span: Option<[[f64; 2]; 2]>, share: f64| {
             span.map(|[lo, hi]| share * (hi[0] - lo[0]).max(hi[1] - lo[1]))
                 .filter(|size| size.is_finite() && *size > 0.0)
         };
-        let room = wide(extent(points), 0.5)
+        let room = wide(extent, 0.5)
             .or_else(|| wide(within, 0.25))
             .unwrap_or(NOTHING_DRAWN);
         let centre = within.map_or([0.0, 0.0], |[lo, hi]| {
             [0.5 * (lo[0] + hi[0]), 0.5 * (lo[1] + hi[1])]
         });
+        // The chain's last leg, from the leg end before the pen's.
+        let last_leg = (1..before.len())
+            .rev()
+            .find_map(|k| pen(&before[..k]))
+            .zip(here)
+            .map(|(from, to)| (to.at.x - from.at.x).hypot(to.at.y - from.at.y))
+            .filter(|length| length.is_finite() && *length > 0.0);
         Self {
-            pen,
-            heading,
-            next,
+            last_leg,
+            pen: here.map(|tip| [tip.at.x, tip.at.y]),
+            heading: here
+                .and_then(|tip| tip.heading)
+                .and_then(|ray| unit([ray.get().x, ray.get().y])),
+            next: next.map(|at| [at.x, at.y]),
             ccw: area >= 0.0,
             centre,
             room,
@@ -2663,13 +2673,17 @@ impl Site {
     /// **The length a step sits at**: half the leg it splits, else the
     /// room around it.
     fn size(&self) -> f64 {
-        self.split().map_or(self.room, |(_, _, length)| 0.5 * length)
+        self.split()
+            .map_or(self.room, |(_, _, length)| 0.5 * length)
     }
 
-    /// **A fillet's radius at the chain's end**: a quarter of the
-    /// shorter of the legs either side of the corner, so it fits both.
+    /// **A fillet's radius at the row**: a quarter of the length a
+    /// step sits at there ([`Self::size`]), or of the leg the corner
+    /// ends, whichever is shorter, so it fits the legs beside it.
     fn corner(&self) -> f64 {
-        0.25 * self.size()
+        0.25 * self
+            .last_leg
+            .map_or(self.size(), |leg| leg.min(self.size()))
     }
 
     /// **The point a step runs to** ([`placed_step`]).
@@ -2688,7 +2702,8 @@ impl Site {
         }
         let pen = self.pen();
         let [dx, dy] = self.heading.map_or([1.0, 0.0], |[x, y]| [-y, x]);
-        [pen[0] + self.room * dx, pen[1] + self.room * dy]
+        let reach = self.last_leg.unwrap_or(self.room);
+        [pen[0] + reach * dx, pen[1] + reach * dy]
     }
 
     /// **A point on the way to [`Self::target`]** for an arc through
@@ -2976,6 +2991,41 @@ mod tests {
     use super::{LoopEnd, PreviewError, PreviewHold, PreviewLoop, ProfilePreview, arc_points};
     use crate::frame::Tone;
     use crate::test_support::{self, line_to, two_legs};
+
+    /// **Legs picked one after another at a chain's open end draw a
+    /// square**: off a lone `at` on the origin the first runs along `+x`
+    /// for [`super::NOTHING_DRAWN`], and each after it turns a quarter
+    /// left off the leg before and runs as long; the chain, closed on its
+    /// start, previews whole and valid.
+    #[test]
+    fn line_to_rows_picked_at_the_open_end_draw_a_square() {
+        use pncad::profile::{Target, Verb};
+        let tol = Tol::witness();
+        let mut steps = vec![super::placed_step(Verb::At, None, (&[], &[]), None, tol)];
+        let s = super::NOTHING_DRAWN;
+        for want in [[s, 0.0], [s, s], [0.0, s]] {
+            let step = super::placed_step(Verb::LineTo, None, (&steps, &[]), None, tol);
+            let Step::LineTo(Target::Point(at)) = step else {
+                panic!("a line_to to a point: {step:?}")
+            };
+            assert!(
+                (at.x - want[0]).abs() < 1e-12 && (at.y - want[1]).abs() < 1e-12,
+                "after {} steps the leg runs to {want:?}, not ({}, {})",
+                steps.len(),
+                at.x,
+                at.y
+            );
+            steps.push(step);
+        }
+        steps.push(Step::LineTo(Target::Start));
+        let drawn = super::preview(super::profile_plane(), &[steps], tol, 1.0e-4)
+            .expect("the square previews");
+        assert!(
+            drawn.hold().is_none(),
+            "whole and valid: {:?}",
+            drawn.hold().map(|h| h.to_string())
+        );
+    }
 
     /// **Every verb's hover is its meaning, then the states it
     /// follows** — two lines, the second naming each state the table

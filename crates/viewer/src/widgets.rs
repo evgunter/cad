@@ -43,7 +43,7 @@ use eframe::egui;
 use pncad::document::{Dimension, Frame, RecipeNodeId, StepArg};
 use pncad::geom_core::Point2;
 use pncad::profile::{
-    ArcData, ArcMode, ArcSide, ArcSweep, SpecForms, Step, Target, TargetKind, TipState, Verb,
+    ArcData, ArcMode, ArcSide, ArcSweep, SpecForms, Step, Target, TargetKind, TipState,
     arc_specs_at,
 };
 use pncad::quantity::{AngleUnit, LengthUnit, UnitDef};

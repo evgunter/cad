@@ -1977,8 +1977,7 @@ impl ViewerBehavior<'_> {
                 .ok_or(NoAxis::NoValue)
                 .and_then(profile_extent)
         };
-        let axis_x = extent
-            .and_then(|[lo, hi]| revolve_axis_x(in_unit(lo[0]), in_unit(hi[0])));
+        let axis_x = extent.and_then(|[lo, hi]| revolve_axis_x(in_unit(lo[0]), in_unit(hi[0])));
         let mut pushed: Option<(&'static str, SessionOp)> = None;
         let mut refused: Option<(FormKind, DimensionError)> = None;
         ui.horizontal(|ui| {

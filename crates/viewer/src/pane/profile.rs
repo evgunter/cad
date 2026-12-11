@@ -537,21 +537,21 @@ pub(crate) fn edit_door_ui(
             notices: Vec::new(),
         };
         // A step with no view at plain numbers is shown as written.
-        let mut steps = view
-            .into_iter()
-            .zip(&edit.loops()[index])
-            .enumerate()
-            .map(|(row, (view, held))| match view {
-                Ok(step) => StepRow::Step(step),
-                Err(_) => StepRow::Written(
-                    held.words(
-                        landed,
-                        args.rows.get(row).map_or(&[], Vec::as_slice),
-                        notation,
+        let mut steps =
+            view.into_iter()
+                .zip(&edit.loops()[index])
+                .enumerate()
+                .map(|(row, (view, held))| match view {
+                    Ok(step) => StepRow::Step(step),
+                    Err(_) => StepRow::Written(
+                        held.words(
+                            landed,
+                            args.rows.get(row).map_or(&[], Vec::as_slice),
+                            notation,
+                        ),
+                        held.verb(),
                     ),
-                    held.verb(),
-                ),
-            });
+                });
         let mut list: Vec<StepRow> = edit
             .rows(index)
             .iter()
@@ -680,7 +680,9 @@ pub(crate) fn edit_door_ui(
     if let Some(sentence) = drivers_hold(edit, landed) {
         crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
     }
-    if let Some(refusal) = edit.pending() {
+    // A chain the preview already says is unfinished is what the door
+    // refused too: its refusal is the same news, in the lattice's words.
+    if let Some(refusal) = edit.pending().filter(|_| !says_unfinished(preview)) {
         let sentence = format!("{PENDING} {refusal}");
         crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
     }
@@ -689,6 +691,17 @@ pub(crate) fn edit_door_ui(
         news.standing = None;
     }
     formed
+}
+
+/// **Whether the preview says a chain is unfinished** — drawn short of
+/// a close ([`ProfilePreview::has_unfinished_chain`]) or undrawable for
+/// want of one ([`PreviewError::is_unfinished`]).
+fn says_unfinished(preview: Option<&Result<ProfilePreview, PreviewError>>) -> bool {
+    match preview {
+        Some(Ok(drawn)) => drawn.has_unfinished_chain(),
+        Some(Err(error)) => error.is_unfinished(),
+        None => false,
+    }
 }
 
 /// **The box the drawn loops span**, `[min, max]`, where the preview
@@ -1040,7 +1053,9 @@ pub(crate) fn step_rows_ui(
                     }
                 };
                 let combo = egui::ComboBox::from_id_salt((salt, "verb", index))
-                    .selected_text(verb.map_or_else(|| PICK_A_VERB.to_owned(), |verb| verb.to_string()))
+                    .selected_text(
+                        verb.map_or_else(|| PICK_A_VERB.to_owned(), |verb| verb.to_string()),
+                    )
                     .width(120.0)
                     .show_ui(ui, |ui| {
                         for &option in Verb::ALL {
@@ -1118,7 +1133,13 @@ pub(crate) fn step_rows_ui(
         let after = (place + usize::from(!steps[index].is_blank())).min(viewed.len());
         RowEdit::Replace {
             index,
-            step: sketch::placed_step(verb, state, (&viewed[..place], &viewed[after..]), within, tol),
+            step: sketch::placed_step(
+                verb,
+                state,
+                (&viewed[..place], &viewed[after..]),
+                within,
+                tol,
+            ),
         }
     });
     replace
@@ -1496,11 +1517,7 @@ mod tests {
             matches!(arc, Step::ArcTo(pncad::profile::ArcData::Bulge { .. })),
             "the arc lands in bulge, so its mode combo reads `bulge`: {arc:?}"
         );
-        let mode = hovering_a_choice(
-            vec![fresh_row(0), arc],
-            "bulge",
-            "radius",
-        );
+        let mode = hovering_a_choice(vec![fresh_row(0), arc], "bulge", "radius");
         let said = "radius is not well-typed here — the tip is a bound position with no incoming \
                     tangent";
         assert!(mode.lines().any(|line| line == said), "mode picker: {mode}");
@@ -2095,7 +2112,8 @@ mod tests {
 
     /// **A committed profile reshaped in the panel lands as one edit,
     /// one undo, and its names follow.** The door's `+` on the first
-    /// row inserts a leg and the new corner is typed into it, and the
+    /// row adds a blank row, which changes nothing the document holds;
+    /// a leg to a new corner is picked into it, and the
     /// settled draft — which strands nothing — forms one op, which
     /// lands as one `SetProgram` and one history state.
     /// The shell opening the right wall still spells that wall's step, the
@@ -2110,16 +2128,26 @@ mod tests {
         let (mut session, profile, carrier, wall) = named_square(2);
         let before = session.committed_doc().clone();
         let mut drafts = Drafts::default();
-        let (_, _inserted) = click_door(&session, &mut drafts, profile, "+", 0);
+        let (_, inserted) = click_door(&session, &mut drafts, profile, "+", 0);
+        assert!(
+            inserted.is_none(),
+            "a blank row is no change to the document"
+        );
         let edit = drafts
             .profile_edit(session.committed_doc(), profile)
             .expect("held");
-        assert_eq!(edit.loops()[0].len(), 6, "the + inserted a row");
-        edit.set_step(
-            session.doc(),
-            (0, 1),
-            Step::LineTo(Target::Point(Point2::new(0.005, -0.005))),
-        );
+        assert_eq!(edit.rows(0).len(), 6, "the + inserted a row");
+        assert_eq!(edit.loops()[0].len(), 5, "a blank one, holding no step");
+        edit.edit_row(
+            0,
+            crate::drafts::RowEdit::Replace {
+                index: 1,
+                step: Step::LineTo(Target::Point(Point2::new(0.005, -0.005))),
+            },
+            Notation::CANONICAL,
+        )
+        .expect("its verb picked");
+        edit.changed();
         let (_, formed) = settle_door(&session, &mut drafts, profile);
         let op = formed.expect("the change formed the op");
         let state = session.history().current();

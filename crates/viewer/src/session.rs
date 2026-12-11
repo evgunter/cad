@@ -7513,6 +7513,7 @@ fn body_reach(ev: &Evaluation<f64>, node: RecipeNodeId, index: u32) -> Option<f6
 /// read as the distance between each edge's two vertices: a closed
 /// edge (one vertex) measures nothing and is passed over. Read through
 /// the body door as [`body_reach`] is.
+#[cfg(feature = "app")]
 pub(crate) fn shortest_edge(ev: &Evaluation<f64>, node: RecipeNodeId, index: u32) -> Option<f64> {
     let (var, at) = ev.body_read_of(node, index)?;
     let framed = ev.read_body(var, at).ok()?.ok()?;
