@@ -687,6 +687,24 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   asks it, before anything is decided on that region: certification asks
   it of an edge with its ends, the finished-body gate of a body's faces,
   and the door that stands a body by a map of that body where it stands.
+- **A stored frame.** A rigid motion stores three axes and an origin,
+  and at `f64` the axes are never exactly orthonormal. The frame means
+  the rotation nearest them (the orthogonal factor of their polar
+  decomposition), and nothing measures how far they sit from it: at
+  `f64` a reader reads the stored axes as that rotation, and at
+  `Interval` the frame is the enclosure of it. A mint whose arithmetic
+  can add stretch (a product of two motions, a carrier's frame moved by
+  one, a spin) takes one step toward that rotation,
+  `M − ½·M·(MᵀM − I)`, which over the reals leaves it where it was. A
+  mint that rounds nothing (a translation, a product with a factor
+  whose entries are each exactly 0 or ±1) stores what it computed, and
+  at an enclosure scalar a product is kept as computed. No slot of a
+  frame is its axis more than another, so two frames that stored one
+  direction bit for bit need not after a move: that they share it is
+  held by their construction, or decided at the band. No door takes
+  twelve numbers for a rigid motion. One is made by a construction (an
+  axis and an angle; an origin, an axis and a reference direction; an
+  aim), so a mirror, a scale or a shear has no spelling.
 - **The Interval lane** makes an ill-posed formula loud (its
   enclosure lands in the band, which is terminal); it does not certify
   around it.
