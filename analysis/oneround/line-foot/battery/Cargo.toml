@@ -5,9 +5,14 @@ edition = "2024"
 publish = false
 
 # Its own root: built against whichever tree it sits in (base or head).
+# Run: CAD_TOLERANCE_EPS=<eps> cargo test --release --test battery -- [door|contain]
 [workspace]
 
-[dependencies]
+[[test]]
+name = "battery"
+harness = false
+
+[dev-dependencies]
 geom-core = { path = "../../../../crates/geom-core", features = ["test-support"] }
 geom = { path = "../../../../crates/geom", features = ["test-support"] }
 geom-brep = { path = "../../../../crates/geom-brep" }
