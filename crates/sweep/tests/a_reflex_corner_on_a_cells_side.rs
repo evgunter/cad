@@ -361,7 +361,7 @@ fn embedded_in_every_pose<T: Scalar>(
 /// is cut by the line and not presented
 /// (`work/embedchart/a-chart-line-enclosed-wider-than-the-touch-at-interval-cuts-the-cell-at-a-reflex-corner.md`);
 /// it refused then on its two tori. With each cell's own floor
-/// (`topo::clearance`'s `below_floor`) the walk reads past that pair,
+/// (`topo::clearance`'s `at_floor`) the walk reads past that pair,
 /// and the refusal met first is the departure on a plane and a torus
 /// across their edge, untraced. The mirrored vertex-on-the-face's ends
 /// at a cell on its corner line's non-face side, holding the line's

@@ -595,7 +595,7 @@ fn every_pose(bands: f64) -> Vec<Asked> {
 /// `P` against `T` first; the 0.3 band's spends the pair budget on both,
 /// the whole body's first open pair on `P`; the control is `Embedded`.
 /// The walk's depth floor is each cell's own (`crate::clearance`'s
-/// `below_floor`), so the pairs no depth decides run on to the pair
+/// `at_floor`), so the pairs no depth decides run on to the pair
 /// budget, and a pair split as deep in all as one cell may go is probed
 /// for its crossing on the way.
 /// Red if the distance arm's support along a direction reads a gap the

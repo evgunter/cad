@@ -2918,7 +2918,7 @@ fn a_ball_face_reaching_both_poles_keeps_the_whole_turn() {
 /// ends at its face, with a cap outset at its pole.
 ///
 /// Turned about a generic axis it is embedded too, now that the walk's
-/// depth floor is each cell's own (`topo::clearance`'s `below_floor`):
+/// depth floor is each cell's own (`topo::clearance`'s `at_floor`):
 /// the cylinder band and the plane across an edge it refused at the
 /// departure arm reach a certificate before either cell reaches its
 /// floor. Mirrored, every ball is still capped, but the walk runs out
@@ -8209,7 +8209,7 @@ fn a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose() {
 /// `Embedded`; at `10⁻⁶` every pose refuses `Budget(Pairs)` between the
 /// cone and the plane, the walk spending the whole pair budget (65,530
 /// splits). The depth floor is each cell's own
-/// (`topo::clearance`'s `below_floor`), so a pair beside the apex that
+/// (`topo::clearance`'s `at_floor`), so a pair beside the apex that
 /// no halving signs is split until the pair budget stops it rather than
 /// refused `Uncertified` on the departure arm when the two cells'
 /// halvings together reach forty, as they did in 1,404 to 1,840 splits;
@@ -8325,7 +8325,7 @@ fn a_cone_and_a_box_across_its_apex<T: Scalar>(
 /// on the rulings through the apex, and the cone's cells beside those
 /// rulings are halved across them past forty halvings of the pair: the
 /// walk's depth floor is each cell's own (`topo::clearance`'s
-/// `below_floor`). Red, `Uncertified` on the departure arm at a
+/// `at_floor`). Red, `Uncertified` on the departure arm at a
 /// cone–plane edge, where one forty-deep count is shared by both cells
 /// of a pair. At `Interval` the op refuses to read the apex sector's
 /// window (`sector_apex_window`, as the slivers' split does,
@@ -8524,7 +8524,7 @@ fn door<T: Scalar + geom_core::Certifies>(
 /// every one is told the crossing, at each scalar and every ε. While the
 /// walk's depth floor was one count per pair some were told a refusal
 /// met before it, the level a pair was refused at moving with the pose;
-/// each cell's own floor (`topo::clearance`'s `below_floor`) reaches the
+/// each cell's own floor (`topo::clearance`'s `at_floor`) reaches the
 /// crossing from every placement. A refusal, were one met, is a
 /// finding, so the ask ends at it: it counts one cell pair refused and
 /// leaves pairs abandoned. Red where a placement holds, where one is
@@ -11680,7 +11680,7 @@ fn with_ball_at<T: Scalar>(mut body: Body<T>, at: geom_core::Vec3<f64>, rho: f64
 /// first under 0.02 and second under 0.005, and the dyadic upright
 /// cone's first under 0.02. The dyadic one ran out of depth before the
 /// crossing while the walk's depth floor was one count per pair; each
-/// cell's own floor reaches it (`topo::clearance`'s `below_floor`).
+/// cell's own floor reaches it (`topo::clearance`'s `at_floor`).
 ///
 /// **This is no negative of the line corner's reading.** The ball is a
 /// second solid: its pairs with the wall share no cell and are found by
