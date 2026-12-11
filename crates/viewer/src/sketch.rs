@@ -2642,7 +2642,7 @@ impl Site {
             .rev()
             .find_map(|k| pen(&before[..k]))
             .zip(here)
-            .map(|(from, to)| (to.at.x - from.at.x).hypot(to.at.y - from.at.y))
+            .map(|(from, to)| libm::hypot(to.at.x - from.at.x, to.at.y - from.at.y))
             .filter(|length| length.is_finite() && *length > 0.0);
         Self {
             last_leg,
@@ -2666,7 +2666,7 @@ impl Site {
     fn split(&self) -> Option<([f64; 2], [f64; 2], f64)> {
         let (pen, next) = (self.pen?, self.next?);
         let leg = [next[0] - pen[0], next[1] - pen[1]];
-        let length = leg[0].hypot(leg[1]);
+        let length = libm::hypot(leg[0], leg[1]);
         (length.is_finite() && length > 0.0).then_some((pen, leg, length))
     }
 
@@ -2720,7 +2720,7 @@ impl Site {
 
 /// `v` scaled to unit length; `None` for a zero or non-finite one.
 fn unit([x, y]: [f64; 2]) -> Option<[f64; 2]> {
-    let length = x.hypot(y);
+    let length = libm::hypot(x, y);
     (length.is_finite() && length > 0.0).then(|| [x / length, y / length])
 }
 
@@ -3847,7 +3847,7 @@ mod tests {
                 assert_eq!(got.len(), vertices.len(), "{steps:?}: {got:?}");
                 for (got, want) in got.iter().zip(&vertices) {
                     assert!(
-                        (got[0] - want[0]).hypot(got[1] - want[1]) < 1.0e-12,
+                        libm::hypot(got[0] - want[0], got[1] - want[1]) < 1.0e-12,
                         "{steps:?}: {got:?}"
                     );
                 }
