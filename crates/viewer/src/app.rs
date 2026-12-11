@@ -1846,8 +1846,9 @@ impl ViewerApp {
         }
         // **An undo after a profile edit this frame formed takes that
         // edit back before it lands**: the person's last change is the
-        // field they left by clicking Undo. The edit is let go of, said,
-        // and the undo is spent on it.
+        // field they left by clicking Undo. The draft takes that change
+        // back (`Drafts::undo_pending`), said when it was its last, and
+        // the undo is spent on it.
         if let Some(landing) = self.drafts.landing().cloned()
             && let Some(undo) = ops.iter().position(|op| matches!(op, SessionOp::Undo))
             && let Some(edit) = ops.iter().position(|op| *op == landing)
