@@ -1414,7 +1414,7 @@ fn far_trim(
 /// pieces' points round by `u·1e3` of the far channel, `5.7e-11` m, and
 /// at ε `1e-12` the queries read a side
 /// (`SPLINE_TRIM_MUTANT=spline-trim-unmoved`); held about the domain's
-/// middle, they are cut at the domain's own size, and nothing widens
+/// start, they are cut at the domain's own size, and nothing widens
 /// their boxes.
 #[test]
 fn a_query_on_a_far_trim_curve_is_given_no_side() {
@@ -1422,15 +1422,12 @@ fn a_query_on_a_far_trim_curve_is_given_no_side() {
     let c = 1e3;
     for far in [1, 0] {
         let (chart, image, domain, at) = far_sheet(c, far);
-        let origin = {
-            let (u, v) = domain.centre();
-            [u, v]
-        };
+        let origin = [domain.u.0, domain.v.0];
         let pieces = [
             ("f64", bezier_pieces(&image, 0.0, 1.0, origin).unwrap()),
             (
                 "Interval",
-                bezier_pieces(&image.map_scalar(lift), 0.0, 1.0, origin).unwrap(),
+                bezier_pieces(&image.map_scalar(lift), 0.0, 1.0, origin.map(lift)).unwrap(),
             ),
         ];
         let cells = bezier_cells(&chart).unwrap();
@@ -1465,15 +1462,14 @@ fn a_query_on_a_far_trim_curve_is_given_no_side() {
 /// **The far trim pose pushed further**: [`far_sheet`] at `c = 1e6`, a
 /// domain two units wide a million from zero, at `f64` and ε `1e-12`:
 /// every query on the image still reads near, the move by the domain's
-/// middle exact (Sterbenz) for every point of the trim.
+/// start exact (Sterbenz) for every point of the trim.
 #[test]
 fn a_query_on_a_trim_curve_a_million_out_is_given_no_side() {
     use super::bezier_pieces;
     let c = 1e6;
     for far in [1, 0] {
         let (chart, image, domain, at) = far_sheet(c, far);
-        let (u, v) = domain.centre();
-        let origin = [u, v];
+        let origin = [domain.u.0, domain.v.0];
         let trim = far_trim(
             bezier_pieces(&image, 0.0, 1.0, origin).unwrap(),
             domain,
@@ -1594,10 +1590,10 @@ fn a_query_on_a_wide_interval_trim_image_is_given_no_side() {
         u: (0.0, 1.0),
         v: (c - 1.0, c + 1.0),
     };
-    let origin = [0.5, c];
+    let origin = [0.0, c - 1.0];
     let at = |near: f64, along: f64| [near, along];
     let trim = far_trim(
-        bezier_pieces(&image, 0.0, 1.0, origin).unwrap(),
+        bezier_pieces(&image, 0.0, 1.0, origin.map(lift)).unwrap(),
         domain,
         origin,
         at,

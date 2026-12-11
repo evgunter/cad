@@ -49,7 +49,7 @@
 //! computed as if exact. Each is held near the datum it is read against:
 //! a cell's net about the middle of the chart's control box, so its
 //! coordinates are of the patch's size, not its placement, and a trim's
-//! pieces, and every query read against them, about the middle of the
+//! pieces, and every query read against them, about the start of the
 //! chart's knot domain ([`Trim::origin`]), so a chart whose domain lies
 //! far from zero against its width is cut at the domain's own size. A
 //! cell's floor is its box gap; a piece's box is the hull of its nodes.
@@ -218,6 +218,8 @@ impl<T: Decide<Value = T>> Patch<T> {
         let mut right = self.clone();
         // The split point is a place: the step to the scalar is this
         // evaluator's own.
+        // from_computed: place-step — Patch::split's cut point, a place stepped inside the module's
+        //   own evaluator
         let st = T::from_computed(s);
         for k in 0..=m {
             let mut row: Vec<Control<T, 4>> = (0..=n)
@@ -293,6 +295,8 @@ impl<T: Decide<Value = T>> Patch<T> {
     fn surface(&self) -> Option<Surface<T>> {
         let knots = |(a, b): (f64, f64), p: usize| {
             let ends = NonZeroUsize::new(p + 1)?;
+            // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — Patch::surface:
+            //   a cell's knot, f64 structure (its row closed without it)
             Knots::new(
                 vec![(T::from_computed(a), ends), (T::from_computed(b), ends)],
                 p,
@@ -344,6 +348,8 @@ fn refined<T: Decide<Value = T>, const N: usize>(
     }
     let unread =
         |row: Vec<Control<T, N>>| (row.iter().all(|h| !h[N - 1].is_poison())).then_some(row);
+    // from_computed: place-step — refined's inserted cut point where no knot holds it, a place
+    //   stepped inside the module's own evaluator
     let computed = |v: f64| T::from_computed(v);
     if let Some(row) =
         geom_core::spline::plan_inputs::refine_in_place(knots, &row, add, &computed, blend).ok()?
@@ -411,6 +417,8 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
             hi[k] = hi[k].max(middle(x));
         }
     }
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — bezier_cells: the
+    //   cell walk's translation origin, data (its row closed without it)
     let centre = Vec3::new(
         T::from_computed(geom::bracket_mid((lo[0], hi[0]))),
         T::from_computed(geom::bracket_mid((lo[1], hi[1]))),
@@ -502,9 +510,9 @@ const MUTANTS: [&str; 3] = [
 
 /// The origin a trim is held about (`Trim::origin`), the zero where the
 /// mutant cuts it in absolute chart coordinates.
-pub(crate) fn held_about(origin: [f64; 2]) -> [f64; 2] {
+pub(crate) fn held_about<X: geom_core::Real>(origin: [X; 2]) -> [X; 2] {
     if mutant("spline-trim-unmoved") {
-        [0.0; 2]
+        [X::zero(); 2]
     } else {
         origin
     }
@@ -674,12 +682,13 @@ pub(crate) struct Trim {
     reach: Rect,
     /// The chart's knot domain, about the origin.
     domain: Rect,
-    /// **The point of the chart the trim is held about**: the middle of
-    /// its knot domain, read once per chart. A query is moved by it on
-    /// entry ([`Self::place`]), so it and the pieces are read at the
-    /// domain's own size wherever the domain lies; near the domain the
-    /// move is exact (Sterbenz), and elsewhere it rounds at the query's
-    /// distance from it.
+    /// **The point of the chart the trim is held about**: the start of
+    /// its knot domain, `(u₀, v₀)`, read once per chart. A query is moved
+    /// by it on entry ([`Self::place`]) and each image's control points
+    /// before they are cut, so they are read at the domain's own size
+    /// wherever the domain lies: within a factor of two of the start the
+    /// move is exact (Sterbenz), and elsewhere it rounds at the point's
+    /// distance from the start.
     origin: [f64; 2],
     /// The chart's period in each channel it is decided closed in.
     periods: [Option<f64>; 2],
@@ -689,20 +698,23 @@ pub(crate) struct Trim {
 
 /// **The chart a trim is read in**: its periods, its knot domain and
 /// the origin its trim is held about ([`Trim::origin`]).
-struct TrimChart {
+struct TrimChart<T> {
     /// The chart's period in each channel it is decided closed in.
     periods: [Option<f64>; 2],
     /// The chart's knot domain.
     domain: Rect,
-    /// The middle of the domain.
+    /// The domain's start, the knots `(u₀, v₀)`: at the scalar, which the
+    /// images are moved by before they are cut, and as `f64`, which a
+    /// query is moved by.
+    start: [T; 2],
     origin: [f64; 2],
 }
 
-impl TrimChart {
+impl<T: Decide> TrimChart<T> {
     /// The chart of `surface`, a spline `chart`; [`SplineTrimGap::Periods`]
     /// where a channel the chart is decided closed in states no period or
     /// another one.
-    fn of<T: Decide>(
+    fn of(
         surface: &Surface<T>,
         chart: &NurbsSurface<T>,
         band: Band,
@@ -738,11 +750,11 @@ impl TrimChart {
             u: (u0.value_channel(), u1.value_channel()),
             v: (v0.value_channel(), v1.value_channel()),
         };
-        let (cu, cv) = domain.centre();
         Ok(Self {
             periods,
             domain,
-            origin: [cu, cv],
+            start: [u0, v0],
+            origin: [domain.u.0, domain.v.0],
         })
     }
 
@@ -756,11 +768,7 @@ impl TrimChart {
     /// winds; a row is moved by a period on a channel the chart is not
     /// decided closed in, or onto the twin sheet; or an image has no
     /// piece reading.
-    fn chain<T: Decide>(
-        &self,
-        body: &Body<T>,
-        lift: &Lift<T>,
-    ) -> Result<Vec<Piece>, SplineTrimGap> {
+    fn chain(&self, body: &Body<T>, lift: &Lift<T>) -> Result<Vec<Piece>, SplineTrimGap> {
         if lift.is_empty() {
             return Err(SplineTrimGap::NoClosedLift);
         }
@@ -788,7 +796,7 @@ impl TrimChart {
             } else {
                 [exit, entry]
             };
-            let mut run = image_pieces(&row.pcurve, row.params(), ends, self.origin)
+            let mut run = image_pieces(&row.pcurve, row.params(), ends, self.start)
                 .ok_or(SplineTrimGap::NoPieces)?;
             if !walks_forward(body, row.half_edge) {
                 run = run.into_iter().rev().map(Piece::reversed).collect();
@@ -1233,9 +1241,9 @@ pub(crate) fn image_pieces<T: Decide>(
     pcurve: &Pcurve<T>,
     (t0, t1): (T, T),
     [a, b]: [geom_core::Point2<T>; 2],
-    origin: [f64; 2],
+    origin: [T; 2],
 ) -> Option<Vec<Piece>> {
-    let [ou, ov] = held_about(origin);
+    let [ou, ov] = held_about(origin.map(T::value_channel));
     let moved = |x: T, o: f64| x.structure_bracket().map(|(lo, hi)| (lo - o, hi - o));
     match pcurve {
         Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => {
@@ -1248,7 +1256,7 @@ pub(crate) fn image_pieces<T: Decide>(
                 &image.value_view(),
                 t0.value_channel(),
                 t1.value_channel(),
-                origin,
+                origin.map(T::without_tangent),
             )?;
             if T::WITNESS == geom_core::Witness::Inexact {
                 return Some(run);
@@ -1286,7 +1294,7 @@ pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
     image: &NurbsCurve2<T>,
     a: f64,
     b: f64,
-    origin: [f64; 2],
+    origin: [T; 2],
 ) -> Option<Vec<Piece>> {
     let p = image.degree();
     let (lo, hi) = image.domain();
@@ -1319,7 +1327,7 @@ pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
     let mut bk: Vec<f64> = runs.iter().map(|&(v, _)| v).chain([a, b]).collect();
     bk.sort_by(f64::total_cmp);
     bk.dedup();
-    let [ou, ov] = held_about(origin).map(T::from_f64);
+    let [ou, ov] = held_about(origin);
     let row = image
         .control()
         .iter()

@@ -789,6 +789,8 @@ fn walk_schedule<T: Decide>(
     ray_walk::walk(
         &SCHEDULE,
         |r| {
+            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
+            //   held as f64): a fixed ray direction of the schedule
             let r = r.map(T::from_f64);
             let d_raw = r - normal * normal.dot(r);
             // sin(schedule member, plane NORMAL) × loop extent: the

@@ -1480,3 +1480,24 @@ A new sitting holds the track for its P0 and P1 rows: the bracket's mixed-convex
     - `a-planar-turns-mitre-section-ball-is-built-from-the-links-arms` (M).
     - `a-cups-fixture-boolean-is-unfinished-at-eps-1e-6` (M): ONEDOOR has not answered in four weeks, so BAND measures which face fails itself rather than wait.
   (BAND orchestrator)
+- 2026-12-11 — **Dispatched three lanes (Opus 5.5).**
+  - **`a-blend-names-a-line-contact-as-its-site`** runs on `band/line-contact-site` in its own cloud session (session_01VyvYnKtPqqj7vZwwMgBpZU), so its builds do not queue behind this container's mutex. **Tier: FULL review, on Fable after the 2026-12-13 reset.** It is a new kind of blend site that changes solid counts, so believing it takes more than reading it. Dual, if adjudication finds the lowering of a contact to a `Link` subtle.
+  - **`a-planar-turns-mitre-section-ball-is-built-from-the-links-arms`** runs on `band/mitre-ball`. **Orchestrator's ruling on its open choice:** the ball holds the region the section is consumed on, which is the edges' covers about the turn vertex widened by the blend radius, or the bands' own covers if they come as cheaply and still contain. Containment is the criterion. **Tier: single STYLE review, on Opus.** A sourced ball replaces an arm-length one, and a reader can check its containment argument. Low-risk, with Fable exhausted.
+  - **`a-cups-fixture-boolean-is-unfinished-at-eps-1e-6`** runs on `band/cups-1e-6`. It measures which face fails at 1e-6 and why. It scales the fixture's hair if the face really is ε-wide; if the certificate under-reads a wide face, it hands the row to ONEDOOR. **Tier set at adjudication**, because what the lane changes is unknown until it has measured.
+  (BAND orchestrator)
+- 2026-12-11 — **Ruling on the line-contact lane's fork** (orchestrator's call, recorded for Ev's retroactive review).
+  - **The fork.** The rule says a contact lowers to "one link" and that "every void crescent fills". Every pinned contact has two crescents, but a `Link` carries one band.
+  - **Ruled: one `Link` per crescent**, with the crescent index internal to the lowering and absent from any public request. Two alternatives were rejected:
+    - a band pair in `Link`, which would reshape every arm, against "no parallel pipeline";
+    - mirroring one band into the other crescent, which is wrong for transverse notches.
+  - **What the rule keeps.** The face pair still names no side to the user, the request is the one key enum (Ev, PR 6807), and each link joins no other. The PR states the deviation from the letter.
+  - **Also ruled:**
+    - The public doors take the key enum, with no second door.
+    - The contact payload is `topo::Contact`.
+    - A contact link's ends come from its END records (measured: the face–face form has no vertex on the line).
+- 2026-12-11 — **Merged PR 8989; `a-cups-fixture-boolean-is-unfinished-at-eps-1e-6` closes.**
+  - **Cause.** The stop was never ONEDOOR's planar term. The boss's 1e-5-tall cylinder wall sat exactly on the face-extent certificate's escalation edge (10ε at 1e-6), so any ulp-scale move decided it. PR 6505's anchor width tipped it red, and PR 7659 tipped it back green.
+  - **Fix.** The three cup depths are one `SHALLOW = 3e-5`, and the row stands down above ε 1.5e-6. The pin is off; it had become a latent red on main.
+  - **Verified** by slow-set `probe.yml` runs at 1e-6 and 1e-12.
+  - **Review tier: orchestrator's read.** The change is test fixture geometry with a measured cause, and the row asserts the same outcomes at every ε.
+  (BAND orchestrator)

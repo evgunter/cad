@@ -12,6 +12,6 @@
 # check in `OneRecordTokens::of_result` (boolean/ops.rs). Under the act at
 # the Boolean's door (PR 8220) a fold step has no given one-carrier pair,
 # and the sites go
-# (`work/oneround/a-uses-mint-and-a-folds-given-decisions-take-the-shape-of-where-the-act-runs.md`).
+# (`work/onedoor/a-uses-mint-and-a-folds-given-decisions-take-the-shape-of-where-the-act-runs.md`).
 crates/topo/src/boolean/mod.rs 2
 crates/topo/src/boolean/ops.rs 1
