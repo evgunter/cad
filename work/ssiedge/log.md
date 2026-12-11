@@ -194,3 +194,17 @@ main on this ground).
   re-tasked to measure the witnesses (lily wall 8 at 1e-6, the tilted
   cap, m8_4 at 1e-12) on 7537's head, then archived. PR 8918's
   correction now points at 7537.
+- 2026-12-11 — **PR 7537's witnesses** (measured by the cloud lane, then
+  archived): on 7537's head lily wall 8 reaches `EdgeInFace` at 1e-6,
+  1e-9 and 1e-12, and the tilted cap's rim certifies at all three. Posted
+  on SECTARMS' log (PR 8937, with a 3.5× cost note at 1e-12), and
+  `plane-nurbs-limb-two-refuses-a-non-row-section` is parked on 7537's
+  row. The P0 chain (lily wall 8 at 1e-6) now waits on 7537, not on a
+  window-split design.
+- 2026-12-11 — **`ssiedge/plane-lane-climb` stood down, PR 8933 closed
+  unmerged**: 7537 deletes the climb it switched onto. Its measurement
+  stays on the branch (head `4313de559e`) as evidence of what a finer
+  plane-lane image moves (the saddle, flared brick, lens, arc-rim door,
+  pair circles certifying), and that the climb's knot-crossing
+  re-projection is costly (~39 s per rim image on a 62×35 fit). Its
+  filed rows never reached main.
