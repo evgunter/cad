@@ -1,7 +1,7 @@
 ---
 id: budget-refusals-on-valid-bodies-at-the-merged-gate
 kind: issue
-title: 20 tests' valid bodies run out of the gate's depth or pair budget on main with no other row carrying the cause (the 2026-12-09 re-measure's residue, less what the 2026-12-10 trace routed)
+title: 3 tests' valid bodies run out of the gate's depth or pair budget on main with no other row carrying the cause (the 2026-12-09 re-measure's residue, less what the 2026-12-10 and 2026-12-11 traces routed)
 status: open
 opened: 2026-12-06
 priority: P1
@@ -144,9 +144,10 @@ the two faces share an edge or vertices, and how far apart their nearest
 vertices are. No pair was traced cell by cell. A test can therefore sit
 on a row whose cause does not explain every one of its refusing asks.
 
-**Residue: what no other row carries.** 20 tests after the 2026-12-10
-trace (53 on 2026-12-09), grouped by
-the refusing pair's shape:
+**Residue: what no other row carries.** 3 tests after the 2026-12-11
+trace (20 after the 2026-12-10 trace, 53 on 2026-12-09). The 2026-12-10
+residue, grouped by the refusing pair's shape; `## Traced (2026-12-11, …)`
+routes every group but the last:
 
 - Plane/Cylinder pairs sharing two edges and four vertices at a closed conic's tip, nearest vertices 2e-7 to 6e-6 m apart (`Budget(Pairs)`) (4):
   - `sweep` `a_closed_conic_in_the_partners_face::a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip`: Pairs Cylinder/Plane; Pairs Plane/Cylinder
@@ -233,3 +234,109 @@ before the distance test did not decide the pair.
 - `review_6020_seam_poses` and the two `d2` rows timed out at 360 s with
   the trace on. Their first budget refusal was read; later
   asks were not.
+
+## Traced (2026-12-11, the 2026-12-10 residue re-measured on main and traced)
+
+**Harness.** `embedwalk/umbrella-trace-2-probe`, MEASUREMENT ONLY:
+`embedwalk/residue-trace-probe`'s head `d4ea3792d4` (deleted, fetched by
+SHA) merged with main `7a8a776386`, after PRs 8643, 8769, 8910, 8913
+and 8939. `injective.rs` is main's, with each `Unpresented::Local`
+re-marked by its line. The probe has:
+- the gate's ask logged and passed;
+- the per-pair trace: both cells' regions, what `parted_on_faces`
+  read, the shared set and both `Local`s, and the carriers sampled 9 × 9
+  over the refused cells, with their nearest approach and the normals'
+  angle;
+- each departure split's presentation states (`P-side`, `Local@<line>`,
+  …) in a per-ask histogram;
+- new here, the refused cells' carrier hulls' support gap along the
+  walk's five directions and along the samples' nearest-points
+  direction.
+
+**Runs** (hosted `probe.yml`, `sweep editor-core mesh`, slow set,
+default ε, each test capped at 360 s): 48704418242 (verdicts and
+geometry) and 48707744177 (the same with the presentation states, and
+`offer_rows::every_sphere_offer_passes_just_below_it`, whose `#[ignore]`d
+children are the three `offer_rows` rows). Four tests time out at the
+cap in both runs (the three `a_closed_conic_…` tip rows and
+`germ_plane_torus_frame`), and the elbow times out in the second run.
+Their asks up to the cap are read.
+
+**The residue, re-measured.** The 2026-12-10 residue's six groups hold
+20 tests, and each one was run:
+
+| package | test | first non-embedded ask on main | now |
+|---|---|---|---|
+| `sweep` | `a_closed_conic_in_the_partners_face::a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip` | `Budget(Pairs)` Plane `3v1` / Cylinder `4v1` | routed |
+| `sweep` | `…::review3_a_meeting_off_the_carrier_says_so` | the same | routed |
+| `sweep` | `…::short_arcs_at_a_crescents_tip` | the same | routed |
+| `sweep` | `…::short_arcs_at_a_turned_tip_at_the_finest_band` | the same | routed |
+| `editor-core` | `a_taken_slab_over_a_box_is_never_refused_as_a_flip::a_slab_under_a_taker_over_wider_boxes_is_never_refused_as_a_flip` | `Budget(Pairs)` Plane/Plane | routed (new row) |
+| `editor-core` | `witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named` | `Budget(Pairs)` Plane/Plane | routed (new row) |
+| `mesh` | `trimmed::collapsed_rows::a_collapsed_side_is_walked_as_its_unpinned_twins_strut_is_chorded` | `CollapsedChart` | off this row: carried by `embed/a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate` |
+| `sweep` | `pinned_corners_at_the_loft_door::a_tilted_circle_elbow_just_clear_of_its_tangent_builds` | `Crosses` at `9.4e-10`, Nurbs `6v1` against itself | routed (new row) |
+| `sweep` | `germ_plane_torus_frame::a_band_pose_under_the_tubes_top_reaches_the_donuts_door` | `Budget(Depth)` Torus/Plane | routed |
+| `sweep` | `the_door_reads_seam_regions_as_tier_3_does::a_corrupt_body_does_not_finish_and_the_raw_door_panics_only_where_it_did` | `Budget(Pairs)` Sphere/Sphere | routed (new row) |
+| `sweep` | `…::an_over_cover_whose_region_encodes_its_side_is_refused_by_the_census` | the same | routed (new row) |
+| `sweep` | `verbs_tubewall_r2_probes::r2_the_bore_has_a_nonempty_escalating_zone` | `Budget(Pairs)` Torus/Torus | routed (new row) |
+| `sweep` | `…::r2_the_thinnest_accepted_wall_still_validates` | `Budget(Pairs)` Torus/Torus | routed |
+| `sweep` | `…::r2_the_wall_has_a_nonempty_escalating_zone` | `Budget(Pairs)` Torus/Torus | routed |
+| `sweep` | `offer_rows::ball_under_a_slab_in_band_subtract` | none: its 7 asks are `Embedded` (run 48707744177) | **passes**, dropped |
+| `sweep` | `offer_rows::nested_off_axis_in_band_subtract` | `Budget(Depth)` Sphere/Sphere | routed |
+| `sweep` | `offer_rows::nested_off_axis_in_the_zero_band_subtract` | `Budget(Depth)` Sphere/Sphere | routed |
+| `sweep` | `band_turn_overrun_fillet::a_fillet_turn_builds_at_the_chamfers_band_and_escalates_in_its_own` | `Budget(Depth)` Plane/Cylinder | stays |
+| `sweep` | `band_turn_overrun_fillet::the_needle_builds_then_refuses_at_the_turn_as_it_flattens` | `Budget(Depth)` Cylinder/Plane | stays |
+| `sweep` | `snowman::a_cut_ends_at_the_nearest_of_several_boundary_hits` | `Budget(Depth)` Plane/Plane | stays |
+
+One row passes on main, and the mesh row now meets `CollapsedChart`
+first. Every other row still refuses on the same pair as on 2026-12-09.
+The elbow now meets `Crosses` before its 10 `Budget(Pairs)` asks.
+
+**Where each cause lives.** Each row carries a dated section with the
+pairs, cells and numbers.
+
+| cause | row | tests |
+|---|---|---|
+| a plane strip `6e-6` wide, tangent to its cylinder along a ruling and sharing both long edges, at `present_plane`'s `[e1, e2]` arm (`Local`), the cylinder `P-side`; 65,311 to 65,452 departure splits a pair | EMBEDCORNER `a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget` | the four `a_closed_conic_…` rows |
+| coaxial tube walls or nested spheres a band or a few apart, sharing nothing: the cells sag past the gap, and the distance from the centre curve or centre reads it | EMBEDWALK `a-cylinder-cell-sags-past-a-gap-of-a-few-band-widths-at-the-depth-floor-where-its-radius-reads-the-gap` | `r2_the_thinnest_accepted_wall_still_validates`, `r2_the_wall_has_a_nonempty_escalating_zone`, both `nested_off_axis_…_subtract` |
+| a torus cell read whole beside a plane's part across the thin cap strip the plane cuts off the tube's top | EMBEDWALK `curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented` | `a_band_pose_under_the_tubes_top_reaches_the_donuts_door` |
+| two lunes of one sphere sharing meridians and a pole: the cells overlap on the one carrier, and no separator parts the presented sides | new, EMBEDWALK `two-lunes-of-one-balls-sphere-sharing-meridians-and-a-pole-spend-the-pair-budget` (P1) | both `the_door_reads_seam_regions_as_tier_3_does` rows |
+| a torus bore of minor radius about `1.4e-8`, its halves across the tube both `P-side`, halved along the major circle | new, EMBEDWALK `a-torus-whose-minor-radius-is-a-band-or-two-spends-the-pair-budget-along-its-major-circle` (P1) | `r2_the_bore_has_a_nonempty_escalating_zone` |
+| a loft wall pinched at an elbow: two chart points one short ruling apart read as a crossing under the band; `monotone` fails across the pinch | new, EMBEDWALK `a-loft-wall-pinched-to-a-few-hundred-eps-reads-crosses-against-itself-within-the-band` (P1) | `a_tilted_circle_elbow_just_clear_of_its_tangent_builds` |
+| plane corners of a body over a document box: `present_plane`'s corner-frame coordinates uncertified at an enclosure vertex | new, EMBED `a-body-over-a-document-box-spends-the-pair-budget-at-its-plane-corners` (P1) | both `editor-core` rows |
+| a spline wall against itself at its collapsed side | EMBED `a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate` (section added) | the `mesh` row |
+
+**The support-direction search.** No refused pair here is parted along
+the samples' nearest-points direction where the five fixed directions
+miss it: that direction reads `−1.1e-16` to `−0.15` on every refused
+pair, or is undefined where the samples coincide (the lunes). So none is routed to
+`the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner`.
+The direction is taken from carrier samples, not from the faces'
+nearest points. On a pair whose cells reach past their faces it is
+not the faces' direction.
+
+**The three that stay** (traced on 2026-12-10; re-measured here, same
+pairs):
+- `a_fillet_turn_builds_at_the_chamfers_band…`: Plane `2v1` / Cylinder
+  `12v1` share nothing. At the floor the plane's part (`part4`) and the
+  cylinder whole part by `+3.4e-9` along the best of the five, inside
+  the band. The carriers' samples come within `8.5e-6` at 90°.
+- `the_needle_builds_then_refuses_at_the_turn_as_it_flattens`: Cylinder
+  `3v3` / Plane `8v1`. 41 splits at the distance arm, and 40 departure
+  splits on `4v3` / `7v1` with the cylinder `Structural`.
+- `snowman::a_cut_ends_at_the_nearest_of_several_boundary_hits`: Plane
+  `3v3` / `4v3`, both read as their faces (`part1` / `Inside`). The five
+  read `−3.4e-4` and `−4.6e-4`; the samples come within `2.1e-5` and
+  `3.8e-4` at 115.7°.
+
+Whether these three are touching faces is still not determined. It
+needs the faces' nearest points, which this probe does not refine.
+
+**Not verified.**
+- Every true gap above is read off carrier samples over the refused
+  cells, a closed form (the tube walls, the nested spheres), or the
+  geometry the test states, never refined from the faces' own points.
+- `offer_rows::every_sphere_offer_passes_just_below_it` fails on this
+  probe for its own rows: four `…_zero_band_…` raises read `Pass` where
+  it wants a refusal. Not looked into, and not checked on main.
+- Asks past the 360 s cap in the five timed-out tests.
