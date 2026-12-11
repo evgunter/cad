@@ -162,6 +162,23 @@ fn w2_window<T: Decide>(d: &ConicDistance<'_, T>, theta: T, eps: T) -> Option<(T
     None
 }
 
+/// Probe (W2d): as `w2_window`, the ends read in double-double, a sign
+/// "definite" where the rounded double-double value is nonzero.
+fn w2d_window<T: Decide>(d: &ConicDistance<'_, T>, theta: T, eps: T) -> Option<(T, T)> {
+    let speed = d.conic.derivative_at(theta).norm();
+    let mut h = eps / (T::from_f64(2.0) * speed);
+    let sg = |x: T| decide("probe_dd_side", Margin::sign_of(x), Band::enclosure_sign());
+    for _ in 0..80 {
+        let (a, b) = (d.dd_delta(theta - h), d.dd_delta(theta + h));
+        if matches!((sg(a), sg(b)), (Ok(Sign::Positive), Ok(Sign::Negative)) | (Ok(Sign::Negative), Ok(Sign::Positive))) {
+            return Some((theta - h, theta + h));
+        }
+        h = h * T::from_f64(2.0);
+        if matches!(sg(h - T::one()), Ok(Sign::Positive)) { return None; }
+    }
+    None
+}
+
 /// Probe: sine and cosine of an f64 angle in double-double.
 #[cfg(feature = "test-support")]
 fn dd_sin_cos(th: f64) -> (crate::curve_face::conic_oracle::exact::Dd, crate::curve_face::conic_oracle::exact::Dd) {
@@ -505,8 +522,14 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
             let z = q[0].mul(Dd::of(ax[0])).add(q[1].mul(Dd::of(ax[1]))).add(q[2].mul(Dd::of(ax[2])));
             let x: [Dd; 3] = core::array::from_fn(|i| q[i].sub(z.mul(Dd::of(ax[i]))));
             let rho = x[0].mul(x[0]).add(x[1].mul(x[1])).add(x[2].mul(x[2])).sqrt();
-            let y = rho.sub(Dd::of(big));
-            let d = y.mul(y).add(z.mul(z)).sqrt().sub(Dd::of(r));
+            let d = match self.surface {
+                Surface::Sphere(..) => q[0].mul(q[0]).add(q[1].mul(q[1])).add(q[2].mul(q[2])).sqrt().sub(Dd::of(r)),
+                Surface::Wall(..) => rho.sub(Dd::of(r)),
+                Surface::Torus(..) => {
+                    let y = rho.sub(Dd::of(big));
+                    y.mul(y).add(z.mul(z)).sqrt().sub(Dd::of(r))
+                }
+            };
             T::from_f64(d.to_f64())
         }
         #[cfg(not(feature = "test-support"))]
@@ -882,8 +905,9 @@ pub(crate) fn walk<T: Decide>(
             let margin = reach * jet[1].abs() / speed - lever;
             matches!(decide("conic_distance_near_tangent", Margin::sign_of(margin), Band::enclosure_sign()), Ok(Sign::Positive))
         };
-        let w2 = |theta: T| -> Option<(T, T)> { w2_window(dref, theta, eps) };
-        let w2_on = std::env::var("CDW_W2").is_ok();
+        let w2d_on = std::env::var("CDW_W2D").is_ok();
+        let w2 = move |theta: T| -> Option<(T, T)> { if w2d_on { w2d_window(dref, theta, eps) } else { w2_window(dref, theta, eps) } };
+        let w2_on = std::env::var("CDW_W2").is_ok() || w2d_on;
         let p2 = |theta: T| pose(theta) || i1(theta);
         let l2 = |theta: T| pose_local(theta) || i1(theta);
         // LD: the undecided arm read in double-double at root ± ε/2 of arc.
@@ -956,9 +980,18 @@ pub(crate) fn walk<T: Decide>(
         let c0 = if dref.anchored { dref.conic.point_at(T::zero()) - dref.conic.semi_axis_vectors().0 - surface.anchor() } else { dref.conic.center() - surface.anchor() };
         let lever = c0.norm() + dref.conic.speed_hi();
         let margin = reach * jet[1].abs() / speed - lever;
-        matches!(decide("conic_distance_near_tangent", Margin::sign_of(margin), Band::enclosure_sign()), Ok(Sign::Positive)) || i1(theta)
+        let undecided_arm = if std::env::var("CDW_SWLD").is_ok() {
+            let h = eps / (T::from_f64(2.0) * speed);
+            let (a, b) = (dref.dd_delta(theta - h), dref.dd_delta(theta + h));
+            let sg = |x: T| decide("probe_dd_side", Margin::sign_of(x), Band::enclosure_sign());
+            matches!((sg(a), sg(b)), (Ok(Sign::Positive), Ok(Sign::Negative)) | (Ok(Sign::Negative), Ok(Sign::Positive)))
+        } else {
+            i1(theta)
+        };
+        matches!(decide("conic_distance_near_tangent", Margin::sign_of(margin), Band::enclosure_sign()), Ok(Sign::Positive)) || undecided_arm
     };
-    let w2 = |theta: T| -> Option<(T, T)> { w2_window(dref, theta, eps) };
+    let w2d_on = std::env::var("CDW_W2D").is_ok();
+    let w2 = |theta: T| -> Option<(T, T)> { if w2d_on { w2d_window(dref, theta, eps) } else { w2_window(dref, theta, eps) } };
     let zero_res = |_: T| Rounded::exact(T::zero());
     let meter = if std::env::var("CDW_SWSTEP").is_ok() && !matches!(surface, Surface::Torus(..)) {
         meter.map(|m| RootSlack { row: m.row, residual: &zero_res, f_per_metre_hi: T::one(), pose: Some(&l2), window: Some(&w2) })
