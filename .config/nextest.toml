@@ -1078,8 +1078,9 @@ failure-output = "immediate-final"
 # row takes about 21 s):
 #   sweep::all pinned_corners_at_the_loft_door::a_circle_elbows_pinched_wall_never_reads_crossing_itself
 # A lens row in the file that PR edits, whose rows the gate holds to
-# 0.25 s: 0.254 s scaled (0.276 s alone, its gate run). It reads two
-# analytic faces, which the PR's change does not reach:
+# 0.25 s: 0.254 s scaled (0.276 s alone, its gate run). The change runs
+# only where a crossing of one spline patch would be confirmed, which
+# this row never reads:
 #   topo clearance::lens_pencil_rows::a_lens_with_a_carrier_moved_is_read_within_the_band_and_refuses_past_it
 # Two long tops beside a wall and two coaxial cylinders end to end, ported
 # from ONEROUND's retired unit as pins of main's answers (this box, dev
