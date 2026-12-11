@@ -7,8 +7,10 @@
 //! test, which crosses the spline walls (`geom_brep::curve_face::line_patch`),
 //! and builds, or stops past both: at the result's own checks, or at the
 //! at-rest certificate of the chord the join mints (a plane's arc across a
-//! curved wall stops at the plane × spline lane's own image). Two arcs of
-//! one pair a rung apart pass the carry and the join too. A brick wholly inside
+//! curved wall stops at the plane × spline lane's own image). A ball
+//! across either wall builds its unions and the prism less the ball, at
+//! the volumes an independent quadrature gives. Two arcs of one pair a
+//! rung apart pass the carry and the join too. A brick wholly inside
 //! a wall's face meets it in a closed loop, a ring of the wall the join
 //! walls off as an island; a slab round the prism meets its walls in a
 //! closed loop on each of its own big faces, a ring of a plane.
@@ -80,39 +82,170 @@ fn builds_or_stops_past_the_join(
     }
 }
 
-/// **A ball across the prism's wall and its bottom cap**: the ball meets
-/// the wall in an arc from the wall's bottom rim back to it, which the
-/// join carries; the chord it mints on the wall and the ball is an
+/// The balls' radius.
+const BALL_RADIUS: f64 = 0.25;
+
+/// **The part of the ball about `c` inside the prism**, apart from the
+/// kernel: the ball meets only the prism's floor `z = 0` and one wall,
+/// a plane `inside` metres from `c` on the prism's side (negative where
+/// `c` stands outside it). Its slice at height `z` is a disc of radius
+/// `ρ` cut by the wall's line at `inside` from its centre, of area
+/// `ρ²·acos(−inside/ρ) + inside·√(ρ² − inside²)`; at `z = c_z + r·sin θ`
+/// the slices are integrated over `θ` by Simpson's rule, split where the
+/// wall's line leaves the disc, the one point the slice's area is not
+/// smooth. At 20 000 panels a side it is within `1e-12` of the limit.
+fn ball_inside_the_prism(c: [f64; 3], inside: f64) -> f64 {
+    let r = BALL_RADIUS;
+    let slice = |theta: f64| {
+        let rho = r * theta.cos();
+        let kept = if inside >= rho {
+            core::f64::consts::PI * rho * rho
+        } else if inside <= -rho {
+            0.0
+        } else {
+            rho * rho * (-inside / rho).acos() + inside * (rho * rho - inside * inside).sqrt()
+        };
+        kept * rho
+    };
+    let simpson = |a: f64, b: f64| {
+        let n = 20_000_u32;
+        let h = (b - a) / f64::from(n);
+        let inner: f64 = (1..n)
+            .map(|k| f64::from(2 + 2 * (k % 2)) * slice(a + f64::from(k) * h))
+            .sum();
+        h / 3.0 * (slice(a) + inner + slice(b))
+    };
+    let floor = (-c[2] / r).asin();
+    let leaves = (inside.abs() / r).acos();
+    simpson(floor, leaves) + simpson(leaves, core::f64::consts::FRAC_PI_2)
+}
+
+/// **A ball across the prism's wall and its bottom cap is joined, and its
+/// union builds at the volume an independent quadrature gives.** The ball
+/// meets the wall in an arc from the wall's bottom rim back to it, which
+/// the join carries; the chord it mints on the wall and the ball is an
 /// intersection of a sphere and a spline, which the at-rest certificate
-/// holds through its curved-partner lane. The join completes, the
-/// inside/outside test crosses the wall, and at the witness ε the union
-/// stops at the result's edge-in-face check, which reads the chord on the
-/// wall's carrier no further
-/// (`work/sectarms/the-join-reads-a-spline-implicit-section.md`).
+/// holds through its curved-partner lane. Each run's result places the
+/// chord, a spline ending on the floor at both ends, off the floor's
+/// plane, and the floor's arc on the ball, ending on the wall at both
+/// ends, off the wall's chart, each meeting the other's surface at
+/// isolated points only, so neither is an edge lying in a face. Either
+/// union and the prism less the ball build, at rest (their finish ran
+/// tier 3), each at its volume
+/// within its quadrature's own bracket of the prism's and the ball's
+/// closed forms and their common part, [`ball_inside_the_prism`]. The
+/// common part and the ball less the prism build too, and stop at their
+/// own volume: the wall's piece in the ball is bounded by the chord and
+/// the rim between its ends, two chart images, which the trimmed spline
+/// lane does not integrate
+/// (`work/quad/a-two-edge-trim-loop-on-a-spline-face-has-no-volume-lane.md`).
 ///
-/// At `ε = 1e-12` the chord stops at its certificate instead: the lane's
-/// image of the arc on the wall misses its foot path by more than that ε
+/// At `ε = 1e-12` every run stops at the chord's certificate instead: the
+/// lane's image of the arc on the wall misses its foot path by more than
+/// that ε
 /// (`work/sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung.md`).
 ///
 /// Red against: a certificate with no arm for a sphere beside a spline
 /// (`CertifyError::Unimplemented`); the join reading a spline × sphere
 /// germ through a frame (`GermFrameUnsupported`); a table that does not
-/// hold the pair.
+/// hold the pair; a result check that leaves a spline's place on a plane
+/// it ends on unread (`EdgeInFace { gap: CarrierUnread }`, the flat
+/// wall), or any carrier's on a spline face (`EdgeInFace { gap:
+/// SplineFace }`, the flared wall).
 #[test]
 fn a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest() {
     let t = Tol::witness();
     let prism = finished("the loft prism", loft_prism(t), t);
-    for (what, c) in [
-        ("the flat wall", [0.0, 0.9, 0.1]),
-        ("the flared wall", [0.2, -1.05, 0.1]),
+    let ball_volume = 4.0 / 3.0 * core::f64::consts::PI * BALL_RADIUS.powi(3);
+    // The flat wall is the plane `y = 1`, the flared one `y = −1`; the
+    // prism lies between.
+    for (what, c, inside) in [
+        ("the flat wall", [0.0, 0.9, 0.1], 0.1),
+        ("the flared wall", [0.2, -1.05, 0.1], -0.05),
     ] {
         let ball = finished(
             "the ball",
-            ball_poled_z(0.25, Vec3::new(c[0], c[1], c[2]), t),
+            ball_poled_z(BALL_RADIUS, Vec3::new(c[0], c[1], c[2]), t),
             t,
         );
-        builds_or_stops_past_the_join(what, topo::union(&prism, &ball, t), t);
+        let common = ball_inside_the_prism(c, inside);
+        let joined = PRISM_VOLUME + ball_volume - common;
+        type Op = fn(
+            &topo::AtRestBody<f64>,
+            &topo::AtRestBody<f64>,
+            Tol,
+        ) -> Result<topo::BooleanResult<f64>, BooleanError>;
+        // Each run is read before the next, where a refusal's face record
+        // is its own (`topo::boolean::refused_face_kind`).
+        let (p, b) = (&prism, &ball);
+        for (op, (x, y), run, volume) in [
+            ("prism ∪ ball", (p, b), topo::union as Op, Some(joined)),
+            ("ball ∪ prism", (b, p), topo::union, Some(joined)),
+            (
+                "prism ∖ ball",
+                (p, b),
+                topo::subtract,
+                Some(PRISM_VOLUME - common),
+            ),
+            ("prism ∩ ball", (p, b), topo::intersect, None),
+            ("ball ∖ prism", (b, p), topo::subtract, None),
+        ] {
+            let what = format!("{what}: {op}");
+            let run = run(x, y, t);
+            if t.eps() == 1e-12 {
+                let refusal = run.expect_err("the chord stops at its certificate");
+                assert!(
+                    chord_certificate(&refusal).is_some() && stops_past_the_join(&refusal, t),
+                    "{what}: the chord's image stops it: {refusal:?}"
+                );
+                continue;
+            }
+            match volume {
+                Some(want) => {
+                    let built = run.unwrap_or_else(|e| panic!("{what}: builds: {e:?}"));
+                    let body = &built.body().expect("never empty here").body;
+                    let measured =
+                        topo::mass_properties(body, t, topo::test_support::pinned_resolution(t))
+                            .expect("the body measures")
+                            .met()
+                            .expect("the measure settles");
+                    topo::test_support::assert_volume_near(
+                        &what,
+                        measured.volume,
+                        measured.volume_pad,
+                        want,
+                        1e-9,
+                    );
+                }
+                None => {
+                    let refusal = run.expect_err("the wall's two-edge piece has no volume lane");
+                    assert!(
+                        two_edge_spline_trim(&refusal),
+                        "{what}: the result's volume stops at the wall's two-edge piece: \
+                         {refusal:?}"
+                    );
+                }
+            }
+        }
     }
+}
+
+/// Whether `e` is the result gate's one volume finding on a spline face
+/// whose trim loop has fewer than three chart images.
+fn two_edge_spline_trim(e: &BooleanError) -> bool {
+    let BooleanError::ResultInvalid { findings } = e else {
+        return false;
+    };
+    matches!(
+        findings.as_slice(),
+        [topo::ValidationError::VolumeUncomputable {
+            source: topo::MassPropsError::Face {
+                source: geom_brep::PropsError::QuadratureUnsupported { what },
+                ..
+            },
+            ..
+        }] if what.starts_with("a trim loop of fewer than three chart images")
+    ) && topo::boolean::refused_face_kind(e) == Some(geom::SurfaceKind::Nurbs)
 }
 
 /// **A ball across two close arcs of a lofted wall passes the carry and
