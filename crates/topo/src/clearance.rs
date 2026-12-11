@@ -2452,6 +2452,9 @@ where
         };
         let (bound, band) = (self.sweep.bound, self.sweep.band);
         let pair = task.pair;
+        // A pair at the depth floor is refused if it is not decided, so
+        // only there is a better direction searched ([`apart_by_support`]).
+        let floor = pair.depth >= self.sweep.budgets.max_cell_depth;
         // **Off the face, before anything is enclosed.** A cell
         // decided outside its face is a leaf, and the discharge
         // is VACUOUS: no separation is measured, nothing is
@@ -2504,7 +2507,7 @@ where
                 if meet || sh.is_empty() {
                     false
                 } else {
-                    let s = separated_by_support(pair, x, y, c, band);
+                    let s = separated_by_support(pair, x, y, c, band, floor);
                     along = Some(s);
                     s
                 }
@@ -2643,12 +2646,13 @@ where
         let root = pair.depth == 0;
         let support = |c: Interval| {
             (root && parted_in_depth(x, y, c, band, Interval::from_certified))
-                || separated_by_support(pair, x, y, c, band)
+                || separated_by_support(pair, x, y, c, band, floor)
         };
         if let (Some(Reading::Undecided(source)), Some(lo)) = (&r.below, bound.lower())
             && !source.margin.is_invalid()
             && (along.unwrap_or_else(|| support(lo))
-                || (self.injective && parted_on_faces(&mut self.locals, &task, (x, y), lo, band)))
+                || (self.injective
+                    && parted_on_faces(&mut self.locals, &task, (x, y), lo, band, floor)))
         {
             r.below = Some(Reading::Clear);
         }
@@ -5241,7 +5245,8 @@ fn separation(a: &Point3<Interval>, b: &Point3<Interval>) -> Interval {
 /// **Whether two cells are apart by more than `c` along a direction**:
 /// [`support_separation`] minus `c`, decided [`Sign::Positive`] at
 /// [`CLEARANCE_SUPPORT_GAP`] (audit row F17), and where that does not
-/// decide, [`searched_separation`]'s gap minus `c`, decided alike. Only that sign is read:
+/// decide and `search` is set, [`searched_separation`]'s gap minus `c`,
+/// decided alike ([`apart_by_support`]). Only that sign is read:
 /// the support gap bounds the separation from below and from nowhere
 /// above, so no other sign says anything about the pair.
 fn separated_by_support<T: Real>(
@@ -5250,18 +5255,24 @@ fn separated_by_support<T: Real>(
     y: &Window<'_, T>,
     c: Interval,
     band: Band,
+    search: bool,
 ) -> bool {
     let (ha, hb) = (Hull::of(&x.surface, pair.a), Hull::of(&y.surface, pair.b));
-    apart_by_support((x, pair.a, &ha), (y, pair.b, &hb), c, band)
+    apart_by_support((x, pair.a, &ha), (y, pair.b, &hb), c, band, search)
 }
 
 /// [`separated_by_support`] over the hulls `ha` and `hb` of what is
-/// read of each cell.
+/// read of each cell. With `search`, which the walk sets at the depth
+/// floor, where a pair not decided is refused, a gap the five do not
+/// decide is searched for along a better direction
+/// ([`searched_separation`]); above the floor the pair is split instead,
+/// which is the cheaper of the two there.
 fn apart_by_support<T: Real>(
     (x, a, ha): (&Window<'_, T>, Cell, &Hull),
     (y, b, hb): (&Window<'_, T>, Cell, &Hull),
     c: Interval,
     band: Band,
+    search: bool,
 ) -> bool {
     let apart = |d: Interval| {
         matches!(
@@ -5270,7 +5281,8 @@ fn apart_by_support<T: Real>(
         )
     };
     support_separation((&x.surface, a, ha), (&y.surface, b, hb)).is_some_and(|five| {
-        apart(five.1) || apart(searched_separation(ha, hb, five, c.hi() + band.escalate()))
+        apart(five.1)
+            || (search && apart(searched_separation(ha, hb, five, c.hi() + band.escalate())))
     })
 }
 
@@ -5296,6 +5308,7 @@ fn parted_on_faces<T: Real>(
     (x, y): (&Window<'_, T>, &Window<'_, T>),
     c: Interval,
     band: Band,
+    search: bool,
 ) -> bool {
     let pair = task.pair;
     let pa = locals.part(false, task.i, x, pair.a, band);
@@ -5314,7 +5327,7 @@ fn parted_on_faces<T: Real>(
             .unwrap_or_else(|| Hull::of(&w.surface, cell))
     };
     let (ha, hb) = (hull(pa, x, pair.a), hull(pb, y, pair.b));
-    apart_by_support((x, pair.a, &ha), (y, pair.b, &hb), c, band)
+    apart_by_support((x, pair.a, &ha), (y, pair.b, &hb), c, band, search)
 }
 
 /// **A plane face's part's support along a direction**, `at` its
@@ -5572,7 +5585,7 @@ fn further(p: (Vec3<f64>, Interval), q: (Vec3<f64>, Interval)) -> (Vec3<f64>, In
 /// pair at the floor parts within `gap / extent` of its direction (about
 /// `2e-3` rad on the narrowest measured), so twelve rounds reach those
 /// with rounds to spare, at a cost of at most 96 directions (192 support
-/// reads) on a pair the five leave undecided.
+/// reads) on a pair at the depth floor the five leave undecided.
 const SEARCH_ROUNDS: usize = 12;
 
 /// **[`searched_separation`]'s first step**, in radians: a quarter
@@ -8677,7 +8690,7 @@ mod support_rows {
         let band = Band::linear(Tol::witness()).unwrap();
         let in_band = 0.5 * (band.zero() + band.escalate());
         for (c, separated) in [(1.0 - in_band, false), (0.5, true)] {
-            let read = separated_by_support(pair, &wa, &wb, Interval::from_f64(c), band);
+            let read = separated_by_support(pair, &wa, &wb, Interval::from_f64(c), band, false);
             assert_eq!(read, separated, "separated against {c}");
         }
     }
@@ -8817,7 +8830,7 @@ mod depth_rows {
             };
             (
                 [0.0, 5e-4, 1e-3 - in_band, padded_gap].map(|c| apart(&wa, &wb, c)),
-                separated_by_support(pair, &wa, &wb, at(0.0), band),
+                separated_by_support(pair, &wa, &wb, at(0.0), band, false),
                 injective(&body, [fa, fb]),
                 parted_in_depth(&wa, &wb, at(0.0), band, crate::test_support_fixtures::trv),
             )
