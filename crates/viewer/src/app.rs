@@ -1055,6 +1055,7 @@ impl ViewerApp {
     /// [`Self::assemble`] on the plate fixture ([`scene::plate_with_hole`])
     /// rather than an empty document: the part most rows here act on.
     #[cfg(test)]
+    #[allow(clippy::expect_used)]
     fn assemble_on_plate(egui_ctx: &egui::Context, tol: Tol) -> Result<Self, StartupError> {
         let (plate, _) = scene::plate_with_hole(tol).expect("the plate authors");
         Self::assemble_with(egui_ctx, tol, prefs_store(), Some(plate))
