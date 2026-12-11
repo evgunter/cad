@@ -16,8 +16,9 @@ touches neither file. Red on main `7e37b47ce7` (debug build, default ε):
   (`crates/geom-core/tests/recourse_roster.rs`, the `INDIRECT` list):
   `an indirect site not listed: sym/scalar.rs: sign_within: band` and
   `a listed indirect site the census no longer finds: sym.rs: sign_within: band`.
-  The `Decide` impl moved from `sym.rs` to `sym/scalar.rs` (`f6648eebc0`'s
-  neighbourhood); the roster line is still spelled at the old file.
+  `sign_within` is now read in `sym/scalar.rs` (`f6648eebc0`'s subject:
+  "the moved Decide impl's doc links resolve from scalar.rs"); the roster
+  line is still spelled at `sym.rs`. Not bisected.
 - `geom-brep`'s `recourse_roster::every_decided_name_is_read`
   (`crates/geom-brep/tests/recourse_roster.rs`, `CARRIERS`):
   `a site names the const WALL_FRAME, not declared a carrier:
