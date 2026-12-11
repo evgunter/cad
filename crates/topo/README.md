@@ -926,7 +926,11 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    of two edges overlapping along one line or one curve it reads their
    two material wedges as tier 3′ does, and refuses them overlapping or
    unread; a record of two edges crossing at a point is read for the
-   meeting alone. A record no census lane
+   meeting alone. Two edges tier 3 finds leaving a vertex along one
+   line or one curve are a coincidence it hands to the gate, which
+   refuses the pair `UnrecordedContact` where no edge–edge record of it
+   is handed over, and otherwise reads its sides as it confirms the
+   record. A record no census lane
    can read (the lane says so where it declines:
    `ContactReach::NoLane`) is held on its citation only where no
    reading decides its two cells apart. The tangent locus reads a face

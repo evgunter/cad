@@ -106,10 +106,11 @@
 //! along one curve need a band to read, which this map does not hold, so
 //! it reverts them. ∖ reads them before it reverts an operand part
 //! (`crate::census::curved_overlaps`) and refuses
-//! [`RevertError::CoincidentArcs`]; where the two tie at a vertex, tier 3
-//! refuses the tie (`CurveAlike`), right side or wrong, so no door
-//! finishes them. A single cusp is one edge, so its revert, the knife
-//! slit, is unaffected.
+//! [`RevertError::CoincidentArcs`]; where the two leave a vertex along
+//! one curve, tier 3 hands the coincidence to the at-rest gate, which
+//! refuses it unrecorded and reads its sides where a record backs it. A
+//! single cusp is one edge, so its revert, the knife slit, is
+//! unaffected.
 //!
 //! Functional style (the plan's assumption, made concrete): `revert`
 //! takes `&self` and returns a **new body value** — the operand is

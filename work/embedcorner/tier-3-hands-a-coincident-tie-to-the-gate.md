@@ -2,11 +2,14 @@
 id: tier-3-hands-a-coincident-tie-to-the-gate
 kind: issue
 title: Tier 3 hands a coincident tie (two edges along one carrier at a vertex) to the at-rest gate instead of passing or refusing it
-status: open
+status: closed
 opened: 2026-12-04
 priority: P1
 cost: M
 refs: [the-edge-edge-and-point-record-confirms-read-no-material-sides, 8222]
+branch: embedcorner/coincident-tie-to-gate
+closed: 2026-12-10
+pr: 8844
 ---
 
 
@@ -45,3 +48,34 @@ confirmed record finishes `Tier3Prime`, though the gate read no side of
 it. PR 8222 has the gate read the sides of every recorded overlap; this
 pair is unrecorded, so it is this row's and the exemption's: the bar is
 true once tier 3 hands every coincidence it finds to the gate.
+
+## Closed (2026-12-10, `embedcorner/coincident-tie-to-gate`)
+
+- **Tier 3.** `tied_vertex::settle` keeps one `Coincident` arm: two
+  straight sides that curve alike, and two curved ones that the census's
+  one-curve reading (`census::curved_overlap`) reads as one curve. Tier
+  3 keeps no fact of the pair and refuses nothing for it. It hands the
+  pair on (`rest_facts::Coincident`). Two curves that agree to second
+  order but are not one still refuse `CurveAlike`.
+- **The gate.** `AtRestBody::validate` takes what tier 3 handed on.
+  `census::unbacked` refuses each pair that no edge–edge record backs,
+  as `UnrecordedContact { EdgeEdgeOverlap }`. A pair a record backs has
+  its sides read where the record is confirmed (PR 8222). A `⊔`'s gate
+  drops the list, because its census reads every overlap.
+- **The shared-bounds exemption.** It was already retired on main (PR
+  8721, merged 2026-12-07), so lines need a record too, as arcs do.
+- **Witnesses.**
+  - The keel: the split's slit half finishes at tier 3′ on its lips'
+    record. Grafted reversed, it refuses `CoincidentWedgesOverlap` when
+    recorded and `UnrecordedContact` when not.
+  - The straight one-end slit: with its record withheld, it refuses
+    `UnrecordedContact`; it no longer passes silently.
+  - The bar: a wrong-side tied line pair beside a confirmed record now
+    refuses `UnrecordedContact`. Before, the gate finished it at
+    `Tier3Prime` with its sides unread.
+- **What stays open.** An untied coincidence that nothing records still
+  finishes unread. For example, the unequal-bricks pinch grafted as a
+  cavity, whose two edges sit on two vertices sharing one point key,
+  finishes `Tier3Prime` beside a confirmed record. That case is the gate
+  search's
+  (`work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`).

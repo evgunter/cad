@@ -11857,7 +11857,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     ) -> Result<Self, Vec<ValidationError>> {
         crate::finish::count_finish();
         let crate::finish::Built { body, records } = built;
-        let (sign, facts) = geom_core::k_stats::checking(|| {
+        let (sign, mut facts) = geom_core::k_stats::checking(|| {
             kept_via(
                 structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
                 || validate_geometric_certified(&body, tol),
@@ -11866,13 +11866,20 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         })?;
         // The records, each read where it lies: one the census read and
         // did not confirm refuses; one no lane reads is held on its
-        // citation, and the bar says so.
-        let read = crate::census::confirm_only(
+        // citation, and the bar says so. Each coincidence tier 3 handed
+        // on is backed by a record, whose confirmation reads its sides,
+        // or refuses.
+        let mut read = crate::census::confirm_only(
             &body,
             &records,
             linear_band(tol)?,
             Some(CertifiedLanes::<T>::held().region),
         );
+        read.refused.extend(crate::census::unbacked(
+            &body,
+            &facts.take_coincident(),
+            &records.edge_edge().collect::<Vec<_>>(),
+        ));
         if !read.refused.is_empty() {
             return Err(read.refused);
         }
@@ -11907,7 +11914,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             carried,
             arrivals,
         } = assembled;
-        let (sign, facts) = geom_core::k_stats::checking(|| {
+        let (sign, mut facts) = geom_core::k_stats::checking(|| {
             kept_via(
                 structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
                 || validate_geometric_certified(&body, tol),
@@ -11923,6 +11930,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         if !read.refused.is_empty() {
             return Err(read.refused);
         }
+        // The census below reads every overlap, so it reads each
+        // coincidence tier 3 handed on.
+        drop(facts.take_coincident());
         let recorded = crate::census::record_at_rest(
             &body,
             &carried,

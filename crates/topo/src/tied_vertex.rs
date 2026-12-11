@@ -37,12 +37,17 @@
 //! two that curve alike there part, if at all, past any order read here
 //! ([`TieRefused::CurveAlike`]); two whose curvatures differ stand
 //! within the band of each other along the shorter
-//! ([`TieRefused::Narrow`]). One exception ([`settle`]): two straight
-//! edges along one ray coincide, and the census reads two overlapping
-//! line edges, a shared bound included, against the body's records at
-//! tier 3′ (`census::ee_collinear_lane`); no fact is kept for them. It
-//! has no lane for two overlapping arcs, so two arcs that curve alike
-//! refuse.
+//! ([`TieRefused::Narrow`]).
+//!
+//! **A coincidence is not a tie** ([`settle`]): two edges that leave a
+//! vertex along one carrier, two straight sides whose parting reads Zero
+//! or two that curve alike on what the census reads as one curve
+//! ([`crate::census::curved_overlap`]), are one locus over the shorter.
+//! Tier 3 keeps no fact of the pair and refuses nothing for it: it hands
+//! the pair on ([`crate::rest_facts::Coincident`]), and the at-rest gate
+//! refuses it where no record backs it, and reads the sides of one a
+//! record backs as it confirms the record. Two arcs that curve alike on
+//! two curves refuse [`TieRefused::CurveAlike`].
 //!
 //! **What is not read.** A side on an uncertified carrier (check 2's);
 //! and a ray one side leaves along inside another face's corner rather
@@ -203,8 +208,8 @@ fn parting<T: Decide>(x: &Leaving<T>, y: &Leaving<T>) -> Vec3<T> {
 /// so no poisoned reading stands unbuilt.
 ///
 /// Two straight sides read alike here, and no tie of two lines stands
-/// [`TieRefused::CurveAlike`]: [`settle`] sends them to the census's
-/// collinear lane ([`Settled::StraightPair`]), and [`lune`] reads no
+/// [`TieRefused::CurveAlike`]: [`settle`] hands them on as a coincidence
+/// ([`Settled::Coincident`]), and [`lune`] reads no
 /// pair of them (a pair alike is left to the vertex). A curvature in
 /// band of zero, both sides near straight, reads alike as well: such a
 /// pair's parting already read Zero, and nothing past second order tells
@@ -469,34 +474,33 @@ pub(crate) fn turn_of<T: Decide>(
 pub(crate) enum Settled<T: geom_core::Real> {
     /// Decided: kept as a fact of the vertex.
     Kept(TiedVertex<T>),
-    /// Two straight sides whose parting reads Zero, which no order down
-    /// tells apart: two lines that coincide along the shorter (the
-    /// census's collinear overlap), or, on an arm shorter than the band,
-    /// two whose sense it does not decide.
-    StraightPair,
+    /// Two sides along one carrier: a coincidence, not a tie, handed on
+    /// to the at-rest gate with no fact kept.
+    Coincident,
     /// Refused, typed.
     Refused(TieRefused),
 }
 
 /// **What tier 3 does with a tie `x`, `y` read as `decided`**: keeps a
-/// decided one; refuses every other, but two straight sides whose
-/// parting reads Zero. Those coincide along the shorter, and the census
-/// reads two line edges that overlap, a shared bound included, against
-/// the body's records at tier 3′ (`census::ee_collinear_lane`; its row
-/// `census::records_by_carrier::an_overlap_with_one_shared_bound_is_owed_its_edge_edge_record`);
-/// or their shorter is below the band, so their sense is not decided
-/// either way (two opposed lines there pass too): two straight sides
-/// leave nothing for a tie to read beyond their direction.
-/// The census has no lane for two arcs that overlap, so two curved sides
-/// that curve alike refuse [`TieRefused::CurveAlike`].
+/// decided one; hands on a coincidence; refuses every other. A
+/// coincidence is a pair that curves alike ([`TieRefused::CurveAlike`])
+/// on one carrier: two straight sides (one line, or, on an arm shorter
+/// than the band, two whose sense is not decided either way, which leave
+/// nothing for a tie to read beyond their direction), or two curved ones
+/// `one_curve` reads as one curve. It is asked only of two curved sides
+/// that curve alike.
 pub(crate) fn settle<T: geom_core::Real>(
     x: &Leaving<T>,
     y: &Leaving<T>,
     decided: Result<TiedVertex<T>, TieRefused>,
+    one_curve: impl FnOnce() -> bool,
 ) -> Settled<T> {
     match decided {
         Ok(tie) => Settled::Kept(tie),
-        Err(TieRefused::CurveAlike) if x.straight && y.straight => Settled::StraightPair,
+        Err(TieRefused::CurveAlike) if x.straight && y.straight => Settled::Coincident,
+        Err(TieRefused::CurveAlike) if !x.straight && !y.straight && one_curve() => {
+            Settled::Coincident
+        }
         Err(cause) => Settled::Refused(cause),
     }
 }
@@ -504,7 +508,7 @@ pub(crate) fn settle<T: geom_core::Real>(
 /// **Every tie at every vertex, decided**: each decided one kept in
 /// `facts`, each undecided one refused as
 /// [`crate::ValidationError::TiedVertexUnread`], in vertex-arena order,
-/// but two coincident lines ([`settle`]), and each pair whose edges meet
+/// each coincidence handed on ([`settle`]), and each pair whose edges meet
 /// again at their far ends refused where its width is not decided past
 /// the band ([`lune`]). Where the
 /// pair is the corner of more than one face, every corner is read, and
@@ -578,9 +582,18 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                         })
                         .map_or(read[0], |r| *r),
                 };
-                match settle(x, y, decided) {
+                let one_curve =
+                    || crate::census::curved_overlap(body, x.edge, y.edge, band).is_some();
+                match settle(x, y, decided, one_curve) {
                     Settled::Kept(tie) => facts.keep_tie(vertex, tie),
-                    Settled::StraightPair => {}
+                    Settled::Coincident => facts.hand_on(crate::rest_facts::Coincident {
+                        vertex,
+                        edges: if x.edge < y.edge {
+                            [x.edge, y.edge]
+                        } else {
+                            [y.edge, x.edge]
+                        },
+                    }),
                     Settled::Refused(cause) => {
                         errors.push(crate::ValidationError::TiedVertexUnread {
                             vertex,
@@ -1050,15 +1063,16 @@ mod rows {
         }
     }
 
-    /// **Two lines that curve alike are the census's; two arcs refuse.**
-    /// Two straight sides along one ray read `CurveAlike` and are left
-    /// to the census's collinear overlap, neither kept nor refused; two
-    /// arcs of one circle along one ray read the same and refuse
-    /// `CurveAlike`, the census having no lane for them; a line and an
-    /// arc that part decide and are kept. Red if the exception is
-    /// widened past two lines, or dropped.
+    /// **A pair along one carrier is a coincidence, handed on.** Two
+    /// straight sides along one ray read `CurveAlike` and are handed on
+    /// without asking whether they are one curve; two arcs of one
+    /// circle along one ray read the same and are handed on where the
+    /// one-curve reading reads them as one curve, and refuse `CurveAlike`
+    /// where it does not; a line and an arc that part decide and are
+    /// kept. Red if the one-curve reading is skipped for arcs, asked of
+    /// lines, or the coincidence is refused or kept.
     #[test]
-    fn two_lines_that_curve_alike_pass_and_two_arcs_refuse() {
+    fn a_pair_along_one_carrier_is_handed_on_and_two_curves_refuse() {
         let straight = |mut s: Leaving<f64>| {
             s.straight = true;
             s
@@ -1067,20 +1081,32 @@ mod rows {
             straight(side::<f64>(1, [1.0, 0.0, 0.0], [0.0; 3], 1.0)),
             straight(side::<f64>(2, [1.0, 0.0, 0.0], [0.0; 3], 2.0)),
         );
+        let asked = core::cell::Cell::new(false);
         assert!(matches!(
-            settle(&a, &b, read_tie(&a, &b, None, band())),
-            Settled::StraightPair
+            settle(&a, &b, read_tie(&a, &b, None, band()), || {
+                asked.set(true);
+                false
+            }),
+            Settled::Coincident
         ));
+        assert!(
+            !asked.get(),
+            "two lines are asked whether they are one curve"
+        );
         let (c, d) = (
             side::<f64>(3, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0),
             side::<f64>(4, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0),
         );
         assert!(matches!(
-            settle(&c, &d, read_tie(&c, &d, None, band())),
+            settle(&c, &d, read_tie(&c, &d, None, band()), || true),
+            Settled::Coincident
+        ));
+        assert!(matches!(
+            settle(&c, &d, read_tie(&c, &d, None, band()), || false),
             Settled::Refused(TieRefused::CurveAlike)
         ));
         assert!(matches!(
-            settle(&a, &c, read_tie(&a, &c, None, band())),
+            settle(&a, &c, read_tie(&a, &c, None, band()), || true),
             Settled::Kept(_)
         ));
     }
@@ -1089,10 +1115,9 @@ mod rows {
     /// ellipse `a = 2`, `b = 1` and its osculating circle at `θ = π/4`, off
     /// its vertices, leaving that point together. Their curvature vectors
     /// there are one, so the tie reads `CurveAlike`, and `settle` refuses
-    /// it, as every curved pair alike to second order. The census reads
-    /// them as no overlap along one curve
+    /// it where the census reads them as no overlap along one curve
     /// (`census::curved::tests::a_meeting_of_two_curves_that_are_not_one_is_no_overlap`).
-    /// Red if the parting is read past second order here, or passed.
+    /// Red if the parting is read past second order here.
     #[test]
     fn an_ellipse_and_its_osculating_circle_tie_at_higher_order() {
         let e = geom::Curve3::Ellipse(geom::Ellipse::new(
@@ -1108,7 +1133,12 @@ mod rows {
         let read = read_tie(&ellipse, &circle, None, band());
         assert_eq!(read.err(), Some(TieRefused::CurveAlike));
         assert!(matches!(
-            settle(&ellipse, &circle, read_tie(&ellipse, &circle, None, band())),
+            settle(
+                &ellipse,
+                &circle,
+                read_tie(&ellipse, &circle, None, band()),
+                || false
+            ),
             Settled::Refused(TieRefused::CurveAlike)
         ));
     }

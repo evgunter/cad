@@ -2,10 +2,12 @@
 id: a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses
 kind: issue
 title: A union whose rims share an arc refuses at tier 3: the two coincident rims tie at the arc's ends with no parting (TiedVertexUnread HigherOrder), red on main since 8097
-status: parked
+status: closed
 blocked_on: [tier-3-hands-a-coincident-tie-to-the-gate]
 opened: 2026-12-04
 priority: P1
+closed: 2026-12-10
+pr: 8844
 ---
 
 **Witness:** the slow row
@@ -89,3 +91,20 @@ and main) and on 8191's head `0d8f3fc5cd` alike, and that both ties now read
 `cause: CurveAlike`: the two rims are one conic along the arc, which is that
 arm's case. The parking and the blocker are unchanged. Read the title's
 `HigherOrder` as `CurveAlike` on main since 8281.
+
+## Closed (2026-12-10, `embedcorner/coincident-tie-to-gate`)
+
+The tier-3 hand-off landed. At each end of the shared arc the two rim
+edges leave the vertex along one circle, so tier 3 hands them on as a
+coincidence. The union holds no edge–edge record of them, so the union's
+gate refuses `ResultInvalid { NotFinished { UnrecordedContact {
+EdgeEdgeOverlap } } }`, naming the hole's arc against each of the boss's
+two rim edges and nothing else. The row is re-pinned to that refusal,
+as the fork's option 2 put it. It is a typed refusal whose recourse is
+the contact's.
+
+The point-set and volume checks went with the build. The union builds
+again once the Boolean records the shared arc. That work is the
+heldrecords row
+`a-union-touching-along-a-coincident-rim-records-only-its-vertex-pair`,
+which now notes this refusal.

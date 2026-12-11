@@ -171,6 +171,18 @@ pub struct Tier3Facts<T: geom_core::Real> {
     vertex_runs: SecondaryMap<FaceKey, BTreeMap<VertexKey, Lever<T>>>,
     singular: SecondaryMap<FaceKey, Vec<VertexKey>>,
     ties: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
+    coincident: Vec<Coincident>,
+}
+
+/// **Two edges leaving a vertex along one carrier**, as tier 3 found
+/// them (`crate::tied_vertex::settle`): a coincidence, not a tie, so no
+/// fact of it is kept. Tier 3 hands it on, and the at-rest gate takes
+/// it (`AtRestBody::validate`) and refuses it where no record backs it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Coincident {
+    pub(crate) vertex: VertexKey,
+    /// The two edges, in key order.
+    pub(crate) edges: [EdgeKey; 2],
 }
 
 impl<T: geom_core::Real> Default for Tier3Facts<T> {
@@ -181,6 +193,7 @@ impl<T: geom_core::Real> Default for Tier3Facts<T> {
             vertex_runs: SecondaryMap::new(),
             singular: SecondaryMap::new(),
             ties: SecondaryMap::new(),
+            coincident: Vec::new(),
         }
     }
 }
@@ -247,6 +260,19 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         if !held.contains(&vertex) {
             held.push(vertex);
         }
+    }
+
+    /// Hands on a coincidence tier 3 found, once per pair of edges.
+    pub(crate) fn hand_on(&mut self, found: Coincident) {
+        if !self.coincident.iter().any(|c| c.edges == found.edges) {
+            self.coincident.push(found);
+        }
+    }
+
+    /// The coincidences tier 3 handed on, taken: the gate reads them,
+    /// and no finished body holds them.
+    pub(crate) fn take_coincident(&mut self) -> Vec<Coincident> {
+        std::mem::take(&mut self.coincident)
     }
 
     pub(crate) fn keep_tie(&mut self, vertex: VertexKey, tie: TiedVertex<T>) {
