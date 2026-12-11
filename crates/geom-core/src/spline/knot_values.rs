@@ -173,6 +173,8 @@ impl<T: SpanLocate> Knots<T> {
         let n = self.values.len();
         let (a, b) = (self.values[p], self.values[n - 1 - p]);
         let width = super::knots::knot_difference::<T>(lo, hi);
+        // from_f64: owed(an-edges-parameter-ends-enter-a-carrier-piece-as-constants) — an edge end:
+        //   Knots::on_domain: the re-expression's ends, the caller's f64 parameters
         let (lo_t, hi_t) = (T::from_f64(lo), T::from_f64(hi));
         let mut runs: Vec<(T, NonZeroUsize)> = Vec::new();
         let last = self.structure.multiplicities().len() - 1;

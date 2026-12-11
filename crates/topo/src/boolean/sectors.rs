@@ -3162,6 +3162,9 @@ fn charge_lever<T: Decide>(other: &BoolSector<T>, length: T) -> Result<T, Boolea
                         cause,
                     }
                 })?;
+                // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — charge_lever:
+                //   PierceLever::Within(T::from_computed(arm)), a spline face's chart arm charging
+                //   a bound's side
                 PierceLever::Within(T::from_computed(arm))
             }
             (Some(_), None) => {

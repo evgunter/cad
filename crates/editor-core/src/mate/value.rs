@@ -519,6 +519,8 @@ impl<T: SolveScalar> Chart<T> {
         // slides plus the poses' distances from their origins, an `f64` sum no extent
         // read spells. The least turn levers its pole and its conditioning at an arm
         // in `T`.
+        // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — read_as: an f64
+        //   arm entering Lever<T>
         let lever = geom_core::Lever::unsourced(T::from_computed(arm.get()));
         Self::charted(d, copy_d, seat, against, orient, lever, band, tol)
             .map(Some)

@@ -1508,6 +1508,11 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
         let allowance = allowance.metres();
         let whole = |lines: &[f64]| {
             let (lo, hi) = turn_window(lines);
+            // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound:
+            //   PeriodicChartWindow::finish's whole turn: its low end the middle of the widest gap
+            //   between the face's stored lines (turn_window), its high end a turn and an ulp past
+            //   it; a window a turn wide holds every angle whatever its start, so the turn is a
+            //   superset at every valuation
             ParamWindow::new(T::from_f64(lo), T::from_f64(hi))
         };
         if channels.polar {

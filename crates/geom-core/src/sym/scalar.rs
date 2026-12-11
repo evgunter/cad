@@ -121,6 +121,10 @@ fn pair<T: Real>(entry: Pair, x: &[T]) -> [T; 2] {
 pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
     Some(match op {
         SymOp::Param | SymOp::Opaque | SymOp::Free | SymOp::Hull | SymOp::Group => return None,
+        // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — none of the four: a Lit
+        //   node's own f64, the constant the node stands for, entered at T by the one valuation
+        //   (EX2), which numbers the build (Sym's from_f64, through Sym::literal) and the point
+        //   reading alike
         SymOp::Lit => T::from_f64(f64::from_bits(payload)),
         SymOp::Pi => T::pi(),
         SymOp::Add => x[0] + x[1],

@@ -603,6 +603,8 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
             at,
         )?;
     }
+    // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — analytic_limbs: limb
+    //   1's worst measured-miss floor, an f64 bound, held as T in on_locus_max
     let worst = T::from_computed(worst);
     // ---- limb 2: the reader's distance bound ----
     // A measured miss at a break is decided first, at the value's
@@ -745,6 +747,9 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         } else if tb == t1 {
             h1
         } else {
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: the image-miss tell's break: an interior point limb 2's subdivision chose,
+            //   where the carrier's foot is read (the ends are the carrier's held ends)
             T::from_f64(tb)
         };
         let p = pcurve.eval(th);
@@ -1270,6 +1275,8 @@ pub(crate) fn hull_limb<T: Decide>(
     } else {
         (Interval::from_bounds(hull.sup, hull.sup) + Interval::from_bounds(reach, reach)).hi()
     };
+    // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — hull_limb: a limb bound
+    //   held as T, the hull with its knot-rectangle reach
     let sup = T::from_computed(bound);
     let decided = decide_reported(arm.sup, Margin::of(sup), band);
     if locatable(&decided) {
@@ -1675,6 +1682,9 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
     /// enclosure is refused with it, and the probe reads that rung as
     /// unprobed ([`tube_margin`]).
     fn link(&self, raw: Box3, span: (f64, f64), base: usize) -> Link<T> {
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: a
+        //   cover link's span midpoint where its box's axis is read: a direction the certificate
+        //   holds for whichever one it is handed
         let t = self
             .carrier
             .deriv(T::from_f64(geom::mid_param(span.0, span.1)));
@@ -1800,6 +1810,9 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
         if is_graph(clearance) || !wider {
             return false;
         }
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: a
+        //   cover link's span midpoint where the rung's box about the carrier is read: a point the
+        //   cover chose, steering only whether the link is halved
         let at = self
             .carrier
             .eval(T::from_f64(geom::mid_param(link.span.0, link.span.1)));
@@ -2348,6 +2361,9 @@ fn probe_tube_pair<T: Decide + Bounds + CertifiedEnclosure>(
     for (x, mid) in chain {
         // A chain box's midpoint steers which determinant is asked: a
         // point the chain chose, entered as the constant it is.
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: a
+        //   pair tube chain box's midpoint: a point the chain chose, steering which determinant the
+        //   certified graph margin is asked for
         let e = tangent(T::from_f64(mid))?;
         // No row reaches this refusal: the ℝ⁴ Jacobian is refused only
         // from a non-finite chart net, whose speeds `ChartedNurbs::mint`
@@ -2854,6 +2870,8 @@ fn certificate<T: Real>(
     (rung, transversality): (Rung, T),
 ) -> SsiCertificate<T> {
     SsiCertificate {
+        // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — certificate:
+        //   rung.tube lifted into T
         samples: CERT_SAMPLES,
         on_locus_max: on_locus,
         hull_sup,
@@ -3366,6 +3384,8 @@ fn tube_transversality<T: Decide>(
     let verdict = match clearance {
         Clearance::Clear(i) => {
             let clearance = i.lo();
+            // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — tube_transversality:
+            //   a clearance bound held as T
             let transversality = Margin::levered(T::from_computed(clearance), arm);
             match decide_reported("ssi_tube_transversality", transversality, band) {
                 Ok(near) if near.sign == Sign::Positive => return Ok(transversality.value()),

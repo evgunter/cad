@@ -73,6 +73,10 @@ impl<S: Real> CanonicalSurface<S> {
                         )
                     }
                     TorusPose::Core(k) => {
+                        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+                        //   selection: the torus pose's core anchor (TorusPose::Core), an exact
+                        //   point the caller read from the piece's f64 data; the form is the same
+                        //   polynomial about any point, at every valuation
                         let k = [S::from_f64(k[0]), S::from_f64(k[1])];
                         let shift = |gd: &[S], kd: S| -> Vec<S> {
                             gd.iter().zip(w).map(|(g, w)| *g - kd * *w).collect()

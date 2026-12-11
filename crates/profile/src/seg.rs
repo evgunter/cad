@@ -591,6 +591,8 @@ fn resolves<T: Decide>(
     )
 )]
 pub fn resolution_headroom<T: Real>(scale: T, ulps: f64, band: Band) -> T {
+    // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (an ulp count
+    //   held as f64): a resolution threshold from the band and an ulp count
     // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     T::from_f64(band.escalate() / (ulps * f64::EPSILON)) - scale
 }
@@ -1134,6 +1136,9 @@ fn read_back<T: Decide>(
     let authored = authored();
     let scale = stored().max(authored);
     let found = ArcMiss {
+        // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (an ulp count
+        //   held as f64): an ulp count's relative rounding, scaling a read's magnitude to the
+        //   resolution its refusal reports
         read,
         miss: miss.abs(),
         scale,
