@@ -74,3 +74,19 @@ apex plane and the thousandth sliver were already clear on current
 main. Not moved: the needle and unit funnels, the guard rows' receipts.
 Follow-ups filed: `a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget`,
 `a-pair-budget-refusal-names-the-deepest-touching-pair-it-stopped`.
+
+## 2026-12-10 — fix pass (PR 8930)
+
+**The floor is read on the cell.** `at_floor` asks whether the cell's own area share is under `2^-d·√2`, that is, whether halving it would take it below `2^-d`. It is the one predicate that both `cut` (inside `halves`) and `probe_here` read.
+- A cell above the floor is cut, even by a corner cut that leaves a sliver. Each part is then read by its own area.
+- The floor is read before the grid.
+- `share` is the one helper that `Cell::relative` and `at_floor` both read. An axis with zero span counts 0 in one and 1 in the other, and the code says why.
+- Six direct rows (`clearance::floor_rows`) each go red under their mutant.
+
+**Re-measured off the default ε against main `9007f10902`**, at `1e-6` and `1e-12` (and the default). The sets were the sweep self-intersection, reflex and cavity files, mesh, editor-core and topo. The head moves these rows, all re-pinned:
+- the new apex pin under `1e-9` (departure on a cone and a plane);
+- the coaxial seam's `A ∪ B` at Interval at `1e-6` (the self-intersection gap);
+- the rounded cylinder at `1e-6` (now `Embedded`);
+- the far 100° rod at every ε (now the pair budget).
+
+**`LEAN`'s sentence** now states what was measured. Its re-derivation is filed as `work/embedwalk/lean-is-re-derived-under-the-per-cell-depth-floor.md`.
