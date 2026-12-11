@@ -6571,11 +6571,8 @@ pub fn embedded<
         let (la, lb) = lane.on_face_stations(candidate);
         let mut pairs: Vec<([(f64, f64); 2], Interval)> = la
             .iter()
-            .flat_map(|&a| {
-                lb.iter()
-                    .map(|&b| ([a, b], over.separation(a, b)))
-                    .collect::<Vec<_>>()
-            })
+            .flat_map(|&a| lb.iter().map(move |&b| [a, b]))
+            .map(|[a, b]| ([a, b], over.separation(a, b)))
             .collect();
         pairs.sort_by(|p, q| p.1.hi().total_cmp(&q.1.hi()));
         if pairs.is_empty() {
