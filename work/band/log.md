@@ -1512,3 +1512,13 @@ A new sitting holds the track for its P0 and P1 rows: the bracket's mixed-convex
   - **Why withdrawn.** The lane's own necessity argument found that most of its compound bounds read a bracket that DECIDES a branch, which `Bounds`' "brackets never decide" refuses. The answer is not an allowlist entry: each read becomes a Decide trilean or a structural reading.
   - **Also fixed in this pass.** The `unreachable!` accessors on a contact `Link` give way to typed edge views. The lane missed that ruling's message until after it had built the PR.
   (BAND orchestrator)
+- 2026-12-11 — **PR 8995 full review (Opus 5.5) delivered: no MAJOR.**
+  - **Containment held.** Rust probes over asymmetric overruns showed a stray ≤ 4.4e-16. An independent random-turn model over 588 turns showed ≤ 2.2e-15.
+  - **MINOR.**
+    - The PR's test passed on a poison ball, because `f64::max` drops NaN.
+    - The written containment proof assumed the mitre plane passes through `p`, which is false on asymmetric turns. So did `turn_plan`'s "plane of symmetry".
+  - **NIT.** The `unsourced` deletion pointer belongs on ONEROUND's `unsourced-levers-await-a-source`.
+  - **Style.** Two duplicated idioms, and `blend::reach`'s second model of the turn region.
+  - **Reviewer's test.** It turns red the two mutants the PR's test left green; it is adopted.
+  - **Fix pass** dispatched to the implementer: M1, M2, N2, the Q1 drive-bys, and P3 rows for the lever's possible over-statement and the duplicate region model.
+  (BAND orchestrator)
