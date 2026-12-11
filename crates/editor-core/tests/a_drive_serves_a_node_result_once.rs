@@ -33,9 +33,18 @@ fn table() -> Arc<DriveMemo> {
 /// A document whose replays close decisions on the retry ladder: R2's
 /// rounded pad with its first leg spelled as an angle, at `scale`, as
 /// `a_nodes_result_at_the_symbolic_scalar_is_its_keys` spells it.
+///
+/// Read at [`RETRY_TERMS`]: with the normal form in lowest terms
+/// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`) nothing of
+/// the pad retries at the drive's default budget; at 64 terms its forms
+/// outgrow the budget and its drive retries 22 decisions (measured, the
+/// test profile).
 fn retrying(scale: f64, tol: Tol) -> ProfileDoc {
     crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0
 }
+
+/// The term budget the retrying fixture's drives run at ([`retrying`]).
+const RETRY_TERMS: usize = 64;
 
 /// R2's filleted bracket past the box it certifies whole, so a drive
 /// splits it: its assertion (node 87) keys alike over boxes whose
@@ -100,10 +109,19 @@ fn summed(v: &ParamBoxVerdict) -> SymCounts {
 fn a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many() {
     let tol = Tol::witness();
     // The pad's leaves are the costliest here, so three of them.
-    for (label, doc, max_leaves) in [
-        ("retrying", retrying(1.0e4, tol), 3),
-        ("registering", registering(tol), 8),
+    for (label, doc, (max_leaves, terms)) in [
+        ("retrying", retrying(1.0e4, tol), (3, RETRY_TERMS)),
+        (
+            "registering",
+            registering(tol),
+            (8, editor_core::drive::DEFAULT_SYM_MAX_TERMS),
+        ),
     ] {
+        let capped = |max_leaves, parallel, memo| {
+            let mut config = capped(max_leaves, parallel, memo);
+            config.symbolic.max_terms = terms;
+            config
+        };
         let reference = driven(&doc, capped(max_leaves, false, MemoDial::Off), tol);
         let leaves = reference.certified().len() + reference.refused().len();
         assert!(leaves > 1, "{label}: the drive has more than one leaf");
