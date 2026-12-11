@@ -5,6 +5,7 @@ title: The regularity sweep's survivor cap declines a unit-scale saddle's node, 
 status: closed
 closed: 2026-12-11
 branch: sectarms/sweep-survivor-cap
+pr: 8958
 priority: P1
 cost: M
 opened: 2026-11-04
