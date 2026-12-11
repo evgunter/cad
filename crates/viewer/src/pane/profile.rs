@@ -1978,7 +1978,7 @@ mod tests {
                 Notation::CANONICAL,
                 &|_, _| None,
             )
-            .expect("the path template lowers"),
+            .expect("the square lowers"),
         ];
         let (doc, profile) = inserted(
             &doc,
@@ -3176,7 +3176,7 @@ mod tests {
                 Notation::CANONICAL,
                 &|_, _| None,
             )
-            .expect("the path template lowers"),
+            .expect("the square lowers"),
         ];
         let (doc, profile) = inserted(
             &doc,

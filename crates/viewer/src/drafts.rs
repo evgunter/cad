@@ -1594,12 +1594,22 @@ impl Drafts {
     /// document no longer holds the program it was loaded from (an
     /// undo, a redo, an apply), dropped when that reload refuses. It
     /// never LOADS a draft that is not held — opening one is the
-    /// pane's act ([`Self::profile_edit`]).
+    /// pane's act ([`Self::profile_edit`]). A [`Self::slot_focus`] for
+    /// another node than the selected one is let go of here too.
     pub(crate) fn sync_profile_edit(
         &mut self,
         doc: &Doc<ProfileProgram>,
         selected: Option<RecipeNodeId>,
     ) {
+        // A focus waiting for a node's row is for that node's surface:
+        // a selection elsewhere lets it go, so it never lands on the
+        // row later.
+        if self
+            .slot_focus
+            .is_some_and(|(node, _)| Some(node) != selected)
+        {
+            self.slot_focus = None;
+        }
         if self
             .profile_edit
             .as_ref()
@@ -2562,10 +2572,11 @@ mod tests {
         }
     }
 
-    /// A document holding one loop of the editor's path template
-    /// ([`super::template_steps`]), lowered in the default notation.
+    /// A document holding one 10 mm square path loop
+    /// ([`crate::test_support::square_path`]), lowered in the default
+    /// notation.
     /// Answers the document, fresh drafts, and the profile node.
-    fn authored_by_the_template() -> (Doc<ProfileProgram>, Drafts, RecipeNodeId) {
+    fn authored_as_a_square() -> (Doc<ProfileProgram>, Drafts, RecipeNodeId) {
         let tol = Tol::witness();
         let doc = Doc::empty_derived("drafts-edit", tol);
         let loops = vec![
@@ -2574,14 +2585,14 @@ mod tests {
                 Notation::DEFAULT,
                 &|_, _| None,
             )
-            .expect("the path template lowers"),
+            .expect("the square lowers"),
         ];
         let node = Node::Profile(ProfileProgram {
             loops,
             ids: Vec::new(),
             on: None,
         });
-        let (doc, profile) = try_inserted(&doc, node, tol).expect("the path template is a profile");
+        let (doc, profile) = try_inserted(&doc, node, tol).expect("the square is a profile");
         (doc, Drafts::default(), profile)
     }
 
@@ -2595,7 +2606,7 @@ mod tests {
     fn a_held_refused_expression_is_released_when_its_program_may_reshape() {
         use pncad::document::{SlotId, StepArg};
 
-        let (doc, mut drafts, profile) = authored_by_the_template();
+        let (doc, mut drafts, profile) = authored_as_a_square();
         let base = drafts
             .profile_edit(&doc, profile)
             .expect("held")
@@ -2644,16 +2655,16 @@ mod tests {
             .0
     }
 
-    /// **A template's profile opens in the editor untouched**: the
-    /// draft holds the template's own steps, says nothing moved, and
-    /// what it would commit writes no argument.
+    /// **A committed square opens in the editor untouched**: the draft
+    /// holds the square's own steps, says nothing moved, and what it
+    /// would commit writes no argument.
     #[test]
-    fn a_templates_profile_opens_untouched_and_would_write_nothing() {
-        let (doc, mut drafts, profile) = authored_by_the_template();
+    fn a_committed_square_opens_untouched_and_would_write_nothing() {
+        let (doc, mut drafts, profile) = authored_as_a_square();
         let authored = vec![crate::test_support::square_path()];
         let edit = drafts
             .profile_edit(&doc, profile)
-            .expect("the editor holds the template's profile");
+            .expect("the editor holds the square");
         assert!(
             !edit.differs_from_base(),
             "a fresh load has nothing to apply"
@@ -2742,7 +2753,7 @@ mod tests {
 
     #[test]
     fn the_edit_draft_reloads_on_undo_and_is_abandoned_off_selection() {
-        let (before, mut drafts, profile) = authored_by_the_template();
+        let (before, mut drafts, profile) = authored_as_a_square();
         let moved_to = Step::LineTo(Target::Point(Point2::new(0.02, 0.0)));
         let same_step = |a: Step<f64>, b: Step<f64>| {
             sketch::authors_same_loops(
@@ -3022,10 +3033,10 @@ mod tests {
     /// combo is a fresh step, and so is a verb changed any other way.
     #[test]
     fn a_held_step_keeps_its_id_through_row_edits_and_loses_it_with_its_verb() {
-        let (doc, mut drafts, profile) = authored_by_the_template();
+        let (doc, mut drafts, profile) = authored_as_a_square();
         let edit = drafts.profile_edit(&doc, profile).expect("held");
         let &[a, b, c, d, e] = edit.base().ids[0].as_slice() else {
-            panic!("the path template is five steps")
+            panic!("the square is five steps")
         };
         let point = |x, y| Step::LineTo(Target::Point(Point2::new(x, y)));
         let notation = Notation::DEFAULT;
@@ -3154,7 +3165,7 @@ mod tests {
     fn the_edited_profile_is_drawn_only_as_its_preview() {
         let tol = Tol::witness();
         let chord = 1.0e-4;
-        let (doc, mut drafts, profile) = authored_by_the_template();
+        let (doc, mut drafts, profile) = authored_as_a_square();
         let evaluation = evaluate(
             &doc,
             None,

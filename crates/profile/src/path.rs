@@ -2342,8 +2342,8 @@ impl<T: Real> Tell for PathError<T> {
                 f,
                 "this junction reverses onto the incoming direction at any precision you \
                  could care about (turn margin {margin} on a {arm} arm): an undeclared \
-                 cusp. Recourse: if intended, declare a cusp at an interior junction; \
-                 otherwise move the geometry. At the seam the closing leg arrives REVERSED: \
+                 cusp. Recourse: if intended, declare a cusp (the `cusp` step) at an interior \
+                 junction; otherwise move the geometry. At the seam the closing leg arrives REVERSED: \
                  rotate the loop\'s authoring origin, or cut the seam at a corner",
                 margin = margin.told_in(notation),
                 arm = arm.told_in(notation)
