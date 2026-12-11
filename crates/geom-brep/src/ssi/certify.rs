@@ -2913,9 +2913,13 @@ pub fn tube_enclosure_undecided(cause: &Indeterminate) -> bool {
 /// reporting margin is the enclosure's upper end. Two ends on either
 /// side of the band escalate with the enclosure as their margin
 /// ([`TUBE_STRADDLE`]), and an end inside the escalation band escalates
-/// on that end ([`TUBE_STRADDLE_END`]). The `Negative` arm is
-/// unreachable while `arm` is positive: a clearance is never negative,
-/// and a straddle's negative end only straddles.
+/// on that end ([`TUBE_STRADDLE_END`]), its margin that end's value: a
+/// straddle's lower end reads there as a negative value (`−5e-9` for
+/// `[−5e-9, 0.5]` in the band `(1e-9, 1e-8)`). No end is refused as
+/// negative: a clearance is never negative, and a straddle's lower end
+/// decided negative only straddles. An unbounded end is decided on its
+/// own value at `f64` (see `end` below), so an enclosure reaching
+/// infinity escalates carrying itself at every scalar.
 fn tube_transversality<T: Decide>(
     clearance: Clearance,
     arm: T,
@@ -2924,7 +2928,18 @@ fn tube_transversality<T: Decide>(
 ) -> Result<T, SsiError> {
     // Unsourced lever: `SsiDomain::extent`, a feature extent the caller names as a plain number, not read from geometry.
     let arm = geom_core::Lever::unsourced(arm);
-    let end = |x: f64| decide_reported(TUBE_STRADDLE_END, Margin::bound_levered(x, arm), band);
+    // An unbounded end (the chart margin's straddle where the stretch
+    // has no positive lower bound) lies past the band whatever the arm,
+    // so it is decided on its own value at `f64`: at `Interval` the
+    // product `arm · ∞` is poisoned, and would escalate as a fault
+    // rather than carry the enclosure as every other scalar does.
+    let end = |x: f64| {
+        if x.is_infinite() {
+            decide_reported(TUBE_STRADDLE_END, Margin::<f64>::bound(x), band)
+        } else {
+            decide_reported(TUBE_STRADDLE_END, Margin::bound_levered(x, arm), band)
+        }
+    };
     let ends = |lower: Result<Decided, _>, upper: Result<Decided, _>| match (lower, upper) {
         (Err(cause), _) | (_, Err(cause)) => BandVerdict::Undecided(cause),
         // The lower end is never positive nor the upper negative, so
@@ -3163,6 +3178,12 @@ mod tests {
                 Some(MarginDiag::value(5e-9)),
                 true,
             ),
+            (
+                straddle(-5e-9, 0.5),
+                TUBE_STRADDLE_END,
+                Some(MarginDiag::value(-5e-9)),
+                true,
+            ),
             (clear(5e-10, 5e-9), TUBE_STRADDLE_END, None, true),
             (clear(5e-9, 0.5), "ssi_tube_transversality", None, false),
         ] {
@@ -3182,6 +3203,51 @@ mod tests {
             }
             assert!(!cause.terminal_sliver, "{clearance:?}");
             assert_eq!(e.tube_enclosure_undecided(), undecided, "{clearance:?}");
+        }
+    }
+
+    /// **An unbounded enclosure carries itself at every scalar.** The
+    /// chart margin reads a straddle as `(−∞, ∞)` where the stretch has
+    /// no positive lower bound, and a clearance as `[lo, ∞)`; each
+    /// escalates as a straddle with the enclosure as its margin at
+    /// `Interval` as at `f64`. Red on an end levered at `Interval`, whose
+    /// `arm · ∞` is poisoned and escalated as `MarginDiag(Invalid)` under
+    /// [`super::TUBE_STRADDLE_END`], a fault rather than the enclosure.
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::panic)]
+    fn an_unbounded_enclosure_carries_itself_at_the_interval_scalar() {
+        use super::{Clearance, SsiError, TUBE_STRADDLE, tube_transversality};
+        use crate::ssi::SsiLimb;
+        use geom_core::{Band, Interval, MarginDiag};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let inf = f64::INFINITY;
+        for (clearance, lo) in [
+            (Clearance::Straddles(Interval::from_bounds(-inf, inf)), -inf),
+            (Clearance::Clear(Interval::from_bounds(5e-10, inf)), 5e-10),
+        ] {
+            let cause = |got: Result<(), SsiError>, scalar: &str| match got {
+                Err(SsiError::CertificateEscalated {
+                    limb: SsiLimb::Tube,
+                    cause,
+                }) => cause,
+                other => panic!("{scalar}: {clearance:?}: not the tube's escalation: {other:?}"),
+            };
+            let at_f64 = cause(
+                tube_transversality(clearance, 1.0, 4, band).map(|_| ()),
+                "f64",
+            );
+            let at_interval = cause(
+                tube_transversality(clearance, Interval::from_bounds(1.0, 1.0), 4, band)
+                    .map(|_| ()),
+                "Interval",
+            );
+            assert_eq!(at_interval, at_f64, "{clearance:?}");
+            assert_eq!(at_interval.predicate, Some(TUBE_STRADDLE), "{clearance:?}");
+            assert_eq!(
+                at_interval.margin,
+                MarginDiag::enclosure(lo, inf),
+                "{clearance:?}"
+            );
         }
     }
 
