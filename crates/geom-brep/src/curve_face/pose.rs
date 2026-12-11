@@ -36,7 +36,9 @@
 
 use geom::Conic;
 use geom_core::k_stats::{decide, decide_nonzero, straddle};
-use geom_core::{Band, Decide, Indeterminate, Margin, NonzeroSign, Point3, Real, Rounded, Sign};
+use geom_core::{
+    Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign,
+};
 
 use super::{Door, Route, Undecided, route};
 use crate::ScalarLanes;
@@ -47,8 +49,9 @@ use crate::within_band::{BandReading, BandRefusal};
 #[derive(Clone, Copy, Debug)]
 pub enum Pose<T: Real> {
     /// The span lies on the surface over its whole length: a reading of
-    /// values only.
-    Lies,
+    /// values only, with the margin the within-band reader decided it by
+    /// ([`within`]).
+    Lies(MarginDiag),
     /// The span and the surface do not meet.
     Apart,
     /// The span touches the surface at one nondegenerate double root
@@ -562,15 +565,15 @@ impl Constant {
     ) -> Result<Pose<T>, PoseRefusal> {
         match self {
             Self::Apart => Ok(Pose::Apart),
-            Self::Lies => on_surface(span, surface, band),
+            Self::Lies(_) => on_surface(span, surface, band),
             Self::Straddle(diag) => Err(PoseRefusal::InBand { rung, diag }),
         }
     }
 }
 
 /// **The within-band reader on the span** ([`crate::within_band`]),
-/// through the scalar's value channel: `true` within the band, `false`
-/// off it.
+/// through the scalar's value channel: the margin it decided by within
+/// the band, `None` off it.
 ///
 /// # Errors
 ///
@@ -580,16 +583,17 @@ pub(super) fn within<T: ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     band: Band,
-) -> Result<bool, PoseRefusal> {
+) -> Result<Option<MarginDiag>, PoseRefusal> {
     let (t0, t1) = span.params();
     match T::within_band(
+        crate::within_band::Reader::Pose,
         &span.carrier().value_view(),
         (t0.without_tangent(), t1.without_tangent()),
         &surface.value_view(),
         band,
     ) {
-        Ok(BandReading::Within) => Ok(true),
-        Ok(BandReading::Off { .. }) => Ok(false),
+        Ok(BandReading::Within { margin }) => Ok(Some(margin)),
+        Ok(BandReading::Off { .. }) => Ok(None),
         Err(BandRefusal::Gap(diag)) => Err(PoseRefusal::InBand {
             rung: PoseRung::WithinBand,
             diag,
@@ -610,13 +614,11 @@ fn on_surface<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, PoseRefusal> {
-    if within(span, surface, band)? {
-        Ok(Pose::Lies)
-    } else {
-        Err(PoseRefusal::Fault(
+    within(span, surface, band)?
+        .map(Pose::Lies)
+        .ok_or(PoseRefusal::Fault(
             "the within-band reader read off its surface a span a rung read on it",
         ))
-    }
 }
 
 /// **`Lies` excluded where no rung excludes it**: the reader's *off*
@@ -630,7 +632,7 @@ fn unless_lies<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Option<Pose<T>>, PoseRefusal> {
-    Ok(within(span, surface, band)?.then_some(Pose::Lies))
+    Ok(within(span, surface, band)?.map(Pose::Lies))
 }
 
 /// **A double root an arm read** in the zero band ([`kappa`]).
@@ -639,9 +641,8 @@ struct Graze<T: Real> {
     /// Its parameter on the carrier, within half a turn of the span's
     /// middle on a conic.
     at: T,
-    /// The arm's form there (in band), and the bound on its error.
-    value: T,
-    noise: T,
+    /// The arm's form there (in band), with the bound on its error.
+    form: Rounded<T>,
     /// The magnitude of the form's second derivative in the carrier's
     /// parameter there.
     bend: T,
@@ -695,7 +696,7 @@ impl<T: Real> Reaching<T> {
 /// angle's arc is held to half a turn ([`Graze::turn`]): a line's runs as
 /// far as its quadratic does.
 fn arc<T: Real>(g: &Graze<T>, width: T) -> T {
-    let z = width + g.value.abs() + g.noise;
+    let z = width + g.form.magnitude();
     if g.harmonic {
         let two = T::from_f64(2.0);
         return two * (z / (two * g.bend.abs())).min(T::one()).sqrt().asin();
@@ -1022,8 +1023,7 @@ pub(super) fn plane_conic<T: ScalarLanes>(
     };
     let graze = |at: T| Graze {
         at,
-        value: depth,
-        noise: T::zero(),
+        form: Rounded::exact(depth),
         bend: r,
         speed: conic.speed_at(at),
         // The conic's diameter at the touch.
@@ -1074,15 +1074,20 @@ pub(crate) fn plane_conic_offset_as<T: Decide>(
     band: Band,
 ) -> Result<Option<Constant>, PoseRefusal> {
     let height = conic.height_along(origin, normal);
-    match decide(parallel, Margin::of(height.swing()), band)
-        .map_err(PoseRefusal::in_band(PoseRung::PlaneParallel))?
-    {
-        Sign::Zero => Ok(Some(extremes_residual_as(
-            offset,
-            PoseRung::PlaneParallel,
-            crate::curve_pair::pose::own_extremes(&height, T::zero()),
-            band,
-        )?)),
+    let swing = geom_core::k_stats::decide_reported(parallel, Margin::of(height.swing()), band)
+        .map_err(PoseRefusal::in_band(PoseRung::PlaneParallel))?;
+    match swing.sign {
+        Sign::Zero => Ok(Some(
+            match extremes_residual_as(
+                offset,
+                PoseRung::PlaneParallel,
+                crate::curve_pair::pose::own_extremes(&height, T::zero()),
+                band,
+            )? {
+                Constant::Lies(ends) => Constant::Lies(ends.worst(swing.margin)),
+                other => other,
+            },
+        )),
         Sign::Positive | Sign::Negative => Ok(None),
     }
 }
@@ -1381,8 +1386,7 @@ impl<T: Decide> LineQuadric<T> {
     {
         let graze = |at, value, bend, radius| Graze {
             at,
-            value,
-            noise: T::zero(),
+            form: Rounded::exact(value),
             bend,
             speed: span.speeds().1.get(),
             // The wall's or the sphere's radius.
@@ -1462,7 +1466,8 @@ pub(super) fn line_wall_read<T: Decide>(
     let run = (t1 - t0).abs();
     let mid = geom::mid_param(t0, t1);
     let at_mid = wall.distance(line.origin + d.get() * mid) - radius;
-    let speed = dp.norm();
+    // `|d⊥|` as `|d × â|`, which reads `d` once.
+    let speed = d.get().cross(wall.dir.get()).norm();
     let half_drift = speed * run / T::from_f64(2.0);
     match axis_drift(Margin::metered(run, geom_core::InfSpeed::new(speed)), band) {
         Ok(true) => return Ok(LineQuadric::Parallel { at_mid, half_drift }),
@@ -1570,8 +1575,9 @@ fn discriminant<T: Decide>(
 #[derive(Clone, Copy, Debug)]
 pub(super) enum ConeRead<T: Real> {
     /// The run lies on the cone: the within-band reader read it within
-    /// the band, whether the rungs read a generator first or not.
-    Lies,
+    /// the band, at this margin, whether the rungs read a generator first
+    /// or not.
+    Lies(MarginDiag),
     /// Off the apex, parallel to a generator: the method's own
     /// degenerate form.
     Parallel,
@@ -1649,8 +1655,8 @@ pub(super) enum ConeRead<T: Real> {
 /// a definite sign of `F` is the residual's, but `F` in the zero band
 /// bounds the residual only through the floor `m = min(sin α, cos α)`.
 ///
-/// `lies` is the within-band reader on the run, `true` within the band
-/// ([`within`]).
+/// `lies` is the within-band reader on the run, its margin within the
+/// band ([`within`]).
 ///
 /// # Errors
 ///
@@ -1663,7 +1669,7 @@ pub(super) fn line_cone_read<T: Decide>(
     line: geom::Line<T>,
     (cone, half_angle): (geom::Line<T>, T),
     (t0, t1): (T, T),
-    lies: &dyn Fn() -> Result<bool, PoseRefusal>,
+    lies: &dyn Fn() -> Result<Option<MarginDiag>, PoseRefusal>,
     band: Band,
 ) -> Result<ConeRead<T>, PoseRefusal> {
     use super::line_quadric::{About, apex_root_spread, line_cone_quadratic};
@@ -1722,14 +1728,10 @@ pub(super) fn line_cone_read<T: Decide>(
     };
     // A generator the rungs read on the cone is `Lies` only as the
     // within-band reader reads it: off is a fault, the two contradicting.
-    let confirmed = |within: bool| {
-        if within {
-            Ok(ConeRead::Lies)
-        } else {
-            Err(PoseRefusal::Fault(
-                "the within-band reader read off the cone a generator the rungs read on it",
-            ))
-        }
+    let confirmed = |within: Option<MarginDiag>| {
+        within.map(ConeRead::Lies).ok_or(PoseRefusal::Fault(
+            "the within-band reader read off the cone a generator the rungs read on it",
+        ))
     };
     // The apex's rung in its gap: the run may reach it, which only a
     // reading past `Lies` may answer locally ([`ConeRead::ApexUndecided`]).
@@ -1767,8 +1769,8 @@ pub(super) fn line_cone_read<T: Decide>(
         }
         // `Lies` unexcluded, the apex's gap refuses the whole run.
         match lies() {
-            Ok(true) => return Ok(ConeRead::Lies),
-            Ok(false) => {}
+            Ok(Some(margin)) => return Ok(ConeRead::Lies(margin)),
+            Ok(None) => {}
             Err(refusal) => return Err(apex_gap.unwrap_or(refusal)),
         }
         let spread = apex_root_spread(at(at_apex), dir.get(), (axis.get(), half_angle));
@@ -1798,11 +1800,7 @@ pub(super) fn line_cone_read<T: Decide>(
         if on_surface()? {
             return confirmed(lies()?);
         }
-        return Ok(if lies()? {
-            ConeRead::Lies
-        } else {
-            ConeRead::Parallel
-        });
+        return Ok(lies()?.map_or(ConeRead::Parallel, ConeRead::Lies));
     }
     let disc = centred.disc();
     let vertex = centred.shift - b2 / a2;
@@ -1871,7 +1869,7 @@ fn line_cone<T: ScalarLanes>(
     let lies = || within(span, surface, band);
     let read = line_cone_read(line, cone, span.params(), &lies, band)?;
     Ok(match read {
-        ConeRead::Lies => Pose::Lies,
+        ConeRead::Lies(margin) => Pose::Lies(margin),
         ConeRead::Parallel => Pose::Isolated(Form(Formed::LineCone { parallel: true })),
         ConeRead::Through { at, reach } => Pose::Through(Singular {
             at,
@@ -1898,8 +1896,7 @@ fn line_cone<T: ScalarLanes>(
         } => {
             let graze = Graze {
                 at,
-                value,
-                noise: T::zero(),
+                form: Rounded::exact(value),
                 bend,
                 speed: line.dir.get().norm(),
                 // The vertex's distance from the apex.
@@ -2179,22 +2176,26 @@ pub(crate) fn harmonic_constant_as<T: Decide>(
         (h.lo.value + h.hi.value) / two,
         (h.hi.value - h.lo.value) / two,
     );
-    let Ok(Sign::Zero) = decide(coaxial, Margin::of(a1), band) else {
-        return Ok(None);
+    let coaxial = match geom_core::k_stats::decide_reported(coaxial, Margin::of(a1), band) {
+        Ok(read) if read.sign == Sign::Zero => read.margin,
+        Ok(_) | Err(_) => return Ok(None),
     };
     match constant_residual_as(constant, PoseRung::Coaxial, (c0, a1 + noise), band)? {
         Constant::Apart => Ok(Some(Constant::Apart)),
-        Constant::Lies => {
+        Constant::Lies(ends) => {
+            let lies = ends.worst(coaxial);
             let Some(floor) = cone else {
-                return Ok(Some(Constant::Lies));
+                return Ok(Some(Constant::Lies(lies)));
             };
             // `|res| ≤ |F| / floor`: a constant `F` in the band is the
             // carrier on the cone once its reach, read through the
             // floor, is in the band too.
             let reach = h.most() / floor;
-            match decide(reach_row, Margin::of(reach), band) {
-                Ok(Sign::Zero) => Ok(Some(Constant::Lies)),
-                Ok(Sign::Positive | Sign::Negative) | Err(_) => Err(PoseRefusal::Meter {
+            match geom_core::k_stats::decide_reported(reach_row, Margin::of(reach), band) {
+                Ok(read) if read.sign == Sign::Zero => {
+                    Ok(Some(Constant::Lies(lies.worst(read.margin))))
+                }
+                Ok(_) | Err(_) => Err(PoseRefusal::Meter {
                     rung: PoseRung::Coaxial,
                     row: reach_row,
                 }),
@@ -2257,9 +2258,8 @@ fn first_harmonic<T: ScalarLanes>(
     // Each extreme read as the interval its noise spans: ends that
     // disagree read zero, and the zero end is kept for a refusal.
     let extreme = |read: Rounded<T>| {
-        let (below, above) =
-            crate::roots::spread_readings("curve_face_pose_extreme", read.value, read.error, band)
-                .map_err(PoseRefusal::in_band(PoseRung::Extreme))?;
+        let (below, above) = crate::roots::rounded_readings("curve_face_pose_extreme", read, band)
+            .map_err(PoseRefusal::in_band(PoseRung::Extreme))?;
         Ok::<_, PoseRefusal>(if below.sign == above.sign {
             (below.sign, below)
         } else if above.sign == Sign::Zero {
@@ -2272,19 +2272,7 @@ fn first_harmonic<T: ScalarLanes>(
     let phi = geom::Azimuth::of(h.sin_part, h.cos_part).near(near);
     let turn = geom_core::period::Period::angle();
     let at_extreme = |at: T, extreme: Rounded<T>, confirm| {
-        let at = turn.near(at, near);
-        Graze {
-            at,
-            value: extreme.value,
-            noise: extreme.error,
-            bend: a1,
-            speed: conic.speed_at(at),
-            // The conic's diameter at the touch.
-            scale: T::from_f64(2.0) * conic.speed_at(at),
-            harmonic: false,
-            turn: true,
-            confirm,
-        }
+        extreme_graze(conic, turn.near(at, near), extreme, a1, confirm)
     };
     // An extreme in its gap, the other read definitely on the far side of
     // zero: the residual's roots, if any, lie in that extreme's reach
@@ -2351,6 +2339,29 @@ fn first_harmonic<T: ScalarLanes>(
         (Sign::Zero, Sign::Positive) => graze(phi + T::pi(), h.lo, lo_read),
         (Sign::Negative, Sign::Zero) => graze(phi, h.hi, hi_read),
         _ => Err(zero_band(PoseRung::Extreme, "curve_face_pose_extreme", lo_read, band).into()),
+    }
+}
+
+/// **The graze at a first harmonic's extreme**, at `at` on `conic`: the
+/// extreme as the form there, its bound with it, and the harmonic's
+/// half-swing `bend` as its curvature.
+fn extreme_graze<T: Real>(
+    conic: &dyn geom::Conic<T>,
+    at: T,
+    extreme: Rounded<T>,
+    bend: T,
+    confirm: Result<(), PoseRefusal>,
+) -> Graze<T> {
+    Graze {
+        at,
+        form: extreme,
+        bend,
+        speed: conic.speed_at(at),
+        // The conic's diameter at the touch.
+        scale: T::from_f64(2.0) * conic.speed_at(at),
+        harmonic: false,
+        turn: true,
+        confirm,
     }
 }
 
@@ -2487,7 +2498,7 @@ fn conic_torus<T: ScalarLanes>(
             &axes,
             band,
         ),
-        CircleTorus::Meridian => on_surface(span, surface, band),
+        CircleTorus::Meridian(_) => on_surface(span, surface, band),
         CircleTorus::Other => walk(),
     }
 }
@@ -2498,8 +2509,8 @@ pub(crate) enum CircleTorus<T: Real> {
     Coaxial(Constant),
     /// Parallel to the axis, off it: the contour placements' to read.
     Parallel(super::circle_torus::Axes<T>),
-    /// A meridian: its deviation in the zero band.
-    Meridian,
+    /// A meridian: its deviation in the zero band, at this margin.
+    Meridian(MarginDiag),
     /// None of these, its meridian deviation definitely positive.
     Other,
 }
@@ -2533,16 +2544,27 @@ pub(crate) fn circle_torus_shape_as<T: Decide>(
     let (major_radius, minor_radius) = (ring.major_radius(), ring.minor_radius());
     let (t_center, t_axis) = (frame.origin(), frame.axis_unit());
     let axes = door::axes(circle, (t_center, t_axis));
-    if let Ok(Sign::Zero) = decide(tilt, Margin::of(axes.tilt), band) {
-        return match decide(offset, Margin::of(axes.offset), band)
-            .map_err(PoseRefusal::in_band(PoseRung::Coaxial))?
-        {
-            Sign::Zero => Ok(CircleTorus::Coaxial(constant_residual_as(
-                constant,
-                PoseRung::Coaxial,
-                door::coaxial(circle, surface, minor_radius, &axes),
-                band,
-            )?)),
+    if let Ok(tilted) = geom_core::k_stats::decide_reported(tilt, Margin::of(axes.tilt), band)
+        && tilted.sign == Sign::Zero
+    {
+        let centred = geom_core::k_stats::decide_reported(offset, Margin::of(axes.offset), band)
+            .map_err(PoseRefusal::in_band(PoseRung::Coaxial))?;
+        return match centred.sign {
+            // Coaxial: on the surface on the constant's two ends and the
+            // tilt and offset that made it coaxial.
+            Sign::Zero => Ok(CircleTorus::Coaxial(
+                match constant_residual_as(
+                    constant,
+                    PoseRung::Coaxial,
+                    door::coaxial(circle, surface, minor_radius, &axes),
+                    band,
+                )? {
+                    Constant::Lies(ends) => {
+                        Constant::Lies(ends.worst(tilted.margin).worst(centred.margin))
+                    }
+                    other => other,
+                },
+            )),
             Sign::Positive => Ok(CircleTorus::Parallel(axes)),
             Sign::Negative => Err(PoseRefusal::Fault("a norm read a negative offset")),
         };
@@ -2552,10 +2574,10 @@ pub(crate) fn circle_torus_shape_as<T: Decide>(
         (t_center, t_axis.get(), major_radius, minor_radius),
         &axes,
     );
-    match decide(meridian, Margin::of(deviation), band)
-        .map_err(PoseRefusal::in_band(PoseRung::Meridian))?
-    {
-        Sign::Zero => Ok(CircleTorus::Meridian),
+    let read = geom_core::k_stats::decide_reported(meridian, Margin::of(deviation), band)
+        .map_err(PoseRefusal::in_band(PoseRung::Meridian))?;
+    match read.sign {
+        Sign::Zero => Ok(CircleTorus::Meridian(read.margin)),
         Sign::Positive => Ok(CircleTorus::Other),
         Sign::Negative => Err(PoseRefusal::Fault(
             "a meridian deviation, a sum of lengths, read negative",
@@ -2659,4 +2681,41 @@ fn torus_parallel<T: Decide>(
     } else {
         Pose::Apart
     })
+}
+
+#[cfg(test)]
+mod graze_rows {
+    use super::{Graze, arc, extreme_graze};
+    use geom_core::{Point3, Rounded, Vec3};
+
+    /// **An extreme's graze reads its arc past the extreme's bound.** An
+    /// extreme `10⁻¹²` within `3·10⁻¹²` reads the arc of a form
+    /// `4·10⁻¹²` from zero: the bound is in the form, and the arc is wider
+    /// than the value alone would give.
+    #[test]
+    fn an_extremes_graze_reads_its_arc_past_its_bound() {
+        let circle = geom::Circle::new(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(1.0),
+        );
+        let at =
+            |form: Rounded<f64>| -> Graze<f64> { extreme_graze(&circle, 0.3, form, 0.5, Ok(())) };
+        let width = 1e-12;
+        let carried = arc(
+            &at(Rounded {
+                value: 1e-12,
+                error: 3e-12,
+            }),
+            width,
+        );
+        assert_eq!(
+            carried,
+            arc(&at(Rounded::exact(4e-12)), width),
+            "the arc is the one past the value and its bound"
+        );
+        assert!(
+            carried > arc(&at(Rounded::exact(1e-12)), width),
+            "the bound widens the arc"
+        );
+    }
 }

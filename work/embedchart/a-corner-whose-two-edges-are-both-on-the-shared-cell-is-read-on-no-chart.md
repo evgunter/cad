@@ -3,12 +3,11 @@ id: a-corner-whose-two-edges-are-both-on-the-shared-cell-is-read-on-no-chart
 kind: issue
 title: A corner whose two edges are both on the shared cell is read on no chart: corner_of's both-shared case falls to None, so the pencil's cut caps, the grazing plane, rims crossing and a ruling across an ellipse refuse at the both-stuck return, with the plane's four walls at the vertex as their partner
 status: closed
-closed: 2026-12-03
+closed: 2026-12-04
 pr: 8129
 opened: 2026-12-03
 priority: P0
 cost: H
-branch: embedchart/both-shared
 refs: [departure-reads-no-curved-corner-off-its-shared-edge, a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading, two-arcs-of-one-ellipse-stated-a-quarter-turn-apart-are-not-one-conic, a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order]
 ---
 
@@ -58,3 +57,9 @@ cut and `rims_crossing…` refuse as before. Re-homed:
 `a-planes-four-walls-at-one-vertex-are-read-by-no-presentation`
 (`rims_crossing…`), and EMBEDWALK's
 `a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor`.
+
+Followed by `a-plane-tangent-to-a-hole-refuses-departure-at-its-plate-and-cutter-vertex-on-main`
+(PR 8469): `unsigned_against` typed every both-shared corner with no
+one-conic reading, a plane's two collinear shared lines included, and the
+plate and cutter's union refused at once at their tangent vertex; it now
+types only a corner holding a curved wall.

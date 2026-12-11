@@ -441,6 +441,70 @@ fn a_vertex_and_an_edge_on_a_face_are_quiet_under_their_gap() {
     }
 }
 
+/// **A `Gap` reads bodies of one space** (D10 `[assertions.quiet]`,
+/// `[placement.spaces]`), so an assertion quiets only findings between
+/// bodies of its own space. Written whole over a cap in the world and a
+/// cap of a copy in a space of its own, the `Gap` is refused at the
+/// insert door; written while both copies stood in the world, it refuses
+/// at evaluation once a re-target moves one copy out, and its assertion
+/// holds over nothing.
+///
+/// *Breaks if* the measure door takes a `Gap` whose two sites lie in two
+/// spaces, so an assertion over one space could quiet a finding of
+/// another.
+#[test]
+fn a_gap_across_two_spaces_is_refused() {
+    let (doc, big, small, p, q) = stacked("s5c-gap-spaces", 0.0);
+    let (top, bottom) = (cap(p, big, CapEnd::End), cap(q, small, CapEnd::Start));
+    let across = MeasurePrimitive::Gap {
+        outer: top.clone(),
+        inner: bottom.clone(),
+    };
+
+    let (apart, _) = crate::fixture::into_new_space(doc.clone(), q);
+    let refused = editor_core::measure(&apart, &[across], Tol::witness()).err();
+    assert!(
+        matches!(refused, Some(editor_core::EditError::SpaceMismatch { .. })),
+        "a Gap written whole across two spaces is refused at the door: {refused:?}"
+    );
+
+    let (doc, measure) = crate::fixture::measure_node(
+        &doc,
+        MeasurePrimitive::Gap { outer: 0, inner: 1 },
+        vec![top, bottom],
+    );
+    let value = crate::fixture::value_of(&doc, measure);
+    let (doc, assertion) = insert(
+        doc,
+        Node::Assertion(editor_core::Claim::Value {
+            value,
+            bound: len(0.0),
+            relation: AssertionRelation::Equal,
+        }),
+    );
+    let holds = |doc: &ProfileDoc| {
+        let run = corpus::eval::<f64>(doc);
+        let kind = run.node_error(measure).map(|e| e.kind.clone());
+        let held = matches!(
+            run.value(assertion).map(|v| &v.payload),
+            Some(ValuePayload::Assertion(AssertionVerdict::Holds { .. }))
+        );
+        (kind, held)
+    };
+    let (kind, held) = holds(&doc);
+    assert!(
+        kind.is_none() && held,
+        "the premise: in one space the Gap evaluates and its = 0 holds: {kind:?}"
+    );
+    let (moved, _) = crate::fixture::into_new_space(doc, q);
+    let (kind, held) = holds(&moved);
+    assert!(
+        matches!(kind, Some(editor_core::NodeErrorKind::SpaceMismatch { .. })),
+        "a Gap left across two spaces refuses at evaluation: {kind:?}"
+    );
+    assert!(!held, "and its assertion holds over nothing");
+}
+
 // ---- Row 13: a could-not-look finding never refuses ----
 
 /// **(Row 13) A could-not-look finding never refuses, a loud

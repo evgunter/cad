@@ -1748,7 +1748,7 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
     }
     // A read whose node has no value answers nothing either way.
     if let Some((node, _)) = new.eval.read_port(site)
-        && let Err(standing) = new.eval.usable(node)
+        && let Err(standing) = new.eval.built(node)
     {
         return Resolution::Indeterminate(ResolveIndeterminate { standing });
     }
@@ -1795,7 +1795,7 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
 
     // 4. The minting node's standing decides Vanished vs
     //    Indeterminate.
-    if let Err(standing) = new.eval.usable(name.node) {
+    if let Err(standing) = new.eval.built(name.node) {
         return Resolution::Indeterminate(ResolveIndeterminate { standing });
     }
 
@@ -2740,6 +2740,7 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
         | DocEdit::RemoveConstraint { .. }
         | DocEdit::RemoveConstraints { .. }
         | DocEdit::SetLabel { .. }
+        | DocEdit::SetBoundShape { .. }
         | DocEdit::SetProduct { .. }
         | DocEdit::SetYields { .. }
         | DocEdit::UpdateReference { .. } => {}
@@ -2747,7 +2748,7 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
     for name in names {
         // Checkable = the minting node evaluated Ok. (Node existence
         // itself is apply's own door.)
-        if eval.value(name.node).is_some() && lookup(eval, name).is_none() {
+        if eval.built(name.node).is_ok() && lookup(eval, name).is_none() {
             return Err(EditError::NameUnresolvedInEvaluation {
                 name: doc.spoken_name(name),
             });
@@ -3138,6 +3139,7 @@ mod tests {
                 ProfileEdgeRef::Piece {
                     step: crate::node::StepId::new(0, u64::from(seg)),
                     role: crate::names::PieceRole::Leg,
+                    member: Vec::new(),
                 }
                 .into(),
             )],

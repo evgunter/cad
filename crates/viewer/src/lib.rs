@@ -19,7 +19,8 @@
 //!   `DocEdit`s rather than on pixels.
 //!
 //! The rest is a view of those two: [`tree`] turns a document plus its
-//! evaluation into feature-tree rows with typed status badges,
+//! evaluation into node rows with typed status badges, which the
+//! recipe graph ([`graph`]) draws as boxes,
 //! [`props`] turns a selected node into editable slot rows, [`docio`]
 //! is `open`/`save` over the shipped persistence, [`evalseam`] is the
 //! boundary evaluation runs behind (a background thread natively, and
@@ -84,17 +85,19 @@ pub mod evalseam;
 pub mod frame;
 pub mod g1;
 pub mod generation;
+pub mod graph;
+pub mod graph_layout;
 pub mod history;
 pub mod idpass;
 pub mod input;
 pub mod layout;
 pub mod marks;
-pub mod matetool;
 pub mod narrowing;
 pub mod offer;
 pub mod parts;
 pub mod pickcache;
 pub mod pickindex;
+pub mod placement;
 pub mod platform;
 pub mod prefs;
 pub mod props;
@@ -103,8 +106,10 @@ pub mod recourse;
 pub mod relations;
 pub mod scene;
 pub mod screen;
+pub mod seatclass;
 pub mod seats;
 pub mod session;
+pub mod shelltool;
 pub mod sketch;
 pub mod theme;
 pub mod tools;
@@ -188,10 +193,6 @@ pub use input::{
     ViewportSize,
 };
 pub use marks::{EdgeOverlay, Highlight, edge_id_segments, edge_overlay, edge_segments, highlight};
-pub use matetool::{
-    MATE_KINDS, MateChoice, MatePick, MateProposal, MateRow, MateSeat, MateTool, MateToolError,
-    MateToolEvent, PlaceDoor, ProposedMate, ValueFrom, ValueRow,
-};
 pub use narrowing::Narrow;
 pub use parts::{PartChooser, PartEntry};
 pub use pickcache::{NotIndexed, unindexed};
@@ -199,6 +200,10 @@ pub use pickindex::{
     EDGE_PICK_RADIUS_PX, EdgeId, EdgeNameFault, EdgeNames, EdgeNamesRefused, EdgePick, IdMap,
     IdMapError, PatchId, PatchNameFault, PickError, PickIndex, PickIndexError, PickKinds,
     UndrawnBody, VERTEX_PICK_RADIUS_PX, VertexNameFault,
+};
+pub use placement::{
+    MATE_KINDS, MatePick, MateRow, MateSeat, PlaceDoor, PlacementChoice, PlacementEditor,
+    PlacementError, PlacementEvent, PlacementProposal, ProposedMate, ValueFrom, ValueRow,
 };
 pub use prefs::{Notice, Prefs, PrefsError, PrefsStore, StoreError, Unusable};
 pub use props::{MemberFault, MemberValues, Reading, SlotDriver, SlotFault, SlotRow, SlotValue};

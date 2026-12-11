@@ -192,7 +192,9 @@ pub fn join_covers(joins: &[EdgeJoin]) -> BTreeMap<EdgeKey, Vec<EdgeKey>> {
 }
 
 /// The live edge `edge` is part of after `joins`: itself, or the edge a
-/// join killed it into, followed through every later join.
+/// join killed it into, followed through every later join. Its twin is
+/// folded in `splitting::finish`'s `minted_contacts`, over one side's
+/// joins, which the engine pin keeps from calling it.
 #[must_use]
 pub fn joined_edge(joins: &[EdgeJoin], edge: EdgeKey) -> EdgeKey {
     joins
@@ -248,20 +250,77 @@ pub struct JoinUndecided {
 }
 
 impl JoinUndecided {
+    /// **What escalated, split once**: a margin the band could not
+    /// decide, or a reading that carries none. [`Self::diag`] and
+    /// [`Self::refusal`] both read it.
+    const fn escalation(&self) -> JoinEscalation<'_> {
+        match &self.reading {
+            JoinReading::Regularity(diag)
+            | JoinReading::Crease(diag)
+            | JoinReading::Carrier(diag)
+            | JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(diag)) => {
+                JoinEscalation::Margin(diag)
+            }
+            JoinReading::CarrierUnwalked(why) => JoinEscalation::Unwalked(*why),
+            JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(e)) => {
+                JoinEscalation::Image(e)
+            }
+        }
+    }
+
     /// The escalation this refusal carries, where its reading is a
     /// margin the band could not decide: what a reader over stored
     /// geometry ends at rest itself ([`JOIN_SUBJECT`], [`JOIN_LEVER`]).
     #[must_use]
     pub fn diag(&self) -> Option<&Indeterminate> {
-        match &self.reading {
-            JoinReading::Regularity(diag)
-            | JoinReading::Crease(diag)
-            | JoinReading::Carrier(diag)
-            | JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(diag)) => Some(diag),
-            JoinReading::CarrierUnwalked(_)
-            | JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(_)) => None,
+        match self.escalation() {
+            JoinEscalation::Margin(diag) => Some(diag),
+            JoinEscalation::Unwalked(_) | JoinEscalation::Image(_) => None,
         }
     }
+
+    /// What this refusal is to a ladder ([`geom_core::ladder::Refusal`]):
+    /// a margin in band ranked by it, an unwalked carrier by its own
+    /// standing, an image's refusal an abort. A reader at rest ends a
+    /// margin that could not be read in its lever and a note, and stands
+    /// it as a ladder keeps it ([`geom_core::ladder::Kept::of`]).
+    ///
+    /// # Errors
+    ///
+    /// [`geom_core::ladder::Aborts`] for an image's refusal.
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        match self.escalation() {
+            JoinEscalation::Margin(diag) => Ok(geom_core::ladder::Refusal::Margin(*diag)),
+            JoinEscalation::Unwalked(why) => Ok(why.refusal()),
+            JoinEscalation::Image(_) => Err(geom_core::ladder::Aborts),
+        }
+    }
+
+    /// **What this refusal is to a caller of a door over a body at
+    /// rest** (`ValidationError::JoinUndecidedAtRest`): a chart image's own
+    /// refusal stands as the image's words end it at a build, which the
+    /// finding renders, the join's ladder reading past it as a control
+    /// ([`Self::refusal`]); every other reading as [`Self::refusal`].
+    ///
+    /// # Errors
+    ///
+    /// [`geom_core::ladder::Aborts`] where the image's ending is a defect.
+    pub fn at_rest_refusal(&self) -> geom_brep::recourse::Standing {
+        match self.escalation() {
+            JoinEscalation::Image(e) => e.standing(geom_brep::recourse::Reading::Build),
+            JoinEscalation::Margin(_) | JoinEscalation::Unwalked(_) => self.refusal(),
+        }
+    }
+}
+
+/// What a join's reading escalated on ([`JoinUndecided::escalation`]).
+enum JoinEscalation<'a> {
+    /// A margin the band could not decide.
+    Margin(&'a Indeterminate),
+    /// A spline carrier's piece walk that could not run.
+    Unwalked(geom::PieceWalkRefusal),
+    /// An image's chart class refused.
+    Image(&'a geom_brep::PcurveCertifyError),
 }
 
 /// The question an undecided join asks ([`JoinRefusal::Undecided`]).
@@ -581,7 +640,7 @@ fn kept_edge(first: Crease, second: Crease) -> Option<Kept> {
 ///
 /// [`JoinUndecided`] where a regularity reading at `w` lands in the
 /// margin band.
-fn joinable<T: Decide>(
+fn joinable<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     w: VertexKey,
     pass: &Pass<'_>,
@@ -773,12 +832,15 @@ fn joinable<T: Decide>(
     // every reader of their wedge is (`crate::wedge_reach`), read from
     // both edges so the lever does not depend on which edge the arena
     // lists first.
-    let reach = [e1, e2]
-        .into_iter()
-        .filter_map(|e| crate::edge_wedge_reach(body, e))
-        .reduce(geom_core::Lever::max);
-    let Some(reach) = reach else {
-        return Ok(None);
+    let reads = [e1, e2].map(|e| crate::edge_wedge_reach(body, e, band));
+    let farther;
+    let reach = match &reads {
+        [Some(a), Some(b)] => {
+            farther = crate::wedge_reach::Farther(a, b);
+            farther.bounds()
+        }
+        [Some(read), None] | [None, Some(read)] => read.bounds(),
+        [None, None] => return Ok(None),
     };
     let class = geom_brep::classify_dihedral(surf_f, surf_g, p, reach, band)
         .map_err(|e| regularity(e.diag()))?
@@ -1002,7 +1064,7 @@ fn tangent_at<T: Decide>(
 ///
 /// [`JoinUndecided`] for the first vertex, in arena order, whose
 /// reading lands in `band`.
-pub fn joinable_vertices<T: Decide>(
+pub fn joinable_vertices<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
 ) -> Result<Vec<VertexKey>, JoinUndecided> {
@@ -1023,7 +1085,7 @@ pub fn joinable_vertices<T: Decide>(
 /// (`Err`). A finished body holds neither: every finisher ends with the
 /// join, and a reading in the band is a size the run's tolerance cannot
 /// tell from a regular point, which a tighter tolerance can.
-pub(crate) fn joinable_at_rest<T: Decide>(
+pub(crate) fn joinable_at_rest<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
 ) -> Vec<Result<VertexKey, JoinUndecided>> {
@@ -1422,7 +1484,7 @@ fn carried_far<T: Decide>(
 /// `gone` lies on `kept`'s very carrier ([`carried_far`]), or, where the
 /// join does not close, the last foot of `gone` walked onto the carrier
 /// ([`Piece::walk`]).
-fn joined_spec<T: Decide>(
+fn joined_spec<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     w: VertexKey,
     join: &Join<T>,
@@ -3527,5 +3589,55 @@ mod pair_carrier {
             ((0, 0), (0, 0)),
             "the bend is a corner of the chord in both key orders, and check 11 reads it alike"
         );
+    }
+}
+
+/// **A join undecided at rest stands as its words read, on every
+/// reading** (`ValidationError::JoinUndecidedAtRest`): the agreement
+/// row's rule (`finish::standing_tests::ending_disagrees`) over each arm
+/// of [`JoinReading`], built here because the samples beside the row may
+/// not spell the engine's names (`scripts/gates/engine-leaves.sh`). Red
+/// where an arm's standing parts from its ending: a margin in band, an
+/// unwalked carrier, a chart class undecided or a chart image refused.
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod at_rest_standing {
+    use super::{JoinReading, JoinUndecided};
+    use crate::ValidationError;
+    use geom_core::{Band, Indeterminate, MarginDiag};
+
+    #[test]
+    fn a_join_undecided_at_rest_stands_as_its_words_read() {
+        let diag = Indeterminate {
+            margin: MarginDiag::value(5e-9),
+            band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
+            predicate: Some("t"),
+            terminal_sliver: false,
+        };
+        let readings = [
+            JoinReading::Regularity(diag),
+            JoinReading::Crease(diag),
+            JoinReading::Carrier(diag),
+            JoinReading::CarrierUnwalked(geom::PieceWalkRefusal::Exhausted),
+            JoinReading::CarrierUnwalked(geom::PieceWalkRefusal::Unbounded),
+            JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(diag)),
+            JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(
+                geom_brep::PcurveCertifyError::IntervalNotForward,
+            )),
+        ];
+        let wrong: Vec<String> = readings
+            .into_iter()
+            .filter_map(|reading| {
+                let finding = ValidationError::JoinUndecidedAtRest {
+                    undecided: JoinUndecided {
+                        vertex: crate::entity::VertexKey::default(),
+                        reading: reading.clone(),
+                    },
+                };
+                crate::finish::standing_tests::ending_disagrees(&finding)
+                    .map(|why| format!("{reading:?} {why}"))
+            })
+            .collect();
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 }

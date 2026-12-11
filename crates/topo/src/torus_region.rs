@@ -46,8 +46,11 @@
 //!
 //! The paths read every loop of the face at once, rings included. An
 //! edge both of whose sides are the face (a seam) is no boundary of it
-//! and is left out, so a face whose every edge is a seam covers the
-//! torus. Nothing is read in the chart: the torus's two periods never
+//! and is left out. A slit's two edges, one arc's two copies run
+//! opposite ways ([`region::mark_slits`]), have the face on both sides
+//! too: the boundary pass reads them and no path crosses them. So a face
+//! whose every edge is a seam or a slit's covers the torus less its
+//! slits. Nothing is read in the chart: the torus's two periods never
 //! enter a reading.
 //!
 //! # A spindle sheet
@@ -142,10 +145,11 @@ use crate::region::{
     circle_edge_hit, pieced_edge_hit, spline_edge_hit,
 };
 use crate::solid_contain::PointInSolidError;
+use crate::spiric_oval::SpiricOval;
 use crate::splitting::UncrossableCarrier;
 use crate::splitting::containment::ConicRows;
 use crate::splitting::pieced_arc::ArcRows;
-use crate::splitting::spiric_arc::{Oval, SpiricArc};
+use crate::splitting::spiric_arc::SpiricArc;
 
 /// The row a point's distance from the axis is read on.
 const FRAME_RADIUS: &str = "bool_torus_frame_radius";
@@ -310,6 +314,9 @@ impl<T: Decide> TorusFaceRegion<T> {
         if self.on_boundary(foot.at(), band)? {
             return Ok(None);
         }
+        if region::slits_only(&self.edges) {
+            return Ok(Some(true));
+        }
         region::walk(self, foot, band).map(Some)
     }
 
@@ -378,15 +385,9 @@ impl<T: Decide> Region<T> for TorusFaceRegion<T> {
             geom::Curve3::Circle(..) => {
                 circle_edge_hit(&edge.carrier, edge.turn.as_ref(), BOUNDARY, p, band)
             }
-            geom::Curve3::Spiric {
-                frame,
-                ring,
-                offset,
-            } => {
-                let oval = Oval {
-                    frame,
-                    ring,
-                    offset,
+            geom::Curve3::Spiric { .. } => {
+                let Some(oval) = SpiricOval::of(&edge.carrier) else {
+                    unreachable!("a spiric carrier is an oval")
                 };
                 pieced_edge_hit(
                     &SpiricArc::new(oval, (edge.t0, edge.t1)),
@@ -518,23 +519,61 @@ mod tests {
     const R: f64 = 2.0;
     const MINOR: f64 = 0.5;
 
+    /// A torus fixture's sine and cosine, from the workspace's pure-Rust
+    /// `libm` ([`geom_core::Real`]): the same bits on every platform,
+    /// where std's are the system's.
+    fn sin_cos(x: f64) -> (f64, f64) {
+        geom_core::Real::sin_cos(x)
+    }
+
     /// The parallel at minor angle `v` of the torus `(R, r)` about `z`,
     /// run with the major angle (`forward`) or against it.
     fn parallel(v: f64, forward: bool, key: u64) -> Edge<f64> {
+        let (s, c) = sin_cos(v);
         RegionEdge {
             edge: EdgeKey::from(KeyData::from_ffi(key)),
             r#loop: LoopKey::default(),
             cycle: 0,
             carrier: geom::Curve3::circle(
-                Point3::new(0.0, 0.0, MINOR * v.sin()),
+                Point3::new(0.0, 0.0, MINOR * s),
                 Vec3::new(0.0, 0.0, 1.0),
-                geom_core::Size::fixture(R + MINOR * v.cos()),
+                geom_core::Size::fixture(R + MINOR * c),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             t0: 0.0,
             t1: TAU,
             turn: crate::region::fixture_turn(0.0, TAU),
             forward,
+            slit: false,
+        }
+    }
+
+    /// **The torus less a slit holds every point off it**: two copies of
+    /// the parallel at minor angle `1`, over `[0.1, 2π − 0.1]`, run
+    /// opposite ways ([`crate::region::mark_slits`]). The point in its gap
+    /// lies on its carrier, and every path from there meets the slit at
+    /// one point of both its edges, or nothing.
+    #[test]
+    fn the_torus_less_a_slit_holds_every_point_off_it() {
+        let b = Band::new(1e-9, 1e-8).unwrap();
+        let span = |mut e: Edge<f64>, forward| {
+            (e.t0, e.t1) = (0.1, TAU - 0.1);
+            e.turn = crate::region::fixture_turn(e.t0, e.t1);
+            e.forward = forward;
+            e
+        };
+        let mut edges = vec![
+            span(parallel(1.0, true, 1), true),
+            span(parallel(1.0, false, 2), false),
+        ];
+        crate::region::mark_slits(&mut edges);
+        let region = region(R, MINOR, edges);
+        for (what, p, want) in [
+            ("in the slit's gap", at(0.0, 1.0), Some(true)),
+            ("off the slit", at(1.0, 2.0), Some(true)),
+            ("on the slit", at(PI, 1.0), None),
+        ] {
+            assert_eq!(region.contains(p, b), Ok(want), "{what}");
         }
     }
 
@@ -621,6 +660,7 @@ mod tests {
                 t1,
                 turn: crate::region::fixture_turn(t0, t1),
                 forward,
+                slit: false,
             }
         }
 
@@ -812,8 +852,9 @@ mod tests {
 
     /// The point at chart `(u, v)`.
     fn at(u: f64, v: f64) -> Point3<f64> {
-        let rho = R + MINOR * v.cos();
-        Point3::new(rho * u.cos(), rho * u.sin(), MINOR * v.sin())
+        let ((su, cu), (sv, cv)) = (sin_cos(u), sin_cos(v));
+        let rho = R + MINOR * cv;
+        Point3::new(rho * cu, rho * su, MINOR * sv)
     }
 
     /// **A point off the torus reads as its foot**: ten times the band's
@@ -900,6 +941,7 @@ mod tests {
             t1: TAU,
             turn: crate::region::fixture_turn(0.0, TAU),
             forward,
+            slit: false,
         };
         region(R, MINOR, vec![circle(0.0, true, 1), circle(phi1, false, 2)])
     }
@@ -1031,6 +1073,7 @@ mod tests {
                 t1: TAU,
                 turn: crate::region::fixture_turn(0.0, TAU),
                 forward,
+                slit: false,
             };
             let point = |phi: f64, t: f64| {
                 let (s, c) = t.sin_cos();
@@ -1117,12 +1160,14 @@ mod tests {
             t1,
             turn: crate::region::fixture_turn(t0, t1),
             forward: true,
+            slit: false,
         }
     }
 
     /// The meridian at major angle `u`, minor angle over `vs`.
     fn meridian_arc(u: f64, vs: (f64, f64)) -> Edge<f64> {
-        let radial = Vec3::new(u.cos(), u.sin(), 0.0);
+        let (s, c) = sin_cos(u);
+        let radial = Vec3::new(c, s, 0.0);
         arc(
             Point3::origin() + radial * R,
             radial.cross(Vec3::new(0.0, 0.0, 1.0)),
@@ -1304,6 +1349,7 @@ mod tests {
             t1: 2.5,
             turn: crate::region::fixture_turn(-2.5, 2.5),
             forward: true,
+            slit: false,
         };
         let region = holding(oval.clone());
         for p in [at(0.2, 0.0), at(2.0, 0.4), at(3.5, -0.3)] {
@@ -1429,10 +1475,11 @@ mod tests {
 
     /// The parallel at minor angle `v` over the major angles `us`.
     fn parallel_arc(v: f64, us: (f64, f64), forward: bool, key: u64) -> Edge<f64> {
+        let (s, c) = sin_cos(v);
         let mut e = arc(
-            Point3::new(0.0, 0.0, MINOR * v.sin()),
+            Point3::new(0.0, 0.0, MINOR * s),
             Vec3::new(0.0, 0.0, 1.0),
-            R + MINOR * v.cos(),
+            R + MINOR * c,
             Vec3::new(1.0, 0.0, 0.0),
             us,
         );
@@ -1477,8 +1524,14 @@ mod tests {
     /// that has crossed the less, 25; with those roots posed from the
     /// belly ([`geom::Height::roots_from`]), 19; and with each leg's plane
     /// holding its curve's normal rather than squaring it again
-    /// ([`KEPT_TORUS`]) beside that, 20, still none answering against
-    /// another.
+    /// ([`KEPT_TORUS`]) beside that, 20 on one machine: 55 of the 480
+    /// queries enter or leave the count on one ulp of one coordinate of
+    /// their point, and the count moves on an ulp of the belly's `hypot`
+    /// ([`geom_core::Real::harmonic_belly`]), so the count is one number
+    /// only where both are the same bits on every platform. With the
+    /// patch's points and frames built on the workspace's pure-Rust
+    /// `libm` ([`sin_cos`]) and the belly's `hypot` taken from it too,
+    /// 19, still none answering against another.
     /// What is left is the frame a curve
     /// carries in its section and plane
     /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
@@ -1509,8 +1562,9 @@ mod tests {
     /// curve's frame holds it; either re-square (the whole frame, or the
     /// normal alone) puts it back to 35. With the plane door's roots
     /// posed from the belly ([`geom::Height::roots_from`]) beside it,
-    /// 20 (the roots alone gave 19).
-    const KEPT_TORUS: usize = 20;
+    /// 20 (the roots alone gave 19) on the system's `hypot` and sines;
+    /// 19 with both from the pinned `libm`.
+    const KEPT_TORUS: usize = 19;
 
     /// The frame pins' patch, `0.4 < u < 2.9`, `−0.5 < v < 0.8`, on each of
     /// [`geom::test_support::CHART_FRAMES`], its 3D edges fixed.
@@ -1559,7 +1613,7 @@ mod tests {
         for i in 0..60 {
             let t = f64::from(i) / 60.0 + 0.004;
             let (u, v) = (us.0 + t * (us.1 - us.0), vs.0 + t * (vs.1 - vs.0));
-            let rho = R + MINOR * v.cos();
+            let rho = R + MINOR * sin_cos(v).1;
             for &o in offsets {
                 for (what, p) in [
                     ("parallel v0", at(u, vs.0 + o / MINOR)),
@@ -1753,6 +1807,7 @@ mod tests {
                 t1: start + TAU,
                 turn: None,
                 forward,
+                slit: false,
             })
         };
         let edges = vec![circle(0.0, 1.0, true, 1), circle(phi1, 2.0, false, 2)];

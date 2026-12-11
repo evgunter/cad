@@ -18,7 +18,9 @@
 //! at each point, `|f(p)| ≤ d(p)·divisor(p)` with `d` the distance from
 //! the form's zero set (`projected::Meters::divisor`), not a bound along
 //! a path to it, so the hull, which holds every point of the span, is the
-//! region it is read over. **A piece never straddles a knot**: the
+//! region it is read over, and a crossing's reach reads it over the hull
+//! of the part of its piece within the band, which holds every point
+//! there that reads ON (`walk::reach`). **A piece never straddles a knot**: the
 //! pieces start as the carrier's knot spans cut at the span's ends, and
 //! every later piece is a part of one, so each row is one polynomial and
 //! a derivative read on it is the derivative there.
@@ -62,8 +64,8 @@ pub enum CompositeRefusal {
     /// chart frame does not read (a reference direction along its axis, a
     /// zero or non-finite direction), or the form's distance divisor is
     /// not shown positive over the net's hull. A surface tier 3 refuses
-    /// ([`geom::Surface::representability_margins`]), read here because
-    /// the arm does not re-validate its inputs.
+    /// (a poisoned datum), read here because the arm does not re-validate
+    /// its inputs.
     FaceDegenerate(&'static str),
     /// The composite could not be formed: the face has no canonical form
     /// (a spline face), a weight of the carrier is not shown positive, or

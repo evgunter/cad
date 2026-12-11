@@ -114,7 +114,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 70;
+const OP_COUNT: usize = 79;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -161,6 +161,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
     let var = VarId::new(0, 0x7468_6963_6b6e);
     vec![
         SessionOp::Select(Selection::Node(node)),
+        SessionOp::Follow(Selection::Node(node)),
         SessionOp::Hover(Some(Hovered::Face(FaceSelection {
             name: face(node),
             node,
@@ -237,6 +238,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             save_to.with_file_name("forked-anyway.pncad"),
         ),
         SessionOp::SetBodyOn { node, on: false },
+        SessionOp::ShowBefore { node: Some(node) },
         SessionOp::SetSpaceHidden {
             space: VarId::WORLD,
             hidden: true,
@@ -278,6 +280,23 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             window: pncad::document::TubeWindow::Full,
             minor_radius: len(0.005),
         },
+        SessionOp::AddHollowTube {
+            major_radius: len(0.02),
+            window: pncad::document::TubeWindow::Full,
+            minor_radius: len(0.005),
+            wall: len(0.001),
+        },
+        SessionOp::AddLoft {
+            first: node,
+            then: vec![(
+                node,
+                vec![pncad::document::StationMove::Slide {
+                    along: pncad::document::Axis3::Z,
+                    by: len(0.01),
+                }],
+            )],
+            v_degree: Formula::count(1),
+        },
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![node.into(), node.into()]),
         },
@@ -315,6 +334,11 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             distance: len(0.001),
             selection: vec![face(node)],
         },
+        SessionOp::AddShell {
+            target: node,
+            thickness: len(0.001),
+            open: vec![face(node)],
+        },
         SessionOp::AddPart {
             of: node,
             select: PartSelectSpec::Instance(1),
@@ -338,6 +362,17 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::SetLabel {
             node,
             label: Some(pncad::document::Label::new("renamed").expect("a label")),
+        },
+        SessionOp::SetBoundShape {
+            node,
+            shape: pncad::document::BoundShape::AtMost,
+        },
+        SessionOp::Repick {
+            node,
+            slot: pncad::document::OperandSlot::Target,
+            pick: viewer::session::Repicked::Read(pncad::document::BodyRead::plain(
+                pncad::document::Operand::from(node),
+            )),
         },
         SessionOp::CreateLabelled {
             creation: viewer::session::Creation::of(SessionOp::AddProfile { loops: vec![] })
@@ -409,6 +444,10 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
                 body: 0,
             }),
         },
+        SessionOp::EachMember(viewer::session::EachMember::Mirror {
+            body: node.into(),
+            plane: viewer::session::ToolPlane::Read(node.into()),
+        }),
         // A finding's assertion, as the kernel minted it: the touching
         // blocks' rest, in a document of its own.
         SessionOp::AssertQuieting {
@@ -420,10 +459,17 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             a: viewer::session::AssertedSeat::Body(node.into()),
             b: viewer::session::AssertedSeat::Body(node.into()),
             claim: viewer::session::AssertedClaim::Value {
-                measure: pncad::document::MeasureVerb::Gap,
+                measure: pncad::document::PairMeasure::Gap,
                 relation: pncad::document::AssertionRelation::Equal,
                 bound: Formula::zero(Dimension::Length),
             },
+        },
+        // An existence claim: the solids measure over one body, and the
+        // assertion over its count.
+        SessionOp::AssertSolids {
+            of: viewer::session::AssertedSeat::Body(node.into()),
+            relation: pncad::document::AssertionRelation::AtLeast,
+            bound: Formula::count(1),
         },
     ]
 }
@@ -459,6 +505,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // Layer-3 moves: neither the document nor the history is
         // touched, so a drag has nothing to protect from them.
         SessionOp::Select(_) => (0, true),
+        // A link followed is a selection move, as `Select` is.
+        SessionOp::Follow(_) => (72, true),
         SessionOp::Hover(_) => (1, true),
         SessionOp::DeleteNode { .. } => (2, false),
         SessionOp::SetSlot { .. } => (3, false),
@@ -524,6 +572,9 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::AddExtrude { .. } => (31, false),
         SessionOp::AddRevolve { .. } => (32, false),
         SessionOp::AddTube { .. } => (69, false),
+        SessionOp::AddHollowTube { .. } => (70, false),
+        SessionOp::AddLoft { .. } => (71, false),
+        SessionOp::AddShell { .. } => (73, false),
         SessionOp::AddBoolean { .. } => (33, false),
         SessionOp::AddSplit { .. } => (34, false),
         SessionOp::AddPattern { .. } => (36, false),
@@ -546,6 +597,15 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // A rename is a document edit, fenced for `SetVariable`'s reason,
         // and a labelled creation is a creation.
         SessionOp::SetLabel { .. } => (47, false),
+        // An assertion's shape written: a document edit, fenced for
+        // `SetVariable`'s reason.
+        SessionOp::SetBoundShape { .. } => (76, false),
+        // A re-pick writes one slot: a document edit, fenced for
+        // `SetVariable`'s reason.
+        SessionOp::Repick { .. } => (77, false),
+        // A display operation, as `SetBodyOn` is: the picture the
+        // re-pick tool picks on.
+        SessionOp::ShowBefore { .. } => (78, true),
         SessionOp::CreateLabelled { .. } => (48, false),
         // A variable's rename and delete are document edits, fenced
         // for `SetVariable`'s reason.
@@ -567,6 +627,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::SetBundle { .. } => (35, false),
         // An insert door, fenced with every other one.
         SessionOp::AddMirror { .. } => (55, false),
+        // An insert door, fenced with every other one.
+        SessionOp::EachMember(_) => (75, false),
         // What the document makes: a document edit, fenced with every
         // other one.
         SessionOp::SetProduct { .. } => (56, false),
@@ -586,6 +648,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::AddAssertion { .. } => (45, false),
         // The same insert door, from a finding's value.
         SessionOp::AssertQuieting { .. } => (64, false),
+        // The same insert door, over one body's count.
+        SessionOp::AssertSolids { .. } => (74, false),
     }
 }
 
@@ -1062,6 +1126,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
     match op {
         SessionOp::CancelGesture | SessionOp::CancelFreeMove => true,
         SessionOp::Select(_)
+        | SessionOp::Follow(_)
         | SessionOp::Hover(_)
         | SessionOp::DeleteNode { .. }
         | SessionOp::RemoveConstraint { .. }
@@ -1098,6 +1163,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::SaveAsNewDocument(_)
         | SessionOp::SaveAnyway(..)
         | SessionOp::SetBodyOn { .. }
+        | SessionOp::ShowBefore { .. }
         | SessionOp::SetSpaceHidden { .. }
         | SessionOp::BeginFreeMove { .. }
         | SessionOp::PreviewFreeMove { .. }
@@ -1111,19 +1177,26 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
         | SessionOp::AddTube { .. }
+        | SessionOp::AddHollowTube { .. }
+        | SessionOp::AddLoft { .. }
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }
+        | SessionOp::EachMember(_)
         | SessionOp::AddAssertion { .. }
         | SessionOp::AssertQuieting { .. }
+        | SessionOp::AssertSolids { .. }
         | SessionOp::AddPattern { .. }
         | SessionOp::AddFusedPattern { .. }
         | SessionOp::AddFillet { .. }
         | SessionOp::AddChamfer { .. }
+        | SessionOp::AddShell { .. }
         | SessionOp::AddPart { .. }
         | SessionOp::AddInstance { .. }
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
+        | SessionOp::SetBoundShape { .. }
+        | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
         | SessionOp::RepointPlacements { .. }

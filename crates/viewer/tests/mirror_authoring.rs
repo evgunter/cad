@@ -426,7 +426,7 @@ fn a_mirror_on_one_of_two_copies_is_that_copys_part_alone() {
 
 /// **A mated copy becomes its part where the mate seats it**: a small
 /// block standing 0.1 m along x is rested on the plane of the block's
-/// top by the mate tool's flow (its slides keep their 0.1 and 0), then
+/// top by the placement editor's flow (its slides keep their 0.1 and 0), then
 /// mirrored across its own `−x` wall. The mate still places the copy,
 /// and the part, which reads the copy, is drawn seated on that plane.
 #[test]
@@ -617,7 +617,7 @@ fn a_body_mirrored_across_another_bodys_face_reads_that_faces_plane() {
     let stand_in = common::placed_by(&mut session, place_stand_in);
     let place_copy = common::place_named(session.committed_doc(), block, "bracket");
     let copy = common::placed_by(&mut session, place_copy);
-    let op = common::transformed(
+    let op = common::placed_with(
         &mut session,
         copy,
         &common::slides([8.0 * HALF_X, 0.0, 0.0]),
@@ -662,6 +662,92 @@ fn a_body_mirrored_across_another_bodys_face_reads_that_faces_plane() {
     assert!(
         viewer::world::is_drawn(session.committed_doc(), &session.run_standing(), part),
         "the symmetric part is drawn"
+    );
+}
+
+/// **A live mirror's plane re-picks onto another face picked after the
+/// insert, and the image moves**: the block mirrored across its `−x`
+/// wall. As drawn at the document's end, the `+x` wall is the symmetric
+/// part's; with the re-pick tool open on the mirror's plane slot the
+/// picture stands before the mirror (`SessionOp::ShowBefore`), and the
+/// same ray meets the block's own `+x` wall, which the tool takes as
+/// the mirror tool takes its plane. The commit is one `SetParam` with
+/// the read, one history step, and the image stands across `x = +20 mm`
+/// from then on.
+///
+/// *Breaks if* the picture does not stand before the mirror while the
+/// tool is open, the re-pick stops writing the mirror's plane slot, or
+/// writes it as anything but the picked face's plane, or in more than
+/// one step.
+#[test]
+fn a_live_mirrors_plane_re_picks_onto_another_face() {
+    let tol = Tol::witness();
+    let (mut session, block) = unplaced_block(tol);
+    let near = face_toward(&session, 1.0);
+    let op = mirror_op(&mirror_tool_picking(&session, &[near]));
+    let (image, _) = mirror_in(&mut session, op);
+    let source = corners(&mut session, block);
+    let inserted = corners(&mut session, image);
+    assert!(
+        same_points(&inserted, &reflected(&source, -HALF_X)),
+        "inserted across x = −20 mm: {inserted:?}"
+    );
+    assert_ne!(
+        face_toward(&session, -1.0).node,
+        block,
+        "at the document's end the far wall is drawn on what the mirror made"
+    );
+
+    let mut tools = Tools::new();
+    tools.open_repick(
+        viewer::combine::RepickTool::aimed(
+            session.committed_doc(),
+            image,
+            pncad::document::OperandSlot::Plane,
+            session.tol(),
+        )
+        .expect("a mirror's plane re-picks"),
+    );
+    common::stand_as_the_tool_does(&mut session, &tools);
+    let far = face_toward(&session, -1.0);
+    assert_eq!(
+        far.node, block,
+        "standing before the mirror, the wall is the block's"
+    );
+    let declined = tools.feed(
+        session.committed_doc(),
+        Err(viewer::pickcache::NotIndexed::Absent),
+        &[SessionOp::Select(Selection::Face(far))],
+    );
+    assert!(
+        declined.is_empty(),
+        "the face is taken as the plane: {declined:?}"
+    );
+    let op = tools
+        .repick()
+        .expect("the re-pick tool is open")
+        .op()
+        .expect("a plane is held");
+    let steps = session.history().len();
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    assert!(
+        matches!(
+            &outcome.committed[..],
+            [DocEdit::SetParam {
+                node,
+                slot: SlotId::Operand(pncad::document::OperandSlot::Plane),
+                ..
+            }] if *node == image
+        ),
+        "one write of the mirror's plane slot: {:?}",
+        outcome.committed
+    );
+    assert_eq!(session.history().len(), steps + 1, "one history step");
+    let moved = corners(&mut session, image);
+    assert!(
+        same_points(&moved, &reflected(&source, HALF_X)),
+        "the image stands across x = +20 mm: {moved:?}"
     );
 }
 
@@ -714,7 +800,7 @@ fn a_mirror_across_a_curved_face_refuses_typed_where_it_evaluates() {
                 )))]
             )
             .is_empty(),
-        "a tree pick of the drawn copy seats the body"
+        "a graph pick of the drawn copy seats the body"
     );
     match tools.mirror().expect("open").op() {
         Err(error @ SeatError::NoPlane { role }) => {
@@ -759,7 +845,7 @@ fn a_mirror_across_a_curved_face_refuses_typed_where_it_evaluates() {
     let rows = session.tree_rows();
     assert!(
         matches!(common::status_of(&rows, image), RowStatus::Failed { .. }),
-        "and the tree badges the mirror itself"
+        "and the status badges the mirror itself"
     );
 }
 
@@ -858,7 +944,7 @@ fn a_deleted_copy_drops_the_plane_in_the_words_the_line_said() {
 /// **A plane read in another space is refused, however it is reached**:
 /// a face of a second block's IMAGE (its own space's, since an image is
 /// in its source's), a face clicked on the second block's drawn copy,
-/// and a tree click that moves the body to the second block while the
+/// and a graph click that moves the body to the second block while the
 /// plane stays on the first. Each refuses at the insert door naming the
 /// two spaces, and nothing lands.
 #[test]

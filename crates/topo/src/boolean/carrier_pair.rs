@@ -18,6 +18,7 @@ use crate::live::BoundaryMember;
 
 mod verdict;
 use verdict::Over;
+pub(in crate::boolean) use verdict::{CarrierUse, OneCarrierGlue};
 pub use verdict::{PairVerdict, SameCarrier};
 
 /// **The one flush-pair door**: the carrier ladder for a single
@@ -101,6 +102,35 @@ fn seated_ball<T: geom_brep::ScalarLanes>(
 ) -> Option<ExtentBall<T>> {
     let ball = face_ball(seat.body(), face, band)?;
     Some(seat.motion().map_or(ball, |m| ball.moved(m)))
+}
+
+/// **A face's region as the face-pair door reads two planes over it**
+/// ([`geom_brep::plane_gap::FacesReach`]), in its body's frame: a planar
+/// face by its boundary's pieces ([`crate::one_record::boundary_pieces`]);
+/// a face of any other kind (a face a glue moves beside the pair) as its
+/// whole cover ([`crate::cover::face_cover`]). `None` where neither
+/// reads: a boundary edge with no cover, or a face with no cover.
+fn face_pieces<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Option<Vec<geom_brep::plane_gap::RegionPiece<T>>> {
+    let record = body.proven_face(face).record().surface;
+    let planar = matches!(body.get_surface(record).ok()?, geom::Surface::Plane { .. });
+    if planar {
+        let mut pieces = Vec::new();
+        crate::one_record::boundary_pieces(
+            body,
+            face,
+            &mut std::collections::BTreeSet::new(),
+            |_, piece| pieces.push(piece),
+        )
+        .ok()?;
+        Some(pieces)
+    } else {
+        let cover = crate::cover::face_cover(body, face, band).ok()?;
+        Some(vec![geom_brep::plane_gap::RegionPiece::cover(cover)])
+    }
 }
 
 /// The face's boundary vertex positions (outer loop then rings; an
@@ -203,7 +233,7 @@ pub fn carrier_pair_relation<T: geom_brep::ScalarLanes>(
     fb: FaceKey,
     band: Band,
 ) -> Result<Result<CarrierRelation, CarrierEqError>, PairUnread> {
-    Ok(carrier_pair_decided(a, fa, b, fb, band)?.map(PairVerdict::relation))
+    Ok(carrier_pair_decided(a, fa, b, fb, band)?.map(|verdict| verdict.relation()))
 }
 
 /// [`carrier_pair_relation`] with the reading that decided it
@@ -226,7 +256,7 @@ pub fn carrier_pair_decided<T: geom_brep::ScalarLanes>(
     b: &Body<T>,
     fb: FaceKey,
     band: Band,
-) -> Result<Result<PairVerdict, CarrierEqError>, PairUnread> {
+) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
     seated_pair_decided((Seat::own(a), fa), (Seat::own(b), fb), band)
 }
 
@@ -246,7 +276,7 @@ pub fn seated_pair_decided<T: geom_brep::ScalarLanes>(
     (a, fa): (Seat<'_, T>, FaceKey),
     (b, fb): (Seat<'_, T>, FaceKey),
     band: Band,
-) -> Result<Result<PairVerdict, CarrierEqError>, PairUnread> {
+) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
     verdict::read((a, fa), (b, fb), &Over::Pair, band)
 }
 
@@ -271,7 +301,7 @@ pub(super) fn carrier_pair_decided_over<T: geom_brep::ScalarLanes>(
     fb: FaceKey,
     moved: (super::Operand, &std::collections::BTreeSet<FaceKey>),
     band: Band,
-) -> Result<Result<PairVerdict, CarrierEqError>, PairUnread> {
+) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
     let over = Over::Moved(moved.0, moved.1);
     verdict::read((Seat::own(a), fa), (Seat::own(b), fb), &over, band)
 }
@@ -575,9 +605,9 @@ mod lever_rows {
     }
 
     /// The verdict's kind, for a comparison across frames.
-    fn kind(read: &Result<Result<PairVerdict, CarrierEqError>, PairUnread>) -> &'static str {
+    fn kind(read: &Result<Result<PairVerdict<f64>, CarrierEqError>, PairUnread>) -> &'static str {
         match read {
-            Ok(Ok(PairVerdict::One { .. })) => "one",
+            Ok(Ok(PairVerdict::One(_))) => "one",
             Ok(Ok(PairVerdict::Apart(_))) => "apart",
             Ok(Ok(PairVerdict::TwoKinds)) => "two kinds",
             Ok(Err(CarrierEqError::Undecided { .. })) => "undecided",

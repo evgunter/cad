@@ -255,13 +255,11 @@ carry that cost on top of its own. So the chain goes, not the link:
   judges the member pairs and folds the members in order: the order is the
   list's, the author's statement. What the node decides is
   defined over its members, not over the fold: every coincidence between two members is judged once, pairwise,
-  before the fold (below); the door then decides the one record of each
-  set of faces those verdicts chain (below), and the fold decides no
-  carrier pair; and a name is
+  before the fold (below); the fold reads those verdicts through each
+  face's member parents and decides no carrier pair again; and a name is
   defined over the finished body (N2). What follows the list says so: a
-  glue keeps the first listed member's description that holds every face
-  of its set (a subtract's `from` is listed first), and a refusal raised
-  at a fold step names the member whose
+  glue keeps the earlier listed member's description (a subtract's keeps
+  `from`'s), and a refusal raised at a fold step names the member whose
   step refused. Union and intersect differ in one respect beyond the verb:
   an empty fold step is the typed empty result for an intersect and a
   kernel bug for a union. A union reads shapes already in one space and
@@ -341,18 +339,13 @@ intersection.
   decide inside the tolerance grey band refuses `Escalated` in every member
   order, even where a third member covers it.
 
-**One record per set of faces.** The pass's one-carrier verdicts chain
-member faces, each with the faces the act moves with it
-(`[topo.one-record.token]`'s closure), into sets, and the union leaves each
-set on one record. Before the fold the door picks each set's record by the
-kept rule (`[topo.one-record.kept]`): the first of the set's records that
-every other face of the set reads Zero against, over that face. A set none
-of its records holds refuses the union, in every member order. Before the
-fold the door moves each member's faces of a set, with the faces that move
-with them, onto the set's record; the fold meets them on one record and
-decides no carrier
-pair, so a piece is never judged at its own extent. The vertex and edge
-identities a step decides among the cells it
+**One verdict per carrier pair.** The fold reads the pass's verdict for each
+carrier pair through each face's member parents (its lineage, not its name)
+and decides no pair again, so a piece is never judged at its own extent.
+Every contact the fold meets is between two members, because the
+accumulation's boundary is made of member faces, so every contact the fold
+meets was judged here and the fold mints no carrier-pair verdict of its
+own. The vertex and edge identities a step decides among the cells it
 minted are that step's rows (above).
 
 **A row names member cells.** A coincidence is judged between two members,

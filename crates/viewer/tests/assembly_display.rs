@@ -64,7 +64,9 @@ fn a_session_with_no_backing_file_resolves_nothing_and_refuses_typed() {
     let bench = asm::bench("noresolver", tol);
     // The same document VALUE, held in memory: no file, so no store —
     // the viewer's no-file refusal renders as the tree's badges.
-    let history = viewer::docio::open(&bench.asm_path, tol).expect("the file opens");
+    let history = viewer::docio::open(&bench.asm_path, tol)
+        .expect("the file opens")
+        .0;
     let mut session = DocSession::inline(history.doc().clone(), tol);
     session.pump();
     for row in asm::instance_rows(&session) {

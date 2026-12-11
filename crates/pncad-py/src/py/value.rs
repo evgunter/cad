@@ -9,7 +9,7 @@
 //! | `Body`         | full — opaque handle + `mass_properties` / `validate` doors, and `validate_geometric_measured`, the pair that pays once |
 //! | `Boolean`      | full — unwraps to a `Body`, or `None` when empty |
 //! | `Split`        | full — `above` / `below` as optional bodies |
-//! | `Instances`    | full — a list of bodies |
+//! | family of bodies | full — a list of bodies, and its members (`Value.members`) |
 //! | `Profile`      | KIND ONLY — sketch geometry does not ship to Python before the v2 switch |
 //!
 //! The kind-only row is a SCOPE decision, not a capability limit.
@@ -52,6 +52,15 @@ fn inner_kind(py: Python<'_>, kind: &d::NodeErrorKind) -> Py<PyAny> {
     }
 }
 
+/// Where along its path a path sweep's refusal is, as the exception
+/// carries it: `None` for every other refusal.
+fn place_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
+    match super::path::place_of(kind) {
+        Some(place) => Ok(Py::new(py, place)?.into_any()),
+        None => Ok(py.None().into_any()),
+    }
+}
+
 /// Raise `EvaluationError` with a stable `reason` tag.
 ///
 /// The reason is an [`EvalReason`], not a `&str`, and it rides on the
@@ -62,10 +71,10 @@ fn inner_kind(py: Python<'_>, kind: &d::NodeErrorKind) -> Py<PyAny> {
 /// any future one, because no raise of this class can be written
 /// without naming a variant of the enum.
 ///
-/// `kind`, `inner_kind`, `through` and `document` are ALWAYS present on
-/// the exception — `None` where the reason has no failing kind, no arm
-/// under that kind, no poisoning ancestor, or the node is the evaluated
-/// document's own — so
+/// `kind`, `inner_kind`, `place`, `through` and `document` are ALWAYS
+/// present on the exception — `None` where the reason has no failing
+/// kind, no arm under that kind, no place along a path, no poisoning
+/// ancestor, or the node is the evaluated document's own — so
 /// stub-guided code can read them without an `AttributeError` trap — a
 /// stub that over-promises is worse than one that says `None`.
 fn eval_err(py: Python<'_>, message: impl Into<String>, reason: EvalReason, node: NodeId) -> PyErr {
@@ -83,6 +92,7 @@ fn eval_err(py: Python<'_>, message: impl Into<String>, reason: EvalReason, node
             ("node", node),
             ("kind", py.None().into_any()),
             ("inner_kind", py.None().into_any()),
+            ("place", py.None().into_any()),
             ("through", py.None().into_any()),
             ("document", py.None().into_any()),
         ],
@@ -188,6 +198,10 @@ pub(crate) fn refused(
         Ok(bound) => bound.unbind().into_any(),
         Err(failed) => return failed,
     };
+    let place = match place_attr(py, kind) {
+        Ok(place) => place,
+        Err(failed) => return failed,
+    };
     let document = match document {
         Some(doc_ref) => match super::store::DocRef(*doc_ref).into_pyobject(py) {
             Ok(bound) => bound.unbind().into_any(),
@@ -210,6 +224,7 @@ pub(crate) fn refused(
                     .into_any(),
             ),
             ("inner_kind", inner_kind(py, kind)),
+            ("place", place),
             ("through", py.None().into_any()),
             ("document", document),
         ],
@@ -322,6 +337,10 @@ fn poisoning(
                     .into_any(),
             ));
             fields.push(("inner_kind", inner_kind(py, &error.kind)));
+            match place_attr(py, &error.kind) {
+                Ok(place) => fields.push(("place", place)),
+                Err(failed) => return failed,
+            }
             format!(
                 "{}; the failure there: {}",
                 standing.spoken(doc),
@@ -331,6 +350,7 @@ fn poisoning(
         None => {
             fields.push(("kind", py.None().into_any()));
             fields.push(("inner_kind", py.None().into_any()));
+            fields.push(("place", py.None().into_any()));
             standing.spoken(doc).to_string()
         }
     };
@@ -594,27 +614,27 @@ impl Settle {
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
 #[derive(Clone)]
 pub(crate) struct MassMeasurement {
-    /// The volume and area enclosures.
-    #[pyo3(get)]
-    enclosure: MassProperties,
-    stop: topo::Stop,
+    measured: topo::MassMeasurement<f64>,
 }
 
 impl From<topo::MassMeasurement<f64>> for MassMeasurement {
     fn from(measured: topo::MassMeasurement<f64>) -> Self {
-        Self {
-            enclosure: measured.enclosure.into(),
-            stop: measured.stop,
-        }
+        Self { measured }
     }
 }
 
 #[pymethods]
 impl MassMeasurement {
+    /// The volume and area enclosures.
+    #[getter]
+    fn enclosure(&self) -> MassProperties {
+        self.measured.enclosure.into()
+    }
+
     /// Why the measurement stopped, as `topo::Stop::word` spells it.
     #[getter]
     fn stop(&self) -> &'static str {
-        self.stop.word()
+        self.measured.stop.word()
     }
 
     /// What a deciding predicate decided, a `SettleVerdict` spelled as
@@ -623,17 +643,15 @@ impl MassMeasurement {
     /// `None` where none settled.
     #[getter]
     fn verdict(&self, py: Python<'_>) -> Py<PyAny> {
-        match self.stop {
-            topo::Stop::Settled(topo::SettleVerdict::Sign(role)) => {
+        match self.measured.verdict() {
+            Some(topo::SettleVerdict::Sign(role)) => {
                 PyString::new(py, role.word()).unbind().into_any()
             }
-            topo::Stop::Settled(topo::SettleVerdict::Holds(holds)) => {
-                pyo3::types::PyBool::new(py, holds)
-                    .to_owned()
-                    .unbind()
-                    .into_any()
-            }
-            _ => py.None(),
+            Some(topo::SettleVerdict::Holds(holds)) => pyo3::types::PyBool::new(py, holds)
+                .to_owned()
+                .unbind()
+                .into_any(),
+            None => py.None(),
         }
     }
 
@@ -645,27 +663,29 @@ impl MassMeasurement {
     /// `ValidationError` with `measure_refusal == "unmet"` and `stop`,
     /// the stop the measurement reached instead.
     fn met(&self, py: Python<'_>) -> PyResult<MassProperties> {
-        if self.stop == topo::Stop::Met {
-            return Ok(self.enclosure);
-        }
         let word = |w: &str| PyString::new(py, w).unbind().into_any();
-        Err(typed_err(
-            py,
-            ErrorClass::Validation(ValidationRefusal::MassProperties),
-            topo::Unmet { stop: self.stop }.to_string(),
-            &[
-                ("measure_refusal", word(crate::tags::MEASUREMENT_UNMET)),
-                ("stop", word(self.stop.word())),
-            ],
-        ))
+        self.measured
+            .met()
+            .map(MassProperties::from)
+            .map_err(|unmet| {
+                typed_err(
+                    py,
+                    ErrorClass::Validation(ValidationRefusal::MassProperties),
+                    unmet.to_string(),
+                    &[
+                        ("measure_refusal", word(crate::tags::MEASUREMENT_UNMET)),
+                        ("stop", word(unmet.stop.word())),
+                    ],
+                )
+            })
     }
 
     fn __repr__(&self) -> String {
         format!(
             "MassMeasurement(stop={}, volume={} ± {} m^3)",
-            self.stop.word(),
-            self.enclosure.volume,
-            self.enclosure.volume_pad
+            self.measured.stop.word(),
+            self.measured.enclosure.volume,
+            self.measured.enclosure.volume_pad
         )
     }
 }
@@ -1242,7 +1262,7 @@ fn names(py: Python<'_>, found: Vec<pncad::prelude::StableName>) -> PyResult<Vec
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
 #[derive(Clone)]
 pub(crate) struct Value {
-    payload: d::ValuePayload<f64>,
+    held: Held,
     node: NodeId,
     /// A family's members (D10 `[repetition]`), in index order: each
     /// member's index values, outermost first, and its value. Empty for
@@ -1250,20 +1270,71 @@ pub(crate) struct Value {
     members: Vec<(Vec<u32>, Value)>,
 }
 
+/// **What a [`Value`] holds**: one value, or a family of bodies — the
+/// bodies its read gathers through the kernel's one door
+/// (`FamilyResult::bodies`), `None` at an empty member.
+#[derive(Clone)]
+enum Held {
+    One(d::ValuePayload<f64>),
+    Family {
+        /// The family's kind word, `FamilyResult::kind_name`.
+        kind: &'static str,
+        bodies: Vec<Option<d::Framed<f64>>>,
+    },
+}
+
+impl Held {
+    /// The kind word, the kernel's own: a payload's `kind_name`, or the
+    /// family's.
+    fn kind_name(&self) -> &'static str {
+        match self {
+            Self::One(payload) => payload.kind_name(),
+            Self::Family { kind, .. } => kind,
+        }
+    }
+
+    /// One payload, where this holds one.
+    fn one(&self) -> Option<&d::ValuePayload<f64>> {
+        match self {
+            Self::One(payload) => Some(payload),
+            Self::Family { .. } => None,
+        }
+    }
+}
+
 impl Value {
-    /// `node`'s value as the evaluation holds it, its members with it.
+    /// `node`'s value as the evaluation holds it.
     pub(crate) fn of(node_value: &d::NodeValue<f64>, node: NodeId) -> Self {
         Self {
-            payload: node_value.payload.clone(),
+            held: Held::One(node_value.payload.clone()),
             node,
-            members: node_value.members.as_ref().map_or_else(Vec::new, |family| {
-                family
-                    .members
-                    .iter()
-                    .map(|(at, member)| (at.clone(), Self::of(member, node)))
-                    .collect()
-            }),
+            members: Vec::new(),
         }
+    }
+
+    /// **`node`'s family of bodies** (D10 `[repetition]`): its members'
+    /// bodies as the one door gathers them at the node's port 0, and its
+    /// members, each as [`Self::of`] reads it. `None` for a family whose
+    /// members are not each one body — a split's, whose two halves are
+    /// two ports, or a measure's — which is no one value.
+    pub(crate) fn family(family: &d::FamilyResult<f64>, node: NodeId) -> Option<Self> {
+        let bodies = family.bodies_of_family().ok()?;
+        let members = &family.members.members;
+        Some(Self {
+            held: Held::Family {
+                kind: family.kind_name(),
+                bodies: bodies
+                    .places
+                    .iter()
+                    .map(|place| place.body.clone())
+                    .collect(),
+            },
+            node,
+            members: members
+                .iter()
+                .map(|(at, member)| (at.clone(), Self::of(member, node)))
+                .collect(),
+        })
     }
 
     /// One of this value's bodies, as it stands in its space, through
@@ -1284,15 +1355,15 @@ impl Value {
     /// from the document layer's.
     #[getter]
     fn kind(&self) -> &'static str {
-        self.payload.kind_name()
+        self.held.kind_name()
     }
 
     /// **A family's members** (D10 `[repetition]`), in index order: each
     /// member's index values (one per index the family reaches,
     /// outermost first) and its value. Empty for a node evaluated once.
     /// A family of bodies also answers them flat (`bodies`). A family
-    /// of anything else is no one value: `Evaluation.value` raises
-    /// `node_members` for it.
+    /// of anything else (a split's, a measure's) is no one value:
+    /// `Evaluation.value` raises `node_members` for it.
     fn members(&self) -> Vec<(Vec<u32>, Value)> {
         self.members.clone()
     }
@@ -1303,7 +1374,7 @@ impl Value {
     /// among them) and a non-empty `Boolean`; raises for every other
     /// kind, and for an empty Boolean.
     fn body(&self, py: Python<'_>) -> PyResult<Body> {
-        match self.payload.one_body() {
+        match self.held.one().and_then(d::ValuePayload::one_body) {
             Some(Some(body)) => self.recorded_body(py, body),
             Some(None) => Err(eval_err(
                 py,
@@ -1313,7 +1384,7 @@ impl Value {
             )),
             None => Err(eval_err(
                 py,
-                format!("a `{}` value is not a body", self.payload.kind_name()),
+                format!("a `{}` value is not a body", self.held.kind_name()),
                 EvalReason::WrongKind,
                 self.node,
             )),
@@ -1321,7 +1392,7 @@ impl Value {
     }
 
     /// Every body this value denotes: one for `Body`/`Boolean`, each
-    /// member's for `Instances`, each side's for a `Split`. An empty
+    /// member's for a family of bodies, each side's for a `Split`. An empty
     /// boolean, an empty member and an empty side denote none.
     fn bodies(&self, py: Python<'_>) -> PyResult<Vec<Body>> {
         let wrap = |body: &d::Framed<f64>| self.recorded_body(py, body);
@@ -1329,11 +1400,14 @@ impl Value {
             d::SplitSide::Body(body) => Some(wrap(body)),
             d::SplitSide::Empty => None,
         };
-        if let Some(body) = self.payload.one_body() {
+        let payload = match &self.held {
+            Held::Family { bodies, .. } => return bodies.iter().flatten().map(wrap).collect(),
+            Held::One(payload) => payload,
+        };
+        if let Some(body) = payload.one_body() {
             return body.map(wrap).into_iter().collect();
         }
-        match &self.payload {
-            d::ValuePayload::Instances(bodies) => bodies.iter().flatten().map(wrap).collect(),
+        match payload {
             d::ValuePayload::Split { above, below } => {
                 [side(above), side(below)].into_iter().flatten().collect()
             }
@@ -1349,11 +1423,11 @@ impl Value {
                 .map_err(|err| compose_err(py, self.node, &err)),
             d::SplitSide::Empty => Ok(None),
         };
-        match &self.payload {
-            d::ValuePayload::Split { above, below } => Ok((side(above)?, side(below)?)),
-            other => Err(eval_err(
+        match self.held.one() {
+            Some(d::ValuePayload::Split { above, below }) => Ok((side(above)?, side(below)?)),
+            _ => Err(eval_err(
                 py,
-                format!("a `{}` value is not a split", other.kind_name()),
+                format!("a `{}` value is not a split", self.held.kind_name()),
                 EvalReason::WrongKind,
                 self.node,
             )),
@@ -1362,16 +1436,16 @@ impl Value {
 
     /// The quantity a `Measure` node evaluated to (E3).
     fn measure(&self, py: Python<'_>) -> PyResult<Measurement> {
-        match &self.payload {
-            d::ValuePayload::Measure { value, dim } => Ok(Measurement {
+        match self.held.one() {
+            Some(d::ValuePayload::Measure { value, dim }) => Ok(Measurement {
                 dimension: measurement_dimension_tag(*dim),
                 value: *value,
                 length: (*dim == d::Dimension::Length)
                     .then(|| Length(pncad::quantity::Length::from_meters(*value))),
             }),
-            other => Err(eval_err(
+            _ => Err(eval_err(
                 py,
-                format!("a `{}` value is not a measure", other.kind_name()),
+                format!("a `{}` value is not a measure", self.held.kind_name()),
                 EvalReason::WrongKind,
                 self.node,
             )),
@@ -1381,10 +1455,10 @@ impl Value {
     /// The verdict an `Assertion` node evaluated to (E10) — report
     /// only: reading it changes nothing about the document.
     fn assertion(&self, py: Python<'_>) -> PyResult<Verdict> {
-        let d::ValuePayload::Assertion(verdict) = &self.payload else {
+        let Some(d::ValuePayload::Assertion(verdict)) = self.held.one() else {
             return Err(eval_err(
                 py,
-                format!("a `{}` value is not an assertion", self.payload.kind_name()),
+                format!("a `{}` value is not an assertion", self.held.kind_name()),
                 EvalReason::WrongKind,
                 self.node,
             ));
@@ -1425,7 +1499,7 @@ impl Value {
     }
 
     fn __repr__(&self) -> String {
-        format!("Value({})", self.payload.kind_name())
+        format!("Value({})", self.held.kind_name())
     }
 }
 
@@ -1613,8 +1687,10 @@ impl Evaluation {
     /// A node with no ENTRY at all is two states, kept apart:
     /// `unknown_node` for an id this document does not have, and
     /// `node_not_evaluated` for a node a canceled run never reached.
-    /// A node evaluated once per member whose members are no bodies is
-    /// no one value, and raises `node_members`.
+    /// A node evaluated once per member is its family: of bodies, the
+    /// bodies its read gathers (`bodies`) and its members (`members`);
+    /// of anything else (a split's, a measure's), no one value, which
+    /// raises `node_members`.
     fn value(&self, py: Python<'_>, node: &NodeId) -> PyResult<Value> {
         let standing = match self.inner.usable(node.0) {
             Ok(node_value) => {
@@ -1622,6 +1698,14 @@ impl Evaluation {
             }
             Err(standing) => standing,
         };
+        if let Some(family) = self
+            .inner
+            .result(node.0)
+            .and_then(d::NodeResult::family)
+            .and_then(|family| Value::family(family, *node))
+        {
+            return Ok(family);
+        }
         Err(standing_raise(py, &self.doc, &self.inner, *node, standing))
     }
 
@@ -1667,10 +1751,11 @@ impl Evaluation {
     }
 
     /// **The coincidences `node` decided from values** (D10), in
-    /// decision order, each with what the coincidence door decided
-    /// about it. A node with no value raises as [`Self::value`] does;
-    /// a door the run's `cancel=` token stopped raises `ChecksError`
-    /// `canceled`, as `run_checks` does.
+    /// decision order, a `⊔`'s census's rows between its members among
+    /// them, each with what the coincidence door decided about it. A
+    /// node with no value raises as [`Self::value`] does; a door the
+    /// run's `cancel=` token stopped raises `ChecksError` `canceled`, as
+    /// `run_checks` does.
     fn coincidences(&self, py: Python<'_>, node: &NodeId) -> PyResult<Vec<Coincidence>> {
         self.value(py, node)?;
         let Some(value) = self.inner.value(node.0) else {
@@ -1692,9 +1777,10 @@ impl Evaluation {
             .collect()
     }
 
-    /// Whether the node produced a value.
+    /// Whether the node built: a value, or a family evaluated once per
+    /// member (`Evaluation::built`).
     fn succeeded(&self, node: &NodeId) -> bool {
-        self.inner.value(node.0).is_some()
+        self.inner.built(node.0).is_ok()
     }
 
     /// The evaluation order: every node the evaluation ran or would
@@ -2991,6 +3077,7 @@ pub(crate) fn evaluate(
         seed: defaults.seed,
         symbols: defaults.symbols,
         pin: defaults.pin,
+        #[cfg(feature = "test-support")]
         computing_twist: defaults.computing_twist,
         member_budget: member_budget.unwrap_or(defaults.member_budget),
     };
@@ -3138,7 +3225,8 @@ impl Coincidence {
     /// `tangent_witness`, `coaxial_sphere`, `sphere_on_torus_axis`,
     /// `coaxial_cylinder_torus`, `coaxial_tori`, `crossing_cylinders`,
     /// `split_on`, `battery_turn`, `battery_joint`, `battery_support_axis`,
-    /// `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest` or `smooth_join`.
+    /// `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest`, `smooth_join`,
+    /// `arc_on_face` or `line_on_curved_face`.
     #[getter]
     fn site(&self) -> &'static str {
         self.site

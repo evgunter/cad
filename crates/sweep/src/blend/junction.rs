@@ -74,11 +74,10 @@ use super::open::end_face::feet_in_order;
 use super::surgery::{
     ContactCarrier, Described, ExpectedSource, SourceFaces, SplitFragments, certified_curve,
     disagrees, halves_of, host_side_half, loop_of_half, op, point_of, retire_fragment,
-    seam_split_param, split_fragment, stored_piece, unbuilt_chain, unbuilt_end, unbuilt_geometry,
-    unresolved,
+    seam_split_param, split_fragment, stored_piece, unbuilt_chain, unbuilt_geometry, unresolved,
 };
 use super::trihedron::{Misread, Trihedron, VALENCE, off_edge, shared_face};
-use super::{BlendError, BlendSite, UnbuiltEnd, carrier_frame_refused};
+use super::{BlendError, BlendSite, carrier_frame_refused};
 
 /// A junction's link is none of the bands with a section.
 pub(super) const JUNCTION_UNSECTIONED: &str =
@@ -883,7 +882,7 @@ fn record<T: Real>(
 ///
 /// # Errors
 ///
-/// [`BlendError::UnbuiltEnd`] ([`UnbuiltEnd::FeetCross`] on the link);
+/// [`BlendError::UnbuiltEnd`] ([`super::UnbuiltEnd::FeetCross`] on the link);
 /// [`BlendError::Escalated`] in band.
 pub(super) fn feet_clear<T: Decide + Bounds>(
     body: &Body<T>,
@@ -917,9 +916,7 @@ pub(super) fn feet_clear<T: Decide + Bounds>(
             };
             let d = (at(chord.to)? - at(chord.from)?).normalize();
             let span = (chord.feet[1] - chord.feet[0]).dot(d);
-            if !feet_in_order(chord.edge, Margin::of(span), band)? {
-                return Err(unbuilt_end(UnbuiltEnd::FeetCross { edge: chord.edge }));
-            }
+            feet_in_order(chord.edge, Margin::of(span), band)?;
         }
     }
     Ok(())
@@ -1176,7 +1173,7 @@ mod tests {
         let request = BlendRequest {
             body: &body,
             edges,
-            size: 0.1,
+            size: geom_core::Size::fixture(0.1),
         };
         let verdict = run_battery(&request, band).expect("the run's verdict");
         let [chain] = &verdict.chains[..] else {
@@ -1256,13 +1253,33 @@ mod tests {
             feet_clear(&body, &[top(0.0)], straight, band).is_ok(),
             "the planned feet are in order"
         );
-        let got = feet_clear(&body, &[top(1.75)], straight, band);
+        let crossed = top(1.75);
+        let got = feet_clear(&body, std::slice::from_ref(&crossed), straight, band);
+        let Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, margin })) = got else {
+            panic!("a junction's foot past the cut-off's refuses, got {got:?}")
+        };
+        // The margin is the feet's distance along the line, in metres,
+        // negative as they cross: here a few centimetres, so a reading
+        // scaled off the distance shows.
+        let chord = crossed
+            .chords()
+            .iter()
+            .find(|c| c.edge == edge)
+            .expect("the refused link's chord");
+        let apart = (chord.feet[1] - chord.feet[0]).norm();
         assert!(
-            matches!(
-                &got,
-                Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { .. }))
-            ),
-            "a junction's foot past the cut-off's refuses, got {got:?}"
+            apart > 1e-2,
+            "the feet cross by centimetres, got {apart:e} m"
+        );
+        assert_eq!(margin.sign, geom_core::Sign::Negative, "crossed feet");
+        let reading = margin
+            .reading
+            .diagnostic_f64_for_error_text()
+            .value()
+            .expect("a point reading at f64");
+        assert!(
+            (reading + apart).abs() < 1e-12,
+            "the margin is the crossed feet's distance {apart:e} m, got {reading:e} m"
         );
     }
 
@@ -1319,7 +1336,13 @@ mod tests {
         };
         let band = Band::linear(tol).unwrap();
         let link = |e| -> Link<f64, crate::blend::arms::ArmRecord<f64>> {
-            match resolve_link(&body, e, 0.1, band, BlendKind::Fillet) {
+            match resolve_link(
+                &body,
+                e,
+                geom_core::Size::fixture(0.1),
+                band,
+                BlendKind::Fillet,
+            ) {
                 Ok(Resolved::Link(l)) => l,
                 _ => panic!("an L-plate edge resolves as a link"),
             }

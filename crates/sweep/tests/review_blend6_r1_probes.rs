@@ -13,7 +13,7 @@
 //! Probe 1 supplies it.
 //!
 //! Probe 2 pins what a fillet caller reads at a nonpositive size: the
-//! typed `NonpositiveSize` refusal both doors mint before anything is
+//! typed `Size` refusal both doors mint before anything is
 //! metered, and the absence of predicate 1's headroom sentence, which
 //! is false in both halves at a zero radius and advises reducing it.
 
@@ -23,7 +23,7 @@ use geom_core::{Band, BandError, Indeterminate, MarginDiag, Sign, Tol};
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{
     BlendError, BlendKind, BlendRefusal, BlendSite, ClassifiedMargin, Convexity, KnifeRefusal,
-    OddEdge, UnbuiltEnd,
+    OddEdge, PairMiss, UnbuiltEnd,
 };
 use sweep::test_support::cube;
 use topo::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
@@ -103,6 +103,11 @@ fn seeds() -> Vec<BlendError> {
         }),
         BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals {
             vertex: VertexKey::default(),
+            margin: None,
+        }),
+        BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals {
+            vertex: VertexKey::default(),
+            margin: Some(decided("fillet3_corner_independence", 1e-12, Sign::Zero)),
         }),
         BlendError::UnbuiltEnd(UnbuiltEnd::Indeterminate {
             vertex: VertexKey::default(),
@@ -115,6 +120,7 @@ fn seeds() -> Vec<BlendError> {
         }),
         BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross {
             edge: EdgeKey::default(),
+            margin: decided("fillet3_cut_off_feet", -1e-3, Sign::Negative),
         }),
         BlendError::UnbuiltEnd(UnbuiltEnd::RunOut {
             vertex: VertexKey::default(),
@@ -132,14 +138,27 @@ fn seeds() -> Vec<BlendError> {
         BlendError::ObliqueMixedCorner {
             vertex: VertexKey::default(),
             odd: EdgeKey::default(),
+            margin: decided("fillet3_cap_transverse", 1e-3, Sign::Positive),
         },
         BlendError::SpineUnsupported {
             edge: EdgeKey::default(),
             supports: "a support pair with no analytic arm",
+            miss: PairMiss::Kinds,
+        },
+        BlendError::SpineUnsupported {
+            edge: EdgeKey::default(),
+            supports: "a curved support pair off one axis",
+            miss: PairMiss::NotCoaxial(decided("fillet3_support_coaxiality", 1e-3, Sign::Positive)),
         },
         BlendError::ChamferArmUnsupported {
             edge: EdgeKey::default(),
             supports: "non-(plane–plane)",
+            miss: PairMiss::Kinds,
+        },
+        BlendError::ChamferArmUnsupported {
+            edge: EdgeKey::default(),
+            supports: "non-(plane–plane)",
+            miss: PairMiss::NotCoaxial(decided("fillet3_support_coaxiality", 1e-3, Sign::Positive)),
         },
         BlendError::Escalated {
             site: BlendSite::Chain,
@@ -188,7 +207,9 @@ fn seeds() -> Vec<BlendError> {
         BlendError::RepeatedEdge {
             edge: EdgeKey::default(),
         },
-        BlendError::NonpositiveSize { size: 0.0 },
+        BlendError::Size {
+            refusal: sweep::blend::BlendSizeRefusal::Size(geom_core::SizeRefusal::NaN),
+        },
         BlendError::UnsupportedChain {
             edge: EdgeKey::default(),
             detail: "a chain shape that is not built",
@@ -318,7 +339,7 @@ fn verb_words_appear_only_where_a_disposition_covers_them() {
 }
 
 /// **Probe 2 — what a fillet caller actually reads at a nonpositive
-/// radius**, executed. The fillet door refuses `NonpositiveSize`
+/// radius**, executed. The fillet door refuses `Size`
 /// before anything is metered, the way the chamfer door does: whether
 /// the caller handed in a positive number is a fact about the REQUEST,
 /// so a zero, a negative or a poisoned radius is named as invalid
@@ -336,7 +357,7 @@ fn a_nonpositive_radius_fillet_refuses_as_invalid_input() {
         let err = fillet_edges(&body, &edges, radius, t)
             .expect_err("a nonpositive radius must not mint a body");
         assert!(
-            matches!(err.error, BlendError::NonpositiveSize { .. }),
+            matches!(err.error, BlendError::Size { .. }),
             "a nonpositive radius names the request, not the geometry, at r = {radius}: {err:?}"
         );
         let text = err.render(geom_brep::recourse::Reading::Build);

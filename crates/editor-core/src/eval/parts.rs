@@ -216,7 +216,7 @@ impl<T: topo::AtRestPolicy + Decide> PartValue<T> {
         };
         super::Carry {
             findings: Arc::new(findings),
-            ..self.carry.clone()
+            ..self.carry.through_part(through)
         }
     }
 }
@@ -630,6 +630,7 @@ pub(crate) struct PartStore<'a, T: topo::AtRestPolicy + Decide> {
     /// The second computing frame ([`super::EvalOptions::computing_twist`]),
     /// inherited so a part's constructions turn too (each by its own
     /// node's [`super::ComputingTwist::for_node`]).
+    #[cfg(any(test, feature = "test-support"))]
     twist: Option<super::ComputingTwist>,
     rows: Rows<T>,
     /// **The build of record's parts, where the run is a dual's**
@@ -664,6 +665,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> PartStore<'a, T> {
             eps_bits: tol.eps().to_bits(),
             boolean_sweep,
             symbols: false,
+            #[cfg(any(test, feature = "test-support"))]
             twist: None,
             rows: BTreeMap::new(),
             record: None,
@@ -696,6 +698,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> PartStore<'a, T> {
 
     /// The store, its parts evaluated in the run's second computing
     /// frame ([`super::EvalOptions::computing_twist`]).
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn with_twist(self, twist: Option<super::ComputingTwist>) -> Self {
         Self { twist, ..self }
     }
@@ -1094,6 +1097,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             // their own too, each its node's variation of the twist
             // (`ComputingTwist::for_node`), so its product is gathered
             // over operands turned apart.
+            #[cfg(any(test, feature = "test-support"))]
             computing_twist: self.twist,
             // Exactly what the instancing run's admission charged for
             // this build ([`Self::charge`]), which proved it fits.
@@ -1333,6 +1337,29 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
     /// The carried rows' keys, in order.
     pub(crate) fn keys(&self) -> impl Iterator<Item = (DocRef, u64)> + '_ {
         self.rows.keys().copied()
+    }
+
+    /// The document a carried row's build read for `doc_ref`: a carried
+    /// row's own, or one its build entered at any depth below it
+    /// ([`Refusals::parts`]).
+    pub(crate) fn held(&self, doc_ref: &DocRef) -> Option<&Arc<ProfileDoc>> {
+        let mut seen = BTreeSet::new();
+        let mut stack: Vec<((DocRef, u64), &Refusals)> = self
+            .rows
+            .iter()
+            .map(|(&key, value)| (key, value.refused.as_ref()))
+            .collect();
+        while let Some((key, refused)) = stack.pop() {
+            if key.0 == *doc_ref {
+                return Some(&refused.doc);
+            }
+            if seen.insert(key) {
+                stack.extend(refused.parts.iter().filter_map(|(&key, row)| {
+                    row.as_ref().ok().map(|refused| (key, refused.as_ref()))
+                }));
+            }
+        }
+        None
     }
 
     /// `node` of the part `key` names, refused in this row's build of

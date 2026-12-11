@@ -30,13 +30,14 @@
 //! column, and the fold reproduces it (`recl`'s
 //! `tog_fig18_worked_example`).
 
-use super::{BooleanOp, Operand, SameCarrier, SideCode};
+use super::{BooleanOp, CarrierUse, Operand, SideCode};
 
 /// **How two faces that share a tangent plane at a site are turned
 /// there**: their outward normals agree or oppose. It is a reading of
 /// the site alone, which [`posture_lump`] takes; that two faces are one
-/// carrier over the whole of both is [`SameCarrier`], which says its
-/// posture ([`LumpPosture::of`]) and which a posture does not make.
+/// carrier over the whole of both is a [`super::SameCarrier`], whose use
+/// on them (`CarrierUse`) says its posture (`LumpPosture::of`) and
+/// which a posture does not make.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LumpPosture {
     /// The outward normals agree.
@@ -48,7 +49,7 @@ pub enum LumpPosture {
 impl LumpPosture {
     /// The posture of two faces decided one carrier.
     #[must_use]
-    pub const fn of(verdict: SameCarrier) -> Self {
+    pub(in crate::boolean) const fn of(verdict: CarrierUse) -> Self {
         if verdict.aligned() {
             Self::Aligned
         } else {
@@ -94,16 +95,14 @@ pub fn posture_lump(op: BooleanOp, on_side: Operand, posture: LumpPosture) -> Si
     }
 }
 
-/// [`posture_lump`] for a sector of two faces decided one carrier.
-///
-/// A corner's posture is not that verdict, so this does not compile:
-///
-/// ```compile_fail,E0308
-/// use topo::boolean::tables::{LumpPosture, eq15_3_lump};
-/// use topo::{BooleanOp, Operand};
-/// let _ = eq15_3_lump(BooleanOp::Union, Operand::A, LumpPosture::Aligned);
-/// ```
-pub fn eq15_3_lump(op: BooleanOp, on_side: Operand, verdict: SameCarrier) -> SideCode {
+/// [`posture_lump`] for a sector of two faces decided one carrier: it
+/// takes a use of that verdict ([`CarrierUse`], which only the Boolean
+/// engine mints and names), never a corner's posture.
+pub(in crate::boolean) fn eq15_3_lump(
+    op: BooleanOp,
+    on_side: Operand,
+    verdict: CarrierUse,
+) -> SideCode {
     posture_lump(op, on_side, LumpPosture::of(verdict))
 }
 
@@ -114,47 +113,25 @@ pub fn eq15_3_lump(op: BooleanOp, on_side: Operand, verdict: SameCarrier) -> Sid
 /// on the side the op keeps one of, ∪ and ∩ on same-oriented faces and
 /// ∖ on opposed ones (B is reverted). The other arms keep neither copy.
 ///
-/// It speaks for the two faces' whole regions, so it takes the verdict
-/// that they are one carrier, and neither a carrier relation written by
-/// hand nor a corner's posture:
-///
-/// ```compile_fail,E0308
-/// use topo::BooleanOp;
-/// use topo::boolean::tables::lump_keeps_one;
-/// let _ = lump_keeps_one(BooleanOp::Union, geom_brep::CarrierRelation::SameOriented);
-/// ```
-///
-/// ```compile_fail,E0308
-/// use topo::BooleanOp;
-/// use topo::boolean::tables::{LumpPosture, lump_keeps_one};
-/// let _ = lump_keeps_one(BooleanOp::Union, LumpPosture::Aligned);
-/// ```
-pub fn lump_keeps_one(op: BooleanOp, verdict: SameCarrier) -> bool {
+/// It speaks for the two faces' whole regions, so it takes a use of the
+/// verdict that they are one carrier, and neither a carrier relation
+/// written by hand nor a corner's posture. It reads the use's orientation
+/// alone: which faces it names is its caller's to check.
+pub(in crate::boolean) fn lump_keeps_one(op: BooleanOp, verdict: CarrierUse) -> bool {
     keeps_one(op, LumpPosture::of(verdict))
 }
 
 /// Which operand's copy of a coincident sector pair's region the Eq.
 /// 15.3 lump keeps, when it keeps exactly one ([`lump_keeps_one`]): the
 /// first-written side's ([`super::glue::FIRST_WRITTEN`]). The face it
-/// keeps ends on the record the glue's census keeps
-/// ([`super::glue::GlueCensus`]), moved there by the one-record act
-/// where that is the other side's.
+/// keeps ends on the record the class reading keeps for the class the
+/// pair lies in (`ops::GluedClasses`), moved there by the one-record act
+/// where that is another record.
 ///
-/// It keeps one of two faces, so it takes the verdict that they are one
-/// carrier:
-///
-/// ```compile_fail,E0308
-/// use topo::BooleanOp;
-/// use topo::boolean::tables::surviving_copy;
-/// let _ = surviving_copy(BooleanOp::Union, geom_brep::CarrierRelation::SameOriented);
-/// ```
-///
-/// ```compile_fail,E0308
-/// use topo::BooleanOp;
-/// use topo::boolean::tables::{LumpPosture, surviving_copy};
-/// let _ = surviving_copy(BooleanOp::Union, LumpPosture::Aligned);
-/// ```
-pub fn surviving_copy(op: BooleanOp, verdict: SameCarrier) -> Option<Operand> {
+/// It keeps one of two faces, so it takes a use of the verdict that they
+/// are one carrier, and reads its orientation alone: which faces it
+/// names is its caller's to check.
+pub(in crate::boolean) fn surviving_copy(op: BooleanOp, verdict: CarrierUse) -> Option<Operand> {
     lump_keeps_one(op, verdict).then_some(super::glue::FIRST_WRITTEN)
 }
 
@@ -169,10 +146,10 @@ mod tests {
 
     /// The two one-carrier verdicts, aligned and opposed, as a row states
     /// them.
-    fn verdicts() -> (SameCarrier, SameCarrier) {
+    fn verdicts() -> (CarrierUse, CarrierUse) {
         (
-            SameCarrier::fixture(CarrierRelation::SameOriented),
-            SameCarrier::fixture(CarrierRelation::SameOpposite),
+            CarrierUse::fixture(CarrierRelation::SameOriented),
+            CarrierUse::fixture(CarrierRelation::SameOpposite),
         )
     }
 

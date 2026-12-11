@@ -79,7 +79,9 @@ fn edge_on_wall<T: AtRestPolicy>(
 /// seam takes the general lane. At the sub-arc joint, the arc's apex at
 /// `x = 3`, the normal is `x`: the move slides the seam along the wall,
 /// the column its foot names holds, and the seam takes that `IsoLine`.
-fn a_seam_in_the_band_takes_its_general_image<T: AtRestPolicy + Bounds>() {
+fn a_seam_in_the_band_takes_its_general_image<
+    T: AtRestPolicy + Bounds + geom_core::PlaneUnitTarget,
+>() {
     let body = semicircle_prism::<T>();
     let (wall, _, seams) = wall_rows(&body);
     let lifted = moved(&body, wall, Vec3::new(0.0, in_band(), 0.0));
@@ -134,7 +136,9 @@ fn a_seam_in_the_band_takes_its_general_image_at_interval() {
 /// row holds it, take the general image, as the seams do. Moved a
 /// millimetre instead, the bottom rim's read is decided off and it ends
 /// `CarrierOffChart`; the top rim still takes its general image.
-fn a_rim_in_the_band_takes_its_general_image<T: AtRestPolicy + Bounds>() {
+fn a_rim_in_the_band_takes_its_general_image<
+    T: AtRestPolicy + Bounds + geom_core::PlaneUnitTarget,
+>() {
     let body = semicircle_prism::<T>();
     let (wall, rims, _) = wall_rows(&body);
     let near = moved(&body, wall, Vec3::new(0.0, 0.0, in_band()));

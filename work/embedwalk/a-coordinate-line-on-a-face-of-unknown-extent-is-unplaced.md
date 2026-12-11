@@ -23,3 +23,17 @@ So departure across a ruling of such a face refuses at depth 0. One example is a
 The curved presentation reads its curve on the chart's cover, every lift by whole turns, and asks that exactly one lift reach the cell. The same reading places a coordinate line with no sheet: take every lift of the line that meets the cell and require one.
 
 - 2026-11-02 — moved from CLEARTAIL to CLEAR when CLEARTAIL merged back into CLEAR (the budget rule now counts P0/P1 only); id and body unchanged.
+
+## 2026-12-05: twelve torus × torus asks on the fat corner bar
+
+Measured by `embedchart/torus-wedge` (census door on
+`embedchart/torus-wedge-measure`, dev opt-level 1, main with that
+branch merged):
+`germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body`
+refuses 12 asks `Uncertified { Departure }` at depth 10 on a pair of
+torus faces sharing an edge, both faces `Structural` on that edge at
+`present_chart_in`'s `Unplaced::NoSheet` return (8 across one edge, 4
+across another). This row's shape on a torus, at depth 10 rather than 0;
+why it is reached that deep is not traced. The wedge fix (PR 8302)
+does not move them.
+

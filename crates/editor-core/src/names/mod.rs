@@ -27,8 +27,6 @@ mod defer;
 mod discriminate;
 mod emit;
 mod emit_blend;
-mod emit_chamfer;
-mod emit_fillet;
 mod emit_shell;
 mod emit_sweep;
 mod emit_topo;
@@ -55,18 +53,17 @@ pub(crate) use defer::CarriedRows;
 pub(crate) use discriminate::{CHORD_ON_RIM, DECISION_WORDS, FAMILY, ON_MEMBER_EDGE};
 #[cfg(debug_assertions)]
 pub(crate) use emit::assert_own_bodies;
+pub(crate) use emit::{AssembledMember, GRAFT_TOTAL, name_assemble, name_copy};
 pub use emit::{
     CrossingSensesShape, DisagreeShape, JoinShape, NamingError, Numbered, RimShare, SeamSidesShape,
     SeamVertexShape, UnionNameShape, WayShape,
 };
-pub(crate) use emit::{GRAFT_TOTAL, name_assemble, name_copy};
 pub(crate) use emit::{
-    binds, empty, finish, finish_shared, name_family, narrow, resolves_as, to_u32,
+    binds, empty, finish, finish_shared, name_family, name_member, narrow, resolves_as, to_u32,
 };
-pub(crate) use emit_chamfer::name_chamfer;
-pub(crate) use emit_fillet::name_fillet;
+pub(crate) use emit_blend::name_blend;
 pub(crate) use emit_shell::name_shell;
-pub(crate) use emit_sweep::{name_extrude, name_loft, name_revolve};
+pub(crate) use emit_sweep::{name_extrude, name_loft, name_path_sweep, name_revolve};
 pub(crate) use emit_topo::{OperandCtx, name_boolean, name_split};
 pub(crate) use emit_union::{
     Fold as UnionFold, Member as UnionMember, PairSenses as UnionPairSenses, collapse_name,
@@ -76,7 +73,6 @@ pub(crate) use emit_union::{
 pub use geompred::{
     Cmp, CurveKind, CurveKindSet, GeomPred, SEL_PLANE_DISTANCE, SelectRefusal, SurfaceKindSet,
 };
-pub(crate) use groups::Emitted;
 pub use groups::FragmentGroups;
 pub use interrogate::{
     Denotation, InterrogateError, denotation, edge_carrier_kind, edge_frame, face_carrier_kind,

@@ -2,7 +2,7 @@
 //! (GAUTH-3). A directory of part documents, a new assembly authored
 //! into it through `SessionOp::AddInstance`, the two instances mated
 //! with the shipped op, saved, reloaded and re-evaluated — plus every
-//! refusal arm the door owns, and the tree badges an authored
+//! refusal arm the door owns, and the status badges an authored
 //! reference can end up wearing.
 //!
 //! The fixture is the gallery-shaped workspace the GUI-4 suites use
@@ -176,7 +176,7 @@ fn an_assembly_authored_into_a_directory_of_parts_round_trips() {
     };
     probe(&mut session);
 
-    // The shipped mate tool's op takes them from here. A fresh instance
+    // The shipped placement editor's op takes them from here. A fresh instance
     // stands by the identity bundle, values and no mate: the mate moves
     // the post into the shelf's space, drops the values it fixes, and
     // the seat's values set the ones it leaves. The shelf stands at the
@@ -611,7 +611,7 @@ fn the_chooser_lists_the_sessions_read_and_a_re_read_lists_the_folder_again() {
 // --- what an authored reference can end up badging -----------------
 //
 // The instantiate node's resolution refusals are the document layer's
-// and render on the feature tree GUI-3 built. These rows drive them
+// and render on the node rows GUI-3 built. These rows drive them
 // from the AUTHORED path: an instance placed by the door above, whose
 // part then moves, vanishes, or turns out to record another ε.
 
@@ -839,7 +839,9 @@ fn every_unresolved_part_badge_meets_the_refusal_standard() {
     // Saved over its own file: a second file would claim the same id,
     // which the store's scan refuses.
     let (_bench, path, instance) = one_instance("std-none", "std-none-asm", tol);
-    let held = viewer::docio::open(&path, tol).expect("the assembly opens");
+    let held = viewer::docio::open(&path, tol)
+        .expect("the assembly opens")
+        .0;
     let mut session = DocSession::inline(held.doc().clone(), tol);
     session.pump();
     let none = match &common::status_of(&session.tree_rows(), instance) {

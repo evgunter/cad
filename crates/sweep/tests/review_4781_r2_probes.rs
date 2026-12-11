@@ -611,15 +611,10 @@ fn review_4781_r2_record_survives() {
         ),
     ];
     for (name, op, c) in steps {
-        let inputs = topo::BooleanInputs {
-            records_a: u.contacts().carried(),
-            ..topo::BooleanInputs::default()
-        };
         let got = topo::boolean_op_with(
             op,
             &u.body,
             &body_of(c, None),
-            &inputs,
             topo::SweepStrategy::Realized,
             tol(),
         );

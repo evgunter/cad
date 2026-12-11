@@ -422,7 +422,14 @@ fn the_interval_corpus_holds_sectcones_move_unjudged() {
     println!("m10-p fence interval id-free: {got:016x?}");
     assert_eq!(
         got,
-        (0x5658_15cd_2062_3a69, 0xd7d9_e083_61a1_f5b5),
+        // Re-pinned: a family of bodies' outcome is the word `family`, where
+        // its `Instances` value's was `instances` (every per-member node is
+        // `NodeResult::Members`); seen as `instances`, main's pin
+        // (0x5658_15cd_2062_3a69, 0xd7d9_e083_61a1_f5b5) holds.
+        // Main's value, unjudged: `path_sweeps` joined the corpus and a
+        // second move with f64 unmoved came in beside it
+        // (`work/green/main-red-the-interval-corpus-moved-after-6fac834e-with-f64-unmoved.md`).
+        (0x22ec_f6e0_b1fd_24c8, 0x7bf3_bc5a_a290_b544),
         "the corpus's Interval geometry moved"
     );
 }
@@ -536,7 +543,12 @@ fn the_corpus_geometry_is_bit_identical_with_ids_masked() {
         // Re-taken when the first lane became `fixture::digest::Fnv`,
         // whose multiplier differs from this file's old one; no outcome
         // or point moved (main's tree read this file's old pin).
-        (0xa8fe_0fa9_1406_3c3a, 0xcd53_1eef_76ec_3e96),
+        // Re-pinned: a family of bodies' outcome is the word `family`, where
+        // its `Instances` value's was `instances` (every per-member node is
+        // `NodeResult::Members`); seen as `instances`, the old pin holds.
+        // Re-taken when `path_sweeps` joined the corpus: without it the
+        // old pin holds.
+        (0xbae9_d4cb_426d_79db, 0xa43f_1d05_9c0d_9ba7),
         "an outcome or a point of the corpus moved — every other row here also \
          moves with ids, and this one does not"
     );

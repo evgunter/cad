@@ -28,7 +28,7 @@ use crate::session::Selection;
 pub struct Related(Sentence);
 
 impl Related {
-    /// The node `node`, said as the tree says it (its spelling, then
+    /// The node `node`, said as its row says it (its spelling, then
     /// which one of its kind it is, [`crate::tree::node_label`]), a
     /// mention in `doc`.
     pub(crate) fn node(doc: &Doc<ProfileProgram>, node: RecipeNodeId, files: &PartFiles) -> Self {

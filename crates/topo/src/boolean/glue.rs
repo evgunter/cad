@@ -45,9 +45,9 @@ use crate::entity::FaceKey;
 /// a coincident pair ([`super::tables::surviving_copy`]), a seam's edges
 /// and points (`zip`), a vertex-vertex record's point
 /// (`ops::PointOwners`) — because the result arena is A's clone and the
-/// lump and the containment fallback cut only B's copies. The record a
-/// one-carrier pair's faces end on is the census's ([`GlueCensus`]),
-/// which falls back to this side where the census does not choose.
+/// lump and the containment fallback cut only B's copies. A class of
+/// one-carrier pairs lists this side's records first
+/// (`ops::GluedClasses`).
 pub(crate) const FIRST_WRITTEN: Operand = Operand::A;
 
 /// A pair's two sides as `(first-written, other)` ([`FIRST_WRITTEN`]):
@@ -60,22 +60,53 @@ pub(crate) fn written_first<X: Copy>((side, x): (Operand, X), y: X) -> (X, X) {
     }
 }
 
-/// **What a one-carrier glue of `fa` on `a` and `fb` on `b` keeps and
-/// moves**, a census of keys (`[coincidence.door]`; this crate's README
-/// `[topo.one-record.kept]`): the side whose record is kept — the one
-/// whose record alone is also worn by a face of its operand outside
-/// `decided`, each operand's faces in a pair this glue leaves on one
-/// record, else [`FIRST_WRITTEN`]'s ([`crate::one_record::kept_of`]) —
-/// and the faces of the other side the verdict moves: its decided face
-/// and that face's closure under same-record adjacency
-/// ([`crate::one_record::moved_closure`]). The verdict is read over the
-/// two decided faces and every face it moves
-/// ([`super::carrier_pair::glue_extent`]).
+/// **Whether `face`'s record is also worn by a face of `body` outside
+/// `decided`**, the faces the verdicts leave on one record: the census
+/// [`kept_of`] reads on each side. Keys only.
+fn worn_outside<T: geom_core::Real>(
+    body: &Body<T>,
+    face: FaceKey,
+    decided: &BTreeSet<FaceKey>,
+) -> bool {
+    let Some(record) = body.get_face(face).map(|f| f.surface) else {
+        return false;
+    };
+    body.faces()
+        .any(|(f, g)| g.surface == record && f != face && !decided.contains(&f))
+}
+
+/// **Which side a glue's verdict is read against** ([`GlueCensus`]):
+/// the side whose record alone is also worn by faces outside those the
+/// verdicts leave on one record, else `first`, the first-written side.
+/// `worn` is [`worn_outside`] per side. A census of keys: it proposes
+/// the faces the verdict is read over and keeps no record; the class
+/// reading keeps the first listed record that holds
+/// ([`crate::one_record::mint`]).
+fn kept_of<S: Copy>(worn: &[(S, bool)], first: S) -> S {
+    let mut outside = worn.iter().filter(|&&(_, w)| w);
+    match (outside.next(), outside.next()) {
+        (Some(&(side, _)), None) => side,
+        _ => first,
+    }
+}
+
+/// **What a one-carrier glue of `fa` on `a` and `fb` on `b` is read
+/// over**, a census of keys (`[coincidence.door]`; this crate's README
+/// `[topo.one-record.boolean]`): a side to read against — the one whose
+/// record alone is also worn by a face of its operand outside `decided`,
+/// each operand's faces in a pair this glue leaves on one record, else
+/// [`FIRST_WRITTEN`]'s ([`kept_of`]) — and the faces
+/// of the other side: its decided face and that face's closure under
+/// same-record adjacency ([`crate::one_record::moved_closure`]). The
+/// verdict is read over the two decided faces and every such face
+/// ([`super::carrier_pair::glue_extent`]). It proposes the pair; which
+/// record the faces end on is the class reading's
+/// (`[topo.one-record.kept]`).
 #[derive(Clone, Debug)]
 pub(super) struct GlueCensus {
-    /// The side whose record the moved faces are left on.
+    /// The side read against.
     pub(super) kept: Operand,
-    /// The moved side's faces the verdict moves, in its keys.
+    /// The other side's faces the verdict is read over, in its keys.
     pub(super) moved: BTreeSet<FaceKey>,
 }
 
@@ -97,16 +128,10 @@ impl GlueCensus {
         kept: Option<Operand>,
     ) -> Self {
         let kept = kept.unwrap_or_else(|| {
-            crate::one_record::kept_of(
+            kept_of(
                 &[
-                    (
-                        Operand::A,
-                        crate::one_record::worn_outside(a, fa, &decided[0]),
-                    ),
-                    (
-                        Operand::B,
-                        crate::one_record::worn_outside(b, fb, &decided[1]),
-                    ),
+                    (Operand::A, worn_outside(a, fa, &decided[0])),
+                    (Operand::B, worn_outside(b, fb, &decided[1])),
                 ],
                 FIRST_WRITTEN,
             )
@@ -209,7 +234,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
         face == glued
             || matches!(
                 carrier_pair_decided(body, face, body, glued, band),
-                Ok(Ok(PairVerdict::One { .. }))
+                Ok(Ok(PairVerdict::One(_)))
             )
             || crate::rim_wedge::face_boundary_arcs(body, face)
                 .into_iter()
@@ -224,7 +249,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                     face == glued
                         || matches!(
                             carrier_pair_decided(body, face, body, glued, band),
-                            Ok(Ok(PairVerdict::One { .. }))
+                            Ok(Ok(PairVerdict::One(_)))
                         )
                 })
             });
@@ -259,10 +284,10 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     let crossed = |fa: FaceKey, fb: FaceKey, rim: crate::rim_wedge::Rim<T>, reach: f64| {
         let circle = geom::cover::Around::Circle(geom::cover::Core {
             axis: geom::Line {
-                origin: rim.center,
-                dir: rim.axis,
+                origin: rim.center(),
+                dir: rim.axis(),
             },
-            radius: rim.radius,
+            radius: rim.radius(),
         });
         [(a, fa), (b, fb)].into_iter().any(|(body, glued)| {
             body.edges().any(|(e, _)| {
@@ -323,7 +348,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                     a.proven_face(d.a).expect_described().clone(),
                     b.proven_face(d.b).expect_described().clone(),
                 );
-                let parting = super::coaxial_circle((a, d.a, &sa), (b, d.b, &sb), band)
+                let parting = super::coaxial_circle((a, d.a, &sa), (b, d.b, &sb), None, band)
                     .ok()
                     .and_then(Result::ok)
                     .flatten()
@@ -344,8 +369,8 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             continue;
         }
         match carrier_pair_decided(a, fa, b, fb, band) {
-            Ok(Ok(PairVerdict::One { verdict, margin })) => {
-                ones.push((found.len(), fa, fb, verdict, margin));
+            Ok(Ok(PairVerdict::One(verdict))) => {
+                ones.push((found.len(), fa, fb, verdict));
                 found.push(None);
             }
             Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))
@@ -366,9 +391,9 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     // alone; read again over the decided faces and the closure where it
     // moves more. Apart, in band or Distinct: left to the stage that meets
     // the pair (module doc).
-    let verdict = |census: &GlueCensus, (fa, fb), first| {
+    let verdict = |census: &GlueCensus, (fa, fb), first: &super::SameCarrier<T>| {
         if census.moved.len() == 1 && census.moved.contains(&census.decided_face((fa, fb))) {
-            Some(first)
+            Some(first.clone())
         } else {
             match super::carrier_pair::carrier_pair_decided_over(
                 a,
@@ -392,11 +417,11 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             decided[1].insert(fb);
         }
         let read: Vec<_> = live
-            .iter()
-            .map(|&(slot, fa, fb, first, margin)| {
+            .into_iter()
+            .map(|(slot, fa, fb, first)| {
                 let census = GlueCensus::of((a, fa), (b, fb), &decided, None);
-                let verdict = verdict(&census, (fa, fb), (first, margin));
-                ((slot, fa, fb, first, margin), census.kept, verdict)
+                let verdict = verdict(&census, (fa, fb), &first);
+                ((slot, fa, fb, first), census.kept, verdict)
             })
             .collect();
         if read.iter().all(|(_, _, verdict)| verdict.is_some()) {

@@ -15,9 +15,9 @@
 use crate::fixture::{self, ang, len};
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
-    CapEnd, Coord, DrawnOn, Evaluation, LoopProgram, Mate, MateFault, Node, NodeErrorKind,
-    NodeResult, Operand, Orientation, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg,
-    SignedAxis, TargetAxis, VarId,
+    CapEnd, Coord, DrawnOn, Evaluation, LoopProgram, Mate, MateFault, MateSense, Node,
+    NodeErrorKind, NodeResult, Operand, Orientation, ProfileDoc, ProfileProgram, RecipeNodeId,
+    RoleSeg, Sensed, SignedAxis, TargetAxis, VarId,
 };
 use geom_core::Tol;
 
@@ -81,7 +81,10 @@ fn datum_on(
     let mate = Mate {
         on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
         to: fixture::plane(cap).into(),
-        orient,
+        sensed: Some(Sensed {
+            sense: MateSense::Same,
+            orient,
+        }),
     };
     let (doc, _) = fixture::mated(doc, datum, mate, &[]);
     (doc, datum)
@@ -156,7 +159,7 @@ fn cube_on(doc: ProfileDoc, to: RoleRead<Operand>, side: f64) -> (ProfileDoc, Re
     let mate = Mate {
         on: fixture::plane(start).into(),
         to,
-        orient: Orientation::IDENTITY,
+        sensed: Some(Sensed::new(MateSense::Same)),
     };
     let (doc, _) = fixture::mated(doc, placement, mate, &[]);
     (doc, placement)
@@ -279,7 +282,7 @@ fn a_boss_on_a_near_pole_datum_is_decided_over_its_own_points() {
 }
 
 /// [`cube_on`] under `orient`, its cube's own `xy` mated flush (its
-/// start cap flipped, as a face's chart mates one).
+/// start cap opposed, as a face's chart mates one).
 fn cube_on_oriented(
     doc: ProfileDoc,
     to: RoleRead<Operand>,
@@ -311,9 +314,12 @@ fn cube_on_oriented(
         vec![fixture::fname(source, RoleSeg::Cap(CapEnd::Start))],
     );
     let mate = Mate {
-        on: fixture::flip(fixture::plane(start)).into(),
+        on: fixture::plane(start).into(),
         to,
-        orient,
+        sensed: Some(Sensed {
+            sense: MateSense::Opposed,
+            orient,
+        }),
     };
     let (doc, _) = fixture::mated(doc, placement, mate, &[]);
     (doc, placement)
@@ -442,12 +448,15 @@ fn a_datums_xy_on_another_datums_roll_carries_that_turn_at_the_readers_points() 
         ("b.z on a.x", |a, b| Mate {
             on: RoleRead::through(Operand::Var(b), PoseRole::Z),
             to: RoleRead::through(Operand::Var(a), PoseRole::X),
-            orient: Orientation::new(SignedAxis::PlusY, SignedAxis::PlusX).expect("two axes"),
+            sensed: Some(Sensed {
+                sense: MateSense::Same,
+                orient: Orientation::new(SignedAxis::PlusY, SignedAxis::PlusX).expect("two axes"),
+            }),
         }),
         ("b.xy on a.yz", |a, b| Mate {
             on: RoleRead::through(Operand::Var(b), PoseRole::Xy),
             to: RoleRead::through(Operand::Var(a), PoseRole::Yz),
-            orient: Orientation::IDENTITY,
+            sensed: Some(Sensed::new(MateSense::Same)),
         }),
     ];
     for (what, spelling) in spellings {
@@ -614,7 +623,7 @@ fn a_chain_of_datums_reading_each_other_twice_holds_each_chart_once() {
         let mate = Mate {
             on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
             to: RoleRead::through(Operand::Var(before), PoseRole::Xy),
-            orient: Orientation::IDENTITY,
+            sensed: Some(Sensed::new(MateSense::Same)),
         };
         let along = |role| Coord::SlideAlong(RoleRead::through(Operand::Var(before), role));
         let (next, _) = fixture::mated(
@@ -648,9 +657,10 @@ fn a_chain_of_datums_reading_each_other_twice_holds_each_chart_once() {
 /// **A datum's slides along two nearly parallel read directions place
 /// it at the sum of its slides, or refuse typed**: a datum flush on a
 /// cap `1` from the origin, slid `0.7` along another datum's `x` and
-/// `−0.4` along that `x` spun `α` about its `z`. Its settle decides the
-/// slides' independence over its own bundle's arm (`bundle_arm`: the
-/// slides' values and the cap's distance, `2.1`), and the datum stands
+/// `−0.4` along that `x` spun `α` about its `z`. It decides the slides'
+/// independence at its own node over the session box, as any placement
+/// does (`[placement.values]`; the box read from below, its half-width
+/// `E`), and the datum stands
 /// at the cap's foot plus each value along its own direction, to within
 /// the band, wherever that verdict passes. Below its edge it refuses
 /// `ReadSlidesDoNotSpan`. Between the two the verdict is the band's, and
@@ -667,7 +677,7 @@ fn a_datums_nearly_parallel_read_slides_place_it_at_their_sum_or_refuse_typed() 
     let tol = Tol::witness();
     let k_eps = tol.k() * tol.eps();
     let (along_x, along_turned, height) = (0.7_f64, -0.4_f64, 1.0);
-    let arm = along_x.abs() + along_turned.abs() + height;
+    let arm = geom_core::tolerance::SESSION_BOX_EXTENT;
     let gram_is_zero = 1.5e-8;
     assert_eq!(
         1.0 - 1e-8_f64.cos().powi(2),
@@ -693,7 +703,7 @@ fn a_datums_nearly_parallel_read_slides_place_it_at_their_sum_or_refuse_typed() 
         let mate = Mate {
             on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
             to: fixture::plane(cap).into(),
-            orient: Orientation::IDENTITY,
+            sensed: Some(Sensed::new(MateSense::Same)),
         };
         let turned = Operand::Pose(Box::new(PoseDef::Spin {
             pose: RoleRead::through(Operand::Var(fe), PoseRole::X),
@@ -841,7 +851,7 @@ fn cube_on_frame(doc: ProfileDoc, to: RoleRead<Operand>, side: f64) -> (ProfileD
     let mate = Mate {
         on: RoleRead::plain(frame),
         to,
-        orient: Orientation::IDENTITY,
+        sensed: None,
     };
     let (doc, _) = fixture::mated(doc, placed, mate, &[]);
     (doc, placed)
@@ -1223,4 +1233,518 @@ fn a_measure_from_a_point_to_a_datums_plane_is_levered_at_its_foot() {
             );
         }
     }
+}
+
+/// A direction read off a reference frame.
+type ReadOff = dyn Fn(VarId) -> RoleRead<Operand>;
+
+/// Who a bundle places: a datum, or a copy of the block.
+#[derive(Debug, Clone, Copy)]
+enum Placing {
+    Datum,
+    Copy,
+}
+
+/// What a slid bundle's one mate seats it on.
+#[derive(Debug, Clone, Copy)]
+enum Onto {
+    /// The block's top cap, `1` up: a plane mate.
+    Cap,
+    /// The reference frame's `x` axis: an axis mate.
+    Axis,
+}
+
+/// **A bundle flush on the block's top cap, `1` up, slid along read
+/// directions** ([`slid_onto`] the cap).
+fn slid_on_the_cap(placing: Placing, slides: &[(&ReadOff, f64)]) -> Result<(), ()> {
+    slid_onto(placing, Onto::Cap, slides)
+}
+
+/// **A bundle mated `onto` the block's top cap or a reference datum's
+/// `x` axis, slid along read directions**: on the cap, a datum's `xy`,
+/// or the block's own start cap opposed onto it; on the axis, a datum's
+/// `z`, or the line of the block's first end-cap rim edge. Each slide
+/// runs along `dir(frame)` of the reference datum `frame` standing at
+/// the world's identity, by its value. Whether it lands (`Ok`), or
+/// refuses that its read slides do not span what its mate leaves
+/// (`Err`); any other outcome panics.
+fn slid_onto(placing: Placing, onto: Onto, slides: &[(&ReadOff, f64)]) -> Result<(), ()> {
+    let (doc, body, copy) = tilted_block(0.0, 1.0);
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let (doc, e) = fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+    let frame = doc.output(e, 0).expect("a datum defines its frame");
+    let cap = fixture::plane(Operand::select(
+        editor_core::BodyRead::plain(Operand::from(copy)),
+        vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
+    ));
+    let (doc, node, mate) = match placing {
+        Placing::Datum => {
+            let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+            let (doc, datum) =
+                fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+            let own = doc.output(datum, 0).expect("a datum defines its frame");
+            let mate = match onto {
+                Onto::Cap => Mate {
+                    on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
+                    to: cap.into(),
+                    sensed: Some(Sensed::new(MateSense::Same)),
+                },
+                Onto::Axis => Mate {
+                    on: RoleRead::through(Operand::Var(own), PoseRole::Z),
+                    to: RoleRead::through(Operand::Var(frame), PoseRole::X),
+                    sensed: Some(Sensed::new(MateSense::Same)),
+                },
+            };
+            (doc, datum, mate)
+        }
+        Placing::Copy => {
+            let (doc, placement) = fixture::insert(
+                doc,
+                fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
+            );
+            let mate = match onto {
+                Onto::Cap => {
+                    let start = Operand::select(
+                        Operand::from(body),
+                        vec![fixture::fname(body, RoleSeg::Cap(CapEnd::Start))],
+                    );
+                    Mate {
+                        on: fixture::plane(start).into(),
+                        to: cap.into(),
+                        sensed: Some(Sensed::new(MateSense::Opposed)),
+                    }
+                }
+                Onto::Axis => {
+                    let rim =
+                        fixture::rim_edge(body, CapEnd::End, fixture::piece(&doc, body, 0, 0));
+                    Mate {
+                        on: fixture::axis(Operand::select(Operand::from(body), vec![rim])).into(),
+                        to: RoleRead::through(Operand::Var(frame), PoseRole::X),
+                        sensed: Some(Sensed::new(MateSense::Same)),
+                    }
+                }
+            };
+            (doc, placement, mate)
+        }
+    };
+    let values: Vec<_> = slides
+        .iter()
+        .map(|(dir, by)| (Coord::SlideAlong(dir(frame)), len(*by)))
+        .collect();
+    let (doc, _) = fixture::mated(doc, node, mate, &values);
+    let ev = eval(&doc);
+    match outcome(&ev, node) {
+        Ok(()) => Ok(()),
+        Err(Some(NodeErrorKind::Mate(m)))
+            if matches!(
+                **m,
+                MateFault::NoChart {
+                    why: editor_core::NoChartWhy::ReadSlidesDoNotSpan,
+                    ..
+                }
+            ) =>
+        {
+            Err(())
+        }
+        other => panic!("{placing:?} onto {onto:?}: lands or refuses its read slides: {other:?}"),
+    }
+}
+
+/// `frame`'s `x` turned `by` about its `role` axis.
+fn x_turned(frame: VarId, role: PoseRole, by: f64) -> RoleRead<Operand> {
+    RoleRead::plain(Operand::Pose(Box::new(PoseDef::Spin {
+        pose: RoleRead::through(Operand::Var(frame), PoseRole::X),
+        about: RoleRead::through(Operand::Var(frame), role),
+        by: ang(by),
+    })))
+}
+
+/// `frame`'s `y`.
+fn y_of(frame: VarId) -> RoleRead<Operand> {
+    RoleRead::through(Operand::Var(frame), PoseRole::Y)
+}
+
+/// **A read slide is admitted on its stand-off, a length**
+/// (`[placement.values]`): the slide along a direction tilted `τ` out of
+/// the cap's plane stands `v·sin τ` off the mate, and lands only where
+/// that is within the band's zero, `ε`; a datum and a copy of the block
+/// alike. An edge flush to `ε` over 10 mm, `τ = 100ε`: a slide of
+/// `0.99·ε/τ` (about 10 mm) lands, and one of 50 mm (`5ε`) refuses. A
+/// tilt of `1e-3` dragged from 0: it lands while `1e-3·v ≤ ε` (`v` at 0,
+/// `0.5ε/τ` and `0.99ε/τ`) and refuses past it (`1.5ε/τ`, `10ε/τ`, 1 m).
+/// The other slide runs along the reference's `y`, in the plane exactly.
+/// *Breaks if* "within" is levered over an arm (the bundle's, `≥ 1`, or
+/// the box's): the short slides then refuse with the long, at `v = 0`
+/// too.
+#[test]
+fn a_read_slide_is_admitted_on_its_stand_off() {
+    let eps = Tol::witness().eps();
+    let cases: [(f64, &[(f64, bool)]); 2] = [
+        (100.0 * eps, &[(0.99 * 0.01, true), (0.05, false)]),
+        (
+            1e-3,
+            &[
+                (0.0, true),
+                (0.5 * eps / 1e-3, true),
+                (0.99 * eps / 1e-3, true),
+                (1.5 * eps / 1e-3, false),
+                (10.0 * eps / 1e-3, false),
+                (1.0, false),
+            ],
+        ),
+    ];
+    for (tilt, drags) in cases {
+        for &(v, lands) in drags {
+            for placing in [Placing::Datum, Placing::Copy] {
+                let tilted = move |f| x_turned(f, PoseRole::Y, tilt);
+                let got = slid_on_the_cap(placing, &[(&tilted, v), (&y_of, 0.0)]);
+                assert_eq!(
+                    got.is_ok(),
+                    lands,
+                    "{placing:?}: a slide of {v:e} along a direction {tilt:e} out of the plane \
+                     (stand-off {:e}): lands {lands}",
+                    v * tilt
+                );
+            }
+        }
+    }
+}
+
+/// **Beside an axis mate a read slide's stand-off is `|v|·|d × u|`**
+/// (`[placement.values]`): a datum's `z` and the line of the block's
+/// rim edge, each mated onto a reference datum's `x` axis, slid along
+/// that `x` turned `τ` about its `z`, so the slide stands `v·sin τ` off
+/// the axis. It lands only where that is within the band's zero, `ε`:
+/// at `τ = 100ε`, `0.99·ε/τ` (about 10 mm) lands and 50 mm refuses; at
+/// `τ = 1e-3`, `v` of 0 and `0.99ε/τ` land, and `1.5ε/τ` and 1 m refuse.
+/// *Breaks if* the axis mate's stand-off is dropped (every read slide
+/// then lands beside an axis), or levered over an arm (the short slides
+/// then refuse).
+#[test]
+fn a_read_slide_beside_an_axis_mate_is_admitted_on_its_stand_off() {
+    let eps = Tol::witness().eps();
+    let cases: [(f64, &[(f64, bool)]); 2] = [
+        (100.0 * eps, &[(0.99 * 0.01, true), (0.05, false)]),
+        (
+            1e-3,
+            &[
+                (0.0, true),
+                (0.99 * eps / 1e-3, true),
+                (1.5 * eps / 1e-3, false),
+                (1.0, false),
+            ],
+        ),
+    ];
+    for (tilt, drags) in cases {
+        for &(v, lands) in drags {
+            for placing in [Placing::Datum, Placing::Copy] {
+                let tilted = move |f| x_turned(f, PoseRole::Z, tilt);
+                let got = slid_onto(placing, Onto::Axis, &[(&tilted, v)]);
+                assert_eq!(
+                    got.is_ok(),
+                    lands,
+                    "{placing:?}: a slide of {v:e} along a direction {tilt:e} off the axis \
+                     (stand-off {:e}): lands {lands}",
+                    v * tilt
+                );
+            }
+        }
+    }
+}
+
+/// **Read slides' independence is decided over the session box at the
+/// placement, a datum's and a copy's alike** (`[placement.values]`):
+/// slides of `0.7` and `−0.4` along the reference's `x` and its `x` spun
+/// `α` about its `z`, both in the cap's plane. The determinant, `sin α`,
+/// is levered over the box read from below, its half-width `E`: at
+/// `α = 3Kε/E` it is definite and both land; at `α = 0.5ε/E` it is
+/// within the band's zero and both refuse.
+/// *Breaks if* independence is levered over the bundle's own arm (about
+/// 2 for the datum, the block's reach and more for the copy): `3Kε/E`
+/// then reads `0.006Kε`, and both refuse.
+#[test]
+fn read_slides_independence_is_decided_over_the_box_at_the_placement() {
+    let tol = Tol::witness();
+    let (eps, k_eps) = (tol.eps(), tol.k() * tol.eps());
+    let box_ = geom_core::tolerance::SESSION_BOX_EXTENT;
+    for (alpha, lands) in [(3.0 * k_eps / box_, true), (0.5 * eps / box_, false)] {
+        for placing in [Placing::Datum, Placing::Copy] {
+            let x = |f| RoleRead::through(Operand::Var(f), PoseRole::X);
+            let turned = move |f| x_turned(f, PoseRole::Z, alpha);
+            let got = slid_on_the_cap(placing, &[(&x, 0.7), (&turned, -0.4)]);
+            assert_eq!(
+                got.is_ok(),
+                lands,
+                "{placing:?}: read slides {alpha:e} apart: lands {lands}"
+            );
+        }
+    }
+}
+
+/// **A bundle with no mate slid along read directions**: a datum or a
+/// copy of the block, its spins written `spin`, slid along a reference
+/// datum's `x`, its `x` spun `α` about its `z`, and its `z`, by `0.7`,
+/// `−0.4` and `0.2` as `slide` writes them. Whether it lands (`Ok`), or
+/// refuses that its read slides do not span (`Err`); any other outcome
+/// panics.
+fn unmated_slid(
+    placing: Placing,
+    alpha: f64,
+    spin: &dyn Fn() -> editor_core::Formula,
+    slide: &dyn Fn(f64) -> editor_core::Formula,
+) -> Result<(), ()> {
+    let (doc, body, _) = tilted_block(0.0, 1.0);
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let (doc, e) = fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+    let frame = doc.output(e, 0).expect("a datum defines its frame");
+    let (doc, node) = match placing {
+        Placing::Datum => {
+            let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+            fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle))
+        }
+        Placing::Copy => fixture::insert(
+            doc,
+            fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
+        ),
+    };
+    let values = vec![
+        (Coord::Spin(Some(TargetAxis::X)), spin()),
+        (Coord::Spin(Some(TargetAxis::Y)), spin()),
+        (Coord::Spin(Some(TargetAxis::Z)), spin()),
+        (
+            Coord::SlideAlong(RoleRead::through(Operand::Var(frame), PoseRole::X)),
+            slide(0.7),
+        ),
+        (
+            Coord::SlideAlong(x_turned(frame, PoseRole::Z, alpha)),
+            slide(-0.4),
+        ),
+        (
+            Coord::SlideAlong(RoleRead::through(Operand::Var(frame), PoseRole::Z)),
+            slide(0.2),
+        ),
+    ];
+    let placed = editor_core::Placed {
+        mates: Vec::new(),
+        values,
+    };
+    let (doc, _) = fixture::write_bundle(doc, node, placed.bundle());
+    let ev = eval(&doc);
+    match outcome(&ev, node) {
+        Ok(()) => Ok(()),
+        Err(Some(NodeErrorKind::Mate(m)))
+            if matches!(
+                **m,
+                MateFault::NoChart {
+                    why: editor_core::NoChartWhy::ReadSlidesDoNotSpan,
+                    ..
+                }
+            ) =>
+        {
+            Err(())
+        }
+        other => panic!("{placing:?}: lands or refuses its read slides: {other:?}"),
+    }
+}
+
+/// **A bundle with no mate decides its read slides' independence over
+/// the box too**: a datum and a copy of the block, each with no mate,
+/// slid along the reference's `x`, its `x` spun `α` about its `z`, and
+/// its `z` ([`unmated_slid`]). Their determinant, `sin α`, is levered
+/// over the box's half-width `E`, as a mated placement's is: at
+/// `α = 3Kε/E` both land, and at `α = 0.5ε/E` both refuse.
+/// *Breaks if* it is levered over the copy's reach and the read lines'
+/// feet (zero here for the datum, the block's reach for the copy): `3Kε/E`
+/// then refuses.
+#[test]
+fn an_unmated_placements_read_slides_are_independent_over_the_box() {
+    let tol = Tol::witness();
+    let (eps, k_eps) = (tol.eps(), tol.k() * tol.eps());
+    let box_ = geom_core::tolerance::SESSION_BOX_EXTENT;
+    for (alpha, lands) in [(3.0 * k_eps / box_, true), (0.5 * eps / box_, false)] {
+        for placing in [Placing::Datum, Placing::Copy] {
+            let got = unmated_slid(placing, alpha, &|| ang(0.0), &len);
+            assert_eq!(
+                got.is_ok(),
+                lands,
+                "{placing:?}: read slides {alpha:e} apart: lands {lands}"
+            );
+        }
+    }
+}
+
+/// **The identity bundle decides its read slides' independence too**:
+/// a datum and a copy of the block with no mate, every value written as
+/// the constant `0` (the identity bundle, D10), slid along the
+/// reference's `x`, its `x` spun `α` about its `z`, and its `z`
+/// ([`unmated_slid`]). It reads as the same bundle written as the
+/// numbers `0`: three apart (`α = 1`) it lands, and with two of them
+/// one direction (`α = 0`) it refuses that they do not span.
+/// *Breaks if* the identity bundle is folded with no band: the fold
+/// panics, a bundle reading a direction folded with none.
+#[test]
+fn the_identity_bundle_decides_its_read_slides_as_written_zeros_do() {
+    let zero = |dim| move || editor_core::Formula::zero(dim);
+    for (alpha, lands) in [(1.0, true), (0.0, false)] {
+        for placing in [Placing::Datum, Placing::Copy] {
+            let identity = unmated_slid(
+                placing,
+                alpha,
+                &zero(editor_core::Dimension::Angle),
+                &|_| editor_core::Formula::zero(editor_core::Dimension::Length),
+            );
+            let numbers = unmated_slid(placing, alpha, &|| ang(0.0), &|_| len(0.0));
+            assert_eq!(
+                (identity.is_ok(), numbers.is_ok()),
+                (lands, lands),
+                "{placing:?}: read slides {alpha:e} apart, written as the constant 0 and as \
+                 the number 0: lands {lands}"
+            );
+        }
+    }
+}
+
+/// **A turn whose lever passes the rounding reach under every
+/// orientation refuses as the lever's, naming no orientation**: a datum
+/// flush on a block's top cap under the identity, which puts its `z` on
+/// the cap's normal (no pole in sight), slid `990` along `y`, so its
+/// origin stands near a corner of the session box. A cube near the
+/// opposite corner is mirrored across the datum's `yz`, so the mirror
+/// levers the datum's turn twice over the cube's farthest corner, about
+/// `2281` from the datum's origin, and the cap's and the slide's `990`
+/// each: a lever near `8522` over a chord of `2`, past the run's rounding
+/// reach at `ε` 1e-12 (about `5.1e3`). The mirror refuses
+/// `PastRoundingReach`, which names no orientation to write, where the
+/// identity is the orientation already written. At `ε` 1e-9 and 1e-6 the
+/// reach (about `5.1e6` and `5.1e9`) is past any arm an in-box reader
+/// forms, so those legs guard against a regression (the mirror
+/// refusing where it builds) and are not a test of the refusal.
+///
+/// Written `z: −z`, the datum's own mint refuses backwards, naming the
+/// identity, at every `ε`: a datum's turn is a selection whose pole is
+/// decided over the session box, and its readers, which alone fix the
+/// lever its conditioning is decided over, do not exist at its mint.
+/// The orientation it names clears its pole, and the reader then
+/// refuses as above.
+///
+/// Near the pole the conditioning edge stays the band's, and names the
+/// orientation to write
+/// ([`a_mirror_across_a_far_slid_datum_plane_is_levered_over_the_plane`]).
+#[test]
+fn a_turn_past_the_rounding_reach_refuses_as_its_lever_naming_no_orientation() {
+    let reach = Tol::witness().rounding_reach();
+    let (height, along) = (-990.0, -990.0);
+    let run = |orient: Orientation| {
+        let (doc, body, copy) = tilted_block(0.0, height);
+        let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+        let (doc, datum) = fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+        let own = doc.output(datum, 0).expect("a datum defines its frame");
+        let cap = Operand::select(
+            editor_core::BodyRead::plain(Operand::from(copy)),
+            vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
+        );
+        let mate = Mate {
+            on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
+            to: fixture::plane(cap).into(),
+            sensed: Some(Sensed {
+                sense: MateSense::Same,
+                orient,
+            }),
+        };
+        let (doc, _) = fixture::mated(
+            doc,
+            datum,
+            mate,
+            &[
+                (Coord::Spin(None), ang(0.0)),
+                (Coord::slide(TargetAxis::X), len(0.0)),
+                (Coord::slide(TargetAxis::Y), len(along)),
+            ],
+        );
+        let (doc, _, cube) = cube_at(doc, 100.0, [500.0, 500.0, 500.0]);
+        let (doc, mirror) = fixture::insert(
+            doc,
+            Node::Mirror {
+                body: Operand::from(cube).into(),
+                plane: RoleRead::through(Operand::Var(own), PoseRole::Yz),
+            },
+        );
+        (eval(&doc), datum, mirror)
+    };
+    // The mirror's lever: twice its cube's farthest corner from the
+    // datum's origin, the slide and the cap's distance, over a chord of 2.
+    let corner = ((550.0_f64).powi(2) + (550.0 - along).powi(2) + (600.0 - height).powi(2)).sqrt();
+    let lever = 2.0 * (corner + along.abs() + height.abs());
+    let (ev, datum, mirror) = run(Orientation::IDENTITY);
+    let got = outcome(&ev, datum);
+    assert!(got.is_ok(), "the datum lands: {got:?}");
+    let got = outcome(&ev, mirror);
+    if lever > 1.1 * reach {
+        assert!(
+            matches!(got, Err(Some(NodeErrorKind::Mate(f)))
+                if matches!(&**f, MateFault::Unleverable { mate, refusal }
+                    if mate.placement == datum
+                        && matches!(**refusal, editor_core::LeverRefusal::PastRoundingReach { .. }))),
+            "a lever {lever} past the reach {reach}: the mirror refuses past the rounding reach: {got:?}"
+        );
+    } else {
+        assert!(got.is_ok(), "the mirror builds: {got:?}");
+    }
+    let (ev, datum, _) =
+        run(Orientation::new(SignedAxis::PlusX, SignedAxis::MinusZ).expect("an orientation"));
+    let got = outcome(&ev, datum);
+    assert!(
+        matches!(got, Err(Some(NodeErrorKind::Mate(f)))
+            if matches!(**f, MateFault::Backwards { mate, write, .. }
+                if mate.placement == datum && write == Orientation::IDENTITY)),
+        "written z: -z, the datum's mint refuses backwards naming the identity: {got:?}"
+    );
+}
+
+/// **A boss a datum stands past the session box refuses at its sweep,
+/// naming the datum** (`[placement.frame]`): the datum's placement put it
+/// there, so its placement is the value to edit. A world datum slid
+/// `995` along `x`, and a square of side `20` drawn on it and extruded:
+/// the datum lands inside the box, and the boss reaches `1015`, past the
+/// box's `+x` face by `15`. *Breaks if* the profile's frame does not name
+/// its datum (then the refusal names no placement to open), or the
+/// finding does not say which face.
+#[test]
+fn a_boss_a_datum_stands_past_the_box_refuses_naming_the_datum() {
+    let doc = ProfileDoc::empty_derived("datum_carriage_far", Tol::witness());
+    let values = vec![
+        (Coord::Spin(Some(TargetAxis::X)), ang(0.0)),
+        (Coord::Spin(Some(TargetAxis::Y)), ang(0.0)),
+        (Coord::Spin(Some(TargetAxis::Z)), ang(0.0)),
+        (Coord::slide(TargetAxis::X), len(995.0)),
+        (Coord::slide(TargetAxis::Y), len(0.0)),
+        (Coord::slide(TargetAxis::Z), len(0.0)),
+    ];
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), values).bundle();
+    let (doc, datum) = fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+    let (doc, _, boss) = boss_on(doc, datum, 20.0);
+    let ev = eval(&doc);
+    assert!(
+        outcome(&ev, datum).is_ok(),
+        "the datum lands: {:?}",
+        outcome(&ev, datum)
+    );
+    let got = outcome(&ev, boss);
+    let Err(Some(NodeErrorKind::PastSessionBox {
+        stood: editor_core::StoodBy::ProfileFrame { datum: Some(at) },
+        found: topo::BoxFinding::Outside(walls),
+    })) = got
+    else {
+        panic!("the boss refuses at its frame, naming the datum: {got:?}")
+    };
+    assert_eq!(*at, datum, "the datum the profile is drawn on");
+    let read: Vec<_> = walls
+        .iter()
+        .map(|p| (p.wall, p.margin.readable_below_zero().to_string()))
+        .collect();
+    assert!(
+        matches!(&read[..], [(wall, by)] if *wall == topo::BoxWall::ALL[0]
+            && by.parse::<f64>().is_ok_and(|m| (m - 15.0).abs() < 1e-6)),
+        "past the +x face by 15 m: {read:?}"
+    );
 }

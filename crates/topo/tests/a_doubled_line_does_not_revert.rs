@@ -20,10 +20,10 @@ use common::meeting::{MEET, Pose, at, posed_box, posed_boxes, poses};
 use common::split_plane;
 use geom_core::{Point3, Tol, Vec3};
 use topo::{
-    AtRestBody, Body, BooleanError, BooleanResult, Cell, CensusContact, ContactRecords,
-    LineWedgeFault, Operand, RevertError, SplitPart, ValidationError, VoidContainment,
-    VoidEvidence, VoidInsertError, insert_void, split, subtract, validate_geometric,
-    validate_pseudomanifold,
+    AtRestBody, Backing, Body, BooleanError, BooleanResult, Cell, CensusContact, Cited, Cites,
+    Contact, ContactRecords, EdgeKey, LineWedgeFault, Operand, RevertError, SplitPart,
+    ValidationError, VoidContainment, VoidEvidence, VoidInsertError, insert_void, split, subtract,
+    validate_geometric, validate_pseudomanifold,
 };
 
 fn t() -> Tol {
@@ -93,34 +93,75 @@ fn slit_body(pose: &Pose) -> AtRestBody<f64> {
     above
 }
 
+/// Whether `edge` of `body` runs between the points of `MEET` and
+/// [`OPEN`] at `pose`: one of the keel's edges.
+fn on_the_keel(body: &Body<f64>, pose: &Pose, edge: EdgeKey) -> bool {
+    let near = |p: Point3<f64>, q: [f64; 3]| p.distance(pose.at(q)) < 1e-9;
+    let (v0, v1) = body.edge_vertices(edge).unwrap();
+    let ends = [v0, v1].map(|v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap());
+    ends.iter().any(|&e| near(e, MEET)) && ends.iter().any(|&e| near(e, OPEN))
+}
+
+/// The keel's two edges of `body` at `pose`.
+fn keel(what: &str, body: &Body<f64>, pose: &Pose) -> [EdgeKey; 2] {
+    let edges: Vec<_> = body
+        .edges()
+        .map(|(k, _)| k)
+        .filter(|&k| on_the_keel(body, pose, k))
+        .collect();
+    let [a, b] = edges[..] else {
+        panic!("{what}: the keel is two edges: {edges:?}");
+    };
+    [a, b]
+}
+
+/// **The slit body's one record is its keel's**: the edge–edge pair of
+/// [`keel`], citing a decision of the split that built it. Its
+/// citations.
+fn the_keels_record(what: &str, body: &AtRestBody<f64>, pose: &Pose) -> Cites {
+    let [a, b] = keel(what, body, pose);
+    let [row] = body.records().rows() else {
+        panic!("{what}: one record, the keel's: {:?}", body.records());
+    };
+    assert_eq!(
+        row.cells(),
+        [Cell::Edge(a.min(b)), Cell::Edge(a.max(b))],
+        "{what}: the record is the keel's"
+    );
+    assert!(
+        row.cites.iter().all(|c| matches!(c, Backing::Decided(_))),
+        "{what}: the keel's record cites the split's own decision: {:?}",
+        row.cites
+    );
+    row.cites.clone()
+}
+
 /// Asserts `refusal` names the slit: both its edges of `body` run
 /// between the points of `MEET` and [`OPEN`] at `pose`.
 fn names_the_slit(what: &str, body: &Body<f64>, pose: &Pose, refusal: &RevertError) {
     let RevertError::CoincidentEdges { edges, .. } = refusal else {
         panic!("{what}: a line's refusal, got {refusal:?}");
     };
-    let near = |p: Point3<f64>, q: [f64; 3]| p.distance(pose.at(q)) < 1e-9;
     for &edge in edges {
-        let (v0, v1) = body.edge_vertices(edge).unwrap();
-        let ends = [v0, v1].map(|v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap());
         assert!(
-            ends.iter().any(|&e| near(e, MEET)) && ends.iter().any(|&e| near(e, OPEN)),
-            "{what}: {edge:?} runs {:?}, not the keel",
-            ends.map(at)
+            on_the_keel(body, pose, edge),
+            "{what}: {edge:?} is not the keel"
         );
     }
 }
 
-/// **The slit body is legal and does not revert.** Tiers 3 and 3′ pass
-/// it, and `revert` refuses it naming the keel's two edges.
+/// **The slit body is legal and does not revert.** It holds the keel's
+/// record, tiers 3 and 3′ pass it over that record, and `revert`
+/// refuses it naming the keel's two edges.
 #[test]
 fn the_split_slit_body_is_legal_and_refuses_to_revert() {
     for pose in poses() {
         let what = pose.label;
         let body = slit_body(&pose);
+        the_keels_record(what, &body, &pose);
         assert_eq!(validate_geometric(&body, t()), Ok(()), "{what}: tier 3");
         assert_eq!(
-            validate_pseudomanifold(&body, &ContactRecords::default(), t()),
+            validate_pseudomanifold(&body, body.records(), t()),
             Ok(()),
             "{what}: tier 3′"
         );
@@ -468,10 +509,48 @@ fn wedges_refuse(
     else {
         panic!("{what}: only the line's wedges refuse, got {errors:?}");
     };
+    on_the_line(what, body, [*ea, *eb], pose, [a, b], witness);
+}
+
+/// The finish gate refuses `body` handed `records`, with
+/// `CoincidentWedgesOverlap` alone, naming two edges on the line through
+/// `a` and `b` at `pose`.
+fn gate_refuses(
+    what: &str,
+    body: &Body<f64>,
+    records: ContactRecords,
+    pose: &Pose,
+    [a, b]: [[f64; 3]; 2],
+) {
+    let refusal = topo::finish(topo::Built::of(body.clone()).recording(records), t())
+        .map(|done| done.bar())
+        .expect_err(&format!("{what}: the gate refuses the line's wedges"));
+    let [
+        ValidationError::CoincidentWedgesOverlap {
+            edges: [ea, eb],
+            witness,
+        },
+    ] = refusal.as_slice()
+    else {
+        panic!("{what}: only the line's wedges refuse at the gate, got {refusal:?}");
+    };
+    on_the_line(what, body, [*ea, *eb], pose, [a, b], witness);
+}
+
+/// `ea` and `eb` are two edges ending on the line through `a` and `b`
+/// at `pose`.
+fn on_the_line(
+    what: &str,
+    body: &Body<f64>,
+    [ea, eb]: [topo::EdgeKey; 2],
+    pose: &Pose,
+    [a, b]: [[f64; 3]; 2],
+    witness: &impl std::fmt::Display,
+) {
     assert_ne!(ea, eb, "{what}: two edges");
     let (p, q) = (pose.at(a), pose.at(b));
     let axis = (q - p).normalize();
-    for &edge in [ea, eb] {
+    for edge in [ea, eb] {
         let (v0, v1) = body.edge_vertices(edge).unwrap();
         for v in [v0, v1] {
             let x = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
@@ -493,7 +572,10 @@ fn wedges_refuse(
 /// decided on, but the sheets' angle `δ` read at the edge's length `h`
 /// is `4 ε`, in band. The two findings are exactly the wedges' own
 /// `CoincidentWedgesOverlapUndecided { why: InBand }` and arm 2's
-/// reading of it for the two solids, an undecided touch.
+/// reading of it for the two solids, an undecided touch. The finish
+/// gate, handed the same records, refuses the wedges' undecided finding
+/// alone: red if its confirm passes a recorded overlap whose sides it
+/// could not read.
 #[test]
 fn two_wedges_a_hair_apart_on_one_line_refuse_undecided() {
     use topo::test_support::{FaceGeometry, describe_as_intersections, finished, prism_ops};
@@ -553,75 +635,153 @@ fn two_wedges_a_hair_apart_on_one_line_refuse_undecided() {
         what.starts_with("they touch, and whether they overlap there is undecided"),
         "arm 2 reads the wedges' in-band reading as an undecided touch: {what}"
     );
+    let edges = [*ea, *eb];
+    let refusal = topo::finish(topo::Built::of(body).recording(records), tol)
+        .map(|done| done.bar())
+        .expect_err("the gate refuses the wedges a hair apart");
+    assert!(
+        matches!(
+            refusal.as_slice(),
+            [ValidationError::CoincidentWedgesOverlapUndecided {
+                edges: at,
+                unread: None,
+                why: topo::TouchUnread::InBand,
+                ..
+            }] if *at == edges
+        ),
+        "the gate's confirm reads the recorded pair's wedges in band, unread: {refusal:?}"
+    );
+}
+
+/// The slit body reverted without re-pairing, at `pose`, and the
+/// slit's record carried onto it: the void door's revert and graft with
+/// its refusal taken off put the slit body in a box as a cavity, each
+/// face's side reversed. The keel's two edges each bound `2π` less its
+/// own 73.3° wedge, so the two 286.7° wedges overlap. The record is the
+/// slit's keel record, re-keyed to the graft's keel with its citations.
+fn slit_reverted(what: &str, pose: &Pose) -> (Body<f64>, ContactRecords) {
+    let host = posed_box(what, [(-1.0, 5.0), (-2.0, 4.0), (-1.0, 3.0)], pose, t()).into_body();
+    let (solid, _) = host.solids().next().unwrap();
+    let slit = slit_body(pose);
+    let cites = the_keels_record(what, &slit, pose);
+    let body = topo::test_support::grafted_reverted_unrefused(&host, solid, &slit);
+    let [a, b] = keel(what, &body, pose);
+    let record = Contact::new(&body, Cell::Edge(a), Cell::Edge(b))
+        .unwrap_or_else(|e| panic!("{what}: the grafted keel is not a record: {e:?}"));
+    let records = [Cited::new(record, cites)].into_iter().collect();
+    (body, records)
+}
+
+/// The pinch of unequal bricks, heights 1.5 and 1.25, grafted as a
+/// cavity at `pose`: `insert_voids` refuses two edges on one line only
+/// where they share both point keys, and the touch is a partial
+/// overlap, so the door grafts it as two 270° edges whose wedges overlap
+/// by 180°.
+fn pinch_cavity(what: &str, pose: &Pose) -> Body<f64> {
+    let q1 = posed_box(what, [(0.0, 1.0), (0.0, 1.0), (0.5, 1.5)], pose, t());
+    let q3 = posed_box(what, [(-1.0, 0.0), (-1.0, 0.0), (0.5, 1.25)], pose, t());
+    let BooleanResult::Body(pinch) = topo::union(&q1, &q3, t()).unwrap() else {
+        panic!("{what}: the pinch is empty");
+    };
+    let cavity = pinch.body.into_body();
+    let mut dst = posed_box(what, [(-2.0, 2.0), (-2.0, 2.0), (0.0, 2.0)], pose, t()).into_body();
+    let (solid, _) = dst.solids().next().unwrap();
+    let evidence = VoidEvidence {
+        shells: cavity
+            .shells()
+            .map(|(s, _)| (s, VoidContainment::Probed(topo::SolidContainment::In)))
+            .collect(),
+    };
+    let solids = vec![solid; cavity.solids().count()];
+    topo::insert_voids(&mut dst, &solids, cavity, &evidence)
+        .unwrap_or_else(|e| panic!("{what}: the graft: {e:?}"));
+    dst
+}
+
+/// The records of every touch tier 3′ finds unrecorded on `body`: each
+/// edge–edge overlap, vertex on an edge, and vertex on a vertex. Panics
+/// on any other contact found unrecorded.
+fn the_touch_recorded(what: &str, body: &Body<f64>) -> ContactRecords {
+    let errors = validate_pseudomanifold(body, &ContactRecords::default(), t())
+        .expect_err(&format!("{what}: the touch is unrecorded"));
+    topo::test_support::records(
+        body,
+        errors.iter().filter_map(|e| match e {
+            ValidationError::UnrecordedContact { contact, .. } => Some(match *contact {
+                CensusContact::EdgeEdgeOverlap { a, b } => (Cell::Edge(a), Cell::Edge(b)),
+                CensusContact::VertexOnEdge { vertex, edge } => {
+                    (Cell::Vertex(vertex), Cell::Edge(edge))
+                }
+                CensusContact::VertexVertex { a, b } => (Cell::Vertex(a), Cell::Vertex(b)),
+                ref other => panic!("{what}: only the touch stands unrecorded, got {other:?}"),
+            }),
+            _ => None,
+        }),
+    )
 }
 
 /// **The slit body reverted without re-pairing refuses at tier 3′.**
-/// The void door's revert and graft with its refusal taken off put the
-/// slit body in a box as a cavity, each face's side reversed: the keel's
-/// two edges each bound `2π` less its own 73.3° wedge, so the two
-/// 286.7° wedges overlap. Tier 3 reads each wedge alone and passes it;
-/// tier 3′ reads the two on their line and refuses the pair.
+/// [`slit_reverted`]: tier 3 reads each wedge alone and passes it;
+/// tier 3′ reads the two on their line over the slit's record and
+/// refuses the pair.
 #[test]
 fn the_slit_body_reverted_unpaired_refuses_its_wedges_at_tier_3_prime() {
     for pose in poses() {
         let what = pose.label;
-        let host = posed_box(what, [(-1.0, 5.0), (-2.0, 4.0), (-1.0, 3.0)], &pose, t()).into_body();
-        let (solid, _) = host.solids().next().unwrap();
-        let body = topo::test_support::grafted_reverted_unrefused(&host, solid, &slit_body(&pose));
-        wedges_refuse(what, &body, &ContactRecords::default(), &pose, [MEET, OPEN]);
+        let (body, records) = slit_reverted(what, &pose);
+        wedges_refuse(what, &body, &records, &pose, [MEET, OPEN]);
+    }
+}
+
+/// **The slit body reverted, its keel recorded, refuses at the finish
+/// gate.** [`slit_reverted`]: the record backs the overlap and never its
+/// sides, so the gate's confirmation reads the two wedges and refuses
+/// them, where it once finished the body at tier 3′. Red if the gate's
+/// edge–edge confirm reads no sides.
+#[test]
+fn the_slit_body_reverted_and_recorded_refuses_its_wedges_at_the_gate() {
+    for pose in poses() {
+        let what = pose.label;
+        let (body, records) = slit_reverted(what, &pose);
+        gate_refuses(what, &body, records, &pose, [MEET, OPEN]);
     }
 }
 
 /// **The pinch of unequal bricks grafted as a cavity refuses at tier
-/// 3′, with its records.** `insert_voids` refuses two edges on one line
-/// only where they share both point keys, and the touch of bricks of
-/// heights 1.5 and 1.25 is a partial overlap, so the door grafts it as
-/// two 270° edges whose wedges overlap by 180°. Recorded (the overlap
-/// and the lower brick's top vertex on the taller brick's edge), the
-/// touch still refuses, for its wedges.
+/// 3′, with its records.** [`pinch_cavity`]. Recorded (the overlap and
+/// the lower brick's top vertex on the taller brick's edge), the touch
+/// still refuses, for its wedges.
 #[test]
 fn the_unequal_pinch_grafted_as_a_cavity_refuses_its_wedges_at_tier_3_prime() {
     for pose in poses() {
         let what = pose.label;
-        let q1 = posed_box(what, [(0.0, 1.0), (0.0, 1.0), (0.5, 1.5)], &pose, t());
-        let q3 = posed_box(what, [(-1.0, 0.0), (-1.0, 0.0), (0.5, 1.25)], &pose, t());
-        let BooleanResult::Body(pinch) = topo::union(&q1, &q3, t()).unwrap() else {
-            panic!("{what}: the pinch is empty");
-        };
-        let cavity = pinch.body.into_body();
-        let mut dst =
-            posed_box(what, [(-2.0, 2.0), (-2.0, 2.0), (0.0, 2.0)], &pose, t()).into_body();
-        let (solid, _) = dst.solids().next().unwrap();
-        let evidence = VoidEvidence {
-            shells: cavity
-                .shells()
-                .map(|(s, _)| (s, VoidContainment::Probed(topo::SolidContainment::In)))
-                .collect(),
-        };
-        let solids = vec![solid; cavity.solids().count()];
-        topo::insert_voids(&mut dst, &solids, cavity, &evidence)
-            .unwrap_or_else(|e| panic!("{what}: the graft: {e:?}"));
-        let errors = validate_pseudomanifold(&dst, &ContactRecords::default(), t())
-            .expect_err(&format!("{what}: the touch is unrecorded"));
-        let records = topo::test_support::records(
-            &dst,
-            errors.iter().map(|e| match e {
-                ValidationError::UnrecordedContact {
-                    contact: CensusContact::VertexOnEdge { vertex, edge },
-                    ..
-                } => (Cell::Vertex(*vertex), Cell::Edge(*edge)),
-                ValidationError::UnrecordedContact {
-                    contact: CensusContact::EdgeEdgeOverlap { a, b },
-                    ..
-                } => (Cell::Edge(*a), Cell::Edge(*b)),
-                _ => panic!("{what}: only the touch's contacts stand unrecorded, got {e:?}"),
-            }),
-        );
+        let dst = pinch_cavity(what, &pose);
+        let records = the_touch_recorded(what, &dst);
         assert_eq!(records.len(), 2, "{what}: the overlap and its upper bound");
         wedges_refuse(
             what,
             &dst,
             &records,
+            &pose,
+            [[0.0, 0.0, 0.5], [0.0, 0.0, 1.5]],
+        );
+    }
+}
+
+/// **The recorded unequal pinch refuses at the finish gate**, as tier
+/// 3′ refuses it: [`pinch_cavity`] with its two records handed to
+/// `finish`, which once returned it finished at tier 3′ having read no
+/// side. Red if the gate's edge–edge confirm reads no sides.
+#[test]
+fn the_recorded_unequal_pinch_refuses_its_wedges_at_the_gate() {
+    for pose in poses() {
+        let what = pose.label;
+        let dst = pinch_cavity(what, &pose);
+        let records = the_touch_recorded(what, &dst);
+        gate_refuses(
+            what,
+            &dst,
+            records,
             &pose,
             [[0.0, 0.0, 0.5], [0.0, 0.0, 1.5]],
         );
@@ -639,22 +799,7 @@ fn the_unequal_pinch_grafted_as_a_cavity_refuses_its_wedges_at_tier_3_prime() {
 fn a_brick_floating_in_a_cavity_whose_wedges_overlap_refuses_on_that_crossing() {
     let pose = Pose::rest();
     let what = "floating";
-    let q1 = posed_box(what, [(0.0, 1.0), (0.0, 1.0), (0.5, 1.5)], &pose, t());
-    let q3 = posed_box(what, [(-1.0, 0.0), (-1.0, 0.0), (0.5, 1.25)], &pose, t());
-    let BooleanResult::Body(pinch) = topo::union(&q1, &q3, t()).unwrap() else {
-        panic!("the pinch is empty");
-    };
-    let cavity = pinch.body.into_body();
-    let mut dst = posed_box(what, [(-2.0, 2.0), (-2.0, 2.0), (0.0, 2.0)], &pose, t()).into_body();
-    let (solid, _) = dst.solids().next().unwrap();
-    let evidence = VoidEvidence {
-        shells: cavity
-            .shells()
-            .map(|(s, _)| (s, VoidContainment::Probed(topo::SolidContainment::In)))
-            .collect(),
-    };
-    let solids = vec![solid; cavity.solids().count()];
-    topo::insert_voids(&mut dst, &solids, cavity, &evidence).expect("the graft");
+    let mut dst = pinch_cavity(what, &pose);
     let brick = posed_box(what, [(0.4, 0.6), (0.4, 0.6), (0.9, 1.1)], &pose, t());
     topo::graft_disjoint(&mut dst, &brick).unwrap();
     assert_eq!(validate_geometric(&dst, t()), Ok(()), "tier 3");

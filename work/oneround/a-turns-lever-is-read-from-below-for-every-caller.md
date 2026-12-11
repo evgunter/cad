@@ -2,12 +2,13 @@
 id: a-turns-lever-is-read-from-below-for-every-caller
 kind: unit
 title: A turn's lever (pcurves::decision::edge_reach, wedge_reach) is read from below for every caller, whatever the caller acts on
-status: dispatched
+status: closed
 opened: 2026-11-21
 priority: P1
 cost: H
 pr: 7262
 branch: oneround/turn-lever
+closed: 2026-12-05
 ---
 
 `crates/topo/src/pcurves/decision.rs`'s `edge_reach` (and `stored_reach` over it) and `crates/topo/src/wedge_reach.rs`'s `wedge_reach`, `edge_wedge_reach`, `WedgeReach::{reach, edge}` read a turn's lever as the farthest of the carrier's two ends and the two faces' boundary VERTICES from the span's middle (`geom_brep::points_lever_from`). Every point is on the faces, so this is a bound from below on the faces' extent, and every caller takes it.
@@ -79,4 +80,13 @@ The classification was made by a reading pass, spot-checked at `stands_on` and `
 
 **The build, in order.** Step 1 is this row's unit, `oneround/turn-lever` (PR 7262), re-scoped: every levered reading the turn-lever doors feed is decided against both bounds through one door, with a typed missing bound from above entered from what each of four mid-construction doors knows, covers read lazily, and no README change; no verdict moves at finite bounds at today's site. Step 2, on the `[ev]` PR's branch: the line site with the curve read (they land together), and the text. Step 3: curved edges and the joint turn, once their exact levers exist.
 
-**A second Zero use of `edge_wedge::edge_wedge_read`, over two whole faces** (found by `a-whole-face-verdict-is-minted-only-from-the-face`, 2026-11-30). `one_record::Body::dihedral_across` reads the wedge across an edge through `edge_wedge_read` and, where two planes join in the π seam (`WedgeClass::Seam`), mints `SmoothAcross`; `Body::one_record_across` then leaves the two faces, and the moved face's same-record closure, on one surface record (callers: sweep's `revolve/upgrade.rs` and `revolve/partial.rs`, the π-seam caps). That is a Zero acted on over both whole faces, levered at `edge_wedge_reach`: from below, off boundary vertices. The type is already the wanted shape (private fields, one mint, a `compile_fail` row), and since that unit `OneRecord::minted` takes it as a whole-face verdict (`one_record::OneCarrierVerdict`); the lever is this row's.
+## Closed
+
+Step 1 landed with PR 7262 (`oneround/turn-lever`, head `f367c609d5`, main `3125ddf637` merged in): every levered reading the turn-lever doors feed is decided against both bounds through one door whose answer type is what its caller acts on (`Acts`, sealed: `EverySign` answers `Decided`, `ZeroAsPositive` a bool), with a typed missing bound from above, covers read lazily, and the plane cover's hold charged its rounding in `running`. Reviewed by a concurrent pair (both approve with fixes, no MAJOR), two fix passes (T1 to T19, V1 to V7), the pair's delta read and one reviewer's confirming read of the second pass and of the merged head (APPROVE).
+
+Hosted run 47458782017 on the head: every job green but `test (kernel)`, red on four names that are main's, each seen red on a clean build of main `1c22b9c7ec` by the lane or already on a row: `sweep` `a_flush_union_at_the_session_boxs_wall_holds` at 1e-12 and `topo` `euler` `a_fan_mev_rebases_the_plane_x_nurbs_class…` (GREEN rows filed in this PR), `offer_rows::every_offered_tolerance_passes_just_below_it` (`work/green/main-red-offer-rows-neighbours-lifted-in-band-quotes-a-positive-margin`), and the square-wall fuzzer (`work/germ/the-square-wall-fuzzer-finds-a-strip-crossing-at-a-tubes-top-read-tangent.md`). No experiment row: the unit was dispatched under the model comparison, concluded 2026-12-04.
+
+What it leaves, each on a row: step 2 of PR 7619's build (the line site with the curve read, and the README text on `oneround/ev-lever-two-sided`) and step 3 (curved edges, the joint turn); `two-both-bounds-doors-and-two-edge-reaches-are-in-flight-on-two-units`; `two-doors-read-a-bound-from-below-off-a-boundary-that-is-not-yet-on-its-face`; V2's charge as debt on `site-rounding-charges-owed-a-re-posing` (a vertex is held at the band plus about 1.8e-15 · (|p| + far)); `an-eight-fillet-blocks-validate-costs-a-quarter-more-for-cover-reads-its-wedges-never-ask`.
+
+2026-12-07: `boolean::join::stands_on` and its decision `bool_rim_face_opposed` are deleted (SPLICE, `splice/sense-free-coplanar-overlap`), so the table's row for it and its two mentions below are history; the Zero sites are `route_rim`, `sheets_part`, `chord_spec` and `split_edge_onto`.
+

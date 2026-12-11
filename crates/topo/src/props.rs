@@ -195,8 +195,8 @@ pub struct VolumeEnclosure<T: Real> {
 
 /// The two states flattening one loop into [`LoopEdge`]s can reach —
 /// [`loop_edges`]' own error, absorbed into [`MassPropsError`] by
-/// `From` on this crate's path and matched exactly by the other
-/// consumer (`mesh`'s shape door).
+/// `From` on this crate's path and matched exactly by `cover`'s
+/// torn-loop reader.
 #[derive(Clone, Debug, PartialEq)]
 pub enum LoopEdgesError {
     /// A key the flattening reads past the loop's proven walk fails to
@@ -1742,6 +1742,14 @@ impl SignLimit {
             Self::WorldOrigin => "Recourse: model the part nearer the origin",
             Self::Quadrature | Self::Scalar => geom_core::NOT_YET_ENDING,
         }
+    }
+
+    /// [`Self::ending`] as an [`geom_brep::recourse::End`]: every limit of
+    /// how the volume is measured stands as a limit no tolerance moves,
+    /// beside its words.
+    #[must_use]
+    pub fn end(self) -> geom_brep::recourse::End<'static> {
+        geom_brep::recourse::End::Text(self.ending().into(), Ok(geom_core::ladder::Refusal::Limit))
     }
 }
 
@@ -6365,10 +6373,11 @@ fn quadrature_contribution<T: Real>(
 /// alongside the half-edge keys walked (the PR 11 quadrature lane
 /// reads stored pcurve caches through them).
 ///
-/// Public because `mesh` is its second consumer: the curved lane hands
-/// a face's outer loop to `geom_brep::props`' iso-rectangle door before
-/// walking it, and this is the same half-edge cycle that walk reads —
-/// one flattening, not two. Its error type is its own
+/// Public for the readers across the crate boundary that hand a loop to
+/// `geom_brep::props`' doors, which are other crates' rows and `sweep`'s
+/// test support: no production caller outside this crate remains
+/// (`work/tesslane/the-iso-rectangle-doors-and-the-walks-classifiers-lost-their-only-caller.md`).
+/// Its error type is its own
 /// ([`LoopEdgesError`]) so that a consumer across the crate boundary
 /// matches exactly the states a flatten can reach, and an arm added
 /// here is a compile error there rather than an `unreachable!`. The
@@ -6813,11 +6822,11 @@ impl fmt::Display for ShellClassifyPayload<'_> {
                 "the sign of a shell's volume cannot be read: {}",
                 limit.words()
             ),
-            ShellClassifyError::RayInBand { pair, .. } => write!(
-                f,
-                "which side of a shell its material lies on cannot be read: {}",
-                crate::side_reader::PairPayload(pair)
-            ),
+            // The pair's own question: which side the shell's material
+            // lies on is what it decides.
+            ShellClassifyError::RayInBand { pair, .. } => {
+                write!(f, "{}", crate::side_reader::PairPayload(pair))
+            }
             ShellClassifyError::Corner { corner, volume, .. } => write!(
                 f,
                 "{}; and no aimed ray read its side: {}",
@@ -6870,21 +6879,31 @@ impl ShellClassifyError {
     /// `None` where the refusal is not that reading's.
     #[must_use]
     pub fn recourse(&self, at: impl Into<geom_brep::recourse::ReadAt>) -> Option<String> {
+        self.end().map(|end| end.render(at))
+    }
+
+    /// [`Self::recourse`]'s [`geom_brep::recourse::End`], which a reader
+    /// stands the refusal by too: an escalated or zero volume ends in the
+    /// kernel's limit at rest ([`geom_brep::recourse::Unsized::Defect`] on
+    /// an undecided arm), and stands so.
+    #[must_use]
+    pub fn end(&self) -> Option<geom_brep::recourse::End<'_>> {
         if let Self::SignUnresolved { limit, .. } = self {
-            return Some(limit.ending().to_owned());
+            return Some(limit.end());
         }
-        let at = at.into();
         let arm = self.arm()?;
         Some(match self {
-            Self::RayInBand { .. } => AIMED_PAIR.recourse(arm, at),
-            Self::Corner { volume, .. } => volume.recourse(at)?,
+            Self::RayInBand { .. } => geom_brep::recourse::End::Sized(AIMED_PAIR, arm),
+            Self::Corner { volume, .. } => volume.end()?,
             Self::Escalated { .. }
             | Self::ZeroVolume { .. }
             | Self::Straddles { .. }
             | Self::Props { .. }
             | Self::Band { .. }
             | Self::Ray { .. }
-            | Self::SignUnresolved { .. } => geom_brep::recourse::Unsized::Defect.recourse(arm, at),
+            | Self::SignUnresolved { .. } => {
+                geom_brep::recourse::End::Unsized(geom_brep::recourse::Unsized::Defect, arm)
+            }
         })
     }
 }
@@ -8263,7 +8282,7 @@ pub trait AtRestPolicy:
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
         locus: &[&geom_brep::LocusCertificate<Self>],
@@ -8286,7 +8305,7 @@ pub trait AtRestPolicy:
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError>;
@@ -8687,7 +8706,7 @@ impl AtRestPolicy for f64 {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
         locus: &[&geom_brep::LocusCertificate<Self>],
@@ -8702,7 +8721,7 @@ impl AtRestPolicy for f64 {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
@@ -8897,7 +8916,7 @@ impl AtRestPolicy for geom_core::Probe {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
         locus: &[&geom_brep::LocusCertificate<Self>],
@@ -8912,7 +8931,7 @@ impl AtRestPolicy for geom_core::Probe {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
@@ -9105,7 +9124,7 @@ impl AtRestPolicy for geom_core::interval::Interval {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
         locus: &[&geom_brep::LocusCertificate<Self>],
@@ -9120,7 +9139,7 @@ impl AtRestPolicy for geom_core::interval::Interval {
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
@@ -9304,7 +9323,7 @@ where
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
         locus: &[&geom_brep::LocusCertificate<Self>],
@@ -9319,7 +9338,7 @@ where
         start: Point3<Self>,
         end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_core::Lever<Self>,
+        reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
@@ -9520,7 +9539,7 @@ where
         _start: Point3<Self>,
         _end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        _reach: geom_core::Lever<Self>,
+        _reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         _stated: Option<&geom_brep::StatedImage<Self>>,
         _locus: &[&geom_brep::LocusCertificate<Self>],
@@ -9534,7 +9553,7 @@ where
         _start: Point3<Self>,
         _end: Point3<Self>,
         surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        _reach: geom_core::Lever<Self>,
+        _reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         _stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {

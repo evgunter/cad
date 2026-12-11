@@ -96,7 +96,7 @@ use crate::eval::{ContentKey, Evaluation, NamingKey, NodeStanding};
 use crate::ident::DocumentId;
 use crate::names::{EntityKey, EntityRef, StableName};
 use crate::node::RecipeNodeId;
-use crate::product::sources_of;
+use crate::product::node_sources;
 
 /// The pick's two ray queries: the patches, then each patch's triangles.
 const PICK_PATCHES: geom_core::k_stats::QuerySite =
@@ -969,8 +969,9 @@ struct PickEntry {
     body: crate::eval::Held<f64>,
     naming_key: NamingKey,
     /// The computing frame of the run the body was built in
-    /// ([`Evaluation::computing_frame`]): no key hashes it, and a body
+    /// (`Evaluation::computing_frame`): no key hashes it, and a body
     /// built in another frame is another body under the same keys.
+    #[cfg(any(test, feature = "test-support"))]
     built_in: Option<[u64; 7]>,
     /// δ and the ambient ε and k, by bit pattern.
     tolerances: [u64; 3],
@@ -1284,13 +1285,12 @@ impl NodePick {
         delta: f64,
         tol: Tol,
     ) -> Result<Self, NodePickError> {
-        let value = eval.usable(node)?;
         // The payload's body-denoting sources, tagged with the SAME
         // output-body indices the node's name table keys its rows by
-        // (`product::sources_of` — the one shipped enumeration; using
+        // (`product::node_sources` — the one shipped enumeration; using
         // anything else here would re-mint the pairing this door
         // exists to guarantee).
-        let Some(sources) = sources_of(value) else {
+        let Some(sources) = node_sources(eval, node)? else {
             return Err(NodePickError::NotABody { node });
         };
         let Some((_, body_arc, _, _)) = sources.into_iter().find(|(ix, _, _, _)| *ix == body)
@@ -1328,24 +1328,37 @@ impl NodePick {
         tol: Tol,
         memo: &mut PickMemo,
     ) -> Result<Self, NodePickError> {
-        let value = eval.usable(node)?;
-        let Some(sources) = sources_of(value) else {
+        let Some(sources) = node_sources(eval, node)? else {
             return Err(NodePickError::NotABody { node });
         };
         let Some((_, body_arc, _, _)) = sources.into_iter().find(|(ix, _, _, _)| *ix == body)
         else {
             return Err(NodePickError::NoSuchBody { node, body });
         };
+        // The node's keys, a value's or a family's: it has sources, so it
+        // evaluated.
+        let value = eval
+            .result(node)
+            .and_then(|result| {
+                Some(Keys {
+                    content_key: result.content_key()?,
+                    naming_key: result.naming_key()?,
+                })
+            })
+            .unwrap_or_else(|| unreachable!("{node:?} has sources, so it evaluated"));
         memo.open();
         let tolerances = tolerance_bits(delta, tol);
         let picture = memo.picture;
         if let Some(entry) = memo.nodes.get_mut(&(node, body))
             && entry.pick.document == eval.document
-            && ((entry.content_key == value.content_key
-                && entry.naming_key == value.naming_key
-                && entry.built_in == eval.computing_frame())
-                || entry.body.same(body_arc.holding()))
             && entry.tolerances == tolerances
+            && {
+                let keyed =
+                    entry.content_key == value.content_key && entry.naming_key == value.naming_key;
+                #[cfg(any(test, feature = "test-support"))]
+                let keyed = keyed && entry.built_in == eval.computing_frame();
+                keyed || entry.body.same(body_arc.holding())
+            }
         {
             entry.picture = picture;
             memo.patches.keep(&entry.keys);
@@ -1359,7 +1372,10 @@ impl NodePick {
             entry.pick = pick.clone();
             entry.content_key = value.content_key;
             entry.naming_key = value.naming_key;
-            entry.built_in = eval.computing_frame();
+            #[cfg(any(test, feature = "test-support"))]
+            {
+                entry.built_in = eval.computing_frame();
+            }
             memo.keep_tables(&keys);
             memo.node_hits += 1;
             return Ok(pick);
@@ -1383,6 +1399,7 @@ impl NodePick {
                 content_key: value.content_key,
                 body: body_arc.holding().clone(),
                 naming_key: value.naming_key,
+                #[cfg(any(test, feature = "test-support"))]
                 built_in: eval.computing_frame(),
                 tolerances,
                 pick: pick.clone(),
@@ -1444,8 +1461,7 @@ impl NodePick {
         delta: f64,
         tol: Tol,
     ) -> Result<Vec<Self>, NodePickError> {
-        let value = eval.usable(node)?;
-        let Some(sources) = sources_of(value) else {
+        let Some(sources) = node_sources(eval, node)? else {
             return Err(NodePickError::NotABody { node });
         };
         sources
@@ -1470,8 +1486,7 @@ impl NodePick {
         tol: Tol,
         memo: &mut PickMemo,
     ) -> Result<Vec<Self>, NodePickError> {
-        let value = eval.usable(node)?;
-        let Some(sources) = sources_of(value) else {
+        let Some(sources) = node_sources(eval, node)? else {
             return Err(NodePickError::NotABody { node });
         };
         sources
@@ -1648,13 +1663,13 @@ impl NodePick {
         &self,
         eval: &Evaluation<f64>,
     ) -> Result<Vec<BoundaryRim>, NameLookupError> {
-        let value = self.admitted(eval)?;
+        let sources = self.admitted(eval)?;
         let edges = self.mesh.boundaries.iter().map(|boundary| boundary.edge);
         // The body this part was drawn from, read the way
         // [`NodePick::build`] reads it, so the two cannot disagree
         // about which body index means which body.
-        let drawn = sources_of(value)
-            .and_then(|sources| sources.into_iter().find(|(ix, _, _, _)| *ix == self.body));
+        let drawn =
+            sources.and_then(|sources| sources.into_iter().find(|(ix, _, _, _)| *ix == self.body));
         let Some((_, body, _, _)) = drawn else {
             let fault = RimNameFault::NoBody {
                 node: self.node,
@@ -1700,15 +1715,16 @@ impl NodePick {
     }
 
     /// **The preamble every name door runs**: the pairing (DI3, A2a),
-    /// then the node's standing, answering its value.
-    fn admitted<'e>(
+    /// then the node's standing, answering its body-denoting sources
+    /// ([`node_sources`]).
+    fn admitted(
         &self,
-        eval: &'e Evaluation<f64>,
-    ) -> Result<&'e crate::eval::NodeValue<f64>, NameLookupError> {
+        eval: &Evaluation<f64>,
+    ) -> Result<Option<Vec<crate::product::Source0<f64>>>, NameLookupError> {
         if let Some(m) = crate::ident::mispaired(self.document, eval.document) {
             return Err(m.into());
         }
-        Ok(eval.usable(self.node)?)
+        Ok(node_sources(eval, self.node)?)
     }
 
     /// One entity of this part's body, named through its node's table.
@@ -2036,7 +2052,7 @@ impl Walk {
             }
         }
         for target in targets.iter().chain(&marked) {
-            eval.usable(target.node)?;
+            eval.built(target.node)?;
         }
         // Targets read in their space's coordinates share one space.
         let mut undrawn = targets.iter().filter(|target| !target.drawn);
@@ -2676,6 +2692,13 @@ fn grouped<K: Clone + PartialEq>(
     groups
 }
 
+/// A node's two keys, a value's or a family's, as the pick memo keys a
+/// node's mesh by them.
+struct Keys {
+    content_key: crate::eval::ContentKey,
+    naming_key: crate::eval::NamingKey,
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod tests {
@@ -2749,6 +2772,48 @@ mod tests {
             .expect("the memo answers");
         assert!(std::sync::Arc::ptr_eq(&built, &served));
         assert_eq!((memo.table_hits(), memo.table_misses()), (1, 1));
+    }
+
+    /// **A patch split where the patches join is never served a stored
+    /// table.** The rod sliver through one memo over three pictures, each
+    /// face answered from the patch memo after the first and each split
+    /// again where the patches join: a split patch names no entry
+    /// (`mesh::PatchKeys::stored`), so its table is built every picture,
+    /// the others are served from the second on, and the index is the one
+    /// a build of every table makes.
+    #[test]
+    fn a_patch_split_where_the_patches_join_is_built_every_picture() {
+        let body = sweep::test_support::rod_sliver(Tol::witness());
+        let mut memo = PickMemo::new();
+        for picture in 0..3 {
+            let tess = tessellate_with(&body, 2e-2, Tol::witness(), &mut memo.patches)
+                .expect("the sliver meshes");
+            let n = tess.mesh.patches.len();
+            let split = (0..n).filter(|&i| tess.keys.stored(i).is_none()).count();
+            assert!(
+                split >= 2,
+                "picture {picture}: the join split both faces of the arc"
+            );
+            let served = MeshPick::build_with(&tess.mesh, &tess.keys, &mut memo)
+                .expect("the memoised index builds");
+            let fresh = MeshPick::build_every_table(&tess.mesh).expect("the index builds");
+            assert_eq!(
+                format!("{served:?}"),
+                format!("{fresh:?}"),
+                "picture {picture}: the memoised index is the fresh one"
+            );
+            let want = if picture == 0 {
+                (0, n)
+            } else {
+                (n - split, split)
+            };
+            assert_eq!(
+                (memo.table_hits(), memo.table_misses()),
+                want,
+                "picture {picture}: split patches built, the rest served"
+            );
+            memo.end_picture();
+        }
     }
 
     /// A served table whose triangle count is not the mesh patch's

@@ -125,6 +125,7 @@ fn tangency_gap(c: Point2<f64>, r: f64, side: &Carrier<f64>, incoming: bool) -> 
             (d - (radius + r)).abs().min((d - (radius - r).abs()).abs())
         }
         Carrier::Line { anchor, dir } => {
+            let dir = dir.get();
             let v = c - anchor;
             let along = v.x * dir.x + v.y * dir.y;
             let perp = (v.x * dir.y - v.y * dir.x).abs();
@@ -335,6 +336,7 @@ fn check_overruns(
                     ..
                 } => (touch.distance(sc) - sr).abs(),
                 Carrier::Line { anchor, dir } => {
+                    let dir = dir.get();
                     let v = touch - anchor;
                     (v.x * dir.y - v.y * dir.x).abs()
                 }
@@ -511,7 +513,7 @@ fn an_arc_fillet_a_later_step_completes_draws_its_fillet_circle() {
     );
     assert!(
         matches!(c.arrival, Some(Carrier::Line { anchor, dir })
-            if anchor.distance(Point2::new(0.0, 3.0)) < 1e-12 && (dir.x + 1.0).abs() < 1e-12),
+            if anchor.distance(Point2::new(0.0, 3.0)) < 1e-12 && (dir.get().x + 1.0).abs() < 1e-12),
         "the arrival line through the bound point: {c:?}"
     );
     let Some(FilletFit::Fillet(Carrier::Circle { centre, radius, .. })) = c.fit else {
@@ -556,11 +558,11 @@ fn a_bare_fillet_draws_its_lines_and_its_fillet_circle() {
     };
     assert_eq!(c.step, 2, "filed against the fillet step");
     assert!(
-        matches!(c.incoming, Carrier::Line { anchor, dir } if near(anchor, 0.0, 0.0) && dir.x == 1.0),
+        matches!(c.incoming, Carrier::Line { anchor, dir } if near(anchor, 0.0, 0.0) && dir.get().x == 1.0),
         "the incoming ray: {c:?}"
     );
     assert!(
-        matches!(c.arrival, Some(Carrier::Line { anchor, dir }) if near(anchor, 3.0, 2.0) && dir.y == 1.0),
+        matches!(c.arrival, Some(Carrier::Line { anchor, dir }) if near(anchor, 3.0, 2.0) && dir.get().y == 1.0),
         "the arrival line through its anchor: {c:?}"
     );
     let Some(FilletFit::Fillet(Carrier::Circle { centre, radius, .. })) = c.fit else {

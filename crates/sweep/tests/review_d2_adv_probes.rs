@@ -137,7 +137,6 @@ fn realized_or_none(op: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> Option<Body<
         op,
         &finished("operand A", a.clone(), Tol::witness()),
         &finished("operand B", b.clone(), Tol::witness()),
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -398,8 +397,7 @@ fn class(e: &BlendError) -> &'static str {
         BlendError::WedgeUnsettled { .. } => "WedgeUnsettled",
         BlendError::Escalated { .. } => "Escalated",
         BlendError::RepeatedEdge { .. } => "RepeatedEdge(row 1)",
-        BlendError::NonpositiveSize { .. } => "NonpositiveSize(row 1)",
-        BlendError::SizeBeyondRange { .. } => "SizeBeyondRange(row 1(b))",
+        BlendError::Size { .. } => "Size(row 1 or 1(b))",
         BlendError::ComputedSize { .. } => "ComputedSize(row 1(b))",
         BlendError::UnsupportedChain { .. } => "UnsupportedChain(row 2)",
         BlendError::UnsupportedGeometry { .. } => "UnsupportedGeometry(row 2)",

@@ -1,11 +1,10 @@
 //! Rows for the split's whole-face parallelism door
 //! ([`super::parallel_face`]).
 
-use geom_brep::NormalAlignment;
 use geom_core::{Band, Point3, Tol, Vec3};
 
 use super::parallel_face::{
-    COPLANAR, COPLANAR_STRADDLE, FaceAlignment, FaceReach, FaceUnreached, face_alignment,
+    COPLANAR_STRADDLE, FaceAlignment, FaceUnreached, SectorReach, face_alignment,
 };
 use super::rules::{Graze, WallReading, apply_rule_a};
 use super::{PlaneSide, SplitPlane};
@@ -55,10 +54,10 @@ fn hinged_plane(theta: f64, tol: Tol) -> SplitPlane<f64> {
 /// mid-side corner reads flat.** The slab's top face against a plane along
 /// its side through the middle vertex, tilted `0.5ε` per unit, either way:
 ///
-/// - at the corner's arm (the side's two edges, each 1 long) the tilt
-///   reads `0.5ε`, a Zero: nothing parts from the plane near the vertex;
-/// - through the door, at the face's reach, it reads oblique: the face
-///   stands `50ε` off the plane at depth 100.
+/// at the corner's arm (the side's two edges, each 1 long) the tilt is
+/// `0.5ε`, nothing parting from the plane near the vertex, but through the
+/// door, at the face's reach, it reads oblique: the face stands `50ε` off
+/// the plane at depth 100.
 ///
 /// Red where the door levers the verdict at the corner's arm: the face
 /// then reads parallel.
@@ -72,26 +71,19 @@ fn a_face_a_hundred_deep_is_not_read_parallel_where_its_mid_side_corner_reads_fl
         let label = format!("tilt {k}·ε per unit");
         let plane = hinged_plane(k * band.zero(), tol);
         let star = Star::walk(&body, vertex, &tips, band).unwrap();
-        let sector = star
+        let k = star
             .sectors
             .iter()
-            .find(|s| s.face == top)
+            .position(|s| s.face == top)
             .expect("the vertex's star holds the top face");
-        let StarFace::Tangent(n_top) = sector.at else {
-            panic!("a plane face has a tangent plane")
-        };
         assert!(
-            star.bounds.iter().any(|b| !b.real),
+            star.bounds.iter().any(|b| !b.real()),
             "{label}: the wide corner is cut at a divider"
         );
-        let near =
-            geom_brep::normal_alignment(COPLANAR, plane.normal.get(), n_top, sector.arm, band);
-        assert!(
-            matches!(near, Ok(NormalAlignment::Parallel(_))),
-            "{label}: at the corner's arm the tilt is a Zero: {near:?}"
-        );
-        let reach = FaceReach::from_vertex(&body, vertex, top, band).unwrap();
-        let over = face_alignment(&reach, plane.normal, n_top, band);
+        let SectorReach::Tangent(reach) = SectorReach::of(&body, &star, k, band).unwrap() else {
+            panic!("a plane face has a tangent plane")
+        };
+        let over = face_alignment(&reach, plane.normal, band);
         assert!(
             matches!(over, Ok(FaceAlignment::Oblique(_))),
             "{label}: at the face's reach it is not parallel: {over:?}"
@@ -127,23 +119,26 @@ fn a_tilt_within_the_band_at_one_reach_and_past_it_at_the_other_refuses() {
     let (body, cap) = crate::test_support_fixtures::cone_cap(0.01f64.atan(), 100.0, tol);
     let vertex = body.vertices().next().map(|(k, _)| k).unwrap();
     let star = Star::walk(&body, vertex, &SlitTips::default(), band).unwrap();
-    let sector = star
+    let k = star
         .sectors
         .iter()
-        .find(|s| s.face == cap)
+        .position(|s| s.face == cap)
         .expect("the rim vertex's star holds the cap");
+    let sector = &star.sectors[k];
     let StarFace::Tangent(outward) = sector.at else {
         panic!("the cap has a tangent plane at its rim")
     };
     let across = outward.vec().cross(Vec3::unit_z()).normalize();
-    let reach = FaceReach::from_vertex(&body, vertex, cap, band).unwrap();
+    let SectorReach::Tangent(reach) = SectorReach::of(&body, &star, k, band).unwrap() else {
+        panic!("the cap has a tangent plane at its rim")
+    };
     let read = |sine: f64| {
         let plane = crate::test_support_fixtures::split_plane(
             Point3::origin(),
             outward.vec() + across * sine,
             tol,
         );
-        face_alignment(&reach, plane.normal, outward, band)
+        face_alignment(&reach, plane.normal, band)
     };
     let eps = band.zero();
     let flat = read(0.004 * eps);
@@ -195,7 +190,13 @@ fn a_face_holding_a_lone_vertex_has_no_reach_from_below() {
         boundary_reach_below_past_scaffolding(&body, top, pivot).map(|_| ()),
         Err(BoundaryReachUnread::LoneVertex)
     );
-    let reach = FaceReach::from_vertex(&body, corner, top, band).map(|_| ());
+    let star = Star::walk(&body, corner, &SlitTips::default(), band).unwrap();
+    let k = star
+        .sectors
+        .iter()
+        .position(|s| s.face == top)
+        .expect("the corner's star holds the top face");
+    let reach = SectorReach::of(&body, &star, k, band).map(|_| ());
     assert_eq!(
         reach,
         Err(FaceUnreached::Boundary {
@@ -344,9 +345,9 @@ fn a_graze_at_a_cones_apex_is_read_along_its_ruling() {
     let star = Star::walk(&body, vertex, &SlitTips::default(), band).unwrap();
     let n = star.bounds.len();
     let short = (0..n)
-        .find(|&k| star.bounds[k].real && star.bounds[k].dir.y == 0.0)
+        .find(|&k| star.bounds[k].real() && star.bounds[k].dir.get().y == 0.0)
         .expect("the ruling on azimuth 0 leaves the apex");
-    let ruling = star.bounds[short].dir;
+    let ruling = star.bounds[short].dir.get();
     let StarFace::Apex(apex) = star.sectors[short].at else {
         panic!("the vertex is the cone's apex")
     };

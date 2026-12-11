@@ -7,25 +7,22 @@
 //! to the member's values and every definition reaching them bound again
 //! ([`crate::Doc::bind_member`]), and over the results with each
 //! operation it reads as a member replaced by that member
-//! ([`overlay`]). A read of a family whole — a list entry spliced in,
-//! `…xs`, or an indexed read `xs[i]`, a selection's among them —
-//! reads the family the member stands for ([`super::NodeValue::whole`]):
-//! a family of bodies, which is one value, or a family of anything else,
-//! which is its members alone ([`super::Whole`]) and which each reader
-//! refuses or reads the members of, as `wire`'s operand door states. So
-//! one operation may read a family plainly at one seat and whole at
-//! another. A member that refuses
-//! refuses the family, naming the member.
+//! ([`Overlay`]). A read of a family whole — a list entry spliced in,
+//! `…xs`, a product — reads the family the member stands for
+//! ([`super::NodeValue::whole`]) through the one door,
+//! [`super::FamilyResult::bodies`]: the family of bodies its read
+//! gathers at a port, one place per member in index order, `None` at a
+//! member that holds no body there. An indexed read `xs[i]`, a
+//! selection's among them, reads member `i` alone and gathers nothing.
+//! So one operation may read a family plainly at one seat and whole at
+//! another. A member that refuses refuses the family, naming the member.
 //!
-//! A family of bodies is its members' bodies as an `Instances`
-//! payload, one place per member in index order, `None` at a member
-//! that is a boolean's empty result; it is named `Member { at, of }`
-//! over each member's own names, each body at its member's place
-//! ([`crate::names::name_family`]). A family of anything else is no
-//! one value: its result is [`NodeResult::Members`], its members and
-//! nothing whole. Each keeps each member's whole value ([`Members`]),
-//! which is what a reader of one member reads, and what the memo serves
-//! a member from.
+//! Every family is no one value: its result is [`NodeResult::Members`],
+//! its members and nothing whole, bodies included. It keeps each
+//! member's whole value ([`Members`]), which is what a reader of one
+//! member reads, and what the memo serves a member from; a gathered
+//! family is named `Member { at, of }` over each member's own names,
+//! each body at its member's place ([`crate::names::name_family`]).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -33,9 +30,9 @@ use std::sync::Arc;
 use geom_core::Decide;
 
 use super::memo::KeyHasher;
+use super::results::Results;
 use super::{
-    ContentKey, NamingKey, NodeError, NodeErrorKind, NodeResult, NodeStep, NodeValue, ValuePayload,
-    tag,
+    ContentKey, NamingKey, NodeError, NodeErrorKind, NodeResult, NodeStep, NodeValue, tag,
 };
 use crate::doc::Doc;
 use crate::node::RecipeNodeId;
@@ -74,7 +71,7 @@ impl<T: topo::AtRestPolicy + Decide> Members<T> {
 
     /// **The place of the member at `at`**, its index values: its
     /// position among the members, which is its body's place in the
-    /// family's names and in its `Instances` payload.
+    /// family's names and among the bodies its read gathers.
     pub(crate) fn position(&self, at: &[u32]) -> Option<usize> {
         self.members
             .binary_search_by(|(values, _)| values.as_slice().cmp(at))
@@ -251,48 +248,57 @@ pub(super) fn listing_steps(
     Ok(Some(steps))
 }
 
-/// **`results` at one member**: each family a member of whose stands
-/// at `bound` replaced by that member, which keeps the family for the
-/// seats that read it whole ([`super::NodeValue::whole`]).
-fn overlay<T: topo::AtRestPolicy + Decide>(
-    results: &BTreeMap<RecipeNodeId, NodeResult<T>>,
-    bound: &BTreeMap<VarId, u32>,
-) -> BTreeMap<RecipeNodeId, NodeResult<T>> {
-    results
-        .iter()
-        .map(|(&id, result)| {
-            let member = match result {
-                NodeResult::Ok(value) => value.members.as_ref().and_then(|members| {
-                    members.bound_at(bound).map(|member| NodeValue {
-                        family: Some(super::Whole::Value(Arc::new(value.clone()))),
-                        ..member.clone()
-                    })
-                }),
-                NodeResult::Members(family) => {
-                    family.members.bound_at(bound).map(|member| NodeValue {
-                        family: Some(super::Whole::Members(Arc::new(family.clone()))),
-                        ..member.clone()
-                    })
+/// **`results` as every member of one family reads them**, before its
+/// own members are put in ([`Self::at`]): each failed entry read as
+/// poisoned through it, which is all a reader asks of a failed
+/// operation (it stands as the nearest failed ancestor of whatever reads
+/// it), and every family a member may stand in for.
+struct Overlay<'a, T: topo::AtRestPolicy + Decide> {
+    poisoned: Results<'a, T>,
+    families: Vec<(RecipeNodeId, &'a Arc<super::FamilyResult<T>>)>,
+}
+
+impl<'a, T: topo::AtRestPolicy + Decide> Overlay<'a, T> {
+    fn new(results: &'a BTreeMap<RecipeNodeId, NodeResult<T>>) -> Self {
+        let mut poisoned = BTreeMap::new();
+        let mut families = Vec::new();
+        for (&id, result) in results {
+            match result {
+                NodeResult::Failed(_) => {
+                    poisoned.insert(id, NodeResult::Poisoned { through: id });
                 }
-                NodeResult::Failed(_) | NodeResult::Poisoned { .. } => None,
-            };
-            // A failed operation stands as the nearest failed ancestor
-            // of whatever reads it, which is all a reader asks of it.
-            let result = match (member, result) {
-                (Some(member), _) => NodeResult::Ok(member),
-                (None, NodeResult::Ok(value)) => NodeResult::Ok(value.clone()),
-                // A family over indices this member does not bind all of
-                // is read as it stands, which the yield rules confine to
-                // a read of it whole.
-                (None, NodeResult::Members(family)) => NodeResult::Members(family.clone()),
-                (None, NodeResult::Failed(_)) => NodeResult::Poisoned { through: id },
-                (None, NodeResult::Poisoned { through }) => {
-                    NodeResult::Poisoned { through: *through }
-                }
-            };
-            (id, result)
-        })
-        .collect()
+                NodeResult::Members(family) => families.push((id, family)),
+                NodeResult::Ok(_) | NodeResult::Poisoned { .. } => {}
+            }
+        }
+        Self {
+            poisoned: Results::over_map(results, poisoned),
+            families,
+        }
+    }
+
+    /// **The results at one member**: each family a member of whose
+    /// stands at `bound` replaced by that member, which keeps the family
+    /// for the seats that read it whole ([`super::NodeValue::whole`]). A
+    /// family over indices this member does not bind all of is read as
+    /// it stands, which the yield rules confine to a read of it whole.
+    fn at(&self, bound: &BTreeMap<VarId, u32>) -> Results<'_, T> {
+        let members = self
+            .families
+            .iter()
+            .filter_map(|&(id, family)| {
+                let member = family.members.bound_at(bound)?;
+                Some((
+                    id,
+                    NodeResult::Ok(NodeValue {
+                        family: Some(Arc::clone(family)),
+                        ..member.clone()
+                    }),
+                ))
+            })
+            .collect();
+        Results::over(&self.poisoned, members)
+    }
 }
 
 /// **The node `id`, evaluated once per member** of the indices `chain`
@@ -312,13 +318,13 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
     id: RecipeNodeId,
     chain: &[VarId],
     results: &BTreeMap<RecipeNodeId, NodeResult<T>>,
-    prior: Option<&Arc<Members<T>>>,
+    prior: super::FamilyPrior<'_, T>,
     cancel: &super::CancelToken,
     op_env: &super::wire::OpEnv<'_, T>,
     eval_member: impl Fn(
         &crate::expr::VarEnv<T>,
-        &BTreeMap<RecipeNodeId, NodeResult<T>>,
-        Option<&NodeValue<T>>,
+        &Results<'_, T>,
+        super::NodePrior<'_, T>,
         &super::wire::OpEnv<'_, T>,
         &[(VarId, i64)],
     ) -> NodeStep<T>,
@@ -329,6 +335,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             kind,
             escalations: Arc::new(Vec::new()),
             sym: Arc::default(),
+            keys: None,
         }),
         reused: false,
     };
@@ -342,6 +349,13 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             doc.bind_member(nominal, at);
         },
     );
+    // Each member is looked up at its own keys: in the evaluation's
+    // family by its values, or in the drive's store.
+    let prior_members = match prior {
+        super::FamilyPrior::Held(p) => Some(p),
+        super::FamilyPrior::None | super::FamilyPrior::Store(..) => None,
+    };
+    let overlay = Overlay::new(results);
     let mut members = Vec::new();
     let mut reused = true;
     for member in listed {
@@ -364,6 +378,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         let bound: BTreeMap<VarId, u32> =
             chain.iter().copied().zip(narrow.iter().copied()).collect();
         let member_op_env = super::wire::OpEnv {
+            #[cfg(any(test, feature = "test-support"))]
             twist: op_env.twist,
             boolean_sweep: op_env.boolean_sweep,
             parts: op_env.parts,
@@ -379,8 +394,13 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             },
             mints: op_env.mints,
         };
-        let over = overlay(results, &bound);
-        let prior_member = prior.and_then(|m| m.at(&narrow));
+        let over = overlay.at(&bound);
+        let prior_member = match prior {
+            super::FamilyPrior::Store(store, box_) => super::NodePrior::Store(store, box_),
+            super::FamilyPrior::None | super::FamilyPrior::Held(_) => prior_members
+                .and_then(|m| m.at(&narrow))
+                .map_or(super::NodePrior::None, super::NodePrior::Held),
+        };
         let step = eval_member(&member_env, &over, prior_member, &member_op_env, &at);
         reused &= step.reused;
         match step.result {
@@ -409,10 +429,12 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         over: chain.into(),
         members,
     };
-    Ok(match family_value(id, members) {
-        Ok(result) => NodeStep { result, reused },
-        Err(kind) => fail(kind),
-    })
+    // A family whose names do not gather refuses as one value's would.
+    let result = match family_value(id, members) {
+        Ok(result) => result,
+        Err(kind) => return Ok(fail(kind)),
+    };
+    Ok(NodeStep { result, reused })
 }
 
 /// **A member's content key**: its operation's at the member's values,
@@ -445,19 +467,21 @@ pub(super) fn at_words(at: &[(VarId, i64)]) -> impl Iterator<Item = u64> + '_ {
     })
 }
 
-/// **The family's result**: a family of bodies as one value, their
-/// `Instances`, each body named at its member's place; any other as
-/// [`NodeResult::Members`], its members and no whole value. Its keys
-/// are its members', in order.
+/// **The family's result** ([`NodeResult::Members`]): its members, and
+/// what they carry together; no whole value, a family of bodies among
+/// them, which a read of one of its ports gathers
+/// ([`super::FamilyResult::bodies`]), gathered here at each port its
+/// members hold bodies at ([`super::FamilyResult::ports`]). Its keys are
+/// its members', in order.
+///
+/// # Errors
+///
+/// The gather's refusal, a family whose names do not gather
+/// ([`crate::names::name_family`]), as one value's naming refuses it.
 pub(super) fn family_value<T: topo::AtRestPolicy + Decide>(
     id: RecipeNodeId,
     members: Members<T>,
 ) -> Result<NodeResult<T>, NodeErrorKind> {
-    let bodies: Option<Vec<Option<&super::Framed<T>>>> = members
-        .members
-        .iter()
-        .map(|(_, value)| value.payload.one_body())
-        .collect();
     let mut content = KeyHasher::new();
     let mut naming = KeyHasher::new();
     content.write_tag(tag::member::FAMILY);
@@ -471,32 +495,6 @@ pub(super) fn family_value<T: topo::AtRestPolicy + Decide>(
             h.write_u64((key >> 64) as u64);
         }
     }
-    let whole = match bodies {
-        Some(bodies) => {
-            let tables: Vec<(crate::names::MemberAt, &crate::names::NameTable)> = members
-                .members
-                .iter()
-                .map(|(values, value)| {
-                    let table = value
-                        .output(0)
-                        .map(super::OutputNames::table)
-                        .unwrap_or_else(|| unreachable!("a body's value names its output"));
-                    (members.member_at(values), table)
-                })
-                .collect();
-            let raw: Vec<Option<&topo::Body<T>>> = bodies
-                .iter()
-                .map(|body| body.map(super::Framed::body))
-                .collect();
-            let table =
-                crate::names::name_family(id, &tables, &raw).map_err(NodeErrorKind::Naming)?;
-            Some((
-                ValuePayload::Instances(bodies.into_iter().map(|body| body.cloned()).collect()),
-                Arc::from([super::OutputNames::new(table, Arc::default())]),
-            ))
-        }
-        None => None,
-    };
     // A family carries its members' carries together, each member's
     // as its own: every member is evaluated on its own, so its records
     // are keyed in its own arena, a boolean member's riding its payload.
@@ -520,38 +518,23 @@ pub(super) fn family_value<T: topo::AtRestPolicy + Decide>(
             marks: value.marks.to_vec(),
         });
     }
-    let members = Arc::new(members);
-    let content_key = content.finish();
-    let naming_key = NamingKey(naming.finish().0);
-    Ok(match whole {
-        Some((payload, outputs)) => NodeResult::Ok(NodeValue {
-            payload,
-            outputs,
-            carry,
-            coincidences: coincidences.into(),
-            motion: None,
-            members: Some(members),
-            family: None,
-            verdicts: Arc::new(log.verdicts),
-            escalations: Arc::new(log.escalations),
-            marks: Arc::new(log.marks),
-            witness: super::WitnessSlot {},
-            content_key,
-            naming_key,
-            sym: Arc::default(),
-        }),
-        None => NodeResult::Members(super::FamilyResult {
-            members,
-            carry,
-            coincidences: coincidences.into(),
-            verdicts: Arc::new(log.verdicts),
-            escalations: Arc::new(log.escalations),
-            marks: Arc::new(log.marks),
-            content_key,
-            naming_key,
-            sym: Arc::default(),
-        }),
-    })
+    let family = super::FamilyResult {
+        node: id,
+        members: Arc::new(members),
+        carry,
+        coincidences: coincidences.into(),
+        verdicts: Arc::new(log.verdicts),
+        escalations: Arc::new(log.escalations),
+        marks: Arc::new(log.marks),
+        content_key: content.finish(),
+        naming_key: NamingKey(naming.finish().0),
+        sym: Arc::default(),
+        gathered: super::Gathered::default(),
+    };
+    for &port in family.ports() {
+        family.bodies(port)?;
+    }
+    Ok(NodeResult::Members(Arc::new(family)))
 }
 
 #[cfg(test)]
@@ -601,6 +584,7 @@ mod tests {
         let nominal = doc.var_env::<f64>();
         let entry = parts::PartStore::<f64>::new(None, topo::SweepStrategy::Realized, tol).finish();
         let op_env = wire::OpEnv {
+            #[cfg(any(test, feature = "test-support"))]
             twist: None,
             boolean_sweep: topo::SweepStrategy::Realized,
             parts: &entry.reached,
@@ -621,7 +605,7 @@ mod tests {
             id,
             &[k],
             &BTreeMap::new(),
-            None,
+            crate::eval::FamilyPrior::None,
             cancel,
             &op_env,
             |_, _, _, _, at| {
@@ -668,17 +652,129 @@ mod tests {
             seen.set(seen.get() + 1);
         });
         let Ok(NodeStep {
-            result: NodeResult::Ok(value),
+            result: NodeResult::Members(family),
             ..
         }) = step
         else {
             panic!("a family of five evaluates");
         };
         assert_eq!(evaluated, 5, "one evaluation per member");
-        let members = value
-            .members
-            .as_ref()
-            .expect("a family's value holds its members");
-        assert_eq!(members.members.len(), 5, "five members held");
+        assert_eq!(family.members.members.len(), 5, "five members held");
+    }
+
+    /// **Every view of a family is the family it was read from**: each
+    /// member's view points back at the one `Arc` the results hold, as
+    /// does the family read as it stands where a member binds none of
+    /// its indices. Red if the overlay copies the family into a view.
+    #[test]
+    fn every_view_of_a_family_shares_its_family() {
+        let (doc, k) = indexed(3);
+        let (step, _) = family(&doc, k, &CancelToken::new(), |_| {});
+        let Ok(NodeStep {
+            result: NodeResult::Members(held),
+            ..
+        }) = step
+        else {
+            panic!("a family of three evaluates");
+        };
+        let id = held.node;
+        let results = BTreeMap::from([(id, NodeResult::Members(Arc::clone(&held)))]);
+        let overlay = Overlay::new(&results);
+        for at in 0..3 {
+            let over = overlay.at(&BTreeMap::from([(k, at)]));
+            let Some(NodeResult::Ok(view)) = over.get(&id) else {
+                panic!("member {at} stands as one value");
+            };
+            let back = view
+                .family
+                .as_ref()
+                .expect("a member's view keeps its family");
+            assert!(
+                Arc::ptr_eq(back, &held),
+                "member {at}'s view points at the family the results hold"
+            );
+        }
+        let unbound = overlay.at(&BTreeMap::new());
+        let Some(NodeResult::Members(unbound)) = unbound.get(&id) else {
+            panic!("a family whose indices are not bound stands as a family");
+        };
+        assert!(
+            Arc::ptr_eq(unbound, &held),
+            "a family read as it stands is the family the results hold"
+        );
+    }
+
+    /// **A member reads every entry it does not replace where it
+    /// stands**: over a base of many values, a failed entry and a
+    /// family, each member's results hold the member of the family alone
+    /// of their own, every value read is the base's own entry (the very
+    /// one, not a copy of it), and the failed entry reads as poisoned
+    /// through itself. Red if a member's results copy the map they stand
+    /// over.
+    #[test]
+    fn a_member_reads_every_entry_it_does_not_replace_where_it_stands() {
+        let (doc, k) = indexed(3);
+        let (step, _) = family(&doc, k, &CancelToken::new(), |_| {});
+        let Ok(NodeStep {
+            result: NodeResult::Members(held),
+            ..
+        }) = step
+        else {
+            panic!("a family of three evaluates");
+        };
+        let at = |n: u64| RecipeNodeId::new(1, n);
+        let values: Vec<RecipeNodeId> = (0..64).map(at).collect();
+        let failed = at(64);
+        let mut results: BTreeMap<RecipeNodeId, NodeResult<f64>> = values
+            .iter()
+            .map(|&id| {
+                let value = NodeValue::hand_built(
+                    crate::names::NameTable::new(),
+                    crate::names::FragmentGroups::default(),
+                    Vec::new(),
+                );
+                (id, NodeResult::Ok(value))
+            })
+            .collect();
+        results.insert(
+            failed,
+            NodeResult::Failed(NodeError {
+                node: failed,
+                kind: NodeErrorKind::MissingInput { input: failed },
+                escalations: Arc::new(Vec::new()),
+                sym: Arc::default(),
+                keys: None,
+            }),
+        );
+        results.insert(held.node, NodeResult::Members(Arc::clone(&held)));
+        let overlay = Overlay::new(&results);
+        for member in 0..3 {
+            let over = overlay.at(&BTreeMap::from([(k, member)]));
+            assert_eq!(
+                over.replaced(),
+                1,
+                "member {member}'s results hold its member of the family alone"
+            );
+            assert!(
+                matches!(over.get(&held.node), Some(NodeResult::Ok(_))),
+                "member {member} reads its member of the family"
+            );
+            for id in &values {
+                let (Some(read), Some(base)) = (over.get(id), results.get(id)) else {
+                    panic!("member {member} reads {id:?}");
+                };
+                assert!(
+                    std::ptr::eq(read, base),
+                    "member {member} reads {id:?} as the base's own entry"
+                );
+            }
+            assert!(
+                matches!(
+                    over.get(&failed),
+                    Some(NodeResult::Poisoned { through }) if *through == failed
+                ),
+                "member {member} reads the failed entry as poisoned through it"
+            );
+        }
     }
 }

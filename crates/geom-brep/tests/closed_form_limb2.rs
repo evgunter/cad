@@ -96,7 +96,7 @@ fn certify(
         carrier.eval(t0),
         carrier.eval(t1),
         &lookup,
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band,
         NurbsLane::certified(),
     )
@@ -228,10 +228,25 @@ fn every_closed_form_kind_owes_limb_2_through_the_lane() {
         };
         let (start, end) = (carrier.eval(t0), carrier.eval(t1));
         let lane = NurbsLane::certified();
-        let edge = EdgeCurve::certify(spec, start, end, &lookup, fixture_lever(1.0), band(), lane)
-            .unwrap_or_else(|e| panic!("{name}: the exact carrier certifies: {e:?}"));
+        let edge = EdgeCurve::certify(
+            spec,
+            start,
+            end,
+            &lookup,
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
+            band(),
+            lane,
+        )
+        .unwrap_or_else(|e| panic!("{name}: the exact carrier certifies: {e:?}"));
         let at_rest = edge
-            .recertify(start, end, &lookup, fixture_lever(1.0), band(), lane)
+            .recertify(
+                start,
+                end,
+                &lookup,
+                geom_brep::ReachBounds::exact(fixture_lever(1.0)),
+                band(),
+                lane,
+            )
             .unwrap_or_else(|e| panic!("{name}: rest re-derives the certificate: {e:?}"));
         assert_eq!(
             format!("{at_rest:?}"),
@@ -478,16 +493,15 @@ fn a_twelve_kilometre_edge_refuses_as_the_kernel_limit_at_its_extent() {
     );
 }
 
-/// **A torus's composite is the limit**: on a torus with `R/r = 50`, at
-/// the gate's finest band, a Villarceau arc, which no closed form of the
-/// within-band reader reads, reads a bound far above the net's own
-/// rounding (the quartic composite's conditioning). It refuses as the
-/// kernel's approximation limit with the last-resort story, which claims
-/// no cause it cannot read off the bound and the width. The circle where
-/// a level plane cuts the same torus is coaxial with it, and the
-/// reader's closed form certifies it.
+/// **A thin torus's circles certify through its composite**: on a torus
+/// with `R/r = 50`, at the gate's finest band, a Villarceau arc, which no
+/// closed form of the within-band reader reads, certifies through limb
+/// 2's composite, posed about the tube's core (about the torus's centre
+/// it bounded the arc far above the net's own rounding and refused at
+/// the kernel's limit). So does the circle where a level plane cuts the
+/// same torus, coaxial with it.
 #[test]
-fn a_thin_torus_circle_refuses_as_the_kernel_limit_of_its_composite() {
+fn a_thin_torus_circle_certifies_through_its_composite() {
     let (big, small) = (10.0_f64, 0.2_f64);
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -519,22 +533,7 @@ fn a_thin_torus_circle_refuses_as_the_kernel_limit_of_its_composite() {
         u,
     );
     let got = certify(&torus, &bitangent, &outer, (0.25, 1.75), fine_band());
-    let Some((operand, bound, width, extent)) = kernel_limit(&got) else {
-        panic!("the kernel's limit: {got:?}");
-    };
-    assert_eq!(operand, geom::SurfaceKind::Torus);
-    assert!(
-        bound > geom_brep::KERNEL_LIMIT_ROUNDING_FACTOR * width,
-        "the bound is far above the net's rounding: {bound:e} against {width:e}"
-    );
-    assert!(extent > 1.0 && extent < 20.0, "the extent: {extent}");
-    let ending = got.unwrap_err().ending(geom_brep::recourse::Reading::Build);
-    assert!(
-        ending.as_deref().is_some_and(|e| e.contains("far above")
-            && !e.contains("conditioning")
-            && e.contains("last resort")),
-        "{ending:?}"
-    );
+    assert!(got.is_ok(), "the Villarceau arc: {got:?}");
 }
 
 /// The lemon sheet `R = −½, r = 1` about `z` through the origin, its

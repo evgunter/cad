@@ -1,0 +1,33 @@
+--- a/scripts/rustc-test-crates-opt0.sh
++++ b/scripts/rustc-test-crates-opt0.sh
+@@ -26,6 +26,30 @@
+ set -euo pipefail
+ rustc=$1
+ shift
++# CAD_LIBS_ONLY=1: the workspace-crate cache's primer. A test or bin unit of a
++# workspace member emits only its dep-info and an empty output file, so the
++# gate's own `cargo test --no-run` command builds every library unit exactly
++# as the gate does (same selection, same features, same hashes) and no binary.
++if [ "${CAD_LIBS_ONLY:-}" = 1 ]; then
++  skip=false; name=; out=; extra=; prev=; args=()
++  for arg in "$@"; do
++    case $arg in --test) skip=true ;; esac
++    case $prev/$arg in
++      --crate-type/bin) skip=true ;;
++      --crate-name/*) name=$arg ;;
++      --out-dir/*) out=$arg ;;
++      -C/extra-filename=*) extra=${arg#extra-filename=} ;;
++    esac
++    case $arg in --emit=*) args+=(--emit=dep-info) ;; *) args+=("$arg") ;; esac
++    prev=$arg
++  done
++  if $skip && [ "$name" != build_script_build ] && [ -n "$out" ]; then
++    "$rustc" "${args[@]}"
++    : > "$out/$name$extra"
++    chmod +x "$out/$name$extra"
++    exit 0
++  fi
++fi
+ test_crate=false
+ src=
+ level=none

@@ -18,10 +18,11 @@ use geom_core::{Affine3, Vec3};
 use sweep::blend::build::{chamfer_edges, fillet_edges};
 use sweep::{Extrusion, Revolution};
 use topo::{
-    AtRestBody, Body, BooleanInputs, BooleanOp, BooleanResult, SplitPart, SweepStrategy,
-    boolean_op_with, split,
+    AtRestBody, Body, BooleanOp, BooleanResult, SplitPart, SweepStrategy, boolean_op_with, split,
 };
-use verbs::{Blend, Boolean, Members, PairOut, Shell, Split, Sweep, VerbError, VerbRecord};
+use verbs::{
+    Blend, Boolean, BooleanRecord, Extrude, Members, PairOut, Revolve, Shell, Split, VerbError,
+};
 
 use crate::fixture::{disc, offset_disc, pinch_plane, pinch_prism, tol, x_axis, z_plane};
 use sweep::test_support::finished;
@@ -58,14 +59,6 @@ fn dump(body: &Body<f64>) -> String {
     s
 }
 
-/// The blend channel of a run's record, or a loud failure.
-fn blend_record(record: VerbRecord<f64>) -> Option<sweep::blend::naming::BlendNaming> {
-    let VerbRecord::Blend(naming) = record else {
-        panic!("a blend run produced another family's record: {record:?}");
-    };
-    naming
-}
-
 #[test]
 fn the_fillet_dispatch_is_the_fillet_door() {
     let cube = sweep::test_support::cube::<f64>(1.0, tol());
@@ -88,7 +81,7 @@ fn the_fillet_dispatch_is_the_fillet_door() {
     assert_eq!(dump(&door.body), dump(&via.body));
     assert_eq!(
         format!("{:?}", door.naming),
-        format!("{:?}", blend_record(via.record)),
+        format!("{:?}", via.record),
         "the birth record is carried across, not rebuilt"
     );
 }
@@ -113,10 +106,7 @@ fn the_chamfer_dispatch_is_the_chamfer_door() {
     .unwrap();
 
     assert_eq!(dump(&door.body), dump(&via.body));
-    assert_eq!(
-        format!("{:?}", door.naming),
-        format!("{:?}", blend_record(via.record))
-    );
+    assert_eq!(format!("{:?}", door.naming), format!("{:?}", via.record));
 }
 
 /// **A refusal crosses unaltered**, verb label included — the whole
@@ -178,19 +168,9 @@ fn the_boolean_dispatch_is_the_boolean_door() {
     // A proper crossing: overlap in every axis, no face-on-face rest.
     let b = shifted_cube(Vec3::new(0.5, 0.5, 0.5));
 
-    let decls = BooleanInputs::default();
-    let door = boolean_op_with(
-        BooleanOp::Union,
-        &a,
-        &b,
-        &decls,
-        SweepStrategy::Realized,
-        tol(),
-    )
-    .unwrap();
+    let door = boolean_op_with(BooleanOp::Union, &a, &b, SweepStrategy::Realized, tol()).unwrap();
     let via = Boolean {
         op: BooleanOp::Union,
-        inputs: Box::new(BooleanInputs::default()),
     }
     .run_pair(&a, &b, SweepStrategy::Realized, tol())
     .unwrap()
@@ -208,15 +188,12 @@ fn the_boolean_dispatch_is_the_boolean_door() {
         topo::FinishedBody::records(&via.body),
         "the surviving contacts ride the body"
     );
-    let VerbRecord::Boolean {
+    let BooleanRecord {
         kind,
         naming,
         verdicts: _,
         holdings: _,
-    } = via.record
-    else {
-        panic!("a boolean run produced another family's record");
-    };
+    } = via.record;
     assert_eq!(door.kind, kind, "the result classification is carried");
     assert_eq!(
         format!("{:?}", door.naming),
@@ -232,20 +209,12 @@ fn an_empty_boolean_result_crosses_as_the_typed_empty() {
     let a = unit_cube();
     let b = shifted_cube(Vec3::new(3.0, 0.0, 0.0));
 
-    let door = boolean_op_with(
-        BooleanOp::Intersect,
-        &a,
-        &b,
-        &BooleanInputs::default(),
-        SweepStrategy::Realized,
-        tol(),
-    )
-    .unwrap();
+    let door =
+        boolean_op_with(BooleanOp::Intersect, &a, &b, SweepStrategy::Realized, tol()).unwrap();
     assert!(matches!(door, BooleanResult::Empty));
 
     let via = Boolean {
         op: BooleanOp::Intersect,
-        inputs: Box::new(BooleanInputs::default()),
     }
     .run_pair(&a, &b, SweepStrategy::Realized, tol())
     .unwrap()
@@ -264,18 +233,10 @@ fn a_boolean_refusal_crosses_the_dispatch_unaltered() {
     let a = unit_cube();
     let b = shifted_cube(Vec3::new(1.0 + 2.0 * tol().eps(), 0.0, 0.0));
 
-    let door = boolean_op_with(
-        BooleanOp::Union,
-        &a,
-        &b,
-        &BooleanInputs::default(),
-        SweepStrategy::Realized,
-        tol(),
-    )
-    .unwrap_err();
+    let door =
+        boolean_op_with(BooleanOp::Union, &a, &b, SweepStrategy::Realized, tol()).unwrap_err();
     let via = Boolean {
         op: BooleanOp::Union,
-        inputs: Box::new(BooleanInputs::default()),
     }
     .run_pair(&a, &b, SweepStrategy::Realized, tol())
     .unwrap_err();
@@ -296,17 +257,10 @@ fn members_both_ways(
     bodies: [&AtRestBody<f64>; 3],
     ranks: [u32; 3],
 ) -> (topo::NaryRun<f64>, topo::NaryRun<f64>) {
-    let inputs: Vec<topo::MemberInputs> = ranks
-        .iter()
-        .map(|&rank| topo::MemberInputs {
-            rank,
-            ..topo::MemberInputs::default()
-        })
-        .collect();
     let members: Vec<topo::NaryMember<'_, f64>> = bodies
         .iter()
-        .zip(&inputs)
-        .map(|(&body, inputs)| topo::NaryMember { body, inputs })
+        .zip(ranks)
+        .map(|(&body, rank)| topo::NaryMember { body, rank })
         .collect();
     let door = topo::nary_boolean(
         topo::NaryOp::Union,
@@ -316,13 +270,16 @@ fn members_both_ways(
     );
     let via = Members {
         op: topo::NaryOp::Union,
-        members: inputs.clone(),
         apart: topo::Apart::default(),
     }
     .run_members(
         &bodies
             .iter()
-            .map(|&body| topo::Placed::own(body))
+            .zip(ranks)
+            .map(|(&body, rank)| topo::NaryPlaced {
+                placed: topo::Placed::own(body),
+                rank,
+            })
             .collect::<Vec<_>>(),
         SweepStrategy::Realized,
         tol(),
@@ -405,12 +362,7 @@ fn the_split_dispatch_is_the_split_door() {
         dump_sides(&door.above, &door.below),
         dump_sides(&via.above, &via.below)
     );
-    let VerbRecord::Split(naming) = via.record else {
-        panic!(
-            "a split run produced another family's record: {:?}",
-            via.record
-        );
-    };
+    let naming = via.record;
     assert!(
         !naming.sections.is_empty(),
         "the mid-plane cut minted no section face; the fixture no longer exercises the record"
@@ -476,9 +428,7 @@ fn the_split_dispatch_agrees_with_the_door_through_a_pinch_below_the_plane() {
         dump_sides(&door.above, &door.below),
         dump_sides(&via.above, &via.below)
     );
-    let VerbRecord::Split(naming) = via.record else {
-        panic!("a split run produced another family's record");
-    };
+    let naming = via.record;
     assert_eq!(format!("{:?}", door.naming), format!("{naming:?}"));
 }
 
@@ -540,16 +490,13 @@ fn the_extrude_dispatch_is_the_extrude_door() {
         tol(),
     )
     .unwrap();
-    let via = Sweep::Extrude {
+    let via = Extrude {
         distance: 1.0,
         side: ExtrudeSide::Along,
     }
     .run_profile(&profile, tol())
     .unwrap();
 
-    let VerbRecord::Extrude(via) = via else {
-        panic!("an extrude run produced another family's record");
-    };
     assert_eq!(dump(&door.body), dump(&via.body));
     assert_eq!(
         format!("{:?}", door.side_faces()),
@@ -572,16 +519,13 @@ fn the_revolve_dispatch_is_the_revolve_door() {
     // `(p − origin).perp_dot(dir) ≥ 0`, which is `−y`.
     let profile = offset_disc(0.25, 1.0);
     let door = sweep::revolve(&profile, x_axis(), Revolution::Full, tol()).unwrap();
-    let via = Sweep::Revolve {
+    let via = Revolve {
         axis: x_axis(),
         revolution: Revolution::Full,
     }
     .run_profile(&profile, tol())
     .unwrap();
 
-    let VerbRecord::Revolve(via) = via else {
-        panic!("a revolve run produced another family's record");
-    };
     assert_eq!(dump(&door.body), dump(&via.body));
     assert_eq!(
         format!("{:?}", door.walls()),
@@ -615,7 +559,7 @@ fn a_sweep_refusal_crosses_the_dispatch_unaltered() {
         tol(),
     )
     .unwrap_err();
-    let via = Sweep::Extrude {
+    let via = Extrude {
         distance: 0.0,
         side: ExtrudeSide::Along,
     }
@@ -632,7 +576,7 @@ fn a_sweep_refusal_crosses_the_dispatch_unaltered() {
 
     let off = offset_disc(0.25, 1.0);
     let door = sweep::revolve(&off, x_axis(), Revolution::Partial(0.0), tol()).unwrap_err();
-    let via = Sweep::Revolve {
+    let via = Revolve {
         axis: x_axis(),
         revolution: Revolution::Partial(0.0),
     }
@@ -693,9 +637,7 @@ fn the_shell_dispatch_is_the_shell_door() {
         });
 
         assert_eq!(dump(&door.body), dump(&via.body));
-        let VerbRecord::Shell(carried) = via.record else {
-            panic!("a shell run produced another family's record");
-        };
+        let carried = via.record;
         // Field by field, as the revolve's row is: the whole-record
         // equality below would pass on a record rebuilt from the same
         // parts, and these say WHICH part moved if one stops.
@@ -762,7 +704,6 @@ fn a_placed_operand_past_the_box_refuses_naming_it() {
     let far = geom_core::RigidMotion::translation(Vec3::new(1800.0, 0.0, 0.0)).expect("a shift");
     let refused = Boolean {
         op: BooleanOp::Union,
-        inputs: Box::new(BooleanInputs::default()),
     }
     .run_pair(
         &a,

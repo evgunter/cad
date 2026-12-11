@@ -150,7 +150,7 @@ fn a_tool_within_the_band_of_a_strip_over_both_faces_reads_apart_at_the_door() {
         ];
         if k == 0.0 {
             assert!(
-                matches!(door, Ok(Ok(PairVerdict::One { verdict, .. })) if !verdict.aligned()),
+                matches!(&door, Ok(Ok(PairVerdict::One(verdict))) if !verdict.aligned()),
                 "level: one carrier, opposed: {door:?}"
             );
             for (op, out) in ops {

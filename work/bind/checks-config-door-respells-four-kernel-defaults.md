@@ -96,3 +96,5 @@ own problem.
 whose ground it lands on.
 
 - 2026-11-21 (TESSLIE) — the chart-coherence examination is retired: `work/tesslie/chart-coherence-ships-off-and-nothing-schedules-turning-it-on.md`. The `chart_coherence` knob this row cites is gone from both the kernel's `ChecksConfig` and the Python door's signature; the other defaults it names stand.
+
+- 2026-12-06 — PR 8479 settles this row's `ChecksConfig` half: `ChecksConfig()` now reads the kernel `Default` and a Python row pins it; the census in `signature_defaults.rs` guards any future literal default. The other config door remains. (BIND orchestrator)

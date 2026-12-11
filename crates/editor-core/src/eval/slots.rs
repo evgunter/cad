@@ -37,7 +37,7 @@ pub(crate) type SlotValues<T> = Vec<(SlotId, SlotVal<T>)>;
 
 /// Evaluates every slot; the first failure returns with its slot.
 ///
-/// Profile nodes are EXEMPT (empty result): their program slots
+/// Profile and path nodes are EXEMPT (empty result): their program slots
 /// resolve at f64 in `eval_node`'s dedicated stage (LIB-SWITCH §4b —
 /// the C6 f64 pin), never at the lane scalar, and their key
 /// contribution is the resolved program stream, not slot values
@@ -51,7 +51,7 @@ pub(crate) fn eval_slots<T: Decide, P: crate::ProfilePayload>(
     node: &Node<P>,
     env: &VarEnv<T>,
 ) -> Result<SlotValues<T>, (SlotId, EvalError)> {
-    if matches!(node, Node::Profile(_) | Node::Assertion(_)) {
+    if matches!(node, Node::Profile(_) | Node::Path(_) | Node::Assertion(_)) {
         return Ok(Vec::new());
     }
     eval_rows(node.rows(), env)

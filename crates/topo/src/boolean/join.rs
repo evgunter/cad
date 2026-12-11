@@ -969,7 +969,7 @@ fn one_site_segments<T: crate::props::AtRestPolicy>(
         let Some((g0, frame)) = one_site(red, rec, band)? else {
             continue;
         };
-        if !closes_at_its_site(red, &g0, rec.b[0].0.he, band)? {
+        if !closes_at_its_site(red, &g0, rec.b[0].0.he)? {
             continue;
         }
         let g1 = rec.a[1].0;
@@ -1089,8 +1089,8 @@ fn one_site_segments<T: crate::props::AtRestPolicy>(
 ///   ends are the site) that the joiner copies whole
 ///   (`crate::chord_join::copies_closed_edge`), the loop being that
 ///   edge: against a pierce of a face the joiner sides a loop in; against
-///   a vertex on the boundary of a planar face it stands on from the
-///   other side ([`stands_on`]); against a wrap edge, whose wall's side
+///   a vertex on the boundary of a planar face it lies in; against a wrap
+///   edge, whose wall's side
 ///   runs round as above; or against another such closed edge.
 ///
 /// Every other pair is left for the refusal: a pierce or a boundary
@@ -1107,7 +1107,6 @@ fn closes_at_its_site<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     g0: &HalfGerm<T>,
     b_he: HalfEdgeKey,
-    band: Band,
 ) -> Result<bool, BooleanError> {
     let reads =
         |body: &Body<T>, f: FaceKey| crate::chord_join::reads_loop_side(keyed_surface(body, f).1);
@@ -1127,12 +1126,8 @@ fn closes_at_its_site<T: crate::props::AtRestPolicy>(
             SiteCell::Wrap | SiteCell::Closed(Some(_)),
             SiteCell::Wrap | SiteCell::Closed(Some(_)),
         ) => true,
-        (SiteCell::Closed(Some(e)), SiteCell::Other(f)) => {
-            planar(&red.b, f) && stands_on(red, (Operand::A, e), f, band)?
-        }
-        (SiteCell::Other(f), SiteCell::Closed(Some(e))) => {
-            planar(&red.a, f) && stands_on(red, (Operand::B, e), f, band)?
-        }
+        (SiteCell::Closed(Some(_)), SiteCell::Other(f)) => planar(&red.b, f),
+        (SiteCell::Other(f), SiteCell::Closed(Some(_))) => planar(&red.a, f),
         _ => false,
     })
 }
@@ -1184,60 +1179,6 @@ fn component_winds<T: crate::props::AtRestPolicy>(
             .map_or(own, |set| set.winds),
         _ => own,
     })
-}
-
-/// **Whether closed edge `e` of operand `x` stands on planar face `f` of
-/// the other from the other side**: a planar face of `x` along `e`,
-/// which lies in `f`'s plane, faces the other way as the op reads them
-/// (`bool_rim_face_opposed`, the normals' cosine levered at that face's
-/// reach from `e`; a subtrahend's normals read reversed). A rim
-/// standing on the face (a boss on a plate, or over a hole whose rim it
-/// touches) is joined at the boundary vertex. A rim lying flush in it,
-/// both faces facing one way, is not: joined there, the piece of the
-/// face the rim walls off is bounded by the copy's half that runs
-/// against the rim's own
-/// (`work/tang/a-flush-closed-rim-at-its-vertex-is-joined-reversed.md`).
-fn stands_on<T: crate::props::AtRestPolicy>(
-    red: &BooleanReduction<T>,
-    (x_is, e): (Operand, EdgeKey),
-    f: FaceKey,
-    band: Band,
-) -> Result<bool, BooleanError> {
-    let (x, y) = match x_is {
-        Operand::A => (&red.a, &red.b),
-        Operand::B => (&red.b, &red.a),
-    };
-    // A ∖ B reads B's complement, whose faces face the other way.
-    let flips = red.op == super::BooleanOp::Subtract;
-    let desync = |what| BooleanError::JoinDesync { what };
-    let plane = |body: &Body<T>, face: FaceKey| {
-        crate::face_normal::face_plane(body, face).map(|p| p.normal)
-    };
-    let Some(n_f) = plane(y, f) else {
-        return Ok(false);
-    };
-    let edge = x
-        .edge(e)
-        .ok_or(desync("a germ's closed edge no longer resolves"))?;
-    let curve = edge
-        .certified()
-        .ok_or(desync("a germ's closed edge is scaffolding"))?;
-    for h in [edge.record().he_plus, edge.record().he_minus] {
-        let face = x
-            .face_of_half_edge(h)
-            .ok_or(desync("a germ's closed edge has a half with no face"))?;
-        let Some(n) = plane(x, face) else {
-            continue;
-        };
-        let arm = crate::wedge_reach(x, [face, face], curve.carrier(), curve.params());
-        let cosine = if flips { -n.dot(n_f) } else { n.dot(n_f) };
-        return Ok(
-            decide("bool_rim_face_opposed", Margin::levered(cosine, arm), band).map_err(
-                |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag),
-            )? == Sign::Negative,
-        );
-    }
-    Ok(false)
 }
 
 /// What a null half's site is in its germ's cell on one operand
@@ -1589,8 +1530,8 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             ),
             GermLane::ring_closures,
         );
-        sa.joiner.place_pending(&mut red.a, (ea, ra))?;
-        sb.joiner.place_pending(&mut red.b, (eb, rb))?;
+        sa.joiner.place_pending(&mut red.a, (ea, ra), tol)?;
+        sb.joiner.place_pending(&mut red.b, (eb, rb), tol)?;
         let (a_tie, b_tie) = (
             tie_winding(red, Operand::A, (ea, ra)),
             tie_winding(red, Operand::B, (eb, rb)),
@@ -2253,11 +2194,12 @@ fn turn_of<T: geom_core::Real>(axis: geom::Line<T>, p: geom_core::Point3<T>, v: 
 /// The sites are vertices, and a vertex lies within the band of its
 /// edges' carriers but not on them: each edge's endpoints are pinned to
 /// its carrier within ε (`geom_brep::certify`), and a split may land on
-/// a vertex already held (`Body::split_edge_onto`). A site `δ` off the
-/// conic across it moves the margin by `δ cot ψ`, so between two sites
-/// the reading is uncertain by [`off_conic_slack`]: [`travel`] decides
-/// it against that slack. Metres: a metre vector projected across a
-/// metre radius, over a unit tangent projected the same way.
+/// a vertex's point (`Body::split_edge_at`, `Body::split_edge_onto`). A
+/// site `δ` off the conic across it moves the margin by `δ cot ψ`, so
+/// between two sites the reading is uncertain by [`off_conic_slack`]:
+/// [`travel`] decides it against that slack. Metres: a metre vector
+/// projected across a metre radius, over a unit tangent projected the
+/// same way.
 fn turned_past<T: geom_core::Real>(from: Turn<T>, p: geom_core::Point3<T>) -> Margin<T> {
     let frame = from.frame();
     Margin::levered_inv(
@@ -4068,7 +4010,7 @@ fn conic_section_frame_at<T: Decide>(
         return Err(FrameError::NoArm);
     }
     // Likewise a sphere on a cone's axis (the closed form's circles).
-    if let Some(Ok(geom_brep::pair_section::ConeRead::Elsewhere)) =
+    if let Some(Ok(geom_brep::pair_section::ConeRead::Elsewhere(_))) =
         geom_brep::pair_section::ConeRuledPose::decide_sphere(sa, sb, band)
     {
         return Err(FrameError::NoArm);
@@ -4077,7 +4019,7 @@ fn conic_section_frame_at<T: Decide>(
     // conic), read over the two faces' region; two through one apex take
     // their rulings' plane before any frame.
     if let FrameExtent::Region(region) = &extent
-        && let Some(Ok(geom_brep::pair_section::ConeRead::Elsewhere)) =
+        && let Some(Ok(geom_brep::pair_section::ConeRead::Elsewhere(_))) =
             geom_brep::pair_section::ConeRuledPose::decide(sa, sb, *region, band)
     {
         return Err(FrameError::NoArm);

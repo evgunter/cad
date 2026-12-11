@@ -49,3 +49,13 @@ Signed (WIRE implementer, wire-citerows).
 WIRE measured 34 budget points against 30, so this P3 row moved by `git mv` (id and body unchanged) to WIRE's second tail. No code cites its path. Signed (WIRE orchestrator).
 
 Moved from WIREREST to BORDERS on 2026-11-20, by `git mv`, when WIREREST merged into BORDERS: WIREREST held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BORDERS carries.
+
+## 2026-12-07 — the carried-fold test is gone
+
+`three_solids_on_one_line::the_carried_fold_passes_three_prime_in_every_member_order`,
+cited above for 168 twin pairs, is deleted by `heldrecords/hair-apart`:
+the file's `fold` now carries each step's records, so it was the same
+fold as `every_order`'s. Its fixtures run in
+`four_prisms_touching_along_one_line_build_one_body_in_every_member_order`
+and `a_prism_moved_off_the_line_builds_or_escalates_typed_in_every_member_order`
+(the 0.1ε and 0.5ε corners). The count was not re-measured.

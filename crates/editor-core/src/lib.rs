@@ -131,27 +131,32 @@ pub use doc::{
 };
 pub use drive::{
     BudgetKind, CertifiedLeaf, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LEAVES, DriveConfig, DriveRefusal,
-    FlipEvidence, LeafResults, MeasureAccounting, ParamBoxVerdict, ReasonClass, Receipt,
+    FlipEvidence, LeafResults, MeasureAccounting, MemoDial, ParamBoxVerdict, ReasonClass, Receipt,
     RefusalReason, RefusedLeaf, StructureFlip, Unsettled, drive,
 };
 pub use edit::{
-    Applied, CarryForwardDoor, DEFINITION_NODE_BOUND, DocEdit, DrawnOnFace, EditError, EditRecord,
-    FaceUnread, IndexFault, LoftFault, Maintenance, MaintenanceNet, MeasureOutcome, Measured,
-    OnFace, ProductReadFault, Recorded, Recording, SlotValue, SourceFault, Took, YieldsFault,
-    apply, apply_replayed, cascade_delete_order, chart_on_face, draw_on_face, measure,
-    nearest_to_face, slot_admits,
+    Applied, BoundShapeFault, CarryForwardDoor, DEFINITION_NODE_BOUND, DocEdit, DrawnOnFace,
+    EditError, EditRecord, FaceUnread, IndexFault, LoftFault, Maintenance, MaintenanceNet,
+    MeasureOutcome, Measured, OnFace, ProductReadFault, Recorded, Recording, SlotValue,
+    SourceFault, Took, YieldsFault, apply, apply_replayed, cascade_delete_order, chart_on_face,
+    draw_on_face, measure, nearest_to_face, slot_admits,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use eval::ComputingTwist;
 pub use eval::measure::ObservedRefusal;
+pub use eval::store::NodeStoreSize;
 pub use eval::{
     At, BooleanValue, CancelToken, CanonicalSegment, CarriedChain, CarriedIn, CarriedLevel, Carry,
-    Citing, ComputingTwist, ContentBits, ContentKey, DEFAULT_MEMBER_BUDGET, DirectionRefusal,
-    Epoch, EvalCounters, EvalOptions, EvalOutcome, EvalScalar, Evaluation, FamilyResult, Framed,
-    Held, NamingKey, NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult,
-    NodeStanding, NodeValue, NotNamed, PartFault, Piece, Pieces, PoseValue, ProfileLane,
-    ProfilePieces, Site, SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, Stop, Stopped,
-    ValuePayload, Whole, evaluate, traced_faces,
+    Citing, ContentBits, ContentKey, DEFAULT_MEMBER_BUDGET, DirectionRefusal, Epoch, EvalCounters,
+    EvalOptions, EvalOutcome, EvalScalar, Evaluation, FamilyBodies, FamilyPlace, FamilyResult,
+    Framed, Held, NamingKey, NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
+    NodeResult, NodeStanding, NodeValue, NotNamed, PartFault, PathPlace, PathSweepRefusal, Piece,
+    Pieces, PoseValue, ProfileLane, ProfilePieces, Site, SiteEntry, SiteName, SiteOn, SiteOperand,
+    SplitSide, StoodBy, Stop, Stopped, ValuePayload, evaluate, traced_faces,
 };
-pub use eval::{BoundToRecord, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded};
+pub use eval::{
+    BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,
+};
 pub use refusal::Refusal;
 pub use sentence::{
     Labelled, LabelledBy, Labels, PASS_A_RESOLVER, RAISE_THE_MEMBER_BUDGET, Recourse, Staged,
@@ -162,8 +167,6 @@ pub use spoken::{
     held_by, node_kind_noun, node_text, spoken_by, spoken_within, var_text,
 };
 
-#[cfg(debug_assertions)]
-pub use eval::halves_gathered_on_this_thread;
 pub use expr::{
     AuthoredLeaf, Dimension, DimensionError, EvalError, Expr, ExprPath, ExprTree, LeafSet,
     ParamValue, Quantity, Ratio, Slot, StoredLeaf, UnitSym, Unlowered, VarEnv, eval, eval_count,
@@ -174,19 +177,21 @@ pub use ident::{ContentPin, DocRef, DocumentId, Mispaired};
 pub use label::{Label, LabelFault};
 pub use mate::{
     Composing, Constraint, ConstraintKind, Coord, Coset, FrameMove, LeverRefusal, Mate, MateFault,
-    MateRef, MateSide, Member, NoChartWhy, OVERCONSTRAINED_RECOURSE, Orientation, PinRefusal,
-    Placed, Placing, PoseRefusal, PoseSymmetry, ReachRefusal, SignedAxis, SlideAxes, SolvedPoses,
-    Subgroup, SubgroupFamily, TargetAxis, UNPINNED_RECOURSE, Unobservable, Value, corner_frame,
-    corner_frame_in, head_face, head_of, in_space, member_of, member_reading, moved_frame,
-    relative_freedom_components, solve_document, stand, unobservable,
+    MateRef, MateSense, MateSide, Mating, Member, NoChartWhy, OVERCONSTRAINED_RECOURSE,
+    Orientation, PinRefusal, Placed, Placing, PoseRefusal, PoseSymmetry, ReachRefusal,
+    SenseWritten, Sensed, SignedAxis, SlideAxes, SolvedPoses, Subgroup, SubgroupFamily, TargetAxis,
+    UNPINNED_RECOURSE, Unobservable, Value, corner_frame, corner_frame_in, head_face, head_of,
+    in_space, member_of, member_reading, moved_frame, relative_freedom_components, solve_document,
+    stand, unobservable,
 };
 pub use mc::{
     DEFAULT_SAMPLES, DEFAULT_SEED, McAssertion, McConfig, McMeasure, McRefusal, McReport, McValue,
     monte_carlo, sample_offsets,
 };
 pub use measure::{
-    ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, Claim, ClearanceBounds,
-    ClearanceSeat, MeasurePrimitive, MeasureVerb, UnevaluatedReason,
+    ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
+    ClearanceBounds, ClearanceSeat, MeasurePrimitive, MeasureReads, MeasureVerb, PairMeasure,
+    ReshapedEnd, UnevaluatedReason,
 };
 pub use meta::{MetaError, MetaInt, MetaValue, MetaVersionError, from_value, to_value};
 pub use mint::{Mint, MintId, Minted};
@@ -224,11 +229,11 @@ pub use product::{
     product, product_named, product_recorded,
 };
 pub use program::{
-    DrawnOn, LoopProgram, ProfileDoc, ProfilePartition, ProfilePayload, ProfileProgram,
-    ProgramArcData, ProgramRefusal, ProgramResolveFault, ProgramStep, ProgramTarget,
-    RecordedNotation, RecordedProgramError, SlotPayload, StepIdFault, StepSegmentsError,
-    TraceCrossing, TracePassage, TraceSense, WrittenLoopFault, resolve_loops,
-    resolve_written_loops,
+    BlockMembers, DrawnOn, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfilePartition,
+    ProfilePayload, ProfileProgram, ProgramArcData, ProgramRefusal, ProgramResolveFault,
+    ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram,
+    SlotPayload, StepIdFault, StepSegmentsError, StraySeat, TraceCrossing, TracePassage,
+    TraceSense, WrittenAt, WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
 };
 pub use range::{
     Admission, CertifiedRange, DerivedRange, DifferenceKind, NotDecided, ProvenDifferent,

@@ -225,3 +225,113 @@ fn a_sweep_unbounded_above_leaves_its_count_undecided() {
         other => panic!("[inf, inf]: {:?}", other.map(|_| ())),
     }
 }
+
+/// Sweeps that take three, five and six sub-arcs: one between two
+/// points, two back to the start (short of and past the turn, each
+/// nearer one turn than none or two). `(sweep, to_itself, sub-arcs)`.
+const THIRDS_FIFTHS_SIXTHS: [(f64, bool, usize); 3] =
+    [(4.5, false, 3), (1.2 * TAU, true, 5), (1.4 * TAU, true, 6)];
+
+/// **The exact share moves no `f64` joint.** At `f64` the quotient
+/// `(k + 1)/m` formed in the scalar is the correctly rounded quotient
+/// the rounded share is, so the joint's control point is the arc's
+/// point at the rounded share bit for bit. A no-movement pin: it holds
+/// the `f64` build still under either spelling of the joint and cannot
+/// tell them apart (the row below does, at `Sym`). Red if the joint
+/// moves at `f64`.
+#[test]
+fn the_exact_share_moves_no_f64_joint() {
+    for (sweep, to_itself, m) in THIRDS_FIFTHS_SIXTHS {
+        let SketchSegment::Arc {
+            a, arc: carrier, ..
+        } = arc(sweep, to_itself)
+        else {
+            unreachable!("`arc` builds an arc")
+        };
+        let c = segment_curve(arc(sweep, to_itself)).expect("the arc converts");
+        assert_eq!((c.control().len() - 1) / 2, m, "sweep {sweep}");
+        for k in 0..m {
+            #[allow(clippy::cast_precision_loss)] // k, m ≤ 6
+            let want = carrier.point_from(a, (k + 1) as f64 / m as f64);
+            let got = c.control()[2 * k + 2];
+            assert_eq!(
+                (got.x.to_bits(), got.y.to_bits()),
+                (want.x.to_bits(), want.y.to_bits()),
+                "sweep {sweep}, joint {k}"
+            );
+        }
+    }
+}
+
+/// **At `Sym` a joint is the arc's point at the angle its neighbours
+/// are built from.** The tangent points beside joint `k` stand at
+/// `(k + ½)·Δ` and `(k + 1½)·Δ` with `Δ = θ/m`; the joint is the arc's
+/// point at `(k + 1)·Δ` as a form, for a sweep `θ` that is a parameter,
+/// so the difference from that point is the zero form and a theorem.
+/// The control: the arc's point at the ROUNDED share `fl((k + 1)/m)` is
+/// that point as a form only where the share is dyadic (`3/6`), and at
+/// every other joint of three, five and six sub-arcs it is a point at
+/// another angle, which no theorem equates.
+#[test]
+fn a_joint_is_the_arcs_point_at_its_neighbours_angle_at_sym() {
+    use geom_core::k_stats::decide;
+    use geom_core::predicate::{Band, Margin, Sign};
+    use geom_core::sym::revalue::record;
+    use geom_core::sym::with_session;
+    use geom_core::{ParamSymbol, Sym, SymBudget, Tol};
+    type S = Sym<f64>;
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let band = Band::linear(Tol::witness()).expect("a witness band forms");
+    // A margin the tier proves zero: decided `Zero` on its form alone.
+    let theorem = |m: S| {
+        let (sign, read) = record(|| decide("r1_probe", Margin::of(m), band));
+        sign == Ok(Sign::Zero) && read.last().is_some_and(|d| d.proven)
+    };
+    let dyadic = |num: usize, den: usize| {
+        let gcd = (1..=num)
+            .rev()
+            .find(|g| num.is_multiple_of(*g) && den.is_multiple_of(*g));
+        (den / gcd.expect("a positive numerator")).is_power_of_two()
+    };
+    for (sweep, to_itself, m) in THIRDS_FIFTHS_SIXTHS {
+        let (rows, _) = with_session(budget, || {
+            let theta = S::param(ParamSymbol::new(0x5a6), sweep);
+            let SketchSegment::Arc {
+                a, arc: carrier, ..
+            } = arc(theta, to_itself)
+            else {
+                unreachable!("`arc` builds an arc")
+            };
+            let c = segment_curve(arc(theta, to_itself)).expect("the arc converts");
+            assert_eq!((c.control().len() - 1) / 2, m, "sweep {sweep}");
+            let delta = theta / S::integer(m);
+            (0..m - 1)
+                .map(|k| {
+                    let turned = Arc2 {
+                        sweep: delta * S::integer(k + 1),
+                        ..carrier
+                    };
+                    let at = turned.point_from(a, S::one());
+                    #[allow(clippy::cast_precision_loss)] // k, m ≤ 6
+                    let rounded = carrier.point_from(a, S::from_f64((k + 1) as f64 / m as f64));
+                    let got = c.control()[2 * k + 2];
+                    (
+                        theorem(got.x - at.x) && theorem(got.y - at.y),
+                        theorem(rounded.x - at.x) && theorem(rounded.y - at.y),
+                    )
+                })
+                .collect::<Vec<_>>()
+        });
+        for (k, (exact, rounded)) in rows.into_iter().enumerate() {
+            assert!(exact, "sweep {sweep}: joint {k} is its neighbours' point");
+            assert_eq!(
+                rounded,
+                dyadic(k + 1, m),
+                "sweep {sweep}: joint {k} at the rounded share"
+            );
+        }
+    }
+}

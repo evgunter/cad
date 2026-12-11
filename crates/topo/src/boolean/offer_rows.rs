@@ -389,12 +389,13 @@ cases! {
     // tolerance; the tolerance it withdrew decides the loop count. On
     // either side the loops nearly meet at the far ruling. Past it, two
     // loops, the germ mint's march over them cannot prove one arc per
-    // tube there. Short of it, the figure-eight's lobes, the ruling sweep
+    // tube there: the tube's enclosure there holds zero and reaches past
+    // the band, which escalates. Short of it, the figure-eight's lobes, the ruling sweep
     // that counts them cannot bracket the two branch points a band either
     // side of the far ruling, and escalates on its discriminant
     // (`work/sectarms/the-ruling-sweep-cannot-bracket-branch-points-a-band-from-a-node.md`).
     transverse_frame_reach_past_tangency: "Coincidence(Section)", D, TRANSVERSE_FRAME_SITE,
-        Withdrawn(Because::MarchRefuses(TUBE_STRADDLES)) => transverse_frame(D);
+        Withdrawn(Because::MarchRefuses(TUBE_UNDECIDED)) => transverse_frame(D);
     transverse_frame_reach_short_of_tangency: "Coincidence(Section)", -D,
         TRANSVERSE_FRAME_SITE, Withdrawn(Because::Refuses("Coincidence(Section)")) =>
         transverse_frame(-D);
@@ -423,8 +424,9 @@ cases! {
     neighbours_bent_across_a_circle: "Neighbours(Parallel)", D, GATE_SITE, Valued =>
         bent_disc(D);
     // A split top's half lifted off its plane by an offset in band,
-    // either way: the gate's offset rung, which passes on either sign.
-    neighbours_lifted_in_band: "CoplanarNeighbours", -D, GATE_SITE, Valued =>
+    // either way: the plane ladder's offset is a magnitude, so both
+    // quote it positive.
+    neighbours_lifted_in_band: "CoplanarNeighbours", D, GATE_SITE, Valued =>
         lifted_neighbours(D);
     neighbours_lowered_in_band: "CoplanarNeighbours", D, GATE_SITE, Valued =>
         lifted_neighbours(-D);
@@ -473,8 +475,10 @@ const CORNER_SITE: Door = Door::Site(
     "a corner's own readings are taken inside the vertex neighbourhood walk, where the arm \
      and the directions are set directly",
 );
-/// What the march's tube refusal says ([`geom_brep::SsiError::TubeStraddles`]).
-const TUBE_STRADDLES: &str = "the uniqueness tube's lower bound on the crossing angle";
+/// What the march's tube escalation says where its transversality
+/// enclosure is left undecided across the band
+/// ([`geom_brep::SsiError::tube_enclosure_undecided`]).
+const TUBE_UNDECIDED: &str = "limb 3 (uniqueness tube) is undecided";
 const TRANSVERSE_FRAME_SITE: Door = Door::Site(
     "the cylinder and sphere pose's far reach is read at the section door on the two \
      surfaces, set directly: a ball whose wall reaches the cylinder's far side within the band \
@@ -812,7 +816,6 @@ fn wedge_on_a_block(
         op,
         &block,
         &wedge,
-        &super::super::BooleanInputs::default(),
         super::super::SweepStrategy::Realized,
         tol,
     )
@@ -830,14 +833,7 @@ fn tool_on_a_block_corner(margin: f64) -> Result<(), BooleanError> {
     let (block, tool) = (finished("block", block, tol), finished("tool", tool, tol));
     for op in [Intersect, Subtract, Union] {
         for (a, b) in [(&block, &tool), (&tool, &block)] {
-            super::super::boolean_op_with(
-                op,
-                a,
-                b,
-                &super::super::BooleanInputs::default(),
-                super::super::SweepStrategy::Realized,
-                tol,
-            )?;
+            super::super::boolean_op_with(op, a, b, super::super::SweepStrategy::Realized, tol)?;
         }
     }
     Ok(())
@@ -877,7 +873,6 @@ fn sunk_wedge_in_a_block(opening_deg: f64, tilt: f64) -> Result<(), BooleanError
         super::super::BooleanOp::Union,
         &block,
         &wedge,
-        &super::super::BooleanInputs::default(),
         super::super::SweepStrategy::Realized,
         tol,
     )
@@ -905,15 +900,8 @@ fn wedge_in_band_every_op() {
     let tol = Tol::witness();
     let (block, wedge) = lane_wedge(5.0, 2e-9);
     let run = |op, a, b| {
-        super::super::boolean_op_with(
-            op,
-            a,
-            b,
-            &super::super::BooleanInputs::default(),
-            super::super::SweepStrategy::Realized,
-            tol,
-        )
-        .map(|_| ())
+        super::super::boolean_op_with(op, a, b, super::super::SweepStrategy::Realized, tol)
+            .map(|_| ())
     };
     let outcomes = [
         run(Union, &block, &wedge),
@@ -1022,6 +1010,7 @@ fn curved_flank_membership(arm: f64) -> Result<(), BooleanError> {
     // bounds at `reach`: A's quarter-turn under `y = 0`, B's over it,
     // each with a flank along `x`, B's bounds at the short arm.
     let sector = |start: Vec3<f64>, end: Vec3<f64>, reach: f64, face| BoolSector {
+        carried: None,
         he: crate::entity::HalfEdgeKey::default(),
         start,
         end,
@@ -1068,6 +1057,7 @@ fn pierce_germ_line() -> Result<(), BooleanError> {
     let o = Point3::new(0.0, 0.0, 0.0);
     let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
     let s = BoolSector {
+        carried: None,
         he: crate::entity::HalfEdgeKey::default(),
         start: x,
         end: y,
@@ -1120,6 +1110,7 @@ fn within_a_quarter(dir: Vec3<f64>) -> Result<(), BooleanError> {
     let o = Point3::new(0.0, 0.0, 0.0);
     let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
     let s = BoolSector {
+        carried: None,
         he: crate::entity::HalfEdgeKey::default(),
         start: x,
         end: y,
@@ -1180,7 +1171,14 @@ fn at_degrees(degrees: f64, len: f64) -> Vec3<f64> {
 fn corner(own: Vec3<f64>, next: Vec3<f64>, full_circle: bool) -> Result<(), BooleanError> {
     use geom_brep::sector_shape::{SectorFault, sector_shape};
     let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
-    sector_shape(own, next, n, full_circle, band())
+    let o = geom_core::Point3::origin();
+    let reach = |v| geom_brep::EdgeReach::of_chord(o, o + v);
+    let arm = geom_brep::sector_shape::CornerArm::of(reach(own), reach(next));
+    let dirs = (
+        geom_core::UnitVec3::chord(own).0,
+        geom_core::UnitVec3::chord(next).0,
+    );
+    sector_shape(dirs, arm, n, full_circle, band())
         .map(|_| ())
         .map_err(|fault| match fault {
             SectorFault::Rung { rung, diag } => BooleanError::Escalated {
@@ -1478,6 +1476,7 @@ fn planar_flank_membership_at(against: bool, rest: bool, arm: f64) -> Result<(),
     // Each corner's face counterclockwise about its outward normal, its
     // bounds at `reach`.
     let sector = |start: Vec3<f64>, end: Vec3<f64>, reach: f64, face| BoolSector {
+        carried: None,
         he: crate::entity::HalfEdgeKey::default(),
         start,
         end,
@@ -1613,7 +1612,6 @@ fn public_op(
         op,
         a,
         b,
-        &super::super::BooleanInputs::default(),
         super::super::SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -2064,11 +2062,17 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
                 diag,
             })
             .collect(),
-        BooleanErrorKind::CoplanarNeighbours => vec![BooleanError::CoplanarNeighbours {
+        // The plane ladder's offset is the larger of two mirror offsets'
+        // magnitudes (`geom_brep::plane_eq`'s `PairReading`): it refuses
+        // on no negative.
+        BooleanErrorKind::CoplanarNeighbours => [BooleanError::CoplanarNeighbours {
             operand,
             faces: [face, face],
             offset: diag,
-        }],
+        }]
+        .into_iter()
+        .filter(|e| quoted_margin(&e.render(geom_brep::recourse::Reading::Build)).is_some_and(|m| m >= 0.0))
+        .collect(),
         BooleanErrorKind::SpheresMeet => refused()
             .into_iter()
             .map(|verdict| BooleanError::SpheresMeet {
@@ -2173,7 +2177,9 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::CurvedFaceClosesAcrossSlit
         | BooleanErrorKind::CutOutlineUndecided
         | BooleanErrorKind::SlitFaceClosesMidSlit
-        | BooleanErrorKind::LineWedges => Vec::new(),
+        | BooleanErrorKind::LineWedges
+        // Its lever names no size: the class's gap is the input's.
+        | BooleanErrorKind::ClassUnheld => Vec::new(),
     }
 }
 
@@ -2534,6 +2540,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ("insert.rs", "beside_order", "Coincide::Sectors", 1),
     ("insert.rs", "germ_dir", "BooleanDecision::SelfCheck", 1),
     ("insert.rs", "germ_dir", "SelfCheck::GermLine", 1),
+    ("insert.rs", "moved_ray", "Coincide::Sectors", 1),
     ("insert.rs", "record_germ_dir", "Coincide::TangentLocus", 2),
     ("insert.rs", "walk_faces_first", "Coincide::Sectors", 1),
     ("insert.rs", "walks_after", "Coincide::Sectors", 1),
@@ -2570,8 +2577,8 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ("join.rs", "section", "BooleanDecision::Coincidence", 1),
     ("join.rs", "section", "Coincide::Section", 1),
     ("join.rs", "segment_arm", "Coincide::Section", 1),
-    ("join.rs", "stands_on", "Coincide::Sectors", 1),
     ("mod.rs", "coincidence", "BooleanDecision::Coincidence", 1),
+    ("mod.rs", "result_refused", "BooleanDecision::Census", 1),
     ("mod.rs", "unglued_corner", "Coincide::CornerBound", 1),
     ("mod.rs", "rim_unread", "Coincide::Rim", 1),
     (
@@ -2586,6 +2593,8 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "BooleanDecision::PierceOnFace",
         1,
     ),
+    ("mod.rs", "decision_words", "BooleanDecision::ClosedDisc", 1),
+    ("mod.rs", "decision_words", "BooleanDecision::RiderPass", 1),
     ("mod.rs", "decision_words", "BooleanDecision::LineWedges", 1),
     (
         "mod.rs",
@@ -2608,6 +2617,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     ("mod.rs", "decision_words", "Coincide::Sectors", 1),
+    ("mod.rs", "decision_words", "Coincide::SectorSide", 1),
     ("mod.rs", "decision_words", "Coincide::VertexOnFace", 1),
     ("mod.rs", "decision_words", "Coincide::VertexOnSection", 1),
     ("mod.rs", "of_lever_rung", "BooleanDecision::of_lever", 1),
@@ -2955,17 +2965,17 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "BooleanDecision::BisectorSide",
         1,
     ),
-    ("sectors.rs", "star_fault", "Coincide::Sectors", 1),
     (
         "sectors.rs",
         "order_fault",
         "BooleanDecision::DirectionSense",
         1,
     ),
-    ("sectors.rs", "order_fault", "Coincide::Sectors", 1),
     ("sectors.rs", "sector_fault", "BooleanDecision::Corner", 1),
     ("sectors.rs", "coincident_run", "Coincide::Sectors", 1),
-    ("sectors.rs", "crescent", "Coincide::Sectors", 3),
+    ("sectors.rs", "departure_code", "Coincide::SectorSide", 1),
+    ("sectors.rs", "sectors_coincide", "Coincide::Sectors", 1),
+    ("sectors.rs", "crescent", "Coincide::Sectors", 2),
     (
         "sectors.rs",
         "direction_sense",
@@ -2979,11 +2989,17 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "BooleanDecision::PierceCurvature",
         1,
     ),
+    (
+        "sectors.rs",
+        "charge_clears",
+        "BooleanDecision::PierceCurvature",
+        1,
+    ),
     ("sectors.rs", "read_refusal", "Coincide::SectorSide", 1),
     ("sectors.rs", "read_refusal", "LeverArm::SectorCurving", 1),
     ("sectors.rs", "read_refusal", "LeverArm::SectorSide", 1),
-    ("sectors.rs", "runs_into", "Coincide::Sectors", 2),
-    ("sectors.rs", "first_order_overlap", "Coincide::Sectors", 1),
+    ("sectors.rs", "runs_into", "Coincide::Sectors", 1),
+    ("sectors.rs", "bounds_overlap", "Coincide::Sectors", 1),
     ("sectors.rs", "junction_bound_side", "Coincide::Rim", 1),
     ("sectors.rs", "junction_lump", "Coincide::Rim", 1),
     ("sectors.rs", "tangent_lump", "Coincide::TangentLocus", 1),
@@ -2994,8 +3010,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "LeverArm::SectorCurving",
         1,
     ),
-    ("sectors.rs", "within_half_turn", "Coincide::Sectors", 1),
-    ("sectors.rs", "within_signs", "Coincide::Sectors", 1),
     (
         "slit.rs",
         "crossing_escalated",
@@ -3010,6 +3024,9 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ),
     ("slit.rs", "conic_or_line_on", "Coincide::EdgeOnPlane", 2),
     ("slit.rs", "coplanar_wall_inside", "Coincide::Sectors", 1),
+    ("slit.rs", "disc_loop", "BooleanDecision::ClosedDisc", 1),
+    ("slit.rs", "pass_into", "BooleanDecision::RiderPass", 1),
+    ("slit.rs", "normal_read", "BooleanDecision::of_normal", 1),
     (
         "slit.rs",
         "parting_order",
@@ -3026,7 +3043,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ),
     ("slit.rs", "spline_floor", "BooleanDecision::Containment", 1),
     ("slit.rs", "spline_floor", "BooleanDecision::of_normal", 1),
-    ("slit.rs", "walls_inside", "BooleanDecision::of_normal", 1),
     ("slit.rs", "walls_inside", "Coincide::Sectors", 1),
     (
         "standing_rows.rs",
@@ -3078,7 +3094,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     ("vtxfac.rs", "read_site", "Coincide::Sectors", 1),
-    ("vtxfac.rs", "mint_node", "Coincide::Sectors", 1),
+    ("vtxfac.rs", "mint_node", "Coincide::Sectors", 2),
     ("vtxfac.rs", "ring_struts", "Coincide::Sectors", 1),
     (
         "zip.rs",

@@ -382,11 +382,100 @@ fn a_labelled_creation_that_takes_the_product_over_is_one_undo() {
     );
 }
 
+/// **The creations sampled below**, by a match with no wildcard arm: a
+/// `SessionOp` variant added anywhere stops this file building, so the
+/// PR that adds it edits this file, which puts the slow row below on
+/// that PR's gate rather than leaving it to the nightly. A creating
+/// variant goes in the first arm and gets a sample in the row.
+fn sampled_creation(op: &SessionOp) -> bool {
+    match op {
+        SessionOp::AddProfile { .. }
+        | SessionOp::AddDatum { .. }
+        | SessionOp::DrawOnFace { .. }
+        | SessionOp::AddExtrude { .. }
+        | SessionOp::AddRevolve { .. }
+        | SessionOp::AddTube { .. }
+        | SessionOp::AddHollowTube { .. }
+        | SessionOp::AddLoft { .. }
+        | SessionOp::AddBoolean { .. }
+        | SessionOp::AddSplit { .. }
+        | SessionOp::AddMirror { .. }
+        | SessionOp::EachMember(_)
+        | SessionOp::AddAssertion { .. }
+        | SessionOp::AssertQuieting { .. }
+        | SessionOp::AssertSolids { .. }
+        | SessionOp::Place { .. }
+        | SessionOp::AddPattern { .. }
+        | SessionOp::AddFusedPattern { .. }
+        | SessionOp::AddFillet { .. }
+        | SessionOp::AddShell { .. }
+        | SessionOp::AddChamfer { .. }
+        | SessionOp::AddPart { .. }
+        | SessionOp::AddInstance { .. } => true,
+        SessionOp::AddMate { .. }
+        | SessionOp::SetBundle { .. }
+        | SessionOp::Select(_)
+        | SessionOp::Follow(_)
+        | SessionOp::Hover(_)
+        | SessionOp::DeleteNode { .. }
+        | SessionOp::RemoveConstraint { .. }
+        | SessionOp::IntoOwnSpace { .. }
+        | SessionOp::SetSlot { .. }
+        | SessionOp::SetSlotVariable { .. }
+        | SessionOp::DeclineOffer { .. }
+        | SessionOp::ProveRange { .. }
+        | SessionOp::SetSlotUnit { .. }
+        | SessionOp::SetSlotExpression { .. }
+        | SessionOp::SetVariable { .. }
+        | SessionOp::SetVariableUnit { .. }
+        | SessionOp::SetVariableText { .. }
+        | SessionOp::DeclareVar { .. }
+        | SessionOp::RenameVar { .. }
+        | SessionOp::DeleteVar { .. }
+        | SessionOp::BeginGesture { .. }
+        | SessionOp::BeginVariableGesture { .. }
+        | SessionOp::PreviewGesture { .. }
+        | SessionOp::CommitGesture { .. }
+        | SessionOp::PreviewVariableGesture { .. }
+        | SessionOp::CommitVariableGesture { .. }
+        | SessionOp::CancelGesture
+        | SessionOp::Undo
+        | SessionOp::Redo
+        | SessionOp::CancelEvaluation
+        | SessionOp::StopRange
+        | SessionOp::Reevaluate
+        | SessionOp::ReadFolder
+        | SessionOp::Open(_)
+        | SessionOp::Save(_)
+        | SessionOp::Overwrite(_)
+        | SessionOp::SaveAsNewDocument(_)
+        | SessionOp::SaveAnyway(..)
+        | SessionOp::SetBodyOn { .. }
+        | SessionOp::ShowBefore { .. }
+        | SessionOp::SetSpaceHidden { .. }
+        | SessionOp::BeginFreeMove { .. }
+        | SessionOp::PreviewFreeMove { .. }
+        | SessionOp::CommitFreeMove { .. }
+        | SessionOp::CancelFreeMove
+        | SessionOp::NewDocument { .. }
+        | SessionOp::EditProfile { .. }
+        | SessionOp::AcceptPartVersion { .. }
+        | SessionOp::SetLabel { .. }
+        | SessionOp::SetBoundShape { .. }
+        | SessionOp::Repick { .. }
+        | SessionOp::SetProduct { .. }
+        | SessionOp::AddToProduct { .. }
+        | SessionOp::RepointPlacements { .. }
+        | SessionOp::CreateLabelled { .. } => false,
+    }
+}
+
 /// **Every creating op, labelled, is one undo** — whichever commit door
 /// it takes, since every door stages its run through one recorder.
 /// The sample set is held to `SessionOp::creates_a_node` through the
 /// gesture table's every-op roster: a creation added there and not
-/// sampled here is red.
+/// sampled here is red, and [`sampled_creation`] makes the PR that adds
+/// it run this row.
 #[test]
 fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
     use common::{ang, asm, len};
@@ -427,12 +516,12 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         },
         "turned",
     );
-    // The Transform tool on a body nothing places: Place, the creation,
+    // The Place tool on a body nothing places: Place, the creation,
     // then its slides typed in the editor, which creates nothing.
     let place_block = SessionOp::place_where_it_stands(session.committed_doc(), block.into())
         .expect("a body in a space");
     let moved = run(&mut session, place_block, "moved");
-    let op = common::transformed(&mut session, moved, &common::slides([0.005, 0.007, 0.003]));
+    let op = common::placed_with(&mut session, moved, &common::slides([0.005, 0.007, 0.003]));
     let edited = session.perform(op);
     assert!(edited.refusal.is_none(), "{:?}", edited.refusal);
     // Place places a body not yet placed.
@@ -567,6 +656,23 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         },
         "image",
     );
+    // The mirror at a pattern, taken once per member.
+    run(
+        &mut session,
+        SessionOp::EachMember(viewer::session::EachMember::Mirror {
+            body: pattern.into(),
+            plane: viewer::session::ToolPlane::Face(FaceSelection {
+                name: pncad::prelude::StableName {
+                    kind: pncad::prelude::EntityKind::Face,
+                    node: block,
+                    path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+                },
+                node: block,
+                body: 0,
+            }),
+        }),
+        "images",
+    );
     run(
         &mut session,
         SessionOp::AddAssertion {
@@ -595,12 +701,23 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
             a: viewer::session::AssertedSeat::Face(cap(pncad::prelude::CapEnd::Start)),
             b: viewer::session::AssertedSeat::Face(cap(pncad::prelude::CapEnd::End)),
             claim: viewer::session::AssertedClaim::Value {
-                measure: pncad::document::MeasureVerb::Gap,
+                measure: pncad::document::PairMeasure::Gap,
                 relation: pncad::document::AssertionRelation::AtLeast,
                 bound: len(0.001),
             },
         },
         "measured",
+    );
+    // An existence claim writes the count of solids and the assertion
+    // over it, and the label lands on the assertion.
+    run(
+        &mut session,
+        SessionOp::AssertSolids {
+            of: viewer::session::AssertedSeat::Body(block.into()),
+            relation: pncad::document::AssertionRelation::AtLeast,
+            bound: pncad::document::Formula::count(1),
+        },
+        "exists",
     );
     // A finding's claim, authored from the value the kernel minted, on
     // a scene of its own: two blocks side by side rest on each other.
@@ -642,6 +759,16 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         },
         "bevelled",
     );
+    // The sealed hollow: a shell opening no face.
+    run(
+        &mut session,
+        SessionOp::AddShell {
+            target: block,
+            thickness: len(0.001),
+            open: Vec::new(),
+        },
+        "hollowed",
+    );
     run(
         &mut session,
         SessionOp::AddInstance { id: bench.post.id },
@@ -655,6 +782,43 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
             space: pncad::document::VarId::WORLD,
         },
         "plane",
+    );
+    // A tube, solid and hollow, reads no node: each lands unplaced in
+    // a space of its own.
+    run(
+        &mut session,
+        SessionOp::AddTube {
+            major_radius: len(0.02),
+            window: pncad::document::TubeWindow::Full,
+            minor_radius: len(0.005),
+        },
+        "ring",
+    );
+    run(
+        &mut session,
+        SessionOp::AddHollowTube {
+            major_radius: len(0.02),
+            window: pncad::document::TubeWindow::Full,
+            minor_radius: len(0.005),
+            wall: len(0.001),
+        },
+        "pipe",
+    );
+    // A loft through the profile and a copy of it slid up its z.
+    run(
+        &mut session,
+        SessionOp::AddLoft {
+            first: profile,
+            then: vec![(
+                profile,
+                vec![pncad::document::StationMove::Slide {
+                    along: pncad::document::Axis3::Z,
+                    by: len(0.01),
+                }],
+            )],
+            v_degree: Formula::count(1),
+        },
+        "skin",
     );
     // A mate is a constraint in a placement's bundle and makes no node,
     // so it is no creation and takes no label.
@@ -672,7 +836,14 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
     let roster: std::collections::BTreeSet<String> =
         crate::gesture_table::every_op(block, &dir.join("unused.pncad"))
             .iter()
-            .filter(|op| op.creates_a_node())
+            .filter(|op| {
+                assert_eq!(
+                    sampled_creation(op),
+                    op.creates_a_node(),
+                    "{op:?}: sampled_creation says whether it creates"
+                );
+                op.creates_a_node()
+            })
             .map(|op| format!("{:?}", std::mem::discriminant(op)))
             .collect();
     std::fs::remove_dir_all(&dir).expect("the roster directory is removable");

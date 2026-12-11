@@ -1,13 +1,42 @@
 ---
 id: the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs
 kind: unit
-title: the embedding question levers beside a shared cell at how far the narrower face runs to where it first ends, at the sine of the angle between the faces
+title: the embedding question asks each boundary part its distance to the other face, and a face with none its farthest point's (re-aimed by PR 8452 from the lever at the narrower face's run)
 status: dispatched
 opened: 2026-11-30
 priority: P1
 cost: H
 branch: embed/near-run
+pr: 8408
 ---
+
+## Re-aimed by Ev's ruling on PR 8452 (2026-12-06)
+
+Ev, on PR 8452: yes to both decisions ("1. sure, i think this makes
+sense"; "2. ok cool, that makes sense too then"). `[topology.tiers]`
+no longer reads the two requirements through a lever. Each part of a
+face's boundary that does not meet what the two faces share is asked
+its least distance to the other face as trimmed, read on the part's
+own pieces (from below over the face's surface less what is decided
+outside its trim, from above by points decided on the face), clearing
+past the band and refusing by name inside it; a face with no such part
+is asked the distance of its point farthest from what they share; and
+no length gates a cell's certificate. The text of the 2026-11-30
+ruling below is superseded where it levers.
+
+**This unit now builds the two asks, before the walk**, on the same
+branch and PR (`embed/near-run`, PR 8408): brief
+`briefs/brief-part-distance.md` on `embed/w3-briefs` at `5350a799f8`.
+From what the branch had built it keeps the finding of the parts
+(`Keyed`), the bracket search and its budget, and the typed refusal;
+the near run as a lever (`PairRun`, `RunFrom::Span` gating
+`first_order`) comes out. Main's gate (tier 3's kept far run) stays on
+this unit's head; removing it is
+`no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question`.
+
+**Review tier: dual, letter H.** A new reading that both clears and
+refuses on the verdict path, whose soundness is not believed by
+reading it.
 
 ## Ruling
 

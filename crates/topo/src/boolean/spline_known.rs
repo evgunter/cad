@@ -145,7 +145,7 @@ fn corners<T: Decide + AtRestPolicy>(
             continue;
         };
         for (i, row) in lift.rows().iter().enumerate() {
-            if row.held_line().is_none() {
+            if row.coordinate_line().is_none() {
                 continue;
             }
             for p in [lift.joint_point(i), lift.exit_point(i)] {

@@ -211,6 +211,7 @@ fn a_coaxial_cone_against_the_torus_ends_as_pinned() {
             );
             let outcome = match &run {
                 Ok(_) => "builds".to_owned(),
+                Err(topo::BooleanError::EdgeInFace { gap, .. }) => format!("EdgeInFace {gap:?}"),
                 Err(e) => format!("{e:?}")
                     .split([' ', '{', '('])
                     .next()
@@ -221,11 +222,14 @@ fn a_coaxial_cone_against_the_torus_ends_as_pinned() {
         }
     }
     // Measured at the default ε, 1e-6 and 1e-12 alike. The one refusal
-    // is `work/sectcone/a-torus-less-a-coaxial-cone-refuses-edge-in-face`.
+    // is `work/sectcone/a-torus-less-a-coaxial-cone-refuses-edge-in-face`:
+    // the cone's base rim, the torus's outer equator, is a closed edge
+    // joined twice at one vertex whose ring the face's loop passes once,
+    // which the parting does not divide the face along.
     let pinned: Vec<String> = [
         "torus first ∪: builds",
         "torus first ∩: builds",
-        "torus first ∖: EdgeInFace",
+        "torus first ∖: EdgeInFace Shared",
         "cone first ∪: builds",
         "cone first ∩: builds",
         "cone first ∖: builds",

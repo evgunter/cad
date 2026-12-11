@@ -152,16 +152,10 @@ impl<T: Decide> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        let kept = token.kept;
-        let agree = |k: SurfaceKey| {
-            token
-                .others
-                .iter()
-                .find(|&&(o, _)| o == k && o != kept)
-                .map(|&(_, a)| a)
-        };
-        let mut wearers = token
-            .moved
+        let kept = token.kept();
+        let agree = |k: SurfaceKey| token.charts_agree(k);
+        let moved = token.moved();
+        let mut wearers = moved
             .iter()
             .filter_map(|&f| self.get_face(f).map(|face| (f, face)))
             .filter_map(|(f, face)| agree(face.surface).map(|a| (f, face.sense == a)));
@@ -238,15 +232,7 @@ impl<T: Decide> Body<T> {
             // one instead, intrinsic forms kept intrinsic; one naming
             // neither rests where its sides' keys say.
             let renamed = (!collapsed)
-                .then(|| {
-                    rekeyed(&held, |k| {
-                        if token.others.iter().any(|&(o, _)| o == k) {
-                            kept
-                        } else {
-                            k
-                        }
-                    })
-                })
+                .then(|| rekeyed(&held, |k| if token.retires(k) { kept } else { k }))
                 .flatten()
                 .filter(|d| names(d, sp) && names(d, sm));
             let at_rest = match renamed {
@@ -360,7 +346,7 @@ impl<T: Decide> Body<T> {
         };
         // One reader for every listed edge, so a face's boundary is
         // collected once however many of its edges are listed.
-        let wedges = crate::wedge_reach::WedgeReach::new(self);
+        let wedges = crate::wedge_reach::WedgeReach::unfinished(self, band);
 
         // ---- The listed edges. ----
         let mut written: Written<T> = Written::with_capacity(redescriptions.len());
@@ -383,11 +369,12 @@ impl<T: Decide> Body<T> {
                 });
             }
             let (p_start, p_end) = self.edge_endpoints(edge);
-            let reach = wedges.reach(
+            let reach_read = wedges.reach(
                 crate::edge_faces(self, edge),
                 &spec.carrier,
                 (spec.param_start, spec.param_end),
             );
+            let reach = reach_read.bounds();
             let curve = crate::policy_lane::certify_stated(
                 origin,
                 spec.clone(),
@@ -696,19 +683,16 @@ impl<T: Decide> Body<T> {
                     Reading::Residuals {
                         door, band, charts, ..
                     } => match self.slot_surface(charts, sides.after[side]) {
-                        Ok(&Surface::Plane { frame, .. }) => {
-                            let (origin, normal) = (frame.origin(), frame.axis());
-                            Some((*door, origin, normal, *band))
-                        }
+                        Ok(surface @ Surface::Plane { .. }) => Some((*door, surface, *band)),
                         _ => None,
                     },
                     Reading::Keys => None,
                 };
-                let Some((door, origin, normal, band)) = plane else {
+                let Some((door, plane, band)) = plane else {
                     out.push(edge);
                     break;
                 };
-                self.edge_on_plane(door, edge, curve, (face, side), (origin, normal, band))?;
+                self.edge_on_plane(door, edge, curve, (face, side), (plane, band))?;
             }
         }
         Ok(out)
@@ -726,22 +710,22 @@ impl<T: Decide> Body<T> {
         }
     }
 
-    /// Whether `edge`, described by `curve`, lies on the plane through
-    /// `origin` with `normal` under `band`: its ends, in the order its
-    /// half on `face` (`side` 0 for `he_plus`) runs them, then its
-    /// interior certification samples — tier 3's planar residual
-    /// checks, asked of `face`'s boundary before it moves. Pure.
+    /// Whether `edge`, described by `curve`, lies on `plane` under
+    /// `band`: its ends, in the order its half on `face` (`side` 0 for
+    /// `he_plus`) runs them, then its interior certification samples
+    /// ([`edge_sample_residuals`]) — tier 3's planar residual checks,
+    /// asked of `face`'s boundary before it moves. Pure.
     fn edge_on_plane(
         &self,
         door: RechartDoor,
         edge: EdgeKey,
         curve: &EdgeCurve<T>,
         (face, side): (FaceKey, usize),
-        (origin, normal, band): (Point3<T>, geom_core::Vec3<T>, Band),
+        (plane, band): (&Surface<T>, Band),
     ) -> Result<(), EulerOpError> {
-        let on_plane = |p: Point3<T>, on: EntityId| match decide(
+        let on_plane = |residual: T, on: EntityId| match decide(
             "rechart_boundary_residual",
-            Margin::of(geom::plane_offset(origin, normal, p)),
+            Margin::of(residual),
             band,
         ) {
             Ok(Sign::Zero) => Ok(()),
@@ -760,13 +744,13 @@ impl<T: Decide> Body<T> {
             ends.reverse();
         }
         for (vertex, point) in ends {
-            on_plane(point, EntityId::Vertex(vertex))?;
-        }
-        for i in 1..(geom_brep::CERT_SAMPLES - 1) {
             on_plane(
-                curve.carrier().eval(curve.sample_param(i)),
-                EntityId::Edge(edge),
+                geom_brep::implicit_residual(plane, point),
+                EntityId::Vertex(vertex),
             )?;
+        }
+        for residual in edge_sample_residuals(curve, plane, 1..(geom_brep::CERT_SAMPLES - 1)) {
+            on_plane(residual, EntityId::Edge(edge))?;
         }
         Ok(())
     }
@@ -960,12 +944,15 @@ impl<T: Decide> Body<T> {
             }
             let (p_start, p_end) = self.edge_endpoints(edge);
             let resolve = |k: SurfaceKey| self.slot_surface(&[], sides.repoint(k)).cloned();
-            let reach = crate::wedge_reach(
+            let carrier = spec.carrier.clone();
+            let reach_read = crate::wedge_reach(
                 self,
                 crate::edge_faces(self, edge),
-                &spec.carrier,
+                &carrier,
                 (spec.param_start, spec.param_end),
+                band()?,
             );
+            let reach = reach_read.bounds();
             let origin =
                 crate::policy_lane::Origin::Kernels(crate::policy_lane::KernelSite::ReDescription);
             let kept = self
@@ -1440,7 +1427,7 @@ impl<T: Decide> Body<T> {
         band: Band,
     ) -> Result<EdgeDescriptionSpec<T>, geom_brep::PairRefusal>
     where
-        T: Decide,
+        T: geom_brep::ScalarLanes,
     {
         // A certified description names described surfaces only: the
         // certification door refuses a pending key.
@@ -1455,7 +1442,7 @@ impl<T: Decide> Body<T> {
             [surface(ka), surface(kb)],
             carrier,
             interval,
-            crate::wedge_reach(self, faces, carrier, interval),
+            crate::wedge_reach(self, faces, carrier, interval, band).bounds(),
             declared,
             band,
         )
@@ -1480,7 +1467,7 @@ impl<T: Decide> Body<T> {
         band: Band,
     ) -> Result<Option<EdgeDescriptionSpec<T>>, geom_brep::PairRefusal>
     where
-        T: Decide,
+        T: geom_brep::ScalarLanes,
     {
         let sides = crate::readback::edge_sides_of(
             self,
@@ -1498,7 +1485,8 @@ impl<T: Decide> Body<T> {
             return Ok(None);
         };
         let (fa, fb) = sides.faces();
-        let reach = crate::wedge_reach(self, [fa, fb], carrier, interval);
+        let reach_read = crate::wedge_reach(self, [fa, fb], carrier, interval, band);
+        let reach = reach_read.bounds();
         geom_brep::reask_chart([a, b], carrier, interval, reach, band)
     }
 
@@ -1746,6 +1734,24 @@ impl<T: Decide> Body<T> {
             data.record(),
         ))
     }
+}
+
+/// **An edge's residuals against `surface` at its certification
+/// samples `at`** ([`geom_brep::sample_param`] over its certified
+/// interval; [`geom_brep::implicit_residual`], a plane's offset on a
+/// plane): the one spelling of the residual reading the re-chart's
+/// planar boundary check takes of an unvouched side (its interior
+/// samples) and the one-record class reading takes of a cell
+/// (`crate::one_record`'s `worst_cell`, every sample, as the edge
+/// certificate's per-sample check reads a carried edge's carrier).
+pub(crate) fn edge_sample_residuals<'a, T: Decide>(
+    curve: &'a EdgeCurve<T>,
+    surface: &'a Surface<T>,
+    at: core::ops::Range<u32>,
+) -> impl Iterator<Item = T> + 'a {
+    at.map(move |i| {
+        geom_brep::implicit_residual(surface, curve.carrier().eval(curve.sample_param(i)))
+    })
 }
 
 /// The **description-adjacency coherence** check (module docs), one

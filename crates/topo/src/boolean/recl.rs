@@ -57,8 +57,8 @@ use crate::live::{Proven, proven};
 
 /// **The carrier identity of a sector on another's plane at an edge**,
 /// which is the glue door's alone: a pair it glued one carrier reads the
-/// relation the door recorded ([`super::GluedPairs::glued_relation`]),
-/// and no ladder measures it again. Any other pair refuses:
+/// door's verdict, used on the two faces
+/// ([`super::GluedPairs::glued_use`]), and no ladder measures it again. Any other pair refuses:
 ///
 /// - C8: a CURVED face's unglued on-carrier pair keeps the typed
 ///   frontier refusal;
@@ -75,7 +75,7 @@ pub(super) fn require_same<T: crate::props::AtRestPolicy>(
     declared: &super::GluedPairs<T>,
     on: super::CornerOn,
     band: Band,
-) -> Result<super::SameCarrier, BooleanError> {
+) -> Result<super::CarrierUse, BooleanError> {
     // A glued tangency or junction has no carrier-identity answer (its
     // carriers are distinct); every lane that meets one lumps it, a
     // tangency by its curving ([`super::sectors::tangent_lump`]), a
@@ -94,8 +94,8 @@ pub(super) fn require_same<T: crate::props::AtRestPolicy>(
         }
         Some(crate::contact::GlueClass::Rest | crate::contact::GlueClass::Continuation) | None => {}
     }
-    if let Some(relation) = declared.glued_relation(o1, s1.face, o2, s2.face) {
-        return Ok(relation);
+    if let Some(verdict) = declared.glued_use((o1, body1, s1.face), (o2, body2, s2.face)) {
+        return Ok(verdict);
     }
     for (body, operand, s) in [(body1, o1, s1), (body2, o2, s2)] {
         let kind = body.proven_face(s.face).expect_described().kind();
@@ -326,7 +326,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
         // The pair is one carrier only as the glue door recorded it; C8:
         // a curved face's unglued coincidence keeps the frontier refusal.
         let rel = match by {
-            super::fan::Coincident::Glued(rel) => rel,
+            super::fan::Coincident::Glued(verdict) => verdict.on(sa.face, sb.face),
             super::fan::Coincident::Frontier(operand) => {
                 let (body, face) = match operand {
                     Operand::A => (a_body, sa.face),
@@ -346,8 +346,19 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 Operand::B => (b_body, sb, sa),
             };
             let mut runs = false;
-            for (edge, dir, reach) in super::sectors::bound_reaches(body, own) {
-                if super::sectors::runs_into(other, (dir, reach), band)? {
+            let carried = own.carried.as_deref();
+            let curves = [
+                own.end_edge().then(|| carried.and_then(|c| c.end.clone())),
+                own.start_edge()
+                    .then(|| carried.and_then(|c| c.start.clone())),
+            ]
+            .into_iter()
+            .flatten();
+            for ((edge, dir, reach), curve) in super::sectors::bound_reaches(body, own)
+                .into_iter()
+                .zip(curves)
+            {
+                if super::sectors::runs_into(other, (dir, reach, curve.as_ref()), band)? {
                     runs = true;
                     fates.edges.push(super::fate::FateEdge {
                         holder: keeper,
@@ -487,25 +498,19 @@ fn twins<T: geom_core::Real>(secs: &[BoolSector<T>], idx: usize) -> Vec<usize> {
 /// against the reference face through the one bound-side reading.
 /// Always computed fresh — post-15.10 record codes are resolutions,
 /// and reading them would hide the ON (coplanar test sector) case.
-fn flank_read<T: Decide>(
+fn flank_read<T: geom_brep::ScalarLanes>(
     own: &[BoolSector<T>],
     idx: usize,
     key_from_start: bool, // true: the noncoplanar bound is the START
     reference: &BoolSector<T>,
     band: Band,
 ) -> Result<super::sectors::BoundRead, BooleanError> {
-    let s = &own[idx];
-    let (bound, reach) = if key_from_start {
-        (s.start, s.start_reach)
+    let which = if key_from_start {
+        super::sectors::Which::Start
     } else {
-        (s.end, s.end_reach)
+        super::sectors::Which::End
     };
-    super::sectors::bound_read(
-        bound,
-        reach,
-        reference.datum(),
-        crate::link::metric::Reading::plain(band),
-    )
+    super::sectors::side_read(&own[idx], which, reference, band)
 }
 
 /// **A representative's side of a sheet's face in a line cone**
@@ -567,7 +572,7 @@ impl FlankKey {
 /// flanker, which meets the reference only along its bound
 /// (`the_stadium_answers_every_op`). The rule reads geometry alone: a
 /// declared tangency does not enable it.
-fn flank_keys<T: Decide>(
+fn flank_keys<T: geom_brep::ScalarLanes>(
     own: &[BoolSector<T>],
     (f_s, f_e): (usize, usize),
     reference: &BoolSector<T>,
@@ -751,7 +756,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
             // No row reaches this margin with a direction the band alone
             // groups: the reduction splits a line edge at a vertex of the
             // other's lying on it, onto that vertex's own bits
-            // (`split_edge_onto`), so coincident line edges reach this
+            // (`split_edge_at`), so coincident line edges reach this
             // site between the same two points, their chords bit-equal.
             let arm = mentions[i].arm.min(mentions[j].arm);
             if !used[j]
@@ -1801,87 +1806,103 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     };
     // Membership of one flanker's representative in the other solid's
     // material, read through its line cone.
-    let membership =
-        |own_is_a: bool, own_idx: usize, (dir, reach): Rep<T>| -> Result<bool, BooleanError> {
-            let (own, other) = if own_is_a { (0, 1) } else { (1, 0) };
-            let (cone, from) = &cones[other];
-            // The representative's side of every face of the cone, read
-            // through the one bound-side reading on the cone's reading:
-            // a sheet's face as the edge-sector site reads a flanker
-            // against its reference, the held face as the touch reads it.
-            let rd = cone.reading(band);
-            let mut given = Vec::with_capacity(from.len());
-            let mut on = vec![None; from.len()];
-            for (k, sheet) in from.iter().enumerate() {
-                let side = match sheet {
-                    Sheet::Sector(oi) => {
-                        let (side, read) = sheet_side((dir, reach), &secs_of(other)[*oi], rd);
-                        on[k] = read;
-                        side
+    let membership = |own_is_a: bool,
+                      own_idx: usize,
+                      which: super::sectors::Which,
+                      (dir, reach): Rep<T>|
+     -> Result<bool, BooleanError> {
+        let (own, other) = if own_is_a { (0, 1) } else { (1, 0) };
+        let (cone, from) = &cones[other];
+        // The representative's side of every face of the cone, read
+        // through the one bound-side reading on the cone's reading:
+        // a sheet's face as the edge-sector site reads a flanker
+        // against its reference, the held face as the touch reads it.
+        let rd = cone.reading(band);
+        let mut given = Vec::with_capacity(from.len());
+        let mut departed = Vec::new();
+        let mut on = vec![None; from.len()];
+        for (k, sheet) in from.iter().enumerate() {
+            let side = match sheet {
+                Sheet::Sector(oi) => {
+                    let sheet = &secs_of(other)[*oi];
+                    let own_sec = &secs_of(own)[own_idx];
+                    match super::sectors::departure_side(own_sec, which, sheet, band)? {
+                        Some(code) if code != SideCode::On => {
+                            departed.push(k);
+                            Some(code.plane_side())
+                        }
+                        _ => {
+                            super::sectors::charge_clears(own_sec, which, sheet, rd)?;
+                            let (side, read) = sheet_side((dir, reach), sheet, rd);
+                            on[k] = read;
+                            side
+                        }
                     }
-                    Sheet::Held(face) => face.datum.given(dir, reach, rd),
-                };
-                given.extend(side.map(|side| (k, side)));
-            }
-            // The refusal a cone's unread reading carries: the representative
-            // on a flank's plane, where in it in band, the two flanks' sense;
-            // its side of a face's plane, that side; the parity arc, the
-            // sectors' coincidence; the held face's side the cone decided
-            // against, that contradiction; no reference that any band gives,
-            // that limit; and where no gate's margin refused (a reference a
-            // tighter band may give, an unplaced crossing), the line's faces
-            // too close to place it.
-            let unread_of = |cause: crate::link::Unread<T>| {
-                use crate::link::Unread;
-                let sheet = cause.sector().map(|k| from[k]);
-                let escalation = cause.escalation_as(band);
-                if let Some(why) = line_unread_of(&cause, escalation.is_some()) {
-                    return unread(why);
                 }
-                match (cause, sheet, escalation) {
-                    (Unread::Place { .. }, Some(Sheet::Sector(oi)), Some(diag)) => {
-                        flank_sense(own, own_idx, oi, diag)
-                    }
-                    (Unread::Place { .. } | Unread::Side { .. }, _, Some(diag)) => {
-                        BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag)
-                    }
-                    (_, _, Some(diag)) => {
-                        BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
-                    }
-                    (_, _, None) => unreachable!("`line_unread_of` takes every unescalated cause"),
-                }
+                Sheet::Held(face) => face.datum.given(dir, reach, rd),
             };
-            match cone.reads_tied(reach.point(points[own], dir), &given, band) {
-                Ok(Material::In) => Ok(true),
-                Ok(Material::Out) => Ok(false),
-                Ok(Material::Boundary) => Err(unread(super::LineUnread::Along)),
-                Ok(Material::On(k)) => match from[k] {
-                    // The representative's own reading of the face is what
-                    // put it there. A sheet that reading decided off the
-                    // face at first order was given its nonzero side, and
-                    // the cone reads `On` only a sheet given Zero or given
-                    // nothing (`link::Cone::reads_given`: a given side the
-                    // cone agrees with is that side, one it decides against
-                    // is `Unsettled::Contradicted`).
-                    Sheet::Sector(oi) => match on[k] {
-                        Some(read) => coplanar(own, own_idx, oi, read.corner_on(band)),
-                        None => Err(BooleanError::ClassificationInvariant {
-                            what: "a line cone read a representative on a sheet its own \
-                                   reading decided it off at first order",
-                        }),
-                    },
-                    Sheet::Held(face) => Err(face.along(super::AlongFace::Flush)),
-                },
-                Err(cause) => Err(unread_of(cause)),
+            given.extend(side.map(|side| (k, side)));
+        }
+        // The refusal a cone's unread reading carries: the representative
+        // on a flank's plane, where in it in band, the two flanks' sense;
+        // its side of a face's plane, that side; the parity arc, the
+        // sectors' coincidence; the held face's side the cone decided
+        // against, that contradiction; no reference that any band gives,
+        // that limit; and where no gate's margin refused (a reference a
+        // tighter band may give, an unplaced crossing), the line's faces
+        // too close to place it.
+        let unread_of = |cause: crate::link::Unread<T>| {
+            use crate::link::Unread;
+            let sheet = cause.sector().map(|k| from[k]);
+            let escalation = cause.escalation_as(band);
+            if let Some(why) = line_unread_of(&cause, escalation.is_some()) {
+                return unread(why);
+            }
+            match (cause, sheet, escalation) {
+                (Unread::Place { .. }, Some(Sheet::Sector(oi)), Some(diag)) => {
+                    flank_sense(own, own_idx, oi, diag)
+                }
+                (Unread::Place { .. } | Unread::Side { .. }, _, Some(diag)) => {
+                    BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag)
+                }
+                (_, _, Some(diag)) => {
+                    BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
+                }
+                (_, _, None) => unreachable!("`line_unread_of` takes every unescalated cause"),
             }
         };
+        match cone.reads_tied_departed(reach.point(points[own], dir), &given, &departed, band) {
+            Ok(Material::In) => Ok(true),
+            Ok(Material::Out) => Ok(false),
+            Ok(Material::Boundary) => Err(unread(super::LineUnread::Along)),
+            Ok(Material::On(k)) => match from[k] {
+                // The representative's own reading of the face is what
+                // put it there. A sheet its departure or that reading
+                // decided off the face was given its nonzero side, and
+                // the cone reads `On` only a sheet given Zero or given
+                // nothing (`link::Cone::reads_given`: a given side the
+                // cone agrees with, or a departure's, is that side; one
+                // it decides against is `Unsettled::Contradicted`).
+                Sheet::Sector(oi) => match on[k] {
+                    Some(read) => coplanar(own, own_idx, oi, read.corner_on(band)),
+                    None => Err(BooleanError::ClassificationInvariant {
+                        what: "a line cone read a representative on a sheet its departure \
+                               or its own reading decided it off",
+                    }),
+                },
+                Sheet::Held(face) => Err(face.along(super::AlongFace::Flush)),
+            },
+            Err(cause) => Err(unread_of(cause)),
+        }
+    };
+    let (end, start) = (super::sectors::Which::End, super::sectors::Which::Start);
     let a_in = [
-        membership(true, a_fl[0].0, a_fl[0].1)?,
-        membership(true, a_fl[1].0, a_fl[1].1)?,
+        membership(true, a_fl[0].0, end, a_fl[0].1)?,
+        membership(true, a_fl[1].0, start, a_fl[1].1)?,
     ];
     let b_in = [
-        membership(false, b_fl[0].0, b_fl[0].1)?,
-        membership(false, b_fl[1].0, b_fl[1].1)?,
+        membership(false, b_fl[0].0, end, b_fl[0].1)?,
+        membership(false, b_fl[1].0, start, b_fl[1].1)?,
     ];
     // Each solid's boundary about the line that crosses the other's
     // material: its wedge's flanks, and each face of its own folded in.
@@ -1898,8 +1919,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         for face in faces[usize::from(!own_is_a)] {
             let fl = flanks(secs_of(usize::from(!own_is_a)), face.wedge);
             let rays = [
-                membership(own_is_a, fl[0].0, fl[0].1)?,
-                membership(own_is_a, fl[1].0, fl[1].1)?,
+                membership(own_is_a, fl[0].0, end, fl[0].1)?,
+                membership(own_is_a, fl[1].0, start, fl[1].1)?,
             ];
             if rays[0] != rays[1] {
                 crossing.push((fl, rays));
@@ -1958,6 +1979,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         sb,
         intersect: true,
         coincident: None,
+        ray: None,
     };
     Ok((EdgeEdge::Germ(germ), flank_read))
 }
@@ -2172,12 +2194,13 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
         sb,
         intersect: true,
         coincident: None,
+        ray: None,
     })))
 }
 
 /// Bisector-only graze (module docs): the wide sector is crossed iff
 /// its halves' outer keys transition.
-fn resolve_bisector_graze<T: Decide>(
+fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
     records: &[PairRecord],
     a_sectors: &[BoolSector<T>],
     b_sectors: &[BoolSector<T>],
@@ -2280,6 +2303,7 @@ mod tests {
             far: o + d * len,
         };
         let sector = |start: Vec3<f64>, end: Vec3<f64>| BoolSector {
+            carried: None,
             he: crate::entity::HalfEdgeKey::default(),
             start,
             end,
@@ -2547,6 +2571,7 @@ mod tests {
             far: o + far,
         };
         let sector = |start: Vec3<f64>, end: Vec3<f64>, sr, er| BoolSector {
+            carried: None,
             he: Default::default(),
             start,
             end,
@@ -2629,6 +2654,7 @@ mod tests {
         // about its outward normal, and the orbit's order: each sector's
         // start the next one's end.
         let sector = |k: u64, start: Vec3<f64>, end: Vec3<f64>| BoolSector {
+            carried: None,
             he: he(k),
             start,
             end,
@@ -2686,6 +2712,7 @@ mod tests {
             far: Point3::from_array(v),
         };
         let twin = |start: Vec3<f64>, sr, end: Vec3<f64>, er| BoolSector {
+            carried: None,
             he: crate::entity::HalfEdgeKey::default(),
             start,
             end,
@@ -2717,6 +2744,7 @@ mod tests {
             ]
         };
         let reference = [BoolSector {
+            carried: None,
             at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                 Vec3::new(0.0, 0.0, 1.0),
                 true,
@@ -2791,6 +2819,7 @@ mod tests {
         let z = Vec3::new(0.0, 0.0, 1.0);
         let ray = |deg: f64| Vec3::new(deg.to_radians().cos(), deg.to_radians().sin(), 0.0);
         let sector = |start: Vec3<f64>, end: Vec3<f64>, normal: Vec3<f64>| BoolSector {
+            carried: None,
             he: crate::entity::HalfEdgeKey::default(),
             start,
             end,
@@ -2892,6 +2921,7 @@ mod tests {
             sb,
             intersect: true,
             coincident: None,
+            ray: None,
         }
     }
 
@@ -2942,6 +2972,7 @@ mod tests {
         // its bounds at `reach`.
         let sector =
             |start: Vec3<f64>, end: Vec3<f64>, reach: f64, arm: f64, face: FaceKey| BoolSector {
+                carried: None,
                 he: crate::entity::HalfEdgeKey::default(),
                 start,
                 end,
@@ -3151,6 +3182,7 @@ mod tests {
         );
         let arm = (band.zero() + band.escalate()) / 2.0;
         let sector = |start: Vec3<f64>, end: Vec3<f64>| BoolSector {
+            carried: None,
             he: crate::entity::HalfEdgeKey::default(),
             start,
             end,
@@ -3273,6 +3305,7 @@ mod tests {
                       (end, end_reach): (Vec3<f64>, BoundSupport<f64>),
                       face,
                       bend| BoolSector {
+            carried: None,
             he: crate::entity::HalfEdgeKey::default(),
             start,
             end,
@@ -3370,6 +3403,7 @@ mod tests {
         let (pa, fa) = face_on(crate::test_support_fixtures::plane(&[o, o + x, o + z], tol));
         let (pb, fb) = face_on(crate::test_support_fixtures::plane(&[o, o + z, o + x], tol));
         let sector = |base: Point3<f64>, start: Vec3<f64>, end: Vec3<f64>, face| BoolSector {
+            carried: None,
             he: crate::entity::HalfEdgeKey::default(),
             start,
             end,
@@ -3488,6 +3522,7 @@ mod tests {
         let h = std::f64::consts::FRAC_1_SQRT_2;
         let sector =
             |o: Point3<f64>, start: Vec3<f64>, end: Vec3<f64>, normal: Vec3<f64>| BoolSector {
+                carried: None,
                 he: crate::entity::HalfEdgeKey::default(),
                 start,
                 end,
@@ -3626,6 +3661,7 @@ mod tests {
         let h = std::f64::consts::FRAC_1_SQRT_2;
         let (u, v) = (1.0 / 5f64.sqrt(), 2.0 / 5f64.sqrt());
         let sector = |start: Vec3<f64>, end: Vec3<f64>, normal: Vec3<f64>| BoolSector {
+            carried: None,
             he: crate::entity::HalfEdgeKey::default(),
             start,
             end,
@@ -3773,6 +3809,7 @@ mod tests {
             Tol::witness(),
         ));
         let half = |start: Vec3<f64>, end: Vec3<f64>, bisector_first: bool| BoolSector {
+            carried: None,
             start_reach: if bisector_first {
                 BoundSupport::straight_bisector(geom_core::test_support::fixture_lever(1.0))
             } else {
@@ -3947,6 +3984,7 @@ mod tests {
             far: o + d,
         };
         let sector = |he, start: Vec3<f64>, end: Vec3<f64>, normal: Vec3<f64>, face| BoolSector {
+            carried: None,
             he,
             start,
             end,
@@ -3969,12 +4007,14 @@ mod tests {
             sector(ha, z, at(lo), at(lo - 90.0), none),
             sector(ha, at(hi), z, at(hi + 90.0), none),
             BoolSector {
+                carried: None,
                 start_reach: BoundSupport::straight_bisector(
                     geom_core::test_support::fixture_lever(1.0),
                 ),
                 ..sector(ha, z, x, y, top)
             },
             BoolSector {
+                carried: None,
                 end_reach: BoundSupport::straight_bisector(geom_core::test_support::fixture_lever(
                     1.0,
                 )),
@@ -4145,6 +4185,7 @@ mod tests {
                 }
             };
             BoolSector {
+                carried: None,
                 he: crate::entity::HalfEdgeKey::default(),
                 start: Vec3::new(1.0, 0.0, 0.0),
                 end: Vec3::new(0.0, 1.0, 0.0),
@@ -4199,7 +4240,7 @@ mod tests {
     /// its ON one lumping In (BonA⁺ → BinA).
     #[test]
     fn tog_fig18_worked_example() {
-        let aligned = super::super::SameCarrier::fixture(geom_brep::CarrierRelation::SameOriented);
+        let aligned = super::super::CarrierUse::fixture(geom_brep::CarrierRelation::SameOriented);
         let lumps = |side: Operand| {
             move |_: Flank, _| Ok(eq15_3_lump(BooleanOp::Union, side, aligned) == In)
         };
@@ -4252,5 +4293,50 @@ mod tests {
         assert_eq!(r.sa, (Out, In));
         assert_eq!(r.sb, (Out, In));
         assert!(r.intersect);
+    }
+
+    /// **The coincidence lump acts on a use only on the pair it names.**
+    /// A glued sector pair's record carrying a use minted on another pair
+    /// of faces is a kernel defect, and the lump panics on it. Red where
+    /// the lump takes the record's use without checking it names the two
+    /// sectors' faces.
+    #[test]
+    #[should_panic(expected = "a one-carrier use checked on")]
+    fn the_coincidence_lump_takes_no_use_minted_on_another_pair() {
+        use crate::bound_side::FaceBend;
+        use geom_brep::CarrierRelation;
+        let up = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        let corner = |n| super::super::sectors::flat_corner(up, 1e-3, n, FaceBend::Plane);
+        let (a_sectors, b_sectors) = (vec![corner(1)], vec![corner(2)]);
+        let elsewhere = corner(3).face;
+        let other = super::super::CarrierUse::fixture_between(
+            CarrierRelation::SameOpposite,
+            [a_sectors[0].face, elsewhere],
+        );
+        let mut records = vec![super::super::sectors::PairRecord::coincident(
+            0,
+            0,
+            super::super::fan::Coincident::Glued(other),
+        )];
+        let mut first = records.clone();
+        let body = Body::<f64>::new();
+        let declared = super::super::GluedPairs::<f64>::of_one_carrier(
+            &super::super::Glue::none(),
+            Default::default(),
+        );
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let _ = recl_sectors(
+            &mut records,
+            &mut first,
+            &a_sectors,
+            &b_sectors,
+            &body,
+            &body,
+            BooleanOp::Union,
+            &declared,
+            band,
+            &mut Vec::new(),
+            &mut super::super::fate::Fates::default(),
+        );
     }
 }

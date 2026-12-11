@@ -175,9 +175,13 @@ coset of the kind's `Subgroup` (A11 (1)).
 - `to` is a pose read off geometry of the space the copy joins. No
   space has roles a mate can read: there is no world frame and no part
   frame to read.
-- A mate holds no number. Its sense is a `Flip` on one side: a plain
-  `Plane`–`Plane` mate equates outward normals, and two faces stacked
-  against each other carry a `Flip` on the target.
+- A mate holds no number. A `Plane`, `Axis` or `Direction` mate holds
+  its sense, `Same` or `Opposed` (`MateSense`), beside its orientation:
+  two faces stacked against each other are a `Plane`–`Plane` mate
+  `Opposed`. A side of a sensed mate that reads its own sense reversed,
+  by an odd count of flips along its definition, refuses
+  (`MateFault::Reversed`). A `Point` or `Frame` mate holds no sense,
+  and a frame turned over is a `Flip` on its side.
 - A mate declares no contact. It places a copy; whether two copies
   touch is the at-rest census's to find (A5).
 
@@ -215,9 +219,13 @@ axis lies there where `n` is a target axis (the slide `S` carries onto
 `d` is then the one a plane mate fixes and an axis mate leaves) or the
 mate leaves every translation, and otherwise **runs along its part in
 what the mates leave**, a unit direction decided once from the source's
-geometry; a read direction is admitted where it lies in what the mates
-leave, decided at evaluation and refusing typed, since it moves with
-its body. So on axes that lie in what the mates leave the sum is the
+geometry; a slide along a read direction runs along its part there
+and is admitted where its **stand-off** is within the band: the length
+its value would leave the copy off what the mates leave (the value
+times the direction's tilt out of it, `v·(u·d)` beside a plane mate
+and `|v|·|d × u|` beside an axis mate), a length, so levered over no
+arm; decided at evaluation and refusing typed, since it moves with its
+body. So on axes that lie in what the mates leave the sum is the
 copy's origin measured along them, as it is on the target's own axes;
 where the source's mated direction is oblique in its own coordinates
 each carried slide moves the copy exactly its value, in the plane or
@@ -253,8 +261,8 @@ source's geometry before calling the constructor: it reads `n` off the
 evaluated copy and writes the slides `mate::slides_left_along` leaves
 (and beside a slide along a read direction with no mate, the target
 axes `mate::slides_across` leaves, `Placed::unmated_across`)
-(`Recording::constrain` and `remove_mate`,
-the viewer's mate tool and snap). The raw edit doors stay structural,
+(`Recording::constrain`, `remove_mate` and `place_mated`, and the
+viewer's mate tool, through `mate::seat`). The raw edit doors stay structural,
 so where the slides they fill do not span the solve refuses
 `SlidesDoNotSpan`, naming the slides to write. A copy pinned in the world at a pose is that
 pose's moves written as values on the world's axes; the "place part"
@@ -581,7 +589,12 @@ seat a mate set up or a touch no mate relates alike, is recorded
 (`topo::record_at_rest`, each arrival its own group) as a
 `CensusAtRest` row of the product (`Product::coincidences`, an
 `AtRestRow` naming its two copies) and a record citing it, which the
-census's next pass confirms. The coincidence door proves a mated seat's
+census's next pass confirms. A `⊔` door's census rows are its value's
+coincidences too, which its records cite, each cell named by the read
+its member entered through; a cut or a meet of a `⊔`'s pieces lists
+each piece's rows and then its own census's. The gather reads a door's
+rows off its value, and the `unproven-coincidence` check asks each once,
+against its two copies. The coincidence door proves a mated seat's
 row from the mate's own statement (`[coincidence.structural]`). Two
 copies' planar faces meeting over an area are one such row, the face
 pair. Two faces of two copies on one carrier (a plane, a cylinder or a
@@ -739,13 +752,21 @@ only, so a failed assertion quiets nothing.
     included, so unsaved work survives a crash; reopening attaches at the head's node through a
     local cursor, or by a fixed rule when there is none, and a head
     the store has never seen starts a new root. A fork copies its
-    nodes under the new id.
+    nodes under the new id. The history never costs the head: a
+    history the folder cannot read opens the head alone, a node file
+    that is not a node is passed over and undo stops at its gap, and
+    an action the folder cannot keep stays in the session until a
+    write succeeds, each said rather than refused. A save that makes
+    a state a version moves it from the history area to the versions
+    area, so each state is held once.
   - *Backends and git.* The store has a directory and an in-memory
     backend (wasm, tests, an untitled session, copied into the folder
     at its first save). Store files never change and are named by
     hash, so clones merge as a union. Git tracks both areas by
-    default; only the cursor is local, and keeping history local is
-    one ignore line the user writes. Prune, and sharing state without
+    default; the store's ignore file names what a copy does not need,
+    its cursors (which are local), its lock and its temporaries, and
+    keeps every line the user adds, so keeping history local is one
+    ignore line the user writes. Prune, and sharing state without
     history, are explicit doors over the heads and their transitive
     pins, banked.
 
@@ -753,10 +774,24 @@ only, so a failed assertion quiets nothing.
   a directory and an in-memory backend): the versions area, with the
   documents marked as holding each version, resolve by id and pin, and
   the write doors with their closure, `replaces` and `missing`, the
-  session's Save and its save anyway among them. Open: the history area's writer and the session's
-  history, copying from the parts the evaluation holds, an untitled
-  session's store copied in at its first save, and prune
-  (`work/versions/`), and what an id anchors to beyond one directory.*
+  session's Save and its save anyway among them, copying from the parts
+  the evaluation holds (`Evaluation::held_version`, a version only where
+  its canonical bytes hash to the pin); the history area (`pncad::workspace::HistoryArea`:
+  `history/nodes/<id>/<node>` beside `history/states/<pin>`, and a
+  cursor per document under `cursors/`, which the store's ignore file
+  names with its lock and temporaries)
+  and the session's history over it (`viewer::history`), written per
+  action, attached at a reopen, copied under a fork's id and into the
+  folder a save moves to; the history of a session with no folder,
+  an untitled native session's and the browser session's, runs on a
+  store in memory (`HistoryArea::in_memory`), and a native session's
+  is copied into the folder at its first save. Python's `Workspace`
+  reads the same store: `head`, a document's `history` (its nodes,
+  their parents, children and states, and the node the head is),
+  `in_memory`, and `from_` naming the stores a write door copies from.
+  Open: the versions read of a session with no
+  folder, which is on no store, and prune (`work/versions/`), and
+  what an id anchors to beyond one directory.*
 - **AQ2, AQ3, AQ7** — discharged into A13, A11, A12.
 - **AQ4 — per-instance arguments.** Not implemented. Intended form:
   `InstantiatePart { …, args }` applying the pinned recipe at `args`.

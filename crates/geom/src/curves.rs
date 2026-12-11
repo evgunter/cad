@@ -753,9 +753,10 @@ pub struct Line<T: Real> {
 /// type.
 impl<T: Real> core::fmt::Debug for Line<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self { origin, dir } = self;
         f.debug_struct("Line")
-            .field("origin", &self.origin)
-            .field("dir", &self.dir.get())
+            .field("origin", origin)
+            .field("dir", &dir.get())
             .finish()
     }
 }
@@ -1299,8 +1300,8 @@ impl<T: Real> Curve3<T> {
                     (D::Center, Point(center)),
                     (D::Axis, Direction(axis)),
                     (D::URef, Direction(u_ref)),
-                    (D::MajorRadius, Scalar(major_radius)),
-                    (D::MinorRadius, Scalar(minor_radius)),
+                    (D::MajorRadius, Held(major_radius)),
+                    (D::MinorRadius, Held(minor_radius)),
                     (D::Offset, Scalar(offset)),
                 ])
             }

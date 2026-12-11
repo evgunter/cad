@@ -20,13 +20,31 @@ mod driven {
     use viewer::app::drive::{DriveError, Driver};
     use viewer::session::Selection;
 
-    /// The startup document, driven, over a preferences file of its own.
+    /// The plate fixture, driven, over a preferences file of its own.
     fn started(label: &str) -> Driver {
-        Driver::start(
-            common::tempdir(label).join("prefs.toml"),
+        let tol = pncad::tolerance::witness();
+        let (plate, _) = viewer::scene::plate_with_hole(tol).expect("the plate authors");
+        Driver::start_on(common::tempdir(label).join("prefs.toml"), tol, Some(plate))
+            .expect("the app starts")
+    }
+
+    /// **The viewer opens on nothing**: an untitled document with no
+    /// node in it, so the first thing a person does is make a part
+    /// rather than get rid of one.
+    #[test]
+    fn the_viewer_starts_on_an_empty_untitled_document() {
+        let driver = Driver::start(
+            common::tempdir("drive-empty-start").join("prefs.toml"),
             pncad::tolerance::witness(),
         )
-        .expect("the app starts")
+        .expect("the app starts");
+        assert!(
+            driver.session().tree_rows().is_empty(),
+            "no node at startup: {:?}",
+            driver.session().tree_rows()
+        );
+        assert!(driver.session().path().is_none(), "nothing backs it yet");
+        assert!(driver.shows("untitled"), "{}", driver.dump());
     }
 
     #[test]
@@ -55,7 +73,7 @@ mod driven {
         );
         assert!(
             driver.dump().contains("Profile 2"),
-            "and the feature tree on screen shows it"
+            "and the recipe graph on screen shows it"
         );
     }
 
@@ -102,13 +120,13 @@ mod driven {
         driver.click("×", 2).expect("another row removed");
         driver.settle().expect("settles");
         for slot in [SlotId::Origin(Axis3::X), SlotId::AxisHeading] {
-            // The tree row, by the prefix its fresh tag follows.
+            // The profile's graph box, by the prefix its fresh tag follows.
             let row = driver
                 .screen()
                 .iter()
                 .filter(|landed| landed.text.starts_with("\"Profile 1\" ("))
                 .find_map(|landed| landed.visible().map(|rect| rect.center()))
-                .expect("the profile's tree row is on screen");
+                .expect("the profile's graph box is on screen");
             driver
                 .click_at(row, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
                 .expect("the profile is selected");
@@ -347,11 +365,10 @@ mod missed_pick_bounds {
     use viewer::app::drive::Driver;
 
     fn started(label: &str) -> Driver {
-        Driver::start(
-            common::tempdir(label).join("prefs.toml"),
-            pncad::tolerance::witness(),
-        )
-        .expect("the app starts")
+        let tol = pncad::tolerance::witness();
+        let (plate, _) = viewer::scene::plate_with_hole(tol).expect("the plate authors");
+        Driver::start_on(common::tempdir(label).join("prefs.toml"), tol, Some(plate))
+            .expect("the app starts")
     }
 
     fn vclick(driver: &mut Driver, fx: f32, fy: f32) {
@@ -380,7 +397,9 @@ mod missed_pick_bounds {
     #[test]
     fn an_edges_only_tool_says_no_edge_was_under_the_cursor() {
         let mut driver = started("missed-pick-blend");
-        driver.click("Blend edges", 0).expect("the section opens");
+        driver
+            .click("Reshape a body", 0)
+            .expect("the section opens");
         driver.settle().expect("settles");
         driver.click("Blend tool…", 0).expect("the tool opens");
         driver.settle().expect("settles");
@@ -391,6 +410,40 @@ mod missed_pick_bounds {
             "{dump}"
         );
         assert!(!dump.contains("nothing under the cursor"), "{dump}");
+    }
+
+    /// **The viewport does not move while a tool talks**: a miss puts
+    /// the tool's line on the status strip and a pick takes it away
+    /// again, and neither moves the viewport, so the next click lands
+    /// where the picture said it would.
+    #[test]
+    fn a_tool_line_coming_and_going_leaves_the_viewport_where_it_was() {
+        let mut driver = started("steady-viewport");
+        driver
+            .click("Combine bodies", 0)
+            .expect("the section opens");
+        driver.settle().expect("settles");
+        driver.click("Boolean tool…", 0).expect("the tool opens");
+        driver.settle().expect("settles");
+        let before = driver.viewport().expect("the viewport was drawn");
+        vclick(&mut driver, 0.02, 0.02);
+        let dump = driver.dump();
+        assert!(dump.contains("no pick taken"), "the premise: {dump}");
+        assert_eq!(
+            driver.viewport(),
+            Some(before),
+            "the tool's line appearing moved the viewport: {dump}"
+        );
+        // Beside the plate's central hole, on its material.
+        vclick(&mut driver, 0.35, 0.5);
+        let dump = driver.dump();
+        assert!(dump.contains("member 1: Place "), "the premise: {dump}");
+        assert!(!dump.contains("no pick taken"), "the pick retired the line");
+        assert_eq!(
+            driver.viewport(),
+            Some(before),
+            "the pick, and the line going, moved the viewport: {dump}"
+        );
     }
 
     /// **Closing the tool retires its miss**: once the boolean tool is

@@ -60,7 +60,7 @@ pub(crate) enum RegionRefusal {
     Escalated(Indeterminate),
     /// The point is left unplaced: no path of the walk settled
     /// ([`crate::ray_walk::NoRaySettled`]; each grazed or gave nothing to
-    /// read), or an arc's own reading did not place it
+    /// read), or an ellipse arc's own reading did not place it
     /// ([`circle_edge_hit`]). The walk reads the face's whole boundary, so
     /// its subject is the face, not one of its loops.
     RayExhausted,
@@ -114,8 +114,10 @@ impl RegionRefusal {
 ///
 /// [`RegionRefusal::Escalated`] in band; [`RegionRefusal::WoundPastPeriod`]
 /// for an arc wound past a turn; [`RegionRefusal::RayExhausted`] where the
-/// reading leaves `p` unplaced (a circle's nearest foot walks nothing, so
-/// this does not arise; were it to, no path starts from `p`).
+/// reading leaves `p` unplaced, no path starting from it: an ellipse's
+/// span walk past its budget, under a foot the carrier reads `p` on and
+/// the span's ends read past, where the end rule reads an end first. A
+/// circle's foot is its nearest point, so its span walk never runs.
 pub(crate) fn circle_edge_hit<T: Decide>(
     circle: &geom::Curve3<T>,
     turn: Option<&geom_brep::CertifiedTurn<T>>,
@@ -146,8 +148,7 @@ pub(crate) fn circle_edge_hit<T: Decide>(
 /// runs out of depth or budget names the edge as one it cannot cross,
 /// on `carrier`: a limit of that one edge's reading, the door's
 /// `EdgeCarrierUnsupported`. [`circle_edge_hit`] folds its own unplaced
-/// reading into the walk's exhaustion instead, where a circle's does not
-/// arise (`work/inside/region-ray-exhausted-folds-an-arcs-unsettled-reading.md`).
+/// reading into the walk's exhaustion instead.
 ///
 /// # Errors
 ///
@@ -558,6 +559,12 @@ pub(crate) struct RegionEdge<T: geom_core::Real> {
     pub(crate) turn: Option<geom_brep::CertifiedTurn<T>>,
     /// Whether the loop runs `t0 → t1` (its `he_plus`).
     pub(crate) forward: bool,
+    /// Whether the edge is one of a slit's two edges ([`mark_slits`]):
+    /// the face lies on both sides of the pair, so it bounds no area and
+    /// a path crosses it without leaving the face. Read by the boundary
+    /// pre-pass, never offered as a crossing. Marked by [`boundary`]; a
+    /// region built by hand from edges marks its own.
+    pub(crate) slit: bool,
 }
 
 impl<T: Decide> RegionEdge<T> {
@@ -598,7 +605,9 @@ fn traversal<T: Decide>(carrier: &geom::Curve3<T>, forward: bool, t: T) -> Vec3<
 /// certified carrier, cycle by cycle in walk order, each edge naming its
 /// cycle ([`RegionEdge::cycle`]). An edge the face lies on both sides of
 /// (a seam, a wrap edge, a spur) is no boundary of it and the walk turns
-/// through it; none for a face that covers its surface. `None` where a
+/// through it; none for a face that covers its surface. A slit's two
+/// edges are kept, marked ([`mark_slits`]), for the boundary pre-pass.
+/// `None` where a
 /// carrier's kind of any edge of its loops is not one of `admits`, or
 /// where such an edge has no certified curve and is no placeholder
 /// ([`crate::null::is_placeholder`]): that is a gap in the boundary no
@@ -661,14 +670,69 @@ pub(crate) fn boundary<T: Decide>(
                 t1,
                 turn: curve.turn().copied(),
                 forward: he == edge.record().he_plus,
+                slit: false,
             });
         }
     }
+    mark_slits(&mut edges);
     Ok(Some(edges))
 }
 
+/// **Marks each slit's two edges** ([`RegionEdge::slit`]): two edges of
+/// one surface cycle, one carrier and one span by content
+/// ([`geom::Curve3::same_content_by`]), run opposite ways. The face lies
+/// along `N × τ` of each, so on both sides of the pair: every path meets
+/// the two at one point each time, one crossing leaving the face and the
+/// other entering it, and the face's side is the same on either side of
+/// the pair. Within one cycle, so a cut by cycles
+/// ([`Region::keep_cycles`]) keeps or drops a pair whole.
+///
+/// Each value is compared on the value channel
+/// ([`geom_core::Real::without_tangent`]), where a path's crossings are
+/// placed and ordered: the same stated value
+/// ([`geom_core::Real::same_value`]: one `f64`'s bits, one enclosure) or
+/// one plain constant. So a dual pairs as its value part does. At `Sym`
+/// no value is the same as another, so a slit is not paired there and
+/// its tie grazes as any tie does
+/// (`work/inside/a-slit-is-not-paired-at-the-symbolic-scalar.md`). Two
+/// carriers not stated alike are not paired, whatever their loci.
+pub(crate) fn mark_slits<T: Decide>(edges: &mut [RegionEdge<T>]) {
+    let same = |a: T, b: T| {
+        let (a, b) = (a.without_tangent(), b.without_tangent());
+        use geom_core::spline::SpanLocate;
+        geom_core::Real::same_value(a, b)
+            || matches!((SpanLocate::plain_constant(a), SpanLocate::plain_constant(b)), (Some(x), Some(y)) if x == y)
+    };
+    let twins = |a: &RegionEdge<T>, b: &RegionEdge<T>| {
+        a.cycle == b.cycle
+            && a.forward != b.forward
+            && same(a.t0, b.t0)
+            && same(a.t1, b.t1)
+            && a.carrier.same_content_by(&b.carrier, same)
+    };
+    for i in 0..edges.len() {
+        if edges[i].slit {
+            continue;
+        }
+        if let Some(j) =
+            (i + 1..edges.len()).find(|&j| !edges[j].slit && twins(&edges[i], &edges[j]))
+        {
+            edges[i].slit = true;
+            edges[j].slit = true;
+        }
+    }
+}
+
+/// Whether every edge of the boundary is a slit's ([`RegionEdge::slit`]),
+/// an empty boundary included: the face then covers its surface less its
+/// slits, and a point off them is in it.
+pub(crate) fn slits_only<T: geom_core::Real>(edges: &[RegionEdge<T>]) -> bool {
+    edges.iter().all(|e| e.slit)
+}
+
 /// Three points of every edge, in walk order, at [`TARGET_SHARES`] of
-/// its span: the aimed paths' targets.
+/// its span: the aimed paths' targets. A slit's points are kept, so the
+/// schedule is the same with or without its slits marked.
 pub(crate) fn targets<T: Decide>(edges: &[RegionEdge<T>]) -> impl Iterator<Item = Point3<T>> + '_ {
     edges.iter().flat_map(|edge| {
         TARGET_SHARES
@@ -1084,8 +1148,8 @@ fn side<T: Decide, D: Legs<T>>(
     )
 }
 
-/// **The crossing offer**: every crossing of `leg` with the boundary,
-/// edge by edge, at its place along the leg ([`Leg::place`]). Each edge's landings are all read
+/// **The crossing offer**: every crossing of `leg` with the boundary but
+/// its slits ([`RegionEdge::slit`]), edge by edge, at its place along the leg ([`Leg::place`]). Each edge's landings are all read
 /// ([`landings`]) before any of them is placed. Whether one was
 /// offered.
 fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
@@ -1098,7 +1162,7 @@ fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
     // A path's crossings are placed and ordered on the value channel
     // ([`Landing`]).
     let values = leg.values();
-    for edge in door.edges() {
+    for edge in door.edges().iter().filter(|edge| !edge.slit) {
         for (y, t, sideless) in landings(door, edge, leg, band)? {
             let Some(s) = values.place(y, D::AT, band)? else {
                 continue;
@@ -1379,7 +1443,7 @@ macro_rules! fixture_turns {
                 start,
                 end,
                 |_| Err(crate::SurfaceMiss::Stale),
-                geom_brep::ExtentBall::of_covered(circle.cover().as_ref().ok()).lever(),
+                geom_brep::ReachBounds::exact(geom_brep::ExtentBall::of_covered(circle.cover().as_ref().ok()).lever()),
                 band,
                 geom_brep::NurbsLane::certified(),
             )
@@ -1459,6 +1523,67 @@ mod tests {
 
     const AT: &str = "test_region_at";
 
+    /// **What pairs as a slit** ([`mark_slits`]): two edges of one cycle,
+    /// one carrier and one span, run opposite ways. Run the same way, on
+    /// another cycle, over another span, or on a carrier stated otherwise
+    /// they are not paired, and a third copy of a pair is left over.
+    #[test]
+    fn a_slit_is_two_edges_of_one_cycle_one_carrier_and_span_run_opposite_ways() {
+        let circle = |r: f64| {
+            geom::Curve3::circle(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                geom_core::Size::fixture(r),
+                Vec3::new(1.0, 0.0, 0.0),
+            )
+        };
+        let twin = |e: &RegionEdge<f64>, f: fn(&mut RegionEdge<f64>)| {
+            let mut t = e.clone();
+            t.forward = !e.forward;
+            f(&mut t);
+            t
+        };
+        let a = edge(circle(1.0), (0.5, 2.0));
+        let marked = |mut edges: Vec<RegionEdge<f64>>| {
+            mark_slits(&mut edges);
+            edges.iter().map(|e| e.slit).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            marked(vec![a.clone(), twin(&a, |_| {})]),
+            [true, true],
+            "a slit"
+        );
+        assert_eq!(
+            marked(vec![a.clone(), twin(&a, |t| t.forward = !t.forward)]),
+            [false, false],
+            "run the same way"
+        );
+        assert_eq!(
+            marked(vec![a.clone(), twin(&a, |t| t.cycle = 1)]),
+            [false, false],
+            "on another cycle"
+        );
+        assert_eq!(
+            marked(vec![a.clone(), twin(&a, |t| t.t1 = 2.5)]),
+            [false, false],
+            "over another span"
+        );
+        assert_eq!(
+            marked(vec![a.clone(), {
+                let mut t = twin(&a, |_| {});
+                t.carrier = circle(1.5);
+                t
+            }]),
+            [false, false],
+            "on another carrier"
+        );
+        assert_eq!(
+            marked(vec![a.clone(), twin(&a, |_| {}), a.clone()]),
+            [true, true, false],
+            "a third copy"
+        );
+    }
+
     /// A leg ending at `end`, or running its whole course.
     fn leg<C>(course: C, end: Option<f64>) -> Leg<f64, C> {
         Leg {
@@ -1481,6 +1606,7 @@ mod tests {
             t1,
             turn: fixture_turn(t0, t1),
             forward: true,
+            slit: false,
         }
     }
 

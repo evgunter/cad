@@ -328,7 +328,7 @@ class TestHeatsinkFins(unittest.TestCase):
         doc, row, fins = self.build()
         ev = evaluate(doc)
         # The row answers the plural family, and its union one body.
-        self.assertEqual(ev.value(row).kind, "instances")
+        self.assertEqual(ev.value(row).kind, "family")
         self.assertEqual(len(ev.value(row).bodies()), 5)
         self.assertEqual(ev.value(fins).kind, "boolean")
         self.assertEqual(len(ev.value(fins).bodies()), 1)
@@ -2175,7 +2175,7 @@ class TestCrosslapExploded(unittest.TestCase):
     it is what makes it the scene's own statement.
 
     The scene's oracle, per beam: BEAM_VOL - NOTCH_VOL = 0.9375,
-    exactly (crates/topo/tests/crosslap_rest.rs asserts equality)."""
+    exactly (crates/stl/tests/crosslap_rest.rs asserts equality)."""
 
     def test_the_lift_is_a_placement_and_preserves_the_beam(self):
         doc = Doc()
@@ -2274,16 +2274,62 @@ class TestHollowring(unittest.TestCase):
         self.assertEqual(len(ev.all_bodies(ring)), 1)
 
 
+class TestSDuct(unittest.TestCase):
+    """Tour scene `s_duct` (demos/tour/src/skinned.rs, row 20): a
+    0.5 m square swept through an S of two OPPOSED quarter arcs of
+    radius 2.
+
+    The scene sweeps along a degree-3 interpolant through 17 points of
+    the S, at 13 stations, and its note derives the volume it approaches:
+    A*L = (2h)^2 * 2R * pi/2, the section's centroid on a planar path
+    and the section symmetric about it. The document sweeps along the S
+    itself, two `tangent_arc_to` legs, so that number is the body's
+    exactly (Pappus, leg by leg)."""
+
+    H: ClassVar[float] = 0.25
+    R: ClassVar[float] = 2.0
+
+    def test_the_s_meets_the_scenes_a_times_l(self):
+        h, r = self.H, self.R
+        doc = Doc()
+        square = doc.insert(
+            Node.polygon([(x * m, y * m) for x, y in ((-h, -h), (h, -h), (h, h), (-h, h))])
+        )
+        s = (
+            Open.at((0 * m, 0 * m))
+            .angle(0 * deg)
+            .tangent_arc_to((r * m, r * m))
+            .tangent()
+            .tangent_arc_to((2 * r * m, 2 * r * m))
+            .end()
+        )
+        duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), 0 * deg))
+        ev = evaluate(doc)
+        body = ev.value(duct).body()
+        body.validate()
+        props = pinned(body)
+        a_times_l = (2 * h) ** 2 * 2 * r * math.pi / 2
+        self.assertLessEqual(abs(props.volume - a_times_l), props.volume_pad + 1e-9)
+        # The far cap stands where the S ends: 2R along the start
+        # tangent (+z) and 2R toward the path's left (+x, heading 0).
+        at = [tuple(c.meters for c in ev.vertex_position(duct, v)) for v in ev.all_vertices(duct)]
+        far = [p for p in at if abs(p[2] - 2 * r) < 1e-9]
+        self.assertEqual(len(far), 4, at)
+        for p in far:
+            self.assertAlmostEqual(abs(p[0] - 2 * r), h, delta=1e-9)
+            self.assertAlmostEqual(abs(p[1]), h, delta=1e-9)
+
+
 class TestKlein(unittest.TestCase):
     """Tour scene `klein` (demos/tour/src/klein.rs, row 15 — NO, G2):
     the non-orientable stop, as the honest 3-D stand-in — a thin
     3-manifold whose midsurface is the classic immersed Klein bottle.
 
-    This row executes the half of the scene a document can say. The
-    scene's top loop is ONE `sweep_body` of an annulus along an
-    interpolated spine, and neither the sweep (`SWEEP_FRONTIER`) nor a
-    curve interpolated through sampled points has a node, so the loop
-    is not here; the audit row says so and the gap is filed.
+    Both bodies are here. The scene's top loop is ONE `sweep_body` of
+    an annulus along an interpolant of two tangent arcs; the document
+    sweeps the same annulus along the two arcs themselves, a
+    `Node.path` of two `tangent_arc_to` legs, so its walls are exact
+    tori where the scene's are NURBS through stations.
 
     The bulb is one FULL revolve of one meridian band, and that band
     is the reason this row is interesting: it walks the neck down,
@@ -2366,6 +2412,67 @@ class TestKlein(unittest.TestCase):
             Formula.turn_over(4),
         )
         return doc.insert(Node.revolve(band, *axis, Formula.angle_in(2 * math.pi, rad)))
+
+    def annulus(self, doc):
+        md = self.meridian()
+        return doc.insert(
+            Node.profile([circle((0 * m, 0 * m), md["ro"] * m), circle((0 * m, 0 * m), md["ri"] * m)])
+        )
+
+    def spine(self, legs):
+        """The loop's spine in its own plane, the start along x: over
+        the top on a 270 degree tangent arc bending left, then back onto
+        the bottle's axis on a 90 degree one bending right, each of
+        radius RLOOP. `legs` is how many of the two to draw."""
+        r = self.RLOOP
+        over = Open.at((0 * m, 0 * m)).angle(0 * deg).tangent_arc_to((-r * m, r * m))
+        return over.end() if legs == 1 else over.tangent().tangent_arc_to((-2 * r * m, 0 * m)).end()
+
+    def loop(self, doc, legs=2):
+        """The annulus swept along the spine. Heading `0` puts the
+        path's left along the profile's +x, so the loop rises along the
+        profile's +z and bends over toward +x."""
+        path = doc.insert(Node.path(self.spine(legs)))
+        return doc.insert(Node.sweep(self.annulus(doc), path, 0 * deg))
+
+    def test_the_loop_sweeps_its_two_arcs_and_lands_on_the_bulbs_axis(self):
+        md = self.meridian()
+        self.assertEqual(self.spine(2).leg_count, 2)
+        doc = Doc()
+        bulb = self.bulb(doc)
+        # The loop in the bulb's coordinates, whose axis is +y: its own
+        # z along +y, its own x along +x, standing on the neck's top rim.
+        swept = self.loop(doc)
+        loop = joined(doc, bulb, swept, axes_at((0.0, self.ZTOP, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, -1.0)))
+        one_arc = self.loop(doc, legs=1)
+        ev = evaluate(doc)
+        body = ev.value(loop).body()
+        body.validate()
+        # Pappus: the annulus's centroid runs the whole spine, 2*pi*RLOOP.
+        props = pinned(body)
+        exact = math.pi * (md["ro"] ** 2 - md["ri"] ** 2) * 2.0 * math.pi * self.RLOOP
+        self.assertLessEqual(abs(props.volume - exact), props.volume_pad + 1e-9)
+        # Each cap stands on a rim of the bulb's: the start on the neck's
+        # top (y = ZTOP), the end on the inner tube's (y = z_tube), each
+        # centred on the bottle's axis.
+        at = [tuple(c.meters for c in ev.vertex_position(loop, v)) for v in ev.all_vertices(loop)]
+        for height, what in ((self.ZTOP, "the neck's rim"), (md["z_tube"], "the inner tube's rim")):
+            on = [p for p in at if abs(p[1] - height) < 1e-9]
+            self.assertTrue(on, f"no cap vertex on {what}")
+            for p in on:
+                radius = math.hypot(p[0], p[2])
+                self.assertTrue(
+                    min(abs(radius - md["ro"]), abs(radius - md["ri"])) < 1e-9,
+                    f"a cap vertex on {what} stands off the axis: {p}",
+                )
+        self.assertAlmostEqual(min(p[1] for p in at), md["z_tube"], delta=1e-9)
+        # The 270 degree arc replays and sweeps as ONE leg: the two-arc
+        # loop has exactly twice the leg walls of the one-arc sweep.
+        walls = Selector.of(
+            NamePat.of_kind(EntityKind.Face).path([SegPat.any(), SegPat.tag(SegTag.Leg)])
+        )
+        self.assertEqual(len(ev.select(swept, walls)), 2 * len(ev.select(one_arc, walls)))
+        self.assertTrue(ev.select(one_arc, walls), "the one-arc sweep has leg walls")
 
     def test_the_bulb_is_the_scenes_twelve_faces_four_of_them_cylinders(self):
         doc = Doc()
@@ -3944,9 +4051,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # missing ARM behind a bound name. `union` is the n-ary fold
         # over a member LIST, `set_members` the edit that rewrites
         # one, and `bind_v_degree_param` the third door naming a
-        # structural slot. `Stations` is the fourth such slot and has
-        # no door: its only node is the sweep, which has no
-        # constructor to aim an edit at. The positive forms are
+        # structural slot. The positive forms are
         # `tests/test_union.py` and `TestTheVDegreeParamBinding`
         # above.
         #
@@ -3988,6 +4093,11 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # `clearance` is the clearance requirement, an assertion whose
         # claim is a clearance between two seats rather than a value
         # against a bound. The positive form is `tests/test_measures.py`.
+        #
+        # `path` and `sweep` JOINED it at PYDOOR: an ended PATHS chain
+        # as a node, and a profile carried along one. The positive
+        # forms are `tests/test_path_sweep.py`, `TestKlein`'s loop and
+        # `TestSDuct`.
         self.assertEqual(
             sorted(n for n in dir(Node) if not n.startswith("_")),
             [
@@ -3996,9 +4106,9 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
                 "extrude",
                 "fillet", "grid",
                 "hollow_tube", "instantiate_part", "intersect",
-                "linear_pattern", "loft", "measure", "mirror", "place",
+                "linear_pattern", "loft", "measure", "mirror", "path", "place",
                 "polygon", "profile", "revolve", "shell", "space",
-                "split", "subtract", "tube", "union",
+                "split", "subtract", "sweep", "tube", "union",
             ],
         )
         #
@@ -4013,6 +4123,12 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # `tests/test_slot_edits.py`, and `TestCup`'s live rebuild is
         # what the continuous door bought a scene that had to
         # re-author a document to move a wall.
+        #
+        # `set_bound_shape` JOINED it when an assertion's bound shape
+        # became a row on the requirement: the edit that rewrites how a
+        # claim bounds, keeping the ends both shapes hold. The positive
+        # form is `TestTheClearanceRequirement` in
+        # `tests/test_measures.py`.
         self.assertEqual(
             sorted(n for n in dir(DocEdit) if not n.startswith("_")),
             [
@@ -4021,6 +4137,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
                 "delete_node", "delete_var",
                 "insert_node", "rebind", "remove_constraint",
                 "rename_var",
+                "set_bound_shape",
                 "set_constraints", "set_label", "set_loft_sections",
                 "set_members",
                 "set_param", "set_program",
@@ -4184,8 +4301,9 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # `fillet`, `split` and `transform` left it when LIB-PYBUNDLE
         # closed G4/G6/G7 — the positive forms are `TestDiefillet`,
         # `TestTiltedcut` and `TestCrosslapExploded`/`TestDiepips`.
-        # `sweep` STAYS: `wire_sweep` refuses unconditionally
-        # (SWEEP_FRONTIER, the path-composition lane banked past M6).
+        # `sweep` LEFT it with `path`: `Node.sweep` carries a profile
+        # along a `Node.path`, and the positive form is `TestKlein`'s
+        # loop and `TestSDuct`.
         # `tube` LEFT this list at LIB-TUBE — see the paragraph two
         # below. A pattern is not in it: a row is a placement under an
         # index (`Node.linear_pattern`), its plural value read one
@@ -4218,7 +4336,6 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # name below it is what a caller would look for and must not
         # find.
         for node_kind in [
-            "sweep",
             "shell_open",
         ]:
             with self.subTest(node=node_kind):
@@ -4456,7 +4573,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
             Node.linear_pattern(VarName("k"), box, doc.space(box), [("x", Formula.length_in(4, m))])
         )
         doc.apply(DocEdit.set_yields(VarName("k"), [doc.output(family)]))
-        self.assertEqual(evaluate(doc).value(family).kind, "instances")
+        self.assertEqual(evaluate(doc).value(family).kind, "family")
         grouped = doc.insert(Node.union(family))
         self.assertEqual(evaluate(doc).value(grouped).kind, "boolean")
 
@@ -4476,19 +4593,17 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         )
         self.assertTrue(evaluate(doc).succeeded(joined))
 
-    def test_a_swept_solid_is_still_out_of_reach(self):
-        """G2's SWEEP half, positively: there is no `Node.sweep` to
-        call, and the reason is not an unbound door — `wire_sweep`
-        refuses unconditionally (U4/LQ3, kernel-owned), so binding one
-        would flip no row.
+    def test_a_planar_sweep_and_both_tubes_are_in_reach(self):
+        """G2's planar half and its tube half, closed: a profile swept
+        along a planar path is `Node.sweep` reading a `Node.path`, and
+        what G2 still holds is the out-of-plane spine no path carries.
 
-        The TUBE half is closed and this row says so in the direction
-        that can fail: both doors exist, and they are two, because a
-        solid tube and a hollow one are different artifacts. A future
-        edit that folded them back into one door with an optional wall
-        fails here.
+        Both tube doors exist, and they are two, because a solid tube
+        and a hollow one are different artifacts. A future edit that
+        folded them back into one door with an optional wall fails here.
         """
-        self.assertFalse(hasattr(Node, "sweep"))
+        self.assertTrue(hasattr(Node, "sweep"))
+        self.assertTrue(hasattr(Node, "path"))
         self.assertTrue(hasattr(Node, "tube"))
         self.assertTrue(hasattr(Node, "hollow_tube"))
 

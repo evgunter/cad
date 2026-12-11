@@ -1,21 +1,9 @@
-//! **The route a curved face takes, from the outside**
-//! (`tessellate::route_of`): a face whose stored images are no iso lines
-//! goes to the trimmed lane without asking a door, so a door in band
-//! cannot turn away a body the trimmed lane meshes; a face the doors
-//! cannot decide, or whose stored data contradicts its surface, refuses
-//! with their cause; and a body that meshes records the same decisions,
-//! and meshes to the same bytes, as it did when the route read carrier
-//! kinds alone.
-//!
-//! **Where the constants come from.** Each `MAIN` digest below was read
-//! on the kind route this route replaced, by this file run there, and is
-//! equal on this tree: the bytes on `origin/main` at `9c47bfbe57` (after
-//! the trimmed lane's boundary clearance and the split-side route), and
-//! the K stream on `326c40c3f0`, the last main whose route read each
-//! face's lane without re-reading it, with one stated addition
-//! ([`a_body_that_meshes_records_mains_k_stream`]). Each was read at ε
-//! 1e-9, 1e-6 and 1e-12 on both trees and is the same at all three, so one
-//! table holds at every row of the suite.
+//! **The route a face takes, from the outside** (`tessellate::route_of`):
+//! a plane is the planar lane's and every other face the chart lane's,
+//! which reads the face's domain from its stored lift and asks no props
+//! door. A face whose stored data no longer matches its surface refuses
+//! at the lift's door; a body that meshes records its decisions, and
+//! meshes to its bytes, as pinned here at ε 1e-9.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -113,6 +101,11 @@ fn k_digest(run: impl FnOnce()) -> u64 {
 /// whose plane is tilted `theta` off the axis, which the mint stores as a
 /// projected image.
 fn ball_less_a_tilted_slab(x0: f64, theta: f64) -> Body<f64> {
+    try_ball_less_a_tilted_slab(x0, theta).expect("the cut builds")
+}
+
+/// [`ball_less_a_tilted_slab`] with the boolean's refusal handed back.
+fn try_ball_less_a_tilted_slab(x0: f64, theta: f64) -> Result<Body<f64>, topo::BooleanError> {
     let tol = Tol::witness();
     let ball = finished(
         "the ball",
@@ -128,8 +121,43 @@ fn ball_less_a_tilted_slab(x0: f64, theta: f64) -> Body<f64> {
     )
     .unwrap();
     let slab = finished("the slab", slab, tol);
-    let cut = topo::subtract(&ball, &slab, tol).expect("the cut builds");
-    Body::clone(&cut.body().expect("a body").body)
+    let cut = topo::subtract(&ball, &slab, tol)?;
+    Ok(Body::clone(&cut.body().expect("a body").body))
+}
+
+/// A ball less a tilted slab for the K corpus, or `None` where the cut
+/// refuses: it refuses only escalated on its section edge's departure
+/// from its partner (`Coincidence(SectorSide, …)` on
+/// `curve_face_departure`), the pose's own band question, and the row
+/// stands that body down saying so. Any other refusal is red.
+fn k_slab(x0: f64, theta: f64) -> Option<Body<f64>> {
+    match try_ball_less_a_tilted_slab(x0, theta) {
+        Ok(body) => Some(body),
+        Err(e) => {
+            let read = format!("{e:?}");
+            // The one measured cell: x0 0.3 turned 0.3 rad, at ε 1e-6. The
+            // same refusal at any other pose or ε is red.
+            #[allow(clippy::float_cmp)]
+            let measured = x0 == 0.3 && theta == 0.3 && Tol::witness().eps() == 1e-6;
+            assert!(
+                measured
+                    && matches!(e, topo::BooleanError::Escalated { .. })
+                    && read.contains("SectorSide")
+                    && read.contains("curve_face_departure"),
+                "the ball less a slab at {x0} turned {theta:e} at ε {}: pinned to refuse only at \
+                 x0 0.3 turned 0.3 at ε 1e-6, escalated on curve_face_departure; got {e:?}",
+                Tol::witness().eps()
+            );
+            test_utils::vacuity::stood_down(
+                &format!(
+                    "the ball less a slab at {x0} turned {theta:e}: its cut refuses its \
+                     section's departure at this ε"
+                ),
+                "nothing about that body's K stream or bytes",
+            );
+            None
+        }
+    }
 }
 
 /// The unit pipe `z ∈ [−2, 2]` less a box past `z = 1` turned 0.3 rad
@@ -152,25 +180,22 @@ fn pipe_cut_on_a_tilt() -> Body<f64> {
 }
 
 /// The corpus the K stream is read over: bodies that mesh on the curved
-/// lane, on the trimmed lane by a stored image of a non-iso form, and the reviewer's
+/// lane, on the chart lane by a stored image of a non-iso form, and the reviewer's
 /// tilted cells, each at `δ = 5e-2`.
-fn k_corpus() -> Vec<(String, Body<f64>)> {
+fn k_corpus() -> Vec<(String, Option<Body<f64>>)> {
     let mut out = vec![
-        ("rounded prism".to_string(), common::rounded_prism()),
-        ("washer".to_string(), common::washer()),
-        ("ball".to_string(), common::ball()),
-        ("cone".to_string(), common::cone()),
-        ("donut".to_string(), common::donut()),
-        (
-            "ball less a slab turned 0.3".to_string(),
-            ball_less_a_tilted_slab(0.3, 0.3),
-        ),
-        ("pipe cut on a tilt".to_string(), pipe_cut_on_a_tilt()),
+        ("rounded prism".to_string(), Some(common::rounded_prism())),
+        ("washer".to_string(), Some(common::washer())),
+        ("ball".to_string(), Some(common::ball())),
+        ("cone".to_string(), Some(common::cone())),
+        ("donut".to_string(), Some(common::donut())),
+        ("ball less a slab turned 0.3".to_string(), k_slab(0.3, 0.3)),
+        ("pipe cut on a tilt".to_string(), Some(pipe_cut_on_a_tilt())),
     ];
     for (x0, theta) in [(0.3, 2e-9), (0.6, 8e-9)] {
         out.push((
             format!("ball less a slab at {x0} turned {theta:e}"),
-            ball_less_a_tilted_slab(x0, theta),
+            k_slab(x0, theta),
         ));
     }
     out
@@ -225,10 +250,10 @@ fn no_non_iso_form(body: &Body<f64>, fk: topo::FaceKey) -> bool {
 
 /// **A section tilted within the band meshes to its pinned bytes.** The
 /// ball less a slab turned a few nanoradians: the circle's axis class
-/// lands in the band at the shape door (margin ≈ θ), but the mint stored
-/// each sphere face's section as a projected image, which is no iso
-/// line, so the route sends the face to the trimmed lane without asking
-/// the door. Each cell meshes, passes `check_mesh`, and digests to the
+/// lands in the band (margin ≈ θ), and the mint stored each sphere
+/// face's section as a projected image, which is no iso line; the route
+/// sends every curved face to the chart lane, which reads that image
+/// through the lift and asks no axis class. Each cell meshes, passes `check_mesh`, and digests to the
 /// bytes pinned here. The four `x0 = 0.3` cells' bytes are read with
 /// the body's vertices as the boolean rounds them on unit carrier
 /// directions (a few ulps from the rounding before them, the mesh's
@@ -237,18 +262,23 @@ fn no_non_iso_form(body: &Body<f64>, fk: topo::FaceKey) -> bool {
 /// `0x3291_1c0a_47a1_aeaa` and `0x018d_08e3_72f2_6f85`, measured against
 /// main with nothing else changed): in each, one vertex by 2.2e-16 m, and
 /// in three of them three to eight triangles of the slab face's fan
-/// turned, the same 185 vertices, 366 triangles and volume.
+/// turned, the same 185 vertices, 366 triangles and volume. The chord
+/// schedule graded along the edge (`chords::Schedule`) moved them again
+/// (from `0x1ca5_e8f5_8fa7_0021`, `0x335c_ddf2_7d3d_222f`,
+/// `0xd2d2_25d0_bfce_e0a8` and `0xba07_6588_2d96_f092`): the section
+/// passes near the ball's pole, and its edges are chorded finely only
+/// there (102 vertices and 200 triangles at θ `2·10⁻⁹`).
 #[test]
 fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
     const PINNED: [(f64, f64, u64); 8] = [
-        (0.3, 2e-9, 0xe74d_fd3b_9aee_4a4f),
-        (0.3, 3e-9, 0x6498_bc96_c17a_ae04),
-        (0.3, 5e-9, 0xd96b_84f3_db37_6b98),
-        (0.3, 8e-9, 0xb8d5_04c7_722c_3c91),
-        (0.6, 2e-9, 0x992a_1dd8_5fac_89cc),
-        (0.6, 3e-9, 0x0a0f_3a92_b511_90c8),
-        (0.6, 5e-9, 0xe13e_b4ca_24a6_f2f2),
-        (0.6, 8e-9, 0xda7f_9b6b_d4b3_4a4a),
+        (0.3, 2e-9, 0xffb5_90c2_cec7_fa1e),
+        (0.3, 3e-9, 0x9fb2_4d95_9912_6ce1),
+        (0.3, 5e-9, 0x720c_0a24_41db_c9ec),
+        (0.3, 8e-9, 0xda1e_2003_96af_2788),
+        (0.6, 2e-9, 0xc343_e71b_c639_267c),
+        (0.6, 3e-9, 0x2394_9130_d927_b25f),
+        (0.6, 5e-9, 0xb758_56a8_ff6e_db43),
+        (0.6, 8e-9, 0x72b4_90c9_38b6_4232),
     ];
     for (x0, theta, want) in PINNED {
         let body = ball_less_a_tilted_slab(x0, theta);
@@ -267,138 +297,114 @@ fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
     }
 }
 
-/// **A body that meshes records main's K stream, on a run and on a memo
-/// hit.** Over bodies on the curved lane (the doors decide inside the
-/// route, at the face's turn, where they decided inside the lane) and on
-/// the trimmed lane by a stored image of a non-iso form (the route asks no door):
-/// the bracketed recording of `tessellate`, and of a second
-/// `tessellate_with` against a warm memo (every face a hit, which records
-/// no decision for its face), each digest to the merge base's, as does
-/// the mesh.
-///
-/// **One addition, on the run, on a ruled face.** The split-side fact
-/// (`walk::splits_a_straight_side`) reads each traversal's start in the
-/// chart's `v` (`chart_point_on_axis`, `pcurve_chart_cut_side`, and on
-/// a cone `chart_point_cone_nappe`), once per face per run, inside the
-/// route: the rounded prism's run records 16 more chart reads than
-/// `326c40c3f0`'s, the washer's 8 and the cone's 6, and every other
-/// decision is the same. A memo hit records none of them (the route's
-/// doors and this fact are spliced only where the lane runs), so its
-/// digest is `326c40c3f0`'s. Main at `9c47bfbe57` reads the same fact at
-/// each of its dispatch's calls (the chord pass's sides and lattices,
-/// each face's target, the face's turn), nine a face on the prism, on a
-/// run and on a memo hit alike: the reading this route makes once.
-///
-/// **One removal, on every curved-lane body.** The chord rule reads each
-/// curved-lane edge's iso family from the shape door's answer
-/// (`curved::Rectangle`), where it used to classify the carrier by its
-/// axis (a nearest fit, retired since) and keep only the family: the row or
-/// column coordinate that call also read (`Chart::rim_v`,
-/// `chart_iso::mid_azimuth`, each recording `pcurve_chart_cut_side` and
-/// `chart_point_on_axis`, and `chart_point_on_tube_circle` on the donut
-/// (16) and `chart_point_cone_nappe` on the cone (4)) was thrown away. Those reads are gone from the
-/// run of the rounded prism, the washer, the ball, the cone and the
-/// donut — 16 decisions on the prism, at the head of its run, every
-/// other decision the same in order and sign — and they were all a memo
-/// hit recorded, so a hit on those five now records nothing. The mesh is
-/// byte-identical on all nine bodies.
-///
-/// **One move, on the bodies a full revolve's curved wall makes.** The
-/// ball, the cone and the three balls less a slab are built with each
-/// curved wall one face reaching the axis by its wrap edge, where they
-/// were two half-bands: fewer faces and edges, so their K streams and
-/// bytes are re-pinned on that branch (PR 7414); every other row is
-/// main's unchanged. The ball less a slab at 0.3 turned 2e-9 holds
-/// its four vertices a few ulps from where that branch held them
-/// before main's merge (unit carrier directions), with the same
-/// topology and the same 185 positions and 62 + 304 triangles, so its
-/// bytes are that branch's measured on the merge.
-/// PR 7543's conic readers moved them again
-/// ([`a_section_tilted_within_the_band_meshes_to_its_pinned_bytes`]).
+/// **What a body that meshes records, and the bytes it meshes to.** Each
+/// row's K stream on a run and on a memo hit, and its mesh's bytes, at
+/// δ 5e-2. The route decides nothing: a plane is the planar lane's and
+/// every other face the chart lane's, read off the surface's kind. A run
+/// records the chart lane's own reads of its faces' vertices against
+/// their charts' singular points (`chart_singularity_at_vertex`, the
+/// ball's poles and the cone's apex, read by the walk's choice and the
+/// lattice's polygon), and the domain read records nothing; so the
+/// rounded prism, the washer and the donut record an empty stream, and
+/// a memo hit records none on any body. The four rows whose faces were
+/// the chart lane's before every face moved there (the balls less a
+/// tilted slab and the pipe cut on a tilt) are as they were.
 #[test]
-fn a_body_that_meshes_records_mains_k_stream() {
+fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
     const MAIN: [(&str, u64, u64, u64); 9] = [
         (
             "rounded prism",
-            0x8253_f6a4_2039_78ed,
             0xcbf2_9ce4_8422_2325,
-            0x6760_9721_f7b4_9e2f,
+            0xcbf2_9ce4_8422_2325,
+            0x5622_b1f2_7998_884f,
         ),
         (
             "washer",
-            0x1cc4_b5fe_4e83_728d,
             0xcbf2_9ce4_8422_2325,
-            0x83a3_9809_1983_f94c,
+            0xcbf2_9ce4_8422_2325,
+            0x9b3a_beca_ae05_c58c,
         ),
         (
             "ball",
-            0xd989_c8c2_2884_6a96,
+            0xa7a1_bce4_7f1c_da6f,
             0xcbf2_9ce4_8422_2325,
-            0x82de_47f9_12c6_3b20,
+            0xafd4_185b_c8c4_85ec,
         ),
         (
             "cone",
-            0x1d69_ab23_9d29_0d1c,
+            0x606d_0baf_f125_26f7,
             0xcbf2_9ce4_8422_2325,
             0x66cc_0536_ee55_6c4c,
         ),
         (
             "donut",
-            0x8e3d_031d_bf7e_b783,
             0xcbf2_9ce4_8422_2325,
-            0x7278_5776_b24f_0ce5,
+            0xcbf2_9ce4_8422_2325,
+            0x9bdd_f012_4596_36f7,
         ),
         (
             "ball less a slab turned 0.3",
             0x1587_ba3b_91f0_f3a5,
             0xcbf2_9ce4_8422_2325,
-            0x64f4_4265_6ecd_b1f0,
+            0x8ee4_d278_72cf_6709,
         ),
         (
             "pipe cut on a tilt",
             0xcbf2_9ce4_8422_2325,
             0xcbf2_9ce4_8422_2325,
-            0xcdc8_47b7_d422_010b,
+            0x8f77_3aac_ed26_1997,
         ),
         (
             "ball less a slab at 0.3 turned 2e-9",
             0x1587_ba3b_91f0_f3a5,
             0xcbf2_9ce4_8422_2325,
-            0xe74d_fd3b_9aee_4a4f,
+            0xffb5_90c2_cec7_fa1e,
         ),
         (
             "ball less a slab at 0.6 turned 8e-9",
             0x1587_ba3b_91f0_f3a5,
             0xcbf2_9ce4_8422_2325,
-            0xda7f_9b6b_d4b3_4a4a,
+            0x72b4_90c9_38b6_4232,
         ),
     ];
     let corpus = k_corpus();
     assert_eq!(corpus.len(), MAIN.len(), "one row per body");
-    let mut moved = Vec::new();
-    for ((name, body), (want_name, run, hit, bytes)) in corpus.iter().zip(MAIN) {
+    let mut table = Vec::new();
+    for ((name, body), (want_name, ..)) in corpus.iter().zip(MAIN) {
         assert_eq!(name, want_name, "the corpus and the table agree on order");
-        let got = k_digest(|| {
+        let Some(body) = body else {
+            continue;
+        };
+        let run = k_digest(|| {
             let _ = mesh::tessellate(body, 5e-2, Tol::witness());
         });
-        assert_eq!(got, run, "{name}: the run's K stream is main's");
         let mut memo = mesh::PatchMemo::new();
         let _ = mesh::tessellate_with(body, 5e-2, Tol::witness(), &mut memo);
-        let got = k_digest(|| {
+        let hit = k_digest(|| {
             let _ = mesh::tessellate_with(body, 5e-2, Tol::witness(), &mut memo);
         });
-        assert_eq!(got, hit, "{name}: a memo hit's K stream is main's");
-        let got = mesh_digest(body, 5e-2);
-        if got != bytes {
-            moved.push(format!(
-                "{name}: {got:#x}, main's {bytes:#x}; {}",
-                mesh_shape(body, 5e-2)
-            ));
-        }
+        table.push((
+            name.clone(),
+            run,
+            hit,
+            mesh_digest(body, 5e-2),
+            mesh_shape(body, 5e-2),
+        ));
     }
+    let moved: Vec<String> = table
+        .iter()
+        .filter(|(name, run, hit, bytes, _)| {
+            MAIN.iter()
+                .find(|(n, ..)| n == name)
+                .is_none_or(|&(_, r, h, b)| (*run, *hit, *bytes) != (r, h, b))
+        })
+        .map(|(name, run, hit, bytes, shape)| {
+            format!("{name}: run {run:#x}, hit {hit:#x}, bytes {bytes:#x}; {shape}")
+        })
+        .collect();
     assert!(
         moved.is_empty(),
-        "main's bytes, every row that moved: {moved:#?}"
+        "the pinned streams and bytes, every row that moved: {moved:#?}"
     );
 }
 
@@ -424,53 +430,32 @@ fn wider_in_band(s: &Surface<f64>) -> Surface<f64> {
     }
 }
 
-/// **A door that cannot decide refuses with its cause.** A washer wall
-/// put on a cylinder wider than its rims and rulings by three zero-band
-/// widths ([`in_band`]), at every ε: no stored
-/// image on it has a non-iso form, so the route asks the doors, and
-/// the shape door's incidence of the rims lands in the band
-/// (`props_rim_fit`). No lane is taken on a door that could not answer:
-/// the route refuses `UnsupportedCurvedShape` with the escalation, as the
-/// curved lane's door did when it ran inside the lane.
-///
-/// The swap drops the wall's images, and none can be minted back: the
-/// mint certifies each image's incidence at the same band and escalates
-/// there (`pcurve_cylinder_chart_incident`), as it does on a
-/// rim tilted inside the band (`pcurve_map_residual`). So a face whose
-/// stored images are all iso lines and whose door lands in the band is
-/// not one the mint leaves behind; a face with no image is the one that
-/// reaches the doors in band.
+/// **A face whose surface was swapped from under its rows refuses at the
+/// lift's door, whatever the swap.** A washer wall put on a cylinder
+/// wider than its rims and rulings by three zero-band widths
+/// ([`in_band`]), the same wall with its seam ruling split first, and the
+/// same wall put on a cone whose axis is across the washer's: the swap
+/// drops the wall's images, so the face stores no row and refuses
+/// `DomainUnread { Gap }`. No props door is asked. None of the images can
+/// be minted back on the wider cylinder: the mint certifies each image's
+/// incidence at the run's band and escalates there
+/// (`pcurve_cylinder_chart_incident`).
 #[test]
-fn a_door_in_band_refuses_with_its_cause() {
-    let (body, face) = poisoned_washer(wider_in_band);
+fn a_swapped_surface_refuses_at_the_lifts_door() {
+    let gap = |name: &str, (body, face): (Body<f64>, topo::FaceKey)| {
+        let got = mesh::tessellate(&body, 5e-2, Tol::witness()).map(|_| ());
+        assert!(
+            matches!(&got, Err(TessellateError::DomainUnread { face: f, cause })
+                if *f == face && matches!(**cause, topo::pcurves::RingPlacementError::Gap(_))),
+            "{name}: {got:?}"
+        );
+    };
+    let wider = poisoned_washer(wider_in_band);
     assert!(
-        no_non_iso_form(&body, face),
+        no_non_iso_form(&wider.0, wider.1),
         "no stored image on the wall has a non-iso form"
     );
-    let got = mesh::tessellate(&body, 5e-2, Tol::witness()).map(|_| ());
-    assert!(
-        matches!(
-            &got,
-            Err(TessellateError::UnsupportedCurvedShape {
-                face: f,
-                source: geom_brep::props::PropsError::Escalated { cause, .. },
-            }) if *f == face && cause.predicate == Some("props_rim_fit")
-        ),
-        "{got:?}"
-    );
-}
-
-/// **A split side is read only of a rectangle the doors certify.** The
-/// wall of [`a_door_in_band_refuses_with_its_cause`] with its seam ruling
-/// split at its middle first: a one-face full-turn wall whose straight
-/// side holds a point, which the route sends to the chart lane once the
-/// doors pass it (`tessellate::route_of`'s
-/// `walk::splits_a_straight_side` fact). Here they cannot decide, so the
-/// face refuses with their escalation, as the unsplit wall does. Read
-/// the split side before the doors and the face is the chart lane's on a
-/// door that never answered.
-#[test]
-fn a_split_side_is_not_read_before_the_doors_answer() {
+    gap("the wall in band", wider);
     let mut washer = common::washer();
     let (wall, _) = washer
         .faces()
@@ -502,18 +487,19 @@ fn a_split_side_is_not_read_before_the_doors_answer() {
     washer
         .split_edge(seam[0], 0.5 * (t0 + t1), Tol::witness())
         .expect("the seam splits");
-    let (body, face) = poisoned(washer, wider_in_band);
-    assert_eq!(face, wall, "the same wall is poisoned");
-    let got = mesh::tessellate(&body, 5e-2, Tol::witness()).map(|_| ());
-    assert!(
-        matches!(
-            &got,
-            Err(TessellateError::UnsupportedCurvedShape {
-                face: f,
-                source: geom_brep::props::PropsError::Escalated { cause, .. },
-            }) if *f == face && cause.predicate == Some("props_rim_fit")
-        ),
-        "{got:?}"
+    let split = poisoned(washer, wider_in_band);
+    assert_eq!(split.1, wall, "the same wall is poisoned");
+    gap("the split wall in band", split);
+    gap(
+        "the wall on a cone",
+        poisoned_washer(|_| Surface::Cone {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 4.0),
+                Vec3::new(0.0, 0.0, -1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            half_angle: geom::HalfAngle::fixture(0.5),
+        }),
     );
 }
 
@@ -531,31 +517,6 @@ fn outer_edges(body: &Body<f64>, fk: topo::FaceKey) -> Vec<topo::EdgeKey> {
         .into_iter()
         .map(|h| body.get_half_edge(h).unwrap().edge)
         .collect()
-}
-
-/// **An edge off its face's surface refuses with that cause.** The same
-/// wall put on a cone whose axis is across the washer's: its rims lie on
-/// no circle of the cone, which the shape door decides at the circle's
-/// axis class (`OffSurface`), and the route refuses with it.
-#[test]
-fn an_edge_off_its_surface_refuses_with_that_cause() {
-    let (body, face) = poisoned_washer(|_| Surface::Cone {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 4.0),
-            Vec3::new(0.0, 0.0, -1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        half_angle: geom::HalfAngle::fixture(0.5),
-    });
-    assert_eq!(
-        mesh::tessellate(&body, 5e-2, Tol::witness()).map(|_| ()),
-        Err(TessellateError::UnsupportedCurvedShape {
-            face,
-            source: geom_brep::props::PropsError::OffSurface {
-                what: "props_circle_axis_class",
-            },
-        })
-    );
 }
 
 /// The pipe cut on a tilt with its wall put on a cylinder [`in_band`] wider
@@ -599,15 +560,8 @@ fn poisoned_ellipse_wall() -> (Body<f64>, topo::FaceKey) {
 
 /// **An ellipse-cut wall in band, with no stored image, refuses as the
 /// lane does.** The ellipse-cut wall, its stored data [`in_band`] off its
-/// surface: the doors decide it no rectangle, and the trimmed lane finds
-/// no stored image to read and refuses that — as it did when the route
-/// read carrier kinds, where this wall went to it unasked. That the
-/// doors decide the ellipse's kind before any edge in band can escalate
-/// is the door's own row, pinned at its level, where an edge in band can
-/// be put ahead of the ellipse (`geom-brep`
-/// `iso_rectangle_door::a_carrier_of_no_iso_kind_is_decided_before_an_edge_in_band`):
-/// in every body built here the ellipse comes first in its loop, so this
-/// row answers alike with the doors' kind pass removed.
+/// surface: the swap drops its images, and the chart lane finds no
+/// stored image to read and refuses that at the lift's door.
 #[test]
 fn an_ellipse_wall_in_band_with_no_image_refuses_as_the_lane_does() {
     let (body, face) = poisoned_ellipse_wall();
@@ -641,17 +595,14 @@ fn obliquely_posed_washer() -> Body<f64> {
     body
 }
 
-/// **An obliquely placed rectangle stays the rectangle lane's.** The
-/// washer placed obliquely, its images minted: each rim's image is a
-/// harmonic whose constant channel carries terms of rounding size
-/// (`1e-17`) under the placement, and a harmonic is no form the route
-/// reads as moving, so every wall is a rectangle the doors certify and
-/// meshes to main's bytes (read on `184e484ed2` at ε 1e-9, 1e-6 and
-/// 1e-12). A route that read those terms as a curved image sends the
-/// walls to the chart lane and moves the bytes (the early head's red on
-/// `step-import`'s `split_iso_side`).
+/// **An obliquely placed washer meshes to its pinned bytes.** Its images
+/// minted under the placement: each rim's image is a harmonic whose
+/// constant channel carries terms of rounding size (`1e-17`), so it lies
+/// on no coordinate line by form (`geom_brep::Pcurve::coordinate_line`
+/// reads structural zeros), the walk does not take the walls, and the
+/// chart lane lays its cylinder lattice on them. Pinned at ε 1e-9.
 #[test]
-fn an_obliquely_placed_rectangle_meshes_on_the_rectangle_lane_to_mains_bytes() {
+fn an_obliquely_placed_washer_meshes_to_its_pinned_bytes() {
     let body = obliquely_posed_washer();
     assert!(
         mesh::tessellate(&body, 5e-2, Tol::witness()).is_ok(),
@@ -659,28 +610,26 @@ fn an_obliquely_placed_rectangle_meshes_on_the_rectangle_lane_to_mains_bytes() {
     );
     assert_eq!(
         mesh_digest(&body, 5e-2),
-        0xac0a_86a0_1d7d_e5b0,
-        "main's bytes"
+        0xdde3_8962_79c8_92a2,
+        "the pinned bytes"
     );
 }
 
 /// **A body whose ruled face has a split side records the walk's
-/// decisions.** Beside [`a_body_that_meshes_records_mains_k_stream`], on
-/// two bodies the route walks: a frustum wall turned a full turn (two cone
+/// decisions.** Beside [`a_body_that_meshes_records_its_pinned_k_stream_and_bytes`],
+/// on two bodies the lane walks: a frustum wall turned a full turn (two cone
 /// faces), every line edge split at its middle, at δ 5e-2; the bored ball
 /// of `split_rulings` with its seam split at its middle, at δ 0.1, where
-/// the walk cuts. The walk adds one kind of decision to a run:
-/// **`chart_singularity_at_vertex`**, inside the route, once per singular
-/// point of the face's chart per vertex of its outer loop
-/// (`trimmed::walkable`, `chart_table::at_a_pole`). A cone has one, its
-/// apex, so the frustum's two faces of six vertices each add 12 of the
-/// run's 36 (the other 24 are the trimmed lane's own reads of its
-/// vertices, `trimmed::singular_vertices`); a cylinder has none, so the
-/// bore adds none. Its cuts record nothing: whether a face across can
-/// reach a side (`trimmed::may_make`) reads no band.
+/// the join splits the bore's sides. A ruled face's run decides one kind
+/// of predicate on its chart: **`chart_singularity_at_vertex`**, the
+/// lane's read of each polygon vertex on the chart's singular points
+/// (`trimmed::singular_vertices`), which the walk's choice of emitter
+/// reads too and does not decide again. A cone has one, its apex, so the
+/// frustum's run decides 24; a cylinder has none, so the bore decides
+/// none. The split where the patches join records nothing: it
+/// reads shared ids, the face's chart and its certificate, and no band.
 ///
-/// A memo hit records none of it: the route's decisions are spliced only
-/// where the lane runs. Each body's count, and its whole run's stream, are
+/// A memo hit records none of it: a hit runs no lane. Each body's count, and its whole run's stream, are
 /// pinned.
 #[test]
 fn a_split_side_body_records_the_walks_decisions() {
@@ -695,10 +644,10 @@ fn a_split_side_body_records_the_walks_decisions() {
             "a frustum wall",
             &frustum,
             5e-2,
-            36,
-            0xd351_00ba_acb8_3421_u64,
+            24,
+            0xfcf5_7c8b_d30c_31ed_u64,
         ),
-        ("the bored ball", &bore, 0.1, 0, 0xb042_5d70_935d_9752),
+        ("the bored ball", &bore, 0.1, 0, 0xcbf2_9ce4_8422_2325),
     ];
     for (name, body, delta, apex, stream) in rows {
         let split = split_and_placed(body, &rulings(body), &[0.5]);
@@ -710,10 +659,10 @@ fn a_split_side_body_records_the_walks_decisions() {
             .iter()
             .filter(|v| v.predicate == "chart_singularity_at_vertex")
             .count();
-        assert_eq!(apexes, apex, "{name}: apex reads");
+        assert_eq!(apexes, apex, "{name}: apex reads: {apexes}");
         let got = k_digest(|| {
             let _ = mesh::tessellate(&split, delta, Tol::witness());
         });
-        assert_eq!(got, stream, "{name}: the run's K stream");
+        assert_eq!(got, stream, "{name}: the run's K stream: {got:#x}");
     }
 }

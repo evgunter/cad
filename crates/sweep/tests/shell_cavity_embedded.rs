@@ -3,7 +3,7 @@
 //! moved clone is asked the verdict door's question
 //! (`topo::clearance::embedded`) before it is inserted. At `f64` the
 //! shell does not ask yet, and the rows that will pin it there wait on
-//! `work/embed/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`.
+//! `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`.
 //!
 //! - a vessel holding a coaxial void whose dilation reaches past the
 //!   eroded wall refuses `CavityCrosses` at `Interval` and at
@@ -111,7 +111,7 @@ fn box_with_void<T: Decide + topo::AtRestPolicy>() -> Body<T> {
 /// `cavity` inserted into `dst`'s solid as a void, with the carried
 /// evidence the shell verb itself hands the door: the fixture puts it
 /// strictly inside.
-fn with_void<T: Decide>(mut dst: Body<T>, cavity: Body<T>) -> Body<T> {
+fn with_void<T: geom_brep::ScalarLanes>(mut dst: Body<T>, cavity: Body<T>) -> Body<T> {
     let (solid, _) = dst.solids().next().expect("one solid");
     let evidence = VoidEvidence {
         shells: cavity
@@ -208,6 +208,62 @@ fn a_void_dilated_through_the_curved_wall_refuses_with_a_witness() {
         at_sym, at_interval,
         "the Sym rebuild's witness is on the Interval rebuild's faces"
     );
+}
+
+/// **A piece of an assembly whose cavity crosses its OWN wall refuses
+/// on its own faces, whichever piece is grafted first.** The
+/// vessel-with-void beside a brick, assembled in both orders: the brick
+/// through the vessel's wall (the two interiors overlap), and the brick
+/// far off (disjoint). The shell of the `⊔` is each piece's, so the
+/// brick's cavity is clear and the vessel's crosses itself as it does
+/// alone. Every case's witness is the vessel-alone witness carried
+/// through the graft. Red on a gate that refuses on a pair straddling
+/// the pieces (main's whole-body read did, brick first), and on one
+/// that reads only the first or only the last solid (no refusal in one
+/// of the orders).
+#[test]
+fn a_cavity_crossing_its_own_piece_refuses_whichever_piece_is_grafted_first() {
+    let vessel: Body<Interval> = vessel_with_void();
+    let alone = coaxial_crossing("the vessel alone", &vessel, shell(vessel.clone(), 0.1));
+    let vessel = finished("the vessel", vessel, tol());
+    for (place, x) in [("through the wall", (0.5, 1.5)), ("far off", (5.0, 6.0))] {
+        let brick = finished(
+            "the brick",
+            brick::<Interval>(x, (0.7, 1.3), (-0.3, 0.3), tol()),
+            tol(),
+        );
+        for vessel_first in [false, true] {
+            let what = format!("the brick {place}, vessel first: {vessel_first}");
+            let mut join = topo::Assembled::<Interval>::new();
+            let mut graft = |piece| {
+                join.graft_finished(piece, None, tol())
+                    .unwrap_or_else(|e| panic!("{what}: the graft: {e:?}"))
+            };
+            let keys = if vessel_first {
+                let keys = graft(&vessel);
+                graft(&brick);
+                keys
+            } else {
+                graft(&brick);
+                graft(&vessel)
+            };
+            let joined = topo::finish_assembled(join, tol())
+                .unwrap_or_else(|e| panic!("{what}: the ⊔ finishes: {e:?}"));
+            let (face, other, _, _) = crossing(
+                &what,
+                topo::shell(
+                    &joined.body,
+                    <Interval as geom_core::Real>::from_f64(0.1),
+                    tol(),
+                ),
+            );
+            let carried = |f: FaceKey| keys.face(f).expect("a vessel face is grafted");
+            let (mut got, mut want) = ([face, other], [carried(alone.0), carried(alone.1)]);
+            got.sort();
+            want.sort();
+            assert_eq!(got, want, "{what}: the witness is the vessel's own pair");
+        }
+    }
 }
 
 /// **The planar dumbbell's curved twin** — bulge −0.2 narrows the neck

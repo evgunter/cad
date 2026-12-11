@@ -7,7 +7,7 @@ opened: 2026-10-10
 priority: P1
 cost: M
 parent: topo-mints-indeterminates-outside-the-funnel
-blocked_on: [cone-nappe-is-decided-in-five-places, boolean-unreadable-norm-ends-as-a-kernel-defect]
+blocked_on: [cone-nappe-is-decided-in-five-places]
 ---
 
 Unit 6 of `topo-mints-indeterminates-outside-the-funnel`'s re-scope
@@ -74,3 +74,7 @@ that called it (`shell_witness`'s tally row) now builds its
 `Indeterminate` as a struct literal. That literal is one of this row's
 hand-built sites, and the struct-literal half of the seal still covers
 it. The bullet above that deletes the file is met.
+
+## TOPO's blocker closed (2026-12-06, PR 8526)
+
+`boolean-unreadable-norm-ends-as-a-kernel-defect` closed and is pruned from `blocked_on`. `unreadable_norm` had already stopped hand-minting on 2026-11-13 (`7d7d933ec3`: the funnel's `gate_rejection` mints it), so that bullet above is met. The row stays parked on `cone-nappe-is-decided-in-five-places`.

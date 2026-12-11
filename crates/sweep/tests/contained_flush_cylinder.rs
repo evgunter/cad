@@ -38,7 +38,9 @@ fn a_cylinder_flush_inside_a_block_unions_to_the_block() {
 /// the removal** (D1): the door admits a curved row, since the one carry
 /// asks the census, not a segment question. The row names a top-cap arc
 /// and the wall seam that does not meet it (bookkeeping: the two never
-/// touch). Unioned with a block it lies flush inside, the cylinder's
+/// touch, so no gate confirms it: the cylinder holds it unconfirmed,
+/// `topo::test_support::unconfirmed`). Unioned with a block it lies
+/// flush inside, the cylinder's
 /// walls are discarded and its caps merged into the block's faces, so
 /// the seam is removed, the row lands on no pair, and the removal
 /// consumes it. Unioned with a block far away, both cells are kept, so
@@ -74,14 +76,15 @@ fn a_carried_edge_edge_row_on_a_discarded_wall_is_consumed() {
                     .any(|p| ends(top).iter().any(|q| (*p - *q).norm() < 1e-9))
         })
         .expect("the seam the arc does not meet");
-    let inputs = topo::BooleanInputs {
-        records_a: topo::OperandRecords::from_iter([topo::CarriedRecord {
-            contact: topo::Contact::new(&cylinder, topo::Cell::Edge(top), topo::Cell::Edge(seam))
-                .unwrap(),
-            record: 0,
-        }]),
-        ..Default::default()
-    };
+    let cylinder = topo::test_support::unconfirmed::holding(
+        &cylinder,
+        [topo::Cited::new(
+            topo::Contact::new(&cylinder, topo::Cell::Edge(top), topo::Cell::Edge(seam)).unwrap(),
+            topo::Cites::decided(0),
+        )]
+        .into_iter()
+        .collect(),
+    );
     let with = |block: (f64, f64)| {
         let block = topo::test_support::brick::<f64>(block, (-1.0, 1.0), (0.0, 1.0), tol);
         let block = finished("the block", block, tol);
@@ -89,7 +92,6 @@ fn a_carried_edge_edge_row_on_a_discarded_wall_is_consumed() {
             topo::BooleanOp::Union,
             &cylinder,
             &block,
-            &inputs,
             topo::SweepStrategy::Realized,
             tol,
         )

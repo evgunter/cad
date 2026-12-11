@@ -147,8 +147,8 @@
 //! unified recorder funnel `geom_core::k_stats::decide`.
 
 mod axis;
-mod chain;
 mod full;
+pub(crate) mod leg;
 mod partial;
 mod runs;
 mod surfaces;
@@ -464,7 +464,7 @@ pub struct ClosingMerge {
     /// The caps' coincidence row where an axis edge joined them smoothly
     /// (a half turn), both cells naming the one cap; `None` where the
     /// caps stay two.
-    pub caps: Option<topo::Coincidence>,
+    pub caps: Option<topo::OwnRow>,
     /// The merge's report.
     pub merge: Box<topo::MergeCoplanarOutcome>,
 }
@@ -518,7 +518,7 @@ impl From<ReadbackError> for WedgeCapsError {
 ///
 /// ```
 /// use geom_core::{Point2, Tol, Vec2};
-/// use profile::{Profile, SketchPlane};
+/// use profile::{ConstructedProfile, SketchPlane};
 /// use sweep::{Revolution, RevolveAxis, revolve, revolved_caps};
 ///
 /// let tol = Tol::witness();
@@ -526,8 +526,9 @@ impl From<ReadbackError> for WedgeCapsError {
 /// // revolved a quarter turn about the sketch frame's +v.
 /// let circle = profile::circle(Point2::new(5.0, 0.0), 0.5, tol).expect("a positive radius");
 /// // The complete-loop primitives answer with a `ClosedLoop` (the
-/// // lowered loop plus its program); `Profile` takes the loop.
-/// let sketch = Profile::new(SketchPlane::xy(), vec![circle.into()])
+/// // lowered loop plus its program); the profile takes the loop as its
+/// // verb built it.
+/// let sketch = ConstructedProfile::new(SketchPlane::xy(), vec![circle.into()])
 ///     .validate(tol)
 ///     .expect("the circle validates");
 /// let axis = RevolveAxis { origin: Point2::new(0.0, 0.0), dir: Vec2::new(0.0, 1.0) };
@@ -855,8 +856,11 @@ pub enum RevolveError {
     /// The merge a partial turn ends with ([`topo::Body::merge_coplanar_faces`])
     /// cannot read the body the turn built ([failure.taxonomy] row 1,
     /// the input's): a pair of its faces whose margin lies in the band,
-    /// or a vertex the closing join reads in it. The size is finer than
-    /// the run, and the refusal carries the merge's own recourse. Every
+    /// a vertex the closing join reads in it, or a run of faces each pair
+    /// of which reads one plane but no record of which holds every cell
+    /// the merge moves (`topo::MergeCoplanarError::ClassUnheld`). The
+    /// size is finer than the run, and the refusal carries the merge's
+    /// own recourse. Every
     /// other refusal of that merge is a kernel defect, and the build
     /// panics on it.
     MergeUndecided {

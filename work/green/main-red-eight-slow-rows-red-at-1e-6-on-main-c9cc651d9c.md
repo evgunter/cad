@@ -60,3 +60,12 @@ and `sweep`'s `a_spiric_cut_far_off_and_turned_reads_as_at_home` rows at
 the default ε
 (`work/green/main-red-ten-sweep-slow-rows-red-at-0bc2bfd6e-on-an-optimized-dev-build.md`).
 
+
+## 2026-12-07 — the `sweep` row settled (HELDRECORDS `pi-seam-main-red`)
+
+`a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders`
+was red at every ε, not only at 1e-6. PR 8039 turned its `±0.9` arm from
+the chord escalation to a build. The row now pins that build and is green
+at the default ε, 1e-6 and 1e-12
+(`work/green/main-red-two-pi-seam-slow-rows-at-the-default-eps.md`).
+The other eight rows here are untouched.

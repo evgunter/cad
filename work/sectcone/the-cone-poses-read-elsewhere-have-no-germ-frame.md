@@ -45,3 +45,16 @@ What a fix supplies: each pose's frame from its closed form, read where
 the frame is (`conic_section_frame_at`), and the loop a germ takes decided
 where it is minted (`germ_branch`) for the shared-axis circles. Witness:
 a ball in a countersink under every op, and two overlapping countersinks.
+
+**Added by SHELL's one-dispatch unit (`the-elsewhere-pairs-are-spelled-three-times`).**
+`SectionRead::Elsewhere` now carries the door that reads the pose
+(`geom_brep::ClosedDoor`: `ConeSphereCoaxial`, `ConeTorusCoaxial`,
+`Unclassified` for the two cone poses, each with the side the cone stands
+on), and `ConeRead::Elsewhere` carries it too. `join.rs`
+`conic_section_frame_at` still learns that a pose is read elsewhere by
+deciding the poses again itself (`ConeTorusPose::decide` and its
+`KtStance::Coaxial`, `ConeRuledPose::decide_sphere`, `ConeRuledPose::decide`
+over the frame's region), a second spelling of which poses are elsewhere.
+A frame built here should dispatch on the door (`ClosedDoor::read`'s
+`ClosedSection` names the circles about the common axis), not re-decide the
+poses.

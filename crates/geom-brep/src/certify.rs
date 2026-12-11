@@ -1277,11 +1277,34 @@ impl CertifyError {
     /// a carrier's incidence by what was read, through the one map every
     /// incidence ending goes through ([`crate::IncidenceRead::ending`]).
     pub(crate) fn own_ending(&self, at: ReadAt) -> Option<String> {
+        self.with_own_end(|end| end.render(at))
+    }
+
+    /// **The ending this door reads off the refusal itself, as the
+    /// decision that picks it**, handed to `f` ([`Self::own_ending`],
+    /// [`Self::standing`]). An edge described as one tangency that is
+    /// not one is a definite contradiction of the description stored or
+    /// handed in: it aborts beside its lever.
+    fn with_own_end<R>(&self, f: impl FnOnce(crate::recourse::End<'_>) -> R) -> Option<R> {
         match self {
-            Self::StatedInterval { refused } => Some(refused.ending(at)),
-            Self::TangentOrientationFlips { .. } => Some(TANGENT_ORIENTATION_FLIPS.to_owned()),
-            _ => self.incidence_read().map(|read| read.ending(at)),
+            Self::StatedInterval { refused } => Some(f(refused.end())),
+            Self::TangentOrientationFlips { .. } => Some(f(crate::recourse::End::Text(
+                TANGENT_ORIENTATION_FLIPS.into(),
+                Err(geom_core::ladder::Aborts),
+            ))),
+            _ => self.incidence_read().map(|read| f(read.end())),
         }
+    }
+
+    /// **This refusal's standing at `at`**, the class of [`Self::ending`]
+    /// ([`crate::recourse::Standing`]): its own ending's where the door
+    /// reads one, its decision's otherwise, and `None` for a refusal no
+    /// decision owns, whose reader ends it.
+    #[must_use]
+    pub fn standing(&self, at: impl Into<ReadAt>) -> Option<crate::recourse::Standing> {
+        let at = at.into();
+        self.with_own_end(|end| end.standing(at))
+            .or_else(|| self.decided().map(|decision| decision.standing(at)))
     }
 
     /// **The incidence read this refusal carries**
@@ -1489,7 +1512,13 @@ impl StatedSpan {
     /// is there.
     #[must_use]
     pub fn ending(&self, at: impl Into<ReadAt>) -> String {
-        self.check().span_ending().recourse(self.arm(), at)
+        self.end().render(at)
+    }
+
+    /// [`Self::ending`]'s [`crate::recourse::End`].
+    #[must_use]
+    pub fn end(&self) -> crate::recourse::End<'_> {
+        crate::recourse::End::Sized(self.check().span_ending(), self.arm())
     }
 }
 
@@ -1902,18 +1931,28 @@ impl DoorCheck for CertCheck {
     fn recourse(self, arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> String {
         let at = at.into();
         match (self.ending(), at) {
-            (Ending::Sized(sized), at) => sized.recourse(arm, at),
             (Ending::Residual(residual), ReadAt::File(file)) => {
                 residual.residual_in_file(arm, file)
             }
-            (Ending::Unsized(no_size) | Ending::Residual(no_size), at) => no_size.recourse(arm, at),
-            (Ending::Undefined(recourse), _) => geom_core::lever_recourse(recourse, None),
-            (Ending::NotYet, at) => crate::recourse::not_yet(arm, at),
-            (Ending::Incidence, at) => crate::IncidenceRead::arm_ending(arm, at),
-            (Ending::Stated(lever), at) => match arm {
-                RefusedArm::SignCertain(_) => Unsized::Defect.recourse(arm, at),
+            _ => self.end(arm).render(at),
+        }
+    }
+
+    fn end(self, arm: RefusedArm<'_>) -> crate::recourse::End<'_> {
+        use crate::recourse::End;
+        match self.ending() {
+            Ending::Sized(sized) => End::Sized(sized, arm),
+            Ending::Unsized(no_size) | Ending::Residual(no_size) => End::Unsized(no_size, arm),
+            Ending::Undefined(recourse) => End::Text(
+                geom_core::lever_recourse(recourse, None).into(),
+                Ok(geom_core::ladder::Refusal::InBand),
+            ),
+            Ending::NotYet => End::NotYet(arm),
+            Ending::Incidence => crate::IncidenceRead::arm_end(arm),
+            Ending::Stated(lever) => match arm {
+                RefusedArm::SignCertain(_) => End::Unsized(Unsized::Defect, arm),
                 RefusedArm::Zero(_) | RefusedArm::Undecided(_) | RefusedArm::Straddle => {
-                    lever.recourse(arm, at)
+                    End::Lever(lever, arm)
                 }
             },
         }
@@ -1929,7 +1968,7 @@ impl DoorCheck for CertCheck {
 fn tube_separated<T: Decide>(
     kappa_min: T,
     kappa_drift: T,
-    arm: geom_core::Lever<T>,
+    arm: crate::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<(), CertifyError> {
     match crate::dihedral::tube_separation(kappa_min, kappa_drift, arm, band)
@@ -2483,7 +2522,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     ///     band: Band,
     ///     lane: NurbsLane<T>,
     /// ) {
-    ///     let _ = EdgeCurve::<T>::certify(spec, p, p, |_| Err(geom_brep::SurfaceMiss::Stale), geom_brep::ExtentBall::point(p).lever(), band, lane);
+    ///     let _ = EdgeCurve::<T>::certify(spec, p, p, |_| Err(geom_brep::SurfaceMiss::Stale), geom_brep::ReachBounds::exact(geom_brep::ExtentBall::point(p).lever()), band, lane);
     /// }
     /// ```
     ///
@@ -2582,7 +2621,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
         start: Point3<T>,
         end: Point3<T>,
         surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-        reach: geom_core::Lever<T>,
+        reach: crate::ReachBounds<'_, T>,
         band: Band,
         lane: NurbsLane<T>,
     ) -> Result<Self, CertifyError> {
@@ -2606,7 +2645,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
         start: Point3<T>,
         end: Point3<T>,
         surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-        reach: geom_core::Lever<T>,
+        reach: crate::ReachBounds<'_, T>,
         band: Band,
         lane: NurbsLane<T>,
         stated: Option<&StatedImage<T>>,
@@ -2629,7 +2668,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
         start: Point3<T>,
         end: Point3<T>,
         surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-        reach: geom_core::Lever<T>,
+        reach: crate::ReachBounds<'_, T>,
         band: Band,
         lane: NurbsLane<T>,
         stated: Option<&StatedImage<T>>,
@@ -2676,7 +2715,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
         start: Point3<T>,
         end: Point3<T>,
         surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-        reach: geom_core::Lever<T>,
+        reach: crate::ReachBounds<'_, T>,
         band: Band,
         lane: NurbsLane<T>,
     ) -> Result<Certificate<T>, CertifyError> {
@@ -2700,7 +2739,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
         start: Point3<T>,
         end: Point3<T>,
         surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-        reach: geom_core::Lever<T>,
+        reach: crate::ReachBounds<'_, T>,
         band: Band,
         lane: NurbsLane<T>,
         stated: Option<&StatedImage<T>>,
@@ -2829,7 +2868,7 @@ pub struct StatedImage<T: Real> {
 ///     let _ = forged;
 ///     let lane = NurbsLane::certified();
 ///     let arm = geom_brep::ExtentBall::point(ends.0).lever_from(ends.1);
-///     let _ = EdgeCurve::certify(spec, ends.0, ends.1, surfaces, arm, band, lane);
+///     let _ = EdgeCurve::certify(spec, ends.0, ends.1, surfaces, geom_brep::ReachBounds::exact(arm), band, lane);
 /// }
 /// ```
 #[derive(Clone, Copy)]
@@ -2949,20 +2988,17 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         crate::offset_meters::chart_arm(&chart.map_scalar(point), p.map(point), point(reach))
     }
 
-    /// The steps the storing door moves a line's candidate toward a spline
-    /// chart before its check ([`Self::admit_stored`]): each squares the
-    /// offset over the chart's curvature radius, so two reach the band from
-    /// its escalation on any chart the line's search reads, and the rest
-    /// are margin.
-    const CHART_STEPS: usize = 4;
-
     /// **The storing door's admitting side**
     /// ([`crate::curve_face::StoresCrossing`], DUAL-DESIGN DL5.2): the
     /// proposal's candidate (its bracket's middle; at an enclosure scalar
     /// one number for the whole family) entered in `T`, and its check run
     /// there. Against an analytic face the check is the surface's residual
     /// at the carrier's point, decided within the band's zero; against a
-    /// spline chart, the point's distance from its foot on the chart.
+    /// spline chart, the point's distance from its foot on the chart. A
+    /// conic's bisected root and a line's crossing of a spline chart are
+    /// admitted only inside the bracket their search proved holds the
+    /// crossing, and the reach each is admitted with is that bracket's
+    /// length (the door's module docs).
     ///
     /// # Errors
     ///
@@ -2973,94 +3009,102 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         surface: &Surface<T>,
         band: Band,
     ) -> Result<(T, crate::curve_face::Bounded<T>), crate::curve_face::StoreRefusal> {
-        use crate::curve_face::{Bounded, Door, StoreRefusal};
-        use geom_core::solved::{Checked, Unstated, decide_admit};
+        use crate::curve_face::{Bounded, Door, Held, StoreRefusal};
+        use geom_core::solved::{Checked, decide_admit};
         let iterate = found.iterate();
         let candidate = geom::bracket_mid((iterate.lo(), iterate.hi()));
         let carrier = span.carrier();
-        let residual =
-            |at: T| geom_core::Margin::of(crate::implicit_residual(surface, carrier.eval(at)));
+        let door = found.door();
         // What the check bounds along the carrier is the searched door's
         // own statement, read up to a number the door can refuse on, and
-        // the admitted value leaves with the reach the door made of it. A
-        // searched door that states none is admitted beside `Unstated`:
-        // no number stands in for a bound it does not have.
-        let on_residual = |row| {
-            match found.along() {
-                Some(along) => decide_admit(row, candidate, band, |at: T| Checked {
-                    residual: residual(at),
-                    reach: along.metres(band.zero()),
-                    witness: (),
+        // the admitted value leaves with the reach the door made of it.
+        let along = found.along();
+        let reach = along.metres(band.zero());
+        // The least and greatest parameter the search's bracket holds.
+        let bracket = {
+            let (lo, hi) = along.over();
+            (lo.lo(), hi.hi())
+        };
+        // No parameter outside the bracket is a candidate of this root.
+        let inside = || {
+            if bracket.0 <= candidate && candidate <= bracket.1 {
+                Ok(())
+            } else {
+                Err(StoreRefusal::OutsideBracket {
+                    door,
+                    candidate,
+                    bracket,
                 })
-                .map(|(t, ())| {
-                    let (t, reach) = t.into_parts();
-                    (t, Bounded::Admitted(reach))
-                }),
-                None => decide_admit(row, candidate, band, |at: T| Checked {
-                    residual: residual(at),
-                    reach: Unstated,
-                    witness: (),
-                })
-                .map(|(t, ())| (t.into_parts().0, Bounded::Unstated(found.door()))),
             }
+        };
+        let residual = |at: T| crate::implicit_residual(surface, carrier.eval(at));
+        let on_residual = |row| {
+            decide_admit(row, candidate, band, |at: T| Checked {
+                residual: geom_core::Margin::of(residual(at)),
+                reach,
+                witness: (),
+            })
+            .map(|(t, ())| {
+                let (t, reach) = t.into_parts();
+                (t, Bounded::Admitted(reach))
+            })
             .map_err(StoreRefusal::Unadmitted)
         };
-        match found.door() {
+        match (door, found.held()) {
             // Each door's own row for its root's point: the composite's is
             // its search's; a bisected conic's and a line's on a spline
             // face are the stored check's, named for the door.
-            Door::SplineComposite => on_residual("spline_composite_root_on"),
-            Door::ConicQuadric | Door::ConicTorus => on_residual("conic_stored_root_on"),
-            Door::SplineFace => {
+            (Door::SplineComposite, Held::Stretch(..)) => on_residual("spline_composite_root_on"),
+            (Door::ConicQuadric | Door::ConicTorus, Held::Bisected(_)) => {
+                inside()?;
+                // The sign change the bisection closed on, read again at
+                // the bracket's two ends: the residual the walk bisected,
+                // at the carrier's point, on the sign alone.
+                let side = |at: f64| crate::implicit_residual(surface, carrier.eval_at(at));
+                let sides = side(bracket.0) * side(bracket.1);
+                match geom_core::k_stats::prove(
+                    "conic_stored_root_bracket",
+                    geom_core::Margin::sign_of(sides),
+                ) {
+                    Ok(geom_core::Sign::Negative | geom_core::Sign::Zero) => {}
+                    Ok(geom_core::Sign::Positive) => return Err(StoreRefusal::Unbracketed(None)),
+                    Err(diag) => return Err(StoreRefusal::Unbracketed(Some(diag))),
+                }
+                on_residual("conic_stored_root_on")
+            }
+            (Door::SplineFace, Held::Advance(_)) => {
+                inside()?;
                 let chart = surface.spline_chart().ok_or(StoreRefusal::Desync)?;
                 let lane = Self::certified();
                 let row = "spline_face_stored_root_on";
-                // The cell the line's search closed on is as long as the
-                // band's escalation along the line, so its middle need not
-                // read ON. The candidate is moved toward the chart first, a
-                // search step ahead of the check and never a substitute
-                // for it: the moved candidate is the one checked. With
-                // `w` the point's offset from its foot, the chart's tangent
-                // plane at the foot is met a step `|w|²/(w·d)` back along
-                // the line. A step that leaves the bracket the
-                // search proved is not taken, so the stored parameter
-                // stays where every reader placed the proposal.
-                let (lo, hi) = found.iterate_bracket();
-                let (lo, hi) = (lo.lo(), hi.hi());
-                let mid = |x: T| geom::bracket_mid((x.lo(), x.hi()));
-                // The carrier's direction where the search closed.
-                let along = carrier.deriv(iterate);
-                let moved = |at: f64| {
-                    let p = carrier.eval_at(at);
-                    let foot = lane.surface_foot(chart, p).ok()?;
-                    let w = p - foot.foot;
-                    let next = at - mid(w.dot(w)) / mid(w.dot(along));
-                    (lo..=hi).contains(&next).then_some(next)
-                };
-                let candidate = (0..Self::CHART_STEPS)
-                    .try_fold(candidate, |at, _| moved(at).ok_or(at))
-                    .unwrap_or_else(|at| at);
                 let (t, foot) = decide_admit(row, candidate, band, |at: T| {
                     let (residual, witness) = match lane.surface_foot(chart, carrier.eval(at)) {
                         Ok(foot) => (geom_core::Margin::of(foot.distance), true),
                         Err(_) => (geom_core::Margin::of(T::zero()), false),
                     };
-                    // The line's search states no reach for its cell.
                     Checked {
                         residual,
-                        reach: Unstated,
+                        reach,
                         witness,
                     }
                 })
                 .map_err(StoreRefusal::Unadmitted)?;
-                foot.then_some((t.into_parts().0, Bounded::Unstated(Door::SplineFace)))
+                let (t, reach) = t.into_parts();
+                foot.then_some((t, Bounded::Admitted(reach)))
                     .ok_or(StoreRefusal::NoFoot)
             }
-            Door::PlaneCrossing
-            | Door::LineRoots
-            | Door::SpiricPlane
-            | Door::Spiric
-            | Door::Sheet => Err(StoreRefusal::Desync),
+            (
+                Door::SplineComposite
+                | Door::ConicQuadric
+                | Door::ConicTorus
+                | Door::SplineFace
+                | Door::PlaneCrossing
+                | Door::LineRoots
+                | Door::SpiricPlane
+                | Door::Spiric
+                | Door::Sheet,
+                _,
+            ) => Err(StoreRefusal::Desync),
         }
     }
 
@@ -4124,19 +4168,19 @@ pub fn sample_param<T: Real>(t0: T, t1: T, i: u32) -> T {
 /// by inclusion isotonicity its read's enclosure lies in that read's,
 /// and a decision can only move out of the band, never across it.
 pub(crate) fn held_station<T: Real>(domain: (f64, f64), held: (T, T), i: u32, samples: u32) -> T {
-    match schedule_fraction(i, samples) {
+    match schedule_fraction(i, samples).get() {
         0.0 => held.0,
         1.0 => held.1,
         _ => T::from_f64(schedule_param(domain.0, domain.1, i, samples)),
     }
 }
 
-/// The fraction `i / (samples − 1)` of a uniform `samples`-point
+/// The share `i` of `samples − 1` of a uniform `samples`-point
 /// schedule — an exact dyadic when `samples − 1` is a power of two, as
 /// every fixed schedule in this crate's certificates is. The same
 /// precondition as [`schedule_param`].
-pub(crate) fn schedule_fraction(i: u32, samples: u32) -> f64 {
-    f64::from(i) / f64::from(samples - 1)
+pub(crate) fn schedule_fraction(i: u32, samples: u32) -> geom_core::Share {
+    geom_core::Share::of(i, samples - 1)
 }
 
 /// **The one uniform sample schedule** over a parameter interval: sample
@@ -4175,11 +4219,11 @@ pub fn schedule_param<T: Real>(t0: T, t1: T, i: u32, samples: u32) -> T {
         samples >= 2 && i < samples,
         "schedule_param: sample {i} of a {samples}-point schedule"
     );
-    match schedule_fraction(i, samples) {
+    match schedule_fraction(i, samples).get() {
         0.0 => t0,
         0.5 => geom::mid_param(t0, t1),
         1.0 => t1,
-        _ => t0 + (t1 - t0) * T::count_ratio(i, samples - 1),
+        _ => T::station(t0, t1, i, samples - 1),
     }
 }
 
@@ -4427,12 +4471,11 @@ fn mapped_source<T: Decide>(
     let Some(mc) = declared else {
         return Ok(());
     };
-    let frac = T::count_ratio(i, CERT_SAMPLES - 1);
     check_residual(
         "carrier_matches_mapped_source",
         CertCheck::MappedSource,
         i,
-        Margin::of(p.distance(mc.eval(frac))),
+        Margin::of(p.distance(mc.at_station(i, CERT_SAMPLES - 1))),
         band,
         max_residual,
     )
@@ -4533,7 +4576,7 @@ fn gap_orientation<T: Decide>(
         crate::implicit::implicit_gradient(surf1, p),
         crate::implicit::implicit_gradient(surf2, p),
     );
-    let arm = crate::folded_lever_arm(surf1, surf2, p, extent);
+    let arm = crate::folded_lever(surf1, surf2, p, extent);
     if let Some(margin) = named_by_parallelism(crate::tangent::normal_sine(g1, g2), arm, band) {
         geom_core::k_stats::splice_superseded(orientation);
         return Err(CertifyError::ResidualExceeded {
@@ -5558,7 +5601,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     start: Point3<T>,
     end: Point3<T>,
     surfaces: &impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-    reach: geom_core::Lever<T>,
+    reach: crate::ReachBounds<'_, T>,
     lane: NurbsLane<T>,
     stated: Option<&StatedImage<T>>,
     band: Band,
@@ -5618,7 +5661,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     // sampled second-order data for the tube statement.
     let mut tangent_sigma: Option<geom_core::NonzeroSign> = None;
     let mut tangent_kappa_min = T::from_f64(f64::MAX);
-    let mut tangent_arm_min: Option<geom_core::Lever<T>> = None;
+    let mut tangent_arm_min: Option<crate::ReachBounds<'_, T>> = None;
     for i in 0..CERT_SAMPLES {
         let t = sample_param(t0, t1, i);
         // Each arm takes the point through the door it needs: the
@@ -5708,7 +5751,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 let r2 = implicit_residual(surf2, p);
                 // One σ along the edge: the shared normal's orientation is
                 // the pair's, and the span's touch reads it once.
-                let (sign, oriented) = gap_orientation(surf1, surf2, p, reach, i, band)?;
+                // The orientation passes only a definite σ, so the bound
+                // from below decides it (`crate::ReachBounds::below`).
+                let (sign, oriented) = gap_orientation(surf1, surf2, p, reach.below(), i, band)?;
                 match tangent_sigma {
                     None => tangent_sigma = Some(sign),
                     Some(first) if first != sign => {
@@ -5815,8 +5860,10 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                             });
                         }
                     }
+                    let folded = crate::folded_lever_arm(surf1, surf2, p, reach);
                     tangent_kappa_min = tangent_kappa_min.min(jet.kappa_rel.abs());
-                    tangent_arm_min = Some(tangent_arm_min.map_or(arm, |least| least.min(arm)));
+                    tangent_arm_min =
+                        Some(tangent_arm_min.map_or(folded, |least| least.least(folded)));
                     check_residual(
                         "tangent_normal_parallel",
                         CertCheck::TangentParallel,
@@ -5836,7 +5883,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     let jet = crate::tangent::tangent_jet(surf1, surf2, p, end_tau);
                     let arm = crate::folded_lever_arm(surf1, surf2, p, reach);
                     tangent_kappa_min = tangent_kappa_min.min(jet.kappa_rel.abs());
-                    tangent_arm_min = Some(tangent_arm_min.map_or(arm, |least| least.min(arm)));
+                    tangent_arm_min = Some(tangent_arm_min.map_or(arm, |least| least.least(arm)));
                 }
             }
             // The fenced scaffolding arm (D3): the ONE conventional
@@ -5846,12 +5893,11 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             // keeps it legal.
             Resolved::Scaffold(mc) => {
                 let p = spec.carrier.eval(t);
-                let s = T::count_ratio(i, CERT_SAMPLES - 1);
                 check_residual(
                     "carrier_matches_mapped_source",
                     CertCheck::MappedSource,
                     i,
-                    Margin::of(p.distance(mc.eval(s))),
+                    Margin::of(p.distance(mc.at_station(i, CERT_SAMPLES - 1))),
                     band,
                     &mut max_residual,
                 )?;
@@ -7054,16 +7100,19 @@ mod tests {
                     PlaneNurbsRefusal::TubeStraddles {
                         verdict: zero,
                         boxes: 8,
+                        stop: None,
                     }
                     .to_string(),
                     AnalyticRung3Refusal::TubeStraddles {
                         verdict: zero,
                         boxes: 8,
+                        stop: None,
                     }
                     .to_string(),
                     SsiError::TubeStraddles {
                         verdict: zero,
                         boxes: 8,
+                        stop: None,
                     }
                     .to_string(),
                 ],
@@ -7288,7 +7337,7 @@ mod tests {
         m = m.max(spec.carrier.eval(t1).distance(end));
         for i in 0..CERT_SAMPLES {
             let p = spec.carrier.eval(sample_param(t0, t1, i));
-            let frac = schedule_fraction(i, CERT_SAMPLES);
+            let frac = schedule_fraction(i, CERT_SAMPLES).get();
             let v = v0 + (v1 - v0) * frac;
             m = m.max(p.distance(surface.eval(u, v)));
         }
@@ -7318,7 +7367,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7345,7 +7394,7 @@ mod tests {
             q0,
             q1,
             &plookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7368,7 +7417,7 @@ mod tests {
             a,
             b,
             &empty,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7391,7 +7440,7 @@ mod tests {
             a,
             b,
             &empty,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7421,7 +7470,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7463,7 +7512,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             d2_band(drift),
             NurbsLane::certified(),
         )
@@ -7483,7 +7532,7 @@ mod tests {
             a,
             b,
             &empty,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             d2_band(drift),
             NurbsLane::certified(),
         )
@@ -7498,7 +7547,7 @@ mod tests {
             let p = mapped
                 .carrier
                 .eval(sample_param(mapped.param_start, mapped.param_end, i));
-            let s = schedule_fraction(i, CERT_SAMPLES);
+            let s = schedule_fraction(i, CERT_SAMPLES).get();
             mapped_legacy = mapped_legacy.max(p.distance(mc.eval(s)));
         }
         let mapped_delta = ulps(mapped_cert.max_residual, mapped_legacy);
@@ -7574,7 +7623,7 @@ mod tests {
             q0 + off,
             q1 + off,
             &plookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             d2_band(2.5e-10),
             NurbsLane::certified(),
         )
@@ -7843,7 +7892,7 @@ mod tests {
             p,
             p,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7858,7 +7907,7 @@ mod tests {
                 p,
                 p,
                 |_| Err(crate::SurfaceMiss::Stale),
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified()
             )
@@ -7876,7 +7925,7 @@ mod tests {
             p0,
             p1,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7886,7 +7935,7 @@ mod tests {
             p0,
             p1,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7903,7 +7952,7 @@ mod tests {
             p0,
             p1,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7925,7 +7974,7 @@ mod tests {
             p0,
             p1,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7952,7 +8001,7 @@ mod tests {
             p0,
             p1,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -8010,7 +8059,7 @@ mod tests {
             p0,
             p1,
             &src_lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -8052,7 +8101,7 @@ mod tests {
                 p0,
                 p1,
                 &dst_lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified(),
             )
@@ -8069,7 +8118,7 @@ mod tests {
             p0,
             p1,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -8111,7 +8160,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -8129,7 +8178,7 @@ mod tests {
             Point3::new(0.0, 0.5, 0.0),
             Point3::new(1.0, 0.5, 0.0),
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -8157,7 +8206,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -8186,7 +8235,7 @@ mod tests {
                 p0,
                 p1,
                 &lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified()
             )
@@ -8206,7 +8255,7 @@ mod tests {
                 p0,
                 p1,
                 &lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified()
             )
@@ -8250,7 +8299,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -8289,7 +8338,7 @@ mod tests {
                 p0,
                 p1,
                 &lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified()
             )
@@ -8329,7 +8378,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -8344,7 +8393,7 @@ mod tests {
             q0,
             q1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -8371,7 +8420,7 @@ mod tests {
                 o0,
                 o1,
                 &lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified()
             )
@@ -8391,7 +8440,7 @@ mod tests {
                 p0,
                 p1,
                 &plookup,
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified()
             )
@@ -8430,7 +8479,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -8448,7 +8497,7 @@ mod tests {
                     q0,
                     q1,
                     &lookup,
-                    geom_core::test_support::fixture_lever(1.0),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band(),
                     NurbsLane::certified()
                 )
@@ -8468,7 +8517,7 @@ mod tests {
                 p0,
                 p1,
                 &lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified()
             )
@@ -8483,7 +8532,7 @@ mod tests {
                 p0,
                 p1,
                 &lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified()
             )
@@ -8505,7 +8554,7 @@ mod tests {
                 p0,
                 p1,
                 |_| Err(crate::SurfaceMiss::Stale),
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified()
             )
@@ -8520,7 +8569,7 @@ mod tests {
             nan,
             p1,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -8562,7 +8611,7 @@ mod tests {
             p,
             p,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -8607,7 +8656,7 @@ mod tests {
             p0,
             p1,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -8694,6 +8743,7 @@ mod tests {
                     lane(P::TubeStraddles {
                         verdict: zero,
                         boxes: 4,
+                        stop: None,
                     }),
                     end(escalated(CertCheck::TransversalityTube)),
                     cross,
@@ -8784,7 +8834,7 @@ mod tests {
                 tube_separated(
                     kappa_min,
                     drift,
-                    geom_core::test_support::fixture_lever(1.0),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band
                 ),
                 at_f64,
@@ -8794,7 +8844,7 @@ mod tests {
                 tube_separated(
                     point(kappa_min),
                     point(drift),
-                    geom_core::test_support::fixture_lever(point(1.0)),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(point(1.0))),
                     band
                 ),
                 at_interval,
@@ -8823,7 +8873,13 @@ mod tests {
         let cross = "Recourse: move the geometry so the surfaces cross at a clearer angle";
         let curve = "Recourse: move the geometry so the faces curve apart more clearly where \
                      they touch";
-        let tube = |verdict| CertifyError::PlaneNurbs(P::TubeStraddles { verdict, boxes: 4 });
+        let tube = |verdict| {
+            CertifyError::PlaneNurbs(P::TubeStraddles {
+                verdict,
+                boxes: 4,
+                stop: None,
+            })
+        };
         let separated = |verdict| CertifyError::TubeNotSeparated { verdict };
         let forward = |verdict| CertifyError::IntervalNotForward { verdict };
         let zero = |m| {
@@ -8916,15 +8972,18 @@ mod tests {
             let lane = P::TubeStraddles {
                 verdict: straddle,
                 boxes: 4,
+                stop: None,
             };
             let edge = CertifyError::PlaneNurbs(lane);
             let analytic = crate::edge_nurbs::AnalyticRung3Refusal::TubeStraddles {
                 verdict: straddle,
                 boxes: 4,
+                stop: None,
             };
             let ssi = crate::ssi::SsiError::TubeStraddles {
                 verdict: straddle,
                 boxes: 4,
+                stop: None,
             };
             let mut endings = vec![
                 Some(lane.ending(at)),
@@ -9104,7 +9163,7 @@ mod tests {
             start,
             end,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             coarse,
             NurbsLane::certified(),
         )
@@ -9119,7 +9178,7 @@ mod tests {
                     start,
                     end,
                     |_| Err(crate::SurfaceMiss::Stale),
-                    geom_core::test_support::fixture_lever(1.0),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     finer,
                     NurbsLane::certified(),
                 )
@@ -9147,7 +9206,7 @@ mod tests {
                     start,
                     end,
                     |_| Err(crate::SurfaceMiss::Stale),
-                    geom_core::test_support::fixture_lever(1.0),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     finer,
                     NurbsLane::certified(),
                     None,
@@ -9194,7 +9253,7 @@ mod tests {
                     start,
                     end,
                     |_| Err(crate::SurfaceMiss::Stale),
-                    geom_core::test_support::fixture_lever(1.0),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band,
                     NurbsLane::certified(),
                 )
@@ -9208,7 +9267,7 @@ mod tests {
                     start,
                     end,
                     |_| Err(crate::SurfaceMiss::Stale),
-                    geom_core::test_support::fixture_lever(1.0),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band,
                     lane,
                     None,
@@ -9356,7 +9415,7 @@ mod tests {
                 a,
                 b,
                 |_| Err(crate::SurfaceMiss::Stale),
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band,
                 NurbsLane::certified(),
             )
@@ -9373,7 +9432,7 @@ mod tests {
                     a,
                     b,
                     |_| Err(crate::SurfaceMiss::Stale),
-                    geom_core::test_support::fixture_lever(1.0),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band,
                     NurbsLane::certified(),
                 )
@@ -9390,7 +9449,7 @@ mod tests {
                     a,
                     b,
                     |_| Err(crate::SurfaceMiss::Stale),
-                    geom_core::test_support::fixture_lever(1.0),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band,
                     lane,
                     None,
@@ -9412,7 +9471,7 @@ mod tests {
                     a,
                     b,
                     |_| Err(crate::SurfaceMiss::Stale),
-                    geom_core::test_support::fixture_lever(1.0),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band,
                     NurbsLane::certified(),
                 )
@@ -9426,7 +9485,7 @@ mod tests {
                     a,
                     b,
                     |_| Err(crate::SurfaceMiss::Stale),
-                    geom_core::test_support::fixture_lever(1.0),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band,
                     NurbsLane::certified(),
                     None,
@@ -9499,7 +9558,7 @@ mod tests {
                 p,
                 q,
                 |_| Err(crate::SurfaceMiss::Stale),
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band,
                 NurbsLane::certified(),
             )
@@ -10720,7 +10779,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )

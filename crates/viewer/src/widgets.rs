@@ -158,7 +158,7 @@ pub(crate) fn commit_row(
 /// still be broken where epaint's own rule breaks it.
 ///
 /// A message that reaches the floor is a finding about the layout that
-/// put it there; `crate::pane::features`'s `nested_indent` is one this
+/// put it there; `crate::pane::status`'s `nested_indent` is one this
 /// chrome answered. The toolbar's status line is another: the panel it
 /// is in does not scroll, so the line has a row of its own that does
 /// (`crate::app`'s `toolbar_ui`).
@@ -213,8 +213,8 @@ fn as_link(ui: &mut egui::Ui, text: egui::RichText) -> egui::RichText {
 ///
 /// The wrap stays [`message`]'s and the voice stays
 /// [`crate::app::toned`]'s, which is the chrome's one tone-to-colour
-/// mapping and the same one the toolbar's badges and the feature
-/// tree's row badges read. A call site that spelled `.weak()` itself
+/// mapping and the same one the toolbar's badges and the node
+/// rows' badges read. A call site that spelled `.weak()` itself
 /// would be a third answer to what `Advisory` looks like.
 ///
 /// [`frame::Tone`]: crate::frame::Tone
@@ -251,6 +251,18 @@ pub(crate) fn sentence(
     on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
     tone: Option<(&Theme, crate::frame::Tone)>,
 ) -> Option<crate::session::Selection> {
+    sentence_drawn(ui, said, on_screen, tone).1
+}
+
+/// [`sentence`], with the label's response beside what it selects: for
+/// a caller that hangs a hover on the whole sentence (a toolbar badge,
+/// `app::draw_badge`).
+pub(crate) fn sentence_drawn(
+    ui: &mut egui::Ui,
+    said: &pncad::document::Sentence,
+    on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    tone: Option<(&Theme, crate::frame::Tone)>,
+) -> (egui::Response, Option<crate::session::Selection>) {
     use pncad::document::{Mentioned, Run};
     // A mention's text: the kernel's one spelling, which is what
     // `Sentence::from(mention)` spells too — the text
@@ -295,8 +307,7 @@ pub(crate) fn sentence(
         );
     }
     if !linked {
-        ui.add(egui::Label::new(wrapped_in_region(ui, job)));
-        return None;
+        return (ui.add(egui::Label::new(wrapped_in_region(ui, job))), None);
     }
     let galley = wrapped_in_region(ui, job);
     let ground = ui.painter().add(egui::Shape::Noop);
@@ -342,14 +353,15 @@ pub(crate) fn sentence(
             .collect();
         ui.painter().set(ground, egui::Shape::Vec(shapes));
     }
-    if response.clicked() {
+    let followed = if response.clicked() {
         response
             .interact_pointer_pos()
             .and_then(&under)
             .and_then(|run| runs[run].1.clone())
     } else {
         None
-    }
+    };
+    (response, followed)
 }
 
 /// The one place the wrap rule [`message`]'s doc states is spelled,
@@ -2413,9 +2425,9 @@ mod roster_tests {
             [
                 "app.rs",
                 "pane/create.rs",
-                "pane/features.rs",
                 "pane/profile.rs",
                 "pane/properties.rs",
+                "pane/status.rs",
                 "pane/view.rs"
             ],
             "the README's `widgets` table row and its *Where a MESSAGE wraps* \
@@ -5716,10 +5728,10 @@ mod sentence_tests {
     /// on one past the first.
     const REGION: f32 = 260.0;
 
-    /// The startup plate, and its extrude.
+    /// The plate fixture, and its extrude.
     fn plate() -> (Doc<ProfileProgram>, RecipeNodeId) {
-        let (doc, _) = crate::scene::plate_with_hole(pncad::tolerance::witness())
-            .expect("the startup document");
+        let (doc, _) =
+            crate::scene::plate_with_hole(pncad::tolerance::witness()).expect("the plate fixture");
         let extrude = doc.ids()[1];
         (doc, extrude)
     }

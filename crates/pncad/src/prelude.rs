@@ -199,14 +199,15 @@ pub use ::profile::{
 // leave the chain in.
 // `ClosedLoop` and `circle_split` belong to this group because a
 // closing verb RETURNS a `ClosedLoop`, so a prelude user could hold
-// the value and not name its type; and `circle_split` is the
+// the value and not name its type (and `OpenPath` for the same reason:
+// `.end(tol)` returns one); and `circle_split` is the
 // declared-subdivision carrier the boss corpus authors with (the
 // `bossplate` scene's three-arc rim IS one), so `circle` alone left
 // half of the closed-carrier vocabulary a crate away; `rectangle` is
 // the third complete-loop form, beside them.
 pub use ::profile::{
     ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, ContinueTarget, CornerReason,
-    CornerRefusal, CornerWindow, LineTarget, OntoTarget, Open, PartialPath, PathError,
+    CornerRefusal, CornerWindow, LineTarget, OntoTarget, Open, OpenPath, PartialPath, PathError,
     PathNoCornerReason, Radius, Start, Sweep, TangentArcTarget, Via, circle, circle_split,
     rectangle,
 };
@@ -240,10 +241,9 @@ pub use ::profile::{
 //   whose subject and ending the refusal states, and `EscalatedAt` the
 //   path door's site for one. `ArcRead` is which read of a constructed
 //   arc missed, in `PathError`'s two read-back arms.
-// - `SegmentRef` is the rung under that one, and under eight arms
-//   besides: `DegenerateSegment`, `NearFullArc`, `InconsistentArc`,
-//   `ArcBelowSceneResolution`, `InconsistentDirection` and
-//   `DirectionBelowSceneResolution` carry one, `NonSimple` and
+// - `SegmentRef` is the rung under that one, and under six arms
+//   besides: `DegenerateSegment`, `NearFullArc`, `InconsistentArc` and
+//   `ArcBelowSceneResolution` carry one, `NonSimple` and
 //   `TangentialContact` two apiece. It is where in
 //   the INPUT profile a refusal points — a loop index and a segment
 //   index, in the input's own ordering — so a caller that cannot name
@@ -254,10 +254,6 @@ pub use ::profile::{
 //   off its end, or its sweep out of range — or which one read a
 //   difference the scene could not resolve. Three conditions, and those
 //   arms are the only place the profile says which.
-// - `RecordedDirection` is `InconsistentDirection`'s and
-//   `DirectionBelowSceneResolution`'s: which of a segment's recorded
-//   directions disagreed with its vertices, or that they were the
-//   other kind's.
 // - `FilletLeg` is which side of a corner a fillet did not fit,
 //   incoming or outgoing: `CornerReason` names it in two arms and
 //   `PathError` in a third, and it is the one thing a caller
@@ -305,7 +301,7 @@ pub use ::profile::{
 // re-derives.
 pub use ::profile::{
     ArcCheck, ArcRead, ContactKind, EscalatedAt, EscalationSite, FilletLeg, FilletLegCarrier, Gate,
-    LeveredTurn, NoCornerReason, RecordedDirection, SegmentRef, TurnLever,
+    LeveredTurn, NoCornerReason, SegmentRef, TurnLever,
 };
 
 // --- 3. The four body operations ------------------------------
@@ -353,6 +349,9 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 //   the payload half of the two-tolerance shape (D4 ¶1 addendum).
 // - `BlendDecision` is `Escalated`'s too: the question that could not
 //   be taken, which alone decides the refusal's recourse.
+// - `BlendSizeRefusal` is `Size`'s: a number that is no size, or a
+//   size the band decides zero — one asks for a positive or finite
+//   number, the other for a larger one.
 // - `Breach` is `BodyNotIntact`'s: a key that did not resolve, a walk
 //   that did not close, construction scaffolding, a degenerate stored
 //   carrier, or keys that disagree with the blend's reading — the
@@ -365,6 +364,15 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 // - `UnsettledWedge` is `WedgeUnsettled`'s: whether the edge's wedge,
 //   read whole, escalated at a station, disagreed between stations, or
 //   is the lamina — each its own recourse.
+// - `ClassifiedMargin` is every definite refusal's margin: the reading,
+//   the band it was judged against, the predicate that judged it and
+//   the `Sign` it decided, which a caller reads to tell a refusal a
+//   tighter tolerance would pass (a decided Zero) from one past the
+//   band. `Sign` rides with it for that branch.
+// - `PairMiss` is `SpineUnsupported`'s and `ChamferArmUnsupported`'s:
+//   whether the pair's kinds have no arm, or its arm's supports were
+//   decided off one axis, by how much.
+// - `KnifeRefusal` is `KnifeEdge`'s: why the knife is not built.
 //
 // The Python half of the CUR3 treatment does NOT apply to these, and
 // that is measured rather than skipped: `BlendError` projects no arms
@@ -372,8 +380,12 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 // `fillet`/`chamfer` tag for the whole refusal), so there is no tag
 // here to split and none to pin. That the blend door is unprojected
 // is #1479's census row, not this list's business.
+pub use geom_core::Sign;
 pub use sweep::blend::battery::Convexity;
-pub use sweep::blend::{BlendDecision, BlendSite, Breach, OddEdge, UnbuiltEnd, UnsettledWedge};
+pub use sweep::blend::{
+    BlendDecision, BlendSite, BlendSizeRefusal, Breach, ClassifiedMargin, KnifeRefusal, OddEdge,
+    PairMiss, UnbuiltEnd, UnsettledWedge,
+};
 // **`RevolvedKind` is `Revolved::kind`**, and it is the same claim one
 // value over: the payloads above are what a carried REFUSAL says, this
 // is what a carried RESULT says, and a curated list owes matchability

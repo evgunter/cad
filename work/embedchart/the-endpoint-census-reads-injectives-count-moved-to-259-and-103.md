@@ -2,7 +2,9 @@
 id: the-endpoint-census-reads-injectives-count-moved-to-259-and-103
 kind: issue
 title: The certified-endpoint census reads topo injective.rs at 275 reads, 105 asking (and still moving) against a roster of 223 and 111
-status: open
+status: closed
+closed: 2026-12-05
+pr: 8295
 opened: 2026-12-03
 priority: P1
 cost: E
@@ -29,3 +31,34 @@ this row. The census goes red again on the next move in either direction.
 ## Done when
 
 Each read is dispositioned and the line's note says how, without the pin.
+
+## Closed (EMBEDCHART, 2026-12-05)
+
+PR 8295 (`embedchart/endpoint-census`). Counted on main `2eae29171`:
+`injective.rs` read 284 reads, 81 asking, against the pin's 275/105 (the
+pin was already stale at its own merge, `b687647d7`, which read 283/81).
+Four one-line asks (`bounds`, `away_product`, `one_value`,
+`stays_behind`) move it to 284/91. The roster note is rewritten from
+the tip by class: the 91 that ask, and the 193 others each safe at its
+site (behind an ask where the value was made, a parameter read, a chart
+row's image or rate behind `bounds`' ask, or a selection, seed or
+constant), with `speeds`' 2 left counted and named as
+`work/embed/injective-reads-past-the-trv-census-decide-on-clamped-enclosures`.
+The pin is gone. `clearance.rs` (65/20), `interval.rs` (58/24) and the
+new `lift.rs` (4/0), also red on main, are named the same way, so the
+census is green on its own.
+
+## 2026-12-05 — closed by PR 8295
+
+The census counts `injective.rs` and is green with no pin (284 reads, 95
+asking at merge). Each ask is judged at its call site:
+- `lies_back` refuses unless the arcs are decided no one conic, or their
+  direction product is decided negative. A straddling product reads as
+  lying back.
+- `curves_lean` gives no lean for a refused row.
+
+The census door (`germ_plane_torus_spiric::*` and the box edge, 951 asks)
+is unmoved. Every mutant reds only its own rows. The `whole_line`
+sentinel's two meanings are filed as
+`a-chart-rows-refused-box-reads-as-the-whole-line-which-means-coverage-elsewhere`
+(P2). PR 8302 adds one class-2 read and re-counts on landing.

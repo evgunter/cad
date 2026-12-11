@@ -4,6 +4,7 @@ mod analysis;
 mod assembly;
 pub(crate) mod checks;
 pub(crate) mod doc;
+mod each;
 mod expr;
 mod mate;
 mod measure;
@@ -612,7 +613,9 @@ pyo3::create_exception!(
      `handle_off_program`: the stated loop has no step with the \
      handle's index and shape — a handle is valid for the program it \
      was authored for, and across `set_program` a step is held by its \
-     `StepId`. `role_not_drawn`: the step's verb never draws that role."
+     `StepId`. `role_not_drawn`: the step's verb never draws that role. \
+     `repeated_loop`: a block repeats the stated loop, once per value \
+     of its index, so the handle names no one piece of it."
 );
 
 /// Raise the exception class [`ErrorClass`] names, with `fields`
@@ -946,6 +949,7 @@ fn pncad_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     mate::register(m)?;
     assembly::register(m)?;
     refactor::register(m)?;
+    each::register(m)?;
     checks::register(m)?;
     mesh::register(m)?;
     value::register(m)?;

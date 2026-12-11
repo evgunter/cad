@@ -14,7 +14,7 @@ use super::{
     stored_edge, stored_reach, stored_rows, walk_cycle,
 };
 use crate::SurfaceSlot;
-use crate::body::Body;
+use crate::body::{Body, CYCLES_ARE_CLAIMANTS};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopKey};
 use crate::joint::{JointElement, Winding};
 use crate::props::AtRestPolicy;
@@ -217,7 +217,7 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         let sense = half_edge_face(body, half_edge).sense();
         // The joint of `image`'s entry onto `onto`, the exit of the image
         // before it, each on its half: `arrived` and `leaving`.
-        let wedges = crate::wedge_reach::WedgeReach::new(body);
+        let wedges = crate::wedge_reach::WedgeReach::unlifted(body, band);
         let pin = |image: &Pcurve<T>,
                    onto: geom_core::Point2<T>,
                    arrived: JointHalf<'_, T>,
@@ -246,12 +246,24 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         // ([`edge_reach`]): two distinct edges once the split lands.
         let plus = is_plus(body, half_edge);
         let faces = crate::wedge_reach::edge_faces(body, half_edge_record(body, half_edge).edge);
-        let first_reach = || Some(wedges.reach(faces, &carrier, (t0, t)));
-        let second_reach = || Some(wedges.reach(faces, &carrier, (t, t1)));
+        let first_reach = || {
+            Some(super::decision::TurnReach::of(&wedges.reach(
+                faces,
+                &carrier,
+                (t0, t),
+            )))
+        };
+        let second_reach = || {
+            Some(super::decision::TurnReach::of(&wedges.reach(
+                faces,
+                &carrier,
+                (t, t1),
+            )))
+        };
         let child_half = |second: bool| -> JointHalf<'_, T> {
             let (a, b) = if second { (t, t1) } else { (t0, t) };
             let (entry, exit) = entry_exit(plus, a, b);
-            let reach: &dyn Fn() -> Option<geom_core::Lever<T>> =
+            let reach: &dyn Fn() -> Option<super::decision::TurnReach<T>> =
                 if second { &second_reach } else { &first_reach };
             JointHalf {
                 carrier: &carrier,
@@ -392,7 +404,13 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
             let at = cycle
                 .iter()
                 .position(|&he| he == half_edge)
-                .unwrap_or_else(|| unreachable!("{half_edge:?} is a member of its own loop"));
+                .unwrap_or_else(|| {
+                    unreachable!(
+                        "{half_edge:?} claims loop {:?} and the loop's cycle walk never reaches \
+                         it: {CYCLES_ARE_CLAIMANTS}",
+                        record.parent_loop
+                    )
+                });
             (2..n).map(|k| body.joint(cycle[(at + k) % n])).collect()
         };
         let mut elements: Vec<Result<Option<JointElement>, PinMiss>> = made
@@ -1074,11 +1092,20 @@ pub(crate) fn site_rows<T: Decide>(
         // Each half's reach is read over the face the door mints, as the
         // door leaves it and alone ([`edge_reach`]).
         let reach = |i: usize| {
+            let boundary: Vec<_> = every_half()
+                .into_iter()
+                .map(|at| {
+                    let (carrier, t0, t1, ..) = traversal(at);
+                    (carrier, t0, t1)
+                })
+                .collect();
             let (carrier, t0, t1, ..) = traversal(halves[i]);
             Some(edge_reach(
                 &carrier,
                 (t0, t1),
+                (chart.surface(), &boundary),
                 every_half().into_iter().map(|at| traversal(at).4),
+                band,
             ))
         };
         let Ok(pinned) = walk_cycle(chart, face.sense, n, item, |i| keep[i], &reach, band, true)
@@ -1167,7 +1194,7 @@ pub(crate) fn apply_site_rows<T: Decide>(
 ///
 /// Where `half_edge`'s face, surface, edge or vertices do not resolve.
 #[track_caller]
-pub(crate) fn turn_element<T: Decide>(
+pub(crate) fn turn_element<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     half_edge: HalfEdgeKey,
     band: Band,
@@ -1190,7 +1217,7 @@ pub(crate) fn turn_element<T: Decide>(
     let image = row.pcurve();
     let (carrier, ..) = half_edge_carrier(body, half_edge)
         .unwrap_or_else(|e| unreachable!("{half_edge:?} stores a row, so its edge a carrier: {e}"));
-    let wedges = crate::wedge_reach::WedgeReach::new(body);
+    let wedges = crate::wedge_reach::WedgeReach::unlifted(body, band);
     let reach = || stored_reach(&wedges, body, half_edge);
     // The half against its direction: the joint carries its exit onto
     // its entry, so the edge arrives at the point by its entry end and

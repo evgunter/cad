@@ -322,8 +322,9 @@ fn unbuilt_end_is_matchable(end: UnbuiltEnd) -> &'static str {
             named::<usize>(valence);
             "valence"
         }
-        UnbuiltEnd::DependentNormals { vertex } => {
+        UnbuiltEnd::DependentNormals { vertex, margin } => {
             named::<VertexKey>(vertex);
+            named::<Option<ClassifiedMargin>>(margin);
             "dependent_normals"
         }
         // Not a corner at all, and the one tag whose recourse names a
@@ -345,8 +346,9 @@ fn unbuilt_end_is_matchable(end: UnbuiltEnd) -> &'static str {
             named::<VertexKey>(vertex);
             "foot_inside_a_face"
         }
-        UnbuiltEnd::FeetCross { edge } => {
+        UnbuiltEnd::FeetCross { edge, margin } => {
             named::<EdgeKey>(edge);
+            named::<ClassifiedMargin>(margin);
             "feet_cross"
         }
         UnbuiltEnd::RunOut {
@@ -389,10 +391,45 @@ fn blend_site_and_convexity_are_matchable(
     (where_it_broke, removes_material)
 }
 
+/// A definite blend refusal's margin, read whole: the `Sign` it decided
+/// is the branch a caller takes (a decided Zero is one a tighter
+/// tolerance passes).
+fn classified_margin_is_matchable(margin: ClassifiedMargin) -> &'static str {
+    let ClassifiedMargin {
+        predicate,
+        reading,
+        band,
+        sign,
+    } = margin;
+    named::<&'static str>(predicate);
+    named::<MarginDiag>(reading);
+    named::<Band>(band);
+    match sign {
+        Sign::Negative => "negative",
+        Sign::Zero => "zero",
+        Sign::Positive => "positive",
+    }
+}
+
+/// `SpineUnsupported`'s and `ChamferArmUnsupported`'s reason, and
+/// `KnifeEdge`'s.
+fn pair_miss_and_knife_refusal_are_matchable(
+    miss: PairMiss,
+    knife: KnifeRefusal,
+) -> (&'static str, f64) {
+    let why = match miss {
+        PairMiss::Kinds => "kinds",
+        PairMiss::NotCoaxial(margin) => classified_margin_is_matchable(margin),
+    };
+    let KnifeRefusal::NoRoom { radius } = knife;
+    (why, radius)
+}
+
 /// `BlendError::Escalated`'s decision: which question could not be
 /// taken, and so which lever the refusal hands its reader.
 fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
     match decision {
+        BlendDecision::Size => "size",
         BlendDecision::RadiusHeadroom => "radius_headroom",
         BlendDecision::FaceClearance => "face_clearance",
         BlendDecision::SpineRegularity => "spine_regularity",
@@ -417,6 +454,15 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::TurnFeet => "turn_feet",
         BlendDecision::MitreSection => "mitre_section",
         BlendDecision::CarrierFrame => "carrier_frame",
+    }
+}
+
+/// `BlendError::Size`'s refusal: a number that is no size asks for a
+/// positive or finite one, a size the band decides zero for a larger one.
+fn blend_size_refusal_is_matchable(refusal: &BlendSizeRefusal) -> &'static str {
+    match refusal {
+        BlendSizeRefusal::Size(_) => "no_size",
+        BlendSizeRefusal::Band(_) => "under_the_band",
     }
 }
 
@@ -670,6 +716,42 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         "corner_independence"
     );
     assert_eq!(breach_is_matchable(Breach::Unwalked), "unwalked");
+    let band = Band::new(1e-9, 1e-6).expect("a band");
+    assert_eq!(
+        blend_size_refusal_is_matchable(&BlendSizeRefusal::Size(
+            pncad::geom_core::Size::given(0.0).expect_err("zero is no size")
+        )),
+        "no_size"
+    );
+    assert_eq!(
+        blend_size_refusal_is_matchable(&BlendSizeRefusal::Band(ClassifiedMargin {
+            predicate: "fillet3_size",
+            reading: MarginDiag::value(1e-12),
+            band,
+            sign: Sign::Zero,
+        })),
+        "under_the_band"
+    );
+    assert_eq!(
+        pair_miss_and_knife_refusal_are_matchable(
+            PairMiss::NotCoaxial(ClassifiedMargin {
+                predicate: "fillet3_support_coaxiality",
+                reading: MarginDiag::value(1e-3),
+                band,
+                sign: Sign::Positive,
+            }),
+            KnifeRefusal::NoRoom { radius: 0.5 },
+        ),
+        ("positive", 0.5)
+    );
+    assert_eq!(
+        pair_miss_and_knife_refusal_are_matchable(
+            PairMiss::Kinds,
+            KnifeRefusal::NoRoom { radius: 0.5 }
+        )
+        .0,
+        "kinds"
+    );
 
     // Declarable vs categorically undeclarable, off the same refusal.
     assert!(census_contact_is_matchable(
@@ -1462,7 +1544,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
     // they cite: none, since one box touches nothing.
     let contacts = body.records();
     named::<ContactRecords>(contacts.clone());
-    named::<Vec<pncad::document::coincidence::Coincidence>>(coincidences.clone());
+    named::<Vec<pncad::document::coincidence::OwnRow>>(coincidences.clone());
     assert!(
         contacts.is_empty() && coincidences.is_empty(),
         "one box records no contact"
@@ -4535,7 +4617,7 @@ struct Recording {
 impl Recording {
     fn new() -> std::sync::Arc<Self> {
         std::sync::Arc::new(Self {
-            inner: pncad::workspace::MemoryBackend::new(std::path::PathBuf::new()),
+            inner: pncad::workspace::MemoryBackend::unrooted(),
             log: std::sync::Mutex::new(Vec::new()),
             refuse_versions: std::sync::atomic::AtomicBool::new(false),
         })
@@ -4554,6 +4636,9 @@ impl Recording {
 impl pncad::workspace::Backend for Recording {
     fn root(&self) -> &std::path::Path {
         self.inner.root()
+    }
+    fn dir(&self) -> Option<&std::path::Path> {
+        self.inner.dir()
     }
     fn heads(&self) -> Result<Vec<std::path::PathBuf>, pncad::workspace::WorkspaceError> {
         self.inner.heads()
@@ -4619,6 +4704,48 @@ impl pncad::workspace::Backend for Recording {
     fn write_format(&self, bytes: &[u8]) -> Result<(), pncad::workspace::WorkspaceError> {
         self.record("format".to_owned());
         self.inner.write_format(bytes)
+    }
+    fn node(
+        &self,
+        id: pncad::document::DocumentId,
+        node: pncad::workspace::NodeId,
+    ) -> Result<Option<Vec<u8>>, pncad::workspace::WorkspaceError> {
+        self.inner.node(id, node)
+    }
+    fn write_node(
+        &self,
+        id: pncad::document::DocumentId,
+        node: pncad::workspace::NodeId,
+        bytes: &[u8],
+    ) -> Result<(), pncad::workspace::WorkspaceError> {
+        self.record(format!("node {node}"));
+        self.inner.write_node(id, node, bytes)
+    }
+    fn nodes(
+        &self,
+        id: pncad::document::DocumentId,
+    ) -> Result<Vec<pncad::workspace::NodeId>, pncad::workspace::WorkspaceError> {
+        self.inner.nodes(id)
+    }
+    fn cursor(
+        &self,
+        id: pncad::document::DocumentId,
+    ) -> Result<Option<Vec<u8>>, pncad::workspace::WorkspaceError> {
+        self.inner.cursor(id)
+    }
+    fn write_cursor(
+        &self,
+        id: pncad::document::DocumentId,
+        bytes: &[u8],
+    ) -> Result<(), pncad::workspace::WorkspaceError> {
+        self.record(format!("cursor {id}"));
+        self.inner.write_cursor(id, bytes)
+    }
+    fn forget_state(
+        &self,
+        pin: pncad::document::ContentPin,
+    ) -> Result<(), pncad::workspace::WorkspaceError> {
+        self.inner.forget_state(pin)
     }
     fn holds_any(&self) -> Result<bool, pncad::workspace::WorkspaceError> {
         self.inner.holds_any()
@@ -4809,6 +4936,9 @@ impl pncad::workspace::Backend for Slow {
     fn root(&self) -> &std::path::Path {
         self.0.root()
     }
+    fn dir(&self) -> Option<&std::path::Path> {
+        self.0.dir()
+    }
     fn heads(&self) -> Result<Vec<std::path::PathBuf>, pncad::workspace::WorkspaceError> {
         self.0.heads()
     }
@@ -4861,6 +4991,46 @@ impl pncad::workspace::Backend for Slow {
     }
     fn write_format(&self, bytes: &[u8]) -> Result<(), pncad::workspace::WorkspaceError> {
         self.0.write_format(bytes)
+    }
+    fn node(
+        &self,
+        id: pncad::document::DocumentId,
+        node: pncad::workspace::NodeId,
+    ) -> Result<Option<Vec<u8>>, pncad::workspace::WorkspaceError> {
+        self.0.node(id, node)
+    }
+    fn write_node(
+        &self,
+        id: pncad::document::DocumentId,
+        node: pncad::workspace::NodeId,
+        bytes: &[u8],
+    ) -> Result<(), pncad::workspace::WorkspaceError> {
+        self.0.write_node(id, node, bytes)
+    }
+    fn nodes(
+        &self,
+        id: pncad::document::DocumentId,
+    ) -> Result<Vec<pncad::workspace::NodeId>, pncad::workspace::WorkspaceError> {
+        self.0.nodes(id)
+    }
+    fn cursor(
+        &self,
+        id: pncad::document::DocumentId,
+    ) -> Result<Option<Vec<u8>>, pncad::workspace::WorkspaceError> {
+        self.0.cursor(id)
+    }
+    fn write_cursor(
+        &self,
+        id: pncad::document::DocumentId,
+        bytes: &[u8],
+    ) -> Result<(), pncad::workspace::WorkspaceError> {
+        self.0.write_cursor(id, bytes)
+    }
+    fn forget_state(
+        &self,
+        pin: pncad::document::ContentPin,
+    ) -> Result<(), pncad::workspace::WorkspaceError> {
+        self.0.forget_state(pin)
     }
     fn holds_any(&self) -> Result<bool, pncad::workspace::WorkspaceError> {
         self.0.holds_any()
@@ -5005,9 +5175,73 @@ fn the_two_backends_keep_one_contract() {
             "{label}"
         );
 
+        let node = pncad::workspace::NodeId::of_bytes(b"a node");
+        assert_eq!(store.nodes(id).expect("lists"), vec![], "{label}");
+        assert_eq!(store.node(id, node).expect("reads"), None, "{label}");
+        store.write_node(id, node, b"a node").expect("writes");
+        let elsewhere = pncad::document::DocumentId::derive("ws-contract-other");
+        store
+            .write_node(elsewhere, node, b"a node")
+            .expect("writes");
+        assert_eq!(store.nodes(id).expect("lists"), vec![node], "{label}");
+        assert_eq!(
+            store.node(id, node).expect("reads"),
+            Some(b"a node".to_vec()),
+            "{label}"
+        );
+        assert_eq!(store.cursor(id).expect("reads"), None, "{label}");
+        store.write_cursor(id, b"one").expect("writes");
+        store.write_cursor(id, b"two").expect("writes over");
+        assert_eq!(
+            store.cursor(id).expect("reads"),
+            Some(b"two".to_vec()),
+            "{label}: a cursor is the one file written over"
+        );
+
         drop(store.lock().expect("locks"));
         drop(store.lock().expect("locks again"));
     }
+    // On disk, a file in a nodes directory not named as a node is no
+    // node, and the cursors are ignored by the one entry the store
+    // writes.
+    let nodes = pncad::workspace::store::node_path(
+        &dir.0,
+        id,
+        pncad::workspace::NodeId::of_bytes(b"a node"),
+    );
+    std::fs::write(nodes.with_file_name(".DS_Store"), b"x").expect("writes");
+    assert_eq!(
+        DirBackend::new(dir.0.clone())
+            .nodes(id)
+            .expect("lists")
+            .len(),
+        1,
+        "a stray file is not a node"
+    );
+    let ignore = dir.0.join(pncad::workspace::STORE_DIR).join(".gitignore");
+    assert_eq!(
+        std::fs::read_to_string(&ignore).expect("the ignore file is written with the first cursor"),
+        pncad::workspace::STORE_IGNORE
+    );
+    // The user's lines stay; the cursors' line is added where it lacks.
+    std::fs::write(&ignore, "/history/\n/cursors/\n").expect("writes");
+    DirBackend::new(dir.0.clone())
+        .write_cursor(id, b"three")
+        .expect("writes");
+    assert_eq!(
+        std::fs::read_to_string(&ignore).expect("reads"),
+        "/history/\n/cursors/\n",
+        "an ignore file with the cursors' line is not written over"
+    );
+    std::fs::write(&ignore, "/history/").expect("writes");
+    DirBackend::new(dir.0.clone())
+        .write_cursor(id, b"four")
+        .expect("writes");
+    assert_eq!(
+        std::fs::read_to_string(&ignore).expect("reads"),
+        "/history/\n/cursors/\n",
+        "the cursors' line is added, the user's kept"
+    );
     // On disk, a directory under a version's name is not a version.
     let other = pncad::document::ContentPin::of_bytes(b"other");
     std::fs::create_dir_all(Area::Versions.path(&dir.0, other)).expect("creates");
@@ -5016,6 +5250,276 @@ fn the_two_backends_keep_one_contract() {
             .version(Area::Versions, other)
             .is_err(),
         "a directory refuses to read as a version"
+    );
+}
+
+// ---- The history area: nodes, states and the cursor ----
+
+/// **A node is named by its bytes, and spelled one way**: its bytes
+/// parse back to it, any other spelling of it is no node, and a document
+/// that returns to a version from another parent makes another node.
+#[test]
+fn a_history_node_is_named_by_its_bytes_and_spelled_one_way() {
+    use pncad::workspace::{HistoryNode, NodeId};
+    let id = pncad::document::DocumentId::derive("hist-node");
+    let a = pncad::document::ContentPin::of_bytes(b"a");
+    let b = pncad::document::ContentPin::of_bytes(b"b");
+    let root = HistoryNode {
+        id,
+        parent: None,
+        pin: a,
+    };
+    let child = HistoryNode {
+        id,
+        parent: Some(root.name()),
+        pin: b,
+    };
+    let back = HistoryNode {
+        id,
+        parent: Some(child.name()),
+        pin: a,
+    };
+    for node in [root, child, back] {
+        assert_eq!(
+            HistoryNode::parse(&node.bytes()),
+            Some(node),
+            "{node:?} reads back"
+        );
+        assert_eq!(
+            node.name(),
+            NodeId::of_bytes(&node.bytes()),
+            "named by its bytes"
+        );
+    }
+    assert_ne!(
+        root.name(),
+        back.name(),
+        "a return to a version is a new node"
+    );
+    let text = String::from_utf8(child.bytes()).expect("text");
+    for other in [
+        text.trim_end().to_owned(),
+        format!("{text}\n"),
+        text.to_uppercase(),
+        text.replace("parent ", "parent  "),
+    ] {
+        assert_eq!(
+            HistoryNode::parse(other.as_bytes()),
+            None,
+            "{other:?} is no node"
+        );
+    }
+}
+
+/// **Where a reopen attaches**, over a store holding a root at version
+/// A, its child at B, and a return to A under that child: the cursor's
+/// node where it pins the head; else the one node pinning the head;
+/// else the smallest name of those that do; and none for a version no
+/// node pins.
+#[test]
+fn a_history_attaches_at_the_cursor_then_the_one_node_then_the_smallest() {
+    use pncad::workspace::{HistoryArea, HistoryNode, Version};
+    let area = HistoryArea::in_memory();
+    let tol = Tol::witness();
+    let state = |h| Version::of(&ws_part_at("hist-attach", h), tol).expect("pins");
+    let (a, b, c) = (state(1.0), state(2.0), state(3.0));
+    let id = ws_part_at("hist-attach", 1.0).id();
+    let write = |parent, version: &Version| {
+        let node = HistoryNode {
+            id,
+            parent,
+            pin: version.pin(),
+        };
+        area.write(&node, version).expect("writes")
+    };
+    let root = write(None, &a);
+    let child = write(Some(root), &b);
+    let back = write(Some(child), &a);
+    let attach = |pin| area.attach(id, pin).expect("reads");
+
+    assert_eq!(attach(b.pin()).nodes.len(), 3, "every node of the document");
+    assert_eq!(
+        attach(b.pin()).at,
+        Some(child),
+        "the one node pinning the head"
+    );
+    assert_eq!(
+        attach(a.pin()).at,
+        Some(root.min(back)),
+        "the smallest of two"
+    );
+    area.set_cursor(id, root.max(back)).expect("sets");
+    assert_eq!(
+        attach(a.pin()).at,
+        Some(root.max(back)),
+        "the cursor's node"
+    );
+    area.set_cursor(id, child).expect("sets");
+    assert_eq!(
+        attach(a.pin()).at,
+        Some(root.min(back)),
+        "a cursor on a node that is not the head's is passed over"
+    );
+    assert_eq!(attach(c.pin()).at, None, "a head the store has never seen");
+    let other = pncad::document::DocumentId::derive("hist-attach-other");
+    assert!(
+        area.nodes(other).expect("reads").held.is_empty(),
+        "nodes are per document"
+    );
+}
+
+/// **A state is written where neither area holds it, and a node once**:
+/// a node whose state a saved head already put in the versions area
+/// writes only the node, a new state goes to the history area, and a
+/// node written again writes nothing. Either area serves a state.
+#[test]
+fn a_history_state_is_written_where_neither_area_holds_it() {
+    use pncad::workspace::{Area, Backend, HistoryArea, HistoryNode, Version, WorkspaceError};
+    let rec = Recording::new();
+    let tol = Tol::witness();
+    let saved = ws_part_at("hist-state", 1.0);
+    let edited = ws_part_at("hist-state", 2.0);
+    let mut ws = pncad::workspace::Workspace::over(rec.clone()).expect("an empty store");
+    ws.save_at(
+        &saved,
+        "part.pncad",
+        Replaces::Overwrite,
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("saves");
+    rec.take();
+    let area = HistoryArea::over(rec.clone()).expect("the store reads");
+    let head = Version::of(&saved, tol).expect("pins");
+    let next = Version::of(&edited, tol).expect("pins");
+    let root = HistoryNode {
+        id: saved.id(),
+        parent: None,
+        pin: head.pin(),
+    };
+    let name = area.write(&root, &head).expect("writes");
+    assert_eq!(rec.take(), vec![format!("node {name}")], "only the node");
+    let child = HistoryNode {
+        id: saved.id(),
+        parent: Some(name),
+        pin: next.pin(),
+    };
+    let child_name = area.write(&child, &next).expect("writes");
+    assert_eq!(
+        rec.take(),
+        vec![
+            format!("version {}", next.pin()),
+            format!("node {child_name}")
+        ],
+        "a new state, then its node"
+    );
+    area.write(&child, &next).expect("writes again");
+    assert_eq!(rec.take(), Vec::<String>::new(), "a node is written once");
+    // A save that puts a state into the versions area takes it out of
+    // the history area: it is held once, and still served.
+    let mut ws = pncad::workspace::Workspace::over(rec.clone()).expect("the store reads");
+    ws.save_at(
+        &edited,
+        "part.pncad",
+        Replaces::Overwrite,
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("saves");
+    assert_eq!(
+        rec.version(Area::History, next.pin()).expect("reads"),
+        None,
+        "the saved state left the history area"
+    );
+    assert!(
+        rec.version(Area::Versions, next.pin())
+            .expect("reads")
+            .is_some(),
+        "and is a version"
+    );
+    for (pin, doc) in [(head.pin(), &saved), (next.pin(), &edited)] {
+        assert!(
+            area.state(saved.id(), pin, tol)
+                .expect("served")
+                .bit_eq(doc),
+            "either area serves its state"
+        );
+    }
+    let unseen = Version::of(&ws_part_at("hist-state", 3.0), tol).expect("pins");
+    assert!(
+        matches!(
+            area.state(saved.id(), unseen.pin(), tol),
+            Err(WorkspaceError::Io {
+                kind: std::io::ErrorKind::NotFound,
+                ..
+            })
+        ),
+        "a state neither area holds is not found"
+    );
+}
+
+/// **A store's history files on disk**: the first write of an empty
+/// folder writes the format file; a node file whose bytes are not its
+/// name is passed over, refusal kept, as is one that spells no node of
+/// its document; and a state file that is not its version refuses when
+/// nothing else holds it.
+#[test]
+fn a_history_file_that_is_not_its_name_is_passed_over() {
+    use pncad::workspace::{Area, HistoryArea, HistoryNode, Version, WorkspaceError, store};
+    let dir = WsDir::new("hist-disk");
+    let tol = Tol::witness();
+    let area = HistoryArea::open(dir.0.clone()).expect("an empty folder");
+    let doc = ws_part_at("hist-disk", 1.0);
+    let version = Version::of(&doc, tol).expect("pins");
+    let node = HistoryNode {
+        id: doc.id(),
+        parent: None,
+        pin: version.pin(),
+    };
+    let name = area.write(&node, &version).expect("writes");
+    assert_eq!(
+        std::fs::read_to_string(store::format_path(&dir.0)).expect("the format file"),
+        pncad::workspace::STORE_FORMAT
+    );
+    let state = Area::History.path(&dir.0, version.pin());
+    assert!(state.is_file(), "the state is in the history area");
+
+    let file = store::node_path(&dir.0, doc.id(), name);
+    std::fs::write(&file, b"changed").expect("writes");
+    let read = area.nodes(doc.id()).expect("lists");
+    assert!(read.held.is_empty(), "the bad node is not read");
+    assert!(
+        matches!(&read.skipped[..], [WorkspaceError::VersionHash { path, .. }] if *path == file),
+        "a node file that is not its name is passed over: {:?}",
+        read.skipped
+    );
+    let foreign = HistoryNode {
+        id: pncad::document::DocumentId::derive("hist-disk-foreign"),
+        ..node
+    };
+    std::fs::remove_file(&file).expect("removes");
+    let misfiled = store::node_path(&dir.0, doc.id(), foreign.name());
+    std::fs::write(&misfiled, foreign.bytes()).expect("writes");
+    let read = area.nodes(doc.id()).expect("lists");
+    assert!(read.held.is_empty(), "the foreign node is not read");
+    assert!(
+        matches!(
+            &read.skipped[..],
+            [WorkspaceError::Io { kind: std::io::ErrorKind::InvalidData, path, .. }] if *path == misfiled
+        ),
+        "a node of another document under this one's is passed over: {:?}",
+        read.skipped
+    );
+
+    std::fs::write(&state, b"changed").expect("writes");
+    assert!(
+        matches!(
+            area.state(doc.id(), version.pin(), tol),
+            Err(WorkspaceError::VersionHash { path, .. }) if path == state
+        ),
+        "a state file that is not its version refuses"
     );
 }
 
@@ -5692,7 +6196,9 @@ fn asm_r2a_mated_assembly(
         Mate {
             on: plane(ids[1]).into(),
             to: plane(ids[0]).into(),
-            orient: pncad::document::Orientation::IDENTITY,
+            sensed: Some(pncad::document::Sensed::new(
+                pncad::document::MateSense::Same,
+            )),
         },
         values,
     );
@@ -6781,7 +7287,7 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 ///   which `Doc::mint` answers. The doors read it and a consumer never
 ///   writes it; what a consumer holds is the ids themselves
 ///   (`RecipeNodeId`, `StepId`), carried.
-const NOT_CARRIED: [&str; 95] = [
+const NOT_CARRIED: [&str; 96] = [
     "AppearanceLoss",
     "AppearanceLossCause",
     "AppearanceKey",
@@ -6885,6 +7391,10 @@ const NOT_CARRIED: [&str; 95] = [
     // runs for a caller drawing a face's trace in a frame's plane.
     "traced_faces",
     "trace_marks",
+    // How a program's resolution lists a block's members: the
+    // evaluation hands it the document, and a modeller writes the
+    // block (`LoopProgram::Each`, carried) and never lists members.
+    "BlockMembers",
 ];
 
 /// Every name a `pub use` statement of `src` introduces, restricted
@@ -9098,8 +9608,10 @@ fn a_far_turned_copy_refuses_at_its_placement_and_exports_nothing() {
     assert!(
         matches!(
             &refused.kind,
-            pncad::document::NodeErrorKind::NotFinished { findings }
-                if matches!(&findings[..], [pncad::topo::ValidationError::OutsideSessionBox { .. }])
+            pncad::document::NodeErrorKind::PastSessionBox {
+                stood: pncad::document::StoodBy::Placement { placement: at },
+                found: pncad::topo::BoxFinding::Outside(_),
+            } if *at == placement
         ),
         "at its placement, with the session box's finding alone: {:?}",
         refused.kind

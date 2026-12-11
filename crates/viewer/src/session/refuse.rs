@@ -141,7 +141,8 @@ fn holds_body(doc: &Doc<ProfileProgram>, var: Option<VarId>) -> bool {
 pub(crate) fn seat_kind(node: &Node<ProfileProgram>) -> Option<NodeKindWanted> {
     match node {
         Node::Profile(_) => Some(NodeKindWanted::Profile),
-        Node::Split { .. }
+        Node::Path(_)
+        | Node::Split { .. }
         | Node::Mirror { .. }
         | Node::Extrude { .. }
         | Node::Revolve { .. }
@@ -248,7 +249,7 @@ impl From<BundleRefusal> for Refusal {
 
 /// **Typed text that did not parse** ([`crate::session::parse_text`]):
 /// [`Refusal::Parse`] before a door raises it, said in its words, so a
-/// field that reports it without the door (`matetool::typed_value`) says
+/// field that reports it without the door (`placement::typed_value`) says
 /// the door's sentence and holds nothing but a parse refusal.
 #[derive(Debug, Clone)]
 pub struct ParseRefusal(pub Box<ParseError>);
@@ -365,6 +366,10 @@ pub enum Refusal {
         node: SpokenNode,
         /// The kind the seat requires.
         wanted: NodeKindWanted,
+        /// **What a seat for one body handed a family offers**: the
+        /// creation once per member ([`SessionOp::EachMember`]); `None`
+        /// at every other seat, and for anything else handed to one.
+        each: Option<Box<crate::session::EachMember>>,
     },
     /// A body seat's read names no output of the document: a selection,
     /// or a variable name nothing defines. A seat reads a node or one of
@@ -481,6 +486,10 @@ pub enum Refusal {
     SaveNotHeld {
         /// The store's refusal.
         error: std::sync::Arc<WorkspaceError>,
+        /// The landed evaluation holds a document for the version the
+        /// store refused, whose canonical bytes do not hash to its pin,
+        /// so it was no source of that version.
+        off_pin: bool,
         /// The save door that refused.
         act: crate::session::SaveAct,
         /// Where it saved.
@@ -589,7 +598,7 @@ pub enum Refusal {
         node: SpokenNode,
     },
     /// The placement editor could not derive a bundle from its draft.
-    Draft(Box<crate::matetool::MateToolError>),
+    Draft(Box<crate::placement::PlacementError>),
     /// The placement editor's bundle would place a copy that does not
     /// stand: its placement's fault, or `None` where what it reads does
     /// not evaluate. It is not written, and the editor holds the draft.
@@ -614,6 +623,13 @@ pub enum Refusal {
     InTheProduct {
         /// The copy's placement.
         copy: SpokenNode,
+    },
+    /// **Add to the product** was asked of a node the landed run gave
+    /// no value ([`super::SessionOp::AddToProduct`]): a node that failed
+    /// to evaluate has no body to add.
+    NoValue {
+        /// The node.
+        node: SpokenNode,
     },
     /// A finding's assertion asked of a document that already holds an
     /// assertion saying it ([`super::SessionOp::AssertQuieting`]):
@@ -640,9 +656,10 @@ impl Refusal {
                 node: again(node),
                 slot,
             },
-            Self::WrongNodeKind { node, wanted } => Self::WrongNodeKind {
+            Self::WrongNodeKind { node, wanted, each } => Self::WrongNodeKind {
                 node: again(node),
                 wanted,
+                each,
             },
             Self::PickedMember { node } => Self::PickedMember { node: again(node) },
             Self::ProfileEditStale { node } => Self::ProfileEditStale { node: again(node) },
@@ -683,6 +700,7 @@ impl Refusal {
             Self::Draft(error) => Self::Draft(Box::new(error.respoken(doc))),
             Self::PlacementFails { fault } => Self::PlacementFails { fault },
             Self::InTheProduct { copy } => Self::InTheProduct { copy: again(copy) },
+            Self::NoValue { node } => Self::NoValue { node: again(node) },
             Self::ClaimHeld { assertion } => Self::ClaimHeld {
                 assertion: again(assertion),
             },
@@ -780,6 +798,7 @@ impl Refusal {
             | Self::PlacementFails { .. }
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
+            | Self::NoValue { .. }
             | Self::ClaimHeld { .. } => None,
         }
     }
@@ -835,6 +854,7 @@ impl Refusal {
             | Self::PlacementFails { .. }
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
+            | Self::NoValue { .. }
             | Self::ClaimHeld { .. }
             | Self::Io(_) => 1,
             // The ONE arm whose rank is a per-payload decision: the
@@ -1106,7 +1126,7 @@ impl Refusal {
     }
 
     /// Writes each arm through its payload's OWN words wherever the
-    /// payload has them — the same rule the feature tree's badges
+    /// payload has them — the same rule a node's status
     /// follow: the layer that raised the failure names it. A payload
     /// that is said (`EditError`, `MateFault`, `RangeRefusal`) is
     /// written as a sentence by `by`, and a staged one (`PersistError`
@@ -1173,10 +1193,28 @@ impl Refusal {
                  the offer without giving it another"
             ),
             Self::EmptyName => say!(out, "a new document needs a name"),
-            Self::WrongNodeKind { node: held, wanted } => say!(
+            Self::WrongNodeKind {
+                node: held,
+                wanted,
+                each: None,
+            } => say!(
                 out,
                 node(held),
                 format_args!(" is not {} in this document", wanted.name())
+            ),
+            Self::WrongNodeKind {
+                node: held,
+                wanted,
+                each: Some(_),
+            } => say!(
+                out,
+                node(held),
+                format_args!(
+                    " is a family, not {}: \"{}\" writes this once per member, in a binder \
+                     over the family's keys",
+                    wanted.name(),
+                    crate::recourse::EACH_MEMBER
+                )
             ),
             Self::PickedMember { node: held } => say!(
                 out,
@@ -1230,6 +1268,12 @@ impl Refusal {
                     let text = error.to_string();
                     say!(out, text)
                 }
+                DocIoError::History(error) => {
+                    say!(
+                        out,
+                        pncad::document::Labelled(&**error, pncad::document::Labels::Kept)
+                    )
+                }
             },
             Self::NothingToDo { direction } => {
                 say!(out, format_args!("nothing to {}", direction.verb()))
@@ -1251,9 +1295,15 @@ impl Refusal {
                 out,
                 pncad::document::Labelled(&**error, pncad::document::Labels::Kept)
             ),
-            Self::SaveNotHeld { error, .. } => say!(
+            Self::SaveNotHeld { error, off_pin, .. } => say!(
                 out,
                 pncad::document::Labelled(&**error, pncad::document::Labels::Stripped),
+                if *off_pin {
+                    "; the evaluation holds that part, but its document no longer writes as that \
+                     version"
+                } else {
+                    ""
+                },
                 format_args!(
                     ". {}",
                     pncad::document::Recourse(pncad::workspace::SAVE_NOT_HELD_RECOURSE)
@@ -1398,6 +1448,13 @@ impl Refusal {
                  leave it naming a piece its copy no longer holds"
             ),
             Self::InTheProduct { copy } => say!(out, node(copy), " is in the product already"),
+            Self::NoValue { node: failed } => {
+                say!(
+                    out,
+                    node(failed),
+                    " failed to evaluate, so it has no body to add"
+                )
+            }
             Self::ClaimHeld { assertion } => {
                 say!(out, node(assertion), " says this already")
             }

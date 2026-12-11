@@ -2196,7 +2196,7 @@ fn constant_as<T: Decide>(
 fn extremes_as<T: Decide>(row: &'static str, ends: (T, T), band: Band) -> Result<bool, MeetFault> {
     match ends_as(row, ends, band)? {
         TwoEnds::Apart => Ok(true),
-        TwoEnds::Lies => Ok(false),
+        TwoEnds::Lies(_) => Ok(false),
         TwoEnds::Straddle(diag) => Err(MeetFault::Escalated(diag)),
     }
 }
@@ -2210,8 +2210,8 @@ fn extremes_as<T: Decide>(row: &'static str, ends: (T, T), band: Band) -> Result
 pub(crate) enum TwoEnds {
     /// Definitely one-signed.
     Apart,
-    /// In the zero band at both ends.
-    Lies,
+    /// In the zero band at both ends, the worse of the two margins.
+    Lies(geom_core::MarginDiag),
     /// Any other reading, with its diagnostics.
     Straddle(geom_core::Indeterminate),
 }
@@ -2230,7 +2230,7 @@ pub(crate) fn ends_as<T: Decide>(
     let (below, above) = (read(lo)?, read(hi)?);
     Ok(match (below.sign, above.sign) {
         (Sign::Positive, _) | (_, Sign::Negative) => TwoEnds::Apart,
-        (Sign::Zero, Sign::Zero) => TwoEnds::Lies,
+        (Sign::Zero, Sign::Zero) => TwoEnds::Lies(below.margin.worst(above.margin)),
         _ => TwoEnds::Straddle(straddle(row, below, above, band)),
     })
 }

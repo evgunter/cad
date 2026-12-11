@@ -153,11 +153,12 @@
     reason = "the conic's own module: the centre is derived here and nowhere else"
 )]
 
+use geom_core::k_stats::{Pick, choose};
 use geom_core::lift::{Lift, TryLift};
-use geom_core::{Decide, Point3, Real, Rounded, Size, StoredHarmonic, UnitVec3, Vec3};
+use geom_core::{Decide, Margin, Point3, Real, Rounded, Size, StoredHarmonic, UnitVec3, Vec3};
 
 use crate::azimuth::{self, Azimuth};
-use crate::cover::{Cover, ParamWindow, Pieced};
+use crate::cover::{Cover, EllipseGauge, ParamWindow, Pieced};
 use crate::curves::Curve3;
 use crate::curves::boxes::ArcWindow;
 use crate::frame::Frame;
@@ -630,22 +631,11 @@ fn running_sin_cos<T: Real>(theta: T) -> (Rounded<T>, Rounded<T>) {
 fn running_offsets<T: Real>(theta: T, (c0, s0): (T, T)) -> (Rounded<T>, Rounded<T>) {
     let (sh, _) = (theta * T::from_f64(0.5)).sin_cos();
     let (s, _) = theta.sin_cos();
-    let sq = transcendental(sh).square();
-    let two = T::from_f64(2.0);
-    let doubled = Rounded {
-        value: two * sq.value,
-        error: two * sq.error,
-    };
+    let doubled = transcendental(sh).square().doubled();
     // The stored phase enters exact; its two differences are charged
     // their rounding, which is none at the seam's own vertex.
     let first = doubled - (Rounded::exact(T::one()) - Rounded::exact(c0));
-    (
-        Rounded {
-            value: -first.value,
-            error: first.error,
-        },
-        transcendental(s) - Rounded::exact(s0),
-    )
+    (-first, transcendental(s) - Rounded::exact(s0))
 }
 
 /// **The `(lo, hi)` of `p·(cos θ − cos θ₀) + q·(sin θ − sin θ₀)` over
@@ -721,8 +711,10 @@ pub fn crest_roots<T: Real>(at_hi: T, (cross_lo, cross_hi): (T, T)) -> [T; 2] {
 /// height less the level. In `φ = θ − θ₀` it is
 /// `h + P·(cos φ − 1) + Q·sin φ`, and with `t = tan(φ/2)`
 /// `(h − 2P)·t² + 2Q·t + h = 0`; its roots are read as `w/(h − 2P)` and
-/// `h/w`, `w = −(Q + sign(Q)·√(Q² − (h − 2P)·h))`, which cancel nothing,
-/// each turned to `φ = 2·atan2(num, den)` without a division. Where the
+/// `h/w`, `w = −(Q + sign(Q)·√(Q² − (h − 2P)·h))`, each turned to
+/// `φ = 2·atan2(num, den)` without a division. `Q`'s sign is a choice
+/// of conditioning, not a reading (`conic_anchored_root_side`, why in
+/// ledger row F49); undecided, the side `Q ≤ 0` takes is taken. Where the
 /// discriminant is not positive the harmonic does not cross zero (or
 /// touches it), and both are the extreme nearer it, read from the
 /// extremes' own values.
@@ -733,7 +725,10 @@ fn anchored_roots<T: Decide>(h: T, p: T, q: T, (c0, s0): (T, T)) -> [T; 2] {
     let a2 = h - two * big_p;
     let disc = big_q.powi(2) - a2 * h;
     let root = disc.max(T::zero()).sqrt();
-    let w = T::zero() - (big_q + big_q.select_le_zero(T::zero() - root, root));
+    let w = match choose("conic_anchored_root_side", Margin::of(big_q), "F49") {
+        Pick::Positive => T::zero() - (big_q + root),
+        Pick::Negative | Pick::Tie => root - big_q,
+    };
     // The anchor's anomaly within half a turn of the seam, `0` itself
     // at the seam's own vertex.
     let theta0 = Azimuth::of(s0, c0).near(T::zero());
@@ -1172,10 +1167,12 @@ impl<T: Decide> Height<T> {
     /// the less, to that extreme's own relative precision, the crest's
     /// angle plus and less the half-chord. About the anchor the roots
     /// solve the evaluator's own form in `t = tan(φ/2)`, `φ = θ − θ₀` the
-    /// angle from the anchor, by the pair that cancels nothing, so a root
-    /// beside the anchor reads to its own relative precision however far
-    /// the centre lies. Where the height does not reach `level`, both are
-    /// its extreme nearer it.
+    /// angle from the anchor, by the pair that cancels nothing where the
+    /// slope at the anchor is decided, so a root beside the anchor reads
+    /// to its own relative precision however far the centre lies. Where
+    /// that slope is undecided its enclosure widens the roots, by its
+    /// width against the square root (ledger row F49). Where the height
+    /// does not reach `level`, both are its extreme nearer it.
     #[must_use]
     pub fn roots(&self, level: T) -> [T; 2] {
         let h = self.at - level;
@@ -1193,7 +1190,7 @@ impl<T: Decide> Height<T> {
     /// as a fraction of the swing ([`crest_roots`]), so a shallow crossing
     /// of a far-centred conic reads its roots to the belly's precision,
     /// where `c₀ ∓ A` formed here would cancel; about the anchor the
-    /// roots are [`Self::roots`]', which cancel nothing.
+    /// roots are [`Self::roots`]', the extremes unread.
     #[must_use]
     pub fn roots_from(&self, level: T, (lo, hi): (T, T)) -> [T; 2] {
         match self.held {
@@ -1243,6 +1240,22 @@ impl<T: Real> Ellipse<T> {
     #[must_use]
     pub fn period(&self) -> geom_core::period::Period<T> {
         crate::conic_period()
+    }
+
+    /// **A bound from below on the distance to the ellipse**
+    /// ([`EllipseGauge`]), read from its point at `theta`: a site beside
+    /// that point is read at the scale of its offset from it, wherever
+    /// the centre lies. The semi-axis vectors are the stored
+    /// `u_ref·semi_u` and `v_ref·semi_v`, `v_ref = axis × u_ref`, which
+    /// [`Conic::point_at`] reads every point from: perpendicular by
+    /// construction, and no centre is derived.
+    pub(crate) fn gauge_at(&self, theta: T) -> EllipseGauge<T> {
+        EllipseGauge::through(
+            self.point_at(theta),
+            theta,
+            self.at.u_ref() * self.semi_u.get(),
+            self.at.v_ref() * self.semi_v.get(),
+        )
     }
 
     /// The ellipse placed by `frame`, at its centre, with `semi_u` along
@@ -1911,6 +1924,25 @@ mod tests {
                 ]
             }
             _ => unreachable!(),
+        }
+    }
+
+    /// **The running offsets are the plain ones, to the bit**:
+    /// [`running_offsets`] is [`offsets`] in running arithmetic, and at
+    /// the seam's own vertex (`θ = 0`, phase `(1, 0)`) the plain first
+    /// offset is `−(+0) = −0`.
+    #[test]
+    fn the_running_offsets_are_the_plain_ones_to_the_bit() {
+        for theta in [0.0f64, 1e-9, 0.7] {
+            let plain = super::offsets(theta, (1.0, 0.0));
+            let (first, second) = super::running_offsets(theta, (1.0, 0.0));
+            assert_eq!(
+                (first.value.to_bits(), second.value.to_bits()),
+                (plain.0.to_bits(), plain.1.to_bits()),
+                "θ {theta}: running ({:?}, {:?}) against plain {plain:?}",
+                first.value,
+                second.value
+            );
         }
     }
 

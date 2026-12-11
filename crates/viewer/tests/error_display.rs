@@ -31,10 +31,10 @@ use pncad::geom_core::Point3;
 use pncad::mesh::TessellateError;
 use test_utils::refusal::tagged;
 use viewer::camera::{Camera, CameraError, CameraOp, CameraOpError};
-use viewer::matetool::MateToolError;
 use viewer::pickindex::{
     EdgeNameFault, EdgeNamesRefused, IdMapError, PatchId, PickError, PickIndexError,
 };
+use viewer::placement::PlacementError;
 use viewer::scene::{SceneDocError, SceneError};
 
 /// Whether a rendering looks like a derived `Debug` rather than prose:
@@ -284,9 +284,9 @@ fn scene_error_forwards_its_tessellation_arm() {
 /// A freedom whose number no value holds names the freedom, in the
 /// kernel's own words — never a variant name.
 #[test]
-fn mate_tool_error_names_the_freedom_it_cannot_write() {
+fn placement_error_names_the_freedom_it_cannot_write() {
     type Coord = pncad::document::Coord<pncad::document::Operand>;
-    let outer = MateToolError::Unwritable {
+    let outer = PlacementError::Unwritable {
         coord: Coord::SPIN,
         by: f64::INFINITY,
     }
@@ -449,24 +449,73 @@ fn edge_names_refused_forwards_its_first_refusal() {
     prose(&said, "EdgeNamesRefused");
 }
 
-/// The indeterminate-resolution status line forwards the cause's own
-/// words and contributes only the noun it is talking about.
-#[cfg(feature = "app")]
+/// **A pick waiting on a node says which, and nothing of the kernel's
+/// pairing**: a failed or poisoned standing names the row carrying the
+/// cause, an unevaluated one says it has not run, and a node the
+/// document does not hold reads as not in it — never "not a node of the
+/// document this evaluation ran over".
 #[test]
-fn indeterminate_wording_forwards_the_causes_own_words() {
+fn a_waiting_pick_names_its_node_and_never_the_evaluation_pairing() {
     use editor_core::ResolveIndeterminate;
-    use viewer::app::indeterminate_wording;
+    use pncad::select::Resolution;
+    use viewer::session::{FaceSelection, Standing};
 
-    let cause = ResolveIndeterminate {
-        standing: NodeStanding::Failed {
-            node: RecipeNodeId::new(0, tagged(6)),
+    let picked = RecipeNodeId::new(0, tagged(5));
+    let cause = RecipeNodeId::new(0, tagged(6));
+    let face = |standing| Standing::Face {
+        face: FaceSelection {
+            name: pncad::prelude::StableName {
+                kind: pncad::prelude::EntityKind::Face,
+                node: picked,
+                path: Vec::new(),
+            },
+            node: picked,
+            body: 0,
         },
+        resolution: Some(Box::new(Resolution::Indeterminate(ResolveIndeterminate {
+            standing,
+        }))),
     };
-    let shown = indeterminate_wording("face", &cause, Speaker::TAG);
-    assert!(shown.contains("face"), "{shown}");
-    assert!(shown.contains(&cause.to_string()), "{shown}");
-    prose(&shown, "ResolveIndeterminate");
-    prose(&shown, "Failed");
+    let said = |standing| {
+        face(standing)
+            .said(None, Speaker::TAG)
+            .expect("a pick that does not resolve is said")
+            .to_string()
+    };
+    let named = format!("node {}", test_utils::refusal::tag(cause.0.digest()));
+    for (arm, standing, expected) in [
+        (
+            "failed",
+            NodeStanding::Failed { node: cause },
+            format!("this face waits on {named}, which failed"),
+        ),
+        (
+            "poisoned",
+            NodeStanding::Poisoned {
+                node: picked,
+                through: cause,
+            },
+            format!("this face waits on {named}, which failed"),
+        ),
+        (
+            "not evaluated",
+            NodeStanding::NotEvaluated { node: cause },
+            format!("this face waits on {named}, which has not evaluated yet"),
+        ),
+        (
+            "not in the document",
+            NodeStanding::NotInDocument { node: cause },
+            format!("this face was on {named}, which is not in this document"),
+        ),
+    ] {
+        let shown = said(standing);
+        assert_eq!(shown, expected, "the {arm} arm");
+        assert!(
+            !shown.contains("evaluation ran over"),
+            "the {arm} arm says no evaluation pairing: {shown}"
+        );
+        prose(&shown, "ResolveIndeterminate");
+    }
 }
 
 test_utils::loud_skip_marker!(
@@ -483,12 +532,6 @@ fn startup_error_forwards_every_payload_arm() {
     let scene = SceneError::EmptyMesh;
     let outer = StartupError::Scene(SceneError::EmptyMesh).to_string();
     assert!(outer.contains(&scene.to_string()), "{outer}");
-
-    let doc = StartupError::Document(SceneDocError::NoNodeMinted).to_string();
-    assert!(
-        doc.contains(&SceneDocError::NoNodeMinted.to_string()),
-        "{doc}"
-    );
 
     let entropy = || pncad::workspace::WorkspaceError::RandomnessUnavailable {
         message: "the entropy source is closed".to_owned(),

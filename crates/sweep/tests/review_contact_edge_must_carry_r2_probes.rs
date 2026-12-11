@@ -93,15 +93,29 @@ fn contacts(body: &Body<f64>) -> Vec<Contact> {
         let min_margin = (1..CERT_SAMPLES - 1)
             .map(|i| {
                 let t = sample_param(t0, t1, i);
-                let reading =
-                    tangent_second_order(s1, s2, carrier.eval(t), carrier.deriv(t), extent, band);
+                let reading = tangent_second_order(
+                    s1,
+                    s2,
+                    carrier.eval(t),
+                    carrier.deriv(t),
+                    geom_brep::ReachBounds::exact(extent),
+                    band,
+                );
                 Margin::sagitta(reading.jet.kappa_rel.abs(), reading.arm).value()
             })
             .fold(f64::INFINITY, f64::min);
         out.push(Contact {
             kinds: kinds_of(s1.kind(), s2.kind()),
             in_lane: tangent_certificate_lane(carrier, s1, s2),
-            verdict: must_carry_over_edge(s1, s2, carrier, t0, t1, extent, band),
+            verdict: must_carry_over_edge(
+                s1,
+                s2,
+                carrier,
+                t0,
+                t1,
+                geom_brep::ReachBounds::exact(extent),
+                band,
+            ),
             min_margin,
         });
     }

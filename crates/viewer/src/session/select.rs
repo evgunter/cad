@@ -13,13 +13,11 @@ use pncad::document::{Moved, RecipeNodeId, SpokenVar, VarId};
 use pncad::prelude::StableName;
 use pncad::select::Resolution;
 
-use crate::frame::Tone;
-
 /// A picked face: the stable name it is, and the node whose body
 /// carried it when it was picked.
 ///
 /// **The name is the selection**; the node rides along because it is
-/// what the feature tree highlights and what the property panel shows
+/// what the recipe graph highlights and what the property panel shows
 /// slots for, and re-deriving it would mean resolving the name again
 /// for a question the pick already answered. G1's rule is satisfied
 /// exactly: a `StableName` and a `RecipeNodeId`, no arena key.
@@ -51,7 +49,7 @@ impl FaceSelection {
     /// A fillet's `From { of: f }` face is still the target's face `f`,
     /// so clicking a flat on a filleted body reaches the feature that
     /// swept the flat and not the fillet that shrank it. That is the
-    /// question the feature tree's highlight, the property panel's
+    /// question the recipe graph's highlight, the property panel's
     /// rows and the picture's focus all ask; [`FaceSelection::node`] —
     /// whose body the ray met — is a different one, and the only
     /// consumers that want it are the ones addressing the DRAWN body
@@ -383,7 +381,7 @@ impl Hovered {
 /// is GQ7 and deferred by design.
 ///
 /// **ONE value for the viewport and the panels.** A face picked in the
-/// viewport and a node clicked in the tree write the same field, which
+/// viewport and a node clicked in the graph write the same field, which
 /// is what makes "click a face, watch its feature highlight" a
 /// property of the state rather than of two widgets agreeing —
 /// [`Selection::node`] is the one inversion both read.
@@ -392,7 +390,7 @@ pub enum Selection {
     /// Nothing selected.
     #[default]
     None,
-    /// A recipe node, selected in the feature tree — or a profile,
+    /// A recipe node, selected in the recipe graph — or a profile,
     /// picked in the viewport by its drawn outline.
     Node(RecipeNodeId),
     /// A document variable, selected in the property panel — where
@@ -414,8 +412,8 @@ impl Selection {
     /// ([`FaceSelection::feature`] — the node that MADE the face, not
     /// the copy that drew it).
     ///
-    /// **The one home for the viewport→tree inversion.** The feature
-    /// tree's highlight and the property panel's slot rows both read
+    /// **The one home for the viewport→graph inversion.** The recipe
+    /// graph's mark and the property panel's slot rows both read
     /// it, so a face pick reaches them without either of them knowing
     /// what a face is.
     pub fn node(&self) -> Option<RecipeNodeId> {
@@ -429,7 +427,7 @@ impl Selection {
     }
 
     /// **The node a seated tool takes from this selection**: the node
-    /// itself for a tree click, and for a viewport pick the node whose
+    /// itself for a graph click, and for a viewport pick the node whose
     /// DRAWN body the ray met ([`FaceSelection::node`]).
     ///
     /// A different question from [`Selection::node`], and the two
@@ -439,8 +437,8 @@ impl Selection {
     /// (a placement mints no name), and a flat on a filleted body by
     /// the feature the fillet consumed. A tool fed that feature would
     /// author against a body sitting somewhere the user did not click,
-    /// or against geometry the picture no longer shows. So the tree's
-    /// highlight and the property panel ask [`Selection::node`], and
+    /// or against geometry the picture no longer shows. So the graph's
+    /// mark and the property panel ask [`Selection::node`], and
     /// every seated tool asks this — `crate::tools`' one pick route.
     ///
     /// A pick is on a world placement's copy (A10), and a seat takes the
@@ -457,7 +455,7 @@ impl Selection {
     }
 
     /// **The output body a viewport pick hit** ([`FaceSelection::body`]),
-    /// beside [`Selection::seat_node`]; a tree click names none.
+    /// beside [`Selection::seat_node`]; a graph click names none.
     pub fn seat_body(&self) -> Option<u32> {
         match self {
             Self::Face(face) => Some(face.body),
@@ -560,7 +558,7 @@ pub enum Standing {
         /// The selection.
         face: FaceSelection,
         /// What the shipped resolution machinery answered, the node an
-        /// indeterminate verdict waits on named as the feature tree
+        /// indeterminate verdict waits on named as its row
         /// names it ([`crate::tree::resolution_as_drawn`]) — `None`
         /// when there is no evaluation to answer against yet, which is
         /// neither "live" nor "vanished" and is not reported as
@@ -604,7 +602,7 @@ pub enum Standing {
 
 /// **Whether a picked name's verdict still denotes its entity** — the
 /// one reading of a [`Resolution`] every surface that holds a pick
-/// makes: a live selection, an unresolved one, and a mate tool pick
+/// makes: a live selection, an unresolved one, and a placement editor pick
 /// that survives a landing.
 ///
 /// A name that no longer denotes and a run that cannot say are both
@@ -634,57 +632,127 @@ impl Standing {
         }
     }
 
-    /// **Whether what the chrome says about this selection is a
-    /// verdict a reader must act on** — the actionable-or-not rule
-    /// read off the value, as [`crate::tree::RowStatus::tone`] reads
-    /// it off a row.
+    /// **What the chrome says about this selection's standing**, or
+    /// `None` while it still denotes (or there is none). Each node said
+    /// by `by`, so a node the shown document holds is a link where it is
+    /// drawn; `landed` is the document the verdict was asked over.
     ///
-    /// A selection that no longer denotes is [`Tone::Actionable`], and
-    /// each arm names what the reader does about it:
-    ///
-    /// - a deleted node or an undeclared variable: reselect;
-    /// - a picked entity whose name failed to resolve: rebind it to one
-    ///   of the offers, or reselect;
-    /// - one the evaluation could not answer for
-    ///   ([`Resolution::Indeterminate`]): repair the node it waits on
-    ///   when that node failed or was poisoned (the repair is at the
-    ///   failure, upstream for a poisoned one), or re-evaluate when a
-    ///   canceled run left it without a result — nothing else will
-    ///   start that run.
-    ///
-    /// Each also switches off the affordances [`Standing::live`] gates.
-    ///
-    /// Everything else is [`Tone::Advisory`]: nothing selected, a
-    /// selection that still denotes, and a picked entity with no
-    /// evaluation behind it yet — "we cannot tell" is not a verdict
-    /// about the pick, and the evaluation that answers it is already
-    /// on its way, which is the difference from a canceled run's
-    /// suffix above.
-    ///
-    /// **Here and not on the kernel's [`Resolution`]**, which is the
-    /// resolution machinery's verdict and has no reason to know how
-    /// loud a viewer draws it. This type is where the viewer already
-    /// reads that verdict for its chrome — [`Standing::live`] and
-    /// [`Standing::unresolved`] are two readings of it — and it holds
-    /// the node and variable arms a function keyed on `Resolution`
-    /// could not reach.
-    pub fn tone(&self) -> Tone {
-        match self {
-            Self::Empty => Tone::Advisory,
-            Self::Node { present, .. } | Self::Variable { present, .. } => {
-                if *present {
-                    Tone::Advisory
-                } else {
-                    Tone::Actionable
-                }
+    /// **Every arm is a state, never an error, and none is loud**: a
+    /// selection that no longer denotes is the reader's pointer, not
+    /// their work, and the pick is kept so it resolves again when its
+    /// node does. Where a failed node is the reason, it is named as the
+    /// row that carries the cause — the standing has already been read
+    /// as its row reads it
+    /// ([`crate::tree::resolution_as_drawn`]), so a poisoned standing
+    /// names the failed row it points at. A node the run does not hold
+    /// is said against `landed`, never as the run's pairing: one the
+    /// document does not hold (deleted, undone) is not in it. A name
+    /// that no longer resolves says so in the resolution machinery's
+    /// words; no evaluation yet is said as that.
+    pub fn said(
+        &self,
+        landed: Option<&pncad::document::Doc<pncad::document::ProfileProgram>>,
+        by: pncad::document::Speaker<'_>,
+    ) -> Option<pncad::document::Sentence> {
+        use pncad::document::{NodeStanding, Said, sentence};
+        use pncad::select::AboutReference;
+        let (noun, resolution) = match self {
+            Self::Empty
+            | Self::Node { present: true, .. }
+            | Self::Variable { present: true, .. } => {
+                return None;
             }
-            Self::Face { resolution, .. }
-            | Self::Edge { resolution, .. }
-            | Self::Vertex { resolution, .. } => match resolution.as_deref() {
-                None | Some(Resolution::Resolved(_)) => Tone::Advisory,
-                Some(Resolution::Failed(_) | Resolution::Indeterminate(_)) => Tone::Actionable,
+            Self::Node { present: false, .. } => return Some(sentence!("deleted")),
+            Self::Variable {
+                var,
+                present: false,
+            } => return Some(super::Refusal::undeclared_said(var, by)),
+            Self::Face { resolution, .. } => ("face", resolution.as_deref()),
+            Self::Edge { resolution, .. } => ("edge", resolution.as_deref()),
+            Self::Vertex { resolution, .. } => ("vertex", resolution.as_deref()),
+        };
+        let this = format_args!("this {noun}");
+        let Some(resolution) = resolution else {
+            return Some(sentence!("no evaluation yet to resolve this against"));
+        };
+        Some(match resolution {
+            Resolution::Resolved(_) => return None,
+            // A minting node the document neither holds nor has a mint
+            // of: an undo rolls the mint back with the node, so the
+            // kernel's "never minted" is not this document's history to
+            // tell (`Doc::has_minted`); it is said as not in it.
+            Resolution::Failed(pncad::select::ResolutionFailure {
+                error:
+                    pncad::select::ResolveError::NodeGone {
+                        edit: editor_core::RecipeEditRef::ForeignNode { node },
+                        ..
+                    },
+                ..
+            }) => sentence!(
+                this,
+                " was on ",
+                by.node(*node),
+                ", which is not in this document"
+            ),
+            // The same of the read a name is resolved in.
+            Resolution::Failed(pncad::select::ResolutionFailure {
+                error:
+                    pncad::select::ResolveError::ReadGone {
+                        read,
+                        edit: pncad::select::ReadEdit::Foreign,
+                        ..
+                    },
+                ..
+            }) => {
+                let read = read.to_string();
+                sentence!(
+                    this,
+                    " was read in ",
+                    read.as_str(),
+                    ", which is not in this document"
+                )
+            }
+            Resolution::Failed(failure) => {
+                Said(&AboutReference(&failure.error, this), by).sentence()
+            }
+            Resolution::Indeterminate(cause) => match cause.standing {
+                NodeStanding::Failed { node } | NodeStanding::Poisoned { through: node, .. } => {
+                    sentence!(this, " waits on ", by.node(node), ", which failed")
+                }
+                NodeStanding::NotEvaluated { node } => {
+                    sentence!(
+                        this,
+                        " waits on ",
+                        by.node(node),
+                        ", which has not evaluated yet"
+                    )
+                }
+                // The run did not hold the node: said against the
+                // landed document, never as the run's pairing.
+                NodeStanding::NotInDocument { node } => match landed {
+                    // The pick's own node, still in the document, defines
+                    // no body by the number it was picked on
+                    // (`tree::pick_resolution`'s last arm).
+                    Some(doc) if doc.node(node).is_some() => sentence!(
+                        this,
+                        " was picked on a body ",
+                        by.node(node),
+                        " no longer defines"
+                    ),
+                    // Deleted, undone, or a part's own node: the document
+                    // does not hold it.
+                    Some(_) | None => sentence!(
+                        this,
+                        " was on ",
+                        by.node(node),
+                        ", which is not in this document"
+                    ),
+                },
+                NodeStanding::Members { .. } => {
+                    sentence!(this, " cannot be resolved right now: ", Said(cause, by))
+                }
             },
-        }
+        })
     }
 
     /// The typed unresolved verdict, when the selection has one.
@@ -720,17 +788,15 @@ impl Holds for Selection {
 mod tests {
     use pncad::document::{RecipeNodeId, SpokenVar, VarId, VarName};
 
-    use super::Standing;
-    use crate::frame::Tone;
+    use pncad::document::Speaker;
 
-    /// **A selection whose referent is gone is the verdict a reader
-    /// acts on**, and one that still denotes is not — held against
-    /// fixed tones for the two arms the properties pane draws inline,
-    /// where no headless drive reaches the paint. The picked-entity
-    /// arms are read off the paint (`pane::properties`'
-    /// `verdict_tests`).
+    use super::Standing;
+
+    /// **A selection whose referent is gone is said, and quietly**:
+    /// a deleted node and an undeclared variable each have words, and a
+    /// present one or none has none.
     #[test]
-    fn a_vanished_node_or_parameter_is_actionable_and_a_present_one_is_not() {
+    fn a_vanished_node_or_parameter_is_said_and_a_present_one_is_not() {
         let node = |present| Standing::Node {
             node: RecipeNodeId::new(0, 3),
             present,
@@ -739,10 +805,14 @@ mod tests {
             var: SpokenVar::new(VarId::new(0, 7), Some(VarName::from_static("thickness"))),
             present,
         };
-        assert_eq!(node(false).tone(), Tone::Actionable);
-        assert_eq!(standing(false).tone(), Tone::Actionable);
-        assert_eq!(node(true).tone(), Tone::Advisory);
-        assert_eq!(standing(true).tone(), Tone::Advisory);
-        assert_eq!(Standing::Empty.tone(), Tone::Advisory);
+        let said = |standing: Standing| standing.said(None, Speaker::TAG).map(|s| s.to_string());
+        assert_eq!(said(node(false)).as_deref(), Some("deleted"));
+        assert_eq!(
+            said(standing(false)).as_deref(),
+            Some("variable thickness is not in this document")
+        );
+        assert_eq!(said(node(true)), None, "a present node");
+        assert_eq!(said(standing(true)), None, "a declared variable");
+        assert_eq!(said(Standing::Empty), None, "nothing selected");
     }
 }

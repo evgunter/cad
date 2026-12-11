@@ -16,39 +16,100 @@ use geom_core::spline::KnotVector;
 use geom_core::{Point2, Point3, Vec2, Vec3};
 
 use super::projected::{FramedCarrier, ProjectedChart, ProjectedImage};
-use super::speed::{general_speeds, iso_arc_rate};
+use super::rate::iso_arc_g_rate;
+use super::speed::general_speeds;
 use super::*;
 use crate::offset::Nappe;
 
 /// The image's largest difference quotient per axis over `[t0, t1]` on
-/// `n` steps, an angle channel's differences read in `(−π, π]` (a
-/// projected image's azimuth is named on one branch per piece, so one
-/// step can cross its cut while the angle moves a little).
-fn sampled(image: &Pcurve<f64>, (t0, t1): (f64, f64), n: u32, angles: (bool, bool)) -> (f64, f64) {
-    let wrap = |d: f64, angle: bool| {
-        if angle {
-            (d + PI).rem_euclid(TAU) - PI
-        } else {
-            d
-        }
+/// `n` steps ([`test_utils::rates::sampled`]), an angle channel's
+/// differences read across its turn.
+pub(super) fn sampled(
+    image: &Pcurve<f64>,
+    span: (f64, f64),
+    n: u32,
+    angles: (bool, bool),
+) -> (f64, f64) {
+    let at = |t: f64| {
+        let p = image.eval(t);
+        (p.x, p.y)
     };
-    let h = (t1 - t0) / f64::from(n);
-    let mut prev = image.eval(t0);
-    let (mut su, mut sv) = (0.0f64, 0.0f64);
-    for i in 1..=n {
-        let p = image.eval(t0 + (t1 - t0) * f64::from(i) / f64::from(n));
-        su = su.max(wrap(p.x - prev.x, angles.0).abs() / h);
-        sv = sv.max(wrap(p.y - prev.y, angles.1).abs() / h);
-        prev = p;
+    let turn = |angle: bool| angle.then_some(TAU);
+    test_utils::rates::sampled(at, span, n, (turn(angles.0), turn(angles.1)))
+}
+
+/// `spans` rational quadratic spans, each of angle `turn`, of the conic
+/// `c + a·cos t + b·sin t` from `t = from`, over `[0, spans]`: the
+/// textbook arc (end controls on the conic with weight 1, each middle one
+/// where the end tangents meet with weight `cos(turn/2)`), its interior
+/// knots doubled.
+pub(super) fn conic_arc(
+    (c, a, b): (Vec3<f64>, Vec3<f64>, Vec3<f64>),
+    from: f64,
+    turn: f64,
+    spans: u32,
+) -> geom::NurbsCurve3<f64> {
+    let at = |t: f64, out: f64| {
+        let v = c + (a * t.cos() + b * t.sin()) * out;
+        Point3::new(v.x, v.y, v.z)
+    };
+    let weight = (0.5 * turn).cos();
+    let mut knots = vec![0.0; 3];
+    let mut controls = vec![at(from, 1.0)];
+    let mut weights = vec![1.0];
+    for j in 0..spans {
+        let start = from + turn * f64::from(j);
+        controls.extend([at(start + 0.5 * turn, 1.0 / weight), at(start + turn, 1.0)]);
+        weights.extend([weight, 1.0]);
+        if j + 1 < spans {
+            knots.extend([f64::from(j + 1); 2]);
+        }
     }
-    (su, sv)
+    knots.extend([f64::from(spans); 3]);
+    geom::NurbsCurve3::new(KnotVector::clamped(knots, 2).unwrap(), controls, weights).unwrap()
+}
+
+/// The unit sphere and the unit cylinder about `z` at the origin, their
+/// zero azimuth along `x`.
+pub(super) fn unit_sphere_and_cylinder() -> (geom::Surface<f64>, geom::Surface<f64>) {
+    let frame = geom::Frame::new(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+    );
+    let radius = geom::Radius::fixture(1.0, geom_core::Tol::witness());
+    (
+        geom::Surface::Sphere { frame, radius },
+        geom::Surface::Cylinder { frame, radius },
+    )
+}
+
+/// The torus of major radius 1 and minor `minor` about `z` at the origin,
+/// and the meridian circle round its tube at azimuth `at`, its tube angle
+/// zero on the outer equator.
+#[allow(clippy::type_complexity)]
+pub(super) fn unit_torus_and_meridian(
+    minor: f64,
+    at: f64,
+) -> (geom::Surface<f64>, (Vec3<f64>, Vec3<f64>, Vec3<f64>)) {
+    let frame = geom::Frame::new(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+    );
+    let ring = geom::RingTorus::fixture(1.0, minor, geom_core::Tol::witness());
+    let out = Vec3::new(at.cos(), at.sin(), 0.0);
+    (
+        geom::Surface::Torus { frame, ring },
+        (out, out * minor, Vec3::new(0.0, 0.0, minor)),
+    )
 }
 
 /// `sampled ≤ bound` on both axes, at a relative rounding allowance far
 /// below any chord count's `ceil`. Answers the two ratios
 /// `sampled/bound`, `0` for a zero bound, so a collapsed bound never
 /// reads as attained.
-fn dominates(what: &str, sampled: (f64, f64), bound: (f64, f64)) -> (f64, f64) {
+pub(super) fn dominates(what: &str, sampled: (f64, f64), bound: (f64, f64)) -> (f64, f64) {
     for (axis, s, b) in [("u", sampled.0, bound.0), ("v", sampled.1, bound.1)] {
         assert!(
             s <= b * (1.0 + 1e-9) + 1e-12,
@@ -76,11 +137,17 @@ fn an_arc_rims_rate_bounds_its_image_at_every_end_weight() {
             breaks: breaks.clone(),
             ends: ends.clone().into(),
         };
-        let bound = iso_arc_rate(angle, 1, &ends);
+        let (_, bound) = iso_arc_g_rate(angle, 1, &ends);
         assert_eq!(
             image.speed_bound(0.0, angle).unwrap(),
             (bound, 0.0),
             "ends {ends:?}: the image's bound is its displacement times the rate"
+        );
+        let rate = image.rate_box(0.0, angle).unwrap();
+        assert_eq!(
+            rate.u_max.to_bits(),
+            bound.to_bits(),
+            "ends {ends:?}: the speed is the rate box's upper end, bit for bit"
         );
         let (fastest, _) = sampled(&image, (0.0, angle), 20_000, (false, false));
         assert!(
@@ -92,6 +159,59 @@ fn an_arc_rims_rate_bounds_its_image_at_every_end_weight() {
             "ends {ends:?}: the bound {bound} is the sup the image reaches, not {fastest}"
         );
     }
+    // Several sub-arcs: the speed door reads the rate at the image's own
+    // sub-arc count, the rate box's upper end bit for bit, and it holds
+    // the image.
+    for spans in [2_u32, 3, 5] {
+        let angle = 1.9 * PI;
+        let knots: Vec<f64> = core::iter::once(0.0)
+            .chain((0..=spans).map(|i| f64::from(i) / f64::from(spans)))
+            .chain(core::iter::once(1.0))
+            .collect();
+        let ends: Vec<f64> = (0..=spans).map(|i| 1.0 + 3.0 * f64::from(i)).collect();
+        let image = Pcurve::IsoArc {
+            line: crate::ChartLine::row(0.0),
+            g0: 0.0,
+            gd: 1.0,
+            t0: 0.0,
+            angle,
+            breaks: KnotVector::clamped(knots, 1).unwrap(),
+            ends: ends.clone().into(),
+        };
+        let (speed, _) = image.speed_bound(0.0, angle).unwrap();
+        let rate = image.rate_box(0.0, angle).unwrap();
+        assert_eq!(
+            speed.to_bits(),
+            rate.u_max.to_bits(),
+            "{spans} sub-arcs: the speed is the rate box's upper end, bit for bit"
+        );
+        let (fastest, _) = sampled(&image, (0.0, angle), 20_000, (false, false));
+        assert!(
+            fastest <= speed * (1.0 + 1e-9),
+            "{spans} sub-arcs: the image moves at {fastest}, past its rate bound {speed}"
+        );
+    }
+}
+
+/// **An arc rim whose end weights give no rate refuses**: a pair of
+/// ends of opposite sign has no skew (`√` of a negative ratio), so no
+/// speed bound reads it, where a fold that skips the NaN would read the
+/// rest of the ends' skew and bound the image below its rate.
+#[test]
+fn an_arc_rim_with_ends_of_opposite_sign_has_no_speed_bound() {
+    let image = Pcurve::IsoArc {
+        line: crate::ChartLine::row(0.0),
+        g0: 0.0,
+        gd: 1.0,
+        t0: 0.0,
+        angle: FRAC_PI_2,
+        breaks: KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        ends: vec![1.0, -2.0].into(),
+    };
+    assert_eq!(
+        image.speed_bound(0.0, FRAC_PI_2),
+        Err(NoSpeedBound::NonFinite)
+    );
 }
 
 /// A degree-1 chart image: a polyline whose per-span speed IS a
@@ -557,18 +677,33 @@ fn a_focal_section_images_bound_dominates_it_and_is_attained() {
 
 /// A one-piece projected image of `carrier` on `chart`, its branch
 /// centres at zero.
-fn projected(
+pub(super) fn projected(
     chart: ProjectedChart<f64>,
     carrier: FramedCarrier<f64>,
     lo: f64,
     hi: f64,
 ) -> Pcurve<f64> {
+    projected_in_pieces(chart, carrier, &[lo, hi])
+}
+
+/// [`projected`] cut into pieces at `breaks` (ascending, its two ends
+/// the image's), every piece on the branch at zero: a speed is the same
+/// on every branch.
+pub(super) fn projected_in_pieces(
+    chart: ProjectedChart<f64>,
+    carrier: FramedCarrier<f64>,
+    breaks: &[f64],
+) -> Pcurve<f64> {
+    let (lo, hi) = (breaks[0], breaks[breaks.len() - 1]);
+    let mut knots = vec![lo];
+    knots.extend(breaks);
+    knots.push(hi);
     Pcurve::Projected(Box::new(ProjectedImage {
         chart,
         carrier,
-        breaks: KnotVector::clamped(vec![lo, lo, hi, hi], 1).unwrap(),
-        azimuth: vec![Quarter(0)],
-        tube: vec![Quarter(0)],
+        breaks: KnotVector::clamped(knots, 1).unwrap(),
+        azimuth: vec![Quarter(0); breaks.len() - 1],
+        tube: vec![Quarter(0); breaks.len() - 1],
         u_off: 0.25,
         v_off: -0.5,
         v_sign: -1.0,
@@ -578,32 +713,8 @@ fn projected(
 
 /// The charts the projected rows sweep, each with which of its channels
 /// are angles.
-fn projected_charts() -> Vec<(&'static str, ProjectedChart<f64>, (bool, bool))> {
-    let (sin, cos) = 0.4f64.sin_cos();
-    vec![
-        ("plane", ProjectedChart::Plane, (false, false)),
-        ("cylinder", ProjectedChart::Cylinder, (true, false)),
-        (
-            "cone",
-            ProjectedChart::Cone {
-                sin,
-                cos,
-                nappe: Nappe::Opening,
-            },
-            (true, false),
-        ),
-        (
-            "mirror cone",
-            ProjectedChart::Cone {
-                sin,
-                cos,
-                nappe: Nappe::Mirror,
-            },
-            (true, false),
-        ),
-        ("sphere", ProjectedChart::Sphere, (true, false)),
-        ("torus", ProjectedChart::Torus { major: 2.0 }, (true, true)),
-    ]
+pub(super) fn projected_charts() -> Vec<(&'static str, ProjectedChart<f64>, (bool, bool))> {
+    super::rate_rows::charts_about(2.0)
 }
 
 /// The conics the projected rows sweep, in the chart frame: tilted

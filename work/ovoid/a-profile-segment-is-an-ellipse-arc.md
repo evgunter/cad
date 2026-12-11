@@ -28,9 +28,10 @@ lifting to the existing `Curve3::Ellipse`, as an arc lifts to
   `SegmentDirections` gains the ellipse's arm (its end tangents);
   `SegmentKind` (`crates/profile/src/validate.rs`) gains `Ellipse { .., turn }`.
 - Validation checks the redundant form of a table's ellipse segment as
-  it checks an arc's (`seg::build_seg`, `classify`, `check_carrier`,
-  `check_directions`): both vertices on the carrier, the sweep agreeing
-  with them mod 2π, the recorded directions agreeing; each condition
+  it checks an arc's (`seg::build_seg`, `classify`, `check_carrier`):
+  both vertices on the carrier, the sweep agreeing with them mod 2π (a
+  table carries no directions since PR 8364: they are minted at
+  validate, so there is no recorded direction to check); each condition
   checked at validate for a table and never twice. A table ellipse whose
   semi-axes are within the band of each other refuses typed with the
   recourse "write `arc_to`" (the ruling: a factor within the band of 1

@@ -273,9 +273,28 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
             None => d.u64(0),
             Some(NodeResult::Failed(_)) => d.u64(1),
             Some(NodeResult::Poisoned { .. }) => d.u64(2),
-            // A family of no bodies digests as its `Family` value did,
-            // its members its own nodes' values, digested where each is
-            // read.
+            // A family of bodies digests as its `Instances` value did:
+            // the bodies its read gathers, each at its place.
+            Some(NodeResult::Members(family)) if family.of_bodies() => {
+                d.u64(3);
+                d.u64(18);
+                let bodies = family
+                    .bodies_of_family()
+                    .expect("a family of bodies gathers");
+                d.u64(bodies.places.len() as u64);
+                for place in &bodies.places {
+                    match &place.body {
+                        None => d.u64(0),
+                        Some(b) => {
+                            d.u64(1);
+                            d.body(b.body());
+                        }
+                    }
+                }
+            }
+            // A family of anything else digests as its `Family` value
+            // did, its members its own nodes' values, digested where
+            // each is read.
             Some(NodeResult::Members(_)) => {
                 d.u64(3);
                 d.u64(19);
@@ -321,17 +340,14 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
                         }
                     }
                     ValuePayload::Datum(_) => d.u64(20),
-                    ValuePayload::Instances(bodies) => {
-                        d.u64(18);
-                        d.u64(bodies.len() as u64);
-                        for b in bodies {
-                            match b {
-                                None => d.u64(0),
-                                Some(b) => {
-                                    d.u64(1);
-                                    d.body(b.body());
-                                }
-                            }
+                    ValuePayload::Path(chain) => {
+                        d.u64(23);
+                        for leg in chain.legs() {
+                            d.s(leg.from.x);
+                            d.s(leg.from.y);
+                            d.s(leg.to.x);
+                            d.s(leg.to.y);
+                            d.s(leg.length());
                         }
                     }
                     // The measured quantity IS a lane value, so it is

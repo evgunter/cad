@@ -10,8 +10,8 @@ use crate::common;
 
 use common::asm;
 use pncad::document::{
-    AssertionRelation, CheckEvidence, CheckId, ChecksConfig, ChecksReport, Doc, DocRef,
-    MeasureVerb, Node, ProfileProgram, Stop, content_pin, run_checks,
+    AssertionRelation, CheckEvidence, CheckId, ChecksConfig, ChecksReport, Doc, DocRef, Node,
+    PairMeasure, ProfileProgram, Stop, content_pin, run_checks,
 };
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
@@ -60,11 +60,10 @@ pub(crate) fn census(report: &ChecksReport) -> AtRestBadge {
 /// **The mate door through the session's history**: committing a mate
 /// between post_b, in a space of its own, and the shelf writes post_b's
 /// bundle and leaves the shelf's as it was; undo
-/// restores the document, redo commits it again, and the mate's edit
-/// log replays to the same document with no store, and the document
-/// saves and loads.
+/// restores the document, redo commits it again, and the document
+/// saves and loads with no store.
 #[test]
-fn the_mate_door_commits_through_undo_redo_and_replay() {
+fn the_mate_door_commits_through_undo_redo_and_saves() {
     let tol = Tol::witness();
     let bench = asm::bench("r2door", tol);
     let mut session = asm::open_bench(&bench, tol);
@@ -89,23 +88,6 @@ fn the_mate_door_commits_through_undo_redo_and_replay() {
     let out = session.perform(SessionOp::Redo);
     assert!(out.refusal.is_none());
     assert!(session.doc().bit_eq(&after), "redo commits it again");
-    let h = session.history();
-    let edits: Vec<_> = h
-        .path()
-        .into_iter()
-        .flat_map(|id| h.entry(id).edits().to_vec())
-        .collect();
-    let replayed = edits
-        .iter()
-        .fold(h.entry(h.root()).doc().clone(), |doc, edit| {
-            pncad::document::apply(&doc, edit, tol)
-                .expect("the log replays with no store")
-                .doc
-        });
-    assert!(
-        replayed.bit_eq(&after),
-        "the log replays to the same document"
-    );
     let text = pncad::document::save(&after, tol).expect("the document saves");
     let loaded = pncad::document::load(&text, tol).expect("and loads with no store");
     assert!(loaded.bit_eq(&after), "the load is the same document");
@@ -365,7 +347,7 @@ fn the_at_rest_badge_counts_each_bin_of_its_census() {
         a: AssertedSeat::Minted(outer),
         b: AssertedSeat::Minted(inner),
         claim: AssertedClaim::Value {
-            measure: MeasureVerb::Gap,
+            measure: PairMeasure::Gap,
             relation: AssertionRelation::AtMost,
             bound: common::len(-0.001),
         },

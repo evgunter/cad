@@ -471,7 +471,7 @@ impl PartCensus {
 ///
 /// Layer-3 state and nothing else — it never enters the document,
 /// never enters the history, and dies with the chooser (G1's
-/// transient-state rule, the mate tool's posture one size down).
+/// transient-state rule, the placement editor's posture one size down).
 #[derive(Debug)]
 pub struct PartChooser {
     /// The listing this chooser draws.
@@ -532,12 +532,12 @@ impl PartChooser {
 }
 
 /// **Which file each document in the session's directory is**, by file
-/// name: how the feature tree names a part, where the document layer
+/// name: how a node's row names a part, where the document layer
 /// can only name it by its id.
 ///
 /// Read off the scan of each [`StoreRead`] once ([`StoreRead::files`]),
 /// and named from the session's current read wherever a part is named,
-/// so the tree names a part from the same read its standing comes from:
+/// so a node's row names a part from the same read its standing comes from:
 /// a file renamed or removed on disk is named as it was until the folder
 /// is read again.
 ///

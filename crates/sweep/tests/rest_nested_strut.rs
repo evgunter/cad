@@ -33,9 +33,8 @@ fn prism(pts: &[(f64, f64, f64)], z0: f64) -> AtRestBody<f64> {
 
 /// The pinch: the block, notched from 60° to 120° up to y = 1.5 with
 /// its top corners filleted at radius 0.1, and the wedge from 75° to
-/// 105° in the notch, folded into one body; and its v-v and edge-edge
-/// records, carried.
-fn pinch() -> (BooleanBody<f64>, topo::OperandRecords) {
+/// 105° in the notch, folded into one body holding its records.
+fn pinch() -> BooleanBody<f64> {
     let mx = 1.5 / 60f64.to_radians().tan();
     let block = prism(
         &[
@@ -59,20 +58,7 @@ fn pinch() -> (BooleanBody<f64>, topo::OperandRecords) {
     let Ok(BooleanResult::Body(pinch)) = topo::union(&block, &wedge, tol()) else {
         panic!("the wedge folds into the notch");
     };
-    let rows = pinch
-        .contacts()
-        .carried()
-        .rows()
-        .iter()
-        .filter(|c| {
-            !matches!(
-                c.contact.kind(),
-                topo::ContactKind::VertexFace(..) | topo::ContactKind::VertexEdge(..)
-            )
-        })
-        .copied()
-        .collect();
-    (pinch, rows)
+    pinch
 }
 
 /// The prism resting on the pinch: its corner on the apex, its edges
@@ -99,7 +85,7 @@ fn resting() -> AtRestBody<f64> {
 /// pinch's top. It passes tiers 2, 3 and 3′.
 #[test]
 fn a_pinch_apex_meeting_one_vertex_builds_in_either_order() {
-    let (pinch, rows) = pinch();
+    let pinch = pinch();
     let pinch = pinch.body;
     let top = resting();
     let vol = |b: &Body<f64>| {
@@ -117,18 +103,6 @@ fn a_pinch_apex_meeting_one_vertex_builds_in_either_order() {
         } else {
             (&top, &pinch)
         };
-        let carried = rows.clone();
-        let inputs = if pinch_first {
-            topo::BooleanInputs {
-                records_a: carried,
-                ..Default::default()
-            }
-        } else {
-            topo::BooleanInputs {
-                records_b: carried,
-                ..Default::default()
-            }
-        };
         let join = topo::test_support::boolean_join_refusal(topo::BooleanOp::Union, a, b, tol());
         assert!(
             matches!(join, Ok(None)),
@@ -138,7 +112,6 @@ fn a_pinch_apex_meeting_one_vertex_builds_in_either_order() {
             topo::BooleanOp::Union,
             a,
             b,
-            &inputs,
             topo::SweepStrategy::Realized,
             tol(),
         ) else {

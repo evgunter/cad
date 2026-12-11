@@ -85,8 +85,8 @@ pub enum BranchMiss {
     /// is half a period from two branches and is the gap of neither — a
     /// stored image half a period off (`topo::pcurves` reads a sphere's
     /// twin as its own orbit point, with half the period, so a twin is
-    /// never this).
-    OnMark,
+    /// never this). It carries the mark's Zero, as the walk decided it.
+    OnMark(Decided),
 }
 
 /// Where [`Period::decide`] stopped short of a branch: the miss, and the
@@ -276,7 +276,7 @@ impl<T: Real> Period<T> {
     /// `k` whole periods, as a length: a deck element's shift, or the
     /// advance of a winding of `k`.
     pub fn times(self, k: i32) -> T {
-        T::count(k) * self.length()
+        T::integer(k) * self.length()
     }
 
     /// `k` windings of this channel as a rate per unit of a carrier's
@@ -380,21 +380,33 @@ impl<T: Decide> Period<T> {
         // are that walk's.
         let mark = |i: i32, up: bool| {
             let at = if up {
-                T::count(i) + half
+                T::integer(i) + half
             } else {
-                T::count(-i) + (T::zero() - half)
+                T::integer(-i) + (T::zero() - half)
             };
-            let sign = decide(name, meter(gap - at * self.length()), band);
+            let sign = decide_reported(name, meter(gap - at * self.length()), band);
             let cleared = matches!(
                 (&sign, up),
-                (Ok(Sign::Positive), true) | (Ok(Sign::Negative), false)
+                (
+                    Ok(Decided {
+                        sign: Sign::Positive,
+                        ..
+                    }),
+                    true
+                ) | (
+                    Ok(Decided {
+                        sign: Sign::Negative,
+                        ..
+                    }),
+                    false
+                )
             );
             (sign, cleared)
         };
         // The branch across the first mark, from zero, the gap does not
         // clear: `i` periods out where the gap is decided short of it,
         // else the stop on it with the branches astride it.
-        let across = |i: i32, up: bool, sign: Result<Sign, Indeterminate>| {
+        let across = |i: i32, up: bool, sign: Result<Decided, Indeterminate>| {
             // The branch is `±i`, which an `i32` always names; the pair
             // astride the mark is named only where both of its ends are
             // (not past `i32::MAX`), and the stop keeps the mark's own
@@ -405,8 +417,12 @@ impl<T: Decide> Period<T> {
                 Some([i32::try_from(lo).ok()?, i32::try_from(hi).ok()?])
             };
             match sign {
-                Ok(Sign::Zero) => Err(WalkStop {
-                    miss: BranchMiss::OnMark,
+                Ok(
+                    zero @ Decided {
+                        sign: Sign::Zero, ..
+                    },
+                ) => Err(WalkStop {
+                    miss: BranchMiss::OnMark(zero),
                     astride: astride(),
                 }),
                 Ok(_) => Ok(if up { i } else { -i }),
@@ -418,7 +434,13 @@ impl<T: Decide> Period<T> {
         };
         let up = match mark(0, true) {
             (_, true) => true,
-            (sign @ (Ok(Sign::Zero) | Err(_)), false) => return across(0, true, sign),
+            (
+                sign @ (Ok(Decided {
+                    sign: Sign::Zero, ..
+                })
+                | Err(_)),
+                false,
+            ) => return across(0, true, sign),
             (_, false) => match mark(0, false) {
                 (_, true) => false,
                 (sign, false) => return across(0, false, sign),
@@ -492,17 +514,26 @@ impl<T: Decide> Period<T> {
     /// rounds that centre, so it does not hold the window's end exactly.
     #[must_use]
     pub fn near(self, t: T, reference: T) -> T {
-        let k = crate::k_stats::unlogged("F31", || {
-            match self.decide("period_near_mark", reference - t, Margin::of, Band::least()) {
-                Ok(k) => Some(k),
-                Err(WalkStop { astride, .. }) => astride.map(|[_, upper]| upper),
-            }
-        });
-        match k {
+        match self.near_turns(t, reference) {
             Some(0) => t,
             Some(k) => t + self.times(k),
             None => T::from_f64(f64::NAN),
         }
+    }
+
+    /// **The count of periods [`Period::near`] moves `t` by**: `near`'s one
+    /// decision, for a reader that names several parameters by the copy
+    /// it names one by (a bracket's two ends by its root's), adding
+    /// [`Period::times`] of the one count to each. `None` where `near`
+    /// reads NaN.
+    #[must_use]
+    pub fn near_turns(self, t: T, reference: T) -> Option<i32> {
+        crate::k_stats::unlogged("F31", || {
+            match self.decide("period_near_mark", reference - t, Margin::of, Band::least()) {
+                Ok(k) => Some(k),
+                Err(WalkStop { astride, .. }) => astride.map(|[_, upper]| upper),
+            }
+        })
     }
 
     /// **`t` renamed by whole periods into `(a, a + length]`**, the
@@ -1516,7 +1547,7 @@ mod period_rows {
             (mark - Interval::from_f64(1e-10)).enclosure_hull(mark + Interval::from_f64(1e-10));
         match Period::new(Interval::tau()).decide("t", gap, Margin::of, band()) {
             Err(WalkStop {
-                miss: BranchMiss::OnMark | BranchMiss::Undecided(_),
+                miss: BranchMiss::OnMark(_) | BranchMiss::Undecided(_),
                 astride: Some([40, 41]),
             }) => {}
             other => panic!("the walk stops on the mark at 40.5 periods: {other:?}"),
@@ -1598,7 +1629,7 @@ mod period_rows {
                 .map_err(|stop| {
                     let [lo, hi] = stop.astride.expect("a finite gap stops on a mark");
                     let sign = match stop.miss {
-                        BranchMiss::OnMark => "Ok(Zero)".to_owned(),
+                        BranchMiss::OnMark(_) => "Ok(Zero)".to_owned(),
                         BranchMiss::Undecided(cause) => format!("{:?}", Err::<(), _>(cause)),
                     };
                     format!("{sign} [{lo}, {hi}]")
@@ -1721,7 +1752,7 @@ mod period_rows {
             let got = match Period::new(tau).decide("t", gap, meter, band) {
                 Ok(k) => format!("Ok({k})"),
                 Err(WalkStop {
-                    miss: BranchMiss::OnMark,
+                    miss: BranchMiss::OnMark(_),
                     astride: Some(a),
                 }) => format!("OnMark {a:?}"),
                 Err(WalkStop {

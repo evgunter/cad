@@ -42,10 +42,15 @@ between stations, or an enclosure too wide to tell, and the question
 refuses. So a body can pass tier 3 and then refuse to finish on the
 margin tier 3 was asked for.
 
-They also differ in the arm, and through it in class: beside a face
-whose radius is far below its reach the engine signs a definite crease
-where check 4 reads the smooth class at the same point
-(`work/embed/the-departure-is-levered-at-the-reach-alone-where-check-4-folds-the-faces-curvature-arms.md`).
+They also differ in the arm. They no longer differ in class: since PR
+7666 (2 Dec 2026) the question reads the edge's class from tier 3's
+verdict and decides none, so it cannot sign a crease where check 4
+reads the smooth class. What is left is the margin within a class both
+hold: check 4 levers the sine at the lesser of the reach and the faces'
+curvature arms, the question at how far the narrower face runs
+(EMBED's closed row
+`work/embed/the-departure-is-levered-at-the-reach-alone-where-check-4-folds-the-faces-curvature-arms.md`
+has the trace).
 
 ## What is needed
 

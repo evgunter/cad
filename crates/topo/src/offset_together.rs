@@ -141,8 +141,8 @@ pub struct ChartMove<T: Real> {
 struct MovedPlane<T: Real> {
     old_key: SurfaceKey,
     normal: Vec3<T>,
-    /// `n · x = c` for the MOVED plane.
-    c: T,
+    /// A point of the MOVED plane: its stored origin, displaced.
+    at: Point3<T>,
     /// The rigid displacement the plane itself underwent.
     delta: Vec3<T>,
     /// The signed offset along the stored normal — the caller's number.
@@ -229,7 +229,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                 MovedPlane {
                     old_key: data.record().surface,
                     normal,
-                    c: normal.dot(radius(origin + delta)),
+                    at: origin + delta,
                     delta,
                     distance: m.distance,
                     of_move,
@@ -289,6 +289,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
     let solve = |group: &[VertexKey]| {
         let mut at: Vec<&MovedPlane<T>> = Vec::new();
         let mut arms: Vec<geom_core::Lever<T>> = Vec::new();
+        let mut anchor: Option<Point3<T>> = None;
         // The group's corners in vertex-arena order, as `at_vertex` holds them.
         let mut rows: Vec<usize> = group
             .iter()
@@ -296,7 +297,8 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
             .collect();
         rows.sort_unstable();
         rows.dedup();
-        for (vertex, _, planes) in rows.into_iter().map(|i| &at_vertex[i]) {
+        for (vertex, here, planes) in rows.into_iter().map(|i| &at_vertex[i]) {
+            anchor.get_or_insert(*here);
             for p in planes {
                 if !at.iter().any(|q| q.same_move(p)) {
                     at.push(p);
@@ -304,8 +306,11 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
             }
             arms.extend(corner_arms(body, *vertex)?);
         }
-        let planes: Vec<(Vec3<T>, T)> = at.iter().map(|p| (p.normal, p.c)).collect();
-        solve_planar_corner(group[0], &planes, &arms, band)
+        let planes: Vec<(Vec3<T>, Point3<T>)> = at.iter().map(|p| (p.normal, p.at)).collect();
+        let anchor = anchor.unwrap_or_else(|| {
+            unreachable!("a group `group_by_point` answers holds the vertex it was asked about")
+        });
+        solve_planar_corner(group[0], anchor, &planes, &arms, band)
     };
     let mut moved: Vec<(Vec<VertexKey>, Point3<T>)> = Vec::new();
     let mut work = crate::replace_face::group_by_point(body, asked);
@@ -469,7 +474,9 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                                 crate::edge_faces(body, edge),
                                 &carrier,
                                 (t0, t1),
-                            ),
+                                band,
+                            )
+                            .bounds(),
                             declared,
                             band,
                         )
@@ -485,7 +492,9 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                                 crate::edge_faces(body, edge),
                                 &carrier,
                                 (t0, t1),
-                            ),
+                                band,
+                            )
+                            .bounds(),
                             band,
                         )
                     },
@@ -554,15 +563,22 @@ fn asked_to_move<T: Decide>(
     }
 }
 
-/// The corner solve itself, over `(n̂, c)` plane equations — shared with
-/// the axial door, whose all-planar corners are exactly this problem.
+/// The corner solve itself, over planes given as `(n̂, a point of the
+/// plane)` — shared with the axial door, whose all-planar corners are
+/// exactly this problem.
+///
+/// The system is solved for the corner's offset from `anchor` (the
+/// corner before the move), so each right-hand side `n · (q − anchor)`
+/// carries rounding on the distance from the anchor to the plane's
+/// given point `q`, not on either's distance from the world origin.
 ///
 /// The zero-move short-circuit is the CALLER's: only the caller knows
 /// what motion was asked for, and metering a motion of zero here would
 /// call a stationary body's every corner singular.
 pub(crate) fn solve_planar_corner<T: Decide>(
     vertex: VertexKey,
-    at: &[(Vec3<T>, T)],
+    anchor: Point3<T>,
+    at: &[(Vec3<T>, Point3<T>)],
     arms: &[geom_core::Lever<T>],
     band: Band,
 ) -> Result<Point3<T>, ReplaceFaceError<T>> {
@@ -612,7 +628,8 @@ pub(crate) fn solve_planar_corner<T: Decide>(
                     }
                 }
                 if resolvable {
-                    solved = Some(cramer(a, b, c, det));
+                    let rhs = |p: &(Vec3<T>, Point3<T>)| (p.0, p.0.dot(p.1 - anchor));
+                    solved = Some(anchor + cramer(&rhs(a), &rhs(b), &rhs(c), det));
                     break 'triples;
                 }
             }
@@ -628,7 +645,7 @@ pub(crate) fn solve_planar_corner<T: Decide>(
     // corner whose planes do not concur has no offset point at all,
     // and guessing one is how a wrong body gets built.
     for p in at {
-        let residual = p.0.dot(radius(point)) - p.1;
+        let residual = p.0.dot(point - p.1);
         match decide("offset_together_concurrence", Margin::of(residual), band) {
             Ok(Sign::Zero) => {}
             Ok(_) => {
@@ -643,16 +660,10 @@ pub(crate) fn solve_planar_corner<T: Decide>(
     Ok(point)
 }
 
-/// Cramer's rule on three plane equations with a known determinant.
-fn cramer<T: Real>(a: &(Vec3<T>, T), b: &(Vec3<T>, T), c: &(Vec3<T>, T), det: T) -> Point3<T> {
-    let v = (b.0.cross(c.0) * a.1 + c.0.cross(a.0) * b.1 + a.0.cross(b.0) * c.1) / det;
-    Point3::new(v.x, v.y, v.z)
-}
-
-/// A point read as the vector from the origin — the form a plane
-/// equation's `n · x` needs.
-fn radius<T: Real>(p: Point3<T>) -> Vec3<T> {
-    Vec3::new(p.x, p.y, p.z)
+/// Cramer's rule on three plane equations `n · x = c` with a known
+/// determinant.
+fn cramer<T: Real>(a: &(Vec3<T>, T), b: &(Vec3<T>, T), c: &(Vec3<T>, T), det: T) -> Vec3<T> {
+    (b.0.cross(c.0) * a.1 + c.0.cross(a.0) * b.1 + a.0.cross(b.0) * c.1) / det
 }
 
 /// How far every edge ending at a vertex reaches from it — the lengths
@@ -1380,5 +1391,42 @@ mod scope_walks {
             );
         }
         assert_eq!(scope.faces_in_scope(), seconds);
+    }
+}
+
+#[cfg(test)]
+mod corner_solve {
+    #![allow(clippy::expect_used)]
+
+    use super::solve_planar_corner;
+    use crate::entity::VertexKey;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    /// **A corner far from the origin is solved to its own size.** Three
+    /// planes through `want`, two kilometres out, with near-dependent
+    /// normals (`det = 1e-4`), anchored at the corner before a move of a
+    /// tenth. Read from the world origin, each right-hand side carries
+    /// `u·|want|` and the point lands about `u·|want|/det ≈ 6e-9` off;
+    /// read from the anchor, the right-hand sides are a tenth long and
+    /// the point stands within the last add's rounding of `want`.
+    #[test]
+    fn a_far_corner_with_near_dependent_normals_is_solved_from_its_anchor() {
+        let band = Band::linear(Tol::witness()).expect("the witness band");
+        let before = Point3::new(1000.0, -2000.0, 1500.0);
+        let want = before + Vec3::new(0.0, 0.0, 0.1);
+        let planes = [
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1e-2, 0.0, 1.0),
+            Vec3::new(0.0, 1e-2, 1.0),
+        ]
+        .map(|n| (n, want));
+        let arms = [geom_core::test_support::fixture_lever(1.0)];
+        let got = solve_planar_corner(VertexKey::default(), before, &planes, &arms, band)
+            .expect("three transversal planes meet in a point");
+        let off = (got - want).norm();
+        assert!(
+            off <= 1e-11,
+            "the corner stands {off:e} from the planes' common point"
+        );
     }
 }
