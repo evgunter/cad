@@ -52,3 +52,26 @@ same holds for a cone's or a sphere's cell about its axis or centre.
 Whether the cell-level reading owes the face-level pads is the design
 question: it reads carriers the walk already holds as enclosures, not
 a placement.
+
+## Measured: a torus's and a sphere's cells (2026-12-11, the umbrella's second residue trace)
+
+From `budget-refusals-on-valid-bodies-at-the-merged-gate`'s
+`## Traced (2026-12-11, …)` (`embedwalk/umbrella-trace-2-probe`, MEASUREMENT ONLY: the gate's ask logged and passed on main `7a8a776386`, each refused pair traced, each departure split's presentation states named; hosted `probe.yml` runs 48704418242 and 48707744177, slow set, default ε). Two more shapes, each two faces that
+share nothing and stand parallel a band or a few apart. The curved
+cells sag past the gap long before the walk's budget lets them shrink,
+and the distance from the carrier's centre curve or centre reads the
+gap at every depth:
+
+| test (`sweep`) | refusing pair | gap | the walk at the budget |
+|---|---|---|---|
+| `verbs_tubewall_r2_probes::r2_the_thinnest_accepted_wall_still_validates` | Torus `1v5` / Torus `4v1`, the tube's outer and inner halves (one ask) | `1.02e-8`: the wall, the two tori coaxial | `Budget(Pairs)` at depth 21. Cells `0.29` and `0.19` m across; the best of the five directions is `+9.4e-9`, inside the band |
+| `verbs_tubewall_r2_probes::r2_the_wall_has_a_nonempty_escalating_zone` | `1v5` / `4v1` and `2v3` / `3v1` (7 asks) | `1.0e-8` to `3.1e-8`, the walls the ladder builds | `Budget(Pairs)` at depth 21 or 22, cells `0.12` to `0.29` m; the five read `−2.4e-3` to `+4e-12` |
+| `offer_rows::nested_off_axis_in_band_subtract`, `offer_rows::nested_off_axis_in_the_zero_band_subtract` (children of `every_sphere_offer_passes_just_below_it`) | Sphere `1v3` (radius 1.3) / Sphere `2v1` (the cavity, radius 0.4, its centre `0.9 − D` off), one ask each | `D = 5.5e-9` and `Z = 5e-10` by construction, raised at the offer's tolerance | `Budget(Depth)`, cells `5.8e-3` and `4.7e-3` across, normals 0.18° apart; the five read `−1.4e-7` |
+
+On the tube walls 22,335 to 29,476 splits of a refusing ask go to each
+pair at the distance arm (lower bound at or below zero, or in the band),
+and no other arm is reached: the pair shares nothing. The sphere-centre
+reading is the one the `## The smallest fix` section names for a sphere.
+The torus's is the distance from its core circle. A point of either
+tube lies at its minor radius from that circle exactly, so the walls'
+gap is the difference of the two minor radii.
