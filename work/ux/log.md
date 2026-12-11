@@ -21,3 +21,129 @@
   plane is the profile's), no numbers fallback; the row is P1 (Ev hit
   it), which puts the slate over its 30 — an orchestrator's to cut or
   re-price.
+- 2026-12-10 — Picked up by the UX orchestrator (`ux/orchestrator`).
+  Batch 1, two implementer lanes on Opus 5.5, each a single Fable 5.2
+  review (FULL: both change behaviour a person sees and carry real
+  regression risk in the viewer's state machine, but neither is tricky
+  enough for a dual):
+  - `ux/quiet-chrome` — `the-viewer-opens-on-a-sample-part`,
+    `node-names-carry-their-digest`, `the-viewport-moves-under-the-pointer`,
+    `the-work-in-progress-reads-as-an-error`: all the chrome around the
+    viewport, one PR to spare runners.
+  - `ux/minimal-defaults` — `creation-defaults-the-author-would-not-keep`
+    and `adding-a-path-step-breaks-the-profile` (the no-op row serves
+    both). The revolve's default axis is left to the revolve fork,
+    which settles it.
+  Designers dispatched on three forks (draws on
+  `analysis/design-fork/<id>`): the right pane
+  (`the-properties-pane-buries-the-selection` together with
+  `the-profile-editor-reads-as-code`, one layout question), the failure
+  explanation (`a-failure-reads-in-kernel-vocabulary`), the revolve axis
+  (`the-revolve-axis-is-not-drawn`). Batch 2 is the viewport rows
+  (`a-datum-is-drawn-at-a-fixed-world-size`,
+  `clicking-a-profile-segment-does-not-open-its-step`,
+  `a-profile-on-a-face-is-hard-to-start`), held back so two builds
+  share this laptop rather than four; an exploratory drive runs after
+  batch 1 lands, per Ev's request, and its findings come here as rows.
+  Load 38/30 stands: the four design rows are the ones over budget,
+  and splitting them off would leave Ev's layout report off the track
+  that has its evidence; re-cut if the forks come back large.
+- 2026-12-10 — Ev, in chat: rows the exploratory drives find are filed
+  at P1 when they are of similar severity to the P1 slate already here
+  (not P2 by default); only findings clearly milder than those go lower.
+- 2026-12-10 — Ev, in chat: this sitting may run long — iterate on the
+  GUI's design until it works well, with exploratory drives feeding new
+  rows; hand back whenever it seems right, and split off a program if
+  that turns out logical (Ev does not expect it to).
+- 2026-12-10 — All three forks converged; `[ev]` PRs being written by
+  lanes (the revolve axis, the surfaces layout, the failure value).
+  Reconciliation: revolve two rounds (the designers crossed in round 1;
+  the fact that "the axis on the profile's own edge" was the filing
+  agent's line, not Ev's, settled the default at none), surfaces one
+  round, failure one round. Plain defects the designers found are filed
+  as P1 rows: `a-node-failure-is-told-in-metres-whatever-the-notation`,
+  `the-properties-pane-offers-what-does-nothing`,
+  `a-failures-site-is-said-twice`; the product offer on a failed node
+  went to the `ux/quiet-chrome` lane, which is moving that offer.
+  Still to file once Ev rules on the revolve: path sweep's `heading`
+  (an `Angle` slot in the profile's plane) as the same class.
+- 2026-12-10 — Ev, in chat: VNEWS is stale and will not get an
+  orchestrator soon; UX may adopt any of its rows or otherwise handle
+  VNEWS as it sees fit. Adopt as each UX unit touches their ground
+  (the verb-word rows `a-path-verb-says-nothing-about-itself-on-hover`
+  and `viewer-preview-names-a-verb-by-its-variant-identifier` go with
+  the surfaces unit; the "said once" paragraph and its tests with the
+  failure unit), moving each by `git mv` in the PR that claims it.
+- 2026-12-10 — `[ev]` PRs open: 8950 (surfaces: creation bar,
+  selection-first inspector, variables pane, one-row values, G7),
+  8951 (a failure is one value drawn at its site, in the lever's
+  unit; G6 revised), 8952 (a revolve's axis is one `Axis2` read in the
+  profile's coordinates; open point: no default axis vs the left-most
+  straight piece). The failure fork took three rounds: round 1 crossed
+  (A and C moved to B's first positions while B moved to theirs),
+  round 2 brought B back, round 3 settled naming (headline/account, on
+  DESIGN `[tolerance.recourse]` (i)'s "story") and the offer form (a
+  sized lever is a Lead that opens the field with the bound stated).
+  Ev's comments on 8950–8952 are watched by a polling shell job. Noted
+  by 8952's writer: no "Draw on…" re-pick exists today (the profile's
+  `Frame` seat takes a face pick only), so the datum lead needs that
+  seat to grow a datum pick.
+
+## 2026-12-11 — quiet-chrome reviewed; digest row to Ev; Ev on 8951
+
+- PR 8956 (ux/quiet-chrome) closes three of its four rows. The review found no must-fix on correctness. Fix pass sent:
+  - Toolbar overflow must meet Ev's PR-3607 ruling on the open CHROME phone-width row: badges move to the reserved second row, nothing scrolls at or above the floor, and a wheel scrolls the row.
+  - The failed-node refusal moves into the AddToProduct door.
+  - Missing rows added.
+  - `at_rest_badge` made Advisory (orchestrator ruling: "red only for a failed node" reaches it).
+- `node-names-carry-their-digest` contradicts DESIGN Band 1 "Node labels". Ev said "the hex can stay" on #7339; commit 714681a02a extended that to every surface. It is re-asked as [ev] PR 8961 (tag only where two nodes share a label), without designers: it is a narrow sub-choice Ev has already seen. The row is parked on 8961.
+- Ev on 8951 (2026-12-11T08:15Z):
+  - D1 "sounds good!"
+  - D2: asks for a quick mockup.
+  - D3: asks what evidence there is for the earlier working-notation rule (PR 7154).
+  - A mockup and the archaeology are in preparation.
+
+## 2026-12-11 — after the WSL crash
+
+- 8951: posted a mockup of the failure drawn at its site, from a real failed-fillet screenshot on `analysis/mockup/failure-at-the-picture`. Posted the D3 archaeology: Ev never gave a reason for the working-notation rule; on #7154 it was agent text, accepted under "the rules are fine". Recommended D3 as written.
+- 8950, Ev's answers:
+  - D1 "sounds great".
+  - D2: not prescriptive; asked for a process note instead. G7 is rewritten as two questions to ask of a layout by using it.
+  - D3: asked whether anything outside the GUI reads the verb words. Answered: nothing does in practice; the phrase stays in the kernel's table so there is one declaration.
+  - Asked Ev to confirm the G7 wording before merging. My watcher had missed this comment, so the watcher now keeps a seen-file.
+- 8952: it was opened with 8950's body (the two writers shared a scratch file). The body is rewritten from the revolve reports. The diff is aligned with the reports: migrating old documents is optional, and the Draw on… seat takes faces only today.
+- 8961, Ev: never show the id; a node's name gets its own look and a hover that gives the id. DESIGN.md is rewritten to say that, and Ev is asked to confirm the wording.
+- 8959 (minimal-defaults): CI green; its lane died in the crash before reporting. A Fable review has been dispatched.
+- 8956: the fix pass was resumed after the crash. It had uncommitted work and a red CI.
+
+## 2026-12-11 — 8950 merged; Ev on 8952
+
+- 8950 merged (gate ok). Ev's answers:
+  - layout "sounds great!";
+  - G7 replaced by a process check: "looks good!";
+  - verb phrases: nothing GUI-only in the kernel unless the kernel would want it. The kernel never would, so the phrases are an exhaustive match in the viewer.
+  - Fork log recorded with Ev's decision and the mapping (A = Opus 5.5, B = Fable 5.2).
+  - The two layout rows drop `design: true`. They are built after quiet-chrome lands, since they share the toolbar and Properties ground.
+- Ev on 8952:
+  - D2 and D4 "sounds good!".
+  - D1: three ways of being an axis overlap. Being collapsed to one kind, "a line of the profile".
+  - D3: asks about a retroactive datum. The answer is yes, via the Draw on… re-seat, which must learn to take a datum. A revision is dispatched.
+- Two outages so far (WSL crash, then the battery). Both lanes resumed each time from their clones' uncommitted state. After the second outage the ssh agent had to be reloaded by Ev.
+
+## 2026-12-11 — quiet-chrome merged; batch 2 lane A
+
+- 8956 merged on gate ok (head 1e635ca5fc). The fix pass met every review finding:
+  - the toolbar has two fixed rows with a `…` fold, which meets CHROME's PR-3607 width ruling at or above the floor; below the floor it scrolls as one unit;
+  - the AddToProduct door refuses a failed node;
+  - at-rest is Advisory; a refused registry reads `checks: refused`.
+  - Residue named in the PR body: the New… form needs about 220 pt, so between the floor (175) and 220 its row scrolls.
+  - Its three rows are closed here. The PR left them at `review`, and the close rides this branch to main.
+- Batch 2 lane A (`ux/viewport`):
+  - a-datum-is-drawn-at-a-fixed-world-size;
+  - a-profile-on-a-face-is-hard-to-start;
+  - the display half of the-revolve-axis-is-not-drawn (draw today's `axis` output; the axis kind waits on 8952);
+  - the-viewport-has-no-scale-or-orientation (P2, the same ground).
+  - It reuses quiet-chrome's target dir.
+- Held:
+  - clicking-a-profile-segment-does-not-open-its-step and the layout rows (8950) wait for minimal-defaults, which shares the profile editor;
+  - the failure rows wait on Ev's 8951.
