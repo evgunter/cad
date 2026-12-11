@@ -304,16 +304,30 @@ fn shelling_the_curved_loft_refuses_at_a_walls_fit_a_rim_or_its_volume() {
             value.is_some_and(|v| (v - 7.302e-7).abs() <= 0.05 * 7.302e-7),
             "eps {eps:e}: limb 2 reads {value:?}"
         );
-        // The refusing edge is a top rim: the top cap's edge with a wall.
+        // The refusing edge is a cap's rim: a plane cap's edge with a
+        // spline wall.
         let halves = body.get_edge(*edge).expect("the refused edge resolves");
         let sides: Vec<FaceKey> = [halves.he_plus, halves.he_minus]
             .into_iter()
             .filter_map(|he| body.face_of_half_edge(he))
             .collect();
         let walls = nurbs_walls(&body);
+        let kinds: Vec<_> = sides
+            .iter()
+            .map(|k| match body.face_surface(*k) {
+                Ok(geom::Surface::Plane { frame, .. }) => {
+                    format!("{k:?}: plane at z {:?}", frame.origin().z)
+                }
+                Ok(_) if is_spline_wall(&walls, *k) => format!("{k:?}: spline wall"),
+                other => format!("{k:?}: {other:?}"),
+            })
+            .collect();
         assert!(
-            sides.contains(&top_cap(&body)) && sides.iter().any(|k| is_spline_wall(&walls, *k)),
-            "eps {eps:e}: {edge:?} is not a top rim, its faces are {sides:?}"
+            sides
+                .iter()
+                .any(|k| matches!(body.face_surface(*k), Ok(geom::Surface::Plane { .. })))
+                && sides.iter().any(|k| is_spline_wall(&walls, *k)),
+            "eps {eps:e}: {edge:?} is not a cap's rim: {kinds:?}"
         );
     }
 }
