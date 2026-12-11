@@ -1421,7 +1421,9 @@ fn the_readme_counts_its_two_populations_correctly() {
         + frame.matches("-> [Badge").count();
     assert_eq!(badge_doors, 11, "the badge family");
     assert!(
-        readme.contains("`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — eleven"),
+        readme.contains(
+            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — eleven"
+        ),
         "the README states the badge population as a word and it must be the counted one"
     );
 
@@ -1475,7 +1477,11 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
         pending,
     };
     for (what, report, words) in [
-        ("nothing landed, or the registry refused", None, "checks: not run"),
+        (
+            "nothing landed, or the registry refused",
+            None,
+            "checks: not run",
+        ),
         (
             "checked and fine",
             Some(report(Vec::new(), Vec::new(), Vec::new())),
@@ -1493,7 +1499,11 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
         ),
         (
             "the most severe leads, each severity counted",
-            Some(report(vec![unused(), split(None), unused()], Vec::new(), Vec::new())),
+            Some(report(
+                vec![unused(), split(None), unused()],
+                Vec::new(),
+                Vec::new(),
+            )),
             "checks: 1 warning, 2 notes",
         ),
         (

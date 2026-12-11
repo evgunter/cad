@@ -230,9 +230,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use pncad::document::{
-    CheckEvidence, CheckFinding, CheckId, ChecksReport, Doc, DocumentId, Evaluation, FindingSubject,
-    Maintenance, NamedCell, ProductError, ProductErrorKind, ProfileProgram, RecipeNodeId, Run,
-    Said, Sentence, SlotId, Speaker,
+    CheckEvidence, CheckFinding, CheckId, ChecksReport, Doc, DocumentId, Evaluation,
+    FindingSubject, Maintenance, NamedCell, ProductError, ProductErrorKind, ProfileProgram,
+    RecipeNodeId, Run, Said, Sentence, SlotId, Speaker,
 };
 use pncad::prelude::EntityKind;
 use pncad::quantity::LengthUnit;

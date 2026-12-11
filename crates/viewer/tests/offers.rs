@@ -573,7 +573,11 @@ fn a_failed_node_offers_no_product_door() {
     assert!(
         !viewer::test_support::product_commits(session.current())
             .iter()
-            .any(|commit| commit.op == SessionOp::AddToProduct { node: extrude, body: None }),
+            .any(|commit| commit.op
+                == SessionOp::AddToProduct {
+                    node: extrude,
+                    body: None
+                }),
         "and the product's recourse does not offer it either"
     );
 }

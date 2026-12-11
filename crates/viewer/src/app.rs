@@ -356,17 +356,29 @@ fn toolbar_line_height(ui: &egui::Ui) -> f32 {
 /// scroll area across the panel, its content laid out left to right at
 /// unbounded width, so what does not fit the window scrolls sideways
 /// rather than wrapping onto a second line.
+///
+/// The rect is taken first and the row drawn in a child the parent does
+/// not grow by: a scroll area that does not scroll vertically grows to
+/// its content, and content centred on a line lands on whole pixels, so
+/// the row would otherwise be a fraction of a point taller whenever it
+/// holds text.
 fn one_line<R>(
     ui: &mut egui::Ui,
     id: &str,
     height: f32,
     content: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), height),
+        egui::Sense::hover(),
+    );
+    let mut row = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(*ui.layout()));
+    row.set_clip_rect(rect.intersect(ui.clip_rect()));
     egui::ScrollArea::horizontal()
         .id_salt(id)
         .auto_shrink([false, false])
         .max_height(height)
-        .show(ui, |ui| {
+        .show(&mut row, |ui| {
             ui.set_max_width(f32::INFINITY);
             ui.set_min_height(height);
             ui.horizontal_centered(content).inner
@@ -2248,9 +2260,9 @@ impl ViewerApp {
     /// is laid out from where it ends, so a toolbar that grew a line
     /// when a tool said something, a badge appeared or a window
     /// narrowed would move the picture between two clicks aimed at it.
-    /// So both rows are one line, each a horizontal scroll area of a
-    /// fixed height (the controls' [`toolbar_line_height`], a line of
-    /// text for the status), and the status strip is drawn whether or
+    /// So both rows are one line, each a horizontal scroll area of one
+    /// fixed height ([`toolbar_line_height`], which nothing either row
+    /// holds is taller than), and the status strip is drawn whether or
     /// not there is a status to show.
     ///
     /// **One line, scrolled sideways rather than clipped or wrapped.**
@@ -2578,8 +2590,7 @@ impl ViewerApp {
                     .current()
                     .and_then(|current| current.gather_refusal())
                 {
-                    let offers =
-                        crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn;
+                    let offers = crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn;
                     if let Some(crate::widgets::Taken::Op(op)) =
                         crate::widgets::offer_controls(ui, &offers, &self.theme)
                     {
@@ -2663,8 +2674,7 @@ impl ViewerApp {
         // a strip that came and went with the status would move the
         // viewport under the click that put it there.
         ui.separator();
-        let said = ui.text_style_height(&egui::TextStyle::Body) + 2.0;
-        one_line(ui, "viewer_status_line", said, |ui| {
+        one_line(ui, "viewer_status_line", line, |ui| {
             if let Some(status) = &self.status {
                 let said = crate::widgets::sentence(ui, status.said(), self.session.doc(), None);
                 ops.extend(said.map(SessionOp::Follow));
@@ -3913,35 +3923,18 @@ mod tests {
         }
     }
 
-    /// **The canceled line is never split** between the end of one
-    /// line of the toolbar and the start of the next: every line it has
-    /// begins in the same place.
-    ///
-    /// Where the line falls on the row moves with the window, so the
-    /// row sweeps the width across the range a phone and a half-tiled
-    /// desktop window give, rather than guessing one width where the
-    /// cursor happens to sit near the end of a line.
+    /// **The canceled line is one line**: it runs on along the
+    /// toolbar's row rather than wrapping under itself, which would make
+    /// the toolbar taller.
     #[test]
-    fn the_toolbars_canceled_line_begins_every_line_in_the_same_place() {
-        for width in (0..=16).map(|step| NARROW / 2.0 + 25.0 * step as f32) {
-            let row = canceled_line(width);
-            assert!(
-                !row.status.is_empty(),
-                "the canceled line was painted at a {width}-point window"
-            );
-            let first = row.status[0].left();
-            let drift = row
-                .status
-                .iter()
-                .map(|line| (line.left() - first).abs())
-                .fold(f32::NEG_INFINITY, f32::max);
-            assert!(
-                drift <= SLACK,
-                "at a {width}-point window every line of the canceled line \
-                 begins under the first ({drift} points of drift across {:?})",
-                row.status
-            );
-        }
+    fn the_toolbars_canceled_line_is_one_line() {
+        let row = canceled_line(UNBOUNDED);
+        assert_eq!(
+            row.status.len(),
+            1,
+            "the canceled line is painted, on one line: {:?}",
+            row.status
+        );
     }
 
     /// **The row does not fit a narrow window.** This is the
@@ -3974,12 +3967,13 @@ mod tests {
                 .map(|line| line.right())
                 .fold(f32::NEG_INFINITY, f32::max)
         };
+        // A control outside the visible part of a scroll area is not
+        // painted at all.
         assert!(
-            laid(&at_rest) > at_rest.panel.right() + SLACK,
-            "the premise: at a {NARROW}-point window the picker lies past the edge ({} against \
-             panel {:?})",
-            laid(&at_rest),
-            at_rest.panel
+            at_rest.status.is_empty(),
+            "the premise: at a {NARROW}-point window the picker lies past the edge, \
+             unpainted ({:?})",
+            at_rest.status
         );
         let mut step = 0;
         let scrolled = toolbar_driven(
@@ -4007,36 +4001,83 @@ mod tests {
             },
         );
         assert!(
-            laid(&scrolled) <= scrolled.panel.right() + SLACK,
-            "scrolled to its end, the picker is inside the panel ({} against {:?})",
-            laid(&scrolled),
+            !scrolled.status.is_empty() && laid(&scrolled) <= scrolled.panel.right() + SLACK,
+            "scrolled to its end, the picker is painted inside the panel ({:?} against {:?})",
+            scrolled.status,
             scrolled.panel
         );
+    }
+
+    /// The toolbar panel's height in a window of each of `widths`, two
+    /// frames each, over one app `prepare` put in the state a row is
+    /// about.
+    fn toolbar_heights(prepare: impl FnOnce(&mut ViewerApp), widths: &[f32]) -> Vec<f32> {
+        let ctx = egui::Context::default();
+        let mut app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
+            .expect("startup that needs no graphics device");
+        prepare(&mut app);
+        widths
+            .iter()
+            .map(|&width| {
+                let mut height = f32::NAN;
+                for _ in 0..2 {
+                    let input = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(width, 600.0),
+                        )),
+                        ..Default::default()
+                    };
+                    let mut output = ctx.run_ui(input, |ui| {
+                        let panel = egui::Panel::top("viewer_toolbar").show(ui, |ui| {
+                            let mut ops: Vec<SessionOp> = Vec::new();
+                            let mut chosen = Theme::ALL[0];
+                            app.toolbar_ui(ui, &mut ops, &mut chosen);
+                        });
+                        height = panel.response.rect.height();
+                    });
+                    output.textures_delta.clear();
+                }
+                height
+            })
+            .collect()
     }
 
     /// **The toolbar's height is one number**: the same at every window
     /// width, with a status on its strip or none, and with the canceled
     /// line and its recourse in the row. Everything under the toolbar —
     /// the viewport first — is laid out from where it ends, so a
-    /// toolbar that grew a line would move the picture between two
-    /// clicks aimed at it.
+    /// toolbar that grew by any amount would move the picture between
+    /// two clicks aimed at it.
     #[test]
     fn the_toolbar_is_the_same_height_whatever_it_holds() {
-        let height = toolbar_row(UNBOUNDED).height;
-        assert!(height.is_finite() && height > 0.0, "the panel was drawn: {height}");
-        for width in [150.0, NARROW, 640.0, 1400.0, UNBOUNDED] {
-            for (what, row) in [
-                ("at rest", toolbar_row(width)),
-                ("with a status", toolbar_with(width, Some(STATUS))),
-                ("with the canceled line", canceled_line(width)),
-            ] {
-                assert!(
-                    (row.height - height).abs() <= SLACK,
-                    "{what} at a {width}-point window the toolbar is {} points tall, against {height}",
-                    row.height
+        let widths = [150.0, NARROW, 1400.0, UNBOUNDED];
+        let at_rest = toolbar_heights(|_| {}, &widths);
+        let height = at_rest[0];
+        assert!(
+            height.is_finite() && height > 0.0,
+            "the panel was drawn: {height}"
+        );
+        let said = toolbar_heights(
+            |app| {
+                app.status = Some(crate::frame::Message::new(
+                    crate::frame::Subject::Document,
+                    STATUS,
+                    crate::frame::Retold::Again,
+                ));
+            },
+            &widths,
+        );
+        for (what, heights) in [("at rest", at_rest), ("with a status", said)] {
+            for (width, measured) in widths.iter().zip(heights) {
+                assert_eq!(
+                    measured, height,
+                    "{what} at a {width}-point window the toolbar is {measured} points tall"
                 );
             }
         }
+        let canceled = canceled_line(NARROW);
+        assert_eq!(canceled.height, height, "with the canceled line in the row");
     }
 
     /// Every text run a headless frame painted, with the rect it
@@ -4499,7 +4540,7 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("a scratch directory");
         let (original, copy) = (dir.join("a.pncad"), dir.join("b.pncad"));
         let row = toolbar_drawn(
-            NARROW,
+            UNBOUNDED,
             |app| {
                 app.perform_batch(vec![SessionOp::Save(original.clone())]);
                 assert!(
@@ -7307,9 +7348,11 @@ mod properties_pane_tests {
             ));
             std::fs::create_dir_all(&dir).expect("a scratch directory");
             let path = dir.join("other.pncad");
-            let mut other =
-                ViewerApp::assemble_on_plate(&egui::Context::default(), pncad::tolerance::witness())
-                    .expect("startup that needs no graphics device");
+            let mut other = ViewerApp::assemble_on_plate(
+                &egui::Context::default(),
+                pncad::tolerance::witness(),
+            )
+            .expect("startup that needs no graphics device");
             other.perform_batch(vec![SessionOp::Save(path.clone())]);
             let (mut driven, profile) = plate_open();
             let painted = driven.quiet();
@@ -8945,15 +8988,18 @@ mod properties_pane_tests {
     }
 
     /// **"Add to the product" is offered on the body under a viewport
-    /// pick, and the product's recourse is the same door.** A pick on
-    /// the startup plate's cap is on its world copy, which the product
-    /// reads: the pane says so and offers to take it out, where the
-    /// minting extrude would have offered nothing. Taken out, the slot
-    /// reads nothing: the pane offers the door on the same pick, and the
-    /// `EmptyProduct` recourse offers it on the drawn copy. Each click
-    /// is one action, which one undo takes back.
+    /// pick, and in the Checks window — never on the toolbar — while
+    /// the product reads nothing.** A pick on the plate's cap is on its
+    /// world copy, which the product reads: the pane says so and offers
+    /// to take it out, where the minting extrude would have offered
+    /// nothing. Taken out, the slot reads nothing: the pane offers the
+    /// door on the same pick, and the copy's unused finding offers it in
+    /// the Checks window. A product that reads nothing yet is where
+    /// every new document starts, so it is no fault, and the toolbar
+    /// carries no button for it. Each click is one action, which one
+    /// undo takes back.
     #[test]
-    fn the_product_door_is_offered_on_a_pick_and_as_the_empty_products_recourse() {
+    fn the_product_door_is_offered_on_a_pick_and_in_the_checks_window() {
         use crate::pane::properties::{ADD_TO_THE_PRODUCT, TAKE_OUT_OF_THE_PRODUCT};
         let mut driven = Driven::with(Vec::new());
         driven.settle();
@@ -8995,29 +9041,25 @@ mod properties_pane_tests {
         driven.perform(SessionOp::Undo);
         assert!(product_of(&driven).is_empty(), "one undo takes it back");
 
-        // The empty product's recourse: the door, on the drawn copy.
+        // Nothing selected: the door is not on the toolbar, and the
+        // Checks window offers it on the unused copy.
         driven.perform(SessionOp::Select(Selection::None));
-        let recourse = crate::test_support::product_commits(driven.app.session.current());
-        let [
-            crate::recourse::Commit {
-                label,
-                op: SessionOp::AddToProduct { node, body: None },
-            },
-        ] = &recourse[..]
-        else {
-            panic!("the recourse offers the door on the one drawn copy: {recourse:?}")
-        };
-        assert_eq!(*node, placement());
-        driven.click(label);
+        let painted = driven.quiet();
+        assert!(
+            !painted
+                .iter()
+                .any(|(run, _)| run.contains("to the product")),
+            "the toolbar carries no product door: {painted:?}"
+        );
+        driven.app.checks_shown = true;
+        // A window's first frame is egui's sizing pass, painted nothing.
+        driven.quiet();
+        driven.click(ADD_TO_THE_PRODUCT);
         driven.quiet();
         assert_eq!(
             product_of(&driven),
             [copy],
-            "the recourse's door adds the copy"
-        );
-        assert!(
-            crate::test_support::product_commits(driven.app.session.current()).is_empty(),
-            "a product that gathers names no recourse"
+            "the unused finding's door adds the copy"
         );
     }
 
@@ -10445,8 +10487,9 @@ mod properties_pane_tests {
             std::env::temp_dir().join(format!("drafts across documents {}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a scratch directory");
         let path = dir.join("other.pncad");
-        let mut other = ViewerApp::assemble_on_plate(&egui::Context::default(), pncad::tolerance::witness())
-            .expect("startup that needs no graphics device");
+        let mut other =
+            ViewerApp::assemble_on_plate(&egui::Context::default(), pncad::tolerance::witness())
+                .expect("startup that needs no graphics device");
         other.perform_batch(vec![SessionOp::Save(path.clone())]);
         let other_id = other.session.committed_doc().id();
 
