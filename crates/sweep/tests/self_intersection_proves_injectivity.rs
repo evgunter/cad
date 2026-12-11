@@ -12422,12 +12422,13 @@ fn sector_rod<T: Scalar>(r: f64, theta: f64, phi: f64) -> topo::AtRestBody<T> {
 /// two walls
 /// (`work/embedwalk/a-turned-narrow-sector-of-a-thin-rod-spends-the-pair-budget-at-interval-below-1e-9.md`),
 /// pinned here so a move is seen. So is the 100° rod of radius `1e-6` a
-/// hundred units out, which refuses a cap against a wall on `Departure`
-/// as the whole rod of that radius there does
-/// (`work/embedwalk/a-thin-rod-a-hundred-units-out-refuses-a-cap-against-its-wall-on-departure.md`);
-/// below ε `1e-9` that pair spends the pair budget instead, at both
-/// scalars, the cap's and the wall's cells each going to their own
-/// depth floor (`topo::clearance`'s `at_floor`; measured at `1e-12`).
+/// hundred units out, which refuses a cap against a wall: it spends the
+/// pair budget there at both scalars, the cap's and the wall's cells
+/// each going to their own depth floor (`topo::clearance`'s
+/// `at_floor`; measured at the default ε and `1e-12`). Under the
+/// per-pair floor it refused that pair on `Departure`, as the whole rod
+/// of that radius there does
+/// (`work/embedwalk/a-thin-rod-a-hundred-units-out-refuses-a-cap-against-its-wall-on-departure.md`).
 #[test]
 fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
     use topo::clearance::Embedding;
@@ -12461,23 +12462,8 @@ fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
                 );
                 let refuses = posed && r <= 1e-4 && scalar == "Interval" && tol().eps() < 1e-9;
                 let far = pose == "a hundred units out" && r <= 1e-6;
-                let spends = far && tol().eps() < 1e-9;
-                let departs = far && !spends;
                 let read = match report.verdict {
                     Embedding::Embedded => !refuses && !far,
-                    Embedding::Refused(EngineRefusal::Uncertified {
-                        a,
-                        b,
-                        arm: CertificateArm::Departure,
-                        ..
-                    }) => {
-                        let [a, b] = [a, b].map(|f| surface(&body, f));
-                        departs
-                            && [(&a, &b), (&b, &a)].iter().any(|(cap, wall)| {
-                                matches!(cap, Surface::Plane { .. })
-                                    && matches!(wall, Surface::Cylinder { .. })
-                            })
-                    }
                     Embedding::Refused(EngineRefusal::Budget {
                         stop: CellBudget::Pairs { .. },
                         a,
@@ -12485,7 +12471,7 @@ fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
                     }) => {
                         let kinds = [a, b].map(|f| surface(&body, f));
                         (refuses && kinds.iter().all(|s| matches!(s, Surface::Cylinder { .. })))
-                            || (spends
+                            || (far
                                 && kinds.iter().any(|s| matches!(s, Surface::Plane { .. }))
                                 && kinds.iter().any(|s| matches!(s, Surface::Cylinder { .. })))
                     }
