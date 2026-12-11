@@ -545,6 +545,11 @@ fn ladder_roots<T: Decide>(
 /// starts.
 const SUBDIVISION_START: u32 = 16;
 
+std::thread_local! {
+    /// Probe: the walk's starting piece count.
+    pub static START: core::cell::Cell<u32> = const { core::cell::Cell::new(SUBDIVISION_START) };
+}
+
 /// Where a piece may be split, as shares of its width, tried in order
 /// until the residual's sign there is definite. The same shares, of one
 /// starting piece, are the offsets tried for the turn's first cut.
@@ -955,7 +960,7 @@ fn subdivision<T: Decide>(
     // last end is the first a turn on.
     // `θ` is an angle by construction: one turn of it, cut and closed.
     let turn = Period::<T>::angle();
-    let n = SUBDIVISION_START;
+    let n = START.with(core::cell::Cell::get);
     let piece = turn.length() / T::integer(n);
     let base = (t0 + t1) / two - turn.half();
     let mut ends: Vec<(T, Sign)> = (0..n)

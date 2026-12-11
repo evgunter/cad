@@ -374,6 +374,57 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         })
     }
 
+    /// Probe (remedy two, (i)): `Σ k⁴Aₖ` with `F`'s 16 point values and
+    /// the transform in double-double, rounded once at the end.
+    pub fn poly_fourth_dd(&self, degree: u8) -> T {
+        #[cfg(feature = "test-support")]
+        {
+            use crate::curve_face::conic_oracle::exact::Dd;
+            let Surface::Torus(l, big, r) = self.surface else { return T::zero() };
+            let f = |x: T| format!("{x:?}").parse::<f64>().unwrap_or(f64::NAN);
+            let (a, b) = self.conic.semi_axis_vectors();
+            let e = self.conic.point_at(T::zero()) - l.origin - a;
+            let ax = l.dir.get();
+            let v3 = |v: Vec3<T>| [f(v.x), f(v.y), f(v.z)];
+            let (a, b, e, ax) = (v3(a), v3(b), v3(e), v3(ax));
+            let (big, r) = (f(big), f(r));
+            let half = Dd::of(0.5);
+            let r2 = Dd::of(2.0).sqrt();
+            let c1 = Dd::of(2.0).add(r2).sqrt().mul(half);
+            let s1 = Dd::of(2.0).sub(r2).sqrt().mul(half);
+            let c2 = r2.mul(half);
+            let zero = Dd::of(0.0);
+            let table = |j: usize| -> (Dd, Dd) {
+                let j = j % 16;
+                let (c, s) = match j % 4 { 0 => (Dd::of(1.0), zero), 1 => (c1, s1), 2 => (c2, c2), _ => (s1, c1) };
+                match j / 4 { 0 => (c, s), 1 => (zero.sub(s), c), 2 => (zero.sub(c), zero.sub(s)), _ => (s, zero.sub(c)) }
+            };
+            let fv: Vec<Dd> = (0..16).map(|j| {
+                let (cj, sj) = table(j);
+                let q: [Dd; 3] = core::array::from_fn(|i| Dd::of(e[i]).add(cj.mul(Dd::of(a[i]))).add(sj.mul(Dd::of(b[i]))));
+                let z = q[0].mul(Dd::of(ax[0])).add(q[1].mul(Dd::of(ax[1]))).add(q[2].mul(Dd::of(ax[2])));
+                let x: [Dd; 3] = core::array::from_fn(|i| q[i].sub(z.mul(Dd::of(ax[i]))));
+                let rho = x[0].mul(x[0]).add(x[1].mul(x[1])).add(x[2].mul(x[2])).sqrt();
+                let y = rho.sub(Dd::of(big));
+                let gg = y.mul(y).add(z.mul(z)).sub(Dd::of(r).mul(Dd::of(r)));
+                gg.mul(gg.add(Dd::of(4.0 * big).mul(rho)))
+            }).collect();
+            let mut sum = 0.0f64;
+            for k in 1..=usize::from(degree) {
+                let (mut cc, mut ss) = (zero, zero);
+                for (j, v) in fv.iter().enumerate() { let (cj, sj) = table(j * k); cc = cc.add(v.mul(cj)); ss = ss.add(v.mul(sj)); }
+                let (cc, ss) = (cc.mul(Dd::of(0.125)), ss.mul(Dd::of(0.125)));
+                let amp = cc.mul(cc).add(ss.mul(ss)).sqrt();
+                sum += (k as f64).powi(4) * amp.to_f64();
+            }
+            T::from_f64(sum)
+        }
+        #[cfg(not(feature = "test-support"))]
+        {
+            self.poly_fourth(degree)
+        }
+    }
+
     /// Probe (remedy two): a ceiling on the cofactor `F/δ =
     /// (δ + 2r)(G + 4Rρ)` over `[m − w, m + w]`.
     pub fn cofactor_hi(&self, m: T, w: T) -> T {
@@ -576,7 +627,14 @@ pub(crate) fn walk<T: Decide>(
     if std::env::var("CDW_R2").is_ok() && matches!(surface, Surface::Torus(..)) {
         let Surface::Torus(l, big, r) = surface else { unreachable!() };
         let pj = |theta: T| distance.poly_jet(theta);
-        let m4 = distance.poly_fourth(degree);
+        let m4 = if std::env::var("CDW_DDSUM").is_ok() { distance.poly_fourth_dd(degree) } else { distance.poly_fourth(degree) };
+        let closed = (big + r) / (big - r);
+        let start32 = std::env::var("CDW_START32").ok().and_then(|v| v.parse::<f64>().ok());
+        if let Some(th) = start32
+            && matches!(decide("probe_start32", Margin::sign_of(closed - T::from_f64(th)), Band::enclosure_sign()), Ok(Sign::Positive))
+        {
+            crate::half_angle::START.with(|c| c.set(32));
+        }
         let ceil = |m: T, w: T| distance.cofactor_hi(m, w);
         // The meter reads F at the root: res·2r·Q, Q = (ρ + R)² + z² − r²
         // read at the point, its bound scaled alike; ceiling 1.
@@ -632,7 +690,7 @@ pub(crate) fn walk<T: Decide>(
         let meter = if posed {
             meter.map(|m| RootSlack { row: m.row, residual: &plain as &dyn Fn(T) -> Rounded<T>, f_per_metre_hi: T::one(), pose: Some(&pose) })
         } else { meter };
-        return certified_subdivision_past(
+        let out = certified_subdivision_past(
             Terms::Local(Local {
                 at: &pj,
                 fourth: Fourth::Everywhere(m4),
@@ -653,6 +711,8 @@ pub(crate) fn walk<T: Decide>(
             meter.as_ref(),
             band,
         );
+        crate::half_angle::START.with(|c| c.set(16));
+        return out;
     }
     let jet = |theta: T| distance.jet(theta);
     let over = |m: T, w: T| distance.fourth(m, w);
