@@ -739,6 +739,20 @@ body has the reasons):
   filed the same day sit on PYDOOR (bolt circle, document STEP export)
   and TRACE (a profile on a face's trace); a crossing on one scene is
   announced on that program's log. (DOCTAIL orchestrator)
+- 2026-12-11 — **PR 8979 (`doctail/tour-datum`) merges**, closing
+  `no-tour-scene-authors-a-datum`: the bracket's trim plane is a
+  `Node::Datum` on the extrude's space. Opus 5.5 implementer (subagent);
+  single STYLE review on Opus 5.5, verdict mergeable, no MAJOR. Fix
+  pass took MINOR-1 (the datum targets the extrude directly, no space
+  lookup), MINOR-2 (impeller's and diefillet's corner-read frames are
+  deferred to the new P3 row
+  `a-frame-built-from-corner-reads-where-a-datum-reads-naturally`, not
+  rejected), MINOR-3 (the turntable row records the re-check: a datum
+  does not help it), NOTE-1 and S1/S2/S4 (stale `Node::Part` comments in
+  viewer and editor-core fixed as drive-bys); S3 and S7 declined. No
+  library gap filed: the missing `DocEdit::datum` is not one, since the
+  generic insert is every node's door. CIW's corpus-datum row stays
+  CIW's. (DOCTAIL orchestrator)
 - 2026-12-11 — **PR 8978 (`doctail/tour-hollow-tube`) merges**, closing
   `the-tours-hollow-tube-has-no-recipe-spelling`: `tubewall`'s elbow
   gains a `Node::HollowTube` recipe twin held equal to the door's body.
