@@ -6510,7 +6510,7 @@ pub struct EmbeddingReport {
 /// candidate's carriers ([`Candidate::enclosure`]), is least at its
 /// upper end, decided at the strict site, where a separation in the band
 /// is a coincidence. A pair of one face that the face itself joins
-/// within the band ([`Enclosure::joins`]) is one point of the boundary
+/// within the band (`Enclosure::joins`) is one point of the boundary
 /// there, so it is passed over for the next.
 ///
 /// **`band` beside a verdict decided at a tolerance.** Nothing ties the
