@@ -474,5 +474,3 @@ mod a_thin_lemons_poles_are_its_rows;
 mod route_rows;
 #[path = "the_one_slit_band.rs"]
 mod the_one_slit_band;
-#[path = "u12_battery.rs"]
-mod u12_battery;
