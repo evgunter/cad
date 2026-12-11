@@ -2,12 +2,11 @@
 id: plane-nurbs-certificate-bound-does-not-refine-with-eps
 kind: issue
 title: Limb 2's between-samples bound is a function of a FIXED sample schedule, so an exact intensional description refuses at small enough epsilon
-status: open
+status: parked
 opened: 2026-09-15
 priority: P1
 cost: H
-design: true
-pr: 8918
+blocked_on: [a-node-arcs-chord-misses-its-at-rest-chart-image]
 ---
 
 
@@ -269,4 +268,13 @@ cause.
 
 ## Weighed (2026-12-10, `[ev]` PR 8918)
 
-Two designers agree: one chart-row derivation in geom-brep, shared by the pcurve mint and every edge lane; on a spline chart limbs 1–2 are that row's certificate; derive-only; the image's own miss never refuses the edge. A probe switching only the plane lane to `general_chart_image` certifies `a_tilted_caps_marched_rim_refuses_at_its_certificate` at ε 1e-6, 1e-9 and 1e-12; that switch runs now as unit `ssiedge/plane-lane-climb`. The rest waits on Ev's answer on PR 8918.
+Two designers agree: one chart-row derivation in geom-brep, shared by the pcurve mint and every edge lane; on a spline chart limbs 1–2 are that row's certificate; derive-only; the image's own miss never refuses the edge. A probe switching only the plane lane to `general_chart_image` certifies `a_tilted_caps_marched_rim_refuses_at_its_certificate` at ε 1e-6, 1e-9 and 1e-12; that interim unit was stood down (PR 8933, closed unmerged), since PR 7537 supersedes it.
+
+## Decided (Ev, PR 8918, 2026-12-11)
+
+- **One proof.** On a spline chart, the edge certificate's limbs 1–2 are the pcurve row's certificate, read off the row the one image function returns. That is the function of PR 7032/7758, built as SECTARMS' PR 7537. The edge does not re-prove them with its own limb-2 code. Ev: "sounds good". The text is `crates/geom-brep/README.md` C2, not DESIGN.md.
+- **A cap reached is its own typed failure.** It is neither a refusal of the edge nor "not yet", and never a panic. Its kernel-wide form is SCALAR's `a-reached-cap-has-no-typed-refusal-of-its-own`.
+
+What remains is a unit on top of PR 7537, so this row is parked on it:
+- the edge lanes read limbs 1–2 off the row;
+- the image's cap is typed as a cap reached. It can take SCALAR's type if that has landed, or name the cap in a typed arm of its own until it does.
