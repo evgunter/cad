@@ -1,13 +1,16 @@
-//! **Running error bounds** — a value carried with a first-order bound
-//! on its accumulated rounding.
+//! **Running error bounds**: a value carried with a first-order bound
+//! on its accumulated rounding ([`Rounded`], [`Tracked`]), the doors that
+//! read several such bounds as one, and the charges built on the unit
+//! roundoff ([`rounding_charge`], [`direction_rounding`]).
 //!
-//! Under DESIGN `[simple.conditioned]` nothing at `f64` charges, pads or
-//! estimates float rounding: what must account for it is evaluated at
-//! `Interval`, whose enclosure is the bound. The doors here are read by
-//! production sites owed a re-posing (a distance form, a pose decided
-//! first), each counted as `re-pose` by
-//! `scripts/gates/bare-rounding-sites.tsv`. They are no home for a new
-//! charge, and a door goes with its last such site.
+//! The rule they are read under is DESIGN `[simple.conditioned]`: at
+//! `f64` nothing charges, pads or estimates float rounding, and what
+//! must account for it is evaluated at `Interval`, whose enclosure is the
+//! bound. Uses of this module outside `geom-core` are counted by
+//! `scripts/gates/bare-rounding-allowlist.sh` (its header names what it
+//! cannot see) and listed with their reasons in
+//! `scripts/gates/bare-rounding-sites.tsv`; this module is no home for a
+//! new charge.
 //!
 //! Each correctly rounded operation adds `u·|result|`, `u` the unit
 //! roundoff ([`UNIT_ROUNDOFF`]), and carries its operands' bounds

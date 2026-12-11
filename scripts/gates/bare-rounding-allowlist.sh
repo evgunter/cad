@@ -76,8 +76,9 @@
 #   fixture     test-support code compiled into the library (`prod`
 #               scope only).
 #
-# A call of one of `running`'s doors is a charge like any other: a
-# `prod` row carrying one is `re-pose`.
+# A use of one of `running`'s doors is counted as a site like any
+# other, and no reason is a door's own: its row carries the reasons
+# above that its file's sites have.
 #
 # WHAT REDS:
 #

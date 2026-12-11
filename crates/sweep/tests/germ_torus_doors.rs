@@ -21,9 +21,8 @@
 //!
 //! 1. the operand gate's KIND roster, which had no torus;
 //! 2. the circle rung on the waist's seam meridian against the other
-//!    half's waist — a coincident pair whose sampled clearance reads
-//!    definitely negative, so the glued cover behind it could not be
-//!    reached on the enclosures; the carrier-identity rung answers first;
+//!    half's waist — a coincident pair, which the carrier-identity rung
+//!    glues as a continuation before any clearance is read;
 //! 3. face-level containment on a torus face, which answered nothing;
 //! 4. the sector walk's outward normal on a torus face, which had no
 //!    arm.

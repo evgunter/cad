@@ -624,8 +624,8 @@ pub(crate) fn chord_dip_charge<T: Real>(f2: T, step: T) -> T {
 /// `⊥(C(θ) − o) = e + a·⊥û cos θ + b·⊥v̂ sin θ` is a first harmonic, so
 /// its squared length is EXACTLY this polynomial, `[c₀ − A₁ − A₂,
 /// c₀ + A₁ + A₂]` bounds its range, and the coefficients are the roots'
-/// own input — the one home of this algebra, read by the whole-turn
-/// range here and by the boolean's conic root doors. On a circle against
+/// own input — the one home of this algebra, read by `curve_face`'s
+/// conic root doors. On a circle against
 /// a sphere `c₂` is `(a² − b²)/4r = 0` and `s₂ = ab·(û·v̂)/2r` is
 /// rounding: the residual is the first harmonic
 /// [`CircleSphereHarmonic`] reads off it.
@@ -1488,8 +1488,8 @@ pub fn conic_quadric_residual<T: Real>(
 /// `|C(θ) − c|² = |e|² + ρ² + 2ρ(e·û cos θ + e·v̂ sin θ)` with
 /// `e = C₀ − c`, and `û ⊥ v̂` unit makes the `θ`-dependence exactly one
 /// harmonic, so `[lo, hi] = [c₀ − A₁, c₀ + A₁]` is the residual's EXACT
-/// range — the one home of this algebra, read by the whole-turn range
-/// here and by the boolean's circle × sphere root door.
+/// range — the one home of this algebra, read by `curve_face`'s
+/// circle × sphere door.
 ///
 /// The extremes are evaluated FACTORED, `(D∓ − r)(D∓ + r)/2r` with
 /// `D∓ = |(|e_uv| ∓ ρ, e·n̂)|` the distances from the sphere's centre to

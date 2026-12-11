@@ -27,6 +27,10 @@ so a charge behind a door is a charge.
    `harmonic_curvature_bound` and `sample_rounding`. The caller list is
    confirmed against the tree first; a reader that turns out to have a
    production caller stays and is reported.
+   - `euclidean` stays: its one caller is `Tracked::net_drift`, inside
+     `running`, which `spline-control-drift-is-not-charged-and-tracked-is-retired` retires.
+   - `Rounded::abs` stays: `implicit::conic_cone_residual` reads it,
+     and `curve_face::conic_quadric` reads that in production.
 2. Delete `scripts/gates/rounded-bound-reads.{sh,counts}` and the
    bare-rounding gate's reason `door`; each row that carried it becomes
    `re-pose`.
