@@ -1307,7 +1307,7 @@ Flagged, NOT fixed here (dispositions):
   comparand is `R − c`: `R` one cell's least distance from the locus
   less the other's greatest, each read off the cell's hull as a cover
   (`Cover::range_about`), a curved cell's met with its carrier at its
-  level (`Cover::wall`, `Surface::cover`), and a point set's least
+  level (`Surface::level_over`), and a point set's least
   distance from a line or a point raised to its offsets' least reading
   along one direction (`least_off`, a direction that only chooses).
   Distance from a line, a point

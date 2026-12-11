@@ -1,7 +1,8 @@
 //! **Geom's readings of the region an entity can occupy**: a bounded
 //! carrier whole ([`Surface::cover`], [`Curve3::cover`]), a carrier over
-//! a chart rectangle ([`Surface::cover_over`]) and a curve over a span
-//! ([`Curve3::cover_over`]). Each is one exhaustive match over its kind,
+//! a chart rectangle ([`Surface::cover_over`]), a carrier at its level
+//! about a site over another region ([`Surface::level_over`]) and a
+//! curve over a span ([`Curve3::cover_over`]). Each is one exhaustive match over its kind,
 //! and the only kind matches a cover has: a kind added to either enum
 //! does not compile until its arm says what region it occupies.
 //!
@@ -125,6 +126,48 @@ impl<T: Real> Surface<T> {
                 v,
             )),
             Surface::Nurbs(_) | Surface::Approx(_) => self.cover(),
+        }
+    }
+
+    /// **Whether the carrier lies at a level about a site**
+    /// ([`Self::level_over`]): a cylinder, a sphere, a torus or a spindle
+    /// sheet.
+    #[must_use]
+    pub fn lies_at_a_level(&self) -> bool {
+        match self {
+            Surface::Cylinder { .. }
+            | Surface::Sphere { .. }
+            | Surface::Torus { .. }
+            | Surface::Spindle { .. } => true,
+            Surface::Plane { .. }
+            | Surface::Cone { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => false,
+        }
+    }
+
+    /// **The carrier whole at its level about a site, over what `within`
+    /// holds**, for a reader that meets it with a piece of the carrier's
+    /// own region (a cell's cover over its chart rectangle): a cylinder's
+    /// wall over the heights `within` spans ([`Cover::wall`]), at its
+    /// radius about its axis line; a sphere's, a torus's or a spindle
+    /// sheet's surface ([`Self::cover`]), at its radius about its centre
+    /// or its minor radius about its core circle. Each holds every point
+    /// of the carrier that `within` holds. `None` for a carrier at no
+    /// level (a plane, a cone, whose distance from its axis grows along
+    /// each generator, and a spline), and for a datum that is not a
+    /// finite number.
+    #[must_use]
+    pub fn level_over(&self, within: &Cover<T>) -> Option<Cover<T>> {
+        match self {
+            Surface::Cylinder { frame, radius } => Cover::wall(frame, radius.get(), within),
+            Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
+                self.cover().ok()
+            }
+            Surface::Plane { .. }
+            | Surface::Cone { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
         }
     }
 

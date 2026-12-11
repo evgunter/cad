@@ -9,5 +9,5 @@ crates/geom-core/src/interval.rs 1
 crates/geom-core/src/interval/certification.rs 1
 crates/geom-core/src/linalg/unit_vec2.rs 1
 crates/geom-core/src/sym/point.rs 1
-crates/topo/src/clearance.rs 4
+crates/topo/src/clearance.rs 5
 crates/topo/src/offset_derive.rs 1

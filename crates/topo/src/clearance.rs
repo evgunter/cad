@@ -5424,8 +5424,8 @@ fn depth_read<T: geom_brep::ScalarLanes>(
 /// hulls, each plane face's cell read as the face's part of it where
 /// `parts` asks (the injectivity question, as [`parted_on_faces`] reads
 /// it). `false` at once where neither carrier lies at a level about a
-/// locus ([`level_of`]), so a pair of planes, cones or splines reads
-/// nothing here.
+/// locus ([`Surface::lies_at_a_level`]), so a pair of planes, cones or
+/// splines reads nothing here.
 fn parted_about_loci<T: Real>(
     locals: &mut LocalMemo,
     task: &Task,
@@ -5434,7 +5434,7 @@ fn parted_about_loci<T: Real>(
     band: Band,
     parts: bool,
 ) -> bool {
-    if !holds_level(&x.surface) && !holds_level(&y.surface) {
+    if !x.surface.lies_at_a_level() && !y.surface.lies_at_a_level() {
         return false;
     }
     let pair = task.pair;
@@ -5447,71 +5447,26 @@ fn parted_about_loci<T: Real>(
     };
     let ha = hull(false, task.i, x, pair.a);
     let hb = hull(true, task.j, y, pair.b);
-    apart_about_loci(
-        (&x.surface, pair.a, &ha),
-        (&y.surface, pair.b, &hb),
-        c,
-        band,
-    )
-}
-
-/// Whether `surface` lies at a level about a locus ([`level_of`]).
-fn holds_level(surface: &Surface<Interval>) -> bool {
-    matches!(
-        surface,
-        Surface::Cylinder { .. }
-            | Surface::Sphere { .. }
-            | Surface::Torus { .. }
-            | Surface::Spindle { .. }
-    )
-}
-
-/// **The carrier whole about its locus, over what `within` holds**: a
-/// cylinder's wall over the heights `within` spans ([`Cover::wall`]),
-/// at its radius about its axis line; a sphere's, a torus's or a
-/// spindle sheet's surface ([`Surface::cover`]), at its radius about
-/// its centre or its minor radius about its core circle. `None` for any
-/// other carrier: a plane, a spline and a cone lie at no level, a cone's
-/// distance from its axis growing along each generator.
-fn level_of(surface: &Surface<Interval>, within: &Cover<Interval>) -> Option<Cover<Interval>> {
-    match surface {
-        Surface::Cylinder { frame, radius } => Cover::wall(frame, radius.get(), within),
-        Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
-            surface.cover().ok()
-        }
-        Surface::Plane { .. } | Surface::Cone { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-            None
-        }
-    }
+    apart_about_loci((&x.surface, &ha), (&y.surface, &hb), c, band)
 }
 
 /// **The points whose convex hull holds what is read of a cell**, where
 /// the hull is a point set: a net's points, a part's corners (each
 /// point of a part lies in the hull of some piece's quadrilateral's
-/// corners, so in the hull of all of them), a box's one enclosed point,
-/// and a plane's chart cell's four corners, the plane affine in its
-/// chart. `None` for any other carrier's chart cover, which is read as
-/// its cover.
-fn hull_points(
-    surface: &Surface<Interval>,
-    cell: Cell,
-    hull: &Hull,
-) -> Option<Vec<Point3<Interval>>> {
+/// corners, so in the hull of all of them) and a box's one enclosed
+/// point. `None` for a chart's cover, which is read as its cover.
+fn hull_points(hull: &Hull) -> Option<Vec<Point3<Interval>>> {
     match *hull {
         Hull::Net(ref points) => Some(points.clone()),
         Hull::Part(ref pieces) => Some(pieces.iter().flatten().flatten().copied().collect()),
         Hull::Box(enc) => Some(vec![enc]),
-        Hull::Chart(_) => matches!(surface, Surface::Plane { .. }).then(|| {
-            let at = |u: f64, v: f64| surface.eval(Interval::from_f64(u), Interval::from_f64(v));
-            let ((u0, u1), (v0, v1)) = (cell.u, cell.v);
-            vec![at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)]
-        }),
+        Hull::Chart(_) => None,
     }
 }
 
 /// **A cell's hull as a cover**, read about a locus: a point set's
 /// convex hull ([`hull_points`]), or a chart's cover as it is. Met with
-/// the cell's carrier at its level where it has one ([`level_of`]):
+/// the cell's carrier at its level where it has one ([`Surface::level_over`]):
 /// each point of a face in the cell is a point of its carrier, a capped
 /// cell's cap among them. `None` where a hull holds a coordinate that is
 /// not a finite number.
@@ -5527,7 +5482,7 @@ fn locus_cover(
             unreachable!("a point set's hull is read off its points")
         }
     }?;
-    Some(match level_of(surface, &base) {
+    Some(match surface.level_over(&base) {
         Some(level) => base.meet(level),
         None => base,
     })
@@ -5619,12 +5574,12 @@ fn range_from(
 /// that does not certify decides nothing. Only that sign is read: the
 /// gap bounds the separation from below and from nowhere above.
 fn apart_about_loci(
-    (sa, a, ha): (&Surface<Interval>, Cell, &Hull),
-    (sb, b, hb): (&Surface<Interval>, Cell, &Hull),
+    (sa, ha): (&Surface<Interval>, &Hull),
+    (sb, hb): (&Surface<Interval>, &Hull),
     c: Interval,
     band: Band,
 ) -> bool {
-    let (pa, pb) = (hull_points(sa, a, ha), hull_points(sb, b, hb));
+    let (pa, pb) = (hull_points(ha), hull_points(hb));
     let (Some(ca), Some(cb)) = (
         locus_cover(sa, ha, pa.as_deref()),
         locus_cover(sb, hb, pb.as_deref()),
@@ -10895,8 +10850,8 @@ mod radial_rows {
 
     fn apart(a: &Read, b: &Read, c: f64, band: Band) -> bool {
         apart_about_loci(
-            (&a.surface, a.cell, &a.hull),
-            (&b.surface, b.cell, &b.hull),
+            (&a.surface, &a.hull),
+            (&b.surface, &b.hull),
             Interval::from_f64(c),
             band,
         )

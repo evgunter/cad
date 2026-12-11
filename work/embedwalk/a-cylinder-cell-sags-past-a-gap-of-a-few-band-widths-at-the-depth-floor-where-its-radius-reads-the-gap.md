@@ -84,7 +84,7 @@ leave it open (`parted_about_loci`, site `clearance_radial_gap`). The
 loci are a cylinder's axis, a sphere's centre, and a torus's or a
 spindle sheet's core circle. Each cell's hull is read as a cover
 (`Cover::range_about`), and a curved cell's hull is met with its
-carrier at its level (`Cover::wall`, `Surface::cover`). A point set's least
+carrier at its level (`Surface::level_over`, a new reading in `geom`'s cover module). A point set's least
 distance from a line or a point is read along the direction to its
 nearest point (`least_off`), not off its ball. That is the partner
 outside the radius, whose least radius is not at a corner. A cone is
