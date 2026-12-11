@@ -603,6 +603,53 @@ fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds() {
     }
 }
 
+/// **A circle elbow's pinched wall is never read crossing itself.** The
+/// elbow above at `d = 300 ε` in its plane: near (1, 0, 0) each wall's
+/// rulings are about `d · angle` long, so two stations of one ruling a
+/// few hundredths of it apart sit under the band. The face joins them
+/// along that ruling, so they are one point of the boundary there, and
+/// the verdict door must not read them as a crossing. Asked at the
+/// gate's budgets, the door may answer `Embedded` or refuse. Red if it
+/// reads `Crosses` on this valid body.
+#[test]
+fn a_circle_elbows_pinched_wall_never_reads_crossing_itself() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).expect("the witness tolerance has a band");
+    for angle in [0.1, 0.4, 1.2] {
+        let d = 300.0 * tol.eps();
+        let ps = places(
+            &[
+                Affine3::identity(),
+                turn([1.0 + d, 0.0, 0.0], [0.0, 1.0, 0.0], angle),
+            ],
+            tol,
+        );
+        let out = loft_body::<f64>(&vec![circle(1.0, 45f64.to_radians()); 2], &ps, 1, tol)
+            .unwrap_or_else(|e| panic!("turn {angle}: the elbow builds: {e:?}"));
+        let of = out.body.geometric();
+        let faces = of.body().faces().map(|(k, _)| k).collect();
+        let report = embedded(
+            &of,
+            faces,
+            band,
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        println!(
+            "[pinched elbow] turn {angle}: {:?} {:?}",
+            report.verdict, report.receipt
+        );
+        assert!(
+            !matches!(report.verdict, Embedding::Crosses(_)),
+            "turn {angle}: the valid elbow is read crossing itself: {:?}",
+            report.verdict
+        );
+    }
+}
+
 /// **An elbow's verdict does not depend on its spelling.** The unit
 /// circle turned about an axis outside it, in its plane or tilted
 /// 0.3 rad out of it, authored from every 45° and in both senses:
