@@ -2635,7 +2635,10 @@ impl Site {
             .or_else(|| wide(within, 0.25))
             .unwrap_or(NOTHING_DRAWN);
         let centre = within.map_or([0.0, 0.0], |[lo, hi]| {
-            [0.5 * (lo[0] + hi[0]), 0.5 * (lo[1] + hi[1])]
+            [
+                pncad::geom::mid_param(lo[0], hi[0]),
+                pncad::geom::mid_param(lo[1], hi[1]),
+            ]
         });
         // The chain's last leg, from the leg end before the pen's.
         let last_leg = (1..before.len())
