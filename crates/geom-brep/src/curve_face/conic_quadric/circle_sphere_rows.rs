@@ -560,11 +560,11 @@ fn the_interval_lane_encloses_the_oracle_roots() {
 /// direction became a `UnitVec3`.)
 #[test]
 fn a_line_through_a_sphere_has_two_roots_on_it_and_a_clear_one_misses() {
-    use crate::curve_face::line_quadric::{About, WallRoots, line_sphere_roots};
+    use crate::curve_face::line_quadric::{WallRoots, line_sphere_roots};
     let (c, r) = (Point3::new(0.0, 0.0, -0.5), 0.3);
     let q = Point3::new(0.06, 0.0, -0.92);
     for d in [Vec3::new(0.0, 0.0, 1.0)] {
-        let WallRoots::Two(ts, _) = line_sphere_roots(
+        let WallRoots::Two(ts) = line_sphere_roots(
             geom::Line {
                 origin: q,
                 dir: geom::stated_direction(d),
@@ -572,7 +572,6 @@ fn a_line_through_a_sphere_has_two_roots_on_it_and_a_clear_one_misses() {
             c,
             r,
             band(),
-            About::Start,
         )
         .unwrap() else {
             panic!("the line along {d:?} crosses the sphere");
@@ -592,7 +591,6 @@ fn a_line_through_a_sphere_has_two_roots_on_it_and_a_clear_one_misses() {
                 c,
                 r,
                 band(),
-                About::Start
             )
             .unwrap(),
             WallRoots::Miss
@@ -606,7 +604,6 @@ fn a_line_through_a_sphere_has_two_roots_on_it_and_a_clear_one_misses() {
                 c,
                 r,
                 band(),
-                About::Start
             )
             .unwrap(),
             WallRoots::Tangent

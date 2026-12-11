@@ -172,6 +172,23 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     // the axis, where the skew pose's re-posed line reads inside the zero
     // band at ε 1e-12; the mapped source then reads `[0, 1.06e-12]`, the
     // rounding fringe.
+    //
+    // Read from the line's datum, the incidence clears where it read in
+    // band, and the twin refuses one decision on: whether a sector
+    // enters material (`enters_material`), its enclosure
+    // `[−5.70e-12, 5.70e-12]`, again the rounding fringe.
+    if let BooleanError::Escalated {
+        decision: topo::BooleanDecision::Coincidence(topo::Coincide::SectorSide, _),
+        diag,
+    } = reposed
+    {
+        assert_eq!(
+            diag.predicate,
+            Some("enters_material"),
+            "{what}: the escape admits its site's measured predicate alone; direct {d}, re-posed {r}"
+        );
+        return;
+    }
     let (source, site_predicate) = match reposed {
         BooleanError::CrossingInsertion { source, .. } => (source, "carrier_matches_mapped_source"),
         BooleanError::Join(j) => match j.error() {
@@ -179,7 +196,7 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
             _ => panic!("{what}: the only admitted escape is a certification escalation; got {r}"),
         },
         _ => panic!(
-            "{what}: the only admitted escape is a crossing-insertion or join edge's \
+            "{what}: the only admitted escape is a crossing-insertion, join edge or sector side's \
              escalation; got {r}"
         ),
     };

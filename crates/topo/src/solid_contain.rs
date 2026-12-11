@@ -228,8 +228,7 @@ use crate::splitting::containment::{
 use crate::validate::decide;
 use geom_brep::PlaneDesc;
 use geom_brep::curve_face::line_quadric::{
-    About, ConeRoots, WallRoots, line_cone_roots, line_sphere_roots, line_torus_roots,
-    line_wall_roots,
+    ConeRoots, WallRoots, line_cone_roots, line_sphere_roots, line_torus_roots, line_wall_roots,
 };
 use geom_brep::quartic::QuarticRoots;
 use geom_brep::roots::{Found, RootRefusal, Roots, Unsettled};
@@ -2802,13 +2801,12 @@ pub(crate) struct RayHit<T> {
     /// crossing, or where the ray passes an edge, within the band of
     /// both its faces.
     pub(crate) at: T,
-    /// The rounding a face's crossing read off its carrier is charged:
-    /// `pair` orders two crossings only past both. For a plane's
-    /// ([`PlaneCross`]) and a wall's, sphere's or cone's root
-    /// ([`geom_brep::curve_face::line_quadric::Centred::roots`]) it bounds `at`'s rounding to first order. For
-    /// a torus's root it is the moving back of the depressed quartic's
-    /// root alone: the quartic's own root error is not in it. Zero for an
-    /// edge's passage, which its span holds, and for a mark.
+    /// The rounding a crossing read off its carrier is charged: `pair`
+    /// orders two crossings only past both. A cone's root carries its
+    /// quadratic's charge (`line_quadric::ConeCharge`, read at that root);
+    /// a torus's the moving back of the depressed quartic's root. Zero for
+    /// a plane's, a wall's and a sphere's, each read on its pose's definite
+    /// arm, for an edge's passage, which its span holds, and for a mark.
     pub(crate) slack: T,
     /// What the ray reads nothing at here ([`edge_meets`]), if anything:
     /// a mark counts nothing and is sideless, so it matters only where
@@ -2990,10 +2988,6 @@ struct PlaneCross<T: geom_core::Real> {
     face: FaceKey,
     normal: Vec3<T>,
     t: T,
-    /// A bound on `t`'s rounding: `(o − q)·n̂` and `d·n̂` each off by
-    /// [`geom_core::rounding_charge`] of the lengths they are read at,
-    /// over the ray's rate off the plane.
-    slack: T,
     p: Point3<T>,
     outward: Sign,
 }
@@ -3756,7 +3750,7 @@ fn carrier_roots<T: geom_brep::ScalarLanes>(
                     radius,
                     sense,
                     ..
-                } => match line_wall_roots(ray.line(), wall, radius, reach, band, About::Nearest)
+                } => match line_wall_roots(ray.line(), wall, radius, reach, band)
                     .map_err(|fault| escalate(fault.diag))?
                 {
                     WallRoots::Miss => missed.push(face),
@@ -3766,9 +3760,9 @@ fn carrier_roots<T: geom_brep::ScalarLanes>(
                         }
                     }
                     WallRoots::Tangent => return Err(RayFault::Graze),
-                    WallRoots::Two(ts, slack) => {
+                    WallRoots::Two(ts) => {
                         for (t, chart) in ts.into_iter().zip([Sign::Negative, Sign::Positive]) {
-                            push(t, slack, RootSide::Ordered(oriented(chart, sense)));
+                            push(t, T::zero(), RootSide::Ordered(oriented(chart, sense)));
                         }
                     }
                 },
@@ -3801,18 +3795,16 @@ fn carrier_roots<T: geom_brep::ScalarLanes>(
                     radius,
                     sense,
                     ..
-                } => match line_sphere_roots(ray.line(), center, radius, band, About::Nearest)
-                    .map_err(escalate)?
-                {
-                    WallRoots::Two([near, far], slack) => {
+                } => match line_sphere_roots(ray.line(), center, radius, band).map_err(escalate)? {
+                    WallRoots::Two([near, far]) => {
                         push(
                             near,
-                            slack,
+                            T::zero(),
                             RootSide::Ordered(oriented(Sign::Negative, sense)),
                         );
                         push(
                             far,
-                            slack,
+                            T::zero(),
                             RootSide::Ordered(oriented(Sign::Positive, sense)),
                         );
                     }
@@ -4318,13 +4310,14 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                 Ok(_) => RayFault::Graze,
             });
         }
-        let t = (origin - q).dot(normal) / denom;
+        // The ray's start's offset from the plane, read well conditioned
+        // whatever the plane's stored origin, over the rate decided
+        // definite above.
+        let t = (T::zero() - geom::plane_offset(origin, normal, q)) / denom;
         planes.push(PlaneCross {
             face,
             normal,
             t,
-            slack: geom_core::rounding_charge((origin - q).norm() + t.abs() * d.get().norm())
-                / denom.abs(),
             p: q + d.get() * t,
             outward,
         });
@@ -4379,9 +4372,9 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
         for (end, (&f, &c)) in ends.iter_mut().zip(m.faces.iter().zip(&m.cross)) {
             let plane = planes.iter().find(|p| p.face == f);
             let (t, side, slack) = match c {
-                Cross::Plane => plane.map_or((at, Sign::Zero, zero), |p| {
-                    (lower(p.t), p.outward, lower(p.slack))
-                }),
+                Cross::Plane => {
+                    plane.map_or((at, Sign::Zero, zero), |p| (lower(p.t), p.outward, zero))
+                }
                 Cross::Root(k) => (
                     roots[k].t,
                     root_outward(
@@ -4506,16 +4499,16 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
             Some(inside) => Some(inside),
             None => point_in_face(body, face, c.normal, c.p, band).map_err(at_hit)?,
         };
-        let (t, slack) = (lower(c.t), lower(c.slack));
-        let point = (t - slack, t + slack);
+        let t = lower(c.t);
+        let (point, zero) = ((t, t), Value::<T>::zero());
         match inside {
             Some(false) => {}
             Some(true) => offer(
-                RayHit::crossing(face, t, slack, count(c.outward)),
+                RayHit::crossing(face, t, zero, count(c.outward)),
                 point,
                 false,
             )?,
-            None => offer(RayHit::crossing(face, t, slack, 0), point, true)?,
+            None => offer(RayHit::crossing(face, t, zero, 0), point, true)?,
         }
     }
     for m in meets.marks {
@@ -4671,21 +4664,19 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                 radius,
                 ball,
             } => {
-                let ts =
-                    match line_wall_roots(ray.line(), wall, radius, reach, band, About::Nearest)
-                        .map_err(|fault| escalate(fault.diag))?
-                    {
-                        WallRoots::Miss => continue,
-                        WallRoots::AxisParallel => {
-                            if clear_of_carrier(wall_elevation(wall, radius, q), face, band, rows)?
-                            {
-                                continue;
-                            }
-                            return Err(RayFault::Graze);
+                let ts = match line_wall_roots(ray.line(), wall, radius, reach, band)
+                    .map_err(|fault| escalate(fault.diag))?
+                {
+                    WallRoots::Miss => continue,
+                    WallRoots::AxisParallel => {
+                        if clear_of_carrier(wall_elevation(wall, radius, q), face, band, rows)? {
+                            continue;
                         }
-                        WallRoots::Tangent => return Err(RayFault::Graze),
-                        WallRoots::Two(ts, _) => ts,
-                    };
+                        return Err(RayFault::Graze);
+                    }
+                    WallRoots::Tangent => return Err(RayFault::Graze),
+                    WallRoots::Two(ts) => ts,
+                };
                 for t in ts {
                     let ahead = ray_walk::crossing_side(ray.ahead(t, rows.advance(), band))
                         .map_err(|f| f.map(|diag| PointInSolidError::Escalated { face, diag }))?;
@@ -4730,11 +4721,9 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                 if face != representative {
                     continue;
                 }
-                let ([near, far], slack) =
-                    match line_sphere_roots(ray.line(), center, radius, band, About::Nearest)
-                        .map_err(escalate)?
-                    {
-                        WallRoots::Two(ts, slack) => (ts, slack),
+                let [near, far] =
+                    match line_sphere_roots(ray.line(), center, radius, band).map_err(escalate)? {
+                        WallRoots::Two(ts) => ts,
                         WallRoots::Tangent => return Err(RayFault::Graze),
                         WallRoots::Miss | WallRoots::AxisParallel => continue, // definite miss
                     };
@@ -4749,7 +4738,7 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                     (near, oriented(Sign::Negative, sense)),
                     (far, oriented(Sign::Positive, sense)),
                 ] {
-                    offer_root(face, (lower(t), lower(slack)), outward, false)?;
+                    offer_root(face, (lower(t), Value::<T>::zero()), outward, false)?;
                 }
             }
             // The closed torus group: every root of the tube's quartic,

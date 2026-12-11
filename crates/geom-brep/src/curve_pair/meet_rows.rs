@@ -2262,21 +2262,18 @@ fn two_segments_on_one_line_far_apart_read_apart_at_interval() {
     assert!(matches!(got, Ok(Pose::Apart)), "{got:?}");
 }
 
-/// **The gap is charged with the rounding its ends carry**: the
-/// evaluation that produced them from the carrier, and the projections
-/// at the spans' own lengths (`geom_core::one_line`, "The charge"). At
-/// `ε = 10⁻¹²` a span along `x̂` from `(10⁴, 0, 0)` over `(0, 1)` and one
-/// on the same line over `(1 + g, 2)`: a gap `g = 4·10⁻¹¹`, past the
-/// escalation but within the rounding of ends evaluated ten kilometres
-/// out (about `7.1·10⁻¹¹` charged, nearly all of it the evaluation), is
-/// not read apart, and `g = 2·10⁻¹⁰` is.
-/// Two spans on one carrier
-/// through the origin, large by their parameter near 1586 m and
-/// `9.8·10⁻¹²` apart, below the escalation, are not read apart either.
+/// **The gap is read from the spans' ends, wherever they lie.** At
+/// `ε = 10⁻¹²` a span along `x̂` from `(10³, 0, 0)`, the session box's
+/// edge, over `(0, 1)` and one on the same line over `(1 + g, 2)`: a gap
+/// `g = 4·10⁻¹¹`, past the escalation, is read apart, as it is at the
+/// origin, and `g = 5·10⁻¹²`, inside it, is not. Two spans on one
+/// carrier through the origin, large by their parameter near 1586 m
+/// and `9.8·10⁻¹²` apart, below the escalation, are not read apart
+/// either.
 #[test]
-fn the_gap_is_charged_with_the_rounding_of_far_coordinates() {
+fn the_gap_is_read_from_the_ends_far_from_the_origin() {
     let band = Band::new(1e-12, 1e-11).unwrap();
-    let x = line([1e4, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let x = line([1e3, 0.0, 0.0], [1.0, 0.0, 0.0]);
     let read = |g: f64| {
         pose(
             &Span::new(&x, (0.0, 1.0)),
@@ -2285,14 +2282,14 @@ fn the_gap_is_charged_with_the_rounding_of_far_coordinates() {
         )
     };
     assert!(
-        !matches!(read(4e-11), Ok(Pose::Apart | Pose::Parallel)),
-        "4e-11: {:?}",
-        read(4e-11)
+        !matches!(read(5e-12), Ok(Pose::Apart | Pose::Parallel)),
+        "5e-12: {:?}",
+        read(5e-12)
     );
     assert!(
-        matches!(read(2e-10), Ok(Pose::Apart)),
-        "2e-10: {:?}",
-        read(2e-10)
+        matches!(read(4e-11), Ok(Pose::Apart)),
+        "4e-11: {:?}",
+        read(4e-11)
     );
     let far = line([0.0, 0.0, 0.0], [-0.42383, -0.24814, 0.21293]);
     let t1 = 1_586.431_778_335_844_2;

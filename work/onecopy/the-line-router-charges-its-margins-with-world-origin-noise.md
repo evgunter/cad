@@ -31,3 +31,12 @@ Filed by `onecopy/transverse-range`, which deleted `conic_conic`'s mint of the s
 ## Resolved (PR 6642)
 
 Both mints are deleted. `route`'s parallel margin, `line_conic`'s polish `e` and its in-plane `Range` read uncharged. `OnOneLine` keeps the charge for the spans' ends as evaluated, `geom_core::one_line`'s own home. With every `Range` uncharged, `Range.noise` is gone. Pinned by `order_rows::a_line_beside_a_circle_or_a_line_far_from_the_origin_reads_as_at_it`, which is red with the mints: at 1e3 a line tangent to a circle escalated, and two parallel lines 2e-11 apart refused. `pose.rs`'s gate count drops from 7 to 5.
+
+## 2026-12-11: the ends' charge is gone too (`oneround/line-foot`)
+
+`OnOneLine` no longer carries the spans' ends' evaluation: `line_line`
+hands `on_one_line` no `produced` metres, and `line_conic` reads its
+projections (the line's span and the conic's extent along it) from the
+span's start with no charge. What `on_one_line` still charges is the
+projections' own chain at the spans' lengths, `geom_core::one_line`'s
+home, not this router's.
