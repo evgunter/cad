@@ -1531,8 +1531,8 @@ mod tests {
     /// only where both are the same bits on every platform. With the
     /// patch's points and frames built on the workspace's pure-Rust
     /// `libm` ([`sin_cos`]) and the belly's `hypot` taken from it too,
-    /// 19, still none answering against another (28 since the frames'
-    /// seams are squared in the cross form, the same ulp-scale reading).
+    /// 19, still none answering against another ([`KEPT_TORUS`] says
+    /// what the count is now).
     /// What is left is the frame a curve
     /// carries in its section and plane
     /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
@@ -1569,9 +1569,13 @@ mod tests {
     /// normal alone) puts it back to 35. With the plane door's roots
     /// posed from the belly ([`geom::Height::roots_from`]) beside it,
     /// 20 (the roots alone gave 19) on the system's `hypot` and sines;
-    /// 19 with both from the pinned `libm`; 28 with the patch's frames'
-    /// seams squared in the cross form (`a × (u × a)`), which moves their
-    /// last bits.
+    /// 19 with both from the pinned `libm`; 28 since the patch's frames'
+    /// seams are squared as `a × (u × a)`: the 19 stand, and nine more
+    /// queries on the parallel legs `v0` and `v1` (stations 0.02 to 0.95,
+    /// eight `1e-8` inside and one outside) have one frame refuse at
+    /// `curve_face_pose_plane_offset` where another answers, the frames'
+    /// last bits choosing which. The row asserts that no frame answers
+    /// against another.
     const KEPT_TORUS: usize = 28;
 
     /// The frame pins' patch, `0.4 < u < 2.9`, `−0.5 < v < 0.8`, on each of

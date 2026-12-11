@@ -62,10 +62,16 @@ mod start_frame {
                 );
 
                 // The local +Z is the unit tangent, so the profile is
-                // drawn in the plane normal to the path.
+                // drawn in the plane normal to the path. It is the start
+                // frame turned by the station's carry, a product of
+                // turns: its column within the mint invariant's 32u of
+                // the rotation it holds (`geom_core`'s `rigid_motion`),
+                // which carries the start's tangent onto this one to the
+                // turn's landing, and the tangent normalized here, a few
+                // u each: under `4e-15`.
                 let off_z = (m.normal().get() - tangent).norm();
                 assert!(
-                    off_z < 1e-15,
+                    off_z < 4e-15,
                     "station {i} at roll {roll} must carry the unit tangent as its \
                      local +Z, off by {off_z}"
                 );

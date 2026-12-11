@@ -71,7 +71,8 @@ fn plane_under_env() -> SketchPlane<f64> {
 
 /// Prints the body at the run's K: `rect(2, f·K·ε)` on the chosen
 /// plane, extruded by `u·ε + n·K·ε` (`RK_TILT=x`, perpendicular to the
-/// short chord) or `v·ε + n·K·ε` (`RK_TILT=y`, along it).
+/// short chord) or `v·ε + n·K·ε` (`RK_TILT=y`, along it), each component
+/// a billionth on its admitted side (module docs).
 #[test]
 #[ignore]
 fn print_rk_probe() {
