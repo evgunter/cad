@@ -2,12 +2,12 @@
 id: the-chart-tube-never-narrows-a-window-below-its-pcurve-span
 kind: issue
 title: limb 3's chart tube reads one window per pcurve span at every rung, so a straddle from a coarse span survives the whole ladder
-status: open
+status: parked
 opened: 2026-12-10
 priority: P0
 cost: H
-design: true
 refs: [a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero]
+blocked_on: [a-node-arcs-chord-misses-its-at-rest-chart-image]
 ---
 
 
@@ -83,3 +83,14 @@ Lily wall 8 at 1e-6 waits on this row now that
 (`work/README.md`, Priority): `splice/curved-demo-joins-build` and
 `sectarms/a-nurbs-face-against-a-torus-has-no-section-arm` name it in
 their `blocked_on`.
+
+## Parked on PR 7537 (SSIEDGE, 2026-12-11)
+
+Measured on PR 7537's head (`42676799572c`, Ev's one image function,
+`sectarms/one-image-function`), with no change to `chart_tube`'s
+windows: lily wall 8 reaches `EdgeInFace { SplineFace }` at ε 1e-6,
+1e-9 and 1e-12 (report on branch `ssiedge/one-image-function-witnesses`).
+The straddle was the at-rest image's coarse uniform spans, which the
+function replaces. So the window-split design is not needed. This row
+closes on a re-check once 7537 lands, and re-opens only if the tube
+still straddles there.
