@@ -1245,7 +1245,7 @@ fn box_check(
 /// a point on an arc, and a straight leg reaches no further than its
 /// ends — and, for each arc of a profile, its centre offset by its
 /// radius along each world axis, since every point of the arc lies in
-/// that cube. A datum's square is straight legs alone.
+/// that cube. A datum is its origin alone.
 ///
 /// A profile is drawn only from its profile value
 /// ([`crate::sketch::committed`]), so a drawing whose node holds none
@@ -1257,15 +1257,17 @@ fn outline_reach_points(
     map: &Affine3<f64>,
 ) -> Result<Vec<pncad::geom_core::Point3<f64>>, BoxRefusal> {
     use pncad::geom_core::{Point3, Vec3};
+    // A datum's square is sized on screen, not in the document
+    // ([`crate::sketch::ShownDatum`]): only its origin is a place.
+    if drawing.datum {
+        return Ok(vec![map.transform_point(drawing.plane.frame().origin())]);
+    }
     let mut points: Vec<Point3<f64>> = drawing
         .loops
         .iter()
         .flat_map(|lp| lp.drawn_on(&drawing.plane))
         .map(|p| map.transform_point(p))
         .collect();
-    if drawing.datum {
-        return Ok(points);
-    }
     let Some(pncad::document::ValuePayload::Profile(profile)) =
         eval.value(drawing.node).map(|value| &value.payload)
     else {
@@ -1376,6 +1378,12 @@ pub struct DisplayView {
     /// them** ([`DisplayView::placing`]). `None` from
     /// [`DisplayState::view`], which knows no editor.
     pub previewed_placement: Option<PreviewedPlacement>,
+    /// **The view a screen-sized drawing is sized against**: a datum's
+    /// square ([`crate::sketch::ShownDatum::sized`]), which the
+    /// selection marks draw as the viewport does. `None` from
+    /// [`DisplayState::view`], which knows no camera; the viewport sets
+    /// it ([`DisplayView::seen_through`]).
+    pub screen: Option<crate::screen::View>,
 }
 
 /// **The copies drawn where the placement editor's draft stands them**,
@@ -1466,6 +1474,13 @@ impl DisplayView {
             previewed_placement: placement,
             ..self
         }
+    }
+
+    /// This view sized against the camera's `screen`
+    /// ([`DisplayView::screen`]).
+    #[must_use]
+    pub fn seen_through(self, screen: Option<crate::screen::View>) -> Self {
+        Self { screen, ..self }
     }
 
     /// **The placement editor's carry of `node`'s copy**, if it
@@ -2068,6 +2083,7 @@ impl DisplayState {
             hidden_spaces: self.hidden_spaces.clone(),
             previewed_profile: None,
             previewed_placement: None,
+            screen: None,
         }
     }
 

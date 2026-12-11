@@ -2042,7 +2042,7 @@ pub struct CommittedProfile {
     /// One polyline per loop, in the value's canonical order (outer
     /// first). A profile's every one ends `LoopEnd::Closed`: a validated
     /// profile has no open chain. A datum's square closes and its two
-    /// axes do not ([`DATUM_HALF`]).
+    /// axes do not, all at a unit half side ([`ShownDatum`]).
     pub loops: Vec<PreviewLoop>,
     /// Whether this is a datum's square rather than a profile's loops:
     /// what a pick of it is ([`crate::pickindex::PickedKind::Datum`]).
@@ -2206,16 +2206,19 @@ fn shown_placings(
         .collect()
 }
 
-/// **Half the side of the square a datum is drawn as**, metres: a
-/// display aid's size, not the document's.
-pub const DATUM_HALF: f64 = 0.01;
+/// **Half the side of the square a datum is drawn as, in PIXELS**, at
+/// its origin's depth: a display aid's size, the screen's and not the
+/// document's, for [`TIP_MARK_PX`]'s reason — a datum sized in metres is
+/// a speck beside a large part and swamps a small one.
+pub const DATUM_HALF_PX: f64 = 36.0;
 
 /// **A datum's picture** (D10 `[placement.datums]`), a display aid in
 /// its space: its xy plane as a square about its origin, its x and y
-/// axes across it, drawn on the plane its frame is, so the pick index
-/// measures a cursor against the same outline. `None` for a node with
-/// no datum value; [`committed`] asks it of a datum
-/// ([`crate::world::outline_kind`]).
+/// axes across it, drawn on the plane its frame is, at a half side of
+/// one metre — the unit [`ShownDatum::sized`] scales to
+/// [`DATUM_HALF_PX`] on screen, for the viewport and the pick index
+/// alike. `None` for a node with no datum value; [`committed`] asks it
+/// of a datum ([`crate::world::outline_kind`]).
 fn datum_drawing(
     doc: &Doc<ProfileProgram>,
     evaluation: &Evaluation<f64>,
@@ -2225,7 +2228,7 @@ fn datum_drawing(
         return None;
     };
     let frame = datum.frame();
-    let h = DATUM_HALF;
+    let h = 1.0;
     let open = |points: Vec<[f64; 2]>| PreviewLoop {
         vertices: (0..points.len()).collect(),
         points,
@@ -2247,6 +2250,65 @@ fn datum_drawing(
         datum: true,
         frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
         copy: None,
+    })
+}
+
+/// **A datum's drawing as the picture shows it, before it is sized**:
+/// its loops and its z axis in world coordinates at a unit half side,
+/// carried as `display` carries its space ([`shown_datum`]), and its
+/// origin carried the same way. A display map is rigid, so the carried
+/// drawing is still the unit one about the carried origin.
+#[derive(Clone, Debug)]
+pub struct ShownDatum {
+    /// The datum's origin, where the picture shows it.
+    pub origin: Point3<f64>,
+    /// The square, the x and y axes, and the z axis standing off the
+    /// plane, at a unit half side about [`ShownDatum::origin`].
+    pub unit: Vec<Vec<Point3<f64>>>,
+}
+
+impl ShownDatum {
+    /// **The drawing at [`DATUM_HALF_PX`] on screen**: every point
+    /// scaled about the origin by what that many pixels measure at the
+    /// origin's depth ([`crate::screen::View::screen_metres_at`]).
+    /// `None` without a view, or where the view lends the origin no
+    /// length: there is no size to draw it at.
+    pub fn sized(&self, view: Option<crate::screen::View>) -> Option<Vec<Vec<Point3<f64>>>> {
+        let half = view?.screen_metres_at(self.origin, DATUM_HALF_PX)?;
+        let at = self.origin;
+        Some(
+            self.unit
+                .iter()
+                .map(|lp| lp.iter().map(|&p| at + (p - at) * half).collect())
+                .collect(),
+        )
+    }
+}
+
+/// **A datum's drawing as `display` shows it** ([`ShownDatum`]), or
+/// `None` where `display` hides it. `drawing` is a datum's
+/// [`CommittedProfile`]; its z axis is drawn twice its half side.
+pub fn shown_datum(
+    drawing: &CommittedProfile,
+    display: &crate::display::DisplayView,
+) -> Option<ShownDatum> {
+    let frame = drawing.plane.frame();
+    let origin = frame.origin();
+    let mut unit: Vec<Vec<Point3<f64>>> = drawing
+        .loops
+        .iter()
+        .map(|lp| lp.drawn_on(&drawing.plane))
+        .collect();
+    unit.push(vec![origin, origin + frame.w().get() * 2.0]);
+    let shown = |polylines: &[Vec<Point3<f64>>]| {
+        display
+            .outline(drawing.node, drawing.frame, drawing.copy, polylines)
+            .map(std::borrow::Cow::into_owned)
+    };
+    let origin = *shown(&[vec![origin]])?.first()?.first()?;
+    Some(ShownDatum {
+        origin,
+        unit: shown(&unit)?,
     })
 }
 

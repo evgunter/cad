@@ -2345,8 +2345,9 @@ is its preview.
   every pick fills its far side (its row stays focused across each
   landing, `PlacementEditor::landed`), and a fresh row opens flush rather than
   turned to face it. A datum is drawn in its space as its xy plane's
-  square with its x and y axes and a z leg (`sketch::DATUM_HALF`), and
-  that square is picked under every tool rule but edges-only
+  square with its x and y axes and a z leg, a fixed size on screen at
+  its origin's depth (`sketch::DATUM_HALF_PX`) rather than in metres, and
+  that drawing is picked, at the size drawn, under every tool rule but edges-only
   (`PickedKind::Datum`): a datum picked whole fills a plane seat through
   its xy plane (`PlaneSeats::feed`) and a mate's far side through the
   role of the row's kind (`PlacementEditor::pick_datum`). With a

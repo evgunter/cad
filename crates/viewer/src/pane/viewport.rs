@@ -110,6 +110,9 @@ pub(crate) struct CameraFrame<'a> {
     pub(crate) scene: &'a [[f32; 3]],
     /// The committed profiles' lane ([`push_committed`]).
     pub(crate) profiles: marks::LegLane,
+    /// The datums shown, drawn at their size on screen once the camera
+    /// is settled ([`push_committed`]).
+    pub(crate) datums: &'a [sketch::ShownDatum],
     /// The doors' previews.
     pub(crate) previews: &'a Previews,
     /// What the doors' fillet steps construct.
@@ -151,7 +154,8 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
     let CameraFrame {
         camera,
         scene,
-        profiles,
+        mut profiles,
+        datums,
         previews,
         constructions,
         fit,
@@ -182,6 +186,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
     // against would frame everything else as a speck.
     let mut construction = marks::LegLane::default();
     push_constructions(&mut construction, constructions, view);
+    push_datums(&mut profiles, datums, view);
     FramedCamera {
         fit,
         events,
@@ -293,30 +298,32 @@ fn push_heading_mark(
 /// ([`DisplayView::outline`]: a hidden one left out, a moved one under
 /// its space's frame), leaving out the node the edit door is previewing
 /// in its place ([`DisplayView::previewed_node`]). Answers how many
-/// profiles could not be drawn.
+/// profiles could not be drawn, and the datums shown
+/// ([`sketch::shown_datum`]): a datum's size is the view's, so it is
+/// drawn once the frame's camera is settled ([`frame_camera`]), and only
+/// its origin joins this lane, as a point a fit frames.
 pub(crate) fn push_committed(
     lane: &mut marks::LegLane,
     doc: &Doc<ProfileProgram>,
     evaluation: &Evaluation<f64>,
     chord: f64,
     display: &DisplayView,
-) -> usize {
+) -> (usize, Vec<sketch::ShownDatum>) {
     let committed = sketch::committed(doc, evaluation, chord, display.previewed_node());
+    let mut datums = Vec::new();
     for profile in &committed.drawn {
-        let mut polylines: Vec<_> = profile
+        if profile.datum {
+            if let Some(datum) = sketch::shown_datum(profile, display) {
+                lane.point(datum.origin);
+                datums.push(datum);
+            }
+            continue;
+        }
+        let polylines: Vec<_> = profile
             .loops
             .iter()
             .map(|lp| lp.drawn_on(&profile.plane))
             .collect();
-        // A datum's z axis stands off its plane, so it is no loop on it.
-        if profile.datum {
-            let frame = profile.plane.frame();
-            let origin = frame.origin();
-            polylines.push(vec![
-                origin,
-                origin + frame.w().get() * (2.0 * sketch::DATUM_HALF),
-            ]);
-        }
         let Some(shown) = display.outline(profile.node, profile.frame, profile.copy, &polylines)
         else {
             continue;
@@ -325,7 +332,19 @@ pub(crate) fn push_committed(
             push_points(lane, polyline);
         }
     }
-    committed.undrawn.len()
+    (committed.undrawn.len(), datums)
+}
+
+/// **The shown datums at their size on screen** ([`sketch::ShownDatum::sized`]),
+/// appended to a lane; none without a view.
+fn push_datums(
+    lane: &mut marks::LegLane,
+    datums: &[sketch::ShownDatum],
+    view: Option<screen::View>,
+) {
+    for polyline in datums.iter().filter_map(|datum| datum.sized(view)).flatten() {
+        push_points(lane, &polyline);
+    }
 }
 
 /// The doors' profile previews, as each door holds one.
@@ -1171,11 +1190,12 @@ impl ViewerBehavior<'_> {
         // and the step marks, in that order (`frame_camera`). An owed
         // fit is taken here and nowhere else: this is the only place
         // with a real aspect to fit against.
-        let profiles = self.committed_lane();
+        let (profiles, datums) = self.committed_lane();
         let framed = frame_camera(CameraFrame {
             camera: self.camera,
             scene: self.scene.positions(),
             profiles,
+            datums: &datums,
             previews: self.profile_previews,
             constructions: self.profile_constructions,
             fit: std::mem::take(self.pending_fit),
@@ -1305,10 +1325,15 @@ impl ViewerBehavior<'_> {
 
         // What to mark, as a pure function of what is drawn, what is
         // selected and what is held. Recomputed every frame; nothing
-        // retains it.
+        // retains it. A datum's mark is sized as it is drawn, against
+        // the camera this frame settled on.
+        let marked = self
+            .display
+            .clone()
+            .seen_through(view_of(self.camera, viewport).ok());
         let composed = frame_marks(
             on_screen,
-            self.display,
+            &marked,
             self.session,
             self.tools,
             self.drafts,
@@ -1492,10 +1517,11 @@ impl ViewerBehavior<'_> {
     /// door's profile is not a node while it is composed, and comes to
     /// rest when its add is accepted (`Drafts::accepted`), so it has
     /// nothing to leave out.
-    fn committed_lane(&mut self) -> marks::LegLane {
+    fn committed_lane(&mut self) -> (marks::LegLane, Vec<sketch::ShownDatum>) {
         let mut profiles = marks::LegLane::default();
+        let mut datums = Vec::new();
         if let Some((doc, evaluation)) = self.session.landed_pair() {
-            self.viewport_reads.profiles_undrawn = push_committed(
+            (self.viewport_reads.profiles_undrawn, datums) = push_committed(
                 &mut profiles,
                 doc,
                 evaluation,
@@ -1503,7 +1529,7 @@ impl ViewerBehavior<'_> {
                 self.display,
             );
         }
-        profiles
+        (profiles, datums)
     }
 }
 
@@ -3170,6 +3196,7 @@ mod tests {
             camera: &far,
             scene: &[],
             profiles: marks::LegLane::default(),
+            datums: &[],
             previews: &previews,
             constructions: &super::Constructions::default(),
             fit: true,
@@ -3593,6 +3620,8 @@ mod tests {
                 camera: &camera,
                 scene: &[],
                 profiles: marks::LegLane::default(),
+                datums: &[],
+            datums: &[],
                 previews: &previews,
                 constructions,
                 fit: false,
@@ -3643,6 +3672,8 @@ mod tests {
                 camera: &camera,
                 scene: &[],
                 profiles: marks::LegLane::default(),
+                datums: &[],
+            datums: &[],
                 previews: &previews,
                 constructions,
                 fit: true,
@@ -4108,7 +4139,7 @@ mod tests {
             let mut committed = marks::LegLane::default();
             let display = DisplayView::none()
                 .previewing(edited.map(|node| crate::display::PreviewedProfile::of(node, None)));
-            let undrawn = push_committed(&mut committed, &doc, &evaluation, chord, &display);
+            let (undrawn, _) = push_committed(&mut committed, &doc, &evaluation, chord, &display);
             assert_eq!(undrawn, 0, "the square draws when it is drawn at all");
             let mut drawn = marks::LegLane::default();
             push_previews(&mut drawn, &previews);
