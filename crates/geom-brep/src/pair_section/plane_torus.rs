@@ -306,17 +306,26 @@ impl<T: Decide> PlaneTorusMeridian<T> {
     /// length).
     #[must_use]
     pub fn new(
-        (center, axis, radii): (Point3<T>, geom_core::Vec3<T>, [T; 2]),
+        torus: (Point3<T>, geom_core::Vec3<T>, [T; 2]),
         (q, n): (Point3<T>, geom_core::Vec3<T>),
     ) -> Self {
-        let n = n.normalize();
+        Self::of_site(torus, crate::PlaneSite::new(q, n.normalize()))
+    }
+
+    /// [`Self::new`] against a plane as a section reads it.
+    #[must_use]
+    pub fn of_site(
+        (center, axis, radii): (Point3<T>, geom_core::Vec3<T>, [T; 2]),
+        site: crate::PlaneSite<T>,
+    ) -> Self {
+        let n = site.normal();
         let (perp, s) = square_part(n, axis);
         Self {
             center,
             axis,
             across: perp / s,
             radii,
-            h: n.dot(q - center),
+            h: T::zero() - site.offset(center),
             s,
             na: n.dot(axis),
         }
@@ -407,14 +416,13 @@ impl<T: Decide> PlaneTorusMeridian<T> {
     }
 }
 
-/// The tilted pose's gap and count (module docs), the plane through `q`
-/// with normal `n`.
+/// The tilted pose's gap and count (module docs) against `site`.
 fn tilted<T: Decide>(
     ring: Ring<T>,
-    site: (Point3<T>, geom_core::Vec3<T>),
+    site: crate::PlaneSite<T>,
     band: Band,
 ) -> Result<(PtStance, TorusGap<T>), TorusPoseRefusal> {
-    let meridian = PlaneTorusMeridian::new((ring.center(), ring.axis(), ring.radii()), site);
+    let meridian = PlaneTorusMeridian::of_site((ring.center(), ring.axis(), ring.radii()), site);
     match meridian.cut(band) {
         Ok(cut) => Ok((PtStance::Tilted(Some(cut)), TorusGap::Transverse)),
         Err(PtPinch::Zero { row, margin, near }) => Ok((
@@ -436,7 +444,7 @@ fn tilted<T: Decide>(
 fn meridian_of<T: Decide>(pose: &PlaneTorusPose<T>) -> Option<PlaneTorusMeridian<T>> {
     let ring = pose.ring;
     crate::intersect::SectionPlane::site(&pose.plane)
-        .map(|site| PlaneTorusMeridian::new((ring.center(), ring.axis(), ring.radii()), site))
+        .map(|site| PlaneTorusMeridian::of_site((ring.center(), ring.axis(), ring.radii()), site))
 }
 
 /// **The plane × torus section over its tilted pose** (module docs, the

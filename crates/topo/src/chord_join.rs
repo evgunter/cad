@@ -1889,7 +1889,7 @@ fn plane_wall_case<T: Decide>(
     // closed form exactly where the value and the join's frame do.
     if let geom::Surface::Torus { frame, ring, .. } = *wall {
         let (center, axis) = (frame.origin(), frame.axis());
-        let Some((_, normal)) = plane_s.site() else {
+        let Some(normal) = plane_s.site().map(|site| site.normal()) else {
             return Err(invariant("the pair normalization put no plane first"));
         };
         let section = geom_brep::plane_torus_closed_form(plane_s, wall, band).map_err(table)?;
@@ -2734,10 +2734,7 @@ pub(crate) fn cone_apex_plane_section<T: geom_brep::ScalarLanes>(
             what: "a cone apex's plane section read on a face that is not a cone",
         });
     };
-    let plane_s = geom_brep::PlaneSite {
-        origin,
-        normal: normal.get(),
-    };
+    let plane_s = geom_brep::PlaneSite::new(origin, normal.get());
     geom_brep::plane_cone_section(&plane_s, &wall, &reach, band).map_err(|e| match e {
         geom_brep::SectionError::Escalated(diag) => JoinError::Escalated { face, diag },
         other => JoinError::Section {
@@ -2791,10 +2788,7 @@ pub(crate) fn wall_section<T: geom_brep::ScalarLanes>(
             });
         }
     }
-    let plane_s = geom_brep::PlaneSite {
-        origin,
-        normal: normal.get(),
-    };
+    let plane_s = geom_brep::PlaneSite::new(origin, normal.get());
     let case = plane_wall_case(
         face,
         band,

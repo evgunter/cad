@@ -115,8 +115,8 @@
 use geom::Surface;
 use geom::{Curve3, EllipseInvalid, Frame, SpiricInvalid, SquareFrame, SurfaceKind};
 use geom_core::{
-    Band, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Rounded, Sign, Size,
-    SizeRefusal, UnitVec3, Vec3,
+    Band, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Size, SizeRefusal,
+    UnitVec3, Vec3,
 };
 
 use geom_core::k_stats::{decide_across, decide_across_reported};
@@ -1151,7 +1151,7 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
     let c = a.get().dot(n);
     let sin_vec = a.get().cross(n);
     let sin_norm = sin_vec.norm();
-    let t_star = (q - o).dot(n) / c;
+    let t_star = (T::zero() - geom::plane_offset(q, n, o)) / c;
     let center = o + a.get() * t_star;
     let section = if closed_form_shown(
         "pc_rim_alignment",
@@ -1361,7 +1361,7 @@ fn plane_cylinder_data<T: Real>(
     let wrong = || SectionError::WrongLane {
         expected: "plane×cylinder",
     };
-    let Some((q, n)) = plane.site() else {
+    let Some(site) = plane.site() else {
         return Err(wrong());
     };
     let &Surface::Cylinder {
@@ -1374,8 +1374,8 @@ fn plane_cylinder_data<T: Real>(
     let (o, a) = (carrier_frame.origin(), carrier_frame.axis_unit());
     Ok((
         PlaneCylinder {
-            q,
-            n,
+            q: site.origin(),
+            n: site.normal(),
             o,
             a,
             r: r.size(),
@@ -1388,40 +1388,67 @@ fn plane_cylinder_data<T: Real>(
 // the plane a plane×carrier section reads
 // ---------------------------------------------------------------------
 
-/// What a plane×carrier section reads of its plane: a point of it and
-/// its unit normal, and never its chart. A stored [`Surface::Plane`]
-/// serves, and so does a [`PlaneSite`], a plane no output keeps, which
-/// has no `u_ref` to pick.
+/// What a plane×carrier section reads of its plane: its unit normal and
+/// a point's stand-off from it ([`PlaneSite`]), and never its chart. A
+/// stored [`Surface::Plane`] serves, and so does a [`PlaneSite`], a plane
+/// no output keeps, which has no `u_ref` to pick.
 pub trait SectionPlane<T: Real> {
-    /// The plane's `(origin, normal)`, or `None` for a surface that is
+    /// The plane as a section reads it, or `None` for a surface that is
     /// not a plane (the section's wrong-lane refusal).
-    fn site(&self) -> Option<(Point3<T>, Vec3<T>)>;
+    fn site(&self) -> Option<PlaneSite<T>>;
 }
 
 impl<T: Real> SectionPlane<T> for Surface<T> {
-    fn site(&self) -> Option<(Point3<T>, Vec3<T>)> {
+    fn site(&self) -> Option<PlaneSite<T>> {
         match *self {
-            Surface::Plane { frame, .. } => {
-                let (origin, normal) = (frame.origin(), frame.axis());
-                Some((origin, normal))
-            }
+            Surface::Plane { frame, .. } => Some(PlaneSite::new(frame.origin(), frame.axis())),
             _ => None,
         }
     }
 }
 
-/// A plane as a section reads it: a point of it and its unit normal.
+/// **A plane as a section reads it**: its unit normal, and a point's
+/// signed stand-off from it ([`Self::offset`]), the one reading of that
+/// stand-off ([`geom::plane_offset`]). The point the plane was stated
+/// through is held for that reading and is not handed to an arm, so no
+/// arm's answer depends on where along itself the plane was stated.
 #[derive(Clone, Copy, Debug)]
 pub struct PlaneSite<T: Real> {
-    /// A point of the plane.
-    pub origin: Point3<T>,
+    origin: Point3<T>,
+    normal: Vec3<T>,
+}
+
+impl<T: Real> PlaneSite<T> {
+    /// The plane through `origin` with unit normal `normal`.
+    #[must_use]
+    pub fn new(origin: Point3<T>, normal: Vec3<T>) -> Self {
+        Self { origin, normal }
+    }
+
     /// The plane's unit normal.
-    pub normal: Vec3<T>,
+    #[must_use]
+    pub fn normal(&self) -> Vec3<T> {
+        self.normal
+    }
+
+    /// `p`'s signed stand-off from the plane, positive on the normal's
+    /// side ([`geom::plane_offset`]).
+    #[must_use]
+    pub fn offset(&self, p: Point3<T>) -> T {
+        geom::plane_offset(self.origin, self.normal, p)
+    }
+
+    /// The point the plane was stated through, for the plane×cylinder
+    /// row's pivot lever ([`Reach::ruled_pivot_lever`]), which reads the
+    /// pivot's stand-off itself.
+    pub(crate) fn origin(&self) -> Point3<T> {
+        self.origin
+    }
 }
 
 impl<T: Real> SectionPlane<T> for PlaneSite<T> {
-    fn site(&self) -> Option<(Point3<T>, Vec3<T>)> {
-        Some((self.origin, self.normal))
+    fn site(&self) -> Option<PlaneSite<T>> {
+        Some(*self)
     }
 }
 
@@ -1467,8 +1494,7 @@ pub fn plane_plane_section<T: Decide>(
             expected: "plane×plane",
         });
     };
-    let (q1, n1) = (fa.origin(), fa.axis());
-    let (q2, n2) = (fb.origin(), fb.axis());
+    let (n1, n2) = (fa.axis(), fb.axis());
     if crate::carrier_pose::directions_parallel(
         crate::carrier_pose::Directions::PlaneNormals,
         n1,
@@ -1484,7 +1510,7 @@ pub fn plane_plane_section<T: Decide>(
     // Solved for the offset `x` from `at`: the third plane, across the
     // line through `at`, has a zero right-hand side.
     let d = dir.get();
-    let (d1, d2) = (n1.dot(q1 - at), n2.dot(q2 - at));
+    let (d1, d2) = (T::zero() - fa.height(at), T::zero() - fb.height(at));
     let det = n1.dot(n2.cross(d));
     let x = (n2.cross(d) * d1 + d.cross(n1) * d2) / det;
     Ok(PlanePlaneSection::Line(Curve3::line(at + x, dir)))
@@ -1544,11 +1570,12 @@ pub fn plane_sphere_section_read<T: Decide>(
     sphere: &Surface<T>,
     band: Band,
 ) -> Result<(PlaneSphereSection<T>, (&'static str, Decided)), SectionError> {
-    let Some((q, n)) = plane.site() else {
+    let Some(site) = plane.site() else {
         return Err(SectionError::WrongLane {
             expected: "plane×sphere",
         });
     };
+    let n = site.normal();
     let &Surface::Sphere {
         frame: carrier_frame,
         radius: r,
@@ -1563,7 +1590,7 @@ pub fn plane_sphere_section_read<T: Decide>(
         carrier_frame.axis(),
         carrier_frame.u_ref(),
     );
-    let s = (c - q).dot(n);
+    let s = site.offset(c);
     let foot = c - n * s;
     const ROW: &str = "ps_center_gap";
     let gap = decide_reported(ROW, Margin::of(r.get() - s.abs()), band)
@@ -2431,7 +2458,8 @@ impl<T: Real> ApexFansMeeting<T> {
 ///    `sin α·‖a×n‖`, the axis-normal lane by `cos α`); either failing
 ///    refuses [`SectionError::DegenerateOperand`] before any pose is
 ///    classified.
-/// 1. `pn_apex_on_plane` — margin `(apex − q)·normal` (meters): Zero ⇒
+/// 1. `pn_apex_on_plane` — margin the apex's stand-off `δ` from the
+///    plane ([`PlaneSite::offset`], meters): Zero ⇒
 ///    the apex lane (step 2); definite ⇒ step 3.
 /// 2. `pn_apex_section` — margin `D = sin α·‖axis×normal‖ −
 ///    cos α·|axis·normal|` metered at `extent` (the conic-type
@@ -2449,14 +2477,9 @@ impl<T: Real> ApexFansMeeting<T> {
 ///    `D > 0` one nappe's section starts `|δ|/M` from the apex and the
 ///    other's `|δ|/D`, with `D ≤ M`; where `D < 0` the section is an
 ///    ellipse on one nappe, whose farthest point stands `|δ|/|D|` off.
-///    Each step below decides one of these distances as a magnitude,
-///    levered by `|δ|` read with its own rounding: the gap `δ̂` is a
-///    rounded dot product of the apex's offset from the plane's origin,
-///    `|δ̂ − δ| ≤ e_δ = 5u·Σ|(apex − origin)ᵢ·nᵢ|` (`u = f64::EPSILON/2`:
-///    `u` for the difference, `γ₃` for the sum), and `|δ̂| + e_δ` is the
-///    lever. A plane built through the apex reads a `δ̂` that is that
-///    rounding alone, and the `1/D` above amplifies it. Zero serves the
-///    apex outcome, Positive leaves the section to steps 3–4.
+///    Each step below decides one of these distances as a magnitude:
+///    Zero serves the apex outcome, Positive leaves the section to
+///    steps 3–4.
 ///
 ///    2a. `pn_apex_point_reach` — margin `|δ|/|D|`, the farthest the
 ///    ellipse reaches: Zero ⇒ [`PlaneConeSection::ApexPoint`].
@@ -2499,11 +2522,12 @@ pub fn plane_cone_section<T: Decide>(
     reach: &Reach<T>,
     band: Band,
 ) -> Result<PlaneConeSection<T>, SectionError> {
-    let Some((q, n)) = plane.site() else {
+    let Some(site) = plane.site() else {
         return Err(SectionError::WrongLane {
             expected: "plane×cone",
         });
     };
+    let n = site.normal();
     let (
         &Surface::Cone {
             frame: carrier_frame,
@@ -2581,7 +2605,7 @@ pub fn plane_cone_section<T: Decide>(
     // apex and the generator count through it.
     let discr = sin_a * s - cos_a * c.abs();
 
-    let apex_gap = (apex - q).dot(n);
+    let apex_gap = site.offset(apex);
     if decide("pn_apex_on_plane", Margin::of(apex_gap), band).map_err(SectionError::Escalated)?
         == Sign::Zero
     {
@@ -2607,16 +2631,7 @@ pub fn plane_cone_section<T: Decide>(
         // (step 2's doc): the apex outcome stands in for it only within
         // the zero band.
         let steep = sin_a * s + cos_a * c.abs();
-        // Each read's rounding off the stored `f64`s (step 2): `u` for
-        // the offset's difference and `γ₃` for each sum.
-        let rounding = |x: Vec3<T>, y: Vec3<T>, per_unit: T| {
-            per_unit * (x.x.abs() * y.x.abs() + x.y.abs() * y.y.abs() + x.z.abs() * y.z.abs())
-        };
-        let gap = Rounded {
-            value: apex_gap,
-            error: rounding(apex - q, n, T::from_f64(2.5 * f64::EPSILON)),
-        };
-        let size = gap.magnitude();
+        let size = apex_gap.abs();
         const PN_APEX_PAIR_REACH: &str = "pn_apex_pair_reach";
         const PN_APEX_TANGENT_REACH: &str = "pn_apex_tangent_reach";
         const PN_APEX_POINT_REACH: &str = "pn_apex_point_reach";
@@ -2627,19 +2642,11 @@ pub fn plane_cone_section<T: Decide>(
                     reach,
                     (apex, a, half_angle.get(), seam_width),
                     (discr, steep, s),
-                    gap,
-                    Rounded {
-                        value: c,
-                        error: rounding(a, n, T::from_f64(2.0 * f64::EPSILON))
-                            + T::from_f64(0.5 * f64::EPSILON) * s,
-                    },
+                    (apex_gap, c),
                 ),
             ),
-            Sign::Zero => (PN_APEX_TANGENT_REACH, Margin::of(apex_start(size, steep))),
-            Sign::Negative => (
-                PN_APEX_POINT_REACH,
-                Margin::of(apex_start(size, discr.abs())),
-            ),
+            Sign::Zero => (PN_APEX_TANGENT_REACH, Margin::of(size / steep)),
+            Sign::Negative => (PN_APEX_POINT_REACH, Margin::of(size / discr.abs())),
         };
         if decide_magnitude(name, bound, band).map_err(SectionError::Escalated)? == Magnitude::Zero
         {
@@ -2714,23 +2721,16 @@ pub fn plane_cone_section<T: Decide>(
         .map_err(SectionError::Escalated)?
     {
         // The cone's own frame at the circle's centre: held, so nothing
-        // is decided or re-squared. The radius is a magnitude times the
-        // aperture rows' decided tangent, zero where the plane holds the
-        // apex exactly (`t = 0`) or the product underflows: the section
-        // is then the apex. The apex gate above passes such a plane on
-        // where the rounding of its stored origin carries the apex
-        // outcome's bound past the band (`pn_apex_reach`'s
-        // `a_plane_through_the_apex_from_afar_is_the_apex`).
-        true => match Size::new(rim_r) {
-            Ok(radius) => Ok(PlaneConeSection::AxisNormalCircle(Curve3::Circle(
-                geom::Circle::new(carrier_frame.with_origin(apex + a * t), radius),
-            ))),
-            Err(SizeRefusal::Zero { .. }) => Ok(PlaneConeSection::ApexPoint(apex)),
-            Err(refusal) => Err(SectionError::Size {
-                what: "axis-normal circle's radius",
-                refusal,
-            }),
-        },
+        // is decided or re-squared. The radius is the gap, decided off
+        // the band, times the aperture rows' decided tangent: the apex
+        // lane served every plane through the apex this row can see, so
+        // a zero radius is a size refusal like any other.
+        true => Ok(PlaneConeSection::AxisNormalCircle(Curve3::Circle(
+            geom::Circle::new(
+                carrier_frame.with_origin(apex + a * t),
+                section_size(rim_r, "axis-normal circle's radius")?,
+            ),
+        ))),
         false => {
             let tilt = ConeTilt::new(c, s, (sin_a, cos_a), discr);
             match decide("pn_conic_type", Margin::levered(discr, extent), band)
@@ -2756,23 +2756,17 @@ pub fn plane_cone_section<T: Decide>(
                     let toward = u_major * (T::zero() - delta_sigma.unit_sign());
                     // `pn_conic_type` decided the tilt short of the
                     // generators, so both semi-axes are the apex's gap
-                    // times a positive factor: zero where the plane holds
-                    // the apex exactly, or where the product underflows,
-                    // whose section is the apex. The apex gate passes the
-                    // first on where its origin's rounding is past the
-                    // band, as for the circle above.
-                    let size = |x: T, what| match Size::new(x) {
-                        Ok(size) => Ok(Some(size)),
-                        Err(SizeRefusal::Zero { .. }) => Ok(None),
-                        Err(refusal) => Err(SectionError::Size { what, refusal }),
-                    };
-                    let (Some(major), Some(minor)) = (
-                        size(major, "tilted ellipse's major semi-axis")?,
-                        size(minor, "tilted ellipse's minor semi-axis")?,
-                    ) else {
-                        return Ok(PlaneConeSection::ApexPoint(apex));
-                    };
-                    let e = Curve3::ellipse_anchored(vertex, n, toward, (major, minor))?;
+                    // times a positive factor; the apex lane served every
+                    // plane through the apex an ellipse's tilt reaches.
+                    let e = Curve3::ellipse_anchored(
+                        vertex,
+                        n,
+                        toward,
+                        (
+                            section_size(major, "tilted ellipse's major semi-axis")?,
+                            section_size(minor, "tilted ellipse's minor semi-axis")?,
+                        ),
+                    )?;
                     Ok(PlaneConeSection::TiltedEllipse(e))
                 }
                 verdict @ (Sign::Zero | Sign::Positive) => {
@@ -2782,7 +2776,7 @@ pub fn plane_cone_section<T: Decide>(
                         } else {
                             OpenConic::Hyperbola
                         },
-                        (q, n),
+                        (n, apex_gap),
                         apex,
                         tilt,
                         tilted_section_major(n, s_vec),
@@ -2793,23 +2787,13 @@ pub fn plane_cone_section<T: Decide>(
     }
 }
 
-/// **Where the real plane's section starts from the apex** along a
-/// direction whose sine against the plane is `sine`: `size`, the
-/// plane's stand-off from the apex read as `|δ̂| + e_δ` (step 2, the
-/// rounded gap's magnitude), over that sine. `sine` is positive on the
-/// arm that asks: the steepest generator's `M`, and the discriminant `D`
-/// or `|D|` on the side of the apex outcome it was decided definite on.
-fn apex_start<T: geom_core::Real>(size: T, sine: T) -> T {
-    size / sine
-}
-
 /// **How far [`PlaneConeSection::ApexLinePair`] stands from the real
 /// plane's section over what `reach` consumes** (step 2b): the lesser of
 /// the far start `|δ|/D`, read at the apex, and the bound over the
 /// consumed span and nappes, `max(t₀ − ρ, 0) + H` per nappe the reach
-/// touches, beside the served lines' own rounding. `|δ|` is read as
-/// `|δ̂| + e_δ` throughout (step 2), and `gap`, `c` arrive with their
-/// rounding `(δ̂, e_δ)`, `(ĉ, e_c)`.
+/// touches, beside the served lines' own rounding. `gap` is the apex's
+/// stand-off `δ` ([`PlaneSite::offset`]) and `c` the axis' normal
+/// component.
 ///
 /// **The derivation.** Write `c = a·n`, `s = |a×n|`, `D = sin α·s −
 /// cos α·|c| > 0` on this lane, `M = sin α·s + cos α·|c|`. A unit
@@ -2847,12 +2831,7 @@ fn apex_start<T: geom_core::Real>(size: T, sine: T) -> T {
 ///    window, and the axial coordinate is linear along a segment, so the
 ///    window is all a served line's consumed points can reach.
 /// 4. *The starts.* The nappe `+a` starts `|δ|/M` from the apex where
-///    `δ·c < 0`, else `|δ|/D`; the nappe `−a` the other. That sign is
-///    read off `δ̂` and `ĉ` only where each clears its rounding
-///    (`|δ̂| > e_δ`, `|ĉ| > e_c`); a plane built through the apex reads a
-///    `δ̂` that is rounding alone, whose sign is noise. Where either is
-///    undecided both nappes take `|δ|/D`, which bounds either start
-///    (`D ≤ M`), and step 3 holds for any `t₀` past the true start.
+///    `δ·c < 0`, else `|δ|/D`; the nappe `−a` the other.
 /// 5. *The lines' own rounding*, which near tangency amplifies, read
 ///    with `u` per operation on unit vectors. The frame is the stored
 ///    one squared ([`Frame::square`]): its unit axis stands `u` off the
@@ -2893,13 +2872,12 @@ fn pair_bound<T: geom_core::spline::SpanLocate>(
     reach: &Reach<T>,
     (apex, a, half_angle, seam_width): (Point3<T>, Vec3<T>, T, T),
     (d, m, s): (T, T, T),
-    gap: Rounded<T>,
-    c: Rounded<T>,
+    (gap, c): (T, T),
 ) -> Margin<T> {
     let zero = T::zero();
-    let size = gap.magnitude();
-    let far = apex_start(size, d);
-    let near = apex_start(size, m);
+    let size = gap.abs();
+    let far = size / d;
+    let near = size / m;
     let crate::extent::GeneratorReach {
         window: (lo, hi),
         sin_cos: (sin_a, cos_a),
@@ -2913,16 +2891,11 @@ fn pair_bound<T: geom_core::spline::SpanLocate>(
         half_angle,
     );
     let rho = lo.max(zero - hi).max(zero) / cos_a;
-    // `δ·c < 0` puts the near start on `+a`; read only where both signs
-    // clear their rounding (step 4).
-    let undecided = gap.room().min(c.room());
+    // `δ·c < 0` puts the near start on `+a` (step 4).
     let unlike = |when_unlike: T, when_like: T| {
-        undecided.select_le_zero(
-            far,
-            gap.value.select_le_zero(
-                c.value.select_le_zero(when_like, when_unlike),
-                c.value.select_le_zero(when_unlike, when_like),
-            ),
+        gap.select_le_zero(
+            c.select_le_zero(when_like, when_unlike),
+            c.select_le_zero(when_unlike, when_like),
         )
     };
     let (plus, minus) = (unlike(near, far), unlike(far, near));
@@ -3098,7 +3071,7 @@ pub(crate) fn plane_torus_tangent_circle<T: Decide>(
     band: Band,
 ) -> Result<Option<(Curve3<T>, MarginDiag)>, SectionError> {
     let parts = plane_torus_parts(plane, torus)?;
-    let (n, a) = (parts.site.1, parts.frame.axis());
+    let (n, a) = (parts.site.normal(), parts.frame.axis());
     let class = ClassRead::Structural;
     if class
         .shown("pt_axis_in_plane", Margin::levered(a.dot(n), extent), band)
@@ -3140,7 +3113,7 @@ impl ClassRead {
 /// ([`geom::RingTorus`]), and the lever its axis-normal tilt is read
 /// over (the torus's own ball).
 struct PlaneTorus<T: Real> {
-    site: (Point3<T>, Vec3<T>),
+    site: PlaneSite<T>,
     frame: geom::Frame<T>,
     radii: [T; 2],
     ring: geom::RingTorus<T>,
@@ -3177,7 +3150,8 @@ fn plane_torus_read<T: Decide>(
     class: ClassRead,
 ) -> Result<PlaneTorusSection<T>, SectionError> {
     let parts = plane_torus_parts(plane, torus)?;
-    let ((q, n), [big_r, r], ring) = (parts.site, parts.radii, parts.ring);
+    let (site, [big_r, r], ring) = (parts.site, parts.radii, parts.ring);
+    let n = site.normal();
     let (c, a) = (parts.frame.origin(), parts.frame.axis());
 
     // The axis tilt is levered at the extent for the fork alone. Each
@@ -3197,7 +3171,7 @@ fn plane_torus_read<T: Decide>(
             // `r·|a·n|` more, so the two are decided as one sum. An oval
             // is minted in a plane that the tilt moves off the real one
             // by up to the levered tilt, read beside its own gap.
-            let d = n.dot(q - c);
+            let d = T::zero() - site.offset(c);
             match decide_across(
                 ["pt_axis_plane_gap", "pt_axis_plane_gap_floor"],
                 d,
@@ -3293,7 +3267,8 @@ fn axis_normal_reported<T: Decide>(
     band: Band,
     class: ClassRead,
 ) -> Result<Option<ReportedSection<T>>, SectionError> {
-    let ((q, n), [big_r, r], frame) = (parts.site, parts.radii, parts.frame);
+    let (site, [big_r, r], frame) = (parts.site, parts.radii, parts.frame);
+    let n = site.normal();
     let (c, a) = (frame.origin(), frame.axis());
     let tilt = Margin::levered(a.cross(n).norm(), parts.tilt_lever);
     if !class
@@ -3309,7 +3284,7 @@ fn axis_normal_reported<T: Decide>(
     // levered tilt, off the plane, and the plane's depth into the tube
     // moves by at most as much across them: the cap gap is decided
     // beside it.
-    let h = n.dot(q - c) / a.dot(n);
+    let h = (T::zero() - site.offset(c)) / a.dot(n);
     let center = c + a * h;
     let (cap, margin) = decide_across_reported(
         ["pt_cap_gap", "pt_cap_gap_floor"],
