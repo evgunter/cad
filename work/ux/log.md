@@ -129,3 +129,21 @@
   - D1: three ways of being an axis overlap. Being collapsed to one kind, "a line of the profile".
   - D3: asks about a retroactive datum. The answer is yes, via the Draw on… re-seat, which must learn to take a datum. A revision is dispatched.
 - Two outages so far (WSL crash, then the battery). Both lanes resumed each time from their clones' uncommitted state. After the second outage the ssh agent had to be reloaded by Ev.
+
+## 2026-12-11 — quiet-chrome merged; batch 2 lane A
+
+- 8956 merged on gate ok (head 1e635ca5fc). The fix pass met every review finding:
+  - the toolbar has two fixed rows with a `…` fold, which meets CHROME's PR-3607 width ruling at or above the floor; below the floor it scrolls as one unit;
+  - the AddToProduct door refuses a failed node;
+  - at-rest is Advisory; a refused registry reads `checks: refused`.
+  - Residue named in the PR body: the New… form needs about 220 pt, so between the floor (175) and 220 its row scrolls.
+  - Its three rows are closed here. The PR left them at `review`, and the close rides this branch to main.
+- Batch 2 lane A (`ux/viewport`):
+  - a-datum-is-drawn-at-a-fixed-world-size;
+  - a-profile-on-a-face-is-hard-to-start;
+  - the display half of the-revolve-axis-is-not-drawn (draw today's `axis` output; the axis kind waits on 8952);
+  - the-viewport-has-no-scale-or-orientation (P2, the same ground).
+  - It reuses quiet-chrome's target dir.
+- Held:
+  - clicking-a-profile-segment-does-not-open-its-step and the layout rows (8950) wait for minimal-defaults, which shares the profile editor;
+  - the failure rows wait on Ev's 8951.
