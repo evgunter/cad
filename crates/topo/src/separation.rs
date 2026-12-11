@@ -138,15 +138,15 @@
 //! Map coefficients enter as `[lo(), hi()]` brackets (the allowlisted
 //! [`geom_core::Bounds`] spatial-index seam, ratified 2026-07-29 — same
 //! standing as the C10 tree this module queries), so the Interval lane's
-//! enclosure widens the image box rather than narrowing it. Floating-point
-//! slop in the image arithmetic is absorbed by an outward relative pad.
+//! enclosure widens the image box rather than narrowing it, and the image
+//! is evaluated at `Interval`, whose enclosure holds its own rounding.
 //! Both are conservative in the SAME direction as the face pad: they can
 //! only make a certificate harder to obtain, never wrongly grant one. A
 //! poisoned (NaN) coordinate produces a poison box, which overlaps
 //! everything, so poison refuses — it never certifies.
 
 use bvh::{Aabb, Bvh};
-use geom_core::{Band, Bounds, Decide, Point3, RigidMotion, Tol};
+use geom_core::{Band, Bounds, Decide, Interval, Point3, RigidMotion, Tol};
 
 use crate::body::Body;
 use crate::boolean::BooleanError;
@@ -420,14 +420,13 @@ fn relative<T: Decide>(mi: &RigidMotion<T>, mj: &RigidMotion<T>) -> Option<Rigid
 /// The conservative axis-aligned image of `b` under `m`: a box CONTAINING
 /// `m(b)`, hence containing `m(x)` for every `x` the box contained.
 ///
-/// The eight corners are mapped with bracketed coefficients (`[lo, hi]`
-/// per entry — the Interval lane widens, never narrows) and the results
-/// hulled, then every side is pushed outward by a relative pad that
-/// dominates the three-term dot product's rounding. Non-finite input
-/// yields the poison box, which overlaps everything.
+/// The eight corners are mapped at `Interval`, each coefficient its
+/// `[lo, hi]` bracket (the Interval lane widens, never narrows), and the
+/// enclosures hulled. Non-finite input yields the poison box, which
+/// overlaps everything.
 fn image<T: Decide + Bounds>(b: &Aabb, m: &RigidMotion<T>) -> Aabb {
     let m = m.to_affine();
-    let br = |v: T| (v.lo(), v.hi());
+    let br = |v: T| Interval::from_bounds(v.lo(), v.hi());
     // The linear part's columns, bracketed entry by entry.
     let cols = m.linear.cols().map(|c| c.to_array().map(br));
     // Row r of the linear part: column j's r-th component.
@@ -435,35 +434,23 @@ fn image<T: Decide + Bounds>(b: &Aabb, m: &RigidMotion<T>) -> Aabb {
     let trans = m.translation.to_array().map(br);
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
-    let xs = [b.min_x, b.max_x];
-    let ys = [b.min_y, b.max_y];
-    let zs = [b.min_z, b.max_z];
-    for &x in &xs {
-        for &y in &ys {
-            for &z in &zs {
-                let p = [x, y, z];
+    let mut certified = true;
+    for x in [b.min_x, b.max_x] {
+        for y in [b.min_y, b.max_y] {
+            for z in [b.min_z, b.max_z] {
+                let p = [x, y, z].map(|c| Interval::from_bounds(c, c));
                 for r in 0..3 {
                     let a = row(r);
-                    let (mut l, mut h) = trans[r];
-                    let mut mag = l.abs().max(h.abs());
-                    for k in 0..3 {
-                        // Bracket × exact scalar: the extremes are the
-                        // two endpoint products, in either order.
-                        let (u, v) = (a[k].0 * p[k], a[k].1 * p[k]);
-                        l += u.min(v);
-                        h += u.max(v);
-                        mag = mag.max(u.abs()).max(v.abs());
-                    }
-                    mag = mag.max(l.abs()).max(h.abs());
-                    // Outward rounding: four roundings of magnitude at
-                    // most `mag` each, generously bounded. `MIN_POSITIVE`
-                    // keeps a zero-magnitude row from padding by nothing.
-                    let slop = 8.0 * f64::EPSILON * mag + f64::MIN_POSITIVE;
-                    lo[r] = lo[r].min(l - slop);
-                    hi[r] = hi[r].max(h + slop);
+                    let image = (0..3).fold(trans[r], |acc, k| acc + a[k] * p[k]);
+                    certified &= image.is_certified();
+                    lo[r] = lo[r].min(image.lo());
+                    hi[r] = hi[r].max(image.hi());
                 }
             }
         }
+    }
+    if !certified {
+        return Aabb::poison();
     }
     if !lo.iter().chain(hi.iter()).all(|v| v.is_finite()) {
         return Aabb::poison();
