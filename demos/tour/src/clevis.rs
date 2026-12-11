@@ -35,7 +35,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{AuthoredNode, Open, Start, p2};
-use pncad::profile::{ArcSweep, Center, ClosedLoop};
+use pncad::profile::ClosedLoop;
 use pncad::select::{CapEnd, EntityKind, NamePat, SegPat, SegTag, Selector, select};
 use pncad::topo::{Body, mass_properties};
 
@@ -112,23 +112,17 @@ fn extrude(
 }
 
 /// The ear's outline: up from the foot's top, over a half-circle about
-/// the pin's centre, and back down.
+/// the pin's centre tangent to both sides, and back down.
 fn ear_outline(tol: Tol) -> ClosedLoop<f64> {
     Open.at(p2(-0.5, 0.5))
         .line_to(p2(0.5, 0.5), tol)
         .expect("the ear's foot")
         .line_to(p2(0.5, PIN_Y), tol)
         .expect("the ear's side")
-        .arc_to(
-            Center {
-                c: p2(0.0, PIN_Y),
-                winding: ArcSweep::Ccw,
-                p: p2(-0.5, PIN_Y),
-            },
-            tol,
-        )
-        .expect("the ear's top, about the pin")
-        .line_to(Start, tol)
+        .tangent()
+        .tangent_arc_to(p2(-0.5, PIN_Y), tol)
+        .expect("the ear's top, a half-circle about the pin")
+        .continue_to(Start, tol)
         .expect("the ear's other side")
 }
 
