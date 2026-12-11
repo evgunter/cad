@@ -12,8 +12,8 @@ use geom_core::{
 
 use crate::fillet_recourse::{
     FILLET_ANCHOR_TURN_RECOURSE, FILLET_ENCLOSING_RECOURSE, FILLET_FIT_RECOURSE,
-    FILLET_LEG_EXTENT_RECOURSE, FILLET_NO_CORNER_RECOURSE, FILLET_OFFSET_LEVER_RECOURSE,
-    FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, JUNCTION_TURN_LEVER,
+    FILLET_LEG_EXTENT_RECOURSE, FILLET_NO_CORNER_RECOURSE, FILLET_STORED_FORM_INBAND_RECOURSE,
+    FILLET_TURN_INBAND_RECOURSE, JUNCTION_TURN_LEVER,
 };
 use crate::validate::{ARC_READ_BACK_UNDECIDED_RECOURSE, ARC_SCENE_RESOLUTION_RECOURSE};
 
@@ -138,10 +138,6 @@ gates! {
     FilletOffsetCirclesExternal => "fillet_offset_circles_external", Sized(FILLET_NO_CORNER_RECOURSE), FILLET_CORNER_SUBJECT;
     /// Whether two offset circles meet from inside.
     FilletOffsetCirclesInternal => "fillet_offset_circles_internal", Sized(FILLET_NO_CORNER_RECOURSE), FILLET_CORNER_SUBJECT;
-    /// An offset lever's length against the least that places a tangent point within the
-    /// tolerance. The least lever grows as ε shrinks (`∝ 1/ε`), so a smaller tolerance decides the
-    /// margin against the request: the lever alone.
-    FilletOffsetLever => "fillet_offset_lever", Lever(FILLET_OFFSET_LEVER_RECOURSE), FILLET_CORNER_SUBJECT;
     /// Whether an offset line meets an offset circle.
     FilletOffsetLineCircle => "fillet_offset_line_circle", Sized(FILLET_NO_CORNER_RECOURSE), FILLET_CORNER_SUBJECT;
     /// How far a full turn reaches from its vertex, levered by its diameter.

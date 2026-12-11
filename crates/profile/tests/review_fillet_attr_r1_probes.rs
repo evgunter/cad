@@ -103,6 +103,7 @@ fn reason_word(r: &CornerReason) -> &'static str {
         CornerReason::NoTangentCircle(_) => "NoTangent",
         CornerReason::AnchorOutsideTrimmedExtent { .. } => "AnchorFit",
         CornerReason::EnclosesLegCarrier { .. } => "Encloses",
+        CornerReason::CoincidesWithLegCarrier { .. } => "Coincides",
     }
 }
 

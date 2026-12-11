@@ -118,6 +118,7 @@ fn reason_kind(reason: &CornerReason) -> &'static str {
         CornerReason::NoTangentCircle(_) => "NT",
         CornerReason::AnchorOutsideTrimmedExtent { .. } => "AF",
         CornerReason::EnclosesLegCarrier { .. } => "Enc",
+        CornerReason::CoincidesWithLegCarrier { .. } => "Coi",
     }
 }
 

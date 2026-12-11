@@ -194,7 +194,6 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::NoCornerOfPair => "no_corner_of_pair",
         PathErrorKind::FilletArcFlattenedInStorage => "fillet_arc_flattened_in_storage",
         PathErrorKind::FilletCarrierBelowSceneResolution => "fillet_carrier_below_scene_resolution",
-        PathErrorKind::FilletOffsetLeverTooShort => "fillet_offset_lever_too_short",
         PathErrorKind::ArcLegOnOpenFillet => "arc_leg_on_open_fillet",
         PathErrorKind::ArcLegOnBoundArrival => "arc_leg_on_bound_arrival",
         PathErrorKind::SeamRetrimsArcFirstSide => "seam_retrims_arc_first_side",
@@ -251,6 +250,7 @@ pub fn corner_reason_tag(reason: &CornerReason) -> &'static str {
         },
         CornerReason::AnchorOutsideTrimmedExtent { .. } => "anchor_outside_trimmed_extent",
         CornerReason::EnclosesLegCarrier { .. } => "encloses_leg_carrier",
+        CornerReason::CoincidesWithLegCarrier { .. } => "coincides_with_leg_carrier",
     }
 }
 

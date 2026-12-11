@@ -185,7 +185,6 @@ fn is_typed_door_refusal(err: &PathError<f64>) -> bool {
             | PathError::Escalated { .. }
             | PathError::NoCornerForFillet { .. }
             | PathError::NoCornerOfPair { .. }
-            | PathError::FilletOffsetLeverTooShort { .. }
     )
 }
 
@@ -322,28 +321,15 @@ fn a_fillet_the_stored_form_carries_builds_and_validates() {
 /// its fillet is stored as a chord, escalates at the chord's pair with
 /// its leg, the carriers' clearance in band.
 ///
-/// Where the door builds such a corner depends on ε: at 1e-6 the
-/// offset-lever gate admits turns whose fillet chord is a few Kε, and
-/// at finer ε it refuses them first, so the run prints how many
-/// corners it read within 10Kε.
+/// The run prints how many corners it read within 10Kε.
 #[test]
 fn a_shallow_arc_x_arc_corner_validates_wherever_its_legs_stand_apart() {
     let kk = tol().k() * tol().eps();
-    // The item's witness: at 1e-6 the door builds it with its legs
-    // 1.11Kε apart, and the finer rows refuse it at the door.
-    match arc_arc(5e-5, R) {
-        Ok(lp) => {
-            assert!(
-                tol().eps() >= 1e-6,
-                "theta = 5e-5: the door refuses it below eps = 1e-6"
-            );
-            validates(lp, tol()).unwrap_or_else(|e| panic!("theta = 5e-5: validates, got {e}"));
-        }
-        Err(e) => assert!(
-            tol().eps() < 1e-6,
-            "theta = 5e-5: the door builds it at eps = 1e-6, got {e}"
-        ),
-    }
+    // The item's witness: the door builds it at every row (its legs
+    // 1.11Kε apart at 1e-6), and it validates.
+    let lp =
+        arc_arc(5e-5, R).unwrap_or_else(|e| panic!("theta = 5e-5: the door builds it, got {e}"));
+    validates(lp, tol()).unwrap_or_else(|e| panic!("theta = 5e-5: validates, got {e}"));
     let (mut read, mut near, mut pair_escalated) = (0, 0, 0);
     for radius in [0.02, 0.05, 0.2, 0.5, 1.0] {
         for i in 0..=70 {
@@ -491,9 +477,9 @@ fn corpus() -> Vec<(String, ConstructedLoop<f64>)> {
     // three counts because the window they read moves with ε; a row
     // outside them says so rather than guessing.
     let expected = match format!("{:e}", tol().eps()).as_str() {
-        "1e-9" => Some(36),
+        "1e-9" => Some(47),
         "1e-6" => Some(45),
-        "1e-12" => Some(28),
+        "1e-12" => Some(47),
         _ => None,
     };
     if let Some(expected) = expected {

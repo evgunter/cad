@@ -978,11 +978,11 @@ fn line_into_circle(frame: Frame, radius: f64, r: f64, margin: f64) -> Lens {
 ///   the centre sits r/sin(α/2) down the bisector of an opening α of
 ///   0.05 and 0.01.
 ///
-/// On the 1e-12 row the carriers of 30 and 100 do not build at either
-/// scalar: the conditioning gate (`fillet_offset_lever`) refuses their
-/// levers, since the band there is under 200 ulps of the scene. Every
-/// other case at every row builds at both scalars, which the row
-/// asserts.
+/// On the 1e-12 row the carriers of 30 and 100 may refuse at both
+/// scalars: the stored arcs' landing reads resolve to the scene's
+/// magnitude, and at that band a 100 m scene sits within a few dozen
+/// ulps of it. Every other case at every row builds at both scalars,
+/// which the row asserts.
 #[test]
 fn near_half_turn_and_extreme_sweep_fillets_meet_the_oracle_at_both_scalars() {
     let (eps, k) = (tol().eps(), tol().k());
@@ -1072,9 +1072,8 @@ fn near_half_turn_and_extreme_sweep_fillets_meet_the_oracle_at_both_scalars() {
 /// draw is in the class by construction, so the seed is pinned as a
 /// fixture and `CAD_FUZZ_SEED` explores.
 ///
-/// A draw may refuse typed at both lanes: the conditioning gate
-/// (`fillet_offset_lever`) refuses a lever its law cannot place, and a
-/// margin rounded past ε escalates. Where it builds at `f64`, it builds
+/// A draw may refuse typed at both lanes: a margin rounded past ε
+/// escalates. Where it builds at `f64`, it builds
 /// at `Interval`, unless the band is under [`TIGHT_BAND_ULPS`] of the
 /// draw's scene: there the enclosure of a tangency predicate can be
 /// wider than the band, and that escalation is the sound answer
@@ -1292,7 +1291,7 @@ fn report_moved_refuse_pin(
 /// the one fixture whose built corner is the drawn one. The fixtures
 /// that pin a REFUSAL have no fillet to check and assert against the
 /// typed error instead, and
-/// `an_uncertifiable_tangent_point_refuses_instead_of_being_returned`
+/// `a_near_collapse_outgoing_lever_builds_at_every_band`
 /// builds on a hairline lens's TWIN crossing, so this battery would be
 /// wrong there and it says so at its own site.
 ///
@@ -2090,45 +2089,18 @@ fn overrun_attribution_names_the_authored_corners_candidate() {
     assert!(setback < core::f64::consts::PI * 2.0, "setback {setback}");
 }
 
-/// **The conditioning gate's mined witness (M8).** The corner
-/// `CAD_FUZZ_SEED=0x814d97e9cec0d36e CAD_FUZZ_EFFORT=1` iteration 89
-/// drew, which is what turned this sweep red: `check_corner`'s (b)
-/// assertion measured `t2` sitting 2.29e-9 off its carrier against a
-/// 1e-9 tolerance.
-///
-/// The construction was not wrong — it was *unconditioned*, and nothing
-/// said so. The outgoing leg's carrier radius (0.567 322 99) sits
-/// 2.9e-4 from the authored fillet radius (0.567 033 69) on the side the
-/// corner turns toward, so its offset radius ρ = R − σ·τ·r collapses to
-/// that difference, and the corner's carriers are 2.27 m apart.
-///
-/// # This corner is now BUILT, not refused, at ε = 1e-9
-///
-/// Twice retargeted, and the history is the point of keeping it. It was
-/// first returned wrong (2.29e-9 off carrier, reported as success); then
-/// refused, once `fillet_offset_lever` existed; and it now BUILDS, with
-/// a residual of **exactly zero** — but on the pair's TWIN crossing,
-/// whose offset signs are the other ones, so the exact residual is not
-/// the collapsed lever surviving the measured-spoke scaling. The body
-/// says what the building bands do and do not exercise, with the
-/// numbers. The mined conditioning is what the ε = 1e-12 leg decides on.
-///
-/// So the ε key moved rather than went away: |ρ| = 2.89e-4 against a
-/// least supported lever of 7.31e-2 at ε = 1e-12 (short by 253x) but of
-/// 7.31e-5 at ε = 1e-9 (comfortably clear). The crossover sits at
-/// ε ≈ 2.53e-10.
-///
-/// That threshold is a literal below, derived from the shipped
-/// `LEVER_ULPS`, and it is deliberately a tripwire: moving the constant
-/// is a capability change and should require touching a witness that
-/// says which corners it moves.
-///
-/// Pinned as a fixture rather than left to the seed (the harness's shape-2
-/// rule): the witness is written down, so it is checked on every run
-/// instead of once per lucky draw. The numbers below are the draw's, to
-/// the bit.
+/// **A mined near-collapse of the outgoing lever builds at every band.**
+/// The corner `CAD_FUZZ_SEED=0x814d97e9cec0d36e CAD_FUZZ_EFFORT=1`
+/// iteration 89 drew: the outgoing carrier radius (0.567 322 99) sits
+/// 2.9e-4 from the fillet radius (0.567 033 69) on the side the corner
+/// turns toward, so that leg's ρ collapses to the difference, and the
+/// carriers are a hairline lens 8.61e-5 from external tangency. Its
+/// offset radius is decided nonzero at every row, so it builds at every
+/// row, and the ladder rounds the pair's TWIN crossing (the offset
+/// signs the other way on both legs), which the body asserts, with its
+/// tangent point on the carrier at the ulp floor.
 #[test]
-fn an_uncertifiable_tangent_point_refuses_instead_of_being_returned() {
+fn a_near_collapse_outgoing_lever_builds_at_every_band() {
     let corner = Point2::new(-0.036_538_048_808_474_78, -0.639_153_338_141_905_2);
     let r = 0.567_033_689_456_740_4;
     let leg_in = OracleLeg::Arc {
@@ -2157,44 +2129,15 @@ fn an_uncertifiable_tangent_point_refuses_instead_of_being_returned() {
         rho.abs() < 3e-4,
         "the pin's outgoing offset lever is {rho}, not the near-collapse it was mined for"
     );
-    // THE OUTCOME IS eps-KEYED, and saying so is the point of the row.
-    // The gate's least lever is `C * R2 * scale^2 / (d * band.zero())`,
-    // so a looser ambient band affords MORE conditioning. Asserting
-    // either outcome unconditionally would be exactly the eps-blindness
-    // this suite has been removing elsewhere — and CI caught this very
-    // row doing so on the 1e-6 leg once already.
-    //
-    // So: at a band this corner's conditioning cannot support it must
-    // REFUSE typed; at a band that can support it, it must BUILD, and
-    // the fillet it returns must be tangent to the outgoing carrier at
-    // the ULP FLOOR rather than merely within the band.
-    //
-    // WHAT THE BUILDING BANDS DO NOT CHECK, and it is not a tolerance
-    // question. This pin's two carriers sit within 8.61e-5 of external
-    // tangency (|O1O2| = 2.266 464 1 against R1 + R2 = 2.266 550 2 —
-    // NOT the 3e-4 asserted above, which bounds rho and is a different
-    // quantity), so the pair is a hairline lens whose two crossings are
-    // 1.71e-2 apart, and the harness's bracketing does not exclude the
-    // twin: `mirror_excluded` is FALSE here. The ladder rounds the twin
-    // crossing, where the turn side is the other one — the returned fillet has |P - O_out| =
-    // R_out + r and |P - O_in| = R_in - r, i.e. the opposite offset sign
-    // on BOTH legs from the rho this row re-derives above, which the
-    // build arm now ASSERTS rather than merely recording. So the
-    // collapsed lever is not what the building bands exercise, and
-    // `check_corner`'s battery cannot run here: its oracle speaks about
-    // the DRAWN corner, exactly as the sweep's own mirror-survivor skip
-    // says. The mined conditioning decides the outcome on the REFUSING
-    // band, where the typed error carries `offset_radius` and this row
-    // checks it against rho directly.
     let eps = tol().eps();
-    if 2.53e-10 < eps {
+    {
         let lp = build_corner(corner, leg_in, leg_out, r).unwrap_or_else(|e| {
             panic!(
-                "at eps = {eps:e} this corner's conditioning IS supported, so it must \
-                 build rather than refuse; got {e:?}"
+                "at eps = {eps:e} this corner's offset radius is decided nonzero, so \
+                 it must build; got {e:?}"
             )
         });
-        let (t1, t2, b, _) = fillet_segment(&lp, r, &|| "uncertifiable pin".to_string());
+        let (t1, t2, b, _) = fillet_segment(&lp, r, &|| "near-collapse pin".to_string());
         // WHICH fillet came back, asserted rather than described. Every
         // leg's centre distance is the one the OTHER turn side predicts
         // — |P - O| = |R - (-sigma)*tau*r| on both — which is the twin
@@ -2226,41 +2169,6 @@ fn an_uncertifiable_tangent_point_refuses_instead_of_being_returned() {
             "at eps = {eps:e} the corner builds, so its tangent point must sit on the \
              carrier at the ulp floor: off by {res:e}, bound {bound:e}"
         );
-        return;
-    }
-    match build_corner(corner, leg_in, leg_out, r) {
-        Err(PathError::FilletOffsetLeverTooShort {
-            side,
-            offset_radius,
-            least_lever,
-            margin,
-            ..
-        }) => {
-            let [offset_radius, least_lever, margin] =
-                [offset_radius, least_lever, margin].map(|x| crate::common::told(&x));
-            assert_eq!(side, profile::FilletLeg::Outgoing);
-            assert!(
-                (offset_radius - rho).abs() < 1e-15,
-                "the refusal reports offset lever {offset_radius}, not the corner's {rho}"
-            );
-            // Short by more than a decade: the gate is not deciding a
-            // hairline here, it is refusing a corner that misses the
-            // supported conditioning by 253x at eps = 1e-12.
-            assert!(
-                least_lever > 10.0 * offset_radius.abs(),
-                "least lever {least_lever} against |rho| {}: the pin no longer sits well \
-                 inside the refused region",
-                offset_radius.abs()
-            );
-            assert!(
-                margin < 0.0,
-                "margin {margin} must be the negative shortfall"
-            );
-        }
-        other => panic!(
-            "at eps = {eps:e} this corner's conditioning is NOT supported, so it must \
-             refuse typed rather than return a tangent point it cannot place; got {other:?}"
-        ),
     }
 }
 
@@ -2372,12 +2280,9 @@ fn enclosing_fillet_swallows_both_leg_carriers() {
 /// spoke.**
 ///
 /// A written-down witness, not a seed (the harness's shape 2): the fuzz
-/// above searches, this pins. The corner is the WORST the
-/// `fillet_offset_lever` gate accepts, found by sweeping 2.4M corners
-/// against the old scaling at the **tightest ε leg** — which is what makes
-/// this a fixture rather than an ε-keyed claim. Accepted at ε = 1e-12, it
-/// is accepted at every looser ε, so the assertion is one claim on all
-/// three legs.
+/// above searches, this pins. The corner was the worst of 2.4M corners
+/// against the old scaling at the **tightest ε leg**; it builds at every
+/// ε, so the assertion is one claim on all three legs.
 ///
 /// # The bound, and where it comes from
 ///
@@ -2457,39 +2362,21 @@ fn an_ill_conditioned_corner_lands_its_tangent_point_on_the_carrier() {
     );
 }
 
-/// **The collapsed offset lever refuses TYPED on every band — and the
-/// band decides WHICH gate speaks, pinned exactly.**
+/// **A short outgoing offset radius is band-keyed only at the
+/// carriers.** The mined witness has the outgoing ρ at 1.2e-7, and the
+/// carriers are within |ρ| of mutual tangency, a hairline lens:
 ///
-/// The mined witness collapses the outgoing offset lever to
-/// |ρ| = 1.2e-7, and that collapse is STRUCTURAL company: the fillet
-/// centre must sit |ρ_in| from o_in and ~0 from o_out, so the carriers
-/// themselves are within |ρ| of mutual tangency — a hairline lens. The
-/// raw builder, handed the AUTHORED corner, sailed past that and hit
-/// the lever gate. The lattice DERIVES the corner, and on a hairline
-/// lens the carrier classification is band-keyed:
-///
-/// - at ε = 1e-6 and 1e-9 the carriers' own tangency margin lands in
-///   the band, so the pair refuses before any corner is derived, as
-///   `NoCornerForFillet { CarriersTangent }` — the same degeneracy,
-///   classified at the carriers;
-/// - at ε = 1e-12 the carriers definitely cross, the construction reaches the
-///   M8 conditioning gate, and `FilletOffsetLeverTooShort` fires its
-///   DEFINITE arm — and, per the resolve doctrine, ABORTS the whole
-///   resolve rather than being outranked by the hairline pair's twin
-///   corner (the silent-build class this pin caught once already).
-///
-/// The abort survives the refusal envelope: the lever gate is a
-/// conditioning fact about the run, not a fact about one crossing of
-/// the pair, so it reaches the caller as its own variant and never as
-/// a `NoCornerOfPair` entry beside the twin corner's story. The match
-/// below is exhaustive on that, which is what pins it.
-///
-/// What must never happen — on any band — is a build.
+/// - at ε = 1e-6 and 1e-9 the carriers' tangency margin lands in the
+///   band, and the pair refuses `NoCornerForFillet { CarriersTangent }`
+///   before any corner is derived;
+/// - at ε = 1e-12 the carriers definitely cross, ρ is decided nonzero,
+///   and the fillet builds, its centre on both offset circles of one
+///   crossing.
 #[test]
-fn a_collapsed_offset_lever_refuses_typed_at_every_band() {
+fn a_short_outgoing_offset_radius_refuses_only_at_tangent_carriers() {
     let corner = Point2::new(-0.466_393_541_070_097, -0.036_421_594_587_948_69);
     // The mined orientation, verbatim: the collapsed leg is the
-    // OUTGOING one — the side whose offset lever the M8 gate measures.
+    // OUTGOING one.
     let leg_in = arc_leg(
         corner,
         2.166_517_959_434_531_6,
@@ -2510,42 +2397,33 @@ fn a_collapsed_offset_lever_refuses_typed_at_every_band() {
     let eps = tol().eps();
 
     match build_corner(corner, leg_in, leg_out, r) {
-        Err(PathError::FilletOffsetLeverTooShort {
-            side,
-            carrier_radius,
-            offset_radius,
-            least_lever,
-            margin,
-        }) => {
-            let [carrier_radius, offset_radius, least_lever, margin] =
-                [carrier_radius, offset_radius, least_lever, margin]
-                    .map(|x| crate::common::told(&x));
-            // The lever gate's own definite arm (ε = 1e-12 and
-            // tighter): naming the exposed leg and carrying the lever,
-            // the threshold and the shortfall.
+        Ok(lp) => {
             assert!(
                 eps < 1e-10,
-                "at eps = {eps:e} the hairline lens should refuse at the carriers, \
-                 not reach the lever gate"
+                "at eps = {eps:e} the hairline lens should refuse at the carriers"
             );
-            assert_eq!(side, profile::FilletLeg::Outgoing);
+            // The outgoing run stores a radius within 1.2e-7 of the
+            // fillet's, so the fillet is found by its exact radius.
+            let pf = lp
+                .segments()
+                .iter()
+                .find_map(|s| match s {
+                    profile::Segment::Arc(arc) if arc.radius.to_bits() == r.to_bits() => {
+                        Some(arc.centre)
+                    }
+                    _ => None,
+                })
+                .expect("the fillet is stored with its radius");
+            let sigma = turn_sign(corner, leg_in, leg_out);
+            let off = |sigma: f64| {
+                leg_in
+                    .center_distance_residual(pf, sigma, r)
+                    .max(leg_out.center_distance_residual(pf, sigma, r))
+            };
+            let res = off(sigma).min(off(-sigma));
             assert!(
-                (carrier_radius - 0.672_869_286_050_959_2).abs() < 1e-15,
-                "the refusal reports carrier radius {carrier_radius}, not the leg's"
-            );
-            assert!(
-                offset_radius.abs() < 1e-6,
-                "the pin's offset lever is {offset_radius}, not the collapse it was mined for"
-            );
-            assert!(
-                least_lever > 10.0 * offset_radius.abs(),
-                "least lever {least_lever} against |rho| {}: the pin must sit well inside \
-                 the refused region",
-                offset_radius.abs()
-            );
-            assert!(
-                margin < 0.0,
-                "margin {margin} must be the definite arm's negative shortfall"
+                res < eps,
+                "the built fillet's centre is {res:e} off one crossing's offset circles"
             );
         }
         Err(PathError::NoCornerForFillet {
@@ -2557,15 +2435,9 @@ fn a_collapsed_offset_lever_refuses_typed_at_every_band() {
             // so the pair refuses before any corner is derived.
             assert!(
                 eps >= 1e-10,
-                "at eps = {eps:e} the carriers cross definitely, so the lever gate — not the \
-                 carrier classification — must speak"
+                "at eps = {eps:e} the carriers cross definitely, so the fillet must build"
             );
         }
-        Ok(_) => panic!(
-            "a collapsed offset lever must never BUILD: a tangent point placed over a \
-             lever no band supports is the silent-wrong-geometry class this pin exists \
-             to keep refused"
-        ),
-        Err(other) => panic!("expected a typed refusal of the collapsed lever, got {other:?}"),
+        Err(other) => panic!("expected a build or the carriers' tangency, got {other:?}"),
     }
 }

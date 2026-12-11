@@ -5,10 +5,7 @@
 //! point sweep rather than a proof are attacked with the parameter the
 //! sweeps held fixed: the LEVER ARM for the turn gate (its margin is
 //! `sin(turn) · arm`, so it is in band whenever the arm is short and
-//! the turn is not — a corner that is not degenerate at all), and the
-//! offset radius for the conditioning gate (its margin is
-//! `|ρ₂| − least_lever`, so a lens whose small offset circle sits ON
-//! the large one puts it in band while both clearances stay definite).
+//! the turn is not — a corner that is not degenerate at all).
 //!
 //! Every fixture is placed in units of the run's ε, so each row holds
 //! at every tolerance the run can be given.
@@ -18,8 +15,8 @@ use geom_core::{Point2, Tol};
 use profile::path::PathNoCornerReason;
 use profile::{
     ArcSweep, Center, FILLET_ENCLOSING_RECOURSE, FILLET_NO_CORNER_RECOURSE,
-    FILLET_OFFSET_LEVER_RECOURSE, FILLET_TURN_INBAND_RECOURSE, Open, PathError, Profile,
-    ProfileLoop, SketchPlane, Start, Step, TurnLever, replay_guided, replay_recording,
+    FILLET_TURN_INBAND_RECOURSE, Open, PathError, Profile, ProfileLoop, SketchPlane, Start, Step,
+    TurnLever, replay_guided, replay_recording,
 };
 
 fn tol() -> Tol {
@@ -161,54 +158,6 @@ fn short_leg_at_angle(a: f64, delta: f64, radius: f64) -> Built {
         .line_to(Point2::new(-3.0, 3.0), tol())?
         .line_to(Start, tol())
         .map(|c| c.loop_.into_loop())
-}
-
-/// **The lever lens.** Two carriers of radius `big`, mixed winding, so
-/// the offsets are `big + r` and `big − r = rho2`; the centres sit
-/// `d = big + r` apart, which puts the small offset circle's centre ON
-/// the large one — both clearances equal `rho2` and are definite while
-/// the conditioning margin `rho2 − least_lever` is whatever `rho2` is
-/// set to.
-fn lever_lens(big: f64, rho2: f64) -> Built {
-    let r = big - rho2;
-    let d = big + r;
-    Open.arc_fillet_arc(
-        Center {
-            c: Point2::new(0.0, 0.0),
-            winding: ArcSweep::Ccw,
-            p: Point2::new(0.0, -big),
-        },
-        r,
-        Center {
-            c: Point2::new(d, 0.0),
-            winding: ArcSweep::Cw,
-            p: Point2::new(d, big),
-        },
-        tol(),
-    )?
-    .line_to(Point2::new(d, 2.0 * big), tol())?
-    .line_to(Point2::new(-1.5 * big, 2.0 * big), tol())?
-    .line_to(Point2::new(-1.5 * big, -1.5 * big), tol())?
-    .line_to(Start, tol())
-    .map(|c| c.loop_.into_loop())
-}
-
-/// The gate's own least lever for the lens (`sugar.rs`'s law with its
-/// shipped constant), found by fixed point since it depends weakly on
-/// `rho2` through the scene scale.
-fn least_lever(big: f64, eps: f64) -> f64 {
-    let law = |rho2: f64| {
-        let r = big - rho2;
-        let d = big + r;
-        let rho1 = big + r;
-        let scale2 = d * d + rho1 * rho1 + rho2 * rho2;
-        128.0 * f64::EPSILON * big * scale2 / (d * eps)
-    };
-    let mut l = law(0.0);
-    for _ in 0..4 {
-        l = law(l);
-    }
-    l
 }
 
 // ------------------------------------------------------------------ rows
@@ -356,31 +305,6 @@ fn the_arm_gate_is_pre_empted_by_the_advance_gate_on_the_same_margin() {
         let err = short_leg_at_angle(k * eps, 1e-2, 0.05).expect_err("the advance is in band");
         assert_eq!(escalates_under(&err, "arm in band"), "path_corner_advance");
     }
-}
-
-/// **`fillet_offset_lever` IS reachable in band through the public
-/// door, at every ε row.** The lens puts the conditioning margin at
-/// `±5ε` with both clearances definite (`rho2 ≈ least_lever ≫ K·ε`) and
-/// the enclosing gate definite. The carrier radius scales with ε so the
-/// least lever (∝ `R²/ε`) stays a fixed fraction of the scene.
-#[test]
-fn the_lever_gate_is_reachable_in_band_on_the_lens_and_renders_its_sentence() {
-    let eps = tol().eps();
-    let big = 3e10 * eps;
-    let least = least_lever(big, eps);
-    for k in [-5.0, 5.0] {
-        let err = lever_lens(big, least + k * eps).expect_err("the lever margin is in band");
-        assert_eq!(escalates_under(&err, "lever lens"), "fillet_offset_lever");
-        reads_its_own_sentence(&err, FILLET_OFFSET_LEVER_RECOURSE, "lever lens");
-    }
-    // The definite sibling, and the sentence's own request followed:
-    // the radius moved away from the carrier radius builds.
-    let short = lever_lens(big, least - 50.0 * eps).expect_err("below the least lever");
-    assert!(
-        matches!(short, PathError::FilletOffsetLeverTooShort { .. }),
-        "expected the definite sibling, got {short:?}"
-    );
-    builds_and_validates(lever_lens(big, big / 10.0), "the radius moved clearly away");
 }
 
 /// **The guided replay door ends a fillet gate as the gate ends.** Under
