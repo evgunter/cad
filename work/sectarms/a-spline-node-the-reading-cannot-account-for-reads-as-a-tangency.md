@@ -33,16 +33,20 @@ As the lines close up, two other limits bind first:
   (`read_crossing`), which topo reads as a tangency, as main read the
   node's pinch. The row
   `a_node_the_reading_cannot_account_for_reads_as_a_tangency` pins it.
-- **Lines 40° apart or nearer:** the regularity sweep declines `Budget`
-  (the survivor cap,
-  `work/sectarms/the-sweeps-survivor-cap-declines-a-unit-scale-saddles-node.md`).
-  No node is handed in, so the march crosses the node in one step, and
-  limb 3's tube straddles. The pair refuses `Unaccounted`, which topo
-  reads as unclassified. Main does the same, so this is not a
-  regression.
+- **Lines 30° apart or nearer** (`4Y(Y − X·tan 30°)`, measured
+  2026-12-11): the regularity sweep declines `Budget`. No node is handed
+  in, so the march crosses the node in one step, and limb 3's tube
+  straddles. The pair refuses `Unaccounted`, which topo reads as
+  unclassified. Main does the same, so this is not a regression. Lines
+  40° apart declined the same way until the survivor cap counted a
+  decided point's cells once
+  (`the-sweeps-survivor-cap-declines-a-unit-scale-saddles-node`); the
+  sweep now decides that node, at 1e-6, 1e-9 and 1e-12.
 
 ## What would close it
 
 The accounting could read a node's sectors from what the node frame
 proves: the sign of `φ` in each sector off the lines, out to the box the
-Hessian bounds. The survivor cap's own issue covers the second limit.
+Hessian bounds. What the sweep declines at 30° is not yet measured (its cap, or the
+recursion's cells, as at a nearly osculating node:
+`the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc`).

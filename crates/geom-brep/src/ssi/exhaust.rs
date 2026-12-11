@@ -727,12 +727,17 @@ enum SweepDuty<'a, C> {
         /// zero inward.
         clear: &'a [C],
     },
-    /// Stop at every cell `regular` holds, and return the centres of the
-    /// cells that are neither excluded nor regular at the floor, up to
-    /// [`REGULAR_SURVIVORS`]: the spline × implicit pose's regularity
+    /// Stop at every cell `regular` holds, and hand each cell that is
+    /// neither excluded nor regular at the floor to `bank`, stopping
+    /// where it answers `false`: the spline × implicit pose's regularity
     /// sweep, which decides each cluster of them as a critical point or
     /// declines.
-    Regular(&'a dyn Fn(C) -> bool),
+    Regular {
+        /// Whether a cell is accounted without reaching the floor.
+        regular: &'a dyn Fn(C) -> bool,
+        /// Takes a floor cell; `false` stops the sweep.
+        bank: &'a dyn Fn(C) -> bool,
+    },
 }
 
 /// Which certificate accounts for a cell ([`SweepDuty::accounts`]).
@@ -756,7 +761,7 @@ impl<C: SweepCell> SweepDuty<'_, C> {
     fn accounts(self, cell: C) -> Option<Accounted> {
         match self {
             Self::Seed => None,
-            Self::Regular(regular) => regular(cell).then_some(Accounted::Regular),
+            Self::Regular { regular, .. } => regular(cell).then_some(Accounted::Regular),
             Self::Account {
                 tubes,
                 regions,
@@ -889,8 +894,8 @@ impl SweepTally {
 /// places: at (ii), what accounts for a cell (nothing when seeding, a
 /// tube, region or clear cell when accounting, a regular cell for the
 /// regularity sweep), and at the floor, where seeding banks the
-/// survivor, accounting refuses, and the regularity sweep banks it too,
-/// to be decided as a critical point, up to [`REGULAR_SURVIVORS`].
+/// survivor, accounting refuses, and the regularity sweep hands it on, to
+/// be decided as a critical point.
 /// Every other line — the budget,
 /// the bookkeeping, the exclude/account/refine ladder — is written once,
 /// so the never-silence refusal cannot be edited in one lane and
@@ -948,14 +953,12 @@ fn sweep<C: SweepCell>(
                         Step::Settled
                     }
                     // A cell the sweep cannot read is a critical point's to
-                    // decide; past the cap, there are more than one point
-                    // can hold, and the sweep stops.
-                    SweepDuty::Regular(_) => {
-                        out.push(cell.seed());
-                        if out.len() > REGULAR_SURVIVORS {
-                            Step::Stop(Ok(()))
-                        } else {
+                    // decide.
+                    SweepDuty::Regular { bank, .. } => {
+                        if bank(cell) {
                             Step::Settled
+                        } else {
+                            Step::Stop(Ok(()))
                         }
                     }
                     SweepDuty::Account { .. } => Step::Stop(Err(
@@ -1096,6 +1099,11 @@ impl UvRect {
     /// Whether the two rectangles meet, sides included.
     pub(crate) fn meets(self, o: Self) -> bool {
         self.u.0 <= o.u.1 && o.u.0 <= self.u.1 && self.v.0 <= o.v.1 && o.v.0 <= self.v.1
+    }
+
+    /// Whether `o` lies in the rectangle, sides included.
+    pub(crate) fn covers(self, o: Self) -> bool {
+        self.u.0 <= o.u.0 && o.u.1 <= self.u.1 && self.v.0 <= o.v.0 && o.v.1 <= self.v.1
     }
 
     /// The wider side; `NaN` when either side is, so a NaN side fails
@@ -1265,18 +1273,12 @@ pub(crate) fn account_chart_partner(
     Ok(tally.receipt(floor.lane, floor.width()))
 }
 
-/// The most floor cells the regularity sweep hands on to be decided as
-/// critical points (D9, a fixed rule): past it the sweep stops, and the
-/// pose declines.
-pub(crate) const REGULAR_SURVIVORS: usize = 256;
-
 /// **The regularity sweep**, chart lane, over the one shared [`sweep`]:
 /// a cell is excluded where `excluded` reads the partner's `φ` over it,
 /// `value`'s enclosure (the partner's form over the cell's box), as past
-/// it, and stops where
-/// `regular` holds. The answer is the centres of the cells neither holds
-/// at the floor, more than [`REGULAR_SURVIVORS`] of them where the sweep
-/// stopped; and how many cells read regular.
+/// it, and stops where `regular` holds. Each cell neither holds at the
+/// floor is handed to `bank`, and the sweep stops where `bank` answers
+/// `false`.
 ///
 /// # Errors
 ///
@@ -1286,12 +1288,13 @@ pub(crate) fn sweep_chart_regular(
     floor: SweepFloor<UvRect>,
     excluded: impl Fn(UvRect, Interval) -> bool,
     regular: &dyn Fn(UvRect) -> bool,
-) -> Result<(Vec<(f64, f64)>, u32), SsiError> {
-    let (tally, survivors) = sweep(floor, SweepDuty::Regular(regular), |cell| {
+    bank: &dyn Fn(UvRect) -> bool,
+) -> Result<(), SsiError> {
+    sweep(floor, SweepDuty::Regular { regular, bank }, |cell| {
         let phi = value(cell)?;
         Ok(excluded(cell, phi))
     })?;
-    Ok((survivors, tally.regular))
+    Ok(())
 }
 
 /// A box in the NURBS × NURBS lane's ℝ⁴ state space — the pair lane's

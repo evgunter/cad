@@ -91,12 +91,18 @@ fn inflected(o: Point3<f64>, s: f64, twisted: bool) -> Surface<f64> {
 /// A biquadratic over `[0, 1]²` whose height is `z(i, j)` at control
 /// point `(i, j)`.
 fn net(z: &dyn Fn(usize, usize) -> f64) -> Surface<f64> {
+    net_over((0.0, 1.0), z)
+}
+
+/// A biquadratic over `[0, 1] × [y0, y0 + sy]`, its height `z(i, j)` at
+/// control point `(i, j)`.
+fn net_over((y0, sy): (f64, f64), z: &dyn Fn(usize, usize) -> f64) -> Surface<f64> {
     let k = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
     let control = (0..9)
         .map(|n| {
             let (i, j) = (n / 3, n % 3);
             #[allow(clippy::cast_precision_loss)]
-            pt(0.5 * i as f64, 0.5 * j as f64, z(i, j))
+            pt(0.5 * i as f64, y0 + 0.5 * sy * j as f64, z(i, j))
         })
         .collect();
     wall(NurbsSurface::new(k.clone(), k, control, vec![1.0; 9]).unwrap())
@@ -599,6 +605,38 @@ fn a_saddle_at_the_zero_level_is_a_node() {
         matches!(decided.as_slice(), [c] if c.kind == super::Kind::Node),
         "one node at the centre: {decided:?}"
     );
+}
+
+/// **A unit-scale saddle's node is decided.** Against `z = 0`, over
+/// `[0, 1]²`: the cross saddle `(x − ½)(y − ½)`, the oblique saddle
+/// `(x − ½)² − 2(y − ½)²`, and the saddle `(x − ½)² − (y − ½)²` over
+/// `y ∈ [0.1, 0.9]`. Each holds more floor cells within the band of its
+/// node than the sweep's cap, all in one cluster, decided as one node at
+/// the chart's centre. Red against the cap read per floor cell rather
+/// than per cell outside a decided point's region (each declines
+/// `Budget`).
+#[test]
+fn a_unit_scale_saddles_node_is_decided() {
+    let a = [-0.5, 0.0, 0.5];
+    let g = [0.25, -0.25, 0.25];
+    for (what, wall) in [
+        ("the cross", net(&|i, j| a[i] * a[j])),
+        ("the oblique", net(&|i, j| g[i] - 2.0 * g[j])),
+        (
+            "the stretched chart",
+            net_over((0.1, 0.8), &|i, j| g[i] - 0.64 * g[j]),
+        ),
+    ] {
+        let got = swept(&level(0.0), &wall);
+        let Sweep::LoopFree(decided) = &got else {
+            panic!("{what}: {got:?}");
+        };
+        assert!(
+            matches!(decided.as_slice(), [c] if c.kind == super::Kind::Node
+                && (c.at.0 - 0.5).abs() < 1e-6 && (c.at.1 - 0.5).abs() < 1e-6),
+            "{what}: one node at the centre: {decided:?}"
+        );
+    }
 }
 
 /// A pyramid of four bilinear patches over `[0, 1]²`, creased along

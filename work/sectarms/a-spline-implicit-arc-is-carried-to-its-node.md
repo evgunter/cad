@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-12
 priority: P1
 cost: H
-blocked_on: [the-join-reads-a-spline-implicit-section, a-node-arcs-chord-misses-its-at-rest-chart-image, the-sweeps-survivor-cap-declines-a-unit-scale-saddles-node]
+blocked_on: [the-join-reads-a-spline-implicit-section, a-node-arcs-chord-misses-its-at-rest-chart-image, the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc]
 ---
 
 
@@ -73,9 +73,8 @@ Two parts of "Done when" wait:
   (`a-node-arcs-chord-misses-its-at-rest-chart-image`, `design: true`).
 - **The nearly osculating row.** A 1 m sphere on `z = 0.505x² + 0.495y²`
   never reaches the node listing. The classification's sweep declines
-  `Budget` at its survivor cap first (257 survivors at a floor of
-  `5e-9`). The in-band disc about a node whose Hessian is a hundredth of
-  either surface's is far wider than the cap
-  (`the-sweeps-survivor-cap-declines-a-unit-scale-saddles-node`). The row
-  lands with that fix, and whether limb 3 then needs `∇φ` read through
-  `φ`'s Hessian is measured there.
+  `Budget`: on main it runs out of the shared recursion's cells before
+  any cell reaches the floor
+  (`the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc`). The
+  row lands with that fix, and whether limb 3 then needs `∇φ` read
+  through `φ`'s Hessian is measured there.

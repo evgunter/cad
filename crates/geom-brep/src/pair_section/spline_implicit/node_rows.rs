@@ -691,6 +691,60 @@ fn a_generic_node_is_listed() {
     }
 }
 
+/// **A unit-scale node is listed.** Against `z = 0`: the cross saddle
+/// `(x − ½)(y − ½)` and the oblique saddle `(x − ½)² − 2(y − ½)²` over
+/// `[0, 1]²`, and the saddle `(x − ½)² − (y − ½)²` over `[0, 1] × [0.1,
+/// 0.9]`, each of whose nodes holds more floor cells within the band than
+/// the sweep's cap. Each lists one node at `(½, ½, 0)` and its four arcs,
+/// every ray claimed once, each end naming the ray toward its own arc.
+/// Red against the cap read per floor cell (the sweep declines, the
+/// section is read whole with no node handed in, and the march refuses
+/// at the node).
+#[test]
+fn a_unit_scale_node_is_listed() {
+    for (what, wall) in [
+        (
+            "the cross",
+            biquad(two_lines(1.0, [(1.0, 0.0), (0.0, 1.0)], 0.0), |u, v| (u, v)),
+        ),
+        (
+            "the oblique",
+            separable(
+                &[0.25, -1.0, 1.0],
+                (0.0, 1.0),
+                &[-0.5, 2.0, -2.0],
+                (0.0, 1.0),
+            ),
+        ),
+        (
+            "the stretched chart",
+            separable(
+                &[0.25, -1.0, 1.0],
+                (0.0, 1.0),
+                &[-0.25, 1.0, -1.0],
+                (0.1, 0.8),
+            ),
+        ),
+    ] {
+        let s = built(&level(0.0), &wall).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        let [node] = s.nodes() else {
+            panic!("{what}: one node: {:?}", s.nodes());
+        };
+        assert!(
+            node.point.distance(pt(0.5, 0.5, 0.0)) <= 1e-9,
+            "{what}: the node at the centre: {:?}",
+            node.point
+        );
+        let mut rays: Vec<usize> = ends_at(&s, 0)
+            .iter()
+            .map(|&(_, l, sense)| SectionNode::<f64>::ray_index(l, sense))
+            .collect();
+        rays.sort_unstable();
+        assert_eq!(rays, [0, 1, 2, 3], "{what}: each ray claimed once");
+        witnessed_rays(&s, node);
+    }
+}
+
 /// **A node the reading cannot certify about reads as a tangency.**
 /// Lines 45° apart in the chart (`4Y(Y − X)`): the sweep decides the
 /// node, but its arcs' tubes straddle near it at every grade, so the
@@ -963,9 +1017,7 @@ fn carried_to(
 /// **A node is listed and carried to at every scale** (C2's node end,
 /// C5): the cross and the 78° node over walls a hundredth, one and a
 /// hundred units across each list one node and carry their four arcs to
-/// it, at the run's ε (but the 78° node a hundred units across at
-/// 1e-12, whose chain straddles before it reaches the node, as on
-/// main). At a hundredth of a unit and ε 1e-6 the node's
+/// it, at the run's ε. At a hundredth of a unit and ε 1e-6 the node's
 /// settle reach is a quarter of the wall, and its box reaches past the
 /// box the march entered, where one reading of the wall's jet over it
 /// no longer contracts.
@@ -978,16 +1030,6 @@ fn a_node_is_listed_and_carried_to_at_every_scale() {
     for s in [0.01, 1.0, 100.0] {
         for (what, wall) in scaled(s) {
             let what = format!("{what} at {s}");
-            // At 1e-12 a hundred units across, the 78° node's chain to
-            // the box its march enters straddles, as it does on main.
-            if what == "the 78° node at 100" && Tol::witness().eps() <= 1e-12 {
-                let refused = built(&level(0.0), &wall);
-                assert!(
-                    matches!(refused, Err(SectionError::Unaccounted { .. })),
-                    "{what}: refuses its chain at 1e-12: {refused:?}"
-                );
-                continue;
-            }
             let built = built(&level(0.0), &wall).unwrap_or_else(|e| panic!("{what}: {e:?}"));
             let [node] = built.nodes() else {
                 panic!("{what}: one node: {:?}", built.nodes());
