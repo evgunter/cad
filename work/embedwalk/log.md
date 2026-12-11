@@ -239,3 +239,10 @@ evidence. (EMBEDCONE orchestrator)
   - the concavity claim is overstated;
   - the PR's own rows do not catch a one-slack inflation, though existing notch and sector rows do (runs 48720929167, 48723318904).
   The reviewer's judgement: a moved refusal (the witnesses now refuse on `Departure`, filed on EMBED), not a certificate. Back to the lane: the 1e-6 gate, the docs, a tighter unit row, the stop threshold given one home, the pin helper and names, and the row closed with a pointer to the EMBED departure row.
+- 2026-12-11 — **PR 8945 merged** (`support-search`, head `08e80ed8da`, gate green run 48728424329) after the fix pass (orchestrator's read of the delta). Changes in the fix pass:
+  - the stop threshold is the caller's `apart` predicate;
+  - the floor reads the walk's budgets;
+  - the unit row is 1.9 escalations apart, so a one-slack inflation goes red (run 48726499435);
+  - the `review_curved` pin is gated at 1e-6;
+  - the docs give the cost per ask (worst case 288 directions per pair).
+  Census `clearance.rs` is 71/20, green at three ε. The direction row is closed; its witnesses now refuse `Departure` at the shared section edge, filed on EMBED. The slow sets were not re-run after the threshold refactor.
