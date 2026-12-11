@@ -7532,7 +7532,7 @@ fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
     let roles = {
         let mut members: Vec<&mut crate::props::SignCertificate<'b, T>> =
             parts.iter_mut().collect();
-        crate::props::role_walk_set(&mut members, quad, PLUS_V_SIGN)
+        crate::props::role_walk_set(&mut members, PLUS_V_SIGN)
     };
     // Each solid's bracket where its walk stopped, read outward where the
     // door reads a bracket end: an unresolved sign carries it. Read only

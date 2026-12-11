@@ -5012,7 +5012,6 @@ fn at_infinity_side<T: Decide + crate::props::AtRestPolicy>(
         band,
         tol,
         lane,
-        T::quad_lane(),
         crate::props::SignNames {
             walk: AT_INFINITY,
             certified: AT_INFINITY_ENCLOSURE,

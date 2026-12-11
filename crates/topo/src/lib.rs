@@ -1210,7 +1210,7 @@ pub mod test_support {
         let lane = Some(crate::props::QuadLane::certified());
         let faces = crate::query::all_faces(body);
         let question = settle.within(pinned_budget());
-        crate::props::measure_to(body, &faces, band, tol, (lane, lane), question)
+        crate::props::measure_to(body, &faces, band, tol, lane, question)
             .map(|(stop, certificate)| (stop, certificate.enclosure()))
             .map_err(|refusal| format!("{refusal:?}"))
     }

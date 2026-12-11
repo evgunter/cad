@@ -523,7 +523,7 @@ pub(crate) mod raw_door {
         let deciding = !matches!(question.settle, Settle::Resolution(_));
         let faces = crate::query::all_faces(body);
         let lane = Some(QuadLane::certified());
-        let (stop, certificate) = measure_to(body, &faces, band, tol, (lane, lane), question)?;
+        let (stop, certificate) = measure_to(body, &faces, band, tol, lane, question)?;
         certificate.answer(deciding, stop)
     }
 
@@ -683,7 +683,7 @@ fn resolution_walk<T: AtRestPolicy + geom_core::Bounds>(
     len: f64,
 ) -> Result<Stop, MassPropsError> {
     let met = |runs: &[FaceRun<T>]| whole_width_len(runs).is_ok_and(|width| width <= len);
-    let _ = walk_set(&mut [&mut *certificate], None, |rounds| {
+    let _ = walk_set(&mut [&mut *certificate], |rounds| {
         if met(rounds[0].runs) {
             Ask::Decided(())
         } else {
@@ -800,7 +800,7 @@ pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
     faces: &[FaceKey],
     band: Band,
     tol: Tol,
-    (measure, certify): (Option<T::QuadLane>, Option<T::QuadLane>),
+    measure: Option<T::QuadLane>,
     question: Question<T>,
 ) -> Result<(Stop, SignCertificate<'b, T>), MassPropsError> {
     if let Settle::Resolution(len) = question.settle {
@@ -815,7 +815,7 @@ pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
         FaceWalk::Mapped,
         question.budget,
     )?;
-    let stop = certificate.settle_to(certify, question.settle)?;
+    let stop = certificate.settle_to(question.settle)?;
     Ok((stop, certificate))
 }
 
@@ -840,10 +840,9 @@ pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
 /// face a later round refused outright.
 fn deciding_walk<T: AtRestPolicy>(
     certificate: &mut SignCertificate<'_, T>,
-    certify: Option<T::QuadLane>,
     step: impl Fn(VolumeEnclosure<T>) -> settle::Step,
 ) -> Result<Stop, MassPropsError> {
-    let walked = walk_set(&mut [&mut *certificate], certify, |rounds| {
+    let walked = walk_set(&mut [&mut *certificate], |rounds| {
         let round = &rounds[0];
         let read = match step(round.props().enclosure()) {
             settle::Step::Settled(_) => match round.interval_volume() {
@@ -928,7 +927,6 @@ pub(crate) enum Walked<V> {
 /// the recordings splice in that order.
 pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
     members: &mut [&mut SignCertificate<'b, T>],
-    certify: Option<T::QuadLane>,
     mut settle: impl FnMut(&[Round<'_, 'b, T>]) -> Ask<V>,
 ) -> Walked<V> {
     loop {
@@ -939,7 +937,6 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
                     body: m.body,
                     band: m.band,
                     tol: m.tol,
-                    certify,
                     runs: &m.runs,
                 })
                 .collect();
@@ -1424,18 +1421,14 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     ///
     /// On [`Settle::Resolution`], which decides nothing and is no walk's
     /// question: its callers size the faces instead.
-    pub(crate) fn settle_on(
-        &mut self,
-        certify: Option<T::QuadLane>,
-        settle: Settle<T>,
-    ) -> Result<Stop, MassPropsError> {
+    pub(crate) fn settle_on(&mut self, settle: Settle<T>) -> Result<Stop, MassPropsError> {
         let band = self.band;
         match settle {
             Settle::Resolution(len) => {
                 unreachable!("a resolution of {len:?} sizes faces; it is no walk's question")
             }
             Settle::Sign(names) => {
-                let Some(role) = role_walk_set(&mut [&mut *self], certify, names).pop() else {
+                let Some(role) = role_walk_set(&mut [&mut *self], names).pop() else {
                     unreachable!("a role walk over one member reads one role")
                 };
                 match role {
@@ -1451,13 +1444,13 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
                     Err(RoleWalkRefusal::Unread { .. }) => Ok(self.ran_out()),
                 }
             }
-            Settle::AtMost { bound, name } => deciding_walk(self, certify, |e| {
+            Settle::AtMost { bound, name } => deciding_walk(self, |e| {
                 settle::relation_step(e, RelOp::Le, bound, name, band)
             }),
-            Settle::AtLeast { bound, name } => deciding_walk(self, certify, |e| {
+            Settle::AtLeast { bound, name } => deciding_walk(self, |e| {
                 settle::relation_step(e, RelOp::Ge, bound, name, band)
             }),
-            Settle::Contains { lo, hi, name } => deciding_walk(self, certify, |e| {
+            Settle::Contains { lo, hi, name } => deciding_walk(self, |e| {
                 settle::contains_step(e, lo, hi, name, band)
             }),
         }
@@ -1478,8 +1471,6 @@ pub(crate) struct Round<'r, 'b, T: AtRestPolicy> {
     body: &'b Body<T>,
     band: Band,
     tol: Tol,
-    /// The lane the round's closed forms are re-derived through.
-    certify: Option<T::QuadLane>,
     runs: &'r [FaceRun<T>],
 }
 
@@ -1494,14 +1485,16 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
         self.props().reading()
     }
 
-    /// This round re-derived in interval arithmetic ([`rederive`]),
-    /// where the walk holds a lane to re-derive through.
+    /// This round re-derived in interval arithmetic ([`rederive`])
+    /// through the scalar's own lane ([`AtRestPolicy::quad_lane`]),
+    /// whatever lane the walk was measured through; `None` at a dual,
+    /// whose lane holds no values.
     ///
     /// # Errors
     ///
     /// [`rederive`]'s.
     pub(crate) fn interval_volume(&self) -> Option<Result<(Interval, Interval), MassPropsError>> {
-        let lane = self.certify?;
+        let lane = T::quad_lane()?;
         Some(
             lane.rederive(self.body, self.band, self.tol, self.runs, true)
                 .map(|r| (r.volume, r.area)),
@@ -1509,13 +1502,14 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
     }
 
     /// The role this round certifies ([`certify_role`]): off the round's
-    /// interval re-derivation under `certified` where the walk holds a
-    /// lane, and off its sums under `names` where it holds none.
+    /// interval re-derivation, through the scalar's own lane
+    /// ([`AtRestPolicy::quad_lane`]), under `certified`; at a dual, whose
+    /// lane holds no values, off its sums under `names`.
     pub(crate) fn certify(&self, names: RoleNames, certified: RoleNames) -> Certified {
         certify_role(
             self.reading(),
             |tight| {
-                self.certify.map(|lane| {
+                T::quad_lane().map(|lane| {
                     lane.rederive(self.body, self.band, self.tol, self.runs, tight)
                         .map(|r| (SignReading::exact(r.volume, r.area), r.limit()))
                 })
@@ -2561,17 +2555,13 @@ impl<T: AtRestPolicy + geom_core::Bounds> SignCertificate<'_, T> {
     /// widest first until the measured surface meets a resolution, or a
     /// deciding predicate settles, or the question can refine no further,
     /// answering why the walk stopped.
-    fn settle_to(
-        &mut self,
-        certify: Option<T::QuadLane>,
-        settle: Settle<T>,
-    ) -> Result<Stop, MassPropsError> {
+    fn settle_to(&mut self, settle: Settle<T>) -> Result<Stop, MassPropsError> {
         match settle {
             Settle::Resolution(len) => {
                 let len = resolution_len(len, self.tol)?;
                 resolution_walk(self, len)
             }
-            settle => self.settle_on(certify, settle),
+            settle => self.settle_on(settle),
         }
     }
 
@@ -2615,7 +2605,7 @@ impl<T: AtRestPolicy + geom_core::Bounds> SignCertificate<'_, T> {
     pub fn measure(mut self, question: Question<T>) -> Result<MassMeasurement<T>, MassPropsError> {
         let deciding = !matches!(question.settle, Settle::Resolution(_));
         self.ask(question.budget)?;
-        let stop = self.settle_to(self.quad, question.settle)?;
+        let stop = self.settle_to(question.settle)?;
         self.answer(deciding, stop)
     }
 
@@ -3738,7 +3728,7 @@ mod continuation_refusal_order_tests {
         let mut decided = certificate(&body, vec![held.clone()]);
         let before = width(&decided);
         let mut asked = 0;
-        let walked = walk_set(&mut [&mut decided], None, |rounds| {
+        let walked = walk_set(&mut [&mut decided], |rounds| {
             asked += 1;
             if asked == 1 {
                 Ask::Refine(vec![true])
@@ -3768,7 +3758,7 @@ mod continuation_refusal_order_tests {
         );
 
         let mut open = certificate(&body, vec![held.clone()]);
-        let walked = walk_set(&mut [&mut open], None, |_| Ask::<()>::Refine(vec![true]));
+        let walked = walk_set(&mut [&mut open], |_| Ask::<()>::Refine(vec![true]));
         let Walked::Exhausted { refused } = walked else {
             panic!("a question nothing answers runs out: {walked:?}")
         };
@@ -3870,7 +3860,7 @@ mod measure_door_rows {
         let lane = Some(QuadLane::certified());
         let faces = crate::query::all_faces(body);
         let question = settle.within(crate::test_support::pinned_budget());
-        measure_to(body, &faces, band, tol, (lane, lane), question)
+        measure_to(body, &faces, band, tol, lane, question)
             .expect("the cube measures")
             .0
     }
@@ -3942,7 +3932,7 @@ mod measure_door_rows {
             name: "measure_door_row",
         };
         let question = settle.within(crate::test_support::pinned_budget());
-        let refusal = measure_to(&cube, &faces, band, tol, (lane, lane), question)
+        let refusal = measure_to(&cube, &faces, band, tol, lane, question)
             .expect_err("an empty containment is refused");
         assert_eq!(refusal, MassPropsError::EmptyContains);
     }
@@ -3959,7 +3949,7 @@ mod measure_door_rows {
         let faces = crate::query::all_faces(&cube);
         let settle = Settle::Resolution(Length::from_meters(fine));
         let question = settle.within(crate::test_support::pinned_budget());
-        let refusal = measure_to(&cube, &faces, band, tol, (lane, lane), question)
+        let refusal = measure_to(&cube, &faces, band, tol, lane, question)
             .expect_err("a resolution finer than ε is refused");
         assert_eq!(
             refusal,
@@ -4036,7 +4026,7 @@ pub fn mass_properties_with_face_terms(
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
     let lane = Some(QuadLane::certified());
-    let (stop, certificate) = measure_to(body, &faces, band, tol, (lane, lane), question)?;
+    let (stop, certificate) = measure_to(body, &faces, band, tol, lane, question)?;
     let props = MassMeasurement {
         enclosure: certificate.props(),
         stop,
@@ -4067,7 +4057,7 @@ pub fn measure_with_unmet_width(
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
     let lane = Some(QuadLane::certified());
-    let (stop, certificate) = measure_to(body, &faces, band, tol, (lane, lane), question)?;
+    let (stop, certificate) = measure_to(body, &faces, band, tol, lane, question)?;
     let unmet = match (question.settle, stop) {
         (Settle::Resolution(_), Stop::Wall | Stop::Floor) => {
             whole_width_len(&certificate.runs).ok()
@@ -4207,14 +4197,14 @@ pub fn every_door(
     };
     door("the reporting walk", &mut || {
         Ok(DoorOutcome::Span(span(
-            &measure_to(body, &faces, band, tol, (lane, lane), settle)?
+            &measure_to(body, &faces, band, tol, lane, settle)?
                 .1
                 .props(),
         )))
     })?;
     let mut certificate = None;
     door("the target walk", &mut || {
-        let (_, walked) = measure_to(body, &faces, band, tol, (lane, lane), settle)?;
+        let (_, walked) = measure_to(body, &faces, band, tol, lane, settle)?;
         certificate = Some(walked);
         Ok(DoorOutcome::Span(None))
     })?;
@@ -4234,7 +4224,7 @@ pub fn every_door(
             FaceWalk::Mapped,
             Budget::KERNEL,
         )?;
-        let _ = walk_set(&mut [&mut walked], lane, |_| Ask::Decided(()));
+        let _ = walk_set(&mut [&mut walked], |_| Ask::Decided(()));
         certificate = Some(walked);
         Ok(DoorOutcome::Span(None))
     })?;
@@ -4255,7 +4245,7 @@ pub fn every_door(
             FaceWalk::Mapped,
             Budget::KERNEL,
         )?;
-        let _ = walk_set(&mut [&mut walked], lane, |_| Ask::<()>::Refine(vec![true]));
+        let _ = walk_set(&mut [&mut walked], |_| Ask::<()>::Refine(vec![true]));
         let props = walked.props();
         past = Some(walked);
         Ok(DoorOutcome::Span(span(&props)))
@@ -4364,7 +4354,6 @@ pub fn volume_role_reading<T: CertifiedPolicy + geom_core::CertifiedBounds>(
         &faces,
         band,
         tol,
-        Some(lane),
         Some(lane),
         crate::validate::PLUS_V_SIGN,
     )?;
@@ -7077,7 +7066,7 @@ pub(crate) fn classify_shells_through<T: AtRestPolicy>(
         )
         .map_err(props)?;
         let role = shell_role_reading(body, shell_key, band, || {
-            shell_volume_role_of(shell_key, &mut certificate, quad)
+            shell_volume_role_of(shell_key, &mut certificate)
         })?;
         out.push(ShellClassification {
             shell: shell_key,
@@ -7171,8 +7160,9 @@ fn shell_role_reading<T: geom_brep::ScalarLanes>(
 
 /// **A shell's role off the sign of its volume** — [`shell_role`]'s
 /// fallback, where no face of the shell offers an aim that reads: the
-/// role walk ([`role_walk`]) over its own faces through `quad`, logged
-/// under check 7's names.
+/// role walk ([`role_walk`]) over its own faces, measured through `quad`
+/// and certified through the scalar's own lane, logged under check 7's
+/// names.
 ///
 /// # Errors
 ///
@@ -7197,7 +7187,7 @@ pub(crate) fn shell_volume_role<T: AtRestPolicy>(
         Budget::KERNEL,
     )
     .map_err(|source| ShellClassifyError::Props { shell, source })?;
-    shell_volume_role_of(shell, &mut certificate, quad)
+    shell_volume_role_of(shell, &mut certificate)
 }
 
 /// [`shell_volume_role`] on the shell's faces as `certificate` holds
@@ -7205,10 +7195,9 @@ pub(crate) fn shell_volume_role<T: AtRestPolicy>(
 fn shell_volume_role_of<T: AtRestPolicy>(
     shell: ShellKey,
     certificate: &mut SignCertificate<'_, T>,
-    quad: Option<T::QuadLane>,
 ) -> Result<ShellRole, ShellClassifyError> {
     let props = |source| ShellClassifyError::Props { shell, source };
-    let Some(role) = role_walk_set(&mut [certificate], quad, crate::validate::PLUS_V_SIGN).pop()
+    let Some(role) = role_walk_set(&mut [certificate], crate::validate::PLUS_V_SIGN).pop()
     else {
         unreachable!("a role walk over one member reads one role")
     };
@@ -7284,7 +7273,6 @@ pub(crate) fn role_walk<'b, T: AtRestPolicy>(
     band: Band,
     tol: Tol,
     measure: Option<T::QuadLane>,
-    certify: Option<T::QuadLane>,
     names: SignNames,
 ) -> Result<(Result<ShellRole, RoleWalkRefusal>, SignCertificate<'b, T>), MassPropsError> {
     let mut certificate = SignCertificate::at_round_zero(
@@ -7296,7 +7284,7 @@ pub(crate) fn role_walk<'b, T: AtRestPolicy>(
         FaceWalk::Mapped,
         Budget::KERNEL,
     )?;
-    let Some(role) = role_walk_set(&mut [&mut certificate], certify, names).pop() else {
+    let Some(role) = role_walk_set(&mut [&mut certificate], names).pop() else {
         unreachable!("a role walk over one member reads one role")
     };
     Ok((role, certificate))
@@ -7317,13 +7305,12 @@ pub(crate) fn role_walk<'b, T: AtRestPolicy>(
 /// refused outright reads that refusal ([`RoleWalkRefusal::Refused`]).
 pub(crate) fn role_walk_set<'b, T: AtRestPolicy>(
     members: &mut [&mut SignCertificate<'b, T>],
-    certify: Option<T::QuadLane>,
     names: SignNames,
 ) -> Vec<Result<ShellRole, RoleWalkRefusal>> {
     let n = members.len();
     let mut read: Vec<Option<Result<ShellRole, RoleWalkRefusal>>> = (0..n).map(|_| None).collect();
     let mut last: Vec<Option<(RoleUnread, Option<SignLimit>)>> = vec![None; n];
-    let walked = walk_set(members, certify, |rounds| {
+    let walked = walk_set(members, |rounds| {
         for (m, round) in rounds.iter().enumerate() {
             if read[m].is_some() {
                 continue;
@@ -10325,7 +10312,6 @@ mod face_list_door_tests {
                     let positive = matches!(
                         walk_set(
                             &mut [&mut part],
-                            Some(QuadLane::certified()),
                             |r: &[Round<'_, '_, f64>]| {
                                 let positive = match r[0].reading() {
                                     SignReading::Exact { volume, .. } => volume > 0.0,
