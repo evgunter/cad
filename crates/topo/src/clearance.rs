@@ -5907,9 +5907,6 @@ type Rect = ((f64, f64), (f64, f64));
 /// cell is [`Uncut::Grid`]. A part is read by its own area from then
 /// on, so a sliver is at the floor sooner than its sibling.
 fn cut((u, v): Rect, root: Rect, axis: Axis, at: f64, floor: u32) -> Result<[Rect; 2], Uncut> {
-    if at_floor(u, v, root.0, root.1, floor) {
-        return Err(Uncut::Floor);
-    }
     let (lo, hi) = match axis {
         Axis::U => u,
         Axis::V => v,
@@ -5917,10 +5914,17 @@ fn cut((u, v): Rect, root: Rect, axis: Axis, at: f64, floor: u32) -> Result<[Rec
     if !(lo < at && at < hi) {
         return Err(Uncut::Grid);
     }
-    Ok(match axis {
+    let parts = match axis {
         Axis::V => [(u, (lo, at)), (u, (at, hi))],
         Axis::U => [((lo, at), v), ((at, hi), v)],
-    })
+    };
+    if parts
+        .iter()
+        .any(|&(pu, pv)| at_floor(pu, pv, root.0, root.1, floor + 1))
+    {
+        return Err(Uncut::Floor);
+    }
+    Ok(parts)
 }
 
 /// The share of a window's span `(rlo, rhi)` that `(lo, hi)` takes on
