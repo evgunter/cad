@@ -1340,9 +1340,8 @@ pub(super) enum LineQuadric<T: Real> {
     },
     /// A definitely negative discriminant.
     Apart,
-    /// Two roots, ascending, and a bound on either's rounding in the
-    /// line's parameter.
-    Two([T; 2], T),
+    /// Two roots, ascending.
+    Two([T; 2]),
     /// A discriminant in its gap: the graze it would be, a crossing or a
     /// miss the band cannot call.
     Undecided {
@@ -1399,7 +1398,7 @@ impl<T: Decide> LineQuadric<T> {
             Self::Parallel { at_mid, half_drift } => Ok(axis_offset(at_mid, half_drift, band)?
                 .pose(PoseRung::AxisParallel, span, surface, band)?),
             Self::Apart => Ok(Pose::Apart),
-            Self::Two(roots, _) => Ok(Pose::Isolated(Form(Formed::LineQuadratic { roots }))),
+            Self::Two(roots) => Ok(Pose::Isolated(Form(Formed::LineQuadratic { roots }))),
             Self::Graze {
                 at,
                 value,
@@ -1435,13 +1434,7 @@ fn line_wall<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    line_wall_read(
-        line,
-        wall,
-        span.params(),
-        super::line_quadric::About::Start,
-        band,
-    )
+    line_wall_read(line, wall, span.params(), band)
     .map_err(PoseRefusal::in_band(PoseRung::AxisParallel))?
     .pose(span, on, surface, band)
 }
@@ -1458,7 +1451,6 @@ pub(super) fn line_wall_read<T: Decide>(
     line: geom::Line<T>,
     (wall, radius): (geom::Line<T>, T),
     (t0, t1): (T, T),
-    about: super::line_quadric::About,
     band: Band,
 ) -> Result<LineQuadric<T>, Indeterminate> {
     let d = line.dir;
@@ -1484,13 +1476,8 @@ pub(super) fn line_wall_read<T: Decide>(
             };
         }
     }
-    let centred = super::line_quadric::wall_quadratic(line, (wall, radius), run, about);
-    Ok(discriminant(
-        &centred,
-        (dp.norm_squared(), radius),
-        about,
-        band,
-    ))
+    let centred = super::line_quadric::wall_quadratic(line, (wall, radius), (t0, t1));
+    Ok(discriminant(&centred, (dp.norm_squared(), radius), band))
 }
 
 /// **A line against a sphere**: the discriminant alone ([`discriminant`]):
@@ -1503,24 +1490,17 @@ fn line_sphere<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    line_sphere_read(line, sphere, super::line_quadric::About::Start, band)
-        .pose(span, on, surface, band)
+    line_sphere_read(line, sphere, band).pose(span, on, surface, band)
 }
 
 /// [`line_sphere`]'s span-free half.
 pub(super) fn line_sphere_read<T: Decide>(
     line: geom::Line<T>,
     (center, radius): (Point3<T>, T),
-    about: super::line_quadric::About,
     band: Band,
 ) -> LineQuadric<T> {
-    let centred = super::line_quadric::sphere_quadratic(line, (center, radius), about);
-    discriminant(
-        &centred,
-        (line.dir.get().norm_squared(), radius),
-        about,
-        band,
-    )
+    let centred = super::line_quadric::sphere_quadratic(line, (center, radius));
+    discriminant(&centred, (line.dir.get().norm_squared(), radius), band)
 }
 
 /// **The wall's and the sphere's discriminant** (`curve_face_pose_disc`):
@@ -1532,7 +1512,6 @@ pub(super) fn line_sphere_read<T: Decide>(
 fn discriminant<T: Decide>(
     centred: &super::line_quadric::Centred<T>,
     (a2, radius): (T, T),
-    about: super::line_quadric::About,
     band: Band,
 ) -> LineQuadric<T> {
     let two_r = T::from_f64(2.0) * radius;
@@ -1545,13 +1524,10 @@ fn discriminant<T: Decide>(
     );
     match decide(
         "curve_face_pose_disc",
-        Margin::over_lever(centred.charged(disc, about) / a2, two_r),
+        Margin::over_lever(disc / a2, two_r),
         band,
     ) {
-        Ok(Sign::Positive) => {
-            let (roots, slack) = centred.roots(disc);
-            LineQuadric::Two(roots, slack)
-        }
+        Ok(Sign::Positive) => LineQuadric::Two(centred.roots(disc)),
         Ok(Sign::Negative) => LineQuadric::Apart,
         Ok(Sign::Zero) => LineQuadric::Graze {
             at,
@@ -1646,8 +1622,7 @@ pub(super) enum ConeRead<T: Real> {
 ///   `lies`, the line runs parallel to a generator, the method's
 ///   degenerate form;
 /// - **the depth** (`curve_face_pose_cone_depth`), `disc/(|A|·R)`, `R`
-///   at least the residual's factor over the run, `disc` held to the
-///   shift's rounding: positive, two roots; negative, apart; Zero, a
+///   at least the residual's factor over the run: positive, two roots; negative, apart; Zero, a
 ///   graze at the vertex once the vertex's residual read through the
 ///   floor is in the zero band too (`curve_face_pose_cone_graze`).
 ///
@@ -1672,18 +1647,18 @@ pub(super) fn line_cone_read<T: Decide>(
     lies: &dyn Fn() -> Result<Option<MarginDiag>, PoseRefusal>,
     band: Band,
 ) -> Result<ConeRead<T>, PoseRefusal> {
-    use super::line_quadric::{About, apex_root_spread, line_cone_quadratic};
-    let geom::Line { origin, dir } = line;
+    use super::line_quadric::{apex_root_spread, line_cone_quadratic};
+    let geom::Line { dir, .. } = line;
     let geom::Line {
         origin: apex,
         dir: axis,
     } = cone;
-    let w0 = origin - apex;
     let dd = dir.get().norm_squared();
-    let at = |t: T| w0 + dir.get() * t;
     let (lo, hi) = super::ascending((t0, t1));
-    let foot = line.param_within(apex, (lo, hi));
     let centred = line_cone_quadratic(line, cone, half_angle, (lo, hi));
+    // The line's offset from the apex at `t`, read from its datum.
+    let at = |t: T| centred.offset_at(dir.get(), t);
+    let foot = centred.shift;
     let [a2, b2, c2] = centred.coeffs;
     // The lead is the quadratic's centred at the foot, so what it moves
     // the run by is levered at the run's reach from there; a line's
@@ -1807,7 +1782,7 @@ pub(super) fn line_cone_read<T: Decide>(
     let reach = at(lo).norm().max(at(hi).norm()).max(at(vertex).norm());
     let depth = geom_core::k_stats::decide_reported(
         "curve_face_pose_cone_depth",
-        Margin::of(centred.charged(disc, About::Nearest) / (a2.abs() * reach)),
+        Margin::of(disc / (a2.abs() * reach)),
         band,
     )
     .map_err(PoseRefusal::in_band(PoseRung::Discriminant))?;
@@ -1827,8 +1802,7 @@ pub(super) fn line_cone_read<T: Decide>(
             // apex itself.
             let (sin, cos) = half_angle.sin_cos();
             let qv = at(vertex).norm();
-            let above =
-                qv.min(centred.disc_bound(disc, About::Nearest) / (a2.abs() * sin.min(cos) * qv));
+            let above = qv.min(disc.abs() / (a2.abs() * sin.min(cos) * qv));
             let confirm = match decide("curve_face_pose_cone_graze", Margin::of(above), band) {
                 Ok(Sign::Zero) => Ok(()),
                 Ok(Sign::Positive | Sign::Negative) => Err(zero_band(

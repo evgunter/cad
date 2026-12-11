@@ -46,10 +46,9 @@
 //!   reads, and the pair is [`Pose::Apart`]. A piece's gap is at least
 //!   the whole's, so a pair read Apart whole is read Parallel or Apart in
 //!   every split. A gap read zero or in the escalation gap says nothing,
-//!   and the reading goes on. The projections carry the rounding of the
-//!   spans' ends as evaluated ([`OnOneLine`]), so a coordinate large by
-//!   its parameter is charged as one large by its origin; the offset is a
-//!   local difference, read as it is.
+//!   and the reading goes on. The projections are read from the first
+//!   span's start ([`OnOneLine`]), never from a carrier's origin, and the
+//!   offset is a local difference, read as it is.
 //!   Only where neither decides does the tilt route, levered at the
 //!   spans' reach from the overlap's middle, the point the offset is read
 //!   at (`curve_pair_pose_tilt`): read zero at the nearer span's reach
@@ -1376,16 +1375,11 @@ impl<T: Decide> Polish<'_, T> {
     }
 }
 
-/// The metres a line span's two ends ([`line_ends`]) lie from the
-/// origin, as evaluated.
-fn ends<T: Decide>((p0, p1): Ends<T>) -> T {
-    (p0 - Point3::origin()).norm() + (p1 - Point3::origin()).norm()
-}
-
 /// The projection of a line span's two ends on `line`: their distances
 /// along it from its origin. Its one caller, `line_conic`, hands it the
-/// line with its direction already normalised (`unit`), so the dot is
-/// the metres and is not divided again as [`geom::Line::height`] would.
+/// line from its span's start with its direction already normalised, so
+/// the dot is the metres and is not divided again as
+/// [`geom::Line::height`] would.
 fn on_line<T: Decide>(
     geom::Line { origin: o, dir: u }: geom::Line<T>,
     (p0, p1): Ends<T>,
@@ -1410,7 +1404,7 @@ enum Route {
 /// docs, "The router"): `tilt` the sine of the pair's angle, `rate` the
 /// most metres the offset moves per metre along the first line, `offset`
 /// the second's distance (or the plane's height) at the overlap's middle,
-/// `at` the overlap ([`OnOneLine`], carrying its own rounding), `lever`
+/// `at` the overlap ([`OnOneLine`]), `lever`
 /// the farther span's reach from the overlap's middle from below and
 /// `over` the nearer's from above ([`span_reaches`]).
 ///
@@ -1528,17 +1522,11 @@ fn line_line<T: Decide>(
     let n = u1.get().cross(u2.get());
     let s = n.norm();
     // Read from `a`'s span start along its carrier, never from either
-    // carrier's origin, and charged for how each end was evaluated:
-    // `origin + dir·t` rounds at `|origin| + |dir|·|t|`, which a far
-    // origin makes far larger than the end's own distance
-    // (`geom_core::one_line`, "The charge").
+    // carrier's origin: the ends are the datums.
     let (ends_a, ends_b) = (line_ends(a)?, line_ends(b)?);
-    let produced = |geom::Line { origin: o, dir: d }: geom::Line<T>, s: &Span<'_, T>| {
-        let (t0, t1) = s.params();
-        (o - Point3::origin()).norm() * T::from_f64(2.0) + d.get().norm() * (t0.abs() + t1.abs())
-    };
     let (a0, _) = ends_a;
-    let at = on_one_line(u1.get(), ends_a, ends_b, produced(la, a) + produced(lb, b));
+    let (b0, _) = ends_b;
+    let at = on_one_line(u1.get(), ends_a, ends_b, T::zero());
     let (unit1, unit2) = (
         geom::Line {
             origin: o1,
@@ -1553,8 +1541,8 @@ fn line_line<T: Decide>(
     let off = unit2.distance(mid);
     let (arm, over) = span_reaches(a, b, mid);
     let crossing = || {
-        let along = (o2 - o1).cross(u2.get()).dot(n) / s.powi(2);
-        let point = o1 + u1.get() * along;
+        let along = (b0 - a0).cross(u2.get()).dot(n) / s.powi(2);
+        let point = a0 + u1.get() * along;
         Pose::Generic(vec![Candidate {
             point,
             ta: la.param(point),
@@ -1594,27 +1582,23 @@ fn line_conic<T: Decide>(
 ) -> Result<Pose<T>, MeetFault> {
     let line = line_of(a.carrier())?;
     let k = conic_of(b.carrier())?;
-    let geom::Line { origin: o, dir: d } = line;
-    let u = UnitVec3::squared(d.get());
-    let unit = geom::Line { origin: o, dir: u };
+    let u = UnitVec3::squared(line.dir.get());
     let e = band.escalate_width().at::<T>();
     let n = k.axis();
     let den = u.get().dot(n);
     // Where they can meet (module docs): the line's span and the conic's
-    // extent, both projected on the line.
-    let extent = k.height_along(o, u.get()).extremes();
+    // extent, both projected on the line from its span's start, the
+    // datum every reading here takes: the carrier's origin may stand
+    // anywhere on its line.
     let ends_a = line_ends(a)?;
-    // A conic's extent is no second span: its projection is read from the
-    // line's origin, charged as the router's screens are. That anchor
-    // charges the carrier origin's metres once, where a read from the
-    // span's start would charge both ends' evaluation, twice as many
-    // (`work/cpair/the-line-conic-router-reads-its-projections-from-the-lines-carrier-origin`).
+    let (a0, _) = ends_a;
+    let extent = k.height_along(a0, u.get()).extremes();
     let at = OnOneLine::of(
-        on_line(unit, ends_a),
+        on_line(geom::Line { origin: a0, dir: u }, ends_a),
         extent,
-        geom_core::rounding_charge(ends(ends_a)),
+        T::zero(),
     );
-    let mid = o + u.get() * at.mid();
+    let mid = a0 + u.get() * at.mid();
     let height = k.height_of(mid);
     let (arm, over) = span_reaches(a, b, mid);
     match route(
@@ -1631,10 +1615,10 @@ fn line_conic<T: Decide>(
             // The line's height above the plane runs `|d̂·n̂|` per metre,
             // so a point of it within the band's escalation `e` of the
             // plane is within `(e + |h|)/|d̂·n̂|` of the crossing's seed,
-            // `h` the seed's own height above the plane: the seed, `o +
-            // d̂·t` with `t = (c − o)·n̂ / d̂·n̂` in `f64`, is read where it
-            // landed, a distance, rather than charged for its rounding.
-            let point = o + u.get() * ((T::zero() - k.height_of(o)) / den);
+            // `h` the seed's own height above the plane: the seed, `a₀ +
+            // d̂·t` with `t = (c − a₀)·n̂ / d̂·n̂`, is read where it landed,
+            // a distance.
+            let point = a0 + u.get() * ((T::zero() - k.height_of(a0)) / den);
             let height = k.height_of(point).abs();
             let polish = Polish {
                 span_a: a,
@@ -1653,21 +1637,21 @@ fn line_conic<T: Decide>(
     // In the plane: the conic's signed distance from the line, along the
     // line's normal in the plane, a first harmonic in the conic's angle.
     let m = n.cross(u.get()).normalize();
-    let big_r = k.height_along(o, m);
+    let big_r = k.height_along(a0, m);
     let swing = big_r.swing();
     if !definite_as(row::SWING, Margin::of(swing), band)? {
         return Err(MeetFault::Unsupported {
             pose: "a conic the band reads as thin as the line it lies beside",
         });
     }
-    let range = Range::along(big_r, T::zero(), k.belly_along(o, m));
+    let range = Range::along(big_r, T::zero(), k.belly_along(a0, m));
     // The pair's distance is `√(R² + H²)`, `R` the residual above and `H`
     // the conic's offset along `v = û × m`, the line's other normal: a
     // line the tilt read level lies over the plane by a slant, which `H`
     // holds (module docs, "A slanted pair in one plane").
     let level = Slant {
         r: big_r,
-        h: k.height_along(o, u.get().cross(m)),
+        h: k.height_along(a0, u.get().cross(m)),
         at: range.at_hi,
         e,
         zero: band.zero_width().at::<T>(),
