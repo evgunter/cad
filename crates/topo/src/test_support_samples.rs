@@ -506,12 +506,14 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
                 band: band(),
             }),
             boxes: 12,
+            stop: None,
         },
         PlaneNurbsRefusal::TubeStraddles {
             verdict: Refused::Negative {
                 margin: MarginDiag::value(-1e-7),
             },
             boxes: 12,
+            stop: None,
         },
         PlaneNurbsRefusal::TransversalityEscalated {
             sample: 4,
@@ -872,6 +874,7 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
                 band: band(),
             }),
             boxes: 12,
+            stop: None,
         },
         A::TubeNotOneArc {
             rungs: 3,

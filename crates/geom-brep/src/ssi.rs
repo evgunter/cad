@@ -139,8 +139,8 @@ pub use boundary::{
     BoundaryChart, BoundaryPoint, ChartCorner, ChartEnd, ChartSide, SsiBoundaryContact,
 };
 pub use certify::{
-    OneArcRefusal, SSI_CERT_SPANS, SSI_HULL_CUTS, SSI_HULL_WORK, SSI_TUBE_RADIUS, SsiCertificate,
-    SsiLimb, SsiTube,
+    CoverStop, NarrowRung, OneArcRefusal, SSI_CERT_SPANS, SSI_HULL_CUTS, SSI_HULL_WORK,
+    SSI_TUBE_RADIUS, SsiCertificate, SsiLimb, SsiTube,
 };
 pub use exhaust::{
     ExhaustLane, Exhaustiveness, ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal,
@@ -535,6 +535,10 @@ pub enum SsiError {
         verdict: crate::recourse::Refused,
         /// Boxes in the chain.
         boxes: u32,
+        /// On the ℝ³ arm, why the narrowest rung's cover stopped halving
+        /// short of a graph ([`certify::CoverStop`]); `None` on the
+        /// chart arms, whose chains are not halved.
+        stop: Option<certify::CoverStop>,
     },
     /// Limb 3, at every door (either arm): at every rung whose boxes made
     /// the locus a graph, the chain was not proved to hold one arc
@@ -1046,12 +1050,17 @@ impl core::fmt::Display for SsiError {
                  no chain), so limb 3 has nothing to decide — a structural refusal, with \
                  no margin behind it"
             ),
-            Self::TubeStraddles { verdict, boxes } => write!(
+            Self::TubeStraddles {
+                verdict,
+                boxes,
+                stop,
+            } => write!(
                 f,
                 "ssi: over its {boxes}-box chain {} lies inside the zero band (bound {:e} m), \
-                 so a second branch may lie inside the tube",
+                 so a second branch may lie inside the tube{}",
                 crate::certify::TUBE_CROSSING_BOUND,
-                verdict.margin()
+                verdict.margin(),
+                certify::HalvedUntil(*stop)
             ),
             Self::TubeNotOneArc { rungs, cause } => write!(
                 f,
@@ -2191,7 +2200,7 @@ impl SsiDomain {
     }
 
     /// The slab as a enclosure box.
-    fn slab(&self) -> Box3 {
+    pub(crate) fn slab(&self) -> Box3 {
         Box3::around(self.center, self.half_extent)
     }
 
@@ -2559,14 +2568,16 @@ impl FittedR3 {
 /// The ℝ³ box chain of a certified branch — the tubes the accounting
 /// pass consumes. A branch with no spatial tube banks nothing, which
 /// only makes the accounting harder.
-fn branch_tubes(branch: &SsiBranch) -> Vec<Box3> {
-    let (Some(Ok(c)), SsiTube::Spatial { radius }) = (
+pub(crate) fn branch_tubes(branch: &SsiBranch, pair: (&Surface<f64>, &Surface<f64>)) -> Vec<Box3> {
+    let (Some(Ok(c)), SsiTube::Spatial { radius, .. }) = (
         branch.carrier.clamped_net(branch.params),
         branch.certificate.tube,
     ) else {
         return Vec::new();
     };
-    certify::tube_boxes(&c, radius)
+    certify::counted_chain(&c, pair, (radius, branch.certificate.tube_boxes))
+        .map(|chain| chain.into_iter().map(|(b, _, _)| b).collect())
+        .unwrap_or_default()
 }
 
 /// The chart windows of a certified chart-lane branch — the tubes
@@ -4046,7 +4057,7 @@ where
             Err(e) => return Err(e),
         };
         let branch = finish_r3(&sys, &trace, a, b, &domain, &ctx, band)?;
-        tubes.extend(branch_tubes(&branch));
+        tubes.extend(branch_tubes(&branch, (a, b)));
         branches.push(branch);
     }
     Ok((branches, tubes))
@@ -4072,8 +4083,7 @@ fn seam_tol(tol: MarchTol, band: Band) -> Result<f64, SsiError> {
 }
 
 /// Fit, certify and wrap an ℝ³ trace, refined where the certificate
-/// refuses it and where its samples hold its tube narrow
-/// ([`refine::refine_for_tube`]).
+/// refuses it ([`refine::refine_by_certificate`]).
 fn finish_r3(
     sys: &ImplicitPairR3<'_>,
     trace: &Trace<3, march::SlabEnd>,
@@ -4086,12 +4096,8 @@ fn finish_r3(
     use system::LocalSystem as _;
     let march_tol = seam_tol(ctx.tol, band)?;
     let closed = trace.end == march::SlabEnd::Closed;
-    let (carrier, cert) = refine::refine_for_tube(
-        sys,
-        trace.states.clone(),
-        ctx,
-        band,
-        |states, limbs| {
+    let (carrier, cert) =
+        refine::refine_by_certificate(sys, trace.states.clone(), ctx, band, |states, limbs| {
             let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
             let carrier = FittedR3::of(&points, closed)?;
             let cert = certify::certify_located(
@@ -4105,16 +4111,7 @@ fn finish_r3(
                 limbs,
             )?;
             Ok((carrier, cert))
-        },
-        |(carrier, cert)| {
-            let SsiTube::Spatial { radius } = cert.tube else {
-                return None;
-            };
-            let spans =
-                certify::coarse_tube_spans(carrier.net(), (a, b), radius, (domain.extent, band));
-            Some((radius, spans))
-        },
-    )?;
+        })?;
     let params = carrier.net().domain();
     let carrier = carrier.carrier();
     let witness = carrier.mid_point(params.0, params.1);
@@ -4710,6 +4707,7 @@ mod ending_tests {
             SsiError::TubeStraddles {
                 verdict: zero,
                 boxes: 4,
+                stop: None,
             },
             SsiError::CertificateEscalated {
                 limb: SsiLimb::Tube,
@@ -4846,6 +4844,7 @@ mod ending_tests {
                 band: band(),
             }),
             boxes: 12,
+            stop: None,
         };
         let shown = tube.to_string();
         let literal = shown.split_whitespace().count();
@@ -5621,6 +5620,7 @@ mod ending_tests {
                 SsiError::TubeStraddles {
                     verdict: zero,
                     boxes: 12,
+                    stop: None,
                 },
             ),
             (

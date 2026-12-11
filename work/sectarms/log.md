@@ -760,3 +760,12 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - `encl_curved_loft_shell` tilted cap: 7537's rewritten row certifies the rim and moves the cap at 1e-6, 1e-9 and 1e-12.
   - `m8_4_intersection_iso` at 1e-12: 9/9 on both (no assertion moves).
   - **Cost:** lily wall 8 at 1e-12 takes 243 s on 7537 against 69 s on main, each run alone; part of that is getting further (on to the slit pass). Worth a look before the tour's 1e-12 row runs it.
+- 2026-12-11 — (SSIEDGE orchestrator) A ruling that touches PR 7537 (Ev,
+  `[ev]` PR 8918): a cap reached by the image function's refinement
+  (`IMAGE_ROUNDS`/`IMAGE_KNOTS`) is its own typed failure. It is not a
+  refusal of the edge, not "not yet", and never a panic. 7537 types it
+  today as `ImageRefusal::Miss`, in limb 2's words. Ev's kernel-wide form
+  is SCALAR's `a-reached-cap-has-no-typed-refusal-of-its-own`. SSIEDGE's
+  follow-on unit (row `plane-nurbs-certificate-bound-does-not-refine-with-eps`,
+  parked on 7537) retypes it on top of 7537, together with the edge
+  reading limbs 1–2 off the row, unless 7537 prefers to take it in.

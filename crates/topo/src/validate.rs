@@ -20870,6 +20870,7 @@ mod certify_escalation_rows {
                 says(CertifyError::PlaneNurbs(P::TubeStraddles {
                     verdict: tube_zero(0.0),
                     boxes: 4,
+                    stop: None,
                 })),
                 "its faces are not certainly crossing along it, so they do not fix where it \
                  runs. Recourse: move the geometry so the surfaces cross at a clearer angle",
@@ -20878,6 +20879,7 @@ mod certify_escalation_rows {
                 says(CertifyError::PlaneNurbs(P::TubeStraddles {
                     verdict: tube_zero(3.0e-10),
                     boxes: 4,
+                    stop: None,
                 })),
                 "its faces are not certainly crossing along it, so they do not fix where it \
                  runs. Recourse: move the geometry so the surfaces cross at a clearer angle, or, \
@@ -20889,6 +20891,7 @@ mod certify_escalation_rows {
                         margin: geom_core::MarginDiag::value(-3.0e-9),
                     },
                     boxes: 4,
+                    stop: None,
                 })),
                 "its faces are not certainly crossing along it, so they do not fix where it \
                  runs. Recourse: move the geometry so the surfaces cross at a clearer angle",

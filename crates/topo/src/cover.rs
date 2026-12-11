@@ -801,14 +801,11 @@ pub(crate) fn face_range_along<T: geom_brep::ScalarLanes>(
     axis: Vec3<T>,
     band: Band,
 ) -> Result<(T, T), FaceUncovered> {
-    Ok(range_from(&face_cover(body, face, band)?, at, axis))
-}
-
-/// A cover's range along `axis` read from `at`: bounds on `(x − at)·axis`.
-fn range_from<T: Real>(cover: &Cover<T>, at: Point3<T>, axis: Vec3<T>) -> (T, T) {
-    let (lo, hi) = cover.range_along(axis);
-    let base = (at - Point3::origin()).dot(axis);
-    (lo - base, hi - base)
+    Ok(geom_brep::extent::cover_range_from(
+        &face_cover(body, face, band)?,
+        at,
+        axis,
+    ))
 }
 
 /// **How far `face` reaches from `at` either way along `axis`**:
@@ -857,7 +854,7 @@ pub(crate) fn cone_face_reach<T: geom_brep::ScalarLanes>(
     let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
     let cover = face_cover(body, face, band)?;
     let region = within.map_or_else(|| cover.clone(), |w| cover.clone().meet(w.clone()));
-    let (lo, hi) = range_from(&region, apex, axis);
+    let (lo, hi) = geom_brep::extent::cover_range_from(&region, apex, axis);
     let at_axis = (at - apex).dot(axis);
     Ok(geom_brep::Reach::of_face(
         at,

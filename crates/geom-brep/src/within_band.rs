@@ -14,7 +14,7 @@
 //!    offset from a plane it is parallel to. Each is the one function the
 //!    pose also reads for its other classes; here it answers *within*
 //!    alone.
-//! 2. **A measured miss at fixed points** ([`measured_miss`]): one
+//! 2. **A measured miss at fixed points** ([`MissMeter`]): one
 //!    carrier point whose distance from the surface is decided past the
 //!    band's escalation `Kε` disproves "every point is within the band".
 //!    It answers *off* alone.
@@ -131,7 +131,19 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
     if let Some(margin) = closed_form_lies(&Span::new(carrier, params), surface, band) {
         return Ok(BandReading::Within { margin });
     }
-    if let Some(margin) = measured_miss(carrier, params, surface, band) {
+    // Stage (b) reads the span's middle, ends and quarters.
+    let (t0, t1) = params;
+    let shares = [
+        T::from_f64(0.5),
+        T::from_f64(0.0),
+        T::from_f64(1.0),
+        T::from_f64(0.25),
+        T::from_f64(0.75),
+    ]
+    .map(|k| t0 + (t1 - t0) * k);
+    let miss =
+        MissMeter::of(surface).and_then(|m| m.first_miss(shares.map(|t| carrier.eval(t)), band));
+    if let Some(margin) = miss {
         return Ok(BandReading::Off { margin });
     }
     let enclosure = crate::edge_nurbs::limb2(
@@ -268,65 +280,99 @@ fn closed_form_lies<T: Decide>(
     }
 }
 
-/// **Stage 2: a measured miss** — the first of the span's middle, ends
-/// and quarters whose point's distance from `surface` is decided past the band, with the
-/// classifier's margin, or `None`. The distance is the enclosure's own
-/// metred quantity read at the point: the surface's canonical form in
-/// its chart frame, in certification arithmetic, over its metres
-/// conversion there ([`crate::pcurve_cache::projected::distance_floor`],
-/// a certified lower bound), so a decided miss is a miss of the carrier
-/// whatever the scalar rounds.
-fn measured_miss<T: Decide + Bounds + CertifiedEnclosure>(
-    carrier: &Curve3<T>,
-    (t0, t1): (T, T),
-    surface: &Surface<T>,
-    band: Band,
-) -> Option<MarginDiag> {
-    let twin = crate::pcurve_cache::limb2_twin(surface);
-    let chart =
-        crate::curve_face::composite::chart(&twin, Interval::from_certified, |x| x.is_certified())
-            .ok()?;
-    let lift = |p: geom_core::Point3<T>| {
+/// **The measured miss's meter** against one analytic surface (C2's
+/// limb 1): a point's distance from the surface, read from below as the
+/// enclosure reads it — the point lifted to the enclosure it certifies,
+/// the surface's canonical form in its chart frame (framed by origin and
+/// axis alone, [`crate::pcurve_cache::limb2_twin`]), in certification
+/// arithmetic, over its metres conversion there
+/// ([`crate::pcurve_cache::projected::distance_floor`]). A floor is a
+/// certified lower bound on the distance whatever the scalar rounds, so
+/// one decided past the band ([`MissMeter::decide`]) is a miss of the
+/// carrier, and one in the band proves nothing. The reader's stage 2 and
+/// the search's limb 1 read and decide it here alike.
+pub(crate) struct MissMeter<T> {
+    chart: crate::curve_face::composite::Chart<Interval>,
+    scalar: core::marker::PhantomData<fn(T)>,
+}
+
+impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
+    /// The meter of `surface`, or `None` where it has no composite chart
+    /// (a spline operand, a spindle sheet) or its frame does not read.
+    pub(crate) fn of(surface: &Surface<T>) -> Option<Self> {
+        if !crate::edge_nurbs::is_analytic(surface) {
+            return None;
+        }
+        let twin = crate::pcurve_cache::limb2_twin(surface);
+        let chart = crate::curve_face::composite::chart(&twin, Interval::from_certified, |x| {
+            x.is_certified()
+        })
+        .ok()?;
+        Some(Self {
+            chart,
+            scalar: core::marker::PhantomData,
+        })
+    }
+
+    /// The floor on `p`'s distance from the surface, in metres, or
+    /// `None` where the form's rows do not read there.
+    pub(crate) fn floor(&self, p: geom_core::Point3<T>) -> Option<f64> {
+        let chart = &self.chart;
         let at = geom_core::Point3::new(
             Interval::from_certified(p.x),
             Interval::from_certified(p.y),
             Interval::from_certified(p.z),
         ) - chart.origin;
-        geom_core::Vec3::new(
+        let q = geom_core::Vec3::new(
             at.dot(chart.axes[0]),
             at.dot(chart.axes[1]),
             at.dot(chart.axes[2]),
-        )
-    };
-    let shares = [
-        T::from_f64(0.5),
-        T::from_f64(0.0),
-        T::from_f64(1.0),
-        T::from_f64(0.25),
-        T::from_f64(0.75),
-    ];
-    shares.into_iter().find_map(|k| {
-        let t = t0 + (t1 - t0) * k;
-        let q = lift(carrier.eval(t));
-        let at = |x: Interval| geom_core::mid_param(x.lo(), x.hi());
+        );
+        let mid = |x: Interval| geom_core::mid_param(x.lo(), x.hi());
         let pose = chart
             .form
-            .pose([&[at(q.x)], &[at(q.y)], &[at(q.z)]], &[1.0], at);
+            .pose([&[mid(q.x)], &[mid(q.y)], &[mid(q.z)]], &[1.0], mid);
         let (num, den) =
             chart
                 .form
                 .piece_rows([&[q.x], &[q.y], &[q.z]], &[Interval::one()], pose)?;
         let value = *num.first()? / *den.first()?;
-        let floor = crate::pcurve_cache::projected::distance_floor(chart.meters, value, q);
-        match decide_reported(
-            "within_band_miss",
+        Some(crate::pcurve_cache::projected::distance_floor(
+            chart.meters,
+            value,
+            q,
+        ))
+    }
+
+    /// A floor decided against `band` under `predicate`: at the
+    /// enclosure scalar, whatever `T` is, so every scalar that measures
+    /// one floor records one verdict.
+    pub(crate) fn decide(
+        predicate: &'static str,
+        floor: f64,
+        band: Band,
+    ) -> Result<geom_core::Decided, Indeterminate> {
+        decide_reported(
+            predicate,
             Margin::of(Interval::from_bounds(floor, floor)),
             band,
-        ) {
-            Ok(decided) if decided.sign != geom_core::Sign::Zero => Some(decided.margin),
-            Ok(_) | Err(_) => None,
-        }
-    })
+        )
+    }
+
+    /// **Stage 2: a measured miss** — the first of `points` whose floor is
+    /// decided past the band, with the classifier's margin, or `None`.
+    fn first_miss(
+        &self,
+        points: impl IntoIterator<Item = geom_core::Point3<T>>,
+        band: Band,
+    ) -> Option<MarginDiag> {
+        points.into_iter().find_map(|p| {
+            match Self::decide("within_band_miss", self.floor(p)?, band) {
+                Ok(decided) if decided.sign != geom_core::Sign::Zero => Some(decided.margin),
+                Ok(_) | Err(_) => None,
+            }
+        })
+    }
 }
 
 /// **What a scalar reads through the certified lanes**: the sealed

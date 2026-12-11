@@ -136,6 +136,7 @@ pub mod pcurve;
 pub mod pcurve_cache;
 pub(crate) mod piece;
 pub mod plane_eq;
+pub mod plane_gap;
 pub mod props;
 pub mod quartic;
 pub mod recourse;
