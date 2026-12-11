@@ -351,6 +351,106 @@ fn push_datums(
     }
 }
 
+/// **Where the world's axes point on screen**, per axis `x`, `y`, `z`:
+/// its direction in points from the triad's centre (screen `y` down),
+/// at unit length for an axis square to the view, and whether it points
+/// away from the eye — the triad's orientation, read off the camera
+/// alone.
+pub(crate) fn triad(camera: &Camera) -> [(&'static str, [f64; 2], bool); 3] {
+    let (right, up, forward) = (camera.right(), camera.up(), camera.forward());
+    let axis = |name, e: pncad::geom_core::Vec3<f64>| {
+        (name, [e.dot(right), -e.dot(up)], e.dot(forward) > 0.0)
+    };
+    [
+        axis("x", pncad::geom_core::Vec3::new(1.0, 0.0, 0.0)),
+        axis("y", pncad::geom_core::Vec3::new(0.0, 1.0, 0.0)),
+        axis("z", pncad::geom_core::Vec3::new(0.0, 0.0, 1.0)),
+    ]
+}
+
+/// The scale bar's longest span, in points: the bar is the longest
+/// round length ([`scale_bar`]) no longer than this.
+const SCALE_BAR_POINTS: f64 = 120.0;
+
+/// **The scale bar a view of `metres_per_point` draws**: the longest
+/// length of one, two or five times a power of ten metres spanning at
+/// most [`SCALE_BAR_POINTS`], and its span in points. `None` where the
+/// scale is not a positive finite length.
+pub(crate) fn scale_bar(metres_per_point: f64) -> Option<(f64, f64)> {
+    if !(metres_per_point.is_finite() && metres_per_point > 0.0) {
+        return None;
+    }
+    let most = SCALE_BAR_POINTS * metres_per_point;
+    let decade = 10f64.powf(most.log10().floor());
+    let length = [5.0, 2.0, 1.0]
+        .into_iter()
+        .map(|figure| figure * decade)
+        .find(|&length| length <= most)?;
+    Some((length, length / metres_per_point))
+}
+
+/// **The viewport's bearings**, painted over the picture: an
+/// orientation triad in the lower-left corner — each world axis drawn
+/// from one centre the way it points on screen, labelled, the ones
+/// pointing away dimmed — and a scale bar in the lower-right, the
+/// length it spans at the orbit's target said in `notation`'s unit.
+/// The picture is fitted to whatever is drawn, so without these a small
+/// part and a large one look the same.
+fn paint_bearings(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    camera: &Camera,
+    pixels_per_point: f64,
+    notation: crate::props::Notation,
+) {
+    let painter = ui.painter_at(rect);
+    let ink = ui.visuals().text_color();
+    let dim = ui.visuals().weak_text_color();
+    let font = egui::FontId::proportional(12.0);
+    let reach = 26.0_f32;
+    let centre = rect.left_bottom() + egui::vec2(reach + 18.0, -(reach + 18.0));
+    let mut axes = triad(camera);
+    // The far ones first, so the near ones are drawn over them.
+    axes.sort_by_key(|&(_, _, away)| !away);
+    for (name, [dx, dy], away) in axes {
+        let tip = centre + egui::vec2(dx as f32, dy as f32) * reach;
+        let colour = if away { dim } else { ink };
+        painter.line_segment([centre, tip], egui::Stroke::new(1.5, colour));
+        let label = centre + egui::vec2(dx as f32, dy as f32) * (reach + 9.0);
+        painter.text(label, egui::Align2::CENTER_CENTER, name, font.clone(), colour);
+    }
+    let Some(view) = view_of(
+        camera,
+        ViewportSize {
+            width_px: f64::from(rect.width()) * pixels_per_point,
+            height_px: f64::from(rect.height()) * pixels_per_point,
+        },
+    )
+    .ok() else {
+        return;
+    };
+    let Some((metres, points)) = view
+        .screen_metres_at(camera.target(), pixels_per_point)
+        .and_then(scale_bar)
+    else {
+        return;
+    };
+    let right = rect.right_bottom() + egui::vec2(-18.0, -22.0);
+    let left = right - egui::vec2(points as f32, 0.0);
+    let stroke = egui::Stroke::new(1.5, ink);
+    painter.line_segment([left, right], stroke);
+    for end in [left, right] {
+        painter.line_segment([end - egui::vec2(0.0, 4.0), end + egui::vec2(0.0, 4.0)], stroke);
+    }
+    painter.text(
+        egui::pos2((left.x + right.x) * 0.5, left.y - 6.0),
+        egui::Align2::CENTER_BOTTOM,
+        crate::props::computed_text(pncad::document::Dimension::Length, metres, notation),
+        font,
+        ink,
+    );
+}
+
 /// The doors' profile previews, as each door holds one.
 type Previews = ProfileDoors<Option<Result<sketch::ProfilePreview, sketch::PreviewError>>>;
 
@@ -1372,7 +1472,9 @@ impl ViewerBehavior<'_> {
             .clone()
             .filter(|_| !self.session.names_ahead_of_the_picture())
             .map(|refused| frame::Spelled::in_landed(refused, landed));
-        let marks = composed.with_lanes(framed.profiles, framed.preview, framed.construction);
+        let mut construction = framed.construction;
+        construction.extend(self.revolve_axes_lane(viewport));
+        let marks = composed.with_lanes(framed.profiles, framed.preview, construction);
 
         // **Held, not said.** A view matrix that cannot be formed is
         // true of this camera on every frame until it moves somewhere
@@ -1503,6 +1605,34 @@ impl ViewerBehavior<'_> {
                 id_query,
             },
         ));
+        paint_bearings(ui, rect, self.camera, pixels_per_point, *self.notation);
+    }
+
+    /// **The selected revolve's axis, or the axes of the revolves that
+    /// read the selected profile** ([`sketch::revolve_axes`]), drawn in
+    /// the construction lane against the camera this frame settled on:
+    /// a display aid sized on screen, so outside every fit.
+    fn revolve_axes_lane(&self, viewport: ViewportSize) -> Vec<[f32; 3]> {
+        let crate::session::Selection::Node(selected) = self.session.selection() else {
+            return Vec::new();
+        };
+        let Some((doc, evaluation)) = self.session.landed_pair() else {
+            return Vec::new();
+        };
+        let view = view_of(self.camera, viewport).ok();
+        let mut lane = marks::LegLane::default();
+        let axes = sketch::revolve_axes(
+            doc,
+            evaluation,
+            *selected,
+            self.display,
+            self.delta.get(),
+            self.session.tol(),
+        );
+        for polyline in axes.iter().flat_map(|axis| axis.polylines(view)) {
+            push_points(&mut lane, &polyline);
+        }
+        lane.into_segments()
     }
 
     /// **The committed profiles' lane** — the value that owns the
@@ -1573,6 +1703,51 @@ mod tests {
     use pncad::document::{Doc, ProfileProgram, SlotId};
     use pncad::geom_core::Tol;
     use pncad::select::HitTestError;
+
+    /// **The scale bar is the longest round length under its span**:
+    /// one, two or five times a power of ten, so a 2.5 mm part and an
+    /// 80 mm one framed alike read different lengths.
+    #[test]
+    fn the_scale_bar_is_a_round_length_under_its_span() {
+        let bar = |metres_per_point: f64| super::scale_bar(metres_per_point).expect("a bar");
+        // 120 pt at 0.1 mm a point is 12 mm: the bar is 10 mm.
+        let (metres, points) = bar(1.0e-4);
+        assert!((metres - 0.01).abs() < 1e-15, "{metres}");
+        assert!((points - 100.0).abs() < 1e-9, "{points}");
+        // 120 pt at 1 mm a point is 120 mm: the bar is 100 mm.
+        assert!((bar(1.0e-3).0 - 0.1).abs() < 1e-15);
+        // 120 pt at 3 mm a point is 360 mm: the bar is 200 mm.
+        assert!((bar(3.0e-3).0 - 0.2).abs() < 1e-15);
+        // 120 pt at 5 mm a point is 600 mm: the bar is 500 mm.
+        assert!((bar(5.0e-3).0 - 0.5).abs() < 1e-15);
+        assert!(super::scale_bar(0.0).is_none() && super::scale_bar(f64::NAN).is_none());
+    }
+
+    /// **The triad reads the camera**: from the default three-quarter
+    /// view `z` points up the screen and toward the eye, and turning the
+    /// camera a quarter turn about `z` turns `x` and `y` on screen.
+    #[test]
+    fn the_triad_points_each_axis_the_way_the_camera_sees_it() {
+        let at = |yaw: f64| {
+            Camera::new(
+                pncad::geom_core::Point3::new(0.0, 0.0, 0.0),
+                1.0,
+                yaw,
+                0.3,
+                0.8,
+                1.0,
+            )
+            .expect("a camera")
+        };
+        let [(x, xd, _), (y, yd, _), (z, zd, z_away)] = super::triad(&at(0.0));
+        assert_eq!([x, y, z], ["x", "y", "z"]);
+        assert!(zd[1] < 0.0 && zd[0].abs() < 1e-12 && !z_away, "z is up: {zd:?}");
+        // At yaw 0 the eye is on +x: y runs to the right, x toward the eye.
+        assert!(yd[0] > 0.99, "y to the right: {yd:?}");
+        assert!(xd[0].abs() < 1e-12, "x along the view: {xd:?}");
+        let [(_, xq, _), (_, yq, _), _] = super::triad(&at(std::f64::consts::FRAC_PI_2));
+        assert!(xq[0] < -0.99 && yq[0].abs() < 1e-12, "turned: x {xq:?}, y {yq:?}");
+    }
 
     fn framed() -> Camera {
         Camera::framing(Some(scene::plate_bounds()), 16.0 / 9.0).expect("the plate frames")

@@ -2312,6 +2312,216 @@ pub fn shown_datum(
     })
 }
 
+/// **A revolve's axis as the picture shows it** — a display aid drawn
+/// while the revolve or the profile it reads is the selection
+/// ([`revolve_axes`]): the axis the node's `axis` output answers, on the
+/// profile's plane where each drawing of the profile stands, spanning
+/// the profile's extent along it, and the way the revolve turns about it.
+#[derive(Clone, Debug)]
+pub struct RevolveAxis {
+    /// The axis's two ends, world: tail, then head along its direction.
+    pub ends: [Point3<f64>; 2],
+    /// The profile's plane's normal there, world: square to the axis.
+    pub normal: pncad::geom_core::Vec3<f64>,
+    /// Whether the revolve turns right-handed about the axis's
+    /// direction: its angle's sign, right-handed where the angle is not
+    /// a written number.
+    pub right_handed: bool,
+}
+
+/// How long a revolve axis's dash is, in PIXELS; its gaps and its dot
+/// are fractions of it ([`RevolveAxis::polylines`]).
+pub const AXIS_DASH_PX: f64 = 14.0;
+
+/// The radius of the arrow drawn around a revolve axis, in PIXELS.
+pub const AXIS_TURN_PX: f64 = 9.0;
+
+impl RevolveAxis {
+    /// **The drawing's polylines, sized against `view`**: the axis as a
+    /// dash-dot line with an arrowhead at its head, and three quarters
+    /// of a circle about its head with an arrowhead the way the revolve
+    /// turns. Empty without a view, or where the view lends the axis no
+    /// length.
+    pub fn polylines(&self, view: Option<crate::screen::View>) -> Vec<Vec<Point3<f64>>> {
+        let [tail, head] = self.ends;
+        let along = head - tail;
+        let length = along.norm();
+        let Some(px) = view.and_then(|view| view.screen_metres_at(head, 1.0)) else {
+            return Vec::new();
+        };
+        if !(length.is_finite() && length > 0.0) {
+            return Vec::new();
+        }
+        let d = along * (1.0 / length);
+        let n = self.normal * (1.0 / self.normal.norm());
+        let p = n.cross(d);
+        let mut out = Vec::new();
+        // Dash, gap, dot, gap, along the axis from its tail.
+        let dash = AXIS_DASH_PX * px;
+        let (gap, dot) = (dash * 0.3, dash * 0.12);
+        let mut t = 0.0;
+        while t < length {
+            let end = (t + dash).min(length);
+            out.push(vec![tail + d * t, tail + d * end]);
+            let dot_at = end + gap;
+            if dot_at < length {
+                out.push(vec![tail + d * dot_at, tail + d * (dot_at + dot).min(length)]);
+            }
+            t = dot_at + dot + gap;
+        }
+        let tip = dash * 0.6;
+        for side in [1.0, -1.0] {
+            out.push(vec![head, head - d * tip + p * (side * tip * 0.45)]);
+        }
+        // The turn: right-handed about `d` runs from `p` toward `n`.
+        let r = AXIS_TURN_PX * px;
+        let sense = if self.right_handed { 1.0 } else { -1.0 };
+        let at = |theta: f64| head + (p * theta.cos() + n * theta.sin()) * r;
+        let sweep = 1.5 * std::f64::consts::PI;
+        let legs = 24;
+        out.push(
+            (0..=legs)
+                .map(|k| at(sense * sweep * f64::from(k) / f64::from(legs)))
+                .collect(),
+        );
+        let theta = sense * sweep;
+        let end = at(theta);
+        let tangent = (p * -theta.sin() + n * theta.cos()) * sense;
+        let radial = p * theta.cos() + n * theta.sin();
+        let barb = r * 0.6;
+        for side in [1.0, -1.0] {
+            out.push(vec![end, end - tangent * barb + radial * (side * barb * 0.5)]);
+        }
+        out
+    }
+}
+
+/// **The revolve axes drawn while `selected` is the selection**: the
+/// selected revolve's, or, for a selected profile, each revolve's that
+/// reads it — one per place the picture draws the profile
+/// ([`committed`]'s drawings of it), as `display` carries each, and none
+/// in a space the author hid. The axis is the revolve's `axis` output,
+/// read against `evaluation` ([`editor_core::eval::bound_pose`]); a
+/// revolve whose axis or profile has no value draws nothing.
+pub fn revolve_axes(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    selected: RecipeNodeId,
+    display: &crate::display::DisplayView,
+    chord: f64,
+    tol: Tol,
+) -> Vec<RevolveAxis> {
+    let revolves: Vec<RecipeNodeId> = match doc.node(selected) {
+        Some(Node::Revolve { .. }) => vec![selected],
+        Some(Node::Profile(_)) => {
+            let Some(read) = doc.output(selected, 0) else {
+                return Vec::new();
+            };
+            doc.ids()
+                .into_iter()
+                .filter(|&id| {
+                    matches!(doc.node(id), Some(Node::Revolve { profile, .. }) if *profile == read)
+                })
+                .collect()
+        }
+        _ => return Vec::new(),
+    };
+    revolves
+        .into_iter()
+        .flat_map(|revolve| revolve_axis(doc, evaluation, revolve, display, chord, tol))
+        .collect()
+}
+
+/// [`revolve_axes`]' drawings of one revolve's axis.
+fn revolve_axis(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    revolve: RecipeNodeId,
+    display: &crate::display::DisplayView,
+    chord: f64,
+    tol: Tol,
+) -> Vec<RevolveAxis> {
+    use pncad::document::pose::PoseValue;
+    let read = || -> Option<_> {
+        let node = doc.node(revolve)?;
+        let Node::Revolve { profile, .. } = node else {
+            return None;
+        };
+        let (profile, _) = doc.defined_by(*profile)?;
+        let port = node.outputs().iter().position(|port| port.name == "axis")?;
+        let axis = doc.output(revolve, u8::try_from(port).ok()?)?;
+        let PoseValue::Axis(line) = editor_core::eval::bound_pose(
+            doc,
+            evaluation,
+            pncad::document::OperandSlot::Axis,
+            axis,
+            tol,
+        )
+        .ok()?
+        else {
+            return None;
+        };
+        let ValuePayload::Profile(value) = &evaluation.value(profile)?.payload else {
+            return None;
+        };
+        // The axis in the profile's own coordinates: it lies in its
+        // plane, so its foot and heading there are all of it.
+        let plane = value.validated.plane();
+        let (o, u, v) = (plane.origin(), plane.u().get(), plane.v().get());
+        let (foot, dir) = (line.foot(), line.dir().get());
+        let foot = [(foot - o).dot(u), (foot - o).dot(v)];
+        let dir = [dir.dot(u), dir.dot(v)];
+        Some((profile, foot, dir))
+    };
+    let Some((profile, foot, dir)) = read() else {
+        return Vec::new();
+    };
+    let right_handed = doc
+        .slot_value(revolve, SlotId::RevolveAngle)
+        .is_none_or(|(angle, _)| angle >= 0.0);
+    let Some(Ok(drawn)) = drawing(doc, evaluation, chord, profile) else {
+        return Vec::new();
+    };
+    // The span of the profile's points along the axis, and a margin.
+    let along = |[x, y]: [f64; 2]| (x - foot[0]) * dir[0] + (y - foot[1]) * dir[1];
+    let (lo, hi) = drawn
+        .loops
+        .iter()
+        .flat_map(|lp| lp.points.iter().copied())
+        .map(along)
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), t| {
+            (lo.min(t), hi.max(t))
+        });
+    if lo > hi {
+        return Vec::new();
+    }
+    let margin = 0.15 * (hi - lo);
+    let at = |t: f64| Point2::new(foot[0] + dir[0] * t, foot[1] + dir[1] * t);
+    let shown = crate::world::shown_spaces(doc, &crate::world::RunStanding::of(evaluation));
+    let mut drawings = Vec::new();
+    for (space, copy, placing) in shown_placings(doc, evaluation, &shown, doc.node_space(profile)) {
+        if space.is_some_and(|space| display.hidden_spaces.contains(&space)) {
+            continue;
+        }
+        let Ok(frame) = placing.compose(drawn.plane.frame()) else {
+            continue;
+        };
+        let plane = SketchPlane::from_frame(frame);
+        let map = display.outline_map(crate::display::FrameKey::drawn(space, profile), copy);
+        let world = |p: Point3<f64>| map.map_or(p, |map| map.transform_point(p));
+        let normal = plane.normal().get();
+        drawings.push(RevolveAxis {
+            ends: [
+                world(plane.to_world(at(lo - margin))),
+                world(plane.to_world(at(hi + margin))),
+            ],
+            normal: map.map_or(normal, |map| map.transform_vec(normal)),
+            right_handed,
+        });
+    }
+    drawings
+}
+
 /// `node`'s drawing: `None` for a node with no validated profile
 /// value, `Err` for one whose loops cannot be flattened; [`committed`]
 /// asks it of a profile ([`crate::world::outline_kind`]).

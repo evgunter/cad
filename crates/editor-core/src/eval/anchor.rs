@@ -428,15 +428,16 @@ pub struct ProfileValue<T: geom_core::Real> {
 pub(crate) use super::wire::trace::DrawnFrame;
 
 /// **How far a profile's loops reach from its origin**, as a lever reads
-/// it ([`crate::mate::reach::loops_reach_from`]).
+/// it ([`crate::mate::reach::loops_reach_from`]). A profile with no loop
+/// yet reaches nowhere: a frame's turn carries nothing of it, so its
+/// lever is zero and it stands on a face as it does on its own `xy`.
 pub(crate) fn loops_reach<T: crate::mate::SolveScalar>(
     validated: &profile::ValidatedProfile<T>,
     profile: crate::RecipeNodeId,
 ) -> Result<f64, crate::mate::LeverRefusal> {
-    use crate::mate::ReachRefusal;
     crate::mate::reach::lever_reach(
         crate::mate::reach::loops_reach_from(validated, geom_core::Point3::origin())
-            .and_then(|r| r.ok_or(ReachRefusal::NoExtent)),
+            .map(|r| r.unwrap_or_else(T::zero)),
     )
     .map_err(|refusal| crate::mate::LeverRefusal::Carried {
         shape: profile,

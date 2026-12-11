@@ -65,3 +65,16 @@ Open for the design pass:
 
 Draw the axis while the revolve is selected, and offer the profile's
 straight segments, datum axes and the world axes as picks for it.
+
+## Landed: the display half, on today's stored axis (`ux/viewport`)
+
+While a revolve, or a profile a revolve reads, is the selection, its
+axis is drawn in the construction lane (`sketch::revolve_axes`): read
+from the node's `axis` output, on the profile's plane wherever the
+profile is drawn, spanning the profile's extent along it with a margin,
+as a dash-dot line with an arrowhead at its head and a three-quarter
+circle about its head arrowed the way the revolve turns (the angle's
+sign, right-handed about the heading). Sized on screen.
+
+Still open: the axis as a reference (PR 8952) and the picks it offers
+(profile segments, datum axes, the world axes).

@@ -118,6 +118,32 @@ fn a_boss_drawn_extruded_and_combined_writes_no_placement() {
     );
 }
 
+/// **A profile drawn on a face with no loop yet evaluates**, as an empty
+/// profile on its own `xy` does: the chart's turn carries nothing of it,
+/// so there is no extent to refuse a lever over. It is what the form's
+/// commit inserts before any loop is added.
+#[test]
+fn an_empty_profile_on_a_face_evaluates() {
+    let tol = Tol::witness();
+    let (doc, cube) = boxed(tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let outcome = session.perform(SessionOp::DrawOnFace {
+        face: top_of(cube),
+        traced: Vec::new(),
+        chains: Vec::new(),
+    });
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    let profile = outcome.made.expect("the op makes the profile");
+    session.pump();
+    let (_, eval) = session.landed_pair().expect("landed");
+    assert_eq!(
+        eval.built(profile),
+        Ok(()),
+        "the empty profile on the box's top stands, quietly"
+    );
+}
+
 /// **The face is read through the body the ray met, not through the
 /// feature that minted it.** A flat swept by the extrude and shrunk by
 /// the chamfer is picked on the CHAMFER's body; the pick's `feature()`

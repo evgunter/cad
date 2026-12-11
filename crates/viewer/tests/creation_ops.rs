@@ -2010,3 +2010,69 @@ fn an_extrudes_profile_re_picks_and_the_solid_follows() {
     common::stand_as_the_tool_does(&mut session, &tools);
     common::saves_and_reloads_bit_for_bit(&mut session, "repick-profile");
 }
+
+/// **A revolve's axis is drawn while it or its profile is selected**:
+/// on the profile's plane, along the axis its `axis` output answers,
+/// spanning the profile's extent along it — here the free profile's
+/// `+y` through its origin, beside a circle at `x = R` of radius `RO` —
+/// and turning right-handed for a positive angle. Nothing else selected
+/// draws it.
+#[test]
+fn a_revolves_axis_is_drawn_on_its_profiles_plane() {
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let profile = session_insert(
+        &mut session,
+        SessionOp::AddProfile {
+            loops: vec![circle_at([R, 0.0], RO)],
+        },
+    );
+    let revolve = session_insert(
+        &mut session,
+        SessionOp::AddRevolve {
+            profile,
+            axis_through: [len(0.0), len(0.0)],
+            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            angle: ang(TAU / 4.0),
+        },
+    );
+    session.pump();
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let display = session.display_view();
+    let axes = |selected| viewer::sketch::revolve_axes(doc, ev, selected, &display, 1e-4, tol);
+    for selected in [revolve, profile] {
+        let [axis] = &axes(selected)[..] else {
+            panic!("one axis while {selected:?} is selected: {:?}", axes(selected))
+        };
+        let [tail, head] = axis.ends;
+        for end in [tail, head] {
+            assert!(
+                end.x.abs() < 1e-12 && end.z.abs() < 1e-12,
+                "on the line x = 0 of the profile's plane z = 0: {end:?}"
+            );
+        }
+        assert!(
+            tail.y < -RO && head.y > RO && tail.y > -2.0 * RO && head.y < 2.0 * RO,
+            "running +y across the circle's span with a margin: {tail:?} to {head:?}"
+        );
+        assert!(axis.right_handed, "a positive angle turns right-handed");
+        assert!(
+            (axis.normal.z.abs() - 1.0).abs() < 1e-12,
+            "square to the profile's plane: {:?}",
+            axis.normal
+        );
+    }
+    let block = session_insert(
+        &mut session,
+        SessionOp::AddProfile {
+            loops: vec![circle_at([0.0, 0.0], RO)],
+        },
+    );
+    session.pump();
+    let (doc, ev) = session.landed_pair().expect("landed");
+    assert!(
+        viewer::sketch::revolve_axes(doc, ev, block, &session.display_view(), 1e-4, tol)
+            .is_empty(),
+        "a profile no revolve reads draws no axis"
+    );
+}

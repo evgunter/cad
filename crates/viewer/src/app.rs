@@ -13535,6 +13535,66 @@ mod properties_pane_tests {
             );
         }
 
+        /// **A face clicked while the form is open is the face drawn on**,
+        /// with no button pressed; an edge clicked instead says it is not a
+        /// face, and latches nothing.
+        #[test]
+        fn a_face_picked_while_the_form_is_open_is_latched() {
+            let (session, _, cylinder) = cylinder(0.0);
+            let [wall, bottom] = wall_and_cap(&session, cylinder, 0.0);
+            let rim = {
+                let (_, ev) = session.landed_pair().expect("landed");
+                pncad::select::all_edges(ev, cylinder)
+                    .into_iter()
+                    .next()
+                    .expect("the cylinder has edges")
+            };
+            let mut pane = Driven::with_seams(Vec::new(), |app| app.session = session);
+            pane.app.drafts.on_face_open = true;
+            pane.settle();
+            pane.click(crate::pane::create::ADD_FEATURE);
+            pane.app
+                .perform_batch(vec![SessionOp::Select(Selection::Edge(
+                    crate::session::EdgeSelection {
+                        name: rim,
+                        node: cylinder,
+                        body: 0,
+                    },
+                ))]);
+            let said = pane.quiet();
+            assert!(
+                said.iter()
+                    .any(|(run, _)| run == "an edge is picked: pick a face"),
+                "an edge pick says it is not a face: {said:?}"
+            );
+            assert!(pane.app.drafts.on_face.is_none(), "an edge latches nothing");
+            pane.app
+                .perform_batch(vec![SessionOp::Select(Selection::Face(bottom.clone()))]);
+            pane.quiet();
+            assert_eq!(
+                pane.app
+                    .drafts
+                    .on_face
+                    .as_ref()
+                    .map(crate::tree::HeldPick::face),
+                Some(&bottom),
+                "the face picked is latched with no button pressed"
+            );
+            pane.app
+                .perform_batch(vec![SessionOp::Select(Selection::Face(wall))]);
+            pane.quiet();
+            assert_eq!(
+                pane.app
+                    .drafts
+                    .on_face
+                    .as_ref()
+                    .map(crate::tree::HeldPick::face),
+                Some(&bottom),
+                "a later pick re-points it only through the button"
+            );
+            assert!(pane.app.drafts.trace_face.is_none(), "nor fills the trace");
+        }
+
         /// **A crossing the piece does not make builds, and refuses on
         /// the profile naming it**: the piece up from inside the disc
         /// enters the wall never.
@@ -16752,7 +16812,7 @@ mod properties_pane_tests {
             withheld_says(
                 &mut driven,
                 crate::pane::create::NEW_PROFILE_ON_FACE,
-                "no face to draw on picked yet",
+                "no face to draw on picked yet: click one in the viewport",
                 "profile on a face",
             );
         }
