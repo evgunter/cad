@@ -147,3 +147,12 @@
 - Held:
   - clicking-a-profile-segment-does-not-open-its-step and the layout rows (8950) wait for minimal-defaults, which shares the profile editor;
   - the failure rows wait on Ev's 8951.
+
+## 2026-12-11 — Ev approves 8952; 8961 moved to GUI-DESIGN
+
+- 8952: "sounds good!" (19:00Z) on the revision. Fork-log row completed (A = Fable 5.2, B = Opus 5.5). The revolve row drops `design: true`. Merging on gate ok.
+  - Follow-ups:
+    - the kernel half is SELFREF U7, as amended in the PR;
+    - the viewer pick and the Draw on… re-seat (datum seat; a free→datum editor-core door);
+    - file PATHS' path-sweep `heading` row (the same class).
+- 8961: "idea is good, but gui details don't belong in DESIGN.md". The viewer rule moved to a GUI-DESIGN G4 bullet; DESIGN keeps the plain-text spelling. Merging on gate ok. Then `node-names-carry-their-digest` is unparked and goes with the layout lane.
