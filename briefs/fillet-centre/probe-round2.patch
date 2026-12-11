@@ -1,0 +1,272 @@
+diff --git a/crates/profile/src/seg.rs b/crates/profile/src/seg.rs
+index 99056b6068..82637b3d3b 100644
+--- a/crates/profile/src/seg.rs
++++ b/crates/profile/src/seg.rs
+@@ -1578,6 +1578,10 @@ pub(crate) fn joint_tangency<T: Decide>(
+         (SegKind::Line, SegKind::Arc(_)) | (SegKind::Arc(_), SegKind::Line) => {}
+     }
+     let arm = prev.arm().min(next.arm());
++    if std::env::var_os("CAD_PROBE_JT").is_some() && turn_gate == Gate::PathFilletJointTurn {
++        let (h1, h2) = (prev.heading_at(prev.b), next.heading_at(next.a));
++        eprintln!("JT arm={:?} prev.arm={:?} next.arm={:?} cross={:?} h1=({:?},{:?}) h2=({:?},{:?}) prevlen={:?} nextlen={:?}", arm, prev.arm(), next.arm(), (h1.x*h2.y-h1.y*h2.x), h1.x, h1.y, h2.x, h2.y, (prev.b-prev.a).norm(), (next.b-next.a).norm());
++    }
+     let (turn, margin) = junction_turn(
+         turn_gate,
+         prev.heading_at(prev.b),
+diff --git a/crates/profile/src/sugar.rs b/crates/profile/src/sugar.rs
+index 1744fbd333..6663a23b07 100644
+--- a/crates/profile/src/sugar.rs
++++ b/crates/profile/src/sugar.rs
+@@ -1579,9 +1579,11 @@ impl<T: Real> ArcCarrier<T> {
+         // here (`(Some(a), Some(b)) => a.offset_circles(b, ..)`, a being
+         // the incoming leg's carrier), and the docs above say why the
+         // exposed side is the second argument's rather than either.
+-        if decide(Gate::FilletOffsetLever, Margin::of(r2 - least_lever), band)
+-            .map_err(ArcTrimRefusal::Escalated)?
+-            != Sign::Positive
++        let probe = std::env::var_os("CAD_PROBE_CIRCLES").is_some();
++        if !probe
++            && decide(Gate::FilletOffsetLever, Margin::of(r2 - least_lever), band)
++                .map_err(ArcTrimRefusal::Escalated)?
++                != Sign::Positive
+         {
+             return Err(ArcTrimRefusal::OffsetLeverTooShort {
+                 leg: FilletLeg::Outgoing,
+@@ -1591,6 +1593,10 @@ impl<T: Real> ArcCarrier<T> {
+                 margin: r2 - least_lever,
+             });
+         }
++        if probe && external != Sign::Zero && internal != Sign::Zero {
++            let placed = offsets.at(self.center, other.center);
++            return Ok(OffsetCentres::crossing(placed.crossings().to_vec()));
++        }
+         let along = (dist_squared + rho1.powi(2) - rho2.powi(2)) / (dist + dist);
+         let base = self.center + link * (along / dist);
+         if external == Sign::Zero || internal == Sign::Zero {
+diff --git a/crates/profile/tests/review_s2.rs b/crates/profile/tests/review_s2.rs
+index ec53bca04a..38b14a6b42 100644
+--- a/crates/profile/tests/review_s2.rs
++++ b/crates/profile/tests/review_s2.rs
+@@ -2569,3 +2569,222 @@ fn a_collapsed_offset_lever_refuses_typed_at_every_band() {
+         Err(other) => panic!("expected a typed refusal of the collapsed lever, got {other:?}"),
+     }
+ }
++
++
++// ---------------------------------------------------------------- PROBE
++fn probe_class(e: &PathError<f64>) -> String {
++    let s = format!("{e:?}");
++    let kind = format!("{:?}", e.kind());
++    let quoted = s.find('"').and_then(|i| s[i + 1..].find('"').map(|j| s[i + 1..i + 1 + j].to_string()));
++    match quoted {
++        Some(q) if kind.contains("Escalated") => format!("{kind}:{q}"),
++        _ => kind,
++    }
++}
++
++#[allow(clippy::too_many_arguments)]
++fn probe_build(
++    o1: Point2<f64>,
++    tau1: f64,
++    head: Point2<f64>,
++    r: f64,
++    o2: Point2<f64>,
++    tau2: f64,
++    next: Point2<f64>,
++    w: Tol,
++) -> Result<ProfileLoop<f64>, PathError<f64>> {
++    let wind = |t: f64| if t > 0.0 { ArcSweep::Ccw } else { ArcSweep::Cw };
++    let inner = || -> Result<ProfileLoop<f64>, PathError<f64>> {
++        let closed = Open
++            .arc_fillet_arc(
++                Center { c: o1, winding: wind(tau1), p: head },
++                r,
++                Center { c: o2, winding: wind(tau2), p: next },
++                w,
++            )?
++            .line_to(Start, w)?;
++        Ok(closed.loop_.into_loop())
++    };
++    inner().map_err(|e| e.refusal().clone())
++}
++
++fn probe_fillet(lp: &ProfileLoop<f64>, r: f64) -> Option<(Point2<f64>, Point2<f64>, Point2<f64>)> {
++    let n = lp.vertices().len();
++    for i in 0..n {
++        if let profile::Segment::Arc(arc) = lp.segments()[i] {
++            if arc.radius.to_bits() == r.to_bits() {
++                return Some((lp.vertices()[i], lp.vertices()[(i + 1) % n], arc.centre));
++            }
++        }
++    }
++    None
++}
++
++fn probe_pt(o: Point2<f64>, rad: f64, a: f64) -> Point2<f64> {
++    Point2::new(o.x + rad * a.cos(), o.y + rad * a.sin())
++}
++fn probe_d(a: Point2<f64>, b: Point2<f64>) -> f64 {
++    (a.x - b.x).hypot(a.y - b.y)
++}
++
++#[test]
++fn zz_probe_small_rho_readers() {
++    use std::collections::BTreeMap;
++    let w = Tol::witness();
++    let (eps, k) = (w.eps(), w.k());
++    let circles = std::env::var_os("CAD_PROBE_CIRCLES").is_some();
++    let off: f64 = std::env::var("CAD_PROBE_OFF").ok().and_then(|s| s.parse().ok()).unwrap_or(0.0);
++    eprintln!("PROBE eps={eps:e} k={k} circles_placement={circles} origin_offset={off}");
++    let sh = (0.371_234_5_f64, -0.119_876_5_f64);
++    let shift = |p: Point2<f64>| Point2::new(p.x + sh.0, p.y + sh.1);
++    let unshift = |p: Point2<f64>| Point2::new(p.x - sh.0, p.y - sh.1);
++    for on_incoming in [true, false] {
++        for rho_s in [1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {
++            let mut rng = fuzz::pinned("probe::small_rho", 0x51de_0001);
++            let mut classes: BTreeMap<String, usize> = BTreeMap::new();
++            let (mut n_int, mut frame_flip) = (0usize, 0usize);
++            let (mut w_joint, mut w_joint_rel, mut w_centre, mut w_loop, mut w_other_joint) = (0f64, 0f64, 0f64, 0f64, 0f64);
++            let mut flips_done = 0usize;
++            let mut w_turn: (f64, f64, Vec<f64>) = (0.0, 0.0, Vec::new());
++            let mut w_turn_b: (f64, f64, Vec<f64>) = (0.0, 0.0, Vec::new());
++            let mut flip_report: Vec<String> = Vec::new();
++            for _ in 0..150 {
++                let r = rng.range(0.3, 0.9);
++                let rho_b = rng.range(0.3, 1.5);
++                let p = Point2::new(off + rng.range(-1.0, 1.0), 0.7 * off + rng.range(-1.0, 1.0));
++                let al = rng.range(0.0, TAU);
++                let be = al + if rng.below(2) == 0 { 1.0 } else { -1.0 } * rng.range(0.5, 2.6);
++                let (rho_in, rho_out) = if on_incoming { (rho_s, rho_b) } else { (rho_b, rho_s) };
++                let o1 = probe_pt(p, -rho_in, al);
++                let o2 = probe_pt(p, -rho_out, be);
++                let (r1, r2) = (rho_in + r, rho_out + r);
++                let d = probe_d(o1, o2);
++                let a = (d * d + r1 * r1 - r2 * r2) / (2.0 * d);
++                let hh = r1 * r1 - a * a;
++                if hh <= 0.0 {
++                    continue;
++                }
++                let h = hh.sqrt();
++                let (ux, uy) = ((o2.x - o1.x) / d, (o2.y - o1.y) / d);
++                let s_ = if be > al { 1.0 } else { -1.0 };
++                let wrap = |x: f64| (x + PI).rem_euclid(TAU) - PI;
++                let corners = [1.0, -1.0].map(|sgn| Point2::new(o1.x + ux * a - sgn * uy * h, o1.y + uy * a + sgn * ux * h));
++                {
++                    {
++                        let (t1s, t2s) = (s_, s_);
++                        let (head, next) = if on_incoming {
++                            // corners straddle T2 on circle 2; the far one bounds `next`.
++                            let th = corners.map(|c| s_ * wrap((c.y - o2.y).atan2(c.x - o2.x) - be));
++                            let thb = th[0].max(th[1]);
++                            if !(thb > 0.0) { continue; }
++                            (probe_pt(o1, r1, al - s_ * 0.3), probe_pt(o2, r2, be + s_ * 0.5 * thb))
++                        } else {
++                            let th = corners.map(|c| s_ * wrap(al - (c.y - o1.y).atan2(c.x - o1.x)));
++                            let tha = th[0].max(th[1]);
++                            if !(tha > 0.0) { continue; }
++                            (probe_pt(o1, r1, al - s_ * 0.5 * tha), probe_pt(o2, r2, be + s_ * 0.3))
++                        };
++                        let res = probe_build(o1, t1s, head, r, o2, t2s, next, w);
++                        let res2 = probe_build(shift(o1), t1s, shift(head), r, shift(o2), t2s, shift(next), w);
++                        match &res {
++                            Err(e) => {
++                                if probe_class(e).contains("joint_turn") && classes.get(&probe_class(e)).is_none() {
++                                    eprintln!("DBGERR r={r} rho_b={rho_b} al={al} be={be} R1={r1} R2={r2}: {e}");
++                                }
++                                *classes.entry(probe_class(e)).or_default() += 1
++                            }
++                            Ok(lp) => {
++                                let Some((t1, t2, c)) = probe_fillet(lp, r) else {
++                                    *classes.entry("Ok:no-fillet-seg".into()).or_default() += 1;
++                                    continue;
++                                };
++                                if probe_d(c, p) > 1e-3 {
++                                    if classes.get("Ok:other-fillet").copied().unwrap_or(0) < 6 {
++                                        eprintln!("DBG tau=({t1s},{t2s}) |c-p|={:.3e} |c-o1|={:.6} rho_in={rho_in:.6} R1+r={:.6} |c-o2|={:.6} rho_out={rho_out:.6} R2+r={:.6} nverts={}", probe_d(c,p), probe_d(c,o1), r1+r, probe_d(c,o2), r2+r, lp.vertices().len());
++                                    }
++                                    *classes.entry("Ok:other-fillet".into()).or_default() += 1;
++                                    continue;
++                                }
++                                *classes.entry("Ok:intended".into()).or_default() += 1;
++                                n_int += 1;
++                                let (ts, tb, os, rs) = if on_incoming { (t1, t2, o1, r1) } else { (t2, t1, o2, r2) };
++                                {
++                                    let (ob, rb) = if on_incoming { (o2, r2) } else { (o1, r1) };
++                                    let turn = |t: Point2<f64>, o: Point2<f64>, rad: f64| ((t.x - c.x) * (t.y - o.y) - (t.y - c.y) * (t.x - o.x)) / (r * rad);
++                                    let (ts_turn, tb_turn) = (turn(ts, os, rs).abs(), turn(tb, ob, rb).abs());
++                                    let n = lp.vertices().len();
++                                    let lens: Vec<f64> = (0..n).map(|i| probe_d(lp.vertices()[i], lp.vertices()[(i + 1) % n])).collect();
++                                    if ts_turn > w_turn.0 { w_turn = (ts_turn, tb_turn, lens.clone()); }
++                                    if tb_turn > w_turn_b.1 { w_turn_b = (ts_turn, tb_turn, lens); }
++                                }
++                                match &res2 {
++                                    Ok(lp2) => {
++                                        if let Some((u1, u2, c2)) = probe_fillet(lp2, r) {
++                                            let (us, ub) = if on_incoming { (u1, u2) } else { (u2, u1) };
++                                            let us = unshift(us);
++                                            let dj = probe_d(us, ts);
++                                            w_joint = w_joint.max(dj);
++                                            w_joint_rel = w_joint_rel.max(dj / (f64::EPSILON * rs / rho_s * rs.max(p.x.abs()).max(p.y.abs())));
++                                            w_centre = w_centre.max(probe_d(unshift(c2), c));
++                                            w_other_joint = w_other_joint.max(probe_d(unshift(ub), tb));
++                                            // frame-2 joint against frame-1 fillet circle and leg carrier
++                                            let l = (probe_d(us, c) - r).abs().max((probe_d(us, os) - rs).abs());
++                                            w_loop = w_loop.max(l);
++                                        }
++                                    }
++                                    Err(_) => frame_flip += 1,
++                                }
++                                // fit flip probe on the first three intended builds
++                                if flips_done < 3 {
++                                    flips_done += 1;
++                                    let ang = (ts.y - os.y).atan2(ts.x - os.x);
++                                    let (mut differ, mut total) = (0usize, 0usize);
++                                    let mut seq: Vec<(f64, String)> = Vec::new();
++                                    let steps = 240i32;
++                                    for i in -steps / 2..=steps / 2 {
++                                        let m = f64::from(i) * 2.5e-10 * (eps / 1e-9);
++                                        let mut cls: Vec<String> = Vec::new();
++                                        for rr in [r, r.next_up(), r.next_down()] {
++                                            let out = if on_incoming {
++                                                let hd = probe_pt(o1, r1, ang - t1s * m / r1);
++                                                probe_build(o1, t1s, hd, rr, o2, t2s, next, w)
++                                            } else {
++                                                let nx = probe_pt(o2, r2, ang + t2s * m / r2);
++                                                probe_build(o1, t1s, head, rr, o2, t2s, nx, w)
++                                            };
++                                            cls.push(match out {
++                                                Ok(_) => "Ok".into(),
++                                                Err(e) => probe_class(&e),
++                                            });
++                                        }
++                                        total += 1;
++                                        if cls[0] != cls[1] || cls[0] != cls[2] {
++                                            differ += 1;
++                                        }
++                                        if seq.last().map(|x| &x.1) != Some(&cls[0]) {
++                                            seq.push((m, cls[0].clone()));
++                                        }
++                                    }
++                                    flip_report.push(format!(
++                                        "    fit scan R={rs:.3} R/rho={:.1e}: {differ}/{total} grid points flip on one ulp of r; classes along m: {}",
++                                        rs / rho_s,
++                                        seq.iter().map(|(m, c)| format!("[m>={m:.2e}: {c}]")).collect::<Vec<_>>().join(" ")
++                                    ));
++                                }
++                            }
++                        }
++                    }
++                }
++            }
++            eprintln!(
++                "PROBE small rho on {} rho={rho_s:e}: intended builds {n_int}; two-frame: joint moves <= {w_joint:.2e} ({w_joint_rel:.2} x eps*scale*R/rho), other joint <= {w_other_joint:.2e}, centre <= {w_centre:.2e}, frame-2 joint off frame-1 circles <= {w_loop:.2e}, frame flips {frame_flip}",
++                if on_incoming { "INCOMING" } else { "OUTGOING" }
++            );
++            eprintln!("    classes: {classes:?}");
++            eprintln!("    TURN worst small-rho-joint sin: {:.2e} (other {:.2e}) chords {:?}; worst other-joint sin {:.2e} (small {:.2e}) chords {:?}", w_turn.0, w_turn.1, w_turn.2, w_turn_b.1, w_turn_b.0, w_turn_b.2);
++            for l in &flip_report {
++                eprintln!("{l}");
++            }
++        }
++    }
++}
