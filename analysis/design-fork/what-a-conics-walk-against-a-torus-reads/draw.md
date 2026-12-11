@@ -32,3 +32,4 @@ Both designers resumed with the same message: the other's first report (a privat
 ## Round 3 (dispatched 20:27Z)
 
 Both designers resumed with the same message: a private copy of the other's whole round-2 report, the statement that the two crossed, the one measurement that now separates them (the distance walk's cell count on carriers that run along the tube, which only one of the two prototypes held), leave to measure, and a request for a full replacement report.
+- Correction: B's round-2 delivery time above (20:29Z) was written from memory and is wrong; the report arrived between 20:23Z and 20:26Z by the clock readings on either side of it. The round-3 dispatch time is the clock's.
