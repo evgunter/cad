@@ -1,12 +1,15 @@
 ---
 id: a-narrow-sector-of-a-thin-tube-holding-both-shared-seams-is-halved-along-its-length
 kind: issue
-title: A narrow sector of a thin tube holding both shared seams was halved along its length to the pair budget; the 20-degree sector at 1e-3 and 1e-4 is now Embedded in every pose at the default ε, and the 100° and 170° sectors and the spring are unmeasured since
-status: open
+title: A narrow sector of a thin tube holding both shared seams was halved along its length to the pair budget; the 20°, 100° and 170° sectors are now Embedded in every pose at the default ε
+status: closed
 opened: 2026-12-07
+closed: 2026-12-10
 priority: P1
 cost: H
 refs: [a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget, 8643]
+pr: 8939
+branch: embedwalk/narrow-sector-close
 ---
 
 
@@ -162,3 +165,35 @@ and at `1e-6` the fixture does not build
 (`the-narrow-sector-rods-profile-does-not-validate-at-1e-6`). The 100°
 and 170° sectors and the spring were not re-measured.
 
+## Closed (2026-12-10, PR 8939)
+
+The sectors this row left unmeasured, on main `933083f6b6` (hosted
+`probe.yml`, a temporary probe test on `sector_rod`, default ε 1e-9,
+run 48691251561): the 100° sector at `1e-6`, `1e-5` and `1e-4` and the
+170° sector at `1e-3` and `1e-4`, as built, turned and mirrored, at f64
+and `Interval`, are each `Embedded` in 7 splits (16 discharged), 20–45 ms
+apiece. The 100° sector at `1e-6` builds at the default ε; the 20° one
+does not (`ArcDiameterClearance`).
+
+`a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`
+now holds the 100° sector at `1e-6` and the 170° sector at `1e-3` beside
+the 20° ones, in its five poses (slow set: 9.4 s at the default ε, run
+48695532806; 101.7 s at ε 1e-12, run 48695541528, both green).
+
+What the measurement found outside this row's cause, each on its own row:
+- at ε 1e-12, `Interval`, the turned and mirrored 100° sector of radius
+  `1e-5` and `1e-6` refuses `Budget(Pairs)` between its walls, and the
+  mirrored 100° at `1e-4` and 170° at `1e-4` hold in 35,672 and 17,074
+  splits (run 48691264889):
+  `a-turned-narrow-sector-of-a-thin-rod-spends-the-pair-budget-at-interval-below-1e-9`;
+- a rod of radius `1e-6` a hundred units out, whole or as a 100° or 170°
+  sector, refuses a cap against its wall on `Departure` at the default ε
+  (run 48694338016):
+  `a-thin-rod-a-hundred-units-out-refuses-a-cap-against-its-wall-on-departure`;
+- at ε 1e-6 the 20° sector builds at none of its radii and the 100° at
+  neither `1e-5` nor `1e-6` (run 48692444040):
+  `the-narrow-sector-rods-profile-does-not-validate-at-1e-6`.
+
+The spring's wall pairs, the second instance above, are measured by PR
+8913 on
+`the-projectbox-springs-coiled-wall-spends-the-pair-budget-against-itself`.
