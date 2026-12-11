@@ -35,11 +35,44 @@ range [x] [y]  name [x] [y]
   `1`, … are step numbers that nothing in the viewport echoes.
 - A unit picker per row.
 
-## Direction
+## The design
 
-Words people use ("start at", "line to", "arc to", "fillet corner"),
-one row per step, the range/name doors behind the field (a right-click
-or a small affordance on the field itself), step numbers drawn at the
-vertices in the viewport, and one unit picker for the loop. Longer
-term, drawing a path by clicking in the viewport. The parked vseam row
-on repeated loops is adjacent.
+The path stays the list of steps the author wrote (the document stores
+it that way); the rows follow the value-row rule of
+`work/ux/the-properties-pane-buries-the-selection.md`, so a step is one
+row:
+
+```
+⠿ 0  start at  [0 mm] [0 mm]
+⠿ 1  line to   [10 mm] [0 mm]
+⠿ 2  line to   [10 mm] [10 mm]  = w
+...
+```
+
+- **Verbs are a person's phrases, declared in the kernel.** Each verb's
+  row of `transition_table!` (`crates/profile/src/path/program.rs:781`)
+  declares the word every surface prints beside the method name, and
+  that word is a phrase: "start at", "line to", "fillet corner", as
+  `FarEndTo` already declares "to (far end)" (line 1889). The menu,
+  the rows and the refusals read that one declaration, and the menu
+  shows each verb's sentence (`Verb::meaning`, line 716) beside it.
+  The API method name
+  stays the identifier. This is a hand-off to the profile crate; it
+  subsumes VNEWS's
+  `viewer-preview-names-a-verb-by-its-variant-identifier` and
+  `a-path-verb-says-nothing-about-itself-on-hover`.
+- **One handle per row** (`⠿`) in place of `× ⬆ ⬇ +`: dragging it
+  moves the step; clicking it opens insert after, remove, and each
+  field's doors ("name x…", "range y…"). Right-click on a field opens
+  that field's doors directly. A used door shows its state on the row;
+  an unused one draws nothing.
+- **Step numbers are drawn at the vertices** in the viewport, and the
+  row is lit when its segment is
+  (`clicking-a-profile-segment-does-not-open-its-step`).
+- **One unit row**: the editor's `written in` row says what a bare
+  number typed here is read as, and there is no per-step unit picker.
+  A value written in another unit shows that unit in its field; no
+  loop unit is stored, since the document records each value's unit.
+
+Drawing a path by clicking in the viewport makes the same edits, later.
+The parked vseam row on repeated loops is adjacent.

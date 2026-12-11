@@ -32,12 +32,56 @@ is off in the right pane." Driven in a 1400 × 900 window:
   `Extrude` and `Revolve` enabled (they produce nothing), and shows
   `Discard pending changes` with nothing pending.
 
-## The design question
+## The design
 
-Where creation lives (a toolbar or a palette, not the inspector), what
-the inspector shows for a selection and in what order (the node's own
-values first; display aids and provenance folded), and where variables
-live (their own tab or panel). This is the "where are things" half of
-Ev's report; integrating information into the viewport is the longer
-half and starts with `a-failure-reads-in-kernel-vocabulary` and
-`clicking-a-profile-segment-does-not-open-its-step`.
+`properties_ui` (`crates/viewer/src/pane/properties.rs:56`) draws five
+scopes in call order (creation, the open tool, the selection, the
+variables, the part-file sources), so where a thing sits is the height
+of everything above it. Each scope has its own surface instead
+(GUI-DESIGN G7):
+
+- **A create bar**: one non-wrapping line of menus under the toolbar
+  (`Add ▾  Combine ▾  Reshape ▾  Assemble ▾  Require ▾`) lists
+  everything that can be made, always. Extrude and Revolve are in it.
+  An entry that cannot apply now is greyed and says what it waits for
+  ("select a profile with a loop").
+- **The inspector** (the Properties pane), top to bottom: the open
+  tool, if one is open (prompt, picks, Commit/Cancel; one
+  `open_tool_ui` dispatching on the `Tools` open value); the selected
+  node's name (renamed in place), status and Delete; the acts that take
+  it (Extrude, Revolve, Add to the product), enabled only when they
+  would produce something, reading the same admission the create bar
+  reads; the node's own values; then, folded, *Reads / read by* and
+  *Display* (shown, the free-move probe).
+- **What edits a node is one value**, `EditSurface` =
+  `Slots | Profile | Placement | Nothing`, which the inspector draws by
+  matching on; "this feature carries no parameters" is its `Nothing`
+  arm, so it cannot be drawn above a profile's loop editor.
+- **A Variables pane** (`Pane::Variables`) docked under the inspector,
+  with its own scroll, sized to its rows up to a cap as the recipe
+  graph's pane is. It does not move when the selection changes; `edit
+  t` scrolls it and leaves the inspector where it was. How tall it
+  starts against the recipe graph is GRAPH's
+  `the-graph-pane-starts-as-a-sliver`.
+- **One row per value**: `distance [10 mm] ⋯`. The unit is part of
+  what the field shows and takes. The doors (name its variable, set a
+  range, pick a unit) sit behind `⋯`, which right-click on the field
+  also opens. An unused door draws nothing; a used one shows its state
+  on the row (`= t`, `5..20 mm`).
+
+A revolve selected at 1400 × 900 reads `Revolve 1 ● ok ⋯`, its axis
+point, heading and angle one line each, `▸ Reads (Profile 1)` and
+`▸ Display` folded, and the Variables pane below, unchanged as the
+selection changes.
+
+The profile editor's half is
+`work/ux/the-profile-editor-reads-as-code.md`. Plain defects the
+implementing lane fixes with this: Extrude and Revolve enabled on a
+profile with no loops; `Discard pending changes` drawn with nothing
+pending (`untouched` is already computed in `edit_profile_ui`); the
+node's name drawn three times (`standing_ui`, `label_ui`,
+`display_ui`).
+
+The files are shared: `pane/{properties,create,profile}.rs` and
+`widgets.rs` with DOORS, FORMWORDS, VNEWS and CHROME; `Pane` and
+`initial_layout` with GRAPH (`model_stack`, `fit_graph_share`).

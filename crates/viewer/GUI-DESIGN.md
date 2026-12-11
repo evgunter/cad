@@ -1,8 +1,8 @@
 # GUI design — the ratified plan
 
-The viewer's design plan: clauses `G1`–`G6` and the GUI questions
-`GQ1`–`GQ7`, ratified with GUI v1 and listed in `docs/DESIGN.md`'s
-companion table. **Changing what a clause here decides is a design
+The viewer's design plan: clauses `G1`–`G7` and the GUI questions
+`GQ1`–`GQ7`, ratified with GUI v1 (G7, the surfaces, with the UX
+program's layout) and listed in `docs/DESIGN.md`'s companion table. **Changing what a clause here decides is a design
 decision and waits for Ev** (`CLAUDE.md`, *Git workflow*); re-wording
 one because an approved change renamed a symbol or moved a count is not
 a second decision and lands with that change.
@@ -157,6 +157,15 @@ status, which a click on the box's status opens with the node's
 properties; every other surface points at that box (G4). A box
 selects as a viewport pick does, and seats an open tool the same
 way. The graph holds no edit doors: edits stay in the forms.
+
+## Surfaces (G7)
+
+Each surface has one scope: what can be made; the focus (the open
+tool, then the selection); the document's variables. Everything that
+can be made is listed in one place whether or not it can be made now,
+and says what it waits for. A selection shows its own values first. A
+value is one row: a door on a value that has not been used is not
+drawn at rest, and one that has been used shows its state on the row.
 
 ## The GUI questions
 
