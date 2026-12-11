@@ -1,14 +1,13 @@
 ---
 id: a-uses-mint-and-a-folds-given-decisions-take-the-shape-of-where-the-act-runs
-kind: unit
+kind: issue
 title: A use's mint and a fold's given decisions take the shape of where the act runs
-status: dispatched
+status: open
 opened: 2026-12-04
-priority: P1
+priority: P3
 cost: M
 parent: a-one-carrier-verdict-holds-what-it-read-and-actors-take-a-use-checked-by-keys
 refs: [8220]
-rides_with: one-record-per-set-of-faces-is-built
 ---
 
 
@@ -41,3 +40,7 @@ Under the door-act the mint is "the two faces wear one record by lineage", which
 `origin/main` at `4b4f980aee`. The unit it rides with (`one-record-per-set-of-faces-is-built`) is retired, and main did not build the door-act: its glue door proposes and the output merge acts on the class reading (PR 8544). So neither bullet at the top is what main is: a fold step on main is still given one-carrier decisions (`GivenDecision::{Rest, Continuation}`, `boolean/mod.rs:8588`), restated with no reading by `OneCarrierGlue::given` (`GluedPair::one_carrier_glue`, `boolean/mod.rs:1799`), which is `work/onedoor/a-given-one-carrier-verdict-is-used-over-faces-it-was-not-read-over.md`. `ops::OneRecordTokens` is gone from main.
 
 The two sections from PR 8242's review stand on main as written: `SameCarrier::used_on` (`boolean/carrier_pair/verdict.rs:162`) and `CarrierUse::on` (`:284`) still compare keys only, and `GluedPairs::verified_one_carrier` is still read by `reduce.rs` and `sectors.rs`.
+
+## Re-homed to ONEDOOR as an issue (2026-12-11, ONEROUND orchestrator)
+
+The unit this row rode with is closed unbuilt (`work/oneround/one-record-per-set-of-faces-is-built.md`), and main did not build the act at the door, so both bullets at the top are dead. What is left is the two sections from PR 8242's review, which stand on main: the key check that does not know which body or a record's later move, and the acts on glued faces that take neither a verdict nor a use. Neither is reached by a production path today, so the band is P3 (latent unsoundness); raise it if a path is found.
