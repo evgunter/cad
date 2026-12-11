@@ -8804,7 +8804,7 @@ mod support_rows {
         support_separation, window_of,
     };
     use crate::test_support_fixtures::trv;
-    use geom_core::{Band, Bounds, Tol};
+    use geom_core::{Band, Tol};
 
     /// The quarter of the unit cylinder from `x` to `y`, `z ∈ [0, 1]`:
     /// a rational quadratic arc in `u`, its middle weight `middle`,
@@ -11474,7 +11474,7 @@ mod radial_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod floor_rows {
-    use geom_core::{Band, Bounds, Tol};
+    use geom_core::{Band, Tol};
 
     use super::{
         Budgets, Cell, ClearanceBound, Rect, Side, Sweep, Uncut, Which, at_floor, cut, share,
