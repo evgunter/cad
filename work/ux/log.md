@@ -115,3 +115,17 @@
 - 8961, Ev: never show the id; a node's name gets its own look and a hover that gives the id. DESIGN.md is rewritten to say that, and Ev is asked to confirm the wording.
 - 8959 (minimal-defaults): CI green; its lane died in the crash before reporting. A Fable review has been dispatched.
 - 8956: the fix pass was resumed after the crash. It had uncommitted work and a red CI.
+
+## 2026-12-11 — 8950 merged; Ev on 8952
+
+- 8950 merged (gate ok). Ev's answers:
+  - layout "sounds great!";
+  - G7 replaced by a process check: "looks good!";
+  - verb phrases: nothing GUI-only in the kernel unless the kernel would want it. The kernel never would, so the phrases are an exhaustive match in the viewer.
+  - Fork log recorded with Ev's decision and the mapping (A = Opus 5.5, B = Fable 5.2).
+  - The two layout rows drop `design: true`. They are built after quiet-chrome lands, since they share the toolbar and Properties ground.
+- Ev on 8952:
+  - D2 and D4 "sounds good!".
+  - D1: three ways of being an axis overlap. Being collapsed to one kind, "a line of the profile".
+  - D3: asks about a retroactive datum. The answer is yes, via the Draw on… re-seat, which must learn to take a datum. A revision is dispatched.
+- Two outages so far (WSL crash, then the battery). Both lanes resumed each time from their clones' uncommitted state. After the second outage the ssh agent had to be reloaded by Ev.
