@@ -248,6 +248,36 @@ fn a_half_dome_keeps_the_first_record_that_holds_it() {
     topo::validate_geometric(&body, tol()).expect("the merged body passes tier 3");
 }
 
+/// **A record a cell stands at the band's edge of is kept only where the
+/// write gate certifies it.** `half_dome(5, 0.1)` (offsets 0, 0, −0.1,
+/// −0.3, −0.6, −1.0, −1.5 ε) and `half_dome(6, 0.1)`: the second strip's
+/// record holds the far end at 1.0ε to within rounding, where a point
+/// margin can read Zero while the edge certificate's enclosure straddles
+/// ε. Each wall either merges onto a record the gate certifies (tier 3
+/// passes) or refuses typed in band; it never refuses with the
+/// kernel-defect wording. Red where the class reads an edge by its point
+/// margins alone: it then keeps the second strip's record and the act
+/// refuses `OneRecordUncertified`.
+#[test]
+fn a_record_at_the_band_edge_of_a_cell_is_kept_only_where_the_gate_certifies_it() {
+    for t in [5, 6] {
+        let (mut body, _) = wall(&half_dome(t, 0.1), 0);
+        match body.merge_coplanar_faces(tol()) {
+            Ok(_) => topo::validate_geometric(&body, tol()).unwrap_or_else(|e| {
+                panic!("half_dome({t}, 0.1): the merged wall passes tier 3: {e:?}")
+            }),
+            Err(MergeCoplanarError::ClassUnheld { refusal }) => assert!(
+                matches!(refusal.reading, ClassReading::InBand(_)),
+                "half_dome({t}, 0.1): a cell at the band's edge refuses in band: {refusal}"
+            ),
+            Err(other) => panic!(
+                "half_dome({t}, 0.1): the wall merges or refuses its class in band, \
+                 not: {other}"
+            ),
+        }
+    }
+}
+
 /// How many faces of `body` lie on a plane square to `up`.
 fn faces_across(body: &Body<f64>, up: [f64; 3]) -> usize {
     body.faces()

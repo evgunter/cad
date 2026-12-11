@@ -4685,9 +4685,10 @@ pub enum BooleanError {
     /// A face a one-carrier glue moved onto the kept record has a
     /// boundary that does not certify there
     /// ([`crate::Body::one_record`]): the class reading held every cell
-    /// it moves within ε of the kept record, but the gate reads with its
-    /// own instrument, and a cell held at the band's edge can read in
-    /// band there (`work/topo/a-cell-the-class-reading-holds-at-the-band-edge-escalates-its-certificate.md`). The two disagreeing is the kernel's defect.
+    /// it moves within ε of the kept record, read with the gate's own
+    /// instruments, so this is the kernel's defect: the two disagreeing,
+    /// or a reading of the gate's the class does not take
+    /// ([`crate::Body::one_record`] lists them).
     ///
     /// An abort: a kernel fault (row 4).
     OneRecordUncertified {
