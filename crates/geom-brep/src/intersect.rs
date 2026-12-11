@@ -2353,39 +2353,59 @@ pub fn cone_plane_apex_extrema<T: Real>(
 }
 
 /// **Where two cones' fans of rulings meet at a shared apex**, each fan
-/// its unit axis turned toward the nappe it holds and the cosine of its
-/// half-angle: a ruling of both is a unit `d` with `d·a₁ = c₁` and
-/// `d·a₂ = c₂`, two planes meeting the unit sphere at most twice. The
-/// line of the two planes is `base + t·across`, read in the axes'
-/// bisector frame: `m̂ = (a₁ + a₂)/‖a₁ + a₂‖` and
-/// `n̂ = (a₁ − a₂)/‖a₁ − a₂‖`, orthonormal, with `d·m̂ = (c₁ + c₂)/‖a₁ + a₂‖`
-/// and `d·n̂ = (c₁ − c₂)/‖a₁ − a₂‖`, so `base = (d·m̂)m̂ + (d·n̂)n̂`,
+/// its axis turned toward the nappe it holds and its half-angle: a
+/// ruling of both is a unit `d` with `d·aᵢ = cos αᵢ·‖aᵢ‖`, the cone
+/// about the direction its stored axis states, two planes meeting the
+/// unit sphere at most twice. The line of the two planes is
+/// `base + t·across`, `base` in the span of `s = a₁ + a₂` and
+/// `δ = a₁ − a₂`, read off the Gram system of the two
+/// (`d·s = cos α₁‖a₁‖ + cos α₂‖a₂‖`, `d·δ = cos α₁‖a₁‖ − cos α₂‖a₂‖`);
 /// `across = (a₁×a₂)/‖a₁×a₂‖`, and it meets the sphere at `t = ±√disc`,
-/// `disc = 1 − ‖base‖²`. Both differences are taken directly, so nothing
-/// cancels as the axes close: the textbook `x = (c₁ − k·c₂)/(1 − k²)`,
-/// `k = a₁·a₂`, loses `1 − k²` to rounding at a tilt of `√u` and returns
-/// rulings off both cones.
+/// `disc = 1 − ‖base‖²`.
+///
+/// Every quantity that vanishes as the axes close (or open to
+/// opposite) is formed from a difference taken directly, so each is read
+/// to its own size: `δ` (a difference of nearby coordinates); `s·δ`,
+/// which is `‖a₁‖² − ‖a₂‖²`, so the axes' norms enter where the planes
+/// do and the system stays exact for axes a rounding off unit; `a₁ × a₂`
+/// as `δ × a₁` or `a₁ × s`, whichever factor is the shorter, so no
+/// product of unit size cancels; and `cos α₁ − cos α₂` as
+/// `2·sin((α₁ + α₂)/2)·sin((α₂ − α₁)/2)`. So the rulings carry no
+/// quotient of a rounding by `‖a₁ × a₂‖`, and the formula is exact at
+/// `f64` wherever its pose is decided.
 ///
 /// The caller decides, each in its own band: that the axes are not
-/// parallel (`s` positive; parallel axes are one fan or none at the
-/// apex), and `disc`'s sign — negative, the fans meet only at the apex;
-/// zero, they touch along one ruling; positive, they cross along the two
-/// [`ApexFansMeeting::rulings`].
+/// parallel (`‖a₁ × a₂‖` positive; parallel axes are one fan or none at
+/// the apex), and `disc`'s sign — negative, the fans meet only at the
+/// apex; zero, they touch along one ruling; positive, they cross along
+/// the two [`ApexFansMeeting::rulings`].
 #[must_use]
 pub fn cone_cone_apex_meeting<T: Real>(
-    (a1, c1): (Vec3<T>, T),
-    (a2, c2): (Vec3<T>, T),
+    (a1, alpha1): (Vec3<T>, T),
+    (a2, alpha2): (Vec3<T>, T),
 ) -> ApexFansMeeting<T> {
+    let two = T::from_f64(2.0);
     let (sum, diff) = (a1 + a2, a1 - a2);
-    let (sum_n, diff_n) = (sum.norm(), diff.norm());
-    let along_m = (c1 + c2) / sum_n;
-    let along_n = (c1 - c2) / diff_n;
-    let base = sum * (along_m / sum_n) + diff * (along_n / diff_n);
-    let cross = a1.cross(a2);
+    let (sum2, diff2, apart) = (sum.dot(sum), diff.dot(diff), sum.dot(diff));
+    let (n1, n2) = (a1.norm(), a2.norm());
+    let (c1, c2) = (alpha1.cos(), alpha2.cos());
+    let cos_diff = two * ((alpha1 + alpha2) / two).sin() * ((alpha2 - alpha1) / two).sin();
+    let on_sum = c1 * n1 + c2 * n2;
+    let on_diff = cos_diff * n1 + c2 * apart / (n1 + n2);
+    let det = sum2 * diff2 - apart * apart;
+    let base = sum * ((diff2 * on_sum - apart * on_diff) / det)
+        + diff * ((sum2 * on_diff - apart * on_sum) / det);
+    let (by_diff, by_sum) = (diff.cross(a1), a1.cross(sum));
+    let shorter = |x: T, y: T| (diff2 - sum2).select_le_zero(x, y);
+    let cross = Vec3::new(
+        shorter(by_diff.x, by_sum.x),
+        shorter(by_diff.y, by_sum.y),
+        shorter(by_diff.z, by_sum.z),
+    );
     ApexFansMeeting {
         base,
         across: cross.normalize(),
-        disc: T::one() - along_m.powi(2) - along_n.powi(2),
+        disc: T::one() - base.dot(base),
     }
 }
 
@@ -4031,44 +4051,37 @@ mod apex_fan_rows {
         }
     }
 
-    /// **Near-coaxial fans stay on both cones**: axes `δ` apart, `δ` from
-    /// `1e-4` down to `1e-10`. Fans of one aperture cross along two
-    /// rulings square to the tilt plane, each on both cones to the
-    /// inputs' own floor `~u/δ` (where the textbook
-    /// `(c₁ − k·c₂)/(1 − k²)` lost `1 − k²` and missed by `1.7e-4` at
-    /// `1e-6`). Fans of apertures `0.01` rad apart meet only
-    /// at the apex, `disc` negative well past the tilt.
+    /// **Near-coaxial fans stay on both cones to the rounding of a unit
+    /// dot**: axes `δ` apart, `δ` from `1e-4` down to `1e-15`. Fans of one
+    /// aperture cross along two rulings square to the tilt plane, and fans
+    /// whose apertures differ by half the tilt cross too; each ruling lies
+    /// on both cones within `8u` at every tilt, so the rulings carry no
+    /// quotient by the tilt (`a₁ × a₂` formed as written read them `~u/δ`
+    /// off; `cos α₁ − cos α₂` from rounded cosines, or the axes' unit
+    /// defect read as if unit, `~u/δ` more). Fans of apertures `0.01` rad apart meet only at the
+    /// apex, `disc` negative well past the tilt.
     #[test]
     fn near_coaxial_fans_stay_on_both_cones() {
         let a1 = Vec3::new(0.2, 1.0, -0.4).normalize();
         let off = Vec3::new(1.0, 0.0, 0.0);
         let off = (off - a1 * off.dot(a1)).normalize();
-        for k in 4..=10 {
+        let floor = 4.0 * f64::EPSILON;
+        for k in 4..=15 {
             let tilt = 10f64.powi(-k);
             let a2 = (a1 * tilt.cos() + off * tilt.sin()).normalize();
-            let c = 0.6f64.cos();
-            let m = cone_cone_apex_meeting((a1, c), (a2, c));
-            assert!(m.disc > 0.0, "tilt {tilt}: {m:?}");
-            // The inputs fix the tilt's direction only to `u/δ`, and the
-            // rulings' azimuth with it: that is the floor, which the
-            // callers' conditioning rung reads (`bool_fans_meet`'s).
-            let floor = 8.0 * f64::EPSILON / tilt;
-            for d in m.rulings() {
-                assert!((d.norm() - 1.0).abs() <= floor, "tilt {tilt}: {d:?}");
-                assert!(
-                    (d.dot(a1) - c).abs() <= floor,
-                    "tilt {tilt}: {d:?} off the first"
-                );
-                assert!(
-                    (d.dot(a2) - c).abs() <= floor,
-                    "tilt {tilt}: {d:?} off the second"
-                );
-                assert!(
-                    d.dot(off).abs() <= tilt,
-                    "tilt {tilt}: {d:?} not square to the tilt"
-                );
+            let delta = a1.cross(a2).norm();
+            for (h1, h2) in [(0.6, 0.6), (0.6, 0.6 + 0.5 * delta)] {
+                let m = cone_cone_apex_meeting((a1, h1), (a2, h2));
+                assert!(m.disc > 0.0, "tilt {tilt}, {h2}: {m:?}");
+                for d in m.rulings() {
+                    let what = format!("tilt {tilt:e}, apertures {h1} and {h2}: {d:?}");
+                    assert!((d.norm() - 1.0).abs() <= floor, "{what}");
+                    let on = |a: Vec3<f64>, h: f64| (d.dot(a) / a.norm() - h.cos()).abs() <= floor;
+                    assert!(on(a1, h1), "{what} off the first");
+                    assert!(on(a2, h2), "{what} off the second");
+                }
             }
-            let wider = cone_cone_apex_meeting((a1, c), (a2, 0.61f64.cos()));
+            let wider = cone_cone_apex_meeting((a1, 0.6), (a2, 0.61));
             assert!(wider.disc < -1.0, "tilt {tilt}: {wider:?}");
         }
     }
@@ -4082,7 +4095,7 @@ mod apex_fan_rows {
         let tilt = |t: f64| Vec3::new(t.sin(), -t.cos(), 0.0);
         let (h1, h2) = (0.5f64, 0.3f64);
         // Crossing: axes 0.6 apart, under h1 + h2 = 0.8.
-        let m = cone_cone_apex_meeting((a1, h1.cos()), (tilt(0.6), h2.cos()));
+        let m = cone_cone_apex_meeting((a1, h1), (tilt(0.6), h2));
         assert!(m.disc > 0.0, "{m:?}");
         for d in m.rulings() {
             assert!((d.norm() - 1.0).abs() < 1e-14, "{d:?}");
@@ -4093,9 +4106,9 @@ mod apex_fan_rows {
             );
         }
         // Apart: axes 1.0 apart, past 0.8.
-        assert!(cone_cone_apex_meeting((a1, h1.cos()), (tilt(1.0), h2.cos())).disc < 0.0);
+        assert!(cone_cone_apex_meeting((a1, h1), (tilt(1.0), h2)).disc < 0.0);
         // Touching: axes exactly 0.8 apart.
-        let touch = cone_cone_apex_meeting((a1, h1.cos()), (tilt(0.8), h2.cos()));
+        let touch = cone_cone_apex_meeting((a1, h1), (tilt(0.8), h2));
         assert!(touch.disc.abs() < 1e-14, "{touch:?}");
     }
 }

@@ -16,7 +16,7 @@ use crate::entity::{EdgeKey, VertexKey};
 use crate::geometry::PointKey;
 use crate::null::CurveGeom;
 use crate::validate::decide;
-use crate::vertex_section::VertexRefusal;
+use crate::vertex_section::{FaceReach, VertexRefusal};
 
 /// **The carrier gate, scoped to what the plane can reach** (C12.1:
 /// the gate retires per arm, never wholesale).
@@ -261,10 +261,10 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
     let mut offsets = SecondaryMap::new();
     let mut zero = Vec::new();
     for (vertex_key, p) in body.vertex_points() {
-        let offset = geom::plane_offset_rounded(plane.origin, plane.normal.get(), p);
+        let offset = geom::plane_offset(plane.origin, plane.normal.get(), p);
         let decided = crate::validate::decide_reported(
             "split_vertex_side",
-            geom_core::Margin::of(offset.value),
+            geom_core::Margin::of(offset),
             band,
         )
         .map_err(|diag| SplitReduceError::SliverVertex {
@@ -318,6 +318,10 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
                 diag,
             },
             VertexRefusal::Walk(e) => e,
+            VertexRefusal::Reach { face, why } => match why {
+                FaceReach::Below(why) => SplitReduceError::FaceReachUnread { face, why },
+                FaceReach::Above(why) => SplitReduceError::UncoveredFace { face, why },
+            },
             VertexRefusal::Star(fault) => fault.split_refusal(vertex_key, band),
             VertexRefusal::Side { face, diag } => SplitReduceError::SliverSector {
                 vertex: vertex_key,

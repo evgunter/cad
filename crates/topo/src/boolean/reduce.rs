@@ -813,6 +813,9 @@ fn vertex_refusal(
                    the Boolean's reading does not keep",
         },
         VertexRefusal::Plane(what) => BooleanError::ClassificationInvariant { what },
+        VertexRefusal::Reach { .. } => BooleanError::ClassificationInvariant {
+            what: "a face of a finished operand gave no reach from a vertex of it",
+        },
     }
 }
 

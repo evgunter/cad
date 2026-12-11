@@ -28,16 +28,15 @@
 //! too; a ruling's own distance from the vertex is read where its
 //! crossing is placed, not here. Every other entered face is read.
 //!
-//! The reading divides by `sin ψ`, so its own rounding is charged
-//! through the division ([`geom_core::running::Rounded`]). It is the
-//! input's reading, with its lever, only where that charge is within
-//! `ε/K`. Past it, a verdict the charge cannot move still stands; the
-//! rest keeps the offset's own verdict, so the join builds or ends at its
-//! own gate (Ev's decision on PR 4812: a reading within the kernel's
-//! own resolution refuses nothing that builds).
+//! The reading divides by `sin ψ`, so the tangency it divides through is
+//! a pose decided first: each entered face's `sin ψ`, levered at the
+//! face's reach from the vertex, is decided in the band
+//! ([`VERTEX_SECTION_SINE`]). Tangent there, the plane meets the face at
+//! the vertex as far as the band tells, and its section has no end the
+//! reading could place: the vertex refuses on it. Past it the reading
+//! divides by the shallowest entered face's sine.
 
 use geom_brep::ReferenceNormal;
-use geom_core::running::Rounded;
 use geom_core::{Band, Decide, Decided, Indeterminate, Margin, Point3, Sign, UnitVec3, Vec3};
 
 use crate::body::Body;
@@ -53,13 +52,18 @@ use crate::validate::decide_reported;
 /// dihedral between the plane and such a face (metres).
 pub(crate) const VERTEX_SECTION_SIDE: &str = "vertex_section_side";
 
-/// K name: that reading's own rounding against the `ε/K` share of the
-/// band (metres): Zero admits the reading as the input's.
-pub(crate) const VERTEX_SECTION_RESOLUTION: &str = "vertex_section_resolution";
+/// K name: the straddle of [`VERTEX_SECTION_SIDE`] across the door's
+/// normal against the table's (`skew`).
+pub(crate) const VERTEX_SECTION_SIDE_STRADDLE: &str = "vertex_section_side_straddle";
 
-/// K name: that reading moved toward zero by its own rounding, where the
-/// rounding is past `ε/K` (metres): only a definite side stands.
-pub(crate) const VERTEX_SECTION_CLEAR: &str = "vertex_section_clear";
+/// K name: an entered face's `sin ψ` at the vertex, levered at the
+/// face's reach from it (dimensionless): Zero is the plane tangent to
+/// the face there.
+pub(crate) const VERTEX_SECTION_SINE: &str = "vertex_section_sine";
+
+/// K name: the straddle of [`VERTEX_SECTION_SINE`] across the bounds of
+/// the face's reach.
+pub(crate) const VERTEX_SECTION_SINE_STRADDLE: &str = "vertex_section_sine_straddle";
 
 /// The plane a vertex is read against, as the section table and the
 /// walk read it: a point on it, its unit normal, and the reference side
@@ -72,12 +76,11 @@ pub(crate) struct SectionPlane<T: geom_core::Real> {
     pub reference: ReferenceNormal<T>,
 }
 
-/// A door's signed offset of the vertex from the plane, as it evaluated
-/// it ([`geom::plane_offset_rounded`]), and the normal it
-/// evaluated it with.
+/// A door's signed offset of the vertex from the plane
+/// ([`geom::plane_offset`]), and the normal it evaluated it with.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Offset<T: geom_core::Real> {
-    pub value: Rounded<T>,
+    pub value: T,
     pub normal: Vec3<T>,
 }
 
@@ -86,7 +89,7 @@ impl<T: Decide> Offset<T> {
     /// one evaluation of an offset both doors decide a vertex by.
     pub(crate) fn of(origin: Point3<T>, normal: Vec3<T>, q: Point3<T>) -> Self {
         Self {
-            value: geom::plane_offset_rounded(origin, normal, q),
+            value: geom::plane_offset(origin, normal, q),
             normal,
         }
     }
@@ -102,7 +105,7 @@ impl<T: Decide> Offset<T> {
         name: &'static str,
         band: Band,
     ) -> Result<PlaneSide, VertexRefusal> {
-        let decided = decide_reported(name, Margin::of(self.value.value), band)
+        let decided = decide_reported(name, Margin::of(self.value), band)
             .map_err(VertexRefusal::Offset)?;
         Ok(PlaneSide::of_sign(decided.sign))
     }
@@ -115,9 +118,19 @@ pub(crate) enum VertexRefusal {
     /// Its offset from the plane, or a far vertex's, lies in the band,
     /// under the door's own name: the input's.
     Offset(Indeterminate),
-    /// Its admitted distance from a section it would end lies in the
-    /// band ([`VERTEX_SECTION_SIDE`]): the input's.
+    /// Its distance from a section it would end lies in the band
+    /// ([`VERTEX_SECTION_SIDE`]), or the plane is tangent to a face the
+    /// section enters at the vertex, or undecided so
+    /// ([`VERTEX_SECTION_SINE`]): the input's.
     Section(Indeterminate),
+    /// A face the section enters gave no reach from the vertex to lever
+    /// its sine at.
+    Reach {
+        /// The face.
+        face: FaceKey,
+        /// Which bound of the reach did not read, and why.
+        why: FaceReach,
+    },
     /// The split's record held no side for a far vertex the reading
     /// asked about.
     Walk(SplitReduceError),
@@ -136,6 +149,15 @@ pub(crate) enum VertexRefusal {
     /// The door could not read its plane into the section table; the
     /// clause says why.
     Plane(&'static str),
+}
+
+/// Why a face gave no reach from the vertex ([`VertexRefusal::Reach`]).
+#[derive(Debug)]
+pub(crate) enum FaceReach {
+    /// Its boundary gives no reach from below.
+    Below(crate::cover::BoundaryReachUnread),
+    /// It has no cover to read the reach from above off.
+    Above(crate::cover::FaceUncovered),
 }
 
 /// Decides `vertex` of `body`, whose slit tips at rest are `tips`, at
@@ -163,7 +185,7 @@ pub(crate) fn decide_vertex_on_plane<T: geom_brep::ScalarLanes>(
     ),
     band: Band,
 ) -> Result<Decided, VertexRefusal> {
-    let on_plane = decide_reported(name, Margin::of(offset.value.value), band)
+    let on_plane = decide_reported(name, Margin::of(offset.value), band)
         .map_err(VertexRefusal::Offset)?;
     if on_plane.sign != Sign::Zero {
         return Ok(on_plane);
@@ -180,13 +202,18 @@ pub(crate) fn decide_vertex_on_plane<T: geom_brep::ScalarLanes>(
 /// [`decide_vertex_on_plane`] past the offset: `on_plane` is the
 /// offset's Zero verdict.
 ///
-/// The reading is decided under [`VERTEX_SECTION_SIDE`] where its own
-/// rounding admits it: Zero is ON, a definite reading puts the vertex
-/// on the side its offset's sign names, and an in-band one escalates
-/// with the door's lever. Where its rounding is past `ε/K`, a definite
-/// side the rounding cannot move stands, and otherwise `on_plane` does;
-/// a sine within its own rounding of zero leaves the rounding unbounded,
-/// so `on_plane` stands.
+/// Each entered face's `sin ψ` is decided first, levered at the face's
+/// reach from the vertex from below and from above
+/// ([`VERTEX_SECTION_SINE`]): Zero, the plane is tangent to the face at
+/// the vertex, and the vertex refuses on that tangency; in band, it
+/// refuses as undecided. Where every sine is definite, the reading is
+/// the offset over the least of them, decided under
+/// [`VERTEX_SECTION_SIDE`]: Zero is ON, a definite reading puts the
+/// vertex on the side its offset's sign names, and an in-band one
+/// escalates with the door's lever. The door's normal and the table's
+/// differ by `skew` along the vertex's reach from the plane's origin, so
+/// the reading is decided at the offset less and plus it, and stands
+/// where the two agree.
 ///
 /// # Errors
 ///
@@ -212,43 +239,70 @@ pub(crate) fn read_sections<T: geom_brep::ScalarLanes>(
     }
     let plane = plane()?;
     let entered = entered_faces((body, tips), (vertex, at), plane, &far, band)?;
-    let Some(sine) = entered
-        .into_iter()
-        .filter_map(|face| section_sine(body, (vertex, at), face, plane, band))
-        .reduce(|a, b| Rounded::select_le_zero(b.value - a.value, b, a))
-    else {
-        return Ok(on_plane);
-    };
-    // A sine within its own rounding of zero bounds no reading: the
-    // plane is tangent to the face at the vertex as far as the rounding
-    // tells, and a reading past any bound is past `ε/K`.
-    let Some(sine) = sine.divisor("vertex_section_sine") else {
-        return Ok(on_plane);
-    };
-    let reading = offset
-        .value
-        .with_charge(skew(offset.normal, plane, at))
-        .quotient(sine);
-    if crate::validate::resolved_as(VERTEX_SECTION_RESOLUTION, reading.error, band).is_ok() {
-        return decide_reported(VERTEX_SECTION_SIDE, Margin::of(reading.value), band)
-            .map_err(VertexRefusal::Section);
+    let mut least: Option<T> = None;
+    for face in entered {
+        let Some(sine) = section_sine(body, (vertex, at), face, plane, band) else {
+            continue;
+        };
+        posed_apart(body, (face, at), sine, band)?;
+        least = Some(least.map_or(sine, |l| sine.min(l)));
     }
-    // Moved toward zero by its rounding: past the band there, it is past
-    // it wherever the rounding put it.
-    match decide_reported(
-        VERTEX_SECTION_CLEAR,
-        Margin::of(reading.toward_zero()),
+    let Some(sine) = least else {
+        return Ok(on_plane);
+    };
+    let skew = skew(offset.normal, plane, at);
+    geom_brep::extent::decide_between(
+        (VERTEX_SECTION_SIDE, VERTEX_SECTION_SIDE_STRADDLE),
+        Margin::of((offset.value - skew) / sine),
+        Margin::of((offset.value + skew) / sine),
         band,
-    ) {
-        Ok(off) if off.sign != Sign::Zero => Ok(off),
-        _ => Ok(on_plane),
-    }
+    )
+    .map_err(VertexRefusal::Section)
 }
 
-/// The offset the door evaluated with `normal`, read against the table's
-/// unit normal: their difference, levered at the vertex's reach from the
-/// plane's origin. The door's normal is the table's, or its negation,
-/// to the rounding of the unit normal's construction.
+/// The pose of `sine`, the dihedral between the plane and `face` at
+/// `at`: decided past the band, levered at the face's reach from `at`
+/// (from below, its boundary's, [`crate::cover::boundary_reach_below_past_scaffolding`];
+/// from above, its cover's, [`crate::cover::face_reach_from`]).
+///
+/// # Errors
+///
+/// [`VertexRefusal::Section`] where the plane is tangent to the face
+/// there, or the sine is undecided; [`VertexRefusal::Reach`] where the
+/// face gives no reach.
+fn posed_apart<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    (face, at): (FaceKey, Point3<T>),
+    sine: T,
+    band: Band,
+) -> Result<(), VertexRefusal> {
+    let reach = |why| VertexRefusal::Reach { face, why };
+    let below = crate::cover::boundary_reach_below_past_scaffolding(body, face, at)
+        .map_err(|e| reach(FaceReach::Below(e)))?;
+    let above = crate::cover::face_reach_from(body, face, at, band)
+        .map_err(|e| reach(FaceReach::Above(e)))?;
+    let decided = geom_brep::decide_at_lever(
+        (VERTEX_SECTION_SINE, VERTEX_SECTION_SINE_STRADDLE),
+        geom_brep::LeverBounds::Between { below, above },
+        |arm| Margin::levered(sine, arm),
+        band,
+    )
+    .map_err(VertexRefusal::Section)?;
+    if decided.sign == Sign::Zero {
+        return Err(VertexRefusal::Section(geom_core::k_stats::gate_rejection(
+            VERTEX_SECTION_SINE,
+            decided,
+            band,
+            geom_core::SizedPass::Positive,
+        )));
+    }
+    Ok(())
+}
+
+/// The door's normal against the table's unit normal, levered at the
+/// vertex's reach from the plane's origin: how far apart the two put the
+/// vertex's offset. The door's normal is the table's, or its negation,
+/// up to that turn.
 fn skew<T: Decide>(normal: Vec3<T>, plane: SectionPlane<T>, at: Point3<T>) -> T {
     let unit = plane.normal.get();
     let (same, opposite) = ((normal - unit).norm(), (normal + unit).norm());
@@ -386,17 +440,17 @@ fn entered_faces<T: Decide>(
     Ok(entered)
 }
 
-/// `sin ψ` between the plane and entered `face` at `at`, with its
-/// rounding; `None` where the table reads the face's section in rulings,
-/// which are minted straight (module docs). A face the table cannot
-/// type is read as a curve, which its section is unless it is a ruling.
+/// `sin ψ` between the plane and entered `face` at `at`; `None` where
+/// the table reads the face's section in rulings, which are minted
+/// straight (module docs). A face the table cannot type is read as a
+/// curve, which its section is unless it is a ruling.
 fn section_sine<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (vertex, at): (VertexKey, Point3<T>),
     face: FaceKey,
     plane: SectionPlane<T>,
     band: Band,
-) -> Option<Rounded<T>> {
+) -> Option<T> {
     let f = body.proven_face(face);
     let wall = f.surface().ok()?.clone();
     if let Ok(Some(WallSection {
@@ -406,18 +460,8 @@ fn section_sine<T: geom_brep::ScalarLanes>(
     {
         return None;
     }
-    // The wall's unit normal, charged its gradient's evaluation and
-    // normalization at a few `u` a component. Beside the offset's
-    // charge over the same sine, this share decides nothing until the
-    // sine is a few ulps, where the offset's has long been past `ε/K`.
     let g = geom_brep::implicit_gradient(&wall, at).normalize();
-    let charge = geom_core::running::direction_rounding(T::one());
-    let g = [g.x, g.y, g.z].map(|c| Rounded {
-        value: c,
-        error: charge,
-    });
-    let [x, y, z] = geom_core::running::cross(geom_core::running::exact_vec(plane.normal.get()), g);
-    Some(x.hypot(y).hypot(z))
+    Some(plane.normal.get().cross(g).norm())
 }
 
 #[cfg(test)]
@@ -480,7 +524,7 @@ mod tests {
             })
         };
         let offset = Offset {
-            value: geom::plane_offset_rounded(p, n, p),
+            value: geom::plane_offset(p, n, p),
             normal: n,
         };
         let far = |v: VertexKey| {
@@ -497,6 +541,92 @@ mod tests {
         )
         .unwrap();
         assert_eq!(decided.sign, Sign::Zero, "ON, as the offset reads it");
+    }
+
+    /// The unit cylinder's wall over azimuth `[0, 1]` and height `[0, 1]`
+    /// as a sheet, its corner vertex at `(1, 0, 0)`, and the plane
+    /// through that corner at dihedral `psi` to the wall, tilted `45°`
+    /// about the wall's normal so its trace enters the wall between the
+    /// corner's rim (below it) and its strut (above it). The plane's
+    /// origin stands a unit along it from the corner.
+    fn wall_corner(psi: f64) -> (Body<f64>, VertexKey, Point3<f64>, SectionPlane<f64>) {
+        use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
+        let mut body = Body::<f64>::new();
+        cyl_wall_sheet(&mut body, CylFrame::canonical(1.0), (0.0, 1.0), (0.0, 1.0), Tol::witness());
+        let at = Point3::new(1.0, 0.0, 0.0);
+        let vertex = body
+            .vertex_points()
+            .find(|&(_, p)| (p - at).norm() < 1e-12)
+            .map(|(v, _)| v)
+            .expect("the sheet's corner");
+        let b = core::f64::consts::FRAC_PI_4;
+        let n = Vec3::new(psi.cos(), -psi.sin() * b.sin(), psi.sin() * b.cos());
+        let along = Vec3::new(0.0, b.cos(), b.sin());
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let plane = SectionPlane {
+            origin: at + along,
+            normal: UnitVec3::new(n, "a test plane's normal", band).unwrap(),
+            reference: ReferenceNormal::of_split_plane(n),
+        };
+        (body, vertex, at, plane)
+    }
+
+    /// The corner of [`wall_corner`] read against its plane through a
+    /// door whose normal is `normal`.
+    fn read_corner(psi: f64, normal: Vec3<f64>) -> Result<Decided, VertexRefusal> {
+        let (body, vertex, at, plane) = wall_corner(psi);
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let on_plane = decide_reported("bool_vertex_face_side", Margin::of(0.0), band).unwrap();
+        let far = |v: VertexKey| {
+            let q = body.resolve_vertex_point(v, crate::live::Proven);
+            let o = geom::plane_offset(plane.origin, plane.normal.get(), q);
+            Ok(PlaneSide::of_sign(if o > 0.0 { Sign::Positive } else { Sign::Negative }))
+        };
+        let offset = Offset::of(plane.origin, normal, at);
+        read_sections(
+            (&body, &SlitTips::of(&body)),
+            (vertex, at),
+            || Ok(plane),
+            (offset, on_plane, far),
+            band,
+        )
+    }
+
+    /// **A section's sine is posed at the wall's reach before the offset
+    /// is divided by it.** The corner on the plane at `sin ψ = 0.3` reads
+    /// ON, the section reading `0/0.3`. The wall's reach from the corner
+    /// is `√(2 − 2 cos 1 + 1)` and more, so `sin ψ` read at a tenth of it
+    /// is past `10ε` exactly where it is at the reach: the row runs the
+    /// pose at the tenth, `ψ = 3·10ε/√2`, which a lever shorter than the
+    /// reach would leave in band.
+    #[test]
+    fn a_sections_sine_is_posed_at_the_walls_reach() {
+        for psi in [0.3f64.asin(), (3e-8 / 2f64.sqrt()).asin()] {
+            let n = wall_corner(psi).3.normal.get();
+            let decided = read_corner(psi, n).unwrap_or_else(|e| panic!("ψ {psi:e}: {e:?}"));
+            assert_eq!(decided.sign, Sign::Zero, "ψ {psi:e}: ON");
+        }
+    }
+
+    /// **The door's normal is held against the table's.** The door reads
+    /// the corner's offset with the table's normal turned `1e-6` about the
+    /// plane's line through the corner: its offset is the table's, zero,
+    /// but the two normals part the plane by `1e-6` at the plane's origin
+    /// a unit off. Over the sine `0.3`, the reading spans `±3.3e-6`, so
+    /// it refuses on the straddle rather than reading ON.
+    #[test]
+    fn the_doors_normal_is_held_against_the_tables() {
+        let psi = 0.3f64.asin();
+        let (_, _, at, plane) = wall_corner(psi);
+        let n = plane.normal.get();
+        let line = (plane.origin - at).normalize();
+        let turned = n + n.cross(line) * 1e-6;
+        match read_corner(psi, turned) {
+            Err(VertexRefusal::Section(diag)) => {
+                assert_eq!(diag.predicate, Some(VERTEX_SECTION_SIDE_STRADDLE), "{diag:?}");
+            }
+            other => panic!("the straddle: {other:?}"),
+        }
     }
 
     /// **A corner refusal keeps its kind through the split**: a star fault

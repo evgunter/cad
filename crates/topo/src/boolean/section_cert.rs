@@ -1256,7 +1256,7 @@ fn cone_cone<T: Decide>(
         let mut lines = 0;
         for a2 in [two.a, -two.a] {
             let m =
-                geom_brep::cone_cone_apex_meeting((one.a.get(), one.sc.1), (a2.get(), two.sc.1));
+                geom_brep::cone_cone_apex_meeting((one.a.get(), one.alpha), (a2.get(), two.alpha));
             match sign_as(RULINGS, Margin::levered(m.disc, lever), band) {
                 Some(Sign::Positive) => lines += 2,
                 Some(Sign::Negative) => {}

@@ -191,7 +191,7 @@ pub use curves::{
     spiric_window_rate_bounds,
 };
 pub use datum::{AnalyticData, DatumValue};
-pub use frame::{Frame, plane_offset, plane_offset_rounded};
+pub use frame::{Frame, plane_offset};
 pub use geom_core::{bracket_mid, mid_param};
 pub use periodic::periodic_window_may_hold;
 pub use rows::{RING_ROW, RadiusMint, RadiusSite, SpiricReader, SpiricRegimeSites};
