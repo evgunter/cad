@@ -143,6 +143,9 @@ pub(crate) struct ConicDistance<'a, T: geom_core::Real> {
     /// A bound on `|X⁽ᵏ⁾|`, `k ≥ 1`: the speed of the point's part off
     /// the axis.
     sigma: T,
+    s1: T,
+    s2: T,
+    f4: T,
 }
 
 impl<'a, T: Decide> ConicDistance<'a, T> {
@@ -164,6 +167,20 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         // `X′`'s and `X″`'s top length: the larger eigenvalue of the Gram
         // matrix of `α` and `β`, `(|α|² + |β|²)/2 + A₂`.
         let sigma = ((na.powi(2) + nb.powi(2)) * half + a2).sqrt();
+        let ef = conic.point_at(T::zero()) - surface.anchor() - big_a;
+        let (fa, fb) = (big_a.norm(), big_b.norm());
+        let s1 = T::from_f64(2.0) * hypot(ef.dot(big_a), ef.dot(big_b));
+        let s2 = hypot((fa - fb) * (fa + fb) * half, big_a.dot(big_b));
+        let f4 = match surface {
+            Surface::Torus(l, big, r) => {
+                let h = crate::conic_torus_harmonics(conic, l, big, r);
+                (1..5).fold(T::zero(), |acc, k| {
+                    acc + T::from_f64(f64::from(k as u32).powi(4))
+                        * hypot(h.cos[k], h.sin[k])
+                })
+            }
+            _ => T::zero(),
+        };
         let z1 = match surface {
             Surface::Torus(l, _, _) => hypot(big_a.dot(l.dir.get()), big_b.dot(l.dir.get())),
             _ => T::zero(),
@@ -175,6 +192,9 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
             a2,
             z1,
             sigma,
+            s1,
+            s2,
+            f4,
         }
     }
 
@@ -295,11 +315,52 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         if !positive(g_lo) {
             return None;
         }
-        Some(
-            w4 + (four * w1 * w3 + three * w2.powi(2)) / g_lo
-                + six * c3 * w1.powi(2) * w2 / g_lo.powi(2)
-                + three * w1.powi(4) / g_lo.powi(3),
-        )
+        let crude = w4
+            + (four * w1 * w3 + three * w2.powi(2)) / g_lo
+            + six * c3 * w1.powi(2) * w2 / g_lo.powi(2)
+            + three * w1.powi(4) / g_lo.powi(3);
+        if std::env::var("CDW_ALT").is_err() {
+            return Some(crude);
+        }
+        // g's rates over the cell, k = 1..4.
+        let gk = [
+            w1,
+            w2 + w1.powi(2) / g_lo,
+            w3 + three * w1 * w2 / g_lo + c3 * w1.powi(3) / g_lo.powi(2),
+            crude,
+        ];
+        let rk = [rho1, rho2, rho3, rho4];
+        let sk = |k: i32| self.s1 + T::from_f64(2f64.powi(k)) * self.s2;
+        let r_small = match self.surface { Surface::Torus(_, _, r) => r, _ => T::zero() };
+        // Q = S + R² − r² + 2Rρ, D = Q·(g + r).
+        let qm = (self.conic.point_at(m) - self.surface.anchor()).norm_squared() + big * big - r_small * r_small + two * big * x.norm();
+        let qk: Vec<T> = (1..=4).map(|k| sk(k) + two * big * rk[(k - 1) as usize]).collect();
+        let q_lo = qm - qk[0] * w;
+        let gm = hypot(x.norm() - big, z);
+        let e_lo = gm + r_small - w1 * w;
+        let d_lo = q_lo * e_lo;
+        if !positive(d_lo) { return Some(crude); }
+        let q_hi = qm + qk[0] * w;
+        let e_hi = gm + r_small + w1 * w;
+        // D^(k) by Leibniz on Q·E: Σ C(k,i) Q^(i) E^(k−i), Q^(0) ≤ q_hi, E^(0) ≤ e_hi.
+        let binom = |n: usize, k: usize| -> f64 { [[1.,0.,0.,0.,0.],[1.,1.,0.,0.,0.],[1.,2.,1.,0.,0.],[1.,3.,3.,1.,0.],[1.,4.,6.,4.,1.]][n][k] };
+        let qa = |i: usize| if i == 0 { q_hi } else { qk[i - 1] };
+        let ea = |i: usize| if i == 0 { e_hi } else { gk[i - 1] };
+        let dk: Vec<T> = (0..=4).map(|k| (0..=k).fold(T::zero(), |acc, i| acc + T::from_f64(binom(k, i)) * qa(i) * ea(k - i))).collect();
+        let jet = self.jet(m);
+        let fact = [1.0, 1.0, 2.0, 6.0, 24.0];
+        // |δ^(j)| over the cell: Taylor from m, the fourth at M.
+        let tj = |j: usize| (j..4).fold(T::zero(), |acc, i| acc + jet[i].abs() * w.powi((i - j) as i32) / T::from_f64(fact[i - j]));
+        let mut lin = T::zero();
+        let mut cst = self.f4;
+        for j in 0..4 {
+            let c = T::from_f64(binom(4, j)) * dk[4 - j];
+            cst = cst + c * tj(j);
+            lin = lin + c * w.powi((4 - j) as i32) / T::from_f64(fact[4 - j]);
+        }
+        let room = d_lo - lin;
+        if !positive(room) { return Some(crude); }
+        Some(crude.min(cst / room))
     }
 }
 
