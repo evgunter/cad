@@ -2,10 +2,11 @@
 id: the-work-in-progress-reads-as-an-error
 kind: issue
 title: checks are loud - a feature made one click ago turns the toolbar red as unused, and the toolbar fills with Add-to-the-product buttons
-status: open
+status: dispatched
 opened: 2026-12-10
 priority: P1
 cost: M
+branch: ux/quiet-chrome
 ---
 
 ## Finding

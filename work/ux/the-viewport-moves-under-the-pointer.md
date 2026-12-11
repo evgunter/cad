@@ -2,10 +2,11 @@
 id: the-viewport-moves-under-the-pointer
 kind: issue
 title: the viewport jumps down when a status line appears or the toolbar wraps, so the next click lands somewhere else
-status: open
+status: dispatched
 opened: 2026-12-10
 priority: P1
 cost: E
+branch: ux/quiet-chrome
 ---
 
 ## Finding

@@ -21,3 +21,30 @@
   plane is the profile's), no numbers fallback; the row is P1 (Ev hit
   it), which puts the slate over its 30 — an orchestrator's to cut or
   re-price.
+- 2026-12-10 — Picked up by the UX orchestrator (`ux/orchestrator`).
+  Batch 1, two implementer lanes on Opus 5.5, each a single Fable 5.2
+  review (FULL: both change behaviour a person sees and carry real
+  regression risk in the viewer's state machine, but neither is tricky
+  enough for a dual):
+  - `ux/quiet-chrome` — `the-viewer-opens-on-a-sample-part`,
+    `node-names-carry-their-digest`, `the-viewport-moves-under-the-pointer`,
+    `the-work-in-progress-reads-as-an-error`: all the chrome around the
+    viewport, one PR to spare runners.
+  - `ux/minimal-defaults` — `creation-defaults-the-author-would-not-keep`
+    and `adding-a-path-step-breaks-the-profile` (the no-op row serves
+    both). The revolve's default axis is left to the revolve fork,
+    which settles it.
+  Designers dispatched on three forks (draws on
+  `analysis/design-fork/<id>`): the right pane
+  (`the-properties-pane-buries-the-selection` together with
+  `the-profile-editor-reads-as-code`, one layout question), the failure
+  explanation (`a-failure-reads-in-kernel-vocabulary`), the revolve axis
+  (`the-revolve-axis-is-not-drawn`). Batch 2 is the viewport rows
+  (`a-datum-is-drawn-at-a-fixed-world-size`,
+  `clicking-a-profile-segment-does-not-open-its-step`,
+  `a-profile-on-a-face-is-hard-to-start`), held back so two builds
+  share this laptop rather than four; an exploratory drive runs after
+  batch 1 lands, per Ev's request, and its findings come here as rows.
+  Load 38/30 stands: the four design rows are the ones over budget,
+  and splitting them off would leave Ev's layout report off the track
+  that has its evidence; re-cut if the forks come back large.
