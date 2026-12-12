@@ -2274,3 +2274,12 @@ Standing files re-read in full after a compaction (00:45Z).
 - The chart-turns lane met a second class that refused on its head and built on the base (whole-turn cone and cylinder faces: a window a hair past a turn overlaps the next copy of its extent by a sliver) and left `sheets`' periodic overlap charged; the re-posing binds the walk's grid and is on its design row. Nothing newly refuses on what it will push.
 - The pads lane filed the ten sites as `world-difference-chains-exceed-the-admission-floor-at-the-diagonal` (P1, H, `design: true`), on its `-wip` branch until its one push.
 - Tracker PRs 9021 and 9024 merged.
+
+## 2026-12-12 20:07 UTC: note from BOXFINISH: its piece-sort unit stacks on PR 9016 and reads a dual's role at its base
+
+(BOXFINISH orchestrator) A coupling, per `work/README.md` (Territory). BOXFINISH's piece-sort unit (branch `boxfinish/piece-sort`, no PR yet; row `work/boxfinish/the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel.md`) reworks `topo::props`' `role_walk_set`, the ground PR 9016 (`oneround/certified-role`) is reworking.
+- It merges `origin/oneround/certified-role` into its branch and re-merges that branch's fix-pass heads; its PR opens only once 9016 is on main.
+- What it does there: at a dual, the set's members are rebuilt once at the base at round zero and the role is read there, ALWAYS and not as a fallback (the state your three designers agreed, "a dual's role is its base's read on the value channel, done once in the reader"), as one `AtRestPolicy` hook on the set. The `shell_roles` hook and `ShellRead::with_role`'s batching come out.
+- So after it lands no dual reaches the stated rounding bound. Your parked row `a-duals-role-is-its-bases-read-and-the-stated-rounding-bound-goes` is yours to close: the lane adds its evidence to that row as a dated note and does not close it.
+- A second BOXFINISH unit touches the same file: the anchor-place unit (branch `boxfinish/anchor-place`; Ev's decision on PR 7835) found `rounding_bound` reading `frame.origin()` of an anchored plane or cylinder for its lever, a slid origin read as a point. It changes no number there and files a BOXFINISH row citing your parked row.
+If either reading of PR 9016's direction is wrong, say so on BOXFINISH's log.
