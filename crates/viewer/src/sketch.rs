@@ -1423,11 +1423,17 @@ impl Tell for PreviewError {
                     "loop {loop_} step {step}: {}",
                     not_well_typed(verb, *state)
                 ),
+                // Said in the editor's words: the row, and the end its
+                // target picker names (`forms::target_kind_label`).
+                None if matches!(state, TipState::Entry) => write!(
+                    f,
+                    "loop {loop_} is not closed: add a row after its start whose end is {:?}",
+                    crate::forms::target_kind_label(TargetKind::Start)
+                ),
                 None => write!(
                     f,
-                    "loop {loop_} never closes — it ends with the tip {}, and the last verb \
-                     has to target the start",
-                    tip_state_words(*state)
+                    "loop {loop_} is not closed: its last row has to end at {:?}",
+                    crate::forms::target_kind_label(TargetKind::Start)
                 ),
             },
             Self::Unflattenable { loop_, vertex } => write!(

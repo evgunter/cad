@@ -281,10 +281,11 @@ fn a_redo_does_not_revive_an_offer() {
     }
 }
 
-/// **Equal is equal at the bits** (choice 3): a length holding `-0.0`
-/// is not offered to a slot typed `0`, though `-0.0 == 0.0`.
+/// **A typed zero is offered nothing**: every unmoved origin and
+/// centre holds zero, so a zero equals them by coincidence. A declared
+/// `+0` and `-0` are both passed over.
 #[test]
-fn a_negative_zero_is_not_offered_for_a_typed_zero() {
+fn a_typed_zero_is_offered_nothing() {
     let (mut session, a, _b, _w, _k) = two_extrudes();
     for (name, value) in [("z", -0.0), ("o", 0.0)] {
         let declared = session.perform(SessionOp::DeclareVar {
@@ -293,14 +294,8 @@ fn a_negative_zero_is_not_offered_for_a_typed_zero() {
         });
         assert!(declared.refusal.is_none(), "{name}: {:?}", declared.refusal);
     }
-    let z = common::var_of(session.committed_doc(), "z");
-    let o = common::var_of(session.committed_doc(), "o");
     typed(&mut session, a, 0.0);
-    let named: Vec<VarId> = offered(&session, a)
-        .into_iter()
-        .filter(|&var| session.committed_doc().var_name(var).is_some())
-        .collect();
-    assert_eq!(named, vec![o], "+0 is offered and -0 ({z:?}) is not");
+    assert_eq!(offered(&session, a), Vec::<VarId>::new());
 }
 
 /// **Only a variable on offer is accepted**: once a retype moved the

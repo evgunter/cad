@@ -73,8 +73,10 @@ in the unit it was written in.
 
 A value typed at a slot — a number, or a written quantity like
 `5 mm` — gives the slot a new variable of its own, whatever it read
-before. When other variables of the same kind hold the same value, the
-slot's row says `same value as` and names each one. Clicking a named
+before. When other variables of the same kind hold the same value, and
+that value is not zero (every unmoved origin and centre is zero), the
+slot's doors line says `same value as` beside a menu naming each one,
+so the offer moves no row. Clicking a named
 one makes the slot read it, as one undoable edit. Clicking an unnamed
 one opens an empty name field instead, because a variable two slots
 share has a name. Typing a name and pressing **Name** or Enter names the
@@ -83,8 +85,11 @@ separate** keeps the typed value distinct. A slot reading a shared
 variable is driven by it: a drag there is refused, naming the
 variable, and a value typed there makes it its own again. A
 slot whose variable has no name has **name…** behind its `⋯`, which
-opens an empty field; nothing is stored until you type a name and press
-**Name** or Enter.
+opens an empty field, which takes the keyboard as it opens; nothing is
+stored until you type a name and press **Name** or Enter. Text a slot's
+field refuses stays in the field, with why said under it — an unknown
+unit names the units the value takes — until the next entry lands or
+Escape puts back the value the document holds.
 
 In the Variables pane, every named variable, and every index named
 or not, is a row of the document-variables list, and the row is where
@@ -1330,7 +1335,10 @@ carry, its site (with `marks::say_unlit`'s word on each entry the
 picture lights nothing of), the link to the node to repair, the
 pointer at the node a poisoned one is downstream of, why an assertion
 has no verdict, an instance's standing, and the acts the failure
-offers. The node's recipe graph box keeps its status as a glyph at
+offers. A status arriving or leaving there moves no row under the
+pointer: while the pointer is over the pane, it scrolls by the change
+in height above the selection's rows
+(`ViewerBehavior::hold_rows_under_the_pointer`). The node's recipe graph box keeps its status as a glyph at
 its tone, a link that selects the node and so opens its status, and
 draws none of the words; a hover on a lit site entity says where a
 failure stands and never what. The toolbar's `frame::failed_badge`
@@ -2351,7 +2359,11 @@ is its preview.
   empty profile (`empty_profile`: an extrusion's or revolution's
   `EmptyProfile`, a loft's or path sweep's `ProfileRefusal::Empty`). The editor's add-loop choices (circle, rectangle, path) are
   the templates (`drafts::template_steps`): a circle and a rectangle
-  are one complete-loop step, and a path is one **row with no verb
+  are one complete-loop step, put where it is valid — inside the
+  outline, clear of the other loops, at the spot farthest from them,
+  its numbers round in the unit the author writes lengths in — a
+  circle at the last circle's radius where that fits there, reading
+  its named variable if it reads one; and a path is one **row with no verb
   yet** (`drafts::Row::Blank`), not a shape to delete. Such a row is
   the editor's alone, never a step the document stores: it draws
   nothing, has no step number, and is left out of the program the

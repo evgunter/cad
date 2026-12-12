@@ -10,8 +10,8 @@ use pncad::document::{
     Formula, LoopProgram, ProfileProgram, RecipeNodeId, SlotId, StepArg, StepId,
 };
 use pncad::geom_core::{Tell, Tol};
-use pncad::profile::{Step, TipState, Verb};
-use pncad::quantity::{AngleUnit, LengthUnit};
+use pncad::profile::{Step, Target, TipState, Verb};
+use pncad::quantity::{AngleUnit, LengthUnit, UnitDef};
 
 use crate::app::{GLYPH_DOWN, GLYPH_REMOVE, GLYPH_UP, ViewerBehavior};
 use crate::drafts::{Change, HeldEntry, ProfileEdit, Row, RowEdit};
@@ -114,6 +114,14 @@ impl ViewerBehavior<'_> {
         // it was found for is the one held now.
         if let Some(note) = self.step_note.and_then(|note| note.for_held(edited)) {
             crate::widgets::message_toned(ui, note.to_string(), &theme, frame::Tone::Advisory);
+        }
+        // Escape with no field keeping the keyboard puts back what the
+        // draft holds where refused text stood, as a slot row's does.
+        if news.standing.is_some()
+            && ui.input(|input| input.key_pressed(egui::Key::Escape))
+            && ui.memory(|memory| memory.focused().is_none())
+        {
+            news.standing = None;
         }
         match news.standing {
             Some((slot, text)) => {
@@ -356,6 +364,18 @@ impl ArgDoors for HeldArgs<'_, '_> {
             && !rows.is_empty()
         {
             doors.unit(ui, &rows);
+            return;
+        }
+        // No committed slot to re-write yet: the units the fields are
+        // written in, said after them, as a picker would say them.
+        let held = self.rows.get(row).map_or_else(Vec::new, |held| {
+            held.iter()
+                .filter(|(arg, _)| args.contains(arg))
+                .filter_map(|(_, row)| props::rendering_unit(row.dimension, row.unit, self.notation))
+                .collect::<Vec<_>>()
+        });
+        if let Some(said) = held_units(&held) {
+            ui.weak(said);
         }
     }
 
@@ -375,6 +395,22 @@ impl ArgDoors for HeldArgs<'_, '_> {
             doors.under(ui, &rows);
         }
     }
+}
+
+/// **What a held row says of its fields' units** where no picker can
+/// re-write them: the one unit they share, else each field's, in field
+/// order. Nothing for fields with no unit.
+fn held_units(units: &[UnitDef]) -> Option<String> {
+    let (first, rest) = units.split_first()?;
+    Some(if rest.iter().all(|unit| unit == first) {
+        first.symbol().to_owned()
+    } else {
+        units
+            .iter()
+            .map(|unit| unit.symbol())
+            .collect::<Vec<_>>()
+            .join(", ")
+    })
 }
 
 /// **What the edit door's fields hand the pane**, beside the op a
@@ -468,6 +504,14 @@ pub(crate) fn edit_door_ui(
     // The rows the committed slots' doors read: the landed document's,
     // so a reading under a field follows a drag of what it reads.
     let committed_rows = props::slot_rows(landed, node);
+    let last_circle = views
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(at, steps)| match steps.as_slice() {
+            [Ok(Step::Circle { radius, .. })] => Some((at, *radius)),
+            _ => None,
+        });
     for (index, view) in views.into_iter().enumerate() {
         // Every loop can be removed, the last one too: a profile with
         // no loops is the empty region. The loop's number only where
@@ -570,6 +614,15 @@ pub(crate) fn edit_door_ui(
         if let Some(row) = held {
             news.edited = edit.ids().get(index).and_then(|ids| *ids.get(row)?);
         }
+        if unclosed(preview, index)
+            && let Some((row, closed)) = closing_row(&shown)
+            && ui
+                .button(format!("Close loop {index} at its start"))
+                .on_hover_text(CLOSE_HOVER)
+                .clicked()
+        {
+            rows.push((index, RowEdit::Replace { index: row, step: closed }));
+        }
         typed.extend(
             args.typed
                 .drain(..)
@@ -630,7 +683,7 @@ pub(crate) fn edit_door_ui(
         .into_iter()
         .map(|(index, row)| Change::Row(index, row))
         .chain(removed.map(Change::RemoveLoop))
-        .chain(added.map(|kind| Change::AddLoop(crate::drafts::template_steps(kind, within))))
+        .chain(added.map(|kind| new_loop(kind, edit, last_circle, preview, (notation, landed))))
         .collect();
     // **Each change is its own offer, in the order it was made.** The
     // draft goes to the document's edit door once it settles (no drag
@@ -696,6 +749,99 @@ pub(crate) fn edit_door_ui(
     }
     formed
 }
+
+/// **The loop `Add … loop` appends** ([`crate::drafts::template_steps`]):
+/// placed among the loops the preview drew, sized as the last circle the
+/// draft holds (`like`: its loop, and its radius at plain numbers), its numbers round
+/// in the unit the author writes lengths in. A circle that takes that
+/// circle's radius reads the named variable its radius reads, where it
+/// reads one in `landed`.
+fn new_loop(
+    kind: ShapeKind,
+    edit: &ProfileEdit,
+    like: Option<(usize, f64)>,
+    preview: Option<&Result<ProfilePreview, PreviewError>>,
+    (notation, landed): (Notation, &pncad::document::Doc<pncad::document::ProfileProgram>),
+) -> Change {
+    let drawn: Vec<Vec<[f64; 2]>> = match preview {
+        Some(Ok(drawn)) => drawn.loops.iter().map(|each| each.points.clone()).collect(),
+        _ => Vec::new(),
+    };
+    let unit = edit
+        .authored_unit(StepArg::Radius, notation)
+        .unwrap_or_else(|| notation.unit_of(pncad::quantity::UnitQuantity::Length))
+        .factor();
+    let (steps, took) = crate::drafts::template_steps(
+        kind,
+        crate::drafts::TemplateRoom {
+            drawn: &drawn,
+            like: like.map(|(_, radius)| radius),
+            unit,
+        },
+    );
+    let radius = like.filter(|_| took).and_then(|(at, _)| {
+        let (loop_, step) = edit.loaded_at(at).first().copied().flatten()?;
+        let var = landed.slot(
+            edit.node,
+            SlotId::Profile {
+                loop_,
+                step,
+                arg: StepArg::Radius,
+            },
+        )?;
+        let name = landed.var_name(var)?.clone();
+        Some(Formula::named(name, pncad::document::Dimension::Length))
+    });
+    Change::AddLoop { steps, radius }
+}
+
+/// **Whether the preview says loop `index` is not closed** — drawn
+/// short of a close, or undrawable for want of one.
+fn unclosed(preview: Option<&Result<ProfilePreview, PreviewError>>, index: usize) -> bool {
+    match preview {
+        Some(Ok(drawn)) => drawn
+            .loops
+            .get(index)
+            .is_some_and(|each| each.end.is_unfinished()),
+        Some(Err(PreviewError::Transition {
+            loop_, verb: None, ..
+        })) => *loop_ == index,
+        Some(Err(_)) | None => false,
+    }
+}
+
+/// **The row that closes a loop whose last row ends on its start**: a
+/// last row targeting the point its `at` row starts from, retargeted to
+/// the start itself — the same leg, now the one that closes the loop
+/// (PATHS-DESIGN: a loop closes on a step that targets `Start`, never
+/// on a point that happens to be there). Its row among `shown`, and the
+/// step. `None` for any other loop, and for a verb with arguments
+/// besides its target.
+fn closing_row(shown: &[StepRow]) -> Option<(usize, Step<f64>)> {
+    let mut steps = shown.iter().enumerate().filter_map(|(at, row)| match row {
+        StepRow::Step(step) => Some((at, step)),
+        StepRow::Blank | StepRow::Written(..) => None,
+    });
+    let (_, Step::At(start)) = steps.next()? else {
+        return None;
+    };
+    let (at, last) = steps.last()?;
+    let on_start = |end: &Target<f64>| {
+        matches!(end, Target::Point(end) if end.x == start.x && end.y == start.y)
+    };
+    let closed = match last {
+        Step::LineTo(end) if on_start(end) => Step::LineTo(Target::Start),
+        Step::ContinueTo(end) if on_start(end) => Step::ContinueTo(Target::Start),
+        Step::TangentArcTo(end) if on_start(end) => Step::TangentArcTo(Target::Start),
+        Step::ArcOnto(end) if on_start(end) => Step::ArcOnto(Target::Start),
+        _ => return None,
+    };
+    Some((at, closed))
+}
+
+/// What the button that closes a loop at its start says on hover.
+const CLOSE_HOVER: &str = "the last row ends on the start point: make it end at \"Start (close)\", \
+    which is what closes a loop";
 
 /// **Whether the door refused the draft for a chain that does not
 /// close** — the program's end-of-program transition
