@@ -2644,8 +2644,16 @@ where
                         } else {
                             walk.split(task, |floor| {
                                 let near = near.as_ref().map(|(near, _, _)| near);
-                                split_by(pair, x, y, Axes::Metric, refine, near, floor)
-                                    .map(|(p, q)| [fresh(p), fresh(q)])
+                                split_by(
+                                    pair,
+                                    x,
+                                    y,
+                                    Axes::Metric,
+                                    refine,
+                                    near.map(|n| (n, band.get())),
+                                    floor,
+                                )
+                                .map(|(p, q)| [fresh(p), fresh(q)])
                             })
                         };
                         if let Err(stop) = split {
@@ -6099,11 +6107,19 @@ const LEAN: f64 = 2.0;
 ///
 /// Where it holds no such corner, at [`shared_cut`]'s place where there
 /// is one, `shared` the cell's face's edges the pair is near.
-fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis, shared: Option<&[usize]>) -> f64 {
+fn cut_at<T: Real>(
+    cell: Cell,
+    root: &Window<'_, T>,
+    axis: Axis,
+    shared: Option<(&[usize], f64)>,
+) -> f64 {
     let (lo, hi) = cell.along(axis);
     injective::corner_cut(&root.boundary, &root.surface, axis, (cell.u, cell.v))
         .filter(|&at| lo < at && at < hi)
-        .or_else(|| shared_cut(cell, root, axis, shared?))
+        .or_else(|| {
+            let (shared, band) = shared?;
+            shared_cut(cell, root, axis, shared, band)
+        })
         .unwrap_or_else(|| geom::mid_param(lo, hi))
 }
 
@@ -6112,8 +6128,8 @@ fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis, shared: Option<
 /// that line ([`injective::shared_line`]), toward the cell's far end, the
 /// cell's turn along the axis ([`turn_along`]) read as even along it;
 /// `None` where the cell holds no such line or two, turns under
-/// [`TURN_FLOOR`] or twice it or more, or the cut does not land strictly
-/// inside it.
+/// [`TURN_FLOOR`] or twice it or more, runs [`SHARED_SPAN`] `band`s or
+/// more across the axis, or the cut does not land strictly inside it.
 ///
 /// Its case is a thin tube's two halves sharing both seams. Across its
 /// two seams a half's quarter cell holds one, and halved at its middle
@@ -6129,6 +6145,7 @@ fn shared_cut<T: Real>(
     root: &Window<'_, T>,
     axis: Axis,
     shared: &[usize],
+    band: f64,
 ) -> Option<f64> {
     let (lo, hi) = cell.along(axis);
     let line = injective::shared_line(
@@ -6139,7 +6156,9 @@ fn shared_cut<T: Real>(
         shared,
     )?;
     let turn = turn_along(cell, root, axis);
-    if !(TURN_FLOOR..2.0 * TURN_FLOOR).contains(&turn) {
+    if !(TURN_FLOOR..2.0 * TURN_FLOOR).contains(&turn)
+        || !(span_along(cell, root, axis) < SHARED_SPAN * band)
+    {
         return None;
     }
     let reach = SHARED_TURN / turn * (hi - lo);
@@ -6150,6 +6169,36 @@ fn shared_cut<T: Real>(
     };
     (lo < at && at < hi).then_some(at)
 }
+
+/// **How far a cell runs across its axis**, in model units: the distance
+/// between its points at the axis's two ends, at the middle of the other
+/// axis ([`shared_cut`]).
+fn span_along<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
+    let (lo, hi) = cell.along(axis);
+    let across = cell.along(axis.other());
+    let at = geom::mid_param(across.0, across.1);
+    let [p, q] = [lo, hi].map(|t| match axis {
+        Axis::U => root.surface.point_jet(t, at).point,
+        Axis::V => root.surface.point_jet(at, t).point,
+    });
+    let d = [p.x - q.x, p.y - q.y, p.z - q.z].map(mid_of);
+    (d[0].powi(2) + d[1].powi(2) + d[2].powi(2)).sqrt()
+}
+
+/// **How many bands a cell may run across its axis** for [`shared_cut`]
+/// to cut it off its middle ([`span_along`]). A cell turning `θ` over an
+/// arc of radius `r` runs `2r·sin(θ/2)` across, and halved at its middle
+/// it leaves its far half about `r·sin(θ/2)` off the plane through the
+/// shared line. Past four bands across, that far half stands two bands
+/// off the plane, which the departure reads, so the middle cut serves.
+/// On the bore ladder the quarter cells run `√2` times the radius, under
+/// `2.2` bands. Cells many bands across keep their middle cuts. Cut
+/// off-centre, a 20° sector of a rod a thousandth thick, off the grid,
+/// cost 14,251 splits. The same rod a ten-thousandth thick, turned, off
+/// the grid or mirrored, ran out of pairs between its walls. The
+/// mirrored bracket's fillet bands moved its refusal to another pair of
+/// faces.
+const SHARED_SPAN: f64 = 4.0;
 
 /// **How far a cell's part beside a shared line turns** ([`shared_cut`]),
 /// in radians: three eighths of a half turn. Its seam part's departure
@@ -6172,7 +6221,7 @@ const SHARED_TURN: f64 = 3.0 * core::f64::consts::FRAC_PI_8;
 /// itself, then on its own default axis. A cell at the depth floor
 /// `floor` is refused, not moved to the other cell ([`halves`]). A side
 /// whose face is bounded by one closed edge ([`Refine::disc`]) is halved
-/// past [`LEAN`]. `near`, a touching pair's shared features,
+/// past [`LEAN`]. `near`, a touching pair's shared features and its band,
 /// places a cut ([`shared_cut`]).
 fn split_by<T: Real>(
     pair: CellPair,
@@ -6180,7 +6229,7 @@ fn split_by<T: Real>(
     y: &Window<'_, T>,
     axes: Axes,
     refine: Option<Refine>,
-    near: Option<&Near>,
+    near: Option<(&Near, f64)>,
     floor: u32,
 ) -> Result<(CellPair, CellPair), Uncut> {
     let da = diameter(&cell_box(&pair.a.enc));
@@ -6201,8 +6250,13 @@ fn split_by<T: Real>(
         let axis = named.unwrap_or_else(|| split_axis(cell, root, axes));
         let at = match axes {
             Axes::Metric => {
-                let shared = near.map(|n| n.side(split_b));
-                cut_at(cell, root, axis, shared.as_deref())
+                let shared = near.map(|(n, band)| (n.side(split_b), band));
+                cut_at(
+                    cell,
+                    root,
+                    axis,
+                    shared.as_ref().map(|(s, band)| (s.as_slice(), *band)),
+                )
             }
             Axes::Relative => {
                 let (lo, hi) = cell.along(axis);
