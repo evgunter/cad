@@ -1259,7 +1259,7 @@ fn plane_wall_section<'w, 's>(
     let origin = frame.origin();
     let mid = old.mid_point(t0, t1);
     let tangent = old.deriv(geom::mid_param(t0, t1));
-    let carrier = match level_row(wall, frame, extent, band, Level::InBand)? {
+    let carrier = match level_row(wall, frame, extent, band)? {
         Some(Ok(LevelRow { row, .. })) => row,
         Some(Err(v)) => return Ok(Err(v)),
         None => {
@@ -1440,15 +1440,14 @@ pub struct LevelRow {
 /// **The plane × spline-wall section where it is the wall's own iso**,
 /// the plane given by its frame: the row [`section_near`] builds for
 /// the pair where the wall's control rows (or columns) are each level
-/// in the plane's normal **exactly** (every control's height along the
-/// normal equal to its row's first, bit for bit), with the coordinate
-/// it holds; `None` where the net is not level so, and the section is
-/// read otherwise. A caller that states an edge on the section states
-/// it on this iso, whose chart image is a coordinate line by
-/// construction, and which lies on the plane up to the root's own
-/// rounding (the last bit of the held coordinate, times the column's
-/// speed). An exact test can only refuse more than [`section_near`]'s
-/// in-band one, which then states the section otherwise.
+/// in the plane's normal at the band, with the coordinate it holds;
+/// `None` where the net is not level so, and the section is read
+/// otherwise. A caller that states an edge on the section states it on
+/// this iso, whose chart image is a coordinate line by construction.
+/// The level test is the band's, not exact: a rigidly placed net is
+/// level only to its rounding, so the iso lies within the band of the
+/// plane, not on it (a boundary row held exactly is still held at its
+/// own coordinate, [`bisect`]).
 ///
 /// # Errors
 ///
@@ -1459,22 +1458,11 @@ pub fn plane_wall_level_row(
     extent: geom_core::Lever<f64>,
     band: Band,
 ) -> Result<Option<Result<LevelRow, SectionVerdict>>, Indeterminate> {
-    level_row(wall, plane, extent, band, Level::Exact)
-}
-
-/// How [`level_row`] reads a control row level in the plane's normal.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Level {
-    /// Each control's height equal to its row's first, decided at the
-    /// band: the section a move derives.
-    InBand,
-    /// Each control's height equal to its row's first, bit for bit: the
-    /// iso a caller states as the section.
-    Exact,
+    level_row(wall, plane, extent, band)
 }
 
 /// The wall's row the plane holds, where the wall's control rows are
-/// each level in the plane's normal as `level` reads it (`None` where
+/// each level in the plane's normal at the band (`None` where
 /// they are not): the row at the plane's one root along a column,
 /// extracted exactly. A root at a domain end the plane holds exactly is
 /// that end ([`bisect`]), so a boundary row is held at its own
@@ -1484,7 +1472,6 @@ fn level_row(
     frame: geom::Frame<f64>,
     extent: geom_core::Lever<f64>,
     band: Band,
-    level_as: Level,
 ) -> Result<Option<Result<LevelRow, SectionVerdict>>, Indeterminate> {
     let (origin, normal) = (frame.origin(), frame.axis());
     // A net whose height depends on its `v` alone holds the plane along
@@ -1499,12 +1486,11 @@ fn level_row(
         for j in 0..nv {
             let h0 = (ctl[j] - origin).dot(normal);
             for i in 1..nu {
-                let h = (ctl[i * nv + j] - origin).dot(normal);
-                let flat = match level_as {
-                    Level::Exact => h == h0,
-                    Level::InBand => zero_as("offset_section_level_row", h - h0, band)?,
-                };
-                if !flat {
+                if !zero_as(
+                    "offset_section_level_row",
+                    (ctl[i * nv + j] - origin).dot(normal) - h0,
+                    band,
+                )? {
                     level = false;
                     break;
                 }

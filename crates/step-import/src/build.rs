@@ -780,14 +780,26 @@ fn spline_pair(
 }
 
 /// **A plane × wall section that is the wall's own iso** is stated as
-/// that iso: where the wall's net is level in the plane's normal, bit
-/// for bit, the section is the wall's row at the plane's root
+/// that iso: where the wall's net is level in the plane's normal, the
+/// section is the wall's row at the plane's root
 /// ([`topo::plane_wall_level_row`]), known in advance, so the edge is
 /// described as it ([`Description::Iso`]) and carried on the whole row,
 /// on its own parameter or run back, uncut, as a cap's rim is
 /// ([`cap_row`]). `None` where the section is no such row, or the row
 /// reads as the straight map (the line rung below states it), or the
 /// edge runs along it in neither sense.
+///
+/// **The ε concession.** "Level" is decided at the band, not bit for
+/// bit (a placed net is level only to its rounding), so the iso is the
+/// wall's exactly but lies within the band of the plane, not on it.
+/// The readers that compare exactly read the iso against the *wall*:
+/// QUAD, `spline_known` and [`iso_end`] compare its held coordinate
+/// with the wall's domain sides, a chart fact the iso holds by
+/// construction (a boundary row is held at its own coordinate, the
+/// root at an exact end being that end). Its agreement with the plane
+/// is read nowhere exactly: it is the edge's gap to its other face,
+/// which the file's band already concedes for every section it states,
+/// an `Intersection` as much as this.
 fn level_iso(
     id: u64,
     spec: &EdgeSpec,
