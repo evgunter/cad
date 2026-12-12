@@ -2054,14 +2054,15 @@ impl Drafts {
         });
     }
 
-    /// **A selection landed while the profile-on-a-face form is open**:
-    /// a flat face selected is the face drawn on, latched over whatever
-    /// the form held, as a tool takes its picks from the viewport; a
-    /// curved face is not latched, and the form says so while it stays
-    /// selected ([`Self::on_face_curved`]). Read where the selection
-    /// lands — its `Select` or `Follow` committed — not where the form
-    /// paints, so each new pick re-points the latch once; the form's
-    /// door latches the face selected when it opens
+    /// **A pick landed while the profile-on-a-face form is open**: a
+    /// flat face picked is the face drawn on, latched over whatever the
+    /// form held, as a tool takes its picks from the viewport; a curved
+    /// face is not latched, and the form says so while it stays selected
+    /// ([`Self::on_face_curved`]). Only a `Select` is a pick: a link
+    /// followed to a face moves the selection and no latch, as it seats
+    /// nothing in an open tool. Read where the pick lands, not where the
+    /// form paints, so each new pick re-points the latch once; the
+    /// form's door latches the face selected when it opens
     /// (`CreatePanel::profile_on_face_ui`).
     pub(crate) fn selection_landed(
         &mut self,
@@ -2072,9 +2073,7 @@ impl Drafts {
         if !self.on_face_open {
             return;
         }
-        let (SessionOp::Select(crate::session::Selection::Face(face))
-        | SessionOp::Follow(crate::session::Selection::Face(face))) = op
-        else {
+        let SessionOp::Select(crate::session::Selection::Face(face)) = op else {
             return;
         };
         let before = self.on_face.clone();
@@ -2100,7 +2099,8 @@ impl Drafts {
 
     /// **`face` latched as the face drawn on**, where it is flat; a
     /// curved face is remembered instead ([`Self::on_face_curved`]).
-    /// Whether it latched.
+    /// A face whose carrier does not read is latched: the form's own
+    /// read of it says why. Whether it latched.
     pub(crate) fn latch_on_face(
         &mut self,
         face: &FaceSelection,
@@ -2109,7 +2109,7 @@ impl Drafts {
     ) -> bool {
         let flat = evaluation.is_none_or(|evaluation| {
             pncad::select::face_carrier_kind(evaluation, face.node, &face.name)
-                .is_ok_and(|kind| kind == pncad::prelude::SurfaceKind::Plane)
+                .map_or(true, |kind| kind == pncad::prelude::SurfaceKind::Plane)
         });
         if flat {
             latch(&mut self.on_face, doc, face);

@@ -13490,16 +13490,16 @@ mod properties_pane_tests {
         }
 
         /// **The wall picked to draw on is no plane**: it has no chart,
-        /// and the pane says so in the chart's read's words.
+        /// which the trace's read refuses, so the form does not latch it,
+        /// by pick or by button, and says it is curved.
         #[test]
         fn a_wall_picked_to_draw_on_is_refused_as_no_plane() {
             let (session, _, cylinder) = cylinder(0.0);
             let [wall, _] = wall_and_cap(&session, cylinder, 0.0);
-            let pane = drive(session, wall.clone(), wall);
-            let shown = pane.app.drafts.trace_shown.as_ref().expect("read");
+            let read = session.sketch_trace(&wall, &wall);
             assert!(
                 matches!(
-                    &shown.read,
+                    &read,
                     Err(SketchTraceFault::Trace(fault))
                         if matches!(
                             &**fault,
@@ -13507,8 +13507,19 @@ mod properties_pane_tests {
                                 if matches!(**kind, pncad::document::NodeErrorKind::PoseRead { .. })
                         )
                 ),
-                "{:?}",
-                shown.read
+                "a wall has no chart to trace on: {:?}",
+                read.err()
+            );
+            let mut pane = drive(session, wall.clone(), wall);
+            let said = pane.quiet();
+            assert!(
+                pane.app.drafts.on_face.is_none() && pane.app.drafts.trace_shown.is_none(),
+                "the wall is not latched, and no trace is read"
+            );
+            assert!(
+                said.iter()
+                    .any(|(run, _)| run == crate::pane::create::CURVED_FACE_PICKED),
+                "{said:?}"
             );
         }
 
@@ -13624,7 +13635,15 @@ mod properties_pane_tests {
             pane.app
                 .perform_batch(vec![SessionOp::Select(Selection::Face(top.clone()))]);
             pane.quiet();
-            assert_eq!(latched(&pane), Some(top), "a second flat face re-points it");
+            assert_eq!(
+                latched(&pane),
+                Some(top.clone()),
+                "a second flat face re-points it"
+            );
+            pane.app
+                .perform_batch(vec![SessionOp::Follow(Selection::Face(bottom))]);
+            pane.quiet();
+            assert_eq!(latched(&pane), Some(top), "a link followed is no pick");
             pane.app.perform_batch(vec![SessionOp::Select(edge)]);
             let said = pane.quiet();
             assert!(
