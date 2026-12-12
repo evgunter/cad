@@ -48,7 +48,7 @@ topo:
 - `ring_path::spline_crossings` — `ExtentBall::point`. The `SplineArc`'s carrier and span and the piece's two ends. **Left** (`oneround/lever-sites-topo`): the piece's two ends are computed corners, as `ruled_paths`' are, so a line built from them and read through `edge_extent_inf` is the same points respelled. It waits with the points-only family.
 - `ring_path::spline_wall::IsoPiece::travel` — `ExtentBall::point`. `self`'s curve and span; reads the chord of its ends. **Converted** (`oneround/lever-sites-topo`): `edge_extent_inf(carrier, span)`.
 - `separating::planar_axis` — `ExtentBall::box_diagonal`. `body` and `face`; the box is a closure's `(lo, hi)`, its caller's. **Converted** (`oneround/lever-sites-topo`): the face's own `face_cover`, levered at `ExtentBall::diameter`; the closure is gone.
-- `solid_contain::selection_reach` (zero) — `ExtentBall::point`. `body` and the faces; the fold's seed. **Converted** (`oneround/lever-sites-topo`): no seed; an empty selection refuses `ZeroVolumeBody`.
+- `solid_contain::selection_ball` (then `selection_reach`; zero) — `ExtentBall::point`. `body` and the faces; the fold's seed. **Converted** (`oneround/lever-sites-topo`): no seed; an empty selection refuses `ZeroVolumeBody`.
 - `splitting::containment::extent_from` (2, one zero) — `ExtentBall::point`. `covers: &[Cover<T>]`, read in the same fold beside `verts`. **Left** (`oneround/lever-sites-topo`): `verts` is a point list its caller hands, and `Cover::points` of it is the same points respelled out of the gate's sight. It waits with the points-only family; the zero seed waits with it.
 
 ## Points or scalars only (12)

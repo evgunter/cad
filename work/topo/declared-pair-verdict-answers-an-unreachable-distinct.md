@@ -4,6 +4,8 @@ kind: issue
 title: topo: declared_pair_verdict answers the declared rung's unreachable Distinct verdict as 'do not merge'
 status: open
 opened: 2026-09-30
+priority: P4
+cost: E
 ---
 
 (TOPO, the receipt of the D262 unit, PR 3532: its sweep of every

@@ -1,6 +1,6 @@
 //! **Where a node's refusal stands**, in the names its operands carry:
 //! the kernel's cited keys ([`topo::BooleanError::site`],
-//! [`topo::NaryRefusal::site`], [`sweep::blend::BlendError::edge`]),
+//! [`topo::NaryRefusal::site`], [`sweep::blend::BlendError::site`]),
 //! each read in the table of the body it indexes.
 //!
 //! A key the kernel cites names an entity of the operand's working
@@ -145,6 +145,16 @@ pub enum NaryAt {
     /// The box read of one member.
     Hull {
         /// The member.
+        member: u32,
+    },
+    /// The read of a class of faces the judgements glue across members,
+    /// before any fold step: `kept`, the member whose face wears the
+    /// description read against, and `member`, the member whose cell or
+    /// face refused.
+    Class {
+        /// The member whose face the refusal reads against.
+        kept: u32,
+        /// The member whose cell or face refused.
         member: u32,
     },
 }

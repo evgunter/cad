@@ -244,7 +244,7 @@ fn arc_of_program<S>(spec: &ProgramArcData<S>) -> ArcShape {
 
 impl<S> LoopProgram<S> {
     /// **This loop's program, values erased**: one [`StepShape`] per
-    /// authored step, in program order.
+    /// authored step, in program order; a block's are its body's.
     #[must_use]
     pub fn shape(&self) -> Vec<StepShape> {
         match self {
@@ -252,6 +252,7 @@ impl<S> LoopProgram<S> {
             LoopProgram::Circle { .. } => vec![StepShape::Circle],
             LoopProgram::CircleSplit { n, .. } => vec![StepShape::CircleSplit { n: *n as usize }],
             LoopProgram::Rectangle { .. } => vec![StepShape::Rectangle],
+            LoopProgram::Each { body, .. } => body.shape(),
         }
     }
 }
@@ -348,6 +349,14 @@ pub enum StepHandleRefusal {
         /// The role asked for.
         role: PieceRole,
     },
+    /// The stated loop is a block ([`LoopProgram::Each`]), drawn once
+    /// per value of its index: a handle names no member.
+    Repeated {
+        /// The loop the author stated.
+        loop_: u32,
+        /// The index it repeats over.
+        index: crate::VarId,
+    },
 }
 
 impl core::fmt::Display for StepHandleRefusal {
@@ -373,6 +382,12 @@ impl core::fmt::Display for StepHandleRefusal {
                     RoleWords(RoleList::of(*verb))
                 )
             }
+            Self::Repeated { loop_, index } => write!(
+                f,
+                "loop {loop_} repeats over index {index}, one loop per value, so a handle names \
+                 no one piece of its steps; a repeated piece is named by its member's index, \
+                 which this door does not take yet"
+            ),
         }
     }
 }
@@ -434,12 +449,16 @@ impl ProfileProgram {
     ///
     /// A role the step's verb draws but whose current values do not
     /// draw it is still a piece: its names resolve `Vanished` (N1).
+    /// A loop outside any block is drawn once, under the one empty
+    /// member, which the piece carries; a block draws one piece per
+    /// member, which a handle alone does not say.
     ///
     /// # Errors
     ///
-    /// Everything [`ProfileProgram::step`] refuses, and
+    /// Everything [`ProfileProgram::step`] refuses,
     /// [`StepHandleRefusal::RoleNotDrawn`] for a role the step's verb
-    /// never draws.
+    /// never draws, and [`StepHandleRefusal::Repeated`] for a block,
+    /// where a handle alone does not say which piece it means.
     pub fn piece(
         &self,
         loop_: u32,
@@ -453,7 +472,14 @@ impl ProfileProgram {
                 role,
             });
         }
-        Ok(ProfileEdgeRef::Piece { step, role })
+        if let Some((&index, _)) = self.loops.get(loop_ as usize).and_then(LoopProgram::block) {
+            return Err(StepHandleRefusal::Repeated { loop_, index });
+        }
+        Ok(ProfileEdgeRef::Piece {
+            step,
+            role,
+            member: Vec::new(),
+        })
     }
 }
 

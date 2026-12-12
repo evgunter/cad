@@ -9,7 +9,7 @@
 #
 # WHAT THIS GATE HOLDS. The type has no constructor that takes a bare
 # length without naming a source. Three doors do take one, and this
-# gate holds each:
+# gate holds two of them:
 #
 #  - `Lever::of_consumed_extent`, the extent's own door, is referenced
 #    only in the extent's home (geom-brep's `extent.rs`, the whole file)
@@ -25,11 +25,13 @@
 #    them, and every one carries a `// Unsourced lever: …` line on its
 #    call or above it in the same statement, saying what the arm is and
 #    why it fits no source.
-#  - the fixture doors (`test_support::fixture_lever`, `Reach::fixture`,
-#    `ExtentBall::fixture`): a test's length or ball with no geometry
-#    behind it, behind test-only cfgs.
-#    Their references are pinned per crate (`lever-fixtures.counts`)
-#    under that one reason: a test's stated scale.
+#
+# The third, the fixture doors (`test_support::fixture_lever`,
+# `Reach::fixture`, `ExtentBall::fixture`), is a test's length or ball
+# with no geometry behind it. The compiler holds it: each is declared
+# under `cfg(any(test, feature = "test-support"))`, and
+# `test-features-dev-only.sh` keeps that feature off every non-dev edge,
+# so production code cannot name one.
 #
 # WHAT ITS SIBLING HOLDS. A constructor that looks geometric but takes
 # the caller's own number or point (a radius, a curvature, a lone point,
@@ -50,7 +52,6 @@ set -euo pipefail
 CENSUS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/measure_door_census.py"
 
 BASELINE=scripts/gates/lever-sources.counts
-FIXTURES=scripts/gates/lever-fixtures.counts
 EXTENT_HOME=crates/geom-brep/src/extent.rs
 # file count: the items below the home that read the extent's door.
 EXTENT_ITEMS=(
@@ -59,7 +60,6 @@ EXTENT_ITEMS=(
 
 gate() {
   gate_require_file "$BASELINE"
-  gate_require_file "$FIXTURES"
   gate_require_crate_sources
   local files report code doors item path want got
   mapfile -t files < <(find crates/*/src crates/*/tests crates/*/examples crates/*/benches demos benches \
@@ -107,25 +107,13 @@ gate() {
     gate_error "the unsourced levers moved — set $BASELINE to the new per-file counts in the change that moves them, so the move is read beside its reasons"
     exit 1
   fi
-  local fixtures
-  if ! fixtures=$(grep -vE '\bfn (unsourced|fixture_lever|fixture)\b' < "$code" \
-    | python3 "$CENSUS" "$FIXTURES" fixture_lever 'Reach::fixture' 'ExtentBall::fixture'); then
-    gate_error "$(gate_name): the fixture counter failed under $PWD — the gate could not read its subject, which is not a pass"
-    exit 1
-  fi
-  if grep -qE '^(ROSE|FELL) ' <<<"$fixtures"; then
-    grep -E '^(ROSE|FELL) ' <<<"$fixtures"
-    gate_error "the fixture levers moved — set $FIXTURES to the new per-crate counts in the change that moves them"
-    exit 1
-  fi
-  gate_ok "the extent's door in its home and its pinned items, the unsourced levers at their per-file pins, each with its reason ($(sed -n 's/^TOTAL //p' <<<"$report") sites), and the fixture levers at their pins ($(sed -n 's/^TOTAL //p' <<<"$fixtures"))"
+  gate_ok "the extent's door in its home and its pinned items, the unsourced levers at their per-file pins, each with its reason ($(sed -n 's/^TOTAL //p' <<<"$report") sites)"
 }
 
 gate_plant_clean() {
   gate_plant_clean_sources "$1"
   mkdir -p "$1/scripts/gates" "$1/crates/geom/src"
   printf '# file count\n' > "$1/$BASELINE"
-  printf '# crate count\n' > "$1/$FIXTURES"
   printf 'pub fn spiric() -> f64 { Lever::of_consumed_extent(1.0).length() }\n' \
     > "$1/crates/geom/src/curves.rs"
 }
@@ -168,11 +156,6 @@ plant_second_door_in_an_item() {
     >> "$1/crates/geom/src/curves.rs"
 }
 
-plant_new_fixture() {
-  mkdir -p "$1/crates/clean/tests"
-  printf 'fn t() { let _ = fixture_lever(1.0); }\n' > "$1/crates/clean/tests/t.rs"
-}
-
 gate_selftest() {
   gate_selftest_clean
   gate_selftest_without_tool python3 "the counter failed"
@@ -182,8 +165,7 @@ gate_selftest() {
   gate_selftest_case "unsourced levers moved" plant_swapped_file
   gate_selftest_case "outside the extent's home" plant_extent_door_outside_home
   gate_selftest_case "the item below the extent's home moved" plant_second_door_in_an_item
-  gate_selftest_case "fixture levers moved" plant_new_fixture
-  printf '%s selftest OK: passes a clean fixture and a reasoned unsourced lever at its pin; fires on an unreasoned one, a new one, one swapped into another file, the extent door outside its home or a second time in a pinned item, and a new fixture lever; diagnoses a counter that cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture and a reasoned unsourced lever at its pin; fires on an unreasoned one, a new one, one swapped into another file, the extent door outside its home or a second time in a pinned item; diagnoses a counter that cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

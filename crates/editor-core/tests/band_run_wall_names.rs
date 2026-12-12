@@ -112,8 +112,12 @@ fn an_extruded_run_wall_is_named_by_its_pieces() {
     );
     let station = vpiece(&doc, ex, 0, 1);
     assert!(
-        t.lookup(&minted(EntityKind::Edge, ex, RoleSeg::LateralEdge(station)))
-            .is_none(),
+        t.lookup(&minted(
+            EntityKind::Edge,
+            ex,
+            RoleSeg::LateralEdge(station.clone())
+        ))
+        .is_none(),
         "a station has no strut"
     );
     for end in [editor_core::CapEnd::Start, editor_core::CapEnd::End] {
@@ -131,7 +135,11 @@ fn an_extruded_run_wall_is_named_by_its_pieces() {
             );
             assert!(t.lookup(&rim).is_none(), "{end:?} no rim of piece {k}");
         }
-        let v = minted(EntityKind::Vertex, ex, RoleSeg::CapVertex(end, station));
+        let v = minted(
+            EntityKind::Vertex,
+            ex,
+            RoleSeg::CapVertex(end, station.clone()),
+        );
         assert!(
             t.lookup(&v).is_none(),
             "{end:?} no cap vertex at the station"
@@ -186,7 +194,8 @@ fn a_revolved_run_wall_is_named_by_its_pieces() {
         );
         let station = vpiece(&doc, rev, 0, 1);
         assert!(
-            t.lookup(&editor_core::band_rim(rev, station)).is_none(),
+            t.lookup(&editor_core::band_rim(rev, station.clone()))
+                .is_none(),
             "{angle}: a station has no rim"
         );
         if full {
@@ -217,7 +226,7 @@ fn a_revolved_run_wall_is_named_by_its_pieces() {
                     );
                     assert!(t.lookup(&m).is_none(), "{end:?} no meridian of piece {k}");
                 }
-                let v = editor_core::meridian_vertex(end, rev, station);
+                let v = editor_core::meridian_vertex(end, rev, station.clone());
                 assert!(
                     t.lookup(&v).is_none(),
                     "{end:?} no meridian vertex at the station"
@@ -233,7 +242,7 @@ fn a_revolved_run_wall_is_named_by_its_pieces() {
 fn a_one_piece_run_is_spelled_as_its_locator() {
     let (doc, ex) = extruded(subdivided(0.0));
     let p = piece(&doc, ex, 0, 0);
-    let run = PieceRun::one(p);
+    let run = PieceRun::one(p.clone());
     assert_eq!(
         serde_json::to_string(&run).unwrap(),
         serde_json::to_string(&p).unwrap()

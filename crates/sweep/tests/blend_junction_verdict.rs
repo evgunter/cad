@@ -60,9 +60,8 @@ fn both(
     r: f64,
 ) -> [(&'static str, Result<Vec<Vec<EdgeKey>>, BlendError>); 2] {
     let fin = at_rest(b, t());
-    let bands = |naming: Option<sweep::blend::BlendNaming>| {
+    let bands = |naming: sweep::blend::BlendNaming| {
         let mut rows: Vec<Vec<EdgeKey>> = naming
-            .expect("birth records")
             .bands
             .into_iter()
             .map(|(_, mut covered)| {
@@ -207,7 +206,7 @@ fn a_rim_on_one_support_pair_across_its_period_cuts_carves_whole() {
     let f = fillet_edges(&fin, &rim, 0.1, t()).expect("the fillet carves the rim");
     let c = chamfer_edges(&fin, &rim, 0.1, t()).expect("the chamfer carves the rim");
     for (verb, naming) in [("fillet", &f.naming), ("chamfer", &c.naming)] {
-        let rec = naming.as_ref().expect("birth records");
+        let rec = naming;
         assert_eq!(rec.bands.len(), 1, "{verb}: one band over the whole rim");
         assert!(rec.blends.is_empty(), "{verb}: no band per link");
     }

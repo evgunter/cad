@@ -39,3 +39,24 @@ Candidate fixes:
 Its priority depends on whether the tessellator emits slivers: measure
 the least corner angle over the corpus meshes first.
 
+
+## The first candidate is the wrong pair of edges (2026-12-09, re-checked against `origin/main`)
+
+Still as described: `distance_to` and `crossed` in
+`crates/editor-core/src/resolve/pick.rs` read `n = (b − a) × (c − a)`
+over `canonical()`'s order, so the corner the normal is read at is
+whichever sorts first by `x`.
+
+The two LONGEST edges meet at the corner opposite the SHORTEST edge,
+which is the triangle's SMALLEST angle, so that candidate would pick
+the worst corner, not the best. The cross product of the edges at
+corner `i` rounds by about `u · |e₁||e₂| / |e₁ × e₂| = u / sin αᵢ`, so
+the best corner is the one whose two edges have the least product:
+the corner opposite the longest edge (the two SHORTEST edges), whose
+angle is the largest. For a needle that corner's sine is near 1; for a
+cap (one angle near π) every sine is small and no choice of corner
+helps, since the plane itself is ill-posed at that size. Keeping
+labelling-invariance means choosing that corner as a function of the
+canonical order (ties to the first), then rotating cyclically, which
+keeps the normal's sign. The measurement this row asks for first is
+still owed.

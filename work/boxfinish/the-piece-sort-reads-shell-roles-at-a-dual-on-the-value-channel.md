@@ -2,12 +2,13 @@
 id: the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel
 kind: unit
 title: The piece sort reads shell roles at a dual on the value channel, so a dual build's copied-out base holds the shells a plain build moves
-status: parked
+status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: M
 parent: a-replay-finish-admits-a-body-the-builds-own-finish-refuses
 blocked_on: [a-bodys-stored-numbers-map-to-the-base-scalar-by-one-total-map]
+branch: boxfinish/piece-sort
 ---
 
 

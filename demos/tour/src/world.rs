@@ -233,7 +233,10 @@ pub fn on_axis(
         }
         .into(),
         to: to.into(),
-        orient,
+        sensed: Some(pncad::document::Sensed {
+            sense: pncad::document::MateSense::Same,
+            orient,
+        }),
     };
     // The slide an axis mate leaves, written; its spin is the constant 0.
     let placed = Answer::of(doc, vec![mate], vec![(Coord::slide(slide.0), slide.1)]);

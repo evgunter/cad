@@ -96,3 +96,23 @@ format's ends) is FRAME's. The hit list against main `bb25fa4f`:
   `FIXTURE_SPLIT_NORMAL`.
 
 Moved from FRAME to SCALAR on 2026-11-20, by `git mv`, when FRAME merged into SCALAR: FRAME held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one SCALAR carries.
+
+## A new site: `bool_departure_sense` (GREEN, 2026-12-10)
+
+`topo`'s `rim_dim_boolean_twins` went red on main with PR 8579
+(`splice/germ-plane-since-7920`, merged 2026-12-06; green on nightly
+`bc14d9ff0d`, red from `059359cd12`). That PR's `departure_code`
+(`crates/topo/src/boolean/sectors.rs`) decides `bool_departure_sense`
+on `Margin::of(along.dot(normal.vec()))`: the cosine of a carrier's
+unit normal at a vertex and the face's unit outward normal, a pure
+number, read against the length band unlevered. The twins read it as
+1.0 at both the millimetre and the metre scale (28 decisive pairs, worst
+relative deviation 0.999). It is the carrier-field case of this row's
+class: a unit direction's reading that wants a lever by the reach it is
+consumed over (as `bool_germ_plane_normal` takes through
+`UnitVec3::levered`), or a sign-only read.
+
+GREEN listed it in the suite's audited FLAG list (`KNOWN_NONLINEAR`)
+so the nightly reads past it; taking it off that list is part of the
+fix. Reproduce: `cargo test -p topo --features probe --test all --
+rim_dim_boolean_twins::`.
