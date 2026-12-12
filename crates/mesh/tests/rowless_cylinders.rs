@@ -34,7 +34,6 @@ use geom::SurfaceKind;
 
 use crate::common::rowless::{Count, count, tilted, two_holes, walls};
 use crate::reach_probes::{geometry, geometry_but_the_volume, tol};
-use crate::split_rulings::{rulings, split_and_placed};
 
 /// `body` at `delta` meshes, passes `check_mesh` and is the body's
 /// ([`geometry`]); each cylinder face's [`Count`].
@@ -180,30 +179,6 @@ fn a_cut_wall_is_its_boundary_points_alone() {
                 |p| p == 0,
             );
         }
-    }
-}
-
-/// **A split ruling is a boundary point more.** Each wall of
-/// `common::rowless::walls` with each of its body's line edges split at
-/// its middle, placed obliquely (`split_rulings::split_and_placed`), at
-/// δ 10⁻²: every cylinder face is still its boundary points alone, the
-/// split points among them.
-#[test]
-fn a_notched_wall_with_split_rulings_is_its_boundary_points_alone() {
-    let delta = 1e-2;
-    for (what, body) in walls() {
-        let split = split_and_placed(&body, &rulings(&body), &[0.5]);
-        holds(
-            what,
-            delta,
-            &counts_reading(
-                what,
-                &topo::test_support::finished("the body", split.clone(), geom_core::Tol::witness()),
-                delta,
-                false,
-            ),
-            |p| p == 0,
-        );
     }
 }
 

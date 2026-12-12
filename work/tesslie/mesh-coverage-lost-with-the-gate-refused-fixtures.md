@@ -17,6 +17,7 @@ Filed by `tesslie/finished-body` (2026-12-12). With `tessellate` taking `&AtRest
 - `swept_faces_split_and_placed.rs` (4): every edge split and then placed, meshing watertight around its volume; a split band wider than a half turn, placed or not; a split and placed swept face that is not refused.
 - Donuts with a split seam or rim that mesh and measure as the unsplit donut, and differ only on the seam column (`iso_rectangle_door.rs`, `mesh7r1_probes.rs`, `mesh10r1_probes.rs`, `mesh10r2_probes.rs` ×3, `r2_mesh7_probes.rs`). Split children partition their parent's parametrisation. A reparametrised split child refuses at the fold. A split lineage survives a graft.
 - `route_rows.rs`: a split-side body records the walk's decisions.
+- `rowless_cylinders.rs`: each rowless wall with every line edge split at its middle and placed obliquely, every cylinder face still its boundary points alone at δ 10⁻².
 - `the_one_face_ball.rs`: the wrap edge split into two or three edges is one strip, whichever half the walk opens on.
 
 **A lone void** [NegativeVolume]: the one-face ball's and the one-face spindle's reversals, each meshing watertight around the void's volume (`the_one_face_ball.rs`). A cavity in a finished body can carry them. The band-sense row (`m5_s10_face_sense.rs`) was rebuilt that way: brick ∖ ball.
