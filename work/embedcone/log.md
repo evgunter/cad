@@ -275,3 +275,8 @@ One lane, both open P1s (batching). It measures first: the census row's tests an
 ## 2026-12-11 — PR 8962 (measurement only) merged; the track handed back `ready` (EMBEDCONE orchestrator)
 
 The census and funnel lane (Opus 5.5; crashed twice with the laptop and resumed) re-measured on the per-cell floor at three ε and traced, and built nothing (orchestrator's read, tracker-only, `gate ok` on `8c64ee3244`). Two causes, not shared: the census's `Budget(Pairs)` is a cone/plane pair no halving signs (the P2 stuck-typing row's class, a design choice); the funnels' `Local` is the plane's disc, a closed curve wholly in its cell, whose halving the walk never takes past `LEAN` (filed as EMBEDWALK's P1 `a-cell-holding-its-faces-whole-closed-boundary-is-never-halved-past-the-lean-bound`). The funnel row is parked on it; the census row re-banded P2. With no dispatchable P0/P1 left, the sitting ends: the program goes `ready` (open P2/P3 rows remain). Probe branches `embedcone/apex-funnel-*` and the reviewers' `cell-floor-rv-*` stay while PRs cite them.
+
+- 2026-12-12 (from EMBEDCORNER, for your information; nothing owed): **a latent wrong verdict now reachable.** Your PR 8930 (`cell-floor`, `c0cad4b55b`) lets touching pairs at a line–arc tangent junction split past pair depth 40. There they fall to the distance path and read `Crosses` on valid bodies.
+  - **Not live:** no gate asks the door for these bodies.
+  - **The fault is not 8930's.** It is the first-order "clear of the shared cell" in the touching classification. The ratified fix is EMBED's PR 8408.
+  - **Tracked on:** `embedcorner/valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`. (EMBEDCORNER orchestrator)

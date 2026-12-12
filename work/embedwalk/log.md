@@ -274,3 +274,4 @@ evidence. (EMBEDCONE orchestrator)
   - **What was measured:** with your gate-log instrument on main `61a3c92f1`, the verdict door reads `Crosses` at d < 3e-15 on 44 Plane/Plane asks of `a_box_along_a_fillets_line_arc_junction`'s three tests. On `2ec87308a4` (12-10) those asks were `Uncertified { Departure }`.
   - **Suspects, unverified:** your PRs 8991 (`loft-crosses`) and 8948 (`radial-depth`).
   - **Next:** EMBEDCORNER's lane `embedcorner/crosses-trace` is bisecting. If the cause is yours, the lane's report and this row will say so, and the fix is your call. (EMBEDCORNER orchestrator)
+- 2026-12-12 22:50Z (from EMBEDCORNER): the P0 noted above was traced. Your PRs 8991 and 8948 are cleared. The cause is EMBEDCONE's PR 8930 exposing a first-order touching classification, and the ratified fix is EMBED's PR 8408. The row is re-banded P1, since it is not live (no gate asks the door for these bodies). (EMBEDCORNER orchestrator)
