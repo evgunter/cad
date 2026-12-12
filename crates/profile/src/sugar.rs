@@ -680,9 +680,9 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     //
     // A centre whose reach is decided Negative on either leg rounds
     // nothing at this corner and is never emitted, so its fit is not
-    // read; one whose fit is decided Negative on one leg is an overrun,
-    // and its other leg's fit does not abort. A margin that is not a
-    // candidate's own decides nothing. Any other escalation aborts,
+    // read; one whose fit is decided Negative on one leg is never
+    // emitted either, and its other leg's escalation answers only where
+    // nothing survives. Any other escalation aborts,
     // naming its predicate: a candidate that may be emitted and cannot
     // be classified cannot be ranked.
     //
@@ -692,6 +692,7 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     // bit for bit while the survivors become self-contained.
     let mut survivors: Vec<ArcFilletCandidate<T>> = Vec::with_capacity(centers.len());
     let mut overruns: [Option<OverrunCandidate<T>>; 2] = [None, None];
+    let mut undecided: Option<Escalation> = None;
     for center in centers {
         let t1 = leg_in.tangent_point(center, sgn, radius);
         let t2 = leg_out.tangent_point(center, sgn, radius);
@@ -713,14 +714,17 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
             decide_passing(Gate::FilletLegFit, Margin::of(at.margin), band, RUN_PASSES)
                 .map_err(ArcTrimRefusal::Escalated)
         };
-        // An overrun decided on one leg is never emitted either, so an
-        // escalation on its other leg decides nothing: the candidate is
-        // an overrun of the leg that was decided.
+        // An overrun decided on one leg is never emitted, so an
+        // escalation on its other leg stops nothing a survivor builds;
+        // where nothing survives, it is the answer.
         let (fit_in, fit_out) = match (fit(at_in), fit(at_out)) {
             (Ok(fit_in), Ok(fit_out)) => (fit_in, fit_out),
-            (Ok(Sign::Negative), Err(_)) => (Sign::Negative, Sign::Positive),
-            (Err(_), Ok(Sign::Negative)) => (Sign::Positive, Sign::Negative),
-            (Err(escalation), _) | (_, Err(escalation)) => return Err(escalation),
+            (Ok(Sign::Negative), Err(ArcTrimRefusal::Escalated(escalation)))
+            | (Err(ArcTrimRefusal::Escalated(escalation)), Ok(Sign::Negative)) => {
+                undecided.get_or_insert(escalation);
+                continue;
+            }
+            (Err(refusal), _) | (_, Err(refusal)) => return Err(refusal),
         };
         let (sb_in, sb_out) = (at_in.setback, at_out.setback);
         let overrun = OverrunLegs::of(fit_in == Sign::Negative, fit_out == Sign::Negative);
@@ -796,6 +800,9 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
         }
     }
     if survivors.is_empty() {
+        if let Some(escalation) = undecided {
+            return Err(ArcTrimRefusal::Escalated(escalation));
+        }
         return Err(match overruns {
             [Some(first), second] => {
                 let at_anchor = |leg: &Leg<T>, at, other: &Leg<T>, other_at| {
