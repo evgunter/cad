@@ -358,7 +358,7 @@ impl Axis {
     }
 
     /// The other axis.
-    fn other(self) -> Self {
+    pub(crate) fn other(self) -> Self {
         match self {
             Self::U => Self::V,
             Self::V => Self::U,
@@ -1187,7 +1187,7 @@ impl Near {
     }
 
     /// The near edges on one side, as indices into that face's boundary.
-    fn side(&self, second: bool) -> Vec<usize> {
+    pub(crate) fn side(&self, second: bool) -> Vec<usize> {
         self.edges
             .iter()
             .map(|&(i, j)| if second { j } else { i })
@@ -1251,6 +1251,15 @@ pub(crate) enum Outcome {
 pub(crate) struct Refine {
     pub(crate) side: Which,
     pub(crate) axis: Option<Axis>,
+    /// That side's reading failed on boundary it does not present
+    /// ([`Unpresented::Local`]), and its face is bounded by one closed
+    /// edge ([`bounded_by_one_curve`]). The walk then halves this side
+    /// past its lean bound (`clearance`'s `LEAN`). No halving of the
+    /// partner changes a `Local` failure on any face. What singles out a
+    /// face of one closed edge is measured, not derived: leaning past the
+    /// bound on every face turns the notched rod red, and leaning past it
+    /// here does not.
+    pub(crate) disc: bool,
 }
 
 impl Refine {
@@ -1261,14 +1270,42 @@ impl Refine {
             (Some(axis), None) => Some(Self {
                 side: Which::First,
                 axis,
+                disc: false,
             }),
             (None, Some(axis)) => Some(Self {
                 side: Which::Second,
                 axis,
+                disc: false,
             }),
             _ => None,
         }
     }
+
+    /// [`Refine::of`] over the two sides' readings, `disc` set where the
+    /// one side's reading failed as [`Refine::disc`] says.
+    fn read(
+        (x, ex, px): (&Piece<'_>, &[usize], &Result<Presentation<'_>, Unpresented>),
+        (y, ey, py): (&Piece<'_>, &[usize], &Result<Presentation<'_>, Unpresented>),
+    ) -> Option<Self> {
+        Self::of(needs_smaller(x, ex, px), needs_smaller(y, ey, py)).map(|r| {
+            let (piece, read) = match r.side {
+                Which::First => (x, px),
+                Which::Second => (y, py),
+            };
+            Self {
+                disc: matches!(read, Err(Unpresented::Local(_))) && bounded_by_one_curve(piece),
+                ..r
+            }
+        })
+    }
+}
+
+/// **Whether `piece`'s face is bounded by one closed edge**, as a disc
+/// is. It chooses which cell a split halves, no verdict. It reads the
+/// face, not the cell, so it holds on every cell of any such face: a cut
+/// disc, a cylinder's cap, any one-rim cap.
+fn bounded_by_one_curve(piece: &Piece<'_>) -> bool {
+    matches!(piece.boundary.edges.as_slice(), [e] if e.ends[0] == e.ends[1])
 }
 
 /// **The analytic carrier's own injectivity**: every analytic carrier
@@ -3473,6 +3510,45 @@ pub(crate) fn corner_cut(
             Some(if side? > 0.0 { at.hi() } else { at.lo() })
         })
         .min_by(|x, y| (x - middle).abs().total_cmp(&(y - middle).abs()))
+}
+
+/// **The one line of `axis` among the edges `shared` that the cell
+/// meets on that axis**: a use of one of those edges whose chart image
+/// holds `axis` at a value within the cell's closed range there, moved
+/// by whole turns to the cell on a periodic axis, read at its midpoint.
+/// `None` where no such line meets the cell, or two lines apart do
+/// (the two uses of a seam at one value are one line). It chooses where
+/// a split cuts, no verdict.
+pub(crate) fn shared_line(
+    b: &Boundary,
+    surface: &Surface<Interval>,
+    axis: Axis,
+    cell: ChartRect,
+    shared: &[usize],
+) -> Option<f64> {
+    // The closed range, unlike `corner_cut`'s strict one: a shared line
+    // on the cell's side is the case this reads (a seam a quarter cell
+    // ends on), where a corner on its side is no corner to cut at.
+    let (lo, hi) = axis.of(cell);
+    let middle = geom::mid_param(lo, hi);
+    let mut lines = shared
+        .iter()
+        .filter_map(|&i| b.edges.get(i))
+        .flat_map(|e| e.uses.iter())
+        .filter_map(|u| u.iso)
+        .filter(|iso| iso.held == axis)
+        .map(|iso| {
+            if periodic(surface, axis) {
+                wrap(iso.at, middle)
+            } else {
+                iso.at
+            }
+        })
+        .filter(|at| lo <= at.hi() && at.lo() <= hi);
+    let first = lines.next()?;
+    lines
+        .all(|at| at.lo() <= first.hi() && first.lo() <= at.hi())
+        .then(|| mid(first))
 }
 
 /// The moving coordinate's range along a use, outer hull of its ends;
@@ -16757,7 +16833,7 @@ fn first_order(
             EndExit::Split => Outcome::Split {
                 arm: CertificateArm::SecondOrder,
                 shared: SharedCell::Edge(edge),
-                refine: Refine::of(needs_smaller(x, &ex, &px), needs_smaller(y, &ey, &py)),
+                refine: Refine::read((x, &ex, &px), (y, &ey, &py)),
             },
             EndExit::Refuse => refused,
         };
@@ -16916,7 +16992,7 @@ fn first_order(
             }),
         };
     }
-    let refine = Refine::of(needs_smaller(x, &ex, &px), needs_smaller(y, &ey, &py));
+    let refine = Refine::read((x, &ex, &px), (y, &ey, &py));
     let notched = || notch_apart(x, y, near, (&ex, &ey), (&px, &py), extent, band);
     let (Ok(px), Ok(py)) = (&px, &py) else {
         if notched() {
@@ -22317,14 +22393,16 @@ mod presentation_rows {
             Refine::of(v, None),
             Some(Refine {
                 side: Which::First,
-                axis: Some(Axis::V)
+                axis: Some(Axis::V),
+                disc: false,
             })
         );
         assert_eq!(
             Refine::of(None, Some(None)),
             Some(Refine {
                 side: Which::Second,
-                axis: None
+                axis: None,
+                disc: false,
             })
         );
         assert_eq!(Refine::of(u, v), None, "both name an axis");

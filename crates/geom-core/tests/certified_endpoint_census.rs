@@ -856,7 +856,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        364,
+        370,
         141,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
@@ -914,7 +914,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          nothing: it is safe by mint, the product of the other edge's direction, read off a \
          `certified_lift` line in the face's lifted frame, and a rate `leaves` has passed. \
          (4) SELECTIONS, SEEDS AND CONSTANTS, which choose what is examined and decide \
-         nothing (`mid`, `overlap`, `graph_read`'s nearest run, which `apart` then decides), \
+         nothing (`mid`, `overlap`, `graph_read`'s nearest run, which `apart` then decides, \
+         `shared_line`'s 6, which choose where a split cuts), \
          choose between two refusals (`pencil`), read a constant latitude \
          (`chart_regular`), or choose between a refusal and a decision (`join_smooth` (1), the \
          end directions read as not opposed: false, `join_of` finds no join, and at the vertex \
