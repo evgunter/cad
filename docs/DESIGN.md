@@ -455,9 +455,16 @@ curve pairs.
 - **`Dual<Interval>` semantics**: *value-part delegation* — `Decide`
   classifies the value only, the derivative never influences a branch
   (tangent-space data does not decide base-space topology). Kink
-  conventions: f64 tangents are branch-consistent with the value
-  channel (abs′(0) = +1, ties keep self); the interval instantiation
-  carries the *Clarke subdifferential enclosure* (straddle hulls).
+  conventions: an f64 tangent is two lanes, the one-sided slopes as
+  the parameter decreases and as it increases, each carried by the
+  same rule, so they are bit-identical until a kink separates them
+  and a sensitivity reports both (left ≠ right is a kink). At an exact
+  value tie `min` takes the lesser tangent in each lane and `max` the
+  greater, whatever the argument order; ±0 ties; an unknown tangent on
+  a tied argument leaves that lane unknown; a jump is non-finite on the
+  side it jumps; `abs` at 0 is `max(x, −x)`'s, (−|left|, |right|).
+  The interval instantiation carries the
+  *Clarke subdifferential enclosure* (straddle hulls).
 - **Genericity boundary**: `Body<T>` = scalar-free topology arenas +
   `T`-valued geometry arenas; topology contains no `T` and never
   branches on it; keys are *body-lineage-scoped* (key identity across
@@ -528,11 +535,19 @@ curve pairs.
   terminal.
 - **Closeness is not identity.** `[verdicts.closeness]` Margined
   comparison is not transitive, so no decision is inferred from two
-  others. Cells are one only by topology (a Zero verdict glued them,
-  and from then on they are one cell) or by structure
+  others. Cells are one only by topology or by structure
   ([coincidence.structural]); both are transitive because neither is
-  a comparison of values. A body is valid when every question its
-  topology poses decides definite, or Zero and recorded.
+  a comparison of values. A verdict glues the cells it read, as they
+  stand: pair verdicts propose which cells may be one and never
+  compose, and an act that makes several cells one keeps one
+  description that holds, within ε, every cell it moves and the
+  description each moved cell wore, read over the region each
+  covers. The bound is the operation's: however many acts one
+  operation runs, each reads the cells and descriptions its operands
+  handed it, through the operation's lineage, never what an earlier
+  act of it left. Once glued, the cell is one, and later questions
+  read it whole. A body is valid when every question its topology
+  poses decides definite, or Zero and recorded.
 - At `T = Interval` an indeterminate predicate aborts the operation:
   predicates return `Result<Sign, Indeterminate>` (the trichotomy is
   the primitive; bool predicates are projections) and construction code
@@ -590,7 +605,10 @@ glue, a vertex fusion, an edge join, a split's ON verdict, a section
 trilean that decides how many curves meet and where. Zero acts and is
 recorded ([coincidence]), in band refuses with the decision's own lever ([tolerance.recourse]),
 at the reading or at the result's finished-body gate, and definite
-keeps apart. At rest, only a definite contradiction of what is stored
+keeps apart. An act on a class of cells whose links each read Zero but
+which no one description holds refuses, in band or definite alike,
+with the class's lever, naming the worst cell: which link to leave
+unglued would be a guess ([intrinsic.no-guess]). At rest, only a definite contradiction of what is stored
 is a defect.
 
 ### Tolerance `[tolerance]`
@@ -1250,10 +1268,8 @@ tiers".
   face partition, up to the position of each closed edge's
   conventional vertex and the place of each wrap edge that reaches a
   chart singularity, and the form is checked at rest on the result
-  alone. Within one n-ary operator, member order is not precedence: the
-  written order decides only which description a glued face keeps and
-  which fold step a refusal names, and an order that refuses where
-  another builds is a kernel defect ([operations.operators]). Merging
+  alone. What member order may decide within one n-ary operator is
+  [operations.operators]'s. Merging
   **never fuses two vertices into one**; the record carry rests on it.
 - **A seam is a property of a face**, not a place on its surface, and a
   wall keeps the cuts its author wrote: the kernel adds none, except
@@ -1547,16 +1563,21 @@ suits the slot.
   ([placement.values]).
 - *Poses:* `Point`, `Direction`, `Axis`, `Plane`, `Pivot`, `Flag`, `Frame`
   ([variables.poses]).
-- *2-D poses:* `Point2`, `Direction2`, in one profile's coordinates
-  ([variables.poses]).
+- *2-D poses:* `Point2`, `Direction2`, `Axis2`, in one profile's
+  coordinates ([variables.poses]). An `Axis2` is a line of the
+  profile: a directed line in its plane, the same line wherever along
+  it its point sits. Every profile has two, its x and y axes; a
+  straight piece gives the line along it; any other is one of the two
+  axes moved (PATHS-DESIGN §1b).
 - *Shapes:* `Body`; `Bodies`, an ordered list of bodies whose length
   is a `Count`; `Profile`; and `Path`. An operation defines a shape; a
   **source** or a pick reads one ([placement.placement]). A
   `Profile` is 2-D shape whose numbers are read only against each
   other; a sweep reads a profile and, at most, a heading and a tilt in
   the profile's own axes (an extrude's signed depth, above or below the
-  profile's plane, and its slant) or a point and a heading (a revolve's axis line),
-  or a path and a heading (a path sweep). A `Path` is a planar open
+  profile's plane, and its slant) or a line in the profile's plane (a
+  revolve's axis, one `Axis2`; the sign of its angle is the way it
+  turns), or a path and a heading (a path sweep). A `Path` is a planar open
   chain of line and arc legs whose numbers are read only against each
   other, written in the PATHS steps with no closing step. A path sweep
   places the path's own start frame on the profile: its start at the
@@ -1642,7 +1663,7 @@ no ray form yet: it is read off a role or spun from one, so every
 number a 3-D pose, a construction's axis or a placement holds today is
 a `Length` along one freedom or an `Angle` about one. A face reads as a plane and a vertex as a point; no reader
 takes a carrier's reference direction. A 2-D value (a profile's step,
-a revolve's axis line) is a `Point2` or `Direction2` in the
+a revolve's axis) is a `Point2`, `Direction2` or `Axis2` in the
 coordinates of one profile, scoped to it as a selection is to its body:
 it is read only by that profile's later steps, by a node that reads
 that profile, or by a profile drawn on the same frame. Its plane is
@@ -1689,7 +1710,12 @@ to each part and leaves the bolt–plate meeting a record.
 Within one n-ary operator, member order is not precedence: the
 written order decides only which description a glued face keeps and
 which fold step a refusal names, and an order that refuses where
-another builds is a kernel defect. Between operators, order is the
+another builds is a kernel defect. Each glued class across the
+members is decided once, over all of them, before any fold step: it
+glues where some member's description holds every cell of it within
+ε ([coincidence.door]), the first-listed such description is kept,
+and the class's faces wear it for every reading the fold makes.
+Between operators, order is the
 tree. A written list, feature-tree style, is the façade's sugar for
 the left-nested tree. Where every two of the bodies touch, a pattern
 of fused pairs is writable exactly when it is a cograph: four bodies
@@ -2180,7 +2206,11 @@ a cell's form (a lane choice, [verdicts.consumers]) infers no
 coincidence and records nothing; a door that makes cells one on a
 class it read (the boolean's edge join) records it. A verdict that faces lie on one carrier
 leaves them on one surface record, and the row records why; a verdict
-decided from values moves only the faces it was read over. Two distinct
+decided from values moves a face only onto a description it read that
+face against. Several faces become one only where some record they
+wear holds within ε every operand cell the faces came from and the
+record each wore, read over the region each face covers; the
+kept record is one that holds, and none is fitted to them. Two distinct
 records at rest are two surfaces.
 
 **Booleans.** `[coincidence.booleans]` The booleans are the four
@@ -2778,7 +2808,8 @@ these. All are shipped in `editor-core` except where noted:
   nothing resolves a label). A node is spoken as its label and tag,
   `"base plate" (3fa9c1d2a0b1)`, or as its kind and tag when it has no
   label, `Extrude 3fa9c1d2a0b1`: the label and the tag already say
-  which node, so the kind is not repeated. A sentence carries each node
+  which node, so the kind is not repeated. How the viewer draws a
+  node is GUI-DESIGN G4's. A sentence carries each node
   it names as a mention (its id, kind and label, and the document its
   id is spelled in) rather than as text, so the viewer draws it as a
   link to the node when the document on screen is the mention's. A
@@ -2968,7 +2999,7 @@ is the board and `work/README.md` its contract.
 | `crates/geom-core/README.md`, "Float rounding" section only | Ratified (Ev, PR 6329) | Float rounding: the run's admission rule on (ε, K), re-posing never charging, the `Lever` and its sources, the consumed extent, the session-box predicate ([simple.conditioned]) |
 | `crates/sweep/README.md` | Ratified (#992) | ARMS-3, ARMS3-DESIGN A3-1…A3-3: the sphere×sphere fillet arm, the valence-4 seam vertex that is not a corner, what a run-out IS; the blend-vocabulary clauses V1–V4 |
 | `crates/profile/README.md` | Ratified (V1–V8; enclosing tangency #1210) | Profiles as programs (PROFILES-V2-DESIGN V1–V8); the enclosing (ρ < 0) fillet tangency is permanently unreachable and a radius demanding it refuses typed (ENCLOSING-TANGENCY-DESIGN) |
-| `crates/viewer/GUI-DESIGN.md` | Ratified; GUI v1 shipped | GUI architecture G1–G6, GQ1–GQ7: the three-layer split, egui as toolkit, what v1 ships. `crates/viewer/README.md` beside it is the implementation record, which the program maintains itself |
+| `crates/viewer/GUI-DESIGN.md` | Ratified; GUI v1 shipped | GUI architecture G1–G7, GQ1–GQ7: the three-layer split, egui as toolkit, what v1 ships, how a layout is judged. `crates/viewer/README.md` beside it is the implementation record, which the program maintains itself |
 | `docs/ERROR-DESIGN.md` | Ratified (#110); M10 closed 2026-09-13 | Error propagation E1–E12: duals, stackups, the subdivision driver, trichotomy. M10 built it and closed 2026-09-13; the analysis lane is PROPS' and E12's symbolic tier continues as SYM |
 | `crates/geom-core/README.md`, "Reading a bracket where nothing certifies" section only | Ratified (Ev, PR 7155) | The delegation rule, DUAL-DESIGN DL5: a bracket read whose `f64` leaves or is only compared needs no lane door (DL5.1); a bound, a place and `f64`-built data never become a free `T`, and a constant enters through a door that takes no runtime `f64`, and a solved value is a candidate admitted by its check (DL5.2); certifying code is closed to a dual by type on its interior as well as at its doors, through a bound that grants nothing else (DL5.3) |
 | `docs/DUAL-DESIGN.md` | Ratified (#1146) | The Dual contract DL1–DL6: a Dual is tangent transport and never certifies; ContentBits feeds both channels; the delegation rule; poison-vs-widen in certified lanes |

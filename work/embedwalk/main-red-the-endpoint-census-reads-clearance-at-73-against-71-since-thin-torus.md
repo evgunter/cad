@@ -2,10 +2,13 @@
 id: main-red-the-endpoint-census-reads-clearance-at-73-against-71-since-thin-torus
 kind: issue
 title: main red: certified_endpoint_census reads topo clearance.rs at (73, 20) where the roster pins (71, 20), since PR 8722
-status: open
+status: closed
 opened: 2026-12-09
 priority: P1
 cost: E
+pr: 8853
+branch: embedwalk/census-reads
+closed: 2026-12-09
 ---
 
 
@@ -42,3 +45,13 @@ and its 6 endpoint reads, and moves the roster's `clearance.rs` row to
 65 with them. Once it lands the census reads `clearance.rs` at 67
 against that roster's 65: the same 2 over the pin, this row's, not
 re-pinned by 8821. The fix above then moves the row to 67.
+
+## Closed (2026-12-09, PR 8853)
+
+The two reads were `direction`'s midpoint of a chart line's derivative
+enclosure (`geom::mid_param(c.lo(), c.hi())`), added by PR 8722. They
+only select the axis `split_axis` halves, so they are argued safe as a
+selection at the site, with no `is_certified()` ask, and the roster row
+is re-pinned at 67 with `direction`'s 2 named beside `split_axis`'s 4.
+The review (Opus 5.5) recounted per function and per merge: nothing
+else was missed.

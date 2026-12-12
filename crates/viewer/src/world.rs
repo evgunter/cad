@@ -1296,6 +1296,22 @@ pub fn product_reads(doc: &Doc<ProfileProgram>) -> Vec<VarId> {
     }
 }
 
+/// **Whether `node` has a body to add to the product**: it draws one
+/// ([`body_read`], for `body` of a node holding several) and the run
+/// `standing` reports gave it a value — a node that failed to evaluate
+/// has no body to add. The one test every viewer seat of
+/// [`crate::session::SessionOp::AddToProduct`] offers the door by; the
+/// door itself refuses the failed node
+/// ([`crate::session::Refusal::NoValue`]).
+pub fn has_a_body_to_add(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    node: RecipeNodeId,
+    body: Option<u32>,
+) -> bool {
+    !standing.lacks(node) && body_read(doc, node, body).is_some()
+}
+
 /// **The read of the body `node` draws**: its one output holding a
 /// body or a family — named alone where the document reads it so
 /// ([`Doc::read_of_node`]), else by its port — or, for a node holding

@@ -1627,6 +1627,8 @@ fn transport_curve<T: Decide>(
 fn mid_domain_normal<T: Decide>(s: &NurbsSurface<T>) -> Option<Vec3<T>> {
     let (u0, u1) = s.knots_u_f64_interim().domain();
     let (v0, v1) = s.knots_v_f64_interim().domain();
+    // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
+    //   mid_domain_normal: the domain's centre, a sample point where the chart normal is read
     let jet = s.ders(
         T::from_f64(geom::mid_param(u0, u1)),
         T::from_f64(geom::mid_param(v0, v1)),
@@ -3413,27 +3415,48 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         // the locus it draws and lies on the moved surface and that
         // neighbour, whose pair the rule is asked; it stores what the
         // rule reads, declared or not.
+        //
+        // An iso line of an unmoved spline wall beside a moved plane (any
+        // `IsoLine` image: a level row a plane held, a cap rim, a
+        // boundary column) is restated as the pair's section, as an
+        // `Intersection` edge beside the plane is: once the plane moves,
+        // the edge is whatever the new section is, no iso known in
+        // advance (Ev's selector ruling, 2026-10-16). Sound because this
+        // arm is reached only where the wall holds the move
+        // (`holds_the_move`, above): the transported carrier stays on
+        // the wall and on the moved plane, so the witness at its middle
+        // picks the branch it lies on. The must-carry re-ask the arm
+        // makes otherwise has no curvature arm on a spline wall.
         EdgeDescription::Chart(ref c) => {
             neighbour_section(c.surface)?;
             let held = body.get_surface(c.surface).unwrap_or_else(|miss| {
                 crate::live::described_link(EntityId::Edge(edge), "description", c.surface, miss)
             });
-            crate::offset_restate::re_ask_on_pair(
-                edge,
-                [(old_key, new_surface), (c.surface, held)],
-                &carrier,
-                (t0, t1),
-                crate::wedge_reach(
-                    body,
-                    crate::edge_faces(body, edge),
+            if [new_surface.kind(), held.kind()] == [SurfaceKind::Plane, SurfaceKind::Nurbs]
+                && matches!(c.pcurve, geom_brep::Pcurve::IsoLine { .. })
+            {
+                EdgeDescriptionSpec::Intersection {
+                    pair: SurfacePair::new(old_key, c.surface),
+                    selector: geom_brep::CurveSelector::Witness(new_mid),
+                }
+            } else {
+                crate::offset_restate::re_ask_on_pair(
+                    edge,
+                    [(old_key, new_surface), (c.surface, held)],
                     &carrier,
                     (t0, t1),
+                    crate::wedge_reach(
+                        body,
+                        crate::edge_faces(body, edge),
+                        &carrier,
+                        (t0, t1),
+                        band,
+                    )
+                    .bounds(),
+                    carried_declaration,
                     band,
-                )
-                .bounds(),
-                carried_declaration,
-                band,
-            )?
+                )?
+            }
         }
         EdgeDescription::Intersection { pair, selector } => {
             EdgeDescriptionSpec::Intersection { pair, selector }
@@ -4682,6 +4705,9 @@ fn carrier_foot<T: Decide>(
     } else if foot.t == hi {
         held_hi
     } else {
+        // from_computed: owed(stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door) — carrier_foot:
+        //   a re-anchored end, stored; its check is gap within ε in the caller, not on within the
+        //   band
         T::from_computed(foot.t)
     };
     Ok((at, foot.t))
@@ -4728,6 +4754,8 @@ fn corner_of_root<T: Decide>(
             near: true,
             ..
         }) => Err(ReplaceFaceError::ReanchorPastCarrierEnd {
+            // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — corner_of_root:
+            //   the lane's measured gap, a bound, carried as T in ReanchorPastCarrierEnd
             edge,
             // The field is the walking re-anchor's measured gap too, in `T`.
             gap: T::from_computed(near_gap),

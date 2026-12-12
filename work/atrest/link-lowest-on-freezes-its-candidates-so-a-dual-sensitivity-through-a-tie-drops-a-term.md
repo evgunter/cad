@@ -2,10 +2,11 @@
 id: link-lowest-on-freezes-its-candidates-so-a-dual-sensitivity-through-a-tie-drops-a-term
 kind: issue
 title: Link::lowest_on re-enters its candidate parameters with tangent zero, so a stackup sensitivity through a tie candidate is missing a term
-status: open
+status: closed
 opened: 2026-11-19
 priority: P1
 cost: M
+closed: 2026-12-10
 ---
 
 
@@ -51,3 +52,18 @@ forfeit the tangent in the value (ERROR-DESIGN E9), never a comment.
 What `from_computed` owes at a dual in general is the DL5 fork's
 question (PR 7155); this row is the one instance on the path
 production runs.
+
+## Closed
+
+Closed in PR 8797. At a point scalar, `Link::lowest_on` reads the
+least's own candidate against the pieces nearest it and takes their own
+derivatives. Two pieces running opposite ways give their tie's motion,
+`λ·b_i + (1 − λ)·b_j`. A piece the band cannot sign, or one running into
+the segment at an end, counts alone, and among several the fold takes
+their `max`. The value is main's, bit for bit. The witnesses are the
+`link::cone_oracle` rows against one-sided difference quotients, and
+the door rows in
+`crates/editor-core/tests/gap_reads_vertex_and_edge_cells.rs`. Where the
+least has two sides it reads one of them, and
+`work/atrest/an-f64-dual-tangent-carries-left-and-right-slopes.md` makes
+both exact.

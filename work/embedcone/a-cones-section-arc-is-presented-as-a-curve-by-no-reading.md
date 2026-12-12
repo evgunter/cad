@@ -2,11 +2,14 @@
 id: a-cones-section-arc-is-presented-as-a-curve-by-no-reading
 kind: issue
 title: A cone's section arc is presented as a curve by no reading: the focal form of present_curved, built and unit-pinned on embed/cone-form, bears no verdict on any body measured and waits for one that does
-status: open
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: M
 rides_with: a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading
+pr: 8806
+branch: embedcone/cone-two-arc-run
+closed: 2026-12-10
 ---
 
 
@@ -113,3 +116,41 @@ The verdict-bearing body this row waited for is measured:
 focal arcs `reads_curve` reads as no curve). That row cannot close without this
 reading, so it carries this row's band (`work/README.md`, a blocker inherits
 the band of what waits on it) and rides with it.
+
+## In review (2026-12-09, `embedcone/cone-two-arc-run`, PR 8806)
+
+The focal form lands as `Form::Row` on a cone: a focal image read by its
+enclosures alone, with no separator's value read along it, as cone-form's
+`Form::Focal` was. Main's chart curves carry the rest. `ChartCurve::of`
+certifies `β` strictly inside `(−1, 1)` and the sense exactly `±1`, and
+`chart_box` and `rate_box` enclose the row. The row's closed form is read
+past its span, so no join concession is taken. A closed section is not
+continued through its join, since `ChartCurve::deck` reads no lap on a
+row extended past its span, so it costs cells, never soundness. On a torus
+a focal image still has no form. Verdict-bearing body: the cone wall's
+two-arc vertex
+(`a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading`),
+whose 164 census refusals all read `Embedded` with it. Its unit rows:
+`focal_rows`' `a_focal_image_is_presented_as_a_curve_on_a_cone_alone`
+(re-pinned), `two_shared_arcs_of_a_cones_section_are_one_run_through_the_seam`
+and `a_partner_on_a_cones_two_shared_arcs_is_parted_only_from_the_other_side`.
+
+## Review fix pass (2026-12-09, PR 8806)
+
+Review findings taken on the same branch: the seam fixtures are shared
+by surface (`presentation_rows`' `seam_boundary`); the cone's twin of
+the conic-guard row; the arc's presented side and rectangle pinned;
+the suite's cone rows re-pinned to what they read at 1e-12, every leg
+gathered; the census re-measured over its 227 cone and cylinder
+tests, before and after (164 refusals to `Embedded`, none the other
+way). Details in the PR body.
+
+## Closed (2026-12-10, EMBEDCONE orchestrator)
+
+Landed by PR 8806 (`embedcone/cone-two-arc-run`): a cone's focal section row is
+read as a curve (`Form::Row`, its set named once by `ChartCurve::enclosed_on`),
+and `ruled_run` reads the wall's two focal arcs as one run through the vertex its
+wrap edge ends on. The `CAP_CUT` bodies hold in five poses at both scalars; the
+227-test census slice moved 164 asks `Departure` → `Embedded` and none the other
+way. Dual review (two reports, both APPROVE-WITH-FIXES, no false certificate),
+every finding taken in the fix pass; gate green on `a369c5a443`.

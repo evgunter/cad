@@ -2,7 +2,8 @@
 id: main-red-the-viewers-pick-tally-reads-six-grazes-short-of-its-pin
 kind: issue
 title: main red (slow set): viewer review_pick_r2::the_certified_determinant_refuses_no_genuine_crossing_over_the_corpus tallies 147,850 rays answered at the aimed vertex against a pin of 147,856
-status: open
+status: closed
+closed: 2026-12-10
 opened: 2026-11-23
 priority: P2
 cost: E
@@ -40,3 +41,7 @@ Correction (2026-12-01, PR 7928's review): the pick decides no graze;
 a near-coplanar triangle is met at any slope, at a point of the
 triangle. The test is deleted all the same, and this row can still
 close with that PR.
+
+## Closed
+
+The test is gone. PR 7928 (`vgeom/pick-band`, merged 2026-12-01, commit `836b57c730`) deleted `crates/viewer/tests/review_pick_r2.rs` together with the certified determinant it measured. No file under `crates/` names `the_certified_determinant_refuses_no_genuine_crossing_over_the_corpus`, so the red cannot recur. The cause of the six rays was never found, and with the test gone there is nothing left to bisect.

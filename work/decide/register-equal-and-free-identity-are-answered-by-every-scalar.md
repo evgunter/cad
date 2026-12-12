@@ -4,6 +4,8 @@ kind: issue
 title: Real::register_equal and Decide::free_identity are methods every scalar answers, where only a symbolic scalar has a meaning for them: move them onto the expression
 status: open
 opened: 2026-11-23
+priority: P3
+cost: M
 ---
 
 Found by BOXFINISH's expression-question unit (PR 7488), which gave a

@@ -3942,20 +3942,7 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         ("SectionStructure", E::SectionStructure),
-        (
-            "SectionRim",
-            E::SectionRim {
-                section: 1,
-                source: None,
-            },
-        ),
-        (
-            "SectionRim(Escalated)",
-            E::SectionRim {
-                section: 1,
-                source: Some(diag()),
-            },
-        ),
+        ("SectionRim", E::SectionRim { section: 1 }),
         ("PlacementNotFinite", E::PlacementNotFinite { section: 1 }),
         ("SectionNotFinite", E::SectionNotFinite { section: 1 }),
         ("ReversedStacking", E::ReversedStacking { slab: 1 }),
@@ -6912,6 +6899,8 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
     let copy = |n| editor_core::CopyRef {
         var: editor_core::VarId::new(0, tagged(n)),
         member: 0,
+        node: editor_core::RecipeNodeId(editor_core::MintId::new(0, tagged(n))),
+        through: None,
     };
     let interference = |overlap| editor_core::InterferenceFinding {
         a: copy(7),

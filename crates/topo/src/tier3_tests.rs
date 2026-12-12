@@ -803,6 +803,154 @@ fn check_1_names_the_carrier_datum_that_describes_no_curve() {
     );
 }
 
+// ----------------------------------------------------------------------
+// Tier 3, check 1: a crease in a spline's knots (DESIGN `[topology]`:
+// every face chart and edge carrier is C¹ by its knot structure
+// strictly inside its cell).
+// ----------------------------------------------------------------------
+
+/// A net on the `z = 0` plane over the unit square, with knots `u` at
+/// degree `pu` and `v` at degree `pv`: its control points spaced evenly
+/// in each parameter, so every net here is the same flat square.
+fn flat_net(u: Vec<f64>, pu: usize, v: Vec<f64>, pv: usize) -> NurbsSurface<f64> {
+    let (ku, kv) = (
+        KnotVector::clamped(u, pu).unwrap(),
+        KnotVector::clamped(v, pv).unwrap(),
+    );
+    let (nu, nv) = (ku.control_count(), kv.control_count());
+    let at = |i: usize, n: usize| {
+        f64::from(u32::try_from(i).unwrap()) / f64::from(u32::try_from(n - 1).unwrap())
+    };
+    let control = (0..nu)
+        .flat_map(|iu| (0..nv).map(move |iv| Point3::new(at(iu, nu), at(iv, nv), 0.0)))
+        .collect();
+    NurbsSurface::new(ku, kv, control, vec![1.0; nu * nv]).unwrap()
+}
+
+/// **Check 1 names a face chart's crease**, by its axis, value and
+/// multiplicity, read off the knots: a degree-1 interior knot in `u` or
+/// in `v`, and a double knot at degree 2. The same flat square with no
+/// interior knot, or with a simple one at degree 2, draws none: a
+/// crease is a run of multiplicity at least the degree, not any knot.
+///
+/// The read is asked of the net directly: tier 3 calls it on every
+/// `Nurbs` face surface (check 1's face loop in `validate.rs`), and a
+/// whole-body run per case would time the battery, not the read.
+#[test]
+fn check_1_names_a_face_charts_crease() {
+    use geom_brep::ChartAxis;
+    let face = crate::entity::FaceKey::default();
+    let cases = [
+        (
+            "degree 1, a knot in u",
+            flat_net(
+                vec![0.0, 0.0, 0.5, 1.0, 1.0],
+                1,
+                vec![0.0, 0.0, 1.0, 1.0],
+                1,
+            ),
+            vec![(ChartAxis::U, 0.5, 1, 1)],
+        ),
+        (
+            "degree 1, a knot in v",
+            flat_net(
+                vec![0.0, 0.0, 1.0, 1.0],
+                1,
+                vec![0.0, 0.0, 0.25, 1.0, 1.0],
+                1,
+            ),
+            vec![(ChartAxis::V, 0.25, 1, 1)],
+        ),
+        (
+            "degree 2, a double knot in u and a simple one in v",
+            flat_net(
+                vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0],
+                2,
+                vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0],
+                2,
+            ),
+            vec![(ChartAxis::U, 0.5, 2, 2)],
+        ),
+        (
+            "degree 1, no interior knot",
+            flat_net(vec![0.0, 0.0, 1.0, 1.0], 1, vec![0.0, 0.0, 1.0, 1.0], 1),
+            vec![],
+        ),
+        (
+            "degree 2, a simple knot in each",
+            flat_net(
+                vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0],
+                2,
+                vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0],
+                2,
+            ),
+            vec![],
+        ),
+    ];
+    for (name, net, expected) in cases {
+        let expected: Vec<ValidationError> = expected
+            .into_iter()
+            .map(
+                |(axis, knot, multiplicity, degree)| ValidationError::CreasedSurface {
+                    face,
+                    axis,
+                    knot,
+                    multiplicity,
+                    degree,
+                },
+            )
+            .collect();
+        assert_eq!(
+            crate::validate::surface_crease_errors(face, &net),
+            expected,
+            "{name}"
+        );
+    }
+}
+
+/// **Check 1 names an edge carrier's crease**: a segment re-minted as a
+/// degree-1 spline through its midpoint, the same segment with a knot
+/// at `½`, draws one finding naming that knot. The same segment with no
+/// interior knot draws none, and so does an analytic kind (a line).
+///
+/// The read is asked of the carrier directly: tier 3 calls it on every
+/// certified edge carrier (check 1's carrier loop in `validate.rs`), and
+/// `sweep`'s `a_spline_edge_whose_belly_crosses_the_plane_refuses` reads
+/// the finding through `finish` on a whole body.
+#[test]
+fn check_1_names_an_edge_carriers_crease() {
+    let edge = crate::entity::EdgeKey::default();
+    let (p0, p1) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+    let mid = p0.lerp(p1, 0.5);
+    let spline = |knots: Vec<f64>, control: Vec<Point3<f64>>| {
+        let weights = vec![1.0; control.len()];
+        geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(KnotVector::clamped(knots, 1).unwrap(), control, weights)
+                .unwrap(),
+        ))
+    };
+    let line = geom::Curve3::line(p0, geom::stated_direction(Vec3::unit_x()));
+    let smooth = spline(vec![0.0, 0.0, 1.0, 1.0], vec![p0, p1]);
+    for (name, carrier) in [("a line", line), ("the smooth segment", smooth)] {
+        assert_eq!(
+            crate::validate::curve_crease_errors(edge, &carrier),
+            vec![],
+            "{name}"
+        );
+    }
+    let creased = spline(vec![0.0, 0.0, 0.5, 1.0, 1.0], vec![p0, mid, p1]);
+    assert_eq!(
+        crate::validate::curve_crease_errors(edge, &creased),
+        vec![ValidationError::CreasedCurve {
+            edge,
+            knot: 0.5,
+            multiplicity: 1,
+            degree: 1,
+        }],
+        "the creased segment"
+    );
+}
+
 /// **The carrier-datum read over the datums no mint lets through**:
 /// certification refuses a carrier whose datum is not a number, or
 /// whose radius or either semi-axis is not positive, before it reaches

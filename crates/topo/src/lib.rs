@@ -233,7 +233,7 @@ pub mod offset_nappe;
 pub(crate) mod offset_restate;
 pub mod offset_together;
 pub(crate) mod one_record;
-pub use one_record::{DihedralAcross, SmoothAcross};
+pub use one_record::{ClassReading, ClassUnheld, ClassUnread, DihedralAcross, SmoothAcross};
 pub(crate) mod one_region;
 pub mod pcurves;
 pub mod pieces;
@@ -285,6 +285,7 @@ pub(crate) mod session_box;
 pub mod shell;
 pub(crate) mod side_reader;
 pub(crate) mod sphere_region;
+pub(crate) mod spiric_oval;
 pub(crate) mod spline_region;
 pub(crate) mod spline_trim;
 pub mod split;
@@ -371,6 +372,39 @@ pub mod test_support {
 
     use crate::body::Body;
 
+    /// **The class reading of two faces of two bodies**
+    /// (`[topo.one-record.token]`, [`crate::one_record::mint_across`]):
+    /// `candidate`'s record listed first, each face moving with its
+    /// closure under same-record adjacency. `Ok` where a record holds the
+    /// class; the first listed's refusal where none does. A row's window
+    /// onto the reading where no operation reaches it (two tori the
+    /// glue's pair reading never proposes).
+    ///
+    /// # Errors
+    ///
+    /// [`crate::ClassUnheld`] against `candidate`'s record, where no
+    /// record holds.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn class_reading<T: geom_brep::ScalarLanes>(
+        candidate: (&Body<T>, crate::FaceKey),
+        moving: (&Body<T>, crate::FaceKey),
+        band: geom_core::Band,
+    ) -> Result<(), crate::ClassUnheld> {
+        let wearer = |(body, f): (&Body<T>, crate::FaceKey)| {
+            let face = body.proven_face(f).record();
+            crate::one_record::Wearer {
+                record: face.surface,
+                face: f,
+                facing: face.sense,
+                moves: crate::one_record::moved_closure(body, &[f]),
+            }
+        };
+        let class = [(0, wearer(candidate)), (1, wearer(moving))];
+        crate::one_record::mint_across(&[candidate.0, moving.0], &class, band)
+            .map(drop)
+            .map_err(|unheld| unheld.refusal)
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub use crate::validate::unconfirmed;
 
@@ -395,11 +429,11 @@ pub mod test_support {
     /// ([`crate::wedge_reach::EdgeReach::bounds`]); the bare length leaves
     /// the crate only here, behind the test arms.
     #[must_use]
-    pub fn reach_below(
-        body: &Body<f64>,
+    pub fn reach_below<T: geom_core::Decide>(
+        body: &Body<T>,
         edge: crate::EdgeKey,
         band: geom_core::Band,
-    ) -> Option<geom_core::Lever<f64>> {
+    ) -> Option<geom_core::Lever<T>> {
         crate::edge_wedge_reach(body, edge, band).map(|reach| reach.below())
     }
 
@@ -697,15 +731,15 @@ pub mod test_support {
             .collect()
     }
 
-    /// How far each solid's aimed rays start from `aim`, over two
-    /// (`solid_contain`'s `selection_reach`): the reach's pins
-    /// read its scale.
+    /// The radius of each solid's ball about `aim` (`solid_contain`'s
+    /// `selection_ball`): an aimed ray from `aim` starts a radius before
+    /// the ball's near end, and the pins read the ball's scale off it.
     pub fn aim_reach(
         body: &Body<f64>,
         aim: geom_core::Point3<f64>,
         band: geom_core::Band,
     ) -> Vec<Result<f64, String>> {
-        crate::side_reader::beyond_report(body, aim, band)
+        crate::side_reader::aim_ball_radii(body, aim, band)
     }
 
     /// What each solid's aimed rays read before the volume, as text
@@ -1848,8 +1882,8 @@ pub use merge_faces::{
 pub use null::CurveGeom;
 pub use offset_axial::{is_axial, offset_charts_together};
 pub use offset_derive::{
-    CornerVerdict, SectionLane, SectionLaneOf, SectionVerdict, ValueAnswer, root_along,
-    section_near,
+    CornerVerdict, LevelRow, SectionLane, SectionLaneOf, SectionVerdict, ValueAnswer,
+    plane_wall_level_row, root_along, section_near,
 };
 pub use offset_general::offset_surfaces_together;
 pub use offset_nappe::{Nappe, face_nappe, group_nappe};
