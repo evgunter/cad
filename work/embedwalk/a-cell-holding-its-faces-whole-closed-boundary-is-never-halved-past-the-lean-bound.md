@@ -50,3 +50,55 @@ Witnesses (all refuse `Budget(Pairs)` at every ε measured):
 Unchecked: whether the halved disc then certifies against the cone at the
 shared ellipse, or meets the stuck-pair class
 (`work/embedcone/a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget.md`).
+
+## Leaned past the bound onto a disc (2026-12-11, PR PRNUM, `embedwalk/split-cuts`)
+
+**Built.** `Refine` carries `disc`: the side's reading failed `Local` and
+its face is bounded by one closed edge (`injective::bounded_by_one_curve`).
+`split_by` halves such a side past `LEAN`. That is narrower than (a) as
+written. Candidate (a) taken literally, "the cell holds the face's whole
+boundary", was built twice and does not move the funnel. Read from the
+loop's hull (`Boundary::extent`), it never fires: a plane stores no rows,
+so its extent is `None`. Read from the edges' chart images across either
+axis, it fires (58 leans), but the disc's halves and quarters still fail
+`Local` and are starved again past `LEAN`. The walk refuses at 65,531
+splits (run 48905376041). Leaning past the bound only onto the root
+window's cell fails the same way (48903639546).
+
+**(b) is out.** Leaning without a bound embeds the funnel pin in 301
+splits (48903628694), but it turns
+`a_notched_rod_holds_across_its_reflex_corners_in_every_pose` red at the
+default ε and at `1e-6`: `Uncertified` departure on `4v1`/`6v5`, turned
+(48905101017, 48905107693). The disc rule keeps all three of `LEAN`'s
+guards green at both (48906799231, 48906807948).
+
+**Witnesses** (gate-log harness, refused asks / asks; main `4e91ffa08a`
+then this PR):
+
+| witness | default | `1e-6` | `1e-12` |
+|---|---|---|---|
+| `mesh` needle funnel | 4/20 → **0/20** | 8/12 → 8/12 | 4/20 → **0/20** |
+| `mesh` unit funnel | 6/84 → **0/84** | 12/78 → 12/78 | 6/84 → **0/84** |
+| `sweep` cut needle cone | 2/18 → 2/18 | 1/18 → 1/18 | 10/12 → 11/13 |
+
+Runs: main 48898885656, 48898912167, 48898671902 (`mesh`), 48898866282,
+48898900026, 48898924470 (`sweep`); this PR 48908701811, 48908717836,
+48908737980 (`mesh`), 48908693304, 48908708748, 48908727915 (`sweep`).
+At `1e-12` the cut needle cone's test times out at the harness's 900 s
+cap on both trees, so its asks are those that finished.
+
+**What still refuses is not this row's class.** The cell-pair census
+(`SEEN`, by the cells and the `Refine` side) of each refusal left:
+- at `1e-6`, both funnels' pairs (`1v3`/`5v1` and `3v1`/`4v3`): every
+  split is a departure with `refine` `None` (both sides or neither need
+  a smaller cell), so no lean rule reaches them.
+- the cut needle cone's `2v1`/`4v3` at the default ε: also `refine`
+  `None`.
+- its `Sliver` on `1v3`/`5v1`: no budget refusal.
+
+The `1e-12` needle-cone asks were not traced. The row stays open on
+those witnesses. The pinned instance is
+`sweep` `the_walk_cuts_where_its_cells_read::a_needle_funnel_cut_at_its_apex_is_embedded`
+(the needle funnel cut at `10⁻⁵`). It is red on main at the default ε and
+at `1e-12`, green here at all three, and red under the mutant that drops
+the disc lean (48908781880).

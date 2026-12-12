@@ -2,9 +2,11 @@
 id: a-torus-whose-minor-radius-is-a-band-or-two-spends-the-pair-budget-along-its-major-circle
 kind: issue
 title: A torus whose minor radius is a band or two (the tube wall's thinnest bore) spends the pair budget: cells of its two halves across the tube, each presented by a seam side, are halved along the major circle and no separator parts them
-status: open
+status: closed
 opened: 2026-12-10
+closed: 2026-12-11
 priority: P1
+pr: PRNUM
 ---
 
 
@@ -154,3 +156,36 @@ Neither monotone mutant moves them either.
 `r·sin(π/4)` reading of the separator clearance is taken from the
 threshold's position at three ε and the residue trace's `9.8e-9`
 support gap, not from a log of the departure reading's own value.
+
+## Closed (2026-12-11, PR PRNUM)
+
+`clearance::shared_cut` (EMBEDWALK, `split-cuts`): a touching cell halved
+on an axis it turns between `TURN_FLOOR` and twice it, across exactly one
+line of an edge the pair is near, is cut `3π/8` of turn from that line
+instead of at its middle. The bore halves' quarter cells are then cut into
+a seam part turning `67.5°` and a part off the seam standing
+`r·sin(3π/8) ≈ 0.92 r` off the seams' plane, past the band for every bore
+over about `1.08` bands. A named axis takes the cut too: the first build
+cut only the turn rule's cells, and the second half's quarters, halved on
+`zero_of`'s named `V`, stayed at their middles (log `seam=136`).
+
+**The angle.** Cut just under the floor (`0.98` of it, `79.4°`), the wider
+rung still refused: the two seam parts' departure, its sines at the far
+end as low as `cos 79°`, did not part them. Measured on the gate-log
+harness at the default ε (runs 48903590652, 48903600289, 48903610152,
+48903618431): a seam part of `55°` or `60°` leaves the `1.15`-band rung
+refused (the part off the seam stands `r·sin w` under the band), `63.4°`
+and `67°` embed both rungs in 454 splits.
+
+**Witnesses, the bore ladder's two rungs between one band and one and a
+half** (`sweep` `the_walk_cuts_where_its_cells_read::a_bore_a_band_or_two_wide_is_embedded`,
+the gate's budgets):
+
+| ε | main `4e91ffa08a` | this PR |
+|---|---|---|
+| default | `Budget(Pairs)` `1v5`/`2v3`, 65,526 splits (48898866282) | both `Embedded`, 454 splits, 0.3 s each (48908693304) |
+| `1e-6` | `Budget(Pairs)` (48898900026) | both `Embedded` (48908708748) |
+| `1e-12` | `Budget(Pairs)` (48898924470) | both `Embedded` (48908727915) |
+
+Main's rows stop at the first rung, the assertion's panic. The mutant
+that never cuts off-centre turns the row red at the default ε (48908774378).
