@@ -8206,10 +8206,11 @@ fn curved_walls<'a>(
     })
 }
 
-/// **A plane's line corner whose line the pair does not share**: at a
-/// vertex shared alone, read from the line ([`corner_of`] puts it
-/// first), or with nothing shared ([`OnShared::Apart`]), which only a
-/// plane's line reading reads ([`reading_in`]).
+/// **A line corner whose line the pair does not share**: at a vertex
+/// shared alone, read from the line ([`corner_of`] puts it first), or
+/// with nothing shared ([`OnShared::Apart`]). Only a plane's line reading
+/// reads either ([`reading_in`]); on any other chart the line's reading is
+/// none, and [`after_quadrant`] leaves the quadrant's answer as it was.
 fn line_unshared(piece: &Piece<'_>, c: Corner) -> bool {
     let straight_read = || {
         piece
@@ -8220,7 +8221,7 @@ fn line_unshared(piece: &Piece<'_>, c: Corner) -> bool {
     };
     match c.on {
         OnShared::Apart => true,
-        OnShared::Alone => matches!(piece.surface, Surface::Plane { .. }) && straight_read(),
+        OnShared::Alone => straight_read(),
         OnShared::Read | OnShared::Run | OnShared::Both => false,
     }
 }
@@ -30827,7 +30828,8 @@ mod presentation_rows {
     /// [`a_line_tangent_to_the_arc_at_the_corner_is_read_by_the_line_the_arc_bends_onto`],
     /// the arc bending onto the line's face side at order two. With the
     /// vertex shared alone, the cell about it is presented by the line's
-    /// face side, its zero the side through the vertex; with nothing
+    /// face side, its zero the side through the vertex, or the corner
+    /// where the cell stops short of it along the line; with nothing
     /// shared, by the same region with no zero, and the face's part of the
     /// cell is cut to the line (`u ≤ 1`). Where the arc bends off the
     /// line's face side (the loop's sense flipped) nothing reads it, at
@@ -30849,6 +30851,17 @@ mod presentation_rows {
                     if a.edges == [edge(20)] && a.whole && *v == vertex(1))),
             "the vertex shared alone: the line's side through it: {:?}",
             read(alone)
+        );
+        let short = Piece {
+            v: (-0.02, -0.001),
+            ..piece_on(&s, &b, &local, 1)
+        };
+        let corner = present_plane(&short, &[], &[vertex(1)], band());
+        assert!(
+            matches!(&corner, Ok(Presentation::Of(q)) if line_read(q)
+                && matches!(q.zero, Zero::Point(Side::XHi, Side::YLo, v) if v == vertex(1))),
+            "a cell short of the vertex along the line: the vertex is the reach's corner: {:?}",
+            read(corner)
         );
         let apart = present_plane(&piece, &[], &[], band());
         assert!(
