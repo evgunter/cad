@@ -39,3 +39,4 @@
 ## Round 4
 
 - Dispatched 01:05Z: both resumed with the same structure, each handed the other's round-3 report whole (`other-round-3.md` in its private dir); told that the state is one and the sentences crossed; asked for the two bullets it signs, or to sign the other's as written.
+- Round 4, A delivered by 01:07Z (`round-4/A.md`; harness: 187,536 tokens in total, 1 tool use, 38 s; nothing run). MOVED back to the distance definition on B's measurement (the instrument cannot check sixteen per chain) and drops `CHAIN_ROUNDINGS`; signs B's round-3 bullets as written, edits [1] and [2] included, with one change in the second bullet's parenthesis (a stored point's distance, "whether a centre, an apex or a point of an axis"); the two-chain argument goes to the row on stored data. Held until B's round 4 is in.
