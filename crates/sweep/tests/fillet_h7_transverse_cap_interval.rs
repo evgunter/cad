@@ -113,7 +113,7 @@ fn the_rod_carves_at_the_certified_scalar_and_brackets_the_prism_closed_form() {
     // them: arcs are circles of the band's radius described as the
     // band×cap intersection, trimlines are lines along the ruling
     // described as the band's tangent contact with its support.
-    let rec = out.naming.as_ref().expect("birth records");
+    let rec = &out.naming;
     let band_surfaces: Vec<_> = rec
         .blends
         .iter()

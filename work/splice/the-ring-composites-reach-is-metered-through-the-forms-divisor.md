@@ -2,7 +2,9 @@
 id: the-ring-composites-reach-is-metered-through-the-forms-divisor
 kind: issue
 title: The ring composite's reach is metered through the form's hull divisor, R/r too long on a thin torus
-status: open
+status: closed
+closed: 2026-12-06
+pr: 8520
 opened: 2026-12-02
 priority: P1
 ---
@@ -28,3 +30,7 @@ The plane's and the thin torus's first are pinned (`composite::crossing_paramete
 What it costs: a crossing of a thin torus refuses (`Unsettled::Reach`) wherever an end of its edge, a crease, another crossing or the face's trim lies within about `(1 + reach / zero)` escalations of it: over a millimetre on the 100 m torus, where the band over the sine would be a micron.
 
 What it asks: the stretch bounded by the crossing's own transversality: a lower bound on the metred residual's rate along the carrier over the part of the piece the walk has shown holds every point within the band (`walk::within_the_band`), in place of `divisor / slope`.
+
+## Closed (SPLICE, PR 8520, 2026-12-06)
+
+`walk::divisor` bounds the form's distance divisor over a box's own range of `ρ`, its least as well as its greatest: `max((a + r)(b² + r²), (b + r)(a² + r²))`, with `a²` and `b²` the two tube distances' greatest over the box. That is about `8R²r` on a box near the tube and `8R³` on one that reaches the axis. `walk::reach` reads it over the hull of the within-band part of the crossing's piece (`piece_divisor`). The reach is then the crossing's own transversality: the band over the sine, to under a tenth. Reach in zero bands, before → after: plane `10⁻³` unchanged; 10 m by 1 m at `10⁻²`: 1,106 → 100.5; 100 m by 0.1 m at `10⁻²`: 100,261 → 100.0; at `10⁻³`: 1,228,427 → 1,000.4; 100 m by 1 cm at `10⁻²`: 1,129,759 → 100.0. Pinned in `curve_face::composite::crossing_parameter_rows::on_a_ring_the_crossing_is_the_residuals_and_its_reach_the_band_over_the_sine`. An end cut 1e5 bands past the crossing now places it inside. An end within the reach reads ON, and the crossing is joined to it.

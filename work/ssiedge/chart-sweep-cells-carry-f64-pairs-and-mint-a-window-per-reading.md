@@ -4,6 +4,8 @@ kind: issue
 title: ssi: UvRect carries f64 pairs, so every NurbsBoxes reading over a chart cell mints its own UvWindow
 status: open
 opened: 2026-10-09
+priority: P4
+cost: M
 ---
 
 

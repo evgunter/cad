@@ -1,7 +1,7 @@
 ---
 id: the-lift-reads-a-rows-ends-as-points-at-f64-so-a-joints-two-rows-read-a-rounding-apart
 kind: issue
-title: boundary_of lifts each row's ends as points at f64, so two rows at one joint read a rounding apart and every reader comparing them sees a gap or an overlap no cell narrows
+title: Two rows of one chart line hold its value a rounding apart, and the by-key joint readers that bridged their ends at f64 are still in place
 status: open
 opened: 2026-11-21
 priority: P3
@@ -81,3 +81,32 @@ each). Bounded as the ends are: the two rows' chart points at the
 shared vertex map within `4ε` in metres by the rows' envelopes and the
 edge certificate's end pins; no check decides the two held values
 against each other.
+
+## 2026-12-05: the door reads a joint as one enclosure (EMBEDSMOOTH, `embedsmooth/lift-corners`)
+
+`boundary_of` now takes a use's chart ends (`Use::image`) from the
+loop's lift, as `crates/topo/README.md`'s lift row states for a reader
+that works in enclosures (Ev, PR 7991): at each joint, one enclosure
+of the joint's point (`Lift::joint_point`, the meet of the two held
+values where a row meets a column) and of both images' own values
+there (`Lift::joint_reading`), ordered `[at t0, at t1]` by the row's
+`plus`. The use leaving a joint and the use arriving at it hold the
+same enclosure, at every joint, a cut between two images on one line
+and a joint at an image holding no line included: the first of "What
+it calls for", built on the lift. So nothing that reads `Use::image`
+compares two evaluations of one joint any more, and at a row/column
+corner the enclosure holds the neighbouring line's held value
+(`Iso::at`), so `covered`, `run_on` and the zero side's `on_edges`
+reach the line that clips the side. It closed
+`work/embedsmooth/a-trimmed-spline-walls-seam-side-misses-its-edge-by-the-rim-rows-rounding-at-their-corner.md`
+(the shelled vase, 2.5e-14 off, far wider than this row's ulps).
+
+What is left here, so the row stays open:
+
+- two rows of ONE line holding its value a rounding apart (the
+  section above): `Iso::at` is still each row's own `iso_of`, and the
+  merge and `vacuous` still read them by key or by a common value;
+- the by-key readers (`joints`, `line_ends`), which now meet ends
+  that are one enclosure but are still in place;
+- `extent_of`, which meets its corners itself from the rows' own ends
+  (`lifted_rows`, `Meet`) and was left as it is.

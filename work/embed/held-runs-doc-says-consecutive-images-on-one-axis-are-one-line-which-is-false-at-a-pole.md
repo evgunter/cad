@@ -25,9 +25,9 @@ a cone's apex both hold `u`, at two different values, and are two
 lines. Both designers add a second case: two rows that run opposite
 ways along one line.
 
-**Not checked:** whether `Lift::runs` itself joins such a pair into one
-run, or only its doc says so. If the code does, a reader of runs gets
-one side where there are two.
+Whether `Lift::runs` itself joins such a pair, or only its doc says so,
+was checked on 2026-12-05: the code joins them (below), so a reader of
+runs gets one side where there are two.
 
 ## What a fix needs
 
@@ -37,3 +37,22 @@ singular set and where the direction along the line reverses; the doc
 says so, and the code does if it does not already. PR 7991's design
 leans on runs for the embedding certificate, so this is read before
 that unit is briefed.
+
+## 2026-12-06: measured; the fix is built and waits (`embed/joint-lift`)
+
+The code joins them, not only the doc: `Lift::runs` groups by axis
+alone (the joint-probes lane read one run on axis U across a pole, and
+one across two rows running opposite ways). It still does on main.
+
+The fix is built on `embed/joint-lift` @ `42a1aecdf4`, which waits on
+`a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it`
+("The lift's half is built and waits here"): there `Lift::joints`
+decides each joint's `JointKind` once, with its incidence on the
+chart's singular set at the caller's band, and `Lift::runs` goes on only
+across an `InRun` joint (one axis, both ways shown alike, off the
+singular set); `HeldRun`'s doc says so. Its rows there:
+`topo` `pcurves::joint_kind_rows::two_meridians_meeting_at_a_pole_are_two_runs`,
+`two_rows_running_opposite_ways_are_two_runs` and
+`a_loop_that_winds_joins_no_run_at_its_closure`, and `sweep`
+`the_lift_reads_one_held_line::the_octants_meridians_are_two_runs_at_its_pole`.
+This row closes when that branch lands.

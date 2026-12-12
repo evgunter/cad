@@ -131,3 +131,5 @@ three knobs one of them would have to grow. The shape walker is shared:
 `pane::headless::landed_in` now answers each run's clip rect too.
 
 Moved from HELPER to FIXTURE on 2026-11-20, by `git mv`, when HELPER merged into FIXTURE: HELPER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one FIXTURE carries.
+
+§6 note (PR 8538): `crates/viewer/src/pane/features.rs` is deleted; its tests moved to `pane/status.rs` (the readout and verdict rows, `placer_refused_row`) and `pane/graph.rs`, both of which use `crate::pane::headless`. Its `frame_row` helper is gone.

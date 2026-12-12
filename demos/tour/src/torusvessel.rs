@@ -737,7 +737,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  which a wall of half that consumes entirely. Bracketed on every pass. \
                  THE SECTIONED vessel meshes and has no panel yet: a quarter turn of \
                  this meridian, whose hollow's moved meridian cap cuts the torus band in \
-                 a SPIRIC, the cavity's torus wall meshed on the trimmed lane's torus \
+                 a SPIRIC, the cavity's torus wall meshed on the chart lane's torus \
                  row. The klein elbow's wall \
                  (`torax_the_klein_elbow_hollows_to_its_measured_volume`) mints the same \
                  carrier and measures the same way. The SPHERE half of the \

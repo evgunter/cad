@@ -4,6 +4,8 @@ kind: issue
 title: The SSI box sweeps split a cell's widest axis, whatever the excluding forms depend on
 status: open
 opened: 2026-11-22
+priority: P3
+cost: M
 ---
 
 

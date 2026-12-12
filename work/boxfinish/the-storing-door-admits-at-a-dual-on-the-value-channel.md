@@ -2,12 +2,13 @@
 id: the-storing-door-admits-at-a-dual-on-the-value-channel
 kind: unit
 title: The storing door admits at a dual by the base scalar's side on the value channel and keeps the reach that side states; Bounded::Lifted loses its maker
-status: parked
+status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: M
 parent: a-replay-finish-admits-a-body-the-builds-own-finish-refuses
 blocked_on: [a-bodys-stored-numbers-map-to-the-base-scalar-by-one-total-map]
+branch: boxfinish/storing-door
 ---
 
 

@@ -751,3 +751,88 @@ pub(super) fn member_projected<T: topo::AtRestPolicy + Decide>(
         },
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    use geom_core::Tol;
+
+    use super::{Projected, Replacement, View};
+    use crate::RecipeNodeId;
+    use crate::eval::{Evaluation, NodeError, NodeErrorKind, NodeResult, NodeValue, Stand};
+
+    fn value() -> NodeValue<f64> {
+        NodeValue::hand_built(
+            crate::names::NameTable::new(),
+            crate::names::FragmentGroups::default(),
+            Vec::new(),
+        )
+    }
+
+    /// **A projected read reads every entry it does not replace where it
+    /// stands**: over an evaluation of many values, a failed entry and a
+    /// poisoned one, the read's view holds the one replaced value as its
+    /// own, every other value reads as the evaluation's own (the very
+    /// one, not a copy of it), and the failed and poisoned entries hold
+    /// no value. Red if a projected read copies the values it reads
+    /// beside the one it replaces.
+    #[test]
+    fn a_projected_read_reads_every_entry_it_does_not_replace_where_it_stands() {
+        let at = |n: u64| RecipeNodeId::new(1, n);
+        let values: Vec<RecipeNodeId> = (0..64).map(at).collect();
+        let (failed, poisoned, replaced) = (at(64), at(65), values[7]);
+        let mut nodes: BTreeMap<RecipeNodeId, NodeResult<f64>> = values
+            .iter()
+            .map(|&id| (id, NodeResult::Ok(value())))
+            .collect();
+        nodes.insert(
+            failed,
+            NodeResult::Failed(NodeError {
+                node: failed,
+                kind: NodeErrorKind::MissingInput { input: failed },
+                escalations: Arc::new(Vec::new()),
+                sym: Arc::default(),
+                keys: None,
+            }),
+        );
+        nodes.insert(poisoned, NodeResult::Poisoned { through: failed });
+        let order = nodes.keys().copied().collect();
+        let ev = Evaluation::hand_built(
+            crate::DocumentId::derive("a projected read"),
+            order,
+            nodes,
+            Tol::witness(),
+        );
+        let whole = View::of_evaluation(&ev);
+        let read = whole
+            .with_replaced(vec![Replacement {
+                at: replaced,
+                value: value(),
+                projected: Projected::Part,
+            }])
+            .expect("a read that replaces an entry projects");
+        for id in &values {
+            let (Some(Stand::Value(entry)), Some(NodeResult::Ok(own))) =
+                (read.get(*id), ev.nodes.get(id))
+            else {
+                panic!("the read reads {id:?} as a value");
+            };
+            assert_eq!(
+                std::ptr::eq(entry, own),
+                *id != replaced,
+                "{id:?} reads as the evaluation's own value unless the read replaces it"
+            );
+        }
+        for id in [failed, poisoned] {
+            assert!(read.get(id).is_none(), "{id:?} holds no value");
+        }
+        assert!(
+            whole.with_replaced(Vec::new()).is_none(),
+            "a read that replaces nothing projects nothing"
+        );
+    }
+}

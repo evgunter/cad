@@ -65,7 +65,11 @@ pub enum CarryRefusal {
         error: ContactPairError,
     },
     /// The op parted input record `record`'s two cells into different
-    /// result bodies, which no one body's records can state.
+    /// result bodies, and a cell does not reach the cut by a decision
+    /// the op made (no image of it holds a vertex of the op's ON set,
+    /// [`crate::Lineage`]'s cut): parted off the cut, a lineage defect.
+    /// A record parted on the cut is consumed, a meeting between two
+    /// bodies no one body's records state.
     Parted {
         /// The record's index in the input's list.
         record: u32,
@@ -112,7 +116,7 @@ impl CarryRefusal {
         match self {
             Self::Unmapped { .. } => "lies on geometry it lost without removing it",
             Self::Pair { .. } => "lands only on cells that are one or adjacent",
-            Self::Parted { .. } => "lands on both sides of the cut away from the cut",
+            Self::Parted { .. } => "lands on two bodies, parted off the cut: a lineage defect",
             Self::Unread { .. } => "could not be read where it divided the touch",
             Self::Stale { .. } => "no longer touches where it put the touch",
             Self::MintedMeeting { .. } => "meets where it minted cells it cannot back",
@@ -195,7 +199,8 @@ impl core::fmt::Display for CarryRefusal {
             ),
             Self::Parted { record } => write!(
                 f,
-                "the op parted record {record}'s two cells into different bodies"
+                "the op parted record {record}'s two cells into different bodies off its cut, \
+                 a lineage defect"
             ),
             Self::Unread { record, cells } => write!(
                 f,
@@ -514,6 +519,19 @@ impl ContactRecords {
         used
     }
 
+    /// **The last row a record cites past `rows`**: the greatest
+    /// [`Backing::Decided`]`(k)` with `k >= rows`, where the door that
+    /// holds these records returns `rows` rows beside them; `None` where
+    /// every citation names one of them. A citation names a row its
+    /// door returns, or nothing a reader can resolve.
+    #[must_use]
+    pub fn cites_past(&self, rows: usize) -> Option<u32> {
+        self.decided()
+            .last()
+            .copied()
+            .filter(|&k| usize::try_from(k).map_or(true, |k| k >= rows))
+    }
+
     /// These records with every [`Backing::Decided`] citation renumbered
     /// through `row`, the citation dropped where `row` answers `None`;
     /// carried citations stay.
@@ -632,15 +650,9 @@ impl ContactRecords {
         band: geom_core::Band,
         region: Option<T::RegionLane>,
     ) -> Result<Self, CarryRefusal> {
-        let [out] = <[Self; 1]>::try_from(self.carried_onto(
-            input,
-            lineage,
-            &[result],
-            band,
-            region,
-            None,
-        )?)
-        .unwrap_or_else(|_| unreachable!("one side carries one list"));
+        let [out] =
+            <[Self; 1]>::try_from(self.carried_onto(input, lineage, &[result], band, region)?)
+                .unwrap_or_else(|_| unreachable!("one side carries one list"));
         Ok(out)
     }
 
@@ -670,7 +682,6 @@ impl ContactRecords {
             lineage,
             (&[result], Some(&removed)),
             (band, region),
-            None,
         )?)
         .unwrap_or_else(|_| unreachable!("one side carries one list"));
         Ok(out)
@@ -678,8 +689,7 @@ impl ContactRecords {
 
     /// These records carried onto `sides`, the bodies an op made from
     /// its input `input`, one list per side, as [`Self::carried_through`]
-    /// carries them onto one ([`landings`]); each record the op parts
-    /// onto different sides listed in `parted` where it is given.
+    /// carries them onto one ([`landings`]).
     ///
     /// # Errors
     ///
@@ -692,9 +702,8 @@ impl ContactRecords {
         sides: &[&Body<T>],
         band: geom_core::Band,
         region: Option<T::RegionLane>,
-        parted: Option<&mut Vec<Parting>>,
     ) -> Result<Vec<Self>, CarryRefusal> {
-        self.placed(input, lineage, (sides, None), (band, region), parted)
+        self.placed(input, lineage, (sides, None), (band, region))
     }
 
     /// [`Self::carried_onto`], removed members read in `removed`.
@@ -704,7 +713,6 @@ impl ContactRecords {
         lineage: &crate::Lineage,
         (sides, removed): (&[&Body<T>], Option<&RemovedIn<'_, T>>),
         (band, region): (geom_core::Band, Option<T::RegionLane>),
-        parted: Option<&mut Vec<Parting>>,
     ) -> Result<Vec<Self>, CarryRefusal> {
         let rows: Vec<[Cell; 2]> = self.rows.iter().map(|r| r.cells()).collect();
         let mut confirms = Confirms::new(sides.len());
@@ -715,12 +723,11 @@ impl ContactRecords {
             &mut confirms,
             band,
             region,
-            parted,
         )?;
         let mut out: Vec<Self> = sides.iter().map(|_| Self::default()).collect();
         for landing in landed {
             let record = super::reduce::index(landing.row);
-            if landing.minted && lineage.meeting() == crate::lineage::MintedBacking::Refused {
+            if landing.minted && lineage.on_the_cut().is_none() {
                 return Err(CarryRefusal::MintedMeeting {
                     record,
                     cells: landing.pair.cells(),
@@ -812,17 +819,6 @@ impl ContactRecords {
         }
         Ok(out)
     }
-}
-
-/// **A record an op parts** ([`CarryRefusal::Parted`]): different
-/// sides hold its two cells' images and no side holds both.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Parting {
-    /// The record's index among the rows carried.
-    pub(crate) record: u32,
-    /// Each held image of each of the record's two cells, in the
-    /// record's order, with the index of the side that holds it.
-    pub(crate) held: [Vec<(usize, Cell)>; 2],
 }
 
 /// **One record's landing** ([`landings`]): the pair of its two cells'
@@ -933,6 +929,13 @@ pub(in crate::boolean) fn minted_read(
 ///   overlapped: structure needs no record); an image merely incident
 ///   to the other's consumes nothing.
 ///
+/// A row whose two cells' images are held by different sides only is
+/// consumed where each cell reaches the cut by a decision the op made:
+/// an image of it holds a vertex of the op's ON set
+/// ([`crate::Lineage::on_the_cut`]), so the touch is a meeting between
+/// two bodies across the cut, which no body's records state
+/// (`crates/topo/README.md`, the carry).
+///
 /// # Errors
 ///
 /// [`CarryRefusal::Unread`] for a pair the confirm cannot read, and for
@@ -940,8 +943,8 @@ pub(in crate::boolean) fn minted_read(
 /// row that lands nowhere and is not consumed, [`CarryRefusal::Stale`]
 /// where some pair was read, [`CarryRefusal::Pair`] where every pair is
 /// one cell or incident, [`CarryRefusal::Parted`] where its two cells'
-/// images are held by different sides only (listed in `parted` instead
-/// where it is given), and
+/// images are held by different sides only and a cell does not reach
+/// the cut (a lineage defect), and
 /// [`CarryRefusal::Unmapped`] for a cell with no image held anywhere.
 pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
     rows: &[[Cell; 2]],
@@ -950,7 +953,6 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
     confirms: &mut Confirms<'b, T>,
     band: geom_core::Band,
     region: Option<T::RegionLane>,
-    mut parted: Option<&mut Vec<Parting>>,
 ) -> Result<Vec<Landing>, CarryRefusal> {
     let mut out = Vec::new();
     for (k, &cells) in rows.iter().enumerate() {
@@ -1144,14 +1146,13 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
             return Err(CarryRefusal::Stale { record });
         }
         if held_by == [true, true] {
-            let Some(parted) = parted.as_deref_mut() else {
-                return Err(CarryRefusal::Parted { record });
-            };
-            parted.push(Parting {
-                record,
-                held: held_at,
-            });
-            continue;
+            if held_at.iter().all(|held| {
+                held.iter()
+                    .any(|&(s, c)| reaches_the_cut(lineage, sides[s], c))
+            }) {
+                continue;
+            }
+            return Err(CarryRefusal::Parted { record });
         }
         // A cell no side holds is covered only by its own removal.
         for i in 0..2 {
@@ -1164,6 +1165,34 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
         }
     }
     Ok(out)
+}
+
+/// Whether `cell`, an image `body` holds, reaches the cut by a decision
+/// the op made: it is, or is bounded by, a vertex of the op's ON set
+/// ([`crate::Lineage::on_the_cut`]). Never, for an op with no cut.
+///
+/// Consuming a parted record on this is sound because each side of a
+/// split holds only cells in its own closed half-space, which the split
+/// checks before its gate (`splitting::finish::held_in_half_spaces`).
+fn reaches_the_cut<T: Real>(lineage: &crate::Lineage, body: &Body<T>, cell: Cell) -> bool {
+    let Some(on) = lineage.on_the_cut() else {
+        return false;
+    };
+    match cell {
+        Cell::Vertex(v) => on.contains(&v),
+        Cell::Edge(e) => body.get_edge(e).is_some_and(|edge| {
+            [edge.he_plus, edge.he_minus]
+                .into_iter()
+                .filter_map(|he| body.get_half_edge(he))
+                .any(|h| on.contains(&h.start))
+        }),
+        Cell::Face(f) => on.iter().any(|&v| {
+            body.get_vertex(v).is_some()
+                && body
+                    .faces_of_vertex(v)
+                    .is_some_and(|faces| faces.contains(&f))
+        }),
+    }
 }
 
 impl Extend<Cited<Contact>> for ContactRecords {
@@ -1429,7 +1458,6 @@ mod tests {
                 &mut super::Confirms::new(1),
                 band,
                 <f64 as AtRestPolicy>::region_lane(),
-                None,
             )
             .map(|landed| landed.len())
         };

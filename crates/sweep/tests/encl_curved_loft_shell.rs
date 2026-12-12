@@ -917,6 +917,7 @@ fn a_moved_plane_meets_a_fitted_cap_along_their_certified_section() {
     // section through the plane × NURBS lane over the fit, and takes the
     // volume over the fitted cap's trimmed region: a bicubic chart, past
     // the exact outer rule's window, so the composite arm's.
+    let faces: Vec<_> = moved.faces().map(|(k, _)| k).collect();
     let at_rest = topo::finish(topo::Built::of(moved), Tol::witness())
         .unwrap_or_else(|e| panic!("the moved box passes tier 3: {e:?}"));
     let props = topo::mass_properties(
@@ -942,6 +943,23 @@ fn a_moved_plane_meets_a_fitted_cap_along_their_certified_section() {
         props.enclosure.volume_pad <= 1e-12,
         "the moved box's volume bracket widened to ± {}",
         props.enclosure.volume_pad
+    );
+    // The cap is presented along the section's General row against the
+    // moved side, and at the section's ends by its iso rows' line corners
+    // against the sides they share: the moved box is embedded.
+    let report = topo::clearance::embedded(
+        &at_rest.geometric(),
+        faces,
+        geom_core::Band::linear(Tol::witness()).expect("a band"),
+        topo::clearance::Budgets {
+            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    );
+    assert_eq!(
+        report.verdict,
+        topo::clearance::Embedding::Embedded,
+        "the moved box is embedded at rest: {report:?}"
     );
 }
 

@@ -233,7 +233,7 @@ fn rested(
         },
     );
     let placed = Placed {
-        mates: vec![fixture::mate(bottom(block), bottom(wedge))],
+        mates: vec![fixture::same(bottom(block), bottom(wedge))],
         values: values(&doc, wedge),
     };
     let space = fixture::space(&doc, wedge);
@@ -345,7 +345,7 @@ fn the_mated_slide_refuses_beside_a_rest() {
         editor_core::RoleSeg::Cap(editor_core::CapEnd::End),
     )));
     let bundle = Placed {
-        mates: vec![fixture::mate(bottom(wedge), fixture::flip(top))],
+        mates: vec![fixture::opposed(bottom(wedge), top)],
         values: vec![
             (Coord::SLIDE, len(0.1)),
             (Coord::slide(TargetAxis::X), len(0.0)),

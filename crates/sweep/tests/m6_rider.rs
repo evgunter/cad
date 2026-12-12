@@ -26,7 +26,6 @@ fn union(a: &Body<f64>, b: &Body<f64>, strategy: SweepStrategy) -> Result<f64, B
         BooleanOp::Union,
         &finished("operand A", a.clone(), Tol::witness()),
         &finished("operand B", b.clone(), Tol::witness()),
-        &topo::BooleanInputs::default(),
         strategy,
         Tol::witness(),
     )?;

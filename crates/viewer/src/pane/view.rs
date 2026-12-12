@@ -407,8 +407,8 @@ mod tests {
     /// on it toggles) or as words.
     #[test]
     fn a_bodys_name_in_the_list_selects_it() {
-        let (doc, _) = crate::scene::plate_with_hole(pncad::tolerance::witness())
-            .expect("the startup document");
+        let (doc, _) =
+            crate::scene::plate_with_hole(pncad::tolerance::witness()).expect("the plate fixture");
         let extrude = doc.ids()[1];
         let groups = vec![SpaceToggles {
             space: Some(VarId::WORLD),

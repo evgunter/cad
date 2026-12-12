@@ -69,19 +69,28 @@ fn seat(
     facing: bool,
     upended: bool,
 ) -> (ProfileDoc, MateRef) {
-    let to = fixture::plane(fixture::head(target));
-    let to = if facing { fixture::flip(to) } else { to };
-    let mut mate = fixture::mate(fixture::plane(fixture::head(placed)), to);
-    // Where the start cap faces the mated direction's opposite — unflipped
-    // against an end cap, or flipped against one an upended copy holds
+    let sense = if facing {
+        editor_core::MateSense::Opposed
+    } else {
+        editor_core::MateSense::Same
+    };
+    // Where the start cap faces the mated direction's opposite — the
+    // same way as an end cap, or opposed to one an upended copy holds
     // facing down — the copy stands upended, its `z` along `−z`.
-    if upended {
-        mate.orient = editor_core::Orientation::new(
+    let orient = if upended {
+        editor_core::Orientation::new(
             editor_core::SignedAxis::PlusX,
             editor_core::SignedAxis::MinusZ,
         )
-        .expect("x and z lie along two axes");
-    }
+        .expect("x and z lie along two axes")
+    } else {
+        editor_core::Orientation::IDENTITY
+    };
+    let mate = editor_core::Mate {
+        on: fixture::plane(fixture::head(placed)).into(),
+        to: fixture::plane(fixture::head(target)).into(),
+        sensed: Some(editor_core::Sensed { sense, orient }),
+    };
     let (doc, mate) = crate::fixture::constrain_with(
         doc,
         mate,

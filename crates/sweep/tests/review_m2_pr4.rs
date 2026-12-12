@@ -980,9 +980,8 @@ fn survives_mixed_turn_arcs_cap_certifies() {
     assert_eq!(axes.len(), 2);
     for (turn, z) in axes {
         match turn {
-            geom_core::Sign::Positive => assert!(z > 0.99),
-            geom_core::Sign::Negative => assert!(z < -0.99),
-            geom_core::Sign::Zero => panic!("arc with zero turn"),
+            geom_core::ArcSweep::Ccw => assert!(z > 0.99),
+            geom_core::ArcSweep::Cw => assert!(z < -0.99),
         }
     }
 }

@@ -2,11 +2,13 @@
 id: a-validated-arcs-turn-is-a-sign-that-admits-zero
 kind: issue
 title: A validated arc's turn is a Sign, so SegmentKind::Arc { turn: Zero } can be written and a check holds it off
-status: dispatched
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
 branch: boxfinish/arc-turn
+closed: 2026-12-06
+pr: 8365
 ---
 
 
@@ -69,3 +71,16 @@ one thing said twice provided that
 
 The span-and-turn shape was built before this ruling reached the lane
 and reverted on the branch; the review is of the reverted head.
+
+## Closed (PR 8365, 2026-12-06)
+
+An arc's turn is a two-valued `ArcSweep`, so a `Zero` turn cannot be
+written, and the one reader of an angle swept
+(`geom_core::Arc2::angle_swept`) takes the turn and checks it against
+the sweep's bracket in a debug build. What it leaves, each with its
+row: the variant's fields are public, so a turn disagreeing with its
+sweep can still be written free-standing
+(`a-free-standing-validated-segments-unit-direction-need-not-point-at-its-vertex`);
+the other signs whose zero a doc or one constructor excludes
+(`work/splice/a-walk-reading-past-is-a-sign-its-one-constructor-keeps-off-zero.md`,
+`work/sym/a-definite-outcome-is-a-sign-whose-zero-its-doc-excludes.md`).

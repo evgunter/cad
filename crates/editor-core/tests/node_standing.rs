@@ -492,7 +492,7 @@ fn reads(code: &str) -> usize {
 /// items are not read); a new reader reds, and the answer is to read
 /// through `Evaluation::usable` or to give the file its line here. A
 /// listed file that stops reading is not a red.
-const READERS: [(&str, &str); 28] = [
+const READERS: [(&str, &str); 29] = [
     (
         "crates/editor-core/src/eval/store.rs",
         "a drive's node store holds a node's result whole, value or refusal, as the run \
@@ -534,9 +534,9 @@ const READERS: [(&str, &str); 28] = [
     (
         "crates/editor-core/src/eval/members.rs",
         "the per-member schedule (D10 `[repetition]`) is the evaluator's at one value of the \
-         indices: it holds the result map as the evaluator writes it, overlays each member's \
-         raw values on the family's (a member's result where it has one, carrying the \
-         family it stands for, a failure poisoning its readers), and reads each \
+         indices: it holds the result map as the evaluator writes it, stands each member's \
+         results over it (a member's result where it has one, carrying the family it \
+         stands for, a failure poisoning its readers), and reads each \
          member's own result to write the family's: its values, or the refusal the family \
          refuses with naming the member (`MemberRefused`)",
     ),
@@ -564,6 +564,12 @@ const READERS: [(&str, &str); 28] = [
          built from what stands as `stand_in` reads it; the clearance's verifier reads the \
          `f64` rebuild's own map (`Witnessing`), a seat's content key off its result \
          (`Witnessing::read`) and its body through `stand_in`",
+    ),
+    (
+        "crates/editor-core/src/eval/results.rs",
+        "a reader's results, the evaluator's map or another reader's with a few entries \
+         replaced, hand back each entry as it is held; a projected read's leave out a \
+         FAILED entry and a family, which `value_as` answers as it answers an absent one",
     ),
     (
         "crates/editor-core/src/eval/measure.rs",
