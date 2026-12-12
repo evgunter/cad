@@ -154,3 +154,4 @@ Measured by TESSLANE's traces lane on main as it stood on 2026-12-08 (local debu
 - Trace 7i's disc less a tangent rod meshes clean at δ 0.01 and 5e-3. At δ 1e9 and 0.1 it still refuses `Triangulation`, as on main.
 - `a_closed_conic_in_the_partners_face`'s crescent ∩ and short-arc unions now pass `check_mesh`.
 - The keel ring turned "flipped and turned" (`meeting::poses`) has chains 5.6e-17 apart, not bitwise one, and meshes clean.
+- JOIN's batteries, each body through `tessellate` at δ 0.05 and then `check_mesh` (a throwaway hook): the outcome lines are identical on main (`d0a802066`) and the branch. `pierce_runs_battery`: 4326 bodies, all clean, and 210 runs with no body. `corner_pairs_battery`: 16271 bodies, all clean, and 109 with no body. The 18 and 86 census failures measured at `f9bf3bca` no longer reproduce on main; which change retired them was not traced.
