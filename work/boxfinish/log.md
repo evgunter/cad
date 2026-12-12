@@ -2027,3 +2027,32 @@ premise and leads the report.
 
 The first of the dual-slots unit's two reviews is in; nothing is done
 with it until the second is.
+
+## 2026-12-12 23:21 UTC: pose-rate merged (PR 8458)
+
+Merged at `1e9bcd0c24` on my own read of the fix pass's delta (two
+commits over the reviewed head plus a clean merge of main): `route`
+takes the tilt alone and reads its rate as `tilt.abs()`, so the two
+callers can no longer pass a rate that is not the tilt's magnitude; the
+threshold row's self-fixing count is deleted; the rounding charge's
+claim site says why no fixture can catch its removal (it outgrows the
+pad's spare only beyond about 270 m of coordinates); one spelling of
+the margin. Hosted: kernel fast set 2,729, both eps rows, lint, mesh
+and the closure run (13,606) green; `gate ok` red on the slow set's two
+reds, both red on main and both filed (the window oracle's pinned-red
+row on GREEN, the roster's `WALL_FRAME` on CIW).
+
+**N-1 is taken and not fixed, and its row carries it.** A pair of
+coplanar lines meeting at an end of their overlap (every corner, every
+tee) has a parallel margin that is a function of the pad alone, so
+between 2.9° and 29.9° it reads in band and leaves an escalation where
+main read Negative; a later read of the router decides every one (81
+calls in the suites; the reverse, where main escalated and the head
+does not, is 763). The table and counts are on
+`the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`,
+whose fix (abandoned attempts leave nothing) removes it.
+
+The lane's instrument note is worth keeping: a differential whose
+"main" mode re-derives main's input (it passed `s/c` as the tilt)
+reported eight answer changes that were the instrument's; the earlier
+form, with main's rate passed separately, found none.
