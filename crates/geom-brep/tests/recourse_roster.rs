@@ -130,6 +130,12 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("frame_seam"),
     NameCarrier::Call("apart_in_order_as"),
     NameCarrier::Call("agreed"),
+    NameCarrier::Call("settle_at_bounds"),
+    NameCarrier::Call("settle_at_sides"),
+    // The frame a wall surface is minted on (`curve_face::carrier_distance`),
+    // handed to `RigidMotion::from_axis_and_reference` and
+    // `from_aim_and_reference` by its const.
+    NameCarrier::Const("WALL_FRAME"),
     NameCarrier::Call("stops"),
     NameCarrier::Call("probe_pick"),
     NameCarrier::Call("span_incidence_as"),

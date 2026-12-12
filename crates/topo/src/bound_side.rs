@@ -1624,7 +1624,7 @@ mod tests {
     /// `tie` off it, and the reading every reading of it is taken on
     /// ([`crate::link::Cone::reading`]).
     fn tied_reading(tie: f64, band: Band) -> Reading<f64> {
-        let cone = crate::link::Cone::of(
+        let cone: crate::link::Cone<f64> = crate::link::Cone::of(
             Point3::origin(),
             vec![crate::link::Sector {
                 outward: Vec3::new(0.0, 0.0, 1.0),

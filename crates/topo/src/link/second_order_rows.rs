@@ -64,8 +64,8 @@ fn corner<T: Decide>(
     ends: [Bound<T>; 2],
 ) -> TangentPiece<T> {
     let fan = TangentFan::Corner {
-        d0,
-        d1,
+        d0: Dir::row(d0),
+        d1: Dir::row(d1),
         bounds: ends,
         spur: false,
     };
@@ -73,16 +73,21 @@ fn corner<T: Decide>(
 }
 
 /// A whole tangent plane at `p` of outward unit `m`.
+/// A tangent plane's reach stated exactly, for a row.
+fn ex<T: Decide>(l: f64) -> geom_brep::LeverBounds<T> {
+    geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::from_f64(l)))
+}
+
 fn whole<T: Decide>(p: Point3<T>, m: Vec3<T>) -> TangentPiece<T> {
     let fan = TangentFan::Inside {
-        reach: T::from_f64(2.0),
+        reach: ex(2.0),
         frame: [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
     };
     FaceSector::tangent(plane(p, m), true, m, p, fan, band()).expect("a whole plane")
 }
 
 fn read<T: Decide>(p: Point3<T>, pieces: Vec<TangentPiece<T>>) -> TouchVerdict {
-    rest::one_material(&Link::of_tangent(p, pieces).expect("a link"), band())
+    rest::one_material_tangent(&Link::of_tangent(p, pieces).expect("a link"), band())
 }
 
 fn is_horn<T: Real>(piece: &TangentPiece<T>) -> bool {
@@ -135,10 +140,13 @@ fn a_cusp_corner_reads_as_its_edges_bend<T: Decide>() {
             } else {
                 [v(0.0, k0, 0.0), v(0.0, k1, 0.0)]
             };
-            let got = second_order::cusp(p, m, (d, d1), bends, band()).map(|c| match c {
-                second_order::Cusp::Horn => true,
-                second_order::Cusp::Whole => false,
-            });
+            let got =
+                second_order::cusp(m, (Dir::row(d), Dir::row(d1)), bends, band()).map(
+                    |c| match c {
+                        second_order::Cusp::Horn => true,
+                        second_order::Cusp::Whole => false,
+                    },
+                );
             assert_eq!(got, horn, "{what} at {p:?}");
         }
     }
@@ -477,11 +485,11 @@ fn sheets_along_one_ray_part_by_their_bends_interval() {
 
 /// A horn at `p` of outward unit `m` along `ends`, held as built: what
 /// [`FaceSector::tangent`] keeps of a cusp corner it reads as one.
-fn horn<T: Real>(p: Point3<T>, m: Vec3<T>, ends: [(Vec3<T>, Bound<T>); 2]) -> TangentPiece<T> {
+fn horn<T: Decide>(p: Point3<T>, m: Vec3<T>, ends: [(Vec3<T>, Bound<T>); 2]) -> TangentPiece<T> {
     TangentPiece::Horn(Horn {
         outward: m,
         apex: p,
-        ends,
+        ends: ends.map(|(d, b)| (Dir::row(d), b)),
     })
 }
 
@@ -663,7 +671,7 @@ fn wedge_over_a_sheet<T: Decide>(
     let n = turned::<T>(0.0, 0.0, 1.0);
     let sheet = if let Some(r) = curved {
         let fan = TangentFan::Inside {
-            reach: T::from_f64(2.0),
+            reach: ex(2.0),
             frame: [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
         };
         let ball = geom::Surface::Sphere {
@@ -926,12 +934,21 @@ fn a_cusp_is_parted_only_past_the_escalation<T: Decide>() {
                 Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
             ),
         ] {
-            let got = second_order::cusp(p, m, (d, d), [v(0.0, 0.0, 0.0), v(0.0, k1, 0.0)], band())
-                .map(|c| matches!(c, second_order::Cusp::Horn));
+            let got = second_order::cusp(
+                m,
+                (Dir::row(d), Dir::row(d)),
+                [v(0.0, 0.0, 0.0), v(0.0, k1, 0.0)],
+                band(),
+            )
+            .map(|c| matches!(c, second_order::Cusp::Horn));
             assert_eq!(got, want, "k1 {k1} at {p:?}");
-            let got =
-                second_order::cusp(p, -m, (d, d), [v(0.0, k1, 0.0), v(0.0, 0.0, 0.0)], band())
-                    .map(|c| matches!(c, second_order::Cusp::Horn));
+            let got = second_order::cusp(
+                -m,
+                (Dir::row(d), Dir::row(d)),
+                [v(0.0, k1, 0.0), v(0.0, 0.0, 0.0)],
+                band(),
+            )
+            .map(|c| matches!(c, second_order::Cusp::Horn));
             assert_eq!(got, want, "turned over, k1 {k1} at {p:?}");
         }
     }
@@ -990,4 +1007,167 @@ fn a_thorn_is_read_over_the_tie_of_its_horns_f64() {
 #[test]
 fn a_thorn_is_read_over_the_tie_of_its_horns_interval() {
     a_thorn_is_read_over_the_tie_of_its_horns::<Interval>();
+}
+
+/// **Each reading one order down is levered at the least of the
+/// departures it reads** (the fix pass's mutant rows): a bend difference
+/// `k` across the ray reads `k·l²/2`, so with `k` a fifth of the band's
+/// zero it is Zero at the short arm 2 (`0.4` of the zero) and decided at
+/// the long arm 1e3 (`1e5` zeros). Every reader below reads it at 2, whichever of
+/// its operands is long. Red under the mutants that lever `cusp` at its
+/// first departure's arm, `one_circle` at its first arc's, and `thorns` at
+/// its first horn's. The wedge pairs pin the verdict of sheets along one
+/// ray: `parts` is called once for each bound on the ray
+/// (`rest::first_order`), so the short bound's own call reads at its arm.
+mod one_order_down_at_the_least_arm {
+    use super::*;
+
+    /// The bend difference: a fifth of the band's zero, so `k·2²/2` reads
+    /// Zero at the short arm and `k·1e6/2` decided at the long one at
+    /// every ε.
+    fn faint() -> f64 {
+        0.2 * band().zero()
+    }
+
+    #[test]
+    fn a_cusp_is_read_at_its_shorter_departure() {
+        let m = v::<f64>(0.0, 0.0, 1.0);
+        let (long, short) = (v::<f64>(1e3, 0.0, 0.0), v::<f64>(2.0, 0.0, 0.0));
+        for (d0, d1) in [(long, short), (short, long)] {
+            let got = second_order::cusp(
+                m,
+                (Dir::row(d0), Dir::row(d1)),
+                [v(0.0, 0.0, 0.0), v(0.0, faint(), 0.0)],
+                band(),
+            )
+            .map(|c| matches!(c, second_order::Cusp::Horn));
+            assert_eq!(
+                got,
+                Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
+                "|d0| {:?}: Zero at the shorter arm",
+                d0.norm()
+            );
+        }
+    }
+
+    #[test]
+    fn two_arcs_on_one_ray_are_one_circle_at_the_shorter_arm() {
+        let k = edges(2);
+        let m = v::<f64>(0.0, 0.0, 1.0);
+        let arc = |edge, bend: Vec3<f64>| Bound {
+            edge,
+            line: false,
+            circle: true,
+            bend,
+        };
+        let (a, c) = (arc(k[0], v(0.0, 1.0, 0.0)), arc(k[1], v(0.0, 1.0, faint())));
+        let (long, short) = (Dir::row(v(1e3, 0.0, 0.0)), Dir::row(v(2.0, 0.0, 0.0)));
+        for (qa, qc) in [(long, short), (short, long)] {
+            assert!(
+                second_order::one_circle((qa, a), (qc, c), m, Reading::plain(band())),
+                "|qa| {:?}: the bends Zero apart at the shorter arm",
+                qa.arm()
+            );
+        }
+    }
+
+    /// A thorn whose polygon one order down is a sliver: the edges' bends
+    /// `0`, `(0, 2, 0)` and `(0, 1, k)`, each face's two edges about 1
+    /// apart (its cusp decided at every arm) and each vertex about `k` off
+    /// the side across from it (the thorn's readings faint). The first
+    /// face's departures `first` long, the others 2.
+    fn faint_thorn(p: Point3<f64>, first: f64) -> Vec<TangentPiece<f64>> {
+        let keys = edges(3);
+        let [l, a, b] = [
+            bound(keys[0], [0.0; 3]),
+            bound(keys[1], [0.0, 2.0, 0.0]),
+            bound(keys[2], [0.0, 1.0, faint()]),
+        ];
+        let faces: [(Vec3<f64>, [Bound<f64>; 2], f64); 3] = [
+            (v(0.0, 0.0, -1.0), [a, l], first),
+            (v::<f64>(0.0, -faint(), 1.0).normalize(), [l, b], 2.0),
+            (v::<f64>(0.0, faint(), 1.0).normalize(), [b, a], 2.0),
+        ];
+        faces
+            .into_iter()
+            .map(|(m, ends, len)| {
+                let d = v::<f64>(len, 0.0, 0.0);
+                let piece = corner(p, m, (d, d), ends);
+                assert!(is_horn(&piece), "each face of the thorn a horn");
+                piece
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_thorn_is_read_at_its_shortest_horn() {
+        let p = Point3::origin();
+        let all_long = read(p, faint_thorn_at(p, [1e3; 3]));
+        assert!(
+            matches!(all_long, TouchVerdict::Rest(_)),
+            "every horn at 1e3: the thorn rests, {all_long:?}"
+        );
+        let got = read(p, faint_thorn(p, 1e3));
+        assert!(
+            !matches!(got, TouchVerdict::Rest(_)),
+            "Zero at the shortest horn's arm: {got:?}"
+        );
+    }
+
+    /// [`faint_thorn`] with every face's departures at its own length.
+    fn faint_thorn_at(p: Point3<f64>, lens: [f64; 3]) -> Vec<TangentPiece<f64>> {
+        let keys = edges(3);
+        let [l, a, b] = [
+            bound(keys[0], [0.0; 3]),
+            bound(keys[1], [0.0, 2.0, 0.0]),
+            bound(keys[2], [0.0, 1.0, faint()]),
+        ];
+        let faces: [(Vec3<f64>, [Bound<f64>; 2]); 3] = [
+            (v(0.0, 0.0, -1.0), [a, l]),
+            (v::<f64>(0.0, -faint(), 1.0).normalize(), [l, b]),
+            (v::<f64>(0.0, faint(), 1.0).normalize(), [b, a]),
+        ];
+        faces
+            .into_iter()
+            .zip(lens)
+            .map(|((m, ends), len)| {
+                let d = v::<f64>(len, 0.0, 0.0);
+                corner(p, m, (d, d), ends)
+            })
+            .collect()
+    }
+
+    /// [`two_wedges`] with the first pair's departures `la` long and the
+    /// second's `lb`, the bends `−1` and `−1 − k`.
+    fn faint_wedges(p: Point3<f64>, la: f64, lb: f64) -> Vec<TangentPiece<f64>> {
+        let k = edges(2);
+        let (e1, e2) = (
+            bound(k[0], [0.0, -1.0, 0.0]),
+            bound(k[1], [0.0, -1.0 - faint(), 0.0]),
+        );
+        let (xa, xb) = (v::<f64>(la, 0.0, 0.0), v::<f64>(lb, 0.0, 0.0));
+        vec![
+            corner(p, v(0.0, 1.0, 0.0), (-xa, xa), [e1, e1]),
+            corner(p, v(0.0, 0.0, 1.0), (xa, -xa), [e1, e1]),
+            corner(p, v(0.0, -1.0, 0.0), (-xb, xb), [e2, e2]),
+            corner(p, v(0.0, 0.0, -1.0), (xb, -xb), [e2, e2]),
+        ]
+    }
+
+    #[test]
+    fn sheets_along_one_ray_are_read_at_the_shortest_bound() {
+        let p = Point3::origin();
+        let unread = TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::Unreadable));
+        for (la, lb) in [(1e3, 2.0), (2.0, 1e3)] {
+            assert_eq!(
+                read(p, faint_wedges(p, la, lb)),
+                unread,
+                "pairs at {la} and {lb}: the edges at one point at the shorter arm"
+            );
+        }
+        assert!(
+            matches!(read(p, faint_wedges(p, 1e3, 1e3)), TouchVerdict::Rest(_)),
+            "both pairs at 1e3: apart"
+        );
+    }
 }

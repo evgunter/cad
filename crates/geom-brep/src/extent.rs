@@ -914,6 +914,19 @@ pub enum LeverBounds<T> {
 }
 
 impl<T: Real> LeverBounds<T> {
+    /// The bound at `side`.
+    pub fn at(self, side: LeverSide) -> Lever<T> {
+        match side {
+            LeverSide::Below => self.below(),
+            LeverSide::Above => self.above(),
+        }
+    }
+
+    /// Whether the length is known exactly.
+    pub fn is_exact(self) -> bool {
+        matches!(self, Self::Exact(_))
+    }
+
     /// The bound from below (the length itself where exact).
     pub fn below(self) -> Lever<T> {
         match self {
@@ -933,6 +946,19 @@ impl<T: Real> LeverBounds<T> {
     #[must_use]
     pub fn is_finite(self) -> bool {
         is_finite_length(self.below().length()) && is_finite_length(self.above().length())
+    }
+
+    /// The bounds on the greater of two lengths read from one point: each
+    /// bound the greater of the two's, exact where both are.
+    #[must_use]
+    pub fn max(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Exact(a), Self::Exact(b)) => Self::Exact(a.max(b)),
+            _ => Self::Between {
+                below: self.below().max(other.below()),
+                above: self.above().max(other.above()),
+            },
+        }
     }
 
     /// The bounds on the lesser of two lengths: each bound the lesser of
@@ -980,6 +1006,9 @@ impl<T: Real> EdgeReach<T> {
     ///
     /// - `topo::splitting::neighborhood`'s section germs, at the
     ///   departure's reach;
+    /// - `topo::link::Dir`, a bound's direction in a cone of directions,
+    ///   every reading of which is levered at its two bounds or at the
+    ///   lesser of two directions' (`topo::link::metric::settle_at_arm`);
     /// - `topo::boolean::fate::tip_wraps`, the least of a loop's half-turn
     ///   corners' levers from below, a corner's arm read at one bound
     ///   outside the door until part B
@@ -1369,13 +1398,199 @@ pub fn decide_at_lever_off<T: geom_core::Decide>(
     margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
     band: geom_core::Band,
 ) -> Result<geom_core::Decided, geom_core::Indeterminate> {
-    let read = |m| read_off(names, m, gap, band);
-    match lever {
-        LeverBounds::Exact(arm) => read(margin(arm)),
-        LeverBounds::Between { below, above } => {
-            agreed(names.1, read(margin(below))?, read(margin(above))?, band)
+    settle_at_bounds(
+        names.1,
+        lever,
+        |l| read_off(names, margin(l), gap, band),
+        band,
+    )
+}
+
+/// **One reading at both bounds of the length it is levered at**: `settle`
+/// decides the reading at a length by its caller's own rule (the band
+/// alone; a gap, [`decide_at_lever_off`]; a slack), once where the length
+/// is exact, else at each bound, and the two are agreed: a definite sign
+/// served at the bound from below, a Zero at the bound from above, and
+/// two that differ refused as their straddle under `straddle_name`
+/// (`geom_core::k_stats::straddle`). The door of one lever read at both
+/// bounds under a caller's rule ([`decide_at_lever_off`] with the gap
+/// rule, `topo::link::metric` with the link's slack rule); it, the two
+/// levers read together ([`decide_at_levers`]) and a reading off its
+/// point by a gap (`read_off`) agree through one private `agreed`.
+///
+/// # Errors
+///
+/// Either bound's refusal, or the straddle.
+pub fn settle_at_bounds<T: geom_core::Real, E: From<geom_core::Indeterminate>>(
+    straddle_name: &'static str,
+    lever: LeverBounds<T>,
+    settle: impl Fn(Lever<T>) -> Result<geom_core::Decided, E>,
+    band: geom_core::Band,
+) -> Result<geom_core::Decided, E> {
+    settle_at_sides(straddle_name, &[lever], |side| settle(lever.at(side)), band)
+}
+
+/// **A length or a sum of lengths known exactly or from both sides**: what
+/// [`settle_at_sides`] reads whether a reading needs both sides from.
+pub trait Bounded {
+    /// Whether it is known exactly, so one side reads it.
+    fn is_exact(&self) -> bool;
+}
+
+impl<T: Real> Bounded for LeverBounds<T> {
+    fn is_exact(&self) -> bool {
+        LeverBounds::is_exact(*self)
+    }
+}
+
+impl<T: Real> Bounded for Spread<T> {
+    fn is_exact(&self) -> bool {
+        self.exact
+    }
+}
+
+/// **`Σ wᵢ / lᵢ` over rays reaching `lᵢ`, bounded from both sides**: what
+/// a direction `v = Σ wᵢ·ûᵢ` drawn in a wedge is read over. Its far side
+/// along `v̂`, the distance to the segment joining the rays' far points,
+/// is `|v| / Σ(wᵢ / lᵢ)` ([`Spread::far_side`]). A term with `wᵢ > 0`
+/// falls as `lᵢ` grows and one with `wᵢ < 0` rises, so a weight's sign
+/// says which bound of its reach bounds the sum from which side: the sum
+/// is greatest (`most`, the far side's bound from below) with the
+/// positive weights' reaches from below and the negative ones' from
+/// above, least (`least`, its bound from above) the other way round.
+/// Exact where every reach is.
+#[derive(Clone, Copy, Debug)]
+pub struct Spread<T> {
+    most: T,
+    least: T,
+    exact: bool,
+}
+
+impl<T: geom_core::Decide> Spread<T> {
+    /// One ray of weight 1 reaching `reach`.
+    #[must_use]
+    pub fn of_reach(reach: LeverBounds<T>) -> Self {
+        Self {
+            most: T::one() / reach.below().length(),
+            least: T::one() / reach.above().length(),
+            exact: reach.is_exact(),
         }
     }
+
+    /// **The sum weighted by `w`**: the bounds kept where `w` is
+    /// positive, swapped where it is negative, both zero where it is the
+    /// point zero. `None` where `w`'s sign is not one for every value it
+    /// stands for (an enclosure about zero): then neither bound is known.
+    /// A structure decision ([`geom_core::structure_ascends`]), not one
+    /// against the band.
+    #[must_use]
+    pub fn weighted(self, w: T) -> Option<Self> {
+        let zero = T::zero();
+        if geom_core::structure_ascends(zero, w) {
+            Some(Self {
+                most: self.most * w,
+                least: self.least * w,
+                ..self
+            })
+        } else if geom_core::structure_ascends(w, zero) {
+            Some(Self {
+                most: self.least * w,
+                least: self.most * w,
+                ..self
+            })
+        } else if w.point_value() == Some(0.0) {
+            Some(Self {
+                most: zero,
+                least: zero,
+                exact: true,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// The two sums added: each bound the sum of the two's.
+    #[must_use]
+    pub fn plus(self, other: Self) -> Self {
+        Self {
+            most: self.most + other.most,
+            least: self.least + other.least,
+            exact: self.exact && other.exact,
+        }
+    }
+
+    /// The sum at `side`: the greatest it can be at the bounds from below,
+    /// the least at those from above.
+    #[must_use]
+    pub fn at(self, side: LeverSide) -> T {
+        match side {
+            LeverSide::Below => self.most,
+            LeverSide::Above => self.least,
+        }
+    }
+
+    /// **The far side along `v`, `|v| / Σ(wᵢ / lᵢ)`, from both sides**:
+    /// from below over the greatest sum, from above over the least. A
+    /// region's far distance along a direction, not a factor on a lever.
+    /// `None` where the least sum or `|v|` is not positive for every value
+    /// it stands for (the sum can vanish or change sign, or the rays
+    /// cancel): the direction then has no extent, and no lever of
+    /// non-positive length is made. A structure decision, as
+    /// [`Spread::weighted`]'s.
+    #[must_use]
+    pub fn far_side(self, norm: T) -> Option<LeverBounds<T>> {
+        let zero = T::zero();
+        let positive = |x: T| geom_core::structure_ascends(zero, x);
+        if !(positive(self.least) && positive(self.most) && positive(norm)) {
+            return None;
+        }
+        let below = Lever::of_consumed_extent(norm / self.most);
+        Some(if self.exact {
+            LeverBounds::Exact(below)
+        } else {
+            LeverBounds::Between {
+                below,
+                above: Lever::of_consumed_extent(norm / self.least),
+            }
+        })
+    }
+}
+
+/// **Which bound of every length a reading is levered at** ([`settle_at_sides`]):
+/// all of them from below together, or all from above together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeverSide {
+    /// Every length at its bound from below.
+    Below,
+    /// Every length at its bound from above.
+    Above,
+}
+
+/// **[`settle_at_bounds`] of a reading set by several lengths at once**,
+/// each known exactly or from both sides, every one rising the reading's
+/// magnitude as it grows: read once where every length `of` is exact, else
+/// with all of them from below and with all from above, agreed. A
+/// reading monotone in each length takes its extremes at those two, so
+/// an agreed verdict holds for every length between.
+///
+/// # Errors
+///
+/// Either side's refusal, or the straddle.
+pub fn settle_at_sides<B: Bounded, E: From<geom_core::Indeterminate>>(
+    straddle_name: &'static str,
+    of: &[B],
+    settle: impl Fn(LeverSide) -> Result<geom_core::Decided, E>,
+    band: geom_core::Band,
+) -> Result<geom_core::Decided, E> {
+    if of.iter().all(Bounded::is_exact) {
+        return settle(LeverSide::Below);
+    }
+    Ok(agreed(
+        straddle_name,
+        settle(LeverSide::Below)?,
+        settle(LeverSide::Above)?,
+        band,
+    )?)
 }
 
 /// One reading `m` taken off the point it stands for by up to `gap`:

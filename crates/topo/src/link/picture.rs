@@ -1,0 +1,450 @@
+//! **What a cone's rays and probes are: its picture.** A link of real
+//! points ([`super::FaceSector::of_face`], [`super::FaceSector::cleared`],
+//! the chord reading) and the Boolean's gathered cone hold points, each
+//! ray fixed by its point at its reach, and every length read off them
+//! is geometry. A cone of directions holds unit directions and their
+//! arms ([`super::Dir`]), and nothing in it is a direction times a lever.
+//! The cone's readers ([`super::Sector::place`], [`super::Cone::reads_given`],
+//! [`super::Cone::crossing`], [`super::Cone::winds`], …) are written once
+//! over these primitives; each picture supplies them.
+
+// census-origin: crates/topo/src/link.rs (the point picture's ball fold, moved
+// from `Link::of` with this file's readers).
+use super::{
+    ArcReach, Decide, Dir, Distance, LINK_AHEAD, LINK_AHEAD_STRADDLE, LINK_ARC_STRADDLE,
+    LINK_PLANE, LINK_PLANE_STRADDLE, LINK_WEDGE, LINK_WEDGE_STRADDLE, Point3, Reading, Sector,
+    Sign, Unsettled, Vec3, ahead_distance, ahead_settle, metric, on_plane, wedge_distance,
+    wedge_settle, within,
+};
+
+/// **What a link of a picture holds of the ball its wedges fill**: for
+/// points, the farthest wedge point and the ball's radius
+/// ([`PointBall`]); a cone of directions holds none, every reading of it
+/// already at its arm. The one part of a picture a [`super::Link`]'s
+/// type names.
+pub trait Pictured<T> {
+    /// The ball.
+    type Ball: Copy + core::fmt::Debug;
+}
+
+impl<T: geom_core::Real> Pictured<T> for Point3<T> {
+    type Ball = PointBall<T>;
+}
+
+/// **A ray or a probe of a cone, as its picture reads it**: every act a
+/// cone's readers take on one, about the cone's point `p`.
+pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
+    /// The reaches a parity arc's reference is read at, in turn: at the
+    /// probe's distance or extent, then out at the reference's own where
+    /// that reads nothing ([`ArcReach`]), in both pictures: a direction's
+    /// reference has an extent of its own as a point's has a reach.
+    const REACHES: &'static [ArcReach];
+
+    /// The ball the wedges `wedges` about `p` fill, inside each face's
+    /// `clear` radius where it has one.
+    fn ball_of(
+        p: Point3<T>,
+        wedges: impl Iterator<Item = (Self, Self)> + Clone,
+        clear: impl Iterator<Item = T>,
+    ) -> Self::Ball;
+
+    /// **`q` drawn into the ball**, where the picture confirms a reading
+    /// there; `None` where it has no ball to confirm in.
+    fn near(ball: Self::Ball, p: Point3<T>, q: Self) -> Option<Self>;
+
+    /// `self`'s side of sector `s`'s plane through `p`, read at `self`'s
+    /// own extent: the sector is what a direction lying over it may one
+    /// day be read against; today only its outward normal is read.
+    fn side(self, p: Point3<T>, s: &Sector<T, Self>, rd: Reading<T>) -> Result<Sign, Unsettled<T>>;
+
+    /// `x`'s side of the ray along `self` from `p`, in the plane of unit
+    /// normal `m`: Positive to its left about `m`.
+    fn turn(self, p: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Result<Sign, Unsettled<T>>;
+
+    /// The refusal of [`Picture::turn`] read Zero where only a side would do.
+    fn turn_zero(self, p: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Unsettled<T>;
+
+    /// Whether `x` lies ahead along the ray along `self` from `p`.
+    fn ahead(self, p: Point3<T>, x: Self, rd: Reading<T>) -> Result<Sign, Unsettled<T>>;
+
+    /// The refusal of [`Picture::ahead`] read Zero where only a side would do.
+    fn ahead_zero(self, p: Point3<T>, x: Self, rd: Reading<T>) -> Unsettled<T>;
+
+    /// `x`'s side of the plane through `p` of unit normal `m`, read over
+    /// the stretch the ray along `self` runs ([`super::Cone::closes`]).
+    fn side_along(self, p: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Option<Sign>;
+
+    /// `self`'s signed offset from the plane through `p` of unit normal
+    /// `n`, in metres: a point's own, a direction's far point from below.
+    fn offset(self, p: Point3<T>, n: Vec3<T>) -> T;
+
+    /// **Where the ray along `self` cuts the wedge `(a, b)`** in the plane
+    /// of unit normal `m` ([`super::Link::pieces`]): a point of its far
+    /// side, or the direction itself, drawn between the wedge's rays.
+    fn cut(self, p: Point3<T>, m: Vec3<T>, wedge: (Self, Self)) -> Option<Self>;
+
+    /// **`self`'s distance off a plane outside its sector, as the
+    /// widened stretch of a parity arc reads it** ([`super::Cone::against`]):
+    /// `|offset|` with the slack added, in metres in both pictures: one
+    /// rule with the stretch [`super::Cone::crossing`] widens by the band's
+    /// zero and the slack, also in metres.
+    fn off_reach(self, p: Point3<T>, n: Vec3<T>, slack: T) -> T {
+        self.offset(p, n).abs() + slack
+    }
+
+    /// The probe a fraction `t` of the way from `self` to `w`.
+    fn between(self, w: Self, t: T) -> Option<Self>;
+
+    /// The probe midway from `self` to `w`.
+    fn mid(self, w: Self) -> Option<Self>;
+
+    /// Where a quantity affine from `self` to `w`, `ox` at `self` and
+    /// `oy` at `w`, vanishes ([`on_plane`]), given the signs the two were
+    /// decided at (`Zero` where undecided). A point is the base's line
+    /// through the two, wherever it falls; a direction is `None` unless the
+    /// signs are opposite and nonzero, since `ox/(ox−oy)` then places
+    /// nothing between the ends and a direction past an end is
+    /// extrapolated.
+    fn meet(self, w: Self, x: (T, Sign), y: (T, Sign)) -> Option<Self>;
+
+    /// **Where the line through `self` and `w` meets the plane, wherever
+    /// it falls**, `ox` and `oy` the two ends' offsets: the base's point,
+    /// extrapolated past an end where the two are not decided apart. Read
+    /// by one reader alone, `rest::crosses`, and only to clear its in-band
+    /// note: what it claims is that where the piece can meet the plane at
+    /// all, it meets it outside the face, so a placement decidedly
+    /// [`super::Place::Outside`] clears the note and no other placement
+    /// decides anything. Where one end is decided and the other in band
+    /// the point lies within the in-band end's offset of it, and that
+    /// claim stands. Where both ends are in band it is a point of no
+    /// particular standing (its quotient divides two in-band offsets), and
+    /// the claim is not obviously covered: the base read it so, and so
+    /// does this; it is filed on the unit's track.
+    fn meet_to_clear(self, w: Self, ox: T, oy: T) -> Option<Self>;
+
+    /// A parity arc's two references off the wedge `(self, b)`, for the
+    /// probe `q` ([`ArcReach::reference`]): its centroid's, then its
+    /// rays' bisector's.
+    fn references(self, b: Self, p: Point3<T>, q: Self, arc: ArcReach) -> [Option<Self>; 2];
+
+    /// The probe `w` carried as a parity arc's end for the probe `q`.
+    fn carried(self, p: Point3<T>, q: Self, arc: ArcReach) -> Self;
+
+    /// That the arc from `self` to `w` reads ([`ArcReach::clears_as`]).
+    fn clears(
+        self,
+        p: Point3<T>,
+        w: Self,
+        arc: ArcReach,
+        rd: Reading<T>,
+    ) -> Result<(), Unsettled<T>>;
+}
+
+/// **A link of points' ball** ([`Pictured::Ball`]).
+#[derive(Clone, Copy, Debug)]
+pub struct PointBall<T> {
+    /// The farthest wedge point from `p`.
+    pub(crate) reach: geom_core::Lever<T>,
+    /// The radius of the ball about `p` the link's wedges fill: the
+    /// least distance from `p` to a wedge's far side, or to a cleared
+    /// sector's edge of the face ([`super::LinkFace::clear`]). Inside it
+    /// each of the link's faces covers its whole sector; a face of the
+    /// solid that reaches into the ball without being tied to the point
+    /// is not in the link, and is the backstop's to answer for (its
+    /// material probe and findings).
+    pub(crate) ball: T,
+}
+
+impl<T: Decide> Picture<T> for Point3<T> {
+    const REACHES: &'static [ArcReach] = &[ArcReach::Near, ArcReach::Out];
+
+    fn ball_of(
+        p: Point3<T>,
+        wedges: impl Iterator<Item = (Self, Self)> + Clone,
+        clear: impl Iterator<Item = T>,
+    ) -> PointBall<T> {
+        let reach = wedges
+            .clone()
+            .flat_map(|(a, b)| [a, b])
+            .map(|q| geom_brep::ExtentBall::point(q).lever_from(p))
+            .fold(
+                geom_brep::ExtentBall::point(p).lever(),
+                geom_core::Lever::max,
+            );
+        // No wedge fills no ball; a cleared sector's poison stays poison.
+        let near = wedges
+            .map(|(a, b)| super::to_segment(p, (a, b)))
+            .reduce(T::min)
+            .unwrap_or_else(T::zero);
+        PointBall {
+            reach,
+            ball: clear.fold(near, T::min),
+        }
+    }
+
+    fn near(ball: PointBall<T>, p: Point3<T>, q: Self) -> Option<Self> {
+        Some(within(p, q, ball.ball))
+    }
+
+    fn side(self, p: Point3<T>, s: &Sector<T, Self>, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
+        metric::settle_as(LINK_PLANE, Distance::of(self, p, s.outward), rd).map_err(Into::into)
+    }
+
+    fn turn(self, p: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
+        wedge_settle(p, m, self, x, rd)
+    }
+
+    fn turn_zero(self, p: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Unsettled<T> {
+        Unsettled::Zero(LINK_WEDGE, wedge_distance(p, m, self, x, rd))
+    }
+
+    fn ahead(self, p: Point3<T>, x: Self, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
+        ahead_settle(p, self, x, rd)
+    }
+
+    fn ahead_zero(self, p: Point3<T>, x: Self, rd: Reading<T>) -> Unsettled<T> {
+        Unsettled::Zero(LINK_AHEAD, ahead_distance(p, self, x, rd))
+    }
+
+    fn side_along(self, p: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Option<Sign> {
+        metric::sign_over(
+            LINK_PLANE,
+            Distance::of(within(p, x, (self - p).norm()), p, m),
+            rd,
+        )
+    }
+
+    fn offset(self, p: Point3<T>, n: Vec3<T>) -> T {
+        n.dot(self - p)
+    }
+
+    fn cut(self, p: Point3<T>, m: Vec3<T>, wedge: (Self, Self)) -> Option<Self> {
+        Some(super::ray_meets(p, m, self, wedge))
+    }
+
+    fn between(self, w: Self, t: T) -> Option<Self> {
+        Some(self + (w - self) * t)
+    }
+
+    fn mid(self, w: Self) -> Option<Self> {
+        Some(Point3::mid(self, w))
+    }
+
+    fn meet(self, w: Self, (ox, _): (T, Sign), (oy, _): (T, Sign)) -> Option<Self> {
+        Some(on_plane(self, w, ox, oy))
+    }
+
+    fn meet_to_clear(self, w: Self, ox: T, oy: T) -> Option<Self> {
+        Some(on_plane(self, w, ox, oy))
+    }
+
+    fn references(self, b: Self, p: Point3<T>, q: Self, arc: ArcReach) -> [Option<Self>; 2] {
+        let ray = (self - p).norm().min((b - p).norm());
+        [
+            (self - p) + (b - p),
+            (self - p).normalize() + (b - p).normalize(),
+        ]
+        .map(|c| Some(arc.reference(p, q, c, ray)))
+    }
+
+    fn carried(self, p: Point3<T>, q: Self, arc: ArcReach) -> Self {
+        arc.reference(p, q, self - p, (self - p).norm())
+    }
+
+    fn clears(
+        self,
+        p: Point3<T>,
+        w: Self,
+        arc: ArcReach,
+        rd: Reading<T>,
+    ) -> Result<(), Unsettled<T>> {
+        arc.clears_as(p, self, w, rd)
+    }
+}
+
+impl<T: geom_core::Real> Pictured<T> for Dir<T> {
+    type Ball = ();
+}
+
+/// **A cone of directions** ([`Dir`]): each reading is decided with every
+/// reach it is set by at its bound from below together and from above
+/// together ([`metric::settle_at_sides`]); a plane side at the direction's
+/// own extent, a turn or a lead at the lesser of its two operands'. A cut,
+/// a probe and a parity reference are drawn as the base drew its points:
+/// a cut stands at its wedge's far side along the cutting ray, a probe on
+/// the chord between two ends' far points (read from below, so its
+/// direction is fixed once), a reference at the wedge's far points' sum
+/// and its rays' unit bisector, each read over the far side along it.
+/// Offsets that place a meet are the far points' from below, in metres,
+/// as the base's. Readings are about the cone's point `p`: a sector on
+/// its own apex off `p` is read over the reading's slack, as every link's.
+impl<T: Decide> Picture<T> for Dir<T> {
+    const REACHES: &'static [ArcReach] = &[ArcReach::Near, ArcReach::Out];
+
+    fn ball_of(
+        _: Point3<T>,
+        _: impl Iterator<Item = (Self, Self)> + Clone,
+        _: impl Iterator<Item = T>,
+    ) {
+    }
+
+    fn near((): (), _: Point3<T>, _: Self) -> Option<Self> {
+        None
+    }
+
+    /// At the direction's own extent: a plane carries no arm, and the
+    /// base read its point at the point's own distance.
+    fn side(self, _: Point3<T>, s: &Sector<T, Self>, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
+        Dir::side(self, (LINK_PLANE, LINK_PLANE_STRADDLE), s.outward, rd).map_err(Into::into)
+    }
+
+    /// At the lesser of the two extents, the stretch both run, as the
+    /// base drew the farther point in to the nearer's distance.
+    fn turn(self, _: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
+        Dir::turn(self, (LINK_WEDGE, LINK_WEDGE_STRADDLE), m, x, rd).map_err(Into::into)
+    }
+
+    fn turn_zero(self, _: Point3<T>, m: Vec3<T>, x: Self, _: Reading<T>) -> Unsettled<T> {
+        let across = m.cross(self.unit().get());
+        Unsettled::Zero(
+            LINK_WEDGE,
+            Distance::of_dirs(self, across, x, geom_brep::LeverSide::Above),
+        )
+    }
+
+    /// At the lesser of the two extents, as [`Picture::turn`].
+    fn ahead(self, _: Point3<T>, x: Self, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
+        Dir::ahead(self, (LINK_AHEAD, LINK_AHEAD_STRADDLE), x, rd).map_err(Into::into)
+    }
+
+    fn ahead_zero(self, _: Point3<T>, x: Self, _: Reading<T>) -> Unsettled<T> {
+        Unsettled::Zero(
+            LINK_AHEAD,
+            Distance::of_dirs(self, self.unit().get(), x, geom_brep::LeverSide::Above),
+        )
+    }
+
+    /// `x` against the plane of normal `m` through the line of `self`, at
+    /// the lesser of the two extents, as [`Picture::turn`].
+    fn side_along(self, _: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Option<Sign> {
+        Dir::against(self, (LINK_PLANE, LINK_PLANE_STRADDLE), m, x, rd).ok()
+    }
+
+    /// The far point's offset from below, in metres, as the base's.
+    fn offset(self, _: Point3<T>, n: Vec3<T>) -> T {
+        Distance::of_dir(self, n, geom_brep::LeverSide::Below).metres_of()
+    }
+
+    /// A cut stands at the wedge's far side along the cutting ray: its
+    /// unit `r̂ = α·â + β·b̂` in the wedge's plane, the wedge's own rays
+    /// weighted so; the cutting ray's reach does not enter. Its caller
+    /// (`Link::pieces`) has decided the ray strictly inside the wedge, so
+    /// `α` and `β` are positive; where rounding leaves one of no single
+    /// sign the cut has no extent and the piece refuses ([`Dir::drawn`]).
+    fn cut(self, _: Point3<T>, m: Vec3<T>, (a, b): (Self, Self)) -> Option<Self> {
+        let (r, ua, ub) = (self.unit().get(), a.unit().get(), b.unit().get());
+        let d = ua.cross(ub).dot(m);
+        let alpha = r.cross(ub).dot(m) / d;
+        let beta = ua.cross(r).dot(m) / d;
+        Dir::drawn(a, alpha / a.sum_norm(), b, beta / b.sum_norm())
+    }
+
+    /// The probe on the chord between the two ends' far points from
+    /// below, `(1 − t)·P₀ + t·P₁`.
+    fn between(self, w: Self, t: T) -> Option<Self> {
+        let below = geom_brep::LeverSide::Below;
+        Dir::drawn(
+            self,
+            (T::one() - t) / self.spread(below),
+            w,
+            t / w.spread(below),
+        )
+    }
+
+    fn mid(self, w: Self) -> Option<Self> {
+        self.between(w, T::from_f64(0.5))
+    }
+
+    fn meet(self, w: Self, (ox, sx): (T, Sign), (oy, sy): (T, Sign)) -> Option<Self> {
+        if opposite(sx, sy) {
+            self.meet_to_clear(w, ox, oy)
+        } else {
+            None
+        }
+    }
+
+    /// The chord's point at `ox/(ox − oy)`, past an end where it falls
+    /// there, as the base's point. Past an end one weight is negative, so
+    /// the sum `Σ(wᵢ / lᵢ)` is bounded with that end's reach the other way
+    /// round; where it can vanish or change sign the point has no extent
+    /// and `None` keeps the note ([`Dir::drawn`]).
+    fn meet_to_clear(self, w: Self, ox: T, oy: T) -> Option<Self> {
+        self.between(w, ox / (ox - oy))
+    }
+
+    /// The base's two: the far points' sum, and the rays' unit bisector,
+    /// each at the probe's extent ([`ArcReach::Near`]) or out at the
+    /// greater of that and the wedge's shorter ray's
+    /// ([`ArcReach::Out`]), as the point picture carries its references.
+    fn references(self, b: Self, _: Point3<T>, q: Self, arc: ArcReach) -> [Option<Self>; 2] {
+        let centroid = self.mid(b);
+        let bisector = Dir::drawn(self, T::one() / self.sum_norm(), b, T::one() / b.sum_norm());
+        let ray = self.arm().min(b.arm());
+        [centroid, bisector].map(|c| c.map(|c| Dir::carried_to(c.unit(), arc_extent(arc, q, ray))))
+    }
+
+    /// The end `self` at the probe's extent ([`ArcReach::Near`]) or out at
+    /// the greater of that and its own ([`ArcReach::Out`]), as the point
+    /// picture carries an end.
+    fn carried(self, _: Point3<T>, q: Self, arc: ArcReach) -> Self {
+        Dir::carried_to(self.unit(), arc_extent(arc, q, self.arm()))
+    }
+
+    /// The chord between the two ends' far points, each end at its own
+    /// extent and the chord read at each bound, as the base read the
+    /// segment between its two points.
+    fn clears(
+        self,
+        _: Point3<T>,
+        w: Self,
+        arc: ArcReach,
+        rd: Reading<T>,
+    ) -> Result<(), Unsettled<T>> {
+        let name = arc.name();
+        let d = metric::settle_at_sides(
+            (name, LINK_ARC_STRADDLE),
+            &[self.spreads(), w.spreads()],
+            |side| (Distance::of_chord(self, w, side), rd),
+        )?;
+        match d.sign {
+            Sign::Positive => Ok(()),
+            _ => Err(Unsettled::Zero(
+                name,
+                Distance::of_chord(self, w, geom_brep::LeverSide::Above),
+            )),
+        }
+    }
+}
+
+/// Whether two decided signs are opposite and neither is zero: the one case
+/// in which [`Picture::meet`] places a direction between its ends.
+fn opposite(a: Sign, b: Sign) -> bool {
+    matches!(
+        (a, b),
+        (Sign::Positive, Sign::Negative) | (Sign::Negative, Sign::Positive)
+    )
+}
+
+/// **The extent a parity arc's far end is read at** ([`ArcReach`]): the
+/// probe `q`'s, or out at the greater of that and `ray`, the end's own
+/// reach, as [`ArcReach::reference`] places a point.
+fn arc_extent<T: Decide>(
+    arc: ArcReach,
+    q: Dir<T>,
+    ray: geom_brep::LeverBounds<T>,
+) -> geom_brep::LeverBounds<T> {
+    match arc {
+        ArcReach::Near => q.arm(),
+        ArcReach::Out => q.arm().max(ray),
+    }
+}
