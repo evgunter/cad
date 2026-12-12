@@ -837,7 +837,7 @@ fn closing_row(shown: &[StepRow]) -> Option<(usize, Step<f64>)> {
     let (_, Step::At(start)) = steps.next()? else {
         return None;
     };
-    let (at, last) = steps.last()?;
+    let (at, last) = steps.next_back()?;
     let on_start =
         |end: &Target<f64>| matches!(end, Target::Point(end) if end.equals_exactly(*start));
     let closed = match last {

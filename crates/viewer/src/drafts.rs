@@ -2209,7 +2209,7 @@ pub(crate) fn template_steps(kind: ShapeKind, room: TemplateRoom<'_>) -> (Vec<St
         }
         _ => {
             let (width, height) = (round_down(0.5 * w, step), round_down(0.5 * h, step));
-            let half_diagonal = 0.5 * width.hypot(height);
+            let half_diagonal = 0.5 * length_of(width, height);
             let scale = (clear / (1.5 * half_diagonal)).min(1.0);
             let shrink = |side: f64| {
                 if scale < 1.0 {
@@ -2265,7 +2265,7 @@ fn free_spot(
                 .iter()
                 .map(|points| distance_to(points, at))
                 .fold(f64::INFINITY, f64::min);
-            let off = (at[0] - centre[0]).hypot(at[1] - centre[1]);
+            let off = length_of(at[0] - centre[0], at[1] - centre[1]);
             if best.is_none_or(|(_, was, was_off)| clear > was || (clear == was && off < was_off)) {
                 best = Some((at, clear, off));
             }
@@ -2287,12 +2287,23 @@ fn round_step(about: f64, unit: f64) -> f64 {
     if !(in_unit.is_finite() && in_unit > 0.0) {
         return unit;
     }
-    let decade = 10f64.powf(in_unit.log10().floor());
+    let mut decade = 1.0;
+    while decade * 10.0 <= in_unit {
+        decade *= 10.0;
+    }
+    while decade > in_unit {
+        decade /= 10.0;
+    }
     let mantissa = [5.0, 2.0, 1.0]
         .into_iter()
         .find(|&each| each * decade <= in_unit)
         .unwrap_or(1.0);
     mantissa * decade * unit
+}
+
+/// The length of `(dx, dy)`.
+fn length_of(dx: f64, dy: f64) -> f64 {
+    (dx.powi(2) + dy.powi(2)).sqrt()
 }
 
 /// `value` rounded down to a whole number of `step`s, at least one.
@@ -2340,7 +2351,7 @@ fn distance_to(points: &[[f64; 2]], at: [f64; 2]) -> f64 {
             } else {
                 0.0
             };
-            (at[0] - a[0] - t * dx).hypot(at[1] - a[1] - t * dy)
+            length_of(at[0] - a[0] - t * dx, at[1] - a[1] - t * dy)
         })
         .fold(f64::INFINITY, f64::min)
 }
