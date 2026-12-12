@@ -20772,13 +20772,14 @@ mod certify_escalation_rows {
                         operand: geom::SurfaceKind::Torus,
                         bound: 2.0e-8,
                         margin: geom_core::MarginDiag::value(2.0e-8),
+                        stop: geom_brep::HullStop::Stall,
                         width: 2.0e-15,
                         extent: 3.0,
                     },
                 )),
                 "the check's certified bound on how far it strays from its faces does not clear \
-                 the tolerance, the kernel's approximation limit. The bound lies far above the \
-                 curve's own enclosure width. Recourse: loosen the tolerance, as a last resort; \
+                 the tolerance, the kernel's approximation limit. Halving the curve's spans \
+                 stopped lowering the bound. Recourse: loosen the tolerance, as a last resort; \
                  this refusal may indicate a kernel bug worth reporting",
             ),
             // A span shorter than the tolerance is a length a user may

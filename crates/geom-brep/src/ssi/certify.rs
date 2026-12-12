@@ -1084,10 +1084,12 @@ pub const SSI_HULL_CUTS: usize = 1024;
 
 /// Where a hull limb's subdivision stopped.
 pub(crate) enum Subdivided<P = ()> {
-    /// On the bound over the whole carrier: it cleared the band's zero,
-    /// or the budget ran out or the bound stopped falling, first. The
-    /// hull is the round's with the lowest bound.
-    Bound(Hull<P>),
+    /// On the bound over the whole carrier, and what ended the rounds
+    /// there: the bound cleared the band's zero
+    /// ([`crate::HullStop::Cleared`]), or the crate's stop rule ended
+    /// them first ([`crate::HullStop::Stall`], [`crate::HullStop::Work`]).
+    /// The hull is the round's with the lowest bound.
+    Bound(Hull<P>, crate::HullStop),
     /// On a break whose value is certified past the band's zero.
     Value {
         hull: Hull<P>,
@@ -1112,7 +1114,9 @@ pub(crate) enum Subdivided<P = ()> {
 /// the bound over the whole carrier is refused. An idle round takes no
 /// action of its own here: the next round halves the worst spans as any
 /// round does. Every round's bound is certified, so the limb is read on
-/// the lowest. That is a bound which stopped falling, not a floor.
+/// the lowest. That is a bound which stopped falling, not a floor; the
+/// stop that ended the rounds rides the result ([`crate::HullStop`]),
+/// and a refusal on the bound names it.
 /// Every round's hull is the composite's own, cut from each Bézier segment's row
 /// ([`CurveCertData::with_breaks`], the surface residual's extra
 /// breaks), so each piece's coefficients enclose that piece and no cut
@@ -1126,7 +1130,7 @@ pub(crate) enum Subdivided<P = ()> {
 /// own that only this caller reads. A round costs its hull's
 /// [`Hull::work`].
 ///
-/// Three outcomes follow from that and are the code's, not accidents:
+/// Four outcomes follow from that and are the code's, not accidents:
 /// - a first hull whose composite already costs more than
 ///   [`SSI_HULL_WORK`] (its work plus the round's cuts) gets no round at
 ///   all, so a refusal on its bound is a refusal on an unsubdivided
@@ -1149,27 +1153,14 @@ pub(crate) fn subdivide<P, E>(
     hull: impl Fn(&[f64]) -> Result<Hull<P>, E>,
     band: Band,
 ) -> Result<Subdivided<P>, E> {
-    subdivide_until(hull, band, |_| false)
-}
-
-/// [`subdivide`] with one stop more: a round whose hull `floored` calls
-/// at its floor — a bound no halving can take lower, read off the
-/// round's own data — stops on the lowest hull as the other stops do,
-/// so rounds that cannot clear are not spent. It is asked after the
-/// band and the break's value, so a hull that clears or shows a miss
-/// still says so.
-pub(crate) fn subdivide_until<P, E>(
-    hull: impl Fn(&[f64]) -> Result<Hull<P>, E>,
-    band: Band,
-    floored: impl Fn(&Hull<P>) -> bool,
-) -> Result<Subdivided<P>, E> {
+    use crate::HullStop;
     let mut cuts: Vec<f64> = Vec::new();
     let mut descent: Option<Descent<Hull<P>>> = None;
     let mut work = Work::new(SSI_HULL_WORK);
     loop {
         let h = hull(&cuts)?;
         if clears(h.sup, band) {
-            return Ok(Subdivided::Bound(h));
+            return Ok(Subdivided::Bound(h, HullStop::Cleared));
         }
         // Against a NURBS operand the value is the bound's own quantity
         // at a point, a bound on the miss and not the miss: past the
@@ -1183,19 +1174,22 @@ pub(crate) fn subdivide_until<P, E>(
         // Nothing left to halve, or a refused (NaN) bound, which steers
         // nothing: the loop's own exhaustion. A NaN never lowers the
         // lowest bound, so a later round's NaN stops on the earlier
-        // certified hull. A bound at its floor is exhausted the same
-        // way: no round would take it lower.
-        let exhausted = next.is_empty() || h.sup.is_nan() || floored(&h);
+        // certified hull.
+        let exhausted = next.is_empty() || h.sup.is_nan();
         next.truncate(SSI_HULL_CUTS - cuts.len());
         // On the first hull nothing is spent, so a composite over the
         // budget stops here unsubdivided.
         let cost = h.work + next.len();
         let wall = (next.is_empty() || !work.admits(cost)).then_some(());
         let rounds = Descent::after(descent.take(), h.sup, h);
-        // Every stop reads the limb on the lowest hull, so which stop
-        // spoke is not read here.
-        if rounds.stop(exhausted, wall).is_some() {
-            return Ok(Subdivided::Bound(rounds.into_lowest().1));
+        // Every stop reads the limb on the lowest hull; which one spoke
+        // rides the result for the refusal's story.
+        if let Some(stop) = rounds.stop(exhausted, wall) {
+            let stop = match stop {
+                Stop::Stall => HullStop::Stall,
+                Stop::Wall(()) => HullStop::Work,
+            };
+            return Ok(Subdivided::Bound(rounds.into_lowest().1, stop));
         }
         descent = Some(rounds);
         cuts.extend(next.iter().map(|s| s.mid()));
@@ -1255,7 +1249,7 @@ pub(crate) fn hull_limb<T: Decide>(
     at: &mut Refused,
 ) -> Result<T, SsiError> {
     let hull = match stopped {
-        Subdivided::Bound(hull) => hull,
+        Subdivided::Bound(hull, _) => hull,
         Subdivided::Value { hull, at: t, floor } => {
             let decided = decide_reported(arm.value, Margin::<T>::bound(floor), band);
             at.spans.push(RefusedSpan { lo: t, hi: t });
@@ -3434,10 +3428,10 @@ mod tests {
     }
 
     /// Runs [`super::subdivide`] with round `k`'s hull bounded by
-    /// `bound(k)`, returning the bound it stopped on and how many hulls
-    /// it built.
+    /// `bound(k)`, returning the bound it stopped on, how many hulls it
+    /// built and the stop that ended the rounds.
     #[allow(clippy::panic)]
-    fn subdivided(bound: impl Fn(usize) -> f64) -> (f64, usize) {
+    fn subdivided(bound: impl Fn(usize) -> f64) -> (f64, usize, crate::HullStop) {
         use super::{Subdivided, subdivide};
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap_or_else(|e| panic!("{e}"));
         let calls = core::cell::Cell::new(0);
@@ -3447,82 +3441,33 @@ mod tests {
             Ok::<_, ()>(flat_hull(cuts, bound(k)))
         };
         match subdivide(hull, band) {
-            Ok(Subdivided::Bound(h)) => (h.sup, calls.get()),
+            Ok(Subdivided::Bound(h, stop)) => (h.sup, calls.get(), stop),
             Ok(Subdivided::Value { .. }) => panic!("no break value is certified"),
             Err(()) => panic!("the synthetic hull does not refuse"),
         }
     }
 
-    /// **The rounds stop at the floor their data sets** (limb 2's round
-    /// stop, [`super::subdivide_until`], with limb 2's own predicate,
-    /// [`crate::pcurve_cache::projected::round_floored`]: the bound within
-    /// 16× the net's rounding, that rounding 16× the band's zero, and
-    /// the bound not halved by the last round): with every round's bound at twice a
-    /// rounding that halving does not lower — a family scalar's carrier
-    /// spread over its box — the second hull is the last one built, and
-    /// the limb reads the bound; without the stop the same hulls are
-    /// rebuilt round after round until the stall rule ends them. A bound
-    /// still falling tenfold a round goes on below the rounding, and a
-    /// hull that clears is still read as clearing.
-    #[test]
-    #[allow(clippy::panic)]
-    fn the_rounds_stop_once_the_bound_is_within_the_floor() {
-        use super::{Subdivided, subdivide_until};
-        let band = geom_core::Band::new(1e-9, 1e-8).unwrap_or_else(|e| panic!("{e}"));
-        let run = |stop: bool, sup: &dyn Fn(usize) -> f64, floor: f64| {
-            let calls = core::cell::Cell::new(0);
-            let hull = |cuts: &[f64]| {
-                let k = calls.get();
-                calls.set(k + 1);
-                Ok::<_, ()>(flat_hull(cuts, sup(k)))
-            };
-            let last = core::cell::Cell::new(None::<f64>);
-            let floored = |h: &super::Hull| {
-                let before = last.replace(Some(h.sup));
-                stop && crate::pcurve_cache::projected::round_floored(h.sup, before, floor, band)
-            };
-            match subdivide_until(hull, band, floored) {
-                Ok(Subdivided::Bound(h)) => (h.sup, calls.get()),
-                _ => panic!("the synthetic hull stops on its bound"),
-            }
-        };
-        let flat = |_: usize| 0.8;
-        assert_eq!(run(true, &flat, 0.4), (0.8, 2));
-        let (sup, rounds) = run(false, &flat, 0.4);
-        assert_eq!(sup, 0.8);
-        assert!(rounds > 2, "without the stop the rounds go on: {rounds}");
-        let falling = |k: usize| 1e-3 * 0.1_f64.powi(i32::try_from(k).unwrap_or(0));
-        let (cleared, _) = run(true, &falling, 0.4);
-        assert!(
-            cleared <= band.zero(),
-            "a bound falling tenfold a round goes on below the rounding until it clears: \
-             {cleared:e}"
-        );
-        let (_, near) = run(true, &|_| 2e-9, 1.5e-9);
-        assert!(
-            near > 2,
-            "a rounding near the band leaves the rounds on: {near}"
-        );
-        assert_eq!(
-            run(true, &|_| 1e-12, 0.4),
-            (1e-12, 1),
-            "a hull that clears clears"
-        );
-    }
-
     /// **The subdivision stalls on the second round that does not lower
-    /// the lowest bound,** and reads the limb on that lowest bound:
-    /// round 1 rises, round 2 recovers part of the way, and round 3,
-    /// which would clear, is never built.
+    /// the lowest bound,** reads the limb on that lowest bound and says
+    /// the stall ended it: round 1 rises, round 2 recovers part of the
+    /// way, and round 3, which would clear, is never built. A bound that
+    /// never moves stalls on its third hull, far inside the work budget;
+    /// a hull that clears says so.
     #[test]
     fn the_subdivision_stalls_on_two_idle_rounds_against_the_lowest_bound() {
-        assert_eq!(subdivided(|k| [1.0, 2.0, 1.5, 1e-12][k]), (1.0, 3));
+        use crate::HullStop::{Cleared, Stall};
+        assert_eq!(subdivided(|k| [1.0, 2.0, 1.5, 1e-12][k]), (1.0, 3, Stall));
         // One idle round is let pass.
-        assert_eq!(subdivided(|k| [1.0, 2.0, 0.5, 1e-12][k]), (1e-12, 4));
+        assert_eq!(
+            subdivided(|k| [1.0, 2.0, 0.5, 1e-12][k]),
+            (1e-12, 4, Cleared)
+        );
+        assert_eq!(subdivided(|_| 0.8), (0.8, 3, Stall), "a flat bound stalls");
     }
 
     /// **Unbounded hulls are not idle,** so a run of them halves on
-    /// until a work bound stops it, and reads the first hull's `+∞`.
+    /// until a work bound stops it, reads the first hull's `+∞`, and says
+    /// the work ended it.
     /// Every span is halved each round, so round `k` recomputes `2^k`
     /// spans: rounds 0 to 10 add 1023 cuts, round 10 is held to the one
     /// cut [`super::SSI_HULL_CUTS`] has left, and round 11 has none, so
@@ -3530,7 +3475,10 @@ mod tests {
     /// [`super::SSI_HULL_WORK`].
     #[test]
     fn a_run_of_unbounded_hulls_halves_to_the_cut_cap() {
-        assert_eq!(subdivided(|_| f64::INFINITY), (f64::INFINITY, 12));
+        assert_eq!(
+            subdivided(|_| f64::INFINITY),
+            (f64::INFINITY, 12, crate::HullStop::Work)
+        );
     }
 
     /// **Limb 3's construction site carries the verdict and the margin
@@ -6015,8 +5963,14 @@ mod tests {
                 data: (),
             };
             let mut at = super::Refused::default();
-            let err = hull_limb::<Interval>(arm, Subdivided::Bound(hull), 0.0, band, &mut at)
-                .expect_err("a bound in the band escalates");
+            let err = hull_limb::<Interval>(
+                arm,
+                Subdivided::Bound(hull, crate::HullStop::Stall),
+                0.0,
+                band,
+                &mut at,
+            )
+            .expect_err("a bound in the band escalates");
             let SsiError::CertificateEscalated { ref cause, .. } = err else {
                 panic!("{}: not the escalation: {err:?}", arm.sup);
             };

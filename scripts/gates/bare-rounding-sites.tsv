@@ -79,7 +79,6 @@ crates/geom-brep/src/props/loop_area.rs	test	1	oracle
 crates/geom-brep/src/props/quad/rotational/swap_rows/torus.rs	test	1	oracle
 crates/geom-brep/src/props/quad/trimmed.rs	test	1	oracle
 crates/geom-brep/src/props/spiric.rs	test	1	oracle
-crates/geom-brep/src/recourse.rs	prod	1	re-pose
 crates/geom-brep/src/ssi.rs	test	1	oracle
 crates/geom-brep/src/ssi/certify.rs	prod	1	pose
 crates/geom-brep/src/ssi/certify.rs	test	2	oracle
@@ -243,7 +242,6 @@ crates/topo/src/solid_contain.rs	prod	5	re-pose
 crates/topo/src/spline_region_rows.rs	test	45	oracle
 crates/topo/src/spline_trim.rs	prod	36	re-pose
 crates/topo/src/spline_trim.rs	test	2	oracle
-crates/topo/src/test_support_samples.rs	test	1	oracle
 crates/topo/src/transform.rs	test	1	oracle
 crates/topo/src/vertex_section.rs	prod	6	re-pose
 crates/topo/tests/a_seamless_pipe_cut_by_an_oblique_plane_measures.rs	test	1	oracle
