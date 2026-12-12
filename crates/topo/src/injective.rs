@@ -54714,8 +54714,7 @@ mod tied_rows {
     #[test]
     fn a_curved_corner_inside_the_carrier_is_read_negative_and_parted() {
         let inner = cylinder(p3(0.0, 0.5, 0.0), v3(1.0, 0.0, 0.0), 0.5);
-        let kappa = curving(&bore_carrier(), &inner_corner(&inner), band())
-            .unwrap();
+        let kappa = curving(&bore_carrier(), &inner_corner(&inner), band()).unwrap();
         assert!(kappa.hi() < 0.0, "inside the carrier: {kappa:?}");
         assert!(corner_parted(inner_corner(&inner), &[key(2)]), "parted");
     }
@@ -54740,8 +54739,7 @@ mod tied_rows {
         )
         .unwrap();
         let inner = cylinder(p3(0.0, 0.5, 0.0), v3(1.0, 0.0, 0.0), 0.5);
-        let curved = curving(&bore_carrier(), &inner_corner(&inner), band())
-            .unwrap();
+        let curved = curving(&bore_carrier(), &inner_corner(&inner), band()).unwrap();
         for (what, kappa, want) in [
             ("the plane", flat, 0.25),
             ("the inner cylinder", curved, -0.1),
