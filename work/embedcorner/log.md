@@ -2178,3 +2178,11 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **Ev's question, after the trace:** an edge leaving a vertex, shared alone, tangent into another face's corner. Should tier 3 keep it as a fact? All three designers lean yes. They split on whether the fact carries an arm (A) or only the side (C).
     - It goes to an `[ev]` PR once `embedcorner/crosses-trace` traces the 20 Plane/Cylinder `Crosses` at d ≈ 2.28e-10. The trace decides which question it is.
     - The designers' sessions are kept for that.
+
+- 2026-12-12 22:50Z — **The crosses trace reported** (lane archived).
+  - **Not live:** no gate asks the verdict door for these bodies, so the row is re-banded P0 → P1.
+  - **Cause:** EMBEDCONE's PR 8930 (the cell floor) lets touching pairs split past depth 40, onto the distance path. EMBEDWALK's 8991 and 8948 are cleared.
+  - **Mechanism:** `Local` decides a cell clear of the shared vertex at first order, though the faces are still within the band there.
+  - **Fix home:** the ratified, unbuilt "rest of an edge … to where it first leaves the band" (DESIGN's three distances), which is EMBED's PR 8408. The row is parked on that unit.
+  - Notes are left on EMBED's log (witnesses for 8408), EMBEDCONE's and EMBEDWALK's.
+- **Design fork, final round (round 2):** the trace has gone to designers A, B and C. Each is asked what is left for Ev once 8408 is built, and whether the tie should carry an arm. The `[ev]` PR follows their answers.
