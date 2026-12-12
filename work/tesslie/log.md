@@ -151,3 +151,9 @@ The four P1 rows and what each gets:
   - PR 8835 (`trig_at` rewrite) went from full single to **dual** (two Opus) at review time. The cause turned out to be a certified-interval enclosure in a primitive that every props caller reads, where a defect is silent unsoundness.
   - PR 8837 (horn cusp): full single (Opus), as dispatched.
   - Dispatched `tesslie/finished-body` (`tessellate-takes-the-finished-body`): **full** single (Opus). It changes a public signature across the viewer, the Python door and the fixtures. The census's move to every build follows `tesslie/tie-ids`.
+- 2026-12-12 — (TESSLIE orchestrator) **PR 9046 merged: a straight tie meshes on distinct ids.** `two-coincident-edges-between-one-vertex-pair-mesh-non-manifold` (P1) is closed. Review (full single, Opus): APPROVE WITH FIXES. The JOIN batteries were byte-identical over 20,916 lines, and non-tie two-edge loops did not move. The fix pass:
+  - narrowed `tie_chains_apart` so a defect off the tie's chains still panics;
+  - reached the debug arm's typed branch with a row;
+  - closed the trap the unit's own fix had opened: the census had copied check_mesh's rule, so the verdict now has one home, `validate::EdgeUses`, with `boundary::directed_sides`.
+
+  Merged over one inherited red: the slow set's `a_closed_conic_in_the_partners_face::a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent`, a boolean `TiedVertexUnread CurveAlike`, red at the merge base and filed as `work/green/main-reds-ring-clearance-counts-and-ray-wall-bore-under-all-features.md`. Retiring `TieChainsApart` is scheduled on `a-ties-edges-are-chorded-alike-from-its-contact-records`.

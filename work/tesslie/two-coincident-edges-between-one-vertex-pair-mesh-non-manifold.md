@@ -2,10 +2,12 @@
 id: two-coincident-edges-between-one-vertex-pair-mesh-non-manifold
 kind: issue
 title: Two coincident edges between one vertex pair mesh as one segment of four triangles, which check_mesh refuses
-status: open
+status: closed
 opened: 2026-10-02
 priority: P1
 cost: M
+closed: 2026-12-12
+pr: 9046
 ---
 
 
@@ -155,3 +157,14 @@ Measured by TESSLANE's traces lane on main as it stood on 2026-12-08 (local debu
 - `a_closed_conic_in_the_partners_face`'s crescent ∩ and short-arc unions now pass `check_mesh`.
 - The keel ring turned "flipped and turned" (`meeting::poses`) has chains 5.6e-17 apart, not bitwise one, and meshes clean.
 - JOIN's batteries, each body through `tessellate` at δ 0.05 and then `check_mesh` (a throwaway hook): the outcome lines are identical on main (`d0a802066`) and the branch. `pierce_runs_battery`: 4326 bodies, all clean, and 210 runs with no body. `corner_pairs_battery`: 16271 bodies, all clean, and 109 with no body. The 18 and 86 census failures measured at `f9bf3bca` no longer reproduce on main; which change retired them was not traced.
+
+## Closed (2026-12-12, PR 9046)
+
+Ev ruled the answer on PR 8836 (`[mesh.ties]` in `crates/mesh/README.md`): at a tie the mesh holds distinct ids at one position, never one shared id. PR 9046 builds the part that was live:
+- `chords::coincident_end_floors` no longer exempts `Curve3::Line`, so two edges between one vertex pair never chord to one segment.
+- The edge-use verdict has one home, `validate::EdgeUses`, which `check_mesh`, the cross-face census and `join::census` all read. The per-chord multiplier is gone.
+- The live witness (the bore keel closed at both ends) and TESSLANE's trace-7i disc less a rod now mesh clean, with volume unchanged.
+
+The row's other witnesses had gone stale before this PR. The straight keel ring was already clean through the short-loop floor, the curved ring is refused at its tie by the split, and the JOIN batteries' 18 + 86 failures no longer reproduce on main.
+
+What remains has rows: `tessellate-takes-the-finished-body` (P1) moves the under-use arm to every build, and `a-ties-edges-are-chorded-alike-from-its-contact-records` (P2) chords a tie's edges alike from the records.
