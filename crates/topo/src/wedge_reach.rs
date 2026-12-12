@@ -258,9 +258,11 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
         }
     }
 
-    /// **How far `face` runs from the edge on `carrier` over `span`**,
-    /// measured across it and from below, as its boundary stations read
-    /// it ([`geom_brep::BoundaryStations::run_from_edge`]). **A face that
+    /// **How far `face` runs from the edge on `carrier`**, measured
+    /// across it and from below, as its boundary stations read it
+    /// ([`geom_brep::BoundaryStations::run_from_edge`]). `span` is
+    /// unread: the run is from the carrier whole, and a caller wanting a
+    /// run from an arc of it does not get one here. **A face that
     /// spans the closed curve the edge lies on** (a disc on its rim, a
     /// cap, a tilted cut) has every station on that curve and reads a
     /// rounding here: the embedding question raises that run, where it
@@ -285,7 +287,8 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
     }
 
     /// [`Self::run_from_edge`] of each of an edge's two `faces`, the
-    /// edge's locus built once for both.
+    /// edge's locus built once for both. `span` is unread: the runs are
+    /// from the carrier whole.
     ///
     /// # Panics
     ///
@@ -320,6 +323,18 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
         self.face_stations(face)
             .of
             .run_from_edge_by_covers(carrier, span)
+    }
+
+    /// The stations `face`'s runs are read from
+    /// ([`geom_brep::BoundaryStations::points`]).
+    ///
+    /// # Panics
+    ///
+    /// As [`wedge_reach`].
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn stations_of(&self, face: FaceKey) -> Vec<Point3<T>> {
+        self.face_stations(face).of.points().to_vec()
     }
 
     /// **How far `face` runs from `vertex`**, from below
@@ -641,11 +656,18 @@ impl<T: geom_brep::ScalarLanes> ReadAbove<T> for Farther<'_, '_, '_, '_, '_, '_,
 ///
 /// As [`edge_wedge_reach`].
 #[must_use]
+#[track_caller]
 pub fn edge_faces<T: geom_core::Real>(body: &Body<T>, edge: EdgeKey) -> [FaceKey; 2] {
-    let data = &body.edges[edge];
-    [data.he_plus, data.he_minus].map(|he| {
-        body.face_of_half_edge(he)
-            .unwrap_or_else(|| unreachable!("{he:?}, a half of live {edge:?}, has no face"))
+    let data = crate::live::proven(&body.edges, edge, EntityId::Edge);
+    [(data.he_plus, "he_plus"), (data.he_minus, "he_minus")].map(|(he, link)| {
+        let half = crate::live::linked(
+            &body.half_edges,
+            he,
+            EntityId::HalfEdge,
+            EntityId::Edge(edge),
+            link,
+        );
+        body.face_of_parent_loop(he, half.parent_loop)
     })
 }
 

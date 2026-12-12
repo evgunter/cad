@@ -260,7 +260,7 @@ fn stood_off(session: &mut DocSession, tools: &mut Tools, by: Option<Formula>, w
 
 /// **A block placed 5 mm off a face follows the face, and each offset
 /// change is one undo step.** The offset row slides the base's top along
-/// its own outward normal under the rest's flip; the block stands 5 mm
+/// its own outward normal under the rest's opposed sense; the block stands 5 mm
 /// above the top, and stays 5 mm above it as the base grows. An editor
 /// opened afresh reads the offset back off the bundle and writes the
 /// bundle it read. Undo takes the offset off, redo puts it back, and
@@ -674,24 +674,28 @@ fn review_a_positive_offset_runs_out_of_a_mirrored_face() {
     );
 }
 
-/// **A scene whose copy rests by the API's other spelling**,
-/// `Slide(Flip P, (Flip P).Normal, d)` (`asm::shelf_rest_op`'s): the
-/// session, the tools, the copy and the mate as written.
+/// **A scene whose copy rests on a slide the editor did not write**,
+/// `Slide(P, (Flip P).Normal, d)`, a slide along the plane's normal
+/// reversed (into the base): the session, the tools, the copy and the
+/// mate as written.
 fn foreign_rest(label: &str, d: f64) -> (DocSession, Tools, RecipeNodeId, Mate<Formula>) {
     use pncad::document::pose::{PoseRole, RoleRead};
     let (mut session, mut tools, _, copy) = scene(label);
     rested(&mut session, &mut tools, VarKind::Plane);
     let rest = the_mate(session.committed_doc(), copy);
     let seat = rest.to.read.clone();
-    let to = Operand::Pose(Box::new(PoseDef::Slide {
+    let inward = Operand::Pose(Box::new(PoseDef::Flip {
         pose: RoleRead::plain(seat.clone()),
-        along: RoleRead::through(seat, PoseRole::Normal),
+    }));
+    let to = Operand::Pose(Box::new(PoseDef::Slide {
+        pose: RoleRead::plain(seat),
+        along: RoleRead::through(inward, PoseRole::Normal),
         by: common::len(d),
     }));
     let foreign_mate = Mate {
         on: rest.on.clone(),
         to: to.into(),
-        orient: rest.orient,
+        sensed: rest.sensed,
     };
     editor(&mut tools).strike(0, true);
     editor(&mut tools).add_written(session.committed_doc(), &foreign_mate);
@@ -699,7 +703,7 @@ fn foreign_rest(label: &str, d: f64) -> (DocSession, Tools, RecipeNodeId, Mate<F
     assert_eq!(
         the_mate(session.committed_doc(), copy),
         foreign_mate,
-        "the bundle holds the API's spelling"
+        "the bundle holds the foreign spelling"
     );
     near(
         at(&session, copy)[2],
@@ -713,10 +717,9 @@ fn foreign_rest(label: &str, d: f64) -> (DocSession, Tools, RecipeNodeId, Mate<F
     (session, fresh, copy, foreign_mate)
 }
 
-/// **A loaded rest written the other way round (`Slide(Flip P)`, the
-/// spelling `asm::shelf_rest_op` writes) takes a new offset out of the
-/// face too**: the API writes the rest slid by `d` along the flipped
-/// plane's normal (into the base); the editor reads no offset of its
+/// **A loaded rest on a slide the editor did not write takes a new
+/// offset out of the face too**: the rest slid by `d` along the plane's
+/// normal reversed (into the base); the editor reads no offset of its
 /// own there, and a `+GAP` set on the row must still move the block
 /// `+GAP` out of the face.
 ///
@@ -745,8 +748,8 @@ fn review_an_offset_on_a_foreign_slide_runs_out_of_the_face() {
 }
 
 /// **A foreign slide survives the editor's other gestures**: a value
-/// typed, the sense toggled and back, each leaves the API's slide as
-/// written (the toggle's double flip collapsing at the door).
+/// typed, the sense toggled and back, each leaves the foreign slide as
+/// written (the toggle moves the mate's sense, never its side).
 #[test]
 fn review_a_foreign_slide_survives_the_editors_other_gestures() {
     let (mut session, mut tools, copy, foreign) =
@@ -770,7 +773,7 @@ fn review_a_foreign_slide_survives_the_editors_other_gestures() {
     assert_eq!(
         the_mate(session.committed_doc(), copy),
         foreign,
-        "toggled twice, the API's spelling exactly"
+        "toggled twice, the foreign spelling exactly"
     );
 }
 

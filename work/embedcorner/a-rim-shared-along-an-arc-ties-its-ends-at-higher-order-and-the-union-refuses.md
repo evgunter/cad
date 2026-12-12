@@ -79,3 +79,13 @@ tie `HigherOrder`, so this row's witness stays red as on main.
 
 Both are pinned on an untied pair,
 `crates/sweep/tests/a_cylinder_and_an_annulus_pinched_along_one_circle.rs`.
+
+## 2026-12-06: the cause now reads `CurveAlike`
+
+PR 8281 (`embedcorner/lune-width`) split `TieRefused::HigherOrder` into
+`CurveAlike` and `Narrow(TieGap::{Zero, InBand})`. The 8191 lane reports that this row's
+witness is red on `embedcorner/two-shared-arcs` at `f597ffeaee` (8188, 8195
+and main) and on 8191's head `0d8f3fc5cd` alike, and that both ties now read
+`cause: CurveAlike`: the two rims are one conic along the arc, which is that
+arm's case. The parking and the blocker are unchanged. Read the title's
+`HigherOrder` as `CurveAlike` on main since 8281.

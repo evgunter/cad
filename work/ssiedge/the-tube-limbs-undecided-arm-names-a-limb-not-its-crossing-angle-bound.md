@@ -4,6 +4,8 @@ kind: issue
 title: geom-brep: limb 3's undecided arm names the limb, not the crossing-angle bound its definite arm and check word name
 status: open
 opened: 2026-10-20
+priority: P4
+cost: E
 ---
 
 

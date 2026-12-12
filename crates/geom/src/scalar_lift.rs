@@ -14,12 +14,15 @@
 //! The enum arms delegate to their payloads, and each payload's lift
 //! sits beside its private fields because that is the only place that
 //! can construct it: [`NurbsCurve3::map_scalar`] (and `NurbsCurve2`'s)
-//! in `curves/nurbs.rs`, [`NurbsSurface::map_scalar`] in
-//! `surfaces/nurbs.rs`, [`SurfaceDescription::map_scalar`] and
-//! [`ApproxSurface::map_scalar`] in `surfaces/approx.rs` — each through
-//! a `from_validated_parts` door that takes the count argument below
-//! rather than re-validating. The leaf maps are `geom_core`'s `Point2/3::map`,
-//! `Vec2/3::map`, `Mat3::map` and `Affine3::map`. One name, `map_scalar`
+//! in `curves/nurbs.rs` and [`NurbsSurface::map_scalar`] in
+//! `surfaces/nurbs.rs`, each through a `from_validated_parts` door that
+//! takes the count argument below rather than re-validating;
+//! [`PeriodicNurbs3::map_scalar`], [`Circle::map_scalar`] and
+//! [`Ellipse::map_scalar`] in `curves/`;
+//! [`SurfaceDescription::map_scalar`] and [`ApproxSurface::map_scalar`]
+//! in `surfaces/approx.rs`, which delegate to the NURBS rung. The leaf
+//! maps are `geom_core`'s `Point2/3::map`, `Vec2/3::map`, `Mat3::map`
+//! and `Affine3::map`. One name, `map_scalar`
 //! on every geometry type whose fields are all structural and `map` on
 //! every leaf; a reader looking for "where does this crate lift X" finds
 //! it on X. A frame is not such a type: it has two named reads out of
@@ -27,25 +30,17 @@
 //!
 //! # The fallible direction, and where it exists
 //!
-//! A lift can REFUSE where whether a component has an image is decided
-//! by the target scalar's TYPE rather than by any component's value —
-//! the lane → `f64` crossing is the one such caller in the tree. That
-//! direction is named `try_map`: the same structural walk with
+//! A lift that can REFUSE has its own name beside the infallible one:
+//! `try_map` on [`Vec3`](geom_core::Vec3), [`Mat3`](geom_core::Mat3)
+//! and [`Affine3`](geom_core::Affine3) — the same structural walk with
 //! `f: Fn(T) -> Result<U, E>`, the first refusal returned and no
-//! component after it consulted.
-//!
-//! **It is deliberately partial, and the convention above does not
-//! promise it everywhere.** `try_map` exists on `Vec3`, `Mat3` and
-//! `Affine3` — whose `map`s are written AS it, so each walk's
-//! component placement is stated once for both directions — and on
-//! `profile`'s `SketchPlane`. The other three leaves (`Point2`,
-//! `Point3`, `Vec2`) and every
-//! `map_scalar` rung have no fallible twin, because nothing has asked
-//! for one. The rule is one name per direction, on the types that have
-//! that direction — not both names on every type; minting the rest
-//! ahead of a consumer is what
-//! `work/props/the-scalar-lift-convention-mints-doors-faster-than-consumers.md`
-//! is measuring.
+//! component after it consulted, each `map` written AS its `try_map` so
+//! the walk's component placement is stated once for both directions —
+//! and `try_map_scalar` on [`Circle`] and [`Ellipse`], through a sealed
+//! [`TryLift`](geom_core::lift::TryLift) that has no image for some
+//! sizes. The other leaves and `map_scalar` rungs have no fallible
+//! twin. The rule is one name per direction, on the types that have
+//! that direction — not both names on every type.
 //!
 //! # What a lift is, and is not
 //!
@@ -150,7 +145,7 @@ use crate::curves::Curve3;
 use crate::surfaces::Surface;
 
 #[cfg(doc)]
-use crate::curves::NurbsCurve3;
+use crate::curves::{Circle, Ellipse, NurbsCurve3, PeriodicNurbs3};
 #[cfg(doc)]
 use crate::surfaces::{ApproxSurface, NurbsSurface, SurfaceDescription};
 #[cfg(doc)]
@@ -260,20 +255,11 @@ impl<T: Real> Surface<T> {
 }
 
 /// **A carrier in a record map** ([`geom_core::scalar_map`]): its own
-/// door ([`Curve3::map_scalar`]), a spline payload mapped once however
-/// many records hold it.
+/// door ([`Curve3::map_scalar`]).
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for Curve3<T> {
     type At<U: Real> = Curve3<U>;
     fn map_scalar<U: Real>(&self, by: &mut geom_core::scalar_map::Mapping<'_, T, U>) -> Curve3<U> {
-        match self {
-            Curve3::Nurbs(n) => Curve3::Nurbs(by.shared(n, |n, by| n.map_scalar(|x| by.scalar(x)))),
-            Curve3::Periodic(n) => {
-                Curve3::Periodic(by.shared(n, |n, by| n.map_scalar(|x| by.scalar(x))))
-            }
-            Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
-                Curve3::map_scalar(self, &*by)
-            }
-        }
+        Curve3::map_scalar(self, &*by)
     }
 }
 
@@ -286,13 +272,12 @@ pub enum SurfaceImage<T: Real> {
     /// An approximating surface's spec: its certificate is the
     /// certifier's at the target ([`ApproxSurface::certify`]), never the
     /// source's.
-    Approx(crate::surfaces::SurfaceSpec<T>),
+    Approx(Box<crate::surfaces::SurfaceSpec<T>>),
 }
 
-/// Its own door ([`Surface::map_scalar`]) but for the payloads it
-/// shares: a spline net mapped once however many records hold it, and
-/// an approximating surface's description and fit mapped, its
-/// certificate dropped ([`SurfaceImage::Approx`]).
+/// Its own door ([`Surface::map_scalar`]), but for an approximating
+/// surface: its description and fit mapped, its certificate dropped
+/// ([`SurfaceImage::Approx`]).
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for Surface<T> {
     type At<U: Real> = SurfaceImage<U>;
     fn map_scalar<U: Real>(
@@ -300,28 +285,16 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for Surface<T> {
         by: &mut geom_core::scalar_map::Mapping<'_, T, U>,
     ) -> SurfaceImage<U> {
         match self {
-            Surface::Nurbs(n) => SurfaceImage::Surface(Surface::Nurbs(net(n, by))),
             Surface::Approx(a) => {
-                let crate::surfaces::SurfaceSpec {
-                    description,
-                    fit,
-                    window,
-                } = a.spec();
-                let description = match description {
-                    crate::surfaces::SurfaceDescription::Offset { base, d } => {
-                        crate::surfaces::SurfaceDescription::Offset {
-                            base: net(&base, by),
-                            d: by.scalar(d),
-                        }
-                    }
-                };
-                SurfaceImage::Approx(crate::surfaces::SurfaceSpec {
-                    description,
-                    fit: fit.map_scalar(|x| by.scalar(x)),
-                    window,
-                })
+                let f = |x| by.scalar(x);
+                SurfaceImage::Approx(Box::new(crate::surfaces::SurfaceSpec {
+                    description: a.description().map_scalar(f),
+                    fit: a.fit().map_scalar(f),
+                    window: a.window(),
+                }))
             }
-            Surface::Plane { .. }
+            Surface::Nurbs(_)
+            | Surface::Plane { .. }
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
@@ -329,12 +302,4 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for Surface<T> {
             | Surface::Spindle { .. } => SurfaceImage::Surface(Surface::map_scalar(self, &*by)),
         }
     }
-}
-
-/// A spline net through the map's sharing.
-fn net<T: Real, U: Real>(
-    n: &std::sync::Arc<crate::surfaces::NurbsSurface<T>>,
-    by: &mut geom_core::scalar_map::Mapping<'_, T, U>,
-) -> std::sync::Arc<crate::surfaces::NurbsSurface<U>> {
-    by.shared(n, |n, by| n.map_scalar(|x| by.scalar(x)))
 }

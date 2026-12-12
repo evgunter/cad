@@ -20,7 +20,8 @@
 //!   verbatim, plus one canonical [`Segment`] per edge: segment k runs
 //!   from vertex k to vertex k+1, and the **last segment is the
 //!   closing one back to the first vertex** — there is no open/closed
-//!   flag and no way to write an open chain. A segment is a carrier
+//!   flag; an open chain is a different type, the path lattice's
+//!   [`PlanarChain`], whose last leg ends where it ends. A segment is a carrier
 //!   plus a signed interval on it: a [`Segment::Line`] (the chord), or
 //!   a [`Segment::Arc`] (centre, radius, and the signed sweep Δθ,
 //!   positive counterclockwise). The vertices are authoritative;
@@ -183,15 +184,17 @@ pub use lift::{Fidelity, LiftOutcome, LiftRefusal, lift, lift_checked};
 pub use path::program::{
     ArcData, ArcMode, ClosedLoop, ConstructedLoop, Pen, PenAt, Refused, ReplayError,
     ReplayErrorKind, SpecForms, Step, Takes, Target, TargetKind, TipState, Verb, Vocabulary,
-    arc_specs_at, pen, replay, replay_guided, replay_recording,
+    arc_specs_at, pen, replay, replay_guided, replay_open, replay_open_guided,
+    replay_open_recording, replay_recording,
 };
 pub use path::{
     ArcCarrierScalar, ArcForm, ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ChainShape,
     ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral, EscalatedAt, FormLowered,
-    FormTarget, LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OrderFault, PartialPath,
-    PathError, PathErrorKind, PathNoCornerReason, PointLeg, Radius, Recourse, ShapeFault,
-    ShapeFaultKind, Start, StepForm, Sweep, TangentArcTarget, TurnLever, Via, chain_shape,
-    chain_states, circle, circle_split, rectangle,
+    FormTarget, Joint, JointKind, Leg, LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OpenPath,
+    OrderFault, PartialPath, PathError, PathErrorKind, PathNoCornerReason, PlanarChain, PointLeg,
+    Radius, Recourse, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, Start, StepForm,
+    Sweep, TangentArcTarget, TurnLever, Via, chain_shape, chain_states, circle, circle_split,
+    path_shape, rectangle,
 };
 pub use seg::ArcRead;
 /// The path door's read-back rounding bounds and its magnitude

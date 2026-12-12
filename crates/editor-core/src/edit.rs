@@ -697,6 +697,25 @@ pub enum DocEdit<P: crate::ProfilePayload> {
         /// The new label, `None` to clear it.
         label: Option<crate::Label>,
     },
+    /// **Write how an assertion bounds what it checks**
+    /// ([`crate::BoundShape`]). A value claim takes the shape's relation
+    /// and keeps its bound. A clearance is rewritten in the shape,
+    /// keeping each end both shapes hold
+    /// ([`crate::ClearanceBounds::reshaped`]): an end it gains is written
+    /// at contact, the constant `0`, and an end it drops goes with its
+    /// formula. Each named variable a dropped end read is reported
+    /// ([`Maintenance::BoundDropped`]); an anonymous one goes with its
+    /// reader (VR7).
+    ///
+    /// Refuses a node that is not live ([`EditError::UnknownNode`]), one
+    /// that is no assertion, and a band over a value
+    /// ([`EditError::BoundShape`]).
+    SetBoundShape {
+        /// The assertion.
+        node: RecipeNodeId,
+        /// The shape it is to have.
+        shape: crate::BoundShape,
+    },
     /// **Set or clear the product** (D10 `[operations]`): `Some` makes
     /// the body `product` reads the document's one product, `None`
     /// empties it. The read is a `Body` in the world; anything else
@@ -837,6 +856,7 @@ impl<P: crate::ProfilePayload> DocEdit<P> {
             | Self::SetAppearanceMeta { .. }
             | Self::ClearAppearanceMeta { .. }
             | Self::SetLabel { .. }
+            | Self::SetBoundShape { .. }
             | Self::SetProduct { .. }
             | Self::SetYields { .. }
             | Self::UpdateReference { .. } => false,
@@ -2961,7 +2981,7 @@ pub enum EditError {
         /// What is wrong with it.
         fault: LoftFault,
     },
-    /// `SetProgram` aimed at a node that holds no profile program: a
+    /// `SetProgram` aimed at a node that holds no profile or path program: a
     /// node of another kind, or a `Node::Profile` over a payload that
     /// carries no program ([`crate::ProfilePayload::loops`] answers
     /// `None` — the `Doc<P>` test payloads). Replacing "the program"
@@ -3770,6 +3790,39 @@ pub enum EditError {
         /// ([`SpokenNode::label`], `None` for none).
         node: SpokenNode,
     },
+    /// A [`DocEdit::SetBoundShape`] its node cannot take.
+    BoundShape {
+        /// The node.
+        node: SpokenNode,
+        /// Why it cannot.
+        fault: BoundShapeFault,
+    },
+    /// A gesture writing a mate that fixes a direction, its orientation
+    /// unwritten, on a copy whose seat reads no orientation
+    /// ([`crate::mate::seat::Seat::orient`] `None`: the copy stands
+    /// nowhere, or the bundle or a pose of its mates does not read
+    /// there): the gesture has no orientation to write
+    /// ([`Recording::constrain`], [`Recording::place_mated`]).
+    SeatUnread {
+        /// The placement.
+        node: SpokenNode,
+    },
+}
+
+/// **Why a node cannot take a bound shape** ([`EditError::BoundShape`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoundShapeFault {
+    /// The node is no assertion, so it bounds nothing.
+    NotAnAssertion,
+    /// A band, over a value: only a clearance's bounds have two ends.
+    BandOverValue,
+    /// The shape the claim already has. Refused rather than recorded,
+    /// so a log's shape edit always moved a shape
+    /// ([`EditError::LabelUnchanged`]'s twin).
+    Unchanged {
+        /// The shape it has.
+        shape: crate::BoundShape,
+    },
 }
 
 /// **The pairing predicate's finding, in this door's vocabulary.**
@@ -4100,7 +4153,9 @@ impl EditError {
                 constraint: _,
             }
             | Self::UpdateOnNonInstance { node }
-            | Self::PinUnchanged { node, pin: _ } => {
+            | Self::PinUnchanged { node, pin: _ }
+            | Self::BoundShape { node, fault: _ }
+            | Self::SeatUnread { node } => {
                 *node = node.respoken(doc);
             }
             Self::SlotVarKind {
@@ -4383,15 +4438,15 @@ impl EditError {
                     ),
                 )
             }
-            // A document's profile node always holds a program; the
-            // node named is of another kind.
+            // A document's profile or path node always holds a program;
+            // the node named is of another kind.
             Self::SetProgramOnNonProfile { node } => {
                 say!(
                     f,
                     by.mention(node),
-                    " holds no profile program, so it has no program to set"
+                    " holds no profile or path program, so it has no program to set"
                 )?;
-                tail.recourse(f, format_args!("aim the edit at a profile node"))
+                tail.recourse(f, format_args!("aim the edit at a profile or path node"))
             }
             // The fault owns its sentence, shared with the load door;
             // the door adds which node's program the ids were about,
@@ -5716,6 +5771,44 @@ impl EditError {
                 }
                 tail.recourse(f, format_args!("offer a label other than the one it has"))
             }
+            Self::BoundShape {
+                node,
+                fault: BoundShapeFault::NotAnAssertion,
+            } => {
+                say!(
+                    f,
+                    by.mention(node),
+                    " is no assertion, so it bounds nothing"
+                )?;
+                tail.recourse(f, format_args!("aim the bound's shape at an assertion"))
+            }
+            Self::BoundShape {
+                node,
+                fault: BoundShapeFault::BandOverValue,
+            } => {
+                say!(
+                    f,
+                    by.mention(node),
+                    " bounds one value, and only a clearance's bounds make a band"
+                )?;
+                tail.recourse(f, format_args!("bound it at least, at most or exactly"))
+            }
+            Self::BoundShape {
+                node,
+                fault: BoundShapeFault::Unchanged { shape },
+            } => {
+                say!(f, by.mention(node), "'s bound is already ", shape.words())?;
+                tail.recourse(f, format_args!("choose a shape it does not have"))
+            }
+            Self::SeatUnread { node } => {
+                say!(
+                    f,
+                    by.mention(node),
+                    "'s copy reads no seat on its mates where it stands, so the gesture has no \
+                     orientation to write"
+                )?;
+                tail.recourse(f, format_args!("write the mate's orientation"))
+            }
         }
     }
 }
@@ -5915,6 +6008,21 @@ pub enum Maintenance {
         /// entered.
         by: SpokenVar,
     },
+    /// **A value a gesture measured again** ([`Recording::constrain`]):
+    /// a number the bundle held, read through a chart the gesture
+    /// changed, written instead the number its freedom reads where the
+    /// copy stands seated ([`crate::mate::seat::Seat::read`]). `by`
+    /// keeps its id and, if named, its value; the copy no longer reads
+    /// it there.
+    ValueRemeasured {
+        /// The placement whose bundle held it.
+        placement: SpokenNode,
+        /// The freedom it set.
+        coord: crate::mate::Coord,
+        /// The variable it read, spoken from the document the edit
+        /// entered.
+        by: SpokenVar,
+    },
     /// **An anonymous variable this edit removed** (VR7): the edit
     /// detached the one expression reading it, and a variable with no
     /// name goes with its reader. The mint log keeps its id, so it is
@@ -5941,6 +6049,19 @@ pub enum Maintenance {
         /// The yield that went, spoken from the document the edit
         /// entered.
         var: SpokenVar,
+    },
+    /// **An end of a clearance's band that read named variables, which
+    /// this edit dropped** ([`DocEdit::SetBoundShape`]): the shape it
+    /// wrote holds no such end, so the end's formula went. Each variable
+    /// keeps its id and value; the assertion no longer reads it there.
+    BoundDropped {
+        /// The assertion, spoken from the document the edit entered.
+        assertion: SpokenNode,
+        /// The end that went.
+        end: crate::BoundEnd,
+        /// The named variables its formula read, spoken from the
+        /// document the edit entered, in id order.
+        reads: Vec<SpokenVar>,
     },
 }
 
@@ -5972,8 +6093,10 @@ impl Maintenance {
             | Self::StrandedSpace { .. }
             | Self::ProductOutsideWorld { .. }
             | Self::ValueDropped { .. }
+            | Self::ValueRemeasured { .. }
             | Self::AnonymousVarRemoved { .. }
-            | Self::YieldRemoved { .. } => None,
+            | Self::YieldRemoved { .. }
+            | Self::BoundDropped { .. } => None,
         }
     }
 
@@ -6273,6 +6396,18 @@ impl crate::Say for Maintenance {
                 "; the bundle written whole does not leave that \
                  freedom, so this edit dropped the value"
             ),
+            Self::ValueRemeasured {
+                placement,
+                coord,
+                by: read,
+            } => say!(
+                f,
+                by.mention(placement),
+                format_args!("'s {} read ", coord.name()),
+                by.var(read),
+                "; the gesture changed the chart it is read through, so it measured the \
+                 freedom again where the copy stands"
+            ),
             Self::AnonymousVarRemoved { var, distribution } => {
                 say!(
                     f,
@@ -6294,6 +6429,26 @@ impl crate::Say for Maintenance {
                 " no more: the edit removed it, or carried it where it reads none of the \
                  binder's indices"
             ),
+            Self::BoundDropped {
+                assertion,
+                end,
+                reads,
+            } => {
+                say!(
+                    f,
+                    by.mention(assertion),
+                    format_args!("'s {} bound read ", end.label())
+                )?;
+                for (i, var) in reads.iter().enumerate() {
+                    match i {
+                        0 => {}
+                        i if i + 1 == reads.len() => f.write_str(" and ")?,
+                        _ => f.write_str(", ")?,
+                    }
+                    say!(f, by.var(var))?;
+                }
+                f.write_str("; the shape written holds no such end, so this edit dropped the bound")
+            }
         }
     }
 }
@@ -6515,7 +6670,11 @@ impl Reshaped {
             })
             .filter(|r| self.before.denotes(r) && !self.after.denotes(r))
             .map(|r| {
-                if r.pieces().iter().any(|p| !self.after.pieces().contains(p)) {
+                if r.pieces().iter().any(|p| {
+                    !self
+                        .after
+                        .denotes(&crate::names::Referent::Piece(p.clone()))
+                }) {
                     Took::Piece
                 } else if matches!(r, crate::names::Referent::Wall(_)) {
                     Took::Run
@@ -6687,8 +6846,10 @@ pub struct Applied<P> {
     /// document the edit had just produced. A delete and a
     /// `SetProgram` report strands; a bundle written whole
     /// (`AddConstraint`, `RemoveConstraint(s)`) reports each value it
-    /// dropped ([`Maintenance::ValueDropped`]); no other edit reports
-    /// anything but the anonymous variables it retired.
+    /// dropped ([`Maintenance::ValueDropped`]); a `SetBoundShape`
+    /// reports each end it dropped that read a named variable
+    /// ([`Maintenance::BoundDropped`]); no other edit reports anything
+    /// but the anonymous variables it retired.
     ///
     /// The paragraph above is the contract — it is stated here in
     /// full because a consumer outside this crate cannot read
@@ -6818,8 +6979,10 @@ impl MaintenanceNet {
                     end.product() == Some(read.id()) && product_fault(end, read.id()).is_some()
                 }
                 Maintenance::ValueDropped { .. }
+                | Maintenance::ValueRemeasured { .. }
                 | Maintenance::AnonymousVarRemoved { .. }
-                | Maintenance::YieldRemoved { .. } => true,
+                | Maintenance::YieldRemoved { .. }
+                | Maintenance::BoundDropped { .. } => true,
             })
             .collect()
     }
@@ -7684,7 +7847,9 @@ enum Writes {
 /// - the variable every slot and payload expression reads, a measure's
 ///   reference indices, and an assertion's bound against the dimension
 ///   of the measure it reads ([`check_node_slots`]);
-/// - a profile program's lattice of verbs.
+/// - a profile program's lattice of verbs (its blocks in the document
+///   are asked once the edit is written, on every arm,
+///   `Doc::block_fault`).
 ///
 /// Nothing here reads a value (`[recipe.doors]`): what a value moves
 /// is evaluation's to judge. Acyclicity is the document's, asked once
@@ -7735,12 +7900,16 @@ fn check_written_node<P: crate::ProfilePayload>(
             b: Box::new(new.spoken_space(b)),
         });
     }
-    if let Node::Profile(p) = node {
-        p.lattice()
-            .map_err(|refusal| EditError::ProfileProgramRefused {
-                node: spoken(),
-                refusal: Box::new(refusal),
-            })?;
+    let program = match node {
+        Node::Profile(p) => Some(p.lattice()),
+        Node::Path(p) => Some(p.path_fault()),
+        _ => None,
+    };
+    if let Some(program) = program {
+        program.map_err(|refusal| EditError::ProfileProgramRefused {
+            node: spoken(),
+            refusal: Box::new(refusal),
+        })?;
     }
     Ok(())
 }
@@ -8048,7 +8217,7 @@ impl Recording<'_, crate::ProfileProgram> {
         (opts, cancel): (&crate::EvalOptions, &crate::CancelToken),
     ) -> Result<RecipeNodeId, EditError> {
         let ev = on.orient.is_none().then(|| self.evaluated(opts, cancel));
-        let frame = chart_on_face(self.doc(), ev.as_ref(), body, face, &on);
+        let frame = chart_on_face(self.doc(), ev.as_ref(), body, face, &on, self.tol());
         self.insert(Node::Profile(crate::ProfileProgram {
             loops,
             ids: Vec::new(),
@@ -8060,29 +8229,48 @@ impl Recording<'_, crate::ProfileProgram> {
     }
 
     /// **Add `mate` to `placement`'s bundle, as a gesture**: the edit
-    /// [`DocEdit::AddConstraint`] writes, with the slides it leaves read
-    /// off the copy's geometry rather than filled in axis order. The
-    /// structural door's bundle is tried first; where its slides do not
-    /// span what the mate leaves, the bundle is written again
-    /// ([`DocEdit::SetConstraints`], every kept constraint under its own
-    /// id) with the slides that solve's refusal names
-    /// ([`crate::NoChartWhy::SlidesDoNotSpan`], the slides
-    /// [`crate::mate::turn::slides_left_along`] picks), each value along
-    /// them kept and the rest reported dropped. The evaluation reads the
-    /// copy under `opts`. Answers the constraints it minted, the mate's
-    /// first.
+    /// [`DocEdit::AddConstraint`] writes, read off the copy's geometry
+    /// where the copy stands (D10 `[placement.values]`, "the gesture
+    /// writes the one nearest where the copy stands"):
+    ///
+    /// - the chart's mate ([`crate::mate::pin::chart_mate`]), its
+    ///   orientation unwritten ([`crate::mate::Mating::orient`] `None`),
+    ///   is written the seat's ([`crate::mate::seat::seated`]); a written
+    ///   one is kept, and any other mate's unwritten one is the identity;
+    /// - its slides are the ones it leaves read off the geometry: the
+    ///   structural door's bundle is tried first, and where its slides do
+    ///   not span what the mate leaves, the bundle is written again
+    ///   ([`DocEdit::SetConstraints`], every kept constraint under its own
+    ///   id) with the slides that solve's refusal names
+    ///   ([`crate::NoChartWhy::SlidesDoNotSpan`], the slides
+    ///   [`crate::mate::turn::slides_left_along`] picks), each value along
+    ///   them kept and the rest reported dropped;
+    /// - each constant on a freedom new to the bundle, or read through a
+    ///   chart the mate changes, is written the number it reads where the
+    ///   copy stands seated ([`crate::mate::seat::Seat::read`]) where it
+    ///   is not the number written within the band, so the copy moves
+    ///   the least way that makes the mate hold; a number the bundle
+    ///   held so re-written is reported
+    ///   ([`Maintenance::ValueRemeasured`]); a named variable or an
+    ///   expression is kept as written
+    ///   ([`crate::mate::seat::keeps_as_written`]).
+    ///
+    /// The evaluation reads the copy under `opts`. Answers the
+    /// constraints it minted, the mate's first.
     ///
     /// # Errors
     ///
-    /// As [`DocEdit::AddConstraint`]'s.
+    /// As [`DocEdit::AddConstraint`]'s, and [`EditError::SeatUnread`]
+    /// where the chart's orientation is unwritten and the seat reads
+    /// none.
     pub fn constrain(
         &mut self,
         placement: RecipeNodeId,
-        mate: crate::mate::Mate<Formula>,
+        mate: impl Into<crate::mate::Mating>,
         opts: &crate::EvalOptions,
         cancel: &crate::CancelToken,
     ) -> Result<Vec<crate::node::ConstraintId>, EditError> {
-        self.rebundle_by_geometry(placement, Some(mate), None, (opts, cancel))
+        self.rebundle_by_geometry(placement, Some(mate.into()), None, (opts, cancel))
     }
 
     /// **Take `constraint` out of `placement`'s bundle, as a gesture**:
@@ -8103,17 +8291,150 @@ impl Recording<'_, crate::ProfileProgram> {
         self.rebundle_by_geometry(placement, None, Some(constraint), (opts, cancel))
     }
 
+    /// **Place a fresh copy of `source` into `target` on `mates`, as a
+    /// gesture** (D10 `[placement.values]`): the copy stands where its
+    /// source's own coordinates put it, at the identity, so the chart's
+    /// mate ([`crate::mate::pin::chart_mate`]), its orientation unwritten,
+    /// is written the seat's there ([`crate::mate::seat::seated`], as
+    /// [`nearest_to_face`] is), its slides are read off the geometry
+    /// under the orientation written ([`crate::mate::seat::Seat::along`]),
+    /// and every freedom is the constant `0`
+    /// ([`crate::mate::Placed::of_along`]): the copy stands at the
+    /// chart's zero, as a profile drawn on a face at
+    /// [`OnFace::nearest`] does. Every other mate's unwritten
+    /// orientation is the identity. The evaluation reads the copy under
+    /// `opts`. Answers the placement.
+    ///
+    /// # Errors
+    ///
+    /// The insert door's refusals, [`DocEdit::SetConstraints`]'s, and
+    /// [`EditError::SeatUnread`] where the chart's orientation is
+    /// unwritten and the seat reads none.
+    pub fn place_mated(
+        &mut self,
+        source: impl Into<crate::BodyRead<Formula>>,
+        target: impl Into<crate::Operand>,
+        mates: Vec<crate::mate::Mating>,
+        (opts, cancel): (&crate::EvalOptions, &crate::CancelToken),
+    ) -> Result<RecipeNodeId, EditError> {
+        use crate::mate::{Placed, pin, seat};
+        let placement = self.insert(Node::place(source, target, crate::mate::stand().bundle()))?;
+        let identity: Vec<crate::mate::Mate<Formula>> = mates
+            .iter()
+            .map(|m| m.clone().oriented(crate::Orientation::IDENTITY))
+            .collect();
+        let chart = pin::chart_mate(self.doc(), &identity);
+        let (orient, along) = match chart {
+            Some(k) => {
+                let ev = self.evaluated(opts, cancel);
+                let seated = seat::seat(self.doc(), &ev, placement, &identity, self.tol);
+                let orient = mates[k].orient().or(seated.as_ref().and_then(|s| s.orient));
+                let Some(orient) = orient else {
+                    let bundle = Placed::of(self.doc(), identity, Vec::new()).bundle();
+                    return Err(self.seat_unread(
+                        placement,
+                        &DocEdit::SetConstraints {
+                            placement,
+                            constraints: bundle,
+                            fresh: Vec::new(),
+                        },
+                    ));
+                };
+                (Some(orient), seated.and_then(|s| s.along(Some(orient))))
+            }
+            None => (None, None),
+        };
+        let mates: Vec<crate::mate::Mate<Formula>> = mates
+            .into_iter()
+            .enumerate()
+            .map(|(k, m)| match orient {
+                Some(o) if chart == Some(k) => m.oriented(o),
+                _ => m.oriented(crate::Orientation::IDENTITY),
+            })
+            .collect();
+        let constraints = Placed::of_along(self.doc(), mates, Vec::new(), along).bundle();
+        self.apply(DocEdit::SetConstraints {
+            placement,
+            constraints,
+            fresh: Vec::new(),
+        })?;
+        Ok(placement)
+    }
+
+    /// **The gesture's refusal where the seat reads no orientation**,
+    /// ending the action: the door's own refusal of `raw` (the edit the
+    /// gesture would write under the identity) where it refuses it, so
+    /// a bundle that does not write says why; otherwise
+    /// [`EditError::SeatUnread`].
+    fn seat_unread(
+        &mut self,
+        placement: RecipeNodeId,
+        raw: &DocEdit<crate::ProfileProgram>,
+    ) -> EditError {
+        let refusal = match apply_spaced(self.doc(), raw, None) {
+            Err(refused) => refused,
+            Ok(_) => EditError::SeatUnread {
+                node: self.doc().spoken(placement),
+            },
+        };
+        self.end(refusal)
+    }
+
     /// [`Self::constrain`] and [`Self::remove_mate`]: the structural
     /// door's bundle where its slides span, and otherwise the bundle
-    /// with the slides the solve names.
+    /// with the slides the solve names; an added mate's orientation and
+    /// constants read off the seat ([`Self::constrain`],
+    /// [`reread_seated`]).
     fn rebundle_by_geometry(
         &mut self,
         placement: RecipeNodeId,
-        added: Option<crate::mate::Mate<Formula>>,
+        added: Option<crate::mate::Mating>,
         removed: Option<crate::node::ConstraintId>,
         (opts, cancel): (&crate::EvalOptions, &crate::CancelToken),
     ) -> Result<Vec<crate::node::ConstraintId>, EditError> {
+        use crate::mate::{Mate, pin, seat};
         self.open()?;
+        let held = held_bundle(self.doc(), self.doc(), placement);
+        let held = held.map_err(|e| self.end(e))?;
+        let held_mates: Vec<(crate::node::ConstraintId, Mate<Formula>)> = held
+            .iter()
+            .filter_map(|c| c.mate().map(|m| (c.id, written_mate(m))))
+            .collect();
+        let held_chart =
+            pin::chart_mate(self.doc(), held_mates.iter().map(|(_, m)| m)).map(|k| held_mates[k].0);
+        // The copy where it stands now, read once and only where the seat
+        // is asked.
+        let mut ev: Option<crate::Evaluation<f64>> = None;
+        let added = match added {
+            Some(mating) => {
+                let candidate = mating.clone().oriented(crate::Orientation::IDENTITY);
+                if mating.orient().is_none()
+                    && held_chart.is_none()
+                    && pin::chart_mate(self.doc(), [&candidate]).is_some()
+                {
+                    let mates: Vec<Mate<Formula>> = held_mates
+                        .iter()
+                        .map(|(_, m)| m.clone())
+                        .chain([candidate])
+                        .collect();
+                    let ev: &crate::Evaluation<f64> =
+                        ev.get_or_insert_with(|| self.evaluated(opts, cancel));
+                    let seated = seat::seat(self.doc(), ev, placement, &mates, self.tol);
+                    let Some(orient) = seated.and_then(|s| s.orient) else {
+                        let raw = DocEdit::AddConstraint {
+                            placement,
+                            mate: Box::new(mating.oriented(crate::Orientation::IDENTITY)),
+                            fresh: Vec::new(),
+                        };
+                        return Err(self.seat_unread(placement, &raw));
+                    };
+                    Some(mating.oriented(orient))
+                } else {
+                    Some(candidate)
+                }
+            }
+            None => None,
+        };
         let raw = match (&added, removed) {
             (Some(mate), _) => DocEdit::AddConstraint {
                 placement,
@@ -8134,29 +8455,52 @@ impl Recording<'_, crate::ProfileProgram> {
             Some(crate::MateFault::NoChart {
                 why: crate::NoChartWhy::SlidesDoNotSpan { write, .. },
                 ..
-            }) => *write,
-            _ => {
-                let minted = tried.record.minted_constraints.clone();
-                self.take(raw, tried);
-                return Ok(minted);
-            }
+            }) => Some(*write),
+            _ => None,
         };
+        let adding = added.is_some();
         let doc = self.doc();
         let mut reported = Vec::new();
-        let rewritten = held_bundle(doc, doc, placement).and_then(|held| {
-            let removed: Vec<_> = removed.into_iter().collect();
-            rebundled(
-                doc,
-                doc,
-                &mut reported,
-                placement,
-                added,
-                &removed,
-                Some(along),
-            )
-            .map(|whole| (held, whole))
-        });
-        let (held, whole) = rewritten.map_err(|e| self.end(e))?;
+        let removed: Vec<_> = removed.into_iter().collect();
+        let whole = rebundled(doc, doc, &mut reported, placement, added, &removed, along);
+        let mut whole = whole.map_err(|e| self.end(e))?;
+        // An added mate's constants: each on a freedom new to the bundle,
+        // or read through a chart the mate changes, is read where the
+        // copy stands seated.
+        let doc = self.doc();
+        let mates: Vec<(crate::node::ConstraintId, &Mate<Formula>)> = whole
+            .iter()
+            .filter_map(|c| c.mate().map(|m| (c.id, m)))
+            .collect();
+        let chart = pin::chart_mate(doc, mates.iter().map(|&(_, m)| m)).map(|k| mates[k]);
+        let chart_kept = chart.map(|(id, _)| id) == held_chart;
+        let chart_orient = chart.map(|(_, m)| m.orient());
+        let reread: Vec<bool> = whole
+            .iter()
+            .map(|c| {
+                adding
+                    && c.value().is_some()
+                    && (!held.iter().any(|h| h.id == c.id)
+                        || !seat::keeps_as_written(doc, placement, c.id, chart_kept))
+            })
+            .collect();
+        let (moved, remeasured) = if reread.contains(&true) {
+            let ev: &crate::Evaluation<f64> =
+                ev.get_or_insert_with(|| self.evaluated(opts, cancel));
+            let read = Reread {
+                held: &held,
+                reread: &reread,
+                chart_orient,
+            };
+            reread_seated(self.doc(), ev, placement, &mut whole, read, self.tol)
+        } else {
+            (false, Vec::new())
+        };
+        if along.is_none() && !moved {
+            let minted = tried.record.minted_constraints.clone();
+            self.take(raw, tried);
+            return Ok(minted);
+        }
         let edit = DocEdit::SetConstraints {
             placement,
             constraints: whole,
@@ -8165,6 +8509,7 @@ impl Recording<'_, crate::ProfileProgram> {
         let applied = apply_spaced(self.doc(), &edit, None);
         let mut applied = applied.map_err(|e| self.end(e))?;
         applied.maintenance.extend(reported);
+        applied.maintenance.extend(remeasured);
         let minted = applied
             .record
             .minted_constraints
@@ -8202,9 +8547,10 @@ pub fn chart_on_face(
     body: crate::BodyRead<Formula>,
     face: crate::StableName,
     on: &OnFace,
+    tol: Tol,
 ) -> crate::Operand {
     let orient = on.orient.unwrap_or_else(|| {
-        ev.and_then(|ev| nearest_to_face(doc, ev, &body, &face).ok())
+        ev.and_then(|ev| nearest_to_face(doc, ev, &body, &face, tol).ok())
             .unwrap_or(crate::Orientation::IDENTITY)
     });
     crate::Operand::Pose(Box::new(crate::pose::PoseDef::FaceChart {
@@ -8225,6 +8571,8 @@ pub enum FaceUnread {
     NoMember,
     /// The face's own read refused.
     Face(crate::InterrogateError),
+    /// The face's normal is no direction the band mints.
+    Normal,
 }
 
 impl crate::Say for FaceUnread {
@@ -8233,6 +8581,7 @@ impl crate::Say for FaceUnread {
             Self::NoBody => f.write_str("the face is read through no node of the document"),
             Self::NoMember => f.write_str("the family has no such face at the member read"),
             Self::Face(e) => say!(f, Said(&e, by)),
+            Self::Normal => f.write_str("the face's normal is no direction the tolerance mints"),
         }
     }
 }
@@ -8247,18 +8596,25 @@ impl core::fmt::Display for FaceUnread {
 impl core::error::Error for FaceUnread {}
 
 /// **The orientation nearest where a profile on `face` of `body`
-/// stands**: the profile's `z` along the face's outward normal, read off
-/// the face in `ev`, an evaluation of `doc`. The one home of a
-/// drawn-on-face gesture's orientation ([`chart_on_face`]).
+/// stands**: the seat's ([`crate::mate::seat::seated`]) of the
+/// profile's `z` onto the face's outward normal, read off the face in
+/// `ev`, an evaluation of `doc`, the profile standing at the identity:
+/// the orientation nearest the least turn carrying `z` onto the
+/// normal, or on a face whose normal stands within the band of `−z`
+/// (where that turn is undetermined), the one nearest the identity
+/// that puts `z` down it. The drawn-on-face gesture's orientation
+/// ([`chart_on_face`]).
 ///
 /// # Errors
 ///
-/// [`FaceUnread`] where the face does not read in `ev`.
+/// [`FaceUnread`] where the face does not read in `ev`, or its normal
+/// is no direction `tol`'s band mints.
 pub fn nearest_to_face(
     doc: &Doc<crate::ProfileProgram>,
     ev: &crate::Evaluation<f64>,
     body: &crate::BodyRead<Formula>,
     face: &crate::StableName,
+    tol: Tol,
 ) -> Result<crate::Orientation, FaceUnread> {
     let at = match &body.read {
         crate::Operand::Output { node, port } => doc
@@ -8282,7 +8638,18 @@ pub fn nearest_to_face(
     };
     let pose = crate::names::interrogate::face_frame(ev, at, face).map_err(FaceUnread::Face)?;
     let outward = geom_brep::OutwardNormal::from_chart(pose.axis, pose.sense).vec();
-    Ok(crate::Orientation::IDENTITY.toward(geom_core::linalg::Vec3::new(0.0, 0.0, 1.0), outward))
+    geom_core::Band::linear(tol)
+        .ok()
+        .and_then(|band| {
+            crate::mate::seat::seated(
+                &geom_core::linalg::Mat3::identity(),
+                geom_core::linalg::Vec3::new(0.0, 0.0, 1.0),
+                outward,
+                band,
+                tol,
+            )
+        })
+        .ok_or(FaceUnread::Normal)
 }
 
 /// **Where a profile drawn on a face stands on it**
@@ -8671,6 +9038,25 @@ fn door<P: Clone + crate::ProfilePayload, T>(
             b: Box::new(new.spoken_var(b)),
         });
     }
+    // D10 `[placement.mates]`, on EVERY arm: a side of a sensed mate an
+    // edit leaves reading its own sense reversed refuses at the door —
+    // the mate's own write, or a rewrite of a pose it reads (a
+    // `DefineVar`, a re-pointed operand). A reversal the document before
+    // held already is evaluation's to refuse, so a document loaded
+    // holding one can still be repaired.
+    let held_reversed: Vec<crate::mate::MateRef> =
+        reversed_sides(doc).into_iter().map(|(at, _)| at).collect();
+    if let Some((at, fault)) = reversed_sides(&new)
+        .into_iter()
+        .find(|(at, _)| !held_reversed.contains(at))
+    {
+        let placement = at.placement;
+        return Err(EditError::MateRefused {
+            node: new.spoken(placement),
+            held: crate::spoken::held_by(&*fault, &new),
+            fault,
+        });
+    }
     // D10 `[repetition]`, on EVERY arm: a yield is a family to every
     // reader, so an edit that leaves one read at a seat for one body, or
     // a member read of a variable no binder yields, refuses by kind,
@@ -8693,6 +9079,19 @@ fn door<P: Clone + crate::ProfilePayload, T>(
                 expected: new
                     .node(node)
                     .map_or_else(|| slot.kind(), |held| held.seat_kind(slot)),
+            });
+        }
+    }
+    // On every arm, a profile's blocks (`Doc::block_fault`): a slot set
+    // or a variable redefined can make a read outside a block's braces
+    // reach its index, which the insert door alone would not see.
+    for (&id, node) in &new.nodes {
+        if let Node::Profile(program) = node
+            && let Some(refusal) = new.block_fault(program)
+        {
+            return Err(EditError::ProfileProgramRefused {
+                node: spoken_before_else_after(doc, &new, id),
+                refusal: Box::new(refusal),
             });
         }
     }
@@ -8810,7 +9209,7 @@ fn insert_into<P: Clone + crate::ProfilePayload>(
     check_written_node(doc, new, id, node, Writes::Node)?;
     let entering = SpokenNode::entering(id, node);
     let mut node = node.clone();
-    if let Node::Profile(p) = &mut node {
+    if let Node::Profile(p) | Node::Path(p) = &mut node {
         p.mint_step_ids(&mut mint)
             .map_err(|fault| EditError::StepIdsRefused {
                 node: entering.clone(),
@@ -8976,6 +9375,104 @@ fn rebundle<P: Clone + crate::ProfilePayload>(
     Ok((minted, fresh))
 }
 
+/// **A held mate as written**: each side's variable read as an
+/// operand, its sense and orientation kept. The one spelling [`rebundled`] keeps a
+/// held mate by and a gesture reads the held bundle's mates by.
+fn written_mate(m: &crate::mate::Mate) -> crate::mate::Mate<Formula> {
+    crate::mate::Mate {
+        on: m.on.map(|&v| crate::Operand::Var(v)),
+        to: m.to.map(|&v| crate::Operand::Var(v)),
+        sensed: m.sensed,
+    }
+}
+
+/// **What [`reread_seated`] reads a bundle against**: the bundle the
+/// placement held, which of the new bundle's constraints are read
+/// again, and the orientation the new bundle writes its chart's mate.
+struct Reread<'a> {
+    held: &'a [crate::mate::Constraint],
+    reread: &'a [bool],
+    chart_orient: Option<crate::Orientation>,
+}
+
+/// **A gesture's re-read** ([`Recording::constrain`]): each value of
+/// `whole` that `read` marks written the number it reads where the copy
+/// stands seated on `whole`'s mates ([`crate::mate::seat::Seat::read`],
+/// the slides read together, so every value's freedom is read), where
+/// that number is not the one the value writes now within the band
+/// ([`crate::mate::seat::same_number`]): float noise keeps the value as
+/// written. Answers whether any value moved, and a
+/// [`Maintenance::ValueRemeasured`] row for each value the bundle held
+/// that it re-wrote. Where the seat reads nothing every value stays as
+/// written.
+fn reread_seated(
+    doc: &crate::ProfileDoc,
+    ev: &crate::Evaluation<f64>,
+    placement: RecipeNodeId,
+    whole: &mut [crate::mate::Constraint<Formula>],
+    read: Reread<'_>,
+    tol: Tol,
+) -> (bool, Vec<Maintenance>) {
+    use crate::mate::{ConstraintKind, seat};
+    let mates: Vec<crate::mate::Mate<Formula>> =
+        whole.iter().filter_map(|c| c.mate().cloned()).collect();
+    let Some(seated) = seat::seat(doc, ev, placement, &mates, tol) else {
+        return (false, Vec::new());
+    };
+    let Ok(band) = geom_core::Band::linear(tol) else {
+        return (false, Vec::new());
+    };
+    let coords: Vec<crate::mate::Coord<crate::Operand>> = whole
+        .iter()
+        .filter_map(|c| c.value().map(|v| v.coord.clone()))
+        .collect();
+    let mut numbers = seated.read(read.chart_orient, &coords, tol).into_iter();
+    let (mut moved, mut rows) = (false, Vec::new());
+    for (c, &reread) in whole.iter_mut().zip(read.reread) {
+        let id = c.id;
+        let ConstraintKind::Value(v) = &mut c.kind else {
+            continue;
+        };
+        let dim = v.coord.dimension();
+        let Some(n) = numbers.next().flatten() else {
+            continue;
+        };
+        if !reread {
+            continue;
+        }
+        let held = read
+            .held
+            .iter()
+            .find(|h| h.id == id)
+            .and_then(|h| h.value());
+        let was = match held {
+            Some(h) => doc.written(&crate::Expr::var(h.by, dim)),
+            None => v.by.clone(),
+        };
+        let was = if was.is_zero() {
+            Some(0.0)
+        } else {
+            was.literal_value()
+        };
+        if was.is_some_and(|was| seat::same_number(was, n, dim, band)) {
+            continue;
+        }
+        let Some(by) = seat::number(n, dim) else {
+            continue;
+        };
+        v.by = by;
+        moved = true;
+        if let Some(h) = held {
+            rows.push(Maintenance::ValueRemeasured {
+                placement: doc.spoken(placement),
+                coord: h.coord,
+                by: doc.spoken_var(h.by),
+            });
+        }
+    }
+    (moved, rows)
+}
+
 /// `placement`'s bundle in `new`, as [`rebundle`] reads it.
 fn held_bundle<P>(
     doc: &Doc<P>,
@@ -9010,7 +9507,7 @@ fn rebundled<P: Clone + crate::ProfilePayload>(
     removed: &[crate::node::ConstraintId],
     along: Option<crate::SlideAxes>,
 ) -> Result<Vec<crate::mate::Constraint<Formula>>, EditError> {
-    use crate::mate::{Constraint, ConstraintKind, Mate, Value};
+    use crate::mate::{Constraint, ConstraintKind, Value};
     let bundle = held_bundle(doc, new, placement)?;
     if let Some(&constraint) = removed
         .iter()
@@ -9038,11 +9535,7 @@ fn rebundled<P: Clone + crate::ProfilePayload>(
     let mates = left.iter().filter_map(|c| {
         c.mate().map(|m| Constraint {
             id: c.id,
-            kind: ConstraintKind::Mate(Mate {
-                on: m.on.map(|&v| crate::Operand::Var(v)),
-                to: m.to.map(|&v| crate::Operand::Var(v)),
-                orient: m.orient,
-            }),
+            kind: ConstraintKind::Mate(written_mate(m)),
         })
     });
     // The values in the order written, a removed value standing as the
@@ -9216,8 +9709,10 @@ fn add_constraints<P: Clone + crate::ProfilePayload>(
 
 /// **The admission of a constraint an edit just wrote** (A11 rule 1),
 /// asked of the document it now stands in: what the recipe decides of
-/// a mate alone ([`crate::mate::solve::admit_mate`]) — its `on` reads
-/// the copy, and its two poses are of one kind. The
+/// a mate alone ([`crate::mate::solve::admit_mate`],
+/// [`crate::mate::solve::admit_sides`]) — its `on` reads the copy, its
+/// two poses are of one kind, it holds a sense as its kind does, and no
+/// side of a sensed mate reads its own sense reversed. The
 /// bundle as a whole, every value's freedom included, is
 /// [`admit_bundle_make_up`]'s. The one call every edit that writes a
 /// constraint (`DocEdit::writes_a_mates_datum`, a test roster) makes.
@@ -9242,6 +9737,7 @@ fn admit_written_constraint<P: Clone + crate::ProfilePayload>(
     let at = crate::mate::MateRef::new(placement, constraint);
     match &added.kind {
         crate::mate::ConstraintKind::Mate(mate) => crate::mate::solve::admit_mate(new, at, mate)
+            .and_then(|()| crate::mate::solve::admit_sides(new, at, mate))
             .map_err(|fault| EditError::MateRefused {
                 node: new.spoken(placement),
                 held: crate::spoken::held_by(&*fault, new),
@@ -9251,6 +9747,25 @@ fn admit_written_constraint<P: Clone + crate::ProfilePayload>(
         // checks; its freedom is the bundle's to admit.
         crate::mate::ConstraintKind::Value(_) => Ok(()),
     }
+}
+
+/// **Every sensed mate in `doc` with a side reading its own sense
+/// reversed** ([`crate::mate::solve::admit_sides`]), each by its
+/// address, in node order.
+fn reversed_sides<P>(doc: &Doc<P>) -> Vec<(crate::mate::MateRef, Box<crate::mate::MateFault>)> {
+    doc.nodes
+        .iter()
+        .filter_map(|(&node, n)| Some((node, crate::mate::solve::bundle_of(n)?)))
+        .flat_map(|(node, bundle)| {
+            bundle.iter().filter_map(move |c| {
+                let mate = c.mate()?;
+                let at = crate::mate::MateRef::new(node, c.id);
+                crate::mate::solve::admit_sides(doc, at, mate)
+                    .err()
+                    .map(|fault| (at, fault))
+            })
+        })
+        .collect()
 }
 
 /// One edit written into `new` (a copy of `doc`), its maintenance
@@ -9439,13 +9954,16 @@ fn write_edit<P: Clone + crate::ProfilePayload>(
             ids,
             fresh,
         } => {
-            let payload = match new.nodes.get(node) {
+            // A path's program is replaced as a profile's is, and asked
+            // what a path is asked besides.
+            let (payload, path) = match new.nodes.get(node) {
                 None => {
                     return Err(EditError::UnknownNode {
                         id: SpokenNode::absent(*node),
                     });
                 }
-                Some(Node::Profile(p)) => p.clone(),
+                Some(Node::Profile(p)) => (p.clone(), false),
+                Some(Node::Path(p)) => (p.clone(), true),
                 Some(_) => {
                     return Err(EditError::SetProgramOnNonProfile {
                         node: doc.spoken(*node),
@@ -9492,18 +10010,25 @@ fn write_edit<P: Clone + crate::ProfilePayload>(
             // The rewritten node walks the insert door's own slot
             // checks — the same function, not a mirror: dimensions and
             // parameter references over every argument of every loop.
-            let probe = Node::Profile(rewritten);
-            check_node_slots(new, doc, *node, &probe)?;
-            let Node::Profile(rewritten) = &probe else {
-                unreachable!("the probe was built as a profile node two lines above")
+            let probe = if path {
+                Node::Path(rewritten)
+            } else {
+                Node::Profile(rewritten)
             };
-            // Then the lattice the insert door asks.
-            rewritten
-                .lattice()
-                .map_err(|refusal| EditError::ProfileProgramRefused {
-                    node: doc.spoken(*node),
-                    refusal: Box::new(refusal),
-                })?;
+            check_node_slots(new, doc, *node, &probe)?;
+            let (Node::Profile(rewritten) | Node::Path(rewritten)) = &probe else {
+                unreachable!("the probe was built as a profile or path node above")
+            };
+            // Then what the insert door asks.
+            let shaped = if path {
+                rewritten.path_fault()
+            } else {
+                rewritten.lattice()
+            };
+            shaped.map_err(|refusal| EditError::ProfileProgramRefused {
+                node: doc.spoken(*node),
+                refusal: Box::new(refusal),
+            })?;
             let reshaped = reshaped(doc, *node, payload, rewritten, &dropped)?;
             new.nodes.insert(*node, probe);
             new.mint = mint;
@@ -10303,6 +10828,17 @@ fn write_edit<P: Clone + crate::ProfilePayload>(
                 outputs: Vec::new(),
             }
         }
+        DocEdit::SetBoundShape { node, shape } => {
+            let fresh = set_bound_shape(doc, new, reported, *node, *shape)?;
+            EditRecord {
+                minted: None,
+                minted_constraints: Vec::new(),
+                minted_var: None,
+                structural: true,
+                fresh,
+                outputs: Vec::new(),
+            }
+        }
         DocEdit::UpdateReference { node, new_pin } => {
             // Three refusals, each naming its own subject — an unknown
             // id and a live-but-wrong-kind node are different mistakes
@@ -10563,6 +11099,129 @@ fn set_slot<P: Clone + crate::ProfilePayload>(
     lowering.finish(new)
 }
 
+/// **The door of [`DocEdit::SetBoundShape`]**: `id`'s claim in `shape`.
+/// A clearance keeps the ends [`crate::ClearanceBounds::reshaped`]
+/// keeps; an end it gains is written at the constant `0`, and the high
+/// end `= c` gains as a band reads `c` again, each lowered as the slot
+/// door lowers a formula ([`Lowering::slot`]). Each end it drops that
+/// read a variable other than an anonymous one is reported
+/// ([`Maintenance::BoundDropped`]). The shape the claim already has is
+/// refused ([`BoundShapeFault::Unchanged`]).
+fn set_bound_shape<P: Clone + crate::ProfilePayload>(
+    doc: &Doc<P>,
+    new: &mut Doc<P>,
+    reported: &mut Vec<Maintenance>,
+    id: RecipeNodeId,
+    shape: crate::BoundShape,
+) -> Result<Vec<VarId>, EditError> {
+    let spoken = doc.spoken(id);
+    let refused = |fault| EditError::BoundShape {
+        node: spoken.clone(),
+        fault,
+    };
+    let Some(held) = new.nodes.get_mut(&id) else {
+        return Err(EditError::UnknownNode {
+            id: SpokenNode::absent(id),
+        });
+    };
+    let Node::Assertion(claim) = held else {
+        return Err(refused(BoundShapeFault::NotAnAssertion));
+    };
+    if claim.shape() == shape {
+        return Err(refused(BoundShapeFault::Unchanged { shape }));
+    }
+    let bounds = match claim {
+        crate::measure::Claim::Value { relation, .. } => {
+            *relation = shape
+                .relation()
+                .ok_or_else(|| refused(BoundShapeFault::BandOverValue))?;
+            return Ok(Vec::new());
+        }
+        crate::measure::Claim::Clearance { bounds, .. } => bounds.clone(),
+    };
+    let (reshaped, dropped) = bounds.reshaped(shape);
+    for (end, var) in dropped {
+        let mut reads = Vec::new();
+        held_reads(doc, var, &mut reads);
+        if !reads.is_empty() {
+            reported.push(Maintenance::BoundDropped {
+                assertion: spoken.clone(),
+                end,
+                reads: reads.into_iter().map(|var| doc.spoken_var(var)).collect(),
+            });
+        }
+    }
+    let kept = |at: crate::BoundEnd| {
+        reshaped
+            .rows()
+            .into_iter()
+            .find_map(|(slot, end)| match end {
+                crate::ReshapedEnd::Kept(var) if slot == SlotId::ClearanceBound(at) => Some(*var),
+                _ => None,
+            })
+    };
+    let lowering = Lowering::none();
+    let mut written = Vec::new();
+    for (slot, end) in reshaped.rows() {
+        let formula = match end {
+            crate::ReshapedEnd::Kept(_) => continue,
+            crate::ReshapedEnd::Gained => Formula::zero(Dimension::Length),
+            crate::ReshapedEnd::Echo(at) => {
+                let Some(source) = kept(*at) else {
+                    unreachable!("an echo reads an end the reshape kept")
+                };
+                Formula::from(doc.written(&Expr::var(source, Dimension::Length)))
+            }
+        };
+        let var = lowering
+            .slot(new, &formula)
+            .map_err(|fault| fault.at(new, spoken.clone(), ExprSite::Slot(slot)))?;
+        written.push(var);
+    }
+    // `try_map` walks the ends low to high, as `rows` does.
+    let mut written = written.into_iter();
+    let Ok(bounds) = reshaped.try_map(|end| {
+        Ok::<_, core::convert::Infallible>(match end {
+            crate::ReshapedEnd::Kept(var) => *var,
+            crate::ReshapedEnd::Gained | crate::ReshapedEnd::Echo(_) => {
+                written.next().unwrap_or_else(|| {
+                    unreachable!("each end the reshape did not keep was written above")
+                })
+            }
+        })
+    });
+    let Some(Node::Assertion(crate::measure::Claim::Clearance { bounds: held, .. })) =
+        new.nodes.get_mut(&id)
+    else {
+        unreachable!("the clearance read above is still the node's claim");
+    };
+    *held = bounds;
+    lowering.finish(new)
+}
+
+/// **The variables `var` reads that outlive it**, into `out` in id
+/// order: `var` itself when it is named or a node's output, and
+/// otherwise, an anonymous variable being its reader's formula, what
+/// its definition reads.
+fn held_reads<P>(doc: &Doc<P>, var: VarId, out: &mut Vec<VarId>) {
+    let Some(held) = doc.var(var) else {
+        return;
+    };
+    if doc.var_name(var).is_some() || held.def().output().is_some() {
+        if let Err(at) = out.binary_search(&var) {
+            out.insert(at, var);
+        }
+        return;
+    }
+    if let Some(definition) = held.def().defined() {
+        let mut reads = Vec::new();
+        definition.var_reads(&mut reads);
+        for (read, _) in reads {
+            held_reads(doc, read, out);
+        }
+    }
+}
+
 impl<P: Clone + crate::ProfilePayload> Doc<P> {
     /// Method form of [`apply`] (spec D2's pure edit entry point —
     /// pure over the document and the reach).
@@ -10640,7 +11299,7 @@ mod tests {
         let mate = crate::mate::Mate {
             on: plane(crate::node::RecipeNodeId::new(0, 3)).into(),
             to: plane(crate::node::RecipeNodeId::new(0, 2)).into(),
-            orient: crate::Orientation::IDENTITY,
+            sensed: Some(crate::mate::Sensed::new(crate::mate::MateSense::Same)),
         };
         let constraint = crate::node::ConstraintId(crate::MintId::new(0, 4));
         let writing: [DocEdit<ProfileProgram>; 3] = [
@@ -10709,7 +11368,7 @@ mod tests {
             },
             DocEdit::SetStructuralParam {
                 node: id,
-                slot: crate::node::SlotId::Stations,
+                slot: crate::node::SlotId::VDegree,
                 expr: crate::Formula::count(1),
                 fresh: Vec::new(),
             },

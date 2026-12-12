@@ -227,15 +227,16 @@ pub(super) fn hull(
         Form::Plane => (gz, gw),
         Form::Cylinder { radius } => (radial.sub(&w2.scale(radius.sqr())), w2),
         Form::Sphere { radius } => (radial.add(&gz.mul(&gz)).sub(&w2.scale(radius.sqr())), w2),
+        // As the patch composite associates it
+        // (`geom_core::spline::compose::patch::canonical_patch_composite`):
+        // `A² + 4R²·W²·(Z² − r²W²)`, `A = |G|² − (R² + r²)·W²`, the same
+        // polynomial with no term of size `R⁴`.
         Form::Torus { major, minor } => {
-            let shifted = radial
-                .add(&gz.mul(&gz))
-                .add(&w2.scale(major.sqr() - minor.sqr()));
+            let z2 = gz.mul(&gz);
+            let a = radial.add(&z2).sub(&w2.scale(major.sqr() + minor.sqr()));
+            let tube = z2.sub(&w2.scale(minor.sqr()));
             let four = Interval::point(4.0) * major.sqr();
-            (
-                shifted.mul(&shifted).sub(&radial.mul(&w2).scale(four)),
-                w2.mul(&w2),
-            )
+            (a.mul(&a).add(&w2.mul(&tube).scale(four)), w2.mul(&w2))
         }
     };
     let (nu, nvc) = num.cell_counts();

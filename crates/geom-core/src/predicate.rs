@@ -523,6 +523,8 @@ impl BandWidth {
     /// The width at the scalar `T`.
     #[must_use]
     pub fn at<T: crate::Real>(self) -> T {
+        // from_f64: door — the band door's one step: a BandWidth, built only from a Band or the
+        //   run's Tol
         T::from_f64(self.0)
     }
 }
@@ -1137,6 +1139,8 @@ impl Allowance {
     /// decision ([`MarginTerms`]) and [`Margin::at_f64`], which reads the
     /// concrete `f64`; the `T` is decided and dropped.
     fn apply<T: crate::real::Real>(self, reading: T) -> T {
+        // from_computed: owed(bounds-re-enter-t-through-from-computed-with-no-row) — Allowance::apply:
+        //   an allowance's f64 bound formed in T for the Sym reading
         let lift = T::from_computed;
         match self.0 {
             Term::Less(b) => reading - lift(b),
@@ -1512,7 +1516,7 @@ impl Margin<f64> {
 /// pair moves no margin's bits). A surface's pair of rates is two
 /// values, not a type: nothing here folds `u` and `v` together.
 #[repr(transparent)]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, crate::MapScalar)]
 pub struct SupSpeed<T>(T);
 
 /// A certified **lower** bound on a speed — metres per parameter unit.
@@ -1525,34 +1529,8 @@ pub struct SupSpeed<T>(T);
 /// radius, an ellipse's minor semi-axis) is an inf bound by being
 /// exact, and is minted through this door.
 #[repr(transparent)]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, crate::MapScalar)]
 pub struct InfSpeed<T>(T);
-
-/// A speed bound crosses as the same bound: the map's lift keeps a
-/// size a size (`crate::lift`). Written out, as the scalar is not bound
-/// at the type.
-impl<T: crate::real::Real> crate::scalar_map::MapScalar<T> for SupSpeed<T> {
-    type At<U: crate::real::Real> = SupSpeed<U>;
-    fn map_scalar<U: crate::real::Real>(
-        &self,
-        by: &mut crate::scalar_map::Mapping<'_, T, U>,
-    ) -> SupSpeed<U> {
-        let Self(rate) = self;
-        SupSpeed(by.scalar(*rate))
-    }
-}
-
-/// As [`SupSpeed`]'s.
-impl<T: crate::real::Real> crate::scalar_map::MapScalar<T> for InfSpeed<T> {
-    type At<U: crate::real::Real> = InfSpeed<U>;
-    fn map_scalar<U: crate::real::Real>(
-        &self,
-        by: &mut crate::scalar_map::Mapping<'_, T, U>,
-    ) -> InfSpeed<U> {
-        let Self(rate) = self;
-        InfSpeed(by.scalar(*rate))
-    }
-}
 
 impl<T: crate::real::Real> SupSpeed<T> {
     /// Tags a rate as a certified upper bound. The tag is the caller's
@@ -2117,6 +2095,16 @@ impl StoredCulprit {
 }
 
 impl SizedWords<'_> {
+    /// **The standing of a sign-certain refusal that keeps no reading**,
+    /// the class of [`Self::sign_certain_recourse`]'s ending.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::ladder::Aborts`] where it ends in a defect.
+    pub fn sign_certain_standing(self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+        Shows::Refused.standing(self.refused, None)
+    }
+
     /// **The ending of a sign-certain refusal that keeps no reading**
     /// (D4 ¶1 (iv)): a verdict decided on a sign the decision refuses is
     /// [`Shows::Refused`] by that class's definition, so it ends as a
@@ -2128,6 +2116,35 @@ impl SizedWords<'_> {
 }
 
 impl Shows {
+    /// **The standing of a reading of this class**, the class of the
+    /// ending [`Self::ending`] gives it, as [`crate::ladder::Refusal::recourse`]
+    /// renders each standing: an offer is ranked by its margin (`read`, the
+    /// reading it offers on); a lever alone, or with the note a margin
+    /// that could not be read carries, is in band; a size only a
+    /// tolerance below the floor decides is a limit no tolerance moves; a
+    /// reading on the refused side
+    /// of stored data is a defect.
+    fn standing(
+        &self,
+        refused: RefusedReading,
+        read: Option<Indeterminate>,
+    ) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+        use crate::ladder::{Aborts, Refusal};
+        match self {
+            Self::Offer(_) => Ok(read.map_or(Refusal::InBand, Refusal::Margin)),
+            Self::NoSize | Self::Refused => match refused {
+                RefusedReading::AsShown => Ok(Refusal::InBand),
+                RefusedReading::Defect(_) => Err(Aborts),
+            },
+            // An unreadable margin ends in the lever and a note that it
+            // may be a defect: the move it offers, in band. A ladder keeps
+            // it as a limit (`crate::ladder::Kept::of`), which is that
+            // climb's control, not the reading's ending.
+            Self::Unresolved | Self::Past | Self::Unreadable => Ok(Refusal::InBand),
+            Self::Floor => Ok(Refusal::Limit),
+        }
+    }
+
     /// The ending a reading of this class gives a sized decision
     /// ([`MarginDiag::sized_recourse`]).
     fn ending(self, words: SizedWords<'_>) -> String {
@@ -2669,6 +2686,28 @@ impl MarginDiag {
     #[must_use]
     pub fn sized_recourse(self, band: Band, words: SizedWords<'_>) -> String {
         self.shows(band, words.passes).ending(words)
+    }
+
+    /// **The standing of [`Self::sized_recourse`]'s ending**: the same
+    /// class of the same reading, ranked by this margin where the ending
+    /// offers a tolerance.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::ladder::Aborts`] where it ends in a defect.
+    pub fn sized_standing(
+        self,
+        band: Band,
+        words: SizedWords<'_>,
+    ) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+        let read = Indeterminate {
+            margin: self,
+            band,
+            predicate: None,
+            terminal_sliver: false,
+        };
+        self.shows(band, words.passes)
+            .standing(words.refused, Some(read))
     }
 
     /// **Whether this reading is certainly on the refused side** of a

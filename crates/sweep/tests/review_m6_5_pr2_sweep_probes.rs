@@ -61,15 +61,8 @@ fn x4_disjoint_boolean_over_a_filleted_body_builds_past_the_plane_touches() {
         (BooleanOp::Subtract, &a, &far, Some(v_die)),
         (BooleanOp::Subtract, &far, &a, Some(1.0)),
     ] {
-        let out = boolean_op_with(
-            op,
-            x,
-            y,
-            &topo::BooleanInputs::default(),
-            SweepStrategy::Realized,
-            Tol::witness(),
-        )
-        .unwrap_or_else(|e| panic!("{op:?}: refused {e:?}"));
+        let out = boolean_op_with(op, x, y, SweepStrategy::Realized, Tol::witness())
+            .unwrap_or_else(|e| panic!("{op:?}: refused {e:?}"));
         match (out.body(), want) {
             (None, None) => {}
             (Some(b), Some(want)) => {
@@ -112,7 +105,6 @@ fn x4b_a_filleted_body_assembles_with_an_operand_off_its_carriers() {
         BooleanOp::Union,
         &a,
         &far,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     );

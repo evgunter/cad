@@ -2,11 +2,10 @@
 id: tier-3-hands-a-coincident-tie-to-the-gate
 kind: issue
 title: Tier 3 hands a coincident tie (two edges along one carrier at a vertex) to the at-rest gate instead of passing or refusing it
-status: parked
+status: open
 opened: 2026-12-04
 priority: P1
 cost: M
-blocked_on: [7481]
 refs: [the-edge-edge-and-point-record-confirms-read-no-material-sides, 8222]
 ---
 

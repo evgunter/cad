@@ -350,6 +350,14 @@ fn corpus_whole() -> (ProfileProgram, VarEnv<f64>) {
             LoopProgram::circle_split(2.0, 2.0, 0.75, 5, 0.2).unwrap(),
             LoopProgram::Chain(traced_steps()),
             LoopProgram::rectangle(5.0, 5.0, 1.0, 0.5).unwrap(),
+            // A block. Its index slot holds a literal count, which the
+            // door would refuse as no index; the corpus is never
+            // inserted, only lowered for its slots and spelling, and
+            // resolved without its block.
+            LoopProgram::Each {
+                index: Formula::count(2),
+                body: Box::new(LoopProgram::circle(7.0, 7.0, 0.25).unwrap()),
+            },
         ],
         ids: Vec::new(),
         on: None,
@@ -374,7 +382,9 @@ fn lowered(program: &ProfileProgram<Formula>) -> (ProfileProgram, VarEnv<f64>) {
 /// corpus is resolved and serialized directly, never inserted.
 fn corpus_lowered() -> (ProfileProgram, VarEnv<f64>) {
     let (mut program, env) = corpus_whole();
-    program.loops.retain(|lp| !lp.reads_a_trace());
+    program
+        .loops
+        .retain(|lp| !lp.reads_a_trace() && !matches!(lp, LoopProgram::Each { .. }));
     program.on = None;
     (program, env)
 }
@@ -505,6 +515,7 @@ fn loop_label<S: std::fmt::Debug>(loop_: &LoopProgram<S>) -> String {
         LoopProgram::Circle { .. }
         | LoopProgram::CircleSplit { .. }
         | LoopProgram::Rectangle { .. } => variant_name(&format!("{loop_:?}")),
+        LoopProgram::Each { body, .. } => format!("Each of {}", loop_label(body)),
     }
 }
 
@@ -526,7 +537,10 @@ fn every_table_verb_is_a_document_program() {
     // resolved loops only while `corpus()`'s first loop happens to be
     // the chain. Walking every chain loop drops that assumption too.
     let (program, env) = corpus_lowered();
-    let resolved = program.resolve(&env).expect("the corpus resolves at f64");
+    let resolved = program
+        .resolve(&env)
+        .expect("the corpus resolves at f64")
+        .loops;
 
     let mut chains = 0usize;
     for (l, loop_) in program.loops.iter().enumerate() {
@@ -617,7 +631,8 @@ fn every_target_form_is_a_document_program() {
         });
         let resolved = program
             .resolve(&env)
-            .expect("a one-step target witness resolves at f64");
+            .expect("a one-step target witness resolves at f64")
+            .loops;
         let profile::Step::LineTo(got) = &resolved[0][0] else {
             panic!(
                 "the witness for {kind:?} lifted to {}, not a straight leg",
@@ -645,6 +660,7 @@ fn every_target_form_is_a_document_program() {
         program.resolve(&env)
     }
     .expect("the corpus resolves at f64")
+    .loops
     .iter()
     .flat_map(|loop_| loop_.iter())
     .flat_map(|step| match step {
@@ -723,7 +739,8 @@ fn every_arc_mode_is_a_document_program() {
         });
         let resolved = program
             .resolve(&env)
-            .expect("a one-step mode witness resolves at f64");
+            .expect("a one-step mode witness resolves at f64")
+            .loops;
         let profile::Step::ArcTo(spec) = &resolved[0][0] else {
             panic!(
                 "the witness for {mode:?} lifted to {}, not an arc leg",
@@ -743,6 +760,7 @@ fn every_arc_mode_is_a_document_program() {
         program.resolve(&env)
     }
     .expect("the corpus resolves at f64")
+    .loops
     .iter()
     .flat_map(|loop_| loop_.iter())
     .flat_map(|step| match step {
@@ -1067,9 +1085,9 @@ fn literal_count(program: &ProfileProgram) -> usize {
         match v {
             serde_json::Value::Object(map) => {
                 for (key, value) in map {
-                    // A split circle's piece count, and a trace
-                    // target's face and crossing count, are structural
-                    // fields, not slots.
+                    // A split circle's piece count and a trace target's
+                    // face and crossing count are structural fields, not
+                    // slots.
                     if !matches!(key.as_str(), "n" | "face" | "nth") {
                         walk(value, out);
                     }
@@ -1133,7 +1151,8 @@ fn positions_whose_slot_count_disagrees(program: &ProfileProgram) -> Vec<String>
                 .collect(),
             LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
-            | LoopProgram::Rectangle { .. } => {
+            | LoopProgram::Rectangle { .. }
+            | LoopProgram::Each { .. } => {
                 vec![(format!("loop {l} ({})", loop_label(loop_)), loop_.clone())]
             }
         };
@@ -1265,6 +1284,10 @@ fn every_enumerated_slot_is_where_its_refusal_reports() {
             Err(ProgramResolveFault::Trace(refusal)) => {
                 misplaced.push(format!("{} refuses at a trace: {refusal}", slot.label()))
             }
+            Err(
+                ProgramResolveFault::Members { loop_, .. }
+                | ProgramResolveFault::Unlisted { loop_, .. },
+            ) => misplaced.push(format!("{} refuses at loop {loop_}'s block", slot.label())),
             Ok(_) => misplaced.push(format!(
                 "{} resolved over an unbound parameter",
                 slot.label()
@@ -1397,7 +1420,8 @@ fn every_enumerated_slot_resolves_into_the_field_its_role_names() {
         };
         let loops = probe
             .resolve(&env)
-            .unwrap_or_else(|fault| panic!("the literal corpus refuses: {fault}"));
+            .unwrap_or_else(|fault| panic!("the literal corpus refuses: {fault}"))
+            .loops;
         let resolved = &loops[loop_ as usize][step as usize];
         if field_named(resolved, arg) != Some(sentinel) {
             misread.push(format!("{} resolves into {resolved:?}", slot.label()));
@@ -1501,7 +1525,10 @@ const PERSISTED_SPELLING: &[&str] = &[
     "Chain",
     "Circle",
     "CircleSplit",
+    "Each",
     "Rectangle",
+    "body",
+    "index",
     "centre",
     "height",
     "width",
@@ -1612,7 +1639,10 @@ fn the_persisted_spelling_of_the_program_is_pinned() {
 #[test]
 fn lifting_then_erasing_is_erasing_the_recording() {
     let (program, env) = corpus_lowered();
-    let resolved = program.resolve(&env).expect("the corpus resolves at f64");
+    let resolved = program
+        .resolve(&env)
+        .expect("the corpus resolves at f64")
+        .loops;
     for (l, steps) in resolved.iter().enumerate() {
         let lifted = LoopProgram::from_recorded(steps).expect("a literal recording lifts");
         let erased: Vec<editor_core::StepShape> =

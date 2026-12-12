@@ -16,7 +16,8 @@ use geom_core::spline::KnotVector;
 use geom_core::{Point2, Point3, Vec2, Vec3};
 
 use super::projected::{FramedCarrier, ProjectedChart, ProjectedImage};
-use super::speed::{general_speeds, iso_arc_rate};
+use super::rate::iso_arc_g_rate;
+use super::speed::general_speeds;
 use super::*;
 use crate::offset::Nappe;
 
@@ -136,11 +137,17 @@ fn an_arc_rims_rate_bounds_its_image_at_every_end_weight() {
             breaks: breaks.clone(),
             ends: ends.clone().into(),
         };
-        let bound = iso_arc_rate(angle, 1, &ends);
+        let (_, bound) = iso_arc_g_rate(angle, 1, &ends);
         assert_eq!(
             image.speed_bound(0.0, angle).unwrap(),
             (bound, 0.0),
             "ends {ends:?}: the image's bound is its displacement times the rate"
+        );
+        let rate = image.rate_box(0.0, angle).unwrap();
+        assert_eq!(
+            rate.u_max.to_bits(),
+            bound.to_bits(),
+            "ends {ends:?}: the speed is the rate box's upper end, bit for bit"
         );
         let (fastest, _) = sampled(&image, (0.0, angle), 20_000, (false, false));
         assert!(
@@ -152,6 +159,59 @@ fn an_arc_rims_rate_bounds_its_image_at_every_end_weight() {
             "ends {ends:?}: the bound {bound} is the sup the image reaches, not {fastest}"
         );
     }
+    // Several sub-arcs: the speed door reads the rate at the image's own
+    // sub-arc count, the rate box's upper end bit for bit, and it holds
+    // the image.
+    for spans in [2_u32, 3, 5] {
+        let angle = 1.9 * PI;
+        let knots: Vec<f64> = core::iter::once(0.0)
+            .chain((0..=spans).map(|i| f64::from(i) / f64::from(spans)))
+            .chain(core::iter::once(1.0))
+            .collect();
+        let ends: Vec<f64> = (0..=spans).map(|i| 1.0 + 3.0 * f64::from(i)).collect();
+        let image = Pcurve::IsoArc {
+            line: crate::ChartLine::row(0.0),
+            g0: 0.0,
+            gd: 1.0,
+            t0: 0.0,
+            angle,
+            breaks: KnotVector::clamped(knots, 1).unwrap(),
+            ends: ends.clone().into(),
+        };
+        let (speed, _) = image.speed_bound(0.0, angle).unwrap();
+        let rate = image.rate_box(0.0, angle).unwrap();
+        assert_eq!(
+            speed.to_bits(),
+            rate.u_max.to_bits(),
+            "{spans} sub-arcs: the speed is the rate box's upper end, bit for bit"
+        );
+        let (fastest, _) = sampled(&image, (0.0, angle), 20_000, (false, false));
+        assert!(
+            fastest <= speed * (1.0 + 1e-9),
+            "{spans} sub-arcs: the image moves at {fastest}, past its rate bound {speed}"
+        );
+    }
+}
+
+/// **An arc rim whose end weights give no rate refuses**: a pair of
+/// ends of opposite sign has no skew (`√` of a negative ratio), so no
+/// speed bound reads it, where a fold that skips the NaN would read the
+/// rest of the ends' skew and bound the image below its rate.
+#[test]
+fn an_arc_rim_with_ends_of_opposite_sign_has_no_speed_bound() {
+    let image = Pcurve::IsoArc {
+        line: crate::ChartLine::row(0.0),
+        g0: 0.0,
+        gd: 1.0,
+        t0: 0.0,
+        angle: FRAC_PI_2,
+        breaks: KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        ends: vec![1.0, -2.0].into(),
+    };
+    assert_eq!(
+        image.speed_bound(0.0, FRAC_PI_2),
+        Err(NoSpeedBound::NonFinite)
+    );
 }
 
 /// A degree-1 chart image: a polyline whose per-span speed IS a

@@ -27,8 +27,8 @@ use geom_core::ladder::{Answering, Climb, Refusal, Rung, climb};
 use geom_core::one_line::on_one_line_2d;
 use geom_core::period::{Exact, Extent, Period, TurnRows};
 use geom_core::{
-    Arc2, Band, Circles2, Decide, Decided, Expression, InfSpeed, Line2, Margin, MarginDiag, Point2,
-    Real, Sign, UnitVec2, Vec2,
+    Arc2, ArcSweep, Band, Circles2, Decide, Decided, Expression, InfSpeed, Line2, Margin,
+    MarginDiag, Point2, Real, Sign, UnitVec2, Vec2,
 };
 
 use crate::validate::{ArcCheck, SegmentKind};
@@ -77,9 +77,9 @@ pub(crate) struct ArcGeom<T: Real> {
     pub arc: Arc2<T>,
     /// Which carrier points the arc holds.
     pub span: ArcSpan<T>,
-    /// The turn sense: `Positive` = counterclockwise sweep,
-    /// `Negative` = clockwise.
-    pub turn: Sign,
+    /// Which way the arc winds about its centre, read per scalar as
+    /// [`SegmentKind::Arc`]'s `turn` is.
+    pub turn: ArcSweep,
 }
 
 /// Which carrier points an arc holds ([`arc_span`]).
@@ -397,10 +397,11 @@ fn full_turn<T: Decide, E: From<ShapeIssue<T>>>(
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Err(ShapeIssue::DegenerateTurn { margin: m }.into()),
     }
-    let turn = match decide(Gate::FullTurnSense, reach, band).map_err(escalated)? {
-        Sign::Zero => return Err(ShapeIssue::DegenerateTurn { margin: m }.into()),
-        turn @ (Sign::Positive | Sign::Negative) => turn,
+    let sense = decide(Gate::FullTurnSense, reach, band).map_err(escalated)?;
+    let Some(turn) = crate::sugar::turn_sense(sense) else {
+        return Err(ShapeIssue::DegenerateTurn { margin: m }.into());
     };
+    arc.debug_assert_turn(turn);
     check(arc)?;
     let kind = SegKind::Arc(ArcGeom {
         arc,
@@ -472,15 +473,12 @@ fn classify<T: Decide, E: From<ShapeIssue<T>>>(
     };
     let straightness =
         decide(Gate::SegmentStraightness, sagitta(bow, len), band).map_err(escalated)?;
-    let kind = match segment {
-        Segment::Line => SegKind::Line,
-        Segment::Arc(..) if straightness == Sign::Zero => SegKind::Line,
-        Segment::Arc(arc) => {
-            let turn = straightness;
-            let span = match turn {
-                Sign::Negative => arc.reversed().sweep,
-                Sign::Positive | Sign::Zero => arc.sweep,
-            };
+    // A stored arc whose straightness reads Zero is a line.
+    let turn = crate::sugar::turn_sense(straightness);
+    let kind = match (segment, turn) {
+        (Segment::Line, _) | (Segment::Arc(..), None) => SegKind::Line,
+        (Segment::Arc(arc), Some(turn)) => {
+            let span = arc.angle_swept(turn);
             check(arc)?;
             let apex = arc.apex(a, b);
             let span_chord = a.distance(apex);
@@ -593,6 +591,8 @@ fn resolves<T: Decide>(
     )
 )]
 pub fn resolution_headroom<T: Real>(scale: T, ulps: f64, band: Band) -> T {
+    // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (an ulp count
+    //   held as f64): a resolution threshold from the band and an ulp count
     T::from_f64(band.escalate() / (ulps * f64::EPSILON)) - scale
 }
 
@@ -1135,6 +1135,9 @@ fn read_back<T: Decide>(
     let authored = authored();
     let scale = stored().max(authored);
     let found = ArcMiss {
+        // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (an ulp count
+        //   held as f64): an ulp count's relative rounding, scaling a read's magnitude to the
+        //   resolution its refusal reports
         read,
         miss: miss.abs(),
         scale,
@@ -1390,8 +1393,8 @@ fn heading_on<T: Real>(kind: &SegKind<T>, p: Point2<T>, unit: Vec2<T>) -> Vec2<T
         SegKind::Arc(g) => {
             let ccw = perp(p - g.arc.centre) * (T::one() / g.arc.radius);
             match g.turn {
-                Sign::Negative => -ccw,
-                Sign::Positive | Sign::Zero => ccw,
+                ArcSweep::Cw => -ccw,
+                ArcSweep::Ccw => ccw,
             }
         }
     }

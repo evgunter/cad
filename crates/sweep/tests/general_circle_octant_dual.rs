@@ -72,7 +72,6 @@ fn oblique_clip() -> Body<Dual64> {
         BooleanOp::Intersect,
         &finished("the unit cube", c1, Tol::witness()),
         &finished("the tilted cube", c2, Tol::witness()),
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
