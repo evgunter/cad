@@ -4948,7 +4948,7 @@ pub fn sphere_region_material_sign<T: Decide>(
             region.members.iter().flat_map(|m| &m.arcs),
             |arc| {
                 Rung::holds(
-                    pole_against_arc(center, radius, arc, p, band).map(|(_, on)| on),
+                    pole_against_arc(center, radius, arc, p, band).map(|at| at == AgainstArc::On),
                     (),
                     PropsError::refusal,
                 )
@@ -5113,60 +5113,85 @@ pub fn sphere_region_cover<T: Decide>(
     Err(untiled)
 }
 
-/// **Where the point `p` on the sphere stands against `arc`**: its
+/// Where a point of the sphere stands against an arc ([`pole_against_arc`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum AgainstArc {
+    /// Off the arc's circle past the band: the arc's image circulates
+    /// about it this way ([`circulation`]).
+    Circulates(NonzeroSign),
+    /// Within the band of the arc's circle and clear of the arc: the
+    /// circulation is unread.
+    Clear,
+    /// On the arc.
+    On,
+}
+
+/// **Where the point `p` on the sphere stands against `arc`**, from its
 /// signed distance to the arc's carrier circle along the sphere
 /// (`props_sphere_pole_circle`, in metres, positive in the cap the
-/// circle's axis points into), and whether it lies on the arc itself,
-/// that distance Zero and its foot on the circle within the arc's span
-/// (`props_sphere_pole_on_arc`, [`arc_point_margin`]).
+/// circle's axis points into):
 ///
-/// The distance is `R·(∠(ρ, h) − ∠(|â × w|, â·w))`, the cap's
-/// angular radius less the point's angle from the axis, with `w = p − c`
-/// and `h = (C − c)·â`: two angles each read from a pair of lengths, no
-/// difference of near-equal lengths and nothing divided. A pole's height
-/// over the arc's plane is this distance times `ρ/R` near the circle,
-/// so on a small circle a band on the height would read a pole many
-/// bands off the circle as in its plane.
+/// * definite: [`AgainstArc::Circulates`], the distance's sign;
+/// * Zero or in band: whether the arc itself holds the point. Whether the
+///   point is on the circle's axis is decided first, an exact sign
+///   (`props_sphere_pole_off_axis`): a point on the axis is equidistant
+///   from every point of the circle, its foot anywhere, so the arc stands
+///   from it as the circle does. Off the axis its foot on the circle is
+///   in the arc's span or clear of it (`props_sphere_pole_on_arc`,
+///   [`arc_point_margin`]). Clear: [`AgainstArc::Clear`]. In the span: on
+///   the arc for a Zero distance, and the distance's escalation for one
+///   in band, since the arc stands from the point as its circle does.
+///   Each escalation reported is the decision that was in band.
 ///
-/// Its sign is the arc's circulation about the point ([`circulation`]).
-/// Zero, or in band with the foot clear of the arc, leaves it unread
-/// (`None`); in band with the foot not clear, the point is in band of the
-/// arc, and the distance's escalation is the answer.
+/// The distance is `R·(∠(ρ, h) − ∠(|â × w|, â·w))`, the cap's angular
+/// radius less the point's angle from the axis (`w = p − c`,
+/// `h = (C − c)·â`), each angle read from two lengths with nothing
+/// subtracted first and nothing divided. A point's height over the
+/// arc's plane is this distance times `ρ/R` near the circle, so a band on
+/// the height reads a point many bands off a small circle as in its
+/// plane.
 fn pole_against_arc<T: Decide>(
     center: Point3<T>,
     radius: T,
     arc: &SphereArc<T>,
     p: Point3<T>,
     band: Band,
-) -> Result<(Option<T>, bool), PropsError> {
+) -> Result<AgainstArc, PropsError> {
     let w = p - center;
-    // Both angles lie in `[0, π]`, read on the branch about a quarter turn.
-    let from_axis = |sine: T, cosine: T| geom::Azimuth::of(sine, cosine).about(geom::Quarter(1));
+    // Both angles' sines are lengths, so both lie in `[0, π]`.
+    let from_axis = |sine: T, cosine: T| geom::Azimuth::of(sine, cosine).about(geom::Quarter(0));
     let distance = (from_axis(arc.radius, (arc.centre - center).dot(arc.axis))
         - from_axis(arc.axis.cross(w).norm(), arc.axis.dot(w)))
         * radius;
-    let on_arc = || {
-        classify_as(
-            "props_sphere_pole_on_arc",
-            arc_point_margin(arc, p),
-            band,
-            PropsCheck::Inventory,
-        )
-        .map(|s| s != Sign::Negative)
-    };
-    match classify_as(
+    let circle = classify_as(
         "props_sphere_pole_circle",
         Margin::of(distance),
         band,
         PropsCheck::Inventory,
-    ) {
-        Ok(Sign::Positive) => Ok((Some(circulation(arc, NonzeroSign::Positive)), false)),
-        Ok(Sign::Negative) => Ok((Some(circulation(arc, NonzeroSign::Negative)), false)),
-        Ok(Sign::Zero) => Ok((None, on_arc()?)),
-        Err(banded) => match on_arc() {
-            Ok(false) => Ok((None, false)),
-            _ => Err(banded),
+    );
+    let in_span = match circle {
+        Ok(Sign::Positive) => return Ok(AgainstArc::Circulates(NonzeroSign::Positive)),
+        Ok(Sign::Negative) => return Ok(AgainstArc::Circulates(NonzeroSign::Negative)),
+        Ok(Sign::Zero) | Err(_) => match decide(
+            "props_sphere_pole_off_axis",
+            Margin::sign_of(arc.axis.cross(p - arc.centre).norm()),
+            Band::enclosure_sign(),
+        ) {
+            Ok(Sign::Zero) | Err(_) => true,
+            Ok(Sign::Positive | Sign::Negative) => {
+                classify_as(
+                    "props_sphere_pole_on_arc",
+                    arc_point_margin(arc, p),
+                    band,
+                    PropsCheck::Inventory,
+                )? != Sign::Negative
+            }
         },
+    };
+    match (circle, in_span) {
+        (_, false) => Ok(AgainstArc::Clear),
+        (Err(banded), true) => Err(banded),
+        (_, true) => Ok(AgainstArc::On),
     }
 }
 
@@ -5197,19 +5222,7 @@ fn pole_against_arc<T: Decide>(
 ///   turn from both ends of that range. A whole circle
 ///   (`props_sphere_pole_arc_full`) sweeps a whole turn along its
 ///   circulation. A pole within the band of an arc's circle and clear
-///   of the arc leaves its circulation unread, which [`pole_turning`]
-///   needs only where the arc's image sweeps half a turn or more; there
-///   the loop is refused (`props_sphere_pole_arc_leads`). Such a sweep
-///   needs the pole's distance `d` to the circle to be about the foot's
-///   distance to the arc's nearer end or more: near the circle the
-///   image is the circle inverted about the pole, on which an arc clear
-///   of the foot by `m` and `m′` either side sweeps
-///   `2π − 2·atan(m/d) − 2·atan(m′/d)`, half a turn only where
-///   `m·m′ ≤ d²`. A pole read clear of the arc stands further from its
-///   foot's nearer end than the band reaches (`d < m`), so a refusal
-///   here needs a band comparable to the sphere's radius. Measured at
-///   60 digits over 150 000 random arcs: none sweeps half a turn with
-///   `d < 0.85·m`, and none with `d < 10⁻³·R` and `d < 4.9·m`.
+///   of the arc leaves its circulation unread ([`pole_turning`]).
 ///
 /// The sum is a whole turn up to rounding and is decided by its sign,
 /// levered by `R` (`props_sphere_pole_winding`). It is a winding about a
@@ -5231,11 +5244,16 @@ fn pole_side<T: Decide>(
     // read in band is kept and refuses only where no other arc holds the
     // pole; every arc off it adds its circulation.
     let on_an_arc = climb(Answering::Any, &lp.arcs, |arc| {
-        let on = pole_against_arc(center, radius, arc, p, band).map(|(c, on)| {
-            if !on {
-                circulations.push(c);
+        let on = pole_against_arc(center, radius, arc, p, band).map(|at| match at {
+            AgainstArc::Circulates(side) => {
+                circulations.push(Some(circulation(arc, side)));
+                false
             }
-            on
+            AgainstArc::Clear => {
+                circulations.push(None);
+                false
+            }
+            AgainstArc::On => true,
         });
         Rung::holds(on, (), PropsError::refusal)
     });
@@ -5245,9 +5263,9 @@ fn pole_side<T: Decide>(
         Climb::Passed => {}
     }
     let Some(turning) = pole_turning(center, pole, lp, &circulations, band)? else {
-        return Err(PropsError::SphereLoop {
-            what: "props_sphere_pole_arc_leads",
-        });
+        unreachable!(
+            "a whole arc's span holds every foot, so its circulation is read or the pole is on it"
+        )
     };
     Ok(
         match classify_as(
@@ -5275,12 +5293,19 @@ fn circulation<T: Real>(arc: &SphereArc<T>, side: NonzeroSign) -> T {
 
 /// **The turning of a sphere loop's stereographic image from the pole
 /// in direction `pole`** ([`pole_side`]'s sum), each arc's circulation
-/// given: `None` for an arc whose circulation is not read, which the
-/// sum does not need where the arc's image sweeps less than half a
-/// turn (its tangent at the start leads its chord), since the sweep
-/// `c·2·(π/2 + atan2(−d·chord, c·cross))` is then `2·atan(cross /
-/// d·chord)` for either `c`. `Ok(None)` where such an arc's image
-/// sweeps half a turn or more, or closes on itself.
+/// given, or `None` where it is not read. An arc's sweep is twice the
+/// signed angle from its image's start tangent to its chord,
+/// `2·atan2(cross, lead)`, exact for any sweep short of a whole turn,
+/// where the chord vanishes; the circulation only places that reading's
+/// cut half a turn from both ends of the range a circulation allows. An
+/// arc whose circulation is unread stands with the pole within the band
+/// of its circle and clear of it, the pole's distance `d` to the circle
+/// under its foot's chord `m` to the arc's nearer end, which keeps the
+/// image under `4π/3`: the bound is approached at a small circle's
+/// centre, where the image sweeps the arc's own span and `d < m` leaves
+/// at least `60°` clear on either side of the foot. `Ok(None)` for a
+/// whole arc whose circulation is not read: a whole circle's image has
+/// no chord, and its circulation is its turn's sign.
 ///
 /// A point's image divides by `1 − w·pole`, which for `w` near the pole
 /// is the difference of two numbers near one; it is read as
@@ -5330,16 +5355,6 @@ fn pole_turning<T: Decide>(
                         c * (half + half)
                     }
                     None => {
-                        if !matches!(
-                            decide(
-                                "props_sphere_pole_arc_leads",
-                                Margin::sign_of(lead),
-                                Band::enclosure_sign()
-                            ),
-                            Ok(Sign::Positive)
-                        ) {
-                            return Ok(None);
-                        }
                         let a = cross.atan2(lead);
                         a + a
                     }
@@ -5402,7 +5417,11 @@ pub(crate) fn sphere_pole_left<T: Decide>(
     let mut circulations = Vec::with_capacity(lp.arcs.len());
     for arc in &lp.arcs {
         match pole_against_arc(center, radius, arc, p, band) {
-            Ok((c, _)) => circulations.push(c),
+            Ok(AgainstArc::Circulates(side)) => circulations.push(Some(circulation(arc, side))),
+            Ok(AgainstArc::Clear) => circulations.push(None),
+            // The caller decided the pole off the loop past the band, so
+            // an arc holding it is a reading this one cannot take.
+            Ok(AgainstArc::On) => return PoleLeft::Straddle,
             Err(PropsError::Escalated { cause, .. }) => return PoleLeft::Banded(cause),
             Err(_) => return PoleLeft::NoClosedForm,
         }
@@ -5613,15 +5632,13 @@ fn require_span_within_period<T: Decide, R: TurnRate<T>>(
 /// **The span is forward and at most one period, decided here before
 /// any margin is formed** ([`require_span_within_period`],
 /// the reason this helper takes the band and can refuse). The
-/// membership test below is `⟨P, M⟩ − cos(dt/2)`, whose zero set on
-/// the parameter circle is exactly the two span endpoints for
-/// `0 < dt ≤ 2π`; an admitted span exceeds `2π` by at most `zero/R`
-/// radians — certification's own coincidence band. On such a span
-/// `cos(dt/2)` is within `(zero/2R)²/2` of `−1`, and the only pole
-/// directions that difference can reclassify lie within `zero/2R` of
-/// the span's endpoint, whose chord is inside the band, where the
-/// fold folds and the door admits whatever the sign. Pinned in
-/// `tests/mesh12_saturated_span.rs`.
+/// membership test below ([`span_membership`]) has the two span
+/// endpoints as its zero set for `0 < dt ≤ 2π`; an admitted span exceeds
+/// `2π` by at most `zero/R` radians, certification's own coincidence
+/// band, and on such a span the gap's half-chord is negative, so every
+/// direction reads in the span and the pole folds
+/// (`tests/mesh12_saturated_span.rs`,
+/// `an_admitted_span_folds_every_pole`).
 ///
 /// The pole is located relative to the STORED span, as directions —
 /// no chart inversion at all, so this is not the wedge-unwrap trap
@@ -7726,10 +7743,14 @@ mod pole_climb_rows {
     }
 
     /// **A pole against an arc reads its circulation off its distance to
-    /// the arc's circle** ([`pole_against_arc`]): definite, its sign;
-    /// Zero or in band with its foot clear of the arc, unread rather than
-    /// defaulted; Zero with its foot in the span, on the arc; in band
-    /// with its foot in the span, in band of the arc.
+    /// the arc's circle** ([`pole_against_arc`]): definite, its side;
+    /// Zero or in band with its foot clear of the arc, clear, the
+    /// circulation unread rather than defaulted; Zero with its foot in the
+    /// span, on the arc; in band with its foot in the span, the
+    /// distance's escalation; a foot in band of the arc's end, that
+    /// decision's. A pole on a circle's axis is equidistant from the
+    /// circle's points and reads as the circle does; one off the axis,
+    /// however near, reads its foot.
     #[test]
     fn a_pole_against_an_arc_reads_its_circulation_off_the_circle() {
         let band = Band::new(1e-9, 1e-8).unwrap();
@@ -7749,22 +7770,75 @@ mod pole_climb_rows {
                 polar.cos(),
             )
         };
-        let read = |p| pole_against_arc(o, 1.0, &rim, p, band).unwrap();
-        assert_eq!(read(at(1e-6, -0.5)), (Some(1.0), false), "definite outside");
+        let read = |p| pole_against_arc(o, 1.0, &rim, p, band);
+        let escalated = |got: Result<AgainstArc, PropsError>| match got {
+            Err(PropsError::Escalated { cause, .. }) => cause.predicate,
+            _ => None,
+        };
+        use NonzeroSign::{Negative, Positive};
+        assert_eq!(
+            read(at(1e-6, -0.5)),
+            Ok(AgainstArc::Circulates(Negative)),
+            "definite outside"
+        );
         assert_eq!(
             read(at(-1e-6, -0.5)),
-            (Some(-1.0), false),
+            Ok(AgainstArc::Circulates(Positive)),
             "definite inside"
         );
-        assert_eq!(read(at(3e-10, -0.5)), (None, false), "Zero, off the arc");
-        assert_eq!(read(at(3e-10, 0.5)), (None, true), "Zero, on the arc");
-        assert_eq!(read(at(3e-9, -0.5)), (None, false), "in band, off the arc");
-        assert!(
-            matches!(
-                pole_against_arc(o, 1.0, &rim, at(3e-9, 0.5), band),
-                Err(PropsError::Escalated { .. })
-            ),
+        assert_eq!(
+            read(at(3e-10, -0.5)),
+            Ok(AgainstArc::Clear),
+            "Zero, off the arc"
+        );
+        assert_eq!(read(at(3e-10, 0.5)), Ok(AgainstArc::On), "Zero, on the arc");
+        assert_eq!(
+            read(at(3e-9, -0.5)),
+            Ok(AgainstArc::Clear),
+            "in band, off the arc"
+        );
+        assert_eq!(
+            escalated(read(at(3e-9, 0.5))),
+            Some("props_sphere_pole_circle"),
             "in band, over the arc"
+        );
+        assert_eq!(
+            escalated(read(at(3e-10, 1.0 + 5e-9 / cap.sin()))),
+            Some("props_sphere_pole_on_arc"),
+            "Zero, its foot in band of the arc's end"
+        );
+        // A circle about the pole: the pole on its axis, its foot anywhere.
+        let about = |r: f64| {
+            arc(
+                Point3::new(0.0, 0.0, r.cos()),
+                z,
+                Point3::new(r.sin(), 0.0, r.cos()),
+                1.0,
+            )
+        };
+        let pole = |r: f64, off: f64| {
+            pole_against_arc(
+                o,
+                1.0,
+                &about(r),
+                Point3::new(off.sin(), 0.0, off.cos()),
+                band,
+            )
+        };
+        assert_eq!(
+            pole(3e-10, 0.0),
+            Ok(AgainstArc::On),
+            "on the axis of a circle within ε"
+        );
+        assert_eq!(
+            escalated(pole(3e-9, 0.0)),
+            Some("props_sphere_pole_circle"),
+            "on the axis of a circle in band"
+        );
+        assert_eq!(
+            escalated(pole(2e-10, 3e-9)),
+            Some("props_sphere_pole_circle"),
+            "a band off the axis of a circle within ε, its foot in the span"
         );
     }
 
