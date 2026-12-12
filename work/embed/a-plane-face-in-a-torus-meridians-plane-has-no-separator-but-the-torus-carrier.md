@@ -66,9 +66,22 @@ circle less the tube, with `Psi`'s arms and `Trig::psi`'s quartic bound
 reads 8/78 → 0/78 through the census doors (`test` profile, f64): both
 pairs certify by the carrier arm, the plane's meridian piece a
 `Zero::Curve` read `Departs::At` and parted at lipschitz 1, with no new
-lever or concession. Pinned: `germ_plane_torus_chord::the_box_edge_piercing_a_one_face_torus_is_embedded_by_the_torus_carrier`,
+lever or concession. Pinned: `germ_plane_torus_chord::the_box_edge_piercing_a_one_face_torus_is_embedded_with_its_meridian_pairs`,
 `injective::torus_carrier_rows`. Across the sweep's embedding rows (both
 scalars, default ε, 1e-6, 1e-12) 50 pinned refusals in
 `a_reflex_corner_on_a_cells_side` and `a_torus_wall_corner_against_its_cutting_plane`
 certify at the default ε and 1e-6 (fewer at 1e-12), each a valid
 boolean result, re-pinned per ε; no crossing certifies.
+
+## Re-read on main `c92f4d1355` (2026-12-12)
+
+Main alone now embeds the witness: the row above passes on bare main
+(gate env, default ε, 27.9 s). The two pairs no longer need the torus
+carrier; on the branch the carrier arm runs first and answers them.
+What still moves only with the arm, against main's own pins: the
+coaxial seam at `Interval` (30 poses at the default ε and 1e-6; at
+1e-12 `A ∪ B` as built and on non-dyadic coordinates), the mirrored
+bar, vertex-on-the-face and notched half donut at `Interval` (and the
+notched mirrored at `f64`) at the default ε and 1e-6, the bar less the
+ring (main had embedded the ring less the bar), and the pierced ring in
+the poses `pierced_holds` names. Re-pinned per ε on main's walk.

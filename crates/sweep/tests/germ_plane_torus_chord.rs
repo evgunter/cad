@@ -719,19 +719,18 @@ fn embedding(body: &topo::Body<f64>, faces: Vec<topo::FaceKey>) -> topo::clearan
 
 /// **Every body the box edge piercing the one-face torus builds is
 /// embedded** ([`a_box_edge_piercing_a_one_face_torus_builds_its_true_body`]),
-/// by the torus's carrier across the meridian arcs the box's face
-/// `x = 0` shares with it: that face lies in the meridian's plane, so
-/// every separator through the arc vanishes along the torus's chart line
-/// past it, and the torus's own carrier is the one function that is not
-/// zero on the plane beside the arc
+/// the census door's own witness of a plane face in a torus meridian's
+/// plane
 /// (`work/embed/a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier.md`).
-/// Red if any of the eighteen bodies refuses, or either pair the census
-/// door refused without the torus's carrier does: the torus `7v3`
-/// against the plane `10v1` across the arc `17v1` in `T ∪ P`, and
-/// `10v7` against `11v3` across `25v1` in `P ∪ T` and `P ∖ T`, at each
-/// `h`.
+/// The torus's carrier parts the pairs across the meridian arcs the
+/// box's face `x = 0` shares with the torus, and the walk's other
+/// separators part them without it too. Red if any of
+/// the eighteen bodies refuses, or either pair the census door once
+/// refused does: the torus `7v3` against the plane `10v1` across the
+/// arc `17v1` in `T ∪ P`, and `10v7` against `11v3` across `25v1` in
+/// `P ∪ T` and `P ∖ T`, at each `h`.
 #[test]
-fn the_box_edge_piercing_a_one_face_torus_is_embedded_by_the_torus_carrier() {
+fn the_box_edge_piercing_a_one_face_torus_is_embedded_with_its_meridian_pairs() {
     let (big_r, r) = (2.0, 0.5);
     for h in [-0.1, -0.3, -0.45] {
         let t = one_face_torus(big_r, r, PI);
