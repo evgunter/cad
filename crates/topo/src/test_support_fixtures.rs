@@ -1144,21 +1144,22 @@ pub fn turned_brick<T: geom_core::Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Body<T> {
     let (x, y, z) = {
-        let n = (37.0_f64 * 37.0 + 21.0 * 21.0 + 13.0 * 13.0).sqrt();
+        let n = (37.0_f64.powi(2) + 21.0_f64.powi(2) + 13.0_f64.powi(2)).sqrt();
         (37.0 / n, -21.0 / n, 13.0 / n)
     };
     let (s, c) = 0.7_f64.sin_cos();
     let k = 1.0 - c;
     let r = [
-        [c + x * x * k, x * y * k - z * s, x * z * k + y * s],
-        [y * x * k + z * s, c + y * y * k, y * z * k - x * s],
-        [z * x * k - y * s, z * y * k + x * s, c + z * z * k],
+        [c + x.powi(2) * k, x * y * k - z * s, x * z * k + y * s],
+        [y * x * k + z * s, c + y.powi(2) * k, y * z * k - x * s],
+        [z * x * k - y * s, z * y * k + x * s, c + z.powi(2) * k],
     ];
     mapped_cube::<T>(
         move |a, b, c| {
             let p = [a * size[0], b * size[1], c * size[2]];
             let at = |i: usize| r[i][0] * p[0] + r[i][1] * p[1] + r[i][2] * p[2] + at[i];
-            Point3::new(T::from_f64(at(0)), T::from_f64(at(1)), T::from_f64(at(2)))
+            let f = geom_core::test_support::fixture::<T>;
+            Point3::new(f(at(0)), f(at(1)), f(at(2)))
         },
         tol,
     )

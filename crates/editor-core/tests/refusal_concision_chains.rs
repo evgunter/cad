@@ -6878,6 +6878,8 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
         cavity
             .fold_solid_into(solids[1], solids[0])
             .expect("one solid");
+        // Raw door: the cavity filed under one solid is no finished body; the
+        // refusal read is check 10's role read at a dual, not a verdict on it.
         let source = match topo::test_support::classify_unvalidated_structural(&cavity, tol)
             .expect_err("a dual reads no role for the needle cavity")
         {
