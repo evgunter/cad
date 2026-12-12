@@ -984,6 +984,14 @@ fn sphere_gap_reads_no_wrong_side_at_the_least_eps() {
             .ok()
     };
     let (inside, past) = (read(0x40a9_b199_383a_14df), read(0x40a9_b199_383a_14e4));
-    assert_ne!(inside, Some(false), "a gap of 1.3e-13 m (inside ε) read definitely apart");
-    assert_ne!(past, Some(true), "a gap of 2.14e-12 m (past Kε) read tangent");
+    assert_ne!(
+        inside,
+        Some(false),
+        "a gap of 1.3e-13 m (inside ε) read definitely apart"
+    );
+    assert_ne!(
+        past,
+        Some(true),
+        "a gap of 2.14e-12 m (past Kε) read tangent"
+    );
 }
