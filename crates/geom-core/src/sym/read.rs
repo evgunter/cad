@@ -406,8 +406,11 @@ fn mag(x: Interval) -> f64 {
 }
 
 /// The midpoint of `x` and an upper bound on its distance to either end.
+/// Spelled `lo + ½(hi − lo)`, which a point at `f64::MAX` keeps finite
+/// (`½(lo + hi)` overflows there, and a `min(·, f64::MAX)` cap would
+/// decline every read above it).
 fn mid(x: Interval) -> (f64, f64) {
-    let m = crate::mid_param(x.lo(), x.hi());
+    let m = crate::bracket_mid((x.lo(), x.hi()));
     let d = (iv(x.hi()) - iv(m)).hi().max((iv(m) - iv(x.lo())).hi());
     (m, d.max(0.0))
 }
@@ -1064,6 +1067,20 @@ mod tests {
         assert_eq!(d.sign, Sign::Positive);
         assert!(!d.margin.proven(), "a read is no theorem");
         assert_eq!((counts.symbolic, counts.numeric), (0, 1), "{counts:?}");
+    }
+
+    /// **A cap at the largest float is read through**: `min(m, f64::MAX)`,
+    /// `m` the twice-read margin above, is decided as `m` is. Red where
+    /// the door's midpoint of the point `f64::MAX` overflows (`½(lo + hi)`
+    /// is `+∞` there), so the cap, and every node above it, declines: the
+    /// tour's pin 1 `dihedral_sign` at four links (BOXFINISH M31b).
+    #[test]
+    fn a_cap_at_the_largest_float_is_read_through() {
+        let (out, _) = shipped(|| {
+            let x = param("x", 0.0, 1.0);
+            decided(Real::min((x + lit(0.5)) - x - lit(0.25), lit(f64::MAX)))
+        });
+        assert_eq!(out.map(|d| d.sign), Ok(Sign::Positive), "{out:?}");
     }
 
     /// **A zero read through the door is measured, never proven.**
