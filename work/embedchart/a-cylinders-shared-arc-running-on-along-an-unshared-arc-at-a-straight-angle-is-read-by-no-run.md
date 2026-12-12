@@ -14,7 +14,7 @@ refs: [a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no
 Found by `embedchart/periodic-both-shared`'s sweep (pattern: `runs_through(`
 and the `Surface::Plane | Surface::Cylinder` scopes in
 `crates/topo/src/injective.rs`). That unit lets a cylinder read a corner of
-two **shared** conic arcs as one run (`cylinder_run`, in `reading_in`'s
+two **shared** conic arcs as one run (`ruled_run`, then `cylinder_run`, in `reading_in`'s
 both-shared arm and in `graph_read`'s `runs_on`). The one-shared arm beside
 it is unchanged: in `reading_in`, a curved next edge is admitted only
 `runs_through(s) || lean() == Some(Lean::Decided)`. In `graph_read`, the run

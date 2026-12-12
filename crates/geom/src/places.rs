@@ -116,6 +116,8 @@ use crate::surfaces::{NurbsSurface, Surface, SurfaceProjection, SurfaceProjectio
 ///   no place to read at and refuses, where an exact constant would
 ///   re-value at a place nobody would have chosen there.
 fn at_place<T: Real<Value = T>>(x: f64) -> T {
+    // from_computed: place-step — geom::places::at_place, the private step of the place-taking
+    //   evaluators
     T::from_computed(x)
 }
 

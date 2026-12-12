@@ -2449,10 +2449,22 @@ impl PathCarry {
     /// expression; any other is minted.
     fn minted<T: Decide>(&self) -> Result<Vec<Station<T>>, SkinError> {
         let band = self.band;
+        // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
+        //   a path sweep's path (control net, knots, weights): f64 data, a constant of the model,
+        //   entering each lane its stations are minted at; and each station's roll reference,
+        //   selected at f64 from that path alone (PathCarry::of), so a constant of the model as the
+        //   path is; and stated_knots: the averaged v knots of a path sweep's station shares, a
+        //   function of the station count alone
         let path = self.path.map_scalar(T::from_f64);
         let o = Point3::origin();
         let read = |station: usize, s: f64| read_tangent(&path, station, s, band);
         let frame = |station: usize, t: UnitVec3<T>, r: Vec3<f64>| {
+            // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at
+            //   f64: a path sweep's path (control net, knots, weights): f64 data, a constant of the
+            //   model, entering each lane its stations are minted at; and each station's roll
+            //   reference, selected at f64 from that path alone (PathCarry::of), so a constant of
+            //   the model as the path is; and stated_knots: the averaged v knots of a path sweep's
+            //   station shares, a function of the station count alone
             RigidMotion::from_aim_and_reference(o, t, r.map(T::from_f64), SWEEP_STATION_ROLL, band)
                 .map_err(|e| direction_refusal(e.error, station, PathDirection::Roll))
         };
@@ -2525,6 +2537,9 @@ fn read_tangent<T: Decide>(
     at: f64,
     band: Band,
 ) -> Result<(Point3<T>, UnitVec3<T>), SkinError> {
+    // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: a path
+    //   station's parameter, its uniform share of the path's domain selected at f64: the point the
+    //   carry samples
     let t = T::from_f64(at);
     UnitVec3::new(path.derivative_at(at), SWEEP_PATH_TANGENT, band)
         .map(|d| (path.eval(t), d))

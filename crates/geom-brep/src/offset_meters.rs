@@ -136,7 +136,7 @@
 use geom_core::Bounds;
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{cross, div_down, max_bound, min_bound};
+use geom_core::interval::{add_up, cross, div_down, max_bound, min_bound};
 use geom_core::{Band, Indeterminate, Margin, Readable, SupSpeed};
 
 use crate::dihedral::decide_reported;
@@ -715,7 +715,9 @@ fn cell_curvature(cell: &PatchCell) -> Option<(f64, f64)> {
     if root.is_nan() {
         return None;
     }
-    let (a_hi, a_lo) = (h.hi() + root, h.lo() - root);
+    // Each join of a certified end with a magnitude rounds outward
+    // (`add_up`), so the range cannot land an ulp inside.
+    let (a_hi, a_lo) = (add_up(h.hi(), root), -add_up(-h.lo(), root));
     // Assembly B — Gershgorin on the shape operator `W = I⁻¹·II`,
     // `I⁻¹ = (1/A)·[[G, −F], [−F, E]]`. Its eigenvalues ARE the
     // principal curvatures (real, since `W` is similar to a symmetric
@@ -727,8 +729,8 @@ fn cell_curvature(cell: &PatchCell) -> Option<(f64, f64)> {
     if !w11.is_certified() || !w12.is_certified() || !w21.is_certified() || !w22.is_certified() {
         return None;
     }
-    let b_hi = max_bound(w11.hi() + w12.mag(), w22.hi() + w21.mag());
-    let b_lo = min_bound(w11.lo() - w12.mag(), w22.lo() - w21.mag());
+    let b_hi = max_bound(add_up(w11.hi(), w12.mag()), add_up(w22.hi(), w21.mag()));
+    let b_lo = min_bound(-add_up(-w11.lo(), w12.mag()), -add_up(-w22.lo(), w21.mag()));
     // Both assemblies are sound, so the tighter end of each wins.
     let (k_hi, k_lo) = (min_bound(a_hi, b_hi), max_bound(a_lo, b_lo));
     if !k_hi.is_finite() || !k_lo.is_finite() {

@@ -82,3 +82,24 @@ three ways:
 This row closes when the three have landed and the census shows none of
 its rows refusing. The untraced refusing rows named above are re-pinned
 there if they are true crossings.
+
+## Measured on main (2026-12-10, the residue trace)
+
+Evidence from the residue trace of
+`embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`. The gate's
+ask runs on main `e4ad0b1383`, logged and passed. Each refused pair carries
+its trace: path and split reason, both cell regions, what `parted_on_faces`
+read, the shared set and both cells' `Local`, and the two carriers sampled
+over the cells (`embedwalk/residue-trace-probe`, MEASUREMENT ONLY).
+
+`sweep` `bool5r1_probes::probe_the_dimple_lune_through_revolve_across_the_slit_window`
+(runs 48540071534 and 48545622206) builds this row's shape without a record:
+- Plane `1v1` and Plane `2v1` lie back to back, with opposite normals,
+  7.3e-9 apart.
+- They share two vertices and no edge.
+- The gate's walk reads the pair on the distance path with its lower
+  bound in the band. Both plane parts read as 4 corners, and the pair
+  halves to `Budget(Depth)`.
+
+The 2026-12-07 table of `embedwalk/a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor`
+lists it with a gap of a few bands.

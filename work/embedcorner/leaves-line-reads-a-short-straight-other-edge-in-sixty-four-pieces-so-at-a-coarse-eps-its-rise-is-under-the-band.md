@@ -39,3 +39,7 @@ straight path as one piece (its rate is one value, so the sign read on
 the whole span is the sign on every part of it), or lever the decision
 by the whole span's width. `far_corner`'s straight `O′` goes through
 the same walk. Check the curved case is untouched.
+
+## 2026-12-10 — under the per-cell depth floor (EMBEDCONE, PR 8930)
+
+Evidence only. With the walk's depth floor read per cell on area (`topo::clearance::at_floor`), `a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose` reads `Embedded` in every leg at ε `1e-6`, at both scalars (hosted probe 48718996064; main `9007f10902` passes its refusing pin there, 48719016601). The walk now certifies past the torus–wall departure this row describes. PR 8930 drops the leg's pin; coarser than `1e-6` is not measured.

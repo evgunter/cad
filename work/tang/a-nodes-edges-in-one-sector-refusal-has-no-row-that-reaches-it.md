@@ -2,10 +2,11 @@
 id: a-nodes-edges-in-one-sector-refusal-has-no-row-that-reaches-it
 kind: issue
 title: a node's EdgesInOneSector refusal blocks the rim class as extruded, a seam at the node beside a rim
-status: open
+status: closed
 opened: 2026-12-09
 priority: P1
 cost: M
+closed: 2026-12-10
 ---
 
 
@@ -63,3 +64,36 @@ It stays refused; this row does not build it.
 
 Done when arms 1 and 2 build: the class's poses as extruded answer as
 U2d's rows do with the seams turned off.
+
+## Closed (2026-12-10, branch `tang/pinch-u2e-seam`)
+
+Arms 1 and 2 are built (`boolean/vtxfac.rs`, `site_fan`; the sweep's
+`reduce::LineSides`), and with every seam at the nodes the steep end,
+the steep foot, the steep mouth's two rims, and the mouth and the foot
+at `z = y/2` answer every op as with the seams off, both orders, as
+built and re-posed (`crates/sweep/tests/rim_star_nodes.rs`). They
+answer alike off the seams' own edges: a rim's vertex where a seam
+meets it stands where the seams-off result joins it away, and a touch
+two vertices then make carries their vertex–vertex record. Measured on
+main first: all 180 cells of U2d's rows with the seams at the nodes
+refused `EdgesInOneSector`.
+
+- **Arm 1** needed no read: the orbit's corners cross the four rays
+  once between them, so a corner between two edges in one sector
+  crosses none (`site_fan`).
+- **Arm 2** is plumbing: the planar lane records, for the line edge it
+  read, its side of a plane face beyond a vertex it splits or ends at
+  on the plane, or that it lies in the plane (`LineSides`), and the
+  node pass reads the seam's own edge there, through the edges it was
+  split from.
+
+Residue, each its own file:
+
+- the square mouth and the foot as extruded, where the seam lies along
+  the trace and has no side:
+  `a-seam-along-the-partners-trace-at-a-node-is-unbuilt` (P1);
+- a seam in band of the node beside a rim escalates by sweep order: on
+  `a-seam-near-a-node-on-a-rim-refuses-by-sweep-order`;
+- the mouth `∪` rod's and the steep foot `∖` rod's self-touches with the
+  seams at the nodes, unread at tier 3′: on
+  `censusread/a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable`.

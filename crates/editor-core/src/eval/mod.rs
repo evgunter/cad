@@ -1909,6 +1909,11 @@ pub struct Pieces<T: topo::AtRestPolicy + Decide> {
 pub struct Piece<T: topo::AtRestPolicy + Decide> {
     /// The variable the `⊔` read it through.
     pub read: crate::VarId,
+    /// **The instance it entered this document through**, where it is
+    /// a part's piece: its `read`, its names and its rows are then
+    /// spelled in the part's document, which this one does not resolve
+    /// them in. `None` for a piece of this document.
+    pub through: Option<crate::RecipeNodeId>,
     /// Its bodies in the holder's space, each at its place: one, or a
     /// family's, `None` at a place that is ∅. A copy holds its source's
     /// pieces under its own map ([`Framed::moved`]).
@@ -2316,10 +2321,10 @@ pub enum NodeErrorKind {
         verb: sweep::blend::BlendKind,
         /// The kernel's own refusal.
         error: sweep::blend::BlendError,
-        /// Where it stands: at most one entry, the edge it is about
-        /// ([`sweep::blend::BlendError::edge`], one key, which reads as
-        /// one edge) in the operand's names, or said unnamed; empty
-        /// where it names no edge.
+        /// Where it stands: every face, edge and vertex the refusal
+        /// cites ([`sweep::blend::BlendError::site`]), the one it is
+        /// about first, in the operand's names or said unnamed; empty
+        /// where it cites none.
         site: Box<Site>,
     },
     /// The boolean op refused.
@@ -3089,20 +3094,27 @@ impl crate::spoken::Say for NodeErrorKind {
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::ContactCarry { refusal } => refusal.write_at_a_door(f),
-            // A blend's site is its one edge, or nothing.
-            Self::Blend { verb, error, site } => match site.entries.first().map(|e| &e.cited) {
-                Some(SiteName::Named(edge)) => say!(
-                    f,
-                    format_args!("the {verb} op refused at "),
-                    by.name(edge),
-                    format_args!(": {}", error.render(geom_brep::recourse::Reading::Build))
-                ),
-                _ => write!(
-                    f,
-                    "the {verb} op refused: {}",
-                    error.render(geom_brep::recourse::Reading::Build)
-                ),
-            },
+            // Said at the first entry of its site that has a name: the
+            // site puts the entity the refusal is about first, and an
+            // entry with no name has nothing to say it by.
+            Self::Blend { verb, error, site } => {
+                match site.entries.iter().find_map(|e| match &e.cited {
+                    SiteName::Named(name) => Some(name),
+                    _ => None,
+                }) {
+                    Some(name) => say!(
+                        f,
+                        format_args!("the {verb} op refused at "),
+                        by.name(name),
+                        format_args!(": {}", error.render(geom_brep::recourse::Reading::Build))
+                    ),
+                    None => write!(
+                        f,
+                        "the {verb} op refused: {}",
+                        error.render(geom_brep::recourse::Reading::Build)
+                    ),
+                }
+            }
             // No cause is guessed here: the kernel's refusal names its
             // own, and a coincidence refusal carries its own recourse.
             Self::Boolean { error: e, .. } => write!(

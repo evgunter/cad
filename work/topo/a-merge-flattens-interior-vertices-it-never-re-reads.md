@@ -2,12 +2,12 @@
 id: a-merge-flattens-interior-vertices-it-never-re-reads
 kind: issue
 title: A face merge deletes the interior vertices of the faces it merges without re-reading them against the kept description, so an interior drift past ε may be flattened silently
-status: review
+status: closed
 opened: 2026-11-02
 priority: P0
 cost: M
 design: true
-branch: topo/glued-class-read
+closed: 2026-12-10
 ---
 
 Filed by the REFS orchestrator (2026-11-02). It comes from a research lane answering Ev's question on PR 6342: can a chain of near-coincidences be snapped by more than ε?
@@ -30,3 +30,10 @@ Probe on branch `topo/merge-flatten-probe` @ `ea9b5eefdb` (`crates/topo/tests/me
 - Reach: the standalone door, yes. STEP import ends in this merge, but its own `one_record` pass refused every bump file tried (not a proof). The public Boolean doors take finished operands; not demonstrated there.
 
 `design: true`: what the fix reads (each constituent against the kept description, the class's ends, or the class as a whole) is the fold row's question, and both go to the designers as one fork with `the-merge-reads-two-planes-…`.
+
+## Closed 2026-12-10
+
+Ruled by PR 8544, with 8547 merged into it (Ev, 2026-12-10: the bound is per operation). Fixed by PR 8550 at ce57ce8209: `OneRecord` is minted only by the class reading, and planar and curved faces are read over their regions. Open follow-ups:
+- `one-operation-compounds-its-acts-class-reads` (P1, the lineage half);
+- `a-cell-the-class-reading-holds-at-the-band-edge-escalates-its-certificate` (P1);
+- `cross-operation-drift-re-describes-a-region-once-per-operation` (P3, design).

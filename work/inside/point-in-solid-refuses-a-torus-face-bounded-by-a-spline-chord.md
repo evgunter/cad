@@ -83,3 +83,13 @@ step, and it moves the `PartialTorusFace` pins listed above. Row:
 ## 2026-11-26 — not closed by PR 7801 (INSIDE orchestrator)
 
 PR 7801 lets `torus_face_region` admit `Nurbs` edges at every scalar, so `face_geo`'s torus arm now reads spline edges. But `germ_tilted_rod` still pins its stop as `"pieces on a torus face"`, and that pin stayed green on 7801's CI. So the stop this row names is unmoved. Re-measure what stops there now before building.
+
+## 2026-12-10: the outer-equator box site answers (`inside/coplanar-conic-out`)
+
+On main `fb1154b5c`, `point_in_solid` answers every witness on the
+outer-equator box fixture's three results in
+`crates/sweep/tests/germ_coplanar_conic.rs`. It no longer refuses
+`PartialTorusFace` there, so that row no longer pins the refusal. The
+change came with PR 7801's spline arm. The piece-sort sites listed above
+were not re-measured.
+

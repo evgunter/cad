@@ -240,6 +240,8 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::SheetApexReached { .. }
         | ValidationError::PoisonedSurfaceDatum { .. }
         | ValidationError::PoisonedCurveDatum { .. }
+        | ValidationError::CreasedSurface { .. }
+        | ValidationError::CreasedCurve { .. }
         | ValidationError::EdgeCertification { .. }
         | ValidationError::DescriptionNotAdjacent { .. }
         | ValidationError::PlanarFaceResidual { .. }

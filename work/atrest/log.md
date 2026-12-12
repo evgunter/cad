@@ -363,3 +363,61 @@ Filed `main-red-reader-census-misses-topo-link-rs` on this slate: PR 5773's `cra
   - `link-lowest-on-freezes-its-candidates-so-a-dual-sensitivity-through-a-tie-drops-a-term` (M): single FULL review on Fable 5.2 — derivative bookkeeping at a kink; execute the row before fixing.
   - `the-census-cannot-settle-a-curved-edge-edge-count-on-a-splits-sliver-sides` (M): single FULL review on Fable 5.2 — certified curve-pair reach; the lane returns early if the count is undecidable in band, which would be a design question.
 - 2026-12-09 — (ATREST orchestrator) **`each-space-runs-its-census-between-arrivals` closed (PR 8799).** The lane's re-read found all four bullets built on main; the PR adds three witnesses, tests only. Tier re-set at adjudication from single FULL to the orchestrator's read: a tests-only diff with no `src` change, green gate and closure. `the-in-arrival-census-check-retires` stays parked on `boolean-door-runs-the-census-over-its-result` alone.
+- 2026-12-09 — (ATREST orchestrator) **Adjudicated #8803's review R1 (Fable 5.2): one MAJOR, two MINORs, all to the fix pass.** The MAJOR: `viewer::frame::finding_node` holds the twin of the removed `unreachable!` premise, which the fix makes reachable from the Checks window. The fix pass carries the decided node on the finding. A **class** to sweep wherever findings are consumed: **a var or operation lookup whose `None` is read as a fact** ("this is a part's", "a gathered copy is a placement's output"). Var ids are not scoped to a document, since every mint chain starts at `[0; 32]`, so a lookup failure is not a structural test. The fix pass carries "came through an instance's copy" from the gather instead.
+- 2026-12-09 — (ATREST orchestrator) **Adjudicated #8797's review R1 (Fable 5.2).** The MAJOR goes to the fix pass, followed by a delta review: a degenerate plane–plane tie leaves the derivative at an INTERIOR least at 1e14–1e15 or wrong. That happens when the segment lies in a bisector plane and the 0/0 root lands on a simple fraction, about 1% of the time on symmetric scenes, and it regresses from main. **The class:** a fix that guards one site of a defect (`Role::End`) leaves the sibling site open (interior stationary candidates); the reviewer's S11. Also the inactive-tie follow-up reproduced, with one coincidence, so it shares the root. The reviewer's four probe rows become ordinary tests.
+- 2026-12-09 — (ATREST orchestrator) **Friction, `demos/tour` for a census change.** The standing lesson says a census change runs the tour locally, because CI's change filter skips it on a kernel diff. On this shared laptop that cannot be done: #8804's local tour build hit the build slot's 7200 s timeout while still compiling `demo-tour`, at load about 22. The hosted substitute used: a scratch branch off the PR head with a one-line comment in `demos/tour/src/assembly.rs`, so the filter selects the `demos` job, then `gh workflow run ci.yml --ref <scratch>` (run 48477341967). A `probe.yml` input for the tour, or a filter rule that maps census paths to the tour, would remove the hack.
+- 2026-12-09 — (ATREST orchestrator) **Adjudicated #8804's review R1 (Fable 5.2): mergeable, four MINORs to the fix pass.** Class finding S1, **a choice spelled as a hulling select**: an Interval sign select between two formulas that both answer the question hulls them when the sign straddles zero. F49 fixed one instance. Unmeasured siblings are `ring_path.rs`'s raw pick, `pair_section/cones.rs`'s `acos(..).copysign`, `quartic.rs` and `blend/arms.rs`. The fix pass files a row for them. **Stale prompt text:** `docs/prompts/implementer-discipline.md` §8 names `loud_skip_marker!` for "a bare return at some ε", but that is the whole-binary marker; the per-row door is `test_utils::vacuity::stood_down` (TESSLANE's log item 4 records the same briefing error). That is a `docs/prompts/` change, so it goes to Ev as its own PR.
+- 2026-12-09 — (ATREST orchestrator) **Adjudicated #8797's R2 (Fable 5.2): still not mergeable.**
+  - The redesign is bit-identical to main in the value channel at all three ε. But it lets a near-degenerate pair's 1/a Newton motion reach the least at near-triple points (up to 5.5e6 at default ε), and it freezes a kink silently when its run is in band.
+  - The fix pass takes the row's own closing criterion: carry a tangent only where it is decided (a stationary point or end; exactly two nearest pieces with a decided kink), and **forfeit it per E9** everywhere else (3+ nearest, a kink in band), never picking one by candidate order.
+  - **Class:** each round's fix minted the next instance of "an undecided configuration lends a tangent"; R1's S11 and R2's S10 both name it. A third review follows the pass.
+- 2026-12-10 — (ATREST orchestrator) **#8797's R3 (Fable 5.2) turns the remaining question into a design fork.**
+  - M1, a real bug that gets fixed regardless: an edge's line is two opposite rays, so a centred clear crossing forfeits a smooth tangent.
+  - M2: forfeiting at a kink (exact contact; in-band runs) collides with ratified text. `docs/ERROR-DESIGN.md` keeps the Dual kink conventions NOT reopened (E4), and `stackup.rs`'s module doc says `min`/`max` at a tie report a finite one-sided `Derivative`.
+  - What a link's least reports where its tangent is undecided goes to a designer pair (draws on `analysis/design-fork/a-links-least-where-its-tangent-is-undecided`: two-designer arm), then to Ev.
+  - The lane meanwhile fixes M1 and the tests, and files the order-fold class (`face_reads_edge` too) as its own row.
+  - Ev merged #8846 (discipline §8, the per-row skip door) on 2026-12-10.
+- 2026-12-09 — (ATREST orchestrator) **`run-checks-panics-on-a-cut-of-an-instances-copy` closed (PR 8803).** Reviewed in two rounds on Fable 5.2:
+  - R1: MAJOR, the viewer twin of the panic; MINOR, part-ness inferred from a lookup failure.
+  - R2: mergeable, with MINOR 1 the interference half of the same rule left open. Fixed in the PR rather than filed, since it was a few lines with `through` in hand and failed quiet.
+  - The last pass merged on the orchestrator's read. Its one unrequested change (`through_part` drops a part's nested censuses) was checked: an instance's carry holds no census of its own, so `Carry::kept` is unchanged.
+  - Residue at P2: `a-cut-of-an-instances-copy-reports-its-census-row-in-the-parts-reads`.
+  - Contracts changed for siblings: `CopyRef` gains `node`/`through`; `Unwalked::InAPart`; `AtRestRow::at` is gone.
+- 2026-12-09 — (ATREST orchestrator) **`the-census-cannot-settle-a-curved-edge-edge-count-on-a-splits-sliver-sides` closed (PR 8804).** The fault was reach, not band. `conic::anchored_roots` hulled both root formulas when the anchor's slope straddled zero; the side is now a recorded choice (audit F49), with no tolerance moved. Single FULL review R1 (Fable 5.2): mergeable; the fix pass took the MINORs and merged on the orchestrator's read. `demos/tour` is green on hosted CI (run 48477341967, through a scratch ref; see this log's friction entry). Filed:
+  - `work/germ/a-sign-choice-spelled-as-a-hulling-select-is-unmeasured-at-four-sites` (P2), the class;
+  - `a-seam-split-a-hair-off-tangency-refuses-its-curved-pair-on-unsettled-tangency` (P2);
+  - `work/green/main-red-the-base-cuts-on-grid-interval-leg-reads-embedded-at-1e-12-against-its-departure-pin` (P2).
+
+### 2026-12-10 — main red: the binding census missed `Piece::through`
+
+GREEN reported that #8803 (c264300b71) added `eval::Piece::through` without binding or listing it, so `test_binding_census` reds every PR running the python suite (first seen on PR 8858). It's listed `INTERIOR` beside the other `Piece` members: Python reads a `⊔`'s pieces as bodies, so the instance a piece entered through has no Python reading of its own. Lesson for this program's lanes: a new public member on a type Python's census matches runs the census, and only CI's python suite runs it.
+
+### 2026-12-10 — #8797 R4 and delta; merged. #8890 ruled. Sitting handed back
+
+**#8797 R4 (Fable, FULL): FIX.** The rule re-derived clean by hand. One real defect, F1: `pick_admissible`'s `debug_assert!(len ≤ 3)` fires on ordinary input, in the f64 lane too. The reviewer's probe hit it on a pyramid apex (4 pairs) and on a block corner on its diagonal (2 pairs + 2 end singles).
+- **F1 fix:** the assertion is removed. With 4+ admissible values the tangent is documented as a hull member, made exact by the two-lane unit. Default-gate rows cover both geometries.
+- **Smaller fixes:**
+  - −0 kept by `base − (still_w − w)`;
+  - the f64 lane reads `admissible` for the kept candidate only (behaviour-preserving, checked by the delta review);
+  - the door row's slack is Richardson-derived;
+  - floors added;
+  - stale wording points to the parked unit.
+- **The 0.287 at contact was the true backward derivative.** Independent 50-digit arithmetic gives fwd 1, bwd 0.2873. The "truth 0" case I had quoted is the same row's other arm, which reads 0.
+
+**Delta review: MERGE.** Probes ran green on every row the PR touches at 1e-6 and 1e-12, with 155 default and 173 slow+default tests. One unrelated fuzz red, filed as `cone-fuzz-draws-a-cone-that-bounds-no-material-at-1e-12` (P3). Merged as 80ddc15bd9. Its two style nits (the "three cases" count, `T::max`'s tie meaning) are fixed in this tracker PR as doc text.
+
+**#8890, Ev's channel.**
+- Ev asked why `abs′(0) = +1`, wanting both one-sided derivatives, and leaned to a (left, right) pair over a second pass.
+- Both designers costed the pair (rounds 3 and 4) and recommended it. Residual splits on the report shape, `sqrt` at 0, the cost figure and the lifts went to the implementing unit.
+- Ev then asked why `abs` kept a special case. It came from two link sites that re-sign a magnitude, so the clause dropped the exception and the sites get rewritten signed in the same change.
+- Ev: "looks good!". Merged as f60cf7166d.
+- Unit `an-f64-dual-tangent-carries-left-and-right-slopes` (P2 H) is open now that #8797 has merged.
+- Filed the follow-on `a-length-at-zero-refuses-or-poisons-its-tangent-instead-of-reading-both-sides` (P2 M). It covers designer A's off-question finding: `reach_from_axis`/`AtTheAxis` refuses `gap` at a tangent scalar, which conflicts with E9.
+- B's finding that stackup's never-built "kink-aware mark" is owed is now part of the two-lane unit.
+
+**Friction.**
+- The login expired mid-lane and the lane was resumed without loss.
+- Another program's lane killed this lane's CI waiter by PID; that program reported it.
+- The `gh` core API limit ran out once, from polling loops. Polls are now at least 5 min apart.
+
+**Hand-back.** Every P0/P1 row is done except `the-in-arrival-census-check-retires`, which is parked on INTENT's `boolean-door-runs-the-census-over-its-result`. Status set to `ready`; P2 work remains. Lane clones `atrest-linktie*`, the designers' scratch and the reviewers' `review/atrest-linktie-*` branches are left for cleanup.

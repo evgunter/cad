@@ -216,3 +216,4 @@ crossing at a tube circle's top, `R 17.0401282414605`,
 `Tangent("section_torus…")` with `top 3.07e-9`.
 
 - 2026-12-10 — two more seeds, from PR 8825's hosted `test (kernel)` (TANG U2d, a change to the node pass only): `CAD_FUZZ_SEED=0xe79b140bc1cf2168 CAD_FUZZ_EFFORT=1` (head `a7631064f`, two mismatches) and `CAD_FUZZ_SEED=0xf90782e13ba742c1 CAD_FUZZ_EFFORT=1` (head `9001e6746`, one mismatch).
+- 2026-12-09, PR 7776's hosted gate (default ε, the slow set, the PR's merge with main of that day): `CAD_FUZZ_SEED=0x5b3c39c8d8f9e00d CAD_FUZZ_EFFORT=1` gives two mismatches of this kind, "a strip crossing at a tube circle's top … R-tan at Degeneracy { tangent: 0.013995218909811591, top: 5.303711109183595e-9 }: Tangent(\"section_torus_square_wall_fold_half\")" and one at `tangent: 0.15590707641842494, top: 1.4400409753534404e-9`. The PR does not reach the square arm (a plane × torus reading in `topo`); the gate's change filter selected the row for this diff.

@@ -487,12 +487,14 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
                 band: band(),
             }),
             boxes: 12,
+            stop: None,
         },
         PlaneNurbsRefusal::TubeStraddles {
             verdict: Refused::Negative {
                 margin: MarginDiag::value(-1e-7),
             },
             boxes: 12,
+            stop: None,
         },
         PlaneNurbsRefusal::TransversalityEscalated {
             sample: 4,
@@ -845,6 +847,7 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
                 band: band(),
             }),
             boxes: 12,
+            stop: None,
         },
         A::TubeNotOneArc {
             rungs: 3,
@@ -1750,6 +1753,29 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             ValidationError::PoisonedCurveDatum { edge, kind, datum },
         ));
     }
+
+    // A crease in a spline's knots: each chart axis, and a carrier.
+    for axis in [geom_brep::ChartAxis::U, geom_brep::ChartAxis::V] {
+        s.push((
+            label("CreasedSurface", &axis),
+            ValidationError::CreasedSurface {
+                face,
+                axis,
+                knot: 0.5,
+                multiplicity: 2,
+                degree: 2,
+            },
+        ));
+    }
+    s.push((
+        "CreasedCurve".into(),
+        ValidationError::CreasedCurve {
+            edge,
+            knot: 0.5,
+            multiplicity: 1,
+            degree: 1,
+        },
+    ));
 
     // Tier 3 arms that render something nested: one sample per variant.
     for error in band_errors() {
