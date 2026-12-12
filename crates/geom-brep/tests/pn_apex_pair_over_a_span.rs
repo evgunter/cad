@@ -898,9 +898,7 @@ fn a_plane_stated_through_the_apex_from_afar_reads_its_exact_gap() {
         "the fixture's gap computes to zero"
     );
     let got = plane_cone_section(&p, &cone(axis, radial, alpha), &window(0.5, 2.0, 2.0), band);
-    let gap =
-        geom_core::exact::Expansion::difference_dot([0.0; 3], [o.x, o.y, o.z], [n.x, n.y, n.z])
-            .estimate();
+    let gap = crate::shared::stand_off::exact([0.0; 3], [o.x, o.y, o.z], [n.x, n.y, n.z]);
     assert!(
         gap.abs() / 3e-6 < e,
         "the fixture's exact reach {:e} lies in the zero band",

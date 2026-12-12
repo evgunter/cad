@@ -246,7 +246,7 @@ fn section_span<T: Decide>(
     use geom_brep::intersect::{
         PlaneConeSection, PlaneCylinderSection, PlaneSite, PlaneSphereSection,
     };
-    let normal = dir.cross(n).normalize();
+    let normal = geom_core::UnitVec3::squared(dir.cross(n));
     let plane = PlaneSite::new(at, normal);
     let carrier = match surface.kind() {
         geom::SurfaceKind::Sphere => {

@@ -1401,7 +1401,7 @@ pub trait SectionPlane<T: Real> {
 impl<T: Real> SectionPlane<T> for Surface<T> {
     fn site(&self) -> Option<PlaneSite<T>> {
         match *self {
-            Surface::Plane { frame, .. } => Some(PlaneSite::new(frame.origin(), frame.axis())),
+            Surface::Plane { frame, .. } => Some(PlaneSite::new(frame.origin(), frame.axis_unit())),
             _ => None,
         }
     }
@@ -1410,8 +1410,9 @@ impl<T: Real> SectionPlane<T> for Surface<T> {
 /// **A plane as a section reads it**: its unit normal, and a point's
 /// signed stand-off from it ([`Self::offset`]), the one reading of that
 /// stand-off ([`geom::plane_offset`]). The point the plane was stated
-/// through is held for that reading and is not handed to an arm, so no
-/// arm's answer depends on where along itself the plane was stated.
+/// through is held for that reading. Outside the crate it is not
+/// readable; inside it, `origin` is visible to every arm and the fence is
+/// a convention: only the plane×cylinder row's pivot lever reads it.
 #[derive(Clone, Copy, Debug)]
 pub struct PlaneSite<T: Real> {
     origin: Point3<T>,
@@ -1421,8 +1422,11 @@ pub struct PlaneSite<T: Real> {
 impl<T: Real> PlaneSite<T> {
     /// The plane through `origin` with unit normal `normal`.
     #[must_use]
-    pub fn new(origin: Point3<T>, normal: Vec3<T>) -> Self {
-        Self { origin, normal }
+    pub fn new(origin: Point3<T>, normal: UnitVec3<T>) -> Self {
+        Self {
+            origin,
+            normal: normal.get(),
+        }
     }
 
     /// The plane's unit normal.
@@ -2840,7 +2844,11 @@ pub fn plane_cone_section<T: Decide>(
 ///    window, and the axial coordinate is linear along a segment, so the
 ///    window is all a served line's consumed points can reach.
 /// 4. *The starts.* The nappe `+a` starts `|δ|/M` from the apex where
-///    `δ·c < 0`, else `|δ|/D`; the nappe `−a` the other.
+///    `δ·c < 0`, else `|δ|/D`; the nappe `−a` the other. `c`'s sign is
+///    read plain: where rounding flips it, it moves a start by a relative
+///    `2·cos α·|c|/M`, at most the `2u/D` this lane already reads `D` to.
+///    No row can pin a charge on it: the move is under `D`'s own
+///    rounding, so a body shows it only on a knife edge built for it.
 /// 5. *The lines' own rounding*, which near tangency amplifies, read
 ///    with `u` per operation on unit vectors. The frame is the stored
 ///    one squared ([`Frame::square`]): its unit axis stands `u` off the

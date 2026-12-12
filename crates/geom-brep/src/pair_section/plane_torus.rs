@@ -302,19 +302,9 @@ pub enum PtPinch {
 
 impl<T: Decide> PlaneTorusMeridian<T> {
     /// The torus about the unit `axis` through `center` with radii
-    /// `[R, r]`, against the plane through `q` with normal `n` (any
-    /// length).
+    /// `[R, r]`, against `site`.
     #[must_use]
     pub fn new(
-        torus: (Point3<T>, geom_core::Vec3<T>, [T; 2]),
-        (q, n): (Point3<T>, geom_core::Vec3<T>),
-    ) -> Self {
-        Self::of_site(torus, crate::PlaneSite::new(q, n.normalize()))
-    }
-
-    /// [`Self::new`] against a plane as a section reads it.
-    #[must_use]
-    pub fn of_site(
         (center, axis, radii): (Point3<T>, geom_core::Vec3<T>, [T; 2]),
         site: crate::PlaneSite<T>,
     ) -> Self {
@@ -422,7 +412,7 @@ fn tilted<T: Decide>(
     site: crate::PlaneSite<T>,
     band: Band,
 ) -> Result<(PtStance, TorusGap<T>), TorusPoseRefusal> {
-    let meridian = PlaneTorusMeridian::of_site((ring.center(), ring.axis(), ring.radii()), site);
+    let meridian = PlaneTorusMeridian::new((ring.center(), ring.axis(), ring.radii()), site);
     match meridian.cut(band) {
         Ok(cut) => Ok((PtStance::Tilted(Some(cut)), TorusGap::Transverse)),
         Err(PtPinch::Zero { row, margin, near }) => Ok((
@@ -444,7 +434,7 @@ fn tilted<T: Decide>(
 fn meridian_of<T: Decide>(pose: &PlaneTorusPose<T>) -> Option<PlaneTorusMeridian<T>> {
     let ring = pose.ring;
     crate::intersect::SectionPlane::site(&pose.plane)
-        .map(|site| PlaneTorusMeridian::of_site((ring.center(), ring.axis(), ring.radii()), site))
+        .map(|site| PlaneTorusMeridian::new((ring.center(), ring.axis(), ring.radii()), site))
 }
 
 /// **The plane × torus section over its tilted pose** (module docs, the

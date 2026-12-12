@@ -153,12 +153,11 @@ fn a_far_stated_grazing_plane_is_served_its_generator() {
         section(&stated_at(Point3::origin()))
     );
     let far_origin = Point3::new(-900.0, -900.0, 0.0);
-    let gap = geom_core::exact::Expansion::difference_dot(
+    let gap = crate::shared::stand_off::exact(
         [0.0; 3],
         [far_origin.x, far_origin.y, far_origin.z],
         [n.x, n.y, n.z],
-    )
-    .estimate();
+    );
     assert_eq!(gap, 0.0, "the fixture states the plane through the apex");
     let far = section(&stated_at(far_origin));
     assert_eq!(

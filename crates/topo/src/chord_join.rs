@@ -2734,7 +2734,7 @@ pub(crate) fn cone_apex_plane_section<T: geom_brep::ScalarLanes>(
             what: "a cone apex's plane section read on a face that is not a cone",
         });
     };
-    let plane_s = geom_brep::PlaneSite::new(origin, normal.get());
+    let plane_s = geom_brep::PlaneSite::new(origin, normal);
     geom_brep::plane_cone_section(&plane_s, &wall, &reach, band).map_err(|e| match e {
         geom_brep::SectionError::Escalated(diag) => JoinError::Escalated { face, diag },
         other => JoinError::Section {
@@ -2788,7 +2788,7 @@ pub(crate) fn wall_section<T: geom_brep::ScalarLanes>(
             });
         }
     }
-    let plane_s = geom_brep::PlaneSite::new(origin, normal.get());
+    let plane_s = geom_brep::PlaneSite::new(origin, normal);
     let case = plane_wall_case(
         face,
         band,

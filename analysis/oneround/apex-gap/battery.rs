@@ -1,5 +1,7 @@
-//! Scratch battery (not committed): one verdict per body, written to
-//! the file `APEXGAP_BATTERY` names. Run on base and head alike.
+//! The apex-gap battery: one verdict per body, written to the file
+//! `APEXGAP_BATTERY` names, run on base and head alike (this directory's
+//! README). It reads the exact gap through `tests/shared/stand_off.rs`,
+//! so on a tree without that helper copy it in beside the battery.
 #![allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::unwrap_used, clippy::panic)]
 
 use geom::{Frame, Surface};
@@ -7,7 +9,6 @@ use geom_brep::intersect::{
     plane_cone_section, plane_plane_section, plane_sphere_section, plane_torus_section,
 };
 use geom_brep::plane_cylinder_section;
-use geom_core::exact::Expansion;
 use geom_core::test_support::fixture_lever;
 use geom_core::{Point3, Tol, Vec3};
 use std::fmt::Write as _;
@@ -29,8 +30,7 @@ fn verdict<S: core::fmt::Debug>(got: &Result<S, geom_brep::SectionError>) -> Str
 }
 
 fn exact_offset(plane: &Frame<f64>, p: Point3<f64>) -> f64 {
-    let (q, n) = (plane.origin(), plane.axis());
-    Expansion::difference_dot([p.x, p.y, p.z], [q.x, q.y, q.z], [n.x, n.y, n.z]).estimate()
+    crate::shared::stand_off::from_frame(plane, p)
 }
 
 /// Statements of `frame` (origin on the plane): near, exact far ones and

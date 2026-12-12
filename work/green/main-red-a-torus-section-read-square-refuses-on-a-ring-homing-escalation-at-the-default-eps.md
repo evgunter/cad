@@ -15,9 +15,9 @@ the row because the PR edits its file.
 
 `crates/sweep/tests/section_end_poses.rs`
 `a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds`
-is red at the default ε (1e-9) on main: run at the merge base
-`e4d8d50e3c` (debug, 205 s), and on PR 9008's run 48892520807
-(slow-set job, 43 s). Every square-pose run at `h = 0`, in both orders
+is red at the default ε (1e-9) on main: run on main at `2c357c9f08`
+(PR 9008's merge base after its first merge of main; debug, 205 s), and
+on PR 9008's run 48892520807 (slow-set job, 43 s). Every square-pose run at `h = 0`, in both orders
 and every op, ends:
 
 ```
@@ -26,11 +26,13 @@ h0 ab U: got Some(Join(BooleanJoin(RingHoming(Escalated { loop: LoopKey(12v1), d
 
 (`h0 ab I`, `h0 ab S`, `h0 ba U/I/S` the same.) The ring homing's
 `point_in_loop_plane` reads a margin `1.0000001·10⁻⁹`, a hair past the
-zero band. Not grepped as a cause: no row on `work/green/` names this
-test (the at-1e-12 sibling rows of `main-red-eleven-…` name
-`a_section_end_at_the_band_edge_…` only; `orbit`'s
-`the-torus-square-lever-row-reads-one-tilt-one-order` is about the
-row's scope).
+zero band. No cause is named here. No row names this test at the
+default ε: `main-red-eleven-…` (closed) names the Boolean
+sibling `a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_lever_builds`;
+the split sibling's red at 1e-12 is held by
+`work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section.md`;
+`orbit`'s `the-torus-square-lever-row-reads-one-tilt-one-order` is about
+the row's scope.
 
 Settles when the row is green at the default ε on main, or the change
 that moved it is named and the row re-stated on its behaviour.

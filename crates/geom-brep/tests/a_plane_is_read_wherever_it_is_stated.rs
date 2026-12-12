@@ -1,12 +1,15 @@
 //! **A plane's stand-off from a point is one reading, wherever the plane
-//! is stated.** Each plane×carrier arm reads the stand-off of a point of
-//! its carrier (a cone's apex, a sphere's or torus's centre, a cylinder's
-//! origin, the point a plane pair's line is placed nearest) through the
-//! plane's one reading of it ([`geom_brep::PlaneSite::offset`]), so a
-//! plane stated through a point far along itself is the plane stated
-//! near: the same verdict, and a section sized from the exact gap of the
-//! stored numbers. The exact gap is the oracle's
-//! ([`geom_core::exact::Expansion::difference_dot`]).
+//! is stated.** Each plane×carrier arm but the cylinder's ruled lane reads
+//! the stand-off of a point of its carrier (a cone's apex, a sphere's or
+//! torus's centre, a cylinder's origin on its rim lane, the point a plane
+//! pair's line is placed nearest) through the plane's one reading of it
+//! ([`geom_brep::PlaneSite::offset`]), so a plane stated through a point
+//! far along itself is read as the plane stated near: the same verdict,
+//! and a section sized from the exact gap of the stored numbers. The
+//! exact gap is the oracle's ([`crate::shared::stand_off`]). The ruled
+//! lane's pivot height is read by hand from the stated origin, and has
+//! no row here
+//! (`work/oneround/the-ruled-pivot-lever-reads-a-planes-stand-off-from-its-stated-origin.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -16,6 +19,7 @@ test_utils::gated_to![
     "crates/geom-brep/tests/shared/"
 ];
 
+use crate::shared::stand_off::{self, from_frame as exact_offset};
 use crate::shared::surf::at_apex;
 use crate::shared::tol::band;
 use geom::{Curve3, Frame, Surface};
@@ -23,16 +27,12 @@ use geom_brep::intersect::{
     PlaneConeSection, PlanePlaneSection, PlaneTorusSection, plane_cone_section,
     plane_plane_section, plane_sphere_section, plane_torus_section,
 };
-use geom_brep::{PlaneCylinderSection, PlaneSphereSection, SectionError, plane_cylinder_section};
-use geom_core::exact::Expansion;
+use geom_brep::{
+    PlaneCylinderSection, PlaneSite, PlaneSphereSection, Reach, SectionError,
+    plane_cylinder_section,
+};
 use geom_core::test_support::fixture_lever;
-use geom_core::{Point3, Tol, Vec3};
-
-/// The exact stand-off of `p` from `plane` as stored, rounded once.
-fn exact_offset(plane: &Frame<f64>, p: Point3<f64>) -> f64 {
-    let (q, n) = (plane.origin(), plane.axis());
-    Expansion::difference_dot([p.x, p.y, p.z], [q.x, q.y, q.z], [n.x, n.y, n.z]).estimate()
-}
+use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
 
 /// `frame` stated through `q`: the same normal and seam, bit for bit.
 fn through(frame: &Frame<f64>, q: Point3<f64>) -> Surface<f64> {
@@ -109,10 +109,12 @@ const NEEDLES_AND_ORDINARY: [f64; 6] = [
 /// same apex outcome**: the point, the tangent generator and the line
 /// pair, on needle cones and ordinary ones. Each statement holds the
 /// apex exactly (the oracle's gap is zero), so the served answer is the
-/// one stated at the apex, bit for bit.
+/// one stated at the apex, bit for bit. These statements are exact by
+/// construction, so the plain dot product reads them zero too: what this
+/// row pins is that no charge rides on the reading. The rows below state
+/// planes inexactly and pin the reading itself.
 #[test]
 fn the_same_plane_through_the_apex_is_served_the_same_outcome_wherever_it_is_stated() {
-    let mut rows = 0;
     for alpha in NEEDLES_AND_ORDINARY {
         let (cone, axis, radial) = cone(alpha);
         for (want, tau) in [
@@ -141,68 +143,208 @@ fn the_same_plane_through_the_apex_is_served_the_same_outcome_wherever_it_is_sta
                     format!("{at_apex:?}"),
                     "α = {alpha:e} {want}, {name}: served otherwise than stated at the apex"
                 );
-                rows += 1;
             }
         }
     }
-    assert_eq!(rows, 90, "every row ran");
 }
 
-/// The needle's grazing plane, stated 1 km along itself, then moved off
-/// the apex along its normal by `off`: the plane as stored and its exact
-/// gap from the apex.
-fn needle_graze_moved(alpha: f64, off: f64) -> (Surface<f64>, f64) {
+/// **A point of the needle's grazing plane 1 km along it, moved by whole
+/// ulps of two of its coordinates until the stored plane misses the apex
+/// by `want`**: the stored plane and its exact gap, the first lattice
+/// point within `[0.5, 2]·want` of the gap, by the oracle. Moving the
+/// stated origin a few ulps resolves gaps far finer than the coordinates'
+/// own ulp, which `q + n·off` rounds away.
+fn needle_graze_missing_by(alpha: f64, want: f64) -> (Surface<f64>, f64) {
     let (_, axis, radial) = cone(alpha);
     let plane = plane_leaning(alpha, 0.0, (axis, radial));
     let n = plane.axis();
-    let q = Point3::new(1024.0 * n.y, -1024.0 * n.x, 0.0) + n * off;
-    let frame = plane.with_origin(q);
-    (
-        Surface::Plane { frame },
-        exact_offset(&frame, Point3::origin()),
-    )
+    let q0 = Point3::new(1024.0 * n.y, -1024.0 * n.x, 0.0);
+    let ulp = |x: f64| f64::from_bits(x.abs().to_bits() + 1) - x.abs();
+    let (a, b) = (ulp(q0.x) * n.x, ulp(q0.y) * n.y);
+    for kx in (0..=4000_i32).flat_map(|k| [k, -k]) {
+        let ky = ((want - f64::from(kx) * a) / b).round();
+        let q = Point3::new(q0.x + f64::from(kx) * ulp(q0.x), q0.y + ky * ulp(q0.y), 0.0);
+        let frame = plane.with_origin(q);
+        let gap = exact_offset(&frame, Point3::origin());
+        if gap.abs() >= 0.5 * want && gap.abs() <= 2.0 * want {
+            return (Surface::Plane { frame }, gap);
+        }
+    }
+    panic!("no stated point 1 km out misses the apex by {want:e}");
 }
 
 /// **A far-stated plane truly off the apex is refused where its section's
-/// start is in band**: the needle's grazing plane, stated 1 km along and
-/// moved off the apex by `3` zero bands of the grazing sine
-/// `M = sin 2α`, so by the oracle's gap its section starts in the band
-/// from the apex. The door escalates on `pn_apex_tangent_reach`; the
-/// same plane moved by a tenth of the band's zero is served the
-/// generator. The band is pinned at `(10⁻⁹, 10⁻⁸)`: a gap of a few zero
-/// bands times `M` is a few `10⁻¹³ m`, which a point stated 1 km out
-/// resolves at that band and not at a narrower one.
+/// start is in band, at the run's ε**: the needle's grazing plane, stated
+/// 1 km along with its origin moved by whole ulps until the stored plane
+/// misses the apex by `√K` zero bands of the grazing sine `M = sin 2α`,
+/// so by the oracle's gap its section starts in the band from the apex.
+/// The door escalates on `pn_apex_tangent_reach`; the same plane stated
+/// exactly through the apex, 1 km out, is served the generator.
 #[test]
 fn a_far_stated_plane_off_the_apex_by_a_start_in_band_escalates() {
     let alpha = 1e-4_f64;
-    let (cone, ..) = cone(alpha);
+    let (cone, axis, radial) = cone(alpha);
     let m = (2.0 * alpha).sin();
-    let (zero, escalate) = (1e-9, 1e-8);
-    let band = geom_core::Band::new(zero, escalate).unwrap();
-    for (off, in_band) in [(3.0 * zero * m, true), (0.1 * zero * m, false)] {
-        let (plane, gap) = needle_graze_moved(alpha, off);
-        let start = gap.abs() / m;
-        let got = plane_cone_section(&plane, &cone, &at_apex(&cone, 1.0), band);
-        if in_band {
-            assert!(
-                start > zero && start < escalate,
-                "the fixture's start {start:e} lies in the band"
-            );
-            assert!(
-                matches!(
-                    got,
-                    Err(SectionError::Escalated(ref d)) if d.predicate == Some("pn_apex_tangent_reach")
-                ),
-                "a start {start:e} in band: {got:?}"
-            );
-        } else {
-            assert!(
-                start < zero,
-                "the fixture's start {start:e} lies in the zero band"
-            );
-            assert_eq!(kind(&got), "tangent", "a start {start:e} in the zero band");
-        }
+    let (eps, k) = (Tol::witness().eps(), Tol::witness().k());
+    let (plane, gap) = needle_graze_missing_by(alpha, k.sqrt() * eps * m);
+    let start = gap.abs() / m;
+    assert!(
+        start > eps && start < k * eps,
+        "the fixture's start {start:e} lies in the band of ε = {eps:e}"
+    );
+    let got = plane_cone_section(&plane, &cone, &at_apex(&cone, 1.0), band());
+    assert!(
+        matches!(
+            got,
+            Err(SectionError::Escalated(ref d)) if d.predicate == Some("pn_apex_tangent_reach")
+        ),
+        "a start {start:e} in band: {got:?}"
+    );
+    let n = plane_leaning(alpha, 0.0, (axis, radial)).axis();
+    let exact = through(
+        &plane_leaning(alpha, 0.0, (axis, radial)),
+        Point3::new(1024.0 * n.y, -1024.0 * n.x, 0.0),
+    );
+    let got = plane_cone_section(&exact, &cone, &at_apex(&cone, 1.0), band());
+    assert_eq!(kind(&got), "tangent", "the plane stated exactly 1 km out");
+}
+
+/// The cone of half-angle `1e-4` with its apex at the origin, its frame
+/// as stored.
+fn needle(axis: [f64; 3], radial: [f64; 3]) -> Surface<f64> {
+    Surface::Cone {
+        frame: Frame::new(
+            Point3::origin(),
+            Vec3::new(axis[0], axis[1], axis[2]),
+            Vec3::new(radial[0], radial[1], radial[2]),
+        ),
+        half_angle: geom::HalfAngle::fixture(1e-4),
     }
+}
+
+/// The plane through `q` with the stored unit normal `n`, its bits kept.
+fn site(q: [f64; 3], n: [f64; 3]) -> PlaneSite<f64> {
+    let normal = UnitVec3::checked(Vec3::new(n[0], n[1], n[2]));
+    let kept = normal.get();
+    assert_eq!([kept.x, kept.y, kept.z], n, "the fixture's normal is kept");
+    PlaneSite::new(Point3::new(q[0], q[1], q[2]), normal)
+}
+
+/// **A grazing plane stated 1 km along itself with rounded coordinates
+/// refuses at the 1e-12 row where its stored numbers put the section's
+/// start in band**: the stored plane misses the apex by `4.3e-16 m`,
+/// which over `M = sin 2α = 2e-4` is a start `2.15e-12 m` out, in
+/// `(1e-12, 1e-11)`.
+#[test]
+fn a_grazing_plane_stated_a_kilometre_out_refuses_in_band_at_1e_12() {
+    let q: [f64; 3] = [-631.7773158180614, 666.3859090397177, 395.9636895613466];
+    let n: [f64; 3] = [-0.2985309790167537, 0.2622450809241072, -0.9176637576467794];
+    let cone = needle(
+        [
+            -0.8306785671117028,
+            -0.5448204589817033,
+            0.11464635020886771,
+        ],
+        [0.5525665091586505, -0.7815617589853812, 0.2895366468133181],
+    );
+    let band = Band::new(1e-12, 1e-11).unwrap();
+    let start = stand_off::exact([0.0; 3], q, n).abs() / 2e-4_f64.sin();
+    assert!(
+        start > 1.5e-12 && start < 5e-12,
+        "the fixture's start {start:e} is in band"
+    );
+    let got = plane_cone_section(
+        &site(q, n),
+        &cone,
+        &Reach::fixture(Point3::origin(), 100.0),
+        band,
+    );
+    assert!(
+        matches!(got, Err(SectionError::Escalated(ref d)) if d.predicate == Some("pn_apex_tangent_reach")),
+        "{got:?}"
+    );
+}
+
+/// **A plane stated one metre from a needle's apex is refused in band
+/// at 1e-12**: it clears the cone by `D = −5e-5`, its stored numbers miss
+/// the apex by `1.0e-16 m`, and the ellipse would reach `2.0e-12 m`.
+#[test]
+fn a_clearing_plane_stated_a_metre_out_refuses_in_band_at_1e_12() {
+    let q = [
+        -0.17305247937071547,
+        0.7958978723731172,
+        -0.5801718849923645,
+    ];
+    let n = [
+        0.15546636360680566,
+        -0.5596007236627043,
+        -0.8140499001062861,
+    ];
+    let cone = needle(
+        [0.9096852651684706, -0.24002227494372314, 0.3389130063396934],
+        [0.362183124871633, 0.059190601066275, -0.9302257020764542],
+    );
+    let band = Band::new(1e-12, 1e-11).unwrap();
+    let reach = stand_off::exact([0.0; 3], q, n).abs() / 5e-5;
+    assert!(
+        reach > 1.5e-12 && reach < 5e-12,
+        "the fixture's reach {reach:e} is in band"
+    );
+    let got = plane_cone_section(
+        &site(q, n),
+        &cone,
+        &Reach::fixture(Point3::origin(), 1.0),
+        band,
+    );
+    assert!(
+        matches!(got, Err(SectionError::Escalated(ref d)) if d.predicate == Some("pn_apex_point_reach")),
+        "{got:?}"
+    );
+}
+
+/// **The verdict, not only the size, is read off the exact gap**: a
+/// plane stated 1 km along itself whose plain dot product
+/// `(apex − q)·n` reads exactly zero while the stored numbers put the
+/// apex `1.9e-14 m` off it, a reach `|δ|/|D| = 1.9e-7 m`, 188 zero bands
+/// at ε 1e-9: the tilted ellipse, where the plain reading (with or
+/// without its charge) serves the apex point or refuses.
+#[test]
+fn a_far_stated_plane_is_decided_on_its_exact_gap() {
+    let q: [f64; 3] = [-491.50408275481277, 845.6312023245594, 208.16245168250316];
+    let n = [
+        -0.7504551416905149,
+        -0.2899879837734196,
+        -0.5939057581614245,
+    ];
+    let cone = needle(
+        [
+            -0.23255210334896562,
+            0.9570251745886893,
+            -0.1732695427115239,
+        ],
+        [-0.26264670171795357, 0.1097385770055635, 0.9586313967284162],
+    );
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let plain: f64 = (0.0 - q[0]) * n[0] + (0.0 - q[1]) * n[1] + (0.0 - q[2]) * n[2];
+    assert!(
+        plain.abs() < 1e-15,
+        "the plain reading {plain:e} is rounding"
+    );
+    let reach = stand_off::exact([0.0; 3], q, n).abs() / 1e-7;
+    assert!(
+        reach > 1e-7,
+        "the exact reach {reach:e} is far past the band"
+    );
+    let got = plane_cone_section(
+        &site(q, n),
+        &cone,
+        &Reach::fixture(Point3::origin(), 100.0),
+        band,
+    );
+    assert!(
+        matches!(got, Ok(PlaneConeSection::TiltedEllipse(_))),
+        "{got:?}"
+    );
 }
 
 /// **A far-stated plane decidedly off the apex is served its real
@@ -368,8 +510,8 @@ fn a_far_stated_plane_cuts_a_torus_on_its_exact_stand_off() {
 /// **A torus's spiric section by a far-stated plane stands at the
 /// centre's exact stand-off**: the ring torus about a skew axis and a
 /// plane along its axis `0.7` off it, stated at three points some 1 km
-/// along itself. Each oval's stored offset is the oracle's stand-off,
-/// rounded once, to `10⁻¹⁵ m`.
+/// along itself. Each oval's stored offset is the oracle's stand-off to
+/// `10⁻¹⁵ m`.
 #[test]
 fn a_far_stated_plane_along_a_torus_axis_cuts_its_ovals_at_its_exact_stand_off() {
     let axis = skew_frame();
@@ -416,9 +558,9 @@ fn a_far_stated_tilted_plane_reads_a_torus_meridian_on_the_plane() {
     let plane = Frame::new(Point3::origin() + n * 1.6, n, axis.v_ref());
     for q in far_along(&plane) {
         let frame = plane.with_origin(q);
-        let meridian = geom_brep::PlaneTorusMeridian::of_site(
+        let meridian = geom_brep::PlaneTorusMeridian::new(
             (Point3::origin(), axis.axis(), [2.0, 0.5]),
-            geom_brep::PlaneSite::new(q, n),
+            PlaneSite::new(q, frame.axis_unit()),
         );
         let witness = meridian.null_witness(true).unwrap();
         let off = exact_offset(&frame, witness);
