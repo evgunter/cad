@@ -1284,6 +1284,7 @@ the value). The names that reach the funnel through them today:
 | `bool_germ_plane_normal` | `crates/topo/src/boolean/join.rs`'s const, decided at the germ-plane read | yes — every germ pair with a plane side that a curved-capable boolean joins |
 | `unit_direction_arm` | `geom-core`'s const, decided by `UnitVec3::levered` on the arm before the levered length | yes — once beside every `bool_germ_plane_normal` and `props_torus_axis` sample |
 | `fixture_split_normal` | `crates/topo/src/test_support_fixtures.rs`'s `split_plane`, a const the fixtures own | no — a test-owned name, as `fixture_frame_axis` |
+| `tess_chart_frame` | `crates/mesh/src/planar.rs`'s `CHART_FRAME`, decided by `RigidMotion::gram_schmidt` on a planar face's outer loop: its width (Newell sum over farthest reach), then the far point's residual off the normal | no — the sweep runs no mesh lane (`demos/tour/src/probe.rs`) |
 
 **Roster change (MSOLVE-8, 2026-09-20): one mate-solve name RESPELLED,
 one added, two test-owned.** `mate_axes_parallel` was a bare `decide`

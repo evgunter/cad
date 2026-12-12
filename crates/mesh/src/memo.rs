@@ -29,7 +29,8 @@
 //! Common to every lane:
 //! - δ (the chordal tolerance; every lane's step and the certificates'
 //!   bar derive from it) and the ambient tolerance's ε and k (the lanes'
-//!   `Eps` and the chart lane's band derive from those);
+//!   `Eps`, the planar lane's frame band and the chart lane's band
+//!   derive from those);
 //! - the surface's KIND (the dispatch reads it);
 //! - for each loop in face order (outer, then rings), for each edge in
 //!   walk order: its traversal direction, its certified carrier

@@ -113,6 +113,7 @@ test_utils::f6_variants! {
         PinchWedge,
         BoundaryBoundsNoRegion,
         ChordedLoopsDoNotBoundFace,
+        OuterLoopEnclosesNoArea,
         Band,
         TrimLoopOrientation,
         FoldedTriangle,
@@ -273,6 +274,16 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
         (
             TessellateError::ChordedLoopsDoNotBoundFace { face },
             vec!["chorded", "do not", "bound", "finer chordal tolerance"],
+        ),
+        (
+            TessellateError::OuterLoopEnclosesNoArea {
+                face,
+                error: geom_core::OrthonormalizeError {
+                    axis: geom_core::OrthoAxis::U,
+                    error: geom_core::UnitVec3Error::Degenerate,
+                },
+            },
+            vec!["outer loop", "encloses no area", "first axis", "narrower"],
         ),
         (
             TessellateError::Band {

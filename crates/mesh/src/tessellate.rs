@@ -591,7 +591,7 @@ fn tessellate_impl(
                             lift,
                             crate::trimmed::BOUNDARY_CLEARANCE,
                         ),
-                        Route::Planar => tessellate_planar(body, fk, &chords.ids, shared),
+                        Route::Planar => tessellate_planar(body, fk, &chords.ids, shared, tol.band),
                     };
                     let Some(memo) = reader else {
                         return (None, run().map(Placement::Lane));

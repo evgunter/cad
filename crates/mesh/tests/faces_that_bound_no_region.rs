@@ -2,18 +2,19 @@
 //! typed, on each lane that can be handed one.
 //!
 //! * **planar** — a lamina: two faces on one plane, each bounded by the
-//!   same two coincident edges. Their chord points coincide, so every
-//!   side the triangulation realises is traversed twice, and the
-//!   even-odd reading marks nothing inside. Without the refusal both
-//!   faces emit no triangle and the cross-face census panics
-//!   (`tessellate`'s `unpaired_chord_segment`); with assertions off the
-//!   answer is `Ok` with two empty patches.
+//!   same two coincident edges. Their chord points coincide, so the
+//!   walk returns along itself, its Newell sum cancels, and the planar
+//!   lane's frame refuses the outer loop as enclosing no area, before
+//!   any region is read. Without a refusal both faces emit no triangle
+//!   and the cross-face census panics (`tessellate`'s
+//!   `unpaired_chord_segment`).
 //! * **trimmed** — the spline twin of the rim-only sphere cap: a NURBS
 //!   hemisphere closed in `u`, its top row collapsed to the pole, bounded
 //!   by its rim alone. Its chart image is a segment, which the lane never
 //!   triangulates: the rim winds the chart's period, and the face's
 //!   domain door refuses the loop first. The lamina on a flat NURBS
-//!   patch refuses as the planar one does, on the same parities.
+//!   patch refuses `BoundaryBoundsNoRegion`, on the parities of its
+//!   triangulation's sides.
 //!
 //! Every body comes through the Euler doors, and tier 3 refuses each
 //! (asserted): `tessellate` does not re-validate, so the lanes answer
@@ -105,12 +106,14 @@ fn lamina_of(
     (body, seed.face)
 }
 
-/// **The planar lamina refuses `BoundaryBoundsNoRegion`**, on two arcs
+/// **The planar lamina refuses `OuterLoopEnclosesNoArea`**, on two arcs
 /// and four δ, with its edges as scaffolding and described at rest
 /// (tier 3 refuses the first for its scaffolds, the second for its zero
-/// volume). Red without the refusal: the census panics at every row.
+/// volume): its walk returns along itself, so its Newell sum cancels and
+/// the planar lane's frame refuses it before any region is read. Red
+/// without the refusal: the census panics at every row.
 #[test]
-fn a_planar_lamina_bounds_no_region_and_refuses() {
+fn a_planar_lamina_encloses_no_area_and_refuses() {
     let tol = Tol::witness();
     let plane = Surface::Plane {
         frame: geom::Frame::new(
@@ -144,7 +147,13 @@ fn a_planar_lamina_bounds_no_region_and_refuses() {
             for delta in [2e-2, 1e-2, 5e-3, 2e-3] {
                 assert_eq!(
                     mesh::tessellate(&body, delta, tol).map(|_| ()),
-                    Err(TessellateError::BoundaryBoundsNoRegion { face: seed }),
+                    Err(TessellateError::OuterLoopEnclosesNoArea {
+                        face: seed,
+                        error: geom_core::OrthonormalizeError {
+                            axis: geom_core::OrthoAxis::U,
+                            error: geom_core::UnitVec3Error::Degenerate,
+                        },
+                    }),
                     "{name}, at rest {at_rest}, δ = {delta:e}"
                 );
             }
