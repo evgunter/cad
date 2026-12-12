@@ -2,8 +2,9 @@
 id: a-boolean-at-a-dual-refuses-a-needle-operand-f64-builds
 kind: issue
 title: A Boolean at a dual refuses a needle operand that f64 builds, on the point-in-solid volume read through the quadrature lane
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-12
 ---
 
 
@@ -20,3 +21,7 @@ The probe's census lists this arm as refused typed at a dual (`probe3-dual-side-
 ## The shape of a fix
 
 It is the question the piece sort's unit answers for a shell's role: the side at infinity of a closed face set, read off its volume where no ray reads. That unit reads it at a dual through the base on the body copied out (`AtRestPolicy::shell_roles_at_base`, `crates/topo/src/props.rs`). `at_infinity_side` is a second reader of the same side, and the same reading would serve it: at a dual, read the selection's side at the base on `copy_out::copied_out`. The result is memoised on the selection (`SolidFaces::volume`), not on the body. Not done there: the walk's selection can span several shells, and it is the containment door's ground (`inside`'s territory), not the sort's.
+
+## Closed (2026-12-12)
+
+It closed in `the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel`, by the BOXFINISH orchestrator's ruling that the base read lives in the reader (`role_walk_set`'s dual arm), so `at_infinity_side` inherits it. `far brick ∪ needle` builds two solids at `Dual64`, pinned by `pieces_dual_rows::a_union_with_a_needle_builds_at_a_dual_as_at_f64`. No guard line was needed.

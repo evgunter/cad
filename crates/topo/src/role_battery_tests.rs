@@ -417,38 +417,25 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
     );
 }
 
-/// **A dual's structural door refuses a needle below its sums' stated
-/// rounding as `VolumeSignUnresolved { Scalar }`, with a finite ordered
-/// bracket**, and the base scalar decides the same body.
+/// **A dual's structural door reads a needle as its base does**: no
+/// aimed ray reads the needle and its sums at the dual do not decide its
+/// sign, so its role is read at the base on the body copied out
+/// ([`crate::props::AtRestPolicy::role_walk_at_base`]), and the needle
+/// validates at both scalars. Red with the dual's base reading gone: the
+/// dual refuses `VolumeSignUnresolved { Scalar }`.
 #[test]
-fn a_duals_structural_door_names_the_scalar_limit() {
+fn a_duals_structural_door_reads_a_needle_as_its_base() {
     let tol = Tol::witness();
     if (tol.eps() - 1e-9).abs() > 1e-15 {
-        test_utils::vacuity::stood_down("eps is not 1e-9", "the dual's needle refusal");
+        test_utils::vacuity::stood_down("eps is not 1e-9", "the dual's needle read");
         return;
     }
     let w = 10.5 * tol.eps();
     let needle = brick::<Dual64>((0.0, 1.0), (0.0, w), (0.0, w), tol);
-    let solid = needle.solids().next().unwrap().0;
-    let read = crate::validate::validate_geometric_structural(&needle, tol);
-    let Err(errors) = read else {
-        panic!("the dual reads the needle: {read:?}")
-    };
-    let [
-        crate::ValidationError::VolumeSignUnresolved {
-            solid: s,
-            limit,
-            volume: Some((lo, hi)),
-        },
-    ] = errors[..]
-    else {
-        panic!("one unresolved sign with its bracket: {errors:?}")
-    };
-    assert_eq!(s, solid);
-    assert_eq!(limit, SignLimit::Scalar, "a dual's limit is the scalar's");
-    assert!(
-        lo.is_finite() && hi.is_finite() && lo <= hi,
-        "[{lo:e}, {hi:e}]"
+    assert_eq!(
+        crate::validate::validate_geometric_structural(&needle, tol),
+        Ok(()),
+        "the dual reads the needle at its base"
     );
     let plain = brick::<f64>((0.0, 1.0), (0.0, w), (0.0, w), tol);
     assert_eq!(

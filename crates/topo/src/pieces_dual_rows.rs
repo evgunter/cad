@@ -1,13 +1,13 @@
-//! **The result sort at a dual reads the roles its base reads**
-//! ([`crate::props::AtRestPolicy::shell_roles_at_base`]): a shell no
-//! aimed ray reads takes its role off the sign of its volume, which a
-//! dual's lane does not certify, so the dual reads it at its base on the
-//! body copied out. Each row is the sort at `Dual64` held against the
-//! same body's sort at `f64`.
+//! **A dual reads the roles its base reads**
+//! ([`crate::props::AtRestPolicy::role_walk_at_base`]): a shell no aimed
+//! ray reads takes its role off the sign of its volume, which a dual's
+//! lane does not certify, so the dual reads it at its base on the body
+//! copied out. Each row is a dual's build or sort held against the same
+//! at `f64`.
 //!
 //! Red with the dual's base reading gone (the trait's default `None`):
-//! the needle stays under the brick's solid and the split's two needles
-//! stay one solid.
+//! the needle stays under the brick's solid, the split's two needles stay
+//! one solid, and the union with a needle refuses.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -59,28 +59,37 @@ fn pieces<T: Decide>(body: &Body<T>) -> Vec<Vec<ShellKey>> {
     body.solids().map(|(_, s)| s.shells.clone()).collect()
 }
 
-/// Whether a shell of `body`, its shells filed under one solid, reads
-/// its role only through the quadrature lane (the lane-free reading
-/// refuses it), which is what a dual's own reading lacks. At an ε where
-/// none does, the row comparing the two sorts stands down loudly: its
-/// pieces agree without the base's reading.
-fn needs_the_lane(body: &Body<f64>) {
+/// Whether some shell of `body`, its shells filed under one solid, is
+/// one no aimed ray reads, so its role is its volume's sign, which a dual
+/// reads only at its base. At an ε where every shell's rays read, the row
+/// stands down loudly: its pieces agree without the base's reading.
+fn no_ray_reads(body: &Body<Dual64>) {
+    use crate::side_reader::{SideUnread, side_at_infinity};
+    use crate::solid_contain::{SolidContainment, SolidFaces};
     let mut merged = body.clone();
     merged.merge_all_solids().unwrap();
-    if !merged
-        .shells()
-        .any(|(shell, _)| crate::props::shell_role(&merged, shell, band(), tol(), None).is_err())
-    {
+    let unread = |shell| {
+        matches!(
+            side_at_infinity(
+                &merged,
+                &SolidFaces::of_shell(&merged, shell),
+                band(),
+                || { Err::<SolidContainment, ()>(()) }
+            ),
+            Ok(Err(SideUnread::Fallback { .. }))
+        )
+    };
+    if !merged.shells().any(|(shell, _)| unread(shell)) {
         test_utils::vacuity::stood_down(
             "every needle's rays read its role at this ε",
-            "the row is a witness only where a role needs the quadrature lane",
+            "the row is a witness only where a role is its volume's sign",
         );
     }
 }
 
-/// **A needle beside a brick is a piece of its own at a dual too**: the
-/// needle's role needs the quadrature, and the dual's sort files it
-/// under a solid of its own exactly as `f64`'s does.
+/// **A needle beside a brick is a piece of its own at a dual too**: no
+/// aimed ray reads the needle, and the dual's sort files it under a
+/// solid of its own exactly as `f64`'s does.
 #[test]
 fn a_needle_beside_a_brick_sorts_at_a_dual_as_at_f64() {
     let w = needle_width();
@@ -90,7 +99,7 @@ fn a_needle_beside_a_brick_sorts_at_a_dual_as_at_f64() {
     ];
     let mut plain = one_solid::<f64>(&boxes, None);
     let mut dual = one_solid::<Dual64>(&boxes, None);
-    needs_the_lane(&plain);
+    no_ray_reads(&dual);
     sort(&mut plain).expect("f64 reads every role");
     sort(&mut dual).expect("the dual reads every role at its base");
     assert_eq!(pieces(&plain).len(), 2, "f64: the needle is a piece");
@@ -169,13 +178,46 @@ fn a_split_leaving_two_needles_copies_out_to_the_plain_builds_pieces() {
         );
         return;
     };
-    needs_the_lane(&plain);
     let dual = needles_above_a_split::<Dual64>().expect("the dual builds what f64 builds");
+    no_ray_reads(&dual);
     assert_eq!(pieces(&plain).len(), 2, "f64: two needles, two pieces");
     assert_eq!(pieces(&dual), pieces(&plain), "the dual's pieces are f64's");
     let copy = crate::copy_out::copied_out(&dual, tol()).expect("the dual body copies out");
     let own = crate::copy_out::copied_out(&plain, tol()).expect("the plain body copies out");
     let differ = crate::copy_out::stored_differences(&copy, &own);
+    assert!(
+        differ.is_empty(),
+        "the copy stores the plain build's: {differ:?}"
+    );
+}
+
+/// `far brick ∪ needle`, both at rest: two pieces, the needle's side read
+/// off its volume by the boolean's point-in-solid walk.
+fn far_brick_and_needle<T: Decide + geom_core::Bounds + AtRestPolicy>() -> Body<T> {
+    let w = needle_width();
+    let rest = |b: Body<T>| crate::finish(crate::Built::of(b), tol()).unwrap();
+    let far = rest(brick::<T>((3.0, 4.0), (0.0, 1.0), (0.0, 1.0), tol()));
+    let needle = rest(brick::<T>((0.0, 1.0), (0.0, w), (0.0, w), tol()));
+    match crate::union(&far, &needle, tol()).expect("the union builds") {
+        crate::BooleanResult::Body(r) => r.body.into_body(),
+        crate::BooleanResult::Empty => panic!("the union is not empty"),
+    }
+}
+
+/// **A union with a needle builds at a dual as at `f64`**: two pieces,
+/// and the dual body copied out stores what the plain build's copy
+/// stores.
+#[test]
+fn a_union_with_a_needle_builds_at_a_dual_as_at_f64() {
+    let plain = far_brick_and_needle::<f64>();
+    let dual = far_brick_and_needle::<Dual64>();
+    no_ray_reads(&dual);
+    assert_eq!(pieces(&plain).len(), 2, "f64: two pieces");
+    assert_eq!(pieces(&dual), pieces(&plain), "the dual's pieces are f64's");
+    let differ = crate::copy_out::stored_differences(
+        &crate::copy_out::copied_out(&dual, tol()).expect("the dual body copies out"),
+        &crate::copy_out::copied_out(&plain, tol()).expect("the plain body copies out"),
+    );
     assert!(
         differ.is_empty(),
         "the copy stores the plain build's: {differ:?}"
