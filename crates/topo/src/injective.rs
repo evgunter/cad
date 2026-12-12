@@ -8189,8 +8189,7 @@ fn curved_walls<'a>(
                             .map(|(v, w, h)| present_curves_corner(piece, v, w, h, band))
                     })
             };
-            let read = match corner_of(b, walls, near_edges, near_vertices, &piece.local.vertices)
-            {
+            let read = match corner_of(b, walls, near_edges, near_vertices, &piece.local.vertices) {
                 Some(c) if line_unshared(piece, c) => after_quadrant(quadrant(), || at_corner(c)),
                 Some(c) => at_corner(c).or_else(quadrant),
                 None => quadrant(),
@@ -11080,13 +11079,7 @@ fn reading_in(
 /// the other edge `o` a curve with one use, its chart curve harmonic or
 /// read by its enclosures, and the cell not the whole face. `None`
 /// otherwise.
-fn plane_line(
-    s: &Surface<Interval>,
-    e: &Rim,
-    o: &Rim,
-    whole: bool,
-    band: Band,
-) -> Option<Reading> {
+fn plane_line(s: &Surface<Interval>, e: &Rim, o: &Rim, whole: bool, band: Band) -> Option<Reading> {
     let Surface::Plane { .. } = s else {
         return None;
     };
