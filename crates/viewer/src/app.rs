@@ -6463,10 +6463,10 @@ mod properties_pane_tests {
         let mut pane = Driven::with(typed_beside("beam", 0.004));
         let painted = pane.quiet();
         let line = Driven::only(&painted, crate::pane::properties::OFFERED);
-        let range = Driven::only(&painted, "range?");
+        let doors = Driven::only(&painted, "name\u{2026}");
         assert!(
-            (line.y - range.y).abs() < 4.0,
-            "the offer sits on the doors line the row already has ({line:?} beside {range:?})"
+            (line.y - doors.y).abs() < 4.0,
+            "the offer sits on the doors line the row already has ({line:?} beside {doors:?})"
         );
         let opened = Driven::only(&painted, "▾");
         pane.click_at(opened);
@@ -6490,6 +6490,46 @@ mod properties_pane_tests {
                 .iter()
                 .any(|(run, _)| run == crate::pane::properties::OFFERED),
             "an accepted offer is no longer drawn"
+        );
+    }
+
+    /// **A status arriving above the rows moves no row under the
+    /// pointer** (P1 of exploratory drive 1): the pointer rests on the
+    /// depth's doors line while the depth is set to zero, the extrude
+    /// fails, and its status and the free-move note arrive above the
+    /// rows; the line stays where the pointer is. With the pointer away
+    /// from the pane, the same arrival moves the rows down.
+    #[test]
+    fn a_status_arriving_above_the_rows_moves_no_row_under_the_pointer() {
+        let fail = || SessionOp::SetSlot {
+            node: extrude(),
+            slot: SlotId::Distance,
+            value: crate::props::SlotValue::Continuous(0.0),
+        };
+        let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        let painted = pane.quiet();
+        let before = Driven::only(&painted, "range?");
+        pane.hovered(before);
+        pane.app.perform_batch(vec![fail()]);
+        let painted = pane.settled(quiescent, Some(before));
+        assert!(
+            painted.iter().any(|(run, _)| run == "FAILED"),
+            "the premise: the extrude's status says it failed: {painted:?}"
+        );
+        let painted = pane.hovered(before);
+        let after = Driven::only(&painted, "range?");
+        assert!(
+            (after.y - before.y).abs() < 1.0,
+            "the line under the pointer stays put: {before:?} then {after:?}"
+        );
+        let mut away = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        away.quiet();
+        away.app.perform_batch(vec![fail()]);
+        let painted = away.quiet();
+        let moved = Driven::only(&painted, "range?");
+        assert!(
+            moved.y > before.y + 10.0,
+            "the premise: with the pointer away, the status pushes it down: {before:?} then {moved:?}"
         );
     }
 

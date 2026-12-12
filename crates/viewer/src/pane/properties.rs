@@ -168,21 +168,26 @@ impl ViewerBehavior<'_> {
     /// **What the pane draws above the selection's rows does not move
     /// them under the pointer.** A status, a verdict or a note arriving
     /// or leaving there — a run that failed or recovered, a probe that
-    /// lost its picture — changes the height above the rows, and the
-    /// pane scrolls by that change while the pointer is over it, so the
-    /// row the pointer is on stays where it is. A new selection is a
-    /// new layout, and is not held to the last one's.
+    /// lost its picture — changes the height above the rows, and while
+    /// the pointer is on the rows the pane scrolls by that change, so
+    /// the row the pointer is on stays where it is. A pointer above the
+    /// rows is on what changed, and the pane does not move under it; a
+    /// new selection is a new layout, and is not held to the last one's.
     fn hold_rows_under_the_pointer(&self, ui: &mut egui::Ui) {
         let id = ui.id().with(ROWS_TOP);
-        let top = ui.cursor().top() - ui.min_rect().top();
+        let top = ui.cursor().top();
+        let height = top - ui.min_rect().top();
         let node = self.session.selection().node();
-        let was = ui.data(|data| data.get_temp::<(Option<RecipeNodeId>, f32)>(id));
-        ui.data_mut(|data| data.insert_temp(id, (node, top)));
-        let Some((was_node, was_top)) = was else {
+        let was = ui.data(|data| data.get_temp::<(Option<RecipeNodeId>, f32, f32)>(id));
+        ui.data_mut(|data| data.insert_temp(id, (node, height, top)));
+        let Some((was_node, was_height, was_top)) = was else {
             return;
         };
-        let moved = top - was_top;
-        if was_node == node && moved.abs() > 0.5 && ui.rect_contains_pointer(ui.clip_rect()) {
+        let moved = height - was_height;
+        let on_the_rows = ui.ctx().pointer_hover_pos().is_some_and(|pointer| {
+            ui.clip_rect().contains(pointer) && pointer.y >= was_top.min(top)
+        });
+        if was_node == node && moved.abs() > 0.5 && on_the_rows {
             ui.scroll_with_delta_animation(
                 egui::vec2(0.0, -moved),
                 egui::style::ScrollAnimation::none(),

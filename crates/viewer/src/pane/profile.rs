@@ -761,8 +761,8 @@ pub(crate) fn edit_door_ui(
 
 /// **The loop `Add … loop` appends** ([`crate::drafts::template_steps`]):
 /// placed among the loops the preview drew, sized as the last circle the
-/// draft holds (`like`: its loop, and its radius at plain numbers), its numbers round
-/// in the unit the author writes lengths in. A circle that takes that
+/// draft holds (`like`: its loop, and its radius at plain numbers), its
+/// numbers round in the working notation's length unit. A circle that takes that
 /// circle's radius reads the named variable its radius reads, where it
 /// reads one in `landed`.
 fn new_loop(
@@ -779,9 +779,8 @@ fn new_loop(
         Some(Ok(drawn)) => drawn.loops.iter().map(|each| each.points.clone()).collect(),
         _ => Vec::new(),
     };
-    let unit = edit
-        .authored_unit(StepArg::Radius, notation)
-        .unwrap_or_else(|| notation.unit_of(pncad::quantity::UnitQuantity::Length))
+    let unit = notation
+        .unit_of(pncad::quantity::UnitQuantity::Length)
         .factor();
     let (steps, took) = crate::drafts::template_steps(
         kind,
