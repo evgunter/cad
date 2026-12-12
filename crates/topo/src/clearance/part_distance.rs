@@ -15,14 +15,22 @@
 //! is the least, over pairs of a piece of the part and a cell of the
 //! other face's window, of their enclosures' separation, every cell its
 //! window's region decides [`CellRegion::Outside`] dropped: the window
-//! holds the face ([`window_of`](super::window_of)), a cell decided outside holds no point
-//! of it, so every point of the face lies in a kept cell, and a kept
-//! cell's enclosure holds its points. Cells neither decided are kept,
-//! which only lowers the bound. Each piece is also read off the face's
-//! whole carrier where it has a closed form (a plane, a sphere, a
-//! cylinder, a torus or a spindle sheet), a distance to the whole carrier
-//! and so to any part of it from below; off a plane a straight piece is
-//! read exactly in any pose, where its box is as thick as it is long. The high end is a distance between a
+//! holds the face ([`window_of`](super::window_of)), a cell decided
+//! outside holds no point of it, so every point of the face lies in a
+//! kept cell, and a kept cell's enclosure holds its points. Cells neither decided are kept,
+//! which only lowers the bound. A kept undecided cell of a plane face is
+//! also read as the face's part of it, the walk's own reading
+//! (`super::part_gap`, over `injective::plane_part_corners`): every point
+//! of the face in the cell lies in the convex hull of each of its
+//! piece's quadrilaterals' corners, so a gap between a piece's support
+//! and the part's along any direction (`super::support_gap`) is a
+//! distance to the face's points in the cell from below, and a part with
+//! no piece drops the cell. Nothing curved is read as a part. Each piece
+//! is also read off the face's whole carrier where it has a closed form
+//! (a plane, a sphere, a cylinder, a torus, a spindle sheet's outer side,
+//! a cone), a distance to the whole carrier and so to any part of it from
+//! below; off a plane a straight piece is read exactly in any pose, where
+//! its box is as thick as it is long. The high end is a distance between a
 //! point of the part and a point certainly on the face: a point of the
 //! face's boundary ([`NearRun`]'s high end, over every boundary edge and
 //! vertex of the face, each over its own span), or the centre station
