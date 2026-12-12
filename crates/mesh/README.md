@@ -128,6 +128,36 @@ more than the work of running it.
   node then reaches `1 + BOUNDARY_CLEARANCE` steps, and the bound for a
   boundary run is a function of that reach.
 
+## Where a body touches itself
+
+`[mesh.ties]`
+
+**Mesh ids follow the body's cells, and positions follow its
+geometry.** Every mesh vertex id belongs to exactly one cell of the
+body: a topology vertex, the interior of one edge's chord, or the
+interior of one face. A **tie** is where the body touches itself
+through distinct entities, as tier 3′ admits on a contact record. At
+a tie the mesh holds distinct ids at one position and never one shared
+id. So every mesh edge lies in one cell and is a side of exactly two
+triangles, wound oppositely, and `check_mesh` holds by construction.
+
+- **Two edges never share a chord segment.** Edges that share both end
+  vertices are chorded to distinct ids, whatever their carriers.
+- **The edges of one tie are chorded alike**, so a face that holds both
+  edges reads each triangle's side from incidence, never from where
+  two chains happen to fall. Which edges form a tie is read from the
+  body's edge–edge contact records, never from a shared carrier or
+  vertex pair: a circle cut at two vertices is two arcs on one carrier
+  between one vertex pair, and they are not a tie.
+- **`tessellate` takes the finished body** (`AtRestBody`), whose
+  records name the ties and whose gate has passed. The cross-face
+  census therefore asks what `check_mesh` asks, in every build, and a
+  failure is the mesher's defect.
+- **An exporter writes the mesh.** STL carries positions only, so a
+  reader that welds by position sees a tie as an edge of four
+  triangles. That is the body's own geometry, and no exporter refuses
+  it.
+
 ## The mesher's other constants
 
 These are not sizing, and each says which kind it is where it is

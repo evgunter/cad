@@ -819,3 +819,13 @@ body has the reasons):
   and DOORS's `a-union-that-becomes-flush-later-…` gets a note that the
   DM6 it quotes has moved. DOCTAIL now has no P0 at all.
   (DOCTAIL orchestrator)
+- 2026-12-12 — **Main red from 8971 fixed (PR 9045):** the nightly's
+  all-features suite failed `the_north_star_audit_has_a_row_for_every_tour_stop`
+  because the new `clevis` stop had no audit row. Row 52 grades it YES\*
+  with no gap (every door is bound in Python, `Node.mirror` and
+  `PoseDef.plane` included; no Python row builds it yet), and the page's
+  counts are re-derived (48 of 54). Opus 5.5 implementer; merged on the
+  orchestrator's read (a doc row two tests check). The PR gate does not run
+  that test on a tour-only diff, which is how 8971 merged green; recorded
+  here, not filed, since the nightly is that test's designed net.
+  (DOCTAIL orchestrator)

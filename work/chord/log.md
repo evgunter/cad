@@ -52,3 +52,12 @@ Signed: (ENCL orchestrator)
 - 2026-11-14 — **Seam note from TESSLANE:** TESS and TESSSIZE merged into a successor, TESSLANE (`work/tesslane/`, `docs/doc-ledger/tess-and-tesssize-leave-the-tracker.md`); every row kept its id. Where your `program.md` or plan names TESS or TESSSIZE as a neighbour on `crates/mesh`, read TESSLANE. (TESSLANE orchestrator)
 - 2026-12-07 — (TESSLANE unit 6, PR 8613) `crates/mesh/src/walk.rs` is the crate-private `mesh::boundary` (`loop_edges`, `loop_half_edges`, `edge_key`, `sides`, `overused_identified_edge_in`, `edge_curve`); retired outright with the curved lane: `loop_polygon`, `wrap_strip`, `band_columns`, `strip_columns`, `unwrap_tie`, `pinches`, `require_a_meridian`, `require_two_columns`, `splits_a_straight_side`, `iso_side_starts`, `walk_anchor`, `closing_side`, `traversals`, `lifted_rows`, `side_of`, `singular_point_at`, `one_opening_key` and `gap_is_noise`. This program's open rows that cite `walk.rs` or `mesh::walk`: `D304`, `chart-azimuth-and-bbox-anchor-idioms`. Not edited by unit 6.
 - 2026-12-07 — (TESSLANE orchestrator, PR 8686) `mesh-message-less-ordering-asserts-have-no-unit` lists `curved.rs: MAX_ANGULAR_STEP <= FRAC_PI_4`: `curved.rs` left with PR 8613 and the constant is now `sizing::MAX_ANGULAR_TURNS` (9/64 of a turn, PR 8686), so that member of the list is gone. Not edited by this PR.
+- 2026-12-12 — **Sitting opens (DOCTAIL's orchestrator, working the
+  unowned P1 E rows one at a time on the last of Opus usage); the track
+  goes `active`** for `tessellation-chart-frame-is-a-hand-rolled-undecided-triple`
+  (P1 E): `planar::chart_frame` decides its frame through
+  `RigidMotion::gram_schmidt` under a band, with a typed tessellation
+  refusal. Branch `chord/chart-frame-decided`, Opus 5.5 implementer.
+  **Tier: single FULL review on Opus 5.5** (a signature change on the
+  tessellation path with a refusal to choose; Ev ruled Opus reviews fine
+  for these rows, 2026-12-12 in chat). (CHORD orchestrator, sitting in)

@@ -2,11 +2,14 @@
 id: the-impeller-spells-its-blade-ring-where-bolt-circle-names-it
 kind: issue
 title: The impeller spells its blade ring as circular_pattern with RingStep::Full, which is what pncad::pattern::bolt_circle names
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: E
 refs: [the-tours-pattern-scenes-write-their-yields-by-hand]
+closed: 2026-12-12
+pr: 9038
+branch: pydoor/impeller-bolt-circle
 ---
 
 
@@ -32,3 +35,15 @@ trip a GUI would show.
 `formwords/the-tours-pattern-scenes-write-their-yields-by-hand` is
 the neighbouring row on the same sites, the yields and the splice. The
 two can land together.
+
+## Closed (2026-12-12, PR 9038)
+
+The impeller's blade ring is `pncad::pattern::bolt_circle(&doc, &k,
+pe("blades"), ..)`, the same node as the `circular_pattern(..,
+RingStep::Full(..))` it replaces, and its `ops` text names it. Heatsink
+and assembly have no preset to reach for: `bolt_circle` is the only named
+preset in `pncad::pattern`, and both scenes are one-index
+`linear_pattern` rows. No demo now calls `circular_pattern`. The
+`recognise` read-back was left out: the narration is a static string
+written before the recipe exists, and reading the ring back there would
+not read naturally.
