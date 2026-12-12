@@ -4428,6 +4428,12 @@ mod clear_of_circle_tests {
         Band::new(1e-12, 1e-11).unwrap_or_else(|e| panic!("band: {e}"))
     }
 
+    /// The least admitted band, `2·10⁻¹³` at K 10: its headroom is the
+    /// admission floor.
+    fn least_band() -> Band {
+        Band::new(2e-13, 2e-12).unwrap_or_else(|e| panic!("band: {e}"))
+    }
+
     /// A draw's scale: `10^lo … 10^hi`, log-uniform.
     fn decades(rng: &mut test_utils::fuzz::Rng, lo: f64, hi: f64) -> f64 {
         10f64.powf(rng.range(lo, hi))
@@ -4522,7 +4528,14 @@ mod clear_of_circle_tests {
     /// foot's charge cut to a sixteenth, the second family reds it.
     #[test]
     fn a_segment_read_clear_of_a_circle_is_clear_of_it() {
-        let band = fine_band();
+        for band in [fine_band(), least_band()] {
+            segment_sweep(band);
+        }
+    }
+
+    /// [`a_segment_read_clear_of_a_circle_is_clear_of_it`]'s sweep at one
+    /// band.
+    fn segment_sweep(band: Band) {
         let mut rng = test_utils::fuzz::start("seg-segment-clear-of-circle");
         let draws = test_utils::fuzz::scaled(20_000);
         let mut fired = [0usize; 2];
