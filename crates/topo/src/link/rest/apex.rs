@@ -287,6 +287,7 @@ fn nappe_centre<T: Decide>(
 /// and `1.5`. Red where the centre is the axis at `l` itself.
 #[cfg(test)]
 #[test]
+#[allow(clippy::expect_used)]
 fn a_nappes_centre_is_its_rulings_circle_centre() {
     use geom_core::test_support::fixture_lever;
     let axis = super::super::Vec3::new(0.0, 0.0, 1.0);

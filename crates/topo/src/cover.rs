@@ -757,7 +757,7 @@ pub(crate) fn face_reach_below<T: Decide>(
         .boundary()
         .any(|member| matches!(member, BoundaryMember::Edge { .. }));
     if edgeless
-        && let Ok(surface) = body.face_surface(face)
+        && let Ok(surface) = view.surface()
         && let Some(far) = carrier_far_point(surface, pivot)
     {
         return Ok(point_reach(far, pivot));
