@@ -2340,7 +2340,10 @@ pub(crate) fn no_field_wording(said: &str) -> String {
 /// **What a field holding refused text says under it**: an unknown
 /// unit names the units a value of `dimension` is written in, and
 /// Escape; any other refusal is the parser's sentence.
-pub(crate) fn refused_words(refused: &crate::session::ParseRefusal, dimension: Dimension) -> String {
+pub(crate) fn refused_words(
+    refused: &crate::session::ParseRefusal,
+    dimension: Dimension,
+) -> String {
     let pncad::document::ParseError::UnknownUnit { symbol, .. } = &*refused.0 else {
         return format!("{refused} — Escape puts back the value held");
     };

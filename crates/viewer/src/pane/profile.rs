@@ -371,7 +371,9 @@ impl ArgDoors for HeldArgs<'_, '_> {
         let held = self.rows.get(row).map_or_else(Vec::new, |held| {
             held.iter()
                 .filter(|(arg, _)| args.contains(arg))
-                .filter_map(|(_, row)| props::rendering_unit(row.dimension, row.unit, self.notation))
+                .filter_map(|(_, row)| {
+                    props::rendering_unit(row.dimension, row.unit, self.notation)
+                })
                 .collect::<Vec<_>>()
         });
         if let Some(said) = held_units(&held) {
@@ -504,14 +506,15 @@ pub(crate) fn edit_door_ui(
     // The rows the committed slots' doors read: the landed document's,
     // so a reading under a field follows a drag of what it reads.
     let committed_rows = props::slot_rows(landed, node);
-    let last_circle = views
-        .iter()
-        .enumerate()
-        .rev()
-        .find_map(|(at, steps)| match steps.as_slice() {
-            [Ok(Step::Circle { radius, .. })] => Some((at, *radius)),
-            _ => None,
-        });
+    let last_circle =
+        views
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(at, steps)| match steps.as_slice() {
+                [Ok(Step::Circle { radius, .. })] => Some((at, *radius)),
+                _ => None,
+            });
     for (index, view) in views.into_iter().enumerate() {
         // Every loop can be removed, the last one too: a profile with
         // no loops is the empty region. The loop's number only where
@@ -621,7 +624,13 @@ pub(crate) fn edit_door_ui(
                 .on_hover_text(CLOSE_HOVER)
                 .clicked()
         {
-            rows.push((index, RowEdit::Replace { index: row, step: closed }));
+            rows.push((
+                index,
+                RowEdit::Replace {
+                    index: row,
+                    step: closed,
+                },
+            ));
         }
         typed.extend(
             args.typed
@@ -761,7 +770,10 @@ fn new_loop(
     edit: &ProfileEdit,
     like: Option<(usize, f64)>,
     preview: Option<&Result<ProfilePreview, PreviewError>>,
-    (notation, landed): (Notation, &pncad::document::Doc<pncad::document::ProfileProgram>),
+    (notation, landed): (
+        Notation,
+        &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ),
 ) -> Change {
     let drawn: Vec<Vec<[f64; 2]>> = match preview {
         Some(Ok(drawn)) => drawn.loops.iter().map(|each| each.points.clone()).collect(),
@@ -826,9 +838,7 @@ fn closing_row(shown: &[StepRow]) -> Option<(usize, Step<f64>)> {
         return None;
     };
     let (at, last) = steps.last()?;
-    let on_start = |end: &Target<f64>| {
-        matches!(end, Target::Point(end) if end.x == start.x && end.y == start.y)
-    };
+    let on_start = |end: &Target<f64>| matches!(end, Target::Point(end) if end.x == start.x && end.y == start.y);
     let closed = match last {
         Step::LineTo(end) if on_start(end) => Step::LineTo(Target::Start),
         Step::ContinueTo(end) if on_start(end) => Step::ContinueTo(Target::Start),

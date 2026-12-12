@@ -1726,7 +1726,11 @@ pub(crate) trait ArgDoors {
 /// opens**: the click that opened it is the one that asked to type.
 /// `id` names the field across frames, so a field drawn last frame is
 /// not focused again and the keyboard stays where the person put it.
-pub(crate) fn door_field(ui: &mut egui::Ui, edit: egui::TextEdit<'_>, id: egui::Id) -> egui::Response {
+pub(crate) fn door_field(
+    ui: &mut egui::Ui,
+    edit: egui::TextEdit<'_>,
+    id: egui::Id,
+) -> egui::Response {
     let opening = ui.ctx().read_response(id).is_none();
     let field = ui.add(edit.id(id));
     if opening {

@@ -2190,7 +2190,9 @@ pub(crate) fn template_steps(kind: ShapeKind, room: TemplateRoom<'_>) -> (Vec<St
     let (spot, clear) = free_spot(outer, room.drawn, [lo, hi], step);
     match kind {
         ShapeKind::Circle => {
-            let wanted = room.like.unwrap_or_else(|| round_down(0.25 * w.min(h), step));
+            let wanted = room
+                .like
+                .unwrap_or_else(|| round_down(0.25 * w.min(h), step));
             let fits = clear >= 1.5 * wanted;
             let radius = if fits {
                 wanted
@@ -2747,7 +2749,12 @@ mod tests {
     /// fits there.
     #[test]
     fn a_new_circle_is_put_inside_the_outline_clear_of_the_others() {
-        let outline = vec![[-0.04, -0.025], [0.04, -0.025], [0.04, 0.025], [-0.04, 0.025]];
+        let outline = vec![
+            [-0.04, -0.025],
+            [0.04, -0.025],
+            [0.04, 0.025],
+            [-0.04, 0.025],
+        ];
         let hole: Vec<[f64; 2]> = (0..64)
             .map(|i| {
                 let t = f64::from(i) * core::f64::consts::TAU / 64.0;
@@ -2767,9 +2774,15 @@ mod tests {
             let [Step::Circle { centre, radius }] = steps.as_slice() else {
                 panic!("one circle: {steps:?}");
             };
-            assert_eq!(copied, took, "{like:?}: whether the radius was the last circle's");
+            assert_eq!(
+                copied, took,
+                "{like:?}: whether the radius was the last circle's"
+            );
             if let Some(like) = like {
-                assert_eq!(*radius, like, "the last circle's radius fits, so it is taken");
+                assert_eq!(
+                    *radius, like,
+                    "the last circle's radius fits, so it is taken"
+                );
             }
             assert!(
                 centre.x.abs() + radius < 0.04 && centre.y.abs() + radius < 0.025,
@@ -2781,7 +2794,10 @@ mod tests {
             );
             for value in [centre.x, centre.y, *radius] {
                 let mm = value / 0.001;
-                assert!((mm - mm.round()).abs() < 1e-9, "{like:?}: {value} is round in mm");
+                assert!(
+                    (mm - mm.round()).abs() < 1e-9,
+                    "{like:?}: {value} is round in mm"
+                );
             }
         }
     }
