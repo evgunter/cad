@@ -6620,10 +6620,10 @@ fn path_legs<T: Decide>(
             }
         }
         match leg.segment {
-            profile::Segment::Line => legs.push(sweep::PathLeg::Line {
+            profile::ConstructedSegment::Line { .. } => legs.push(sweep::PathLeg::Line {
                 length: leg.length(),
             }),
-            profile::Segment::Arc(arc) => {
+            profile::ConstructedSegment::Arc { arc, .. } => {
                 // The start tangent is the chord's direction turned back
                 // by half the sweep; the centre's offset to its left is
                 // then the arc's signed radius.
