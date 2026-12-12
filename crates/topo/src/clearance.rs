@@ -2347,6 +2347,35 @@ struct Offer<'s, 'b, T: Real> {
 }
 
 impl<W, F> Bound<'_, W, F> {
+    /// Whether one of the distance path's clears past the box and the
+    /// support clears the pair of `task` against `c`: the two faces'
+    /// depths at the root ([`parted_in_depth`]), the injectivity
+    /// question's part of each cell ([`parted_on_faces`]), and the
+    /// cells' depths about a curved carrier's locus
+    /// ([`parted_about_loci`]). `search` is the walk's floor, as there.
+    fn distance_clears<T: geom_brep::ScalarLanes + CertifiedBounds>(
+        &mut self,
+        task: &Task,
+        (x, y): (&Window<'_, T>, &Window<'_, T>),
+        c: Interval,
+        band: Band,
+        search: bool,
+    ) -> bool {
+        if task.pair.depth == 0 && parted_in_depth(x, y, c, band, Interval::from_certified) {
+            return true;
+        }
+        let region = &mut self.region;
+        let mut off = |side_b: bool, p: (f64, f64)| {
+            let (index, w) = if side_b { (task.j, y) } else { (task.i, x) };
+            matches!(
+                region.station(side_b, index, w, p),
+                Some(FaceContainment::Out)
+            )
+        };
+        parted_on_faces(&mut self.locals, task, (x, y), c, band, search, &mut off)
+            || parted_about_loci(&mut self.locals, task, (x, y), c, band, true, &mut off)
+    }
+
     /// The pair's separation `d` read against each bound it is still
     /// examined for, each at its own funnel site.
     fn read(&self, open: Open, d: Interval) -> Readings {
@@ -2631,7 +2660,10 @@ where
             // a coincidence.
             // The pair the certificate reads, with its two locals and
             // whether it is routed: its cells touch through a shared
-            // cell, or it is routed as above.
+            // cell, or it is routed as above. A pair is routed only where
+            // none of the distance path's clears (`parted_in_depth` at the
+            // root, `parted_on_faces`, `parted_about_loci`) clears it: what
+            // distance clears is no crossing.
             let near = if meet || sh.is_empty() || apart {
                 None
             } else {
@@ -2640,12 +2672,16 @@ where
                 let near = Near::of(sh, &la, &lb);
                 if !near.is_empty() {
                     Some((near, la, lb, false))
-                } else if !same && sh.shares_edge() {
+                } else if !same
+                    && sh.shares_edge()
+                    && !self.distance_clears(&task, (x, y), c, band, floor)
+                {
                     Some((sh.as_near(), la, lb, true))
                 } else {
                     None
                 }
             };
+            let routed = matches!(near, Some((.., true)));
             if meet || near.is_some() {
                 let outcome = if meet {
                     let hull = (
@@ -2729,6 +2765,20 @@ where
                         // other: three pairs, two splits' worth of
                         // leaves. Each child roots a subtree the distance
                         // test may decide.
+                        // A routed pair can only certify or refuse, never
+                        // reach a distance verdict, so it stops at the
+                        // pair's own depth: split `max_cell_depth` times
+                        // in all, it is refused at the certificate's
+                        // reading, whatever depth its cells are at.
+                        if routed && pair.depth >= walk.budgets.max_cell_depth {
+                            walk.receipt.refused += 1;
+                            return self.refuse_below(EngineRefusal::Uncertified {
+                                a: x.face,
+                                b: y.face,
+                                shared,
+                                arm,
+                            });
+                        }
                         let itself = same && pair.a.same_cell(&pair.b);
                         let fresh = |pair: CellPair| CellPair {
                             fresh: true,

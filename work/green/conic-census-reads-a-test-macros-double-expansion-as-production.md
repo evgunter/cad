@@ -64,3 +64,16 @@ double expansion above is a false red, this is a missed production use.
 What closed it in `scripts/system_libm_census.py`: production is what a
 `--lib --bins` pass (default features and `--all-features`) reports,
 every report held, no count of repeats.
+
+## 2026-12-12: a second file, by a double compile (EMBED's `embed/wedge-clears`)
+
+Main `c92f4d1355`, `cargo clippy -p topo --all-targets --all-features
+--message-format=json -- -D warnings --force-warn
+clippy::disallowed_methods` into `scripts/conic_centre_census.py
+--check`, locally, reds on `region.rs`'s `geom::Curve3::circle` as above.
+It also reds on `crates/topo/src/revolved_notch_bodies/rows.rs`:
+`geom::Curve3::circle` and `geom::Frame::new`, one production use each,
+pinned at 0. That file is `#[cfg(test)]`, compiled twice by `#[path]`
+(`at_f64.rs`, `at_interval.rs`), so the `lib` test harness reports each
+span twice, which the census's rule reads as production.
+`embed/wedge-clears` merged with that main reads the same three.
