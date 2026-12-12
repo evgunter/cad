@@ -2,11 +2,11 @@
 id: tessellate-takes-the-finished-body
 kind: issue
 title: tessellate takes &Body, so its closed-at-rest precondition is prose and its census cannot run in every build
-status: parked
+status: open
 opened: 2026-12-10
 priority: P1
 cost: M
-blocked_on: [8836]
+refs: [8836, two-coincident-edges-between-one-vertex-pair-mesh-non-manifold]
 ---
 
 
@@ -19,3 +19,7 @@ Owed once Ev rules:
 - Move each census arm to every build.
 - Re-thread the callers: `viewer::scene_of_body`, `fit_delta`, the Python door, pick and combine, and the Euler-built mesh fixtures, which must finish their bodies.
 - Unchecked: whether any viewer or Python caller meshes a body that has not passed the gate (a mid-edit preview). Measure that first. If one exists, the census refuses typed on an open body instead.
+
+## Ratified (2026-12-10)
+
+Ev on PR 8836: "i think this is good!" `[mesh.ties]` is in `crates/mesh/README.md`, and this row is open.

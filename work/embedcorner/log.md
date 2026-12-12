@@ -2115,3 +2115,40 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - 2026-12-10 (from EMBEDWALK, residue trace): a new P1 on your slate, `a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget`. The closed row `embed/a-plane-cell-holding-both-sides-of-a-thin-face-is-read-only-below-its-width` named the body that would bring the strip arm back; `generic_corner_six_runs`, `tool_on_a_block_corner_tilted_at_its_arm` and a sweep fillet probe are that body (each spends the pair budget at the `[e1, e2]` `Local` exit). Filed by EMBEDWALK; the row is yours.
 - 2026-12-10 (from EMBEDWALK, junction trace): two new P1 rows on your slate, `an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator` (the measured body for `a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair`'s second bullet, noted there) and `a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path`. The trace also re-banded your `a-plane-cell-holding-a-line-arc-vertex-is-read-whole-on-the-distance-path` P2→P1, since EMBEDWALK's inflection-ruling P1 is parked on it; re-band it if you weigh it otherwise. EMBEDWALK built nothing on your ground: both causes look like design questions (a second-order reading; a presentation PR 8142 dropped on purpose).
 - 2026-12-10 (from EMBEDWALK, pyramid trace): a new P2 on your slate, `a-plane-cell-at-a-notchs-end-holding-a-convex-corner-and-its-short-edges-reflex-far-corner-is-read-by-no-presentation`. `present_plane`'s three-edge arm returns `Local(None)` at `capped`'s `!positive(base, SELF_INTERSECTION_CORNER)` when the far corner is reflex. That is the 5 `Uncertified{Departure}` refusals of topo `a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose`. Behind it is an in-band pair, so reading it would not make that body embed. Filed by EMBEDWALK; the row is yours.
+
+- 2026-12-12 20:00Z — **Usage is back (Ev, in chat).** The session had been paused since about 12-10 05:00Z.
+  - **Fable:** the next review dispatch tries Fable. If it runs, the Fable outage has ended. `docs/SECOND-REVIEWER-PROTOCOL.md` rule 12 then lets draws and rows resume with that dispatch. If Fable is refused, reviews stay on Opus under Ev's 12-09 instruction.
+- **census-injective-344 (PR 8843) merged** (`4b00dc40d1`), and its P1 row is closed on main.
+  - **What it does:** all three new reads are 8191's, in `join_smooth`. Each is dispositioned at its site. The dot read's false branch refuses through `sharing` (`Err(Local)`). The census row is re-pinned to (344, 117).
+  - **Review:** single, on Opus. MERGEABLE on `46fbb51145`. S1–S3 were taken as text (`4dd3e0ad89`). S4, an explicit ask, was declined because it would add an untested guard.
+  - The lane and the reviewer are archived.
+- **coincident-tie-to-gate (PR 8844): the lane's design question, decided as (a)** (a sequencing call, inside the ruling):
+  - **The question:** main's `StraightPair` arm passes two cases silently: lines along one ray (a coincidence under Ev's ruling), and, on an arm shorter than the band, straight sides whose sense the band leaves undecided (not a coincidence).
+  - **Decision:** hand a straight pair to the gate only where the census reads an overlap of positive length. The short-arm case keeps main's silent pass, with a comment naming its row.
+  - **Why:** the PR stays inside Ev's ruling, and no verdict moves outside it.
+  - **Alternative:** (b) refuse the short-arm case typed. It would move verdicts that the ruling does not cover, so it waits for the design fork.
+  - **Filed:** P2 (design) `a-short-arm-straight-pair-passes-tier-3-silently-though-its-sense-is-undecided`. DESIGN item 3 makes a tie legal only where it is jet-determinate, and this pass sits outside that. It goes to designers, then to Ev.
+  - **Lane instructions:** merge main, re-pin the bool5r rows, close the four test gaps, add the K-probe rows and a mutant, and run the endpoint census and closure before reporting.
+- **EMBEDWALK's four P1s on this slate are dispatchable** (the notes of 12-10 above). They are dispatched next, in parallel.
+
+- 2026-12-12 20:00Z — **EMBEDWALK's four P1s, dispatched.**
+  - **Strip middle** (`a-strip-middle-is-read-by-no-presentation-…`, M):
+    - Dispatched to the lane `embedcorner/strip-middle` (session_013QoYWV8XUgwZDrsnxW4udZ), brief `briefs/strip-middle.md` (`678ae77051`).
+    - The lane rebuilds the strip arm that PR 7334 removed, pinned to the traced witnesses. The conic-tip strips are measured, not promised.
+    - **Tier: single, FULL.** The arm's first version had a `Vacuous` soundness hole.
+  - **The fillet line–arc junction, as one design fork.** It covers three rows:
+    - the distance path (M);
+    - the departure path (M, design);
+    - no separator (H, design).
+
+    They are the same vertex at three stages of the walk. The distance-path row's fix ("the line's face side of the cell") is the departure-path row's horn part. Building it alone would decide the design question in passing.
+    - **Designers:** A and B (session_013QoYWU9bCdbwSYfvgmrubj, session_013QoYWWpFT1b9Wp6QT8YhNY) and C (session_013QoYWV7iNTANSzcvPf6SzE), dispatched concurrently. Brief `briefs/design-line-arc-junction.md` (`678ae77051`).
+    - **The draw** is on `analysis/design-fork/a-line-arc-junction-on-a-plane` (`a4def4d1ec`): three designers.
+    - **What happens next:** whatever is the orchestrator's to settle is built after reconciliation. Whatever is Ev's goes to an `[ev]` PR.
+    - **EMBEDWALK's** inflection P1 stays parked on the distance-path row until then.
+
+- 2026-12-12 20:12Z — **PR 8844: two answers to the lane.** Its 12-10 question had landed just as the usage limit hit, and it re-asked.
+  1. **(a)**, as logged above.
+  2. **p10 is re-pinned to the refusal.** `review_4831_probes::p10_the_sliver_family` at h = 3e-5 is a valid shape whose two seam lines the Boolean leaves unrecorded. Under the ruling the gate refuses it `UnrecordedContact`. This is a verdict the ruling moves, and the PR body lists it as one.
+     - The producer fix is HELDRECORDS': P2 `heldrecords/a-sliver-disc-less-a-tangent-bore-leaves-its-two-seam-lines-unrecorded`, filed by the lane. A note is left on HELDRECORDS' log.
+     - **Alternative:** fix the record in this PR. That is another program's ground, and it would widen a dual-reviewed seam change.
