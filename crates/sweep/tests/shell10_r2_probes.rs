@@ -360,15 +360,6 @@ fn r2_e2e_axial_door_names_one_solid_while_the_other_is_unmintable() {
         box_rows.len(),
         topo::validate_geometric(&after, tol()).map_err(|e| e.len())
     );
-    println!(
-        "[r2-10] e2e3 tessellation of the pair: {:?}",
-        mesh::tessellate(
-            &topo::test_support::finished("the body", after.clone(), geom_core::Tol::witness()),
-            5e-3,
-            tol()
-        )
-        .map(|m| m.patches.len())
-    );
 }
 
 /// **What the subset pass leaves on a half-edge a kill door retired.**
