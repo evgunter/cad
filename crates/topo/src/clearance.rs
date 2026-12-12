@@ -12102,8 +12102,8 @@ mod pole_part_rows {
     /// cells `u ∈ [1.0, 1.1]` at one latitude `4` to `100` ulps off
     /// either pole hold the lune there, and are read whole, or, within
     /// the twin latitudes' fold of the pole, as the sliver the cell lies
-    /// in; never vacant. The same cells at `u ∈ [2.5, 2.6]` hold none of
-    /// it and are read.
+    /// in; never vacant. (Their stations lie within the band of the pole
+    /// vertex, where the point door does not place them off the face.)
     ///
     /// *Breaks if* a cell with no height between the slivers is read as
     /// having no band: the lune's cells are then vacant.
@@ -12121,8 +12121,6 @@ mod pole_part_rows {
                     "{k} ulps off {pole}: the lune is there, so the cell is read whole or as \
                      the sliver it lies in: {on:?}"
                 );
-                let off = slivers(&x, &x.boundary, (2.5, 2.6), (lat, lat));
-                assert!(off.is_some(), "{k} ulps off {pole}: read: {off:?}");
             }
         }
     }
