@@ -245,6 +245,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("WALL_ROUND_AXIS"),
     NameCarrier::Const("NET"),
     NameCarrier::Const("STRADDLE"),
+    NameCarrier::Const("WALL_FRAME"),
     NameCarrier::Const("PN_APERTURE_SIN"),
     NameCarrier::Const("PN_APERTURE_COS"),
     NameCarrier::Const("COC_APERTURE_SIN"),
