@@ -628,10 +628,10 @@ fn the_exists_notice_reads_a_defined_variable_as_holding_its_name() {
     assert_eq!(props::named_variable(doc, &VarName::from_static("q")), None);
 }
 
-/// **A constant is neither offered nor draws an offer** (D10, VR8): a
-/// slot typed a lone `0` reads the constant zero, which draws no offer
-/// though a declared length of zero equals it; and a slot typed `0 m`
-/// is offered that declared length, never the constant.
+/// **A constant draws no offer** (D10, VR8): a slot typed a lone `0`
+/// reads the constant zero, which draws no offer though a declared
+/// length of zero equals it; and a slot typed `0 m` is offered neither
+/// that declared length nor the constant, as no typed zero is.
 #[test]
 fn a_lone_zero_draws_no_offer_and_is_never_offered() {
     let (mut session, a, b, _w, _k) = two_extrudes();
@@ -658,10 +658,9 @@ fn a_lone_zero_draws_no_offer_and_is_never_offered() {
     );
     typed(&mut session, a, 0.0);
     let offers = offered(&session, a);
-    assert!(offers.contains(&o), "a typed 0 m is offered o: {offers:?}");
     assert!(
-        !offers.contains(&constant),
-        "the constant is never offered: {offers:?}"
+        offers.is_empty(),
+        "a typed 0 m is offered nothing, neither {o:?} nor the constant: {offers:?}"
     );
 }
 
