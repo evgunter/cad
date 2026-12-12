@@ -2630,10 +2630,12 @@ impl ViewerApp {
         let Some(name) = self.drafts.new_doc_name.as_mut() else {
             return;
         };
-        ui.add(
+        crate::widgets::door_field(
+            ui,
             egui::TextEdit::singleline(name)
                 .hint_text("document name")
                 .desired_width(width),
+            egui::Id::new("new-document-name"),
         );
         let named = Refusal::new_document_name(name).map(str::to_owned);
         let blocked = named.as_ref().err().map(crate::shown);

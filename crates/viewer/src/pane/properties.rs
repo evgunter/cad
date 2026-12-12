@@ -187,6 +187,8 @@ impl ViewerBehavior<'_> {
                 egui::vec2(0.0, -moved),
                 egui::style::ScrollAnimation::none(),
             );
+            // The scroll takes effect on the next frame: draw it.
+            ui.ctx().request_repaint();
         }
     }
 
@@ -507,10 +509,12 @@ impl ViewerBehavior<'_> {
             }
         }
         ui.horizontal(|ui| {
-            ui.add(
+            crate::widgets::door_field(
+                ui,
                 egui::TextEdit::singleline(&mut self.drafts.new_variable_name)
                     .hint_text("name")
                     .desired_width(90.0),
+                egui::Id::new("new-variable-name"),
             );
             // One button per dimension the KERNEL has, in its order
             // and under its own word for it (`Dimension::ALL`, and the
@@ -1538,18 +1542,11 @@ impl ViewerBehavior<'_> {
             let Some(draft) = self.drafts.name_draft.as_mut() else {
                 return;
             };
-            // Focused on the frame it opens, as every door's field is:
-            // the click that opened it is the one that asked to type.
-            let id = egui::Id::new(("name-field", node, slot, var));
-            let opening = ui.ctx().read_response(id).is_none();
-            let field = ui.add(
-                egui::TextEdit::singleline(&mut draft.text)
-                    .id(id)
-                    .desired_width(120.0),
+            let field = crate::widgets::door_field(
+                ui,
+                egui::TextEdit::singleline(&mut draft.text).desired_width(120.0),
+                egui::Id::new(("name-field", node, slot, var)),
             );
-            if opening {
-                field.request_focus();
-            }
             let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             let name = VarName::new(draft.text.trim());
             let button = ui.add_enabled(name.is_ok(), egui::Button::new("Name").small());
