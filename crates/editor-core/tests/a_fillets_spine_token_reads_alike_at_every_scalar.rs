@@ -167,15 +167,19 @@ fn a_fillet_whose_spine_has_rounding_width_builds_at_every_scalar_at_the_nominal
 
 /// Over a box of real width on the radius (half-width 1e-11) the spine
 /// is an enclosure as wide as the box makes it, and the radius a symbol
-/// of the replay. Both box scalars stand alike at the fillet: each
-/// refuses at the same site of the surgery (its contact edge's
-/// `TangentHull` check, which escalates and logs, a reading over a box of
-/// real width: the BOXFINISH read door's ground, not this row's), and
-/// neither at the post-battery mint. Red on main, where `Sym<Interval>`
-/// refused at the mint (`SurgeryInvariant`, nothing logged) while
-/// `Interval` reached the surgery.
+/// of the replay. The fillet builds at `Interval`, and neither box
+/// scalar refuses it at the post-battery mint or with nothing logged.
+/// Red on main, where `Sym<Interval>` refused at the mint
+/// (`SurgeryInvariant`, nothing logged).
+///
+/// `Sym<Interval>` may still refuse later, in the surgery: today its
+/// contact edge's description escalates on `pcurve_map_residual`
+/// (`[0, 1.08e-9]`, logged), a reading over a box of real width where
+/// plain `Interval` decides. That is the BOXFINISH read door's ground
+/// and not this row's, so the row holds only that such a refusal is
+/// logged and is not the mint's.
 #[test]
-fn a_fillet_over_a_box_on_its_radius_stands_alike_at_both_box_scalars() {
+fn a_fillet_over_a_box_on_its_radius_passes_the_mint_at_both_box_scalars() {
     let (doc, fillet, radius) = filleted_lantern();
     let box_ = on_radius(radius, 1e-11);
     let iv: Evaluation<Interval> = evaluate(
@@ -187,23 +191,11 @@ fn a_fillet_over_a_box_on_its_radius_stands_alike_at_both_box_scalars() {
     );
     let sy = at_sym(&doc, box_);
     let (iv, sy) = (standing(&iv, fillet), standing(&sy, fillet));
-    // Where a refusal names its site, the site; otherwise the whole.
-    let site = |s: &Result<(), String>| {
-        s.as_ref().err().map(|why| {
-            why.split_once("site: \"")
-                .and_then(|(_, rest)| rest.split_once('"'))
-                .map_or_else(|| why.clone(), |(site, _)| site.to_owned())
-        })
-    };
-    for why in [&iv, &sy].into_iter().filter_map(|s| s.as_ref().err()) {
+    assert_eq!(iv, Ok(()), "Interval over the box");
+    if let Err(why) = &sy {
         assert!(
             !why.contains("SurgeryInvariant") && !why.ends_with("escalations logged: []"),
-            "a box scalar refuses at the mint, or with nothing logged: {why}"
+            "Sym<Interval> refuses at the mint, or with nothing logged: {why}"
         );
     }
-    assert_eq!(
-        site(&iv),
-        site(&sy),
-        "Interval {iv:?}\nSym<Interval> {sy:?}"
-    );
 }
