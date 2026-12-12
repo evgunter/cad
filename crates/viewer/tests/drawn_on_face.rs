@@ -562,6 +562,12 @@ fn a_profile_on_a_side_face_and_its_revolve_axis_are_drawn_on_the_face() {
         normal.z.abs() < 1e-9,
         "a side face's plane is upright, not the space's xy: {normal:?}"
     );
+    let edited = viewer::sketch::drawn_plane(Some(ev), profile);
+    assert!(
+        (edited.origin() - drawn.plane.origin()).norm() < 1e-12
+            && (edited.normal().get() - normal).norm() < 1e-12,
+        "its edit preview is drawn on the same plane: {edited:?}"
+    );
     let points: Vec<_> = drawn.loops[0].drawn_on(&drawn.plane);
     for p in &points {
         assert!(
