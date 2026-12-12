@@ -600,9 +600,17 @@ fn run_body(
         }
     );
 
-    // Tessellate, self-check the mesh, and compare its signed volume
-    // against the exact one as an end-to-end sanity ribbon.
-    let mesh = pncad::mesh::tessellate(&sb.body, delta, tol).expect("tessellate");
+    // Tessellate the body finished with the contacts it declares,
+    // self-check the mesh, and compare its signed volume against the
+    // exact one as an end-to-end sanity ribbon.
+    let built = pncad::topo::Built::of(sb.body.clone());
+    let built = match &sb.contacts {
+        Some(contacts) => built.recording(contacts.clone()),
+        None => built,
+    };
+    let finished = pncad::topo::finish(built, tol)
+        .unwrap_or_else(|e| panic!("{label}: the body finishes: {e}"));
+    let mesh = pncad::mesh::tessellate(&finished, delta, tol).expect("tessellate");
     check_mesh(&mesh).unwrap_or_else(|e| panic!("{label}: check_mesh failed: {e:?}"));
     let v_mesh = signed_volume(&mesh);
     assert!(v_mesh > 0.0, "{label}: mesh signed volume must be positive");

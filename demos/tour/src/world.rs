@@ -282,6 +282,18 @@ fn written(
 /// ([`pncad::export::body_in_space`]), which composes the value's body
 /// into its space's coordinates. A body computed in its space's
 /// coordinates is itself.
+pub fn finished_in_its_space(
+    body: &pncad::document::Framed<f64>,
+    tol: Tol,
+) -> pncad::topo::AtRestBody<f64> {
+    pncad::topo::AtRestBody::clone(
+        pncad::export::body_in_space(body, tol)
+            .unwrap_or_else(|e| panic!("a body composes into its space: {e}"))
+            .at_f64(),
+    )
+}
+
+/// [`finished_in_its_space`] at any scalar, as its body alone.
 pub fn in_its_space<S: crate::scalar::Scalar>(
     body: &pncad::document::Framed<S>,
     tol: Tol,
