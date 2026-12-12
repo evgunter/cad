@@ -11,6 +11,22 @@ use crate::clearance::{Embedding, EmbeddingReport, EngineRefusal as R, SharedCel
 use crate::{Body, FaceKey};
 use std::io::Write as _;
 
+pub static STRIP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub static HITS: std::sync::Mutex<std::collections::BTreeMap<u32, u64>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+pub static FLOOR: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+pub fn hit(line: u32) {
+    *HITS.lock().unwrap().entry(line).or_default() += 1;
+}
+
+pub fn floor(s: String) {
+    let mut f = FLOOR.lock().unwrap();
+    if f.len() < 6 {
+        f.push(s);
+    }
+}
+
 thread_local! {
     static TIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
@@ -63,6 +79,9 @@ fn kind<T: geom_core::Real>(body: &Body<T>, f: FaceKey) -> String {
 }
 
 pub fn start<T>(faces: usize) {
+    STRIP.store(0, std::sync::atomic::Ordering::Relaxed);
+    HITS.lock().unwrap().clear();
+    FLOOR.lock().unwrap().clear();
     write(&format!(
         "START\t{}\t{}\t{}\t{}\t{}\n",
         bin(),
@@ -111,7 +130,7 @@ pub fn log<T: geom_core::Real>(body: &Body<T>, faces: usize, r: &EmbeddingReport
     let kinds: Vec<String> = named.iter().map(|&f| kind(body, f)).collect();
     let names: Vec<String> = named.iter().map(|f| format!("{f:?}")).collect();
     write(&format!(
-        "GATE\t{}\t{}\t{}\t{}\t{:.3}\t{}\t{}\t{}\t{}\n",
+        "GATE\t{}\t{}\t{}\t{}\t{:.3}\t{}\t{}\t{}\t{}\tstrip_exits={}\n",
         bin(),
         test_name(),
         std::any::type_name::<T>(),
@@ -121,5 +140,13 @@ pub fn log<T: geom_core::Real>(body: &Body<T>, faces: usize, r: &EmbeddingReport
         names.join("/"),
         kinds.join("/"),
         ties(),
+        STRIP.load(std::sync::atomic::Ordering::Relaxed),
     ));
+    let mut hits: Vec<(u64, u32)> = HITS.lock().unwrap().iter().map(|(l, n)| (*n, *l)).collect();
+    hits.sort_unstable_by(|a, b| b.cmp(a));
+    let top: Vec<String> = hits.iter().take(8).map(|(n, l)| format!("L{l}x{n}")).collect();
+    write(&format!("HITS\t{}\n", top.join(" ")));
+    for f in FLOOR.lock().unwrap().iter() {
+        write(&format!("FLOOR\t{f}\n"));
+    }
 }

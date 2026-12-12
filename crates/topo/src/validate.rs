@@ -12308,6 +12308,7 @@ fn measure_gate_ask<T: crate::props::CertifiedPolicy + geom_core::CertifiedBound
         let n = faces.len();
         crate::gate_measure::set_ties(ties);
         crate::gate_measure::start::<T>(n);
+        crate::gate_measure::floor(format!("BAND {band:?} faces {n}"));
         let t = std::time::Instant::now();
         let report = geom_core::k_stats::unlogged("gate-measure", || {
             embedded(&at.geometric(), faces, band, budgets)

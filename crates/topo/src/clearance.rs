@@ -2162,9 +2162,12 @@ impl Walk {
         // what is queued for the next level.
         let committed = r.discharged + r.violated + r.refused + self.left + self.next.len();
         let bound = match cut(self.budgets.max_cell_depth) {
-            Err(Uncut::Floor) => CellBudget::Depth {
-                max_cell_depth: self.budgets.max_cell_depth,
-            },
+            Err(Uncut::Floor) => {
+                crate::gate_measure::floor(format!("{task:?}"));
+                CellBudget::Depth {
+                    max_cell_depth: self.budgets.max_cell_depth,
+                }
+            }
             _ if committed + N > self.budgets.max_cell_pairs => CellBudget::Pairs {
                 max_cell_pairs: self.budgets.max_cell_pairs,
             },
