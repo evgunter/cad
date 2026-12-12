@@ -3415,27 +3415,48 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         // the locus it draws and lies on the moved surface and that
         // neighbour, whose pair the rule is asked; it stores what the
         // rule reads, declared or not.
+        //
+        // An iso line of an unmoved spline wall beside a moved plane (any
+        // `IsoLine` image: a level row a plane held, a cap rim, a
+        // boundary column) is restated as the pair's section, as an
+        // `Intersection` edge beside the plane is: once the plane moves,
+        // the edge is whatever the new section is, no iso known in
+        // advance (Ev's selector ruling, 2026-10-16). Sound because this
+        // arm is reached only where the wall holds the move
+        // (`holds_the_move`, above): the transported carrier stays on
+        // the wall and on the moved plane, so the witness at its middle
+        // picks the branch it lies on. The must-carry re-ask the arm
+        // makes otherwise has no curvature arm on a spline wall.
         EdgeDescription::Chart(ref c) => {
             neighbour_section(c.surface)?;
             let held = body.get_surface(c.surface).unwrap_or_else(|miss| {
                 crate::live::described_link(EntityId::Edge(edge), "description", c.surface, miss)
             });
-            crate::offset_restate::re_ask_on_pair(
-                edge,
-                [(old_key, new_surface), (c.surface, held)],
-                &carrier,
-                (t0, t1),
-                crate::wedge_reach(
-                    body,
-                    crate::edge_faces(body, edge),
+            if [new_surface.kind(), held.kind()] == [SurfaceKind::Plane, SurfaceKind::Nurbs]
+                && matches!(c.pcurve, geom_brep::Pcurve::IsoLine { .. })
+            {
+                EdgeDescriptionSpec::Intersection {
+                    pair: SurfacePair::new(old_key, c.surface),
+                    selector: geom_brep::CurveSelector::Witness(new_mid),
+                }
+            } else {
+                crate::offset_restate::re_ask_on_pair(
+                    edge,
+                    [(old_key, new_surface), (c.surface, held)],
                     &carrier,
                     (t0, t1),
+                    crate::wedge_reach(
+                        body,
+                        crate::edge_faces(body, edge),
+                        &carrier,
+                        (t0, t1),
+                        band,
+                    )
+                    .bounds(),
+                    carried_declaration,
                     band,
-                )
-                .bounds(),
-                carried_declaration,
-                band,
-            )?
+                )?
+            }
         }
         EdgeDescription::Intersection { pair, selector } => {
             EdgeDescriptionSpec::Intersection { pair, selector }

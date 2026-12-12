@@ -6,7 +6,8 @@ status: parked
 opened: 2026-12-06
 priority: P2
 cost: M
-blocked_on: [7835]
+blocked_on: [the-anchors-choice-is-read-inside-the-slide-and-chosen-point-goes]
+refs: [7835]
 ---
 
 

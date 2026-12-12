@@ -9,7 +9,8 @@
 //! operation it reads as a member replaced by that member
 //! ([`Overlay`]). A read of a family whole — a list entry spliced in,
 //! `…xs`, a product — reads the family the member stands for
-//! ([`super::NodeValue::whole`]) through the one door,
+//! ([`super::NodeValue::family`], as the node's list of reads sees it)
+//! through the one door,
 //! [`super::FamilyResult::bodies`]: the family of bodies its read
 //! gathers at a port, one place per member in index order, `None` at a
 //! member that holds no body there. An indexed read `xs[i]`, a
@@ -279,7 +280,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> Overlay<'a, T> {
 
     /// **The results at one member**: each family a member of whose
     /// stands at `bound` replaced by that member, which keeps the family
-    /// for the seats that read it whole ([`super::NodeValue::whole`]). A
+    /// for the seats that read it whole ([`super::NodeValue::family`]). A
     /// family over indices this member does not bind all of is read as
     /// it stands, which the yield rules confine to a read of it whole.
     fn at(&self, bound: &BTreeMap<VarId, u32>) -> Results<'_, T> {
@@ -291,7 +292,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> Overlay<'a, T> {
                 Some((
                     id,
                     NodeResult::Ok(NodeValue {
-                        family: Some(Arc::clone(family)),
+                        family: Some(super::wire::FamilyOf::new(Arc::clone(family))),
                         ..member.clone()
                     }),
                 ))
@@ -388,10 +389,6 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             lane: super::wire::LaneEnv {
                 params: &member_env,
                 nominal: &nominal,
-                // The nominal document's results hold the family, not
-                // this member: a member reading a trace off them resolves
-                // at the nominal lane alone.
-                nominal_results: None,
                 witness: None,
                 pass_two: op_env.lane.pass_two,
             },
@@ -613,7 +610,6 @@ mod tests {
             lane: wire::LaneEnv {
                 params: &env,
                 nominal: &nominal,
-                nominal_results: None,
                 witness: None,
                 pass_two: crate::eval::PassTwo::SkippedAtF64,
             },
@@ -712,7 +708,7 @@ mod tests {
                 .as_ref()
                 .expect("a member's view keeps its family");
             assert!(
-                Arc::ptr_eq(back, &held),
+                back.shares(&held),
                 "member {at}'s view points at the family the results hold"
             );
         }
