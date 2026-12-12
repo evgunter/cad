@@ -288,6 +288,8 @@ impl<T: Decide> SphereFaceRegion<T> {
         }
         let a = self.unit(foot);
         let aimed: Vec<Vec3<T>> = targets(&self.edges).map(|y| y - self.center).collect();
+        // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table held
+        //   as f64): a fixed ray direction of the schedule
         let scheduled: Vec<Vec3<T>> = SCHEDULE.iter().map(|r| r.map(T::from_f64)).collect();
         let both_ways = |dirs: Vec<Vec3<T>>| {
             let back: Vec<Vec3<T>> = dirs.iter().map(|&d| -d).collect();

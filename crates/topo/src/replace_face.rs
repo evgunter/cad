@@ -1627,6 +1627,8 @@ fn transport_curve<T: Decide>(
 fn mid_domain_normal<T: Decide>(s: &NurbsSurface<T>) -> Option<Vec3<T>> {
     let (u0, u1) = s.knots_u_f64_interim().domain();
     let (v0, v1) = s.knots_v_f64_interim().domain();
+    // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
+    //   mid_domain_normal: the domain's centre, a sample point where the chart normal is read
     let jet = s.ders(
         T::from_f64(geom::mid_param(u0, u1)),
         T::from_f64(geom::mid_param(v0, v1)),
@@ -4682,6 +4684,9 @@ fn carrier_foot<T: Decide>(
     } else if foot.t == hi {
         held_hi
     } else {
+        // from_computed: owed(stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door) — carrier_foot:
+        //   a re-anchored end, stored; its check is gap within ε in the caller, not on within the
+        //   band
         T::from_computed(foot.t)
     };
     Ok((at, foot.t))
@@ -4728,6 +4733,8 @@ fn corner_of_root<T: Decide>(
             near: true,
             ..
         }) => Err(ReplaceFaceError::ReanchorPastCarrierEnd {
+            // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — corner_of_root:
+            //   the lane's measured gap, a bound, carried as T in ReanchorPastCarrierEnd
             edge,
             // The field is the walking re-anchor's measured gap too, in `T`.
             gap: T::from_computed(near_gap),
