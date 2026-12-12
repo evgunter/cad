@@ -29,4 +29,6 @@ Filed by `tesslie/finished-body` (2026-12-12). With `tessellate` taking `&AtRest
 - the trimmed lane misses when only the sense flips [CurvedSenseInverted].
 Each key property needs two finished bodies that differ in that one input.
 
+**A `General`-imaged wall against its oracle** (`sweep/tests/m8_4_intersection_iso.rs`, `a_degree_two_widening_tessellates_against_the_oracle`, slow set): a degree-2 widened chart with an intersection seam carrying a `General` image, meshed at 1e-5 of the model, patch for patch against the oracle prism's walls [DescriptionNotAdjacent, TransverseNotIntrinsic on the recharted seam]. It is a schedule and watertightness row for the General image's speed bound.
+
 **Refusal order under parallelism**: two faces refusing differently report the first in arena order at every thread count (`errors.rs`). The fixture poisoned two of the washer's faces [DescriptionNotAdjacent]. A finished body whose two faces refuse differently would restore it.
