@@ -1919,3 +1919,16 @@ Standing files re-read in full after a compaction (20:05Z).
 - **Class for this log:** a guard that reads an enclosure for a discrete fact has two failure directions, and moving its threshold trades one for the other. The check on any such change is the mirrored input at the widest box a row admits.
 
 **Read door (PR 8459):** the lane's own permission check refused its push, holding to my 12-06 freeze. Lifted explicitly at 21:20Z; the review pair will read the post-main head.
+
+## 2026-12-12 22:13 UTC: the storing door's report and first review; two more post-main heads
+
+Standing files re-read in full after a compaction (22:15Z).
+
+**Storing door (`boxfinish/storing-door` @ `4d3bc80bc3b`, on the map's `1bf887b6e06`): report accepted, first review out 21:46Z.** Tier DUAL, sequential (letter M), as logged at dispatch; the draw is on `analysis/second-reviewer/boxfinish-storing-door`. The unit added the one corpus document that stores a searched crossing at a dual, so its record row can fail. One question I put to the lane rather than the reviewer, on `Held`, `Bisected` and `Advance` deriving the map: does a proof earned at one scalar cross to another by a derived map? The lane's answer, which goes into its fix list after the review: the walks decide on the value channel, so at a dual the proof was earned on the bits the base holds; the hole is the derive itself, which works with every production lift, so `Embed` (f64 to Interval) would carry an f64 walk's proof to a scalar where it was never earned. Its lean is to drop the derive on those three types and map them by hand on the value channel only (about 40 lines, `Proposal` too); re-earning the bracket at the base door breaks "keeps the reach the base states".
+- **Class for this log:** a derived map on a type that holds a proof is a door for every lift the trait admits, not only the one the unit meant. The check on any `#[derive(MapScalar)]` over a proof-bearing type is the lift the unit did not have in mind.
+
+**One-walk (PR 8456), post-main head `c1a1a85045`, hosted green.** The merge (`0b882b010e`) forced real changes, not only conflict text: `stand_in` takes the entry found, `with_replaced` ported to `View::with_replaced`, `Results::standing` and `Sees` removed, the loop golden re-saved. The lane filed `work/green/main-red-m10-5-a-band-costs-the-larger-of-its-bounds-holds-at-the-root-6de718b29`. Its reviewer reads the merge's forced changes with the four small fixes before I merge: an approved delta does not cover code a merge re-wrote.
+
+**Pose-rate (PR 8458), post-main head `8f49f8890c`.** No conflicts. The hosted gate is red only on two slow rows already red on main, each with a row on another slate (`a_window_reading_the_dense_distance_contradicts_is_pinned_red`; `recourse_roster::every_decided_name_is_read` on `WALL_FRAME`). The fix list of 20:12Z is with the lane.
+
+**Read door (PR 8459):** freeze lifted at 21:20Z; the PR still shows the pre-main head `a34ecfd3fc` at 22:20Z, so the lane's merge of main is not pushed yet. It owes mutants, the cost table and pin 1 before its one report.
