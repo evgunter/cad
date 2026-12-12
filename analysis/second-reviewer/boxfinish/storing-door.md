@@ -16,3 +16,11 @@
 ## Dispatch
 
 - First review: `session_013QoYWYYcQEeaWwA1qFXz3N`, dispatched 2026-12-12 21:46Z, configured `claude-fable-5-2`, brief `probe/briefs/review-storing-door.md` @ `5457328cb2e` on `boxfinish/briefs`. Served model to be read from `get_session` when it reports.
+
+## The first review's report
+
+- Reported 2026-12-12 23:53Z (dispatch 21:46Z to report: 127 min), with a one-fact addendum at 23:54Z (the map commit's stale demo lock files; not the unit's diff). `get_session` at 23:58Z: configured `claude-fable-5-2`, last served `claude-fable-5-2`; cost_usd 12.32, output 90,950, cache read 23,946,498, cache write 243,060, input 194.
+- Verdict APPROVE-WITH-FIXES. **No MAJOR**, 5 MINOR (four DEMONSTRATED, one BY-INSPECTION), 4 NOTE. Rubric: idiom 4, tests 3, docs 3. Executed (three ci sets at three ε, eleven and nine env-switched mutants, a differential row, doctests, clippy in the outside roots; rows pushed on `boxfinish/review-storing-door` at `b78e57779f`).
+- **Sequential rule: the first review raised no MAJOR, so it is the unit's only review; the drawn second reviewer (arm FF) does not run.**
+- The orchestrator's adjudication (UNBLINDED): every MINOR and NOTE TAKEN. MINOR 1 (the derive lets a proposal and its proof types cross scalars by any sealed lift, from any crate: an f64 proposal mapped to `Interval` is stored with a reach no `Interval` search stated) is ruled as a type: none of the five proof-bearing types implements `MapScalar`; the door's one crossing is a private dual-to-base value view. NOTE 6 (the admit reads only the span's carrier) is ruled: hand the admit the carrier; `Span::mapped` and the speed bounds' map go. ONE fix message to the implementer at 23:59Z.
+- Not interrupted; nothing was sent to the reviewer between dispatch and report.
