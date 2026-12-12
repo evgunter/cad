@@ -18,3 +18,11 @@ Step 2 of the build Ev approved on PR 7619 (2026-11-24; the order is in the clos
 **Why it waits on PR 8239.** Since step 1 was specified, Ev approved what a definite sign over an extent is (PR 7948) and its three claim types by name (PR 8214), and the types' shape in code is with Ev (PR 8239: two doors in `geom_brep::claim`, every other deciding door answering a `Sign`). A sign levered from a known line is a claim about a known point's stand-off under that design, so this unit is cut with the definite-sign units (the scoping on the row `a-definite-sign-over-a-face-is-levered-past-its-displacement-arm`), once PR 8239 is answered, and builds on the first of them. Built before that, it would mint the sign through a door the next unit removes.
 
 **What step 1 left for it** (from its reviews): the strip on a body at the dihedral wedge (both reviews of PR 7262, on the definite-sign row); the two doors that read a bound from below off a boundary not yet on its face (`two-doors-read-a-bound-from-below-off-a-boundary-that-is-not-yet-on-its-face`); the two edge reaches and both-bounds doors now on main beside `oneround/sector-departure`'s (`two-both-bounds-doors-and-two-edge-reaches-are-in-flight-on-two-units`).
+
+## Added 2026-12-11 (ONEROUND, `oneround/claim-types` fix pass)
+
+`geom_brep::claim` built no line form: an `Against::Line { line, normal }`
+was the plane through the line spanned by its direction and the normal,
+a second spelling of a plane carrier, and went in review (PR 9004). A
+stand-off that is a distance from a line (a corner's point against a
+direction out of it) comes with the unit that needs one: this one.

@@ -2,7 +2,10 @@
 //! the lever arm it gives an angular datum (D4 ¶1: an angle means the
 //! displacement it induces at the extent over which the decision is
 //! consumed): a ball enclosing the consumed points ([`ExtentBall`]), and
-//! what a section classifier reads its axis rows across ([`Reach`]).
+//! what a section classifier reads its axis rows across ([`Reach`]). A
+//! reach that holds its region as a cover also holds the points known on
+//! it ([`Region`], [`KnownPoint`]), which the claims over an extent are
+//! read at (`crate::claim`).
 //!
 //! A ladder that pins a carrier's position at a PIVOT and its
 //! direction by an angle reads a relative tilt θ as a displacement of
@@ -1537,8 +1540,10 @@ pub fn span_reach_bounds<T: SpanLocate>(
 
 /// **What a section classifier reads its axis rows across**: where on
 /// an axis the gap is read ([`Reach::foot_on`]), and the lever a tilt
-/// pinned there is metered at ([`Reach::lever_from`]). The module docs
-/// state the rule its callers hold.
+/// pinned there is metered at ([`Reach::lever_from`]); a
+/// [`Reach::Region`] also holds the points known on it ([`Reach::known`]),
+/// and is the one variant the claims over an extent read
+/// (`crate::claim`). The module docs state the rule its callers hold.
 #[derive(Clone, Debug)]
 pub enum Reach<T: Real> {
     /// A ball enclosing the consumed region, read at the foot of its
@@ -1576,11 +1581,59 @@ pub enum Reach<T: Real> {
         /// The face's farthest distance from `at`.
         across: Lever<T>,
     },
-    /// A region the caller holds as its cover: an edge over its span
-    /// ([`Self::of_span`], or topo's edge cover), read at the middle of
-    /// its window along an axis ([`Self::foot_on`]) and levered by the
+    /// A region held as its cover and the points known on it
+    /// ([`Region`]): an edge over its span ([`Self::of_span`]), a face
+    /// ([`Self::of_face_region`]), or a cover with no point known
+    /// ([`Self::of_cover`]), read at the middle of its
+    /// window along an axis ([`Self::foot_on`]) and levered by the
     /// cover's far distance from there ([`Self::lever_from`]).
-    Region(Cover<T>),
+    Region(Region<T>),
+}
+
+/// **A point known on a reach**: placed by one of the reach's
+/// constructors ([`Reach::of_span`]: a point of an edge's carrier inside
+/// its span; [`Reach::of_face_region`]: a vertex its caller hands, or a
+/// point of an edge carrier it hands). A reader of a reach cannot make
+/// one (it is built only in this module); what is held of the geometry a
+/// caller hands those constructors is that each caller states, at the
+/// call, why it is the reach's own (`clippy.toml`'s `disallowed-methods`,
+/// allowed at each site by its `known-point:` reason). Read with
+/// [`Self::point`].
+#[derive(Clone, Copy, Debug)]
+pub struct KnownPoint<T: Real>(Point3<T>);
+
+impl<T: Real> KnownPoint<T> {
+    /// Where the point stands.
+    #[must_use]
+    pub fn point(self) -> Point3<T> {
+        self.0
+    }
+}
+
+/// **A region as its cover and the points known on it**
+/// ([`Reach::Region`]). The cover holds the region and every point
+/// known on it. A reader reads both and adds neither (the fields are
+/// private and every constructor is on [`Reach`]); each known point is
+/// one a constructor's caller placed, with its reason at the call
+/// ([`KnownPoint`]).
+#[derive(Clone, Debug)]
+pub struct Region<T: Real> {
+    cover: Cover<T>,
+    known: Vec<KnownPoint<T>>,
+}
+
+impl<T: Real> Region<T> {
+    /// The cover the region is held as.
+    #[must_use]
+    pub fn held(&self) -> &Cover<T> {
+        &self.cover
+    }
+
+    /// The points known on the region.
+    #[must_use]
+    pub fn known(&self) -> &[KnownPoint<T>] {
+        &self.known
+    }
 }
 
 impl<T: Real> Reach<T> {
@@ -1626,15 +1679,92 @@ impl<T: SpanLocate> Reach<T> {
     /// **An edge over its span, as its region** ([`Self::Region`]): the
     /// carrier's cover over `[t0, t1]` ([`Curve3::cover_over`]). For a
     /// reader with a carrier and a span but no edge record; a reader of
-    /// an edge hands its edge's own cover.
+    /// an edge hands its edge's own cover. Its known points are the
+    /// carrier's at the span's ends and middle.
     ///
     /// # Errors
     ///
     /// [`Uncovered`] where the carrier has no cover over the span.
     pub fn of_span(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Result<Self, Uncovered> {
-        carrier
-            .cover_over(ParamWindow::new(t0, t1))
-            .map(Self::Region)
+        carrier.cover_over(ParamWindow::new(t0, t1)).map(|cover| {
+            Self::Region(Region {
+                cover,
+                known: points_in_span(carrier, (t0, t1)).collect(),
+            })
+        })
+    }
+
+    /// **A face as its region**: `cover`, the face's cover as its reader
+    /// reads it (`topo`'s face cover), held with every point the
+    /// constructor places on it: each of the boundary's `vertices`, and
+    /// each boundary edge's carrier at its span's ends and middle
+    /// (`edges`, each carrier with its span). The cover is hulled with
+    /// those points, so it holds every point known on it whatever cover
+    /// it is handed.
+    #[must_use]
+    pub fn of_face_region(
+        cover: Cover<T>,
+        vertices: &[Point3<T>],
+        edges: &[(&Curve3<T>, (T, T))],
+    ) -> Self {
+        let known = vertices
+            .iter()
+            .map(|&p| KnownPoint(p))
+            .chain(edges.iter().flat_map(|&(c, span)| points_in_span(c, span)))
+            .collect();
+        Self::Region(Region::holding(cover, known))
+    }
+}
+
+/// The points an edge's carrier places inside its span: its ends and its
+/// middle.
+fn points_in_span<T: SpanLocate>(
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+) -> impl Iterator<Item = KnownPoint<T>> + '_ {
+    [t0, geom_core::mid_param(t0, t1), t1]
+        .into_iter()
+        .map(|t| KnownPoint(carrier.eval(t)))
+}
+
+impl<T: Real> Region<T> {
+    /// `cover` hulled with the points `known` on it, so it holds them.
+    fn holding(cover: Cover<T>, known: Vec<KnownPoint<T>>) -> Self {
+        let points: Vec<_> = known.iter().map(|k| k.0).collect();
+        let cover = match Cover::points(points) {
+            Some(at) => cover.hull(at),
+            None => cover,
+        };
+        Self { cover, known }
+    }
+}
+
+impl<T: Real> Reach<T> {
+    /// **A region with no point known on it**: `cover`, the region as its
+    /// reader holds it (a face's cover read with no boundary in hand).
+    #[must_use]
+    pub fn of_cover(cover: Cover<T>) -> Self {
+        Self::Region(Region {
+            cover,
+            known: Vec::new(),
+        })
+    }
+
+    /// The region the reach holds as a cover; none for a ball or a
+    /// measured length.
+    #[must_use]
+    pub fn region(&self) -> Option<&Region<T>> {
+        match self {
+            Self::Region(region) => Some(region),
+            Self::Ball(_) | Self::Measured { .. } | Self::Face { .. } => None,
+        }
+    }
+
+    /// The points known on the reach: a [`Self::Region`]'s; none for a
+    /// ball or a measured length, which hold no geometry of their own.
+    #[must_use]
+    pub fn known(&self) -> &[KnownPoint<T>] {
+        self.region().map_or(&[], Region::known)
     }
 }
 
@@ -1675,7 +1805,7 @@ impl<T: Real> Reach<T> {
             Self::Ball(ball) => ball.reach_from(pivot),
             Self::Measured { lever, .. } => *lever,
             Self::Face { across, .. } => across.length(),
-            Self::Region(cover) => cover.distance_range(&Site::Point(pivot)).1,
+            Self::Region(region) => region.cover.distance_range(&Site::Point(pivot)).1,
         }
     }
 
@@ -1705,7 +1835,7 @@ impl<T: Real> Reach<T> {
                 above,
                 ..
             } => (at(*from) - *below, at(*from) + *above),
-            Self::Region(cover) => cover_range_from(cover, pivot, dir),
+            Self::Region(region) => cover_range_from(&region.cover, pivot, dir),
         }
     }
 
@@ -1868,7 +1998,7 @@ impl<T: Real> Reach<T> {
     pub fn ball(&self) -> ExtentBall<T> {
         match self {
             Self::Ball(ball) => *ball,
-            Self::Region(cover) => ExtentBall::of_cover(cover),
+            Self::Region(region) => ExtentBall::of_cover(&region.cover),
             Self::Measured { at, .. } | Self::Face { at, .. } => {
                 ExtentBall::new(*at, self.reach_from(*at))
             }
@@ -4115,7 +4245,7 @@ mod geometry_door_rows {
     const Z: Vec3<f64> = Vec3::new(0.0, 0.0, 1.0);
 
     fn segment(a: Point3<f64>, b: Point3<f64>) -> Reach<f64> {
-        Reach::Region(Cover::segment(a, b).expect("a segment's cover"))
+        Reach::of_cover(Cover::segment(a, b).expect("a segment's cover"))
     }
 
     /// **A point's stand-off is read from the ball's own centre and

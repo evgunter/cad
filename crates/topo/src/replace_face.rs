@@ -2647,7 +2647,7 @@ pub(crate) fn region_reach<T: Real>(
     cover: Result<geom::cover::Cover<T>, crate::cover::EdgeUncovered>,
 ) -> Result<geom_brep::Reach<T>, ReplaceFaceError<T>> {
     match cover {
-        Ok(cover) => Ok(geom_brep::Reach::Region(cover)),
+        Ok(cover) => Ok(geom_brep::Reach::of_cover(cover)),
         Err(crate::cover::EdgeUncovered::Scaffold) => {
             unreachable!("{edge:?}: a certified curve's cover refused as scaffolding")
         }

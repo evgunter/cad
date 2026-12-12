@@ -1,0 +1,748 @@
+//! The claims' rows: the parent row's probes answered at the doors, the
+//! doors' soundness against true stand-offs, every refusal reached
+//! through a public door, and the uses' checks.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::sync::Arc;
+
+use geom::cover::Cover;
+use geom::{Curve3, Frame, Surface};
+use geom_core::{Band, NonzeroSign, Point3, Tol, UnitVec3, Vec3};
+use test_utils::fuzz;
+
+use super::*;
+
+fn band() -> Band {
+    Band::linear(Tol::witness()).unwrap()
+}
+
+/// The All door, decided as the rows' own names.
+fn all(
+    reach: &Arc<Reach<f64>>,
+    against: &Surface<f64>,
+    band: Band,
+) -> Result<All<f64>, AllRefused> {
+    all_as(reach, against, ["claim_rows_far", "claim_rows_floor"], band)
+}
+
+/// The Some door, decided as the rows' own name.
+fn some(
+    reach: &Reach<f64>,
+    point: KnownPoint<f64>,
+    against: &Surface<f64>,
+    band: Band,
+) -> Result<SomeNonzero<f64>, SomeRefused> {
+    some_as(reach, point, against, "claim_rows_some", band)
+}
+
+fn p(x: f64, y: f64, z: f64) -> Point3<f64> {
+    Point3::new(x, y, z)
+}
+
+fn frame(o: Point3<f64>, axis: Vec3<f64>) -> Frame<f64> {
+    let axis = axis.normalize();
+    Frame::new(o, axis, axis.orthonormal_basis().0)
+}
+
+fn plane(o: Point3<f64>, n: Vec3<f64>) -> Surface<f64> {
+    Surface::Plane { frame: frame(o, n) }
+}
+
+fn sphere(o: Point3<f64>, r: f64) -> Surface<f64> {
+    Surface::Sphere {
+        frame: frame(o, Vec3::new(0.0, 0.0, 1.0)),
+        radius: geom::Radius::fixture_at(r, Tol::witness()),
+    }
+}
+
+fn cylinder(o: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64> {
+    Surface::Cylinder {
+        frame: frame(o, axis),
+        radius: geom::Radius::fixture_at(r, Tol::witness()),
+    }
+}
+
+fn line(a: Point3<f64>, b: Point3<f64>) -> (Curve3<f64>, (f64, f64)) {
+    let (dir, len) = UnitVec3::chord(b - a);
+    (Curve3::line(a, dir), (0.0, len))
+}
+
+fn span(a: Point3<f64>, b: Point3<f64>) -> Arc<Reach<f64>> {
+    let (c, s) = line(a, b);
+    Arc::new(Reach::of_span(&c, s).unwrap())
+}
+
+/// The circle of radius `r` about `axis` through `o`, whole.
+fn circle(o: Point3<f64>, axis: Vec3<f64>, r: f64) -> (Curve3<f64>, Arc<Reach<f64>>) {
+    let axis = axis.normalize();
+    let c = Curve3::circle(
+        o,
+        axis,
+        geom_core::Size::fixture(r),
+        axis.orthonormal_basis().0,
+    );
+    let reach = Arc::new(Reach::of_span(&c, (0.0, std::f64::consts::TAU)).unwrap());
+    (c, reach)
+}
+
+/// **A planar polygon face as its region**: its cover the convex hull of
+/// its line edges, as a plane face's cover is, its vertices and its edges'
+/// points known on it.
+fn polygon(vs: &[Point3<f64>]) -> Arc<Reach<f64>> {
+    let edges: Vec<_> = (0..vs.len())
+        .map(|i| line(vs[i], vs[(i + 1) % vs.len()]))
+        .collect();
+    let cover = edges
+        .iter()
+        .map(|(c, (t0, t1))| {
+            c.cover_over(geom::cover::ParamWindow::new(*t0, *t1))
+                .unwrap()
+        })
+        .reduce(Cover::hull)
+        .unwrap()
+        .convex();
+    let refs: Vec<_> = edges.iter().map(|(c, s)| (c, *s)).collect();
+    Arc::new(Reach::of_face_region(cover, vs, &refs))
+}
+
+/// The known point standing at `at`, matched as the doors match it.
+fn known(reach: &Reach<f64>, at: Point3<f64>) -> KnownPoint<f64> {
+    *reach
+        .known()
+        .iter()
+        .find(|k| crate::extent::same_point(k.point(), at))
+        .unwrap_or_else(|| panic!("{at:?} is known on the reach"))
+}
+
+/// **The hinged slab**: a face 100 along `x` and 1 deep along `y`,
+/// against the plane through its long side turned `k·ε` per unit of
+/// depth about it. Its vertices `(x, 1)` stand `k·ε` off.
+fn slab(k: f64) -> (Arc<Reach<f64>>, Surface<f64>) {
+    let eps = band().zero();
+    let face = polygon(&[
+        p(0.0, 0.0, 0.0),
+        p(100.0, 0.0, 0.0),
+        p(100.0, 1.0, 0.0),
+        p(0.0, 1.0, 0.0),
+    ]);
+    let turned = plane(Point3::origin(), Vec3::new(0.0, -k * eps, 1.0));
+    (face, turned)
+}
+
+/// **The hinged slab answers at the doors** (the parent row's split
+/// probe): at `k = 0` and `0.5` the cover's range reads every point
+/// within the band, `AllZero`, held against the turned plane at the band;
+/// at `k = 50` the far vertices stand `50ε` off, a `SomeNonzero` at one
+/// with its side, while the All door refuses (the near side is on the
+/// hinge) and the hinge's vertex reads Zero; at `k = 5` both doors refuse
+/// in band.
+#[test]
+fn the_hinged_slab_answers_at_the_doors() {
+    let band = band();
+    for k in [0.0, 0.5] {
+        let (face, turned) = slab(k);
+        match all(&face, &turned, band) {
+            Ok(All::Zero(claim)) => {
+                assert!(
+                    claim.against().same_content_by(&turned, |a, b| a == b),
+                    "k = {k}: its carrier"
+                );
+                assert_eq!(claim.band(), band, "k = {k}: its band");
+            }
+            other => panic!("k = {k}: the slab's range reads AllZero: {other:?}"),
+        }
+    }
+    let (face, turned) = slab(50.0);
+    assert!(
+        matches!(all(&face, &turned, band), Err(AllRefused::InBand(_))),
+        "k = 50: the face meets the plane along its hinge, so no claim about every point holds"
+    );
+    let far = known(&face, p(100.0, 1.0, 0.0));
+    let claim = some(&face, far, &turned, band).unwrap();
+    assert_eq!(
+        claim.side(),
+        Some(NonzeroSign::Negative),
+        "k = 50: the far vertex's side"
+    );
+    assert!(
+        (claim.floor() - 50.0 * band.zero()).abs() < 1e-3 * band.zero(),
+        "k = 50: the far vertex stands 50ε off: {}",
+        claim.floor()
+    );
+    assert_eq!(claim.band(), band, "k = 50: the Some claim's band");
+    assert!(
+        claim.against().same_content_by(&turned, |a, b| a == b),
+        "k = 50: its carrier"
+    );
+    let near = known(&face, p(0.0, 0.0, 0.0));
+    assert!(
+        matches!(some(&face, near, &turned, band), Err(SomeRefused::Zero(_))),
+        "k = 50: the hinge's vertex stands on the plane"
+    );
+    let (face, turned) = slab(5.0);
+    assert!(
+        matches!(all(&face, &turned, band), Err(AllRefused::InBand(_))),
+        "k = 5: the far vertices stand in the band"
+    );
+    let far = known(&face, p(0.0, 1.0, 0.0));
+    assert!(
+        matches!(some(&face, far, &turned, band), Err(SomeRefused::InBand(_))),
+        "k = 5: a far vertex's 5ε is in the band"
+    );
+}
+
+/// **The strip and tool answer at the doors** (the boolean probe): the
+/// tool 80 by 0.6 resting on the strip's plane, turned `0.5ε` per unit
+/// about the strip's side, stands within `0.3ε` of it over its face:
+/// `AllZero` by the cover's range.
+#[test]
+fn the_strip_and_tool_answer_at_the_doors() {
+    let band = band();
+    let t = 0.5 * band.zero();
+    let tool = polygon(&[
+        p(0.0, 0.0, 0.0),
+        p(80.0, 0.0, 0.0),
+        p(80.0, 0.6, 0.6 * t),
+        p(0.0, 0.6, 0.6 * t),
+    ]);
+    let strip = plane(Point3::origin(), Vec3::new(0.0, 0.0, 1.0));
+    assert!(
+        matches!(all(&tool, &strip, band), Ok(All::Zero(_))),
+        "the tool's range reads AllZero"
+    );
+}
+
+/// **The long cylinder grazed about its seam ruling** (the curved
+/// probe): the cylinder of radius 1 about `y`, 100 long, its seam ruling
+/// at `x = 1, z = 0`; the plane holding the ruling, turned `0.2ε` about
+/// it off the tangent plane there. The seam ruling is `AllZero` against
+/// the plane and against the cylinder carrier, read from the axis; the
+/// end circle meets the plane at the seam and stands 2 off across the
+/// wall, so the All door refuses and its point across the wall is a
+/// `SomeNonzero` on the side away from the plane's normal.
+#[test]
+fn the_grazed_cylinder_answers_at_the_doors() {
+    let band = band();
+    let graze = plane(p(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.2 * band.zero()));
+    let seam = span(p(1.0, 0.0, 0.0), p(1.0, 100.0, 0.0));
+    assert!(matches!(all(&seam, &graze, band), Ok(All::Zero(_))));
+    let wall = cylinder(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), 1.0);
+    assert!(
+        matches!(all(&seam, &wall, band), Ok(All::Zero(_))),
+        "the seam ruling lies on the cylinder"
+    );
+    let (_, end) = circle(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), 1.0);
+    assert!(
+        matches!(all(&end, &graze, band), Err(AllRefused::InBand(_))),
+        "the end circle meets the plane and stands off it"
+    );
+    let across = *end
+        .known()
+        .iter()
+        .min_by(|a, b| a.point().x.total_cmp(&b.point().x))
+        .unwrap();
+    assert!(
+        (across.point() - p(-1.0, 0.0, 0.0)).norm() < 1e-12,
+        "{across:?} is across the wall"
+    );
+    let claim = some(&end, across, &graze, band).unwrap();
+    assert_eq!(claim.side(), Some(NonzeroSign::Negative));
+    assert!((claim.floor() - 2.0).abs() < 1e-9, "{}", claim.floor());
+}
+
+/// **An All claim over a curved reach**: a circle of radius 2 about a
+/// unit sphere's centre stands 1 outside it at every point (`AllNonzero`,
+/// positive, floor 1); a circle of radius 1 about a unit cylinder's axis
+/// lies on it (`AllZero`); the same circle against a sphere of radius 2
+/// about its centre stands 1 inside (`AllNonzero`, negative).
+#[test]
+fn an_all_claim_holds_over_a_curved_reach() {
+    let band = band();
+    let o = p(0.3, -0.2, 0.7);
+    let (_, outer) = circle(o, Vec3::new(0.2, 0.1, 1.0), 2.0);
+    match all(&outer, &sphere(o, 1.0), band) {
+        Ok(All::Nonzero(c)) => {
+            assert_eq!(c.side(), NonzeroSign::Positive);
+            assert!((c.floor() - 1.0).abs() < 1e-12, "{}", c.floor());
+        }
+        other => panic!("the outer circle stands off the sphere: {other:?}"),
+    }
+    let axis = Vec3::new(0.2, 0.1, 1.0);
+    let (_, ring) = circle(o, axis, 1.0);
+    assert!(
+        matches!(all(&ring, &cylinder(o, axis, 1.0), band), Ok(All::Zero(_))),
+        "the ring lies on the cylinder"
+    );
+    match all(&ring, &sphere(o, 2.0), band) {
+        Ok(All::Nonzero(c)) => {
+            assert_eq!(c.side(), NonzeroSign::Negative);
+            assert!((c.floor() - 1.0).abs() < 1e-12, "{}", c.floor());
+        }
+        other => panic!("the ring stands inside the larger sphere: {other:?}"),
+    }
+}
+
+/// **An `AllNonzero` holds the margin its floor was decided at**: a
+/// segment from 1 to 2 above a plane reads its floor 1 and far end 2, and
+/// the claim's margin is the floor's 1, not the far row's 2.
+#[test]
+fn an_all_nonzero_holds_its_floors_margin() {
+    let ground = plane(Point3::origin(), Vec3::new(0.0, 0.0, 1.0));
+    let seg = span(p(0.0, 0.0, 1.0), p(0.0, 0.0, 2.0));
+    let Ok(All::Nonzero(apart)) = all(&seg, &ground, band()) else {
+        panic!("the segment stands above the plane")
+    };
+    assert_eq!(apart.floor(), 1.0);
+    let read = |x: f64| x.sign_within(band()).unwrap().margin;
+    assert_eq!(apart.margin(), read(1.0), "the floor's margin");
+    assert_ne!(apart.margin(), read(2.0), "not the far row's");
+}
+/// A carrier of each kind the All door bounds, drawn at random.
+fn carrier(rng: &mut fuzz::Rng) -> (Surface<f64>, &'static str) {
+    let o = p(
+        rng.range(-3.0, 3.0),
+        rng.range(-3.0, 3.0),
+        rng.range(-3.0, 3.0),
+    );
+    let a = Vec3::new(
+        rng.range(-1.0, 1.0),
+        rng.range(-1.0, 1.0),
+        rng.range(-1.0, 1.0),
+    ) + Vec3::new(0.0, 0.0, 0.1);
+    let r = rng.range(0.5, 4.0);
+    match rng.below(5) {
+        0 => (plane(o, a), "plane"),
+        1 => (
+            Surface::Sphere {
+                frame: frame(o, a),
+                radius: geom::Radius::fixture_at(r, Tol::witness()),
+            },
+            "sphere",
+        ),
+        2 => (
+            Surface::Cylinder {
+                frame: frame(o, a),
+                radius: geom::Radius::fixture_at(r, Tol::witness()),
+            },
+            "cylinder",
+        ),
+        3 => (
+            Surface::Cone {
+                frame: frame(o, a),
+                half_angle: geom::HalfAngle::fixture(rng.range(0.1, 1.4)),
+            },
+            "cone",
+        ),
+        _ => (
+            Surface::Torus {
+                frame: frame(o, a),
+                ring: geom::RingTorus::fixture(r + rng.range(0.2, 3.0), r, Tol::witness()),
+            },
+            "torus",
+        ),
+    }
+}
+
+/// **A point's true signed stand-off**, read apart from the door: on the
+/// cone the nearest of its two generator rays in the point's meridian
+/// half-plane, on the torus the distance from the nearest point of its
+/// core circle.
+fn true_stand_off(s: &Surface<f64>, q: Point3<f64>) -> f64 {
+    let of = |f: &Frame<f64>| (f.origin(), f.axis_unit().get());
+    let (o, a) = match s {
+        Surface::Plane { frame }
+        | Surface::Sphere { frame, .. }
+        | Surface::Cylinder { frame, .. }
+        | Surface::Cone { frame, .. }
+        | Surface::Torus { frame, .. } => of(frame),
+        _ => unreachable!(),
+    };
+    let w = q - o;
+    let h = w.dot(a);
+    let off = w - a * h;
+    match s {
+        Surface::Plane { .. } => h,
+        Surface::Sphere { radius, .. } => w.norm() - radius.get(),
+        Surface::Cylinder { radius, .. } => off.norm() - radius.get(),
+        Surface::Cone { half_angle, .. } => {
+            let alpha = half_angle.get();
+            let v = (off.norm(), h);
+            let ray = |g: (f64, f64)| {
+                let t = (v.0 * g.0 + v.1 * g.1).max(0.0);
+                ((v.0 - t * g.0).powi(2) + (v.1 - t * g.1).powi(2)).sqrt()
+            };
+            let d = ray((alpha.sin(), alpha.cos())).min(ray((alpha.sin(), -alpha.cos())));
+            if v.0 > h.abs() * alpha.tan() { d } else { -d }
+        }
+        Surface::Torus { ring, .. } => {
+            let nearest = o + off.normalize() * ring.major_radius();
+            (q - nearest).norm() - ring.minor_radius()
+        }
+        _ => unreachable!(),
+    }
+}
+
+/// A region drawn at random, with points of it to sample: a segment, a
+/// circle arc, or a convex planar face.
+fn region(rng: &mut fuzz::Rng) -> (Arc<Reach<f64>>, Vec<Point3<f64>>, &'static str) {
+    let pt = |rng: &mut fuzz::Rng| {
+        p(
+            rng.range(-6.0, 6.0),
+            rng.range(-6.0, 6.0),
+            rng.range(-6.0, 6.0),
+        )
+    };
+    let lerp = |a: Point3<f64>, b: Point3<f64>, t: f64| a + (b - a) * t;
+    match rng.below(3) {
+        0 => {
+            let (a, b) = (pt(rng), pt(rng));
+            let (c, span) = line(a, b);
+            let samples = (0..=64).map(|i| lerp(a, b, f64::from(i) / 64.0)).collect();
+            (
+                Arc::new(Reach::of_span(&c, span).unwrap()),
+                samples,
+                "segment",
+            )
+        }
+        1 => {
+            let axis = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), 1.0);
+            let u = axis.orthonormal_basis().0;
+            let c = Curve3::circle(
+                pt(rng),
+                axis.normalize(),
+                geom_core::Size::fixture(rng.range(0.3, 5.0)),
+                u,
+            );
+            let (t0, t1) = (rng.range(-3.0, 3.0), 0.0);
+            let t1 = t1 + t0 + rng.range(0.1, 6.0);
+            let samples = (0..=64)
+                .map(|i| c.eval(t0 + (t1 - t0) * f64::from(i) / 64.0))
+                .collect();
+            (
+                Arc::new(Reach::of_span(&c, (t0, t1)).unwrap()),
+                samples,
+                "arc",
+            )
+        }
+        _ => {
+            let (a, b, c) = (pt(rng), pt(rng), pt(rng));
+            let d = lerp(lerp(a, c, 0.5), b, -rng.range(0.0, 0.8));
+            let face = polygon(&[a, b, c, d]);
+            let samples: Vec<_> = (0..64)
+                .map(|_| {
+                    let w = [rng.unit(), rng.unit(), rng.unit(), rng.unit()];
+                    let s: f64 = w.iter().sum();
+                    let v = (a - Point3::origin()) * w[0]
+                        + (b - Point3::origin()) * w[1]
+                        + (c - Point3::origin()) * w[2]
+                        + (d - Point3::origin()) * w[3];
+                    Point3::origin() + v / s
+                })
+                .chain([a, b, c, d])
+                .collect();
+            (face, samples, "face")
+        }
+    }
+}
+
+/// The slack a true stand-off may stand past a bound by: the rounding of
+/// the reads (a few products and a square root of coordinates of this
+/// size), 64 ulps of the scale. At the scales drawn here (up to about
+/// 20) it is under 3e-13, below the band's zero at every run's ε down to
+/// 1e-12.
+fn slack(scale: f64) -> f64 {
+    64.0 * f64::EPSILON * scale
+}
+
+/// **The All door's bound holds every point's true stand-off; the Some
+/// door's read is a point's true stand-off** (counterexample search).
+/// Over random segments, arcs and convex planar faces against random
+/// planes, spheres, cylinders, cones and tori: every sampled point's true
+/// stand-off ([`true_stand_off`], read apart from the door) lies in the
+/// cover's range; where the door decides `AllNonzero`, every sampled
+/// point stands past its floor on its side, and its conversion at each
+/// known point holds that floor; at each known point the Some door's
+/// floor is the point's true distance, to the reads' rounding, with its
+/// side. The outcomes are counted and printed: random poses decide
+/// `AllNonzero` and refuse, and do not draw `AllZero`, whose witnesses
+/// are the static probes above.
+#[test]
+fn the_doors_bounds_hold_every_sampled_point() {
+    let mut rng = fuzz::start("claim_doors_hold");
+    let band = band();
+    let (mut nonzero, mut zero, mut refused, mut points) = (0, 0, 0, 0);
+    for case in 0..fuzz::scaled(300) {
+        let (reach, samples, shape) = region(&mut rng);
+        let (s, kind) = carrier(&mut rng);
+        let label = format!("case {case}: {shape} against a {kind}; {}", fuzz::replay());
+        let cover = reach.region().unwrap().held();
+        let (lo, hi) = cover.stand_off_range(&s).unwrap();
+        let scale = samples
+            .iter()
+            .map(|q| (*q - Point3::origin()).norm())
+            .fold(10.0, f64::max);
+        for &q in &samples {
+            let d = true_stand_off(&s, q);
+            assert!(
+                lo - slack(scale) <= d && d <= hi + slack(scale),
+                "{label}: {q:?} stands {d:e}, outside the range [{lo:e}, {hi:e}]"
+            );
+        }
+        match all(&reach, &s, band) {
+            Ok(All::Nonzero(claim)) => {
+                nonzero += 1;
+                let sign = if claim.side() == NonzeroSign::Positive {
+                    1.0
+                } else {
+                    -1.0
+                };
+                for &q in &samples {
+                    let d = true_stand_off(&s, q) * sign;
+                    assert!(
+                        d >= claim.floor() - slack(scale),
+                        "{label}: {q:?} stands {d:e} on the claim's side, below its floor {:e}",
+                        claim.floor()
+                    );
+                }
+                for &k in reach.known() {
+                    let at = claim.at(k).unwrap();
+                    let d = true_stand_off(&s, k.point()) * sign;
+                    assert!(
+                        d >= at.floor() - slack(scale),
+                        "{label}: the conversion's floor"
+                    );
+                }
+            }
+            Ok(All::Zero(_)) => zero += 1,
+            Err(_) => refused += 1,
+        }
+        for &k in reach.known() {
+            let d = true_stand_off(&s, k.point());
+            if let Ok(claim) = some(&reach, k, &s, band) {
+                points += 1;
+                assert!(
+                    (claim.floor() - d.abs()).abs() <= slack(scale),
+                    "{label}: the Some floor {:e} against the true {d:e}",
+                    claim.floor()
+                );
+                let side = if d > 0.0 {
+                    NonzeroSign::Positive
+                } else {
+                    NonzeroSign::Negative
+                };
+                assert_eq!(claim.side(), Some(side), "{label}: the Some side");
+            }
+        }
+    }
+    println!(
+        "[claim_doors_hold] AllNonzero {nonzero}, AllZero {zero}, refused {refused}; SomeNonzero {points}"
+    );
+}
+
+/// **A spindle sheet's and a spline's reads are bounds from below,
+/// unsigned**: the Some door's floor at a point is at most the point's
+/// distance from the sheet, sampled densely along its meridian arc, and
+/// carries no side; a point on the sheet shows nothing
+/// (`SomeRefused::NothingShown`, not a Zero); a spline patch's floor at
+/// a point 1 above the unit square it spans is at most 1; the All door
+/// has no range over either (`AllRefused::NoBound`).
+#[test]
+fn an_unsigned_read_is_below_the_distance_and_has_no_side() {
+    let band = band();
+    let (big, small) = (0.6, 1.0);
+    let sheet = Surface::Spindle {
+        frame: frame(Point3::origin(), Vec3::new(0.0, 0.0, 1.0)),
+        sheet: geom::SpindleSheet::fixture(big, small, Tol::witness()),
+    };
+    let apex = (small * small - big * big).sqrt();
+    let meridian: Vec<(f64, f64)> = (0..=20_000)
+        .map(|i| {
+            let v = std::f64::consts::PI * (2.0 * f64::from(i) / 20_000.0 - 1.0);
+            (big + small * v.cos(), small * v.sin())
+        })
+        .filter(|&(rho, _)| rho >= 0.0)
+        .chain([(0.0, apex), (0.0, -apex)])
+        .collect();
+    let corners = [
+        p(3.0, 0.0, 0.0),
+        p(0.2, 0.0, 0.1),
+        p(0.0, 2.0, 2.5),
+        p(-0.5, -0.5, -0.4),
+    ];
+    let face = polygon(&corners);
+    for &k in face.known() {
+        let q = k.point();
+        let (rho, h) = ((q.x * q.x + q.y * q.y).sqrt(), q.z);
+        let sampled = meridian
+            .iter()
+            .map(|&(r, z)| ((rho - r).powi(2) + (h - z).powi(2)).sqrt())
+            .fold(f64::INFINITY, f64::min);
+        match some(&face, k, &sheet, band) {
+            Ok(claim) => {
+                assert!(
+                    claim.floor() <= sampled + 1e-9,
+                    "{q:?}: {} past {sampled}",
+                    claim.floor()
+                );
+                assert_eq!(claim.side(), None, "{q:?}: an unsigned read has no side");
+            }
+            Err(SomeRefused::NothingShown(_) | SomeRefused::InBand(_)) => {
+                assert!(sampled < 1e-3, "{q:?}: refused, yet {sampled} off")
+            }
+            Err(other) => panic!("{q:?}: {other:?}"),
+        }
+    }
+    assert!(matches!(all(&face, &sheet, band), Err(AllRefused::NoBound)));
+    let on = p(big + small, 0.0, 0.0);
+    let touching = polygon(&[on, p(3.0, 1.0, 0.0), p(3.0, -1.0, 0.0)]);
+    assert!(
+        matches!(
+            some(&touching, known(&touching, on), &sheet, band),
+            Err(SomeRefused::NothingShown(_))
+        ),
+        "a point on the sheet: its bound from below shows nothing"
+    );
+    let k = || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = vec![
+        p(0.0, 0.0, 0.0),
+        p(0.0, 1.0, 0.0),
+        p(1.0, 0.0, 0.0),
+        p(1.0, 1.0, 0.0),
+    ];
+    let patch = Surface::Nurbs(Arc::new(
+        geom::NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap(),
+    ));
+    let above = p(0.5, 0.5, 1.0);
+    let lifted = polygon(&[above, p(5.0, 5.0, 1.0), p(5.0, 6.0, 1.0)]);
+    let claim = some(&lifted, known(&lifted, above), &patch, band).unwrap();
+    assert_eq!(claim.side(), None);
+    assert!(
+        claim.floor() <= 1.0 + 1e-12,
+        "the patch's floor {} is past the point's distance 1",
+        claim.floor()
+    );
+    assert!(matches!(
+        all(&lifted, &patch, band),
+        Err(AllRefused::NoBound)
+    ));
+}
+
+/// **A claim is used where it holds and at points its reach knows**:
+///
+/// - an All claim stands over a part whose own range lies in the
+///   claim's, ends included and compared exactly (the slab's half; a part
+///   reaching the floor exactly, and one 2.5e-15 inside it), and not over
+///   one that reaches past it at the low end (by 1e-15), at the high end,
+///   or across a turned plane;
+/// - `AllNonzero::at` takes a point its reach lists and not another
+///   reach's; the Some door reads a point its reach lists and not
+///   another's (`NotKnown`); a `SomeNonzero` stands over a reach that
+///   lists its point and not over one that does not;
+/// - a reach's cover holds every point placed on it: a vertex handed
+///   outside the cover it was handed is in the range the door reads;
+/// - a point with no distance (not a finite number) is `NoDistance`;
+/// - no door serves a reach that holds no cover (`NoRegion`: a measured
+///   length, a ball).
+#[test]
+fn a_claim_is_used_only_where_it_holds() {
+    let band = band();
+    let (face, turned) = slab(0.5);
+    let Ok(All::Zero(zero)) = all(&face, &turned, band) else {
+        panic!("the slab reads AllZero")
+    };
+    let half = polygon(&[
+        p(0.0, 0.0, 0.0),
+        p(50.0, 0.0, 0.0),
+        p(50.0, 1.0, 0.0),
+        p(0.0, 1.0, 0.0),
+    ]);
+    let wider = polygon(&[
+        p(0.0, 0.0, 0.0),
+        p(100.0, 0.0, 0.0),
+        p(100.0, 30.0, 0.0),
+        p(0.0, 30.0, 0.0),
+    ]);
+    assert!(zero.over(&half).is_some(), "the slab's half");
+    assert!(zero.over(&face).is_some(), "the slab itself");
+    assert!(
+        zero.over(&wider).is_none(),
+        "a face 30 deep reaches past the turned plane's range"
+    );
+
+    let ground = plane(Point3::origin(), Vec3::new(0.0, 0.0, 1.0));
+    let seg = span(p(0.0, 0.0, 1.0), p(0.0, 0.0, 2.0));
+    let Ok(All::Nonzero(apart)) = all(&seg, &ground, band) else {
+        panic!("the segment stands above the plane")
+    };
+    let part = |z0: f64, z1: f64| {
+        Arc::new(Reach::of_cover(
+            Cover::segment(p(0.0, 0.0, z0), p(0.0, 0.0, z1)).unwrap(),
+        ))
+    };
+    assert!(apart.over(&part(1.0, 2.0)).is_some(), "the ends themselves");
+    assert!(
+        apart.over(&part(1.0 + 2.5e-15, 1.5)).is_some(),
+        "inside by 2.5e-15"
+    );
+    assert!(
+        apart.over(&part(1.0 - 1e-15, 2.0)).is_none(),
+        "below the floor by 1e-15"
+    );
+    assert!(apart.over(&part(1.5, 3.0)).is_none(), "past the high end");
+
+    let beside = polygon(&[p(0.0, 2.0, 0.0), p(1.0, 2.0, 0.0), p(1.0, 3.0, 0.0)]);
+    let other = beside.known()[0];
+    let lifted = plane(p(0.0, 0.0, -1.0), Vec3::new(0.0, 0.0, 1.0));
+    let Ok(All::Nonzero(above)) = all(&face, &lifted, band) else {
+        panic!("the slab stands 1 above the lifted plane")
+    };
+    assert!(
+        above.at(other).is_none(),
+        "another reach's point is not the claim's"
+    );
+    let own = known(&face, p(100.0, 1.0, 0.0));
+    let at = above.at(own).expect("a point the claim's reach lists");
+    assert_eq!(at.side(), Some(NonzeroSign::Positive));
+    assert_eq!(at.floor(), 1.0);
+    let (again, _) = slab(50.0);
+    assert!(
+        at.over(&face) && at.over(&again) && !at.over(&beside) && !at.over(&wider),
+        "a SomeNonzero stands where its point is listed"
+    );
+    assert!(matches!(
+        some(&face, other, &lifted, band),
+        Err(SomeRefused::NotKnown)
+    ));
+
+    let high = p(50.0, 0.5, 7.0);
+    let held = face.region().unwrap().held().clone();
+    let hulled = Arc::new(Reach::of_face_region(held, &[high], &[]));
+    assert!(
+        matches!(all(&hulled, &ground, band), Err(AllRefused::InBand(_))),
+        "the vertex 7 above is in the range the door reads"
+    );
+
+    let nan = p(f64::NAN, 0.0, 0.0);
+    let lost = Reach::of_face_region(Cover::points(vec![p(0.0, 0.0, 1.0)]).unwrap(), &[nan], &[]);
+    assert!(matches!(
+        some(&lost, lost.known()[0], &ground, band),
+        Err(SomeRefused::NoDistance)
+    ));
+
+    let wall = cylinder(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), 1.0);
+    let measured = Arc::new(Reach::of_frame(Point3::origin(), &wall));
+    assert!(matches!(
+        all(&measured, &ground, band),
+        Err(AllRefused::NoRegion)
+    ));
+    assert!(
+        zero.over(&measured).is_none(),
+        "a measured length is no part"
+    );
+    let ball = Arc::new(Reach::Ball(face.ball()));
+    assert!(
+        matches!(all(&ball, &ground, band), Err(AllRefused::NoRegion)),
+        "a ball holds no cover"
+    );
+}
