@@ -5666,6 +5666,22 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// **Whether pass 5 reads line edges `a` and `b` overlapping along a
+/// length**: [`ee_meeting`]'s collinear overlap, the line twin of
+/// [`curved_overlap`]. Tier 3 asks it of two straight sides that leave a
+/// vertex alike (`crate::tied_vertex::settle`). A reading that
+/// escalates, or an edge that is not a line, is `false`.
+pub(crate) fn line_overlap<T: Decide>(body: &Body<T>, a: EdgeKey, b: EdgeKey, band: Band) -> bool {
+    let line = |e| edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
+    let (Some(ea), Some(eb)) = (line(a), line(b)) else {
+        return false;
+    };
+    matches!(
+        ee_meeting(&ea, &eb, band, &mut Vec::new()),
+        Some(Some(Meeting::Overlap(..)))
+    )
+}
+
 /// **Where pass 5′ reads `a` and `b` overlapping along one curve**: the
 /// meeting [`curved::interiors_meeting`] places on both interiors where
 /// it reads the two carriers as one curve ([`curved::one_curve_overlap`]),
