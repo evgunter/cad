@@ -269,11 +269,11 @@ fn least_posed<T: Decide>(
     let mut least: Option<ApartSine<T>> = None;
     for (face, sine, reach) in read {
         let sine = ApartSine::posed(sine, reach, band).map_err(|tangent| match tangent {
-            Tangency::Zero => VertexRefusal::Tangent {
+            SinePose::Zero => VertexRefusal::Tangent {
                 face,
                 kind: kind(face),
             },
-            Tangency::Undecided(diag) => VertexRefusal::TangencyUndecided(diag),
+            SinePose::Undecided(diag) => VertexRefusal::TangencyUndecided(diag),
         })?;
         least = Some(least.map_or(sine, |l| l.least(sine)));
     }
@@ -282,7 +282,7 @@ fn least_posed<T: Decide>(
 
 /// Why a section's sine did not stand apart ([`ApartSine::posed`]).
 #[derive(Debug)]
-enum Tangency {
+enum SinePose {
     /// Zero at the face's reach: the plane is tangent to the face.
     Zero,
     /// Undecided at the face's reach.
@@ -302,17 +302,17 @@ impl<T: Decide> ApartSine<T> {
     ///
     /// # Errors
     ///
-    /// The [`Tangency`] where it does not stand apart.
-    fn posed(sine: T, lever: geom_brep::LeverBounds<T>, band: Band) -> Result<Self, Tangency> {
+    /// The [`SinePose`] where it does not stand apart.
+    fn posed(sine: T, lever: geom_brep::LeverBounds<T>, band: Band) -> Result<Self, SinePose> {
         let decided = geom_brep::decide_at_lever(
             (VERTEX_SECTION_SINE, VERTEX_SECTION_SINE_STRADDLE),
             lever,
             |arm| Margin::levered(sine, arm),
             band,
         )
-        .map_err(Tangency::Undecided)?;
+        .map_err(SinePose::Undecided)?;
         if decided.sign == Sign::Zero {
-            return Err(Tangency::Zero);
+            return Err(SinePose::Zero);
         }
         Ok(Self(sine))
     }
@@ -680,7 +680,7 @@ mod tests {
         assert!(
             matches!(
                 ApartSine::posed(3e-8, reach(0.01, 0.014), band),
-                Err(Tangency::Zero)
+                Err(SinePose::Zero)
             ),
             "short reach"
         );
