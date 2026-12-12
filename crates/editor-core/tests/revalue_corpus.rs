@@ -566,7 +566,8 @@ fn holds_until_parting(
 /// 1990 (floor 1993 -> 1989), and at 1e-6 the row reads 1952 (floor 1955
 /// -> 1951). The 1e-12 row still clears its floor.
 /// Each edge's certification then asks the session box of the edge
-/// first, one `session_box_reach` per certified edge, so 78 more
+/// first, one `session_box_reach` per certified edge, each read in the
+/// stream (choice or check) of the step that certifies it: 78 more
 /// decisions and as many checks come before the parting: measured with
 /// the ask off and on in one binary, `3251 → 3329` compared and
 /// `7448 → 7526` checks (the ask off reads SYM's re-pin, made when its
@@ -603,7 +604,11 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// first: 51 more decisions in step and 42 more checks before the
 /// parting, measured as `plate_param`'s is above (`2557 → 2608`
 /// compared, `4030 → 4072` checks, the ask off and on in one binary; the
-/// ask off reads SYM's re-pin).
+/// ask off reads SYM's re-pin). The two counters move apart because each
+/// edge's ask is one `session_box_reach` decision, read in the stream
+/// (choice or check) of the step that certifies the edge: measured, 51 of
+/// the boss's asks before the parting are choices and 42 checks, where
+/// the plate's split 78 and 78.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     // 1462 until a point's distance from a wall read the rationalized
