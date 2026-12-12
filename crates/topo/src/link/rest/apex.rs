@@ -259,16 +259,47 @@ impl<T: Decide> WholeNappe<T> {
     /// across the axis, each at `l`, their sum along the axis read over
     /// the far side between them, `l·cos α` deep.
     fn centre(&self, l: geom_brep::LeverBounds<T>) -> Option<Dir<T>> {
-        let r = UnitVec3::squared(self.ruling);
-        let opposite =
-            UnitVec3::squared(self.axis * (T::from_f64(2.0) * self.axis.dot(r.get())) - r.get());
-        Dir::drawn(
-            Dir::ruling(r, l),
-            T::one(),
-            Dir::ruling(opposite, l),
-            T::one(),
-        )
+        nappe_centre(self.axis, self.ruling, l)
     }
+}
+
+/// [`WholeNappe::centre`] of the nappe of axis `axis` with the ruling
+/// `ruling`: that ruling and the one opposite it across the axis, each at
+/// `l`, drawn together.
+fn nappe_centre<T: Decide>(
+    axis: super::super::Vec3<T>,
+    ruling: super::super::Vec3<T>,
+    l: geom_brep::LeverBounds<T>,
+) -> Option<Dir<T>> {
+    let r = UnitVec3::squared(ruling);
+    let opposite = UnitVec3::squared(axis * (T::from_f64(2.0) * axis.dot(r.get())) - r.get());
+    Dir::drawn(
+        Dir::ruling(r, l),
+        T::one(),
+        Dir::ruling(opposite, l),
+        T::one(),
+    )
+}
+
+/// **A nappe's centre is drawn among its rulings, `l·cos α` deep**: a
+/// nappe of half-angle 60° about `+z`, its rulings at `l = 2`, from below
+/// and above `[2, 3]`: the centre runs along the axis at `2·cos 60° = 1`
+/// and `1.5`. Red where the centre is the axis at `l` itself.
+#[cfg(test)]
+#[test]
+fn a_nappes_centre_is_its_rulings_circle_centre() {
+    use geom_core::test_support::fixture_lever;
+    let axis = super::super::Vec3::new(0.0, 0.0, 1.0);
+    let ruling = super::super::Vec3::new(3f64.sqrt() / 2.0, 0.0, 0.5);
+    let l = geom_brep::LeverBounds::Between {
+        below: fixture_lever(2.0),
+        above: fixture_lever(3.0),
+    };
+    let c = nappe_centre(axis, ruling, l).expect("two rulings across the axis");
+    assert!((c.unit().get() - axis).norm() < 1e-12, "along the axis");
+    let arm = c.arm();
+    assert!((arm.below().length() - 1.0).abs() < 1e-12, "{arm:?}");
+    assert!((arm.above().length() - 1.5).abs() < 1e-12, "{arm:?}");
 }
 
 /// Where one nappe's rulings stand against another's cone

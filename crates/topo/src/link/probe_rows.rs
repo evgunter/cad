@@ -150,3 +150,73 @@ fn an_extrapolated_meets_extent_is_a_length_bounded_from_both_sides_or_none() {
         "t = −1: [{lo}, {hi}]"
     );
 }
+
+/// **The choices a direction's readers make, pinned**: a far point's
+/// offset from a plane is its far point from below (its reach `[1, 2]`
+/// reads `n·û·1`); a parity arc's end is carried to the probe's extent
+/// ([`ArcReach::Near`](super::ArcReach)) or out to the greater of that and
+/// its own; a cut stands at the wedge's far side along the cutting ray,
+/// whatever the cutting ray's own reach; a wedge's second reference is
+/// the unit bisector of its rays, apart from the far points' centroid
+/// where the rays' reaches differ.
+#[test]
+fn a_directions_readers_take_the_extents_the_base_drew_at() {
+    use super::ArcReach;
+    use geom_brep::LeverBounds;
+    use geom_core::UnitVec3;
+    use geom_core::test_support::fixture_lever;
+    let p = Point3::<f64>::origin();
+    let ex = |l: f64| LeverBounds::Exact(fixture_lever(l));
+    let between = LeverBounds::Between {
+        below: fixture_lever(1.0),
+        above: fixture_lever(2.0),
+    };
+    let n = Vec3::new(0.0, 0.0, 1.0);
+    let d = Dir::at(UnitVec3::squared(Vec3::new(0.6, 0.0, 0.8)), between);
+    assert!(
+        (Picture::offset(d, p, n) - 0.8).abs() < 1e-12,
+        "the far point from below"
+    );
+    // Carried.
+    let (q, w) = (
+        Dir::row(Vec3::new(2.0, 0.0, 0.0)),
+        Dir::row(Vec3::new(0.0, 5.0, 0.0)),
+    );
+    let near = Picture::carried(w, p, q, ArcReach::Near);
+    assert!(matches!(near.arm(), LeverBounds::Exact(l) if (l.length() - 2.0).abs() < 1e-12));
+    assert!((near.unit().get() - w.unit().get()).norm() < 1e-12);
+    let out = Picture::carried(w, p, q, ArcReach::Out);
+    assert!(matches!(out.arm(), LeverBounds::Exact(l) if (l.length() - 5.0).abs() < 1e-12));
+    // A cut: the wedge of rays along x and y at reach 2, cut along the
+    // bisector by a ray of reach 0.1, stands at the segment between the far
+    // points, `√2` out.
+    let (a, b) = (
+        Dir::row(Vec3::new(2.0, 0.0, 0.0)),
+        Dir::row(Vec3::new(0.0, 2.0, 0.0)),
+    );
+    let r = Dir::at(UnitVec3::squared(Vec3::new(1.0, 1.0, 0.0)), ex(0.1));
+    let cut = Picture::cut(r, p, n, (a, b)).expect("a ray inside the wedge");
+    assert!(
+        matches!(cut.arm(), LeverBounds::Exact(l) if (l.length() - 2f64.sqrt()).abs() < 1e-12),
+        "the wedge's far side: {:?}",
+        cut.arm()
+    );
+    // References: rays of reach 1 and 4 a quarter turn apart.
+    let (a, b) = (
+        Dir::row(Vec3::new(1.0, 0.0, 0.0)),
+        Dir::row(Vec3::new(0.0, 4.0, 0.0)),
+    );
+    let [centroid, bisector] = Picture::references(a, b, p, q, ArcReach::Near);
+    let (centroid, bisector) = (
+        centroid.unwrap().unit().get(),
+        bisector.unwrap().unit().get(),
+    );
+    assert!(
+        (bisector - Vec3::new(1.0, 1.0, 0.0).normalize()).norm() < 1e-12,
+        "the unit bisector"
+    );
+    assert!(
+        (centroid - Vec3::new(1.0, 4.0, 0.0).normalize()).norm() < 1e-12,
+        "the far points' sum"
+    );
+}
