@@ -1434,6 +1434,7 @@ impl SsiError {
         use crate::pair_section::ConeDecision;
         let tangency = [
             ConeDecision::SphereTangency.name(),
+            ConeDecision::SphereTangency.floor(),
             crate::pair_section::ruling::TANGENCY,
         ];
         match refusal {

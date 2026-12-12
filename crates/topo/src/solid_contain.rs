@@ -3840,7 +3840,7 @@ fn carrier_roots<T: geom_brep::ScalarLanes>(
                     match torus_crossings(face, found)? {
                         Some(found) => {
                             for &t in found.roots() {
-                                push(t, T::zero(), RootSide::Torus);
+                                push(t, geom_core::rounding_charge(t.abs()), RootSide::Torus);
                             }
                         }
                         None => missed.push(face),
@@ -4073,7 +4073,7 @@ fn reach_margin<T: Decide>(
     let n = chart_normal(body, face, at)?;
     let tilt = geom_brep::implicit_residual(surface, at).abs()
         / geom_brep::min_radius_of_curvature(surface, at);
-    let incidence = d.get().dot(n).abs() / n.norm() + tilt;
+    let incidence = d.get().dot(n).abs() / n.norm() + tilt + geom_core::rounding_charge(T::one());
     let rise = Margin::metered_sup(off, geom_core::SupSpeed::new(incidence)).value();
     let clearance = geom_brep::implicit_residual(surface, passage).abs();
     let origin = Point3::origin();
@@ -4783,7 +4783,7 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                     let root = RootCross {
                         face,
                         t: lower(t),
-                        slack: lower(T::zero()),
+                        slack: lower(geom_core::rounding_charge(t.abs())),
                         solved: Some((t, q + d.get() * t)),
                         side: RootSide::Torus,
                         ordinal: 0,

@@ -635,11 +635,16 @@ impl<T: Real> Ruled<T> for RuledCylinders<T> {
     }
 
     fn discriminant(&self, cell: &Cell<T>) -> Iv<T> {
-        self.x(cell).abs().from(self.r)
+        self.x(cell)
+            .abs()
+            .from(self.r)
+            .widen(rounding_charge(self.rho + self.gap.abs() + self.r))
     }
 
     fn discriminant_slope(&self, cell: &Cell<T>) -> Iv<T> {
-        self.x(cell).times(cell.sin)
+        self.x(cell)
+            .times(cell.sin)
+            .widen(rounding_charge(self.rho + self.gap.abs()))
     }
 
     fn meeting(&self, cell: &Cell<T>, sheet: Sheet) -> V3<T> {

@@ -2569,7 +2569,11 @@ pub(crate) fn circle_torus_shape_as<T: Decide>(
             Sign::Negative => Err(PoseRefusal::Fault("a norm read a negative offset")),
         };
     }
-    let deviation = door::meridian(circle, (t_axis.get(), major_radius, minor_radius), &axes);
+    let deviation = door::meridian(
+        circle,
+        (t_center, t_axis.get(), major_radius, minor_radius),
+        &axes,
+    );
     let read = geom_core::k_stats::decide_reported(meridian, Margin::of(deviation), band)
         .map_err(PoseRefusal::in_band(PoseRung::Meridian))?;
     match read.sign {

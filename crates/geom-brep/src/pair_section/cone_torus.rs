@@ -15,9 +15,9 @@
 //!    reads it elsewhere; a parallel axis and every tilted one are the
 //!    general pose, whose components the march lists.
 //! 3. **The apex on the torus** (C5's node clause): the apex's distance
-//!    from the core circle against `r` (`kt_apex_on_torus`). Where that
-//!    is `Zero` the cone is singular on the torus, and the section there
-//!    is read from the cone's own quadratic form on
+//!    from the core circle against `r` (`kt_apex_on_torus`, across its
+//!    rounding). Where that is `Zero` the cone is singular on the torus,
+//!    and the section there is read from the cone's own quadratic form on
 //!    the torus's tangent plane `T` at the apex. With `n` the torus's
 //!    normal there and `d` the cone's axis, that form is
 //!    `cos²α·|v|² − (v·d)²` on `T`, whose determinant has the sign of
@@ -40,8 +40,11 @@
 //! accounts no isolated point.
 
 use geom::Surface;
-use geom_core::k_stats::decide;
-use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec2, Vec3};
+use geom_core::k_stats::{decide, decide_across_reported};
+use geom_core::{
+    Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec2, Vec3,
+    rounding_charge,
+};
 
 use super::gap::Spine;
 use super::torus::{AxisPose, Ring, TorusGap, TorusPoseRefusal, Turn, axis_pose, lever};
@@ -67,8 +70,8 @@ pub enum Unmarched {
     Apex(&'static str),
 }
 
-/// The apex-on-torus row.
-const APEX_ON_TORUS: &str = "kt_apex_on_torus";
+/// The apex-on-torus row, read across its rounding.
+const APEX_ON_TORUS: [&str; 2] = ["kt_apex_on_torus", "kt_apex_on_torus_floor"];
 /// The apex form's row.
 const APEX_FORM: &str = "kt_apex_form";
 
@@ -392,8 +395,13 @@ fn apex_on_torus<T: Decide>(
     let (perp, s) = square_part(q, ring.axis());
     let h = q.dot(ring.axis());
     let off = Vec2::new(s - big_r, h).norm() - r;
-    let sign = decide(APEX_ON_TORUS, Margin::of(off), band)
-        .map_err(|diag| undecided(KtQuestion::Apex, diag))?;
+    let (sign, _) = decide_across_reported(
+        APEX_ON_TORUS,
+        off,
+        rounding_charge(ring.size() + q.norm()),
+        band,
+    )
+    .map_err(|diag| undecided(KtQuestion::Apex, diag))?;
     if sign != Sign::Zero {
         return Ok((None, off.abs()));
     }

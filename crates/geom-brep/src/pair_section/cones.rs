@@ -72,7 +72,7 @@
 //! classified and its carry refuses ([`super::NoCarrier::ConeNode`]).
 
 use geom::Surface;
-use geom_core::k_stats::decide_reported;
+use geom_core::k_stats::{decide_across_reported, decide_reported};
 use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, Vec3};
 
 use super::cylinders::RegionPlacement;
@@ -142,6 +142,26 @@ impl ConeDecision {
             Self::SphereOnAxis => "kc_sphere_on_axis",
             Self::SphereTangency => "kc_sphere_tangency",
             Self::SphereBetweenNappes => "kc_sphere_between_nappes",
+        }
+    }
+
+    /// The decision's floor row, where it is read across its rounding
+    /// (`decide_across_reported`): its far row's name, `_floor`.
+    #[must_use]
+    pub const fn floor(self) -> &'static str {
+        match self {
+            Self::ApertureSin => "kc_cone_aperture_sin_floor",
+            Self::ApertureCos => "kc_cone_aperture_cos_floor",
+            Self::GeneratorAlongAxis => "kc_generator_along_axis_floor",
+            Self::ApexesApart => "kc_apexes_apart_floor",
+            Self::AxesParallel => "kc_axes_parallel_floor",
+            Self::ApertureEquality => "kc_aperture_equality_floor",
+            Self::ApexOnPartner => "kc_apex_on_partner_floor",
+            Self::PartnerApexOnCone => "kc_partner_apex_on_cone_floor",
+            Self::ApexForm => "kc_apex_form_floor",
+            Self::SphereOnAxis => "kc_sphere_on_axis_floor",
+            Self::SphereTangency => "kc_sphere_tangency_floor",
+            Self::SphereBetweenNappes => "kc_sphere_between_nappes_floor",
         }
     }
 }
@@ -216,6 +236,19 @@ struct Carrier<T: Real> {
     /// The cone's own seam, squared to its axis.
     seam: Vec3<T>,
     sc: (T, T),
+}
+
+/// [`read`] of a length `datum` across its rounding `swing`, the
+/// decision's floor row deciding the side where its far row is clear.
+fn read_across<T: Decide>(
+    decision: ConeDecision,
+    datum: T,
+    swing: T,
+    band: Band,
+) -> Result<Decided, SectionError> {
+    decide_across_reported([decision.name(), decision.floor()], datum, swing, band)
+        .map(|(sign, margin)| Decided { sign, margin })
+        .map_err(SectionError::Escalated)
 }
 
 /// `Ok` where the margin decides, the predicate named.
@@ -458,13 +491,21 @@ impl<T: Decide> ConeRuledPose<T> {
         let h = w.dot(cone.axis);
         let across = w - cone.axis * h;
         let (out, rho) = across.direction_and_length();
-        if read(ConeDecision::SphereOnAxis, Margin::of(rho), band)?.sign == Sign::Zero {
+        // `w`, `h` and `ρ` are read off the centre and the apex, and the
+        // axis's rounding moves them by its size times `|w|`: each length
+        // here is read across that charge.
+        // Twice the charge at the larger of the two scales bounds the
+        // charge at their sum.
+        let at = (c - Point3::origin()).norm() + (cone.apex - Point3::origin()).norm();
+        let swing = geom_core::rounding_charge(at.max(radius.get())) * T::from_f64(2.0);
+        if read_across(ConeDecision::SphereOnAxis, rho, swing, band)?.sign == Sign::Zero {
             return Ok(None);
         }
         let ruled = ruled(cone, Form::sphere(c, cone.axis, radius.get()), region);
-        let apex = read(
+        let apex = read_across(
             ConeDecision::ApexOnPartner,
-            Margin::of(ruled.partner_residual(ruled.apex)),
+            ruled.partner_residual(ruled.apex),
+            swing,
             band,
         )?;
         if apex.sign == Sign::Zero {
@@ -477,9 +518,10 @@ impl<T: Decide> ConeRuledPose<T> {
             // The line `apex + t·v`, `v = cos α·â ± sin α·ê`, at distance
             // `|ρ cos α ∓ h sin α|` from the centre.
             let g = rho * co - side * h * s;
-            let decided = read(
+            let decided = read_across(
                 ConeDecision::SphereTangency,
-                Margin::of(g.abs() - radius.get()),
+                g.abs() - radius.get(),
+                swing,
                 band,
             )?;
             match decided.sign {
@@ -496,9 +538,10 @@ impl<T: Decide> ConeRuledPose<T> {
         // `δ`; inside a nappe one is the most, `δ` within the band of `R`
         // round the whole turn, which no two points describe.
         if zeros.len() == 2
-            && read(
+            && read_across(
                 ConeDecision::SphereBetweenNappes,
-                Margin::of(rho * co - h.abs() * s),
+                rho * co - h.abs() * s,
+                swing,
                 band,
             )?
             .sign
