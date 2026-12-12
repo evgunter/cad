@@ -200,3 +200,13 @@ Fable 5.2, because the loop placement and the scroll hold carry claims
 that reading alone does not settle. Its open half, what the viewport
 shows while a part's inputs are invalid, went to two designers; the draw
 is on `analysis/design-fork/a-failed-node-with-no-input-body-draws-nothing`.
+
+## 2026-12-12: 9035 asks Ev about invalid profile edits
+
+Both designers rejected the framing of "keep the last good picture": an
+invalid profile change should wait as a draft (Ev on PR 6388), and a
+profile that fails in the document draws its loops. One choice is left to
+Ev, whether a waiting draft lands by itself once it fits; the designers
+crossed twice on it, so I stopped the rounds there. On approval: two
+units (hold plus draft lifetime; failed profile's loops), and a drive of
+dragging a variable through an invalid range.
