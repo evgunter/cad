@@ -1208,10 +1208,9 @@ fn a_second_rate_box_is_read_for_the_closed_forms_alone() {
 /// box read at a point of the piece (`rate_box(t, t)`), so a reading at a
 /// vertex's own parameter is never wider than one over a piece holding
 /// it. Read at `Interval` outer bounds over 16 pieces and five points of
-/// each (both ends among them) for every closed form and arc rim, and for
-/// a conic and a line projected on every chart; a general image and a
-/// projected net read no box at a point (a stretch of no width,
-/// `NetUnbounded`).
+/// each (both ends among them) for every closed form and arc rim, a conic
+/// and a line projected on every chart, a polynomial cubic projected on the
+/// plane, and a general image.
 #[test]
 fn the_rate_box_at_a_point_lies_in_the_box_of_every_piece_holding_it() {
     let mut forms: Vec<(String, Pcurve<Interval>, (f64, f64))> = closed_forms::<Interval>()
@@ -1232,6 +1231,35 @@ fn the_rate_box_at_a_point_lies_in_the_box_of_every_piece_holding_it() {
             (0.0, 4.0),
         ));
     }
+    let net = cubic();
+    let (d0, d1) = net.domain();
+    forms.push((
+        "projected net".to_owned(),
+        projected(
+            ProjectedChart::Plane,
+            FramedCarrier::Net(Arc::new(net.map_scalar(Interval::from_f64))),
+            d0,
+            d1,
+        ),
+        (d0, d1),
+    ));
+    forms.push((
+        "general".to_owned(),
+        Pcurve::General(Arc::new(
+            geom::NurbsCurve2::new(
+                KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                vec![
+                    Point2::new(0.0, 0.0),
+                    Point2::new(0.5, 1.0),
+                    Point2::new(1.0, 0.0),
+                ],
+                vec![1.0; 3],
+            )
+            .unwrap()
+            .map_scalar(Interval::from_f64),
+        )),
+        (0.0, 1.0),
+    ));
     let i = Interval::from_f64;
     for (what, image, (t0, t1)) in &forms {
         for k in 0..16 {
@@ -1260,36 +1288,5 @@ fn the_rate_box_at_a_point_lies_in_the_box_of_every_piece_holding_it() {
                 }
             }
         }
-    }
-    let net = cubic();
-    let (d0, d1) = net.domain();
-    let x = d0 + (d1 - d0) / 3.0;
-    for (what, image) in [
-        (
-            "projected net",
-            projected(ProjectedChart::Plane, FramedCarrier::Net(net), d0, d1),
-        ),
-        (
-            "general",
-            Pcurve::General(Arc::new(
-                geom::NurbsCurve2::new(
-                    KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
-                    vec![
-                        Point2::new(0.0, 0.0),
-                        Point2::new(0.5, 1.0),
-                        Point2::new(1.0, 0.0),
-                    ],
-                    vec![1.0; 3],
-                )
-                .unwrap(),
-            )),
-        ),
-    ] {
-        let x = if what == "general" { 0.3 } else { x };
-        assert_eq!(
-            image.rate_box(x, x).unwrap_err(),
-            NoSpeedBound::NetUnbounded,
-            "{what} reads no box at a point"
-        );
     }
 }
