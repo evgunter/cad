@@ -11826,7 +11826,9 @@ mod pole_part_rows {
         }
         .windows(Which::First)
         .unwrap();
-        let (x, y) = (&w.of[0], &w.of[1]);
+        let at = |f| w.of.iter().position(|w| w.face == f).unwrap();
+        let (i, j) = (at(face), at(other));
+        let (x, y) = (&w.of[i], &w.of[j]);
         let u = (2.63845, 2.64458);
         let pole = Cell::on(x, u, (x.v.0, -1.56466));
         let near = Cell::on(y, u, (-1.56773, -1.56466));
@@ -11866,7 +11868,7 @@ mod pole_part_rows {
             left: 0,
             next: Vec::new(),
         };
-        let mut t = task(0, 1, pole, near);
+        let mut t = task(i, j, pole, near);
         t.pair.depth = 20;
         assert!(q.pair(&mut walk, t, x, y).is_continue(), "the walk goes on");
         let r = walk.receipt;
