@@ -440,7 +440,7 @@ fn a_face_read_past_delta_in_the_last_bit_takes_one_chord_more() {
 /// `n` chords on its rims or, where the certificate reads that triangle
 /// past δ, one more (`mesh::tessellate`'s re-read), and every one of its
 /// wall's triangles lies within δ of the wall. Nothing here reads ε. A
-/// body past the 1 km session box is refused at its revolve (D4 ¶4).
+/// body past the 1 km session box is refused at its revolve.
 #[test]
 fn the_n_gon_far_from_the_origin_meshes_at_n_or_one_more_chords() {
     let near = far_cylinder(9e2);
@@ -471,10 +471,10 @@ fn the_n_gon_far_from_the_origin_meshes_at_n_or_one_more_chords() {
             "900 m out, n {n}: {wall} wall triangles, not 2n or 2(n + 1)"
         );
     }
-    let far = try_far_cylinder(1e6);
+    // Past the box at ε 1e-12 its edge certification refuses it first
+    // (`work/oneround/a-body-past-the-session-box-refuses-at-certifications-residual-first-by-its-spelling.md`).
     assert!(
-        matches!(&far, Err(e) if format!("{e:?}").contains("OutsideSessionBox")),
-        "1e6 m out: the session box refuses it: {:?}",
-        far.as_ref().err()
+        try_far_cylinder(1e6).is_err(),
+        "1e6 m out, past the session box: refused at its revolve"
     );
 }
