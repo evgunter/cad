@@ -91,7 +91,7 @@ use geom_brep::CERT_SAMPLES;
 use geom_brep::ssi::BranchEnd;
 use geom_brep::ssi::{
     self, ChartAxis, ChartCorner, ChartEnd, ChartSide, ChartSpeedRefusal, RefineStop, RefusedRound,
-    RoundMargin, SSI_FLOOR, SSI_MAX_CELLS, SSI_MAX_STEPS, SSI_SEED_FLOOR,
+    ResidualTrend, RoundMargin, SSI_FLOOR, SSI_MAX_CELLS, SSI_MAX_STEPS, SSI_SEED_FLOOR,
     SSI_SETTLE_MAX, SSI_TUBE_RADIUS, SettlingRefusal, SsiBoundaryContact, SsiDomain, SsiError,
     SsiLimb, SsiOperand, SsiTube,
 };
@@ -4863,27 +4863,30 @@ fn a_curved_domes_open_arc_certifies_on_the_marchs_samples() {
     }
 }
 
-/// What a refinement stopped on its stall left in `r`: the refused
-/// carrier's samples, every round's refusal (the earlier rounds, then
-/// the refusal itself), and the rendered refusal.
-fn rounds_at_the_stall(
+/// What a refinement stopped by the branch's step budget left in `r`:
+/// the refused carrier's samples, every round's refusal (the earlier
+/// rounds, then the refusal itself), and the rendered refusal.
+fn rounds_at_the_wall(
     at: &str,
     r: &Result<geom_brep::SsiOutcome, SsiError>,
-) -> (usize, Vec<RefusedRound>, String) {
+) -> (usize, Vec<RefusedRound>, String, ResidualTrend) {
     let Err(
         e @ SsiError::RefinementExhausted {
-            stop: RefineStop::Stalled,
+            stop: RefineStop::StepBudget { budget, trend },
             samples,
             refusal,
             earlier,
         },
     ) = r
     else {
-        panic!("{at}: expected refinement stopped on its stall, got {r:?}");
+        panic!("{at}: expected refinement stopped by the step budget, got {r:?}");
     };
+    assert_eq!(*budget, SSI_MAX_STEPS, "{at}: the branch's step budget");
+    // A round adds at most one sample per gap, so the round the wall
+    // refused would have overrun it only from past half of it.
     assert!(
-        *samples - 1 <= SSI_MAX_STEPS,
-        "{at}: inside the branch's step budget: {samples} samples"
+        *samples - 1 <= *budget && 2 * (*samples - 1) > *budget,
+        "{at}: refused at the round that would overrun it: {samples} samples"
     );
     let last = match **refusal {
         SsiError::CertificateLimb { limb, margin } => (limb, RoundMargin::Over(margin)),
@@ -4900,19 +4903,25 @@ fn rounds_at_the_stall(
         *samples,
         rounds,
         e.render(geom_brep::recourse::Reading::Build),
+        *trend,
     )
 }
 
-/// **A loop near the step budget stops refining on its stall.** At ε
-/// 8e-15 the dome's level loop takes about 19 350 marched samples, inside
-/// the branch's 20 000 steps, and limb 2 reads it in band at about
-/// 8.4e-15 m. One refinement round takes it to about 19 860 samples, and
-/// its refused residual does not fall (8.38e-15 to 8.39e-15 m), so
-/// refinement stops there on its stall, naming the two refused rounds
-/// and the stall. At 9e-15 the loop certifies on its marched samples, so
-/// 8e-15 is where this row's subject is.
+/// **A loop past the step budget refuses typed at the wall.** At ε 8e-15
+/// the dome's level loop takes about 19 350 marched samples, inside the
+/// branch's 20 000 steps, and limb 2 reads it in band at about 8.4e-15 m.
+/// One refinement round fits the budget, to about 19 860 samples, and its
+/// refused residual does not fall (8.38e-15 to 8.39e-15 m), so the wall
+/// refuses before the next round, naming the two refused rounds and the
+/// stall. At 9e-15 the loop certifies on its marched
+/// samples, so 8e-15 is where this row's subject is. A branch never
+/// grows past the wall, and the refusal is the resource limit, not a
+/// verdict on the carrier. (The plane's ℝ⁴ trace marched about 19 350
+/// samples too, but its first round would have overrun the steps, so it
+/// refused on one round, the residual's trend unread, with the march's
+/// levers.)
 #[test]
-fn a_loop_near_the_step_budget_stops_refining_on_its_stall() {
+fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
     let d = 1.0;
     let (_, dom) = dome_tilt(d);
     let level = Surface::Plane {
@@ -4926,7 +4935,12 @@ fn a_loop_near_the_step_budget_stops_refining_on_its_stall() {
         return;
     }
     let r = ssi::plane_nurbs_ssi(&level, &dome_wall(d), dom, band_at(8e-15));
-    let (samples, rounds, shown) = rounds_at_the_stall("the level loop at 8e-15", &r);
+    let (samples, rounds, shown, trend) = rounds_at_the_wall("the level loop at 8e-15", &r);
+    assert_eq!(
+        trend,
+        ResidualTrend::Stalled,
+        "the refused residual stopped falling"
+    );
     assert!(
         (19_700..20_000).contains(&samples),
         "one round's samples: {samples}"
@@ -4937,29 +4951,27 @@ fn a_loop_near_the_step_budget_stops_refining_on_its_stall() {
         "the march's samples: {rounds:?}"
     );
     assert!(
-        shown.contains("then the refused residual stopped falling")
-            && shown.contains("stopped falling over two rounds")
-            && !shown.contains("floor"),
+        shown.contains("had stopped falling over the last two rounds") && !shown.contains("floor"),
         "the stall named, no cause claimed: {shown}"
     );
 }
 
-/// **Refinement whose margin does not fall stops on its stall, with the
-/// margin in its history.** At ε 8e-15 limb 2 reads the dome's `z = 0.2`
-/// arc in band at 9.0–9.4e-15 m whatever its samples, so halving every
-/// refused gap doubles the samples and leaves the margin where it was.
-/// At 9e-15 the arc certifies. From about 4 490 samples the second
-/// round shows the residual stalled, and refinement stops there, every
-/// round in band on limb 2 at the same width, its ending naming the
-/// stall.
+/// **Refinement whose margin does not fall meets the wall typed, with
+/// the margin in its history.** At ε 8e-15 limb 2 reads the dome's `z =
+/// 0.2` arc in band at 9.0–9.4e-15 m whatever its samples, so halving
+/// every refused gap doubles the samples and leaves the margin where it
+/// was. At 9e-15 the arc certifies. The rounds run from about 4 490
+/// samples until the next would overrun the branch's step budget, every
+/// one in band on limb 2 at the same width, and the refusal is the
+/// wall's, its ending naming the stall.
 ///
 /// "The same width" is read against what the alternative would show: a
 /// between-sample error falls at least as fast as the gaps, so over a
-/// sample growth `G` its spread `hi/lo` is at least `G`. The row puts
-/// the line at `√G`, the geometric midpoint between flat (`1`) and that
-/// (`G`).
+/// sample growth `G ≥ 3` its spread `hi/lo` is at least `G`. The row
+/// puts the line at `√G`, the geometric midpoint between flat (`1`) and
+/// that (`G`); measured `hi/lo` is about 1.04 against `√G ≥ 1.73`.
 #[test]
-fn refinement_whose_margin_does_not_fall_stops_on_its_stall() {
+fn refinement_whose_margin_does_not_fall_meets_the_wall_typed() {
     let d = 1.0;
     let (_, dom) = dome_tilt(d);
     let zcut = Surface::Plane {
@@ -4973,15 +4985,23 @@ fn refinement_whose_margin_does_not_fall_stops_on_its_stall() {
         return;
     }
     let r = ssi::plane_nurbs_ssi(&zcut, &dome_wall(d), dom, band_at(8e-15));
-    let (_, rounds, shown) = rounds_at_the_stall("the zcut at 8e-15", &r);
+    let (_, rounds, shown, trend) = rounds_at_the_wall("the zcut at 8e-15", &r);
+    assert_eq!(
+        trend,
+        ResidualTrend::Stalled,
+        "the flat margin stalled the residual"
+    );
     assert!(
-        shown.contains("refinement stopped where the refused residual stopped falling"),
+        shown.contains(
+            "the refused residual had stopped falling over the last two rounds when the step \
+             budget stopped refinement"
+        ),
         "the ending names the stall: {shown}"
     );
     let (first, last) = (rounds[0].samples, rounds[rounds.len() - 1].samples);
     assert!(
-        rounds.len() == 2 && last > 3 * first / 2,
-        "two rounds, the samples grown by half or more: {rounds:?}"
+        rounds.len() >= 4 && last > 3 * first,
+        "the samples grew threefold or more: {rounds:?}"
     );
     let margins: Vec<f64> = rounds
         .iter()
