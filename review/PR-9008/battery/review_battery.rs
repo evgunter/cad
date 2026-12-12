@@ -16,7 +16,8 @@ fn site(q: Point3<f64>, n: Vec3<f64>) -> PlaneSite<f64> {
 }
 
 fn verdict<S: core::fmt::Debug>(got: &Result<S, geom_brep::SectionError>) -> (String, String) {
-    let full = format!("{got:?}").replace('\n', " ").replace('\t', " ");
+    let shown = match got { Err(e) => format!(" || DISPLAY: {e}"), Ok(_) => String::new() };
+    let full = format!("{got:?}{shown}").replace('\n', " ").replace('\t', " ");
     let short = match got {
         Ok(s) => {
             let d = format!("{s:?}");
@@ -116,4 +117,52 @@ fn review_battery() {
         }
     }
     std::fs::write(out_path, out).unwrap();
+}
+
+/// The offset door at `Interval` (stated points, and a normal one ulp wide either way) and at `f64` at
+/// overflow, underflow, NaN and infinity. Prints; run with `REVIEW_IV=1 … --no-capture`.
+#[test]
+fn review_interval_offset() {
+    if std::env::var_os("REVIEW_IV").is_none() {
+        return;
+    }
+    use geom_core::Interval;
+    let pt = |x: f64| Interval::from_bounds(x, x);
+    let n = Vec3::new(0.48, 0.6, -0.64).normalize();
+    let w = Vec3::new(0.8, -0.6, 0.0);
+    for t in [0.0, 1.0, 1e3, 1e6, 1e9] {
+        let q = Point3::new(t * w.x, t * w.y, t * w.z) + n * 1e-13;
+        let exact = geom_core::exact::Expansion::difference_dot([0.0; 3], [q.x, q.y, q.z], [n.x, n.y, n.z]).estimate();
+        let f = geom::plane_offset(q, n, Point3::origin());
+        let iq = Point3::new(pt(q.x), pt(q.y), pt(q.z));
+        let i_n = Vec3::new(pt(n.x), pt(n.y), pt(n.z));
+        let io = Point3::new(pt(0.0), pt(0.0), pt(0.0));
+        let e = geom::plane_offset(iq, i_n, io);
+        let up = |x: f64| f64::from_bits(x.to_bits() + 1);
+        let dn = |x: f64| f64::from_bits(x.to_bits() - 1);
+        let wide = |x: f64| {
+            if x == 0.0 {
+                pt(0.0)
+            } else {
+                let (a, b) = (dn(x.abs()).copysign(x), up(x.abs()).copysign(x));
+                Interval::from_bounds(a.min(b), a.max(b))
+            }
+        };
+        let w_n = Vec3::new(wide(n.x), wide(n.y), wide(n.z));
+        let e2 = geom::plane_offset(iq, w_n, io);
+        let plain = (Point3::origin() - q).dot(n);
+        println!("T={t:e} exact={exact:e} f64door={f:e} plain={plain:e} | Interval(points)={e:?} | Interval(normal 2ulp wide)={e2:?}");
+    }
+    for (q, nn, p) in [
+        ([1e300, 0.0, 0.0], [1e10, 0.0, 0.0], [-1e300, 0.0, 0.0]),
+        ([1e-300, 0.0, 0.0], [1e-10, 0.0, 0.0], [0.0, 0.0, 0.0]),
+        ([5e-324, 0.0, 0.0], [0.5, 0.0, 0.0], [0.0, 0.0, 0.0]),
+        ([1e-170, 1e-170, 0.0], [1e-170, -1e-170, 0.0], [0.0, 0.0, 0.0]),
+        ([1.0, 0.0, 0.0], [f64::NAN, 0.0, 0.0], [0.0, 0.0, 0.0]),
+        ([f64::INFINITY, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 0.0]),
+    ] {
+        let f = geom::plane_offset(Point3::new(q[0], q[1], q[2]), Vec3::new(nn[0], nn[1], nn[2]), Point3::new(p[0], p[1], p[2]));
+        let plain = (Point3::new(p[0], p[1], p[2]) - Point3::new(q[0], q[1], q[2])).dot(Vec3::new(nn[0], nn[1], nn[2]));
+        println!("edge q={q:?} n={nn:?} p={p:?}: door={f:e} plain={plain:e}");
+    }
 }
