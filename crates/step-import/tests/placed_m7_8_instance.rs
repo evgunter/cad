@@ -44,7 +44,8 @@ fn a_placed_m7_8_instance_imports() {
             isos: 4,
             sections: 0
         },
-        "the placed instance's four rims are the wall's isos"
+        "the placed instance's four rims are the wall's isos: {}",
+        census(&placed)
     );
     // The rotation by a quarter turn about z and the (5, 3, 2) shift.
     for (_, p) in placed.points() {
@@ -91,6 +92,25 @@ fn rims(body: &topo::Body<f64>) -> Rims {
         }
     }
     rims
+}
+
+/// Every certified curve's carrier and statement, cut short, for a
+/// failing count's message.
+fn census(body: &topo::Body<f64>) -> String {
+    body.curves()
+        .filter_map(|(_, c)| match c {
+            topo::CurveGeom::Certified(c) => {
+                let d = format!("{:?}", c.description());
+                let k = format!("{:?}", c.carrier());
+                Some(format!(
+                    "\n  {} | {}",
+                    k.chars().take(40).collect::<String>(),
+                    d.chars().take(160).collect::<String>()
+                ))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// The planar faces that meet the wall along a rim (the caps the
