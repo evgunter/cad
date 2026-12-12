@@ -22,6 +22,8 @@ mod budfillet_embedding;
 mod chain;
 #[path = "chaintol.rs"]
 mod chaintol;
+#[path = "clevis.rs"]
+mod clevis;
 #[path = "eps_regression.rs"]
 mod eps_regression;
 #[path = "gallery.rs"]
