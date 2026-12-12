@@ -355,7 +355,7 @@ pub(crate) fn sagitta_step(target: f64, rho: f64) -> f64 {
 /// chord's angle: a chord subtending `φ` has half-length `ρ·sin(φ/2)`
 /// and apothem `ρ·cos(φ/2)`, and sags `2ρ·sin²(φ/4)`.
 pub(crate) fn sagitta(rho: f64, half: f64, apothem: f64) -> f64 {
-    half * half / (rho + apothem)
+    half.powi(2) / (rho + apothem)
 }
 
 /// The parameter step for chord deviation ≤ `target` against a

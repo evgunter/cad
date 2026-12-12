@@ -9,6 +9,7 @@ test_utils::gated_to![
     "crates/mesh/src/chart_table.rs",
     "crates/mesh/src/sizing.rs",
     "crates/mesh/src/trimmed.rs",
+    "crates/mesh/tests/common/",
 ];
 
 use crate::common::*;
