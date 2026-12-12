@@ -1560,6 +1560,26 @@ mod tests {
         Band::linear(Tol::witness()).expect("the witness tolerance has a band")
     }
 
+    /// **A circular leg's angle to a centre is signed about the
+    /// corner** ([`Leg::turned`]): a centre a hair past the corner reads
+    /// a small negative angle on either side, not nearly a whole turn.
+    #[test]
+    fn a_legs_angle_to_a_centre_is_signed_about_the_corner() {
+        let arc = ArcCarrier {
+            center: Point2::new(0.0, 0.0),
+            radius: 1.0,
+            sweep: ArcSweep::Ccw,
+            corner_angle: 0.0,
+            extent: 1.0,
+        };
+        let past = |side: FilletLeg, a: f64| Leg::turned(arc, side, Point2::new(a.cos(), a.sin()));
+        // Counter-clockwise: the incoming leg arrives from below the
+        // corner, the outgoing one leaves above it.
+        assert!((past(FilletLeg::Incoming, 1e-9) + 1e-9).abs() < 1e-18);
+        assert!((past(FilletLeg::Outgoing, -1e-9) + 1e-9).abs() < 1e-18);
+        assert!((past(FilletLeg::Outgoing, 0.3) - 0.3).abs() < 1e-15);
+    }
+
     #[test]
     fn bulge_from_via_quarter_circle() {
         // Unit-circle quarter arc (1,0) → (0,1) through the apex.
