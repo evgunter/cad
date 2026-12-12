@@ -32,7 +32,7 @@ crates/viewer/src/sketch.rs :: tell :: slot.label()
 crates/viewer/src/sketch.rs :: tell :: not_well_typed(verb, *state)
 crates/viewer/src/sketch.rs :: tell :: loop_
 crates/viewer/src/sketch.rs :: tell :: step
-crates/viewer/src/sketch.rs :: tell :: tip_state_words(*state)
+crates/viewer/src/sketch.rs :: tell :: START_LABEL
 crates/viewer/src/sketch.rs :: tell :: vertex
 #
 # Inner sentences with no `Tell` of their own, which read in metres

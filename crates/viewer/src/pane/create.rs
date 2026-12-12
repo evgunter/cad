@@ -1475,7 +1475,11 @@ impl ViewerBehavior<'_> {
                     let Some(text) = edited.name_text_mut() else {
                         return;
                     };
-                    let field = ui.add(egui::TextEdit::singleline(text).desired_width(120.0));
+                    let field = crate::widgets::door_field(
+                        ui,
+                        egui::TextEdit::singleline(text).desired_width(120.0),
+                        egui::Id::new("place-share-name"),
+                    );
                     let entered =
                         field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     let name = pncad::document::VarName::new(text.trim());

@@ -2,11 +2,10 @@
 id: node-names-carry-their-digest
 kind: issue
 title: every mention of a node carries its digest after its label, five times in one pane
-status: parked
+status: open
 opened: 2026-12-10
 priority: P1
 cost: E
-blocked_on: [8961]
 ---
 
 ## Finding
@@ -22,3 +21,11 @@ digest finishes (`"Profile 1" (ddfbd2ed…`).
 
 The digest is the disambiguator when two nodes share a label. Show it
 only then (or on hover), and never in a button's text.
+
+## Ruling
+
+Ev, PR 8961 (2026-12-11): the viewer never shows the tag. A node is
+named by its label alone (its kind when it has none), in a look of its
+own that marks it as a node, as a link; its hover gives the kind, the
+tag and whatever else tells two nodes apart. The rule is GUI-DESIGN
+G4's; plain text keeps `"label" (tag)`.

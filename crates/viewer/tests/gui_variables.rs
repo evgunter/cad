@@ -281,10 +281,11 @@ fn a_redo_does_not_revive_an_offer() {
     }
 }
 
-/// **Equal is equal at the bits** (choice 3): a length holding `-0.0`
-/// is not offered to a slot typed `0`, though `-0.0 == 0.0`.
+/// **A typed zero is offered nothing**: every unmoved origin and
+/// centre holds zero, so a zero equals them by coincidence. A declared
+/// `+0` and `-0` are both passed over.
 #[test]
-fn a_negative_zero_is_not_offered_for_a_typed_zero() {
+fn a_typed_zero_is_offered_nothing() {
     let (mut session, a, _b, _w, _k) = two_extrudes();
     for (name, value) in [("z", -0.0), ("o", 0.0)] {
         let declared = session.perform(SessionOp::DeclareVar {
@@ -293,14 +294,8 @@ fn a_negative_zero_is_not_offered_for_a_typed_zero() {
         });
         assert!(declared.refusal.is_none(), "{name}: {:?}", declared.refusal);
     }
-    let z = common::var_of(session.committed_doc(), "z");
-    let o = common::var_of(session.committed_doc(), "o");
     typed(&mut session, a, 0.0);
-    let named: Vec<VarId> = offered(&session, a)
-        .into_iter()
-        .filter(|&var| session.committed_doc().var_name(var).is_some())
-        .collect();
-    assert_eq!(named, vec![o], "+0 is offered and -0 ({z:?}) is not");
+    assert_eq!(offered(&session, a), Vec::<VarId>::new());
 }
 
 /// **Only a variable on offer is accepted**: once a retype moved the
@@ -633,10 +628,10 @@ fn the_exists_notice_reads_a_defined_variable_as_holding_its_name() {
     assert_eq!(props::named_variable(doc, &VarName::from_static("q")), None);
 }
 
-/// **A constant is neither offered nor draws an offer** (D10, VR8): a
-/// slot typed a lone `0` reads the constant zero, which draws no offer
-/// though a declared length of zero equals it; and a slot typed `0 m`
-/// is offered that declared length, never the constant.
+/// **A constant draws no offer** (D10, VR8): a slot typed a lone `0`
+/// reads the constant zero, which draws no offer though a declared
+/// length of zero equals it; and a slot typed `0 m` is offered neither
+/// that declared length nor the constant, as no typed zero is.
 #[test]
 fn a_lone_zero_draws_no_offer_and_is_never_offered() {
     let (mut session, a, b, _w, _k) = two_extrudes();
@@ -663,10 +658,9 @@ fn a_lone_zero_draws_no_offer_and_is_never_offered() {
     );
     typed(&mut session, a, 0.0);
     let offers = offered(&session, a);
-    assert!(offers.contains(&o), "a typed 0 m is offered o: {offers:?}");
     assert!(
-        !offers.contains(&constant),
-        "the constant is never offered: {offers:?}"
+        offers.is_empty(),
+        "a typed 0 m is offered nothing, neither {o:?} nor the constant: {offers:?}"
     );
 }
 

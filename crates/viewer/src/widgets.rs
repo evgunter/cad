@@ -1722,6 +1722,23 @@ pub(crate) trait ArgDoors {
     fn under(&mut self, ui: &mut egui::Ui, row: usize);
 }
 
+/// **A door's text field, which takes the keyboard on the frame it
+/// opens**: the click that opened it is the one that asked to type.
+/// `id` names the field across frames, so a field drawn last frame is
+/// not focused again and the keyboard stays where the person put it.
+pub(crate) fn door_field(
+    ui: &mut egui::Ui,
+    edit: egui::TextEdit<'_>,
+    id: egui::Id,
+) -> egui::Response {
+    let opening = ui.ctx().read_response(id).is_none();
+    let field = ui.add(edit.id(id));
+    if opening {
+        field.request_focus();
+    }
+    field
+}
+
 /// **Plain numbers in one notation**: the profile editor's arguments
 /// where a field is no committed slot yet. Each field is written as
 /// its role's dimension is in that notation ([`FieldWriting`]), and

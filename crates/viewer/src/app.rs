@@ -2630,10 +2630,12 @@ impl ViewerApp {
         let Some(name) = self.drafts.new_doc_name.as_mut() else {
             return;
         };
-        ui.add(
+        crate::widgets::door_field(
+            ui,
             egui::TextEdit::singleline(name)
                 .hint_text("document name")
                 .desired_width(width),
+            egui::Id::new("new-document-name"),
         );
         let named = Refusal::new_document_name(name).map(str::to_owned);
         let blocked = named.as_ref().err().map(crate::shown);
@@ -6450,31 +6452,32 @@ mod properties_pane_tests {
         ]
     }
 
-    /// **The offer is drawn under the typed slot, and its button writes
-    /// the slot to read the variable** — the real pane, the click
-    /// reaching the session as `SetSlotVariable`. The variable list
-    /// says `beam` too, so the button is the run on the offer's line.
+    /// **The offer is a menu on the typed slot's doors line, and its
+    /// entry writes the slot to read the variable** — the real pane,
+    /// the click reaching the session as `SetSlotVariable` — and the
+    /// menu takes no line of its own, so no row below it moves. The
+    /// variable list says `beam` too, so the entry is the `beam` nearest
+    /// the menu's button.
     #[test]
-    fn the_offer_is_drawn_and_its_button_makes_the_slot_read_the_variable() {
+    fn the_offer_is_a_menu_whose_entry_makes_the_slot_read_the_variable() {
         let mut pane = Driven::with(typed_beside("beam", 0.004));
         let painted = pane.quiet();
-        let line = Driven::only(&painted, "same value as");
+        let line = Driven::only(&painted, crate::pane::properties::OFFERED);
+        let doors = Driven::only(&painted, "name\u{2026}");
+        assert!(
+            (line.y - doors.y).abs() < 4.0,
+            "the offer sits on the doors line the row already has ({line:?} beside {doors:?})"
+        );
+        let opened = Driven::only(&painted, "▾");
+        pane.click_at(opened);
+        let painted = pane.quiet();
         let at = painted
             .iter()
             .filter(|(run, _)| run == "beam")
             .map(|(_, rect)| rect.center())
-            .min_by(|p, q| (p.y - line.y).abs().total_cmp(&(q.y - line.y).abs()))
-            .expect("the offered variable is drawn");
-        assert!((at.y - line.y).abs() < 4.0, "on the offer's line");
-        let press = |pressed| egui::Event::PointerButton {
-            pos: at,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::default(),
-        };
-        pane.frame(vec![egui::Event::PointerMoved(at)]);
-        pane.frame(vec![press(true), press(false)]);
-        pane.frame(Vec::new());
+            .min_by(|p, q| p.distance(opened).total_cmp(&q.distance(opened)))
+            .expect("the offered variable is in the menu");
+        pane.click_at(at);
         let doc = pane.app.session.committed_doc();
         assert_eq!(
             doc.slot(extrude(), SlotId::Distance),
@@ -6483,13 +6486,59 @@ mod properties_pane_tests {
         );
         let after = pane.quiet();
         assert!(
-            !after.iter().any(|(run, _)| run == "same value as"),
+            !after
+                .iter()
+                .any(|(run, _)| run == crate::pane::properties::OFFERED),
             "an accepted offer is no longer drawn"
         );
     }
 
-    /// **Declining is a button too**, and it leaves the document where
-    /// it was: the slot keeps the variable its typed value minted.
+    /// **A status arriving above the rows moves no row under the
+    /// pointer** (P1 of exploratory drive 1): the pointer rests on the
+    /// depth's doors line while the depth is set to zero, the extrude
+    /// fails, and its status and the free-move note arrive above the
+    /// rows; the line stays where the pointer is. With the pointer off
+    /// the pane, the same arrival moves the rows down.
+    #[test]
+    fn a_status_arriving_above_the_rows_moves_no_row_under_the_pointer() {
+        let fail = || SessionOp::SetSlot {
+            node: extrude(),
+            slot: SlotId::Distance,
+            value: crate::props::SlotValue::Continuous(0.0),
+        };
+        let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        let painted = pane.quiet();
+        let before = Driven::only(&painted, "range?");
+        pane.hovered(before);
+        pane.app.perform_batch(vec![fail()]);
+        let painted = pane.settled(quiescent, Some(before));
+        assert!(
+            painted.iter().any(|(run, _)| run == "FAILED"),
+            "the premise: the extrude's status says it failed: {painted:?}"
+        );
+        let painted = pane.hovered(before);
+        let after = Driven::only(&painted, "range?");
+        assert!(
+            (after.y - before.y).abs() < 1.0,
+            "the line under the pointer stays put: {before:?} then {after:?}"
+        );
+        // Off the pane: [`Driven::ELSEWHERE`] is on the pane's foot.
+        let off_the_pane = egui::pos2(400.0, 600.0);
+        let mut away = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        away.quiet();
+        away.hovered(off_the_pane);
+        away.app.perform_batch(vec![fail()]);
+        away.settled(quiescent, Some(off_the_pane));
+        let painted = away.hovered(off_the_pane);
+        let moved = Driven::only(&painted, "range?");
+        assert!(
+            moved.y > before.y + 10.0,
+            "the premise: with the pointer away, the status pushes it down: {before:?} then {moved:?}"
+        );
+    }
+
+    /// **Declining is a menu entry too**, and it leaves the document
+    /// where it was: the slot keeps the variable its typed value minted.
     #[test]
     fn keep_separate_declines_the_offer_and_moves_no_document() {
         let mut pane = Driven::with(typed_beside("beam", 0.004));
@@ -6500,9 +6549,14 @@ mod properties_pane_tests {
             .committed_doc()
             .slot(extrude(), SlotId::Distance);
         let steps = pane.app.session.history().len();
-        pane.click("keep separate");
+        pane.click("▾");
+        pane.click(crate::pane::properties::KEEP_SEPARATE);
         let after = pane.quiet();
-        assert!(!after.iter().any(|(run, _)| run == "same value as"));
+        assert!(
+            !after
+                .iter()
+                .any(|(run, _)| run == crate::pane::properties::OFFERED)
+        );
         assert_eq!(pane.app.session.history().len(), steps, "no undo step");
         assert_eq!(
             pane.app
@@ -6644,6 +6698,7 @@ mod properties_pane_tests {
             .label
             .clone();
         let steps = pane.app.session.history().len();
+        pane.click("▾");
         pane.click(&offer);
         assert_eq!(
             pane.app.drafts.name_draft,
@@ -6679,6 +6734,25 @@ mod properties_pane_tests {
         assert!(
             pane.app.session.committed_doc().bit_eq(&prior),
             "undo takes the name and the share back whole"
+        );
+    }
+
+    /// **The naming field takes the keyboard as it opens**, as every
+    /// door's field does: what is typed next is the name.
+    #[test]
+    fn the_naming_field_takes_the_keyboard_as_it_opens() {
+        let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        pane.quiet();
+        pane.click("name\u{2026}");
+        pane.frame(vec![egui::Event::Text("depth".to_owned())]);
+        assert_eq!(
+            pane.app
+                .drafts
+                .name_draft
+                .as_ref()
+                .map(|draft| draft.text.as_str()),
+            Some("depth"),
+            "the typing lands in the field"
         );
     }
 
@@ -15389,6 +15463,54 @@ mod properties_pane_tests {
                 .ok()
                 .and_then(crate::props::Reading::one)
                 .map(|v| v.as_f64())
+        }
+
+        /// **An unknown unit is said under its field, naming the units
+        /// a length takes, and Escape puts back the value held**: the
+        /// text stands in the field until then, and the document never
+        /// moved.
+        #[test]
+        fn an_unknown_unit_is_said_under_its_field_and_escape_reverts() {
+            let mut driven = with_w();
+            let held = driven.app.session.committed_doc().clone();
+            type_depth(&mut driven, "5 inches");
+            let (_, standing, _) = left(&driven);
+            assert_eq!(standing.as_deref(), Some("5 inches"), "the text stands");
+            let painted = driven.quiet();
+            let field = painted
+                .iter()
+                .find(|(run, _)| run.contains("5 inches"))
+                .map(|(_, rect)| *rect)
+                .unwrap_or_else(|| panic!("the field shows the text: {painted:?}"));
+            let said = painted
+                .iter()
+                .find(|(run, _)| run.contains("\"inches\" is not a unit: a length"))
+                .map(|(run, rect)| (run.clone(), *rect))
+                .unwrap_or_else(|| panic!("the refusal is said: {painted:?}"));
+            assert!(
+                said.0.contains("mm, cm, m") && said.0.contains(" in"),
+                "it names the units a length takes: {}",
+                said.0
+            );
+            assert!(
+                said.1.top() >= field.bottom() && said.1.top() - field.bottom() < 60.0,
+                "it is said just under the field ({:?} under {field:?})",
+                said.1
+            );
+            driven.frame(vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::default(),
+            }]);
+            driven.quiet();
+            let (_, standing, _) = left(&driven);
+            assert_eq!(standing, None, "Escape gives the field back its value");
+            assert!(
+                driven.app.session.committed_doc().bit_eq(&held),
+                "and nothing was written"
+            );
         }
 
         /// **Ev's sequence at a slot field**: a good entry, a bad one,
