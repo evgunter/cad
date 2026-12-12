@@ -2412,10 +2412,11 @@ pub(crate) fn wraps(periodic: [bool; 2], extent: [(f64, f64); 2]) -> bool {
 }
 
 /// **Whether `[lo, hi]` spans a whole turn**: `hi` at or past `lo` moved
-/// a turn on, read as a lift moves a stored end by a period, so a span
-/// stored as an end and that end a turn on spans one.
+/// a turn on, or `lo` at or before `hi` moved a turn back, each read as a
+/// lift moves a stored end by a period, so a span stored as either end
+/// and that end a turn on or back spans one.
 pub(crate) fn whole_turn(lo: f64, hi: f64) -> bool {
-    lo + TURN <= hi
+    lo + TURN <= hi || lo <= hi - TURN
 }
 
 /// **How many pieces a curve's span is first cut into**, to find the
@@ -19380,15 +19381,20 @@ mod presentation_rows {
         }
     }
 
-    /// **A span from a stored end to that end moved a turn on spans a
-    /// whole turn** ([`whole_turn`]), at ends from `0.1` to `1000`. Where
-    /// `lo + TURN` rounds, `hi − lo` falls short of `TURN` (at `2.2`, and
-    /// at most ends past it); red if the turn is read off that difference.
+    /// **A span from a stored end to that end moved a turn on, or back,
+    /// spans a whole turn** ([`whole_turn`]), at ends from `±0.1` to
+    /// `±1000`. Where `lo + TURN` rounds, `hi − lo` falls short of `TURN`
+    /// (at `2.2`, and at most ends past it), and where `hi − TURN` rounds,
+    /// `lo + TURN` can round past `hi` (the stored `−0.3` a turn back):
+    /// red if the turn is read off that difference, or off one direction
+    /// alone.
     #[test]
     fn a_span_a_turn_on_from_its_stored_end_is_a_whole_turn() {
-        for lo in (1..10_000).map(|i| f64::from(i) * 0.1) {
-            let hi = lo + TURN;
-            assert!(whole_turn(lo, hi), "[{lo}, {hi}] is a whole turn");
+        for x in (1..10_000).flat_map(|i| [f64::from(i) * 0.1, -f64::from(i) * 0.1]) {
+            let on = x + TURN;
+            assert!(whole_turn(x, on), "[{x}, {on}] is a whole turn");
+            let back = x - TURN;
+            assert!(whole_turn(back, x), "[{back}, {x}] is a whole turn");
         }
     }
 
