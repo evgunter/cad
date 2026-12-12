@@ -3231,7 +3231,12 @@ pub(crate) fn offset_rounds<T: Decide>(
         net_incidence(hull, window, locus, twin, T::zero(), band, true)
             .map(|(incidence, _)| incidence)
     };
-    Ok(match subdivide(round, band)? {
+    let t0 = std::time::Instant::now();
+    let got = subdivide(round, band);
+    let name: &'static str = match &got { Ok(Subdivided::Bound(_, s)) => match s { crate::HullStop::Cleared => "Cleared", crate::HullStop::Stall => "Stall", crate::HullStop::Work => "Work", crate::HullStop::Value => "Value" }, Ok(Subdivided::Value { .. }) => "Value", Err(_) => "Err" };
+    crate::hullstop_log::LAST.with(|l| l.set(name));
+    crate::hullstop_log::log(&format!("ROUNDS\t{name}\t{}", t0.elapsed().as_micros()));
+    Ok(match got? {
         Subdivided::Bound(hull, stop) => {
             let mut uncleared = Vec::new();
             hull.uncleared(band, &mut uncleared);
