@@ -251,15 +251,23 @@ fn great(from: Point3<f64>, to: Point3<f64>, long: bool, a: u32, b: u32) -> Loop
     }
 }
 
-/// A bulb about the north pole of the unit sphere, in units of `u` radians: an arc of the
-/// circle of angular radius `9u` about the point `u` off the pole toward `−x`, all of it but
-/// `77°` either side of `+x`; from its ends, arcs of a circle about the point `2u` toward `+x`
-/// out to `±35°`; from there two meridians to colatitude 1, joined the long way round, past
-/// the south pole. The pole is `8u` inside the first circle and `8.83u` from the first arc's
-/// ends, and the face is the side of the loop that holds neither pole.
+/// [`bulb_with`] at a gap of `77°` either side of `+x`, closed the long way.
 fn bulb(u: f64) -> Vec<LoopEdge<f64>> {
+    bulb_with(u, 77.0, true)
+}
+
+/// A bulb about the north pole of the unit sphere, in units of `u`
+/// radians: an arc of the circle of angular radius `9u` about the point
+/// `u` off the pole toward `−x`, all of it but `gap` degrees either side
+/// of `+x`; from its ends, arcs of a circle about the point `2u` toward
+/// `+x` out to `±35°`; from there two meridians to colatitude 1, joined
+/// the long way round past the south pole, or the short way where `long`
+/// is false. The pole is `8u` inside the first circle, and the face is
+/// the side of the loop that holds neither pole where it is closed the
+/// long way.
+fn bulb_with(u: f64, gap: f64, long: bool) -> Vec<LoopEdge<f64>> {
     let o = p3(0.0, 0.0, 0.0);
-    let g = 77.0_f64.to_radians();
+    let g = gap.to_radians();
     let w = 35.0_f64.to_radians();
     let (c1, at1) = on_unit(
         v3(-u.sin(), 0.0, u.cos()),
@@ -281,14 +289,16 @@ fn bulb(u: f64) -> Vec<LoopEdge<f64>> {
         edge(c1, core::f64::consts::TAU - g, g, 0, 1),
         edge(c2.clone(), tp, w, 1, 2),
         great(wp, far(wp), false, 2, 3),
-        great(far(wp), far(wm), true, 3, 4),
+        great(far(wp), far(wm), long, 3, 4),
         great(far(wm), wm, false, 4, 5),
         edge(c2, -w, -tp, 5, 0),
     ]
 }
 
-/// **A pole inside a small arc's circle, in band of the circle and clear of the loop, reads
-/// its side.**
+/// **A pole inside a small arc's circle, in band of the circle and clear
+/// of the loop, reads its side.** At `u = 1.2ε` the north pole is `9.6ε`
+/// inside the first arc's circle and `10.6ε` from the arc's ends: its
+/// circulation is unread and the arc's sweep is read from its chord.
 #[test]
 fn a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side() {
     let edges = bulb(1.2 * eps());
@@ -305,5 +315,24 @@ fn a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side() {
     assert_eq!(
         curved_face(&sphere, &edges, false, band()).map(|c| c.area),
         Err(PropsError::SenseContradicted)
+    );
+}
+
+/// **A pole read off the arc at its foot, not at itself.** The bulb with
+/// its first arc's gap `100°` either side of `+x` and closed the short
+/// way: the north pole is within the band of that arc's circle, `11u`
+/// from the loop, right of it, and the south pole is left of it, so the
+/// loop encodes no side. Asked of the pole rather than its foot on the
+/// circle, the span test reads the pole off the arc's circle as in its
+/// span, the pole in band of the arc, unread; the south pole alone then
+/// claims the face.
+#[test]
+fn a_pole_beside_a_small_arcs_circle_is_read_off_the_arc_at_its_foot() {
+    let edges = bulb_with(1.2 * eps(), 100.0, false);
+    let sphere = surf::sphere(1.0);
+    assert_eq!(
+        boundary_material_sign(&sphere, &edges, band()),
+        Ok(MaterialSign::Unencoded),
+        "the poles lie on opposite sides of the loop"
     );
 }
