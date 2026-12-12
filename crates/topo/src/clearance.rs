@@ -12337,7 +12337,7 @@ mod pole_part_rows {
                             None => {
                                 let station = (
                                     geom::mid_param(u.0, u.1),
-                                    geom::mid_param(v.0.max(-1.5707), v.1.min(1.5707)),
+                                    geom::mid_param(v.0.max(-FRAC_PI_2), v.1.min(FRAC_PI_2)),
                                 );
                                 if at(station) == Some(FaceContainment::Out)
                                     && samples
