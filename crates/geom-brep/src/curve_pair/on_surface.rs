@@ -971,6 +971,14 @@ impl<T: Decide> SurfaceCurve<T> {
     /// circle's reference, or a line's direction, each in its plane. The
     /// plane an edge is read across ([`OnSurface::across`]).
     pub fn plane_surface(&self) -> geom::Surface<T> {
+        geom::Surface::Plane {
+            frame: self.plane_frame(),
+        }
+    }
+
+    /// [`Self::plane_surface`]'s frame: the plane as the frame it is held
+    /// at, the one kind [`crate::curve_face::cross_plane`] takes.
+    pub fn plane_frame(&self) -> Frame<T> {
         let (origin, normal) = self.plane;
         let u_ref = match self.shape {
             Shape::Circle(c) => c.u_ref(),
@@ -985,9 +993,7 @@ impl<T: Decide> SurfaceCurve<T> {
             RigidMotion::square_to_rounding(normal, u_ref),
             "a curve's seam or direction lies in its own plane"
         );
-        geom::Surface::Plane {
-            frame: Frame::of_motion(&RigidMotion::squared_about_stated(origin, normal, u_ref)),
-        }
+        Frame::of_motion(&RigidMotion::squared_about_stated(origin, normal, u_ref))
     }
 
     /// Which curve of its plane's section of the surface it is.
@@ -1244,7 +1250,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         }
         co_surface(
             &super::Span::new(self.carrier, self.span),
-            &curve.plane_surface(),
+            curve.plane_frame(),
             band,
         )
     }
@@ -1311,11 +1317,10 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         T: crate::ScalarLanes,
     {
         let frame = self.plane().ok_or(AcrossRefusal::NoPlane)?;
-        let plane = geom::Surface::Plane { frame };
         let carrier = curve.carrier();
         let span = super::Span::new(&carrier, span);
         let span = if endless { span.endless() } else { span };
-        co_surface(&span, &plane, band)
+        co_surface(&span, frame, band)
     }
 
     /// **The edge's own section of its plane** ([`Section`]): a circle's
@@ -1524,10 +1529,11 @@ impl<'a, T: Decide> OnSurface<'a, T> {
 /// ([`CoSurface`]).
 fn co_surface<T: crate::ScalarLanes>(
     span: &super::Span<'_, T>,
-    plane: &geom::Surface<T>,
+    plane: geom::Frame<T>,
     band: Band,
 ) -> Result<CoSurface<T>, AcrossRefusal<T>> {
-    let read = crate::curve_face::cross(span, plane, band).map_err(AcrossRefusal::Windows)?;
+    let read =
+        crate::curve_face::cross_plane(span, plane, band).map_err(AcrossRefusal::Windows)?;
     Ok(match read.pose {
         Pose::Lies(_) => CoSurface::InPlane,
         Pose::Tangent(_) => CoSurface::Touch,

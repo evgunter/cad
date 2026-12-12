@@ -987,6 +987,14 @@ impl Tol {
     pub fn rounding_reach(self) -> f64 {
         self.get().rounding_reach()
     }
+
+    /// **The run's rounding reach as the width a scalar enters it by**
+    /// ([`crate::BandWidth::at`]): [`Tol::rounding_reach`], for a decision
+    /// at a scalar that levers a quotient against it.
+    #[must_use]
+    pub fn rounding_reach_width(self) -> crate::BandWidth {
+        crate::BandWidth::of_rounding_reach(self)
+    }
 }
 
 #[cfg(test)]

@@ -334,11 +334,12 @@ pub fn cross_reading(
     span: (f64, f64),
     surface: &geom::Surface<f64>,
     band: geom_core::Band,
+    tol: geom_core::Tol,
 ) -> CrossReading {
     use super::{Crossings, MeetingKind, OnSpan, Pose};
     use crate::curve_pair::SpanEnd;
     let on = crate::curve_pair::Span::new(carrier, span);
-    match super::cross(&on, surface, band) {
+    match super::cross(&on, surface, band, tol) {
         Err(_) => CrossReading::Refused,
         Ok(Crossings {
             pose: Pose::Lies(_),

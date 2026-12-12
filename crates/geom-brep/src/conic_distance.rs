@@ -550,20 +550,6 @@ const NEAR_TANGENT: &str = "conic_distance_near_tangent";
 /// ([`walk`]).
 const IN_PIECE: &str = "conic_distance_bracket_in_piece";
 
-/// **The rounding reach a root's pose is decided at**, read through the
-/// one `Tolerance` door ([`geom_core::Tolerance::rounding_reach`]) at the
-/// band's `ε` and `K`.
-#[must_use]
-pub(crate) fn rounding_reach<T: geom_core::Real>(band: Band) -> T {
-    let reach = geom_core::Tolerance {
-        eps: band.zero(),
-        k: band.k(),
-    }
-    .rounding_reach();
-    // from_computed: owed(conic-distance-walk-reach-handed-down) — the pose's reach, read at the band
-    T::from_computed(reach)
-}
-
 /// **What poses each root the walk places** ([`walk`]): the rounding
 /// reach the pose is decided at, and `δ`'s sign on the carrier and the
 /// surface as stored, where the scalar reads one.

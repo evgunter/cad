@@ -67,9 +67,9 @@ pub fn ellipse_torus_roots<T: crate::ScalarLanes>(
 
 /// **A conic's walk against a torus on its distance from the surface**
 /// (`crate::conic_distance::walk`), its zero set of `degree`, under
-/// `rows`, each root posed where `posed` (module docs, "A root's pose";
-/// unposed only in this module's rows, which show the pose is what
-/// decides): at the run's rounding reach, its refusal's bracket read on
+/// `rows`, each root posed at the rounding reach of the run `posed` names
+/// (module docs, "A root's pose"; unposed only in this module's rows,
+/// which show the pose is what decides), its refusal's bracket read on
 /// the carrier and the torus as stored
 /// ([`crate::ScalarLanes::enclosed_distance_sign`]).
 pub(super) fn distance_walk<T: crate::ScalarLanes>(
@@ -77,7 +77,7 @@ pub(super) fn distance_walk<T: crate::ScalarLanes>(
     torus: &geom::Surface<T>,
     (t0, t1): (T, T),
     (degree, rows): (u8, &SubdivisionRows),
-    posed: bool,
+    posed: Option<geom_core::Tol>,
     band: Band,
 ) -> Result<super::cross::Walked<T>, &'static str> {
     const DESYNC: &str = "the conic × torus walk was handed a carrier that is no conic or a \
@@ -87,8 +87,8 @@ pub(super) fn distance_walk<T: crate::ScalarLanes>(
         Some(surface @ Surface::Torus(..)) => surface,
         _ => return Err(DESYNC),
     };
-    let posed = posed.then(|| crate::conic_distance::Posed {
-        reach: crate::conic_distance::rounding_reach(band),
+    let posed = posed.map(|tol| crate::conic_distance::Posed {
+        reach: tol.rounding_reach_width().at::<T>(),
         enclosed: T::enclosed_distance_sign(carrier, torus),
     });
     super::cross::Walked::of_walk(
@@ -580,7 +580,7 @@ mod torus_rows {
             (
                 door_answer(ellipse_torus_roots(&e, t0, t1, &s, band)),
                 door_answer(
-                    distance_walk(&e, &s, (t0, t1), (4, &TORUS_ROWS), false, band)
+                    distance_walk(&e, &s, (t0, t1), (4, &TORUS_ROWS), None, band)
                         .map_err(DoorRefusal::Invariant)
                         .and_then(|walked| {
                             crate::curve_face::circle_roots::door_shape(

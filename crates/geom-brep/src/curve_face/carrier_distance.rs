@@ -497,6 +497,7 @@ pub fn departure<T: crate::ScalarLanes>(
     from: crate::curve_pair::SpanEnd,
     surface: &geom::Surface<T>,
     band: Band,
+    tol: geom_core::Tol,
 ) -> Result<Leaves, DepartureRefusal> {
     use super::OnSpan;
     use crate::curve_pair::SpanEnd;
@@ -506,7 +507,7 @@ pub fn departure<T: crate::ScalarLanes>(
     // A refusal's meetings are exact outside its windows: the stretch is
     // read up to the nearest window, and refused only where the end's own
     // meeting is not among them.
-    let (meetings, windows, refused) = match super::cross(span, surface, band) {
+    let (meetings, windows, refused) = match super::cross(span, surface, band, tol) {
         Ok(crossings) if matches!(crossings.pose, super::Pose::Lies(_)) => return Ok(Leaves::On),
         Ok(crossings) => (crossings.meetings, Vec::new(), None),
         Err(refused) => {

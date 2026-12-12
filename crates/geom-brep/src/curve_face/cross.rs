@@ -1157,10 +1157,90 @@ impl<T: Decide> Walked<T> {
 /// # Errors
 ///
 /// [`CrossRefusal`]: its windows, and the meetings outside them.
+/// The general entry: it reaches the conic walks against a torus, a
+/// sphere or a cylinder, whose roots are posed at the run's rounding reach
+/// (`crate::conic_distance`, "A root's pose"), so it takes the run's
+/// tolerance. A caller holding a plane, a line carrier or a spline carrier
+/// calls that kind's arm ([`cross_plane`], [`cross_line`],
+/// [`cross_spline`]), which no walk is in and which takes none.
 pub fn cross<T: crate::ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     band: Band,
+    tol: geom_core::Tol,
+) -> Result<Crossings<T>, CrossRefusal<T>> {
+    crossing(span, surface, band, Some(tol))
+}
+
+/// **Where `span` meets the plane `plane` states** ([`cross()`]'s plane
+/// arm): no walk is in it, so it takes no tolerance.
+///
+/// # Errors
+///
+/// As [`cross()`].
+pub fn cross_plane<T: crate::ScalarLanes>(
+    span: &Span<'_, T>,
+    plane: geom::Frame<T>,
+    band: Band,
+) -> Result<Crossings<T>, CrossRefusal<T>> {
+    crossing(span, &geom::Surface::Plane { frame: plane }, band, None)
+}
+
+/// **Where the line `line` over `params` meets `surface`** ([`cross()`]'s
+/// line arm): a line is no conic, so no walk is in it and it takes no
+/// tolerance.
+///
+/// # Errors
+///
+/// As [`cross()`].
+pub fn cross_line<T: crate::ScalarLanes>(
+    line: geom::Line<T>,
+    params: (T, T),
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Result<Crossings<T>, CrossRefusal<T>> {
+    let carrier = geom::Curve3::Line(line);
+    crossing(&Span::new(&carrier, params), surface, band, None)
+}
+
+/// **A span whose carrier is a spline**, NURBS or periodic: the one kind
+/// [`cross_spline`] takes, read off the carrier by [`SplineSpan::of`].
+#[derive(Clone, Copy)]
+pub struct SplineSpan<'s, 'a, T: Decide>(&'s Span<'a, T>);
+
+impl<'s, 'a, T: Decide> SplineSpan<'s, 'a, T> {
+    /// `span`, where its carrier is a spline; `None` otherwise.
+    #[must_use]
+    pub fn of(span: &'s Span<'a, T>) -> Option<Self> {
+        matches!(
+            span.carrier(),
+            geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_)
+        )
+        .then_some(Self(span))
+    }
+}
+
+/// **Where a spline span meets `surface`** ([`cross()`]'s spline arm): a
+/// spline is no conic, so no walk is in it and it takes no tolerance.
+///
+/// # Errors
+///
+/// As [`cross()`].
+pub fn cross_spline<T: crate::ScalarLanes>(
+    span: SplineSpan<'_, '_, T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Result<Crossings<T>, CrossRefusal<T>> {
+    crossing(span.0, surface, band, None)
+}
+
+/// [`cross()`] and its arms' one body: `tol` is the run's tolerance where
+/// the entry can reach a walk, `None` from an arm whose kind cannot.
+fn crossing<T: crate::ScalarLanes>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+    tol: Option<geom_core::Tol>,
 ) -> Result<Crossings<T>, CrossRefusal<T>> {
     let door = route(span.carrier().kind(), surface.kind()).door;
     let pose = super::pose::pose(span, surface, band).map_err(|undecided| CrossRefusal {
@@ -1225,11 +1305,12 @@ pub fn cross<T: crate::ScalarLanes>(
                 _ => desync(),
             },
             Door::ConicQuadric => {
-                super::conic_quadric::conic_quadric_method(span, surface, form.0, band)
+                super::conic_quadric::conic_quadric_method(span, surface, form.0, band, tol)
                     .unwrap_or_else(fault)
             }
             Door::ConicTorus => {
-                super::circle_torus::torus_method(span, surface, form.0, band).unwrap_or_else(fault)
+                super::circle_torus::torus_method(span, surface, form.0, band, tol)
+                    .unwrap_or_else(fault)
             }
             Door::SpiricPlane => match form.0 {
                 Formed::SpiricPlane { line, across, sine } => {

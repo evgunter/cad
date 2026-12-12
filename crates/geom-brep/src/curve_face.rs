@@ -750,14 +750,16 @@ pub fn cross<T: crate::ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     band: Band,
+    tol: geom_core::Tol,
 ) -> Result<Crossings<T>, CrossRefusal<T>> {
-    cross::cross(span, surface, band)
+    cross::cross(span, surface, band, tol)
 }
 
 pub(crate) use cross::Held;
 pub use cross::{
     Along, CrossRefusal, CrossWhy, Crossings, Each, JoinedKind, Meeting, MeetingKind, OnChart,
-    OnSpan, OwnPlace, Place, Proposal, Selection, own_place,
+    OnSpan, OwnPlace, Place, Proposal, Selection, SplineSpan, cross_line, cross_plane,
+    cross_spline, own_place,
 };
 pub use pose::{Form, Pose, PoseRefusal, PoseRung, Singular, Touch};
 pub use store::{Bounded, Candidates, StoreRefusal, Stored, StoresCrossing};

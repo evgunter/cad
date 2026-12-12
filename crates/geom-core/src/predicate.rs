@@ -507,6 +507,11 @@ impl BandWidth {
         Self(tol.eps())
     }
 
+    /// The run's rounding reach as a width ([`Tol::rounding_reach_width`]).
+    pub(crate) fn of_rounding_reach(tol: Tol) -> Self {
+        Self(tol.rounding_reach())
+    }
+
     /// The width in metres, for what decides at `f64` (a box pad, a
     /// floor).
     #[must_use]
