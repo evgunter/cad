@@ -55,6 +55,16 @@ fn copies_out(name: &str, dual: &Body<Dual64>, plain: &Body<f64>) {
         differ.is_empty(),
         "{name}: the copy stores the plain body's numbers: {differ:?}"
     );
+    // Beside the typed comparison, which walks numbers through the map
+    // under test, one that does not: `Debug`, against the plain body's
+    // own copy, whose arenas are rebuilt alike (a vacated slot's version
+    // and the free list's order are the copy's own).
+    let own = topo::copy_out::copied_out(plain, tol).expect("the plain body copies out");
+    assert_eq!(
+        format!("{copy:?}"),
+        format!("{own:?}"),
+        "{name}: the copy prints as the plain body's own copy"
+    );
     let before = topo::finishes_on_this_thread();
     let copy = topo::finish(topo::Built::of(copy), tol)
         .unwrap_or_else(|e| panic!("{name}: the copy finishes at f64: {e:?}"));

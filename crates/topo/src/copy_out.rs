@@ -86,11 +86,26 @@ pub enum CopyOutError {
         /// The surface.
         surface: SurfaceKey,
     },
-    /// A record whose links do not resolve: a curve no edge names, an
-    /// edge whose ends, faces or curve are missing.
-    Unlinked {
-        /// What did not resolve.
-        what: &'static str,
+    /// The run's band does not form at `tol`.
+    Band(geom_core::BandError),
+    /// A curve no edge names.
+    OrphanCurve {
+        /// The curve.
+        curve: CurveKey,
+    },
+    /// A row on a half-edge whose edge holds no certified carrier.
+    RowCarrier {
+        /// The half-edge the row is stored on.
+        half_edge: HalfEdgeKey,
+        /// Why its edge has no carrier.
+        error: crate::pcurves::PcurveMintError,
+    },
+    /// A row on a half-edge of a face whose surface is pending.
+    RowOnPendingFace {
+        /// The half-edge the row is stored on.
+        half_edge: HalfEdgeKey,
+        /// Its face.
+        face: crate::entity::FaceKey,
     },
 }
 
@@ -105,9 +120,7 @@ where
     T: AtRestPolicy,
     T::Value: AtRestPolicy,
 {
-    let band = Band::linear(tol).map_err(|_| CopyOutError::Unlinked {
-        what: "the run's band",
-    })?;
+    let band = Band::linear(tol).map_err(CopyOutError::Band)?;
     let lift = ValueChannel;
 
     let points = rekeyed(&body.points, |_, p| Ok(MapScalar::crossed_to(p, &lift)))?;
@@ -170,35 +183,35 @@ where
     for (edge, record) in &body.edges {
         edge_of.insert(record.curve, edge);
     }
-    let curves = rekeyed(&body.curves, |key, geom| match geom {
+    // One reader for every edge's reach, as tier 3's check 2 holds one.
+    let wedges = crate::wedge_reach::WedgeReach::new(body, band);
+    let curves = rekeyed(&body.curves, |curve, geom| match geom {
         CurveGeom::NullScaffold(null) => Ok(CurveGeom::NullScaffold(*null)),
-        CurveGeom::Certified(curve) => {
-            let edge = *edge_of.get(key).ok_or(CopyOutError::Unlinked {
-                what: "a curve no edge names",
-            })?;
-            edge_earned(body, &base, edge, curve, band).map(CurveGeom::Certified)
+        CurveGeom::Certified(stored) => {
+            let edge = *edge_of
+                .get(curve)
+                .ok_or(CopyOutError::OrphanCurve { curve })?;
+            edge_earned(body, &base, &wedges, edge, stored, band).map(CurveGeom::Certified)
         }
     })?;
     base.curves = curves;
 
     for (half_edge, row) in &body.pcurves {
         let image = MapScalar::crossed_to(row, &lift);
-        let (carrier, _, _) =
-            crate::pcurves::half_edge_carrier(&base, half_edge).map_err(|_| {
-                CopyOutError::Unlinked {
-                    what: "a row on a half-edge with no certified carrier",
-                }
-            })?;
-        let face = base
-            .face_of_half_edge(half_edge)
-            .ok_or(CopyOutError::Unlinked {
-                what: "a row on a half-edge with no face",
-            })?;
-        let surface = base
-            .proven_face(face)
+        let (carrier, _, _) = crate::pcurves::half_edge_carrier(&base, half_edge)
+            .map_err(|error| CopyOutError::RowCarrier { half_edge, error })?;
+        let Some(face) = base.face_of_half_edge(half_edge) else {
+            unreachable!(
+                "{half_edge:?} stores a row, so its loop bounds a face: {}",
+                crate::live::OPERATORS_KEEP_LINKS
+            )
+        };
+        let view = base.proven_face(face);
+        let surface = view
             .surface()
-            .map_err(|_| CopyOutError::Unlinked {
-                what: "a row on a pending face",
+            .map_err(|_| CopyOutError::RowOnPendingFace {
+                half_edge,
+                face: view.key(),
             })?
             .clone();
         let earned = image
@@ -216,10 +229,16 @@ where
 
 /// One edge at the base: its spec minted and certified by the base's own
 /// door, at its ends' base points, its reach read on the source's value
-/// channel, its stated image the source's.
-fn edge_earned<T>(
-    body: &Body<T>,
+/// channel through `wedges`, its stated image the source's.
+///
+/// # Panics
+///
+/// Where a link from `edge` does not resolve: a body handed to a finish
+/// keeps every link ([`crate::live::OPERATORS_KEEP_LINKS`]).
+fn edge_earned<'w, T>(
+    body: &'w Body<T>,
     base: &Body<T::Value>,
+    wedges: &crate::wedge_reach::WedgeReach<'w, T>,
     edge: EdgeKey,
     curve: &geom_brep::EdgeCurve<T>,
     band: Band,
@@ -228,27 +247,28 @@ where
     T: AtRestPolicy,
     T::Value: AtRestPolicy,
 {
-    let unlinked = |what| CopyOutError::Unlinked { what };
-    let record = body.edges.get(edge).ok_or(unlinked("an edge"))?;
+    let record = body.proven_edge(edge).record();
     let point = |he: HalfEdgeKey| {
-        let start = base.half_edges.get(he)?.start;
-        base.points.get(base.vertices.get(start)?.point).copied()
+        let start =
+            crate::live::proven(&base.half_edges, he, crate::entity::EntityId::HalfEdge).start;
+        base.resolve_vertex_point(start, crate::live::Proven)
     };
-    let start = point(record.he_plus).ok_or(unlinked("an edge's start"))?;
-    let end = point(record.he_minus).ok_or(unlinked("an edge's end"))?;
+    let (start, end) = (point(record.he_plus), point(record.he_minus));
     let spec = MapScalar::crossed_to(curve, &ValueChannel);
-    let stated = match curve.description() {
-        geom_brep::EdgeDescription::OnPair { pair } => {
-            body.stated_pair_image(edge, *pair)
-                .map(|stated| geom_brep::StatedImage {
-                    surface: stated.surface,
-                    pcurve: MapScalar::crossed_to(&stated.pcurve, &ValueChannel),
-                })
-        }
-        _ => None,
+    let stated = curve
+        .description()
+        .resting_pair()
+        .and_then(|pair| body.stated_pair_image(edge, pair))
+        .map(|stated| geom_brep::StatedImage {
+            surface: stated.surface,
+            pcurve: MapScalar::crossed_to(&stated.pcurve, &ValueChannel),
+        });
+    let Some(reach) = wedges.edge(edge) else {
+        unreachable!(
+            "{edge:?} holds a certified curve, so its wedge reads one: {}",
+            crate::live::OPERATORS_KEEP_LINKS
+        )
     };
-    let reach = crate::wedge_reach::edge_wedge_reach(body, edge, band)
-        .ok_or(unlinked("an edge's reach"))?;
     let read = geom_brep::TangentFree::of(reach.bounds());
     crate::policy_lane::certify_stated(
         crate::policy_lane::Origin::Callers,

@@ -529,6 +529,20 @@ pub enum EdgeDescription<T: Real> {
 }
 
 impl<T: Real> EdgeDescription<T> {
+    /// The pair an `OnPair` edge rests on, whose spline side's stored
+    /// image certification meters as it stands; `None` on every other
+    /// description.
+    #[must_use]
+    pub fn resting_pair(&self) -> Option<SurfacePair> {
+        match *self {
+            EdgeDescription::OnPair { pair } => Some(pair),
+            EdgeDescription::Intersection { .. }
+            | EdgeDescription::TangentIntersection { .. }
+            | EdgeDescription::Chart(_)
+            | EdgeDescription::Scaffold(_) => None,
+        }
+    }
+
     /// Whether this is the scaffolding door: a description tier 3
     /// refuses at rest (`ScaffoldAtRest`).
     pub fn is_scaffold(&self) -> bool {
@@ -671,6 +685,18 @@ pub enum EdgeDescriptionSpec<T: Real> {
 }
 
 impl<T: Real> EdgeDescriptionSpec<T> {
+    /// [`EdgeDescription::resting_pair`] of a spec.
+    #[must_use]
+    pub fn resting_pair(&self) -> Option<SurfacePair> {
+        match *self {
+            EdgeDescriptionSpec::OnPair { pair, .. } => Some(pair),
+            EdgeDescriptionSpec::Intersection { .. }
+            | EdgeDescriptionSpec::TangentIntersection { .. }
+            | EdgeDescriptionSpec::Chart { .. }
+            | EdgeDescriptionSpec::Scaffold(_) => None,
+        }
+    }
+
     /// A locus the two distinct surfaces of `pair` under-determine.
     pub fn on_pair(pair: SurfacePair) -> Self {
         EdgeDescriptionSpec::OnPair {

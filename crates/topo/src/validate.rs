@@ -8557,10 +8557,10 @@ pub(crate) fn tier3_local_checks_marked<
         // the op metered it (`Body::stated_pair_image`, an
         // `OnPair` rim's wall image), so rest and op read one image. The
         // body is this door's input, so a span refusal is reported.
-        let stated = match curve.description() {
-            geom_brep::EdgeDescription::OnPair { pair } => body.stated_pair_image(edge_key, *pair),
-            _ => None,
-        };
+        let stated = curve
+            .description()
+            .resting_pair()
+            .and_then(|pair| body.stated_pair_image(edge_key, pair));
         let Ok(sides) = crate::readback::edge_sides(body, edge_key) else {
             continue;
         };
