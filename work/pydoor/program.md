@@ -2,7 +2,7 @@
 id: pydoor
 kind: program
 title: PYDOOR — the library's missing doors: what a Python or pncad caller still cannot say
-status: active
+status: ready
 opened: 2026-11-03
 group: api/python
 prefix: pydoor/
