@@ -96,3 +96,10 @@ Moved from `work/issues/` to `work/scalar/` on 2026-11-03, when the `work/issues
   `1 + 1e-12`, `spline_implicit::bracket`'s `next_up`,
   `spline_implicit::cells::Cells::near`'s `1e-9` pads): each is owed
   the computation at `Interval` this row asks for.
+
+- 2026-12-12 — U1's fix pass, from PR 9010's review: a fourth hit of
+  the same literal shape in production, `pair_section::ruling`'s
+  `past` (`distance·(1 − 1e-12) > reach·(1 + 1e-12)` on `f64` readings
+  of `Interval` hulls), beside `pair_section::farthest`'s `1 + 1e-12`
+  and `pcurve_cache::patch::Patch::over`'s `1 + 1e-12`. The three share
+  no home: each states its own relative literal.

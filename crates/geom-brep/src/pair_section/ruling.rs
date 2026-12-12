@@ -170,9 +170,10 @@ enum Reads {
 /// **A closed interval of a scalar**, its two ends read at the scalar:
 /// the sweep's enclosure of a quantity over a cell of the ruling angle.
 /// The ends are combined as an interval's are, so at `Interval` each end
-/// is itself an enclosure and the bound is certified; at `f64` each
-/// reading is widened by its rounding in the `f64` lane's sense
-/// ([`rounding_charge`]), the precedent of `gap`'s sweep.
+/// is itself an enclosure and the bound is certified; at `f64` a reading
+/// whose chain is charged its rounding ([`rounding_charge`]) is widened
+/// by it, and the ruled cone's discriminant and slope (a subtraction and a
+/// negation of values already charged) are read as computed.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Iv<T> {
     pub(crate) lo: T,
@@ -463,9 +464,12 @@ pub(crate) struct Cell<T> {
 impl<T: Real> Cell<T> {
     /// The cell `[lo, hi]`: the cosine and sine read at its ends, widened
     /// to `±1` where the cell holds a turning point of either, a turning
-    /// point on a cut held by both cells. Each turning point is held as
-    /// an `f64` neighbour of it, so a cell that holds the point holds
-    /// its constant.
+    /// point on a cut held by both cells. A cell's ends and each turning
+    /// point's constant are compared exactly. A cell whose ends lie on one
+    /// side of a constant is monotone up to the true turning point, which
+    /// the constant misses by at most half an ulp, so its ends bound the
+    /// cosine and sine: where the true point lies between an end and the
+    /// constant, that end's own value is the extreme to its rounding.
     pub(crate) fn new(lo: f64, hi: f64) -> Self {
         use core::f64::consts::{FRAC_PI_2, PI, TAU};
         // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — Cell::new:

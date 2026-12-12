@@ -593,8 +593,9 @@ const BRACKET_HALVINGS: u32 = 64;
 /// The least first step of [`bracket`]'s doubling, as a power of two of
 /// the window's narrower side: where `φ` reads zero (the wall's point on
 /// the partner) its own step is none, and from this one the doublings
-/// reach the window's width well inside [`BRACKET_DOUBLINGS`].
+/// reach the window's width inside [`BRACKET_DOUBLINGS`].
 const BRACKET_SEED: i32 = -32;
+const _: () = assert!(BRACKET_SEED.unsigned_abs() < BRACKET_DOUBLINGS);
 
 /// **The wall's point at `at`, bracketed on the section inside `window`**:
 /// `q`, an enclosure's centre of `S(at)`, and a metre bound on its
