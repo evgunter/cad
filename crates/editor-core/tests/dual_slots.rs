@@ -22,7 +22,7 @@ type Dual4 = Dual<f64, Slots<f64, 4>>;
 
 /// The document's continuous free parameters, in declaration order: the
 /// ones a seeding can name.
-fn params(doc: &ProfileDoc) -> Vec<VarId> {
+pub(crate) fn params(doc: &ProfileDoc) -> Vec<VarId> {
     doc.free_vars()
         .filter(|(_, free)| matches!(free, FreeVar::Continuous { .. }))
         .map(|(id, _)| id)
@@ -195,23 +195,6 @@ fn two_seedings_share_a_memo_entry_only_where_every_slot_agrees() {
     }
 }
 
-/// **At eight slots too**: the corpus row above at the other compiled
-/// count, on the documents with the most parameters (each costs nine
-/// builds). Red under a `Slots` whose `zip` or `map` is wrong past
-/// slot 3, which four slots cannot see.
-#[test]
-fn slot_i_of_an_eight_slot_build_is_the_one_slot_build_seeded_on_parameter_i() {
-    let mut docs = with_params(2);
-    docs.sort_by_key(|(_, ps)| core::cmp::Reverse(ps.len()));
-    docs.truncate(6);
-    assert!(!docs.is_empty(), "no corpus document has two parameters");
-    let mut compared = 0;
-    for (doc, ps) in &docs {
-        compared += slots_match_one_slot_runs::<Dual<f64, Slots<f64, 8>>>(doc, ps, 8);
-    }
-    assert!(compared > 0, "nothing compared");
-}
-
 /// **The corpus rows compare tangents that move**: in some document a
 /// node's word in slot 0 and in slot 1 each differs from its unseeded
 /// word and from the other's, so the rows above are not agreeing over
@@ -240,56 +223,6 @@ fn the_corpus_carries_a_derivative_in_two_slots_of_some_node() {
         live > 0,
         "no node carries a derivative in both seeded slots"
     );
-}
-
-/// **At `Dual<Interval>` through the evaluator**: slot `i` of a
-/// four-slot interval build is the one-slot interval build seeded on
-/// parameter `i`, value and tangent enclosure and decoration, node by
-/// node, on a closed-form document and one with a spline wall (the
-/// budget `m10_di_dual_corpus` runs the interval dual on). The `f64`
-/// rows cannot see the interval kinks' hull arms or decoration caps.
-#[test]
-fn slot_i_of_a_four_slot_interval_build_is_its_one_slot_interval_build() {
-    use geom_core::{DualInterval, Interval};
-    type DualInterval4 = Dual<Interval, Slots<Interval, 4>>;
-    let any = |seeding: Seeding| EvalOptions {
-        seeding,
-        ..EvalOptions::default()
-    };
-    let docs = corpus::documents();
-    let mut compared = 0;
-    for name in ["measured_web", "loft_prism"] {
-        let doc = docs
-            .iter()
-            .find(|d| d.name == name)
-            .unwrap_or_else(|| panic!("no corpus document {name}"));
-        let ps: Vec<VarId> = params(&doc.doc).into_iter().take(4).collect();
-        let many = editor_core::test_support::evaluate_any::<DualInterval4>(
-            &doc.doc,
-            None,
-            &CancelToken::new(),
-            &any(Seeding::of(ps.clone()).unwrap()),
-            Tol::witness(),
-        );
-        for slot in 0..4 {
-            let one = editor_core::test_support::evaluate_any::<DualInterval>(
-                &doc.doc,
-                None,
-                &CancelToken::new(),
-                &any(ps
-                    .get(slot)
-                    .map_or_else(Seeding::default, |&p| Seeding::one(p))),
-                Tol::witness(),
-            );
-            let (want, got) = (slot_words(&one, 0), slot_words(&many, slot));
-            assert_eq!(want.len(), got.len(), "{name}: node count, slot {slot}");
-            for (w, g) in want.iter().zip(&got) {
-                assert_eq!(w, g, "{name}: slot {slot} at node {:?}", w.0);
-                compared += 1;
-            }
-        }
-    }
-    assert!(compared > 0, "nothing compared");
 }
 
 /// **Two nodes share a content key only where every slot agrees**, read

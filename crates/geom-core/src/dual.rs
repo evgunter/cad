@@ -2943,8 +2943,22 @@ mod tests {
         ) where
             SlotCount<K>: Compiled,
         {
+            agree_over(ops(), ops(), values, tangents, bits, at);
+        }
+
+        /// [`agree`] over a given list of operations, at one slot and at K.
+        fn agree_over<T: KinkJacobian, const K: usize, B: PartialEq + core::fmt::Debug>(
+            one_slot: Vec<Op<T, T>>,
+            k_slots: Vec<Op<T, Slots<T, K>>>,
+            values: [T; 3],
+            tangents: [[T; K]; 3],
+            bits: impl Fn(T) -> B,
+            at: &str,
+        ) where
+            SlotCount<K>: Compiled,
+        {
             let many = |j: usize| Dual::new(values[j], Slots(tangents[j]));
-            for ((name, f1), (_, fk)) in ops::<T, T>().into_iter().zip(ops::<T, Slots<T, K>>()) {
+            for ((name, f1), (_, fk)) in one_slot.into_iter().zip(k_slots) {
                 let got = fk(many(0), many(1), many(2));
                 for slot in (0..K).map(TangentSlot) {
                     let one = |j: usize| Dual::new(values[j], tangents[j][slot.0]);
@@ -2957,6 +2971,16 @@ mod tests {
                     );
                 }
             }
+        }
+
+        /// An enclosure as the words two runs are compared by: its bounds'
+        /// bits and its decoration.
+        fn interval_words(x: Interval) -> (u64, u64, String) {
+            (
+                Bounds::lo(x).to_bits(),
+                Bounds::hi(x).to_bits(),
+                format!("{:?}", x.decoration()),
+            )
         }
 
         /// Three tangents per argument, distinct in every slot, NaN and
@@ -3035,13 +3059,7 @@ mod tests {
             fn ts<const K: usize>(pool: &[Interval; 8]) -> [[Interval; K]; 3] {
                 core::array::from_fn(|j| core::array::from_fn(|i| pool[(i + 3 * j) % 8]))
             }
-            let bits = |x: Interval| {
-                (
-                    Bounds::lo(x).to_bits(),
-                    Bounds::hi(x).to_bits(),
-                    format!("{:?}", x.decoration()),
-                )
-            };
+            let bits = interval_words;
             for (at, v) in points {
                 agree::<Interval, 4, _>(v, ts(&pool), bits, at);
                 agree::<Interval, 8, _>(v, ts(&pool), bits, at);
@@ -3125,6 +3143,171 @@ mod tests {
             assert!(Dual::<f64>::seeded(2.0, TangentSlot(1)).is_none());
             assert_eq!(<f64 as Tangent<f64>>::SLOTS, 1);
             assert_eq!(<Slots<f64, 8> as Tangent<f64>>::SLOTS, 8);
+        }
+
+        /// The formula sites [`ops`] leaves out, but for the harmonic
+        /// composite: the span door's hull and clip, and `scale_pow2`,
+        /// which a dual takes from the trait's default.
+        fn more_ops<T, D>() -> Vec<Op<T, D>>
+        where
+            T: KinkJacobian + crate::spline::SpanLocate,
+            D: Tangent<T>,
+        {
+            use crate::spline::SpanLocate;
+            vec![
+                ("enclosure_hull", |a, b, _| a.enclosure_hull(b)),
+                ("clip_to", |a, _, _| a.clip_to(-0.5, 0.5)),
+                ("scale_pow2", |a, _, _| a.scale_pow2(0.25)),
+            ]
+        }
+
+        /// The harmonic composite ([`Real::harmonic_belly`]), whose value
+        /// is the base scalar's exact form: the costly one of the list.
+        fn harmonic<T: KinkJacobian, D: Tangent<T>>() -> Vec<Op<T, D>> {
+            vec![("harmonic_belly", |a, b, c| {
+                let (zero, one) = (Dual::still(T::zero()), Dual::still(T::one()));
+                Real::harmonic_belly(
+                    crate::StoredHarmonic {
+                        at: [a, b, c],
+                        axis: [zero, zero, one],
+                        u_ref: [one, zero, zero],
+                        semi: (c, b),
+                        phase: (a, zero),
+                    },
+                    [b, c, a],
+                    [c, a, b],
+                )
+            })]
+        }
+
+        /// **The sites beside the operation list, slot for slot**: red
+        /// under a span hull that hulls slot 0 into every slot, and under
+        /// a composite whose tangent is taken from one slot.
+        #[test]
+        fn the_span_door_and_the_harmonic_composite_agree_slot_for_slot() {
+            let bits = f64::to_bits;
+            let (off, nan) = ([0.3, -0.7, 2.5], [f64::NAN, 1.0, 2.0]);
+            agree_over::<f64, 4, _>(more_ops(), more_ops(), off, f64_tangents(), bits, "f64");
+            agree_over::<f64, 8, _>(more_ops(), more_ops(), nan, f64_tangents(), bits, "NaN");
+            agree_over::<f64, 4, _>(harmonic(), harmonic(), off, f64_tangents(), bits, "f64");
+            let iv = Interval::from_bounds;
+            let pool = [
+                iv(1.0, 1.0),
+                iv(-2.0, 3.0),
+                iv(0.25, 0.5),
+                iv(-7.0, -6.0),
+                iv(0.0, 0.0),
+                iv(-1.0, 4.0).sqrt(),
+                iv(-1e300, 1e300),
+                iv(2.0, 2.0),
+            ];
+            let bits = interval_words;
+            let t4: [[Interval; 4]; 3] =
+                core::array::from_fn(|j| core::array::from_fn(|i| pool[(i + 3 * j) % 8]));
+            let t8: [[Interval; 8]; 3] =
+                core::array::from_fn(|j| core::array::from_fn(|i| pool[(i + 3 * j) % 8]));
+            let apart = [iv(0.25, 0.375), iv(-0.75, -0.5), iv(2.0, 2.5)];
+            let straddle = [iv(-1.0, 1.0), iv(-2.0, 0.5), iv(0.5, 1.0)];
+            agree_over::<Interval, 4, _>(more_ops(), more_ops(), apart, t4, bits, "apart");
+            agree_over::<Interval, 8, _>(more_ops(), more_ops(), straddle, t8, bits, "a straddle");
+        }
+
+        /// **A poisoned tangent stays in its slot, at `Interval`**: an
+        /// empty and a NaI tangent among clean ones, through every
+        /// operation on and off the kinks. Red under a hull or a settle
+        /// that reads another slot.
+        #[test]
+        fn an_empty_or_nai_tangent_stays_in_its_own_slot_at_interval() {
+            let iv = Interval::from_bounds;
+            let empty = iv(-4.0, -1.0).sqrt();
+            let nai = Interval::from_f64(f64::NAN);
+            assert!(Bounds::lo(empty).is_nan() && Bounds::lo(nai).is_nan());
+            let pool = [
+                iv(1.0, 1.0),
+                empty,
+                iv(0.25, 0.5),
+                nai,
+                iv(0.0, 0.0),
+                iv(-7.0, -6.0),
+                iv(f64::NEG_INFINITY, f64::INFINITY),
+                iv(2.0, 2.0),
+            ];
+            let bits = interval_words;
+            for (at, v) in [
+                ("a straddle", [iv(-1.0, 1.0), iv(-2.0, 0.5), iv(0.5, 1.0)]),
+                ("separated", [iv(1.0, 2.0), iv(3.0, 4.0), iv(-2.0, -1.0)]),
+                ("point zero", [iv(0.0, 0.0), iv(2.0, 2.0), iv(-3.0, -3.0)]),
+            ] {
+                let t4: [[Interval; 4]; 3] =
+                    core::array::from_fn(|j| core::array::from_fn(|i| pool[(i + 3 * j) % 8]));
+                let t8: [[Interval; 8]; 3] =
+                    core::array::from_fn(|j| core::array::from_fn(|i| pool[(i + 5 * j) % 8]));
+                agree::<Interval, 4, _>(v, t4, bits, at);
+                agree::<Interval, 8, _>(v, t8, bits, at);
+                agree_over::<Interval, 8, _>(more_ops(), more_ops(), v, t8, bits, at);
+            }
+        }
+
+        /// **A kink's decoration cap settles every slot**: a decided kink
+        /// whose deciding value is `Trv` (a sign-definite `Trv` sign under
+        /// `copysign`, a `Trv` decision above and below zero under the
+        /// select, a `Trv` winner under `min`/`max`) over tangents that
+        /// are all `Com`, so the cap is the only thing that lowers a slot.
+        /// Red under a settle applied to slot 0 alone.
+        #[test]
+        fn a_trv_deciding_value_caps_every_slot_of_a_decided_kink() {
+            let iv = Interval::from_bounds;
+            let trv = iv(-1.0, 4.0).sqrt() + iv(1.0, 1.0);
+            assert_eq!(format!("{:?}", trv.decoration()), "Trv");
+            assert!(Bounds::lo(trv) >= 1.0, "sign-definite");
+            let pool = [
+                iv(1.0, 1.0),
+                iv(-2.0, 3.0),
+                iv(0.25, 0.5),
+                iv(-7.0, -6.0),
+                iv(0.0, 0.0),
+                iv(4.0, 5.0),
+                iv(-1.0, 1.0),
+                iv(2.0, 2.0),
+            ];
+            let bits = interval_words;
+            for (at, v) in [
+                ("a definite Trv sign", [iv(2.0, 3.0), trv, iv(1.0, 2.0)]),
+                (
+                    "a Trv decision above zero",
+                    [trv, iv(5.0, 6.0), iv(-2.0, -1.0)],
+                ),
+                (
+                    "a Trv decision below zero",
+                    [-trv, iv(-6.0, -5.0), iv(1.0, 2.0)],
+                ),
+            ] {
+                let t4: [[Interval; 4]; 3] =
+                    core::array::from_fn(|j| core::array::from_fn(|i| pool[(i + 3 * j) % 8]));
+                let t8: [[Interval; 8]; 3] =
+                    core::array::from_fn(|j| core::array::from_fn(|i| pool[(i + 3 * j) % 8]));
+                agree::<Interval, 4, _>(v, t4, bits, at);
+                agree::<Interval, 8, _>(v, t8, bits, at);
+            }
+        }
+
+        /// **A value is a plain constant only with every slot exactly
+        /// zero**: one moving slot, wherever it is, is no constant. Red
+        /// under a read of slot 0 alone.
+        #[test]
+        fn a_dual_moving_in_any_one_slot_is_no_plain_constant() {
+            use crate::spline::SpanLocate;
+            let still = Dual::<f64, Slots<f64, 4>>::still(2.5);
+            assert_eq!(still.plain_constant(), Some(2.5));
+            for slot in (0..4).map(TangentSlot) {
+                let moving = Dual::<f64, Slots<f64, 4>>::seeded(2.5, slot).unwrap();
+                assert_eq!(moving.plain_constant(), None, "slot {}", slot.0);
+                let nan = moving * Dual::still(f64::NAN);
+                assert_eq!(nan.plain_constant(), None, "a NaN slot {}", slot.0);
+            }
+            let last =
+                Dual::<Interval, Slots<Interval, 8>>::seeded(Interval::one(), TangentSlot(7));
+            assert_eq!(last.unwrap().plain_constant(), None);
         }
     }
 }

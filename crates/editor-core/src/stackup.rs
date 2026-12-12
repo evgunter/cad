@@ -2483,6 +2483,23 @@ mod tests {
         assert!(text.contains("the dual's alone"), "{text}");
     }
 
+    /// **A pass that does not carry the entry's parameter refuses at the
+    /// binding**: a derivative is read by parameter, so a pass seeded on
+    /// another one was built over other options than its entry's, and is
+    /// never that other parameter's derivative under this entry's name.
+    /// Red under a read of the pass's tangent whatever it carries.
+    #[test]
+    fn a_pass_seeded_on_another_parameter_refuses_at_the_binding() {
+        let (doc, depth, thickness) = slab(1.0);
+        let record = Record::new(&doc, &record_run(&doc), thickness).expect("binds");
+        let pass = pass_run(&doc, depth);
+        // `thickness` is a variable of this document the pass did not seed.
+        match record.read(&doc, &pass, thickness, thickness, &Chamber::LocalOnly) {
+            Err(Unread::Binding(v)) => assert_eq!(v, BindingViolation::Options),
+            other => panic!("a pass not carrying the parameter must refuse: {other:?}"),
+        }
+    }
+
     /// **A pass from another revision, tolerance or parts set refuses
     /// at the binding**, before its measured value is read.
     #[test]

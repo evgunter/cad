@@ -413,7 +413,8 @@ pub fn value_digest_nodes<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
 /// [`value_digest_nodes`]' feed with one TANGENT slot of a dual fed
 /// beside each value: what a differential between two dual runs'
 /// derivatives quantifies over (a slot past the tangent's count feeds a
-/// word of its own). At a scalar with no tangent it is the value feed.
+/// word of its own), at a dual over `f64` and over `Interval` alike. At
+/// a scalar with no tangent it is the value feed.
 pub fn tangent_digest_nodes<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
     ev: &Evaluation<T>,
     slot: geom_core::TangentSlot,

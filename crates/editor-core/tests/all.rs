@@ -199,6 +199,8 @@ mod door_step_order;
 mod dsc_checks;
 #[path = "dual_slots.rs"]
 mod dual_slots;
+#[path = "dual_slots_counts.rs"]
+mod dual_slots_counts;
 #[path = "e4_dual_door.rs"]
 mod e4_dual_door;
 #[path = "e6_drive_over_a_loft_at_interval.rs"]
