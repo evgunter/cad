@@ -143,7 +143,7 @@ fn a_planar_lamina_bounds_no_region_and_refuses() {
             );
             for delta in [2e-2, 1e-2, 5e-3, 2e-3] {
                 assert_eq!(
-                    mesh::tessellate(&body, delta, tol).map(|_| ()),
+                    mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, tol).map(|_| ()),
                     Err(TessellateError::BoundaryBoundsNoRegion { face: seed }),
                     "{name}, at rest {at_rest}, δ = {delta:e}"
                 );
@@ -238,7 +238,7 @@ fn a_spline_rim_only_cap_refuses_at_the_domain_door() {
     topo::mint_pcurves(&mut body, tol).unwrap();
     assert!(topo::validate_geometric(&body, tol).is_err(), "tier 3");
     for delta in [1e-1, 1e-2] {
-        let got = mesh::tessellate(&body, delta, tol).map(|_| ());
+        let got = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, tol).map(|_| ());
         assert!(
             matches!(
                 &got,
@@ -294,7 +294,7 @@ fn a_spline_lamina_bounds_no_region_and_refuses() {
         );
         for delta in [1e-1, 1e-2] {
             assert_eq!(
-                mesh::tessellate(&body, delta, tol).map(|_| ()),
+                mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, tol).map(|_| ()),
                 Err(TessellateError::BoundaryBoundsNoRegion { face: seed }),
                 "{name}, δ = {delta:e}"
             );
@@ -379,7 +379,7 @@ fn a_lens_of_two_short_arcs_meshes_at_a_coarse_delta() {
     .unwrap();
     topo::mint_pcurves(&mut body, tol).unwrap();
     for delta in [1e-1, 2e-2] {
-        let mesh = mesh::tessellate(&body, delta, tol)
+        let mesh = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, tol)
             .unwrap_or_else(|e| panic!("δ = {delta:e}: the lens meshes: {e:?}"));
         let lens = mesh
             .patches
@@ -516,7 +516,7 @@ fn a_face_holding_a_retraced_ring_refuses_for_its_orientation() {
         // The seed face is first in arena order, so `tessellate` answers
         // for it; the lamina face behind it bounds nothing.
         assert_eq!(
-            mesh::tessellate(&body, delta, tol).map(|_| ()),
+            mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, tol).map(|_| ()),
             Err(TessellateError::TrimLoopOrientation { face: seed.face }),
             "δ = {delta:e}"
         );

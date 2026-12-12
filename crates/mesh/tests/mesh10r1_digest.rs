@@ -31,7 +31,7 @@ fn fnv(h: &mut u64, x: u64) {
 /// Hash one body's mesh at one delta; `None` when the body refuses
 /// (hashed as a distinguished value so a refusal that becomes a mesh
 /// moves the digest).
-fn hash_body(body: &Body<f64>, delta: f64) -> u64 {
+fn hash_body(body: &topo::AtRestBody<f64>, delta: f64) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     match mesh::tessellate(body, delta, Tol::witness()) {
         Ok(m) => {
@@ -65,7 +65,7 @@ fn hash_body(body: &Body<f64>, delta: f64) -> u64 {
 
 #[test]
 fn r1_d9_digest_over_a_reviewer_corpus() {
-    let corpus: Vec<(&str, Body<f64>)> = vec![
+    let corpus: Vec<(&str, topo::AtRestBody<f64>)> = vec![
         ("l_prism", l_prism()),
         ("holed_prism", holed_prism()),
         ("rounded_prism", rounded_prism()),
@@ -77,7 +77,7 @@ fn r1_d9_digest_over_a_reviewer_corpus() {
         ("donut", donut()),
         ("wedge", wedge()),
         ("axis_wedge", axis_wedge()),
-        ("keyway", witness_bodies::keyway().0),
+        ("keyway", topo::test_support::finished("the body", witness_bodies::keyway().0, geom_core::Tol::witness())),
     ];
     let mut total: u64 = 0xcbf2_9ce4_8422_2325;
     for delta in [0.05_f64, 0.1, 0.3] {

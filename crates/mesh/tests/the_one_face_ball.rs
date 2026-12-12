@@ -89,10 +89,10 @@ fn the_one_face_ball_meshes_as_the_ball_or_its_void_from_either_pole() {
             Ok(()),
             "{name}: the one-face ball is tier-3 valid"
         );
-        common::check_mesh_acceptance(&ball, DELTA, Some(BALL));
+        common::check_mesh_acceptance(&topo::test_support::finished("the body", ball.clone(), geom_core::Tol::witness()), DELTA, Some(BALL));
 
         let void = ball.revert().expect("the one-face ball reverts");
-        let inside_out = mesh::tessellate(&void, DELTA, tol()).expect("the reverted ball meshes");
+        let inside_out = mesh::tessellate(&topo::test_support::finished("the body", void.clone(), geom_core::Tol::witness()), DELTA, tol()).expect("the reverted ball meshes");
         assert_eq!(
             check_mesh(&inside_out),
             Ok(()),
@@ -128,9 +128,9 @@ fn a_split_wrap_edge_is_one_strip_whichever_half_the_walk_opens_on() {
                 .split_edge(wraps, t, tol())
                 .unwrap_or_else(|e| panic!("{name} t {t}: split the wrap edge: {e:?}"));
             assert_eq!(ball.edges().count(), 2, "{name} t {t}: two edges");
-            common::check_mesh_acceptance(&ball, DELTA, Some(BALL));
+            common::check_mesh_acceptance(&topo::test_support::finished("the body", ball.clone(), geom_core::Tol::witness()), DELTA, Some(BALL));
             let void = ball.revert().expect("the split ball reverts");
-            let inside_out = mesh::tessellate(&void, DELTA, tol())
+            let inside_out = mesh::tessellate(&topo::test_support::finished("the body", void.clone(), geom_core::Tol::witness()), DELTA, tol())
                 .unwrap_or_else(|e| panic!("{name} t {t}: the reverted ball meshes: {e:?}"));
             assert_eq!(
                 check_volume(&inside_out, -volume, area, DELTA),
@@ -143,7 +143,7 @@ fn a_split_wrap_edge_is_one_strip_whichever_half_the_walk_opens_on() {
                 .split_edge(split.new_edge, 0.5 * (t + PI), tol())
                 .unwrap_or_else(|e| panic!("{name} t {t}: split the far piece: {e:?}"));
             assert_eq!(thrice.edges().count(), 3, "{name} t {t}: three edges");
-            common::check_mesh_acceptance(&thrice, DELTA, Some(BALL));
+            common::check_mesh_acceptance(&topo::test_support::finished("the body", thrice.clone(), geom_core::Tol::witness()), DELTA, Some(BALL));
         }
     }
 }
@@ -170,10 +170,10 @@ fn the_one_face_spindle_meshes_as_its_revolve() {
                 )
             };
             let two_bands = mesh::validate::signed_volume(
-                &mesh::tessellate(&lemon(), DELTA, tol()).expect("the lemon meshes"),
+                &mesh::tessellate(&topo::test_support::finished("the body", lemon(), geom_core::Tol::witness()), DELTA, tol()).expect("the lemon meshes"),
             );
             let one = one_wrap_edge(lemon(), pole);
-            let mesh = mesh::tessellate(&one, DELTA, tol())
+            let mesh = mesh::tessellate(&topo::test_support::finished("the body", one.clone(), geom_core::Tol::witness()), DELTA, tol())
                 .unwrap_or_else(|e| panic!("bulge {bulge} {name}: the one-face lemon: {e:?}"));
             assert_eq!(
                 check_mesh(&mesh),
@@ -185,7 +185,7 @@ fn the_one_face_spindle_meshes_as_its_revolve() {
                 (volume - two_bands).abs() < 0.05 * two_bands,
                 "bulge {bulge} {name}: volume {volume} against the revolve's {two_bands}"
             );
-            let void = mesh::tessellate(&one.revert().expect("reverts"), DELTA, tol())
+            let void = mesh::tessellate(&topo::test_support::finished("the body", one.revert().expect("reverts"), geom_core::Tol::witness()), DELTA, tol())
                 .unwrap_or_else(|e| panic!("bulge {bulge} {name}: the reverted lemon: {e:?}"));
             let inside = mesh::validate::signed_volume(&void);
             assert!(
@@ -255,7 +255,7 @@ fn a_slit_between_the_tips_is_not_the_strip() {
         .find(|&f| f != ball_face)
         .unwrap();
     assert_eq!(
-        mesh::tessellate(&body, DELTA, tol()).map(|_| ()),
+        mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), DELTA, tol()).map(|_| ()),
         Err(mesh::TessellateError::SelfTouchingTrimLoop { face: slit_face })
     );
 }
@@ -332,7 +332,7 @@ fn a_wrap_tip_cap_meshes_off_its_rim() {
             Ok(()),
             "the {name} cap is tier-3 valid"
         );
-        let m = common::check_mesh_acceptance(&body, DELTA, Some(exact));
+        let m = common::check_mesh_acceptance(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), DELTA, Some(exact));
         assert_eq!(
             digest(&m),
             pinned,

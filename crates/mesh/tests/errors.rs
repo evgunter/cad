@@ -70,7 +70,7 @@ fn an_mvfs_seed_face_is_refused() {
     let seed = body
         .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
         .unwrap();
-    match tessellate(&body, 0.1, Tol::witness()) {
+    match tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.1, Tol::witness()) {
         Err(TessellateError::UnsupportedSurface { face }) => assert_eq!(face, seed.face),
         other => panic!("expected UnsupportedSurface, got {:?}", other.map(|_| ())),
     }

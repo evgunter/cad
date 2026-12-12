@@ -2488,7 +2488,7 @@ pub fn step_clear_of(
     }
     .ok_or_else(|| StepClearFault::NotOneBody { input: spoken() })?;
     let measured = |chord: f64| {
-        pncad::mesh::tessellate(body.body(), chord, tol).map_err(|error| {
+        pncad::mesh::tessellate(body.holding().at_f64(), chord, tol).map_err(|error| {
             StepClearFault::Unmeasured {
                 input: spoken(),
                 error,

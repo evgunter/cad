@@ -89,27 +89,27 @@ fn fnv_str(h: &mut u64, s: &str) {
 fn corpus() -> Vec<(&'static str, Body<f64>)> {
     let (above, _) = d9_mesh_goldens::tilted_halves();
     vec![
-        ("l_prism", l_prism()),
-        ("holed_prism", holed_prism()),
-        ("wedge", wedge()),
-        ("rounded_prism", rounded_prism()),
-        ("ball", ball()),
-        ("cone", cone()),
-        ("washer", washer()),
-        ("donut", donut()),
-        ("tilted_above", above),
-        ("loft_prism", d9_mesh_goldens::nurbs_bodies::loft_prism()),
+        ("l_prism", l_prism().into_body()),
+        ("holed_prism", holed_prism().into_body()),
+        ("wedge", wedge().into_body()),
+        ("rounded_prism", rounded_prism().into_body()),
+        ("ball", ball().into_body()),
+        ("cone", cone().into_body()),
+        ("washer", washer().into_body()),
+        ("donut", donut().into_body()),
+        ("tilted_above", above.into_body()),
+        ("loft_prism", d9_mesh_goldens::nurbs_bodies::loft_prism().into_body()),
     ]
 }
 
 fn through(memo: &mut PatchMemo, body: &Body<f64>, delta: f64) -> Tessellation {
-    tessellate_with(body, delta, Tol::witness(), memo).expect("the body meshes through the memo")
+    tessellate_with(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, Tol::witness(), memo).expect("the body meshes through the memo")
 }
 
 #[test]
 fn the_memo_answers_the_plain_doors_mesh_on_a_miss_and_on_a_hit() {
     for (name, body) in corpus() {
-        let plain = digest(&tessellate(&body, DELTA, Tol::witness()).expect("the body meshes"));
+        let plain = digest(&tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), DELTA, Tol::witness()).expect("the body meshes"));
         let faces = body.faces().count();
         let mut memo = PatchMemo::new();
 
@@ -164,7 +164,7 @@ fn the_memo_answers_the_plain_doors_mesh_on_a_miss_and_on_a_hit() {
         let finer = through(&mut memo, &body, DELTA / 2.0);
         assert_eq!(
             digest(&finer.mesh),
-            digest(&tessellate(&body, DELTA / 2.0, Tol::witness()).unwrap()),
+            digest(&tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), DELTA / 2.0, Tol::witness()).unwrap()),
             "{name}: the finer picture is the plain door's too"
         );
         assert_eq!(
@@ -265,7 +265,7 @@ fn misses_between(before: &Body<f64>, after: &Body<f64>) -> Vec<usize> {
     // And the answer is the plain door's, whatever was reused.
     assert_eq!(
         digest(&second.mesh),
-        digest(&tessellate(after, DELTA, Tol::witness()).unwrap()),
+        digest(&tessellate(&topo::test_support::finished("the body", after.clone(), geom_core::Tol::witness()), DELTA, Tol::witness()).unwrap()),
         "the memo-assisted mesh of the edited body is the fresh one"
     );
     missed
@@ -843,7 +843,7 @@ fn the_trimmed_lane_hits_when_only_the_face_across_an_edge_changes() {
     // The wall's boundary is the same points: its polylines, edge for
     // edge, carry bit-identical positions in both meshes.
     let rims = |body: &Body<f64>| -> Vec<Vec<[u64; 3]>> {
-        let mesh = tessellate(body, DELTA, Tol::witness()).unwrap();
+        let mesh = tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), DELTA, Tol::witness()).unwrap();
         let mut held: Vec<topo::EdgeKey> = body
             .half_edges()
             .filter(|(h, _)| body.face_of_half_edge(*h) == Some(wall))
@@ -891,7 +891,7 @@ fn the_trimmed_lane_misses_when_only_the_sense_flips() {
     let sense = flipped.face(wall).unwrap().sense();
     flipped.set_face_sense(wall, !sense).unwrap();
 
-    let fresh = tessellate(&flipped, DELTA, Tol::witness());
+    let fresh = tessellate(&topo::test_support::finished("the body", flipped.clone(), geom_core::Tol::witness()), DELTA, Tol::witness());
     assert!(
         matches!(
             fresh,
@@ -902,7 +902,7 @@ fn the_trimmed_lane_misses_when_only_the_sense_flips() {
     let mut memo = PatchMemo::new();
     through(&mut memo, &base, DELTA);
     memo.end_picture();
-    let replayed = tessellate_with(&flipped, DELTA, Tol::witness(), &mut memo);
+    let replayed = tessellate_with(&topo::test_support::finished("the body", flipped.clone(), geom_core::Tol::witness()), DELTA, Tol::witness(), &mut memo);
     assert_eq!(
         format!("{:?}", replayed.as_ref().map(|t| digest(&t.mesh))),
         format!("{:?}", fresh.as_ref().map(digest)),

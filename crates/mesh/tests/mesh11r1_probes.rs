@@ -13,7 +13,7 @@ use common::witness_bodies::{apex_crossing_bowtie, pole_crossing_half_cap};
 use geom_core::Tol;
 use topo::Body;
 
-fn outcome(body: &Body<f64>, delta: f64) -> String {
+fn outcome(body: &topo::AtRestBody<f64>, delta: f64) -> String {
     let tol = Tol::witness();
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
@@ -55,7 +55,7 @@ fn r1_both_witnesses_at_every_delta() {
     let mut rows = Vec::new();
     for (name, body) in [("half-cap", &sphere_body), ("bow-tie", &cone_body)] {
         for delta in [0.5, 0.3, 0.2, 0.1, 0.05, 0.02] {
-            let got = outcome(body, delta);
+            let got = outcome(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta);
             println!("R1 {name} delta={delta}: {got}");
             rows.push((name, delta, got));
         }

@@ -52,7 +52,7 @@ const MINOR: f64 = 1.0;
 /// (`V = π` each), the full circle's two rim vertex circles at
 /// `φ = ±π/2`, and on a partial sweep two planar caps whose edges are
 /// meridian semicircles.
-fn tube(major: f64, sweep: Revolution<f64>) -> Body<f64> {
+fn tube(major: f64, sweep: Revolution<f64>) -> topo::AtRestBody<f64> {
     let lp = bulge_loop(vec![
         (Point2::new(major, -MINOR), 1.0),
         (Point2::new(major, MINOR), 1.0),
@@ -60,7 +60,6 @@ fn tube(major: f64, sweep: Revolution<f64>) -> Body<f64> {
     revolve(&validated(vec![lp]), axis_y(), sweep, Tol::witness())
         .unwrap()
         .body
-        .into_body()
 }
 
 /// The derivation's steps, re-derived: `h_u = √(4δ/((1+β)(R+r)))`,

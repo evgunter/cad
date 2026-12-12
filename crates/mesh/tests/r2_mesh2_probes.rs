@@ -33,7 +33,7 @@ fn validated(plane: SketchPlane<f64>, loops: Vec<ProfileLoop<f64>>) -> Validated
 }
 
 /// A prism whose sketch frame is skewed by ν (the unit's own carrier).
-fn skewed(nu: f64, loops: Vec<ProfileLoop<f64>>, h: f64) -> Body<f64> {
+fn skewed(nu: f64, loops: Vec<ProfileLoop<f64>>, h: f64) -> topo::AtRestBody<f64> {
     let plane = sketch_from_axes(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(1.0, 0.0, nu),
@@ -50,7 +50,6 @@ fn skewed(nu: f64, loops: Vec<ProfileLoop<f64>>, h: f64) -> Body<f64> {
     )
     .expect("extrude")
     .body
-    .into_body()
 }
 
 /// PROBE A — the disclaimed diagonal corner, made SYSTEMATIC rather

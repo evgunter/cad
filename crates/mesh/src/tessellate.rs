@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use geom::Surface;
 use geom_core::k_stats::{self, Detached};
 use geom_core::{Band, Point3, Tol};
-use topo::{Body, FaceKey};
+use topo::{AtRestBody, Body, FaceKey};
 
 use crate::budget;
 use crate::chords::{compute_chords, edge_ends};
@@ -176,7 +176,11 @@ impl Patch {
 /// loops have no reading in one sheet of its chart, empty loops, dangling
 /// keys, resolution overflow, certificate failure (a split's halves
 /// included), CDT insertion failure.
-pub fn tessellate(body: &Body<f64>, chordal: f64, tol: Tol) -> Result<Mesh, TessellateError> {
+pub fn tessellate(
+    body: &AtRestBody<f64>,
+    chordal: f64,
+    tol: Tol,
+) -> Result<Mesh, TessellateError> {
     tessellate_impl(body, chordal, tol, None).map(|(mesh, _)| mesh)
 }
 
@@ -222,7 +226,7 @@ pub struct Tessellation {
 ///
 /// As [`tessellate`].
 pub fn tessellate_with(
-    body: &Body<f64>,
+    body: &AtRestBody<f64>,
     chordal: f64,
     tol: Tol,
     memo: &mut PatchMemo,
@@ -423,11 +427,12 @@ struct FaceWork<'m> {
 /// The one implementation behind both doors: `memo` is `None` for
 /// [`tessellate`] and the path is then exactly the memo-free one.
 fn tessellate_impl(
-    body: &Body<f64>,
+    finished: &AtRestBody<f64>,
     chordal: f64,
     tol: Tol,
     memo: Option<&mut PatchMemo>,
 ) -> Result<(Mesh, PatchKeys), TessellateError> {
+    let body: &Body<f64> = finished;
     if !(chordal.is_finite() && chordal > 0.0) {
         return Err(TessellateError::InvalidChordalTolerance { value: chordal });
     }
@@ -1249,7 +1254,11 @@ mod patch_tests {
         #[should_panic(expected = "after the join split every side two patches had inside")]
         fn a_mesh_whose_patches_overuse_a_side_does_not_join() {
             let tol = geom_core::Tol::witness();
-            let body = sweep::test_support::cube::<f64>(1.0, tol);
+            let body = sweep::test_support::finished(
+                "the cube",
+                sweep::test_support::cube::<f64>(1.0, tol),
+                tol,
+            );
             let mesh = crate::tessellate(&body, 0.1, tol).expect("the cube meshes");
             let shared_below = 1 + mesh
                 .boundaries

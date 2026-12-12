@@ -19,7 +19,7 @@ use topo::{Body, EdgeKey};
 /// The die pip fixture's name.
 const DIE_PIP: &str = "die pip (boolean cut)";
 
-fn fixtures() -> Vec<(&'static str, Body<f64>)> {
+fn fixtures() -> Vec<(&'static str, topo::AtRestBody<f64>)> {
     let pi = core::f64::consts::PI;
     vec![
         ("ball", ball()),
@@ -121,7 +121,7 @@ fn every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume() {
 /// A partial-revolve sphere band — the pole-to-pole wedge whose
 /// walk is hardest (`revolves.rs`'s `survives_sphere_wedges_...`
 /// shape), absent from the sweep until the review asked for it.
-fn sphere_band(theta: f64) -> Body<f64> {
+fn sphere_band(theta: f64) -> topo::AtRestBody<f64> {
     let lp = bulge_loop(vec![
         (Point2::new(0.0, -1.0), 1.0),
         (Point2::new(0.0, 1.0), 0.0),
@@ -134,10 +134,9 @@ fn sphere_band(theta: f64) -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
-fn wedge(theta: f64) -> Body<f64> {
+fn wedge(theta: f64) -> topo::AtRestBody<f64> {
     let lp = ProfileLoop::polygon([
         Point2::new(1.0, 0.0),
         Point2::new(2.0, 0.0),
@@ -152,14 +151,13 @@ fn wedge(theta: f64) -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// Axis-touching partial wedge (`tests/common::axis_wedge`): the
 /// axis edge is an ordinary boundary edge shared by the two caps,
 /// which is one of the two shapes an earlier review lane built
 /// *because the walk is hardest there*.
-fn axis_wedge(theta: f64) -> Body<f64> {
+fn axis_wedge(theta: f64) -> topo::AtRestBody<f64> {
     let lp = ProfileLoop::polygon([
         Point2::new(0.0, 0.0),
         Point2::new(1.0, 0.0),
@@ -174,14 +172,13 @@ fn axis_wedge(theta: f64) -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// The mirror-nappe diamond (`review_m2_pr6_walk_shapes.rs`'s
 /// `diamond_profile`): a downward-opening cone under a partial
 /// revolve, so the nappe walls carry junction u/v assignments —
 /// the other hardest-walk shape.
-fn mirror_nappe(theta: f64) -> Body<f64> {
+fn mirror_nappe(theta: f64) -> topo::AtRestBody<f64> {
     let lp = ProfileLoop::polygon([
         Point2::new(1.0, 0.0),
         Point2::new(2.0, 1.0),
@@ -195,14 +192,13 @@ fn mirror_nappe(theta: f64) -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// The die pip (`sweep`'s `m5_s13_pips` shape): a 4 × 4 × 1 slab
 /// with a radius-0.5 ball subtracted 0.2 above its top face. The
 /// cavity's sphere face is the only curved face in this crate's
 /// reach that a BOOLEAN produced rather than a sweep.
-fn die_pip() -> Body<f64> {
+fn die_pip() -> topo::AtRestBody<f64> {
     let lp = <ProfileLoop<f64> as RawLoop<f64>>::polygon([
         Point2::new(0.0, 0.0),
         Point2::new(4.0, 0.0),
@@ -239,12 +235,12 @@ fn die_pip() -> Body<f64> {
     let slab = topo::test_support::finished("the die slab", slab, Tol::witness());
     let ball = topo::test_support::finished("the die ball", ball, Tol::witness());
     let cut = topo::boolean::subtract(&slab, &ball, Tol::witness()).expect("the die pip cuts");
-    (*cut.body().expect("a pip is a dent, not a void").body).clone()
+    topo::test_support::finished("the body", (*cut.body().expect("a pip is a dent, not a void").body).clone(), geom_core::Tol::witness())
 }
 
 /// A fixture's volume and area, measured by props on the body as built
 /// (a revolve, which tier 3 is not asked to pass here).
-fn enclosed(body: &Body<f64>) -> (f64, f64) {
+fn enclosed(body: &topo::AtRestBody<f64>) -> (f64, f64) {
     // Raw door: a revolve as built here, with no tier-3 pass asked of it;
     // the rows read its volume and area, not its validity.
     let m = topo::test_support::measure_unvalidated(
@@ -271,9 +267,9 @@ fn enclosed(body: &Body<f64>) -> (f64, f64) {
 /// that swallows them lets a fixture stop contributing without any
 /// row going red. The caller asserts the skip list is empty.
 fn split_each_edge_then_place(
-    body: &Body<f64>,
+    body: &topo::AtRestBody<f64>,
     fracs: &[f64],
-) -> (Vec<(usize, Body<f64>)>, Vec<String>) {
+) -> (Vec<(usize, topo::AtRestBody<f64>)>, Vec<String>) {
     // Deliberately irrational-ish (see `split_and_placed_frustum_wedge`):
     // an axis-aligned or dyadic placement keeps the sub-edge
     // azimuths bitwise equal and the rows below go green for the
@@ -349,8 +345,8 @@ fn a_split_band_wider_than_a_half_turn_meshes_its_own_volume() {
     let theta = TAU - 1e-3;
     for (name, body) in [
         ("sphere band", sphere_band(theta)),
-        ("lemon band", revolved(0.5, theta)),
-        ("apple band", revolved(1.6, theta)),
+        ("lemon band", topo::test_support::finished("the body", revolved(0.5, theta), geom_core::Tol::witness())),
+        ("apple band", topo::test_support::finished("the body", revolved(1.6, theta), geom_core::Tol::witness())),
     ] {
         let (volume, area) = enclosed(&body);
         // The band's two meridians; the third edge is the axis, the caps'.
@@ -384,7 +380,7 @@ fn a_split_band_wider_than_a_half_turn_meshes_its_own_volume() {
                 .split_edge(ek, t0 + (t1 - t0) * frac, Tol::witness())
                 .unwrap_or_else(|e| panic!("{name} {ek:?}@{frac}: split: {e:?}"));
             let void = split.revert().unwrap();
-            for (what, solid, sign) in [("solid", &split, 1.0), ("void", &void, -1.0)] {
+            for (what, solid, sign) in [("solid", &split, 1.0), ("void", &topo::test_support::finished("the body", void.clone(), geom_core::Tol::witness()), -1.0)] {
                 for delta in [0.1, 0.02] {
                     let mesh = mesh::tessellate(solid, delta, Tol::witness())
                         .unwrap_or_else(|e| panic!("{name} {what} {ek:?}@{frac} δ {delta}: {e:?}"));
@@ -442,7 +438,7 @@ fn a_placed_band_wider_than_a_half_turn_meshes_its_own_volume() {
 /// Nothing here is a kernel back door: `split_edge` is public API,
 /// and the same topology is what every STEP exporter emits when a
 /// vertex lands on an otherwise-straight face boundary.
-fn split_and_placed_frustum_wedge() -> Body<f64> {
+fn split_and_placed_frustum_wedge() -> topo::AtRestBody<f64> {
     let lp = ProfileLoop::polygon([
         Point2::new(0.5, 0.0),
         Point2::new(2.0, 0.0),
@@ -478,11 +474,11 @@ fn split_and_placed_frustum_wedge() -> Body<f64> {
         Affine3::rotation_about_axis(Point3::origin(), irr, 1.0 / 3.0).linear,
         Vec3::new(0.117, -0.339_1, 5.001_7),
     );
-    topo::transform_rigid(
+    topo::test_support::finished("the body", topo::transform_rigid(
         &body,
         &geom_core::test_support::rigid(&placement, Tol::witness()),
     )
-    .unwrap()
+    .unwrap(), geom_core::Tol::witness())
 }
 
 /// **A split then placed swept face meshes** (issue #653): the frustum

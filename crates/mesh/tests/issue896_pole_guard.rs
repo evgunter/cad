@@ -41,7 +41,7 @@ use topo::Body;
 
 /// The annular band profile with its top vertex `rho` off the axis,
 /// on the unit sphere about the origin.
-fn band_body(rho: f64) -> Result<Body<f64>, RevolveError> {
+fn band_body(rho: f64) -> Result<topo::AtRestBody<f64>, RevolveError> {
     let (h, rc) = (0.5f64.sin(), 0.5f64.cos());
     let yt = (1.0 - rho * rho).sqrt();
     let bulge = ((yt.atan2(rho) - h.atan2(rc)) / 4.0).tan();

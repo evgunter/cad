@@ -262,7 +262,7 @@ fn assert_refuses_at_the_lifts_door(
         (true, true),
         "{name}: both props doors admit the face"
     );
-    let got = mesh::tessellate(body, delta, Tol::witness()).map(|_| ());
+    let got = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, Tol::witness()).map(|_| ());
     assert!(
         matches!(&got, Err(mesh::TessellateError::DomainUnread { face, cause: c })
             if *face == first_face_on(body, kind) && cause(c)),
@@ -347,7 +347,7 @@ fn the_one_seam_sphere_is_the_wrap_strip_once_its_rows_are_minted() {
             .all(|e| matches!(e, topo::ValidationError::ScaffoldingStrutVertex { .. }))),
         "the one-seam sphere's ends are strut tips at tier 2: {tier_2:?}"
     );
-    let unminted = mesh::tessellate(&body, 0.05, Tol::witness()).map(|_| ());
+    let unminted = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.05, Tol::witness()).map(|_| ());
     assert!(
         matches!(
             &unminted,
@@ -357,7 +357,7 @@ fn the_one_seam_sphere_is_the_wrap_strip_once_its_rows_are_minted() {
         "the unminted one-seam sphere stores no lift for the lane to read: {unminted:?}"
     );
     topo::mint_pcurves(&mut body, Tol::witness()).expect("the one-seam sphere's rows mint");
-    common::check_mesh_acceptance(&body, 0.05, Some((4.0 * PI / 3.0, 4.0 * PI)));
+    common::check_mesh_acceptance(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.05, Some((4.0 * PI / 3.0, 4.0 * PI)));
 }
 
 /// **The sphere slit bounded by two COINCIDENT edges**, and what answers
@@ -391,7 +391,7 @@ fn two_coincident_edges_have_no_lift_for_the_walk_to_read() {
     );
     let answer = |body: &Body<f64>| {
         let answered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            mesh::tessellate(body, 0.05, tol)
+            mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.05, tol)
         }));
         match &answered {
             Err(payload) => {
@@ -492,7 +492,7 @@ fn a_hemisphere_pair_refuses_at_the_lifts_door() {
         (true, false),
         "the shape door admits it; the branch door is what refuses"
     );
-    let got = mesh::tessellate(&body, 0.05, Tol::witness()).map(|_| ());
+    let got = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.05, Tol::witness()).map(|_| ());
     assert!(
         matches!(&got, Err(mesh::TessellateError::DomainUnread { cause, .. }) if winds(cause)),
         "{got:?}"

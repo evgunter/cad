@@ -32,7 +32,7 @@ fn tessellate_refuses_null_scaffold_typed() {
     )
     .validate(Tol::witness())
     .unwrap();
-    let mut body: Body<f64> = extrude(
+    let mut body: topo::AtRestBody<f64> = topo::test_support::finished("the body", extrude(
         &profile,
         Extrusion::Distance {
             depth: 1.0,
@@ -42,7 +42,7 @@ fn tessellate_refuses_null_scaffold_typed() {
     )
     .unwrap()
     .body
-    .into_body();
+    .into_body(), geom_core::Tol::witness());
     let mesh_before = tessellate(&body, 0.01, Tol::witness()).unwrap();
     let v = body.vertices().next().map(|(k, _)| k).unwrap();
     let he = body.get_vertex(v).unwrap().emanating.unwrap();

@@ -47,7 +47,7 @@ fn mixdigest(words: impl IntoIterator<Item = u64>) -> u64 {
     h
 }
 
-fn body_tour() -> Vec<(&'static str, Body<f64>)> {
+fn body_tour() -> Vec<(&'static str, topo::AtRestBody<f64>)> {
     vec![
         ("ball", ball()),
         ("cone", cone()),
@@ -118,7 +118,7 @@ fn r2r_independent_byte_digest() {
 /// `Body` home. This copy stays separate because an independent
 /// instrument that re-derives its subject is evidence in a way one that
 /// imports it is not.
-fn pole_crossing_half_cap() -> Body<f64> {
+fn pole_crossing_half_cap() -> topo::AtRestBody<f64> {
     let tol = Tol::witness();
     let rim_r = (1.0f64 - 0.25).sqrt();
     let a = Point3::new(rim_r, 0.0, 0.5);
@@ -180,7 +180,7 @@ fn pole_crossing_half_cap() -> Body<f64> {
         tol,
     )
     .unwrap();
-    body
+    topo::test_support::finished("the body", body, geom_core::Tol::witness())
 }
 
 /// **What `tessellate` does on the π-rad witness, at both δ rows.**

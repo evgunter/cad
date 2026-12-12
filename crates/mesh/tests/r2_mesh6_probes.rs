@@ -53,7 +53,7 @@ fn interior_census(m: &mesh::Mesh) -> (u32, Vec<(usize, usize, usize)>) {
 
 #[test]
 fn r2_interior_grid_census_over_the_corpus() {
-    let bodies: Vec<(&str, Body<f64>)> = vec![
+    let bodies: Vec<(&str, topo::AtRestBody<f64>)> = vec![
         ("ball", ball()),
         ("cone", cone()),
         ("l_prism", l_prism()),
@@ -89,7 +89,7 @@ fn r2_interior_grid_census_over_the_corpus() {
 /// verdict over the whole corpus.
 #[test]
 fn r2_seam_and_pairing_census_over_the_corpus() {
-    let bodies: Vec<(&str, Body<f64>)> = vec![
+    let bodies: Vec<(&str, topo::AtRestBody<f64>)> = vec![
         ("ball", ball()),
         ("cone", cone()),
         ("l_prism", l_prism()),
@@ -184,7 +184,7 @@ fn r2_scaffold_strut_body_through_tessellate() {
     );
     println!(
         "R2-SCAF closed cube tessellate = {:?}",
-        mesh::tessellate(&body, 0.1, tol).map(|m| m.patches.len())
+        mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.1, tol).map(|m| m.patches.len())
     );
 
     // Now the scaffolding strut: tier-1 legal, tier-2 invalid.
@@ -201,7 +201,7 @@ fn r2_scaffold_strut_body_through_tessellate() {
         topo::validate_closed(&body).is_err()
     );
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        mesh::tessellate(&body, 0.1, tol).map(|m| m.patches.len())
+        mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.1, tol).map(|m| m.patches.len())
     }));
     match r {
         Ok(v) => println!("R2-SCAF with strut: tessellate = {v:?}  (NO PANIC)"),

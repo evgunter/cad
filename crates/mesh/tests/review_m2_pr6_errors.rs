@@ -96,7 +96,7 @@ fn survives_certificate_exceeded_unreachable_over_body_sweep() {
         ball(),
         cone(),
         donut(),
-        extreme_torus.into_body(),
+        topo::test_support::finished("the body", extreme_torus.into_body(), geom_core::Tol::witness()),
         flat_cone.into_body(),
     ] {
         for delta in [3.0, 0.7, 0.09, 0.013] {

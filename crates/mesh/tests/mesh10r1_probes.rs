@@ -82,7 +82,7 @@ fn split_donut(i: usize, fracs: &[f64]) -> Body<f64> {
     for f in fracs {
         body.split_edge(ek, t0 + f * (t1 - t0), tol).unwrap();
     }
-    body
+    body.into_body()
 }
 
 /// **The matrix, re-measured.** Every edge of the tour donut at both
@@ -165,7 +165,7 @@ fn r1_split_seam_donut_mesh_measured() {
         (1, &[0.5][..]),
     ] {
         let m0 = mesh::tessellate(&donut(), 0.1, tol).unwrap();
-        let m = mesh::tessellate(&split_donut(i, fracs), 0.1, tol).unwrap();
+        let m = mesh::tessellate(&topo::test_support::finished("the body", split_donut(i, fracs), geom_core::Tol::witness()), 0.1, tol).unwrap();
         let wt = mesh::validate::check_mesh(&m).map_err(|e| format!("{e:?}"));
         let key = |mm: &mesh::Mesh| {
             let mut v: Vec<[u64; 3]> = mm
@@ -266,7 +266,7 @@ fn r1_a_reparametrised_split_child_refuses_at_the_fold() {
             construction_state(&body, &split_points(&base, seam, &[0.5]));
             println!(
                 "tessellate: {:?}",
-                mesh::tessellate(&body, 0.1, tol)
+                mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.1, tol)
                     .map(|m| m.positions.len())
                     .map_err(|e| format!("{e:?}"))
             );
@@ -279,7 +279,7 @@ fn r1_a_reparametrised_split_child_refuses_at_the_fold() {
             let meet = geom_brep::props::PropsError::SpanUncertified {
                 what: "props_meridian_pieces_meet",
             };
-            let mesh = mesh::tessellate(&body, 0.1, tol)
+            let mesh = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.1, tol)
                 .expect("the chart lane reads the stored lift, which the shift leaves");
             mesh::validate::check_mesh(&mesh).expect("a closed manifold");
             let split_face = receipts(&body)

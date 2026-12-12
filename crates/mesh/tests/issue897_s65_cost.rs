@@ -51,7 +51,7 @@ fn issue897_guard_cost_report() {
     if !armed() {
         return;
     }
-    let bodies: Vec<(&str, Body<f64>)> = vec![
+    let bodies: Vec<(&str, topo::AtRestBody<f64>)> = vec![
         ("ball", ball()),
         ("cone", cone()),
         ("l_prism", l_prism()),

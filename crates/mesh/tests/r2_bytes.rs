@@ -23,7 +23,7 @@ fn fnv(bytes: &[u8], h: &mut u64) {
     }
 }
 
-fn band(rho: f64) -> Body<f64> {
+fn band(rho: f64) -> topo::AtRestBody<f64> {
     let (hh, rc) = (0.5f64.sin(), 0.5f64.cos());
     let yt = (1.0 - rho * rho).sqrt();
     let bulge = ((yt.atan2(rho) - hh.atan2(rc)) / 4.0).tan();
@@ -41,12 +41,11 @@ fn band(rho: f64) -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 #[test]
 fn r2_byte_stability_report() {
-    let bodies: Vec<(&str, Body<f64>)> = vec![
+    let bodies: Vec<(&str, topo::AtRestBody<f64>)> = vec![
         ("ball", ball()),
         ("cone", cone()),
         ("l_prism", l_prism()),

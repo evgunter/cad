@@ -476,7 +476,7 @@ impl Mesh {
 /// and the validators already set.
 pub(crate) fn tessellate(
     py: Python<'_>,
-    body: &pncad::topo::Body<f64>,
+    body: &pncad::topo::AtRestBody<f64>,
     chordal: &Length,
 ) -> PyResult<Mesh> {
     let tol = pncad::tolerance::Tol::witness();

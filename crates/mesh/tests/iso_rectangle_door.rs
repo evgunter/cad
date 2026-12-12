@@ -55,7 +55,7 @@ fn the_keyway_is_decided_no_rectangle_by_props_rim_level() {
         }),
         "a U-shaped iso domain is decided by the ONE named predicate"
     );
-    let got = mesh::tessellate(&minted(body), 0.05, Tol::witness()).map(|_| ());
+    let got = mesh::tessellate(&topo::test_support::finished("the body", minted(body), geom_core::Tol::witness()), 0.05, Tol::witness()).map(|_| ());
     assert!(
         matches!(got, Err(TessellateError::TrimLoopOrientation { face: other }) if other != face),
         "the keyway face meshes on the chart lane: {got:?}"
@@ -78,7 +78,7 @@ fn the_oblique_lens_is_decided_no_rectangle_at_the_shape_door() {
         }),
         "a tilted plane section of a sphere is not an iso curve"
     );
-    let got = mesh::tessellate(&minted(body), 0.05, Tol::witness()).map(|_| ());
+    let got = mesh::tessellate(&topo::test_support::finished("the body", minted(body), geom_core::Tol::witness()), 0.05, Tol::witness()).map(|_| ());
     assert!(
         matches!(
             &got,
@@ -150,7 +150,7 @@ fn split_seam_donut(fracs: &[f64]) -> (topo::Body<f64>, (f64, f64)) {
         body.split_edge(seam, t0 + f * (t1 - t0), tol)
             .expect("splitting the seam meridian");
     }
-    (body, (t0, t1))
+    (body.into_body(), (t0, t1))
 }
 
 /// What every props consumer answers on each face of `body`, keyed by
@@ -247,7 +247,7 @@ fn a_split_seam_donut_meshes_and_measures_as_the_unsplit_donut() {
         ));
     }
     let m0 = mesh::tessellate(&base, 0.1, tol).expect("the unsplit donut meshes");
-    let m = mesh::tessellate(&body, 0.1, tol).expect("the split-seam donut meshes");
+    let m = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.1, tol).expect("the split-seam donut meshes");
     mesh::validate::check_mesh(&m).expect("watertight");
     let bits = |m: &mesh::Mesh| {
         let mut v: Vec<[u64; 3]> = m
@@ -403,7 +403,7 @@ fn split_children_partition_the_parent_edges_own_parametrisation() {
                 .any(|(fk, _)| door(&shifted, fk) == Err(meet.clone())),
             "{fracs:?}: the shape door refuses the shifted child"
         );
-        let mesh = mesh::tessellate(&shifted, 0.1, tol)
+        let mesh = mesh::tessellate(&topo::test_support::finished("the body", shifted.clone(), geom_core::Tol::witness()), 0.1, tol)
             .unwrap_or_else(|e| panic!("{fracs:?}: the chart lane reads the stored lift: {e:?}"));
         mesh::validate::check_mesh(&mesh)
             .unwrap_or_else(|e| panic!("{fracs:?}: a closed manifold: {e:?}"));
@@ -429,7 +429,7 @@ fn a_zero_width_slit_passes_the_door_and_refuses_at_its_complement() {
         Ok(()),
         "every rim of the slit face is at an extreme; the door cannot see a slit"
     );
-    let got = mesh::tessellate(&minted(body), 0.05, Tol::witness()).map(|_| ());
+    let got = mesh::tessellate(&topo::test_support::finished("the body", minted(body), geom_core::Tol::witness()), 0.05, Tol::witness()).map(|_| ());
     assert!(
         matches!(got, Err(TessellateError::TrimLoopOrientation { face: f }) if f != face),
         "{got:?}"

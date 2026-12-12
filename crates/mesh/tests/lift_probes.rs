@@ -120,7 +120,7 @@ fn cone_sections() -> Vec<Named> {
     );
     let c1_brick = posed(
         "C1's brick",
-        brick((-3.0, 3.0), (-6.0, 0.0), (-3.0, 3.0), tol()),
+        topo::test_support::finished("the body", brick::<f64>((-3.0, 3.0), (-6.0, 0.0), (-3.0, 3.0), tol()), geom_core::Tol::witness()),
         Affine3::translation(Point3::new(0.0, 0.5, 0.0) - Point3::origin()) * turn,
     );
     out.extend(six_bodies(
@@ -172,7 +172,7 @@ fn pipe_and_bars() -> Vec<Named> {
     }
     let turned = posed(
         "the turned bar",
-        brick((-1.1, 1.1), (0.2, 0.7), (-0.15, 0.15), tol()),
+        topo::test_support::finished("the body", brick::<f64>((-1.1, 1.1), (0.2, 0.7), (-0.15, 0.15), tol()), geom_core::Tol::witness()),
         Affine3::rotation_about_axis(Point3::new(0.0, 0.45, 0.0), Vec3::new(1.0, 0.0, 0.0), 0.3),
     );
     out.extend(six_bodies("the bar turned 0.3", &pipe, &turned));
@@ -200,7 +200,7 @@ fn cone_and_box() -> Vec<Named> {
     );
     let wedge = posed(
         "the box",
-        brick((0.0, 6.0), (0.0, 6.0), (-3.0, 3.0), tol()),
+        topo::test_support::finished("the body", brick::<f64>((0.0, 6.0), (0.0, 6.0), (-3.0, 3.0), tol()), geom_core::Tol::witness()),
         Affine3::translation(edge - Point3::origin()) * turn,
     );
     six_bodies("T1", &t1_cone(), &wedge)
@@ -212,11 +212,11 @@ fn ball_across_a_wall() -> Vec<Named> {
     let r = 0.3;
     let ball = posed(
         "the ball",
-        revolved_about_y(
+        topo::test_support::finished("the body", revolved_about_y(
             vec![(Point2::new(0.0, -r), 1.0), (Point2::new(0.0, r), 0.0)],
             Revolution::Full,
             tol(),
-        ),
+        ), geom_core::Tol::witness()),
         Affine3::translation(Vec3::new(0.5, 0.0, 0.0)),
     );
     [
@@ -260,7 +260,7 @@ fn lofts() -> Vec<Named> {
         ("the creased loft [0, 1, 0]".to_owned(), creased),
         (
             "the twisted blade".to_owned(),
-            lofted_blade(&[0.0, 1.0, 2.0, 3.0], 0.4, 3),
+            lofted_blade(&[0.0, 1.0, 2.0, 3.0], 0.4, 3).into_body(),
         ),
     ]
 }
@@ -287,17 +287,17 @@ fn rim(z: f64, r: f64) -> Curve3<f64> {
 fn common_swept() -> Vec<Named> {
     let named = |name: &str, body: Body<f64>| (name.to_owned(), body);
     vec![
-        named("common::l_prism", common::l_prism()),
-        named("common::holed_prism", common::holed_prism()),
-        named("common::rounded_prism", common::rounded_prism()),
-        named("common::ball", common::ball()),
-        named("common::cone", common::cone()),
-        named("common::cone_wedge(1, 1)", common::cone_wedge(1.0, 1.0)),
-        named("common::sphere_wedge(1)", common::sphere_wedge(1.0)),
-        named("common::washer", common::washer()),
-        named("common::donut", common::donut()),
-        named("common::wedge", common::wedge()),
-        named("common::axis_wedge", common::axis_wedge()),
+        named("common::l_prism", common::l_prism().into_body()),
+        named("common::holed_prism", common::holed_prism().into_body()),
+        named("common::rounded_prism", common::rounded_prism().into_body()),
+        named("common::ball", common::ball().into_body()),
+        named("common::cone", common::cone().into_body()),
+        named("common::cone_wedge(1, 1)", common::cone_wedge(1.0, 1.0).into_body()),
+        named("common::sphere_wedge(1)", common::sphere_wedge(1.0).into_body()),
+        named("common::washer", common::washer().into_body()),
+        named("common::donut", common::donut().into_body()),
+        named("common::wedge", common::wedge().into_body()),
+        named("common::axis_wedge", common::axis_wedge().into_body()),
     ]
 }
 
@@ -766,7 +766,7 @@ fn has_seam(body: &Body<f64>, fk: FaceKey) -> bool {
 fn loops_of(name: &str, body: &Body<f64>, samples: usize) -> Vec<LoopFact> {
     let mut out = Vec::new();
     for (fk, face) in body.faces() {
-        let chart = kind_of(body, fk);
+        let chart = kind_of(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), fk);
         if chart == SurfaceKind::Plane {
             continue;
         }
@@ -1201,13 +1201,13 @@ fn door_built() -> Vec<Named> {
     out.extend(common_swept());
     out.extend([
         ("the T1 cone".to_owned(), Body::clone(&t1_cone())),
-        ("the pipe".to_owned(), rod(1.0, -2.0, 4.0)),
+        ("the pipe".to_owned(), rod(1.0, -2.0, 4.0).into_body()),
         (
             "the z-poled ball".to_owned(),
             ball_poled_z(SQRT_2, Vec3::zero(), tol()),
         ),
-        ("the vessel quarter".to_owned(), vessel_quarter()),
-        ("the klein elbow".to_owned(), klein_elbow(0.275)),
+        ("the vessel quarter".to_owned(), vessel_quarter().into_body()),
+        ("the klein elbow".to_owned(), klein_elbow(0.275).into_body()),
     ]);
     out
 }
@@ -1325,7 +1325,7 @@ fn the_unminted_witnesses_store_no_lift_and_mint_one() {
     let band = geom_core::Band::linear(tol()).expect("the probes' band");
     for (name, body) in &built {
         for (fk, _) in body.faces() {
-            if kind_of(body, fk) == SurfaceKind::Plane {
+            if kind_of(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), fk) == SurfaceKind::Plane {
                 continue;
             }
             let door = body.face_lift(fk, band);
@@ -1454,13 +1454,13 @@ fn verdict(body: &Body<f64>) -> (Vec<String>, [bool; 3], Vec<String>) {
     ];
     let meshed = [1e-2, 1e-3]
         .into_iter()
-        .map(|delta| match mesh::tessellate(body, delta, tol()) {
+        .map(|delta| match mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, tol()) {
             Ok(_) => "meshed".to_owned(),
             Err(mesh::TessellateError::DomainUnread { face, cause }) => {
                 format!(
                     "DomainUnread {} on a {:?}",
                     cause.name(),
-                    kind_of(body, face)
+                    kind_of(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), face)
                 )
             }
             Err(e) => format!("{e:?}"),
@@ -1793,17 +1793,17 @@ fn the_spiric_bounded_torus_walls_outer_loop_is_a_simple_polygon() {
 fn a_lift_runs_along_the_apex_row_through_the_faces_turn() {
     let funnel = revolved(&[(0.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
     let sample: Vec<Named> = vec![
-        ("common::cone".to_owned(), common::cone()),
+        ("common::cone".to_owned(), common::cone().into_body()),
         ("the T1 cone".to_owned(), Body::clone(&t1_cone())),
-        ("the funnel".to_owned(), funnel),
+        ("the funnel".to_owned(), funnel.into_body()),
         (
             "common::cone_wedge(1, 1)".to_owned(),
-            common::cone_wedge(1.0, 1.0),
+            common::cone_wedge(1.0, 1.0).into_body(),
         ),
-        ("common::ball".to_owned(), common::ball()),
+        ("common::ball".to_owned(), common::ball().into_body()),
         (
             "common::sphere_wedge(1)".to_owned(),
-            common::sphere_wedge(1.0),
+            common::sphere_wedge(1.0).into_body(),
         ),
     ];
     let facts = census(&sample, SAMPLES);
@@ -1981,7 +1981,7 @@ fn lone_ring_into(kind: SurfaceKind, top: bool, at: Point3<f64>) -> (Body<f64>, 
             && topo::validate(&body).is_ok(),
         "{kind:?}: the face holds one ring, a lone vertex, and the body validates"
     );
-    (body, fk)
+    (body.into_body(), fk)
 }
 
 /// One door's answer, as bytes: the patches and the positions' bits where
@@ -2033,21 +2033,21 @@ fn a_lone_ring_answers_alike_through_both_doors() {
         let (body, _) = lone_ring_into(kind, true, at);
         let twin = rod(1.0, -2.0, 4.0);
         for delta in [0.1, 1e-2] {
-            let plain = door_answer(mesh::tessellate(&body, delta, tol()));
+            let plain = door_answer(mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, tol()));
             let fresh = door_answer(
-                mesh::tessellate_with(&body, delta, tol(), &mut mesh::PatchMemo::new())
+                mesh::tessellate_with(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, tol(), &mut mesh::PatchMemo::new())
                     .map(|t| t.mesh),
             );
             let mut memo = mesh::PatchMemo::new();
             mesh::tessellate_with(&twin, delta, tol(), &mut memo)
                 .unwrap_or_else(|e| panic!("δ {delta}: the twin meshes, got {e:?}"));
             let after =
-                door_answer(mesh::tessellate_with(&body, delta, tol(), &mut memo).map(|t| t.mesh));
+                door_answer(mesh::tessellate_with(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, tol(), &mut memo).map(|t| t.mesh));
             // And the other way round: the ringed face first, then its
             // twin through the same memo, which meshes as it does plain.
             let mut memo = mesh::PatchMemo::new();
             let first =
-                door_answer(mesh::tessellate_with(&body, delta, tol(), &mut memo).map(|t| t.mesh));
+                door_answer(mesh::tessellate_with(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, tol(), &mut memo).map(|t| t.mesh));
             let twin_after =
                 door_answer(mesh::tessellate_with(&twin, delta, tol(), &mut memo).map(|t| t.mesh));
             let twin_plain = door_answer(mesh::tessellate(&twin, delta, tol()));

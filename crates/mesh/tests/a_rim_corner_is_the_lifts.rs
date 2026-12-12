@@ -23,7 +23,7 @@ fn tol() -> Tol {
 
 /// Each face of `kind`, with its triangle count at `delta`, in arena
 /// order.
-fn counts(body: &Body<f64>, kind: SurfaceKind, delta: f64) -> Vec<usize> {
+fn counts(body: &topo::AtRestBody<f64>, kind: SurfaceKind, delta: f64) -> Vec<usize> {
     let mesh = mesh::tessellate(body, delta, tol()).expect("the body meshes");
     mesh.patches
         .iter()
@@ -33,7 +33,7 @@ fn counts(body: &Body<f64>, kind: SurfaceKind, delta: f64) -> Vec<usize> {
 }
 
 /// A 4 × 4 × 1 block with a ball of radius 0.5 centred on its top face.
-fn hemisphere_boss() -> Body<f64> {
+fn hemisphere_boss() -> topo::AtRestBody<f64> {
     let block = finished(
         "block",
         brick::<f64>((0.0, 4.0), (0.0, 4.0), (0.0, 1.0), tol()),
@@ -50,12 +50,11 @@ fn hemisphere_boss() -> Body<f64> {
         .expect("a body")
         .body
         .clone()
-        .into_body()
 }
 
 /// A ring torus (tube radius 0.5 about a circle of radius 2) less the
 /// slab `y ≥ 0`.
-fn donut_less_a_slab() -> Body<f64> {
+fn donut_less_a_slab() -> topo::AtRestBody<f64> {
     let donut = finished(
         "donut",
         revolved_about_y(
@@ -76,7 +75,6 @@ fn donut_less_a_slab() -> Body<f64> {
         .expect("a body")
         .body
         .clone()
-        .into_body()
 }
 
 #[test]

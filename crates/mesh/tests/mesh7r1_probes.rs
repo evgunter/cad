@@ -88,7 +88,7 @@ fn a_pole_crossing_meridian_arc_passes_the_door_on_both_faces() {
 
 fn report_tessellate(name: &str, body: &Body<f64>, delta: f64, tol: Tol) {
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        mesh::tessellate(body, delta, tol)
+        mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, tol)
     }));
     let got = match outcome {
         Ok(got) => got,
@@ -424,7 +424,7 @@ fn a_split_rim_donut_meshes_and_measures() {
 fn report_keyway_and_lens_raw_outcomes() {
     let tol = Tol::witness();
     for (name, (body, face)) in [("keyway", keyway()), ("lens", oblique_lens())] {
-        let got = mesh::tessellate(&body, 0.05, tol);
+        let got = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.05, tol);
         match &got {
             Ok(m) => println!(
                 "PROBE {name} face {face:?}: Ok positions={} triangles/patch={:?} check_mesh={:?}",
@@ -456,7 +456,7 @@ fn report_keyway_and_lens_raw_outcomes() {
 fn report_band_arm_under_the_runs_eps() {
     let tol = Tol::witness();
     println!("PROBE eps = {:e}", tol.eps());
-    let got = mesh::tessellate(&Body::<f64>::new(), 0.1, tol).map(|m| m.positions.len());
+    let got = mesh::tessellate(&topo::test_support::finished("the body", Body::<f64>::new(), geom_core::Tol::witness()), 0.1, tol).map(|m| m.positions.len());
     println!("PROBE empty body at this eps: {got:?}");
     let is_band = matches!(got, Err(TessellateError::Band { .. }));
     println!("PROBE band arm reached: {is_band}");
@@ -508,7 +508,7 @@ fn a_pole_crossing_arc_is_refused_by_the_branch_door_not_the_shape_door() {
         ),
         "issue 1598: the complement refuses typed; got {mp:?}"
     );
-    let got = mesh::tessellate(&body, 0.1, tol).map(|_| ());
+    let got = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.1, tol).map(|_| ());
     assert!(
         matches!(
             &got,

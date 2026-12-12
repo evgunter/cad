@@ -62,7 +62,7 @@ fn meridian_by_latitude() -> Curve3<f64> {
 /// anything and which `check_mesh` verdict the whole mesh gets. Payload
 /// numbers are dropped on purpose: they move with δ and ε, and the rows
 /// pin dispositions.
-fn disposition(body: &Body<f64>, kind: SurfaceKind, delta: f64) -> String {
+fn disposition(body: &topo::AtRestBody<f64>, kind: SurfaceKind, delta: f64) -> String {
     let tol = Tol::witness();
     let answered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         mesh::tessellate(body, delta, tol)
@@ -106,7 +106,7 @@ fn disposition(body: &Body<f64>, kind: SurfaceKind, delta: f64) -> String {
 /// strut added from the rim's `t = 0` vertex up to latitude `tip`,
 /// inside the sphere face — so that face's loop is the two rim arcs and
 /// the strut walked up and back.
-fn cap_with_a_spur(tip: f64) -> Body<f64> {
+fn cap_with_a_spur(tip: f64) -> topo::AtRestBody<f64> {
     let tol = Tol::witness();
     let z = 0.5_f64;
     let rim = Curve3::circle(
@@ -150,7 +150,7 @@ fn cap_with_a_spur(tip: f64) -> Body<f64> {
         tol,
     )
     .unwrap();
-    body
+    topo::test_support::finished("the body", body, geom_core::Tol::witness())
 }
 
 /// **A strutted cap outside the contract and the valid seamed cap, at
@@ -174,7 +174,7 @@ fn a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned
     );
     let measured: Vec<(&str, f64, String)> = [
         ("a strut short of the pole", strutted),
-        ("the valid seamed cap", seamed),
+        ("the valid seamed cap", topo::test_support::finished("the body", seamed, geom_core::Tol::witness())),
     ]
     .into_iter()
     .flat_map(|(name, body)| {

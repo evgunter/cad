@@ -21,7 +21,7 @@ use topo::construction::{FaceSurface, MefSite, MevSite};
 /// Re-derived rather than imported (`mesh8r2_probes.rs` keeps another
 /// copy, and `common::witness_bodies` the shared one): an independent
 /// instrument over its own subject.
-fn pole_crossing_half_cap() -> Body<f64> {
+fn pole_crossing_half_cap() -> topo::AtRestBody<f64> {
     let tol = Tol::witness();
     let z = 0.5_f64;
     let r = (1.0 - z * z).sqrt();
@@ -83,12 +83,12 @@ fn pole_crossing_half_cap() -> Body<f64> {
         tol,
     )
     .unwrap();
-    body
+    topo::test_support::finished("the body", body, geom_core::Tol::witness())
 }
 
 /// Tessellates under `catch_unwind` and returns what happened as text:
 /// the panic's first line, or the `Ok`/`Err` shape with `check_mesh`.
-fn tessellate_outcome(body: &Body<f64>, delta: f64) -> String {
+fn tessellate_outcome(body: &topo::AtRestBody<f64>, delta: f64) -> String {
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
     let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

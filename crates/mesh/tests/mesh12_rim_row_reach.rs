@@ -341,7 +341,7 @@ fn the_mesh_lane_refuses_the_rim_only_cap_typed_at_zero_gap_and_in_the_band() {
     for gap in [0.0, 1.5 * tol.eps() / RS] {
         let body = two_level_rim_cap(gap).unwrap();
         let first = first_face(&body);
-        let got = mesh::tessellate(&body, 1e-4, tol).map(|_| ());
+        let got = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 1e-4, tol).map(|_| ());
         assert!(
             matches!(&got, Err(mesh::TessellateError::DomainUnread { face, cause })
                 if *face == first && matches!(**cause, Door::Gap(_))),
@@ -350,7 +350,7 @@ fn the_mesh_lane_refuses_the_rim_only_cap_typed_at_zero_gap_and_in_the_band() {
         let mut minted = body;
         topo::mint_pcurves(&mut minted, tol)
             .unwrap_or_else(|e| panic!("gap {gap:e}: the cap's rows mint: {e:?}"));
-        let got = mesh::tessellate(&minted, 1e-4, tol).map(|_| ());
+        let got = mesh::tessellate(&topo::test_support::finished("the body", minted.clone(), geom_core::Tol::witness()), 1e-4, tol).map(|_| ());
         assert!(
             matches!(&got, Err(mesh::TessellateError::DomainUnread { face, cause })
                 if *face == first && matches!(**cause, Door::OuterOpen { .. })),

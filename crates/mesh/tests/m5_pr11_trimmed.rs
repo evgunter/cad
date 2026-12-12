@@ -99,7 +99,7 @@ fn tilted_halves_tessellate_watertight_across_the_delta_schedule() {
     for (label, body) in [("above", &above), ("below", &below)] {
         let mut last_err = f64::INFINITY;
         for delta in DELTAS {
-            let mesh = mesh::tessellate(body, delta, Tol::witness()).unwrap_or_else(|e| {
+            let mesh = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, Tol::witness()).unwrap_or_else(|e| {
                 panic!("{label}: the PR 11 chart lane tessellates at {delta}: {e:?}")
             });
             check_mesh(&mesh)
@@ -143,7 +143,7 @@ fn a_wide_tilted_cylinder_meshes_at_every_delta() {
         for k in 0..20 {
             // The review's twenty δ, log-spaced 5e-2 → 3e-4, scaled by r.
             let delta = r * 5e-2 * (3e-4f64 / 5e-2).powf(f64::from(k) / 19.0);
-            let mesh = mesh::tessellate(&above, delta, Tol::witness())
+            let mesh = mesh::tessellate(&topo::test_support::finished("the body", above.clone(), geom_core::Tol::witness()), delta, Tol::witness())
                 .unwrap_or_else(|e| panic!("r = {r}, δ = {delta:e}: {e:?}"));
             check_mesh(&mesh).unwrap_or_else(|e| panic!("r = {r}, δ = {delta:e}: {e:?}"));
             assert_cylinder_outward(&format!("r = {r}, δ = {delta:e}"), &above, &mesh);
@@ -163,7 +163,7 @@ fn a_wide_tilted_cylinder_meshes_at_every_delta() {
 #[test]
 fn shared_edges_consume_one_chord_set() {
     let (above, _) = halves();
-    let mesh = mesh::tessellate(&above, 0.01, Tol::witness()).unwrap();
+    let mesh = mesh::tessellate(&topo::test_support::finished("the body", above.clone(), geom_core::Tol::witness()), 0.01, Tol::witness()).unwrap();
     let mut uses: HashMap<(u32, u32), u32> = HashMap::new();
     for patch in &mesh.patches {
         for t in &patch.triangles {
@@ -192,8 +192,8 @@ fn shared_edges_consume_one_chord_set() {
 #[test]
 fn trimmed_lane_is_bit_deterministic() {
     let (above, _) = halves();
-    let a = mesh::tessellate(&above, 0.01, Tol::witness()).unwrap();
-    let b = mesh::tessellate(&above, 0.01, Tol::witness()).unwrap();
+    let a = mesh::tessellate(&topo::test_support::finished("the body", above.clone(), geom_core::Tol::witness()), 0.01, Tol::witness()).unwrap();
+    let b = mesh::tessellate(&topo::test_support::finished("the body", above.clone(), geom_core::Tol::witness()), 0.01, Tol::witness()).unwrap();
     assert_eq!(a.positions.len(), b.positions.len());
     for (p, q) in a.positions.iter().zip(&b.positions) {
         assert_eq!(p.x.to_bits(), q.x.to_bits());
@@ -232,7 +232,7 @@ fn missing_pcurve_caches_refuse_typed() {
         })
         .collect();
     assert!(!gaps.is_empty(), "a stripped face's loop has no lift");
-    match mesh::tessellate(&stripped, 0.01, Tol::witness()) {
+    match mesh::tessellate(&topo::test_support::finished("the body", stripped.clone(), geom_core::Tol::witness()), 0.01, Tol::witness()) {
         Err(mesh::TessellateError::DomainUnread { cause, .. }) => {
             let topo::pcurves::RingPlacementError::Gap(gap) = *cause else {
                 panic!("expected the door's lift gap, got {cause:?}")
@@ -269,7 +269,7 @@ fn a_wall_wound_against_its_sense_refuses_typed() {
     let flipped = above
         .flipped_face_sense_for_tests(wall, geom_core::Tol::witness())
         .expect("a live face");
-    match mesh::tessellate(&flipped, 0.01, Tol::witness()) {
+    match mesh::tessellate(&topo::test_support::finished("the body", flipped.clone(), geom_core::Tol::witness()), 0.01, Tol::witness()) {
         Err(mesh::TessellateError::TrimLoopOrientation { face }) => assert_eq!(face, wall),
         other => panic!(
             "the inside-out wall refuses typed, got {:?}",

@@ -1298,7 +1298,7 @@ impl NodePick {
             return Err(NodePickError::NoSuchBody { node, body });
         };
         let mesh =
-            mesh::tessellate(body_arc.body(), delta, tol).map_err(NodePickError::Tessellate)?;
+            mesh::tessellate(body_arc.holding().at_f64(), delta, tol).map_err(NodePickError::Tessellate)?;
         let pick = MeshPick::build_every_table(&mesh).map_err(NodePickError::Index)?;
         Ok(Self {
             document: eval.document,
@@ -1381,7 +1381,7 @@ impl NodePick {
             return Ok(pick);
         }
         memo.node_misses += 1;
-        let tessellation = tessellate_with(body_arc.body(), delta, tol, &mut memo.patches)
+        let tessellation = tessellate_with(body_arc.holding().at_f64(), delta, tol, &mut memo.patches)
             .map_err(NodePickError::Tessellate)?;
         let pick = MeshPick::build_with(&tessellation.mesh, &tessellation.keys, memo)
             .map_err(NodePickError::Index)?;

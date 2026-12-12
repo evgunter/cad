@@ -4591,7 +4591,7 @@ pub(super) mod tests {
     /// Two unit balls 1.4 apart along `x`, poles on `y`, unioned: the
     /// radical circle is tilted against both charts, so each ball keeps
     /// sphere faces the sphere arm meshes.
-    fn tilted_sphere_pair() -> topo::Body<f64> {
+    fn tilted_sphere_pair() -> topo::AtRestBody<f64> {
         use geom_core::{Tol, Vec3};
         let tol = Tol::witness();
         let ball = |c: Vec3<f64>| {
@@ -4611,7 +4611,6 @@ pub(super) mod tests {
         .expect("a body")
         .body
         .clone()
-        .into_body()
     }
 
     /// **The sphere arm's chord-step bound, pinned.** On every boundary
@@ -5224,8 +5223,7 @@ pub(super) mod tests {
             .body()
             .expect("a body")
             .body
-            .clone()
-            .into_body();
+            .clone();
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(1)
             .build()
@@ -5875,8 +5873,9 @@ pub(super) mod tests {
     }
 
     /// The rod sliver (`sweep::test_support::rod_sliver`, its one home).
-    pub(crate) fn a_rod_sliver() -> topo::Body<f64> {
-        sweep::test_support::rod_sliver(geom_core::Tol::witness())
+    pub(crate) fn a_rod_sliver() -> topo::AtRestBody<f64> {
+        let tol = geom_core::Tol::witness();
+        sweep::test_support::finished("the rod sliver", sweep::test_support::rod_sliver(tol), tol)
     }
 
     /// **A side two faces both make is split where the patches join, with
@@ -6418,7 +6417,7 @@ pub(super) mod tests {
     /// of an unconditioned lattice lies `3·10⁻¹⁶` from the loop's vertex
     /// there
     /// (`work/tesslane/a-lattice-point-within-rounding-of-a-trim-chord-point-cuts-a-triangle-of-no-area.md`).
-    fn ball_under_a_box_face() -> topo::Body<f64> {
+    fn ball_under_a_box_face() -> topo::AtRestBody<f64> {
         use geom_core::{Tol, Vec3};
         let tol = Tol::witness();
         let finished = sweep::test_support::finished;
@@ -6434,7 +6433,6 @@ pub(super) mod tests {
         .expect("a body")
         .body
         .clone()
-        .into_body()
     }
 
     /// What the lane answers on each face of `body` it takes, at `delta`

@@ -18,11 +18,10 @@ use topo::Body;
 
 const PI: f64 = core::f64::consts::PI;
 
-fn rev(lp: ProfileLoop<f64>, r: Revolution<f64>) -> Body<f64> {
+fn rev(lp: ProfileLoop<f64>, r: Revolution<f64>) -> topo::AtRestBody<f64> {
     revolve(&validated(vec![lp]), axis_y(), r, Tol::witness())
         .unwrap()
         .body
-        .into_body()
 }
 
 fn washer_profile() -> ProfileLoop<f64> {

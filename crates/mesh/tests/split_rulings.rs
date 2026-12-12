@@ -94,7 +94,7 @@ fn a_notched_wall_with_a_split_ruling_answers_as_the_unsplit_wall() {
         let split = split_and_placed(&body, &[ek], &[0.5]);
         for delta in [5e-3, 1e-3] {
             assert_eq!(
-                got_enclosing(&split, &body, delta),
+                got_enclosing(&topo::test_support::finished("the body", split.clone(), geom_core::Tol::witness()), &body, delta),
                 want,
                 "line edge {k} split at its middle, δ {delta}"
             );
@@ -213,19 +213,19 @@ fn interior_points(mesh: &mesh::Mesh, face: topo::FaceKey) -> usize {
 /// patches join (`mesh::join`), count two triangles each against the
 /// other body's.
 fn holds_the_relation(what: &str, split: &Body<f64>, solid: &Body<f64>, delta: f64, cuts: usize) {
-    let mesh = mesh::tessellate(split, delta, tol())
+    let mesh = mesh::tessellate(&topo::test_support::finished("the body", split.clone(), geom_core::Tol::witness()), delta, tol())
         .unwrap_or_else(|e| panic!("{what}, δ {delta}: meshes, got {e:?}"));
     mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}, δ {delta}: {e:?}"));
     if volume_read(solid) {
         geometry_enclosing(split, solid, &mesh, delta)
             .unwrap_or_else(|e| panic!("{what}, δ {delta}: {e}"));
     } else {
-        geometry_but_the_volume(split, &mesh, delta)
+        geometry_but_the_volume(&topo::test_support::finished("the body", split.clone(), geom_core::Tol::witness()), &mesh, delta)
             .unwrap_or_else(|e| panic!("{what}, δ {delta}: {e}"));
         VOLUME_UNREAD.with(|n| n.set(n.get() + 1));
     }
     let walked = |face| {
-        let kind = crate::reach_probes::kind_of(split, face);
+        let kind = crate::reach_probes::kind_of(&topo::test_support::finished("the body", split.clone(), geom_core::Tol::witness()), face);
         matches!(kind, geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone)
             && traversals(split, face) > traversals(solid, face)
     };
@@ -245,7 +245,7 @@ fn holds_the_relation(what: &str, split: &Body<f64>, solid: &Body<f64>, delta: f
         cut, cuts,
         "{what}, δ {delta}: the sides the join split in the walked faces"
     );
-    let base = mesh::tessellate(solid, delta, tol())
+    let base = mesh::tessellate(&topo::test_support::finished("the body", solid.clone(), geom_core::Tol::witness()), delta, tol())
         .unwrap_or_else(|e| panic!("{what}, δ {delta}: the unsplit body refuses {e:?}"));
     for patch in &mesh.patches {
         let unsplit = base
@@ -266,7 +266,7 @@ fn holds_the_relation(what: &str, split: &Body<f64>, solid: &Body<f64>, delta: f
             count(patch.triangles.len()),
             owed,
             "{what}, δ {delta}: a {:?} face that gained {gained} points",
-            crate::reach_probes::kind_of(split, patch.face)
+            crate::reach_probes::kind_of(&topo::test_support::finished("the body", split.clone(), geom_core::Tol::witness()), patch.face)
         );
     }
 }
@@ -1007,7 +1007,7 @@ fn cut_cone_cells(turn: Revolution<f64>) {
     let cone = finished("the wall", turned(&wall(1.0), turn), tol());
     let slab = posed(
         "the slab",
-        brick((-6.0, 6.0), (-6.0, 0.0), (-6.0, 6.0), tol()),
+        topo::test_support::finished("the body", brick::<f64>((-6.0, 6.0), (-6.0, 0.0), (-6.0, 6.0), tol()), geom_core::Tol::witness()),
         tilt,
     );
     let cut = op_of(&cone, &slab, "A ∩ B");
@@ -1112,7 +1112,7 @@ fn a_draft_cone_ruling_split_within_the_developments_resolution_meshes() {
         let split = split_and_placed(&body, &[ruling], fracs);
         for delta in [0.1, 0.01, 0.001] {
             if eps_row() == EpsRow::Fine {
-                let m = mesh::tessellate(&split, delta, tol())
+                let m = mesh::tessellate(&topo::test_support::finished("the body", split.clone(), geom_core::Tol::witness()), delta, tol())
                     .unwrap_or_else(|e| panic!("{what}, δ {delta}: {e:?}"));
                 mesh::validate::check_mesh(&m)
                     .unwrap_or_else(|e| panic!("{what}, δ {delta}: {e:?}"));
@@ -1158,11 +1158,11 @@ fn a_one_chord_face_to_the_apex_split_beside_both_rim_ends_meshes() {
             Got::Meshed,
             "δ {delta}"
         );
-        let m = mesh::tessellate(&split, delta, tol()).unwrap();
+        let m = mesh::tessellate(&topo::test_support::finished("the body", split.clone(), geom_core::Tol::witness()), delta, tol()).unwrap();
         let cone = m
             .patches
             .iter()
-            .find(|p| crate::reach_probes::kind_of(&split, p.face) == geom::SurfaceKind::Cone)
+            .find(|p| crate::reach_probes::kind_of(&topo::test_support::finished("the body", split.clone(), geom_core::Tol::witness()), p.face) == geom::SurfaceKind::Cone)
             .expect("the cone face's patch");
         assert_eq!(
             cone.triangles.len(),
@@ -1446,7 +1446,7 @@ fn a_shell_thinner_than_delta_meshes_split_or_unsplit() {
         for (name, b) in &bodies {
             for delta in [3.0, 1.0, 0.3, 0.1, 0.05, 0.04, 0.03] {
                 let what = format!("the bored ball, sign {sign}, {name}, δ {delta}");
-                let mesh = mesh::tessellate(b, delta, tol())
+                let mesh = mesh::tessellate(&topo::test_support::finished("the body", b.clone(), geom_core::Tol::witness()), delta, tol())
                     .unwrap_or_else(|e| panic!("{what}: meshes, got {e:?}"));
                 mesh::validate::check_mesh(&mesh)
                     .unwrap_or_else(|e| panic!("{what}: a closed manifold, got {e:?}"));
@@ -1501,7 +1501,7 @@ fn a_run_of_three_on_a_cut_cone_face_meshes() {
     );
     let slab = posed(
         "the slab",
-        brick((-6.0, 6.0), (-6.0, 0.0), (-6.0, 6.0), tol()),
+        topo::test_support::finished("the body", brick::<f64>((-6.0, 6.0), (-6.0, 0.0), (-6.0, 6.0), tol()), geom_core::Tol::witness()),
         tilt,
     );
     let cut = op_of(&cone, &slab, "A ∩ B");
@@ -1525,11 +1525,11 @@ fn cut_apex_cone(alpha: f64, turn: Revolution<f64>) -> Body<f64> {
         * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.6, 0.0, 0.8), 0.1);
     let slab = posed(
         "the slab",
-        brick((-150.0, 150.0), (0.0, 150.0), (-150.0, 150.0), tol()),
+        topo::test_support::finished("the body", brick::<f64>((-150.0, 150.0), (0.0, 150.0), (-150.0, 150.0), tol()), geom_core::Tol::witness()),
         tilt,
     );
     let cone = finished("the cone", turned(&apex_cone(100.0, alpha), turn), tol());
-    op_of(&cone, &slab, "A ∩ B")
+    op_of(&cone, &slab, "A ∩ B").into_body()
 }
 
 /// `body` with each of `edges` split `gap` (a length) from its end
@@ -1684,7 +1684,7 @@ fn a_split_beside_the_apex_of_a_needle_cone_refuses_undecided() {
     let ruling = rulings(&body)[0];
     let split = split_beside(&body, &[ruling], 1e-8, false).expect("the split builds");
     for delta in [0.1, 0.01] {
-        let got = mesh::tessellate(&split, delta, tol());
+        let got = mesh::tessellate(&topo::test_support::finished("the body", split.clone(), geom_core::Tol::witness()), delta, tol());
         if eps_row() == EpsRow::Fine {
             let m = got.unwrap_or_else(|e| panic!("δ {delta}: {e:?}"));
             mesh::validate::check_mesh(&m).unwrap_or_else(|e| panic!("δ {delta}: {e:?}"));
