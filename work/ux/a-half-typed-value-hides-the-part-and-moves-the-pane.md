@@ -48,7 +48,12 @@ because it reverses a stated rule rather than filling a gap:
   across runs to fall back on, so a stale picture needs a per-node mesh
   cache and a stale tone in the renderer.
 
-What a ruling has to settle: whether a failed node's body may be drawn
+`a-failure-reads-in-kernel-vocabulary`'s design (merged with #8951)
+draws a stand-in in a failed node's place — "showing Extrude 1 in place
+of Fillet 1", the failed node's input body. An extrude whose profile
+failed has no input body to stand in, so this case is outside that rule
+as written: either the stand-in rule extends to "the node's own last
+good body", or the plate vanishes by design. What a ruling has to settle: whether a failed node's body may be drawn
 from an earlier run at all, and if so, whether it is pickable (a pick
 against it resolves into a run that no longer has it, which
 `pickcache::unindexed` today refuses wholesale), how it is marked
