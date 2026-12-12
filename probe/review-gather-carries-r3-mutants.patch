@@ -1,0 +1,34 @@
+diff --git a/crates/topo/src/finish.rs b/crates/topo/src/finish.rs
+index d51616ebcc9..35f6e62e477 100644
+--- a/crates/topo/src/finish.rs
++++ b/crates/topo/src/finish.rs
+@@ -174,6 +174,9 @@ impl<T: AtRestPolicy> Arrivals<T> {
+         source: &Body<T>,
+         iso: &crate::Isometry<T>,
+     ) -> Result<Self, crate::TransformError> {
++        if std::env::var("RG_MUT").as_deref() == Ok("unmoved") {
++            return Ok(self.clone());
++        }
+         let Self {
+             by_solid,
+             first_row,
+@@ -274,6 +277,9 @@ pub(crate) fn moved_kept<T: AtRestPolicy>(
+         crate::Isometry::Proper(motion) => Ok(moved_kept_by_motion(sign, facts, motion)),
+         crate::Isometry::Improper(_) => {
+             let map = iso.to_affine();
++            if std::env::var("RG_MUT").as_deref() == Ok("noswap") {
++                return Ok((sign.moved(&map), facts.turned(&map)));
++            }
+             Ok((sign.moved(&map), facts.moved(source, &map, true)?))
+         }
+     }
+@@ -1153,7 +1159,8 @@ impl<T: AtRestPolicy> Replay<T> {
+             .as_ref()
+             .map(|assembled| assembled.moved(source, iso))
+             .transpose()
+-            .map_err(MoveError::Map)?;
++            .map_err(MoveError::Map)?
++            .filter(|_| std::env::var("RG_MUT").as_deref() != Ok("dropfield"));
+         Ok(Self {
+             body,
+             records: records.clone(),

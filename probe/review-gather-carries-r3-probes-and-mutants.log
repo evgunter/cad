@@ -1,0 +1,41 @@
+##### PROBES
+test review_gather_carries_r3::r3_non_rigid_maps_the_guard_reads_as_proper ... R3 scale 1.000001: bracket Some((1.0000030000029998, 1.0000030000029998)), graft Err(Graft(Move(NotFinished(NotFinished { findings: [SessionBoxUncovered { face: , carries true; the gate FINISHES; the same graft finished from values: Ok(())
+R3 scale 1.001: bracket Some((1.0030030009999995, 1.0030030009999995)), graft Err(Graft(Move(NotFinished(NotFinished { findings: [SessionBoxUncovered { face: , carries true; the gate FINISHES; the same graft finished from values: Ok(())
+R3 scale 2: bracket Some((8.0, 8.0)), graft Err(Graft(Move(NotFinished(NotFinished { findings: [SessionBoxUncovered { face: , carries true; the gate FINISHES; the same graft finished from values: Ok(())
+R3 scale 0.9: bracket Some((0.7290000000000001, 0.7290000000000001)), graft Err(Graft(Move(NotFinished(NotFinished { findings: [SessionBoxUncovered { face: , carries true; the gate FINISHES; the same graft finished from values: Ok(())
+test review_gather_carries_r3::r3_the_guard_over_boxes_of_rotations ... R3 z-turn [-0.03, 0.03] rad: bracket Some((0.9977513833804893, 1.0013501011315609)), carries Ok(true)
+R3 z-turn [-0.3, 0.3] rad: bracket Some((0.7884732286981335, 1.1358962657509812)), carries Ok(true)
+R3 z-turn [-0.6, 0.6] rad: bracket Some((0.2990667601082943, 1.549172203212959)), carries Ok(false)
+R3 z-turn [-0.8, 0.8] rad: bracket Some((-0.0380555415055395, 1.9739677067320232)), carries Ok(false)
+R3 z-turn [-1, 1] rad: bracket None, carries Err("Graft(Move(NotFinished(NotFinished { findings: [SessionBoxUncovered { face: FaceKey(1v1), why: FaceUncovered { carrier: Uncovered(Uncovered { unknowns: [(Surface(Plane), Unbounded)] }), boundary: [Edg")
+R3 z-turn [0.2, 1.4] rad: bracket Some((0.012981285999427971, 3.4964634905529786)), carries Ok(false)
+R3 z-turn [1, 1.1] rad: bracket Some((0.8345887662296092, 1.1803554158229428)), carries Ok(true)
+R3 z-turn [3, 3.3] rad: bracket Some((0.9409252557229922, 1.0377154838117306)), carries Ok(true)
+R3 four joints of ±0.03 rad: bracket Some((0.9838116642468635, 1.0126464865118852)), carries Ok(true)
+R3 four joints of ±0.1 rad: bracket Some((0.821339921383566, 1.145797270250276)), carries Ok(true)
+R3 four joints of ±0.2 rad: bracket Some((0.2962966954976339, 1.655852822735733)), carries Ok(false)
+R3 four joints of ±0.3 rad: bracket Some((-0.5786628431897725, 2.771811395162795)), carries Ok(false)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1339 filtered out; finished in 0.19s
+##### TOPO RG_MUT=none
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 1329 filtered out; finished in 0.46s
+##### TOPO RG_MUT=unmoved
+test a_gather_carries_its_finished_members_verdicts::a_moved_gather_leaf_is_taken_with_its_images_tier_3_at_interval ... FAILED
+test result: FAILED. 11 passed; 1 failed; 0 ignored; 0 measured; 1329 filtered out; finished in 0.39s
+##### TOPO RG_MUT=noswap
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 1329 filtered out; finished in 0.47s
+##### TOPO RG_MUT=dropfield
+test a_gather_carries_its_finished_members_verdicts::a_moved_gather_leaf_is_taken_with_its_images_tier_3_at_interval ... FAILED
+test result: FAILED. 11 passed; 1 failed; 0 ignored; 0 measured; 1329 filtered out; finished in 0.47s
+##### SWEEP RG_MUT=none
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 4283 filtered out; finished in 0.10s
+##### SWEEP RG_MUT=unmoved
+test a_moved_gather_moves_what_its_arrivals_kept::at_interval_a_moved_and_a_mirrored_gathers_ties_are_the_moved_arrivals ... FAILED
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 4283 filtered out; finished in 0.10s
+error: test failed, to rerun pass `-p sweep --test all`
+##### SWEEP RG_MUT=noswap
+test a_moved_gather_moves_what_its_arrivals_kept::at_f64_a_moved_gathers_ties_are_the_moved_arrivals ... FAILED
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 4283 filtered out; finished in 0.11s
+error: test failed, to rerun pass `-p sweep --test all`
+##### SWEEP RG_MUT=dropfield
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 4283 filtered out; finished in 0.13s
+##### DONE
