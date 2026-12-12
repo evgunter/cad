@@ -680,17 +680,16 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-core/src/interval.rs",
-        58,
-        24,
-        "the type's own body. The 24 that ask are the two refusal doors (`certified_bracket`, \
+        56,
+        22,
+        "the type's own body. The 22 that ask are the two refusal doors (`certified_bracket`, \
          `sign_within`, 2 each), the directed helpers `certified_hi`, `div_down`, `div_up` \
          and `add_up` (1 each), `stated_point`'s 2 (a frame's stated entries, taken as \
          points only where the reading is certified and its ends are one bit pattern), \
          `meet_readings`' 8 (the four ends it meets, and the four \
          its disjointness defect names), which refuses an uncertified reading by name before \
          reading either, `is_finite_enclosure`'s 2 (its own ends, behind its ask), \
-         `chosen_point`'s 2 (a middle point taken only of a certified finite enclosure, the \
-         value itself kept otherwise) and `square_frame`'s 2 (each entry's middle, read only \
+         and `square_frame`'s 2 (each entry's middle, read only \
          once every entry `is_finite_enclosure`). The other 34 are not certification reads at all — blind spot 1: \
          they are the evaluation scalar's own implementation reads of the `DInterval` it wraps \
          (the `Bounds` forwarders, `repr_bits`, `copysign`, the kink selectors, the two \

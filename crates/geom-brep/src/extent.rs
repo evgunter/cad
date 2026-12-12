@@ -69,7 +69,7 @@ use geom::cover::{Around, BoxAxes, Core, Cover, ParamWindow, Pieced, Site, Uncov
 use geom::{Conic, Curve3, Line};
 use geom_core::UnitVec3;
 use geom_core::spline::SpanLocate;
-use geom_core::{Lever, Point3, Real, Vec3, is_finite_length, poison};
+use geom_core::{CertifiedBounds, Lever, Point3, Real, Vec3, is_finite_length, poison};
 
 /// **The farthest of the consumed `points` from `at`**: the largest
 /// `|p − at|`, read as the root of the largest square (`norm_squared`
@@ -128,21 +128,80 @@ pub fn anchored_at<T: Real>(datum: Point3<T>, forgets: Forgets<T>, at: Point3<T>
     }
 }
 
+/// **The door through which the slide reads its anchor's place**
+/// ([`surface_anchored_at`], its one reader): a value's bracket, and the
+/// step from a place back to the scalar. Its fields are private, so
+/// nothing outside this module reads a bracket or steps a place through
+/// it, and its one constructor is bounded on [`CertifiedBounds`], so a
+/// scalar that carries a tangent has no value of it. Each scalar's
+/// at-rest policy says whether it supplies one (`topo::AtRestPolicy::
+/// anchor_place`); the `Bounds` ledger's `anchor_place` entry
+/// (`geom_core::real::bounds_allowlist`) says why the read is needed and
+/// what holds it to this one use, and `scripts/gates/bounds-allowlist.sh`
+/// pins its sites.
+#[derive(Clone, Copy)]
+pub struct AnchorPlace<T> {
+    bracket: fn(T) -> Option<(f64, f64)>,
+    step: fn(f64) -> T,
+}
+
+impl<T: CertifiedBounds> AnchorPlace<T> {
+    /// The door at a scalar that certifies its enclosures.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            bracket: T::certified_bracket,
+            step: anchor_step::<T>,
+        }
+    }
+}
+
+impl<T> core::fmt::Debug for AnchorPlace<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("AnchorPlace")
+    }
+}
+
+/// **The step from the anchor's place to the scalar**, private to the
+/// slide's door. At `Interval` the point `[x, x]`; at `Sym` its own
+/// unknown, so nothing re-values a reading at a place chosen at the
+/// nominal values (`geom::places`).
+fn anchor_step<T: CertifiedBounds>(x: f64) -> T {
+    // from_computed: place-step — geom_brep::extent::anchor_step, the step of the slide's own
+    //   place (surface_anchored_at)
+    T::from_computed(x)
+}
+
 /// **`surface` with each datum its kind forgets re-anchored at `at`**
 /// ([`anchored_at`]): a plane's origin and a cylinder's axis origin.
 /// Every other datum is intrinsic (a sphere's or a torus's centre, a
 /// cone's apex) and stays, as does a spline's net.
 ///
-/// `at` is read at a point of itself ([`Real::chosen_point`]): any
-/// point's foot on the plane is a point of the same plane, and any
-/// point's foot on the axis a point of the same axis, so the carrier is
-/// the same set whichever point of `at`'s enclosure anchors it, and
-/// `at`'s width would only widen the anchored datum by its lever along
-/// the orbit. At a point scalar, and in a lane, the choice is `at`
-/// itself.
+/// Through `place`, `at` is read at a place of itself: each coordinate
+/// whose bracket is a finite enclosure wider than a point is taken at
+/// its middle, stepped back to the scalar. Any point's foot on the plane
+/// is a point of the same plane, and any point's foot on the axis a
+/// point of the same axis, so the carrier is the same set whichever
+/// place of `at`'s enclosure anchors it, and `at`'s width would only
+/// widen the anchored datum by its lever along the orbit. The place is
+/// chosen and used here and nowhere else (`geom_core`'s README, DL5.2's
+/// place row). With no door (a point scalar, a scalar that carries a
+/// tangent), the anchor is `at` itself.
 #[must_use]
-pub fn surface_anchored_at<T: Real>(surface: &geom::Surface<T>, at: Point3<T>) -> geom::Surface<T> {
-    let at = at.map(Real::chosen_point);
+pub fn surface_anchored_at<T: Real>(
+    surface: &geom::Surface<T>,
+    at: Point3<T>,
+    place: Option<AnchorPlace<T>>,
+) -> geom::Surface<T> {
+    let at = match place {
+        None => at,
+        Some(AnchorPlace { bracket, step }) => at.map(|x| match bracket(x) {
+            Some((lo, hi)) if lo.is_finite() && hi.is_finite() && lo.to_bits() != hi.to_bits() => {
+                step(geom_core::mid_param(lo, hi).clamp(lo, hi))
+            }
+            _ => x,
+        }),
+    };
     let mut out = surface.clone();
     match &mut out {
         geom::Surface::Plane { frame, .. } => {
@@ -4055,7 +4114,10 @@ mod anchor_rows {
                 frame: after,
                 radius: r,
             },
-        ) = (lift(&stored), surface_anchored_at(&lift(&stored), at))
+        ) = (
+            lift(&stored),
+            surface_anchored_at(&lift(&stored), at, Some(AnchorPlace::new())),
+        )
         else {
             panic!("a cylinder stays a cylinder");
         };
@@ -4089,9 +4151,10 @@ mod anchor_rows {
                 Vec3::new(1.0, 0.0, -0.3),
             ),
         };
-        let (Surface::Plane { frame: before }, Surface::Plane { frame: after }) =
-            (lift(&plane), surface_anchored_at(&lift(&plane), at))
-        else {
+        let (Surface::Plane { frame: before }, Surface::Plane { frame: after }) = (
+            lift(&plane),
+            surface_anchored_at(&lift(&plane), at, Some(AnchorPlace::new())),
+        ) else {
             panic!("a plane stays a plane");
         };
         assert_eq!(bits(after.axis()), bits(before.axis()));
@@ -4102,6 +4165,82 @@ mod anchor_rows {
         );
         let off = (after.origin() - before.origin()).dot(before.axis());
         assert!(off.lo() <= 0.0 && 0.0 <= off.hi(), "{off:?}");
+    }
+
+    /// **At `Sym` the slide's place is its own unknown, and the slid axis
+    /// point lies on the stored axis as a theorem.** A cylinder whose
+    /// axis point and direction are parameters, anchored at a parameter
+    /// point 2e-9 wide: `(c − o) × d`, the slid point's offset from the
+    /// stored one across the stored direction, decides `Zero` on every
+    /// component with the station an atom (`d × d = 0`), and on the value
+    /// channel the slid point is bit for bit the one slid from the
+    /// anchor's middle given as a point. Red against a foot off the axis,
+    /// against the anchor read whole (its width along the axis), and
+    /// against a place other than the middle.
+    #[test]
+    fn at_sym_the_slid_axis_point_is_on_the_axis_as_an_identity() {
+        use geom_core::{Decide, ParamSymbol, Sign, Sym};
+        let budget = geom_core::SymBudget {
+            max_terms: 4096,
+            max_degree: 64,
+        };
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("a band");
+        let w = 1e-9;
+        let data = [
+            (0.5, 0.5),
+            (-0.25, -0.25),
+            (-200.0, -200.0),
+            (0.3, 0.3),
+            (-0.2, -0.2),
+            (1.0, 1.0),
+            (0.9 - w, 0.9 + w),
+            (-0.7 - w, -0.7 + w),
+            (150.0 - w, 150.0 + w),
+        ];
+        // A cylinder at `S` whose axis point and direction are `p`'s
+        // first six, anchored at `p`'s last three: the slid axis point.
+        fn slid<S: geom_core::Certifies + CertifiedBounds>(
+            p: &[S; 9],
+        ) -> (Point3<S>, Point3<S>, Vec3<S>) {
+            let (o, d) = (Point3::new(p[0], p[1], p[2]), Vec3::new(p[3], p[4], p[5]));
+            let u = Vec3::new(S::from_f64(1.0), S::zero(), S::from_f64(-0.3));
+            let stored = Surface::Cylinder {
+                frame: geom::Frame::new(o, d, u),
+                radius: geom::Radius::fixture(S::from_f64(0.4), geom_core::Tol::witness()),
+            };
+            let at = Point3::new(p[6], p[7], p[8]);
+            let Surface::Cylinder { frame, .. } =
+                surface_anchored_at(&stored, at, Some(AnchorPlace::new()))
+            else {
+                panic!("a cylinder stays a cylinder");
+            };
+            (frame.origin(), o, d)
+        }
+        let middles = data.map(|(lo, hi)| {
+            let m = geom_core::mid_param(lo, hi);
+            (m, m)
+        });
+        let (zero, wide, middle) = geom_core::sym::with_session(budget, || {
+            let mut id = 0;
+            let mut params = |data: [(f64, f64); 9]| {
+                data.map(|(lo, hi)| {
+                    id += 1;
+                    Sym::param_over(ParamSymbol::new(id), Interval::from_bounds(lo, hi), lo, hi)
+                })
+            };
+            let (c, o, d) = slid(&params(data));
+            let off = (c - o).cross(d);
+            let zero = [off.x, off.y, off.z].map(|x| x.sign_within(band).ok().map(|d| d.sign));
+            let (m, _, _) = slid(&params(middles));
+            (zero, c.map(Sym::value), m.map(Sym::value))
+        })
+        .0;
+        assert_eq!(zero, [Some(Sign::Zero); 3], "the slid point is on the axis");
+        assert_eq!(
+            [wide.x, wide.y, wide.z].map(ends),
+            [middle.x, middle.y, middle.z].map(ends),
+            "slid from the anchor's middle"
+        );
     }
 }
 
