@@ -2152,3 +2152,15 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   2. **p10 is re-pinned to the refusal.** `review_4831_probes::p10_the_sliver_family` at h = 3e-5 is a valid shape whose two seam lines the Boolean leaves unrecorded. Under the ruling the gate refuses it `UnrecordedContact`. This is a verdict the ruling moves, and the PR body lists it as one.
      - The producer fix is HELDRECORDS': P2 `heldrecords/a-sliver-disc-less-a-tangent-bore-leaves-its-two-seam-lines-unrecorded`, filed by the lane. A note is left on HELDRECORDS' log.
      - **Alternative:** fix the record in this PR. That is another program's ground, and it would widen a dual-reviewed seam change.
+
+- 2026-12-12 21:20Z — **The line–arc junction design fork: all three first reports are in.** They are on `analysis/design-fork/a-line-arc-junction-on-a-plane`, `analysis/first-reports.md`.
+  - **What the three agree on:**
+    - Fix 1, read the corner from the line and decide the curve's side at order two (a horn's side comes from tier 3's tie), is dispatchable.
+    - Row 3's "no separator" describes today's presentation, not the body.
+    - Fix 2, a plane face's corner reading that does not depend on what the pair shares, is dispatchable.
+  - **The open question:** an edge leaving a vertex, shared alone, tangent into another face's corner (forms 2 and 3). All three lean to a tier 3 edge–face fact. A and C would take it to Ev now. B would take it only if a measurement shows it is needed. A's measurement may meet B's condition (20 Plane/Cylinder `Crosses` at d ≈ 2.28e-10 there).
+  - **Missed by my brief:** EMBED's in-flight `embed/corner-order-up` (unit `a-straight-angle-corner-of-one-face-is-read-one-order-up`) is fix 1's straight-corner half.
+- **P0 filed: `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`.**
+  - **The finding (designer A):** on main `61a3c92f1` with EMBEDWALK's instrument, the verdict door reads `Crosses` at d < 3e-15 on row 3's six Plane/Plane pairs (44 asks). On 12-10's main those asks refused `Uncertified`.
+  - **Not yet confirmed:** whether this is live, and which merge caused it (the suspects are EMBEDWALK's PRs 8991 and 8948).
+  - **Dispatched:** a trace lane, `embedcorner/crosses-trace` (session_013QoYWUzT4Fn6LaqVdFYsgQ), brief `briefs/crosses-trace.md` (`33456f5df9`). It reproduces, checks liveness, bisects, and stops before fixing unless the fix is local to EMBEDCORNER. The P0 band rests on liveness; the trace may lower it.
