@@ -2201,3 +2201,14 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **The endpoint census:** main has been red since PR 8898 (`injective.rs` 366/141 against a pin of 364/141; the two reads are `corner_cut`'s `within` closure, in the file's `corner_cut` class). PR 9056 re-pins at 368/143, which clears main's red. Its own +2 reads are dispositioned.
   - **Tier, as briefed:** single FULL review on Fable, dispatched on the lane's frozen head.
   - **Filed by the lane:** `a-strip-sharing-both-long-sides-with-one-partner-is-read-by-no-presentation`. The lane also added evidence to EMBEDWALK's converging-faces row: the two 12-face corner asks now reach `Budget(Depth{40})` on the distance walk, not `Budget(Pairs)` at the arm.
+
+- 2026-12-12 23:30Z — **coincident-tie-to-gate (PR 8844): frozen head `313c60c87b`, green (`gate ok`, closure).** Letter H, tier dual, as logged 12-10. With Fable back, this is the first review dispatch after the outage. So rule 12's 12-10 arrangement (both on Opus, no draw, no row) never took effect: no review of this unit was dispatched during the outage. The pair now runs under the protocol as written: R1 on Fable, R2 drawn, and the row recorded.
+  - **The lane's report:**
+    - ruling (a) holds as `same_way` plus pass 5's line overlap, and every other straight pair stays on main's pass (`Settled::SubBand`);
+    - p10 admits only `UnrecordedContact { EdgeEdgeOverlap }` for A ∖ B;
+    - mutant M10 reds no row, so the lane filed a P3.
+  - **Filed or noted by the lane:**
+    - heldrecords P2 (sliver seams) and GREEN P1 (band cost);
+    - notes on tesslie's mesh P1, the closed-rider P3, the rim-record P2, and GREEN's square-wall row;
+    - closed the unit, the rim row, and heldrecords' curved-slit row.
+  - **Scratch refs the lane names for deletion:** `embedcorner/coincident-tie-to-gate-{probe,base}-{topo,sweep}`, `-closure-{head,base}`, `-h2-{topo,sweep,closure}` and `-mut-{M3,M10}`.
