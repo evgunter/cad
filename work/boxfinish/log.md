@@ -1992,3 +1992,38 @@ Standing files re-read in full after a compaction (22:15Z).
 **Reader door (PR 8457 @ `653fe28eb3`): the concurrent pair dispatched 22:41Z** on the post-main head (hosted green; one conflict in the merge, the slow-set filter). The draw and the pair's sessions are on `analysis/second-reviewer/boxfinish-reader-door`. The PR thread was re-read before briefing: one comment, the closure workflow's bot notice. What moved with main, by the lane's account and handed to both reviewers as a claim: main put the rays through the selection ball's centre inside `aimed_ray`, under the door; the census counts moved with main's edits only; mutant M1 now leaves the tilted-cut pin green where it turned it red on the first cut's door, and the lane has not separated the door's rule from main's rays as the cause. Both reviewers are asked to separate it, and to say what this head does with the parted gate's tilted cut with a pocket. The read-door lane has the head for its merge gate (the tilted cut whole at ±0.05 and ±0.1).
 
 **Body scalar map (PR 8523), first fix commit `f256ff27b9d`:** the trait's method is `MapScalar::crossed_to(&self, lift: &dyn Lift)`, `Mapping` is gone, and the derive bounds every field that names no scalar by `HoldsNoScalar` and refuses a second type parameter or a lifetime. The storing-door and piece-sort lanes are told and adapt once, on the final head.
+
+## 2026-12-12 23:14 UTC: gather-records' opening note ruled; the brief's premise corrected
+
+The gather-records lane (`boxfinish/gather-records`, on gather-carries)
+sent its opening note. Accepted: nothing keyed or stored moves; through
+an instance the gather reads the instance node's record by the door's
+`over`, and `parts_sym` is not read a second time; a copy under a
+motion has its source door's record unchanged; the refused gather's
+record is more than a small change (`ProductError`'s four post-decision
+arms are matched at 35 sites, a carrier would touch 174 call sites, and
+a refused census is re-run at each ask), so it becomes its own row,
+filed by the lane.
+
+**My brief's premise was wrong, and the lane found it.** I wrote "each
+`Source` has the record of the value it came from", believing a
+gather's sources come from several values. Every door's sources come
+from one value, so every `Source` of one gather would hold the same
+record. Ruled: one record per gather unless a gather with sources from
+more than one value exists (then it is named, and owes the per-source
+field and a real order row); the order row I asked for goes, and
+replay-twice equality is pinned in its place. Also asked, to be
+answered in the report by the final state: whether `Census` can be
+built whole with its door's record when the scope closes, rather than
+hold a `OnceLock` the evaluator writes later behind an `unreachable!`.
+
+Measurement so far (the lane's, unfinished): no gather runs inside a
+session anywhere in editor-core's fast set (575 rows over the 96
+session-using modules); seven in the slow rows read so far, all at the
+plain door, with identical counts whether the gather reads its sources'
+records or not. If zero holds over the whole slow set and the tour, and
+no witness document can be built, that is a finding about the row's
+premise and leads the report.
+
+The first of the dual-slots unit's two reviews is in; nothing is done
+with it until the second is.
