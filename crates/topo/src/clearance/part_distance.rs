@@ -43,7 +43,7 @@ use geom_core::Real as _;
 
 use super::{
     Band, Cell, CellBudget, CellRegion, EngineRefusal, FaceContainment, FaceRead, Interval, Margin,
-    NearPart, Point3, Regions, SELF_INTERSECTION_GAP, Shared, Sign, Which, separation,
+    NearPart, PartGap, Point3, Regions, SELF_INTERSECTION_GAP, Shared, Sign, Which, separation,
 };
 use crate::cell_region::centre;
 use crate::injective::near_run::{Keyed, PartAt, RUN_CUTS};
@@ -636,7 +636,7 @@ pub(super) fn distance_to_face(
                  region: &mut Regions<'_>,
                  high: &mut Option<Interval>,
                  live: &mut Vec<Pair>| {
-        match region.ask(w, cell) {
+        let undecided = match region.ask(w, cell) {
             CellRegion::Outside => return,
             CellRegion::Inside => {
                 let (cu, cv) = centre(cell.u, cell.v);
@@ -645,12 +645,25 @@ pub(super) fn distance_to_face(
                 let (u, v) = nearest_in(w.surface, cell, &on);
                 let station = w.surface.point_jet(u, v).point;
                 keep_least(separation(&on, &station), high);
+                false
             }
-            CellRegion::Undecided => {}
-        }
-        let low = lo(separation(&piece.enc, &cell.enc))
+            CellRegion::Undecided => true,
+        };
+        let mut low = lo(separation(&piece.enc, &cell.enc))
             .max(piece.floor)
             .max(floor);
+        // An undecided cell of a plane face is read as the face's part of
+        // it where the box does not part the pair ([`Regions::part`]):
+        // every point of the face in the cell lies in that part, so the
+        // gap to it is a distance to the face's points in the cell from
+        // below, and a part with no piece holds none of them.
+        if undecided && !past_the_band(low, band) {
+            match region.part(w, cell, piece.enc, band) {
+                PartGap::Vacant => return,
+                PartGap::Low(gap) => low = low.max(gap),
+                PartGap::Unread => {}
+            }
+        }
         live.push(Pair {
             piece: piece.clone(),
             cell,
@@ -1060,6 +1073,7 @@ mod rows {
                 }))
             }
             RegionAsk::Cell(_) => RegionAnswer::Cell(CellRegion::Undecided),
+            RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
         };
         let got = by_placement(
             &crate::injective::near_run::PartAt::Edge(

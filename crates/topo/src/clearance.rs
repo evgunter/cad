@@ -219,17 +219,34 @@ struct FaceRead<'a> {
 type CellMaker<'a> = Box<dyn Fn((f64, f64), (f64, f64)) -> Cell + 'a>;
 
 /// **What the part reading asks of a face's region**: where its region
-/// places a cell, or where its point door places a station.
+/// places a cell, where its point door places a station, or how far a
+/// box stands from the face's part of a cell ([`part_gap`]) at a band.
 #[derive(Clone, Copy)]
 enum RegionAsk {
     Cell(Cell),
     Station((f64, f64)),
+    Part(Cell, Point3<Interval>, Band),
 }
 
 /// The answer to a [`RegionAsk`], of the same arm.
 enum RegionAnswer {
     Cell(CellRegion),
     Station(Option<FaceContainment>),
+    Part(PartGap),
+}
+
+/// **How far a box stands from a plane face's part of a cell**
+/// ([`part_gap`]).
+#[derive(Clone, Copy, Debug)]
+enum PartGap {
+    /// The face has no point in the cell.
+    Vacant,
+    /// A distance from every point of the box to every point of the face
+    /// in the cell, from below.
+    Low(f64),
+    /// No part is read: off a plane, a window read through a motion, or
+    /// no presentation of the cell.
+    Unread,
 }
 
 /// **Where a face's region places a cell or a station**, for the part
@@ -245,7 +262,22 @@ impl Regions<'_> {
     fn ask(&mut self, of: &FaceRead<'_>, cell: Cell) -> CellRegion {
         match (self.read)(of, RegionAsk::Cell(cell)) {
             RegionAnswer::Cell(r) => r,
-            RegionAnswer::Station(_) => CellRegion::Undecided,
+            _ => CellRegion::Undecided,
+        }
+    }
+
+    /// How far the box `enc` stands from the face `of`'s part of `cell`
+    /// ([`part_gap`]), searched until it passes `band`.
+    fn part(
+        &mut self,
+        of: &FaceRead<'_>,
+        cell: Cell,
+        enc: Point3<Interval>,
+        band: Band,
+    ) -> PartGap {
+        match (self.read)(of, RegionAsk::Part(cell, enc, band)) {
+            RegionAnswer::Part(g) => g,
+            _ => PartGap::Unread,
         }
     }
 
@@ -254,7 +286,7 @@ impl Regions<'_> {
     fn station(&mut self, of: &FaceRead<'_>, uv: (f64, f64)) -> Option<FaceContainment> {
         match (self.read)(of, RegionAsk::Station(uv)) {
             RegionAnswer::Station(p) => p,
-            RegionAnswer::Cell(_) => None,
+            _ => None,
         }
     }
 }
@@ -286,6 +318,7 @@ macro_rules! asks_of_at {
                 let y = window_of(self, faces[1], Which::Second, None)?;
                 let sh = Shared::of(&x.boundary, &y.boundary, false);
                 let mut memo = RegionMemo::at(band);
+                let mut locals = LocalMemo::default();
                 let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
                     let w = if of.side_b { &y } else { &x };
                     match ask {
@@ -295,6 +328,14 @@ macro_rules! asks_of_at {
                         RegionAsk::Station(uv) => {
                             RegionAnswer::Station(memo.station(of.side_b, 0, w, uv))
                         }
+                        RegionAsk::Part(cell, enc, band) => RegionAnswer::Part(part_gap(
+                            &mut locals,
+                            (of.side_b, 0),
+                            w,
+                            cell,
+                            enc,
+                            band,
+                        )),
                     }
                 };
                 Ok(part_distance::ask(
@@ -2258,6 +2299,7 @@ impl Sweep {
                 // cell of the pair is read ([`part_distance`]).
                 if injective && x.face != y.face && !sh.is_empty() {
                     let memo = &mut q.region;
+                    let locals = &mut q.locals;
                     let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
                         let (w, index) = if of.side_b { (y, j) } else { (x, i) };
                         match ask {
@@ -2267,6 +2309,14 @@ impl Sweep {
                             RegionAsk::Station(uv) => {
                                 RegionAnswer::Station(memo.station(of.side_b, index, w, uv))
                             }
+                            RegionAsk::Part(cell, enc, band) => RegionAnswer::Part(part_gap(
+                                locals,
+                                (of.side_b, index),
+                                w,
+                                cell,
+                                enc,
+                                band,
+                            )),
                         }
                     };
                     let asked = part_distance::ask(
@@ -6169,6 +6219,68 @@ impl Hull {
             Self::Box(enc) => at(enc),
         }
     }
+}
+
+/// **How far the box `enc` stands from a plane face's part of `cell`,
+/// from below** (the part reading's ask, [`RegionAsk::Part`]): the
+/// face's part of the cell as the walk reads it
+/// ([`LocalMemo::part`], [`injective::plane_part_corners`]), every point
+/// of the face in the cell lying in the convex hull of each of its
+/// piece's quadrilaterals' corners, so in [`Hull::Part`]'s support along
+/// any direction. The gap between the box's support and the part's along
+/// a direction is then a distance from every point of the box to every
+/// point of the face in the cell, from below ([`support_gap`]), read
+/// along the plane's normal and the line between the two boxes' centres
+/// and searched from the better ([`searched_separation`]) until it is
+/// past `band`. [`PartGap::Vacant`] where the part has no piece, a cell
+/// holding no point of the face; [`PartGap::Unread`] off a plane, where
+/// that reader reads no part, or where the window is read through a
+/// motion (a part is read in its body's frame, [`cell_hulls`]).
+fn part_gap<T: Real>(
+    locals: &mut LocalMemo,
+    (side_b, index): (bool, usize),
+    w: &Window<'_, T>,
+    cell: Cell,
+    enc: Point3<Interval>,
+    band: Band,
+) -> PartGap {
+    if w.placed.is_some() {
+        return PartGap::Unread;
+    }
+    let Some(part) = locals.part(side_b, index, w, cell, band) else {
+        return PartGap::Unread;
+    };
+    let Some(hull) = Hull::part(part) else {
+        return PartGap::Vacant;
+    };
+    let piece = Hull::Box(enc);
+    let (u, v) = centre(cell.u, cell.v);
+    let n = w.surface.point_normal(u, v);
+    let normal = Vec3::new(mid_of(n.x), mid_of(n.y), mid_of(n.z));
+    let centres = Vec3::new(
+        mid_of(cell.enc.x) - mid_of(enc.x),
+        mid_of(cell.enc.y) - mid_of(enc.y),
+        mid_of(cell.enc.z) - mid_of(enc.z),
+    );
+    let Some(from) = [normal, centres]
+        .into_iter()
+        .filter_map(|n| support_gap(&piece, &hull, n).map(|gap| (n, gap)))
+        .reduce(further)
+    else {
+        return PartGap::Unread;
+    };
+    let apart = |gap: Interval| {
+        matches!(
+            crate::validate::decide(SELF_INTERSECTION_GAP, Margin::of(gap), band),
+            Ok(Sign::Positive)
+        )
+    };
+    let gap = if apart(from.1) {
+        from.1
+    } else {
+        searched_separation(&piece, &hull, from, apart)
+    };
+    PartGap::Low(gap.lo().max(0.0))
 }
 
 /// **A lower bound on the distance between two cells, read along a
