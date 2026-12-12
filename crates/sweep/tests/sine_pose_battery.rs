@@ -426,6 +426,29 @@ fn sine_pose_battery() {
             }
         }
     }
+    // F. What the far-stated class reads to a user: the split's refusal
+    // in full, and the torus saddle's at the Boolean.
+    if on("F") {
+        let phi = 2.2f64;
+        let (c, s) = (phi.cos(), phi.sin());
+        let cyl = cylinder(phi, 0.0, 1.0).0;
+        let v = Point3::new(c, s, 0.0);
+        for (psi, l) in [(1e-5f64, 175.0f64), (1e-5, 270.0), (1e-5, 0.0)] {
+            let n = Vec3::new(c * psi.cos(), s * psi.cos(), psi.sin());
+            let plane = topo::test_support::split_plane(v + Vec3::new(-s, c, 0.0) * l, n, tol());
+            let text = match split(&cyl, &plane, tol()) {
+                Ok(_) => "Ok".to_string(),
+                Err(e) => format!("{e}"),
+            };
+            write(&format!("F-split\tpsi={psi:e} l={l}\t{text}"));
+        }
+        let t = torus(1.0);
+        let text = match topo::subtract(&t, &slab(1.0, 0.0, 0.0), tol()) {
+            Ok(_) => "Ok".to_string(),
+            Err(e) => format!("{}", e.render(geom_brep::recourse::Reading::Build)),
+        };
+        write(&format!("F-saddle\ttheta=0\t{text}"));
+    }
     // D. Two cones through one apex, near coaxial: ∪, ∖ and ∩.
     if on("D") {
         for alpha in [0.5f64, 0.8] {
