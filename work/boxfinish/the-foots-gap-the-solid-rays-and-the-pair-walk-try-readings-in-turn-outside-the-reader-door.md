@@ -130,3 +130,41 @@ and by what decided the route after.
 - 3°–30°, the in-band zone of a meeting pair (`−2·rate·e`).
 - 5 at about 90°: pairs whose offset is itself 2–3 `E`.
 - In all, 708 of the 967 were decided by a later read of the router.
+
+### N-1: a pair meeting at an end of its overlap (pose-rate review, 2026-12-12)
+
+For any two coplanar lines whose crossing sits at an end of the
+overlap, the offset at the overlap's middle is exactly `s·L/2`. So the
+parallel margin is exactly `−rate·(ρ + 2e)`, whatever `L`. Every corner
+and every tee (a span leaving another's interior at its start) reads in
+band between 2.9° and 29.9°, and leaves a parallel escalation on the
+log. Main's `1/c` slack read them Negative with a clean log. Measured,
+unit spans, the same at `f64`, `Interval`, `Sym<Interval>`, `Dual<f64>`
+and `Dual<Interval>`:
+
+| angle | corner (two spans leaving one point) | tee (from the other's interior) | main, both |
+|---|---|---|---|
+| 1°, 2°, 2.8° | Zero | Zero | Negative |
+| 3°, 5°, 10°, 15°, 20°, 25°, 29.5° | **in band (escalation)** | **in band** | Negative |
+| 30°, 31°, 45°, 60° | Negative | Negative | Negative |
+
+The pose is Generic on both trees throughout: the tilt decides the
+crossing after.
+
+**In the suites** (per-call differential, PR 8458's head against main's
+form, `--profile ci`):
+- The head logs a parallel escalation where main logged none in 6
+  `route` calls in `geom-brep`, 75 in `topo` and 0 in `editor-core`.
+- A later read of the router decides all 81: Crossing 76, Apart 5.
+- The reverse (main escalated, the head does not) is 11, 170 and 582.
+
+**Why not fixed inside the pose unit.**
+- The margin of a pair that meets at an end of its overlap is a
+  function of the pad alone, so any continuous pad leaves some band of
+  angles in band.
+- A second, cheaper read of `offset − rate·L/2` first would decide
+  these pairs Zero, but it adds its own band, between `z` and `E`, for
+  steep near-miss pairs that the head now reads Negative cleanly. That
+  trades escalations rather than removing them.
+- This row's fix removes it: the router's parallel and gap attempts are
+  abandoned where the tilt answers, so they leave nothing.
