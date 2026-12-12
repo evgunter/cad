@@ -2,11 +2,12 @@
 id: the-mitres-feet-distance-freezes-at-sym
 kind: issue
 title: A box mitre's overrun chord is not the zero form at Sym at any budget, so its turn rows are unproven at the door
-status: review
+status: closed
 opened: 2026-10-10
 priority: P1
 cost: H
 branch: sym/lowterms
+closed: 2026-12-11
 ---
 
 Found by INTENT stage 4 C+D (`carriers-compare-in-canonical-form`),
@@ -635,3 +636,7 @@ proof and an exact gcd. What the adjudication took, and what was done:
   (P3), the two E12 deviations the fixes leave, and
   `the-per-node-pass-and-rule-h-drop-a-reduction-past-the-budget-unreported`
   (P3), the sweep's three.
+
+## Closed
+
+Closed 2026-12-11 by PR 8960 (`sym/lowterms`), merged.

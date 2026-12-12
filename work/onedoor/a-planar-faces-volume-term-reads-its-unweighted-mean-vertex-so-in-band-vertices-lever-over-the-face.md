@@ -131,4 +131,8 @@ loosening it to fit.
 
 `band_strip_mouth_cups::a_cups_mouth_a_hair_across_the_trimline_crosses_and_one_inside_goes`
 went red at the same merge with a different stop; it is
-`work/band/a-cups-fixture-boolean-is-unfinished-at-eps-1e-6.md`.
+`work/band/a-cups-fixture-boolean-is-unfinished-at-eps-1e-6.md`. Measured
+2026-12-11 (BAND, PR 8989), it is not this term. A cylinder wall's
+axial extent stood exactly on the face-extent escalation edge (10ε). The
+mean-vertex anchor's interval width tipped it under the edge; PR 7659's
+point anchor tipped it back. BAND's fixture now stands clear of the edge.

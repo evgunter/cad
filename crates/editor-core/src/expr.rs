@@ -1836,9 +1836,8 @@ pub struct ExprPath {
 /// count and the ratio an author writes are integers and enter as
 /// counts.
 ///
-/// It takes an `f64` and checks nothing. What holds it is its callers:
-/// each file's count is pinned in `scripts/gates/from-f64-sites.tsv`,
-/// so a new caller reds the gate until it is read.
+/// It takes an `f64` and checks nothing: a caller that names it states
+/// that the number it hands over is authored.
 ///
 /// What it is at each scalar: the number at `f64`; its point at an
 /// enclosure scalar; a literal at [`geom_core::Sym`], the nominal as
@@ -1850,6 +1849,8 @@ pub struct ExprPath {
 /// tangent run places. A variable on no axis is held at its nominal,
 /// and a symbolic identity over it is about the document as authored.
 pub(crate) fn authored<T: Real>(value: f64) -> T {
+    // from_f64: door — the document's parameter door: an authored nominal, a quantity literal, a
+    //   stated option
     T::from_f64(value)
 }
 

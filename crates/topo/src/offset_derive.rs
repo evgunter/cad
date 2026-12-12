@@ -1552,6 +1552,7 @@ fn bisect(
 /// curve's [`NurbsCurve3::speed_upper_bound`] read at `Interval`, whose
 /// upper end bounds the exact quotient bound from above.
 fn certified_speed(c: &NurbsCurve3<f64>) -> f64 {
+    // from_f64: concrete — the f64 curve's own data, each value exactly
     geom_core::Bounds::hi(
         c.map_scalar(<geom_core::Interval as geom_core::Real>::from_f64)
             .speed_upper_bound()
