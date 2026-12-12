@@ -93,17 +93,15 @@ fn a_root_near_an_end_no_run_joins_it_to_refuses() {
     }
 }
 
-/// **A joined root past the band's escalation from its end is not yet
-/// read as the end's here**: the start `0.5ε` off, the crossing `5K·ε`
-/// along inside the span. `meet` finds the end's meeting and the
-/// crossing, reads the point between them on the other span, and
-/// escalates on the stretch (`curve_pair_meet_stretch`), where the rule
-/// gives the crossing to the end
-/// (`work/splice/a-root-joined-to-an-end-past-the-escalation-refuses-in-the-curve-pair-reader.md`).
-/// The pin is the refusal: it reads no second meeting.
+/// **A joined root past the band's escalation from its end is the end's**:
+/// the start `0.5ε` off, the crossing `5K·ε` along inside the span. The
+/// run from the start to the crossing is certified on the other span
+/// ([`crate::curve_face::carrier_distance::run_on_curve`]), so `meet`
+/// reads the crossing as the end's one meeting, as the curve × face lane
+/// does.
 #[test]
-fn a_joined_root_past_the_escalation_refuses_on_its_stretch() {
+fn a_joined_root_past_the_escalation_is_the_ends() {
     for got in read(5.0 * k(), 0.1 / k(), 0.0) {
-        assert_eq!(got, Err(Some("curve_pair_meet_stretch")), "{got:?}");
+        assert_eq!(got, Ok(vec![Hit::End(SpanEnd::Start)]), "{got:?}");
     }
 }

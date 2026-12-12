@@ -56,6 +56,7 @@ pub mod bud;
 pub mod chain;
 pub mod chaintol;
 pub mod checks;
+pub mod clevis;
 mod crosslap;
 mod curvedcut;
 mod cutaway;
@@ -980,6 +981,12 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     for stop in heatsink::stops(tol) {
         visit(&stop);
     }
+
+    println!(
+        "\n-- the clevis (the recipe layer's mirror: half a part authored, Node::Mirror \
+         across its own mid-plane face for the rest) --"
+    );
+    visit(&clevis::stop(tol));
 
     println!(
         "\n-- the checks door (DISCIPLINES DS6: run_checks over an evaluated document; \

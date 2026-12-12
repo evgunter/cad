@@ -184,11 +184,11 @@ impl Ratio {
     /// tier. An integer skips the division.
     pub fn eval<T: Real>(self) -> T {
         // Exact: both operands are at most 2^53 in magnitude.
-        let num = T::count(self.num);
+        let num = T::integer(self.num);
         if self.den == 1 {
             num
         } else {
-            num / T::count(self.den)
+            num / T::integer(self.den)
         }
     }
 

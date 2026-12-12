@@ -242,3 +242,14 @@ what the PR's head draws instead):
   after: `draw 46 f64: Recedes on (-2.540618696223994e-8, -2.537674702272889e-8) ring None: a Circle(Circle { at: Frame { origin: Point3 { x: 250.44807372571367, y: 698.7218635229352, z: -2.0598412634920504e-6 }, axis: Vec3 { x: -2.0288725412655003e-9, y: -2.857365571605627e-9, z: -1.0 }, u_ref: Vec3 { x: -0.33741697742353693, y: -0.941355290709286, z: 3.3743722387729353e-9 } }, radius: Size(610.4368376952358) }) b (131.81411730440834, 131.81411730440834)`
 - `0x1b1bbf1c5dca1efb` at default, before: `draw 54 f64: Recedes on (5.121440131846011e-10, 5.138814976596327e-10) ring None: a Circle(Circle { at: Frame { origin: Point3 { x: -61.630749003345926, y: 544.0119229305492, z: 6.77626347585542e-10 }, axis: Vec3 { x: 2.018656253063267e-12, y: -1.275604349536822e-12, z: 1.0 }, u_ref: Vec3 { x: -0.01977306143675515, y: -0.9998044939093934, z: -1.2354399470057736e-12 } }, radius: Size(548.613375206831) }) b (147.39222156782827, 5.161335859571597)`
   after: `draw 54 f64: Recedes on (5.121440131846011e-10, 5.138814976596327e-10) ring None: a Circle(Circle { at: Frame { origin: Point3 { x: -61.63074900334591, y: 544.0119229305491, z: 6.776263475855417e-10 }, axis: Vec3 { x: 2.018656253063267e-12, y: -1.275604349536822e-12, z: 1.0 }, u_ref: Vec3 { x: -0.019773061436755158, y: -0.9998044939093934, z: -1.2354399470057734e-12 } }, radius: Size(548.6133752068309) }) b (147.39222156782824, 5.161335859571596)`
+
+## Seen (SPLICE, PR 8579's slow probe, 2026-12-06)
+
+`each_window_reading_holds_on_a_dense_distance` at the default ε (run
+47684669217, head `0c77002f34`) drew one unringed contradiction on
+`CAD_FUZZ_SEED=0x12cd87b21e3d6496 CAD_FUZZ_EFFORT=1`. The same row passed
+on the branch's earlier head at its own drawn seed (run 47662775660). The
+PR touches no window reading (`curve_pair/pose/window/` is unedited).
+It replays on main `93b0d1de6d` locally, with the same draw and interval.
+
+- `draw 40 interval: Recedes on (1.5248144842201173e-7, 1.5601024293739613e-7) ring None: a Circle(Circle { at: Frame { origin: Point3 { x: -5.483288762661424, y: 555.1248344116857, z: -8.519014933002486e-7 }, axis: Vec3 { x: -5.152116041498675e-10, y: -1.5469811449835858e-9, z: -1.0 }, u_ref: Vec3 { x: 0.0036131761458625903, y: -0.9999934724577652, z: 1.5451094967206395e-9 } }, radius: Size(551.3532425469962) }) b (60.49677571459823, 3.781492701899797)`

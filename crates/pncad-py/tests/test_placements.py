@@ -28,6 +28,7 @@ from pncad import (
     Orientation,
     Placed,
     PoseDef,
+    MateSense,
     RoleRead,
     Start,
     evaluate,
@@ -126,6 +127,7 @@ def die_tool_document():
                 Mate(
                     doc.output(ball, 1),
                     PoseDef.slide(RoleRead(own, "z"), RoleRead(own, "z"), Formula.zero("length")),
+                    sense=MateSense.Same,
                     orient=Orientation("+x", "-y"),
                 ),
                 MateValue(Coord.slide("z"), Formula.zero("length")),

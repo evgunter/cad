@@ -144,6 +144,8 @@ fn outline<S: Scalar>(tol: Tol) -> ConstructedLoop<S> {
         // travel is CCW) — and the arrival is straight.
         .arc_fillet(
             Radius {
+                // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+                //   demo's program wrote or computed at f64, entered at the scene's scalar
                 r: S::from_f64(br),
                 side: ArcSide::Left,
             },
@@ -172,6 +174,8 @@ fn outline<S: Scalar>(tol: Tol) -> ConstructedLoop<S> {
         // arrival, again in one verb.
         .arc_fillet(
             Radius {
+                // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+                //   demo's program wrote or computed at f64, entered at the scene's scalar
                 r: S::from_f64(hr),
                 side: ArcSide::Left,
             },

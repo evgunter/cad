@@ -256,17 +256,15 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
         match self.table.pairs.entry(key) {
             Entry::Occupied(held) => Some(held.into_mut().read(lane)),
             Entry::Vacant(slot) => {
-                let read = match geom_brep::pair_section_held(sa, sb, region, lane, band) {
-                    Ok(geom_brep::HeldRead::ClosedPlaneTorus(pose)) => {
+                let read = match geom_brep::pair_section(sa, sb, region, lane, band) {
+                    Ok(geom_brep::SectionRead::Elsewhere(
+                        geom_brep::ClosedDoor::PlaneTorusClosed(pose),
+                    )) => {
                         self.table.plane_torus.insert(key, pose);
                         return None;
                     }
-                    Ok(geom_brep::HeldRead::Read(geom_brep::SectionRead::Elsewhere(_))) => {
-                        return None;
-                    }
-                    Ok(geom_brep::HeldRead::Read(geom_brep::SectionRead::Built(section))) => {
-                        Ok(section)
-                    }
+                    Ok(geom_brep::SectionRead::Elsewhere(_)) => return None,
+                    Ok(geom_brep::SectionRead::Built(section)) => Ok(section),
                     Err(e) => Err(e),
                 };
                 Some(

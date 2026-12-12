@@ -11,7 +11,7 @@
 use crate::common;
 use common::{brick, finished};
 use geom_core::Tol;
-use topo::{Body, FaceKey, MemberInputs, NaryEnd, NaryMember, NaryOp, Relation, Surface};
+use topo::{Body, FaceKey, NaryEnd, NaryMember, NaryOp, Relation, Surface};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -51,16 +51,10 @@ fn a_rest_touch_is_the_unions_one_verdict_and_glues_as_given() {
         brick::<f64>((5.0, 6.0), (0.0, 1.0), (0.0, 1.0), tol()),
         tol(),
     );
-    let inputs: Vec<MemberInputs> = (0..3)
-        .map(|rank| MemberInputs {
-            rank,
-            ..MemberInputs::default()
-        })
-        .collect();
     let members: Vec<NaryMember<'_, f64>> = [&a, &b, &far]
         .into_iter()
-        .zip(&inputs)
-        .map(|(body, inputs)| NaryMember { body, inputs })
+        .zip(0..)
+        .map(|(body, rank)| NaryMember { body, rank })
         .collect();
     let built = topo::nary_boolean(
         NaryOp::Union,

@@ -130,10 +130,6 @@ fn dump_corpus_k_samples() {
             ));
         }
     }
-    assert_eq!(
-        unnamed, 0,
-        "<unnamed> must be unreachable from shipped decide paths"
-    );
     eprintln!("k_probe(corpus): eps={eps:e}, {total} samples");
     match std::env::var("CAD_K_REPORT_OUT") {
         Ok(path) => {
@@ -143,6 +139,21 @@ fn dump_corpus_k_samples() {
         }
         Err(_) => print!("{csv}"),
     }
+    // Pinned red at every row, after the dump is written: the
+    // pair-section placement reads its listing signs unnamed
+    // (`work/onecopy/the-pair-section-placement-records-unnamed-samples-at-probe.md`).
+    test_utils::pinned_red::row(
+        eps,
+        &test_utils::pinned_red::EVERY_ROW,
+        "the corpus dump's unnamed samples",
+        &["<unnamed> must be unreachable from shipped decide paths"],
+        move || {
+            assert_eq!(
+                unnamed, 0,
+                "<unnamed> must be unreachable from shipped decide paths"
+            );
+        },
+    );
 }
 
 /// The whole corpus evaluates green at `Probe` — one-sided, and that is
@@ -340,6 +351,23 @@ fn lane_pass_nodes(
 #[test]
 #[ignore = "swept at every eps row beside the dump; one process per eps (see module docs)"]
 fn probe_agrees_with_f64_bit_for_bit_save_the_lane_pass_keys() {
+    // Pinned red at every row: `axis_projection`'s node 44 logs pcurve
+    // chart verdicts at f64 that the Probe lane does not
+    // (`work/tally/probe-lane-content-and-naming-keys-split-from-f64-on-every-corpus-document.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().get().eps,
+        &test_utils::pinned_red::EVERY_ROW,
+        "the Probe-vs-f64 differential",
+        &[
+            "axis_projection: node RecipeNodeId(MintId { ordinal: 44,",
+            "verdict log — the two lanes decided differently",
+        ],
+        probe_agrees_with_f64_row,
+    );
+}
+
+/// The row [`probe_agrees_with_f64_bit_for_bit_save_the_lane_pass_keys`] runs.
+fn probe_agrees_with_f64_row() {
     let eps = Tol::witness().get().eps;
     let docs = documents();
     assert!(

@@ -88,7 +88,7 @@ pub(crate) fn assertion_claim_rows(ui: &mut egui::Ui, drafts: &mut Drafts) {
 /// the `Ui` so a headless row can read what it paints
 /// (`crate::pane::headless`).
 ///
-/// A seat holding a split picked in the tree reads one of its halves,
+/// A seat holding a split picked in the graph reads one of its halves,
 /// still to choose: the row offers the two, and answers the seat and
 /// the half a click chose, which the caller hands to the open tool
 /// ([`crate::tools::Tools::choose_half`]).
@@ -701,9 +701,6 @@ const DEFAULT_TUBE_WALL: f64 = 0.001;
 /// tube's own `x`.
 const DEFAULT_ELBOW_WINDOW: [f64; 2] = [0.0, core::f64::consts::FRAC_PI_2];
 
-/// The depth an extrude is inserted at, metres.
-const DEFAULT_EXTRUDE_DISTANCE: f64 = 0.01;
-
 /// The profile-on-a-face form's commit.
 pub(crate) const NEW_PROFILE_ON_FACE: &str = "New profile on a face";
 
@@ -733,18 +730,18 @@ pub(crate) const USE_THE_PICKED_FACE: &str = "use the picked face";
 /// out, so the rest of the draft commits without it.
 pub(crate) const INCOMPLETE_MATE: &str = "incomplete: not part of the placement yet";
 /// What the loft panel says of its picks.
-const LOFT_PICKS: &str = "pick two or more profiles, in the tree or by their outlines, in the \
+const LOFT_PICKS: &str = "pick two or more profiles, in the recipe graph or by their outlines, in the \
      order the skin runs through them: each later one stands a step further up the first one's z. \
      Only the first may be drawn on a face; the later ones are free profiles";
 
 /// What the shell panel says of its picks.
 const SHELL_PICKS: &str = "pick the faces to open, in the order they open, on one body: a picked \
-     face picked again closes, and picked once more opens last. Or pick the body alone in the tree \
-     for a sealed hollow. Its wall is a millimetre, its row once made";
+     face picked again closes, and picked once more opens last. Or pick the body alone in the recipe \
+     graph for a sealed hollow. Its wall is a millimetre, its row once made";
 
 /// What the split panel says of its picks.
 const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pick another face to \
-     cut along that one; a tree pick re-picks the body";
+     cut along that one; a box picked in the graph re-picks the body";
 
 /// The kind nouns of the nodes the forms with no [`ToolKind`] create —
 /// `node_kind_noun`'s words, which a proposed label counts by.
@@ -903,29 +900,47 @@ impl NoAxis {
     }
 }
 
-/// **The profile's x extent**, `(lo, hi)` in metres in its own
+/// **The profile's extent**, `[min, max]` in metres in its own
 /// coordinates, from its value: each loop's vertices and each arc's
 /// whole circle, so the bound is never narrower than the profile.
-fn profile_x_extent(value: &pncad::document::NodeValue<f64>) -> Result<(f64, f64), NoAxis> {
+fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Result<[[f64; 2]; 2], NoAxis> {
     let pncad::document::ValuePayload::Profile(profile) = &value.payload else {
         return Err(NoAxis::NoValue);
     };
-    profile
-        .validated
-        .loops()
-        .iter()
-        .flat_map(|lp| {
-            let vertices = lp.vertices().iter().map(|p| (p.x, p.x));
-            let arcs = lp.segments().iter().filter_map(|s| match s.kind {
-                pncad::profile::SegmentKind::Line { .. } => None,
-                pncad::profile::SegmentKind::Arc { arc, .. } => {
-                    Some((arc.centre.x - arc.radius, arc.centre.x + arc.radius))
-                }
-            });
-            vertices.chain(arcs).collect::<Vec<_>>()
-        })
-        .reduce(|(lo, hi), (a, b)| (lo.min(a), hi.max(b)))
-        .ok_or(NoAxis::NoLoops)
+    crate::sketch::span(profile.validated.loops().iter().flat_map(|lp| {
+        let vertices = lp.vertices().iter().map(|p| [[p.x, p.y], [p.x, p.y]]);
+        let arcs = lp.segments().iter().filter_map(|s| match s.kind {
+            pncad::profile::SegmentKind::Line { .. } => None,
+            pncad::profile::SegmentKind::Arc { arc, .. } => {
+                let (c, r) = (arc.centre, arc.radius);
+                Some([[c.x - r, c.y - r], [c.x + r, c.y + r]])
+            }
+        });
+        vertices.chain(arcs).collect::<Vec<_>>()
+    }))
+    .ok_or(NoAxis::NoLoops)
+}
+
+/// **The depth an extrude is inserted at**: a quarter
+/// ([`crate::sketch::SCALED_SHARE`]) of the profile's longer side
+/// (`extent`), at one figure in `unit`, so a plate comes
+/// out as a plate whatever its size and its depth row reads like a
+/// number a person typed. Where the extent is not to hand (the profile
+/// still evaluating, or drawing nothing), [`sketch::NOTHING_DRAWN`].
+///
+/// # Errors
+///
+/// A depth whose figure is not finite in `unit`.
+fn extrude_distance(
+    extent: Option<[[f64; 2]; 2]>,
+    unit: pncad::quantity::LengthUnit,
+) -> Result<Formula, DimensionError> {
+    let depth = extent
+        .and_then(crate::sketch::longer_side)
+        .map_or(crate::sketch::NOTHING_DRAWN, |side| {
+            crate::sketch::SCALED_SHARE * side
+        });
+    crate::props::one_figure_length(depth, unit, crate::props::Rounding::Nearest)
 }
 
 /// **The x of a revolve's default axis**, written in the working unit,
@@ -1064,16 +1079,16 @@ impl ViewerBehavior<'_> {
             return self.tool_door(ui, ToolKind::Assertion);
         };
         // A measure between two seats reads faces, edges and vertices,
-        // never a body; a clearance takes a body picked in the tree, and
+        // never a body; a clearance takes a body picked in the graph, and
         // a count of solids reads one.
         let prompt = match (
             self.drafts.assertion_measure.verb(),
             self.drafts.assertion_measure.seats(),
         ) {
             (None, _) => {
-                "add an assertion: pick a face in the picture, or a body in the tree, for each of its two seats"
+                "add an assertion: pick a face in the picture, or a body in the recipe graph, for each of its two seats"
             }
-            (Some(_), 1) => "add an assertion: pick a body in the tree for its one seat",
+            (Some(_), 1) => "add an assertion: pick a body in the recipe graph for its one seat",
             (Some(_), _) => {
                 "add an assertion: pick a face in the picture for each of its two seats"
             }
@@ -1605,7 +1620,7 @@ impl ViewerBehavior<'_> {
     /// (duplicate id, unreadable sibling) there is no honest list — so
     /// the chooser opens either way and shows the typed refusal where
     /// the list would be. That is also where a scan refusal belongs
-    /// rather than on a tree badge: no node exists yet to badge.
+    /// rather than on a status badge: no node exists yet to badge.
     pub(crate) fn add_part_ui(&mut self, ui: &mut egui::Ui) {
         if self.part_chooser.is_none() {
             if door(ui, ADD_PART)
@@ -1945,21 +1960,21 @@ impl ViewerBehavior<'_> {
         .to_string();
         let notation = *self.notation;
         let in_unit = |metres: f64| notation.length.def().quotient(metres);
-        let axis_x = if self.session.busy() {
+        let extent = if self.session.busy() {
             Err(NoAxis::Evaluating)
         } else {
             self.session
                 .evaluation()
                 .and_then(|evaluation| evaluation.value(profile))
                 .ok_or(NoAxis::NoValue)
-                .and_then(profile_x_extent)
-                .and_then(|(lo, hi)| revolve_axis_x(in_unit(lo), in_unit(hi)))
+                .and_then(profile_extent)
         };
+        let axis_x = extent.and_then(|[lo, hi]| revolve_axis_x(in_unit(lo[0]), in_unit(hi[0])));
         let mut pushed: Option<(&'static str, SessionOp)> = None;
         let mut refused: Option<(FormKind, DimensionError)> = None;
         ui.horizontal(|ui| {
             if ui.button(format!("{EXTRUDE} {named}")).clicked() {
-                match notation.length_literal(DEFAULT_EXTRUDE_DISTANCE) {
+                match extrude_distance(extent.ok(), notation.length) {
                     Ok(distance) => {
                         pushed = Some((EXTRUDE_NOUN, SessionOp::AddExtrude { profile, distance }));
                     }
@@ -2139,6 +2154,33 @@ impl ViewerBehavior<'_> {
         self.tool_commit_row(ui, ToolKind::Split, None, formed(tool.op()));
     }
 
+    /// **The re-pick tool's panel**, drawn above every section while it
+    /// is open, since it is opened from a node's reads row rather than a
+    /// section's button: the slot and the node, what is held for it
+    /// ([`crate::combine::RepickTool`]), a split's half where the seat
+    /// holds a split, and the one committed edit, withheld while the
+    /// pick is missing.
+    pub(crate) fn repick_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.repick().cloned() else {
+            return;
+        };
+        let by = frame::landed_speaker(self.session.landed_pair());
+        crate::widgets::message(
+            ui,
+            ToolKind::Repick.says(&format_args!(
+                "pick what the {} of {} reads from now on",
+                tool.slot().label(),
+                pncad::document::sentence!(by.node(tool.node())),
+            )),
+        );
+        crate::widgets::message_toned(ui, tool.line(by), &self.theme, Tone::Advisory);
+        let waiting = tool.awaits_half().then(|| (0, tool.slot().label()));
+        if let Some((seat, half)) = half_rows(ui, waiting, &self.theme) {
+            self.tools.choose_half(seat, half);
+        }
+        self.tool_commit_row(ui, ToolKind::Repick, None, formed(tool.op()));
+    }
+
     /// The mirror tool's panel: the body and the plane it is reflected
     /// across, held as picks ([`crate::combine::MirrorTool`]), and the
     /// one committed edit, withheld while a pick is missing.
@@ -2231,7 +2273,7 @@ impl ViewerBehavior<'_> {
     }
 
     /// The projection tool's panel — [`crate::combine::PartTool`],
-    /// which authors a `Node::Part`: one pick of a pattern, the index
+    /// which authors a placement of `xs[k]`: one pick of a pattern, the index
     /// field, and the one committed edit.
     ///
     /// Called the PROJECTION tool on screen because "part" is already
@@ -2244,7 +2286,7 @@ impl ViewerBehavior<'_> {
         };
         crate::widgets::message(
             ui,
-            ToolKind::Part.says(&"pick a pattern in the tree to project one of its copies"),
+            ToolKind::Part.says(&"pick a pattern in the recipe graph to project one of its copies"),
         );
         if let Some((seat, half)) = seats_row(
             ui,
@@ -2277,7 +2319,10 @@ impl ViewerBehavior<'_> {
         };
         let (target, count) = (tool.target(), tool.count());
         let kind = self.drafts.blend_kind;
-        let work = crate::blend::default_size(self.notation.length)
+        let shortest = target.and_then(|target| {
+            crate::session::shortest_edge(self.session.evaluation()?, target.node(), target.body())
+        });
+        let work = crate::blend::default_size(self.notation.length, shortest)
             .map_err(CommitFault::from)
             .and_then(|size| match kind {
                 BlendKindChoice::Fillet => formed(tool.fillet_op(size)),
@@ -2322,7 +2367,7 @@ impl ViewerBehavior<'_> {
     /// start, and once picking has begun the button cannot move the
     /// tool to another body behind the user's back.
     ///
-    /// **A tree click does not name a body.** `Selection::Node` is a
+    /// **A graph click does not name a body.** `Selection::Node` is a
     /// feature, and a feature is not a `(node, body)` pair — the body
     /// index a load must narrow by only exists on a pick made against
     /// something DRAWN. Assuming body 0 there was a guess that read
@@ -2335,7 +2380,7 @@ impl ViewerBehavior<'_> {
             ui.add_enabled(false, egui::Button::new("Select all edges"))
                 .on_disabled_hover_text(
                     "click an edge or a face of the body first, and let it evaluate — \
-                     a feature picked in the tree does not say which body",
+                     a box picked in the graph does not say which body",
                 );
             return;
         };
@@ -2391,7 +2436,8 @@ impl ViewerBehavior<'_> {
     /// it reads into.
     fn tool_noun(&self, kind: ToolKind) -> Option<&'static str> {
         Some(match kind {
-            ToolKind::Place => return None,
+            // A re-pick writes a slot; it creates no node.
+            ToolKind::Place | ToolKind::Repick => return None,
             ToolKind::Boolean => match self.tools.boolean().map(|tool| tool.operation()) {
                 Some(BooleanOp::Union) | None => "Union",
                 Some(BooleanOp::Intersect) => "Intersect",
@@ -2738,7 +2784,7 @@ mod tests {
         );
     }
 
-    /// **A body seat holding a split picked in the tree offers its two
+    /// **A body seat holding a split picked in the graph offers its two
     /// halves**, and a click answers that seat and the half it chose —
     /// what the panel hands the open tool.
     #[test]
@@ -3115,7 +3161,7 @@ mod revolve_default_axis {
     use pncad::document::{Doc, LoopProgram, ProfileProgram};
     use pncad::geom_core::Tol;
 
-    use super::{NoAxis, profile_x_extent, revolve_axis_x};
+    use super::{NoAxis, profile_extent, revolve_axis_x};
     use crate::session::{DocSession, SessionOp};
 
     /// The x extent of a profile of `loops`, as the evaluation holds it.
@@ -3129,7 +3175,8 @@ mod revolve_default_axis {
             .expect("the profile is inserted");
         session.pump();
         let evaluation = session.evaluation().expect("the inline seam landed");
-        profile_x_extent(evaluation.value(made).expect("the profile evaluates"))
+        profile_extent(evaluation.value(made).expect("the profile evaluates"))
+            .map(|[lo, hi]| (lo[0], hi[0]))
     }
 
     /// **A circle split only at its top and bottom has vertices that
@@ -3149,6 +3196,32 @@ mod revolve_default_axis {
     #[test]
     fn a_profile_with_no_loops_has_no_extent_to_place_an_axis_by() {
         assert_eq!(extent(Vec::new()), Err(NoAxis::NoLoops));
+    }
+
+    /// **An extrude's default depth is a quarter of its profile's longer
+    /// side, at one figure, and a centimetre with nothing drawn** — so a
+    /// 40 × 20 mm plate comes out 10 mm deep.
+    #[test]
+    fn the_extrude_depth_is_a_quarter_of_the_profiles_longer_side() {
+        use pncad::quantity::MM;
+        let depth = |extent| {
+            super::extrude_distance(extent, MM)
+                .expect("a finite depth")
+                .literal_value()
+                .expect("a literal")
+        };
+        for (extent, want) in [
+            (Some([[0.0, 0.0], [0.04, 0.02]]), 0.01),
+            (Some([[-0.1, -0.4], [0.1, 0.4]]), 0.2),
+            (Some([[0.0, 0.0], [0.0, 0.0]]), crate::sketch::NOTHING_DRAWN),
+            (None, crate::sketch::NOTHING_DRAWN),
+        ] {
+            let got = depth(extent);
+            assert!(
+                (got - want).abs() < 1e-15,
+                "{extent:?} reads {got}, not {want}"
+            );
+        }
     }
 
     /// **The axis is rounded outward to a round number**, and stays at

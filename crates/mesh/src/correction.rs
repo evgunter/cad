@@ -1,8 +1,7 @@
 //! **The correction**: what a lane does with a triangle its certificate
 //! reads over δ (`crates/mesh/README.md` `[mesh.sizing]`, "the step is a
-//! first guess, and the certificate decides"). The one home both lanes
-//! read, the chart lane ([`crate::trimmed`]) and the rectangle lane
-//! ([`crate::curved`]): the rule for the point ([`point`]), the budget
+//! first guess, and the certificate decides"). The chart lane
+//! ([`crate::trimmed`]) reads it: the rule for the point ([`point`]), the budget
 //! ([`MAX_CORRECTION_ROUNDS`]), one pass's points and the condition under
 //! which they buy another round ([`Pass`]), and what happens to a point
 //! that cannot be inserted (below).
@@ -36,7 +35,7 @@
 //!
 //! # A point that cannot be inserted
 //!
-//! Nothing is merged and nothing is moved, on either lane. There are
+//! Nothing is merged and nothing is moved. There are
 //! two ways a correction's point cannot go in, and each refuses the
 //! face typed ([`TessellateError::Triangulation`]):
 //!
@@ -47,45 +46,14 @@
 //!
 //! The chart lane inserts its points before its constraints, so the
 //! first is refused in `TrimmedFace::insert_points` and the second in
-//! `constrain_boundary`, which finds a side realised through it. The
-//! rectangle lane's constraints stand before its points go in, so it
-//! asks the triangulation where the point lies and refuses either
-//! answer before it inserts.
+//! `constrain_boundary`, which finds a side realised through it.
 //!
 //! What reaches them is stated to what was tried and no further. The
 //! rule's point is a free side's middle or a triangle's centroid, so in
 //! exact arithmetic it is never an existing vertex nor on a constraint;
 //! in f64 a centroid of a triangle under four epsilons high can round
-//! onto a side ([`chart_centroid`]), and a middle that rounds off its
-//! side is argued away only for the rectangle lane's box (at the check
-//! in `curved`). On the rectangle lane neither arm has been reached on a
-//! valid body. What was run is a grid of forced first guesses over
-//! seven bodies, not a search aimed at the arms: no cell of it reaches
-//! the at-a-vertex arm, and a build that skips the point where this one
-//! refuses answers every cell alike. The on-a-constraint arm was
-//! reached only with the rule changed to prefer a constraint side. So
-//! on valid bodies no row holds either arm, and a build without them
-//! survives the suites: the one row that reaches the refusal is a body
-//! outside `tessellate`'s contract
-//! (`loops_the_meridian_guard_admits`' strutted cap).
-//!
-//! # Why the rectangle lane has one
-//!
-//! The rectangle lane's boundary runs lie on iso lines, but their chord
-//! points need not be lattice nodes, and a triangle beside such a point
-//! is no half cell: nothing bounds it in closed form
-//! (`work/tesslane/the-curved-lanes-triangles-beside-an-off-lattice-chord-point-have-no-containment-bound.md`).
-//! That face's refusal is `CertificateExceeded`, and this is what answers
-//! it. No valid body found reaches it today: over the `mesh` and `sweep`
-//! suites no rectangle-lane face reads over δ at its first guess, and
-//! neither does any band of that row's two sweeps, since in the lattice
-//! metric every such triangle measured certifies (PR 7615's body
-//! carries the counts). So the lane's own row forces a coarser guess to
-//! run it
-//! (`curved::tests::an_over_delta_grid_is_corrected_and_refuses_typed_without_the_correction`).
-//! It stays because the refusal it answers has no bound behind it: the
-//! day a body's off-lattice chord point makes a triangle over δ, the
-//! face takes a point and not a typed refusal, as on the chart lane.
+//! onto a side ([`chart_centroid`]). No row of the suites reaches either
+//! arm.
 //!
 //! [`TessellateError::CertificateExceeded`]: crate::types::TessellateError::CertificateExceeded
 //! [`TessellateError::RoundingUnresolved`]: crate::types::TessellateError::RoundingUnresolved
@@ -106,15 +74,15 @@ use crate::cert;
 /// It is a budget, not a proof: nothing bounds the rounds a face needs.
 ///
 /// The value is a margin and no derived bound. MEASURED, not held by a
-/// row: the suites' natural faces and the forced rows (`trimmed::tests`,
-/// `curved::tests`) all take fewer rounds than this, and PR 7615's body
+/// row: the suites' natural faces and the forced rows (`trimmed::tests`)
+/// all take fewer rounds than this, and PR 7615's body
 /// carries the counts. Each forced row asserts its rounds within the
 /// budget and pins no count but
 /// `trimmed::tests::a_face_takes_both_cures_fold_first_on_two_counts`;
 /// none ends at the budget. A first guess forced coarser than the rows'
 /// reaches it and passes it.
 ///
-/// Both lanes read it, through [`budget`].
+/// The chart lane reads it, through [`budget`].
 pub(crate) const MAX_CORRECTION_ROUNDS: usize = 6;
 
 /// The correction's budget: [`MAX_CORRECTION_ROUNDS`], or under
@@ -129,18 +97,16 @@ pub(crate) fn budget() -> usize {
 
 /// The target a lane's first guess is sized at: δ, or under `cfg(test)`
 /// a coarser one a row sets (`tests::STEP_SCALE`, the factor on the
-/// steps, so its square on the target). Both lanes' step readers and the
-/// chord pass's tightening pass through here, so one seam coarsens
-/// either lane's lattice and the rims tightened to it.
+/// steps, so its square on the target). The lane's step readers and the
+/// chord pass's tightening pass through here, so one seam coarsens the
+/// lattice and the rims tightened to it.
 ///
 /// **What a forced guess is.** The lattice a natural run lays at the
-/// coarser target, with every structural cap the step functions carry
-/// (`sizing::MAX_ANGULAR_STEP`, the periodic caps), while the rims' own
-/// chord counts and every certificate stay at δ. So the first guess is a
-/// lattice some natural run makes, on a face no natural run pairs it
-/// with: its triangles read over δ, which is what the rows need. Scaling
-/// the steps themselves went past the caps (a ball laid on two columns),
-/// a face no natural guess makes at any target.
+/// coarser target, with the angular cap its counts apply
+/// (`sizing::turn_count`), while the rims' own chord counts and every
+/// certificate stay at δ. So the first guess is a lattice some natural
+/// run makes, on a face no natural run pairs it with: its triangles read
+/// over δ, which is what the rows need.
 pub(crate) fn first_guess_target(delta: f64) -> f64 {
     #[cfg(test)]
     let scale = tests::STEP_SCALE.with(std::cell::Cell::get);
@@ -167,8 +133,8 @@ pub(crate) fn chart_middle(uv: &[[f64; 2]; 3], k: usize) -> (f64, f64) {
 /// `trimmed::tests::a_point_placed_inside_a_kept_triangle_is_strictly_inside_it`).
 /// A thinner triangle's centroid can round onto a side, and a point on
 /// a constraint refuses the face typed (the module doc, "A point that
-/// cannot be inserted"). Both lanes read this one function, the chart
-/// lane through `trimmed::TrimmedFace::inside_point`.
+/// cannot be inserted"). The chart lane reads it through
+/// `trimmed::TrimmedFace::inside_point`.
 pub(crate) fn chart_centroid(uv: &[[f64; 2]; 3]) -> (f64, f64) {
     (
         (uv[0][0] + uv[1][0] + uv[2][0]) / 3.0,
@@ -229,7 +195,7 @@ pub(crate) fn point(
 
 /// **Whether a triangle's verdict asks for a point**: on
 /// [`cert::Verdict::Exceeded`] alone (module docs, "Which verdict fires
-/// it, and why only that one"). The one spelling both lanes read. An
+/// it, and why only that one"). The one spelling the lane reads. An
 /// `Unresolved` triangle does not fire: that verdict is the one ε
 /// decides, and a point added on it would let ε choose the mesh.
 pub(crate) fn fires(verdict: cert::Verdict) -> bool {
@@ -283,11 +249,11 @@ pub(crate) mod tests {
     use super::*;
 
     thread_local! {
-        /// A factor on both lanes' analytic steps, its square on the
+        /// A factor on the lane's analytic steps, its square on the
         /// target they are sized at ([`first_guess_target`]), 1
         /// unless a row sets it. A row cannot do without it: no body of
-        /// the lib's rows reaches the rectangle lane's correction or the
-        /// chart lane's budget end at its shipped first guess, and the
+        /// the lib's rows reaches the chart lane's budget end at its
+        /// shipped first guess, and the
         /// refusal has to be reached through the real call path.
         pub(crate) static STEP_SCALE: std::cell::Cell<f64> =
             const { std::cell::Cell::new(1.0) };
@@ -322,7 +288,7 @@ pub(crate) mod tests {
 
     /// The farthest a sphere-face triangle of `mesh` stands from its own
     /// sphere, over a 9-per-side barycentric lattice of each triangle:
-    /// the sampled oracle both lanes' forced rows read, independent of
+    /// the sampled oracle the forced rows read, independent of
     /// the certificate.
     pub(crate) fn farthest_from_its_sphere(body: &topo::Body<f64>, mesh: &crate::Mesh) -> f64 {
         let mut worst = 0.0_f64;
@@ -466,9 +432,9 @@ pub(crate) mod tests {
 
     /// **The round fires on `Exceeded` alone** ([`fires`]): not on
     /// `Certified`, and not on `Unresolved`, the verdict ε decides. A
-    /// unit row on the one spelling both lanes read, because no body of
+    /// unit row on the one spelling the lane reads, because no body of
     /// the suites gives a triangle whose first verdict is `Unresolved` and
-    /// which a point would then change: with both lanes firing on
+    /// which a point would then change: with the lane firing on
     /// `Unresolved` too, no other row moves. Red where `fires` answers
     /// for `Unresolved`. The three verdicts are made by `cert::verdict`
     /// itself, at the same bound a hair past δ: at a magnitude whose

@@ -194,7 +194,7 @@ fn p3_a_pockets_floor_mitres_alone_and_the_whole_pocket_builds_through_its_rims_
         )
     });
     assert_eq!(
-        floor_only.naming.as_ref().expect("births").mitres.len(),
+        floor_only.naming.mitres.len(),
         4,
         "the floor-only request breaks at its sharp corners into four mitred turns"
     );

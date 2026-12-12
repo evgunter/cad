@@ -2,10 +2,13 @@
 id: the-teapots-spout-union-builds-and-the-montage-draws-it-apart
 kind: issue
 title: The teapot's spout ∪ vessel builds at ε 1e-6 and 1e-9, and the montage still draws the spout as its own body
-status: open
+status: closed
 opened: 2026-11-29
+closed: 2026-12-06
 priority: P1
 cost: M
+pr: 8540
+branch: splice/teapot-joined-pot
 ---
 
 
@@ -60,3 +63,17 @@ above is the work.
 With the projected-spline unit merged onto main at `080fefddfe`, the spout's joined pot meshes closed and wound at δ 2e-4 at ε 1e-9, both member orders (`teapot::wall3_probe` asserts it). The mesh stop that `walls::CURVED_JOIN_STOPS` named for wall 3 at 1e-6 and 1e-9 is retired with it. What this row asks is unchanged and is now unblocked by the mesh at those ε: the montage, the STL/STEP exports and the gallery document still carry the spout as its own body.
 
 - 2026-12-05 — (TESSLANE, PR 8033) **Un-parked: its trigger closed.** `cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm` closes with PR 8033, and nothing else gated this row, so it is `open`: the montage, the exports and the gallery document can carry the spout joined at ε 1e-6 and 1e-9.
+
+## Closed
+
+PR 8540 (2026-12-06). The montage, the STL/STEP exports and the gallery document draw the spout JOINED at ε 1e-6 and 1e-9: one `Node::Union` of the vessel, the handle and the spout (`teapot::build_doc`, the recipe's `joined`), held by `teapot::wall_probes` on every pass to build, be one solid with one shell of genus 1, and mesh closed and wound at δ 2e-4. Tier 3′ of the drawn body, against the union's own contact records, is the tour's `run_body`, which validates every body a stop draws. The caption counts two solids there and four at 1e-12, where the spout's join stops (wall 3, unchanged). The gallery row is `gallery::tests::the_teapot_document_denotes_its_scene`: two placements, product (2 solids, 37 faces), no at-rest finding at 1e-6 and 1e-9; at 1e-12 the four-placement row as before.
+
+Measured on main at `2202db67a`, one release run per cell:
+
+| ε | `[vessel, handle, spout]` (shipped) | `[vessel, spout, handle]` |
+|---|---|---|
+| 1e-9 | builds (evaluate 773 s), tier 3 (167 s), 29 faces, meshes closed and wound, 62862 triangles (5.7 s) | refuses at the handle's fold step, `PcurveMint { refusal: KeysOnly }` (763 s) |
+| 1e-6 | builds (310 s), tier 3 (42 s), meshes closed and wound, 62864 triangles (5.8 s) | the same refusal (253 s) |
+| 1e-12 | refuses at the vessel × spout judgement, wall 3's stop (112 s) | the same (84 s) |
+
+The order dependence is filed as `a-union-folding-the-handle-onto-the-spouted-teapot-refuses-a-keys-only-mint` and pinned as teapot wall 4 (`teapot::wall4_probe`, `walls::CURVED_JOIN_STOPS`, `curved-demo-joins-build`'s `blocked_on`).

@@ -63,7 +63,7 @@ use geom_core::{Band, Decide, Point3, RigidMotion, Vec3, is_finite_length};
 
 use crate::body::Body;
 use crate::boxes::sweep_pad_width;
-use crate::cover::{edge_end_point, face_cover, face_nearest};
+use crate::cover::{RowAllowance, edge_end_point, face_cover, face_cover_within, face_nearest};
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
 use crate::seat::Seat;
@@ -108,7 +108,50 @@ pub(crate) struct Read<T: geom_core::Real> {
     pub(super) depths: Vec<Proposed<T>>,
 }
 
+/// **`f` read for the depth gap** (module docs): its cover, its
+/// straight edges, and the depths it proposes — every site its cover is
+/// measured about and the axis of every conic on its boundary. `None`
+/// for a face with no cover.
+///
+/// # Panics
+///
+/// Where `f` or a record on the walk from it does not resolve, as
+/// [`face_cover`]: a torn boundary is not one with no claim.
+pub(crate) fn face_read<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    f: FaceKey,
+    band: Band,
+) -> Option<Read<T>> {
+    Some(read_under(body, f, face_cover(body, f, band).ok()?))
+}
+
+/// [`face_read`] under the cover a reader that holds its own bound on
+/// the face's rows reads ([`face_cover_within`]).
+///
+/// # Panics
+///
+/// As [`face_read`].
+pub(crate) fn face_read_within<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    f: FaceKey,
+    band: Band,
+    allowance: RowAllowance<T>,
+) -> Option<Read<T>> {
+    Some(read_under(
+        body,
+        f,
+        face_cover_within(body, f, band, allowance).ok()?,
+    ))
+}
+
 impl<T: geom_core::Real> Read<T> {
+    /// The face's cover, for a row that reads the box the depths are
+    /// measured off.
+    #[cfg(test)]
+    pub(crate) fn cover(&self) -> &Cover<T> {
+        &self.cover
+    }
+
     /// The depths the face's cover proposes ([`Source::Cover`]).
     fn cover_sites(&self) -> Vec<Around<T>> {
         self.depths
@@ -119,26 +162,14 @@ impl<T: geom_core::Real> Read<T> {
     }
 }
 
-/// **`f` read for the depth gap** (module docs): its cover, its
-/// straight edges, and the depths it proposes — every site its cover is
-/// measured about and the axis of every conic on its boundary. `None`
-/// for a face with no cover.
-///
-/// # Panics
-///
-/// Where `f` or a record on the walk from it does not resolve, as
-/// [`face_cover`]: a torn boundary is not one with no claim.
+/// The depth gap's reading of `f` under `cover`, the face's
+/// ([`face_read`]).
 #[expect(
     clippy::disallowed_methods,
     reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-pub(crate) fn face_read<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    f: FaceKey,
-    band: Band,
-) -> Option<Read<T>> {
+fn read_under<T: geom_brep::ScalarLanes>(body: &Body<T>, f: FaceKey, cover: Cover<T>) -> Read<T> {
     let face = body.proven_face(f);
-    let cover = face_cover(body, f, band).ok()?;
     let mut depths: Vec<Proposed<T>> = cover
         .about()
         .into_iter()
@@ -172,11 +203,11 @@ pub(crate) fn face_read<T: geom_brep::ScalarLanes>(
             });
         }
     }
-    Some(Read {
+    Read {
         cover,
         segments,
         depths,
-    })
+    }
 }
 
 /// `v` less its component along `n`'s direction, and that component.

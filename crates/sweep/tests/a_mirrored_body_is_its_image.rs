@@ -425,7 +425,7 @@ fn a_football_mirrors_to_its_image_on_its_own_side() {
             .expect("a football is one sheet face")
     };
     for (what, big) in [("the lemon", -0.5_f64), ("the apple", 0.4)] {
-        let h = ((1.0 - big) * (1.0 + big)).sqrt();
+        let h = crate::revolve_common::half_length(big, 1.0);
         let v_star = (-big).acos();
         let body = finished(
             what,

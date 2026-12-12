@@ -223,6 +223,34 @@ pub enum Safety {
     ColorblindSafe,
 }
 
+/// **The recipe graph's marks around a selection**, as line colours:
+/// a box's border and the arrows within its cone.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ConeMarks {
+    /// What the selection reads, transitively.
+    pub upstream: Rgba8,
+    /// What reads the selection, transitively: what an edit to it
+    /// recomputes.
+    pub downstream: Rgba8,
+    /// A box reading the selected variable.
+    pub reader: Rgba8,
+    /// A box in the selected `new_space()`, or the `new_space()` the
+    /// selected box is in.
+    pub space: Rgba8,
+}
+
+impl ConeMarks {
+    /// The four, each named as a refusal names it.
+    pub fn named(&self) -> [(&'static str, Rgba8); 4] {
+        [
+            ("upstream", self.upstream),
+            ("downstream", self.downstream),
+            ("reader", self.reader),
+            ("space", self.space),
+        ]
+    }
+}
+
 /// A complete display palette.
 ///
 /// One value covers both halves of the window because they are one
@@ -355,6 +383,12 @@ pub struct Theme {
     /// and the committed profile by `tests/theme.rs`: a carrier that
     /// reads as a kept piece hides what the step trimmed.
     pub construction: Rgba8,
+    /// **The selection's neighbourhood on the recipe graph**: the
+    /// colours its cones' boxes and arrows, and its space's members,
+    /// are drawn in (`crate::graph::Around`). Chrome only, like
+    /// [`Theme::actionable`]; `tests/theme.rs` holds the four apart
+    /// from each other and from what the graph draws beside them.
+    pub cones: ConeMarks,
     /// This palette's legibility claim.
     pub safety: Safety,
 }
@@ -430,6 +464,35 @@ const NEUTRAL_SITE: Mark = Mark {
     strength: MixFraction::new(0.9).unwrap(),
 };
 
+/// **The dark palette's cones**: a teal upstream, a magenta
+/// downstream, a lime reader and a violet space, away from the selection amber, the
+/// hover blue and the actionable red, and light on the dark canvas.
+const DARK_CONES: ConeMarks = ConeMarks {
+    upstream: Rgba8::opaque(64, 200, 170),
+    downstream: Rgba8::opaque(230, 110, 230),
+    reader: Rgba8::opaque(150, 220, 70),
+    space: Rgba8::opaque(110, 60, 240),
+};
+
+/// **The light palette's cones**: the dark palette's hues, deep enough
+/// to stand on the pale canvas, and a blue space.
+const LIGHT_CONES: ConeMarks = ConeMarks {
+    upstream: Rgba8::opaque(0, 120, 130),
+    downstream: Rgba8::opaque(170, 40, 160),
+    reader: Rgba8::opaque(90, 110, 0),
+    space: Rgba8::opaque(0, 60, 220),
+};
+
+/// **The colourblind-safe palette's cones**, on a lightness ladder as
+/// its marks are: a light sky blue upstream, a vivid magenta
+/// downstream, a near-black reader and an amber space.
+const CB_CONES: ConeMarks = ConeMarks {
+    upstream: Rgba8::opaque(96, 208, 255),
+    downstream: Rgba8::opaque(240, 0, 255),
+    reader: Rgba8::opaque(40, 30, 60),
+    space: Rgba8::opaque(224, 160, 0),
+};
+
 /// The palette this viewer has always drawn, re-expressed in sRGB.
 ///
 /// It claims nothing about colourblind legibility — selection-orange
@@ -472,6 +535,7 @@ const DARK_NEUTRAL: Theme = Theme {
     // violet; light, because protanopia takes a mid orange to the
     // green's own yellow.
     construction: Rgba8::opaque(255, 170, 60),
+    cones: DARK_CONES,
     safety: Safety::Unchecked,
 };
 
@@ -525,6 +589,7 @@ const LIGHT_NEUTRAL: Theme = Theme {
     profile: Rgba8::opaque(22, 124, 64),
     // The dark palette's orange, a step darker for the pale ground.
     construction: Rgba8::opaque(232, 140, 48),
+    cones: LIGHT_CONES,
     safety: Safety::Unchecked,
 };
 
@@ -706,6 +771,7 @@ const COLORBLIND_SAFE: Theme = Theme {
     // Okabe–Ito's orange: lighter than both the preview and the
     // profile, which is the channel every dichromacy keeps.
     construction: Rgba8::opaque(230, 159, 0),
+    cones: CB_CONES,
     safety: Safety::ColorblindSafe,
 };
 

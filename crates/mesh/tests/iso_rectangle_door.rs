@@ -1,39 +1,20 @@
-//! **The iso-rectangle SHAPE door in front of the curved lane, and the
-//! two questions it separates from the walk-consistency check
-//! (issues 727 and 726).**
-//!
-//! Two bodies reach `tessellate` here that no public construction
-//! mints — the boolean refuses `CurvedPierceUnsupported` and
-//! `import_step`'s tier 3 refuses `NotIsoRectangle` first — so they are
-//! assembled through the Euler doors, the one route the walk's own docs
-//! name as fronted by no certification:
+//! **The iso-rectangle SHAPE door (`geom_brep::props::require_iso_rectangle`)
+//! on bodies the Euler doors assemble** (issues 727 and 726), and what
+//! the chart lane, which reads a face's domain from its stored lift and
+//! asks no door, makes of them.
 //!
 //! * **the keyway**: a cylinder wall whose iso domain is a U (a notch
 //!   cut into the top rim) — iso-bounded, every edge a rim or a
 //!   generator, and not a rectangle;
 //! * **the oblique lens**: a sphere face bounded by two plane sections
 //!   that are neither coaxial rims nor great circles, meeting off the
-//!   axis — the `walk::iso_side_starts` qualification's own case, in
-//!   its CARRIER half.
+//!   axis.
 //!
-//! The qualification's other half — a certified iso CARRIER whose
-//! traversed ARC leaves the branch — is not this door's and is not
-//! pinned in this file: it is `props::require_one_chart_branch`'s, and
-//! its rows are `mesh/tests/mesh11_arc_branch.rs` (issue 1571). Both
-//! doors route the face (`curved::iso_rectangle_shape`), so a face
-//! reaching the walk has passed both; this file is about the first.
-//!
-//! Per direction: a notched iso domain is decided no rectangle at the
-//! SHAPE door with props' predicate name, and goes to the trimmed lane;
-//! the spatial check, asked directly about the same walk, also refuses
-//! it (the two derivations agree on a real notch, by a feature-sized
-//! distance); the lens is decided no rectangle at the shape door;
-//! behind it the walk refuses the same loop for having no
-//! meridian, where it would otherwise merge both arcs onto one rim
-//! level — a polygon that IS its own bounding box, which the spatial
-//! check cannot tell from a rectangle. A rimless lune (the partial
-//! sphere wedge) meshes and measures: the door is the shape predicate,
-//! and the flux lane reads the lune's own width.
+//! A notched iso domain is decided no rectangle at the shape door with
+//! props' predicate name; the lens is decided no rectangle there too. A
+//! rimless lune (the partial sphere wedge) meshes and measures: the
+//! door is the shape predicate, and the flux lane reads the lune's own
+//! width.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -59,11 +40,11 @@ fn door(body: &topo::Body<f64>, face: topo::FaceKey) -> Result<(), PropsError> {
 }
 
 /// Direction 1 — **a notched iso domain is decided no rectangle at the
-/// SHAPE door, with props' own predicate name**, before any walk runs,
-/// so the route sends it to the trimmed lane, which reads its domain
-/// from the stored chart images: with them minted the keyway face meshes
-/// there, and the first refusal in arena order is the sheet's other face
-/// (`r2_mesh7_probes::the_keyway_is_routed_before_the_spatial_check`).
+/// SHAPE door, with props' own predicate name.** The chart lane asks no
+/// door and reads its domain from the stored chart images: with them
+/// minted the keyway face meshes there, and the first refusal in arena
+/// order is the sheet's other face
+/// (`r2_mesh7_probes::the_keyway_meshes_on_the_chart_lane_and_its_complement_refuses`).
 #[test]
 fn the_keyway_is_decided_no_rectangle_by_props_rim_level() {
     let (body, face) = keyway();
@@ -77,7 +58,7 @@ fn the_keyway_is_decided_no_rectangle_by_props_rim_level() {
     let got = mesh::tessellate(&minted(body), 0.05, Tol::witness()).map(|_| ());
     assert!(
         matches!(got, Err(TessellateError::TrimLoopOrientation { face: other }) if other != face),
-        "the keyway face meshes on the trimmed lane: {got:?}"
+        "the keyway face meshes on the chart lane: {got:?}"
     );
 }
 
@@ -85,14 +66,8 @@ fn the_keyway_is_decided_no_rectangle_by_props_rim_level() {
 /// door and by its stored images**: props' sphere classification admits
 /// a circle only as a coaxial rim or a great circle, and a tilted section
 /// is neither, so the door decides `props_rim_axis_parallel`; the mint
-/// stores each arc's projected image, which is no iso line of the chart,
-/// so the route sends the face to the trimmed lane without asking the
-/// door. This is the face the `walk::iso_side_starts` qualification named
-/// as the one that could collapse past the spatial check; it never
-/// reaches the walk. (The qualification's ARC half is the branch door's —
-/// `mesh/tests/mesh11_arc_branch.rs`.) The trimmed lane's domain read
-/// finds the lens's outer loop open in the chart, as it did before the
-/// route read a door.
+/// stores each arc's projected image. The chart lane's domain read finds
+/// the lens's outer loop open in the chart.
 #[test]
 fn the_oblique_lens_is_decided_no_rectangle_at_the_shape_door() {
     let (body, face) = oblique_lens();
@@ -423,25 +398,26 @@ fn split_children_partition_the_parent_edges_own_parametrisation() {
             what: "props_meridian_pieces_meet",
         };
         assert!(
-            matches!(
-                mesh::tessellate(&shifted, 0.1, tol),
-                Err(TessellateError::UnsupportedCurvedShape { source, .. }) if source == meet
-            ),
-            "{fracs:?}: tessellate refuses at the shape door"
+            shifted
+                .faces()
+                .any(|(fk, _)| door(&shifted, fk) == Err(meet.clone())),
+            "{fracs:?}: the shape door refuses the shifted child"
         );
+        let mesh = mesh::tessellate(&shifted, 0.1, tol)
+            .unwrap_or_else(|e| panic!("{fracs:?}: the chart lane reads the stored lift: {e:?}"));
+        mesh::validate::check_mesh(&mesh)
+            .unwrap_or_else(|e| panic!("{fracs:?}: a closed manifold: {e:?}"));
     }
 }
 
-/// **The zero-width slit — the case the walk-consistency check keeps,
-/// demonstrated rather than argued.** Every rim at an extreme and
-/// every carrier a rim circle or an axial line, so the shape door says
-/// `Ok`; the walk then carries the slit's tip half a metre inside the
-/// polygon's own box, and the spatial check refuses it by that
-/// feature-sized distance — `UnsupportedCurvedDomain`, the payload
-/// naming the tip. This is the "feature-sized distance on a face the
-/// door admitted" the variant's doc describes.
+/// **The zero-width slit.** Every rim at an extreme and every carrier a
+/// rim circle or an axial line, so the shape door says `Ok`. The slit is
+/// a spur, which no finished body holds (`topo::validate_closed`); with
+/// its rows minted the chart lane reads the domain from them, and the
+/// first refusal in arena order is the witness's complement face, whose
+/// polygon winds against it (`TrimLoopOrientation`).
 #[test]
-fn a_zero_width_slit_passes_the_door_and_trips_the_spatial_check_feature_sized() {
+fn a_zero_width_slit_passes_the_door_and_refuses_at_its_complement() {
     let (body, face) = slit();
     let f = body.get_face(face).unwrap();
     let (outer, _) =
@@ -453,24 +429,9 @@ fn a_zero_width_slit_passes_the_door_and_trips_the_spatial_check_feature_sized()
         Ok(()),
         "every rim of the slit face is at an extreme; the door cannot see a slit"
     );
-    let got = mesh::tessellate(&body, 0.05, Tol::witness()).map(|_| ());
-    match got {
-        Err(TessellateError::UnsupportedCurvedDomain {
-            face: fk,
-            first_uv: (u, v),
-            max_distance,
-            ..
-        }) => {
-            assert_eq!(fk, face);
-            assert!(
-                (u - 0.75).abs() < 1e-9 && (v - 0.5).abs() < 1e-9,
-                "the first off-box entry is the slit's tip; got ({u}, {v})"
-            );
-            assert!(
-                (max_distance - 0.5).abs() < 1e-9,
-                "the tip sits 0.5 m inside the box (v gap 0.5 at lever 1 m); got {max_distance}"
-            );
-        }
-        other => panic!("the slit must refuse at the walk-consistency check; got {other:?}"),
-    }
+    let got = mesh::tessellate(&minted(body), 0.05, Tol::witness()).map(|_| ());
+    assert!(
+        matches!(got, Err(TessellateError::TrimLoopOrientation { face: f }) if f != face),
+        "{got:?}"
+    );
 }

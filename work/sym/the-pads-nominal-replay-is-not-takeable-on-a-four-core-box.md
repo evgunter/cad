@@ -4,6 +4,8 @@ kind: issue
 title: R2's rounded pad's nominal replay does not finish in a lane's budget on a four-core box, so SYM-9's Phase 1 tables have five documents and not six
 status: open
 opened: 2026-09-22
+priority: P4
+cost: M
 ---
 
 

@@ -71,7 +71,6 @@ fn subtract(a: &Body<f64>, b: &Body<f64>) -> Result<Body<f64>, topo::BooleanErro
         BooleanOp::Subtract,
         &finished("operand A", a.clone(), Tol::witness()),
         &finished("operand B", b.clone(), Tol::witness()),
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )?;
@@ -378,7 +377,6 @@ fn p3_one_and_two_pip_ladders_and_tight_pair() {
             BooleanOp::Union,
             &finished("the first pip ball", b1, Tol::witness()),
             &finished("the second pip ball", b2, Tol::witness()),
-            &topo::BooleanInputs::default(),
             SweepStrategy::Realized,
             Tol::witness(),
         )
@@ -453,7 +451,6 @@ fn p3_one_and_two_pip_ladders_and_tight_pair() {
             BooleanOp::Union,
             &finished("the first pip ball", b1, Tol::witness()),
             &finished("the second pip ball", b2, Tol::witness()),
-            &topo::BooleanInputs::default(),
             SweepStrategy::Realized,
             Tol::witness(),
         )

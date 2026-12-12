@@ -977,11 +977,8 @@ impl<T: Real> ConicArc<T> {
 /// is at least `minor`.
 #[derive(Clone, Copy)]
 pub(crate) struct Oval<T: Real> {
-    /// The spiric carrier's frame, as the carrier holds it.
-    frame: geom::Frame<T>,
-    /// The spiric's ring, its torus's.
-    ring: geom::RingTorus<T>,
-    offset: T,
+    /// The spiric carrier's data, as the carrier holds it.
+    spiric: crate::spiric_oval::SpiricOval<T>,
     /// Its plane's frame: the axis the spiric's `u_ref`, kept bit for bit.
     plane: geom::Frame<T>,
     span: (T, T),
@@ -1189,7 +1186,7 @@ impl<T: Decide> LoopArc<T> {
             &Self::Oval(o) => Some(SectionArc {
                 plane: o.plane,
                 span: o.span,
-                speed: o.ring.minor_radius(),
+                speed: o.spiric.ring.minor_radius(),
                 own: o.own,
             }),
             Self::Line { .. } | Self::Crest { .. } | Self::Spline { .. } => None,
@@ -1211,11 +1208,7 @@ impl<T: Decide> LoopArc<T> {
 impl<T: Decide> Oval<T> {
     /// The oval's carrier.
     fn carrier(&self) -> geom::Curve3<T> {
-        geom::Curve3::Spiric {
-            frame: self.frame,
-            ring: self.ring,
-            offset: self.offset,
-        }
+        self.spiric.carrier()
     }
 
     /// The parameter of `x`, a point of the oval's plane, on the branch
@@ -1365,26 +1358,18 @@ impl<T: Decide> Quadric<T> {
         carrier: &geom::Curve3<T>,
         (t0, t1): (T, T),
     ) -> Option<LoopArc<T>> {
-        let (
-            Self::Torus { .. },
-            &geom::Curve3::Spiric {
-                frame: spiric_frame,
-                ring,
-                offset,
-            },
-        ) = (*self, carrier)
-        else {
+        let Self::Torus { .. } = *self else {
             return None;
         };
+        let spiric = crate::spiric_oval::SpiricOval::of(carrier)?;
+        let (spiric_frame, offset) = (spiric.frame, spiric.offset);
         let (center, axis, u_ref) = (
             spiric_frame.origin(),
             spiric_frame.axis(),
             spiric_frame.u_ref(),
         );
         Some(LoopArc::Oval(Oval {
-            frame: spiric_frame,
-            ring,
-            offset,
+            spiric,
             plane: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 center + u_ref * offset,
                 spiric_frame.u_ref_unit(),
@@ -2285,7 +2270,7 @@ fn path_resolution<T: Decide>(path: &Path<T>, arcs: &[LoopArc<T>]) -> T {
         match arc {
             LoopArc::Conic(_) => {}
             LoopArc::Crest { circle, .. } => points.push(circle.frame().origin()),
-            LoopArc::Oval(Oval { frame, .. }) => points.push(frame.origin()),
+            LoopArc::Oval(Oval { spiric, .. }) => points.push(spiric.frame.origin()),
             LoopArc::Line { line, .. } => points.push(line.origin),
             LoopArc::Spline(arc) => points.extend(arc.ends()),
         }
@@ -2458,7 +2443,7 @@ fn plane_roots<T: geom_brep::ScalarLanes>(
     let meetings = match geom_brep::curve_face::cross(&span, &plane, band) {
         Ok(read) => match read.pose {
             Pose::Apart | Pose::Isolated(_) => read.meetings,
-            Pose::Lies | Pose::Tangent(_) | Pose::Through(_) => return Ok(PlaneMeet::Along),
+            Pose::Lies(_) | Pose::Tangent(_) | Pose::Through(_) => return Ok(PlaneMeet::Along),
         },
         Err(refusal) => {
             // The windows' worst reading: an escalation asks the next path

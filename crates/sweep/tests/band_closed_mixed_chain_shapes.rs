@@ -835,14 +835,13 @@ fn a_lattice_drawn_pockets_mouth_off_the_origin_fillets_whole() {
         what: &str,
         r: f64,
     ) {
-        use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
+        use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
         let block = sweep::test_support::block::<T>(3.0, 2.0, 1.0, tol());
         let cut = lattice_slab::<T>(1.5, 1.0, 0.5, 1.0);
         let pocket = boolean_op_with(
             BooleanOp::Subtract,
             &sweep::test_support::finished("the block", block, tol()),
             &sweep::test_support::finished("the lattice prism", cut, tol()),
-            &BooleanInputs::default(),
             SweepStrategy::Realized,
             tol(),
         )
@@ -1515,7 +1514,7 @@ fn a_rounded_plate_with_a_rounded_through_hole_chamfers_every_edge() {
 /// arc on the near side), the floor adds.
 #[test]
 fn a_turned_l_pockets_top_mouth_and_floor_chamfer_in_one_call() {
-    use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
+    use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
     let turn = 0.35;
     let outer = rotated(&rect(1.5, 1.0, [0.3; 4]), turn);
     let l = rounded(
@@ -1537,7 +1536,6 @@ fn a_turned_l_pockets_top_mouth_and_floor_chamfer_in_one_call() {
         BooleanOp::Subtract,
         &block,
         &cut,
-        &BooleanInputs::default(),
         SweepStrategy::Realized,
         tol(),
     )

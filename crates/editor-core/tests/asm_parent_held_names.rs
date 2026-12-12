@@ -302,6 +302,7 @@ fn sibling_versions_mint_different_step_ids_and_a_held_name_vanishes_across_them
                 editor_core::ProfileEdgeRef::Piece {
                     step,
                     role: editor_core::PieceRole::Leg,
+                    member: Vec::new(),
                 }
                 .into(),
             ),
