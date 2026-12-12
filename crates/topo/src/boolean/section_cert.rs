@@ -992,8 +992,10 @@ fn torus_plane<T: Decide>(
         -> Result<Option<geom_brep::PlaneTorusSection<T>>, geom_brep::SectionError>,
     band: Band,
 ) -> Section<T> {
-    let meridian =
-        geom_brep::PlaneTorusMeridian::new((axis.origin, axis.dir.get(), [big_r, r]), (p0, n));
+    let meridian = geom_brep::PlaneTorusMeridian::new(
+        (axis.origin, axis.dir.get(), [big_r, r]),
+        geom_brep::PlaneSite::new(p0, geom_core::UnitVec3::squared(n)),
+    );
     match meridian.cut(band) {
         Ok(geom_brep::PtCut::AroundAxis | geom_brep::PtCut::AroundTube) => {
             essential_pair(true, false)
@@ -1548,7 +1550,7 @@ pub(super) fn of_pair_section<T: Decide>(
                 single: false,
             };
         }
-        Err(SectionError::Escalated(diag)) => {
+        Err(SectionError::Escalated(diag) | SectionError::ApexStandOff(diag)) => {
             return Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
         }
         Err(SectionError::Pinched { predicate }) => return Section::Tangent(predicate),

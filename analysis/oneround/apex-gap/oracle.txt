@@ -1,0 +1,4 @@
+1e-9 moved (base agrees, head agrees): {('edge-gap', 'edge-gap'): 794, (False, True): 663}
+1e-9 all judged bodies: {('base', 'edge-gap'): 3432, ('head', 'edge-gap'): 3432, ('base', True): 9074, ('head', True): 9737, ('base', False): 819, ('head', False): 156}
+1e-12 moved (base agrees, head agrees): {('edge-gap', 'edge-gap'): 844, (False, True): 898}
+1e-12 all judged bodies: {('base', 'edge-gap'): 3426, ('head', 'edge-gap'): 3426, ('base', True): 10502, ('head', True): 11400, ('base', False): 1002, ('head', False): 104}

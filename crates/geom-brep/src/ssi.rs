@@ -1459,6 +1459,7 @@ impl SsiError {
                        carries",
             },
             E::WrongLane { .. }
+            | E::ApexStandOff(_)
             | E::RoutesToGeneralRung { .. }
             | E::NoRegion { .. }
             | E::BeyondOperandExtent { .. }

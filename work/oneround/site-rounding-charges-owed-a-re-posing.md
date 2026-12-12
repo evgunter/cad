@@ -371,7 +371,10 @@ answered and their last caller is re-posed.
 are in `curve_face::line_quadric`; `profile::seg::resolution_headroom`
 does not wait on the far-centre row (closed by PR 7203; `Arc2` is a 2D
 form of its own, U10); `pair_section::gap`'s list also holds
-`turning`'s `toward_zero`.
+`turning`'s `toward_zero`; `geom::plane_offset_rounded` (the plain
+`(q − origin)·n` with a first-order bound on its rounding, U5) has a
+third reader the census does not list, `topo::splitting::classify`
+(beside `vertex_section`'s two), found by `oneround/apex-gap`'s review.
 
 **Rows on other slates that ask for a charge**, each re-framed by the
 unit named and edited by it: `charttail`'s

@@ -6,8 +6,8 @@
 //! # The section in the plane
 //!
 //! Write the plane's unit normal `n`, the cone's unit axis `a`, apex `A`
-//! and half-angle `α`; `c = a·n`, `s = ‖a × n‖`, `δ = (A − q)·n` the apex
-//! gap, `D = sin α·s − cos α·|c|` and `M = sin α·s + cos α·|c|` the
+//! and half-angle `α`; `c = a·n`, `s = ‖a × n‖`, `δ` the apex's
+//! signed stand-off from the plane, `D = sin α·s − cos α·|c|` and `M = sin α·s + cos α·|c|` the
 //! conic-type discriminant and its partner, and `K = c² − sin²α = −D·M`
 //! ([`ConeTilt`], which the ellipse arm reads too). In the plane's frame
 //! `û = (a × n)/s × n`, `v̂ = n × û`, about the apex's foot
@@ -271,19 +271,19 @@ impl core::fmt::Display for ConicArcError {
 impl std::error::Error for ConicArcError {}
 
 impl<T: Real> OpenConicSection<T> {
-    /// The section of a plane `(q, n)` and a cone with apex `apex` at
-    /// `tilt`, whose conic-type discriminant has been decided zero
+    /// The section of the plane of unit normal `n` that stands `delta`
+    /// off the apex `apex` of a cone at `tilt` (`δ`, the module docs'),
+    /// whose conic-type discriminant has been decided zero
     /// (`conic` the parabola, `K` taken as zero) or positive (the
     /// hyperbola). `u` is the plane's in-plane axis direction
     /// ([`super::tilted_section_major`]).
     pub(super) fn new(
         conic: OpenConic,
-        (q, n): (Point3<T>, Vec3<T>),
+        (n, delta): (Vec3<T>, T),
         apex: Point3<T>,
         tilt: ConeTilt<T>,
         u: Vec3<T>,
     ) -> Self {
-        let delta = (apex - q).dot(n);
         let tilt = match conic {
             OpenConic::Parabola => ConeTilt {
                 k: T::zero(),
