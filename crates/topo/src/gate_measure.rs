@@ -45,6 +45,10 @@ fn bin() -> String {
     }
 }
 
+pub fn note(line: &str) {
+    write(&format!("{line}\n"));
+}
+
 fn write(line: &str) {
     let Ok(dir) = std::env::var("CAD_GATE_LOG") else {
         return;

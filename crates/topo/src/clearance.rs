@@ -2475,6 +2475,10 @@ impl<W, F> Bound<'_, W, F> {
         if matches!(r.below, Some(Reading::Answers)) {
             match self.offer(at, self.below()) {
                 Ok(w) => {
+                    crate::gate_measure::note(&format!(
+                        "ARM\tsettle (decided below)\t{:?}/{:?}\t{:?}",
+                        at.x.face, at.y.face, at.ca
+                    ));
                     self.violation = Some(w);
                     return ControlFlow::Break(Bucket::Violated);
                 }
@@ -2874,6 +2878,10 @@ where
         };
         if let Some(Reading::Undecided(source)) = &r.below {
             if probe_here && let Ok(w) = self.offer(&at, self.below()) {
+                crate::gate_measure::note(&format!(
+                    "ARM\twalk probe (undecided below: {source})\t{:?}/{:?}\tdepth {} fresh {}",
+                    x.face, y.face, pair.depth, pair.fresh
+                ));
                 walk.receipt.violated += 1;
                 self.violation = Some(w);
                 return ControlFlow::Break(());
