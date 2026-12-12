@@ -106,8 +106,6 @@ mod a_cut_by_a_seated_tool_cuts_its_ball_in;
 mod a_cylinder_split_just_off_its_rim_vertex;
 #[path = "a_dual_body_copies_out_to_its_plain_build.rs"]
 mod a_dual_body_copies_out_to_its_plain_build;
-#[path = "review_copy_out_1.rs"]
-mod review_copy_out_1;
 #[path = "a_face_across_a_wavy_corner.rs"]
 mod a_face_across_a_wavy_corner;
 #[path = "a_face_moved_off_its_edges_ends_as_their_incidence_read_at_rest.rs"]
@@ -478,6 +476,8 @@ mod review_5956_r2_probes;
 mod review_approx_through_a_motion;
 #[path = "review_arm_vs_reach_probes.rs"]
 mod review_arm_vs_reach_probes;
+#[path = "review_copy_out_1.rs"]
+mod review_copy_out_1;
 #[path = "review_r2_vv_probes.rs"]
 mod review_r2_vv_probes;
 #[path = "review_sixx_r2_probes.rs"]

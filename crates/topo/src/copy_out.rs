@@ -46,7 +46,7 @@
 use slotmap::{Key, SecondaryMap, SlotMap};
 
 use geom_core::lift::ValueChannel;
-use geom_core::scalar_map::{MapScalar, Mapping};
+use geom_core::scalar_map::MapScalar;
 use geom_core::{Band, Tol};
 
 use crate::body::Body;
@@ -109,9 +109,8 @@ where
         what: "the run's band",
     })?;
     let lift = ValueChannel;
-    let mut by = Mapping::new(&lift);
 
-    let points = rekeyed(&body.points, |_, p| Ok(MapScalar::map_scalar(p, &mut by)))?;
+    let points = rekeyed(&body.points, |_, p| Ok(MapScalar::crossed_to(p, &lift)))?;
     // A spline payload two slots share is one payload at the base, read
     // by its address (`geom::Surface::same_content_by`), and an
     // approximating surface two slots share is certified once.
@@ -135,7 +134,7 @@ where
         if let Some(image) = payload.and_then(|p| shared.get(&p)) {
             return Ok(SurfaceSlot::Described(image.clone()));
         }
-        let image = match MapScalar::map_scalar(surface, &mut by) {
+        let image = match MapScalar::crossed_to(surface, &lift) {
             geom::SurfaceImage::Surface(s) => s,
             geom::SurfaceImage::Approx(spec) => {
                 geom::Surface::Approx(approx_earned::<T::Value>(key, *spec, tol)?)
@@ -182,13 +181,13 @@ where
             let edge = *edge_of.get(key).ok_or(CopyOutError::Unlinked {
                 what: "a curve no edge names",
             })?;
-            edge_earned(body, &base, edge, curve, &mut by, band).map(CurveGeom::Certified)
+            edge_earned(body, &base, edge, curve, band).map(CurveGeom::Certified)
         }
     })?;
     base.curves = curves;
 
     for (half_edge, row) in &body.pcurves {
-        let image = MapScalar::map_scalar(row, &mut by);
+        let image = MapScalar::crossed_to(row, &lift);
         let (carrier, _, _) =
             crate::pcurves::half_edge_carrier(&base, half_edge).map_err(|_| {
                 CopyOutError::Unlinked {
@@ -228,7 +227,6 @@ fn edge_earned<T>(
     base: &Body<T::Value>,
     edge: EdgeKey,
     curve: &geom_brep::EdgeCurve<T>,
-    by: &mut Mapping<'_, T, T::Value>,
     band: Band,
 ) -> Result<geom_brep::EdgeCurve<T::Value>, CopyOutError>
 where
@@ -243,13 +241,13 @@ where
     };
     let start = point(record.he_plus).ok_or(unlinked("an edge's start"))?;
     let end = point(record.he_minus).ok_or(unlinked("an edge's end"))?;
-    let spec = MapScalar::map_scalar(curve, by);
+    let spec = MapScalar::crossed_to(curve, &ValueChannel);
     let stated = match curve.description() {
         geom_brep::EdgeDescription::OnPair { pair } => {
             body.stated_pair_image(edge, *pair)
                 .map(|stated| geom_brep::StatedImage {
                     surface: stated.surface,
-                    pcurve: MapScalar::map_scalar(&stated.pcurve, by),
+                    pcurve: MapScalar::crossed_to(&stated.pcurve, &ValueChannel),
                 })
         }
         _ => None,
@@ -379,14 +377,8 @@ pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
         |x: &SurfaceSlot<T>, y: &SurfaceSlot<U>| match (x, y) {
             (SurfaceSlot::Pending, SurfaceSlot::Pending) => vec![],
             (SurfaceSlot::Described(x), SurfaceSlot::Described(y)) => {
-                let x_shape = format!(
-                    "{:?}",
-                    MapScalar::map_scalar(x, &mut Mapping::new(&ValueChannel))
-                );
-                let y_shape = format!(
-                    "{:?}",
-                    MapScalar::map_scalar(y, &mut Mapping::new(&ValueChannel))
-                );
+                let x_shape = format!("{:?}", MapScalar::crossed_to(x, &ValueChannel));
+                let y_shape = format!("{:?}", MapScalar::crossed_to(y, &ValueChannel));
                 if n(x) == n(y) && x_shape == y_shape {
                     vec![]
                 } else {

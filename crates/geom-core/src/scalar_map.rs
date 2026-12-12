@@ -83,60 +83,92 @@ use crate::lift::Lift;
 /// **A record at scalar `T`, rebuilt at any scalar `U`** (the module
 /// docs). Derive it (`#[derive(MapScalar)]`) or write it with every
 /// field destructured by name.
+///
+/// The method's name is no inherent door's: a geometry type's own
+/// `map_scalar` may carry what this map drops (an approximating
+/// surface's certificate), and method syntax would pick it silently.
 pub trait MapScalar<T: Real> {
     /// The record at scalar `U`.
-    type At<U: Real>: 'static;
+    type At<U: Real>;
 
-    /// This record with every scalar crossed by `by`'s lift, every
-    /// structure kept.
-    fn map_scalar<U: Real>(&self, by: &mut Mapping<'_, T, U>) -> Self::At<U>;
+    /// This record with every scalar crossed by `lift`, every structure
+    /// kept.
+    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U>;
 }
 
-/// **One map in progress**: the lift every scalar crosses by.
-pub struct Mapping<'l, T, U> {
-    lift: &'l dyn Lift<T, U>,
+/// **A type that holds no scalar and no proof**: a key, a flag, a count,
+/// a name. A field of a derived record whose type names no scalar must
+/// be one, and crosses unchanged ([`no_scalar`]); no certificate type is
+/// one, so a certificate that names no scalar does not cross a derived
+/// record either:
+///
+/// ```compile_fail,E0277
+/// #[derive(Clone, Copy)]
+/// struct Proof {
+///     residual: f64,
+/// }
+/// #[derive(geom_core::MapScalar)]
+/// struct Held<T: geom_core::Real> {
+///     at: T,
+///     proof: Proof,
+/// }
+/// ```
+///
+/// An `f64` is a number and so not one: a stored `f64` in a record
+/// generic over its scalar is a decision for that record's own map.
+pub trait HoldsNoScalar: Clone {}
+
+/// `x` unchanged: a [`HoldsNoScalar`] field of a derived record.
+#[must_use]
+pub fn no_scalar<X: HoldsNoScalar>(x: &X) -> X {
+    x.clone()
 }
 
-impl<'l, T: Real, U: Real> Mapping<'l, T, U> {
-    /// A map by `lift`.
-    #[must_use]
-    pub fn new(lift: &'l dyn Lift<T, U>) -> Self {
-        Self { lift }
-    }
-
-    /// `x` at `U`.
-    pub fn scalar(&self, x: T) -> U {
-        self.lift.of(x)
-    }
+macro_rules! holds_no_scalar {
+    ($($t:ty),* $(,)?) => { $(impl HoldsNoScalar for $t {})* };
 }
-
-/// The map is the lift it carries, so a family's own door takes it.
-impl<T, U> crate::lift::sealed::Sealed for Mapping<'_, T, U> {}
-impl<T: Real, U: Real> Lift<T, U> for Mapping<'_, T, U> {
-    fn of(&self, x: T) -> U {
-        self.lift.of(x)
-    }
-}
+holds_no_scalar!(
+    bool,
+    char,
+    u8,
+    u16,
+    u32,
+    u64,
+    usize,
+    i8,
+    i16,
+    i32,
+    i64,
+    isize,
+    &'static str,
+    String,
+);
+impl<X: HoldsNoScalar> HoldsNoScalar for Option<X> {}
+impl<X: HoldsNoScalar> HoldsNoScalar for Vec<X> {}
+impl<X: HoldsNoScalar> HoldsNoScalar for Box<X> {}
+impl<X: HoldsNoScalar> HoldsNoScalar for Arc<X> {}
+impl<X: HoldsNoScalar, const N: usize> HoldsNoScalar for [X; N] {}
+impl<A: HoldsNoScalar, B: HoldsNoScalar> HoldsNoScalar for (A, B) {}
 
 /// A scalar is its own record: the lift's image.
 impl<T: Real> MapScalar<T> for T {
     type At<U: Real> = U;
-    fn map_scalar<U: Real>(&self, by: &mut Mapping<'_, T, U>) -> U {
-        by.scalar(*self)
+    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> U {
+        lift.of(*self)
     }
 }
 
 impl<T: Real, X: MapScalar<T>> MapScalar<T> for Option<X> {
     type At<U: Real> = Option<X::At<U>>;
-    fn map_scalar<U: Real>(&self, by: &mut Mapping<'_, T, U>) -> Self::At<U> {
-        self.as_ref().map(|x| x.map_scalar(by))
+    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
+        self.as_ref().map(|x| x.crossed_to(lift))
     }
 }
 
 impl<T: Real, X: MapScalar<T>> MapScalar<T> for Vec<X> {
     type At<U: Real> = Vec<X::At<U>>;
-    fn map_scalar<U: Real>(&self, by: &mut Mapping<'_, T, U>) -> Self::At<U> {
-        self.iter().map(|x| x.map_scalar(by)).collect()
+    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
+        self.iter().map(|x| x.crossed_to(lift)).collect()
     }
 }
 
@@ -147,31 +179,31 @@ impl<T: Real, X: MapScalar<T>> MapScalar<T> for Vec<X> {
 /// An `Arc`'s payload mapped into a new `Arc` (the module docs).
 impl<T: Real, X: MapScalar<T>> MapScalar<T> for Arc<X> {
     type At<U: Real> = Arc<X::At<U>>;
-    fn map_scalar<U: Real>(&self, by: &mut Mapping<'_, T, U>) -> Self::At<U> {
-        Arc::new((**self).map_scalar(by))
+    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
+        Arc::new((**self).crossed_to(lift))
     }
 }
 
 impl<T: Real, X: MapScalar<T>, const N: usize> MapScalar<T> for [X; N] {
     type At<U: Real> = [X::At<U>; N];
-    fn map_scalar<U: Real>(&self, by: &mut Mapping<'_, T, U>) -> Self::At<U> {
-        core::array::from_fn(|i| self[i].map_scalar(by))
+    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
+        core::array::from_fn(|i| self[i].crossed_to(lift))
     }
 }
 
 impl<T: Real, A: MapScalar<T>, B: MapScalar<T>> MapScalar<T> for (A, B) {
     type At<U: Real> = (A::At<U>, B::At<U>);
-    fn map_scalar<U: Real>(&self, by: &mut Mapping<'_, T, U>) -> Self::At<U> {
+    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
         let (a, b) = self;
-        (a.map_scalar(by), b.map_scalar(by))
+        (a.crossed_to(lift), b.crossed_to(lift))
     }
 }
 
 impl<T: Real, A: MapScalar<T>, B: MapScalar<T>, C: MapScalar<T>> MapScalar<T> for (A, B, C) {
     type At<U: Real> = (A::At<U>, B::At<U>, C::At<U>);
-    fn map_scalar<U: Real>(&self, by: &mut Mapping<'_, T, U>) -> Self::At<U> {
+    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
         let (a, b, c) = self;
-        (a.map_scalar(by), b.map_scalar(by), c.map_scalar(by))
+        (a.crossed_to(lift), b.crossed_to(lift), c.crossed_to(lift))
     }
 }
 
@@ -179,24 +211,22 @@ impl<T: Real, A: MapScalar<T>, B: MapScalar<T>, C: MapScalar<T>> MapScalar<T> fo
 /// which says what it is between witness kinds.
 impl<T: Real> MapScalar<T> for crate::UnitVec3<T> {
     type At<U: Real> = crate::UnitVec3<U>;
-    fn map_scalar<U: Real>(&self, by: &mut Mapping<'_, T, U>) -> Self::At<U> {
-        let by = &*by;
-        (*self).map_scalar(|x| by.scalar(x))
+    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
+        (*self).map_scalar(|x| lift.of(x))
     }
 }
 
 /// A placement crosses by its own door ([`crate::RigidMotion::map_scalar`]).
 impl<T: Real> MapScalar<T> for crate::RigidMotion<T> {
     type At<U: Real> = crate::RigidMotion<U>;
-    fn map_scalar<U: Real>(&self, by: &mut Mapping<'_, T, U>) -> Self::At<U> {
-        let by = &*by;
-        (*self).map_scalar(|x| by.scalar(x))
+    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
+        (*self).map_scalar(|x| lift.of(x))
     }
 }
 
-/// `x` at `U` through `lift`: a fresh [`Mapping`] over one record.
+/// `x` at `U` through `lift` ([`MapScalar::crossed_to`]).
 pub fn mapped<T: Real, U: Real, X: MapScalar<T>>(x: &X, lift: &dyn Lift<T, U>) -> X::At<U> {
-    x.map_scalar(&mut Mapping::new(lift))
+    x.crossed_to(lift)
 }
 
 /// **Every scalar `x` holds, in its map's order, each as its `Debug`**
@@ -210,14 +240,14 @@ pub fn stored_numbers<T: Real, X: MapScalar<T>>(x: &X) -> Vec<String> {
         seen.borrow_mut().push(format!("{t:?}"));
         t
     });
-    let _ = x.map_scalar(&mut Mapping::new(&record));
+    let _ = x.crossed_to(&record);
     seen.into_inner()
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
-    use super::{MapScalar, Mapping};
+    use super::MapScalar;
     use crate::{Dual64, Point3, Real};
     use std::sync::Arc;
 
@@ -248,7 +278,7 @@ mod tests {
             net: [Arc::clone(&net), net],
         };
         let lift = crate::lift::Tangentless(|d: Dual64| d.without_tangent());
-        let image: Held<f64> = held.map_scalar(&mut Mapping::new(&lift));
+        let image: Held<f64> = held.crossed_to(&lift);
         assert_eq!(image.at.x.to_bits(), 1.0f64.to_bits(), "a point's x");
         assert_eq!(
             image.at.y.to_bits(),

@@ -274,13 +274,12 @@ impl<T: Real> SharedRow<T> {
 /// box kept.
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for SharedRow<T> {
     type At<U: Real> = SharedRow<U>;
-    fn map_scalar<U: Real>(
-        &self,
-        by: &mut geom_core::scalar_map::Mapping<'_, T, U>,
-    ) -> SharedRow<U> {
+    fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> SharedRow<U> {
         let Self { images } = self;
         SharedRow {
-            images: Box::new(geom_core::scalar_map::MapScalar::map_scalar(&**images, by)),
+            images: Box::new(geom_core::scalar_map::MapScalar::crossed_to(
+                &**images, lift,
+            )),
         }
     }
 }
