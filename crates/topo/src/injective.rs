@@ -13987,9 +13987,8 @@ fn lens_graph(
 /// through its vertex) that meet `r`, and every other piece on every
 /// copy missing `r`. Each run's parameters, from its vertex through its
 /// last piece; never the hull of the edge's parameters in `r`, which on a
-/// lens whose ends are one point is the whole edge. `None` where no end
-/// is given, a piece outside the runs meets `r`, a run is empty, or two
-/// runs meet:
+/// lens whose ends are one point is the whole edge. `None` where a piece
+/// outside the runs meets `r`, a run is empty, or two runs meet:
 /// a curve wholly in `r` has no middle out of it, and its two runs would
 /// each be the whole curve (`a_lens_curve_wholly_in_r_gives_no_runs`).
 ///
@@ -14022,7 +14021,7 @@ fn lens_runs(
             .collect()
     };
     let held: Vec<Vec<usize>> = ends.iter().copied().map(run).collect();
-    if held.is_empty() || held.iter().any(Vec::is_empty) {
+    if held.iter().any(Vec::is_empty) {
         return None;
     }
     let in_run = |k: [f64; 2], i: usize| {
