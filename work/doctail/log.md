@@ -739,6 +739,35 @@ body has the reasons):
   filed the same day sit on PYDOOR (bolt circle, document STEP export)
   and TRACE (a profile on a face's trace); a crossing on one scene is
   announced on that program's log. (DOCTAIL orchestrator)
+- 2026-12-11 — **Dispatched the three tour-scene rows**, concurrently,
+  each an Opus 5.5 implementer on its own branch:
+  - `no-tour-scene-authors-a-datum` → `doctail/tour-datum` (a subagent
+    in the orchestrator's container);
+  - `no-tour-scene-authors-a-mirror-node` → `doctail/tour-mirror` (its
+    own cloud session; the container's one build slot is the limit);
+  - `the-tours-hollow-tube-has-no-recipe-spelling` →
+    `doctail/tour-hollow-tube` (its own cloud session).
+
+  **Tier, each: single STYLE review on Opus 5.5.** A demo scene
+  authored through public doors can be read and believed, a missed
+  defect is cheap (a demo, not a kernel door), and Fable's usage is
+  out; the orchestrator's low-risk call, so it does not wait for Ev.
+  A unit whose diff reaches past `demos/` into a kernel or
+  editor-core door is re-tiered at review. (DOCTAIL orchestrator)
+- 2026-12-11 — **PR 8979 (`doctail/tour-datum`) merges**, closing
+  `no-tour-scene-authors-a-datum`: the bracket's trim plane is a
+  `Node::Datum` on the extrude's space. Opus 5.5 implementer (subagent);
+  single STYLE review on Opus 5.5, verdict mergeable, no MAJOR. Fix
+  pass took MINOR-1 (the datum targets the extrude directly, no space
+  lookup), MINOR-2 (impeller's and diefillet's corner-read frames are
+  deferred to the new P3 row
+  `a-frame-built-from-corner-reads-where-a-datum-reads-naturally`, not
+  rejected), MINOR-3 (the turntable row records the re-check: a datum
+  does not help it), NOTE-1 and S1/S2/S4 (stale `Node::Part` comments in
+  viewer and editor-core fixed as drive-bys); S3 and S7 declined. No
+  library gap filed: the missing `DocEdit::datum` is not one, since the
+  generic insert is every node's door. CIW's corpus-datum row stays
+  CIW's. (DOCTAIL orchestrator)
 - 2026-12-11 — **PR 8978 (`doctail/tour-hollow-tube`) merges**, closing
   `the-tours-hollow-tube-has-no-recipe-spelling`: `tubewall`'s elbow
   gains a `Node::HollowTube` recipe twin held equal to the door's body.
@@ -751,4 +780,31 @@ body has the reasons):
   separate fixture; bit-equal V/A is a real guard). Filed by the lane:
   PYDOOR `the-preludes-tube-window-is-not-the-tube-nodes` (P3 M).
   Orchestrator drive-by: rewrapped finding 3's doc comment.
+  (DOCTAIL orchestrator)
+- 2026-12-12 — **PR 8971 (`doctail/tour-mirror`) merges**, closing
+  `no-tour-scene-authors-a-mirror-node`: the new `clevis` stop authors
+  half a part and mirrors it. Opus 5.5 implementer (own cloud session);
+  single STYLE review on Opus 5.5, approve-with-fixes, no MAJOR. Fix
+  pass took MINOR-1 (the prose claimed a mirror was the only door; the
+  half is x-symmetric, so a half-turn copy builds the same part — the
+  narration now says so, and a vertex-for-vertex symmetry check makes
+  the slid-copy claim checked), MINOR-2 (the SELFREF row restated as a
+  family: read-off-geometry poses have Python and viewer constructors
+  and no public Rust one), MINOR-3 (the clevis's insert helper joins
+  `an-insert-has-a-typed-door-its-minted-id-refusals-predate`'s site
+  list) and the style items (named dimensions, trimmed prose); NOTE-1/2/3
+  declined. (DOCTAIL orchestrator)
+- 2026-12-12 — **Sitting ends; the track goes back `ready`.** No P0 or
+  P1 is dispatchable: the three tour-scene rows merged (8978 hollow
+  tube, 8979 datum, 8971 mirror), and the only P0 is still the deferred
+  `no-docedit-splices-a-deleted-node`, which waits on Ev's splice
+  ruling. Every review this sitting ran on Opus 5.5 (Fable's usage was
+  out), each the orchestrator's low-risk call on a demo-authoring unit.
+  Filed by the lanes: PYDOOR
+  `the-preludes-tube-window-is-not-the-tube-nodes` (P3), SELFREF
+  `a-face-read-as-a-plane-has-no-constructor`, and here
+  `a-frame-built-from-corner-reads-where-a-datum-reads-naturally` (P3 M,
+  impeller's and diefillet's corner-read frames, the successor's).
+  CIW's `no-corpus-document-holds-a-datum` stays CIW's: the bracket is
+  not a corpus document. The P2-and-lower tail is the successor's.
   (DOCTAIL orchestrator)
