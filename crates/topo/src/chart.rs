@@ -2,9 +2,9 @@
 //! and the lever arms that convert a chart-coordinate discrepancy into
 //! metres.
 //!
-//! `mesh`'s boundary walk reads it, inverting every junction and every
-//! chord point of a curved face's loop to build its UV polygon, and so
-//! does `shell`'s rim nesting, generic over its scalar. The
+//! `shell`'s rim nesting reads it, generic over its scalar, and `mesh`
+//! reads a chart's singular points off it ([`Chart::poles`], through its
+//! `chart_table::AnalyticRow::new`). The
 //! CLASSIFICATION built on top of it — which boundary edge is a rim and
 //! which a meridian, which of them carry one iso side — is next door in
 //! [`crate::chart_iso`].

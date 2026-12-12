@@ -4,9 +4,8 @@ kind: issue
 title: props names which copy of a horn's cusp a loop passes off the arriving meridian's direction, beside the stored lift that holds it
 status: open
 opened: 2026-12-10
-priority: P3
+priority: P1
 cost: M
-design: true
 refs: [the-mesh-names-a-horns-cusp-copy-off-a-chord-point-beside-the-stored-lift]
 ---
 
@@ -66,3 +65,15 @@ Viable answers, none chosen:
    the lower needle and the needle.
 
 1 and 2 change props' input for one arm on one surface; 3 is a ruling.
+
+## Re-banded P1, no design question (2026-12-12)
+
+From the TESSLIE review of PR 8837. The row's own finding is the same
+fact read twice: two implementations of one logic, which is P1. The
+answer is already given by the parent row
+(`work/tesslie/the-mesh-names-a-horns-cusp-copy-off-a-chord-point-beside-the-stored-lift.md`):
+topo hands props the copy it decided. Options 1 and 2 above are two
+ways to plumb that one answer, and the implementer picks between them.
+Option 3 would close the row as not a defect, and both the filing lane
+and the reviewer read the two readings as a second derivation, so it
+is not taken.
