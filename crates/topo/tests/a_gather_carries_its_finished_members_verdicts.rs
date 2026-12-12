@@ -639,3 +639,51 @@ fn a_gather_through_an_inversion_derives_and_refuses_its_image() {
         "refused on the image's surface data, as a finish of it is: {refused:?}"
     );
 }
+
+/// **A wide box of turns still carries, and a mirror still does not**:
+/// the guard against a motion that is no proper isometry reads its
+/// frame's enclosure of `(u × v) · w`, which a box of rotations widens
+/// (about `[0.30, 1.55]` for a `±0.6` rad turn at plain `Interval`) but
+/// which always holds `+1`. A `±0.6` and a `±0.8` rad turn, a turn over
+/// `[0.2, 1.0]` rad, and four joints of `±0.3` rad composed about two
+/// axes, each grafted as an arrival's motion, carry (PR 7723's delta read:
+/// past about `±0.45` rad the guard ended the carry). A wider box is
+/// refused before the guard, at the graft's session-box ask. The inversion
+/// row above holds the other side.
+#[test]
+fn a_gather_under_a_wide_box_of_turns_still_carries() {
+    let tol = Tol::witness();
+    let carries = |motion: RigidMotion<Interval>, what: &str| {
+        let (a, b) = (
+            finished(brick::<Interval>(-0.02), tol).expect("the brick finishes"),
+            finished(brick::<Interval>(0.03), tol).expect("the brick finishes"),
+        );
+        let mut assembled = topo::Assembled::<Interval>::new();
+        assembled
+            .graft_finished(&a, None, tol)
+            .expect("the arrival grafts");
+        assembled
+            .graft_finished(&b, Some(motion), tol)
+            .unwrap_or_else(|e| panic!("{what}: the turned arrival grafts: {e:?}"));
+        assert!(
+            assembled.carries_its_arrivals(),
+            "{what}: a box of rotations is proper, and its arrival is carried"
+        );
+    };
+    let turn = |axis: UnitVec3<Interval>, lo: f64, hi: f64| {
+        RigidMotion::<Interval>::rotation(axis, Interval::from_bounds(lo, hi))
+            .expect("a finite box of angles")
+    };
+    for (lo, hi) in [(-0.6, 0.6), (-0.8, 0.8), (0.2, 1.0)] {
+        carries(
+            turn(UnitVec3::exact_z(), lo, hi),
+            &format!("a z-turn over [{lo}, {hi}] rad"),
+        );
+    }
+    let chain = turn(UnitVec3::exact_z(), -0.3, 0.3)
+        .compose(turn(UnitVec3::exact_x(), -0.3, 0.3))
+        .and_then(|m| m.compose(turn(UnitVec3::exact_z(), -0.3, 0.3)))
+        .and_then(|m| m.compose(turn(UnitVec3::exact_x(), -0.3, 0.3)))
+        .expect("the joints compose");
+    carries(chain, "four joints of ±0.3 rad");
+}

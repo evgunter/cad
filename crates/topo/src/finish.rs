@@ -218,25 +218,32 @@ impl<T: AtRestPolicy> KeptArrival<T> {
     }
 }
 
-/// **Whether `motion` reads as a proper isometry off its frame's
-/// brackets**: `(u × v) · w`, which is `+1` for every frame a mint makes
-/// (a rotation's, or a box of rotations', within its rounding) and `−1`
-/// for a reflected one, read as clearly positive (its bracket's low end
-/// above `½`). A comparison of numbers that decides no sign. A
-/// [`geom_core::RigidMotion`] is proper by its mints, but
-/// `RigidMotion::map_scalar` carries each entry through any closure, so
-/// a point inversion is typed as one
-/// (`work/boxfinish/rigid-motion-map-scalar-carries-a-mirror-as-a-rigid-motion.md`).
-/// Where this does not hold, a `⊔` arrival's verdict is not carried
+/// **Whether `motion` can be a proper isometry, read off its frame's
+/// brackets**: whether `(u × v) · w`'s enclosure reaches above `½`. The
+/// frame a `⊔` arrival is grafted at is a [`geom_core::RigidMotion`]:
+/// proper by construction at every mint and through `compose`, `inverse`
+/// and `translated` (a mirror is a [`crate::Reflection`], a separate
+/// type), but `RigidMotion::map_scalar` carries each entry through any
+/// closure, so a point inversion is typed as one
+/// (`work/boxfinish/rigid-motion-map-scalar-carries-a-mirror-as-a-rigid-motion.md`),
+/// and the type records no flag a reader could take the fact from. So the
+/// fact is read off the enclosure, in the direction its soundness gives:
+/// every frame a mint makes is a rotation or a box of rotations, so its
+/// enclosure of `(u × v) · w` holds `+1` however wide the box (a `±0.6`
+/// rad turn reads about `[0.30, 1.55]` at plain `Interval`), and its high
+/// end reaches above `½`; a reflected point frame reads `−1`, and a frame
+/// that is no number reads none. A comparison of numbers that decides no
+/// sign. Where it does not hold, a `⊔` arrival's verdict is not carried
 /// through the motion ([`Assembled::graft_finished`]), and the gate
 /// derives the image, whose surface data then refuses as a finish of it
-/// would.
+/// would. It reads handedness alone: a frame `map_scalar` scaled
+/// uniformly passes it.
 fn reads_proper<T: geom_core::Decide>(motion: &geom_core::RigidMotion<T>) -> bool {
     let (u, v, w) = (motion.u().get(), motion.v().get(), motion.w().get());
     u.cross(v)
         .dot(w)
         .structure_bracket()
-        .is_some_and(|(lo, _)| lo > 0.5)
+        .is_some_and(|(_, hi)| hi > 0.5)
 }
 
 /// **What tier 3 kept about a body, moved with it**: the one door every
