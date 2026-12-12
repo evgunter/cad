@@ -31,5 +31,5 @@ Other sites still spell the same construction inline:
 Route each decided record an op builds through the one constructor,
 adding the kinds it lacks (vertex–vertex, vertex–edge) beside the two
 there; leave a pure predicate where it is if it builds no record. Each
-move from `boolean/` to the root lowers that file's pins in
-`scripts/gates/engine-leaves.counts`.
+move from `boolean/` to the root lowers that file's counts in
+`scripts/gates/engine-leaves.sh`.

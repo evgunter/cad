@@ -2,12 +2,11 @@
 id: the-f64-cavity-gate-refuses-thirty-two-valid-shells
 kind: issue
 title: The shell's cavity gate asks the verdict door at f64, Probe and Sym<f64> — the switch waits on the engine rows, since asked today it refuses 32 valid shell rows (22 out of pairs, 8 uncertified on the departure arm, 2 on a refused carrier)
-status: parked
+status: open
 opened: 2026-11-12
 priority: P0
 cost: E
-refs: [the-certificate-runs-out-of-pairs-on-eight-finished-tour-bodies, the-certificate-refuses-a-plane-cap-on-a-torus-or-cone-wall-at-their-circle, departure-reads-no-curved-corner-off-its-shared-edge, the-at-rest-gate-certifies-embedding, the-shells-cavity-ask-costs-seconds-on-a-few-curved-faces-at-under-two-hundred-cells]
-blocked_on: [a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget]
+refs: [a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget, the-certificate-runs-out-of-pairs-on-eight-finished-tour-bodies, the-certificate-refuses-a-plane-cap-on-a-torus-or-cone-wall-at-their-circle, departure-reads-no-curved-corner-off-its-shared-edge, the-at-rest-gate-certifies-embedding, the-shells-cavity-ask-costs-seconds-on-a-few-curved-faces-at-under-two-hundred-cells]
 ---
 
 Split out of lane A of `the-at-rest-gate-certifies-embedding` (PR
@@ -314,3 +313,14 @@ The hollowed cone bodies (a cavity cap against its cone, and the three-quarter f
 - `sweep` `sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges`: Depth Plane/Cone
 - `sweep` `shell7_r1_diff::shell7_r1_diff_corpus`: Depth Plane/Cone
 - `sweep` `shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows`: Depth Plane/Cone
+
+## Trigger fired (2026-12-10, EMBEDWALK, PR 8769)
+
+This row was parked on
+`a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget`,
+which PR 8769 closes: the thin torus and rod a thousand ε round are
+`Embedded` turned off their stored pose at the default ε and `1e-6`.
+With its only blocker closed the row is open, not parked. Whether the
+switch still waits on other engine rows is this program's to
+re-measure; EMBEDWALK has not asked the shell's cavity gate.
+

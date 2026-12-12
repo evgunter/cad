@@ -990,6 +990,9 @@ pub trait Real:
     /// (`interval_transcendentals::DInterval::scale_pow2`). A `k` that
     /// is not one is never wrong, only not exact.
     fn scale_pow2(self, k: f64) -> Self {
+        // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a helper's f64:
+        //   scale_pow2's default: the power of two a subdivision's 2^-r scale names, a constant of
+        //   the cut
         self * Self::from_f64(k)
     }
 

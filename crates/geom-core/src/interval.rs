@@ -560,6 +560,7 @@ impl Real for Interval {
     }
 
     fn from_computed(x: f64) -> Self {
+        // from_f64: scalar — the Real impl's own embed, forwarding to its value scalar's
         Self::from_f64(x)
     }
 
@@ -1804,6 +1805,7 @@ fn stated_point(x: Interval) -> Option<f64> {
 /// their own small scale, then the largest added once, so the one
 /// rounding at the value's scale is the last (about an ulp wide).
 fn enclose_expansion(e: &crate::exact::Expansion, slack: f64) -> Interval {
+    // from_f64: concrete — an expansion's components, each an exact f64
     let from = <Interval as Real>::from_f64;
     // No slack is the exact zero, not `[−0, 0]`: an exact frame's zero
     // entry reads as the zero a mint at the scalar writes.

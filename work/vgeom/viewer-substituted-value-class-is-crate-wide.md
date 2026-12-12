@@ -51,7 +51,7 @@ argument at the site, or a fix:
 - `combine.rs` `width_along`'s NaN-dropping fold. Not proved: mesh
   positions carry no finiteness guarantee. The alignment with
   `scene::extent` is `work/chrome/a-measures-scale-probe-drops-a-nan-point-the-fits-extent-refuses.md`.
-- `pane/create.rs` `profile_x_extent`'s reduce, over `validated.loops()`,
+- `pane/create.rs` `profile_extent`'s reduce, over `validated.loops()`,
   on the ground that validation cannot certify a non-finite vertex.
 - `props.rs` `Members::span`'s fold, over `Ok` member values, on the
   ground that the document's literal door refuses a non-finite one.

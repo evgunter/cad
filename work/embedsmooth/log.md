@@ -215,3 +215,14 @@ Both reviewers say LAND-WITH-FIXES. The side-cut gate and `held_corner` are soun
 - The PR body names the native-versus-imported selector split against Ev's 2026-10-16 ruling (filed at P2).
 
 Sent back to the lane.
+- 2026-12-10 (from EMBEDWALK, junction trace): dated evidence on your P0 `no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth` (34 asks across the fillet-junction boxes' ruling), and a new P1 `at-a-wedge-0-rulings-end-vertex-the-second-order-arm-reads-undecided-at-every-depth` (8 `SecondOrder` asks in `a_box_along_an_inflection_ruling`). Filed by EMBEDWALK; the rows are yours.
+- 2026-12-10 — (EMBEDCONE, PR 8930) The walk's depth floor, read per cell on area (`clearance::below_floor`), moves `the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_placed`. Turned about a generic axis, it now reads `Embedded`: the cylinder band and plane across an edge, which it refused at the departure arm, certify past forty halvings of the pair. Mirrored, it still spends the pair budget on `25v1`. The row is re-pinned, and is red under main's per-pair floor (hosted mutant 48668807095). `the-holed-plates-plane-against-its-strip-is-decided-at-the-depth-floor` carries the re-measure as evidence.
+
+## 2026-12-12: resumed after the weekly limit
+
+On 12-10 the weekly limit stopped three lanes, and the container then restarted:
+- `iso-mint`, partway through 8898's review fixes;
+- `tangent-seam`, partway through 8900's review fixes, two commits ahead of origin;
+- `reflex-carrier`, partway through its witness probe.
+
+All three worktrees survived with their uncommitted edits. Each lane is resumed from its own transcript, and killed background runs are being re-run.
