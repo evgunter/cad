@@ -1551,10 +1551,15 @@ impl<'s, T: Real> Candidate<'s, '_, T> {
                 ([a], [b]) => Some((*a, *b)),
                 _ => None,
             });
+        let whole = |w: &Window<'_, T>| w.region == Region::Whole && w.placed.is_none();
         Enclosure {
             a: self.x.surface.clone(),
             b: self.y.surface.clone(),
             coincident,
+            one_patch: self.x.face == self.y.face
+                && core::ptr::eq(self.x.body, self.y.body)
+                && whole(self.x)
+                && whole(self.y),
             box_dependent: self.box_dependent,
         }
     }
@@ -1578,6 +1583,10 @@ pub struct Enclosure<'s> {
     /// M — the shared vertex, or one vertex of one face — read on each
     /// side.
     coincident: Option<((f64, f64), (f64, f64))>,
+    /// Whether the two sides are one face read against itself over its
+    /// whole patch ([`Region::Whole`]), so that every chart rectangle
+    /// between two of its stations lies in the face ([`Self::joins`]).
+    one_patch: bool,
     box_dependent: &'s core::cell::Cell<Option<(f64, f64)>>,
 }
 
@@ -1600,6 +1609,56 @@ impl Enclosure<'_> {
         }
         let at = |x: f64| Interval::from_bounds(x, x);
         (self.a.eval(at(a.0), at(a.1)) - self.b.eval(at(b.0), at(b.1))).norm()
+    }
+
+    /// **Whether the face joins station `a` to station `b` within the
+    /// band**, so that the two are one point of the boundary there and
+    /// no crossing. Only for one face read against its own whole patch,
+    /// where every chart rectangle between two of its points lies in the
+    /// face. The chart path is the polyline through `k + 1` stops from
+    /// `a` to `b`, each leg in the rectangle its two stops span, and the
+    /// patch over that rectangle in the hull of its restricted control
+    /// points ([`NurbsSurface::rect_net`]). Where every such point is
+    /// decided within the band of the path's middle point, a coincidence
+    /// at [`SELF_INTERSECTION_GAP`], the ball about that point holds the
+    /// path's image. `k` runs `1, 4, 16, 64`: one rectangle's corners
+    /// stand off a path oblique to the chart's axes by its sides, and
+    /// narrower legs shrink them. Any other reading, an undecided one
+    /// included, joins nothing.
+    ///
+    /// At most 85 rectangles are read, each afresh
+    /// ([`NurbsSurface::without_rect_memo`]): a leg's rectangle is one
+    /// pair's own, so keeping it in the walk's memo would only grow it.
+    fn joins(&self, a: (f64, f64), b: (f64, f64), band: Band) -> bool {
+        let Some(patch) = self.a.spline_chart().filter(|_| self.one_patch) else {
+            return false;
+        };
+        let patch = patch.without_rect_memo();
+        let stop = |i: u32, k: u32| {
+            if i == k {
+                return b;
+            }
+            let t = f64::from(i) / f64::from(k);
+            (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+        };
+        let span = |s: f64, t: f64| (s.min(t), s.max(t));
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let (mu, mv) = stop(1, 2);
+        let centre = self.a.eval(at(mu), at(mv));
+        let near = |p: Point3<Interval>| {
+            matches!(
+                decide(SELF_INTERSECTION_GAP, Margin::of((p - centre).norm()), band),
+                Ok(Sign::Zero)
+            )
+        };
+        [1, 4, 16, 64].into_iter().any(|k| {
+            (0..k).all(|i| {
+                let (p, q) = (stop(i, k), stop(i + 1, k));
+                patch
+                    .rect_net(span(p.0, q.0), span(p.1, q.1))
+                    .is_some_and(|net| net.into_iter().all(near))
+            })
+        })
     }
 
     /// **The verifier's word that the box decides an upper bound's pair
@@ -6649,7 +6708,9 @@ pub struct EmbeddingReport {
 /// places on the two faces, the pair whose separation, read on the
 /// candidate's carriers ([`Candidate::enclosure`]), is least at its
 /// upper end, decided at the strict site, where a separation in the band
-/// is a coincidence.
+/// is a coincidence. A pair of one face that the face itself joins
+/// within the band (`Enclosure::joins`) is one point of the boundary
+/// there, so it is passed over for the next.
 ///
 /// **`band` beside a verdict decided at a tolerance.** Nothing ties the
 /// two: `of`'s facts carry no tolerance. Its runs are lengths, but an
@@ -6690,21 +6751,29 @@ pub fn embedded<
     let report = lane.sweep(&sweep, &windows, &windows, true, |candidate| {
         let (faces, ask, over) = (candidate.faces(), candidate.ask(), candidate.enclosure());
         let (la, lb) = lane.on_face_stations(candidate);
-        let mut best: Option<([(f64, f64); 2], Interval)> = None;
-        for &a in &la {
-            for &b in &lb {
-                let d = over.separation(a, b);
-                if best.is_none_or(|(_, w)| d.hi() < w.hi()) {
-                    best = Some(([a, b], d));
-                }
+        let mut pairs: Vec<([(f64, f64); 2], Interval)> = la
+            .iter()
+            .flat_map(|&a| lb.iter().map(move |&b| [a, b]))
+            .map(|[a, b]| ([a, b], over.separation(a, b)))
+            .collect();
+        pairs.sort_by(|p, q| p.1.hi().total_cmp(&q.1.hi()));
+        if pairs.is_empty() {
+            return Err("no station of either cell is on its face".into());
+        }
+        for (stations, distance) in pairs {
+            ask.confirms(distance, band)?;
+            if !over.joins(stations[0], stations[1], band) {
+                return Ok(Crossing {
+                    faces,
+                    stations,
+                    distance: distance.hi(),
+                });
             }
         }
-        let (stations, distance) = best.ok_or("no station of either cell is on its face")?;
-        ask.confirms(distance, band).map(|()| Crossing {
-            faces,
-            stations,
-            distance: distance.hi(),
-        })
+        Err(
+            "every pair of stations whose separation answers, the face joins within the band"
+                .into(),
+        )
     });
     let verdict = match report.verdict {
         BoundVerdict::Holds => Embedding::Embedded,
@@ -11573,6 +11642,253 @@ mod floor_rows {
             offered.iter().any(|&(at, k)| at && k != floor),
             "offered {offered:?}; {:?}",
             report.verdict
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod self_join_rows {
+    use std::sync::Arc;
+
+    use geom::{NurbsSurface, Surface};
+    use geom_core::k_stats::decide;
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Bounds, Interval, Margin, Point3, Real, Sign, Tol};
+
+    use super::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, Enclosure, SELF_INTERSECTION_GAP};
+    use crate::test_support_fixtures::{cube_topped_by, folded_top, thin_fold};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn lifted(net: &NurbsSurface<f64>) -> Surface<Interval> {
+        Surface::Nurbs(Arc::new(net.map_scalar(Interval::from_f64)))
+    }
+
+    /// A wall ruled in `v` over the unit segment in `x`, its ruling at
+    /// `u = ½` `ruling` long and every other one longer: the loft elbow's
+    /// pinch.
+    fn pinched(ruling: f64) -> Surface<Interval> {
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control = [(0.0, 1.0), (0.5, 2.0 * ruling - 1.0), (1.0, 1.0)]
+            .iter()
+            .flat_map(|&(x, y)| [Point3::new(x, 0.0, 0.0), Point3::new(x, y, 0.0)])
+            .collect();
+        lifted(&NurbsSurface::new(ku, kv, control, vec![1.0; 6]).unwrap())
+    }
+
+    /// The bilinear sheet `S(u, v) = (u − v, height · v, 0)` over the
+    /// unit square: its rulings in `v` run oblique to its `u` isos, so two
+    /// stations one ruling's step apart along `(1, 1)` sit `height` times
+    /// that step apart while their chart rectangle's corners stand the
+    /// whole step off.
+    fn sheared(height: f64) -> Surface<Interval> {
+        let k = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control = vec![
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(-1.0, height, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(0.0, height, 0.0),
+        ];
+        lifted(&NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap())
+    }
+
+    fn on<'s>(
+        s: &Surface<Interval>,
+        one_patch: bool,
+        cell: &'s core::cell::Cell<Option<(f64, f64)>>,
+    ) -> Enclosure<'s> {
+        Enclosure {
+            a: s.clone(),
+            b: s.clone(),
+            coincident: None,
+            one_patch,
+            box_dependent: cell,
+        }
+    }
+
+    fn coincide(d: Interval) -> bool {
+        matches!(
+            decide(SELF_INTERSECTION_GAP, Margin::of(d), band()),
+            Ok(Sign::Zero)
+        )
+    }
+
+    /// The parameter `t` in `(0.05, 0.45)` at which [`folded_top`]'s iso
+    /// `v = ½` passes through itself, meeting its point at `1 − t`: the
+    /// iso's `z` is symmetric about `u = ½`, so the two meet where
+    /// their `x` do.
+    fn fold_station(s: &Surface<Interval>) -> f64 {
+        let x = |u: f64| {
+            let p = s.eval(Interval::from_f64(u), Interval::from_f64(0.5));
+            0.5 * (p.x.lo() + p.x.hi())
+        };
+        let gap = |t: f64| x(t) - x(1.0 - t);
+        let (mut lo, mut hi) = (0.05, 0.45);
+        assert!(gap(lo) < 0.0 && gap(hi) > 0.0, "the iso loops");
+        for _ in 0..200 {
+            let mid = 0.5 * (lo + hi);
+            if gap(mid) < 0.0 { lo = mid } else { hi = mid }
+        }
+        lo
+    }
+
+    /// **Two stations of one short ruling are joined.** On [`pinched`]
+    /// with its shortest ruling `8 ·` the band's zero, the stations
+    /// `(½, 1/32)` and `(½, 1/16)` sit a quarter of the zero apart, a
+    /// coincidence at [`SELF_INTERSECTION_GAP`], and the face's ruling
+    /// joins them within the band. Red if the guard reads nothing, so
+    /// that a self-crossing is confirmed between two points of one short
+    /// ruling.
+    #[test]
+    fn a_short_ruling_joins_its_stations() {
+        let cell = core::cell::Cell::new(None);
+        let wall = pinched(8.0 * band().zero());
+        let (a, b) = ((0.5, 1.0 / 32.0), (0.5, 1.0 / 16.0));
+        let over = on(&wall, true, &cell);
+        assert!(
+            coincide(over.separation(a, b)),
+            "the ruling's stations coincide at the band: {:?}",
+            over.separation(a, b)
+        );
+        assert!(
+            over.joins(a, b, band()),
+            "the ruling joins its two stations within the band"
+        );
+    }
+
+    /// **Two windows that are not one face's whole patch join nothing**:
+    /// [`a_short_ruling_joins_its_stations`]'s stations, on an enclosure
+    /// not marked one patch. Red if the guard reads a pair whose chart
+    /// rectangle need not lie in the face.
+    #[test]
+    fn windows_that_are_not_one_whole_patch_join_nothing() {
+        let cell = core::cell::Cell::new(None);
+        let wall = pinched(8.0 * band().zero());
+        let (a, b) = ((0.5, 1.0 / 32.0), (0.5, 1.0 / 16.0));
+        assert!(
+            !on(&wall, false, &cell).joins(a, b, band()),
+            "two windows that are not one whole patch join nothing"
+        );
+    }
+
+    /// **The path between two stations is read leg by leg.** On
+    /// [`sheared`], two stations a step of `1.5 ·` the zero apart along
+    /// `(1, 1)` coincide, though their chart rectangle's corner stands
+    /// the step off, past the band: the face joins them along the
+    /// oblique path. Red if the guard reads only the rectangle the two
+    /// stations span.
+    #[test]
+    fn an_oblique_path_is_joined_leg_by_leg() {
+        let cell = core::cell::Cell::new(None);
+        let sheet = sheared(0.1);
+        let step = 1.5 * band().zero();
+        let (a, b) = ((0.5, 0.5), (0.5 + step, 0.5 + step));
+        let over = on(&sheet, true, &cell);
+        assert!(
+            coincide(over.separation(a, b)),
+            "the oblique stations coincide: {:?}",
+            over.separation(a, b)
+        );
+        assert!(
+            !coincide(over.separation(a, (b.0, a.1))),
+            "the oblique stations' chart rectangle reaches past the band: {:?}",
+            over.separation(a, (b.0, a.1))
+        );
+        assert!(
+            over.joins(a, b, band()),
+            "the face joins two stations along an oblique path"
+        );
+    }
+
+    /// **Two stations of a fold are not joined.** On [`folded_top`] the
+    /// stations `(t, ½)` and `(1 − t, ½)` where the iso passes through
+    /// itself coincide, but the face between them reaches the loop. Red
+    /// if every coincidence of one face is withdrawn, the face between
+    /// the two stations unread.
+    #[test]
+    fn a_folds_stations_are_not_joined() {
+        let cell = core::cell::Cell::new(None);
+        let fold = lifted(&folded_top());
+        let t = fold_station(&fold);
+        let (a, b) = ((t, 0.5), (1.0 - t, 0.5));
+        let over = on(&fold, true, &cell);
+        assert!(
+            coincide(over.separation(a, b)),
+            "the fold's stations {a:?} {b:?} coincide: {:?}",
+            over.separation(a, b)
+        );
+        assert!(
+            !over.joins(a, b, band()),
+            "the face does not join the fold's two stations"
+        );
+    }
+
+    /// **A fold is joined by the band's own scale**: on [`thin_fold`]
+    /// with its loop standing `k ·` the band's zero above the crossing,
+    /// the two stations `(½ ∓ s₀, ½)` where the iso passes through itself
+    /// coincide at every `k`, and the face joins them at `k = ¼`, its
+    /// whole loop within the zero of the path's middle point, but not at
+    /// `k = 4`. Red if an undecided sign joins, or if each leg is read
+    /// against a point of its own rather than the path's middle one:
+    /// either joins the loop of `4 ·` the zero.
+    #[test]
+    fn a_thin_fold_is_joined_under_the_band_and_not_past_it() {
+        let cell = core::cell::Cell::new(None);
+        for (k, joined) in [(0.25, true), (4.0, false)] {
+            let height = k * band().zero();
+            let eta = 4.0 * height / (1.35 - 6.0 * height);
+            let s0 = (1.5 * eta / (4.0 + 6.0 * eta)).sqrt();
+            let fold = lifted(&thin_fold(eta));
+            let (a, b) = ((0.5 - s0, 0.5), (0.5 + s0, 0.5));
+            let over = on(&fold, true, &cell);
+            assert!(
+                coincide(over.separation(a, b)),
+                "k {k}: the thin fold's stations {a:?} {b:?} coincide: {:?}",
+                over.separation(a, b)
+            );
+            assert_eq!(
+                over.joins(a, b, band()),
+                joined,
+                "k {k}: the loop {height:e} high joins its stations {a:?} {b:?}"
+            );
+        }
+    }
+
+    /// **A face folded through itself crosses itself at the verdict
+    /// door**: the cube topped by [`folded_top`], its top asked against
+    /// itself, reads `Crosses` on the top alone, at two stations far apart
+    /// along `u`. Red if the door withdraws a true self-crossing of one
+    /// face.
+    #[test]
+    fn a_face_folded_through_itself_crosses_itself() {
+        let (body, top) = cube_topped_by(folded_top());
+        let report = super::embedded(
+            &crate::Geometric::fixture(&body),
+            vec![top],
+            band(),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        println!(
+            "[self-join] the folded top: {:?} {:?}",
+            report.verdict, report.receipt
+        );
+        let Embedding::Crosses(c) = report.verdict else {
+            panic!(
+                "the folded top crosses itself: {:?} {:?}",
+                report.verdict, report.receipt
+            )
+        };
+        assert_eq!(c.faces, (top, top), "the crossing is the top's own: {c:?}");
+        assert!(
+            (c.stations[0].0 - c.stations[1].0).abs() > 0.2,
+            "the stations are far apart along the face: {c:?}"
         );
     }
 }
