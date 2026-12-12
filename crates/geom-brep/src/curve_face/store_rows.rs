@@ -1093,12 +1093,15 @@ fn answer<T: crate::ScalarLanes + StoresCrossing + geom_core::Bounds>(
     }
 }
 
+/// A fixture at `T`: the carrier, the span's parameters and the surface.
+type Fixture<T> = (Curve3<T>, (T, T), Surface<T>);
+
 /// The door's answers at `T` for the fixture's one searched crossing: as
 /// its search proposed it, and with the candidate moved by each of
 /// `offsets` inside the same bracket (`Proposal::moved_to`). The search's
 /// own proposal is printed first, on the value channel.
 fn answers<T: crate::ScalarLanes + StoresCrossing + geom_core::Bounds>(
-    (carrier, span, surface): &(Curve3<T>, (T, T), Surface<T>),
+    (carrier, span, surface): &Fixture<T>,
     offsets: &[f64],
 ) -> Vec<String>
 where
@@ -1132,9 +1135,9 @@ where
 
 /// A fixture at `U`, every number through `lift`.
 fn at_scalar<T: geom_core::Real, U: geom_core::Real>(
-    (carrier, span, surface): &(Curve3<T>, (T, T), Surface<T>),
+    (carrier, span, surface): &Fixture<T>,
     lift: &dyn Fn(T) -> U,
-) -> (Curve3<U>, (U, U), Surface<U>) {
+) -> Fixture<U> {
     (
         carrier.map_scalar(geom_core::lift::Stated(lift)),
         (lift(span.0), lift(span.1)),
@@ -1158,7 +1161,7 @@ fn as_the_base(label: &str, base: &[String], dual: &[String]) {
 /// The searched fixtures the differential reads: the cubic through the
 /// leaning plane and out of a cylinder (the ring composite), and the
 /// leaning circle across a cylinder and a torus (a bisected conic).
-fn searched() -> Vec<(&'static str, f64, (Curve3<f64>, (f64, f64), Surface<f64>))> {
+fn searched() -> Vec<(&'static str, f64, Fixture<f64>)> {
     let n = Vec3::new(0.2, -0.1, 1.0);
     let n = n / n.norm();
     let (h, r, wall, tube) = (
