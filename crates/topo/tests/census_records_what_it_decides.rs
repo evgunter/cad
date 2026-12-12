@@ -69,16 +69,12 @@ fn a_touch_between_two_groups_is_a_row_and_a_record_citing_it() {
                 panic!("a minted record cites a row: {backing:?}");
             };
             let row = &recorded.rows[k as usize];
-            let mut row_cells = row.cells.map(|c| match c {
-                topo::RowCell::Result { cell } => cell,
-                other => panic!("a census row's cell is the body's: {other:?}"),
-            });
+            let mut row_cells = row.cells;
             row_cells.sort();
             assert_eq!(row_cells, cells, "record {cells:?} cites row {k}");
         }
     }
-    let bare_rows: Vec<topo::Coincidence> =
-        bare.iter().filter_map(topo::census_contact_row).collect();
+    let bare_rows: Vec<topo::OwnRow> = bare.iter().filter_map(topo::census_contact_row).collect();
     for row in &recorded.rows {
         assert!(
             bare_rows.contains(row),
@@ -239,11 +235,9 @@ fn at_rest(body: &Body<f64>) -> (topo::RecordedAtRest, topo::FlushAtRest) {
 }
 
 /// The face each of a row's two cells is, `None` where one is not a face.
-fn faces_of(row: &topo::Coincidence) -> Option<[topo::FaceKey; 2]> {
-    let face = |cell: topo::RowCell| match cell {
-        topo::RowCell::Result {
-            cell: topo::Cell::Face(f),
-        } => Some(f),
+fn faces_of(row: &topo::OwnRow) -> Option<[topo::FaceKey; 2]> {
+    let face = |cell: topo::Cell| match cell {
+        topo::Cell::Face(f) => Some(f),
         _ => None,
     };
     Some([face(row.cells[0])?, face(row.cells[1])?])
@@ -356,17 +350,10 @@ fn coplanar_faces_meeting_only_along_a_line_are_no_face_pair() {
         recorded.rows
     );
     assert!(
-        recorded.rows.iter().any(|r| matches!(
-            r.cells,
-            [
-                topo::RowCell::Result {
-                    cell: topo::Cell::Edge(_)
-                },
-                topo::RowCell::Result {
-                    cell: topo::Cell::Edge(_)
-                }
-            ]
-        )),
+        recorded
+            .rows
+            .iter()
+            .any(|r| matches!(r.cells, [topo::Cell::Edge(_), topo::Cell::Edge(_)])),
         "the shared line is an edge row: {:?}",
         recorded.rows
     );

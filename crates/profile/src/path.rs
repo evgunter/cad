@@ -2342,7 +2342,7 @@ impl<T: Real> Tell for PathError<T> {
                 f,
                 "this junction reverses onto the incoming direction at any precision you \
                  could care about (turn margin {margin} on a {arm} arm): an undeclared \
-                 cusp. Recourse: if intended, author .cusp() at an interior junction; \
+                 cusp. Recourse: if intended, declare a cusp (`cusp`) at an interior junction; \
                  otherwise move the geometry. At the seam the closing leg arrives REVERSED: \
                  rotate the loop\'s authoring origin, or cut the seam at a corner",
                 margin = margin.told_in(notation),
@@ -3747,13 +3747,9 @@ impl<T: Real> Core<T> {
     /// tangent, ascending; and the structure record. The program stays
     /// in the core for the caller to move out.
     fn lower(&mut self, ends: Ends, tol: Tol) -> Result<Lowered<T>, PathError<T>> {
-        let crate::structure::Filled {
-            steps,
-            radii,
-            pieces,
-        } = self.filled(ends)?;
+        let crate::structure::Filled { radii, pieces } = self.filled(ends)?;
         let structure = self.take_structure();
-        let structure = structure.into_record(steps, radii, pieces);
+        let structure = structure.into_record(self.program.len(), radii, pieces);
         structure.check_role_lists(&self.program);
         let mut joints = core::mem::take(&mut self.tangent);
         joints.sort_unstable();

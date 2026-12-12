@@ -59,3 +59,19 @@
   - The ratified paragraph (PR 8574) has tier 3′ read sides at every tie, point keys included, so this is fixed in PR 8650, not left as the two P2 rows. The fix pass reads sectors at every vertex tie via the census's self-touch reading, else refuses `VertexSides`; if that re-reds 8618's gains, the lane stops for my call.
   - Minors: `across` is untested; no edge–edge pins; an untested carry guard; kind coverage and the arc wording; a non-least rim's chart row; the one-point row's citation.
 - 2026-12-07 (orchestrator): HELDRECORDS PR 8628 merged to main: the Boolean's slit and pinch lanes write the edge–edge record (row closed). The slit row now waits on the record unit alone. The census exemption's removal (HELDRECORDS step 3) still waits on their notched-cone fixture row and `LineBacking::Structure`.
+
+- 2026-12-07 (from EMBEDCHART, PR 8720 `embedchart/pinned-corner-loft-walls`):
+  a spline wall against itself at a collapsed side tier 3 placed with no
+  null edge now refuses `CollapsedChart` instead of reading a false
+  `Crosses`. Through the gate, the 11 tests of
+  `work/embedchart/a-pinned-corner-lofts-walls-read-as-crossing-at-distance-zero.md`
+  move from `BoundaryMeetsItself` to
+  `EmbeddingUncertified { CollapsedChart }` and stay red until
+  `work/embed/a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate.md`
+  lands. When the gate lands, PR 8720's rows in `sweep::all`
+  `a_wall_against_itself_at_its_collapsed_side` (the pinned corner at f64,
+  the lune at f64) must be re-pinned: they then refuse at the loft door
+  (`LoftError::NotFinished`, finding `EmbeddingUncertified`), not at the
+  verdict. The pinned corner at Interval is unmoved, since the gate does
+  not run on that build.
+- 2026-12-10 (from EMBEDWALK): your P0 `the-f64-cavity-gate-refuses-thirty-two-valid-shells` was parked only on EMBEDWALK's P0 row `a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget`. That row closes in PR 8769, under review now, so its lane set your row `open` with a dated note to keep lint passing. Re-park or dispatch it as you judge; the status is yours.

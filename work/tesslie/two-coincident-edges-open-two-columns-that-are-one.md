@@ -2,10 +2,11 @@
 id: two-coincident-edges-open-two-columns-that-are-one
 kind: issue
 title: mesh: two coincident edges open two columns that are one, and the face meshes as a hole
-status: open
+status: closed
 opened: 2026-09-22
 priority: P3
 cost: M
+closed: 2026-12-10
 ---
 
 
@@ -112,3 +113,12 @@ decided width. Both are pinned by
 So the zero-width walk this row describes is unreached on any body the
 mesh lane reads, minted or not; the carrier-identity rung it names is
 still absent from the walk, but its one witness no longer reaches it.
+
+## Closed (2026-12-10)
+
+PR 8613 removed the site: `walk::require_two_columns` and the curved lane's column-opening walk were retired, and no mesh lane opens columns from a loop's openings any more. Every curved face meshes on the chart lane, over its stored lift (`trimmed::face_domain`, `Body::face_lift`). As the section above records, that lift does not exist for this body:
+- Built through the Euler doors, it refuses `DomainUnread { Gap }`.
+- `topo::mint_pcurves` refuses to mint it (`SingularMiss::EdgesCoincide`).
+- Both are pinned by `loops_with_no_rim::two_coincident_edges_have_no_lift_for_the_walk_to_read`.
+
+So nothing in the tree can produce the zero-width domain, and the carrier-identity rung has no mesh reader left to live in. Two coincident edges are refused where the lift is minted. The test file's docs still cite this row's path as the history of that pin. That is prose, not a pin: `scripts/gates/pin-cites-an-open-row.sh` passes with this row closed.

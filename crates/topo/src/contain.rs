@@ -153,14 +153,22 @@ impl ContainDecision {
         diag: &Indeterminate,
         reading: impl Into<geom_brep::recourse::ReadAt>,
     ) -> String {
-        let reading: geom_brep::recourse::ReadAt = reading.into();
-        let arm = escalation.arm(diag);
+        self.end(escalation.arm(diag)).render(reading)
+    }
+
+    /// [`Self::ending`]'s [`geom_brep::recourse::End`], which a reader at
+    /// rest stands the refusal by too.
+    #[must_use]
+    pub fn end(self, arm: RefusedArm<'_>) -> geom_brep::recourse::End<'_> {
+        use geom_brep::recourse::End;
         let lever = placement_lever(Some(self));
         match self {
-            Self::Loop(d) => d.ending(escalation, diag, reading),
-            Self::ArcEnd | Self::Carrier => LeverOnly { lever }.recourse(arm, reading),
-            Self::OneCircle => placement_sized(lever, "gap between circles", SizedPass::AnySign)
-                .recourse(arm, reading),
+            Self::Loop(d) => d.end(arm),
+            Self::ArcEnd | Self::Carrier => End::Lever(LeverOnly { lever }, arm),
+            Self::OneCircle => End::Sized(
+                placement_sized(lever, "gap between circles", SizedPass::AnySign),
+                arm,
+            ),
         }
     }
 
@@ -186,10 +194,24 @@ pub fn placement_ending(
     diag: &Indeterminate,
     reading: impl Into<geom_brep::recourse::ReadAt>,
 ) -> String {
-    let reading: geom_brep::recourse::ReadAt = reading.into();
+    placement_end(decision, escalation.arm(diag)).render(reading)
+}
+
+/// [`placement_ending`]'s [`geom_brep::recourse::End`], which a reader at
+/// rest stands the refusal by too.
+#[must_use]
+pub(crate) fn placement_end(
+    decision: Option<ContainDecision>,
+    arm: RefusedArm<'_>,
+) -> geom_brep::recourse::End<'_> {
     match decision {
-        Some(decision) => decision.ending(escalation, diag, reading),
-        None => unnamed_placement_ending(escalation.arm(diag), reading),
+        Some(decision) => decision.end(arm),
+        None => geom_brep::recourse::End::Lever(
+            LeverOnly {
+                lever: placement_lever(None),
+            },
+            arm,
+        ),
     }
 }
 

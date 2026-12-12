@@ -552,16 +552,14 @@ class TessellateError(PncadError):
     `null_scaffold_edge`, `domain_unread`, `empty_loop`,
     `missing_entity`, `resolution_overflow`, `step_not_positive`,
     `certificate_exceeded`, `rounding_unresolved`, `triangulation`,
-    `self_touching_trim_loop`, `unresolved_winding`
-    or `unsupported_curved_domain`.
+    `self_touching_trim_loop` or `unresolved_winding`.
 
     The offending face or edge is an arena KEY and does not cross, so
     what a caller reads beside the tag is the arm's NUMBERS, always
     present and `None` where inapplicable: `value` (the refused
     budget, the overflowed count, the refused step, the unabsorbed
-    rounding allowance, the curved domain's worst off-box distance
-    in metres, or an unresolved triangle's height over its longest
-    side), `bound` / `requested`
+    rounding allowance, or an unresolved triangle's height over its
+    longest side), `bound` / `requested`
     (a failed deviation certificate against the budget it was checked
     to; for `unresolved_winding`, `bound` is the rounding allowance the
     height does not exceed), and `note` (the arm's own prose about
@@ -616,7 +614,9 @@ class StepImportError(PncadError):
     `wall_column_structure`, `recognition_ambiguous`,
     `join`, `singularity_undecided`, `singularity_side_undecided`,
     `singularity_meet_unread`, `interpretation`, `placement`,
-    `instance`, `c0_knot_unsplit` or `tier_invalid` — or `wireframe`, which is not a refusal at all:
+    `instance`, `c0_knot_unsplit`, `class_unheld` (the merge a solid
+    ends with reads no record of a face class holding it whole) or
+    `tier_invalid` — or `wireframe`, which is not a refusal at all:
     the file parsed, to something this door does not adopt.
 
     `recognition_ambiguous` neither forwards nor withholds. The word
@@ -6256,10 +6256,12 @@ class Ray:
     other, and rescaling the direction rescales them all by the same
     factor.
 
-    A non-finite component is legal input and fail-safe: it can only
-    LOSE constraints in the kernel's conservative slab test, so a
-    poisoned ray prunes nothing and the pick answers the typed miss
-    rather than silently skipping geometry."""
+    A non-finite component is legal input and fail-safe. A NaN in any
+    component makes the ray poison: the kernel's slab test reads it as
+    constraining no axis, so every box is a candidate and the pick
+    answers the typed miss rather than silently skipping geometry. An
+    infinite component is carried by the slab arithmetic like any
+    other bound, which stays conservative."""
 
     def __init__(
         self,

@@ -1,9 +1,8 @@
 //! **A chain's shape draws what its replay draws.** For every chain of
 //! the census corpus and a set of fillet arrangements (every fillet verb
-//! among the chains where every fit is `Positive`), the schedule
-//! `chain_shape` walks fills the replay record's pieces, in order, each
-//! at the step whose span holds it, and leaves out exactly those the
-//! fits leave undrawn (`chain_shape_random::filled`).
+//! among the chains where every fit is `Positive`), the replay leaves
+//! out of the schedule `chain_shape` walks exactly the pieces its fits
+//! leave undrawn (`chain_shape_random::filled`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::coverage_corpus;
@@ -301,10 +300,12 @@ fn the_close_settles_the_seam_and_retrims_the_first_piece() {
     ];
     let forms: Vec<_> = onto.iter().map(Step::form).collect();
     let shape = chain_shape(&forms).expect("the arc_onto chain walks");
+    let (_, record) = replay_recording(&onto, Tol::witness()).expect("the arc_onto chain replays");
+    let owned: Vec<Vec<usize>> = (0..onto.len()).map(|k| record.owned(k).collect()).collect();
     assert_eq!(
-        shape.spans(),
-        [0..0, 0..0, 0..1, 1..1, 1..2, 2..3, 3..4],
-        "the arc_onto's leg is its director's to fill"
+        owned,
+        [vec![], vec![], vec![0], vec![1], vec![], vec![2], vec![3]],
+        "the arc_onto owns its leg, and the director that fills it owns nothing"
     );
     assert_eq!(
         shape.schedule.step(4)[0],

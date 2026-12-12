@@ -2,9 +2,10 @@
 id: mesh-walk-and-coherence-read-a-junction-at-a-pole-by-their-own-distance
 kind: issue
 title: The mesh walk's pole_index decides a vertex at a pole by its own distance, apart from the kernel's one incidence reading
-status: open
+status: closed
 opened: 2026-10-31
 priority: P2
+closed: 2026-12-10
 ---
 
 
@@ -52,3 +53,18 @@ Signed: (RESTCURVE implementer)
 Moved from TESSWALK to TESSLIE on 2026-11-20, by `git mv`, when TESSWALK merged into TESSLIE: TESSWALK held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TESSLIE carries.
 
 - 2026-11-21 (TESSLIE) — the chart-coherence examination is retired: `work/tesslie/chart-coherence-ships-off-and-nothing-schedules-turning-it-on.md`. So the second reader this row names, coherence's pole exemption, is gone; the first, `mesh::walk::loop_polygon`'s `pole_index`, still decides a vertex at a pole by its own distance, and the row stands on it alone.
+
+## Closed (2026-12-10)
+
+PR 8613 removed the last reader: `walk::loop_polygon` and its `pole_index` (the `Eps::coincident` distance to `Chart::poles()`) were retired with the curved lane. Coherence's reader went with the chart-coherence retirement (2026-11-21, above).
+
+The chart lane decides "this vertex is the chart's singular point" the way this row asks, through the kernel's one reading at the run's band:
+- `trimmed::singular_vertices` calls `AnalyticRow::is_singular`, which calls `chart_table::at_a_singular_point`, which calls `geom_brep::chart_singularity::vertex_at_singular_point`.
+- A spline chart's collapsed sides go through the same function, by `CollapsedSides::holds`.
+- The in-band arm is refused, not folded: `SphereTrimShape { SingularUndecided }`.
+- `ruled_walk` reads its apex from that same `singular` set.
+
+I swept `crates/mesh/src` for the distance shape (`coincident(`, `norm() <`, `norm() <=`, `poles()`):
+- `chart_table`'s `AnalyticRow::new` lists `Chart::poles()` as rows, and incidence is then decided by `at_a_singular_point`.
+- `join::landing`'s stray-vertex test compares a patch vertex against a split point at the rounding allowance. It is not a pole reading.
+- Every other hit is in a test.

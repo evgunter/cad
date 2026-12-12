@@ -133,6 +133,36 @@ fn a_frozen_form_over_the_parameters_keeps_no_opaque_atom() {
     assert_eq!(got, Err(Undischarged::OverTheBudget));
 }
 
+/// **A cancellation the budget could not afford says the budget**,
+/// though nothing froze. `sqrt(u(x + 1) / (u(y + 2))) − sqrt((x + 1) /
+/// (y + 2))` for `u = x²⁰ + y` decides Zero by value; with room the
+/// gcd cancels `u`, the two roots key one atom, and it discharges. At a
+/// four-term budget every form still fits, but the gcd that would
+/// cancel `u` runs out of work, so the roots are two atoms and the
+/// margin is not the zero form — kept open by the budget
+/// (`form::fell_short`), not by the algebra. Reds if a form the budget
+/// left uncancelled reads `Otherwise`.
+#[test]
+fn a_cancellation_out_of_work_is_over_the_budget() {
+    let at = |terms: usize| {
+        let b = SymBudget {
+            max_terms: terms,
+            max_degree: 128,
+        };
+        with_deferred_session(b, SymRules::shipped(), SymRetry::none(), || {
+            let (x, y) = (p("x", 1.0), p("y", 1.0));
+            let k = |v: f64| <Sym<f64> as geom_core::Real>::from_f64(v);
+            let u = (0..19).fold(x, |acc, _| acc * x) + y;
+            let shared = geom_core::Real::sqrt(u * (x + k(1.0)) / (u * (y + k(2.0))));
+            let plain = geom_core::Real::sqrt((x + k(1.0)) / (y + k(2.0)));
+            discharge_or_why(zero(shared - plain))
+        })
+        .0
+    };
+    assert_eq!(at(4096), Ok(()), "with room it is a theorem");
+    assert_eq!(at(4), Err(Undischarged::OverTheBudget));
+}
+
 /// **A form the ring's guards freeze is not over the budget.**
 /// `x·c⁸ − y·c⁸` at `x = y = 1`, `c = 0.1`, decides Zero by value; the
 /// products' coefficients outgrow the ring's coefficient bound well

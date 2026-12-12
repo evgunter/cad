@@ -109,3 +109,17 @@ is a unit of its own: ask the part reading of a pair that shares
 nothing when the cell walk ends on its depth budget, with the step
 that excludes an intersection curve interior to both faces. Whether
 that step can be had at the gate's cost is not measured.
+
+## Measured on main (2026-12-09, the budget re-measure)
+
+This is evidence from `embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`'s `## Measured (2026-12-09)`. The harness is main `47fbdfc848` with a log-and-pass gate ask: each finished solid that holds no record asks `clearance::embedded` at depth 40 and 65,536 pairs. It lives on `embedwalk/budget-remeasure-instrument`, which is not for merge. Each test below has at least one body refusing on the budget. Each is routed here by its family and by the refusing pair's shape (shared edges, shared vertices, nearest vertex distance); none is traced pair by pair.
+
+Two faces share nothing, and their nearest vertices stand 1e-8 to 3e-7 m apart (`bricks_a_hair_apart` 4e-9). No cell the walk reaches parts them.
+
+- `sweep` `a_lune_on_a_cap_reads_at_its_width::a_lune_just_past_the_band_builds_and_one_just_short_refuses`: Depth Cylinder/Cylinder
+- `sweep` `a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it`: Depth Cylinder/Cylinder
+- `sweep` `an_inside_out_thin_tube_operand::an_inside_out_thin_tube_refuses_at_rest`: Pairs Cylinder/Cylinder
+- `sweep` `band_closed_mixed_chain_shapes::rounded_outlines_at_their_limits_chamfer_whole`: Pairs Cone/Cone
+- `sweep` `band_one_cycle_members::a_cup_with_a_handle_and_a_u_tube_refuse_wholly_inside`: Depth Plane/Plane
+- `sweep` `bool6r1_probes::the_two_section_slab_margin_is_the_step_itself`: Pairs Nurbs/Nurbs
+- `topo` `a_doubled_line_does_not_revert::bricks_a_hair_apart_on_one_line_escalate_with_the_move_that_builds`: Pairs Plane/Plane

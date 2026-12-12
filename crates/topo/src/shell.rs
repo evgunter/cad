@@ -894,7 +894,7 @@ fn cavity_refusal_said(
             arm.name()
         )
         .into(),
-        R::CollapsedChart { .. } => "a wall's chart collapses an edge to a point".into(),
+        R::CollapsedChart { .. } => "a wall's chart collapses a side to a point".into(),
         R::TurnContradicted { .. } => {
             "two walls leave an edge they share the other way than the validity check read \
              there"
@@ -1113,7 +1113,7 @@ impl<T: crate::props::AtRestPolicy> Shelled<T> {
 fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
     {
         use crate::boolean::Cell;
-        use crate::lineage::{Descent, Division, Fate, roots};
+        use crate::lineage::{Division, Fate};
         let outer: Vec<&RimNaming> = naming
             .rims
             .iter()
@@ -1198,8 +1198,16 @@ fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
                 lineage = remove(lineage, Cell::Face(f), fate);
             }
             let corners = ring_vertices(rim);
-            for root in roots(&rim.seam_pieces) {
-                let pieces: Vec<EdgeKey> = Descent::of(root, &rim.seam_pieces).cells().collect();
+            // `seam_pieces` is a map from each piece to the seam it
+            // divides, the outer seam's first piece keeping its key.
+            let mut divided: std::collections::BTreeMap<EdgeKey, Vec<EdgeKey>> =
+                std::collections::BTreeMap::new();
+            for &(piece, seam) in &rim.seam_pieces {
+                divided.entry(seam).or_default().push(piece);
+            }
+            for (seam, mut pieces) in divided {
+                pieces.sort_unstable();
+                pieces.dedup();
                 let mut minted: Vec<Cell> = Vec::new();
                 for &e in &pieces {
                     let ends = body.edge_vertices(e).map(|(a, b)| [a, b]);
@@ -1211,7 +1219,7 @@ fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
                 }
                 lineage = remove(
                     lineage,
-                    Cell::Edge(root),
+                    Cell::Edge(seam),
                     opened(pieces.into_iter().map(Cell::Edge).collect(), minted),
                 );
             }
@@ -1440,10 +1448,7 @@ pub struct RimNaming {
     /// the first piece keeps that very key, so its row maps the seam to
     /// itself, which a mint list refuses. The rows are a map from each
     /// piece to the seam it divides, written once per rim from two keys
-    /// the surgery holds. `Shelled::lineage` still reads them through
-    /// `lineage::roots` and `Descent` as if they were mints, which drops
-    /// the outer rim's seam and lists the void rim's twin among its own
-    /// pieces (`work/shell/shell-lineage-drops-an-outer-rims-divided-seam.md`).
+    /// the surgery holds, and `Shelled::lineage` reads them as that map.
     pub seam_pieces: Vec<(EdgeKey, EdgeKey)>,
 }
 
@@ -4329,6 +4334,7 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::ReanchorInconclusive { edge, .. }
         | ReplaceFaceError::NurbsLaneUnsupported { edge, .. }
         | ReplaceFaceError::NeighborPoseUnroutable { edge, .. }
+        | ReplaceFaceError::MovedEdgeOffRegion { edge, .. }
         | ReplaceFaceError::EdgeUncovered { edge, .. }
         | ReplaceFaceError::NeighborPairUnroutable { edge, .. }
         | ReplaceFaceError::FittedBoundaryUnsupported { edge, .. }

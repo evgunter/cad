@@ -233,7 +233,7 @@ pub mod offset_nappe;
 pub(crate) mod offset_restate;
 pub mod offset_together;
 pub(crate) mod one_record;
-pub use one_record::{DihedralAcross, SmoothAcross};
+pub use one_record::{ClassReading, ClassUnheld, ClassUnread, DihedralAcross, SmoothAcross};
 pub(crate) mod one_region;
 pub mod pcurves;
 pub mod pieces;
@@ -285,6 +285,7 @@ pub(crate) mod session_box;
 pub mod shell;
 pub(crate) mod side_reader;
 pub(crate) mod sphere_region;
+pub(crate) mod spiric_oval;
 pub(crate) mod spline_region;
 pub(crate) mod spline_trim;
 pub mod split;
@@ -371,6 +372,39 @@ pub mod test_support {
 
     use crate::body::Body;
 
+    /// **The class reading of two faces of two bodies**
+    /// (`[topo.one-record.token]`, [`crate::one_record::mint_across`]):
+    /// `candidate`'s record listed first, each face moving with its
+    /// closure under same-record adjacency. `Ok` where a record holds the
+    /// class; the first listed's refusal where none does. A row's window
+    /// onto the reading where no operation reaches it (two tori the
+    /// glue's pair reading never proposes).
+    ///
+    /// # Errors
+    ///
+    /// [`crate::ClassUnheld`] against `candidate`'s record, where no
+    /// record holds.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn class_reading<T: geom_brep::ScalarLanes>(
+        candidate: (&Body<T>, crate::FaceKey),
+        moving: (&Body<T>, crate::FaceKey),
+        band: geom_core::Band,
+    ) -> Result<(), crate::ClassUnheld> {
+        let wearer = |(body, f): (&Body<T>, crate::FaceKey)| {
+            let face = body.proven_face(f).record();
+            crate::one_record::Wearer {
+                record: face.surface,
+                face: f,
+                facing: face.sense,
+                moves: crate::one_record::moved_closure(body, &[f]),
+            }
+        };
+        let class = [(0, wearer(candidate)), (1, wearer(moving))];
+        crate::one_record::mint_across(&[candidate.0, moving.0], &class, band)
+            .map(drop)
+            .map_err(|unheld| unheld.refusal)
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub use crate::validate::unconfirmed;
 
@@ -395,11 +429,11 @@ pub mod test_support {
     /// ([`crate::wedge_reach::EdgeReach::bounds`]); the bare length leaves
     /// the crate only here, behind the test arms.
     #[must_use]
-    pub fn reach_below(
-        body: &Body<f64>,
+    pub fn reach_below<T: geom_core::Decide>(
+        body: &Body<T>,
         edge: crate::EdgeKey,
         band: geom_core::Band,
-    ) -> Option<geom_core::Lever<f64>> {
+    ) -> Option<geom_core::Lever<T>> {
         crate::edge_wedge_reach(body, edge, band).map(|reach| reach.below())
     }
 
@@ -407,10 +441,9 @@ pub mod test_support {
     /// that no pair of `recorded` names**: two distinct line edges on
     /// the same two point keys (`census::shared_segments`), against the
     /// edge–edge records a body holds (`ContactRecords::edge_edge`).
-    /// Tier 3′ passes such a pair on its shared bounds today
-    /// (`census::ee_collinear_lane`), an exemption that comes out once
-    /// the doors record the coincident edges they mint (Ev, PR 5967
-    /// decisions 2 and 3); a door that does leaves none.
+    /// Tier 3′ refuses each such pair unrecorded
+    /// (`census::ee_collinear_lane`); a door that records the coincident
+    /// edges it mints leaves none.
     #[must_use]
     pub fn unrecorded_shared_segments<T: Real>(
         body: &Body<T>,
@@ -698,15 +731,15 @@ pub mod test_support {
             .collect()
     }
 
-    /// How far each solid's aimed rays start from `aim`, over two
-    /// (`solid_contain`'s `selection_reach`): the reach's pins
-    /// read its scale.
+    /// The radius of each solid's ball about `aim` (`solid_contain`'s
+    /// `selection_ball`): an aimed ray from `aim` starts a radius before
+    /// the ball's near end, and the pins read the ball's scale off it.
     pub fn aim_reach(
         body: &Body<f64>,
         aim: geom_core::Point3<f64>,
         band: geom_core::Band,
     ) -> Vec<Result<f64, String>> {
-        crate::side_reader::beyond_report(body, aim, band)
+        crate::side_reader::aim_ball_radii(body, aim, band)
     }
 
     /// What each solid's aimed rays read before the volume, as text
@@ -1372,6 +1405,18 @@ pub mod test_support {
     /// kernel's own defect. Two refusals of one decision carry one key: a
     /// coincidence's key drops what its door read of the declaration, and
     /// a definite arm carries its decision's (D4 ¶1 (iv): one story).
+    ///
+    /// The defect flag reads the build ending's words for
+    /// [`geom_core::KERNEL_DEFECT_ENDING`] or
+    /// [`geom_core::KERNEL_OR_FILE_DEFECT_ENDING`] (both, as the agreement
+    /// row `finish::standing_tests::a_finding_stands_as_its_ending_reads`
+    /// reads them), not [`crate::BooleanError::refusal`]:
+    /// [`geom_core::ladder::Aborts`] holds a definite finding with its move
+    /// and a caller's invalid input beside the kernel's own defect, and the
+    /// harness asks only the last. The words are no second decision: a
+    /// finding's ending and its standing render one
+    /// [`geom_brep::recourse::End`], whose defect arm renders those
+    /// constants.
     pub fn offer_key(err: &crate::BooleanError) -> (String, bool) {
         use crate::{BooleanDecision, BooleanError, BooleanErrorKind, SphereQuestion};
         let decision = decision_key;
@@ -1403,9 +1448,9 @@ pub mod test_support {
             }
             other => format!("{:?}", other.kind()),
         };
-        let defect = err
-            .render(geom_brep::recourse::Reading::Build)
-            .contains(geom_core::KERNEL_DEFECT_ENDING)
+        let words = err.render(geom_brep::recourse::Reading::Build);
+        let defect = words.contains(geom_core::KERNEL_DEFECT_ENDING)
+            || words.contains(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
             || matches!(
                 err.kind(),
                 BooleanErrorKind::ClassificationInvariant | BooleanErrorKind::JoinDesync
@@ -1817,7 +1862,7 @@ pub use chart_region::{
 };
 pub use clearance::{ClearanceLane, ClearanceLaneOf};
 pub use coincidence::{
-    Backing, Cited, Cites, Coincidence, DecisionSite, Discharge, Relation, RowCell,
+    Backing, Cited, Cites, Coincidence, DecisionSite, Discharge, OwnRow, Relation, RowCell,
 };
 pub use geom::Curve3;
 pub use geom::Surface;
@@ -1896,9 +1941,10 @@ pub use face_boxes::{FaceBox, FaceBoxes};
 #[cfg(debug_assertions)]
 pub use finish::finishes_on_this_thread;
 pub use finish::{
-    AssembleError, Assembled, Built, Censused, CensusedLeaf, Completed, CompletedAssembled,
-    FindingFamily, FinishedBody, HeldKind, KernelOnly, LeafBody, MoveError, NotFinished, Replay,
-    finish, finish_assembled, points_in_session_box, session_box_at, take,
+    AssembleError, Assembled, Built, CensusDecision, CensusEscalation, Censused, CensusedLeaf,
+    Completed, CompletedAssembled, FindingFamily, FinishedBody, HeldKind, KernelOnly, LeafBody,
+    MoveError, NotFinished, Replay, finish, finish_assembled, points_in_session_box,
+    session_box_at, take,
 };
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;
@@ -1909,7 +1955,7 @@ pub use query::{
 };
 pub use readback::{EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError};
 pub use replace_face::{
-    OffsetOutcome, ReplaceFaceError, replace_face_offset, replace_faces_offset,
+    MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset, replace_faces_offset,
 };
 #[cfg(any(feature = "test-support", feature = "sweep-testing"))]
 #[doc(hidden)]

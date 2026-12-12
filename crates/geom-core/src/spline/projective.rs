@@ -281,6 +281,9 @@ pub(super) fn form_coef<T: Real>(c: Coef, knots: &[T], fresh: &dyn Fn(f64) -> T)
             let (lo, hi) = (*knots.get(lo)?, *knots.get(hi)?);
             Some((u - lo) / (hi - lo))
         }
+        // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a count held as f64:
+        //   form_coef: degree elevation's binomial i/(p + 1), its numerator i and denominator p +
+        //   1, integers of the operation
         Coef::Constant { num, den } => Some(T::from_f64(num) / T::from_f64(den)),
     }
 }

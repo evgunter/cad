@@ -318,7 +318,8 @@ fn turn_zero_refuses_toward_tangent() {
 /// The reverse class still refuses when it is AUTHORED rather than
 /// declared — a value within ε of the reverse is a coincidence, and
 /// the ladder never reads intent off a margin — but the refusal now
-/// names the door: `.cusp()`, which reverses the incoming ray exactly
+/// names the door: declaring a cusp (`.cusp()` on the builder, the
+/// `cusp` verb in a program), which reverses the incoming ray exactly
 /// and emits the declaration the kernel's wedge arm asks for.
 #[test]
 fn turn_pi_refuses_as_cusp_naming_the_declaration_door() {
@@ -332,8 +333,8 @@ fn turn_pi_refuses_as_cusp_naming_the_declaration_door() {
     // absent: a caller who means the cusp has somewhere to go.
     let text = err.to_string();
     assert!(
-        text.contains(".cusp()"),
-        "cusp refusal must name the verb: {text}"
+        text.contains("declare a cusp"),
+        "cusp refusal must name the declaration: {text}"
     );
     assert!(
         !text.contains("no declaration door"),

@@ -377,6 +377,8 @@ pub fn meridian_at(alpha: f64, rf: f64, rrim: f64, rloop: f64) -> Meridian {
 /// finding 1 in its most concrete form.
 pub fn band<S: Scalar>(m: &Meridian, tol: Tol) -> ConstructedLoop<S> {
     let half = S::from_f64(WALL / 2.0);
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     Open.at(p2::<S>(m.ri, ZTOP))
         .toward(S::from_f64(0.0), S::from_f64(-1.0), tol)
         .expect("the neck runs down")
@@ -423,7 +425,11 @@ fn sharp_band<S: Scalar>(m: &Meridian, tol: Tol) -> ConstructedLoop<S> {
     // The outer flare's straight run, from the rim's tangent point
     // back up to the sharp corner: the line parameter itself, since
     // `dir` is a unit vector.
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     let flare_run = S::from_f64(((m.ro - m.g_out.0) / m.dir.0).abs());
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     Open.at(p2::<S>(m.ri, ZTOP))
         .line_to(corner(m.g_in, m.ri), tol)
         .expect("the neck runs down to the sharp corner")
@@ -531,6 +537,8 @@ fn annulus<S: Scalar>(m: &Meridian, cx: f64, tol: Tol) -> Vec<ConstructedLoop<S>
     [m.ro, m.ri]
         .into_iter()
         .map(|r| {
+            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+            //   demo's program wrote or computed at f64, entered at the scene's scalar
             circle(p2::<S>(cx, 0.0), S::from_f64(r), tol)
                 .expect("a wall")
                 .into()
@@ -552,6 +560,8 @@ pub fn swept_loop<S: Scalar>(
 ) -> Result<Body<S>, LoftError> {
     let (t0, _) = spine.domain();
     let (start, tangent) = spine.ders1(t0);
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
+    //   points a demo lifts into its scalar
     let place = frame_across(
         start.map(S::from_computed),
         tangent.map(S::from_computed),
@@ -666,11 +676,15 @@ fn roll_the_meridian_blends<S: Scalar>(
 ) -> Body<S> {
     let (inner, outer) = corners_by_wall(sharp, corners);
     let half = WALL / 2.0;
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     let once = fillet_edges(sharp, &[inner], S::from_f64(m.rf + half), tol)
         .unwrap_or_else(|e| panic!("the inner corner rolls at RF + WALL/2: {e:?}"))
         .body;
     // The outer corner's key survives the first roll: that blend's
     // surgery touches the inner wall's faces only.
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     fillet_edges(
         &finished("once", once, tol),
         &[outer],
@@ -725,6 +739,8 @@ fn lever_arm<S: Scalar>(body: &Body<S>, edge: EdgeKey) -> f64 {
     let n = pncad::sweep::blend::battery::CHAIN_SAMPLES;
     let pts: Vec<_> = (0..n)
         .map(|i| {
+            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+            //   demo's program wrote or computed at f64, entered at the scene's scalar
             let f = S::from_f64(f64::from(i) / f64::from(n - 1));
             carrier.eval(t0 + (t1 - t0) * f)
         })
@@ -1033,6 +1049,8 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     pncad::topo::validate_geometric(&near.body, tol)
         .unwrap_or_else(|e| panic!("r = 1.4: tier 3, got {e:?}"));
     for r in [1.5, 1.6] {
+        // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+        //   program wrote or computed at f64, entered at the scene's scalar
         match fillet_edges(&sharp_full, &[inner], S::from_f64(r), tol) {
             Err(e)
                 if matches!(
@@ -1059,6 +1077,8 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     // the chain ends where the rim meets the revolve's cut faces, and an
     // open chain's curved link has no built end there.
     let (inner, _) = corners_by_wall(&sharp_part, &part_edges);
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     crate::walls::wall(
         "bottle",
         2,

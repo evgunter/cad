@@ -241,7 +241,11 @@ pub(super) fn settle(f: &Form, sess: &Session) -> Option<Form> {
     // form has no value: `Form::quotient` answers poison. The walk
     // settles a reciprocal's argument where it is made, so no document
     // is known to reach it; this is the backstop behind that settle.
-    Form::quotient(settle_poly(&f.num, id)?, settle_poly(&f.den, id)?)
+    Form::quotient(
+        settle_poly(&f.num, id)?,
+        settle_poly(&f.den, id)?,
+        sess.cx(true),
+    )
 }
 
 /// `sin`/`cos` of a symbolic angle `ω` (no rational-turn part), its
@@ -275,7 +279,6 @@ pub(super) fn mint(op: SymOp, arg: &Form, sess: &mut Session) -> Option<Form> {
     if arg.poisoned {
         return Some(Form::poison());
     }
-    let budget = sess.budget;
     let Some(den) = arg.den.as_constant() else {
         return symbolic(sess, op, arg);
     };
@@ -306,11 +309,10 @@ pub(super) fn mint(op: SymOp, arg: &Form, sess: &mut Session) -> Option<Form> {
         symbolic(sess, SymOp::Sin, &omega)?,
         symbolic(sess, SymOp::Cos, &omega)?,
     );
+    let cx = sess.cx(true);
     match op {
-        SymOp::Sin => so.mul(&c, budget)?.add(&co.mul(&sn, budget)?, budget),
-        _ => co
-            .mul(&c, budget)?
-            .add(&so.mul(&sn, budget)?.neg()?, budget),
+        SymOp::Sin => so.mul(&c, cx)?.add(&co.mul(&sn, cx)?, cx),
+        _ => co.mul(&c, cx)?.add(&so.mul(&sn, cx)?.neg()?, cx),
     }
 }
 
@@ -372,14 +374,13 @@ fn as_poly(f: &Form) -> Option<Poly> {
 /// The product of the atoms `x` and `y` as a sum of single atoms
 /// (module docs), or `None` where it is no polynomial.
 fn product(sess: &mut Session, x: u128, y: u128) -> Option<Poly> {
-    let budget = sess.budget;
     let read = |id: u128| {
         let info = sess.atoms.get(&id)?;
         Some((info.op, (**info.args[0].as_ref()?).clone()))
     };
     let ((ox, a), (oy, b)) = (read(x)?, read(y)?);
-    let sum = a.add(&b, budget)?;
-    let diff = a.add(&b.neg()?, budget)?;
+    let sum = a.add(&b, sess.cx(true))?;
+    let diff = a.add(&b.neg()?, sess.cx(true))?;
     let half = Rat::new(1, 1, -1)?;
     // `½ (σ · f(A + B) + δ · f(A − B))`, `f` the sum's op.
     let (op, sigma, delta) = match (ox, oy) {
@@ -454,5 +455,5 @@ pub(super) fn linearise(f: &Form, sess: &mut Session) -> Option<Form> {
     let mut steps = 0;
     let num = linear_poly(&f.num, sess, &mut memo, &mut steps)?;
     let den = linear_poly(&f.den, sess, &mut memo, &mut steps)?;
-    Form::quotient(num, den)
+    Form::quotient(num, den, sess.cx(true))
 }

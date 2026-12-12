@@ -2,7 +2,7 @@
 id: shell
 kind: program
 title: SHELL — shell, offset and transform: the shell verb, the offset doors and the carriers they hold, and the rigid map's certificates
-status: active
+status: ready
 opened: 2026-09-03
 group: kernel/shell-offset
 prefix: shell/
