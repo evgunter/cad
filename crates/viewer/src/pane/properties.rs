@@ -58,6 +58,9 @@ impl ViewerBehavior<'_> {
         ui.separator();
         self.create_ui(ui);
         self.repick_tool_ui(ui);
+        // Where what is said about the selection begins: the tool
+        // forms above it move under the hand that works them.
+        let said_from = ui.cursor().top();
         let standing = self.session.standing();
         self.standing_ui(ui, &standing);
         // Under the node's name, above everything that edits it: what
@@ -78,7 +81,7 @@ impl ViewerBehavior<'_> {
         // above its rows, where a reader who picked it looks first:
         // nothing at all unless the selection is a profile.
         self.sweep_ui(ui);
-        self.hold_rows_under_the_pointer(ui);
+        let room = self.hold_rows_under_the_pointer(ui, said_from);
         match self.session.selection().clone() {
             Selection::None => {
                 ui.weak("select a feature");
@@ -163,38 +166,52 @@ impl ViewerBehavior<'_> {
             self.source_row_ui(ui, &row);
         }
         self.add_variable_ui(ui);
+        // The room a held scroll needs below the last row, so a pane
+        // shorter than its window can still be scrolled to hold.
+        ui.add_space(room);
     }
 
     /// **What the pane draws above the selection's rows does not move
     /// them under the pointer.** A status, a verdict or a note arriving
-    /// or leaving there — a run that failed or recovered, a probe that
-    /// lost its picture — changes the height above the rows, and while
-    /// the pointer is on the rows the pane scrolls by that change, so
-    /// the row the pointer is on stays where it is. A pointer above the
+    /// or leaving between the tool forms (from `said_from`) and the
+    /// rows — a run that failed or recovered, a probe that lost its
+    /// picture — changes the height above the rows, and while the
+    /// pointer is on the rows the pane scrolls by that change, so the
+    /// row the pointer is on stays where it is. A pointer above the
     /// rows is on what changed, and the pane does not move under it; a
-    /// new selection is a new layout, and is not held to the last one's.
-    fn hold_rows_under_the_pointer(&self, ui: &mut egui::Ui) {
+    /// tool form grows and shrinks under the hand working it, and is
+    /// not counted; a new selection is a new layout, and is not held to
+    /// the last one's. Returns the room to leave under the last row: what
+    /// the held scrolls have added and not yet taken back, so a pane
+    /// that does not fill its window still has the scroll to give.
+    fn hold_rows_under_the_pointer(&self, ui: &mut egui::Ui, said_from: f32) -> f32 {
         let id = ui.id().with(ROWS_TOP);
         let top = ui.cursor().top();
-        let height = top - ui.min_rect().top();
+        let height = top - said_from;
         let node = self.session.selection().node();
-        let was = ui.data(|data| data.get_temp::<(Option<RecipeNodeId>, f32, f32)>(id));
-        ui.data_mut(|data| data.insert_temp(id, (node, height, top)));
-        let Some((was_node, was_height, was_top)) = was else {
-            return;
+        let was = ui.data(|data| data.get_temp::<(Option<RecipeNodeId>, f32, f32, f32)>(id));
+        let room = match was {
+            Some((was_node, was_height, was_top, room)) if was_node == node => {
+                let moved = height - was_height;
+                let on_the_rows = ui.ctx().pointer_hover_pos().is_some_and(|pointer| {
+                    ui.clip_rect().contains(pointer) && pointer.y >= was_top.min(top)
+                });
+                if moved.abs() > 0.5 && on_the_rows {
+                    ui.scroll_with_delta_animation(
+                        egui::vec2(0.0, -moved),
+                        egui::style::ScrollAnimation::none(),
+                    );
+                    // The scroll takes effect on the next frame: draw it.
+                    ui.ctx().request_repaint();
+                    (room + moved).max(0.0)
+                } else {
+                    room
+                }
+            }
+            _ => 0.0,
         };
-        let moved = height - was_height;
-        let on_the_rows = ui.ctx().pointer_hover_pos().is_some_and(|pointer| {
-            ui.clip_rect().contains(pointer) && pointer.y >= was_top.min(top)
-        });
-        if was_node == node && moved.abs() > 0.5 && on_the_rows {
-            ui.scroll_with_delta_animation(
-                egui::vec2(0.0, -moved),
-                egui::style::ScrollAnimation::none(),
-            );
-            // The scroll takes effect on the next frame: draw it.
-            ui.ctx().request_repaint();
-        }
+        ui.data_mut(|data| data.insert_temp(id, (node, height, top, room)));
+        room
     }
 
     /// **The variables list: every variable a door can name is its
