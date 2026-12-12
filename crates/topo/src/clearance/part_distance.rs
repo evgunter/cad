@@ -913,9 +913,16 @@ mod rows {
             face: crate::FaceKey::default(),
             surface: &lifted,
             boundary: &boundary,
-            root: Cell::on(&lifted, (0.0, 1.0), (0.0, 1.0)),
+            root: Cell {
+                u: (0.0, 1.0),
+                v: (0.0, 1.0),
+                enc: super::super::enclosure(&lifted, (0.0, 1.0), (0.0, 1.0)),
+                capped: false,
+            },
             posed: false,
             side_b: true,
+            // No cell is read: the reading under test places stations only.
+            cell_on: Box::new(|_, _| unreachable!("by_placement reads no cell")),
         };
         let mut read = |of: &FaceRead<'_>, ask: RegionAsk| match ask {
             RegionAsk::Station((u, v)) => {
