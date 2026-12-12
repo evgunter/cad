@@ -3768,13 +3768,14 @@ pub(crate) type PlanePart = Vec<Vec<[Point3<Interval>; 4]>>;
 /// boundary meets any whole-turn copy of the band, and the band's station
 /// is placed off the face (`outside`, the face's point door).
 ///
-/// `None`, the cell read whole, off a sphere, where [`face_extent`] does
-/// not read the face's extent as one rectangle ([`Extent::Known`], a
-/// gate of scope: no step below reads the extent's `u`), where a use of
-/// the face's boundary is not read as boxes ([`pole_boxes`]), where those
-/// boxes' latitudes are not on the canonical sheet
-/// ([`on_canonical_sheet`]), and where the band is not shown empty of
-/// the face.
+/// `None`, the cell read whole, off a sphere, on a face with no
+/// boundary (the whole sphere), where a use of the face's boundary is not
+/// read as boxes ([`pole_boxes`]), where those boxes' latitudes are not
+/// on the canonical sheet ([`on_canonical_sheet`]), and where the band is
+/// not shown empty of the face. The face's extent is not read: its hull
+/// of the outer loop's rows grants the sheet's overlap concession and
+/// rests on the face being that loop's bounded side, and neither is
+/// needed here.
 ///
 /// **Why the rectangles hold the face's points in the cell.** Premise P,
 /// the one every chart reader here rests on: the face is the image under
@@ -3788,8 +3789,7 @@ pub(crate) type PlanePart = Vec<Vec<[Point3<Interval>; 4]>>;
 /// in `u`, and every box below is read on the canonical strip's copies.
 ///
 /// 1. `south` is at least `−π/2` and at least the latitude of any chart
-///    point `(u', v')` of the boundary's boxes or the extent with
-///    `v' < −π/2`: that point is `S(u' + π, −π − v')`, whose latitude is
+///    point `(u', v')` of the boundary's boxes with `v' < −π/2`: that point is `S(u' + π, −π − v')`, whose latitude is
 ///    at most `−π − v_lo`, enclosed, `v_lo` the least latitude of them
 ///    all. Likewise `north`. The boxes' latitudes lie within
 ///    [`chart_slack`] of the poles' ([`on_canonical_sheet`]), so the fold
@@ -3837,7 +3837,6 @@ pub(crate) fn sphere_pole_slivers(
     surface: &Surface<Interval>,
     b: &Boundary,
     (u, v): ChartRect,
-    band: Band,
     outside: impl FnOnce((f64, f64)) -> bool,
 ) -> Option<Vec<ChartRect>> {
     if !matches!(surface, Surface::Sphere { .. }) || !(u.0 <= u.1 && v.0 <= v.1) {
@@ -3855,15 +3854,15 @@ pub(crate) fn sphere_pole_slivers(
     if !(v.0 <= s.hi() + reach || n.lo() - reach <= v.1) {
         return None;
     }
-    let Ok(Extent::Known(extent)) = face_extent(surface, b, band) else {
+    let boxes = pole_boxes(b)?;
+    let Some((vlo, vhi)) = boxes
+        .iter()
+        .map(|&(_, bv)| bv)
+        .reduce(|(lo, hi), bv| (lo.min(bv.0), hi.max(bv.1)))
+    else {
+        // No boundary: the whole sphere.
         return None;
     };
-    let boxes = pole_boxes(b)?;
-    let (vlo, vhi) = boxes
-        .iter()
-        .fold(extent[Axis::V.index()], |(lo, hi), (_, bv)| {
-            (lo.min(bv.0), hi.max(bv.1))
-        });
     if !on_canonical_sheet(surface, (vlo, vhi)) {
         return None;
     }

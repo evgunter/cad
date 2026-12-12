@@ -3196,7 +3196,6 @@ impl LocalMemo {
         index: usize,
         w: &Window<'_, T>,
         c: Cell,
-        band: Band,
         off: impl FnOnce((f64, f64)) -> bool,
     ) -> Option<Rc<Vec<Rect>>> {
         if c.capped || !matches!(w.surface, Surface::Sphere { .. }) {
@@ -3211,7 +3210,7 @@ impl LocalMemo {
         self.poles
             .entry(cell_key(side_b, index, c))
             .or_insert_with(|| {
-                injective::sphere_pole_slivers(own, &w.boundary, (c.u, c.v), band, off).map(Rc::new)
+                injective::sphere_pole_slivers(own, &w.boundary, (c.u, c.v), off).map(Rc::new)
             })
             .clone()
     }
@@ -5581,7 +5580,7 @@ fn cell_hulls<T: Real>(
             return Hull::part(p).map_or(Part::Vacant, Part::Read);
         }
         match locals
-            .poles(side_b, index, w, cell, band, |p| off(side_b, p))
+            .poles(side_b, index, w, cell, |p| off(side_b, p))
             .as_deref()
             .map(Vec::as_slice)
         {
@@ -11790,13 +11789,15 @@ mod pole_part_rows {
     /// `u = 1.9` about `ẑ`, holding both of its poles, and the rest of
     /// the sphere: the lune sheet's second face, its sense turned to the
     /// lune's, so it lies on the far side of the loop the two faces
-    /// share. The sphere is charted about an axis `tilt` from `ẑ`, away
-    /// from the lune, so at a tilt the chart's poles lie in the rest of
-    /// the sphere and the lune's rows are not coordinate lines.
+    /// share. The sphere is charted about an axis `tilt` from `ẑ` toward
+    /// the azimuth `2.5`, so at a tilt both of the chart's poles (at the
+    /// azimuths `2.5` and `2.5 + π`) lie in the rest of the sphere, the
+    /// face on the far side of a loop that does not wind the chart's
+    /// axis, and the lune's rows are not coordinate lines.
     fn lune_tilted(tilt: f64) -> (crate::Body<f64>, crate::FaceKey, crate::FaceKey) {
         let tol = Tol::witness();
-        let away = Vec3::new((1.1f64).cos(), (1.1f64).sin(), 0.0);
-        let axis = Vec3::unit_z() * tilt.cos() - away * tilt.sin();
+        let toward = Vec3::new((2.5f64).cos(), (2.5f64).sin(), 0.0);
+        let axis = Vec3::unit_z() * tilt.cos() + toward * tilt.sin();
         let frame = geom::Frame::new(Point3::origin(), axis, Vec3::unit_x());
         let (mut body, face) =
             crate::boxes::sphere_rect_rows::sphere_lune_sheet_on(frame, (0.3, 1.9), tol);
@@ -11846,9 +11847,7 @@ mod pole_part_rows {
 
     /// The window's slivers of the cell `(u, v)` read off `boundary`.
     fn slivers(w: &Window<'_, f64>, boundary: &Boundary, u: (f64, f64), v: (f64, f64)) -> Rects {
-        sphere_pole_slivers(&w.surface, boundary, (u, v), band(), |p| {
-            off(w.body, w.face, p)
-        })
+        sphere_pole_slivers(&w.surface, boundary, (u, v), |p| off(w.body, w.face, p))
     }
 
     fn task(i: usize, j: usize, a: Cell, b: Cell) -> Task {
@@ -11934,7 +11933,7 @@ mod pole_part_rows {
         }
         let widened = slivers(&x, &wide, pole.u, pole.v);
         assert_eq!(widened, read, "the extent's u is not read");
-        let on_face = sphere_pole_slivers(&x.surface, &wide, (pole.u, pole.v), band, |_| false);
+        let on_face = sphere_pole_slivers(&x.surface, &wide, (pole.u, pole.v), |_| false);
         assert!(
             on_face.is_none(),
             "a station on the face reads nothing: {on_face:?}"
@@ -12233,7 +12232,6 @@ mod pole_part_rows {
     #[test]
     fn the_memo_keys_the_side_and_a_capped_cell_is_not_read() {
         let (body, face, other) = lune();
-        let band = band();
         let x = window_of(&body, face, Which::First, None).unwrap();
         let y = window_of(&body, other, Which::Second, None).unwrap();
         let rect = ((2.5, 2.6), (x.v.0, -1.4));
@@ -12242,17 +12240,17 @@ mod pole_part_rows {
         let body = &body;
         let on = |f| move |p| off(body, f, p);
         assert!(
-            memo.poles(false, 0, &x, a, band, on(face)).is_some(),
+            memo.poles(false, 0, &x, a, on(face)).is_some(),
             "the lune's cell reads"
         );
         assert!(
-            memo.poles(true, 1, &y, b, band, on(other)).is_none(),
+            memo.poles(true, 1, &y, b, on(other)).is_none(),
             "the other face's cell, through the same memo, reads none"
         );
         let capped = Cell { capped: true, ..a };
         assert!(
             LocalMemo::default()
-                .poles(false, 0, &x, capped, band, on(face))
+                .poles(false, 0, &x, capped, on(face))
                 .is_none(),
             "a capped cell reads none"
         );
