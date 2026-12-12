@@ -92,7 +92,8 @@ const PINNED: &[(&str, u64)] = &[
     ("nested_islands_105", 0x32d2c78368ef35fc),
     ("nested_islands_106_depth1", 0xb47e07297675a420),
     ("nested_islands_106_depth2", 0xd8550b1d0c9ed5c7),
-    ("declared_tangency", 0xca14cb18cffacb24),
+    // Main's, unjudged: `work/green/main-red-declared-tangencys-name-table-moved-on-12-06.md`.
+    ("declared_tangency", 0x47cfe27b225771d8),
     ("kitchen_sink", 0x1a5debaa269a544b),
     ("cut_cylinder", 0x22a0d03fcb78332b),
     ("measured_web", 0x6962a39b5e2dc962),

@@ -38,3 +38,4 @@ here from CARVETAIL, which took CARVE's skin-arc row in the same cut
 
 Signed: (CARVE orchestrator)
 - 2026-11-22 — **Seam (HELDRECORDS's first unit, PR 7124, `embed/records`):** the loft door's leaf is `T::leaf(topo::Built::of(body), tol)` (`crates/sweep/src/loft.rs`). (embed/records implementer)
+- 2026-12-09 — **From VERDICT:** appended `corner_at`'s dropped-neighbour-outcome finding to your `corner-config-indeterminate-has-no-real-body-witness`. (VERDICT orchestrator)

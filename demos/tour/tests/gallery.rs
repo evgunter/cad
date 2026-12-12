@@ -133,6 +133,24 @@ mod tests {
                       the union fuses the blade family, so its six blades are one body",
             },
             Shape {
+                name: "clevis",
+                doc: demo_tour::clevis::gallery_document(tol),
+                placements: 1,
+                at_rest: 0,
+                // The foot's six, each merged across the mirror plane;
+                // on each side the ear's five planes (its two faces,
+                // its two flanks, the hub's end) and its arc top, and
+                // the hub's wall and the bore's each in two seam halves
+                // (a `Circle` loop is two arcs).
+                product: Some(Product {
+                    solids: 1,
+                    faces: 6 + 2 * (5 + 1 + 2 + 2),
+                }),
+                why: "one placement, the bored part: the ear, the hub and the bore are placed \
+                      in the foot's space, not the world, and the mirror image is unioned \
+                      into the half before the bore",
+            },
+            Shape {
                 name: "plate",
                 doc: demo_tour::plate::gallery_document(tol),
                 placements: 1,

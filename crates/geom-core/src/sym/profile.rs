@@ -156,8 +156,9 @@ pub struct OpProfile {
     /// The highest total degree any form built reached.
     pub max_degree_out: u32,
     /// Wall time building every node of this kind, frozen ones
-    /// included: `combine`, the per-node reduction, rule E and the
-    /// budget check, by `Instant` ([`NodeCost::time`] per node).
+    /// included: `combine` (the lowest-terms settle inside it), the
+    /// per-node reduction and the budget check, by `Instant`
+    /// ([`NodeCost::time`] per node).
     pub time: Duration,
 }
 
@@ -1766,16 +1767,27 @@ mod tests {
         assert_eq!((out.rat_ops, out.big_ops, out.widest_bits), (0, 0, 0));
     }
 
-    /// **A product past the term budget freezes for `Terms`**, on the
-    /// `Mul` that asked for it, with the kids' sizes at the freeze —
-    /// `(x + y)·(x − y)` has four candidate terms and a budget of three
-    /// refuses it before it is built. At `x = y` the margin is
-    /// numerically zero, so it is the DECISION that asks the form.
+    /// **A product past the work bound freezes for `Terms`**, on the
+    /// `Mul` that asked for it, with the kids' sizes at the freeze. Two
+    /// sums of 130 parameters each are held at a 130-term budget, and
+    /// their product's 16,900 term pairs pass its work bound
+    /// (`SymBudget::max_work`, 16,640), so it is refused before it is
+    /// built. The second sum is zero at the point, so it is the DECISION
+    /// that asks the form.
     #[test]
     fn a_term_budget_refusal_is_a_terms_freeze_on_the_product() {
-        let out = profiled(budget(3, 128), || {
-            let (x, y) = (p("x", 1.0), p("y", 1.0));
-            ask((x + y) * (x - y));
+        const N: usize = 130;
+        let b = budget(N, 128);
+        assert!(N * N > b.max_work(), "the product passes the work bound");
+        let out = profiled(b, || {
+            let sum = |name: &str, sign: &dyn Fn(usize) -> f64| {
+                (1..N).fold(p(&format!("{name}0"), sign(0)), |acc, i| {
+                    acc + p(&format!("{name}{i}"), sign(i))
+                })
+            };
+            let xs = sum("x", &|_| 1.0);
+            let ys = sum("y", &|i| if i < N / 2 { 1.0 } else { -1.0 });
+            ask(xs * ys);
         });
         assert_eq!(out.sessions, 1);
         assert_eq!(
@@ -1785,8 +1797,8 @@ mod tests {
             out.render()
         );
         let site = out.freezes[0];
-        assert_eq!(site.kids[0].unwrap().num, (2, 1), "x + y");
-        assert_eq!(site.kids[1].unwrap().num, (2, 1), "x − y");
+        assert_eq!(site.kids[0].unwrap().num, (N, 1), "the first sum");
+        assert_eq!(site.kids[1].unwrap().num, (N, 1), "the second sum");
         assert_eq!(out.ops[&SymOp::Mul.tag()].frozen, 2, "once per walk");
         assert_eq!(out.walk(Walk::Plain).frozen, 1);
         assert_eq!(out.walk(Walk::Early).frozen, 1);
@@ -1910,29 +1922,33 @@ mod tests {
 
     /// **Rule G is clocked by branch and part**: `sqrt(x²) − |x|` asks
     /// the canonical root over a polynomial (`den = 1`, a perfect square
-    /// the search finds) and the `abs` node's door; `sqrt((x + 1)³ /
-    /// (x + 1)) − |x + 1|` asks the exact quotient. Both are zero only
-    /// through rule G, so the early walk asks it, and every entry here
-    /// is outermost: `own` is the canonical calls and the door's.
+    /// the search finds) and the `abs` node's door; `sqrt(x²/y²) −
+    /// |x|/|y|` asks the split, `y²` manifestly non-negative. Both are
+    /// zero only through rule G, so the early walk asks it, and every
+    /// entry here is outermost: `own` is the canonical calls and the
+    /// door's. The exact quotient is asked and finds no division: a
+    /// form in lowest terms carries no denominator that divides its
+    /// numerator (`rule-g-s-exact-quotient-is-a-no-op-in-lowest-terms`).
     #[test]
     fn rule_g_is_clocked_by_branch_and_part() {
         let out = profiled(budget(4096, 128), || {
             let x = p("x", -3.0);
             ask((x * x).sqrt() - x.abs());
-            let one = Sym::<f64>::from_f64(1.0);
-            let c = (x + one) * (x + one) * (x + one);
-            ask((c / (x + one)).sqrt() - (x + one).abs());
+            let y = p("y", 2.0);
+            ask(((x * x) / (y * y)).sqrt() - x.abs() / y.abs());
         });
         let r = &out.root;
         let branch = |b: &str| r.branches.get(b).map_or(0, |t| t.calls);
         assert!(branch("den = 1") >= 1, "{}", r.render());
-        assert!(branch("exact quotient") >= 1, "{}", r.render());
+        assert!(branch("split: D manifestly >= 0") >= 1, "{}", r.render());
+        assert_eq!(branch("exact quotient"), 0, "{}", r.render());
         let canonical: u64 = r.branches.values().map(|t| t.calls).sum();
         assert_eq!(r.own.calls, canonical + r.abs_door.calls, "{}", r.render());
         assert!(r.abs_door.calls >= 2, "{}", r.render());
         let (search, found) = r.parts["poly_sqrt"];
-        assert!(found >= 2 && search.calls >= found, "{}", r.render());
-        assert!(r.parts["div_exact"].1 >= 1, "{}", r.render());
+        assert!(found >= 3 && search.calls >= found, "{}", r.render());
+        let (division, divided) = r.parts["div_exact"];
+        assert!(division.calls >= 1 && divided == 0, "{}", r.render());
         assert!(r.answered >= 2, "{}", r.render());
 
         // The node join of a profile against itself aligns every node

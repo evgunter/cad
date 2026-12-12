@@ -132,3 +132,20 @@ cell's whole rectangle. The price is set by `P`,`T`: one reading to restate
 (frame order in `Hull::Jet::support`), which every curved cell's distance arm
 rests on, so its audit row and the suite's fallout come with it; the tongue
 rides `wedge-clears`, `xt = 1` aside.
+
+## 2026-12-06: the revolved notch's half reads `Embedded`; the plane tongue's is not that cause (`embed/framed-support`)
+
+The revolved notch turned and mirrored, `P` against `T` alone, at
+`332c835a9d` (gate profile, one thread): `Embedded` with 0 splits at ε
+1e-9 and 1e-12, both scalars, against main's `Depth{40}` at 4 825 to
+4 871 splits. Cause: `T` is a cone, and its support along a direction
+read each partial enclosed in world coordinates
+(`a-curved-cells-support-along-a-direction-loses-its-cancellation-off-the-axes`).
+
+The plane tongue (`the_tongue`, on `embed/near-run`) is not reached by
+that fix: a plane chart's support was `⟨o, n⟩ + u·⟨u_ref, n⟩ + v·⟨v_ref, n⟩`
+in both forms (its partials are constant), so the reading that refuses
+it is elsewhere: the trace above puts it at a straddling cell's whole
+rectangle, which `embed/wedge-clears` reaches. Not measured on this
+branch, the fixture being on `embed/near-run`. What remains of this row
+is the plane tongue's half.

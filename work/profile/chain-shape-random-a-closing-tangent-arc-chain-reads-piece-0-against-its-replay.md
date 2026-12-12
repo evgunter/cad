@@ -50,3 +50,27 @@ Piece 0 is the fillet's straight run in and the closing leg is a
 straight line along it, so the seam is the one joint
 `StartArriving` constructs. `joint_agrees` reads it as continuing
 (constructed, dot > 0), and `chain_shape` says it does not.
+
+## The same shape on an open path (REPEAT's PR 8664, 2026-12-06)
+
+PR 8664 runs the joint check on open chains too (`path_joint_agrees`,
+beside `joint_agrees` in `crates/profile/tests/chain_shape_random.rs`). A
+local run at `CAD_FUZZ_EFFORT=10` met the second seed's shape, a
+`line_to` to the point the tip already holds:
+
+    the shape says piece 1 continues the one before it (true), against the
+    replay's construction: [false, true] (Path): [At(-4, 1), LineTo(Point(-4, 1)), Tangent, Line(1.99)]
+    reproduce with CAD_FUZZ_SEED=0x94118b6453c515e5 CAD_FUZZ_EFFORT=10
+
+It also met `[At(0, -1), LineTo(Point(0, -1)), Line(0.70)]` (seed
+`0x752091cd9381dd7a`) and `[At(2, -5), LineTo(Point(2, -5)), Line(2.87)]`
+(seed `0xabe4cee9020d1dd1`), about one effort-10 run in three. In each,
+the replay keeps a zero-length first leg. The check reads the joint
+after it as not running one way, since a zero vector's dot is 0. The
+walk says the line continues it.
+
+To keep the new coverage from reddening gates, `path_joint_agrees`
+reads a zero-length leg's joints as no evidence. The loop check
+`joint_agrees` still reds on it, as this row's second seed shows. One
+fix decides both: the replay refusing a zero-length straight leg (the
+walk then refusing it too), or both checks reading one as no evidence.

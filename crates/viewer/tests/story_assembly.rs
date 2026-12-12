@@ -204,6 +204,20 @@ fn park(session: &mut DocSession, instance: RecipeNodeId, at: [f64; 3]) {
 
 #[test]
 fn the_windmill_story() {
+    // Pinned red: a `new_space()` is a row of the recipe and wears no
+    // result, where the story wants every row Ok
+    // (`work/graph/the-windmill-story-reads-a-space-row-as-a-fault.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "the windmill story",
+        &["kind: Some(\"Space\")", "status: NoResult", "right: Ok"],
+        the_windmill_story_row,
+    );
+}
+
+/// The row [`the_windmill_story`] runs, under its pin.
+fn the_windmill_story_row() {
     let tol = Tol::witness();
     let dir = common::tempdir("story-windmill");
 

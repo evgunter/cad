@@ -4,6 +4,8 @@ kind: issue
 title: The filleted bracket proves 19 fewer theorems and freezes 321 more forms with arcs' radii stored as decided, and the kept-atom ladder recovers none of them
 status: open
 opened: 2026-11-28
+priority: P2
+cost: M
 ---
 
 

@@ -704,31 +704,43 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
     }
 }
 
+/// Per authored step of `closed`, the span of segments it owns
+/// (`ReplayStructure::spans`).
+///
+/// # Panics
+///
+/// Where the record lays one step's pieces apart, which no replay
+/// records.
+pub fn owned_spans(closed: &ClosedLoop<f64>) -> Vec<profile::StepSpan> {
+    closed
+        .structure
+        .spans()
+        .unwrap_or_else(|| panic!("each step's pieces lie together: {:?}", closed.structure))
+}
+
 /// **The per-step segment span partitions the loop**: one span per
-/// authored step, in program order, the spans meeting end-to-start and
-/// covering every segment exactly once.
+/// authored step, the non-empty ones in program order, meeting
+/// end-to-start and covering every segment exactly once.
 ///
 /// Rides the same blanket funnel as the differential above, so it holds
 /// over every typed chain the suites author rather than a sampled few.
 ///
-/// **What it can and cannot catch, measured.** On a CHAIN the three
-/// clauses are what `Core::step_spans` makes true by construction: it
-/// derives every boundary from one non-decreasing `step_starts` vector
-/// and ends the last span at the closed chain's own length, so
-/// contiguity, the cover and the count hold however wrong the
-/// boundaries themselves are. A mutant that shifts every boundary one
-/// step later — a step credited with its NEIGHBOUR's segments — passes
-/// all three, and the row that reds on it is
-/// `editor-core/tests/edit_step_segments.rs`'s attribution section,
-/// which reads each step's own authored endpoint. What this DOES catch
-/// is a span minted outside that arithmetic against a loop it does not
-/// describe: `ReplayStructure::carrier(n)` is built from the carrier
-/// kernel's own vertex count at a different site from the loop this
-/// compares against, and a re-shaped `step_spans` that broke the
-/// partition would land here on the whole corpus rather than on
-/// whichever suite noticed.
+/// **What it can and cannot catch, measured.** On a CHAIN the cover and
+/// the count are true by construction: each step's span is the drawn
+/// pieces it owns, read off the record's pieces, and the replay asserts
+/// their count is the chain's own. What it catches there is an owner's
+/// pieces drawn out of program order. A mutant that credits every
+/// step with its NEIGHBOUR's segments passes, and the row that reds on
+/// it is `editor-core/tests/edit_step_segments.rs`'s attribution
+/// section, which reads each step's own authored geometry. A carrier
+/// form's spans are read off its schedule the same way, and its count
+/// is checked where the record is made. So what is left to catch is a
+/// record paired with a loop it was not read against: the closed
+/// loop's program, record and loop travel together from here, and a
+/// re-pairing that broke the partition would land here on the whole
+/// corpus rather than on whichever suite noticed.
 pub fn assert_spans_partition(closed: &ClosedLoop<f64>) {
-    let spans = &closed.structure.steps;
+    let spans = owned_spans(closed);
     assert_eq!(
         spans.len(),
         closed.program.len(),
@@ -736,12 +748,11 @@ pub fn assert_spans_partition(closed: &ClosedLoop<f64>) {
     );
     let n = closed.loop_.vertices().len();
     let mut next = 0;
-    for (j, span) in spans.iter().enumerate() {
+    for (j, span) in spans.iter().enumerate().filter(|(_, s)| !s.is_empty()) {
         assert_eq!(
             span.start(),
             next,
-            "step {j}'s span starts where step {} left off",
-            j.wrapping_sub(1)
+            "step {j}'s span starts where the last step owning a segment left off"
         );
         next = span.end();
     }

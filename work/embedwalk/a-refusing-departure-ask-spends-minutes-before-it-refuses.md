@@ -2,10 +2,12 @@
 id: a-refusing-departure-ask-spends-minutes-before-it-refuses
 kind: issue
 title: An embedding ask that refuses at the departure arm on a curved edge spends up to ten minutes first
-status: open
+status: closed
 opened: 2026-12-06
 priority: P0
 cost: M
+pr: 8703
+closed: 2026-12-07
 ---
 
 ## Finding
@@ -33,3 +35,33 @@ refined over each cell pair the walk cuts, until the depth floor. A
 refusal that costs this much belongs in the walk's own budget. One
 candidate: refuse a touching pair once its run enclosure stops
 narrowing, instead of at depth 40.
+
+## Measured (EMBEDWALK, PR 8703, 2026-12-07)
+
+Traced cell by cell on main, on the drum union of
+`a_near_right_angle_drum_pair` (`π/2 − 1e-6`), asked at the gate's
+budget (probe runs 47779139323 and 47790392010). Each order took
+about 1,016 splits and 128 s, and refused `Uncertified { Departure, Edge }`.
+
+The candidate above does not apply. "Refuse once the run enclosure stops
+narrowing": no enclosure is read on the refusing lineage. From depth 10
+to the floor, every pair there is one wall stuck at the pierce vertex
+(`Structural(Vertices([7v1]))`) against a partner presented by a row.
+The one arm left, the stuck face's carrier, never signs a row
+(`Curved::psi` is `None`). The cause is structural, not a margin that
+stops narrowing.
+
+PR 8703 types that row stuck at its vertex (`unsigned_by_row`). The ask
+then refuses at depth 6, after 133 to 137 splits and about 17 s.
+
+That covers the drum row of the table above (403 s, 1,106 splits), not
+the Cylinder/Sphere rows. A sphere face is excluded by the rule's
+ground. Those rows go to
+`a-sphere-sides-row-beside-a-stuck-part-is-not-typed-stuck-so-cylinder-sphere-refusals-still-reach-the-floor`.
+
+## Closed (2026-12-07, PR 8703)
+
+The drum's cause is fixed: a row read alone beside a part stuck at the
+row's vertex is typed stuck there (`unsigned_by_row`), and the ask
+refuses at depth 6. The Cylinder/Sphere rows are carried by
+`a-sphere-sides-row-beside-a-stuck-part-is-not-typed-stuck-so-cylinder-sphere-refusals-still-reach-the-floor`.

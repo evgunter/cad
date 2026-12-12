@@ -93,7 +93,7 @@ pub(super) fn decided_as<T: Decide>(
 /// its span (a span within the band, or a bound that is poison — which
 /// certification refuses to mint, so the refusal guards a door closed
 /// upstream today); or
-/// whose least speed meters no length over its span (a spline's
+/// whose least speed over its span meters no length there (a spline's
 /// control-net floor can be zero: a single-span rational arc whose
 /// derivative net turns past a right angle has none, so such an edge
 /// refuses here whole).
@@ -113,8 +113,13 @@ fn read<T: Decide>(
         return None;
     };
     let carrier = curve.carrier().clone();
-    let (lo, hi) = geom::carrier_speed::speed_range(&carrier);
     let span = curve.params();
+    let hi = geom::carrier_speed::speed_range(&carrier).1;
+    // The floor over the span itself: a conic's speed about the span,
+    // never below its global floor, so a short arc on a steep ellipse's
+    // flank meters at its own speed and not the minor semi-axis; every
+    // other kind's whole-carrier floor, as `speed_range`'s.
+    let lo = geom::carrier_speed::speed_between(&carrier, span.0, span.1).0;
     let span_reach = Margin::metered_sup((span.1 - span.0).abs(), hi);
     if decided_as("pm_census_curved_speed_hi", span_reach, band, errors)? != Sign::Positive {
         refuse(edge, crate::validate::EdgeTangentUnread::NoReach, errors);

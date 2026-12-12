@@ -161,6 +161,94 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge() {
     );
 }
 
+/// Two sections at `z = 0` and `z = 1` whose arcs bulge `below` and
+/// `above`.
+fn loft_between<T: geom_core::Decide + topo::AtRestPolicy>(below: T, above: T) -> Lofted<T> {
+    let places = [
+        SketchPlane::xy(),
+        SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::one())),
+    ];
+    loft_body::<T>(
+        &[section(below), section(above)],
+        &places,
+        1,
+        Tol::witness(),
+    )
+    .expect("the two arc-sided prisms loft")
+}
+
+/// **A loft cuts an arc of three sub-arcs at its joints and inside its
+/// sub-arcs, in the sections' scalar.** The lower section's arc sweeps
+/// `4·atan 2`, a convex bulge of three sub-arcs, and the upper's a half turn,
+/// two, so the wall's creases are `1/3`, `1/2` and `2/3`: the lower arc
+/// is cut at its own two joints (the part `k/m` of its sweep, the
+/// skin's) and once inside its middle sub-arc (`k + ½` and the angle
+/// from the middle), the upper at its joint and inside both sub-arcs.
+/// At `Sym`, with the lower bulge a parameter, the build cuts the same
+/// four walls and each wall's weights and poles re-value with the bulge
+/// to the `f64` build's at the other bulge. Red if either cut is not a
+/// function of the bulge, or the build refuses a section of three
+/// sub-arcs.
+#[test]
+fn a_loft_joint_and_a_cut_inside_a_sub_arc_are_functions_of_the_bulge() {
+    let (b0, b1, above) = (2.0, 2.1, 1.0);
+    let symbol = ParamSymbol::new(0xb21);
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let wall = |lofted: &Lofted<f64>, q: usize| match lofted
+        .body
+        .face_surface(lofted.side_faces[0][1][q][0].expect("a wall"))
+        .expect("a described face")
+    {
+        Surface::Nurbs(n) => n.as_ref().clone(),
+        other => panic!("a lofted wall is a NURBS surface, got {other:?}"),
+    };
+    let built = loft_between::<f64>(b1, above);
+    let pieces = built.side_faces[0][1].len();
+    assert_eq!(pieces, 4, "creases at 1/3, 1/2 and 2/3 cut four walls");
+    let at_b1 = |s: ParamSymbol| (s == symbol).then_some(b1);
+    let (revalued, _) = with_session(budget, || {
+        let lofted = loft_between::<S>(S::param(symbol, b0), S::from_f64(above));
+        assert_eq!(lofted.side_faces[0][1].len(), pieces);
+        (0..pieces)
+            .map(|q| {
+                let face = lofted.side_faces[0][1][q][0].expect("a wall");
+                let wall = match lofted.body.face_surface(face).expect("a described face") {
+                    Surface::Nurbs(n) => n.as_ref().clone(),
+                    other => panic!("a lofted wall is a NURBS surface, got {other:?}"),
+                };
+                let weights: Vec<Option<f64>> = wall
+                    .weights()
+                    .iter()
+                    .map(|w| revalue(w.node(), &at_b1))
+                    .collect();
+                let poles: Vec<[Option<f64>; 3]> = wall
+                    .control()
+                    .iter()
+                    .map(|p| [p.x, p.y, p.z].map(|c| revalue(c.node(), &at_b1)))
+                    .collect();
+                (weights, poles)
+            })
+            .collect::<Vec<_>>()
+    });
+    let near = |got: Option<f64>, want: f64| got.is_some_and(|g| (g - want).abs() <= 1e-12);
+    for (q, (weights, poles)) in revalued.into_iter().enumerate() {
+        let want = wall(&built, q);
+        assert_eq!(weights.len(), want.weights().len(), "wall {q}");
+        for (i, (&got, &w)) in weights.iter().zip(want.weights()).enumerate() {
+            assert!(near(got, w), "wall {q} weight {i}: {got:?} against {w}");
+        }
+        for (i, (got, p)) in poles.iter().zip(want.control()).enumerate() {
+            assert!(
+                near(got[0], p.x) && near(got[1], p.y) && near(got[2], p.z),
+                "wall {q} pole {i}: {got:?} against {p:?}"
+            );
+        }
+    }
+}
+
 /// How many times each theorem was read, by its node.
 fn reads_per_theorem<N: Ord>(
     nodes: impl Iterator<Item = N>,

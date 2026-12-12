@@ -73,9 +73,10 @@ pub use ::profile::{
     ChainShape, ClosedLoop, ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral,
     FormLowered, FormTarget, LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OrderFault,
     PartialPath, PathError, PathErrorKind, PathNoCornerReason, PenAt, PointLeg, Radius, Recourse,
-    Refused, ReplayError, ReplayErrorKind, ShapeFault, ShapeFaultKind, SpecForms, Start, Step,
-    StepForm, Sweep, Takes, TangentArcTarget, Target, TargetKind, TipState, TurnLever, Verb, Via,
-    Vocabulary, arc_specs_at, chain_shape, chain_states, circle, circle_split, rectangle, replay,
+    Refused, ReplayError, ReplayErrorKind, Schedule, Scheduled, Settles, ShapeFault,
+    ShapeFaultKind, SpecForms, Start, Step, StepForm, Sweep, Takes, TangentArcTarget, Target,
+    TargetKind, TipState, TurnLever, Verb, Via, Vocabulary, arc_specs_at, chain_shape,
+    chain_states, circle, circle_split, path_shape, rectangle, replay,
 };
 // The §2c family's traits and arrival builders: the admissibility
 // matrix (one impl per admissible (state, mode) pair) and the states a

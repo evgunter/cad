@@ -317,6 +317,7 @@ pub(crate) struct OpEnv<'a, T: topo::AtRestPolicy + Decide> {
     /// every operation downstream computes in a frame the twist turned
     /// and its operands in frames turned apart. A twist that is no rigid
     /// motion refuses at each construction.
+    #[cfg(any(test, feature = "test-support"))]
     pub twist: Option<super::ComputingTwist>,
     pub boolean_sweep: topo::SweepStrategy,
     pub parts: &'a super::parts::Reached<T>,
@@ -568,6 +569,18 @@ where
     // Every read resolves here: an unresolved one refused the node
     // before its op was reached (`eval::read_at`).
     let at = |slot, var| super::read_at(doc, slot, var);
+    // A construction's value: in a test build, mapped into the second
+    // computing frame where the evaluation asks for one.
+    let constructed = |built: OpResult<T>| -> OpResult<T> {
+        #[cfg(any(test, feature = "test-support"))]
+        {
+            built.and_then(|out| twisted(out, id, env, tol))
+        }
+        #[cfg(not(any(test, feature = "test-support")))]
+        {
+            built
+        }
+    };
     match node {
         Node::Profile(_) | Node::Path(_) | Node::Assertion(crate::measure::Claim::Value { .. }) => {
             unreachable!(
@@ -604,14 +617,20 @@ where
                 tol,
             )
         }
-        Node::Extrude { profile, .. } => {
-            wire_extrude(id, at(O::Profile, *profile)?, results, vals, tol)
-                .and_then(|out| twisted(out, id, env, tol))
-        }
-        Node::Revolve { profile, .. } => {
-            wire_revolve(id, at(O::Profile, *profile)?, results, vals, tol)
-                .and_then(|out| twisted(out, id, env, tol))
-        }
+        Node::Extrude { profile, .. } => constructed(wire_extrude(
+            id,
+            at(O::Profile, *profile)?,
+            results,
+            vals,
+            tol,
+        )),
+        Node::Revolve { profile, .. } => constructed(wire_revolve(
+            id,
+            at(O::Profile, *profile)?,
+            results,
+            vals,
+            tol,
+        )),
         Node::Loft { first, then, .. } => {
             let sections = core::iter::once(*first)
                 .chain(then.iter().map(|section| section.profile))
@@ -631,19 +650,16 @@ where
                      door mints one per section and the load door refuses a section without"
                 )
             };
-            wire_loft(id, &sections, &ids, &stations, results, vals, tol)
-                .and_then(|out| twisted(out, id, env, tol))
+            constructed(wire_loft(
+                id, &sections, &ids, &stations, results, vals, tol,
+            ))
         }
         Node::Sweep { profile, path, .. } => {
             let operands = (at(O::Profile, *profile)?, at(O::Path, *path)?);
-            wire_sweep(id, operands, results, vals, tol).and_then(|out| twisted(out, id, env, tol))
+            constructed(wire_sweep(id, operands, results, vals, tol))
         }
-        Node::Tube { window, .. } => {
-            wire_tube(id, window, vals, tol).and_then(|out| twisted(out, id, env, tol))
-        }
-        Node::HollowTube { window, .. } => {
-            wire_hollow_tube(id, window, vals, tol).and_then(|out| twisted(out, id, env, tol))
-        }
+        Node::Tube { window, .. } => constructed(wire_tube(id, window, vals, tol)),
+        Node::HollowTube { window, .. } => constructed(wire_hollow_tube(id, window, vals, tol)),
         Node::Fillet { selection, .. } => wire_blend(
             &crate::verbs::blend::fillet(),
             id,
@@ -906,6 +922,7 @@ fn carries_datums<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 /// evaluation asks for one ([`OpEnv::twist`]): its body mapped by the
 /// twist, its frame the twist's inverse, so it stands where it did in
 /// its space. Itself everywhere else.
+#[cfg(any(test, feature = "test-support"))]
 fn twisted<T: Decide + topo::AtRestPolicy>(
     out: OpOut<T>,
     id: RecipeNodeId,
@@ -2615,23 +2632,14 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     let out = (verb.build)(edges, size)
         .run(&body, tol)
         .map_err(|refusal| match refusal {
-            // The kernel names its edge by key; the reader is told its
-            // name in the operand's table, or that it has none.
+            // The kernel names its entities by key; the reader is told
+            // each one's name in the operand's table, or that it has none.
             verbs::VerbError::Blend(sweep::blend::BlendRefusal { verb, error })
                 if !matches!(error, sweep::blend::BlendError::Carry { .. }) =>
             {
-                let site = super::site::read(
-                    error
-                        .edge()
-                        .map(|e| topo::SiteEntry {
-                            side: (),
-                            key: topo::EntityId::Edge(e),
-                            point: None,
-                        })
-                        .into_iter()
-                        .collect(),
-                    |()| super::site::Side::of_input(target_read, 0, &target_table, &body),
-                );
+                let site = super::site::read(error.site(), |()| {
+                    super::site::Side::of_input(target_read, 0, &target_table, &body)
+                });
                 NodeErrorKind::Blend {
                     verb,
                     error,
@@ -3117,7 +3125,7 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
             return solids_of(doc, results_at(0), *of).map(|count| {
                 OpOut::plain(
                     ValuePayload::Measure {
-                        value: T::count(count),
+                        value: T::integer(count),
                         dim,
                     },
                     names::empty(),
@@ -4708,6 +4716,7 @@ fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 carry: tool.carry,
                 seat: tool.read,
                 wraps: Vec::new(),
+                through: None,
             };
             // The tool taken in its own frame, once: read as it stands
             // wherever a cut computes in that frame.
@@ -4779,7 +4788,7 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             .iter()
             .map(|unit| {
                 let out = subtract_from(id, (unit, None), (b, body_b), boolean_sweep, tol)?;
-                Ok((unit.read, out))
+                Ok((unit.read, unit.through, out))
             })
             .collect::<Result<Vec<_>, NodeErrorKind>>()?;
         return distribute::assembled(id, outs, tol);
@@ -5338,7 +5347,7 @@ fn combine_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 let rows = unit.respelled(&out.coincidences)?;
                 out.with_coincidences(rows)
             };
-            Ok((unit.read, out))
+            Ok((unit.read, unit.through, out))
         })
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
     distribute::assembled(id, outs, tol)
@@ -5983,12 +5992,12 @@ fn nary_refused<T: Decide + topo::AtRestPolicy>(
     });
     let at = refused_at(&refusal, place);
     match refusal {
-        topo::NaryRefusal::Hull { error, .. } | topo::NaryRefusal::Judgement { error, .. } => {
-            NodeErrorKind::Boolean {
-                error,
-                site: Box::new(super::Site { entries: site, at }),
-            }
-        }
+        topo::NaryRefusal::Hull { error, .. }
+        | topo::NaryRefusal::Judgement { error, .. }
+        | topo::NaryRefusal::Class { error, .. } => NodeErrorKind::Boolean {
+            error,
+            site: Box::new(super::Site { entries: site, at }),
+        },
         topo::NaryRefusal::Step { member, error } => NodeErrorKind::FoldStep {
             member: place(member),
             read: members[member].read,
@@ -6002,6 +6011,12 @@ fn nary_refused<T: Decide + topo::AtRestPolicy>(
                 what: verdicts_disagree(op),
             })
         }
+        topo::NaryRefusal::ClassRelationsDisagree { .. } => {
+            NodeErrorKind::Naming(names::NamingError::Emission {
+                what: "the pairwise judgements glue one class of member faces under two \
+                       relations",
+            })
+        }
         topo::NaryRefusal::Arity { members } => unreachable!(
             "the n-ary door refused {members} members, though the lowering runs it over two or \
              more"
@@ -6010,8 +6025,9 @@ fn nary_refused<T: Decide + topo::AtRestPolicy>(
 }
 
 /// **Which of a combine's runs an n-ary refusal names**, by its
-/// members' places (`place`): a judgement's pair and a box read's
-/// member; `None` for a refusal a fold step raised, which
+/// members' places (`place`): a judgement's pair, a box read's
+/// member, and the two members a class read before the fold names;
+/// `None` for a refusal a fold step raised, which
 /// [`NodeErrorKind::FoldStep`] names, and for one no run raised.
 fn refused_at(refusal: &topo::NaryRefusal, place: impl Fn(usize) -> u32) -> Option<super::NaryAt> {
     match *refusal {
@@ -6021,6 +6037,14 @@ fn refused_at(refusal: &topo::NaryRefusal, place: impl Fn(usize) -> u32) -> Opti
         topo::NaryRefusal::Judgement { a, b, .. } => Some(super::NaryAt::Judgement {
             a: place(a),
             b: place(b),
+        }),
+        topo::NaryRefusal::Class { kept, member, .. } => Some(super::NaryAt::Class {
+            kept: place(kept),
+            member: place(member),
+        }),
+        topo::NaryRefusal::ClassRelationsDisagree { a, b, .. } => Some(super::NaryAt::Class {
+            kept: place(a),
+            member: place(b),
         }),
         topo::NaryRefusal::Step { .. }
         | topo::NaryRefusal::VerdictsDisagree { .. }
@@ -6207,6 +6231,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         parts += carry.parts;
         pieces.push(super::Piece {
             read,
+            through: None,
             bodies,
             family,
             table: Arc::clone(&table),
@@ -6303,7 +6328,7 @@ impl Arrivals {
         self,
         body: &topo::Body<T>,
         table: &names::NameTable,
-        rows: Vec<topo::Coincidence>,
+        rows: Vec<topo::OwnRow>,
     ) -> (Vec<crate::checks::at_rest::ArrivalRow>, Vec<crate::VarId>) {
         let named = crate::checks::at_rest::arrival_rows(
             body,

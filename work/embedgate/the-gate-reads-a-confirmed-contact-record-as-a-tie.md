@@ -2,11 +2,13 @@
 id: the-gate-reads-a-confirmed-contact-record-as-a-tie
 kind: unit
 title: The gate reads each confirmed contact record inside a solid as a tie: tier 3' keeps its sides in the verdict, the question reads it as shared, kind by kind
-status: spec
+status: review
 opened: 2026-12-06
 priority: P0
 cost: H
 refs: [a-planar-slit-keel-or-pinch-inside-one-solid-reads-as-a-crossing-at-the-gate, the-embedding-question-reads-two-vertices-on-one-point-key-as-one, boundary-meets-itself-cannot-tell-an-unrecorded-touch-from-a-crossing]
+branch: embedgate/record-ties
+pr: 8650
 ---
 
 

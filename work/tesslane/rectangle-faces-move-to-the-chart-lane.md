@@ -2,11 +2,13 @@
 id: rectangle-faces-move-to-the-chart-lane
 kind: unit
 title: an iso-rectangle is a case of the chart lane, and the curved lane and its chart-inverse walk retire
-status: dispatched
+status: closed
 opened: 2026-11-14
 priority: P1
 cost: H
 branch: tesslane/rectangle-faces
+closed: 2026-12-07
+pr: 8613
 ---
 
 
@@ -19,11 +21,11 @@ One lane meshes every non-planar face, and it reads the face's place in its char
 - **Route:** a plane, or the chart lane. `curved.rs`, `walk::loop_polygon`, `pole_columns`, `grid_counts`, the `Rectangle` token and the split-side route fact go. Every boundary reads its stored row.
 - **Two emitters in the lane.** A cylinder or cone face whose lift is two rows (its rims, or a rim and the apex) is walked (`mesh::ruled_walk`): a bare straight side is a side with no point on it. Every other face takes the lattice. The shape is read from the lift's image forms, not from carrier kinds.
 - **The chart table states once:** the steps from each chart's cell bound; the pole guard (no vertex at two chart places with exactly one column between them), cured by the least column count that clears it; a floor of one row for a strip whose boundary lies on one meridian.
-- **One read of a triangle's winding against its surface**, on every face, at a point of the triangle's own patch (`validate::wound_against`, whose doc already says every lane makes it).
+- **One read of a triangle's winding against its surface**, on every face, against the face's outward normal at each stored corner (`validate::folded`), a corner with no normal skipped by the singular flag the emitting lane notes.
 - **Refusals.** A loop that winds its chart refuses in one place, the lift's door (`DomainUnread { OuterOpen }`). A face with no stored row refuses typed (`DomainUnread { Gap }`); the finish stores every row, so only an unfinished body reaches that.
 - **The page.** `crates/mesh/README.md` `[mesh.sizing]`'s rim-chord bullet names the curved lane's own reader (an iso circle moving at unit speed along its axis). With this unit that reader goes and the bullet's last sentence reads: "The image is the face's stored row, whose speed is `geom_brep::Pcurve::speed_bound`."
 
-It closes `one-element-grid-axes-drop-schedule` structurally.
+It retires the curved lane's members of `one-element-grid-axes-drop-schedule`; the chart lane's member (`trimmed::lattice_candidates` with computed columns and no row) stays on that row.
 
 **Not this unit:** what a cone face the walk does not take should lay (`a-cone-and-a-spline-cylinder-keep-the-rows-a-cylinder-face-no-longer-lays`); a seamless cylinder or cone band, which stays refused, in one place; a rectangle emitter kept as a fast path, which can be added later with a measurement in hand.
 
@@ -84,3 +86,51 @@ Measured by the turned-ball unit (`a-sphere-face-tilted-by-an-ulp-against-its-co
 - 2026-11-23 — **Units 4c and 4b are closed (PRs 7096, 7526); this unit now waits on the join's split and, behind it, on the unit that sizes every chart at δ.** A cylinder face on the chart lane lays no rows and takes the lane's correction, so the cylinder half of the measurement this row owes Ev could be taken today. The cone, sphere and torus halves could not: the chart lane still sizes those at the headroom's share of δ, and a cone keeps the rows (`a-cone-and-a-spline-cylinder-keep-the-rows-a-cylinder-face-no-longer-lays`). The unit that deletes the headroom and lets the certificate decide on every analytic arm (`tesslane/certificate-decides`, built, whose row lands with PR 7486) integrates after `the-mesh-cures-a-side-two-faces-can-both-make-three-ways` (PR 7573), so this row is parked on that one until the sizing unit's row is on main, and on the sizing unit from then.
 - 2026-12-05 — **The join's split is in (PR 7573); this unit now waits on PR 7615**, the unit that sizes every chart at δ (`a-refused-certificate-adds-a-point-and-no-face-sizes-below-delta`, whose file is on that PR's branch, so the blocker is named here by the PR's number). Its design question is still open and is weighed when PR 7615 lands.
 - 2026-12-05 — **PR 7615 is in; nothing gates this row but its own question.** Every chart sizes at δ and the certificate decides, so the measurement this row owes Ev (rectangle faces through the chart lane against the curved lane, triangle for triangle, per chart) can be taken fairly now. It is open, `design: true`: the measurement first, then the designers, then the `[ev]` PR.
+
+## Closed (2026-12-07, PR 8613)
+
+Every face that is not a plane meshes on the chart lane from its stored
+lift; `curved.rs` and the walk that fed it are gone, and
+`tessellate::route_of` is the one place a lane is decided. The PR's
+description is the account of the change and of every count; what
+follows is the acceptance, as measured.
+
+- **Counts.** A strict two-sided join of the per-face census, the
+  retired lane (`5aa54eaf2d`) against the fix pass, over `mesh`
+  (154,264 keys), `sweep` (92,187) and the tour (4,818, every face
+  equal): no rectangle face is greater. Fewer: 50 torus faces (the
+  fillet quarter-bands lay 2 rows where the retired lane laid 3), and
+  69 + 14 walked cylinder faces that are equal face for face between
+  main and the head, so main moved them through rims they share with
+  sphere faces it re-chorded.
+- **Greater, where the page requires it.** A reviewer's own
+  differential (11,382 meshes, retired lane against the head) has 17
+  faces greater, all thin-lemon wedges at δ 3 (2 triangles to 6 or
+  12): the retired lane's mesh of them was folded at the poles
+  (`[mesh.winding]`), and the fold cure adds the points. The first
+  review's MAJOR was faces greater with no such cause (a boss's sphere
+  face 26 → 40): the lane read a traversal's corners off its image's
+  ends, an ulp off the lift's, and a row count ceiled over it. Corners
+  are the lift's now (`Lift::joint_point`, `Lift::exit_point`), pinned
+  by `a_rim_corner_is_the_lifts`.
+- **Refused now**, of faces the retired lane meshed: bodies invalid at
+  rest only (the strutted cap, whose outer loop is open; the slit
+  witness's complement; two hand-built unmintable witnesses). Every
+  `MeridianFree`, `SingleColumn` and `UnsupportedCurved*` refusal is
+  `DomainUnread { OuterOpen | Gap }` at the lift's door.
+- **Meshes now:** the split-child torus faces the retired shape door
+  could not parse, and the seam-cornered notch's neighbour
+  (`a-seam-cornered-cylinder-notchs-rectangle-neighbour-exceeds-its-certificate`,
+  closed with this unit).
+
+What it leaves, each on its own row: the mesh still places a singular
+vertex's chart point (`a-singular-vertexs-chart-point-is-moved-by-the-mesh`,
+parked on the answer to PR 8697); `one-element-grid-axes-drop-schedule`
+stays open on the chart lane's member; the walk's shape is parsed twice
+(`a-walked-faces-shape-is-parsed-twice`); the chart lane costs a doubly
+curved face 1.1 to 1.75 times the retired lane's time
+(`the-chart-lane-costs-a-doubly-curved-face-more-than-the-retired-lane`);
+the doors and classifiers the retirement left with no caller
+(`the-iso-rectangle-doors-and-the-walks-classifiers-lost-their-only-caller`);
+and the lane's symbols still say `trimmed`
+(`the-chart-lanes-symbols-still-say-trimmed`).

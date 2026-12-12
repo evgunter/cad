@@ -24,9 +24,9 @@
 //! [`number_text`], [`number_field`] and [`count_field`], which render
 //! and build rather than draw;
 //! [`unit_choices`], which reads the unit table for a chooser;
-//! [`install_number_formatter`], which writes a style; [`new_row_step`],
-//! which mints a value; `twin`, which picks a fused step's arrival
-//! role; [`value_gesture`] and [`free_move_gesture`],
+//! [`install_number_formatter`], which writes a style; `twin`, which
+//! picks a fused step's arrival role; [`value_gesture`] and
+//! [`free_move_gesture`],
 //! which mint a gesture's operations from its name; and [`drag_ops`]
 //! with [`drag_gesture_ops`], which read a `Response`; and
 //! [`let_go_of_the_focused_edit`], which writes a context's focus and
@@ -43,7 +43,7 @@ use eframe::egui;
 use pncad::document::{Dimension, Frame, RecipeNodeId, StepArg};
 use pncad::geom_core::Point2;
 use pncad::profile::{
-    ArcData, ArcMode, ArcSide, ArcSweep, SpecForms, Step, Target, TargetKind, TipState, Verb,
+    ArcData, ArcMode, ArcSide, ArcSweep, SpecForms, Step, Target, TargetKind, TipState,
     arc_specs_at,
 };
 use pncad::quantity::{AngleUnit, LengthUnit, UnitDef};
@@ -1996,17 +1996,6 @@ pub(crate) fn arc_fields(
     }
 }
 
-/// **The step a new row starts as**, by where it is going.
-///
-/// `at` at position 0 — it is what a chain opens with — and `line_to`
-/// anywhere after it, which is the verb a chain is mostly made of. It
-/// is a starting point and not a judgement: the row's own combo,
-/// narrowed to what the lattice admits at that tip, is where it
-/// becomes something else.
-pub(crate) fn new_row_step(at: usize) -> Step<f64> {
-    sketch::fresh_step(if at == 0 { Verb::At } else { Verb::LineTo })
-}
-
 /// **One authoring verb's own fields.**
 ///
 /// Every [`Step`] has its row here, as every verb has a starting step
@@ -2350,7 +2339,6 @@ mod roster_tests {
             "count_field",
             "unit_choices",
             "install_number_formatter",
-            "new_row_step",
             "twin",
             "value_gesture",
             "free_move_gesture",
@@ -5728,10 +5716,10 @@ mod sentence_tests {
     /// on one past the first.
     const REGION: f32 = 260.0;
 
-    /// The startup plate, and its extrude.
+    /// The plate fixture, and its extrude.
     fn plate() -> (Doc<ProfileProgram>, RecipeNodeId) {
-        let (doc, _) = crate::scene::plate_with_hole(pncad::tolerance::witness())
-            .expect("the startup document");
+        let (doc, _) =
+            crate::scene::plate_with_hole(pncad::tolerance::witness()).expect("the plate fixture");
         let extrude = doc.ids()[1];
         (doc, extrude)
     }
