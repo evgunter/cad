@@ -4180,6 +4180,7 @@ mod anchor_rows {
     #[test]
     fn at_sym_the_slid_axis_point_is_on_the_axis_as_an_identity() {
         use geom_core::{Decide, ParamSymbol, Sign, Sym};
+        type S = Sym<Interval>;
         let budget = geom_core::SymBudget {
             max_terms: 4096,
             max_degree: 64,
@@ -4197,11 +4198,9 @@ mod anchor_rows {
             (-0.7 - w, -0.7 + w),
             (150.0 - w, 150.0 + w),
         ];
-        // A cylinder at `S` whose axis point and direction are `p`'s
+        // A cylinder whose axis point and direction are `p`'s
         // first six, anchored at `p`'s last three: the slid axis point.
-        fn slid<S: geom_core::Certifies + CertifiedBounds>(
-            p: &[S; 9],
-        ) -> (Point3<S>, Point3<S>, Vec3<S>) {
+        fn slid(p: &[S; 9]) -> (Point3<S>, Point3<S>, Vec3<S>) {
             let (o, d) = (Point3::new(p[0], p[1], p[2]), Vec3::new(p[3], p[4], p[5]));
             let u = Vec3::new(S::from_f64(1.0), S::zero(), S::from_f64(-0.3));
             let stored = Surface::Cylinder {

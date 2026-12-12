@@ -2341,6 +2341,49 @@ pub mod bounds_allowlist {
     //! `geom_brep::pcurve_cache`'s `RowAtRest`, a stored row's
     //! certification at rest, which hands its arguments to
     //! `PcurveCache::recertify`.
+    //!
+    //! **2026-12-06 (Ev's answer on `[ev]` PR 7835, the crate README's
+    //! DL5.2 place row) — `anchor_place`, the slide's place.** "A place
+    //! may be read off a value only inside an operation whose result is
+    //! the same set at every place it could have been, and it does not
+    //! leave that operation." The one such operation is
+    //! `geom_brep::surface_anchored_at`, which slides a plane's origin or
+    //! a cylinder's axis point along the orbit its kind forgets to the foot
+    //! of a face's anchor. Its door is `geom_brep::AnchorPlace`: a value's
+    //! bracket and the step from a place back to the scalar, in private
+    //! fields, with one constructor bounded on a SOLE
+    //! [`CertifiedBounds`](super::CertifiedBounds), supplied per scalar by
+    //! `topo::AtRestPolicy::anchor_place` and handed down the face
+    //! measure's `Decide` chain as a value, so no bracket bound climbs it.
+    //! The compound matcher does not see a sole bound or a read through a
+    //! door's fields, so `scripts/gates/bounds-allowlist.sh` pins this
+    //! entry's sites by name (`ANCHOR_PLACE_SITES`): the constructor's
+    //! callers and the slide's.
+    //!
+    //! *Necessary*: the anchor is a face's mean vertex, read off lifted
+    //! carriers, so at the box scalar it is an enclosure, and anchoring
+    //! at it whole widens the slid datum by the anchor's width levered
+    //! along the orbit (a face's measure reading `props_cylinder_circle_off_axis`
+    //! out of its window at 1e-12, the rows `geom_brep`'s
+    //! `extent::anchor_rows`, `sweep`'s `parallel_cylinder_join` and
+    //! `editor-core`'s far-off carrier pin). A place of the enclosure is
+    //! the only thing that removes that width, and no evaluator yields
+    //! one: it is read off the value's bracket.
+    //!
+    //! *Decides nothing*: the slide takes the bracket's middle where it is
+    //! a finite enclosure wider than a point, and `at` itself otherwise;
+    //! either way the slid carrier is the stored carrier's set, so what
+    //! the measure decides on it does not depend on the choice. The
+    //! admission test for any second use is the sentence above: the
+    //! operation's result is the same set at every place it could have
+    //! been.
+    //!
+    //! *What does not hold the line*: the slid origin's coordinates are
+    //! a point a reader can take back (`topo::props`'s rounding bound reads
+    //! them as a lever, a bound on what the measure rounds, not as the
+    //! anchor). They are not a stand-in for the anchor, and no type stops
+    //! code reading them back as one: this entry and the one call site are
+    //! what hold the line, and Ev was told so on PR 7835.
 }
 
 /// **"May this value enter certified code?"** — the other half of what

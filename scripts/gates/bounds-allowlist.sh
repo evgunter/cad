@@ -1255,6 +1255,56 @@ BOUNDS_ALLOWLIST=(
   "crates/profile/src/path/arc_fillet.rs 3 LIB-G2's LB3 (ruled 2026-08-08), in the file's module docs"
 )
 
+# THE ANCHOR PLACE'S SITES, the one entry this gate pins by NAME rather
+# than by spelling. `geom_brep::AnchorPlace` is the door through which
+# the slide (`geom_brep::surface_anchored_at`) reads a place off a value
+# (`real.rs`'s ledger, the 2026-12-06 `anchor_place` entry). Its one
+# constructor is bounded on a SOLE `CertifiedBounds`, and the read runs
+# through the door's private fields inside a `T: Real` function, so the
+# compound matcher above sees neither. What the entry admits is one
+# operation, so what is pinned is where the door is minted and where it
+# is spent: every PRODUCTION line naming `AnchorPlace::new` or calling
+# `surface_anchored_at`, counted per file. A second caller reds here,
+# naming the entry; it is admitted only by a ledger entry arguing the
+# same-set test for it, cited into this list. Test code is not scanned
+# (`--skip-cfg-test`): a row may mint the door. WHAT THIS CANNOT SEE: a
+# name re-exported under another (`use … as`), or the constructor reached
+# as `<AnchorPlace<_>>::new`, which matches neither spelling.
+ANCHOR_PLACE_SITES=(
+  'crates/topo/src/props.rs 3 2026-12-06 (Ev on PR 7835), anchor_place: the two scalars that supply the door, and the face measure'"'"'s anchor'
+)
+ANCHOR_PLACE_RE='\bAnchorPlace::new\b|\bsurface_anchored_at[[:space:]]*[(]'
+
+gate_anchor_place_sites() {
+  local entry path n got hits bad=0
+  local -A want=() seen=()
+  for entry in "${ANCHOR_PLACE_SITES[@]}"; do
+    path=${entry%% *}; n=${entry#* }; n=${n%% *}
+    want["$path"]=$n
+  done
+  hits=$(gate_rust_code --skip-cfg-test "${GATE_PRODUCTION_FILES[@]}" | gate_grep -E "$ANCHOR_PLACE_RE")
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    seen["$path"]=1
+    got=$(printf '%s\n' "$hits" | gate_grep -c "^$path:")
+    if [ "$got" != "${want[$path]:-0}" ]; then
+      printf '%s\n' "$hits" | gate_grep "^$path:"
+      printf 'ANCHOR PLACE: %s names the door %s times, its entry argues for %s\n' "$path" "$got" "${want[$path]:-0}"
+      bad=1
+    fi
+  done < <(printf '%s\n' "$hits" | gate_grep -v '^$' | gate_record_file | sort -u)
+  for path in "${!want[@]}"; do
+    if [ -z "${seen[$path]:-}" ]; then
+      printf 'ANCHOR PLACE: %s names the door 0 times, its entry argues for %s\n' "$path" "${want[$path]}"
+      bad=1
+    fi
+  done
+  if [ "$bad" = 1 ]; then
+    gate_error "the anchor place's door is minted or spent where its ledger entry (real.rs, the 2026-12-06 \`anchor_place\` entry) does not argue it — a second use of a place read off a value needs its own entry, arguing that its result is the same set at every place"
+    exit 1
+  fi
+}
+
 # The paths alone, for the SCAN's exclusion filter, which reads them
 # through `gate_record_anchor_any` — the same builder the per-entry count
 # check reads one path through. See the select in `gate()` for why the
@@ -1771,7 +1821,9 @@ gate() {
   fi
   gate_alias_roster_census "$records"
   gate_allowlist_counts "$records"
-  gate_ok "no compound Bounds/Enclosure bound outside the ratified seams; each of the ${#BOUNDS_ALLOWLIST[@]} ratified files carries the count its entry pins ($BOUNDS_OCCURRENCE_TOTAL occurrences in total -- bracket doors standing in a compound group, plus one for each record caught only as a trait declaration); and the ${#BOUNDS_ALIAS_ROSTER[@]} rostered alias names are each declared where their entry says, with no unrostered declaration beside them"
+  gate_production_sources
+  gate_anchor_place_sites
+  gate_ok "no compound Bounds/Enclosure bound outside the ratified seams; the anchor place's door is minted and spent only where its entry argues; each of the ${#BOUNDS_ALLOWLIST[@]} ratified files carries the count its entry pins ($BOUNDS_OCCURRENCE_TOTAL occurrences in total -- bracket doors standing in a compound group, plus one for each record caught only as a trait declaration); and the ${#BOUNDS_ALIAS_ROSTER[@]} rostered alias names are each declared where their entry says, with no unrostered declaration beside them"
 }
 
 # THE CLEAN FIXTURE CARRIES EVERY LIST'S OWN SUBJECT, and it has to.
@@ -1820,6 +1872,36 @@ gate_plant_clean() {
     mkdir -p "$1/${path%/*}"
     printf '%s\n' "${rostered_decl[$path]}" > "$1/$path"
   done
+  for entry in "${ANCHOR_PLACE_SITES[@]}"; do
+    path=${entry%% *}; n=${entry#* }; n=${n%% *}
+    mkdir -p "$1/${path%/*}"
+    for ((i = 1; i <= n; i++)); do
+      printf 'pub fn anchor_site_%d() { let _ = surface_anchored_at(()); }\n' "$i" >> "$1/$path"
+    done
+  done
+}
+
+# A second caller of the slide, outside the file its entry argues for.
+plant_a_second_anchor_caller() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub fn g() { let _ = geom_brep::surface_anchored_at(s, a, Some(geom_brep::AnchorPlace::new())); }\n' \
+    > "$1/crates/planted/src/lib.rs"
+}
+
+# The door minted once more inside the file whose entry counts it.
+plant_a_third_door_in_its_file() {
+  printf 'pub fn h() { let _ = Some(geom_brep::AnchorPlace::new()); }\n' >> "$1/crates/topo/src/props.rs"
+}
+
+# The door named in prose, a trailing comment, a string and a test.
+plant_anchor_place_prose_and_a_test() {
+  mkdir -p "$1/crates/planted/src"
+  {
+    printf '/// Read through [`AnchorPlace::new`] by `surface_anchored_at(..)`.\n'
+    printf 'pub fn ok() {} // surface_anchored_at(s, a, p)\n'
+    printf 'pub const S: &str = "AnchorPlace::new()";\n'
+    printf '#[cfg(test)]\nmod tests {\n    #[test]\n    fn mints() { let _ = surface_anchored_at(s, a, Some(AnchorPlace::new())); }\n}\n'
+  } > "$1/crates/planted/src/lib.rs"
 }
 
 # The two operand orders are SEPARATE cases, planted one at a time: a
@@ -2442,6 +2524,10 @@ gate_selftest() {
   gate_selftest_case "FEWER than the entry argues for" plant_ratified_file_loses_a_bound
   gate_selftest_case "MORE than the entry argues for" plant_second_bound_on_one_record
   gate_selftest_case "the file is not in this tree" plant_ratified_file_gone
+  gate_selftest_case "ANCHOR PLACE: crates/planted/src/lib.rs" plant_a_second_anchor_caller
+  gate_selftest_case "ANCHOR PLACE: crates/topo/src/props.rs names the door 4 times" plant_a_third_door_in_its_file
+  gate_selftest_passes "the anchor place named in prose, a trailing comment, a string literal and a test module" \
+    plant_anchor_place_prose_and_a_test
   gate_selftest_passes "a sole bracket bound in its fn, path-qualified, struct and trait-generic forms" \
     plant_sole_bracket_bounds
   gate_selftest_passes "Certifies with no bracket door beside it: sole, beside a decision bound, in a where clause, on a struct and as a supertrait" \
@@ -2464,7 +2550,7 @@ gate_selftest() {
     plant_ratified_file_swaps_a_bound
   gate_selftest_passes "a SOLE bracket bound in a file whose path carries a colon and ends in a bracket door's name, where a text half cut at the first colon hands the path itself to the walk" \
     plant_colon_path_sole_bound
-  printf '%s selftest OK: passes a clean fixture, `Certifies` wherever no bracket door stands beside it (and fires where one does), and a sole bracket bound as a fn, a path-qualified fn, a struct, and a trait generic over one -- bare, nested two deep, and beside an `Fn(..) -> ..` parameter in both orders; fires on both operand orders of Decide+Bounds, of Decide+CertifiedBounds and of Decide+CertifiedEnclosure, on the same obligation spelled with no plus at all -- repeated on one parameter in a where clause, split between the generic list and the where clause, and broken across lines -- on a wrapper type that decides and reads brackets in its own where clause, on that same obligation written beside a lifetime and beside a relaxed ?Sized bound, neither of which is a bound term, on a path-qualified alias after the plus, on Bounds- and Enclosure-shaped alias names not in the tree today, on all three one-line spellings of a non-Bounds-named alias DECLARATION (pair, sole supertrait, where-clause) and on the multi-line `where` block rustfmt converges on from the third, which no line-based reader sees, on a compound bound in real.rs beside the skipped definition lines, on real.rs redefining the alias to carry Decide (through gate_exact_skip_subject), and on the equivalent spelling of dual.rs Bounds impl (GAP 2), on a compound bound in a file whose PATH carries a colon beside a ratified entry (boxes.rs:x.rs), which is a different file from the entry whose path it begins with, and on one in a colon-carrying path that ends in a bracket door name (a:Bounds.rs), named whole in both diagnoses; fires, through the ALIAS ROSTER, on a rostered declaration going quiet where it stands (its name pasted by a macro, which is what GAP 4 keeps), on the same declaration renamed (both halves of one diagnosis), and on a new alias -- compound OR bracket-only -- minted inside a file the list already ratifies, where the scan is silent, and on a roster entry whose file is no longer in the tree, which is the retirement the roster claims to make loud; fires, through the PINNED OCCURRENCE COUNT each allowlist entry carries, on a ratified file that has gained a compound bound, which is the silent inheritance S159 names, on one that has gained a SECOND bound inside a signature that already held one, which is that inheritance arriving where a record count cannot see it, on one that has LOST an occurrence, and on one that is gone entirely with its entry still standing; refuses, before any scan runs, an allowlist entry with no fields after its path, one with no ruling after its count, one whose count is not a positive decimal integer -- spelled out, zero-padded, or shifted off the end by a path carrying a space -- and a second entry for a path that already has one; passes the spelling written into a trailing comment, a block comment and a string literal, which the leading-`//` strip this gate carried fired on, a bracket bound beside a lifetime and one beside a ?Sized, which are SOLE bounds because neither is a bound term, a trait generic over a sole bracket bound inside a ratified file, a sole bracket bound in a where clause, two parameters bounded one each, a wrapper type bounded beside its own parameter (the near miss the grouping owes, and a shape the tree writes), a rostered declaration reformatted into the rustfmt where block, which the census still reads, one ratified compound bound swapped for another at the SAME occurrence count, which is what a per-file count cannot see (KNOWN GAP 6), a SOLE bracket bound in a colon-carrying path that ends in a bracket door name, where the file column ending at the first `:LINE:` is what keeps the path out of the text the walk reads, and KNOWN GAP 3 itself -- the alias declaration in its ratified home beside its uses in a file that is not, which this gate cannot see and does not claim to; and it stays RED, with a diagnosis, when `grep` itself cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture, `Certifies` wherever no bracket door stands beside it (and fires where one does), and a sole bracket bound as a fn, a path-qualified fn, a struct, and a trait generic over one -- bare, nested two deep, and beside an `Fn(..) -> ..` parameter in both orders; fires on both operand orders of Decide+Bounds, of Decide+CertifiedBounds and of Decide+CertifiedEnclosure, on the same obligation spelled with no plus at all -- repeated on one parameter in a where clause, split between the generic list and the where clause, and broken across lines -- on a wrapper type that decides and reads brackets in its own where clause, on that same obligation written beside a lifetime and beside a relaxed ?Sized bound, neither of which is a bound term, on a path-qualified alias after the plus, on Bounds- and Enclosure-shaped alias names not in the tree today, on all three one-line spellings of a non-Bounds-named alias DECLARATION (pair, sole supertrait, where-clause) and on the multi-line `where` block rustfmt converges on from the third, which no line-based reader sees, on a compound bound in real.rs beside the skipped definition lines, on real.rs redefining the alias to carry Decide (through gate_exact_skip_subject), and on the equivalent spelling of dual.rs Bounds impl (GAP 2), on a compound bound in a file whose PATH carries a colon beside a ratified entry (boxes.rs:x.rs), which is a different file from the entry whose path it begins with, and on one in a colon-carrying path that ends in a bracket door name (a:Bounds.rs), named whole in both diagnoses; fires, through the ALIAS ROSTER, on a rostered declaration going quiet where it stands (its name pasted by a macro, which is what GAP 4 keeps), on the same declaration renamed (both halves of one diagnosis), and on a new alias -- compound OR bracket-only -- minted inside a file the list already ratifies, where the scan is silent, and on a roster entry whose file is no longer in the tree, which is the retirement the roster claims to make loud; fires, through the PINNED OCCURRENCE COUNT each allowlist entry carries, on a ratified file that has gained a compound bound, which is the silent inheritance S159 names, on one that has gained a SECOND bound inside a signature that already held one, which is that inheritance arriving where a record count cannot see it, on one that has LOST an occurrence, and on one that is gone entirely with its entry still standing; refuses, before any scan runs, an allowlist entry with no fields after its path, one with no ruling after its count, one whose count is not a positive decimal integer -- spelled out, zero-padded, or shifted off the end by a path carrying a space -- and a second entry for a path that already has one; passes the spelling written into a trailing comment, a block comment and a string literal, which the leading-`//` strip this gate carried fired on, a bracket bound beside a lifetime and one beside a ?Sized, which are SOLE bounds because neither is a bound term, a trait generic over a sole bracket bound inside a ratified file, a sole bracket bound in a where clause, two parameters bounded one each, a wrapper type bounded beside its own parameter (the near miss the grouping owes, and a shape the tree writes), a rostered declaration reformatted into the rustfmt where block, which the census still reads, one ratified compound bound swapped for another at the SAME occurrence count, which is what a per-file count cannot see (KNOWN GAP 6), a SOLE bracket bound in a colon-carrying path that ends in a bracket door name, where the file column ending at the first `:LINE:` is what keeps the path out of the text the walk reads, and KNOWN GAP 3 itself -- the alias declaration in its ratified home beside its uses in a file that is not, which this gate cannot see and does not claim to; fires, through the ANCHOR PLACE'"'"'S SITES, on a second file minting or spending the door and on its own file naming it once more, and passes the door named in prose, a trailing comment, a string literal and a test module; and it stays RED, with a diagnosis, when `grep` itself cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"
