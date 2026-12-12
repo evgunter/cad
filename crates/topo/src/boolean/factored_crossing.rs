@@ -373,7 +373,8 @@ fn plane_reads<T: geom_brep::ScalarLanes>(
             // endpoint posture reads them; a conic's reader decides it on
             // the partner wall.
             Ok(Crossings {
-                pose: Pose::Lies, ..
+                pose: Pose::Lies(_),
+                ..
             }) => {
                 if !line {
                     lies = Some(i);

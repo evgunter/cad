@@ -806,25 +806,39 @@ fn analytic_pair(
             )),
             Err(source) => Err(escalated(file, id, source)),
         },
-        Err(V::Tangent) => tangent(id, spec, (sa, sb), region, extent, (file, eps_band)),
-        // Two planes the file's band reads parallel meet in no line: the
-        // file's statements are no description there.
-        Err(V::Unsupported { .. }) if let Some(normals) = plane_normals(sa, sb) => {
-            let crossing = normals.0.cross(normals.1).norm() * extent.below().length();
-            Err(file.refused(id, file.touching(STEP_PLANES_CROSS, crossing)))
-        }
-        Err(V::Unsupported { .. }) => {
-            served_pair(id, spec, (sa, sb), region, extent, (file, eps_band))
-        }
-        Err(verdict) => Err(unbuilt(
-            file,
+        // Any other answer is the section reading's consumer's to read;
+        // a pair the reading reads elsewhere is its door's.
+        Err(verdict) => served_pair(
             id,
-            format!(
-                "the section of {} near it, read at the file's band: {verdict}",
-                pair_names(sa, sb)
-            ),
-            SECTION_LANE,
-        )),
+            spec,
+            (sa, sb),
+            region,
+            extent,
+            (file, eps_band),
+            |door| {
+                match verdict {
+                    V::Tangent => tangent(id, spec, (sa, sb), region, extent, (file, eps_band)),
+                    // Two planes the file's band reads parallel meet in no
+                    // line: the file's statements are no description there.
+                    V::Unsupported { .. }
+                        if matches!(door, geom_brep::ClosedDoor::PlanePlane)
+                            && let Some(normals) = plane_normals(sa, sb) =>
+                    {
+                        let crossing = normals.0.cross(normals.1).norm() * extent.below().length();
+                        Err(file.refused(id, file.touching(STEP_PLANES_CROSS, crossing)))
+                    }
+                    verdict => Err(unbuilt(
+                        file,
+                        id,
+                        format!(
+                            "the section of {} near it, read at the file's band: {verdict}",
+                            pair_names(sa, sb)
+                        ),
+                        SECTION_LANE,
+                    )),
+                }
+            },
+        ),
     }
 }
 
@@ -848,11 +862,13 @@ fn plane_normals(a: &Surface<f64>, b: &Surface<f64>) -> Option<(Vec3<f64>, Vec3<
     }
 }
 
-/// A pair the offset's closed forms do not serve: the pair section's
+/// A pair the offset's closed forms do not carry: the pair section's
 /// classification at the file band, and the run's carried component
 /// through the printed middle. The edge is the pair's tangency only where
 /// a tangency decided the arm and the printed middle lies on no crossing
-/// component.
+/// component. It reads every refusal of the offset's lane on a pair the
+/// section value builds, a miss or a tie among them. A pair the section
+/// value reads elsewhere is `elsewhere`'s, handed the door it named.
 fn served_pair(
     id: u64,
     spec: &EdgeSpec,
@@ -860,13 +876,13 @@ fn served_pair(
     region: &geom_brep::Reach<f64>,
     extent: geom_brep::LeverBounds<f64>,
     (file, eps_band): (FileBand, geom_core::Band),
+    elsewhere: impl FnOnce(geom_brep::ClosedDoor<f64>) -> Result<Chosen, StepImportError>,
 ) -> Result<Chosen, StepImportError> {
     let ball = Some(region.ball());
     let classified =
-        |band, at_file: bool| -> Result<Option<geom_brep::PairSection<f64>>, StepImportError> {
+        |band, at_file: bool| -> Result<geom_brep::SectionRead<f64>, StepImportError> {
             match geom_brep::pair_section(sa, sb, ball, Some(geom_brep::SsiLane::marched()), band) {
-                Ok(geom_brep::SectionRead::Built(section)) => Ok(Some(section)),
-                Ok(geom_brep::SectionRead::Elsewhere(_)) => Ok(None),
+                Ok(read) => Ok(read),
                 Err(geom_brep::SectionError::Escalated(source)) if at_file => {
                     Err(ambiguous(id, &source, file))
                 }
@@ -889,22 +905,15 @@ fn served_pair(
                 )),
             }
         };
-    let Some(at_file) = classified(file.band(), true)? else {
-        return Err(unbuilt(
-            file,
-            id,
-            format!(
-                "an edge between {}, a pair whose section the kernel does not build",
-                pair_names(sa, sb)
-            ),
-            SECTION_LANE,
-        ));
+    let at_file = match classified(file.band(), true)? {
+        geom_brep::SectionRead::Built(section) => section,
+        geom_brep::SectionRead::Elsewhere(door) => return elsewhere(door),
     };
     let tangency = at_file
         .decided()
         .iter()
         .any(|z| matches!(z.decision, geom_brep::SectionDecision::Tangency(_)));
-    let Some(at_eps) = classified(eps_band, false)? else {
+    let geom_brep::SectionRead::Built(at_eps) = classified(eps_band, false)? else {
         return Err(unbuilt(
             file,
             id,
@@ -1207,29 +1216,6 @@ fn deferred_carrier(
     Ok(carrier)
 }
 
-/// **The meridian circle at the azimuth `radial`** about `axis`, centred
-/// at `center`: normal `radial × axis`, reference direction `radial`.
-/// `radial` is a direction the caller already decided off the axis
-/// (`checked_direction`), so the frame is the one the pair states about
-/// the normal, unit by the pair's squareness and held as such
-/// ([`UnitVec3::held`](geom_core::UnitVec3::held),
-/// [`RigidMotion::squared_about_stated`](geom_core::RigidMotion::squared_about_stated)),
-/// its stated-point read kept.
-fn meridian(
-    center: Point3<f64>,
-    (radial, axis): (Vec3<f64>, Vec3<f64>),
-    radius: geom_core::Size<f64>,
-) -> Curve3<f64> {
-    Curve3::Circle(geom::Circle::new(
-        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
-            center,
-            geom_core::UnitVec3::held(radial.cross(axis)),
-            radial,
-        )),
-        radius,
-    ))
-}
-
 /// **A periodic surface's own generators through `p`**: the ruling of a
 /// cylinder or a cone, the meridian and the parallel of a sphere, and a
 /// torus's tube circle and parallel, each the surface's iso through the
@@ -1290,13 +1276,13 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                     size,
                 ))
             });
-            [
-                Some(meridian(center, (radial, axis), radius.size())),
-                parallel,
-            ]
-            .into_iter()
-            .flatten()
-            .collect()
+            // Directions not unit to rounding have no meridian to offer.
+            let meridian = geom_core::UnitVec3::stated(axis)
+                .zip(geom_core::UnitVec3::stated(radial))
+                .map(|(axis, radial)| {
+                    geom::pole_form::sphere_meridian(center, radius.size(), axis, radial)
+                });
+            [meridian, parallel].into_iter().flatten().collect()
         }
         Surface::Torus {
             frame: carrier_frame,
@@ -1321,17 +1307,22 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                         size,
                     ))
                 });
-            [
-                Some(meridian(
+            // The tube circle at `p`'s azimuth on the torus chart's own
+            // seam, as normalize's band-seam tube circle reads it: `θ = 0`
+            // at the radial point, `θ = π/2` along the axis, its normal
+            // `radial × axis`, unit by the pair's squareness.
+            let tube_circle = Curve3::Circle(geom::Circle::new(
+                geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                     center + radial * major_radius,
-                    (radial, axis),
-                    ring.minor(),
+                    geom_core::UnitVec3::held(radial.cross(axis)),
+                    radial,
                 )),
-                parallel,
-            ]
-            .into_iter()
-            .flatten()
-            .collect()
+                ring.minor(),
+            ));
+            [Some(tube_circle), parallel]
+                .into_iter()
+                .flatten()
+                .collect()
         }
         Surface::Plane { .. }
         | Surface::Spindle { .. }

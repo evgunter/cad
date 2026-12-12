@@ -1,5 +1,5 @@
 //! Sweep-op name emission (spec D2): a mechanical zip of the sweep
-//! emitters' output maps (`Extruded`, `Revolved`, `Lofted` — indexed by
+//! emitters' output maps (`Extruded`, `Revolved`, `Lofted`, `PathSwept` — indexed by
 //! the profile's canonical positions) with the role vocabulary, each
 //! position spelled by the piece it is (`eval::ProfilePieces`,
 //! `names/README.md` "N1, the profile pieces"). Rim edges and cap vertices are derived by
@@ -289,6 +289,158 @@ pub(crate) fn name_extrude<T: topo::AtRestPolicy + Decide>(
                     ),
                     ent(0, EntityKey::Vertex(vtx)),
                 )?;
+            }
+        }
+    }
+    Ok(Arc::new(super::emit::finish(t, body, 0)?))
+}
+
+/// A path sweep's leg as its name holds it.
+fn leg(k: usize) -> u32 {
+    u32::try_from(k).unwrap_or_else(|_| unreachable!("a path has fewer than 2³² legs"))
+}
+
+/// The first leg slab `slab` sweeps: the leg its walls and struts are
+/// named by, and the joint into it.
+fn first_leg(slab: &sweep::PathSlab) -> u32 {
+    let Some(&k) = slab.legs.first() else {
+        unreachable!("a path sweep's slab sweeps one leg or more")
+    };
+    leg(k)
+}
+
+/// Names every boundary entity of a path sweep: the extrude's
+/// vocabulary, each wall, strut and joint composed with its leg
+/// ([`RoleSeg::Leg`], [`RoleSeg::LegJoint`]). The caps, their rims and
+/// their vertices are an extrude's. On each slab, each run's wall is
+/// `[Lateral(run), Leg(k)]` and its strut `[LateralEdge(v), Leg(k)]`,
+/// `k` the slab's first leg and `v` the run's leading vertex; at the
+/// joint into slab `k`, the ring edge between two walls is
+/// `[Lateral(run), LegJoint(k)]` and the ring vertex between two
+/// struts `[LateralEdge(v), LegJoint(k)]`. A plane wall that runs on
+/// across a joint is one face, named by the first leg it is built on,
+/// and has no ring edge there.
+pub(crate) fn name_path_sweep<T: topo::AtRestPolicy + Decide>(
+    node: RecipeNodeId,
+    built: &sweep::PathSwept<T>,
+    pieces: &ProfilePieces,
+) -> Result<Arc<NameTable>, NamingError> {
+    let body = &built.body;
+    let mut t = NameTable::new();
+    t.insert(
+        name1(EntityKind::Body, node, RoleSeg::OutputBody),
+        ent(0, EntityKey::Body),
+    )?;
+    for (end, face) in [
+        (CapEnd::End, built.end_cap),
+        (CapEnd::Start, built.start_cap),
+    ] {
+        t.insert(
+            name1(EntityKind::Face, node, RoleSeg::Cap(end)),
+            ent(0, EntityKey::Face(face)),
+        )?;
+    }
+    // Where a strut meets a rim or the next slab's strut.
+    let meet = |strut: EdgeKey, other: EdgeKey| {
+        let (a, b) = (edge_ends(body, strut), edge_ends(body, other));
+        common_vertex(a, b).unwrap_or_else(|| {
+            unreachable!(
+                "path sweep strut {strut:?} (ends {a:?}) shares no single endpoint with edge \
+                 {other:?} (ends {b:?}), though the sweep mints each strut from the ring \
+                 vertex its rims and the next strut start at"
+            )
+        })
+    };
+    let mut walls: Vec<FaceKey> = Vec::new();
+    for (s, slab) in built.slabs.iter().enumerate() {
+        let k = first_leg(slab);
+        let next = built.slabs.get(s + 1);
+        for (l, runs) in slab.walls.iter().enumerate() {
+            for (r, wall) in runs.iter().enumerate() {
+                let run: &[usize] = &wall.segments;
+                let Some(&lead) = run.first() else {
+                    unreachable!(
+                        "path-swept wall {:?} of loop {l} sweeps no segment, though the sweep \
+                         mints a wall per run of one segment or more",
+                        wall.face
+                    );
+                };
+                let lateral = || RoleSeg::Lateral(run_at(pieces, l, run));
+                let strut = || RoleSeg::LateralEdge(vertex_at(pieces, l, lead));
+                if !walls.contains(&wall.face) {
+                    walls.push(wall.face);
+                    t.insert(
+                        named(EntityKind::Face, node, vec![lateral(), RoleSeg::Leg(k)]),
+                        ent(0, EntityKey::Face(wall.face)),
+                    )?;
+                }
+                t.insert(
+                    named(EntityKind::Edge, node, vec![strut(), RoleSeg::Leg(k)]),
+                    ent(0, EntityKey::Edge(wall.strut)),
+                )?;
+                if s == 0 {
+                    let rim = built.start_rims[l][r];
+                    t.insert(
+                        name1(
+                            EntityKind::Edge,
+                            node,
+                            RoleSeg::RimEdge(CapEnd::Start, run_at(pieces, l, run)),
+                        ),
+                        ent(0, EntityKey::Edge(rim)),
+                    )?;
+                    t.insert(
+                        name1(
+                            EntityKind::Vertex,
+                            node,
+                            RoleSeg::CapVertex(CapEnd::Start, vertex_at(pieces, l, lead)),
+                        ),
+                        ent(0, EntityKey::Vertex(meet(wall.strut, rim))),
+                    )?;
+                }
+                let far = slab.far_rims[l][r];
+                match next {
+                    None => {
+                        let Some(rim) = far else {
+                            unreachable!(
+                                "path-swept wall {:?} of loop {l} on the last slab has no end \
+                                 rim, though the last slab's every wall meets the end cap",
+                                wall.face
+                            );
+                        };
+                        t.insert(
+                            name1(
+                                EntityKind::Edge,
+                                node,
+                                RoleSeg::RimEdge(CapEnd::End, run_at(pieces, l, run)),
+                            ),
+                            ent(0, EntityKey::Edge(rim)),
+                        )?;
+                        t.insert(
+                            name1(
+                                EntityKind::Vertex,
+                                node,
+                                RoleSeg::CapVertex(CapEnd::End, vertex_at(pieces, l, lead)),
+                            ),
+                            ent(0, EntityKey::Vertex(meet(wall.strut, rim))),
+                        )?;
+                    }
+                    Some(after) => {
+                        let joint = RoleSeg::LegJoint(first_leg(after));
+                        if let Some(ring) = far {
+                            t.insert(
+                                named(EntityKind::Edge, node, vec![lateral(), joint.clone()]),
+                                ent(0, EntityKey::Edge(ring)),
+                            )?;
+                        }
+                        t.insert(
+                            named(EntityKind::Vertex, node, vec![strut(), joint]),
+                            ent(
+                                0,
+                                EntityKey::Vertex(meet(wall.strut, after.walls[l][r].strut)),
+                            ),
+                        )?;
+                    }
+                }
             }
         }
     }

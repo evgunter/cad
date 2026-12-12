@@ -14,7 +14,7 @@
 //!
 //! The document-authored scenes are the ones that build a `Doc` and
 //! evaluate it: **bracket, checks, ring, diefillet, heatsink, teapot,
-//! impeller, plate, chain**, plus **assembly**, whose documents are a
+//! impeller, plate, chain, clevis**, plus **assembly**, whose documents are a
 //! workspace of several files and are written by that scene's own
 //! store. `plate` is the document the tolerance and plate-density
 //! cells share, and `chain` the one the chain-density and certified
@@ -54,6 +54,7 @@ pub fn run(dir: Option<String>, tol: Tol) {
         ("impeller", crate::impeller::gallery_document(tol)),
         ("plate", crate::plate::gallery_document(tol)),
         ("chain", crate::chain::gallery_document(tol)),
+        ("clevis", crate::clevis::gallery_document(tol)),
     ] {
         write_one(&dir, name, &doc, tol);
         written += 1;
@@ -123,9 +124,9 @@ fn write_one(dir: &Path, name: &str, doc: &ProfileDoc, tol: Tol) {
 ///
 /// A count, never a verdict: the registry reports, it does not gate
 /// (`editor_core::checks`), and the scenes that report today —
-/// `checks`, whose finding is its subject, the teapot, whose spout
-/// the pot cannot join, and the chain, whose joints no mate
-/// declares — are no reason to refuse their files.
+/// `checks`, whose finding is its subject, the teapot at ε 1e-12,
+/// whose spout the pot cannot join there, and the chain, whose joints
+/// no mate declares — are no reason to refuse their files.
 fn advisory(doc: &ProfileDoc, tol: Tol) -> String {
     let evaluation = evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
     match run_checks(

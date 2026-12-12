@@ -180,6 +180,19 @@ pub enum Ending {
 }
 
 impl Ending {
+    /// **The standing whose ending this is**, the inverse of
+    /// [`Refusal::recourse`]: a reader that renders a payload's ending
+    /// stands it by the same value, so the two cannot part.
+    #[must_use]
+    pub const fn standing(self) -> Refusal {
+        match self {
+            Self::Sized(diag) => Refusal::Margin(diag),
+            Self::Move => Refusal::InBand,
+            Self::KernelLimit => Refusal::Unsettled,
+            Self::NotYet => Refusal::Limit,
+        }
+    }
+
     /// The ending's words.
     #[must_use]
     pub fn render(self) -> std::borrow::Cow<'static, str> {

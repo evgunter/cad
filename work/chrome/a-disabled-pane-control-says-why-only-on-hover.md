@@ -21,3 +21,5 @@ Found by the forms-at-rest unit's sweep (`work/chrome/the-chrome-shows-every-for
 
 Not in scope: the toolbar's Undo/Redo and Open…/Save/Save As… (`crates/viewer/README.md` rules on those). Decide per control whether the reason belongs under it, as the add-variable form and `hide_toggle` now do.
 
+
+§6 note (PR 8538): `crates/viewer/src/pane/features.rs` is deleted; its instance `shown` checkbox went with it. The body toggle now lives only in the Properties body section (`pane/properties.rs`, `display_ui`), which is offered only where `DocSession::body_toggle_refusal` answers `None`, so this item's first bullet is gone.

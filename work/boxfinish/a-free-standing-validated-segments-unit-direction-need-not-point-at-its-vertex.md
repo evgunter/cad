@@ -31,3 +31,14 @@ sub-arc's radials, `Arc2::radial_from`), `editor-core`'s
 for those three traversals, each beside the identity that makes its
 radial point at its vertex; what a line records is the line-directions
 unit's (`a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners`).
+
+## The turn beside the sweep (PR 8365, 2026-12-06)
+
+The same public fields let any crate write a
+`SegmentKind::Arc { arc, turn, radials }`, a `ValidatedSegment` or a
+`BlendArc` (which copies the variant's three fields) whose `turn`
+disagrees with `arc.sweep`'s sign. None enters a `ValidatedLoop`,
+whose fields are private. `geom_core::Arc2::angle_swept` catches a
+disagreeing pair in a debug build (`Arc2::debug_assert_turn`) and
+reads it silently in release. The repair is the one this row already
+asks for: the fields private, the pair made only by the classifier.

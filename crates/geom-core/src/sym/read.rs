@@ -104,7 +104,7 @@ impl LaneBox for Interval {
 /// A `Sym` speaks for what its lane speaks for.
 impl<T: LaneBox> LaneBox for super::Sym<T> {
     fn over_a_box(self) -> Option<Interval> {
-        self.value.over_a_box()
+        self.own_number().over_a_box()
     }
 }
 
@@ -273,7 +273,7 @@ impl super::Sym<Interval> {
     /// (nothing to narrow, nothing walked).
     #[must_use]
     pub fn enclosure_over_the_box(self) -> Option<Interval> {
-        let value = self.value;
+        let value = self.own_number();
         let held = value.is_certified();
         if held && value.lo() == value.hi() {
             return Some(value);
@@ -281,11 +281,11 @@ impl super::Sym<Interval> {
         let read = SESSION.with(|s| {
             let mut slot = s.borrow_mut();
             let sess = slot.as_mut()?;
-            if !opens(sess, self.node) {
+            if !opens(sess, self.node()) {
                 return None;
             }
             let domain = if held { Domain::Held } else { Domain::Checked };
-            Some(first_order(sess, self.node, domain))
+            Some(first_order(sess, self.node(), domain))
         });
         match (read, held) {
             (Some(Some(e)), true) => meet(value, e),
@@ -515,6 +515,22 @@ fn unary(
     lin(&[(alpha, x)], f0 - alpha * iv(x.c) + e, fx, axes)
 }
 
+/// `a·b` = `ac·bc + ac·(b − bc) + bc·(a − ac) + (a − ac)(b − bc)`.
+fn product(a: &Affine, b: &Affine, axes: usize) -> Option<Affine> {
+    let cross = Interval::from_bounds(-1.0, 1.0) * iv(radius(&a.k, a.r)) * iv(radius(&b.k, b.r));
+    let (ac, bc) = (iv(a.c), iv(b.c));
+    lin(&[(bc, a), (ac, b)], cross - ac * bc, a.v * b.v, axes)
+}
+
+/// `1/a`, none where `a`'s enclosure holds zero.
+fn reciprocal(a: &Affine, axes: usize) -> Option<Affine> {
+    if a.v.lo() <= 0.0 && a.v.hi() >= 0.0 {
+        return None;
+    }
+    let one = iv(1.0);
+    unary(a, axes, &|x| one / x, &|x| -(one / Real::powi(x, 2)))
+}
+
 /// Every real between `a`'s and `b`'s at each member: `(a + b)/2 +
 /// t·(a − b)/2`, `t` in `[-1, 1]`.
 fn between(a: &Affine, b: &Affine, nat: Interval, axes: usize) -> Option<Affine> {
@@ -642,21 +658,14 @@ fn node(
             let a = kid(0)?;
             lin(&[(-one, &a)], Interval::zero(), -a.v, np)
         }
-        SymOp::Mul => {
-            let (a, b) = (kid(0)?, kid(1)?);
-            // a·b = ac·bc + ac·(b − bc) + bc·(a − ac) + (a − ac)(b − bc)
-            let cross =
-                Interval::from_bounds(-1.0, 1.0) * iv(radius(&a.k, a.r)) * iv(radius(&b.k, b.r));
-            let (ac, bc) = (iv(a.c), iv(b.c));
-            lin(&[(bc, &a), (ac, &b)], cross - ac * bc, a.v * b.v, np)
-        }
-        SymOp::Inv => {
-            let a = kid(0)?;
-            if a.v.lo() <= 0.0 && a.v.hi() >= 0.0 {
-                return None;
-            }
-            unary(&a, np, &|x| one / x, &|x| -(one / Real::powi(x, 2)))
-        }
+        SymOp::Mul => product(&*kid(0)?, &*kid(1)?, np),
+        // `a / b` as `a·b⁻¹`, the form's reading of it; no reciprocal
+        // where `b`'s enclosure holds zero.
+        SymOp::Quotient => product(&*kid(0)?, &reciprocal(&*kid(1)?, np)?, np),
+        // A posed reading's real is its formula's, the one child an
+        // expression walk reads; its grouped operands are no expression.
+        SymOp::Reading => kid(0).map(|a| Affine::clone_of(&a)),
+        SymOp::Group => None,
         SymOp::Powi => {
             let a = kid(0)?;
             let e = n.payload as u32 as i32;
@@ -1108,7 +1117,7 @@ mod tests {
     #[test]
     fn a_free_variable_declines() {
         let (out, _) = shipped(|| {
-            let free = S::nullary(Interval::from_bounds(-1.0, 1.0), SymOp::Free, 0);
+            let free = S::free(Interval::from_bounds(-1.0, 1.0));
             decided(free + lit(0.5))
         });
         assert!(out.is_err(), "no expression is read: {out:?}");

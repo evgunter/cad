@@ -69,7 +69,7 @@ pub fn literal_field_text(row: &crate::props::SlotRow, notation: crate::props::N
 /// `editor_core::test_support`'s, over the same `Expr` the façade
 /// re-exports, so this crate reads the kernel's fixtures rather than a
 /// second spelling of them.
-pub use editor_core::test_support::{ang, every_body, len, len2, scl};
+pub use editor_core::test_support::{ang, every_body, len, len2, scl, straight_path};
 
 /// A length literal that remembers it was WRITTEN in millimetres —
 /// `len` lowers canonically and carries no notation, which is what a
@@ -856,6 +856,16 @@ pub fn ill_typed() -> Step<f64> {
 pub fn square_onto_the_start() -> Vec<Step<f64>> {
     let mut steps = two_legs(0.0, 0.0);
     steps.extend([line_to(0.0, 0.01), line_to(0.0, 0.0)]);
+    steps
+}
+
+/// **A 10 mm square chain from the origin, closed on its start**:
+/// `at`, three `line_to` legs and a `line_to` the start — a closed
+/// path loop the editor's rows are exercised on.
+#[cfg(test)]
+pub fn square_path() -> Vec<Step<f64>> {
+    let mut steps = two_legs(0.0, 0.0);
+    steps.extend([line_to(0.0, 0.01), Step::LineTo(Target::Start)]);
     steps
 }
 

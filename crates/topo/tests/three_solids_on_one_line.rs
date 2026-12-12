@@ -210,16 +210,6 @@ fn three_off(d: f64) -> Vec<Prism> {
     p
 }
 
-/// Whether a census witness `"(x, y, z)…"` stands within a micron of
-/// the line.
-fn on_the_line(witness: &str) -> bool {
-    let Some(inside) = witness.strip_prefix('(').and_then(|w| w.split(')').next()) else {
-        return false;
-    };
-    let n: Vec<f64> = inside.split(", ").filter_map(|x| x.parse().ok()).collect();
-    matches!(n[..], [x, y, _] if (x - MEET[0]).hypot(y - MEET[1]) < 1e-6)
-}
-
 /// The refusal of an edge that crosses two wedges about a contact line.
 const TWO_GERMS: BooleanErrorKind = BooleanErrorKind::CrossingsAlongAContactLine;
 
@@ -229,10 +219,8 @@ fn none(_: &[usize]) -> Option<BooleanErrorKind> {
 }
 
 /// The left fold of `members` by union in `order`, or the step that
-/// refused and why, each step handed no record of its operands
-/// (`BooleanInputs::default()`, where the plain `union` hands the
-/// operands' own): the uncarried fold, whose contact record is its last
-/// step's.
+/// refused and why: each step takes the finished body the step before
+/// it returned, its records with it.
 fn fold(
     members: &[AtRestBody<f64>],
     order: &[usize],
@@ -244,7 +232,6 @@ fn fold(
             topo::BooleanOp::Union,
             &body,
             &members[i],
-            &topo::BooleanInputs::default(),
             topo::SweepStrategy::Realized,
             t(),
         ) {
@@ -431,22 +418,19 @@ fn every_op(
 /// Folds `prisms` (and the plate, member 0, when `plate`) by union in
 /// every order and asserts each result (module docs).
 ///
-/// Where a prism is tilted within the zero, the 3′ census may say it
-/// cannot trace the touch at this tolerance, typed, in place of a
-/// verdict.
-///
-/// The 3′ verdict reads the last step's contact record alone
-/// ([`fold`]), so it refuses the contacts between earlier members that
-/// the last one's do not cover, all on the line: `dropped[i]` of them
-/// when member `i` folds last.
+/// Each passes 3′ against the records the fold carries, and records
+/// each corner resting in an edge along the line
+/// ([`corners_in_line_edges_recorded`]): the fewest such pairs in any
+/// order is returned. Where a prism is tilted within the zero, the 3′
+/// census may say it cannot trace the touch at this tolerance, typed,
+/// in place of a verdict.
 fn every_order(
     label: &str,
     prisms: &[Prism],
     plate: bool,
     counts: [usize; 3],
-    dropped: &[usize],
     refuses: &dyn Fn(&[usize]) -> Option<BooleanErrorKind>,
-) {
+) -> usize {
     let mut members = Vec::new();
     if plate {
         let p = common::brick::<f64>(PLATE[0], PLATE[1], PLATE[2], t());
@@ -469,6 +453,7 @@ fn every_order(
     let probes = probes();
     let c = at(Point3::new(MEET[0], MEET[1], MEET[2]));
     let mut first = None;
+    let mut resting = usize::MAX;
     for order in orders(members.len()) {
         let what = format!("{label}, member order {order:?}");
         let r = match (fold(&members, &order), refuses(&order)) {
@@ -498,25 +483,11 @@ fn every_order(
             // in line to trace; it says so, typed.
             assert!(tilted, "{what}: tier 3′ undecided untilted: {verdict:?}");
         }
-        let on_line: Vec<_> = verdict
-            .iter()
-            .flatten()
-            .filter(|_| !undecided)
-            .map(|e| match e {
-                topo::ValidationError::UnrecordedContact { witness, .. }
-                    if on_the_line(witness) =>
-                {
-                    witness.clone()
-                }
-                other => panic!("{what}: tier 3′ refused off the line: {other:?}"),
-            })
-            .collect();
-        let last = order[order.len() - 1];
         assert!(
-            undecided || on_line.len() == dropped[last],
-            "{what}: tier 3′ refused by other than the records the uncarried fold drops: \
-             {on_line:?}"
+            undecided || verdict.is_none(),
+            "{what}: tier 3′: {verdict:?}"
         );
+        resting = resting.min(corners_in_line_edges_recorded(&what, body));
         let v = topo::test_support::pinned_volume("the measured body", body, t()).volume;
         assert!(
             (v - volume).abs() < slack,
@@ -548,6 +519,46 @@ fn every_order(
             Some(f) => assert!(*f == s, "{what}: a different body from the first order"),
         }
     }
+    resting
+}
+
+/// **Each corner resting inside an edge along the line is recorded
+/// against it** in `body`'s own records, a vertex–edge row: a shorter
+/// prism's top corner on a taller one's edge, which no key shares. The
+/// number of such corners.
+fn corners_in_line_edges_recorded(what: &str, body: &AtRestBody<f64>) -> usize {
+    let z_on_line = |v| {
+        let p = topo::readback::vertex_point(body, v).unwrap();
+        ((p.x - MEET[0]).hypot(p.y - MEET[1]) < 1e-6).then_some(p.z)
+    };
+    let edges: Vec<_> = body
+        .edges()
+        .filter_map(|(e, _)| {
+            let (a, b) = body.edge_vertices(e)?;
+            let (za, zb) = (z_on_line(a)?, z_on_line(b)?);
+            Some((e, za.min(zb), za.max(zb)))
+        })
+        .collect();
+    let rows: Vec<[topo::Cell; 2]> = body
+        .records()
+        .rows()
+        .iter()
+        .map(|r| r.record.cells())
+        .collect();
+    let mut resting = 0;
+    for (v, _) in body.vertices() {
+        let Some(z) = z_on_line(v) else { continue };
+        for &(e, lo, hi) in &edges {
+            if lo + 1e-6 < z && z < hi - 1e-6 {
+                resting += 1;
+                assert!(
+                    rows.contains(&[topo::Cell::Vertex(v), topo::Cell::Edge(e)]),
+                    "{what}: the corner {v:?} at z = {z} inside {e:?} has no record: {rows:?}"
+                );
+            }
+        }
+    }
+    resting
 }
 
 /// **Three prisms touching along one line build one body in every
@@ -555,42 +566,32 @@ fn every_order(
 /// first two's coincident edges along the ray they hold.
 #[test]
 fn three_prisms_touching_along_one_line_build_one_body_in_every_member_order() {
-    // Folded last, the plate leaves the three prisms' contacts to the
-    // operands' records, and the 1.7-high prism the other two's stretch
-    // past its top; either then drops the edge-edge row of two of its
-    // operand's edges along the line, which no step but the one that
-    // joined them reads.
-    let dropped = [6, 1, 2, 1];
-    every_order(
+    let with_plate = every_order(
         "three prisms and the plate",
         &three(),
         true,
         [18, 39, 24],
-        &dropped,
         &none,
     );
-    every_order(
-        "three prisms",
-        &three(),
-        false,
-        [15, 27, 18],
-        &[2, 2, 1],
-        &none,
-    );
+    let alone = every_order("three prisms", &three(), false, [15, 27, 18], &none);
+    // Each top corner rests in every taller prism's edge, and alone each
+    // bottom corner in every edge starting below it.
+    assert_eq!((with_plate, alone), (3, 6), "corners resting in an edge");
 }
 
 /// **Four prisms touching along one line build one body in every member
 /// order.**
 #[test]
 fn four_prisms_touching_along_one_line_build_one_body_in_every_member_order() {
-    every_order(
+    let resting = every_order(
         "four prisms and the plate",
         &four(),
         true,
         [22, 48, 29],
-        &[12, 2, 4, 2, 6],
         &none,
     );
+    // Each top corner rests in every taller prism's edge.
+    assert_eq!(resting, 6, "corners resting in an edge");
 }
 
 /// **A third prism crossing a wedge about the contact line builds in
@@ -609,13 +610,11 @@ fn a_third_prism_crossing_the_wedges_about_the_line_builds_or_refuses_typed() {
             Prism::on_line(a0, a1, (0.44, 1.81)),
         ]
     };
-    let dropped = [2, 0, 0, 0];
     every_order(
         "one wedge crossed at 30°",
         &with(30.0, 60.0),
         true,
         [20, 47, 30],
-        &dropped,
         &none,
     );
     every_order(
@@ -623,7 +622,6 @@ fn a_third_prism_crossing_the_wedges_about_the_line_builds_or_refuses_typed() {
         &with(-60.0, 20.0),
         true,
         [20, 47, 30],
-        &dropped,
         &none,
     );
     every_order(
@@ -631,7 +629,6 @@ fn a_third_prism_crossing_the_wedges_about_the_line_builds_or_refuses_typed() {
         &with(30.0, 140.0),
         true,
         [22, 55, 36],
-        &[0; 4],
         &|order| (order[3] == 3).then_some(TWO_GERMS),
     );
 }
@@ -743,15 +740,15 @@ fn an_edge_crossing_both_wedges_refuses_typed_in_every_op_and_its_recourse_build
 /// (`boolean::slit`). The bridge's own records are none.
 #[test]
 fn the_line_less_the_moved_bridge_passes_three_prime_with_its_records() {
-    let op = |kind, x: &AtRestBody<f64>, y: &AtRestBody<f64>, records_a| {
-        let inputs = topo::BooleanInputs {
-            records_a,
-            ..topo::BooleanInputs::default()
-        };
-        match topo::boolean_op_with(kind, x, y, &inputs, topo::SweepStrategy::Realized, t()) {
-            Ok(BooleanResult::Body(r)) => r,
-            other => panic!("{kind:?}: {:?}", other.map(|_| ())),
-        }
+    let op = |kind, x: &AtRestBody<f64>, y: &AtRestBody<f64>| match topo::boolean_op_with(
+        kind,
+        x,
+        y,
+        topo::SweepStrategy::Realized,
+        t(),
+    ) {
+        Ok(BooleanResult::Body(r)) => r,
+        other => panic!("{kind:?}: {:?}", other.map(|_| ())),
     };
     let mut bridge = Prism::on_line(30.0, 140.0, (0.44, 1.81));
     bridge.foot[0].0 += 1e-2;
@@ -767,14 +764,16 @@ fn the_line_less_the_moved_bridge_passes_three_prime_with_its_records() {
     ];
     for order in orders(3) {
         let mut line = members[order[0]].clone();
-        let mut records = topo::OperandRecords::default();
         for &i in &order[1..] {
-            let r = op(topo::BooleanOp::Union, &line, &members[i], records);
-            records = r.contacts().carried();
-            line = r.body;
+            line = op(topo::BooleanOp::Union, &line, &members[i]).body;
         }
-        let r = op(topo::BooleanOp::Subtract, &line, &bridge, records);
+        let r = op(topo::BooleanOp::Subtract, &line, &bridge);
         let what = format!("the line from {order:?} less the moved bridge");
+        assert_eq!(
+            topo::test_support::unrecorded_shared_segments(&r.body, r.contacts().edge_edge()),
+            Vec::<[topo::EdgeKey; 2]>::new(),
+            "{what}: lines on one segment no record holds"
+        );
         assert_eq!(
             validate_pseudomanifold(&r.body, r.contacts(), t()).err(),
             None,
@@ -821,10 +820,9 @@ fn a_prism_tilted_within_the_zero_builds_as_upright() {
                 &prisms,
                 true,
                 [18, 39, 24],
-                &[6, 1, 2, 1],
                 &none,
             );
-            every_order(&label, &prisms, false, [15, 27, 18], &[2, 2, 1], &none);
+            every_order(&label, &prisms, false, [15, 27, 18], &none);
         }
     }
 }
@@ -840,12 +838,10 @@ fn a_prism_tilted_within_the_zero_builds_as_upright() {
 /// the 120° prism, the 120° prism's edge pierces the plate's top inside
 /// the third's face, whose section passes the point, so the top's
 /// section is one ring through the point twice. They pass tier 3′
-/// against the last step's records whichever member folds last: the
+/// against the records the fold carries whichever member folds last: the
 /// step that folds the third last records the others' corners resting
-/// on its face on the piece of it that holds them, and the plate or the
-/// 0° prism folded last drops the 120° prism's edge in the third's face
-/// and its corner at the edge's top end, which no step but the one that
-/// joined them reads. In three orders a step reads the line's foot touching the top
+/// on its face on the piece of it that holds them. In three orders a
+/// step reads the line's foot touching the top
 /// beside a partner whose link runs along it (`vtxfac::partner_side`),
 /// the second, which builds sound, and the fold builds after it.
 #[test]
@@ -902,7 +898,6 @@ fn a_prism_whose_face_holds_the_line_builds_in_every_member_order() {
         &prisms,
         true,
         [20, 47, 30],
-        &[2, 2, 0, 0],
         &none,
     );
 }
@@ -1377,26 +1372,11 @@ fn a_contact_line_in_a_face_of_the_other_builds_in_every_op() {
 /// either way round.
 #[test]
 fn a_contact_line_beside_a_face_holding_it_builds_in_every_op() {
-    // A union of `x` and `y` carrying their records.
-    let carried_union =
-        |x: &AtRestBody<f64>, y: &AtRestBody<f64>, records: [topo::OperandRecords; 2]| {
-            let [records_a, records_b] = records;
-            let inputs = topo::BooleanInputs {
-                records_a,
-                records_b,
-            };
-            match topo::boolean_op_with(
-                topo::BooleanOp::Union,
-                x,
-                y,
-                &inputs,
-                topo::SweepStrategy::Realized,
-                t(),
-            ) {
-                Ok(BooleanResult::Body(r)) => r,
-                other => panic!("a carried union: {other:?}"),
-            }
-        };
+    // A union of `x` and `y`, carrying their records.
+    let carried_union = |x: &AtRestBody<f64>, y: &AtRestBody<f64>| match union(x, y, t()) {
+        Ok(BooleanResult::Body(r)) => r,
+        other => panic!("a carried union: {other:?}"),
+    };
     let p120 = Prism::on_line(120.0, 170.0, (0.47, 1.7));
     let plate = finished(
         "the plate",
@@ -1436,15 +1416,8 @@ fn a_contact_line_beside_a_face_holding_it_builds_in_every_op() {
                 Ok(r) => r.body,
             };
             let mut carried_body = members[order[0]].clone();
-            let mut records = topo::OperandRecords::default();
             for &i in &order[1..] {
-                let r = carried_union(
-                    &carried_body,
-                    &members[i],
-                    [records, topo::OperandRecords::default()],
-                );
-                records = r.contacts().carried();
-                carried_body = r.body.clone();
+                carried_body = carried_union(&carried_body, &members[i]).body;
             }
             let line = Closed {
                 body: &line_body,
@@ -1460,11 +1433,10 @@ fn a_contact_line_beside_a_face_holding_it_builds_in_every_op() {
                 let what = format!("{what}, the prism over {:?}", tool.foot);
                 let b = tool.body();
                 for line_first in [true, false] {
-                    let none = topo::OperandRecords::default;
                     let r = if line_first {
-                        carried_union(&carried_body, &b, [records.clone(), none()])
+                        carried_union(&carried_body, &b)
                     } else {
-                        carried_union(&b, &carried_body, [none(), records.clone()])
+                        carried_union(&b, &carried_body)
                     };
                     assert_eq!(
                         validate_pseudomanifold(&r.body, r.contacts(), t()).err(),
@@ -1602,13 +1574,12 @@ fn the_plate_against_an_edge_lying_in_a_face_builds_in_every_op() {
 #[test]
 fn a_prism_moved_off_the_line_builds_or_escalates_typed_in_every_member_order() {
     let eps = t().eps();
-    for k in [1e-3, 0.1] {
+    for k in [1e-3, 0.1, 0.5] {
         every_order(
             &format!("three prisms and the plate, one moved {k}ε"),
             &three_off(k * eps),
             true,
             [18, 39, 24],
-            &[6, 1, 2, 1],
             &none,
         );
     }
@@ -1617,7 +1588,6 @@ fn a_prism_moved_off_the_line_builds_or_escalates_typed_in_every_member_order() 
         &three_off((1e4 * eps).max(1e-5)),
         true,
         [18, 42, 27],
-        &[2, 0, 2, 0],
         &none,
     );
     let probes = probes();
@@ -1695,65 +1665,6 @@ fn three_prisms_flush_along_one_line_build_undeclared_in_every_member_order() {
     for order in orders(members.len()) {
         if let Err((k, e)) = fold(&members, &order) {
             panic!("60° sectors, member order {order:?}: step {k} refused {e:?}");
-        }
-    }
-}
-
-/// **The carried fold serves the uncarried fold's body and passes 3′
-/// (D10)**: every member order of the 50° fixture, of four prisms, and
-/// of the 50° fixture with a corner moved 0.1ε and 0.5ε, each step carrying the
-/// records the step before it returned. Where each step carries the
-/// last one's records nothing on the line is dropped, so the result
-/// passes 3′ with no finding: the `dropped` counts [`every_order`] pins
-/// are the uncarried fold's alone. Red if the carry changes the body,
-/// if a carried edge-edge row's lineage loses a touch, or if the census
-/// asks for a row the carry never brings.
-#[test]
-fn the_carried_fold_passes_three_prime_in_every_member_order() {
-    let eps = t().eps();
-    for (label, prisms) in [
-        ("three", three()),
-        ("four", four()),
-        ("three, one moved 0.1ε", three_off(0.1 * eps)),
-        ("three, one moved 0.5ε", three_off(0.5 * eps)),
-    ] {
-        let p = common::brick::<f64>(PLATE[0], PLATE[1], PLATE[2], t());
-        let mut members = vec![finished("the plate", p, t())];
-        members.extend(prisms.iter().map(Prism::body));
-        for order in orders(members.len()) {
-            let what = format!("{label}, member order {order:?}");
-            let uncarried = shape(&fold(&members, &order).unwrap().body);
-            let mut body = members[order[0]].clone();
-            let mut carried = topo::OperandRecords::default();
-            let mut last = None;
-            for (k, &i) in order.iter().enumerate().skip(1) {
-                let inputs = topo::BooleanInputs {
-                    records_a: carried,
-                    ..topo::BooleanInputs::default()
-                };
-                let r = match topo::boolean_op_with(
-                    topo::BooleanOp::Union,
-                    &body,
-                    &members[i],
-                    &inputs,
-                    topo::SweepStrategy::Realized,
-                    t(),
-                ) {
-                    Ok(BooleanResult::Body(r)) => r,
-                    other => panic!("{what}: step {k}: {other:?}"),
-                };
-                carried = r.contacts().carried();
-                body = r.body.clone();
-                last = Some(r);
-            }
-            assert!(shape(&body) == uncarried, "{what}: another body");
-            let r = last.expect("at least two members");
-            assert_eq!(
-                validate_pseudomanifold(&r.body, r.contacts(), t()).err(),
-                None,
-                "{what}: the carried fold at 3′ ({} e-e rows)",
-                r.contacts().edge_edge().count()
-            );
         }
     }
 }

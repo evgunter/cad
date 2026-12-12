@@ -2,12 +2,14 @@
 id: a-profiles-loop-list-repeats-a-loop-with-each
 kind: unit
 title: A profile's loop list repeats a loop with each k { loop }, one profile holding every copy
-status: parked
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: H
 parent: a-loop-cannot-repeat-inside-a-profile
-blocked_on: [profile-readers-read-kernel-steps-through-the-written-address-map, a-profile-piece-name-carries-its-member]
+pr: 8576
+branch: repeat/a-profiles-loop-list-repeats-a-loop-with-each
+closed: 2026-12-06
 ---
 
 
@@ -123,6 +125,34 @@ a read of `k` outside the braces, in a profile that has them, refuses".
    admit a piece whose written piece is in the partition, at any member,
    and leave a member past `N` to resolve `Vanished` at evaluation. If
    the partition cannot say that without reading `N`, stop and report.
+4. **The content key holds no map** (found by
+   `profile-readers-read-kernel-steps-through-the-written-address-map`).
+   A profile's key (`crates/editor-core/src/eval/mod.rs`, the
+   `Node::Profile` arm of the payload feed) hashes the kernel's resolved
+   steps and the written step ids, not where each kernel loop was
+   written. `each k {L1} L2` and `L1 each k {L2}`, with `L1` and `L2`
+   resolving alike and `k` unread, resolve to the same kernel loops
+   under the same ids and draw different names, so a memo hit would
+   serve one's names for the other's. Feed `ProfilePre::written` (or
+   the resolution's `WrittenAt`) into the key with this unit, under a
+   word of the `tag::program` vocabulary.
+5. **Validation's refusals name kernel loops** (found in unit 1's
+   review). `NodeErrorKind::Profile(ProfileError)`
+   (`crates/editor-core/src/eval/wire.rs`, `prepare_profile`'s
+   `validate_recording`) and `ProgramRefusal::Validate`
+   (`crates/editor-core/src/program.rs`, `validated`) carry
+   `ProfileError`'s `loop_index`, `SegmentRef` and `against_loop`
+   unaltered. Those are kernel loop indices, and they reach `Display`
+   and the pncad-py tags as if written. Once a loop repeats, they name
+   a loop the document does not have: route them through the map, or
+   add the written loop and member beside the error.
+6. **Two lowerings build the map** (unit 1's review). `ProfileProgram::walk`
+   (value-free) and `resolve_loops_with` (at values) each build a
+   `WrittenAt`, and both are the identity because neither repeats
+   anything. When the block lands, make them one source, or prove they
+   agree: `drawn`/`structure`/`partition` read the first and the
+   records the second, and a piece name taken from one must be the name
+   the other publishes. The content key must hold the map (4 above).
 
 ## Leaves for later
 
@@ -142,3 +172,17 @@ a read of `k` outside the braces, in a profile that has them, refuses".
 - Review: **dual**. It is the first vocabulary of the build. It touches
   reach, naming, persistence and the doors, and the whole-seat rule is
   the kind of thing one reviewer misses. Difficulty **H**.
+
+## Closed
+
+2026-12-06, PR 8576. `each k { loop }` in a profile's loop list lowers to one flat loop per member. `WrittenAt` maps each kernel loop to its written loop and member, and piece names carry `member: [(k, m)]`.
+- **Reach:** the block's index is a structural slot (`StepArg::Index`), so the read censuses, VR7, split and inline see it. Only the braces drop it from the reach. A deleted index fails at evaluation as `IndexCount`.
+- **Count of zero:** draws no loop, per the designers' answer on `[ev]` PR 8561.
+- **Validation:** validation refusals inside a block program name the written loop and member (`RepeatedProfile`), from both the plain and the guided pass.
+- **Retired:** `MemberNotOne` into `StepHandleRefusal::Repeated`.
+- **Review:** dual FULL on two Opus 5.5 reviewers (Fable unavailable). One MAJOR, the validation routing, fixed in the fix pass with an end-to-end test. Class findings:
+  - non-exhaustive matches are invisible to an exhaustive-match sweep;
+  - readers that resolve with no document failed silently on a block, and now fail loudly or read through `pieces_listed`.
+- **Filed:**
+  - `a-block-over-an-outer-index-keeps-its-inner-index` (REPEAT);
+  - evidence on PYDOOR's `a-python-piece-cannot-carry-a-member`.

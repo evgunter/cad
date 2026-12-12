@@ -4,7 +4,7 @@ kind: issue
 title: A spindle face's cover is its whole tube, so the session box refuses as a limit a body in the box whose tube pokes out
 status: open
 opened: 2026-11-21
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -17,3 +17,5 @@ Found by the r2 review of PR 7225 (MAJOR 1), measured by that PR's lane.
 **The shape of a fix.** A spindle face's chart window, as a ring torus's is read, so its cover is the patch its boundary spans.
 
 **Why P2.** The session box (PR 7225) refuses a valid body that main admits, wherever such a face's whole carrier reaches past the box. It needs a face whose carrier stands within its own diameter of a box face, so not everyday parts, but site-scale models stand there by design.
+
+Re-banded P2 → P1 on 2026-12-05 by Ev in chat ("feel free to reband those to P1 or P0"), on the OFFER designers' finding that this face kind accounts for 70 of the 85 refusals of inside bodies in PR 7225's sample. It is the source fix for the limit refusal Ev flagged on PR 7225. P1 rather than P0: the refusal occurs only near the 1 km wall, so it is not a normal verb on normal geometry.

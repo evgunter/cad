@@ -36,9 +36,10 @@
 #    at run time, compared by hand: the wider census of raw bracket reads,
 #    measured on `work/boxfinish/nothing-stops-a-new-reader-from-consulting-a-box-values-bracket-outside-the-read-door.md`
 #    and not built here;
-#  - the value channel read inside geom-core's `sym` module through the
-#    field `.value` rather than the method (the module is the scalar's
-#    own and computes every operation on it);
+#  - the value channel read inside geom-core's `sym` module through
+#    `Sym::own_number`, visible to that module alone, rather than the
+#    method (the module is the scalar's own and computes every operation
+#    on it);
 #  - `demos/`, `benches/` and `tools/`, roots outside the workspace.
 set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
@@ -51,7 +52,7 @@ SYM=crates/geom-core/src/sym.rs
 DOOR=crates/geom-core/src/sym/read.rs
 # `file<TAB>statement` of every production `sign_within` call in the tier.
 DOOR_SITES=$(printf '%s\t%s\n' \
-  "$SYM" 'let numeric = self.value.sign_within(band);' \
+  "$SYM" 'let numeric = self.own_number().sign_within(band);' \
   "$DOOR" 'if let Ok(decided) = x.sign_within(band) {' \
   "$DOOR" 'answer = at.map(|x| (Method::Declined, x.sign_within(band)));')
 
@@ -107,8 +108,8 @@ gate_plant_clean() {
   cat > "$1/$SYM" <<'EOF'
 impl<T: Decide> Sym<T> {
     fn decide_sign(self, band: Band) -> Result<Decided, Indeterminate> {
-        let numeric = self.value.sign_within(band);
-        if let Some(read) = read::read(self.node, over, band, climbed) {
+        let numeric = self.own_number().sign_within(band);
+        if let Some(read) = read::read(self.node(), over, band, climbed) {
             return read;
         }
         numeric
@@ -132,7 +133,7 @@ EOF
 }
 
 plant_new_sign_read() {
-  printf 'fn elsewhere() { let s = self.value.sign_within(band); }\n' > "$1/crates/geom-core/src/sym/point.rs"
+  printf 'fn elsewhere() { let s = self.own_number().sign_within(band); }\n' > "$1/crates/geom-core/src/sym/point.rs"
 }
 
 plant_door_site_gone() {
