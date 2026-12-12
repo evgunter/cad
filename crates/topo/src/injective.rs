@@ -6830,7 +6830,30 @@ impl Trig {
                 // the distance to the spine and d̄² = (ρ + R)² + h² ≥ R²,
                 // so Q = ψ·(d + r)(d̄² − r²), the factor at least r(R² − r²)
                 // on a ring.
-                over(trig4(k, t), minor * (major - minor) * (major + minor))
+                if mutant("psi0") {
+                    return Some(at(0.0));
+                }
+                let div = if mutant("den1") {
+                    at(1.0)
+                } else if mutant("den_low") {
+                    minor * ((major - minor).powi(2) - minor.powi(2))
+                } else if mutant("den_big") {
+                    minor * (major + minor).powi(2) * at(4.0)
+                } else if mutant("den_r2") {
+                    minor * major.powi(2)
+                } else {
+                    minor * (major - minor) * (major + minor)
+                };
+                if mutant("q_rho") {
+                    // 4R²ρ² read as 4R²|w|²: d and d̄ both read off the axis.
+                    let w = square3(self.c - c, self.a, self.b);
+                    let mut k2 = harmonic_product(whole, whole);
+                    for i in 0..5 {
+                        k2[i] = k2[i] - w[i] * four;
+                    }
+                    return over(trig4(k2, t), div);
+                }
+                over(trig4(k, t), div)
             }
             Psi::Graph { .. } => None,
         }
@@ -12960,6 +12983,12 @@ fn left_is_above(forward: bool, column: Axis) -> bool {
 
 // --------------------------------------------------------- separators
 
+/// REVIEW PROBE: the mutant selected at run time by `TORUS_MUT`.
+fn mutant(name: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("TORUS_MUT").unwrap_or_default()) == name
+}
+
 /// A face's analytic carrier as a function of space, in metres, zero on
 /// the carrier (the face's nappe, on a cone). Each is a distance from the
 /// carrier's axis, centre, nappe or spine, less a radius, so a difference
@@ -13061,7 +13090,22 @@ impl Psi {
                     dir: axis,
                 }
                 .height_and_distance(p);
-                ((rho - major).powi(2) + h.powi(2)).sqrt() - minor
+                let d = ((rho - major).powi(2) + h.powi(2)).sqrt();
+                if mutant("sign") {
+                    minor - d
+                } else if mutant("nominor") {
+                    d
+                } else if mutant("shift") {
+                    d - minor + at(5e-8)
+                } else if mutant("shrink") {
+                    d - minor * at(0.99)
+                } else if mutant("shrink6") {
+                    d - minor * at(1.0 - 1e-6)
+                } else if mutant("far") {
+                    ((rho + major).powi(2) + h.powi(2)).sqrt() - minor
+                } else {
+                    d - minor
+                }
             }
             Self::Graph { .. } => return None,
         })
@@ -13127,9 +13171,21 @@ impl Psi {
                     dir: axis,
                 };
                 let (h, rho) = line.height_and_distance(p);
-                let across = radial(line.offset(p)).dot(square_to(axis.get(), v));
+                let across = if mutant("axis") {
+                    line.offset(p).dot(square_to(axis.get(), v)) / at(rho.hi())
+                } else {
+                    radial(line.offset(p)).dot(square_to(axis.get(), v))
+                };
                 let up = axis.get().dot(v) / axis.get().norm();
-                ((rho - major) * across + h * up) / ((rho - major).powi(2) + h.powi(2)).sqrt()
+                let d = ((rho - major).powi(2) + h.powi(2)).sqrt();
+                let d = if mutant("spine") { at(d.hi()) } else { d };
+                if mutant("rate_up") {
+                    ((rho - major) * across) / d
+                } else if mutant("rate_far") {
+                    ((rho + major) * across + h * up) / d
+                } else {
+                    ((rho - major) * across + h * up) / d
+                }
             }
             Self::Graph { m, t, slope, .. } => m.dot(v) - t.dot(v) * slope,
         }
@@ -13154,6 +13210,9 @@ impl Psi {
     fn gradient_norm(&self) -> Interval {
         match *self {
             Self::Linear { n, .. } | Self::Carrier(Implicit::Plane { n, .. }) => n.norm(),
+            Self::Carrier(Implicit::Torus { major, minor, .. }) if mutant("grad") => {
+                (major.powi(2) + minor.powi(2)).sqrt() / major
+            }
             Self::Carrier(
                 Implicit::Cylinder { .. } | Implicit::Sphere { .. } | Implicit::Torus { .. },
             ) => at(1.0),
@@ -13233,7 +13292,17 @@ impl Psi {
                     offset.dot(across) / offset.norm(),
                     axis.get().dot(v) / axis.get().norm(),
                 );
-                self.rate(p, a) + bend(offset, across) * (foot.x / foot.norm()) + bend(foot, moved)
+                if mutant("sec_axis") {
+                    self.rate(p, a) + bend(foot, moved)
+                } else if mutant("sec_half") {
+                    self.rate(p, a) + bend(offset, across) * (foot.x / foot.norm())
+                } else if mutant("sec_w1") {
+                    self.rate(p, a) + bend(offset, across) + bend(foot, moved)
+                } else {
+                    self.rate(p, a)
+                        + bend(offset, across) * (foot.x / foot.norm())
+                        + bend(foot, moved)
+                }
             }
             Self::Graph { .. } => return None,
         })
@@ -13870,13 +13939,28 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
         }
         // A ring: `R − r` was decided past the band where the torus was
         // minted ([`geom::RingTorus::of`]), and every lift keeps it so.
+        Surface::Torus { .. } if mutant("off") => return None,
+        Surface::Spindle { frame, .. } if mutant("spindle") => {
+            let (major, minor) = piece.surface.revolved_radii();
+            Implicit::Torus {
+                c: frame.origin(),
+                axis: frame.axis_unit(),
+                major,
+                minor,
+            }
+        }
         Surface::Torus { frame, ring } => {
             let (c, axis) = (frame.origin(), frame.axis_unit());
+            let (major, minor) = if mutant("swap") {
+                (ring.minor_radius(), ring.major_radius())
+            } else {
+                (ring.major_radius(), ring.minor_radius())
+            };
             Implicit::Torus {
                 c,
                 axis,
-                major: ring.major_radius(),
-                minor: ring.minor_radius(),
+                major,
+                minor,
             }
         }
         // The distance to the spine less `r` vanishes on the whole
@@ -14097,9 +14181,42 @@ fn first_order(
                 })
             };
             let pieces = other.pieces();
+            let trace = matches!(imp, Implicit::Torus { .. }) && std::env::var_os("TORUS_TRACE").is_some();
+            let zname = |p: &Presented<'_>| match &p.zero {
+                Zero::None => "None",
+                Zero::Side(..) => "Side",
+                Zero::Past(..) => "Past",
+                Zero::Corner(..) => "Corner",
+                Zero::Point(..) => "Point",
+                Zero::Through(..) => "Through",
+                Zero::Curve(..) => "Curve",
+            };
             let Some(reads) = each_piece(&pieces, signed) else {
+                if trace {
+                    eprintln!(
+                        "TORUS-ARM unsigned sep={:?} other={:?} zeros={:?}",
+                        sep.face,
+                        if sep.face == x.face { y.face } else { x.face },
+                        pieces.iter().map(|p| zname(p)).collect::<Vec<_>>()
+                    );
+                }
                 continue;
             };
+            if trace {
+                eprintln!(
+                    "TORUS-ARM signed sep={:?} other={:?} kind={} zeros={:?} reads={:?}",
+                    sep.face,
+                    if sep.face == x.face { y.face } else { x.face },
+                    match pieces.first().map(|p| p.surface) {
+                        Some(Surface::Plane { .. }) => "plane",
+                        Some(Surface::Torus { .. }) => "torus",
+                        Some(Surface::Cylinder { .. }) => "cylinder",
+                        _ => "other",
+                    },
+                    pieces.iter().map(|p| zname(p)).collect::<Vec<_>>(),
+                    reads.iter().map(|r| match r { Departs::Clear(_) => "Clear", Departs::At(..) => "At" }).collect::<Vec<_>>()
+                );
+            }
             for (p, read) in pieces.iter().zip(&reads) {
                 // Where the other face's cell lies along the edge, the side
                 // proved is the edge's turn, which tier 3 holds. A cell that
@@ -47646,6 +47763,212 @@ mod torus_carrier_rows {
                     && read.hi() <= truth * factor * (1.0 + 1e-9) + 1e-12,
                 "the ellipse at t = {t}: |ψ| {truth}, read {read:?}, factor {factor}"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod review_probe_rows {
+    //! REVIEW PROBES (PR 8652): printed readings, few asserts.
+    use super::*;
+
+    fn iv0(x: f64) -> Interval {
+        Interval::from_bounds(x, x)
+    }
+    fn band() -> Band {
+        Band::linear(geom_core::Tol::witness()).unwrap()
+    }
+    fn pt(x: f64, y: f64, z: f64) -> Point3<Interval> {
+        Point3::new(iv0(x), iv0(y), iv0(z))
+    }
+    fn torus(major: Interval, minor: Interval) -> Psi {
+        Psi::Carrier(Implicit::Torus {
+            c: pt(0.0, 0.0, 0.0),
+            axis: geom_core::UnitVec3::exact_z(),
+            major,
+            minor,
+        })
+    }
+    fn psi_at(q: Vec3<f64>, big: f64, small: f64) -> f64 {
+        (q.x.hypot(q.y) - big).hypot(q.z) - small
+    }
+    fn cell(surface: &Surface<Interval>, x: (f64, f64), y: (f64, f64)) -> Presented<'_> {
+        Presented {
+            surface,
+            map: Map::Chart,
+            x,
+            y,
+            zero: Zero::None,
+            corner: false,
+            cache: Cache::default(),
+        }
+    }
+    fn plane(o: (f64, f64, f64), n: (f64, f64, f64), u: (f64, f64, f64)) -> Surface<Interval> {
+        Surface::Plane {
+            frame: geom::Frame::new(
+                pt(o.0, o.1, o.2),
+                Vec3::new(iv0(n.0), iv0(n.1), iv0(n.2)),
+                Vec3::new(iv0(u.0), iv0(u.1), iv0(u.2)),
+            ),
+        }
+    }
+
+    #[test]
+    fn probe_a_spindle_lemon_and_axis_spine_cells() {
+        let arm = super::presentation_rows::arm(1.0);
+        let meridian = plane((0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0));
+        let spindle = torus(iv0(0.25), iv0(1.0));
+        for (what, x) in [
+            ("lemon sheet rho=0.75", (0.74, 0.76)),
+            ("apple sheet rho=1.25", (1.24, 1.26)),
+        ] {
+            let c = cell(&meridian, x, (-0.01, 0.01));
+            let img = c.whole();
+            println!(
+                "[review A] spindle(R=.25,r=1) cell across {what}: image {img:?} signed {:?}",
+                signed(&spindle, None, &c, None, arm, band())
+            );
+        }
+        let ring = torus(iv0(2.0), iv0(0.5));
+        for (what, x) in [
+            ("the axis", (-0.01, 0.01)),
+            ("the spine", (1.99, 2.01)),
+            ("touching the axis", (0.0, 0.02)),
+        ] {
+            let c = cell(&meridian, x, (-0.01, 0.01));
+            println!(
+                "[review A] ring cell across {what}: signed {:?} value {:?}",
+                signed(&ring, None, &c, None, arm, band()),
+                ring.value(c.whole())
+            );
+        }
+    }
+
+    #[test]
+    fn probe_b_tangent_at_a_point() {
+        let arm = super::presentation_rows::arm(1.0);
+        let ring = torus(iv0(2.0), iv0(0.5));
+        let tangent = plane((2.5, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0));
+        for (what, x, y) in [
+            ("across the touch", (-2e-3, 2e-3), (-2e-3, 2e-3)),
+            ("reaching the touch", (0.0, 4e-3), (-2e-3, 2e-3)),
+            ("in band beside it", (1e-5, 3e-5), (-1e-5, 1e-5)),
+            ("3e-8 off beside it", (2e-4, 3e-4), (-1e-5, 1e-5)),
+            ("clear beside it", (6e-3, 1e-2), (-2e-3, 2e-3)),
+        ] {
+            let c = cell(&tangent, x, y);
+            println!(
+                "[review B] plane x=R+r, cell {what}: image {:?} signed {:?}",
+                c.whole(),
+                signed(&ring, None, &c, None, arm, band())
+            );
+        }
+    }
+
+    #[test]
+    fn probe_c_interval_radii() {
+        let wide = torus(Interval::from_bounds(1.9, 2.1), Interval::from_bounds(0.4, 0.6));
+        println!(
+            "[review C] wide radii value at (2.5,0,0): {:?}",
+            wide.value(pt(2.5, 0.0, 0.0))
+        );
+        let meridian = Trig {
+            c: pt(2.0, 0.0, 0.0),
+            a: Vec3::new(iv0(0.5), iv0(0.0), iv0(0.0)),
+            b: Vec3::new(iv0(0.0), iv0(0.0), iv0(0.5)),
+        };
+        println!(
+            "[review C] wide radii Trig::psi on the nominal meridian: {:?}",
+            meridian.psi(&wide, Interval::from_bounds(0.0, 1.0))
+        );
+        let straddle = torus(Interval::from_bounds(0.9, 1.1), iv0(1.0));
+        println!(
+            "[review C] R-r straddling zero: Trig::psi {:?} value {:?} rate {:?}",
+            meridian.psi(&straddle, Interval::from_bounds(0.0, 1.0)),
+            straddle.value(pt(2.0, 0.0, 0.0)),
+            straddle.rate(pt(2.0, 0.0, 0.0), Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)))
+        );
+        // A slightly wide ring: the bound must hold |psi| for every member.
+        let e = 1e-6;
+        let near = torus(
+            Interval::from_bounds(2.0 - e, 2.0 + e),
+            Interval::from_bounds(0.5 - e, 0.5 + e),
+        );
+        let off = Trig {
+            c: pt(2.0, 0.0, 0.0),
+            a: Vec3::new(iv0(0.55), iv0(0.0), iv0(0.0)),
+            b: Vec3::new(iv0(0.0), iv0(0.0), iv0(0.55)),
+        };
+        let read = off.psi(&near, iv0(0.7)).unwrap();
+        let worst = 0.05 + 2.0 * e;
+        println!("[review C] near-point radii, circle 0.05 off: read {read:?}, worst member |psi| {worst}");
+        assert!(read.hi() >= worst, "the bound under-reads a member");
+    }
+
+    #[test]
+    fn probe_d_second_against_finite_differences() {
+        let ring = torus(iv0(2.0), iv0(0.5));
+        let (c, a, b) = (
+            Vec3::new(0.4, -0.3, 0.2),
+            Vec3::new(2.1, 0.3, 0.5),
+            Vec3::new(-0.2, 1.7, 0.6),
+        );
+        let g = |t: f64| c + a * t.cos() + b * t.sin();
+        let f = |t: f64| psi_at(g(t), 2.0, 0.5);
+        let mut worst = 0.0_f64;
+        let mut seen = 0;
+        for k in 0..200 {
+            let t = f64::from(k) * 0.0314;
+            let q = g(t);
+            if q.x.hypot(q.y) < 0.2 || (q.x.hypot(q.y) - 2.0).hypot(q.z) < 0.1 {
+                continue;
+            }
+            seen += 1;
+            let v = b * t.cos() - a * t.sin();
+            let acc = -(a * t.cos() + b * t.sin());
+            let h = 1e-4;
+            let fd2 = (f(t + h) - 2.0 * f(t) + f(t - h)) / (h * h);
+            let fd1 = (f(t + h) - f(t - h)) / (2.0 * h);
+            let p = pt(q.x, q.y, q.z);
+            let second = ring.second(p, v.map(iv0), acc.map(iv0)).unwrap();
+            let rate = ring.rate(p, v.map(iv0));
+            let e2 = (second.lo() - fd2).abs().max((second.hi() - fd2).abs());
+            let e1 = (rate.lo() - fd1).abs().max((rate.hi() - fd1).abs());
+            worst = worst.max(e2).max(e1);
+            assert!(e2 < 1e-4 * (1.0 + fd2.abs()), "second at t={t}: {second:?} vs fd {fd2}");
+            assert!(e1 < 1e-6 * (1.0 + fd1.abs()), "rate at t={t}: {rate:?} vs fd {fd1}");
+            // containment over a box
+            let eta = 1e-5;
+            let s = |x: f64| Interval::from_bounds(x - eta, x + eta);
+            let pb = Point3::new(s(q.x), s(q.y), s(q.z));
+            let sb = ring.second(pb, v.map(iv0), acc.map(iv0)).unwrap();
+            assert!(sb.lo() <= fd2 + 1e-4 * (1.0 + fd2.abs()) && fd2 - 1e-4 * (1.0 + fd2.abs()) <= sb.hi());
+        }
+        println!("[review D] {seen} points on a tilted ellipse; worst |arm - fd| {worst:e}");
+    }
+
+    #[test]
+    fn probe_f_a_circle_tangent_to_the_tube() {
+        let ring = torus(iv0(2.0), iv0(0.5));
+        let touching = Trig {
+            c: pt(2.8, 0.0, 0.0),
+            a: Vec3::new(iv0(0.3), iv0(0.0), iv0(0.0)),
+            b: Vec3::new(iv0(0.0), iv0(0.0), iv0(0.3)),
+        };
+        let pi = core::f64::consts::PI;
+        for w in [1e-5, 1e-3, 1e-2, 0.5] {
+            let read = touching.psi(&ring, Interval::from_bounds(pi - w, pi + w)).unwrap();
+            let truth = psi_at(
+                Vec3::new(2.8 + 0.3 * (pi + w).cos(), 0.0, 0.3 * (pi + w).sin()),
+                2.0,
+                0.5,
+            );
+            println!(
+                "[review F] tangent circle over pi±{w}: read {read:?}, |psi| at the end {truth:e}, is_zero {}",
+                is_zero(read, band())
+            );
+            assert!(read.hi() >= truth.abs());
         }
     }
 }

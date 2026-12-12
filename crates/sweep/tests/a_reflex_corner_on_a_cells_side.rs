@@ -559,3 +559,83 @@ fn the_notched_half_donut_is_embedded_at_f64() {
         &mirrored,
     );
 }
+
+// ------------------------------------------------------------ REVIEW PROBES (PR 8652)
+
+fn review_grafts<T: Scalar>(scalar: &str) {
+    let turn = Affine3::rotation_about_axis(
+        Point3::new(0.3, -0.2, 0.1),
+        Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+        0.7,
+    );
+    let rect = |r0: f64, r1: f64, y0: f64, y1: f64| {
+        revolved::<T>(profile::test_support::bulge_loop(vec![
+            (Point2::new(r0, y0).map(T::from_f64), T::zero()),
+            (Point2::new(r1, y0).map(T::from_f64), T::zero()),
+            (Point2::new(r1, y1).map(T::from_f64), T::zero()),
+            (Point2::new(r0, y1).map(T::from_f64), T::zero()),
+        ]))
+    };
+    let only = std::env::var("REVIEW_ONLY").ok();
+    let others: Vec<(&str, Box<dyn Fn() -> AtRestBody<T>>)> = vec![
+        ("X1 box through the outer tube wall", Box::new(|| boxed::<T>((2.2, 3.0), (-0.2, 0.2), (-0.3, 0.3)))),
+        ("X2 box across the top of the tube", Box::new(|| boxed::<T>((1.8, 2.2), (0.3, 0.9), (-0.3, 0.3)))),
+        ("X3 coaxial cylinder wall through the tube", Box::new(|| rect(1.0, 2.2, -0.2, 0.9))),
+        ("T1 box resting on the top parallel", Box::new(|| boxed::<T>((-3.0, 3.0), (0.5, 1.0), (-3.0, 3.0)))),
+        ("T2 box touching the outer equator at a point", Box::new(|| boxed::<T>((2.5, 3.0), (-1.0, 1.0), (-1.0, 1.0)))),
+        ("T3 coaxial cylinder tangent along the outer equator", Box::new(|| rect(2.5, 3.0, -1.0, 1.0))),
+        ("N1 box 3e-9 above the top parallel", Box::new(|| boxed::<T>((-3.0, 3.0), (0.5 + 3e-9, 1.0), (-3.0, 3.0)))),
+        ("N2 box 1e-7 above the top parallel", Box::new(|| boxed::<T>((-3.0, 3.0), (0.5 + 1e-7, 1.0), (-3.0, 3.0)))),
+        ("N3 box 1e-7 into the top parallel", Box::new(|| boxed::<T>((-3.0, 3.0), (0.5 - 1e-7, 1.0), (-3.0, 3.0)))),
+        ("C1 box a millimetre clear of the top", Box::new(|| boxed::<T>((-3.0, 3.0), (0.501, 1.0), (-3.0, 3.0)))),
+    ];
+    for (what, other) in &others {
+        if only.as_deref().is_some_and(|o| !what.starts_with(o)) {
+            continue;
+        }
+        for pose in ["as built", "turned"] {
+            let (mut t, mut o) = (ring::<T>(2.0, 0.5), other());
+            if pose == "turned" {
+                t = moved(&t, &turn);
+                o = moved(&o, &turn);
+            }
+            let mut body: Body<T> = t.into_body();
+            topo::graft_disjoint(&mut body, &o.into_body()).expect("the other grafts");
+            let started = std::time::Instant::now();
+            let got = match topo::geometric(&body, tol()) {
+                Err(f) => format!("tier 3 refuses: {}", format!("{f:?}").chars().take(100).collect::<String>()),
+                Ok(of) => {
+                    let v = topo::clearance::embedded(
+                        &of,
+                        body.faces().map(|(k, _)| k).collect(),
+                        geom_core::Band::linear(tol()).unwrap(),
+                        Budgets { max_cell_depth: DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: BUDGET },
+                    )
+                    .verdict;
+                    let kinds = match &v {
+                        Embedding::Refused(EngineRefusal::Uncertified { a, b, .. }) => {
+                            format!(" kinds [{}, {}]", kind(&body, *a), kind(&body, *b))
+                        }
+                        _ => String::new(),
+                    };
+                    format!("{}{kinds}", format!("{v:?}").chars().take(110).collect::<String>())
+                }
+            };
+            println!(
+                "[review G] eps {:e} {scalar} {what}, {pose}: {got} ({:.2}s)",
+                tol().eps(),
+                started.elapsed().as_secs_f64()
+            );
+        }
+    }
+}
+
+#[test]
+fn review_probe_grafts_f64() {
+    review_grafts::<f64>("f64");
+}
+
+#[test]
+fn review_probe_grafts_interval() {
+    review_grafts::<Interval>("Interval");
+}
