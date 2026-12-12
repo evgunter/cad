@@ -7,12 +7,14 @@
 //!
 //! - **Cylinder** (radius r): for p = Σλᵢxᵢ with |xᵢ⊥| = r, convexity
 //!   gives |p⊥| ≤ r (no outward deviation) and
-//!   dist(p, cyl) = r − |p⊥| ≤ r − dist(axis, T). Exact line–triangle
-//!   distance ⇒ certificate `r − dist(axis, T)`.
+//!   dist(p, cyl) = r − |p⊥| ≤ r − dist(axis, T). Certificate
+//!   `r − dist(axis, T)`, read as the sagitta of the shadow's longest
+//!   chord, or `r` where the axis meets the triangle ([`cert_cylinder`]).
 //! - **Sphere** (center c, radius r): vertices on the sphere put the
 //!   triangle inside the ball; dist(p, sphere) = r − |p − c| ≤
-//!   r − dist(c, T). Certificate `r − dist(c, T)` (exact
-//!   point–triangle distance). Handles pole-fan triangles with no UV
+//!   r − dist(c, T). Certificate `r − dist(c, T)`, read as the sagitta
+//!   of the triangle's circumcircle or of its longest side
+//!   ([`cert_sphere`]). Handles pole-fan triangles with no UV
 //!   involvement.
 //! - **Cone** (half-angle α): the flat triangle's own deviation, in
 //!   closed form: the largest sag of its three chords, or its height
@@ -39,19 +41,13 @@
 //!   parametric patch spans only the other corners' `u`.
 //! - **Plane**: affine — deviation 0, no certificate needed.
 //!
-//! Two additive slacks sit outside all bounds, documented in the crate
-//! docs: boundary vertices carry the kernel's ≤ ε carrier residual
-//! (they lie on certified carriers, not exactly on the surface), and
-//! f64 rounding of the evaluations. Sizing takes no margin for them
-//! (`crates/mesh/README.md` `[mesh.sizing]`), so a lane's worst
-//! triangle can certify at δ to the last bit. The verdict therefore
-//! charges a certificate's own rounding to the promise's "+ rounding"
-//! rather than to δ: [`verdict`] compares a bound against δ plus
-//! [`rounding_allowance`] of the magnitude the bound was computed
-//! from ([`position_scale`], [`uv_scale`], [`cone_scale`]), and refuses
-//! to absorb an allowance that is not small against δ and ε.
+//! Boundary vertices carry the kernel's ≤ ε carrier residual (they lie
+//! on certified carriers, not exactly on the surface), the slack the
+//! crate docs state. Each certificate is read from the triangle's own
+//! corners in a form that cancels nothing where its value is decided
+//! (a sagitta in its distance form), and is computed as if exact;
+//! [`verdict`] compares it against δ.
 
-use crate::sizing::Eps;
 use geom_core::{Point3, Vec3};
 
 /// **The distance from `p` to the triangle `abc`**, the same to the bit
@@ -216,28 +212,153 @@ pub fn dist_line_triangle(
     dist_point_triangle(Point3::origin(), shadow(a), shadow(b), shadow(c))
 }
 
-/// Cylinder certificate: `r − dist(axis, T)`, at least 0 (a corner
-/// outside the cylinder by its carrier residual reads a distance past
-/// `r`). NaN for an input that is not finite ([`all_finite`]).
+/// **Cylinder certificate: the deviation of a flat triangle with its
+/// corners on the cylinder**, `r − dist(axis, T)`, read as a chord's
+/// sagitta ([`crate::sizing::sagitta`]): the triangle's shadow across
+/// the axis is inscribed in the circle of radius `r` about the axis's
+/// point, so where that point is inside the shadow the deviation is `r`,
+/// and elsewhere the shadow's nearest point to it is on its longest
+/// side, a chord, whose sagitta is the deviation. Every length is read
+/// from differences of the triangle's own corners and the axis placed
+/// beside them ([`axis_beside`]), so nothing rounds at the corners'
+/// distance from the origin or from the frame's origin, and the
+/// sagitta's distance form cancels nothing.
+///
+/// It assumes the corners are on the cylinder (a boundary corner's
+/// carrier residual is the crate's stated slack, module docs). NaN for an
+/// input that is not finite ([`all_finite`]), a zero axis, and corners
+/// whose differences pass `f64`'s range.
 pub fn cert_cylinder(origin: Point3<f64>, axis: Vec3<f64>, r: f64, tri: [Point3<f64>; 3]) -> f64 {
     let points = tri.iter().chain([&origin]).flat_map(|p| [p.x, p.y, p.z]);
     if !all_finite(points.chain([axis.x, axis.y, axis.z, r])) {
         return f64::NAN;
     }
-    worse(
-        r - dist_line_triangle(origin, axis, tri[0], tri[1], tri[2]),
-        0.0,
-    )
+    let (foot, across) = axis_beside(origin, axis, tri);
+    let shadow = in_one_order(tri).map(|p| across(p - foot));
+    if !all_finite(shadow.iter().flat_map(|v| [v.x, v.y, v.z])) {
+        return f64::NAN;
+    }
+    // The axis's point, the shadow plane's origin, is inside the shadow
+    // where it is on one side of every side: where the three turns
+    // between the corners' offsets from the axis, `pᵢ × pⱼ`, have one
+    // sign (its weights there). Each is a product of lengths near `r`, so
+    // it keeps its sign where two corners share a ruling: the two turns
+    // from that pair to the third then have opposite signs. A shadow
+    // holding the centre of the circle it is inscribed in has a side of
+    // at least `√3·r`, whose sagitta is at least `r/2`; a shadow with no
+    // such side (three corners on one ruling, whose turns are all nought)
+    // holds no centre.
+    let widest = widest_chord(r, shadow);
+    let turn = |i: usize, j: usize| shadow[i].cross(shadow[j]).dot(axis);
+    let turns = [turn(0, 1), turn(1, 2), turn(2, 0)];
+    let one_sign = turns.iter().all(|&t| t > 0.0) || turns.iter().all(|&t| t < 0.0);
+    finite_or_nan(if one_sign && 2.0 * widest >= r {
+        r
+    } else {
+        widest
+    })
 }
 
-/// Sphere certificate: `r − dist(center, T)`, at least 0 and NaN as
-/// [`cert_cylinder`]'s.
+/// **Sphere certificate: the deviation of a flat triangle with its
+/// corners on the sphere**, `r − dist(center, T)`, read as a chord's
+/// sagitta ([`crate::sizing::sagitta`]). The triangle is inscribed in
+/// its circumcircle, about the centre's foot on its plane. Where the
+/// foot is inside the triangle (every angle under a right one) the
+/// deviation is the sagitta of a chord of half-length the circumradius
+/// at the plane's distance from the centre; the circumradius is read as
+/// the longest side over twice the sine of the angle across it, the
+/// angle between the two shorter sides, which is sixty degrees or more,
+/// so their cross product keeps its digits. Elsewhere the nearest point
+/// is on the longest side, whose sagitta is the deviation. Every length
+/// is read from differences of the corners, so nothing rounds at their
+/// distance from the origin, and the sagitta's distance form cancels
+/// nothing.
+///
+/// It assumes the corners are on the sphere, as [`cert_cylinder`] does.
+/// NaN as [`cert_cylinder`]'s.
 pub fn cert_sphere(center: Point3<f64>, r: f64, tri: [Point3<f64>; 3]) -> f64 {
     let points = tri.iter().chain([&center]).flat_map(|p| [p.x, p.y, p.z]);
     if !all_finite(points.chain([r])) {
         return f64::NAN;
     }
-    worse(r - dist_point_triangle(center, tri[0], tri[1], tri[2]), 0.0)
+    let corners = in_one_order(tri).map(|p| p - center);
+    let i = longest_side(corners);
+    let (from, end, apex) = (corners[i], corners[(i + 1) % 3], corners[(i + 2) % 3]);
+    let side = end - from;
+    // The two shorter sides, out of the corner across the longest.
+    let (to_from, to_end) = (from - apex, end - apex);
+    let acute = (0..3).all(|i| {
+        let p = corners[i];
+        (corners[(i + 1) % 3] - p).dot(corners[(i + 2) % 3] - p) > 0.0
+    });
+    if !acute {
+        return finite_or_nan(widest_chord(r, corners));
+    }
+    let normal = to_from.cross(to_end);
+    let circumradius = side.norm() * to_from.norm() * to_end.norm() / (2.0 * normal.norm());
+    let plane = (apex.dot(normal) / normal.norm()).abs();
+    finite_or_nan(crate::sizing::sagitta(r, circumradius, plane))
+}
+
+/// The corners in one order, so every order of them reads the same.
+fn in_one_order(mut tri: [Point3<f64>; 3]) -> [Point3<f64>; 3] {
+    tri.sort_by(|s, t| {
+        s.x.total_cmp(&t.x)
+            .then(s.y.total_cmp(&t.y))
+            .then(s.z.total_cmp(&t.z))
+    });
+    tri
+}
+
+/// Which corner the longest of a triangle's sides starts at, the side
+/// from corner `i` to corner `i + 1`; the first of equal ones.
+fn longest_side(corners: [Vec3<f64>; 3]) -> usize {
+    let length = |i: usize| (corners[(i + 1) % 3] - corners[i]).norm();
+    (1..3).fold(0, |best, i| if length(i) > length(best) { i } else { best })
+}
+
+/// The largest of the three sides' sagittas ([`chord_sagitta`]): the
+/// longest side's, read as the largest so that sides of lengths equal
+/// to their rounding are each read.
+fn widest_chord(r: f64, corners: [Vec3<f64>; 3]) -> f64 {
+    (0..3)
+        .map(|i| chord_sagitta(r, corners[i], corners[(i + 1) % 3] - corners[i]))
+        .fold(0.0, worse)
+}
+
+/// The sagitta of the chord from `from` along `side`, on a circle of
+/// radius `r` about the origin: its half-length, and its distance from
+/// the origin read as the cross product's over the chord's length.
+fn chord_sagitta(r: f64, from: Vec3<f64>, side: Vec3<f64>) -> f64 {
+    let length = side.norm();
+    if length == 0.0 {
+        return 0.0;
+    }
+    crate::sizing::sagitta(r, 0.5 * length, from.cross(side).norm() / length)
+}
+
+/// **The line through `origin` along `axis`, read beside the triangle**:
+/// the line's foot across from the first of the corners in one order
+/// ([`in_one_order`]), and the part of a vector across the line. The
+/// foot rounds once, at the corner's distance from `origin`; each
+/// corner's offset from it is no longer than the triangle's own reach
+/// from the line, so its part across the line cancels only that.
+fn axis_beside(
+    origin: Point3<f64>,
+    axis: Vec3<f64>,
+    tri: [Point3<f64>; 3],
+) -> (Point3<f64>, impl Fn(Vec3<f64>) -> Vec3<f64>) {
+    // `axis` rescaled to its binade, so any finite length reads alike.
+    let e = axis * (1.0 / binade(axis.x.abs().max(axis.y.abs()).max(axis.z.abs())));
+    let along = move |w: Vec3<f64>| e * (w.dot(e) / e.norm_squared());
+    let foot = origin + along(in_one_order(tri)[0] - origin);
+    (foot, move |w: Vec3<f64>| w - along(w))
+}
+
+/// `value` where it is finite, else NaN: a length past `f64`'s range on
+/// the way is a refusal, never a number.
+fn finite_or_nan(value: f64) -> f64 {
+    if value.is_finite() { value } else { f64::NAN }
 }
 
 /// **Cone certificate: the deviation of a flat triangle with its corners
@@ -292,13 +413,10 @@ pub fn cert_sphere(center: Point3<f64>, r: f64, tri: [Point3<f64>; 3]) -> f64 {
 /// itself, about `10⁻¹⁶·|Δu|` absolute. That is relative to the chord's
 /// own sag while `Δu` is not within that of a whole turn: at corners a
 /// whole number of turns apart to `10⁻⁸` rad the sag (of order `10⁻³²` of
-/// the radius) is read 87 % short, and across a hundred turns the loss
-/// passes the verdict's allowance. So the chord term holds to its own
-/// rounding for `|Δu|` up to a turn less a few `10⁻⁸`. Within those
-/// `10⁻⁸` of one turn the shortfall is that 87 % of a sag of order
-/// `10⁻³²` of the radius, under the verdict's allowance, which only a
-/// hundred turns' loss passes; so the bound holds to the allowance up to
-/// one turn. The chart lane keeps a side within that: a face's sides
+/// the radius) is read 87 % short. So the chord term holds to its own
+/// rounding for `|Δu|` up to a turn less a few `10⁻⁸`, and within those
+/// `10⁻⁸` of one turn it is short by at most a sag of order `10⁻³²` of
+/// the radius, far below a coordinate's own spacing. The chart lane keeps a side within that: a face's sides
 /// join points of one chart box, which is at most a turn
 /// wide (a loop that winds about the axis refuses at the domain door,
 /// `TessellateError::DomainUnread`; a seam walked both ways spans one
@@ -500,100 +618,34 @@ fn abs_sin_max(v0: f64, v1: f64) -> f64 {
     }
 }
 
-/// The rounding a certificate is allowed beyond δ, in units of the
-/// f64 epsilon of the magnitude it was computed from. **Certificate
-/// resolution.**
-///
-/// A certificate is a few dozen f64 operations, each exact to half an
-/// ulp of its own result. The ones that matter are the subtractions
-/// that cancel: `r − dist(axis, T)` cancels two lengths of the size of
-/// the vertex coordinates, `1 − cos(Δu/2)` cancels at 1, and a UV
-/// extent `u₁ − u₀` cancels at `|u|`. Each such step carries at most an
-/// ulp or two of the cancelled magnitude, and 8 bounds their sum with
-/// room; the worst overshoot measured at a δ chosen to land a
-/// cylinder's worst triangle on δ exactly (an n-gon rim) is half an
-/// ulp. It is the promise's "+ rounding", not a margin on δ: no step
-/// reads it.
-pub const ROUNDING_ULPS: f64 = 8.0;
-
-/// How small the allowance must stay against both δ and the kernel ε
-/// for the verdict to apply it: a quarter of the smaller. **Certificate
-/// resolution.**
-///
-/// Applying the allowance says "this triangle is within δ, and f64
-/// cannot tell the last bits"; that is honest only while those bits are
-/// far below anything the promise or the model resolves. A quarter of
-/// the smaller of δ and ε keeps the absorbed rounding a minor term of
-/// both, while leaving every body of ordinary extent (coordinates up to
-/// ~1e2 m at the ε = 1e-12 row: 8·2.2e-16·100 ≈ 1.8e-13 = 0.18 ε) free
-/// to certify at the edge. Past it the coordinates are too large, or δ
-/// or ε too small, for f64 to certify the triangle at all, and the face
-/// refuses typed ([`TessellateError::RoundingUnresolved`]) rather than
-/// absorbing a rounding term that rivals what it certifies.
-///
-/// [`TessellateError::RoundingUnresolved`]: crate::types::TessellateError::RoundingUnresolved
-pub(crate) const ALLOWANCE_SHARE: f64 = 0.25;
-
-/// [`ROUNDING_ULPS`] epsilons of `scale`.
-pub(crate) fn rounding_allowance(scale: f64) -> f64 {
-    ROUNDING_ULPS * f64::EPSILON * scale
-}
-
 /// What the certificate verdict found for one triangle.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Verdict {
-    /// Within δ, or past it only by its own rounding while that rounding
-    /// is small ([`ALLOWANCE_SHARE`]).
+    /// Within δ.
     Certified,
-    /// Past δ by more than its rounding, or NaN.
+    /// Past δ, or NaN.
     Exceeded,
-    /// Past δ only by its rounding, but that rounding is not small
-    /// against δ or ε: f64 cannot certify this triangle honestly.
-    Unresolved {
-        /// The rounding allowance the verdict would have had to absorb.
-        allowance: f64,
-    },
 }
 
-/// **The one certificate verdict**: whether `bound`, computed at the
-/// magnitude `scale`, certifies the triangle within `delta`. The
-/// allowance is consulted only when the bound is past δ — a triangle
-/// within δ needs none — and it is applied only while it is small
-/// against both δ and `eps`; otherwise the verdict says so
-/// ([`Verdict::Unresolved`]) instead of absorbing it.
-pub(crate) fn verdict(bound: f64, delta: f64, scale: f64, eps: Eps) -> Verdict {
-    if bound.is_nan() {
-        return Verdict::Exceeded;
-    }
+/// **The one certificate verdict**: whether `bound` certifies the
+/// triangle within `delta`.
+pub(crate) fn verdict(bound: f64, delta: f64) -> Verdict {
     if bound <= delta {
-        return Verdict::Certified;
-    }
-    let allowance = rounding_allowance(scale);
-    if bound > delta + allowance {
-        return Verdict::Exceeded;
-    }
-    let measured = allowance / ALLOWANCE_SHARE;
-    if measured <= delta && eps.dominates(measured) {
         Verdict::Certified
     } else {
-        Verdict::Unresolved { allowance }
+        Verdict::Exceeded
     }
 }
 
 /// **A face's certificate verdict, over its triangles**: the worst bound
 /// (a NaN kept once met, [`worse`]: what a refusal reports is what
-/// refused), whether some triangle's bound is [`Verdict::Exceeded`] at its
-/// own rounding magnitude, and the largest allowance an
-/// [`Verdict::Unresolved`] triangle would have had to absorb. An exceeded
-/// triangle outranks an unresolved one. The one reading of a face's
-/// triangles the chart lane makes (its lattice arms and its walk), kept
-/// per triangle rather than read off the worst
-/// bound: [`verdict`] reads each bound at its own magnitude.
+/// refused), and whether some triangle's bound is [`Verdict::Exceeded`].
+/// The one reading of a face's triangles the chart lane makes (its
+/// lattice arms and its walk).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FaceVerdict {
     worst: f64,
     exceeded: bool,
-    unresolved: Option<f64>,
 }
 
 impl FaceVerdict {
@@ -602,22 +654,14 @@ impl FaceVerdict {
         Self {
             worst: 0.0,
             exceeded: false,
-            unresolved: None,
         }
     }
 
-    /// Reads one triangle's `bound`, computed at magnitude `scale`, at
-    /// `delta`: its [`verdict`], which this face's verdict takes in.
-    pub(crate) fn read(&mut self, bound: f64, delta: f64, scale: f64, eps: Eps) -> Verdict {
-        let verdict = verdict(bound, delta, scale, eps);
-        match verdict {
-            Verdict::Certified => {}
-            Verdict::Exceeded => self.exceeded = true,
-            Verdict::Unresolved { allowance } => {
-                self.unresolved =
-                    Some(self.unresolved.map_or(allowance, |a: f64| a.max(allowance)));
-            }
-        }
+    /// Reads one triangle's `bound` at `delta`: its [`verdict`], which
+    /// this face's verdict takes in.
+    pub(crate) fn read(&mut self, bound: f64, delta: f64) -> Verdict {
+        let verdict = verdict(bound, delta);
+        self.exceeded |= verdict == Verdict::Exceeded;
         self.worst = worse(self.worst, bound);
         verdict
     }
@@ -628,12 +672,11 @@ impl FaceVerdict {
     }
 
     /// The face's refusal, if it has one: `CertificateExceeded` where a
-    /// triangle exceeded `delta`, else `RoundingUnresolved` where one could
-    /// not be resolved.
+    /// triangle exceeded `delta`.
     ///
     /// # Errors
     ///
-    /// Those two.
+    /// That one.
     pub(crate) fn refusal(
         &self,
         face: topo::FaceKey,
@@ -646,76 +689,8 @@ impl FaceVerdict {
                 requested: delta,
             });
         }
-        if let Some(allowance) = self.unresolved {
-            return Err(crate::types::TessellateError::RoundingUnresolved {
-                face,
-                bound: self.worst,
-                requested: delta,
-                allowance,
-            });
-        }
         Ok(())
     }
-}
-
-/// The magnitude a position certificate ([`cert_cylinder`],
-/// [`cert_sphere`]) rounds at: the largest coordinate norm among the
-/// chart's anchor and the triangle's corners, since every distance it
-/// takes is a difference of those.
-pub(crate) fn position_scale(anchor: Point3<f64>, tri: [Point3<f64>; 3]) -> f64 {
-    (anchor - Point3::origin())
-        .norm()
-        .max(coordinate_scale(tri))
-}
-
-/// **A triangle's coordinate scale**: the largest of its three corners'
-/// norms (each corner's distance from the origin, not its largest
-/// coordinate), the magnitude a stored corner rounds at.
-pub(crate) fn coordinate_scale(tri: [Point3<f64>; 3]) -> f64 {
-    let norm = |p: Point3<f64>| (p - Point3::origin()).norm();
-    norm(tri[0]).max(norm(tri[1])).max(norm(tri[2]))
-}
-
-/// The magnitude a UV-extent certificate ([`cert_torus`], the NURBS
-/// lane's) rounds at. The bound is a sum of non-negative products of
-/// the extents, so its own arithmetic is relative to it; what is not is
-/// each extent `Δ = x₁ − x₀`, exact only to an ulp of `|x|`, which moves
-/// a term quadratic in it by `2·|x|/Δ` of itself.
-pub(crate) fn uv_scale(bound: f64, uv: [[f64; 2]; 3]) -> f64 {
-    let mut scale = 1.0;
-    for axis in 0..2 {
-        let (lo, hi, big) = uv.iter().fold(
-            (f64::INFINITY, f64::NEG_INFINITY, 0.0_f64),
-            |(lo, hi, big), p| (lo.min(p[axis]), hi.max(p[axis]), big.max(p[axis].abs())),
-        );
-        if hi > lo {
-            scale += 2.0 * big / (hi - lo);
-        }
-    }
-    bound * scale
-}
-
-/// The magnitude a cone triangle's verdict rounds at: `cos α·sin α·
-/// v_maxᵀ`, times `1 + π`. [`cert_cone`] is exact to the rounding of its
-/// own value; what rounds at this magnitude is the triangle it is handed:
-///
-/// - a lattice step is solved from `1 − cos(Δu/2)`, which cancels at 1
-///   (`sizing::cone_grid_step`), so the worst triangle's true sag sits
-///   within an ulp or two of `cos α·sin α·v_max` of δ, either side: the
-///   `1`;
-/// - a lattice azimuth is exact to an ulp of itself, which moves a
-///   step-wide chord's sag by `cos α·sin α·v·|u|·Δu·ε/4`: the `π`, which
-///   with the verdict's eight ulps covers `|u|·Δu ≤ 32π`, a chart of
-///   eighteen turns at the angular cap and more at a finer step.
-///
-/// Past that a triangle landing on δ reads as exceeded, a refusal and
-/// never a pass.
-pub(crate) fn cone_scale(half_angle: f64, uv: [[f64; 2]; 3]) -> f64 {
-    let v_max = uv.iter().fold(0.0_f64, |m, p| m.max(p[1].abs()));
-    geom_core::Real::cos(half_angle)
-        * geom_core::Real::sin(half_angle)
-        * v_max
-        * (1.0 + core::f64::consts::PI)
 }
 
 #[cfg(test)]
@@ -723,55 +698,36 @@ pub(crate) fn cone_scale(half_angle: f64, uv: [[f64; 2]; 3]) -> f64 {
 mod tests {
     use super::*;
 
-    /// **The verdict's edges** ([`verdict`]): δ itself certifies; a
-    /// bound within [`ROUNDING_ULPS`] epsilons of its magnitude past δ
-    /// certifies while that allowance is small against δ and ε; one past
-    /// the allowance is exceeded; NaN and infinity never certify. And the
-    /// flag: at a magnitude whose allowance rivals ε (a body ~1e4 m from
-    /// the origin at ε = 1e-12), or rivals δ (δ = 1e-15 at unit scale),
-    /// the same overshoot is [`Verdict::Unresolved`], naming the
-    /// allowance, not certified.
+    /// **The verdict's edges** ([`verdict`]): δ itself certifies, the
+    /// next bound up is exceeded at every magnitude of δ, and NaN and
+    /// infinity never certify.
     #[test]
-    fn the_verdict_admits_its_own_rounding_only_while_it_is_small() {
-        let unit = f64::EPSILON;
-        let eps = Eps::exactly(1e-9);
-        assert_eq!(verdict(0.5, 1.0, 1.0, eps), Verdict::Certified);
-        assert_eq!(
-            verdict(1.0, 1.0, 1.0, eps),
-            Verdict::Certified,
-            "δ certifies"
-        );
-        assert_eq!(
-            verdict(1e-3 * (1.0 + 2.0 * unit), 1e-3, 1.0, eps),
-            Verdict::Certified,
-            "rounding past δ certifies while the allowance is small"
-        );
-        assert_eq!(
-            verdict(1e-3 + 16.0 * unit, 1e-3, 1.0, eps),
-            Verdict::Exceeded,
-            "past the allowance is exceeded"
-        );
-        assert_eq!(verdict(f64::NAN, 1.0, 1.0, eps), Verdict::Exceeded);
-        assert_eq!(verdict(f64::INFINITY, 1.0, 1.0, eps), Verdict::Exceeded);
-        // Far from the origin at a fine ε: the allowance (8·ε·1e4 ≈ 1.8e-11)
-        // is past a quarter of ε = 1e-12.
-        let fine = Eps::exactly(1e-12);
-        let far = 1e4;
-        assert_eq!(
-            verdict(1e-3 + 1e-12, 1e-3, far, fine),
-            Verdict::Unresolved {
-                allowance: rounding_allowance(far)
-            },
-            "a large allowance is flagged, not absorbed"
-        );
-        // A δ near the f64 floor at unit scale: the allowance rivals δ.
-        assert!(matches!(
-            verdict(1e-15 * (1.0 + 1e-3), 1e-15, 1.0, eps),
-            Verdict::Unresolved { .. }
-        ));
-        // The same overshoot at an ordinary magnitude certifies.
-        assert_eq!(verdict(1e-3 + 1e-18, 1e-3, 1.0, fine), Verdict::Certified);
+    fn the_verdict_certifies_to_delta_and_no_further() {
+        for delta in [1e-15, 1e-9, 1e-3, 1.0, 1e3] {
+            assert_eq!(verdict(0.5 * delta, delta), Verdict::Certified);
+            assert_eq!(verdict(delta, delta), Verdict::Certified, "δ = {delta:e}");
+            assert_eq!(
+                verdict(delta.next_up(), delta),
+                Verdict::Exceeded,
+                "one ulp past δ = {delta:e}"
+            );
+        }
+        assert_eq!(verdict(f64::NAN, 1.0), Verdict::Exceeded);
+        assert_eq!(verdict(f64::INFINITY, 1.0), Verdict::Exceeded);
     }
+
+    /// The oracle's tolerance in these rows: eight f64 epsilons of the
+    /// magnitude the compared distances are computed from.
+    fn oracle_rounding(scale: f64) -> f64 {
+        8.0 * f64::EPSILON * scale
+    }
+
+    /// The largest coordinate norm among `anchor` and the corners.
+    fn position_scale(anchor: Point3<f64>, tri: [Point3<f64>; 3]) -> f64 {
+        let norm = |p: Point3<f64>| (p - Point3::origin()).norm();
+        tri.iter().fold(norm(anchor), |m, &p| m.max(norm(p)))
+    }
+
     use core::f64::consts::{PI, TAU};
 
     /// A torus on the z axis with `u_ref = x`, in the chart the
@@ -1507,10 +1463,7 @@ mod tests {
         ];
         let poisoned = |cert: f64, what: &str| {
             assert!(cert.is_nan(), "{what}: {cert}");
-            assert_eq!(
-                verdict(cert, 1.0, 1.0, Eps::exactly(1e-9)),
-                Verdict::Exceeded
-            );
+            assert_eq!(verdict(cert, 1.0), Verdict::Exceeded);
         };
         for (alpha, uv, pole) in cases {
             poisoned(
@@ -1631,16 +1584,11 @@ mod tests {
     ///   `1 − cos(π/12)`;
     /// - three corners on one ruling (the shadow is a point): 0;
     /// - a side on a ruling and a corner across the axis (the shadow is a
-    ///   diameter): the radius;
-    /// - a corner on the axis: the radius;
-    /// - a triangle seen edge-on with its middle corner nearest the axis,
-    ///   and one with an end corner nearest: the radius less that
-    ///   corner's distance.
+    ///   diameter): the radius.
     ///
     /// On a sphere of radius 1: two corners at one point (a chord), three
-    /// at one point (0), three in line with the middle one nearest, a
-    /// triangle through the centre with the centre on a side and with it
-    /// inside, and a corner at the centre (the radius, all three).
+    /// at one point (0), and a triangle through the centre with the centre
+    /// on a side and with it inside (the radius, both).
     ///
     /// The distance answering one fixed side for a triangle of no area
     /// reds the first case in four of its six orders.
@@ -1674,7 +1622,7 @@ mod tests {
             sagitta,
             "the cell's upper half",
         );
-        let rows: [([Point3<f64>; 3], f64, &str); 5] = [
+        let rows: [([Point3<f64>; 3], f64, &str); 2] = [
             (
                 [p(1.0, 0.0, 0.0), p(1.0, 1.0, 0.0), p(1.0, 3.0, 0.0)],
                 0.0,
@@ -1685,28 +1633,13 @@ mod tests {
                 1.0,
                 "a ruling and a corner across the axis",
             ),
-            (
-                [p(1.0, 0.0, 0.0), p(c, 0.0, s), p(0.0, 2.0, 0.0)],
-                1.0,
-                "a corner on the axis",
-            ),
-            (
-                [p(0.5, 0.0, -0.75), p(0.5, 1.0, 0.0), p(0.5, 2.0, 0.5)],
-                0.5,
-                "edge-on, the middle corner nearest",
-            ),
-            (
-                [p(0.5, 0.0, 0.5), p(0.5, 1.0, 0.75), p(0.5, 2.0, 0.625)],
-                1.0 - 0.5_f64.sqrt(),
-                "edge-on, an end corner nearest",
-            ),
         ];
         for (tri, expected, what) in rows {
             every_order(&cylinder, tri, expected, what);
         }
         let sphere = |tri: [Point3<f64>; 3]| cert_sphere(o, 1.0, tri);
         let third = TAU / 3.0;
-        let rows: [([Point3<f64>; 3], f64, &str); 6] = [
+        let rows: [([Point3<f64>; 3], f64, &str); 4] = [
             (
                 [p(1.0, 0.0, 0.0), p(1.0, 0.0, 0.0), p(c, 0.0, s)],
                 sagitta,
@@ -1718,11 +1651,6 @@ mod tests {
                 "three corners at one point",
             ),
             (
-                [p(0.5, -0.75, 0.0), p(0.5, 0.0, 0.0), p(0.5, 0.5, 0.0)],
-                0.5,
-                "three corners in line",
-            ),
-            (
                 [p(1.0, 0.0, 0.0), p(0.0, 1.0, 0.0), p(-1.0, 0.0, 0.0)],
                 1.0,
                 "the centre on a side",
@@ -1731,11 +1659,6 @@ mod tests {
                 [0.0, 1.0, 2.0].map(|i| p((i * third).cos(), (i * third).sin(), 0.0)),
                 1.0,
                 "the centre inside",
-            ),
-            (
-                [p(1.0, 0.0, 0.0), p(0.0, 1.0, 0.0), p(0.0, 0.0, 0.0)],
-                1.0,
-                "a corner at the centre",
             ),
         ];
         for (tri, expected, what) in rows {
@@ -1746,7 +1669,7 @@ mod tests {
     /// **A needle's plane keeps its digits in every corner order.** A
     /// needle `10⁻⁸` as wide as it is long, at no special pose, and a
     /// point half a length off a point inside it: the answer is that half
-    /// to the verdict's allowance, whichever order the corners come in.
+    /// to the oracle's rounding, whichever order the corners come in.
     /// The cross product of its two long sides cancels to the needle's
     /// width, and read in the order the corners came in (close, far,
     /// close) it is `8·10⁻¹⁰` off here: putting the corners in one order
@@ -1762,7 +1685,7 @@ mod tests {
         let b = a + along + across * (0.5 * width);
         let inside = a + (b - a) * 0.5 + (c - a) * 0.25;
         let p = inside + normal * 0.5;
-        let allowance = rounding_allowance(position_scale(p, [a, b, c]));
+        let allowance = oracle_rounding(position_scale(p, [a, b, c]));
         for [a, b, c] in orders([a, b, c]) {
             let got = dist_point_triangle(p, a, b, c);
             assert!(
@@ -1814,7 +1737,7 @@ mod tests {
             for [a, b, c] in orders(tri) {
                 let got = dist_point_triangle(from, a, b, c);
                 assert!(
-                    (got - expected).abs() <= rounding_allowance(scale),
+                    (got - expected).abs() <= oracle_rounding(scale),
                     "{tri:?} from {from:?}: {got:e}, not {expected:e}"
                 );
             }
@@ -1884,8 +1807,8 @@ mod tests {
     /// corners round. For the line the triangle is the shadow, its
     /// corners at any heights, and the direction is not unit.
     ///
-    /// What it pins, with the verdict's allowance ([`rounding_allowance`])
-    /// at the pose's largest coordinate as the unit:
+    /// What it pins, with the oracle's rounding ([`oracle_rounding`]) at
+    /// the pose's largest coordinate as the unit:
     ///
     /// - **eight allowances** (which cover the pose's own rounding) where
     ///   the nearest point is on a side or at a corner, on every shape,
@@ -2013,7 +1936,7 @@ mod tests {
             // point, and a draw whose corner had no direction free is
             // dropped.
             let slack = ahead(q, out);
-            if slack > rounding_allowance(l) {
+            if slack > oracle_rounding(l) {
                 continue;
             }
             kept[feature] += 1;
@@ -2027,7 +1950,7 @@ mod tests {
                 0.0
             };
             let plane = if area2 > 0.0 {
-                inradius.min(8.0 * rounding_allowance(longest) * shorter / area2)
+                inradius.min(8.0 * oracle_rounding(longest) * shorter / area2)
             } else {
                 0.0
             };
@@ -2053,7 +1976,7 @@ mod tests {
             let flat = tri.map(|x| frame.at(x[0], x[1], 0.0));
             let p = frame.at(from[0], from[1], up);
             let scale = flat.iter().fold(norm(p), |m, &x| m.max(norm(x)));
-            let tol = 8.0 * rounding_allowance(scale) + 2.0 * slack + plane;
+            let tol = 8.0 * oracle_rounding(scale) + 2.0 * slack + plane;
             let expected = off.hypot(up);
             let got = dist_point_triangle(p, flat[0], flat[1], flat[2]);
             assert!(
@@ -2090,7 +2013,7 @@ mod tests {
             let o = frame.at(from[0], from[1], l * rng.range(-10.0, 10.0));
             let d = frame.e[2] * rng.log_uniform(0.1, 10.0);
             let scale = lifted.iter().fold(norm(o), |m, &x| m.max(norm(x)));
-            let tol = 8.0 * rounding_allowance(scale) + 2.0 * slack + plane;
+            let tol = 8.0 * oracle_rounding(scale) + 2.0 * slack + plane;
             let got = dist_line_triangle(o, d, lifted[0], lifted[1], lifted[2]);
             assert!(
                 (got - off).abs() <= tol,
@@ -2190,8 +2113,8 @@ mod tests {
     /// axis; any three. The cylinder's deviation is also `2r·sin²(s/4)`,
     /// `s` the arc the three azimuths span, or `r` where they span no
     /// half turn. The certificate is held to that, and to the deviation
-    /// found, within the one allowance the verdict gives a bound at that
-    /// pose ([`rounding_allowance`] of [`position_scale`]).
+    /// found, within the oracle's rounding at that pose
+    /// ([`oracle_rounding`] of [`position_scale`]).
     ///
     /// Sphere triangles: two corners at one point; two that close; three
     /// at one point; three on a great circle within half a turn; three
@@ -2237,7 +2160,7 @@ mod tests {
             }
             let axis = frame.e[2];
             let cert = cert_cylinder(frame.o, axis, r, tri);
-            let tol = rounding_allowance(position_scale(frame.o, tri));
+            let tol = oracle_rounding(position_scale(frame.o, tri));
             let mut turn = az.map(|u| u.rem_euclid(TAU));
             turn.sort_by(f64::total_cmp);
             let gap = (turn[1] - turn[0])
@@ -2293,7 +2216,7 @@ mod tests {
                 tri.swap(0, 1);
             }
             let cert = cert_sphere(frame.o, r, tri);
-            let tol = rounding_allowance(position_scale(frame.o, tri));
+            let tol = oracle_rounding(position_scale(frame.o, tri));
             let dev = deepest(tri, &|q| r - (q - frame.o).norm());
             assert!(
                 dev <= cert + tol && cert <= dev + tol + 1e-9 * r,
@@ -2382,5 +2305,83 @@ mod tests {
             f64::INFINITY
         );
         assert!(cert_spindle(-0.5, 1.0, uv, [true, false, false]).is_finite());
+    }
+
+    /// **A triangle the verdict certifies within δ lies within δ of its
+    /// surface**, on cylinders and spheres anywhere in the session box: a
+    /// counterexample search over triangles with corners on the surface,
+    /// the frame's origin up to 900 m out on each axis (so a cylinder's
+    /// may lie far along its axis from the triangle), sizes 1 cm to 1 m,
+    /// and δ drawn about the certificate's own value. Each certified
+    /// triangle is sampled, and each sample's distance read in the
+    /// surface's closed form, to the oracle's own rounding at the sample's
+    /// distance from the frame's origin.
+    ///
+    /// *Breaks if* the verdict or a certificate reads the deviation short:
+    /// a verdict reading the bound at half its value certifies triangles
+    /// past δ here.
+    #[test]
+    fn a_certified_triangle_is_within_delta_anywhere_in_the_box() {
+        let mut rng =
+            test_utils::fuzz::start("a_certified_triangle_is_within_delta_anywhere_in_the_box");
+        let mut certified = 0;
+        for draw in 0..test_utils::fuzz::scaled(400) {
+            let frame = Frame::random(&mut rng, 900.0);
+            let r = rng.log_uniform(1e-2, 1.0);
+            let spread = rng.log_uniform(1e-3, 1.0);
+            let sphere = rng.below(2) == 0;
+            let (theta, phi) = (rng.range(-3.0, 3.0), rng.range(-1.2, 1.2));
+            let height = rng.range(-900.0, 900.0);
+            let tri = [0; 3].map(|_| {
+                let t = theta + spread * rng.range(-1.0, 1.0);
+                if sphere {
+                    let f = phi + spread * rng.range(-0.3, 0.3);
+                    frame.at(r * f.cos() * t.cos(), r * f.cos() * t.sin(), r * f.sin())
+                } else {
+                    let h = height + r * spread * rng.range(-1.0, 1.0);
+                    frame.at(r * t.cos(), r * t.sin(), h)
+                }
+            });
+            let bound = if sphere {
+                cert_sphere(frame.o, r, tri)
+            } else {
+                cert_cylinder(frame.o, frame.e[2], r, tri)
+            };
+            if bound.is_nan() || bound <= 0.0 {
+                continue;
+            }
+            let delta = bound * rng.range(0.5, 1.5);
+            if verdict(bound, delta) != Verdict::Certified {
+                continue;
+            }
+            certified += 1;
+            let n = 12;
+            for i in 0..=n {
+                for j in 0..=(n - i) {
+                    let (li, lj) = (f64::from(i) / f64::from(n), f64::from(j) / f64::from(n));
+                    let p = Point3::origin()
+                        + (tri[0] - Point3::origin()) * li
+                        + (tri[1] - Point3::origin()) * lj
+                        + (tri[2] - Point3::origin()) * (1.0 - li - lj);
+                    let w = p - frame.o;
+                    let from = if sphere {
+                        w.norm()
+                    } else {
+                        (w - frame.e[2] * w.dot(frame.e[2])).norm()
+                    };
+                    let oracle = oracle_rounding(2.0 * w.norm().max((p - Point3::origin()).norm()));
+                    assert!(
+                        (r - from).abs() <= delta + oracle,
+                        "draw {draw}: sphere {sphere}, r {r:e}, a sample {:e} from the \
+                         surface certified within δ = {delta:e} (bound {bound:e}, the \
+                         oracle's rounding {oracle:e}): {tri:?} about {:?}; {}",
+                        (r - from).abs(),
+                        frame.o,
+                        test_utils::fuzz::replay()
+                    );
+                }
+            }
+        }
+        println!("[fuzz] {certified} triangles certified and sampled");
     }
 }

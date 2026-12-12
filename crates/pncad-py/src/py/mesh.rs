@@ -101,18 +101,6 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
             fields[2] = ("bound", b);
             float(*requested).map(|r| fields[3] = ("requested", r))
         }),
-        T::RoundingUnresolved {
-            bound,
-            requested,
-            allowance,
-            ..
-        } => float(*bound).and_then(|b| {
-            fields[2] = ("bound", b);
-            float(*requested).and_then(|r| {
-                fields[3] = ("requested", r);
-                float(*allowance).map(|a| fields[1] = ("value", a))
-            })
-        }),
         // The triangle's height rides as the value and the allowance it
         // does not exceed as the bound; its corners are in the message.
         T::UnresolvedWinding { unresolved, .. } => float(unresolved.height).and_then(|h| {

@@ -1587,11 +1587,11 @@ impl TrimmedFace<'_> {
                 if self.folded(normal, tri, singular) {
                     a_fold = true;
                 }
-                let (bound, scale) = self.row.cert(tri, uv, singular);
+                let bound = self.row.cert(tri, uv, singular);
                 // The attempt's verdict takes the triangle in, its worst bound
                 // a NaN kept once met (`cert::FaceVerdict`): what a refusal
                 // reports is what refused.
-                let verdict = measure.verdict.read(bound, tol.delta, scale, tol.eps);
+                let verdict = measure.verdict.read(bound, tol.delta);
                 // THE DEVIATION PASS (`crate::budget`, issue #320):
                 // barycentric samples of |S(w) − Π(w)| on this triangle,
                 // reduced to the largest ratio against the triangle's OWN
@@ -3806,8 +3806,7 @@ impl Creases {
 ///
 /// The lane's per-triangle refusals: [`TessellateError::UnresolvedWinding`],
 /// [`TessellateError::FoldedTriangle`],
-/// [`TessellateError::CertificateExceeded`],
-/// [`TessellateError::RoundingUnresolved`].
+/// [`TessellateError::CertificateExceeded`].
 #[allow(clippy::too_many_arguments)] // the face, its domain, and what the run shares
 fn walk_face(
     body: &Body<f64>,
@@ -3878,8 +3877,7 @@ fn walk_face(
         // a point at every `u`, not as `S(u, v)` at that copy's `u`
         // (`cert::cert_cone`'s `pole`), as the CDT arms read theirs. A cut
         // point is never the apex.
-        let (bound, scale) = row.cert(tri, c.map(|c| c.1), c.map(|c| c.2));
-        verdict.read(bound, tol.delta, scale, tol.eps);
+        verdict.read(row.cert(tri, c.map(|c| c.1), c.map(|c| c.2)), tol.delta);
         book.push(&mut triangles, ids, c.map(|c| c.1), c.map(|c| c.2));
     }
     verdict.refusal(fk, tol.delta)?;
@@ -4407,8 +4405,16 @@ pub(super) mod tests {
         }
         let mut bounds = crate::nurbs_cert::FaceBounds::new();
         let routes = crate::tessellate::Routes::witness(&body);
-        crate::chords::compute_chords(&body, 5e-3, &routes, &vids, &mut positions, &mut bounds)
-            .unwrap();
+        crate::chords::compute_chords(
+            &body,
+            5e-3,
+            &std::collections::HashSet::new(),
+            &routes,
+            &vids,
+            &mut positions,
+            &mut bounds,
+        )
+        .unwrap();
         let rims = body
             .edges()
             .filter(|(_, edge)| {
@@ -4639,6 +4645,7 @@ pub(super) mod tests {
         let chords: ChordPass = crate::chords::compute_chords(
             &body,
             delta,
+            &std::collections::HashSet::new(),
             &routes,
             &vids,
             &mut positions,
@@ -4873,6 +4880,7 @@ pub(super) mod tests {
                 let chords: ChordPass = crate::chords::compute_chords(
                     &body,
                     delta,
+                    &std::collections::HashSet::new(),
                     &routes,
                     &vids,
                     &mut positions,
@@ -5714,9 +5722,16 @@ pub(super) mod tests {
         }
         let mut bounds = crate::nurbs_cert::FaceBounds::new();
         let routes = crate::tessellate::Routes::witness(&body);
-        let chords: ChordPass =
-            crate::chords::compute_chords(&body, 1e-2, &routes, &vids, &mut positions, &mut bounds)
-                .unwrap();
+        let chords: ChordPass = crate::chords::compute_chords(
+            &body,
+            1e-2,
+            &std::collections::HashSet::new(),
+            &routes,
+            &vids,
+            &mut positions,
+            &mut bounds,
+        )
+        .unwrap();
         let mut with_poles = 0;
         for (fk, face) in body.faces() {
             let surface = body.face_surface(fk).unwrap();
@@ -6478,9 +6493,16 @@ pub(super) mod tests {
             positions.push(p);
         }
         let mut bounds = crate::nurbs_cert::FaceBounds::new();
-        let chords: ChordPass =
-            crate::chords::compute_chords(body, delta, &routes, &vids, &mut positions, &mut bounds)
-                .unwrap();
+        let chords: ChordPass = crate::chords::compute_chords(
+            body,
+            delta,
+            &std::collections::HashSet::new(),
+            &routes,
+            &vids,
+            &mut positions,
+            &mut bounds,
+        )
+        .unwrap();
         let tol = crate::sizing::SizingTols {
             delta,
             eps: crate::sizing::Eps::at(witness),
@@ -7310,6 +7332,7 @@ pub(super) mod tests {
                 let chords = crate::chords::compute_chords(
                     &body,
                     1e-2,
+                    &std::collections::HashSet::new(),
                     &routes,
                     &vids,
                     &mut positions,

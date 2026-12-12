@@ -422,11 +422,42 @@ struct FaceWork<'m> {
 
 /// The one implementation behind both doors: `memo` is `None` for
 /// [`tessellate`] and the path is then exactly the memo-free one.
+///
+/// **A face whose triangle reads over δ is read again with one chord
+/// more on each of its curved edges**, once. The edges' chord counts are
+/// the sizing's inverse of the sagitta at δ, and the certificate reads
+/// that sagitta forward: where the two land on δ to the last bit the
+/// certificate may read the worst triangle past it, and a count of
+/// `n + 1` chords where `n` landed on δ sags by `(n/(n + 1))²` of it,
+/// far past any rounding while `n` is below the count cap, so one more
+/// chord is the most the tie takes. Each re-read raises a face not
+/// raised before, and a raised face that reads over δ again refuses, so
+/// the passes are at most one more than the faces. A refusal of any
+/// other kind, or a bound that is not a number, refuses at once.
 fn tessellate_impl(
     body: &Body<f64>,
     chordal: f64,
     tol: Tol,
+    mut memo: Option<&mut PatchMemo>,
+) -> Result<(Mesh, PatchKeys), TessellateError> {
+    let mut raised = std::collections::HashSet::new();
+    loop {
+        match read_once(body, chordal, tol, memo.as_deref_mut(), &raised) {
+            Err(TessellateError::CertificateExceeded { face, bound, .. })
+                if !bound.is_nan() && raised.insert(face) => {}
+            answer => return answer,
+        }
+    }
+}
+
+/// One reading of the body at `chordal`, the faces in `raised` with one
+/// chord more on each curved edge ([`tessellate_impl`]).
+fn read_once(
+    body: &Body<f64>,
+    chordal: f64,
+    tol: Tol,
     memo: Option<&mut PatchMemo>,
+    raised: &std::collections::HashSet<FaceKey>,
 ) -> Result<(Mesh, PatchKeys), TessellateError> {
     if !(chordal.is_finite() && chordal > 0.0) {
         return Err(TessellateError::InvalidChordalTolerance { value: chordal });
@@ -460,7 +491,15 @@ fn tessellate_impl(
     // Chord pass: per-edge polylines, computed once (crate docs);
     // `chord_ts` is the matching parameter schedule (the chart lane
     // evaluates pcurves on it — one derivation, both consumers).
-    let chords = compute_chords(body, chordal, &routes, &vids, &mut positions, &mut bounds)?;
+    let chords = compute_chords(
+        body,
+        chordal,
+        raised,
+        &routes,
+        &vids,
+        &mut positions,
+        &mut bounds,
+    )?;
     // Every id a face can SHARE with another face is now minted:
     // topology vertices, then chord points, then (per face, below) that
     // face's own interior grid. So a shared id is exactly an id below
@@ -727,7 +766,6 @@ fn tessellate_impl(
                             body,
                             bounds: &bounds,
                             delta: chordal,
-                            eps,
                         },
                         &mut positions,
                         &mut triangles,

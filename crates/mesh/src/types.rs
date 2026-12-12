@@ -210,21 +210,23 @@ pub enum TessellateError {
         step: f64,
     },
     /// An emitted triangle's closed-form deviation certificate exceeds
-    /// δ by more than its own rounding (`cert::verdict`) — the
+    /// δ (`cert::verdict`) — the
     /// certified-conservative promise could not be established, and an
-    /// uncertified mesh is never shipped. What it means is the lane's:
+    /// uncertified mesh is never shipped. A face read over δ is read
+    /// again once with one chord more on each of its curved edges
+    /// (`crate::tessellate`); this is a face still over δ on that second
+    /// reading, or one whose bound is a NaN. What else it means is the
+    /// lane's:
     ///
     /// - **The chart lane's lattice arms** treat their step as a first
     ///   guess, and a triangle read over δ
     ///   adds a point (`crates/mesh/README.md` `[mesh.sizing]`,
     ///   `crate::correction`). There this is a face whose correction's
     ///   round budget ended (`correction::MAX_CORRECTION_ROUNDS`) with a
-    ///   triangle still over δ, or one whose bound is a NaN, which no
-    ///   point cures.
+    ///   triangle still over δ.
     /// - **The chart lane's walk** (a cylinder or cone face meshed as the
     ///   triangles between its two rows) lays no point and runs no
-    ///   correction. There it is the first reading: a walked triangle
-    ///   over δ refuses at once.
+    ///   correction of its own.
     CertificateExceeded {
         /// The face whose patch failed.
         face: FaceKey,
@@ -232,22 +234,6 @@ pub enum TessellateError {
         bound: f64,
         /// The requested chordal tolerance δ.
         requested: f64,
-    },
-    /// An emitted triangle's certificate lands past δ by no more than
-    /// its own f64 rounding, but that rounding is not small against δ
-    /// and the kernel ε (`cert::ALLOWANCE_SHARE`): the coordinates are
-    /// too far from the origin, or δ or ε too fine, for f64 to certify
-    /// the triangle, and the rounding is refused rather than absorbed.
-    /// Recourse: model nearer the origin, or ask for a coarser δ.
-    RoundingUnresolved {
-        /// The face whose patch failed.
-        face: FaceKey,
-        /// The closed-form deviation bound of the worst triangle.
-        bound: f64,
-        /// The requested chordal tolerance δ.
-        requested: f64,
-        /// The rounding allowance the verdict would have had to absorb.
-        allowance: f64,
     },
     /// A face's constrained triangulation could not be built. Either
     /// the CDT rejected a point (a non-finite or out-of-range chart
@@ -368,7 +354,7 @@ pub enum TessellateError {
     },
     /// A face's patch holds a triangle whose winding is inside the
     /// rounding of its own corner positions: its height over its longest
-    /// side does not exceed the certificate's rounding allowance at its
+    /// side does not exceed the winding's rounding allowance at its
     /// coordinate scale (`crates/mesh/README.md` `[mesh.winding]`;
     /// `validate::check_winding` states the measure). A normal computed
     /// from its stored corners is rounding noise, so the face is refused,
@@ -612,18 +598,6 @@ impl TessellateError {
                  uncertified mesh is never shipped; this is a kernel-side defect \
                  or degenerate geometry",
             ),
-            Self::RoundingUnresolved {
-                bound,
-                requested,
-                allowance,
-                ..
-            } => write!(
-                f,
-                "tessellate: a face's worst triangle certifies to {bound:e} m against the \
-                 requested δ = {requested:e} m, past it only by its own f64 rounding, but that \
-                 rounding ({allowance:e} m) is not small against δ and the kernel ε, so it is \
-                 not absorbed; model the body nearer the origin or ask for a coarser δ",
-            ),
             Self::Triangulation { .. } => f.write_str(
                 "tessellate: a face's constrained triangulation could not be built — \
                  the CDT rejected a point or a boundary constraint (a non-finite or \
@@ -694,7 +668,7 @@ impl TessellateError {
                     at(a),
                     at(b),
                     at(c),
-                    ulps = crate::cert::ROUNDING_ULPS,
+                    ulps = crate::validate::ROUNDING_ULPS,
                 )
             }
             Self::SphereTrimShape { cause, .. } => {
