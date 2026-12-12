@@ -40,7 +40,7 @@ fn ring(m: usize, turn: f64, profile: [(f64, f64); 2]) -> Surface<f64> {
     let h = turn / m as f64;
     let mut ku = vec![0.0; 3];
     for k in 1..m {
-        ku.extend([sub_arc_joint(k, m); 2]);
+        ku.extend([sub_arc_joint(k, m).get(); 2]);
     }
     ku.extend([1.0; 3]);
     let (mut control, mut weights) = (Vec::new(), Vec::new());
@@ -1040,7 +1040,7 @@ fn flange_ring(offset: impl Fn(usize, Vec3<f64>) -> Vec3<f64>) -> Surface<f64> {
     let h = TURN / M as f64;
     let mut ku = vec![0.0; 3];
     for k in 1..M {
-        ku.extend([sub_arc_joint(k, M); 2]);
+        ku.extend([sub_arc_joint(k, M).get(); 2]);
     }
     ku.extend([1.0; 3]);
     let (mut control, mut weights) = (Vec::new(), Vec::new());
@@ -1085,7 +1085,10 @@ fn tangent_along_a_sub_span() -> Result<EdgeCurve<f64>, CertifyError> {
     let Surface::Nurbs(f) = &flange else {
         unreachable!("a ring is a spline wall")
     };
-    let d = f.ders((sub_arc_joint(4, M) + sub_arc_joint(5, M)) / 2.0, 0.0);
+    let d = f.ders(
+        (sub_arc_joint(4, M).get() + sub_arc_joint(5, M).get()) / 2.0,
+        0.0,
+    );
     let n = d.du.cross(d.dv);
     assert!(
         (n * (1.0 / n.norm())).z.abs() < 1e-12,
@@ -1125,7 +1128,7 @@ fn curled_ring(m: usize, turn: f64, profile: [(f64, f64); 3]) -> Surface<f64> {
     let h = turn / m as f64;
     let mut ku = vec![0.0; 3];
     for k in 1..m {
-        ku.extend([sub_arc_joint(k, m); 2]);
+        ku.extend([sub_arc_joint(k, m).get(); 2]);
     }
     ku.extend([1.0; 3]);
     let (mut control, mut weights) = (Vec::new(), Vec::new());

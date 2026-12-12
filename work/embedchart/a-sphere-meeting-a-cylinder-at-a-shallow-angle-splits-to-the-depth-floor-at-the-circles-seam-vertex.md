@@ -2,8 +2,9 @@
 id: a-sphere-meeting-a-cylinder-at-a-shallow-angle-splits-to-the-depth-floor-at-the-circles-seam-vertex
 kind: issue
 title: A sphere meeting a cylinder along a full-turn circle at a shallow angle (sine about 3e-4 or less) is split to the depth floor at the circle's seam vertex and refuses Uncertified Departure: the nearly domed vessel's cavity at f64
-status: dispatched
-branch: embedchart/shallow-seam-vertex
+status: closed
+closed: 2026-12-06
+pr: 8558
 opened: 2026-12-06
 priority: P0
 ---
@@ -54,3 +55,35 @@ is the plane-faced shape of a shallow angle reaching the depth floor.
 
 Blocks the f64 cavity gate: this is the one test row whose valid body
 the switch refuses.
+
+## 2026-12-06: traced and fixed (EMBEDCHART, `embedchart/shallow-seam-vertex`)
+
+**Not the seam, and not a missing separator.** At every deep pair the
+cylinder cell is presented (its zero the circle, on `YHi`), and the
+sphere cell is `Unpresented::Local` at `present_chart_in`'s exit where no
+near line has the cell on its face side and none touches it. The sphere
+cell `v ∈ (−0.0015, 0)` lies wholly below the circle's chart line
+`v = +2.108e-6`: the dome is above it, so the cell holds none of the
+face. The ball (`cell_region`) is not clear of the circle, about `ρθ`
+away in metres, until the cell is about `ρθ` wide, hence the 1/angle.
+`sheets` would read the cell missed from the face's `v` extent, but the
+face's outer loop spans a turn of `u` (the seam's two uses), so
+`face_extent` reads `Extent::Wraps`, and on a chart with a singular set
+it bounded nothing on `v`. The loop closes in the chart all the same (the
+circle, the seam's two uses and the run along the pole), so its hull
+`v ∈ [2.108e-6, π/2]` holds the face, as it does for a loop that spans
+no turn. Pairs at `u ≈ π` were in the same state at depth 39; the walk
+is depth-first and met the floor first at `u ≈ 0`. The cell's `−5e-324`
+is `full_turn()`'s one-ulp outward guard.
+
+**Fix:** `Boundary::closes` (the outer lift's `closes_in_chart`, set in
+`clearance::boundary_of`), read by `face_extent`'s `Wraps` arm on a
+chart with a singular set: the outer hull, its singular latitudes put
+in. The cylinder's carrier then signs the sphere piece across the circle
+at any cell size. Embedded at 52 discharged / 47 splits in about 30 ms
+(opt 1) at every gap from 1e-12 to 1e-4, against 18,429 / 26,615 refused
+in about 5 s.
+
+## Closed (2026-12-06, PR 8558)
+
+A seamed face's closed outer loop bounds its latitude on a chart with poles, so the shallow dome holds. Dual review; mutants M1–M5 red. The Unknown-arm instance of a wrapping face is recorded on its own row.

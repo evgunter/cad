@@ -19,9 +19,9 @@ use topo::construction::Construct;
 use std::sync::Arc;
 
 use editor_core::{
-    CapEnd, Coord, DocEdit, DocumentId, EvalOptions, Evaluation, Frame, Mate, MateFault, MateRef,
-    Node, NodeErrorKind, NodeResult, PartFault, ProfileDoc, ReachRefusal, RecipeNodeId,
-    ResolveFault, content_pin, product,
+    CapEnd, Coord, DocEdit, DocumentId, EvalOptions, Evaluation, Frame, MateFault, MateRef, Node,
+    NodeErrorKind, NodeResult, PartFault, ProfileDoc, ReachRefusal, RecipeNodeId, ResolveFault,
+    content_pin, product,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{ang, insert, len, on_frame, revolve_about, run, solve};
@@ -893,10 +893,11 @@ fn a6_a_mate_chained_to_a_refused_one_removes_like_any_other() {
     let doc = ProfileDoc::empty(DocumentId::derive("msolve6-p3c"), Tol::witness());
     let (doc, b) = insert(doc, fixture::mated_instance(doc_ref));
     let (doc, c) = insert(doc, fixture::mated_instance(doc_ref));
-    let rest_on = |to| Mate {
-        on: fixture::plane(fixture::head_at(b, in_part(b, body, CapEnd::Start))).into(),
-        to: fixture::flip(to).into(),
-        orient: editor_core::Orientation::IDENTITY,
+    let rest_on = |to: editor_core::Operand| {
+        fixture::opposed(
+            fixture::plane(fixture::head_at(b, in_part(b, body, CapEnd::Start))),
+            to,
+        )
     };
     // A floor's top, and a second turned `0.25` about the world's `x`.
     let (doc, level, _) = fixture::floor(doc, Vec::new());

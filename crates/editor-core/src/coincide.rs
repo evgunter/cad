@@ -85,7 +85,8 @@
 //! re-run, so a row at rest between anything but two faces has no form
 //! the door reads, and one whose replay decides the pair otherwise is
 //! [`Unreplayed::OtherDecisions`]. Parts are resolved only where such a
-//! row is left; a node's row on a part is not replayed
+//! row is left. A node's row on a part is not replayed, and a row at
+//! rest between two of a part's pieces is neither walked nor replayed
 //! ([`Unreplayed::ThroughAPart`]).
 
 use core::fmt;
@@ -305,9 +306,16 @@ pub enum Unreplayed {
     /// budget: it is a coincidence of values, as far as the door can
     /// tell.
     Numeric,
-    /// The row stands on a part instance the replay resolves no part
-    /// for: an at-rest row the door was handed no resolver for, or a
-    /// node's row, which the replay does not read through a part.
+    /// The row stands on a part, which the replay does not read
+    /// through. Three rows are left so:
+    ///
+    /// - an at-rest row the door was handed no resolver for;
+    /// - a node's row where the node stands on an instance;
+    /// - an at-rest row between two of a part's pieces (a cut of an
+    ///   instance's copy censuses them), whose cells are spelled in the
+    ///   part's document and are neither walked nor replayed here.
+    ///
+    /// The recourse is the assertion in each.
     ThroughAPart,
     /// The row is not replayed: an at-rest census row between cells
     /// other than two faces one carrier (the census itself is not
@@ -340,8 +348,8 @@ impl fmt::Display for Unreplayed {
                  margin is shown identically zero within the door's budget"
             }
             Self::ThroughAPart => {
-                "the row stands on a part, and the replay with every variable a symbol resolves \
-                 no part"
+                "the row stands on a part, which the replay with every variable a symbol does \
+                 not read through"
             }
             Self::NotReplayed => "the row is not replayed with every variable a symbol",
             Self::Frame => {
@@ -388,8 +396,10 @@ pub enum Origin {
     Piece(RecipeNodeId, ProfileEdgeRef),
 }
 
-/// **Why the walk reached no construction.** Each arm names the node
-/// it stopped at.
+/// **Why the walk reached no construction.** Each arm names where it
+/// stopped: a node, the read no live operation outputs
+/// ([`Self::Unread`]), or the instance a part's cell entered through
+/// ([`Self::InAPart`]), whose part the walk does not enter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unwalked {
     /// The read passes this node, which neither carries the name
@@ -408,6 +418,9 @@ pub enum Unwalked {
     Unresolved(RecipeNodeId),
     /// The read the cell entered through is no live operation's output.
     Unread(crate::VarId),
+    /// The cell is a part's, entered through this instance: it is
+    /// spelled in the part's document, which the walk does not enter.
+    InAPart(RecipeNodeId),
 }
 
 impl fmt::Display for Unwalked {
@@ -435,6 +448,9 @@ impl fmt::Display for Unwalked {
                 f,
                 "the read it entered through, {read}, is no live operation's output"
             ),
+            Self::InAPart(instance) => {
+                write!(f, "it is a piece of the part {instance} instances")
+            }
         }
     }
 }
@@ -757,6 +773,10 @@ pub(crate) const fn site_words(site: topo::DecisionSite) -> &'static str {
         topo::DecisionSite::CensusAtRest => "two cells at rest the census read as one",
         topo::DecisionSite::ProfileJunction => "a profile junction no constructor made",
         topo::DecisionSite::SmoothJoin => "two faces a sweep read joined smoothly, one carrier",
+        topo::DecisionSite::ArcOnFace => "an arc a boolean read lying in a face and parted",
+        topo::DecisionSite::LineOnCurvedFace => {
+            "a line a boolean read lying in a curved face and parted"
+        }
     }
 }
 
@@ -1112,6 +1132,7 @@ fn leaves_along_a_trace(
     let crate::names::ProfileEdgeRef::Piece {
         step,
         role: profile::PieceRole::Leg,
+        ..
     } = piece
     else {
         return None;
@@ -1121,7 +1142,9 @@ fn leaves_along_a_trace(
         .iter()
         .enumerate()
         .find_map(|(l, ids)| ids.iter().position(|s| s == step).map(|i| (l, i)))?;
-    let LoopProgram::Chain(steps) = program.loops.get(loop_)? else {
+    // A block's steps are its body's, drawn once per member alike.
+    let lp = program.loops.get(loop_)?;
+    let LoopProgram::Chain(steps) = lp.block().map_or(lp, |(_, body)| body) else {
         return None;
     };
     // The two steps drawn before it, read where the kernel draws them
@@ -1179,7 +1202,7 @@ fn constructions<P: crate::ProfilePayload>(
                 tol,
             )),
             NamedCell::Piece { profile, piece } => Ok(Construction {
-                origin: Origin::Piece(*profile, *piece),
+                origin: Origin::Piece(*profile, piece.clone()),
                 maps: Vec::new(),
             }),
         })
@@ -1342,9 +1365,10 @@ fn lies_on<P: crate::ProfilePayload>(
             else {
                 return false;
             };
+            // Its blocks' members are the document's to list.
             program
-                .pieces(&doc.var_env::<f64>(), tol)
-                .is_ok_and(|pieces| pieces.bounds(run, v))
+                .pieces_listed(&doc.var_env::<f64>(), tol, doc)
+                .is_some_and(|pieces| pieces.bounds(run, v))
         };
     on_face(cell_name, face_name, &bounds)
 }
@@ -1688,9 +1712,8 @@ pub(crate) struct RowInputs<'a> {
 ///
 /// # Panics
 ///
-/// For a cell of a body the node did not read: a result cell, which
-/// only the at-rest census records and whose rows never come here, or
-/// operand B's of a node that reads one body. The kernel records only the operands it was handed.
+/// For operand B's cell of a node that reads one body: the kernel
+/// records only the operands it was handed.
 pub(crate) fn name_rows(
     rows: &[topo::Coincidence],
     inputs: &RowInputs<'_>,
@@ -1706,11 +1729,6 @@ pub(crate) fn name_rows(
                     role: read.role,
                 })
                 .ok_or_else(unnamed),
-            topo::RowCell::Result { cell } => unreachable!(
-                "a node's coincidence row names result cell {cell:?}, though the at-rest census is \
-                 the only producer of a result cell (no import mints one) and its rows reach the \
-                 at-rest checks, never `name_rows`"
-            ),
             topo::RowCell::Input { input, cell } => {
                 let (node, table) = match input {
                     topo::Operand::A => inputs.a,
@@ -1784,7 +1802,7 @@ pub(crate) fn name_junctions<T: geom_core::Real>(
     for (loop_index, lp) in validated.loops().iter().enumerate() {
         let n = lp.segments().len();
         let piece = |segment: usize| -> NamedCell {
-            let Some(&piece) = pieces
+            let Some(piece) = pieces
                 .edges
                 .get(loop_index)
                 .and_then(|edges| edges.get(segment))
@@ -1795,7 +1813,10 @@ pub(crate) fn name_junctions<T: geom_core::Real>(
                      are built from one program by one pass"
                 )
             };
-            NamedCell::Piece { profile, piece }
+            NamedCell::Piece {
+                profile,
+                piece: piece.clone(),
+            }
         };
         for decided in lp.decided_joints() {
             let joint = decided.joint;

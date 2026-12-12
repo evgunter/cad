@@ -525,3 +525,72 @@ fn a_corner_meeting_a_bores_wall_again_within_reach_crosses() {
         "the rays meet the wall again within reach"
     );
 }
+
+/// **A round's least along a segment carries its total derivative**:
+/// a sphere and a cylinder off the axes, each sense, a segment whose
+/// least is interior (convex) or an end (concave), each end moved along
+/// its own direction, at `Dual` against a central difference of the
+/// `f64` reading. The convex least is interior, a smooth stationary
+/// point, so holding its parameter fixed costs the derivative nothing;
+/// the concave least is an end. Red if a least is not where its sense
+/// puts it, or the interior candidate's freezing were not the
+/// envelope's.
+#[test]
+fn a_rounds_least_carries_its_total_derivative() {
+    let (c, a) = (Point3::new(0.2, -0.1, 0.3), v(0.3, 0.5, 0.8).normalize());
+    let (x0, d0) = (Point3::new(-2.0, 0.6, 0.1), v(0.3, -0.2, 0.5));
+    let (x1, d1) = (Point3::new(1.8, -0.4, 0.9), v(-0.1, 0.4, 0.2));
+    let dual = |q: Point3<f64>, d: Vec3<f64>| {
+        Point3::new(
+            Dual::new(q.x, d.x),
+            Dual::new(q.y, d.y),
+            Dual::new(q.z, d.z),
+        )
+    };
+    let mut bad = Vec::new();
+    for (cyl, convex) in [(false, true), (false, false), (true, true), (true, false)] {
+        let what = format!("cylinder {cyl}, convex {convex}");
+        let round = Round::of(&surface::<f64>(cyl, c, a, 1.0), convex).expect("round");
+        let dround = Round::of(&surface::<Dual<f64>>(cyl, c, a, 1.0), convex).expect("round");
+        let at = |h: f64| {
+            round
+                .lowest_on((x0 + d0 * h, x1 + d1 * h))
+                .expect("off the axis")
+        };
+        let got = dround
+            .lowest_on((dual(x0, d0), dual(x1, d1)))
+            .expect("off the axis");
+        let ends = round
+            .offset(x0)
+            .expect("off the axis")
+            .min(round.offset(x1).expect("off the axis"));
+        if convex && got.value > ends - 1e-3 {
+            bad.push(format!(
+                "{what}: the least {} is not interior ({ends})",
+                got.value
+            ));
+        }
+        if !convex && got.value != ends {
+            bad.push(format!(
+                "{what}: the least {} is not an end's ({ends})",
+                got.value
+            ));
+        }
+        let step = 1e-6;
+        let fd = (at(step) - at(-step)) / (2.0 * step);
+        if (got.value - at(0.0)).abs() > 1e-12 {
+            bad.push(format!(
+                "{what}: the dual reads {}, f64 {}",
+                got.value,
+                at(0.0)
+            ));
+        }
+        if (got.deriv - fd).abs() > 1e-6 {
+            bad.push(format!(
+                "{what}: derivative {}, central difference {fd}",
+                got.deriv
+            ));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}

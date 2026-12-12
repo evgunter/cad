@@ -305,6 +305,16 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
                     }
                 }
                 ValuePayload::Datum(_) => d.u64(26),
+                ValuePayload::Path(chain) => {
+                    d.u64(27);
+                    for leg in chain.legs() {
+                        d.scalar(leg.from.x);
+                        d.scalar(leg.from.y);
+                        d.scalar(leg.to.x);
+                        d.scalar(leg.to.y);
+                        d.scalar(leg.length());
+                    }
+                }
             }
         }
     }

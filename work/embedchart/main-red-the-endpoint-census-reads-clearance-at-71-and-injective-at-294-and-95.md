@@ -2,12 +2,14 @@
 id: main-red-the-endpoint-census-reads-clearance-at-71-and-injective-at-294-and-95
 kind: issue
 title: Main red: certified_endpoint_census reads topo clearance.rs at (71, 20) and injective.rs at (294, 95) where the roster pins (65, 20) and (292, 99)
-status: dispatched
+status: closed
 branch: embedchart/endpoint-census-repin
 opened: 2026-12-06
 priority: P1
 cost: E
-refs: [8328, 8336, 8348, 8364]
+refs: [8328, 8336, 8348, 8364, 8377]
+closed: 2026-12-06
+pr: 8539
 ---
 
 
@@ -31,3 +33,7 @@ The roster's two lines were last re-pinned by PR 8309 (`embedchart/grid-on-line`
 ## Owed
 
 By the lane that added them (`memories/agent-lane-operations.md`: the lane that caused a red owes the fix): disposition each new read at its site or put it behind an `is_certified()` ask, say what became of the four asks in `injective.rs`, and move the two roster lines with their notes. The class (a tree-wide census in the slow set runs on no PR that moves a site) is CIW's `tree-wide-source-censuses-in-the-slow-set-run-on-no-pr-that-moves-a-site`.
+
+## Closed
+
+PR 8539. Re-measured on main at `e0acee482`: (71, 20) and (323, 95). PR 8377 had added 29 more reads to `injective.rs`. No `is_certified()` ask was removed. The four `corner_cut` reads lost theirs because 8336 hoisted it into `chart_corners`, which admits only certified lines. The real gap was in 8377's corner stop: `plane_reading` and `corner_extreme` rebuilt intervals with `from_bounds` from values nobody asked, and `strip_empty` read the other edges' readings unasked. All three now refuse a reading that does not certify (`bounds`, `PastVertex::off_strip`, `PastVertex::places_line`), with red rows under each dropped ask. `clearance.rs`'s 6 are `corner_or_map`'s choice between two `certified_lift`-crossed readings of one vertex. The roster now pins (71, 20) and (317, 100). The PR body has the per-site table.

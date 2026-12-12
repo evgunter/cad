@@ -37,7 +37,7 @@ enum Read {
 fn read_cross(carrier: &Curve3<f64>, span: (f64, f64), s: &Surface<f64>) -> Read {
     match cross(&Span::new(carrier, span), s, band()) {
         Err(_) => Read::Refused,
-        Ok(got) if matches!(got.pose, Pose::Lies) => Read::Refused,
+        Ok(got) if matches!(got.pose, Pose::Lies(_)) => Read::Refused,
         Ok(got) => {
             if got
                 .meetings

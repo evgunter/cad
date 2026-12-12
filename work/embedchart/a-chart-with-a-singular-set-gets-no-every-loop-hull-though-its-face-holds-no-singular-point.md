@@ -1,7 +1,7 @@
 ---
 id: a-chart-with-a-singular-set-gets-no-every-loop-hull-though-its-face-holds-no-singular-point
 kind: issue
-title: The every-loop hull is gated chart-wide: a cone frustum or sphere zone holding no apex or pole, and a posed sphere band, never get it
+title: "The every-loop hull is gated chart-wide: a seamless cone frustum or sphere zone holding no apex or pole, and a posed sphere band, never get it (a seamed one is bounded by its closed outer hull)"
 status: open
 opened: 2026-12-06
 priority: P3
@@ -36,3 +36,15 @@ corner off the singular set (`vertex_at_singular_point` at the band) is
 the nearby prior art. A row each: a cone frustum's cell past its rim,
 and a sphere zone's, reading `Missed`. No body row is known to refuse on
 it today.
+
+## 2026-12-06: the seamed half is read (EMBEDCHART, `embedchart/shallow-seam-vertex`)
+
+A face whose outer loop's lift closes in the chart (a seamed sphere cap
+or cone face: the seam's two uses and the run along the pole or apex)
+now has its outer hull read on the axis with no period on a chart with
+a singular set (`Boundary::closes`, `injective::face_extent`), the
+singular latitudes it holds a vertex at put in. That was the P0 shallow
+dome's refusal. What this row names is untouched: a face whose loops
+WIND (a seamless frustum or zone, a seamless cap) still gets no `v`
+bound, and the pose still sets `loops: None` and `closes: false`. The
+decided "holds no singular point" reading is still what it needs.

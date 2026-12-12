@@ -2,11 +2,12 @@
 id: mesh-pole-junction-unwrap-picks-a-whole-turn-off-numbers
 kind: issue
 title: the mesh walk's pole-junction unwrap picks a branch off numbers, unswept against the same-edge rule
-status: open
+status: closed
 opened: 2026-10-14
 priority: P1
 cost: M
 refs: [the-period-jump-has-no-ruling, a-horns-cusp-reads-as-its-upper-apex-so-a-face-below-it-turns-the-wrong-way]
+closed: 2026-12-10
 ---
 
 
@@ -86,3 +87,19 @@ with no lift (the d9 golden corpus and four probe rows, all Euler-built).
 
 So the walk is not converted while the stored lift is wrong on the only
 pole-cusp faces the suites hold. Parked on CHARTTAIL's cusp row.
+
+## Closed (2026-12-10)
+
+PR 8613 removed the site: `walk::unwrap_tie` and the loop walk's pole-junction arm were retired with the curved lane (TESSLIE log, 2026-12-07). Every curved face now meshes on the chart lane. That lane reads each pole junction's turn off the stored lift, not off numbers:
+- `trimmed::face_domain` takes the face's lift (`Body::face_lift`, the per-loop `Body::loop_lift`).
+- `trimmed::loop_polygon` takes each traversal's first point from `Lift::joint_point` and its last from `Lift::exit_point`. It evaluates the moved image (`LiftedRow::pcurve`) only at interior chord parameters.
+- So the whole turn at a pole is the one topo stored there: the joint's element from `pcurves`' `singular_turn`, which is a literal for the same edge in and out and the face-side branch between two distinct edges. That is what Ev's ruling on `the-period-jump-has-no-ruling` asks for.
+- `flat_points` adds the pole's row as a polygon side by mesh-id identity, not by an angle.
+
+I swept `crates/mesh/src` for the shape of the reading, a whole-period pick (`.round()`, `.floor()`, `.ceil()`, `Period::near`, `rem_euclid`, `TAU`). None picks a turn at a pole junction:
+- `join::point_at`'s `copy`: a split point's foot, read back on the copy nearest the side's chart midpoint. It is not a junction. At a singular end it takes the other end's `u`, and it keeps the chart midpoint when the ends are half a turn apart.
+- `trimmed::one_location_per_branch`: `Period::near` on repeated non-singular vertices only. It skips every `singular` id.
+- `trimmed::on_their_rows`: moves a singular vertex's `v` onto its row, on the point's own copy. It does not choose `u` or a turn. Choosing a horn's cusp copy is `the-mesh-names-a-horns-cusp-copy-off-a-chord-point-beside-the-stored-lift`, which stays open.
+- `cert.rs` and `chords`/`schedule`/`sizing`: counts and certificate bounds, not junctions.
+
+This grep cannot see a turn read through a helper outside `mesh` that the lane calls. The lane's only junction reads are the `Lift` methods above, which are topo's stored values.

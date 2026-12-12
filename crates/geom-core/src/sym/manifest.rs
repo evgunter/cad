@@ -27,7 +27,7 @@
 //! axis comparison `|n.z| − max(|n.x|, |n.y|)/2` takes an `abs` of the
 //! frame normal's `z`: on a `FaceFrame` over the END cap of a body
 //! extruded from a frame tilted about `u`, that `z` is `1/sqrt(P(t))`
-//! for a polynomial `P` in the document's parameter — an `Inv` of a
+//! for a polynomial `P` in the document's parameter — the reciprocal of a
 //! `sqrt` atom, positive wherever it has a value at all — and on the
 //! same body's START cap, or with the frame's `v` flipped, it is
 //! `−1/sqrt(P(t))`, the same atom negated, which is what the negative
@@ -110,15 +110,7 @@
 //! branch's `L`, whose own vertex and frame were placed by the same
 //! `δσ` (no measured document reaches either file's sites);
 //! `geom-brep/src/quartic.rs`'s `cbrt` and the Cardano root's sign
-//! transfer from `Q`; `mesh/src/walk.rs`'s `loop_polygon` at a horn's
-//! cusp (`Chart::is_horn`), the `v = ±π` copy on the side of the
-//! leaving meridian's next vertex (`f64` only: the walk takes
-//! `Body<f64>`), its sign never read off a `±0`: the meridian here is a
-//! circle about the tube centre (the walk's classifier refuses an
-//! ellipse, spiric or B-spline carrier, and no line lies on a sheet),
-//! so `v` moves with its angle, and `mesh`'s chord pass steps that
-//! angle by at most `MAX_ANGULAR_STEP = π/4` (`sagitta_step`), which
-//! puts the next vertex, chord point or far end, at `|v| ≥ 3π/4`.
+//! transfer from `Q`.
 //! That list is not prose: `sym_rule_f_rows`'s
 //! `the_copysign_mint_sites_the_tree_holds_are_these` greps the
 //! shipped sources and reds when a site appears or goes, so the day a
@@ -164,11 +156,11 @@
 //! A FORM `N / D` is manifestly positive when `N` is a manifestly
 //! positive polynomial and `D` is a manifestly non-negative one. `D`
 //! needs only non-negativity because `D ≠ 0` at every point of a box
-//! clause 1 admits — and that is `quotient`'s side condition, argued
-//! there in full over the FOUR sources a denominator has. It is NOT
+//! clause 1 admits — and that is the normal form's side condition,
+//! argued in full over the FOUR sources a denominator has at
+//! [`Form`](form::Form)'s "why the zero test stays a theorem". It is NOT
 //! "a point where `D` vanishes is a point the value channel divided by
-//! zero at": that covers only source (i), and `quotient`'s header names
-//! it as the mistake its own paragraph replaces; (ii)–(iv) are non-zero
+//! zero at": that covers only source (i); (ii)–(iv) are non-zero
 //! for RANGE reasons instead. This rule inherits that argument whole
 //! and adds nothing to it, because it mints no new denominator —
 //! `fold_abs` hands back the argument it was given and `magnitude`
@@ -274,7 +266,7 @@
 //! Against the other rules: A0's exact constant fold is tried FIRST
 //! (a constant argument is folded to its exact rational, which is
 //! more than this rule would say), then this one. Rules A/B per node
-//! and rule E run AFTER `combine` returns, on the form this rule left,
+//! run AFTER `combine` returns, on the form this rule left,
 //! and the argument this rule tests is the kid's form as those rules
 //! already left it — so against THEM the order is structural and not a
 //! choice: an atom this rule keeps from being minted is not one a later
@@ -288,7 +280,7 @@ use super::{AtomInfo, Session, SymOp, indet_atom, signed};
 
 /// How many atom arguments deep `positive` looks before it declines.
 /// The normalisation chains this rule is for are two deep — a `sqrt`
-/// atom over a polynomial, under an `Inv` — and `sqrt` of `sqrt` of
+/// atom over a polynomial, under a reciprocal — and `sqrt` of `sqrt` of
 /// `sqrt` is three; the cap is set well clear of both at four.
 ///
 /// **What it bounds, honestly**: the DEPTH of the atom-argument

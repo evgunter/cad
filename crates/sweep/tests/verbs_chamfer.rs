@@ -121,7 +121,7 @@ fn the_chamfer_records_every_birth_and_death() {
         Tol::witness(),
     )
     .expect("chamfers");
-    let rec = out.naming.expect("the surgery is the only producer");
+    let rec = out.naming;
 
     assert_eq!(rec.blends.len(), 12, "a strip per source edge");
     assert_eq!(rec.corners.len(), 8, "a patch per source vertex");

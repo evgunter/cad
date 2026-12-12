@@ -150,14 +150,7 @@ fn intersect_and_differences(m: Mate, c: &Body<f64>, s: &Body<f64>, tag: &str) {
     let scale = m.collar_volume().max(m.shaft_volume());
     let (c, s) = (&fin("the collar", c), &fin("the shaft", s));
     let op = |op, a: &AtRestBody<f64>, b: &AtRestBody<f64>| {
-        topo::boolean_op_with(
-            op,
-            a,
-            b,
-            &topo::BooleanInputs::default(),
-            topo::SweepStrategy::Realized,
-            tol,
-        )
+        topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol)
     };
     for (order, a, b) in [("collar ∩ shaft", c, s), ("shaft ∩ collar", s, c)] {
         match op(BooleanOp::Intersect, a, b) {

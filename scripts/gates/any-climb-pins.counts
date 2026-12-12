@@ -22,6 +22,7 @@ crates/topo/src/region.rs on_boundary 1 pin an_edge_holding_the_point_answers_pa
 crates/topo/src/rim_wedge.rs touch 1 row t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
 crates/topo/src/rim_wedge.rs rim_exists 1 row t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
 crates/topo/src/boolean/sectors.rs any_holds 1 pin a_conjunction_answers_past_a_margin_and_never_past_a_fault
+crates/topo/src/boolean/sectors.rs bounds_overlap 1 pin coplanar_sectors_overlap_past_a_bound_read_in_band
 crates/topo/src/boolean/sectors.rs crescent 1 row t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
 crates/topo/src/boolean/sectors.rs every_holds 1 pin a_conjunction_answers_past_a_margin_and_never_past_a_fault
 crates/topo/src/boolean/sectors.rs rays_within 1 pin a_sector_not_holding_the_line_answers_past_one_in_band

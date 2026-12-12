@@ -754,9 +754,10 @@ pub fn cross<T: crate::ScalarLanes>(
     cross::cross(span, surface, band)
 }
 
+pub(crate) use cross::Held;
 pub use cross::{
-    Along, CrossRefusal, CrossWhy, Crossings, JoinedKind, Meeting, MeetingKind, OnChart, OnSpan,
-    OwnPlace, Place, Proposal, Selection, own_place,
+    Along, CrossRefusal, CrossWhy, Crossings, Each, JoinedKind, Meeting, MeetingKind, OnChart,
+    OnSpan, OwnPlace, Place, Proposal, Selection, own_place,
 };
 pub use pose::{Form, Pose, PoseRefusal, PoseRung, Singular, Touch};
 pub use store::{Bounded, Candidates, StoreRefusal, Stored, StoresCrossing};
@@ -779,6 +780,8 @@ pub mod conic_quadric;
 pub mod cross;
 #[cfg(test)]
 mod cull_rows;
+#[cfg(test)]
+mod door_reach_rows;
 pub mod ellipse_torus;
 pub mod end_root;
 #[cfg(test)]
@@ -801,6 +804,8 @@ pub mod spline_face;
 mod store;
 #[cfg(test)]
 mod store_rows;
+#[cfg(test)]
+mod wall_rows;
 #[cfg(test)]
 mod window_fuzz;
 #[cfg(test)]

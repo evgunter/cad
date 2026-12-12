@@ -527,16 +527,16 @@ fn a_body_source_redefined_onto_a_family_is_refused_at_its_placement() {
 /// selecting in the same source is a second reader.
 #[test]
 fn a_placements_own_on_sides_are_its_reading_and_no_other_selection_is() {
-    use crate::fixture::{bundle, flip, floor, fname, mate, plane, squared, stood, write_bundle};
+    use crate::fixture::{bundle, floor, fname, opposed, plane, squared, stood, write_bundle};
     let doc = ProfileDoc::empty_derived("named-source-qualifier", Tol::witness());
     let (doc, b) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, ground, _) = floor(doc, Vec::new());
     let (doc, copy) = insert(doc, stood(Operand::Node(b)));
     let source = doc.copied_read(copy).expect("a source");
     let bottom = fname(b, RoleSeg::Cap(CapEnd::Start));
-    let m = mate(
+    let m = opposed(
         plane(Operand::select(Operand::Var(source), vec![bottom])),
-        flip(ground),
+        ground,
     );
     let placed_by = squared(&doc, m, &[]);
     let (doc, _) = write_bundle(doc, copy, placed_by.bundle());

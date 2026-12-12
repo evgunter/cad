@@ -1,13 +1,8 @@
 //! **A curved face whose single loop carries no meridian refuses
-//! typed** ([`TessellateError::MeridianFreeCurvedFace`] — its doc is the
-//! home of what the state is and why), before anything is emitted, and
-//! the seamed statement of the same solid meshes watertight.
-//!
-//! Without the refusal `tessellate` answers with a hole where the face
-//! is: caught by the cross-face census where debug assertions run,
-//! returned as `Ok` where they do not. Every refusal row below therefore
-//! goes red with the guard removed, either way — except the torus row,
-//! which says so itself.
+//! typed** at the lift's door (`TessellateError::DomainUnread` with
+//! `OuterOpen`: the loop winds the chart once round the pole or the
+//! axis, so it has no reading in one sheet), before anything is emitted,
+//! and the seamed statement of the same solid meshes watertight.
 //!
 //! The bodies come through the Euler doors
 //! (`witness_bodies::one_circle_cut`); a STEP file stating the same
@@ -84,16 +79,16 @@ fn first_face_on(body: &Body<f64>, kind: SurfaceKind) -> FaceKey {
         .expect("the body carries a face of that kind")
 }
 
-/// `tessellate` refuses `body` with the meridian-free arm, naming the
-/// first face on a `kind` surface and that kind.
+/// `tessellate` refuses `body` at the lift's door, naming the first face
+/// on a `kind` surface: its loop winds the chart once round the pole or
+/// the axis (`DomainUnread { OuterOpen }`).
 fn assert_refuses_meridian_free(name: &str, body: &Body<f64>, kind: SurfaceKind, delta: f64) {
-    assert_eq!(
-        mesh::tessellate(body, delta, Tol::witness()).map(|_| ()),
-        Err(TessellateError::MeridianFreeCurvedFace {
-            face: first_face_on(body, kind),
-            surface: kind,
-        }),
-        "{name}"
+    let got = mesh::tessellate(body, delta, Tol::witness()).map(|_| ());
+    assert!(
+        matches!(&got, Err(TessellateError::DomainUnread { face, cause })
+            if *face == first_face_on(body, kind)
+                && matches!(**cause, topo::pcurves::RingPlacementError::OuterOpen { .. })),
+        "{name}: {got:?}"
     );
 }
 
@@ -210,8 +205,8 @@ fn a_sphere_of_two_rim_only_caps_refuses_on_its_first_face() {
 }
 
 /// **The class is not the sphere's**: a cone's apex cap and a
-/// cylinder's one-rim face walk to the same zero-height domain and
-/// refuse on the same fact, each naming its own kind. The cone is built
+/// cylinder's one-rim face wind their charts once round the axis and
+/// refuse on the same fact, each face named. The cone is built
 /// both ways round so the refusing face is the seed once and the made
 /// face once.
 #[test]
@@ -292,7 +287,6 @@ fn the_seamed_twins_of_the_refused_caps_mesh_watertight() {
         topo::BooleanOp::Intersect,
         &ball,
         &slab_below_y(0.5),
-        &topo::BooleanInputs::default(),
         topo::SweepStrategy::Realized,
         tol,
     )
@@ -343,35 +337,17 @@ fn the_seamed_twins_of_the_refused_caps_mesh_watertight() {
     }
 }
 
-/// **The torus member is refused one door earlier, on the same fact.**
-/// A torus face whose loop is rims only never reaches the walk: props'
-/// torus parse — the prologue of the shape door this lane cites —
-/// refuses a face with no meridian by that name, so the answer is
-/// [`TessellateError::UnsupportedCurvedShape`] and the walk's guard is
-/// behind it. Measured on the outer equator and on the top rim.
-///
-/// **A disposition pin, not a row for the walk's guard**: removing
-/// `walk::require_a_meridian` cannot redden it, because the walk is
-/// never called. What reddens it is the shape door ceasing to refuse
-/// this face — the day the walk's guard would start answering for a
-/// torus.
+/// **The torus member refuses at the same door, on the same fact**: a
+/// torus face whose loop is rims only winds the chart once round its
+/// axis. Measured on the outer equator and on the top rim.
 #[test]
-fn a_rim_only_torus_face_refuses_at_the_shape_door_on_the_same_fact() {
+fn a_rim_only_torus_face_refuses_at_the_lifts_door_on_the_same_fact() {
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
         ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     for (name, circle) in [("outer equator", rim(0.0, 2.5)), ("top", rim(0.5, 2.0))] {
         let body = one_circle_cut(&circle, torus.clone(), None);
-        assert_eq!(
-            mesh::tessellate(&body, 0.05, Tol::witness()).map(|_| ()),
-            Err(TessellateError::UnsupportedCurvedShape {
-                face: first_face_on(&body, SurfaceKind::Torus),
-                source: geom_brep::props::PropsError::NotIsoRectangle {
-                    what: "torus face without a meridian",
-                },
-            }),
-            "{name}"
-        );
+        assert_refuses_meridian_free(name, &body, SurfaceKind::Torus, 0.05);
     }
 }

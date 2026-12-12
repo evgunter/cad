@@ -64,7 +64,7 @@ fn two_adjacent_top_edges_meet_at_a_mitre() {
             "two adjacent top edges",
         );
         assert_eq!(out.blend_faces.len(), 2, "two bands");
-        let rec = out.naming.as_ref().expect("births");
+        let rec = &out.naming;
         assert_eq!(rec.mitres.len(), 1, "one mitre");
         assert_eq!(rec.turn_feet.len(), 1, "one turn foot");
     }
@@ -90,7 +90,7 @@ fn a_box_top_rim_turns_four_mitres() {
             "the top rim",
         );
         assert_eq!(out.blend_faces.len(), 4, "four bands");
-        let rec = out.naming.as_ref().expect("births");
+        let rec = &out.naming;
         assert_eq!(rec.mitres.len(), 4, "four mitres");
     }
 }
@@ -115,11 +115,7 @@ fn a_pocket_floor_rim_turns_four_concave_mitres() {
             -(verb.section() * 2.0 - 4.0 * overlap(verb)),
             "the pocket floor rim",
         );
-        assert_eq!(
-            out.naming.as_ref().expect("births").mitres.len(),
-            4,
-            "four mitres"
-        );
+        assert_eq!(out.naming.mitres.len(), 4, "four mitres");
     }
 }
 
@@ -168,7 +164,7 @@ fn an_extruded_pentagon_cap_rim_turns_at_every_vertex() {
             Verb::Fillet => perimeter * verb.section() - k * (5.0 / 3.0 - PI / 2.0) * D.powi(3),
         };
         let out = carve(&body, &rim, verb, removed, "a pentagon's cap rim");
-        let rec = out.naming.as_ref().expect("births");
+        let rec = &out.naming;
         assert_eq!(rec.mitres.len(), n, "a mitre per vertex");
         if let Verb::Fillet = verb {
             let mut majors: Vec<f64> = rec
@@ -249,7 +245,7 @@ fn a_turn_foot_refuses_a_later_blend_of_its_edge_and_names_the_same_call() {
     let up = edge(&body, [0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     for verb in [Verb::Chamfer, Verb::Fillet] {
         let out = verb.run(&body, &[front, left]).expect("the mitre builds");
-        let rec = out.naming.as_ref().expect("births");
+        let rec = &out.naming;
         let remnant = rec
             .meridian_remnants
             .iter()
@@ -532,11 +528,7 @@ fn a_frustum_top_rim_mitres_at_leaning_walls() {
         });
         validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{verb:?}: tier 3, {e:?}"));
         assert_naming_totality(&body, &out, &rim, "the frustum's top rim");
-        assert_eq!(
-            out.naming.as_ref().expect("births").mitres.len(),
-            4,
-            "{verb:?}: four mitres"
-        );
+        assert_eq!(out.naming.mitres.len(), 4, "{verb:?}: four mitres");
         let (_, stray) = crate::band_planar_cut_off::arc_residual(&out);
         assert!(
             stray < 1e-12,
