@@ -522,8 +522,7 @@ pub(crate) mod raw_door {
         let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
         let deciding = !matches!(question.settle, Settle::Resolution(_));
         let faces = crate::query::all_faces(body);
-        let lane = Some(QuadLane::certified());
-        let (stop, certificate) = measure_to(body, &faces, band, tol, lane, question)?;
+        let (stop, certificate) = measure_to(body, &faces, band, tol, question)?;
         certificate.answer(deciding, stop)
     }
 
@@ -775,7 +774,7 @@ fn round_hook<T: AtRestPolicy>(
 }
 
 /// **The measurement door** (`[tolerance.measure]`): `faces` measured
-/// through `measure` until the question's predicate resolves over their
+/// through the scalar's own lane until the question's predicate resolves over their
 /// enclosure, until refinement stops paying on every face it could
 /// refine, or until its budget runs out. It reads every face's round 0
 /// (the reading its budget is a multiple of, and counts), then refines
@@ -800,7 +799,6 @@ pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
     faces: &[FaceKey],
     band: Band,
     tol: Tol,
-    measure: Option<T::QuadLane>,
     question: Question<T>,
 ) -> Result<(Stop, SignCertificate<'b, T>), MassPropsError> {
     if let Settle::Resolution(len) = question.settle {
@@ -811,7 +809,7 @@ pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
         faces,
         band,
         tol,
-        measure,
+        T::quad_lane(),
         FaceWalk::Mapped,
         question.budget,
     )?;
@@ -825,8 +823,10 @@ pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
 /// settles or stops in the band, or the question can refine no further.
 ///
 /// **A settlement is confirmed on the round re-derived in interval
-/// arithmetic** ([`Round::interval_volume`]) wherever the walk holds a
-/// lane to re-derive through, as a sign is ([`Round::certify`]): the
+/// arithmetic** ([`Round::interval_volume`]) at every scalar that
+/// certifies, whatever lane the walk was measured through, as a sign is
+/// ([`Round::certify`]); at a dual, whose lane holds no values, on the
+/// walk's own enclosure. The
 /// walk's own sums round at its scalar, so `step` reads the re-derived
 /// enclosure again, its ends carried into the scalar as computed values
 /// and metered over the area's upper end. A settlement the
@@ -1414,7 +1414,7 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     /// ([`Stop::Band`]), or the question can refine no further
     /// ([`Stop::Wall`] where its budget ran out, [`Stop::Floor`] where no
     /// face or cell could refine). [`Settle::Sign`]
-    /// is [`role_walk_set`]'s, certified through `certify`.
+    /// is [`role_walk_set`]'s, certified through the scalar's own lane.
     ///
     /// # Errors
     ///
@@ -1593,9 +1593,9 @@ impl RoleUnread {
     }
 
     /// Whether this read is a zero volume, a verdict: both its ends
-    /// decided zero. The ends are the certified reading's wherever one
-    /// was taken, and otherwise the walk's, which then decide (a walk
-    /// holding no lane, [`certify_role`]). The true volume lies between
+    /// decided zero. The ends are the certified reading's at a scalar
+    /// that certifies, and the walk's widened by their stated rounding at
+    /// a dual ([`certify_role`]). The true volume lies between
     /// the ends, so only two ends in the zero band place it there; an end
     /// decided off zero with no role read (a bracket straddling zero, or
     /// reaching from zero to one side) is a volume left unmeasured, not a
@@ -1727,8 +1727,8 @@ impl SignLimit {
                  quadrature runs"
             }
             Self::Scalar => {
-                "this scalar carries no interval to certify its sums, and the volume lies \
-                 within their rounding"
+                "a dual carries no interval to certify its sums, and the volume lies within \
+                 their stated rounding"
             }
         }
     }
@@ -1831,7 +1831,7 @@ pub(crate) fn certify_role<T: Decide>(
     }
 }
 
-/// **The stated bound on a lane-free walk's rounding** ([`certify_role`]'s
+/// **The stated bound on a dual's walk's rounding** ([`certify_role`]'s
 /// `b`): `ROUNDING_TERMS · u · Σ_f (n_f + 1) · R_f · D_f²` over the walk's
 /// faces, `u` the unit roundoff and `n_f` a face's edge count. A face's
 /// closed form is taken about its surface's anchor (a plane's or a
@@ -1850,9 +1850,9 @@ pub(crate) fn certify_role<T: Decide>(
 /// point, which `R_f` already counts; the fold adds one rounding per
 /// face.
 /// `ROUNDING_TERMS` covers the few rounded operations of each term. It is
-/// a stated bound, not a certificate: a scalar with no interval lane has
-/// none to give, and what this read certifies is only that the sums' sign
-/// is not within the rounding the model puts on them.
+/// a stated bound, not a certificate: a dual, whose lane holds no values,
+/// has none to give, and what this read certifies is only that the sums'
+/// sign is not within the rounding the model puts on them.
 fn rounding_bound<T: Decide>(body: &Body<T>, runs: &[FaceRun<T>]) -> Result<T, MassPropsError> {
     let one_norm = |x: T, y: T, z: T| x.abs() + y.abs() + z.abs();
     let mut bound = T::zero();
@@ -3864,10 +3864,9 @@ mod measure_door_rows {
     fn stop(body: &Body<f64>, settle: Settle<f64>) -> Stop {
         let tol = Tol::witness();
         let band = Band::linear(tol).expect("the witness band builds");
-        let lane = Some(QuadLane::certified());
         let faces = crate::query::all_faces(body);
         let question = settle.within(crate::test_support::pinned_budget());
-        measure_to(body, &faces, band, tol, lane, question)
+        measure_to(body, &faces, band, tol, question)
             .expect("the cube measures")
             .0
     }
@@ -3931,7 +3930,6 @@ mod measure_door_rows {
         let tol = Tol::witness();
         let cube = unit_cube();
         let band = Band::linear(tol).expect("the witness band builds");
-        let lane = Some(QuadLane::certified());
         let faces = crate::query::all_faces(&cube);
         let settle = Settle::Contains {
             lo: 1.5,
@@ -3939,7 +3937,7 @@ mod measure_door_rows {
             name: "measure_door_row",
         };
         let question = settle.within(crate::test_support::pinned_budget());
-        let refusal = measure_to(&cube, &faces, band, tol, lane, question)
+        let refusal = measure_to(&cube, &faces, band, tol, question)
             .expect_err("an empty containment is refused");
         assert_eq!(refusal, MassPropsError::EmptyContains);
     }
@@ -3952,11 +3950,10 @@ mod measure_door_rows {
         let cube = unit_cube();
         let fine = 0.5 * tol.eps();
         let band = Band::linear(tol).expect("the witness band builds");
-        let lane = Some(QuadLane::certified());
         let faces = crate::query::all_faces(&cube);
         let settle = Settle::Resolution(Length::from_meters(fine));
         let question = settle.within(crate::test_support::pinned_budget());
-        let refusal = measure_to(&cube, &faces, band, tol, lane, question)
+        let refusal = measure_to(&cube, &faces, band, tol, question)
             .expect_err("a resolution finer than ε is refused");
         assert_eq!(
             refusal,
@@ -4032,8 +4029,7 @@ pub fn mass_properties_with_face_terms(
 ) -> Result<(MassMeasurement<f64>, Vec<FaceTerm>), MassPropsError> {
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
-    let lane = Some(QuadLane::certified());
-    let (stop, certificate) = measure_to(body, &faces, band, tol, lane, question)?;
+    let (stop, certificate) = measure_to(body, &faces, band, tol, question)?;
     let props = MassMeasurement {
         enclosure: certificate.props(),
         stop,
@@ -4063,8 +4059,7 @@ pub fn measure_with_unmet_width(
 ) -> Result<(MassMeasurement<f64>, Option<f64>), MassPropsError> {
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
-    let lane = Some(QuadLane::certified());
-    let (stop, certificate) = measure_to(body, &faces, band, tol, lane, question)?;
+    let (stop, certificate) = measure_to(body, &faces, band, tol, question)?;
     let unmet = match (question.settle, stop) {
         (Settle::Resolution(_), Stop::Wall | Stop::Floor) => {
             whole_width_len(&certificate.runs).ok()
@@ -4204,12 +4199,12 @@ pub fn every_door(
     };
     door("the reporting walk", &mut || {
         Ok(DoorOutcome::Span(span(
-            &measure_to(body, &faces, band, tol, lane, settle)?.1.props(),
+            &measure_to(body, &faces, band, tol, settle)?.1.props(),
         )))
     })?;
     let mut certificate = None;
     door("the target walk", &mut || {
-        let (_, walked) = measure_to(body, &faces, band, tol, lane, settle)?;
+        let (_, walked) = measure_to(body, &faces, band, tol, settle)?;
         certificate = Some(walked);
         Ok(DoorOutcome::Span(None))
     })?;
@@ -8025,30 +8020,6 @@ mod wiring_rows {
         );
     }
 
-    /// **Every certifying scalar's role read certifies**: a role's sign
-    /// is certified through the lane its scalar hands out
-    /// ([`crate::props::Round::certify`]), and no door passes one, so a
-    /// certifying arm answering `None` would read every role off the
-    /// walk's sums against the stated bound.
-    #[test]
-    fn every_certifying_scalar_holds_its_quadrature_lane() {
-        // Which lane each `Some` holds is the pointer rows below.
-        assert!(<f64 as AtRestPolicy>::quad_lane().is_some(), "f64");
-        assert!(
-            <geom_core::Sym<f64> as AtRestPolicy>::quad_lane().is_some(),
-            "Sym<f64>"
-        );
-        assert!(
-            <geom_core::interval::Interval as AtRestPolicy>::quad_lane().is_some(),
-            "Interval"
-        );
-        #[cfg(feature = "probe")]
-        assert!(
-            <geom_core::Probe as AtRestPolicy>::quad_lane().is_some(),
-            "Probe"
-        );
-    }
-
     #[cfg(feature = "probe")]
     #[test]
     fn probe_is_wired_to_the_certified_region_lane() {
@@ -8422,12 +8393,16 @@ pub trait AtRestPolicy:
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.
     type QuadLane: QuadLaneOf<Self>;
 
-    /// **This scalar's quadrature lane** (a dual's holder has no values,
-    /// so `None` is the only answer its type has) — the lane a door that reads shell roles outside the
-    /// validator reads them through ([`crate::pieces`]), the same one
-    /// the at-rest gate makes check 7 and check 10 through. Certification
-    /// rights, as [`AtRestPolicy::shell_door`]: `None` reads closed forms
-    /// only.
+    /// **This scalar's quadrature lane, and the certifying read of
+    /// every role at it.** A scalar that certifies answers `Some`
+    /// ([`QuadLane::certified`]), and that `Some` is what every volume
+    /// sign read at the scalar is certified through, whatever lane its
+    /// door measured with ([`Round::certify`]): no door hands one in. A
+    /// dual's holder has no values, so `None` is the only answer its type
+    /// has, and its roles are read off the walk's sums against their
+    /// stated rounding ([`certify_role`]). As a measuring lane a door may
+    /// pass it or `None` (closed forms only); certification rights, as
+    /// [`AtRestPolicy::shell_door`].
     fn quad_lane() -> Option<Self::QuadLane>;
 
     /// What this scalar holds [`AtRestPolicy::region_lane`]'s lane as: the
@@ -9998,6 +9973,17 @@ mod at_rest_policy_tests {
         assert!(
             T::spline_foot().is_some(),
             "a certifying scalar holds the spline foot"
+        );
+        // Every role at the scalar is certified through this lane and no
+        // door hands one in (`Round::certify`), so an arm answering `None`
+        // would read every role off the walk's sums against the stated
+        // bound.
+        let lane = T::quad_lane().expect("a certifying scalar holds its quadrature lane");
+        let certified = super::QuadLane::<T>::certified();
+        assert!(
+            std::ptr::fn_addr_eq(lane.closed_form, certified.closed_form)
+                && std::ptr::fn_addr_eq(lane.cut_face_rounds, certified.cut_face_rounds),
+            "the certifying arm hands out something other than `QuadLane::certified()`"
         );
     }
 

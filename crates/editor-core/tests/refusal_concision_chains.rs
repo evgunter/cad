@@ -6780,7 +6780,8 @@ fn every_check_finding_renders_within_the_budget() {
 /// dual, whose lane holds no values, a volume read off the walk's sums
 /// within their stated rounding is unresolved in that scalar
 /// (`SignLimit::Scalar`): a capability limit of the measurement, with no
-/// tolerance offered and no defect claimed. A
+/// tolerance offered and no defect claimed: the cavity filed under one
+/// solid at a dual reads so through the structural door. A
 /// poisoned enclosure is the kernel's or the file's, pinned at topo's own
 /// door (`pieces::tests::a_poisoned_role_beside_two_pieces_offers_no_tolerance`).
 /// No row the window writes itself advises lowering the tolerance.
@@ -6805,26 +6806,12 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
     if (tol.eps() - 1e-9).abs() < 1e-15 {
         use geom_core::Dual64;
         use topo::AtRestPolicy as _;
+        use topo::construction::Construct as _;
         let w = 10.5 * tol.eps();
         // Turned off the axes: every aimed ray at the cavity meets a wedge
         // (a face it passes within the band of two edges of), where along
         // the axes a ray aimed at the cavity's end reads it.
-        let (x, y, z) = {
-            let n = (37.0_f64 * 37.0 + 21.0 * 21.0 + 13.0 * 13.0).sqrt();
-            (37.0 / n, -21.0 / n, 13.0 / n)
-        };
-        let (s, c) = 0.7_f64.sin_cos();
-        let k = 1.0 - c;
-        let r = [
-            [c + x * x * k, x * y * k - z * s, x * z * k + y * s],
-            [y * x * k + z * s, c + y * y * k, y * z * k - x * s],
-            [z * x * k - y * s, z * y * k + x * s, c + z * z * k],
-        ];
-        let turned = move |a: f64, b: f64, cc: f64| {
-            let p = [a, b * w, cc * w];
-            let at = |i: usize| r[i][0] * p[0] + r[i][1] * p[1] + r[i][2] * p[2];
-            [at(0), at(1), at(2)]
-        };
+        let (size, at) = ([1.0, w, w], [0.0, 0.0, 0.0]);
         let plain = {
             let at_rest = |b| topo::finish(b, tol).expect("the brick is at rest");
             let outer = at_rest(topo::Built::of(topo::test_support::brick::<f64>(
@@ -6833,12 +6820,8 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
                 (-1.0, 2.0),
                 tol,
             )));
-            let needle = at_rest(topo::Built::of(topo::test_support::mapped_cube::<f64>(
-                move |a, b, cc| {
-                    let [x, y, z] = turned(a, b, cc);
-                    geom_core::Point3::new(x, y, z)
-                },
-                tol,
+            let needle = at_rest(topo::Built::of(topo::test_support::turned_brick::<f64>(
+                size, at, tol,
             )));
             let cut = topo::subtract(&outer, &needle, tol).expect("the needle cavity builds");
             cut.body().expect("a body").body.clone()
@@ -6870,12 +6853,8 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
             (-1.0, 2.0),
             tol,
         )));
-        let needle = at_rest(topo::Built::of(topo::test_support::mapped_cube::<Dual64>(
-            move |a, b, cc| {
-                let [x, y, z] = turned(a, b, cc);
-                geom_core::Point3::new(x, y, z).map(<Dual64 as geom_core::Real>::from_f64)
-            },
-            tol,
+        let needle = at_rest(topo::Built::of(topo::test_support::turned_brick::<Dual64>(
+            size, at, tol,
         )));
         assert!(
             matches!(
@@ -6886,14 +6865,37 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
             ),
             "a dual's Boolean refuses the needle cavity on its volume"
         );
-        // The structural door's refusal at a dual where the sums lie
-        // within their stated rounding, as the window renders it.
-        let source = topo::ShellClassifyError::SignUnresolved {
-            shell: plain.shells().nth(1).expect("the cavity's shell").0,
-            limit: topo::SignLimit::Scalar,
+        // The same two shells filed under one solid at the dual: the
+        // structural door reads the cavity off the walk's sums, within
+        // their stated rounding.
+        let mut cavity =
+            topo::test_support::brick::<Dual64>((-1.0, 2.0), (-1.0, 2.0), (-1.0, 2.0), tol);
+        let void = topo::test_support::turned_brick::<Dual64>(size, at, tol)
+            .revert()
+            .expect("the needle reverts");
+        topo::graft_disjoint_all_keyed(&mut cavity, &void).expect("the needle grafts");
+        let solids: Vec<_> = cavity.solids().map(|(k, _)| k).collect();
+        cavity
+            .fold_solid_into(solids[1], solids[0])
+            .expect("one solid");
+        let source = match topo::test_support::classify_unvalidated_structural(&cavity, tol)
+            .expect_err("a dual reads no role for the needle cavity")
+        {
+            topo::ShellClassifyError::Corner { volume, .. } => *volume,
+            other => other,
         };
-        let words = "the sign of a shell's volume cannot be read: this scalar carries no \
-                     interval to certify its sums, and the volume lies within their rounding";
+        assert!(
+            matches!(
+                source,
+                topo::ShellClassifyError::SignUnresolved {
+                    limit: topo::SignLimit::Scalar,
+                    ..
+                }
+            ),
+            "{source:?}"
+        );
+        let words = "the sign of a shell's volume cannot be read: a dual carries no interval \
+                     to certify its sums, and the volume lies within their stated rounding";
         let ending = geom_core::NOT_YET_ENDING;
         assert_eq!(
             source.render(geom_brep::recourse::Reading::Build),

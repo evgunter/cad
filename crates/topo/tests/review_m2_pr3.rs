@@ -256,7 +256,7 @@ fn e2e_prism_dual_lane_matches_f64() {
     common::describe_as_intersections(&mut f, Tol::witness());
     common::describe_as_intersections(&mut d, Tol::witness());
     // The dual takes the `_structural` twin — the whole battery holding
-    // no certified lane, check 7 through the closed form — which is
+    // no quadrature lane, check 7 measured in closed form — which is
     // where every certificate compared below is produced; the f64 row
     // beside it runs the composed door on the same construction.
     assert_eq!(

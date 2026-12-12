@@ -3447,14 +3447,20 @@ fn check_10_reads_past_a_witness_where_two_shells_touch() {
 /// about `far` metres along themselves (and `0.37·far` across): the
 /// same planes, and so the same body, but each face's closed form sums
 /// its vector area about an origin that far from the face.
-fn far_anchored_slab(x0: f64, w: f64, t: f64, far: f64, tol: Tol) -> Body<f64> {
-    let mut body = crate::test_support::brick::<f64>((x0, x0 + w), (0.0, w), (0.0, t), tol);
+pub(crate) fn far_anchored_slab<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    x0: f64,
+    w: f64,
+    t: f64,
+    far: f64,
+    tol: Tol,
+) -> Body<T> {
+    let mut body = crate::test_support::brick::<T>((x0, x0 + w), (0.0, w), (0.0, t), tol);
     let surfaces: Vec<_> = body.faces().map(|(_, f)| f.surface).collect();
     for key in surfaces {
         let surface = body.surface_mut(key).unwrap();
         let Surface::Plane {
             frame: carrier_frame,
-        } = *surface
+        } = surface.clone()
         else {
             panic!("a brick's faces are planes");
         };
@@ -3463,7 +3469,7 @@ fn far_anchored_slab(x0: f64, w: f64, t: f64, far: f64, tol: Tol) -> Body<f64> {
             carrier_frame.axis(),
             carrier_frame.u_ref(),
         );
-        let along = (u_ref + normal.cross(u_ref) * 0.37) * far;
+        let along = (u_ref + normal.cross(u_ref) * T::from_f64(0.37)) * T::from_f64(far);
         *surface = Surface::Plane {
             frame: geom::Frame::new(origin + along, normal, u_ref),
         };
@@ -3502,7 +3508,7 @@ fn a_sign_is_read_off_the_exact_volume_not_its_rounding() {
         );
         return;
     }
-    let upright = far_anchored_slab(0.0, 1e-3, 1e-7, 5e3, tol);
+    let upright = far_anchored_slab::<f64>(0.0, 1e-3, 1e-7, 5e3, tol);
     let exact = 1e-3 * 1e-3 * 1e-7;
     let read = crate::mass_properties(
         &crate::test_support::finished("the measured body", upright.clone(), tol),
@@ -3589,7 +3595,7 @@ fn the_census_gate_reads_a_shell_role_as_the_classification_does() {
         return;
     }
     let band = geom_core::Band::linear(tol).expect("a band");
-    let upright = far_anchored_slab(0.0, 1e-3, 1e-7, 5e3, tol);
+    let upright = far_anchored_slab::<f64>(0.0, 1e-3, 1e-7, 5e3, tol);
     let shell = upright.shells.iter().next().expect("one shell").0;
     assert_eq!(
         crate::props::shell_volume_role(&upright, shell, band, tol, None),
@@ -3630,7 +3636,9 @@ fn an_inside_out_slab_just_past_the_band_is_refused() {
     let band = geom_core::Band::linear(tol).expect("a band");
     let t = 4.0 * band.escalate();
     for far in [0.0, 1e3, 5e3] {
-        let inverted = far_anchored_slab(0.0, 1e-3, t, far, tol).revert().unwrap();
+        let inverted = far_anchored_slab::<f64>(0.0, 1e-3, t, far, tol)
+            .revert()
+            .unwrap();
         let solid = inverted.solids().next().expect("one solid").0;
         assert_eq!(
             validate_geometric(&inverted, tol),
@@ -4016,7 +4024,7 @@ fn check_10_reads_every_shell_s_role_or_refuses_the_solid() {
     let solid_with = |t: f64, inside_out: bool| {
         let mut body = Body::<f64>::new();
         cube_solid(&mut body, (0.0, 0.0, 0.0), 1.0, false, tol);
-        let mut slab = far_anchored_slab(3.0, 1e-3, t, 1e3, tol);
+        let mut slab = far_anchored_slab::<f64>(3.0, 1e-3, t, 1e3, tol);
         if inside_out {
             slab = slab.revert().unwrap();
         }
@@ -4061,11 +4069,12 @@ fn check_10_reads_every_shell_s_role_or_refuses_the_solid() {
 /// **The census's cross-solid gate keeps an `Outer` its rounded sum
 /// calls a cavity**, end to end. The far-anchored slab, filed under one
 /// solid with a true cavity beside it, stands wholly inside a second
-/// solid's material. Read with no lane both its shells read `Void`, so
-/// the gate holds none of that solid's hulls and clears the pair unprobed
-/// (no finding at all). Read through the scalar's lane the slab is an
-/// `Outer`, its hull is inside the other's reach, and its vertices probe
-/// inside: interference.
+/// solid's material. Read off a sum about its records' far origins both
+/// its shells once read `Void`, so the gate held none of that solid's
+/// hulls and cleared the pair unprobed (no finding at all). Its role is
+/// certified through the scalar's lane: the slab is an `Outer`, its hull
+/// is inside the other's reach, and its vertices probe inside:
+/// interference.
 #[test]
 fn the_census_gate_finds_a_far_slab_nested_in_another_solid() {
     let tol = Tol::witness();
@@ -4077,7 +4086,7 @@ fn the_census_gate_finds_a_far_slab_nested_in_another_solid() {
         return;
     }
     let band = geom_core::Band::linear(tol).expect("a band");
-    let mut body = far_anchored_slab(0.0, 1e-3, 1e-7, 5e3, tol);
+    let mut body = far_anchored_slab::<f64>(0.0, 1e-3, 1e-7, 5e3, tol);
     let cavity = crate::test_support::brick::<f64>((5e-3, 6e-3), (0.0, 1e-3), (0.0, 1e-3), tol)
         .revert()
         .unwrap();
@@ -4195,7 +4204,7 @@ fn a_closed_form_role_is_certified_through_the_scalars_lane() {
         return;
     }
     let band = geom_core::Band::linear(tol).expect("the witness band");
-    let upright = far_anchored_slab(0.0, 1e-3, 1e-7, 5e3, tol);
+    let upright = far_anchored_slab::<f64>(0.0, 1e-3, 1e-7, 5e3, tol);
     let lane = Some(crate::props::QuadLane::certified());
     for (what, body, role) in [
         ("upright", upright.clone(), crate::ShellRole::Outer),

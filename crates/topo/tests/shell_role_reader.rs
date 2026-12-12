@@ -303,26 +303,7 @@ fn needle(w: f64, tol: Tol) -> Body<f64> {
 /// that fans each face from one corner reads the body's length squared
 /// in every face's vector area.
 fn turned_needle(w: f64, tol: Tol) -> Body<f64> {
-    let (x, y, z) = {
-        let n = (37.0_f64 * 37.0 + 21.0 * 21.0 + 13.0 * 13.0).sqrt();
-        (37.0 / n, -21.0 / n, 13.0 / n)
-    };
-    let (s, c) = 0.7_f64.sin_cos();
-    let k = 1.0 - c;
-    let r = [
-        [c + x * x * k, x * y * k - z * s, x * z * k + y * s],
-        [y * x * k + z * s, c + y * y * k, y * z * k - x * s],
-        [z * x * k - y * s, z * y * k + x * s, c + z * z * k],
-    ];
-    let t = [0.3, -0.2, 0.5];
-    topo::test_support::mapped_cube::<f64>(
-        move |a, b, c| {
-            let p = [a, b * w, c * w];
-            let at = |i: usize| r[i][0] * p[0] + r[i][1] * p[1] + r[i][2] * p[2] + t[i];
-            Point3::new(at(0), at(1), at(2))
-        },
-        tol,
-    )
+    topo::test_support::turned_brick::<f64>([1.0, w, w], [0.3, -0.2, 0.5], tol)
 }
 
 /// `raw` at rest: it validates, or, inside out, refuses `NegativeVolume`

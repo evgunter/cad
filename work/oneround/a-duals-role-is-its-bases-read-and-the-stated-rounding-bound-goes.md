@@ -72,6 +72,15 @@ because point containment's side at infinity
 (`solid_contain::at_infinity_side`) reads the needle's volume
 lane-free. `editor-core/tests/refusal_concision_chains.rs`,
 `every_escalated_check_finding_ends_in_its_decisions_recourse`, pins it.
-That row also renders `SignLimit::Scalar`'s words as a value: no public
-door builds a several-shell solid at a dual today for the structural
-classification to refuse.
+The same row files the needle as a cavity under one solid at the dual
+(`Construct::fold_solid_into`), and the structural classification
+refuses it `SignUnresolved { Scalar }`, the refusal the window renders.
+
+## `certify_role` is two functions
+
+`certify_role` (`topo::props`) shares only `read_sign` between its arms.
+The interval arm is every certifying scalar's. The `None` arm, with its
+`rounding` argument and `lane_free`, is the dual's alone. When the
+dual's arm becomes the base's read, `certify_role` is the interval arm
+and nothing else. Until then it could be split so each is typed for
+its scalar (PR 9016's review, S8).

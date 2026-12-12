@@ -11,7 +11,8 @@
 //! and returns the [`crate::SignCertificate`] check 7 decided on instead
 //! of dropping it; a `_structural` form holds no quadrature lane, and its
 //! check 7 is the closed form's. Every tier-3 door makes check 7 the same way
-//! (`plus_v_by_sign`, through the lane it holds): one walk per SOLID, check
+//! (`plus_v_by_sign`, measured through the lane it holds and certified
+//! through the scalar's own): one walk per SOLID, check
 //! 7's subject, each stopped at the round where that solid's sign is
 //! certain, assembled into one body certificate over the face arena —
 //! one read of each face, whatever the solid count. A caller that wants
@@ -1854,8 +1855,8 @@ pub enum ValidationError {
     /// Tier 3, check 7 — **the sign is unresolved** by a limit of how the
     /// volume was measured, not by the body ([`crate::props::SignLimit`]):
     /// a face kept its world-origin width, a curved face's quadrature ran
-    /// out still open, or a scalar with no interval lane read its sums
-    /// within their rounding. A capability limit. Escalated rather than
+    /// out still open, or a dual, whose lane holds no values, read its
+    /// sums within their stated rounding. A capability limit. Escalated rather than
     /// exempted: exempting it would pass an inside-out body whose
     /// enclosure is merely wide (escalate-never-guess, D4 paragraph 3).
     VolumeSignUnresolved {
@@ -7049,7 +7050,7 @@ pub(crate) fn closed_by_tier<T: Real>(
 /// the point rather than a side effect: it is not refused here, there
 /// is no arm and no diagnostic. What such a scalar takes instead is
 /// [`validate_geometric_structural`], the same battery holding no
-/// certified lane: its check 7 is made through the closed form, so a
+/// quadrature lane: its check 7 is measured through the closed form, so a
 /// dual asking it about a planar body gets a real orientation sign,
 /// and a face that needed the quadrature is refused typed rather than
 /// passed. It is also where every certificate a dual build compares
@@ -8130,10 +8131,10 @@ fn contact_marks_via<T: geom_core::Decide + geom_core::Bounds + crate::props::At
 /// structural phase, and is not a refusal — that phase runs the battery
 /// without check 7 because the composed door makes it next, through the
 /// certified quadrature, and it returns no certificate. Every public
-/// door's battery makes check 7 through [`plus_v_by_sign`] with the
-/// lane it holds, so the battery and [`validate_geometric`] decide the
-/// same question the same way and differ only in which lane they could
-/// name.
+/// door's battery makes check 7 through [`plus_v_by_sign`], measured
+/// with the lane it holds and certified through the scalar's own, so the
+/// battery and [`validate_geometric`] decide the same question the same
+/// way and differ only in which faces they can measure.
 #[derive(Clone, Copy)]
 pub(crate) enum PlusVCheck<T: crate::props::AtRestPolicy> {
     /// Check 7 is not made.
