@@ -316,7 +316,8 @@ where
     let said = saying(row)?;
     let band = Band::linear(tol).ok()?;
     let kinds = if said.poses {
-        said.pose_kinds(&said.read(doc, evaluation)?, band)?
+        let whole = crate::eval::View::of_evaluation(evaluation);
+        said.pose_kinds(&said.read(doc, evaluation, &whole)?, band)?
     } else {
         [None, None]
     };
@@ -467,22 +468,22 @@ struct ReadCells<'e, T: topo::AtRestPolicy + Decide> {
 }
 
 impl Saying {
-    /// The row's entity cells read ([`ReadCells`]); `None` where a name
-    /// does not resolve or a frame refuses to read, which is no
-    /// assertion either.
+    /// The row's entity cells read ([`ReadCells`]), each name resolved
+    /// in `whole`, `evaluation`'s view; `None` where a name does not
+    /// resolve or a frame refuses to read, which is no assertion either.
     fn read<'e, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy>(
         &self,
         doc: &Doc<P>,
         evaluation: &'e Evaluation<T>,
+        whole: &crate::eval::View<'_, T>,
     ) -> Option<ReadCells<'e, T>> {
         let mut framed = Vec::with_capacity(2);
-        let whole = crate::eval::View::of_evaluation(evaluation);
         for (i, cell) in self.cells.iter().enumerate() {
             let RowCell::Entity(read, name) = cell else {
                 continue;
             };
             let slot = crate::OperandSlot::Measured(self.verbs[0].kind(), u8::try_from(i).ok()?);
-            let at = crate::eval::resolve_name(doc, &whole, slot, *read, name, |error| {
+            let at = crate::eval::resolve_name(doc, whole, slot, *read, name, |error| {
                 crate::eval::NodeErrorKind::SelectResolve {
                     slot,
                     var: *read,
@@ -582,7 +583,8 @@ impl Saying {
         T: crate::mate::SolveScalar + topo::AtRestPolicy,
     {
         use crate::eval::measure::{Carrier, Pose};
-        let read = self.read(doc, evaluation)?;
+        let whole = crate::eval::View::of_evaluation(evaluation);
+        let read = self.read(doc, evaluation, &whole)?;
         let tool = self.cells.iter().enumerate().find_map(|(i, c)| match c {
             RowCell::Tool(tool) => Some((i, *tool)),
             RowCell::Entity(..) => None,
@@ -614,14 +616,7 @@ impl Saying {
                 read: tool,
                 role: self.tool_role,
             };
-            let plane = crate::eval::read_pose(
-                P::evaluable(doc)?,
-                &crate::eval::View::of_evaluation(evaluation),
-                roled,
-                env,
-                tol,
-            )
-            .ok()?;
+            let plane = crate::eval::read_pose(P::evaluable(doc)?, &whole, roled, env, tol).ok()?;
             let plane = Carrier::Pose {
                 pose: Pose::of(&plane)?,
                 reach: None,
