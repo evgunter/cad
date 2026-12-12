@@ -197,5 +197,12 @@ bracket
 refused on another pair of faces (run 48908756585). Both rows pass
 without the cut (48919857150).
 
+**Residue.** Bores of 1 to about 1.08 bands still refuse. Their part
+off the seam stands `r·sin(3π/8)` off the seams' plane, which is inside
+the band there. The review measured `1.01` to `1.07` bands refusing and
+`1.09` up embedding (run 48949978562). That residue is its own row,
+`a-bore-under-one-and-a-tenth-bands-spends-the-pair-budget`, pinned at
+`1.04` bands.
+
 Main's rows stop at the first rung, the assertion's panic. The mutant
 that never cuts off-centre turns the row red at the default ε (48908774378).

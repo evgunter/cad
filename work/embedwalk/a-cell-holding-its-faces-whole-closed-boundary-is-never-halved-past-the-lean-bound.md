@@ -102,3 +102,19 @@ those witnesses. The pinned instance is
 (the needle funnel cut at `10⁻⁵`). It is red on main at the default ε and
 at `1e-12`, green here at all three, and red under the mutant that drops
 the disc lean (48908781880).
+
+## How wide the disc rule reaches (2026-12-12, PR 9027 review)
+
+`Refine::disc` reads the face, not the cell. `injective::bounded_by_one_curve`
+holds on every cell of any face bounded by one closed edge: a cut disc, a
+cylinder's cap, any one-rim cap. The lean passes its bound wherever such
+a face's cell fails `Local`. Nothing narrower was built. Neither the slow
+`topo` and `sweep` sets nor `LEAN`'s three guards move under it (PR 9027's
+runs), but no row pins a cap paired with a much larger partner that a
+starved cap would serve better.
+
+The rationale is measured, not derived. No halving of the partner changes
+a `Local` failure on any face. A disc differs only in that leaning past
+the bound on it keeps the notched rod green, where leaning on every face
+turns it red. A narrower rule, such as the cell holding the whole closed
+edge, did not move the funnel (above).

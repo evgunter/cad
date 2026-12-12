@@ -33,7 +33,9 @@
 //! One walk, and the difference is what it does with a cell pair (the
 //! cut differs too: the injective arm halves by metric axes, cuts a
 //! cell holding one of its face's reflex chart corners at that corner's line
-//! (`cut_at`), and splits a cell against itself in three): the bound question DECIDES each
+//! (`cut_at`), a touching cell a few bands across holding one shared line
+//! off that line's side of its middle (`shared_cut`), and splits a cell
+//! against itself in three): the bound question DECIDES each
 //! pair at a funnel site; the minimum question takes minima of
 //! enclosure endpoints. Both drop the cells decided outside their faces.
 //! Each entry point takes its readings in [`k_stats::unlogged`]'s scope
@@ -1400,7 +1402,11 @@ pub struct Budgets {
     /// reflex chart corner's line rather than its midpoint
     /// (`cut_at`); each such cut is made once per corner along a chain
     /// (the corner is on a side after it), so a chain is at most `2d`
-    /// long plus one per reflex corner of the two faces.
+    /// long plus one per reflex corner of the two faces. A touching cell
+    /// beside one shared line may be cut off its middle too (`shared_cut`),
+    /// leaving each part at most `5/6` of the cell (`3π/8` of a turn of at
+    /// least the floor, `0.9·π/2`), so such cuts reach the floor within
+    /// `ln 2 / ln(6/5)`, about `3.8`, times as many cuts as halvings.
     ///
     /// The pair's own split count (`CellPair::depth`) is a second
     /// currency read against this dial and [`CUSP_DEPTH`]: where the
@@ -6191,8 +6197,8 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
             }
             // The `u` line at the middle `v` station, and the `v` line at
             // the middle `u` one.
-            let tu = turn_of([0, 1, 2].map(|i| direction(jets[i][1].du)));
-            let tv = turn_of([0, 1, 2].map(|k| direction(jets[1][k].dv)));
+            let tu = turn_along(cell, root, Axis::U);
+            let tv = turn_along(cell, root, Axis::V);
             if let Some(axis_v) = turned_axis(tu, tv) {
                 return if axis_v { Axis::V } else { Axis::U };
             }
@@ -6237,10 +6243,13 @@ fn turn_along<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
 /// least `1/LEAN` of the other's across, and the larger cell past that,
 /// so a failure no smaller cell of its own side clears never starves
 /// the other side of its halvings. Not where that side's face is
-/// bounded by one closed edge ([`Refine::disc`]): no halving of the
-/// other side changes its reading, and the bound would starve the one
-/// side that can, as on a cone cut off near its apex, whose small cut
-/// disc's cells are many times smaller than the cone's.
+/// bounded by one closed edge ([`Refine::disc`]). The rule is measured,
+/// not derived: no halving of the other side changes a `Local` failure
+/// on any face, a disc's or not, but leaning past the bound on every
+/// face turns the notched rod below red (turned, at the default ε and
+/// `1e-6`), and leaning past it on a disc alone does not. A cone cut off
+/// near its apex needs it: its small cut disc's cells are many times
+/// smaller than the cone's, and the bound starved them.
 ///
 /// Why 2: it was chosen as the smallest value that held the holed
 /// plate's `f64` legs at `1e-6`, 1.5 then reaching the depth floor
@@ -6300,8 +6309,10 @@ fn cut_at<T: Real>(
 /// that line ([`injective::shared_line`]), toward the cell's far end, the
 /// cell's turn along the axis ([`turn_along`]) read as even along it;
 /// `None` where the cell holds no such line or two, turns under
-/// [`TURN_FLOOR`] or twice it or more, runs [`SHARED_SPAN`] `band`s or
-/// more across the axis, or the cut does not land strictly inside it.
+/// [`TURN_FLOOR`], runs [`SHARED_SPAN`] `band`s or more across the axis,
+/// or the cut does not land strictly inside it. Each part keeps at most
+/// `5/6` of the cell: `3π/8` of a turn between the floor and a whole
+/// turn.
 ///
 /// Its case is a thin tube's two halves sharing both seams. Across its
 /// two seams a half's quarter cell holds one, and halved at its middle
@@ -6328,7 +6339,7 @@ fn shared_cut<T: Real>(
         shared,
     )?;
     let turn = turn_along(cell, root, axis);
-    if !(TURN_FLOOR..2.0 * TURN_FLOOR).contains(&turn)
+    if !(TURN_FLOOR..).contains(&turn)
         || !(0.0..SHARED_SPAN * band).contains(&span_along(cell, root, axis))
     {
         return None;
@@ -6364,12 +6375,10 @@ fn span_along<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
 /// shared line. Past four bands across, that far half stands two bands
 /// off the plane, which the departure reads, so the middle cut serves.
 /// On the bore ladder the quarter cells run `√2` times the radius, under
-/// `2.2` bands. Cells many bands across keep their middle cuts. Cut
-/// off-centre, a 20° sector of a rod a thousandth thick, off the grid,
-/// cost 14,251 splits. The same rod a ten-thousandth thick, turned, off
-/// the grid or mirrored, ran out of pairs between its walls. The
-/// mirrored bracket's fillet bands moved its refusal to another pair of
-/// faces.
+/// `2.2` bands. Cells many bands across keep their middle cuts, as the
+/// narrow sector of a thin rod and the bracket's fillet bands need
+/// (`sweep`'s `a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`,
+/// `the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_placed`).
 const SHARED_SPAN: f64 = 4.0;
 
 /// **How far a cell's part beside a shared line turns** ([`shared_cut`]),

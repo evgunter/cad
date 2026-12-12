@@ -1253,9 +1253,12 @@ pub(crate) struct Refine {
     pub(crate) axis: Option<Axis>,
     /// That side's reading failed on boundary it does not present
     /// ([`Unpresented::Local`]), and its face is bounded by one closed
-    /// edge ([`bounded_by_one_curve`]): no halving of the partner changes
-    /// that reading or takes the pair off the edge, and a smaller cell of
-    /// this side is what can.
+    /// edge ([`bounded_by_one_curve`]). The walk then halves this side
+    /// past its lean bound (`clearance`'s `LEAN`). No halving of the
+    /// partner changes a `Local` failure on any face. What singles out a
+    /// face of one closed edge is measured, not derived: leaning past the
+    /// bound on every face turns the notched rod red, and leaning past it
+    /// here does not.
     pub(crate) disc: bool,
 }
 
@@ -1298,7 +1301,9 @@ impl Refine {
 }
 
 /// **Whether `piece`'s face is bounded by one closed edge**, as a disc
-/// is. It chooses which cell a split halves, no verdict.
+/// is. It chooses which cell a split halves, no verdict. It reads the
+/// face, not the cell, so it holds on every cell of any such face: a cut
+/// disc, a cylinder's cap, any one-rim cap.
 fn bounded_by_one_curve(piece: &Piece<'_>) -> bool {
     matches!(piece.boundary.edges.as_slice(), [e] if e.ends[0] == e.ends[1])
 }
@@ -3521,6 +3526,9 @@ pub(crate) fn shared_line(
     cell: ChartRect,
     shared: &[usize],
 ) -> Option<f64> {
+    // The closed range, unlike `corner_cut`'s strict one: a shared line
+    // on the cell's side is the case this reads (a seam a quarter cell
+    // ends on), where a corner on its side is no corner to cut at.
     let (lo, hi) = axis.of(cell);
     let middle = geom::mid_param(lo, hi);
     let mut lines = shared

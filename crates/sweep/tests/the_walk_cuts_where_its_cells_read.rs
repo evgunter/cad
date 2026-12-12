@@ -5,8 +5,9 @@
 //! - a hollow tube's bore of minor radius under `√2` bands, whose two halves
 //!   share both seams. Halved across at their middles, the halves'
 //!   eighths off a seam stand `r·sin(π/4)` off the plane through the
-//!   seams, inside the band; cut just under the turn floor from the seam,
-//!   about `0.98 r`, past it.
+//!   seams, inside the band. Cut `3π/8` of turn from the seam, the part
+//!   off it stands `r·sin(3π/8)`, about `0.92 r`, off the plane: past the
+//!   band for a bore over about `1.08` bands, and short of it below.
 //! - a needle funnel cut `10⁻⁵` from its apex, whose cut disc, bounded
 //!   by one closed edge, is read only in cells many times smaller than
 //!   the cone's: the walk halves the disc's cells past the lean bound.
@@ -22,10 +23,11 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-/// The verdict door over every face of `body`, at the gate's budgets.
-fn embedding(what: &str, body: &topo::AtRestBody<f64>) {
+/// The verdict door's report over every face of `body`, at the gate's
+/// budgets.
+fn report(body: &topo::AtRestBody<f64>) -> topo::clearance::EmbeddingReport {
     let faces = body.faces().map(|(k, _)| k).collect();
-    let report = topo::clearance::embedded(
+    topo::clearance::embedded(
         &body.geometric(),
         faces,
         Band::linear(tol()).unwrap(),
@@ -33,7 +35,12 @@ fn embedding(what: &str, body: &topo::AtRestBody<f64>) {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 65_536,
         },
-    );
+    )
+}
+
+/// The verdict door over every face of `body` reads `Embedded`.
+fn embedding(what: &str, body: &topo::AtRestBody<f64>) {
+    let report = report(body);
     assert_eq!(
         report.verdict,
         Embedding::Embedded,
@@ -42,42 +49,74 @@ fn embedding(what: &str, body: &topo::AtRestBody<f64>) {
     );
 }
 
-/// **A bore between one band and one and a half wide is embedded.** The
-/// hollow tube of `verbs_tubewall_r2_probes`' bore ladder (major radius
-/// 2, minor 0.5, the wall `0.5 − gap`, `gap` walked down from `10⁻²` by
-/// `1/1.2`), at each rung whose `gap` lies between one band and one and a
-/// half: each leaves a bore, a torus cavity of minor radius `gap`, whose
-/// two halves share both seams. Two rungs at every ε.
+/// The hollow tube of `verbs_tubewall_r2_probes`' bore ladder (major
+/// radius 2, minor 0.5, the wall `0.5 − gap`): a bore, a torus cavity of
+/// minor radius `gap`, whose two halves share both seams.
+fn bore(gap: f64) -> topo::AtRestBody<f64> {
+    tube_along_arc_hollow::<f64>(
+        tube_frame(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::unit_y(),
+            Vec3::unit_x(),
+            tol(),
+        ),
+        2.0,
+        TubeWindow::Full,
+        0.5,
+        0.5 - gap,
+        tol(),
+    )
+    .unwrap_or_else(|e| panic!("the bore of minor radius {gap:e}: builds, got {e:?}"))
+    .body
+}
+
+/// **A bore between `1.08` bands and one and a half wide is embedded.**
+/// [`bore`] at each rung of its ladder (`gap` walked down from `10⁻²` by
+/// `1/1.2`) between `1.1` bands and one and a half, one or two by the
+/// band's phase against the ladder, and at `1.15` and `1.4` bands
+/// themselves.
 #[test]
 fn a_bore_a_band_or_two_wide_is_embedded() {
     let band = Band::linear(tol()).unwrap().escalate();
-    let rungs: Vec<f64> = core::iter::successors(Some(1e-2_f64), |g| Some(g / 1.2))
-        .take_while(|&g| g > band)
+    let mut rungs: Vec<f64> = core::iter::successors(Some(1e-2_f64), |g| Some(g / 1.2))
+        .take_while(|&g| g > 1.1 * band)
         .filter(|&g| g < 1.5 * band)
         .collect();
-    assert_eq!(
-        rungs.len(),
-        2,
-        "two rungs between 1 and 1.5 bands: {rungs:?}"
+    assert!(
+        !rungs.is_empty() && rungs.len() <= 2,
+        "one or two rungs between 1.1 and 1.5 bands: {rungs:?}"
     );
+    rungs.extend([1.15 * band, 1.4 * band]);
     for gap in rungs {
         let what = format!("the bore of minor radius {gap:e}, band {band:e}");
-        let made = tube_along_arc_hollow::<f64>(
-            tube_frame(
-                Point3::new(0.0, 0.0, 0.0),
-                Vec3::unit_y(),
-                Vec3::unit_x(),
-                tol(),
-            ),
-            2.0,
-            TubeWindow::Full,
-            0.5,
-            0.5 - gap,
-            tol(),
-        )
-        .unwrap_or_else(|e| panic!("{what}: builds, got {e:?}"));
-        embedding(&what, &made.body);
+        embedding(&what, &bore(gap));
     }
+}
+
+/// **A bore just over one band wide still spends the pair budget**,
+/// pinned so a move is seen: [`bore`] at `1.04` bands, whose halves' part
+/// off a seam, cut `3π/8` from it, stands `1.04·sin(3π/8)`, about `0.96`
+/// bands, off the seams' plane, inside the band. It refuses
+/// `Budget(Pairs)` between the two halves
+/// (`work/embedwalk/a-bore-under-one-and-a-tenth-bands-spends-the-pair-budget.md`).
+#[test]
+fn a_bore_just_over_a_band_wide_refuses_on_pairs() {
+    use topo::clearance::{CellBudget, EngineRefusal};
+    let band = Band::linear(tol()).unwrap().escalate();
+    let gap = 1.04 * band;
+    let report = report(&bore(gap));
+    assert!(
+        matches!(
+            report.verdict,
+            Embedding::Refused(EngineRefusal::Budget {
+                stop: CellBudget::Pairs { .. },
+                ..
+            })
+        ),
+        "the bore of minor radius {gap:e}, band {band:e}, refuses on pairs: {:?} {:?}",
+        report.verdict,
+        report.receipt
+    );
 }
 
 /// **A needle funnel cut `10⁻⁵` from its apex is embedded, both
@@ -85,9 +124,10 @@ fn a_bore_a_band_or_two_wide_is_embedded() {
 /// `y`, apex at the origin, cut by the plane through `(0, 10⁻⁵, 0)`
 /// tilted `0.3` off the axis (`mesh`'s
 /// `a_needle_funnel_cut_at_its_apex_meshes_at_every_delta`); the cut
-/// disc is about `4·10⁻⁷` across. Off the default ε the cut is within a
-/// few hundred ε of the apex, and where the split refuses there the row
-/// stands down.
+/// disc is about `4·10⁻⁷` across. At ε `1e-6` the cut is ten ε from the
+/// apex, and the split refuses the apex vertex
+/// (`SliverVertex`, `split_vertex_side`); the row stands down there and
+/// only there. It discriminates at the default ε and `1e-12`.
 #[test]
 fn a_needle_funnel_cut_at_its_apex_is_embedded() {
     let p = |x: f64, y: f64| (Point2::new(x, y), 0.0);
@@ -106,8 +146,16 @@ fn a_needle_funnel_cut_at_its_apex_is_embedded() {
         Ok(split) => split,
         Err(e) => {
             assert!(
-                tol().eps() != geom_core::tolerance::DEFAULT_EPS,
-                "the cut splits at the default ε, got {e:?}"
+                tol().eps() == 1e-6
+                    && matches!(
+                        e,
+                        topo::splitting::SplitError::Reduce(
+                            topo::splitting::SplitReduceError::SliverVertex { .. }
+                        )
+                    )
+                    && format!("{e:?}").contains("split_vertex_side"),
+                "the cut splits at ε {:e}, got {e:?}",
+                tol().eps()
             );
             test_utils::vacuity::stood_down(
                 "the needle funnel cut at 1e-5",
