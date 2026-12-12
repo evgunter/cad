@@ -791,6 +791,25 @@ impl ProfileEdit {
         Ok(())
     }
 
+    /// **The unit the author writes `arg`'s quantity in, where it is
+    /// not `notation`'s**: the last literal of that quantity, from the
+    /// last row back, written in a unit other than the notation's. A
+    /// profile whose numbers were typed in `mm` under a notation of `m`
+    /// takes a new loop's numbers in `mm` too, so one loop does not read
+    /// `0.015` beside `5`. A row made in a field is written in the
+    /// notation the field showed it in, and does not read this.
+    pub(crate) fn authored_unit(&self, arg: StepArg, notation: Notation) -> Option<UnitDef> {
+        let quantity = arg.dimension().quantity()?;
+        let working = notation.unit_of(quantity);
+        self.loops
+            .iter()
+            .flatten()
+            .rev()
+            .flat_map(|held| held.args().into_iter().rev())
+            .filter_map(|(_, formula)| formula.display_unit())
+            .find(|unit| unit.quantity() == quantity && *unit != working)
+    }
+
     /// Apply a row edit to held loop `loop_`, and to what each of its
     /// rows was loaded as; a row it makes is written in `notation`.
     ///
@@ -864,7 +883,8 @@ impl ProfileEdit {
     }
 
     /// Append a loop of `steps`, every one a row the editor made,
-    /// written in `notation` — or, for no steps, a loop of one blank row, which
+    /// written in the author's unit ([`Self::authored_unit`]), else in
+    /// `notation` — or, for no steps, a loop of one blank row, which
     /// the person starts by picking its verb. A radius among `steps`
     /// is written as `radius` where that is given.
     ///
@@ -880,7 +900,8 @@ impl ProfileEdit {
         let held = steps
             .into_iter()
             .map(|step| -> Result<HeldStep, RecordedProgramError> {
-                let fresh = HeldStep::fresh(step, notation, &|_| None)?;
+                let fresh =
+                    HeldStep::fresh(step, notation, &|arg| self.authored_unit(arg, notation))?;
                 Ok(radius
                     .clone()
                     .and_then(|radius| fresh.with_arg(StepArg::Radius, radius))
@@ -2103,7 +2124,7 @@ impl Drafts {
 
 /// **Where a loop added in the profile editor is put, and its size
 /// before placement**: the loops the preview drew, the radius of the
-/// last circle the author drew, and the working length unit
+/// last circle the author drew, and the length unit the author writes in
 /// in, as its size in metres.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct TemplateRoom<'d> {
@@ -2111,7 +2132,7 @@ pub(crate) struct TemplateRoom<'d> {
     pub(crate) drawn: &'d [Vec<[f64; 2]>],
     /// The radius of the last circle loop, where there is one.
     pub(crate) like: Option<f64>,
-    /// The working length unit, in metres: what the place and the size
+    /// The author's length unit, in metres: what the place and the size
     /// are round numbers of.
     pub(crate) unit: f64,
 }
@@ -2123,7 +2144,7 @@ pub(crate) struct TemplateRoom<'d> {
 /// **A loop is put where it is valid**: inside the outer outline (the
 /// drawn loop of greatest area), clear of every other loop by half its
 /// own size, at the spot of a grid farthest from every drawn loop. The
-/// grid is a round number of the working unit, so the centre reads as
+/// grid is a round number of the author's unit, so the centre reads as
 /// a number the author would type. A circle takes the last circle's
 /// radius where that fits there, else the largest round radius that
 /// does; a rectangle is half the outline's width and height, scaled

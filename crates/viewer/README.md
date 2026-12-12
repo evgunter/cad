@@ -2370,7 +2370,7 @@ is its preview.
   the templates (`drafts::template_steps`): a circle and a rectangle
   are one complete-loop step, put where it is valid — inside the
   outline, clear of the other loops, at the spot farthest from them,
-  its numbers round in the working length unit — a
+  its numbers round in the unit the author writes the profile in — a
   circle at the last circle's radius where that fits there, reading
   its named variable if it reads one; and a path is one **row with no verb
   yet** (`drafts::Row::Blank`), not a shape to delete. Such a row is
