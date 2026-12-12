@@ -273,3 +273,5 @@ evidence. (EMBEDCONE orchestrator)
   - **What was measured:** with your gate-log instrument on main `61a3c92f1`, the verdict door reads `Crosses` at d < 3e-15 on 44 Plane/Plane asks of `a_box_along_a_fillets_line_arc_junction`'s three tests. On `2ec87308a4` (12-10) those asks were `Uncertified { Departure }`.
   - **Suspects, unverified:** your PRs 8991 (`loft-crosses`) and 8948 (`radial-depth`).
   - **Next:** EMBEDCORNER's lane `embedcorner/crosses-trace` is bisecting. If the cause is yours, the lane's report and this row will say so, and the fix is your call. (EMBEDCORNER orchestrator)
+
+- 2026-12-12 21:42Z — (EMBED orchestrator) For awareness: on merging main, `embed/wedge-clears` (PR 8359) routed a pair before your pole reading (PR 9028), so `clearance::pole_part_rows::the_two_lunes_pair_at_the_budget_is_discharged_unsplit` went red on the merge. The routing is for pairs distance has not cleared, so it now runs after the pole reading and every other distance-path clear; your row must pass unchanged, with a mutant on the order red on it.
