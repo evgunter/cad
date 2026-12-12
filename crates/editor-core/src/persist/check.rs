@@ -229,9 +229,14 @@ pub(crate) enum Walk {
     /// variable with no name has exactly one reader (VR2, VR9).
     UnnamedReader,
     /// [`first_program_fault`] over the profile programs' lattice of
-    /// verbs, the one question the edit door asks a program too
-    /// (`[recipe.doors]`): a violation is the corrupt-file class, which
-    /// no authoring surface produces. No value is read, so a program
+    /// verbs and their blocks' indices against the document's variable
+    /// table (`Doc::block_fault`: an index that is no index, a read of
+    /// it outside its block), and the path programs' open walk of the
+    /// lattice ([`crate::ProfilePayload::path_fault`]) — the questions
+    /// the edit door asks a program too (`[recipe.doors]`): a violation
+    /// is the corrupt-file class, which no authoring surface produces.
+    /// A block whose index was deleted loads, as every reader of a
+    /// deleted variable does, and is refused at evaluation. No value is read, so a program
     /// whose values refuse loads (V1 class 2: legal at rest) and is
     /// refused typed at evaluation. A step argument's kind is
     /// [`Walk::SlotRead`]'s, not a second spelling here.
@@ -2267,7 +2272,7 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
     // (N1).
     let mut seen_steps = std::collections::BTreeSet::new();
     for (&id, node) in &doc.nodes {
-        let Node::Profile(program) = node else {
+        let (Node::Profile(program) | Node::Path(program)) = node else {
             continue;
         };
         let fault = |fault| SnapshotError::StepIds {
@@ -2547,16 +2552,24 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
     Ok(())
 }
 
-/// The first program fault in the document's profile nodes (module
-/// docs): a step order the program's shape refuses at every value,
-/// read off the program alone
-/// ([`ProfileProgram::lattice`](crate::ProfileProgram::lattice)).
+/// The first program fault in the document's profile and path nodes
+/// (module docs): a step order the program's shape refuses at every
+/// value, read off the program alone
+/// ([`ProfileProgram::lattice`](crate::ProfileProgram::lattice)), then
+/// a profile's blocks' faults in the document (`Doc::block_fault`); and
+/// a path's program that is not one chain drawn on no frame
+/// ([`crate::ProfilePayload::path_fault`]).
 fn first_program_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, ProgramRefusal)> {
+    use crate::ProfilePayload as _;
     snapshot.nodes.iter().find_map(|(&id, node)| {
-        let Node::Profile(program) = node else {
-            return None;
+        let checked = match node {
+            Node::Profile(program) => program
+                .lattice()
+                .and_then(|()| snapshot.block_fault(program).map_or(Ok(()), Err)),
+            Node::Path(program) => program.path_fault(),
+            _ => return None,
         };
-        program.lattice().err().map(|refusal| (id, refusal))
+        checked.err().map(|refusal| (id, refusal))
     })
 }
 
@@ -3109,6 +3122,85 @@ mod tests {
                 );
             }
             other => panic!("an unclosed chain refuses at save, got {other:?}"),
+        }
+    }
+
+    /// **A path's program is one open chain at the load door too**: a
+    /// path node whose loop closes — here a circle over the straight
+    /// path's own variables — is refused as no path, by the walk the
+    /// edit door's check is shared with.
+    #[test]
+    fn the_load_door_refuses_a_path_that_closes() {
+        use crate::program::{LoopProgram, PathFault, ProgramRefusal, ProgramStep};
+        let tol = Tol::witness();
+        let doc = ProfileDoc::empty_derived("check-path", tol);
+        let applied = doc
+            .apply(
+                &crate::DocEdit::InsertNode {
+                    node: Box::new(crate::test_support::straight_path(1.0)),
+                    fresh: Vec::new(),
+                },
+                tol,
+            )
+            .expect("a straight path inserts");
+        let path = applied.record.minted.expect("an insert mints a node");
+        let mut doc = applied.doc;
+        let Some(Node::Path(program)) = doc.nodes.get_mut(&path) else {
+            panic!("the path is a path");
+        };
+        let LoopProgram::Chain(steps) = &program.loops[0] else {
+            panic!("a straight path is a chain");
+        };
+        let (ProgramStep::At(centre), ProgramStep::Line(radius)) = (&steps[0], &steps[2]) else {
+            panic!("a straight path is a point, a heading and a line");
+        };
+        let circle = LoopProgram::Circle {
+            centre: *centre,
+            radius: *radius,
+        };
+        program.loops[0] = circle;
+        match save(&doc, tol) {
+            Err(PersistError::ProfileProgram { node, refusal }) => {
+                assert_eq!(node, doc.spoken(path));
+                assert!(
+                    matches!(*refusal, ProgramRefusal::NotAPath(PathFault::CompleteLoop)),
+                    "{refusal:?}"
+                );
+            }
+            other => panic!("a closed path refuses at save, got {other:?}"),
+        }
+    }
+
+    /// A path's chain that returns to its start is refused at the load
+    /// door as closing the loop, the walk the edit door asks.
+    #[test]
+    fn the_load_door_refuses_a_path_chain_that_closes() {
+        use crate::program::{LoopProgram, PathFault, ProgramRefusal, ProgramStep, ProgramTarget};
+        let tol = Tol::witness();
+        let doc = ProfileDoc::empty_derived("check-path-closes", tol);
+        let applied = doc
+            .apply(
+                &crate::DocEdit::InsertNode {
+                    node: Box::new(crate::test_support::straight_path(1.0)),
+                    fresh: Vec::new(),
+                },
+                tol,
+            )
+            .expect("a straight path inserts");
+        let path = applied.record.minted.expect("an insert mints a node");
+        let mut doc = applied.doc;
+        let Some(Node::Path(program)) = doc.nodes.get_mut(&path) else {
+            panic!("the path is a path");
+        };
+        let LoopProgram::Chain(steps) = &mut program.loops[0] else {
+            panic!("a straight path is a chain");
+        };
+        steps.push(ProgramStep::LineTo(ProgramTarget::Start));
+        match save(&doc, tol) {
+            Err(PersistError::ProfileProgram { refusal, .. }) => {
+                assert_eq!(*refusal, ProgramRefusal::NotAPath(PathFault::Closes),)
+            }
+            other => panic!("a closing path refuses at save, got {other:?}"),
         }
     }
 

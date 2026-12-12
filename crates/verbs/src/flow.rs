@@ -58,9 +58,9 @@ pub enum ScalarParam {
     FilletRadius,
     /// [`crate::Blend::Chamfer`]'s `distance`.
     ChamferDistance,
-    /// [`crate::Sweep::Extrude`]'s `distance`.
+    /// [`crate::Extrude`]'s `distance`.
     ExtrudeDistance,
-    /// [`crate::Sweep::Revolve`]'s angle — the scalar a `Revolution::Partial`
+    /// [`crate::Revolve`]'s angle — the scalar a `Revolution::Partial`
     /// carries. `Revolution::Full` carries none, and the name still
     /// covers it: the flow is keyed on the parameter's NAME, and the
     /// row this name owns is empty for either spelling (an angle is an
@@ -315,8 +315,7 @@ const REVOLVE_FLOW: &[ParamFlow] = &[
 
 /// **The boolean has NO scalar parameters, so its flow has no rows —
 /// and the empty slice is the declaration, not an omission.** The
-/// payload is an operation selector and its inputs, which are
-/// REFERENCES (arena keys), not scalars: nothing a document
+/// payload is an operation selector, not a scalar: nothing a document
 /// slot evaluates ever lands in a field the boolean mints (its seam
 /// geometry is derived from the operands, not parameterized). The
 /// chamfer's row is empty at the `fields` level because its one scalar

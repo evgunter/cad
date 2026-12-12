@@ -43,7 +43,11 @@ profile = { path = "../profile", features = ["test-support"] }
 # default and named only from this table, so no shipped build of this
 # crate or of `sweep` reaches the module.
 sweep = { path = "../sweep", features = ["test-support"] }
-topo = { path = "../topo" }
+# `test-support` ON: the REST-union suites build their operands from
+# `topo::test_support`'s brick fixtures.
+topo = { path = "../topo", features = ["test-support"] }
+# The glued REST unions' acceptance rows pin STEP export beside STL.
+step-export = { path = "../step-export" }
 # The acceptance-export example states the resolution it reads the exact
 # volume at as a `quantity::Length`.
 quantity = { path = "../quantity" }

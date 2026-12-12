@@ -10,9 +10,10 @@
 //!
 //! - the topology arenas, the joints, the null-face records and the
 //!   provenance hold no scalar and are cloned;
-//! - points and surfaces are mapped, an `Arc` the body shares mapped
-//!   once; an approximating surface crosses as its spec and is certified
-//!   by the base's offset fit;
+//! - points and surfaces are mapped, a spline or approximating surface
+//!   two slots share mapped once and shared at the base, where a reader
+//!   names it by its address; an approximating surface crosses as its
+//!   spec and is certified by the base's offset fit;
 //! - each edge crosses as its spec ([`geom_brep::EdgeCurve`]'s map) and
 //!   is minted and certified by the base's own edge door
 //!   ([`crate::AtRestPolicy::attach_edge`]), its reach read on the
@@ -27,6 +28,16 @@
 //! channel (`f64`, `Interval`) a copy whose every certificate is derived
 //! again. Nothing calls it yet but tests: the finish that will gate the
 //! copy is the next unit's.
+//!
+//! **A copy's certificates are earned for the record as it stands, never
+//! carried.** A plain build carries some certificates from the
+//! certification that first made them (a move carries every one as
+//! data; a remap keeps a locus over its pair as it was ordered), so a
+//! copy is compared with a plain build in two parts: every stored number
+//! but a certificate-kind field (an edge's certificate and locus, a row's
+//! certificate and support) bit for bit against the plain body, and the
+//! certificate-kind fields against the plain body copied out at its own
+//! scalar, which earns them as this copy does.
 //!
 //! A key's arena slot is kept with its version; a free slot is kept
 //! free, though the order the arena's free list hands slots out in is
@@ -101,28 +112,39 @@ where
     let mut by = Mapping::new(&lift);
 
     let points = rekeyed(&body.points, |_, p| Ok(MapScalar::map_scalar(p, &mut by)))?;
-    // An approximating surface two slots share is certified once, and
-    // held by both, as the map keeps every other shared payload.
-    let mut fitted = std::collections::HashMap::new();
-    let surfaces = rekeyed(&body.surfaces, |key, slot| match slot {
-        SurfaceSlot::Pending => Ok(SurfaceSlot::Pending),
-        SurfaceSlot::Described(surface) => match MapScalar::map_scalar(surface, &mut by) {
-            geom::SurfaceImage::Surface(s) => Ok(SurfaceSlot::Described(s)),
+    // A spline payload two slots share is one payload at the base, read
+    // by its address (`geom::Surface::same_content_by`), and an
+    // approximating surface two slots share is certified once.
+    let mut shared: std::collections::HashMap<usize, geom::Surface<T::Value>> =
+        std::collections::HashMap::new();
+    let surfaces = rekeyed(&body.surfaces, |key, slot| {
+        let surface = match slot {
+            SurfaceSlot::Described(surface) => surface,
+            SurfaceSlot::Pending => return Ok(SurfaceSlot::Pending),
+        };
+        let payload = match surface {
+            geom::Surface::Nurbs(n) => Some(std::sync::Arc::as_ptr(n).cast::<()>() as usize),
+            geom::Surface::Approx(a) => Some(std::sync::Arc::as_ptr(a).cast::<()>() as usize),
+            geom::Surface::Plane { .. }
+            | geom::Surface::Cylinder { .. }
+            | geom::Surface::Cone { .. }
+            | geom::Surface::Sphere { .. }
+            | geom::Surface::Torus { .. }
+            | geom::Surface::Spindle { .. } => None,
+        };
+        if let Some(image) = payload.and_then(|p| shared.get(&p)) {
+            return Ok(SurfaceSlot::Described(image.clone()));
+        }
+        let image = match MapScalar::map_scalar(surface, &mut by) {
+            geom::SurfaceImage::Surface(s) => s,
             geom::SurfaceImage::Approx(spec) => {
-                let source = match surface {
-                    geom::Surface::Approx(a) => std::sync::Arc::as_ptr(a) as usize,
-                    _ => unreachable!("only an approximating surface maps to its spec"),
-                };
-                if let Some(approx) = fitted.get(&source) {
-                    return Ok(SurfaceSlot::Described(geom::Surface::Approx(
-                        std::sync::Arc::clone(approx),
-                    )));
-                }
-                let approx = approx_earned::<T::Value>(key, spec, tol)?;
-                fitted.insert(source, std::sync::Arc::clone(&approx));
-                Ok(SurfaceSlot::Described(geom::Surface::Approx(approx)))
+                geom::Surface::Approx(approx_earned::<T::Value>(key, *spec, tol)?)
             }
-        },
+        };
+        if let Some(p) = payload {
+            shared.insert(p, image.clone());
+        }
+        Ok(SurfaceSlot::Described(image))
     })?;
 
     let mut base = Body::<T::Value> {
@@ -279,14 +301,14 @@ fn rekeyed<K: Key, A, B: Clone, E>(
     let Some(filler) = values.first().map(|(_, v)| v.clone()) else {
         return Ok(SlotMap::with_key());
     };
-    let index = |k: K| k.data().as_ffi() & 0xffff_ffff;
-    let last = values.last().map_or(0, |(k, _)| index(*k));
+    let slot_of = |k: K| k.data().as_ffi() & 0xffff_ffff;
+    let highest = values.last().map_or(0, |(k, _)| slot_of(*k));
     let mut out = SlotMap::with_capacity_and_key(values.len());
-    let mut free = Vec::new();
+    let mut vacant = Vec::new();
     let mut values = values.into_iter().peekable();
-    for slot in 1..=last {
+    for slot in 1..=highest {
         let mut key = out.insert(filler.clone());
-        match values.next_if(|(k, _)| index(*k) == slot) {
+        match values.next_if(|(k, _)| slot_of(*k) == slot) {
             Some((wanted, value)) => {
                 while key != wanted {
                     out.remove(key);
@@ -294,10 +316,10 @@ fn rekeyed<K: Key, A, B: Clone, E>(
                 }
                 out[key] = value;
             }
-            None => free.push(key),
+            None => vacant.push(key),
         }
     }
-    for key in free.into_iter().rev() {
+    for key in vacant.into_iter().rev() {
         out.remove(key);
     }
     Ok(out)
@@ -306,7 +328,8 @@ fn rekeyed<K: Key, A, B: Clone, E>(
 /// **Where two bodies store different numbers or structure**, arena by
 /// arena and key by key, every field of every record compared
 /// ([`geom_brep::EdgeCurve::stored_differences`],
-/// [`geom_brep::PcurveCache::stored_differences`]): each line names an
+/// [`geom_brep::PcurveCache::stored_differences`]), and which surface
+/// slots share a payload: each line names an
 /// arena, a key and what differs. Empty where the two are one body.
 #[cfg(any(test, feature = "test-support"))]
 #[must_use]
@@ -356,15 +379,14 @@ pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
         |x: &SurfaceSlot<T>, y: &SurfaceSlot<U>| match (x, y) {
             (SurfaceSlot::Pending, SurfaceSlot::Pending) => vec![],
             (SurfaceSlot::Described(x), SurfaceSlot::Described(y)) => {
-                let shape = |s: String| s;
-                let x_shape = shape(format!(
+                let x_shape = format!(
                     "{:?}",
                     MapScalar::map_scalar(x, &mut Mapping::new(&ValueChannel))
-                ));
-                let y_shape = shape(format!(
+                );
+                let y_shape = format!(
                     "{:?}",
                     MapScalar::map_scalar(y, &mut Mapping::new(&ValueChannel))
-                ));
+                );
                 if n(x) == n(y) && x_shape == y_shape {
                     vec![]
                 } else {
@@ -374,6 +396,9 @@ pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
             _ => vec!["slot"],
         }
     );
+    if sharing(a) != sharing(b) {
+        out.push("surfaces: sharing".to_string());
+    }
     by_key!(curves, |x: &CurveGeom<T>, y: &CurveGeom<U>| match (x, y) {
         (CurveGeom::Certified(x), CurveGeom::Certified(y)) => x.stored_differences(y),
         (CurveGeom::NullScaffold(x), CurveGeom::NullScaffold(y)) => debug(x, y),
@@ -393,6 +418,27 @@ pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
     by_key!(edge_provenance, |x, y| debug(x, y));
     by_key!(vertex_provenance, |x, y| debug(x, y));
     out
+}
+
+/// Each described slot's payload by the first slot that holds it: what a
+/// reader that names a spline or approximating payload by its address
+/// reads as one surface.
+#[cfg(any(test, feature = "test-support"))]
+fn sharing<T: AtRestPolicy>(body: &Body<T>) -> Vec<(SurfaceKey, SurfaceKey)> {
+    let payload = |slot: &SurfaceSlot<T>| match slot {
+        SurfaceSlot::Described(geom::Surface::Nurbs(n)) => {
+            Some(std::sync::Arc::as_ptr(n).cast::<()>() as usize)
+        }
+        SurfaceSlot::Described(geom::Surface::Approx(a)) => {
+            Some(std::sync::Arc::as_ptr(a).cast::<()>() as usize)
+        }
+        SurfaceSlot::Described(_) | SurfaceSlot::Pending => None,
+    };
+    let mut first = std::collections::HashMap::new();
+    body.surfaces
+        .iter()
+        .filter_map(|(key, slot)| payload(slot).map(|p| (key, *first.entry(p).or_insert(key))))
+        .collect()
 }
 
 #[cfg(test)]
@@ -428,5 +474,43 @@ mod tests {
         assert_eq!(rebuilt[a], 10, "a value mapped");
         assert_eq!(rebuilt[e], 50, "past a freed slot");
         assert!(!rebuilt.contains_key(d), "a freed key stays free");
+    }
+
+    /// **A payload two slots share is one payload in the copy, and two
+    /// equal payloads stay two**: a spline patch held by two surface slots
+    /// and an equal one held by a third, at `Dual64`. Red with the copy's
+    /// surface memo dropped (the two images are two `Arc`s), or keyed by
+    /// content (the third joins them).
+    #[test]
+    fn a_shared_surface_payload_stays_shared() {
+        use geom_core::Dual64;
+        let lifted = || geom::test_support::unit_patch().map_scalar(geom_core::lift::Embed);
+        let patch: geom::Surface<Dual64> = lifted();
+        let mut body = crate::Body::<Dual64>::new();
+        let a = body
+            .surfaces
+            .insert(super::SurfaceSlot::Described(patch.clone()));
+        let b = body.surfaces.insert(super::SurfaceSlot::Described(patch));
+        let c = body
+            .surfaces
+            .insert(super::SurfaceSlot::Described(lifted()));
+        let copy = super::copied_out(&body, geom_core::Tol::witness()).unwrap();
+        let payload = |k| match copy.surfaces[k] {
+            super::SurfaceSlot::Described(geom::Surface::Nurbs(ref n)) => std::sync::Arc::clone(n),
+            _ => unreachable!("a spline slot copies to a spline slot"),
+        };
+        assert!(
+            std::sync::Arc::ptr_eq(&payload(a), &payload(b)),
+            "one shared payload"
+        );
+        assert!(
+            !std::sync::Arc::ptr_eq(&payload(a), &payload(c)),
+            "two equal payloads"
+        );
+        assert_eq!(
+            super::sharing(&copy),
+            super::sharing(&body),
+            "the comparison reads it"
+        );
     }
 }

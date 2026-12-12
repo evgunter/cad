@@ -111,3 +111,25 @@ the window saves the two levels the table shows.
 ## 2026-12-03: re-banded P2 (EMBEDSMOOTH orchestrator)
 
 With PR 8114 (a cylinder's window ends where the face does) the holed plate holds in every rigid pose at both scalars at the default ε, deciding at depth 37–38 of 40 (the table above). No body refuses here now; what is left is a 2–3-level margin on the same mechanism, so the row is no longer a valid body refused (P0) but a fragility of the walk's depth accounting.
+
+## 2026-12-10 — re-measured under the per-cell depth floor (EMBEDCONE, PR 8930)
+
+Evidence only; the status is EMBEDSMOOTH's. PR 8930 reads the walk's
+depth floor per cell, on area (`clearance::below_floor`: a split is
+refused once one cell would fall below `2^-40` of its window). The
+plane cell's roughly 22 halvings and the cylinder's roughly 16 no
+longer share one count of 40: each has 40 of its own.
+
+`a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose` was
+run with the gate-log harness, main `e64620a035` against PR 8930's head
+(runs 48668932346 and 48668721177). At the default ε it reads
+`Embedded` in every pose at both scalars, and its receipts are
+identical on both trees: gate asks 14,116 splits at `f64` and 14,981 at
+`Interval`, door asks 13,946 and 14,910.
+
+At ε `1e-6` it also passes:
+- main with `LEAN` 2 (run 48661072721) and with `LEAN` 1.5 (48660951003);
+- the head with `LEAN` 2 (48669027520), 1.5 (48668984609) and 1.0
+  (48671303146).
+
+The depth floor this row names no longer binds the pair.

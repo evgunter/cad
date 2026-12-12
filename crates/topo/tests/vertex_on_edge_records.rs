@@ -14,18 +14,16 @@ use topo::{
     ValidationError, VertexKey, validate_pseudomanifold,
 };
 
-/// `a ∪ b` carrying `inputs`.
+/// `a ∪ b`, carrying their records.
 fn united(
     a: &topo::AtRestBody<f64>,
     b: &topo::AtRestBody<f64>,
-    inputs: &topo::BooleanInputs,
     tol: Tol,
 ) -> Result<topo::BooleanResult<f64>, topo::BooleanError> {
     topo::boolean_op_with(
         topo::BooleanOp::Union,
         a,
         b,
-        inputs,
         topo::SweepStrategy::Realized,
         tol,
     )
@@ -360,7 +358,6 @@ fn ends(body: &Body<f64>, edge: EdgeKey) -> [[f64; 3]; 2] {
 fn a_vertex_on_edge_record_follows_its_vertex_onto_a_piece_of_a_split_edge() {
     let tol = Tol::witness();
     let y = joined_edge_touch(tol);
-    let carried = without_vertex_face(y.contacts().carried());
     for (at, rim, slab, piece) in [
         (
             [0.5, 0.0, 0.0],
@@ -387,12 +384,8 @@ fn a_vertex_on_edge_record_follows_its_vertex_onto_a_piece_of_a_split_edge() {
             common::brick::<f64>(slab, (-0.5, 0.5), (-0.5, 0.5), tol),
             tol,
         );
-        let inputs = topo::BooleanInputs {
-            records_a: carried.clone(),
-            ..topo::BooleanInputs::default()
-        };
         let topo::BooleanResult::Body(out) =
-            united(&y.body, &s, &inputs, tol).unwrap_or_else(|e| panic!("slab {slab:?}: {e:?}"))
+            united(&y.body, &s, tol).unwrap_or_else(|e| panic!("slab {slab:?}: {e:?}"))
         else {
             panic!("slab {slab:?}: empty");
         };
@@ -457,7 +450,6 @@ fn a_vertex_on_edge_record_stays_before_a_split_moves_past_it_and_meets_it() {
         vec![(corner, [[0.0, -0.5, 0.0], [0.0, 0.5, 0.0]])],
         "the join leaves the corner's record on b's edge"
     );
-    let carried = without_vertex_face(y.contacts().carried());
     let near = |p: [[f64; 3]; 2], q: [[f64; 3]; 2]| {
         p.iter()
             .flatten()
@@ -477,12 +469,8 @@ fn a_vertex_on_edge_record_stays_before_a_split_moves_past_it_and_meets_it() {
             (0.0, 0.5)
         };
         let s = common::finished("slab", common::brick::<f64>((-0.5, 0.5), slab, z, tol), tol);
-        let inputs = topo::BooleanInputs {
-            records_a: carried.clone(),
-            ..topo::BooleanInputs::default()
-        };
         let topo::BooleanResult::Body(out) =
-            united(&y.body, &s, &inputs, tol).unwrap_or_else(|e| panic!("slab {slab:?}: {e:?}"))
+            united(&y.body, &s, tol).unwrap_or_else(|e| panic!("slab {slab:?}: {e:?}"))
         else {
             panic!("slab {slab:?}: empty");
         };
@@ -610,12 +598,8 @@ fn crossing_into(y: &topo::BooleanBody<f64>, slab: (f64, f64), tol: Tol) -> topo
         common::brick::<f64>(slab, (-0.5, 0.5), (0.5, 1.5), tol),
         tol,
     );
-    let inputs = topo::BooleanInputs {
-        records_a: without_vertex_face(y.contacts().carried()),
-        ..topo::BooleanInputs::default()
-    };
     let topo::BooleanResult::Body(out) =
-        united(&y.body, &s, &inputs, tol).unwrap_or_else(|e| panic!("slab {slab:?}: {e:?}"))
+        united(&y.body, &s, tol).unwrap_or_else(|e| panic!("slab {slab:?}: {e:?}"))
     else {
         panic!("slab {slab:?}: empty");
     };
@@ -783,12 +767,7 @@ fn a_split_at_the_other_edges_end_records_a_vertex_vertex_pair() {
                 if same(point(&y.body, v), [1.0, 0.0, 1.0]))
         })
         .expect("the bound at (1, 0, 1)");
-    let inputs = topo::BooleanInputs {
-        records_a: y.contacts().carried(),
-        ..topo::BooleanInputs::default()
-    };
-    let topo::BooleanResult::Body(out) = united(&y.body, &plate, &inputs, tol).expect("y ∪ plate")
-    else {
+    let topo::BooleanResult::Body(out) = united(&y.body, &plate, tol).expect("y ∪ plate") else {
         panic!("y ∪ plate came back empty");
     };
     let at_end = |k: VertexKey| same(point(&out.body, k), [1.0, 0.0, 1.0]);
@@ -813,7 +792,9 @@ fn a_split_at_the_other_edges_end_records_a_vertex_vertex_pair() {
 
 /// **A carried edge-edge row is validated at the door**, as its
 /// siblings are, and a pair naming one edge twice is no record at all.
-/// Red when the door reads carried e-e rows unchecked.
+/// No gate confirms such a row, so the operand holds it unconfirmed
+/// (`topo::test_support::unconfirmed`). Red when the door reads carried
+/// e-e rows unchecked.
 #[test]
 fn a_carried_edge_edge_row_whose_key_does_not_resolve_refuses_at_the_door() {
     let tol = Tol::witness();
@@ -830,14 +811,13 @@ fn a_carried_edge_edge_row_whose_key_does_not_resolve_refuses_at_the_door() {
         .expect("the crossing's record");
     let row = topo::Contact::new(&y.body, Cell::Edge(live), Cell::Edge(EdgeKey::default()))
         .expect("a dangling key bounds nothing");
-    let inputs = topo::BooleanInputs {
-        records_a: topo::OperandRecords::from_iter([topo::CarriedRecord {
-            contact: row,
-            record: 0,
-        }]),
-        ..topo::BooleanInputs::default()
-    };
-    let got = united(&y.body, &s, &inputs, tol).map(|_| ());
+    let held = topo::test_support::unconfirmed::holding(
+        &y.body,
+        [topo::Cited::new(row, topo::Cites::decided(0))]
+            .into_iter()
+            .collect(),
+    );
+    let got = united(&held, &s, tol).map(|_| ());
     assert!(
         matches!(
             got,
@@ -923,7 +903,8 @@ fn an_edge_edge_record_backs_its_crossing_and_is_stale_without_one() {
 
 /// **A carried `(vertex, edge)` row is validated at the door**, as its
 /// v-v and v-on-f siblings are: a key that does not resolve in its
-/// operand refuses `InvalidInput` before anything runs. Red when
+/// operand, held unconfirmed (`topo::test_support::unconfirmed`),
+/// refuses `InvalidInput` before anything runs. Red when
 /// the door reads carried v-on-e rows unchecked (the row would reach the
 /// substitution door and leave silently).
 #[test]
@@ -936,19 +917,19 @@ fn a_carried_vertex_on_edge_row_whose_key_does_not_resolve_refuses_at_the_door()
         common::brick::<f64>((0.2, 0.3), (-0.5, 0.5), (-0.5, 0.5), tol),
         tol,
     );
-    let inputs = topo::BooleanInputs {
-        records_a: topo::OperandRecords::from_iter([topo::CarriedRecord {
-            contact: topo::Contact::new(
-                &y.body,
-                Cell::Vertex(corner),
-                Cell::Edge(EdgeKey::default()),
-            )
-            .expect("a dangling key bounds nothing"),
-            record: 0,
-        }]),
-        ..topo::BooleanInputs::default()
-    };
-    let got = united(&y.body, &s, &inputs, tol).map(|_| ());
+    let row = topo::Contact::new(
+        &y.body,
+        Cell::Vertex(corner),
+        Cell::Edge(EdgeKey::default()),
+    )
+    .expect("a dangling key bounds nothing");
+    let held = topo::test_support::unconfirmed::holding(
+        &y.body,
+        [topo::Cited::new(row, topo::Cites::decided(0))]
+            .into_iter()
+            .collect(),
+    );
+    let got = united(&held, &s, tol).map(|_| ());
     assert!(
         matches!(
             got,
@@ -1194,14 +1175,4 @@ fn a_removed_member_consumes_only_where_the_touch_is_found_on_it() {
         ),
         "an unread removed member refuses"
     );
-}
-
-/// `records` with its vertex–face records left out.
-fn without_vertex_face(records: topo::OperandRecords) -> topo::OperandRecords {
-    records
-        .rows()
-        .iter()
-        .filter(|c| !matches!(c.contact.kind(), topo::ContactKind::VertexFace(..)))
-        .copied()
-        .collect()
 }

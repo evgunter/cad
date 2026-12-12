@@ -125,6 +125,28 @@ impl<T: Real> AxisLine<T> {
 }
 
 impl<T: Real> PoseValue<T> {
+    /// **A direction, an axis or a plane with its sense reversed**: the
+    /// direction negated, the axis's line reversed, the plane's normal
+    /// and offset negated — the one spelling a `Flip` of such a pose and
+    /// a mate's `Opposed` sense ([`crate::mate::MateSense::mated`]) read.
+    /// A point, which has no sense, and a frame, whose flip is a
+    /// half-turn of its own, come back as they are, in `Err`.
+    ///
+    /// # Errors
+    ///
+    /// The pose itself, where it is a point or a frame.
+    pub fn sense_reversed(self) -> Result<Self, Self> {
+        match self {
+            Self::Direction { dir } => Ok(Self::Direction { dir: -dir }),
+            Self::Axis(line) => Ok(Self::Axis(line.reversed())),
+            Self::Plane { normal, offset } => Ok(Self::Plane {
+                normal: -normal,
+                offset: -offset,
+            }),
+            other @ (Self::Point { .. } | Self::Frame(_)) => Err(other),
+        }
+    }
+
     /// **The axis through `point` along `dir`** ([`AxisLine::through`]).
     #[must_use]
     pub fn axis_through(point: Point3<T>, dir: UnitVec3<T>) -> Self {
@@ -562,18 +584,44 @@ impl<R> RoleRead<R> {
 }
 
 impl<R> RoleRead<R> {
-    /// **Whether this read keeps its pose's sense**: plainly, or through
-    /// a role that is the pose's own direction (a plane's normal, an
-    /// axis's direction), so a flip of the pose flips what is read. A
-    /// frame's axis or coordinate plane is a pose of its own, whose sense
-    /// no flip beneath it reaches. The one rule [`crate::mate::flipped`],
-    /// [`crate::mate::side_flipped`] and the mate's equated poses read.
+    /// **Whether a flip of the pose read reverses what this read reads**
+    /// (D10 `[placement.mates]`): read plainly, or through a plane's
+    /// normal or an axis's direction, a flip reverses the pose. A
+    /// frame's flip is a half-turn about its own x, so it reverses the
+    /// frame's y and z axes and its xy and zx planes, and keeps its x
+    /// axis and yz plane. `None` for a frame's origin, a point with no
+    /// sense. The one rule [`crate::mate::flipped`], a sensed mate's side
+    /// ([`crate::mate::reversed_side`]) and the mate's equated poses read.
     #[must_use]
-    pub fn keeps_sense(&self) -> bool {
-        matches!(
-            self.role,
-            None | Some(PoseRole::Normal | PoseRole::Direction)
-        )
+    pub fn flip_reverses(&self) -> Option<bool> {
+        match self.role {
+            None
+            | Some(
+                PoseRole::Normal
+                | PoseRole::Direction
+                | PoseRole::Y
+                | PoseRole::Z
+                | PoseRole::Xy
+                | PoseRole::Zx,
+            ) => Some(true),
+            Some(PoseRole::X | PoseRole::Yz) => Some(false),
+            Some(PoseRole::Origin) => None,
+        }
+    }
+
+    /// **The read of a kept pose seen through this one** (D10
+    /// `[placement.mates]`): where `self` reads a pose that keeps `kept`
+    /// (a slide, spin, flip or carriage of it), what `self` reads is
+    /// `kept`'s read through `kept`'s own role, or, where `kept` is read
+    /// plainly, through `self`'s. A role read of a role read is a plane's
+    /// normal or an axis's direction of a frame's plane or axis, whose
+    /// sense is that plane's or axis's.
+    #[must_use]
+    pub fn through_kept<S: Clone>(&self, kept: &RoleRead<S>) -> RoleRead<S> {
+        RoleRead {
+            read: kept.read.clone(),
+            role: kept.role.or(self.role),
+        }
     }
 }
 
@@ -757,7 +805,11 @@ pub enum PoseAdmits {
     Carrier,
     /// A face, an edge or a vertex: what a point is read off.
     Centre,
-    /// A direction, an axis, a plane or a frame: what has a sense.
+    /// A direction, an axis, a plane or a frame: what has a sense, so
+    /// what a flip reads. A frame's is the half-turn about its x; a
+    /// mate's sense ([`crate::mate::Sensed`]) is held by a plane, an axis
+    /// or a direction mate alone ([`crate::mate::holds_sense`]), a frame
+    /// turned over being a flip on its side.
     Sensed,
     /// A point, an axis, a plane or a frame: what has a position to
     /// slide.

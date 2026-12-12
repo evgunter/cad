@@ -213,7 +213,8 @@ fn a_dual_seed_on_a_profile_parameter_now_carries_a_tangent() {
     // Pass 1: the f64 elaboration, and its record.
     let nominal = program
         .resolve(&doc.doc.var_env::<f64>())
-        .expect("resolves at f64");
+        .expect("resolves at f64")
+        .loops;
     let mut records = Vec::new();
     for steps in &nominal {
         let (_, record) = profile::replay_recording(steps, Tol::witness()).expect("replays");
@@ -233,7 +234,7 @@ fn a_dual_seed_on_a_profile_parameter_now_carries_a_tangent() {
         })
         .count();
     assert!(seeded > 0, "the plate is parameterized");
-    let resolved = program.resolve(&env).expect("resolves at Dual");
+    let resolved = program.resolve(&env).expect("resolves at Dual").loops;
     let mut seen_tangent = false;
     for (li, steps) in resolved.iter().enumerate() {
         let lp = profile::replay_guided(steps, &records[li], Tol::witness())
@@ -276,7 +277,8 @@ fn a_wide_interval_binding_aborts_typed_rather_than_certifying() {
     };
     let nominal = program
         .resolve(&doc.doc.var_env::<f64>())
-        .expect("resolves at f64");
+        .expect("resolves at f64")
+        .loops;
     let mut records = Vec::new();
     for steps in &nominal {
         let (_, record) = profile::replay_recording(steps, Tol::witness()).expect("replays");
@@ -298,7 +300,7 @@ fn a_wide_interval_binding_aborts_typed_rather_than_certifying() {
     };
     // A box from a hair above zero to an order of magnitude up.
     *value = Interval::from_bounds(1e-4, 1.0);
-    let resolved = program.resolve(&env).expect("resolves at Interval");
+    let resolved = program.resolve(&env).expect("resolves at Interval").loops;
     // The whole second pass, both halves — which is where the wall
     // actually is for THIS document. The plate's loops are a rectangle
     // and two circles: no fillet resolves anywhere in them, so the
@@ -600,7 +602,9 @@ fn at_sym_a_fixed_box_is_the_build() {
     assert!(decisions.0 > 0, "the held run decides");
     assert_eq!(
         decisions.1, 0,
-        "a margin of the held run moved with a parameter symbol: a Fixed axis bound one"
+        "a margin of the held run moved with a parameter symbol: a Fixed axis bound one, or \
+         a node re-values to other bits than its number (then this count equals \
+         revalue_plate_param's drifted)"
     );
 }
 

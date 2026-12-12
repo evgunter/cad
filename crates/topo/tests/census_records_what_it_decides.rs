@@ -30,8 +30,8 @@ fn by_solid(body: &Body<f64>) -> BTreeMap<SolidKey, u32> {
 }
 
 /// **Two groups**: every touch the bare census finds between the post
-/// and the shelf is recorded, each record citing its own row from the
-/// first row number the caller gave, each row the census's Zero at
+/// and the shelf is recorded, each record citing its own row, numbered
+/// from 0, each row the census's Zero at
 /// rest, and the records confirm. Red if a touch is left a finding, a
 /// record cites no row of its own, or a record refuses on the census's
 /// next pass.
@@ -44,13 +44,11 @@ fn a_touch_between_two_groups_is_a_row_and_a_record_citing_it() {
         !bare.is_empty(),
         "the premise: the bare seat's touches are findings"
     );
-    let first = 7;
     let recorded = topo::record_at_rest(
         &seat.body,
         &ContactRecords::default(),
         census(&seat.body),
         &|s| groups.get(&s).copied(),
-        first,
     );
     assert!(recorded.findings.is_empty(), "{:?}", recorded.findings);
     assert!(!recorded.rows.is_empty());
@@ -70,17 +68,13 @@ fn a_touch_between_two_groups_is_a_row_and_a_record_citing_it() {
             let topo::Backing::Decided(k) = backing else {
                 panic!("a minted record cites a row: {backing:?}");
             };
-            let row = &recorded.rows[(k - first) as usize];
-            let mut row_cells = row.cells.map(|c| match c {
-                topo::RowCell::Result { cell } => cell,
-                other => panic!("a census row's cell is the body's: {other:?}"),
-            });
+            let row = &recorded.rows[k as usize];
+            let mut row_cells = row.cells;
             row_cells.sort();
             assert_eq!(row_cells, cells, "record {cells:?} cites row {k}");
         }
     }
-    let bare_rows: Vec<topo::Coincidence> =
-        bare.iter().filter_map(topo::census_contact_row).collect();
+    let bare_rows: Vec<topo::OwnRow> = bare.iter().filter_map(topo::census_contact_row).collect();
     for row in &recorded.rows {
         assert!(
             bare_rows.contains(row),
@@ -107,7 +101,6 @@ fn a_touch_inside_one_group_stays_a_finding() {
         &ContactRecords::default(),
         census(&seat.body),
         &|_| Some(0),
-        0,
     );
     assert!(recorded.rows.is_empty() && recorded.records.is_empty());
     assert_eq!(recorded.findings, bare);
@@ -147,13 +140,9 @@ fn an_overlap_with_flush_sides_records_nothing_and_stays_loud() {
         ((0.0, 1.0), (0.0, 1.0), (0.5, 1.5)),
     );
     let groups = by_solid(&body);
-    let recorded = topo::record_at_rest(
-        &body,
-        &ContactRecords::default(),
-        census(&body),
-        &|s| groups.get(&s).copied(),
-        0,
-    );
+    let recorded = topo::record_at_rest(&body, &ContactRecords::default(), census(&body), &|s| {
+        groups.get(&s).copied()
+    });
     assert!(
         recorded.records.is_empty() && recorded.rows.is_empty(),
         "{:?}",
@@ -179,13 +168,9 @@ fn stacked_blocks_certify_with_their_touches_recorded() {
         ((0.0, 1.0), (0.0, 1.0), (1.0, 2.0)),
     );
     let groups = by_solid(&body);
-    let recorded = topo::record_at_rest(
-        &body,
-        &ContactRecords::default(),
-        census(&body),
-        &|s| groups.get(&s).copied(),
-        0,
-    );
+    let recorded = topo::record_at_rest(&body, &ContactRecords::default(), census(&body), &|s| {
+        groups.get(&s).copied()
+    });
     assert!(recorded.findings.is_empty(), "{:?}", recorded.findings);
     assert!(!recorded.records.is_empty());
 }
@@ -212,13 +197,9 @@ fn a_pierce_between_two_groups_stays_a_finding() {
     let mut body = post.body;
     topo::graft_disjoint_all_keyed(&mut body, &shelf.body).unwrap();
     let groups = by_solid(&body);
-    let recorded = topo::record_at_rest(
-        &body,
-        &ContactRecords::default(),
-        census(&body),
-        &|s| groups.get(&s).copied(),
-        0,
-    );
+    let recorded = topo::record_at_rest(&body, &ContactRecords::default(), census(&body), &|s| {
+        groups.get(&s).copied()
+    });
     let pierces: Vec<(topo::Cell, topo::Cell)> = recorded
         .findings
         .iter()
@@ -244,13 +225,9 @@ fn a_pierce_between_two_groups_stays_a_finding() {
 /// (`AtRestPolicy::flush_at_rest`).
 fn at_rest(body: &Body<f64>) -> (topo::RecordedAtRest, topo::FlushAtRest) {
     let groups = by_solid(body);
-    let recorded = topo::record_at_rest(
-        body,
-        &ContactRecords::default(),
-        census(body),
-        &|s| groups.get(&s).copied(),
-        0,
-    );
+    let recorded = topo::record_at_rest(body, &ContactRecords::default(), census(body), &|s| {
+        groups.get(&s).copied()
+    });
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     let flush =
         <f64 as topo::AtRestPolicy>::flush_at_rest(body, &|s| groups.get(&s).copied(), band);
@@ -258,11 +235,9 @@ fn at_rest(body: &Body<f64>) -> (topo::RecordedAtRest, topo::FlushAtRest) {
 }
 
 /// The face each of a row's two cells is, `None` where one is not a face.
-fn faces_of(row: &topo::Coincidence) -> Option<[topo::FaceKey; 2]> {
-    let face = |cell: topo::RowCell| match cell {
-        topo::RowCell::Result {
-            cell: topo::Cell::Face(f),
-        } => Some(f),
+fn faces_of(row: &topo::OwnRow) -> Option<[topo::FaceKey; 2]> {
+    let face = |cell: topo::Cell| match cell {
+        topo::Cell::Face(f) => Some(f),
         _ => None,
     };
     Some([face(row.cells[0])?, face(row.cells[1])?])
@@ -375,17 +350,10 @@ fn coplanar_faces_meeting_only_along_a_line_are_no_face_pair() {
         recorded.rows
     );
     assert!(
-        recorded.rows.iter().any(|r| matches!(
-            r.cells,
-            [
-                topo::RowCell::Result {
-                    cell: topo::Cell::Edge(_)
-                },
-                topo::RowCell::Result {
-                    cell: topo::Cell::Edge(_)
-                }
-            ]
-        )),
+        recorded
+            .rows
+            .iter()
+            .any(|r| matches!(r.cells, [topo::Cell::Edge(_), topo::Cell::Edge(_)])),
         "the shared line is an edge row: {:?}",
         recorded.rows
     );
