@@ -856,8 +856,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        356,
-        127,
+        370,
+        141,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
          (`present_plane`, `lines_within`, `along`, `forward`), a plane part's cuts \
@@ -873,7 +873,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          exact-zero step (`stays_behind`) and the corner stop's readings of the other edges \
          (`PastVertex::off_strip`), a spline side's point read as one real only where each \
          coordinate certifies and its ends are one value (`spline_ends`), and an edge end's \
-         reach of a collapsed side's line (`ends_on_collapse`, both asked). The others are \
+         reach of a collapsed side's line (`ends_on_collapse`, both asked), and a sphere \
+         cell's pole slivers (`sphere_pole_slivers` and `pole_boxes`: the turn copies, the \
+         twin latitudes, and the boundary's joints, piece boxes and latitude lines, each \
+         behind its own ask; the gate's four pole-latitude reads are a cost-only selection, \
+         whose refusal reads the cell whole, and the pieces' two ends are parameter reads, \
+         as in (2)). The others are \
          safe at their sites by four classes. \
          (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
          `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \

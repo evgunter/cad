@@ -66,7 +66,8 @@
 //! # Where a verdict is loose, stated at the door
 //!
 //! A verdict is loose in two places: the window, read one way, and a
-//! plane face's part of a cell, read the other.
+//! face's part of a cell (a plane face's, or a sphere cell's slivers at
+//! its poles), read the other.
 //!
 //! The inner subdivision runs over each face's **carrier window** — the
 //! rectangle of surface parameters derived in `window_of`. A window
@@ -110,6 +111,10 @@
 //! concessions*): each within a few ulps,
 //! in the chart, of a line the boundary is placed on, within the band
 //! of a corner's other edge or of a vertex, or within `4ε` of a joint.
+//! A sphere cell holding its face at most at its poles is read the same
+//! way as its slivers there ([`crate::injective::sphere_pole_slivers`]):
+//! its band is shown clear of the boundary's chart boxes with no slack,
+//! and its station placed off the face by the point door, at the band.
 //! So a pair this reading parts may hold face points that close to the
 //! boundary which the hull it read leaves out, and the verdict leans
 //! toward `Embedded` by that much: two faces whose dropped points come
@@ -2753,8 +2758,9 @@ where
         // every cell, so they are read once: at the pair's root, the
         // two windows whole, which is the one pair of a candidate no
         // split has made (`depth` counts the splits above a pair). The
-        // injectivity question then reads a plane face's part of its cell
-        // ([`parted_on_faces`]). Last, the two cells' depths about a
+        // injectivity question then reads a plane face's part of its cell,
+        // and a sphere cell holding its face at most at its poles as its
+        // slivers there ([`parted_on_faces`]). Last, the two cells' depths about a
         // curved carrier's locus ([`parted_about_loci`]), which part a
         // pair whose cells sag past their gap along every direction.
         let root = pair.depth == 0;
@@ -2762,12 +2768,28 @@ where
             (root && parted_in_depth(x, y, c, band, Interval::from_certified))
                 || separated_by_support(pair, x, y, c, band, floor)
         };
+        let region = &mut self.region;
+        let mut off = |side_b: bool, p: (f64, f64)| {
+            let (index, w) = if side_b { (task.j, y) } else { (task.i, x) };
+            matches!(
+                region.station(side_b, index, w, p),
+                Some(FaceContainment::Out)
+            )
+        };
         if let (Some(Reading::Undecided(source)), Some(lo)) = (&r.below, bound.lower())
             && !source.margin.is_invalid()
             && (along.unwrap_or_else(|| support(lo))
                 || (self.injective
-                    && parted_on_faces(&mut self.locals, &task, (x, y), lo, band, floor))
-                || parted_about_loci(&mut self.locals, &task, (x, y), lo, band, self.injective))
+                    && parted_on_faces(&mut self.locals, &task, (x, y), lo, band, floor, &mut off))
+                || parted_about_loci(
+                    &mut self.locals,
+                    &task,
+                    (x, y),
+                    lo,
+                    band,
+                    self.injective,
+                    &mut off,
+                ))
         {
             r.below = Some(Reading::Clear);
         }
@@ -2777,7 +2799,15 @@ where
             // question is the strict bound, which asks no upper one
             // (`ClearanceBound::upper`), so no part is read above.
             && (support(hi)
-                || parted_about_loci(&mut self.locals, &task, (x, y), hi, band, self.injective))
+                || parted_about_loci(
+                    &mut self.locals,
+                    &task,
+                    (x, y),
+                    hi,
+                    band,
+                    self.injective,
+                    &mut off,
+                ))
         {
             r.above = Some(Reading::Clear);
         }
@@ -3108,6 +3138,9 @@ struct LocalMemo {
     seen: BTreeMap<CellKey, Local>,
     /// Each plane face's part of a cell ([`parted_on_faces`]), read once.
     parts: BTreeMap<CellKey, Option<Rc<injective::PlanePart>>>,
+    /// Each sphere face's pole slivers of a cell ([`LocalMemo::poles`]),
+    /// read once.
+    poles: BTreeMap<CellKey, Option<Rc<Vec<Rect>>>>,
 }
 
 /// A cell of one side's window: the side, the window's index on it, and
@@ -3156,6 +3189,39 @@ impl LocalMemo {
         let part = injective::plane_part_corners(&piece_of(w, c, &local), band).map(Rc::new);
         self.parts.insert(key, part.clone());
         part
+    }
+
+    /// A sphere face's part of the cell where the face holds it at most
+    /// at its poles: the chart rectangles there whose images hold every
+    /// point of the face the cell's image holds
+    /// ([`injective::sphere_pole_slivers`], `off` whether the face's
+    /// point door places its station off the face), read once per cell;
+    /// `None`
+    /// where that reader reads none, and on a capped cell, whose
+    /// enclosure holds a cap that is none of its image's points.
+    fn poles<T: Real>(
+        &mut self,
+        side_b: bool,
+        index: usize,
+        w: &Window<'_, T>,
+        c: Cell,
+        off: impl FnOnce((f64, f64)) -> bool,
+    ) -> Option<Rc<Vec<Rect>>> {
+        if c.capped || !matches!(w.surface, Surface::Sphere { .. }) {
+            return None;
+        }
+        // The boundary is read on the carrier it is lifted on, the body's
+        // own; a motion keeps every chart parameter, so the rectangles
+        // are the window's carrier's too. The key names the side and the
+        // window as well as the cell: two faces' cells may share a
+        // rectangle.
+        let own = w.placed.as_ref().map_or(&w.surface, |p| &p.own);
+        self.poles
+            .entry(cell_key(side_b, index, c))
+            .or_insert_with(|| {
+                injective::sphere_pole_slivers(own, &w.boundary, (c.u, c.v), off).map(Rc::new)
+            })
+            .clone()
     }
 }
 
@@ -3998,8 +4064,9 @@ impl RegionMemo {
     }
 
     /// How many readings of a face's region the answer rests on: cells
-    /// decided `Inside` or `Outside`, and witness stations a point door
-    /// placed.
+    /// decided `Inside` or `Outside`, and stations a point door placed
+    /// (a witness's, and a sphere cell's band's that
+    /// [`LocalMemo::poles`] asks).
     fn decided(&self) -> usize {
         let cells = self
             .seen
@@ -5435,11 +5502,13 @@ fn apart_by_support(
 }
 
 /// **Whether two cells are apart by more than `c` along a direction,
-/// each plane face's cell read as the face's part of it**:
-/// [`apart_by_support`] over each plane face's part of
-/// its cell ([`injective::plane_part_corners`]). A side whose part is
-/// not read (a curved face, a cell whose ball is clear of its face's
-/// boundary, an unpresented cell) is read as its whole cell, as
+/// each side's cell read as the face's part of it**:
+/// [`apart_by_support`] over each side's part as [`cell_hulls`] reads
+/// it, a plane face's piece by piece and a sphere face's cell whose band
+/// off the poles is shown to hold none of the face as its sliver at the
+/// one pole it reaches. A side whose part is not read (a
+/// curved face's cell elsewhere, a cell whose ball is clear of its
+/// face's boundary, an unpresented cell) is read as its whole cell, as
 /// [`separated_by_support`] reads it, so a plane face's part may be read
 /// against a curved face's cell. Where neither side's part is read it
 /// is [`separated_by_support`]'s reading, which the caller has taken,
@@ -5457,8 +5526,9 @@ fn parted_on_faces<T: Real>(
     c: Interval,
     band: Band,
     search: bool,
+    off: Off<'_>,
 ) -> bool {
-    match cell_hulls(locals, task, (x, y), band, true) {
+    match cell_hulls(locals, task, (x, y), band, true, off) {
         Hulls::Vacant => true,
         Hulls::Read { parts: false, .. } => false,
         Hulls::Read { a, b, parts: true } => {
@@ -5474,19 +5544,30 @@ fn parted_on_faces<T: Real>(
     }
 }
 
+/// **Whether the face's point door places a station `(u, v)` of a
+/// side's window off the face** (`true` for side b): the walk's
+/// [`RegionMemo::station`], which [`LocalMemo::poles`] reads.
+type Off<'a> = &'a mut dyn FnMut(bool, (f64, f64)) -> bool;
+
 /// **What the walk reads of a pair's two cells past the box margin**
 /// ([`cell_hulls`]).
 enum Hulls {
     /// A side's face has no point in its cell, so the pair holds no
     /// point of either face against the other and is parted at any bound.
     Vacant,
-    /// Each side's hull, and whether either is a plane face's part.
+    /// Each side's hull, and whether either is a part ([`Part::Read`]).
     Read { a: Hull, b: Hull, parts: bool },
 }
 
-/// **The two cells' hulls**: each plane face's cell read as the face's
-/// part of it ([`injective::plane_part_corners`]) where `parts` asks,
-/// every other side whole ([`Hull::of`]). A part is read in its body's
+/// **The two cells' hulls**: where `parts` asks, each plane face's cell
+/// read as the face's part of it ([`injective::plane_part_corners`]),
+/// and each sphere face's cell whose band off the poles holds none of
+/// the face as the cover over its sliver at the pole it reaches
+/// ([`LocalMemo::poles`]: the face's part of the cell is then at most
+/// that pole), every other side whole ([`Hull::of`]). A cell that has no
+/// band and reaches no pole is vacant; one reaching both poles names a
+/// sliver at each and is read whole, as one hull over two slivers would
+/// be the cell's own again. A part is read in its body's
 /// frame, the frame its boundary is lifted in, so only the injectivity
 /// question asks for it, whose two sides are one body. The one home of
 /// that rule for [`parted_on_faces`] and [`parted_about_loci`], so the
@@ -5497,30 +5578,54 @@ fn cell_hulls<T: Real>(
     (x, y): (&Window<'_, T>, &Window<'_, T>),
     band: Band,
     parts: bool,
+    off: Off<'_>,
 ) -> Hulls {
     let pair = task.pair;
-    let pa = parts
-        .then(|| locals.part(false, task.i, x, pair.a, band))
-        .flatten();
-    if pa.as_ref().is_some_and(|p| p.is_empty()) {
+    let mut side = |side_b: bool, index: usize, w: &Window<'_, T>, cell: Cell| {
+        if !parts {
+            return Part::Whole;
+        }
+        if let Some(p) = locals.part(side_b, index, w, cell, band) {
+            return Hull::part(p).map_or(Part::Vacant, Part::Read);
+        }
+        match locals
+            .poles(side_b, index, w, cell, |p| off(side_b, p))
+            .as_deref()
+            .map(Vec::as_slice)
+        {
+            Some([]) => Part::Vacant,
+            Some(&[one]) => Hull::over(&w.surface, one).map_or(Part::Whole, Part::Read),
+            _ => Part::Whole,
+        }
+    };
+    let a = side(false, task.i, x, pair.a);
+    if matches!(a, Part::Vacant) {
         return Hulls::Vacant;
     }
-    let pb = parts
-        .then(|| locals.part(true, task.j, y, pair.b, band))
-        .flatten();
-    if pb.as_ref().is_some_and(|p| p.is_empty()) {
+    let b = side(true, task.j, y, pair.b);
+    if matches!(b, Part::Vacant) {
         return Hulls::Vacant;
     }
-    let read = pa.is_some() || pb.is_some();
-    let hull = |p: Option<Rc<injective::PlanePart>>, w: &Window<'_, T>, cell: Cell| {
-        p.and_then(Hull::part)
-            .unwrap_or_else(|| Hull::of(&w.surface, cell))
+    let read = matches!(a, Part::Read(_)) || matches!(b, Part::Read(_));
+    let hull = |p: Part, w: &Window<'_, T>, cell: Cell| match p {
+        Part::Read(h) => h,
+        _ => Hull::of(&w.surface, cell),
     };
     Hulls::Read {
-        a: hull(pa, x, pair.a),
-        b: hull(pb, y, pair.b),
+        a: hull(a, x, pair.a),
+        b: hull(b, y, pair.b),
         parts: read,
     }
+}
+
+/// What [`cell_hulls`] reads of one side's cell.
+enum Part {
+    /// The face has no point in the cell.
+    Vacant,
+    /// A hull of the face's points in the cell smaller than the cell's.
+    Read(Hull),
+    /// No part read: the cell is read whole.
+    Whole,
 }
 
 /// **A plane face's part's support along a direction**, `at` its
@@ -5615,7 +5720,8 @@ fn depth_read<T: geom_brep::ScalarLanes>(
 /// **Whether two cells are apart by more than `c` in depth about a
 /// curved carrier's locus**: [`apart_about_loci`] over the two cells'
 /// hulls ([`cell_hulls`]), each plane face's cell read as the face's
-/// part of it where `parts` asks (the injectivity question, as
+/// part of it, and a sphere cell holding its face at most at a pole as
+/// its sliver there, where `parts` asks (the injectivity question, as
 /// [`parted_on_faces`] reads it), and parted where a side's face has no
 /// point in its cell. `false` at once where neither carrier lies at a
 /// level about a locus ([`Surface::lies_at_a_level`]), so a pair of
@@ -5627,11 +5733,12 @@ fn parted_about_loci<T: Real>(
     c: Interval,
     band: Band,
     parts: bool,
+    off: Off<'_>,
 ) -> bool {
     if !x.surface.lies_at_a_level() && !y.surface.lies_at_a_level() {
         return false;
     }
-    match cell_hulls(locals, task, (x, y), band, parts) {
+    match cell_hulls(locals, task, (x, y), band, parts, off) {
         Hulls::Vacant => true,
         Hulls::Read { a, b, .. } => apart_about_loci((&x.surface, &a), (&y.surface, &b), c, band),
     }
@@ -5746,20 +5853,26 @@ impl Hull {
         if c.capped {
             return Self::Box(c.enc);
         }
+        let hull = match surface.spline_chart() {
+            None => Self::over(surface, (c.u, c.v)),
+            Some(net) => net.rect_net(c.u, c.v).and_then(Self::net),
+        };
+        hull.unwrap_or(Self::Box(c.enc))
+    }
+
+    /// An analytic carrier's cover over the chart rectangle `(u, v)`;
+    /// `None` where the cover refuses.
+    fn over(surface: &Surface<Interval>, (u, v): Rect) -> Option<Self> {
         let window = |(lo, hi): (f64, f64)| {
             geom::cover::ParamWindow::new(
                 Interval::from_bounds(lo, lo),
                 Interval::from_bounds(hi, hi),
             )
         };
-        let hull = match surface.spline_chart() {
-            None => surface
-                .cover_over(window(c.u), window(c.v))
-                .ok()
-                .map(|cover| Self::Chart(Box::new(cover))),
-            Some(net) => net.rect_net(c.u, c.v).and_then(Self::net),
-        };
-        hull.unwrap_or(Self::Box(c.enc))
+        surface
+            .cover_over(window(u), window(v))
+            .ok()
+            .map(|cover| Self::Chart(Box::new(cover)))
     }
 
     /// An enclosure of `⟨P, n⟩` over every point `P` of the cell.
@@ -11790,6 +11903,629 @@ mod floor_rows {
             offered.iter().any(|&(at, k)| at && k != floor),
             "offered {offered:?}; {:?}",
             report.verdict
+        );
+    }
+}
+
+/// **A sphere face's cell holding the face at most at its poles is read
+/// as its slivers there** ([`LocalMemo::poles`],
+/// [`injective::sphere_pole_slivers`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod pole_part_rows {
+    use core::f64::consts::{FRAC_PI_2, TAU};
+
+    use geom_core::interval::Interval;
+    use geom_core::{Band, Bounds, Point2, Point3, Real, Tol, Vec3};
+
+    use super::{
+        Cell, CellPair, Hull, LocalMemo, Open, Task, Which, Window, parted_on_faces,
+        support_separation, window_of,
+    };
+    use crate::FaceContainment;
+    use crate::cell_region::station_region;
+    use crate::injective::{Axis, Boundary, Iso, Use, few_ulps, sphere_pole_slivers};
+
+    type Rects = Option<Vec<((f64, f64), (f64, f64))>>;
+
+    /// The south end of a cell at the pole: a whole window's, an ulp past.
+    fn south_end() -> f64 {
+        (-FRAC_PI_2).next_down()
+    }
+    /// The north end likewise.
+    fn north_end() -> f64 {
+        FRAC_PI_2.next_up()
+    }
+
+    /// The unit sphere's lune between the meridians `u = 0.3` and
+    /// `u = 1.9` about `ẑ`, holding both of its poles, and the rest of
+    /// the sphere: the lune sheet's second face, its sense turned to the
+    /// lune's, so it lies on the far side of the loop the two faces
+    /// share. The sphere is charted about an axis `tilt` from `ẑ` toward
+    /// the azimuth `2.5`, so at a tilt both of the chart's poles (at the
+    /// azimuths `2.5` and `2.5 + π`) lie in the rest of the sphere, the
+    /// face on the far side of a loop that does not wind the chart's
+    /// axis, and the lune's rows are not coordinate lines.
+    fn lune_tilted(tilt: f64) -> (crate::Body<f64>, crate::FaceKey, crate::FaceKey) {
+        let tol = Tol::witness();
+        let toward = Vec3::new((2.5f64).cos(), (2.5f64).sin(), 0.0);
+        let axis = Vec3::unit_z() * tilt.cos() + toward * tilt.sin();
+        let frame = geom::Frame::new(Point3::origin(), axis, Vec3::unit_x());
+        let (mut body, face) =
+            crate::boxes::sphere_rect_rows::sphere_lune_sheet_on(frame, (0.3, 1.9), tol);
+        let other = body
+            .faces()
+            .map(|(k, _)| k)
+            .find(|&k| k != face)
+            .expect("the sheet's second face");
+        body.set_face_sense(other, false).unwrap();
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        (body, face, other)
+    }
+
+    /// [`lune_tilted`] untilted, the chart's poles the lune's.
+    fn lune() -> (crate::Body<f64>, crate::FaceKey, crate::FaceKey) {
+        let (body, face, other) = lune_tilted(0.0);
+        let place = |f, u: f64| station_region(&body, f, (u, -0.9), band());
+        assert_eq!(
+            (
+                place(face, 1.0),
+                place(other, 1.0),
+                place(face, 2.6),
+                place(other, 2.6)
+            ),
+            (
+                Some(FaceContainment::In),
+                Some(FaceContainment::Out),
+                Some(FaceContainment::Out),
+                Some(FaceContainment::In)
+            ),
+            "the lune holds u = 1, the rest of the sphere u = 2.6"
+        );
+        (body, face, other)
+    }
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// Whether the face's point door places the station `p` off `face`.
+    fn off(body: &crate::Body<f64>, face: crate::FaceKey, p: (f64, f64)) -> bool {
+        matches!(
+            station_region(body, face, p, band()),
+            Some(FaceContainment::Out)
+        )
+    }
+
+    /// The window's slivers of the cell `(u, v)` read off `boundary`.
+    fn slivers(w: &Window<'_, f64>, boundary: &Boundary, u: (f64, f64), v: (f64, f64)) -> Rects {
+        sphere_pole_slivers(&w.surface, boundary, (u, v), |p| off(w.body, w.face, p))
+    }
+
+    fn task(i: usize, j: usize, a: Cell, b: Cell) -> Task {
+        Task {
+            k: 0,
+            i,
+            j,
+            pair: CellPair {
+                a,
+                b,
+                depth: 1,
+                fresh: true,
+            },
+            open: Open {
+                below: true,
+                above: false,
+            },
+        }
+    }
+
+    /// The first use of the boundary's first edge whose row has a closed
+    /// form: a meridian of the lune.
+    fn meridian(b: &mut Boundary) -> &mut Use {
+        b.edges
+            .iter_mut()
+            .flat_map(|e| e.uses.iter_mut())
+            .find(|us| us.curve.is_some() && us.image.is_some())
+            .expect("a meridian read by its closed form")
+    }
+
+    /// The canonical sheet's slack at the poles.
+    fn slack() -> f64 {
+        few_ulps(TAU)
+    }
+
+    /// **A cell holding its face only at the pole is read as the pole,
+    /// and parted from a cell of the other face inside its rectangle.**
+    /// The lune's cell `u ∈ [2.5, 2.6]` from the window's south end to
+    /// `v = −1.4` lies off the lune but for the pole, and the other
+    /// face's cell `[2.5, 2.6] × [−1.45, −1.42]` lies inside its
+    /// rectangle: the two cells overlap on the one carrier, so their
+    /// whole hulls part along no direction (the control), as on the two
+    /// lunes of `the_door_reads_seam_regions_as_tier_3_does`. Read as its
+    /// sliver at the south pole, the lune's cell is the pole, `0.12` from
+    /// the other cell, and parts at once. A cell reaching both poles
+    /// names a sliver at each.
+    ///
+    /// The reading does not ask the extent's `u`: with the extent widened
+    /// past the cell to `u ≤ 3`, as a cut face's hull of its rows can be,
+    /// it reads the same, and with the station's door answering "on the
+    /// face" it reads nothing, so the station is asked.
+    ///
+    /// *Breaks if* a sphere cell holding its face only at the pole is
+    /// read whole (the pair is then not parted), or its sliver reaches
+    /// off the pole, or the reading names slivers without its station.
+    #[test]
+    fn a_cell_holding_its_face_only_at_the_pole_is_read_as_the_pole_and_parted() {
+        let (body, face, other) = lune();
+        let band = band();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        let y = window_of(&body, other, Which::Second, None).unwrap();
+        assert!(
+            x.cap.is_none() && y.cap.is_none(),
+            "faces reaching both poles have whole windows, uncapped"
+        );
+        let u = (2.5, 2.6);
+        let pole = Cell::on(&x, u, (x.v.0, -1.4));
+        let inside = Cell::on(&y, u, (-1.45, -1.42));
+        let at_the_pole = |read: &Rects| {
+            matches!(read.as_deref(), Some(&[(su, (lo, hi))])
+                if su == u && lo == pole.v.0 && hi < -FRAC_PI_2 + 1e-12)
+        };
+        let read = slivers(&x, &x.boundary, pole.u, pole.v);
+        assert!(
+            at_the_pole(&read),
+            "one sliver, at the south pole: {read:?}"
+        );
+        let mut wide = x.boundary.clone();
+        for e in [&mut wide.extent, &mut wide.unmet] {
+            if let Some(extent) = e.as_mut() {
+                extent[0].1 = 3.0;
+            }
+        }
+        let widened = slivers(&x, &wide, pole.u, pole.v);
+        assert_eq!(widened, read, "the extent's u is not read");
+        let on_face = sphere_pole_slivers(&x.surface, &wide, (pole.u, pole.v), |_| false);
+        assert!(
+            on_face.is_none(),
+            "a station on the face reads nothing: {on_face:?}"
+        );
+        let whole = slivers(&x, &x.boundary, u, x.v);
+        assert!(
+            whole.as_ref().is_some_and(|w| w.len() == 2),
+            "a sliver at each pole: {whole:?}"
+        );
+
+        let (ha, hb) = (Hull::of(&x.surface, pole), Hull::of(&y.surface, inside));
+        let gap = support_separation((&x.surface, pole, &ha), (&y.surface, inside, &hb));
+        assert!(
+            gap.is_none_or(|(_, g)| g.hi() <= 0.0),
+            "the control: the whole cells part along a direction, {gap:?}, so the row shows \
+             nothing"
+        );
+        let zero = Interval::from_bounds(0.0, 0.0);
+        assert!(
+            parted_on_faces(
+                &mut LocalMemo::default(),
+                &task(0, 1, pole, inside),
+                (&x, &y),
+                zero,
+                band,
+                false,
+                &mut |b, p| off(&body, if b { other } else { face }, p),
+            ),
+            "the lune's cell, read as its pole, parts from the other face's cell"
+        );
+    }
+
+    /// **The two lunes' pair at the budget is discharged by the walk.**
+    /// The cells `the_door_reads_seam_regions_as_tier_3_does`'s union
+    /// refused on, on the lune sheet: the lune's cell
+    /// `u ∈ [2.63845, 2.64458]` from the window's south end to
+    /// `v = −1.56466`, holding the lune only at the pole, and the rest of
+    /// the sphere's cell over the same `u` at `v ∈ [−1.56773, −1.56466]`,
+    /// inside its rectangle, `3.07e-3` off the pole and holding nothing
+    /// shared. Asked of the injectivity walk as one task, the pair is
+    /// settled with nothing split; the cells overlap on the one carrier,
+    /// so read whole the pair splits, at every depth.
+    ///
+    /// *Breaks if* the walk reads the lune's cell whole on its distance
+    /// path.
+    #[test]
+    fn the_two_lunes_pair_at_the_budget_is_discharged_unsplit() {
+        use std::collections::BTreeMap;
+
+        use super::{
+            AtRefusal, Bound, Candidate, CellReceipt, ClearanceBound, DischargeWidths, Question,
+            RegionMemo, Shared, Side, Sweep, Walk, WindowFaces,
+        };
+        let (body, face, other) = lune();
+        let w = Side {
+            body: &body,
+            faces: vec![face, other],
+        }
+        .windows(Which::First)
+        .unwrap();
+        let at = |f| w.of.iter().position(|w| w.face == f).unwrap();
+        let (i, j) = (at(face), at(other));
+        let (x, y) = (&w.of[i], &w.of[j]);
+        let u = (2.63845, 2.64458);
+        let pole = Cell::on(x, u, (x.v.0, -1.56466));
+        let near = Cell::on(y, u, (-1.56773, -1.56466));
+        let sweep = Sweep {
+            bound: ClearanceBound::StrictlyPositive,
+            band: band(),
+            budgets: super::Budgets {
+                max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        };
+        let shared = [Shared::of(&x.boundary, &y.boundary, false)];
+        let mut q = Bound {
+            sweep: &sweep,
+            injective: true,
+            shared: &shared,
+            at_refusal: AtRefusal::End,
+            faces: WindowFaces::of(&w.of, &w.of),
+            region: RegionMemo::at(band()),
+            locals: LocalMemo::default(),
+            across: BTreeMap::new(),
+            cornered: 0,
+            widths: DischargeWidths::empty(),
+            lower_refusal: None,
+            upper_refusal: None,
+            violation: None,
+            within: None,
+            box_dependent: core::cell::Cell::new(None),
+            verify: |_: Candidate<'_, '_, f64>| Err::<(), _>("unasked".to_owned()),
+        };
+        let mut walk = Walk {
+            budgets: sweep.budgets,
+            receipt: CellReceipt {
+                candidates: 1,
+                ..CellReceipt::default()
+            },
+            left: 0,
+            next: Vec::new(),
+        };
+        let mut t = task(i, j, pole, near);
+        t.pair.depth = 20;
+        assert!(q.pair(&mut walk, t, x, y).is_continue(), "the walk goes on");
+        let r = walk.receipt;
+        assert!(
+            r.splits == 0 && walk.next.is_empty() && r.discharged + r.outside >= 1,
+            "settled unsplit: {r:?}"
+        );
+    }
+
+    /// **A pole cell the face holds off the pole is read whole.**
+    /// - The lune's cell `u ∈ [1.85, 2.25]` from the south end to
+    ///   `v = −1.4` straddles the meridian `u = 1.9`, so the lune holds a
+    ///   strip of it beside the pole, though the cell's station,
+    ///   `u = 2.05`, is off the lune: the meridian's row meets the
+    ///   cell's band. No sliver is named, and against the lune's own cell
+    ///   `[1.86, 1.89] × [−1.45, −1.42]`, inside it, the pair is not
+    ///   parted (their faces meet there).
+    /// - The lune's cell `u ∈ [1.0, 1.1]` to the pole meets no row, and
+    ///   its station is on the lune.
+    /// - A cell across the seam reaching the meridian's copy a turn on is
+    ///   read whole too, and one a little short of that copy is read.
+    ///
+    /// *Breaks if* the reading names slivers without the meridians' rows
+    /// read clear of the band, or without its station off the face: one
+    /// of these cells is then read as its pole, the straddling one parted
+    /// from a cell its face holds.
+    #[test]
+    fn a_pole_cell_its_face_holds_off_the_pole_is_read_whole() {
+        let (body, face, _) = lune();
+        let band = band();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        let straddle = Cell::on(&x, (1.85, 2.25), (x.v.0, -1.4));
+        let inner = Cell::on(&x, (1.86, 1.89), (-1.45, -1.42));
+        let read = slivers(&x, &x.boundary, straddle.u, straddle.v);
+        assert!(read.is_none(), "the lune reaches into the cell: {read:?}");
+        let zero = Interval::from_bounds(0.0, 0.0);
+        assert!(
+            !parted_on_faces(
+                &mut LocalMemo::default(),
+                &task(0, 0, straddle, inner),
+                (&x, &x),
+                zero,
+                band,
+                false,
+                &mut |_, p| off(&body, face, p),
+            ),
+            "the straddling cell holds the inner cell's points of the face"
+        );
+        let read = slivers(&x, &x.boundary, (1.0, 1.1), (x.v.0, -1.4));
+        assert!(read.is_none(), "the lune holds the cell: {read:?}");
+        let across = |u| slivers(&x, &x.boundary, u, (x.v.0, -1.4));
+        assert!(
+            across((6.0, 6.7)).is_none(),
+            "a cell reaching the meridian's copy a turn on, at 0.3 + τ"
+        );
+        assert!(
+            across((6.0, 6.5)).is_some(),
+            "a cell short of every copy is read"
+        );
+    }
+
+    /// **A cell one latitude tall is read by its latitude.** The lune's
+    /// cells `u ∈ [1.0, 1.1]` at one latitude `4` to `100` ulps off
+    /// either pole hold the lune there, and are read whole, or, within
+    /// the twin latitudes' fold of the pole, as the sliver the cell lies
+    /// in; never vacant. (Their stations lie within the band of the pole
+    /// vertex, where the point door does not place them off the face.)
+    ///
+    /// *Breaks if* a cell with no height between the slivers is read as
+    /// having no band: the lune's cells are then vacant.
+    #[test]
+    fn a_cell_one_latitude_tall_is_read_by_its_latitude() {
+        let (body, face, _) = lune();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        for k in [4, 8, 16, 32, 64, 100] {
+            for pole in [-FRAC_PI_2, FRAC_PI_2] {
+                let lat = (0..k).fold(pole, |x: f64, _| {
+                    if pole < 0.0 {
+                        x.next_up()
+                    } else {
+                        x.next_down()
+                    }
+                });
+                let cell = ((1.0, 1.1), (lat, lat));
+                let on = slivers(&x, &x.boundary, cell.0, cell.1);
+                assert!(
+                    on.is_none() || on == Some(vec![cell]),
+                    "{k} ulps off {pole}: the lune is there, so the cell is read whole or as \
+                     the sliver it lies in: {on:?}"
+                );
+            }
+        }
+    }
+
+    /// **Every arm of the boundary's reading is asked.** On the lune's
+    /// cell at the south pole that reads one sliver
+    /// (`u ∈ [2.5, 2.6]` to `v = −1.4`), a boundary changed in one use
+    /// reads nothing:
+    /// - a joint box moved into the cell's band, the row left;
+    /// - the meridian's row read as a latitude line in the band;
+    /// - the meridian's row not read at all (no closed form, no line),
+    ///   and read only as its held `u`, which states no latitude;
+    ///
+    /// and at the north pole cell `[2.5, 2.6] × [1.4, …]`:
+    /// - a joint box past the pole by `0.37` (the latitude `1.94`, a row
+    ///   lifted through the pole onto the twin sheet, whose point at
+    ///   `(u + π, π − v)` is in the band) is off the canonical sheet;
+    /// - a joint box past the pole by half the sheet's slack is read, and
+    ///   its twin latitude moves the sliver's low end down to it.
+    ///
+    /// *Breaks if* any arm of the reading is dropped: joints, latitude
+    /// lines, unread rows, the canonical sheet or the twin latitudes.
+    #[test]
+    fn every_arm_of_the_boundarys_reading_is_asked() {
+        let (body, face, _) = lune();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        let at = Interval::from_f64;
+        let u = (2.5, 2.6);
+        let south = (x.v.0, -1.4);
+        assert!(
+            slivers(&x, &x.boundary, u, south).is_some(),
+            "the cell reads"
+        );
+        let changed = |change: &dyn Fn(&mut Use)| {
+            let mut b = x.boundary.clone();
+            change(meridian(&mut b));
+            b
+        };
+        let joint = changed(&|us| {
+            let ends = us.image.unwrap();
+            us.image = Some([Point2::new(at(2.55), at(-1.45)), ends[1]]);
+        });
+        let read = slivers(&x, &joint, u, south);
+        assert!(read.is_none(), "a joint box in the band: {read:?}");
+        let latitude = changed(&|us| {
+            us.curve = None;
+            us.iso = Some(Iso {
+                held: Axis::V,
+                at: at(-1.45),
+                full: false,
+            });
+        });
+        let read = slivers(&x, &latitude, u, south);
+        assert!(read.is_none(), "a latitude line in the band: {read:?}");
+        let unread = changed(&|us| {
+            us.curve = None;
+            us.iso = None;
+        });
+        let read = slivers(&x, &unread, u, south);
+        assert!(read.is_none(), "an unread row: {read:?}");
+        let held = changed(&|us| {
+            us.curve = None;
+            us.iso = Some(Iso {
+                held: Axis::U,
+                at: at(0.3),
+                full: false,
+            });
+        });
+        let read = slivers(&x, &held, u, south);
+        assert!(read.is_none(), "a meridian read as its u alone: {read:?}");
+
+        let north = (1.4, x.v.1);
+        let n_hi = (Interval::pi() * at(0.5)).hi();
+        let base = slivers(&x, &x.boundary, u, north);
+        assert!(
+            matches!(base.as_deref(), Some(&[(_, (lo, _))]) if lo > 1.57),
+            "the north cell reads its sliver: {base:?}"
+        );
+        let past = |lat: f64| {
+            changed(&|us| {
+                let ends = us.image.unwrap();
+                let end = if ends[0].y.hi() > 0.0 { 0 } else { 1 };
+                let mut ends = ends;
+                ends[end] = Point2::new(ends[end].x, at(lat));
+                us.image = Some(ends);
+            })
+        };
+        let read = slivers(&x, &past(1.94), u, north);
+        assert!(read.is_none(), "a box on the twin sheet: {read:?}");
+        let lat = n_hi + 0.5 * slack();
+        let twin = (Interval::pi() - at(lat)).lo();
+        let read = slivers(&x, &past(lat), u, north);
+        assert!(
+            matches!(read.as_deref(), Some(&[(_, (lo, _))]) if lo <= twin),
+            "the sliver reaches down to the twin latitude {twin}: {read:?}"
+        );
+    }
+
+    /// **The memo keys a cell by its side and window, and a capped cell
+    /// is not read.** The lune's pole cell reads one sliver; the same
+    /// rectangle of the other face, which holds it, reads none, through
+    /// one memo; and the lune's cell capped reads none.
+    ///
+    /// *Breaks if* the memo answers one face's cell for another's of the
+    /// same rectangle, or a capped cell, whose enclosure holds a cap that
+    /// is none of its image's points, is read as its slivers.
+    #[test]
+    fn the_memo_keys_the_side_and_a_capped_cell_is_not_read() {
+        let (body, face, other) = lune();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        let y = window_of(&body, other, Which::Second, None).unwrap();
+        let rect = ((2.5, 2.6), (x.v.0, -1.4));
+        let (a, b) = (Cell::on(&x, rect.0, rect.1), Cell::on(&y, rect.0, rect.1));
+        let mut memo = LocalMemo::default();
+        let body = &body;
+        let on = |f| move |p| off(body, f, p);
+        assert!(
+            memo.poles(false, 0, &x, a, on(face)).is_some(),
+            "the lune's cell reads"
+        );
+        assert!(
+            memo.poles(true, 1, &y, b, on(other)).is_none(),
+            "the other face's cell, through the same memo, reads none"
+        );
+        let capped = Cell { capped: true, ..a };
+        assert!(
+            LocalMemo::default()
+                .poles(false, 0, &x, capped, on(face))
+                .is_none(),
+            "a capped cell reads none"
+        );
+    }
+
+    /// **No face point of a read cell lies off its slivers**, on lunes
+    /// charted about axes tilted `0`, `1e-3`, `0.05`, `0.3` and `0.5`
+    /// from their own (both faces; at a tilt the rows are no coordinate
+    /// lines and the chart's poles lie in the rest of the sphere), a zone
+    /// between the latitudes `±0.5236` and a cap corner above `0.5236`.
+    /// The sphere is charted from `x̂` about the tilted axis.
+    /// Each cell of a grid at either pole is read, and each read cell
+    /// sampled on a `4 × 4` grid off its slivers: the face's point door
+    /// places every sample off the face. Each fixture reads some cell,
+    /// and the lunes hold cells whose station is off the face while the
+    /// face reaches into the band, which only the rows read whole.
+    ///
+    /// *Breaks if* a cell is read as its slivers while its face holds a
+    /// point of its band: a row of any kind or a joint read clear of a
+    /// band it meets, a face on the far side of a loop that does not wind
+    /// the chart's axis read by the loop's bounded side.
+    #[test]
+    fn no_face_point_of_a_read_cell_lies_off_its_slivers() {
+        let tol = Tol::witness();
+        // Each fixture, and whether it must read some cell: at the two
+        // least tilts the lune's own vertex lies within `0.05` of a chart
+        // pole, and its rows' piece boxes there span the pole cells.
+        let mut fixtures: Vec<(String, crate::Body<f64>, Vec<crate::FaceKey>, bool)> = Vec::new();
+        for tilt in [0.0, 1e-3, 0.05, 0.3, 0.5] {
+            let (body, face, other) = lune_tilted(tilt);
+            let label = format!("lune at tilt {tilt}");
+            fixtures.push((label, body, vec![face, other], tilt == 0.0 || tilt >= 0.3));
+        }
+        let (zone, zf) =
+            crate::boxes::sphere_rect_rows::sphere_zone_sheet((0.3, 1.9), (-0.5, 0.5), tol);
+        fixtures.push(("zone".to_owned(), zone, vec![zf], true));
+        let (cap, cf) = crate::boxes::sphere_rect_rows::sphere_pole_sheet((0.3, 1.9), 0.5, tol);
+        fixtures.push(("cap corner".to_owned(), cap, vec![cf], true));
+        let heights = [-1.55, -1.2, -0.6, -0.4, 0.4, 0.6, 1.2, 1.55];
+        let mut decisive = 0;
+        for (label, body, faces, must) in &fixtures {
+            let mut reads = 0;
+            for &f in faces {
+                let w = window_of(body, f, Which::First, None).unwrap();
+                let at = |p| station_region(body, f, p, band());
+                for i in 0..24 {
+                    let u = (TAU * f64::from(i) / 24.0, TAU * f64::from(i + 1) / 24.0);
+                    for h in heights {
+                        let v = if h < 0.0 {
+                            (south_end(), h)
+                        } else {
+                            (h, north_end())
+                        };
+                        let read = slivers(&w, &w.boundary, u, v);
+                        let samples = (0..16).map(|s| {
+                            let (a, b) = (f64::from(s % 4) + 0.5, f64::from(s / 4) + 0.5);
+                            let lat = v.0.max(-FRAC_PI_2)
+                                + (v.1.min(FRAC_PI_2) - v.0.max(-FRAC_PI_2)) * b / 4.0;
+                            (u.0 + (u.1 - u.0) * a / 4.0, lat)
+                        });
+                        match &read {
+                            Some(rects) => {
+                                reads += 1;
+                                for p in samples {
+                                    let kept = rects.iter().any(|&((u0, u1), (v0, v1))| {
+                                        u0 <= p.0 && p.0 <= u1 && v0 <= p.1 && p.1 <= v1
+                                    });
+                                    let placed = at(p);
+                                    assert!(
+                                        kept || placed == Some(FaceContainment::Out),
+                                        "{label}: the cell {u:?} × {v:?} reads {rects:?}, \
+                                         but {p:?} is {placed:?}"
+                                    );
+                                }
+                            }
+                            None => {
+                                let station = (
+                                    geom::mid_param(u.0, u.1),
+                                    geom::mid_param(v.0.max(-FRAC_PI_2), v.1.min(FRAC_PI_2)),
+                                );
+                                if at(station) == Some(FaceContainment::Out)
+                                    && samples
+                                        .into_iter()
+                                        .any(|p| at(p) == Some(FaceContainment::In))
+                                {
+                                    decisive += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            assert!(reads > 0 || !must, "{label}: some cell reads");
+        }
+        assert!(
+            decisive > 0,
+            "some cell's station is off its face while the face reaches its band"
+        );
+    }
+
+    /// **The cap corner's cell from the south pole to above its rim is
+    /// read whole**: the face above `v ≈ 0.5236` over `u ∈ [0.3, 1.9]`
+    /// holds the cell `[1.0, 1.1] × [−π/2, 0.6]` between its rim and
+    /// `0.6`, though the cell's station, at `v ≈ −0.485`, is off it; the
+    /// rim's latitude row meets the band. The cell to `0.4` reads its
+    /// sliver at the south pole.
+    ///
+    /// *Breaks if* a latitude row is read clear of a band it lies in.
+    #[test]
+    fn the_cap_corners_cell_above_its_rim_is_read_whole() {
+        let (body, face) =
+            crate::boxes::sphere_rect_rows::sphere_pole_sheet((0.3, 1.9), 0.5, Tol::witness());
+        let w = window_of(&body, face, Which::First, None).unwrap();
+        let above = slivers(&w, &w.boundary, (1.0, 1.1), (south_end(), 0.6));
+        assert!(above.is_none(), "the rim is in the band: {above:?}");
+        let below = slivers(&w, &w.boundary, (1.0, 1.1), (south_end(), 0.4));
+        assert!(
+            matches!(below.as_deref(), Some(&[_])),
+            "below the rim, the south sliver: {below:?}"
         );
     }
 }

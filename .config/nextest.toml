@@ -1099,8 +1099,13 @@ failure-output = "immediate-final"
 # argument (PR 8959); its body and fillet are main's, the hosted gate's
 # read 0.255 s alone:
 #    0.255 s  viewer::all blend_authoring::a_blend_inserted_with_no_size_field_takes_a_formula_at_its_size_row
+# The pole slivers' sampled fuzz (PR 9028): each read cell of seven
+# sphere fixtures sampled through the point door, 1.63 s alone on the
+# hosted gate (run 48941603025):
+#    1.628 s  topo clearance::pole_part_rows::no_face_point_of_a_read_cell_lies_off_its_slivers
 default-filter = """
 not (
+  (binary_id(topo) & test(=clearance::pole_part_rows::no_face_point_of_a_read_cell_lies_off_its_slivers)) |
   (binary_id(topo::all) & (test(=a_class_across_members_is_read_in_no_order::every_member_order_of_each_scene_builds_or_refuses_alike) | test(=a_class_across_members_is_read_in_no_order::a_member_whose_top_is_worn_outside_the_class_builds_in_every_order) | test(=a_class_across_members_is_read_in_no_order::a_rest_and_a_continuation_in_one_class_fold_alike))) |
   (binary_id(topo) & (test(=one_record::rows::refusal_side::a_planar_face_with_an_arc_edge_is_read_on_its_whole_arc) | test(=one_record::rows::refusal_side::an_edge_the_certificates_reader_cannot_decide_refuses_as_a_limit))) |
   (binary_id(topo) & test(=boolean::carrier_pair::verdict::rows::every_one_the_door_reads_holds_every_sampled_face_point_in_band)) |
