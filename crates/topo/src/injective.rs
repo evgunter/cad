@@ -23660,40 +23660,87 @@ mod presentation_rows {
         a
     }
 
+    /// A direction as `heading` or `wall` states it.
+    type Rounded = fn([f64; 3]) -> [f64; 3];
+
+    /// `d` as computed: `cos 90°` leaves `6.1e-17` where the axis has 0.
+    fn as_rounded(d: [f64; 3]) -> [f64; 3] {
+        d
+    }
+
+    /// `d` with every component a rounding off zero stated as zero: the
+    /// axes exactly.
+    fn stated_exactly(d: [f64; 3]) -> [f64; 3] {
+        d.map(|c| if c.abs() < 1e-15 { 0.0 } else { c })
+    }
+
+    /// The heading `θ` in the wall `x = 0`, at `(0, sin θ, cos θ)`.
+    fn wall_at(deg: f64) -> [f64; 3] {
+        let r = deg.to_radians();
+        [0.0, r.sin(), r.cos()]
+    }
+
+    /// [`WITNESS`]'s floor and its mirror in the wall `x = 0`, every
+    /// direction through `stated`: the pair of
+    /// `two_pinched_faces_folded_on_their_shared_line_are_parted`.
+    fn folded_pinched(
+        stated: Rounded,
+    ) -> ((Surface<Interval>, Boundary), (Surface<Interval>, Boundary)) {
+        let floor = pinched_at_vertex_1(
+            PZ,
+            PX,
+            WITNESS.map(|(a, b)| (stated(heading(a)), stated(heading(b)))),
+            [1, 2, 3, 4],
+            true,
+        );
+        let mirror = pinched_at_vertex_1(
+            [-1.0, 0.0, 0.0],
+            PZ,
+            WITNESS.map(|(a, b)| (stated(wall_at(a)), stated(wall_at(b)))),
+            [1, 12, 13, 4],
+            true,
+        );
+        (floor, mirror)
+    }
+
+    /// [`WITNESS`]'s floor, its rims through `stated`.
+    fn witness_floor(stated: Rounded) -> (Surface<Interval>, Boundary) {
+        pinched_at_vertex_1(
+            PZ,
+            PX,
+            WITNESS.map(|(a, b)| (stated(heading(a)), stated(heading(b)))),
+            [1, 2, 3, 4],
+            true,
+        )
+    }
+
+    /// A face in the wall `x = 0` from 60° to 120°, holding the `+y`
+    /// axis inside its sector: over [`WITNESS`]'s rim 0.
+    fn wall_over_rim_0() -> (Surface<Interval>, Boundary) {
+        sector_at_vertex_1([-1.0, 0.0, 0.0], wall_at(60.0), wall_at(120.0), (7, 8))
+    }
+
     /// **Two pinched faces folded on the line through their vertex are
     /// parted sector by sector.** The witness's shape: the floor pinched
     /// at the origin, its sectors from 35° to 90° and from −90° to −35°,
     /// and its mirror in the wall `x = 0` (the floor's heading `θ` at
     /// `(0, sin θ, cos θ)`), the two meeting along the `y` axis, which
-    /// holds one rim of each sector of each (rims 0 and 3). Certified
-    /// sharing both rims; sharing one, or the vertex alone, the other
-    /// rim's points are common to both faces off the shared cell, and
-    /// nothing is certified (the crossing controls). Red if a piece's
-    /// zero is the wrong rim (the rim's points on a piece that does not
-    /// name them are on every separator through it), or the visits are
+    /// holds one rim of each sector of each (rims 0 and 3), stated
+    /// exactly along `(0, ±1, 0)` in both faces. Certified sharing both
+    /// rims; sharing one, or the vertex alone, the other rim's points are
+    /// common to both faces off the shared cell, and nothing is certified
+    /// (the crossing controls: the rim lies on both carriers, so a rate
+    /// across it encloses zero and no separator signs it). The same
+    /// fixtures with the rims as `cos 90°` rounds them are
+    /// `pinched_faces_meeting_a_rounding_apart_are_the_asks`. Red if a
+    /// piece's zero is the wrong rim (the rim's points on a piece that does
+    /// not name them are on every separator through it), the visits are
     /// paired across (a straight sector and a reflex one, which no plane
-    /// through the axis signs).
+    /// through the axis signs), or a rate enclosing zero is read as a
+    /// sign.
     #[test]
     fn two_pinched_faces_folded_on_their_shared_line_are_parted() {
-        let deg = [(35.0, 90.0), (-90.0, -35.0)];
-        let floor = pinched_at_vertex_1(
-            PZ,
-            PX,
-            deg.map(|(a, b)| (heading(a), heading(b))),
-            [1, 2, 3, 4],
-            true,
-        );
-        let wall = |t: f64| {
-            let r = t.to_radians();
-            [0.0, r.sin(), r.cos()]
-        };
-        let mirror = pinched_at_vertex_1(
-            [-1.0, 0.0, 0.0],
-            PZ,
-            deg.map(|(a, b)| (wall(a), wall(b))),
-            [1, 12, 13, 4],
-            true,
-        );
+        let (floor, mirror) = folded_pinched(stated_exactly);
         let local = four_rims_and_vertex_1();
         assert!(
             certifies_pinched(&floor, &mirror, &local, &[(0, 0), (3, 3)]),
@@ -23715,8 +23762,9 @@ mod presentation_rows {
     ///   between its two pieces and beside a rim, tilted 30° and 5°, of
     ///   [`WITNESS`]'s face and of [`REFLEX`]'s (its reflex sector at
     ///   120°, 195° and 250°, the other at 10°);
-    /// - a face in the wall `x = 0` holding [`WITNESS`]'s rim 0 (the `+y`
-    ///   axis) inside its own sector.
+    /// - a face in the wall `x = 0` holding [`WITNESS`]'s rim 0 inside
+    ///   its own sector
+    ///   (`a_wall_over_a_pinched_faces_rim_is_not_parted`).
     ///
     /// The control: the blade at 0°, tilted 85°, stands in
     /// [`WITNESS`]'s gap, meets the floor along no sector, and is
@@ -23744,19 +23792,60 @@ mod presentation_rows {
                 }
             }
         }
-        let wall = |t: f64| {
-            let r = t.to_radians();
-            [0.0, r.sin(), r.cos()]
-        };
-        let over = sector_at_vertex_1([-1.0, 0.0, 0.0], wall(60.0), wall(120.0), (7, 8));
-        assert!(
-            !certifies_pinched(&floor_pinched(WITNESS), &over, &two, &[]),
-            "a wall over rim 0"
-        );
         assert!(
             certifies_pinched(&floor_pinched(WITNESS), &blade(0.0, 85.0), &two, &[]),
             "the control: a blade in the gap"
         );
+    }
+
+    /// **A wall over a pinched face's rim is not parted from it**:
+    /// [`WITNESS`]'s face, its rim 0 stated exactly along `+y`, against a
+    /// face in the wall `x = 0` from 60° to 120°, sharing the vertex
+    /// alone. The rim lies on both carriers, so the rate across it
+    /// encloses zero and no separator signs the pair. The same with the
+    /// rim as `cos 90°` rounds it is
+    /// `pinched_faces_meeting_a_rounding_apart_are_the_asks`. Red if a
+    /// rate enclosing zero is read as a sign.
+    #[test]
+    fn a_wall_over_a_pinched_faces_rim_is_not_parted() {
+        assert!(!certifies_pinched(
+            &witness_floor(stated_exactly),
+            &wall_over_rim_0(),
+            &both_rims_and_vertex_1(),
+            &[]
+        ));
+    }
+
+    /// **Pinched faces whose rims stand a rounding apart are parted by
+    /// the cell, and the crossing is the asks'.** The fixtures of
+    /// `two_pinched_faces_folded_on_their_shared_line_are_parted` sharing
+    /// one rim, and of `faces_crossing_a_pinched_faces_sector_are_not_parted`'s
+    /// wall over rim 0, with the rims at ±90° as `cos 90°` rounds them:
+    /// the floor's rim 0 is stored `2.4e-16` off the wall `x = 0` at its
+    /// far end, so as stored the two faces meet at the vertex alone and
+    /// the rim stands a rounding off the other face. The cell pair is
+    /// certified: no length gates a cell's certificate
+    /// (`docs/DESIGN.md` `[topology.tiers]`), and the rate across the rim
+    /// is signed. A part of one face within the band of the other is
+    /// refused by the asks (`clearance::part_distance`), naming it: the
+    /// whole body holding this contact is
+    /// `near_run_bodies::no_lever::a_rim_lying_a_rounding_off_another_face_is_refused_by_the_asks_by_name`.
+    /// Red where a length gates the cell's certificate again.
+    #[test]
+    fn pinched_faces_meeting_a_rounding_apart_are_the_asks() {
+        let two = both_rims_and_vertex_1();
+        assert!(
+            certifies_pinched(&witness_floor(as_rounded), &wall_over_rim_0(), &two, &[]),
+            "a wall over rim 0, the rim a rounding off it"
+        );
+        let (floor, mirror) = folded_pinched(as_rounded);
+        let local = four_rims_and_vertex_1();
+        for edges in [vec![(0, 0)], vec![(3, 3)]] {
+            assert!(
+                certifies_pinched(&floor, &mirror, &local, &edges),
+                "sharing {edges:?}: the other rims stand a rounding apart"
+            );
+        }
     }
 
     /// **A reflex sector is parted from a face rising out of a gap
