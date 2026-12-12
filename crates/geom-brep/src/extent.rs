@@ -145,6 +145,9 @@ pub struct AnchorPlace<T> {
     step: fn(f64) -> T,
 }
 
+// No `Default`: it would be a second spelling of the one constructor
+// `scripts/gates/bounds-allowlist.sh` pins.
+#[allow(clippy::new_without_default)]
 impl<T: CertifiedBounds> AnchorPlace<T> {
     /// The door at a scalar that certifies its enclosures.
     #[must_use]

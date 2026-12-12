@@ -2,12 +2,14 @@
 id: real-chosen-point-reads-a-point-off-a-value-on-every-scalar-with-no-ratified-sentence-and-no-gate
 kind: issue
 title: Real::chosen_point reads a point off a value and returns it as a T on every scalar, with no ratified sentence and no gate on its callers
-status: open
+status: closed
 opened: 2026-12-05
+closed: 2026-12-12
 priority: P1
 cost: M
-design: true
-pr: 7835
+refs: [7835]
+pr: 9047
+branch: boxfinish/anchor-place
 ---
 
 
@@ -52,3 +54,18 @@ the PR 7155 line; two lean (a), one (b), none sure.
 - (a): the gated call-site list (as `register_equal`'s), with the
   anchor's argument; the README sentence lands with PR 7835.
 - (b): `chosen_point` removed and the anchor re-posed.
+
+## Closed (2026-12-12): (b), with the choice read inside the slide
+
+Ev answered PR 7835 with the choice read inside the one function
+(2026-12-06), and ratified DL5.2's place-row sentence: a place may be
+read off a value only inside an operation whose result is the same set
+at every place it could have been, and it does not leave that
+operation. PR 9047 (BOXFINISH, `boxfinish/anchor-place`) removes
+`Real::chosen_point` from every scalar and reads the anchor's place
+inside `geom_brep::surface_anchored_at`, through a door
+(`geom_brep::AnchorPlace`) the scalar's at-rest policy supplies; its
+`Bounds` ledger entry (`anchor_place`) and `bounds-allowlist.sh`'s
+`ANCHOR_PLACE_SITES` are the gated call-site list. The numbers main
+computes are unchanged; at `Sym` the place is now its own unknown
+rather than a literal.

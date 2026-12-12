@@ -12,8 +12,10 @@ blocked_on: [7835]
 
 Found by the reach census (PR 7852). The reach census (`probe/reach-census.md` on `boxfinish/reach-census` at `365a6b5bc8`, 2026-12-06; read or swept, nothing built) holds the site lists with file and line (B-geom, B-topo).
 
-`Real::chosen_point` has one kernel caller (`geom`'s `extent.rs`),
-which is `[ev]` PR 7835's question (Ev leans to removing it). About
+`Real::chosen_point` is gone (PR 9047): its one caller,
+`geom_brep::surface_anchored_at`, reads its place inside itself under
+DL5.2's ratified place-row sentence (Ev on `[ev]` PR 7835), which is the
+test each kin below is read against. About
 twenty kin pick a point, or re-enter an opaque value, from a box
 value's enclosure: `SolveScalar::quoted`; `projection_policy::mid`'s
 Newton steps; `certify::admit_stored`; `general_chart_image`;
