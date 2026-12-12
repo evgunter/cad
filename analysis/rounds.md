@@ -1,0 +1,15 @@
+# Reconciliation rounds (rule 5). Labels only.
+
+## Round 1 (dispatched 2026-12-12 21:23Z)
+Each designer was shown the other two first reports (branch `embedcorner/design-line-arc-junction-reports`, `ebffef962c`). Each was asked about unit identity and build order, Ev-now versus after-trace, and whether row 1 being stale changes anything.
+
+- **B (21:25Z).** Moved by A's measurement (row 3 is now sure) and by C's validity argument: the edge-into-corner case is a body's tangency, so the text question is Ev's. B withdraws "no ratified text changes". Positions: hold C's distance tightening (no witness); the Ev question waits for the trace; leans C1.
+- **C (21:25Z).** Moved by A's measurement, by the 20 Plane/Cylinder Crosses (the vertex-alone case is reached), by A and B's "the region is the face's, the zero is the pair's", and by row 1 being stale (its Z becomes conditional). Disagrees with A on rebuilding the straight half (EMBED's branch has it) and on the fact carrying an arm (side only, per "tier 3 keeps no run"). Ev question after the trace; leans C1, with no arm.
+- **A (21:48Z).** Moved by PR 8624's clause (fix 1 is not new design) and by EMBED's branch, which A then measured: `embed/corner-order-up` `9485774b7` plus main takes row 3's 44 Crosses to Embedded. 16 inflection-ruling asks are left for the horn unit. Agrees: land 1a, then the horn, then the sharing-independent reading; hold C's Z. Ev question after a cheap trace; leans C1, with an arm.
+
+**Outcome:** agreement on every dispatchable unit and its order. On the Ev question, all three lean to a tier 3 fact, to go after the trace. The one live split is whether the fact carries an arm (A) or the side only (C). That question goes in the `[ev]` PR after the trace, so no second round now.
+
+**Tokens, round 1:**
+- B: missing; the delivered message had no usage. Its session total is recorded at the end.
+- C: output 5,180 (thinking 1,861).
+- A: missing at this time. Its session total is recorded at the end.
