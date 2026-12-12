@@ -714,6 +714,8 @@ impl<'a, T: Decide> Outer<'a, T> {
             let room = [size[0] / scale, size[1] / scale];
             // The window's ends are places the arms are read over, not
             // bounds decided against.
+            // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — Ring::side:
+            //   the v window a chart's arms are read over
             let rv = T::from_computed(room[1]);
             let arms = match self.arms(v - rv, v + rv, band) {
                 Ok(arms) => arms,

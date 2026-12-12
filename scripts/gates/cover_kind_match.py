@@ -48,8 +48,8 @@ skipped) and finds, per file, every site of these shapes:
   The doors are DERIVED: every free `fn` declared `pub` or `pub(…)` at
   the top level of `topo`'s `cover.rs` and `boxes.rs` (production code),
   less NOT_DOORS, so a new door is a new reader's subject the day it
-  lands. A door's own `fn` is not a reference. Readers are not pinned
-  but REGISTERED (`--readers`), each site with the direction it reads
+  lands. A door's own `fn` is not a reference. Readers are not held to
+  the base but REGISTERED (`--readers`), each site with the direction it reads
   looseness in.
 
 NAME RESOLUTION, per file. `Surface`, `Curve3` and `geom::`-qualified
@@ -71,21 +71,14 @@ semi-axes, the control net, the cover's range readings). The enclosing
 `fn`'s name counts the same way, and also on the words a pivot, floor
 or lever of a region is named by (foot, floor, pivot, lever).
 
-    cover_kind_match.py BASELINE [--base BASE_BASELINE] [--renames FILE]
-                        [--readers REGISTRY] [--lines FILE]
+    cover_kind_match.py [--counts-only] [--readers REGISTRY] [--lines FILE]
 
-Prints `ROSE kind file: was -> now`, `FELL kind file: was -> now`,
-`RAISED kind file: base -> pin` against `--base`, `MALFORMED …`,
-`DUPLICATE …`; for the readers `UNARGUED file fn door: n`, `VANISHED
-file fn door`, `MOVED file fn door: was -> now`, `BADREASON …`; then `TOTAL …`. `--lines
-FILE` also prints `LINES kind FILE:LINE FN` for each of that file's sites.
-
-A PIN FOLLOWS A MOVE. `--renames` lists `old new` path pairs (the shell
-passes git's rename detection between the base and the tree), and a base
-pin is read under its new path. A file split in two keeps its base pin
-by citing it: a pin line ending `# from OLD_PATH` is held, summed with
-every other line citing OLD_PATH and OLD_PATH's own line, to OLD_PATH's
-base pin.
+Prints `COUNT kind n file` for each kind (arm, ball, whole) and file, held to the
+merge base's count by `census_ratchet.py` (the same counter run on the
+base's tree, `--counts-only`, which prints those lines alone); for the
+readers `UNARGUED file fn door: n`, `VANISHED file fn door`, `MOVED file
+fn door: was -> now`, `BADREASON …`; then `TOTAL …`. `--lines FILE` also
+prints `LINES kind FILE:LINE FN` for each of that file's sites.
 
 WHAT IT CANNOT SEE. A kind read through a method rather than a pattern
 (`carrier.conic()`, `surface.kind() == …`, a `SurfaceKind`/`CurveKind`
@@ -102,14 +95,13 @@ across statements (`let s = R; s + r`). A
 circle's `cover()`) is counted all the same, the safe direction.
 
 COUNTS ARE PER FILE TOTALS, so a site deleted and another added in the
-same file leaves the pin unmoved; a FELL forces the lowering in the same
-change, which keeps that slack from standing.
+same file leaves the count unmoved; the base is the change's own merge
+base, so no slack outlives the change that made it.
 """
 import bisect
 import re
 import sys
 
-import pin_ledger
 
 COVER_HOMES = re.compile(r'^crates/(geom/src/cover\.rs|geom/src/cover/|topo/src/cover\.rs)')
 READER_HOMES = ('crates/topo/src/boxes.rs', 'crates/topo/src/cover.rs')
@@ -139,7 +131,6 @@ VARIANTS_FROM = {
     'Surface': 'crates/geom/src/surfaces.rs',
     'Curve3': 'crates/geom/src/curves.rs',
 }
-PINNED_KINDS = ('arm', 'ball', 'whole')
 DIRECTIONS = ('prunes', 'refuses', 'examines', 'two-sided', 'namesake')
 
 IDENT = re.compile(r'[A-Za-z_]\w*')
@@ -758,17 +749,18 @@ def option(args, name):
     return None
 
 
+def option_flag(args, name):
+    if name in args:
+        args.remove(name)
+        return True
+    return False
+
+
 def main():
     args = sys.argv[1:]
-    base_file = option(args, '--base')
-    renames_file = option(args, '--renames')
+    counts_only = option_flag(args, '--counts-only')
     registry = option(args, '--readers')
     lines_for = option(args, '--lines')
-    pins, origins, bad, dup = pin_ledger.read_pins(args[0], PINNED_KINDS)
-    for b in bad:
-        print(f'MALFORMED {b}')
-    for d in dup:
-        print(f'DUPLICATE {d}')
     files = {}
     for rec in sys.stdin:
         path, ln, code = rec.rstrip('\n').split(':', 2)
@@ -792,11 +784,10 @@ def main():
                 counts[(kind, path)] = counts.get((kind, path), 0) + 1
             if path == lines_for:
                 print(f'LINES {kind} {path}:{n} {fn}')
-    for line in pin_ledger.moved(pins, counts):
-        print(line)
-    if base_file is not None:
-        for line in pin_ledger.raised(pins, origins, base_file, renames_file, PINNED_KINDS):
-            print(line)
+    for (kind, path), n in sorted(counts.items(), key=lambda kv: (kv[0][1], kv[0][0])):
+        print(f'COUNT {kind} {n} {path}')
+    if counts_only:
+        return
     if registry is not None:
         reg, bad_reg = read_registry(registry)
         for b in bad_reg:
@@ -810,7 +801,7 @@ def main():
                 print(f'VANISHED {name}')
             elif now != was:
                 print(f'MOVED {name}: {was} -> {now}')
-    print(f'TOTAL {sum(counts.values())} sites pinned; {sum(readers.values())} reads of {len(doors)} doors registered')
+    print(f'TOTAL {sum(counts.values())} sites counted; {sum(readers.values())} reads of {len(doors)} doors registered')
 
 
 if __name__ == '__main__':

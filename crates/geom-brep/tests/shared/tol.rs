@@ -14,8 +14,7 @@
 //! through `Band::linear_at`) and `section_bounds.rs` (a fixed 1e-6 ..
 //! 1e-5, so a cone section beside its apex is still minted),
 //! `axis_rows_read_as_one_sum.rs` (`narrow`, `z .. 1.2·z`),
-//! `curved_torus_arc_residual.rs` (twice — `Band::linear_at(Tol::witness(), eps)`
-//! at named ε), `m5_pr7_ssi.rs` (a named ε with the run's
+//! `m5_pr7_ssi.rs` (a named ε with the run's
 //! K), `pcurve_conic.rs` (twice — a fixed 1e-9 .. 1e-8) and
 //! `pcurve_spiric.rs` (`wide_band`, `100·ε` through `Band::linear_at`).
 //! Each says at its own site why

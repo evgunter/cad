@@ -2,11 +2,11 @@
 id: a-construction-s-identities-are-a-generated-cache
 kind: issue
 title: A per-construction cache of output identities for the coincidence door, generated from the symbolic evaluation and checked against it, where the algebra is measured too slow or undecidable
-status: parked
+status: closed
 opened: 2026-10-11
 priority: P2
 cost: H
-blocked_on: [the-mitres-feet-distance-freezes-at-sym]
+closed: 2026-12-11
 ---
 
 Ev allowed this on 2026-10-06, as the box mitre's fallback
@@ -31,3 +31,7 @@ is needed. Whether to build one is Ev's call, put to Ev by the INTENT
 orchestrator. The alternative, which the orchestrator ruled out for
 now: on-demand symbolic rungs, where the default report stops at
 rung 0 and a separate pass runs the symbolic rungs at the full budget.
+
+## Closed
+
+Closed 2026-12-11 (SYM orchestrator): its trigger fired the way that needs no cache. PR 8960 (`sym/lowterms`) put the symbolic form in lowest terms, and the box's 8 mitre turns now prove at the door at about 0.15–0.22 s each. Ev's allowance (2026-10-06) admits a cache only where the algebra is measured too slow or undecidable, and here it is neither. A future row that does measure so reopens the question as its own item.

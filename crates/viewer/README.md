@@ -2299,10 +2299,19 @@ A create gesture asks for two things and nothing else:
   `pattern[1]`, by the member's own names.
 
 It inserts the node with default values and selects the node its noun
-names (the pattern, not the pattern's placement). A default is worked
-out from the reads where it can be: a revolve's axis lies off its
-profile's extent. A pattern inserts with default values, which its
-placement and count rows edit.
+names (the pattern, not the pattern's placement). A default is the
+smallest sensible value, worked out from the reads where it can be
+(Ev, 2026-12-10: things should not have defaults unless people are
+likely to keep them): a revolve's axis lies off its profile's extent;
+an extrude's depth is a quarter of its profile's longer side
+(`pane::create`'s `extrude_distance`); a blend's size is a quarter of
+the shortest edge of the body it blends (`blend::default_size`); a
+loop added to a profile sits inside what the profile draws. Each is
+written at one figure in the working unit, and the one value of an
+extrude or a blend is focused on its row (`Drafts::slot_focus`), so
+the person types over it. Where nothing is drawn to read a size off,
+it is `sketch::NOTHING_DRAWN`, a centimetre. A pattern inserts with
+default values, which its placement and count rows edit.
 
 Every value is edited afterwards on the node's one edit surface: its
 Properties slot rows, the profile editor, or the placement editor.
@@ -2323,7 +2332,13 @@ is its preview.
   keeps it as a draft over the document, shows the door's refusal, and
   commits the draft whole on the first later change that makes it pass.
   So an unclosed chain is a draft that waits, never a document state,
-  and nothing waits on an Apply button.
+  and nothing waits on an Apply button. **Undo takes back the editor's
+  changes one at a time**, a pending one as surely as one that landed
+  (`ProfileEdit::take_back`): a change the door has not taken is the
+  draft's to undo, and the reload after the history undoes a landed
+  one reopens the draft as it stood before it (`ProfileEdit::resume`),
+  so a chain written one row at a time unwinds one row at a time
+  while it is still open.
 - **No node is "awaiting values".** A default is a value. A default
   that refuses shows its refusal on the node's badge, like any other.
 - **New profile** inserts a profile with no loops and opens the
@@ -2335,7 +2350,25 @@ is its preview.
   nothing, and a sweep of it refuses at the sweep's own door as the
   empty profile (`empty_profile`: an extrusion's or revolution's
   `EmptyProfile`, a loft's or path sweep's `ProfileRefusal::Empty`). The editor's add-loop choices (circle, rectangle, path) are
-  the templates.
+  the templates (`drafts::template_steps`): a circle and a rectangle
+  are one complete-loop step, and a path is one **row with no verb
+  yet** (`drafts::Row::Blank`), not a shape to delete. Such a row is
+  the editor's alone, never a step the document stores: it draws
+  nothing, has no step number, and is left out of the program the
+  editor offers; `+` on any row but a loop's closing one, and "Add
+  step", add one. Picking its verb makes it a step whose numbers are
+  placed where it stands (`sketch::placed`) — off the middle of the
+  leg it splits, or a turn off the chain's open end, closing on the
+  start where it lands there — and previewed in the loop: the first
+  placing that adds no refusal is written, bent the other way or
+  smaller where the first does not fit. A target or an arc switched
+  to another form is placed the same way (`sketch::replaced`). Some
+  steps no placing makes valid where they are put — a fillet's open
+  arrival before a leg, `tangent` or `cusp` at a corner that is
+  neither, a compound fillet (`fillet_arc`, `arc_fillet_arc`) — and they are
+  written at the first placing with their row showing the refusal. Adding a row and picking its verb
+  are each an undo step, and a blank row alone never spends an undo
+  the history owns.
 - **New plane**, **New axis** and **New frame** each insert a datum
   (`SessionOp::AddDatum`, DESIGN `[placement.datums]`) into the selected
   body's space, or the world with nothing selected, at its origin, and
@@ -2406,12 +2439,14 @@ add-variable form and the selection's own buttons (re-point,
 `Select all edges`) gate their controls apart.
 
 - **Blend.** The form asks for the edges and fillet or chamfer. The
-  insert writes the size at `blend::default_size`: a millimetre,
-  written in the working unit at one significant figure (`1 mm`,
-  `0.1 cm`, `0.04 in`). It is a constant rather than a measure of the
-  picked edges, because the faces beside an edge, not its length,
-  bound the blend a body takes. The size is then the blend's
-  `SlotId::Radius` or `SlotId::ChamferDistance` row.
+  insert writes the size at `blend::default_size`: a quarter of the
+  shortest edge of the body it blends (`session::shortest_edge`, Ev,
+  2026-12-10: a default scaled to what is there), written in the
+  working unit at one significant figure rounded down, and a
+  millimetre while the body has no evaluation to measure. The faces
+  beside an edge, not its length, bound the blend a body takes, so it
+  is a size and not a promise. The size is then the blend's
+  `SlotId::Radius` or `SlotId::ChamferDistance` row, focused.
 - **Shell.** The tool (`shelltool::ShellTool`) holds one body and the
   faces of it the shell opens, in the order they are picked, which is
   the order `Node::Shell` opens them in. The panel lists them in that
@@ -2861,8 +2896,8 @@ holds it as a draft over the document, says why (`PlacementEditor::pending`),
 and commits the draft whole on the first later change that makes it
 pass. The two editors hold their drafts in one state machine
 (`offer::Offer`): a change made while the last one lands waits and is
-made over the bundle it writes, Undo takes back a held draft first and
-says so, an Undo in the batch of the change it lands on takes that
+made over the bundle it writes, Undo takes back a held draft first
+(the profile editor's a change at a time) and says so, an Undo in the batch of the change it lands on takes that
 change back before it lands, and "Discard pending changes" drops the
 draft (`PlacementEditor::discard`) whenever it differs from the bundle and no
 change of it is landing. A draft over a bundle the document has since
