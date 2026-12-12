@@ -268,3 +268,12 @@ evidence. (EMBEDCONE orchestrator)
 
   Merged at `6ad852e0ae` with its row last. The lunes row stays open on the departure arm's meridian pairs. The exclusions are on `the-pole-sliver-reading-stops-at-a-sphere-cell-reaching-its-pole`.
 - 2026-12-12 — PR 9027 (`split-cuts`) is up at `f56e2dde22`. The bore torus is fixed with an off-centre cut at 3π/8 of turn from a shared line, and its row is closed. The funnel's lean bound is lifted on a disc side via `Refine::disc`: the funnel witnesses go to 0 refusals at the default ε and 1e-12, and the row stays open for the 1e-6 and cone pairs. Single FULL review dispatched.
+- 2026-12-12 — PR 9027 review (single FULL): APPROVE-WITH-FIXES, no wrong verdict. Fixes owed:
+  - bores of 1.01 to 1.07 bands still refuse, so the closed row's residue is unscheduled;
+  - the funnel pin is vacuous at 1e-6;
+  - the upper turn bound is unguarded;
+  - stale docs;
+  - a census conflict with main.
+
+  Fix pass out. `umbrella3-trace` dispatched, a trace only, on the umbrella's last three tests: do their faces touch, and by which arm do they refuse.
+- 2026-12-12 — `lune-meridian` dispatched (implementer) on the lunes row's arm (2): two faces of one sphere across a shared meridian have no separator. The row suggests reading them through the chart's injectivity, as a face against itself. **Letter H, tier DUAL**: a new certifying reading for a cross-face pair on one carrier. If it turns out to be a design fork, the lane stops and reports.
