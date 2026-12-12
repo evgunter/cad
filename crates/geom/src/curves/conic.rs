@@ -1083,30 +1083,6 @@ impl<T: Real> Height<T> {
         }
     }
 
-    /// **The height at `theta` with a first-order running bound on its
-    /// rounding** ([`Rounded`]): [`Self::at`] operation for operation,
-    /// its value that one bit for bit, the stored point's height and the
-    /// harmonic's parts taken as exact, each sine or cosine charged an ulp
-    /// and every product and sum its rounding.
-    #[must_use]
-    pub fn running_at(&self, theta: T) -> Rounded<T> {
-        let (at, p, q) = (
-            Rounded::exact(self.at),
-            Rounded::exact(self.p),
-            Rounded::exact(self.q),
-        );
-        match self.held {
-            Held::Centre => {
-                let (s, c) = running_sin_cos(theta);
-                at + p * c + q * s
-            }
-            Held::Arc { phase } => {
-                let (ku, kv) = running_offsets(theta, phase);
-                at + (p * ku + q * kv)
-            }
-        }
-    }
-
     /// `dH/dθ` at `theta`, `q·cos θ − p·sin θ`: no position enters it.
     #[must_use]
     pub fn slope(&self, theta: T) -> T {

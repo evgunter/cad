@@ -2,8 +2,11 @@
 id: a-plane-cells-part-at-a-corner-is-read-out-to-the-vertex
 kind: issue
 title: parted_on_faces reads a plane cell's part at a two-line corner as the presentation's pieces, which run out to the vertex far past the cell, so two such cells across crossing carriers are never parted
-status: open
+status: closed
 opened: 2026-12-10
+closed: 2026-12-10
+pr: 8910
+branch: embedwalk/corner-clip
 priority: P1
 cost: M
 ---
@@ -51,3 +54,7 @@ gate's budgets is not measured.
 The suggested fix — each plane side's support read as the meet of its part's corners' support and its cell's — is built on `embedwalk/corner-part` (head `464dd1b05e`, no PR) with a pin, `clearance::part_within_cell_rows::a_plane_cells_part_read_past_the_cell_is_parted_by_the_cell`, which a mutant dropping the meet turns red (run 48579373049). It is sound (an empty meet is NaI, which `support_separation` drops) but moves nothing on the witness: run 48575838525 (main) and 48579360131 (fix) both read 5 `Budget(Pairs)` on `7v3`/`9v3`, 5 `Uncertified{Departure}` on `9v1`/`13v3`, 575 embedded. The pieces run from the vertex (1.5, 1, 1) past the cell on both sides, so along every direction the corners' support contains the cell's and the meet is the cell's own reading, which `separated_by_support` has already failed (inferred from the trace's numbers, not traced per pair).
 
 What the fix needs is the row's other option: clip each piece to the cell in the chart. Pieces read in the chart intersect the cell's u,v rectangle; a two-line corner's pieces (own frame, vertex at the origin) need the cell's corners carried into that frame, boxed and intersected there, then carried back — in `injective.rs` (`plane_part_corners`/`face_side_of`), and badly conditioned where the two edges are near parallel at the cell. Re-priced M. The support intersection may ride with that change or be dropped.
+
+## Closed (2026-12-10, PR 8910)
+
+Each piece of a plane cell's part is clipped to the cell (`injective::clip_to_cell`). It is read twice: in its own frame, and in its edge's orthonormal frame, which is the one that clips the witness's sliver corners (edge and ray about `5e-6` rad apart). `Hull::support` meets the two readings piece by piece. On the witness the five `Budget(Pairs)` asks now refuse `Budget(Depth)` (575 embedded, as on main; runs 48600815388, 48607361821 and, after main's PR 8643 merged in, 48629550612). They reach the depth floor on two plane faces converging on the lying pyramid's corner, whose parts overlap in every coordinate: `two-plane-faces-converging-on-the-lying-pyramids-corner-reach-the-depth-floor`. The support intersection on `embedwalk/corner-part` moves nothing on top of the clip and is left out.

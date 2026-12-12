@@ -4747,6 +4747,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "band",
             "carry_refused",
             "carve",
+            "class_unheld",
             "classification_invariant",
             "coincident_shell",
             "containment",
@@ -6439,7 +6440,15 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "split_op_error_tag",
-        values: &["carry", "escalated", "finish", "join", "pieces", "reduce"],
+        values: &[
+            "carry",
+            "class_unheld",
+            "escalated",
+            "finish",
+            "join",
+            "pieces",
+            "reduce",
+        ],
         delegates: &["join_refusal_tag"],
     },
     TagEntry {
@@ -6484,6 +6493,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "assembly",
             "build_escalated",
             "c0_knot_unsplit",
+            "class_unheld",
             "dangling_reference",
             "instance",
             "interpretation",
@@ -6858,6 +6868,10 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // another ring name the same shape (`ring_pair_contact_tag`);
     // `ring_pair_words_are_the_outer_contact_words` pins them.
     ("circle_circle", 2),
+    // One fact: a class of faces an act would leave on one record that
+    // no record it may keep holds (`topo::ClassUnheld`), at the
+    // Boolean's door, a split's finishing merge and import's.
+    ("class_unheld", 3),
     // Two vocabularies naming one geometric relation: a document's
     // declared coincidence (`coincidence_relation_tag`) and the import's
     // snap catalogue (`snap_relation_tag`). Neither is read against the

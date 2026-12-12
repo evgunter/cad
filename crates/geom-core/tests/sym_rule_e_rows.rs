@@ -1,6 +1,9 @@
 //! **Rule E's rows at the scalar** — what the quotient's common factor
-//! ([`SymRules::common_factor`](geom_core::SymRules)) folds, what it
-//! must never fold, and the one thing it can cost.
+//! folds, what it must never fold, and what it once cost. SYM-5's rule E
+//! is now the normal form's LOWEST TERMS, in every walk and with no
+//! dial, so `without_rules_f_g_h_and_the_read` (M10-10's rules over
+//! today's form) cancels what the shipped set cancels; the rows that
+//! once said "and not without the rule" say so.
 //!
 //! Every row here drives the tier through the same door a document
 //! does (`k_stats::decide` over a `Margin`), and every THEOREM is
@@ -75,17 +78,20 @@ fn unit(x: f64, y: f64, z: f64) -> Vec3<Sym<f64>> {
 }
 
 /// **The theorem row.** A re-normalised unit vector's own norm is the
-/// number one — `sqrt(P/P)` folded — and the tier does NOT reach it
-/// without rule E, so the row says which rule took it.
+/// number one — `sqrt(P/P)` folded — and the normal form reaches it
+/// at every tier, because `P/P` is the constant one when it is formed.
 #[test]
 fn a_re_normalised_unit_vectors_norm_is_one() {
     println!("=== ‖v̂‖ − 1");
     let resid = || unit(3.0, 4.0, 12.0).norm() - Sym::from_f64(1.0);
     assert_eq!(sound("shipped", how(SymRules::shipped(), resid)), "proven");
-    assert_ne!(
-        sound("without_rule_e", how(SymRules::without_rule_e(), resid)),
+    assert_eq!(
+        sound(
+            "without_rules_f_g_h_and_the_read",
+            how(SymRules::without_rules_f_g_h_and_the_read(), resid)
+        ),
         "proven",
-        "without the rule the tier does not reach it"
+        "lowest terms is the form's, not a rule's"
     );
 }
 
@@ -164,7 +170,7 @@ fn the_shapes_rule_e_must_not_fold() {
 }
 
 /// **The shared monomial divided out where the monomial VANISHES**
-/// (R1). `sqrt((x·a)/(x·b)) − sqrt(a/b)`: with the rule the two `sqrt`
+/// (R1). `sqrt((x·a)/(x·b)) − sqrt(a/b)`: in lowest terms the two `sqrt`
 /// atoms are ONE and the residual is the zero form — at every `x` the
 /// expression has a value. At `x = 0` the left side is `sqrt(0/0)`,
 /// which has none, and clause 1 is what must refuse.
@@ -184,13 +190,13 @@ fn the_shared_factor_folded_where_it_vanishes_is_refused_by_clause_one() {
         "proven",
         "away from zero the shared factor cancels and the two sqrts are one atom"
     );
-    assert_ne!(
+    assert_eq!(
         sound(
-            "x = 2 without_rule_e",
-            how(SymRules::without_rule_e(), resid(2.0))
+            "x = 2 without_rules_f_g_h_and_the_read",
+            how(SymRules::without_rules_f_g_h_and_the_read(), resid(2.0))
         ),
         "proven",
-        "and without the rule they are two atoms"
+        "lowest terms cancels it at every tier"
     );
     let at_zero = sound("x = 0 shipped", how(SymRules::shipped(), resid(0.0)));
     assert!(
@@ -270,21 +276,17 @@ fn two_normalisations_stacked() {
     );
 }
 
-/// **Rule E can cost a theorem to the coefficient ring** (R2's
-/// `r2_the_scale_step_loses_a_rule_a_theorem_to_the_ring`, adopted as
-/// the row that pins the limit BY NAME). The rule is monotone in terms
-/// and in degree; it is NOT monotone in coefficient WIDTH, because the
-/// scale step divides every numerator coefficient by the denominator's
-/// pivot `s` and so adds `s`'s bits to each. Here `P = (x + |1/q|)/(x + 0.1)`
-/// with `q = 3^126` (200 bits): unscaled, rule A substitutes `P` and
-/// the product by `h` fits `rational::COEFF_BITS`; scaled by `1/0.1`,
-/// `P`'s coefficients are 252 bits, the product needs 259, and both
-/// sides freeze to two different indeterminates.
-///
-/// **This row is expected to be RED-adjacent by design**: it asserts
-/// the loss. If it fails because the `on` side has become a theorem,
-/// the loss has been closed and the row should be re-baselined, not
-/// deleted.
+/// **Rule E's coefficient-ring loss is CLOSED** (R2's
+/// `r2_the_scale_step_loses_a_rule_a_theorem_to_the_ring`). SYM-5's
+/// rule E was monotone in terms and degree and NOT in coefficient
+/// width: its scale step divided every numerator coefficient by the
+/// denominator's pivot, and here `P = (x + |1/q|)/(x + 0.1)` with
+/// `q = 3^126` (200 bits) scaled by `1/0.1` needed 259 bits in the
+/// product by `h` and froze. The normal form in lowest terms has no
+/// scale step (the denominator is made monic, the numerator keeps its
+/// coefficients), and the root relation reduces `sqrt(P)²` to `P`
+/// inside the product, so both tiers prove it. Re-baselined, not
+/// deleted: it is the row that says the loss is gone.
 #[test]
 fn rule_e_can_cost_a_theorem_to_the_coefficient_ring() {
     let l33 = 5_559_060_566_555_523.0_f64; // 3^33, exact in f64
@@ -301,15 +303,15 @@ fn rule_e_can_cost_a_theorem_to_the_coefficient_ring() {
         (pf.sqrt().powi(2) * h).sqrt() - (pf * h).sqrt()
     };
     println!("=== the coefficient width the scale step moves");
-    let off = sound("without_rule_e", how(SymRules::without_rule_e(), resid));
+    let off = sound(
+        "without_rules_f_g_h_and_the_read",
+        how(SymRules::without_rules_f_g_h_and_the_read(), resid),
+    );
     let on = sound("shipped", how(SymRules::shipped(), resid));
-    assert_eq!(off, "proven", "without rule E the early walk reaches it");
-    assert_ne!(
+    assert_eq!(off, "proven", "M10-10's rules reach it");
+    assert_eq!(
         on, "proven",
-        "RULE E COSTS THIS THEOREM: the scale step's coefficient width freezes the product. \
-         The rule is monotone in terms and degree and NOT in coefficient width, and this row \
-         is the standing statement of that. If this row fails the loss has been closed — \
-         re-baseline it and say so."
+        "and the shipped set no longer loses it to the ring"
     );
 }
 
@@ -333,27 +335,21 @@ fn two_spellings_of_one_quotient_key_one_atom() {
     );
 }
 
-/// **The scale step's SIGN choice, pinned.** `cancel` scales both
-/// halves by `1/|s|` — the MAGNITUDE of the denominator's pivot
-/// coefficient — so a quotient whose denominator leads with a negative
-/// coefficient keeps that sign. Scaling by `1/s` instead would flip
-/// both halves whenever the pivot is negative, and the rules that read
-/// a form's SYNTAX would then be reading the pivot's sign rather than
-/// the form: `manifest::nonneg` calls a polynomial non-negative
-/// when every coefficient is, and `signed::poly_sqrt` looks for an
-/// exact square, and a canonicalisation that manufactures either by
-/// choosing a scale has made the rule above it an accident.
-///
-/// The flip is not UNSOUND — `(−N)/(−D)` is the same function — which
-/// is why nothing else in the tree reds under it: with `s.recip()`
-/// planted in place of `s.abs().recip()`, `geom-core`'s whole suite
-/// (342 + 263 + 11 + 11) and `editor-core`'s 377 `m10_*` rows all stay
-/// green (measured, SYM-5's fix pass). This row is what pins the
-/// convention, and it is the only thing that does.
+/// **The form's SIGN convention, pinned.** SYM-5's `cancel` scaled
+/// both halves by `1/|s|`, the magnitude of the denominator's pivot,
+/// so a denominator leading with a negative coefficient kept its sign,
+/// and this row pinned that the rules reading a form's SYNTAX
+/// (`manifest::nonneg`, `signed::poly_sqrt`) did not read a sign the
+/// scale manufactured. The normal form in lowest terms has ONE
+/// representative per rational function instead: its denominator is
+/// monic, so `(−1−x²)/(−2−2y²)` and `(1+x²)/(2+2y²)` are one form and
+/// the syntax rules read that form whichever spelling built it. The
+/// flip is not unsound — `(−N)/(−D)` is the same function — and the
+/// value check in [`sound`] holds every theorem here to the point.
 #[test]
-fn the_scale_step_keeps_the_sign_of_both_halves() {
+fn the_denominator_is_monic_so_one_function_is_one_form() {
     // `(x + 2) / (−1 − y)`: the denominator's smallest monomial is the
-    // constant, coefficient −1, so a signed scale would flip both.
+    // constant, coefficient −1; the monic form carries the sign above.
     let resid = || {
         let x = p("x", 1.0);
         let y = p("y", 1.0);
@@ -368,16 +364,9 @@ fn the_scale_step_keeps_the_sign_of_both_halves() {
     let nonneg = || {
         let x = p("x", 1.0);
         let y = p("y", 1.0);
-        // Both halves all-NEGATIVE: the quotient is positive, but the
-        // form is not non-negative BY SYNTAX and `atan2(0, ·)` must not
-        // fold. A signed scale flips both halves to all-positive and
-        // the fold fires — on a true statement, but for the wrong
-        // reason.
-        //
-        // The denominator's pivot is −2 and not −1 ON PURPOSE: at ±1
-        // `cancel`'s no-op fast path returns the form untouched and no
-        // scale runs at all, so the mutant would be invisible. A row
-        // that pins a step has to reach the step.
+        // Both halves all-NEGATIVE as spelled: the quotient is
+        // positive, and its monic form `(½ + ½x²)/(1 + y²)` is
+        // non-negative BY SYNTAX, so `atan2(0, ·)` folds to zero.
         let n = (Sym::from_f64(-1.0) - x * x) / (Sym::from_f64(-2.0) - y * y - y * y);
         Sym::from_f64(0.0).atan2(n)
     };
@@ -386,10 +375,9 @@ fn the_scale_step_keeps_the_sign_of_both_halves() {
         "atan2(0, (−1−x²)/(−2−2y²))",
         how(SymRules::shipped(), nonneg),
     );
-    assert_ne!(
+    assert_eq!(
         l, "proven",
-        "neither half is non-negative BY SYNTAX, so rule D's A1 fold must not fire: \
-         if this reads `proven` the scale step has flipped the signs and \
-         `manifest::nonneg` is reading the pivot rather than the form"
+        "the denominator is MONIC, so `(−1−x²)/(−2−2y²)` is the one form \
+         `(½ + ½x²)/(1 + y²)` and `manifest::nonneg` reads that representative"
     );
 }

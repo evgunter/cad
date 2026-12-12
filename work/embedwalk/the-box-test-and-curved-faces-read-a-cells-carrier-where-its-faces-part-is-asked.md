@@ -2,9 +2,11 @@
 id: the-box-test-and-curved-faces-read-a-cells-carrier-where-its-faces-part-is-asked
 kind: issue
 title: The box test and curved faces still read a cell's carrier where the face's part is asked
-status: open
+status: parked
 opened: 2026-12-07
-priority: P1
+priority: P2
+cost: M
+blocked_on: [curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented]
 ---
 
 
@@ -91,3 +93,28 @@ reaches `y = 1` over the part's columns, so the gap is not seen.
 The row is banded P1. The P1 row
 `the-inflection-ruling-box-refuses-budget-on-26-asks-untraced` is
 parked on it.
+
+## Tried (2026-12-10, PR 8923, closed unmerged)
+
+PR 8923 read a curved face's cell as its face's part on the distance path
+(`injective::chart_part_rects`, `Hull::Pieces`). It moved one witness:
+`review_6020_seam_poses`, 8 asks from `Budget(Depth)` to
+`Uncertified { Departure }`; no witness became `Embedded`. A trace (run
+48638536048) shows the other witnesses are held by something else
+(`curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented`).
+Its review found it unsound as built: the lone-curve arm reuses
+`face_side_of`, which re-derives the curve's reach with no `nearest` wrap,
+so on a periodic row axis with the curve stored a turn from the cell the
+part reads empty where the face has points, and `parted_on_faces` parts the
+pair with no margin (probe run 48648914840, branch
+`embedwalk/curved-part-review-probe`). It also carries the presentation's
+ε concessions onto curved faces on the distance path, against
+`injective.rs`'s module doc (the joint concession: the distance arm is the
+backstop on a curved face) — a posture change to be decided, not slipped in.
+
+Closed for its weak return against those costs. If this is taken up again:
+carry `graph_read`'s wrapped reach out on `Curved` rather than re-deriving
+it, pin the lone-curve arm on a periodic axis stored a turn off, and decide
+the concession posture first. Parked, P2, on the residue row, which is what
+holds the witnesses. The box test is its own row,
+`the-box-test-reads-two-cells-carrier-boxes-where-their-faces-parts-are-asked`.

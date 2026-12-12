@@ -31,10 +31,10 @@ fail() {
   rc=1
 }
 
-# A gate whose pin only falls compares against GATE_BASE. ci.yml's
+# A gate whose pin or count only falls compares against GATE_BASE. ci.yml's
 # `lint` job sets it; a local plain run left without one compares against
 # the merge base with origin/main, the form lib.sh's `gate_base_file`
-# names (a tip of main would read a pin main lowered as a rise).
+# names (a tip of main would read a count main lowered as a rise).
 if [ "$mode" = plain ] && [ -z "${GATE_BASE:-}" ] \
     && GATE_BASE=$(git -C "$(dirname "$0")" merge-base HEAD origin/main 2>/dev/null); then
   export GATE_BASE

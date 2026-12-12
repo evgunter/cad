@@ -46,8 +46,11 @@
 //!
 //! The paths read every loop of the face at once, rings included. An
 //! edge both of whose sides are the face (a seam) is no boundary of it
-//! and is left out, so a face whose every edge is a seam covers the
-//! torus. Nothing is read in the chart: the torus's two periods never
+//! and is left out. A slit's two edges, one arc's two copies run
+//! opposite ways ([`region::mark_slits`]), have the face on both sides
+//! too: the boundary pass reads them and no path crosses them. So a face
+//! whose every edge is a seam or a slit's covers the torus less its
+//! slits. Nothing is read in the chart: the torus's two periods never
 //! enter a reading.
 //!
 //! # A spindle sheet
@@ -311,6 +314,9 @@ impl<T: Decide> TorusFaceRegion<T> {
         if self.on_boundary(foot.at(), band)? {
             return Ok(None);
         }
+        if region::slits_only(&self.edges) {
+            return Ok(Some(true));
+        }
         region::walk(self, foot, band).map(Some)
     }
 
@@ -538,6 +544,36 @@ mod tests {
             t1: TAU,
             turn: crate::region::fixture_turn(0.0, TAU),
             forward,
+            slit: false,
+        }
+    }
+
+    /// **The torus less a slit holds every point off it**: two copies of
+    /// the parallel at minor angle `1`, over `[0.1, 2π − 0.1]`, run
+    /// opposite ways ([`crate::region::mark_slits`]). The point in its gap
+    /// lies on its carrier, and every path from there meets the slit at
+    /// one point of both its edges, or nothing.
+    #[test]
+    fn the_torus_less_a_slit_holds_every_point_off_it() {
+        let b = Band::new(1e-9, 1e-8).unwrap();
+        let span = |mut e: Edge<f64>, forward| {
+            (e.t0, e.t1) = (0.1, TAU - 0.1);
+            e.turn = crate::region::fixture_turn(e.t0, e.t1);
+            e.forward = forward;
+            e
+        };
+        let mut edges = vec![
+            span(parallel(1.0, true, 1), true),
+            span(parallel(1.0, false, 2), false),
+        ];
+        crate::region::mark_slits(&mut edges);
+        let region = region(R, MINOR, edges);
+        for (what, p, want) in [
+            ("in the slit's gap", at(0.0, 1.0), Some(true)),
+            ("off the slit", at(1.0, 2.0), Some(true)),
+            ("on the slit", at(PI, 1.0), None),
+        ] {
+            assert_eq!(region.contains(p, b), Ok(want), "{what}");
         }
     }
 
@@ -624,6 +660,7 @@ mod tests {
                 t1,
                 turn: crate::region::fixture_turn(t0, t1),
                 forward,
+                slit: false,
             }
         }
 
@@ -904,6 +941,7 @@ mod tests {
             t1: TAU,
             turn: crate::region::fixture_turn(0.0, TAU),
             forward,
+            slit: false,
         };
         region(R, MINOR, vec![circle(0.0, true, 1), circle(phi1, false, 2)])
     }
@@ -1035,6 +1073,7 @@ mod tests {
                 t1: TAU,
                 turn: crate::region::fixture_turn(0.0, TAU),
                 forward,
+                slit: false,
             };
             let point = |phi: f64, t: f64| {
                 let (s, c) = t.sin_cos();
@@ -1121,6 +1160,7 @@ mod tests {
             t1,
             turn: crate::region::fixture_turn(t0, t1),
             forward: true,
+            slit: false,
         }
     }
 
@@ -1309,6 +1349,7 @@ mod tests {
             t1: 2.5,
             turn: crate::region::fixture_turn(-2.5, 2.5),
             forward: true,
+            slit: false,
         };
         let region = holding(oval.clone());
         for p in [at(0.2, 0.0), at(2.0, 0.4), at(3.5, -0.3)] {
@@ -1766,6 +1807,7 @@ mod tests {
                 t1: start + TAU,
                 turn: None,
                 forward,
+                slit: false,
             })
         };
         let edges = vec![circle(0.0, 1.0, true, 1), circle(phi1, 2.0, false, 2)];

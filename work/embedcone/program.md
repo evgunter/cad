@@ -2,7 +2,7 @@
 id: embedcone
 kind: program
 title: EMBEDCONE — a cone face in the embedding question: its apex, the rulings two faces share through it, and a cut cone's section arcs
-status: active
+status: ready
 opened: 2026-12-01
 group: api/assembly
 prefix: embedcone/

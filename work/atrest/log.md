@@ -391,3 +391,33 @@ Filed `main-red-reader-census-misses-topo-link-rs` on this slate: PR 5773's `cra
 ### 2026-12-10 — main red: the binding census missed `Piece::through`
 
 GREEN reported that #8803 (c264300b71) added `eval::Piece::through` without binding or listing it, so `test_binding_census` reds every PR running the python suite (first seen on PR 8858). It's listed `INTERIOR` beside the other `Piece` members: Python reads a `⊔`'s pieces as bodies, so the instance a piece entered through has no Python reading of its own. Lesson for this program's lanes: a new public member on a type Python's census matches runs the census, and only CI's python suite runs it.
+
+### 2026-12-10 — #8797 R4 and delta; merged. #8890 ruled. Sitting handed back
+
+**#8797 R4 (Fable, FULL): FIX.** The rule re-derived clean by hand. One real defect, F1: `pick_admissible`'s `debug_assert!(len ≤ 3)` fires on ordinary input, in the f64 lane too. The reviewer's probe hit it on a pyramid apex (4 pairs) and on a block corner on its diagonal (2 pairs + 2 end singles).
+- **F1 fix:** the assertion is removed. With 4+ admissible values the tangent is documented as a hull member, made exact by the two-lane unit. Default-gate rows cover both geometries.
+- **Smaller fixes:**
+  - −0 kept by `base − (still_w − w)`;
+  - the f64 lane reads `admissible` for the kept candidate only (behaviour-preserving, checked by the delta review);
+  - the door row's slack is Richardson-derived;
+  - floors added;
+  - stale wording points to the parked unit.
+- **The 0.287 at contact was the true backward derivative.** Independent 50-digit arithmetic gives fwd 1, bwd 0.2873. The "truth 0" case I had quoted is the same row's other arm, which reads 0.
+
+**Delta review: MERGE.** Probes ran green on every row the PR touches at 1e-6 and 1e-12, with 155 default and 173 slow+default tests. One unrelated fuzz red, filed as `cone-fuzz-draws-a-cone-that-bounds-no-material-at-1e-12` (P3). Merged as 80ddc15bd9. Its two style nits (the "three cases" count, `T::max`'s tie meaning) are fixed in this tracker PR as doc text.
+
+**#8890, Ev's channel.**
+- Ev asked why `abs′(0) = +1`, wanting both one-sided derivatives, and leaned to a (left, right) pair over a second pass.
+- Both designers costed the pair (rounds 3 and 4) and recommended it. Residual splits on the report shape, `sqrt` at 0, the cost figure and the lifts went to the implementing unit.
+- Ev then asked why `abs` kept a special case. It came from two link sites that re-sign a magnitude, so the clause dropped the exception and the sites get rewritten signed in the same change.
+- Ev: "looks good!". Merged as f60cf7166d.
+- Unit `an-f64-dual-tangent-carries-left-and-right-slopes` (P2 H) is open now that #8797 has merged.
+- Filed the follow-on `a-length-at-zero-refuses-or-poisons-its-tangent-instead-of-reading-both-sides` (P2 M). It covers designer A's off-question finding: `reach_from_axis`/`AtTheAxis` refuses `gap` at a tangent scalar, which conflicts with E9.
+- B's finding that stackup's never-built "kink-aware mark" is owed is now part of the two-lane unit.
+
+**Friction.**
+- The login expired mid-lane and the lane was resumed without loss.
+- Another program's lane killed this lane's CI waiter by PID; that program reported it.
+- The `gh` core API limit ran out once, from polling loops. Polls are now at least 5 min apart.
+
+**Hand-back.** Every P0/P1 row is done except `the-in-arrival-census-check-retires`, which is parked on INTENT's `boolean-door-runs-the-census-over-its-result`. Status set to `ready`; P2 work remains. Lane clones `atrest-linktie*`, the designers' scratch and the reviewers' `review/atrest-linktie-*` branches are left for cleanup.

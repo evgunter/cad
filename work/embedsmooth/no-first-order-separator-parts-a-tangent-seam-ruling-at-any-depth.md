@@ -243,6 +243,10 @@ switched off and on:
 The pair is now decided 23 levels or more above the floor, which closes
 `the-holed-plates-plane-against-its-strip-is-decided-at-the-depth-floor`.
 
+Since main's per-cell depth floor (PR 8930), the bracket's turned pose
+holds on main without this reading; the mirrored pose still refuses
+there, `Budget(Pairs)` on 4v1 × 25v1, and holds with it.
+
 **Review fixes (PR 8900's dual review).** The second-order arm holds a
 zero side or curve to the edges tier 3 read tangent: every edge its
 `Along` names must be classed `End` or `Seam` (`tangent_along`), so a

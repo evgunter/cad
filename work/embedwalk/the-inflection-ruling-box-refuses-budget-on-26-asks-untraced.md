@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-10
 priority: P1
 cost: M
-blocked_on: [a-plane-cell-holding-a-line-arc-vertex-is-read-whole-on-the-distance-path, the-box-test-and-curved-faces-read-a-cells-carrier-where-its-faces-part-is-asked]
+blocked_on: [a-plane-cell-holding-a-line-arc-vertex-is-read-whole-on-the-distance-path, curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented]
 ---
 
 
@@ -86,3 +86,13 @@ Not verified:
 - why `5v1`'s one-line cell is read whole on `5v1`/`10v5` at rest;
 - any eps row but the default.
 
+
+## Measured (2026-12-10, a curved cell's part)
+
+With a curved face's cell read as its face's part
+(`injective::chart_part_rects`), the gate's asks read as before: 454,
+350 embedded, 22 `Budget` (runs 48632057940 → 48632079143). Every
+cell of the cylinder `6v1` the trace logged reads a part that covers
+the cell: the ruling's vertex `25v1` sits at the cell's corner and the
+face fills it (run 48638536048). The gap is the concave wall's sag,
+not a part: `curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented`.

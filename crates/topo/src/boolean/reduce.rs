@@ -3103,10 +3103,9 @@ fn past_the_window<T: geom_core::Real>(
 /// against a cylinder or sphere the residual is convex (both-inside
 /// means no wall crossing, both-outside clears through the span
 /// minimum), against a torus or a cone the certified roots decide, and
-/// for a CONIC carrier (a circle or an ellipse, `geom::Conic`) the
-/// ARC's residual range is enclosed two ways (the carrier's exact
-/// harmonic bounds and the arc's own chord-dip bound), so a definitely
-/// one-sided arc clears. What definitely MEETS the face is split by
+/// for a CONIC carrier (a circle or an ellipse, `geom::Conic`) the arc
+/// is posed against the face by [`geom_brep::curve_face::cross()`], whose
+/// pose clears a definitely one-sided arc. What definitely MEETS the face is split by
 /// kind, and the third paragraph below is the statement of record: a
 /// LINE, a CIRCLE or an ELLIPSE carrier against a CYLINDER wall, a
 /// SPHERE, a TORUS or a CONE is routed through the certified roots and
@@ -3133,9 +3132,7 @@ fn past_the_window<T: geom_core::Real>(
 /// CIRCLE carrier: an edge whose parent face is declared one carrier with
 /// `face`, on a carrier the ladder calls the same, lies on `face`'s
 /// carrier, so its clearance is zero by that certificate
-/// ([`on_declared_shared_carrier`]). The sampled enclosure cannot say so
-/// of a coincident pair — it is `±charge` about an identically-zero
-/// residual and reads definitely negative.
+/// ([`on_declared_shared_carrier`]).
 ///
 /// **The one-sided cover rung** (C4's cover clause at the crossing
 /// layer): a zero-clearance incidence whose edge has a parent face

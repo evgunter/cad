@@ -389,12 +389,13 @@ cases! {
     // tolerance; the tolerance it withdrew decides the loop count. On
     // either side the loops nearly meet at the far ruling. Past it, two
     // loops, the germ mint's march over them cannot prove one arc per
-    // tube there. Short of it, the figure-eight's lobes, the ruling sweep
+    // tube there: the tube's enclosure there holds zero and reaches past
+    // the band, which escalates. Short of it, the figure-eight's lobes, the ruling sweep
     // that counts them cannot bracket the two branch points a band either
     // side of the far ruling, and escalates on its discriminant
     // (`work/sectarms/the-ruling-sweep-cannot-bracket-branch-points-a-band-from-a-node.md`).
     transverse_frame_reach_past_tangency: "Coincidence(Section)", D, TRANSVERSE_FRAME_SITE,
-        Withdrawn(Because::MarchRefuses(TUBE_STRADDLES)) => transverse_frame(D);
+        Withdrawn(Because::MarchRefuses(TUBE_UNDECIDED)) => transverse_frame(D);
     transverse_frame_reach_short_of_tangency: "Coincidence(Section)", -D,
         TRANSVERSE_FRAME_SITE, Withdrawn(Because::Refuses("Coincidence(Section)")) =>
         transverse_frame(-D);
@@ -474,8 +475,10 @@ const CORNER_SITE: Door = Door::Site(
     "a corner's own readings are taken inside the vertex neighbourhood walk, where the arm \
      and the directions are set directly",
 );
-/// What the march's tube refusal says ([`geom_brep::SsiError::TubeStraddles`]).
-const TUBE_STRADDLES: &str = "the uniqueness tube's lower bound on the crossing angle";
+/// What the march's tube escalation says where its transversality
+/// enclosure is left undecided across the band
+/// ([`geom_brep::SsiError::tube_enclosure_undecided`]).
+const TUBE_UNDECIDED: &str = "limb 3 (uniqueness tube) is undecided";
 const TRANSVERSE_FRAME_SITE: Door = Door::Site(
     "the cylinder and sphere pose's far reach is read at the section door on the two \
      surfaces, set directly: a ball whose wall reaches the cylinder's far side within the band \
@@ -2174,7 +2177,9 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::CurvedFaceClosesAcrossSlit
         | BooleanErrorKind::CutOutlineUndecided
         | BooleanErrorKind::SlitFaceClosesMidSlit
-        | BooleanErrorKind::LineWedges => Vec::new(),
+        | BooleanErrorKind::LineWedges
+        // Its lever names no size: the class's gap is the input's.
+        | BooleanErrorKind::ClassUnheld => Vec::new(),
     }
 }
 

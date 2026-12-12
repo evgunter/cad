@@ -71,8 +71,8 @@ vocabulary! {
         Pattern,
         /// The blend tool: one body and a SET of its edges.
         Blend,
-        /// The projection tool (it authors a `Node::Part`): one split or
-        /// one pattern, and which body of it.
+        /// The projection tool (it authors a placement of one member of
+        /// a family, `xs[k]`): one pattern, and which body of it.
         Part,
         /// The mirror tool: a body and the plane it is reflected across.
         Mirror,
