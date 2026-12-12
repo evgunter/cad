@@ -255,6 +255,11 @@ fn zero_cause<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, size: T, band: Band) ->
     }
 }
 
+/// R2 review switch: whether mutant `m` is on (`R2_MUT`).
+pub(crate) fn r2(m: &str) -> bool {
+    std::env::var("R2_MUT").is_ok_and(|v| v == m)
+}
+
 /// Whether `x` and `y` leave their vertex the same way ([`sense`]
 /// decided Positive).
 fn same_way<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> bool {
@@ -598,23 +603,57 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                 };
                 let one_carrier = || {
                     if x.straight {
-                        same_way(x, y, band)
-                            && crate::census::line_overlap(body, x.edge, y.edge, band)
+                        (r2("M9") || same_way(x, y, band))
+                            && (r2("M10")
+                                || crate::census::line_overlap(body, x.edge, y.edge, band))
+                    } else if r2("M4") {
+                        false
+                    } else if r2("M3") {
+                        true
                     } else {
                         crate::census::curved_overlap(body, x.edge, y.edge, band).is_some()
                     }
                 };
-                match settle(x, y, decided, one_carrier) {
+                let found = crate::rest_facts::Coincident {
+                    vertex,
+                    edges: if x.edge < y.edge {
+                        [x.edge, y.edge]
+                    } else {
+                        [y.edge, x.edge]
+                    },
+                };
+                let settled = settle(x, y, decided, one_carrier);
+                if std::env::var_os("R2_TRACE").is_some() {
+                    let kind = match &settled {
+                        Settled::Kept(_) => "Kept".to_string(),
+                        Settled::SubBand => "SubBand".to_string(),
+                        Settled::Coincident => "Coincident".to_string(),
+                        Settled::Refused(c) => format!("Refused({c:?})"),
+                    };
+                    let lo = if x.straight && y.straight {
+                        Some(crate::census::line_overlap(body, x.edge, y.edge, band))
+                    } else {
+                        None
+                    };
+                    eprintln!(
+                        "[r2-trace] v={vertex:?} e=({:?},{:?}) straight=({},{}) extent=({:?},{:?}) dir_dot={:?} cross={:?} same_way={} sense={:?} line_overlap={lo:?} decided={decided:?} -> {kind}",
+                        x.edge, y.edge, x.straight, y.straight, x.extent.length(), y.extent.length(),
+                        x.dir.dot(y.dir), x.dir.cross(y.dir).norm(),
+                        same_way(x, y, band), sense(x, y, band).ok()
+                    );
+                }
+                match settled {
                     Settled::Kept(tie) => facts.keep_tie(vertex, tie),
-                    Settled::SubBand => {}
-                    Settled::Coincident => facts.hand_on(crate::rest_facts::Coincident {
-                        vertex,
-                        edges: if x.edge < y.edge {
-                            [x.edge, y.edge]
-                        } else {
-                            [y.edge, x.edge]
-                        },
-                    }),
+                    Settled::SubBand => {
+                        if r2("M8") {
+                            facts.hand_on(found);
+                        }
+                    }
+                    Settled::Coincident => {
+                        if !r2("M1") {
+                            facts.hand_on(found);
+                        }
+                    }
                     Settled::Refused(cause) => {
                         errors.push(crate::ValidationError::TiedVertexUnread {
                             vertex,

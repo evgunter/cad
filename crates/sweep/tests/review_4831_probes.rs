@@ -930,3 +930,63 @@ fn p15_a_bore_inside_a_disc_staggered() {
     );
     all_answer("p15", &got);
 }
+
+/// R2 review probe of PR 8844 (not part of the PR): at each `h`, what
+/// A ∖ B's finished body records and the bar it finishes at.
+#[test]
+fn r2_p10_what_backs_the_seams_where_a_minus_b_builds() {
+    for h in [1e-2, 1e-3, 1e-4, 3e-5, 1e-5] {
+        let (Ok(a), Ok(b)) = (
+            try_ext(vec![circle(0.0, 0.0, 2.0)], 0.0, h),
+            try_ext(vec![circle(1.0, 0.0, 1.0)], -1.0, 1.0 + 2.0 * h),
+        ) else {
+            println!("[r2] p10 h={h:e}: unbuilt");
+            continue;
+        };
+        match topo::subtract(&a, &b, tol()) {
+            Ok(topo::BooleanResult::Body(r)) => {
+                let records = topo::FinishedBody::records(&r.body);
+                println!(
+                    "[r2] p10 h={h:e} A-B built: bar {:?}, records {:?}",
+                    r.body.bar(),
+                    records.rows().iter().map(|row| format!("{:?}", row.kind())).collect::<Vec<_>>()
+                );
+                let bare = topo::finish(topo::Built::of(r.body.clone().into_body()), tol()).map(|d| d.bar());
+                println!("[r2] p10 h={h:e} A-B re-finished with no record: {:?}", bare.map_err(|e| format!("{e:?}").chars().take(160).collect::<String>()));
+            }
+            other => println!("[r2] p10 h={h:e} A-B: {}", format!("{other:?}").chars().take(200).collect::<String>()),
+        }
+    }
+}
+
+/// R2 review probe of PR 8844 (not part of the PR): the sliver corner
+/// through the production doors, the profile's validation then extrude.
+#[test]
+fn r2_a_sliver_corner_through_the_extrude_door() {
+    let eps = tol().get().eps;
+    for (arm, deg) in [(15.0f64, 30.0f64), (15.0, 3.0), (100.0, 0.3), (1000.0, 0.03), (1.0e6, 3.0e-5)] {
+        let th = deg.to_radians();
+        let pts = vec![
+            (Point2::new(0.0, 0.0), 0.0),
+            (Point2::new(2.0, 0.0), 0.0),
+            (Point2::new(2.0, 1.0), 0.0),
+            (Point2::new(0.0, 1.0), 0.0),
+            (Point2::new(arm * eps * th.cos(), arm * eps * th.sin()), 0.0),
+        ];
+        let got = std::panic::catch_unwind(|| {
+            let profile = Profile::new(sketch_at(0.0), vec![bulge_loop(pts)]).validate(tol());
+            match profile {
+                Err(e) => format!("profile refuses: {}", format!("{e:?}").chars().take(200).collect::<String>()),
+                Ok(profile) => match extrude(
+                    &profile,
+                    Extrusion::Distance { depth: 1.0, side: ExtrudeSide::Along },
+                    tol(),
+                ) {
+                    Ok(_) => "extrude Ok".to_string(),
+                    Err(e) => format!("extrude refuses: {}", format!("{e:?}").chars().take(300).collect::<String>()),
+                },
+            }
+        });
+        println!("[r2] sliver corner arm {arm} eps at {deg} deg: {got:?}");
+    }
+}

@@ -551,3 +551,62 @@ fn the_keels_side_grafted_reversed_refuses_its_wedges_at_the_gate() {
         "{what}, unrecorded: {bare:?}"
     );
 }
+
+/// R2 review probes of PR 8844 (not part of the PR).
+mod r2_probes {
+    use super::*;
+
+    fn lips() -> topo::AtRestBody<f64> {
+        let body = finished("body", keeled(0.0, -20.0), tol());
+        let plane = topo::test_support::split_plane(
+            Point3::new(0.0, 1.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            tol(),
+        );
+        lips_recorded("r2", &body, &plane)
+    }
+
+    /// Claim 1: the tier-3-only door on the keel's side, no record in
+    /// sight; and claim 4e: the census names the pair.
+    #[test]
+    fn r2_the_tier_3_only_door_on_an_unrecorded_curved_coincidence() {
+        let lips = lips().into_body();
+        let tier3 = topo::validate_geometric(&lips, tol());
+        println!("[r2] curved lips, validate_geometric: {tier3:?}");
+        let census = topo::validate_pseudomanifold(&lips, &topo::ContactRecords::default(), tol());
+        println!("[r2] curved lips, census with no record: {census:?}");
+    }
+
+    /// Claim 5: a curved wrong-side pair beside a confirmed record.
+    #[test]
+    fn r2_a_curved_wrong_side_pair_beside_a_confirmed_record() {
+        use topo::test_support::meeting::{Pose, posed_box};
+        let what = "r2 curved bar";
+        let lips = lips();
+        let q1 = posed_box(what, [(-4.0, 4.0), (0.0, 3.0), (-4.0, 4.0)], &Pose::rest(), tol());
+        let q3 = posed_box(what, [(-6.0, -4.0), (-2.0, 0.0), (-4.0, 3.5)], &Pose::rest(), tol());
+        let BooleanResult::Body(pinch) = topo::union(&q1, &q3, tol()).unwrap() else {
+            panic!("empty");
+        };
+        let records = topo::FinishedBody::records(&pinch.body).clone();
+        println!("[r2] pinch records: {}", records.len());
+        assert!(!records.is_empty());
+        let host = pinch.body.into_body();
+        let corner = Point3::new(4.0, 3.0, 4.0);
+        let solid = host
+            .vertices()
+            .find(|(_, v)| host.get_point(v.point).unwrap().distance(corner) < 1e-9)
+            .and_then(|(v, _)| host.faces_of_vertex(v))
+            .and_then(|faces| host.solid_of_face(faces[0]))
+            .unwrap();
+        let grafted = topo::test_support::grafted_reverted_unrefused(&host, solid, &lips);
+        let got = topo::finish(topo::Built::of(grafted).recording(records), tol()).map(|d| d.bar());
+        println!("[r2] curved wrong-side pair beside the pinch's records: {got:?}");
+        assert!(
+            matches!(&got, Err(f) if f.iter().any(|f| matches!(f,
+                ValidationError::UnrecordedContact {
+                    contact: topo::CensusContact::EdgeEdgeOverlap { .. }, .. }))),
+            "{got:?}"
+        );
+    }
+}

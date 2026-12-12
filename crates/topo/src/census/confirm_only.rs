@@ -107,7 +107,28 @@ pub(crate) fn unbacked<T: geom_core::Real>(
     coincident
         .iter()
         .filter(|c| {
+            use crate::tied_vertex::r2;
             let [a, b] = c.edges;
+            if r2("M2") {
+                return false;
+            }
+            if r2("M5") {
+                let keys = |e| {
+                    body.edge_vertices(e).map(|(v0, v1)| {
+                        let mut k = [v0, v1].map(|v| body.get_vertex(v).map(|d| d.point));
+                        k.sort();
+                        k
+                    })
+                };
+                if keys(a).is_some() && keys(a) == keys(b) {
+                    return false;
+                }
+            }
+            if r2("M7") {
+                return !recorded
+                    .iter()
+                    .any(|&(p, q)| p == a || p == b || q == a || q == b);
+            }
             !recorded
                 .iter()
                 .any(|&pair| pair == (a, b) || pair == (b, a))

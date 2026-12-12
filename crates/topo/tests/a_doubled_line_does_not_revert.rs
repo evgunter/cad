@@ -974,3 +974,160 @@ fn a_wrong_side_pair_beside_a_confirmed_record_refuses_unrecorded_at_the_gate() 
         gate_refuses_unrecorded(what, &body, records, pair);
     }
 }
+
+/// R2 review probes of PR 8844 (not part of the PR).
+mod r2_probes {
+    use super::*;
+
+    /// Claim 4e: the census, handed no record, names the pair tier 3
+    /// hands on; and the tier-3-only door passes the body.
+    #[test]
+    fn r2_the_census_reads_the_keel_tier_3_hands_on() {
+        for pose in poses() {
+            let what = pose.label;
+            let slit = slit_body(&pose);
+            let (reverted, _) = slit_reverted(what, &pose);
+            for (name, body) in [("slit", Body::clone(&slit)), ("reverted", reverted)] {
+                let mut pair = keel(what, &body, &pose);
+                pair.sort();
+                assert_eq!(validate_geometric(&body, t()), Ok(()), "{what} {name}: tier 3");
+                let found = validate_pseudomanifold(&body, &ContactRecords::default(), t())
+                    .expect_err("unrecorded");
+                assert!(
+                    found.iter().any(|f| matches!(f,
+                        ValidationError::UnrecordedContact {
+                            contact: CensusContact::EdgeEdgeOverlap { a, b }, ..
+                        } if [(*a).min(*b), (*a).max(*b)] == pair)),
+                    "{what} {name}: census does not name the keel: {found:?}"
+                );
+            }
+        }
+    }
+
+    /// Claim 5: the untied, unrecorded coincidence beside a confirmed
+    /// record. Prints what the gate says.
+    #[test]
+    fn r2_the_untied_pinch_beside_a_confirmed_record() {
+        let pose = Pose::rest();
+        let what = "r2 untied";
+        let dst = pinch_cavity(what, &pose);
+        let all = the_touch_recorded(what, &dst);
+        let errors = validate_pseudomanifold(&dst, &ContactRecords::default(), t()).unwrap_err();
+        let only_vertex = topo::test_support::records(
+            &dst,
+            errors.iter().filter_map(|e| match e {
+                ValidationError::UnrecordedContact {
+                    contact: CensusContact::VertexOnEdge { vertex, edge },
+                    ..
+                } => Some((Cell::Vertex(*vertex), Cell::Edge(*edge))),
+                _ => None,
+            }),
+        );
+        assert_eq!(only_vertex.len(), 1);
+        let bar = |r: ContactRecords| {
+            topo::finish(topo::Built::of(dst.clone()).recording(r), t()).map(|d| d.bar())
+        };
+        println!("[r2] untied pinch, vertex record only: {:?}", bar(only_vertex));
+        println!("[r2] untied pinch, no record: {:?}", bar(ContactRecords::default()));
+        println!("[r2] untied pinch, both records: {:?}", bar(all));
+    }
+
+    /// Claims 3 and 7 (M10): a spike whose two straight sides leave its
+    /// tip at angle `w` over arms 1 and 2. Prints what the gate says.
+    #[test]
+    fn r2_an_in_band_angle_straight_pair() {
+        use topo::test_support::{FaceGeometry, describe_as_intersections, prism_ops};
+        let tol = t();
+        let eps = tol.eps();
+        for k in [0.0, 0.3, 0.9, 2.0, 4.0, 8.0, 20.0, 100.0, 1.0e4] {
+            let w = k * eps;
+            let profile = [
+                (0.0, 0.0),
+                (1.0, 0.0),
+                (1.0, -1.0),
+                (3.0, -1.0),
+                (3.0, 1.0),
+                (2.0, 1.0),
+                (2.0, 2.0 * w),
+            ];
+            let built = std::panic::catch_unwind(|| {
+                let mut b = Body::<f64>::new();
+                prism_ops(&mut b, &profile, (0.0, 1.0), Point3::new, FaceGeometry::Certified, tol);
+                describe_as_intersections(&mut b, tol);
+                b
+            });
+            let Ok(b) = built else {
+                println!("[r2] spike w = {k} eps: the fixture's own ops refuse (panic above)");
+                continue;
+            };
+            let tier3 = validate_geometric(&b, tol);
+            let census = validate_pseudomanifold(&b, &ContactRecords::default(), tol);
+            let gate = topo::finish(topo::Built::of(b), tol).map(|d| d.bar());
+            println!("[r2] spike w = {k} eps:\n  tier3 = {tier3:?}\n  census = {census:?}\n  gate = {gate:?}");
+        }
+    }
+
+    /// Claims 3 and 7 (M10): a corner whose short side, `arm` long,
+    /// leaves at `deg` degrees off the long side.
+    #[test]
+    fn r2_a_short_arm_corner_pair() {
+        use topo::test_support::{FaceGeometry, describe_as_intersections, prism_ops};
+        let tol = t();
+        let eps = tol.eps();
+        for (arm, deg) in [(15.0, 30.0), (15.0, 3.0), (15.0, 0.5), (30.0, 15.0), (30.0, 1.0), (100.0, 4.0), (100.0, 0.3), (1000.0, 0.03)] {
+            let th = f64::to_radians(deg);
+            let a = (arm * eps * th.cos(), arm * eps * th.sin());
+            let profile = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0), a];
+            let built = std::panic::catch_unwind(|| {
+                let mut b = Body::<f64>::new();
+                prism_ops(&mut b, &profile, (0.0, 1.0), Point3::new, FaceGeometry::Certified, tol);
+                describe_as_intersections(&mut b, tol);
+                b
+            });
+            let Ok(b) = built else {
+                println!("[r2] corner arm = {arm} eps, {deg} deg: the fixture's own ops refuse");
+                continue;
+            };
+            let tier3 = validate_geometric(&b, tol).map_err(|e| format!("{e:?}").chars().take(300).collect::<String>());
+            let census = validate_pseudomanifold(&b, &ContactRecords::default(), tol).map_err(|e| format!("{e:?}").chars().take(400).collect::<String>());
+            let gate = topo::finish(topo::Built::of(b), tol).map(|d| d.bar()).map_err(|e| format!("{e:?}").chars().take(400).collect::<String>());
+            println!("[r2] corner arm = {arm} eps, {deg} deg:\n  tier3 = {tier3:?}\n  census = {census:?}\n  gate = {gate:?}");
+        }
+    }
+
+    /// The row M10 owes (claim 7): a short side leaving a corner at an
+    /// angle the band reads neither zero nor apart, its sense decided.
+    /// At the head the gate finishes it at tier 3, tier 3 having passed
+    /// the pair silently; with the census's line reading dropped (M10)
+    /// the pair is handed on and refuses unrecorded. And the mover
+    /// outside the PR's table: the same corner with the short side's far
+    /// end inside the band's zero of its neighbour built on main and
+    /// refuses now.
+    #[test]
+    fn r2_the_in_band_corner_finishes_and_the_zero_band_corner_refuses() {
+        use topo::test_support::{FaceGeometry, describe_as_intersections, prism_ops};
+        let tol = t();
+        let eps = tol.eps();
+        let gate = |arm: f64, deg: f64| {
+            let th = f64::to_radians(deg);
+            let a = (arm * eps * th.cos(), arm * eps * th.sin());
+            let profile = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0), a];
+            let mut b = Body::<f64>::new();
+            prism_ops(&mut b, &profile, (0.0, 1.0), Point3::new, FaceGeometry::Certified, tol);
+            describe_as_intersections(&mut b, tol);
+            topo::finish(topo::Built::of(b), tol).map(|d| d.bar())
+        };
+        for (arm, deg) in [(15.0, 30.0), (30.0, 15.0), (100.0, 4.0)] {
+            assert_eq!(gate(arm, deg), Ok(topo::Bar::Tier3), "in band: arm {arm} eps at {deg} deg");
+        }
+        for (arm, deg) in [(15.0, 3.0), (30.0, 1.0), (100.0, 0.3), (1000.0, 0.03)] {
+            let got = gate(arm, deg);
+            assert!(
+                matches!(&got, Err(f) if !f.as_slice().is_empty() && f.as_slice().iter().all(|f| matches!(f,
+                    ValidationError::UnrecordedContact {
+                        contact: CensusContact::EdgeEdgeOverlap { .. }, .. }))),
+                "zero band: arm {arm} eps at {deg} deg: {got:?}"
+            );
+        }
+    }
+}
