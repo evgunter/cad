@@ -5694,9 +5694,7 @@ fn posed_extent(
         let x = wrap_by(iv(lon), k);
         (x.lo(), x.hi())
     };
-    let meets = |a: (f64, f64), b: (f64, f64)| {
-        a.0 <= b.1 && b.0 <= a.1
-    };
+    let meets = |a: (f64, f64), b: (f64, f64)| a.0 <= b.1 && b.0 <= a.1;
     let mut hull = [(f64::INFINITY, f64::NEG_INFINITY); 2];
     let mut slack_area = 0.0;
     let mut corners: Vec<(Interval, Interval)> = Vec::new();
@@ -20029,7 +20027,10 @@ mod presentation_rows {
         let down = |x: f64| f64::from_bits(x.to_bits() - 1);
         for (hull, what) in [
             ((0.0, 1.1), "the hull on both rims"),
-            ((-f64::from_bits(1), up(1.1)), "the hull an ulp outside both rims"),
+            (
+                (-f64::from_bits(1), up(1.1)),
+                "the hull an ulp outside both rims",
+            ),
         ] {
             assert_eq!(
                 sheet_of(&s, &rimmed_band(Some(hull)), ((0.5, 1.0), (0.1, 0.4))),
@@ -20375,11 +20376,23 @@ mod presentation_rows {
         let half = core::f64::consts::PI;
         let short = f64::from_bits(TURN.to_bits() - 2);
         assert!(matches!(
-            chart_near(&s, &half_band((half, TURN)), &all(4), &[2], ((half, TURN), (0.0, 1.0))),
+            chart_near(
+                &s,
+                &half_band((half, TURN)),
+                &all(4),
+                &[2],
+                ((half, TURN), (0.0, 1.0))
+            ),
             Read::Of(..)
         ));
         assert_eq!(
-            chart_near(&s, &half_band((half, short)), &all(4), &[2], ((half, TURN), (0.0, 1.0))),
+            chart_near(
+                &s,
+                &half_band((half, short)),
+                &all(4),
+                &[2],
+                ((half, TURN), (0.0, 1.0))
+            ),
             Read::Structural
         );
     }
