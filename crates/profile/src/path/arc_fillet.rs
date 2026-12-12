@@ -506,6 +506,9 @@ fn map_refusal<T: Bounds>(
     match refusal {
         ArcTrimRefusal::Band(source) => CornerOutcome::Whole(PathError::Band(source)),
         ArcTrimRefusal::Escalated(source) => CornerOutcome::Whole(PathError::escalated(source)),
+        ArcTrimRefusal::OverrunUndecided(source) => {
+            CornerOutcome::Whole(PathError::escalated(source))
+        }
         ArcTrimRefusal::LegDegenerate { arm, .. } => {
             CornerOutcome::Whole(PathError::UnderdeterminedLeg {
                 site: if arm.lo() <= 0.0 {

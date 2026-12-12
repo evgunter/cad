@@ -30,3 +30,19 @@ Either way, the sentence names a scale, not "any scene".
 Moved from `work/paths/` to PROFILETAIL (`work/profiletail/`) when PATHS closed. PATHS's live rows went to four programs opened at this close and cut along the priority seam (PROFILE, PROFILEREST, PROFILETAIL, PROFILEPROSE; `docs/doc-ledger/paths-leaves-the-tracker.md`). The item's id, content and history are unchanged.
 
 Moved from PROFILETAIL to PROFILE on 2026-11-20, by `git mv`, when PROFILETAIL merged into PROFILE: PROFILETAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one PROFILE carries.
+
+## The answer, measured (`oneround/fillet-centre`, PR 9017)
+
+The sentence went with `LEVER_ULPS` and the least-lever law; the fillet's
+centre is placed by `Circles` and no gate reads a representation floor.
+The question it asked has a measured answer on the unit's head at
+ε = 1e-12, the PR 9017 review's batteries re-run on the fix pass
+(`briefs/fillet-centre-probes/` on `oneround/briefs`; r up to 1 000 m,
+scenes moved up to 900 m): an accepted corner's stored fillet end stands
+up to 0.8ε (structured battery) and 2.2ε (random battery) off its own
+circle, and a built centre misses an offset circle by up to 34 u·s
+(`s` the scene's magnitude) where the offset circles cross decidedly.
+So at the box's scale and the smallest ε an accepted corner can carry a
+defect of a few ε that no gate sees. Where the offset circles cross near
+tangency the centre is coarser still:
+`work/profile/two-offset-circles-crossing-near-tangency-place-a-fillet-centre-unread-by-any-gate.md`.

@@ -488,6 +488,11 @@ pub(crate) enum ArcTrimRefusal<T: Real> {
     },
     /// An in-band or poisoned gate margin.
     Escalated(Escalation),
+    /// No candidate survives, and one that overruns a leg has its other
+    /// leg's fit in band: no candidate of this corner can be emitted, so
+    /// the escalation answers only where no other corner of the pair
+    /// builds.
+    OverrunUndecided(Escalation),
     /// The band could not be formed. Not ε alone: this arm carries
     /// [`Band::linear`]'s two, which need a near-`f64::MAX` ε or a
     /// subnormal one with a K near 1 — stated with their conditions at
@@ -801,7 +806,7 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     }
     if survivors.is_empty() {
         if let Some(escalation) = undecided {
-            return Err(ArcTrimRefusal::Escalated(escalation));
+            return Err(ArcTrimRefusal::OverrunUndecided(escalation));
         }
         return Err(match overruns {
             [Some(first), second] => {
