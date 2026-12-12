@@ -4619,10 +4619,14 @@ enum CuspRefused {
 ///   arc to the other beyond what they share, read from below as the
 ///   lesser of the two arcs' readings against each other
 ///   ([`crate::span_gap_from_below`]), each a reading from below of the
-///   largest distance over its own arc. A pair narrower than the band is
-///   within it of its mirror image, which runs the other way round, so a
-///   lens the census refuses has no side to read: Zero or in band
-///   refuses.
+///   largest distance over its own arc, past the band's escalation from
+///   what they share: near a shared point every pair is within the band,
+///   and the census reads no number there. A pair narrower than the band
+///   is within it of its mirror image, which runs the other way round, so
+///   a lens the census refuses has no side to read: Zero or in band
+///   refuses. Where an arc lies within the band of the other's ends
+///   (`props_sphere_loop_cusp_reach`), there is no such number and only
+///   the turn below reads the junction.
 /// * **`props_sphere_loop_turn`**, the chord between the departing
 ///   tangent and the reversed arriving one, levered at the lesser of the
 ///   two arcs' reaches from the junction: a turn whose first-order angle
@@ -4648,12 +4652,25 @@ fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), C
     for (i, arc) in lp.arcs.iter().enumerate() {
         let next = &lp.arcs[(i + 1) % lp.arcs.len()];
         let gap = |a: &SphereArc<T>, b: &SphereArc<T>| {
-            crate::span_gap_from_below(&a.carrier, a.span, &b.carrier, b.span)
+            crate::span_gap_from_below(
+                &a.carrier,
+                a.span,
+                &b.carrier,
+                b.span,
+                T::from_f64(band.escalate()),
+            )
         };
-        read(
-            "props_sphere_loop_cusp",
-            Margin::of(gap(arc, next).min(gap(next, arc))),
-        )?;
+        let (ab, ba) = (gap(arc, next), gap(next, arc));
+        // An arc within the band of what the two share reaches no point
+        // the census reads, and leaves the junction to its turn.
+        if decide(
+            "props_sphere_loop_cusp_reach",
+            Margin::of(ab.past_ends.min(ba.past_ends)),
+            band,
+        ) == Ok(Sign::Positive)
+        {
+            read("props_sphere_loop_cusp", Margin::of(ab.gap.min(ba.gap)))?;
+        }
         read(
             "props_sphere_loop_turn",
             Margin::levered(
