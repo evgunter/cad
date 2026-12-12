@@ -1,9 +1,9 @@
 # PR 8532 (dual slots): the orchestrator's adjudication (UNBLINDED)
 
-Written 2026-12-12 ~23:58Z, after both reports, before the blind coder's
+Written 2026-12-12 ~23:53Z, after both reports, before the blind coder's
 result was read. The orchestrator dispatched both reviews and knows the
 arm; this table is the secondary measure (protocol rule 7). ONE fix
-message went to the implementer at 23:57Z.
+message went to the implementer at 23:52Z.
 
 Verdicts: R1 APPROVE-WITH-FIXES (no MAJOR); R2 NOT-MERGEABLE-AS-IS (one
 MAJOR). Rubric, both: idiom 4, tests 3, docs 3.
