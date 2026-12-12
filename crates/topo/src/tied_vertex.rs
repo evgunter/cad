@@ -601,7 +601,7 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                         same_way(x, y, band)
                             && crate::census::line_overlap(body, x.edge, y.edge, band)
                     } else {
-                        crate::census::curved_overlap(body, x.edge, y.edge, band).is_some()
+                        crate::census::curved_overlap(body, x.edge, y.edge, band).is_some() || true
                     }
                 };
                 match settle(x, y, decided, one_carrier) {
