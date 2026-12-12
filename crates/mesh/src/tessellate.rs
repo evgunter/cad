@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use geom::Surface;
 use geom_core::k_stats::{self, Detached};
 use geom_core::{Band, Point3, Tol};
-use topo::{Body, FaceKey};
+use topo::{Body, EdgeKey, FaceKey};
 
 use crate::budget;
 use crate::chords::{compute_chords, edge_ends};
@@ -778,13 +778,15 @@ fn tessellate_impl(
     // The one place patches become the mesh, its census after the split.
     #[allow(clippy::cast_possible_truncation)]
     let mesh = joined(
+        body,
         Mesh {
             positions,
             patches,
             boundaries,
         },
         shared_below as u32,
-    );
+        ambient,
+    )?;
     Ok((mesh, keys))
 }
 
@@ -794,26 +796,40 @@ fn tessellate_impl(
 /// below `shared_below`), so the census reads those sides and nothing
 /// else: its footprint is the cross-face question, where `check_mesh`
 /// reads every edge of every patch, overwhelmingly patch-interior ones,
-/// and re-checks degeneracy, which is another row's class. It reads ids
-/// and counts, no tolerance.
+/// and re-checks degeneracy, which is another row's class.
 ///
-/// Each such side must be what `check_mesh` asks of every edge: a side of
-/// exactly two triangles, which traverse it in opposite directions
-/// ([`unmatched_side`]). The chord pass gives each edge of the body its
-/// own chord segments, no two edges one segment (`crate::chords`, the
-/// coincident-end floor); each face along an edge uses each of its
-/// segments once, and a seam's one face twice, once each way; the census
-/// split every side two patches had inside (`crate::join::census`); and a
-/// face that uses a side past twice refused there
-/// (`TessellateError::Triangulation`). So a side that fails here is a
-/// lane's or the join's own bug, or a face that emitted the segment under
-/// other ids or not at all (issue 897): it panics, in every profile
-/// (`[failure.taxonomy]`, row 4).
+/// Each such side must be what `check_mesh` asks of every edge
+/// (`[mesh.ties]`): a side of exactly two triangles, which traverse it in
+/// opposite directions. The chord pass gives each edge of the body its
+/// own chord segments (`crate::chords`, the coincident-end floor); each
+/// face along an edge uses each of its segments once, and a seam's one
+/// face twice, once each way; the census split every side two patches
+/// had inside (`crate::join::census`); and a face that uses a side past
+/// twice refused there (`TessellateError::Triangulation`).
 ///
-/// The input is a closed solid ([`tessellate`]'s contract, which it does
-/// not re-validate): on an open body a chord no second face uses is a
-/// side of one triangle, and this panics on it.
-fn joined(mesh: Mesh, shared_below: u32) -> Mesh {
+/// - **A side used past twice, or twice the same way**, is a lane's or
+///   the join's own bug, and panics in every profile
+///   (`[failure.taxonomy]`, row 4): no input shape makes it but the one
+///   below.
+/// - **A side used fewer times** is the same bug, or a face that emitted
+///   the segment under other ids or not at all (issue 897), or an open
+///   body, which [`tessellate`] does not re-validate: a chord no second
+///   face uses is a side of one triangle there. It is read in debug
+///   builds only (`debug_assertions`), since a release build cannot tell
+///   that broken precondition from the bug.
+/// - **Either, at a tie one face holds whose chains are apart**
+///   ([`tie_chains_apart`]), refuses typed,
+///   [`TessellateError::TieChainsApart`]: the face holds two edges whose
+///   chords lie on each other without being one chain bitwise, and
+///   reads a side of either from where the chains fall, which can give a
+///   triangle the other edge's ids. Chording a tie's edges alike is
+///   `[mesh.ties]`'s and not yet built.
+fn joined(
+    body: &Body<f64>,
+    mesh: Mesh,
+    shared_below: u32,
+    tol: Tol,
+) -> Result<Mesh, TessellateError> {
     let polylines: Vec<&[u32]> = mesh
         .boundaries
         .iter()
@@ -824,17 +840,115 @@ fn joined(mesh: Mesh, shared_below: u32) -> Mesh {
         mesh.patches.iter().map(|p| p.triangles.as_slice()),
         shared_below,
     );
-    if let Some((side, (n, balance))) = unmatched_side(&uses) {
+    if let Some((side, (n, balance))) = first_side(&uses, past_two_or_one_way) {
+        if let Some((face, edges)) = tie_chains_apart(body, &mesh, side, tol) {
+            return Err(TessellateError::TieChainsApart { face, edges });
+        }
         unreachable!(
             "side {side:?} is an edge of {n} triangles of faces {:?} with direction balance \
              {balance}, not two triangles traversing it in opposite directions, after the join \
-             split every side two patches had inside. Known causes: a face used the side past \
-             its share, the faces meeting on that edge emitted the segment under different ids, \
-             or a face there emitted no triangle along it (issue 897)",
+             split every side two patches had inside",
             faces_using(&mesh, side)
         );
     }
-    mesh
+    #[cfg(debug_assertions)]
+    {
+        let short = first_side(&uses, short_of_two);
+        if let Some((side, _)) = short
+            && let Some((face, edges)) = tie_chains_apart(body, &mesh, side, tol)
+        {
+            return Err(TessellateError::TieChainsApart { face, edges });
+        }
+        debug_assert!(
+            short.is_none(),
+            "side {:?} is an edge of {} triangles of faces {:?}, not two. The census counts \
+             and cannot say why. Known causes: the body is open, the faces meeting on that \
+             edge emitted the segment under different ids, or a face there emitted no \
+             triangle along it (issue 897)",
+            short.map(|(side, _)| side),
+            short.map_or(0, |(_, (n, _))| n),
+            short.map(|(side, _)| faces_using(&mesh, side))
+        );
+    }
+    Ok(mesh)
+}
+
+/// A side used past twice, or twice the same way.
+const fn past_two_or_one_way(n: usize, balance: i64) -> bool {
+    n > 2 || (n == 2 && balance != 0)
+}
+
+/// A side used fewer than twice: a chord segment no triangle uses, or
+/// one triangle's alone.
+#[cfg(any(debug_assertions, test))]
+const fn short_of_two(n: usize, _: i64) -> bool {
+    n < 2
+}
+
+/// The least side of [`side_uses`]' whose `(uses, balance)` is `bad`.
+fn first_side(
+    uses: &HashMap<(u32, u32), (usize, i64)>,
+    bad: fn(usize, i64) -> bool,
+) -> Option<((u32, u32), (usize, i64))> {
+    uses.iter()
+        .filter(|&(_, &(n, balance))| bad(n, balance))
+        .map(|(&side, &u)| (side, u))
+        .min()
+}
+
+/// **A tie one face holds whose chains are apart**, at a side the census
+/// refuses: a face of two edges, one of whose chains holds an end of
+/// `side`, whose chains lie on each other within the run's ε, end for
+/// end, without being one chain bitwise. The tie is read from the chains,
+/// since a `Body` carries no contact records; two arcs of one circle
+/// between one vertex pair lie apart and are none. Read only where the
+/// census has already refused, so its cost is no meshing run's.
+fn tie_chains_apart(
+    body: &Body<f64>,
+    mesh: &Mesh,
+    (a, b): (u32, u32),
+    tol: Tol,
+) -> Option<(FaceKey, [EdgeKey; 2])> {
+    let at = |ids: &[u32]| -> Vec<Point3<f64>> {
+        ids.iter().map(|&i| mesh.positions[i as usize]).collect()
+    };
+    let faces = |ek: EdgeKey| topo::readback::edge_sides(body, ek).ok().map(|s| s.faces());
+    for p in mesh
+        .boundaries
+        .iter()
+        .filter(|p| p.points.contains(&a) || p.points.contains(&b))
+    {
+        let pp = at(&p.points);
+        let Some((f0, f1)) = faces(p.edge) else {
+            continue;
+        };
+        for q in mesh
+            .boundaries
+            .iter()
+            .filter(|q| q.edge != p.edge && q.points.len() == p.points.len())
+        {
+            let mut qp = at(&q.points);
+            if (pp[0] - qp[0]).norm() > (pp[0] - qp[qp.len() - 1]).norm() {
+                qp.reverse();
+            }
+            let near = pp
+                .iter()
+                .zip(&qp)
+                .all(|(x, y)| (*x - *y).norm() <= tol.eps());
+            let bitwise = pp.iter().zip(&qp).all(|(x, y)| {
+                [x.x, x.y, x.z].map(f64::to_bits) == [y.x, y.y, y.z].map(f64::to_bits)
+            });
+            if !near || bitwise {
+                continue;
+            }
+            if let Some((g0, g1)) = faces(q.edge)
+                && let Some(face) = [f0, f1].into_iter().find(|f| *f == g0 || *f == g1)
+            {
+                return Some((face, [p.edge, q.edge]));
+            }
+        }
+    }
+    None
 }
 
 /// **The triangle uses of every side between two shared ids**, across
@@ -876,18 +990,6 @@ fn side_uses<'a>(
     uses
 }
 
-/// **The least side that is not two triangles traversing it in opposite
-/// directions**, with its use count and direction balance: what
-/// `check_mesh` refuses as a boundary edge (one use), an edge that is
-/// not manifold (three or more) or mismatched winding (two the same
-/// way), and a chord segment no triangle uses (none).
-fn unmatched_side(uses: &HashMap<(u32, u32), (usize, i64)>) -> Option<((u32, u32), (usize, i64))> {
-    uses.iter()
-        .filter(|&(_, &(n, balance))| n != 2 || balance != 0)
-        .map(|(&side, &u)| (side, u))
-        .min()
-}
-
 /// The faces whose patches hold a triangle with side `side`, in arena
 /// order (the patches').
 fn faces_using(mesh: &Mesh, (a, b): (u32, u32)) -> Vec<FaceKey> {
@@ -922,7 +1024,10 @@ mod tests {
         patches: &[&[[u32; 3]]],
         mark: u32,
     ) -> Option<((u32, u32), (usize, i64))> {
-        unmatched_side(&side_uses(poly, patches.iter().copied(), mark))
+        first_side(
+            &side_uses(poly, patches.iter().copied(), mark),
+            |n, balance| past_two_or_one_way(n, balance) || short_of_two(n, balance),
+        )
     }
 
     /// Every edge use within one patch, so a row can show the patch is
@@ -1044,6 +1149,156 @@ mod tests {
         assert_eq!(unmatched(&[], &[&tris], 10), Some(((0, 9), (3, 1))));
     }
 
+    /// The walls' side of the box `[0, 4]² × [−1, 1]` less a V-trench along
+    /// x over `x ∈ [1.5, 2.5]`, split at `z = 0`, all placed by `pose`:
+    /// its section face holds the keel as a ring of two straight edges
+    /// between one vertex pair. Meshed at δ 0.1, with the ring's two
+    /// chains, the face holding both, and the mark below which ids are
+    /// shared.
+    fn keel_ring(
+        pose: &topo::test_support::meeting::Pose,
+    ) -> (Body<f64>, Mesh, [Vec<u32>; 2], FaceKey, u32) {
+        use topo::test_support::{
+            FaceGeometry, describe_as_intersections, finished, prism_ops, split_plane,
+        };
+        let tol = Tol::witness();
+        let prism = |profile: &[(f64, f64)], span, map: &dyn Fn(f64, f64, f64) -> [f64; 3]| {
+            let mut b = Body::<f64>::new();
+            prism_ops(
+                &mut b,
+                profile,
+                span,
+                |a, c, h| pose.at(map(a, c, h)),
+                FaceGeometry::Certified,
+                tol,
+            );
+            describe_as_intersections(&mut b, tol);
+            finished("a prism", b, tol)
+        };
+        let block = prism(
+            &[(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)],
+            (-1.0, 1.0),
+            &|x, y, z| [x, y, z],
+        );
+        let trench = prism(
+            &[(2.0, 0.0), (2.6, 2.0), (1.4, 2.0)],
+            (1.5, 2.5),
+            &|y, z, x| [x, y, z],
+        );
+        let Ok(topo::BooleanResult::Body(cut)) = topo::subtract(&block, &trench, tol) else {
+            panic!("the block less the trench");
+        };
+        let o = pose.at([0.0, 0.0, 0.0]);
+        let n = pose.at([0.0, 0.0, 1.0]) - o;
+        let r = topo::split(&cut.body, &split_plane(o, n, tol), tol).expect("the split");
+        let topo::SplitPart::Body(walls) = r.above else {
+            panic!("the walls' side is empty");
+        };
+        let body = walls.into_body();
+        let mesh = crate::tessellate(&body, 0.1, tol).expect("the ring meshes");
+        let ring: Vec<_> = mesh
+            .boundaries
+            .iter()
+            .filter(|p| {
+                p.start_vertex != p.end_vertex
+                    && mesh.boundaries.iter().any(|q| {
+                        q.edge != p.edge
+                            && [q.start_vertex, q.end_vertex] == [p.end_vertex, p.start_vertex]
+                    })
+            })
+            .collect();
+        assert_eq!(ring.len(), 2, "the ring is two edges");
+        let faces = |ek| topo::readback::edge_sides(&body, ek).unwrap().faces();
+        let (f0, f1) = faces(ring[0].edge);
+        let (g0, g1) = faces(ring[1].edge);
+        let face = [f0, f1]
+            .into_iter()
+            .find(|f| *f == g0 || *f == g1)
+            .expect("one face holds both");
+        let shared_below = 1 + mesh
+            .boundaries
+            .iter()
+            .flat_map(|b| b.points.iter().copied())
+            .max()
+            .unwrap();
+        let chains = [ring[0].points.clone(), ring[1].points.clone()];
+        (body, mesh, chains, face, shared_below)
+    }
+
+    /// `mesh` with the face's triangles on the first chain's middle point
+    /// given the second chain's instead: a triangle of the face holding
+    /// both edges takes the other edge's id.
+    fn crossed(mut mesh: Mesh, chains: &[Vec<u32>; 2], face: FaceKey) -> Mesh {
+        let (from, to) = (chains[0][1], chains[1][1]);
+        let patch = mesh.patches.iter_mut().find(|p| p.face == face).unwrap();
+        let t = patch
+            .triangles
+            .iter_mut()
+            .find(|t| t.contains(&from))
+            .expect("the face uses the chain's middle point");
+        *t = t.map(|i| if i == from { to } else { i });
+        mesh
+    }
+
+    /// **A tie one face holds, its chains apart, refuses typed.** Turned
+    /// off the axes, the ring's two chains lie 6e-17 apart and are not
+    /// one chain bitwise; a triangle of its face on the other edge's
+    /// point is refused `TieChainsApart`, not a panic: until a tie's
+    /// edges are chorded alike, the face reads the ring's sides from where
+    /// the chains fall.
+    #[test]
+    fn a_tie_whose_chains_are_apart_refuses_typed() {
+        use topo::test_support::meeting::Pose;
+        let flip = Pose::turn("flipped", [1.0, 0.0, 0.0], core::f64::consts::PI, [0.0; 3]);
+        let pose = Pose::turn(
+            "flipped and turned",
+            [-2.0, 1.0, 1.0],
+            1.1,
+            [-0.4, 0.1, 0.3],
+        )
+        .after(&flip);
+        let (body, mesh, chains, face, shared_below) = keel_ring(&pose);
+        let at = |i: u32| mesh.positions[i as usize];
+        assert!(
+            (at(chains[0][1]) - at(chains[1][1])).norm() > 0.0,
+            "the chains' middle points are apart"
+        );
+        let tol = Tol::witness();
+        let crossed = crossed(mesh.clone(), &chains, face);
+        assert!(
+            joined(&body, mesh, shared_below, tol).is_ok(),
+            "the ring joins"
+        );
+        assert!(
+            matches!(
+                joined(&body, crossed, shared_below, tol),
+                Err(TessellateError::TieChainsApart { face: f, .. }) if f == face
+            ),
+            "a crossed tie refuses typed"
+        );
+    }
+
+    /// **At rest the same tie's chains are one chain bitwise, and a
+    /// triangle on the other edge's point is the mesher's bug.**
+    #[test]
+    #[should_panic(expected = "after the join split every side two patches had inside")]
+    fn a_tie_whose_chains_are_bitwise_one_panics() {
+        let (body, mesh, chains, face, shared_below) =
+            keel_ring(&topo::test_support::meeting::Pose::rest());
+        let at = |i: u32| mesh.positions[i as usize];
+        assert_eq!(
+            (at(chains[0][1]) - at(chains[1][1])).norm(),
+            0.0,
+            "the chains' middle points coincide"
+        );
+        let _ = joined(
+            &body,
+            crossed(mesh, &chains, face),
+            shared_below,
+            Tol::witness(),
+        );
+    }
+
     /// **A body's own patches join; with one face's triangles copied
     /// into another patch, the join panics.** The cube's mesh as
     /// `tessellate` makes it, its patches handed to the join with a second
@@ -1065,12 +1320,12 @@ mod tests {
         let mut overused = mesh.clone();
         let copy = overused.patches[0].triangles.clone();
         overused.patches[1].triangles.extend(copy);
-        let joined_own = joined(mesh, shared_below);
+        let joined_own = joined(&body, mesh, shared_below, tol).expect("the cube's patches join");
         assert!(
             !joined_own.patches.is_empty(),
             "the cube's own patches join"
         );
-        let _ = joined(overused, shared_below);
+        let _ = joined(&body, overused, shared_below, tol);
     }
 }
 
