@@ -6216,7 +6216,7 @@ fn shared_cut<T: Real>(
     )?;
     let turn = turn_along(cell, root, axis);
     if !(TURN_FLOOR..2.0 * TURN_FLOOR).contains(&turn)
-        || !(span_along(cell, root, axis) < SHARED_SPAN * band)
+        || !(0.0..SHARED_SPAN * band).contains(&span_along(cell, root, axis))
     {
         return None;
     }
