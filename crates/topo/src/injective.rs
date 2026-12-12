@@ -26161,6 +26161,170 @@ mod presentation_rows {
         );
     }
 
+    /// **A presented strip's middle holds the face's part of its cell,
+    /// and a `Vacuous` cell none** (a counterexample search: the seed
+    /// varies and is logged, the count rides `CAD_FUZZ_EFFORT`). Two line
+    /// edges with no common end, 20 units either way of a point, the
+    /// second `w` from the first (`0.3Kε` to a unit) and turned off it by
+    /// up to half a radian, their lines crossing past both edges' ends:
+    /// a strip (each edge's face side toward the other) or a slot (each
+    /// away). The whole case is turned in the chart. Cells about the first
+    /// edge, from `w/20` to `300w`, their local boundary read by
+    /// [`Local::of`] off each cell's own ball; a cell whose ball reaches
+    /// an edge's end or the lines' crossing is skipped. Every sampled face
+    /// point of the cell must lie in the presentation's rectangle, and
+    /// none in a `Vacuous` cell. Red where the cap's lean or rise is
+    /// dropped, or where `Vacuous` is read before the cap.
+    #[test]
+    fn a_presented_strip_middle_holds_the_faces_part_at_random() {
+        const CASES: usize = 4_000;
+        const L: f64 = 20.0;
+        let k = band().escalate();
+        let mut rng = test_utils::fuzz::start("present_plane_middle");
+        let (mut of, mut vac, mut loc, mut bad) = (0, 0, 0, 0);
+        let cross = |a: (f64, f64), b: (f64, f64)| a.0 * b.1 - a.1 * b.0;
+        let sub = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0, a.1 - b.1);
+        let at = |p: (f64, f64), d: (f64, f64), t: f64| (p.0 + t * d.0, p.1 + t * d.1);
+        for case in 0..test_utils::fuzz::scaled(CASES) {
+            let w = rng.log_uniform(0.3 * k, 1.0);
+            let phi = rng.unit() * core::f64::consts::TAU;
+            let alpha = if rng.unit() < 0.3 {
+                0.0
+            } else {
+                (rng.unit() - 0.5) * rng.log_uniform(1e-9, 1.0)
+            };
+            let strip = rng.unit() < 0.6;
+            let a = (rng.unit() - 0.5, rng.unit() - 0.5);
+            let d1 = (phi.cos(), phi.sin());
+            let n = (-d1.1, d1.0);
+            let bpt = at(a, n, w);
+            let d2 = ((phi + alpha).cos(), (phi + alpha).sin());
+            // The lines cross at `a + t·d1`; the case is kept only where
+            // that is past both edges' ends.
+            let den = cross(d1, d2);
+            let crossing = (den.abs() > 1e-300).then(|| cross(sub(bpt, a), d2) / den);
+            if crossing.is_some_and(|t| t.abs() < 2.0 * L) {
+                continue;
+            }
+            let (e1, e2) = ((at(a, d1, -L), at(a, d1, L)), (at(bpt, d2, L), at(bpt, d2, -L)));
+            let (e1, e2) = if strip {
+                (e1, e2)
+            } else {
+                ((e1.1, e1.0), (e2.1, e2.0))
+            };
+            let (plane, mut b) = segments(&[(1, e1.0, e1.1, [1, 2]), (3, e2.0, e2.1, [3, 4])]);
+            // A point's signed distance on each edge's face (left) side.
+            let side = |(p, q): ((f64, f64), (f64, f64)), x: (f64, f64)| {
+                let d = sub(q, p);
+                cross(d, sub(x, p)) / (d.0 * d.0 + d.1 * d.1).sqrt()
+            };
+            for _ in 0..4 {
+                let (hu, hv) = (
+                    rng.log_uniform(0.05 * w, 300.0 * w),
+                    rng.log_uniform(0.05 * w, 300.0 * w),
+                );
+                let o = at(at(a, d1, (rng.unit() - 0.5) * L), n, (rng.unit() - 0.3) * 2.0 * w);
+                let c = (
+                    o.0 + (rng.unit() - 0.5) * 2.0 * hu,
+                    o.1 + (rng.unit() - 0.5) * 2.0 * hv,
+                );
+                let reach = 1.05 * (hu * hu + hv * hv).sqrt();
+                let near = |p: (f64, f64)| ((p.0 - c.0).powi(2) + (p.1 - c.1).powi(2)).sqrt() < reach;
+                if [e1.0, e1.1, e2.0, e2.1].into_iter().any(near)
+                    || crossing.is_some_and(|t| near(at(a, d1, t)))
+                {
+                    continue;
+                }
+                let cell = ((c.0 - hu, c.0 + hu), (c.1 - hv, c.1 + hv));
+                let (local, ball) = real_local(&mut b, cell);
+                if local.edges != [0, 1] {
+                    continue;
+                }
+                let shared: &[usize] = [&[][..], &[0], &[1]][(rng.unit() * 3.0) as usize];
+                let piece = Piece {
+                    face: FaceKey::default(),
+                    surface: &plane,
+                    whole: false,
+                    boundary: &b,
+                    u: cell.0,
+                    v: cell.1,
+                    local: &local,
+                    ball,
+                };
+                let got = present_plane(&piece, shared, &[], band());
+                let clear = 1e-9 * (hu + hv) + 3e-15;
+                let mut faced = Vec::new();
+                for i in 0..12 {
+                    for j in 0..12 {
+                        let p = (
+                            cell.0.0 + (i as f64 + 0.5) / 12.0 * 2.0 * hu,
+                            cell.1.0 + (j as f64 + 0.5) / 12.0 * 2.0 * hv,
+                        );
+                        let (s1, s2) = (side(e1, p), side(e2, p));
+                        let inside = if strip {
+                            s1 > clear && s2 > clear
+                        } else {
+                            s1 > clear || s2 > clear
+                        };
+                        if inside {
+                            faced.push(p);
+                        }
+                    }
+                }
+                let fail = match &got {
+                    Ok(Presentation::Vacuous) => {
+                        vac += 1;
+                        faced
+                            .first()
+                            .map(|p| format!("Vacuous, yet {p:?} is a face point of the cell"))
+                    }
+                    Ok(read) => {
+                        of += 1;
+                        let m = |x: Interval| 0.5 * (x.lo() + x.hi());
+                        let holds = |q: &Presented<'_>, p: (f64, f64)| {
+                            let Map::Affine { o, a, b: bv } = q.map else {
+                                return true;
+                            };
+                            let (o, a, bv) =
+                                ((m(o[0]), m(o[1])), (m(a[0]), m(a[1])), (m(bv[0]), m(bv[1])));
+                            let det = cross(a, bv);
+                            let d = sub(p, o);
+                            let (x, y) = (cross(d, bv) / det, cross(a, d) / det);
+                            let (sx, sy) = (1e-7 * (1.0 + x.abs()), 1e-7 * (1.0 + y.abs()));
+                            !(x < q.x.0 - sx || x > q.x.1 + sx || y < q.y.0 - sy || y > q.y.1 + sy)
+                        };
+                        let pieces = read.pieces();
+                        faced
+                            .iter()
+                            .find(|&&p| !pieces.iter().any(|q| holds(q, p)))
+                            .map(|p| format!("presented, its rectangle missing the face point {p:?}"))
+                    }
+                    Err(_) => {
+                        loc += 1;
+                        None
+                    }
+                };
+                if let Some(why) = fail {
+                    bad += 1;
+                    if bad <= 8 {
+                        println!(
+                            "[fuzz] case {case}: {why}\n     strip {strip} w {w:e} alpha {alpha:e} e1 {e1:?} e2 {e2:?} cell {cell:?} shared {shared:?}"
+                        );
+                    }
+                }
+            }
+        }
+        println!(
+            "[fuzz] band K eps {k:e}: strip-middle cells presented {of}, vacuous {vac}, refused {loc}; FAILURES {bad}"
+        );
+        assert_eq!(
+            bad,
+            0,
+            "a strip's middle missed a face point, or Vacuous held one ({})",
+            test_utils::fuzz::replay()
+        );
+    }
+
     /// A plane through the origin, `frame`'s, with its chart's second
     /// axis `v`.
     fn plane_through_origin(normal: [f64; 3], u: [f64; 3]) -> Surface<Interval> {
