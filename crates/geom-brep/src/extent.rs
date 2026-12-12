@@ -1591,7 +1591,9 @@ pub fn span_gap_from_below<T: geom_core::Decide>(
             });
             SpanGap {
                 past_ends: far.past_ends.max(to_ends),
-                gap: far.gap.max((beside - to_ends).select_le_zero(to_b, T::zero())),
+                gap: far
+                    .gap
+                    .max((beside - to_ends).select_le_zero(to_b, T::zero())),
             }
         },
     )
