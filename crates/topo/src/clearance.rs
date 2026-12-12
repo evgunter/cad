@@ -6056,12 +6056,11 @@ fn turn_along<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
 /// help ([`split_by`]): it halves that side while its cell's box is at
 /// least `1/LEAN` of the other's across, and the larger cell past that,
 /// so a failure no smaller cell of its own side clears never starves
-/// the other side of its halvings. Not where that side's cell holds its
-/// face's whole boundary across one axis ([`Refine::whole`]): no halving
-/// of the other
-/// side changes that reading, and the bound would starve the one side
-/// that can, as on a cone cut off near its apex, whose small cut disc is
-/// held whole by a cell many times smaller than the cone's.
+/// the other side of its halvings. Not where that side's face is
+/// bounded by one closed edge ([`Refine::disc`]): no halving of the
+/// other side changes its reading, and the bound would starve the one
+/// side that can, as on a cone cut off near its apex, whose small cut
+/// disc's cells are many times smaller than the cone's.
 ///
 /// Why 2: it was chosen as the smallest value that held the holed
 /// plate's `f64` legs at `1e-6`, 1.5 then reaching the depth floor
@@ -6172,9 +6171,8 @@ const SHARED_TURN: f64 = 3.0 * core::f64::consts::FRAC_PI_8;
 /// to that fallback, the larger cell, which may be the leaned cell
 /// itself, then on its own default axis. A cell at the depth floor
 /// `floor` is refused, not moved to the other cell ([`halves`]). A side
-/// whose cell holds its face's whole boundary across one axis
-/// ([`Refine::whole`]) is
-/// halved past [`LEAN`]. `near`, a touching pair's shared features,
+/// whose face is bounded by one closed edge ([`Refine::disc`]) is halved
+/// past [`LEAN`]. `near`, a touching pair's shared features,
 /// places a cut ([`shared_cut`]).
 fn split_by<T: Real>(
     pair: CellPair,
@@ -6195,7 +6193,7 @@ fn split_by<T: Real>(
             Which::First => (da, db),
             Which::Second => (db, da),
         };
-        r.whole || failed * LEAN >= other
+        r.disc || failed * LEAN >= other
     });
     // A named axis decides nothing but cost.
     let halve = |split_b: bool, named: Option<Axis>| -> Result<(CellPair, CellPair), Uncut> {

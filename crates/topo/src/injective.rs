@@ -1249,11 +1249,11 @@ pub(crate) struct Refine {
     pub(crate) side: Which,
     pub(crate) axis: Option<Axis>,
     /// That side's reading failed on boundary it does not present
-    /// ([`Unpresented::Local`]) while its cell holds the face's whole
-    /// boundary across one of its axes ([`holds_its_boundary`]): no
-    /// halving of the partner changes that reading, and a smaller cell of
+    /// ([`Unpresented::Local`]), and its face is bounded by one closed
+    /// edge ([`bounded_by_one_curve`]): no halving of the partner changes
+    /// that reading or takes the pair off the edge, and a smaller cell of
     /// this side is what can.
-    pub(crate) whole: bool,
+    pub(crate) disc: bool,
 }
 
 impl Refine {
@@ -1264,23 +1264,22 @@ impl Refine {
             (Some(axis), None) => Some(Self {
                 side: Which::First,
                 axis,
-                whole: false,
+                disc: false,
             }),
             (None, Some(axis)) => Some(Self {
                 side: Which::Second,
                 axis,
-                whole: false,
+                disc: false,
             }),
             _ => None,
         }
     }
 
-    /// [`Refine::of`] over the two sides' readings, `whole` set where the
-    /// one side's reading failed as [`Refine::whole`] says.
+    /// [`Refine::of`] over the two sides' readings, `disc` set where the
+    /// one side's reading failed as [`Refine::disc`] says.
     fn read(
         (x, ex, px): (&Piece<'_>, &[usize], &Result<Presentation<'_>, Unpresented>),
         (y, ey, py): (&Piece<'_>, &[usize], &Result<Presentation<'_>, Unpresented>),
-        band: Band,
     ) -> Option<Self> {
         Self::of(needs_smaller(x, ex, px), needs_smaller(y, ey, py)).map(|r| {
             let (piece, read) = match r.side {
@@ -1288,45 +1287,17 @@ impl Refine {
                 Which::Second => (y, py),
             };
             Self {
-                whole: matches!(read, Err(Unpresented::Local(_)))
-                    && holds_its_boundary(piece, band),
+                disc: matches!(read, Err(Unpresented::Local(_))) && bounded_by_one_curve(piece),
                 ..r
             }
         })
     }
 }
 
-/// **Whether `piece`'s cell holds its face's whole boundary across one
-/// of its axes**: every edge of the face with a carrier has a chart
-/// curve ([`chart_curve`]) whose image over its whole span lies within
-/// the cell's range on that axis, to a millionth of the cell's width.
-/// The columns on that axis then hold every piece of a closed boundary,
-/// which is no run ([`runs`]). It chooses which cell a split halves, no
-/// verdict.
-fn holds_its_boundary(piece: &Piece<'_>, band: Band) -> bool {
-    let images: Option<Vec<[Interval; 2]>> = piece
-        .boundary
-        .edges
-        .iter()
-        .filter(|e| e.arc.is_some())
-        .map(|e| {
-            e.uses.iter().find_map(|u| {
-                let c = chart_curve(piece.surface, e, u, band)?;
-                Some(c.at(Interval::from_bounds(c.span.0, c.span.1)))
-            })
-        })
-        .collect();
-    let Some(images) = images.filter(|i| !i.is_empty()) else {
-        return false;
-    };
-    [Axis::U, Axis::V].into_iter().any(|axis| {
-        let (lo, hi) = axis.of((piece.u, piece.v));
-        let slack = 1e-6 * (hi - lo);
-        images.iter().all(|&[iu, iv]| {
-            let x = axis.of((iu, iv));
-            lo - slack <= x.lo() && x.hi() <= hi + slack
-        })
-    })
+/// **Whether `piece`'s face is bounded by one closed edge**, as a disc
+/// is. It chooses which cell a split halves, no verdict.
+fn bounded_by_one_curve(piece: &Piece<'_>) -> bool {
+    matches!(piece.boundary.edges.as_slice(), [e] if e.ends[0] == e.ends[1])
 }
 
 /// **The analytic carrier's own injectivity**: every analytic carrier
@@ -16648,7 +16619,7 @@ fn first_order(
             EndExit::Split => Outcome::Split {
                 arm: CertificateArm::SecondOrder,
                 shared: SharedCell::Edge(edge),
-                refine: Refine::read((x, &ex, &px), (y, &ey, &py), band),
+                refine: Refine::read((x, &ex, &px), (y, &ey, &py)),
             },
             EndExit::Refuse => refused,
         };
@@ -16807,7 +16778,7 @@ fn first_order(
             }),
         };
     }
-    let refine = Refine::read((x, &ex, &px), (y, &ey, &py), band);
+    let refine = Refine::read((x, &ex, &px), (y, &ey, &py));
     let notched = || notch_apart(x, y, near, (&ex, &ey), (&px, &py), extent, band);
     let (Ok(px), Ok(py)) = (&px, &py) else {
         if notched() {
@@ -22209,7 +22180,7 @@ mod presentation_rows {
             Some(Refine {
                 side: Which::First,
                 axis: Some(Axis::V),
-                whole: false,
+                disc: false,
             })
         );
         assert_eq!(
@@ -22217,7 +22188,7 @@ mod presentation_rows {
             Some(Refine {
                 side: Which::Second,
                 axis: None,
-                whole: false,
+                disc: false,
             })
         );
         assert_eq!(Refine::of(u, v), None, "both name an axis");

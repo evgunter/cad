@@ -7,9 +7,9 @@
 //!   eighths off a seam stand `r·sin(π/4)` off the plane through the
 //!   seams, inside the band; cut just under the turn floor from the seam,
 //!   about `0.98 r`, past it.
-//! - a needle funnel cut `10⁻⁵` from its apex, whose cut disc is held
-//!   whole by a cell many times smaller than the cone's: the walk halves
-//!   that cell past the lean bound.
+//! - a needle funnel cut `10⁻⁵` from its apex, whose cut disc, bounded
+//!   by one closed edge, is read only in cells many times smaller than
+//!   the cone's: the walk halves the disc's cells past the lean bound.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
