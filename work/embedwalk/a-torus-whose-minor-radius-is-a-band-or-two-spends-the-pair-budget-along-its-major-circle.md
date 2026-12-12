@@ -6,7 +6,7 @@ status: closed
 opened: 2026-12-10
 closed: 2026-12-11
 priority: P1
-pr: PRNUM
+pr: 9027
 ---
 
 
@@ -157,7 +157,7 @@ Neither monotone mutant moves them either.
 threshold's position at three ε and the residue trace's `9.8e-9`
 support gap, not from a log of the departure reading's own value.
 
-## Closed (2026-12-11, PR PRNUM)
+## Closed (2026-12-11, PR 9027)
 
 `clearance::shared_cut` (EMBEDWALK, `split-cuts`): a touching cell halved
 on an axis it turns between `TURN_FLOOR` and twice it, across exactly one

@@ -51,7 +51,7 @@ Unchecked: whether the halved disc then certifies against the cone at the
 shared ellipse, or meets the stuck-pair class
 (`work/embedcone/a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget.md`).
 
-## Leaned past the bound onto a disc (2026-12-11, PR PRNUM, `embedwalk/split-cuts`)
+## Leaned past the bound onto a disc (2026-12-11, PR 9027, `embedwalk/split-cuts`)
 
 **Built.** `Refine` carries `disc`: the side's reading failed `Local` and
 its face is bounded by one closed edge (`injective::bounded_by_one_curve`).
