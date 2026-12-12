@@ -6497,8 +6497,8 @@ mod properties_pane_tests {
     /// pointer** (P1 of exploratory drive 1): the pointer rests on the
     /// depth's doors line while the depth is set to zero, the extrude
     /// fails, and its status and the free-move note arrive above the
-    /// rows; the line stays where the pointer is. With the pointer away
-    /// from the pane, the same arrival moves the rows down.
+    /// rows; the line stays where the pointer is. With the pointer off
+    /// the pane, the same arrival moves the rows down.
     #[test]
     fn a_status_arriving_above_the_rows_moves_no_row_under_the_pointer() {
         let fail = || SessionOp::SetSlot {
@@ -6522,10 +6522,14 @@ mod properties_pane_tests {
             (after.y - before.y).abs() < 1.0,
             "the line under the pointer stays put: {before:?} then {after:?}"
         );
+        // Off the pane: [`Driven::ELSEWHERE`] is on the pane's foot.
+        let off_the_pane = egui::pos2(400.0, 600.0);
         let mut away = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
         away.quiet();
+        away.hovered(off_the_pane);
         away.app.perform_batch(vec![fail()]);
-        let painted = away.quiet();
+        away.settled(quiescent, Some(off_the_pane));
+        let painted = away.hovered(off_the_pane);
         let moved = Driven::only(&painted, "range?");
         assert!(
             moved.y > before.y + 10.0,
