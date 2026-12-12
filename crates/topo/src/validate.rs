@@ -11,7 +11,8 @@
 //! and returns the [`crate::SignCertificate`] check 7 decided on instead
 //! of dropping it; a `_structural` form holds no quadrature lane, and its
 //! check 7 is the closed form's. Every tier-3 door makes check 7 the same way
-//! (`plus_v_by_sign`, through the lane it holds): one walk per SOLID, check
+//! (`plus_v_by_sign`, measured through the lane it holds and certified
+//! through the scalar's own): one walk per SOLID, check
 //! 7's subject, each stopped at the round where that solid's sign is
 //! certain, assembled into one body certificate over the face arena —
 //! one read of each face, whatever the solid count. A caller that wants
@@ -188,18 +189,19 @@
 //! carrying the union of their bounds — a scalar without certification rights cannot
 //! write the composed call at all.
 //!
-//! **Its `_structural` twin holds no certified lane, and still makes
+//! **Its `_structural` twin holds no quadrature lane, and still makes
 //! check 7.** [`validate_geometric_structural`] runs the whole battery at
 //! every scalar with a bracket and makes check 7 where every door makes
-//! it (`plus_v_by_sign`), with no lane — the closed form, which computes
-//! a signed volume at any scalar with a zero pad and refuses typed
-//! ([`ValidationError::VolumeUncomputable`]) on a face that needed the
-//! quadrature. So an inverted planar body is refused `NegativeVolume` by
+//! it (`plus_v_by_sign`), measured with no lane — the closed form, which
+//! computes a signed volume at any scalar with a zero pad and refuses
+//! typed ([`ValidationError::VolumeUncomputable`]) on a face that needed
+//! the quadrature — and its sign certified through the scalar's own
+//! interval re-derivation, as at every door. So an inverted planar body is refused `NegativeVolume` by
 //! both doors, at `f64` and at a dual alike; what the twin gives up is
 //! the quadrature's REACH, never the verdict on a body the closed form
 //! computes. That is what `_structural` means at every door that carries
-//! it — the door holding no certified lane, check 7 made through the
-//! closed form — and the roster below is where the doors are counted.
+//! it — the door holding no quadrature lane, check 7 measured through
+//! the closed form — and the roster below is where the doors are counted.
 //!
 //! # The door roster
 //!
@@ -209,8 +211,8 @@
 //!
 //! - **`_certificate`** returns the [`crate::SignCertificate`] check 7
 //!   decided on instead of `()`.
-//! - **`_structural`** holds no certified lane (H5 ruling 3): check 7
-//!   through the closed form, and at tier 3′ no chart-region door in the
+//! - **`_structural`** holds no quadrature lane (H5 ruling 3): check 7
+//!   measured through the closed form, and at tier 3′ no chart-region door in the
 //!   census. Check 2 is the scalar's at every door: each edge certified
 //!   again through [`crate::AtRestPolicy::reattach_edge`], every check at
 //!   a certifying scalar (its locus read by its support) and the mint at
@@ -1853,8 +1855,8 @@ pub enum ValidationError {
     /// Tier 3, check 7 — **the sign is unresolved** by a limit of how the
     /// volume was measured, not by the body ([`crate::props::SignLimit`]):
     /// a face kept its world-origin width, a curved face's quadrature ran
-    /// out still open, or a scalar with no interval lane read its sums
-    /// within their rounding. A capability limit. Escalated rather than
+    /// out still open, or a dual, whose lane holds no values, read its
+    /// sums within their stated rounding. A capability limit. Escalated rather than
     /// exempted: exempting it would pass an inside-out body whose
     /// enclosure is merely wide (escalate-never-guess, D4 paragraph 3).
     VolumeSignUnresolved {
@@ -7048,7 +7050,7 @@ pub(crate) fn closed_by_tier<T: Real>(
 /// the point rather than a side effect: it is not refused here, there
 /// is no arm and no diagnostic. What such a scalar takes instead is
 /// [`validate_geometric_structural`], the same battery holding no
-/// certified lane: its check 7 is made through the closed form, so a
+/// quadrature lane: its check 7 is measured through the closed form, so a
 /// dual asking it about a planar body gets a real orientation sign,
 /// and a face that needed the quadrature is refused typed rather than
 /// passed. It is also where every certificate a dual build compares
@@ -7300,22 +7302,20 @@ construction_facts!(
 /// evaluation refuses, this door therefore answers `Err` at the base
 /// and may answer `Ok` at a dual: a dual holds no certificate, and the
 /// finding is the base evaluation's, DL5.3.) **Check 7 runs through the closed
-/// form alone** (`plus_v_by_sign` with no lane, the one place every
-/// door makes it), and **decides on the walk's own sums**: certifying a
-/// sign needs the interval re-derivation, which a lane carries and a
-/// dual cannot, so this door reads the sums at every scalar alike. It
-/// therefore diverges from [`validate_geometric`], which reads the
-/// re-derivation: on a body whose volume is below its sums' rounding
-/// (a thin body far from the world origin), the two can give opposite
-/// verdicts (`work/tally/lane-free-volume-sign-reads-decide-on-a-rounded-sum`).
-/// A face that needed the quadrature is refused typed
+/// form alone** (`plus_v_by_sign` measuring with no lane, the one place
+/// every door makes it), and **certifies its sign as every door does**:
+/// through the scalar's own interval re-derivation
+/// ([`crate::props::Round::certify`]), so on a body the closed form
+/// computes it reads [`validate_geometric`]'s verdict; at a dual, whose
+/// lane holds no values, the walk's sums against their stated rounding
+/// bound. A face that needed the quadrature is refused typed
 /// ([`ValidationError::VolumeUncomputable`]) rather than passed
 /// unbounded. **Check 2 is the scalar's**, as at every door: each edge
 /// certified again through [`crate::AtRestPolicy::reattach_edge`], every
 /// check at a certifying scalar (its locus read by its support) and its
 /// mint at a dual.
-/// Check 10 (shell winding) reads each shell's role off the same sums,
-/// and refuses a several-shell solid one of whose shells needed the
+/// Check 10 (shell winding) reads each shell's role through the same
+/// reader, and refuses a several-shell solid one of whose shells needed the
 /// quadrature or reads no role ([`ValidationError::ShellRoleUndecided`]).
 ///
 /// Its check 7 is gated the way the one-call battery gates it — on
@@ -7360,8 +7360,8 @@ pub fn validate_geometric_certificate_structural<
 /// decides whether the battery makes check 7.
 #[derive(Clone, Copy)]
 enum StructuralPhase {
-    /// The `_structural` doors: no quadrature lane — check 7 MADE
-    /// through the closed form.
+    /// The `_structural` doors: no quadrature lane — check 7 MADE,
+    /// measured through the closed form.
     NoLane,
     /// The composed [`validate_geometric`]'s first phase: check 7 NOT
     /// made, because the composed door makes it next through the
@@ -7532,7 +7532,7 @@ fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
     let roles = {
         let mut members: Vec<&mut crate::props::SignCertificate<'b, T>> =
             parts.iter_mut().collect();
-        crate::props::role_walk_set(&mut members, quad, PLUS_V_SIGN)
+        crate::props::role_walk_set(&mut members, PLUS_V_SIGN)
     };
     // Each solid's bracket where its walk stopped, read outward where the
     // door reads a bracket end: an unresolved sign carries it. Read only
@@ -8131,10 +8131,10 @@ fn contact_marks_via<T: geom_core::Decide + geom_core::Bounds + crate::props::At
 /// structural phase, and is not a refusal — that phase runs the battery
 /// without check 7 because the composed door makes it next, through the
 /// certified quadrature, and it returns no certificate. Every public
-/// door's battery makes check 7 through [`plus_v_by_sign`] with the
-/// lane it holds, so the battery and [`validate_geometric`] decide the
-/// same question the same way and differ only in which lane they could
-/// name.
+/// door's battery makes check 7 through [`plus_v_by_sign`], measured
+/// with the lane it holds and certified through the scalar's own, so the
+/// battery and [`validate_geometric`] decide the same question the same
+/// way and differ only in which faces they can measure.
 #[derive(Clone, Copy)]
 pub(crate) enum PlusVCheck<T: crate::props::AtRestPolicy> {
     /// Check 7 is not made.
@@ -11595,11 +11595,9 @@ pub fn validate_pseudomanifold<T: geom_core::CertifiedBounds + crate::props::Cer
 /// this door gets exactly what the dual caller gets. **Check 7 runs
 /// through the closed form alone**: a face that needs the certified
 /// quadrature refuses typed ([`ValidationError::VolumeUncomputable`])
-/// rather than passing unbounded, and the sign is decided on the walk's
-/// own sums, where the certified door reads their interval
-/// re-derivation — so the two can disagree on a body whose volume is
-/// below its sums' rounding ([`validate_geometric_structural`] says
-/// more). **The census examines no
+/// rather than passing unbounded, and the sign is certified through the
+/// scalar's own interval re-derivation as at the certified door
+/// ([`validate_geometric_structural`] says more). **The census examines no
 /// chart-region candidate and backs no crossing by a declared pair**:
 /// the pass hands the census no region door, so its two chart-region
 /// arms refuse rather than examine — the conformal face-pair arm on
@@ -13239,7 +13237,7 @@ mod tests {
     /// schedule runs out**: a sign undecided about the body itself keeps
     /// its escalation for check 7's refusal, and one left unresolved by a
     /// limit of the measurement — a face's world-origin width, a
-    /// quadrature still open at its last round, a lane-free scalar's
+    /// quadrature still open at its last round, a dual's stated
     /// rounding — is [`ValidationError::VolumeSignUnresolved`] with that
     /// limit, ending as a capability limit and never as a defect. Pinned
     /// here because no shipped surface kind reaches the world-origin arm

@@ -621,7 +621,7 @@ pub mod test_support {
         describe_as_intersections, drill_hole, every_chord_stated_as_its_pair, face_facing,
         fresh_keyed_body, geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line,
         mapped_cube, plane, plane_every_face, plant_disc_face, plant_ring_face, prism, prism_ops,
-        prism_z, set_sheet_sense, split_plane, straddle_seat, tool_on_a_block_corner,
+        prism_z, set_sheet_sense, split_plane, straddle_seat, tool_on_a_block_corner, turned_brick,
         wedge_on_a_block_top,
     };
     pub use crate::test_support_fixtures::{Stored, seamless_drum};
@@ -1240,10 +1240,9 @@ pub mod test_support {
         tol: geom_core::Tol,
     ) -> Result<(crate::Stop, crate::VolumeEnclosure<f64>), String> {
         let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
-        let lane = Some(crate::props::QuadLane::certified());
         let faces = crate::query::all_faces(body);
         let question = settle.within(pinned_budget());
-        crate::props::measure_to(body, &faces, band, tol, (lane, lane), question)
+        crate::props::measure_to(body, &faces, band, tol, question)
             .map(|(stop, certificate)| (stop, certificate.enclosure()))
             .map_err(|refusal| format!("{refusal:?}"))
     }
@@ -1759,6 +1758,8 @@ pub mod test_support {
 mod edge_wedge;
 #[cfg(test)]
 mod r2_probes;
+#[cfg(test)]
+mod role_battery_tests;
 #[cfg(test)]
 mod tier3_tests;
 pub(crate) mod torus_region;

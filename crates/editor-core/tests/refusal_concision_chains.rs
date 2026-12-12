@@ -6775,14 +6775,15 @@ fn every_check_finding_renders_within_the_budget() {
 /// A shell's role off its volume is the sign of the volume's enclosure
 /// alone (D10). At ε 1e-9 a brick less a needle `1 × 10.5ε × 10.5ε`,
 /// turned off the axes, holds the needle as a cavity no aimed ray reads
-/// (each meets a wedge); read through the structural
-/// door, which holds no interval lane, its volume lies within its sums'
-/// rounding, so its role is unresolved in that scalar: a capability limit
-/// of the measurement, with no tolerance offered and no defect claimed.
-/// Read through the certifying door, its enclosure decides it a void. A
-/// certified enclosure that holds zero is the kernel's or the file's, and
-/// the one real body that reaches it, a cube whose planes are NaN, is
-/// pinned at topo's own door (`pieces::tests::a_poisoned_role_beside_two_pieces_offers_no_tolerance`).
+/// (each meets a wedge). At `f64` both doors read its role off the
+/// interval re-derivation of its volume, which decides it a void. At a
+/// dual, whose lane holds no values, a volume read off the walk's sums
+/// within their stated rounding is unresolved in that scalar
+/// (`SignLimit::Scalar`): a capability limit of the measurement, with no
+/// tolerance offered and no defect claimed: the cavity filed under one
+/// solid at a dual reads so through the structural door. A
+/// poisoned enclosure is the kernel's or the file's, pinned at topo's own
+/// door (`pieces::tests::a_poisoned_role_beside_two_pieces_offers_no_tolerance`).
 /// No row the window writes itself advises lowering the tolerance.
 #[test]
 fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
@@ -6803,42 +6804,84 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
     };
     let head = "check connectedness: placement 000000000004 output 0: ";
     if (tol.eps() - 1e-9).abs() < 1e-15 {
-        let at_rest = |b| topo::finish(b, tol).expect("the brick is at rest");
-        let outer = at_rest(topo::Built::of(topo::test_support::brick::<f64>(
-            (-1.0, 2.0),
-            (-1.0, 2.0),
-            (-1.0, 2.0),
-            tol,
-        )));
+        use geom_core::Dual64;
+        use topo::AtRestPolicy as _;
+        use topo::construction::Construct as _;
         let w = 10.5 * tol.eps();
         // Turned off the axes: every aimed ray at the cavity meets a wedge
         // (a face it passes within the band of two edges of), where along
         // the axes a ray aimed at the cavity's end reads it.
-        let (x, y, z) = {
-            let n = (37.0_f64 * 37.0 + 21.0 * 21.0 + 13.0 * 13.0).sqrt();
-            (37.0 / n, -21.0 / n, 13.0 / n)
+        let (size, at) = ([1.0, w, w], [0.0, 0.0, 0.0]);
+        let plain = {
+            let at_rest = |b| topo::finish(b, tol).expect("the brick is at rest");
+            let outer = at_rest(topo::Built::of(topo::test_support::brick::<f64>(
+                (-1.0, 2.0),
+                (-1.0, 2.0),
+                (-1.0, 2.0),
+                tol,
+            )));
+            let needle = at_rest(topo::Built::of(topo::test_support::turned_brick::<f64>(
+                size, at, tol,
+            )));
+            let cut = topo::subtract(&outer, &needle, tol).expect("the needle cavity builds");
+            cut.body().expect("a body").body.clone()
         };
-        let (s, c) = 0.7_f64.sin_cos();
-        let k = 1.0 - c;
-        let r = [
-            [c + x * x * k, x * y * k - z * s, x * z * k + y * s],
-            [y * x * k + z * s, c + y * y * k, y * z * k - x * s],
-            [z * x * k - y * s, z * y * k + x * s, c + z * z * k],
-        ];
-        let needle = at_rest(topo::Built::of(topo::test_support::mapped_cube::<f64>(
-            move |a, b, cc| {
-                let p = [a, b * w, cc * w];
-                let at = |i: usize| r[i][0] * p[0] + r[i][1] * p[1] + r[i][2] * p[2];
-                geom_core::Point3::new(at(0), at(1), at(2))
-            },
+        let roles = |c: Vec<topo::ShellClassification<f64>>| -> Vec<topo::ShellRole> {
+            c.iter().map(|c| c.role).collect()
+        };
+        let want = [topo::ShellRole::Outer, topo::ShellRole::Void];
+        assert_eq!(
+            roles(
+                topo::classify_shells(&plain, tol).expect("the certifying door reads the cavity")
+            ),
+            want
+        );
+        assert_eq!(
+            roles(
+                topo::classify_shells_structural(&plain, tol)
+                    .expect("the structural door reads the cavity at f64")
+            ),
+            want
+        );
+        // At a dual the same Boolean refuses before any shell is sorted:
+        // point containment's side at infinity reads the needle's volume
+        // off the walk's sums, which no interval certifies there.
+        let at_rest = |b| Dual64::finish(b, tol).expect("the brick is at rest");
+        let outer = at_rest(topo::Built::of(topo::test_support::brick::<Dual64>(
+            (-1.0, 2.0),
+            (-1.0, 2.0),
+            (-1.0, 2.0),
             tol,
         )));
-        let cut = topo::subtract(&outer, &needle, tol).expect("the needle cavity builds");
-        let body = &cut.body().expect("a body").body;
-        // The door names the first ray set aside at a corner or a wedge
-        // beside the volume's refusal; the refusal is the volume's.
-        let source = match topo::classify_shells_structural(body, tol)
-            .expect_err("the lane-free door reads no role for the needle cavity")
+        let needle = at_rest(topo::Built::of(topo::test_support::turned_brick::<Dual64>(
+            size, at, tol,
+        )));
+        assert!(
+            matches!(
+                topo::subtract(&outer, &needle, tol),
+                Err(topo::BooleanError::Containment(
+                    topo::PointInSolidError::VolumeUncertified
+                ))
+            ),
+            "a dual's Boolean refuses the needle cavity on its volume"
+        );
+        // The same two shells filed under one solid at the dual: the
+        // structural door reads the cavity off the walk's sums, within
+        // their stated rounding.
+        let mut cavity =
+            topo::test_support::brick::<Dual64>((-1.0, 2.0), (-1.0, 2.0), (-1.0, 2.0), tol);
+        let void = topo::test_support::turned_brick::<Dual64>(size, at, tol)
+            .revert()
+            .expect("the needle reverts");
+        topo::graft_disjoint_all_keyed(&mut cavity, &void).expect("the needle grafts");
+        let solids: Vec<_> = cavity.solids().map(|(k, _)| k).collect();
+        cavity
+            .fold_solid_into(solids[1], solids[0])
+            .expect("one solid");
+        // Raw door: the cavity filed under one solid is no finished body; the
+        // refusal read is check 10's role read at a dual, not a verdict on it.
+        let source = match topo::test_support::classify_unvalidated_structural(&cavity, tol)
+            .expect_err("a dual reads no role for the needle cavity")
         {
             topo::ShellClassifyError::Corner { volume, .. } => *volume,
             other => other,
@@ -6853,8 +6896,8 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
             ),
             "{source:?}"
         );
-        let words = "the sign of a shell's volume cannot be read: this scalar carries no \
-                     interval to certify its sums, and the volume lies within their rounding";
+        let words = "the sign of a shell's volume cannot be read: a dual carries no interval \
+                     to certify its sums, and the volume lies within their stated rounding";
         let ending = geom_core::NOT_YET_ENDING;
         assert_eq!(
             source.render(geom_brep::recourse::Reading::Build),
@@ -6869,12 +6912,6 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
             !text.contains("tolerance") && !text.contains("defect"),
             "{text}"
         );
-        let roles: Vec<topo::ShellRole> = topo::classify_shells(body, tol)
-            .expect("the certifying door reads the cavity")
-            .iter()
-            .map(|c| c.role)
-            .collect();
-        assert_eq!(roles, [topo::ShellRole::Outer, topo::ShellRole::Void]);
     }
     // A band failure is the run's configuration, not the shell-role
     // decision: the finding forwards its payload and adds no lever.
