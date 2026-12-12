@@ -12,7 +12,7 @@
 //! - a corner where the two legs' margins tie TO THE BIT, pinning the
 //!   leg rule's "ties to the incoming leg" directly rather than through
 //!   a side count;
-//! - the four-classifications-per-candidate invariance on an
+//! - reach for every candidate and fit for the corner-side ones, on an
 //!   off-lattice two-candidate corner, as a K count rather than a log;
 //! - a line×arc grid's side census under the leg rule;
 //! - **the recourse census**: over every anchor-fit entry grid A
@@ -31,7 +31,7 @@ use crate::common::{
     anchor_fit_at, anchor_fit_entries, arc_arc, close, grid_a, line_arc_grid, past_the_corner,
     past_the_corner_pin,
 };
-use geom_core::k_stats;
+use geom_core::{Sign, k_stats};
 use profile::{FilletLeg, PathError, ProfileLoop};
 
 /// The corner's anchor fit is satisfied at this radius: the loop builds,
@@ -115,27 +115,39 @@ fn an_off_lattice_pair_both_worse_on_the_outgoing_leg_reports_the_least() {
     );
 }
 
-/// **C4, as a K count on an off-lattice two-candidate corner.** Reach
-/// and fit fire twice per candidate at every corner the carriers admit
-/// — two crossings, two candidates each — whichever of them the door
-/// later reports, and nothing escalates.
+/// **Reach for every candidate, fit for a corner-side one, as a K count
+/// on an off-lattice two-candidate corner.** Reach fires on both legs of
+/// every candidate at every corner the carriers admit — two crossings,
+/// two candidates each — and fit on both legs of each candidate whose
+/// reach is not Negative on either leg: a centre past the corner rounds
+/// nothing, and its fit is not read. Nothing escalates.
 #[test]
-fn every_candidate_is_classified_four_times_off_the_lattice() {
+fn reach_classifies_every_candidate_and_fit_the_corner_side_ones() {
     let ((), rec) = k_stats::detached(|| {
         let _ = arc_arc(OFF_LATTICE_PICK_CHANGES, OFF_LATTICE_PICK_CHANGES_R);
     });
     let r = rec.recorded();
     let count = |name: &str| r.verdicts.iter().filter(|v| v.predicate == name).count();
     assert_eq!(r.escalations.len(), 0);
-    assert_eq!(
-        count("fillet_leg_reach"),
-        8,
-        "two candidates at each of two crossings"
+    let reach: Vec<Sign> = r
+        .verdicts
+        .iter()
+        .filter(|v| v.predicate == "fillet_leg_reach")
+        .map(|v| v.sign)
+        .collect();
+    assert_eq!(reach.len(), 8, "two candidates at each of two crossings");
+    let corner_side = reach
+        .chunks(2)
+        .filter(|pair| pair.iter().all(|&s| s != Sign::Negative))
+        .count();
+    assert!(
+        corner_side < 4,
+        "the corner has a candidate past it, or the row reads nothing"
     );
     assert_eq!(
         count("fillet_leg_fit"),
-        8,
-        "all four gates for every candidate"
+        2 * corner_side,
+        "fit on both legs of each corner-side candidate only"
     );
 }
 
