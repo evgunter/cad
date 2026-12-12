@@ -89,6 +89,19 @@ fn holds(row: &str, r: Result<BooleanResult<f64>, BooleanError>, want: f64) {
     assert!(line.starts_with("OK SOUND"), "{row}: {line}");
 }
 
+/// MEASUREMENT ONLY: a `ROW` line in the gate log before each row's asks.
+fn ct_row(row: &str) {
+    use std::io::Write as _;
+    if let Ok(dir) = std::env::var("CAD_GATE_LOG")
+        && let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(format!("{dir}/{}.log", std::process::id()))
+    {
+        let _ = writeln!(f, "ROW\t{row}");
+    }
+}
+
 /// The box `y ∈ [0.5, 1]`, `x ∈ [0.5, 1.5]` over `z`, along `A`'s side
 /// `y = 1`, or its mirror in `x = y` along `x = 1`, against `A`, both
 /// moved by `pose`: every op in both orders. The box is `0.5` across
@@ -109,6 +122,12 @@ fn along_the_junction(pose: &Affine3<f64>, at: &str) {
             ("y = 1", (0.5, 1.5), (0.5, 1.0)),
             ("x = 1", (0.5, 1.0), (0.5, 1.5)),
         ] {
+            if let Ok(only) = std::env::var("CT_ROW")
+                && only != format!("{z:?} {side}")
+            {
+                continue;
+            }
+            ct_row(&format!("{z:?} {side}"));
             let b = posed("the box", brick(x, y, z, tol()), pose);
             let v = (4.0 - CORNER, 0.5 * h, (0.25 - CORNER) * held);
             for (op, r, want) in every_op_both_orders(&a, &b, v, tol()) {
@@ -162,6 +181,12 @@ fn beside_the_junction(make: fn(&Affine3<f64>) -> Neighbour, open: Open) {
             (-0.5, 0.5),
         ] {
             let (h, held) = (z.1 - z.0, f64::min(z.1, 1.0) - f64::max(z.0, 0.0));
+            if let Ok(only) = std::env::var("CT_ROW")
+                && only != format!("{at} {z:?}")
+            {
+                continue;
+            }
+            ct_row(&format!("{at} {z:?}"));
             let b = posed("the box", brick((0.5, 1.5), (0.5, 1.0), z, tol()), &pose);
             let v = (va, 0.5 * h, section * held);
             for (op, r, want) in every_op_both_orders(&a, &b, v, tol()) {
