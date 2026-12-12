@@ -512,6 +512,48 @@ fn a_trim_crossing_the_knot_line_four_times_imports_in_three_pieces() {
         ),
         "the top become three faces, its eight edges twelve and two runs of the line"
     );
+    // The top's inner walls are planes holding the paraboloid's own isos,
+    // so each top edge is stated as an iso and every top piece's loop is
+    // a polygon of its chart's coordinate lines: the C's two inner corners
+    // are reflex chart corners, which the walk cuts at, so the body reads
+    // embedded at rest.
+    let tol = Tol::witness();
+    let StepImport::Solid { body, .. } =
+        import_step(&fixture("c_prism.step"), &ImportOptions::default(), tol)
+            .unwrap_or_else(|e| panic!("c_prism imports: {}", e.render()))
+    else {
+        panic!("c_prism is a solid");
+    };
+    let b = &*body;
+    let top_rows: Vec<_> = b
+        .half_edges()
+        .filter_map(|(he, _)| b.pcurve(he))
+        .map(|c| c.pcurve().clone())
+        .collect();
+    assert!(
+        top_rows.len() >= 14
+            && top_rows
+                .iter()
+                .all(|p| matches!(p, geom_brep::Pcurve::IsoLine { .. })),
+        "every spline face's row is a coordinate line: {top_rows:?}"
+    );
+    let faces: Vec<_> = b.faces().map(|(k, _)| k).collect();
+    let at_rest = topo::finish(topo::Built::of(b.clone()), tol)
+        .unwrap_or_else(|e| panic!("c_prism finishes: {e:?}"));
+    let report = topo::clearance::embedded(
+        &at_rest.geometric(),
+        faces,
+        geom_core::Band::linear(tol).expect("a band"),
+        topo::clearance::Budgets {
+            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    );
+    assert_eq!(
+        report.verdict,
+        topo::clearance::Embedding::Embedded,
+        "c_prism is embedded at rest: {report:?}"
+    );
 }
 
 /// The same chart trimmed to `x ≤ 1`: the face's right edge is the
