@@ -5694,9 +5694,9 @@ const LEAN: f64 = 2.0;
 /// reading presents them. One axis only: cut on both, the corner is at
 /// the four quarters' common corner, and each quarter holds the face
 /// opposite it across a vertex alone. A corner on a side is cut across
-/// it the same way, so each half holds it at a corner, which the corner
-/// reading presents. The axis is the one halving would take
-/// ([`Axes::Metric`]).
+/// it the same way, at its line on the axis halving takes; a later split
+/// of a half may cut it again on the other axis, as a cell is halved.
+/// The axis is the one halving would take ([`Axes::Metric`]).
 fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
     let (lo, hi) = cell.along(axis);
     injective::corner_cut(&root.boundary, &root.surface, axis, (cell.u, cell.v))

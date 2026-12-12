@@ -3389,8 +3389,11 @@ fn chart_corners(b: &Boundary) -> BTreeMap<VertexKey, [HalfLine<'_>; 2]> {
 /// (decided). It is **in the cell** where its line on `axis`, moved by
 /// whole turns to the cell on a periodic axis, lies inside the cell past
 /// the touch ([`few_ulps`]), and its other line inside the cell or on
-/// its side up to the touch: a reflex corner on a cell's side is cut at
-/// its line across that side, so each half holds it at a corner.
+/// its side up to the touch: a reflex corner on a cell's side (or a
+/// rounding inside it) is cut at its line across that side, which puts
+/// the vertex on the halves' common side as well; whether a half then
+/// reads it as a corner is the presentation's ([`rect_corners`]), and
+/// where it does not the half is split again.
 ///
 /// Only a reflex corner: a convex one strictly inside a cell is its
 /// quadrant, which a rectangle presents, and one at the end of the
@@ -6510,10 +6513,12 @@ fn rect_corners(
 ///      ([`Zero::Through`]). It names one edge of the clip at the
 ///      vertex, and only where the side's chart line is that edge's own
 ///      line or circle ([`Along::of`]);
-///    - where it names none (the clip's edge a spline's row), the
-///      rectangle's corner at that vertex, the clip on one of its two
-///      sides, as where the pair shares an edge: a point, which claims
-///      only the vertex;
+///    - where it names none (no edge of the clip at the vertex is its
+///      chart line's own line or circle, as a spline's row is; the clip
+///      collapsed; the pair sharing an edge), the rectangle's corner at
+///      that vertex where there is one ([`rect_corners`]) and the clip
+///      lies on one of its two sides, as where the pair shares an edge:
+///      a point, which claims only the vertex;
 ///    - anything else: none.
 ///
 /// **An open side ([`Clip::open`]) is never a side or a corner's side**
@@ -6616,32 +6621,32 @@ fn zero_of(
     // at two corners, which no strict reading signs: asking it is hygiene.
     // Its edges are unshared by rule 1's and 2's order, not soundness.
     // With no edge shared in reach the clip is read as the side through
-    // the vertex instead, for liveness.
+    // the vertex instead, for liveness, and the corner only where that
+    // names nothing (`held_corner`, below).
+    //
+    // `Some(held)` where the corner may be read: no clip holds its
+    // vertex (`false`), or one does, on one of its sides (`true`).
+    let readable = |c: &RectCorner| match holding(&c.vertex).as_slice() {
+        [] => Some(false),
+        [d] if d.side == c.sides.0 || d.side == c.sides.1 => Some(true),
+        _ => None,
+    };
     if points.is_empty() {
         for c in corners {
-            let v = c.vertex;
-            let on_a_side = match holding(&v).as_slice() {
-                [] => true,
-                [d] => !near_edges.is_empty() && (d.side == c.sides.0 || d.side == c.sides.1),
-                _ => false,
+            let on_a_side = match readable(c) {
+                Some(held) => !held || !near_edges.is_empty(),
+                None => false,
             };
             if on_a_side {
-                points.push(Zero::Point(c.sides.0, c.sides.1, v));
+                points.push(Zero::Point(c.sides.0, c.sides.1, c.vertex));
             }
         }
     }
-    // The corner one clip holds where the pair shares no edge in reach:
-    // read only where the side through the vertex names nothing.
     let held_corner = |v: &VertexKey| {
-        corners.iter().find_map(|c| match holding(v).as_slice() {
-            [d] if c.vertex == *v
-                && near_edges.is_empty()
-                && (d.side == c.sides.0 || d.side == c.sides.1) =>
-            {
-                Some(Zero::Point(c.sides.0, c.sides.1, *v))
-            }
-            _ => None,
-        })
+        corners
+            .iter()
+            .find(|c| c.vertex == *v && near_edges.is_empty() && readable(c) == Some(true))
+            .map(|c| Zero::Point(c.sides.0, c.sides.1, *v))
     };
     let side_through = |v: &VertexKey| {
         match holding(v).as_slice() {
@@ -45688,21 +45693,6 @@ mod presentation_rows {
         )
     }
 
-    /// **A cell in the quadrant opposite a reflex corner names the
-    /// corner its zero** ([`rect_corners`]): the face holds the whole
-    /// cell, its two edges at the vertex leave along the cell's sides
-    /// continued, so no clip holds the vertex, and its lines `u = ½`,
-    /// `v = ½` are the cell's sides. Presented with that corner point as
-    /// its zero, on the free-form sheet and on a cylinder's periodic
-    /// chart. Red if the corner is read only where two clips make it:
-    /// there the zero is none.
-    ///
-    /// A cell an ulp short of the lines on both axes names the corner
-    /// too, its rectangle moved out to the lines (red if the sides stay
-    /// where the cell has them: the corner would be an ulp off the
-    /// vertex). A line inside the cell by an ulp, or past the touch
-    /// outside it, names no zero (red if the touch is dropped, or read
-    /// both ways).
     /// **A cell beside a reflex corner, one clip holding the vertex and
     /// no edge shared, names the corner where no side through the vertex
     /// is read** ([`zero_of`]): [`notched`]'s cell below edge 2 (`v = ½`,
@@ -45743,6 +45733,21 @@ mod presentation_rows {
         );
     }
 
+    /// **A cell in the quadrant opposite a reflex corner names the
+    /// corner its zero** ([`rect_corners`]): the face holds the whole
+    /// cell, its two edges at the vertex leave along the cell's sides
+    /// continued, so no clip holds the vertex, and its lines `u = ½`,
+    /// `v = ½` are the cell's sides. Presented with that corner point as
+    /// its zero, on the free-form sheet and on a cylinder's periodic
+    /// chart. Red if the corner is read only where two clips make it:
+    /// there the zero is none.
+    ///
+    /// A cell an ulp short of the lines on both axes names the corner
+    /// too, its rectangle moved out to the lines (red if the sides stay
+    /// where the cell has them: the corner would be an ulp off the
+    /// vertex). A line inside the cell by an ulp, or past the touch
+    /// outside it, names no zero (red if the touch is dropped, or read
+    /// both ways).
     #[test]
     fn a_cell_opposite_a_reflex_corner_names_the_corner() {
         let opposite = ((0.25, 0.5), (0.25, 0.5));

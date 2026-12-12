@@ -10,16 +10,22 @@ use step_import::{ImportOptions, StepImport, import_step};
 use topo::construction::Construct;
 
 /// The `work/exch/a-placed-step-instance-with-a-plane-nurbs-edge-refuses-at-transform`
-/// ask: a placed instance carrying the M7-8 class imports. With the
-/// lane taken out of `transform_rigid` it refuses at `Placement`, on the
-/// wall's edges.
+/// ask: a placed instance of a NURBS wall meeting planes imports.
+/// `transform_rigid` now carries every certificate as data and decides
+/// nothing, so no lane sits in it to take out; what this row pins is the
+/// placed body's rims and the native doors after it.
 ///
 /// The input is a committed document: the unit cube with its `y = 0`
 /// face a biquadratic NURBS wall bowed to `y = −0.25` and that face's
 /// four rims restated as M7-8 intersections, its other chords still the
 /// scaffolds of `topo::test_support::geometric_cube`. That body is not
 /// at rest (tier 2 names the scaffolds), so the export door, which takes
-/// a finished body, cannot write it; the file is what it wrote.
+/// a finished body, cannot write it; the file is what it wrote. Each rim
+/// lies on a boundary row or column of the wall in its cap's plane, so
+/// the import states all four as the wall's isos (`Chart`, an `IsoLine`
+/// image in the wall's chart) and none as an M7-8 `Intersection`: the
+/// placed instance no longer carries that class, and this file no
+/// longer moves one through the placement.
 #[test]
 fn a_placed_m7_8_instance_imports() {
     let text = std::fs::read_to_string(concat!(
@@ -32,14 +38,14 @@ fn a_placed_m7_8_instance_imports() {
         Ok(StepImport::Wireframe { .. }) => panic!("expected a solid"),
         Err(e) => panic!("placed import refused: {e:?}"),
     };
-    let m7_8 = placed
-        .curves()
-        .filter(|(_, c)| {
-            matches!(c, topo::CurveGeom::Certified(c)
-                if rim(c.description(), c.carrier()))
-        })
-        .count();
-    assert!(m7_8 > 0, "the placed instance carries the M7-8 class");
+    assert_eq!(
+        rims(&placed),
+        Rims {
+            isos: 4,
+            sections: 0
+        },
+        "the placed instance's four rims are the wall's isos"
+    );
     // The rotation by a quarter turn about z and the (5, 3, 2) shift.
     for (_, p) in placed.points() {
         assert!(
@@ -47,43 +53,58 @@ fn a_placed_m7_8_instance_imports() {
             "{p:?}"
         );
     }
-    re_mints_the_class(placed.clone().into_body(), m7_8);
-    offsets_beside_the_wall(&placed, m7_8);
+    re_mints_the_rims(placed.clone().into_body(), 4);
+    offsets_beside_the_wall(&placed, 4);
 }
 
-/// Whether a curve is of the class: a rim where a cap plane meets the
-/// NURBS wall, on a spline carrier, stated as the pair's intersection
-/// (the M7-8 statement) or in a chart (the wall's iso, as the importer
-/// states a section on a level row of the wall).
-fn rim(description: &geom_brep::EdgeDescription<f64>, carrier: &geom::Curve3<f64>) -> bool {
-    matches!(
-        description,
-        geom_brep::EdgeDescription::Intersection { .. } | geom_brep::EdgeDescription::Chart(_)
-    ) && matches!(carrier, geom::Curve3::Nurbs(_))
+/// The wall's rims on spline carriers, by statement: the wall's iso (a
+/// `Chart` edge whose image in a NURBS chart is an `IsoLine`) or the
+/// pair's section (an M7-8 `Intersection`).
+#[derive(Debug, PartialEq, Eq)]
+struct Rims {
+    isos: usize,
+    sections: usize,
 }
 
-/// How many M7-8 edges `body` holds.
-fn class_count(body: &topo::Body<f64>) -> usize {
-    body.curves()
-        .filter(|(_, c)| {
-            matches!(c, topo::CurveGeom::Certified(c)
-                if rim(c.description(), c.carrier()))
-        })
-        .count()
+fn rims(body: &topo::Body<f64>) -> Rims {
+    let surfaces: std::collections::BTreeMap<_, _> = body.described_surfaces().collect();
+    let mut rims = Rims {
+        isos: 0,
+        sections: 0,
+    };
+    for (_, c) in body.curves() {
+        let topo::CurveGeom::Certified(c) = c else {
+            continue;
+        };
+        if !matches!(c.carrier(), geom::Curve3::Nurbs(_)) {
+            continue;
+        }
+        match c.description() {
+            geom_brep::EdgeDescription::Chart(chart)
+                if matches!(surfaces.get(&chart.surface), Some(geom::Surface::Nurbs(_)))
+                    && matches!(chart.pcurve, geom_brep::Pcurve::IsoLine { .. }) =>
+            {
+                rims.isos += 1;
+            }
+            geom_brep::EdgeDescription::Intersection { .. } => rims.sections += 1,
+            _ => {}
+        }
+    }
+    rims
 }
 
-/// The planar faces that meet the wall along an M7-8 edge (the two caps
-/// the wall's rims lie in), offset through `replace_face_offset`, whose
-/// re-chart re-certifies the rim on the moved cap through the lane.
-/// Inward the cap plane still crosses the wall's patch, so the offset
-/// succeeds and the class survives; outward by `0.25` the plane misses
-/// the patch, which ends at the cap, by exactly that distance, and the
-/// lane refuses the moved rim with the measured gap (`OnLocus`).
-/// A rim the import stated as the wall's level-row iso is restated as
-/// the moved pair's section (`replace_face`'s neighbour-chart arm):
-/// once the plane moves the row is whatever that section is, and the
-/// must-carry re-ask the arm makes otherwise has no curvature arm on a
-/// spline wall, so it escalated the inward offset.
+/// The planar faces that meet the wall along a rim (the caps the
+/// wall's rims lie in), offset through `replace_face_offset`. The
+/// moved cap's rim, the wall's iso before, is restated as the moved
+/// pair's section (`replace_face`'s neighbour-chart arm): once the plane
+/// moves the row is whatever that section is. Inward the cap plane still
+/// crosses the wall's patch, so the offset succeeds with that one rim an
+/// M7-8 `Intersection` and the others still isos (red without the
+/// restatement: the must-carry re-ask that arm makes otherwise has no
+/// curvature arm on a spline wall, and escalates `dihedral_arm`);
+/// outward by `0.25` the plane misses the patch, which ends at the cap,
+/// by exactly that distance, and the lane refuses the moved rim with the
+/// measured gap (`OnLocus`).
 fn offsets_beside_the_wall(body: &topo::Body<f64>, count: usize) {
     let tol = Tol::witness();
     let wall = body
@@ -104,12 +125,19 @@ fn offsets_beside_the_wall(body: &topo::Body<f64>, count: usize) {
                 .find(|&f| f != wall)
         })
         .collect();
-    assert_eq!(caps.len(), count, "one cap beside each M7-8 edge");
+    assert_eq!(caps.len(), count, "one cap beside each rim");
     for cap in caps {
         let mut inward = body.clone();
         topo::replace_face_offset(&mut inward, cap, -0.25, tol)
             .unwrap_or_else(|e| panic!("cap {cap:?} offsets inward: {e:?}"));
-        assert_eq!(class_count(&inward), count, "the class survives the offset");
+        assert_eq!(
+            rims(&inward),
+            Rims {
+                isos: count - 1,
+                sections: 1
+            },
+            "the moved cap's rim is the moved pair's section, the others the wall's isos"
+        );
         let mut outward = body.clone();
         match topo::replace_face_offset(&mut outward, cap, 0.25, tol) {
             Err(topo::ReplaceFaceError::Op {
@@ -129,40 +157,39 @@ fn offsets_beside_the_wall(body: &topo::Body<f64>, count: usize) {
     }
 }
 
-/// The imported class re-mints through the plain edge doors at `f64`:
-/// each M7-8 edge re-describes with its own restated spec through
-/// `set_edge_curve`, then one splits through `split_edge` into two of
-/// the class. Both doors read the lane off `f64`'s policy.
-fn re_mints_the_class(mut body: topo::Body<f64>, count: usize) {
-    let class: Vec<_> = body
+/// The imported rims re-mint through the plain edge doors at `f64`:
+/// each re-describes with its own restated spec through
+/// `set_edge_curve`, then one splits through `split_edge` into two isos
+/// of the wall.
+fn re_mints_the_rims(mut body: topo::Body<f64>, count: usize) {
+    let isos: Vec<_> = body
         .edges()
         .filter_map(|(k, e)| match body.get_curve_geom(e.curve) {
-            Some(topo::CurveGeom::Certified(c)) if rim(c.description(), c.carrier()) => {
+            Some(topo::CurveGeom::Certified(c))
+                if matches!(c.carrier(), geom::Curve3::Nurbs(_))
+                    && matches!(c.description(), geom_brep::EdgeDescription::Chart(_)) =>
+            {
                 Some((k, c.restated_spec()))
             }
             _ => None,
         })
         .collect();
-    assert_eq!(class.len(), count);
-    for (edge, spec) in &class {
+    assert_eq!(isos.len(), count);
+    for (edge, spec) in &isos {
         body.set_edge_curve(*edge, spec.clone(), Tol::witness())
             .unwrap_or_else(|e| panic!("imported edge {edge:?} re-describes: {e:?}"));
     }
-    let (edge, spec) = &class[0];
+    let (edge, spec) = &isos[0];
     let mid = (spec.param_start + spec.param_end) * 0.5;
     body.split_edge(*edge, mid, Tol::witness())
         .unwrap_or_else(|e| panic!("imported edge {edge:?} splits: {e:?}"));
-    let after = body
-        .curves()
-        .filter(|(_, c)| {
-            matches!(c, topo::CurveGeom::Certified(c)
-                if rim(c.description(), c.carrier()))
-        })
-        .count();
     assert_eq!(
-        after,
-        count + 1,
-        "both children of the split are of the class"
+        rims(&body),
+        Rims {
+            isos: count + 1,
+            sections: 0
+        },
+        "both children of the split are the wall's isos"
     );
 }
 

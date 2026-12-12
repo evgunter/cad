@@ -69,3 +69,15 @@ offset on an imported body escalated `dihedral_arm`
 (`placed_m7_8_instance`). The moved rim is a level row again where the
 wall holds the move, so this site loses the iso the same way the two
 above do.
+
+## Against the selector ruling (2026-12-10, PR 8898 review)
+
+With PR 8898 the same plane × spline-wall section carries two
+selectors: an imported body states it as the wall's iso (`Chart`, an
+`IsoLine`), its native twin as an `Intersection` with a `Witness`
+selector. Ev's selector ruling of 2026-10-16 (a curve known in advance
+has a structural selector, and a native body and its import carry the
+same one) is what this row's fix restores; until it lands the two paths
+disagree for the same section. Both reviewers of PR 8898 named it; the
+code is unchanged there by decision, and whether P2 is this row's band
+is a question for the orchestrator.

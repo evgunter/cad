@@ -1564,7 +1564,29 @@ fn trim_rectangle<T: Decide + Bounds + CertifiedEnclosure>(
     }
     let sides = match <[Side; 4]>::try_from(sides) {
         Ok(sides) => sides,
-        Err(sides) if sides.len() > 4 && jumps.is_empty() => return Ok(None),
+        Err(sides) if sides.len() > 4 && jumps.is_empty() => {
+            // A polygon walked once meets each of its corners once; a
+            // rectangle walked twice (eight sides) repeats its own, and
+            // the trimmed lane would count its area twice. Repeated
+            // corners are the cheap check, not a simplicity proof.
+            let corner = |k: usize| {
+                let (a, b) = (sides[k], sides[(k + 1) % sides.len()]);
+                let (u, v) = if a.axis == geom_brep::ChartAxis::U {
+                    (a.value, b.value)
+                } else {
+                    (b.value, a.value)
+                };
+                (u.to_bits(), v.to_bits())
+            };
+            let corners: std::collections::BTreeSet<_> = (0..sides.len()).map(corner).collect();
+            if corners.len() < sides.len() {
+                return Err(refuse(
+                    "the NURBS-face boundary meets one of its chart corners twice — a \
+                     multiply-wound region is outside both lanes",
+                ));
+            }
+            return Ok(None);
+        }
         Err(_) => {
             return Err(refuse(
                 "the NURBS-face boundary is not four sides of its chart — a trimmed \
@@ -2907,48 +2929,60 @@ mod tests {
 
         /// The two scalars a loop is read at, each reading its loop.
         trait Reads: geom_core::Decide {
-            fn read(rows: Vec<LiftedRow<Self>>) -> Result<TrimRectangle, PropsError> {
-                Self::read_collapsed(rows, &[])
+            /// The loop's rectangle; `Ok(None)` where it is a polygon of
+            /// the trimmed lane.
+            fn read_loop(rows: Vec<LiftedRow<Self>>) -> Result<Option<TrimRectangle>, PropsError> {
+                Self::read_collapsed_loop(rows, &[])
             }
-            fn read_collapsed(
+            fn read_collapsed_loop(
                 rows: Vec<LiftedRow<Self>>,
                 collapsed: &[(geom_brep::ChartSide, f64)],
-            ) -> Result<TrimRectangle, PropsError>;
-        }
-
-        impl Reads for f64 {
+            ) -> Result<Option<TrimRectangle>, PropsError>;
+            /// The loop's rectangle, where the row asks for one.
             fn read_collapsed(
                 rows: Vec<LiftedRow<Self>>,
                 collapsed: &[(geom_brep::ChartSide, f64)],
             ) -> Result<TrimRectangle, PropsError> {
+                Self::read_collapsed_loop(rows, collapsed).map(|r| {
+                    r.unwrap_or_else(|| panic!("{}: a polygon, not a rectangle", Self::NAME))
+                })
+            }
+        }
+
+        impl Reads for f64 {
+            fn read_collapsed_loop(
+                rows: Vec<LiftedRow<Self>>,
+                collapsed: &[(geom_brep::ChartSide, f64)],
+            ) -> Result<Option<TrimRectangle>, PropsError> {
                 trim_rectangle(&Lift::stated_for_tests(rows, closed()), collapsed)
-                    .and_then(|r| r.ok_or(POLYGON))
             }
         }
 
         impl Reads for Interval {
-            fn read_collapsed(
+            fn read_collapsed_loop(
                 rows: Vec<LiftedRow<Self>>,
                 collapsed: &[(geom_brep::ChartSide, f64)],
-            ) -> Result<TrimRectangle, PropsError> {
+            ) -> Result<Option<TrimRectangle>, PropsError> {
                 trim_rectangle(&Lift::stated_for_tests(rows, closed()), collapsed)
-                    .and_then(|r| r.ok_or(POLYGON))
             }
         }
 
         fn read<T: Reads>(rows: Vec<LiftedRow<T>>) -> Result<TrimRectangle, PropsError> {
-            T::read(rows)
+            T::read_collapsed(rows, &[])
         }
 
-        /// A loop read as a polygon of the trimmed lane, as these rows
-        /// spell it among the refusals.
-        const POLYGON_SAYS: &str = "a polygon of the trimmed lane";
-        const POLYGON: PropsError = PropsError::QuadratureUnsupported { what: POLYGON_SAYS };
-
         fn refused<T: Reads>(rows: Vec<LiftedRow<T>>, says: &str) {
-            match read(rows) {
+            match T::read_loop(rows) {
                 Err(PropsError::QuadratureUnsupported { what }) if what.contains(says) => {}
                 other => panic!("{}: refused, saying {says:?}: {other:?}", T::NAME),
+            }
+        }
+
+        /// A loop the rectangle lane hands to the trimmed lane.
+        fn polygon_of_the_trimmed_lane<T: Reads>(rows: Vec<LiftedRow<T>>) {
+            match T::read_loop(rows) {
+                Ok(None) => {}
+                other => panic!("{}: a polygon of the trimmed lane: {other:?}", T::NAME),
             }
         }
 
@@ -3137,7 +3171,21 @@ mod tests {
                     (1.0, 1.0),
                     (0.0, 1.0),
                 ]);
-                refused::<T>(notch, POLYGON_SAYS);
+                polygon_of_the_trimmed_lane::<T>(notch);
+                // The square walked twice: eight alternating sides that
+                // meet each corner twice, refused rather than handed to
+                // the trimmed lane, which would count the area twice.
+                let twice = polygon::<T>(&[
+                    (0.0, 0.0),
+                    (1.0, 0.0),
+                    (1.0, 1.0),
+                    (0.0, 1.0),
+                    (0.0, 0.0),
+                    (1.0, 0.0),
+                    (1.0, 1.0),
+                    (0.0, 1.0),
+                ]);
+                refused::<T>(twice, "meets one of its chart corners twice");
                 // A step with no riser: the bottom's two pieces on two rows.
                 let mut stepped = polygon::<T>(&SQUARE);
                 stepped.splice(

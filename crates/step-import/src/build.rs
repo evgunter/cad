@@ -82,8 +82,9 @@ pub(crate) enum Description {
     Intersection,
     /// The tangential contact of the two surfaces.
     Tangent,
-    /// A spline wall's boundary column or row: its chart image on the
-    /// built carrier's parameter.
+    /// A spline wall's iso, a boundary column or row or an interior row
+    /// a plane holds ([`level_iso`]): its chart image on the built
+    /// carrier's parameter.
     Iso {
         /// The wall.
         wall: Side,
@@ -189,6 +190,21 @@ struct Chosen {
 }
 
 impl Chosen {
+    /// An edge described as `wall`'s iso `map`, carried on `carrier`, the
+    /// whole iso ([`cap_row`], [`level_iso`]).
+    fn wall_iso(wall: Side, carrier: Curve3<f64>, map: IsoMap) -> Self {
+        Self {
+            iso: Some(map),
+            ..Self::built(
+                Description::Iso {
+                    wall,
+                    image: map.whole(),
+                },
+                carrier,
+            )
+        }
+    }
+
     /// An edge whose description builds its carrier now.
     fn built(description: Description, carrier: Curve3<f64>) -> Self {
         Self {
@@ -764,8 +780,8 @@ fn spline_pair(
 }
 
 /// **A plane × wall section that is the wall's own iso** is stated as
-/// that iso: where the wall's net is level in the plane's normal, the
-/// section the kernel builds is the wall's row at the plane's root
+/// that iso: where the wall's net is level in the plane's normal, bit
+/// for bit, the section is the wall's row at the plane's root
 /// ([`topo::plane_wall_level_row`]), known in advance, so the edge is
 /// described as it ([`Description::Iso`]) and carried on the whole row,
 /// on its own parameter or run back, uncut, as a cap's rim is
@@ -803,16 +819,7 @@ fn level_iso(
         column: matches!(fixed, geom_brep::ChartAxis::U),
         running,
     };
-    Ok(Some(Chosen {
-        iso: Some(map),
-        ..Chosen::built(
-            Description::Iso {
-                wall,
-                image: map.whole(),
-            },
-            carrier,
-        )
-    }))
+    Ok(Some(Chosen::wall_iso(wall, carrier, map)))
 }
 
 /// Whether two planes an edge lies on cross: the sine of their normals'
@@ -1667,16 +1674,7 @@ fn cap_row(
         })
         .collect();
     let structure = |source| StepImportError::WallColumnStructure { id, source };
-    let chosen = |wall, carrier, map: IsoMap| Chosen {
-        iso: Some(map),
-        ..Chosen::built(
-            Description::Iso {
-                wall,
-                image: map.whole(),
-            },
-            carrier,
-        )
-    };
+    let chosen = Chosen::wall_iso;
     for &(wall, net) in &walls {
         let cap = match (wall, sa, sb) {
             (
@@ -2412,13 +2410,17 @@ fn singular_point(
     Ok((file.read(STEP_VERTEX_BUILT, point.distance(printed)) == Read::Zero).then_some(point))
 }
 
-/// **An end of a wall's iso a vertex stands at**: an edge whose
-/// description is a spline wall's boundary column or row spans the whole
-/// iso, so its ends are the iso's ends, fixed by the description (the
+/// **An end of a wall's iso a vertex stands at**: an edge described as
+/// a spline wall's iso (a boundary column or row, or an interior row a
+/// plane holds) is carried on the whole iso, whose domain ends are fixed
+/// by the description: where the iso meets the wall's own boundary (the
 /// corner of a knot-split wall's piece among them, where a crease line
-/// meets the wall's rim). The one end the printed point reads Zero
-/// against at the file's band; none where both do (a closed iso) or
-/// neither.
+/// meets the wall's rim). The edge need not span the whole iso (an
+/// interior row may end at a third face), so this reads only the iso's
+/// ends: the one the printed point reads Zero against at the file's
+/// band, which the file cannot tell from the vertex; none where both do
+/// (a closed iso) or neither, and a vertex inside the iso's domain is
+/// [`rooted`].
 fn iso_end(
     chosen: &BTreeMap<u64, Chosen>,
     edges: &[u64],

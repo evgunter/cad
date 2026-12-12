@@ -3414,11 +3414,17 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         // neighbour, whose pair the rule is asked; it stores what the
         // rule reads, declared or not.
         //
-        // A level row of an unmoved spline wall beside a moved plane is
-        // the pair's section, not an iso known in advance: once the
-        // plane moves, the row is whatever the new section is (Ev's
-        // selector ruling, 2026-10-16), so it is restated as that
-        // section, as an `Intersection` edge beside the plane is.
+        // An iso line of an unmoved spline wall beside a moved plane (any
+        // `IsoLine` image: a level row a plane held, a cap rim, a
+        // boundary column) is restated as the pair's section, as an
+        // `Intersection` edge beside the plane is: once the plane moves,
+        // the edge is whatever the new section is, no iso known in
+        // advance (Ev's selector ruling, 2026-10-16). Sound because this
+        // arm is reached only where the wall holds the move
+        // (`holds_the_move`, above): the transported carrier stays on
+        // the wall and on the moved plane, so the witness at its middle
+        // picks the branch it lies on. The must-carry re-ask the arm
+        // makes otherwise has no curvature arm on a spline wall.
         EdgeDescription::Chart(ref c) => {
             neighbour_section(c.surface)?;
             let held = body.get_surface(c.surface).unwrap_or_else(|miss| {
