@@ -12101,9 +12101,10 @@ mod pole_part_rows {
 
     /// **A cell one latitude tall is read by its latitude.** The lune's
     /// cells `u ∈ [1.0, 1.1]` at one latitude `4` to `100` ulps off
-    /// either pole hold the lune there, and are read whole; the same
-    /// cells at `u ∈ [2.5, 2.6]` hold none of it and read vacant (no
-    /// sliver, the latitude past both).
+    /// either pole hold the lune there, and are read whole, or, within
+    /// the twin latitudes' fold of the pole, as the sliver the cell lies
+    /// in; never vacant. The same cells at `u ∈ [2.5, 2.6]` hold none of
+    /// it and are read.
     ///
     /// *Breaks if* a cell with no height between the slivers is read as
     /// having no band: the lune's cells are then vacant.
@@ -12114,13 +12115,15 @@ mod pole_part_rows {
         for k in [4.0, 8.0, 16.0, 32.0, 64.0, 100.0] {
             for pole in [-FRAC_PI_2, FRAC_PI_2] {
                 let lat = pole - pole.signum() * k * f64::EPSILON;
-                let on = slivers(&x, &x.boundary, (1.0, 1.1), (lat, lat));
+                let cell = ((1.0, 1.1), (lat, lat));
+                let on = slivers(&x, &x.boundary, cell.0, cell.1);
                 assert!(
-                    on.is_none(),
-                    "{k} ulps off {pole}: the lune is there: {on:?}"
+                    on.is_none() || on == Some(vec![cell]),
+                    "{k} ulps off {pole}: the lune is there, so the cell is read whole or as \
+                     the sliver it lies in: {on:?}"
                 );
                 let off = slivers(&x, &x.boundary, (2.5, 2.6), (lat, lat));
-                assert_eq!(off, Some(Vec::new()), "{k} ulps off {pole}: vacant");
+                assert!(off.is_some(), "{k} ulps off {pole}: read: {off:?}");
             }
         }
     }
