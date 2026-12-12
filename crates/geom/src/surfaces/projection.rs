@@ -282,7 +282,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             // metres through the chart, read at `f64` on the speeds'
             // brackets, as the curve's is.
             let moved = (j.du.map(mid) * (un - u) + j.dv.map(mid) * (vn - v)).norm();
-            if let Some((su, sv)) = progress.step((u, v), moved) {
+            if let Some((su, sv)) = progress.read((u, v), dist, moved) {
                 let Some(win) = self.window_at(su, sv) else {
                     break;
                 };

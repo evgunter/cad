@@ -233,7 +233,7 @@ macro_rules! nurbs_project {
                     iterations += 1;
                     // Acceptance: the iteration's progress (domain-end
                     // feet land here — module docs).
-                    if let Some(at) = progress.step(t, ((tn - t) * speed).abs()) {
+                    if let Some(at) = progress.read(t, dist, ((tn - t) * speed).abs()) {
                         let Some(span) = self.span_at(at) else {
                             break;
                         };

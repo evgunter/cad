@@ -69,20 +69,19 @@
 //! # Where Newton stops: on its own progress
 //!
 //! Besides the cosine condition, an iteration stops when its own
-//! iterates stop improving ([`Progress`]). Its measure of progress is
-//! the length of its step in metres, read through the chart: near a
-//! regular foot Newton's step is its own reading of how far the iterate
-//! stands from the foot, and it falls quadratically there until the
-//! arithmetic ends the fall. So the iteration stops where the step is
-//! no shorter than the shortest step so far on two iterations in a row,
-//! once it has fallen at least once, and the foot is the iterate the
-//! shortest step was taken from; or where a step is exactly zero (a
-//! clamp at the domain's edge pins the parameter, or the iterate is
-//! Newton's fixed point), and the foot is that iterate. No length is
-//! compared with a threshold, so a point a kilometre from the origin
-//! stops where its steps do, as a point near it does. A run whose step
-//! never falls (an iteration oscillating or wandering from its seed)
-//! never stops on progress and spends the budget.
+//! iterates stop improving ([`Progress`]). An iterate improves where it
+//! brings a shorter step (the length in metres of Newton's step from
+//! it, read through the chart: near a regular foot it is Newton's own
+//! reading of how far the iterate stands from the foot, and it falls
+//! quadratically there) or a smaller distance from the query point than
+//! every iterate before it. Two iterates in a row that improve on
+//! neither end the run, and the foot is the nearest iterate. An exact
+//! zero step ends it at once, at that iterate: a clamp at the domain's
+//! edge pins the parameter, or the iterate is Newton's fixed point. No
+//! length is compared with a threshold, so a point a kilometre from the
+//! origin stops where its iterates stop improving, as a point near it
+//! does; where the arithmetic ends the fall, the iterates circle within
+//! its noise and the run stops there.
 //!
 //! # Non-convergence
 //!
@@ -150,54 +149,60 @@ pub const PROJECT_MAX_ITERS: usize = 32;
 /// seeds, a surface span cell gets this many squared.
 pub const PROJECT_SEEDS_PER_SPAN: usize = 8;
 
-/// **Newton's progress, read off its own steps** (module docs, "Where
-/// Newton stops"): fed each step's length in metres with the iterate
-/// it was taken from, it answers the foot once the steps stop falling.
+/// **Newton's progress, read off its own iterates** (module docs,
+/// "Where Newton stops"): fed each iterate with its distance from the
+/// query point and the length in metres of the step taken from it, it
+/// answers the foot once the iterates stop improving.
 ///
-/// It terminates within the budget it is read under: every step
-/// either falls below the shortest so far or counts toward the two
-/// that end the run, and a NaN length does neither, so poison spends
-/// the budget and refuses.
+/// It terminates within the budget it is read under: every iterate
+/// either improves on the best so far or counts toward the two that end
+/// the run, and an iterate whose distance or step is not a number does
+/// neither, so poison spends the budget and refuses.
 pub(crate) struct Progress<P: Copy> {
-    /// The shortest step so far, and the iterate it was taken from.
-    least: Option<(f64, P)>,
-    /// Whether a step has fallen below an earlier one.
-    fell: bool,
-    /// Steps in a row no shorter than `least`.
+    /// The shortest step so far.
+    step: f64,
+    /// The least distance so far, and the iterate that holds it.
+    nearest: Option<(f64, P)>,
+    /// Iterates in a row that improved on neither.
     idle: u8,
 }
 
 impl<P: Copy> Progress<P> {
     pub(crate) const fn new() -> Self {
         Self {
-            least: None,
-            fell: false,
+            step: f64::INFINITY,
+            nearest: None,
             idle: 0,
         }
     }
 
-    /// Reads a step of `length` metres taken from `at`: the foot where
-    /// the iteration has stopped on its progress, else `None`.
-    pub(crate) fn step(&mut self, at: P, length: f64) -> Option<P> {
+    /// Reads the iterate `at`, standing `distance` metres from the query
+    /// point, whose step is `length` metres long: the foot where the
+    /// iteration has stopped on its progress, else `None`.
+    pub(crate) fn read(&mut self, at: P, distance: f64, length: f64) -> Option<P> {
         if length == 0.0 {
             return Some(at);
         }
-        match self.least {
-            None if !length.is_nan() => self.least = Some((length, at)),
-            Some((least, _)) if length < least => {
-                self.least = Some((length, at));
-                self.fell = true;
-                self.idle = 0;
-            }
-            Some((least, best)) if length >= least => {
-                self.idle += 1;
-                if self.fell && self.idle >= 2 {
-                    return Some(best);
-                }
-            }
-            _ => {}
+        if length.is_nan() || distance.is_nan() {
+            return None;
         }
-        None
+        let shorter = length < self.step;
+        let nearer = self.nearest.is_none_or(|(d, _)| distance < d);
+        if shorter {
+            self.step = length;
+        }
+        if nearer {
+            self.nearest = Some((distance, at));
+        }
+        if shorter || nearer {
+            self.idle = 0;
+            return None;
+        }
+        self.idle += 1;
+        if self.idle < 2 {
+            return None;
+        }
+        self.nearest.map(|(_, foot)| foot)
     }
 }
 
