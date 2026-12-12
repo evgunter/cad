@@ -4434,7 +4434,6 @@ impl<'c, T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure> Limb2Net
         })?;
         let size = projected::NetSize {
             width: net.width(),
-            rounding: net.rounding(),
             extent: net.extent(),
         };
         let hull = projected::ProjectedHull {
@@ -4914,7 +4913,6 @@ mod limb2_quick {
     pub(super) struct Part {
         pub(super) hull: SpanHull,
         width: f64,
-        rounding: f64,
         boxed: Option<[(f64, f64); 3]>,
     }
 
@@ -4975,7 +4973,6 @@ mod limb2_quick {
                 signed: (0.0, 0.0),
             },
             width: 0.0,
-            rounding: 0.0,
             boxed: None,
         }
     }
@@ -5103,7 +5100,6 @@ mod limb2_quick {
             Some(Part {
                 hull,
                 width: net.width(),
-                rounding: net.rounding(),
                 boxed: net.control_box(),
             })
         };
@@ -5170,7 +5166,6 @@ mod limb2_quick {
             });
         let size = NetSize {
             width: cleared.iter().map(|p| p.width).fold(0.0, widest),
-            rounding: cleared.iter().map(|p| p.rounding).fold(0.0, widest),
             extent: boxed.map_or(f64::NAN, |b| crate::carrier_net::diagonal(&b)),
         };
         let hull = ProjectedHull {
@@ -18013,7 +18008,7 @@ mod limb2_memo_rows {
                 (
                     read.upper.to_bits(),
                     read.size.width.to_bits(),
-                    read.size.rounding.to_bits(),
+                    read.size.extent.to_bits(),
                 )
             },
         )
@@ -18036,7 +18031,7 @@ mod limb2_memo_rows {
             (
                 r.upper.to_bits(),
                 r.size.width.to_bits(),
-                r.size.rounding.to_bits()
+                r.size.extent.to_bits()
             ),
             "{at_iv}"
         );
@@ -18119,11 +18114,11 @@ mod limb2_quick_rows {
     ) -> String {
         match read {
             Ok(r) => format!(
-                "{:?} {:x} {:x} {:x} {:x}",
+                "{:?} {:?} {:x} {:x} {:x}",
                 r.offset,
+                r.stop,
                 r.upper.to_bits(),
                 r.size.width.to_bits(),
-                r.size.rounding.to_bits(),
                 r.size.extent.to_bits()
             ),
             Err(e) => format!("{e:?}"),
@@ -18241,7 +18236,7 @@ mod limb2_quick_rows {
                 (
                     r.upper.to_bits(),
                     r.size.width.to_bits(),
-                    r.size.rounding.to_bits(),
+                    r.size.extent.to_bits(),
                 )
             },
         )
@@ -18264,7 +18259,7 @@ mod limb2_quick_rows {
             (
                 r.upper.to_bits(),
                 r.size.width.to_bits(),
-                r.size.rounding.to_bits()
+                r.size.extent.to_bits()
             ),
             "{at_iv}"
         );

@@ -392,37 +392,47 @@ fn a_part_moved_a_kilometre_reads_as_at_the_origin() {
     }
 }
 
-/// Limb 2's kernel limit on `got`: its operand, bound, width and extent.
+/// The band of a run at the least `ε` the session box admits at `K = 10`.
+fn least_band() -> Band {
+    Band::new(2e-13, 2e-12).unwrap()
+}
+
+/// Limb 2's kernel limit on `got`: its operand, bound, stop and extent.
 fn kernel_limit(
     got: &Result<EdgeCurve<f64>, CertifyError>,
-) -> Option<(geom::SurfaceKind, f64, f64, f64)> {
+) -> Option<(geom::SurfaceKind, f64, geom_brep::HullStop, f64)> {
     match got {
         Err(CertifyError::AnalyticRung3(AnalyticRung3Refusal::KernelLimit {
             operand,
             bound,
-            width,
+            stop,
             extent,
             ..
-        })) => Some((*operand, *bound, *width, *extent)),
+        })) => Some((*operand, *bound, *stop, *extent)),
         _ => None,
     }
 }
 
-/// **A long line between two planes, past the session box, is the
-/// kernel's limit**: a 12 km line where two skew planes cross, at the
-/// gate's finest band. Its distance from each plane is affine along it,
-/// so the sup is at an end, and each end's distance is measured in
-/// certification arithmetic, the data lifted through its certified
-/// brackets. At 12 km that enclosure is `[0, 9.1e-12]`, the data's own
-/// rounding: it reaches zero, so it is only an upper bound, which says
-/// nothing about the input, and the composite's stall stands — at `f64`
-/// the kernel's limit ([`AnalyticRung3Refusal::KernelLimit`]), never the
+/// `unit(v)`.
+fn unit(v: Vec3<f64>) -> Vec3<f64> {
+    v / v.norm()
+}
+
+/// **A line between planes across the session box, at the least
+/// admitted `ε`, is the kernel's limit**: two skew planes cross on a line
+/// through `(0.3, −0.2, 0.1)`, and the edge runs 1200 m either way along
+/// it, every coordinate inside the box. Its distance from each plane is
+/// affine along it, so the sup is at an end, and each end's distance is
+/// measured in certification arithmetic, the data lifted through its
+/// certified brackets. That enclosure reaches zero, so it is only an
+/// upper bound, which says nothing about the input, and the composite's
+/// stall stands: the kernel's limit
+/// ([`AnalyticRung3Refusal::KernelLimit`]) on the stall, never the
 /// measured escalation. Red under an ends rule read in round-to-nearest
-/// `f64` (which passed this line on dot products rounding past the band),
-/// and under one that escalates on an end enclosure reaching zero.
+/// `f64`, and under one that escalates on an end enclosure reaching
+/// zero.
 #[test]
-fn a_twelve_kilometre_line_between_planes_refuses_as_the_kernel_limit() {
-    let unit = |v: Vec3<f64>| v / v.norm();
+fn a_line_across_the_box_between_planes_refuses_as_the_kernel_limit() {
     let at = Point3::new(0.3, -0.2, 0.1);
     let (n1, n2) = (
         unit(Vec3::new(1.0, 2.0, 3.0)),
@@ -432,30 +442,29 @@ fn a_twelve_kilometre_line_between_planes_refuses_as_the_kernel_limit() {
         frame: geom::Frame::new(at, n, unit(n.cross(Vec3::unit_z()))),
     };
     let line = Curve3::line(at, geom::stated_direction(unit(n1.cross(n2))));
-    let got = certify(&plane(n1), &plane(n2), &line, (0.0, 12_000.0), fine_band());
-    assert!(
-        matches!(
-            got,
-            Err(CertifyError::AnalyticRung3(
-                AnalyticRung3Refusal::KernelLimit { .. }
-            ))
-        ),
-        "{got:?}"
+    let got = certify(
+        &plane(n1),
+        &plane(n2),
+        &line,
+        (-1200.0, 1200.0),
+        least_band(),
     );
+    let stop = kernel_limit(&got).map(|(_, _, stop, _)| stop);
+    assert_eq!(stop, Some(geom_brep::HullStop::Stall), "{got:?}");
 }
 
-/// **A long edge's own rounding is the limit**: a 12 km ruling of a
-/// skew cylinder, where a plane through its axis cuts it, at the gate's
-/// finest band, rounds at about `ulp(12000)` in each operand's frame, so
-/// limb 2's bound cannot clear `1e-12` m against either; the limbs read
-/// the pair by kind, the plane first, so the refusal names the plane. It
-/// refuses as the kernel's
-/// approximation limit, never as a miss, with a bound within
-/// [`geom_brep::KERNEL_LIMIT_ROUNDING_FACTOR`] of the net's own width,
-/// and its story names shorter edges.
+/// **An edge across the box stops on the stall, and its story names
+/// that stop and claims no lever**: a ruling of a skew cylinder, where
+/// a plane through its axis cuts it, 1200 m either way from
+/// `(0.3, −0.2, 0.1)` at the least admitted `ε`. Limb 2's bound cannot
+/// clear the band against the plane, which the limbs read first; the
+/// rounds stall, and the refusal is the kernel's approximation limit,
+/// never a miss, read over the edge's extent. Its story says the
+/// halving stopped lowering the bound and names loosening as the last
+/// resort. The far half of the edge, a shorter edge, keeps the whole
+/// edge's bound, so no story names shorter edges.
 #[test]
-fn a_twelve_kilometre_edge_refuses_as_the_kernel_limit_at_its_extent() {
-    let unit = |v: Vec3<f64>| v / v.norm();
+fn an_edge_across_the_box_refuses_as_the_kernel_limit_on_the_stall() {
     let at = Point3::new(0.3, -0.2, 0.1);
     let axis = unit(Vec3::new(1.0, 2.0, 3.0));
     let across = unit(axis.cross(Vec3::unit_z()));
@@ -467,29 +476,34 @@ fn a_twelve_kilometre_edge_refuses_as_the_kernel_limit_at_its_extent() {
         frame: geom::Frame::new(at, unit(axis.cross(across)), axis),
     };
     let line = Curve3::line(at + across, geom::stated_direction(axis));
-    let got = certify(&cylinder, &plane, &line, (0.0, 12_000.0), fine_band());
-    let Some((operand, bound, width, extent)) = kernel_limit(&got) else {
+    let got = certify(&cylinder, &plane, &line, (-1200.0, 1200.0), least_band());
+    let Some((operand, bound, stop, extent)) = kernel_limit(&got) else {
         panic!("the kernel's limit: {got:?}");
     };
     assert_eq!(operand, geom::SurfaceKind::Plane);
+    assert_eq!(stop, geom_brep::HullStop::Stall);
     assert!(
-        bound > 1e-12,
+        bound > least_band().zero(),
         "the bound does not clear the band: {bound:e}"
     );
+    assert!((2399.0..2401.0).contains(&extent), "the extent: {extent}");
+    let ending = got
+        .unwrap_err()
+        .ending(geom_brep::recourse::Reading::Build)
+        .unwrap_or_default();
     assert!(
-        width > 0.0 && bound <= geom_brep::KERNEL_LIMIT_ROUNDING_FACTOR * width,
-        "the bound is the net's own rounding: {bound:e} against {width:e}"
+        ending.contains("stopped lowering the bound")
+            && ending.contains(geom_core::KERNEL_LIMIT_RECOURSE)
+            && !ending.contains("shorter"),
+        "{ending}"
     );
+    let half = certify(&cylinder, &plane, &line, (600.0, 1200.0), least_band());
+    let Some((_, half_bound, ..)) = kernel_limit(&half) else {
+        panic!("the far half is the kernel's limit too: {half:?}");
+    };
     assert!(
-        (11_999.0..12_001.0).contains(&extent),
-        "the extent: {extent}"
-    );
-    let ending = got.unwrap_err().ending(geom_brep::recourse::Reading::Build);
-    assert!(
-        ending
-            .as_deref()
-            .is_some_and(|e| e.contains("shorter edges")),
-        "{ending:?}"
+        half_bound >= bound,
+        "the far half keeps the whole edge's bound: {half_bound:e} against {bound:e}"
     );
 }
 
