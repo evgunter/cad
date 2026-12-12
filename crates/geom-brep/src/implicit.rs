@@ -592,20 +592,6 @@ pub fn implicit_max_normal_curvature<T: Real>(s: &Surface<T>, p: Point3<T>) -> T
     (half_tr.abs() + disc.sqrt()) / g.norm()
 }
 
-/// The factor a CEILING read from the carrier's frame is padded by, so
-/// that the `f64` value bounds the true one: the cone's reach `R`
-/// ([`conic_cone_harmonics`]) and the torus's reach and surface ceilings
-/// ([`ConicTorusHarmonics`]). Each is built from the frame by sums,
-/// products, squares and square roots at most a dozen correctly rounded
-/// operations deep, every one off by at most the unit roundoff `u`
-/// relative to what it forms — or, for the one difference, the torus's
-/// `(aa − bb)/2`, to the sum beside it that dominates it. To first order
-/// the ceiling is off by well under `32u`, and `64u` doubles that for
-/// the second-order terms. A ROUNDING estimate, as
-/// [`geom_core::SHORT_CHAIN_ULPS`] is. The torus's floor ([`ring_floor`],
-/// four operations from the radii, each off by `u` relative) is divided
-/// by it.
-const CEILING_PAD: f64 = 1.0 + 64.0 * geom_core::UNIT_ROUNDOFF;
 /// **The chord-dip charge, spelled once**: how far a C² function of
 /// second-derivative bound `f2` can leave the chord of a sub-interval
 /// of width `step` — `f2·step²/8`.
@@ -821,8 +807,7 @@ pub fn conic_cone_harmonics<T: Real>(
     // `speed_hi` bounds both semi-axes: the invariant `ConicHarmonics::terms`
     // states.
     let reach_m = d.norm() + conic.speed_hi();
-    let pad = T::from_f64(CEILING_PAD);
-    let per = reach_m * pad;
+    let per = reach_m;
     // The form's coefficients are `cos²α` times the wall's, built from
     // magnitudes up to the carrier's reach from the axis, less `sin²α`
     // times the height's, up to its reach along it (each part's centre
@@ -1124,8 +1109,7 @@ pub struct ConicTorusHarmonics<T> {
     /// `2r(|C₀ − c| + ‖C − C₀‖ + R)²` (`(ρ + R)² + h² ≤ (|q| + R)²`), the
     /// carrier's reach `‖C − C₀‖` read off the frame AS STORED — the root
     /// of the larger eigenvalue of the Gram matrix of `a·û` and `b·v̂` —
-    /// so a frame that is not orthonormal is charged its defect, padded by
-    /// a few ulps for the bound's own rounding.
+    /// so a frame that is not orthonormal is charged its defect.
     pub f_per_metre_hi: T,
     /// A ceiling on `|F| / |res|` within `r` of the surface, whatever the
     /// carrier: `2r((2R + 2r)² + 3r²)` (there `ρ ≤ R + 2r` and
@@ -1242,8 +1226,7 @@ pub fn conic_torus_harmonics<T: Real>(
     // eigenvalue, `(A + B)/2 + |((A − B)/2, C)|`.
     let off = a * b * u.dot(v);
     let gram = (aa + bb) * half + (((aa - bb) * half).powi(2) + off.powi(2)).sqrt();
-    let pad = T::from_f64(CEILING_PAD);
-    let reach = (w.norm() + gram.sqrt() + major_radius) * pad;
+    let reach = w.norm() + gram.sqrt() + major_radius;
     let tube = two * (major_radius + minor_radius);
     ConicTorusHarmonics {
         cos,
@@ -1252,28 +1235,22 @@ pub fn conic_torus_harmonics<T: Real>(
         f_per_metre_hi: two * minor_radius * reach.powi(2),
         f_per_metre_surface: two
             * minor_radius
-            * (tube.powi(2) + T::from_f64(3.0) * minor_radius.powi(2))
-            * pad,
+            * (tube.powi(2) + T::from_f64(3.0) * minor_radius.powi(2)),
     }
 }
 
 /// **The floor on `|F| / |res|` along any carrier, on a ring**:
 /// `2r(R² − r²)`, `Q`'s least value on a ring torus
-/// ([`ConicTorusHarmonics`]), formed as `2r(R − r)(R + r)` and padded
-/// down ([`CEILING_PAD`]). Each of its four operations is off by `u`
-/// relative to what it forms. `R − r` is exact once `r ≥ R/2`
-/// (Sterbenz), and below that it is off by `u` of itself, as any rounded
-/// difference of two positive lengths is. So the product's rounding is
-/// relative to `R² − r²` itself, and the padded value stands at or below
-/// the exact floor and above zero, however near `r` is to `R`. `R² − r²`
-/// formed as a difference rounds relative to `R² + r²`, and there it can
-/// stand above the true floor.
+/// ([`ConicTorusHarmonics`]), formed as `2r(R − r)(R + r)`: a product of
+/// factors each read relative to itself (`R − r` a difference of the two
+/// stored radii, not of their squares), so the floor is read relative to
+/// `R² − r²` however near `r` is to `R`. `R² − r²` formed as a
+/// difference rounds relative to `R² + r²` instead.
 ///
 /// It takes the convention's witness ([`geom::RingTorus`]): off a ring
 /// `Q` has no positive floor, and the witness is decided against a band
 /// whose ε is at least `geom_core::tolerance::COORDINATE_FLOOR` (about
-/// 1.1e-13 m), so the product is at least `4ε³`, a normal number whose
-/// rounding is relative.
+/// 1.1e-13 m), so the product is at least `4ε³`, a normal number.
 #[must_use]
 pub fn ring_floor<T: Real>(ring: geom::RingTorus<T>) -> T {
     floor_formula(ring.major_radius(), ring.minor_radius())
@@ -1292,7 +1269,6 @@ fn floor_formula<T: Real>(major_radius: T, minor_radius: T) -> T {
     T::from_f64(2.0)
         * minor_radius
         * ((major_radius - minor_radius) * (major_radius + minor_radius))
-        / T::from_f64(CEILING_PAD)
 }
 
 /// The torus's [`implicit_residual`] at the [`Conic`] point of parameter

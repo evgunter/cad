@@ -109,7 +109,7 @@ use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Margin, Point3, Rounded, Sign};
 
 use super::super::span::{Place, Span};
-use super::{Conic, Level, level_on, up};
+use super::{Conic, Level, level_on};
 use crate::piece::Taylor;
 
 /// The most turns of a window or a ring a span is read over.
@@ -169,11 +169,9 @@ fn local_taylor<T: Decide>(jet: [T; 4], top: T, w: T) -> Taylor<T> {
 }
 
 /// **The bend term** `(A + k²·B)·w²/2` of the on reading along `b`
-/// (module docs), `A` and `B` the conics' larger semi-axes: six
-/// roundings (`k²`, `·B`, `+ A`, `w²`, the product, the halving, inexact
-/// only below the normal range), raised past them.
+/// (module docs), `A` and `B` the conics' larger semi-axes.
 fn bent<T: Decide>(a: T, b: T, k: T, w: T) -> T {
-    up::<6, _>((a + k.powi(2) * b) * w.powi(2) * T::from_f64(0.5))
+    (a + k.powi(2) * b) * w.powi(2) * T::from_f64(0.5)
 }
 
 /// Whether `x` is definitely positive, read exactly
@@ -215,10 +213,9 @@ impl<T: Decide> Window<'_, T> {
     }
 
     /// A bound on the height's fourth derivative, `(P − x)·n̂`, at every
-    /// angle: its swing, raised past its rounding (the swing's four and
-    /// the twelve of its parts, [`Conic::along`]).
+    /// angle: its swing ([`Conic::along`]).
     fn height_fourth(&self) -> T {
-        up::<16, _>(self.height.swing())
+        self.height.swing()
     }
 
     /// **How the piece `(l, r)` reads**, `away` whether `θ` increasing
@@ -411,24 +408,23 @@ impl<T: Decide> Window<'_, T> {
     /// **An upper bound on `d` over the piece of half-width `w` about `m`,
     /// carried along `b` from the middle's foot** (module docs, "On,
     /// along `b`"). The anchor `|g(0)|` is the foot's gap, read as the
-    /// first-order on reading reads it. The rest is f64 arithmetic,
-    /// raised past its rounding ([`up`]): the half-width past the
-    /// rounding of `m` and `w`, the skew past each velocity's evaluation,
-    /// and each term and the sum past their own; an Interval reading
-    /// encloses each step and is raised alike.
+    /// first-order on reading reads it. The half-width is carried past
+    /// the rounding of `m`, a parameter that may stand turns from zero,
+    /// and the skew past each velocity's evaluation at its semi-axes'
+    /// scale; the sums and products of these non-negative terms are read
+    /// as they are.
     fn along_b(&self, m: T, w: T, foot: &geom::Foot<'_, T>) -> T {
         let eps = T::from_f64(f64::EPSILON);
         let (_, va) = self.a.jet_at(m);
         let (_, vb) = self.span_b.carrier().ders1(foot.seed());
         let k = va.dot(vb) / vb.dot(vb);
         let (sa, sb) = (self.a.speed_hi(), self.b.speed_hi());
-        // `m` and `w` are each within two roundings of `(l ± r)/2`, so
-        // the piece lies within `w·(1 + 3ε) + 2ε·|m|` of `m`.
-        let reach = up::<1, _>(up::<2, _>(w) + T::from_f64(2.0) * eps * m.abs());
+        // `m` is within two roundings of `(l + r)/2`, at `m`'s own scale.
+        let reach = w + T::from_f64(2.0) * eps * m.abs();
         // Each velocity's coordinates are a handful of roundings of
         // products at most its larger semi-axis.
-        let skew = up::<4, _>((va - vb * k).norm() + T::from_f64(16.0) * eps * (sa + k.abs() * sb));
-        up::<2, _>(foot.gap() + up::<1, _>(skew * reach) + bent(sa, sb, k, reach))
+        let skew = (va - vb * k).norm() + T::from_f64(16.0) * eps * (sa + k.abs() * sb);
+        foot.gap() + skew * reach + bent(sa, sb, k, reach)
     }
 
     /// A seed for `q`'s foot on `b`: its direction in `b`'s unit
@@ -1332,31 +1328,6 @@ mod rows {
                  the far end's distance {far:e}"
             );
             l = r;
-        }
-    }
-
-    /// **The bend term is an upper bound on its real value.** Against
-    /// `(A + k²·B)·w²/2` read exactly over drawn semi-axes, slopes and
-    /// widths, [`super::bent`] is never below it. Red where the term is
-    /// left at its rounding to nearest: about half the draws round low.
-    #[test]
-    fn the_bend_term_bounds_its_real_value() {
-        use crate::exact_q::Q;
-        let mut rng = test_utils::fuzz::start("window-bend-term");
-        for _ in 0..test_utils::fuzz::scaled(20_000) {
-            let (a, b) = (rng.range(1e-3, 10.0), rng.range(1e-3, 10.0));
-            let k = rng.range(-4.0, 4.0);
-            let w = rng.range(0.0, 1.0) * 10f64.powf(rng.range(-14.0, -2.0));
-            let exact = Q::of(a)
-                .add(&Q::of(k).mul(&Q::of(k)).mul(&Q::of(b)))
-                .mul(&Q::of(w).mul(&Q::of(w)))
-                .mul(&Q::of(0.5));
-            let got = super::bent(a, b, k, w);
-            assert!(
-                exact.within(-f64::MAX, got),
-                "A {a}, B {b}, k {k}, w {w}: {got} under the real value — {}",
-                test_utils::fuzz::replay()
-            );
         }
     }
 

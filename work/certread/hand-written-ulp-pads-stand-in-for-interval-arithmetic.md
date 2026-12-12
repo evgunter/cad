@@ -82,3 +82,24 @@ Owed, per site: compute the quantity in `Interval` (or the scalar's own `Bounds`
 **What the pattern cannot match:** pads spelled `f64::EPSILON * x * k`; a named constant (`ULP`, `EPS`) times a magnitude; `x.abs() * 1e-15`-style literals; `next_up`/`next_down` chains; and pads inside macros. A second pass shaped at those is owed with the triage.
 
 Moved from `work/issues/` to `work/scalar/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+- 2026-12-11 — ONEROUND's U1 (`oneround/pads-deleted`) deleted the
+  hand-written pads of this shape on formulas already well conditioned:
+  `pair_section::ruling`'s discriminant widens and `Cell::new`'s
+  `1e-12` hair, `curve_pair::pose::up` on `Level::fourth` and
+  `window::height_fourth`, `implicit`'s `1 + 64u` ceiling pad,
+  `props::quad::rotational::end_slack`'s `1 + 1e-12` and
+  `spline_implicit`'s `f64::EPSILON·|q|` bracket floor. None is a line
+  of the hit list above. It kept, as not pads, the outward rounding of
+  an `Interval` lane's bound by hand (`pair_section::farthest`'s
+  `1 + 1e-12`, `pcurve_cache::patch::Patch::over`'s `next_up` chain and
+  `1 + 1e-12`, `spline_implicit::bracket`'s `next_up`,
+  `spline_implicit::cells::Cells::near`'s `1e-9` pads): each is owed
+  the computation at `Interval` this row asks for.
+
+- 2026-12-12 — U1's fix pass, from PR 9010's review: a fourth hit of
+  the same literal shape in production, `pair_section::ruling`'s
+  `past` (`distance·(1 − 1e-12) > reach·(1 + 1e-12)` on `f64` readings
+  of `Interval` hulls), beside `pair_section::farthest`'s `1 + 1e-12`
+  and `pcurve_cache::patch::Patch::over`'s `1 + 1e-12`. The three share
+  no home: each states its own relative literal.

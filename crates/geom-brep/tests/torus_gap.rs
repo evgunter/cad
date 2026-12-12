@@ -914,3 +914,84 @@ fn two_tori_read_alike_in_either_order() {
         }
     }
 }
+
+/// **A coaxial sphere's tube row reads across the offset the coaxial
+/// reading dropped.** A sphere `0.4ε` off a torus's axis, which the
+/// coaxial row reads `Zero`, of radius `1.5 + 0.8ε` against `R = 2`,
+/// `r = 0.5`: the tube's cut is `0.8ε`, inside the zero band, but a core
+/// point's true distance is only within the dropped `0.4ε` of the
+/// coaxial reading, so the cut is known only to `[0.4ε, 1.2ε]`, which
+/// reaches past the zero band: the gap escalates. Red against that swing
+/// dropped, which reads the pose tangent.
+#[test]
+fn a_coaxial_spheres_tube_row_reads_across_the_dropped_offset() {
+    let e = eps();
+    let got = gap_of(
+        &sphere(p(0.4 * e, 0.0, 0.0), 1.5 + 0.8 * e),
+        &torus(Point3::origin(), Vec3::unit_z(), 2.0, 0.5),
+    );
+    assert_eq!(got, None, "the tube row escalates across the offset");
+}
+
+/// **The sphere × torus gap reads no wrong side at the least ε.** A small
+/// torus near one corner of the session box and a sphere centred at the
+/// opposite corner, both centres and the touch point inside the box, at
+/// the least admitted band (`2e-13`, K 10). Exact arithmetic on the stored
+/// numbers puts the critical gap at 1.2964e-13 m for the first radius
+/// (inside the zero band: tangent) and at 2.1441e-12 m for the second,
+/// five ulps larger (past the escalation: not tangent). The chain from
+/// the two centres rounds at their distance, about 3,300 m, by more than
+/// the band's headroom, so the gap is read across its rounding charge and
+/// both escalate: a refusal is allowed either side, a definite answer on
+/// the wrong side is not. Red against the charge dropped, which reads the
+/// first apart and the second tangent.
+#[test]
+fn sphere_gap_reads_no_wrong_side_at_the_least_eps() {
+    let b = f64::from_bits;
+    let band = geom_core::Band::new(2e-13, 2e-12).unwrap();
+    // The axis as stated, not re-normalized: the exact gaps are the
+    // stored numbers'.
+    let axis = Vec3::new(
+        b(0x3fd0_6b56_4d52_c6e0),
+        b(0xbfe8_9b1d_5ce2_1761),
+        b(0x3fe2_bd2f_fbb9_594d),
+    );
+    let ring = Surface::Torus {
+        frame: geom::Frame::new(
+            p(
+                b(0x408c_7cdc_3ba1_ce47),
+                b(0x408e_9196_ddc2_ddf1),
+                b(0x408c_ed85_e7a6_613b),
+            ),
+            axis,
+            axis.orthonormal_basis().0,
+        ),
+        ring: geom::RingTorus::fixture(
+            b(0x3fd3_76f4_0053_7a34),
+            b(0x3faa_eaed_3e83_7ab7),
+            geom_core::Tol::witness(),
+        ),
+    };
+    let c = p(
+        b(0xc08c_5446_6d84_3b04),
+        b(0xc08e_a51d_d62f_c05e),
+        b(0xc08e_f427_630b_8f1c),
+    );
+    let read = |rs_bits: u64| {
+        SphereTorusPose::decide(&sphere(c, b(rs_bits)), &ring, band)
+            .expect("a sphere and a torus")
+            .map(|pose| matches!(pose.gap(), TorusGap::Tangent { .. }))
+            .ok()
+    };
+    let (inside, past) = (read(0x40a9_b199_383a_14df), read(0x40a9_b199_383a_14e4));
+    assert_ne!(
+        inside,
+        Some(false),
+        "a gap of 1.3e-13 m (inside ε) read definitely apart"
+    );
+    assert_ne!(
+        past,
+        Some(true),
+        "a gap of 2.14e-12 m (past Kε) read tangent"
+    );
+}

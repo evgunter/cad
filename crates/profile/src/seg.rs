@@ -2167,23 +2167,14 @@ fn segment_clear_of_circle<T: Decide>(line: &Seg<T>, g: &ArcGeom<T>, tc: T, band
 
 /// Whether a segment's end lies definitely outside a circle, or with
 /// `outside` false definitely inside it (**`circle_end_clear`**,
-/// positive = outside): `circle_side`'s margin `|q − c| − r`, charged.
-/// The end is stored, but the margin is not: the difference `q − c`,
-/// its norm and the subtraction of `r` round at the coordinates' and the
-/// radius's magnitude. Inside the arcs' reach that rounding stays below
-/// the band's room, but a line's end has no such reach, and far out it
-/// passes it, so the margin must read definite with
-/// [`rounding_charge`](geom_core::rounding_charge) of `|q|`, `|c|` and
-/// `r` taken against it.
+/// positive = outside): `circle_side`'s margin `|q − c| − r`.
 fn end_clear_of_circle<T: Decide>(g: &ArcGeom<T>, q: Point2<T>, outside: bool, band: Band) -> bool {
-    let charge = geom_core::rounding_charge(reach(q) + reach(g.arc.centre) + g.arc.radius);
-    let rim = g.arc.off_carrier(q);
-    let (margin, side) = if outside {
-        (rim - charge, Sign::Positive)
+    let side = if outside {
+        Sign::Positive
     } else {
-        (rim + charge, Sign::Negative)
+        Sign::Negative
     };
-    decide(Gate::CircleEndClear, Margin::of(margin), band) == Ok(side)
+    decide(Gate::CircleEndClear, Margin::of(g.arc.off_carrier(q)), band) == Ok(side)
 }
 
 /// Whether an arc certainly keeps off another circle, read from the
@@ -4437,6 +4428,12 @@ mod clear_of_circle_tests {
         Band::new(1e-12, 1e-11).unwrap_or_else(|e| panic!("band: {e}"))
     }
 
+    /// The least admitted band, `2·10⁻¹³` at K 10: its headroom is the
+    /// admission floor.
+    fn least_band() -> Band {
+        Band::new(2e-13, 2e-12).unwrap_or_else(|e| panic!("band: {e}"))
+    }
+
     /// A draw's scale: `10^lo … 10^hi`, log-uniform.
     fn decades(rng: &mut test_utils::fuzz::Rng, lo: f64, hi: f64) -> f64 {
         10f64.powf(rng.range(lo, hi))
@@ -4531,7 +4528,14 @@ mod clear_of_circle_tests {
     /// foot's charge cut to a sixteenth, the second family reds it.
     #[test]
     fn a_segment_read_clear_of_a_circle_is_clear_of_it() {
-        let band = fine_band();
+        for band in [fine_band(), least_band()] {
+            segment_sweep(band);
+        }
+    }
+
+    /// [`a_segment_read_clear_of_a_circle_is_clear_of_it`]'s sweep at one
+    /// band.
+    fn segment_sweep(band: Band) {
         let mut rng = test_utils::fuzz::start("seg-segment-clear-of-circle");
         let draws = test_utils::fuzz::scaled(20_000);
         let mut fired = [0usize; 2];

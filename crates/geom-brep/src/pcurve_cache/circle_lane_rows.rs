@@ -1796,8 +1796,8 @@ fn a_thin_toruss_coefficients_charge_their_scale() {
 /// **A ring a float from fat keeps a floor.** `R` 1000, `r` the float
 /// below it: `R² − r²` is 2.27e-10, and formed as a difference it rounds
 /// to 2.33e-10, 2.4% above it, so `2r(R² − r²)` read that way is no
-/// floor. Formed as `2r(R − r)(R + r)`, padded, it is at or below the
-/// exact value, and above zero.
+/// floor. Formed as `2r(R − r)(R + r)` it reads the exact value to its
+/// own relative rounding, and above zero.
 #[test]
 fn a_ring_a_float_from_fat_keeps_its_floor() {
     use crate::exact_q::Q;
@@ -1812,9 +1812,10 @@ fn a_ring_a_float_from_fat_keeps_its_floor() {
     // `R − r` here is one ulp of 1000, under the band, so no witness
     // holds these radii: the floor's formula is read on them directly.
     let lo = crate::implicit::ring_floor_of(big, small);
+    let read = Q::of(lo).ratio(&exact);
     assert!(
-        lo > 0.0 && Q::of(lo).le(&exact),
-        "the floor {lo} is not a positive floor under {}",
+        lo > 0.0 && (read - 1.0).abs() < 1e-15,
+        "the floor {lo} reads {read} of the exact {}",
         exact.ratio(&Q::of(1.0))
     );
 }

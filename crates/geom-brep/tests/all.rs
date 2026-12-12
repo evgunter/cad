@@ -173,6 +173,8 @@ mod offb_r1_probes;
 mod onb_wall_frame_interval;
 #[path = "onpair_plane_nurbs.rs"]
 mod onpair_plane_nurbs;
+#[path = "pads_at_the_least_eps.rs"]
+mod pads_at_the_least_eps;
 #[path = "pair_section.rs"]
 mod pair_section;
 #[path = "patch_distance_sup_fuzz.rs"]

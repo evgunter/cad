@@ -2501,7 +2501,7 @@ fn end_slack(e: &EdgeTermQ, entry: &EdgeEntry, end: bool) -> f64 {
         EdgeTermQ::Projected(p) => (p.env, 0.0),
         EdgeTermQ::Spiric(w) => (w.image.env, 0.0),
     };
-    (1.5 * certified_hi(env) + bracket) * (1.0 + 1e-12)
+    1.5 * certified_hi(env) + bracket
 }
 
 /// Per loop its turns `[W_u, W_v]`, and per loop each junction's whole

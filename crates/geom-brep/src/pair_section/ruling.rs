@@ -99,10 +99,6 @@ const FLOOR: f64 = core::f64::consts::TAU / (1u64 << 40) as f64;
 /// the cell, below the band at any lever the sweep reads before the
 /// midpoint's side stops deciding, which ends it sooner.
 const SETTLE: u32 = 48;
-/// The hair a turning point of the cosine or sine is held within a cell
-/// by, in radians: past the rounding of `π` and of a cell's ends, so a
-/// turning point on a cut is held by both its cells.
-const TURN_HAIR: f64 = 1e-12;
 
 /// **The cuts tried near `at` in a cell of `width`**, in order: `at`, then
 /// an eighth and a quarter of the width either side. A cut whose reading
@@ -174,9 +170,10 @@ enum Reads {
 /// **A closed interval of a scalar**, its two ends read at the scalar:
 /// the sweep's enclosure of a quantity over a cell of the ruling angle.
 /// The ends are combined as an interval's are, so at `Interval` each end
-/// is itself an enclosure and the bound is certified; at `f64` each
-/// reading is widened by its rounding in the `f64` lane's sense
-/// ([`rounding_charge`]), the precedent of `gap`'s sweep.
+/// is itself an enclosure and the bound is certified; at `f64` a reading
+/// whose chain is charged its rounding ([`rounding_charge`]) is widened
+/// by it, and the ruled cone's discriminant and slope (a subtraction and a
+/// negation of values already charged) are read as computed.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Iv<T> {
     pub(crate) lo: T,
@@ -466,8 +463,13 @@ pub(crate) struct Cell<T> {
 
 impl<T: Real> Cell<T> {
     /// The cell `[lo, hi]`: the cosine and sine read at its ends, widened
-    /// to `±1` where the cell holds a turning point of either (within a
-    /// hair of it, so a turning point on a cut is held by both cells).
+    /// to `±1` where the cell holds a turning point of either, a turning
+    /// point on a cut held by both cells. A cell's ends and each turning
+    /// point's constant are compared exactly. A cell whose ends lie on one
+    /// side of a constant is monotone up to the true turning point, which
+    /// the constant misses by at most half an ulp, so its ends bound the
+    /// cosine and sine: where the true point lies between an end and the
+    /// constant, that end's own value is the extreme to its rounding.
     pub(crate) fn new(lo: f64, hi: f64) -> Self {
         use core::f64::consts::{FRAC_PI_2, PI, TAU};
         // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — Cell::new:
@@ -477,7 +479,7 @@ impl<T: Real> Cell<T> {
         //   a cell end read at T (Ruling::reads)
         let (sb, cb) = T::from_computed(hi).sin_cos();
         let (mut cos, mut sin) = (Iv::of(ca, cb), Iv::of(sa, sb));
-        let holds = |e: f64| lo - e <= TURN_HAIR && hi - e >= -TURN_HAIR;
+        let holds = |e: f64| lo <= e && e <= hi;
         if holds(0.0) || holds(TAU) {
             cos.hi = T::one();
         }
@@ -1124,12 +1126,12 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
     fn discriminant(&self, cell: &Cell<T>) -> Iv<T> {
         if let Some(r) = self.partner.sphere {
             let (delta, _) = self.centre_distance(cell);
-            return delta.from(r).widen(rounding_charge(r + self.reach()));
+            return delta.from(r);
         }
         match self.partner.radius {
             Some(r) => {
                 let (delta, _) = self.axis_distance(cell);
-                delta.from(r).widen(rounding_charge(r + self.reach()))
+                delta.from(r)
             }
             None => {
                 let q = self.quadratic(cell);
@@ -1139,14 +1141,14 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
     }
 
     fn discriminant_slope(&self, cell: &Cell<T>) -> Iv<T> {
-        if let Some(r) = self.partner.sphere {
+        if self.partner.sphere.is_some() {
             let (_, slope) = self.centre_distance(cell);
-            return slope.neg().widen(rounding_charge(r + self.reach()));
+            return slope.neg();
         }
         match self.partner.radius {
-            Some(r) => {
+            Some(_) => {
                 let (_, slope) = self.axis_distance(cell);
-                slope.neg().widen(rounding_charge(r + self.reach()))
+                slope.neg()
             }
             None => {
                 let q = self.quadratic(cell);
