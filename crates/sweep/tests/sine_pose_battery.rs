@@ -445,7 +445,7 @@ fn sine_pose_battery() {
         let t = torus(1.0);
         let text = match topo::subtract(&t, &slab(1.0, 0.0, 0.0), tol()) {
             Ok(_) => "Ok".to_string(),
-            Err(e) => format!("{}", e.render(geom_brep::recourse::Reading::Build)),
+            Err(e) => e.render(geom_brep::recourse::Reading::Build).to_string(),
         };
         write(&format!("F-saddle\ttheta=0\t{text}"));
     }

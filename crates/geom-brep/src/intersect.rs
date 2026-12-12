@@ -2435,12 +2435,13 @@ pub fn apex_ruling_miss(
     }
     let (sum, diff) = (a1 + a2, a1 - a2);
     let (n1, n2) = (a1.norm(), a2.norm());
-    let cos_diff = 2.0 * ((alpha1 + alpha2) / 2.0).sin() * ((alpha2 - alpha1) / 2.0).sin();
+    let (sin, cos) = (<f64 as Real>::sin, <f64 as Real>::cos);
+    let cos_diff = 2.0 * sin((alpha1 + alpha2) / 2.0) * sin((alpha2 - alpha1) / 2.0);
     let norms_diff = exact_dot(sum, diff) / (n1 + n2);
-    let on_diff = cos_diff * n1 + alpha2.cos() * norms_diff;
+    let on_diff = cos_diff * n1 + cos(alpha2) * norms_diff;
     [
         d.norm() - 1.0,
-        exact_dot(d, sum) - (alpha1.cos() * n1 + alpha2.cos() * n2),
+        exact_dot(d, sum) - (cos(alpha1) * n1 + cos(alpha2) * n2),
         (exact_dot(d, diff) - on_diff) / diff.norm(),
     ]
 }
