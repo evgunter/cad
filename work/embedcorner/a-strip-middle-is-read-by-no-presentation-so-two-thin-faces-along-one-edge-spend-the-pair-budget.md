@@ -2,10 +2,11 @@
 id: a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget
 kind: issue
 title: A cell holding a thin plane face's two long sides (two line edges with no common end) is read by no presentation, so a thin face along an edge spends the pair budget: the strip arm's rebuild trigger has fired
-status: open
+status: dispatched
 opened: 2026-12-10
 priority: P1
 cost: M
+branch: embedcorner/strip-middle
 ---
 
 

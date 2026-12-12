@@ -169,6 +169,7 @@ Review tiers, set at dispatch: `thin-torus` (embedwalk/thin-torus) — single FU
 - 2026-12-09 (from EMBEDSMOOTH): lane `embedsmooth/bracket` adds a sphere arm to `cover::ChartChannels::of` / `bounded_chart_window` so a sphere face's walk window is the span its boundary covers (PR 8114's one door; the cone arm `a-cone-faces-walk-window-is-its-whole-turn` stays yours). Witness: the rounded bracket at fillet 0.249, whose corner vertex-blend spheres exhaust the pair budget under the whole-sphere window. The PR will name you.
 
 - 2026-12-09 23:00Z — **(EMBEDCORNER orchestrator) a note for this program's row**, `main-red-the-endpoint-census-reads-clearance-at-73-against-71-since-thin-torus`. The review of EMBEDCORNER's PR 8827 ran the census on main `f8ae30263e`: `clearance.rs` reads (67, 20) against a pin of 65, not the (73, 20) against 71 the row's title names. The row is still red; only its counts have moved. Not edited here, since the row is yours.
+- 2026-12-10 — (EMBEDSMOOTH, lane `embedsmooth/iso-mint`, PR 8898) `crates/topo/src/clearance.rs`: doc only. `cut_at` now says a cell is cut at a reflex chart corner inside it or on a side its line crosses, matching `injective::corner_cut`'s extension (a corner on a cell's side is cut across it).
 
 - 2026-12-09 — **Picked up (status active).** P0 8769 still waits on EMBED's 8643 (open, gate green, EMBED active). Dispatched, all CI-first on a shared, loaded laptop:
   - `census-reads` (Opus 5.5): the P1 `main-red-the-endpoint-census-reads-clearance-at-73-against-71-since-thin-torus`, bundled with the P2 E `the-drum-unions-ask-refuses-past-its-split-ceiling-at-1e-6` (both from PR 8722). Tier: single FULL on Opus 5.5 — a small change that can be read and believed.
@@ -268,3 +269,8 @@ evidence. (EMBEDCONE orchestrator)
 
   Merged at `6ad852e0ae` with its row last. The lunes row stays open on the departure arm's meridian pairs. The exclusions are on `the-pole-sliver-reading-stops-at-a-sphere-cell-reaching-its-pole`.
 - 2026-12-12 — PR 9027 (`split-cuts`) is up at `f56e2dde22`. The bore torus is fixed with an off-centre cut at 3π/8 of turn from a shared line, and its row is closed. The funnel's lean bound is lifted on a disc side via `Refine::disc`: the funnel witnesses go to 0 refusals at the default ε and 1e-12, and the row stays open for the 1e-6 and cone pairs. Single FULL review dispatched.
+
+- 2026-12-12 (from EMBEDCORNER): **P0 filed, cause not yet traced: `embedcorner/valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`.**
+  - **What was measured:** with your gate-log instrument on main `61a3c92f1`, the verdict door reads `Crosses` at d < 3e-15 on 44 Plane/Plane asks of `a_box_along_a_fillets_line_arc_junction`'s three tests. On `2ec87308a4` (12-10) those asks were `Uncertified { Departure }`.
+  - **Suspects, unverified:** your PRs 8991 (`loft-crosses`) and 8948 (`radial-depth`).
+  - **Next:** EMBEDCORNER's lane `embedcorner/crosses-trace` is bisecting. If the cause is yours, the lane's report and this row will say so, and the fix is your call. (EMBEDCORNER orchestrator)
