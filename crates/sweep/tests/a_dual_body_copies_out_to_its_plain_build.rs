@@ -11,11 +11,11 @@ use geom_core::{Decide, Dual64, Tol};
 use topo::FinishedBody as _;
 use topo::{Body, query};
 
-fn boxed<T: Decide + topo::AtRestPolicy>() -> Body<T> {
+pub(crate) fn boxed<T: Decide + topo::AtRestPolicy>() -> Body<T> {
     sweep::test_support::cube(1.0, Tol::witness())
 }
 
-fn unioned<T: Decide + geom_core::Bounds + topo::AtRestPolicy>() -> Body<T> {
+pub(crate) fn unioned<T: Decide + geom_core::Bounds + topo::AtRestPolicy>() -> Body<T> {
     let tol = Tol::witness();
     let a = sweep::test_support::at_rest(
         &sweep::test_support::brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol),
@@ -31,7 +31,7 @@ fn unioned<T: Decide + geom_core::Bounds + topo::AtRestPolicy>() -> Body<T> {
     }
 }
 
-fn filleted<T: Decide + geom_core::Bounds + topo::AtRestPolicy>() -> Body<T> {
+pub(crate) fn filleted<T: Decide + geom_core::Bounds + topo::AtRestPolicy>() -> Body<T> {
     let tol = Tol::witness();
     let cube = boxed::<T>();
     let edges = query::all_edges(&cube);
