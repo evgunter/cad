@@ -286,3 +286,5 @@ main on this ground).
     bytes 207/204, draws on `analysis/design-fork/limb-two-chart-image`),
     merge if approved, and schedule the follow-on unit on top of 7537.
   - The tail is P2 and below.
+
+- 2026-12-12, 00:38Z — (ONEROUND orchestrator) **A ONEROUND lane is about to change `ssi::refine::refine_by_certificate`, the one-arc tube ladder and `STEP_BUDGET_FLOOR_RECOURSE`** (`oneround/loop-stops`, row `work/oneround/the-projectors-the-refinement-loop-and-the-tube-ladder-stop-on-their-own-progress.md`): both loops stop on the stall rule they already compute instead of running to their caps, and the stalled story drops its inferred cause. A second unit, parked on `[ev]` PR 9022, will change the march's settle and the arms `SsiError::end` gives (`the-march-keeps-a-state-within-eps-and-lands-with-its-doors-re-posing`). The lane is told to read SSIARITH's tube-ladder row in review (`an-r3-tube-no-rung-makes-a-graph-is-never-refined`) before it touches the ladder.
