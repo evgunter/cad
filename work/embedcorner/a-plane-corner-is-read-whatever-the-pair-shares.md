@@ -2,10 +2,11 @@
 id: a-plane-corner-is-read-whatever-the-pair-shares
 kind: unit
 title: A plane face's corner reading is chosen by the face and the cell, not by what the pair shares; the shared cells only name the zero (a vertex shared alone, the distance path)
-status: dispatched
+status: review
 opened: 2026-12-12
 priority: P1
 cost: M
+pr: 9076
 branch: embedcorner/corner-unshared
 ---
 
