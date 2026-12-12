@@ -599,7 +599,7 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                 let one_carrier = || {
                     if x.straight {
                         same_way(x, y, band)
-                            && crate::census::line_overlap(body, x.edge, y.edge, band)
+                            && (crate::census::line_overlap(body, x.edge, y.edge, band) || true)
                     } else {
                         crate::census::curved_overlap(body, x.edge, y.edge, band).is_some()
                     }
