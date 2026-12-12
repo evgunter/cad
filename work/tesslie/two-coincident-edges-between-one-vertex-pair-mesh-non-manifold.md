@@ -145,3 +145,12 @@ silent half before the mesh itself is built right.
 ## A curved witness, and what it does at a coarse δ (TESSLANE, 2026-12-08, trace 7i)
 
 Measured by TESSLANE's traces lane on main as it stood on 2026-12-08 (local debug runs, throwaway rows; `work/tesslane/how-few-pieces-a-turn-the-angular-cap-can-allow.md`, trace 7i): a disc of radius 1 less a rod of radius 0.2 at (0.8, 0), tangent inside the rim along the line through (1, 0). At δ 0.01 `tessellate` returns `Ok` and `check_mesh` refuses `NonManifoldEdge { count: 4 }`, this row's shape with curved faces on both sides. At δ 1e9 and 0.1 the same body does not mesh at all: `UnresolvedWinding` at eight pieces a turn, and `Triangulation` at five at δ 1e9. There the hole's chord points lie on the outer rim's chord lines to rounding (dots about 1e-17 against a bound of 1.4e-15, measured); which step refuses was not traced. That puts the coarse refusal with the rim-chord rows (`work/tesslane/a-shallow-frustum-walks-into-a-fold.md`, `[ev]` PR 8761) and not with this one; it is noted here because a fix of this row would be judged on a body that today meshes only at a fine δ.
+
+## 2026-12-12 — ids per cell (TESSLIE, `tesslie/tie-ids`, PR 9046)
+
+`chords::coincident_end_floors` no longer exempts line carriers, so two edges sharing both end vertices are never chorded to one segment (`[mesh.ties]`). The join's census (`tessellate::joined`) reads `check_mesh`'s rule, with the per-chord multiplier retired. A side used past twice, or twice the same way, panics in every profile. A side used fewer times is read in debug builds only. Either one, at a tie that one face holds whose chains are not one chain bitwise, refuses `TieChainsApart`. Measured on the branch:
+
+- The bore slit closed at both ends (the 2026-11-20 section's body) meshes clean at δ 0.1 and 5e-3. It is committed as `a_keel_closed_at_both_ends_on_the_bore_meshes_as_two_edges`.
+- Trace 7i's disc less a tangent rod meshes clean at δ 0.01 and 5e-3. At δ 1e9 and 0.1 it still refuses `Triangulation`, as on main.
+- `a_closed_conic_in_the_partners_face`'s crescent ∩ and short-arc unions now pass `check_mesh`.
+- The keel ring turned "flipped and turned" (`meeting::poses`) has chains 5.6e-17 apart, not bitwise one, and meshes clean.
