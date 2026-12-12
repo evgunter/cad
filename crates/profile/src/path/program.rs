@@ -2800,6 +2800,9 @@ impl<T: Real> DynTip<T> {
 }
 
 /// What applying one step produced.
+// The tip is the per-step value, moved once a step; boxing it would
+// allocate on every step to slim the one that closes.
+#[allow(clippy::large_enum_variant)]
 enum Applied<T: Real> {
     /// The chain continues at this tip.
     Tip(DynTip<T>),
@@ -3960,6 +3963,8 @@ impl<T: ArcCarrierScalar> Finish<T> for OpenPath<T> {
 }
 
 /// Where a walk over the steps stopped.
+// Size skew as `Applied`'s: the tip is what a walk carries.
+#[allow(clippy::large_enum_variant)]
 enum Walked<T: Real> {
     /// The step at `at` closed the loop.
     Closed {
