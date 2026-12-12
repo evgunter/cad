@@ -5597,15 +5597,13 @@ fn require_span_within_period<T: Decide, R: TurnRate<T>>(
 /// **The span is forward and at most one period, decided here before
 /// any margin is formed** ([`require_span_within_period`],
 /// the reason this helper takes the band and can refuse). The
-/// membership test below is `⟨P, M⟩ − cos(dt/2)`, whose zero set on
-/// the parameter circle is exactly the two span endpoints for
-/// `0 < dt ≤ 2π`; an admitted span exceeds `2π` by at most `zero/R`
-/// radians — certification's own coincidence band. On such a span
-/// `cos(dt/2)` is within `(zero/2R)²/2` of `−1`, and the only pole
-/// directions that difference can reclassify lie within `zero/2R` of
-/// the span's endpoint, whose chord is inside the band, where the
-/// fold folds and the door admits whatever the sign. Pinned in
-/// `tests/mesh12_saturated_span.rs`.
+/// membership test below ([`span_membership`]) has the two span
+/// endpoints as its zero set for `0 < dt ≤ 2π`; an admitted span exceeds
+/// `2π` by at most `zero/R` radians, certification's own coincidence
+/// band, and on such a span the gap's half-chord is negative, so every
+/// direction reads in the span and the pole folds
+/// (`tests/mesh12_saturated_span.rs`,
+/// `an_admitted_span_folds_every_pole_and_measures_the_pair`).
 ///
 /// The pole is located relative to the STORED span, as directions —
 /// no chart inversion at all, so this is not the wedge-unwrap trap

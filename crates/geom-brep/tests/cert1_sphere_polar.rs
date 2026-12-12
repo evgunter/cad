@@ -151,9 +151,8 @@ fn a_split_vertex_a_hair_off_the_pole_still_certifies() {
 
 /// **A span past the winding bound is refused, not folded** (issue
 /// 1601). A `3π + π` pair: the first arc covers the north pole twice,
-/// and the pole fold's membership test — `⟨P, M⟩ − cos(dt/2)`, whose
-/// zero set is the two span endpoints only while `dt ≤ 2π` — has no
-/// honest answer for it. A span past τ is not a datum the certified
+/// and the pole fold's membership test, whose zero set is the two span
+/// endpoints only while `dt ≤ 2π`, has no honest answer for it. A span past τ is not a datum the certified
 /// world produces (certification bounds `0 < Δt ≤ τ` per edge; the
 /// import door normalises into `(0, τ]`), and answering it exactly
 /// would be a closed form over an uncertified premise. The parse

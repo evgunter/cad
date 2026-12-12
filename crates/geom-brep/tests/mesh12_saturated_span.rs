@@ -446,41 +446,17 @@ fn the_parse_decide_matches_certifications_arithmetic_at_the_interval_scalar() {
     ladder_against_certification::<geom_core::Interval>();
 }
 
-/// The north pole's membership margin for the meridian arc `[t0, t1]`
-/// on the azimuth-0 great circle (`P(t) = (R cos t, 0, R sin t)`, pole
-/// at `t = π/2`), formed two ways in `f64`: against the half-turn
-/// CLAMPED edge `cos(min(dt/2, π))` and against the unclamped edge
-/// `cos(dt/2)` the helper uses. Both carry the chord to the nearer
-/// span endpoint; `(clamped, unclamped)`.
-fn pole_margins_both_ways(t0: f64, t1: f64) -> (f64, f64) {
-    let dt = t1 - t0;
-    let (sa, ca) = (t0.sin(), t0.cos());
-    let (sd2, cd2) = (dt * 0.5).sin_cos();
-    let (_, c_clamped) = (dt * 0.5).min(PI).sin_cos();
-    let (sdt, cdt) = dt.sin_cos();
-    let f_clamped = sa * cd2 + ca * sd2 - c_clamped;
-    let f_edge = sa * cd2 + ca * sd2 - cd2;
-    let chord_a = ((sa - 1.0).powi(2) + ca.powi(2)).sqrt();
-    let chord_b = ((sa - cdt).powi(2) + (ca - sdt).powi(2)).sqrt();
-    let chord = chord_a.min(chord_b);
-    (chord.copysign(f_clamped), chord.copysign(f_edge))
-}
-/// The fold's disposition of a pole margin: everything but a definite
-/// `Negative` folds.
-fn fold_skips(m: f64, bd: Band) -> bool {
-    m < 0.0 && m.abs() * RS >= bd.escalate()
-}
-
-/// **On an admitted span the unclamped edge folds exactly as the
-/// clamped one did.** Spans `τ + {0.5, 0.99}·zero/R` — inside the
-/// coincidence band above τ, the only overrun the parse admits — with
-/// the north pole placed at the span's start, its end, the direction
-/// antipodal to its midpoint, across `±1.5·zero/2R` of the start and
-/// far inside: the two edges never disagree on whether the pole
-/// folds, the flux lane measures the hemisphere pair to rounding, and
-/// the branch door's answer is its own (the arc contains a pole).
+/// **On an admitted span every pole folds, and the pair measures.** Spans
+/// `τ + {0.5, 0.99}·zero/R`, inside the coincidence band above τ, the
+/// only overrun the parse admits, with the north pole placed at the
+/// span's start, its end, the direction antipodal to its midpoint,
+/// across `±1.5·zero/2R` of the start and far inside: the span test
+/// reads every direction in a span past τ (the gap's half-chord is
+/// negative), so the pole folds wherever it is, the flux lane measures
+/// the hemisphere pair to rounding, and the branch door's answer is its
+/// own (the arc contains a pole).
 #[test]
-fn an_admitted_spans_fold_is_the_same_with_and_without_the_clamp() {
+fn an_admitted_span_folds_every_pole_and_measures_the_pair() {
     let bd = band();
     let z = bd.zero() / RS;
     let exact = 2.0 * PI * RS * RS;
@@ -499,14 +475,6 @@ fn an_admitted_spans_fold_is_the_same_with_and_without_the_clamp() {
         ];
         for (label, s) in places {
             let t0 = PI / 2.0 - s;
-            let t1 = t0 + TAU + eta;
-            let (m_clamped, m_edge) = pole_margins_both_ways(t0, t1);
-            assert_eq!(
-                fold_skips(m_clamped, bd),
-                fold_skips(m_edge, bd),
-                "eta/z={:.2} pole@{label}: clamped {m_clamped:+.3e}, edge {m_edge:+.3e}",
-                eta / z
-            );
             let edges = pair::<f64>(t0, TAU + eta);
             let fc = curved_face(&sphere::<f64>(), &edges, true, bd)
                 .unwrap_or_else(|e| panic!("eta/z={:.2} pole@{label}: {e:?}", eta / z));

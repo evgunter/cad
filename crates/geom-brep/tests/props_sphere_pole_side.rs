@@ -440,7 +440,7 @@ fn the_recorded_verdicts_are_a_face_fact_under_re_anchoring() {
 /// side:** the two poles read on opposite sides of the rim
 /// (`props_sphere_pole_winding`, once `Positive` and once `Negative`),
 /// each off a whole circle's projection (`props_sphere_pole_arc_full`)
-/// from a pole off the rim's plane (`props_sphere_pole_circle`), beside
+/// from a pole off the rim's circle (`props_sphere_pole_circle`), beside
 /// the loop's own premises and the area range it measures under.
 #[test]
 fn the_rim_only_cap_records_two_opposite_pole_readings() {
