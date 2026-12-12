@@ -16,5 +16,10 @@
 - **Proposed changing ratified text:** yes, an `[ev]` PR on `[topology.tiers]` and item 3 (C1). Not blocking A or B.
 - **Tokens:** output 47,148 (thinking 37,585); cache creation 153,860; cache read 3,925,515.
 
-## A
-Pending.
+## A (delivered 2026-12-12 21:07Z)
+- **Answer:** not one concept. Two gaps in the plane corner reading are dispatchable. Fix 1: read from the line, decide the curve's side at second order, take the horn's side from tier 3's tie. Fix 2: a plane face's corner reading must not depend on what the pair shares. One gap is Ev's: forms 2 and 3, an edge leaving a vertex shared alone tangent into another face's corner. A recommends (a), tier 3 keeps an edge–face tie, legal only where it is jet-determinate, over (b), the question decides alone.
+- **Argument:** MEASURED with a stand-in on main `61a3c92f1` plus EMBEDWALK's instrument: fix 1 clears row 3's 44 asks. Those asks read **Crosses** on today's main (valid bodies reported self-crossing). Row 1's budget refusals no longer occur on main. Plane horn reader: stays dropped.
+- **Confidence:** fix 1 sure (measured); fix 2 likely; (a) over (b) likely.
+- **Rejected the framing:** yes. The rows are not three stages of one concept; row 1 is stale; row 2's form-1 table is not among main's refusals.
+- **Proposed changing ratified text:** yes, `[topology.tiers]` item 3 (a third kind of tie) and ERROR-DESIGN E7's third item.
+- **Tokens:** output 67,316 (thinking 49,169); cache creation 202,449; cache read 14,516,642. Wall 67 min (most of it in builds and probes).
