@@ -2146,3 +2146,9 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
     - **The draw** is on `analysis/design-fork/a-line-arc-junction-on-a-plane` (`a4def4d1ec`): three designers.
     - **What happens next:** whatever is the orchestrator's to settle is built after reconciliation. Whatever is Ev's goes to an `[ev]` PR.
     - **EMBEDWALK's** inflection P1 stays parked on the distance-path row until then.
+
+- 2026-12-12 20:12Z — **PR 8844: two answers to the lane.** Its 12-10 question had landed just as the usage limit hit, and it re-asked.
+  1. **(a)**, as logged above.
+  2. **p10 is re-pinned to the refusal.** `review_4831_probes::p10_the_sliver_family` at h = 3e-5 is a valid shape whose two seam lines the Boolean leaves unrecorded. Under the ruling the gate refuses it `UnrecordedContact`. This is a verdict the ruling moves, and the PR body lists it as one.
+     - The producer fix is HELDRECORDS': P2 `heldrecords/a-sliver-disc-less-a-tangent-bore-leaves-its-two-seam-lines-unrecorded`, filed by the lane. A note is left on HELDRECORDS' log.
+     - **Alternative:** fix the record in this PR. That is another program's ground, and it would widen a dual-reviewed seam change.
