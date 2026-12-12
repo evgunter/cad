@@ -1,7 +1,7 @@
 ---
 id: the-touch-reach-and-cover-read-a-corners-two-readings-within-few-ulps
 kind: issue
-title: The injective touch, reach and cover read a corner's two readings within few_ulps, and a valid class refuses without it
+title: The injective touch, reach, cover and periodic sheet overlap read two readings of one value within few_ulps, and two valid classes refuse without it
 status: open
 opened: 2026-12-11
 ---
@@ -52,3 +52,27 @@ weighs; it is not made here.
 A design read of which reading of a corner's end the reach, the cover and
 the touch share, then these three slacks deleted with it, measured on the
 four bodies above at both scalars.
+
+## The sheet's overlap on a periodic axis (a second class)
+
+U13 also had to keep `chart_slack` at `sheets`' overlap of a cell with a
+copy of the face's extent on a periodic axis (the copies themselves are
+now moved by enclosed turns, and the no-period overlap is exact). Read
+exactly, four `f64` rows that base embeds refused on `Departure`: the
+half cone cut through its axis, as built (`Uncertified { 1v1, 3v1,
+Vertex(2v1) }`), the cone wedge past a half turn, the cylinder–cylinder
+tee, and the cut rod with a right-angle stub
+(`self_intersection_proves_injectivity`). The only decision that moved
+on the two cones was this overlap, read as met 1,421 and 1,008 times.
+
+A whole-turn window is sized a turn's enclosure wide
+(`injective::turn_from`), a rounding past a turn so that every angle has
+a value in it. A cell at its end therefore overlaps the next copy of the
+extent by an ulp-wide sliver that is the window's own start again, and
+read exactly the cell meets two copies, `Local` at every depth. The
+slack stands between the window's sizing and the overlap read forward.
+
+What is needed: the window's overhang past a turn read as its start, not
+as a second copy, or the window cut at its turn, a choice that binds the
+walk's grid; then this slack deleted, measured on the four rows above.
+
