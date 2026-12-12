@@ -31,7 +31,7 @@ use crate::types::{BoundaryPolyline, FacePatch, Mesh, TessellateError};
 /// two are different id spaces (`DESIGN.md` D9, engineering convention
 /// 1: tagged, never in-band), so a local index cannot be read as a mesh
 /// id: that half of the class is foreclosed by the type.
-/// [`unpaired_chord_segment`]'s class is the OTHER half — two faces
+/// The join census's ([`joined`]) is the OTHER half — two faces
 /// emitting one chord point under different `Shared` ids — and nothing
 /// here forecloses it, which is why that census stays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
