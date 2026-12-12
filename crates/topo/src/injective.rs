@@ -3821,10 +3821,10 @@ pub(crate) type PlanePart = Vec<Vec<[Point3<Interval>; 4]>>;
 pub(crate) fn sphere_pole_slivers(
     surface: &Surface<Interval>,
     b: &Boundary,
-    (u, v): ((f64, f64), (f64, f64)),
+    (u, v): ChartRect,
     band: Band,
     outside: impl FnOnce((f64, f64)) -> bool,
-) -> Option<Vec<((f64, f64), (f64, f64))>> {
+) -> Option<Vec<ChartRect>> {
     if !matches!(surface, Surface::Sphere { .. }) || !(u.0 <= u.1 && v.0 <= v.1) {
         return None;
     }
@@ -3914,7 +3914,7 @@ pub(crate) fn sphere_pole_slivers(
     if !b.edges.iter().flat_map(|e| &e.uses).all(use_clear) {
         return None;
     }
-    let station = ((u.0 + u.1) * 0.5, (a + z) * 0.5);
+    let station = (geom::mid_param(u.0, u.1), geom::mid_param(a, z));
     let inside = |x: f64, (lo, hi): (f64, f64)| lo <= x && x <= hi;
     let in_band =
         inside(station.0, u) && inside(station.1, v) && south < station.1 && station.1 < north;
@@ -5696,7 +5696,7 @@ fn present_chart_in<'a>(
 // ------------------------------------------------- a sphere, re-posed
 
 /// A rectangle of a chart, `(u, v)`.
-type ChartRect = ((f64, f64), (f64, f64));
+pub(crate) type ChartRect = ((f64, f64), (f64, f64));
 
 /// **The frame a sphere is posed in about a circle** ([`present_posed`]):
 /// about the sphere's centre `c`, the circle's axis and its seam's part

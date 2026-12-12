@@ -2694,12 +2694,28 @@ where
             (root && parted_in_depth(x, y, c, band, Interval::from_certified))
                 || separated_by_support(pair, x, y, c, band, floor)
         };
+        let region = &mut self.region;
+        let mut off = |side_b: bool, p: (f64, f64)| {
+            let (index, w) = if side_b { (task.j, y) } else { (task.i, x) };
+            matches!(
+                region.station(side_b, index, w, p),
+                Some(FaceContainment::Out)
+            )
+        };
         if let (Some(Reading::Undecided(source)), Some(lo)) = (&r.below, bound.lower())
             && !source.margin.is_invalid()
             && (along.unwrap_or_else(|| support(lo))
                 || (self.injective
-                    && parted_on_faces(&mut self.locals, &task, (x, y), lo, band, floor))
-                || parted_about_loci(&mut self.locals, &task, (x, y), lo, band, self.injective))
+                    && parted_on_faces(&mut self.locals, &task, (x, y), lo, band, floor, &mut off))
+                || parted_about_loci(
+                    &mut self.locals,
+                    &task,
+                    (x, y),
+                    lo,
+                    band,
+                    self.injective,
+                    &mut off,
+                ))
         {
             r.below = Some(Reading::Clear);
         }
@@ -2709,7 +2725,15 @@ where
             // question is the strict bound, which asks no upper one
             // (`ClearanceBound::upper`), so no part is read above.
             && (support(hi)
-                || parted_about_loci(&mut self.locals, &task, (x, y), hi, band, self.injective))
+                || parted_about_loci(
+                    &mut self.locals,
+                    &task,
+                    (x, y),
+                    hi,
+                    band,
+                    self.injective,
+                    &mut off,
+                ))
         {
             r.above = Some(Reading::Clear);
         }
@@ -3096,17 +3120,19 @@ impl LocalMemo {
     /// A sphere face's part of the cell where the face holds it at most
     /// at its poles: the chart rectangles there whose images hold every
     /// point of the face the cell's image holds
-    /// ([`injective::sphere_pole_slivers`], its station placed by the
-    /// face's point door, [`station_region`]), read once per cell; `None`
+    /// ([`injective::sphere_pole_slivers`], `off` whether the face's
+    /// point door places its station off the face), read once per cell;
+    /// `None`
     /// where that reader reads none, and on a capped cell, whose
     /// enclosure holds a cap that is none of its image's points.
-    fn poles<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    fn poles<T: Real>(
         &mut self,
         side_b: bool,
         index: usize,
         w: &Window<'_, T>,
         c: Cell,
         band: Band,
+        off: impl FnOnce((f64, f64)) -> bool,
     ) -> Option<Rc<Vec<Rect>>> {
         if c.capped || !matches!(w.surface, Surface::Sphere { .. }) {
             return None;
@@ -3118,12 +3144,6 @@ impl LocalMemo {
         self.poles
             .entry(cell_key(side_b, index, c))
             .or_insert_with(|| {
-                let off = |p| {
-                    matches!(
-                        station_region(w.body, w.face, p, band),
-                        Some(FaceContainment::Out)
-                    )
-                };
                 injective::sphere_pole_slivers(own, &w.boundary, (c.u, c.v), band, off).map(Rc::new)
             })
             .clone()
@@ -5422,15 +5442,16 @@ fn apart_by_support(
 /// lifted in, so only the injectivity question reads it: its two sides
 /// are one body. What the part leaves out is the presentation's ε
 /// concessions (the module docs' *Where a verdict is loose*).
-fn parted_on_faces<T: geom_brep::ScalarLanes + CertifiedBounds>(
+fn parted_on_faces<T: Real>(
     locals: &mut LocalMemo,
     task: &Task,
     (x, y): (&Window<'_, T>, &Window<'_, T>),
     c: Interval,
     band: Band,
     search: bool,
+    off: Off<'_>,
 ) -> bool {
-    match cell_hulls(locals, task, (x, y), band, true) {
+    match cell_hulls(locals, task, (x, y), band, true, off) {
         Hulls::Vacant => true,
         Hulls::Read { parts: false, .. } => false,
         Hulls::Read { a, b, parts: true } => {
@@ -5445,6 +5466,11 @@ fn parted_on_faces<T: geom_brep::ScalarLanes + CertifiedBounds>(
         }
     }
 }
+
+/// **Whether the face's point door places a station `(u, v)` of a
+/// side's window off the face** (`true` for side b): the walk's
+/// [`RegionMemo::station`], which [`LocalMemo::poles`] reads.
+type Off<'a> = &'a mut dyn FnMut(bool, (f64, f64)) -> bool;
 
 /// **What the walk reads of a pair's two cells past the box margin**
 /// ([`cell_hulls`]).
@@ -5466,12 +5492,13 @@ enum Hulls {
 /// question asks for it, whose two sides are one body. The one home of
 /// that rule for [`parted_on_faces`] and [`parted_about_loci`], so the
 /// two read a vacant part alike.
-fn cell_hulls<T: geom_brep::ScalarLanes + CertifiedBounds>(
+fn cell_hulls<T: Real>(
     locals: &mut LocalMemo,
     task: &Task,
     (x, y): (&Window<'_, T>, &Window<'_, T>),
     band: Band,
     parts: bool,
+    off: Off<'_>,
 ) -> Hulls {
     let pair = task.pair;
     let mut side = |side_b: bool, index: usize, w: &Window<'_, T>, cell: Cell| {
@@ -5482,7 +5509,7 @@ fn cell_hulls<T: geom_brep::ScalarLanes + CertifiedBounds>(
             return Hull::part(p).map_or(Part::Vacant, Part::Read);
         }
         match locals
-            .poles(side_b, index, w, cell, band)
+            .poles(side_b, index, w, cell, band, |p| off(side_b, p))
             .as_deref()
             .map(Vec::as_slice)
         {
@@ -5618,18 +5645,19 @@ fn depth_read<T: geom_brep::ScalarLanes>(
 /// point in its cell. `false` at once where neither carrier lies at a
 /// level about a locus ([`Surface::lies_at_a_level`]), so a pair of
 /// planes, cones or splines reads nothing here.
-fn parted_about_loci<T: geom_brep::ScalarLanes + CertifiedBounds>(
+fn parted_about_loci<T: Real>(
     locals: &mut LocalMemo,
     task: &Task,
     (x, y): (&Window<'_, T>, &Window<'_, T>),
     c: Interval,
     band: Band,
     parts: bool,
+    off: Off<'_>,
 ) -> bool {
     if !x.surface.lies_at_a_level() && !y.surface.lies_at_a_level() {
         return false;
     }
-    match cell_hulls(locals, task, (x, y), band, parts) {
+    match cell_hulls(locals, task, (x, y), band, parts, off) {
         Hulls::Vacant => true,
         Hulls::Read { a, b, .. } => apart_about_loci((&x.surface, &a), (&y.surface, &b), c, band),
     }
@@ -11705,16 +11733,19 @@ mod pole_part_rows {
         Band::linear(Tol::witness()).unwrap()
     }
 
-    /// The window's slivers of the cell `(u, v)` read off `boundary`,
-    /// the station placed by the face's point door.
+    /// Whether the face's point door places the station `p` off `face`.
+    fn off(body: &crate::Body<f64>, face: crate::FaceKey, p: (f64, f64)) -> bool {
+        matches!(
+            station_region(body, face, p, band()),
+            Some(FaceContainment::Out)
+        )
+    }
+
+    /// The window's slivers of the cell `(u, v)` read off `boundary`.
     fn slivers(w: &Window<'_, f64>, boundary: &Boundary, u: (f64, f64), v: (f64, f64)) -> Rects {
-        let off = |p| {
-            matches!(
-                station_region(w.body, w.face, p, band()),
-                Some(FaceContainment::Out)
-            )
-        };
-        sphere_pole_slivers(&w.surface, boundary, (u, v), band(), off)
+        sphere_pole_slivers(&w.surface, boundary, (u, v), band(), |p| {
+            off(w.body, w.face, p)
+        })
     }
 
     fn task(i: usize, j: usize, a: Cell, b: Cell) -> Task {
@@ -11811,7 +11842,8 @@ mod pole_part_rows {
                 (&x, &y),
                 zero,
                 band,
-                false
+                false,
+                &mut |b, p| off(&body, if b { other } else { face }, p),
             ),
             "the lune's cell, read as its pole, parts from the other face's cell"
         );
@@ -11933,7 +11965,8 @@ mod pole_part_rows {
                 (&x, &x),
                 zero,
                 band,
-                false
+                false,
+                &mut |_, p| off(&body, face, p),
             ),
             "the straddling cell holds the inner cell's points of the face"
         );
