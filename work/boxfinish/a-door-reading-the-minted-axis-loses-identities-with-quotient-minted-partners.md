@@ -2,10 +2,11 @@
 id: a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners
 kind: issue
 title: A door that reads the profile's minted axis on one wall loses identities with a partner whose director is the chord's quotient, and the projection span folds only under rule A
-status: open
+status: dispatched
 opened: 2026-11-22
 priority: P1
 cost: H
+branch: boxfinish/line-pair
 ---
 
 
