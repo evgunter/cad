@@ -4,6 +4,8 @@ kind: issue
 title: m10_9's stored ceilings for the pad and the filleted bracket are stale: the drive's whole-box ceilings are lower, and no gating row reads them
 status: open
 opened: 2026-11-22
+priority: P4
+cost: E
 ---
 
 

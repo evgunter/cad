@@ -469,9 +469,10 @@ pub struct Driver {
 }
 
 impl Driver {
-    /// The startup document at `tol`, settled, in a [`WINDOW`]-sized
-    /// window, with preferences read from and written to `prefs` (a path that
-    /// does not exist yet reads as no preferences).
+    /// The startup document at `tol` — empty and untitled, as the
+    /// viewer opens — settled, in a [`WINDOW`]-sized window, with
+    /// preferences read from and written to `prefs` (a path that does
+    /// not exist yet reads as no preferences).
     ///
     /// # Errors
     ///
@@ -479,8 +480,23 @@ impl Driver {
     /// [`DriveError::Unsettled`] when its startup evaluation did not
     /// land.
     pub fn start(prefs: PathBuf, tol: Tol) -> Result<Self, DriveError> {
+        Self::start_on(prefs, tol, None)
+    }
+
+    /// [`Self::start`], starting on `document` instead where one is
+    /// given: a fixture a driven row begins from, under a fresh id as
+    /// the startup document's.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::start`].
+    pub fn start_on(
+        prefs: PathBuf,
+        tol: Tol,
+        document: Option<pncad::document::Doc<pncad::document::ProfileProgram>>,
+    ) -> Result<Self, DriveError> {
         let ctx = egui::Context::default();
-        let mut app = ViewerApp::assemble_with(&ctx, tol, FileStore::at(prefs))
+        let mut app = ViewerApp::assemble_with(&ctx, tol, FileStore::at(prefs), document)
             .map_err(|error| DriveError::Startup(Box::new(error)))?;
         app.chooser = ChooserBackend::Absent;
         let mut driver = Self {

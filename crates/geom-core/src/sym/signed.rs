@@ -54,7 +54,7 @@ use core::f64::consts::PI;
 
 use super::form::{Form, Mono, Poly, leading, mono_div, trailing};
 use super::rational::Rat;
-use super::{AtomInfo, INDET_PI, IndetMap, Session, SymBudget, SymOp, manifest, quotient};
+use super::{AtomInfo, INDET_PI, IndetMap, Session, SymBudget, SymOp, manifest};
 use crate::interval::Interval;
 use crate::interval::certification::Certification;
 
@@ -354,16 +354,16 @@ fn enclose_form_deep(
 /// out is what lets a decision whose halves are dressed in norms be
 /// read from the polynomial underneath.
 fn strip_positive_content(p: &Poly, sess: &Session) -> Poly {
-    // Rule E's own content split, asked rather than re-derived: the
+    // The normal form's content split, asked rather than re-derived: the
     // monomial every term is divisible by, then the division. What is
     // this rule's own is the middle line — keeping only the factors
     // whose sign the form settles.
-    let mut common = quotient::content(p);
+    let mut common = super::form::content(p);
     common.retain(|&(id, _)| manifest::indet_positive(id, sess));
     if common.is_empty() {
         return p.clone();
     }
-    quotient::divide(p, &common).unwrap_or_else(|| p.clone())
+    super::form::divide(p, &common).unwrap_or_else(|| p.clone())
 }
 
 /// **The decision read** for `Select(d, when_le, when_gt)`:
@@ -435,16 +435,10 @@ fn read_decision(d: &Form, sess: &Session) -> Option<bool> {
 /// `select(B − A, A, B)`, so the arm is the same read: the one the
 /// comparison `A ≤ B` picks wherever that comparison is certified over
 /// the box. `None` where it is not.
-pub(super) fn order(
-    op: SymOp,
-    a: &Form,
-    b: &Form,
-    sess: &Session,
-    budget: SymBudget,
-) -> Option<Form> {
+pub(super) fn order(op: SymOp, a: &Form, b: &Form, sess: &Session) -> Option<Form> {
     #[cfg(feature = "sym-profile-testing")]
     let t0 = super::profile::clock();
-    let diff = b.neg().and_then(|nb| a.add(&nb, budget));
+    let diff = b.neg().and_then(|nb| a.add(&nb, sess.cx(true)));
     #[cfg(feature = "sym-profile-testing")]
     super::profile::read_order(t0, diff.as_ref().is_none_or(|d| d.poisoned));
     let diff = diff?;
@@ -632,10 +626,17 @@ mod instrument {
             // One atom at the top, by op and arguments.
             let x = f(PARAM);
             let o = f(OPAQUE);
-            let over = Some(Arc::new(Form::quotient(
-                Poly::indet(PARAM),
-                Poly::indet(OPAQUE),
-            )));
+            let over = Some(Arc::new(
+                Form::quotient(
+                    Poly::indet(PARAM),
+                    Poly::indet(OPAQUE),
+                    super::super::super::form::Cx::plain(super::super::super::SymBudget {
+                        max_terms: 64,
+                        max_degree: 64,
+                    }),
+                )
+                .unwrap(),
+            ));
             let atoms_at: [AtTop<'_>; 9] = [
                 (
                     "abs of the parameter",

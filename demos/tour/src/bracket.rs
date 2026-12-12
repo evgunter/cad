@@ -4,9 +4,10 @@
 //! The outline is written once, in the PATHS algebra, and lifted into
 //! a `Node::Profile` by [`LoopProgram::from_recorded`] — the seam
 //! between the two authoring surfaces, and the spelling Python's
-//! `Node.profile(outline)` takes. Frame, profile, extrude, then the
-//! trim and the break below: that is the document the gallery writes,
-//! and the body the tour renders is its last node's value.
+//! `Node.profile(outline)` takes. Profile, extrude, then the trim and
+//! the break below (datum, split, chamfer): that is the document the
+//! gallery writes, and the body the tour renders is its last node's
+//! value.
 //!
 //! **Oracle**: `V = 0.75 · (5 + r²(1 − π/4))`. The L is two 1-wide
 //! legs of length 3 sharing a unit square, area 5, and rounding the
@@ -16,8 +17,10 @@
 //!
 //! What this part wants next is both leg ends trimmed flush to ONE
 //! plane, `x + y = 2.75`, and the cut edges broken. In the document
-//! that is two nodes: [`Node::Split`] along the plane, whose `below`
-//! output is the corner piece (the offcuts are `above`), and
+//! that is three nodes: the plane itself, a [`Node::Datum`] set up in
+//! the bracket's space by values on its axes, since it lies on no face
+//! of the part; [`Node::Split`] along the datum's `xy`, whose `below`
+//! output is the corner piece (the offcuts are `above`); and
 //! [`Node::Chamfer`] reading that output, on its section chords.
 //!
 //! The split builds, and [`split_and_break`] asserts what it builds:
@@ -50,7 +53,8 @@
 use core::f64::consts::{PI, SQRT_2};
 use pncad::prelude::AuthoredNode;
 
-use pncad::document::{FrameMove, Operand, TargetAxis};
+use pncad::document::pose::{PoseRole, RoleRead};
+use pncad::document::{Coord, Operand, Placed, TargetAxis};
 use pncad::geom_core::Tol;
 use pncad::prelude::{
     CancelToken, Dimension, Doc, DocEdit, EntityKind, EvalOptions, Evaluation, Formula,
@@ -195,24 +199,20 @@ fn half_read(
 /// corner piece's four cap chords.
 fn trimmed_and_broken(doc: &Doc<ProfileProgram>, body: RecipeNodeId, tol: Tol) -> Trimmed {
     let mut doc = doc.clone();
-    // The plane `x + y = CUT`: the bracket's frame at its origin corner
-    // (`z` up its depth, `x` along its base), its `z` turned a quarter
-    // turn about `y` onto `+x` and an eighth about `z` onto `x + y`,
-    // then slid `CUT` along `x`.
-    let tool = pncad::document::pose::RoleRead::through(
-        crate::world::frame_on(
-            &doc,
-            body,
-            [[0.0; 3], [0.0, 0.0, DEPTH], [3.0, 0.0, 0.0]],
-            &[
-                FrameMove::Spin(TargetAxis::Y, crate::world::turn(4, false)),
-                FrameMove::Spin(TargetAxis::Z, crate::world::turn(8, false)),
-                FrameMove::Slide(TargetAxis::X, len(CUT)),
-            ],
-            tol,
-        ),
-        pncad::document::pose::PoseRole::Xy,
+    // The plane `x + y = CUT`, set up as a datum in the bracket's space:
+    // its `z` turned a quarter turn about `y` onto `+x` and an eighth
+    // about `z` onto `x + y`, its origin slid `CUT` along `x`.
+    let values = vec![
+        (Coord::spin(TargetAxis::Y), crate::world::turn(4, false)),
+        (Coord::spin(TargetAxis::Z), crate::world::turn(8, false)),
+        (Coord::slide(TargetAxis::X), len(CUT)),
+    ];
+    let datum = insert(
+        &mut doc,
+        Node::datum(body, Placed::unmated(values).bundle()),
+        tol,
     );
+    let tool = RoleRead::through(Operand::output(datum, 0), PoseRole::Xy);
     let split = insert(
         &mut doc,
         Node::Split {
@@ -384,13 +384,13 @@ fn split_and_break(trimmed: &Trimmed, body: RecipeNodeId, tol: Tol) -> Broken {
     );
     Broken {
         note: format!(
-            "split at x + y = {CUT}: offcuts V = {off:.6}, corner piece V = {kept:.6}, sum = \
-             whole; its four cap chords, named by their ends, chamfer at d = {SETBACK} to V = \
-             {broken:.6} (less 4·(d²/2)·√2), as the offcuts' do to V = {off_broken:.6}; \
-             filleted at r = {SETBACK}, each band cut off in an elliptic arc, they reach V = \
-             {filleted:.6} and {off_filleted:.6} (less 4·(1 − π/4)·r²·√2); and both section \
-             faces' whole rims chamfer to V = {rimmed:.6}, each corner's far band cut off past \
-             its mitre by the near band's side wall (the overrun)"
+            "split at the datum plane x + y = {CUT}: offcuts V = {off:.6}, corner piece \
+             V = {kept:.6}, sum = whole; its four cap chords, named by their ends, chamfer at \
+             d = {SETBACK} to V = {broken:.6} (less 4·(d²/2)·√2), as the offcuts' do to \
+             V = {off_broken:.6}; filleted at r = {SETBACK}, each band cut off in an elliptic \
+             arc, they reach V = {filleted:.6} and {off_filleted:.6} (less 4·(1 − π/4)·r²·√2); \
+             and both section faces' whole rims chamfer to V = {rimmed:.6}, each corner's far \
+             band cut off past its mitre by the near band's side wall (the overrun)"
         ),
         doc: rims_doc,
         rims,
@@ -447,7 +447,8 @@ pub fn stop(tol: Tol) -> TourStop {
         story: "L-bracket with a filleted inner corner (polyline + tangent arc profile), trimmed \
                 flush and its cut edges chamfered",
         ops: "PATHS algebra (toward/fillet/far-end anchor) -> LoopProgram::from_recorded -> \
-              Node::Profile -> Node::Extrude -> Node::Split -> Node::Part -> Node::Chamfer",
+              Node::Profile -> Node::Extrude -> Node::Datum (the trim plane) -> Node::Split \
+              -> Node::Chamfer",
         delta: 1e-2,
         note: Some(note),
         view: View {

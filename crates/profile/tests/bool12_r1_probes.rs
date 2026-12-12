@@ -466,7 +466,8 @@ fn r1_the_lift_layer_lifts_the_all_tangent_loop_the_algebra_authors() {
 
 /// **FINDING (R1 MINOR, class of the PR's own §0.1).** A REVERSED
 /// declared arrival refuses `JunctionCusp`, whose recourse is the
-/// departure's — author the cusp with `.cusp()`. At the seam the
+/// departure's — declare a cusp at an interior junction (`.cusp()` on
+/// the builder). At the seam the
 /// arriving leg is the later-authored one and the entry cannot carry
 /// `.cusp()` (§2's entry rule), so the reader is sent to a spelling the
 /// seam does not have — the exact defect the PR corrected for the
@@ -504,5 +505,5 @@ fn r1_the_seam_cusp_names_a_departure_recourse() {
     };
     let msg = err.to_string();
     println!("R1: reversed declared arrival -> {msg}");
-    assert!(msg.contains(".cusp()"), "{msg}");
+    assert!(msg.contains("declare a cusp"), "{msg}");
 }

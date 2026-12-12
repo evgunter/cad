@@ -36,6 +36,7 @@ from pncad import (
     Node,
     Placed,
     PoseDef,
+    MateSense,
     Workspace,
     evaluate,
     m,
@@ -299,14 +300,14 @@ class WorldPins(unittest.TestCase):
         def facing(node, normal):
             return PoseDef.plane(node, bench_scene.face_facing(self.ws, doc, node, normal))
 
-        floor = PoseDef.flip(facing(base, (0.0, 0.0, 1.0)))
-        wall_x = PoseDef.flip(facing(base, (1.0, 0.0, 0.0)))
+        floor = facing(base, (0.0, 0.0, 1.0))
+        wall_x = facing(base, (1.0, 0.0, 0.0))
         with self.assertRaises(pncad.EditError) as caught:
             doc.set_constraints(
                 post,
                 [
-                    Mate(facing(post, (0.0, 0.0, -1.0)), floor),
-                    Mate(facing(post, (-1.0, 0.0, 0.0)), wall_x),
+                    Mate(facing(post, (0.0, 0.0, -1.0)), floor, sense=MateSense.Opposed),
+                    Mate(facing(post, (-1.0, 0.0, 0.0)), wall_x, sense=MateSense.Opposed),
                 ],
             )
         fault = caught.exception.fault

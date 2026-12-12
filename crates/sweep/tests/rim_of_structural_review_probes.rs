@@ -33,7 +33,6 @@ fn boolean(name: &str, op: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> Body<f64>
         op,
         &finished(&format!("{name}: operand A"), a.clone(), tol()),
         &finished(&format!("{name}: operand B"), b.clone(), tol()),
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         tol(),
     )

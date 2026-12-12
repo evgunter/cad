@@ -482,11 +482,75 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
-            "NodeUnbuilt",
+            "NodeUnbuilt (a corner)",
             BooleanError::NodeUnbuilt {
                 a_face: face,
                 b_face: face,
-                why: topo::NodeWhy::OnBoundary(topo::Operand::A),
+                why: topo::NodeWhy::Corner(topo::Operand::A),
+            },
+        ),
+        (
+            "NodeUnbuilt (a curved neighbour)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::CurvedNeighbour(topo::Operand::B),
+            },
+        ),
+        (
+            "NodeUnbuilt (a tangent neighbour)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::TangentNeighbour(topo::Operand::A),
+            },
+        ),
+        (
+            "NodeUnbuilt (two edges in one sector)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::EdgesInOneSector(topo::Operand::B),
+            },
+        ),
+        (
+            "NodeUnbuilt (tangent rims)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::TangentRims(Some(topo::Operand::B)),
+            },
+        ),
+        (
+            "NodeUnbuilt (coplanar caps)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::CoplanarCaps,
+            },
+        ),
+        (
+            "NodeUnbuilt (two vertices)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::TwoVertices(topo::Operand::A),
+            },
+        ),
+        (
+            "NodeUnbuilt (contacts past the node)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::ContactsPastNode(topo::Operand::B),
+            },
+        ),
+        (
+            "NodeUnbuilt (an untagged boundary)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::UntaggedBoundary(topo::Operand::A),
             },
         ),
         (

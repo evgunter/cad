@@ -268,7 +268,7 @@ fn a_direction_row_on_a_datum_is_refused_typed() {
     );
 }
 
-/// The realistic New-plane flow: the block selected in the tree puts
+/// The realistic New-plane flow: the block selected in the graph puts
 /// the datum in the block's own space; the face the person then picks
 /// in the viewport is on the world copy. What does the editor do?
 #[test]
