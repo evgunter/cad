@@ -2334,7 +2334,7 @@ fn distance_to(points: &[[f64; 2]], at: [f64; 2]) -> f64 {
         .map(|i| {
             let (a, b) = (points[i], points[(i + 1) % n]);
             let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-            let length = dx * dx + dy * dy;
+            let length = dx.powi(2) + dy.powi(2);
             let t = if length > 0.0 {
                 (((at[0] - a[0]) * dx + (at[1] - a[1]) * dy) / length).clamp(0.0, 1.0)
             } else {

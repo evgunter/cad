@@ -838,7 +838,8 @@ fn closing_row(shown: &[StepRow]) -> Option<(usize, Step<f64>)> {
         return None;
     };
     let (at, last) = steps.last()?;
-    let on_start = |end: &Target<f64>| matches!(end, Target::Point(end) if end.x == start.x && end.y == start.y);
+    let on_start =
+        |end: &Target<f64>| matches!(end, Target::Point(end) if end.equals_exactly(*start));
     let closed = match last {
         Step::LineTo(end) if on_start(end) => Step::LineTo(Target::Start),
         Step::ContinueTo(end) if on_start(end) => Step::ContinueTo(Target::Start),
@@ -850,8 +851,8 @@ fn closing_row(shown: &[StepRow]) -> Option<(usize, Step<f64>)> {
 }
 
 /// What the button that closes a loop at its start says on hover.
-const CLOSE_HOVER: &str = "the last row ends on the start point: make it end at \"Start (close)\", \
-    which is what closes a loop";
+const CLOSE_HOVER: &str = "the last row ends on the start point; a loop closes on a row whose end \
+    is the start itself, which this sets";
 
 /// **Whether the door refused the draft for a chain that does not
 /// close** — the program's end-of-program transition

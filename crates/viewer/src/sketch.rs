@@ -1424,16 +1424,16 @@ impl Tell for PreviewError {
                     not_well_typed(verb, *state)
                 ),
                 // Said in the editor's words: the row, and the end its
-                // target picker names (`forms::target_kind_label`).
+                // target picker names.
                 None if matches!(state, TipState::Entry) => write!(
                     f,
                     "loop {loop_} is not closed: add a row after its start whose end is {:?}",
-                    crate::forms::target_kind_label(TargetKind::Start)
+                    START_LABEL
                 ),
                 None => write!(
                     f,
                     "loop {loop_} is not closed: its last row has to end at {:?}",
-                    crate::forms::target_kind_label(TargetKind::Start)
+                    START_LABEL
                 ),
             },
             Self::Unflattenable { loop_, vertex } => write!(
@@ -3081,6 +3081,10 @@ fn spec_target_mut(spec: &mut ArcData<f64>) -> Option<&mut Target<f64>> {
         ArcData::Radius { .. } | ArcData::Sweep { .. } | ArcData::ArcLen { .. } => None,
     }
 }
+
+/// What the editor's target picker calls [`TargetKind::Start`]: the
+/// end that closes a loop.
+pub const START_LABEL: &str = "Start (close)";
 
 /// One replay refusal as this module's own, naming the loop it came
 /// from.
