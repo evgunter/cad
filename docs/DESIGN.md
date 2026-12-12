@@ -675,7 +675,11 @@ new definite outcome a user could reach by moving geometry tells the
 same one story with the same one recourse as its in-band sibling.
 "Definite" means the reading certainly lies on a refused side,
 whether the band, a number or a proof decided it, so a proved zero
-tells the story of its exact and in-band siblings. Each decision
+tells the story of its exact and in-band siblings. An approximation
+that stops short of its target (a settle, a fit, a projection, a
+refinement) is read by the value it stopped at: its refusal is definite
+only where that value certainly lies on the refused side, and otherwise
+ends as its undecided sibling does. Each decision
 says what its refused side is, and every definite reading of it ends
 by that at each door. A side the lever reaches tells the lever story
 everywhere. A contradiction between a stored description and its

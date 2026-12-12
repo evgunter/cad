@@ -638,6 +638,12 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   raised beside a new site is held only by review, not against the
   merge base
   (`work/ciw/the-bare-rounding-list-rises-in-the-diff-that-adds-its-site.md`).
+- **Where an iteration stops.** An iteration whose progress the spacing
+  of floats ends stops on its own progress, read off its iterates; its
+  refusal names the stop that ended it. The spacing of adjacent floats
+  at a coordinate is a fact about representable numbers, which a site
+  may hold and compare exactly; a count of spacings standing for a
+  computation's error is an estimate, which no site holds.
 - **A verdict's lever arm** (`Lever<T>`, the arm of
   `Margin::levered`). It is the length at which a tilt (a sine, a
   cosine, an angle between directions) displaces the geometry it
