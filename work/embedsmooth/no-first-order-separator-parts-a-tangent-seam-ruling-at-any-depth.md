@@ -242,3 +242,14 @@ switched off and on:
 
 The pair is now decided 23 levels or more above the floor, which closes
 `the-holed-plates-plane-against-its-strip-is-decided-at-the-depth-floor`.
+
+**Review fixes (PR 8900's dual review).** The second-order arm holds a
+zero side or curve to the edges tier 3 read tangent: every edge its
+`Along` names must be classed `End` or `Seam` (`tangent_along`), so a
+side merged across a joint onto a crease concedes no rate, for an `End`
+as for a `Seam`. The corner bound (`cornered`) is pinned at high corners
+(the quadrant's sign on the mixed term), on a curved piece under an
+affine frame read negative (the negative branch), and by value on a
+plane corner, that curved corner and an obtuse sphere corner (both axes'
+speeds, and the mixed term's chart derivative `2·Φ_xy`), and the corner's
+vertex is read off the shared edge's rim in a row of its own.
