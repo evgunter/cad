@@ -54,3 +54,17 @@ the true one too, wherever it is read. `circle-torus-clear-margin-reads-the-floo
 (`work/hone/`) is a cousin: there the floor overstates a clear margin.
 
 Moved from ROOTS to GERM on 2026-11-02, by `git mv`, when ROOTS merged into GERM: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so GERM, GERMCERT, ROOTS and APEX came in under one budget.
+
+## Evidence (BOXFINISH pose-rate sweep, 2026-12-06, read from code)
+
+The zero floor is also a divisor feeding margins:
+`curve_face/pose.rs` `first_harmonic`'s cone-graze closure
+(`extreme.magnitude() / floor`) and `harmonic_constant_as`
+(`h.most() / floor`). Where `near_sq` clamps to 0 (an ellipse, e.g.
+a = 2, b = 1, centre 1.5 along `u` from the apex: true least distance
+0.5, bound `2.25 + 2.5 − 6 − 1.5 < 0`), `f64` reads `+inf` and decides
+Positive (the `zero_band` or Meter refusal), while `Interval` reads
+`x/[0, 0]` Invalid and logs an escalation. The same zero floor is the
+ladder's `f_per_metre` (`conic_quadric.rs`). Circles are guarded:
+`conic_apex` decides the apex distance Positive first, and their bound
+is exact.

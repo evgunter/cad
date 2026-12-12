@@ -2,11 +2,12 @@
 id: a-line-pairs-rate-divides-by-a-zero-dot-so-square-edges-meeting-at-a-point-read-invalid-at-the-box-scalar
 kind: issue
 title: Two lines' pose rate divides by their directions' dot: where two edges meet square at a point the box scalar reads the parallel margin Invalid and leaves an escalation, and f64 decides it through an infinity
-status: dispatched
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
 branch: boxfinish/pose-rate
+closed: 2026-12-06
 ---
 
 
@@ -53,3 +54,15 @@ margin's k-lint form only. The file is `cpair`'s, `onecopy`'s and
 `planar`'s ground; filed here because the finding is this program's
 subject (the box lane at the nominal).
 (BOXFINISH orchestrator)
+
+## Closed
+
+PR 8458 (`boxfinish/pose-rate`). The router's parallel margin is read
+at the offset's own rate, `offset − rate·(L/2 + 2e)`, with `rate = s`
+for two lines (the distance from a point of the first line to the
+second is `s`-Lipschitz along it) and `|d̂·n̂|` for a line and a plane.
+It has no quotient, so square edges read a finite margin at every
+scalar: Negative, with nothing escalated. Rows:
+`curve_pair::parallel_margin_rows`. The remaining parallel escalations
+of the "tried in turn" shape are evidence on
+`the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`.
