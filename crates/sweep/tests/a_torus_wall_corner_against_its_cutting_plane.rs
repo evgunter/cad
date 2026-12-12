@@ -249,9 +249,8 @@ fn notched_by<T: Scalar + Real>(w: f64, bar_first: bool) -> AtRestBody<T> {
     })
 }
 
-/// **The fat ring less its wide corner bar is embedded in every pose, at
-/// both scalars; the bar less the ring refuses `Departure` on a plane
-/// against the torus in every pose.**
+/// **The fat ring less its wide corner bar, and the bar less the ring,
+/// are embedded in every pose, at both scalars.**
 /// The ring less the bar holds a torus run that turns about square at its
 /// vertex (a spiric and the next edge, meeting square on the tube),
 /// signed by the graph over a direction square to both faces' leaving
@@ -271,8 +270,17 @@ fn notched_by<T: Scalar + Real>(w: f64, bar_first: bool) -> AtRestBody<T> {
 /// toward the strip, where only the vertex concession places it, and
 /// the plane's corner is not read there; the torus's notch is
 /// (`injective`'s `present_notch`), its second piece parted from the
-/// plane presented against the vertex alone. The bar less the ring is filed untraced
-/// (`work/embedchart/a-square-run-is-signed-as-built-but-refuses-turned-moved-or-mirrored.md`).
+/// plane presented against the vertex alone.
+///
+/// The bar less the ring holds a piece of the tube in each of the bar's
+/// four upright corners, each a convex corner of two spirics where the
+/// bar's two sides cross inside the tube. Each corner's torus face is
+/// read against the side plane it meets there alone, at that vertex, by
+/// its own carrier (`injective`'s `implicit_of`, a torus's distance from
+/// its core circle less its tube radius): the plane leaves the tube's
+/// zero set at the vertex. Red if a torus has no carrier: every pose at
+/// both scalars then refuses `Departure` on a plane against the torus
+/// (`work/embedsmooth/a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading.md`).
 #[test]
 fn the_fat_rings_wide_bar_differences_are_pinned_in_every_pose() {
     for bar_first in [false, true] {
@@ -281,24 +289,15 @@ fn the_fat_rings_wide_bar_differences_are_pinned_in_every_pose() {
         } else {
             "the ring less the bar"
         };
-        let holds = |_: &str| !bar_first;
         for (pose, body) in poses(&notched::<f64>(bar_first)) {
             let what = format!("{which} {pose} at f64");
-            if holds(pose) {
-                let v = verdict(&what, &body);
-                assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
-            } else {
-                waits_on_the_plane(&what, &body);
-            }
+            let v = verdict(&what, &body);
+            assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
         }
         for (pose, body) in poses(&notched::<Interval>(bar_first)) {
             let what = format!("{which} {pose} at Interval");
-            if holds(pose) {
-                let v = verdict(&what, &body);
-                assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
-            } else {
-                waits_on_the_plane(&what, &body);
-            }
+            let v = verdict(&what, &body);
+            assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
         }
     }
 }

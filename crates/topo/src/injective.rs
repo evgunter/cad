@@ -7564,7 +7564,9 @@ impl Trig {
                 let lever = trig([h0, h1, h2, zero, zero], t) * nappe * sin;
                 over(trig(k, t), lever)
             }
-            Psi::Graph { .. } => None,
+            // A torus's distance along a circle carries a root of a
+            // trigonometric polynomial, no `trig` form.
+            Psi::Carrier(Implicit::Torus { .. }) | Psi::Graph { .. } => None,
         }
     }
 }
@@ -14875,6 +14877,16 @@ enum Implicit {
         sin: Interval,
         nappe: Interval,
     },
+    /// A ring torus: the distance from its core circle (radius `big_r`
+    /// about `axis` through `o`, square to it) less the tube radius `r`,
+    /// `√((ρ − R)² + h²) − r` with `h` the height along the axis and `ρ`
+    /// the distance from it ([`implicit_of`] argues it).
+    Torus {
+        o: Point3<Interval>,
+        axis: UnitVec3<Interval>,
+        big_r: Interval,
+        r: Interval,
+    },
 }
 
 /// **The separator** `ψ`, metres.
@@ -14929,6 +14941,14 @@ impl Psi {
                 .height_and_distance(p);
                 rho * cos - nappe * h * sin
             }
+            Self::Carrier(Implicit::Torus { o, axis, big_r, r }) => {
+                let (h, rho) = geom::Line {
+                    origin: o,
+                    dir: axis,
+                }
+                .height_and_distance(p);
+                ((rho - big_r).powi(2) + h.powi(2)).sqrt() - r
+            }
             Self::Graph { .. } => return None,
         })
     }
@@ -14954,6 +14974,10 @@ impl Psi {
     ///   reads the height (a stored axis is unit only to its convention);
     /// - sphere: `(w·v)/|w|`, `w = p − c`, naming each component of `w`
     ///   once in the dot where `w/|w|` names it with the norm;
+    /// - torus: `w·v/|w|` for `w = (ρ − R)·ρ̂ + h·axis`, the offset from
+    ///   the core circle, its radial part read as the cylinder's (the
+    ///   radial unit against `v` less its axial part) and its axial part
+    ///   as the cone's, `|w|` as `√((ρ − R)² + h²)`;
     /// - graph: `m·v − (t·v)·γ′`, the slope named once: one real slope
     ///   makes the two equal, and `(m − t·γ′)·v` names it per component.
     fn rate(&self, p: Point3<Interval>, v: Vec3<Interval>) -> Interval {
@@ -14985,12 +15009,23 @@ impl Psi {
                 radial(line.offset(p)).dot(square_to(axis.get(), v)) * cos
                     - axis.get().dot(v) / axis.get().norm() * (nappe * sin)
             }
+            Self::Carrier(Implicit::Torus { o, axis, big_r, .. }) => {
+                let line = geom::Line {
+                    origin: o,
+                    dir: axis,
+                };
+                let (h, rho) = line.height_and_distance(p);
+                let (across, up) = (rho - big_r, h);
+                (radial(line.offset(p)).dot(square_to(axis.get(), v)) * across
+                    + axis.get().dot(v) / axis.get().norm() * up)
+                    / (across.powi(2) + up.powi(2)).sqrt()
+            }
             Self::Graph { m, t, slope, .. } => m.dot(v) - t.dot(v) * slope,
         }
     }
 
-    /// **`|∇ψ|` over a box**: 1 for a cylinder's and a sphere's carrier
-    /// (a distance less a radius), `√(cos² + sin²)` for a cone's (its
+    /// **`|∇ψ|` over a box**: 1 for a cylinder's, a sphere's and a
+    /// torus's carrier (a distance less a radius), `√(cos² + sin²)` for a cone's (its
     /// gradient is `cos` times a unit square to the unit axis, less
     /// `nappe·sin` times that axis), `|n|` for a plane and a linear
     /// separator, and the graph's `|m − t·γ′|` over its slope, as
@@ -15008,7 +15043,9 @@ impl Psi {
     fn gradient_norm(&self) -> Interval {
         match *self {
             Self::Linear { n, .. } | Self::Carrier(Implicit::Plane { n, .. }) => n.norm(),
-            Self::Carrier(Implicit::Cylinder { .. } | Implicit::Sphere { .. }) => at(1.0),
+            Self::Carrier(
+                Implicit::Cylinder { .. } | Implicit::Sphere { .. } | Implicit::Torus { .. },
+            ) => at(1.0),
             Self::Carrier(Implicit::Cone { cos, sin, .. }) => (cos.powi(2) + sin.powi(2)).sqrt(),
             Self::Graph { m, t, slope, .. } => {
                 let per_component = (m - t * slope).norm();
@@ -15034,7 +15071,8 @@ impl Psi {
     /// `w` the offset from it and `v⊥` the part of `v` square to the
     /// axis (all of `v`, about a centre); a cone's is a cylinder's about
     /// its axis times `cos`, its height term being linear. `None` for the
-    /// graph separator, whose second derivative is not read.
+    /// graph separator and a torus's carrier, whose second derivatives are
+    /// not read.
     fn second(
         &self,
         p: Point3<Interval>,
@@ -15064,15 +15102,15 @@ impl Psi {
                 };
                 self.rate(p, a) + bend(line.offset(p), square_to(axis.get(), v)) * cos
             }
-            Self::Graph { .. } => return None,
+            Self::Carrier(Implicit::Torus { .. }) | Self::Graph { .. } => return None,
         })
     }
 
     /// **`inf|∇ψ| / sup|∇ψ|`, from below**: what a difference in `ψ`
     /// between two points is worth in metres, against `ψ`'s own rate. A
-    /// plane's gradient is one vector; a cylinder's, a sphere's and a
-    /// cone's `ψ` is a distance from an axis, a centre or a nappe, of
-    /// unit gradient: one. The graph's is `|m − t·γ′|` over its slopes,
+    /// plane's gradient is one vector; a cylinder's, a sphere's, a
+    /// cone's and a torus's `ψ` is a distance from an axis, a centre, a
+    /// nappe or a core circle, of unit gradient: one. The graph's is `|m − t·γ′|` over its slopes,
     /// its least over its greatest; `None` where that enclosure does not
     /// certify, since its ends are then no bounds.
     fn lipschitz(&self) -> Option<Interval> {
@@ -16075,6 +16113,37 @@ fn through_read(v: VertexKey, against: Option<&Presented<'_>>) -> bool {
 }
 
 /// The carrier of a face as a separator.
+///
+/// **A torus's** is the distance from its core circle less its tube
+/// radius, `ψ = √((ρ − R)² + h²) − r`, not the quartic
+/// `(|p|² + R² − r²)² − 4R²ρ²`. What the carrier arm ([`first_order`])
+/// proves is that the other face is off `ψ`'s zero set away from the
+/// shared cell, so the face is met only there; that needs exactly:
+///
+/// - **the face lies on `ψ = 0`.** It lies on its torus, which is the
+///   points at distance `r` from the core circle;
+/// - **the zero set is no wider than the face's surface where it
+///   matters.** For a ring torus (`R > r`, decided when the torus was
+///   minted, [`geom::RingTorus`]) the zero set is the torus and nothing
+///   else. A wider zero set (the quartic's, or this one on a spindle,
+///   which reaches the other sheet) would only leave more of the other
+///   face unsigned, never sign it wrongly, but no spindle sheet is given
+///   a carrier here: no body the doors build reaches one at a corner (a
+///   Boolean on a spindle face is refused at its operand gate);
+/// - **`ψ`'s value and rate enclose the truth over a box**
+///   ([`Psi::value`], [`Psi::rate`]). Where `ψ` is smooth its gradient
+///   is the unit `w/|w|`, `w = (ρ − R)·ρ̂ + h·axis` the offset from the
+///   core circle's nearest point, so `|∇ψ| = 1` and `ψ` is 1-Lipschitz
+///   (a distance less a constant), as a cylinder's is. It is not smooth
+///   on the axis (`ρ̂`) nor on the core circle (`|w|`); a box holding
+///   either divides by an enclosure holding zero and reads no sign.
+///
+/// The side `ψ` reads (outside the tube positive) is read only by
+/// [`held_to_turns`], against the face's own outward normal through
+/// [`turn_read`], whose two readings use the one `ψ`; it can only
+/// refuse. So `ψ`'s sign cannot certify a crossing: the carrier arm's
+/// certificate is that the other face is off the zero set, whichever
+/// side it is on.
 fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
     Some(match *piece.surface {
         Surface::Plane { frame, .. } => {
@@ -16113,6 +16182,12 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
                 nappe: at(if positive { 1.0 } else { -1.0 }),
             }
         }
+        Surface::Torus { frame, ring } => Implicit::Torus {
+            o: frame.origin(),
+            axis: frame.axis_unit(),
+            big_r: ring.major_radius(),
+            r: ring.minor_radius(),
+        },
         _ => return None,
     })
 }
@@ -46344,7 +46419,17 @@ mod rate_rows {
                     q: op,
                 },
             ),
+            ("torus", torus(axis, op)),
         ]
+    }
+    /// The ring torus `(0.7, 0.3)` about `axis` through `op`.
+    fn torus(axis: UnitVec3<Interval>, op: Point3<Interval>) -> Psi {
+        Psi::Carrier(Implicit::Torus {
+            o: op,
+            axis,
+            big_r: iv0(0.7),
+            r: iv0(0.3),
+        })
     }
     fn off_axis(q: Vec3<f64>) -> f64 {
         let w = q - o();
@@ -46431,6 +46516,44 @@ mod rate_rows {
     // a stronger guarantee than these rows gave. `rate`'s division by the
     // axis's length and `square_to`'s any length are left without a pin:
     // `work/embed/rate-reads-an-axis-length-the-unit-axis-type-retired.md`.
+
+    /// **A torus's carrier reads no sign over a box holding its axis or
+    /// its core circle**, where `ψ` is not smooth; and its value at a
+    /// point of the torus, inside the tube and outside it, is the
+    /// distance less the tube radius. Red if the rate divides by a norm
+    /// it reads away from zero there, or if the value is the quartic or
+    /// a wrong radius.
+    #[test]
+    fn a_torus_carrier_reads_no_sign_where_it_is_not_smooth() {
+        let psi = torus(geom_core::UnitVec3::chord(d().map(iv0)).0, pt(o()));
+        // Square to the axis `d`, a unit.
+        let across = Vec3::new(0.8, 0.6, 0.0);
+        for (name, q) in [
+            ("holds the axis", o() + d() * 0.4),
+            ("holds the core circle", o() + across * 0.7),
+        ] {
+            for v in [across, d(), Vec3::new(0.0, 0.8, 0.6)] {
+                let rate = psi.rate(boxed(q, 1e-3), v.map(iv0));
+                assert!(
+                    interval_sign_as(rate, SELF_INTERSECTION_DEPARTURE, band()).is_none(),
+                    "the torus's box {name}: a sign read along {v:?}: {rate:?}"
+                );
+            }
+        }
+        for (q, want) in [
+            (o() + across * 1.0, 0.0),
+            (o() + across * 0.7 + d() * 0.3, 0.0),
+            (o() + across * 0.8, -0.2),
+            (o() + across * 1.5, 0.5),
+            (o() + d() * 1.0, (0.7_f64.hypot(1.0)) - 0.3),
+        ] {
+            let got = psi.value(pt(q)).expect("a closed form");
+            assert!(
+                got.lo() - 1e-12 <= want && want <= got.hi() + 1e-12,
+                "the torus's value at {q:?}: {got:?} against {want}"
+            );
+        }
+    }
 
     /// **Over a box holding a cylinder's or a cone's axis, or the
     /// cone's apex, no sign is read off the rate.**
