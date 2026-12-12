@@ -121,23 +121,18 @@ where
             SurfaceSlot::Described(surface) => surface,
             SurfaceSlot::Pending => return Ok(SurfaceSlot::Pending),
         };
-        let payload = match surface {
-            geom::Surface::Nurbs(n) => Some(std::sync::Arc::as_ptr(n).cast::<()>() as usize),
-            geom::Surface::Approx(a) => Some(std::sync::Arc::as_ptr(a).cast::<()>() as usize),
-            geom::Surface::Plane { .. }
-            | geom::Surface::Cylinder { .. }
-            | geom::Surface::Cone { .. }
-            | geom::Surface::Sphere { .. }
-            | geom::Surface::Torus { .. }
-            | geom::Surface::Spindle { .. } => None,
-        };
+        let payload = payload_of(surface);
         if let Some(image) = payload.and_then(|p| shared.get(&p)) {
             return Ok(SurfaceSlot::Described(image.clone()));
         }
-        let image = match MapScalar::crossed_to(surface, &lift) {
-            geom::SurfaceImage::Surface(s) => s,
-            geom::SurfaceImage::Approx(spec) => {
-                geom::Surface::Approx(approx_earned::<T::Value>(key, *spec, tol)?)
+        let image = match (surface, MapScalar::crossed_to(surface, &lift)) {
+            (_, geom::SurfaceImage::Surface(s)) => s,
+            (geom::Surface::Approx(source), geom::SurfaceImage::Approx(spec)) => {
+                let rounds = source.certificate().rounds;
+                geom::Surface::Approx(approx_earned::<T::Value>(key, *spec, rounds, tol)?)
+            }
+            (_, geom::SurfaceImage::Approx(_)) => {
+                unreachable!("only an approximating surface crosses as its spec")
             }
         };
         if let Some(p) = payload {
@@ -270,19 +265,39 @@ where
 }
 
 /// An approximating surface at the base: its spec certified by the
-/// base's offset fit.
+/// base's offset fit, the source fit's refinement `rounds` carried
+/// through the door a re-derivation carries it by
+/// ([`geom::OffsetCertificate::carrying_rounds`]): the count is the fit's
+/// history, not a claim, so no certificate crosses with it.
 fn approx_earned<V: AtRestPolicy>(
     surface: SurfaceKey,
     spec: geom::SurfaceSpec<V>,
+    rounds: u32,
     tol: Tol,
 ) -> Result<std::sync::Arc<geom::ApproxSurface<V>>, CopyOutError> {
     use geom_brep::OffsetFitLaneOf;
     let lane = V::offset_fit_lane().ok_or(CopyOutError::ApproxUnfitted { surface })?;
     geom::ApproxSurface::certify(spec, |description, fit, window| {
         lane.remap(description, fit, window, tol)
+            .map(|earned| earned.carrying_rounds(rounds))
     })
     .map(std::sync::Arc::new)
     .map_err(|error| CopyOutError::Approx { surface, error })
+}
+
+/// The address a reader names a spline or approximating payload by
+/// (`geom::Surface::same_content_by`); `None` for an analytic surface.
+fn payload_of<T: geom_core::Real>(surface: &geom::Surface<T>) -> Option<usize> {
+    match surface {
+        geom::Surface::Nurbs(n) => Some(std::sync::Arc::as_ptr(n).cast::<()>() as usize),
+        geom::Surface::Approx(a) => Some(std::sync::Arc::as_ptr(a).cast::<()>() as usize),
+        geom::Surface::Plane { .. }
+        | geom::Surface::Cylinder { .. }
+        | geom::Surface::Cone { .. }
+        | geom::Surface::Sphere { .. }
+        | geom::Surface::Torus { .. }
+        | geom::Surface::Spindle { .. } => None,
+    }
 }
 
 /// `source` rebuilt with `f` of each value, every key in its slot at its
@@ -379,11 +394,22 @@ pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
             (SurfaceSlot::Described(x), SurfaceSlot::Described(y)) => {
                 let x_shape = format!("{:?}", MapScalar::crossed_to(x, &ValueChannel));
                 let y_shape = format!("{:?}", MapScalar::crossed_to(y, &ValueChannel));
-                if n(x) == n(y) && x_shape == y_shape {
-                    vec![]
-                } else {
-                    vec!["surface"]
+                let mut differ = Vec::new();
+                if n(x) != n(y) || x_shape != y_shape {
+                    differ.push("surface");
                 }
+                // An approximating surface's certificate, whole: the
+                // one record a surface holds that its map leaves behind.
+                let offset = |s: &dyn core::fmt::Debug| format!("{s:?}");
+                match (x, y) {
+                    (geom::Surface::Approx(x), geom::Surface::Approx(y))
+                        if offset(x.certificate()) != offset(y.certificate()) =>
+                    {
+                        differ.push("certificate");
+                    }
+                    _ => {}
+                }
+                differ
             }
             _ => vec!["slot"],
         }
@@ -418,13 +444,8 @@ pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
 #[cfg(any(test, feature = "test-support"))]
 fn sharing<T: AtRestPolicy>(body: &Body<T>) -> Vec<(SurfaceKey, SurfaceKey)> {
     let payload = |slot: &SurfaceSlot<T>| match slot {
-        SurfaceSlot::Described(geom::Surface::Nurbs(n)) => {
-            Some(std::sync::Arc::as_ptr(n).cast::<()>() as usize)
-        }
-        SurfaceSlot::Described(geom::Surface::Approx(a)) => {
-            Some(std::sync::Arc::as_ptr(a).cast::<()>() as usize)
-        }
-        SurfaceSlot::Described(_) | SurfaceSlot::Pending => None,
+        SurfaceSlot::Described(s) => payload_of(s),
+        SurfaceSlot::Pending => None,
     };
     let mut first = std::collections::HashMap::new();
     body.surfaces
