@@ -1250,9 +1250,9 @@ pub(crate) struct Refine {
     pub(crate) axis: Option<Axis>,
     /// That side's reading failed on boundary it does not present
     /// ([`Unpresented::Local`]) while its cell holds the face's whole
-    /// boundary ([`holds_its_boundary`]): a closed curve wholly within the
-    /// cell's columns is no run on either axis ([`runs`]), whatever the
-    /// partner, so only a smaller cell of this side reads it.
+    /// boundary across one of its axes ([`holds_its_boundary`]): no
+    /// halving of the partner changes that reading, and a smaller cell of
+    /// this side is what can.
     pub(crate) whole: bool,
 }
 
@@ -1280,6 +1280,7 @@ impl Refine {
     fn read(
         (x, ex, px): (&Piece<'_>, &[usize], &Result<Presentation<'_>, Unpresented>),
         (y, ey, py): (&Piece<'_>, &[usize], &Result<Presentation<'_>, Unpresented>),
+        band: Band,
     ) -> Option<Self> {
         Self::of(needs_smaller(x, ex, px), needs_smaller(y, ey, py)).map(|r| {
             let (piece, read) = match r.side {
@@ -1287,32 +1288,45 @@ impl Refine {
                 Which::Second => (y, py),
             };
             Self {
-                whole: matches!(read, Err(Unpresented::Local(_))) && holds_its_boundary(piece),
+                whole: matches!(read, Err(Unpresented::Local(_)))
+                    && holds_its_boundary(piece, band),
                 ..r
             }
         })
     }
 }
 
-/// **Whether `piece`'s cell holds its face's whole boundary**: every
-/// edge of it with a carrier has a chart curve whose image over its
-/// whole span lies within the cell, to a millionth of the cell's width
-/// on each axis. It chooses which cell a split halves, no verdict.
-fn holds_its_boundary(piece: &Piece<'_>) -> bool {
-    let within = |(lo, hi): (f64, f64), x: Interval| {
-        let slack = 1e-6 * (hi - lo);
-        lo - slack <= x.lo() && x.hi() <= hi + slack
-    };
-    let edges = || piece.boundary.edges.iter().filter(|e| e.arc.is_some());
-    edges().next().is_some()
-        && edges().all(|e| {
-            e.uses.iter().any(|u| {
-                u.curve.as_ref().is_some_and(|c| {
-                    let [iu, iv] = c.at(Interval::from_bounds(c.span.0, c.span.1));
-                    within(piece.u, iu) && within(piece.v, iv)
-                })
+/// **Whether `piece`'s cell holds its face's whole boundary across one
+/// of its axes**: every edge of the face with a carrier has a chart
+/// curve ([`chart_curve`]) whose image over its whole span lies within
+/// the cell's range on that axis, to a millionth of the cell's width.
+/// The columns on that axis then hold every piece of a closed boundary,
+/// which is no run ([`runs`]). It chooses which cell a split halves, no
+/// verdict.
+fn holds_its_boundary(piece: &Piece<'_>, band: Band) -> bool {
+    let images: Option<Vec<[Interval; 2]>> = piece
+        .boundary
+        .edges
+        .iter()
+        .filter(|e| e.arc.is_some())
+        .map(|e| {
+            e.uses.iter().find_map(|u| {
+                let c = chart_curve(piece.surface, e, u, band)?;
+                Some(c.at(Interval::from_bounds(c.span.0, c.span.1)))
             })
         })
+        .collect();
+    let Some(images) = images.filter(|i| !i.is_empty()) else {
+        return false;
+    };
+    [Axis::U, Axis::V].into_iter().any(|axis| {
+        let (lo, hi) = axis.of((piece.u, piece.v));
+        let slack = 1e-6 * (hi - lo);
+        images.iter().all(|&[iu, iv]| {
+            let x = axis.of((iu, iv));
+            lo - slack <= x.lo() && x.hi() <= hi + slack
+        })
+    })
 }
 
 /// **The analytic carrier's own injectivity**: every analytic carrier
@@ -16634,7 +16648,7 @@ fn first_order(
             EndExit::Split => Outcome::Split {
                 arm: CertificateArm::SecondOrder,
                 shared: SharedCell::Edge(edge),
-                refine: Refine::read((x, &ex, &px), (y, &ey, &py)),
+                refine: Refine::read((x, &ex, &px), (y, &ey, &py), band),
             },
             EndExit::Refuse => refused,
         };
@@ -16793,7 +16807,7 @@ fn first_order(
             }),
         };
     }
-    let refine = Refine::read((x, &ex, &px), (y, &ey, &py));
+    let refine = Refine::read((x, &ex, &px), (y, &ey, &py), band);
     let notched = || notch_apart(x, y, near, (&ex, &ey), (&px, &py), extent, band);
     let (Ok(px), Ok(py)) = (&px, &py) else {
         if notched() {

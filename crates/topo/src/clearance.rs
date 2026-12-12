@@ -6057,7 +6057,8 @@ fn turn_along<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
 /// least `1/LEAN` of the other's across, and the larger cell past that,
 /// so a failure no smaller cell of its own side clears never starves
 /// the other side of its halvings. Not where that side's cell holds its
-/// face's whole boundary ([`Refine::whole`]): no halving of the other
+/// face's whole boundary across one axis ([`Refine::whole`]): no halving
+/// of the other
 /// side changes that reading, and the bound would starve the one side
 /// that can, as on a cone cut off near its apex, whose small cut disc is
 /// held whole by a cell many times smaller than the cone's.
@@ -6108,12 +6109,12 @@ fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis, shared: Option<
 }
 
 /// **Where a touching cell halved across one line of `shared`, the
-/// cell's face's edges the pair is near, is cut**: [`SHARED_TURN`] of
-/// [`TURN_FLOOR`] from that line ([`injective::shared_line`]), toward the
-/// cell's far end, the cell's turn along the axis ([`turn_along`]) read as
-/// even along it; `None` where the cell holds no such line or two, turns
-/// under the floor or twice it or more, or the cut does not land
-/// strictly inside it.
+/// cell's face's edges the pair is near, is cut**: [`SHARED_TURN`] from
+/// that line ([`injective::shared_line`]), toward the cell's far end, the
+/// cell's turn along the axis ([`turn_along`]) read as even along it;
+/// `None` where the cell holds no such line or two, turns under
+/// [`TURN_FLOOR`] or twice it or more, or the cut does not land strictly
+/// inside it.
 ///
 /// Its case is a thin tube's two halves sharing both seams. Across its
 /// two seams a half's quarter cell holds one, and halved at its middle
@@ -6121,12 +6122,9 @@ fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis, shared: Option<
 /// reads a pair under the plane through the seams, and the seamless
 /// eighth stands off it by `r·sin(π/4)` on a tube of minor radius `r`,
 /// within the band below `√2` bands, where no length along the tube
-/// changes it. Cut here, the seam's part turns just under the floor and
-/// is not cut across again, and the part off it stands
-/// `r·sin(0.98·0.9·π/2)`, about `0.98 r`, off the plane. A seam part
-/// turns under a quarter turn from its seam, so the separator's
-/// derivative does not vanish in it ([`TURN_FLOOR`]). Like every place a
-/// split cuts, it decides nothing but which cells the readings see.
+/// changes it. Cut here, the part off the seam stands `r·sin(3π/8)`,
+/// about `0.92 r`, off the plane, and the seam's part turns under the
+/// floor, so it is not cut across again.
 fn shared_cut<T: Real>(
     cell: Cell,
     root: &Window<'_, T>,
@@ -6145,7 +6143,7 @@ fn shared_cut<T: Real>(
     if !(TURN_FLOOR..2.0 * TURN_FLOOR).contains(&turn) {
         return None;
     }
-    let reach = SHARED_TURN * TURN_FLOOR / turn * (hi - lo);
+    let reach = SHARED_TURN / turn * (hi - lo);
     let at = if line - lo < hi - line {
         line + reach
     } else {
@@ -6154,10 +6152,17 @@ fn shared_cut<T: Real>(
     (lo < at && at < hi).then_some(at)
 }
 
-/// The share of [`TURN_FLOOR`] a touching cell's part beside a shared
-/// line turns ([`shared_cut`]): short of the floor by more than
-/// [`turn_of`]'s rounding, so the part is not halved across again.
-const SHARED_TURN: f64 = 0.98;
+/// **How far a cell's part beside a shared line turns** ([`shared_cut`]),
+/// in radians: three eighths of a half turn. Its seam part's departure
+/// reads the sines it leaves the seams' plane at, least at its far end,
+/// so a part turning near the floor reads its pair with its partner's
+/// seam part too weakly to part them, and the part off the seam stands
+/// `r` times the sine of this off the plane. On the bore ladder of minor
+/// radius `1.15` and `1.38` bands, a part turning `55°` or `60°` leaves the
+/// first refused for the part off the seam, one turning `79°`, just
+/// short of the floor, refuses the second for the seam pair, and `63.4°`
+/// and `67°` read both.
+const SHARED_TURN: f64 = 3.0 * core::f64::consts::FRAC_PI_8;
 
 /// [`split`], with the cell chosen by `refine`: the one side a smaller
 /// cell would help ([`injective::Outcome::Split`]), halved within
@@ -6167,7 +6172,8 @@ const SHARED_TURN: f64 = 0.98;
 /// to that fallback, the larger cell, which may be the leaned cell
 /// itself, then on its own default axis. A cell at the depth floor
 /// `floor` is refused, not moved to the other cell ([`halves`]). A side
-/// whose cell holds its face's whole boundary ([`Refine::whole`]) is
+/// whose cell holds its face's whole boundary across one axis
+/// ([`Refine::whole`]) is
 /// halved past [`LEAN`]. `near`, a touching pair's shared features,
 /// places a cut ([`shared_cut`]).
 fn split_by<T: Real>(
