@@ -161,8 +161,8 @@ support gap, not from a log of the departure reading's own value.
 
 `clearance::shared_cut` (EMBEDWALK, `split-cuts`): a touching cell halved
 on an axis it turns between `TURN_FLOOR` and twice it, across exactly one
-line of an edge the pair is near, is cut `3π/8` of turn from that line
-instead of at its middle. The bore halves' quarter cells are then cut into
+line of an edge the pair is near, and under four bands across that axis,
+is cut `3π/8` of turn from that line instead of at its middle. The bore halves' quarter cells are then cut into
 a seam part turning `67.5°` and a part off the seam standing
 `r·sin(3π/8) ≈ 0.92 r` off the seams' plane, past the band for every bore
 over about `1.08` bands. A named axis takes the cut too: the first build
@@ -186,6 +186,16 @@ the gate's budgets):
 | default | `Budget(Pairs)` `1v5`/`2v3`, 65,526 splits (48898866282) | both `Embedded`, 454 splits, 0.3 s each (48908693304) |
 | `1e-6` | `Budget(Pairs)` (48898900026) | both `Embedded` (48908708748) |
 | `1e-12` | `Budget(Pairs)` (48898924470) | both `Embedded` (48908727915) |
+
+The span bound came from the slow `sweep` set. Without it, the cut also
+fired on cells many bands across. A 20° sector of a thin rod
+(`a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`)
+cost 14,251 splits off the grid at radius `1.3e-3`, and ran out of
+pairs turned, off the grid and mirrored at `1e-4`. The mirrored
+bracket
+(`the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_placed`)
+refused on another pair of faces (run 48908756585). Both rows pass
+without the cut (48919857150).
 
 Main's rows stop at the first rung, the assertion's panic. The mutant
 that never cuts off-centre turns the row red at the default ε (48908774378).
