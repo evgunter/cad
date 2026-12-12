@@ -3,7 +3,9 @@
 restores the file. The reviewers' mutants of PR 9004 that still apply
 after its fix pass (their names kept), and the fix pass's own (F*).
 Usage: mutants.py [name...]  (CARGO_TARGET_DIR must be set)"""
-import os, subprocess, sys
+import os
+import subprocess
+import sys
 ROOT = subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True).stdout.strip()
 F = {'claim': 'crates/geom-brep/src/claim.rs', 'extent': 'crates/geom-brep/src/extent.rs',
      'readings': 'crates/geom/src/cover/readings.rs'}
@@ -29,15 +31,17 @@ M = {
 }
 for n in sys.argv[1:] or list(M):
     k, a, b = M[n]
-    path = os.path.join(ROOT, F[k]); src = open(path).read()
+    path = os.path.join(ROOT, F[k])
+    src = open(path).read()
     assert src.count(a) == 1, (n, src.count(a))
     open(path, 'w').write(src.replace(a, b))
     try:
-        r = subprocess.run("cargo nextest run -p geom-brep --lib claim::rows --no-fail-fast 2>&1",
-                           shell=True, cwd=ROOT, capture_output=True, text=True, timeout=570)
-        fails = sorted({l.split('claim::rows::')[1].strip() for l in r.stdout.splitlines()
-                        if ' FAIL ' in l and 'claim::rows::' in l})
-        broken = 'error[' in r.stdout
+        r = subprocess.run(['cargo', 'nextest', 'run', '-p', 'geom-brep', '--lib', 'claim::rows', '--no-fail-fast'],
+                           cwd=ROOT, capture_output=True, text=True, timeout=570)
+        out = r.stdout + r.stderr
+        fails = sorted({line.split('claim::rows::')[1].strip() for line in out.splitlines()
+                        if ' FAIL ' in line and 'claim::rows::' in line})
+        broken = 'error[' in out
         print(n, '|', 'BROKEN' if broken else ('RED' if fails else 'SURVIVED'), fails, flush=True)
     finally:
         open(path, 'w').write(src)

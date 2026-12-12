@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Per-test (predicate, outcome) counts: base against a second base run
 (the control) and base against head. Usage: pertest.py <dir> <run>"""
-import collections, glob, os, sys
+import collections
+import glob
+import os
+import sys
 d, run = sys.argv[1], sys.argv[2]
 def load(side):
     out = collections.defaultdict(collections.Counter)

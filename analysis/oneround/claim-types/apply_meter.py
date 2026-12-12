@@ -5,9 +5,13 @@ there at process exit, one file per process headed by the test it ran.
 Usage: apply_meter.py <checkout>"""
 import sys
 root=sys.argv[1]
-p=root+'/Cargo.toml'; s=open(p).read()
-assert 'unsafe_code = "forbid"' in s; s=s.replace('unsafe_code = "forbid"','unsafe_code = "allow"',1); open(p,'w').write(s)
-p=root+'/crates/geom-core/src/k_stats.rs'; s=open(p).read()
+p = root + '/Cargo.toml'
+s = open(p).read()
+assert 'unsafe_code = "forbid"' in s
+s = s.replace('unsafe_code = "forbid"', 'unsafe_code = "allow"', 1)
+open(p, 'w').write(s)
+p = root + '/crates/geom-core/src/k_stats.rs'
+s = open(p).read()
 old="""    // Both channels of the innermost open bracket: a definite sign as
     // a verdict, an indeterminate outcome as an escalation.
     match outcome {"""

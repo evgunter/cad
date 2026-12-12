@@ -2,7 +2,10 @@
 """Per (predicate, outcome) decision counts, merge base against head, per
 (eps, crate) run. The head's own new rows (`claim_rows_*`) are listed
 apart: they exist only on the head. Usage: tally.py <tallies-dir>"""
-import collections, glob, os, sys
+import collections
+import glob
+import os
+import sys
 d = sys.argv[1]
 def load(path):
     t = collections.Counter()
