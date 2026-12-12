@@ -519,6 +519,7 @@ impl<T: KinkJacobian> Real for Dual<T> {
     /// A constant embed: `(T::from_f64(x), 0)`. Exact because `T`'s
     /// embedding is; the derivative of a constant is exactly zero.
     fn from_f64(x: f64) -> Self {
+        // from_f64: scalar — the Real impl's own embed, forwarding to its value scalar's
         Self::constant(T::from_f64(x))
     }
 
@@ -528,6 +529,7 @@ impl<T: KinkJacobian> Real for Dual<T> {
     /// computed value reads zero there. The value channel is `T`'s, so a
     /// `Dual<Sym<_>>` would still carry its unknown.
     fn from_computed(x: f64) -> Self {
+        // from_computed: scalar — Dual's impl forwards to its base scalar's
         Self::constant(T::from_computed(x))
     }
 

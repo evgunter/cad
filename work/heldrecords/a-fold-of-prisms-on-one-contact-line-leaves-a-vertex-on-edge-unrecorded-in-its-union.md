@@ -37,3 +37,22 @@ edge at (1.5, 1.0, 1.7)).
 README tier 3 (iii): a contact inside one op's result is that op's
 defect. The step's union, or the carry of the earlier steps' records
 into it, does not record the touch it leaves.
+
+## Measured on main (2026-12-10, the residue trace)
+
+Evidence from the residue trace of
+`embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`. The gate's
+ask runs on main `e4ad0b1383`, logged and passed. Each refused pair carries
+its trace: path and split reason, both cell regions, what `parted_on_faces`
+read, the shared set and both cells' `Local`, and the two carriers sampled
+over the cells (`embedwalk/residue-trace-probe`, MEASUREMENT ONLY).
+
+`topo` `three_solids_on_one_line::a_prism_moved_off_the_line_builds_or_escalates_typed_in_every_member_order`
+holds no record, so the gate asks it, and the ask refuses `Budget(Depth)`
+(runs 48535366431 and 48542494378). The refused pair is Plane `8v7` against
+Plane `20v3`, at 90°, sharing nothing (`distance:lo-at-or-below-zero:shares-nothing`).
+Their carriers' samples over the depth-40 cells (9e-4) meet to 1.5e-5 at
+(1.5, 1.0, 1.7). That is this row's unrecorded vertex-on-edge point, so
+until the union records it, the gate's walk reads the touch as two faces
+that share nothing and halves to the depth floor. Its solid holds no two
+vertices on one point key.

@@ -289,9 +289,9 @@ pub enum ChartRegionError {
     /// certifying a false overlap.
     PeriodFold,
     /// A declared pair's two carrier DESCRIPTIONS are definitely apart
-    /// somewhere over the pair's OWN extent. Door 1 bounds the tilt
-    /// over a ball enclosing both faces; measured at the trims here,
-    /// the descriptions do not agree, so neither can stand as the
+    /// somewhere over the pair's OWN extent. Door 1 bounds the two
+    /// planes' gap over the faces' boundaries; read here, each face's
+    /// cover off each plane, the descriptions do not agree, so neither can stand as the
     /// pair's representative chart. Emitters, each metering its own quantity:
     /// the planar arm's `chart_region_carrier_tilt` (the carriers'
     /// separation at the trims' own vertices) and the cylinder arm's
@@ -1422,10 +1422,10 @@ fn face_area<T: geom_core::Real>(
 /// arcs, not a small-angle bound.
 ///
 /// **The lever is the pair's own extent, per vertex.** Door 1 reads
-/// the same disagreement as one displacement over a ball enclosing both
-/// faces, the tilt levered to the ball's far reach and summed with the
-/// offset (`carrier_plane_reach` via `carrier_eq::pair_door_reading`).
-/// Here the tilt's contribution to each term is `r·sin θ` with `r` that
+/// the two planes' gap, one offset less the other, over the two faces'
+/// boundaries (`carrier_plane_reach` via
+/// `carrier_eq::pair_door_reading_over`); this reads each face's points
+/// off each plane. Here the tilt's contribution to each term is `r·sin θ` with `r` that
 /// vertex's own distance from the carrier origin, and the offset term
 /// rides in the same length. A tilt a peg absorbs and a tilt that opens
 /// a millimetre across a table get different answers.
@@ -1446,9 +1446,11 @@ fn face_area<T: geom_core::Real>(
 ///   is what discharges `contfp`'s precondition in
 ///   [`interior_witness`].
 /// - `Positive` — the carriers are definitely apart somewhere the
-///   trims reach: [`ChartRegionError::CarrierTilt`]. Door 1's verdict
-///   is not contradicted (it was true at its own arm); this pair is
-///   simply too big for it.
+///   trims reach: [`ChartRegionError::CarrierTilt`]. Door 1 read the
+///   planes' gap over the faces' boundaries; this reads each face's
+///   cover off each plane, which reaches past a curved boundary by the
+///   cover's slack, so the two readings can part
+///   (`work/charttail/chart-region-reads-two-planes-over-two-faces-beside-the-face-pair-doors-reader.md`).
 /// - in-band — [`ChartRegionError::Escalated`], the genuine residue.
 ///
 /// The margin is a max of absolute values from zero: a magnitude
@@ -1471,9 +1473,8 @@ fn carrier_agreement<T: geom_brep::ScalarLanes + Bounds>(
     for (body, face) in [(body_a, face_a), (body_b, face_b)] {
         let cover = pair_cover(body, face, band)?;
         for (o, n) in [(o_a, n_a), (o_b, n_b)] {
-            let (lo, hi) = cover.range_along(n);
-            let base = (o - geom_core::Point3::origin()).dot(n);
-            worst = worst.max((lo - base).abs()).max((hi - base).abs());
+            let (lo, hi) = geom_brep::extent::cover_range_from(&cover, o, n);
+            worst = worst.max(lo.abs()).max(hi.abs());
         }
     }
     match decide_magnitude("chart_region_carrier_tilt", Margin::of(worst), band) {
@@ -2237,6 +2238,8 @@ fn interior_witness<T: geom_brep::ScalarLanes + Bounds>(
     }
     // Stage 2: the pair's own arrangement.
     decomposition_witness(uv_a, uv_b, |x, y| {
+        // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — interior_witness:
+        //   a place read at T
         strictly_inside_both(T::from_computed(x), T::from_computed(y))
     })
 }
@@ -3369,6 +3372,8 @@ fn point_in_polygon<T: Decide>(
     let inside = ray_walk::walk(
         &SCHEDULE_2D,
         |r| {
+            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
+            //   held as f64): a fixed ray direction of the schedule
             let d = r.map(T::from_f64).normalize();
             let side_axis = Vec2::new(T::zero() - d.y, d.x); // in-plane ⟂, unit
             RayFault::of(

@@ -2,7 +2,8 @@
 id: containment-carrier-ball-levers-a-conic-arc-at-its-whole-turn
 kind: issue
 title: the containment walk's carrier ball levers a conic arc round its whole turn
-status: open
+status: closed
+closed: 2026-12-09
 opened: 2026-10-08
 priority: P2
 cost: E
@@ -28,3 +29,14 @@ The ellipse arm also takes `major.max(minor)` rather than the larger magnitude. 
 - Moved to HONEPAIR (`work/honepair/`) by `git mv`, id and body unchanged: the P2 track opened for one verdict decided on one margin at its own reach: rows that decide two margins one at a time, compose two readings, or lever a reading at the wrong extent. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONEPAIR to HONE on 2026-11-20, by `git mv`, when HONEPAIR merged into HONE: HONEPAIR held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONE carries.
+
+## Closed
+
+Stale on `origin/main` at f1ad5e4675 (vetted 2026-12-09, HONE vetting lane).
+`splitting::containment::carrier_ball` is gone. `extent_from`
+(`crates/topo/src/splitting/containment.rs`) folds each edge's
+`step_cover`, which is `crate::cover::edge_cover` of the edge's own
+span, through `ExtentBall::of_cover_from(..).lever_from(from)`, so a
+short arc is levered at its own cover, not its carrier's whole turn,
+and no `major.max(minor)` remains. Landed with PR 6399
+(cover-edge-doors) and PR 6596 (cover-levers).

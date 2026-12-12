@@ -85,7 +85,8 @@
 //! re-run, so a row at rest between anything but two faces has no form
 //! the door reads, and one whose replay decides the pair otherwise is
 //! [`Unreplayed::OtherDecisions`]. Parts are resolved only where such a
-//! row is left; a node's row on a part is not replayed
+//! row is left. A node's row on a part is not replayed, and a row at
+//! rest between two of a part's pieces is neither walked nor replayed
 //! ([`Unreplayed::ThroughAPart`]).
 
 use core::fmt;
@@ -305,9 +306,16 @@ pub enum Unreplayed {
     /// budget: it is a coincidence of values, as far as the door can
     /// tell.
     Numeric,
-    /// The row stands on a part instance the replay resolves no part
-    /// for: an at-rest row the door was handed no resolver for, or a
-    /// node's row, which the replay does not read through a part.
+    /// The row stands on a part, which the replay does not read
+    /// through. Three rows are left so:
+    ///
+    /// - an at-rest row the door was handed no resolver for;
+    /// - a node's row where the node stands on an instance;
+    /// - an at-rest row between two of a part's pieces (a cut of an
+    ///   instance's copy censuses them), whose cells are spelled in the
+    ///   part's document and are neither walked nor replayed here.
+    ///
+    /// The recourse is the assertion in each.
     ThroughAPart,
     /// The row is not replayed: an at-rest census row between cells
     /// other than two faces one carrier (the census itself is not
@@ -340,8 +348,8 @@ impl fmt::Display for Unreplayed {
                  margin is shown identically zero within the door's budget"
             }
             Self::ThroughAPart => {
-                "the row stands on a part, and the replay with every variable a symbol resolves \
-                 no part"
+                "the row stands on a part, which the replay with every variable a symbol does \
+                 not read through"
             }
             Self::NotReplayed => "the row is not replayed with every variable a symbol",
             Self::Frame => {
@@ -388,8 +396,10 @@ pub enum Origin {
     Piece(RecipeNodeId, ProfileEdgeRef),
 }
 
-/// **Why the walk reached no construction.** Each arm names the node
-/// it stopped at.
+/// **Why the walk reached no construction.** Each arm names where it
+/// stopped: a node, the read no live operation outputs
+/// ([`Self::Unread`]), or the instance a part's cell entered through
+/// ([`Self::InAPart`]), whose part the walk does not enter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unwalked {
     /// The read passes this node, which neither carries the name
@@ -408,6 +418,9 @@ pub enum Unwalked {
     Unresolved(RecipeNodeId),
     /// The read the cell entered through is no live operation's output.
     Unread(crate::VarId),
+    /// The cell is a part's, entered through this instance: it is
+    /// spelled in the part's document, which the walk does not enter.
+    InAPart(RecipeNodeId),
 }
 
 impl fmt::Display for Unwalked {
@@ -435,6 +448,9 @@ impl fmt::Display for Unwalked {
                 f,
                 "the read it entered through, {read}, is no live operation's output"
             ),
+            Self::InAPart(instance) => {
+                write!(f, "it is a piece of the part {instance} instances")
+            }
         }
     }
 }

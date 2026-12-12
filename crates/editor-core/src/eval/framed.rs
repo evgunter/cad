@@ -372,6 +372,12 @@ impl<T: topo::AtRestPolicy> Framed<T> {
         self.frame.map().map_or(v, |map| map.transform_vec(v))
     }
 
+    /// **A unit direction of the body, in its space's coordinates**
+    /// ([`RigidMotion::turn`]).
+    pub(crate) fn dir_in_space(&self, d: geom_core::UnitVec3<T>) -> geom_core::UnitVec3<T> {
+        self.frame.map().map_or(d, |map| map.turn(d))
+    }
+
     /// **A heading stated in its space, in the body's coordinates**: what
     /// a reader measuring the body along a direction of the space (the
     /// step that clears it) measures it along, computing in the body's

@@ -1260,7 +1260,7 @@ fn plane_wall_section<'w, 's>(
     let mid = old.mid_point(t0, t1);
     let tangent = old.deriv(geom::mid_param(t0, t1));
     let carrier = match level_row(wall, frame, extent, band)? {
-        Some(Ok(row)) => row,
+        Some(Ok(LevelRow { row, .. })) => row,
         Some(Err(v)) => return Ok(Err(v)),
         None => {
             // The chart lane only checks the slab and keys its pass on
@@ -1424,15 +1424,55 @@ fn nearest_sample(c: &NurbsCurve3<f64>, p: Point3<f64>) -> (f64, f64) {
         .fold((lo, f64::INFINITY), |a, b| if b.1 < a.1 { b } else { a })
 }
 
+/// **The wall's own iso a plane holds**: the chart coordinate it holds
+/// fixed, the value it holds, and the row there, extracted exactly on
+/// the wall's own running parameter.
+#[derive(Clone, Debug)]
+pub struct LevelRow {
+    /// The chart coordinate the row holds fixed.
+    pub fixed: ChartAxis,
+    /// The value it holds.
+    pub at: f64,
+    /// The wall's row there ([`geom_brep::interior_iso_u`]).
+    pub row: NurbsCurve3<f64>,
+}
+
+/// **The plane × spline-wall section where it is the wall's own iso**,
+/// the plane given by its frame: the row [`section_near`] builds for
+/// the pair where the wall's control rows (or columns) are each level
+/// in the plane's normal at the band, with the coordinate it holds;
+/// `None` where the net is not level so, and the section is read
+/// otherwise. A caller that states an edge on the section states it on
+/// this iso, whose chart image is a coordinate line by construction.
+/// The level test is the band's, not exact: a rigidly placed net is
+/// level only to its rounding, so the iso lies within the band of the
+/// plane, not on it (a boundary row held exactly is still held at its
+/// own coordinate, [`bisect`]).
+///
+/// # Errors
+///
+/// An escalated level or root reading at `band`.
+pub fn plane_wall_level_row(
+    plane: geom::Frame<f64>,
+    wall: &NurbsSurface<f64>,
+    extent: geom_core::Lever<f64>,
+    band: Band,
+) -> Result<Option<Result<LevelRow, SectionVerdict>>, Indeterminate> {
+    level_row(wall, plane, extent, band)
+}
+
 /// The wall's row the plane holds, where the wall's control rows are
-/// each level in the plane's normal (`None` where they are not): the
-/// row at the plane's one root along a column, extracted exactly.
+/// each level in the plane's normal at the band (`None` where
+/// they are not): the row at the plane's one root along a column,
+/// extracted exactly. A root at a domain end the plane holds exactly is
+/// that end ([`bisect`]), so a boundary row is held at its own
+/// coordinate.
 fn level_row(
     wall: &NurbsSurface<f64>,
     frame: geom::Frame<f64>,
     extent: geom_core::Lever<f64>,
     band: Band,
-) -> Result<Option<Result<NurbsCurve3<f64>, SectionVerdict>>, Indeterminate> {
+) -> Result<Option<Result<LevelRow, SectionVerdict>>, Indeterminate> {
     let (origin, normal) = (frame.origin(), frame.axis());
     // A net whose height depends on its `v` alone holds the plane along
     // a row of fixed `v`: the wall's own rows first, then its columns.
@@ -1506,7 +1546,7 @@ fn level_row(
         let v = bisect(&column, origin, normal, root.bracket);
         // A row whose weights vary along both parameters is not exact
         // structure; the march states the section instead.
-        return Ok(wall_row(wall, fixed, v).map(Ok));
+        return Ok(wall_row(wall, fixed, v).map(|row| Ok(LevelRow { fixed, at: v, row })));
     }
     Ok(None)
 }
@@ -1524,7 +1564,8 @@ fn wall_row(wall: &NurbsSurface<f64>, fixed: ChartAxis, at: f64) -> Option<Nurbs
     .ok()
 }
 
-/// The plane distance's root inside `bracket`, to the last bit.
+/// The plane distance's root inside `bracket`, to the last bit; an end
+/// of `bracket` the plane holds exactly is that end.
 fn bisect(
     c: &NurbsCurve3<f64>,
     origin: Point3<f64>,
@@ -1534,6 +1575,14 @@ fn bisect(
     let phi = |t: f64| geom::plane_offset(origin, normal, c.eval(t));
     let (mut a, mut b) = bracket;
     let fa = phi(a);
+    // An end the plane holds exactly is the root: the sign walk below
+    // reads a zero `fa` as positive and would walk away from it.
+    if fa == 0.0 {
+        return a;
+    }
+    if phi(b) == 0.0 {
+        return b;
+    }
     for _ in 0..64 {
         let m = geom::mid_param(a, b);
         if m <= a || m >= b {
@@ -1552,6 +1601,7 @@ fn bisect(
 /// curve's [`NurbsCurve3::speed_upper_bound`] read at `Interval`, whose
 /// upper end bounds the exact quotient bound from above.
 fn certified_speed(c: &NurbsCurve3<f64>) -> f64 {
+    // from_f64: concrete — the f64 curve's own data, each value exactly
     geom_core::Bounds::hi(
         c.map_scalar(<geom_core::Interval as geom_core::Real>::from_f64)
             .speed_upper_bound()
@@ -2083,6 +2133,49 @@ mod rational_carriers {
             assert!(
                 p.z.abs() <= 1e-12,
                 "a row control point off the plane: {p:?}"
+            );
+        }
+    }
+
+    /// **A plane through a level wall's boundary row holds it at the
+    /// row's own coordinate, exactly** (`plane_wall_level_row`): the
+    /// planes `z = −½` and `z = ½` through the bottom and top rows of a
+    /// wall whose rows are level read `at = 0` and `at = 1` to the bit. Red if [`super::bisect`] walks
+    /// away from a bracket end the plane holds exactly (it then read
+    /// the bottom row at `4.66e-10`, an interior iso stated as the rim).
+    #[test]
+    fn a_plane_through_a_boundary_row_holds_it_at_its_own_coordinate() {
+        let control = (0..9)
+            .map(|n| {
+                let (i, j) = (n / 3, n % 3);
+                #[allow(clippy::cast_precision_loss)]
+                Point3::new(0.5 * i as f64, 0.1 * (i * j) as f64, 0.5 * j as f64 - 0.5)
+            })
+            .collect();
+        let wall = NurbsSurface::new(quad(), quad(), control, vec![1.0; 9]).expect("a wall");
+        let lever = || geom_core::test_support::fixture_lever(1.0);
+        let at = |origin: Point3<f64>, normal: Vec3<f64>, side: Vec3<f64>| {
+            match super::plane_wall_level_row(
+                geom::Frame::new(origin, normal, side),
+                &wall,
+                lever(),
+                band(),
+            ) {
+                Ok(Some(Ok(row))) => (row.fixed, row.at),
+                other => panic!("the plane holds a row: {other:?}"),
+            }
+        };
+        let rows = [
+            (Point3::new(0.0, 0.0, -0.5), 0.0),
+            (Point3::new(0.0, 0.0, 0.5), 1.0),
+        ];
+        for (origin, want) in rows {
+            let (fixed, got) = at(origin, Vec3::unit_z(), Vec3::unit_x());
+            assert_eq!(fixed, geom_brep::ssi::ChartAxis::V, "a row of fixed v");
+            assert_eq!(
+                got.to_bits(),
+                f64::to_bits(want),
+                "the row at {origin:?}: {got:e}"
             );
         }
     }

@@ -2,10 +2,13 @@
 id: a-spline-capped-boxs-chart-move-leaves-its-caps-pcurve-unminted
 kind: issue
 title: Since the finish-completes merges, a spline-capped box's chart move validates with Pcurve Unminted on its cap at every ε
-status: open
+status: closed
 opened: 2026-12-02
 priority: P1
 cost: E
+closed: 2026-12-12
+pr: 9052
+branch: walks/finish-mints-gapped-faces
 ---
 
 Moved here from GREEN's main-red row
@@ -46,3 +49,10 @@ Since PR 8085 the row is `test_utils::pinned_red::row` at every ε
 
 Say whether the moved cap's pcurve should be minted by the finish (and
 mint it), or whether the row's expectation is stale. Then lift the pin.
+
+## Closed (2026-12-12, PR 9052)
+
+Same cause as the spiric round-trip: the test validated the offset
+door's unfinished body. Through the finish (`validate_completed`) the
+cap's rows are completed, and the only finding left is the expected
+fitted-cap quadrature refusal. The `pinned_red` at every row is lifted.

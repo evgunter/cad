@@ -52,3 +52,26 @@ corner): cells `u (9.228428419920014, 9.424777960769378)`, `4v1` at
 `v (−π/2, 3.2e-15)` with zero `Side(YLo)` and `5v3` at
 `v (3.926990816987296, 4.712388980384812)` with `Side(YHi)`; the
 meridian's plane `None`/`None`, the graph `None`/`Negative`.
+
+## 2026-12-10 — under the per-cell depth floor (EMBEDCONE, PR 8930)
+
+Evidence only. With the walk's depth floor read per cell on area
+(`topo::clearance::below_floor`), the mirrored bar's `T ∪ P` at `f64`
+no longer refuses on its two tori. It refuses `Uncertified { Departure }`
+on a plane and a torus across edge `15v1`, as its `T − P` does (hosted
+probe 48693466918). Every op at `Interval` now refuses on a plane and a torus
+too. Before, `T ∪ P` refused on two tori in the four unmirrored poses;
+the coaxial seam's `A ∪ B` and `B − A` did as well, swept `π/4`,
+`0.7` and `0.9`. Every pose pinned embedded still reads `Embedded`. PR
+8930 re-pins `crates/sweep/tests/a_reflex_corner_on_a_cells_side.rs`.
+
+## Moved by lane `embedsmooth/iso-mint` (2026-12-10, PR 8898)
+
+`corner_cut` (`crates/topo/src/injective.rs`) cuts a cell at a reflex
+chart corner whose other line lies on the cell's side (up to
+`few_ulps`), across that side at the corner's cut line, where that cut
+line's enclosure is within the touch of the cut (`line_on_side` on the
+face-side half); a wider one halves the cell as before. With it the
+mirrored `T ∪ P` and `T − P` read `Embedded` at `f64`, and
+`the_bar_on_the_meridian_plane_at_f64` pins every op embedded in all
+five poses. Yours to close.

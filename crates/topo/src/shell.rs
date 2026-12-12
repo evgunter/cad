@@ -88,7 +88,8 @@
 //!    For `k` voids the result holds `k + 1` solids and `2(k + 1)`
 //!    shells, and every operand shell survives under its key. A
 //!    single-shell operand takes this step vacuously;
-//! 4. one closing pcurve mint, then one validation (below).
+//! 4. the cavity's pcurve rows completed by the finish, then one
+//!    validation (below).
 //!
 //! **Which way a void moves is not a special case.** `inward` reads a
 //! face's `sense` to move it into the material, and a void's faces are
@@ -1113,7 +1114,7 @@ impl<T: crate::props::AtRestPolicy> Shelled<T> {
 fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
     {
         use crate::boolean::Cell;
-        use crate::lineage::{Descent, Division, Fate, roots};
+        use crate::lineage::{Division, Fate};
         let outer: Vec<&RimNaming> = naming
             .rims
             .iter()
@@ -1198,8 +1199,16 @@ fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
                 lineage = remove(lineage, Cell::Face(f), fate);
             }
             let corners = ring_vertices(rim);
-            for root in roots(&rim.seam_pieces) {
-                let pieces: Vec<EdgeKey> = Descent::of(root, &rim.seam_pieces).cells().collect();
+            // `seam_pieces` is a map from each piece to the seam it
+            // divides, the outer seam's first piece keeping its key.
+            let mut divided: std::collections::BTreeMap<EdgeKey, Vec<EdgeKey>> =
+                std::collections::BTreeMap::new();
+            for &(piece, seam) in &rim.seam_pieces {
+                divided.entry(seam).or_default().push(piece);
+            }
+            for (seam, mut pieces) in divided {
+                pieces.sort_unstable();
+                pieces.dedup();
                 let mut minted: Vec<Cell> = Vec::new();
                 for &e in &pieces {
                     let ends = body.edge_vertices(e).map(|(a, b)| [a, b]);
@@ -1211,7 +1220,7 @@ fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
                 }
                 lineage = remove(
                     lineage,
-                    Cell::Edge(root),
+                    Cell::Edge(seam),
                     opened(pieces.into_iter().map(Cell::Edge).collect(), minted),
                 );
             }
@@ -1440,10 +1449,7 @@ pub struct RimNaming {
     /// the first piece keeps that very key, so its row maps the seam to
     /// itself, which a mint list refuses. The rows are a map from each
     /// piece to the seam it divides, written once per rim from two keys
-    /// the surgery holds. `Shelled::lineage` still reads them through
-    /// `lineage::roots` and `Descent` as if they were mints, which drops
-    /// the outer rim's seam and lists the void rim's twin among its own
-    /// pieces (`work/shell/shell-lineage-drops-an-outer-rims-divided-seam.md`).
+    /// the surgery holds, and `Shelled::lineage` reads them as that map.
     pub seam_pieces: Vec<(EdgeKey, EdgeKey)>,
 }
 
@@ -1549,8 +1555,8 @@ pub struct ShellRetired {
 /// [`ShellError`] — [`ShellError::Band`] when the committed tolerance
 /// admits no ambiguity band, the thickness gate, the per-face offset
 /// refusals (which are the containment evidence's own decides), the
-/// void door's refusals, the closing pcurve mint's refusal, and a
-/// result that does not validate.
+/// void door's refusals, the cavity's finish findings
+/// ([`ShellError::NotValid`]), and a result that does not validate.
 /// **The scalar must be able to certify**, because this verb validates
 /// what it built: its last act is [`validate_geometric`](crate::validate_geometric), whose +V
 /// invariant is a certified claim. A scalar without certification

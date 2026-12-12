@@ -318,6 +318,7 @@ impl Certification for Interval {
     }
 
     fn point(x: f64) -> Self {
+        // from_f64: concrete — Certification's point at Interval: the f64 it is handed, exactly
         <Interval as Real>::from_f64(x)
     }
 

@@ -82,8 +82,9 @@ pub(crate) enum Description {
     Intersection,
     /// The tangential contact of the two surfaces.
     Tangent,
-    /// A spline wall's boundary column or row: its chart image on the
-    /// built carrier's parameter.
+    /// A spline wall's iso, a boundary column or row or an interior row
+    /// a plane holds ([`level_iso`]): its chart image on the built
+    /// carrier's parameter.
     Iso {
         /// The wall.
         wall: Side,
@@ -189,6 +190,21 @@ struct Chosen {
 }
 
 impl Chosen {
+    /// An edge described as `wall`'s iso `map`, carried on `carrier`, the
+    /// whole iso ([`cap_row`], [`level_iso`]).
+    fn wall_iso(wall: Side, carrier: Curve3<f64>, map: IsoMap) -> Self {
+        Self {
+            iso: Some(map),
+            ..Self::built(
+                Description::Iso {
+                    wall,
+                    image: map.whole(),
+                },
+                carrier,
+            )
+        }
+    }
+
     /// An edge whose description builds its carrier now.
     fn built(description: Description, carrier: Curve3<f64>) -> Self {
         Self {
@@ -735,6 +751,9 @@ fn spline_pair(
         }
         Err(source) => return Err(escalated(file, id, source)),
     };
+    if let Some(iso) = level_iso(id, spec, (sa, sb), extent.below(), (file, eps_band))? {
+        return Ok(iso);
+    }
     // A straight section is the line it is, where its spline reads as the
     // straight map ([`crate::recognize_curve::straight_map`], at the
     // file's band). No committed row reaches this read with a re-timed
@@ -758,6 +777,61 @@ fn spline_pair(
         between_ends,
         ..Chosen::built(Description::Intersection, carrier)
     })
+}
+
+/// **A plane × wall section that is the wall's own iso** is stated as
+/// that iso: where the wall's net is level in the plane's normal, the
+/// section is the wall's row at the plane's root
+/// ([`topo::plane_wall_level_row`]), known in advance, so the edge is
+/// described as it ([`Description::Iso`]) and carried on the whole row,
+/// on its own parameter or run back, uncut, as a cap's rim is
+/// ([`cap_row`]). `None` where the section is no such row, or the row
+/// reads as the straight map (the line rung below states it), or the
+/// edge runs along it in neither sense.
+///
+/// **The ε concession.** "Level" is decided at the band, not bit for
+/// bit (a placed net is level only to its rounding), so the iso is the
+/// wall's exactly but lies within the band of the plane, not on it.
+/// The readers that compare exactly read the iso against the *wall*:
+/// QUAD, `spline_known` and [`iso_end`] compare its held coordinate
+/// with the wall's domain sides, a chart fact the iso holds by
+/// construction (a boundary row is held at its own coordinate, the
+/// root at an exact end being that end). Its agreement with the plane
+/// is read nowhere exactly: it is the edge's gap to its other face,
+/// which the file's band already concedes for every section it states,
+/// an `Intersection` as much as this.
+fn level_iso(
+    id: u64,
+    spec: &EdgeSpec,
+    (sa, sb): (&Surface<f64>, &Surface<f64>),
+    extent: geom_core::Lever<f64>,
+    (file, eps_band): (FileBand, geom_core::Band),
+) -> Result<Option<Chosen>, StepImportError> {
+    let (wall, plane, net) = match (sa, sb) {
+        (Surface::Nurbs(net), Surface::Plane { frame, .. }) => (Side::Plus, *frame, net),
+        (Surface::Plane { frame, .. }, Surface::Nurbs(net)) => (Side::Minus, *frame, net),
+        _ => return Ok(None),
+    };
+    let Some(Ok(topo::LevelRow { fixed, at, row })) =
+        topo::plane_wall_level_row(plane, net, extent, eps_band)
+            .map_err(|source| escalated(file, id, source))?
+    else {
+        return Ok(None);
+    };
+    if crate::recognize_curve::straight_map(&row, file).is_some() {
+        return Ok(None);
+    }
+    let Some((carrier, running)) = column_carrier(row, spec, file) else {
+        return Ok(None);
+    };
+    let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
+    on_description(id, spec, &carrier, file)?;
+    let map = IsoMap {
+        fixed: at,
+        column: matches!(fixed, geom_brep::ChartAxis::U),
+        running,
+    };
+    Ok(Some(Chosen::wall_iso(wall, carrier, map)))
 }
 
 /// Whether two planes an edge lies on cross: the sine of their normals'
@@ -1216,29 +1290,6 @@ fn deferred_carrier(
     Ok(carrier)
 }
 
-/// **The meridian circle at the azimuth `radial`** about `axis`, centred
-/// at `center`: normal `radial × axis`, reference direction `radial`.
-/// `radial` is a direction the caller already decided off the axis
-/// (`checked_direction`), so the frame is the one the pair states about
-/// the normal, unit by the pair's squareness and held as such
-/// ([`UnitVec3::held`](geom_core::UnitVec3::held),
-/// [`RigidMotion::squared_about_stated`](geom_core::RigidMotion::squared_about_stated)),
-/// its stated-point read kept.
-fn meridian(
-    center: Point3<f64>,
-    (radial, axis): (Vec3<f64>, Vec3<f64>),
-    radius: geom_core::Size<f64>,
-) -> Curve3<f64> {
-    Curve3::Circle(geom::Circle::new(
-        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
-            center,
-            geom_core::UnitVec3::held(radial.cross(axis)),
-            radial,
-        )),
-        radius,
-    ))
-}
-
 /// **A periodic surface's own generators through `p`**: the ruling of a
 /// cylinder or a cone, the meridian and the parallel of a sphere, and a
 /// torus's tube circle and parallel, each the surface's iso through the
@@ -1299,13 +1350,13 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                     size,
                 ))
             });
-            [
-                Some(meridian(center, (radial, axis), radius.size())),
-                parallel,
-            ]
-            .into_iter()
-            .flatten()
-            .collect()
+            // Directions not unit to rounding have no meridian to offer.
+            let meridian = geom_core::UnitVec3::stated(axis)
+                .zip(geom_core::UnitVec3::stated(radial))
+                .map(|(axis, radial)| {
+                    geom::pole_form::sphere_meridian(center, radius.size(), axis, radial)
+                });
+            [meridian, parallel].into_iter().flatten().collect()
         }
         Surface::Torus {
             frame: carrier_frame,
@@ -1330,17 +1381,22 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                         size,
                     ))
                 });
-            [
-                Some(meridian(
+            // The tube circle at `p`'s azimuth on the torus chart's own
+            // seam, as normalize's band-seam tube circle reads it: `θ = 0`
+            // at the radial point, `θ = π/2` along the axis, its normal
+            // `radial × axis`, unit by the pair's squareness.
+            let tube_circle = Curve3::Circle(geom::Circle::new(
+                geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                     center + radial * major_radius,
-                    (radial, axis),
-                    ring.minor(),
+                    geom_core::UnitVec3::held(radial.cross(axis)),
+                    radial,
                 )),
-                parallel,
-            ]
-            .into_iter()
-            .flatten()
-            .collect()
+                ring.minor(),
+            ));
+            [Some(tube_circle), parallel]
+                .into_iter()
+                .flatten()
+                .collect()
         }
         Surface::Plane { .. }
         | Surface::Spindle { .. }
@@ -1630,16 +1686,7 @@ fn cap_row(
         })
         .collect();
     let structure = |source| StepImportError::WallColumnStructure { id, source };
-    let chosen = |wall, carrier, map: IsoMap| Chosen {
-        iso: Some(map),
-        ..Chosen::built(
-            Description::Iso {
-                wall,
-                image: map.whole(),
-            },
-            carrier,
-        )
-    };
+    let chosen = Chosen::wall_iso;
     for &(wall, net) in &walls {
         let cap = match (wall, sa, sb) {
             (
@@ -2375,13 +2422,17 @@ fn singular_point(
     Ok((file.read(STEP_VERTEX_BUILT, point.distance(printed)) == Read::Zero).then_some(point))
 }
 
-/// **An end of a wall's iso a vertex stands at**: an edge whose
-/// description is a spline wall's boundary column or row spans the whole
-/// iso, so its ends are the iso's ends, fixed by the description (the
+/// **An end of a wall's iso a vertex stands at**: an edge described as
+/// a spline wall's iso (a boundary column or row, or an interior row a
+/// plane holds) is carried on the whole iso, whose domain ends are fixed
+/// by the description: where the iso meets the wall's own boundary (the
 /// corner of a knot-split wall's piece among them, where a crease line
-/// meets the wall's rim). The one end the printed point reads Zero
-/// against at the file's band; none where both do (a closed iso) or
-/// neither.
+/// meets the wall's rim). The edge need not span the whole iso (an
+/// interior row may end at a third face), so this reads only the iso's
+/// ends: the one the printed point reads Zero against at the file's
+/// band, which the file cannot tell from the vertex; none where both do
+/// (a closed iso) or neither, and a vertex inside the iso's domain is
+/// [`rooted`].
 fn iso_end(
     chosen: &BTreeMap<u64, Chosen>,
     edges: &[u64],

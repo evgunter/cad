@@ -155,7 +155,7 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
         wall: 8,
         rows: &[
             "an-unread-rider-related-only-by-its-own-vertices-refuses",
-            "a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero",
+            "the-chart-tube-never-narrows-a-window-below-its-pcurve-span",
             "a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung",
         ],
     },

@@ -4747,6 +4747,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "band",
             "carry_refused",
             "carve",
+            "class_unheld",
             "classification_invariant",
             "coincident_shell",
             "containment",
@@ -5227,6 +5228,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "constant_out_of_range",
             "count_is_integer",
             "count_needs_explicit_promotion",
+            "count_out_of_range",
             "display_unit_mismatch",
             "div_needs_scalar_divisor",
             "mismatch",
@@ -6438,7 +6440,15 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "split_op_error_tag",
-        values: &["carry", "escalated", "finish", "join", "pieces", "reduce"],
+        values: &[
+            "carry",
+            "class_unheld",
+            "escalated",
+            "finish",
+            "join",
+            "pieces",
+            "reduce",
+        ],
         delegates: &["join_refusal_tag"],
     },
     TagEntry {
@@ -6483,6 +6493,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "assembly",
             "build_escalated",
             "c0_knot_unsplit",
+            "class_unheld",
             "dangling_reference",
             "instance",
             "interpretation",
@@ -6669,6 +6680,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "coincident_wedges_overlap",
             "coincident_wedges_overlap_undecided",
             "contact_contradicted",
+            "creased_curve",
+            "creased_surface",
             "curved_sense_inverted",
             "cusp_edges_missing",
             "cycle_off_face_side",
@@ -6855,6 +6868,10 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // another ring name the same shape (`ring_pair_contact_tag`);
     // `ring_pair_words_are_the_outer_contact_words` pins them.
     ("circle_circle", 2),
+    // One fact: a class of faces an act would leave on one record that
+    // no record it may keep holds (`topo::ClassUnheld`), at the
+    // Boolean's door, a split's finishing merge and import's.
+    ("class_unheld", 3),
     // Two vocabularies naming one geometric relation: a document's
     // declared coincidence (`coincidence_relation_tag`) and the import's
     // snap catalogue (`snap_relation_tag`). Neither is read against the
@@ -6866,6 +6883,11 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     ("corner", 2),
     ("corrupt", 2),
     ("cosurface_escalated", 2),
+    // One fact: a count no integer the reader holds can carry, at the
+    // literal door and at evaluation;
+    // `a_count_out_of_range_is_one_word_at_the_literal_and_at_evaluation`
+    // pins them.
+    ("count_out_of_range", 2),
     // A coincidence: a path's cusp a sweep cannot turn through
     // (`path_sweep_refusal_tag`), and a declared coincidence's.
     ("cusp", 2),
@@ -7173,6 +7195,20 @@ fn a_space_mismatch_has_one_word_at_the_door_and_at_evaluation() {
     assert_eq!(
         edit_error_tag(&refused),
         node_error_tag(NodeErrorClass::SpaceMismatch)
+    );
+}
+
+/// **A count out of range is one word at both doors**: the literal
+/// door refuses a typed number no `i64` holds, and evaluation refuses a
+/// count outside the range its slot admits; a caller reading the tag
+/// reads one fact.
+#[test]
+fn a_count_out_of_range_is_one_word_at_the_literal_and_at_evaluation() {
+    use crate::tags::node_error_tag;
+    use pncad::document::{DimensionError, NodeErrorClass};
+    assert_eq!(
+        expr_dimension_error_tag(&DimensionError::CountOutOfRange),
+        node_error_tag(NodeErrorClass::CountOutOfRange)
     );
 }
 
