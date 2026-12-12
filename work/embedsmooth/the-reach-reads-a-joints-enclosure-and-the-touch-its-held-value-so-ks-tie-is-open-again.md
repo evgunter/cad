@@ -59,3 +59,19 @@ where the touch does, which is K's reading and contradicts the README's
 one-reading row. A row on a body that reaches the tie, if one can be
 built; otherwise a unit row on a stated chain whose image runs an ulp
 past the meet, through `present_chart` rather than `meets` alone.
+
+## 2026-12-12: the slack under this tie carries a valid class (ONEROUND U13, PR 9030)
+
+U13 measured what holds this tie apart today. With the reach and cover's
+`inward` and the touch's `few_ulps` all read exactly, four bodies that
+main embeds at `f64` refused on `Departure`: the bar on the donut's
+meridian plane (`T ∪ P`, `Uncertified { 4v1, 10v1, Edge(17v1) }`), the
+notched half donut, the vertex on the box face, and the coaxial seam
+mirrored (`crates/sweep/tests/a_reflex_corner_on_a_cells_side.rs`). On
+the bar both slacks had to come back; either alone stays red. The reach
+read an edge into a cell 182 times there, and the touch read a cell past
+a line 835 times. U13 left both slacks charged and filed the design read
+as `work/oneround/the-touch-reach-and-cover-read-a-corners-two-readings-within-few-ulps.md`
+(ONEROUND, P1, design): which reading of a corner's end, the joint's hull
+or the meet alone, the reach, the cover and the touch share.
+

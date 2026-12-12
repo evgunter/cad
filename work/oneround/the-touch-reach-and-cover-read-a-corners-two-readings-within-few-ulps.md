@@ -4,6 +4,11 @@ kind: issue
 title: The injective touch, reach, cover and periodic sheet overlap read two readings of one value within few_ulps, and two valid classes refuse without it
 status: open
 opened: 2026-12-11
+priority: P1
+cost: M
+parent: site-rounding-charges-owed-a-re-posing
+design: true
+refs: [9030]
 ---
 
 
@@ -35,7 +40,10 @@ into a cell 182 times, the cover read a side uncovered 6 times, the
 touch read a cell past a line as not outside it 835 times, and the
 zero-width guard read a width 674 times.
 
-**What the slack stands between**, as read, not traced to the cell: at a
+**What the slack stands between** (a reading of the code, not traced to
+the cell; the same question as embedsmooth's
+`work/embedsmooth/the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again.md`,
+which EMBEDSMOOTH holds): at a
 corner the reach reads an edge's end as its joint's enclosure, the hull
 of the meet and both images' own evaluated ends
 (`clearance::image_ends`, `pcurves::Lift::joint_reading`), so the end
