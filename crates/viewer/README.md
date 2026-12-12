@@ -2334,16 +2334,34 @@ is its preview.
 - **Undo reaches what was done while creating, and edits land live**
   (Ev, on the PR that wrote this section). The insert is one undo step
   and every later edit is another. The profile and placement editors
-  commit each change as the person makes it, when the edited program or
-  bundle passes the document's edit door: a field when it is committed
-  (Enter, focus leaving it, a drag released), a row added, removed or
-  re-ordered. A change the door refuses is not applied. The editor
-  keeps it as a draft over the document, shows the door's refusal, and
-  commits the draft whole on the first later change that makes it pass.
-  So an unclosed chain is a draft that waits, never a document state,
-  and nothing waits on an Apply button. **Undo takes back the editor's
-  changes one at a time**, a pending one as surely as one that landed
-  (`ProfileEdit::take_back`): a change the door has not taken is the
+  commit each change as the person makes it, when what it makes is
+  valid: the edited bundle solves, or the edited profile evaluates. A
+  change is a field when it is committed (Enter, focus leaving it, a
+  drag released), a row added, removed or re-ordered. One verdict
+  decides, the evaluation's, taken on a scratch copy of the document;
+  the editor's preview draws and does not judge. A change whose own
+  profile or bundle fails is not applied. The editor keeps it as a
+  draft over the document, draws it over the picture with the failure
+  marked at its site, and commits the draft whole on the first later
+  change that makes it valid. So an unclosed chain, or a circle that
+  crosses the outline until its radius is typed, is a draft that waits,
+  never a document state, and nothing waits on an Apply button. Where
+  the profile cannot be judged, because something it reads has itself
+  failed, the change lands. A change that is valid and breaks something
+  downstream lands too, and the downstream node shows its failure.
+
+  **A waiting draft stays with its node** when the selection moves, and
+  says on the node's box in the graph that changes are waiting. A
+  committed change elsewhere in the document judges it again, and if it
+  now fits it lands as its own undo step and says so, naming the node.
+  Undo and Redo never land a draft: one they leave valid waits for a
+  click, its own next change, or the next committed change. A draft is
+  dropped only when it is undone or discarded, or when its node's own
+  steps change under it, and the drop is said. A draft is not in the
+  file: Save says when one is waiting, and closing the window asks
+  first. **Undo takes back whatever was done last, one change at a
+  time**, a waiting one as surely as one that landed
+  (`ProfileEdit::take_back`): a change that has not landed is the
   draft's to undo, and the reload after the history undoes a landed
   one reopens the draft as it stood before it (`ProfileEdit::resume`),
   so a chain written one row at a time unwinds one row at a time
@@ -2745,6 +2763,11 @@ not draw is said, never dropped. When the failure is fixed the
 stand-ins are intermediate again, with nothing stored. Show and hide in the View pane are display state on top of it,
 and never enter the model. The product stays the slot the document
 writes.
+
+A failed profile stands in the same way, as the loops it writes: they
+are drawn where the document puts them, in the stand-in mark, as far as
+they got where a step itself failed, with the failing place lit and the
+failure's callout at it. Clicking them selects the profile.
 
 Each drawn body is drawn in its own space through the one composing
 door (`editor_core::mate::solve::in_space`), a `⊔` as its pieces. The
