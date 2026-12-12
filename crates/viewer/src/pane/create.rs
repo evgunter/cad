@@ -2353,7 +2353,7 @@ impl ViewerBehavior<'_> {
     }
 
     /// The projection tool's panel — [`crate::combine::PartTool`],
-    /// which authors a `Node::Part`: one pick of a pattern, the index
+    /// which authors a placement of `xs[k]`: one pick of a pattern, the index
     /// field, and the one committed edit.
     ///
     /// Called the PROJECTION tool on screen because "part" is already

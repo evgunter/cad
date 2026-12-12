@@ -92,6 +92,16 @@ impl<T: Real, B: Banded<T>> Link<T, B> {
 }
 
 impl<T: Real, B> Link<T, B> {
+    /// **This link's end across from `vertex`**: `end` when `vertex` is
+    /// its start, `start` otherwise.
+    pub(crate) fn far_end(&self, vertex: VertexKey) -> VertexKey {
+        if self.start == vertex {
+            self.end
+        } else {
+            self.start
+        }
+    }
+
     /// Whether `face` is one of this link's two supports.
     pub(crate) fn stands_on(&self, face: FaceKey) -> bool {
         self.face_a == face || self.face_b == face

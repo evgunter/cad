@@ -558,9 +558,15 @@ person reads this" compares the telling in a named notation.
 is written through a teller that carries the notation, and a told
 quantity has no `Display` of its own, so a number cannot be said
 without its notation; a refusal's `Display` is its telling in metres
-and radians. The GUI passes the working notation, so a person working
-in millimetres reads a refusal in millimetres beside fields that show
-millimetres.
+and radians. A failure is told in one notation, chosen per dimension
+by the first of these that names a unit: the written unit of the slot
+its lever edits, the unit the failing node's own written values share,
+and the working notation the GUI passes. So a person who wrote a 60 mm
+radius reads its failure in millimetres, whatever the working notation,
+and a sentence that compares two numbers says both in one unit; an
+offered bound reads in the unit of the field it is typed into. Editor-core
+chooses the notation, because it holds the written units; the told
+quantities reach it unformatted.
 
 **A unit says every quantity.** The number written in a unit is a
 decimal, and it reads back as the exact decimal times the unit's exact
@@ -568,8 +574,8 @@ factor (1/1000 for mm, 254/10000 for in, π/180 for deg, with true π),
 rounded once. That is the reading of every door that takes a number in
 a unit: the text door, and the Rust and Python doors, which read a
 float by its shortest decimal. So the unit a number is told in depends
-only on the reader's notation and the number's dimension, never on its
-value. The tolerance is the one quantity told in metres whatever the
+only on the reader's notation (for a failure, the one chosen above) and
+the number's dimension, never on its value. The tolerance is the one quantity told in metres whatever the
 notation: it is set in metres, and a recourse that names it says it in
 metres.
 

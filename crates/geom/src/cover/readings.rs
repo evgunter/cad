@@ -1,7 +1,8 @@
 //! **Geom's readings of the region an entity can occupy**: a bounded
 //! carrier whole ([`Surface::cover`], [`Curve3::cover`]), a carrier over
-//! a chart rectangle ([`Surface::cover_over`]) and a curve over a span
-//! ([`Curve3::cover_over`]). Each is one exhaustive match over its kind,
+//! a chart rectangle ([`Surface::cover_over`]), a carrier at its level
+//! about a site over another region ([`Surface::level_over`]) and a
+//! curve over a span ([`Curve3::cover_over`]). Each is one exhaustive match over its kind,
 //! and the only kind matches a cover has: a kind added to either enum
 //! does not compile until its arm says what region it occupies.
 //!
@@ -17,7 +18,7 @@ use geom_core::{Point3, Real};
 use geom_core::spline::SpanLocate;
 
 use super::{Cover, Covered, Entity, Lattice, ParamWindow, Pieced, Uncovered, Unknown};
-use crate::{Conic, Curve3, Line, Surface};
+use crate::{Conic, Curve3, Frame, Line, Surface};
 
 impl<T: Real> Surface<T> {
     /// **The region the whole carrier occupies**: a sphere's, a torus's or
@@ -125,6 +126,56 @@ impl<T: Real> Surface<T> {
                 v,
             )),
             Surface::Nurbs(_) | Surface::Approx(_) => self.cover(),
+        }
+    }
+
+    /// **Whether the carrier lies at a level about a site**
+    /// ([`Self::level_over`] answers for it): a cylinder, a sphere, a
+    /// torus or a spindle sheet.
+    #[must_use]
+    pub fn lies_at_a_level(&self) -> bool {
+        self.level().is_some()
+    }
+
+    /// **The carrier whole at its level about a site, over what `within`
+    /// holds**, for a reader that meets it with a piece of the carrier's
+    /// own region (a cell's cover over its chart rectangle). Each answer
+    /// holds every point of the carrier that `within` holds:
+    ///
+    /// - a cylinder's wall over the heights `within` spans
+    ///   ([`Cover::wall`]), at its radius about its axis line: the one
+    ///   carrier here unbounded, so the one `within` bounds;
+    /// - a sphere's or a torus's whole surface ([`Self::cover`]), at its
+    ///   radius about its centre or its minor radius about its core
+    ///   circle, whatever `within` holds;
+    /// - a spindle sheet's whole surface, whatever `within` holds, which
+    ///   lies within its minor radius of its core circle and not at it:
+    ///   the cover reads it `[0, r]` about the core, since the sheet's
+    ///   points reach it.
+    ///
+    /// `None` where [`Self::lies_at_a_level`] does not hold (a plane, a
+    /// cone, whose distance from its axis grows along each generator,
+    /// and a spline), and for a datum that is not a finite number.
+    #[must_use]
+    pub fn level_over(&self, within: &Cover<T>) -> Option<Cover<T>> {
+        match self.level()? {
+            Level::Wall(frame, radius) => Cover::wall(frame, radius, within),
+            Level::Shell => self.cover().ok(),
+        }
+    }
+
+    /// The one kind match [`Self::lies_at_a_level`] and
+    /// [`Self::level_over`] read.
+    fn level(&self) -> Option<Level<'_, T>> {
+        match self {
+            Surface::Cylinder { frame, radius } => Some(Level::Wall(frame, radius.get())),
+            Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
+                Some(Level::Shell)
+            }
+            Surface::Plane { .. }
+            | Surface::Cone { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
         }
     }
 
@@ -493,4 +544,13 @@ pub fn is_direction<T: Real>(v: geom_core::Vec3<T>) -> bool {
         && finite(v.y)
         && finite(v.z)
         && !(finite(len) && geom_core::is_zero_length(len, v.norm_witness()))
+}
+
+/// **How a carrier lies at a level about a site** ([`Surface::level_over`]).
+enum Level<'a, T: Real> {
+    /// A cylinder's wall on its frame, at its radius: unbounded along
+    /// the axis, so read over a region's heights.
+    Wall(&'a Frame<T>, T),
+    /// A closed shell, its whole surface ([`Surface::cover`]).
+    Shell,
 }
