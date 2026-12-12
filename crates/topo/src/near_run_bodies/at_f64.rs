@@ -7,3 +7,6 @@ const SCALAR: &str = "f64";
 #[allow(clippy::duplicate_mod)]
 #[path = "rows.rs"]
 mod rows;
+
+/// The revolved notch's one builder, at this scalar.
+use crate::revolved_notch_bodies::at_f64::rows as notch;

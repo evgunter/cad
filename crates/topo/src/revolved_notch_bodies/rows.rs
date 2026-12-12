@@ -39,9 +39,9 @@ fn pt(p: P) -> Point3<T> {
 }
 
 /// A polyhedron's topology with its faces by name.
-struct Built {
-    body: Body<T>,
-    faces: BTreeMap<&'static str, FaceKey>,
+pub(crate) struct Built {
+    pub(crate) body: Body<T>,
+    pub(crate) faces: BTreeMap<&'static str, FaceKey>,
 }
 
 type Faces = [(&'static str, &'static [&'static str])];
@@ -207,7 +207,7 @@ fn turn(w: P) -> P {
 /// direction turned by `turn`, so a pose is a body stated at its own
 /// coordinates.
 #[derive(Clone, Copy)]
-struct Pose {
+pub(crate) struct Pose {
     name: &'static str,
     place: fn(P) -> P,
     turn: fn(P) -> P,
@@ -215,7 +215,7 @@ struct Pose {
 
 /// The poses the body is built in; its mirror image is the as-built
 /// body's, finished ([`crate::FinishedBody::mirrored`]).
-const POSES: [Pose; 4] = [
+pub(crate) const POSES: [Pose; 4] = [
     Pose {
         name: "as built",
         place: |p| p,
@@ -300,7 +300,7 @@ const NOTCH_FACES: &Faces = &[
 /// cone from `S`'s narrow far ARC up to the outer cylinder; the walls
 /// in planes through the axis. The first end of `S` is an arc of two
 /// cones, with two radial edges that end beside the shared arc.
-fn the_revolved_notch(a_width: f64, pose: Pose) -> Built {
+pub(crate) fn the_revolved_notch(a_width: f64, pose: Pose) -> Built {
     use geom::{Curve3, Surface};
     use geom_core::Vec3;
     const K: f64 = 0.6;
@@ -529,6 +529,10 @@ enum Reads {
     /// The pair budget spent, the first pair still open on the named
     /// face.
     Pairs(&'static str),
+    /// A part of one face's boundary found within the band of the other
+    /// face, by name (the asks beside what two faces share,
+    /// `clearance::part_distance`).
+    InBand,
 }
 
 impl Reads {
@@ -547,6 +551,12 @@ impl Reads {
                     b,
                 }),
             ) => [*a, *b].contains(&faces[f]),
+            (
+                Self::InBand,
+                Embedding::Refused(EngineRefusal::Sliver {
+                    near: Some(part), ..
+                }),
+            ) => part.length.1 < band(),
             _ => false,
         }
     }
@@ -592,8 +602,10 @@ fn every_pose(bands: f64) -> Vec<Asked> {
 /// against `T` alone and every face, at every ε. The 0.03 band's `P`,
 /// `T` crosses, and its whole body crosses at `P` against `stepR`, whose
 /// corner `N1` stands the same gap over `P`, or under an ε of `1e-10` at
-/// `P` against `T` first; the 0.3 band's spends the pair budget on both,
-/// the whole body's first open pair on `P`; the control is `Embedded`.
+/// `P` against `T` first; the 0.3 band's spends the pair budget on `P`
+/// against `T`, and its whole body is refused by name before any pair is
+/// walked, a part of one face's boundary found within the band of the
+/// other (`crate::clearance::part_distance`); the control is `Embedded`.
 /// The walk's depth floor is each cell's own (`crate::clearance`'s
 /// `at_floor`), so the pairs no depth decides run on to the pair
 /// budget, and a pair split as deep in all as one cell may go is probed
@@ -616,7 +628,9 @@ fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_p
                         Reads::Crosses(["P", "stepR"])
                     },
                 ),
-                1 => (Reads::Pairs("P"), Reads::Pairs("P")),
+                // The whole body: the rim's part within the band of `P` is
+                // found by name before any pair is walked.
+                1 => (Reads::Pairs("P"), Reads::InBand),
                 _ => (Reads::Embedded, Reads::Embedded),
             };
             let verdict = ask(&body, &faces, &["P", "T"]);

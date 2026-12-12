@@ -421,136 +421,15 @@ fn the_taper(a_width: f64, pose: Pose) -> Built {
     )
 }
 
-/// **The notch revolved**: the notch's `(x, y, z)` is the cylindrical
-/// `(θ = −0.6·x, r = 1 + y, z)`, moved by `shift`. `P` is a plane
-/// annular sector; `S` the flat cone leaving it about its inner arc at
-/// the same sine, narrow over the middle of the sector; `T` the 45°
-/// cone from `S`'s narrow far ARC up to the outer cylinder; the walls
-/// in planes through the axis. The first end of `S` is an arc of two
-/// cones, with two radial edges that end beside the shared arc.
-fn the_revolved_notch(a_width: f64, shift: P) -> Built {
-    use geom::{Curve3, Surface};
-    use geom_core::Vec3;
-    const K: f64 = 0.6;
-    let (t, a, _) = slope(a_width);
-    let local = NOTCH_CORNERS(a_width);
-    let moved = |[x, y, z]: P| [x + shift[0], y + shift[1], z + shift[2]];
-    let to3 = |[x, y, z]: P| {
-        let (r, th) = (1.0 + y, -K * x);
-        moved([r * th.cos(), r * th.sin(), z])
-    };
-    let corners: Vec<(&'static str, P)> = local.iter().map(|&(n, p)| (n, to3(p))).collect();
-    let loc: BTreeMap<&str, P> = local.iter().copied().collect();
-    // (radius, height, θ0, θ1) of an arc: both ends at one r and z.
-    let arc_of = |p: P, q: P| {
-        (p[1] == q[1] && p[2] == q[2] && p[0] != q[0])
-            .then(|| (1.0 + p[1], p[2], -K * p[0], -K * q[0]))
-    };
-    let mid_of = |a_: &str, b_: &str| -> Point3<T> {
-        let (p, q) = (loc[a_], loc[b_]);
-        if arc_of(p, q).is_some() {
-            pt(to3([f64::midpoint(p[0], q[0]), p[1], p[2]]))
-        } else {
-            let (u, v) = (to3(p), to3(q));
-            pt(core::array::from_fn(|i| f64::midpoint(u[i], v[i])))
-        }
-    };
-    let vec = |v: P| Vec3::new(T::from_f64(v[0]), T::from_f64(v[1]), T::from_f64(v[2]));
-    let spec = |a_: &str, b_: &str| -> geom_brep::EdgeCurveSpec<T> {
-        let (p, q) = (loc[a_], loc[b_]);
-        match arc_of(p, q) {
-            Some((r, z, th0, th1)) => {
-                let (n, t0, t1) = if th0 < th1 {
-                    ([0.0, 0.0, 1.0], th0, th1)
-                } else {
-                    ([0.0, 0.0, -1.0], -th0, -th1)
-                };
-                let c = Curve3::circle(
-                    pt(moved([0.0, 0.0, z])),
-                    vec(n),
-                    geom_core::Size::fixture(T::from_f64(r)),
-                    vec([1.0, 0.0, 0.0]),
-                );
-                geom_brep::EdgeCurveSpec::arc_of_circle(c, T::from_f64(t0), T::from_f64(t1))
-                    .expect("a circle")
-            }
-            None => line(pt(to3(p)), pt(to3(q))),
-        }
-    };
-    let (mut built, edges) = topology(&corners, NOTCH_FACES, &spec);
-    let tl = tol();
-    let frame = |origin: P, axis: P, u: P| geom::Frame::new(pt(moved(origin)), vec(axis), vec(u));
-    let wall = |th: f64, out: f64| Surface::Plane {
-        frame: frame(
-            [0.0; 3],
-            [-th.sin() * out, th.cos() * out, 0.0],
-            [0.0, 0.0, 1.0],
-        ),
-    };
-    let z = [0.0, 0.0, 1.0];
-    let x = [1.0, 0.0, 0.0];
-    let surfaces: Vec<(&str, Surface<T>, bool)> = vec![
-        (
-            "P",
-            Surface::Plane {
-                frame: frame([0.0; 3], [0.0, 0.0, -1.0], x),
-            },
-            true,
-        ),
-        (
-            "S",
-            Surface::Cone {
-                frame: frame([0.0, 0.0, -t], z, x),
-                half_angle: geom::HalfAngle::fixture(T::from_f64((1.0 / t).atan())),
-            },
-            false,
-        ),
-        (
-            "T",
-            Surface::Cone {
-                frame: frame([0.0, 0.0, a * t - 1.0 - a], z, x),
-                half_angle: geom::HalfAngle::fixture(T::from_f64(core::f64::consts::FRAC_PI_4)),
-            },
-            false,
-        ),
-        (
-            "back",
-            Surface::Cylinder {
-                frame: frame([0.0; 3], z, x),
-                radius: geom::Radius::fixture(T::from_f64(2.0), tol()),
-            },
-            true,
-        ),
-        ("end0", wall(0.0, 1.0), true),
-        ("stepL", wall(-0.5 * K, 1.0), true),
-        ("stepR", wall(-1.5 * K, -1.0), true),
-        ("end2", wall(-2.0 * K, -1.0), true),
-    ];
-    for (name, surface, sense) in surfaces {
-        let f = built.faces[name];
-        built
-            .body
-            .lifting_rechart_refusals_for_tests(|body| {
-                body.set_face_surface(f, FaceSurface::New { surface, sense })
-            })
-            .unwrap_or_else(|e| panic!("surface of {name}: {e:?}"));
+/// **The revolved notch**, as `revolved_notch_bodies` builds it (the one
+/// builder), in its pose `pose` ([`super::notch::POSES`]: 0 as built, 2 a
+/// hundred units out).
+fn the_revolved_notch(a_width: f64, pose: usize) -> Built {
+    let built = super::notch::the_revolved_notch(a_width, super::notch::POSES[pose]);
+    Built {
+        body: built.body,
+        faces: built.faces,
     }
-    for (e, a_, b_) in edges {
-        let (s1, s2) = crate::readback::edge_sides(&built.body, e)
-            .unwrap()
-            .surfaces();
-        let mut sp = spec(a_, b_);
-        sp.description = geom_brep::EdgeDescriptionSpec::Intersection {
-            pair: geom_brep::SurfacePair::new(s1, s2),
-            selector: geom_brep::CurveSelector::Witness(mid_of(a_, b_)),
-        };
-        built
-            .body
-            .lifting_rechart_refusals_for_tests(|body| body.set_edge_curve(e, sp, tl))
-            .unwrap_or_else(|err| panic!("edge {a_}-{b_}: {err:?}"));
-    }
-    crate::pcurves::mint_pcurves(&mut built.body, tl).expect("pcurves");
-    built
 }
 
 fn budgets() -> Budgets {
@@ -643,15 +522,12 @@ fn a_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair() {
 /// chords alone (the control's near run then falls a bulge short).
 #[test]
 fn a_cone_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair() {
-    for (pose, shift) in [
-        ("as built", [0.0; 3]),
-        ("a hundred units out", [100.0, -100.0, 100.0]),
-    ]
-    .into_iter()
-    .take(poses().len().min(2))
+    for (name, pose) in [("as built", 0), ("a hundred units out", 2)]
+        .into_iter()
+        .take(poses().len().min(2))
     {
-        the_pair_answers(&format!("the revolved notch, {pose}"), &|a| {
-            the_revolved_notch(a, shift)
+        the_pair_answers(&format!("the revolved notch, {name}"), &|a| {
+            the_revolved_notch(a, pose)
         });
     }
 }
@@ -705,11 +581,6 @@ fn a_wall_whose_foot_passes_under_a_band_beneath_its_shared_edge_is_never_certif
 }
 
 /// **A control holds whole**: the L, the notch and the revolved notch
-/// (at `f64` the revolved notch is refused on main by the walk's corner
-/// cut,
-/// `work/embedchart/a-corner-cut-along-an-edge-to-a-convex-corner-leaves-a-half-no-depth-presents.md`:
-/// that refusal, at the departure across an edge, is let stand at the
-/// assertion until it lands, and no other)
 /// with the narrow end five bands clear are `Embedded` over every pair,
 /// as built, a hundred units out and at non-dyadic
 /// coordinates. Two of their walls are read by parts that pass beside a
@@ -753,31 +624,10 @@ fn the_controls_are_embedded_whole() {
     if tight {
         return;
     }
-    // The revolved notch at `f64` may meet the walk's corner cut
-    // (`work/embedchart/a-corner-cut-along-an-edge-to-a-convex-corner-leaves-a-half-no-depth-presents.md`,
-    // ported as a row by `embedchart/corner-cut-far-vertex`): that
-    // refusal, and only it, is let stand here until it lands; at
-    // `Interval` the body holds.
-    let holds_or_the_corner_cut = |what: &str, built: &Built| {
-        let (_, body) = read(what, built);
-        let corner_cut = SCALAR == "f64"
-            && matches!(
-                body,
-                Embedding::Refused(EngineRefusal::Uncertified {
-                    arm: CertificateArm::Departure,
-                    shared: crate::clearance::SharedCell::Edge(_),
-                    ..
-                })
-            );
-        assert!(
-            matches!(body, Embedding::Embedded) || corner_cut,
-            "{what}: {body:?}"
-        );
-    };
-    holds_or_the_corner_cut("the revolved notch", &the_revolved_notch(clear(), [0.0; 3]));
-    holds_or_the_corner_cut(
+    holds("the revolved notch", &the_revolved_notch(clear(), 0));
+    holds(
         "the revolved notch, a hundred units out",
-        &the_revolved_notch(clear(), [100.0, -100.0, 100.0]),
+        &the_revolved_notch(clear(), 2),
     );
 }
 
@@ -796,7 +646,7 @@ fn the_verdicts_are_the_same_from_two_four_and_eight_pieces() {
             let what = format!("from {} pieces", 1 << halvings);
             the_pair_answers(&format!("the L, {what}"), &|a| the_l(a, POSES[0]));
             the_pair_answers(&format!("the revolved notch, {what}"), &|a| {
-                the_revolved_notch(a, [0.0; 3])
+                the_revolved_notch(a, 0)
             });
             let (low, _) = read_pair(&what, &the_l(width(0.8 * band), POSES[0]), ["T", "end0"]);
             assert!(
