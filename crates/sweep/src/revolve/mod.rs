@@ -464,7 +464,7 @@ pub struct ClosingMerge {
     /// The caps' coincidence row where an axis edge joined them smoothly
     /// (a half turn), both cells naming the one cap; `None` where the
     /// caps stay two.
-    pub caps: Option<topo::Coincidence>,
+    pub caps: Option<topo::OwnRow>,
     /// The merge's report.
     pub merge: Box<topo::MergeCoplanarOutcome>,
 }
@@ -856,8 +856,11 @@ pub enum RevolveError {
     /// The merge a partial turn ends with ([`topo::Body::merge_coplanar_faces`])
     /// cannot read the body the turn built ([failure.taxonomy] row 1,
     /// the input's): a pair of its faces whose margin lies in the band,
-    /// or a vertex the closing join reads in it. The size is finer than
-    /// the run, and the refusal carries the merge's own recourse. Every
+    /// a vertex the closing join reads in it, or a run of faces each pair
+    /// of which reads one plane but no record of which holds every cell
+    /// the merge moves (`topo::MergeCoplanarError::ClassUnheld`). The
+    /// size is finer than the run, and the refusal carries the merge's
+    /// own recourse. Every
     /// other refusal of that merge is a kernel defect, and the build
     /// panics on it.
     MergeUndecided {

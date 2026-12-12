@@ -45,7 +45,7 @@ PR 8611 moves every pair the value reads elsewhere onto one door (`geom_brep::Cl
 
 ## Closed (2026-12-06, PR 8611)
 
-`SectionRead::Elsewhere` holds a `ClosedDoor`, and `ClosedDoor::read` is the one dispatch, with a method per arm. `route_pose`, the offset lane's `closed_candidates` and the import's `served_pair` all dispatch on the door, never on kinds. `HeldRead` is gone. "Nothing classifies this cone pose" has one spelling (`CONES_UNCLASSIFIED`), and the anchor-lever rule has one function (`closed_door::at_the_farther_anchor`).
+`SectionRead::Elsewhere` holds a `ClosedDoor`, and `ClosedDoor::read` is the one dispatch, with a method per arm. `route_pose`, the offset lane's `closed_candidates` and the import's `served_pair` all dispatch on the door, never on kinds. `HeldRead` is gone. "Nothing classifies this cone pose" has one spelling (`CONES_UNCLASSIFIED`), and the anchor-lever rule has one spelling (`closed_door::DoorReach::about`, after PR 8639).
 
 - One intended move: the gate reads coaxial cone×torus through `cone_torus_section`. It is non-monotone in tilt and errs on the safe side. It is recorded on SECTCONE's decided-twice item.
 - The cone×cylinder spelling that remained is `the-section-value-decides-coaxial-cone-cylinder` (PR 8639).

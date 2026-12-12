@@ -35,11 +35,10 @@
 //! - **the handle** — one `Node::Tube` window, its two roots set into
 //!   the belly wall and stopping short of the cavity (see
 //!   `HANDLE_OVER`). Its `Node::Union` with the pot builds and meshes.
-//! - **the teapot** — ONE `Node::Union` of the vessel, the handle and
-//!   the spout, in that order: it builds, validates and meshes at ε
-//!   1e-6 and 1e-9, and is what the montage, the exports and the
-//!   gallery document carry. Spelled spout before handle it refuses
-//!   (wall 4).
+//! - **the teapot** — ONE `Node::Union` of the vessel, the spout and
+//!   the handle: it builds, validates and meshes at ε 1e-6 and 1e-9,
+//!   and is what the montage, the exports and the gallery document
+//!   carry.
 //!
 //! # Findings this scene records (the demo-purpose rule)
 //!
@@ -190,19 +189,10 @@
 //!    `work/sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`).
 //!    Wall 3's probe reads the outcome by ε and the note carries it.
 //!
-//!    **The whole teapot joins in ONE union, and the order of its
-//!    members decides whether it does.** `[vessel, handle, spout]`
-//!    builds at ε 1e-6 and 1e-9, one solid with one boundary, and meshes
-//!    closed and wound: that is the body the scene draws. `[vessel,
-//!    spout, handle]` — the order a user would as soon write — refuses
-//!    at the fold step that adds the handle to the spouted pot, a
-//!    keys-only Euler door owing a pcurve re-mint on a face of it
-//!    (`PcurveMint { refusal: KeysOnly }`). That is wall 4
-//!    (`work/splice/a-union-folding-the-handle-onto-the-spouted-teapot-refuses-a-keys-only-mint`),
-//!    attempted by the suite in its own document ([`wall4_probe`]). A
-//!    union's material does not depend on its members' order, so the
-//!    refusal is the library's, and the scene's spelling is the one that
-//!    gets past it.
+//!    **The whole teapot joins in ONE union**, spelled in the order
+//!    its parts are named, `[vessel, spout, handle]`: it builds at ε
+//!    1e-6 and 1e-9, one solid with one boundary, and meshes closed and
+//!    wound. That is the body the scene draws.
 //!
 //!    **The outcome arrives through the DOCUMENT**: each join is a
 //!    `Node::Union` that lowers to the same kernel `union`, and what the
@@ -837,7 +827,7 @@ pub struct Recipe {
     /// The pot with its spout joined: at ε 1e-6 and 1e-9 it builds and
     /// meshes; at 1e-12 it refuses (wall 3).
     spout_union: RecipeNodeId,
-    /// The vessel, its handle and its spout in ONE union: where the
+    /// The vessel, its spout and its handle in ONE union: where the
     /// spout joins ([`spout_joins`]) this is the pot the montage draws.
     joined: RecipeNodeId,
 }
@@ -1034,13 +1024,10 @@ fn build_doc(tol: Tol) -> Recipe {
     let spout_union = union_node(&mut doc, spout.into());
 
     // ---- the teapot, joined ----
-    // The vessel, its handle, its spout. Spelled spout before handle,
-    // the fold refuses (wall 4,
-    // `work/splice/a-union-folding-the-handle-onto-the-spouted-teapot-refuses-a-keys-only-mint`).
     let joined = insert(
         &mut doc,
         Node::Union {
-            members: Bodies::spelled(vec![cup.into(), handle.into(), spout.into()]),
+            members: Bodies::spelled(vec![cup.into(), spout.into(), handle.into()]),
         },
         tol,
     );
@@ -1751,8 +1738,7 @@ fn per_rim_answers(tol: Tol) -> Vec<(&'static str, String, Option<Census>)> {
 /// and asserted to compose, the spout union, ATTEMPTED for real on
 /// every pass and held to its outcome by ε, and the joined teapot the
 /// montage draws, in the shape `lily::wall_probes` and
-/// `klein::wall_probes` carry theirs. Wall 4, the joined teapot spelled
-/// spout first, takes a document of its own ([`wall4_probe`]).
+/// `klein::wall_probes` carry theirs.
 ///
 /// Tier 3 of the drawn joined teapot is not asked here: the tour's
 /// `run_body` validates every body a stop draws, the joined teapot at
@@ -1818,10 +1804,10 @@ pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
         Tol::witness(),
     );
 
-    // The teapot JOINED: the vessel, its handle and its spout in one
+    // The teapot JOINED: the vessel, its spout and its handle in one
     // `Node::Union`, the body the montage draws where the spout joins.
     // Where it does not, the three-member union stops where wall 3 does.
-    let what = "join the vessel, its handle and its spout (one union)";
+    let what = "join the vessel, its spout and its handle (one union)";
     if spout_joins(tol) {
         if let Err(e) = join_outcome(ev, r.joined) {
             panic!("{what}: the joined teapot refuses where the spout joins: {e:?}");
@@ -1830,7 +1816,7 @@ pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
         assert_eq!(
             (joined.solids().count(), joined.shells().count()),
             (1, 1),
-            "{what}: the vessel, the handle and the spout are ONE solid with one boundary"
+            "{what}: the vessel, the spout and the handle are ONE solid with one boundary"
         );
         // The handle is the one loop: the spout's bore, plugged by the
         // belly wall, makes none.
@@ -1849,77 +1835,6 @@ pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
             |e| wall3_pinned(e, tol),
             "draw the joined teapot at ε = 1e-12 as at 1e-6 and 1e-9",
         );
-    }
-}
-
-/// **Wall 4: the joined teapot spelled spout before handle**,
-/// `[vessel, spout, handle]`, as a second document request. Its first
-/// fold step builds the spouted pot (wall 3), and folding the handle
-/// onto that refuses: a keys-only Euler door owes a pcurve re-mint on a
-/// face of the spouted pot
-/// (`work/splice/a-union-folding-the-handle-onto-the-spouted-teapot-refuses-a-keys-only-mint`).
-/// The scene spells the union handle first, which builds. At ε = 1e-12
-/// it stops where wall 3 does.
-///
-/// # Panics
-///
-/// As [`crate::walls::join_wall`] does.
-pub fn wall4_probe(tol: Tol) {
-    let mut r = build_doc(tol);
-    let spout_first = insert(
-        &mut r.doc,
-        Node::Union {
-            members: Bodies::spelled(vec![r.cup.into(), r.spout.into(), r.handle.into()]),
-        },
-        tol,
-    );
-    let ev = evaluate::<f64>(
-        &r.doc,
-        None,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        tol,
-    );
-    crate::walls::join_wall(
-        "teapot",
-        4,
-        "join the vessel, its spout and its handle (one union, the spout first)",
-        ev.node_error(spout_first).map_or(Ok(()), |e| Err(&e.kind)),
-        |kind| wall4_pinned(kind, tol),
-        "spell the scene's joined teapot in the order vessel, spout, handle, and retire \
-         wall 4",
-    );
-}
-
-/// **Wall 4's pinned refusal**: at ε = 1e-6 and 1e-9 the fold step that
-/// adds the handle (member 2) to the spouted pot refuses at a keys-only
-/// pcurve mint; at 1e-12 the vessel and the spout's judgement refuses as
-/// wall 3 does ([`wall3_pinned`]).
-fn wall4_pinned(kind: &NodeErrorKind, tol: Tol) -> bool {
-    use pncad::topo::{EulerOpError, JoinError, SiteRowRefusal};
-    match kind {
-        NodeErrorKind::Boolean { error, .. } => wall3_pinned(error, tol),
-        NodeErrorKind::FoldStep {
-            member: 2,
-            refusal: fold,
-            ..
-        } => {
-            let NodeErrorKind::Boolean { error, .. } = fold.as_ref() else {
-                return false;
-            };
-            let BooleanError::Join(join) = error.as_ref() else {
-                return false;
-            };
-            spout_joins(tol)
-                && matches!(
-                    join.error(),
-                    JoinError::Euler(EulerOpError::PcurveMint {
-                        refusal: SiteRowRefusal::KeysOnly,
-                        ..
-                    })
-                )
-        }
-        _ => false,
     }
 }
 
@@ -3034,10 +2949,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let joined = spout_joins(tol).then(|| body_at(&ev, r.joined, tol));
     let joined_reading = match &joined {
         Some(body) => format!(
-            "built in that order: tier 3 clean, ONE solid of {} faces, and meshed closed and \
-             wound at δ = {DELTA} — the body the montage draws and exports. Spelled spout \
-             first, the fold step that adds the handle to the spouted pot refuses a \
-             keys-only pcurve mint (wall 4), so the order is the scene's for a reason",
+            "built: tier 3 clean, ONE solid of {} faces, and meshed closed and wound at \
+             δ = {DELTA} — the body the montage draws and exports",
             body.faces().count()
         ),
         None => "which stops where the spout's join does at this ε, so the montage draws \
@@ -3045,7 +2958,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             .to_owned(),
     };
     let caption = if joined.is_some() {
-        "THE TEAPOT (TWO solids drawn: the pot, its handle and its spout JOINED in one \
+        "THE TEAPOT (TWO solids drawn: the pot, its spout and its handle JOINED in one \
          union, and the lid lifted)"
     } else {
         "THE TEAPOT (FOUR solids drawn: the opened pot, the lid lifted, the handle and the \
@@ -3075,9 +2988,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
               Node::Loft(v_degree 3, six stations) -> Place against the pot (its root cap \
               on a frame read off the pot) for the spout; \
               Node::Tube -> Place against the pot (its spine's axis on a frame read off \
-              the pot) for the handle; Node::Union(vessel, handle, spout) for the teapot. \
+              the pot) for the handle; Node::Union(vessel, spout, handle) for the teapot. \
               Walls probed: the handle's union and the spout's, each a Node::Union with \
-              the vessel, and the whole union spelled spout first, which refuses",
+              the vessel",
         delta: DELTA,
         note: Some(format!(
             "ONE RECIPE DOCUMENT, AND EVERY BODY HERE IS A NODE'S VALUE — the mouth and \
@@ -3207,7 +3120,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              the handle's joined pot does on the same sphere: the section edge's image on \
              the belly is the projection of a spline, whose chords the mesh sizes from that \
              image's speed bound. THE TEAPOT, JOINED: ONE Node::Union of the vessel, the \
-             handle and the spout, {joined_reading}. THE OUTCOME ARRIVES \
+             spout and the handle, {joined_reading}. THE OUTCOME ARRIVES \
              THROUGH THE DOCUMENT: the union is a `Node::Union` that lowers to the \
              same kernel `union`, so what is quoted here is \
              the evaluation's own carried outcome. THE PROBE PINS NO ARENA KEY, which \

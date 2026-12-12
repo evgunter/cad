@@ -506,6 +506,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// in**, by bits ([`EvalOptions::computing_twist`]); `None` for a
     /// run as built. No key hashes it, so a reader that reuses a body on
     /// equal keys compares it too.
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn computing_frame(&self) -> Option<[u64; 7]> {
         self.lane.twist
     }
@@ -1908,6 +1909,11 @@ pub struct Pieces<T: topo::AtRestPolicy + Decide> {
 pub struct Piece<T: topo::AtRestPolicy + Decide> {
     /// The variable the `⊔` read it through.
     pub read: crate::VarId,
+    /// **The instance it entered this document through**, where it is
+    /// a part's piece: its `read`, its names and its rows are then
+    /// spelled in the part's document, which this one does not resolve
+    /// them in. `None` for a piece of this document.
+    pub through: Option<crate::RecipeNodeId>,
     /// Its bodies in the holder's space, each at its place: one, or a
     /// family's, `None` at a place that is ∅. A copy holds its source's
     /// pieces under its own map ([`Framed::moved`]).
@@ -2315,10 +2321,10 @@ pub enum NodeErrorKind {
         verb: sweep::blend::BlendKind,
         /// The kernel's own refusal.
         error: sweep::blend::BlendError,
-        /// Where it stands: at most one entry, the edge it is about
-        /// ([`sweep::blend::BlendError::edge`], one key, which reads as
-        /// one edge) in the operand's names, or said unnamed; empty
-        /// where it names no edge.
+        /// Where it stands: every face, edge and vertex the refusal
+        /// cites ([`sweep::blend::BlendError::site`]), the one it is
+        /// about first, in the operand's names or said unnamed; empty
+        /// where it cites none.
         site: Box<Site>,
     },
     /// The boolean op refused.
@@ -3088,20 +3094,27 @@ impl crate::spoken::Say for NodeErrorKind {
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::ContactCarry { refusal } => refusal.write_at_a_door(f),
-            // A blend's site is its one edge, or nothing.
-            Self::Blend { verb, error, site } => match site.entries.first().map(|e| &e.cited) {
-                Some(SiteName::Named(edge)) => say!(
-                    f,
-                    format_args!("the {verb} op refused at "),
-                    by.name(edge),
-                    format_args!(": {}", error.render(geom_brep::recourse::Reading::Build))
-                ),
-                _ => write!(
-                    f,
-                    "the {verb} op refused: {}",
-                    error.render(geom_brep::recourse::Reading::Build)
-                ),
-            },
+            // Said at the first entry of its site that has a name: the
+            // site puts the entity the refusal is about first, and an
+            // entry with no name has nothing to say it by.
+            Self::Blend { verb, error, site } => {
+                match site.entries.iter().find_map(|e| match &e.cited {
+                    SiteName::Named(name) => Some(name),
+                    _ => None,
+                }) {
+                    Some(name) => say!(
+                        f,
+                        format_args!("the {verb} op refused at "),
+                        by.name(name),
+                        format_args!(": {}", error.render(geom_brep::recourse::Reading::Build))
+                    ),
+                    None => write!(
+                        f,
+                        "the {verb} op refused: {}",
+                        error.render(geom_brep::recourse::Reading::Build)
+                    ),
+                }
+            }
             // No cause is guessed here: the kernel's refusal names its
             // own, and a coincidence refusal carries its own recourse.
             Self::Boolean { error: e, .. } => write!(
@@ -4189,7 +4202,9 @@ pub struct EvalOptions {
     /// the row that holds the frame no part of meaning compares both.
     /// It enters no key, and a prior that ran under another frame is no
     /// memo for this run ([`PriorRefusal::Options`]).
-    /// `None` — the default — is the evaluation as built.
+    /// `None` — the default — is the evaluation as built. A test's
+    /// setting: only test builds compile it.
+    #[cfg(any(test, feature = "test-support"))]
     pub computing_twist: Option<ComputingTwist>,
     /// **The run's member budget** (D9): the listing steps every family
     /// of the run may take together, a listing step being one index
@@ -4314,7 +4329,10 @@ impl core::error::Error for Stopped {}
 
 /// **A rigid motion stated in `f64`**, lifted to an evaluation's scalar
 /// ([`EvalOptions::computing_twist`]): a turn of `angle` radians about
-/// the unit `axis` through the origin, then the translation `by`.
+/// the unit `axis` through the origin, then the translation `by`. A
+/// test's setting, compiled by test builds only: its numbers are the
+/// test's, and enter through the test's door.
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Debug, Clone, Copy)]
 pub struct ComputingTwist {
     /// The turn's axis, unit.
@@ -4325,6 +4343,7 @@ pub struct ComputingTwist {
     pub by: [f64; 3],
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl ComputingTwist {
     /// **This twist varied for one construction**, a deterministic and
     /// irrational function of the node's identity (its ordinal and its
@@ -4381,20 +4400,15 @@ impl ComputingTwist {
         &self,
         tol: Tol,
     ) -> Result<geom_core::RigidMotion<T>, geom_core::RigidMotionError> {
-        let lift = |v: [f64; 3]| {
-            geom_core::Vec3::new(T::from_f64(v[0]), T::from_f64(v[1]), T::from_f64(v[2]))
-        };
+        let number = geom_core::test_support::fixture::<T>;
+        let lift = |v: [f64; 3]| geom_core::Vec3::new(number(v[0]), number(v[1]), number(v[2]));
         let not_unit = geom_core::RigidMotionError::NotRigid {
             check: "computing_twist_axis_unit",
         };
         let band = geom_core::Band::linear(tol).map_err(|_| not_unit)?;
         let axis = geom_core::UnitVec3::new(lift(self.axis), "computing twist axis", band)
             .map_err(|_| not_unit)?;
-        geom_core::RigidMotion::rotation_then_translation(
-            axis,
-            T::from_f64(self.angle),
-            lift(self.by),
-        )
+        geom_core::RigidMotion::rotation_then_translation(axis, number(self.angle), lift(self.by))
     }
 }
 
@@ -4703,6 +4717,7 @@ impl Default for EvalOptions {
             seed: None,
             symbols: false,
             pin: false,
+            #[cfg(any(test, feature = "test-support"))]
             computing_twist: None,
             member_budget: DEFAULT_MEMBER_BUDGET,
         }
@@ -4993,8 +5008,8 @@ pub enum PriorRefusal {
     /// The prior is an evaluation of another document (DI3).
     Document(Mispaired),
     /// The prior ran under another second computing frame
-    /// ([`EvalOptions::computing_twist`]), another boolean candidate
-    /// generation ([`EvalOptions::boolean_sweep`]) or the other setting
+    /// (`EvalOptions::computing_twist`, a test build's), another boolean
+    /// candidate generation ([`EvalOptions::boolean_sweep`]) or the other setting
     /// of [`EvalOptions::symbols`]. An op reads each (a construction its
     /// frame, a boolean its strategy, whose verdict log and refusals
     /// differ, a part's own run all three) and no key hashes any, so a
@@ -5029,6 +5044,7 @@ pub enum PriorRefusal {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PriorSeat {
     document: crate::ident::DocumentId,
+    #[cfg(any(test, feature = "test-support"))]
     twist: Option<[u64; 7]>,
     symbols: bool,
     boolean_sweep: topo::SweepStrategy,
@@ -5040,6 +5056,7 @@ impl PriorSeat {
     pub(crate) fn of(doc: &Doc<ProfileProgram>, opts: &EvalOptions, table: Option<u64>) -> Self {
         Self {
             document: doc.id(),
+            #[cfg(any(test, feature = "test-support"))]
             twist: RunLane::of(opts).twist,
             symbols: opts.symbols,
             boolean_sweep: opts.boolean_sweep,
@@ -5050,6 +5067,7 @@ impl PriorSeat {
     fn of_run<T: topo::AtRestPolicy + Decide>(prior: &Evaluation<T>) -> Self {
         Self {
             document: prior.document,
+            #[cfg(any(test, feature = "test-support"))]
             twist: prior.lane.twist,
             symbols: prior.lane.symbols,
             boolean_sweep: prior.boolean_sweep,
@@ -5097,12 +5115,16 @@ impl PriorRefusal {
             // Read after the walk.
             pin: _,
             // Compared, by bits: a construction is built in its frame.
-            computing_twist: _,
+            #[cfg(any(test, feature = "test-support"))]
+                computing_twist: _,
             // Decides how far the run gets, never a value.
             member_budget: _,
         } = opts;
-        let twist = RunLane::of(opts).twist;
-        if (prior.twist, prior.symbols, prior.boolean_sweep) != (twist, *symbols, *boolean_sweep) {
+        #[cfg(any(test, feature = "test-support"))]
+        if prior.twist != RunLane::of(opts).twist {
+            return Some(Self::Options);
+        }
+        if (prior.symbols, prior.boolean_sweep) != (*symbols, *boolean_sweep) {
             return Some(Self::Options);
         }
         (!prior_under_this_table(prior.table)).then_some(Self::Table)
@@ -5110,14 +5132,16 @@ impl PriorRefusal {
 }
 
 /// **The options a run's value bits read beyond the document and the
-/// tolerance**: its parameter box, its symbols, its seed and its second
-/// computing frame, the frame by bits. What [`evaluate_recorded`] holds
-/// a record to: the dual run's own, with no seed.
+/// tolerance**: its parameter box, its symbols and its seed, and in a
+/// test build its second computing frame, by bits. What
+/// [`evaluate_recorded`] holds a record to: the dual run's own, with no
+/// seed.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct RunLane {
     param_box: Option<Arc<crate::analysis::ParamBox>>,
     symbols: bool,
     seed: Option<crate::VarId>,
+    #[cfg(any(test, feature = "test-support"))]
     twist: Option<[u64; 7]>,
 }
 
@@ -5127,6 +5151,7 @@ impl RunLane {
             param_box: opts.param_box.clone(),
             symbols: opts.symbols,
             seed: opts.seed,
+            #[cfg(any(test, feature = "test-support"))]
             twist: opts.computing_twist.map(|t| {
                 let [a0, a1, a2] = t.axis;
                 let [b0, b1, b2] = t.by;
@@ -5780,9 +5805,11 @@ where
     // run charged it: its parts were charged with it.
     let mut admission = Admission::new(&sched.order, opts.member_budget);
     let mut store = reached.is_none().then(|| {
-        parts::PartStore::<T>::new(opts.resolver.as_ref(), opts.boolean_sweep, tol)
-            .with_symbols(opts.symbols)
-            .with_twist(opts.computing_twist)
+        let store = parts::PartStore::<T>::new(opts.resolver.as_ref(), opts.boolean_sweep, tol)
+            .with_symbols(opts.symbols);
+        #[cfg(any(test, feature = "test-support"))]
+        let store = store.with_twist(opts.computing_twist);
+        store
             .with_costs(prior.parts())
             .with_record(record.map(|r| Arc::clone(&r.parts)))
     });
@@ -5833,6 +5860,7 @@ where
         .as_ref()
         .map(|ev| results::Results::of(&ev.nodes));
     let op_env = wire::OpEnv {
+        #[cfg(any(test, feature = "test-support"))]
         twist: opts.computing_twist,
         boolean_sweep: opts.boolean_sweep,
         parts: &entry.reached,

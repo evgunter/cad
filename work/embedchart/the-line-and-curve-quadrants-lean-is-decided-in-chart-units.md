@@ -4,6 +4,8 @@ kind: issue
 title: present_vertex_corner decides its second axis's lean in chart units at the line's chart direction, so on a cylinder the corner row's band reads radians where it reads metres elsewhere
 status: open
 opened: 2026-12-03
+priority: P2
+cost: E
 ---
 
 

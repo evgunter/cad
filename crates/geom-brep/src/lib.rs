@@ -134,6 +134,7 @@ pub mod pcurve;
 pub mod pcurve_cache;
 pub(crate) mod piece;
 pub mod plane_eq;
+pub mod plane_gap;
 pub mod props;
 pub mod quartic;
 pub mod recourse;
@@ -197,7 +198,7 @@ pub use edge_nurbs::{
     analytic_rung3, arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs, first_within,
     is_analytic, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs,
     probe_pick, sub_arc_angle_at_fraction, sub_arc_at, sub_arc_fraction_at_angle, sub_arc_joint,
-    sub_arc_tan_quarter,
+    sub_arc_joint_part, sub_arc_tan_quarter,
 };
 pub use edge_wedge::{
     Bend, WedgeClass, WedgeRefusal, WedgeVerdict, WedgeWalk, edge_wedge_over, edge_wedge_over_as,
@@ -219,15 +220,14 @@ pub use extent::{
 };
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
 pub use implicit::{
-    ARC_RESIDUAL_SAMPLES, CircleSphereHarmonic, ConicHarmonics, ConicTorusHarmonics, SurfaceSide,
-    circle_arc_residual_range, circle_residual_curvature_bound, circle_residual_extremes,
-    circle_sphere_harmonic, cone_elevation, conic_arc_residual_range, conic_cone_harmonics,
-    conic_cone_residual, conic_cylinder_harmonics, conic_quadric_residual, conic_residual_extremes,
-    conic_sphere_harmonics, conic_torus_harmonics, conic_torus_implicit, conic_torus_jet,
-    conic_torus_residual, graph_acceleration, implicit_gradient, implicit_graph_acceleration,
-    implicit_hessian, implicit_hessian_form, implicit_max_normal_curvature,
-    implicit_outward_normal, implicit_residual, implicit_section_acceleration,
-    min_radius_of_curvature, min_radius_of_curvature_toward, one_sheet_radius, ring_floor,
+    CircleSphereHarmonic, ConicHarmonics, ConicTorusHarmonics, SurfaceSide, circle_sphere_harmonic,
+    cone_elevation, conic_cone_harmonics, conic_cone_residual, conic_cylinder_harmonics,
+    conic_quadric_residual, conic_sphere_harmonics, conic_torus_harmonics, conic_torus_implicit,
+    conic_torus_jet, conic_torus_residual, graph_acceleration, implicit_gradient,
+    implicit_graph_acceleration, implicit_hessian, implicit_hessian_form,
+    implicit_max_normal_curvature, implicit_outward_normal, implicit_residual,
+    implicit_section_acceleration, min_radius_of_curvature, min_radius_of_curvature_toward,
+    one_sheet_radius, ring_floor,
 };
 pub use intersect::{
     ApexFansMeeting, ConeCylinderSection, ConeSphereSection, ConeTorusSection, ConicArcError,
@@ -243,7 +243,8 @@ pub use intersect::{
 };
 pub use keys::{CurveKey, PENDING_SURFACE, PointKey, SurfaceKey, SurfaceMiss, SurfacePair};
 pub use locus::{
-    TangentLocus, TangentLocusError, tangent_locus, tangent_locus_kinds, tangent_locus_of_faces,
+    Crossed, TangentLocus, TangentLocusError, carriers_crossed, tangent_locus, tangent_locus_kinds,
+    tangent_locus_of_faces,
 };
 pub use locus_certificate::{Certified, LocusCertificate};
 pub use mapped::{MappedCurve, MappedSource, SketchSegment, SubRange};
@@ -294,7 +295,7 @@ pub use pcurve_cache::{
     IncidenceRefusal, IsoFamily, IsoFamilyRefusal, IsoReading, LaneGap, NoChartSup, NoSpeedBound,
     OffMargin, Pcurve, PcurveCache, PcurveCertificate, PcurveCertifyError, PcurveCheck, PcurveKind,
     Period, PoleEnd, ProjectedChart, ProjectedImage, RowAtRest, Ruling, SectorChannel,
-    SingularEnds, SpiricImage, WalkStop, WallTorus, angle_rate, azimuth_lever_inf,
+    SingularEnds, SpeedReader, SpiricImage, WalkStop, WallTorus, angle_rate, azimuth_lever_inf,
     chart_iso_family, chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf,
     chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, harmonic_form_of, harmonic_range,
     incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
@@ -330,4 +331,4 @@ pub use tangent::{
     TANGENT_DRIFT_COAXIAL, TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet,
     tangent_span_bounds,
 };
-pub use within_band::{BandReading, BandRefusal, ScalarLanes};
+pub use within_band::{BandReading, BandRefusal, Reader, ScalarLanes, edge_operand};

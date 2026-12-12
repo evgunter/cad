@@ -25,13 +25,12 @@
 //! Each op's body is embedded through the door in the program's five
 //! poses at `f64`, but the bar's mirrored union and difference. At
 //! `Interval` the bar's ops that hold the reflex corner refuse in every
-//! pose but the mirrored, the line through the corner enclosed wider
-//! than the touch; the torus's carrier parts the rest, the coaxial
-//! seam's tori and the plane faces lying in a meridian's plane. At
-//! ε = 1e-12 the coaxial seam's moved poses, the mirrored bar, the
-//! mirrored vertex-on-the-face and the mirrored notched half donut
-//! refuse too. The coaxial seam rebuilt with `A` swept `0.7` or `0.9` puts the
-//! reflex vertex strictly inside the cells halving makes; the walk cuts
+//! pose but the mirrored, on a plane and a torus across their edge; the
+//! torus's carrier parts the rest, the coaxial seam's pairs and the
+//! plane faces lying in a meridian's plane. At ε = 1e-12 the coaxial
+//! seam's moved poses and the mirrored bar, vertex-on-the-face and
+//! notched half donut refuse too. The coaxial seam rebuilt with `A`
+//! swept `0.7` or `0.9` puts the reflex vertex strictly inside the cells halving makes; the walk cuts
 //! such a cell at the vertex's line, and it is embedded as the seam is.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -307,8 +306,7 @@ fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
 /// The kinds of a pair's two faces, in order of name.
 type Kinds = [&'static str; 2];
 
-/// Two tori; a plane and a torus.
-const TORI: Kinds = ["torus", "torus"];
+/// A plane and a torus.
 const PLANE_TORUS: Kinds = ["plane", "torus"];
 
 /// The kind of `body`'s surface on face `f`.
@@ -358,58 +356,63 @@ fn embedded_in_every_pose<T: Scalar>(
     }
 }
 
-/// **At `Interval` and ε = 1e-12 the ops that hold the reflex corner
-/// refuse**, in the poses `posed` names, on the pair `kinds`; at the
-/// default ε and at 1e-6 the torus's carrier parts every pair there
-/// (`work/embed/a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier.md`),
-/// and the bodies are embedded. Traced on the coaxial seam: the stored
-/// line through the corner is an enclosure about a hundred ulps wide
-/// (some fifty either side of the cell's side), past the touch, so the
-/// cell is cut by the line and not presented
-/// (`work/embedchart/a-chart-line-enclosed-wider-than-the-touch-at-interval-cuts-the-cell-at-a-reflex-corner.md`).
-/// The bar's is pinned under that cause untraced; the mirrored
-/// vertex-on-the-face's ends at a cell on its corner line's non-face
-/// side, holding the line's enclosure, about twenty ulps wide.
+/// **At `Interval` the ops that hold the reflex corner refuse**, in
+/// every pose, on the pair `kinds`. Traced on the coaxial seam, while
+/// the walk's depth floor was one count per pair: the stored line
+/// through the corner is an enclosure about a hundred ulps wide (some
+/// fifty either side of the cell's side), past the touch, so the cell
+/// is cut by the line and not presented
+/// (`work/embedchart/a-chart-line-enclosed-wider-than-the-touch-at-interval-cuts-the-cell-at-a-reflex-corner.md`);
+/// it refused then on its two tori. With each cell's own floor
+/// (`topo::clearance`'s `at_floor`) the walk reads past that pair,
+/// and the refusal met first is the departure on a plane and a torus
+/// across their edge, untraced. The mirrored vertex-on-the-face's ends
+/// at a cell on its corner line's non-face side, holding the line's
+/// enclosure, about twenty ulps wide. The torus's carrier parts the
+/// coaxial seam's pairs and the mirrored poses' at the default ε and at
+/// 1e-6 (`work/embed/a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier.md`),
+/// so the poses `posed` names are those that still refuse there.
 fn at_interval(
     reflex: &'static [&'static str],
     kinds: Kinds,
-    posed: fn(&str, &str) -> bool,
+    posed: fn(&str) -> bool,
 ) -> impl Fn(&str, &str) -> Option<Kinds> {
-    move |op, pose| (tight() && reflex.contains(&op) && posed(op, pose)).then_some(kinds)
+    move |op, pose| (reflex.contains(&op) && posed(pose)).then_some(kinds)
 }
 
-/// Whether the run's ε is the 1e-12 row, where the pinned refusals
-/// below hold; at the default ε and at 1e-6 the bodies are embedded.
+/// Whether the run's ε is the 1e-12 row, where the torus's carrier parts
+/// fewer pairs than at the default ε and at 1e-6.
 fn tight() -> bool {
-    Tol::witness().eps() <= 1e-12
+    tol().eps() <= 1e-12
 }
 
-/// The coaxial seam's pins at `Interval`: at 1e-12 every pose of `B − A`
-/// and `A ∪ B` turned, moved out or mirrored refuse, mirrored on its two
-/// tori and otherwise on a plane and a torus, the torus pair parted by
-/// one torus's carrier; at the default ε and 1e-6, none.
+/// Every pose but the mirrored one, and that too at 1e-12.
+fn unmirrored_or_tight(pose: &str) -> bool {
+    pose != "mirrored across a generic plane" || tight()
+}
+
+/// The mirrored pose, at 1e-12 alone.
+fn mirrored_and_tight(pose: &str) -> bool {
+    pose == "mirrored across a generic plane" && tight()
+}
+
+/// **The coaxial seam's pins at `Interval`**: none at the default ε and
+/// at 1e-6, where one torus's carrier parts every pair; at 1e-12 every
+/// pose of `B − A` and `A ∪ B` turned, moved out or mirrored refuse on a
+/// plane and a torus.
 fn seam_at_interval(op: &str, pose: &str) -> Option<Kinds> {
     let refuses = op == "B − A" || !matches!(pose, "as built" | "on non-dyadic coordinates");
-    let kinds = if pose == "mirrored across a generic plane" {
-        TORI
-    } else {
-        PLANE_TORUS
-    };
-    (tight() && refuses).then_some(kinds)
+    (tight() && refuses).then_some(PLANE_TORUS)
 }
 
-/// The mirrored pose alone.
-fn mirrored_pose(_: &str, pose: &str) -> bool {
-    pose == "mirrored across a generic plane"
-}
-
-/// **The bar mirrored across a generic plane** refuses its union on two
-/// tori and its difference on a plane and a torus, at `f64`
-/// (`work/embedchart/the-bar-on-the-donuts-meridian-plane-mirrored-refuses-at-f64.md`).
+/// **The bar mirrored across a generic plane** refuses its union and
+/// its difference on a plane and a torus, at `f64`
+/// (`work/embedchart/the-bar-on-the-donuts-meridian-plane-mirrored-refuses-at-f64.md`;
+/// its union refused on two tori while the walk's depth floor was one
+/// count per pair).
 fn mirrored_bar(op: &str, pose: &str) -> Option<Kinds> {
     match (op, pose) {
-        ("T ∪ P", "mirrored across a generic plane") => Some(TORI),
-        ("T − P", "mirrored across a generic plane") => Some(PLANE_TORUS),
+        ("T ∪ P" | "T − P", "mirrored across a generic plane") => Some(PLANE_TORUS),
         _ => None,
     }
 }
@@ -429,8 +432,8 @@ fn the_coaxial_seam_is_embedded_at_f64() {
 }
 
 /// [`the_coaxial_seam_is_embedded_at_f64`], at `Interval`: embedded,
-/// the torus pairs parted by one torus's carrier; at 1e-12 `B − A` and
-/// the moved `A ∪ B` refuse ([`seam_at_interval`]).
+/// the pairs parted by one torus's carrier; at 1e-12 `B − A` and the
+/// moved `A ∪ B` refuse ([`seam_at_interval`]).
 #[test]
 fn the_coaxial_seam_at_interval() {
     let turn = core::f64::consts::FRAC_PI_4;
@@ -458,24 +461,17 @@ fn the_bar_on_the_meridian_plane_at_f64() {
 
 /// [`the_bar_on_the_meridian_plane_at_f64`], at `Interval`: `T ∪ P` and
 /// `T − P` refuse in every pose but the mirrored, which the torus's
-/// carrier parts. `T − P` on a plane and a torus; the other `T ∪ P` on
-/// its two tori across their shared parallel, as the mirrored `T ∪ P`
-/// does at `f64` ([`mirrored_bar`]), once the plane's pair is cut at its
-/// corner. At 1e-12 the mirrored two refuse too, on a plane and a torus
-/// ([`at_interval`]).
+/// carrier parts, on a plane and a torus ([`at_interval`]); at 1e-12
+/// the mirrored pose refuses too. `T ∪ P` refused on its two tori
+/// across their shared parallel, but mirrored, while the walk's depth
+/// floor was one count per pair.
 #[test]
 fn the_bar_on_the_meridian_plane_at_interval() {
-    let mirrored = at_interval(&["T ∪ P", "T − P"], PLANE_TORUS, mirrored_pose);
     embedded_in_every_pose(
         "the bar",
         "Interval",
         bar_ops::<Interval>(),
-        |op, pose| match (op, pose) {
-            (_, "mirrored across a generic plane") => mirrored(op, pose),
-            ("T − P", _) => Some(PLANE_TORUS),
-            ("T ∪ P", _) => Some(TORI),
-            _ => None,
-        },
+        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS, unmirrored_or_tight),
     );
 }
 
@@ -494,15 +490,15 @@ fn the_vertex_on_the_box_face_is_embedded_at_f64() {
 
 /// [`the_vertex_on_the_box_face_is_embedded_at_f64`], at `Interval`:
 /// every body is embedded, its line through the reflex corner enclosed
-/// within the touch, or the torus's carrier parting the mirrored pair; at
-/// 1e-12 the mirrored `T ∪ P` and `T − P` refuse ([`at_interval`]).
+/// within the touch, or the torus's carrier parting the mirrored pair;
+/// at 1e-12 the mirrored `T ∪ P` and `T − P` refuse ([`at_interval`]).
 #[test]
 fn the_vertex_on_the_box_face_at_interval() {
     embedded_in_every_pose(
         "the vertex on the face",
         "Interval",
         vertex_on_face_ops::<Interval>(),
-        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS, mirrored_pose),
+        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS, mirrored_and_tight),
     );
 }
 
@@ -526,7 +522,8 @@ fn the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex() {
     }
 }
 
-/// **The notched half donut is embedded at `f64`**, in every pose. The walk reaches a torus cell in the quadrant opposite the
+/// **The notched half donut is embedded at `f64`**, in every pose but
+/// the mirrored at 1e-12. The walk reaches a torus cell in the quadrant opposite the
 /// L's reflex corner, the face holding all of it and its edges at the
 /// corner running along no side of it; presented with that corner as
 /// its zero, the plane through the corner parts it from the bar's side
@@ -536,26 +533,25 @@ fn the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex() {
 ///
 /// Mirrored, the grid's side lies `3.3e-16` past the corner's line
 /// `v = 0`, so the line is a rounding inside the cell and is not its
-/// side (`work/embedchart/a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner.md`),
-/// and at `Interval` the meridian's end at the corner, a rounding wide,
-/// reads as reaching the cell, which is the clip-end row's shape
-/// (`work/embedchart/a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it.md`):
-/// the torus's carrier parts those pairs, at both scalars. At 1e-12 the
-/// mirrored pose refuses on a plane and the torus at both scalars
-/// ([`at_interval`]).
+/// side (`work/embedchart/a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner.md`).
+/// At `Interval` every pose but the mirrored refuses on a plane and the
+/// torus: the meridian's end at the corner, a rounding wide, reads as
+/// reaching the cell, which is the clip-end row's shape
+/// (`work/embedchart/a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it.md`).
+/// The mirrored pose is parted by the torus's carrier at both scalars,
+/// but at 1e-12.
 #[test]
 fn the_notched_half_donut_is_embedded_at_f64() {
-    let mirrored = at_interval(&["T − P"], PLANE_TORUS, mirrored_pose);
     embedded_in_every_pose(
         "the notched half donut",
         "f64",
         notched_ops::<f64>(),
-        &mirrored,
+        at_interval(&["T − P"], PLANE_TORUS, mirrored_and_tight),
     );
     embedded_in_every_pose(
         "the notched half donut",
         "Interval",
         notched_ops::<Interval>(),
-        &mirrored,
+        at_interval(&["T − P"], PLANE_TORUS, unmirrored_or_tight),
     );
 }

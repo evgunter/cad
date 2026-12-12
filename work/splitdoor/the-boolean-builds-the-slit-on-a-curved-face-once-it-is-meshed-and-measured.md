@@ -2,10 +2,11 @@
 id: the-boolean-builds-the-slit-on-a-curved-face-once-it-is-meshed-and-measured
 kind: issue
 title: Build the slit form on a curved face, retiring EdgeInFaceGap::CurvedFace, once the walk meshes it and props measure its ring
-status: open
+status: parked
 opened: 2026-10-30
 priority: P2
 cost: E
+blocked_on: [a-zero-area-ring-in-a-cylinder-face-measures-degenerate]
 ---
 
 
@@ -81,3 +82,17 @@ on `heldrecords/split-on` at `80f11deb86` with that change:
 A wall tangent to a curved face now refuses `Tangent` rather than
 `CurvedFace`: it bounds a cusp, a case this row does not cover
 (`a_cylinder_through_a_hole_tangent_to_its_wall.rs`).
+
+## 2026-12-09 — parked on the ring row (vetting lane)
+
+Vetted against main `f1ad5e4675`. Of the two consumers this row waits
+on, the slit's has landed
+(`work/tesslie/the-walk-panics-on-a-slit-in-a-curved-face.md`, closed
+2026-11-20, PR 7195) and the ring's has not
+(`work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`,
+open). The gate in `crates/topo/src/boolean/slit.rs` (the loop over
+`curved` after the partings are made, refusing
+`EdgeInFaceGap::CurvedFace` where a parting's two copies bound one face)
+and the variant's own doc already name the ring row as the one it
+retires on. So the row is waiting on a trigger, not dispatchable:
+parked on that row.

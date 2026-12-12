@@ -370,17 +370,15 @@ fn assert_pinch_records(records: &topo::ContactRecords) {
     );
 }
 
-/// **A pinch's edge-edge row is read off its shared ends.** Two bricks
-/// touching along an edge pass 3′ with their own records. The union
-/// put each end's two vertices on one point key (the v-v rows it
-/// decided), so the overlap between the two shared keys is structure,
-/// and the census passes it without the edge-edge row; the row stays,
-/// citing both ends' decisions, for the `unproven-coincidence` lint.
-/// Red if an end's two vertices sit on two keys. The shared ends
-/// are ratified on PR 4793: the records are the lint's evidence, not
-/// the census's.
+/// **A pinch's edge-edge row is owed, its ends shared or not.** Two
+/// bricks touching along an edge pass 3′ with their own records. The
+/// union put each end's two vertices on one point key (the v-v rows it
+/// decided), and the census infers no record from shared bounds (Ev,
+/// PR 5967, decision 3, superseding PR 4793's reading of the shared
+/// ends): without the edge-edge row the overlap between the two shared
+/// keys refuses unrecorded, and nothing else does.
 #[test]
-fn a_pinch_without_its_edge_edge_row_reads_its_shared_ends() {
+fn a_pinch_without_its_edge_edge_row_refuses_unrecorded() {
     let tol = Tol::witness();
     let pinch = pinch(tol);
     let verdict = validate_pseudomanifold(&pinch.body, pinch.contacts(), tol);
@@ -396,11 +394,20 @@ fn a_pinch_without_its_edge_edge_row_reads_its_shared_ends() {
         let key = |v| pinch.body.get_vertex(v).unwrap().point;
         assert_eq!(key(x), key(y), "an end's two vertices share one key");
     }
-    assert_eq!(
-        validate_pseudomanifold(&pinch.body, &bounds, tol),
-        Ok(()),
-        "the overlap between two shared keys reads as structure (the shared ends \
-         ratified on PR 4793: the records are the lint's evidence, not the census's)"
+    let [(a, b)] = pinch.contacts().edge_edge().collect::<Vec<_>>()[..] else {
+        panic!("one edge-edge row: {:?}", pinch.contacts());
+    };
+    let errors = validate_pseudomanifold(&pinch.body, &bounds, tol)
+        .expect_err("the overlap between two shared keys is owed its row");
+    assert!(
+        matches!(
+            errors[..],
+            [topo::ValidationError::UnrecordedContact {
+                contact: topo::CensusContact::EdgeEdgeOverlap { a: x, b: y },
+                ..
+            }] if [x, y] == [a, b] || [x, y] == [b, a]
+        ),
+        "the overlap refuses unrecorded, naming the row's edges: {errors:?}"
     );
 }
 

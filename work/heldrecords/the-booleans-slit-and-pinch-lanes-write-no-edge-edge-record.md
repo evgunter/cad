@@ -2,11 +2,12 @@
 id: the-booleans-slit-and-pinch-lanes-write-no-edge-edge-record
 kind: issue
 title: The Boolean's slit and pinch lanes build two coincident edges and write no edge-edge record, so the at-rest gate reads the slit as a crossing
-status: open
+status: closed
 opened: 2026-12-06
 priority: P0
 cost: M
 refs: [a-planar-slit-keel-or-pinch-inside-one-solid-reads-as-a-crossing-at-the-gate, a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs]
+closed: 2026-12-07
 ---
 
 
@@ -46,3 +47,29 @@ reads the slit as a tie (`work/embedgate/the-gate-reads-a-confirmed-contact-reco
 
 This blocks the at-rest gate (P0 there): until it lands, the gate
 refuses every Boolean-built slit.
+
+## 2026-12-06 — PR 8628
+
+`heldrecords/slit-pinch-records` writes the record at the Boolean's
+parting (`crates/topo/src/boolean/slit.rs` `part_riders`), merged with
+PR 7481's arc parting and split by the floor's kind:
+
+- a line on a plane cites its edge-on-face record or both ends'
+  placements (`line_backing`), and refuses `Unbacked` where neither
+  decides it;
+- a line on a curved floor, or an arc, cites the parting's own row
+  (`LineOnCurvedFace`, `ArcOnFace`).
+
+The census exemption stays (step 3). The site list, the measurement
+with the exemption off, and the `embedgate/gate` count are in the PR
+body. The three_solids gate refusals are filed as
+`three-solids-on-one-line-leaves-two-vertices-a-hair-apart-unrecorded`.
+
+Review finding A (every parting cites its own row, a plane line too)
+waits on editor-core naming a result cell:
+`editor-core-cannot-name-a-partings-result-cell-row` (P1, design) and
+`plane-lines-cite-the-partings-own-row` (P2, parked on it).
+
+## 2026-12-07 — closed by PR 8628
+
+The slit and pinch lanes write the edge–edge pair: arcs and curved-floor lines cite the parting's own row, and plane lines cite their deciding records through `line_backing`. The exemption removal (step 3) still waits on `the-notched-cone-fixture-holds-its-ruling-slit-unrecorded`. Citing the parting's own row from plane lines waits on `plane-lines-cite-the-partings-own-row`, which is blocked on the editor-core design row `editor-core-cannot-name-a-partings-result-cell-row`. (HELDRECORDS orchestrator)

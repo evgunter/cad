@@ -24,7 +24,7 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom::Surface;
-use geom_core::{Bounds, CertifiedBounds, Decide, Point2, Point3, Tol};
+use geom_core::{Bounds, CertifiedBounds, Decide, Point2, Point3, Sign, Tol};
 use sweep::blend::build::{Blended, fillet_edges};
 use sweep::blend::{BlendError, UnbuiltEnd};
 use sweep::chamfer::chamfer_edges;
@@ -744,13 +744,35 @@ fn a_mixed_corner_the_carve_does_not_build_refuses_typed() {
     assert_eq!(edges.len(), 3, "the leaning corner's three edges");
     for verb in [Verb::Fillet, Verb::Chamfer] {
         let got = verb.run(&body, &edges, R).map(|_| ());
+        let Err(
+            err @ BlendError::ObliqueMixedCorner {
+                vertex,
+                odd: o,
+                margin,
+            },
+        ) = got
+        else {
+            panic!("{verb:?}: the link on an oblique E is not built, got {got:?}")
+        };
         assert!(
-            matches!(got, Err(BlendError::ObliqueMixedCorner { vertex, odd: o })
-                if vertex == corner && o == odd),
-            "{verb:?}: the link on an oblique E is not built, got {got:?}"
+            vertex == corner && o == odd,
+            "{verb:?}: at the corner, its odd edge"
         );
-        let err = got.expect_err("refused");
         assert_eq!(err.edge(), Some(odd), "{verb:?}: names the odd edge");
+        // `E` leans off the odd edge `+x` by `|n̂ × x̂| = 1/√5`, levered by
+        // the odd link's extent, two metres: a reading that drops the
+        // lever, or reads another link's, shows.
+        assert_eq!(margin.predicate, "fillet3_cap_transverse", "{verb:?}");
+        assert_eq!(margin.sign, Sign::Positive, "{verb:?}: decided off square");
+        let lean = margin
+            .reading
+            .diagnostic_f64_for_error_text()
+            .value()
+            .expect("a point reading at f64");
+        assert!(
+            (lean - 2.0 / 5f64.sqrt()).abs() < 1e-12,
+            "{verb:?}: the lean 1/√5 at the odd link's 2 m, got {lean} m"
+        );
         assert_eq!(
             err.render(geom_brep::recourse::Reading::Build),
             format!(
@@ -835,7 +857,7 @@ fn a_pair_edge_too_short_for_its_two_ends_feet_refuses_at_them() {
         assert!(
             matches!(
                 got,
-                Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { edge }))
+                Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, .. }))
                     if edge == edges[1]
             ),
             "the pair edge 0.3 long ({verb:?}), got {got:?}",

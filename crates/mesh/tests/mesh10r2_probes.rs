@@ -192,10 +192,9 @@ fn m10r2_split_lineage_after_graft() {
 /// `[first.t0, last.t1]` across two parametrisations: for φ = π/2 a
 /// visibly wrong span, for φ = 1e-12 a sub-band shift every consumer
 /// ANSWERED, the volume hundreds of ulps from the donut's. Inverted:
-/// the pieces must meet exactly, so BOTH shifts refuse
-/// `props_meridian_pieces_meet` at the shape door (`tessellate`) — the
-/// sub-ε one too, because the split's own `t` is a structural fact, not
-/// a value within ε — while the unsplit edge shifted the same way still
+/// the pieces must meet exactly at the shape door, and `tessellate` asks
+/// no door: the chart lane reads each piece's stored image, so BOTH
+/// shifts mesh — while the unsplit edge shifted the same way still
 /// answers bitwise (one edge's span is shift-invariant). The split
 /// body is construction state (its split vertex a station, tier 3's
 /// check 11), so no finished-body door measures its volume.
@@ -263,17 +262,15 @@ fn m10r2_set_edge_curve_on_a_split_child() {
         let m = mesh::tessellate(&body, 0.1, tol).map(|m| m.positions.len());
         println!("M10R2 split={split} phi={phi:e}: tessellate = {m:?}");
         if split {
-            let meet = geom_brep::props::PropsError::SpanUncertified {
-                what: "props_meridian_pieces_meet",
-            };
             let base = donut();
             construction_state(
                 &body,
                 &split_points(&base, base.edges().next().unwrap().0, &[0.5]),
             );
             assert!(
-                matches!(&m, Err(mesh::TessellateError::UnsupportedCurvedShape { source, .. }) if *source == meet),
-                "split={split} phi={phi:e}: tessellate refuses at the shape door: {m:?}"
+                m.is_ok(),
+                "split={split} phi={phi:e}: the chart lane reads the stored lift and asks \
+                 no door: {m:?}"
             );
         } else {
             let v = volume(&body).expect("one edge's span is shift-invariant");

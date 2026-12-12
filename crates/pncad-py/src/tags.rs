@@ -196,6 +196,7 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::FilletCarrierBelowSceneResolution => "fillet_carrier_below_scene_resolution",
         PathErrorKind::FilletOffsetLeverTooShort => "fillet_offset_lever_too_short",
         PathErrorKind::ArcLegOnOpenFillet => "arc_leg_on_open_fillet",
+        PathErrorKind::ArcLegOnBoundArrival => "arc_leg_on_bound_arrival",
         PathErrorKind::SeamRetrimsArcFirstSide => "seam_retrims_arc_first_side",
         PathErrorKind::Structure => "guided_structure",
         PathErrorKind::DegenerateArcSpec => "degenerate_arc_spec",
@@ -220,6 +221,7 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::Band => "band",
         PathErrorKind::UnderdeterminedLeg => "underdetermined_leg",
         PathErrorKind::OverdeterminedJunction => "overdetermined_junction",
+        PathErrorKind::ScheduleDisagrees => "schedule_disagrees",
     }
 }
 
@@ -1569,6 +1571,13 @@ pub fn split_op_error_tag(err: &SplitOpError) -> &'static str {
             join_refusal_tag(refusal)
         }
         SplitOpError::Finish(SplitFinishError::Carry { .. }) => "carry",
+        // The merge a side ends with refuses a class it cannot read whole
+        // in the Boolean's own word.
+        SplitOpError::Finish(SplitFinishError::Merge {
+            error: pncad::topo::MergeCoplanarError::ClassUnheld { .. },
+            ..
+        }) => "class_unheld",
+        SplitOpError::Finish(SplitFinishError::ResultEscalated { .. }) => "escalated",
         SplitOpError::Finish(_) => "finish",
         SplitOpError::Pieces(_) => "pieces",
     }
@@ -1705,6 +1714,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::JoinCarrierUnsupported => "join_carrier_unsupported",
         BooleanErrorKind::CarryRefused => "carry_refused",
         BooleanErrorKind::OneRecordUncertified => "one_record_uncertified",
+        BooleanErrorKind::ClassUnheld => "class_unheld",
         BooleanErrorKind::JoinDesync => "join_desync",
         BooleanErrorKind::Carve => "carve",
         BooleanErrorKind::LineageRow => "lineage_row",
@@ -2422,6 +2432,14 @@ pub fn step_import_error_tag(err: &StepImportError) -> &'static str {
         StepImportError::WallColumnStructure { .. } => "wall_column_structure",
         StepImportError::RecognitionAmbiguous { .. } => "recognition_ambiguous",
         StepImportError::Join { .. } => "join",
+        StepImportError::Merge { refusal, .. }
+            if matches!(
+                **refusal,
+                pncad::topo::MergeCoplanarError::ClassUnheld { .. }
+            ) =>
+        {
+            "class_unheld"
+        }
         StepImportError::Merge { .. } => "merge",
         StepImportError::SingularityUndecided { .. } => "singularity_undecided",
         StepImportError::SingularitySideUndecided { .. } => "singularity_side_undecided",
@@ -2605,6 +2623,7 @@ pub fn expr_dimension_error_tag(err: &DimensionError) -> &'static str {
         DimensionError::NotCount { .. } => "not_count",
         DimensionError::LiteralCountIsInteger => "count_is_integer",
         DimensionError::NonFiniteLiteral => "non_finite",
+        DimensionError::CountOutOfRange => "count_out_of_range",
         DimensionError::DisplayUnitMismatch { .. } => "display_unit_mismatch",
         DimensionError::UnknownDisplayUnit { .. } => "unknown_display_unit",
         DimensionError::NestedTooDeep { .. } => "nested_too_deep",
@@ -2745,17 +2764,12 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
         TessellateError::SelfTouchingTrimLoop { .. } => "self_touching_trim_loop",
         TessellateError::PinchWedge { .. } => "pinch_wedge",
         TessellateError::BoundaryBoundsNoRegion { .. } => "boundary_bounds_no_region",
-        TessellateError::UnsupportedCurvedDomain { .. } => "unsupported_curved_domain",
-        TessellateError::UnsupportedCurvedShape { .. } => "unsupported_curved_shape",
-        TessellateError::MeridianFreeCurvedFace { .. } => "meridian_free_curved_face",
-        TessellateError::SingleColumnCurvedFace { .. } => "single_column_curved_face",
+        TessellateError::ChordedLoopsDoNotBoundFace { .. } => "chorded_loops_do_not_bound_face",
         TessellateError::Band { .. } => "tolerance_band_unformable",
         TessellateError::TrimLoopOrientation { .. } => "trim_loop_orientation",
         TessellateError::FoldedTriangle { .. } => "folded_triangle",
         TessellateError::UnresolvedWinding { .. } => "unresolved_winding",
         TessellateError::SphereTrimShape { .. } => "sphere_trim_shape",
-        TessellateError::WrapStripTurn { .. } => "wrap_strip_turn",
-        TessellateError::LiftedColumnOff { .. } => "lifted_column_off",
     }
 }
 
@@ -3294,6 +3308,7 @@ pub fn decision_site_tag(site: pncad::document::coincidence::DecisionSite) -> &'
         S::ProfileJunction => "profile_junction",
         S::SmoothJoin => "smooth_join",
         S::ArcOnFace => "arc_on_face",
+        S::LineOnCurvedFace => "line_on_curved_face",
     }
 }
 
@@ -3369,6 +3384,8 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::SheetApexReached { .. } => "sheet_apex_reached",
         ValidationError::PoisonedSurfaceDatum { .. } => "poisoned_surface_datum",
         ValidationError::PoisonedCurveDatum { .. } => "poisoned_curve_datum",
+        ValidationError::CreasedSurface { .. } => "creased_surface",
+        ValidationError::CreasedCurve { .. } => "creased_curve",
         ValidationError::EdgeCertification { .. } => "edge_certification",
         ValidationError::DescriptionNotAdjacent { .. } => "description_not_adjacent",
         ValidationError::PlanarFaceResidual { .. } => "planar_face_residual",

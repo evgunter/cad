@@ -140,3 +140,16 @@ The cause is not the enclosure's width. A cell holding a reflex corner already h
   - Option 5, a named refusal: kept only for reflex faces with no carrier.
 
 Parked on the EMBED row. When it lands, re-measure this row's 32 and close it or re-scope it.
+
+## 2026-12-10 — under the per-cell depth floor (EMBEDCONE, PR 8930)
+
+Evidence only. With the walk's depth floor read per cell on area
+(`topo::clearance::below_floor`), the coaxial seam's ops at `Interval`
+no longer refuse on their two tori. They refuse
+`Uncertified { Departure }` on a plane and a torus across an edge
+(`14v1` for `A ∪ B`, `13v1` for `B − A`) in every pose, swept `π/4`,
+`0.7` and `0.9` (hosted probe 48693466918). The refusal this row traces is not
+the one met first now, and that one is untraced. PR 8930 re-pins
+`a_reflex_corner_on_a_cells_side.rs`.
+
+At ε `1e-6` under the per-cell floor, the coaxial seam's `A ∪ B` at `Interval` refuses first as `Sliver { self_intersection_gap }` on a plane and a torus. That holds in every pose, swept `π/4`, `0.7` and `0.9` (hosted probe 48721844040). Its `B − A` still reads the departure there. PR 8930 pins both.

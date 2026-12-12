@@ -1,17 +1,15 @@
 # EMBEDWALK — plan
 
-**No P0 or P1 row is dispatchable.** The one live P1,
-`a-failed-local-certificate-answers-split-with-no-ground`, is parked on
-EMBED's P0 `a-plane-faces-corner-that-is-not-strictly-convex-is-read-at-no-depth`
-(in flight as PR 7627, `embed/corner-pieces`). The row's measurement
-of 2026-11-25 puts almost every split of a refusing ask in
-`present_plane`'s corner reading, whose lean is read off the edges'
-whole segments and not off the cell, and finds every straddling
-distance pair the neighbourhood of a touching pair whose certificate
-failed. When that row lands, re-measure with the instrument on
-`embedwalk/split-ground-instrument` (`46dac1094`): what is left decides
-whether a split still needs to carry its ground (`[one-way.readings]`),
-and whether that is a design fork, which goes to designers first.
+**The P0 and P1 slate.** The P0 thin tube is draft PR 8769, which
+waits on EMBED's PR 8643 (`embed/framed-support`) and then drops its
+own `Revolved` reading (log, 2026-12-08). The P1 rows:
+`main-red-the-endpoint-census-reads-clearance-at-73-against-71-since-thin-torus`
+(a main red); `budget-refusals-on-valid-bodies-at-the-merged-gate` (an
+umbrella, re-measured against the rows that now carry its causes); and
+`a-narrow-sector-of-a-thin-tube-holding-both-shared-seams-is-halved-along-its-length`,
+whose fix decides what the reading tells the walk when it answers
+split, so it is weighed by designers, with a cell-by-cell trace of the
+sector rods, before a lane builds it.
 
 **The tail** (P2, P3), each dispatchable:
 
