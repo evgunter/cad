@@ -1,12 +1,15 @@
 ---
 id: props-curved-carries-two-readings-of-d9-unreachable-vs-poison
 kind: issue
-title: props/curved.rs answers a kernel-bug-only state two ways — unreachable! at the wedge helper, a poison value at unreachable_zero "rather than panicking (D9)"
-status: open
+title: props/curved.rs's mixed_levels answers a kernel-bug-only state (a mixed RimLevel pair) as a typed PropsError::Defect, where D9 asks row 0 then unreachable!
+status: closed
 opened: 2026-09-16
 refs: [2748]
 priority: P1
-cost: D
+cost: E
+closed: 2026-12-09
+pr: 8812
+branch: verdict/mixed-levels
 ---
 
 Found by BOOL-5's R2 review (PR 2748) and filed by the S-BOOL
@@ -55,3 +58,38 @@ meridian orientation as a `geom_core::k_stats::NonzeroSign`, so the `Zero`
 arm it answered is unrepresentable rather than unreachable. The row's
 question, `unreachable!` against a poison return, now has no poison site
 in `props/curved.rs`. `mixed_levels`' typed refusal is still open.
+
+## Re-scoped (VERDICT triage, 2026-12-09)
+
+The poison half is gone: `unreachable_zero` was deleted (ONECOPY,
+2026-11-09), and `torus_ends`' degenerate orientation now refuses
+`PropsError::Defect`. The cone-apex lobe walk's `unreachable!` stands
+and is D9's answer. What remains is `mixed_levels`: it returns
+`PropsError::Defect { what: "props_rim_level" }` for a mixed `RimLevel`
+pair, yet `RimLevel` is a private enum built in-kernel from the surface
+kind, so no input or stored data reaches a mixed pair. `[failure]`
+says such a state takes row 0 (a type that cannot hold it) first, and
+otherwise row 4 (`unreachable!`); a typed error launders the bug.
+The fix is that, and the deletion of `mixed_levels` with its mention in
+`PropsError::Defect`'s doc (`props/mod.rs`).
+
+Not this row: whether `PropsError::Defect`'s other raisers in
+`curved.rs` that read stored data (e.g. a non-finite axis) are row 4 at
+all waits on IMPORTGATE's `can-an-import-reach-a-state-only-a-kernel-bug-otherwise-reaches`;
+CLEAVETAIL's `classification-invariant-family-types-bug-only-states-against-d9-row-4`
+is the same class in the boolean crate.
+
+## Closed
+
+PR 8812 took row 0: rim levels are typed by kind (`LengthLevel`,
+`UnitLevel`, behind a private `RimLevel` trait), and `Rim`,
+`LinearBoundary` and `RimArms` are generic over that type, so a rim
+and an extreme in two representations is no value of any type.
+`mixed_levels` is deleted, along with its mention in
+`PropsError::Defect`'s doc, and so are the cylinder and torus charts'
+"non-length" and "non-angle" `Defect`s. The same sweep fixed three
+in-kernel `Defect` raisers with `unreachable!` (`kind_refusal`'s
+read-kind arm, `sheet_tip_closure`'s meridian-first piece, the torus
+turn's non-circle piece) and made `require_cone_ellipse` take the
+ellipse its caller matched. Raisers that read stored data are left to
+IMPORTGATE's row.

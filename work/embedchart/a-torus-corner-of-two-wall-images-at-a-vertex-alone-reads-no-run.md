@@ -42,3 +42,11 @@ refuses next is not measured. Sibling of
 `a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant` (a
 parallel and a wall image at a vertex alone, the quadrant reading).
 
+
+## 2026-12-07: six more asks reach it (`embedchart/sharp-notch-two-piece`)
+
+With the notch read, the fat bar's B5 `T ∪ P` asks (the fat torus, and
+the one-face torus with its vertex at 0 and at 1, each as built and as
+read) no longer end at the separator. They end here:
+`reading:alone-walls`, `beside_curve:unread-corner`, the torus
+`Structural` at the bar's vertex against a plane `Of`.

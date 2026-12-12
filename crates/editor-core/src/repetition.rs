@@ -352,8 +352,24 @@ impl<'d, P: crate::ProfilePayload> Reach<'d, P> {
         let doc = self.doc;
         let mut out = BTreeSet::new();
         if let Some(node) = doc.node(id) {
-            for &var in node.exprs() {
-                out.extend(self.of_read(var));
+            match node {
+                // A block takes its index whole: its rows reach every
+                // index they read but that one.
+                crate::Node::Profile(program) => {
+                    let blocks = program.blocks();
+                    for ((loop_, _, _), &var) in program.rows() {
+                        let mut reached = self.of_read(var);
+                        for &(_, index) in blocks.iter().filter(|(l, _)| *l == loop_) {
+                            reached.remove(&index);
+                        }
+                        out.extend(reached);
+                    }
+                }
+                _ => {
+                    for &var in node.exprs() {
+                        out.extend(self.of_read(var));
+                    }
+                }
             }
             for (seat, var) in node.operand_rows() {
                 if crate::mate::solve::own_copy_side(doc, id, seat, var) {
@@ -644,6 +660,53 @@ impl<P: crate::ProfilePayload> Doc<P> {
                 Reached::Chain(_) => None,
             })
             .collect()
+    }
+}
+
+impl<P: crate::ProfilePayload> Doc<P> {
+    /// **The first fault of `program`'s blocks in this document**
+    /// (`docs/PATHS-DESIGN.md` §2 *Composition*): a block over a
+    /// variable that is no index the document declares, then a read
+    /// outside a block's braces that reaches its index — a step's
+    /// argument in another loop, or a read the profile is drawn on.
+    /// The load door asks it of each profile, and the edit door of
+    /// each once any edit is written.
+    pub(crate) fn block_fault(&self, program: &P) -> Option<crate::ProgramRefusal> {
+        let blocks = program.blocks();
+        if blocks.is_empty() {
+            return None;
+        }
+        // A deleted index is no refusal here: it leaves the block
+        // unresolved at evaluation, as it leaves every other reader.
+        for &(loop_, index) in &blocks {
+            if self.var(index).is_some_and(|v| v.def().index().is_none()) {
+                return Some(crate::ProgramRefusal::NotAnIndex { loop_, var: index });
+            }
+        }
+        let mut reach = Reach::new(self);
+        for ((loop_, step, arg), &var) in program.rows() {
+            let reached = reach.of_read(var);
+            // Outside the braces is any loop that is no block over it.
+            let stray = blocks
+                .iter()
+                .find(|&&(_, index)| reached.contains(&index) && !blocks.contains(&(loop_, index)));
+            if let Some(&(_, index)) = stray {
+                return Some(crate::ProgramRefusal::StrayIndexRead {
+                    index,
+                    seat: crate::StraySeat::Slot(crate::SlotId::Profile { loop_, step, arg }),
+                });
+            }
+        }
+        for (slot, &var) in program.read_rows() {
+            let reached = reach.of_read(var);
+            if let Some(&(_, index)) = blocks.iter().find(|(_, index)| reached.contains(index)) {
+                return Some(crate::ProgramRefusal::StrayIndexRead {
+                    index,
+                    seat: crate::StraySeat::Operand(slot),
+                });
+            }
+        }
+        None
     }
 }
 

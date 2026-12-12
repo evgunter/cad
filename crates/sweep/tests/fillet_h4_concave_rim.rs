@@ -417,7 +417,7 @@ fn a_concave_band_records_every_birth_and_every_death() {
     )
     .unwrap_or_else(|e| panic!("the waist carves, got {e:?}"));
     assert_naming_totality(&source, &out, &arcs, "the concave waist");
-    let rec = out.naming.as_ref().expect("recorded");
+    let rec = &out.naming;
     assert_eq!(
         rec.rim_feet.len(),
         1,

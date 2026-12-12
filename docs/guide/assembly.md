@@ -196,19 +196,22 @@ another copy's face, say. A mate reads only geometry, never the
 world's frame. The kind is the
 primitive: plane to plane rests, axis to axis is coaxial, frame to
 frame coincides, point to point is a ball, direction to direction is
-parallel. A plain plane mate equates outward normals, so two faces
-resting on each other carry a flip on the target
-(`PoseDef.flip(PoseDef.plane(...))`).
+parallel. A plane, an axis or a direction mate holds its sense,
+written with no default: `Mate(on, to, sense=MateSense.Opposed)` for two
+faces resting on each other, `MateSense.Same` for two laid flush or two
+axes running one way; a point or a frame mate holds none. A side of a
+sensed mate that reads its pose reversed by a flip refuses
+(`mate_reversed`), naming the sense to write.
 
 A mate holds no number. What the bundle's mates leave free — a plane
 mate's two slides and its spin, an axis mate's slide along it and its
 spin — is set by a **value**, `MateValue(Coord.slide("x"), by)`, which
 names no mate; the spin beside a mate is `Coord.spin()`, with no
 axis, and it turns about the target's own direction (a face's outward
-normal) whichever side carries the rest's flip, so a positive spin on a
+normal) whatever the mate's sense, so a positive spin on a
 part resting on a floor turns it counter-clockwise seen from above. A value is charted on the target space's own axes, carried by
 the least turn from where the mate's orientation (`Mate(...,
-orient=Orientation("+x", "-z"))`, the identity unless written) puts
+sense=..., orient=Orientation("+x", "-z"))`, the identity unless written) puts
 the copy's mated direction onto the one direction the mates fix, so
 zero says the copy's own coordinates agree with the space's, up to the
 orientation, as far as the mates allow. A standoff is not a value: it is the target plane
@@ -259,6 +262,7 @@ from pncad import (
     Node,
     Placed,
     PoseDef,
+    MateSense,
     ProductError,
     SegPat,
     SegTag,
@@ -332,12 +336,12 @@ shelf_underside = instance_cap(ev, shelf_i, CapEnd.Start)
 
 
 def rest(placement, on, to, slides):
-    """`placement`'s face `on` resting on the face `to` — the target
-    flipped, so the two faces face each other — and the values that
+    """`placement`'s face `on` resting on the face `to` — opposed, so
+    the two faces face each other — and the values that
     set where on `to` it rests: two slides, and no spin. The bundle is
     written whole."""
     mate, *_ = stand.set_constraints(placement, [
-        Mate(PoseDef.plane(*on), PoseDef.flip(PoseDef.plane(*to))),
+        Mate(PoseDef.plane(*on), PoseDef.plane(*to), sense=MateSense.Opposed),
         MateValue(Coord.slide("x"), slides[0] * m),
         MateValue(Coord.slide("y"), slides[1] * m),
         MateValue(Coord.spin(), 0),
@@ -700,6 +704,7 @@ from pncad import (
     Node,
     Placed,
     PoseDef,
+    MateSense,
     SegPat,
     SegTag,
     Selector,
@@ -737,12 +742,12 @@ def instance_cap(ev, instance, side):
 
 
 def rest(doc, placement, on, to, slides):
-    """`placement`'s face `on` resting on the face `to`, flipped so the
+    """`placement`'s face `on` resting on the face `to`, opposed so the
     two face each other, and two slide values and no spin setting where
     on `to` it rests, written whole as its bundle. `on` and `to` are
     (node, face name) pairs."""
     mate, *_ = doc.set_constraints(placement, [
-        Mate(PoseDef.plane(*on), PoseDef.flip(PoseDef.plane(*to))),
+        Mate(PoseDef.plane(*on), PoseDef.plane(*to), sense=MateSense.Opposed),
         MateValue(Coord.slide("x"), slides[0] * m),
         MateValue(Coord.slide("y"), slides[1] * m),
         MateValue(Coord.spin(), 0),
@@ -847,6 +852,7 @@ from pncad import (
     OVERCONSTRAINED_RECOURSE,
     Placed,
     PoseDef,
+    MateSense,
     ProductError,
     SegPat,
     SegTag,
@@ -910,7 +916,8 @@ def post_under_shelf(doc, post_i, shelf_i, values=True):
     ev = evaluate(doc, resolver=store)
     bundle = [Mate(
         PoseDef.plane(post_i, instance_cap(ev, post_i, CapEnd.End)),
-        PoseDef.flip(PoseDef.plane(shelf_i, instance_cap(ev, shelf_i, CapEnd.Start))),
+        PoseDef.plane(shelf_i, instance_cap(ev, shelf_i, CapEnd.Start)),
+        sense=MateSense.Opposed,
     )]
     if values:
         bundle += [MateValue(Coord.slide("x"), 0 * m),
@@ -960,11 +967,11 @@ def facing(node, normal):
     return PoseDef.plane(node, name)
 
 
-floor = Mate(facing(post_i, (0.0, 0.0, -1.0)), PoseDef.flip(facing(base, (0.0, 0.0, 1.0))))
+floor = Mate(facing(post_i, (0.0, 0.0, -1.0)), facing(base, (0.0, 0.0, 1.0)), sense=MateSense.Opposed)
 try:
     doc.set_constraints(post_i, [
         floor,
-        Mate(facing(post_i, (-1.0, 0.0, 0.0)), PoseDef.flip(facing(base, (1.0, 0.0, 0.0)))),
+        Mate(facing(post_i, (-1.0, 0.0, 0.0)), facing(base, (1.0, 0.0, 0.0)), sense=MateSense.Opposed),
     ])
     raise AssertionError("expected a typed refusal")
 except EditError as refusal:
@@ -990,7 +997,8 @@ edge = sorted(ev.all_edges(post_i))[0]
 try:
     doc.set_constraints(post_i, [Mate(
         PoseDef.plane(post_i, edge),
-        PoseDef.flip(PoseDef.plane(shelf_i, instance_cap(ev, shelf_i, CapEnd.Start))),
+        PoseDef.plane(shelf_i, instance_cap(ev, shelf_i, CapEnd.Start)),
+        sense=MateSense.Opposed,
     )])
 except EditError as err:
     assert err.variant == "selection_name_kind"

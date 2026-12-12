@@ -2,10 +2,13 @@
 id: a-member-views-back-pointer-clones-its-family
 kind: issue
 title: A member view's back-pointer clones the whole FamilyResult once per overlaid read
-status: open
+status: closed
 opened: 2026-11-30
 priority: P2
 cost: M
+branch: formwords/member-view-shares-its-family
+closed: 2026-12-06
+pr: 8417
 ---
 
 Found while unifying every per-member node on `NodeResult::Members`
@@ -43,3 +46,15 @@ coherence rests on every clone sharing `gathered`; one shared
 `Arc<FamilyResult>` would make both pointers one `Arc` clone and take
 the reliance on the fields off the memo. **Done when** neither the
 overlay nor the projection clones a `FamilyResult`.
+
+## Closed (2026-12-06)
+
+PR 8417. `NodeResult::Members` holds one `Arc<FamilyResult>`, and both
+back-pointers share it: a member's view (`overlay`, `NodeValue::family`)
+and a projected read (`wire::member_projected`,
+`NodeValue::projected_from`) each take an `Arc::clone` of the family the
+results hold. `FamilyResult` no longer implements `Clone`, so no site can
+copy one, and its gather memo holds its slots directly rather than
+relying on clones to share them. The overlay's copy of every other entry
+per member, and `wire::with_replaced`'s per projected read, are
+`a-member-and-a-projected-read-copy-every-result`.

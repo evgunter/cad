@@ -1,0 +1,587 @@
+//! **Ops over an overlapping `⊔`, through the document** (the rule of
+//! `work/embedgate/an-op-over-an-assembly-answers-only-for-what-it-made.md`;
+//! DESIGN `[topology.tiers]`, `[operations.operators]`,
+//! `[topology.records]`): an assembly keeps its pieces separate, its
+//! overlap is one interference finding at the `⊔`, and an op over it
+//! answers only for what it made.
+//!
+//! The operand is two crossed bars, `x` 4 × 1 × 1 along x from z 0 and
+//! `y` 1 × 4 × 1 along y from z 0.25: their interiors overlap in the
+//! 1 × 1 × 0.75 cell at the centre, and no face of one lies in a face
+//! of the other. A row that holds the rule asserts it; a row that does
+//! not asserts what the door does today and names the row its fix
+//! lands under.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::blocks::{block, block_on};
+use crate::fixture::{self, insert, len, plane_on};
+use editor_core::{
+    Bodies, BodyRead, EntityKey, Entry, Evaluation, Node, NodeResult, Operand, ProfileDoc,
+    RecipeNodeId, StableName,
+};
+use geom_core::{Interval, Point3, Tol};
+use topo::{Backing, Cell};
+
+/// One bar's volume.
+const BAR: f64 = 4.0;
+
+/// A block's x span, y span, base z and height.
+type Spans = ((f64, f64), (f64, f64), f64, f64);
+
+/// The tool `t` through both bars' tops: 3 × 3 × 2 from z 0.5. It
+/// shares 1.5 with `x` and 2.25 with `y`.
+const T: Spans = ((-1.5, 1.5), (-1.5, 1.5), 0.5, 2.0);
+
+/// `body` stood in the world, where the product reads it.
+fn stand(doc: ProfileDoc, body: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
+    let read = fixture::body_read(&doc, body.into());
+    insert(doc, fixture::stood(BodyRead::plain(read)))
+}
+
+/// A block over `spans` in `target`'s space.
+fn block_in(
+    doc: ProfileDoc,
+    target: RecipeNodeId,
+    (x, y, z0, dz): Spans,
+) -> (ProfileDoc, RecipeNodeId) {
+    block_on(doc, target, x, y, z0, dz)
+}
+
+/// The bar `x` in the world, the bar `y` over `y_span` in its space,
+/// and their `⊔`: `(doc, x, y, the ⊔)`.
+fn bars(name: &str, y_span: (f64, f64)) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, RecipeNodeId) {
+    let doc = ProfileDoc::empty_derived(name, Tol::witness());
+    let (doc, x) = block(doc, (-2.0, 2.0), (-0.5, 0.5), 1.0);
+    let (doc, x) = stand(doc, x);
+    let (doc, y) = block_on(doc, x, (-0.5, 0.5), y_span, 0.25, 1.0);
+    let (doc, asm) = insert(
+        doc,
+        Node::Assemble {
+            members: Bodies::spelled(vec![x.into(), y.into()]),
+        },
+    );
+    (doc, x, y, asm)
+}
+
+/// [`bars`], crossed.
+fn crossed(name: &str) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, RecipeNodeId) {
+    bars(name, (-2.0, 2.0))
+}
+
+/// `doc` with `of` split by the plane through `origin` along `normal`.
+fn split(
+    doc: ProfileDoc,
+    of: RecipeNodeId,
+    origin: [f64; 3],
+    normal: [f64; 3],
+) -> (ProfileDoc, RecipeNodeId) {
+    let tool = plane_on(&doc, of, origin, normal);
+    insert(
+        doc,
+        Node::Split {
+            target: of.into(),
+            tool,
+        },
+    )
+}
+
+/// The verb `op` (`−`, `∪` or `∩`) of `a` and `t`.
+fn boolean(doc: ProfileDoc, op: char, a: Operand, t: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
+    let node = match op {
+        '−' => Node::Subtract {
+            from: BodyRead::plain(a),
+            tool: Bodies::spelled(vec![t.into()]),
+        },
+        '∪' => Node::Union {
+            members: Bodies::spelled(vec![BodyRead::plain(a), t.into()]),
+        },
+        '∩' => Node::Intersect {
+            members: Bodies::spelled(vec![BodyRead::plain(a), t.into()]),
+        },
+        other => panic!("no verb {other}"),
+    };
+    insert(doc, node)
+}
+
+/// What one output built.
+struct Built {
+    solids: usize,
+    /// Each solid's volume, summed.
+    volume: f64,
+    records: topo::ContactRecords,
+}
+
+fn framed<T: geom_core::Decide + topo::AtRestPolicy>(
+    ev: &Evaluation<T>,
+    id: RecipeNodeId,
+    port: u8,
+) -> &editor_core::Framed<T> {
+    ev.value(id)
+        .and_then(|v| v.payload.output_body(u32::from(port)).ok())
+        .unwrap_or_else(|| panic!("{id:?} holds no body at {port}"))
+}
+
+/// The refusal `id` evaluated to, spelled, if it refused.
+fn refusal<T: geom_core::Decide + topo::AtRestPolicy>(
+    ev: &Evaluation<T>,
+    id: RecipeNodeId,
+) -> Option<String> {
+    match ev.nodes.get(&id) {
+        Some(NodeResult::Failed(e)) => Some(format!("{:?}", e.kind)),
+        _ => None,
+    }
+}
+
+/// `id`'s output `port` at f64, or its refusal.
+fn at_f64(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> Result<Built, String> {
+    let ev = crate::blocks::run(doc);
+    if let Some(why) = refusal(&ev, id) {
+        return Err(why);
+    }
+    let value = framed(&ev, id, port);
+    let finished = value
+        .holding()
+        .finished(Tol::witness())
+        .unwrap_or_else(|e| panic!("{id:?}'s body finishes: {e:?}"));
+    Ok(Built {
+        solids: value.body().solids().count(),
+        volume: topo::test_support::pinned_volume("the value", &finished, Tol::witness()).volume,
+        records: value.holding().records().clone(),
+    })
+}
+
+/// `id`'s solid count at `port` at Interval, or its refusal.
+fn at_interval(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> Result<usize, String> {
+    let ev = crate::corpus::eval::<Interval>(doc);
+    match refusal(&ev, id) {
+        Some(why) => Err(why),
+        None => Ok(framed(&ev, id, port).body().solids().count()),
+    }
+}
+
+/// The shell count of each solid of `id`'s output `port` at Interval,
+/// or its refusal.
+fn shells_at_interval(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> Result<Vec<usize>, String> {
+    let ev = crate::corpus::eval::<Interval>(doc);
+    match refusal(&ev, id) {
+        Some(why) => Err(why),
+        None => Ok(framed(&ev, id, port)
+            .body()
+            .solids()
+            .map(|(_, solid)| solid.shells.len())
+            .collect()),
+    }
+}
+
+/// The interference findings of the at-rest check over `doc` (every
+/// `⊔` in it, and the product) with `id`'s output `port` its product.
+fn interference(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> usize {
+    let doc = doc
+        .apply(
+            &editor_core::DocEdit::SetProduct {
+                product: Some(Operand::Output { node: id, port }),
+            },
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("the product slot takes {id:?}: {e:?}"))
+        .doc;
+    let ev = crate::blocks::run(&doc);
+    let findings = fixture::at_rest(&doc, &ev).unwrap_or_else(|e| panic!("the check runs: {e}"));
+    fixture::interference(&findings).len()
+}
+
+/// `id`'s output `port` built, at f64 and at Interval, as `solids`
+/// solids of total volume `volume` (read at f64).
+fn assert_built(
+    what: &str,
+    doc: &ProfileDoc,
+    id: RecipeNodeId,
+    port: u8,
+    solids: usize,
+    volume: f64,
+) -> Built {
+    let built = at_f64(doc, id, port).unwrap_or_else(|why| panic!("{what}: refused: {why}"));
+    assert_eq!(built.solids, solids, "{what}: the solids");
+    assert!(
+        (built.volume - volume).abs() < 1e-9,
+        "{what}: the volume {} is not {volume}",
+        built.volume
+    );
+    assert_eq!(
+        at_interval(doc, id, port),
+        Ok(solids),
+        "{what}: the solids at Interval"
+    );
+    built
+}
+
+/// `id` refused at f64 and at Interval, each refusal spelling `word`.
+fn assert_refused(what: &str, doc: &ProfileDoc, id: RecipeNodeId, word: &str) {
+    let at = [
+        ("f64", at_f64(doc, id, 0).err()),
+        ("Interval", at_interval(doc, id, 0).err()),
+    ];
+    for (scalar, why) in at {
+        let why = why.unwrap_or_else(|| panic!("{what}: built at {scalar}"));
+        assert!(
+            why.contains(word),
+            "{what}: at {scalar} the refusal is not {word}: {why}"
+        );
+    }
+}
+
+/// The name of `node`'s edge between `a` and `b`.
+fn edge_named(doc: &ProfileDoc, node: RecipeNodeId, a: [f64; 3], b: [f64; 3]) -> StableName {
+    let ev = crate::blocks::run(doc);
+    let body = fixture::in_space(framed(&ev, node, 0));
+    let point = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+    let at = |p: Point3<f64>, q: [f64; 3]| (p - Point3::new(q[0], q[1], q[2])).norm() < 1e-12;
+    fixture::table(&ev, node)
+        .iter()
+        .find_map(|(n, entry)| match entry {
+            Entry::Unique(r) => match r.key {
+                EntityKey::Edge(e) => {
+                    let (v0, v1) = body.edge_vertices(e).unwrap();
+                    let (s, t) = (point(v0), point(v1));
+                    ((at(s, a) && at(t, b)) || (at(s, b) && at(t, a))).then(|| n.clone())
+                }
+                _ => None,
+            },
+            Entry::Tied(_) => None,
+        })
+        .unwrap_or_else(|| panic!("an edge named between {a:?} and {b:?}"))
+}
+
+fn fillet(
+    doc: ProfileDoc,
+    of: RecipeNodeId,
+    edge: StableName,
+    r: f64,
+) -> (ProfileDoc, RecipeNodeId) {
+    insert(
+        doc,
+        Node::Fillet {
+            radius: len(r),
+            selection: Operand::select(of, vec![edge]),
+        },
+    )
+}
+
+/// `of` hollowed to walls 0.1 thick, sealed.
+fn shell(doc: ProfileDoc, of: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
+    insert(
+        doc,
+        Node::Shell {
+            thickness: len(0.1),
+            open: Operand::select(of, Vec::new()),
+        },
+    )
+}
+
+/// **The crossed bars' `⊔` keeps both bars, with one interference
+/// finding**: two solids, each bar's volume, the overlap reported once.
+#[test]
+fn crossed_bars_assembled_keep_both_bars_with_one_finding() {
+    let (doc, _, _, asm) = crossed("crossed-bars");
+    assert_built("the ⊔", &doc, asm, 0, 2, 2.0 * BAR);
+    assert_eq!(interference(&doc, asm, 0), 1, "the overlap, once");
+}
+
+/// **A split of the crossed bars keeps each bar's pieces apart, and
+/// the `⊔`'s one finding** (the rule's point 1): split across x at 0.25
+/// and across z at 0.5, each side holds one piece of each bar at their
+/// volumes, and the check reads the overlap once, at the `⊔`. Red on a
+/// piece sort that reads the two crossing outers as one inside the
+/// other.
+#[test]
+fn a_split_of_the_crossed_bars_keeps_each_bars_pieces_and_the_one_finding() {
+    for (what, origin, normal, [above, below]) in [
+        // Above x = 0.25: x's 1.75 and y's 0.25 × 4.
+        ("across x", [0.25, 0.0, 0.5], [1.0, 0.0, 0.0], [2.75, 5.25]),
+        // Above z = 0.5: x's 0.5 × 4 and y's 0.75 × 4.
+        ("across z", [0.0, 0.0, 0.5], [0.0, 0.0, 1.0], [5.0, 3.0]),
+    ] {
+        let (doc, _, _, asm) = crossed("crossed-bars-split");
+        let (doc, cut) = split(doc, asm, origin, normal);
+        for (port, volume) in [(0, above), (1, below)] {
+            let what = format!("{what}, side {port}");
+            assert_built(&what, &doc, cut, port, 2, volume);
+            assert_eq!(
+                interference(&doc, cut, port),
+                1,
+                "{what}: the ⊔'s one finding"
+            );
+        }
+    }
+}
+
+/// **A split of a tee whose end lies inside its neighbour refuses its
+/// pieces as overlapping**: the bar `y` stopped at y = −0.3, inside `x`,
+/// split across y at 0 or across z at 0.5. The rule builds each side as
+/// the `⊔`'s pieces, the finding kept at the `⊔`; today the piece sort
+/// reads two overlapping outers as one solid and refuses, at f64 and at
+/// Interval. Across x at 0.25 it builds. Moves under
+/// `work/embedgate/a-split-of-an-overlapping-assemble-refuses-its-pieces-as-overlapping.md`.
+#[test]
+fn a_split_of_a_tee_whose_end_lies_inside_its_neighbour_refuses_today() {
+    for (what, origin, normal) in [
+        ("across y", [0.0, 0.0, 0.5], [0.0, 1.0, 0.0]),
+        ("across z", [0.0, 0.0, 0.5], [0.0, 0.0, 1.0]),
+    ] {
+        let (doc, _, _, asm) = bars("tee-split", (-0.3, 2.0));
+        let (doc, cut) = split(doc, asm, origin, normal);
+        assert_refused(what, &doc, cut, "Split(Pieces(Overlapping");
+    }
+    let (doc, _, _, asm) = bars("tee-split", (-0.3, 2.0));
+    let (doc, cut) = split(doc, asm, [0.25, 0.0, 0.5], [1.0, 0.0, 0.0]);
+    // Above: x's 1.75 and y's 0.25 × 2.3; below: x's 2.25 and y's 0.75 × 2.3.
+    assert_built("across x, above", &doc, cut, 0, 2, 1.75 + 0.575);
+    assert_built("across x, below", &doc, cut, 1, 2, 2.25 + 1.725);
+}
+
+/// **A cut or a meet of the `⊔` by a tool through both bars is right
+/// piece by piece, and reports the overlap twice**: each bar is cut or
+/// met alone (two solids, the volumes the bars give separately), but the
+/// distribution's census over the cut pieces decides their overlap
+/// again at the cut, beside the `⊔`'s own. The rule reports it once, at
+/// the `⊔`; today's count moves under
+/// `work/tally/a-cut-distributed-over-a-seat-re-decides-the-seat-and-reports-its-split-tool.md`.
+#[test]
+fn a_cut_of_the_crossed_bars_is_right_by_piece_and_reports_the_overlap_twice() {
+    for (op, volume) in [('−', 2.0 * BAR - 1.5 - 2.25), ('∩', 1.5 + 2.25)] {
+        let (doc, x, _, asm) = crossed("crossed-bars-cut");
+        let (doc, t) = block_in(doc, x, T);
+        let (doc, b) = boolean(doc, op, asm.into(), t);
+        assert_built(&format!("⊔ {op} t"), &doc, b, 0, 2, volume);
+        assert_eq!(
+            interference(&doc, b, 0),
+            2,
+            "⊔ {op} t: the ⊔'s finding and the cut's census's"
+        );
+    }
+}
+
+/// **A union of the `⊔` with a tool through both bars refuses on a join
+/// desync, and one that reaches one bar builds.** The rule refuses a
+/// `∪` whose added material fuses both overlapping pieces, on the
+/// per-solid embedding certificate (pin 4, piece (E)); today each bar's
+/// union with `t` builds alone and the distributed union refuses
+/// `JoinDesync`. A tool reaching only `x` builds `(x ∪ t) ⊔ y` with the
+/// `⊔`'s one finding, per the rule.
+#[test]
+fn a_union_of_the_crossed_bars_refuses_where_it_fuses_both_and_builds_where_it_reaches_one() {
+    let (doc, x, _, asm) = crossed("crossed-bars-union");
+    let (doc, t) = block_in(doc, x, T);
+    let (doc, b) = boolean(doc, '∪', asm.into(), t);
+    assert_refused("⊔ ∪ t", &doc, b, "JoinDesync");
+    for (which, shared) in [(0, 1.5), (1, 2.25)] {
+        let (doc, x, y, _) = crossed("crossed-bars-union");
+        let (doc, t) = block_in(doc, x, T);
+        let (doc, b) = boolean(doc, '∪', [x, y][which].into(), t);
+        let what = format!("bar {which} ∪ t alone");
+        assert_built(&what, &doc, b, 0, 1, BAR + 18.0 - shared);
+    }
+    let (doc, x, _, asm) = crossed("crossed-bars-union");
+    // 0.8 × 2 × 2 from z 0.5 at x's far end, clear of y, sharing 0.4 with x.
+    let (doc, t) = block_in(doc, x, ((1.0, 1.8), (-1.0, 1.0), 0.5, 2.0));
+    let (doc, b) = boolean(doc, '∪', asm.into(), t);
+    assert_built(
+        "⊔ ∪ a tool at x's end",
+        &doc,
+        b,
+        0,
+        2,
+        2.0 * BAR + 3.2 - 0.4,
+    );
+    assert_eq!(interference(&doc, b, 0), 1, "the ⊔'s one finding");
+}
+
+/// **The centre cut out of the crossed bars leaves four stubs touching
+/// along four edges the cut made, each recorded citing the cut** (the
+/// rule's point 2, its worked case): four solids, each bar less its
+/// 1 × 1 centre; four edge–edge records and the eight vertex–edge
+/// records at their ends, every one citing a row the cut decided; and
+/// the overlap, cut away, stays the `⊔`'s one finding. The census that
+/// reads them is the distribution's own.
+#[test]
+fn the_centre_cut_out_of_the_crossed_bars_leaves_four_stubs_touching_along_four_edges() {
+    let (doc, x, _, asm) = crossed("crossed-bars-centre");
+    let (doc, c) = block_in(doc, x, ((-0.5, 0.5), (-0.5, 0.5), -1.0, 3.0));
+    let (doc, cut) = boolean(doc, '−', asm.into(), c);
+    let built = assert_built("the centre cut", &doc, cut, 0, 4, 2.0 * (BAR - 1.0));
+    let rows = built.records.rows();
+    let edges = rows
+        .iter()
+        .filter(|r| matches!(r.record.cells(), [Cell::Edge(_), Cell::Edge(_)]))
+        .count();
+    assert_eq!(edges, 4, "four edge–edge touches: {rows:?}");
+    assert_eq!(
+        rows.len(),
+        12,
+        "and a vertex–edge touch at each end: {rows:?}"
+    );
+    assert!(
+        rows.iter()
+            .all(|r| r.cites.iter().all(|b| matches!(b, Backing::Decided(_)))),
+        "every record cites the cut's own rows: {rows:?}"
+    );
+    assert_eq!(interference(&doc, cut, 0), 1, "the ⊔'s one finding");
+}
+
+/// **A shell of the crossed bars hollows each bar, at f64 and at
+/// Interval** (`shell(p ⊔ q)` is `shell(p) ⊔ shell(q)`): two solids of
+/// 4 − 3.8 × 0.8 × 0.8 each at f64, two solids of an outer shell and a
+/// cavity each at Interval, and the `⊔`'s one finding kept. Each bar's
+/// cavity is read against its own walls only; where the cavities
+/// overlap, the bars already did. Red at Interval on a cavity gate that
+/// reads one bar's cavity against the other's walls (`CavityCrosses`).
+#[test]
+fn a_shell_of_the_crossed_bars_hollows_each_bar_at_f64_and_at_interval() {
+    let hollow = BAR - 3.8 * 0.8 * 0.8;
+    let (doc, _, _, asm) = crossed("crossed-bars-shell");
+    let (whole, s) = shell(doc, asm);
+    assert_built("the shell of the ⊔", &whole, s, 0, 2, 2.0 * hollow);
+    assert_eq!(
+        shells_at_interval(&whole, s, 0),
+        Ok(vec![2, 2]),
+        "Interval: each bar an outer shell and its cavity"
+    );
+    assert_eq!(interference(&whole, s, 0), 1, "the ⊔'s one finding");
+}
+
+/// **A fillet of the crossed bars clear of the neighbour keeps the
+/// `⊔`'s one finding** (`fillet(p ⊔ q)` is `fillet(p) ⊔ q`): `x`'s far
+/// top edge rounded at 0.2.
+#[test]
+fn a_fillet_of_the_crossed_bars_clear_of_the_neighbour_keeps_the_one_finding() {
+    let (doc, _, _, asm) = crossed("crossed-bars-fillet");
+    let edge = edge_named(&doc, asm, [2.0, -0.5, 1.0], [2.0, 0.5, 1.0]);
+    let (doc, f) = fillet(doc, asm, edge, 0.2);
+    let rounded = (1.0 - core::f64::consts::FRAC_PI_4) * 0.2 * 0.2;
+    assert_built("the fillet", &doc, f, 0, 2, 2.0 * BAR - rounded);
+    assert_eq!(interference(&doc, f, 0), 1, "the ⊔'s one finding");
+}
+
+/// The L: 2 × 2 less its 1 × 1 corner, 1 tall, stood in the world; its
+/// concave edge stands at `x = y = 1`.
+fn ell(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, p) = insert(
+        doc,
+        Node::Profile(fixture::desc(vec![vec![
+            (0.0, 0.0),
+            (2.0, 0.0),
+            (2.0, 1.0),
+            (1.0, 1.0),
+            (1.0, 2.0),
+            (0.0, 2.0),
+        ]])),
+    );
+    let (doc, l) = insert(
+        doc,
+        Node::Extrude {
+            profile: p.into(),
+            distance: len(1.0),
+        },
+    );
+    stand(doc, l)
+}
+
+/// **A fillet whose added material reaches the neighbouring piece
+/// refuses its face clearance**: the L's concave edge rounded at 0.5
+/// fills the corner a small block, clear of the L, stands in. The rule
+/// builds it with a new interference finding at the fillet (Ev, PR
+/// 7068); today the blend's clearance gate reads the block's wall
+/// against the fillet and refuses, at f64 and at Interval. The L
+/// filleted alone builds. Moves under
+/// `work/band/a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance.md`.
+#[test]
+fn a_fillet_reaching_the_neighbouring_piece_refuses_today() {
+    let doc = ProfileDoc::empty_derived("fillet-reaches", Tol::witness());
+    let (doc, l) = ell(doc);
+    let (doc, q) = block_on(doc, l, (1.05, 1.3), (1.05, 1.3), 0.0, 1.0);
+    let (doc, asm) = insert(
+        doc,
+        Node::Assemble {
+            members: Bodies::spelled(vec![l.into(), q.into()]),
+        },
+    );
+    assert_eq!(
+        interference(&doc, asm, 0),
+        0,
+        "the L and the block are apart"
+    );
+    let corner = |of| edge_named(&doc, of, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
+    let (reached, f) = fillet(doc.clone(), asm, corner(asm), 0.5);
+    assert_refused(
+        "the fillet reaching the block",
+        &reached,
+        f,
+        "FaceClearance",
+    );
+    let (alone, f) = fillet(doc.clone(), l, corner(l), 0.5);
+    let filled = (1.0 - core::f64::consts::FRAC_PI_4) * 0.5 * 0.5;
+    assert_built("the L filleted alone", &alone, f, 0, 1, 3.0 + filled);
+}
+
+/// **A whole-body Boolean of a split side holding both crossed bars
+/// refuses**: the side below x = 0.25 holds one piece of each bar, an
+/// ordinary two-solid body with no `⊔` to distribute over, so the
+/// kernel's Boolean takes it whole. Against `t` every verb refuses
+/// `JoinDesync`; against a tool through `x`'s piece alone it refuses
+/// `SectionLoopMixed`; through `y`'s alone it builds. The tool through
+/// `x` builds against a split side of `x` alone, or of a `⊔` whose bars
+/// are apart. The rule builds the cut and the meet piece by piece (the
+/// `∪` is pin 4's). Moves under
+/// `work/embedgate/a-boolean-of-a-body-whose-solids-overlap-refuses.md`.
+#[test]
+fn a_whole_body_boolean_of_a_side_holding_both_crossed_bars_refuses() {
+    let below = |doc, of| {
+        let (doc, cut) = split(doc, of, [0.25, 0.0, 0.5], [1.0, 0.0, 0.0]);
+        (doc, Operand::Output { node: cut, port: 1 })
+    };
+    let side = |name: &str, y_span| {
+        let (doc, x, _, asm) = bars(name, y_span);
+        let (doc, side) = below(doc, asm);
+        (doc, x, side)
+    };
+    for op in ['−', '∪', '∩'] {
+        let (doc, x, a) = side("crossed-side", (-2.0, 2.0));
+        let (doc, t) = block_in(doc, x, T);
+        let (doc, b) = boolean(doc, op, a, t);
+        assert_refused(&format!("side {op} t"), &doc, b, "JoinDesync");
+    }
+    let through_x = ((-1.8, -1.2), (-1.0, 1.0), -1.0, 3.0);
+    let (doc, x, a) = side("crossed-side", (-2.0, 2.0));
+    let (doc, t) = block_in(doc, x, through_x);
+    let (doc, b) = boolean(doc, '−', a, t);
+    assert_refused("side − a tool through x", &doc, b, "SectionLoopMixed");
+
+    let (doc, x, a) = side("crossed-side", (-2.0, 2.0));
+    let (doc, t) = block_in(doc, x, ((-1.0, 1.0), (1.2, 1.8), -1.0, 3.0));
+    let (doc, b) = boolean(doc, '−', a, t);
+    // x's 2.25 whole; y's 0.75 × 4 less 0.75 × 0.6, in two.
+    let what = "side − a tool through y";
+    assert_built(what, &doc, b, 0, 3, 2.25 + 3.0 - 0.45);
+
+    let (doc, x, a) = side("apart-side", (1.0, 2.0));
+    let (doc, t) = block_in(doc, x, through_x);
+    let (doc, b) = boolean(doc, '−', a, t);
+    let what = "an apart side − a tool through x";
+    assert_built(what, &doc, b, 0, 3, 2.25 - 0.6 + 0.75);
+
+    let doc = ProfileDoc::empty_derived("one-bar-side", Tol::witness());
+    let (doc, x) = block(doc, (-2.0, 2.0), (-0.5, 0.5), 1.0);
+    let (doc, x) = stand(doc, x);
+    let (doc, a) = below(doc, x);
+    let (doc, t) = block_in(doc, x, through_x);
+    let (doc, b) = boolean(doc, '−', a, t);
+    assert_built(
+        "one bar's side − a tool through it",
+        &doc,
+        b,
+        0,
+        2,
+        2.25 - 0.6,
+    );
+}

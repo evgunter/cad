@@ -108,9 +108,10 @@ left these test-file pair-walks for this row:
   `review_blend4_r4_probes.rs`, `review_m2_pr4.rs` (`edge_face_surfaces`),
   `shell10_r2_probes.rs`, `shell7_dump.rs`, `shell8_dump.rs`,
   `spiric_rim.rs` (three), `verbs_f7_r2_probes.rs` (three).
-- `topo/tests/`: `boolean_discards.rs`, `issue86_double_subtract.rs`,
+- `topo/tests/`: `issue86_double_subtract.rs`,
   `readback_sense_kind.rs`, `review_m9_1_r2_probes.rs`,
   `projected_row_chart_box.rs`.
+- `stl/tests/boolean_discards.rs`.
 - `step-export/tests/common/mod.rs`.
 - In-crate test modules: `topo/src/attach.rs`, `census.rs` (the
   `face_of` pair in its tests), `tier3_tests.rs`.

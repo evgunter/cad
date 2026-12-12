@@ -9,3 +9,56 @@ seam between the kernel lattice and the document layer's program
 representation. The parent row came from profile by `git mv`, id kept.
 The consumer halves are filed on VSEAM (the viewer) and PYDOOR (the
 Python door), parked on the units here.
+
+- 2026-12-06 — **Unit 1 lands (PR 8491).** Implementer Opus 5.5. Single FULL review on Opus 5.5 at 4849d527.
+  - The review raised one MAJOR (F1): `CheckedRecords::new` checked the record against the map, which is always made with it, so a stale pair from another program answered empty. Fixed: the map carries each written loop's count, and both doors check it against the program.
+  - Minors fixed:
+    - a surviving mutant (the test's two kernel loops now differ);
+    - a kernel-step fallback in `kernel_segment_radii` (now a typed refusal);
+    - a `publish` non-identity test;
+    - private map fields behind a checked constructor;
+    - the lane resolution keeping its own map.
+  - Filed on unit 3's row: kernel indices in validation refusals, two map builders that must agree, and the content key lacking the map.
+  - The orchestrator read the fix pass's F1 check.
+  - Merged over two inherited reds, both reported on their PRs:
+    - `m10_p_lift::at_sym_a_fixed_box_is_the_build` (SYM);
+    - `test_binding_census` `OpenPath`, from PYDOOR's PR 8464.
+
+    Earlier, the run also showed EMBED's `geom-brep` `Locus::Pieces { over }` dead code, which was reported on PR 8395.
+## 2026-12-05 — first sitting (the misc orchestrator: OFFER, META and REPEAT)
+
+Picked up; `active`. Units 1 (`profile-readers-read-kernel-steps-through-the-written-address-map`) and 2 (`a-profile-piece-name-carries-its-member`) dispatched concurrently, as the plan allows (they meet at `ProfilePieces::publish`; whichever lands second merges). Implementers on Opus 5.5. Review tiers as the rows set them: unit 1 single FULL, unit 2 single STYLE, both on Opus 5.5 because Fable is unavailable this sitting (Ev, in chat: "run everything on opus"); no second-reviewer experiment draw is made, by the same instruction. The box is a shared, weak laptop, so lanes verify on hosted CI and build locally only for a tight loop.
+- 2026-12-06 — **Unit 2 lands (PR 8505).** Implementer Opus 5.5. It merged unit 1 and writes the member from the map. Single STYLE review on Opus 5.5 at 0bd714bc found no MAJOR.
+  - Fix pass:
+    - `piece` reads its loop's one member, or refuses `MemberNotOne`;
+    - one `MemberAt` feed and one rewrite;
+    - tests for the non-empty branches;
+    - timing lines for four tests moved to the slow set;
+    - filed PYDOOR's `a-python-piece-cannot-carry-a-member`;
+    - evidence added to GREEN's `Debug`-digest class row.
+  - `gate ok` was green at 6b8098f8. The persist-ground notice went to `@ orchestrators` on the PR.
+  - Unit 3 (`a-profiles-loop-list-repeats-a-loop-with-each`) is now unblocked.
+
+- 2026-12-06: unit 3 (`a-profiles-loop-list-repeats-a-loop-with-each`) closed, PR 8576.
+  - Dual FULL review on two Opus 5.5 reviewers. The one MAJOR was the routing of validation refusals to the written loop and member, now fixed and tested end to end. `gate ok` was green at f21433da.
+  - Its implementer opened PYDOOR's `python-authors-a-path-and-a-sweep`, whose trigger had closed, to clear `work.py lint`, which was red on main.
+  - Ev questioned the run check on `[ev]` PR 8561. It now compares only what the walk's refusals read, and decides grammar only.
+  - Ev's follow-up ("suspicious of this information flow existing at all") went to two designers. They agreed on `[ev]` PR 8600: retire the fillet run-out's takeover of the next leg's name, so a segment is named by the step that draws it.
+  - Ev answered "looks good", and asked for structure that makes the flow hard to represent, since it has crept back at least 3 times. That is round 2 with the same designers.
+  - Unit 4 (runs) waits on 8561 and 8600.
+
+- 2026-12-06: `[ev]` PR 8600, the one-namer rule. Ev replied "the diff looks good, i think", leaning to designer A on spans (a step's edges are the pieces it owns).
+  - The orchestrator's merge was blocked by a permission check, so the merge is left to Ev.
+  - Filed the five-unit build: `a-fillet-takes-no-legs-segment` → `the-walk-emits-a-per-step-schedule-of-pieces` → `the-replay-fills-the-walks-schedule` → `a-steps-edges-are-the-pieces-it-owns`, plus `no-test-compares-two-namers`. Unit 1 is parked on PR 8600.
+  - Filed Ev's suggestion as a design issue: `a-plain-fillet-might-give-way-to-fused-fillet-verbs`.
+  - Unit 4 (runs) is re-parked on 8561 and `a-steps-edges-are-the-pieces-it-owns`.
+- 2026-12-06: Ev merged `[ev]` PR 8600. Unit `a-fillet-takes-no-legs-segment` is dispatched (Opus implementer, single FULL review).
+- 2026-12-06: PR 8642 merged (unit 1, the run-out takeover gone, both Check-first cases real: case B fixed, case A an interim `ArcLegOnBoundArrival` refusal pending `[ev]` PR 8631). Single FULL review found no MAJOR; fix pass filed `work/shell/opening-a-wall-tangent-to-a-fillet-cylinder-refuses-at-the-axial-azimuth`. Fused-fillet question weighed by two designers and put to Ev on `[ev]` PR 8631 (keep `fillet`; an open corner becomes a lattice state). Unit 2 `the-walk-emits-a-per-step-schedule-of-pieces` dispatched.
+- 2026-12-06: PR 8664 merged (unit 2, the walk's schedule; single FULL, no MAJOR; fix pass collapsed the open corner into `Walk::pending`). Unit 3 `the-replay-fills-the-walks-schedule` dispatched.
+- 2026-12-06: PR 8671 merged (unit 3, the replay fills the walk's schedule; dual FULL, no MAJOR; fix pass made every walk/replay disagreement one fault, `ScheduleDisagrees`, and filed `the-walk-and-the-pen-each-refuse-the-order`). Unit 4 `a-steps-edges-are-the-pieces-it-owns` dispatched.
+- 2026-12-07: PR 8680 merged (unit 4, a step's edges are the pieces it owns; single FULL, no MAJOR; fix pass derived `ReplayStructure`'s spans from `pieces` and deleted the fill-timed spans). Unit 5 `no-test-compares-two-namers` dispatched.
+- 2026-12-07: PR 8696 merged (unit 5: the two-namer comparisons in `chain_shape_random` dropped, checks against geometry, refusals and the program's verbs kept; new property test `a_fillet_at_a_corner_renames_no_other_steps_piece`). **The one-namer build is complete** (PRs 8642, 8664, 8671, 8680, 8696). Filed `a-close-to-start-lists-a-leg-it-never-draws` (P2 E). Closed `main-red-the-guides-selecting-doctests-lack-a-pieces-member`, already fixed by f04d5faa96. REPEAT's remaining P1s are parked on `[ev]` PR 8561 (runs, ring); `[ev]` PR 8631 (open-corner lattice states) is also with Ev.
+- 2026-12-07: added the `AuthoredStep::after` two-producer hazard to PYDOOR's `python-writes-each-k-around-a-loop-or-a-run`. REPEAT hands back **ready** (P2+ rows remain dispatchable): every open P1 (runs, ring) waits on `[ev]` PR 8561, and `[ev]` PR 8631 is with Ev.
+- 2026-12-08: Ev reworked `[ev]` PR 8631 in the session: one `fillet(from, r, to)` with `Ahead`; `Line::along` / `Line::ends_at` / `Arc::…` arrivals; `arc_onto(target, dir)`; the state is what is known so far about position, incoming and outgoing bearing, and the walk carries nothing else; checked rows at a bound bearing; own-leg levers; the seam fillet draws its own straight. Two Opus designers checked the shapes; an independent Opus auditor read the doc three times against the principle. Filed (parked, branch `repeat/one-fillet-rows`, merged on sign-off) the build unit `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to` and the design issue `collinear-pieces-at-a-smooth-joint-may-merge-at-lowering`. SELFREF's earlier-parts row notes that `Start`/`Next` fold into its scheme (PR 8790).
+- 2026-12-09: Ev merged-by-proxy (asked the orchestrator to merge without a full review): `[ev]` PRs 8631 (one fillet verb; the walk carries only what is known) and 8561 (the run check as a fixed point; count zero) merged. Closed `a-plain-fillet-might-give-way-to-fused-fillet-verbs`. Re-blocked the runs unit on the one-fillet build, since it would otherwise build on state the build deletes; it needs a re-cut before dispatch. Filed `paths-design-record-moves-to-an-appendix`, to go as a non-blocking `[ev]` PR.
+- 2026-12-10: Ev merged PR 8801 (the PATHS rulings record moved to Appendix A). Closed `paths-design-record-moves-to-an-appendix`.

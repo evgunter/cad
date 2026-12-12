@@ -489,8 +489,8 @@ BOUNDS_ALLOWLIST=(
   # layer's touch reading (SPLICE 8039: the off-face reading's one walk
   # is carrier_touch's, `Walk`, and its `off_face` is the face reading's
   # window reader; the edge prune stays in carrier_touch, which names the
-  # splitting engine's distance floor at its base pin,
-  # `engine-leaves.counts`): `off_face` and `Walk`, the subdivision
+  # splitting engine's distance floor at its base count,
+  # `engine-leaves.sh`): `off_face` and `Walk`, the subdivision
   # driver (a piece's half-length bracket stops the bisection at the
   # tangency floor), and `edge_clear_of_ball`, which prunes a boundary
   # edge by its certified box against the touch's ball before deciding a
@@ -904,17 +904,27 @@ BOUNDS_ALLOWLIST=(
   # `corner_at`'s own mint, and its body only delegated to
   # `corner_independence`, which takes `Decide` alone, so it read no
   # bracket of its own; no bound was added.
-  # 22 -> 23 (spine-token, the fillet's token as the band's only holder
+  # 22 -> 21: `support_coaxiality` reads the margin its refusal carries
+  # off `classify_reported`'s report instead of `measured`, so it takes
+  # `Decide` alone; no bound was added.
+  # 21 -> 20: `mixed_corner_square` decides `E`'s tilt through
+  # `cap_departure` (`classify_reported`, `Decide` alone) and carries
+  # that report, instead of asking `cap_transverse` for an ellipse it
+  # only refused on; no bound was added.
+  # 20 -> 21 (spine-token, the fillet's token as the band's only holder
   # of its radii): predicate 3's refusal of a circular spine is told by
   # `spine_miss`, split out of `spine_regularity` so the record's own
   # regulation (`regulate`, `Decide` alone) and the bare-spine door share
-  # it. It reads the brackets of numbers already decided (the margin's
-  # `classified`/`measured`, the ball's `lo()`) into the refusal's payload,
-  # as `spine_regularity` did in place; it decides nothing. No other bound
-  # was added: the record path and the per-chain map take `Decide` or
-  # `Real` alone, and the steps that read a regulated link are generic
-  # over `Banded` beside the bounds they already wrote.
-  'crates/sweep/src/blend/battery.rs 23 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
+  # it. It reads the brackets of numbers already decided into the
+  # refusal's payload (`classified`, and `measured` into
+  # `ClassifiedMargin::of` for the ring half, the ball's `lo()`), as
+  # `spine_regularity` does in place: the token's mint decides through
+  # `decide`, which hands back no report to read a margin off. It decides
+  # nothing. No other bound was added: the record path and the per-chain
+  # map take `Decide` or `Real` alone, and the steps that read a
+  # regulated link are generic over `Banded` beside the bounds they
+  # already wrote.
+  'crates/sweep/src/blend/battery.rs 21 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
   # build.rs 5 -> 3 (ONEHOME, finished-body doors): `fillet_edges` and
   # `chamfer_edges` take the scalar's finished body (`F: FinishedBody`),
   # so their `T: Decide + Bounds` is now `F::Scalar: Bounds` in a
@@ -1066,9 +1076,11 @@ BOUNDS_ALLOWLIST=(
   #   of `CapSliver::inside_point` or `ring_inside`, which only `sure`
   #   decides, so it inherits that door's disposition and no other.
   # 9 -> 10: `feet_in_order` is `shared_rims_clear`'s decision split
-  # out so a junction's feet meter decides through it too; it decides
-  # only through `classify`, as that meter did.
-  'crates/sweep/src/blend/open/end_face.rs 10 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
+  # out so a junction's feet meter decides through it too.
+  # 10 -> 9: `feet_in_order` decides through `classify_reported` and
+  # carries its report on the refusal, so it takes `Decide` alone and
+  # holds no bound; no bound was added.
+  'crates/sweep/src/blend/open/end_face.rs 9 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
   # junction.rs new at 2: the junction's moves left `surgery.rs`'s
   # mixed rim for their own file when the open band took them too.
   # `split_mate` reads brackets only through `seam_split_param`'s window
@@ -1119,7 +1131,11 @@ BOUNDS_ALLOWLIST=(
   # at its domain middle and read no bracket, and its callers in
   # `ssi.rs` now take `Curve3::mid_point`, the witness pin's own point.
   # The seam is unmoved: the branch certificate keeps its bounds.
-  'crates/geom-brep/src/ssi/certify.rs 20 M6-2, the SSI rung-3 certificate; its two-chart tube (probe_tube_pair, pair_tube_chain) at the same bound; its limbs 1-2 alone (incidence_limbs), which certify_branch now calls, at the same bound; limb 2s hold of the image to its chart knot rectangle (chart_domain_limb), read by limb 2 and by the fitted pcurve door, at the same bound'
+  # 20 -> 18: the accounting's reader of a tube's boxes, `tube_boxes`
+  # (`Decide + Bounds + CertifiedEnclosure`, two occurrences), reads at
+  # `f64` alone, as each of its callers does; the ℝ³ chain's builder
+  # keeps its bound, now on `CoverBase`'s block. The seam is unmoved.
+  'crates/geom-brep/src/ssi/certify.rs 18 M6-2, the SSI rung-3 certificate; its two-chart tube (probe_tube_pair, pair_tube_chain) at the same bound; its limbs 1-2 alone (incidence_limbs), which certify_branch now calls, at the same bound; limb 2s hold of the image to its chart knot rectangle (chart_domain_limb), read by limb 2 and by the fitted pcurve door, at the same bound'
   # M7-8, the declare-and-check edge lane.
   # 6 -> 8: the edge lane's door value (`NurbsLane`) gained a second
   # body, `analytic_rung3` (`Decide + Bounds + CertifiedEnclosure`, two
@@ -1138,7 +1154,7 @@ BOUNDS_ALLOWLIST=(
   # alone, at the analytic limbs' bound. 6 -> 8: `stages`, the reader's
   # body run detached so that only its answer is logged, is `read`'s own
   # bound split off it (one seam, no new reader).
-  'crates/geom-brep/src/within_band.rs 8 PR 7898 (2026-11-30), the within-band reader at limb 2s bound, bounded on certifying scalars with both bracket doors; necessity in geom-core real.rs'
+  'crates/geom-brep/src/within_band.rs 10 PR 7898 (2026-11-30), the within-band reader at limb 2s bound, bounded on certifying scalars with both bracket doors; necessity in geom-core real.rs; PR 8924 (2026-12-11) adds edge_operand, the edge certificates entry to the same reader at the face locus, whose two bounds are reads own'
   'crates/geom-brep/src/within_band/rows.rs 2 PR 7898 (2026-11-30), the within-band rows reading limb 2 alone at the readers bound'
   'crates/geom-brep/src/edge_nurbs.rs 24 M7-8, the declare-and-check edge lane; the rung-3 tube body at M6-2; its NURBS x NURBS twin (nurbs_pair_limbs) at the same bound; its incidence alone for OnPair (plane_nurbs_incidence) at the same bound; C2 2026-10-24 (PR 5652), the analytic limbs for every carrier kind at the same bound; the pcurve mint'"'"'s image of every carrier on a spline chart (general_chart_image) at chart_image'"'"'s bound, PR 6532 under the M7-8 / C2 precedent, retroactive Ev review; the lane'"'"'s curved-partner twin (curved_nurbs_limbs) and the body the two share (residual_nurbs_limbs) at plane_nurbs_limbs'"'"'s bound, 2026-11-12 under the M7-8 / C2 precedent, retroactive Ev review; the tangent witness limb 2 and touch (tangent_witness_limb, tangent_touch_limb) at the analytic limbs bound, 2026-11-29 under the C2 precedent (C7), retroactive Ev review; necessity in geom-core real.rs'
   # M7-8's 2026-09-02 amendment, the lane's split as a BOUND: the one

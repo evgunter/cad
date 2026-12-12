@@ -208,7 +208,7 @@ fn a_face_on_no_body_is_refused_at_the_door() {
     assert!(
         matches!(
             &out.refusal,
-            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body }) if node.id() == profile
+            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body, each: None }) if node.id() == profile
         ),
         "{:?}",
         out.refusal
@@ -391,4 +391,85 @@ fn a_boss_drawn_on_each_of_the_six_faces_lands() {
 fn a_boss_drawn_on_a_side_lands() {
     let bad = bosses_land(&[("+x side", [1.0, 0.005, 0.005], [-1.0, 0.0, 0.0])]);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// **A drawn profile's face re-picks, and what is built on it moves**:
+/// the boss drawn on the box's top, its profile's frame then re-picked
+/// onto the box's bottom through the re-pick tool. The commit is one
+/// `SetParam` writing the chart the profile form lays on a face, at its
+/// nearest orientation, so the boss stands off the bottom from then on,
+/// wholly below it; and the document saves and reloads bit for bit.
+///
+/// *Breaks if* the frame is written as anything but the picked face's
+/// chart: the face's plane alone, another face's, or the old one kept.
+#[test]
+fn a_drawn_profiles_face_re_picks_and_the_boss_moves_with_it() {
+    let tol = Tol::witness();
+    let (doc, cube) = boxed(tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let (profile, boss) = boss_on(&mut session, top_of(cube));
+    let z = |points: &[[f64; 3]]| {
+        points
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+                (lo.min(p[2]), hi.max(p[2]))
+            })
+    };
+    let (low, _) = z(&common::drawn::corners(&mut session, boss));
+    assert!(low >= HEIGHT - 1e-12, "on the top: {low}");
+
+    let mut tools = viewer::tools::Tools::new();
+    tools.open_repick(
+        viewer::combine::RepickTool::aimed(
+            session.committed_doc(),
+            profile,
+            pncad::document::OperandSlot::Frame,
+            session.tol(),
+        )
+        .expect("a drawn profile's face re-picks"),
+    );
+    common::stand_as_the_tool_does(&mut session, &tools);
+    let bottom = FaceSelection {
+        name: StableName {
+            kind: EntityKind::Face,
+            node: cube,
+            path: vec![RoleSeg::Cap(CapEnd::Start)],
+        },
+        node: cube,
+        body: 0,
+    };
+    let declined = tools.feed(
+        session.committed_doc(),
+        Err(viewer::pickcache::NotIndexed::Absent),
+        &[SessionOp::Select(viewer::session::Selection::Face(bottom))],
+    );
+    assert!(declined.is_empty(), "{declined:?}");
+    let op = tools
+        .repick()
+        .expect("the re-pick tool is open")
+        .op()
+        .expect("a face is held");
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    assert!(
+        matches!(
+            &outcome.committed[..],
+            [pncad::document::DocEdit::SetParam {
+                node,
+                slot: pncad::document::SlotId::Operand(pncad::document::OperandSlot::Frame),
+                ..
+            }] if *node == profile
+        ),
+        "one write of the profile's frame: {:?}",
+        outcome.committed
+    );
+    let (low, high) = z(&common::drawn::corners(&mut session, boss));
+    assert!(
+        high <= 1e-12 && (low + BOSS[2]).abs() < 1e-12,
+        "off the bottom, wholly below it: {low}..{high}"
+    );
+    tools.close();
+    common::stand_as_the_tool_does(&mut session, &tools);
+    common::saves_and_reloads_bit_for_bit(&mut session, "repick-frame");
 }

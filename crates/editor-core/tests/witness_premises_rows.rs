@@ -145,6 +145,20 @@ fn round_beside_a_block(cone: bool) -> ProfileDoc {
 /// sphere this row pins the parity and not the repair.
 #[test]
 fn a_point_replay_states_the_witnesss_vector_on_curved_documents() {
+    // Pinned red: the cup's vectors part
+    // (`work/embed/the-cups-witness-and-point-replay-vectors-part-since-7974.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "the point replay's parity",
+        &["vectors part on [\"cup\"]"],
+        a_point_replay_states_the_witnesss_vector_on_curved_documents_row,
+    );
+}
+
+/// The row [`a_point_replay_states_the_witnesss_vector_on_curved_documents`]
+/// runs, under its pin.
+fn a_point_replay_states_the_witnesss_vector_on_curved_documents_row() {
     let extra = [corpus::cup::document()];
     let mut parted = Vec::new();
     for doc in corpus::documents().into_iter().chain(extra) {

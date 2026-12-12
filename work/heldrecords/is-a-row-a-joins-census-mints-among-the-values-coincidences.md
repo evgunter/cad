@@ -2,7 +2,8 @@
 id: is-a-row-a-joins-census-mints-among-the-values-coincidences
 kind: issue
 title: A record a join's census mints cites a row that is not among the value's coincidences: is it one of them?
-status: open
+status: closed
+closed: 2026-12-06
 opened: 2026-11-23
 priority: P1
 cost: M
@@ -74,3 +75,28 @@ here.
 records: it sets the number the census's rows start from, for its one
 caller (the distribute). It goes, or stays, with this question's
 answer.
+
+## 2026-12-06 — answered: yes, and the premise corrected
+
+**The premise, corrected.** "A row number nothing publishes" was not
+quite so: the census's rows were published, at the census's product
+(`product::Census`, `Product::coincidences`), which numbered them from
+0. At a `⊔` the records cited `Decided(k)` from 0 too, so the product
+resolved them; the value did not list them. At a cut of a `⊔`'s pieces
+(`wire/distribute.rs`) the records cited `Decided(first_row + k)`,
+numbered after the pieces' rows, while the product still numbered the
+census's rows from 0, so `Product::contacts`' doc ("citing its own row
+of `Self::coincidences`") was false there.
+
+**The answer (HELDRECORDS orchestrator, 2026-12-06).** A
+`Backing::Decided(k)` is row `k` of the rows the same gate hands back
+beside the body; the census numbers its rows from 0
+(`Assembled::numbering_from` gone). A value's `coincidences` is the one
+home of every row its evaluation decided: a `⊔`'s census rows; a cut of
+pieces' piece rows, then its census rows, the census's citations
+renumbered onto them (`Citing::Each`). The gather reads a door's census
+rows off its value (`product::Decided`), and the
+`unproven-coincidence` check asks them once, against their two copies.
+The Boolean's gate refuses a record citing past the op's rows
+(`JoinDesync`); the census's gate and the door that builds a value
+assert the same in their own spaces.

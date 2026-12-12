@@ -1411,8 +1411,11 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 };
                 // A joined end's meeting is at the end's own point, which is
                 // the span's; any other is at its place, decided through the
-                // door. A searched meeting's side is read at the candidate's
-                // point alone, with no reach: not shown every candidate's
+                // door. The surface crossed is a plane, so the one searched
+                // door that proposes here is the ring composite's (a line's
+                // and a conic's roots of a plane are closed forms); its
+                // meeting's side is read at the candidate's point alone,
+                // with no reach: not shown every candidate's
                 // (`work/scalar/a-legs-section-side-of-a-searched-crossing-is-read-at-the-candidate-alone.md`).
                 let joined_at = match m.on_span {
                     OnSpan::Joined { end, .. } => Some(
@@ -1526,7 +1529,7 @@ fn co_surface<T: crate::ScalarLanes>(
 ) -> Result<CoSurface<T>, AcrossRefusal<T>> {
     let read = crate::curve_face::cross(span, plane, band).map_err(AcrossRefusal::Windows)?;
     Ok(match read.pose {
-        Pose::Lies => CoSurface::InPlane,
+        Pose::Lies(_) => CoSurface::InPlane,
         Pose::Tangent(_) => CoSurface::Touch,
         Pose::Apart | Pose::Isolated(_) | Pose::Through(_) => CoSurface::Roots(read.meetings),
     })

@@ -1,12 +1,9 @@
 //! R2 review probes for MESH-6 (PR 1545). ADDITIVE, review-only.
 //!
-//! Attacks the deliverable-2 refutation at `curved::pole_columns`,
-//! which says the full-2π seam "actually lives" on `grid_counts`'
-//! cylinder arm, where `nv == 1` empties the interior grid. The torus
-//! arm also carries full-2π seams (the PR's own face census records
-//! the donut's torus patches as having BOTH meridians `Seam`), and
-//! there the interior grid is large. This probe separates the two by
-//! counting interior grid vertices per patch through the public API.
+//! A full-2π seam lives on a cylinder face, which lays no interior
+//! point, and on a torus face, whose patches carry both meridians as the
+//! seam and a large interior lattice. This probe separates the two by
+//! counting interior lattice vertices per patch through the public API.
 //!
 //! Id minting order is public contract (`types::Mesh::positions`):
 //! topology vertices, then per-edge chord points, then per-face
