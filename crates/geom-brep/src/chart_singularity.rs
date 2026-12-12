@@ -47,8 +47,11 @@
 //!
 //! - **A sphere loop of circle arcs** is read in closed form, by the
 //!   turning of its stereographic image from the pole
-//!   (`crate::props`' pole reading, the one props reads a sphere face's
-//!   side by): a whole turn, its sign the side.
+//!   (`crate::props`' pole reading, on the premises props reads a sphere
+//!   face's side on): a whole turn, its sign the side. A junction whose
+//!   cusp premise is Zero or in band, or a pole in band of an arc, leaves
+//!   the side unread ([`SideUnread::Cusp`], [`SideUnread::Banded`]); it
+//!   is not walked.
 //! - **Any other loop** is walked through the chart ([`walk_loop`]):
 //!   its winding about the surface axis, and the signed metric area of
 //!   its chart image with a certified bound on the walk's error, from
@@ -75,7 +78,7 @@ use geom_core::{Decide, Indeterminate, Margin, Point2, Point3, Real, Sign, Sized
 use crate::curve_pair::{GapMeter, Span, SpanEnd};
 use crate::ladder::{Answering, Climb, Refusal, Rung, climb};
 use crate::props::{LoopEdge, PoleLeft, sphere_pole_left};
-use crate::recourse::{ReadAt, RefusedArm, RefusedSide, SizedDecision};
+use crate::recourse::{Classified, ReadAt, RefusedArm, RefusedSide, SizedDecision};
 
 /// **Whether a chart singularity lies on a face's boundary**, a sized
 /// decision: the distance from the point to a vertex or an edge of the
@@ -320,11 +323,18 @@ pub enum SideUnread {
     /// its rounding. No single margin states it, and no tolerance
     /// decides it.
     Straddle,
-    /// A band decision of the reading is in band: an arc's span within
-    /// the band of a whole turn, read by the closed form, or, at tier 3,
-    /// any reading of the face's point-in-face door in band, carried
-    /// with its escalation.
+    /// A band decision of the reading is in band: by the closed form, a
+    /// junction's cusp premise, the point's distance to an arc's circle
+    /// over the arc, or an arc's span within the band of a whole turn;
+    /// or, at tier 3, any reading of the face's point-in-face door in
+    /// band. Carried with its escalation.
     Banded(Indeterminate),
+    /// The closed form's cusp premise decided zero at a junction of the
+    /// loop: two of its arcs leave a vertex along one direction to within
+    /// the band, so the turning that reads the side has no sign there.
+    /// Carried with its margin and band; a tolerance below the margin
+    /// reads it.
+    Cusp(Classified),
 }
 
 /// A reading that does not place the point ([`locate`]).
@@ -393,6 +403,10 @@ impl<T> Unread<T> {
                 ..
             } => Refusal::Margin(*cause),
             Self::Side {
+                why: SideUnread::Cusp(_),
+                ..
+            } => Refusal::InBand,
+            Self::Side {
                 why: SideUnread::Straddle,
                 ..
             }
@@ -443,7 +457,7 @@ impl Undecided {
     pub fn cause(&self) -> Option<&Indeterminate> {
         match self {
             Self::Boundary(cause) | Self::Side(SideUnread::Banded(cause)) => Some(cause),
-            Self::Side(SideUnread::Straddle) | Self::SplineSide => None,
+            Self::Side(SideUnread::Straddle | SideUnread::Cusp(_)) | Self::SplineSide => None,
         }
     }
 
@@ -469,6 +483,7 @@ impl Undecided {
                 End::Sized(LOOP_SIDE, RefusedArm::Undecided(cause))
             }
             Self::Side(SideUnread::Straddle) => End::Sized(LOOP_SIDE, RefusedArm::Straddle),
+            Self::Side(SideUnread::Cusp(zero)) => End::Sized(LOOP_SIDE, RefusedArm::Zero(*zero)),
             Self::SplineSide => End::Text(SPLINE_SIDE_RECOURSE.into(), Ok(Refusal::Limit)),
         }
     }
@@ -889,17 +904,11 @@ impl<'a, T: Decide> Sides<'a, T> {
         let side = |why| Unread::Side { r#loop: l, why };
         if let Surface::Sphere { frame, radius, .. } = *self.surface {
             let center = frame.origin();
-            match sphere_pole_left(
-                center,
-                radius.get(),
-                crate::uniform_curvature_arm(self.surface),
-                x,
-                self.loops[l],
-                self.band,
-            ) {
+            match sphere_pole_left(center, radius.get(), x, self.loops[l], self.band) {
                 PoleLeft::Read(left) => return Ok(left),
                 PoleLeft::Straddle => return Err(side(SideUnread::Straddle)),
                 PoleLeft::Banded(cause) => return Err(side(SideUnread::Banded(cause))),
+                PoleLeft::Cusp(zero) => return Err(side(SideUnread::Cusp(zero))),
                 PoleLeft::NoClosedForm => {}
             }
         }

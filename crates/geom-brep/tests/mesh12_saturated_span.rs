@@ -23,7 +23,7 @@
 use geom::Curve3;
 use geom::Surface;
 use geom_brep::props::{
-    LoopEdge, MaterialSign, PropsError, boundary_material_sign, curved_face, require_iso_rectangle,
+    LoopEdge, PropsError, boundary_material_sign, curved_face, require_iso_rectangle,
     require_one_chart_branch,
 };
 use geom_core::Tol;
@@ -88,8 +88,9 @@ fn great_raw(t0: f64, t1: f64, a: u32, b: u32) -> LoopEdge<f64> {
 }
 /// A rimless pair on one great circle: the arc `[t0, t0 + dt]` and
 /// the complementary arc back to `t0 + 4π`, so the two spans sum to
-/// two periods and the closed form (when it answers) is the
-/// hemisphere pair's `2πR²`.
+/// two periods. Its two arcs are one great circle run twice, which the
+/// flux lane and the material sign refuse at the junctions' cusp premise
+/// once every span is admitted ([`is_admitted_then_one_curve`]).
 fn pair<T: Real>(t0: f64, dt: f64) -> Vec<LoopEdge<T>> {
     vec![
         great(0.0, t0, t0 + dt, 0, 1),
@@ -108,6 +109,19 @@ fn is_winding_refusal<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> bool {
 fn is_forward_refusal<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> bool {
     matches!(r, Err(PropsError::SpanUncertified { what }) if *what == FORWARD)
         || matches!(r, Err(PropsError::SphereLoop { what }) if *what == ARC_FORWARD)
+}
+/// **The pair passed every span decide and was refused at its junctions**
+/// (`props_sphere_loop_cusp`): its two arcs are one great circle run
+/// twice, a census Zero, read after every arc's span. A span the parse
+/// admits reads as this refusal; one it refuses or escalates reads as
+/// that first.
+fn is_admitted_then_one_curve<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> bool {
+    matches!(r, Err(PropsError::SphereLoop { what }) if *what == "props_sphere_loop_cusp")
+        || matches!(
+            r,
+            Err(PropsError::Escalated { cause, .. })
+                if cause.predicate == Some("props_sphere_loop_cusp")
+        )
 }
 fn is_winding_escalation<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> bool {
     matches!(
@@ -230,33 +244,33 @@ fn a_reversed_span_refuses_at_every_consumer() {
 /// over never gets an answer.
 ///
 /// The admitted rungs are also the row the helper's doc owes: a span
-/// inside the coincidence band above τ REACHES the pole arithmetic,
-/// and the fold measures the hemisphere pair exactly there — the
-/// membership edge cosine is within `(zero/2R)²/2` of its half-turn
+/// inside the coincidence band above τ REACHES the pole arithmetic
+/// (and then the junctions' cusp premise, which refuses the pair as one
+/// circle run twice) — the membership edge cosine is within `(zero/2R)²/2` of its half-turn
 /// value on such a span, which can reclassify only a pole within
 /// `zero/2R` of the span's endpoint, whose margin is in-band on both
 /// dispositions.
 #[test]
 fn the_span_decide_admits_and_refuses_at_certifications_band() {
     let bd = band();
-    let exact = 2.0 * PI * RS * RS;
     let t0 = 0.3;
     let admitted = [0.0, 0.5 * bd.zero() / RS, 0.99 * bd.zero() / RS];
     for eta in admitted {
         let edges = pair::<f64>(t0, TAU + eta);
-        let fc = curved_face(&sphere::<f64>(), &edges, true, bd)
-            .unwrap_or_else(|e| panic!("τ + {eta:e}: the flux lane must answer: {e:?}"));
-        let rel = (fc.area - exact).abs() / exact;
-        assert!(rel < 1e-12, "τ + {eta:e}: area {:e} != {exact:e}", fc.area);
+        let fc = curved_face(&sphere::<f64>(), &edges, true, bd);
+        assert!(
+            is_admitted_then_one_curve(&fc),
+            "τ + {eta:e}: the flux lane admits the span: {fc:?}"
+        );
         assert_eq!(
             require_iso_rectangle(&sphere::<f64>(), &edges, bd),
             Ok(()),
             "τ + {eta:e}: a rimless band is a chart rectangle"
         );
-        assert_eq!(
-            boundary_material_sign(&sphere::<f64>(), &edges, bd),
-            Ok(MaterialSign::Unencoded),
-            "τ + {eta:e}: the rimless pair encodes no side"
+        let ms = boundary_material_sign(&sphere::<f64>(), &edges, bd);
+        assert!(
+            is_admitted_then_one_curve(&ms),
+            "τ + {eta:e}: the material sign admits the span: {ms:?}"
         );
         // The span is admitted; what the branch door then refuses is
         // the ARC, for the pole the full turn contains — its own
@@ -344,6 +358,7 @@ enum Disp {
 fn disp<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> Disp {
     match r {
         Ok(_) => Disp::Admit,
+        r if is_admitted_then_one_curve(r) => Disp::Admit,
         Err(PropsError::Escalated { cause, .. })
             if cause.predicate == Some(NAME) || cause.predicate == Some(ARC_NAME) =>
         {
@@ -446,44 +461,19 @@ fn the_parse_decide_matches_certifications_arithmetic_at_the_interval_scalar() {
     ladder_against_certification::<geom_core::Interval>();
 }
 
-/// The north pole's membership margin for the meridian arc `[t0, t1]`
-/// on the azimuth-0 great circle (`P(t) = (R cos t, 0, R sin t)`, pole
-/// at `t = π/2`), formed two ways in `f64`: against the half-turn
-/// CLAMPED edge `cos(min(dt/2, π))` and against the unclamped edge
-/// `cos(dt/2)` the helper uses. Both carry the chord to the nearer
-/// span endpoint; `(clamped, unclamped)`.
-fn pole_margins_both_ways(t0: f64, t1: f64) -> (f64, f64) {
-    let dt = t1 - t0;
-    let (sa, ca) = (t0.sin(), t0.cos());
-    let (sd2, cd2) = (dt * 0.5).sin_cos();
-    let (_, c_clamped) = (dt * 0.5).min(PI).sin_cos();
-    let (sdt, cdt) = dt.sin_cos();
-    let f_clamped = sa * cd2 + ca * sd2 - c_clamped;
-    let f_edge = sa * cd2 + ca * sd2 - cd2;
-    let chord_a = ((sa - 1.0).powi(2) + ca.powi(2)).sqrt();
-    let chord_b = ((sa - cdt).powi(2) + (ca - sdt).powi(2)).sqrt();
-    let chord = chord_a.min(chord_b);
-    (chord.copysign(f_clamped), chord.copysign(f_edge))
-}
-/// The fold's disposition of a pole margin: everything but a definite
-/// `Negative` folds.
-fn fold_skips(m: f64, bd: Band) -> bool {
-    m < 0.0 && m.abs() * RS >= bd.escalate()
-}
-
-/// **On an admitted span the unclamped edge folds exactly as the
-/// clamped one did.** Spans `τ + {0.5, 0.99}·zero/R` — inside the
-/// coincidence band above τ, the only overrun the parse admits — with
-/// the north pole placed at the span's start, its end, the direction
-/// antipodal to its midpoint, across `±1.5·zero/2R` of the start and
-/// far inside: the two edges never disagree on whether the pole
-/// folds, the flux lane measures the hemisphere pair to rounding, and
-/// the branch door's answer is its own (the arc contains a pole).
+/// **On an admitted span every pole folds.** Spans `τ + {0.5, 0.99}·zero/R`,
+/// inside the coincidence band above τ, the only overrun the parse
+/// admits, with the north pole placed at the span's start, its end, the
+/// direction antipodal to its midpoint, across `±1.5·zero/2R` of the
+/// start and far inside: the span test reads every direction in a span
+/// past τ (the gap's half-chord is negative), so the pole folds wherever
+/// it is, the flux lane admits the span (and refuses the pair at its
+/// junctions, one circle run twice), and the branch door's answer is its
+/// own (the arc contains a pole).
 #[test]
-fn an_admitted_spans_fold_is_the_same_with_and_without_the_clamp() {
+fn an_admitted_span_folds_every_pole() {
     let bd = band();
     let z = bd.zero() / RS;
-    let exact = 2.0 * PI * RS * RS;
     for eta in [0.5 * z, 0.99 * z] {
         let places = [
             ("antipode", eta / 2.0),
@@ -499,21 +489,11 @@ fn an_admitted_spans_fold_is_the_same_with_and_without_the_clamp() {
         ];
         for (label, s) in places {
             let t0 = PI / 2.0 - s;
-            let t1 = t0 + TAU + eta;
-            let (m_clamped, m_edge) = pole_margins_both_ways(t0, t1);
-            assert_eq!(
-                fold_skips(m_clamped, bd),
-                fold_skips(m_edge, bd),
-                "eta/z={:.2} pole@{label}: clamped {m_clamped:+.3e}, edge {m_edge:+.3e}",
-                eta / z
-            );
             let edges = pair::<f64>(t0, TAU + eta);
-            let fc = curved_face(&sphere::<f64>(), &edges, true, bd)
-                .unwrap_or_else(|e| panic!("eta/z={:.2} pole@{label}: {e:?}", eta / z));
-            let rel = (fc.area - exact).abs() / exact;
+            let fc = curved_face(&sphere::<f64>(), &edges, true, bd);
             assert!(
-                rel < 1e-14,
-                "eta/z={:.2} pole@{label}: area rel {rel:e}",
+                is_admitted_then_one_curve(&fc),
+                "eta/z={:.2} pole@{label}: the flux lane admits the span: {fc:?}",
                 eta / z
             );
             let door = require_one_chart_branch(&sphere::<f64>(), &edges, bd);
@@ -530,7 +510,7 @@ fn an_admitted_spans_fold_is_the_same_with_and_without_the_clamp() {
 /// `(τ − Δt)·R`, an enclosure of rounding width on any admitted span,
 /// so the three dispositions land where the `f64` rows land: the 3π
 /// pair refuses at every consumer, a span inside the coincidence band
-/// above τ is answered, and the indeterminate band escalates.
+/// above τ is admitted, and the indeterminate band escalates.
 #[test]
 fn the_span_decide_holds_at_the_interval_scalar() {
     use geom_core::Interval;
@@ -546,9 +526,10 @@ fn the_span_decide_holds_at_the_interval_scalar() {
     assert!(is_winding_refusal(&door), "{door:?}");
 
     let inside = pair::<Interval>(0.3, TAU + 0.5 * bd.zero() / RS);
+    let fc = curved_face(&sphere::<Interval>(), &inside, true, bd);
     assert!(
-        curved_face(&sphere::<Interval>(), &inside, true, bd).is_ok(),
-        "a span inside the coincidence band above τ is answered at interval"
+        is_admitted_then_one_curve(&fc),
+        "a span inside the coincidence band above τ is admitted at interval: {fc:?}"
     );
     assert_eq!(
         require_iso_rectangle(&sphere::<Interval>(), &inside, bd),

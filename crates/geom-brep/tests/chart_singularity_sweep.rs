@@ -477,7 +477,7 @@ mod sampled_and_fuzzed {
     use core::f64::consts::{FRAC_PI_2, TAU};
 
     use geom::{Curve3, Surface};
-    use geom_brep::chart_singularity::{Lies, Located, Singularity, Unread};
+    use geom_brep::chart_singularity::{Lies, Located, SideUnread, Singularity, Unread};
     use geom_brep::props::LoopEdge;
     use geom_core::{Band, Point3, Vec3};
 
@@ -609,8 +609,13 @@ mod sampled_and_fuzzed {
         assert!(bad.is_empty(), "{bad:#?}");
     }
 
-    /// **C2 class: a thin lens far from the poles reads both outside**,
-    /// at every band, its width below the coarse band.
+    /// **C2 class: a thin lens far from the poles reads both outside
+    /// where the band does not hold it**: a lens wider than the band's
+    /// escalation, its width the distance between its arcs' midpoints
+    /// (the census's number for the two arcs, DESIGN `[topology.census]`),
+    /// reads both poles on its far side; a narrower one is within the band
+    /// of its mirror image, which runs the other way round, and leaves the
+    /// side unread by its cusp premise, never by the walk.
     #[test]
     fn thin_lens_far_from_poles() {
         let mut bad = Vec::new();
@@ -681,9 +686,37 @@ mod sampled_and_fuzzed {
                             .iter()
                             .filter(|l| matches!(l.lies, Ok(Lies::Interior)))
                             .count();
-                        if !(outs == 2 || ins == 2) {
+                        let refused = got.iter().all(|l| {
+                            matches!(
+                                l.lies,
+                                Err(Unread::Side {
+                                    why: SideUnread::Banded(_) | SideUnread::Cusp(_),
+                                    ..
+                                })
+                            )
+                        });
+                        // The midpoints of the two arcs, each the point of
+                        // its circle on the chord's bisector away from the
+                        // chord's middle; the lens is widest there.
+                        let mid = |n: Vec3<f64>, dn: f64| {
+                            let m = n1 * d;
+                            let out = n.cross(chord);
+                            let out = if out.dot(m) < 0.0 { -out } else { out };
+                            let centre = n * dn;
+                            let rho = (1.0 - dn * dn).sqrt();
+                            centre + out * rho
+                        };
+                        let wide = (mid(n1, d) - mid(n2, d2)).norm();
+                        let ok = if wide > 1.1 * esc {
+                            outs == 2 || ins == 2
+                        } else if wide < 0.9 * esc {
+                            refused
+                        } else {
+                            outs == 2 || ins == 2 || refused
+                        };
+                        if !ok {
                             bad.push(format!(
-                                "band {esc:e} width {width:e} tilt {tilt} sense {sense}: {states:?}"
+                                "band {esc:e} plane angle {width:e} width {wide:e} tilt {tilt} sense {sense}: {states:?}"
                             ));
                         }
                     }
@@ -691,6 +724,168 @@ mod sampled_and_fuzzed {
             }
         }
         assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// **A symmetric lens is read past the band and refused in it.** Two
+    /// small circles through the same chord of the unit sphere, their
+    /// planes tilted `±w/(2h)` from the great circle's about the chord
+    /// (`h` the great arc's height over its chord), so the lens is `w`
+    /// wide at its middle and its tips turn by `4w/c`, the chord `c`. Its
+    /// width is the census's number for its two arcs (DESIGN
+    /// `[topology.census]`): at a quarter and a half of the band's
+    /// escalation it is held in band, and both the closed form and the
+    /// chart-singularity reading refuse it typed; at twice it is read, the
+    /// lens holding neither pole. Levered at the arcs' reach from a tip,
+    /// the tips' turn reads the lens four times as wide, past the band
+    /// at a half of it; at the sphere's radius, wider yet.
+    #[test]
+    fn a_symmetric_lens_is_read_past_the_band_and_refused_in_it() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let esc = band.escalate();
+        let (a, b) = (
+            Vec3::new(0.6, -0.8, 0.0) * 1.0,
+            Vec3::new(0.6, 0.8, 0.0) * 1.0,
+        );
+        let n0 = a.cross(b) / a.cross(b).norm();
+        let t = (b - a) / (b - a).norm();
+        let half = (a.dot(b)).acos() / 2.0;
+        let h = 1.0 - half.cos();
+        let m = (a + b) / (a + b).norm();
+        let arc = |n: Vec3<f64>, from: Vec3<f64>, to: Vec3<f64>, fwd: bool, s: u32, e: u32| {
+            let d = n.dot(a);
+            let c = section(n, d);
+            let Curve3::Circle(circle @ geom::Circle { .. }) = &c else {
+                unreachable!()
+            };
+            let frame = circle.frame();
+            let (centre, axis, u) = (frame.origin(), frame.axis(), frame.u_ref());
+            let at = |p: Vec3<f64>| {
+                let w = Point3::new(p.x, p.y, p.z) - centre;
+                w.dot(axis.cross(u)).atan2(w.dot(u)).rem_euclid(TAU)
+            };
+            let (x0, mut x1, xm) = (at(from), at(to), at(m));
+            while x1 <= x0 {
+                x1 += TAU;
+            }
+            let xm = if xm < x0 { xm + TAU } else { xm };
+            // The short arc, through the lens's middle.
+            let (t0, t1, fwd) = if xm < x1 {
+                (x0, x1, fwd)
+            } else {
+                (x1, x0 + TAU, !fwd)
+            };
+            LoopEdge::hand_built(c, t0, t1, fwd, s, e)
+        };
+        for (k, want) in [
+            (0.25, Some(false)),
+            (0.5, Some(false)),
+            (1.0, None),
+            (2.0, Some(true)),
+        ] {
+            let w = k * esc;
+            let phi = w / (2.0 * h);
+            let rot = |ang: f64| {
+                n0 * ang.cos() + t.cross(n0) * ang.sin() + t * t.dot(n0) * (1.0 - ang.cos())
+            };
+            let lp = vec![
+                arc(rot(phi), a, b, true, 0, 1),
+                arc(rot(-phi), b, a, true, 1, 0),
+            ];
+            let sphere = unit_sphere();
+            let props = geom_brep::props::boundary_material_sign(&sphere, &lp, band);
+            for sense in [true, false] {
+                let got = run(core::slice::from_ref(&lp), sense, band);
+                let read = got.iter().all(|l| matches!(l.lies, Ok(Lies::Outside)))
+                    || got.iter().all(|l| matches!(l.lies, Ok(Lies::Interior)));
+                let refused = got.iter().all(|l| {
+                    matches!(
+                        l.lies,
+                        Err(Unread::Side {
+                            why: SideUnread::Banded(_) | SideUnread::Cusp(_),
+                            ..
+                        })
+                    )
+                });
+                let states: Vec<_> = got.iter().map(|l| format!("{:?}", l.lies)).collect();
+                match want {
+                    Some(true) => assert!(read, "w = {k}·Kε, sense {sense}: read, {states:?}"),
+                    Some(false) => {
+                        assert!(refused, "w = {k}·Kε, sense {sense}: refused, {states:?}")
+                    }
+                    None => assert!(read || refused, "w = {k}·Kε, sense {sense}: {states:?}"),
+                }
+            }
+            match want {
+                Some(true) => assert!(
+                    matches!(props, Ok(geom_brep::props::MaterialSign::Encoded(_))),
+                    "w = {k}·Kε: the closed form encodes the side, {props:?}"
+                ),
+                Some(false) => assert!(
+                    matches!(props, Err(geom_brep::props::PropsError::Escalated { .. })),
+                    "w = {k}·Kε: the closed form refuses in band, {props:?}"
+                ),
+                None => {}
+            }
+        }
+    }
+
+    /// **A lens the band reads as one curve ends with a lever the user
+    /// holds** (`[tolerance.recourse]`): its tips' cusp premise decides
+    /// Zero, the side is unread as [`SideUnread::Cusp`], and the refusal
+    /// ends with [`geom_brep::chart_singularity::LOOP_SIDE`]'s lever and
+    /// the tolerance that would read it.
+    #[test]
+    fn a_lens_within_the_zero_band_ends_with_widening_or_a_tighter_tolerance() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let n1 = Vec3::new(0.0, 0.0, 1.0);
+        let chord = Vec3::new(0.0, 1.0, 0.0);
+        let d = 0.6_f64;
+        let n2 = n1 * 1e-10_f64.cos() + chord.cross(n1) * 1e-10_f64.sin();
+        let s = (1.0 - d * d).sqrt();
+        let ends = [n1 * d + chord * s, n1 * d - chord * s];
+        let edge = |n: Vec3<f64>, dn: f64, from: Vec3<f64>, to: Vec3<f64>, fwd: bool| {
+            let c = section(n, dn);
+            let Curve3::Circle(circle @ geom::Circle { .. }) = &c else {
+                unreachable!()
+            };
+            let frame = circle.frame();
+            let (centre, axis, u) = (frame.origin(), frame.axis(), frame.u_ref());
+            let at = |p: Vec3<f64>| {
+                let w = Point3::new(p.x, p.y, p.z) - centre;
+                w.dot(axis.cross(u)).atan2(w.dot(u)).rem_euclid(TAU)
+            };
+            let (a0, mut a1) = (at(from), at(to));
+            while a1 <= a0 {
+                a1 += TAU;
+            }
+            LoopEdge::hand_built(c, a0, a1, fwd, 0, 1)
+        };
+        let lp = vec![edge(n1, d, ends[0], ends[1], true), {
+            let mut e = edge(n2, d * n1.dot(n2), ends[0], ends[1], false);
+            (e.start, e.end) = (1, 0);
+            e
+        }];
+        let got = run(&[lp], true, band);
+        for l in &got {
+            let Err(
+                why @ Unread::Side {
+                    why: SideUnread::Cusp(_),
+                    ..
+                },
+            ) = &l.lies
+            else {
+                panic!("{:?}: a cusp the band holds, {:?}", l.singularity, l.lies);
+            };
+            let text = geom_brep::chart_singularity::Undecided::of(why)
+                .expect("a side is no exempt reading")
+                .recourse(geom_brep::recourse::Reading::AtRest);
+            assert!(
+                text.contains("widen the face where its boundary passes it")
+                    && text.contains("tighten the tolerance below"),
+                "{:?}: {text}",
+                l.singularity
+            );
+        }
     }
 
     /// A tiny deterministic generator.
@@ -1266,12 +1461,14 @@ mod small_arc_fuzz {
     #[test]
     fn small_arc_stars_read_their_poles_in_closed_form() {
         let t = fuzz(false, 1500, 0xD1);
-        // A lens whose tips are exact cusps leaves the closed form for
-        // the walk, which may leave its side undecided: a few at most.
-        let undecided = t.straddle + t.banded + t.lp + t.carrier;
+        // A sliver the band holds (a junction whose two arcs stand within
+        // it of each other) is refused by the closed form's cusp premise
+        // and counted `banded`; what is left undecided by the walk or a
+        // turning short of a whole turn is a few at most.
+        let undecided = t.straddle + t.lp + t.carrier;
         assert!(
             undecided * 50 < t.right,
-            "the closed form decides nearly every side: {t:?}"
+            "the closed form decides nearly every side the band does not hold: {t:?}"
         );
     }
 

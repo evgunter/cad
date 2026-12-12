@@ -168,9 +168,9 @@ fn the_seamed_cap_measures_the_spherical_cap() {
 /// a full rim with an extra half arc: each loop's last arc ends away
 /// from its first one's start, and the arm refuses on its own closure
 /// decide. The same full rim stated twice closes but runs round twice:
-/// no simple loop, which the arm does not decide (`curved::sphere_loop`'s
-/// docs). It answers the formula's value, `R²·2π(1 − 2 sin v₀)` — the
-/// residual this row pins, red the day simplicity is decided.
+/// its two edges are one curve, which the junctions' cusp premise reads
+/// as the census does, their largest distance apart Zero
+/// (`props_sphere_loop_cusp`), and refuses.
 #[test]
 fn a_rim_that_does_not_close_bounds_nothing() {
     let v0 = 0.5_f64;
@@ -191,18 +191,18 @@ fn a_rim_that_does_not_close_bounds_nothing() {
             "{name}"
         );
     }
-    let twice = curved_face(
-        &sphere(),
-        &[rim(v0, 0.0, TAU, 0, 0), rim(v0, 0.0, TAU, 0, 0)],
-        true,
-        band(),
-    )
-    .expect("the doubled rim is answered")
-    .area;
-    let formula = TAU * RS * RS * (1.0 - 2.0 * v0.sin());
-    assert!(
-        (twice - formula).abs() / formula < 1e-12,
-        "the same full rim stated twice: {twice} vs {formula}"
+    assert_eq!(
+        curved_face(
+            &sphere(),
+            &[rim(v0, 0.0, TAU, 0, 0), rim(v0, 0.0, TAU, 0, 0)],
+            true,
+            band(),
+        )
+        .map(|_| ()),
+        Err(PropsError::SphereLoop {
+            what: "props_sphere_loop_cusp"
+        }),
+        "the same full rim stated twice"
     );
 }
 
@@ -440,7 +440,7 @@ fn the_recorded_verdicts_are_a_face_fact_under_re_anchoring() {
 /// side:** the two poles read on opposite sides of the rim
 /// (`props_sphere_pole_winding`, once `Positive` and once `Negative`),
 /// each off a whole circle's projection (`props_sphere_pole_arc_full`)
-/// from a pole off the rim's plane (`props_sphere_pole_plane`), beside
+/// from a pole off the rim's circle (`props_sphere_pole_circle`), beside
 /// the loop's own premises and the area range it measures under.
 #[test]
 fn the_rim_only_cap_records_two_opposite_pole_readings() {
@@ -452,10 +452,9 @@ fn the_rim_only_cap_records_two_opposite_pole_readings() {
         ("props_sphere_circle_fit Zero", 1),
         ("props_sphere_circle_on Zero", 1),
         ("props_sphere_loop_area Positive", 1),
-        ("props_sphere_loop_cusp Positive", 1),
         ("props_sphere_pole_arc_full Zero", 2),
-        ("props_sphere_pole_plane Negative", 1),
-        ("props_sphere_pole_plane Positive", 1),
+        ("props_sphere_pole_circle Negative", 1),
+        ("props_sphere_pole_circle Positive", 1),
         ("props_sphere_pole_winding Negative", 1),
         ("props_sphere_pole_winding Positive", 1),
     ]
@@ -624,35 +623,35 @@ fn half_cap_with_a_pole_off_its_equator(th: f64, off: f64) -> (Surface<f64>, Vec
     (s, vec![equator, rim])
 }
 
-/// **A pole in the band of a great carrier's plane leaves the loop
-/// unread** (review of PR 4573, R1 N2) — the residual
-/// `MaterialSign::Unencoded` documents beside its two faces. A pole
-/// whose offset from a great (or near-great) carrier's plane lands in
-/// the ambiguity band escalates `props_sphere_pole_plane`, and the
-/// other pole, its antipode, is the same distance from that plane on
-/// the other side, so it escalates too: neither pole is read, and the
-/// loop answers `Unencoded` though the face holds neither. The face
-/// then measures under its bit alone, the wrong bit included.
+/// **A pole in the band of a great carrier's arc is unread, and its
+/// antipode encodes the side.** The pole's distance to the equator's
+/// circle lands in the ambiguity band over the equator arc, so it is in
+/// band of the loop and reads no side. Its antipode is the same distance
+/// from that circle but a quarter turn clear of the arc: the arc's
+/// circulation about it is unread, which its image's sweep, under half
+/// a turn, does not need, so it reads right of the loop. The face is the
+/// left side, measured under that bit and refused under the other.
 #[test]
-fn a_pole_in_the_band_of_a_great_carriers_plane_leaves_the_loop_unread() {
+fn a_pole_in_the_band_of_a_great_carriers_arc_leaves_its_antipode_to_read() {
     let b = band();
     let th = 0.5_f64;
     let off = (b.zero() * b.escalate()).sqrt() / RS;
     let (s, edges) = half_cap_with_a_pole_off_its_equator(th, off);
     assert_eq!(
         boundary_material_sign(&s, &edges, b),
-        Ok(MaterialSign::Unencoded)
+        Ok(MaterialSign::Encoded(Sign::Positive))
     );
     let face = RS * RS * PI * (1.0 - th.cos());
-    let complement = 4.0 * PI * RS * RS - face;
-    for (sense, want) in [(true, face), (false, complement)] {
-        let fc = curved_face(&s, &edges, sense, b).expect("measured under its bit");
-        assert!(
-            (fc.area - want).abs() < 1e-9 * want,
-            "sense {sense}: area {} != {want}",
-            fc.area
-        );
-    }
+    let fc = curved_face(&s, &edges, true, b).expect("the half-cap");
+    assert!(
+        (fc.area - face).abs() < 1e-9 * face,
+        "area {} != {face}",
+        fc.area
+    );
+    assert_eq!(
+        curved_face(&s, &edges, false, b).map(|c| c.area),
+        Err(PropsError::SenseContradicted)
+    );
 }
 
 /// **A pole near the loop, but past the band, encodes the side.** The
