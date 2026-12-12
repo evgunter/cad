@@ -3140,21 +3140,26 @@ fn cone_apex_plane<T: Decide>(
     let a2 = cone_frame.axis();
     let onto = |a: Vec3<T>| a.turned_toward(g);
     let (b1, b2) = (onto(a1), onto(a2));
-    // Nearly coaxial past what the axes can place the rulings to
-    // (`fan::conditioned`): no frame is read.
-    match super::fan::conditioned(b1.cross(b2).norm(), reach.lever_from(apex), band)
-        .map_err(|diag| BooleanError::coincidence(Coincide::Section, DeclarationRead::Moot, diag))?
+    // Coaxial at the band, the rulings have no plane to span: no frame
+    // is read.
+    let axes = match geom_brep::ApartAxes::posed(
+        "bool_join_apex_coaxial",
+        (b1, b2),
+        reach.lever_from(apex),
+        band,
+    )
+    .map_err(|diag| BooleanError::coincidence(Coincide::Section, DeclarationRead::Moot, diag))?
     {
-        super::fan::Conditioned::Read => {}
-        super::fan::Conditioned::Unread => {
+        geom_brep::AxesPose::Apart(axes) => axes,
+        geom_brep::AxesPose::Coaxial(_) => {
             return Err(frame_refusal(
                 FrameError::NoArm,
                 (one_face, one),
                 (two_face, two),
             ));
         }
-    }
-    let m = geom_brep::cone_cone_apex_meeting((b1, h1.cos()), (b2, h2.cos()));
+    };
+    let m = geom_brep::cone_cone_apex_meeting(axes, (h1.get(), h2.get()));
     UnitVec3::levered(
         m.base.cross(m.across),
         "bool_join_cone_apex_plane",
@@ -8204,24 +8209,34 @@ mod apex_plane_rows {
         }
     }
 
-    /// **The plane two cones through one apex cross in is read only where
-    /// their axes place their rulings** ([`cone_apex_plane`], through
-    /// `fan::conditioned`): the 0.5 rad cone against itself tilted `1e-3`
-    /// spans its rulings' plane; tilted `2e-8`, past what `arm·4u/s` reads
-    /// to a fixed 1e-9 band (pinned, so the row reads alike at every ε), it refuses the frame by name
-    /// (`GermFrameUnsupported`).
+    /// **The plane two cones through one apex cross in is read wherever
+    /// their axes stand apart at the band** ([`cone_apex_plane`],
+    /// `bool_join_apex_coaxial`): the 0.5 rad cone against itself tilted `1e-3`
+    /// or `2e-8` (`2e-8` past a fixed `1e-8` escalation at the unit
+    /// reach, pinned so the row reads alike at every ε) spans its rulings'
+    /// plane, the one square to the axes' difference; tilted `5e-10`, coaxial at the
+    /// band, it refuses the frame by name (`GermFrameUnsupported`).
     #[test]
-    fn two_cones_rulings_plane_is_read_only_where_their_axes_place_it() {
+    fn two_cones_rulings_plane_is_read_where_their_axes_stand_apart() {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let up = Vec3::new(0.0, 1.0, 0.0);
         let tilted = |t: f64| Vec3::new(t.sin(), t.cos(), 0.0);
         let g = Vec3::new(0.0, -(0.5f64.cos()), 0.5f64.sin());
         let reach = geom_brep::ExtentBall::fixture(Point3::origin(), 1.0);
         let (fa, fb) = (FaceKey::default(), FaceKey::default());
-        let (one, near, nearer) = (cone(up), cone(tilted(1e-3)), cone(tilted(2e-8)));
-        assert!(cone_apex_plane((fa, &one), (fb, &near), g, reach, band).is_ok());
+        let one = cone(up);
+        for t in [1e-3, 2e-8] {
+            let (_, n) = cone_apex_plane((fa, &one), (fb, &cone(tilted(t))), g, reach, band)
+                .unwrap_or_else(|e| panic!("tilted {t:e}: {e:?}"));
+            let apart = Vec3::new((0.5 * t).cos(), -(0.5 * t).sin(), 0.0);
+            let square = n.get().cross(apart).norm();
+            assert!(
+                square <= 1e-12,
+                "tilted {t:e}: {n:?} is not along {apart:?}"
+            );
+        }
         assert!(matches!(
-            cone_apex_plane((fa, &one), (fb, &nearer), g, reach, band),
+            cone_apex_plane((fa, &one), (fb, &cone(tilted(5e-10))), g, reach, band),
             Err(BooleanError::GermFrameUnsupported { .. })
         ));
     }

@@ -343,20 +343,6 @@ pub fn plane_offset<T: Real>(origin: Point3<T>, normal: Vec3<T>, q: Point3<T>) -
     )
 }
 
-/// The plain formula `(q − origin)·normal` with a first-order bound on
-/// its own rounding, its inputs exact ([`geom_core::running`]).
-#[must_use]
-pub fn plane_offset_rounded<T: Real>(
-    origin: Point3<T>,
-    normal: Vec3<T>,
-    q: Point3<T>,
-) -> geom_core::running::Rounded<T> {
-    use geom_core::running::{self, Rounded};
-    let d = [(q.x, origin.x), (q.y, origin.y), (q.z, origin.z)]
-        .map(|(a, b)| Rounded::exact(a) - Rounded::exact(b));
-    running::dot(d, running::exact_vec(normal))
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {

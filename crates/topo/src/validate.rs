@@ -489,8 +489,8 @@ pub(crate) fn decide_positive<T: Decide, A: geom_core::MarginTerms>(
 /// share of the band. This is an amplification
 /// share, kept until `work/oneround/site-rounding-charges-owed-a-re-posing.md`
 /// re-poses the readings that need it: a reading whose chain amplifies
-/// its rounding past the run's admission rule — a quotient by a small
-/// sine, a section carrier stored far from its arc — is typed as the
+/// its rounding past the run's admission rule (a section carrier stored
+/// far from its arc) is typed as the
 /// input's, with its lever, only where this admits it; past it, no lever
 /// is offered. A reading whose rounding is a short chain on in-box
 /// coordinates (a line chord's residual,

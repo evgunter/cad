@@ -514,6 +514,8 @@ mod sheets_part_on_slanted_rims;
 mod shellfix1_bitdump;
 #[path = "shellfix1_r1_probes.rs"]
 mod shellfix1_r1_probes;
+#[path = "sine_pose_battery.rs"]
+mod sine_pose_battery;
 #[path = "spheres_crossing_off_every_edge.rs"]
 mod spheres_crossing_off_every_edge;
 #[path = "spiric_faces_fuzz.rs"]

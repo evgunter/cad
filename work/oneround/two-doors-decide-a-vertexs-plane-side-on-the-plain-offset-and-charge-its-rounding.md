@@ -2,10 +2,12 @@
 id: two-doors-decide-a-vertexs-plane-side-on-the-plain-offset-and-charge-its-rounding
 kind: issue
 title: Two doors decide a vertex's plane side on the plain offset (q − o)·n and charge its rounding, where plane_offset is now posed compensated
-status: open
+status: closed
 opened: 2026-11-22
 priority: P2
 cost: M
+branch: oneround/sine-pose
+closed: 2026-12-11
 ---
 
 
@@ -36,3 +38,10 @@ drop the bound; `plane_offset_rounded` then has no caller.
 
 Both doors read `geom::plane_offset`, no charge rides on the offset,
 and `plane_offset_rounded` is deleted.
+
+## Settled (2026-12-11, `oneround/sine-pose`)
+
+Both doors read `geom::plane_offset`: `classify_vertices_margined` decides
+`split_vertex_side` on it, and `vertex_section::Offset` holds it as a
+plain value. No charge rides on the offset, and `plane_offset_rounded`
+is deleted.

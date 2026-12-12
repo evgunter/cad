@@ -229,11 +229,13 @@ pub use implicit::{
     implicit_section_acceleration, min_radius_of_curvature, min_radius_of_curvature_toward,
     one_sheet_radius, ring_floor,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use intersect::apex_ruling_miss;
 pub use intersect::{
-    ApexFansMeeting, ConeCylinderSection, ConeSphereSection, ConeTorusSection, ConicArcError,
-    ConicBranch, EqualCylinderSection, OpenConic, OpenConicSection, PairRoute, ParallelAxes,
-    PlaneConeSection, PlaneCylinderSection, PlanePlaneSection, PlaneSite, PlaneSphereSection,
-    PlaneTorusSection, Rung, SectionError, SectionPlane, SphereSphereSection,
+    ApartAxes, ApexFansMeeting, AxesPose, ConeCylinderSection, ConeSphereSection, ConeTorusSection,
+    ConicArcError, ConicBranch, EqualCylinderSection, OpenConic, OpenConicSection, PairRoute,
+    ParallelAxes, PlaneConeSection, PlaneCylinderSection, PlanePlaneSection, PlaneSite,
+    PlaneSphereSection, PlaneTorusSection, Rung, SectionError, SectionPlane, SphereSphereSection,
     cone_cone_apex_meeting, cone_cylinder_section, cone_plane_apex_extrema, cone_sphere_section,
     cone_torus_section, cylinder_axes_coplanar, cylinder_axes_parallel, cylinder_cylinder_section,
     parallel_axes_at, plane_cone_apex_extrema, plane_cone_section, plane_cylinder_section,

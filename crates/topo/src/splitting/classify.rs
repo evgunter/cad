@@ -261,10 +261,10 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
     let mut offsets = SecondaryMap::new();
     let mut zero = Vec::new();
     for (vertex_key, p) in body.vertex_points() {
-        let offset = geom::plane_offset_rounded(plane.origin, plane.normal.get(), p);
+        let offset = geom::plane_offset(plane.origin, plane.normal.get(), p);
         let decided = crate::validate::decide_reported(
             "split_vertex_side",
-            geom_core::Margin::of(offset.value),
+            geom_core::Margin::of(offset),
             band,
         )
         .map_err(|diag| SplitReduceError::SliverVertex {
@@ -318,6 +318,15 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
                 diag,
             },
             VertexRefusal::Walk(e) => e,
+            VertexRefusal::Tangent { face, .. } => SplitReduceError::TangencyUnsupported {
+                face,
+                vertex: vertex_key,
+            },
+            VertexRefusal::TangencyUndecided(diag) => SplitReduceError::SliverSection {
+                vertex: vertex_key,
+                diag,
+            },
+            VertexRefusal::Reach { face, why } => SplitReduceError::UncoveredFace { face, why },
             VertexRefusal::Star(fault) => fault.split_refusal(vertex_key, band),
             VertexRefusal::Side { face, diag } => SplitReduceError::SliverSector {
                 vertex: vertex_key,

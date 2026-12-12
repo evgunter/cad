@@ -229,9 +229,9 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("spline_trim_weight", &BOOLEAN),
     ("stands_across_meeting", &BOOLEAN),
     ("tangent_lump_senses", &BOOLEAN),
-    ("vertex_section_clear", &BOOLEAN),
     ("vertex_section_side", &BOOLEAN),
-    ("vertex_section_resolution", &BOOLEAN),
+    ("vertex_section_sine", &BOOLEAN),
+    ("vertex_section_sine_straddle", &BOOLEAN),
     // The sector side the boolean's sectors and the split's rules both
     // read; the boolean's is the first door to raise it.
     ("enters_material", &BOOLEAN),
@@ -301,7 +301,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("side_as"),
     NameCarrier::Call("left_as"),
     NameCarrier::Call("slots_as"),
-    NameCarrier::Const("VERTEX_SECTION_RESOLUTION"),
     NameCarrier::Const("SECTION_PIN_RESOLUTION"),
     NameCarrier::Const("CROSS_TURN"),
     NameCarrier::Const("ARM_INF"),
@@ -460,8 +459,9 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("TRACE_PLANE_LEAD"),
     NameCarrier::Const("TRACE_PLANE_MISSES"),
     NameCarrier::Const("CELL_REGION_VERTEX"),
-    NameCarrier::Const("VERTEX_SECTION_CLEAR"),
     NameCarrier::Const("VERTEX_SECTION_SIDE"),
+    NameCarrier::Const("VERTEX_SECTION_SINE"),
+    NameCarrier::Const("VERTEX_SECTION_SINE_STRADDLE"),
     // The star's germ line and order (`star/cut.rs`, `star/order.rs`).
     NameCarrier::Const("GERM_LINE"),
     NameCarrier::Const("GERM_ORDER"),
