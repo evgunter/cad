@@ -2650,7 +2650,7 @@ where
                                     y,
                                     Axes::Metric,
                                     refine,
-                                    near.map(|n| (n, band.get())),
+                                    near.map(|n| (n, band.escalate())),
                                     floor,
                                 )
                                 .map(|(p, q)| [fresh(p), fresh(q)])
