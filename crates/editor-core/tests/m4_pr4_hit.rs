@@ -46,6 +46,7 @@ fn bodies_of(payload: &ValuePayload<f64>) -> Vec<(u32, &Body<f64>)> {
             out
         }
         ValuePayload::Profile(_)
+        | ValuePayload::Path(_)
         // Neither sink denotes a body, so neither offers an entity to
         // invert.
         | ValuePayload::Measure { .. }

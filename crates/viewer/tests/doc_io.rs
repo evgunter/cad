@@ -196,7 +196,7 @@ fn opening_a_file_that_is_not_a_document_refuses_at_the_persistence_door() {
 ///
 /// The file is the tour's `gallery` mode output for the ring scene,
 /// committed verbatim — so this suite's rows over it are the
-/// acceptance walk (open a gallery `.pncad`, see its feature tree
+/// acceptance walk (open a gallery `.pncad`, see its recipe graph
 /// with live statuses, save it back) with the dialog and the window
 /// taken out. The fixture and its ε re-stamp live in `common`
 /// (`common::GALLERY_RING` / `common::gallery_ring_at`) now that a

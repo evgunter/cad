@@ -235,3 +235,9 @@ fails at the box scalar with no escalation
 A parting at the nominal need not part a driven leaf: `boss_union`
 over a box of ±1e-15 m bisects instead, its box lane escalating first
 (256 leaves, every one `Budget`); the others were not driven. (BOXFINISH parted-gate lane)
+
+**Added with main's `path_sweeps` (2026-12-12, main `6de718b296`):**
+the corpus's new sweep document parts at the nominal, `f64` logging
+`pcurve_loop_branch` Negative (choice) where the box lane logs
+`pcurve_cylinder_chart_axial` Zero (choice). Untraced; listed beside
+this row in the parity test. (BOXFINISH parted-gate lane)

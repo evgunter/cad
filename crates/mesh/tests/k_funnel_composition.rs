@@ -62,10 +62,10 @@ fn pool(threads: usize) -> rayon::ThreadPool {
 
 #[test]
 fn the_k_funnel_records_the_same_sequence_at_every_thread_count() {
-    // A body whose lanes decide predicates: the rounded prism's walls
-    // take the curved lane, whose chart doors and sizing classify
-    // through `k_stats::decide`.
-    let body = rounded_prism();
+    // A body whose lanes decide predicates: the cone's face reads its
+    // apex at each vertex (`trimmed::singular_vertices`), through
+    // `k_stats::decide`.
+    let body = cone();
     let delta = 0.05;
 
     // THE REFERENCE: the whole pass on the bracket's own thread. A
@@ -124,7 +124,7 @@ fn the_k_funnel_records_the_same_sequence_at_every_thread_count() {
 #[cfg(feature = "probe")]
 #[test]
 fn the_probe_sink_is_unreachable_from_this_crate() {
-    let body = rounded_prism();
+    let body = cone();
     geom_core::k_stats::start_recording();
     let bracket = Bracket::open();
     let _ = mesh::tessellate(&body, 0.05, Tol::witness());

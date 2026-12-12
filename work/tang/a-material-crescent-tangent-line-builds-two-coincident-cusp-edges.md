@@ -97,3 +97,7 @@ row), at rest and turned, at ε default, 1e-6 and 1e-12
 owe two coincident cusp edges along the circle, cutting the face they
 lie in in two (no ring, no slit). Whoever builds the line form builds
 the closed one beside it.
+
+## 2026-12-07 — two more poses in the seam form (SPLICE, PR 8706)
+
+The aligned boss beside a holed plate and the bore inside a disc with aligned caps now build their ∩ in the seam form TANG's `a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material` tracks: each operand's own edge on the tangent line plus an edge–edge record, its crescents material. They are pinned there as witnesses.

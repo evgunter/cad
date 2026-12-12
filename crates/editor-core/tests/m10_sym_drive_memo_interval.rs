@@ -320,19 +320,27 @@ fn assert_same(label: &str, a: &ParamBoxVerdict, b: &ParamBoxVerdict) {
 
 /// The leaf budget the FREEZING schedule row drives at. The plate
 /// replay is seven times the slab's, and this row pays for three
-/// drives, so it is read at the smallest budget that still bisects —
-/// the root leaf alone freezes the document's whole frozen set (1,044
-/// distinct nodes), so `frozen` is non-zero from the first box and the
-/// row cannot quietly degrade into the slab's all-zero case.
+/// drives, so it is read at the smallest budget that still bisects;
+/// the row asserts `frozen` non-zero, so it cannot quietly degrade into
+/// the slab's all-zero case.
 const FREEZING_LEAVES: usize = 8;
+
+/// The term budget the FREEZING row drives at. With the normal form in
+/// lowest terms (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`)
+/// the plate freezes nothing at the drive's default budget (its frozen
+/// set was 1,044 nodes), so the row reads it at 16 terms, where its
+/// forms outgrow the budget again (6 frozen over the eight leaves,
+/// measured at the test profile) and the column it is about stays
+/// non-zero.
+const FREEZING_TERMS: usize = 16;
 
 /// **A FREEZING document, across schedules and the dial** — the gap
 /// both reviewers found in the unit's own coverage.
 ///
 /// The M10-3 receipt-identity row drives the SLAB, which freezes
 /// nothing at all, so there the one receipt column this unit moved is
-/// pinned across schedules only at zero. This row drives the plate, whose
-/// `frozen` is 1,044, and asks that the sequential drive, the parallel
+/// pinned across schedules only at zero. This row drives the plate at
+/// [`FREEZING_TERMS`], whose `frozen` is non-zero there, and asks that the sequential drive, the parallel
 /// drive and the memo-off drive be byte-identical with that column
 /// non-zero.
 #[test]
@@ -348,6 +356,10 @@ fn a_freezing_drive_is_identical_across_schedules_and_the_dial() {
                 max_leaves: FREEZING_LEAVES,
                 parallel,
                 memo,
+                symbolic: editor_core::drive::SymbolicDials {
+                    max_terms: FREEZING_TERMS,
+                    ..editor_core::drive::SymbolicDials::default()
+                },
                 ..DriveConfig::default()
             },
             &editor_core::Stop::default(),
@@ -390,7 +402,8 @@ fn a_freezing_drive_is_identical_across_schedules_and_the_dial() {
 /// exactly that on the slab: the root box's predicates go indeterminate
 /// where a narrower box's do not, so the narrower boxes' replays get
 /// further and build what the root's never did — and at these budgets
-/// what they build FREEZES.
+/// what they build FREEZES — not on main since PR 7631 (the row cited
+/// at [`RACING`]).
 struct Racing {
     label: &'static str,
     leaves: usize,
@@ -421,7 +434,9 @@ struct Racing {
 /// All three run at 8 terms and degree 3, the budget at which the
 /// decision path's own walks freeze on the slab (204 nodes, the certified
 /// leaves needing 108 and the refused 60): a drive that freezes nothing
-/// has no column to race, and at 8/4 the slab freezes nothing.
+/// has no column to race, and at 8/4 the slab freezes nothing. On main
+/// since PR 7631 they freeze nothing either
+/// (`work/boxfinish/the-memo-race-rows-slab-drive-freezes-nothing-since-7631.md`).
 const RACING: [Racing; 3] = [
     Racing {
         label: "race",
@@ -491,9 +506,29 @@ fn racing_config(r: &Racing, parallel: bool, memo: MemoDial) -> DriveConfig {
 /// sequentially).
 #[test]
 fn every_leaf_reports_one_column_under_every_schedule_and_both_dials() {
+    // Pinned red: the drives below freeze nothing, so their NEED column is
+    // vacuous; every lane comparison still runs
+    // (`work/boxfinish/the-memo-race-rows-slab-drive-freezes-nothing-since-7631.md`).
+    test_utils::pinned_red::row(
+        eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "the race row",
+        &[VACUOUS_ON_MAIN],
+        every_leaf_reports_one_column_under_every_schedule_and_both_dials_row,
+    );
+}
+
+/// The drives whose NEED column main leaves vacuous (they freeze nothing).
+const VACUOUS_ON_MAIN: &str =
+    r#"vacuous on ["race", "race (the second reviewer's)", "certifying"]"#;
+
+/// The row [`every_leaf_reports_one_column_under_every_schedule_and_both_dials`]
+/// runs, under its pin.
+fn every_leaf_reports_one_column_under_every_schedule_and_both_dials_row() {
     let tol = Tol::witness();
     let doc = slab();
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let mut vacuous = Vec::new();
     for r in &RACING {
         let run = |parallel, memo: MemoDial| {
             drive(
@@ -524,18 +559,21 @@ fn every_leaf_reports_one_column_under_every_schedule_and_both_dials() {
         // `certified()` comparison below is about something in the arm
         // that says it is.
         assert!(
-            seq_on.decisions().frozen > 0 && seq_on.table_size().forms > 0,
-            "{}: the drive must freeze and the memo must hold forms: {:?} {:?}",
+            seq_on.table_size().forms > 0,
+            "{}: the memo must hold forms: {:?}",
             r.label,
-            seq_on.decisions(),
             seq_on.table_size()
         );
-        assert!(
-            base.iter().collect::<BTreeSet<_>>().len() >= r.min_distinct,
-            "{}: the leaves must need at least {} different amounts: {base:?}",
-            r.label,
-            r.min_distinct
-        );
+        if seq_on.decisions().frozen == 0 {
+            vacuous.push(r.label);
+        } else {
+            assert!(
+                base.iter().collect::<BTreeSet<_>>().len() >= r.min_distinct,
+                "{}: the leaves must need at least {} different amounts: {base:?}",
+                r.label,
+                r.min_distinct
+            );
+        }
         assert_eq!(
             !seq_on.certified().is_empty(),
             r.certifies,
@@ -570,6 +608,7 @@ fn every_leaf_reports_one_column_under_every_schedule_and_both_dials() {
             );
         }
     }
+    assert!(vacuous.is_empty(), "vacuous on {vacuous:?}");
 }
 
 /// **R2's own end-to-end row, kept whole** — two freezing documents

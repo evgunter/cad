@@ -145,6 +145,40 @@ Ev made it (2026-09-06, PR 2067):
 A later reader who finds the weighing has changed — a second real gap, or
 `dylint` on stable — proposes a revision to this page, discussed with Ev first.
 
+## What a census compares the tree against
+
+A census is a gate or test that reads source text and checks it against a
+rule. It never checks it against a checked-in copy of what the tree already
+says: an exact count per file or crate, a roster of names, or a snapshot. A
+copy is one fact held twice and kept in step by hand. A correct new site reds
+exactly like a careless one, both are fixed by editing the copy, and two
+branches that each edit it merge to a number neither tree holds. What a census
+holds instead depends on what kind of thing its subject is.
+
+- **A hazard site**: a use that needs a decision each time. Where a type or an
+  API can make the hazard a compile error, that is the check, and the census
+  goes. Otherwise the site carries its decision where it is written:
+  - when the hazard is a named item, it is listed in `clippy.toml`
+    `disallowed-methods`/`disallowed-types` and allowed at the site by
+    `#[expect(clippy::disallowed_methods, reason = "<class>: <why>")]`, which
+    clippy resolves through renames and reds once it is stale;
+  - when no name catches it (a constant, a pattern, a bound), the site carries
+    `// <census>: <class> — <why>` on its line or on the comment lines above it
+    in the same statement, read by one `lib.sh` helper. That helper reds on an
+    unmarked site, on an unknown class and on a marker with no site under it.
+- **A debt list**: sites already ruled wrong and waiting to move. The gate runs
+  its counter on the merge base's tree and on the change's tree, and reds when a
+  (kind, file) count rises. A fall edits nothing. A rise the rule sanctions is
+  marked at its site with the `work/` row that owns it. The list ends when the
+  move lands, and the gate is deleted with it.
+- **A second copy of a surface** (a binding roster, a tag inventory): the
+  conventional part is derived from the code it restates. Only the real
+  exceptions are written down, each at its site with its reason.
+
+A source-reading check is a gate here, or a clippy lint, never a test in
+nextest's slow set: the slow set runs a test on the PRs that edit its file, and
+the PR that adds a site to a census does not.
+
 ## What a gate proves, and what it does not
 
 The `lint` job runs the gates only when the change filter's `run_build` is

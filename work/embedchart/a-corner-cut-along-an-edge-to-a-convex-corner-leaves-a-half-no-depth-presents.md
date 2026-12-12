@@ -2,7 +2,9 @@
 id: a-corner-cut-along-an-edge-to-a-convex-corner-leaves-a-half-no-depth-presents
 kind: issue
 title: The walk's cut at a reflex chart corner runs along the corner's own edge, so the half beyond holds the edge's far vertex, a convex corner, on its side and is never presented: the revolved notch refuses at the depth floor at f64
-status: open
+status: closed
+closed: 2026-12-06
+pr: 8554
 opened: 2026-12-06
 priority: P0
 cost: M
@@ -16,7 +18,10 @@ unmerged unit `embed/near-run` (`crates/topo/src/near_run_bodies/rows.rs`
 at `c96eff0be2`, the row `the_controls_are_embedded_whole`).
 
 **A valid body that main certified `Embedded` is refused on main.**
-`the_revolved_notch(clear(), [0.0; 3])` at `ε = 1e-9`, `f64`:
+`the_revolved_notch(clear(), [0.0; 3])` at `ε = 1e-9`, `f64`, on main
+to `14a2725533`; on `e0acee482` the same refusal is
+`the_revolved_notch(clear(), [100.0, -100.0, 100.0])` (a hundred units
+out) alone, and the body as built is `Embedded`:
 
     Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(2v1),
                           shared: Edge(EdgeKey(3v1)), arm: Departure })
@@ -168,5 +173,107 @@ Not settled:
 3. Run `cargo nextest run -p topo -E
    'test(/near_run_bodies::at_f64::rows::the_controls_are_embedded_whole/)'`.
 
+On `e0acee482` that row fails on its "a hundred units out" read, its
+as-built read passing. The witness is that one pose at `f64` alone (at
+`Interval`, and in the other poses, the edge's end and the extent agree
+within `few_ulps`), so a change of rounding anywhere in the lift loses
+it without a sign. `revolved_notch_bodies` (PR 8554) asks every pose at
+both scalars.
+
 Before PR 8072, `Size::fixture` does not exist: there the circle's
 radius is a bare `T`.
+
+### More witnesses (EMBEDCORNER's `embedcorner/brick-steep-end`, 2026-12-06)
+
+**The brick, at a vertex alone: read on EMBEDCORNER's side.**
+`sweep::all band_planar_oblique_fillet::a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose`
+turned red at PR 8309 (bisected; it passes with `split_by` taking the
+midpoint). It is this row's mechanism:
+- `corner_cut` cuts the fillet cylinder's cell at the reflex corner
+  `17v1`'s line `v = −0.85`;
+- that line is the edge `24v1` along its whole length;
+- the edge's far end `18v1`, a convex corner of the line and a curve
+  that face `10v1` shares with the plane `12v1` alone, lands on the
+  cells' common side.
+
+The cells below the line meet the corner's quadrant only along its
+axis, and `quadrant` refused a range of no width there. EMBEDCORNER's
+fix mirrors `R` across the line there (`past_line`). The full trace is in
+`work/embedcorner/main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-vertex-at-f64.md`.
+It does not read this row's notch: that is a shared edge with two
+lines at the far corner, not `quadrant`'s line–curve or curve–curve
+corner at a vertex alone.
+
+**Two census bodies the cut refuses at a shared edge, unread.** These
+come from EMBED's census door (`TMP_GATE` at `validate`, the 90 census
+tests, dev opt-level 1). Main `f6f1dd25ae` was compared with the same
+tree with `split_by` taking the midpoint:
+- `a_ruling_through_a_box_corner_edge::a_wall_through_a_box_edge_builds_every_op_but_the_ring`:
+  2 asks `Embedded → Refused(Uncertified { shared: Edge, arm: Departure })`;
+- `parallel_cylinder_join::a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew`:
+  6 asks, the same;
+- the cut's gain, by the same comparison:
+  `parallel_cylinder_join::a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings`,
+  8 asks `Refused → Embedded`.
+
+The census's `Crosses` is byte-identical both ways. EMBEDCORNER's fix
+moves none of these: the census is byte-identical with and without it.
+
+Traced at the depth floor on the box-corner test:
+- the cylinder face's cell is `u ∈ (−0.00307, 6.99e-15)`,
+  `v ∈ (2.998, 3.0)`, at the chart corner `7v1` of the lines `u = 0`
+  (`7v1`'s edge) and `v = 3` (`15v1`);
+- the line `u = 0` lies `7e-15` inside the cell, and `v = 3` is its
+  side;
+- the face is `Local` from `graph` (`graph_read` reads no graph), and
+  the plane partner presents.
+
+That is the shape of
+`a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner`,
+reached here by the cut. Not checked: whether the side at `6.99e-15`
+is the cut's, at the line moved by whole turns to the cell's middle
+(`corner_cut`'s `wrap`), which is not the stored value. `corner_cut`'s
+doc says such a cut "only costs the cell its halving".
+
+### Trace (`embedchart/corner-cut-far-vertex`, 2026-12-06)
+
+On `origin/main` `e0acee482`, the revolved notch a hundred units out at
+`f64`, `S`'s cells past the cut at θ = −0.9 (`u = 5.383185307179583`),
+every depth from 9 to 40:
+
+- `present_chart_in` reads `S`'s sheet `Within(1.00000000125,
+  2.0000000025000007)` on `v`, so the rectangle stops at the extent's
+  top, not the window's (the 2.5e-9 slack is clipped off since PR 8424).
+- The ruling `B1–N1` (`u` line, face below in `u`) is `outside`, at
+  the cell's low side by the touch. Its `v` range ends at
+  `2.0000000024999958`: **4.9e-15 under the rectangle's top**, more
+  than `few_ulps(2) = 3.6e-15`. That end and the extent's are two
+  enclosures of `B1`.
+- The arc `B2–B1` (`v = 2.0000000025`, face below) is `beside`: its
+  edge meets the cell's `u` span only at `B1`, so the cell is on no
+  line's face side.
+- `vacuous` asks the ruling to cover the rectangle's side by its own
+  range. It falls 4.9e-15 short at `B1`, so the cell is `Local`, at
+  every depth, beside `back`'s cell at `B1`.
+
+**The fix is (b)**: `vacuous` runs the touching line's edges on past
+the corner they end at, by its key, to the other line's far bound
+(`run_on`, the run-on `sides_are_the_faces` already reads), so the
+cell is `Vacuous`. The cut
+stays. It is where the defect starts: a cell past a convex corner whose
+side edge ends a rounding short of the other line holds none of the
+face however the walk reached it.
+
+**Why the planar notch holds, and the revolved notch as built**: there
+the edge's end and the extent agree within `few_ulps`, so the edge
+covers the side unaided. A hundred units out the cone's lift rounds
+them 4.9e-15 apart. The slack hypothesis above is not it.
+
+**The census bodies** (box corner, the rod over a long wall) are
+`Embedded` on `e0acee482` before this fix, over every ask through the
+door. A merge between `f6f1dd25ae` and it moved them (PR 8424's clipped
+rectangle is the likely one; not bisected).
+
+## Closed (2026-12-06, PR 8554)
+
+`vacuous` now runs a touching edge's range on past the corner at its end, to the partner line's far bound, through `run_on`. The guard is run_on's direction (toward the partner's non-face side); no convexity is read. The stretch rests on the joint concession: two readings of one vertex, read by its key, as in `sides_are_the_faces`. The cut (`cut_at`/`corner_cut`) is unchanged, and its gain is kept. The revolved notch is ported as `revolved_notch_bodies` and is Embedded in five poses at both scalars at ε 1e-6. Its refusals at smaller ε, which are not the cut's, are filed on EMBED's slate. The tour walk is byte-identical (82/85). Dual review.

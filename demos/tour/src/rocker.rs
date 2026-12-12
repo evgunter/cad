@@ -34,8 +34,7 @@ use pncad::prelude::{
     mass_properties, query, validate_geometric,
 };
 use pncad::profile::{
-    ArcSide, ArcSweep, Center, ConstructedLoop, Open, Radius, SegmentKind, SketchPlane, Start,
-    ValidatedProfile,
+    ArcSide, ArcSweep, Center, ConstructedLoop, Open, Radius, SketchPlane, Start, ValidatedProfile,
 };
 use pncad::sweep::ExtrudeSide;
 use pncad::sweep::{Extruded, Extrusion, extrude};
@@ -145,6 +144,8 @@ fn outline<S: Scalar>(tol: Tol) -> ConstructedLoop<S> {
         // travel is CCW) — and the arrival is straight.
         .arc_fillet(
             Radius {
+                // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+                //   demo's program wrote or computed at f64, entered at the scene's scalar
                 r: S::from_f64(br),
                 side: ArcSide::Left,
             },
@@ -173,6 +174,8 @@ fn outline<S: Scalar>(tol: Tol) -> ConstructedLoop<S> {
         // arrival, again in one verb.
         .arc_fillet(
             Radius {
+                // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+                //   demo's program wrote or computed at f64, entered at the scene's scalar
                 r: S::from_f64(hr),
                 side: ArcSide::Left,
             },
@@ -449,13 +452,7 @@ fn eye_pick_narration(vp: &ValidatedProfile<f64>) -> String {
             blends.len()
         )
     };
-    let SegmentKind::Arc {
-        arc: Arc2 { centre, radius, .. },
-        ..
-    } = blend.kind
-    else {
-        panic!("a fillet is an arc")
-    };
+    let Arc2 { centre, radius, .. } = blend.arc;
     assert!(
         (radius - R_EYE).abs() < 1e-12,
         "the eye fillet is authored at R_EYE"

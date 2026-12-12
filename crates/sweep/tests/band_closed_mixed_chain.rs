@@ -147,7 +147,7 @@ fn plate_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
         .chain(rim_at(&body, H))
         .collect();
     assert_naming_totality(&body, &out, &requested, what);
-    let rec = out.naming.as_ref().expect("the carve's birth records");
+    let rec = &out.naming;
     assert_eq!(
         rec.blends.len(),
         16,
@@ -255,7 +255,7 @@ fn a_rounded_plate_chamfers_all_round_at_pappuss_volume_at_interval() {
 /// from `z = 0.5` up through its top, centred. The floor's rim is the outline, its whole
 /// outer cycle; a concave round there adds `A·(P − 2πd)`.
 fn pocket() -> Body<f64> {
-    use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
+    use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
     let block = sweep::test_support::block::<f64>(3.0, 2.0, 1.0, tol());
     let cut =
         sweep::test_support::finished("the rounded prism", plate::<f64>(1.5, 1.0, 0.5, 1.0), tol());
@@ -263,7 +263,6 @@ fn pocket() -> Body<f64> {
         BooleanOp::Subtract,
         &sweep::test_support::finished("the block", block, tol()),
         &cut,
-        &BooleanInputs::default(),
         SweepStrategy::Realized,
         tol(),
     )
@@ -403,7 +402,7 @@ fn a_rounded_pockets_floor_and_mouth_chamfer_whole() {
 /// the line keeps a sliver of it with no zero (`clearance::extent_of`).
 #[test]
 fn every_edge_of_a_rounded_pocket_filleted_is_embedded_in_every_pose() {
-    use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
+    use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
     use topo::clearance::Embedding;
     fn row<T>(scalar: &str, size: fn(f64) -> T)
     where
@@ -430,7 +429,6 @@ fn every_edge_of_a_rounded_pocket_filleted_is_embedded_in_every_pose() {
                 BooleanOp::Subtract,
                 &sweep::test_support::finished("the block", block, tol()),
                 &cut,
-                &BooleanInputs::default(),
                 SweepStrategy::Realized,
                 tol(),
             )

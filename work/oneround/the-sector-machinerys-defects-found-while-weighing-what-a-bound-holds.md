@@ -40,7 +40,7 @@ Found on 2026-11-23 by the two designers weighing what a sector bound holds (the
 
 - `geom_brep::conic_bend_side`'s `BendBounds::Unbounded` arm decides `0 − |slope · extent|` under `decide_positive`, which can never pass.
 
-**On another slate, noted there too:** `topo::boolean::vtxfac::held_reads` hands `one_carrier` a ball of the pierce's shortest arm where `ConsumedExtent`'s doc requires a ball enclosing both faces; that under-states in the wrong-answer direction for that ladder (`work/heldrecords/pierce-and-rim-balls-are-built-from-an-arm.md`, on PR 7628's branch until it merges).
+**On another slate, noted there too:** `topo::boolean::vtxfac::held_reads` hands `one_carrier` a ball of the pierce's shortest arm where `ConsumedExtent`'s doc requires a ball enclosing both faces; that under-states in the wrong-answer direction for that ladder (`work/heldrecords/pierce-and-rim-balls-are-built-from-an-arm.md`, on PR 7628's branch until it merges). Closed by heldrecords (PR 8470): `one_carrier` reads the pair's extent (`boolean::carrier_pair::pair_extent`), the ball enclosing both faces, pinned by `vtxfac_held_carrier_rows`.
 
 P1 by `work/README.md` Priority (two implementations of one underlying logic; the wrong bounds are latent, with no wrong answer shown).
 
@@ -72,7 +72,6 @@ A read-only agent checked each defect above against `oneround/ev-sector-bound` a
 
 - `side_reader::aimed_ray`'s start at `reach.length() * −2`.
 - `SlitTips`' key is wider than what it marks: `SlitTips::of` inserts `(v, f)` for each shared end and `Orbit::corner` asks it for every corner of that face there. A wrong answer on a valid body is not shown; a body with a boundary edge leaving a slit's root along the slit would settle it.
-- `vtxfac::held_reads` hands `one_carrier` a ball of the shortest arm where `ConsumedExtent`'s doc requires one enclosing both faces. `work/heldrecords/pierce-and-rim-balls-are-built-from-an-arm.md` has the site and not this under-statement.
 - Whether any row reaches `edge_wedge`'s apex arm: not checked.
 
 **Beside the rows:** `tied_vertex::Leaving` (from main on 2026-12-03) is a further form of how an edge leaves a vertex, not built from `Departure::of`, levered at `edge_extent_inf`; `work/embedcorner/a-sides-departure-is-read-twice-levered-two-ways.md` carries it.

@@ -470,7 +470,11 @@ impl<T: Real> Cell<T> {
     /// hair of it, so a turning point on a cut is held by both cells).
     pub(crate) fn new(lo: f64, hi: f64) -> Self {
         use core::f64::consts::{FRAC_PI_2, PI, TAU};
+        // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — Cell::new:
+        //   a cell end read at T (Ruling::reads)
         let (sa, ca) = T::from_computed(lo).sin_cos();
+        // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — Cell::new:
+        //   a cell end read at T (Ruling::reads)
         let (sb, cb) = T::from_computed(hi).sin_cos();
         let (mut cos, mut sin) = (Iv::of(ca, cb), Iv::of(sa, sb));
         let holds = |e: f64| lo - e <= TURN_HAIR && hi - e >= -TURN_HAIR;
@@ -1217,6 +1221,8 @@ impl<T: Real> RuledCone<T> {
         let two = T::from_f64(2.0);
         let q = self.quadratic(cell);
         let mid = self.quadratic(&Cell::at(cell.mid()));
+        // from_computed: owed(bounds-re-enter-t-through-from-computed-with-no-row) — form_ceiling:
+        //   a cell's half width as a T lever of the ceiling, a bound
         let half = T::from_computed(0.5 * cell.width());
         let e = mid.e.size() + q.de.size() * half;
         let value = e / (T::from_f64(4.0) * q.p2.abs().lo);
@@ -2939,6 +2945,8 @@ pub(crate) fn coverage(
     use crate::ssi::enclose::Box3;
     use geom_core::{Bounds as _, Interval, SpanLocate as _};
     let unread = [0.0, core::f64::consts::TAU];
+    // from_computed: owed(constants-spelled-through-from-computed) — coverage: exact f64 rulings
+    //   lifted to concrete Interval, a constant embed spelled as computed
     let lift = Interval::from_computed;
     let p3 = |p: Point3<f64>| Point3::new(lift(p.x), lift(p.y), lift(p.z));
     let v3 = |v: Vec3<f64>| Vec3::new(lift(v.x), lift(v.y), lift(v.z));

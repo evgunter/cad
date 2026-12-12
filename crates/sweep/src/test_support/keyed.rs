@@ -237,7 +237,9 @@ pub fn hemisphere_on_flat_base_at<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> RevolvedBody<T> {
     // A quarter turn: `tan(theta/4)` at `theta = pi/2`.
-    let bulge = T::from_f64(geom_core::Real::tan(core::f64::consts::FRAC_PI_2 / 4.0));
+    let bulge = geom_core::test_support::fixture::<T>(geom_core::Real::tan(
+        core::f64::consts::FRAC_PI_2 / 4.0,
+    ));
     revolved_about_y_at(
         vec![
             (Point2::new(T::zero(), T::zero()), T::zero()),
@@ -399,7 +401,6 @@ pub fn realized(op: BooleanOp, a: &Body<f64>, b: &Body<f64>, tol: Tol) -> Realiz
         op,
         &finished("the fixture's operand A", a.clone(), tol),
         &finished("the fixture's operand B", b.clone(), tol),
-        &BooleanInputs::default(),
         SweepStrategy::Realized,
         tol,
     )

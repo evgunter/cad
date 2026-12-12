@@ -6,9 +6,9 @@
 //!
 //! # 1. Nothing observable moved (the SEAT-4/5 method)
 //!
-//! `Node::Extrude` and `Node::Revolve` build a `verbs::Sweep`, run it
-//! through the profile door and read their birth record out of the
-//! closed record channel. The wire format is pinned by a byte-identical
+//! `Node::Extrude` and `Node::Revolve` build a `verbs::Extrude` and a
+//! `verbs::Revolve`, run each through its profile door and name the
+//! bundle it hands back. The wire format is pinned by a byte-identical
 //! round trip over a document carrying both sweeps, and each
 //! sweep-carrying corpus document's evaluation is pinned to a committed
 //! digest that says WHICH document moved.
@@ -226,7 +226,12 @@ fn both_sweeps_evaluate_in_one_document() {
 /// `work/onecopy/boss-unions-body-moved-at-6710-and-is-pinned-unjudged.md`
 /// and, for PR 7354's later move,
 /// `work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section.md`.
-/// `die`, `cut_cylinder` and `kitchen_sink` are judged.
+/// `cut_cylinder`, `boss_union` and `kitchen_sink` moved again when conic
+/// radii became minted sizes, on
+/// `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`;
+/// `kitchen_sink`'s earlier pin was blessed without that move, on
+/// `work/formwords/kitchen-sinks-pin-from-7938-was-blessed-without-8072s-move-and-is-pinned-unjudged.md`.
+/// `die` is judged.
 ///
 /// `boss_union` moved again when an arc's carrier and wall frames turned
 /// onto the radial its construction recorded
@@ -241,15 +246,10 @@ fn the_sweep_documents_evaluate_to_their_committed_digests() {
     let rows: [(&str, u64); 5] = [
         ("die", 0xb452_9986_25d0_1cab),
         ("corner_table", 0x79a8_e5ee_1be4_a914),
-        // Re-cut: PR 7299 places the x = -0.5 seam's split vertex at cross's root, z one ulp up onto the rounded crossing.
-        ("cut_cylinder", 0x578d_6718_4b8b_6b9f),
-        // Holds PR 7354's move unjudged; SECTCONE owes the judgement
-        // (`work/green/main-red-eleven-editor-core-and-sweep-rows-moved-on-main-after-c390e1f9.md`).
-        ("boss_union", 0x8d1b_fa79_663f_e8f1),
-        // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
-        // its `Instances` value fed `instances` (every per-member node is
-        // `NodeResult::Members`); fed `instances` instead, the old pin holds.
-        ("kitchen_sink", 0x49e9_cbfd_747c_40dd),
+        // This and the two below: pinned unjudged (the doc's `Pinned, unjudged` paragraph).
+        ("cut_cylinder", 0x99c1_525e_17a3_bba9),
+        ("boss_union", 0x38bc_596c_0ed0_7f95),
+        ("kitchen_sink", 0x1981_eade_2e8c_0957),
     ];
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in rows {

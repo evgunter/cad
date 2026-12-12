@@ -102,6 +102,15 @@ use crate::m10_9_pins_interval::measured_studies;
 /// Zero (805 → 833, 1310 → 1324, 1471 → 1527); the ceilings are main's.
 /// The documents read 857, 1356 and 1563, frozen 670, 376 and 59, at ε
 /// 1e-6, 1e-9 and 1e-12.
+///
+/// A station's share is the integers' quotient at `T`, and its form is
+/// the rational (`geom_core::sym::form`, the constant denominator
+/// folded): the link reads 857 symbolic, 670 frozen at ε 1e-9
+/// (2026-12-06). A range's end station is the node `SubRange::at` of one
+/// builds; spelled `n/n` it is another node of the same form, which the
+/// registered-identity door does not reach, and four of the link's
+/// scaffold decisions go numeric (853). Without the fold the link
+/// freezes 721.
 const PAST_THE_CEILING: [(&str, Option<&str>, u64, u64); 5] = [
     ("two_hole_plate", None, 951, 36),
     ("r1_annulus", None, 511, 36),

@@ -294,6 +294,8 @@ fn foot_normal<T: Decide>(
         role,
         last_distance: e.last_distance,
     })?;
+    // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — foot_normal: a foot
+    //   the side's normal is read at, to decide; a place held at T
     let uv = (T::from_computed(foot.u), T::from_computed(foot.v));
     chart_point_normal(chart, sense, uv, p, reach, "dihedral_side_foot", band).map_err(|refusal| {
         match refusal {
@@ -367,6 +369,9 @@ pub fn chart_point_normal<T: Decide>(
 /// The bound is `Real<Value = T>`, "no tangent transport" and nothing
 /// more, as every place step's is: the step decides nothing.
 fn at_place<T: Real<Value = T>>(x: f64) -> T {
+    // from_computed: place-step — dihedral_side::at_place: a chart point a placement chose, stepped
+    //   inside chart_point_normal_at, which exists only at a scalar with no tangent (T:
+    //   Decide<Value = T>)
     T::from_computed(x)
 }
 

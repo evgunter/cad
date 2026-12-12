@@ -176,6 +176,10 @@ witnesses! {
         TWO_LANES,
     ));
     blocks_on_one_floor: corpus::blocks_on_one_floor::document() => None;
+    path_sweeps: corpus::path_sweeps::document() => Some((
+        "pcurve_loop_branch:Negative:Choice", "pcurve_cylinder_chart_axial:Zero:Choice",
+        TWO_LANES,
+    ));
     revolves_on_one_axis: corpus::revolves_on_one_axis::document() => Some((
         "curve_pair_walk_held_end:Zero:Choice", "curve_pair_pose_basin:Positive:Choice",
         TWO_LANES,

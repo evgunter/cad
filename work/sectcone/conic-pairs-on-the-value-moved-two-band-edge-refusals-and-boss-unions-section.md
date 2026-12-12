@@ -86,3 +86,14 @@ re-taken for U4c, where the planar lane reads `cross`. 152 points in
 eight documents moved. Every one is now an enclosure inside the one it
 had, and no outcome or `f64` bit moved. SECTCONE's move stays in the
 pin, still unjudged.
+
+## 2026-12-07 — the split's sibling is red at 1e-12 too (reported by HELDRECORDS' split-escalation-typed lane, PR 8726)
+
+`sweep::all section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds`
+is red on the slow set at ε = 1e-12. It refuses `SectionEndEscalated` at the
+join (`carrier_on_surface_1`, margin 1.0000000000001e-12). It fails the same
+way on main dd11fe763 (hosted probe run 47904850823) and on PR 8726's head
+(run 47904868636), so PR 8726 did not cause it. No other row names it. It
+looks like the same band-edge pose as this row's Boolean sibling, read at
+the split's door, so it is noted here rather than filed apart. Whoever takes
+this row should judge both.
