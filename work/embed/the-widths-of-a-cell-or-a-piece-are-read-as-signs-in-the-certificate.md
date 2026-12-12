@@ -127,4 +127,6 @@ the designers' and that lane's, still at the band.
 corner (`present_plane`'s `in_quadrant`, which of two presentations a
 two-line corner takes) decides its far ends' leans in metres at the
 band. It landed after this unit's measurement and was not measured
-here; its ray (`ray_inside`) reads the sign.
+here; its ray (`ray_inside`) reads the sign. It stays levered in this
+unit (orchestrator, 2026-12-12): filed as
+`a-two-line-corner-is-decided-acute-by-its-far-ends-leans-in-metres-at-the-band`.
