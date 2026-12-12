@@ -54,10 +54,16 @@ fn cylinder(phi: f64) -> AtRestBody<f64> {
 ///   `v` twice, between the rim and the ellipse leaving it at a turn of
 ///   about `ψ`; read in the band it is undecided, and past it at
 ///   ε = 1e-12 the rounding reads it crossed, both ending as a defect
-///   (`work/borders/a-split-merging-a-two-piece-wall-reads-its-seam-vertex-as-a-pinch-corner.md`).
+///   (`work/borders/a-split-merging-a-two-piece-wall-reads-its-seam-vertex-as-a-pinch-corner.md`);
+/// - check 8, the ellipse's image on the wall, its map residual or its
+///   chart-height envelope term (`EnvelopeTerm(FidelityV)`) undecided in
+///   the band or, at ε = 1e-12, past it: the finish derives the row, and
+///   both read the carrier's points off a centre that stands `~1/sin ψ`
+///   out, so their rounding is ulps of that distance.
 pub(crate) fn carrier_resolution(e: &ValidationError) -> bool {
     use geom_brep::props::{PropsCheck, PropsError};
-    use topo::MassPropsError;
+    use geom_brep::{EnvelopeTerm, PcurveCertifyError, PcurveCheck};
+    use topo::{MassPropsError, PcurveMintError};
     let msg = e.render(geom_brep::recourse::Reading::AtRest);
     let ending = match e {
         ValidationError::VolumeUncomputable {
@@ -73,7 +79,26 @@ pub(crate) fn carrier_resolution(e: &ValidationError) -> bool {
             ..
         } => msg.contains(geom_core::NOT_YET_ENDING),
         ValidationError::PinchCornerEscalated { .. }
-        | ValidationError::PinchCornerCrossed { .. } => true,
+        | ValidationError::PinchCornerCrossed { .. }
+        | ValidationError::Pcurve {
+            finding:
+                PcurveMintError::Certify {
+                    error:
+                        PcurveCertifyError::Escalated {
+                            check:
+                                PcurveCheck::MapResidual
+                                | PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityV),
+                            ..
+                        }
+                        | PcurveCertifyError::ResidualExceeded {
+                            check:
+                                PcurveCheck::MapResidual
+                                | PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityV),
+                            ..
+                        },
+                    ..
+                },
+        } => true,
         _ => false,
     };
     ending && !msg.contains("tighten") && !msg.contains("move the")
