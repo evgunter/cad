@@ -2056,3 +2056,53 @@ The lane's instrument note is worth keeping: a differential whose
 "main" mode re-derives main's input (it passed `s/c` as the tilt)
 reported eight answer changes that were the instrument's; the earlier
 form, with main's rate passed separately, found none.
+
+## 2026-12-12 23:35 UTC: piece-sort's review adjudicated; spine-token's review re-dispatched
+
+**Piece-sort** (`boxfinish/piece-sort` at `49fadfa8a62`, single FULL
+review): APPROVE-WITH-FIXES, no MAJOR, and no wrong role found (the
+battery's 68, 52 and 56 shells at the three ε read the plain build's
+role; `Dual<Interval>` agrees with `Interval`). The reviewer's rows are
+on `boxfinish/review-piece-sort` at `c7242a5408`. One fix list went to
+the lane. What it turns on:
+
+- **The arm's claim is false on two paths.** A dual's own round zero
+  runs before the arm, so a shell with a face the closed form refuses
+  (an ellipse-trimmed cylinder wall) never reaches the base, where f64
+  reads it through the quadrature. And a refused copy falls through
+  silently to the dual's own walk, which answers differently from f64
+  on a raw-door body (three solids at f64, two at `Dual<f64>`, `Ok`
+  both). I had accepted "a body whose copy the base refuses keeps its
+  own reading's refusal" believing that reading refuses; it does not.
+  Ruled: at a dual the role is read at the base whether or not the
+  dual's round zero stands, and no copy means no role, refused typed
+  with the copy's reason.
+- **The rows were not witnesses at ε 1e-6**, though the report said so:
+  with the arm deleted all 37 pass there, because the dual's own sums
+  decide the needle. The stand-down asked only whether a ray reads.
+- **The differential cited as evidence never reaches the arm**: the
+  corpus copy-out rows and the hollow island make no arm call.
+- Two mutants survive every row (the budget dropped, the base lane
+  absent); the field behind the first may be inert and then goes.
+- Cost, measured by the reviewer: six copies per Boolean, five of one
+  operand; a needle union builds in 17–18 ms against 11.4 ms. Stated at
+  the site and on the switch's parked row, which removes it.
+
+**Classes.** (1) *A stand-down condition is the whole negation of what
+the row witnesses*: a row for an arm that acts when A and B stands down
+unless both hold, or it passes green with the arm deleted wherever only
+A does. Delete the arm at every ε row before calling a row its witness.
+(2) *A differential is evidence for an arm only with the arm's call
+count beside it*: three suites named as the unit's evidence made zero
+calls. (3) *"Falls back to its own reading's refusal" is a claim that
+the fallback refuses*: check that it does on the body that takes it;
+here it answered.
+
+**Spine-token** (PR 8474): the lane merged main, re-made the box row
+(plain `Interval` now builds over the 1e-11 box; `Sym` refuses later,
+logged) and froze `02c71e1250` with the hosted run green. Its 12-06
+reviewer was lost to the outage, so a fresh single FULL review is out
+on that head, told to read what the merge forced as part of the unit.
+
+The map's branch lacks `scalar-map-derive` in the two demo roots' lock
+files (found by piece-sort's reviewer); its lane was told.
