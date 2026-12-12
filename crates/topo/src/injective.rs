@@ -7716,7 +7716,11 @@ fn present_plane<'a>(
         [e] => along(e, None),
         // Two lines with no common end, a strip's middle, read on the
         // shared one. With both shared, no one side holds the zero.
-        [e1, e2] => match (meet(e1, e2), near_edges.contains(&e1), near_edges.contains(&e2)) {
+        [e1, e2] => match (
+            meet(e1, e2),
+            near_edges.contains(&e1),
+            near_edges.contains(&e2),
+        ) {
             (Some(vtx), _, _) => pieces(e1, e2, vtx),
             (None, true, true) => Err(Unpresented::Local(None)),
             (None, false, true) => along(e2, Some(e1)),
@@ -26206,7 +26210,10 @@ mod presentation_rows {
             if crossing.is_some_and(|t| t.abs() < 2.0 * L) {
                 continue;
             }
-            let (e1, e2) = ((at(a, d1, -L), at(a, d1, L)), (at(bpt, d2, L), at(bpt, d2, -L)));
+            let (e1, e2) = (
+                (at(a, d1, -L), at(a, d1, L)),
+                (at(bpt, d2, L), at(bpt, d2, -L)),
+            );
             let (e1, e2) = if strip {
                 (e1, e2)
             } else {
@@ -26223,13 +26230,18 @@ mod presentation_rows {
                     rng.log_uniform(0.05 * w, 300.0 * w),
                     rng.log_uniform(0.05 * w, 300.0 * w),
                 );
-                let o = at(at(a, d1, (rng.unit() - 0.5) * L), n, (rng.unit() - 0.3) * 2.0 * w);
+                let o = at(
+                    at(a, d1, (rng.unit() - 0.5) * L),
+                    n,
+                    (rng.unit() - 0.3) * 2.0 * w,
+                );
                 let c = (
                     o.0 + (rng.unit() - 0.5) * 2.0 * hu,
                     o.1 + (rng.unit() - 0.5) * 2.0 * hv,
                 );
                 let reach = 1.05 * (hu * hu + hv * hv).sqrt();
-                let near = |p: (f64, f64)| ((p.0 - c.0).powi(2) + (p.1 - c.1).powi(2)).sqrt() < reach;
+                let near =
+                    |p: (f64, f64)| ((p.0 - c.0).powi(2) + (p.1 - c.1).powi(2)).sqrt() < reach;
                 if [e1.0, e1.1, e2.0, e2.1].into_iter().any(near)
                     || crossing.is_some_and(|t| near(at(a, d1, t)))
                 {
@@ -26297,7 +26309,9 @@ mod presentation_rows {
                         faced
                             .iter()
                             .find(|&&p| !pieces.iter().any(|q| holds(q, p)))
-                            .map(|p| format!("presented, its rectangle missing the face point {p:?}"))
+                            .map(|p| {
+                                format!("presented, its rectangle missing the face point {p:?}")
+                            })
                     }
                     Err(_) => {
                         loc += 1;
