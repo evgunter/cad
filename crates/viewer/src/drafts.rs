@@ -2124,7 +2124,7 @@ impl Drafts {
 
 /// **Where a loop added in the profile editor is put, and its size
 /// before placement**: the loops the preview drew, the radius of the
-/// last circle the author drew, and the length unit the author writes in
+/// last circle the author drew, and the length unit the author writes
 /// in, as its size in metres.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct TemplateRoom<'d> {
