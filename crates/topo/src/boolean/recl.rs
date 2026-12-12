@@ -756,7 +756,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
             // No row reaches this margin with a direction the band alone
             // groups: the reduction splits a line edge at a vertex of the
             // other's lying on it, onto that vertex's own bits
-            // (`split_edge_onto`), so coincident line edges reach this
+            // (`split_edge_at`), so coincident line edges reach this
             // site between the same two points, their chords bit-equal.
             let arm = mentions[i].arm.min(mentions[j].arm);
             if !used[j]

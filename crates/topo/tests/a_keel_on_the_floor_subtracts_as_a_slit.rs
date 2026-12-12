@@ -297,8 +297,8 @@ fn slit_form_keel(b: &Body<f64>, pose: &Pose, row: &Row, what: &str) {
 }
 
 /// **The keel's two edges are the result's one record**, edge–edge (Ev,
-/// PR 5967 decision 2), so no pair of lines on one segment rests on the
-/// census's shared-bounds exemption, and tier 3′ passes on the records:
+/// PR 5967 decision 2), which the census infers from no shared bound,
+/// and tier 3′ passes on the records:
 /// red where the parting records nothing, or records another pair.
 fn keel_recorded(b: &Body<f64>, records: &ContactRecords, keel: &[EdgeKey], what: &str) {
     let kinds: Vec<_> = records.rows().iter().map(|c| c.record.kind()).collect();
@@ -708,8 +708,8 @@ fn a_slab_flush_with_the_slit_floor_intersects_it_keeping_the_keel() {
 /// trench (`0.3 z` wide at height `z` for the box, `0.96 / 13` of the
 /// triangle's section for the prisms) along their x overlap, and tier
 /// 3′ on its own records: the slit's two edges' record carried through
-/// the union, so no pair of lines on one segment rests on the census's
-/// shared-bounds exemption. Red where the slit's parting records
+/// the union, which the census infers from no shared bound. Red where
+/// the slit's parting records
 /// nothing (it refused an `EdgeEdgeOverlap` the result carried no record
 /// of before, `work/heldrecords/a-union-beside-a-slit-misses-an-edge-overlap-record.md`).
 /// At every pose.

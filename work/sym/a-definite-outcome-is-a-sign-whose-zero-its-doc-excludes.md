@@ -4,6 +4,8 @@ kind: issue
 title: ShapeOutcome::Definite and SampleOutcome::Definite hold a Sign whose doc says definite non-zero (candidates by doc only)
 status: open
 opened: 2026-12-06
+priority: P3
+cost: E
 ---
 
 

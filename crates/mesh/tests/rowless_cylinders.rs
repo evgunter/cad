@@ -22,8 +22,8 @@
 //! one branch: that is one vertex of the triangulation counted twice in
 //! `n`. No body of these rows has one.
 //!
-//! What the counts come to against the plain wall of the same pipe on
-//! the rectangle lane is not held by these rows: the count follows the
+//! What the counts come to against the plain wall of the same pipe,
+//! which the walk takes, is not held by these rows: the count follows the
 //! boundary's points, and those follow the boundary's length round the
 //! axis (a wall cut on a tilt `φ` about `(1 + cos^{−3/2} φ)/2` of the
 //! plain wall's).

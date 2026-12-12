@@ -451,64 +451,44 @@ fn ask(
     crate::clearance::embedded(&body.geometric(), scope, band, budgets()).verdict
 }
 
-/// A pair a pose is pinned refusing on the walk's budget: `depth` (else
-/// the pair count), and the two faces.
-type Pin = (bool, [&'static str; 2]);
-
-/// A pose's body, named, with its faces by name and its pins.
+/// A pose's body, named, with its faces by name.
 type Asked = (
     String,
     crate::AtRestBody<T>,
     BTreeMap<&'static str, FaceKey>,
-    Vec<Pin>,
 );
 
 /// The pairs read alone in every pose: `back` against `S`, which hold
-/// the arc `B2–B1`, and the two pairs a pose may refuse on its budget.
+/// the arc `B2–B1`; `P` against `T`, which stands five bands over it at
+/// `S`'s narrow rim; and `S` against `P`, which leave their shared arc
+/// at a sine of `5e-5`.
 const PAIRS: [[&str; 2]; 3] = [["back", "S"], ["P", "T"], ["S", "P"]];
 
 /// **The revolved notch is embedded across the arc `B2–B1` in every
 /// pose**: as built, turned about a generic axis, a hundred units out,
-/// at non-dyadic coordinates, and mirrored across a generic plane, `back`
-/// against `S` and every face pair. Red where a cell the walk cuts at
-/// `S`'s reflex corner's line holds the convex corner `B1` at its own
-/// corner and is read `Local`: its side's ruling stored a rounding short
-/// of the arc through `B1`, it splits beside `B1` to the depth floor
-/// (`Uncertified { Departure }` across `B2–B1`, a hundred units out at
-/// `f64`, the one pose and scalar that reaches it).
-///
-/// Pinned refusing, each pair read alone, at an ε under `1e-6`, on the
-/// walk's budget between faces that share no edge or leave theirs at a
-/// sine of `5e-5`:
-/// - `P` against `T`, which stands five bands over it at `S`'s narrow
-///   rim, at the depth floor, turned and mirrored
-///   (`work/embed/a-clear-plane-tongue-whose-faces-leave-a-shared-edge-at-a-sine-of-5e-5-is-refused-at-depth.md`);
-/// - `S` against `P`, which leave their shared arc at a sine of `5e-5`,
-///   on the pair count, mirrored
-///   (`work/embed/a-mirrored-revolved-notch-spends-the-pair-budget-between-its-plate-and-its-flat-cone.md`).
-///
-/// Each pair reads the same with the walk's cut at the midpoint; the
-/// whole body does not. At `1e-12` a midpoint cut refuses every pose but
-/// the mirror earlier, at the departure between `S` and a step wall
-/// across their shared ruling: there the cut is what certifies the body.
+/// at non-dyadic coordinates, and mirrored across a generic plane, each
+/// of [`PAIRS`] read alone and every face pair. Red where a cell the
+/// walk cuts at `S`'s reflex corner's line holds the convex corner `B1`
+/// at its own corner and is read `Local`: its side's ruling stored a
+/// rounding short of the arc through `B1`, it splits beside `B1` to the
+/// depth floor (`Uncertified { Departure }` across `B2–B1`, a hundred
+/// units out at `f64`, the one pose and scalar that reaches it). Red
+/// too where a cell's support along a direction depends on the pose
+/// ([`geom::Surface::cover_over`]): turned or mirrored, `P` against
+/// `T` runs to the depth floor and `S` against `P` spends the pair
+/// budget.
 #[test]
 fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() {
-    let tight = tol().eps() < 1e-7;
-    let pinned = |pins: Vec<Pin>| if tight { pins } else { Vec::new() };
     let mut bodies: Vec<Asked> = POSES
         .iter()
         .map(|pose| {
             let built = the_revolved_notch(clear(), *pose);
             let what = format!("the revolved notch {}, at {SCALAR}", pose.name);
             let body = crate::test_support::finished(&what, built.body, tol());
-            let pins = match pose.name {
-                "turned about a generic axis" => pinned(vec![(true, ["P", "T"])]),
-                _ => Vec::new(),
-            };
-            (what, body, built.faces, pins)
+            (what, body, built.faces)
         })
         .collect();
-    let (_, as_built, faces, _) = &bodies[0];
+    let (_, as_built, faces) = &bodies[0];
     let reflection = crate::Reflection::across(
         pt([0.1, -0.2, 0.3]),
         geom_core::Vec3::new(T::from_f64(1.0), T::from_f64(2.0), T::from_f64(3.0)),
@@ -523,39 +503,158 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
         format!("the revolved notch mirrored across a generic plane, at {SCALAR}"),
         mirrored,
         faces,
-        pinned(vec![(true, ["P", "T"]), (false, ["S", "P"])]),
     ));
-    let refuses = |verdict: &Embedding, faces: &BTreeMap<&str, FaceKey>, (depth, [a, b]): Pin| {
-        matches!(
-            verdict,
-            Embedding::Refused(EngineRefusal::Budget { stop, a: x, b: y })
-                if matches!(stop, CellBudget::Depth { .. }) == depth
-                    && [*x, *y].contains(&faces[a])
-                    && [*x, *y].contains(&faces[b])
-        )
-    };
-    for (what, body, faces, pins) in &bodies {
+    for (what, body, faces) in &bodies {
         for pair in PAIRS {
             let verdict = ask(body, faces, &pair);
-            match pins.iter().find(|(_, p)| *p == pair) {
-                None => assert!(
-                    matches!(verdict, Embedding::Embedded),
-                    "{what}, {pair:?}: {verdict:?}"
-                ),
-                Some(&pin) => assert!(
-                    refuses(&verdict, faces, pin),
-                    "{what}, {pair:?}: pinned on its budget: {verdict:?}"
-                ),
-            }
+            assert!(
+                matches!(verdict, Embedding::Embedded),
+                "{what}, {pair:?}: {verdict:?}"
+            );
         }
         let whole = ask(body, faces, &[]);
         assert!(
-            if pins.is_empty() {
-                matches!(whole, Embedding::Embedded)
-            } else {
-                pins.iter().any(|&pin| refuses(&whole, faces, pin))
-            },
+            matches!(whole, Embedding::Embedded),
             "{what}, every pair: {whole:?}"
         );
     }
+}
+
+/// **What a pinned ask reads**: `Embedded`, or the verdict and the two
+/// faces it names.
+#[derive(Clone, Copy, Debug)]
+enum Reads {
+    Embedded,
+    Crosses([&'static str; 2]),
+    /// The pair budget spent, the first pair still open on the named
+    /// face.
+    Pairs(&'static str),
+}
+
+impl Reads {
+    fn holds(self, verdict: &Embedding, faces: &BTreeMap<&'static str, FaceKey>) -> bool {
+        let names = |[a, b]: [&str; 2], x: FaceKey, y: FaceKey| {
+            [x, y].contains(&faces[a]) && [x, y].contains(&faces[b])
+        };
+        match (self, verdict) {
+            (Self::Embedded, Embedding::Embedded) => true,
+            (Self::Crosses(f), Embedding::Crosses(c)) => names(f, c.faces.0, c.faces.1),
+            (
+                Self::Pairs(f),
+                Embedding::Refused(EngineRefusal::Budget {
+                    stop: CellBudget::Pairs { .. },
+                    a,
+                    b,
+                }),
+            ) => [*a, *b].contains(&faces[f]),
+            _ => false,
+        }
+    }
+}
+
+/// The notch with `T`'s rim `bands` bands over `P` (the control's is
+/// five), finished in every pose and mirrored across a generic plane,
+/// each named.
+fn every_pose(bands: f64) -> Vec<Asked> {
+    let width = bands * band() / sine();
+    let mut bodies: Vec<_> = POSES
+        .iter()
+        .map(|pose| {
+            let built = the_revolved_notch(width, *pose);
+            let what = format!("the notch {bands} bands over P, {}, at {SCALAR}", pose.name);
+            let body = crate::test_support::finished(&what, built.body, tol());
+            (what, body, built.faces)
+        })
+        .collect();
+    let reflection = crate::Reflection::across(
+        pt([0.1, -0.2, 0.3]),
+        geom_core::Vec3::new(T::from_f64(1.0), T::from_f64(2.0), T::from_f64(3.0)),
+        tol(),
+    )
+    .expect("a mirror");
+    let mirrored = bodies[0]
+        .1
+        .mirrored(&reflection, tol())
+        .expect("a mirror keeps it finished");
+    let faces = bodies[0].2.clone();
+    bodies.push((
+        format!("the notch {bands} bands over P, mirrored, at {SCALAR}"),
+        mirrored,
+        faces,
+    ));
+    bodies
+}
+
+/// **The notch whose rim stands inside the band over its plate is
+/// refused in every pose, each ask on what it reads**: `T`'s rim 0.03
+/// and 0.3 bands over `P`, and the control's five, as built, turned, a
+/// hundred units out, at non-dyadic coordinates and mirrored, `P`
+/// against `T` alone and every face, at every ε. The 0.03 band's `P`,
+/// `T` crosses, and its whole body crosses at `P` against `stepR`, whose
+/// corner `N1` stands the same gap over `P`, or under an ε of `1e-10` at
+/// `P` against `T` first; the 0.3 band's spends the pair budget on both,
+/// the whole body's first open pair on `P`; the control is `Embedded`.
+/// The walk's depth floor is each cell's own (`crate::clearance`'s
+/// `at_floor`), so the pairs no depth decides run on to the pair
+/// budget, and a pair split as deep in all as one cell may go is probed
+/// for its crossing on the way.
+/// Red if the distance arm's support along a direction reads a gap the
+/// cells do not have, by about two bands or more at ε `1e-12` (a pull
+/// of half a band stays green there): pulled in by `2e-8` at each end,
+/// the 0.3 band's pairs read apart.
+#[test]
+fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose() {
+    let tight = tol().eps() < 1e-10;
+    for (bands, which) in [(0.03, 0), (0.3, 1), (5.0, 2)] {
+        for (what, body, faces) in every_pose(bands) {
+            let (pair, whole) = match which {
+                0 => (
+                    Reads::Crosses(["P", "T"]),
+                    if tight {
+                        Reads::Crosses(["P", "T"])
+                    } else {
+                        Reads::Crosses(["P", "stepR"])
+                    },
+                ),
+                1 => (Reads::Pairs("P"), Reads::Pairs("P")),
+                _ => (Reads::Embedded, Reads::Embedded),
+            };
+            let verdict = ask(&body, &faces, &["P", "T"]);
+            assert!(
+                pair.holds(&verdict, &faces),
+                "{what}, P against T: {verdict:?}, not {pair:?}"
+            );
+            let verdict = ask(&body, &faces, &[]);
+            assert!(
+                whole.holds(&verdict, &faces),
+                "{what}, every pair: {verdict:?}, not {whole:?}"
+            );
+        }
+    }
+}
+
+/// **The notch turned, its rim 0.03 bands over its plate, crosses at
+/// `P` against `stepR`**: the whole body read once, at an ε from
+/// `1e-10` up (the walk finds the crossing within a few dozen cells
+/// there; under it the walk meets `P` against `T`'s crossing first, which
+/// [`a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose`]
+/// pins). Red if the distance arm's support reads a gap the cells do
+/// not have.
+#[test]
+fn the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses() {
+    let eps = tol().eps();
+    if eps < 1e-10 {
+        println!(
+            "SKIPPED at ε {eps:e}: this row reads ε from 1e-10 up; \
+             a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose \
+             pins the tight ε"
+        );
+        return;
+    }
+    let built = the_revolved_notch(0.03 * band() / sine(), POSES[1]);
+    let what = format!("the notch 0.03 bands over P, turned, at {SCALAR}");
+    let body = crate::test_support::finished(&what, built.body, tol());
+    let verdict = ask(&body, &built.faces, &[]);
+    let crosses = Reads::Crosses(["P", "stepR"]);
+    assert!(crosses.holds(&verdict, &built.faces), "{what}: {verdict:?}");
 }

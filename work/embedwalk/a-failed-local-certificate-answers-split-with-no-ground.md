@@ -2,7 +2,9 @@
 id: a-failed-local-certificate-answers-split-with-no-ground
 kind: issue
 title: A local certificate that fails answers Split with no ground, so the engine learns that no cell of any size will certify only by reaching the depth floor or the budget: where a refusing ask's seconds go
-status: open
+status: closed
+pr: 8784
+closed: 2026-12-08
 opened: 2026-11-21
 priority: P1
 cost: H
@@ -290,3 +292,227 @@ This row was parked on EMBED's corner unit
 the row is open again. Its own plan stands: re-measure where a refusing
 ask's splits go now that a plane face's corner is read as two pieces,
 before cutting anything.
+
+## Measured (2026-12-08): the floor asks are gone; the dear asks are back, at the depth floor, on a sphere against a torus
+
+**Instrument.** `origin/embedwalk/split-ground-instrument-2` (not for
+merge): the 2026-11-25 instrument with `origin/main` at `0180fb7e18`
+merged in (after 8703, 8707, 8722, 8782 and EMBED's PR 7627). Its hooks
+are re-applied by hand on today's `injective.rs`, `clearance.rs` and
+`validate.rs`, and record the same fields. A touching split's reason is
+now read at each `Split` exit of `first_order` (`unpresented`,
+`both-presented` with the last undecided margin's class, `end`, the
+lens's pencil). It also carries the `refine` side that `Outcome::Split`
+now names, a presentation in pieces (`P2-…`), and the pair's extent
+(`extent_of`). The extent is classed **a rounding** where four times its
+upper end is below the band's escalation threshold, so that no sum of
+two sines levers past it at unit Lipschitz. The run is on hosted CI:
+`probe.yml` on that branch sets `CAD_SPLIT_GROUND` and uploads the log
+as an artifact. Scripts and the reproduce block are in
+`measure/split-ground/`.
+
+**Population.** The same 43 tests as on 2026-11-25 (the gate lane's
+`dear` 4 and `m5_floor` 39). Every one still exists under the same
+name. Run 48138231065 ran all 43; 41 passed. Two dear tests were still
+in their gate asks when the job's 3 h cap cancelled them:
+- a ball against a donut: all 14 of its gate asks, the same count as on
+  11-25, were logged;
+- a ball and a rod against a donut: 8 of its 11-25 count of 13 were
+  logged.
+The ball-against-a-donut test was still running past its 14th ask,
+1,349 s in, so an ask the log does not hold (one in progress is not
+written) was running when the cap fell. The census below is therefore
+short by at least six asks of those two tests.
+Reruns of the two with a 6 h cap are 48173122970 and 48175332153.
+On plain main (run 48173439966) the two tests take 80 s and 129 s, so the
+hours are the instrument's gate ask, not the tests' own.
+
+That gave 2,079 gate asks: 52 refusing, 37 crossing and 1,990 embedded
+(11-25: 2,107; 252, 41 and 1,814). Every refusing ask comes from the
+hook.
+
+| group | refusal | asks | secs | splits | median refusal depth |
+|---|---|---|---|---|---|
+| dear | `Uncertified` at the depth floor; sphere against torus, both presented by a curve, extent a rounding (1e-17, 3e-17) | 2 | 6,896 | 53,372 | 40 |
+| dear | `Uncertified` at the depth floor; sphere against torus, both presented by a curve, extent 0.6, no separator margin undecided | 3 | 3,872 | 14,784 | 40 |
+| dear | `Uncertified`, stuck-both (Structural + Structural) | 10 | 113 | 32 | 0 |
+| dear | `Uncertified`, stuck-both (`Local` in `sheets` + Structural) | 1 | 0.4 | 0 | 0 |
+| floor | `Uncertified` at the floor, both parts `Local` | 14 | 0.27 | 4,817 | 40 |
+| floor | `Budget(Depth)`, a distance pair straddling (faces share a cell) | 10 | 0.35 | 5,378 | 40 |
+| floor | `Uncertified` at the floor, `Local` + a plane read in two pieces | 10 | 0.24 | 3,194 | 40 |
+| floor | `Uncertified` at the floor, both presented, no margin undecided | 2 | 0.64 | 844 | 40 |
+
+As on 11-25, each refusing ask has one refusing face pair and refuses at
+its first finding; at least 98.9% of each ask's time precedes the
+refusal.
+
+**What changed since 11-25.**
+- **The floor asks are nearly gone.** 235 refusing asks from 17 tests
+  (7.2 s) are now 36 from 3 tests (1.5 s). The corner failure that
+  carried 72% of their splits now appears in 20 of the 36. They are the
+  reflex corner pierced through a plate, the short odd edge and the flush
+  mitre.
+- **The dear asks are back, and dearer than on 11-21.** On 11-25 every
+  dear refusal was stuck-both at depth 0 or 1 (17 asks, 7.8 s). Now 11
+  still are (113 s). Five sphere-against-torus asks of the two
+  ball-and-donut tests instead walk to the depth floor, in 1,250 to
+  3,515 s each (10,768 s in all).
+  - Both faces are now presented, each by its curve (`P-curve`), where on
+    11-25 they were `Structural`, so the engine no longer refuses them at
+    the root.
+  - No separator parts them at any depth.
+  - A cell pair there costs 0.09 to 0.5 s to classify.
+- **A share-nothing root costs seconds.** The stuck-both asks that refuse
+  at depth 0 spend their 6 to 33 s on one or two share-nothing torus
+  pairs at the root. Each is a single distance split of 6 to 18 s. The
+  refusing pair's own certificate takes 0.3 to 0.5 s, as on 11-25.
+
+**Splits of the 52 refusing asks by reason (82,421; 11-25: 107,221).**
+
+| reason | splits | secs on the split cells | child as its parent |
+|---|---|---|---|
+| touching, both presented, extent a rounding | 52,354 (63.5%) | 4,835 | exact repeat 51,658; same class at another site 508; changed 188 |
+| touching, both parts `Local` | 12,413 (15.1%) | 119 | exact repeat 6,097; both `Local` at another site 5,167; root 1,028; changed 121 |
+| touching, both presented, no margin undecided (extent not a rounding) | 6,035 (7.3%) | 1,192 | exact repeat 5,207; changed 691 |
+| distance, `lo ≤ 0`, faces share a cell | 3,491 (4.2%) | 1,734 | exact repeat 2,574; changed 917 |
+| touching, `Local` + presented (`P-side`, `P-curve`, `P2-…`, `P-none`, `P-point`) | 6,197 (7.5%) | 359 | mostly exact repeats |
+| distance, `lo ≤ 0`, faces share nothing | 953 (1.2%) | 114 | exact repeat 932; root 21 |
+| touching, `Local` + presented, extent a rounding | 854 (1.0%) | 119 | exact repeat 734 |
+| touching, both presented, margin straddling | 93 | 6 | changed 75 |
+| distance, `0 < lo` in band; touching, `Structural` on a side | 31 | 14 | — |
+
+No split has a separation or a margin wholly in band. The rounding
+class's undecided margin is **decided zero**: the levered parting, about
+1e-16, is below the band's zero threshold. The pair's `refine` is `None`
+on 70,107 of the 77,963 touching splits, including every rounding split
+with both faces presented.
+
+On the refusing pair at depth ≥ 30, a side of a touching split reads a
+curve 84,427 times (the dear asks). Its `Local` sites are
+`present_plane`'s, but for 307 in `present_chart_in` beside a line
+(sphere and torus):
+- three edges with no sliver end, 1,176;
+- two edges that do not meet, 320;
+- a strip end's cap lean, 268;
+- the catch-all (4 edges, 2 or 3 vertices), 240;
+- the strip end's corner lean decided reflex, 18.
+
+**Per refusing face pair: the first depth of a reason no smaller cell
+changes, and what follows it.**
+
+| ground | how it is known | asks | first depth on the pair | pair splits after | pair secs after |
+|---|---|---|---|---|---|
+| both parts `Structural` | the engine already refuses at once | 11 | 0 | 0 | 0 |
+| a margin or separation wholly in band | `Indeterminate::terminal_sliver` | 0 | — | — | — |
+| a strip end's corner lean decided reflex or undecided (`lean` reads the two edges' whole segments) | read off the code | 20 (floor) | 3 to 8 | 2,582 | 0.18 |
+| **the pair's extent a rounding** | read off the code, with a gap (below) | 2 (dear) | 0 | 53,370 | 6,894 |
+| none found | — | 3 (dear) and 16 (floor) | — | 9,414 and 2,500 (all of the pair's) | 2,991 and 0.25 |
+
+- **The rounding class is the dear cost.** It is 63% of the refusing
+  asks' splits and 63% of their seconds (6,895 of 10,880).
+- **It is present from the root, on the pair's first touching split.**
+  Every split after that repeats it (the extent is the faces', read off
+  `Facts`, the same in every cell).
+- **The cell along the shared edge then halves 40 times.** This is the
+  instance `a-pair-whose-extent-no-rate-can-lever-past-the-threshold-is-halved-to-the-depth-floor`
+  names, measured on the gate's own population: the sphere and torus
+  of a ball against a donut, extent 1.1e-17 and 2.8e-17.
+- **The other three dear asks have no ground.** They are the same
+  faces' other pair, extent 0.6. Their reason changes down to the floor
+  (the median depth below which every split repeats its parent exactly
+  is 40), and no margin is undecided, so no separator reads them at all.
+  Why is not traced.
+
+**Demonstrated:**
+- the refusal classes, depths and seconds above;
+- that the first refusal ends every refusing ask;
+- the splits by reason, with their child-versus-parent relation;
+- that the five dear floor refusals are sphere against torus, both
+  presented by curves;
+- that two of them carry a rounding extent from depth 0, and every
+  split below repeats it;
+- that the other three have no undecided margin and no fixed reason;
+- that a share-nothing root costs 6 to 18 s;
+- that the two dear tests take 80 s and 129 s on plain main.
+
+**Read off the code, not demonstrated:**
+- that the corner lean is cell-independent (as on 11-25);
+- that a cell pair holding the shared edge whose extent is a rounding
+  is certified by no arm at any depth. Every arm the departure has
+  levers at `extent` through `parts`: the carrier arm, `read_apart`
+  under the planes and the graphs, `notch_apart` and
+  `second_order_edge`. The exceptions are a `Departs::Clear` reading
+  (`read_apart`), which parts without the extent, a `Vacuous`
+  presentation, `tied_apart` and the lens's `pencil`. A cell holding
+  the shared edge has both pieces' zeros on it, so it reads `Departs::At`
+  and not `Clear`, but no row pins that;
+- why the extent-0.6 pair reads no separator.
+
+## What the numbers say this unit is (2026-12-08)
+
+1. **The unit as filed has little left to save on the floor asks.** The
+   one provably safe early refusal there is the strip end's corner lean,
+   which is cell-independent: 20 of 36 floor asks, from depth 3 to 8,
+   saving 2,582 splits and 0.18 s. That is not a unit's worth. Of the
+   rest (`present_plane`'s three-edge and two-edge fall-throughs, the
+   catch-all), a smaller cell does hold fewer edges, so a `Local` answer
+   is right there.
+2. **`Outcome::Split` already carries part of its ground.** On today's
+   main it names `refine`, the one side a smaller cell would help
+   ([`needs_smaller`]). "A split carries its ground" is therefore half
+   built. The half missing is the ground a split with `refine: None` and
+   both faces presented has. That is this run's two dear classes.
+3. **The saving is the extent-rounding class: 6,894 s of the
+   population's 10,880 refusing seconds.** It belongs to
+   `a-pair-whose-extent-no-rate-can-lever-past-the-threshold-is-halved-to-the-depth-floor`:
+   - a refusal at the pair's first touching split, typed;
+   - or EMBED's fix (a), which gives the face a spanned run.
+
+   **The design fork stands.** An early refusal there is safe for a cell
+   whose pieces both read `Departs::At`. It is not shown safe against a
+   `Clear` reading, a `Vacuous` cell, `tied_apart` or the lens's pencil,
+   which do not lever at the extent. The fork is that row's; this unit
+   adds its census.
+4. **The residue is the three extent-0.6 sphere-against-torus asks**
+   (3,872 s, 14,784 splits, no undecided margin, no fixed reason). It is
+   filed as
+   `a-sphere-against-a-torus-read-by-two-curves-splits-to-the-depth-floor-with-no-separator-margin-undecided`. It needs a trace of which separators were tried
+   and why none signs, before any early refusal can be argued for it.
+5. **The share-nothing root distance costs 6 to 18 s on a torus pair.**
+   It is outside this unit, and is noted on that row.
+
+So this row's remaining content is its rule, `[one-way.readings]` for a
+split: a split names its ground, and a failure with none refuses typed.
+It has no measured saving of its own beyond the extent class, which is
+the other row's. Recommendation: close this row into the
+extent-rounding row (its census is above) and the residue row once those
+are dispatched, rather than dispatch it as a cost-`H` unit.
+
+**Reproduce:**
+
+```sh
+git fetch origin embedwalk/split-ground-instrument-2 && git checkout FETCH_HEAD
+gh workflow run probe.yml --ref embedwalk/split-ground-instrument-2 -f slow=true \
+  -f package="topo mesh sweep editor-core" \
+  -f filter="$(cat measure/split-ground/filter-*.txt | sed 's/)test(/) | test(/g')"
+gh run download <run> -n split-ground-log -D $S/log
+python3 measure/split-ground/sg-summ.py $S/log     # reasons, lineage, sites, fixed depth, extent class
+python3 measure/split-ground/sg-tables.py $S/log   # the refusal-class table
+python3 measure/split-ground/sg-groups.py $S/log   # splits by reason group and lineage
+python3 measure/split-ground/sg-safe.py $S/log     # per refusing pair: each ground's first depth
+python3 measure/split-ground/sg-dear.py $S/log     # each dear refusing ask by pair and reason
+```
+
+## Closed (2026-12-08, EMBEDWALK orchestrator)
+
+The 12-08 census leaves this unit little saving of its own. The provably safe early refusals are:
+- both parts `Structural`: the engine already refuses these at once;
+- a margin wholly in band: never occurs;
+- the strip end's corner lean: 0.18 s over 20 floor asks.
+
+`Outcome::Split` already carries its `refine` side. The cost lives in two rows, and this unit closes into them:
+
+- `a-pair-whose-extent-no-rate-can-lever-past-the-threshold-is-halved-to-the-depth-floor`: 65% of refusing splits and 63% of refusing seconds. That row's design fork is next.
+- `a-sphere-against-a-torus-read-by-two-curves-splits-to-the-depth-floor-with-no-separator-margin-undecided`: the residue.
+
+Not established: which change turned the ball-and-donut asks' faces from `Structural` (refused at the root in under 0.5 s on 11-25) into presented by curves, walking 1,250–3,515 s to the floor. The change is in the soundness direction, since a refusal now reads as a presentation, but its cost is the dear asks. No bisect was run.

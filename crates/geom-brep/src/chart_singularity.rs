@@ -453,16 +453,23 @@ impl Undecided {
     /// in its lever alone where the reading straddles its bound.
     #[must_use]
     pub fn recourse(&self, at: impl Into<ReadAt>) -> String {
+        self.end().render(at)
+    }
+
+    /// **[`Self::recourse`]'s ending, as the decision that picks it**,
+    /// which a reader at rest stands the refusal by
+    /// ([`crate::recourse::End::standing`]). A spline net's collapsed side
+    /// is a reading not built yet (row 2), beside the lever that avoids it.
+    #[must_use]
+    pub fn end(&self) -> crate::recourse::End<'_> {
+        use crate::recourse::End;
         match self {
-            Self::Boundary(cause) => ON_BOUNDARY.recourse(RefusedArm::Undecided(cause), at),
+            Self::Boundary(cause) => End::Sized(ON_BOUNDARY, RefusedArm::Undecided(cause)),
             Self::Side(SideUnread::Banded(cause)) => {
-                LOOP_SIDE.recourse(RefusedArm::Undecided(cause), at)
+                End::Sized(LOOP_SIDE, RefusedArm::Undecided(cause))
             }
-            Self::Side(SideUnread::Straddle) => LOOP_SIDE.recourse(RefusedArm::Straddle, at),
-            Self::SplineSide => {
-                let _: ReadAt = at.into();
-                SPLINE_SIDE_RECOURSE.to_owned()
-            }
+            Self::Side(SideUnread::Straddle) => End::Sized(LOOP_SIDE, RefusedArm::Straddle),
+            Self::SplineSide => End::Text(SPLINE_SIDE_RECOURSE.into(), Ok(Refusal::Limit)),
         }
     }
 }
@@ -1484,6 +1491,8 @@ fn sum_walk<T: Decide>(
     // rounding per addition — Higham's `γ_n·Σ|term|`, `n = m` additions
     // and a term's own four, at `2u` each with room (`u` the unit
     // roundoff, `geom_core::UNIT_ROUNDOFF`).
+    // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound (a rounding
+    //   pad): a summation's rounding factor, from the count of its terms
     let rounding = T::from_f64(2.0 * (m as f64 + 8.0) * geom_core::UNIT_ROUNDOFF) * magnitude;
     let error = errors.iter().fold(rounding, |a, &e| a + e);
     Some(WalkSum {

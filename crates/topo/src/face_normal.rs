@@ -225,7 +225,7 @@ pub fn seated_carrier_desc<T: Decide>(
 }
 
 /// The description of a face whose record is `record` on `surface`.
-fn carrier_desc_on<T: Decide>(
+pub(crate) fn carrier_desc_on<T: Decide>(
     record: &crate::entity::Face,
     surface: &geom::Surface<T>,
 ) -> Option<CarrierDesc<T>> {

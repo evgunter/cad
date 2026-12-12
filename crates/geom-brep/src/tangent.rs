@@ -25,7 +25,7 @@
 
 use geom::Curve3;
 use geom::Surface;
-use geom_core::{Point3, Real, Vec3};
+use geom_core::{Point3, Real, UnitVec3, Vec3};
 
 use crate::implicit::{implicit_gradient, implicit_hessian_form};
 
@@ -277,7 +277,7 @@ pub(crate) fn tangent_step_bounds<T: Real>(
             s1,
             s2,
             f.origin(),
-            f.axis(),
+            f.axis_unit(),
             circle.radius(),
             f.u_ref(),
             step,
@@ -324,8 +324,9 @@ pub(crate) fn tangent_step_bounds<T: Real>(
     })
 }
 
-/// The component of `x` orthogonal to the unit direction `a`.
-fn perp<T: Real>(x: Vec3<T>, a: Vec3<T>) -> Vec3<T> {
+/// The component of `x` orthogonal to `a`.
+fn perp<T: Real>(x: Vec3<T>, a: UnitVec3<T>) -> Vec3<T> {
+    let a = a.get();
     x - a * x.dot(a)
 }
 
@@ -355,13 +356,13 @@ fn circle_span_bounds<T: Real>(
     s1: &Surface<T>,
     s2: &Surface<T>,
     center: Point3<T>,
-    axis: Vec3<T>,
+    axis: UnitVec3<T>,
     radius: T,
     u_ref: Vec3<T>,
     step: T,
 ) -> Option<TangentSpanBounds<T>> {
     let u = u_ref;
-    let v = axis.cross(u_ref);
+    let v = axis.get().cross(u_ref);
     let rc = radius;
     let two = T::from_f64(2.0);
     let eight = T::from_f64(8.0);
@@ -376,8 +377,9 @@ fn circle_span_bounds<T: Real>(
     // of the stored `axis` field differs. Both are valid bounds, so the
     // smaller is taken, and the coaxial configuration yields EXACTLY
     // zero either way round.
-    let dev_rot = |a: Vec3<T>, o: Point3<T>, slide: bool| -> T {
+    let dev_rot = |a: UnitVec3<T>, o: Point3<T>, slide: bool| -> T {
         let fix = |x: Vec3<T>| if slide { perp(x, a) } else { x };
+        let a = a.get();
         let dev = |s: T| -> T {
             let d0 = fix(a.cross(center - o) * s);
             let d1 = fix(v - a.cross(u) * s);
@@ -411,7 +413,8 @@ fn circle_span_bounds<T: Real>(
             Surface::Cylinder {
                 frame, radius: r, ..
             } => {
-                let drift = eight * dev_rot(frame.axis(), frame.origin(), true) / r.get().powi(2);
+                let drift =
+                    eight * dev_rot(frame.axis_unit(), frame.origin(), true) / r.get().powi(2);
                 Some((drift, None))
             }
             Surface::Torus { frame, ring, .. } => {
@@ -421,7 +424,7 @@ fn circle_span_bounds<T: Real>(
                 // the major-direction term adds `|d|/|w| ≤ r/(R − r)`,
                 // so the effective radius is `r·(R − r)/R`.
                 let r_eff = minor_radius * (major_radius - minor_radius) / major_radius;
-                let dev = dev_rot(frame.axis(), frame.origin(), false);
+                let dev = dev_rot(frame.axis_unit(), frame.origin(), false);
                 Some((eight * dev / r_eff.powi(2), Some(dev)))
             }
             // A cone is invariant under rotation about its axis through
@@ -431,7 +434,7 @@ fn circle_span_bounds<T: Real>(
             // `√(g₀ − A₁ − A₂)` for `g = |w|²`'s harmonic amplitudes,
             // `R_c` on a coaxial carrier.
             Surface::Cone { frame, .. } => {
-                let (apex, a) = (frame.origin(), frame.axis());
+                let (apex, a) = (frame.origin(), frame.axis_unit());
                 let e = perp(center - apex, a);
                 let up = perp(u, a);
                 let vp = perp(v, a);

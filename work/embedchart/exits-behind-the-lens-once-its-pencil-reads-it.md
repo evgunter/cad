@@ -4,6 +4,8 @@ kind: issue
 title: Once the pencil parts the lens, 41 node asks exit elsewhere (Departure across an edge, the distance walk's depth floor) and 14 still refuse SecondOrder at a node
 status: open
 opened: 2026-12-04
+priority: P2
+cost: M
 ---
 
 

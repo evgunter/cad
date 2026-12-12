@@ -170,8 +170,11 @@ fn a_crossing_conic_is_ruled_out_at_the_measured_miss() {
     let (got, decided) = trail(|| read(&c, (0.0, TAU), &s, Limb2Locus::Carrier, band));
     let took = start.elapsed();
     assert!(matches!(got, Ok(BandReading::Off { .. })), "{got:?}");
+    let meter = super::MissMeter::of(&s).unwrap();
     assert!(
-        super::measured_miss(&c, (0.0, TAU), &s, band).is_some(),
+        meter
+            .first_miss([0.5, 0.0, 1.0, 0.25, 0.75].map(|k| c.eval(k * TAU)), band)
+            .is_some(),
         "the second stage reads the miss alone"
     );
     assert_eq!(

@@ -2,7 +2,8 @@
 id: split-sector-reads-the-span-alone-where-its-chord-reads-the-agreed-section
 kind: issue
 title: the split's rule (a) reads a cylinder wall's reach over the span alone while its chords read the agreed section
-status: open
+status: closed
+closed: 2026-12-09
 opened: 2026-10-08
 priority: P2
 cost: E
@@ -39,3 +40,17 @@ open. This row is dispatchable, either with that row or by one of the
 two interim shapes above.
 
 Moved from HONEPAIR to HONE on 2026-11-20, by `git mv`, when HONEPAIR merged into HONE: HONEPAIR held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONE carries.
+
+## Closed
+
+Stale on `origin/main` at f1ad5e4675 (vetted 2026-12-09, HONE vetting lane).
+The two readings the row sets against each other are now one.
+`chord_join::agreed_section` and the
+`pc_axis_plane_parallel_disagreement` row are gone (PR 6596,
+cover-levers, removed them): `chord_join::wall_section` reads a
+cylinder wall over its face's cover (`section_reach`:
+`crate::cover::face_axial_range` and `crate::cover::face_reach_from`),
+and the sector rules' `face_reach::face_extent` reads
+`crate::cover::face_reach_from` too. Rule (a) and the chord it mints
+read one reach, so the later refusal the row describes has no row to
+come from.

@@ -936,23 +936,21 @@ fn a_wall_on_the_cones_axis_is_two_closed_circles_either_way_round() {
     }
 }
 
-/// **A coaxial wall's circles are admitted by their station, not by the
-/// region**: the unit cone and a radius-1 wall about its axis, read over
-/// a ball about `(0, 0, 1)` of radius ½, which holds neither circle (the
-/// upper's ball reaches it, the circle itself does not), and over a ball
-/// about `(1, 0, 1)` of radius 0.3, which straddles the upper circle. Both
-/// balls reach farther from the apex than the station `1`, so each lists
-/// both circles, whole and uncut. This pins today's rule; the sibling
-/// closed forms drop a loop outside the region and cut one that straddles
-/// it, and `work/shell/the-offset-lane-asks-the-section-value-over-the-old-edges-ball.md`
-/// re-pins this row to that rule.
+/// **A coaxial wall's circles are listed where the region reaches
+/// them**, as the sibling closed forms' loops are (plane × cylinder's): the
+/// unit cone and a radius-1 wall about its axis, read over a ball about
+/// `(0, 0, 1)` of radius ½ and over one about `(1, 0, 1)` of radius 0.3.
+/// The upper circle's ball reaches each, so it is listed whole; the
+/// lower circle's (about `(0, 0, −1)`, radius 1) is clear of both, so it
+/// is dropped. A value that admits a circle by its station alone (both
+/// listed), or drops one its region reaches: red.
 #[test]
-fn a_coaxial_walls_circles_are_admitted_by_their_station_not_the_region() {
+fn a_coaxial_walls_circles_are_listed_where_the_region_reaches_them() {
     let cone = unit_cone();
     let wall = cylinder(Point3::origin(), Vec3::unit_z(), 1.0);
     for (what, ball) in [
         (
-            "a ball holding no circle",
+            "a ball inside the upper circle's",
             ExtentBall::fixture(p(0.0, 0.0, 1.0), 0.5),
         ),
         (
@@ -963,15 +961,21 @@ fn a_coaxial_walls_circles_are_admitted_by_their_station_not_the_region() {
         for (a, b) in [(&cone, &wall), (&wall, &cone)] {
             let section = built(a, b, ball);
             let listed = section.counted().expect("counted");
-            assert_eq!(listed.len(), 2, "{what}: both circles: {listed:?}");
-            for c in listed {
-                assert!(
-                    matches!(c.shape, ComponentShape::Loop)
-                        && matches!(c.carrier, ClassCarrier::Closed(_))
-                        && c.cut_ends.is_none(),
-                    "{what}: a whole closed loop, uncut: {c:?}"
-                );
-            }
+            assert_eq!(
+                listed.len(),
+                1,
+                "{what}: the upper circle alone: {listed:?}"
+            );
+            let c = &listed[0];
+            let ClassCarrier::Closed(geom::Curve3::Circle(circle)) = &c.carrier else {
+                panic!("{what}: a closed circle: {c:?}")
+            };
+            assert!(
+                matches!(c.shape, ComponentShape::Loop)
+                    && c.cut_ends.is_none()
+                    && (circle.frame().origin().z - 1.0).abs() < 1e-12,
+                "{what}: the upper circle, whole: {c:?}"
+            );
         }
     }
 }

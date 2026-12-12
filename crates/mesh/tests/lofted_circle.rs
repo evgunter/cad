@@ -171,7 +171,7 @@ fn meshes_at_every_review_delta(name: &str, body: &topo::Body<f64>, volume: f64)
 /// in `v`, so a seam chord point between two rows fanned a sliver
 /// across a dozen columns, and centroid refinement walked it rather
 /// than removing it: the creased frustum refused at 9 of the 10 δ
-/// ≤ 3.4e-3, the cylinder at 5 of 20. The trimmed lane now runs its CDT
+/// ≤ 3.4e-3, the cylinder at 5 of 20. The chart lane now runs its CDT
 /// in the face's lattice metric (`mesh::nurbs_cert::lattice_metric`),
 /// where the strip is near square.
 #[test]
