@@ -122,7 +122,7 @@ fn tabled(body: &str, how: &str, c: f64, s: f64, eps: f64) -> &'static str {
         ("cone", _) if in_band => "Reduce(SliverSector",
         ("cone", "along") if c > 0.0 => {
             if eps == 1e-9 {
-                "Join(Escalated"
+                "Join(Section"
             } else {
                 "Join(OpenConicChord"
             }

@@ -652,6 +652,7 @@ pub fn route_pose<T: Decide>(
         ),
         Err(
             e @ (SectionError::Escalated(_)
+            | SectionError::ApexStandOff(_)
             | SectionError::WrongLane { .. }
             | SectionError::NoMarch { .. }
             | SectionError::NoRegion { .. }),
@@ -686,6 +687,13 @@ pub enum SectionError {
     /// A within-pair degeneracy trilean landed in the ambiguity band
     /// or poisoned (F6): the operand pair is ill-conditioned at this ε.
     Escalated(Indeterminate),
+    /// **How far a plane's section of a cone starts or reaches from the
+    /// apex is in band** (`pn_apex_point_reach`, `pn_apex_pair_reach`,
+    /// `pn_apex_tangent_reach`): the plane through the apex lane stands
+    /// off the apex by a gap whose reach over the section's sine the band
+    /// parts neither from the apex outcome nor from the conic. It ends in
+    /// [`APEX_STAND_OFF`]'s levers.
+    ApexStandOff(Indeterminate),
     /// The configuration routes to the general rung — a documented arm
     /// decision (no runtime fallback exists; C5). The general rung is
     /// implemented; its arms retire one at a time, so a pair reaching
@@ -837,9 +845,9 @@ impl SectionError {
     pub const fn refusal(&self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
         use crate::ladder::{Aborts, Refusal};
         match self {
-            Self::Escalated(diag) | Self::Spiric(SpiricInvalid::Escalated(diag)) => {
-                Ok(Refusal::Margin(*diag))
-            }
+            Self::Escalated(diag)
+            | Self::ApexStandOff(diag)
+            | Self::Spiric(SpiricInvalid::Escalated(diag)) => Ok(Refusal::Margin(*diag)),
             // A constructor's frame whose length the band left undecided
             // is a margin, as the sizes' are ([`Self::escalation`]).
             Self::Carrier(EllipseInvalid::Frame(geom_core::OrthonormalizeError {
@@ -904,6 +912,11 @@ impl SectionError {
             Self::Escalated(diag) => write!(
                 f,
                 "the two surfaces' configuration is ill-conditioned at this tolerance: {diag}"
+            ),
+            Self::ApexStandOff(diag) => write!(
+                f,
+                "{APEX_STAND_OFF_SUBJECT} is undecided: {}",
+                diag.payload()
             ),
             Self::RoutesToGeneralRung { pair, why } => write!(f, "the {pair} section: {why}"),
             Self::NoRegion { pair } => write!(
@@ -980,10 +993,40 @@ impl core::fmt::Display for SectionError {
 
 /// Every arm ends itself, so no door adds an ending.
 impl crate::recourse::Ended for SectionError {
-    fn ended(&self, _door: crate::recourse::ReadAt) -> String {
-        self.to_string()
+    fn ended(&self, door: crate::recourse::ReadAt) -> String {
+        match self {
+            Self::ApexStandOff(diag) => apex_stand_off_ending(diag, door),
+            _ => self.to_string(),
+        }
     }
 }
+
+/// **The apex stand-off decision** ([`SectionError::ApexStandOff`]): a
+/// size the user may intend, passing on any definite reading. Its lever
+/// states the plane through a point at or near the apex, which the apex
+/// lane reads as the apex outcome; on a band-decided arm a smaller
+/// tolerance, where a run admits one, serves the stored plane's conic,
+/// and where none does the ending says so and quotes none.
+pub const APEX_STAND_OFF: crate::recourse::SizedDecision = crate::recourse::SizedDecision {
+    lever: "state the plane through a point at or near the cone's apex",
+    size: "distance of the section from the apex",
+    passes: geom_core::SizedPass::AnySign,
+    side: crate::recourse::RefusedSide::Lever,
+    no_size: None,
+};
+
+/// [`SectionError::ApexStandOff`]'s sentence at `at`.
+fn apex_stand_off_ending(diag: &Indeterminate, at: impl Into<crate::recourse::ReadAt>) -> String {
+    diag.undecided(
+        APEX_STAND_OFF_SUBJECT,
+        APEX_STAND_OFF.recourse(crate::recourse::RefusedArm::Undecided(diag), at),
+    )
+    .to_string()
+}
+
+/// What [`SectionError::ApexStandOff`] leaves undecided.
+const APEX_STAND_OFF_SUBJECT: &str =
+    "how far a plane's section of a cone starts or reaches from its apex";
 
 impl std::error::Error for SectionError {}
 
@@ -2652,7 +2695,8 @@ pub fn plane_cone_section<T: Decide>(
             Sign::Zero => (PN_APEX_TANGENT_REACH, Margin::of(size / steep)),
             Sign::Negative => (PN_APEX_POINT_REACH, Margin::of(size / discr.abs())),
         };
-        if decide_magnitude(name, bound, band).map_err(SectionError::Escalated)? == Magnitude::Zero
+        if decide_magnitude(name, bound, band).map_err(SectionError::ApexStandOff)?
+            == Magnitude::Zero
         {
             if verdict == Sign::Negative {
                 return Ok(PlaneConeSection::ApexPoint(apex));

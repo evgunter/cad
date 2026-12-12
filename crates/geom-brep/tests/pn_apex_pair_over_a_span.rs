@@ -395,7 +395,7 @@ fn a_span_from_the_vertex_reads_the_vertex() {
     let (lo, hi) = out(1.0);
     let got = plane_cone_section(&p, &c, &window(lo, hi, 1.0), band);
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some("pn_apex_pair_reach")),
+        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some("pn_apex_pair_reach")),
         "from the vertex: got {got:?}"
     );
     let (lo, hi) = out(10.0);
@@ -469,7 +469,7 @@ fn a_window_at_the_apex_alone_reads_the_nearer_start() {
     let p = plane(axis, u_ref, core::f64::consts::FRAC_PI_2, 0.4 * eps);
     let got = plane_cone_section(&p, &cone(axis, u_ref, alpha), &window(0.0, 0.0, 1.0), band);
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some("pn_apex_pair_reach")),
+        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some("pn_apex_pair_reach")),
         "got {got:?}"
     );
 }
@@ -566,7 +566,7 @@ fn a_span_is_read_at_its_distance_from_the_apex_no_farther() {
     let (lo, hi) = from(0.3);
     let got = plane_cone_section(&p, &c, &window(lo, hi, 2.0), band);
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some("pn_apex_pair_reach")),
+        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some("pn_apex_pair_reach")),
         "from start/0.3: got {got:?}"
     );
     let (lo, hi) = from(0.15);

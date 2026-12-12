@@ -196,7 +196,7 @@ fn a_far_stated_plane_off_the_apex_by_a_start_in_band_escalates() {
     assert!(
         matches!(
             got,
-            Err(SectionError::Escalated(ref d)) if d.predicate == Some("pn_apex_tangent_reach")
+            Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some("pn_apex_tangent_reach")
         ),
         "a start {start:e} in band: {got:?}"
     );
@@ -260,7 +260,7 @@ fn a_grazing_plane_stated_a_kilometre_out_refuses_in_band_at_1e_12() {
         band,
     );
     assert!(
-        matches!(got, Err(SectionError::Escalated(ref d)) if d.predicate == Some("pn_apex_tangent_reach")),
+        matches!(got, Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some("pn_apex_tangent_reach")),
         "{got:?}"
     );
 }
@@ -297,7 +297,7 @@ fn a_clearing_plane_stated_a_metre_out_refuses_in_band_at_1e_12() {
         band,
     );
     assert!(
-        matches!(got, Err(SectionError::Escalated(ref d)) if d.predicate == Some("pn_apex_point_reach")),
+        matches!(got, Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some("pn_apex_point_reach")),
         "{got:?}"
     );
 }
@@ -644,4 +644,98 @@ fn two_far_stated_planes_cut_in_a_line_on_both() {
             );
         }
     }
+}
+
+/// The needle's grazing plane stated 1 km out and missing the apex so
+/// its section starts `start` from it, refused in `band`: the plane, the
+/// cone, and the refusal's words read at a build.
+fn graze_refused(start: f64, band: Band) -> (Surface<f64>, Surface<f64>, String) {
+    let alpha = 1e-4_f64;
+    let (cone, ..) = cone(alpha);
+    let m = (2.0 * alpha).sin();
+    let (plane, gap) = needle_graze_missing_by(alpha, start * m);
+    let got = plane_cone_section(&plane, &cone, &at_apex(&cone, 1.0), band);
+    let Err(e @ SectionError::ApexStandOff(_)) = got else {
+        panic!(
+            "a start {:e} in ({:e}, {:e}): {got:?}",
+            gap.abs() / m,
+            band.zero(),
+            band.escalate()
+        );
+    };
+    let words = geom_brep::recourse::Ended::ended(
+        &e,
+        geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::Build),
+    );
+    (plane, cone, words)
+}
+
+/// **The apex stand-off's lever is the plane stated through the apex**:
+/// the far-stated grazing plane whose start is in band names it, and the
+/// same plane stated through the apex is served the apex outcome, the
+/// tangent generator.
+#[test]
+fn an_apex_stand_off_refusal_names_the_plane_stated_at_the_apex_and_that_serves_the_generator() {
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let (plane, cone, words) = graze_refused(3e-9, band);
+    assert!(
+        words.contains("Recourse: state the plane through a point at or near the cone's apex"),
+        "the refusal names the restatement: {words}"
+    );
+    let Surface::Plane { frame, .. } = plane else {
+        unreachable!()
+    };
+    let at_apex_stated = through(&frame, Point3::origin());
+    let got = plane_cone_section(&at_apex_stated, &cone, &at_apex(&cone, 1.0), band);
+    assert_eq!(kind(&got), "tangent", "the plane restated through the apex");
+}
+
+/// **The apex stand-off's tolerance, where a run admits it, serves the
+/// stored plane's conic**: the far-stated grazing plane whose start is
+/// `3e-9` in a band of `(1e-9, 1e-8)` is quoted a tolerance below
+/// `3e-10`; read at 0.99 of the quoted one, past the edge of the band
+/// the margin shows, it is served the parabola of the plane as stored.
+#[test]
+fn an_apex_stand_off_refusal_quotes_an_admitted_tolerance_that_serves_the_stored_planes_conic() {
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let (plane, cone, words) = graze_refused(3e-9, band);
+    let quoted: f64 = words
+        .split("tighten the tolerance below ")
+        .nth(1)
+        .and_then(|rest| rest.split(' ').next())
+        .and_then(|x| x.parse().ok())
+        .unwrap_or_else(|| panic!("the refusal quotes a tolerance: {words}"));
+    assert!(
+        quoted > geom_core::tolerance::EPS_MIN,
+        "the quoted {quoted:e} is admitted"
+    );
+    let k = band.escalate() / band.zero();
+    let tighter = Band::new(0.99 * quoted, 0.99 * quoted * k).unwrap();
+    let got = plane_cone_section(&plane, &cone, &at_apex(&cone, 1.0), tighter);
+    assert!(
+        matches!(got, Ok(PlaneConeSection::OpenConic(_))),
+        "at 0.99 of the quoted {quoted:e}: {got:?}"
+    );
+}
+
+/// **Where only a tolerance below the admission floor would decide the
+/// apex stand-off, the refusal quotes none**: the far-stated grazing
+/// plane whose start is near `0.9e-12` (at most `1.8e-12`) in a band of
+/// `(2e-13, 2e-12)` would need a tolerance under `1.8e-13`, below
+/// `EPS_MIN` (`1.97e-13`), and the ending says no admitted tolerance
+/// decides it.
+#[test]
+fn an_apex_stand_off_past_the_admission_floor_quotes_no_tolerance() {
+    let band = Band::new(2e-13, 2e-12).unwrap();
+    let (_, _, words) = graze_refused(0.9e-12, band);
+    assert!(
+        words.contains(
+            "no tolerance a run admits decides this distance of the section from the apex"
+        ),
+        "the floor note: {words}"
+    );
+    assert!(
+        !words.contains("tighten the tolerance"),
+        "no tolerance quoted: {words}"
+    );
 }

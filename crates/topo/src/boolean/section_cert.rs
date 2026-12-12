@@ -1550,7 +1550,7 @@ pub(super) fn of_pair_section<T: Decide>(
                 single: false,
             };
         }
-        Err(SectionError::Escalated(diag)) => {
+        Err(SectionError::Escalated(diag) | SectionError::ApexStandOff(diag)) => {
             return Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
         }
         Err(SectionError::Pinched { predicate }) => return Section::Tangent(predicate),

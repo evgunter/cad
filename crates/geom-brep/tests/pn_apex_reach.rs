@@ -655,7 +655,7 @@ fn a_bound_inside_the_band_escalates() {
     for bands in [1.5, 0.95 * k] {
         for (label, apex, _, got) in at_the_edge(bands) {
             assert!(
-                matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some(apex.row())),
+                matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some(apex.row())),
                 "{label}: escalates on {}, got {got:?}",
                 apex.row()
             );

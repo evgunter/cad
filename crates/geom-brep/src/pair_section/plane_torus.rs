@@ -130,6 +130,7 @@ impl<T: Decide> PlaneTorusPose<T> {
                 Ok(_) | Err(SectionError::Spiric(_) | SectionError::Size { .. }) => true,
                 Err(
                     e @ (SectionError::WrongLane { .. }
+                    | SectionError::ApexStandOff(_)
                     | SectionError::NoRegion { .. }
                     | SectionError::DegenerateOperand { .. }
                     | SectionError::ConeAtTheBand { .. }
