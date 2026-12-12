@@ -1072,3 +1072,359 @@ fn a_moved_value_at_a_dual_interval_carries_its_own_tangent() {
         read.difference
     );
 }
+
+/// What the door answers for one proposal, as a line two scalars'
+/// answers are compared by: the stored value's bits with what bounds its
+/// other candidates, or the refusal as it prints.
+fn answer<T: crate::ScalarLanes + StoresCrossing + geom_core::Bounds>(
+    got: Result<super::Stored<T>, StoreRefusal>,
+) -> String {
+    match got {
+        Ok(stored) => {
+            let (t, _, bounded) = stored.into_parts();
+            format!(
+                "stored {:016x}..{:016x} {:?}",
+                t.lo().to_bits(),
+                t.hi().to_bits(),
+                bounded.candidates()
+            )
+        }
+        Err(why) => format!("refused {why:?}"),
+    }
+}
+
+/// The door's answers at `T` for the fixture's one searched crossing: as
+/// its search proposed it, and with the candidate moved by each of
+/// `offsets` inside the same bracket (`Proposal::moved_to`). The search's
+/// own proposal is printed first, on the value channel.
+fn answers<T: crate::ScalarLanes + StoresCrossing + geom_core::Bounds>(
+    (carrier, span, surface): &(Curve3<T>, (T, T), Surface<T>),
+    offsets: &[f64],
+) -> Vec<String>
+where
+    T::Value: core::fmt::Debug,
+{
+    let span = Span::new(carrier, *span);
+    let Ok(found) = cross(&span, surface, band()) else {
+        return vec!["the search refused".to_owned()];
+    };
+    let inside: Vec<_> = found
+        .meetings
+        .iter()
+        .filter(|m| matches!(m.on_span, OnSpan::Inside))
+        .collect();
+    let [m] = inside[..] else {
+        return vec![format!("{} crossings inside", inside.len())];
+    };
+    let Place::Proposed(found) = m.place else {
+        panic!("the fixture's crossing is searched");
+    };
+    let iterate = found.iterate();
+    let at = geom::bracket_mid((iterate.lo(), iterate.hi()));
+    let mut lines = vec![format!("{found:?}")];
+    lines.push(answer(m.place.stored(&span, surface, band())));
+    lines.extend(offsets.iter().map(|d| {
+        let moved = found.moved_to(carrier, T::from_f64(at + d));
+        answer(Place::Proposed(moved).stored(&span, surface, band()))
+    }));
+    lines
+}
+
+/// A fixture at `U`, every number through `lift`.
+fn at_scalar<T: geom_core::Real, U: geom_core::Real>(
+    (carrier, span, surface): &(Curve3<T>, (T, T), Surface<T>),
+    lift: &dyn Fn(T) -> U,
+) -> (Curve3<U>, (U, U), Surface<U>) {
+    (
+        carrier.map_scalar(geom_core::lift::Stated(lift)),
+        (lift(span.0), lift(span.1)),
+        surface.map_scalar(geom_core::lift::Stated(lift)),
+    )
+}
+
+/// A dual's answer may differ from its base's only by the dual side's
+/// own two refusals, each made after the base admitted.
+fn as_the_base(label: &str, base: &[String], dual: &[String]) {
+    assert_eq!(base.len(), dual.len(), "{label}: {base:?} against {dual:?}");
+    for (k, (b, d)) in base.iter().zip(dual).enumerate() {
+        let own = d.starts_with("refused FlatSlope") || d.starts_with("refused NotBuilt");
+        assert!(
+            b == d || (own && b.starts_with("stored")),
+            "{label}, answer {k}: the base's\n  {b}\nthe dual's\n  {d}"
+        );
+    }
+}
+
+/// The searched fixtures the differential reads: the cubic through the
+/// leaning plane and out of a cylinder (the ring composite), and the
+/// leaning circle across a cylinder and a torus (a bisected conic).
+fn searched() -> Vec<(&'static str, f64, (Curve3<f64>, (f64, f64), Surface<f64>))> {
+    let n = Vec3::new(0.2, -0.1, 1.0);
+    let n = n / n.norm();
+    let (h, r, wall, tube) = (
+        0.537_109_375,
+        0.661_132_812_5,
+        0.912_109_375,
+        0.438_476_562_5,
+    );
+    let (circle, at) = leaning_circle();
+    let z = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    // The tube's first crossing round the circle, on a one-degree grid.
+    let off = |theta: f64| {
+        let (point, _) = at(theta);
+        let (rho, _) = from_axis(point, Point3::origin());
+        ((rho - 1.5).powi(2) + point.z * point.z).sqrt() - tube
+    };
+    let step = core::f64::consts::PI / 180.0;
+    let k = (0..360)
+        .find(|&k| off(f64::from(k) * step) * off(f64::from(k + 1) * step) < 0.0)
+        .expect("the circle crosses the tube");
+    let about = (f64::from(k - 8) * step, f64::from(k + 9) * step);
+    vec![
+        (
+            "a spline through a plane",
+            h,
+            (
+                spline(),
+                (0.5, 1.0),
+                Surface::Plane {
+                    frame: geom::Frame::new(
+                        Point3::new(0.1, -0.2, h),
+                        n,
+                        n.cross(Vec3::unit_x()).normalize(),
+                    ),
+                },
+            ),
+        ),
+        (
+            "a spline out of a cylinder",
+            r,
+            (
+                spline(),
+                (0.0, 1.0),
+                Surface::Cylinder {
+                    frame: geom::Frame::new(
+                        Point3::new(0.1, -0.2, 0.0),
+                        Vec3::unit_z(),
+                        Vec3::unit_x(),
+                    ),
+                    radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+                },
+            ),
+        ),
+        (
+            "a circle across a cylinder",
+            wall,
+            (
+                circle.clone(),
+                (0.3, 2.0),
+                Surface::Cylinder {
+                    frame: z,
+                    radius: geom::Radius::fixture(wall, geom_core::Tol::witness()),
+                },
+            ),
+        ),
+        (
+            "a circle across a torus",
+            tube,
+            (
+                circle,
+                about,
+                Surface::Torus {
+                    frame: z,
+                    ring: geom::RingTorus::fixture(1.5, tube, geom_core::Tol::witness()),
+                },
+            ),
+        ),
+    ]
+}
+
+/// The candidate's moves the differential plants: inside the band's
+/// zero, in its gap, past it, and far off the surface, each way.
+const MOVES: [f64; 18] = [
+    1e-13, -1e-13, 1e-11, -1e-11, 3e-10, -3e-10, 1e-9, -1e-9, 3e-9, -3e-9, 1e-8, -1e-8, 3e-8,
+    -3e-8, 1e-6, -1e-6, 1e-3, -1e-3,
+];
+
+/// **A dual answers as its base answers, proposal for proposal**: each
+/// searched fixture's crossing as its own search proposes it at the
+/// scalar, and with the candidate planted `10⁻¹³` to `10⁻³` either way
+/// (on the surface, in the band's gap, off it, outside a bisected
+/// bracket), is stored or refused at `Dual64` exactly as at `f64` and at
+/// `Dual<Interval>` exactly as at `Interval` (point enclosures, and the
+/// datum `10⁻¹²` either way): the same value bits, the same reach, the same refusal
+/// with the same payload. The search's proposal prints the same at a
+/// dual as at its base, so the bracket the base's side reads is the one
+/// the base's own search closes on. The fixture's datum is the dual's
+/// variable. Red with a dual side that keeps a candidate its base
+/// refuses, that answers a base's refusal with another, that drops the
+/// reach, or that admits at another band.
+#[test]
+fn a_dual_answers_every_planted_candidate_as_its_base_does() {
+    use geom_core::{Bounds, DualInterval, Interval};
+    let mut stored_at_a_dual = 0;
+    let mut refused_with_the_base = 0;
+    for (label, datum, fixture) in searched() {
+        let plain = answers(&fixture, &MOVES);
+        let dual = answers(&at_scalar(&fixture, &seeded(datum)), &MOVES);
+        as_the_base(label, &plain, &dual);
+        assert!(
+            plain[1].starts_with("stored") && dual[1].starts_with("stored"),
+            "{label}: the search's own proposal is stored: {} / {}",
+            plain[1],
+            dual[1]
+        );
+        for width in [0.0, 1e-12] {
+            // The enclosure build, and the dual over it: the datum, the
+            // one number about `datum`, is the variable.
+            let fat = |x: f64| {
+                let w = if x.to_bits() == datum.to_bits() {
+                    width
+                } else {
+                    0.0
+                };
+                Interval::from_bounds(x - w, x + w)
+            };
+            let moving = |x: Interval| {
+                let is_datum = x.lo() <= datum && datum <= x.hi() && x.hi() - x.lo() <= 4e-12;
+                let d = if is_datum { 1.0 } else { 0.0 };
+                DualInterval::new(x, Interval::from_bounds(d, d))
+            };
+            let enclosed = at_scalar(&fixture, &fat);
+            let dual_enclosed = answers(&at_scalar(&enclosed, &moving), &MOVES);
+            let enclosed = answers(&enclosed, &MOVES);
+            as_the_base(label, &enclosed, &dual_enclosed);
+            for line in dual_enclosed.iter().skip(1).chain(dual.iter().skip(1)) {
+                stored_at_a_dual += usize::from(line.starts_with("stored"));
+                refused_with_the_base += usize::from(
+                    line.starts_with("refused Unadmitted")
+                        || line.starts_with("refused OutsideBracket"),
+                );
+            }
+        }
+    }
+    assert!(
+        stored_at_a_dual >= 8 && refused_with_the_base >= 8,
+        "the differential reaches both answers at a dual: {stored_at_a_dual} stored, \
+         {refused_with_the_base} refused"
+    );
+}
+
+/// **A circle across a cone, the circle's own centre the variable.** The
+/// crossing solves `G(P(θ; c)) = 0`, `G = ρ·cos α − z·sin α` the cone's
+/// distance from its `z > 0` nappe (apex at the origin, axis `z`), so
+/// with the centre's height `c_z` moved `dθ/dc_z = sin α/(∇G·P′(θ))`,
+/// `∇G = ρ̂·cos α − ẑ·sin α`: the derivative enters through the carrier,
+/// which the door reads at the admitted value held fixed. Red with the
+/// carrier read on its value channel there (the tangent is zero), or
+/// with the slope's sign turned.
+#[test]
+fn a_circles_crossing_of_a_cone_is_stored_with_the_tangent_of_its_moving_centre() {
+    let alpha: f64 = 1.2;
+    let height = 0.217_773_437_5;
+    let axis = Vec3::new(0.3, -0.5, 1.0);
+    let axis = axis / axis.norm();
+    let u = axis.cross(Vec3::unit_y()).normalize();
+    let v = axis.cross(u);
+    let radius = 1.3;
+    let at = |h: f64, theta: f64| {
+        let (s, co) = theta.sin_cos();
+        let c = Point3::new(0.4, 0.1, h);
+        (c + (u * co + v * s) * radius, (v * co - u * s) * radius)
+    };
+    let off = |h: f64, theta: f64| {
+        let (point, _) = at(h, theta);
+        let (rho, _) = from_axis(point, Point3::origin());
+        rho * alpha.cos() - point.z * alpha.sin()
+    };
+    // The oracle's first crossing of the nappe round the circle above
+    // the apex, on a one-degree grid, and a span about it.
+    let step = core::f64::consts::PI / 180.0;
+    let k = (8..352)
+        .find(|&k| {
+            let (a, b) = (f64::from(k) * step, f64::from(k + 1) * step);
+            off(height, a) * off(height, b) < 0.0 && at(height, a).0.z > 0.2
+        })
+        .expect("the circle crosses the nappe");
+    let span = (f64::from(k - 8) * step, f64::from(k + 9) * step);
+    assert_eq!(
+        (k - 8..k + 9)
+            .filter(|&j| {
+                let (a, b) = (f64::from(j) * step, f64::from(j + 1) * step);
+                off(height, a) * off(height, b) < 0.0
+            })
+            .count(),
+        1,
+        "the span holds the one crossing"
+    );
+    let read = lifted(height, |h| {
+        (
+            Curve3::circle(
+                Point3::new(0.4, 0.1, h),
+                axis,
+                geom_core::Size::fixture(radius),
+                u,
+            ),
+            span,
+            Surface::Cone {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                half_angle: geom::HalfAngle::fixture(alpha),
+            },
+        )
+    });
+    let (point, tangent) = at(height, read.base);
+    let (_, radial) = from_axis(point, Point3::origin());
+    assert!(
+        off(height, read.base).abs() < 1e-9,
+        "the oracle's crossing is on the nappe"
+    );
+    let grad = radial * alpha.cos() - Vec3::unit_z() * alpha.sin();
+    read.check("a circle across a cone", alpha.sin() / grad.dot(tangent));
+}
+
+/// **The search's iterate lends the stored tangent nothing**: the
+/// rising plane's crossing proposed with an iterate that carries a
+/// tangent of its own (`7`, as a bracket's end might) is stored with the
+/// tangent of the equation, the closed form `n_z/(C′(t)·n)`, as the same
+/// proposal with a constant iterate is. Red with the residual read at the
+/// iterate as it is (its tangent rides into `∂F/∂p`: the stored tangent
+/// is `7` short).
+#[test]
+fn an_iterates_own_tangent_does_not_reach_the_stored_tangent() {
+    let n = Vec3::new(0.2, -0.1, 1.0);
+    let n = n / n.norm();
+    let h = 0.537_109_375;
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(0.1, -0.2, h),
+            n,
+            n.cross(Vec3::unit_x()).normalize(),
+        ),
+    };
+    let (base, _) = stored(&spline(), (0.5, 1.0), &plane);
+    let lift = seeded(h);
+    let carrier = spline().map_scalar(geom_core::lift::Stated(&lift));
+    let surface = plane.map_scalar(geom_core::lift::Stated(&lift));
+    let span = Span::new(&carrier, (lift(0.5), lift(1.0)));
+    let store = |iterate: Dual64| {
+        let (t, _, _) = Place::Proposed(Proposal::stated_at(&carrier, iterate))
+            .stored(&span, &surface, band())
+            .expect("the door")
+            .into_parts();
+        t
+    };
+    let (carried, constant) = (store(Dual64::new(base, 7.0)), store(Dual64::constant(base)));
+    let (_, tangent) = cubic_at(base);
+    let want = n.z / tangent.dot(n);
+    assert_eq!(carried.value.to_bits(), base.to_bits(), "the base's bits");
+    assert_eq!(
+        carried.deriv.to_bits(),
+        constant.deriv.to_bits(),
+        "the iterate's tangent changes nothing stored"
+    );
+    assert!(
+        (carried.deriv - want).abs() <= 1e-9 * want.abs(),
+        "the stored tangent {} against the closed form {want}",
+        carried.deriv
+    );
+}
