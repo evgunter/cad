@@ -794,3 +794,17 @@ body has the reasons):
   `an-insert-has-a-typed-door-its-minted-id-refusals-predate`'s site
   list) and the style items (named dimensions, trimmed prose); NOTE-1/2/3
   declined. (DOCTAIL orchestrator)
+- 2026-12-12 — **Sitting ends; the track goes back `ready`.** No P0 or
+  P1 is dispatchable: the three tour-scene rows merged (8978 hollow
+  tube, 8979 datum, 8971 mirror), and the only P0 is still the deferred
+  `no-docedit-splices-a-deleted-node`, which waits on Ev's splice
+  ruling. Every review this sitting ran on Opus 5.5 (Fable's usage was
+  out), each the orchestrator's low-risk call on a demo-authoring unit.
+  Filed by the lanes: PYDOOR
+  `the-preludes-tube-window-is-not-the-tube-nodes` (P3), SELFREF
+  `a-face-read-as-a-plane-has-no-constructor`, and here
+  `a-frame-built-from-corner-reads-where-a-datum-reads-naturally` (P3 M,
+  impeller's and diefillet's corner-read frames, the successor's).
+  CIW's `no-corpus-document-holds-a-datum` stays CIW's: the bracket is
+  not a corpus document. The P2-and-lower tail is the successor's.
+  (DOCTAIL orchestrator)
