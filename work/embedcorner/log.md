@@ -2130,3 +2130,19 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **Filed:** P2 (design) `a-short-arm-straight-pair-passes-tier-3-silently-though-its-sense-is-undecided`. DESIGN item 3 makes a tie legal only where it is jet-determinate, and this pass sits outside that. It goes to designers, then to Ev.
   - **Lane instructions:** merge main, re-pin the bool5r rows, close the four test gaps, add the K-probe rows and a mutant, and run the endpoint census and closure before reporting.
 - **EMBEDWALK's four P1s on this slate are dispatchable** (the notes of 12-10 above). They are dispatched next, in parallel.
+
+- 2026-12-12 20:00Z — **EMBEDWALK's four P1s, dispatched.**
+  - **Strip middle** (`a-strip-middle-is-read-by-no-presentation-…`, M):
+    - Dispatched to the lane `embedcorner/strip-middle` (session_013QoYWV8XUgwZDrsnxW4udZ), brief `briefs/strip-middle.md` (`678ae77051`).
+    - The lane rebuilds the strip arm that PR 7334 removed, pinned to the traced witnesses. The conic-tip strips are measured, not promised.
+    - **Tier: single, FULL.** The arm's first version had a `Vacuous` soundness hole.
+  - **The fillet line–arc junction, as one design fork.** It covers three rows:
+    - the distance path (M);
+    - the departure path (M, design);
+    - no separator (H, design).
+
+    They are the same vertex at three stages of the walk. The distance-path row's fix ("the line's face side of the cell") is the departure-path row's horn part. Building it alone would decide the design question in passing.
+    - **Designers:** A and B (session_013QoYWU9bCdbwSYfvgmrubj, session_013QoYWWpFT1b9Wp6QT8YhNY) and C (session_013QoYWV7iNTANSzcvPf6SzE), dispatched concurrently. Brief `briefs/design-line-arc-junction.md` (`678ae77051`).
+    - **The draw** is on `analysis/design-fork/a-line-arc-junction-on-a-plane` (`a4def4d1ec`): three designers.
+    - **What happens next:** whatever is the orchestrator's to settle is built after reconciliation. Whatever is Ev's goes to an `[ev]` PR.
+    - **EMBEDWALK's** inflection P1 stays parked on the distance-path row until then.
