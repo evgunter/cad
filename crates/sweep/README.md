@@ -745,9 +745,10 @@ edge lies in its foot is where that face's two trimlines cross, and on
 `E` running between the two, so `E` takes two struts and that arc and
 the fusion four struts. The patch meets each band along that band's
 section, a row of both charts. It builds where every link is
-plane–plane and `E` is square to the odd edge (`cap_transverse`'s
-circle). An oblique `E` refuses `ObliqueMixedCorner { vertex, odd }`
-for either verb (the fillet's link would be a canal surface, the
+plane–plane and `E` is square to the odd edge (`fillet3_cap_transverse`
+decides it, as for `cap_transverse`'s circle). An oblique `E` refuses
+`ObliqueMixedCorner { vertex, odd, margin }`, carrying the lean that
+decision read, for either verb (the fillet's link would be a canal surface, the
 chamfer's is not built:
 `work/band/an-all-three-mixed-corner-chamfer-at-an-oblique-shared-face-refuses.md`),
 outside `UnbuiltEnd`, since the pair's chain through the corner is a

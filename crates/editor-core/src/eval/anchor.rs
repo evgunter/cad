@@ -140,8 +140,9 @@ pub struct ProfilePieces {
 impl ProfilePieces {
     /// **An authored profile's pieces**: each canonical segment read
     /// back through its loop's anchor to the kernel segment it is,
-    /// whose piece the replay recorded, spelled with the minted id of
-    /// the written step `written` says drew it.
+    /// whose piece the replay filled off the walk's schedule, spelled
+    /// with the minted id of the written step `written` says owns it and
+    /// the member that kernel step is drawn at.
     ///
     /// # Panics
     ///
@@ -208,7 +209,7 @@ impl ProfilePieces {
                 refs.push(ProfileEdgeRef::Piece {
                     step,
                     role: p.role,
-                    member: at.member().clone(),
+                    member: at.member_of_step(p.step).clone(),
                 });
             }
             // `segment` and `vertex` answer below `anchor.len`, which is
@@ -679,6 +680,7 @@ mod tests {
         )
         .expect("every kernel step names a written step of its loop");
         let record = |n: usize| ReplayStructure {
+            step_count: n,
             pieces: (0..n)
                 .map(|step| Piece {
                     step,

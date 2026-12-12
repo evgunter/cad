@@ -4,6 +4,8 @@ kind: issue
 title: A lens whose faces are not both cylinders (a cone or sphere, mitres and reducers) is read by no pencil, and the second-derivative rule is not built: such a lens refuses SecondOrder at its node
 status: open
 opened: 2026-12-05
+priority: P3
+cost: H
 ---
 
 

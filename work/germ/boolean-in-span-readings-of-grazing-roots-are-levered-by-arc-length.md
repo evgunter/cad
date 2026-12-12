@@ -88,3 +88,13 @@ that row's `±0.9` arm moves when this lands.
 This row's question stands on the new reading. A chord is no slope: a near-graze line × cylinder or sphere root's error still runs past the band with no root-slack row, and a transverse crossing near an end still reads its chord, `√2·0.9·zero` in the dome row. `a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders`'s `±0.9` arm now escalates on `curve_pair_span_end_chord`, at the same margin (`±1.2727923e-9` at ε 1e-9).
 
 Moved from HONEROOT to GERM on 2026-11-20, by `git mv`, when HONEROOT merged into GERM: HONEROOT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one GERM carries.
+
+## The dome row no longer reaches it (2026-12-07, HELDRECORDS `pi-seam-main-red`)
+
+Since PR 8039 (`splice/stretch-reading`), the tube at `R ± 0.9·zero`
+unioned with `dome_on_the_cap()` builds in both member orders at every ε
+row. The meridian's root is no longer read by its chord to the span's
+end. `a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders`
+now pins `±0.9` as a build, so **the transverse over-read above has no
+fixture**. The line × cylinder and line × sphere root-slack question
+stands as written. It was never measured here.

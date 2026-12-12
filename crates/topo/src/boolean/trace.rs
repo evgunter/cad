@@ -209,7 +209,7 @@ fn meetings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
             && !m.on_span.end().is_some_and(|end| skip.contains(&end))
     };
     match found.pose {
-        Pose::Lies => return Err(TraceFault::OnCarrier),
+        Pose::Lies(_) => return Err(TraceFault::OnCarrier),
         Pose::Through(_) => return Err(TraceFault::Apex),
         Pose::Tangent(_) if found.meetings.iter().any(|m| touches(&m)) => {
             return Err(TraceFault::Grazing);

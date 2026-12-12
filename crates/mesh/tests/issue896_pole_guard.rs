@@ -1,8 +1,8 @@
 //! **Issue 896, the construction-door half of the fixture question:
-//! can any body reach `walk::loop_polygon`'s pole guard through the
-//! revolve door?** Measured: no — and these rows pin the bars that
-//! say so, so the day one of them opens the route question is re-asked
-//! instead of silently changing.
+//! can the revolve door build a rim junction inside a sphere chart's
+//! pole band?** Measured: no — and these rows pin the bars that say so,
+//! so the day one of them opens, the question is re-asked instead of
+//! silently changing.
 //!
 //! The candidate body is an annular sphere band (profile: sphere arc
 //! from latitude 0.5 up to a top vertex `rho` off the axis, closed
@@ -20,19 +20,14 @@
 //!   `pcurve_loop_continuity`, `LoopDiscontinuity` shapes at 20ε …
 //!   1e6·ε depending on the leg) keeps refusing until the rim is
 //!   macroscopic; `rho = 0.1` m builds and meshes watertight at every
-//!   leg, with the guard quiet — the nearest-the-pole body the door
-//!   admits, and the body the guard's red-first unit row
-//!   (`walk::tests::a_rim_junction_inside_the_pole_band_trips_the_guard`)
-//!   reuses.
+//!   leg — the nearest-the-pole body the door admits.
 //!
 //! The middle regime is deliberately NOT pinned: which pcurve shape
 //! refuses is that lane's own business and varies by leg. What this
 //! suite claims is the two certified axis bars and the endpoints —
 //! refusal inside the band, a clean quiet mesh far outside it.
 //!
-//! The import door's measurement is `step-import/tests/poleguard.rs`;
-//! the residual route (direct Euler-operator assembly, which no
-//! certification lane fronts) is recorded at the guard itself.
+//! The import door's measurement is `step-import/tests/poleguard.rs`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

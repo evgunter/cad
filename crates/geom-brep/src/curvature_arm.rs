@@ -133,6 +133,8 @@ pub fn chart_curvature_arm<T: Real>(
     p: Point3<T>,
     reach: Lever<T>,
 ) -> Lever<T> {
+    // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_curvature_arm:
+    //   the lane's f64 arm entering Lever<T>
     Lever::curvature_radius(
         lane.and_then(|lane| lane.chart_arm(chart, p, reach.length()).ok())
             .map_or_else(poison, T::from_computed),

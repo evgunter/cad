@@ -325,6 +325,9 @@ fn iso_net<T: SpanLocate>(
     pl: geom_core::Vec2<T>,
     (lo, hi): (f64, f64),
 ) -> Result<Arc<NurbsCurve2<T>>, PcurveCertifyError> {
+    // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
+    //   iso_net: an iso line's curve in UV read at an end of its domain, f64 structure (the span's
+    //   outer ends, or a spline carrier's knot domain)
     let lift = |t: f64| T::from_f64(t);
     let at = |t: f64| p0 + pl * lift(t);
     let two = std::num::NonZeroUsize::MIN.saturating_add(1);

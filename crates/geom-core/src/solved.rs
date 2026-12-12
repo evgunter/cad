@@ -249,6 +249,8 @@ pub fn decide_admit<T: Certifies, W>(
     band: Band,
     check: impl FnOnce(T) -> Checked<T, W>,
 ) -> Result<(Admitted<T>, W), Unadmitted> {
+    // from_computed: door — geom_core::solved::decide_admit: the stored solved value's check runs
+    //   at T inside it
     let value = T::from_computed(candidate);
     let Checked {
         residual,

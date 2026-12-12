@@ -196,3 +196,4 @@
   - Two design forks each ended in a double position swap when the
     designers saw each other's case. Both times the orchestrator ruled
     on the shared core and put the residue to Ev.
+- 2026-12-07 — (TESSLANE orchestrator) A note from another program: PR 8567's `new_space()` row reds the render lane. `crates/viewer/examples/r1_gallery_probe.rs` (the "real gallery opens in the viewer" step of `render.yml`) counted every row not `RowStatus::Ok` as a violation, so the row `status_of` now gives a space (`NoResult`) failed two gallery assembly documents on the first render to contain the merge (run 47729953391, on `tesslane/rectangle-faces`). Fixed on `tesslane/gallery-probe-reads-a-space-row`: the probe reads `NoResult` as clean, as `tree::has_faults` does. Nothing is owed here; an example the per-PR gate compiles and never runs is where the next row status would be missed the same way.

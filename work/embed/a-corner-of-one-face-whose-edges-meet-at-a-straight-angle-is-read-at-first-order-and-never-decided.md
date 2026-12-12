@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-06
 priority: P1
 cost: M
-design: true
 refs: [a-curve-tangent-to-an-axiss-columns-at-a-vertex-is-graphed-over-it-in-no-cell, five-more-injectivity-margins-are-levered-at-a-cell-of-the-sweep, a-line-tangent-to-an-arc-at-their-vertex-is-read-by-no-corner-presentation, a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving, a-cylinder-or-cone-reflex-line-corner-is-read-by-no-run]
 ---
 
@@ -115,7 +114,9 @@ at a right angle.
 
 ## Design
 
-What the certificate should read at such a corner is weighed by three
-designers (draw on
-`analysis/design-fork/a-straight-angle-corner-of-one-face-read-at-first-order`)
-before a lane builds it.
+Decided (Ev, PR 8624, 2026-12-06). The corner is the second case of
+one principle in `[topology.tiers]`: a side is read at its order of
+contact. At this corner the first-order rate vanishes at the vertex, so
+the side is read one order up: the second derivative's one sign over
+the piece, and a depth within ε. Tier 3 keeps no fact. The unit is
+`a-straight-angle-corner-of-one-face-is-read-one-order-up`.

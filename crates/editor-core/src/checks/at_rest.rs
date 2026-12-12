@@ -563,8 +563,10 @@ impl Saying {
     /// decides a bound at, the cells resolved and read as the measure
     /// resolves and reads them ([`crate::eval::resolve_name`]): each as
     /// the pose its carrier has where the row is one of poses, a split's
-    /// tool as its plane against the vertex, read in `env` (the member's,
-    /// for a tool that repeats). `None` where a cell does not read.
+    /// tool as its plane against the row's other cell (a vertex as its
+    /// point, a line edge by its two ends, each carried into the space
+    /// the plane is read in), read in `env` (the member's, for a tool
+    /// that repeats). `None` where a cell does not read.
     #[allow(clippy::type_complexity)] // the two halves of one reading
     fn zeros<P, T>(
         &self,
@@ -592,9 +594,24 @@ impl Saying {
             let [(seat, ent)] = read.cells.as_slice() else {
                 return None;
             };
-            let Carrier::Point { at, .. } = crate::eval::measure::carrier_of(*seat, *ent, band)
-            else {
-                return None;
+            // The row's cell in the space the tool's plane is read in: a
+            // vertex as a point, a line edge lying on the plane by its
+            // two ends.
+            let cell = match crate::eval::measure::carrier_of(*seat, *ent, band) {
+                Carrier::Point { at, .. } => Carrier::Pose {
+                    pose: Pose::Point(read.computing.point_in_space(at)),
+                    reach: None,
+                },
+                Carrier::Line {
+                    dir,
+                    ends: Some([start, end]),
+                    cell,
+                } => Carrier::Line {
+                    dir: read.computing.dir_in_space(dir),
+                    ends: Some([start, end].map(|p| read.computing.point_in_space(p))),
+                    cell,
+                },
+                _ => return None,
             };
             let roled = crate::pose::RoleRead {
                 read: tool,
@@ -606,17 +623,9 @@ impl Saying {
                 pose: Pose::of(&plane)?,
                 reach: None,
             };
-            let vertex = Carrier::Pose {
-                pose: Pose::Point(read.computing.point_in_space(at)),
-                reach: None,
-            };
             (
                 [None, None],
-                if t == 0 {
-                    [plane, vertex]
-                } else {
-                    [vertex, plane]
-                },
+                if t == 0 { [plane, cell] } else { [cell, plane] },
             )
         } else if self.poses {
             let kinds = self.pose_kinds(&read, band)?;
@@ -843,7 +852,8 @@ fn measure_sign_as<T: geom_brep::ScalarLanes>(
 /// tangent. A `Distance = 0` between the poses read off the two cells
 /// (an axis off a cylinder, a cone or a torus, a centre off a sphere)
 /// says a coincidence of poses, and a `Gap = 0` or a `Distance = 0`
-/// between a split's tool and a vertex says the vertex lies on it. By
+/// between a split's tool and a vertex or a line edge says the cell
+/// lies on it. By
 /// the kinds of row the kernel decides:
 ///
 /// | site | relation | what says it |
@@ -857,7 +867,7 @@ fn measure_sign_as<T: geom_brep::ScalarLanes>(
 /// | `CoaxialCylinderTorus`, `CoaxialTori`, `BatterySupportAxis` | `Coaxial` | `Distance` between the poses, two axes read parallel (a sphere's support its centre) |
 /// | `CrossingCylinders` | `AxesMeet` | `Distance` between the two axes |
 /// | `CrossingCylinders` | `SameRadius` | nothing: two radii written apart |
-/// | `SplitOn` | `OnCarrier`, over the tool | `Gap` or `Distance` between the tool and the vertex |
+/// | `SplitOn` | `OnCarrier`, over the tool | `Gap` or `Distance` between the tool and the vertex, or the line edge lying on it |
 /// | `BatteryTurn` | `CommonFoot` | nothing: two feet only the blend computes |
 /// | `BatteryJoint` | `Tangent` | nothing |
 /// | `ProfileJunction` | `SameOriented`, `Tangent`, over pieces | nothing |
@@ -1089,14 +1099,36 @@ pub(crate) fn keyed_by(name: &StableName, read: VarId) -> Option<&StableName> {
 }
 
 /// **One copy, as a finding names it**: the placement's output
-/// variable, and which member of that placement's value it is (0 for a
-/// placement of one body).
+/// variable, which member of that placement's value it is (0 for a
+/// placement of one body), and the operation of this document it is
+/// found at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CopyRef {
-    /// The placement's output variable.
+    /// The placement's output variable: for a part's piece, the part's
+    /// read, spelled in the part's document.
     pub var: VarId,
     /// The output-body index within the placement's value.
     pub member: u32,
+    /// The operation the copy is found at, as its gather records it
+    /// ([`crate::product::GatheredCopy::node`]): the piece's own
+    /// operation, or for a part's piece the door that censused it.
+    pub node: crate::RecipeNodeId,
+    /// The instance a part's piece entered this document through;
+    /// `None` for a copy of this document
+    /// ([`crate::product::GatheredCopy::through`]).
+    pub through: Option<crate::RecipeNodeId>,
+}
+
+impl CopyRef {
+    /// **The instance a row or an overlap between `a` and `b` entered
+    /// through**, where it is between a part's pieces: either copy's
+    /// [`Self::through`]. Such a pair is spelled in the part's document,
+    /// so no assertion of this one is offered for it or matched to it.
+    /// The one test every reader of a part's pair asks.
+    #[must_use]
+    pub fn pair_through(a: Self, b: Self) -> Option<crate::RecipeNodeId> {
+        a.through.or(b.through)
+    }
 }
 
 /// **A face of a copy**, as the copy's own name table spells it, which
@@ -1475,6 +1507,8 @@ fn copy_ref<T: Decide + topo::AtRestPolicy>(copy: &GatheredCopy<T>) -> CopyRef {
     CopyRef {
         var: copy.var,
         member: copy.output,
+        node: copy.node,
+        through: copy.through,
     }
 }
 
@@ -1661,12 +1695,9 @@ pub(crate) fn arrival_rows<T: geom_core::Real>(
     names: &NameTable,
     arrival_of: &dyn Fn(SolidKey) -> Option<u32>,
     read_of: &dyn Fn(u32) -> VarId,
-    rows: Vec<topo::Coincidence>,
+    rows: Vec<topo::OwnRow>,
 ) -> Vec<ArrivalRow> {
-    let named = |cell: topo::RowCell| {
-        let topo::RowCell::Result { cell } = cell else {
-            return None;
-        };
+    let named = |cell: topo::Cell| {
         let arrival = arrival_of(topo::census_cell_solid(body, cell)?)?;
         Some((arrival, arrival_cell(names, read_of(arrival), cell)?))
     };
@@ -1699,7 +1730,7 @@ pub(crate) fn copy_rows<T: Decide + topo::AtRestPolicy>(
     body: &Body<T>,
     names: &NameTable,
     copies: &[GatheredCopy<T>],
-    rows: Vec<topo::Coincidence>,
+    rows: Vec<topo::OwnRow>,
 ) -> Vec<AtRestRow> {
     let groups = copy_groups(copies);
     let rows = arrival_rows(
@@ -1876,7 +1907,6 @@ fn localize(
     let Some(components) = components(product, a, b, &result) else {
         return unlocalized(Unlocalized::Unnamed);
     };
-    let verdicts = quiet_verdicts(product, a, b, &components, &result, tol);
     // A quiet finding must not carry a verdict nothing checked: every
     // undecided verdict on the pair names faces of the component it
     // rides, which its containment check covered.
@@ -1910,6 +1940,25 @@ fn localize(
         let face = keyed_by(name, copy.var).unwrap_or(name).clone();
         Some(FaceSite { copy, face })
     };
+    // A pair of a part's pieces is spelled in the part's document: no
+    // assertion of this one quiets it, or is offered for it.
+    if CopyRef::pair_through(copy_ref(a), copy_ref(b)).is_some() {
+        return components
+            .iter()
+            .map(|component| {
+                let mut faces = component
+                    .sources
+                    .iter()
+                    .map(|&source| site(source))
+                    .collect::<Option<Vec<_>>>()?;
+                faces.sort();
+                faces.dedup();
+                Some(finding(Overlap::Bounded { faces }, None, None))
+            })
+            .collect::<Option<Vec<_>>>()
+            .unwrap_or_else(|| unlocalized(Unlocalized::Unnamed));
+    }
+    let verdicts = quiet_verdicts(product, a, b, &components, &result, tol);
     for (i, (component, verdict)) in components.iter().zip(verdicts).enumerate() {
         let Some(mut faces) = component
             .sources

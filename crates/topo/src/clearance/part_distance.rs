@@ -583,7 +583,7 @@ pub(super) fn distance_to_face(
                 match halves {
                     Some(halves) => {
                         for (u, v) in halves {
-                            let cell = Cell::on(w.surface, u, v);
+                            let cell = (w.cell_on)(u, v);
                             place(cell, &pair.piece, pair.low, region, &mut high, &mut live);
                         }
                         true
@@ -662,7 +662,7 @@ fn a_point_clear_of(
                 ((c.u.0, mu), (mv, c.v.1)),
                 ((mu, c.u.1), (mv, c.v.1)),
             ] {
-                let cell = Cell::on(mine_w.surface, u, v);
+                let cell = (mine_w.cell_on)(u, v);
                 match region.ask(mine_w, cell) {
                     CellRegion::Inside => {
                         let (cu, cv) = centre(cell.u, cell.v);

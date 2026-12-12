@@ -1,0 +1,26 @@
+[package]
+name = "gate-features-app"
+autotests = false
+autoexamples = false
+autobenches = false
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+# crates/gate-features' pins for the app-layer members (its Cargo.toml says
+# why there are pins). Split out because `cargo test --doc` builds a selected
+# package's dev-dependencies: scripts/ci-filter.py (`with_gate_features`)
+# adds `-p gate-features-app` only to a scope that resolves a member pinned
+# here, so a kernel scope's doc-tests do not compile the app layer.
+
+[lib]
+path = "src/lib.rs"
+test = false
+doctest = false
+
+[dev-dependencies]
+editor-core = { path = "../editor-core", features = ["test-support"] }
+pncad = { path = "../pncad", features = ["test-support"] }

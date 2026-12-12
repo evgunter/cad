@@ -209,7 +209,8 @@ pub fn analytic_curves() -> Vec<AnalyticKind<Curve3<f64>>> {
 /// A degree-1 NURBS segment on `[0, 1]` from `a` to `b`, unit weights.
 #[allow(clippy::expect_used)]
 fn segment<T: SpanLocate>(a: Point3<T>, b: Point3<T>) -> Curve3<T> {
-    let knots = Knots::from(KnotVector::unit_segment(NonZeroUsize::MIN)).lift(T::from_f64);
+    let knots = Knots::from(KnotVector::unit_segment(NonZeroUsize::MIN))
+        .lift(geom_core::test_support::fixture::<T>);
     Curve3::Nurbs(Arc::new(
         crate::NurbsCurve3::new(knots, vec![a, b], vec![T::one(), T::one()])
             .expect("a degree-1 segment with unit weights validates"),
