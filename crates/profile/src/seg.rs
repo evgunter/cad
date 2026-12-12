@@ -836,21 +836,6 @@ pub(crate) fn validated_kind<T: Decide, S: StoredSegment<T>>(
     })
 }
 
-/// **The chord's director, minted**: the axis the chord `b − a` lies
-/// along, or `unit`, the chord over its length ([`axis_or`]): the
-/// director half of [`mint_stride`], for a verb whose chord may name no
-/// direction and that hands its own stand-in for one.
-///
-/// # Errors
-///
-/// [`AxisUnsigned`], as [`axis_or`] answers it.
-pub(crate) fn mint_director<T: Decide>(
-    chord: Vec2<T>,
-    unit: UnitVec2<T>,
-) -> Result<UnitVec2<T>, AxisUnsigned<T>> {
-    axis_or(chord, unit)
-}
-
 /// **The chord's stride, minted**: the one mint of a line's director
 /// and length from its points. Along an axis proved as an expression
 /// ([`axis_of`]), the sensed axis and the other component signed by
@@ -862,13 +847,22 @@ pub(crate) fn mint_director<T: Decide>(
 ///
 /// [`AxisUnsigned`], as [`axis_or`] answers it.
 pub(crate) fn mint_stride<T: Decide>(chord: Vec2<T>) -> Result<Stride<T>, AxisUnsigned<T>> {
-    Ok(match axis_of(chord)? {
-        Some((axis, length)) => Stride::new(axis, length),
-        None => {
-            let (unit, length) = UnitVec2::chord(chord);
-            Stride::new(unit, length)
-        }
-    })
+    let (unit, length) = UnitVec2::chord(chord);
+    mint_stride_or(chord, Stride::new(unit, length))
+}
+
+/// [`mint_stride`] with `quotient` standing for the chord's unit and
+/// norm where no axis is proved: for a verb whose chord may name no
+/// direction and that hands its own stand-in for one.
+///
+/// # Errors
+///
+/// [`AxisUnsigned`], as [`axis_or`] answers it.
+pub(crate) fn mint_stride_or<T: Decide>(
+    chord: Vec2<T>,
+    quotient: Stride<T>,
+) -> Result<Stride<T>, AxisUnsigned<T>> {
+    Ok(axis_of(chord)?.map_or(quotient, |(axis, length)| Stride::new(axis, length)))
 }
 
 /// **The radial at `p`, minted**: the axis `p − centre` lies along, or

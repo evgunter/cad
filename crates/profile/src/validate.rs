@@ -1276,7 +1276,7 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
     /// they are. Where they are not (validation's own mint of a quotient
     /// over points, or a verb's direction over a box), the channel's
     /// direction is minted again at the channel's own points by the one
-    /// mint validation uses (`seg::mint_director`, `seg::mint_radial`),
+    /// mint validation uses (`seg::mint_stride`, `seg::mint_radial`),
     /// so it agrees with what the `f64` witness stores to that mint's
     /// rounding.
     ///

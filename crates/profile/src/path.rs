@@ -5625,18 +5625,27 @@ fn chord_director<T: Real>(d: Vec2<T>) -> UnitVec2<T> {
     UnitVec2::normalized(d)
 }
 
-/// **A hop's director**: the direction of the line a point-to-point
-/// verb draws along `d`, minted once ([`seg::mint_director`]) from the
-/// chord and its ray ([`chord_director`]). The verb's junction checks
-/// read it and the segment records it, so validation mints nothing for
+/// **A hop's stride**: the director and length of the line a
+/// point-to-point verb draws along `d`, minted once
+/// ([`seg::mint_stride_or`]) from the chord, its quotient's unit the
+/// chord's ray ([`chord_director`]) where the chord names none. The
+/// verb's junction checks read its director, and the segment records it
+/// where it starts at the hop's origin, so validation mints nothing for
 /// the hop.
 ///
 /// # Errors
 ///
 /// [`PathError::Escalated`] where the hop lies along an axis and which
 /// way is undecided over the box.
-fn hop_director<T: Decide>(d: Vec2<T>) -> Result<UnitVec2<T>, PathError<T>> {
-    seg::mint_director(d, chord_director(d))
+fn hop_stride<T: Decide>(d: Vec2<T>) -> Result<Stride<T>, PathError<T>> {
+    let (unit, length) = UnitVec2::chord(d);
+    let witness = d.norm_witness();
+    let unit = if !is_finite_length(witness) || geom_core::is_exact_zero(witness) {
+        chord_director(d)
+    } else {
+        unit
+    };
+    seg::mint_stride_or(d, Stride::new(unit, length))
         .map_err(|unsigned| PathError::escalated(unsigned.source))
 }
 
@@ -6431,9 +6440,10 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
         let pos = self.tip_pos()?;
         let at = pos.at;
-        let d = p - at;
-        let gamma = hop_director(d)?;
-        if self.core.pending.is_some() {
+        let hop = hop_stride(p - at)?;
+        let gamma = hop.director();
+        let trimmed = self.core.pending.is_some();
+        if trimmed {
             self.core
                 .resolve_fillet(at, gamma, ArrivalKind::Continues, false, tol)?;
         } else {
@@ -6444,7 +6454,11 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
                 self.core.start_ang = Some(gamma);
             }
         }
-        let stride = self.core.chord_stride(p)?;
+        let stride = if trimmed {
+            self.core.chord_stride(p)?
+        } else {
+            hop
+        };
         self.core.push(
             p,
             Emitted::Line {
@@ -6467,16 +6481,21 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
             site: "close before the entry position is bound",
         })?;
         let at = self.tip_pos()?.at;
-        let d = start_pos - at;
-        let gamma = hop_director(d)?;
-        if self.core.pending.is_some() {
+        let hop = hop_stride(start_pos - at)?;
+        let gamma = hop.director();
+        let trimmed = self.core.pending.is_some();
+        if trimmed {
             self.core
                 .resolve_fillet(at, gamma, ArrivalKind::Continues, true, tol)?;
         } else if let Some(inc) = self.tip_pos()?.incoming {
             self.core.pend_junction(&inc, gamma, tol)?;
         }
         let start_ang = *self.core.start_ang.get_or_insert(gamma);
-        let stride = self.core.chord_stride(start_pos)?;
+        let stride = if trimmed {
+            self.core.chord_stride(start_pos)?
+        } else {
+            hop
+        };
         seam_joint(
             &mut self.core,
             seam,
@@ -6653,23 +6672,34 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         Ok(crate::bulge_leg(at, end, bulge, turn).map(BuiltArc::authored_as_bulge))
     }
 
-    /// The leg's derived tangents and its chord length: an arc's are
-    /// [`chord_tangents`] for its stored sweep; a leg lowered to a line
-    /// is a hop, and both are its minted director ([`hop_director`]).
+    /// The leg's derived tangents, the arm its junctions read, and the
+    /// segment it stores: an arc's tangents are [`chord_tangents`] for
+    /// its stored sweep and its arm the lever on its chord; a leg lowered
+    /// to a line is a hop ([`hop_stride`]), both tangents its director
+    /// and its arm its length.
     fn arc_angles(
         at: Point2<T>,
         target: Point2<T>,
         leg: Option<BuiltArc<T>>,
-    ) -> Result<(UnitVec2<T>, UnitVec2<T>, T), PathError<T>> {
+    ) -> Result<(UnitVec2<T>, UnitVec2<T>, T, Leaving<T>), PathError<T>> {
         let d = target - at;
-        let (start, end) = match leg {
-            Some(_) => chord_tangents(d, sweep_of(leg)),
-            None => {
-                let director = hop_director(d)?;
-                (director, director)
+        Ok(match leg {
+            Some(built) => {
+                let (start, end) = chord_tangents(d, sweep_of(leg));
+                let arm = leg_arm(carrier_of(leg), d.norm_squared().sqrt());
+                (start, end, arm, Leaving::Arc(built))
             }
-        };
-        Ok((start, end, d.norm_squared().sqrt()))
+            None => {
+                let hop = hop_stride(d)?;
+                let director = hop.director();
+                (
+                    director,
+                    director,
+                    hop.length(),
+                    Leaving::Line { stride: Some(hop) },
+                )
+            }
+        })
     }
 
     pub(super) fn arc_to_point(
@@ -6681,17 +6711,15 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         order::arc_leg_leaves_no_open_fillet(self.core.pending.is_some(), order::site::ARC_TO)?;
         let pos = self.tip_pos()?;
         let at = pos.at;
-        let (start_t, end_t, chord) = Self::arc_angles(at, p, leg)?;
+        let (start_t, end_t, arm, leaving) = Self::arc_angles(at, p, leg)?;
         if let Some(inc) = pos.incoming {
             self.core.pend_junction(&inc, start_t, tol)?;
         }
         if self.core.start_ang.is_none() {
             self.core.start_ang = Some(start_t);
         }
-        let carrier = carrier_of(leg);
         self.core
-            .push(p, Emitted::ArcLeg(Leaving::of(leg)), PieceRole::Leg)?;
-        let arm = leg_arm(carrier, chord);
+            .push(p, Emitted::ArcLeg(leaving), PieceRole::Leg)?;
         Ok(in_state(self.core, leg_end_tip(p, end_t, arm)))
     }
 
@@ -6714,13 +6742,11 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         })?;
         let pos = self.tip_pos()?;
         let at = pos.at;
-        let (start_t, end_t, chord) = Self::arc_angles(at, start_pos, leg)?;
+        let (start_t, end_t, arm, leaving) = Self::arc_angles(at, start_pos, leg)?;
         if let Some(inc) = pos.incoming {
             self.core.pend_junction(&inc, start_t, tol)?;
         }
         let start_ang = *self.core.start_ang.get_or_insert(start_t);
-        let carrier = carrier_of(leg);
-        let arm = leg_arm(carrier, chord);
         seam_joint(
             &mut self.core,
             seam,
@@ -6729,7 +6755,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
             tol,
         )?;
         self.core
-            .close_leaving(Emitted::ArcLeg(Leaving::of(leg)), PieceRole::Leg)?;
+            .close_leaving(Emitted::ArcLeg(leaving), PieceRole::Leg)?;
         self.core.build(tol)
     }
 }

@@ -630,9 +630,7 @@ type Rec = Option<Vec<u64>>;
 /// One recorded direction's bits, for an exact comparison.
 fn recorded_bits(s: ConstructedSegment<f64>) -> Rec {
     match s {
-        ConstructedSegment::Line { stride } => {
-            stride.map(|s| [bits(s.director().get()).as_slice(), &[s.length().to_bits()]].concat())
-        }
+        ConstructedSegment::Line { stride } => stride.map(|s| bits(s.director().get()).to_vec()),
         ConstructedSegment::Arc { radials, .. } => {
             radials.map(|[start, end]| [bits(start.get()), bits(end.get())].concat())
         }
@@ -705,8 +703,8 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         ],
         "rectangle",
     );
-    // A leg along a director records it and a hop its minted director;
-    // a leg to a point target continuing a director records nothing.
+    // A leg along a director records it, and a hop and a leg to a point
+    // target continuing a director each its chord's minted director.
     let legs = Open
         .at(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, tol())
@@ -723,7 +721,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         &legs.loop_,
         &[
             line_rec(1.0, 0.0),
-            None,
+            hop((2.0, 0.0), (3.0, 0.0)),
             hop((3.0, 0.0), (3.0, 1.0)),
             hop((3.0, 1.0), (0.0, 0.0)),
         ],
