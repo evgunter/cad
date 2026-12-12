@@ -1575,8 +1575,9 @@ mod tests {
     /// (module docs, "The walk reads the distance from the tube"); through
     /// the harmonics' `ρ⁴` noise it refused every pose from `ρ = 30`.
     /// At `ρ = 1000` the shallowest dip's crossings are too
-    /// shallow for the point's own rounding, `u·|C|`, to place within
-    /// the band, and its root slack refuses.
+    /// shallow for the pose to clear at the run's rounding reach, and
+    /// they refuse as tangencies (`crate::conic_distance`, "A root's
+    /// pose").
     #[test]
     fn no_wrong_certified_answer_across_circle_radii() {
         let depths = [-1e-5, -1e-6, -1e-7, -1.6e-8, 1.6e-8, 1e-7, 1e-6, 1e-5];
@@ -1589,8 +1590,7 @@ mod tests {
                 assert!(
                     refused
                         .iter()
-                        .all(|&(d, why)| d == -1.6e-8
-                            && matches!(why, Some(Unsettled::Meter { .. }))),
+                        .all(|&(d, why)| d == -1.6e-8 && matches!(why, Some(Unsettled::Tangency))),
                     "ρ {rho}: refused {refused:?}"
                 );
             }
@@ -1600,9 +1600,8 @@ mod tests {
     /// **A graze at the box's edge** (D4: no coordinate past 1 km): the
     /// torus at `(800, −600, 450)`, circles grazing it by ±{2e-11, 5e-11,
     /// 2e-10} m at `ε = 1e-12` are answered truly or refused
-    /// ([`graze_answers_at`]). The dips refuse on their root slack, read
-    /// at the point's `u·|C|`; the jet's charge is pinned by
-    /// [`JET_CHARGE_POSES`].
+    /// ([`graze_answers_at`]). The dips' crossings refuse as tangencies
+    /// where their pose does not clear at the run's rounding reach.
     #[test]
     fn a_graze_in_a_far_frame_is_answered_truly_or_not_at_all() {
         let band = Band::new(1e-12, 1e-11).unwrap();
@@ -1613,7 +1612,7 @@ mod tests {
             assert!(
                 refused
                     .iter()
-                    .all(|&(d, why)| d < 0.0 && matches!(why, Some(Unsettled::Meter { .. }))),
+                    .all(|&(d, why)| d < 0.0 && matches!(why, Some(Unsettled::Tangency))),
                 "ρ {rho}: refused {refused:?}"
             );
         }
