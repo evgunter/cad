@@ -7537,6 +7537,26 @@ fn body_reach(ev: &Evaluation<f64>, node: RecipeNodeId, index: u32) -> Option<f6
         .filter(|&r| r > 0.0)
 }
 
+/// **The shortest edge of `node`'s body at output `index`**, metres,
+/// read as the distance between each edge's two vertices: a closed
+/// edge (one vertex) measures nothing and is passed over. Read through
+/// the body door as [`body_reach`] is.
+#[cfg(feature = "app")]
+pub(crate) fn shortest_edge(ev: &Evaluation<f64>, node: RecipeNodeId, index: u32) -> Option<f64> {
+    let (var, at) = ev.body_read_of(node, index)?;
+    let framed = ev.read_body(var, at).ok()?.ok()?;
+    let body = framed.body();
+    let point = |v| pncad::topo::readback::vertex_point(body, v).ok();
+    body.edges()
+        .filter_map(|(edge, _)| {
+            let (a, b) = body.edge_vertices(edge)?;
+            let (a, b) = (point(a)?, point(b)?);
+            Some(((b.x - a.x).powi(2) + (b.y - a.y).powi(2) + (b.z - a.z).powi(2)).sqrt())
+        })
+        .filter(|length| length.is_finite() && *length > 0.0)
+        .reduce(f64::min)
+}
+
 /// [`DocSession::space_evaluation`], over the two session fields it
 /// reads: the shown document is the scratch while a value gesture
 /// previews, the committed one otherwise ([`DocSession::doc`]).
@@ -7809,6 +7829,31 @@ mod tests {
             );
         }
         assert!(body_reach(ev, pattern, 2).is_none(), "no third member");
+    }
+
+    /// **A body's shortest edge is read off its body**
+    /// (`shortest_edge`, what a blend's default size is a quarter of):
+    /// a square block extruded lower than it is wide reads its height,
+    /// and a node with no body reads nothing.
+    #[cfg(feature = "app")]
+    #[test]
+    fn a_blocks_shortest_edge_is_its_shorter_side() {
+        use crate::test_support::{CLEARANCE_HEIGHT, CLEARANCE_SIDE};
+        let tol = Tol::witness();
+        let (doc, [block, _], _) = crate::test_support::two_blocks_apart(tol);
+        let mut session = DocSession::inline(doc, tol);
+        session.pump();
+        let ev = session.evaluation().expect("the blocks landed");
+        let shortest = super::shortest_edge(ev, block, 0).expect("the block has edges");
+        let want = CLEARANCE_SIDE.min(CLEARANCE_HEIGHT);
+        assert!(
+            (shortest - want).abs() < 1e-12,
+            "the block's shortest edge is {want}, read {shortest}"
+        );
+        assert!(
+            super::shortest_edge(ev, block, 1).is_none(),
+            "no second output"
+        );
     }
 
     /// **The hide admission is asked of the document the op reads, not
