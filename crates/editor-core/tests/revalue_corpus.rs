@@ -565,11 +565,19 @@ fn holds_until_parting(
 /// Fewer of the margins moved and re-valued: at the default ε 1994 ->
 /// 1990 (floor 1993 -> 1989), and at 1e-6 the row reads 1952 (floor 1955
 /// -> 1951). The 1e-12 row still clears its floor.
+/// Each edge's certification then asks the session box of the edge
+/// first, one `session_box_reach` per certified edge, each read in the
+/// stream (choice or check) of the step that certifies it: 78 more
+/// decisions and as many checks come before the parting: measured with
+/// the ask off and on in one binary, `3251 → 3329` compared and
+/// `7448 → 7526` checks (the ask off reads SYM's re-pin, made when its
+/// valuation unit cleared the drift,
+/// `work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (3251, 7448),
+        (3329, 7526),
         PerRow {
             at_1e6: 1951,
             at_1e9: 1989,
@@ -592,6 +600,15 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// (`profile::seg`'s `line_line`): its four corners, on both
 /// builds, ask 24 fewer decisions before the parting, at
 /// every ε row; the checks paired do not move.
+/// Each edge's certification then asks the session box of the edge
+/// first: 51 more decisions in step and 42 more checks before the
+/// parting, measured as `plate_param`'s is above (`2557 → 2608`
+/// compared, `4030 → 4072` checks, the ask off and on in one binary; the
+/// ask off reads SYM's re-pin). The two counters move apart because each
+/// edge's ask is one `session_box_reach` decision, read in the stream
+/// (choice or check) of the step that certifies the edge: measured, 51 of
+/// the boss's asks before the parting are choices and 42 checks, where
+/// the plate's split 78 and 78.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     // 1462 until a point's distance from a wall read the rationalized
@@ -601,7 +618,7 @@ fn revalue_boss_union_apart_to_its_parting() {
     // more).
     holds_until_parting(
         "boss_union",
-        (2557, 4030),
+        (2608, 4072),
         PerRow {
             at_1e6: 1414,
             at_1e9: 1406,

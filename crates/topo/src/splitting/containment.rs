@@ -1452,11 +1452,13 @@ pub(crate) fn arc_distance_floor<T: Decide>(
         .ok()?
         .distance_range(&Site::Point(q))
         .0;
-    let pieces = (!geom_brep::extent::cover_is_exact(carrier)).then_some(ArcPieces {
-        carrier,
-        span: (t0, t1),
-        q,
-    });
+    let pieces =
+        (!geom_brep::extent::cover_is_exact(carrier, geom_brep::extent::CoverRead::Distance))
+            .then_some(ArcPieces {
+                carrier,
+                span: (t0, t1),
+                q,
+            });
     let reading = match carrier {
         geom::Curve3::Line(_) => FloorReading::Segment,
         geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_) => FloorReading::Conic,

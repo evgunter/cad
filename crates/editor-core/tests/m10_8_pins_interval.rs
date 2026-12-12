@@ -179,6 +179,10 @@ fn a0_alone() -> SymRules {
 /// it is zero (`geom_core::Expression::proves_zero`, no decision) and
 /// reads one sign per axis: the four sides' proved-Zero readings leave
 /// the count, 444/496 → 440/496 in both tiers.
+/// Then each edge's certification asks the session box of the edge first
+/// (`session_box_reach`, one numeric decision per certification of the
+/// slab's 12 edges, at its mint and its re-certification): plain and
+/// shipped 440/496 → 440/520.
 #[test]
 fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     use crate::m10_3_driver_interval::slab;
@@ -209,12 +213,12 @@ fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     };
     assert_eq!(
         line(&plain),
-        "decisions symbolic=440 numeric=496 frozen=0",
+        "decisions symbolic=440 numeric=520 frozen=0",
         "the plain tier on straight geometry"
     );
     assert_eq!(
         line(&shipped),
-        "decisions symbolic=440 numeric=496 frozen=0",
+        "decisions symbolic=440 numeric=520 frozen=0",
         "the shipped tier on straight geometry: no numeric refusal is a comparison of two \
          rational constants for A0 to decide"
     );

@@ -99,6 +99,17 @@ bisect agrees (probe run 45369489326, default ε): both pass at
 every later point probed, through `341d62e9a6`. They stay red and
 unheld, as this row decided.
 
+## 2026-12-04: two `holds_until_parting` pins behind the drift assert (ONEROUND, PR 7272)
+
+`revalue_plate_param_apart_to_its_parting` and `revalue_boss_union_apart_to_its_parting` assert `drifted == 0` (`crates/editor-core/tests/revalue_corpus.rs`, `holds_until_parting`) before their `(compared, checks)` pin, so on every tree since PR 7411 they red at the drift and no tree reads the pin. PR 7272 (`oneround/box-certify-ask`) adds one `session_box_reach` per certified edge and re-pins them at the reading behind the drift, measured on its merge of main `1f01465785` with the ask off and on in one binary:
+
+| row | main's pin | main's reading (ask off) | PR 7272's reading and pin (ask on) |
+|---|---|---|---|
+| `plate_param` (compared, checks) | 3204, 7228 | 3251, 7572 | 3329, 7650 |
+| `boss_union` (compared, checks) | 2372, 3856 | 2430, 4102 | 2481, 4144 |
+
+Main's own pins are already off main's reading (7228 against 7572, 2372 against 2430): pins taken before the drift that no tree has read since. Whoever closes this row will find both pins stale by then; each is re-taken from the row's first green reading, and the box's share (+78/+78, +51/+42) is in each row's doc.
+
 ## 2026-12-06: filed a third time, and bisected again (BOXFINISH)
 
 GREEN's `main-red-ten-revalue-rows-and-the-lifted-fixed-box-are-red-at-the-default-eps-since-before-7686`
@@ -379,3 +390,11 @@ the belly's phase halves swapped (48662714228). Head `f6648eebc0`:
 (48663765776), 1e-6 (48663776251) and 1e-12 (48663785352); geom-core
 whole suite with `sym-revalue-testing` green at `1e72fbc4b6`, one
 doc-link commit before it (48662853781).
+
+## 2026-12-11: PR 7272's pins on this row's re-pin (ONEROUND)
+
+PR 7272 merged main after this row's valuation unit landed; `drifted`
+reads 0 on both rows, so its two pins are taken off this row's re-pin
+with the session box's ask off and on in one binary: `plate_param`
+(3251, 7448) → (3329, 7526), `boss_union` (2557, 4030) → (2608, 4072).
+The 2026-12-04 section's table above is superseded by these.

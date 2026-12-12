@@ -54,6 +54,9 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SQUARE_FOLD_HALF"),
     NameCarrier::Const("OVAL_SIDE"),
     NameCarrier::Const("OVAL_IN_BAND"),
+    // The session box's two decisions (`session_box.rs`).
+    NameCarrier::Const("SESSION_BOX_REACH"),
+    NameCarrier::Const("SESSION_BOX_POINT"),
     NameCarrier::Const("SQUARE_EDGE_OVER"),
     NameCarrier::Const("SPHERE_NEAR"),
     NameCarrier::Const("SPHERE_FAR"),
@@ -129,6 +132,8 @@ const CARRIERS: &[NameCarrier] = &[
     // those names are read.
     NameCarrier::Call("frame_seam"),
     NameCarrier::Call("apart_in_order_as"),
+    NameCarrier::Call("past_the_box_as"),
+    NameCarrier::Call("past_the_box"),
     NameCarrier::Call("agreed"),
     NameCarrier::Call("stops"),
     NameCarrier::Call("probe_pick"),

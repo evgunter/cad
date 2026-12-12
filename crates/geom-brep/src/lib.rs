@@ -142,6 +142,7 @@ pub mod roots;
 pub mod row_contact;
 pub mod rows;
 pub mod sector_shape;
+pub mod session_box;
 pub(crate) mod shape_operator;
 pub mod span_height;
 pub mod ssi;
@@ -213,7 +214,7 @@ pub use enters::{
 };
 pub use extent::{
     BoundaryStations, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds, PlacedReach, Reach,
-    SideLength, SpanPiece, anchored_at, centre_line, cover_diameter, decide_at_lever,
+    SideLength, SpanPiece, anchored_at, box_reach, centre_line, cover_diameter, decide_at_lever,
     decide_at_lever_off, decide_at_levers, edge_coordinate_along_below, edge_extent_inf,
     edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter,
     points_lever_from, span_pieced, span_pieces, span_reach_bounds, surface_anchored_at,

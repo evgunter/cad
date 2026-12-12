@@ -119,3 +119,13 @@ apex kept (`split_rulings::cut_apex_cone`), and its first ruling is split
 a hair beside the section end. The face is not walked. It refuses
 `UnresolvedWinding` at the default ε with a gap of 10⁻⁸ at δ 0.01, and
 at 10⁻¹² with a gap of 10⁻¹⁰ at every δ from 10 to 0.01.
+
+**The default-ε witness now stops at the session box (ONEROUND, PR 7272,
+2026-12-11).** With certification asking the session box of every
+edge, the full revolve of the 1000 cone (rim vertex at (1000, 0, 0))
+refuses at its seam's placeholder circle, 2 m past the box, so `mesh`'s
+`split_rulings::a_split_beside_a_large_cones_rim_end_meshes` is pinned at
+that refusal at the default ε and reads nothing of the cone there; its
+1e-6 and 1e-12 arms (height 1) run as before. The placeholder is retired
+by `work/oneround/an-edge-with-no-locus-of-its-own-has-no-carrier.md`,
+which changes that row back.
