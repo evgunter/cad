@@ -2430,6 +2430,31 @@ fn turn_at<T: topo::AtRestPolicy + geom_core::Decide>(
     }
 }
 
+/// What one escalation makes of the node that holds it.
+#[derive(Debug, PartialEq, Eq)]
+enum Undecided {
+    /// Its enclosure sits wholly inside the band: a terminal sliver,
+    /// naming the predicate.
+    Sliver(&'static str),
+    /// The cue to bisect.
+    Refinable,
+}
+
+impl Undecided {
+    /// The leaf's verdict when `node` is the one that holds it.
+    fn at(self, node: RecipeNodeId) -> LeafVerdict {
+        match self {
+            Self::Sliver(predicate) => {
+                LeafVerdict::Refused(RefusalReason::SliverTerminal { predicate })
+            }
+            Self::Refinable => LeafVerdict::Bisect {
+                deciding: node,
+                unsettled: Unsettled::Undecided,
+            },
+        }
+    }
+}
+
 /// Read (1) of [`classify_replay`]: what a node's escalation log makes
 /// of the node — its FIRST escalation speaks — or `None` for an empty
 /// log, which leaves the node to read (2).
