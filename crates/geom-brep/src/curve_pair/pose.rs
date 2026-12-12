@@ -2453,18 +2453,6 @@ impl<T: Decide> Level<'_, T> {
     }
 }
 
-/// `x`, non-negative and computed in `N` roundings to nearest, raised to
-/// an upper bound on the real value it stands for. Each rounding is
-/// within `u = ε/2` relative, so `x̂ ≥ x·(1 − u)ᴺ`, and the factor
-/// `c = 1 + (N + 1)·2u`, a constant exact in `f64` for any `N` short of
-/// `2⁵¹`, lifts it past `x` in one more rounding:
-/// `x̂·c·(1 − u) ≥ x·(1 − (N + 1)·u)·(1 + 2(N + 1)·u) ≥ x` while
-/// `(N + 1)·u ≤ ½`. At an enclosure `c` is a point and the product is
-/// outward already, so this only widens it.
-pub(super) fn up<const N: u32, T: Decide>(x: T) -> T {
-    x * T::from_f64(1.0 + f64::EPSILON * (N + 1) as f64)
-}
-
 /// [`Level`] of `kb` along `ka`.
 #[expect(
     clippy::disallowed_methods,
