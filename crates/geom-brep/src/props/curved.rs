@@ -5080,8 +5080,8 @@ enum AgainstArc {
 /// circle's axis points into):
 ///
 /// * definite: [`AgainstArc::Circulates`], the distance's sign;
-/// * Zero or in band: whether the arc itself holds the point. The point's
-///   distance from the circle's axis is decided first
+/// * Zero or in band: whether the arc itself holds the point. Whether the
+///   point is on the circle's axis is decided first, an exact sign
 ///   (`props_sphere_pole_off_axis`): a point on the axis is equidistant
 ///   from every point of the circle, its foot anywhere, so the arc stands
 ///   from it as the circle does. Off the axis its foot on the circle is
@@ -5120,14 +5120,13 @@ fn pole_against_arc<T: Decide>(
     let in_span = match circle {
         Ok(Sign::Positive) => return Ok(AgainstArc::Circulates(NonzeroSign::Positive)),
         Ok(Sign::Negative) => return Ok(AgainstArc::Circulates(NonzeroSign::Negative)),
-        Ok(Sign::Zero) | Err(_) => match classify_as(
+        Ok(Sign::Zero) | Err(_) => match decide(
             "props_sphere_pole_off_axis",
-            Margin::of(arc.axis.cross(p - arc.centre).norm()),
-            band,
-            PropsCheck::Inventory,
-        )? {
-            Sign::Zero => true,
-            Sign::Positive | Sign::Negative => {
+            Margin::sign_of(arc.axis.cross(p - arc.centre).norm()),
+            Band::enclosure_sign(),
+        ) {
+            Ok(Sign::Zero) | Err(_) => true,
+            Ok(Sign::Positive | Sign::Negative) => {
                 classify_as(
                     "props_sphere_pole_on_arc",
                     arc_point_margin(arc, p),
@@ -7706,8 +7705,8 @@ mod pole_climb_rows {
     /// span, on the arc; in band with its foot in the span, the
     /// distance's escalation; a foot in band of the arc's end, that
     /// decision's. A pole on a circle's axis is equidistant from the
-    /// circle's points and reads as the circle does; one in band of the
-    /// axis, the axis's escalation.
+    /// circle's points and reads as the circle does; one off the axis,
+    /// however near, reads its foot.
     #[test]
     fn a_pole_against_an_arc_reads_its_circulation_off_the_circle() {
         let band = Band::new(1e-9, 1e-8).unwrap();
@@ -7794,8 +7793,8 @@ mod pole_climb_rows {
         );
         assert_eq!(
             escalated(pole(2e-10, 3e-9)),
-            Some("props_sphere_pole_off_axis"),
-            "in band of the axis of a circle within ε"
+            Some("props_sphere_pole_circle"),
+            "a band off the axis of a circle within ε, its foot in the span"
         );
     }
 
