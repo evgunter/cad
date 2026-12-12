@@ -29,9 +29,9 @@ A further 17 rows have the start in the band's gap (between ε and Kε) and main
 
 The harness's own oracle counts roots strictly inside the arc, so it scores these "no meeting" answers as right; judged by C5 they are not.
 
-## Not yet confirmed
+## Confirmed on 24 of the 98, the other 74 not traced
 
-That on each of the 98 the run from the crossing to the arc's start is everywhere decided on the surface (it is argued from the start's distance and the crossing's shallowness; `run_on` on those rows would show it). The lane is asked.
+The conic-walk lane traced the 24 rows where the recommended state's answer differs from main's (its figures, main at `7e37b47ce`; traces `edge_{main,LDF}_why.tsv` on `oneround/conic-distance-walk-wip-alt-probe`): `carrier_distance::run_on(surface, carrier, (root, start), band)` is true on all 24, the runs at most 1e-5 m long and the start within 0.103 ε of the surface, so the end rule owes each a meeting at its start. On 22 of them main's own walk refuses the root that lies just before the arc's start by its root-slack meter (`Unsettled::Meter`), over a window wholly before the start, which `place` drops: main's "no meeting" is a refused root out of the arc's sight, not a reading that no meeting is owed. On the 74 rows both main and that state answer "none"; nobody has traced them.
 
 ## What the conic-walk unit does to it
 
