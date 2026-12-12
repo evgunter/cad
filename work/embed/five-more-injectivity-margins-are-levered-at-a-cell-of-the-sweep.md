@@ -182,3 +182,15 @@ no length gates a cell's certificate, and tier 3 keeps no run for the
 question. This row is re-read at the measure-first of
 `no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question`,
 which says what of it survives.
+
+## 2026-12-07: the widths are signs (`embed/widths-as-signs`)
+
+Of the table's sites, `self_intersection_corner_departs` (`leaves_graph`
+and `leaves_line`), `self_intersection_column` (`monotone_run`) and
+`self_intersection_monotone` now read their rates' signs off their
+enclosures, multiplied by no length, as `_graph` already did; so do the
+corner walk's rise and advance (`leaves_curve`) and the plane corner's
+leans, `ray_inside`'s among them, which the note of 2026-11-23 kept as a
+face's own extent. Left: `_cusp` (`embed/contact-depth`). The measurement
+and what moved are in
+`the-widths-of-a-cell-or-a-piece-are-read-as-signs-in-the-certificate`.
