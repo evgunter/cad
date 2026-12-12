@@ -7402,6 +7402,12 @@ pub(crate) fn role_walk_set<'b, T: AtRestPolicy>(
 /// Each member's role or refusal is the base's; nothing of the base's
 /// certificates is kept. `None` where the base refuses the copy, and the
 /// members' own walk stands.
+///
+/// A base refusal here is held by no row: no body is known whose copy the
+/// base accepts and whose walk it refuses (`f64` signs every needle, tiny
+/// cube and needle with any subset of its faces' senses flipped that was
+/// tried, and a body it cannot sign, a pending or NaN surface, does not
+/// copy out).
 fn base_role_walk<T>(
     members: &[&mut SignCertificate<'_, T>],
     names: SignNames,
