@@ -680,9 +680,11 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     //
     // A centre whose reach is decided Negative on either leg rounds
     // nothing at this corner and is never emitted, so its fit is not
-    // read: a margin that is not the fillet's own decides nothing. Any
-    // other escalation aborts, naming its predicate: a candidate that
-    // may be emitted and cannot be classified cannot be ranked.
+    // read; one whose fit is decided Negative on one leg is an overrun,
+    // and its other leg's fit does not abort. A margin that is not a
+    // candidate's own decides nothing. Any other escalation aborts,
+    // naming its predicate: a candidate that may be emitted and cannot
+    // be classified cannot be ranked.
     //
     // The bulge is computed per SURVIVOR rather than once for the pick:
     // it is pure evaluation (no gate, no sample), and it is the same
@@ -707,20 +709,19 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
             continue;
         }
         let (at_in, at_out) = (leg_in.fit(center, corner), leg_out.fit(center, corner));
-        let fit_in = decide_passing(
-            Gate::FilletLegFit,
-            Margin::of(at_in.margin),
-            band,
-            RUN_PASSES,
-        )
-        .map_err(ArcTrimRefusal::Escalated)?;
-        let fit_out = decide_passing(
-            Gate::FilletLegFit,
-            Margin::of(at_out.margin),
-            band,
-            RUN_PASSES,
-        )
-        .map_err(ArcTrimRefusal::Escalated)?;
+        let fit = |at: LegFitAt<T>| {
+            decide_passing(Gate::FilletLegFit, Margin::of(at.margin), band, RUN_PASSES)
+                .map_err(ArcTrimRefusal::Escalated)
+        };
+        // An overrun decided on one leg is never emitted either, so an
+        // escalation on its other leg decides nothing: the candidate is
+        // an overrun of the leg that was decided.
+        let (fit_in, fit_out) = match (fit(at_in), fit(at_out)) {
+            (Ok(fit_in), Ok(fit_out)) => (fit_in, fit_out),
+            (Ok(Sign::Negative), Err(_)) => (Sign::Negative, Sign::Positive),
+            (Err(_), Ok(Sign::Negative)) => (Sign::Positive, Sign::Negative),
+            (Err(escalation), _) | (_, Err(escalation)) => return Err(escalation),
+        };
         let (sb_in, sb_out) = (at_in.setback, at_out.setback);
         let overrun = OverrunLegs::of(fit_in == Sign::Negative, fit_out == Sign::Negative);
         // A Zero fit leaves no run, and the fillet ends at the leg's

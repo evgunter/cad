@@ -1,18 +1,32 @@
 ---
 id: two-offset-circles-crossing-near-tangency-place-a-fillet-centre-unread-by-any-gate
 kind: issue
-title: Two offset circles crossing near tangency place a fillet centre only to u·s·ρ/h, which no gate reads
+title: Two offset circles crossing near tangency place a fillet centre that slides with the frame, and no gate reads the slide
 status: open
 opened: 2026-12-11
-priority: P3
+priority: P1
 cost: H
+design: true
 ---
 
+`crates/profile/src/sugar.rs` `ArcCarrier::offset_circles` places an arc × arc fillet's centre at the two offset circles' crossing (`Circles::crossings`: the radical foot, and the half-chord `h` along the normal to the line of centres). Where the offset circles cross near tangency — both clearances decided positive, but `h` small against the offset radii — the crossing is ill-conditioned: a rounding in the foot or in the clearances moves the crossing along the circles by about `u·s·√(ρ/g)` (`s` the scene's magnitude, ρ the offset radius, `g` the decided clearance), and no gate reads it. The fit reads the centre, so where the centre's slide reaches a fit's band the verdict follows the frame.
 
-`crates/profile/src/sugar.rs` `ArcCarrier::offset_circles` places an arc × arc fillet's centre at the two offset circles' crossing (`Circles::crossings`: the radical foot, and the half-chord `h` along the normal to the line of centres). Where the offset circles cross near tangency — both clearances decided positive, but `h` small against the offset radii — the crossing is ill-conditioned: a rounding `δ` in the foot or in the clearances moves the crossing along the line of centres by about `δ·ρ/h`, so the centre is placed only to about `u·s·ρ/h` (`s` the scene's magnitude, ρ the offset radius). No gate reads `h`, so a centre can be placed coarser than ε while every decision about it clears its band.
+This is the arc × arc twin of `a-line-arc-near-tangent-crossing-resolves-coarser-than-eps.md` (the same root there, `√(ρ² − h²)`). It is also a lever the `oneround/fillet-centre` unit removed: on main `FilletOffsetLeverTooShort` refused these bodies at every frame, which kept their verdicts uniform.
 
-This is the arc × arc twin of `a-line-arc-near-tangent-crossing-resolves-coarser-than-eps.md` (the same root, `√(ρ² − h²)` there), and it is not the lever the `oneround/fillet-centre` unit removed: that one was the difference-of-squares placement amplifying `u·s²/d` by `R/|ρ|`. The three designers who weighed the fillet's tangent point (`analysis/design-fork/a-fillets-tangent-point-where-its-offset-circle-shrinks-to-a-point`, rounds 2 to 4) each named this second lever and left it.
+## The body (the PR 9017 review, `briefs/fillet-centre-probes/batT.py` on `oneround/briefs`)
 
-No body was met: the unit's measurement (nested arc × arc and line × arc corners, ρ from 0.1·R to its band, R from 1e-2 to 1e2, two frames 0.4 m and 500 m apart, ε 1e-6, 1e-9, 1e-12) found no verdict that differed between frames and centres that agreed to 2.5 roundings of the scene. A witness wants offset circles whose decided-positive clearances are a few Kε, with the half-chord a few ε·ρ/(u·s) or less.
+The largest circle inscribed in a lens, less a little: both legs nested, ρ₁ = ρ₂ = ρ = 30, r = 30, the offset circles' external clearance g decided positive from 3Kε to 300Kε, ε = 1e-12, incoming run 3 m. Six frames (origin; moved 0.39 m; moved 500 m; rotated 0.7; rotated 2.3 and moved to (900, −900); rotated −1.1 and moved 3 m):
 
-Fix: decide the crossing's conditioning (the half-chord against the scene's rounding over ρ) before placing it, or read the centre from a pose that does not divide by `h`.
+| g | outgoing run | frames A…F | built centre off the exact centre | main |
+|---|---|---|---|---|
+| 3Kε | 1e3·ε | OK OK refused OK OK refused | 590 to 32 000 ε | lever refusal ×6 |
+| 3Kε | 1e4·ε | OK OK refused OK refused OK | 350 to 3 500 ε | lever refusal ×6 |
+| 3Kε | 1e5·ε | OK OK OK OK refused OK | 1 450 to 17 000 ε | lever refusal ×6 |
+| 30Kε | 300·ε | OK OK refused refused OK OK | 1 700 to 28 000 ε | lever refusal ×6 |
+| 300Kε | 1e3·ε | OK OK refused ×4 | 13 to 75 ε | lever refusal ×6 |
+
+("refused" is `AnchorOutsideTrimmedExtent`.) The built circle stays on both offset circles to rounding, so the loop's shape is right; the centre slides along the lens, the joints with it. At r = ρ = 1 (g = 30Kε, run 1e3·ε) main and the unit's head disagree across frames alike (frames C and E refuse on both), so the lever predates the unit; the r = ρ = 30 class is newly built by it. At ε = 1e-9 no verdict differed on the r = ρ = 30 rows.
+
+## Fix
+
+What the kernel does where two offset circles cross near tangency is a design question, with the designers who weighed the fillet's joint (`analysis/design-fork/a-fillets-tangent-point-where-its-offset-circle-shrinks-to-a-point`).

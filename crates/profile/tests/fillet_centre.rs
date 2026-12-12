@@ -239,13 +239,15 @@ fn a_nested_run_shorter_than_its_window_ends_the_fillet_at_the_anchor() {
     }
 }
 
-/// **A candidate that rounds nothing does not decide the fillet.** Two
-/// arc × arc corners (r = 0.001, both legs clockwise and nested) whose
-/// offset pair's other centre stands past the corner on one leg (its
-/// reach decided Negative) with its fit in the band, while the fillet's
-/// own runs are decided: B1's are 733ε and 727ε at ε = 1e-6, B2 lands
-/// on one anchor and runs 206ε on the other at ε = 1e-9. Both build;
-/// read the rival's fit and they escalate `fillet_leg_fit`.
+/// **A candidate that is never emitted does not decide the fillet.**
+/// Arc × arc corners (r = 0.001, both legs nested) where the offset
+/// pair's other centre has a fit in the band while the fillet's own
+/// runs are decided. In B1 (733ε and 727ε at ε = 1e-6) and B2 (a landing
+/// and 206ε at ε = 1e-9, both legs clockwise) the rival stands past the
+/// corner on one leg; in B3 (71ε and a landing at ε = 1e-6, both legs
+/// counter-clockwise) it stands on the corner's side but overruns the
+/// outgoing leg by 71ε. All three build; read the rival's fit and they
+/// escalate `fillet_leg_fit`.
 #[test]
 fn a_candidate_past_the_corner_does_not_decide_the_fillet() {
     let p = Point2::new;
@@ -253,6 +255,7 @@ fn a_candidate_past_the_corner_does_not_decide_the_fillet() {
         (
             "B1",
             1e-6_f64,
+            ArcSweep::Cw,
             (
                 p(1.754697229249029, 0.7254182426348718),
                 p(1.7539796718192038, 0.7264520111041111),
@@ -265,6 +268,7 @@ fn a_candidate_past_the_corner_does_not_decide_the_fillet() {
         (
             "B2",
             1e-9_f64,
+            ArcSweep::Cw,
             (
                 p(-0.5217524746829308, -1.5961503425510928),
                 p(-0.5213754267800488, -1.5952240186932736),
@@ -274,8 +278,21 @@ fn a_candidate_past_the_corner_does_not_decide_the_fillet() {
                 p(-0.520771522392176, -1.5959557338211403),
             ),
         ),
+        (
+            "B3",
+            1e-6_f64,
+            ArcSweep::Ccw,
+            (
+                p(-0.23214281786419108, 0.6437609533145635),
+                p(-0.23167336678949926, 0.6427151445059139),
+            ),
+            (
+                p(-0.2320349419676984, 0.6436312871484048),
+                p(-0.23185608931454457, 0.6446562641454875),
+            ),
+        ),
     ];
-    for (what, eps, (c1, head), (c2, next)) in bodies {
+    for (what, eps, winding, (c1, head), (c2, next)) in bodies {
         if tol().eps().to_bits() != eps.to_bits() {
             test_utils::vacuity::stood_down(
                 what,
@@ -287,13 +304,13 @@ fn a_candidate_past_the_corner_does_not_decide_the_fillet() {
             .arc_fillet_arc(
                 Center {
                     c: c1,
-                    winding: ArcSweep::Cw,
+                    winding,
                     p: head,
                 },
                 0.001,
                 Center {
                     c: c2,
-                    winding: ArcSweep::Cw,
+                    winding,
                     p: next,
                 },
                 tol(),
