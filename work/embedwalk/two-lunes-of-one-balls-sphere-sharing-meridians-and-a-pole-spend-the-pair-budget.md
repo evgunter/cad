@@ -187,13 +187,14 @@ Arm (1) is built. `clearance`'s `cell_hulls` reads a sphere face's cell
 that holds the face at most at its poles as the cover over its slivers
 there (`injective::sphere_pole_slivers`, through `LocalMemo::poles`). It
 reads that where the cell's band strictly between the polar latitudes
-holds no chart point of the face. Either the face's azimuth extent misses
-the cell's `u`, or no row of the face's boundary meets the band's column
-and the band's station is off the face. The proof is in the reader's
-docs. The extent alone does not read the witness: the union's `6v5` has
-the extent `u ∈ [1.574, 2π]`, a hull of its rows that covers the
-refused cell's `u = 2.638`, while the face is absent there. The column
-reading does read it. The pair at the budget is now discharged at
+holds no chart point of the face: no chart box of the face's boundary
+(joints, and rows read piece by piece or as latitude lines) meets any
+whole-turn copy of the band, and the band's station is off the face.
+The proof is in the reader's docs. The extent alone could not read the
+witness: the union's `6v5` has the extent `u ∈ [1.574, 2π]`, a hull of
+its rows that covers the refused cell's `u = 2.638`, while the face is
+absent there. After review, the reader asks the boxes and the station
+in every case and does not read the extent's `u`. The pair at the budget is now discharged at
 once, pinned on the lune sheet by
 `clearance::pole_part_rows::the_two_lunes_pair_at_the_budget_is_discharged_unsplit`,
 which splits on main.
@@ -234,4 +235,6 @@ its cost on bodies that embed was not measured.
 
 Not covered: a cone's apex, a spindle sheet's apexes and a spline
 chart's collapsed side, which are the chart's other singular points.
-Their cells are read whole, as before.
+Their cells are read whole, as before. These, and the cells beside a
+pole above, are scheduled on
+`the-pole-sliver-reading-stops-at-a-sphere-cell-reaching-its-pole`.

@@ -4056,8 +4056,9 @@ impl RegionMemo {
     }
 
     /// How many readings of a face's region the answer rests on: cells
-    /// decided `Inside` or `Outside`, and witness stations a point door
-    /// placed.
+    /// decided `Inside` or `Outside`, and stations a point door placed
+    /// (a witness's, and a sphere cell's band's that
+    /// [`LocalMemo::poles`] asks).
     fn decided(&self) -> usize {
         let cells = self
             .seen
@@ -11768,7 +11769,7 @@ mod pole_part_rows {
     use core::f64::consts::{FRAC_PI_2, TAU};
 
     use geom_core::interval::Interval;
-    use geom_core::{Band, Bounds, Point2, Point3, Tol, Vec3};
+    use geom_core::{Band, Bounds, Point2, Point3, Real, Tol, Vec3};
 
     use super::{
         Cell, CellPair, Hull, LocalMemo, Open, Task, Which, Window, parted_on_faces,
