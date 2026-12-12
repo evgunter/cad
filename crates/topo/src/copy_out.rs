@@ -25,9 +25,17 @@
 //!
 //! What it is at each scalar: at a dual the value channel, the base
 //! certifying every record again; at a scalar that is its own value
-//! channel (`f64`, `Interval`) a copy whose every certificate is derived
-//! again. Nothing calls it yet but tests: the finish that will gate the
-//! copy is the next unit's.
+//! channel (`f64`, `Interval`, `Sym`) a copy whose every certificate is
+//! derived again.
+//!
+//! **What is shown, at which scalar.** At `Dual64` a copy is the plain
+//! build's body bit for bit (but for the certificate-kind fields below),
+//! on every node body of the corpus. At `Dual<Interval>` it is on the
+//! bodies `sweep`'s review rows name, but for a rod filleted on a crease:
+//! there the dual squares a frame by the plain formula where `Interval`
+//! encloses it (`work/scalar/a-dual-over-an-enclosure-squares-a-frame-by-the-plain-formula-where-its-base-encloses-it.md`),
+//! so its copy is held to finish only, by a row that goes red the day
+//! the two agree.
 //!
 //! **A copy's certificates are earned for the record as it stands, never
 //! carried.** A plain build carries some certificates from the
@@ -40,8 +48,9 @@
 //! scalar, which earns them as this copy does.
 //!
 //! A key's arena slot is kept with its version; a free slot is kept
-//! free, though the order the arena's free list hands slots out in is
-//! not (no reader of a finished body inserts).
+//! free, though neither the version a freed slot restarts at nor the
+//! order the arena's free list hands slots out in is (no reader of a
+//! finished body inserts).
 
 use slotmap::{Key, SecondaryMap, SlotMap};
 
@@ -334,6 +343,9 @@ fn rekeyed<K: Key, A, B: Clone, E>(
     let Some(filler) = values.first().map(|(_, v)| v.clone()) else {
         return Ok(SlotMap::with_key());
     };
+    // slotmap 1.x packs a key's FFI form as `version << 32 | index`
+    // (`KeyData::as_ffi`); `a_rebuilt_arena_keeps_every_key` pins the
+    // reading.
     let slot_of = |k: K| k.data().as_ffi() & 0xffff_ffff;
     let highest = values.last().map_or(0, |(k, _)| slot_of(*k));
     let mut out = SlotMap::with_capacity_and_key(values.len());

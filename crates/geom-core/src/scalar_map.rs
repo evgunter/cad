@@ -10,12 +10,16 @@
 //! - **derived** (`#[derive(MapScalar)]`): every field is bound by
 //!   pattern and rebuilt; a field whose type names `T` goes through its
 //!   own map, so a field added to the type is mapped the day it is
-//!   added, and one whose type has no map does not compile;
+//!   added, and one whose type has no map does not compile; a field
+//!   whose type names no `T` must be [`HoldsNoScalar`], which no
+//!   certificate is; and a type with a second type parameter, through
+//!   which a field could reach `T` unseen, is refused;
 //! - **written by hand** where a record does not cross as itself (an
 //!   edge, a chart row: their certificates are earned at the target,
-//!   never carried): the impl destructures every field by name with no
-//!   `..`, so a field added there does not compile until it is mapped
-//!   or dropped by name.
+//!   never carried): the record's fields are destructured by name with
+//!   no `..` in one place (`geom_brep::EdgeCurve::restated_spec`,
+//!   `geom::ApproxSurface`'s spec), so a field added there does not
+//!   compile until it is mapped or dropped by name.
 //!
 //! A derived record whose field names the scalar through a type with no
 //! map does not compile:
@@ -112,12 +116,20 @@
 //! nets', a chart row's image) are this map's leaves: their impls of
 //! [`MapScalar`] call those doors.
 //!
-//! **What it is at each scalar** (the lift the caller hands in): at a
-//! scalar that carries no tangent (`f64`, [`crate::Interval`],
-//! [`crate::Probe`]) read down to [`crate::Real::Value`] it is the
-//! identity on every scalar, and a copy only of the structure; at a dual
-//! it is the value channel ([`crate::Real::without_tangent`]), bit for
-//! bit; at [`crate::Sym`] the value is `Sym<T::Value>`, node for node.
+//! **What it is at each lift**: the image means what the lift says.
+//!
+//! - **[`crate::lift::ValueChannel`]**: at `f64`, `Interval` and `Probe`
+//!   the identity on every scalar, a copy only of the structure. At a
+//!   dual it is the value channel, bit for bit (a dual of one slot or
+//!   many alike: each slot is tangent, none crosses). At `Sym` the image
+//!   is `Sym<T::Value>`, node for node.
+//! - **[`crate::lift::Embed`]**: an `f64` record embedded at another
+//!   scalar, each number its exact image there (a point enclosure, a
+//!   constant jet).
+//! - **[`crate::lift::Certified`]**: a record read as the enclosure of
+//!   its brackets, a sign decided on a bracket decided on the image.
+//! - **`Stated`** (test-support): the row's own map, answered for by
+//!   the row (`stored_numbers` records each number through it).
 
 use std::sync::Arc;
 

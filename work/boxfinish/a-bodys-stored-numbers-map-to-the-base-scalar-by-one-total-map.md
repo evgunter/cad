@@ -33,3 +33,8 @@ Every record a body stores maps to its base scalar (`T::Value`) by one map, tota
 Copy-out time per finish, and the number of finishes per build with inner finishes counted (a Boolean finishes its pieces): the cost bound priced the outer gate only, and the undertaking to Ev (1.1 to 1.5 plain builds for a request) may be decided here.
 
 **Tier**: letter H; dual review. Every record type grows the map and everything after it stands on its totality: hard to change later, and a silent skip is a wrong base.
+
+## What it owed, answered (2026-12-12)
+
+- **Finishes per build**: 5.25, inner finishes counted. **Copy-out per finish**: about 5.2 ms per body, about 0.11 of a plain build per dual build. The parts of the undertaking's sum, and why it cannot be guarded here, are on the switch's row (`a-replay-finish-admits-a-body-the-builds-own-finish-refuses`, "From the body-scalar-map unit").
+- **A re-minted base edge is not the plain build's edge in its certificate-kind fields.** The plain build carries a certificate through a move (`EdgeCurve::carried`) and a locus through a remap; the copy earns each for the record as it stands. Everything else is bit for bit at `Dual64` over the corpus. At `Dual<Interval>`, a filleted rod differs: `work/scalar/a-dual-over-an-enclosure-squares-a-frame-by-the-plain-formula-where-its-base-encloses-it.md`.
