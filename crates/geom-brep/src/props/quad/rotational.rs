@@ -170,10 +170,10 @@
 //! edge endpoints**: the caller supplies `(cos t₀, sin t₀)` brackets at
 //! the limits the lane integrates between
 //! ([`trig_at_limit`](crate::props::trig::trig_at_limit), rotated from the
-//! exact `(1, 0)`), and the engine advances them by exact rotation with
-//! polynomial alternating-series bounds on the step's `(cos, sin)`
-//! (valid for |step| ≤ 1.5; every step here is ≤ 1). Sound and
-//! transcendental-free.
+//! exact `(1, 0)`), and the engine advances them by exact rotation, the
+//! step's `(cos, sin)` enclosed by whole quarter turns and an
+//! alternating series on what is left
+//! ([`trig_at`](crate::props::trig)). Sound and transcendental-free.
 //!
 //! Per piece `[p, q]`, `h = q − p`, `m` the midpoint (Taylor with
 //! integral remainder; `∫(t−m)² dt = h³/12`):

@@ -15,11 +15,13 @@ use crate::props::bracket::{mid, pt, tau_bracket};
 /// `|r| ≤ π/4` the first dropped one, `r²⁰/20!`, is below `4e-21`.
 const SERIES_TERMS: u32 = 10;
 
-/// `(cos r, sin r)` over the enclosure `r`: each function's Taylor
-/// series summed to [`SERIES_TERMS`] terms, plus the next term times
-/// `[0, 1]`. The terms it drops alternate and shrink wherever
-/// `r² ≤ 21·22`, so what it drops lies between zero and the first of
-/// them, pointwise and so over `r`.
+/// `(cos r, sin r)` over the enclosure `r`, which must lie within
+/// `r² ≤ 21·22` (its one caller, [`trig_at`], hands it `|r| < 6`): each
+/// function's Taylor series summed to [`SERIES_TERMS`] terms, plus the
+/// next term times `[0, 1]`. There the terms it drops alternate and
+/// shrink, so what it drops lies between zero and the first of them,
+/// pointwise and so over `r`. Each of the sums pays an outward pad, so
+/// near `r = 0` the enclosure is a few ulps wide rather than one.
 fn series(r: Interval) -> (Interval, Interval) {
     let r2 = r.sqr();
     let (mut c_term, mut s_term) = (Interval::one(), r);
@@ -64,7 +66,7 @@ pub(super) fn limit(t: Interval) -> f64 {
 /// `(cos a, sin a)` at the limit `a` a trim edge's bracket `t` is
 /// integrated from or to ([`limit`], as [`TrimEdgeQ::limits`](super::quad::TrimEdgeQ::limits) takes it),
 /// by `trig_at` from the exact `(1, 0)` at `a = 0`: transcendental-free,
-/// and under `5e-15` wide over a period each way. Refused for a refused
+/// and under `6e-15` wide over a period each way. Refused for a refused
 /// bracket.
 #[must_use]
 pub fn trig_at_limit(t: Interval) -> (Interval, Interval) {
@@ -80,9 +82,11 @@ const OFFSET_REACH: f64 = 9_007_199_254_740_992.0;
 /// `k` quarter turns and a remainder `r = off − k·π/2`, `|r| ≲ π/4`,
 /// enclosed with `π/2` read from [`tau_bracket`]; the quarter turns
 /// are exact (a swap and signs) and [`series`] encloses `r`'s. The
-/// width is a few ulps of 1 plus `|k|` times `π/2`'s bracket, so it
-/// grows with `|off|` only by that bracket, up to [`OFFSET_REACH`]. The
-/// composed rotation is applied to the base exactly once.
+/// width is a few ulps of 1 plus `r`'s: `|k|` times `π/2`'s bracket and
+/// the outward pads of `k·π/2` and of the difference, about
+/// `ulp(off)` each. So it grows about linearly in `|off|`, up to
+/// [`OFFSET_REACH`]. The composed rotation is applied to the base
+/// exactly once.
 pub(in crate::props) fn trig_at(base: (Interval, Interval), off: f64) -> (Interval, Interval) {
     if off == 0.0 {
         return base;
@@ -159,7 +163,8 @@ mod tests {
     use geom_core::Bounds;
 
     /// Whether the enclosure `enc` can hold what the certified `truth`
-    /// holds: the two meet.
+    /// holds: the two meet. It flags only an enclosure that misses the
+    /// truth by more than the backend's own width, about an ulp.
     fn meets(enc: Interval, truth: Interval) -> bool {
         enc.lo() <= truth.hi() && truth.lo() <= enc.hi()
     }
@@ -207,10 +212,15 @@ mod tests {
     }
 
     /// **The trig at a trim edge's limit**, [`trig_at_limit`]: over a
-    /// period each way it meets the certified `(cos, sin)` of the
-    /// bracket's midpoint, and is within the `5e-15` its docs state.
+    /// period each way, on a grid of `τ/64` steps and at every odd
+    /// multiple of `π/4` and either side of it (where the remainder after
+    /// whole quarter turns is widest, `±π/4`), it meets the certified
+    /// `(cos, sin)` of the bracket's midpoint and is within the `6e-15`
+    /// its docs state.
     #[test]
     fn the_trig_at_a_limit_holds_its_value_at_the_width_its_docs_state() {
+        let quarter = core::f64::consts::FRAC_PI_4;
+        let mut widest = 0.0_f64;
         for i in -64..=64 {
             let a = core::f64::consts::TAU * f64::from(i) / 64.0;
             let t = Interval::from_bounds(a - 1e-9, a + 1e-9);
@@ -221,8 +231,59 @@ mod tests {
                 meets(c, tc) && meets(s, ts),
                 "trig_at_limit misses the trig at {m}: {c:?}, {s:?}"
             );
-            let w = c.width().max(s.width());
-            assert!(w < 5e-15, "trig_at_limit at {m} is {w:e} wide");
+            widest = widest.max(c.width().max(s.width()));
+        }
+        for j in -4..4 {
+            for nudge in [-1e-9, 0.0, 1e-9] {
+                let a = quarter * f64::from(2 * j + 1) + nudge;
+                let (c, s) = trig_at_limit(pt(a));
+                let (tc, ts) = truth(a);
+                assert!(
+                    meets(c, tc) && meets(s, ts),
+                    "trig_at_limit misses the trig at the quadrant edge {a}: {c:?}, {s:?}"
+                );
+                widest = widest.max(c.width().max(s.width()));
+            }
+        }
+        assert!(
+            widest < 6e-15,
+            "trig_at_limit reads {widest:e} wide over a period"
+        );
+    }
+
+    /// **Far offsets**: many quarter turns out, to [`OFFSET_REACH`], the
+    /// enclosure still meets the certified trig, and its width grows
+    /// about as `|off|·ulp(1)` (under `16·ulp(off)` here); past the reach
+    /// it is the whole circle, and a non-finite offset refuses.
+    #[test]
+    fn far_offsets_meet_the_trig_and_past_the_reach_read_the_whole_circle() {
+        let one = (Interval::one(), Interval::zero());
+        for off in [1e3, -1e3 - 0.5, 1e6 + 0.25, 1e9, -1e12, 1e15, OFFSET_REACH] {
+            let (c, s) = trig_at(one, off);
+            let (tc, ts) = truth(off);
+            assert!(
+                meets(c, tc) && meets(s, ts),
+                "trig_at misses the trig at {off}: {c:?}, {s:?}"
+            );
+            let bound = 16.0 * (off.abs().next_up() - off.abs()).max(f64::EPSILON);
+            assert!(
+                c.width() < bound && s.width() < bound,
+                "trig_at at {off} is {:e} wide, over {bound:e}",
+                c.width().max(s.width())
+            );
+        }
+        for off in [OFFSET_REACH.next_up() * 2.0, -1e300] {
+            let (c, s) = trig_at(one, off);
+            assert!(
+                c.lo() <= -1.0 && c.hi() >= 1.0 && s.lo() <= -1.0 && s.hi() >= 1.0,
+                "past the reach {off} reads the whole circle: {c:?}, {s:?}"
+            );
+        }
+        for off in [f64::NAN, f64::INFINITY] {
+            assert!(
+                !trig_at(one, off).0.is_certified(),
+                "a non-finite offset {off} refuses"
+            );
         }
     }
 }
