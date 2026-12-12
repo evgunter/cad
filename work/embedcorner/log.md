@@ -2166,3 +2166,15 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **Dispatched:** a trace lane, `embedcorner/crosses-trace` (session_013QoYWUzT4Fn6LaqVdFYsgQ), brief `briefs/crosses-trace.md` (`33456f5df9`). It reproduces, checks liveness, bisects, and stops before fixing unless the fix is local to EMBEDCORNER. The P0 band rests on liveness; the trace may lower it.
 
 - 2026-12-12 21:42Z — (EMBED orchestrator) For awareness: PR 8651's two pinched-vertex crossing controls (`two_pinched_faces_folded_on_their_shared_line_are_parted`, `faces_crossing_a_pinched_faces_sector_are_not_parted`) build a rim along `heading(±90°)`, whose cosine rounds to 6e-17, so the rim stands 2.4e-16 m off the wall rather than crossing it. Main refuses them only through the run lever, which EMBED's part one (PR 8537) removes, and the cell then certifies the body as stored. On `embed/no-run-gate` each becomes an exact crossing (rim along (0, ±1, 0)), refused on main and part one alike, and the rounded fixture stays as a row whose whole body the part ask refuses. No code changes; `sign_on` reads the stored body correctly.
+- 2026-12-12 21:57Z — **The line–arc junction design fork: reconciled in round 1.** The record is `analysis/design-fork/a-line-arc-junction-on-a-plane` (`rounds.md`).
+  - **Agreed and dispatched**, both stacked on EMBED's `embed/corner-order-up` (`42d8d1c18d`). They are built on it, not beside it, with PRs against it, retargeted to main once it lands.
+    - Unit `a-plane-horn-at-one-tied-end-is-read-from-its-line`: lane `embedcorner/horn-one-end` (session_013QoYWUqH9fXYY5XttcaLVw).
+    - Unit `a-plane-corner-is-read-whatever-the-pair-shares`: lane `embedcorner/corner-unshared` (session_013QoYWUJ9tqSeiz6MeqUYuq).
+    - Briefs: `briefs/junction-stack-common.md`, `horn-one-end.md` and `corner-unshared.md` (`04d195d2cc`).
+    - **Tier for both: single, FULL, on Fable.** Each adds a reading whose side must be decided, or taken from a kept fact, before it cuts.
+  - **The straight corner:** EMBED's unit lands it. One designer measured that branch with main: row 3's 44 `Crosses` become `Embedded`.
+  - **Rows parked** on these units: row 1 (stale; `join2` is re-measured in the corner-unshared lane), row 2, and row 3 (on EMBED's unit).
+  - **Held:** the distance-path tightening (cutting a plane cell's part by the arc too). No measured witness is left.
+  - **Ev's question, after the trace:** an edge leaving a vertex, shared alone, tangent into another face's corner. Should tier 3 keep it as a fact? All three designers lean yes. They split on whether the fact carries an arm (A) or only the side (C).
+    - It goes to an `[ev]` PR once `embedcorner/crosses-trace` traces the 20 Plane/Cylinder `Crosses` at d ≈ 2.28e-10. The trace decides which question it is.
+    - The designers' sessions are kept for that.
