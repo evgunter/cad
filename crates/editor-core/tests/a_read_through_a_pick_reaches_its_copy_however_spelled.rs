@@ -262,7 +262,7 @@ fn a_read_loop_through_a_pick_of_a_pick_is_refused_at_load() {
         .expect_err("a file holding a read loop does not load");
     assert_eq!(
         refused.to_string(),
-        "persist: invalid snapshot: the nodes' reads close a loop through Assemble a90ed5e4535a \
+        "persist: invalid snapshot: the nodes' reads close a loop through Assemble 0b20b44001ef \
          — no edit writes one. There is no way through: this is a kernel defect or a damaged \
          file; report it",
         "the refusal a user reads"
