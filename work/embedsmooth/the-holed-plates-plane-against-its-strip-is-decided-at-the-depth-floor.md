@@ -113,7 +113,6 @@ the window saves the two levels the table shows.
 
 With PR 8114 (a cylinder's window ends where the face does) the holed plate holds in every rigid pose at both scalars at the default ε, deciding at depth 37–38 of 40 (the table above). No body refuses here now; what is left is a 2–3-level margin on the same mechanism, so the row is no longer a valid body refused (P0) but a fragility of the walk's depth accounting.
 
-<<<<<<< HEAD
 ## 2026-12-10: the pair is a tangent seam; parked on the P0 (EMBEDSMOOTH lane holed-plate)
 
 This was read from the code, without a trace. The test fillets every edge at 0.05. The top edge's fillet is a cylinder of radius 0.05 with its axis at x = 0.95, z = 0.45. It is tangent to the top plane z = 0.5 along x = 0.95: the shared edge `69v1` between the plane `1v1` and the cylinder `33v1`. So this pair has the shape of `no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth`.
@@ -125,7 +124,7 @@ It differs from that row's witnesses in one way: it never refuses. It is Embedde
 **Owed once the P0 lands:** measure this pair's deepest visit with the seam reading and without it.
 - If the depth drops, this row closes with the P0.
 - If it stays at 37–38, the depth accounting is a second mechanism, and this row is unparked as separate work.
-=======
+
 ## 2026-12-10 — re-measured under the per-cell depth floor (EMBEDCONE, PR 8930)
 
 Evidence only; the status is EMBEDSMOOTH's. PR 8930 reads the walk's
@@ -147,4 +146,3 @@ At ε `1e-6` it also passes:
   (48671303146).
 
 The depth floor this row names no longer binds the pair.
->>>>>>> origin/main
