@@ -1535,6 +1535,41 @@ pub fn span_reach_bounds<T: SpanLocate>(
     edge_reach_bounds(carrier, (t0, t1), pivot, above)
 }
 
+/// How many pieces [`span_gap_from_below`] reads its first span in.
+const GAP_PIECES: usize = 16;
+
+/// **The largest distance from the span `[a0, a1]` of `a` to the span
+/// `[b0, b1]` of `b`, read from below**: the farthest of the first span's
+/// samples (its ends and the ends of `GAP_PIECES` even pieces of its
+/// parameter) from the second span. Each sample's distance is the distance to the second
+/// span itself: to its carrier's nearest point where that lies in the
+/// span ([`Curve3::nearest`], brought into the span's turn), else to the
+/// nearer of its ends, which on a circle is the span's nearest point to a
+/// point whose foot lies off it. A maximum over points of the span is at
+/// most the maximum over the whole span, so the reading is never past
+/// the truth. DESIGN `[topology.census]`'s number for two cells that
+/// share a vertex is this, read over the shorter cell, which the caller
+/// picks. Poison where the second carrier has no nearest point.
+pub fn span_gap_from_below<T: geom_core::Decide>(
+    a: &Curve3<T>,
+    (a0, a1): (T, T),
+    b: &Curve3<T>,
+    (b0, b1): (T, T),
+) -> T {
+    let ends = [b.eval(b0), b.eval(b1)];
+    let to_b = |q: Point3<T>| {
+        let to_ends = (q - ends[0]).norm().min((q - ends[1]).norm());
+        b.nearest(q, b0).map_or_else(poison, |t| {
+            let t = b.period().map_or(t, |p| p.at_or_above(t, b0));
+            (t - b1).select_le_zero((q - b.eval(t)).norm().min(to_ends), to_ends)
+        })
+    };
+    let pieces = T::integer(GAP_PIECES);
+    (0..=GAP_PIECES).fold(T::zero(), |far, k| {
+        far.max(to_b(a.eval(a0 + (a1 - a0) * (T::integer(k) / pieces))))
+    })
+}
+
 /// **What a section classifier reads its axis rows across**: where on
 /// an axis the gap is read ([`Reach::foot_on`]), and the lever a tilt
 /// pinned there is metered at ([`Reach::lever_from`]). The module docs

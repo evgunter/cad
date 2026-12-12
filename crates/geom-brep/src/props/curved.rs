@@ -4400,9 +4400,13 @@ struct SphereArc<T: Real> {
     arrive: Vec3<T>,
     /// The arc's reach from its traversal start and from its end, each
     /// read from below ([`crate::span_reach_bounds`]): the arms its
-    /// junctions' cusp premise is levered at ([`require_cusps_free`]).
+    /// junctions' turn is levered at ([`require_cusps_free`]).
     reach_from: Lever<T>,
     reach_at: Lever<T>,
+    /// The edge's carrier and stored span, which its junctions' gap is
+    /// read on ([`require_cusps_free`]).
+    carrier: Curve3<T>,
+    span: (T, T),
 }
 
 /// [`sphere_loop`] over every loop of a face.
@@ -4557,6 +4561,8 @@ fn sphere_loop_uncusped<T: Decide>(
             arrive: tangent(at),
             reach_from: reach(from),
             reach_at: reach(at),
+            carrier: e.carrier.clone(),
+            span: (e.t0, e.t1),
         });
     }
     let mut corners = T::zero();
@@ -4595,45 +4601,66 @@ fn require_on_loop<T: Decide>(
 
 /// Why a junction of a sphere loop refuses its turn ([`require_cusps_free`]).
 enum CuspRefused {
-    /// The cusp premise is in band.
+    /// A premise of the junction is in band.
     Banded(Indeterminate),
-    /// The cusp premise decided zero: the two arcs leave the junction
-    /// along one direction to within the band.
+    /// A premise of the junction decided zero: its two arcs are one to
+    /// within the band beyond the vertex they share, or leave it along
+    /// one direction.
     Zero(crate::recourse::Classified),
 }
 
 /// **No junction of the loop is a cusp**: a junction whose arriving and
 /// departing tangents are antiparallel turns by ±π, which no signed
-/// angle decides. `props_sphere_loop_cusp` reads the chord between the
-/// departing tangent and the reversed arriving one, the angle between
-/// the two arcs leaving the junction, levered at the lesser of the two
-/// arcs' reaches from it, each read from below: the two arcs, as cells
-/// sharing a vertex, stand apart by at most that angle times the shorter
-/// one's far distance from the vertex (DESIGN `[topology.census]`'s
-/// number for two cells that share a vertex, read to first order), which
-/// is the distance a definite turn claims. A lens narrower than the band
-/// is within it of its mirror image, which runs the other way round, so
-/// its junctions read Zero or in band and its turning is not read.
+/// angle decides. Two premises, each at the band, for each junction of
+/// two arcs:
+///
+/// * **`props_sphere_loop_cusp`**, DESIGN `[topology.census]`'s number for
+///   two cells that share a vertex: the largest distance from the shorter
+///   arc to the other beyond what they share, read from below as the
+///   lesser of the two arcs' readings against each other
+///   ([`crate::span_gap_from_below`]), each a reading from below of the
+///   largest distance over its own arc. A pair narrower than the band is
+///   within it of its mirror image, which runs the other way round, so a
+///   lens the census refuses has no side to read: Zero or in band
+///   refuses.
+/// * **`props_sphere_loop_turn`**, the chord between the departing
+///   tangent and the reversed arriving one, levered at the lesser of the
+///   two arcs' reaches from the junction: a turn whose first-order angle
+///   the band holds (two arcs leaving the vertex along one ray, apart
+///   only at second order) has no sign, and refuses.
+///
+/// A loop of one arc joins it to itself, a turn of nothing.
 fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), CuspRefused> {
+    let read = |name, margin: Margin<T>| match decide_reported(name, margin, band) {
+        Ok(Decided {
+            sign: Sign::Positive,
+            ..
+        }) => Ok(()),
+        Ok(Decided { margin, .. }) => Err(CuspRefused::Zero(crate::recourse::Classified {
+            margin,
+            band,
+        })),
+        Err(cause) => Err(CuspRefused::Banded(cause)),
+    };
+    if lp.arcs.len() < 2 {
+        return Ok(());
+    }
     for (i, arc) in lp.arcs.iter().enumerate() {
         let next = &lp.arcs[(i + 1) % lp.arcs.len()];
-        match decide_reported(
+        let gap = |a: &SphereArc<T>, b: &SphereArc<T>| {
+            crate::span_gap_from_below(&a.carrier, a.span, &b.carrier, b.span)
+        };
+        read(
             "props_sphere_loop_cusp",
+            Margin::of(gap(arc, next).min(gap(next, arc))),
+        )?;
+        read(
+            "props_sphere_loop_turn",
             Margin::levered(
                 (next.depart + arc.arrive).norm(),
                 arc.reach_at.min(next.reach_from),
             ),
-            band,
-        ) {
-            Ok(Decided {
-                sign: Sign::Positive,
-                ..
-            }) => {}
-            Ok(Decided { margin, .. }) => {
-                return Err(CuspRefused::Zero(crate::recourse::Classified { margin, band }));
-            }
-            Err(cause) => return Err(CuspRefused::Banded(cause)),
-        }
+        )?;
     }
     Ok(())
 }
@@ -7623,6 +7650,11 @@ mod pole_climb_rows {
             arrive: tangent,
             reach_from: unit_sphere_arm(),
             reach_at: unit_sphere_arm(),
+            carrier: geom::Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(centre, axis, (start - centre) / radius),
+                geom_core::Size::fixture(radius),
+            )),
+            span: (0.0, extent),
         }
     }
 

@@ -168,9 +168,9 @@ fn the_seamed_cap_measures_the_spherical_cap() {
 /// a full rim with an extra half arc: each loop's last arc ends away
 /// from its first one's start, and the arm refuses on its own closure
 /// decide. The same full rim stated twice closes but runs round twice:
-/// no simple loop, which the arm does not decide (`curved::sphere_loop`'s
-/// docs). It answers the formula's value, `R²·2π(1 − 2 sin v₀)` — the
-/// residual this row pins, red the day simplicity is decided.
+/// its two edges are one curve, which the junctions' cusp premise reads
+/// as the census does, their largest distance apart Zero
+/// (`props_sphere_loop_cusp`), and refuses.
 #[test]
 fn a_rim_that_does_not_close_bounds_nothing() {
     let v0 = 0.5_f64;
@@ -191,18 +191,18 @@ fn a_rim_that_does_not_close_bounds_nothing() {
             "{name}"
         );
     }
-    let twice = curved_face(
-        &sphere(),
-        &[rim(v0, 0.0, TAU, 0, 0), rim(v0, 0.0, TAU, 0, 0)],
-        true,
-        band(),
-    )
-    .expect("the doubled rim is answered")
-    .area;
-    let formula = TAU * RS * RS * (1.0 - 2.0 * v0.sin());
-    assert!(
-        (twice - formula).abs() / formula < 1e-12,
-        "the same full rim stated twice: {twice} vs {formula}"
+    assert_eq!(
+        curved_face(
+            &sphere(),
+            &[rim(v0, 0.0, TAU, 0, 0), rim(v0, 0.0, TAU, 0, 0)],
+            true,
+            band(),
+        )
+        .map(|_| ()),
+        Err(PropsError::SphereLoop {
+            what: "props_sphere_loop_cusp"
+        }),
+        "the same full rim stated twice"
     );
 }
 
@@ -452,7 +452,6 @@ fn the_rim_only_cap_records_two_opposite_pole_readings() {
         ("props_sphere_circle_fit Zero", 1),
         ("props_sphere_circle_on Zero", 1),
         ("props_sphere_loop_area Positive", 1),
-        ("props_sphere_loop_cusp Positive", 1),
         ("props_sphere_pole_arc_full Zero", 2),
         ("props_sphere_pole_circle Negative", 1),
         ("props_sphere_pole_circle Positive", 1),
