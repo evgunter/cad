@@ -71,18 +71,25 @@
 //!
 //! # The ε concessions
 //!
-//! A presentation drops points of the face in six places, each stated
+//! A presentation drops points of the face in seven places, each stated
 //! where it is decided. Every point dropped lies within a few ulps, in
 //! the chart, of a line the face's boundary is placed on, or within the
 //! rounding of `τ`, in the curve's parameter, of a closed edge's vertex,
 //! or within the band, in metres, of a corner's other edge or of a
 //! vertex two edges of one line meet at. Where a chart value is moved
 //! by whole turns it is moved by their enclosure ([`wrap_by`]), the line
-//! and the extent alike, so the sheet's overlap ([`sheets`]) is read
-//! exactly: a cell meets a copy of the face's extent that it overlaps
-//! with any width, and an extent wraps where it spans a whole turn
-//! ([`whole_turn`]).
+//! and the extent alike, and an extent wraps where it spans a whole turn
+//! ([`whole_turn`]):
 //!
+//! - **the sheet's overlap** ([`sheets`]): a cell overlapping a copy of
+//!   the face's extent on a periodic axis by no more than
+//!   [`chart_slack`] meets none of it. A whole-turn window is a turn's
+//!   enclosure wide, so a cell at its end holds a sliver of the next copy
+//!   that is the window's start again. On an axis with no period the
+//!   overlap is read exactly. [`vacuous`] reads the cell clipped to the
+//!   sheet, so the face's points past the extent's met corners (the
+//!   joint, below) go unread there, as they do where the cell misses the
+//!   extent;
 //! - **the touch** ([`vacuous`], [`present_chart`]): a line within
 //!   [`few_ulps`] of the cell's side touches it, and a cell reaching no
 //!   more than [`few_ulps`] past a line onto its face side lies outside
@@ -90,7 +97,7 @@
 //!   than [`few_ulps`], cuts nothing, so its edges need not cover it
 //!   ([`Clip::open`]); the rectangle reaches the line and drops no point
 //!   of the cell, so this grants nothing past the touch, and the count
-//!   stays six. A shared chart corner whose two lines lie at the
+//!   stays seven. A shared chart corner whose two lines lie at the
 //!   cell's sides, or outside them by no more than [`few_ulps`], is the
 //!   rectangle's corner ([`rect_corners`]), its sides moved out to the
 //!   lines as a clip's are. Every reading of it is
@@ -3879,6 +3886,16 @@ enum Sheet {
     Within(f64, f64),
 }
 
+/// **The slack [`sheets`] reads a copy's overlap with**: [`few_ulps`] of
+/// the largest of `values` and a whole turn. A whole-turn window is a
+/// turn's enclosure wide ([`turn_from`]), a rounding past a turn, so a
+/// cell at its end holds a sliver of the next copy that is the window's
+/// start read again; a cell overlapping a copy by no more than this reads
+/// it missed. An ε concession, listed in the module docs.
+fn chart_slack(values: &[f64]) -> f64 {
+    few_ulps(values.iter().fold(TURN, |m, x| m.max(x.abs())))
+}
+
 /// **Whether an edge is a seam of the face**: the face holds it twice,
 /// once each side, so it is no boundary.
 fn seam(e: &Rim) -> bool {
@@ -4405,11 +4422,15 @@ enum Sheets {
 /// are not finite (no turn count places it, nor any of its children) or
 /// [`face_extent`] refuses.
 ///
-/// A cell MEETS a copy where their overlap has width. A copy is the
-/// extent moved by the enclosure of its whole turns ([`wrap_by`]), its
-/// ends outward, as [`placed`] moves a line: a copy's end and the line it
-/// ends on are one value, so a cell whose side is that line's bound
-/// overlaps the copy by nothing.
+/// A copy is the extent moved by the enclosure of its whole turns
+/// ([`wrap_by`]), its ends outward, as [`placed`] moves a line, so a
+/// copy's end and the line it ends on are one value. A cell MEETS a copy
+/// on a periodic axis where their overlap is wider than [`chart_slack`],
+/// and meets the extent on an axis with no period where they overlap with
+/// any width. **That is an ε concession**: a cell overlapping a copy by
+/// less is [`Sheets::Missed`],
+/// and the face's points in the overlap, within a few ulps, in the chart,
+/// of the copy's end line, go unread by this pair.
 ///
 /// Every copy the cell can meet is tried: the turn counts from the
 /// cell's low end against the extent's high one to its high end against
@@ -4425,7 +4446,7 @@ fn sheets(
     // and a cell that does not meet it holds none of the face.
     let within = |(lo, hi): (f64, f64), axis: Axis| {
         let (clo, chi) = axis.of(cell);
-        overlaps((lo, hi), (clo, chi)).then_some(Sheet::Within(lo, hi))
+        overlaps((lo, hi), (clo, chi), 0.0).then_some(Sheet::Within(lo, hi))
     };
     let extent = match face_extent(surface, b, band)? {
         Extent::Known(extent) => extent,
@@ -4452,7 +4473,8 @@ fn sheets(
     for axis in [Axis::U, Axis::V] {
         let (lo, hi) = extent[axis.index()];
         let (clo, chi) = axis.of(cell);
-        let meets = |copy: (f64, f64)| overlaps(copy, (clo, chi));
+        let slack = chart_slack(&[lo, hi, clo, chi]);
+        let meets = |copy: (f64, f64)| overlaps(copy, (clo, chi), slack);
         if !periodic(surface, axis) {
             let Some(sheet) = within((lo, hi), axis) else {
                 return Ok(Sheets::Missed);
@@ -4481,8 +4503,8 @@ fn sheets(
 
 /// **Whether a span of the face's sheet meets a cell's span on one
 /// axis**: their overlap is wider than `slack` ([`sheets`]' concession).
-fn overlaps((a, b): (f64, f64), (clo, chi): (f64, f64)) -> bool {
-    a.max(clo) < b.min(chi)
+fn overlaps((a, b): (f64, f64), (clo, chi): (f64, f64), slack: f64) -> bool {
+    b.min(chi) - a.max(clo) > slack
 }
 
 /// Why an edge use's line has no place in a chart span ([`placed_line`]).
@@ -19372,14 +19394,14 @@ mod presentation_rows {
 
     /// **A cell that touches a face's line from outside misses the copy
     /// of an extent that ends on that line, a turn or more out, and a
-    /// cell one ulp further in meets it**, below the line and above it.
-    /// The face's extent ends on its line (`clearance::extent_of` puts the
-    /// line's own row in the hull), and [`sheets`] moves the extent's ends
-    /// by the same enclosed turns [`placed`] moves the line by
+    /// cell reaching `1e-12` past it meets it**, below the line and above
+    /// it. The face's extent ends on its line (`clearance::extent_of` puts
+    /// the line's own row in the hull), and [`sheets`] moves the extent's
+    /// ends by the same enclosed turns [`placed`] moves the line by
     /// ([`wrap_by`]), so the copy's end and the placed line's bound are one
     /// value: a cell whose side is that bound overlaps the copy by
     /// nothing. Red if the copy is moved by a rounding other than the
-    /// line's, or the overlap is read with any slack.
+    /// line's, or past it by more than [`chart_slack`].
     #[test]
     fn a_cell_touching_a_line_misses_the_copy_of_an_extent_ending_on_it() {
         let surface = cylinder();
@@ -19413,16 +19435,16 @@ mod presentation_rows {
                     "the line {line:?} {k} turns out at {placed:?}: the cell up to it misses"
                 );
                 assert!(
-                    !missed(&above, (floor - 1e-3, floor.next_up())),
-                    "the line {line:?} {k} turns out: the cell an ulp past it meets"
+                    !missed(&above, (floor - 1e-3, floor + 1e-12)),
+                    "the line {line:?} {k} turns out: the cell past it meets"
                 );
                 assert!(
                     missed(&below, (ceiling, ceiling + 1e-3)),
                     "the line {line:?} {k} turns out at {placed:?}: the cell from it misses"
                 );
                 assert!(
-                    !missed(&below, (ceiling.next_down(), ceiling + 1e-3)),
-                    "the line {line:?} {k} turns out: the cell an ulp under it meets"
+                    !missed(&below, (ceiling - 1e-12, ceiling + 1e-3)),
+                    "the line {line:?} {k} turns out: the cell under it meets"
                 );
             }
         }
