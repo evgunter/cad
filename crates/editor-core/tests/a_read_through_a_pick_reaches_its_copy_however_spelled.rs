@@ -268,3 +268,40 @@ fn a_read_loop_through_a_pick_of_a_pick_is_refused_at_load() {
         "the refusal a user reads"
     );
 }
+
+/// **The one tracked document the load door refuses as a read loop is
+/// the golden above.** `msolve9_from_face`'s walk of every tracked
+/// document passes over any file refused `ReadCycle`, as evidence of
+/// the refusal; this holds that evidence to the one file kept for it,
+/// so a walk that came to answer a loop for another tracked document
+/// is red here.
+#[test]
+fn the_golden_is_the_one_tracked_document_refused_as_a_read_loop() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let listed = std::process::Command::new("git")
+        .args(["ls-files", "-z", "--", "*.pncad", "*.cad"])
+        .current_dir(&root)
+        .output()
+        .expect("git lists the tracked files");
+    assert!(listed.status.success(), "{listed:?}");
+    let looped: Vec<String> = String::from_utf8(listed.stdout)
+        .expect("paths are utf-8")
+        .split('\0')
+        .filter(|path| !path.is_empty())
+        .filter(|path| {
+            let text = std::fs::read_to_string(root.join(path)).expect("readable");
+            matches!(
+                editor_core::persist::load(&text, Tol::witness()),
+                Err(editor_core::PersistError::Snapshot(
+                    editor_core::SnapshotError::ReadCycle { .. }
+                ))
+            )
+        })
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(
+        looped,
+        ["crates/editor-core/tests/golden/a_read_loop_through_a_pick_of_a_pick.cad"],
+        "the tracked documents refused as a read loop"
+    );
+}
