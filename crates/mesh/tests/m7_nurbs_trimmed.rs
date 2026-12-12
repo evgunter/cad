@@ -25,17 +25,14 @@ use mesh::validate::{check_mesh, signed_volume, triangle_count};
 // that derives its Pappus bracket and with the STEP fixture.
 use crate::common;
 use geom_core::Tol;
-use sweep::test_support::{ELBOW_H, ELBOW_R, loft_prism, swept_elbow};
+use sweep::test_support::{ELBOW_H, ELBOW_R, loft_prism};
 
 #[test]
 fn loft_prism_tessellates_watertight_and_volume_sane() {
-    let body = loft_prism(Tol::witness());
-    let mesh = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        6e-3,
-        Tol::witness(),
-    )
-    .expect("the NURBS-walled loft tessellates");
+    let body =
+        sweep::test_support::finished("the loft prism", loft_prism(Tol::witness()), Tol::witness());
+    let mesh =
+        mesh::tessellate(&body, 6e-3, Tol::witness()).expect("the NURBS-walled loft tessellates");
     check_mesh(&mesh).expect("watertight, manifold, outward");
     let v = signed_volume(&mesh);
     // Derived exact volume 9 m³ (m6_loft_body.rs); the chordal mesh
@@ -48,13 +45,8 @@ fn loft_prism_tessellates_watertight_and_volume_sane() {
 
 #[test]
 fn swept_elbow_tessellates_watertight_and_volume_sane() {
-    let body = swept_elbow(Tol::witness());
-    let mesh = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        3e-3,
-        Tol::witness(),
-    )
-    .expect("the swept elbow tessellates");
+    let body = sweep::test_support::swept_elbow_lofted(Tol::witness()).body;
+    let mesh = mesh::tessellate(&body, 3e-3, Tol::witness()).expect("the swept elbow tessellates");
     check_mesh(&mesh).expect("watertight, manifold, outward");
     let v = signed_volume(&mesh);
     let pappus = (2.0 * ELBOW_H) * (2.0 * ELBOW_H) * ELBOW_R * FRAC_PI_2;
@@ -73,17 +65,13 @@ fn swept_elbow_tessellates_watertight_and_volume_sane() {
 /// and the certified bound dominating the measurement both times.
 #[test]
 fn delta_pair_measured_deviation_is_dominated_by_the_promise() {
-    let body = loft_prism(Tol::witness());
+    let body =
+        sweep::test_support::finished("the loft prism", loft_prism(Tol::witness()), Tol::witness());
     let eps = common::eps();
     let coarse = 3e-2;
     let fine = 6e-3;
     let measure = |delta: f64| -> (f64, usize) {
-        let mesh = mesh::tessellate(
-            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-            delta,
-            Tol::witness(),
-        )
-        .expect("tessellates");
+        let mesh = mesh::tessellate(&body, delta, Tol::witness()).expect("tessellates");
         check_mesh(&mesh).expect("watertight");
         let mut worst = 0.0f64;
         for patch in &mesh.patches {
@@ -140,19 +128,9 @@ fn delta_pair_measured_deviation_is_dominated_by_the_promise() {
 /// contract, on the new lane.
 #[test]
 fn nurbs_tessellation_is_deterministic() {
-    let body = swept_elbow(Tol::witness());
-    let a = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        1e-2,
-        Tol::witness(),
-    )
-    .expect("tessellates");
-    let b = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        1e-2,
-        Tol::witness(),
-    )
-    .expect("tessellates");
+    let body = sweep::test_support::swept_elbow_lofted(Tol::witness()).body;
+    let a = mesh::tessellate(&body, 1e-2, Tol::witness()).expect("tessellates");
+    let b = mesh::tessellate(&body, 1e-2, Tol::witness()).expect("tessellates");
     assert_eq!(a.positions.len(), b.positions.len());
     for (pa, pb) in a.positions.iter().zip(&b.positions) {
         assert_eq!(pa.x.to_bits(), pb.x.to_bits());

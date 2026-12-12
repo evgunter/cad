@@ -12,7 +12,7 @@ use sweep::loft_body;
 // The corpus swept elbow is the kernel crate's fixture, not this
 // suite's: the falsification rows below need the SAME solid the
 // skin-integrality bracket and the STEP fixture meter.
-use sweep::test_support::{loft_prism, loft_prism_at, lofted_cylinder, swept_elbow};
+use sweep::test_support::{loft_prism, loft_prism_at, lofted_cylinder};
 
 use geom_core::Tol;
 
@@ -59,11 +59,7 @@ fn z1_fixtures() -> [(&'static str, topo::AtRestBody<f64>); 5] {
         ),
         (
             "swept_elbow",
-            topo::test_support::finished(
-                "the body",
-                swept_elbow(Tol::witness()),
-                geom_core::Tol::witness(),
-            ),
+            sweep::test_support::swept_elbow_lofted(Tol::witness()).body,
         ),
         // Promoted from the Z1R frontier pin at M8-3: the rational
         // wall's arc cap rim now mints a stored pcurve
@@ -226,13 +222,8 @@ fn z1_fixtures_still_tessellate_with_the_falsifier_gated_out() {
 /// position bits; compare across two separate cargo invocations.
 #[test]
 fn z5_positions_hash_stamp() {
-    let body = swept_elbow(Tol::witness());
-    let m = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        1e-2,
-        Tol::witness(),
-    )
-    .expect("tessellates");
+    let body = sweep::test_support::swept_elbow_lofted(Tol::witness()).body;
+    let m = mesh::tessellate(&body, 1e-2, Tol::witness()).expect("tessellates");
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for p in &m.positions {
         for b in [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()] {

@@ -311,11 +311,7 @@ fn arming_the_meter_does_not_change_the_mesh() {
 /// flaky on a loaded runner.
 #[test]
 fn no_face_lane_runs_on_the_thread_that_called_tessellate() {
-    let body = sweep::test_support::finished(
-        "the swept elbow",
-        sweep::test_support::swept_elbow(Tol::witness()),
-        Tol::witness(),
-    );
+    let body = sweep::test_support::swept_elbow_lofted(Tol::witness()).body;
     budget::arm(Mode::Sizing);
     mesh::tessellate(&body, 1e-2, Tol::witness()).expect("tessellates");
     let threads = budget::lane_threads();

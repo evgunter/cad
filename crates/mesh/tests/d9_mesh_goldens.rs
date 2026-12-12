@@ -210,11 +210,7 @@ fn corpus() -> Vec<(&'static str, topo::AtRestBody<f64>, [f64; 2])> {
         ),
         (
             "swept_elbow",
-            topo::test_support::finished(
-                "the body",
-                sweep::test_support::swept_elbow(Tol::witness()),
-                geom_core::Tol::witness(),
-            ),
+            sweep::test_support::swept_elbow_lofted(Tol::witness()).body,
             [3e-3, 1e-2],
         ),
         (
