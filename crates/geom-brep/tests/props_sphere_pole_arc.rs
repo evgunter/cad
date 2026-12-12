@@ -8,8 +8,12 @@
 //! construction's (which side of the circle the pole was put on, and
 //! which way the circle runs).
 //!
-//! Every length here is a multiple of the run's ε, so the rows hold on
-//! every eps row.
+//! Every length here is a multiple of the run's ε, so each row reads the
+//! same pose on every eps row. One row pins the span test's sign near a
+//! whole turn, which needs a notch whose angle is near `√u`: its sphere
+//! grows with ε, up to the session box, so it pins the sign at ε 1e-9
+//! and 1e-12 and only passes at 1e-6, where a circle wide enough would
+//! leave the box.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::shared::point::{p3, v3};
@@ -137,17 +141,17 @@ fn a_pole_outside_a_reversed_notched_small_circle_reads_its_side() {
     );
 }
 
-/// **A pole within the band of a notched small circle, beside the
-/// notch, reads its side from the arc's chord**: its distance to the
-/// circle is Zero, its foot is clear of the arc, so the arc's
-/// circulation is unread and its image's sweep is read from its start
-/// tangent and chord, under half a turn. The north pole lies in the
-/// notch's mouth, joined to the cap and the corridor whichever side of
-/// the circle it is on, so the face is the loop's right side. Read on
-/// the span test asked of the pole itself rather than its foot, a pole
-/// a hair off the circle reads on the arc, and the loop encodes no side.
+/// **A pole within ε of a notched small circle, beside the notch, reads
+/// its side from the arc's chord**: its distance to the circle is Zero
+/// and its foot clear of the arc, so the arc's circulation is unread and
+/// its image's sweep is read from its start tangent and chord. The north
+/// pole lies in the notch's mouth, joined to the cap and the corridor
+/// whichever side of the circle it is on, so the face is the loop's right
+/// side. Read on the span test asked of the pole itself rather than its
+/// foot, a pole a hair off the circle reads on the arc, and the loop
+/// encodes no side.
 #[test]
-fn a_pole_in_band_of_a_notched_keyhole_reads_its_side_off_the_arc() {
+fn a_pole_within_eps_of_a_notched_keyholes_circle_reads_its_side_off_the_arc() {
     for inset in [0.5 * eps(), -0.5 * eps()] {
         assert_eq!(
             reads(&keyhole(0.01, inset, 15.0 * eps())),
@@ -157,21 +161,58 @@ fn a_pole_in_band_of_a_notched_keyhole_reads_its_side_off_the_arc() {
     }
 }
 
+/// **A pole in band of a notched small circle and clear of the arc reads
+/// its side**: its distance to the circle is in band, which leaves the
+/// circulation unread rather than refusing, since its foot is clear of
+/// the arc by more than the band and the arc stands from it no nearer.
+#[test]
+fn a_pole_in_band_of_a_notched_keyholes_circle_reads_its_side_off_the_arc() {
+    for inset in [3.0 * eps(), -3.0 * eps()] {
+        assert_eq!(
+            reads(&keyhole(0.01, inset, 15.0 * eps())),
+            (Ok(MaterialSign::Encoded(Sign::Negative)), [false, true]),
+            "inset {inset:e}: the north pole is left of the loop"
+        );
+    }
+}
+
 /// **A pole on a large circle whose notch is a few bands wide reads its
-/// foot in the notch.** The arc spans a whole turn less `2·12ε/ρ`, so
-/// whether the pole's foot is in its span is decided a few bands from
-/// its ends, where the arc's direction from its midpoint moves by the
-/// half-gap's sine per radian: read as the span's half-angle cosine
-/// against the foot's, the sign is within the directions' rounding once
-/// the half-gap's angle nears `√u` (at the finest ε rows), and the pole
-/// reads on the arc. Read on the chord to the notch's midpoint, it is off
-/// the arc and left of the loop.
+/// foot in the notch.** On a sphere of `10¹⁰·ε` (at most 400 m), the arc
+/// spans a whole turn less `2·12ε/ρ`, so whether the pole's foot is in
+/// its span is decided a few bands from its ends, where the arc's
+/// direction from its midpoint moves by the half-gap's sine per radian:
+/// read as the span's half-angle cosine against the foot's, the sign is
+/// within the directions' rounding, and the pole reads on the arc. Read
+/// on the chord to the notch's midpoint, it is off the arc and left of
+/// the loop.
 #[test]
 fn a_pole_in_a_narrow_notch_of_a_large_circle_reads_off_the_arc() {
+    let r = (1e10 * eps()).min(400.0);
+    let scaled: Vec<LoopEdge<f64>> = keyhole(1.2, 0.0, 12.0 * eps() / r)
+        .into_iter()
+        .map(|e| {
+            let Curve3::Circle(c @ geom::Circle { .. }) = e.carrier else {
+                unreachable!("a keyhole's edges are circles")
+            };
+            let f = c.frame();
+            let origin = p3(0.0, 0.0, 0.0);
+            let carrier = Curve3::circle(
+                origin + (f.origin() - origin) * r,
+                f.axis(),
+                geom_core::Size::fixture(c.radius() * r),
+                f.u_ref(),
+            );
+            LoopEdge::hand_built(carrier, e.t0, e.t1, e.forward, e.start, e.end)
+        })
+        .collect();
+    let sphere = surf::sphere(r);
     assert_eq!(
-        reads(&keyhole(1.2, 0.0, 12.0 * eps())),
+        (
+            boundary_material_sign(&sphere, &scaled, band()),
+            [true, false].map(|sense| curved_face(&sphere, &scaled, sense, band()).is_ok()),
+        ),
         (Ok(MaterialSign::Encoded(Sign::Negative)), [false, true]),
-        "the north pole is left of the loop"
+        "R = {r}: the north pole is left of the loop"
     );
 }
 
