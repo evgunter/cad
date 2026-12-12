@@ -1,0 +1,38 @@
+---
+id: a-conic-arc-starting-on-a-torus-beside-a-crossing-reads-no-meeting
+kind: issue
+title: a conic arc that starts on a torus, just past a shallow crossing, reads no meeting
+status: open
+opened: 2026-12-12
+priority: P0
+cost: M
+---
+
+
+Filed by the ONEROUND orchestrator, 2026-12-12, from the conic-walk fork's edge rows (`[ev]` PR 9001). Both of that fork's designers read it as main's defect; neither designed a fix.
+
+## The finding
+
+`geom_brep::curve_face::cross` answers "no meeting" for a circle's arc against a torus when the arc starts within ε of the surface and the true crossing lies just before the arc's start.
+
+C5 (`crates/geom-brep/README.md`) defines a stretch as a longest interval of a span nowhere definitely off the other object, and says a stretch holding exactly one meeting is reported as that meeting and one holding none escalates; its end rule (PR 7887, Ev's "sounds good!" of 2026-11-30; module doc of `crates/geom-brep/src/curve_pair/span.rs`, "The end rule", home `Span::place_root`) says a root joined to a span end by a run everywhere decided on the other object is that end's meeting, whichever side of the end it lies on. An arc whose end stands on the surface is therefore owed a meeting at that end, or a refusal where the reader cannot decide it, and never "no meeting".
+
+## Measured (the lane's figures, not re-run here)
+
+864 arcs that start within 1e-5 m of a shallow crossing of a circle with a torus (`oneround/conic-distance-walk-wip-alt-probe` @ `4f7509ecc`, `r8/edge_main_pos.tsv`; main is `7e37b47ce`). Among arcs starting past the crossing with the start within ε of the surface (at most 0.103 ε on the rows measured):
+
+- main answers a meeting at the arc's start on 84;
+- main answers "no meeting" on 98: on R 100 / r 0.01, R 300 / r 299.99, R 100 / r 99.9 and R 1 / r 0.25, the crossing 1e2 to 1e7 ε before the start;
+- main refuses 109.
+
+A further 17 rows have the start in the band's gap (between ε and Kε) and main answers "no meeting"; whether C5's "a stretch holding no meeting escalates" reads against those is a question for whoever takes the row.
+
+The harness's own oracle counts roots strictly inside the arc, so it scores these "no meeting" answers as right; judged by C5 they are not.
+
+## Not yet confirmed
+
+That on each of the 98 the run from the crossing to the arc's start is everywhere decided on the surface (it is argued from the start's distance and the crossing's shallowness; `run_on` on those rows would show it). The lane is asked.
+
+## What the conic-walk unit does to it
+
+The unit's recommended state (PR 9001) answers the end meeting on 22 of the 98, refuses 2, and leaves 74 as main has them: the defect is in the reading of a span's ends, not in the walk's root step, and that unit neither fixes nor worsens the 74.
