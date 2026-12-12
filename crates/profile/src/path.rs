@@ -774,11 +774,13 @@ pub enum CornerReason {
     /// side's signed offset radius ρ = R − σ·τ·r is within ε of zero, so
     /// the fillet's centre is the carrier's centre and its circle is the
     /// carrier itself — no point of it is the tangent point rather than
-    /// another. The margin decided is ρ; the recourse is a radius moved
-    /// off the carrier radius, where ρ is decided nonzero.
+    /// another. The margin decided is ρ. The recourse is a smaller
+    /// radius (a larger one is the enclosing class); the radii next
+    /// below may refuse in their own words, each naming its own lever.
     CoincidesWithLegCarrier {
         /// The side whose carrier the fillet's circle is, or `None`
-        /// when it is both sides' (the incoming side's numbers ride).
+        /// when it is both sides' (the smaller carrier's numbers ride,
+        /// as the enclosing class names its tightest bound).
         side: Option<FilletLeg>,
         /// That side's carrier radius R.
         carrier_radius: Told,
@@ -912,10 +914,13 @@ impl Tell for CornerReason {
                     )
                 }
             },
+            // The offset radius rho that decides it rides the payload; it
+            // is within ε of zero, so the sentence names the carrier's
+            // own radius and says the two are equal.
             Self::CoincidesWithLegCarrier {
                 side,
                 carrier_radius,
-                offset_radius,
+                ..
             } => {
                 let whose = match side {
                     Some(side) => &format!("the {side}'s carrier"),
@@ -923,10 +928,9 @@ impl Tell for CornerReason {
                 };
                 write!(
                     f,
-                    "its circle would be {whose} itself (radius {carrier_radius}, offset \
-                     radius {offset_radius}), so it has no tangent point",
+                    "the radius equals the radius of {whose} ({carrier_radius}), so its \
+                     circle would be that carrier and has no tangent point",
                     carrier_radius = carrier_radius.told_in(notation),
-                    offset_radius = offset_radius.told_in(notation)
                 )
             }
             // The offset radius rho that decides the swallow rides the
@@ -985,6 +989,18 @@ impl LegFit {
     /// how far past the setback an anchor still fits exactly.
     #[must_use]
     pub fn new<T: Real>(carrier: FilletLegCarrier, setback: T, available: T, fit_reach: T) -> Self {
+        Self::decided(carrier, setback, available, available - setback, fit_reach)
+    }
+
+    /// [`Self::new`] with the margin the gate decided, where it is not
+    /// `available − setback` (a circular leg's, [`Self::margin`]).
+    pub(crate) fn decided<T: Real>(
+        carrier: FilletLegCarrier,
+        setback: T,
+        available: T,
+        margin: T,
+        fit_reach: T,
+    ) -> Self {
         Self {
             carrier,
             setback: length(setback),
@@ -994,17 +1010,7 @@ impl LegFit {
                 &(setback + fit_reach),
                 Dimension::Length,
             ),
-            margin: length(available - setback),
-        }
-    }
-
-    /// This leg's fit with the margin the gate decided, where it is not
-    /// `available − setback` (a circular leg's, [`Self::margin`]).
-    #[must_use]
-    pub(crate) fn deciding<T: Real>(self, margin: T) -> Self {
-        Self {
             margin: length(margin),
-            ..self
         }
     }
 

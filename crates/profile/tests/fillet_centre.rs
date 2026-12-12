@@ -25,42 +25,80 @@ fn dist(a: Point2<f64>, b: Point2<f64>) -> f64 {
 /// A nested arc × arc corner built about its fillet: the fillet of
 /// radius `r` centred at `P = (0.3, −0.2)`, both legs counter-clockwise
 /// with offset radii `rho_in` and `rho_out` (each carrier `ρ + r` about
-/// a centre `ρ` from P), the incoming anchor well up its leg and the
-/// outgoing anchor `run` along its leg past the outgoing joint.
+/// a centre `ρ` from P). Where `run_in` is `None` the incoming anchor is
+/// well up its leg and the outgoing one `run_out` past its joint; where
+/// it is `Some`, the incoming anchor is that far before its joint and
+/// the outgoing one well up its leg (`run_out` unread). The whole
+/// design is authored rotated by `turn` and moved by `shift`.
 struct Nested {
     built: Result<ProfileLoop<f64>, PathError<f64>>,
-    /// The outgoing anchor.
-    next: Point2<f64>,
+    /// The `[incoming, outgoing]` anchors.
+    anchors: [Point2<f64>; 2],
     /// The carriers' centres, `[incoming, outgoing]`.
     centres: [Point2<f64>; 2],
 }
 
+/// Where a [`Nested`] design is authored: rotated by `turn` about the
+/// origin, then moved by `shift`.
+#[derive(Clone, Copy)]
+struct Frame {
+    turn: f64,
+    shift: (f64, f64),
+}
+
+const HERE: Frame = Frame {
+    turn: 0.0,
+    shift: (0.0, 0.0),
+};
+
 fn nested(rho_in: f64, rho_out: f64, r: f64, run: f64) -> Nested {
+    nested_at(rho_in, rho_out, r, None, run, HERE)
+}
+
+fn nested_at(
+    rho_in: f64,
+    rho_out: f64,
+    r: f64,
+    run_in: Option<f64>,
+    run_out: f64,
+    frame: Frame,
+) -> Nested {
+    let (sin, cos) = frame.turn.sin_cos();
+    let place = |q: Point2<f64>| {
+        Point2::new(
+            cos * q.x - sin * q.y + frame.shift.0,
+            sin * q.x + cos * q.y + frame.shift.1,
+        )
+    };
     let p = Point2::new(0.3, -0.2);
     let (al, be) = (0.4_f64, 2.1_f64);
     let (o1, o2) = (on(p, -rho_in, al), on(p, -rho_out, be));
     let (r1, r2) = (rho_in + r, rho_out + r);
-    // The corner on the incoming carrier past the joint (at `al`): the
-    // carriers' crossing whose angle from the joint is largest.
-    let d = dist(o1, o2);
-    let a = (d * d + r1 * r1 - r2 * r2) / (2.0 * d);
-    let h = (r1 * r1 - a * a).sqrt();
-    let u = ((o2.x - o1.x) / d, (o2.y - o1.y) / d);
-    let past = [1.0, -1.0]
-        .map(|s| {
-            let c = Point2::new(o1.x + u.0 * a - s * u.1 * h, o1.y + u.1 * a + s * u.0 * h);
-            (al - (c.y - o1.y).atan2(c.x - o1.x) + core::f64::consts::PI)
-                .rem_euclid(core::f64::consts::TAU)
-                - core::f64::consts::PI
-        })
-        .into_iter()
-        .fold(f64::MIN, f64::max);
-    assert!(
-        past > 0.0,
-        "the fixture's carriers cross past the incoming joint"
-    );
-    let head = on(o1, r1, al - 0.5 * past);
-    let next = on(o2, r2, be + run / r2);
+    // The corner: the carriers' crossing farthest from the joint on the
+    // leg whose anchor is placed well up it, measured along that leg.
+    let crossings = geom_core::Circles2::new((o1, r1), (o2, r2)).crossings();
+    let wrap = |x: f64| {
+        (x + core::f64::consts::PI).rem_euclid(core::f64::consts::TAU) - core::f64::consts::PI
+    };
+    let farthest = |o: Point2<f64>, joint: f64, sense: f64| {
+        crossings
+            .map(|c| wrap(sense * ((c.y - o.y).atan2(c.x - o.x) - joint)))
+            .into_iter()
+            .fold(f64::MIN, f64::max)
+    };
+    let (head, next) = match run_in {
+        None => {
+            let past = farthest(o1, al, -1.0);
+            assert!(past > 0.0, "the carriers cross past the incoming joint");
+            (on(o1, r1, al - 0.5 * past), on(o2, r2, be + run_out / r2))
+        }
+        Some(run) => {
+            let past = farthest(o2, be, 1.0);
+            assert!(past > 0.0, "the carriers cross before the outgoing joint");
+            (on(o1, r1, al - run / r1), on(o2, r2, be + 0.5 * past))
+        }
+    };
+    let (o1, o2, head, next) = (place(o1), place(o2), place(head), place(next));
     let w = tol();
     let built = (|| {
         Ok(Open
@@ -85,7 +123,7 @@ fn nested(rho_in: f64, rho_out: f64, r: f64, run: f64) -> Nested {
     .map_err(|e: PathError<f64>| e.refusal().clone());
     Nested {
         built,
-        next,
+        anchors: [head, next],
         centres: [o1, o2],
     }
 }
@@ -182,7 +220,7 @@ fn a_nested_run_shorter_than_its_window_ends_the_fillet_at_the_anchor() {
     let end = lp.vertices()[(i + 1) % n];
     assert_eq!(
         (end.x.to_bits(), end.y.to_bits()),
-        (short.next.x.to_bits(), short.next.y.to_bits()),
+        (short.anchors[1].x.to_bits(), short.anchors[1].y.to_bits()),
         "the fillet ends at the authored anchor, not at its joint {end:?}"
     );
     assert_eq!(n, 3, "no leg piece follows the fillet");
@@ -307,4 +345,201 @@ fn a_short_straight_leg_reads_the_same_fit_in_any_frame() {
         let lp = built.unwrap_or_else(|e| panic!("moved by {shift:?}: the design builds, got {e}"));
         fillet(&lp, 0.1);
     }
+}
+
+/// **The coincident-carrier refusal's recourse, followed, builds.** On
+/// the three arc × arc fixtures whose ρ is Zero, the sentence says the
+/// radius equals the carrier's and names a smaller radius. Each step
+/// below takes the refusal's own lever: an unvalued smaller radius is
+/// halved, a valued one (an anchor fit's `radius_at_anchor`) is taken
+/// as told; the chain ends in a build.
+#[test]
+fn the_coincident_carrier_recourse_is_followed_to_a_build() {
+    for case in [
+        [0.0, 0.2, -1.0, 0.3, 0.4, 0.2, 1.0, 0.3],
+        [0.0, 0.2, 1.0, 0.3, 0.4, 0.2, -1.0, 0.3],
+        [0.0, 0.2, 1.0, 0.3, 0.4, 0.2, 1.0, 0.3],
+    ] {
+        let err = arc_arc(case, 0.2).expect_err("a Zero ρ refuses");
+        let said = err.to_string();
+        assert!(
+            said.contains("the radius equals the radius of") && said.contains("(0.2 m)"),
+            "{case:?}: the sentence names the carrier's radius, got {said}"
+        );
+        let mut r = 0.2;
+        let mut steps = Vec::new();
+        let built = (0..24).any(|_| match arc_arc(case, r) {
+            Ok(_) => true,
+            Err(e) => {
+                let levers: Vec<Option<Recourse>> =
+                    corners(&e).iter().map(|c| c.reason.recourse()).collect();
+                let valued = levers.iter().flatten().find_map(|l| match l {
+                    Recourse::AnchorOrRadius {
+                        radius: Some(x), ..
+                    } => Some(crate::common::told(x)),
+                    _ => None,
+                });
+                assert!(
+                    valued.is_some() || levers.iter().flatten().any(|l| *l == Recourse::Radius),
+                    "{case:?}: at r = {r} the refusal names no radius lever: {e}"
+                );
+                steps.push(r);
+                r = valued.unwrap_or(r / 2.0);
+                false
+            }
+        });
+        assert!(
+            built,
+            "{case:?}: the radius levers, followed, build ({steps:?})"
+        );
+    }
+}
+
+/// **A Zero fit lands on the anchor on the incoming side too.** The
+/// incoming leg nested at ρ = 1e-4 (R ≈ 0.6), its anchor 100ε before
+/// the joint: the fillet starts AT the anchor and its stored sweep is
+/// taken from there, so the stored arc reaches its end vertex; taken
+/// from the joint, it would miss by about the run's `R/ρ` times ε.
+#[test]
+fn a_zero_fit_lands_on_the_incoming_anchor_too() {
+    let eps = tol().eps();
+    let design = nested_at(1e-4, 0.5, 0.6, Some(100.0 * eps), 0.1, HERE);
+    let lp = design.built.expect("a run within the window builds");
+    let (i, _) = fillet(&lp, 0.6);
+    let n = lp.vertices().len();
+    let (start, end) = (lp.vertices()[i], lp.vertices()[(i + 1) % n]);
+    assert_eq!(
+        (start.x.to_bits(), start.y.to_bits()),
+        (design.anchors[0].x.to_bits(), design.anchors[0].y.to_bits()),
+        "the fillet starts at the incoming anchor"
+    );
+    let Segment::Arc(arc) = lp.segments()[i] else {
+        panic!("the fillet is an arc")
+    };
+    let (s, c) = arc.sweep.sin_cos();
+    let (dx, dy) = (start.x - arc.centre.x, start.y - arc.centre.y);
+    let reached = Point2::new(
+        arc.centre.x + c * dx - s * dy,
+        arc.centre.y + s * dx + c * dy,
+    );
+    let miss = dist(reached, end);
+    assert!(
+        miss < eps,
+        "the stored arc from the anchor misses its end by {miss:e}"
+    );
+}
+
+/// **ρ in its band escalates; just past Kε it is decided.** On the
+/// incoming fixture of the Zero row, r = R − 5ε puts ρ in the band
+/// (`fillet_enclosing_carrier` escalates) and r = R − 2Kε decides it
+/// positive, so the corner answers in some other words.
+#[test]
+fn an_offset_radius_in_its_band_escalates_and_past_it_is_decided() {
+    let case = [0.0, 0.2, -1.0, 0.3, 0.4, 0.2, 1.0, 0.3];
+    let eps = tol().eps();
+    match arc_arc(case, 0.2 - 5.0 * eps) {
+        Err(PathError::Escalated { source, .. }) => {
+            assert_eq!(source.predicate, Some("fillet_enclosing_carrier"));
+        }
+        other => panic!("ρ = 5ε escalates its classification, got {other:?}"),
+    }
+    let past = arc_arc(case, 0.2 - 2.0 * tol().k() * eps);
+    if let Err(e) = &past {
+        assert!(
+            !matches!(e, PathError::Escalated { source, .. } if source.predicate == Some("fillet_enclosing_carrier"))
+                && !crate::common::any_reason(e, |r| matches!(
+                    r,
+                    CornerReason::CoincidesWithLegCarrier { .. }
+                )),
+            "ρ = 2Kε is decided positive, got {e}"
+        );
+    }
+}
+
+/// **A design reads the same verdict wherever it is authored.** The
+/// outgoing leg nested at ρ = 100Kε with a run of 1.5Kε past its joint:
+/// the margin read at the centre is a hundredth of that, a Zero fit,
+/// and the fillet lands on the anchor here, moved 500 m and rotated. A
+/// fit read in metres along the leg would build a leg piece wherever
+/// the joint's slide (about `u·s·R/ρ`) leaves the run past Kε.
+#[test]
+fn a_design_reads_the_same_verdict_moved_and_rotated() {
+    let (eps, k) = (tol().eps(), tol().k());
+    for frame in [
+        HERE,
+        Frame {
+            turn: 0.0,
+            shift: (500.0, -300.0),
+        },
+        Frame {
+            turn: 0.7,
+            shift: (0.0, 0.0),
+        },
+        Frame {
+            turn: 2.3,
+            shift: (-640.0, 410.0),
+        },
+    ] {
+        let design = nested_at(0.5, 100.0 * k * eps, 0.6, None, 1.5 * k * eps, frame);
+        let lp = design.built.unwrap_or_else(|e| {
+            panic!(
+                "turned {} moved {:?}: builds, got {e}",
+                frame.turn, frame.shift
+            )
+        });
+        assert_eq!(
+            lp.vertices().len(),
+            3,
+            "turned {} moved {:?}: the fillet lands on the anchor",
+            frame.turn,
+            frame.shift
+        );
+    }
+}
+
+/// **The centre stands on both offset circles over the range.** Nested
+/// arc × arc designs with R from 1e-2 to 1e2 and the outgoing ρ from
+/// 0.1·R down to its band, authored here and moved 500 m and rotated:
+/// every built fillet's centre is each leg's ρ from that leg's centre to
+/// 16 roundings of the scene's magnitude. The offset circles cross well
+/// apart in these designs; where they are decided tangent or cross near
+/// tangency the centre is coarser
+/// (`work/profile/two-offset-circles-crossing-near-tangency-place-a-fillet-centre-unread-by-any-gate.md`).
+#[test]
+fn the_centre_stands_on_both_offset_circles_over_the_range() {
+    let (eps, k) = (tol().eps(), tol().k());
+    let mut built = 0usize;
+    for big in [1e-2, 1e-1, 1.0, 10.0, 100.0] {
+        let mut rho = 0.1 * big;
+        while rho >= 10.0 * k * eps {
+            for frame in [
+                HERE,
+                Frame {
+                    turn: 1.9,
+                    shift: (400.0, -300.0),
+                },
+            ] {
+                let rho_in = 0.5 * big;
+                let design = nested_at(rho_in, rho, big - rho, None, 0.3 * big, frame);
+                let Ok(lp) = design.built else { continue };
+                built += 1;
+                let (_, centre) = fillet(&lp, big - rho);
+                // The design stands about P = (0.3, −0.2), so the scene's
+                // magnitude is P's distance, the carriers' size and the move.
+                let scale = 0.37 + 2.0 * big + frame.shift.0.hypot(frame.shift.1);
+                for (leg, want) in [rho_in, rho].into_iter().enumerate() {
+                    let miss = (dist(centre, design.centres[leg]) - want).abs();
+                    assert!(
+                        miss <= 16.0 * f64::EPSILON * scale,
+                        "R = {big}, ρ = {rho:e}, frame {:?}: leg {leg}'s offset circle missed by \
+                         {:.1} roundings of the scene",
+                        frame.shift,
+                        miss / (f64::EPSILON * scale)
+                    );
+                }
+            }
+            rho /= 10.0;
+        }
+    }
+    assert!(built > 20, "the range builds ({built} designs)");
 }

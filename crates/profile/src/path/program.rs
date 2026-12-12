@@ -1923,11 +1923,11 @@ transition_table! {
             /// no degenerate segment is emitted, the tip carries the arc as its
             /// incoming carrier, the arc's outgoing joint is left unconstructed
             /// (the side ends here, so the next direction is free — a joint
-            /// there would be a claim, not a construction), and the authored anchor is
-            /// ABSORBED into the tangent point the fit gate just classified as
-            /// coincident with it, rather than emitted as a second vertex a
-            /// hair away. That absorption is the hand door's behaviour too, and
-            /// keeping it is what keeps the two doors emitting identical bits.
+            /// there would be a claim, not a construction), and one vertex ends
+            /// the side, not two a hair apart: the authored anchor on an
+            /// arc-carrier fillet (a Zero fit lands the fillet there), and on a
+            /// straight pair the tangent point the fit gate classified as within
+            /// ε of it, as the hand door does.
             ///
             /// At the ENTRY (direction bound, no fillet open) there is no
             /// arrival side to end, and this refuses

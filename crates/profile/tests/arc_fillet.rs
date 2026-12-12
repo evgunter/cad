@@ -1276,28 +1276,9 @@ fn a_zero_radius_fillet_is_refused_at_the_verb() {
 /// fixture's authoring origin — the same (x, y, bulge) triples, in the
 /// order the chain now emits them.
 ///
-/// # Re-pinned once, deliberately (M8, `Leg::tangent_point`)
+/// The literals are the bits the chain emits; a change that moves them
+/// says in its PR which moved and why.
 ///
-/// The literals moved exactly once since capture, when `tangent_point`
-/// began dividing the spoke by its MEASURED length instead of its
-/// nominal ρ. That is a change to the emitted geometry and so a D9
-/// event, not a silent drift, and the size of it is the evidence that it
-/// is the intended one: of the five corner classes below, **`arc_line`
-/// and `arc_arc_internal` did not move at all**, and the other three
-/// moved by **1, 2 and 4 ulps**. Well-conditioned corners are where the
-/// old and new scalings agree to rounding, and that is what these
-/// fixtures are.
-///
-/// The change buys, on ill-conditioned corners, up to 3.6e6x: a corner
-/// whose outgoing offset radius is 1.7e-7 used to emit a tangent point
-/// 1.2e-2 off its own carrier and a fillet radius 4.1e-3 wrong, and now
-/// emits 2.2e-16 and 1.2e-9. Re-pinning a handful of ulps to remove that
-/// is the trade; re-pinning for any smaller reason is not.
-///
-/// Two sweeps moved since, `arc_arc_internal`'s arrival run by one ulp
-/// and `arc_arc_mixed`'s by three, when the run began storing the side's
-/// own carrier and reading its sweep off the chord about that centre
-/// instead of re-lowering a bulge from the chord; no vertex moved.
 /// A vertex's `(x, y, sweep)` raw f64 bits, the sweep its leaving
 /// segment stores (`0` for a line, which stores none) — the channel the
 /// pin below compares on, because "bit-identical" is the actual claim.

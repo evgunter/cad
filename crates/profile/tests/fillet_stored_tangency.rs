@@ -292,10 +292,8 @@ fn every_corner_kind_either_refuses_or_builds_a_declaration_that_holds() {
 /// The straight-legged corners are read at `32·√ε`, three decades above
 /// the window at whatever ε the run committed. The arc × arc corner is
 /// read at an ABSOLUTE turn instead: its two leg circles sit `2θ` apart,
-/// so a shallow turn puts them within a whisker of each other and the
-/// offset-lever gate that places the fillet's tangent points refuses on
-/// conditioning grounds long before the stored form has anything to say
-/// — a fact about deriving that corner, not about storing its fillet.
+/// so a shallow turn puts them within a whisker of each other, and how
+/// that corner is derived is not this row's subject.
 #[test]
 fn a_fillet_the_stored_form_carries_builds_and_validates() {
     let wide: [(Corner, f64); 3] = [

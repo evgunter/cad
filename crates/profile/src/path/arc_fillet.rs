@@ -81,8 +81,8 @@ use crate::structure::{
     CornerGate, Decision, DecisionValue, FilletDecision, Guide, StructureRefusal,
 };
 use crate::sugar::{
-    ArcFilletCandidate, ArcFilletOutcome, ArcSweep, ArcTrimRefusal, AtAnchor, FilletLegShape,
-    OverrunCandidate, OverrunLeg, arc_fillet_trims, signed_swept,
+    ArcFilletCandidate, ArcFilletOutcome, ArcSweep, ArcTrimRefusal, AtAnchor, FilletLegAt,
+    FilletLegShape, OverrunCandidate, OverrunLeg, arc_fillet_trims, signed_swept,
 };
 use crate::validate::FilletLegCarrier;
 
@@ -680,14 +680,14 @@ fn map_refusal<T: Bounds>(
                 })
                 .flatten();
             let leg = |leg: OverrunLeg<T>| {
-                let carrier = match (leg.carrier_radius, leg.angle) {
-                    (Some(r), Some(swept)) => FilletLegCarrier::Arc {
+                let carrier = match leg.arc {
+                    Some((r, swept)) => FilletLegCarrier::Arc {
                         radius: length(r),
                         angular_margin: angle(swept),
                     },
-                    _ => FilletLegCarrier::Line,
+                    None => FilletLegCarrier::Line,
                 };
-                LegFit::new(carrier, leg.setback, leg.leg_length, fit_reach).deciding(leg.margin)
+                LegFit::decided(carrier, leg.setback, leg.leg_length, leg.margin, fit_reach)
             };
             CornerOutcome::Overrun(
                 CornerReason::AnchorOutsideTrimmedExtent {
@@ -876,12 +876,19 @@ pub(crate) fn resolve<T: Decide + Bounds>(
     let mut legs_of: Vec<Option<(Point2<T>, ArcSweep)>> = Vec::new();
     for corner in kept {
         let outcome = arc_fillet_trims(
-            in_shape,
-            incoming.anchor,
+            [
+                FilletLegAt {
+                    shape: in_shape,
+                    anchor: incoming.anchor,
+                    ray: incoming.carrier.ray(),
+                },
+                FilletLegAt {
+                    shape: out_shape,
+                    anchor: arrival.anchor,
+                    ray: arrival.carrier.ray(),
+                },
+            ],
             corner,
-            out_shape,
-            arrival.anchor,
-            [incoming.carrier.ray(), arrival.carrier.ray()],
             radius,
             tol,
         );

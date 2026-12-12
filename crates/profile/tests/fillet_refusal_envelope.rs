@@ -17,9 +17,8 @@
 //!   that reached the construction — the spec's acceptance row asks for
 //!   a one-entry envelope where only one crossing sits in the windows,
 //!   so the envelope adds no noise;
-//! - a refusal that names NO corner — the pair-level conditions, the
-//!   M8 conditioning gate — outranks the envelope and reaches the
-//!   caller as itself;
+//! - a refusal that names NO corner — the pair-level conditions —
+//!   outranks the envelope and reaches the caller as itself;
 //! - the ORDER is presentation. The rows pin that it is a function of
 //!   the anchors and that it is stable across repeats; nothing pins
 //!   that a caller may read meaning into which entry came first.

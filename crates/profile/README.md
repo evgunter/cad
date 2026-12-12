@@ -394,8 +394,11 @@ Zero (r within ε of R, with those senses) refuses too, in its own words:
 `ArcTrimRefusal::CoincidesWithLegCarrier`, surfaced as
 `CornerReason::CoincidesWithLegCarrier { side, carrier_radius,
 offset_radius }`. The fillet's centre is then the carrier's centre and
-its circle the carrier itself, so no point of it is a tangent point; the
-margin decided is ρ, and the recourse is the radius. ρ in the band
+its circle the carrier itself, so no point of it is a tangent point. The
+margin decided is ρ; the sentence names the carrier's radius and says
+the two are equal, and the recourse is a smaller radius (the radii next
+below may refuse in their own words, each naming its own lever:
+`tests/fillet_centre.rs` follows them to a build). ρ in the band
 escalates `fillet_enclosing_carrier`. ρ is classified once per circular
 leg, on both legs, arc × arc and line × arc alike; only a ρ decided
 positive reaches the construction, and nothing after reads its sign.
@@ -408,8 +411,13 @@ one: the corner exists; a fillet of it at this radius does not.
 **Where the centre is placed, and what the joint promises.** The
 fillet's centre P is placed by geom-core's `Circles` from the offset
 radii: the radical foot and the half-chord are products of the
-clearances the gates already decided, so P lies on both offset circles
-to a few roundings of the scene's magnitude, however short ρ is. The
+clearances the gates already decided, so where the clearances are
+decided well apart P lies on both offset circles to a few roundings of
+the scene's magnitude, however short ρ is (`tests/fillet_centre.rs`
+re-takes it over R from 1e-2 to 1e2 and ρ down to its band). Where the
+offset circles are decided tangent, or cross near tangency, P slides
+along them by more (`work/profile/two-offset-circles-crossing-near-
+tangency-place-a-fillet-centre-unread-by-any-gate.md`). The
 joint, the stored tangent point, is P pushed out along `P − O` to the
 leg (`Leg::tangent_point`): a point of both curves, on the leg's carrier
 to a rounding of R and on the fillet's circle to a rounding of r. Along
@@ -420,20 +428,29 @@ of each other over `√(8·r·R·ε/|ρ|)` about it.
 
 So no verdict reads the joint's place along a circular leg. Reach
 (`fillet_leg_reach`) is the sign of P's side of the line through the
-leg's centre O and the corner. Fit (`fillet_leg_fit`) is read at the
-centre: its margin is `min(R, |ρ|)·Δθ`, Δθ the angle at O between P and
-the centre of the same fillet ending exactly at the leg's end
-(`Leg::fit`, which derives it). Where |ρ| ≥ R that is the run past the
-joint; on a nested leg (|ρ| < R) the window of runs the fit cannot
-decide is `K·ε·R/|ρ|` along the leg, and a run under `ε·R/|ρ|` is no
-run: every run the window drops lies within ε of the fillet's own
-circle, and a Zero fit ends the fillet at the authored anchor, on
-either side, never at its joint. The refusal payloads carry the margin
-decided (`LegFit::margin`). The pins are `tests/fillet_centre.rs`.
+leg's centre O and the corner; a centre decided past the corner on
+either leg rounds nothing and its fit is not read. Fit
+(`fillet_leg_fit`) is read at the centre: its margin is `min(R,
+|ρ|)·Δθ`, Δθ the angle at O between P and the centre of the same fillet
+ending exactly at the leg's end (`Leg::fit`, which derives it). Where
+|ρ| ≥ R that is the run past the joint. On a nested leg (|ρ| < R) two
+windows follow along the leg:
 
-**What stays.** `Leg::tangent_point`'s antipodal flip (the ρ < 0 tangent
-point) remains as the closed form's sign rule, unit-pinned and
-unreachable by any door. No construction is known to reach
+- a run under `ε·R/|ρ|` is a Zero fit, no run: the fillet ends at the
+  authored anchor, on either side, never at its joint, and the anchor
+  lies within ε of the fillet's own circle;
+- a run between that and `K·ε·R/|ρ|` is in the band and refuses
+  (escalates); at its top such a run stands `K²ε²R/(2r|ρ|)` off the
+  fillet's circle, past ε where |ρ| is under about `K²ε/2`.
+
+A straight leg runs along its authored direction where it has one. The
+refusal payloads carry the margin decided (`LegFit::margin`).
+`tests/fillet_centre.rs` pins the centre on both offset circles over a
+range of R and ρ, the Zero refusal and the band and decided ρ beside it,
+the landing on either side, a rival centre past the corner deciding
+nothing, and a design reading the same verdict moved and rotated.
+
+**What stays.** No construction is known to reach
 `NoCornerReason::NoCornerSideCandidate`, since the class refuses
 earlier. The pins are `tests/review_s2.rs`'s
 `the_lattice_door_never_emits_an_enclosing_tangency`,
