@@ -1609,7 +1609,7 @@ not (
   (binary_id(sweep::all) & (test(=coaxial_cylinders_end_to_end_off_axis::coaxial_cylinders_end_to_end_build_within_the_band_and_refuse_past_it))) |
   (binary_id(topo::all) & (test(=two_long_tops_beside_a_wall::a_cut_between_two_long_tops_that_lean_apart_builds_every_op) | test(=two_long_tops_beside_a_wall::a_short_tool_beside_a_leaning_top_builds_turned_or_not))) |
   (binary_id(editor-core::all) & (test(=a_tilted_cut_certifies_by_the_sides_answer::a_tilted_cut_certifies_whole_over_its_box) | test(=a_tilted_cut_certifies_by_the_sides_answer::members_of_every_certified_leaf_build_the_witness_part))) |
-  (binary_id(topo) & test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side)) |
+  (binary_id(topo) & test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side))
 )
 """
 
