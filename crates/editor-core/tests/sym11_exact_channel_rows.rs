@@ -110,12 +110,16 @@ use crate::m10_9_pins_interval::measured_studies;
 /// registered-identity door does not reach, and four of the link's
 /// scaffold decisions go numeric (853). Without the fold the link
 /// freezes 721.
+///
+/// A line×line fillet records the radials its centre is built by, its
+/// legs' directors turned: the bracket proves 1398 and freezes 12, the
+/// same at ε 1e-6, 1e-9 and 1e-12.
 const PAST_THE_CEILING: [(&str, Option<&str>, u64, u64); 5] = [
     ("two_hole_plate", None, 951, 36),
     ("r1_annulus", None, 511, 36),
     ("r2_link", None, 833, 670),
-    ("r2_filleted_bracket", None, 1385, 22),
-    ("r2_rounded_pad", None, 1527, 63),
+    ("r2_filleted_bracket", None, 1398, 12),
+    ("r2_rounded_pad", None, 1527, 59),
 ];
 
 /// The scale, in multiples of ε, a document with no measured refusal
