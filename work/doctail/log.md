@@ -808,3 +808,14 @@ body has the reasons):
   CIW's `no-corpus-document-holds-a-datum` stays CIW's: the bracket is
   not a corpus document. The P2-and-lower tail is the successor's.
   (DOCTAIL orchestrator)
+- 2026-12-12 — **Closed `no-docedit-splices-a-deleted-node`** (the
+  deferred P0), with Ev's agreement in chat: its survivor policy is
+  ruled by DM6 as narrowed on `[ev]` PR 6353 (delete splices by
+  continuation; no edit picks a survivor), as its own 2026-11-08
+  section recorded. The previous sitting-end entry called it "waiting on
+  Ev's splice ruling"; that was stale. Downstream: REFS's
+  `a-verdicts-other-nodes-are-said-by-tag-once-deleted`, parked on it,
+  is opened (its trigger fired with the session's continuation delete),
+  and DOORS's `a-union-that-becomes-flush-later-…` gets a note that the
+  DM6 it quotes has moved. DOCTAIL now has no P0 at all.
+  (DOCTAIL orchestrator)
