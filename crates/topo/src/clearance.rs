@@ -11781,9 +11781,13 @@ mod pole_part_rows {
     type Rects = Option<Vec<((f64, f64), (f64, f64))>>;
 
     /// The south end of a cell at the pole: a whole window's, an ulp past.
-    const SOUTH_END: f64 = -FRAC_PI_2 * (1.0 + f64::EPSILON);
+    fn south_end() -> f64 {
+        (-FRAC_PI_2).next_down()
+    }
     /// The north end likewise.
-    const NORTH_END: f64 = FRAC_PI_2 * (1.0 + f64::EPSILON);
+    fn north_end() -> f64 {
+        FRAC_PI_2.next_up()
+    }
 
     /// The unit sphere's lune between the meridians `u = 0.3` and
     /// `u = 1.9` about `ẑ`, holding both of its poles, and the rest of
@@ -12111,9 +12115,15 @@ mod pole_part_rows {
     fn a_cell_one_latitude_tall_is_read_by_its_latitude() {
         let (body, face, _) = lune();
         let x = window_of(&body, face, Which::First, None).unwrap();
-        for k in [4.0, 8.0, 16.0, 32.0, 64.0, 100.0] {
+        for k in [4, 8, 16, 32, 64, 100] {
             for pole in [-FRAC_PI_2, FRAC_PI_2] {
-                let lat = pole - pole.signum() * k * f64::EPSILON;
+                let lat = (0..k).fold(pole, |x: f64, _| {
+                    if pole < 0.0 {
+                        x.next_up()
+                    } else {
+                        x.next_down()
+                    }
+                });
                 let cell = ((1.0, 1.1), (lat, lat));
                 let on = slivers(&x, &x.boundary, cell.0, cell.1);
                 assert!(
@@ -12298,9 +12308,9 @@ mod pole_part_rows {
                     let u = (TAU * f64::from(i) / 24.0, TAU * f64::from(i + 1) / 24.0);
                     for h in heights {
                         let v = if h < 0.0 {
-                            (SOUTH_END, h)
+                            (south_end(), h)
                         } else {
-                            (h, NORTH_END)
+                            (h, north_end())
                         };
                         let read = slivers(&w, &w.boundary, u, v);
                         let samples = (0..16).map(|s| {
@@ -12362,9 +12372,9 @@ mod pole_part_rows {
         let (body, face) =
             crate::boxes::sphere_rect_rows::sphere_pole_sheet((0.3, 1.9), 0.5, Tol::witness());
         let w = window_of(&body, face, Which::First, None).unwrap();
-        let above = slivers(&w, &w.boundary, (1.0, 1.1), (SOUTH_END, 0.6));
+        let above = slivers(&w, &w.boundary, (1.0, 1.1), (south_end(), 0.6));
         assert!(above.is_none(), "the rim is in the band: {above:?}");
-        let below = slivers(&w, &w.boundary, (1.0, 1.1), (SOUTH_END, 0.4));
+        let below = slivers(&w, &w.boundary, (1.0, 1.1), (south_end(), 0.4));
         assert!(
             matches!(below.as_deref(), Some(&[_])),
             "below the rim, the south sliver: {below:?}"

@@ -3873,7 +3873,7 @@ pub(crate) fn sphere_pole_slivers(
     }
     let south = s.hi().max(south_twin.hi());
     let north = n.lo().min(north_twin.lo());
-    if !(south < north) {
+    if south.partial_cmp(&north) != Some(core::cmp::Ordering::Less) {
         return None;
     }
     let slivers = [
@@ -3937,7 +3937,10 @@ fn pole_boxes(b: &Boundary) -> Option<Vec<ChartRect>> {
             out.push((boxed(p.x)?, boxed(p.y)?));
         }
         if let Some(c) = us.curve.as_ref().filter(|c| c.frame.is_none()) {
-            if !(c.span.0 <= c.span.1) {
+            if !matches!(
+                c.span.0.partial_cmp(&c.span.1),
+                Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
+            ) {
                 return None;
             }
             for t in pieces_of(c.span, PIECES) {
