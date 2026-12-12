@@ -304,8 +304,11 @@ pub fn edge_cover<T: geom_core::spline::SpanLocate>(
 /// with none finite the reach is zero, past nothing. That is
 /// [`region_in_box`]'s rule (no non-finite read is a point past the box)
 /// applied point by point, which the core cannot do on the folded value.
-/// The one inside read of an edge: certification's ask and the
-/// finished-body fold (`topo::session_box`) read it here.
+/// Certification's ask reads it, through [`edge_in_box`], its one
+/// caller. The finished-body fold (`topo::session_box`) reads an edge's
+/// own points toward each face of the box itself (its `edge_walls`, over
+/// [`crate::edge_coordinate_along_below`] as here), its ends as the body's
+/// vertices.
 #[must_use]
 pub fn edge_points_reach<T: Decide>(
     carrier: &Curve3<T>,

@@ -1212,17 +1212,21 @@ fn a_split_beside_a_large_cones_rim_end_meshes() {
                 .iter()
                 .map(|&(x, y)| Point2::new(x, y)),
         );
-        let refusal = revolve(&validated(vec![lp]), axis_y(), Revolution::Full, tol())
-            .map(|_| ())
-            .map_err(|e| format!("{e:?}"));
-        let refusal = refusal.expect_err("the placeholder circle is refused by the box");
-        let margin = refusal
-            .split_once("OutsideSessionBox { margin: MarginDiag(Value(")
-            .and_then(|(_, rest)| rest.split_once(',')?.0.parse::<f64>().ok());
+        let got = revolve(&validated(vec![lp]), axis_y(), Revolution::Full, tol()).map(|_| ());
+        let Err(sweep::RevolveError::Op {
+            source:
+                topo::EulerOpError::DescriptionUncertified {
+                    error: geom_brep::CertifyError::OutsideSessionBox { margin },
+                    ..
+                },
+        }) = got
+        else {
+            panic!("the placeholder circle is refused by the box: {got:?}");
+        };
+        let past: f64 = margin.readable_below_zero().to_string().parse().unwrap();
         assert!(
-            refusal.contains("DescriptionUncertified")
-                && margin.is_some_and(|m| (m + 2.0).abs() < 1e-9),
-            "the seam's placeholder circle, 2 m past the box: {refusal}"
+            (past - 2.0).abs() < 1e-6,
+            "the seam's placeholder circle, 2 m past the box: {past}"
         );
         return;
     }

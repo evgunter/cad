@@ -15,8 +15,10 @@
 //! - **From inside, by points known to lie on it**: each vertex, each
 //!   certified edge's own points over its span, toward each face of
 //!   the box (`geom_brep::edge_coordinate_along_below`, exact on lines
-//!   and circle arcs), and each face's points where its extremes need not be on its
-//!   boundary (`cover::face_extreme_points`, each placed on the face).
+//!   and on every conic arc, a circle's or an ellipse's, whose cover's
+//!   box is its own coordinate range), and each face's points where its
+//!   extremes need not be on its boundary (`cover::face_extreme_points`,
+//!   each placed on the face).
 //!
 //! A body is in the box only where its cover is (`session_box_reach`).
 //! Where the cover reaches past it, one with a point past it is refused
@@ -750,6 +752,48 @@ mod tests {
         let home = brick::<f64>((0.0, x.1 - x.0), (0.0, y.1 - y.0), (0.0, z.1 - z.0), tol);
         let to = geom_core::RigidMotion::translation(geom_core::Vec3::new(x.0, y.0, z.0)).unwrap();
         crate::transform::map_isometry(&home, &crate::Isometry::Proper(to)).unwrap()
+    }
+
+    /// **The fold reads an edge's own points**: a drum of radius 100 m
+    /// and height 1 m (`seamless_drum`, each rim one closed circle at one
+    /// vertex), turned a quarter about `z` so both vertices stand at `+y`,
+    /// and carried out to centre `x = 905` as images
+    /// (`transform::map_isometry`, which asks no certification), so only
+    /// the finished-body gate reads it. Its rims reach 1005 m at their
+    /// `+x` middles, on no vertex (each at `(905, 100)`) and on no face
+    /// extreme (a cylinder and its two planar caps have none): refused
+    /// past the box at `+x` by 5 m (`OutsideSessionBox`). *Breaks if* the
+    /// fold drops the edges' own points (`reach_of`'s `edge_walls`): the
+    /// cover alone then reaches past and the gate reads the limit,
+    /// `SessionBoxUnshown`.
+    #[test]
+    fn a_rim_whose_middle_alone_is_past_the_box_is_refused_past_it() {
+        let tol = Tol::witness();
+        let drum = crate::test_support_fixtures::seamless_drum::<f64>(100.0, 1.0, tol);
+        let band = geom_core::Band::linear(tol).unwrap();
+        let z = geom_core::UnitVec3::new(geom_core::Vec3::unit_z(), "z", band).unwrap();
+        let turn = geom_core::RigidMotion::rotation(z, core::f64::consts::FRAC_PI_2).unwrap();
+        let out =
+            geom_core::RigidMotion::translation(geom_core::Vec3::new(905.0, 0.0, 0.0)).unwrap();
+        let image = [turn, out].into_iter().fold(drum, |body, motion| {
+            crate::transform::map_isometry(&body, &crate::Isometry::Proper(motion)).unwrap()
+        });
+        let errors = crate::validate::validate_geometric(&image, tol).unwrap_err();
+        let [ValidationError::OutsideSessionBox { walls }] = &errors[..] else {
+            panic!("past the box, by the rims' own points: {errors:?}");
+        };
+        let read: Vec<_> = walls
+            .iter()
+            .map(|p| {
+                (
+                    p.wall.to_string(),
+                    p.margin.readable_below_zero().to_string(),
+                )
+            })
+            .collect();
+        assert_eq!(read.len(), 1, "{read:?}");
+        assert_eq!(read[0].0, "+x", "{read:?}");
+        assert!(read[0].1.starts_with('5'), "5 m past at +x: {read:?}");
     }
 
     fn refusal(body: &Body<f64>) -> Option<ValidationError> {

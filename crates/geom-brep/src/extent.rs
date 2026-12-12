@@ -2363,10 +2363,14 @@ mod tests {
     /// `5` toward `-z`. An ellipse's cover's world box is its own
     /// coordinate range ([`cover_is_exact`] at [`CoverRead::Coordinates`]),
     /// so a box handed for it is read at its corners too; with no box the
-    /// ellipse reads its samples, which reach its own extremes here.
-    /// *Breaks if* the corner arm reads one corner alone, an ellipse's box
-    /// is not read as its own, or a missing box reads anything but the
-    /// edge's points.
+    /// ellipse reads its samples, which reach its own extremes here. A
+    /// spline's cover is not its own on either read, so the same loose box
+    /// handed for a degree-1 spline over the line's segment is ignored and
+    /// its samples read the line's numbers. *Breaks if* the corner arm
+    /// reads one corner alone, an ellipse's box is not read as its own, a
+    /// spline's box is read as its own (`cover_is_exact` true at
+    /// `CoverRead::Coordinates` for every kind), or a missing box reads
+    /// anything but the edge's points.
     #[test]
     fn an_exact_cover_reads_each_signed_coordinate_at_its_corners() {
         let line = Curve3::Line(geom::Line {
@@ -2396,6 +2400,14 @@ mod tests {
             assert!(
                 (got - want).abs() < 1e-9,
                 "with no box the ellipse reads its samples: {read:?}"
+            );
+        }
+        let spline = geom::test_support::nurbs_segment(span.0, span.1);
+        let read = toward_each_face(&spline, (0.0, 1.0), Some(loose));
+        for (got, want) in read.into_iter().zip([7.0, 3.0, 2.0, 0.0, 0.0, 5.0]) {
+            assert!(
+                (got - want).abs() < 1e-9,
+                "a spline's box is not its own, so its samples are read: {read:?}"
             );
         }
     }
