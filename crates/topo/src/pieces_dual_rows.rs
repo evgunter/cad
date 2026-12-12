@@ -223,3 +223,104 @@ fn a_union_with_a_needle_builds_at_a_dual_as_at_f64() {
         "the copy stores the plain build's: {differ:?}"
     );
 }
+
+/// **A needle beside a brick, and a union with a needle, at
+/// `Dual<Interval>` as at `Interval`**: the dual's pieces are its base's
+/// at the enclosure scalar too. Red with the dual's base reading gone, at
+/// ε 1e-9 and 1e-12: the needle stays under the brick's solid and the
+/// union refuses. At ε 1e-6 the dual's own sums decide a needle this
+/// wide, and the row holds without the base's reading.
+#[test]
+fn a_needle_sorts_and_unions_at_dual_interval_as_at_interval() {
+    use geom_core::{DualInterval, Interval};
+    let w = needle_width();
+    let boxes = [
+        [(0.0, 1.0), (0.0, 1.0), (0.0, 1.0)],
+        [(3.0, 4.0), (0.0, w), (0.0, w)],
+    ];
+    let mut plain = one_solid::<Interval>(&boxes, None);
+    let mut dual = one_solid::<DualInterval>(&boxes, None);
+    sort(&mut plain).expect("Interval reads every role");
+    sort(&mut dual).expect("the dual reads every role at its base");
+    assert_eq!(pieces(&plain).len(), 2, "Interval: the needle is a piece");
+    assert_eq!(pieces(&dual), pieces(&plain), "the dual's pieces");
+    let plain = far_brick_and_needle::<Interval>();
+    let dual = far_brick_and_needle::<DualInterval>();
+    assert_eq!(pieces(&plain).len(), 2, "Interval: two pieces");
+    assert_eq!(pieces(&dual), pieces(&plain), "the dual's union");
+}
+
+/// A brick and an inside-out needle, each a solid of its own.
+fn a_brick_and_an_inside_out_needle<T: Decide + AtRestPolicy>() -> Body<T> {
+    let w = needle_width();
+    let mut body = brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
+    let needle = brick::<T>((3.0, 4.0), (0.0, w), (0.0, w), tol())
+        .revert()
+        .expect("the needle reverts");
+    crate::graft_disjoint_all_keyed(&mut body, &needle).unwrap();
+    body
+}
+
+/// **A set's roles come back in its members' order at a dual**: check 7
+/// walks every solid as one set, and at a dual the inside-out needle is
+/// the solid refused, as at `f64`, never the brick beside it. Red with
+/// the base's roles handed back in another order than the members (the
+/// brick is refused), at every ε.
+#[test]
+fn a_set_of_solids_reads_each_its_own_role_at_a_dual() {
+    let plain = a_brick_and_an_inside_out_needle::<f64>();
+    let dual = a_brick_and_an_inside_out_needle::<Dual64>();
+    let needle = plain.solids().nth(1).unwrap().0;
+    let at_f64 = crate::validate::validate_geometric_structural(&plain, tol());
+    assert_eq!(
+        at_f64,
+        Err(vec![crate::ValidationError::NegativeVolume {
+            solid: needle
+        }]),
+        "f64 refuses the inside-out needle alone"
+    );
+    assert_eq!(
+        crate::validate::validate_geometric_structural(&dual, tol()),
+        at_f64,
+        "the dual's check 7 is f64's, solid for solid"
+    );
+}
+
+/// **Members on two bodies refuse at a dual**: the base reading copies
+/// one body out, so a set spanning two is refused whole
+/// (`MassPropsError::Corrupt`) rather than read on the first member's
+/// copy. Red with the identity check gone: both members read `Outer`,
+/// the second off the first body's faces.
+#[test]
+fn members_on_two_bodies_refuse_at_a_dual() {
+    use crate::props::{
+        Budget, FaceWalk, MassPropsError, RoleWalkRefusal, SignCertificate, role_walk_set,
+    };
+    let a = brick::<Dual64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
+    let b = brick::<Dual64>((3.0, 4.0), (0.0, 1.0), (0.0, 1.0), tol());
+    let round_zero = |body| {
+        let faces: Vec<crate::FaceKey> = Body::faces(body).map(|(k, _)| k).collect();
+        SignCertificate::at_round_zero(
+            body,
+            &faces,
+            band(),
+            tol(),
+            None,
+            FaceWalk::Mapped,
+            Budget::KERNEL,
+        )
+        .expect("a brick's faces read at round 0")
+    };
+    let (mut on_a, mut on_b) = (round_zero(&a), round_zero(&b));
+    let roles = role_walk_set(&mut [&mut on_a, &mut on_b], crate::validate::PLUS_V_SIGN);
+    assert_eq!(roles.len(), 2);
+    for role in roles {
+        assert!(
+            matches!(
+                role,
+                Err(RoleWalkRefusal::Refused(MassPropsError::Corrupt { .. }))
+            ),
+            "{role:?}"
+        );
+    }
+}

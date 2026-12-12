@@ -558,3 +558,26 @@ fn a_duals_volume_roles_against_its_base() {
         println!("dual\t{name}\tshell {shell}\tf64 {base}\tDual64 {own}\t{mark}");
     }
 }
+
+/// **A dual's volume role is its base's on every shell of the battery**,
+/// upright and inside out: where no ray reads a shell, the dual's read of
+/// its volume's sign is `f64`'s through the certified lane, role or
+/// refusal. Red with the dual's base reading gone (ε 1e-9: 18 shells
+/// refuse `SignUnresolved(Scalar)`; 1e-12: 12), and with the base read
+/// in another band than the members' (8 shells at every ε).
+#[test]
+fn a_duals_volume_roles_are_its_bases_on_the_battery() {
+    let tol = Tol::witness();
+    let (plain, _) = volume_roles::<f64>(tol, Some(QuadLane::certified()));
+    let (dual, _) = volume_roles::<Dual64>(tol, None);
+    assert_eq!(plain.len(), dual.len(), "one row per shell at each scalar");
+    let differ: Vec<String> = plain
+        .into_iter()
+        .zip(dual)
+        .filter_map(|((name, shell, _, base, _), (_, _, own, _, _))| {
+            let (base, own) = (word(&base), word(&own));
+            (base != own).then(|| format!("{name} shell {shell}: f64 {base}, Dual64 {own}"))
+        })
+        .collect();
+    assert!(differ.is_empty(), "{differ:#?}");
+}
