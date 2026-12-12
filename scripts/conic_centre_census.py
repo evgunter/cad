@@ -48,6 +48,10 @@ LINT = "clippy::disallowed_methods"
 # The system-libm entries `clippy.toml` also lists are another census's
 # (`scripts/system_libm_census.py`), not reads of a conic's centre.
 SYSTEM_LIBM = re.compile(r"`(?:f64|f32|libm)::\w+`")
+# The constructors that place points known on a reach `clippy.toml` also
+# lists are no reads of a conic's centre: each production call carries its
+# `known-point:` reason at the site, which clippy holds.
+KNOWN_POINT = re.compile(r"`geom_brep::extent::Reach::of_(?:span|face_region)`")
 # The frame mints `clippy.toml` also disallows. They are not reads of a
 # conic's centre; their production uses are held apart, at their own pins
 # (the module docs).
@@ -100,7 +104,7 @@ def census(lines):
         diag = msg["message"]
         if (diag.get("code") or {}).get("code") != LINT:
             continue
-        if SYSTEM_LIBM.search(diag.get("message", "")):
+        if SYSTEM_LIBM.search(diag.get("message", "")) or KNOWN_POINT.search(diag.get("message", "")):
             continue
         kind = msg["target"]["kind"][0]
         if kind not in ("lib", "bin", "rlib", "cdylib", "proc-macro"):
@@ -185,6 +189,7 @@ def selftest():
         ("a pinned read that has gone", [clean[0], *clean[3:]], pins, True),
         ("a new frame mint's use", [*clean, *mint("crates/geom/src/b.rs", 1)], pins, True),
         ("a system-libm call is another census's", [*clean, *[message("crates/geom/src/a.rs", 50, "lib", "use of a disallowed method `f64::hypot`")] * 2], pins, False),
+        ("a known-point constructor is no conic read", [*clean, *[message("crates/geom/src/a.rs", 51, "lib", "use of a disallowed method `geom_brep::extent::Reach::of_span`")] * 2], pins, False),
         ("a pinned door body that has gone", [x for x in clean if x not in door], pins, True),
     ]
     for name, lines, pins_, red in cases:
@@ -193,7 +198,7 @@ def selftest():
         if bool(bad) != red:
             print(f"conic_centre_census selftest: {name}: expected {'red' if red else 'green'}", file=sys.stderr)
             return 1
-    print("conic_centre_census selftest OK: passes a clean census with a test-only read and a test-only mint, the home module and an unchecked crate's pin; fires on a new production read, a read in an unpinned file, a pinned read that has gone, a new frame mint's use and a pinned door body that has gone")
+    print("conic_centre_census selftest OK: passes a clean census with a test-only read and a test-only mint, the home module and an unchecked crate's pin; passes a known-point constructor's call; fires on a new production read, a read in an unpinned file, a pinned read that has gone, a new frame mint's use and a pinned door body that has gone")
     return 0
 
 
