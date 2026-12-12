@@ -4631,7 +4631,7 @@ enum CuspRefused {
 ///
 /// A loop of one arc joins it to itself, a turn of nothing.
 fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), CuspRefused> {
-    let read = |name, margin: Margin<T>| match decide_reported(name, margin, band) {
+    let passes = |read: Result<Decided, Indeterminate>| match read {
         Ok(Decided {
             sign: Sign::Positive,
             ..
@@ -4665,15 +4665,20 @@ fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), C
             band,
         ) == Ok(Sign::Positive)
         {
-            read("props_sphere_loop_cusp", Margin::of(ab.gap.min(ba.gap)))?;
+            passes(decide_reported(
+                "props_sphere_loop_cusp",
+                Margin::of(ab.gap.min(ba.gap)),
+                band,
+            ))?;
         }
-        read(
+        passes(decide_reported(
             "props_sphere_loop_turn",
             Margin::levered(
                 (next.depart + arc.arrive).norm(),
                 arc.reach_at.min(next.reach_from),
             ),
-        )?;
+            band,
+        ))?;
     }
     Ok(())
 }
