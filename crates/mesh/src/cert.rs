@@ -239,24 +239,24 @@ pub fn cert_cylinder(origin: Point3<f64>, axis: Vec3<f64>, r: f64, tri: [Point3<
         return f64::NAN;
     }
     // The axis's point, the shadow plane's origin, is inside the shadow
-    // where no arc between two of its corners' azimuths about it is half
-    // a turn or more. Each azimuth is read from a corner's own offset from
-    // the axis, a length near `r`, so it keeps its digits where two
-    // corners share a ruling and their shadow has no area.
-    let turn = |p: Vec3<f64>| {
-        let q = shadow[0];
-        geom_core::Real::atan2(q.cross(p).dot(axis), q.dot(p) * axis.norm())
-    };
-    let mut azimuths =
-        [0.0, turn(shadow[1]), turn(shadow[2])].map(|t: f64| t.rem_euclid(core::f64::consts::TAU));
-    azimuths.sort_by(f64::total_cmp);
-    let gap = (azimuths[1] - azimuths[0])
-        .max(azimuths[2] - azimuths[1])
-        .max(azimuths[0] + core::f64::consts::TAU - azimuths[2]);
-    if gap < core::f64::consts::PI {
-        return finite_or_nan(r);
-    }
-    finite_or_nan(widest_chord(r, shadow))
+    // where it is on one side of every side: where the three turns
+    // between the corners' offsets from the axis, `pᵢ × pⱼ`, have one
+    // sign (its weights there). Each is a product of lengths near `r`, so
+    // it keeps its sign where two corners share a ruling: the two turns
+    // from that pair to the third then have opposite signs. A shadow
+    // holding the centre of the circle it is inscribed in has a side of
+    // at least `√3·r`, whose sagitta is at least `r/2`; a shadow with no
+    // such side (three corners on one ruling, whose turns are all nought)
+    // holds no centre.
+    let widest = widest_chord(r, shadow);
+    let turn = |i: usize, j: usize| shadow[i].cross(shadow[j]).dot(axis);
+    let turns = [turn(0, 1), turn(1, 2), turn(2, 0)];
+    let one_sign = turns.iter().all(|&t| t > 0.0) || turns.iter().all(|&t| t < 0.0);
+    finite_or_nan(if one_sign && 2.0 * widest >= r {
+        r
+    } else {
+        widest
+    })
 }
 
 /// **Sphere certificate: the deviation of a flat triangle with its
