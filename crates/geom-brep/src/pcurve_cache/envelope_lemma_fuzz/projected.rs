@@ -288,8 +288,8 @@ fn lift(c: &Curve3<f64>) -> Curve3<Interval> {
 /// under the band, so mutant A alone and mutant F1X alone each build it
 /// in the companion row. Such a draw is counted, not certified; any
 /// other refusal is a failure.
-/// [`a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses`]
-/// replays the seed that draws one.
+/// [`a_carrier_on_its_chart_at_the_frame_cost_seed_certifies_every_draw`]
+/// replays the seed that drew one while the chart was read on its twin.
 #[test]
 fn a_carrier_on_its_chart_images_exactly_at_f64_and_interval() {
     exactness_sweep(fuzz::start("projected_exactness"));
@@ -299,23 +299,21 @@ fn a_carrier_on_its_chart_images_exactly_at_f64_and_interval() {
 /// drew a torus spline whose `Interval` certificate escalates at ε 1e-12.
 const EXACTNESS_FRAME_COST_SEED: u64 = 0xe36d_1e24_2801_47a5;
 
-/// **The exactness sweep at the seed that draws the frame cost**: at
-/// ε 1e-12 at least one draw's `Interval` certificate escalates
-/// `pcurve_envelope` in `(1.0e-12, 2.0e-12]`. Cause: both jointly: a
-/// stored frame read as its polar enclosure (decision 1, #7131) and
-/// frames built at Interval from bracket inputs, a rigid-motion claim
-/// (fork 274); either alone stays under the band, so mutant A alone and
-/// mutant F1X alone each certify every draw and turn this pin red. At ε
-/// 1e-9 and 1e-6 every draw certifies.
+/// **The exactness sweep at the seed that drew the frame cost certifies
+/// every draw**: at ε 1e-12 a torus spline's `Interval` certificate here
+/// escalated `pcurve_envelope` at 1.237e-12 while the chart was read on
+/// its frame squared again at the scalar (an orthonormal twin) with that
+/// frame's distance charged; read on the stored chart, the enclosure of
+/// the rotation its frame holds, every draw certifies at every ε row.
 #[test]
-fn a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses() {
+fn a_carrier_on_its_chart_at_the_frame_cost_seed_certifies_every_draw() {
     let escalated = exactness_sweep(fuzz::pinned_sweep(
         "projected_exactness",
         EXACTNESS_FRAME_COST_SEED,
     ));
     assert!(
-        !super::super::frame_cost::at_the_least_band() || escalated > 0,
-        "pinned to escalate pcurve_envelope at Interval on some draw at ε 1e-12; none did"
+        escalated == 0,
+        "{escalated} draws escalated pcurve_envelope at Interval at the seed that drew the frame cost"
     );
 }
 
@@ -1511,8 +1509,8 @@ fn an_off_chart_spline_refuses_by_incidence() {
 /// the band, so mutant A alone and mutant F1X alone each build it in
 /// the companion row. Such a draw is counted, not certified; any other
 /// refusal is a failure.
-/// [`a_line_near_a_ruling_pinned_where_the_frame_cost_refuses`] replays
-/// the seed that draws one.
+/// [`a_line_near_a_ruling_at_the_frame_cost_seed_certifies_every_draw`]
+/// replays the seed that drew one while the chart was read on its twin.
 #[test]
 fn a_line_near_a_ruling_certifies_and_its_envelope_dominates() {
     line_near_a_ruling_sweep(fuzz::start("projected_cylinder_line"));
@@ -1522,23 +1520,21 @@ fn a_line_near_a_ruling_certifies_and_its_envelope_dominates() {
 /// drew a line whose `Interval` certificate escalates at ε 1e-12.
 const LINE_FRAME_COST_SEED: u64 = 0x2464_932a_c03c_aa76;
 
-/// **The line-near-a-ruling sweep at the seed that draws the frame
-/// cost**: at ε 1e-12 at least one draw's `Interval` certificate
-/// escalates `pcurve_envelope` in `(1.0e-12, 2.0e-12]`. Cause: both
-/// jointly: a stored frame read as its polar enclosure (decision 1,
-/// #7131) and frames built at Interval from bracket inputs, a rigid-
-/// motion claim (fork 274); either alone stays under the band, so
-/// mutant A alone and mutant F1X alone each certify every draw and turn
-/// this pin red. At ε 1e-9 and 1e-6 every draw certifies.
+/// **The line-near-a-ruling sweep at the seed that drew the frame cost
+/// certifies every draw**: at ε 1e-12 a draw's `Interval` certificate
+/// here escalated `pcurve_envelope` in `(1.0e-12, 2.0e-12]` while the
+/// chart was read on its frame squared again at the scalar with that
+/// frame's distance charged; read on the stored chart every draw
+/// certifies at every ε row.
 #[test]
-fn a_line_near_a_ruling_pinned_where_the_frame_cost_refuses() {
+fn a_line_near_a_ruling_at_the_frame_cost_seed_certifies_every_draw() {
     let escalated = line_near_a_ruling_sweep(fuzz::pinned_sweep(
         "projected_cylinder_line",
         LINE_FRAME_COST_SEED,
     ));
     assert!(
-        !super::super::frame_cost::at_the_least_band() || escalated > 0,
-        "pinned to escalate pcurve_envelope at Interval on some draw at ε 1e-12; none did"
+        escalated == 0,
+        "{escalated} draws escalated pcurve_envelope at Interval at the seed that drew the frame cost"
     );
 }
 
