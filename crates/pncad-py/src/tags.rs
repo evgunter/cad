@@ -2768,6 +2768,7 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
         TessellateError::Band { .. } => "tolerance_band_unformable",
         TessellateError::TrimLoopOrientation { .. } => "trim_loop_orientation",
         TessellateError::FoldedTriangle { .. } => "folded_triangle",
+        TessellateError::TieChainsApart { .. } => "tie_chains_apart",
         TessellateError::UnresolvedWinding { .. } => "unresolved_winding",
         TessellateError::SphereTrimShape { .. } => "sphere_trim_shape",
     }
