@@ -10817,7 +10817,11 @@ fn present_corner<'a>(
         // The run through the vertex is read along a shared line alone.
         Reading::PlaneLine(o) if c.on == OnShared::Read => present_plane_corner(piece, c, o, band)
             .or_else(|unread| run_from_line(piece, c, unread, near_edges, near_vertices, band)),
-        Reading::PlaneLine(o) => present_plane_corner(piece, c, o, band),
+        Reading::PlaneLine(o) => {
+            let r = present_plane_corner(piece, c, o, band);
+            crate::gate_measure::unshared(c.on == OnShared::Apart, r.is_ok());
+            r
+        }
     })
 }
 

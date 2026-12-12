@@ -83,7 +83,17 @@ pub fn held<T>(records: usize) {
     ));
 }
 
+/// MEASUREMENT ONLY: how often the unshared line readings were asked
+/// and read, by share: [alone ok, alone refused, apart ok, apart refused].
+pub static UNSHARED: [std::sync::atomic::AtomicUsize; 4] = [const { std::sync::atomic::AtomicUsize::new(0) }; 4];
+
+pub fn unshared(apart: bool, ok: bool) {
+    UNSHARED[2 * usize::from(apart) + usize::from(!ok)].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
 pub fn log<T: geom_core::Real>(body: &Body<T>, faces: usize, r: &EmbeddingReport, secs: f64) {
+    let u: Vec<usize> = UNSHARED.iter().map(|a| a.swap(0, std::sync::atomic::Ordering::Relaxed)).collect();
+    write(&format!("UNSHARED\t{}\t{}\t{}\t{}\n", u[0], u[1], u[2], u[3]));
     let (verdict, named): (String, Vec<FaceKey>) = match &r.verdict {
         Embedding::Embedded => ("Embedded".into(), vec![]),
         Embedding::Crosses(c) => (
