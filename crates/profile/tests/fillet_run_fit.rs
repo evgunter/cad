@@ -275,8 +275,9 @@ fn k() -> f64 {
 /// validation's `arc_span` on the leg and the fillet arc, which meet
 /// across that short run, escalates — bare and after `.tangent()`, at
 /// every ε row. The arc-tip extension's window moves with the row: at
-/// `rf = 1 − 14ε` it stops on `line_span` at 1e-9 and 1e-6 and on
-/// `carrier_line_circle` at 1e-12.
+/// `rf = 1 − 14ε` it stops on `line_span` at 1e-6 and on
+/// `carrier_line_circle` at 1e-12, and validates at 1e-9, where the
+/// fillet's straight leg runs along its authored direction.
 #[test]
 fn a_run_just_past_the_band_builds_and_then_escalates_a_span() {
     for before in [Before::Nothing, Before::Tangent] {
@@ -298,7 +299,7 @@ fn a_run_just_past_the_band_builds_and_then_escalates_a_span() {
     let what = "the arc-tip extension at rf = 1 − 14ε";
     test_utils::pinned_red::row(
         eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &[1e-6, 1e-12],
         what,
         &[
             &format!("{what}: the loop validates, got Escalated"),

@@ -567,12 +567,13 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     corner: Point2<T>,
     outgoing: FilletLegShape<T>,
     next: Point2<T>,
+    rays: [Option<Vec2<T>>; 2],
     radius: T,
     tol: Tol,
 ) -> Result<ArcFilletOutcome<T>, ArcTrimRefusal<T>> {
     let band = Band::linear(tol).map_err(ArcTrimRefusal::Band)?;
-    let leg_in = Leg::at_corner(incoming, corner, head, FilletLeg::Incoming);
-    let leg_out = Leg::at_corner(outgoing, corner, next, FilletLeg::Outgoing);
+    let leg_in = Leg::at_corner(incoming, corner, head, rays[0], FilletLeg::Incoming);
+    let leg_out = Leg::at_corner(outgoing, corner, next, rays[1], FilletLeg::Outgoing);
 
     // (1) the lever arm: an angle is nothing without one (D4 ¶1).
     let arm = leg_in.arm.min(leg_out.arm);
@@ -1186,6 +1187,13 @@ impl<T: Real> Leg<T> {
     /// Resolves `shape` into the leg between `corner` and `far` (the
     /// chain head for the incoming side, `next` for the outgoing one).
     ///
+    /// A straight leg whose direction was authored (`ray`, unit, in
+    /// chain order) runs along it, its extent the far end's height
+    /// along it from the corner; otherwise its direction is the chord's.
+    /// The corner and a near anchor are close points of the scene, so a
+    /// direction re-derived from them carries the scene's rounding over
+    /// their distance.
+    ///
     /// Total: a zero-length straight leg or a corner-coincident arc
     /// center yields poison, which the constructor's arm gate refuses
     /// typed.
@@ -1193,6 +1201,7 @@ impl<T: Real> Leg<T> {
         shape: FilletLegShape<T>,
         corner: Point2<T>,
         far: Point2<T>,
+        ray: Option<Vec2<T>>,
         side: FilletLeg,
     ) -> Self {
         match shape {
@@ -1201,7 +1210,10 @@ impl<T: Real> Leg<T> {
                     FilletLeg::Incoming => corner - far,
                     FilletLeg::Outgoing => far - corner,
                 };
-                let (dir, len) = v.direction_and_length();
+                let (dir, len) = match ray {
+                    Some(dir) => (dir, v.dot(dir)),
+                    None => v.direction_and_length(),
+                };
                 Self {
                     dir,
                     arc: None,

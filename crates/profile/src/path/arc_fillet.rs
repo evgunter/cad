@@ -178,6 +178,16 @@ impl<T: Real> SideCarrier<T> {
     }
 }
 
+impl<T: Real> SideCarrier<T> {
+    /// A straight carrier's authored direction, in chain order.
+    fn ray(self) -> Option<Vec2<T>> {
+        match self {
+            Self::Ray(dir) => Some(dir.get()),
+            Self::Circle { .. } => None,
+        }
+    }
+}
+
 impl<T: Real> FilletSide<T> {
     /// The signed distance travelled along THIS side's carrier from
     /// `from` to `to`, in metres (an arc length `R·Δθ` on a circular
@@ -871,6 +881,7 @@ pub(crate) fn resolve<T: Decide + Bounds>(
             corner,
             out_shape,
             arrival.anchor,
+            [incoming.carrier.ray(), arrival.carrier.ray()],
             radius,
             tol,
         );

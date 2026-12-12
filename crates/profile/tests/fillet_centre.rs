@@ -267,3 +267,44 @@ fn a_candidate_past_the_corner_does_not_decide_the_fillet() {
         fillet(&lp, 0.001);
     }
 }
+
+/// **A short straight leg runs along its authored direction.** Line ×
+/// nested arc at ε = 1e-12 (r = 0.1, ρ = 3e-10), the line's run past its
+/// joint 20ε: the corner and the line's anchor are 8.2 µm apart, so a
+/// direction re-derived from them 500 m out carries 7e-9 rad and moves
+/// the centre `r` times that along the line. Read along the authored
+/// direction, the design builds where it is authored and moved 500 m.
+#[test]
+fn a_short_straight_leg_reads_the_same_fit_in_any_frame() {
+    if tol().eps().to_bits() != 1e-12_f64.to_bits() {
+        test_utils::vacuity::stood_down(
+            "short straight leg",
+            "the design's run is 20ε at ε = 1e-12 and is read only there",
+        );
+        return;
+    }
+    let p = Point2::new;
+    for shift in [p(0.0, 0.0), p(500.0, -300.0)] {
+        let at = |x: f64, y: f64| p(x + shift.x, y + shift.y);
+        let built = (|| {
+            Ok(Open
+                .at(at(0.12210609939250015, 0.018941834249286273))
+                .toward(0.3894183423086505, -0.9210609940028851, tol())?
+                .fillet_arc(
+                    0.1,
+                    Center {
+                        c: at(0.02999999991975035, -0.019999999710932546),
+                        winding: ArcSweep::Cw,
+                        p: at(0.027080047680861634, -0.11995736031495514),
+                    },
+                    tol(),
+                )?
+                .line_to(Start, tol())?
+                .loop_
+                .into_loop())
+        })()
+        .map_err(|e: PathError<f64>| e.refusal().clone());
+        let lp = built.unwrap_or_else(|e| panic!("moved by {shift:?}: the design builds, got {e}"));
+        fillet(&lp, 0.1);
+    }
+}
