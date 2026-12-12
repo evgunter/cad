@@ -1818,6 +1818,9 @@ fn second_order_edge(
     }
 }
 
+/// Tier 3's class of each edge a pair shares, `None` where it reads none.
+type EdgeClasses = [(EdgeKey, Option<crate::EdgeClass>)];
+
 /// **Whether `psi`, the separating face's carrier, parts every piece of
 /// `other` across `edge`** ([`second_order_edge`]): each piece's zero
 /// lies along `edge` and along no edge `classes` does not read tangent
@@ -1831,11 +1834,7 @@ fn second_order_edge(
 fn end_parted(
     psi: &Psi,
     other: &Presentation<'_>,
-    (edge, ends, classes): (
-        EdgeKey,
-        &[VertexKey],
-        &[(EdgeKey, Option<crate::EdgeClass>)],
-    ),
+    (edge, ends, classes): (EdgeKey, &[VertexKey], &EdgeClasses),
     extent: Lever<Interval>,
     band: Band,
 ) -> bool {
@@ -54715,8 +54714,8 @@ mod tied_rows {
     #[test]
     fn a_curved_corner_inside_the_carrier_is_read_negative_and_parted() {
         let inner = cylinder(p3(0.0, 0.5, 0.0), v3(1.0, 0.0, 0.0), 0.5);
-        let kappa =
-            curving(&bore_carrier(), &inner_corner(&inner), band()).expect("the corner is read");
+        let kappa = curving(&bore_carrier(), &inner_corner(&inner), band())
+            .unwrap();
         assert!(kappa.hi() < 0.0, "inside the carrier: {kappa:?}");
         assert!(corner_parted(inner_corner(&inner), &[key(2)]), "parted");
     }
@@ -54739,10 +54738,10 @@ mod tied_rows {
             &plane_corner(&w, (Side::XLo, Side::YLo)),
             band(),
         )
-        .expect("the plane's corner is read");
+        .unwrap();
         let inner = cylinder(p3(0.0, 0.5, 0.0), v3(1.0, 0.0, 0.0), 0.5);
-        let curved =
-            curving(&bore_carrier(), &inner_corner(&inner), band()).expect("the curved corner");
+        let curved = curving(&bore_carrier(), &inner_corner(&inner), band())
+            .unwrap();
         for (what, kappa, want) in [
             ("the plane", flat, 0.25),
             ("the inner cylinder", curved, -0.1),
@@ -54790,7 +54789,7 @@ mod tied_rows {
             o: p3(1.0, 0.0, 0.0),
             n: v3(1.0, 0.0, 0.0),
         });
-        let kappa = curving(&psi, &p(), band()).expect("the corner is read");
+        let kappa = curving(&psi, &p(), band()).unwrap();
         assert!(
             (kappa.lo() + 0.89 / 2.34).abs() < 1e-2 && kappa.hi() < 0.0,
             "{kappa:?}, want {}",
