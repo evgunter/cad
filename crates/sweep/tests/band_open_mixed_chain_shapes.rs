@@ -19,7 +19,8 @@ use core::f64::consts::{FRAC_PI_2, PI};
 
 use crate::band_closed_mixed_chain_shapes::assert_touch_escalation;
 use crate::band_open_mixed_chain::{
-    R, assert_shared_row_unadmitted, edges_at, l_plate, outline, run_row, section, tol, volume,
+    R, assert_shared_row_or_its_touch_unsettled, assert_shared_row_unadmitted, edges_at, l_plate,
+    outline, run_row, section, tol, volume,
 };
 use crate::common::interval::iv;
 use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point3};
@@ -703,7 +704,8 @@ fn a_kinked_junction_refuses_chain_not_g1() {
 
 /// The certified scalar on the L-plate's run turned off the axes: at
 /// the tightest ε its contact edges certify, and its section's shared row
-/// does not admit ([`assert_shared_row_unadmitted`]).
+/// does not admit, or admits and its touch escalates
+/// ([`assert_shared_row_or_its_touch_unsettled`]).
 #[test]
 fn a_turned_l_plates_run_builds_at_interval() {
     let turn = PI / 6.0;
@@ -735,7 +737,7 @@ fn a_turned_l_plates_run_builds_at_interval() {
         iv(0.1),
         (3, 2),
         (-1.0, l_truth(0.1)),
-        assert_shared_row_unadmitted,
+        assert_shared_row_or_its_touch_unsettled,
     );
 }
 

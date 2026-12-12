@@ -146,6 +146,18 @@ pub(crate) fn assert_shared_row_unadmitted(what: &str, e: &BlendError) {
     );
 }
 
+/// **A slanted section admitted, then its touch escalating, at `Interval`
+/// at the tightest ε**: the turned L-plate's section certifies as the
+/// shared row of its two bands, on its faces' stored charts, and its
+/// touch reading lands in band (`shared_row_touch`): a refusal either
+/// way (`work/band/every-mixed-rims-section-escalates-its-touch-reading-at-interval-at-eps-1e-12.md`).
+pub(crate) fn assert_shared_row_or_its_touch_unsettled(what: &str, e: &BlendError) {
+    let touch = format!("{e:?}").contains("predicate: Some(\"shared_row_touch\")");
+    if !touch {
+        assert_shared_row_unadmitted(what, e);
+    }
+}
+
 /// **A chamfer's mixed chain at `Interval` at the tightest ε**: its
 /// section's shared row does not admit, on axis-aligned outlines too
 /// ([`assert_shared_row_unadmitted`]), or, where a junction runs off the
