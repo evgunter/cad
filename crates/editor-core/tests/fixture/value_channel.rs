@@ -106,9 +106,17 @@ impl ValueChannelBits for geom_core::Interval {
     }
 }
 
-impl ValueChannelBits for geom_core::DualInterval {
+impl<D: geom_core::Tangent<geom_core::Interval>> ValueChannelBits
+    for geom_core::Dual<geom_core::Interval, D>
+{
     fn feed(self, d: &mut Digest) {
         self.value.feed(d);
+        if let Some(slot) = d.slot {
+            match self.slot(slot) {
+                Some(t) => t.feed(d),
+                None => d.u64(u64::MAX),
+            }
+        }
     }
 }
 
@@ -403,7 +411,8 @@ pub fn value_digest_nodes<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
 /// [`value_digest_nodes`]' feed with one TANGENT slot of a dual fed
 /// beside each value: what a differential between two dual runs'
 /// derivatives quantifies over (a slot past the tangent's count feeds a
-/// word of its own). At a scalar with no tangent it is the value feed.
+/// word of its own), at a dual over `f64` and over `Interval` alike. At
+/// a scalar with no tangent it is the value feed.
 pub fn tangent_digest_nodes<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
     ev: &Evaluation<T>,
     slot: geom_core::TangentSlot,

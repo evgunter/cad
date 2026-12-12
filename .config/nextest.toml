@@ -1251,6 +1251,7 @@ not (
   (binary_id(pncad::all) & (test(=the_topo_layer_is_whole_but_for_its_construction_tier) | test(=the_nominal_clearance_door_answers_each_assertion_and_stops_on_cancel))) |
   (binary_id(editor-core::all) & test(=corpus_finish_count::the_corpus_runs_its_pinned_count_of_finishes)) |
   (binary_id(editor-core::all) & (test(=dual_slots::slot_i_of_a_k_slot_build_is_the_one_slot_build_seeded_on_parameter_i) | test(=dual_slots::two_seedings_share_a_memo_entry_only_where_every_slot_agrees))) |
+  (binary_id(editor-core::all) & (test(=dual_slots_counts::slot_i_of_an_eight_slot_build_is_its_one_slot_build_past_the_fourth_slot) | test(=dual_slots_counts::slot_i_of_a_four_slot_interval_build_is_its_one_slot_interval_build) | test(=dual_slots_counts::a_prior_under_another_seeding_order_or_length_serves_only_like_slots) | test(=dual_slots_counts::five_parameters_refuse_at_four_slots_and_bind_at_eight))) |
   (binary_id(editor-core::all) & test(=p2_split::a_pick_of_a_pick_at_a_seat_evaluates_and_splits)) |
   (binary_id(editor-core::all) & test(=p2_split::a_pick_of_a_pick_crosses_as_its_composed_path)) |
   (binary_id(editor-core::all) & test(=m10_3_driver_interval::an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect)) |

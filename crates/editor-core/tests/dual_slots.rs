@@ -22,7 +22,7 @@ type Dual4 = Dual<f64, Slots<f64, 4>>;
 
 /// The document's continuous free parameters, in declaration order: the
 /// ones a seeding can name.
-fn params(doc: &ProfileDoc) -> Vec<VarId> {
+pub(crate) fn params(doc: &ProfileDoc) -> Vec<VarId> {
     doc.free_vars()
         .filter(|(_, free)| matches!(free, FreeVar::Continuous { .. }))
         .map(|(id, _)| id)
