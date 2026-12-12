@@ -13,7 +13,7 @@ use geom_core::{Decide, Point2, Real, Tol, UnitVec2};
 use super::{Ends, HasPos, NoAng, PartialPath, PathError, WithIncoming};
 use crate::path::program::Step;
 use crate::structure::ReplayStructure;
-use crate::{DirectedLink, Segment, SegmentDirections};
+use crate::{ConstructedSegment, Link, Segment};
 
 /// **A planar open chain of line and arc legs**, as a PATHS program
 /// that ends at a leg end lowers it.
@@ -30,13 +30,12 @@ pub struct PlanarChain<T: Real> {
     rest: Vec<(JointKind<T>, Stored<T>)>,
 }
 
-/// One leg as the chain stores it: where it ends, its segment, and the
-/// directions its construction made.
+/// One leg as the chain stores it: where it ends, and its segment with
+/// the directions its construction made ([`ConstructedSegment`]).
 #[derive(Clone, Copy, Debug)]
 struct Stored<T: Real> {
     to: Point2<T>,
-    segment: Segment<T>,
-    directions: Option<SegmentDirections<T>>,
+    segment: ConstructedSegment<T>,
 }
 
 /// **One leg of a [`PlanarChain`]**, read off it.
@@ -46,12 +45,10 @@ pub struct Leg<T: Real> {
     pub from: Point2<T>,
     /// Where the leg ends.
     pub to: Point2<T>,
-    /// The leg's segment: a line (the chord), or an arc's carrier and
-    /// signed sweep.
-    pub segment: Segment<T>,
-    /// The unit directions the leg's construction made, where it made
-    /// them ([`SegmentDirections`]).
-    pub directions: Option<SegmentDirections<T>>,
+    /// The leg's segment as its construction built it: a line (the
+    /// chord) or an arc's carrier and signed sweep, each with the unit
+    /// directions its construction made ([`ConstructedSegment`]).
+    pub segment: ConstructedSegment<T>,
 }
 
 impl<T: Real> Leg<T> {
@@ -60,7 +57,7 @@ impl<T: Real> Leg<T> {
     /// magnitude of its sweep.
     #[must_use]
     pub fn length(&self) -> T {
-        match self.segment {
+        match self.segment.segment() {
             Segment::Line => (self.to - self.from).norm_squared().sqrt(),
             Segment::Arc(arc) => arc.radius * arc.sweep.abs(),
         }
@@ -130,7 +127,7 @@ impl<T: Real> PlanarChain<T> {
     /// the lowering's own defects.
     pub(in crate::path) fn of(
         heading: UnitVec2<T>,
-        links: Vec<DirectedLink<T>>,
+        links: Vec<Link<T, ConstructedSegment<T>>>,
         end: Point2<T>,
         joints: &[usize],
         cusps: &[usize],
@@ -150,16 +147,7 @@ impl<T: Real> PlanarChain<T> {
         let mut legs = links
             .iter()
             .zip(ends)
-            .map(|(&(from, segment, directions), to)| {
-                (
-                    from,
-                    Stored {
-                        to,
-                        segment,
-                        directions,
-                    },
-                )
-            });
+            .map(|(&(from, segment), to)| (from, Stored { to, segment }));
         let (start, first) = legs.next().ok_or(PathError::UnderdeterminedLeg {
             site: "an open chain with no leg",
         })?;
@@ -221,7 +209,6 @@ impl<T: Real> PlanarChain<T> {
             from,
             to: leg.to,
             segment: leg.segment,
-            directions: leg.directions,
         })
     }
 

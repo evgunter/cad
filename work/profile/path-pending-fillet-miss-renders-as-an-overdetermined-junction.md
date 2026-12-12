@@ -27,3 +27,21 @@ Moved from `work/paths/` to PROFILEPROSE (`work/profileprose/`) when PATHS close
 PROFILEPROSE folded into PROFILETAIL; its refusal-text rows travel as one unit. This row is that unit's spec for its part and closes with its own evidence when the unit lands.
 
 Moved from PROFILETAIL to PROFILE on 2026-11-20, by `git mv`, when PROFILETAIL merged into PROFILE: PROFILETAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one PROFILE carries.
+
+**An unconfirmed lead, read but not reproduced (BOXFINISH's
+constructed-loop fix pass, PR 8472, 2026-12-06).** PR 8472's reviewer
+suspected (same on its base) that a tangent arc after a resolved fillet
+arrival is built from the arrival anchor but stored leaving the
+fillet's end. The reviewer's one probe (`toward, fillet, toward, to,
+tangent, tangent_arc_to`) did not trigger it: `.to()` emitted the
+far-end line and the arc started at the anchor and validated. Read
+since: the one route where the tip's point is not the authored anchor
+is `.to(anchor)` with an exact fit (`path.rs`, the far-end anchor's
+`fit_out != Positive` arm), where the anchor is absorbed into the
+fillet's end `t2`; that arm hands on `leg_end_tip(head, ..)`, the
+chain's last vertex, and `tangent_arc_geom` builds from the tip's
+`pos.at` (`PartialPath::dep`), so the arc is built from the vertex it
+is stored leaving. The `Continues` and `Seam` arrivals push their own
+vertex before handing on a tip at it. No route that splits the two was
+found; not every caller of `resolve_fillet` was read, and no probe
+reached the exact-fit arm. Unconfirmed.
