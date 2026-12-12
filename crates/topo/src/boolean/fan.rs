@@ -329,15 +329,13 @@ pub(super) fn fan_meeting<T: geom_brep::ScalarLanes>(
                 face: a.face,
                 kind: geom::SurfaceKind::Cone,
             };
-            match one_cone((pa, axa.get()), (pb, axb.get()), arm, band)? {
+            let axes = match one_cone((pa, axa.get()), (pb, axb.get()), arm, band)? {
                 Coaxial::OneCone => return Ok(Meeting::Coincident(Coincident::Frontier(a_op))),
                 Coaxial::Other => return Ok(Meeting::Rays(Vec::new())),
-                Coaxial::Apart => {}
-            }
-            let m = geom_brep::cone_cone_apex_meeting(
-                (axa.get(), pa.half_angle.get()),
-                (axb.get(), pb.half_angle.get()),
-            );
+                Coaxial::Apart(axes) => axes,
+            };
+            let m =
+                geom_brep::cone_cone_apex_meeting(axes, (pa.half_angle.get(), pb.half_angle.get()));
             // `disc` levered by the arm reads the two rulings' half-angle
             // apart, `√disc`, against `√(ε/arm)`: rulings closer than that
             // read as a tangency and refuse, more than the band itself
@@ -374,9 +372,9 @@ pub(super) fn cones_share_apex<T: Decide>(
 }
 
 /// What [`one_cone`] reads of two fans at one apex.
-pub(super) enum Coaxial {
-    /// Their axes are definitely apart ([`axes_apart`]).
-    Apart,
+pub(super) enum Coaxial<T: geom_core::Real> {
+    /// Their axes are definitely apart.
+    Apart(geom_brep::ApartAxes<T>),
     /// One cone, one nappe: the same fan of rulings.
     OneCone,
     /// Coaxial, but on opposite nappes or of other apertures.
@@ -398,10 +396,12 @@ pub(super) fn one_cone<T: Decide>(
     (pb, b): (&ConeApex<T>, Vec3<T>),
     arm: Lever<T>,
     band: Band,
-) -> Result<Coaxial, BooleanError> {
+) -> Result<Coaxial<T>, BooleanError> {
     let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
-    if axes_apart(a, b, arm, band).map_err(escalate)? {
-        return Ok(Coaxial::Apart);
+    if let geom_brep::AxesPose::Apart(axes) =
+        geom_brep::ApartAxes::posed("bool_fans_coaxial", (a, b), arm, band).map_err(escalate)?
+    {
+        return Ok(Coaxial::Apart(axes));
     }
     let one_nappe = decide("bool_fan_nappe", Margin::levered(a.dot(b), arm), band)
         .map_err(escalate)?
@@ -418,28 +418,6 @@ pub(super) fn one_cone<T: Decide>(
     } else {
         Coaxial::Other
     })
-}
-
-/// **Whether two cones' axes through one apex stand apart**
-/// (`bool_fans_coaxial`): `‖a × b‖` levered by `arm`, decided past the
-/// band. The pose the cones' common rulings
-/// ([`geom_brep::cone_cone_apex_meeting`]) are read on, decided before
-/// they are; [`one_cone`] and the join's apex plane both ask it.
-///
-/// # Errors
-///
-/// The decision's diagnostic where it escalates.
-pub(super) fn axes_apart<T: Decide>(
-    a: Vec3<T>,
-    b: Vec3<T>,
-    arm: Lever<T>,
-    band: Band,
-) -> Result<bool, geom_core::Indeterminate> {
-    Ok(decide(
-        "bool_fans_coaxial",
-        Margin::levered(a.cross(b).norm(), arm),
-        band,
-    )? != Sign::Zero)
 }
 
 /// [`meeting`]'s plane-and-fan arm: the plane through the apex with unit
@@ -823,17 +801,18 @@ mod rows {
     }
 
     /// Whether every ray of `rays` lies on both fans' cones, the fan about
-    /// `down` of half-angle `half` each, to the rounding of a unit dot.
-    fn on_both(rays: &[Vec3<f64>], fans: [(Vec3<f64>, f64); 2]) -> bool {
-        rays.iter().all(|d| {
-            fans.iter().all(|&(down, half)| {
-                (d.dot(down) / down.norm() - half.cos()).abs() <= 4.0 * f64::EPSILON
-            })
+    /// `down` of half-angle `half` each, to its own rounding in azimuth
+    /// too ([`geom_brep::apex_ruling_miss`]).
+    fn on_both(rays: &[Vec3<f64>], [one, two]: [(Vec3<f64>, f64); 2]) -> bool {
+        rays.iter().all(|&d| {
+            geom_brep::apex_ruling_miss(d, one, two)
+                .iter()
+                .all(|miss| miss.abs() <= 4.0 * f64::EPSILON)
         })
     }
 
     /// **Two fans' common rulings are read wherever their axes stand
-    /// apart** ([`axes_apart`], [`meeting`]): the 0.5 rad cone against
+    /// apart** ([`one_cone`], [`meeting`]): the 0.5 rad cone against
     /// itself tilted `1e-3`, or `2e-8` (its axes definitely apart at the
     /// row's fixed `1e-9` band), meets along two rulings on both cones;
     /// tilted `5e-10`, coaxial at the band, it is one cone; and fans of
@@ -873,10 +852,12 @@ mod rows {
 
     /// **Near-coaxial fans across the ε × arm × tilt grid** ([`meeting`],
     /// [`one_cone`]): at bands `ε` = 1e-6, 1e-9 and 1e-12 (escalating at
-    /// `10ε`), arms 1e-3, 1 and 1e2, tilts 1e-3 down to 1e-15. Fans of one
-    /// aperture (sharing rulings) whose axes are definitely apart
-    /// (`arm·sin t` past `20ε`) **build**: two rulings, each on both cones
-    /// to the rounding of a unit dot. Decided coaxial (`arm·sin t` under
+    /// `10ε`), arms 1e-3, 1 and 1e2, tilts 1e-3 down to 1e-12, the second
+    /// axis out of the first's plane and a rounding off unit. Fans whose
+    /// apertures differ by half the tilt (sharing rulings) and whose axes
+    /// are definitely apart (`arm·sin t` past `20ε`) **build**: two
+    /// rulings, each on both cones to its own rounding, in azimuth too
+    /// ([`geom_brep::apex_ruling_miss`]). Decided coaxial (`arm·sin t` under
     /// `ε/2`), they are one cone's fans; between, they read, are one cone
     /// or escalate (`bool_fans_coaxial`). No pair refuses its rulings once
     /// its axes stand apart. Fans of apertures `0.1` apart meet at the
@@ -884,13 +865,15 @@ mod rows {
     #[test]
     fn near_coaxial_fans_meet_wherever_their_axes_stand_apart_across_the_grid() {
         let down = Vec3::new(0.0, -1.0, 0.0);
-        let tilted = |t: f64| Vec3::new(t.sin(), -t.cos(), 0.0);
+        // Out of the x–y plane and normalized, so the axis is a rounding
+        // off unit and `s·δ` is not zero.
+        let tilted = |t: f64| Vec3::new(t.sin(), -t.cos(), 0.3 * t.sin()).normalize();
         let (mut built, mut coaxial_rows) = (0, 0);
         for eps in [1e-6, 1e-9, 1e-12] {
             let band = Band::new(eps, 10.0 * eps).unwrap();
             for arm in [1e-3, 1.0, 1e2] {
                 let a = fan_at(down, 0.5, 1, arm);
-                for k in 3..=15 {
+                for k in 3..=12 {
                     let tilt = 10f64.powi(-k);
                     let what = format!("ε {eps:e}, arm {arm:e}, tilt {tilt:e}");
                     let meet = |b: &BoolSector<f64>| {
@@ -906,12 +889,15 @@ mod rows {
                         Err(BooleanError::Escalated { .. }) if !apart && !coaxial => {}
                         other => panic!("apertures apart, {what}: {other:?}"),
                     }
-                    let got = meet(&fan_at(tilted(tilt), 0.5, 3, arm));
+                    // Apertures half the tilt apart: they still cross, and
+                    // `cos α₁ − cos α₂` is not zero.
+                    let wider = 0.5 + 0.5 * tilt.sin();
+                    let got = meet(&fan_at(tilted(tilt), wider, 3, arm));
                     match &got {
                         Ok(Meeting::Rays(rays)) => {
                             assert_eq!(rays.len(), 2, "shared, {what}");
                             assert!(
-                                on_both(rays, [(down, 0.5), (tilted(tilt), 0.5)]),
+                                on_both(rays, [(down, 0.5), (tilted(tilt), wider)]),
                                 "shared, {what}: {rays:?}"
                             );
                         }

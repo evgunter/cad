@@ -230,7 +230,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("stands_across_meeting", &BOOLEAN),
     ("tangent_lump_senses", &BOOLEAN),
     ("vertex_section_side", &BOOLEAN),
-    ("vertex_section_side_straddle", &BOOLEAN),
     ("vertex_section_sine", &BOOLEAN),
     ("vertex_section_sine_straddle", &BOOLEAN),
     // The sector side the boolean's sectors and the split's rules both
@@ -461,7 +460,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("TRACE_PLANE_MISSES"),
     NameCarrier::Const("CELL_REGION_VERTEX"),
     NameCarrier::Const("VERTEX_SECTION_SIDE"),
-    NameCarrier::Const("VERTEX_SECTION_SIDE_STRADDLE"),
     NameCarrier::Const("VERTEX_SECTION_SINE"),
     NameCarrier::Const("VERTEX_SECTION_SINE_STRADDLE"),
     // The star's germ line and order (`star/cut.rs`, `star/order.rs`).

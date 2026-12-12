@@ -339,10 +339,11 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         reduce::factored_crossing::FACTORED_PLANE_SIDE => Coincide::VertexOnCurvedFace.subject(),
         reduce::factored_crossing::FACTORED_IN_BISECTOR => Coincide::EdgeOnCurvedFace.subject(),
         reduce::PLANE_END_TANGENCY => Coincide::EdgeOnPlane.subject(),
-        crate::vertex_section::VERTEX_SECTION_SIDE
-        | crate::vertex_section::VERTEX_SECTION_SIDE_STRADDLE
-        | crate::vertex_section::VERTEX_SECTION_SINE
-        | crate::vertex_section::VERTEX_SECTION_SINE_STRADDLE => Coincide::VertexOnSection.subject(),
+        crate::vertex_section::VERTEX_SECTION_SIDE => Coincide::VertexOnSection.subject(),
+        crate::vertex_section::VERTEX_SECTION_SINE
+        | crate::vertex_section::VERTEX_SECTION_SINE_STRADDLE => {
+            "whether a face of the other solid is tangent at a vertex to a face its plane cuts there"
+        }
         crate::session_box::SESSION_BOX_REACH => "whether a body lies inside the session box",
         crate::session_box::SESSION_BOX_POINT => {
             "whether a point of a body lies past the session box"
@@ -374,6 +375,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "bool_fan_side"
         | "bool_fan_nappe"
         | "bool_fans_coaxial"
+        | "bool_join_apex_coaxial"
         | "bool_fans_one_cone"
         | "bool_fans_meet"
         | "bool_fan_bounds_along"

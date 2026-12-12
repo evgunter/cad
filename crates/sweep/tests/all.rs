@@ -57,6 +57,7 @@ mod mate2_common;
 mod reversal_contract;
 mod revolve_common;
 mod seam_region_common;
+mod sine_pose_battery;
 
 #[path = "a_ball_and_rod_boolean_reads_what_its_doors_keep.rs"]
 mod a_ball_and_rod_boolean_reads_what_its_doors_keep;

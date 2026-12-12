@@ -3142,16 +3142,24 @@ fn cone_apex_plane<T: Decide>(
     let (b1, b2) = (onto(a1), onto(a2));
     // Coaxial at the band, the rulings have no plane to span: no frame
     // is read.
-    if !super::fan::axes_apart(b1, b2, reach.lever_from(apex), band)
-        .map_err(|diag| BooleanError::coincidence(Coincide::Section, DeclarationRead::Moot, diag))?
+    let axes = match geom_brep::ApartAxes::posed(
+        "bool_join_apex_coaxial",
+        (b1, b2),
+        reach.lever_from(apex),
+        band,
+    )
+    .map_err(|diag| BooleanError::coincidence(Coincide::Section, DeclarationRead::Moot, diag))?
     {
-        return Err(frame_refusal(
-            FrameError::NoArm,
-            (one_face, one),
-            (two_face, two),
-        ));
-    }
-    let m = geom_brep::cone_cone_apex_meeting((b1, h1.get()), (b2, h2.get()));
+        geom_brep::AxesPose::Apart(axes) => axes,
+        geom_brep::AxesPose::Coaxial(_) => {
+            return Err(frame_refusal(
+                FrameError::NoArm,
+                (one_face, one),
+                (two_face, two),
+            ));
+        }
+    };
+    let m = geom_brep::cone_cone_apex_meeting(axes, (h1.get(), h2.get()));
     UnitVec3::levered(
         m.base.cross(m.across),
         "bool_join_cone_apex_plane",
@@ -8202,8 +8210,8 @@ mod apex_plane_rows {
     }
 
     /// **The plane two cones through one apex cross in is read wherever
-    /// their axes stand apart at the band** ([`cone_apex_plane`], through
-    /// `fan::axes_apart`): the 0.5 rad cone against itself tilted `1e-3`
+    /// their axes stand apart at the band** ([`cone_apex_plane`],
+    /// `bool_join_apex_coaxial`): the 0.5 rad cone against itself tilted `1e-3`
     /// or `2e-8` (`2e-8` past a fixed `1e-8` escalation at the unit
     /// reach, pinned so the row reads alike at every ε) spans its rulings'
     /// plane, the one square to the axes' difference; tilted `5e-10`, coaxial at the

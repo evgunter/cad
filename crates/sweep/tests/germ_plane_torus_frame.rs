@@ -502,9 +502,7 @@ fn the_lilys_stem_glue_passes_the_chord_and_builds() {
 /// the frame: square to the axis on the tube's top (P3, `y = 0.5`),
 /// parallel to it on the inner equator (S2, `x = 1.5`) and on the outer
 /// one (S4, `x = 2.5`), and the bitangent plane through the centre
-/// (V1, `asin(r/R)` off the equator plane). S2 and V1 touch the donut
-/// at a vertex of its seams, so an op that reads that vertex first
-/// refuses on the tangency of the section there. P3 touches the donut along
+/// (V1, `asin(r/R)` off the equator plane). P3 touches the donut along
 /// its top parallel, which is the donut's own seam: the glue door glues
 /// no circle a seam of the glued carrier lies on (`glue::decided_glue`).
 #[test]
@@ -523,22 +521,9 @@ fn a_touching_plane_keeps_its_on_carrier_refusal() {
             ),
         ),
     ] {
-        let mut tangent = 0;
         for (op, door) in doors(&d, &p) {
-            match door {
-                // S2 and V1 touch the donut at a vertex of its seams: the
-                // section's sine there is posed Zero ahead of the
-                // carrier's own refusal.
-                Err(e) if matches!(pose, "S2" | "V1") && e.contains("vertex_section_sine") => {
-                    tangent += 1;
-                }
-                door => assert_eq!(door, Ok(TorusDoor::OnCarrier), "{pose}, {op}"),
-            }
+            assert_eq!(door, Ok(TorusDoor::OnCarrier), "{pose}, {op}");
         }
-        assert!(
-            !matches!(pose, "S2" | "V1") || tangent > 0,
-            "{pose} refuses on the tangency"
-        );
     }
 }
 

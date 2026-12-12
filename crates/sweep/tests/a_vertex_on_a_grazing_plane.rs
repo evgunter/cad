@@ -458,7 +458,9 @@ fn through_the_seam(
 /// few ulps of the distance, read exactly. Over `sin ψ` it is the stored
 /// plane's section reading, wherever it lands: each refusal on the
 /// section reports that reading, and every side the split returns is
-/// valid. `ψ` runs from `3·10⁻⁴` down to `0.1·K·u/ε`, where that
+/// valid. Past the reading only the join's and the finish's gates may
+/// refuse, and at the default band the plane at `ψ = 3·10⁻⁴` builds at
+/// every origin. `ψ` runs from `3·10⁻⁴` down to `0.1·K·u/ε`, where that
 /// reading lands about the band.
 #[test]
 fn a_far_stated_planes_section_reading_is_the_stored_planes() {
@@ -480,6 +482,7 @@ fn a_far_stated_planes_section_reading_is_the_stored_planes() {
         ),
         (vanishing, &near),
     ];
+    let default_band = tol().eps() == geom_core::tolerance::DEFAULT_EPS;
     for (psi, lengths) in family {
         for &l in lengths {
             let label = format!("ψ {psi:e} L {l}");
@@ -501,8 +504,53 @@ fn a_far_stated_planes_section_reading_is_the_stored_planes() {
                     assert_eq!(predicate, "vertex_section_side", "{label}");
                     assert_reads(&label, got, want, psi.sin());
                 }
-                Err(_) => {}
+                // Past the reading, the join's and the finish's own gates.
+                Err(SplitError::Join(_) | SplitError::Finish(_)) => {}
+                Err(other) => panic!("{label}: {other:?}"),
             }
+            assert!(
+                !(default_band && psi == 3e-4) || r.is_ok(),
+                "{label}: the default band builds here: {:?}",
+                r.err()
+            );
+        }
+    }
+}
+
+/// **A plane stated far along the rim, whose stored miss lands in the
+/// band over the sine, refuses on the section.** Each witness is the
+/// unit cylinder turned `φ = 2.2`, cut by the plane through its seam
+/// vertex at dihedral `ψ` stated by an origin `l` along the rim's
+/// tangent. The stored plane misses the vertex by its origin's own
+/// rounding, read exactly, and that miss over `sin ψ` lies between ε and
+/// Kε: the vertex refuses on its section, reporting that reading. The
+/// witnesses are the run's ε's (at 1e-9, `(1e-5, 175)` and `(1e-5, 270)`
+/// built before the reading was posed); at an ε with none listed the row
+/// reads nothing.
+#[test]
+fn a_far_stated_planes_in_band_reading_refuses_on_its_section() {
+    let (e, k) = (tol().eps(), tol().k());
+    let witnesses: &[(f64, f64)] = if (e - 1e-9).abs() < 1e-24 {
+        &[(1e-5, 175.0), (1e-5, 270.0)]
+    } else if (e - 1e-12).abs() < 1e-27 {
+        &[(3e-5, 1.0), (3e-4, 30.0)]
+    } else {
+        &[]
+    };
+    for &(psi, l) in witnesses {
+        let label = format!("ε {e:e} ψ {psi:e} l {l}");
+        let (r, want) = through_the_seam(psi, l);
+        assert!(
+            want.abs() > e && want.abs() < k * e,
+            "{label}: the stored reading {want:e} lies in the band"
+        );
+        match r {
+            Err(SplitError::Reduce(SplitReduceError::SliverSection { diag, .. })) => {
+                let (predicate, got) = reported(&diag);
+                assert_eq!(predicate, "vertex_section_side", "{label}");
+                assert_reads(&label, got, want, psi.sin());
+            }
+            other => panic!("{label}: {:?}", other.err()),
         }
     }
 }
@@ -699,18 +747,35 @@ fn saddle_slab(theta: f64, d: f64) -> AtRestBody<f64> {
     moved(&slab, Affine3::translation(Vec3::new(d, 0.0, 0.0)))
 }
 
+/// `work`'s result, and the signs `vertex_section_sine` decided in it.
+fn sine_verdicts<R>(work: impl FnOnce() -> R) -> (R, Vec<geom_core::Sign>) {
+    let bracket = geom_core::k_stats::Bracket::open();
+    let r = work();
+    let recorded = bracket.finish();
+    let signs = recorded
+        .verdicts
+        .iter()
+        .filter(|v| v.predicate == "vertex_section_sine")
+        .map(|v| v.sign)
+        .collect();
+    (r, signs)
+}
+
 /// **A slab tangent at a torus saddle refuses on the tangency.** The slab
 /// `x ≥ 1` is tangent to the torus at its saddle vertex `(1, 0, 0)`,
 /// where its plane cuts the wall in two branches crossing at the vertex.
 /// Turned `θ` about the vertex and moved `δ` off it, both within the
 /// band at the wall's reach from the vertex (at least the torus's inner
 /// diameter, 2), the section's sine is posed Zero before anything divides
-/// by it: the vertex refuses on its section, typed, by the sine's name,
-/// where a quotient through the sine read a side `±13 m` off. Turned
-/// `30ε` (`60ε` and more at that reach), the sine is posed apart and the
-/// vertex reads ON by its section: the difference goes on past it.
+/// by it, and the vertex refuses as the tangency of the torus face
+/// (`CurvedBooleanUnsupported`), where a quotient through the sine read
+/// a side `±13 m` off. Turned `30ε` (`60ε` and more at that reach), the
+/// sine is posed apart, the vertex reads ON by its section, and the
+/// difference goes on to the germ pair's section, which the torus and the
+/// slab's plane have no arm for (`GermSectionUnbuilt`).
 #[test]
 fn a_slab_tangent_at_a_torus_saddle_refuses_on_the_tangency() {
+    use geom_core::Sign;
     let torus = torus();
     let e = tol().eps();
     for (theta, d) in [
@@ -719,30 +784,39 @@ fn a_slab_tangent_at_a_torus_saddle_refuses_on_the_tangency() {
         (4e-16, -2e-15),
         (0.1 * e, 0.3 * e),
     ] {
-        let r = topo::subtract(&torus, &saddle_slab(theta, d), tol());
-        let Err(BooleanError::Escalated {
-            decision: BooleanDecision::Coincidence(Coincide::VertexOnSection, _),
-            diag,
-        }) = &r
-        else {
-            panic!("θ {theta:e} δ {d:e}: {:?}", r.err());
-        };
+        let (r, signs) = sine_verdicts(|| topo::subtract(&torus, &saddle_slab(theta, d), tol()));
+        assert!(
+            matches!(
+                r,
+                Err(BooleanError::CurvedBooleanUnsupported {
+                    kind: geom::SurfaceKind::Torus,
+                    ..
+                })
+            ),
+            "θ {theta:e} δ {d:e}: {:?}",
+            r.err()
+        );
         assert_eq!(
-            diag.predicate,
-            Some("vertex_section_sine"),
-            "θ {theta:e} δ {d:e}"
+            signs.last(),
+            Some(&Sign::Zero),
+            "θ {theta:e} δ {d:e}: the pose refuses"
         );
     }
-    let r = topo::subtract(&torus, &saddle_slab(30.0 * e, 0.0), tol());
+    let (r, signs) = sine_verdicts(|| topo::subtract(&torus, &saddle_slab(30.0 * e, 0.0), tol()));
     assert!(
-        !matches!(
+        matches!(
             r,
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::Coincidence(Coincide::VertexOnSection, _),
+            Err(BooleanError::GermSectionUnbuilt {
+                a_kind: geom::SurfaceKind::Torus,
+                b_kind: geom::SurfaceKind::Plane,
                 ..
             })
         ),
         "θ 30ε: {:?}",
         r.err()
+    );
+    assert!(
+        !signs.is_empty() && signs.iter().all(|&s| s == Sign::Positive),
+        "θ 30ε: the sine stands apart: {signs:?}"
     );
 }

@@ -2352,8 +2352,120 @@ pub fn cone_plane_apex_extrema<T: Real>(
     Some([p, -p])
 }
 
+/// **Two cones' axes through one apex, posed apart**: built only by
+/// [`ApartAxes::posed`], which decides `‖a₁ × a₂‖` past the band, so
+/// [`cone_cone_apex_meeting`] divides only on the definite arm.
+#[derive(Clone, Copy, Debug)]
+pub struct ApartAxes<T: Real> {
+    a1: Vec3<T>,
+    a2: Vec3<T>,
+}
+
+/// The pose of two cones' axes through one apex ([`ApartAxes::posed`]).
+#[derive(Clone, Copy, Debug)]
+pub enum AxesPose<T: Real> {
+    /// Definitely apart.
+    Apart(ApartAxes<T>),
+    /// Coaxial at the band, as decided.
+    Coaxial(geom_core::Decided),
+}
+
+impl<T: geom_core::Decide> ApartAxes<T> {
+    /// The pose of the axes `a1` and `a2`, each turned toward its
+    /// nappe: `‖a₁ × a₂‖` levered at `arm`, decided under `name`.
+    ///
+    /// # Errors
+    ///
+    /// The decision's escalation.
+    pub fn posed(
+        name: &'static str,
+        (a1, a2): (Vec3<T>, Vec3<T>),
+        arm: geom_core::Lever<T>,
+        band: geom_core::Band,
+    ) -> Result<AxesPose<T>, geom_core::Indeterminate> {
+        let decided = geom_core::k_stats::decide_reported(
+            name,
+            geom_core::Margin::levered(a1.cross(a2).norm(), arm),
+            band,
+        )?;
+        Ok(if decided.sign == geom_core::Sign::Zero {
+            AxesPose::Coaxial(decided)
+        } else {
+            AxesPose::Apart(Self { a1, a2 })
+        })
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl<T: Real> ApartAxes<T> {
+    /// Two axes taken as apart without a decision: test builds only, for
+    /// a row whose axes are apart by construction.
+    #[must_use]
+    pub fn fixture(a1: Vec3<T>, a2: Vec3<T>) -> Self {
+        Self { a1, a2 }
+    }
+}
+
+/// **How far a ruling `d` misses two cones through one apex**, each an
+/// axis (unit to its rounding) and a half-angle, read with error-free
+/// products and sums so the reading does not degrade as the axes close:
+/// `[‖d‖ − 1, d·s − (cos α₁‖a₁‖ + cos α₂‖a₂‖), (d·δ − (cos α₁‖a₁‖ −
+/// cos α₂‖a₂‖))/‖δ‖]`, `s = a₁ + a₂`, `δ = a₁ − a₂`. The last fixes the
+/// ruling's azimuth about the axes to its own rounding at every tilt,
+/// where each cone's own residual fixes it only to that rounding over
+/// the tilt. Test builds only.
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn apex_ruling_miss(
+    d: Vec3<f64>,
+    (a1, alpha1): (Vec3<f64>, f64),
+    (a2, alpha2): (Vec3<f64>, f64),
+) -> [f64; 3] {
+    fn exact_dot(a: Vec3<f64>, b: Vec3<f64>) -> f64 {
+        let (mut hi, mut lo) = (0.0f64, 0.0f64);
+        for (x, y) in [(a.x, b.x), (a.y, b.y), (a.z, b.z)] {
+            let p = x * y;
+            let e = x.mul_add(y, -p);
+            let t = hi + p;
+            let z = t - hi;
+            lo += (hi - (t - z)) + (p - z) + e;
+            hi = t;
+        }
+        hi + lo
+    }
+    let (sum, diff) = (a1 + a2, a1 - a2);
+    let (n1, n2) = (a1.norm(), a2.norm());
+    let cos_diff = 2.0 * ((alpha1 + alpha2) / 2.0).sin() * ((alpha2 - alpha1) / 2.0).sin();
+    let norms_diff = exact_dot(sum, diff) / (n1 + n2);
+    let on_diff = cos_diff * n1 + alpha2.cos() * norms_diff;
+    [
+        d.norm() - 1.0,
+        exact_dot(d, sum) - (alpha1.cos() * n1 + alpha2.cos() * n2),
+        (exact_dot(d, diff) - on_diff) / diff.norm(),
+    ]
+}
+
+impl<T: Real> ApartAxes<T> {
+    /// The same axes with the second turned toward its other nappe:
+    /// apart as before, their sine unchanged.
+    #[must_use]
+    pub fn second_turned(self) -> Self {
+        Self {
+            a1: self.a1,
+            a2: -self.a2,
+        }
+    }
+
+    /// The two axes.
+    #[must_use]
+    pub fn axes(self) -> (Vec3<T>, Vec3<T>) {
+        (self.a1, self.a2)
+    }
+}
+
 /// **Where two cones' fans of rulings meet at a shared apex**, each fan
-/// its axis turned toward the nappe it holds and its half-angle: a
+/// its axis turned toward the nappe it holds ([`ApartAxes`]) and its
+/// half-angle: a
 /// ruling of both is a unit `d` with `d·aᵢ = cos αᵢ·‖aᵢ‖`, the cone
 /// about the direction its stored axis states, two planes meeting the
 /// unit sphere at most twice. The line of the two planes is
@@ -2374,15 +2486,15 @@ pub fn cone_plane_apex_extrema<T: Real>(
 /// quotient of a rounding by `‖a₁ × a₂‖`, and the formula is exact at
 /// `f64` wherever its pose is decided.
 ///
-/// The caller decides, each in its own band: that the axes are not
-/// parallel (`‖a₁ × a₂‖` positive; parallel axes are one fan or none at
-/// the apex), and `disc`'s sign — negative, the fans meet only at the
-/// apex; zero, they touch along one ruling; positive, they cross along
-/// the two [`ApexFansMeeting::rulings`].
+/// The axes come posed apart ([`ApartAxes`]): parallel axes are one fan
+/// or none at the apex, and the system's determinant vanishes with
+/// `‖a₁ × a₂‖²`. The caller decides `disc`'s sign in its own band —
+/// negative, the fans meet only at the apex; zero, they touch along one
+/// ruling; positive, they cross along the two [`ApexFansMeeting::rulings`].
 #[must_use]
 pub fn cone_cone_apex_meeting<T: Real>(
-    (a1, alpha1): (Vec3<T>, T),
-    (a2, alpha2): (Vec3<T>, T),
+    ApartAxes { a1, a2 }: ApartAxes<T>,
+    (alpha1, alpha2): (T, T),
 ) -> ApexFansMeeting<T> {
     let two = T::from_f64(2.0);
     let (sum, diff) = (a1 + a2, a1 - a2);
@@ -4051,38 +4163,90 @@ mod apex_fan_rows {
         }
     }
 
-    /// **Near-coaxial fans stay on both cones to the rounding of a unit
-    /// dot**: axes `δ` apart, `δ` from `1e-4` down to `1e-15`. Fans of one
-    /// aperture cross along two rulings square to the tilt plane, and fans
-    /// whose apertures differ by half the tilt cross too; each ruling lies
-    /// on both cones within `8u` at every tilt, so the rulings carry no
-    /// quotient by the tilt (`a₁ × a₂` formed as written read them `~u/δ`
-    /// off; `cos α₁ − cos α₂` from rounded cosines, or the axes' unit
-    /// defect read as if unit, `~u/δ` more). Fans of apertures `0.01` rad apart meet only at the
-    /// apex, `disc` negative well past the tilt.
+    /// **Near-coaxial fans place their rulings to their own rounding, in
+    /// azimuth too**: axes `δ` apart, `δ` from `1e-3` down to `1e-12`, one
+    /// axis a rounding off unit. Fans of one aperture cross along two
+    /// rulings square to the tilt plane, and fans whose apertures differ
+    /// by half the tilt cross too. Each ruling is read against both cones
+    /// with error-free arithmetic ([`apex_ruling_miss`]): unit, on the
+    /// axes' sum to `8u`, and on their difference to `8u` of its length,
+    /// which fixes the ruling's azimuth about the axes at every tilt.
+    /// Formed from rounded cosines, `cos α₁ − cos α₂` misses that by
+    /// `~u/δ`; formed as written, `a₁ × a₂` does. Fans of apertures
+    /// `0.01` rad apart meet only at the apex, `disc` negative well past
+    /// the tilt.
     #[test]
     fn near_coaxial_fans_stay_on_both_cones() {
         let a1 = Vec3::new(0.2, 1.0, -0.4).normalize();
         let off = Vec3::new(1.0, 0.0, 0.0);
         let off = (off - a1 * off.dot(a1)).normalize();
         let floor = 4.0 * f64::EPSILON;
-        for k in 4..=15 {
+        for k in 3..=12 {
+            let tilt = 10f64.powi(-k);
+            let a2 = (a1 * tilt.cos() + off * tilt.sin()).normalize();
+            let delta = a1.cross(a2).norm();
+            let axes = ApartAxes::fixture(a1, a2);
+            for (h1, h2) in [(0.6, 0.6), (0.6, 0.6 + 0.5 * delta)] {
+                let m = cone_cone_apex_meeting(axes, (h1, h2));
+                assert!(m.disc > 0.0, "tilt {tilt}, {h2}: {m:?}");
+                for d in m.rulings() {
+                    let what = format!("tilt {tilt:e}, apertures {h1} and {h2}: {d:?}");
+                    let [unit, on_sum, on_diff] = apex_ruling_miss(d, (a1, h1), (a2, h2));
+                    assert!(unit.abs() <= floor, "{what}: off unit by {unit:e}");
+                    assert!(
+                        on_sum.abs() <= floor,
+                        "{what}: off the axes' sum by {on_sum:e}"
+                    );
+                    assert!(
+                        on_diff.abs() <= floor,
+                        "{what}: off in azimuth by {on_diff:e}"
+                    );
+                }
+            }
+            let wider = cone_cone_apex_meeting(axes, (0.6, 0.61));
+            assert!(wider.disc < -1.0, "tilt {tilt}: {wider:?}");
+        }
+    }
+
+    /// **The meeting encloses its own rulings at the `Interval` lane**:
+    /// the near-coaxial poses of [`near_coaxial_fans_stay_on_both_cones`],
+    /// apertures equal and half the tilt apart, read at `Interval` from
+    /// point inputs, hold each `f64` ruling in their enclosures, and are
+    /// certified, at every tilt from `1e-3` to `1e-12`.
+    #[test]
+    fn the_meeting_at_interval_encloses_its_rulings() {
+        use geom_core::{Bounds, Interval};
+        let lift = |v: Vec3<f64>| {
+            Vec3::new(
+                Interval::from_f64(v.x),
+                Interval::from_f64(v.y),
+                Interval::from_f64(v.z),
+            )
+        };
+        let a1 = Vec3::new(0.2, 1.0, -0.4).normalize();
+        let off = Vec3::new(1.0, 0.0, 0.0);
+        let off = (off - a1 * off.dot(a1)).normalize();
+        for k in 3..=12 {
             let tilt = 10f64.powi(-k);
             let a2 = (a1 * tilt.cos() + off * tilt.sin()).normalize();
             let delta = a1.cross(a2).norm();
             for (h1, h2) in [(0.6, 0.6), (0.6, 0.6 + 0.5 * delta)] {
-                let m = cone_cone_apex_meeting((a1, h1), (a2, h2));
-                assert!(m.disc > 0.0, "tilt {tilt}, {h2}: {m:?}");
-                for d in m.rulings() {
-                    let what = format!("tilt {tilt:e}, apertures {h1} and {h2}: {d:?}");
-                    assert!((d.norm() - 1.0).abs() <= floor, "{what}");
-                    let on = |a: Vec3<f64>, h: f64| (d.dot(a) / a.norm() - h.cos()).abs() <= floor;
-                    assert!(on(a1, h1), "{what} off the first");
-                    assert!(on(a2, h2), "{what} off the second");
+                let point = cone_cone_apex_meeting(ApartAxes::fixture(a1, a2), (h1, h2));
+                let lane = cone_cone_apex_meeting(
+                    ApartAxes::fixture(lift(a1), lift(a2)),
+                    (Interval::from_f64(h1), Interval::from_f64(h2)),
+                );
+                for (d, e) in point.rulings().into_iter().zip(lane.rulings()) {
+                    for (x, y) in [(d.x, e.x), (d.y, e.y), (d.z, e.z)] {
+                        assert!(
+                            y.is_certified() && y.lo() <= x && x <= y.hi(),
+                            "tilt {tilt:e}, {h2}: {x} outside [{}, {}]",
+                            y.lo(),
+                            y.hi()
+                        );
+                    }
                 }
             }
-            let wider = cone_cone_apex_meeting((a1, 0.6), (a2, 0.61));
-            assert!(wider.disc < -1.0, "tilt {tilt}: {wider:?}");
         }
     }
 
@@ -4095,7 +4259,7 @@ mod apex_fan_rows {
         let tilt = |t: f64| Vec3::new(t.sin(), -t.cos(), 0.0);
         let (h1, h2) = (0.5f64, 0.3f64);
         // Crossing: axes 0.6 apart, under h1 + h2 = 0.8.
-        let m = cone_cone_apex_meeting((a1, h1), (tilt(0.6), h2));
+        let m = cone_cone_apex_meeting(ApartAxes::fixture(a1, tilt(0.6)), (h1, h2));
         assert!(m.disc > 0.0, "{m:?}");
         for d in m.rulings() {
             assert!((d.norm() - 1.0).abs() < 1e-14, "{d:?}");
@@ -4106,9 +4270,9 @@ mod apex_fan_rows {
             );
         }
         // Apart: axes 1.0 apart, past 0.8.
-        assert!(cone_cone_apex_meeting((a1, h1), (tilt(1.0), h2)).disc < 0.0);
+        assert!(cone_cone_apex_meeting(ApartAxes::fixture(a1, tilt(1.0)), (h1, h2)).disc < 0.0);
         // Touching: axes exactly 0.8 apart.
-        let touch = cone_cone_apex_meeting((a1, h1), (tilt(0.8), h2));
+        let touch = cone_cone_apex_meeting(ApartAxes::fixture(a1, tilt(0.8)), (h1, h2));
         assert!(touch.disc.abs() < 1e-14, "{touch:?}");
     }
 }

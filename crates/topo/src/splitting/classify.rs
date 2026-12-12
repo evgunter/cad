@@ -16,7 +16,7 @@ use crate::entity::{EdgeKey, VertexKey};
 use crate::geometry::PointKey;
 use crate::null::CurveGeom;
 use crate::validate::decide;
-use crate::vertex_section::{FaceReach, VertexRefusal};
+use crate::vertex_section::VertexRefusal;
 
 /// **The carrier gate, scoped to what the plane can reach** (C12.1:
 /// the gate retires per arm, never wholesale).
@@ -318,10 +318,15 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
                 diag,
             },
             VertexRefusal::Walk(e) => e,
-            VertexRefusal::Reach { face, why } => match why {
-                FaceReach::Below(why) => SplitReduceError::FaceReachUnread { face, why },
-                FaceReach::Above(why) => SplitReduceError::UncoveredFace { face, why },
+            VertexRefusal::Tangent { face, .. } => SplitReduceError::TangencyUnsupported {
+                face,
+                vertex: vertex_key,
             },
+            VertexRefusal::TangencyUndecided(diag) => SplitReduceError::SliverSection {
+                vertex: vertex_key,
+                diag,
+            },
+            VertexRefusal::Reach { face, why } => SplitReduceError::UncoveredFace { face, why },
             VertexRefusal::Star(fault) => fault.split_refusal(vertex_key, band),
             VertexRefusal::Side { face, diag } => SplitReduceError::SliverSector {
                 vertex: vertex_key,

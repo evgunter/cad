@@ -455,3 +455,30 @@ with `noise` (`work/germ/conic-doors-walk-their-taylor-terms-through-the-harmoni
 **A question the census did not ask** (a designer's finding on Q7): `UnitVec3::measured` and its doors (`kept_or_squared`, `checked`, `held`, `stated`, `through_isometry`, `half_turned`) make the keep / square / poison decision on `rounding_charge` and `SQUARING_REACH` for one direction, at dozens of sites; and `topo::transform::map_carrier_stretched` reads the length `through_isometry` divided by, to rescale a line's parameter, span, chart image and pcurve rows. It is Q7's shape one dimension down and takes Q7's answer once that is settled, as a unit of its own.
 
 **What a gate cannot see** (a designer's finding on Q9): a count of float spacings (`n · finest_at(x).width()`) is not an `EPSILON` multiple or a `running` door, so the bare-rounding gate has no row for `ssi/march.rs`. The unit that removes the counts says whether a pattern for the shape is worth a gate row.
+
+## A thin wall's normal, read far along its axis (2026-12-11, `oneround/sine-pose`)
+
+`geom_brep::implicit_gradient` reads a cylinder's normal at `p` as the
+rejection of `p − o` from the axis, `o` the frame's stored origin. The
+difference `p − o` rounds at `u·|p − o|`, and only its part square to
+the axis, of length `r`, survives. So the normal's direction is known
+only to about `u·|p − o|/r`, and `vertex_section`'s `sin ψ` (the cross of
+the plane's normal with it) inherits that error over the sine.
+
+Measured through the kernel (`implicit_gradient` and the cross norm, 20
+points round the wall, each compared with an exact decimal evaluation
+of the same `f64` inputs). Axis `(1, 2, 3)/√14`, origin
+`(12.3, −45.6, 7.89)`, the vertex `L` along the axis from the origin,
+the plane turned `ψ` along the ruling:
+
+| `r` | `L` | `ψ` | worst relative error of `sin ψ` |
+|---|---|---|---|
+| 1 | 1 | 1e-7 | 3.0e-9 |
+| 1e-2 | 500 | 5e-11 | 0.18 |
+| 1e-3 | 500 | 5e-10 | 0.17 |
+| 1e-3 | 100 | 3e-10 | 0.086 |
+
+Owed: the normal read about the foot of `p` on the axis, with `p − o`
+taken so its part along the axis does not round the rest. It is shared
+by every reader of `implicit_gradient`, so the re-posing is not the
+vertex section's alone.
