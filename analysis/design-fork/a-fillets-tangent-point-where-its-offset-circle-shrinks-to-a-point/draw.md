@@ -52,3 +52,8 @@ All three resumed with the same message but for the paths: private copies of the
 
 Harness token counts, first report / total: A 170,260 / 241,006; B 192,283 / 251,286; C 270,084 / 215,259 (the harness figure is per report; C's fell after its first).
 - PR opened: `[ev]` PR 9013 (branch `oneround/ev-fillet-joint`), 22:20Z. The row's first half is committed there; bytes, mapping and tokens go on at Ev's answer.
+
+## Round 5 (2026-12-12, after the review of the unit built on the recommendation; Ev has not answered PR 9013)
+
+- Dispatched 00:52Z: all three resumed with the same message but for the path, each handed `round-5/review-findings.md` (the reviewer's MAJORs 1 to 3, MINOR 4, NOTEs 9 and 10, its per-claim lines on the centre, the frames and the class, and its statement of what newly refuses; the reviewer's claims, not re-run). Asked: the final state for a fillet whose centre is the crossing of two offset curves near tangency (what the centre, the joints and the fit are there, what each door answers, what newly refuses against main), whether the recommendation on the joint changes, and the corrected sentence for the class Ev is told.
+- PR 9013's body carries a note at its top asking Ev to hold the answer, naming the false sentence and the second lever's body.
