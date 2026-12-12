@@ -109,7 +109,13 @@ impl Pose {
     /// refusal (a window, a touch) refused.
     fn cross_lane(&self, band: Band) -> Result<Vec<(f64, f64)>, String> {
         use crate::curve_face::conic_oracle::{CrossReading, cross_reading};
-        match cross_reading(&self.carrier(), (self.t0, self.t1), &self.torus(), band) {
+        match cross_reading(
+            &self.carrier(),
+            (self.t0, self.t1),
+            &self.torus(),
+            band,
+            geom_core::Tol::witness(),
+        ) {
             CrossReading::Roots(roots) if roots.is_empty() => Err("Miss".to_string()),
             CrossReading::Roots(roots) => Ok(roots.iter().map(|&t| (t, t)).collect()),
             CrossReading::Lies => Err("On".to_string()),

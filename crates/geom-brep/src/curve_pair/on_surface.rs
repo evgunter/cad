@@ -1532,8 +1532,7 @@ fn co_surface<T: crate::ScalarLanes>(
     plane: geom::Frame<T>,
     band: Band,
 ) -> Result<CoSurface<T>, AcrossRefusal<T>> {
-    let read =
-        crate::curve_face::cross_plane(span, plane, band).map_err(AcrossRefusal::Windows)?;
+    let read = crate::curve_face::cross_plane(span, plane, band).map_err(AcrossRefusal::Windows)?;
     Ok(match read.pose {
         Pose::Lies(_) => CoSurface::InPlane,
         Pose::Tangent(_) => CoSurface::Touch,

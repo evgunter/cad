@@ -3890,22 +3890,21 @@ fn spline_crossings<T: geom_brep::ScalarLanes>(
     band: Band,
     face: FaceKey,
 ) -> Result<Vec<SplineRoot<T>>, RayFault<PointInSolidError>> {
-    use geom_brep::curve_face::{CrossWhy, OnSpan, Place, cross};
-    use geom_brep::curve_pair::{MeetFault, Span};
-    let carrier = geom::Curve3::Line(ray.line());
-    let span = Span::new(&carrier, (ray.start(), reach));
-    let crossings = cross(&span, surface, band).map_err(|refusal| {
-        let escalated = refusal.windows.iter().find_map(|w| match w.why {
-            CrossWhy::Method {
-                fault: MeetFault::Escalated(diag),
-                ..
-            } => Some(diag),
-            _ => None,
-        });
-        escalated.map_or(RayFault::Graze, |diag| {
-            RayFault::InBand(PointInSolidError::Escalated { face, diag })
-        })
-    })?;
+    use geom_brep::curve_face::{CrossWhy, OnSpan, Place, cross_line};
+    use geom_brep::curve_pair::MeetFault;
+    let crossings =
+        cross_line(ray.line(), (ray.start(), reach), surface, band).map_err(|refusal| {
+            let escalated = refusal.windows.iter().find_map(|w| match w.why {
+                CrossWhy::Method {
+                    fault: MeetFault::Escalated(diag),
+                    ..
+                } => Some(diag),
+                _ => None,
+            });
+            escalated.map_or(RayFault::Graze, |diag| {
+                RayFault::InBand(PointInSolidError::Escalated { face, diag })
+            })
+        })?;
     let mut roots = Vec::with_capacity(crossings.meetings.len());
     for m in crossings.meetings {
         match (m.on_span, m.place, m.chart) {

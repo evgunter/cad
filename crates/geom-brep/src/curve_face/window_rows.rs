@@ -347,8 +347,13 @@ fn a_circle_crossing_a_plane_near_its_belly_is_placed_within_the_band() {
         let h = 2.0_f64.powi(-k);
         let c = hanging(3.0, -h);
         let label = format!("h = 2^-{k}");
-        let got = cross(&Span::new(&c, (0.0, PI)), &plane_z(), b)
-            .unwrap_or_else(|r| panic!("{label}: two crossings, got {r:?}"));
+        let got = cross(
+            &Span::new(&c, (0.0, PI)),
+            &plane_z(),
+            b,
+            geom_core::Tol::witness(),
+        )
+        .unwrap_or_else(|r| panic!("{label}: two crossings, got {r:?}"));
         assert_eq!(got.meetings.len(), 2, "{label}: {got:?}");
         let want = Dd::of(h).mul(Dd::of(6.0 - h)).sqrt().to_f64();
         for m in &got.meetings {
@@ -397,14 +402,24 @@ fn a_touch_off_the_arc_leaves_the_arc_answered() {
     let (ring, s) = measured_touch();
     for eps in [1e-6, 1e-9, 1e-12] {
         let b = band(eps);
-        let got = cross(&Span::new(&ring, (1.0, 2.0)), &s, b);
+        let got = cross(
+            &Span::new(&ring, (1.0, 2.0)),
+            &s,
+            b,
+            geom_core::Tol::witness(),
+        );
         assert!(got.is_ok(), "ε {eps:e}: the arc off the touch, {got:?}");
         let wrapped = super::circle_torus::circle_torus_roots(&ring, 1.0, 2.0, &s, b);
         assert!(
             matches!(wrapped, Ok(Ok(_))),
             "ε {eps:e}: the wrapper on the arc off the touch, {wrapped:?}"
         );
-        let held = cross(&Span::new(&ring, (-0.5, 0.5)), &s, b);
+        let held = cross(
+            &Span::new(&ring, (-0.5, 0.5)),
+            &s,
+            b,
+            geom_core::Tol::witness(),
+        );
         assert!(
             held.is_err(),
             "ε {eps:e}: the arc through the touch, {held:?}"
@@ -598,10 +613,11 @@ fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
                 let turn = (m - t).rem_euclid(TAU);
                 turn.min(TAU - turn) <= h
             };
-            let (found, windows) = match cross(&Span::new(&c, span), &s, b) {
-                Ok(got) => (got.meetings, Vec::new()),
-                Err(r) => (r.found, r.windows),
-            };
+            let (found, windows) =
+                match cross(&Span::new(&c, span), &s, b, geom_core::Tol::witness()) {
+                    Ok(got) => (got.meetings, Vec::new()),
+                    Err(r) => (r.found, r.windows),
+                };
             windowed += usize::from(!windows.is_empty());
             let inside = |t: f64| {
                 windows.iter().any(|w| {
@@ -784,7 +800,12 @@ fn a_first_harmonics_refused_slack_is_local_and_refuses_nothing_off_the_arc() {
     let d = 0.5 + delta;
     let one_minus = Dd::of(1.0).sub(Dd::of(d).add(Dd::of(0.5)).mul(Dd::of(d).add(Dd::of(0.5))));
     let theta = (2.0 * -one_minus.to_f64() / (2.0 * d * 0.5)).sqrt();
-    match cross(&Span::new(&c, (-PI, PI)), &sphere, b) {
+    match cross(
+        &Span::new(&c, (-PI, PI)),
+        &sphere,
+        b,
+        geom_core::Tol::witness(),
+    ) {
         Err(r) => {
             assert!(r.found.is_empty(), "{r:?}");
             for root in [-theta, theta] {
@@ -801,7 +822,12 @@ fn a_first_harmonics_refused_slack_is_local_and_refuses_nothing_off_the_arc() {
         }
         Ok(got) => panic!("the turn's slack refuses: {got:?}"),
     }
-    let arc = cross(&Span::new(&c, (2.0, 4.0)), &sphere, b);
+    let arc = cross(
+        &Span::new(&c, (2.0, 4.0)),
+        &sphere,
+        b,
+        geom_core::Tol::witness(),
+    );
     assert!(
         matches!(&arc, Ok(got) if got.meetings.is_empty()),
         "the arc off the crossings: {arc:?}"
@@ -937,7 +963,12 @@ fn a_line_cones_refused_slack_is_a_window_over_each_root() {
     });
     let depth = Dd::of(r).sub(Dd::of(y));
     let half = depth.mul(Dd::of(2.0 * r).sub(depth)).sqrt().to_f64();
-    let Err(got) = cross(&Span::new(&l, (0.0, 4.0)), &cone, b) else {
+    let Err(got) = cross(
+        &Span::new(&l, (0.0, 4.0)),
+        &cone,
+        b,
+        geom_core::Tol::witness(),
+    ) else {
         panic!("the slack refuses")
     };
     for root in [2.0 - half, 2.0 + half] {
@@ -995,7 +1026,7 @@ fn a_line_lying_near_a_cone_by_its_apex_is_refused_over_all_it_lies_near() {
                     form(t)
                 );
             }
-            let windows = match cross(&Span::new(&l, span), &cone, b) {
+            let windows = match cross(&Span::new(&l, span), &cone, b, geom_core::Tol::witness()) {
                 Ok(got) => panic!("{label}: cross answered {got:?}"),
                 Err(r) => r.windows,
             };
@@ -1029,7 +1060,7 @@ fn every_crossing_answered(
         let turn = (m - t).rem_euclid(TAU);
         turn.min(TAU - turn) <= h
     };
-    let (found, windows) = match cross(&Span::new(c, span), s, b) {
+    let (found, windows) = match cross(&Span::new(c, span), s, b, geom_core::Tol::witness()) {
         Ok(got) => (got.meetings, Vec::new()),
         Err(r) => (r.found, r.windows),
     };
@@ -1188,7 +1219,7 @@ fn a_touch_near_the_start_of_an_arc_short_of_the_turn_is_never_a_miss() {
         );
         let label = format!("a = {a:e}");
         let span = (0.0, TAU - 0.003);
-        match cross(&Span::new(&ring, span), &s, b) {
+        match cross(&Span::new(&ring, span), &s, b, geom_core::Tol::witness()) {
             Ok(got) => assert!(
                 got.meetings
                     .iter()
@@ -1222,7 +1253,12 @@ fn a_crossing_in_band_just_before_the_start_is_a_window_on_the_span() {
         let l = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_z());
         let span = (3.0 * eps, 1.0);
         let label = format!("ε {eps:e}");
-        let windows = match cross(&Span::new(&l, span), &plane_z(), b) {
+        let windows = match cross(
+            &Span::new(&l, span),
+            &plane_z(),
+            b,
+            geom_core::Tol::witness(),
+        ) {
             Ok(got) => {
                 assert!(
                     got.meetings.iter().all(|m| matches!(
@@ -1270,7 +1306,7 @@ fn every_unread_stretch_is_in_a_window(
     b: Band,
     unread: impl Fn(f64) -> bool,
 ) {
-    let (found, windows) = match cross(&Span::new(c, span), s, b) {
+    let (found, windows) = match cross(&Span::new(c, span), s, b, geom_core::Tol::witness()) {
         Ok(got) => (got.meetings, Vec::new()),
         Err(r) => (r.found, r.windows),
     };
@@ -1441,13 +1477,23 @@ fn each_window_source_holds_what_the_band_cannot_read() {
         !roots.is_empty(),
         "apex: the line crosses the cone beside its apex"
     );
-    let Err(r) = cross(&Span::new(&steep, (0.0, 6.0)), &cone, b) else {
+    let Err(r) = cross(
+        &Span::new(&steep, (0.0, 6.0)),
+        &cone,
+        b,
+        geom_core::Tol::witness(),
+    ) else {
         panic!("apex: the apex refuses")
     };
     for root in roots {
         root_held("apex", &r.windows, root, b.escalate());
     }
-    let Err(r) = cross(&Span::new(&c, (-PI, PI)), &sphere, b12) else {
+    let Err(r) = cross(
+        &Span::new(&c, (-PI, PI)),
+        &sphere,
+        b12,
+        geom_core::Tol::witness(),
+    ) else {
         panic!("the first harmonic's slack refuses")
     };
     for root in [-theta, theta] {
@@ -1466,7 +1512,12 @@ fn each_window_source_holds_what_the_band_cannot_read() {
     });
     let depth = Dd::of(rc).sub(Dd::of(y));
     let half = depth.mul(Dd::of(2.0 * rc).sub(depth)).sqrt().to_f64();
-    let Err(r) = cross(&Span::new(&l, (0.0, 4.0)), &cone, b12) else {
+    let Err(r) = cross(
+        &Span::new(&l, (0.0, 4.0)),
+        &cone,
+        b12,
+        geom_core::Tol::witness(),
+    ) else {
         panic!("the line × cone slack refuses")
     };
     for root in [2.0 - half, 2.0 + half] {
@@ -1525,7 +1576,13 @@ fn a_span_just_past_a_grazes_reach_is_refused() {
             );
         }
         assert!(
-            cross(&Span::new(&c, span), &plane_z(), b).is_err(),
+            cross(
+                &Span::new(&c, span),
+                &plane_z(),
+                b,
+                geom_core::Tol::witness()
+            )
+            .is_err(),
             "cross refuses it too, by {gap:e}"
         );
     }
@@ -1583,7 +1640,7 @@ fn a_walks_refused_piece_holds_what_the_band_cannot_read() {
             let c = graze(on, Vec3::unit_x(), tangent, (rho, lift, 0.4));
             let label = format!("{name}, lift {lift:e}");
             let span = (-1.0, 1.0);
-            let Err(r) = cross(&Span::new(&c, span), s, b) else {
+            let Err(r) = cross(&Span::new(&c, span), s, b, geom_core::Tol::witness()) else {
                 panic!("{label}: the touch refuses")
             };
             assert!(
@@ -1641,7 +1698,8 @@ fn a_span_of_several_turns_holds_every_turns_crossings() {
                         (0.3, 0.0, 0.4),
                     );
                     let long = (-1.0, TAU * f64::from(turns) - 1.0);
-                    let Err(r) = cross(&Span::new(&touch, long), &t, b) else {
+                    let Err(r) = cross(&Span::new(&touch, long), &t, b, geom_core::Tol::witness())
+                    else {
                         panic!("the walk's touch refuses over {turns} turns")
                     };
                     // At `ε = 1e-9` the walk answers the touch locally (at
@@ -1663,7 +1721,12 @@ fn a_span_of_several_turns_holds_every_turns_crossings() {
                     );
                 }
                 let label = format!("ε {eps:e}, dip {dip:e}, span {span:?}");
-                let (found, windows) = match cross(&Span::new(&c, span), &plane_z(), b) {
+                let (found, windows) = match cross(
+                    &Span::new(&c, span),
+                    &plane_z(),
+                    b,
+                    geom_core::Tol::witness(),
+                ) {
                     Ok(got) => (got.meetings, Vec::new()),
                     Err(r) => (r.found, r.windows),
                 };

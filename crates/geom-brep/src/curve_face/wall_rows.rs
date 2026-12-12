@@ -46,7 +46,15 @@ fn side(
     bound: &Curve3<f64>,
     n: Vec3<f64>,
 ) -> Leaves {
-    departure_from_curve(&Span::new(curve, params), from, bound, n, band()).unwrap()
+    departure_from_curve(
+        &Span::new(curve, params),
+        from,
+        bound,
+        n,
+        band(),
+        geom_core::Tol::witness(),
+    )
+    .unwrap()
 }
 
 /// The kind of `bound`'s wall at `at` in the face with normal `n`.

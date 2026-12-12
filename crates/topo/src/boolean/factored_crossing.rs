@@ -358,14 +358,12 @@ fn plane_reads<T: geom_brep::ScalarLanes>(
         // the axes meet at an angle, so the axis stands off each bisector
         // normal by `|â₁×n̂|`, `cos(θ/2)` or `sin(θ/2)`, and the reference
         // is no zero vector. Nothing is decided here.
-        let plane = geom::Surface::Plane {
-            frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
-                centre,
-                geom_core::UnitVec3::held(normal),
-                axis - normal * axis.dot(normal),
-            )),
-        };
-        let inside: Vec<T> = match geom_brep::curve_face::cross(&span, &plane, band) {
+        let plane = geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            centre,
+            geom_core::UnitVec3::held(normal),
+            axis - normal * axis.dot(normal),
+        ));
+        let inside: Vec<T> = match geom_brep::curve_face::cross_plane(&span, plane, band) {
             Ok(Crossings {
                 pose: Pose::Apart, ..
             }) => Vec::new(),

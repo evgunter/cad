@@ -463,9 +463,15 @@ mod torus_rows {
                     // reading (`cross`), each judged the same way.
                     let read = [
                         door_answer(ellipse_torus_roots(&e, t0, t1, &s, band)),
-                        crate::curve_face::conic_oracle::cross_reading(&e, (t0, t1), &s, band)
-                            .as_door()
-                            .map_err(Some),
+                        crate::curve_face::conic_oracle::cross_reading(
+                            &e,
+                            (t0, t1),
+                            &s,
+                            band,
+                            geom_core::Tol::witness(),
+                        )
+                        .as_door()
+                        .map_err(Some),
                     ];
                     let truth = exact::truth(&e, &s);
                     let label = format!(

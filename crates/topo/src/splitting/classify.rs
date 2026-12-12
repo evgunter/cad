@@ -454,7 +454,7 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
             continue;
         }
         let (roots, at_end) =
-            match edge_roots(curve.carrier(), params, &surface, ends_recorded, band) {
+            match edge_roots(curve.carrier(), params, &surface, ends_recorded, band, tol) {
                 Ok(Err(margin)) => {
                     lies.insert(edge_key, margin);
                     continue;
@@ -602,6 +602,7 @@ fn edge_roots<T: geom_brep::ScalarLanes>(
     surface: &geom::Surface<T>,
     ends_recorded: (bool, bool),
     band: Band,
+    tol: geom_core::Tol,
 ) -> Result<Result<EdgeRoots<T>, geom_core::MarginDiag>, CrossWhy> {
     let recorded = ends_recorded.0 || ends_recorded.1;
     let read = |meetings: Vec<geom_brep::curve_face::Meeting<T>>, at_end: bool| {
@@ -633,7 +634,7 @@ fn edge_roots<T: geom_brep::ScalarLanes>(
         }
         Ok(Ok((roots, at_end)))
     };
-    match cross(&Span::new(carrier, params), surface, band) {
+    match cross(&Span::new(carrier, params), surface, band, tol) {
         Ok(found) => match found.pose {
             Pose::Lies(margin) => Ok(Err(margin)),
             // No meeting: sides decided opposite across it contradict it.

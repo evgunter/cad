@@ -155,9 +155,11 @@ pub(super) fn torus_wrapper<T: crate::ScalarLanes>(
         Ok(Pose::Through(_)) => Err(DoorRefusal::Invariant(
             "a torus has no singular point a ring's pose reads",
         )),
-        Ok(Pose::Isolated(form)) => torus_method(&span, torus, form.0, band)
-            .map_err(DoorRefusal::Invariant)
-            .and_then(|walked| super::circle_roots::door_shape(&span, &walked, band)),
+        Ok(Pose::Isolated(form)) => {
+            torus_method(&span, torus, form.0, band, Some(geom_core::Tol::witness()))
+                .map_err(DoorRefusal::Invariant)
+                .and_then(|walked| super::circle_roots::door_shape(&span, &walked, band))
+        }
         Err(PoseRefusal::InBand { diag, .. }) => Err(DoorRefusal::Escalated(diag)),
         Err(PoseRefusal::Meter { row, .. }) => Ok(Err(Unsettled::Meter { row })),
         Err(PoseRefusal::Fault(what)) => Err(DoorRefusal::Invariant(what)),

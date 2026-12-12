@@ -1308,10 +1308,8 @@ fn crossing<T: crate::ScalarLanes>(
                 super::conic_quadric::conic_quadric_method(span, surface, form.0, band, tol)
                     .unwrap_or_else(fault)
             }
-            Door::ConicTorus => {
-                super::circle_torus::torus_method(span, surface, form.0, band, tol)
-                    .unwrap_or_else(fault)
-            }
+            Door::ConicTorus => super::circle_torus::torus_method(span, surface, form.0, band, tol)
+                .unwrap_or_else(fault),
             Door::SpiricPlane => match form.0 {
                 Formed::SpiricPlane { line, across, sine } => {
                     super::spiric_plane::spiric_plane_method(span, (line, across, sine), band)

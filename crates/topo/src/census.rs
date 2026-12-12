@@ -11641,6 +11641,7 @@ fn confirm_records<T: crate::props::AtRestPolicy>(
     band: Band,
     (region, reading): (Option<T::RegionLane>, Reading),
     errors: &mut Vec<ValidationError>,
+    tol: geom_core::Tol,
 ) {
     for kind in contacts.kinds() {
         match kind {
@@ -11711,6 +11712,7 @@ fn confirm_edge_face<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     band: Band,
     errors: &mut Vec<ValidationError>,
+    tol: geom_core::Tol,
 ) {
     let stale = ValidationError::StaleContactDeclaration {
         declaration: StaleDeclaration::EdgeFace { edge, face },
@@ -11762,7 +11764,7 @@ fn confirm_edge_face<T: geom_brep::ScalarLanes>(
             return;
         }
     }
-    if point::edge_face(body, edge, face, band, errors) == point::Read::Stale {
+    if point::edge_face(body, edge, face, band, errors, tol) == point::Read::Stale {
         errors.push(stale);
     }
 }

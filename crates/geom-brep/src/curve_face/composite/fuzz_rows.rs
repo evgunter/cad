@@ -121,7 +121,7 @@ fn read_of<T: geom_core::Real>(
 
 fn at_f64(net: &NurbsCurve3<f64>, span: (f64, f64), s: &Surface<f64>, band: Band) -> Option<Read> {
     let curve = Curve3::Nurbs(std::sync::Arc::new(net.clone()));
-    let found = cross(&Span::new(&curve, span), s, band).ok()?;
+    let found = cross(&Span::new(&curve, span), s, band, geom_core::Tol::witness()).ok()?;
     Some(read_of(found.meetings, |t| t))
 }
 
@@ -138,6 +138,7 @@ fn at_interval(
         &Span::new(&curve, (lift(span.0), lift(span.1))),
         &surface,
         band,
+        geom_core::Tol::witness(),
     )
     .ok()?;
     Some(read_of(found.meetings, |t| {

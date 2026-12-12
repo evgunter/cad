@@ -2416,13 +2416,11 @@ fn spline_crosses<T: geom_brep::ScalarLanes>(
     }
     let composite = geom_brep::curve_face::route(carrier.kind(), surface.kind()).door
         == geom_brep::curve_face::Door::SplineComposite;
+    let span = Span::new(carrier, (t0.min(t1), t0.max(t1)));
     composite
-        && geom_brep::curve_face::cross(
-            &Span::new(carrier, (t0.min(t1), t0.max(t1))),
-            surface,
-            band,
-        )
-        .is_ok()
+        && geom_brep::curve_face::SplineSpan::of(&span).is_some_and(|spline| {
+            geom_brep::curve_face::cross_spline(spline, surface, band).is_ok()
+        })
 }
 
 /// The rows [`spiric_on_curved`] reads a spiric's regime under

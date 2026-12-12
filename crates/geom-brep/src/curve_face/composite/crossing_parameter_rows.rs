@@ -106,7 +106,7 @@ fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
         (None, Some((_, PlaceWhy::End(diag)))) => Err(format!("{:?}", diag.predicate)),
         (at, refused) => panic!("one root, placed or refused: {at:?} {refused:?}"),
     };
-    let stored = match cross(&span, surface, band()) {
+    let stored = match cross(&span, surface, band(), geom_core::Tol::witness()) {
         Ok(found) => match found.meetings[..] {
             [m] if matches!(m.on_span, OnSpan::Inside) => Some(lo(m
                 .place
@@ -344,7 +344,7 @@ fn on_a_ring_the_crossing_is_the_residuals_and_its_reach_the_band_over_the_sine(
         );
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
         let span = Span::new(&carrier, (0.0, found + 0.5 * whole.reach / len));
-        let near = cross(&span, &ring, band()).map(|f| f.meetings);
+        let near = cross(&span, &ring, band(), geom_core::Tol::witness()).map(|f| f.meetings);
         assert!(
             matches!(near.as_deref(), Ok([m]) if matches!(m.on_span, OnSpan::Joined { .. })),
             "{tag}: an end within the reach reads ON, and the crossing is its: {near:?}"
@@ -428,7 +428,7 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     ];
     let carrier = lifted(&NurbsCurve3::new(kv, control, vec![1.0; 3]).unwrap());
     let span = Span::new(&carrier, unit_span);
-    let creased = cross(&span, &ground, band());
+    let creased = cross(&span, &ground, band(), geom_core::Tol::witness());
     assert!(
         matches!(
             &creased,
@@ -454,7 +454,7 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
         Point3::new(1.0, 0.0, z(1.0)),
     ));
     let span = Span::new(&carrier, unit_span);
-    let inside = match cross(&span, &ground, band()) {
+    let inside = match cross(&span, &ground, band(), geom_core::Tol::witness()) {
         Ok(found) => found
             .meetings
             .iter()

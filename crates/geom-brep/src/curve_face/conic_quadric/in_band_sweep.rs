@@ -189,6 +189,7 @@ fn no_pose_inside_the_band_is_answered() {
                 (m - h, m + h),
                 &wall(r),
                 band,
+                geom_core::Tol::witness(),
             )
             .as_door());
             for got in [

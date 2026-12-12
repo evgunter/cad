@@ -410,6 +410,7 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     band: Band,
     errors: &mut Vec<ValidationError>,
+    tol: geom_core::Tol,
 ) -> Read {
     use geom_brep::curve_face::{CrossWhy, OnSpan, Pose, PoseRefusal, cross};
     use geom_brep::curve_pair::MeetKind;
@@ -425,7 +426,7 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
         ));
         return Read::Pushed;
     };
-    let touch = match cross(&span.span(), &surface, band) {
+    let touch = match cross(&span.span(), &surface, band, tol) {
         Ok(found) => match found.pose {
             Pose::Tangent(touch) => match found.meetings.first() {
                 // The pose's touch is a closed form: solved. A proposal

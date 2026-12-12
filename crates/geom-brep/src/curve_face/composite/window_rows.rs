@@ -170,7 +170,12 @@ fn answer(
     band: Band,
 ) -> Result<Crossings<f64>, CrossRefusal<f64>> {
     let carrier = Curve3::Nurbs(std::sync::Arc::new(net.clone()));
-    cross(&Span::new(&carrier, span), &plane.surface(), band)
+    cross(
+        &Span::new(&carrier, span),
+        &plane.surface(),
+        band,
+        geom_core::Tol::witness(),
+    )
 }
 
 fn inside(meetings: &[crate::curve_face::Meeting<f64>]) -> Vec<f64> {

@@ -311,6 +311,7 @@ pub fn departure_from_curve<T: crate::ScalarLanes>(
     bound: &geom::Curve3<T>,
     n: Vec3<T>,
     band: Band,
+    tol: geom_core::Tol,
 ) -> Result<Leaves, DepartureRefusal> {
     let (t0, t1) = span.params();
     let at = span.carrier().eval(match from {
@@ -318,7 +319,7 @@ pub fn departure_from_curve<T: crate::ScalarLanes>(
         crate::curve_pair::SpanEnd::Stop => t1,
     });
     let surface = wall(bound, n, at, band).ok_or(DepartureRefusal::Unread)?;
-    departure(span, from, &surface, band)
+    departure(span, from, &surface, band, tol)
 }
 
 /// **Whether every point of `carrier` over the parameters `run`, in

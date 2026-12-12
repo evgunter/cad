@@ -64,7 +64,12 @@ fn walked_crossing(carrier: &geom::Curve3<f64>) -> (f64, crate::curve_face::Alon
 /// meeting at an end is the end's), or the leading window's fault.
 fn read(net: &NurbsCurve3<f64>, surface: &Surface<f64>) -> Result<Vec<f64>, MeetFault> {
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
-    match cross(&Span::new(&carrier, net.domain()), surface, band()) {
+    match cross(
+        &Span::new(&carrier, net.domain()),
+        surface,
+        band(),
+        geom_core::Tol::witness(),
+    ) {
         Ok(found) => Ok(found
             .meetings
             .iter()
@@ -294,12 +299,17 @@ fn a_cubic_leaves_a_sphere_through_the_door() {
     };
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
     let read = |span| {
-        cross(&Span::new(&carrier, span), &ball, band())
-            .unwrap()
-            .meetings
-            .into_iter()
-            .map(|m| (m.on_span, m.place.value()))
-            .collect::<Vec<_>>()
+        cross(
+            &Span::new(&carrier, span),
+            &ball,
+            band(),
+            geom_core::Tol::witness(),
+        )
+        .unwrap()
+        .meetings
+        .into_iter()
+        .map(|m| (m.on_span, m.place.value()))
+        .collect::<Vec<_>>()
     };
     let whole = read((0.0, 1.0));
     assert!(
@@ -843,7 +853,7 @@ fn a_crossing_bracketed_within_the_zero_of_an_end_on_the_plane_is_the_ends() {
     let net = cubic([z(0.0), z(1.0 / 3.0), z(2.0 / 3.0), z(1.0)]);
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
     let span = Span::new(&carrier, (0.0, 1.0));
-    let found = cross(&span, &ground(), band()).unwrap();
+    let found = cross(&span, &ground(), band(), geom_core::Tol::witness()).unwrap();
     assert!(
         matches!(
             found.meetings[..],
@@ -872,7 +882,12 @@ fn a_continuation_that_bends_back_places_its_root_by_chord_not_parameter() {
     ];
     let net = spline(2, &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0], &xz);
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
-    let found = cross(&Span::new(&carrier, net.domain()), &ground(), band());
+    let found = cross(
+        &Span::new(&carrier, net.domain()),
+        &ground(),
+        band(),
+        geom_core::Tol::witness(),
+    );
     assert!(
         !matches!(&found, Ok(f) if f.meetings.is_empty()),
         "{found:?}"

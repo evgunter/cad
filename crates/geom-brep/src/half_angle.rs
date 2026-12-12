@@ -703,8 +703,17 @@ pub fn certified_subdivision<T: Decide>(
     slack: Option<&RootSlack<'_, T>>,
     band: Band,
 ) -> Result<TrigRoots<T>, RootRefusal> {
-    subdivision(terms, residual, frame, rows, slack.map(RootStep::Slack), None, false, band)
-        .map(|walk| walk.held().roots)
+    subdivision(
+        terms,
+        residual,
+        frame,
+        rows,
+        slack.map(RootStep::Slack),
+        None,
+        false,
+        band,
+    )
+    .map(|walk| walk.held().roots)
 }
 
 /// **[`certified_subdivision`] read past what it refuses**: a refused

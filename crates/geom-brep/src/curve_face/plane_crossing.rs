@@ -171,7 +171,12 @@ pub(crate) mod tests {
                 })
                 .collect()
         };
-        match cross(&Span::new(carrier, (t0, t1)), &plane, band) {
+        match cross(
+            &Span::new(carrier, (t0, t1)),
+            &plane,
+            band,
+            geom_core::Tol::witness(),
+        ) {
             Ok(Crossings {
                 pose: Pose::Lies(_),
                 ..
@@ -399,7 +404,13 @@ pub(crate) mod tests {
                 .is_empty(),
             "the lane drops roots at the span's ends"
         );
-        let ended = cross(&Span::new(&c, (0.0, PI)), &plane_at((o, n)), band()).unwrap();
+        let ended = cross(
+            &Span::new(&c, (0.0, PI)),
+            &plane_at((o, n)),
+            band(),
+            geom_core::Tol::witness(),
+        )
+        .unwrap();
         assert!(
             ended.meetings.len() == 2
                 && ended
@@ -412,6 +423,7 @@ pub(crate) mod tests {
             &Span::new(&c, (0.0, 2.0 * PI)).endless(),
             &plane_at((o, n)),
             band(),
+            geom_core::Tol::witness(),
         )
         .unwrap();
         let at: Vec<f64> = endless
@@ -431,7 +443,13 @@ pub(crate) mod tests {
                     .any(|t| t.abs() < 1e-12 || (t - 2.0 * PI).abs() < 1e-12),
             "endless: the turn's roots at 0 and π, none at an end: {endless:?}"
         );
-        let touch = cross(&Span::new(&c, (0.0, PI)), &plane_at(plane_y(1.0)), band()).unwrap();
+        let touch = cross(
+            &Span::new(&c, (0.0, PI)),
+            &plane_at(plane_y(1.0)),
+            band(),
+            geom_core::Tol::witness(),
+        )
+        .unwrap();
         assert!(
             matches!(touch.pose, Pose::Tangent(_)),
             "a graze inside the span touches: {touch:?}"
@@ -453,6 +471,7 @@ pub(crate) mod tests {
                 &span,
                 &plane_at((Point3::new(x, 0.0, 0.0), Vec3::unit_x())),
                 band(),
+                geom_core::Tol::witness(),
             )
             .unwrap()
         };
@@ -474,6 +493,7 @@ pub(crate) mod tests {
                 &span,
                 &plane_at((Point3::new(0.0, y, 0.0), Vec3::unit_y())),
                 band(),
+                geom_core::Tol::witness(),
             )
             .unwrap()
             .pose
@@ -506,13 +526,23 @@ pub(crate) mod tests {
         };
         let plane = plane_at((Point3::origin(), Vec3::unit_z()));
         let clear = line(1.0);
-        let got = cross(&Span::new(&clear, (0.0, 1.0)), &plane, band);
+        let got = cross(
+            &Span::new(&clear, (0.0, 1.0)),
+            &plane,
+            band,
+            geom_core::Tol::witness(),
+        );
         assert!(
             matches!(&got, Ok(read) if matches!(read.pose, Pose::Apart)),
             "clear of the plane: {got:?}"
         );
         let near = line(0.0);
-        let got = cross(&Span::new(&near, (0.0, 1.0)), &plane, band);
+        let got = cross(
+            &Span::new(&near, (0.0, 1.0)),
+            &plane,
+            band,
+            geom_core::Tol::witness(),
+        );
         assert!(
             matches!(
                 &got,
@@ -551,7 +581,12 @@ pub(crate) mod tests {
         let meet = |theta: f64| {
             let n = Vec3::new(theta.cos(), theta.sin(), 0.0);
             let on = Point3::origin() + n * (1.0 - 0.5 * z);
-            cross(&Span::new(&circle, (0.3, 2.0)), &plane_at((on, n)), band)
+            cross(
+                &Span::new(&circle, (0.3, 2.0)),
+                &plane_at((on, n)),
+                band,
+                geom_core::Tol::witness(),
+            )
         };
         let near = meet(0.3 - 0.5 * root);
         assert!(
@@ -585,6 +620,7 @@ pub(crate) mod tests {
                 &Span::new(&circle, (0.4 + gap, 0.4 + gap + core::f64::consts::TAU)).endless(),
                 &plane_at((Point3::origin() + n * (1.0 - 0.5 * z), n)),
                 band,
+                geom_core::Tol::witness(),
             );
             assert!(
                 matches!(&whole, Ok(read) if matches!(read.pose, Pose::Tangent(_)) && read.meetings.len() == 1),

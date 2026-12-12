@@ -269,6 +269,7 @@ fn no_certified_root_of_a_shallow_ladder_crossing_is_placed_past_the_band() {
                             (pose.t0, pose.t1),
                             &pose.surface,
                             band,
+                            geom_core::Tol::witness(),
                         )
                         .as_door()),
                         |t: f64| (t, t),

@@ -157,7 +157,7 @@ fn a_segment_outside_at_both_ends_is_read_against_the_closed_form() {
         if !(outside(span.0) && outside(span.1)) {
             continue;
         }
-        let got = cross(&Span::new(&line, span), &s, b);
+        let got = cross(&Span::new(&line, span), &s, b, geom_core::Tol::witness());
         // The retired clearance's dip bound, verbatim.
         let f2 = if wall {
             (d.norm_squared() - d.dot(axis).powi(2)) / r

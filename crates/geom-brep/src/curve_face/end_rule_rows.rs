@@ -72,7 +72,12 @@ fn dipping(along: f64, sin: f64) -> Curve3<f64> {
 /// the span's end chord.
 fn read(along: f64, sin: f64, from: f64) -> Option<Vec<(OnSpan<f64>, f64)>> {
     let c = dipping(along, sin);
-    match cross(&Span::new(&c, (from * eps(), 1.0)), &plane_z(), band()) {
+    match cross(
+        &Span::new(&c, (from * eps(), 1.0)),
+        &plane_z(),
+        band(),
+        geom_core::Tol::witness(),
+    ) {
         Ok(found) => Some(
             found
                 .meetings
@@ -258,7 +263,12 @@ fn a_root_on_a_span_on_the_surface_from_end_to_end_is_no_ends() {
         placed.meetings
     );
     assert!(placed.refused.is_empty(), "{:?}", placed.refused);
-    let got = cross(&Span::new(&c, span.params()), &plane, band());
+    let got = cross(
+        &Span::new(&c, span.params()),
+        &plane,
+        band(),
+        geom_core::Tol::witness(),
+    );
     assert!(
         matches!(&got, Ok(found) if matches!(found.pose, Pose::Lies(_))),
         "{got:?}"
@@ -285,7 +295,12 @@ fn a_graze_is_its_ends_by_the_same_rule_at_every_distance() {
         (5.0 * k(), true),
         (50.0 * k(), true),
     ] {
-        let got = cross(&Span::new(&c, (-back * eps(), 1.0)), &sphere(1.0), band());
+        let got = cross(
+            &Span::new(&c, (-back * eps(), 1.0)),
+            &sphere(1.0),
+            band(),
+            geom_core::Tol::witness(),
+        );
         let Ok(found) = &got else {
             panic!("a touch {back}ε inside from the start: {got:?}");
         };
@@ -326,7 +341,12 @@ fn a_spline_spans_joined_root_is_its_ends() {
         .collect();
     let net = geom::NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap();
     let c = Curve3::Nurbs(std::sync::Arc::new(net.clone()));
-    let got = cross(&Span::new(&c, net.domain()), &plane_z(), band());
+    let got = cross(
+        &Span::new(&c, net.domain()),
+        &plane_z(),
+        band(),
+        geom_core::Tol::witness(),
+    );
     assert!(
         matches!(
             &got,

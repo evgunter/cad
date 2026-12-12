@@ -29,7 +29,8 @@
 use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
 use geom_core::{
-    Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Indeterminate, Interval, Margin, MarginDiag, Real,
+    Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Indeterminate, Interval, Margin,
+    MarginDiag, Real,
 };
 
 use crate::AnalyticRung3Refusal;

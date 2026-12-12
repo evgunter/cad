@@ -83,7 +83,8 @@ fn proposed<T: crate::ScalarLanes>(
     surface: &Surface<T>,
 ) -> Proposal<T> {
     let span = Span::new(carrier, span);
-    let found = cross(&span, surface, band()).expect("the crossing reads");
+    let found =
+        cross(&span, surface, band(), geom_core::Tol::witness()).expect("the crossing reads");
     let inside: Vec<_> = found
         .meetings
         .iter()
@@ -442,7 +443,8 @@ fn at_interval_a_whole_turn_from_a_root_at_its_seam_reads_both_crossings() {
     let turn = 2.0 * core::f64::consts::PI;
     for (lo, hi) in [(at, at + turn), (at - turn, at)] {
         let span = Span::new(&carrier, (point(lo), point(hi)));
-        let found = cross(&span, &surface, band()).expect("the whole turn reads");
+        let found = cross(&span, &surface, band(), geom_core::Tol::witness())
+            .expect("the whole turn reads");
         let brackets: Vec<(bool, f64)> = found
             .meetings
             .iter()

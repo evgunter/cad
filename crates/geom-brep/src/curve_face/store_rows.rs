@@ -49,7 +49,8 @@ fn stored<T: crate::ScalarLanes + StoresCrossing>(
     surface: &Surface<T>,
 ) -> (T, bool) {
     let span = Span::new(carrier, span);
-    let found = cross(&span, surface, band()).expect("the crossing reads");
+    let found =
+        cross(&span, surface, band(), geom_core::Tol::witness()).expect("the crossing reads");
     let inside: Vec<_> = found
         .meetings
         .iter()
@@ -349,7 +350,8 @@ fn a_lines_crossing_of_a_spline_chart_at_a_dual_refuses_as_not_built() {
         surface.map_scalar(geom_core::lift::Stated(&lift)),
     );
     let on = Span::new(&carrier, (lift(span.0), lift(span.1)));
-    let found = cross(&on, &surface, band()).expect("a dual reads the base build's meetings");
+    let found = cross(&on, &surface, band(), geom_core::Tol::witness())
+        .expect("a dual reads the base build's meetings");
     let [m] = found.meetings[..] else {
         panic!("one crossing: {:?}", found.meetings);
     };
@@ -381,8 +383,13 @@ fn a_conic_or_a_spline_against_a_spline_face_is_unbuilt_in_cross() {
         ("a circle", circle, (0.0, 1.0)),
         ("a spline", spline(), (0.0, 1.0)),
     ] {
-        let refusal =
-            cross(&Span::new(&carrier, span), &surface, band()).expect_err("no crossing reading");
+        let refusal = cross(
+            &Span::new(&carrier, span),
+            &surface,
+            band(),
+            geom_core::Tol::witness(),
+        )
+        .expect_err("no crossing reading");
         let [w] = &refusal.windows[..] else {
             panic!("{label}: one window: {:?}", refusal.windows);
         };
@@ -428,7 +435,8 @@ fn a_lines_crossing_of_a_spline_chart_is_stored_on_the_chart_within_its_bracket(
             geom::stated_direction(Vec3::new(lean.0, lean.1, 1.0).normalize()),
         );
         let span = Span::new(&line, (0.0, 2.5));
-        let found = cross(&span, &surface, band()).expect("the crossing reads");
+        let found =
+            cross(&span, &surface, band(), geom_core::Tol::witness()).expect("the crossing reads");
         let [m] = found.meetings[..] else {
             panic!("{lean:?}: one crossing: {:?}", found.meetings);
         };
@@ -495,7 +503,7 @@ fn a_candidate_beside_another_sheet_is_stored_within_its_own_bracket() {
     let from = Point3::new(0.13, 0.0, 0.0) - dir * 0.5;
     let line = Curve3::line(from, geom::stated_direction(dir));
     let span = Span::new(&line, (0.0, 1.0));
-    let found = cross(&span, &surface, b).expect("the crossings read");
+    let found = cross(&span, &surface, b, geom_core::Tol::witness()).expect("the crossings read");
     let [first, second] = found.meetings[..] else {
         panic!("two crossings: {:?}", found.meetings);
     };

@@ -89,7 +89,7 @@ fn read(
     c: &Curve3<f64>,
     s: &geom::Surface<f64>,
 ) -> Result<Crossings<f64>, super::CrossRefusal<f64>> {
-    cross(&whole(c), s, band())
+    cross(&whole(c), s, band(), geom_core::Tol::witness())
 }
 
 /// The class `cross` answered, as a word, or the rung it escalated on.
@@ -325,7 +325,7 @@ fn a_short_span_far_from_a_touch_is_apart() {
     };
     for mid in [0.0, 1.0, 2.0] {
         let span = Span::new(&hoop, (mid - 1e-5, mid + 1e-5));
-        let got = cross(&span, &floor(touch.y), band());
+        let got = cross(&span, &floor(touch.y), band(), geom_core::Tol::witness());
         assert!(
             matches!(
                 got,
@@ -338,7 +338,12 @@ fn a_short_span_far_from_a_touch_is_apart() {
         );
     }
     let l = line([1.0, -5.0, 0.0], [0.0, 1.0, 0.0]);
-    let got = cross(&Span::new(&l, (8.5, 9.5)), &wall(1.0), band());
+    let got = cross(
+        &Span::new(&l, (8.5, 9.5)),
+        &wall(1.0),
+        band(),
+        geom_core::Tol::witness(),
+    );
     assert!(
         matches!(
             got,
@@ -379,7 +384,7 @@ fn a_touch_reaching_into_the_span_is_its_ends_meeting() {
         ("hoop", Span::new(&hoop, (2e-5, 1.0)), poke),
         ("line", Span::new(&l, (1.0 + 2e-5, 2.0)), wall(1.0)),
     ] {
-        let got = cross(&span, &s, band());
+        let got = cross(&span, &s, band(), geom_core::Tol::witness());
         let start = span.params().0;
         assert!(
             matches!(
@@ -557,7 +562,7 @@ fn a_circle_by_a_narrow_cone_is_not_read_tangent_off_fs_extreme() {
                     format!("line, α {alpha}, least {least:e}"),
                 ),
             ] {
-                let got = cross(&span, &cone_of(alpha), band());
+                let got = cross(&span, &cone_of(alpha), band(), geom_core::Tol::witness());
                 match &got {
                     Ok(found) => match found.pose {
                         Pose::Apart => assert!(least > 0.0, "{label}: {got:?}"),
@@ -677,7 +682,12 @@ fn a_touch_past_the_span_is_windowed_by_its_reach() {
     };
     for k in 0..=10 {
         let s = 1e-4 + 1e-5 * f64::from(k);
-        let got = cross(&Span::new(&hoop, (s, 1.0)), &top, band());
+        let got = cross(
+            &Span::new(&hoop, (s, 1.0)),
+            &top,
+            band(),
+            geom_core::Tol::witness(),
+        );
         let gap: Vec<f64> = (0..=1000)
             .map(|i| s + (2e-4 - s) * f64::from(i) / 1000.0)
             .filter(|&t| 1.0 - t.cos() < band().escalate())

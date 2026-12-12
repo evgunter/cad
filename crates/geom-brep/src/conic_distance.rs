@@ -126,9 +126,7 @@ use crate::roots::RootRefusal;
 use geom::Conic;
 use geom_core::k_stats::decide;
 use geom_core::lift::Certified;
-use geom_core::{
-    Band, CertifiedBounds, Decide, Interval, Margin, Point3, Sign, UnitVec3, Vec3,
-};
+use geom_core::{Band, CertifiedBounds, Decide, Interval, Margin, Point3, Sign, UnitVec3, Vec3};
 
 /// The row a cell's least distance from the spine (the axis, the centre,
 /// the core circle) is decided positive under, so that its fourth
@@ -1083,16 +1081,29 @@ mod tests {
             };
             let rows = &crate::rows::ELLIPSE_TORUS;
             let read = |posed: &Posed<f64>| {
-                walk(&conic, surface, (-1.0, 1.0), (degree, rows), Some(posed), band)
+                walk(
+                    &conic,
+                    surface,
+                    (-1.0, 1.0),
+                    (degree, rows),
+                    Some(posed),
+                    band,
+                )
             };
             let (Ok(a), Ok(b)) = (read(&with), read(&without)) else {
                 continue;
             };
-            assert!(a.roots.is_empty() && b.roots.is_empty(), "{label}: a root placed at reach zero");
+            assert!(
+                a.roots.is_empty() && b.roots.is_empty(),
+                "{label}: a root placed at reach zero"
+            );
             assert_eq!(a.refused.len(), b.refused.len(), "{label}");
             for (&((alo, ahi), _), &((blo, bhi), _)) in a.refused.iter().zip(&b.refused) {
                 let (blo, bhi) = (near(blo, alo), near(bhi, ahi));
-                assert!(blo <= alo && ahi <= bhi, "{label}: [{alo}, {ahi}] outside [{blo}, {bhi}]");
+                assert!(
+                    blo <= alo && ahi <= bhi,
+                    "{label}: [{alo}, {ahi}] outside [{blo}, {bhi}]"
+                );
                 if (alo, ahi) == (blo, bhi) {
                     pieces += 1;
                 } else {
@@ -1105,5 +1116,4 @@ mod tests {
         assert!(brackets > 0, "no refusal read a bracket");
         eprintln!("{brackets} brackets, {pieces} pieces");
     }
-
 }

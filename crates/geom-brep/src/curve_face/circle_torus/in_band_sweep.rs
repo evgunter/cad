@@ -89,8 +89,14 @@ fn a_circle_grazing_a_torus_is_answered_truly_or_not_at_all() {
             );
             // The door's test reader, and beside it the production reading
             // (`cross`), each judged the same way.
-            let production =
-                Ok(crate::curve_face::conic_oracle::cross_reading(&c, arc, &torus, band).as_door());
+            let production = Ok(crate::curve_face::conic_oracle::cross_reading(
+                &c,
+                arc,
+                &torus,
+                band,
+                geom_core::Tol::witness(),
+            )
+            .as_door());
             for got in [
                 circle_torus_roots(&c, arc.0, arc.1, &torus, band),
                 production,

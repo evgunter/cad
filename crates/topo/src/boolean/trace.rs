@@ -19,7 +19,9 @@
 //! and refuse.
 
 use geom::{Curve3, Surface, SurfaceKind};
-use geom_brep::curve_face::{CrossRefusal, CrossWhy, OnSpan, Pose, PoseRefusal, cross};
+use geom_brep::curve_face::{
+    CrossRefusal, CrossWhy, Crossings, OnSpan, Pose, PoseRefusal, cross, cross_line,
+};
 use geom_brep::curve_pair::{MeetKind, Span, SpanEnd};
 use geom_brep::roots::Unsettled;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
@@ -194,13 +196,14 @@ fn meetings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
     skip: &[SpanEnd],
     band: Band,
+    read: &dyn Fn(&Span<'_, T>) -> Result<Crossings<T>, CrossRefusal<T>>,
 ) -> Result<Vec<(T, Point3<T>)>, TraceFault> {
     if matches!(surface, Surface::Nurbs(_) | Surface::Approx(_)) {
         return Err(TraceFault::Unsupported {
             carrier: surface.kind(),
         });
     }
-    let found = cross(span, surface, band).map_err(|refusal| refused(surface, &refusal))?;
+    let found = read(span).map_err(|refusal| refused(surface, &refusal))?;
     // A touch is no crossing: it grazes the piece where it is on the
     // span read, and is no meeting there where it is not (at an end the
     // read skips).
@@ -330,7 +333,8 @@ pub fn ray_crossings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCr
     let params = (ray.start(), ray.from_start(reach));
     let ends = (ray.start_point(), ray.start_point() + dir * reach);
     let span = Span::new(&carrier, params);
-    meetings(&span, surface, &[SpanEnd::Start], band)?
+    let line = |span: &Span<'_, T>| cross_line(ray.line(), span.params(), surface, band);
+    meetings(&span, surface, &[SpanEnd::Start], band, &line)?
         .into_iter()
         .map(|(t, point)| {
             let arm = crate::cover::piece_reach_bounds(&carrier, params, ends, point).below();
@@ -440,7 +444,8 @@ pub fn ray_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::Store
         } else {
             &[SpanEnd::Start, SpanEnd::Stop]
         };
-        meetings(&span, surface, skip, band)?
+        let line = |span: &Span<'_, T>| cross_line(ray.line(), span.params(), surface, band);
+        meetings(&span, surface, skip, band, &line)?
             .into_iter()
             .map(|(t, point)| crossing(surface, sense, t, point, dir, arm(point), band))
             .collect()
@@ -507,6 +512,7 @@ pub fn circle_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::St
     (center, axis, radial): (Point3<T>, Vec3<T>, Vec3<T>),
     band: Band,
     taken: impl Fn(&[Crossing<T>]) -> Option<usize>,
+    tol: geom_core::Tol,
 ) -> Result<Vec<Crossing<T>>, TraceFault> {
     let frame = circle_frame((center, axis, radial), band)?;
     let radius = match geom_core::Size::new(radial.dot(frame.u_ref())) {
@@ -522,22 +528,29 @@ pub fn circle_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::St
     let carrier = Curve3::Circle(geom::Circle::new(frame, radius));
     let read = |run: T, _whole: bool| {
         let span = Span::new(&carrier, (T::zero(), run));
-        meetings(&span, surface, &[SpanEnd::Start, SpanEnd::Stop], band)?
-            .into_iter()
-            .map(|(theta, point)| {
-                let (s, c) = theta.sin_cos();
-                let velocity = v_ref * c - u_ref * s;
-                crossing(
-                    surface,
-                    sense,
-                    theta,
-                    point,
-                    velocity,
-                    arc_reach(&span, point),
-                    band,
-                )
-            })
-            .collect()
+        let circle = |span: &Span<'_, T>| cross(span, surface, band, tol);
+        meetings(
+            &span,
+            surface,
+            &[SpanEnd::Start, SpanEnd::Stop],
+            band,
+            &circle,
+        )?
+        .into_iter()
+        .map(|(theta, point)| {
+            let (s, c) = theta.sin_cos();
+            let velocity = v_ref * c - u_ref * s;
+            crossing(
+                surface,
+                sense,
+                theta,
+                point,
+                velocity,
+                arc_reach(&span, point),
+                band,
+            )
+        })
+        .collect()
     };
     taken_over(tau, read, taken)
 }
