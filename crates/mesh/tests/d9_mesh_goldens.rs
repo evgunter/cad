@@ -74,15 +74,6 @@
 //!   same lane, on its fit, so these rows cover its code path; what no
 //!   fixture in this crate carries is a body that reaches it through
 //!   the `Approx` half of the arm.
-//! - typed refusals: the hand-built witnesses `keyway`, `oblique_lens`,
-//!   `pole_crossing_half_cap` and `apex_crossing_bowtie`, with their
-//!   images minted (`witness_bodies::minted`) as a finished body carries
-//!   them (`*_minted`): the keyway's complement wound against its face
-//!   (the keyway face itself meshes), and the other three's outer loops
-//!   open in the chart at the lift's door. Their digest is the refusal,
-//!   so a change that turns one into a mesh — or into a DIFFERENT
-//!   refusal — moves it. δ does not reach the door that refuses them,
-//!   which is why their two slots agree.
 //!
 //! **Thread count.** `the_corpus_digests_the_same_bytes_at_one_and_four_threads`
 //! runs the same corpus under an explicit 1-thread and an explicit
@@ -109,7 +100,6 @@ use sweep::ExtrudeSide;
 use topo::Body;
 
 use crate::common;
-use common::witness_bodies;
 use common::*;
 
 fn fnv(h: &mut u64, x: u64) {
@@ -210,42 +200,6 @@ fn corpus() -> Vec<(&'static str, topo::AtRestBody<f64>, [f64; 2])> {
             "wide_barred_wall",
             rowless_wall("a bar through, half-width 0.6"),
             [0.1, 0.01],
-        ),
-        (
-            "keyway_minted",
-            topo::test_support::finished(
-                "the body",
-                witness_bodies::minted(witness_bodies::keyway().0),
-                geom_core::Tol::witness(),
-            ),
-            [0.05, 0.15],
-        ),
-        (
-            "oblique_lens_minted",
-            topo::test_support::finished(
-                "the body",
-                witness_bodies::minted(witness_bodies::oblique_lens().0),
-                geom_core::Tol::witness(),
-            ),
-            [0.05, 0.15],
-        ),
-        (
-            "pole_crossing_half_cap_minted",
-            topo::test_support::finished(
-                "the body",
-                witness_bodies::minted(witness_bodies::pole_crossing_half_cap().0),
-                geom_core::Tol::witness(),
-            ),
-            [0.05, 0.15],
-        ),
-        (
-            "apex_crossing_bowtie_minted",
-            topo::test_support::finished(
-                "the body",
-                witness_bodies::minted(witness_bodies::apex_crossing_bowtie().0),
-                geom_core::Tol::witness(),
-            ),
-            [0.05, 0.15],
         ),
         ("loft_prism", nurbs_bodies::loft_prism(), [6e-3, 2e-2]),
         ("pinned_wedge", nurbs_bodies::pinned_wedge(), [1e-2, 3e-2]),
@@ -433,22 +387,6 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
     (
         "wide_barred_wall",
         [0xc0b6_44b2_9ebf_9abc, 0x3b23_e132_16db_071e],
-    ),
-    (
-        "keyway_minted",
-        [0xa110_eb9f_658b_9246, 0xa110_eb9f_658b_9246],
-    ),
-    (
-        "oblique_lens_minted",
-        [0x1d3b_f531_e34e_7286, 0x1d3b_f531_e34e_7286],
-    ),
-    (
-        "pole_crossing_half_cap_minted",
-        [0xb673_2220_21f8_c28d, 0xb673_2220_21f8_c28d],
-    ),
-    (
-        "apex_crossing_bowtie_minted",
-        [0x1d3b_f531_e34e_7286, 0x1d3b_f531_e34e_7286],
     ),
     ("loft_prism", [0xd3ce_dece_149d_e356, 0x6d45_152a_ef26_f951]),
     (

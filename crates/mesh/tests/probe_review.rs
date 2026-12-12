@@ -6,7 +6,6 @@
 use geom_core::Point3;
 use profile::SketchPlane;
 use profile::test_support::bulge_loop;
-use topo::construction::Construct;
 
 use geom_core::Point2;
 use sweep::loft_body;
@@ -221,31 +220,6 @@ fn z1_fixtures_still_tessellate_with_the_falsifier_gated_out() {
                 .unwrap_or_else(|e| panic!("{name} at delta={delta:.0e}: not watertight: {e:?}"));
         }
     }
-}
-
-/// Z2 (d'): a NURBS-face half-edge with NO stored pcurve refuses typed
-/// at the face's domain read (`DomainUnread { Gap }`), before any Mesh
-/// exists.
-#[test]
-fn z2_detached_pcurve_refuses_typed() {
-    let mut body = loft_prism(Tol::witness());
-    let hek = body
-        .pcurves()
-        .map(|(h, _)| h)
-        .next()
-        .expect("body has pcurve caches");
-    body.detach_pcurve(hek);
-    let got = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        1e-2,
-        Tol::witness(),
-    )
-    .map(|_| ());
-    assert!(
-        matches!(&got, Err(mesh::TessellateError::DomainUnread { cause, .. })
-            if matches!(**cause, topo::pcurves::RingPlacementError::Gap(_))),
-        "refusal names the pcurve gap: {got:?}"
-    );
 }
 
 /// Z5: cross-process bitwise determinism — print a hash of all

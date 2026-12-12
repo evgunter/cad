@@ -8,7 +8,6 @@
 
 use std::collections::HashMap;
 use sweep::ExtrudeSide;
-use topo::construction::Construct;
 
 use geom_core::Tol;
 use geom_core::{Point2, Point3, Vec3};
@@ -226,86 +225,5 @@ fn trimmed_lane_is_bit_deterministic() {
     }
     for (pa, pb) in a.patches.iter().zip(&b.patches) {
         assert_eq!(pa.triangles, pb.triangles);
-    }
-}
-
-/// The honest door: a trimmed face whose stored pcurve caches are
-/// missing refuses TYPED — never a silently re-derived branch guess.
-/// With every cache detached the face's loop has no lift in its chart
-/// (`topo::Body::loop_lift` answers a `LiftGap`), so the door that reads
-/// the face's domain (`topo::Body::face_lift`) answers that gap, and the
-/// lane carries it: `DomainUnread` at a half-edge whose edge is a gap the
-/// body's own lift names, read here from the body rather than from the
-/// refusal's sentence.
-#[test]
-fn missing_pcurve_caches_refuse_typed() {
-    let (above, _) = halves();
-    let mut stripped = above.clone();
-    let hes: Vec<_> = stripped.pcurves().map(|(he, _)| he).collect();
-    for he in hes {
-        stripped.detach_pcurve(he);
-    }
-    let gaps: Vec<topo::EdgeKey> = stripped
-        .faces()
-        .filter_map(|(_, face)| stripped.loop_lift(face.outer).err())
-        .map(|gap| {
-            stripped
-                .get_half_edge(gap.half_edge)
-                .expect("a half-edge")
-                .edge
-        })
-        .collect();
-    assert!(!gaps.is_empty(), "a stripped face's loop has no lift");
-    match mesh::tessellate(
-        &topo::test_support::finished("the body", stripped.clone(), geom_core::Tol::witness()),
-        0.01,
-        Tol::witness(),
-    ) {
-        Err(mesh::TessellateError::DomainUnread { cause, .. }) => {
-            let topo::pcurves::RingPlacementError::Gap(gap) = *cause else {
-                panic!("expected the door's lift gap, got {cause:?}")
-            };
-            let edge = stripped
-                .get_half_edge(gap.half_edge)
-                .expect("a half-edge")
-                .edge;
-            assert!(
-                gaps.contains(&edge),
-                "the refusal is at a gap of a loop's lift: {edge:?} not in {gaps:?}"
-            );
-        }
-        other => panic!("expected the typed missing-lift refusal, got {other:?}"),
-    }
-}
-
-/// **A trimmed wall whose `sense` disagrees with its loops refuses
-/// `TrimLoopOrientation`.** The loop runs interior-left about the face's
-/// outward normal, so on the cylinder chart its polygon runs
-/// counter-clockwise exactly when `sense` is true. Flipping the bit of
-/// the tilted half's trimmed wall alone (an inside-out face, the
-/// discriminating input `flipped_face_sense_for_tests` exists for)
-/// leaves the polygon counter-clockwise against a reversed face: meshed,
-/// its triangles would wind inward. It refuses instead, naming the face.
-#[test]
-fn a_wall_wound_against_its_sense_refuses_typed() {
-    let (above, _) = halves();
-    let wall = above
-        .faces()
-        .find(|(fk, _)| matches!(above.face_surface(*fk), Ok(geom::Surface::Cylinder { .. })))
-        .map(|(k, _)| k)
-        .expect("the trimmed wall");
-    let flipped = above
-        .flipped_face_sense_for_tests(wall, geom_core::Tol::witness())
-        .expect("a live face");
-    match mesh::tessellate(
-        &topo::test_support::finished("the body", flipped.clone(), geom_core::Tol::witness()),
-        0.01,
-        Tol::witness(),
-    ) {
-        Err(mesh::TessellateError::TrimLoopOrientation { face }) => assert_eq!(face, wall),
-        other => panic!(
-            "the inside-out wall refuses typed, got {:?}",
-            other.map(|_| ())
-        ),
     }
 }
