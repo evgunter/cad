@@ -1,0 +1,594 @@
+//! Review probes for PR 9010 (not part of the tree): far-stated poses
+//! near a tangency, each decision logged with its inputs' bits for an
+//! exact oracle outside the code (`oracle.py`).
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use core::fmt::Write as _;
+use geom::Surface;
+use geom_brep::ExtentBall;
+use geom_core::k_stats::Bracket;
+use geom_core::{Band, Point3, Tol, Vec3};
+
+fn band() -> Band {
+    Band::linear(Tol::witness()).unwrap()
+}
+
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+    fn unit(&mut self) -> f64 {
+        (self.next() >> 11) as f64 / (1u64 << 53) as f64
+    }
+    fn range(&mut self, a: f64, b: f64) -> f64 {
+        a + (b - a) * self.unit()
+    }
+    fn point(&mut self, s: f64) -> Point3<f64> {
+        if std::env::var("REVIEW_CORNER").is_ok() {
+            let mut c = || {
+                let m = self.range(0.9 * s, s);
+                if self.unit() < 0.5 { m } else { -m }
+            };
+            return Point3::new(c(), c(), c());
+        }
+        Point3::new(self.range(-s, s), self.range(-s, s), self.range(-s, s))
+    }
+    fn dir(&mut self) -> Vec3<f64> {
+        loop {
+            let v = Vec3::new(
+                self.range(-1.0, 1.0),
+                self.range(-1.0, 1.0),
+                self.range(-1.0, 1.0),
+            );
+            let n = v.norm();
+            if n > 0.1 && n < 1.0 {
+                return v.normalize();
+            }
+        }
+    }
+    fn pick<T: Copy>(&mut self, xs: &[T]) -> T {
+        xs[(self.next() % xs.len() as u64) as usize]
+    }
+}
+
+fn hx(x: f64) -> String {
+    format!("{:016x}", x.to_bits())
+}
+fn hp(p: Point3<f64>) -> String {
+    format!("{} {} {}", hx(p.x), hx(p.y), hx(p.z))
+}
+fn hv(p: Vec3<f64>) -> String {
+    format!("{} {} {}", hx(p.x), hx(p.y), hx(p.z))
+}
+
+/// Runs `work` in a bracket and renders the decisions whose names start
+/// with one of `prefixes`: `name:sign` in order, then `ESC:name`.
+fn logged<R>(prefixes: &[&str], work: impl FnOnce() -> R) -> (R, String) {
+    let bracket = Bracket::open();
+    let got = work();
+    let rec = bracket.finish();
+    let mut s = String::new();
+    for v in &rec.verdicts {
+        if prefixes.iter().any(|p| v.predicate.starts_with(p)) {
+            write!(s, "{}:{:?},", v.predicate, v.sign).unwrap();
+        }
+    }
+    for e in &rec.escalations {
+        write!(
+            s,
+            "ESC:{}={},",
+            e.predicate(),
+            format!("{:?}", e.source.margin).replace([',', '\t', ':'], ";")
+        )
+        .unwrap();
+    }
+    (got, s)
+}
+
+fn out(lines: &[String]) {
+    let path = std::env::var("REVIEW_OUT").expect("REVIEW_OUT");
+    use std::io::Write as _;
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .unwrap();
+    for l in lines {
+        writeln!(f, "{l}").unwrap();
+    }
+}
+
+fn only() -> Option<Vec<usize>> {
+    std::env::var("REVIEW_ONLY")
+        .ok()
+        .map(|s| s.split(',').map(|x| x.parse().unwrap()).collect())
+}
+
+fn deltas(band: Band) -> Vec<f64> {
+    let (e, k) = (band.zero(), band.escalate());
+    if let Ok(s) = std::env::var("REVIEW_DELTAS") {
+        return s.split(',').map(|x| x.parse::<f64>().unwrap() * e).collect();
+    }
+    let mut d = vec![0.0];
+    for s in [1.0, -1.0] {
+        for m in [0.3 * e, 0.95 * e, 5.0 * e, 1.05 * k, 1.5 * k, 3.0 * k] {
+            d.push(s * m);
+        }
+    }
+    d
+}
+
+fn scales() -> Vec<f64> {
+    match std::env::var("REVIEW_SCALE") {
+        Ok(s) => vec![s.parse().unwrap()],
+        Err(_) => vec![1.0, 30.0, 300.0, 990.0, 1000.0],
+    }
+}
+
+fn draws() -> usize {
+    std::env::var("REVIEW_DRAWS")
+        .ok()
+        .map_or(400, |s| s.parse().unwrap())
+}
+
+fn seed() -> u64 {
+    std::env::var("REVIEW_SEED")
+        .ok()
+        .map_or(1, |s| s.parse().unwrap())
+}
+
+fn cone_about(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
+    Surface::Cone {
+        frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
+        half_angle: geom::HalfAngle::fixture(alpha),
+    }
+}
+
+fn sphere(center: Point3<f64>, r: f64) -> Surface<f64> {
+    Surface::Sphere {
+        frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(r, Tol::witness()),
+    }
+}
+
+fn torus(center: Point3<f64>, axis: Vec3<f64>, big: f64, small: f64) -> Surface<f64> {
+    Surface::Torus {
+        frame: geom::Frame::new(center, axis, axis.orthonormal_basis().0),
+        ring: geom::RingTorus::fixture(big, small, Tol::witness()),
+    }
+}
+
+/// Family A: a cone against a sphere near a generator tangency.
+#[test]
+fn review_cone_sphere() {
+    let band = band();
+    let mut rng = Rng(seed());
+    let mut lines = Vec::new();
+    for scale in scales() {
+        for draw in 0..draws() {
+            let apex = rng.point(scale);
+            let axis = if rng.unit() < 0.4 {
+                rng.pick(&[Vec3::unit_z(), Vec3::unit_x(), Vec3::unit_y()])
+            } else {
+                rng.dir()
+            };
+            let alpha = rng.range(0.1, 1.45);
+            let c = if std::env::var("REVIEW_OPP").is_ok() {
+                let m = rng.point(scale);
+                Point3::new(
+                    -apex.x.signum() * m.x.abs(),
+                    -apex.y.signum() * m.y.abs(),
+                    -apex.z.signum() * m.z.abs(),
+                )
+            } else if rng.unit() < 0.5 {
+                rng.point(scale)
+            } else {
+                apex + rng.dir() * rng.range(0.5, 20.0)
+            };
+            if c.x.abs() > 1000.0 || c.y.abs() > 1000.0 || c.z.abs() > 1000.0 {
+                continue;
+            }
+            let w = c - apex;
+            let h = w.dot(axis);
+            let rho = (w - axis * h).norm();
+            let (s, co) = alpha.sin_cos();
+            let side = rng.pick(&[1.0, -1.0]);
+            let g = (rho * co - side * h * s).abs();
+            if only().is_some_and(|o| !o.contains(&draw)) {
+                continue;
+            }
+            for d in deltas(band) {
+                let r = g + d;
+                if !(r > 1e-3) {
+                    continue;
+                }
+                let (cone, ball) = (cone_about(apex, axis, alpha), sphere(c, r));
+                let (_, log) = logged(&["kc_"], || {
+                    geom_brep::pair_section::ConeRuledPose::decide_sphere(&cone, &ball, band).map(|r| r.is_ok())
+                });
+                lines.push(format!(
+                    "A\t{:e}\t{:e}\t{}\t{}\t{}\t{}\t{}\t{}\t{draw}",
+                    band.zero(),
+                    band.escalate(),
+                    hp(apex),
+                    hv(axis),
+                    hx(alpha),
+                    hp(c),
+                    hx(r),
+                    log
+                ));
+            }
+        }
+    }
+    out(&lines);
+}
+
+/// Family B: a sphere against a torus near a critical gap.
+#[test]
+fn review_sphere_torus() {
+    let band = band();
+    let mut rng = Rng(seed().wrapping_add(77));
+    let mut lines = Vec::new();
+    for scale in scales() {
+        for draw in 0..draws() {
+            let center = rng.point(scale);
+            let axis = if rng.unit() < 0.4 {
+                rng.pick(&[Vec3::unit_z(), Vec3::unit_x(), Vec3::unit_y()])
+            } else {
+                rng.dir()
+            };
+            let axis = if std::env::var("REVIEW_AXIS").is_ok() {
+                rng.pick(&[Vec3::unit_z(), Vec3::unit_x(), Vec3::unit_y()])
+            } else {
+                axis
+            };
+            let (u, v) = axis.orthonormal_basis();
+            let big = 10f64.powf(rng.range(-1.0, 2.5));
+            let small = big * rng.range(0.05, 0.9);
+            let c = if std::env::var("REVIEW_OPP").is_ok() {
+                let m = rng.point(scale);
+                Point3::new(
+                    -center.x.signum() * m.x.abs(),
+                    -center.y.signum() * m.y.abs(),
+                    -center.z.signum() * m.z.abs(),
+                )
+            } else if rng.unit() < 0.5 {
+                rng.point(scale)
+            } else {
+                let th = rng.range(0.0, core::f64::consts::TAU);
+                center
+                    + (u * th.cos() + v * th.sin()) * (big * rng.range(0.0, 3.0))
+                    + axis * (big * rng.range(-2.0, 2.0))
+            };
+            if c.x.abs() > 1000.0 || c.y.abs() > 1000.0 || c.z.abs() > 1000.0 {
+                continue;
+            }
+            let q = c - center;
+            let h = q.dot(axis);
+            let rho = (q - axis * h).norm();
+            let far = rng.unit() < 0.5;
+            let d = if far {
+                (rho + big).hypot(h)
+            } else {
+                (rho - big).hypot(h)
+            };
+            // level 0: d = small + rs; level 1: d = |small - rs|.
+            let rs0 = match rng.next() % 3 {
+                0 => d - small,
+                1 => small + d,
+                _ => small - d,
+            };
+            if only().is_some_and(|o| !o.contains(&draw)) {
+                continue;
+            }
+            for dl in deltas(band) {
+                let rs = rs0 + dl;
+                if !(rs > 1e-3) {
+                    continue;
+                }
+                let (ball, ring) = (sphere(c, rs), torus(center, axis, big, small));
+                let (_, log) = logged(&["st_"], || {
+                    geom_brep::SphereTorusPose::decide(&ball, &ring, band).map(|r| r.is_ok())
+                });
+                lines.push(format!(
+                    "B\t{:e}\t{:e}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{draw}",
+                    band.zero(),
+                    band.escalate(),
+                    hp(center),
+                    hv(axis),
+                    hx(big),
+                    hx(small),
+                    hp(c),
+                    hx(rs),
+                    log
+                ));
+            }
+        }
+    }
+    out(&lines);
+}
+
+/// Family C: a cone whose apex stands near a torus.
+#[test]
+fn review_apex_on_torus() {
+    let band = band();
+    let mut rng = Rng(seed().wrapping_add(991));
+    let mut lines = Vec::new();
+    for scale in scales() {
+        for draw in 0..draws() {
+            let center = rng.point(scale);
+            let axis = if rng.unit() < 0.4 {
+                rng.pick(&[Vec3::unit_z(), Vec3::unit_x(), Vec3::unit_y()])
+            } else {
+                rng.dir()
+            };
+            let (u, v) = axis.orthonormal_basis();
+            let big = 10f64.powf(rng.range(-1.0, 2.5));
+            let small = big * rng.range(0.05, 0.9);
+            let th = rng.range(0.0, core::f64::consts::TAU);
+            let ps = rng.range(0.0, core::f64::consts::TAU);
+            let radial = u * th.cos() + v * th.sin();
+            let nrm = radial * ps.cos() + axis * ps.sin();
+            let cone_axis = rng.dir();
+            let alpha = rng.range(0.1, 1.45);
+            if only().is_some_and(|o| !o.contains(&draw)) {
+                continue;
+            }
+            for dl in deltas(band) {
+                let apex = center + radial * big + nrm * (small + dl);
+                if apex.x.abs() > 1000.0 || apex.y.abs() > 1000.0 || apex.z.abs() > 1000.0 {
+                    continue;
+                }
+                let (cone, ring) = (
+                    cone_about(apex, cone_axis, alpha),
+                    torus(center, axis, big, small),
+                );
+                let region = ExtentBall::fixture(apex, 5.0);
+                let (_, log) = logged(&["kt_"], || {
+                    geom_brep::pair_section(
+                        &cone,
+                        &ring,
+                        Some(region),
+                        None::<geom_core::NoLane>,
+                        band,
+                    )
+                    .map(|_| ())
+                    .map_err(|_| ())
+                });
+                lines.push(format!(
+                    "C\t{:e}\t{:e}\t{}\t{}\t{}\t{}\t{}\t{}\t{draw}",
+                    band.zero(),
+                    band.escalate(),
+                    hp(center),
+                    hv(axis),
+                    hx(big),
+                    hx(small),
+                    hp(apex),
+                    log
+                ));
+            }
+        }
+    }
+    out(&lines);
+}
+
+/// **Demonstration (review finding M1).** A small torus near one corner
+/// of the session box and a sphere centred at the opposite corner, both
+/// centres and the touch point inside the box, at the least admitted ε
+/// (`CAD_TOLERANCE_EPS=2e-13`, K 10). Exact arithmetic on the stored
+/// numbers (80 digits) puts the critical gap at 1.2964e-13 m for the
+/// first radius (inside ε: tangent) and at 2.1441e-12 m for the second,
+/// five ulps larger (past Kε: not tangent).
+#[test]
+fn review_demo_sphere_gap_reads_the_wrong_side_at_the_least_eps() {
+    let b = f64::from_bits;
+    let band = band();
+    assert_eq!(band.zero(), 2e-13, "run with CAD_TOLERANCE_EPS=2e-13");
+    let ring = torus(
+        Point3::new(
+            b(0x408c_7cdc_3ba1_ce47),
+            b(0x408e_9196_ddc2_ddf1),
+            b(0x408c_ed85_e7a6_613b),
+        ),
+        Vec3::new(
+            b(0x3fd0_6b56_4d52_c6e0),
+            b(0xbfe8_9b1d_5ce2_1761),
+            b(0x3fe2_bd2f_fbb9_594d),
+        ),
+        b(0x3fd3_76f4_0053_7a34),
+        b(0x3faa_eaed_3e83_7ab7),
+    );
+    let c = Point3::new(
+        b(0xc08c_5446_6d84_3b04),
+        b(0xc08e_a51d_d62f_c05e),
+        b(0xc08e_f427_630b_8f1c),
+    );
+    let read = |rs_bits: u64| {
+        let ball = sphere(c, b(rs_bits));
+        let (got, log) = logged(&["st_"], || {
+            geom_brep::SphereTorusPose::decide(&ball, &ring, band)
+                .unwrap()
+                .map(|pose| matches!(pose.gap(), geom_brep::TorusGap::Tangent { .. }))
+                .map_err(|_| ())
+        });
+        eprintln!("rs {:?}: tangent {got:?}; {log}", b(rs_bits));
+        got
+    };
+    let (tangent_pose, apart_pose) = (read(0x40a9_b199_383a_14df), read(0x40a9_b199_383a_14e4));
+    // What the exact value decides: tangent, then not tangent. A refusal
+    // (`Err`) is allowed for either; a definite answer on the wrong side
+    // is not.
+    assert_ne!(tangent_pose, Ok(false), "a gap of 1.3e-13 m (inside ε) read definitely apart");
+    assert_ne!(apart_pose, Ok(true), "a gap of 2.14e-12 m (past Kε) read tangent");
+}
+
+/// P8: the audit block the unit deleted (`conic_sizes_are_decided`,
+/// audit #17), replayed: what the pose answers now.
+#[test]
+fn review_audit17_replayed() {
+    let frame = |z: f64| geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x());
+    let ring = Surface::Torus {
+        frame: frame(0.0),
+        ring: geom::RingTorus::fixture(1.7e308, 1e308, Tol::witness()),
+    };
+    let ball = sphere(Point3::origin(), 1.5e308);
+    let got = geom_brep::pair_section(&ball, &ring, None, None::<geom_core::NoLane>, band());
+    eprintln!("AUDIT17 {got:?}");
+}
+
+fn cylinder(origin: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64> {
+    Surface::Cylinder {
+        frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
+        radius: geom::Radius::fixture(r, Tol::witness()),
+    }
+}
+
+fn in_box(p: Point3<f64>) -> bool {
+    p.x.abs() <= 1000.0 && p.y.abs() <= 1000.0 && p.z.abs() <= 1000.0
+}
+
+/// The outcome's class, and the sweep's cost in decisions.
+fn classed(a: &Surface<f64>, b: &Surface<f64>, region: ExtentBall<f64>, band: Band) -> String {
+    let bracket = Bracket::open();
+    let got = geom_brep::pair_section(a, b, Some(region), None::<geom_core::NoLane>, band);
+    let rec = bracket.finish();
+    let ruling = rec
+        .verdicts
+        .iter()
+        .filter(|v| v.predicate.starts_with("ruling_"))
+        .count();
+    let esc = rec
+        .escalations
+        .iter()
+        .filter(|e| e.predicate().starts_with("ruling_"))
+        .count();
+    let class = match &got {
+        Ok(geom_brep::SectionRead::Built(s)) => format!(
+            "built n={:?} tangency={:?}",
+            s.counted().map(<[_]>::len),
+            s.tangency().map(|t| format!("{:?}", t.decision))
+        ),
+        Ok(geom_brep::SectionRead::Elsewhere(_)) => "elsewhere".to_string(),
+        Err(e) => {
+            let d = format!("{e:?}");
+            let pred = d
+                .split("predicate: Some(\"")
+                .nth(1)
+                .and_then(|s| s.split('"').next())
+                .unwrap_or("-")
+                .to_string();
+            format!("err {} {pred}", d.split(['(', ' ', '{']).next().unwrap_or(""))
+        }
+    };
+    format!("{class}\t{ruling}\t{esc}")
+}
+
+/// Family D: two cylinders, crossing axes, near the outer or the nested
+/// tangency, or crossing outright.
+#[test]
+fn review_cylinder_pairs() {
+    let band = band();
+    let mut rng = Rng(seed().wrapping_add(4242));
+    let mut lines = Vec::new();
+    for scale in scales() {
+        for draw in 0..draws() {
+            let p1 = rng.point(scale);
+            let (a1, a2) = (rng.dir(), rng.dir());
+            let n = a1.cross(a2);
+            if n.norm() < 0.3 {
+                continue;
+            }
+            let n = n.normalize();
+            let r1 = 10f64.powf(rng.range(-1.0, 1.5));
+            let r2 = r1 * rng.range(0.2, 0.95);
+            let mode = rng.next() % 3;
+            let e0 = match mode {
+                0 => r1 + r2,
+                1 => r1 - r2,
+                _ => rng.range(0.0, r1 + r2),
+            };
+            let (s1, s2) = (rng.range(-3.0, 3.0) * r1, rng.range(-3.0, 3.0) * r1);
+            let ds = if mode == 2 { vec![0.0] } else { deltas(band) };
+            for d in ds {
+                let e = e0 + d;
+                let o1 = p1 + a1 * s1;
+                let o2 = p1 + n * e + a2 * s2;
+                let touch = p1 + n * (e * r1 / (r1 + r2));
+                if !(in_box(o1) && in_box(o2)) {
+                    continue;
+                }
+                let (a, b) = (cylinder(o1, a1, r1), cylinder(o2, a2, r2));
+                let region = ExtentBall::fixture(touch, 4.0 * r1);
+                let class = classed(&a, &b, region, band);
+                lines.push(format!(
+                    "D\t{:e}\t{:e}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{mode}\t{draw}\t{scale}\t{class}",
+                    band.zero(),
+                    band.escalate(),
+                    hp(o1),
+                    hv(a1),
+                    hx(r1),
+                    hp(o2),
+                    hv(a2),
+                    hx(r2),
+                    hx(d),
+                ));
+            }
+        }
+    }
+    out(&lines);
+}
+
+/// Family E: a cylinder near an outside point tangency of a cone, its
+/// axis along the cone's parallel direction at the touch.
+#[test]
+fn review_cone_cylinder() {
+    let band = band();
+    let mut rng = Rng(seed().wrapping_add(777));
+    let mut lines = Vec::new();
+    for scale in scales() {
+        for draw in 0..draws() {
+            let apex = rng.point(scale);
+            let axis = rng.dir();
+            let (u, v) = axis.orthonormal_basis();
+            let alpha = rng.range(0.2, 1.2);
+            let th = rng.range(0.0, core::f64::consts::TAU);
+            let radial = u * th.cos() + v * th.sin();
+            let t = u * (-th.sin()) + v * th.cos();
+            let (s, co) = alpha.sin_cos();
+            let along = rng.range(1.0, 20.0);
+            let x = apex + (axis * co + radial * s) * along;
+            let nrm = radial * co - axis * s;
+            let r = rng.range(0.1, 0.4) * along * s;
+            let mode = rng.next() % 2;
+            let ds = if mode == 1 { vec![-0.3 * r] } else { deltas(band) };
+            for d in ds {
+                let o = x + nrm * (r + d) + t * rng.range(-2.0, 2.0);
+                if !(in_box(o) && in_box(apex)) {
+                    continue;
+                }
+                let (a, b) = (cone_about(apex, axis, alpha), cylinder(o, t, r));
+                let region = ExtentBall::fixture(x, 1.5 * r);
+                let class = classed(&a, &b, region, band);
+                lines.push(format!(
+                    "E\t{:e}\t{:e}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{mode}\t{draw}\t{scale}\t{class}",
+                    band.zero(),
+                    band.escalate(),
+                    hp(apex),
+                    hv(axis),
+                    hx(alpha),
+                    hp(o),
+                    hv(t),
+                    hx(r),
+                    hx(d),
+                ));
+            }
+        }
+    }
+    out(&lines);
+}
