@@ -7864,49 +7864,45 @@ fn square3(w0: Vec3<Interval>, w1: Vec3<Interval>, w2: Vec3<Interval>) -> [Inter
 }
 
 /// **The product of two of [`trig`]'s polynomials**, as [`trig4`]'s
-/// coefficients, each formed before any `t` is read.
+/// coefficients, each formed before any `t` is read. Harmonics `m` and
+/// `n` give `m + n` and `|m − n|`, by `cos a·cos b = ½(cos(a − b) +
+/// cos(a + b))` and its three siblings.
 fn harmonic_product(p: [Interval; 5], q: [Interval; 5]) -> [Interval; 9] {
-    // Term `i` of `p`: (cos coefficient, sin coefficient, harmonic).
-    let terms = |k: [Interval; 5]| {
-        let zero = at(0.0);
-        [(k[0], zero, 0_i32), (k[1], k[2], 1), (k[3], k[4], 2)]
-    };
-    let mut out = [at(0.0); 9];
-    let mut add = |n: i32, cos: Interval, sin: Interval| {
-        // cos(−n) = cos n, sin(−n) = −sin n.
-        let (m, sin) = if n < 0 { (-n, at(0.0) - sin) } else { (n, sin) };
-        if m == 0 {
-            out[0] = out[0] + cos;
-        } else {
-            let i = usize::try_from(2 * m - 1).unwrap_or(0);
-            out[i] = out[i] + cos;
-            out[i + 1] = out[i + 1] + sin;
-        }
-    };
+    // Each polynomial's (cos, sin) coefficient pair at harmonics 0, 1, 2.
+    let terms = |k: [Interval; 5]| [(k[0], at(0.0)), (k[1], k[2]), (k[3], k[4])];
+    let (mut cos, mut sin) = ([at(0.0); 5], [at(0.0); 5]);
     let half = at(0.5);
-    for (pc, ps, m) in terms(p) {
-        for (qc, qs, n) in terms(q) {
-            add(
-                m - n,
-                (pc * qc + ps * qs) * half,
-                (ps * qc - pc * qs) * half,
-            );
-            add(
-                m + n,
-                (pc * qc - ps * qs) * half,
-                (ps * qc + pc * qs) * half,
-            );
+    for (m, (pc, ps)) in terms(p).into_iter().enumerate() {
+        for (n, (qc, qs)) in terms(q).into_iter().enumerate() {
+            cos[m + n] = cos[m + n] + (pc * qc - ps * qs) * half;
+            sin[m + n] = sin[m + n] + (ps * qc + pc * qs) * half;
+            // sin(−d) = −sin d: the difference's sine term turns with its order.
+            let (d, turned) = (m.abs_diff(n), (ps * qc - pc * qs) * half);
+            cos[d] = cos[d] + (pc * qc + ps * qs) * half;
+            sin[d] = if m >= n {
+                sin[d] + turned
+            } else {
+                sin[d] - turned
+            };
         }
     }
-    out
+    // `sin[0]` multiplies `sin 0 = 0`.
+    [
+        cos[0], cos[1], sin[1], cos[2], sin[2], cos[3], sin[3], cos[4], sin[4],
+    ]
 }
 
 /// `k0 + Σ (k(2n−1)·cos nt + k(2n)·sin nt)`, `n = 1..4`, over `t`.
 fn trig4(k: [Interval; 9], t: Interval) -> Interval {
-    (1..5_u32).fold(k[0], |sum, n| {
-        let (s, c) = (t * at(f64::from(n))).sin_cos();
-        let i = usize::try_from(2 * n - 1).unwrap_or(0);
-        sum + k[i] * c + k[i + 1] * s
+    let pairs = [
+        (1.0, k[1], k[2]),
+        (2.0, k[3], k[4]),
+        (3.0, k[5], k[6]),
+        (4.0, k[7], k[8]),
+    ];
+    pairs.into_iter().fold(k[0], |sum, (n, kc, ks)| {
+        let (s, c) = (t * at(n)).sin_cos();
+        sum + kc * c + ks * s
     })
 }
 
@@ -7970,6 +7966,9 @@ impl Trig {
                 t,
             )
         };
+        // `w − a·(w·a)`, where [`square_to`] divides by `|a|²`: the axis is
+        // a `UnitVec3`, unit to its enclosure, so the two agree, and this
+        // spelling keeps each coefficient a polynomial in the curve's.
         let radial = |o: Point3<Interval>, axis: Vec3<Interval>| {
             let perp = |w: Vec3<Interval>| w - axis * w.dot(axis);
             (perp(self.c - o), perp(self.a), perp(self.b))
@@ -15345,11 +15344,12 @@ fn left_is_above(forward: bool, column: Axis) -> bool {
 // --------------------------------------------------------- separators
 
 /// A face's analytic carrier as a function of space, in metres, zero on
-/// the carrier (the face's nappe, on a cone). Each is a distance from the
-/// carrier's axis, centre, nappe or spine, less a radius, so a difference
-/// in it is a length ([`Psi::lipschitz`]); `geom_core::spline::compose`'s
-/// implicit forms are residuals in metres² or metres⁴, whose values are
-/// not.
+/// the carrier (the face's nappe, on a cone), of unit gradient: a plane's
+/// signed distance, a cone's offset from its nappe (`ρ·cos α − ν·h·sin α`),
+/// and a distance from a cylinder's axis, a sphere's centre or a torus's
+/// spine circle less a radius. So a difference in it is a length
+/// ([`Psi::lipschitz`]); `geom_core::spline::compose`'s implicit forms
+/// are residuals in metres² or metres⁴, whose differences are not.
 #[derive(Clone, Copy, Debug)]
 enum Implicit {
     Plane {
@@ -16738,8 +16738,9 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
                 minor: ring.minor_radius(),
             }
         }
-        // The distance to the spine less `r` vanishes on the whole
-        // meridian circle, the sheet the face is not on included.
+        // On a spindle the distance to the spine less `r` vanishes on the
+        // apple sheet alone and is negative on both sides of the lemon
+        // sheet, so a face on the lemon would be read inside it.
         Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
     })
 }
@@ -47459,6 +47460,8 @@ mod rate_rows {
             Vec3::new(self.next() * s, self.next() * s, self.next() * s)
         }
     }
+    /// The major radius of [`carriers`]' torus.
+    const SPINE: f64 = 1.25;
     const D: [f64; 3] = [0.36, -0.48, 0.8];
     const O: [f64; 3] = [1.5, -2.25, 0.75];
     fn d() -> Vec3<f64> {
@@ -47521,7 +47524,7 @@ mod rate_rows {
                 Psi::Carrier(Implicit::Torus {
                     c: op,
                     axis,
-                    major: iv0(1.25),
+                    major: iv0(SPINE),
                     minor: iv0(0.5),
                 }),
             ),
@@ -47533,7 +47536,7 @@ mod rate_rows {
         let w = q - o();
         let h = w.dot(d());
         let rho = (w - d() * h).norm();
-        rho >= away && (rho - 1.25).hypot(h) >= 0.1
+        rho >= away && (rho - SPINE).hypot(h) >= 0.1
     }
 
     /// **At a point, each carrier's rate is the derivative of its own
@@ -54493,6 +54496,38 @@ mod tied_rows {
         assert_eq!(read(None), EndRead::Never, "no run");
         assert_eq!(end_exit(read(None), false), EndExit::Refuse, "no run");
     }
+    /// **An end against a torus's carrier**: the ring `(2, ½)` about `z`
+    /// as the separator, against the cylinder of radius `2.5` about the
+    /// same axis, tangent to it along the outer equator (the shared
+    /// edge, a wedge-0 end): the cylinder above the equator curves off
+    /// the tube at second order (`ψ ≈ h²/2r`), read apart by the torus's
+    /// `second` ([`end_parted`]); a cylinder of radius `2.5 + 0.02`, its
+    /// side off the tube, is not. Red if the torus's `second` drops its
+    /// half-plane term (along the axis it is all of it).
+    #[test]
+    fn a_cylinder_tangent_to_a_torus_along_its_equator_is_read_apart_at_second_order() {
+        let psi = Psi::Carrier(Implicit::Torus {
+            c: p3(0.0, 0.0, 0.0),
+            axis: geom_core::UnitVec3::exact_z(),
+            major: iv0(2.0),
+            minor: iv0(0.5),
+        });
+        let read = |radius: f64| {
+            let c = cylinder(p3(0.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), radius);
+            let zero = Zero::Side(
+                Side::YLo,
+                Along {
+                    edges: vec![key(1)],
+                    ..Along::default()
+                },
+            );
+            let other = Presentation::Of(Box::new(piece(&c, (0.0, 0.01), (0.0, 0.05), zero)));
+            end_parted(&psi, &other, key(1), fixture_lever(iv0(1.0)), band())
+        };
+        assert!(read(2.5), "tangent along the equator: read apart");
+        assert!(!read(2.52), "a side off the tube: not on the separator");
+    }
+
     /// A side through the vertex ([`Zero::Through`]), the tie's vertex.
     fn through(s: Side) -> Zero {
         Zero::Through(s, Along::default(), key(1))
@@ -56727,7 +56762,9 @@ mod torus_carrier_rows {
     /// spine less `r` vanishes on the meridian circle's whole, so on the
     /// sheet the face is not on too. The ring's `ψ` reads zero on the
     /// tube, `−r` on the spine and `√(R² + h²) − r` on the axis: red if
-    /// the radii are swapped or a sheet is read as a ring.
+    /// the radii are swapped or a sheet is read as a ring. Read as a ring,
+    /// a spindle's `ψ` is zero on its apple sheet alone and negative on
+    /// both sides of its lemon sheet, which the last assert shows.
     #[test]
     fn a_ring_torus_is_a_separator_and_a_spindle_sheet_is_not() {
         let ring = Surface::Torus {
@@ -56757,6 +56794,28 @@ mod torus_carrier_rows {
                 "a sheet of R = {major}, r = 1 read as a separator"
             );
         }
+        // Why: the spindle's radii read as a ring's sign a meridian-plane
+        // cell straddling the lemon sheet (`ρ = ¾` for `R = ¼`, `r = 1`).
+        let apple = Psi::Carrier(Implicit::Torus {
+            c: pt(zero()),
+            axis: geom_core::UnitVec3::exact_z(),
+            major: iv0(0.25),
+            minor: iv0(1.0),
+        });
+        let meridian = Surface::Plane {
+            frame: geom::Frame::new(
+                pt(zero()),
+                Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+        };
+        let across = cell(&meridian, (0.74, 0.76), (-0.01, 0.01));
+        let arm = super::presentation_rows::arm(1.0);
+        assert_eq!(
+            signed(&apple, None, &across, None, arm, band()),
+            Some(Sign::Negative),
+            "a cell straddling the lemon sheet read wholly inside"
+        );
     }
 
     /// The ring `(2, ½)` about `z` through the origin, as the carrier arm
@@ -56855,6 +56914,189 @@ mod torus_carrier_rows {
                 "the tangent plane, a cell {what}"
             );
         }
+    }
+
+    /// **The quartic's three spellings agree**: `Trig::psi`'s (read at a
+    /// point of a curve held at that point, times its divisor),
+    /// `geom_core`'s `ImplicitSurface::Torus` and `CanonicalSurface::Torus`
+    /// (each composed along a degree-1 curve at the point), and the
+    /// closed form `(|w|² + R² − r²)² − 4R²ρ²`, at points on, inside and
+    /// outside the tube, to 1e-9 relative. Red if the certificate's
+    /// coefficients drift from the polynomial both of the others spell.
+    #[test]
+    fn the_torus_quartic_reads_alike_in_its_three_spellings() {
+        use geom_core::spline::compose::{
+            CanonicalSurface, CurveCertData, ImplicitSurface, canonical_composite,
+            implicit_composite,
+        };
+        let psi = upright();
+        let kv = geom_core::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("knots");
+        let weights = [1.0, 1.0];
+        for q in [
+            Vec3::new(2.5, 0.0, 0.0),
+            Vec3::new(1.2, 0.9, 0.3),
+            Vec3::new(-0.4, 2.2, -0.45),
+            Vec3::new(0.1, -0.2, 0.05),
+        ] {
+            let w2 = q.norm_squared();
+            let rho2 = q.x * q.x + q.y * q.y;
+            let closed = (w2 + BIG * BIG - SMALL * SMALL).powi(2) - 4.0 * BIG * BIG * rho2;
+            let held = Trig {
+                c: pt(q),
+                a: zero().map(iv0),
+                b: zero().map(iv0),
+            };
+            let divisor = SMALL * (BIG - SMALL) * (BIG + SMALL);
+            let trig = held.psi(&psi, iv0(0.0)).expect("a torus reads").hi() * divisor;
+            let coords: Vec<Vec<Interval>> =
+                [q.x, q.y, q.z].iter().map(|&x| vec![iv0(x); 2]).collect();
+            let data = CurveCertData::new(&kv, &weights, &coords).expect("a curve at the point");
+            let implicit = implicit_composite(
+                &data,
+                &ImplicitSurface::Torus {
+                    center: [0.0; 3],
+                    axis: [0.0, 0.0, 1.0],
+                    major_radius: BIG,
+                    minor_radius: SMALL,
+                },
+            )
+            .expect("composes")
+            .bound();
+            let canonical = canonical_composite(
+                &data,
+                &CanonicalSurface::Torus {
+                    major: iv0(BIG),
+                    minor: iv0(SMALL),
+                },
+            )
+            .expect("composes")
+            .bound();
+            let near = |x: f64| (x - closed.abs()).abs() <= 1e-9 * closed.abs().max(1.0);
+            assert!(
+                near(trig)
+                    && near(implicit.lo().abs().max(implicit.hi().abs()))
+                    && near(canonical.lo().abs().max(canonical.hi().abs())),
+                "at {q:?}: closed {closed}, Trig::psi {trig}, ImplicitSurface {implicit:?}, \
+                 CanonicalSurface {canonical:?}"
+            );
+        }
+    }
+
+    /// **Item: the bound where `R − r` is small, near the centre**, where
+    /// `d̄² − r²` is least (`R² − r²` at the centre) and the divisor is
+    /// tight: the ring `(1.1, 1)` about `z`, read along circles of radius
+    /// `0.02`, `0.05` and `0.08` about the centre in the equatorial plane.
+    /// Each reading holds `|ψ|` at a point of `t` and is at most the exact
+    /// factor times it. Red if the divisor is read as `r·R²`, which this
+    /// close to the centre falls under `|ψ|`.
+    #[test]
+    fn the_bound_holds_near_the_centre_of_a_ring_barely_a_ring() {
+        let (big, small) = (1.1, 1.0);
+        let psi = Psi::Carrier(Implicit::Torus {
+            c: pt(zero()),
+            axis: geom_core::UnitVec3::exact_z(),
+            major: iv0(big),
+            minor: iv0(small),
+        });
+        for rho in [0.02, 0.05, 0.08] {
+            let image = Trig {
+                c: pt(zero()),
+                a: Vec3::new(iv0(rho), iv0(0.0), iv0(0.0)),
+                b: Vec3::new(iv0(0.0), iv0(rho), iv0(0.0)),
+            };
+            for t in [0.0, 1.3, 2.9] {
+                // On the equator at distance `ρ` from the axis: `d = R − ρ`,
+                // `d̄ = R + ρ`.
+                let (d, far) = (big - rho, (big + rho).powi(2));
+                let truth = (d - small).abs();
+                let factor =
+                    (d + small) * (far - small * small) / (small * (big * big - small * small));
+                let read = image.psi(&psi, iv0(t)).expect("a torus reads");
+                assert!(
+                    truth <= read.hi() * (1.0 + 1e-9)
+                        && read.hi() <= truth * factor * (1.0 + 1e-9) + 1e-12,
+                    "ρ = {rho} at t = {t}: |ψ| {truth}, read {read:?}, factor {factor}"
+                );
+            }
+        }
+    }
+
+    /// A meridian-plane cell outside the tube whose `XLo` side is the
+    /// zero `Zero::Curve` along the meridian circle of radius `r + off`
+    /// about the spine's point `(R, 0, 0)`, the face leaving it outward.
+    fn meridian_curve(surface: &Surface<Interval>, off: f64, k: f64) -> Presented<'_> {
+        let rho = SMALL + off;
+        let image = Trig {
+            c: pt(Vec3::new(BIG, 0.0, 0.0)),
+            a: Vec3::new(iv0(rho), iv0(0.0), iv0(0.0)),
+            b: Vec3::new(iv0(0.0), iv0(0.0), iv0(-rho)),
+        };
+        let chart = ChartCurve::harmonic_for_tests(Harmonic {
+            p0: [iv0(0.0); 2],
+            pa: [iv0(rho), iv0(0.0)],
+            pb: [iv0(0.0), iv0(rho)],
+            pl: [iv0(0.0); 2],
+        });
+        Presented {
+            surface,
+            map: Map::Chart,
+            x: (rho, rho + k),
+            y: (-k, k),
+            zero: Zero::Curve(
+                Side::XLo,
+                Box::new(Curved {
+                    form: Form::Harmonic {
+                        chart,
+                        image: Box::new(image),
+                    },
+                    t: (-k / rho, k / rho),
+                    along: Along::default(),
+                    past: None,
+                    run: None,
+                }),
+            ),
+            corner: false,
+            cache: Cache::default(),
+        }
+    }
+
+    /// **Item: a face whose zero curve lies off the torus by a few bands
+    /// is not read as leaving it** (the carrier arm's live reading,
+    /// [`sign_on`] with no plane listed, `Zero::Curve` → [`Trig::psi`]):
+    /// a meridian-plane cell outside the tube whose zero side is the
+    /// meridian circle grown by `4 × band.escalate()` reads nothing, while
+    /// the cell whose zero side is the meridian itself departs the torus,
+    /// positive. No body puts a plane face's shared curve a few bands off
+    /// a torus through a door (each boolean cuts there), so this is the
+    /// arm's own reading of one
+    /// (`work/embed/a-plane-face-sharing-a-curve-with-a-torus-face-a-few-bands-off-it-has-no-body-row.md`).
+    /// Red if `ψ` along a conic image reads a curve off the torus as on
+    /// it (`Trig::psi`'s torus arm answering zero).
+    #[test]
+    fn a_plane_cell_whose_zero_curve_is_off_the_torus_is_not_read_as_leaving_it() {
+        let psi = upright();
+        let meridian = Surface::Plane {
+            frame: geom::Frame::new(
+                pt(Vec3::new(BIG, 0.0, 0.0)),
+                Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+        };
+        let k = 1e-3;
+        let on = meridian_curve(&meridian, 0.0, k);
+        assert!(
+            matches!(
+                sign_on(&psi, None, &on, None, band()),
+                Some(Departs::At(Sign::Positive, _))
+            ),
+            "the meridian itself: the cell leaves the torus outward"
+        );
+        let off = meridian_curve(&meridian, 4.0 * band().escalate(), k);
+        let read = sign_on(&psi, None, &off, None, band());
+        assert!(
+            read.is_none(),
+            "a curve four escalations off the torus read as on it: {read:?}"
+        );
     }
 
     /// The exact factor `|Q|/|ψ|` over the bound's divisor:

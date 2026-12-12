@@ -226,8 +226,8 @@ fn the_pierced_ring_waits_on_its_caps_plane() {
 
 /// **Where the pierced ring is embedded**: the bar's sides are the parts
 /// of its side planes outside the solid torus, so they meet the torus
-/// only on the spirics they share, and the torus's carrier parts them
-/// where the walk reaches those pairs before a cap's. As built at `f64`
+/// only on their own boundary, and the torus's carrier parts the pairs
+/// where the walk reaches them before a cap's. As built at `f64`
 /// at every ε; at 1e-6, turned or mirrored at `f64` and turned at
 /// `Interval` too.
 fn pierced_holds(scalar: &str, pose: &str) -> bool {
@@ -282,8 +282,8 @@ fn notched_by<T: Scalar + Real>(w: f64, bar_first: bool) -> AtRestBody<T> {
 /// **The fat ring's wide corner bar differences are embedded in every
 /// pose, at both scalars.** The bar less the ring: each of its plane
 /// faces is the part of a bar face outside the solid torus, so it meets
-/// the torus only along the spirics they share, and the torus's carrier
-/// parts them.
+/// the torus only on its own boundary; the pairs the torus's carrier
+/// parts there meet at a vertex alone (a `Zero::Point` read).
 /// The ring less the bar holds a torus run that turns about square at its
 /// vertex (a spiric and the next edge, meeting square on the tube),
 /// signed by the graph over a direction square to both faces' leaving
