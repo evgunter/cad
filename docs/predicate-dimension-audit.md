@@ -1274,7 +1274,11 @@ Flagged, NOT fixed here (dispositions):
   the presentation's ε concessions (`injective`'s *The ε
   concessions*): points of the face within a few ulps, in the chart, of
   a line its boundary is placed on, within the band of a corner's other
-  edge or of a vertex, or within `4ε` of a joint. Read off the cells,
+  edge or of a vertex, or within `4ε` of a joint. A sphere face's cell
+  that holds the face at most at a pole is read the same way as the
+  cover over its sliver there (`injective::sphere_pole_slivers`): its
+  band off the poles is shown clear of the boundary's chart boxes and
+  its station placed off the face by the point door, at the band. Read off the cells,
   `L` bounds the cells' separation from below. Read off the parts, it
   bounds from below the separation of the face points the parts keep,
   and the faces' separation only to within those few ε (`clearance`'s
