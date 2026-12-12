@@ -477,13 +477,13 @@ fn edge_named(ev: &Evaluation<f64>, node: RecipeNodeId, a: [f64; 3], b: [f64; 3]
 /// **The mitre leaves the battery** (§11 row 5). A box with both rims
 /// filleted turns at its eight corners: the fillet holds eight
 /// `CommonFoot` rows, each naming the two rim edges that turn there
-/// by the box's own names, and each is unproven: the two edges are two
-/// constructions, and replayed with every variable a symbol neither of
-/// the turn's readings — the gap between its two bands' feet and the
-/// overrun chord — is reduced to the zero polynomial
+/// by the box's own names. The two edges are two constructions, and
+/// replayed with every variable a symbol the turn's reading — the gap
+/// between its two bands' feet and the overrun chord — is the zero form
+/// in lowest terms, so the door proves each and nothing is reported
 /// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`).
 #[test]
-fn a_filleted_box_records_one_unproven_turn_per_corner() {
+fn a_filleted_box_proves_its_turn_at_every_corner() {
     let doc = ProfileDoc::empty_derived("coincide-mitre", Tol::witness());
     let (doc, the_box) = block(doc, (0.0, 2.0), (0.0, 1.5), 1.0);
     let ev = run(&doc);
@@ -521,17 +521,12 @@ fn a_filleted_box_records_one_unproven_turn_per_corner() {
     let proved = proofs(&doc, fillet, &got);
     assert_eq!(
         replays(&proved),
-        [Some(coincide::Unreplayed::Numeric); 8],
-        "the door takes each turn, and its margin is not shown the zero polynomial \
+        [None; 8],
+        "the door proves each turn: its margin is the zero form in lowest terms \
          (work/sym/the-mitres-feet-distance-freezes-at-sym.md)"
     );
-    assert_eq!(
-        recourses(&proved),
-        [Some(coincide::Recourse::Budget); 8],
-        "the feet distance freezes on the door's budget, which is no value computed apart \
-         from the variables: the recourse names the budget"
-    );
-    assert_eq!(unproven(&doc, &ev).len(), 8);
+    assert_eq!(recourses(&proved), [None; 8]);
+    assert!(unproven(&doc, &ev).is_empty());
 }
 
 /// **A supplementary chamfer's turn reaches the door unproven.** The
@@ -1646,6 +1641,7 @@ fn a_union_records_a_vertex_touch_once() {
 
 /// **The door's cost on `node`'s rows, measured**: the deferred replay,
 /// then each row's margin discharged, with its time and its DAG's size,
+/// and for a row left unproven its forms and the nodes they froze,
 /// in the door's own session (`coincide::with_replay_session`); a dial
 /// opens another, at `TERMS` terms (the door's 256 unset) and without
 /// the drive's retry ladder under `NORETRY`. Release builds;
@@ -1689,6 +1685,9 @@ fn measure_rows(doc: &ProfileDoc, node: RecipeNodeId) {
             if !d {
                 for f in deferred::render(r.margin) {
                     eprintln!("  FORM {f}");
+                }
+                for f in deferred::explain_frozen(r.margin, 3) {
+                    eprintln!("  FROZE {f}");
                 }
             }
         }
@@ -1948,8 +1947,7 @@ fn proved_rows(
 }
 
 /// **The at-rest rows of `doc`'s `⊔`s**: the world product's, then each
-/// other `⊔`'s that gathered, each under the placement of the first of
-/// its two copies.
+/// other `⊔`'s that gathered, each under its first copy's node.
 fn at_rest_rows(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<(RecipeNodeId, NamedCoincidence)> {
     let Ok(product) = editor_core::product_recorded(doc, ev, Tol::witness()) else {
         return Vec::new();
@@ -1964,12 +1962,7 @@ fn at_rest_rows(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<(RecipeNodeId, Na
                 .filter_map(|assemble| assemble.gather.as_ref().ok())
                 .flat_map(|gathered| gathered.coincidences.iter()),
         )
-        .map(|r| {
-            let node = doc
-                .operation_of(r.copies.0.var)
-                .expect("a gathered copy is a placement's output");
-            (node, r.row.clone())
-        })
+        .map(|r| (r.copies.0.node, r.row.clone()))
         .collect()
 }
 
@@ -2062,8 +2055,8 @@ fn an_unproven_row_says_why_the_replay_left_it() {
             "with every variable a symbol, neither the carriers' verdict nor the deciding \
              margin is shown identically zero within the door's budget",
             "the row is not replayed with every variable a symbol",
-            "the row stands on a part, and the replay with every variable a symbol resolves no \
-             part",
+            "the row stands on a part, which the replay with every variable a symbol does not \
+             read through",
         ]
     );
 }
@@ -2961,7 +2954,7 @@ fn two_copies_on_one_axis_glue_their_walls_on_one_axis() {
     let (rows, lines) = door_lines(&cd);
     let walls = "SameOpposite CarrierLadder unproven/Numeric/OneConstruction";
     let on = "OnCarrier VertexFusion unproven/Numeric/OneConstruction";
-    let meet = "Meet VertexFusion unproven/Numeric/Budget";
+    let meet = "Meet VertexFusion unproven/Numeric/OneConstruction";
     assert_eq!(
         lines,
         [
@@ -3026,11 +3019,10 @@ fn two_copies_on_one_axis_glue_their_walls_on_one_axis() {
     let walls = "SameOpposite CarrierLadder CarrierVerdict";
     let on = "OnCarrier VertexFusion MarginIdentity";
     let meet = "Meet VertexFusion unproven/Numeric/OneConstruction";
-    let budget = "Meet VertexFusion unproven/Numeric/Budget";
     assert_eq!(
         lines,
         [
-            walls, on, on, meet, meet, walls, budget, budget, on, on, meet, meet, budget, budget,
+            walls, on, on, meet, meet, walls, meet, meet, on, on, meet, meet, meet, meet,
         ],
         "with one radius the walls are one axis and one radius"
     );
@@ -3340,13 +3332,14 @@ fn the_balls_interval_union_encloses_its_closed_form_under_a_bounded_pad() {
 /// flush, and its abutting walls opposed, are flush through the cubes'
 /// heights and the slides' values, no mate's statement: the door reads
 /// each residual whole, a function of the variables it does not show
-/// zero, and names one construction as the recourse; three of the
-/// four pairs' residuals pass the term budget, and the door names the
-/// budget. With the union's members named in the other order the same
-/// rows are proven. The two literal lists pin what the union records
-/// today, the abutting pair's reason included, which is not the same in
-/// the two orders; why is held by
-/// `work/boxfinish/an-unproven-plane-pairs-recourse-follows-operand-order-under-the-term-budget.md`.
+/// zero, and names one construction as the recourse. Each pair's
+/// residual is the two planes' gap over the faces' boundary points,
+/// affine in them, held in lowest terms, and fits the door's budget in
+/// either order of the union's members, so no row names the budget (it
+/// once did, and followed the order:
+/// `work/boxfinish/an-unproven-plane-pairs-recourse-follows-operand-order-under-the-term-budget.md`).
+/// With the members named in the other order the same rows are proven
+/// and the rows read in another order; the two literal lists pin both.
 /// The world's `⊔`
 /// records the union's base, which the union mints from the two, on the
 /// floor's top at rest, and the carrier verdict proves it: the base and
@@ -3369,9 +3362,9 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
         [
             flush,
             "SameOriented PlaneLadder SameConstruction",
-            "SameOriented PlaneLadder unproven/Numeric/Budget",
-            "SameOpposite PlaneLadder unproven/Numeric/Budget",
-            "SameOriented PlaneLadder unproven/Numeric/Budget",
+            flush,
+            "SameOpposite PlaneLadder unproven/Numeric/OneConstruction",
+            flush,
             on,
             on,
             on,
@@ -3400,8 +3393,8 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
         [
             flush,
             "SameOriented PlaneLadder SameConstruction",
-            "SameOriented PlaneLadder unproven/Numeric/Budget",
-            "SameOriented PlaneLadder unproven/Numeric/Budget",
+            flush,
+            flush,
             "SameOpposite PlaneLadder unproven/Numeric/OneConstruction",
             on,
             on,
@@ -3409,7 +3402,7 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
             on,
             census,
         ],
-        "the members exchanged: the abutting pair's recorded residual fits the budget"
+        "the members exchanged: every residual fits the budget"
     );
     let at_rest: Vec<String> = at_rest_rows(&cd.doc, &ev)
         .iter()

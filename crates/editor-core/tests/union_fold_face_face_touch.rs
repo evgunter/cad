@@ -649,26 +649,32 @@ fn a_cut_whose_crescent_is_material_refuses_its_missing_cusp_edges_at_the_node()
     );
 }
 
-/// **A record past the certifier's set is held on its citation, and the
-/// union names tier 3** (`[topology.tiers]`). The leaning rod on the
-/// plate alone: the census confirms the tangency over the pair's own
-/// extent, and the union is tier 3′ over its records. With the 298-long
-/// neighbour merged into the plate's face, no closed-form tangent locus
-/// spans the merged face, so the census has no lane that reads the
-/// recorded pair: the union holds the record as its fold step cited it,
-/// and its bar is tier 3
-/// (`work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`).
-/// Red where the gate refuses a record no lane reads, or where it holds
-/// one and still names tier 3′.
+/// **A tangency recorded over a merged face confirms where it lies,
+/// and the union names tier 3′** (`[topology.tiers]`). The leaning rod
+/// on the plate alone, and with the 298-long neighbour merged into the
+/// plate's face: the census reads the two carriers where both faces
+/// can meet, a ball about their covers' meet's box centre out to the
+/// nearer face's far point, which the neighbour does not lengthen, so the tangency it confirms over the pair's own extent
+/// it confirms over the merged face too. Red where the carriers are read
+/// across the merged face's whole length: there the rod's lean reads as
+/// a definite tilt and the record is contradicted.
 #[test]
-fn a_record_no_lane_reads_is_held_at_tier_3() {
+fn a_tangency_recorded_over_a_merged_face_confirms_at_tier_3_prime() {
     let (doc, plate) = plate();
     let (doc, rod) = leaning_rod(doc, plate, 0.1 * Tol::witness().eps());
     let (doc, long) = block_on(doc, plate, (2.0, 300.0), (-2.0, 2.0), 0.0, 1.0);
     for (what, members, bar) in [
         ("plate, rod", vec![plate, rod], topo::Bar::Tier3Prime),
-        ("plate, long, rod", vec![plate, long, rod], topo::Bar::Tier3),
-        ("rod, plate, long", vec![rod, plate, long], topo::Bar::Tier3),
+        (
+            "plate, long, rod",
+            vec![plate, long, rod],
+            topo::Bar::Tier3Prime,
+        ),
+        (
+            "rod, plate, long",
+            vec![rod, plate, long],
+            topo::Bar::Tier3Prime,
+        ),
     ] {
         let (doc, u) = union_over(doc.clone(), &members);
         let ev = run(&doc);

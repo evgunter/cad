@@ -345,7 +345,9 @@ fn cylinder_about(axis: Vec3<f64>, u_ref: Vec3<f64>) -> Surface<f64> {
 /// A carrier along one Steinmetz branch through the point where the
 /// other branch crosses it: on both cylinders exactly, transverse at
 /// every schedule sample, and two arcs of the pair's crossing inside
-/// any tube around it. The door refuses on the tube.
+/// any tube around it. The door refuses on the tube: the box at the
+/// crossing holds zero in its enclosure, so the tube escalates, or a rung
+/// that is a graph is not one arc.
 #[test]
 fn a_carrier_through_a_crossing_of_two_branches_refuses_on_the_tube() {
     let carrier = steinmetz_arc(0.4, 0.3);
@@ -358,14 +360,11 @@ fn a_carrier_through_a_crossing_of_two_branches_refuses_on_the_tube() {
         let on = |r: f64| (r - 1.0).abs() < 1e-14;
         assert!(on(p.x.hypot(p.z)) && on(p.y.hypot(p.z)), "on both: {p:?}");
     }
-    let tube = |e: &CertifyError| {
-        matches!(
-            e,
-            CertifyError::AnalyticRung3(
-                AnalyticRung3Refusal::TubeStraddles { .. }
-                    | AnalyticRung3Refusal::TubeNotOneArc { .. }
-            )
-        )
+    let tube = |e: &CertifyError| match e {
+        CertifyError::AnalyticRung3(r) => {
+            r.tube_straddled() || matches!(r, AnalyticRung3Refusal::TubeNotOneArc { .. })
+        }
+        _ => false,
     };
     let at_construction = certify(&carrier, s1, s2).map(|_| ());
     assert!(
@@ -475,7 +474,7 @@ fn an_edges_limbs_read_only_its_own_interval_of_the_carrier() {
 /// is rational with unequal weights, and no piece of it has `f64`
 /// weights at an enclosure scalar, so the tube reads the whole carrier
 /// (`edge_nurbs`'s `edge_piece`): an edge over a stretch clear of the
-/// crossing still reads it, and refuses on the crossing's verdict —
+/// crossing still reads it, and escalates on the crossing's straddle —
 /// sound, conservative, and filed
 /// (`work/pcert/the-tube-reads-a-rational-carriers-whole-net.md`).
 #[test]
@@ -488,12 +487,7 @@ fn a_rational_carriers_tube_reads_its_whole_net() {
     for stretch in [(0.0, 1.0), (0.0, 0.3), (0.7, 1.0)] {
         let got = certify_over(&carrier, stretch, s1.clone(), s2.clone());
         assert!(
-            matches!(
-                got,
-                Err(CertifyError::AnalyticRung3(
-                    AnalyticRung3Refusal::TubeStraddles { .. }
-                ))
-            ),
+            matches!(&got, Err(CertifyError::AnalyticRung3(r)) if r.tube_straddled()),
             "{stretch:?}: {got:?}"
         );
     }

@@ -59,6 +59,9 @@ use crate::validate::decide;
 ///
 /// No dual meets the bound, and neither does a `Sym` over one.
 fn at_place<V: Real<Value = V>>(x: f64) -> V {
+    // from_computed: place-step — spline_wall::at_place: a foot's parameter or a span end between
+    //   two feet, stepped inside the wall's own readings, which exist only at a scalar with no
+    //   tangent (V: Real<Value = V>)
     V::from_computed(x)
 }
 

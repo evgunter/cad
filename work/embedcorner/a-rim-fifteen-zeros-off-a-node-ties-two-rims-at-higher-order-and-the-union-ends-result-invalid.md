@@ -1,12 +1,14 @@
 ---
 id: a-rim-fifteen-zeros-off-a-node-ties-two-rims-at-higher-order-and-the-union-ends-result-invalid
 kind: issue
-title: A cap fifteen zeros off a node ties two rims at higher order that are not one circle, and the union ends ResultInvalid (bisector_nodes slow row red on main)
-status: dispatched
+title: A cap fifteen zeros off a node ties a rim arc and a line at a lune's corner, and the union ends ResultInvalid as a kernel fault (bisector_nodes slow row red on main)
+status: closed
+pr: 8269
+branch: embedcorner/gate-standing
 opened: 2026-12-04
 priority: P1
 cost: M
-branch: embedcorner/gate-standing
+closed: 2026-12-09
 ---
 
 
@@ -33,12 +35,19 @@ not read the two rims as one circle: the cap stands 15 band-zeros off
 the node, past the one-curve reading's band. So the branch leaves this
 row as main has it.
 
-**What refuses:** tier 3's tied vertex (`tied_vertex::settle`). At the
-union's vertices near the node, two rim arcs leave along one ray and
-part, if at all, below the band at their arm: the parting reads Zero at
-both bounds, `HigherOrder`. They are two circles, not one, so no lane
-reads them as an overlap, and the tie is not jet-determinate
-(`docs/DESIGN.md` `[topology.tiers]`). The boolean returns the
+**What refuses:** tier 3's tied vertex (`tied_vertex::settle`). `B`'s
+rim crosses `A`'s wall twice, `2d` apart, and between the crossings
+bulges out of it by `d²/2`, so a union keeps a lune of `B`'s cap: a
+face between the rim arc and the straight line where the cap's plane
+cuts `A`'s wall. At each crossing the lune's two edges, **a circle and
+a line** (not two circles, as this row first said), leave along one
+ray. Their relative curvature is 1, so they part at second order; the
+parting reads Zero at both bounds of the arm only because the arm,
+`2d`, is short (`HigherOrder`, whose sentence "the two curve alike"
+is false here). At 30000 zeros the same width reads in band
+(`InBand`). The two refusals below are one width read either side of
+ε (`design/rim-near-a-node.md` on
+`embedcorner/design-rim-near-a-node-a` and `-b`). The boolean returns the
 finished body's refusal as `ResultInvalid`, which the row counts as a
 kernel fault. Its doc asks that every pose build at the closed forms or
 refuse with one kind of refusal.
@@ -76,3 +85,5 @@ hosted run (a mesh unit that reaches no Boolean code). No open row named
 it before this section; whether it is this row's tie or a neighbour of
 it is this row's owner's to say.
 
+
+**Closed (2026-12-09) by PR 8269** (`embedcorner/gate-standing`, merged `ce6be96014`). The rim row `a_rim_near_a_node_answers_alike_in_either_operand_order` now pins each offset exactly. Every refusing cell asserts its class: `Limit` (row 2) where the lune's width reads Zero, and `Margin` (row 1) where it reads in band. The intersections and the other difference build at their closed forms. `an_edge_near_a_node_crosses_through_the_bisector_planes` passes: its cells stand `Limit` on `Narrow(Zero)`. `the_near_node_poses_at_the_witness_band`, still red on main, is held by `work/green/main-red-the-near-node-poses-at-the-witness-band-again.md`.

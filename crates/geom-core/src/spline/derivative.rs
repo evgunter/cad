@@ -199,7 +199,7 @@ pub const QUOTIENT_MAX_DEGREE: usize = super::pieces::BINOMIAL_EXACT_MAX;
 /// `lo = u_{i+1}` to `hi = u_{i+p+1}`.
 #[must_use]
 pub fn span_derivative_scale<T: Real>(p: usize, lo: T, hi: T) -> T {
-    let p = T::count(p);
+    let p = T::integer(p);
     p / (hi - lo)
 }
 
@@ -432,6 +432,9 @@ impl<T: Real, const D: usize> Vector<T, D> {
         if k == 1.0 {
             self
         } else {
+            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a count held as f64:
+            //   an exact binomial integer (the quotient bound's Bernstein product and elevation
+            //   weights; QUOTIENT_MAX_DEGREE keeps every one below 2^53)
             self * T::from_f64(k)
         }
     }
@@ -452,6 +455,9 @@ impl<T: Real, const D: usize> Vector<T, D> {
         if k == 1.0 {
             self
         } else {
+            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a count held as f64:
+            //   an exact binomial integer (the quotient bound's Bernstein product and elevation
+            //   weights; QUOTIENT_MAX_DEGREE keeps every one below 2^53)
             let k = T::from_f64(k);
             Self(self.0.map(|x| x / k))
         }

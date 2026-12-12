@@ -223,7 +223,7 @@ def build_full(t_off, label):
     indeterminate zone (ParamSpan / interval_span_forward escalation),
     refusing the whole solid at default eps -- a circle's span is
     ANGULAR, so the full-circle authoring is the route that can reach
-    the mesh walk at all."""
+    the mesher at all."""
     t_full = math.pi / 2.0 - t_off
     h = R * math.sin(B)
     rc = R * math.cos(B)

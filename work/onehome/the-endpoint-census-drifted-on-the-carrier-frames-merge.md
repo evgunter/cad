@@ -2,7 +2,8 @@
 id: the-endpoint-census-drifted-on-the-carrier-frames-merge
 kind: issue
 title: The certified endpoint census drifted on main: four files read more than their rows pin
-status: open
+status: closed
+closed: 2026-12-09
 priority: P2
 cost: C
 opened: 2026-11-21
@@ -64,3 +65,23 @@ row is re-counted to 11 / 3 with that disposition added to its note. Every
 other file the census walks matched its pin on this tree.
 
 - 2026-11-24 (sectcone, PR 7637): topo's `section_cert/ruling.rs` is deleted, and its rows in the gate tables with it; geom-brep's `pair_section/ruling.rs` is unchanged by that PR.
+
+## Closed
+
+2026-12-09. Each drift this row records was re-pinned on main: the census
+(`crates/geom-core/tests/certified_endpoint_census.rs`) holds rows for
+`step-import/src/recognize_curve.rs`, `step-import/src/on_built.rs`,
+`geom-brep/src/pcurve_cache/speed.rs`, `geom-brep/src/pair_section/ruling.rs`
+and `topo/src/props.rs`, and has been re-pinned many times since
+(`git log -- crates/geom-core/tests/certified_endpoint_census.rs`).
+
+The residue, why a red census reached main four times, is CIW's: the census
+is in the slow set (`.config/nextest.toml`'s `ci` filter names
+`certified_endpoint_census::every_production_endpoint_read_is_counted_and_dispositioned`),
+so a PR that moves a read without editing the census does not run it. That
+class is `work/ciw/a-stored-data-change-runs-none-of-the-slow-rows-that-read-it.md`
+(the canary of recurrently red pins and censuses) and
+`work/ciw/census-and-digest-pins-cost-a-fix-a-day-and-caught-eight-real-defects-in-a-month.md`;
+`work/ciw/tree-wide-source-censuses-in-the-slow-set-run-on-no-pr-that-moves-a-site.md`
+was closed into the first. `speed.rs`'s older reads stay
+`work/tesslane/the-chart-speed-bounds-endpoint-reads-are-undispositioned`.

@@ -9,8 +9,9 @@
 //! (`profile::RoleList::ALL`) is installed at module load, and each
 //! answers only on a handle whose verb's list holds it, so a handle
 //! answers exactly the roles its verb draws: `.leg` on a leg,
-//! `.run_in`, `.arc` and `.run_out` on a fillet or a fused verb,
-//! `.piece(k)` on a carrier form, and nothing on a binder.
+//! `.run_in` and `.arc` on a fillet, `.run_out` too on a fused verb
+//! that authors its arrival arc, `.piece(k)` on a carrier form, and
+//! nothing on a binder.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -97,7 +98,8 @@ impl Role {
         Self(pf::PieceRole::Arc)
     }
 
-    /// The run out of a fillet.
+    /// The run out of a fused verb that authors its arrival arc: that
+    /// arc.
     #[classattr]
     #[allow(non_snake_case, reason = "a class attribute spelled as its variant")]
     fn RunOut() -> Self {

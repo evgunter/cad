@@ -2,10 +2,11 @@
 id: main-red-the-guides-selecting-doctests-lack-a-pieces-member
 kind: issue
 title: main red (closure): the guide's selecting doctests build ProfileEdgeRef::Piece without its new member field
-status: open
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: E
+closed: 2026-12-07
 ---
 
 
@@ -29,3 +30,7 @@ so the PR merged green.
 **Done when** both examples spell `member: vec![]` (or a constructor
 that leaves it empty) and `cargo test -p pncad --doc` passes. That is
 the lane that made the change: the debt is PR 8505's.
+
+## Closed
+
+2026-12-07: already fixed on main by commit f04d5faa96 ("guide: the two Piece literals in selecting.md name their member"). Both literals spell `member: Vec::new()`.

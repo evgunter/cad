@@ -859,6 +859,16 @@ pub fn square_onto_the_start() -> Vec<Step<f64>> {
     steps
 }
 
+/// **A 10 mm square chain from the origin, closed on its start**:
+/// `at`, three `line_to` legs and a `line_to` the start — a closed
+/// path loop the editor's rows are exercised on.
+#[cfg(test)]
+pub fn square_path() -> Vec<Step<f64>> {
+    let mut steps = two_legs(0.0, 0.0);
+    steps.extend([line_to(0.0, 0.01), Step::LineTo(Target::Start)]);
+    steps
+}
+
 /// The vertices of [`square_onto_the_start`], and of every square the
 /// rows below draw from `(0, 0)`.
 #[cfg(test)]

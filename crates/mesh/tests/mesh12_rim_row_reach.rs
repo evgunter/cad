@@ -32,10 +32,9 @@
 //! on its loop's closure, `props_loop_closed`); at `Δv = 0` the
 //! door admits the face and the flux lane measures it under its bit —
 //! the two caps sum to the sphere's closed forms. `mesh::tessellate`
-//! refuses it typed either way: in the
-//! band on the shape door's escalation (`UnsupportedCurvedShape`), and
-//! at `Δv = 0` as `MeridianFreeCurvedFace`, the walk's own refusal of a
-//! loop with no meridian.
+//! refuses it typed either way, at the lift's door: as built the body
+//! stores no chart row (`DomainUnread { Gap }`), and minted, the cap's
+//! loop winds the chart round the pole (`DomainUnread { OuterOpen }`).
 //!
 //! Offsets are derived from the run's own ε: this file is on CI's
 //! `eps ∈ {default, 1e-6, 1e-12}` matrix.
@@ -326,43 +325,36 @@ fn the_shape_door_admits_the_rim_only_cap_and_the_flux_lane_reads_the_gap() {
 }
 
 /// **The mesh lane refuses the rim-only cap typed, at zero gap and in
-/// the band, by two different doors.** Both faces of the body are
-/// rim-only sphere caps, so `tessellate` answers for the first in arena
-/// order.
-///
-/// * **`Δv = 0`** — both doors in front of the walk admit the face, and
-///   the walk refuses it on its traversal kinds:
-///   `MeridianFreeCurvedFace`.
-/// * **`R·Δv = 1.5ε`** — the shape door escalates `props_rim_side`
-///   (the row above), and that escalation is what `tessellate` answers,
-///   as `UnsupportedCurvedShape`; the walk is never reached.
+/// the band, at one door.** Both faces of the body are rim-only sphere
+/// caps, so `tessellate` answers for the first in arena order. As built
+/// the body stores no chart row, and a face with none refuses `Gap`; with
+/// its rows minted, the cap's loop winds the chart once round the pole
+/// and refuses `OuterOpen`, at zero gap and in the band alike.
 #[test]
 fn the_mesh_lane_refuses_the_rim_only_cap_typed_at_zero_gap_and_in_the_band() {
+    use topo::pcurves::RingPlacementError as Door;
     let tol = Tol::witness();
     let first_face = |body: &Body<f64>| {
         let (first, _) = body.faces().next().expect("the body has two faces");
         first
     };
-
-    let one_rim = two_level_rim_cap(0.0).unwrap();
-    assert_eq!(
-        mesh::tessellate(&one_rim, 1e-4, tol).map(|_| ()),
-        Err(mesh::TessellateError::MeridianFreeCurvedFace {
-            face: first_face(&one_rim),
-            surface: geom::SurfaceKind::Sphere,
-        }),
-    );
-
-    let in_band = two_level_rim_cap(1.5 * tol.eps() / RS).unwrap();
-    let answered = mesh::tessellate(&in_band, 1e-4, tol).map(|_| ());
-    assert!(
-        matches!(
-            &answered,
-            Err(mesh::TessellateError::UnsupportedCurvedShape {
-                face,
-                source: PropsError::Escalated { cause, .. },
-            }) if *face == first_face(&in_band) && cause.predicate == Some("props_rim_side")
-        ),
-        "{answered:?}"
-    );
+    for gap in [0.0, 1.5 * tol.eps() / RS] {
+        let body = two_level_rim_cap(gap).unwrap();
+        let first = first_face(&body);
+        let got = mesh::tessellate(&body, 1e-4, tol).map(|_| ());
+        assert!(
+            matches!(&got, Err(mesh::TessellateError::DomainUnread { face, cause })
+                if *face == first && matches!(**cause, Door::Gap(_))),
+            "gap {gap:e}, as built: {got:?}"
+        );
+        let mut minted = body;
+        topo::mint_pcurves(&mut minted, tol)
+            .unwrap_or_else(|e| panic!("gap {gap:e}: the cap's rows mint: {e:?}"));
+        let got = mesh::tessellate(&minted, 1e-4, tol).map(|_| ());
+        assert!(
+            matches!(&got, Err(mesh::TessellateError::DomainUnread { face, cause })
+                if *face == first && matches!(**cause, Door::OuterOpen { .. })),
+            "gap {gap:e}, minted: {got:?}"
+        );
+    }
 }

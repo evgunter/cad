@@ -178,6 +178,7 @@ const COSURFACE: &str = "the swept traversal's cosurface decision, one row name 
 /// [`every_decision_renders_its_own_lever_and_no_other`]. Its
 /// completeness is checked against `BlendDecision::ALL`.
 const PAIRING: &[(BlendDecision, &str)] = &[
+    (BlendDecision::Size, sweep::blend::FILLET3_SIZE_RECOURSE),
     (
         BlendDecision::RadiusHeadroom,
         sweep::blend::FILLET3_RADIUS_RECOURSE,
