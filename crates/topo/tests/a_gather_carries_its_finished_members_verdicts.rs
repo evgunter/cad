@@ -640,20 +640,23 @@ fn a_gather_through_an_inversion_derives_and_refuses_its_image() {
     );
 }
 
-/// **A wide box of turns still carries, and a mirror still does not**:
-/// the guard against a motion that is no proper isometry reads its
-/// frame's enclosure of `(u × v) · w`, which a box of rotations widens
-/// (about `[0.30, 1.55]` for a `±0.6` rad turn at plain `Interval`) but
-/// which always holds `+1`. A `±0.6` and a `±0.8` rad turn, a turn over
-/// `[0.2, 1.0]` rad, and four joints of `±0.3` rad composed about two
-/// axes, each grafted as an arrival's motion, carry (PR 7723's delta read:
-/// past about `±0.45` rad the guard ended the carry). A wider box is
-/// refused before the guard, at the graft's session-box ask. The inversion
-/// row above holds the other side.
+/// **A box of turns whose sign certifies still carries**: the guard against
+/// a motion that is no proper isometry certifies the sign of its frame's
+/// `(u × v) · w` over the box (its enclosure's low end above zero), which a
+/// box of rotations widens. A `±0.6` rad turn (`[0.299, 1.549]` at plain
+/// `Interval` and at `Sym<Interval>` alike) and a turn over `[0.2, 1.0]`
+/// rad (`[0.186, 2.402]`) certify and carry. (A `±0.8` rad turn reads
+/// `[-0.038, 1.974]` and four joints of `±0.3` rad `[-0.579, 2.772]`: their
+/// carry is lost, the cost recorded on
+/// `work/boxfinish/rigid-motion-map-scalar-carries-a-mirror-as-a-rigid-motion.md`,
+/// and not pinned here.)
 #[test]
 fn a_gather_under_a_wide_box_of_turns_still_carries() {
     let tol = Tol::witness();
-    let carries = |motion: RigidMotion<Interval>, what: &str| {
+    for (lo, hi) in [(-0.6, 0.6), (0.2, 1.0)] {
+        let turn =
+            RigidMotion::<Interval>::rotation(UnitVec3::exact_z(), Interval::from_bounds(lo, hi))
+                .expect("a finite box of angles");
         let (a, b) = (
             finished(brick::<Interval>(-0.02), tol).expect("the brick finishes"),
             finished(brick::<Interval>(0.03), tol).expect("the brick finishes"),
@@ -663,27 +666,53 @@ fn a_gather_under_a_wide_box_of_turns_still_carries() {
             .graft_finished(&a, None, tol)
             .expect("the arrival grafts");
         assembled
-            .graft_finished(&b, Some(motion), tol)
-            .unwrap_or_else(|e| panic!("{what}: the turned arrival grafts: {e:?}"));
+            .graft_finished(&b, Some(turn), tol)
+            .unwrap_or_else(|e| panic!("[{lo}, {hi}] rad: the turned arrival grafts: {e:?}"));
         assert!(
             assembled.carries_its_arrivals(),
-            "{what}: a box of rotations is proper, and its arrival is carried"
-        );
-    };
-    let turn = |axis: UnitVec3<Interval>, lo: f64, hi: f64| {
-        RigidMotion::<Interval>::rotation(axis, Interval::from_bounds(lo, hi))
-            .expect("a finite box of angles")
-    };
-    for (lo, hi) in [(-0.6, 0.6), (-0.8, 0.8), (0.2, 1.0)] {
-        carries(
-            turn(UnitVec3::exact_z(), lo, hi),
-            &format!("a z-turn over [{lo}, {hi}] rad"),
+            "a z-turn over [{lo}, {hi}] rad certifies its sign, and its arrival is carried"
         );
     }
-    let chain = turn(UnitVec3::exact_z(), -0.3, 0.3)
-        .compose(turn(UnitVec3::exact_x(), -0.3, 0.3))
-        .and_then(|m| m.compose(turn(UnitVec3::exact_z(), -0.3, 0.3)))
-        .and_then(|m| m.compose(turn(UnitVec3::exact_x(), -0.3, 0.3)))
-        .expect("the joints compose");
-    carries(chain, "four joints of ±0.3 rad");
+}
+
+/// Four joints of `±0.3` rad composed about two axes, at plain `Interval`:
+/// a minted box of rotations whose enclosure of `(u × v) · w` is wide.
+fn four_joints() -> RigidMotion<Interval> {
+    let turn = |axis: UnitVec3<Interval>| {
+        RigidMotion::<Interval>::rotation(axis, Interval::from_bounds(-0.3, 0.3))
+            .expect("a finite box of angles")
+    };
+    turn(UnitVec3::exact_z())
+        .compose(turn(UnitVec3::exact_x()))
+        .and_then(|m| m.compose(turn(UnitVec3::exact_z())))
+        .and_then(|m| m.compose(turn(UnitVec3::exact_x())))
+        .expect("the joints compose")
+}
+
+/// **A box of reflections is not carried**: the wide four-joint frame with
+/// every entry negated through `RigidMotion::map_scalar` (the inversion
+/// row's door) is a box of point inversions of rotations, each improper.
+/// Its enclosure of `(u × v) · w` is the four-joint frame's negated, which
+/// reaches above zero, so only a certified sign (every member's
+/// `(u × v) · w` positive) keeps it out of the carry (PR 7723's delta read:
+/// a guard on the enclosure's high end read it as proper).
+#[test]
+fn a_gather_through_a_box_of_reflections_is_not_carried() {
+    let tol = Tol::witness();
+    let reflections = four_joints().map_scalar(|x| -x);
+    let (a, b) = (
+        finished(brick::<Interval>(-0.02), tol).expect("the brick finishes"),
+        finished(brick::<Interval>(0.03), tol).expect("the brick finishes"),
+    );
+    let mut assembled = topo::Assembled::<Interval>::new();
+    assembled
+        .graft_finished(&a, None, tol)
+        .expect("the arrival grafts");
+    assembled
+        .graft_finished(&b, Some(reflections), tol)
+        .expect("the reflected image grafts: it is finite and in the box");
+    assert!(
+        !assembled.carries_its_arrivals(),
+        "an arrival grafted through a box of reflections is not carried"
+    );
 }
