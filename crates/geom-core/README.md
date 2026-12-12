@@ -613,8 +613,10 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   (as a distance). Along a conic against a torus, a sphere or a wall,
   what a reader reads at a point is the distance to the surface; on a
   torus the walk steps the surface's polynomial formed from it, bounded
-  from amplitudes of values at points round the turn read in
-  double-double, never from an expansion about a centre. A root is
+  from amplitudes interpolated from values at points round the turn,
+  the values and their sum computed in double-double and rounded once
+  because the sum cancels, never from an expansion about a centre. A
+  root is
   placed on the definite arm of its crossing's pose at the rounding
   reach, or where the distance read in double-double on its two sides
   decides opposite signs past the double-double floor; an unplaced root
