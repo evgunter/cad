@@ -19,13 +19,47 @@
 //!
 //! # The jet at a point
 //!
-//! `q`, `q′ = C′`, `q″ = C″` and `q‴ = −C′` are the conic's own readings
-//! at `θ`. `P = X·X` has `P′ = 2X·X′`, `P″ = 2(X′·X′ + X·X″)` and
+//! The point is read about the anchor: `q = (C₀ − o) + a·û cos θ +
+//! b·v̂ sin θ`, the centre's offset `C₀ − o` read off the point at
+//! `θ = 0` as `C(0) − o − a·û`, so each reading is a short chain on
+//! lengths of the conic's own size and its distance from the surface,
+//! not on where either stands in the world. `q′ = −a·û sin θ +
+//! b·v̂ cos θ`, `q″ = −(q − (C₀ − o))` and `q‴ = −q′`. `P = X·X` has `P′ = 2X·X′`, `P″ = 2(X′·X′ + X·X″)` and
 //! `P‴ = 2(3X′·X″ + X·X‴)`, and `ρ² = P` gives `ρρ′ = X·X′`,
 //! `ρρ″ = X′·X′ + X·X″ − ρ′²`, `ρρ‴ = 3X′·X″ + X·X‴ − 3ρ′ρ″`. On a torus
 //! `g² = (ρ − R)² + z²` gives `g′`, `g″`, `g‴` the same way from
 //! `y = (ρ − R, z)` and its derivatives. Each is a short chain on the
-//! point's offset and the conic's derivatives, divided by `ρ` or `g`.
+//! point's offset and its derivatives, divided by `ρ` or `g`.
+//!
+//! # The step on a torus
+//!
+//! On a torus the walk steps not `δ` but `F = G(G + 4Rρ)` with
+//! `G = δ(δ + 2r) = g² − r²`, so `G + 4Rρ = (ρ + R)² + z² − r²` and `F`
+//! is the torus's quartic, a trigonometric polynomial along the conic of
+//! degree two on a circle and four on an ellipse. Its jet is the product
+//! rule on `G`'s (from `u = δ + r`: `G = u² − r²`, `G′ = 2uu′`,
+//! `G″ = 2(u′² + uu″)`, `G‴ = 2(3u′u″ + uu‴)`) and `ρ`'s. Its fourth
+//! derivative is bounded everywhere by `Σ k⁴·|Aₖ|` over its harmonics,
+//! each amplitude interpolated from sixteen point values of `F` round
+//! the turn, exact for a polynomial of degree below eight. `F` shares
+//! `δ`'s sign and zero set, and a piece is read clear in metres through
+//! the ceiling `|F|/|δ| = |δ + 2r|·Q ≤ (|δ|_hi + 2r)·Q_hi`, `Q =
+//! (ρ + R)² + z² − r²` at its most over the piece (`|δ|` moving at most
+//! the conic's top speed per radian, `ρ` at most `σ` and `z` at most
+//! `Z`). Every value, sign and root the walk reads is `δ`'s, at the
+//! point. A sphere's and a wall's walk steps `δ` itself.
+//!
+//! # A root's pose
+//!
+//! A root the walk placed is placed where its crossing is decided
+//! transversal past what rounding can move: where `R·|δ′|/|C′| − L` is
+//! decided positive, `R` the run's rounding reach and `L` the lever the
+//! point's reading is formed at, `|C₀ − o|` plus the larger semi-axis
+//! (plus the major radius on a torus). A root whose pose is not decided
+//! refuses as a tangency, over the narrowest bracket about it whose two
+//! ends read `δ` definite and opposite in sign on the carrier and the
+//! surface as stored ([`Enclosed`]), half-widths of `ε/2` of arc doubled
+//! inside its monotone piece; where none reads so, over the piece.
 //!
 //! # The fourth derivative over a cell
 //!
@@ -85,15 +119,15 @@
 //! hands the walk with it bounds the roots round the turn.
 
 use crate::half_angle::{
-    Fourth, Local, ReadPast, RootSlack, SubdivisionFrame, SubdivisionRows, Terms,
-    certified_subdivision_past,
+    Fourth, Local, ReadPast, RootPose, SubdivisionFrame, SubdivisionRows, Terms,
+    certified_subdivision_posed,
 };
 use crate::roots::RootRefusal;
 use geom::Conic;
 use geom_core::k_stats::decide;
-use geom_core::lift::{Certified, Lift};
+use geom_core::lift::Certified;
 use geom_core::{
-    Band, CertifiedBounds, Decide, Interval, Margin, Point3, Rounded, Sign, UnitVec3, Vec3,
+    Band, CertifiedBounds, Decide, Interval, Margin, Point3, Sign, UnitVec3, Vec3,
 };
 
 /// The row a cell's least distance from the spine (the axis, the centre,
@@ -146,6 +180,11 @@ pub(crate) struct ConicDistance<'a, T: geom_core::Real> {
     /// A bound on `|X⁽ᵏ⁾|`, `k ≥ 1`: the speed of the point's part off
     /// the axis.
     sigma: T,
+    /// The centre's offset from the anchor, `C₀ − o`, and the semi-axis
+    /// vectors `a·û` and `b·v̂`: the point is read about the anchor as
+    /// `C₀ − o + a·û cos θ + b·v̂ sin θ`.
+    centre: Vec3<T>,
+    semi: (Vec3<T>, Vec3<T>),
 }
 
 impl<'a, T: Decide> ConicDistance<'a, T> {
@@ -157,7 +196,8 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         let (big_a, big_b) = conic.semi_axis_vectors();
         // The centre's offset, read off the conic's point at `θ = 0`,
         // `C₀ + a·û`.
-        let e = perp(conic.point_at(T::zero()) - surface.anchor() - big_a);
+        let centre = conic.point_at(T::zero()) - surface.anchor() - big_a;
+        let e = perp(centre);
         let (alpha, beta) = (perp(big_a), perp(big_b));
         let hypot = |x: T, y: T| (x.powi(2) + y.powi(2)).sqrt();
         let (na, nb) = (alpha.norm(), beta.norm());
@@ -178,7 +218,19 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
             a2,
             z1,
             sigma,
+            centre,
+            semi: (big_a, big_b),
         }
+    }
+
+    /// The point's offset from the anchor and its first two derivatives
+    /// at `theta`, read about the anchor (module docs, "The jet at a
+    /// point").
+    fn offset(&self, theta: T) -> (Vec3<T>, Vec3<T>, Vec3<T>) {
+        let (a, b) = self.semi;
+        let (sin, cos) = theta.sin_cos();
+        let along = a * cos + b * sin;
+        (self.centre + along, b * cos - a * sin, -along)
     }
 
     /// A bound on `|δ′|` everywhere: the conic's top speed.
@@ -198,7 +250,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
     /// `δ` at `theta`.
     #[must_use]
     pub(crate) fn value(&self, theta: T) -> T {
-        let (x, z) = self.split(self.conic.point_at(theta) - self.surface.anchor());
+        let (x, z) = self.split(self.offset(theta).0);
         let rho = x.norm();
         match self.surface {
             Surface::Sphere(_, r) | Surface::Wall(_, r) => rho - r,
@@ -211,10 +263,13 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
     /// derivatives divide by zero.
     #[must_use]
     pub(crate) fn jet(&self, theta: T) -> [T; 4] {
+        self.jets(theta).0
+    }
+
+    /// `δ`'s jet and `ρ`'s at `theta`.
+    fn jets(&self, theta: T) -> ([T; 4], [T; 4]) {
         let three = T::from_f64(3.0);
-        let q0 = self.conic.point_at(theta) - self.surface.anchor();
-        let q1 = self.conic.derivative_at(theta);
-        let q2 = self.conic.second_derivative_at(theta);
+        let (q0, q1, q2) = self.offset(theta);
         let (x0, z0) = self.split(q0);
         let (x1, z1) = self.split(q1);
         let (x2, z2) = self.split(q2);
@@ -224,7 +279,9 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         let rho2 = (x1.dot(x1) + x0.dot(x2) - rho1.powi(2)) / rho;
         let rho3 = (three * x1.dot(x2) + x0.dot(x3) - three * rho1 * rho2) / rho;
         match self.surface {
-            Surface::Sphere(_, r) | Surface::Wall(_, r) => [rho - r, rho1, rho2, rho3],
+            Surface::Sphere(_, r) | Surface::Wall(_, r) => {
+                ([rho - r, rho1, rho2, rho3], [rho, rho1, rho2, rho3])
+            }
             Surface::Torus(_, big, r) => {
                 let y = rho - big;
                 let g = (y.powi(2) + z0.powi(2)).sqrt();
@@ -232,7 +289,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
                 let g2 = (rho1.powi(2) + z1.powi(2) + y * rho2 + z0 * z2 - g1.powi(2)) / g;
                 let g3 =
                     (three * (rho1 * rho2 + z1 * z2) + y * rho3 + z0 * z3 - three * g1 * g2) / g;
-                [g - r, g1, g2, g3]
+                ([g - r, g1, g2, g3], [rho, rho1, rho2, rho3])
             }
         }
     }
@@ -250,7 +307,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         };
         let hypot = |x: T, y: T| (x.powi(2) + y.powi(2)).sqrt();
         let speed = self.conic.speed_hi();
-        let (x, z) = self.split(self.conic.point_at(m) - self.surface.anchor());
+        let (x, z) = self.split(self.offset(m).0);
         let p = x.norm_squared();
         let pk = |k: u32| self.a1 + T::integer(1u32 << k) * self.a2;
         let (p1, p2, p3, p4) = (pk(1), pk(2), pk(3), pk(4));
@@ -304,66 +361,157 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
                 + three * w1.powi(4) / g_lo.powi(3),
         )
     }
+
+    /// **The lever a root's pose is read at**: the centre's distance from
+    /// the anchor, the larger semi-axis and, on a torus, its major
+    /// radius, the lengths the point read about the anchor is formed from
+    /// (module docs, "A root's pose").
+    #[must_use]
+    fn lever(&self) -> T {
+        let tube = match self.surface {
+            Surface::Torus(_, big, _) => big,
+            Surface::Sphere(..) | Surface::Wall(..) => T::zero(),
+        };
+        self.centre.norm() + self.conic.speed_hi() + tube
+    }
+
+    /// **The torus's step `F = G(G + 4Rρ)`, `G = δ(δ + 2r)`, and its
+    /// jet** at `theta` (module docs, "The step on a torus"), by the
+    /// product rule on the distance's jet and `ρ`'s; zero off a torus.
+    #[must_use]
+    pub(crate) fn step_jet(&self, theta: T) -> [T; 4] {
+        let Surface::Torus(_, big, r) = self.surface else {
+            return [T::zero(); 4];
+        };
+        let (d, rho) = self.jets(theta);
+        let (two, three) = (T::from_f64(2.0), T::from_f64(3.0));
+        // `G = u² − r²`, `u = δ + r` the distance from the core circle.
+        let u = [d[0] + r, d[1], d[2], d[3]];
+        let g = [
+            (u[0] - r) * (u[0] + r),
+            two * u[0] * u[1],
+            two * (u[1].powi(2) + u[0] * u[2]),
+            two * (three * u[1] * u[2] + u[0] * u[3]),
+        ];
+        let four_big = T::from_f64(4.0) * big;
+        let h: [T; 4] = core::array::from_fn(|k| g[k] + four_big * rho[k]);
+        [
+            g[0] * h[0],
+            g[1] * h[0] + g[0] * h[1],
+            g[2] * h[0] + two * g[1] * h[1] + g[0] * h[2],
+            g[3] * h[0] + three * (g[2] * h[1] + g[1] * h[2]) + g[0] * h[3],
+        ]
+    }
+
+    /// `F` at `theta`, read at the point; zero off a torus.
+    #[must_use]
+    fn step_value(&self, theta: T) -> T {
+        let Surface::Torus(_, big, r) = self.surface else {
+            return T::zero();
+        };
+        let (x, z) = self.split(self.offset(theta).0);
+        let rho = x.norm();
+        let g = ((rho - big).powi(2) + z.powi(2)).sqrt();
+        let gg = (g - r) * (g + r);
+        gg * (gg + T::from_f64(4.0) * big * rho)
+    }
+
+    /// **A bound on `|F⁗|` everywhere**, `Σ k⁴·|Aₖ|` over `F`'s harmonics
+    /// up to `degree` (at most seven), each amplitude interpolated from
+    /// sixteen point values of `F` round the turn (module docs, "The step
+    /// on a torus").
+    #[must_use]
+    pub(crate) fn step_fourth(&self, degree: u8) -> T {
+        let n = 16u32;
+        let values: Vec<(T, T)> = (0..n)
+            .map(|j| {
+                let theta = T::tau() * T::integer(j) / T::integer(n);
+                (theta, self.step_value(theta))
+            })
+            .collect();
+        let scale = T::from_f64(2.0) / T::integer(n);
+        (1..=u32::from(degree)).fold(T::zero(), |acc, k| {
+            let (c, s) = values
+                .iter()
+                .fold((T::zero(), T::zero()), |(c, s), &(theta, f)| {
+                    let (sin, cos) = (T::integer(k) * theta).sin_cos();
+                    (c + f * cos, s + f * sin)
+                });
+            let amplitude = ((c * scale).powi(2) + (s * scale).powi(2)).sqrt();
+            acc + T::integer(k.pow(4)) * amplitude
+        })
+    }
+
+    /// **A ceiling on `|F| / |δ|` over the cell `[m − w, m + w]`**,
+    /// `|δ + 2r|·Q` with `Q = (ρ + R)² + z² − r²` each at its most there
+    /// (module docs, "The step on a torus"); one off a torus.
+    #[must_use]
+    pub(crate) fn step_per_metre(&self, m: T, w: T) -> T {
+        let Surface::Torus(_, big, r) = self.surface else {
+            return T::one();
+        };
+        let (x, z) = self.split(self.offset(m).0);
+        let rho_hi = x.norm() + self.sigma * w;
+        let z_hi = z.abs() + self.z1 * w;
+        let d_hi = self.value(m).abs() + self.conic.speed_hi() * w;
+        let two = T::from_f64(2.0);
+        (d_hi + two * r) * ((rho_hi + big).powi(2) + z_hi.powi(2) - r * r)
+    }
 }
 
 impl<T: geom_core::Real> Surface<T> {
-    /// **This surface at another scalar**: its anchor and sizes through
-    /// the sealed `lift`, its axis re-minted there
-    /// ([`UnitVec3::map_scalar`]: from `f64` to `Interval` the unit
-    /// vector nearest the stored one, enclosed).
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the root window's reader, not wired yet")
-    )]
-    fn lifted<U: geom_core::Real>(&self, lift: &impl Lift<T, U>) -> Surface<U> {
-        let f = |x: T| lift.of(x);
-        let line = |l: geom::Line<T>| geom::Line {
-            origin: l.origin.map(f),
-            dir: l.dir.map_scalar(f),
+    /// **The distance's surface of a face's**: a sphere's centre and
+    /// radius, a cylinder's axis and radius, a torus's axis and radii;
+    /// `None` for another kind.
+    #[must_use]
+    pub(crate) fn of(surface: &geom::Surface<T>) -> Option<Self> {
+        let line = |frame: &geom::Frame<T>| geom::Line {
+            origin: frame.origin(),
+            dir: frame.axis_unit(),
         };
-        match *self {
-            Self::Sphere(o, r) => Surface::Sphere(o.map(f), f(r)),
-            Self::Wall(l, r) => Surface::Wall(line(l), f(r)),
-            Self::Torus(l, big, r) => Surface::Torus(line(l), f(big), f(r)),
+        match *surface {
+            geom::Surface::Sphere { frame, radius, .. } => {
+                Some(Self::Sphere(frame.origin(), radius.get()))
+            }
+            geom::Surface::Cylinder { frame, radius, .. } => {
+                Some(Self::Wall(line(&frame), radius.get()))
+            }
+            geom::Surface::Torus { frame, ring, .. } => Some(Self::Torus(
+                line(&frame),
+                ring.major_radius(),
+                ring.minor_radius(),
+            )),
+            _ => None,
         }
     }
 }
 
-/// **`δ` read in outward-rounded arithmetic on the carrier as stored**:
-/// the carrier and the surface crossed into `Interval` through their
+/// **`δ` read in outward-rounded arithmetic on the carrier and the
+/// surface as stored**: both crossed into `Interval` through their
 /// certified enclosures ([`geom_core::lift::Certified`]), so a frame
 /// stated at `f64` reads as the enclosure of its polar factor
-/// ([`geom::Frame::map_scalar`]) and an axis as the enclosure of the
-/// unit vector nearest it, and [`ConicDistance::value`] read there. An
-/// end whose enclosure has a definite sign has that sign on the curve
-/// the carrier names, so two ends of opposite definite signs bracket a
-/// root of `δ` between them.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the root window's reader, not wired yet")
-)]
+/// ([`geom::Frame::map_scalar`]), and [`ConicDistance::value`] read
+/// there. A parameter whose enclosure has a definite sign has that sign
+/// on the curve the carrier names, so two parameters of opposite
+/// definite signs bracket a root of `δ` between them.
 pub(crate) struct Enclosed {
     carrier: geom::Curve3<Interval>,
     surface: Surface<Interval>,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the root window's reader, not wired yet")
-)]
 impl Enclosed {
     /// `carrier`'s distance from `surface`, both lifted; `None` where the
-    /// carrier is no conic.
+    /// carrier is no conic or the surface no torus, sphere or cylinder.
     #[must_use]
     pub(crate) fn new<T: CertifiedBounds>(
         carrier: &geom::Curve3<T>,
-        surface: Surface<T>,
+        surface: &geom::Surface<T>,
     ) -> Option<Self> {
         let lifted = carrier.map_scalar(Certified);
         lifted.conic()?;
         Some(Self {
             carrier: lifted,
-            surface: surface.lifted(&Certified),
+            surface: Surface::of(&surface.map_scalar(Certified))?,
         })
     }
 
@@ -375,59 +523,149 @@ impl Enclosed {
             None => geom_core::poison(),
         }
     }
+
+    /// `δ`'s sign at `theta` where its enclosure decides one off zero,
+    /// else `None`.
+    #[must_use]
+    pub(crate) fn sign(&self, theta: Interval) -> Option<Sign> {
+        match decide(
+            STORED_SIGN,
+            Margin::sign_of(self.value(theta)),
+            Band::enclosure_sign(),
+        ) {
+            Ok(sign @ (Sign::Positive | Sign::Negative)) => Some(sign),
+            Ok(Sign::Zero) | Err(_) => None,
+        }
+    }
 }
 
-/// A root-slack meter's row and the surface's residual it reads, with its
-/// running bound ([`walk`]).
-pub(crate) type Meter<'a, T> = (&'static str, &'a dyn Fn(T) -> Rounded<T>);
+/// The row `δ`'s sign is decided under on the carrier and the surface as
+/// stored ([`Enclosed::sign`]).
+const STORED_SIGN: &str = "conic_distance_stored_sign";
+
+/// The row a root's pose is decided under ([`walk`]).
+const NEAR_TANGENT: &str = "conic_distance_near_tangent";
+
+/// The row a bracket's end is decided inside its root's piece under
+/// ([`walk`]).
+const IN_PIECE: &str = "conic_distance_bracket_in_piece";
+
+/// `δ`'s sign at a parameter, read on the carrier and the surface as
+/// stored ([`Enclosed::sign`]), where the scalar has that read.
+pub(crate) type StoredSign<T> = Box<dyn Fn(T) -> Option<Sign>>;
+
+/// **The rounding reach a root's pose is decided at**, read through the
+/// one `Tolerance` door ([`geom_core::Tolerance::rounding_reach`]) at the
+/// band's `ε` and `K`.
+#[must_use]
+pub(crate) fn rounding_reach<T: geom_core::Real>(band: Band) -> T {
+    let reach = geom_core::Tolerance {
+        eps: band.zero(),
+        k: band.k(),
+    }
+    .rounding_reach();
+    // from_computed: owed(conic-distance-walk-reach-handed-down) — the pose's reach, read at the band
+    T::from_computed(reach)
+}
+
+/// **What poses each root the walk places** ([`walk`]): the rounding
+/// reach the pose is decided at, and `δ`'s sign on the carrier and the
+/// surface as stored, where the scalar reads one.
+pub(crate) struct Posed<T> {
+    /// The rounding reach.
+    pub(crate) reach: T,
+    /// `δ`'s sign as stored, or `None` where the scalar has no such read.
+    pub(crate) stored: Option<StoredSign<T>>,
+}
 
 /// **The certified subdivision on a conic's distance from `surface`**
 /// over the whole turn, read past what it refuses
-/// ([`crate::half_angle::certified_subdivision_past`]): `δ` read at the
-/// point, its fourth derivative bounded per piece, its zero set of
-/// `degree`, under `rows`. Each root is metered under `meter`'s row on
-/// the surface's residual `res = (D² − r²)/2r` (`D` the distance from the
-/// spine: the centre, the axis or the core circle), carried with its
-/// running bound. With `D = r + δ`, `|δ|(2r − |δ|) ≤ |δ|(D + r) = 2r·|res|`,
-/// so wherever `|res| ≤ c`, `|δ| ≤ 2r·|res|/(r + √(r(r − 2c)))`: a root
-/// the meter reads is ON the surface, its `|res|` within the escalation
-/// band `c`; on a surface too thin for that, `|δ| ≤ 2|res|`.
+/// ([`crate::half_angle::certified_subdivision_posed`]): on a torus the
+/// step `F` (module docs, "The step on a torus"), its fourth derivative
+/// bounded everywhere by its harmonics and its ceiling per metre per
+/// piece; on a sphere or a wall `δ` itself, its fourth derivative
+/// bounded per piece; `δ` read for every value and sign; its zero set of
+/// `degree`, under `rows`.
+///
+/// Each root is posed where `posed` is given (module docs, "A root's
+/// pose"): it is placed where the margin `R·|δ′|/|C′| − L` is decided
+/// positive, `R` the rounding reach and `L` the lever, and otherwise
+/// refuses as a tangency over the narrowest bracket about it whose two
+/// ends read definite opposite signs as stored (half-widths of `ε/2` of
+/// arc, doubled), failing that over its monotone piece.
 ///
 /// # Errors
 ///
-/// What [`crate::half_angle::certified_subdivision_past`] refuses for the
-/// turn as a whole.
+/// What [`crate::half_angle::certified_subdivision_posed`] refuses for
+/// the turn as a whole.
 pub(crate) fn walk<T: Decide>(
     conic: &dyn Conic<T>,
     surface: Surface<T>,
     (t0, t1): (T, T),
     (degree, rows): (u8, &SubdivisionRows),
-    meter: Option<Meter<'_, T>>,
+    posed: Option<&Posed<T>>,
     band: Band,
 ) -> Result<ReadPast<T>, RootRefusal> {
     let distance = ConicDistance::new(conic, surface);
-    let r = match surface {
-        Surface::Sphere(_, r) | Surface::Wall(_, r) | Surface::Torus(_, _, r) => r,
-    };
     let two = T::from_f64(2.0);
-    let thin = r - two * band.escalate_width().at::<T>();
-    let ceiling = (two * r / (r + (r * thin.max(T::zero())).sqrt())).min(two);
-    let meter = meter.map(|(row, residual)| RootSlack {
-        row,
-        residual,
-        f_per_metre_hi: ceiling,
-    });
+    let positive = |row, x: T| {
+        matches!(
+            decide(row, Margin::sign_of(x), Band::enclosure_sign()),
+            Ok(Sign::Positive)
+        )
+    };
+    let lever = distance.lever();
+    let clears = |theta: T| {
+        posed.is_some_and(|posed| {
+            let speed = distance.offset(theta).1.norm();
+            let slope = distance.jet(theta)[1].abs();
+            positive(NEAR_TANGENT, posed.reach * slope / speed - lever)
+        })
+    };
+    let half = band.zero_width().at::<T>() / two;
+    let bracket = |root: T, (l, r): (T, T)| -> Option<(T, T)> {
+        let stored = posed?.stored.as_ref()?;
+        let mut h = half / distance.offset(root).1.norm();
+        loop {
+            let (a, b) = (root - h, root + h);
+            if !(positive(IN_PIECE, a - l) && positive(IN_PIECE, r - b)) {
+                return None;
+            }
+            if let (Some(sa), Some(sb)) = (stored(a), stored(b))
+                && sa != sb
+            {
+                return Some((a, b));
+            }
+            h = h * two;
+        }
+    };
+    let pose = RootPose {
+        clears: &clears,
+        bracket: &bracket,
+    };
     let jet = |theta: T| distance.jet(theta);
     let over = |m: T, w: T| distance.fourth(m, w);
-    certified_subdivision_past(
-        Terms::Local(Local {
+    let step_jet = |theta: T| distance.step_jet(theta);
+    let per_metre = |m: T, w: T| distance.step_per_metre(m, w);
+    let local = match surface {
+        Surface::Torus(..) => Local {
+            at: &step_jet,
+            fourth: Fourth::Everywhere(distance.step_fourth(degree)),
+            degree,
+            per_metre: Some(&per_metre),
+        },
+        Surface::Sphere(..) | Surface::Wall(..) => Local {
             at: &jet,
             fourth: Fourth::PerCell {
                 over: &over,
                 slope_hi: distance.slope_hi(),
             },
             degree,
-        }),
+            per_metre: None,
+        },
+    };
+    certified_subdivision_posed(
+        Terms::Local(local),
         &|theta| distance.value(theta),
         &SubdivisionFrame {
             t0,
@@ -439,7 +677,7 @@ pub(crate) fn walk<T: Decide>(
             residual_reach: None,
         },
         rows,
-        meter.as_ref(),
+        posed.map(|_| &pose),
         band,
     )
 }
@@ -540,6 +778,26 @@ mod tests {
         let n = Vec3::from_array(n);
         let frame = geom::Frame::new(Point3::from_array(c), n, n.orthonormal_basis().0);
         geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(radius)))
+    }
+
+    /// The face surface a row's distance is read against.
+    fn face(surface: Surface<f64>) -> geom::Surface<f64> {
+        let frame = |o: Point3<f64>, n: Vec3<f64>| geom::Frame::new(o, n, n.orthonormal_basis().0);
+        let tol = geom_core::Tol::witness();
+        match surface {
+            Surface::Sphere(o, r) => geom::Surface::Sphere {
+                frame: frame(o, Vec3::new(0.0, 0.0, 1.0)),
+                radius: geom::Radius::fixture(r, tol),
+            },
+            Surface::Wall(l, r) => geom::Surface::Cylinder {
+                frame: frame(l.origin, l.dir.get()),
+                radius: geom::Radius::fixture(r, tol),
+            },
+            Surface::Torus(l, big, r) => geom::Surface::Torus {
+                frame: frame(l.origin, l.dir.get()),
+                ring: geom::RingTorus::fixture(big, r, tol),
+            },
+        }
     }
 
     fn torus(big: f64, r: f64) -> Surface<f64> {
@@ -782,7 +1040,7 @@ mod tests {
         for (label, carrier, surface) in rows() {
             let conic = carrier.conic().unwrap();
             let d = ConicDistance::new(&conic, surface);
-            let enclosed = Enclosed::new(&carrier, surface).unwrap();
+            let enclosed = Enclosed::new(&carrier, &face(surface)).unwrap();
             let n = 64;
             let reads: Vec<(f64, Interval)> = (0..n)
                 .map(|i| {

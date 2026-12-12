@@ -485,8 +485,6 @@ fn every_door_name_carries_a_listed_prefix() {
         NameCarrier::Call("HalfAngleRows"),
         NameCarrier::Call("QuarticRows"),
         NameCarrier::Call("SubdivisionRows"),
-        NameCarrier::Const("ROOT_SLACK"),
-        NameCarrier::Const("TORUS_ROOT_SLACK"),
         NameCarrier::Const("PAST_THE_BAND"),
         NameCarrier::Const("AT_THE_END"),
         NameCarrier::Const("AT_CREASE"),

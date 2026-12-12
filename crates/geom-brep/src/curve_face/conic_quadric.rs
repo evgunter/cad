@@ -67,11 +67,11 @@
 //!   wall the certified subdivision walks the carrier's distance from the
 //!   surface, `|⊥(C − o)| − r` read at the point
 //!   (`crate::conic_distance::walk`), under the `conic_quadric_sub_*`
-//!   rows; no ladder runs. Each root it certifies carries its slack
-//!   (`conic_quadric_sub_root_slack`): the residual at the root with its
-//!   running bound ([`crate::conic_quadric_residual`]), read in metres of
-//!   the distance, over the distance's least slope near it, at the top
-//!   speed; a root whose slack the band cannot hold is refused. On a cone
+//!   rows; no ladder runs. Each root is posed (`crate::conic_distance`,
+//!   "A root's pose"): placed where its crossing is decided transversal
+//!   at the run's rounding reach, else refused as a tangency over the
+//!   narrowest bracket its ends read definite and opposite on the
+//!   carrier and the surface as stored, else over its piece. On a cone
 //!   the five harmonics go to the shared half-angle ladder under the
 //!   `conic_quadric_*` ladder rows ("Against a cone" below). The
 //!   carrier's speed `|C′|` lies in `[b, a]`, which the ladder's frame
@@ -346,7 +346,7 @@ pub fn conic_quadric_roots<T: crate::ScalarLanes>(
 ///
 /// A kernel fault's readings: a form of another arm, a carrier or a
 /// surface of another kind, a walk's fault.
-pub(super) fn conic_quadric_method<T: Decide>(
+pub(super) fn conic_quadric_method<T: crate::ScalarLanes>(
     span: &crate::curve_pair::Span<'_, T>,
     surface: &geom::Surface<T>,
     form: super::pose::Formed<T>,
@@ -396,21 +396,11 @@ pub(super) fn conic_quadric_method<T: Decide>(
                 )?
             }
             _ => {
-                let (spine, quadric) = match *surface {
-                    geom::Surface::Sphere { frame, radius, .. } => (
-                        Spine::Sphere(frame.origin(), radius.get()),
-                        (frame.origin(), None, radius.get()),
-                    ),
-                    geom::Surface::Cylinder { frame, radius, .. } => {
-                        let (origin, axis) = (frame.origin(), frame.axis_unit());
-                        (
-                            Spine::Wall(geom::Line { origin, dir: axis }, radius.get()),
-                            (origin, Some(axis), radius.get()),
-                        )
-                    }
-                    _ => return Err(DESYNC),
+                let spine = Spine::of(surface).ok_or(DESYNC)?;
+                let posed = crate::conic_distance::Posed {
+                    reach: crate::conic_distance::rounding_reach(band),
+                    stored: T::stored_distance_sign(carrier, surface),
                 };
-                let placed = |theta: T| crate::conic_quadric_residual(&conic, quadric, theta);
                 Walked::of_walk(
                     (t0, t1),
                     crate::conic_distance::walk(
@@ -418,7 +408,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
                         spine,
                         (t0, t1),
                         (2, LADDER_ROWS.verify()),
-                        Some((LADDER_ROOT_SLACK, &placed)),
+                        Some(&posed),
                         band,
                     ),
                 )?
@@ -477,10 +467,6 @@ pub(super) fn quadric_ladder<T: Decide>(
     let frame = ladder_frame(conic, (t0, t1), noise, h.floor);
     Some(QuadricLadder { h, frame })
 }
-
-/// The ladder's root-slack row on a sphere or a wall (module docs, "Two
-/// arms"): `F` is the residual, so its ceiling per metre is `1`.
-const LADDER_ROOT_SLACK: &str = "conic_quadric_sub_root_slack";
 
 /// The ladder's frame for a conic: `F`'s ceiling on `|F|` per metre of
 /// residual is `1` on every kind ([`crate::ConicHarmonics::floor`]),

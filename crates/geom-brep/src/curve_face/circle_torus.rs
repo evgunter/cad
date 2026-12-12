@@ -34,20 +34,16 @@
 //! an in-band coaxial tilt or offset only routes the pose
 //! (`circle_torus_roots`, the door rows' reader, "Errors").
 //!
-//! # The root slack
+//! # The root's pose
 //!
 //! The subdivision bisects a root on `δ` and checks that it reads ON the
 //! torus. At a shallow crossing `δ`'s slope along the carrier is small,
-//! so the residual's rounding moves its sign change along the arc by that
-//! rounding over the slope. Each certified root therefore carries its
-//! slack (`circle_torus_sub_root_slack`,
-//! [`crate::half_angle::RootSlack`]): the torus's residual at the root
-//! with a running bound on its rounding ([`crate::conic_torus_residual`]),
-//! read in metres of `δ`, over `δ`'s least slope near it, at the top
-//! speed `ρ`; a root whose arc the band does not read as zero is refused.
-//! It is the one rounding charge the walk reads: a crossing too shallow
-//! to place is owed a tangent pose decided first, whose band reaches to
-//! the run's rounding reach, which this door does not hold.
+//! so rounding moves its sign change along the arc by more than the
+//! band. Each root is therefore posed (`crate::conic_distance`, "A
+//! root's pose"): placed where its crossing is decided transversal at
+//! the run's rounding reach, and otherwise refused as a tangency over
+//! the narrowest bracket its ends read definite and opposite on the
+//! carrier and the torus as stored, else over its monotone piece.
 //!
 //! # The special poses
 //!
@@ -105,9 +101,6 @@ use geom_core::rounding_charge;
 
 /// The circle × torus walk's subdivision rows.
 const CIRCLE_TORUS_ROWS: SubdivisionRows = crate::rows::CIRCLE_TORUS;
-
-/// The general arm's root-slack row (module docs, "The root slack").
-const ROOT_SLACK: &str = "circle_torus_sub_root_slack";
 
 /// The refusal of a carrier or a surface of a kind the door does not
 /// read.
@@ -186,7 +179,7 @@ pub(super) fn torus_wrapper<T: crate::ScalarLanes>(
 ///
 /// A kernel fault's readings: a carrier, a surface or a form of another
 /// arm, or a walk's fault.
-pub(super) fn torus_method<T: Decide>(
+pub(super) fn torus_method<T: crate::ScalarLanes>(
     span: &crate::curve_pair::Span<'_, T>,
     torus: &geom::Surface<T>,
     form: super::pose::Formed<T>,
@@ -211,21 +204,22 @@ pub(super) fn torus_method<T: Decide>(
                 ),
             )
         }
-        (&geom::Curve3::Circle(circle), Formed::TorusWalk) => circle_walk(
-            &circle,
-            (t_center, t_axis, major_radius, minor_radius),
+        (geom::Curve3::Circle(..), Formed::TorusWalk) => super::ellipse_torus::distance_walk(
+            span.carrier(),
+            torus,
             (t0, t1),
+            (2, &CIRCLE_TORUS_ROWS),
+            true,
             band,
         ),
-        (geom::Curve3::Ellipse(..), Formed::TorusWalk) => {
-            let conic = span.carrier().conic().ok_or(DESYNC)?;
-            super::ellipse_torus::torus_walk(
-                &conic,
-                (t_center, t_axis, major_radius, minor_radius),
-                (t0, t1),
-                band,
-            )
-        }
+        (geom::Curve3::Ellipse(..), Formed::TorusWalk) => super::ellipse_torus::distance_walk(
+            span.carrier(),
+            torus,
+            (t0, t1),
+            (4, &super::ellipse_torus::TORUS_ROWS),
+            true,
+            band,
+        ),
         _ => Err("the conic × torus method was handed a form of another arm"),
     }
 }
@@ -330,25 +324,6 @@ pub(super) fn meridian<T: Decide>(
         major_radius,
         minor_radius,
     ) + rounding
-}
-
-/// The general walk of a circle against a torus (module docs): its
-/// distance from the tube, walked as the ellipse's is
-/// (`super::ellipse_torus::distance_walk`), its zero set of degree two.
-fn circle_walk<T: Decide>(
-    circle: &geom::Circle<T>,
-    torus: (Point3<T>, UnitVec3<T>, T, T),
-    (t0, t1): (T, T),
-    band: Band,
-) -> Result<super::cross::Walked<T>, &'static str> {
-    super::ellipse_torus::distance_walk(
-        circle,
-        torus,
-        (t0, t1),
-        (2, &CIRCLE_TORUS_ROWS),
-        Some(ROOT_SLACK),
-        band,
-    )
 }
 
 /// **A bound on every carrier point's distance from the torus, read as

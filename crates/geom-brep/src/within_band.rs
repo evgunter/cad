@@ -29,7 +29,7 @@
 use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
 use geom_core::{
-    Band, Bounds, CertifiedEnclosure, Decide, Indeterminate, Interval, Margin, MarginDiag, Real,
+    Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Indeterminate, Interval, Margin, MarginDiag, Real,
 };
 
 use crate::AnalyticRung3Refusal;
@@ -405,6 +405,32 @@ pub trait ScalarLanes: Decide + crate::lane_seal::Sealed {
         surface: &Surface<Self::Value>,
         band: Band,
     ) -> Result<BandReading, BandRefusal>;
+
+    /// **The sign of a conic's distance from a torus, a sphere or a
+    /// wall, read on the carrier and the surface as stored**
+    /// (`crate::conic_distance::Enclosed`): a reader of the sign at a
+    /// parameter, answering `None` where it is not definite; `None` for a
+    /// carrier that is no conic or a surface of another kind. At
+    /// `Dual<T>` there is no such read: a dual's frame crosses into an
+    /// enclosure by none ([`geom_core::RigidMotion::map_scalar`]).
+    fn stored_distance_sign(
+        carrier: &Curve3<Self>,
+        surface: &Surface<Self>,
+    ) -> Option<StoredSign<Self>>;
+}
+
+/// [`ScalarLanes::stored_distance_sign`]'s reader.
+pub type StoredSign<T> = Box<dyn Fn(T) -> Option<geom_core::Sign>>;
+
+/// The stored-sign reader at a scalar that crosses into `Interval`
+/// through its certified enclosure.
+fn stored_sign<T: CertifiedBounds>(
+    carrier: &Curve3<T>,
+    surface: &Surface<T>,
+) -> Option<StoredSign<T>> {
+    use geom_core::lift::{Certified, Lift};
+    let enclosed = crate::conic_distance::Enclosed::new(carrier, surface)?;
+    Some(Box::new(move |theta: T| enclosed.sign(Certified.of(theta))))
 }
 
 /// **Which reading of the within-band reader** ([`read`]) a
@@ -461,6 +487,13 @@ macro_rules! the_reader {
             ) -> Result<BandReading, BandRefusal> {
                 read(carrier, params, surface, reader.locus(), band)
             }
+
+            fn stored_distance_sign(
+                carrier: &Curve3<Self>,
+                surface: &Surface<Self>,
+            ) -> Option<StoredSign<Self>> {
+                stored_sign(carrier, surface)
+            }
         }
     )*};
 }
@@ -482,6 +515,13 @@ where
     ) -> Result<BandReading, BandRefusal> {
         read(carrier, params, surface, reader.locus(), band)
     }
+
+    fn stored_distance_sign(
+        carrier: &Curve3<Self>,
+        surface: &Surface<Self>,
+    ) -> Option<StoredSign<Self>> {
+        stored_sign(carrier, surface)
+    }
 }
 
 /// A dual's method is its base scalar's, on its value part.
@@ -496,6 +536,13 @@ macro_rules! the_base {
                 band: Band,
             ) -> Result<BandReading, BandRefusal> {
                 <$base as ScalarLanes>::within_band(reader, carrier, params, surface, band)
+            }
+
+            fn stored_distance_sign(
+                _: &Curve3<Self>,
+                _: &Surface<Self>,
+            ) -> Option<StoredSign<Self>> {
+                None
             }
         }
     )*};

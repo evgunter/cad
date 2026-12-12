@@ -15,15 +15,14 @@
 //! or an [`Unsettled`](crate::roots::Unsettled) refusal, never an
 //! escalation.
 //!
-//! **Every root's slack is metered** (`ellipse_torus_root_slack`): the
-//! torus's residual at the root with a running bound on its rounding
-//! ([`crate::conic_torus_residual`]), read in metres of `δ`, over `δ`'s
-//! least slope near the root, at the carrier's top speed, must be
-//! definitely inside the band ([`crate::half_angle::RootSlack`]). A
-//! shallow crossing whose root the representation cannot place refuses
-//! [`Unsettled::Meter`](crate::roots::Unsettled::Meter) there.
+//! **Every root is posed** (`crate::conic_distance`, "A root's pose"):
+//! placed where its crossing is decided transversal at the run's
+//! rounding reach, and otherwise refused as a tangency over the
+//! narrowest bracket about it whose ends read `δ` definite and opposite
+//! on the carrier and the torus as stored, else over its monotone
+//! piece.
 
-use geom_core::{Band, Decide};
+use geom_core::Band;
 
 #[cfg(test)]
 use super::circle_roots::{CircleRoots, DoorRefusal};
@@ -32,7 +31,7 @@ use crate::half_angle::SubdivisionRows;
 #[cfg(test)]
 use crate::roots::Unsettled;
 /// The torus arm's subdivision rows (module docs).
-const TORUS_ROWS: SubdivisionRows = crate::rows::ELLIPSE_TORUS;
+pub(super) const TORUS_ROWS: SubdivisionRows = crate::rows::ELLIPSE_TORUS;
 
 /// The certified crossings of the `carrier` ellipse with the `surface`
 /// torus, reported within `π` of the midpoint of `[t0, t1]` (module
@@ -66,59 +65,40 @@ pub fn ellipse_torus_roots<T: crate::ScalarLanes>(
     super::circle_torus::torus_wrapper(carrier, (t0, t1), surface, band)
 }
 
-/// The torus arm's root-slack row.
-const TORUS_ROOT_SLACK: &str = "ellipse_torus_root_slack";
-
-/// The ellipse's walk (module docs), its root-slack meter under
-/// [`TORUS_ROOT_SLACK`].
-pub(super) fn torus_walk<T: Decide>(
-    conic: &dyn geom::Conic<T>,
-    torus: (geom_core::Point3<T>, geom_core::UnitVec3<T>, T, T),
-    (t0, t1): (T, T),
-    band: Band,
-) -> Result<super::cross::Walked<T>, &'static str> {
-    distance_walk(
-        conic,
-        torus,
-        (t0, t1),
-        (4, &TORUS_ROWS),
-        Some(TORUS_ROOT_SLACK),
-        band,
-    )
-}
-
 /// **A conic's walk against a torus on its distance from the surface**
 /// (`crate::conic_distance::walk`), its zero set of `degree`, under
-/// `rows`, each root metered under `slack` (`None` only in this module's
-/// rows, which show the meter is what decides) on the torus's residual
-/// ([`crate::conic_torus_residual`]).
-pub(super) fn distance_walk<T: Decide>(
-    conic: &dyn geom::Conic<T>,
-    (center, axis, major_radius, minor_radius): (
-        geom_core::Point3<T>,
-        geom_core::UnitVec3<T>,
-        T,
-        T,
-    ),
+/// `rows`, each root posed where `posed` (module docs, "A root's pose";
+/// unposed only in this module's rows, which show the pose is what
+/// decides): at the run's rounding reach, its refusal's bracket read on
+/// the carrier and the torus as stored
+/// ([`crate::ScalarLanes::stored_distance_sign`]).
+pub(super) fn distance_walk<T: crate::ScalarLanes>(
+    carrier: &geom::Curve3<T>,
+    torus: &geom::Surface<T>,
     (t0, t1): (T, T),
     (degree, rows): (u8, &SubdivisionRows),
-    slack: Option<&'static str>,
+    posed: bool,
     band: Band,
 ) -> Result<super::cross::Walked<T>, &'static str> {
-    let line = geom::Line {
-        origin: center,
-        dir: axis,
+    const DESYNC: &str = "the conic × torus walk was handed a carrier that is no conic or a \
+                          surface that is no torus";
+    let conic = carrier.conic().ok_or(DESYNC)?;
+    let surface = match Surface::of(torus) {
+        Some(surface @ Surface::Torus(..)) => surface,
+        _ => return Err(DESYNC),
     };
-    let placed =
-        |theta: T| crate::conic_torus_residual(conic, line, major_radius, minor_radius, theta);
+    let posed = posed.then(|| crate::conic_distance::Posed {
+        reach: crate::conic_distance::rounding_reach(band),
+        stored: T::stored_distance_sign(carrier, torus),
+    });
     super::cross::Walked::of_walk(
         (t0, t1),
         crate::conic_distance::walk(
             conic,
-            Surface::Torus(line, major_radius, minor_radius),
+            surface,
             (t0, t1),
             (degree, rows),
-            slack.map(|row| (row, &placed as &dyn Fn(T) -> geom_core::Rounded<T>)),
+            posed.as_ref(),
             band,
         ),
     )
@@ -596,18 +576,11 @@ mod torus_rows {
         /// The door's answer, and the walk's with no slack meter.
         fn answers(&self, band: Band) -> (Answer, Answer) {
             let (e, s) = self.build();
-            let conic = e.conic().unwrap();
-            let torus = (
-                Point3::from_array(self.hub),
-                geom_core::UnitVec3::squared(Vec3::from_array(self.t_axis)),
-                self.radii[0],
-                self.radii[1],
-            );
             let [t0, t1] = self.arc;
             (
                 door_answer(ellipse_torus_roots(&e, t0, t1, &s, band)),
                 door_answer(
-                    distance_walk(&conic, torus, (t0, t1), (4, &TORUS_ROWS), None, band)
+                    distance_walk(&e, &s, (t0, t1), (4, &TORUS_ROWS), false, band)
                         .map_err(DoorRefusal::Invariant)
                         .and_then(|walked| {
                             crate::curve_face::circle_roots::door_shape(

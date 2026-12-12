@@ -2385,6 +2385,7 @@ fn coplanar_ellipses<T: Decide>(
         at: &jet,
         fourth: crate::half_angle::Fourth::Everywhere(level.fourth()),
         degree: 2,
+        per_metre: None,
     };
     let residual = |theta: T| geom::level_clearance(kb.level_at(ka.point_at(theta)), small);
     subdivided(Terms::Local(local), &residual, &frame, place, band)

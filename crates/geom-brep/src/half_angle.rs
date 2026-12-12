@@ -274,6 +274,10 @@ pub struct Local<'a, T> {
     pub fourth: Fourth<'a, T>,
     /// `F`'s degree.
     pub degree: u8,
+    /// A ceiling on `|F| / |residual|` over each piece `[m − w, m + w]`,
+    /// `per_metre(m, w)`, read in place of the frame's
+    /// `f_per_metre_hi`; `None`, the frame's.
+    pub per_metre: Option<&'a dyn Fn(T, T) -> T>,
 }
 
 /// **Where a [`Local`] reading bounds `|F⁗|`.**
@@ -335,6 +339,31 @@ pub struct RootSlack<'a, T> {
     pub residual: &'a dyn Fn(T) -> Rounded<T>,
     /// The ceiling on `|F| / |residual|` near the surface.
     pub f_per_metre_hi: T,
+}
+
+/// **A root's pose**, the root step a caller of
+/// [`certified_subdivision_posed`] hands it in place of a [`RootSlack`]
+/// meter: `clears`, whether the crossing at a root the walk placed is
+/// decided transversal past what rounding can move (a root it clears is
+/// placed where the bisection closed); and, for one it does not,
+/// `bracket`, the bracket about the root the true crossing is shown to
+/// lie in, given the root and its monotone piece's ends, or `None` where
+/// none narrower than the piece is shown. A root its pose does not clear
+/// refuses as a tangency over that bracket, else over the piece.
+pub struct RootPose<'a, T> {
+    /// Whether the crossing at a root is decided transversal.
+    pub clears: &'a dyn Fn(T) -> bool,
+    /// The bracket an uncleared root refuses over, from the root and its
+    /// piece's ends.
+    pub bracket: &'a dyn Fn(T, (T, T)) -> Option<(T, T)>,
+}
+
+/// What a root the walk placed passes before it is reported: a slack
+/// meter, a pose, or nothing.
+#[derive(Clone, Copy)]
+enum RootStep<'s, 'a, T> {
+    Slack(&'s RootSlack<'a, T>),
+    Pose(&'s RootPose<'a, T>),
 }
 
 /// The roots and touches [`certified_subdivision_touching`] certifies:
@@ -674,7 +703,7 @@ pub fn certified_subdivision<T: Decide>(
     slack: Option<&RootSlack<'_, T>>,
     band: Band,
 ) -> Result<TrigRoots<T>, RootRefusal> {
-    subdivision(terms, residual, frame, rows, slack, None, false, band)
+    subdivision(terms, residual, frame, rows, slack.map(RootStep::Slack), None, false, band)
         .map(|walk| walk.held().roots)
 }
 
@@ -700,7 +729,32 @@ pub fn certified_subdivision_past<T: Decide>(
     slack: Option<&RootSlack<'_, T>>,
     band: Band,
 ) -> Result<ReadPast<T>, RootRefusal> {
-    subdivision(terms, residual, frame, rows, slack, None, true, band).map(|walk| ReadPast {
+    let step = slack.map(RootStep::Slack);
+    subdivision(terms, residual, frame, rows, step, None, true, band).map(|walk| ReadPast {
+        roots: walk.roots,
+        brackets: walk.brackets,
+        refused: walk.refused,
+    })
+}
+
+/// **[`certified_subdivision_past`] with each root posed** ([`RootPose`])
+/// in place of a slack meter: a root whose pose clears is placed where
+/// the bisection closed, and one whose pose does not refuses as a
+/// tangency over its bracket.
+///
+/// # Errors
+///
+/// What [`certified_subdivision_past`] refuses for the turn as a whole.
+pub fn certified_subdivision_posed<T: Decide>(
+    terms: Terms<'_, T>,
+    residual: &impl Fn(T) -> T,
+    frame: &SubdivisionFrame<T>,
+    rows: &SubdivisionRows,
+    pose: Option<&RootPose<'_, T>>,
+    band: Band,
+) -> Result<ReadPast<T>, RootRefusal> {
+    let step = pose.map(RootStep::Pose);
+    subdivision(terms, residual, frame, rows, step, None, true, band).map(|walk| ReadPast {
         roots: walk.roots,
         brackets: walk.brackets,
         refused: walk.refused,
@@ -881,7 +935,7 @@ fn subdivision<T: Decide>(
     residual: &impl Fn(T) -> T,
     frame: &SubdivisionFrame<T>,
     rows: &SubdivisionRows,
-    slack: Option<&RootSlack<'_, T>>,
+    step: Option<RootStep<'_, '_, T>>,
     touch: Option<&TouchRows>,
     past: bool,
     band: Band,
@@ -915,6 +969,16 @@ fn subdivision<T: Decide>(
                 ..
             }) => over(m, w).ok_or(slope_hi),
         }
+    };
+    // The ceiling on `|F| / |residual|` over `[m − w, m + w]`: the
+    // door's per piece where it reads `F` locally with one
+    // ([`Local::per_metre`]), else the frame's.
+    let per_metre = |m: T, w: T| match terms {
+        Terms::Local(Local {
+            per_metre: Some(over),
+            ..
+        }) => over(m, w),
+        _ => f_per_metre_hi,
     };
     let n_deg = usize::from(degree);
     // `F` and its first three derivatives at `t`, each with a bound on
@@ -1014,7 +1078,7 @@ fn subdivision<T: Decide>(
             Err(slope_hi) => {
                 // Decided on its value alone: `|F|` moves at most
                 // `slope_hi` per radian, and the piece is clear or cut.
-                let clear = (jet[0].value.abs() - slope_hi * half) / f_per_metre_hi;
+                let clear = (jet[0].value.abs() - slope_hi * half) / per_metre(m, half);
                 let clear = residual_reach.map_or(clear, |reach| clear.min(reach));
                 return if definitely_as(rows.clear(), clear) {
                     Step::Settled
@@ -1024,7 +1088,7 @@ fn subdivision<T: Decide>(
             }
         };
         let piece = Taylor::over(jet, fourth_hi, half);
-        let clear = piece.least / f_per_metre_hi;
+        let clear = piece.least / per_metre(m, half);
         let clear = residual_reach.map_or(clear, |reach| clear.min(reach));
         if definitely_as(rows.clear(), clear) {
             return Step::Settled;
@@ -1068,7 +1132,12 @@ fn subdivision<T: Decide>(
                     return Step::Stop((None, Unsettled::Meter { row: rows.side() }.into()));
                 }
             }
-            if let Some(meter) = slack {
+            if let Some(RootStep::Pose(pose)) = step
+                && !(pose.clears)(root)
+            {
+                return Step::Stop(((pose.bracket)(root, (l, r)), Unsettled::Tangency.into()));
+            }
+            if let Some(RootStep::Slack(meter)) = step {
                 // `|F|` at the root, true to within `reach`: the true root
                 // lies within `reach / L` of it wherever `|F′| ≥ L` holds
                 // that far ([`RootSlack`]).
@@ -1516,6 +1585,7 @@ mod subdivision_guard_rows {
                     at: &jet,
                     fourth: Fourth::Everywhere(Interval::one()),
                     degree: 1,
+                    per_metre: None,
                 }),
                 &|t: Interval| (t - a).sin_cos().0,
                 &frame,
