@@ -7,6 +7,7 @@ opened: 2026-12-12
 priority: P1
 cost: M
 branch: boxfinish/anchor-place
+pr: 9047
 refs: [7835]
 ---
 
