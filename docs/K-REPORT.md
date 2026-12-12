@@ -3920,6 +3920,13 @@ recorded at that row.
   - `work/germ/a-lily-wall-conic-quadric-sub-clearance-of-3-microns-is-in-band-at-1e-6.md`;
   - `work/splice/a-lily-wall-tangent-sector-order2-margin-of-8-microns-escalates-at-1e-6.md`.
 
+(2026-12-06, PR 8458: `curve_pair_pose_parallel` is now
+`offset − rate·(L/2 + ρ + 2e)`, with `rate = s` for two lines, so where
+the geometric term is zero it records `−2·rate·Kε`. Square corners
+record `−2Kε`; the twins at `Kε` become `2Kε`; `0.342·Kε` becomes
+`0.684·Kε`, still in band. Conic pairs' plane screen records under
+`curve_pair_pose_plane_apart`. The table above is of `9fe94da35`.)
+
   The definite rows under 4e-5 are the stale floor of
   `work/instr/k-lints-definite-floor-is-read-off-a-retired-predicate.md`.
 

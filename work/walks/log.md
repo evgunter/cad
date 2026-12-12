@@ -93,3 +93,17 @@ No P0 or P1 row remains on WALKS. Tail: `pending-face-refusals-keep-the-placehol
   carries a real chance of correctness bugs; Ev ruled Opus reviews are fine
   for these rows (2026-12-12, in chat), with Fable's usage out.
   (WALKS orchestrator, sitting in)
+- 2026-12-12 — **PR 9052 (`walks/finish-mints-gapped-faces`) merges**,
+  closing both P1 rows: test-only. The spiric and spline-capped box rows
+  validated the offset doors' unfinished bodies (since 7497 the finish
+  completes the rows), and the seam-split census's refusal arrives by a
+  new route. Opus 5.5 implementer; single FULL review on Opus 5.5:
+  claims 1–2 verified from the code; MINOR-1 (the widened predicate
+  admitted any half-edge at any margin — now the ellipse's half-edge
+  within 4 ulps), MINOR-2 (the seam-vertex row's ψ guard restored) and
+  MINOR-3 (a `#[cfg(test)]` row in `offset_together.rs` passing vacuously,
+  deleted, with the stale "closing pcurve pass" prose) all fixed. Filed:
+  WALKS `the-unmintable-neighbour-probes-pin-a-closing-mint-…` (by the
+  lane), PCERT `a-pcurve-residual-exceeded-carries-no-margin` (P3 E).
+  Not explained: the seam family's answered count at 1e-12 went 28 → 18.
+  **Track handed back `ready`.** (WALKS orchestrator, sitting in)
