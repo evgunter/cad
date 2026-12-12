@@ -933,25 +933,13 @@ fn faces_using(mesh: &Mesh, (a, b): (u32, u32)) -> Vec<FaceKey> {
 /// ([`AtRestBody`]), which the gate passed closed (tier 2), so a firing
 /// is the mesher's defect.
 ///
-/// **No closed body is known to reach it.** A closed body one of whose
-/// curved faces lifts to a zero-width domain would emit nothing for
-/// that face and fire this census, and every such body measured is
-/// answered before it (`mesh/tests/loops_with_no_rim.rs`,
-/// `mesh/tests/the_one_face_ball.rs`): a rimless loop that winds its
-/// chart refuses `DomainUnread { OuterOpen }` and one with no stored row
-/// `DomainUnread { Gap }` (the torus face bounded by one meridian
-/// circle and the one-generator cylinder,
-/// `a_rim_free_loop_on_a_chart_with_no_pole_refuses_at_the_lifts_door`),
-/// a slit on two coincident edges refuses `DomainUnread`
-/// (`two_coincident_edges_have_no_lift_for_the_walk_to_read`), a slit face
-/// between the one-face ball's tips refuses `SelfTouchingTrimLoop`
-/// (`a_slit_between_the_tips_is_not_the_strip`), a planar lamina bounded
-/// by two coincident edges refuses `BoundaryBoundsNoRegion`
-/// (`mesh/tests/faces_that_bound_no_region.rs`), and the one-face ball,
-/// its wrap edge whole or split, meshes as the ball
-/// (`a_split_wrap_edge_is_one_strip_whichever_half_the_walk_opens_on`). A
-/// lift that put the wrap edge's two sides on one column again is what
-/// this census would catch.
+/// **No finished body is known to reach it.** A finished body one of
+/// whose curved faces lifts to a zero-width domain would emit nothing for
+/// that face and fire this census. Rim-free loops, slits on coincident
+/// edges and laminas would; the gate refuses each. The one-face ball meshes
+/// as the ball (`mesh/tests/the_one_face_ball.rs`). A lift that put the
+/// wrap edge's two sides on one column again is what this census would
+/// catch.
 #[cfg(debug_assertions)]
 fn unpaired_chord_segment(
     uses: &HashMap<(u32, u32), (usize, usize)>,
