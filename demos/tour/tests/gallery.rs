@@ -140,7 +140,8 @@ mod tests {
                 // The foot's six, each merged across the mirror plane;
                 // on each side the ear's five planes (its two faces,
                 // its two flanks, the hub's end) and its arc top, and
-                // the hub's wall and the bore's each in two halves.
+                // the hub's wall and the bore's each in two seam halves
+                // (a `Circle` loop is two arcs).
                 product: Some(Product {
                     solids: 1,
                     faces: 6 + 2 * (5 + 1 + 2 + 2),

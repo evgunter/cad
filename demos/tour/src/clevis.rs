@@ -2,21 +2,28 @@
 //! the other half (D10 `[repetition]`, `docs/MIRROR-DESIGN.md` P4).
 //!
 //! A clevis is a foot with two ears standing on it, a pin bore through
-//! both. Each ear carries a hub on its OUTSIDE face, so the two ears are
-//! mirror images of one another rather than copies: a second ear placed
-//! by a slide would carry its hub into the gap. That is the case a
-//! mirror exists for, and the recipe says it the way a modeller does:
+//! both, and each ear carries a hub on its OUTSIDE face. The part is
+//! symmetric about the plane between the ears, and the way a modeller
+//! writes a part symmetric about a plane is to author one side and
+//! mirror it:
 //!
 //! - **the half**: the foot from its mid-plane out (`Node::Extrude` of
 //!   a rectangle), one ear sketched in the PATHS algebra (a line, a
 //!   half-circle top) and seated flush on the foot's top, its hub seated
 //!   flush on the ear's outer face, all three unioned;
 //! - **the mirror**: `Node::mirror(half, plane)`, the plane the foot's
-//!   own start cap read as a plane (`PoseDef::Plane`), so it is the
-//!   part's mid-plane by construction and moves with the foot;
+//!   own start cap read as a plane (`PoseDef::Plane`), which is the
+//!   part's mid-plane;
 //! - **the part**: the half and its image unioned, the mirror face read
 //!   twice gone into the interior, and one bore drilled through both
-//!   ears and both hubs, which share an axis because the image is exact.
+//!   ears and both hubs.
+//!
+//! A copy of the half slid across the plane would not make this part:
+//! its hub would stand in the gap. The stop checks that the part is
+//! symmetric about the plane, vertex for vertex, which such a copy is
+//! not. (The half is itself symmetric under `x → −x`, so a copy turned
+//! half a turn about `y` would make it too; the mirror is the spelling
+//! that says what the part is.)
 //!
 //! **Oracle**: the foot is `2 × 0.5 × 2`, each ear stands `1 + π/8` in
 //! area above it and `1/4` thick, each hub is a disc of radius `3/8`
@@ -43,22 +50,32 @@ use crate::{SceneBody, TourStop, View};
 
 /// The foot's half-depth: the half runs `0 ≤ z ≤ FOOT`.
 const FOOT: f64 = 1.0;
+/// The foot's half-width: it spans `−FOOT_X ≤ x ≤ FOOT_X`.
+const FOOT_X: f64 = 1.0;
+/// The foot's height: its top, `y = FOOT_H`, is where the ear stands.
+const FOOT_H: f64 = 0.5;
 /// Where the ear's inner face stands: the gap between the ears is
 /// `2·GAP`.
 const GAP: f64 = 0.5;
 /// The ear's thickness.
 const EAR: f64 = 0.25;
+/// The ear's half-width, and so the radius of its half-circle top.
+const EAR_R: f64 = 0.5;
 /// The hub's radius and how far it stands proud of the ear.
 const HUB_R: f64 = 0.375;
 const HUB: f64 = 0.125;
 /// The pin bore's radius, about the ear's arc centre `(0, PIN_Y)`.
 const BORE_R: f64 = 0.25;
 const PIN_Y: f64 = 1.5;
+/// How far the bore runs past each hub.
+const BORE_PAST: f64 = 0.125;
 
 fn len(v: f64) -> Formula {
     Formula::literal(v, Dimension::Length).expect("a length")
 }
 
+// GAP (work/doctail/an-insert-has-a-typed-door-its-minted-id-refusals-predate.md):
+// one node inserted has no typed door for its id, so this expects one.
 fn insert(doc: &mut Doc<ProfileProgram>, node: AuthoredNode, tol: Tol) -> RecipeNodeId {
     let applied = apply(
         doc,
@@ -114,13 +131,13 @@ fn extrude(
 /// The ear's outline: up from the foot's top, over a half-circle about
 /// the pin's centre tangent to both sides, and back down.
 fn ear_outline(tol: Tol) -> ClosedLoop<f64> {
-    Open.at(p2(-0.5, 0.5))
-        .line_to(p2(0.5, 0.5), tol)
+    Open.at(p2(-EAR_R, FOOT_H))
+        .line_to(p2(EAR_R, FOOT_H), tol)
         .expect("the ear's foot")
-        .line_to(p2(0.5, PIN_Y), tol)
+        .line_to(p2(EAR_R, PIN_Y), tol)
         .expect("the ear's side")
         .tangent()
-        .tangent_arc_to(p2(-0.5, PIN_Y), tol)
+        .tangent_arc_to(p2(-EAR_R, PIN_Y), tol)
         .expect("the ear's top, a half-circle about the pin")
         .continue_to(Start, tol)
         .expect("the ear's other side")
@@ -144,8 +161,13 @@ struct Recipe {
 
 fn document(tol: Tol) -> Recipe {
     let mut doc: Doc<ProfileProgram> = Doc::empty_derived("clevis", tol);
-    let rectangle =
-        LoopProgram::polygon([(-1.0, 0.0), (1.0, 0.0), (1.0, 0.5), (-1.0, 0.5)]).expect("finite");
+    let rectangle = LoopProgram::polygon([
+        (-FOOT_X, 0.0),
+        (FOOT_X, 0.0),
+        (FOOT_X, FOOT_H),
+        (-FOOT_X, FOOT_H),
+    ])
+    .expect("finite");
     let foot = profile(&mut doc, vec![rectangle], tol);
     let foot = extrude(&mut doc, foot, FOOT, tol);
 
@@ -175,9 +197,10 @@ fn document(tol: Tol) -> Recipe {
     );
 
     // The mirror plane is the foot's start cap, read as a plane: the
-    // part's mid-plane, wherever the foot is.
+    // part's mid-plane.
     // GAP (work/selfref/a-face-read-as-a-plane-has-no-constructor.md):
-    // "this face as a plane" is spelled as its whole operand tree.
+    // "this face as a plane" is spelled as its whole operand tree, as
+    // `assembly.rs`'s own `fn plane` spells it for a mate's head.
     let start = Selector::of(
         NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(CapEnd::Start)),
     );
@@ -202,7 +225,7 @@ fn document(tol: Tol) -> Recipe {
     // One bore through both ears and both hubs, from past one hub to
     // past the other.
     let bore = profile(&mut doc, vec![about_the_pin(BORE_R)], tol);
-    let through = 2.0 * (GAP + EAR + HUB + 0.125);
+    let through = 2.0 * (GAP + EAR + HUB + BORE_PAST);
     let bore = extrude(&mut doc, bore, through, tol);
     let seated = crate::world::against(
         &doc,
@@ -258,6 +281,21 @@ fn assert_volume(what: &str, got: f64, want: f64) {
     );
 }
 
+/// Every vertex of `body` has its reflection across `z = 0` among
+/// them, to `1e-12`: a hub on each ear's outside, where a copy of the
+/// half slid across the plane would put one in the gap.
+fn assert_symmetric_about_the_mid_plane(body: &Body<f64>) {
+    let points: Vec<_> = body.vertex_points().map(|(_, p)| p).collect();
+    for p in &points {
+        assert!(
+            points.iter().any(|q| (q.x - p.x).abs() <= 1e-12
+                && (q.y - p.y).abs() <= 1e-12
+                && (q.z + p.z).abs() <= 1e-12),
+            "the clevis has a vertex at {p:?} and none at its reflection across z = 0"
+        );
+    }
+}
+
 /// The clevis's stop: the drilled part.
 pub fn stop(tol: Tol) -> TourStop {
     let r = document(tol);
@@ -272,6 +310,7 @@ pub fn stop(tol: Tol) -> TourStop {
     let body = body_at(&ev, r.part, tol);
     let want = 2.5 + 13.0 * PI / 256.0;
     assert_volume("the clevis", volume(&body, tol), want);
+    assert_symmetric_about_the_mid_plane(&body);
     TourStop {
         name: "clevis",
         caption: String::new(),
@@ -284,8 +323,8 @@ pub fn stop(tol: Tol) -> TourStop {
         delta: 1e-2,
         note: Some(format!(
             "the half and its mirror image each V = 1.25 + 25π/512; the part V = {want:.9} = \
-             2.5 + 13π/256 (gated 1e-9 relative): the hubs stand outward on both ears, which \
-             a slid copy could not give"
+             2.5 + 13π/256 (gated 1e-9 relative); every vertex's reflection across the \
+             mid-plane is a vertex too, both hubs standing outward"
         )),
         view: View {
             elev: 28.0,
