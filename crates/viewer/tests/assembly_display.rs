@@ -241,7 +241,7 @@ fn a_held_face_on_a_hidden_instance_is_not_marked() {
     };
     let read = |session: &DocSession| {
         let view = session.display_view();
-        let (marked, _) = marks::compose(&index, &view, &Selection::None, None, &held);
+        let (marked, _) = marks::compose(&index, &view, None, &Selection::None, None, &held);
         marked.held[0]
     };
     let mark = read(&session);

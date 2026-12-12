@@ -1748,7 +1748,7 @@ mod tests {
         let display = DisplayView::none();
         let first = index.unname_edge(drawn[1]);
 
-        let (_, marked) = compose(&index, &display, &Selection::None, None, &held(0));
+        let (_, marked) = compose(&index, &display, None, &Selection::None, None, &held(0));
         assert_eq!(
             marked.held,
             edge_id_segments(&index, &display, drawn[0]),
@@ -1766,7 +1766,7 @@ mod tests {
             "the held edge it cannot name is not dropped silently"
         );
 
-        let (_, elsewhere) = compose(&index, &display, &Selection::None, None, &held(7));
+        let (_, elsewhere) = compose(&index, &display, None, &Selection::None, None, &held(7));
         assert!(elsewhere.held.is_empty());
         assert_eq!(elsewhere.held_refused, None, "the ordinary arm stays quiet");
     }

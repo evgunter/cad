@@ -391,10 +391,7 @@ pub(crate) fn scale_bar(
     if !(metres_per_point.is_finite() && metres_per_point > 0.0 && span >= SCALE_BAR_LEAST_POINTS) {
         return None;
     }
-    let most = crate::props::written(span * metres_per_point, unit)?;
-    if !(most > 0.0) {
-        return None;
-    }
+    let most = crate::props::written(span * metres_per_point, unit).filter(|&most| most > 0.0)?;
     #[allow(clippy::cast_possible_truncation)]
     let exponent = libm::log10(most).floor() as i32;
     // A power of ten divided by, not multiplied by its reciprocal, so a
@@ -800,7 +797,7 @@ mod composed {
     pub(crate) fn frame_marks(
         on_screen: Option<&PickIndex>,
         display: &DisplayView,
-        view: Option<screen::View>,
+        view: Option<crate::screen::View>,
         session: &DocSession,
         tools: &Tools,
         drafts: &Drafts,
