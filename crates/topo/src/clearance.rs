@@ -3093,13 +3093,14 @@ impl LocalMemo {
         part
     }
 
-    /// A sphere face's part of the cell where its extent misses the
-    /// cell: the chart rectangles at the poles whose images hold every
+    /// A sphere face's part of the cell where the face holds it at most
+    /// at its poles: the chart rectangles there whose images hold every
     /// point of the face the cell's image holds
-    /// ([`injective::sphere_pole_slivers`]), read once per cell; `None`
+    /// ([`injective::sphere_pole_slivers`], its station placed by the
+    /// face's point door, [`station_region`]), read once per cell; `None`
     /// where that reader reads none, and on a capped cell, whose
     /// enclosure holds a cap that is none of its image's points.
-    fn poles<T: Real>(
+    fn poles<T: geom_brep::ScalarLanes + CertifiedBounds>(
         &mut self,
         side_b: bool,
         index: usize,
@@ -3117,7 +3118,13 @@ impl LocalMemo {
         self.poles
             .entry(cell_key(side_b, index, c))
             .or_insert_with(|| {
-                injective::sphere_pole_slivers(own, &w.boundary, (c.u, c.v), band).map(Rc::new)
+                let off = |p| {
+                    matches!(
+                        station_region(w.body, w.face, p, band),
+                        Some(FaceContainment::Out)
+                    )
+                };
+                injective::sphere_pole_slivers(own, &w.boundary, (c.u, c.v), band, off).map(Rc::new)
             })
             .clone()
     }
@@ -5415,7 +5422,7 @@ fn apart_by_support(
 /// lifted in, so only the injectivity question reads it: its two sides
 /// are one body. What the part leaves out is the presentation's ε
 /// concessions (the module docs' *Where a verdict is loose*).
-fn parted_on_faces<T: Real>(
+fn parted_on_faces<T: geom_brep::ScalarLanes + CertifiedBounds>(
     locals: &mut LocalMemo,
     task: &Task,
     (x, y): (&Window<'_, T>, &Window<'_, T>),
@@ -5459,7 +5466,7 @@ enum Hulls {
 /// question asks for it, whose two sides are one body. The one home of
 /// that rule for [`parted_on_faces`] and [`parted_about_loci`], so the
 /// two read a vacant part alike.
-fn cell_hulls<T: Real>(
+fn cell_hulls<T: geom_brep::ScalarLanes + CertifiedBounds>(
     locals: &mut LocalMemo,
     task: &Task,
     (x, y): (&Window<'_, T>, &Window<'_, T>),
@@ -5611,7 +5618,7 @@ fn depth_read<T: geom_brep::ScalarLanes>(
 /// point in its cell. `false` at once where neither carrier lies at a
 /// level about a locus ([`Surface::lies_at_a_level`]), so a pair of
 /// planes, cones or splines reads nothing here.
-fn parted_about_loci<T: Real>(
+fn parted_about_loci<T: geom_brep::ScalarLanes + CertifiedBounds>(
     locals: &mut LocalMemo,
     task: &Task,
     (x, y): (&Window<'_, T>, &Window<'_, T>),
@@ -11642,8 +11649,9 @@ mod floor_rows {
     }
 }
 
-/// **A sphere face's cell that its extent misses is read as its slivers
-/// at the poles** ([`LocalMemo::poles`], [`injective::sphere_pole_slivers`]).
+/// **A sphere face's cell holding the face at most at its poles is read
+/// as its slivers there** ([`LocalMemo::poles`],
+/// [`injective::sphere_pole_slivers`]).
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod pole_part_rows {
@@ -11651,10 +11659,14 @@ mod pole_part_rows {
     use geom_core::{Band, Bounds, Tol};
 
     use super::{
-        Cell, CellPair, Hull, LocalMemo, Open, Task, Which, parted_on_faces, support_separation,
-        window_of,
+        Cell, CellPair, Hull, LocalMemo, Open, Task, Which, Window, parted_on_faces,
+        support_separation, window_of,
     };
-    use crate::injective::sphere_pole_slivers;
+    use crate::FaceContainment;
+    use crate::cell_region::station_region;
+    use crate::injective::{Boundary, sphere_pole_slivers};
+
+    type Rects = Option<Vec<((f64, f64), (f64, f64))>>;
 
     /// The unit sphere's lune between the meridians `u = 0.3` and
     /// `u = 1.9`, holding both poles, and the sheet's other face, the
@@ -11672,6 +11684,18 @@ mod pole_part_rows {
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// The window's slivers of the cell `(u, v)` read off `boundary`,
+    /// the station placed by the face's point door.
+    fn slivers(w: &Window<'_, f64>, boundary: &Boundary, u: (f64, f64), v: (f64, f64)) -> Rects {
+        let off = |p| {
+            matches!(
+                station_region(w.body, w.face, p, band()),
+                Some(FaceContainment::Out)
+            )
+        };
+        sphere_pole_slivers(&w.surface, boundary, (u, v), band(), off)
     }
 
     fn task(i: usize, j: usize, a: Cell, b: Cell) -> Task {
@@ -11704,8 +11728,15 @@ mod pole_part_rows {
     /// the other cell, and parts at once. A cell reaching both poles
     /// names a sliver at each.
     ///
-    /// *Breaks if* a sphere cell its face's extent misses is read whole
-    /// (the pair is then not parted), or its sliver reaches off the pole.
+    /// The lune's extent misses the cell, so that reading names the
+    /// sliver. With the extent widened past the cell to `u ≤ 3`, as a
+    /// cut face's hull of its rows can be, the column reads it: no row
+    /// of the lune meets the cell's band, and the band's station is off
+    /// the lune.
+    ///
+    /// *Breaks if* a sphere cell holding its face only at the pole is
+    /// read whole (the pair is then not parted), or its sliver reaches
+    /// off the pole.
     #[test]
     fn a_cell_holding_its_face_only_at_the_pole_is_read_as_the_pole_and_parted() {
         let (body, face, other) = lune();
@@ -11719,17 +11750,32 @@ mod pole_part_rows {
         let u = (2.5, 2.6);
         let pole = Cell::on(&x, u, (x.v.0, -1.4));
         let inside = Cell::on(&y, u, (-1.45, -1.42));
-        let slivers = sphere_pole_slivers(&x.surface, &x.boundary, (pole.u, pole.v), band)
-            .expect("the lune's extent misses the cell's u");
         let half = core::f64::consts::FRAC_PI_2;
+        let at_the_pole = |read: &Rects| {
+            matches!(read.as_deref(), Some(&[(su, (lo, hi))])
+                if su == u && lo == pole.v.0 && hi < -half + 1e-12)
+        };
+        let read = slivers(&x, &x.boundary, pole.u, pole.v);
         assert!(
-            matches!(slivers.as_slice(), &[(su, (lo, hi))]
-                if su == u && lo == pole.v.0 && hi < -half + 1e-12),
-            "one sliver, at the south pole: {slivers:?}"
+            at_the_pole(&read),
+            "one sliver, at the south pole: {read:?}"
         );
-        let whole = sphere_pole_slivers(&x.surface, &x.boundary, (u, x.v), band)
-            .expect("the full-height cell is off the extent too");
-        assert_eq!(whole.len(), 2, "a sliver at each pole: {whole:?}");
+        let mut wide = x.boundary.clone();
+        for e in [&mut wide.extent, &mut wide.unmet] {
+            if let Some(extent) = e.as_mut() {
+                extent[0].1 = 3.0;
+            }
+        }
+        let read = slivers(&x, &wide, pole.u, pole.v);
+        assert!(
+            at_the_pole(&read),
+            "the column reads the cell its widened extent covers: {read:?}"
+        );
+        let whole = slivers(&x, &x.boundary, u, x.v);
+        assert!(
+            whole.as_ref().is_some_and(|w| w.len() == 2),
+            "a sliver at each pole: {whole:?}"
+        );
 
         let (ha, hb) = (Hull::of(&x.surface, pole), Hull::of(&y.surface, inside));
         let gap = support_separation((&x.surface, pole, &ha), (&y.surface, inside, &hb));
@@ -11752,26 +11798,32 @@ mod pole_part_rows {
         );
     }
 
-    /// **A pole cell the face enters off the pole is read whole.** The
-    /// lune's cell `u ∈ [1.8, 2.0]` from the south end to `v = −1.4`
-    /// straddles the meridian `u = 1.9`, so the lune holds a strip of it
-    /// beside the pole: no sliver is named, and against the lune's own
-    /// cell `[1.85, 1.88] × [−1.45, −1.42]`, inside it, the pair is not
-    /// parted (their faces meet there). A cell across the seam reaching
-    /// the face's copy a turn on is read whole too, and one a little
-    /// short of that copy is read.
+    /// **A pole cell the face holds off the pole is read whole.**
+    /// - The lune's cell `u ∈ [1.85, 2.25]` from the south end to
+    ///   `v = −1.4` straddles the meridian `u = 1.9`, so the lune holds a
+    ///   strip of it beside the pole, though the cell's station,
+    ///   `u = 2.05`, is off the lune: its extent meets the cell's `u`, and
+    ///   the column meets the meridian's row. No sliver is named, and
+    ///   against the lune's own cell `[1.86, 1.89] × [−1.45, −1.42]`,
+    ///   inside it, the pair is not parted (their faces meet there).
+    /// - The lune's cell `u ∈ [1.0, 1.1]` to the pole meets no row, and
+    ///   its station is on the lune.
+    /// - A cell across the seam reaching the extent's copy a turn on is
+    ///   read whole too, and one a little short of that copy is read.
     ///
     /// *Breaks if* the reading names slivers without deciding the cell's
-    /// `u` apart from every copy of the extent's: the straddling cell is
-    /// then read as its pole and parted from a cell its face holds.
+    /// `u` apart from every copy of the extent's, or the column without
+    /// its rows clear or without its station off the face: one of these
+    /// cells is then read as its pole, the straddling one parted from a
+    /// cell its face holds.
     #[test]
-    fn a_pole_cell_its_face_enters_off_the_pole_is_read_whole() {
+    fn a_pole_cell_its_face_holds_off_the_pole_is_read_whole() {
         let (body, face, _) = lune();
         let band = band();
         let x = window_of(&body, face, Which::First, None).unwrap();
-        let straddle = Cell::on(&x, (1.8, 2.0), (x.v.0, -1.4));
-        let inner = Cell::on(&x, (1.85, 1.88), (-1.45, -1.42));
-        let read = sphere_pole_slivers(&x.surface, &x.boundary, (straddle.u, straddle.v), band);
+        let straddle = Cell::on(&x, (1.85, 2.25), (x.v.0, -1.4));
+        let inner = Cell::on(&x, (1.86, 1.89), (-1.45, -1.42));
+        let read = slivers(&x, &x.boundary, straddle.u, straddle.v);
         assert!(read.is_none(), "the lune reaches into the cell: {read:?}");
         let zero = Interval::from_bounds(0.0, 0.0);
         assert!(
@@ -11785,7 +11837,9 @@ mod pole_part_rows {
             ),
             "the straddling cell holds the inner cell's points of the face"
         );
-        let across = |u| sphere_pole_slivers(&x.surface, &x.boundary, (u, (x.v.0, -1.4)), band);
+        let read = slivers(&x, &x.boundary, (1.0, 1.1), (x.v.0, -1.4));
+        assert!(read.is_none(), "the lune holds the cell: {read:?}");
+        let across = |u| slivers(&x, &x.boundary, u, (x.v.0, -1.4));
         assert!(
             across((6.0, 6.7)).is_none(),
             "a cell reaching the extent's copy a turn on, at 0.3 + τ"

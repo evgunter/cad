@@ -3753,57 +3753,78 @@ fn face_side_of(
 /// the cell.
 pub(crate) type PlanePart = Vec<Vec<[Point3<Interval>; 4]>>;
 
-/// **A sphere face's part of a cell its extent misses: the cell's
-/// slivers at the poles.** Where every whole-turn copy of the face's
-/// azimuth extent is apart from the cell's `u`, the face holds no point
-/// of the cell's image but at the poles, and this names the chart
-/// rectangles, at most one per pole, whose images hold every point of
-/// the face that the cell's image holds: the cell's `v` from its low end
-/// up to `south` and from `north` up to its high end, each kept where the
-/// cell reaches it. Empty where the cell reaches neither, a cell whose
-/// image holds no point of the face. `None`, the cell read whole, off a
-/// sphere, where [`face_extent`] does not read the face's extent as one
-/// rectangle ([`Extent::Known`]), where that extent's `v` is not on the
-/// canonical sheet ([`on_canonical_sheet`]), where a copy of its `u`
-/// meets the cell's or does not certify, and where the turns to try are
-/// not finite or more than [`turn_ladder`] tries.
+/// **A sphere face's part of a cell that holds the face at most at its
+/// poles: the cell's slivers there.** The chart rectangles, at most one
+/// per pole, whose images hold every point of the face that the cell's
+/// image holds: the cell's `v` from its low end up to `south` and from
+/// `north` up to its high end, each kept where the cell reaches it. Empty
+/// where the cell reaches neither, a cell whose image holds no point of
+/// the face. Read where the cell's BAND, its points strictly between
+/// `south` and `north`, is shown to hold no chart point of the face, by
+/// either of two readings:
 ///
-/// **Why the rectangles hold the face's points in the cell.** Let `x`
-/// be a point of the face, `x = S(u, v)` with `(u, v)` in the cell.
+/// - **the extent**: every whole-turn copy of the face's azimuth extent
+///   ([`face_extent`]) is apart from the cell's `u`; or
+/// - **the column**: no chart image of the face's boundary meets any
+///   whole-turn copy of the band, and the band's station is placed off
+///   the face (`outside`, the face's point door, asked only here).
 ///
-/// 1. The face lies within its extent: `x = S(u', v')` for some `(u', v')`
-///    in it ([`face_extent`]: the face lies within the hull of its outer
-///    loop's lift, checked against its lines' face sides; the premise
-///    [`sheets`] reads a cell that misses the extent as holding none of
-///    the face by). Here `S(u, v) = c + R·(radial(u)·cos v + axis·sin v)`
-///    in a rigid frame with `R > 0` (`geom::Surface::Sphere`).
-/// 2. `south` is at least `−π/2` and at least the latitude of any point
+/// `None`, the cell read whole, off a sphere, where [`face_extent`] does
+/// not read the face's extent as one rectangle ([`Extent::Known`]), where
+/// that extent's `v` is not on the canonical sheet
+/// ([`on_canonical_sheet`]), and where neither reading reads.
+///
+/// **Why the rectangles hold the face's points in the cell.** The face's
+/// chart region is the bounded side of its outer loop's lift less its
+/// rings' (the premise [`Boundary::extent`] states, which [`sheets`]
+/// reads a cell missing the extent as holding none of the face by): `S`
+/// maps it onto the face, and its frontier lies in its loops' rows, the
+/// joints between them ([`Use::image`]'s ends) and the runs along the
+/// polar latitudes. Here `S(u, v) = c + R·(radial(u)·cos v + axis·sin v)`
+/// in a rigid frame with `R > 0` (`geom::Surface::Sphere`).
+///
+/// 1. `south` is at least `−π/2` and at least the latitude of any point
 ///    `S(u', v')` with `v'` in the extent and below `−π/2`: that point is
 ///    `S(u' + π, −π − v')`, whose latitude `−π − v'` is at most
 ///    `−π − v_lo`, enclosed. Likewise `north`, at most `π/2` and at most
 ///    `π − v_hi`.
-/// 3. Suppose `south < v < north`. Then `−π/2 < v < π/2`, so `x` is no
-///    pole and its latitude is `v`, and on that open band `S` is one to
-///    one up to whole turns of `u`. If `−π/2 ≤ v' ≤ π/2`, then `v'` is no
-///    pole's latitude, as `x` is no pole, so `v' = v` and `u' = u + kτ`
-///    for an integer `k`: `u` lies in the extent's copy moved by `−k`
-///    turns. Every copy that can meet the cell's `u` is tried
-///    ([`turn_ladder`], a turn more each side) and decided apart from it,
-///    enclosed ([`turns`]), so none is. If `v' < −π/2`, `x`'s latitude
-///    is `−π − v' ≤ south` by 2, against `v > south`; likewise past
-///    `π/2`. So `v ≤ south` or `v ≥ north`, and `(u, v)` lies in a
-///    rectangle named here.
+/// 2. Let `x` be a point of the face, `x = S(u, v)` with `(u, v)` in the
+///    band. Then `−π/2 < v < π/2`, so `x` is no pole and its latitude is
+///    `v`, and on that open band `S` is one to one up to whole turns of
+///    `u`. `x = S(u', v')` for some `(u', v')` of the region. If
+///    `v' < −π/2`, `x`'s latitude is at most `south` by 1, against
+///    `v > south`; likewise past `π/2`. Otherwise `v'` is no pole's
+///    latitude, as `x` is no pole, so `v' = v` and `u' = u + kτ` for an
+///    integer `k`: the band's copy moved by `k` turns meets the region.
+/// 3. **The extent** holds the region, so that copy's `u`, and the
+///    cell's `u` moved by `k` turns, meets the extent's: every copy that
+///    can meet the cell's `u` is tried ([`turn_ladder`], a turn more each
+///    side) and decided apart from it, enclosed ([`turns`]).
+/// 4. **The column**: each copy of the band is connected and, by the
+///    reading, meets no row, no joint and no polar run (each run lies on a
+///    polar latitude, at most `south` or at least `north`), so it meets
+///    no frontier point of the region and lies wholly in it or wholly out
+///    of it. Each holds a copy of the station, which is no point of the
+///    region: its image is off the face. So no copy meets the region.
+///    A row is read by its coordinate line where it is one, else piece by
+///    piece over its span, each piece's chart box
+///    (`geom_brep::Pcurve::chart_box`, which holds the row over it); a
+///    line or box is clear of every copy where it lies below or above the
+///    cell's `v`, at or below `south`, at or above `north`, or apart from
+///    every copy of the cell's `u` as in 3. A row or joint that is not
+///    read is not clear.
 ///
-/// No ε is conceded: a copy within rounding of the cell's `u` is not
-/// apart, and the cell is then read whole. A cell reaching both poles
-/// names two rectangles. Only a sphere is read: a cone's apex and a
-/// spindle sheet's apexes are singular too, but their charts and extents
-/// are not read here, and such a cell is read whole.
+/// So `x` is in no band, `v ≤ south` or `v ≥ north`, and `(u, v)` lies in
+/// a rectangle named here. No ε is conceded: a copy or a box within
+/// rounding of the cell is not apart, and the cell is then read whole.
+/// Only a sphere is read: a cone's apex and a spindle sheet's apexes are
+/// singular too, but their charts are not read here.
 pub(crate) fn sphere_pole_slivers(
     surface: &Surface<Interval>,
     b: &Boundary,
     (u, v): ((f64, f64), (f64, f64)),
     band: Band,
+    outside: impl FnOnce((f64, f64)) -> bool,
 ) -> Option<Vec<((f64, f64), (f64, f64))>> {
     if !matches!(surface, Surface::Sphere { .. }) || !(u.0 <= u.1 && v.0 <= v.1) {
         return None;
@@ -3811,16 +3832,8 @@ pub(crate) fn sphere_pole_slivers(
     let Ok(Extent::Known(extent)) = face_extent(surface, b, band) else {
         return None;
     };
-    let (ulo, uhi) = extent[Axis::U.index()];
     let (vlo, vhi) = extent[Axis::V.index()];
     if !on_canonical_sheet(surface, (vlo, vhi)) {
-        return None;
-    }
-    let apart = turn_ladder((ulo, uhi), u)?.into_iter().all(|k| {
-        let (lo, hi) = (at(ulo) + turns(k), at(uhi) + turns(k));
-        lo.is_certified() && hi.is_certified() && (u.1 < lo.lo() || hi.hi() < u.0)
-    });
-    if !apart {
         return None;
     }
     let (pi, s, n) = (Interval::pi(), pole_latitude(false), pole_latitude(true));
@@ -3833,15 +3846,73 @@ pub(crate) fn sphere_pole_slivers(
     }
     let south = s.hi().max(south_twin.hi());
     let north = n.lo().min(north_twin.lo());
-    Some(
-        [
-            (v.0 <= south).then(|| (u, (v.0, v.1.min(south)))),
-            (north <= v.1).then(|| (u, (v.0.max(north), v.1))),
-        ]
-        .into_iter()
-        .flatten()
-        .collect(),
-    )
+    let slivers = [
+        (v.0 <= south).then(|| (u, (v.0, v.1.min(south)))),
+        (north <= v.1).then(|| (u, (v.0.max(north), v.1))),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    // Whether every whole-turn copy of `(lo, hi)` that can meet the
+    // cell's `u` is apart from it.
+    let apart = |(lo, hi): (f64, f64)| {
+        turn_ladder((lo, hi), u).is_some_and(|ladder| {
+            ladder.into_iter().all(|k| {
+                let (lo, hi) = (at(lo) + turns(k), at(hi) + turns(k));
+                lo.is_certified() && hi.is_certified() && (u.1 < lo.lo() || hi.hi() < u.0)
+            })
+        })
+    };
+    if apart(extent[Axis::U.index()]) {
+        return Some(slivers);
+    }
+    let (a, z) = (v.0.max(south), v.1.min(north));
+    if z <= a {
+        // The cell has no band: its every point is in a sliver.
+        return Some(slivers);
+    }
+    // A chart box `(bu, bv)` clear of every copy of the band.
+    let clear = |bu: (f64, f64), bv: (f64, f64)| {
+        bv.1 < v.0 || v.1 < bv.0 || bv.1 <= south || north <= bv.0 || apart(bu)
+    };
+    let boxed = |x: Interval| (x.is_certified() && x.lo() <= x.hi()).then(|| (x.lo(), x.hi()));
+    let free = (f64::NEG_INFINITY, f64::INFINITY);
+    let use_clear = |us: &Use| -> bool {
+        let ends = us.image.is_some_and(|ends| {
+            ends.iter().all(|p| match (boxed(p.x), boxed(p.y)) {
+                (Some(pu), Some(pv)) => clear(pu, pv),
+                _ => false,
+            })
+        });
+        let row = if let Some(iso) = us.iso {
+            boxed(iso.at).is_some_and(|line| match iso.held {
+                Axis::U => clear(line, free),
+                Axis::V => clear(free, line),
+            })
+        } else if let Some(c) = us.curve.as_ref().filter(|c| c.frame.is_none()) {
+            let (t0, t1) = c.span;
+            t0 <= t1
+                && pieces_of(c.span, PIECES).into_iter().all(|t| {
+                    let w = c.row.chart_box(at(t.lo()), at(t.hi()));
+                    let certified = [w.u_min, w.u_max, w.v_min, w.v_max]
+                        .iter()
+                        .all(|x| x.is_certified());
+                    let (bu, bv) = ((w.u_min.lo(), w.u_max.hi()), (w.v_min.lo(), w.v_max.hi()));
+                    certified && bu.0 <= bu.1 && bv.0 <= bv.1 && clear(bu, bv)
+                })
+        } else {
+            false
+        };
+        ends && row
+    };
+    if !b.edges.iter().flat_map(|e| &e.uses).all(use_clear) {
+        return None;
+    }
+    let station = ((u.0 + u.1) * 0.5, (a + z) * 0.5);
+    let inside = |x: f64, (lo, hi): (f64, f64)| lo <= x && x <= hi;
+    let in_band =
+        inside(station.0, u) && inside(station.1, v) && south < station.1 && station.1 < north;
+    (in_band && outside(station)).then_some(slivers)
 }
 
 /// **A presented rectangle `(x, y)` clipped to `cell`, as quadrilaterals
