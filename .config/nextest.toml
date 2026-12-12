@@ -1103,6 +1103,9 @@ failure-output = "immediate-final"
 # sphere fixtures sampled through the point door, 1.63 s alone on the
 # hosted gate (run 48941603025):
 #    1.628 s  topo clearance::pole_part_rows::no_face_point_of_a_read_cell_lies_off_its_slivers
+# The role battery's shells read at f64 and at a dual, upright and inside
+# out, each dual read a copy-out (local opt-1 build, alone):
+#    0.33 s  topo role_battery_tests::a_duals_volume_roles_are_its_bases_on_the_battery
 # Three islands built at f64 and at a dual, each copied out (local debug
 # build, 0.58 s; the file's slowest fast-set row reads 0.37 s there):
 #    0.58 s  topo::all hollow_island::the_islands_sort_at_a_dual_as_at_f64
@@ -1596,6 +1599,7 @@ not (
   (binary_id(sweep::all) & (test(=a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it) | test(=a_lune_on_a_cap_reads_at_its_width::a_lune_just_past_the_band_builds_and_one_just_short_refuses))) |
   (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses))) |
   (binary_id(topo::all) & test(=hollow_island::the_islands_sort_at_a_dual_as_at_f64)) |
+  (binary_id(topo) & test(=role_battery_tests::a_duals_volume_roles_are_its_bases_on_the_battery)) |
   (binary_id(sweep::all) & test(=a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume)) |
   (binary_id(sweep::all) & (test(=ring_carry_through_by_piece::interval_lane::a_polygonal_ring_decides_at_interval) | test(=review_m6_surgery_probes::p3_one_and_two_pip_ladders_and_tight_pair) | test(=review_s12_adv::probe_torus_union_is_never_silently_wrong) | test(=review_m6_5_pr2_sweep_probes::x4_disjoint_boolean_over_a_filleted_body_builds_past_the_plane_touches) | test(=review_m6_surgery_probes::p2_ring_touch_trio_through_the_front_door) | test(=ring_carry_through_by_piece::a_lens_ring_beside_a_hole_rim_builds_in_either_order) | test(=ring_carry_through_by_piece::a_concave_band_meters_a_polygonal_ring_off_the_stations) | test(=one_segment_loop::one_segment_circles_extrude_at_interval))) |
   (binary_id(topo::all) & (test(=union_flush_onto_edge_contact::a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op) | test(=a_vertex_read_by_two_sector_passes::an_edge_through_two_blocks_glued_faces_builds_at_rest))) |
