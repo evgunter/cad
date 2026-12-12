@@ -39,6 +39,21 @@
 //! }
 //! ```
 //!
+//! The derive bounds its impl on the scalar's `Real`, not the type, so a
+//! type bounded only on what its own methods read derives as it is:
+//!
+//! ```
+//! #[derive(Clone, Copy, geom_core::MapScalar)]
+//! struct Speed<T: Copy> {
+//!     bound: T,
+//! }
+//! let image = geom_core::scalar_map::mapped(
+//!     &Speed { bound: geom_core::Dual64::new(2.0, 1.0) },
+//!     &geom_core::lift::ValueChannel,
+//! );
+//! assert_eq!(image.bound, 2.0);
+//! ```
+//!
 //! A certificate-kind type has no map, so a field holding one does not
 //! cross by type (each certifying crate pins its own).
 //!

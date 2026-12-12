@@ -928,7 +928,7 @@ fn row4_the_world_pin_moves_undoes_and_refuses() {
     let pin = editor_core::Mate {
         on: cap.clone().into(),
         to: cap.into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     };
     match editor_core::apply(
         &part_doc,

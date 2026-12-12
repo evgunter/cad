@@ -1272,7 +1272,7 @@ impl ViewerBehavior<'_> {
                         // from it, and a panel still reading `no picks
                         // yet` would otherwise be the only answer.
                         // Said here, where the click is known to be a
-                        // viewport pick; a deselect in the tree is
+                        // viewport pick; a deselect in the graph is
                         // no attempt to seat anything and stays quiet.
                         if matches!(op, SessionOp::Select(crate::session::Selection::None))
                             && let Some(kind) = self.tools.open_kind()
@@ -1695,8 +1695,8 @@ mod tests {
         // The fault is built by hand rather than provoked, and that is
         // the honest way round. A fault a document can REACH by an
         // ordinary edit — a placed body driven to a zero distance — is
-        // a failed placement, which `frame::badge_site` sends to the feature
-        // tree. The ones it keeps for this channel are not authorable
+        // a failed placement, which `frame::badge_site` sends to the node's
+        // status. The ones it keeps for this channel are not authorable
         // from the panels.
         let tol = Tol::witness();
         let (doc, extrude) = scene::plate_with_hole(tol).expect("the plate authors");
@@ -1717,19 +1717,19 @@ mod tests {
         assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
         session.pump();
         let fault = session.product_fault().expect("the gather refuses");
-        // …and it is one the tree carries, so the badge stays silent
+        // …and it is one a node's status carries, so the badge stays silent
         // and the tree row is the channel. Both halves asserted, since
         // silence is only correct while the other channel speaks.
         assert!(
             product_badge(Some(fault), session.committed_doc()).is_none(),
-            "a failed placement is the tree's to badge: {fault}"
+            "a failed placement is its status's to badge: {fault}"
         );
         assert!(
             session
                 .tree_rows()
                 .iter()
                 .any(|row| matches!(row.status, crate::tree::RowStatus::Failed { .. })),
-            "and the tree does badge it"
+            "and its status does badge it"
         );
 
         // Now the frame the issue is about: the message the landing
@@ -4203,7 +4203,7 @@ mod tests {
     }
 
     /// The marks a frame draws over `session` with `row` hovered in the
-    /// tree.
+    /// graph.
     fn marks_with(
         session: &DocSession,
         index: &PickIndex,

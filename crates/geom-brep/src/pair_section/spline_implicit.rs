@@ -836,7 +836,9 @@ pub(super) fn crosses(decided: &[sweep::Critical], reach: ChartReach) -> bool {
 ///
 /// [`SectionError::Pinched`]: [`CRITICAL_UNREAD`] where the reading's
 /// accounting does not close, [`CRITICAL_TUBE`] where an arc's tube
-/// straddles; any other refusal of the reading mapped, its cause
+/// enclosure is decided a sliver or left undecided across the band
+/// ([`crate::ssi::SsiError::tube_enclosure_undecided`]); any other
+/// refusal of the reading mapped, its cause
 /// carried ([`super::whole_reading_refused`]).
 pub(super) fn read_crossing(
     reading: crate::ImplicitSection<'_>,
@@ -851,23 +853,39 @@ pub(super) fn read_crossing(
     reading
         .with_criticals(&nodes, &claimed)
         .all()
-        .map_err(|e| match e {
-            // The surfaces meet within the band at a decided point beside
-            // components the reading's accounting could not close on: the
-            // pair is near tangent there, and reads so, as the
-            // classification's pinch did before the points were listed.
-            crate::ssi::SsiError::CellBudget { .. }
-            | crate::ssi::SsiError::ExhaustivenessInconclusive(_) => SectionError::Pinched {
-                predicate: CRITICAL_UNREAD,
-            },
-            // An arc's tube straddles beside a decided point: the surfaces
-            // meet within the band along it there (a node whose lines
-            // nearly meet), named by the tube's own decision.
-            crate::ssi::SsiError::TubeStraddles { .. } => SectionError::Pinched {
+        .map_err(crossing_refused)
+}
+
+/// **What a crossing section's whole reading refuses as**
+/// ([`read_crossing`]): [`CRITICAL_UNREAD`] where its accounting does not
+/// close, [`CRITICAL_TUBE`] where an arc's tube enclosure is decided a
+/// sliver or left undecided across the band, and every other refusal,
+/// an in-band clearance's escalation among them, mapped with its cause
+/// carried ([`super::whole_reading_refused`]).
+fn crossing_refused(e: crate::ssi::SsiError) -> SectionError {
+    match e {
+        // The surfaces meet within the band at a decided point beside
+        // components the reading's accounting could not close on: the
+        // pair is near tangent there, and reads so, as the
+        // classification's pinch did before the points were listed.
+        crate::ssi::SsiError::CellBudget { .. }
+        | crate::ssi::SsiError::ExhaustivenessInconclusive(_) => SectionError::Pinched {
+            predicate: CRITICAL_UNREAD,
+        },
+        // An arc's tube enclosure beside a decided point is decided a
+        // sliver, or left undecided across the band: the decided point
+        // is where the surfaces meet within the band (a node whose
+        // lines nearly meet), and the pinch is named by the tube's
+        // decision. An in-band clearance's escalation keeps its cause.
+        e if matches!(e, crate::ssi::SsiError::TubeStraddles { .. })
+            || e.tube_enclosure_undecided() =>
+        {
+            SectionError::Pinched {
                 predicate: CRITICAL_TUBE,
-            },
-            other => super::whole_reading_refused(other),
-        })
+            }
+        }
+        other => super::whole_reading_refused(other),
+    }
 }
 
 /// **The pinch a crossing section refuses as where its whole reading's
@@ -876,10 +894,11 @@ pub(super) fn read_crossing(
 /// it were not all read (`work/sectarms/a-spline-node-the-reading-cannot-account-for-reads-as-a-tangency.md`).
 pub(super) const CRITICAL_UNREAD: &str = "spline_critical_unread";
 
-/// **The pinch a crossing section refuses as where an arc's tube
-/// straddles** ([`read_crossing`]): limb 3's transversality decision
-/// (`ssi_tube_transversality`), in the band along an arc beside a decided
-/// point, so the surfaces meet within the band there.
+/// **The pinch a crossing section refuses as where an arc's tube is not
+/// proved transverse** ([`read_crossing`]): limb 3's transversality
+/// decision (`ssi_tube_transversality`), a sliver or an enclosure left
+/// undecided across the band along an arc beside a decided point, where
+/// the surfaces meet within the band.
 pub(super) const CRITICAL_TUBE: &str = "ssi_tube_transversality";
 
 /// The decided points a whole reading was handed, beside its outcome
@@ -1351,6 +1370,64 @@ mod tests {
     use super::{Bracketed, bracket};
     use crate::ssi::exhaust::UvRect;
     use crate::ssi::residual::ImplicitForm;
+
+    /// **A crossing section pinches on the tube's failure to read an arc,
+    /// and on nothing else of the tube's** ([`super::crossing_refused`]):
+    /// a sliver and an enclosure left undecided across the band
+    /// (`TUBE_STRADDLE`,
+    /// `TUBE_STRADDLE_END`) refuse as [`super::CRITICAL_TUBE`]'s pinch,
+    /// while an in-band clearance's escalation keeps its cause. Red under
+    /// a fold of every tube escalation into the pinch, which every
+    /// `pair_section` row leaves green.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn only_the_tubes_failure_to_read_an_arc_pinches_a_crossing() {
+        use super::{CRITICAL_TUBE, crossing_refused};
+        use crate::intersect::SectionError;
+        use crate::recourse::Refused;
+        use crate::ssi::certify::{TUBE_STRADDLE, TUBE_STRADDLE_END};
+        use crate::ssi::{SsiError, SsiLimb};
+        use geom_core::{Band, Indeterminate, MarginDiag};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let cause = |predicate| Indeterminate {
+            margin: MarginDiag::value(5e-9),
+            band,
+            predicate: Some(predicate),
+            terminal_sliver: false,
+        };
+        let escalated = |predicate| SsiError::CertificateEscalated {
+            limb: SsiLimb::Tube,
+            cause: cause(predicate),
+        };
+        let pinched = SectionError::Pinched {
+            predicate: CRITICAL_TUBE,
+        };
+        let sliver = SsiError::TubeStraddles {
+            verdict: Refused::of(
+                geom_core::Decided {
+                    sign: geom_core::Sign::Zero,
+                    margin: MarginDiag::value(5e-10),
+                },
+                band,
+            )
+            .unwrap(),
+            boxes: 4,
+            stop: None,
+        };
+        assert_eq!(crossing_refused(sliver), pinched);
+        for predicate in [TUBE_STRADDLE, TUBE_STRADDLE_END] {
+            assert_eq!(
+                crossing_refused(escalated(predicate)),
+                pinched,
+                "{predicate}"
+            );
+        }
+        let in_band = "ssi_tube_transversality";
+        assert_eq!(
+            crossing_refused(escalated(in_band)),
+            SectionError::Escalated(cause(in_band))
+        );
+    }
 
     /// **The pivot's lift reads its stored plane on the polar factor**
     /// (decision 1, PR 7131), the carrier the `Interval` lift reads: on

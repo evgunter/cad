@@ -45,3 +45,24 @@ For each guard: name the negative it stops, then either build it over
 hand-built pieces as `tied_rows` does, or say why the guard is a
 completeness guard and not a soundness one. Then run its mutant against
 both the fixture row and the body rows.
+
+## Three more: the two-shared-arcs reading (PR 8195)
+
+`both_arcs` (`injective.rs`) has three soundness guards whose negatives
+red only unit fixtures, each through the real selection (`present_plane`,
+`present_posed`), never a pure core:
+- **G1 at `v`** (`continues(e, o, v)`). A body would need two shared arcs
+  of two conics meeting at a vertex in a kink of degree 2, which only a
+  tangency of the two faces' surfaces makes. None was built. Its rows are
+  `posed_rows::a_corner_no_chart_reads_is_structural_only_where_the_cell_reaches_it`
+  (two circles kinked at `T`) and, with the next guard,
+  `two_shared_arcs_of_two_circles_are_not_read_as_one`.
+- **G1 at `w`** (`continues(o, e, w)`). Its negative is an arc whose
+  carrier ends off its keyed vertex, which tier 3's endpoint pin
+  (`geom_brep::EdgeCurve::certify`, check 3) refuses. Its row is
+  `two_shared_arcs_whose_far_end_is_off_its_key_are_not_read`.
+- **The loop one way** (`one_way`). Its negative is a loop entering or
+  leaving `v` on both arcs, which needs a third edge of the face at `v`.
+  `beside_of` admits that edge and `graph_beside` refuses it, and a valid
+  loop is tier 1's. Its row is
+  `two_shared_arcs_the_loop_runs_two_ways_round_are_not_read_as_one`.

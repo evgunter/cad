@@ -619,7 +619,7 @@ fn a_face_pick_selects_the_owning_node_in_the_tree() {
         .expect("a hit");
     session.perform(SessionOp::Select(Selection::Face(face)));
 
-    // What the feature tree highlights, and what the property panel
+    // What the recipe graph highlights, and what the property panel
     // shows rows for, are both this one inversion.
     assert_eq!(session.selection().node(), Some(extrude));
     assert!(

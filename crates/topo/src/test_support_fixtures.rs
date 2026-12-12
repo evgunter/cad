@@ -174,7 +174,7 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
 ) -> (Body<T>, FaceKey) {
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_brep::CurveSelector;
-    let f = T::from_f64;
+    let f = geom_core::test_support::fixture::<T>;
     let p = |x: f64, y: f64, z: f64| Point3::new(f(x), f(y), f(z));
     let (unit_z, unit_x) = (
         Vec3::new(f(0.0), f(0.0), f(1.0)),
@@ -553,7 +553,7 @@ pub struct PrismOps {
 /// coordinates themselves, lifted exactly into the caller's scalar
 /// through `map`, the linear types' componentwise door.
 pub fn identity_map<T: Real>(x: f64, y: f64, z: f64) -> Point3<T> {
-    Point3::new(x, y, z).map(T::from_f64)
+    Point3::new(x, y, z).map(geom_core::test_support::fixture::<T>)
 }
 
 /// **The one Euler sequence every box and prism in this file is built
@@ -1671,7 +1671,8 @@ impl CylFrame {
 
     /// The chart map `S(u, v) = origin + radial(u)·radius + axis·v`.
     pub fn at<T: Real>(&self, u: f64, v: f64) -> Point3<T> {
-        (self.origin + self.radial(u) * self.radius + self.axis * v).map(T::from_f64)
+        (self.origin + self.radial(u) * self.radius + self.axis * v)
+            .map(geom_core::test_support::fixture::<T>)
     }
 
     /// The axis point at height `v` — the centre of the rim there.
@@ -1683,9 +1684,9 @@ impl CylFrame {
     pub fn surface<T: Real>(&self, tol: Tol) -> Surface<T> {
         Surface::Cylinder {
             frame: geom::Frame::new(
-                self.origin.map(T::from_f64),
-                self.axis.map(T::from_f64),
-                self.u_ref.map(T::from_f64),
+                self.origin.map(geom_core::test_support::fixture::<T>),
+                self.axis.map(geom_core::test_support::fixture::<T>),
+                self.u_ref.map(geom_core::test_support::fixture::<T>),
             ),
             radius: geom::Radius::fixture_at(self.radius, tol),
         }
@@ -1781,12 +1782,12 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         CylKey::Shared(cyl) => cyl,
     };
     let rim = |body: &mut Body<T>, v: f64, ccw: bool| {
-        let centre = frame.centre(v).map(T::from_f64);
+        let centre = frame.centre(v).map(geom_core::test_support::fixture::<T>);
         let plane = body.add_surface(Surface::Plane {
             frame: geom::Frame::new(
                 centre,
-                frame.axis.map(T::from_f64),
-                frame.u_ref.map(T::from_f64),
+                frame.axis.map(geom_core::test_support::fixture::<T>),
+                frame.u_ref.map(geom_core::test_support::fixture::<T>),
             ),
         });
         // Ascending: the frame's own axis and seam, over [u0, u1].
@@ -1801,9 +1802,9 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         };
         let carrier = Curve3::circle(
             centre,
-            axis.map(T::from_f64),
-            geom_core::Size::fixture(T::from_f64(frame.radius)),
-            seam.map(T::from_f64),
+            axis.map(geom_core::test_support::fixture::<T>),
+            geom_core::Size::fixture(geom_core::test_support::fixture::<T>(frame.radius)),
+            seam.map(geom_core::test_support::fixture::<T>),
         );
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
@@ -1811,8 +1812,8 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 selector: geom_brep::CurveSelector::Witness(frame.at((u0 + u1) * 0.5, v)),
             },
             carrier,
-            param_start: T::from_f64(t0),
-            param_end: T::from_f64(t1),
+            param_start: geom_core::test_support::fixture::<T>(t0),
+            param_end: geom_core::test_support::fixture::<T>(t1),
         }
     };
     let bottom = if tilt == 0.0 {
@@ -1825,6 +1826,8 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         let u_ref = -(m + frame.axis * tilt) / reach;
         let origin = frame.centre(v0) - frame.axis * (tilt * frame.radius * c);
         let plane = body.add_surface(Surface::Plane {
+            // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — cyl_wall_sheet_tilted:
+            //   test support compiled into the library, f64 data lifted
             frame: geom::Frame::new(
                 origin.map(T::from_computed),
                 normal.map(T::from_computed),
@@ -1839,6 +1842,8 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         let pi = core::f64::consts::PI;
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
+                // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — cyl_wall_sheet_tilted:
+                //   test support compiled into the library, f64 data lifted
                 pair: SurfacePair::new(cyl, plane),
                 selector: geom_brep::CurveSelector::Witness(ellipse.eval(pi).map(T::from_computed)),
             },
@@ -1986,7 +1991,7 @@ pub fn seamless_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
     height: f64,
     tol: Tol,
 ) -> Body<T> {
-    let c = T::from_f64;
+    let c = geom_core::test_support::fixture::<T>;
     let at = |x: f64, z: f64| Point3::new(c(x), c(0.0), c(z));
     let (x, z) = (Vec3::unit_x().map(c), Vec3::unit_z().map(c));
     let mut body = Body::<T>::new();
@@ -2795,6 +2800,57 @@ pub(crate) fn dome() -> geom::NurbsSurface<f64> {
 /// The unit cube with its top on [`dome`], minted, and the top face.
 #[cfg(test)]
 pub(crate) fn domed_cube() -> (crate::Body<f64>, crate::FaceKey) {
+    cube_topped_by(dome())
+}
+
+/// The bicubic-by-biquadratic net over the unit square whose boundary
+/// rows lie on the unit cube's top edges (`x = u`, `y = v`, `z = 1`)
+/// and whose middle row in `v` doubles back along `x`: each iso near
+/// `v = ½` loops in its plane `y = v`, so the patch passes through
+/// itself along a curve, at two points `u` and `1 − u` of each such iso.
+#[cfg(test)]
+pub(crate) fn folded_top() -> geom::NurbsSurface<f64> {
+    fold_net(3.0, -2.0)
+}
+
+/// [`folded_top`]'s net with its middle row's two inner `x` at
+/// `5/3 + 2η` and `−2/3 − 2η` ([`folded_top`] is `η = ⅔`): its iso
+/// `v = ½` has the controls `x = (0, 1 + η, −η, 1)`, `z = (1, 1.3, 1.3,
+/// 1)`, so `x(½ + s) − ½ = −1.5η·s + (4 + 6η)·s³` and the iso passes
+/// through itself at `u = ½ ∓ s₀`, `s₀² = 1.5η / (4 + 6η)`, its loop
+/// standing `0.9·s₀²` above the crossing. `η ≤ 0` does not loop.
+#[cfg(test)]
+pub(crate) fn thin_fold(eta: f64) -> geom::NurbsSurface<f64> {
+    fold_net(5.0 / 3.0 + 2.0 * eta, -2.0 / 3.0 - 2.0 * eta)
+}
+
+/// The net of [`folded_top`] with its middle row's inner `x` at `x1`
+/// and `x2`.
+#[cfg(test)]
+fn fold_net(x1: f64, x2: f64) -> geom::NurbsSurface<f64> {
+    use geom_core::spline::KnotVector;
+    let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let control: Vec<_> = (0..4)
+        .flat_map(|i| {
+            (0..3).map(move |j| {
+                let edge = f64::from(i) / 3.0;
+                let (x, z) = match (i, j) {
+                    (1, 1) => (x1, 1.6),
+                    (2, 1) => (x2, 1.6),
+                    _ => (edge, 1.0),
+                };
+                geom_core::Point3::new(x, f64::from(j) / 2.0, z)
+            })
+        })
+        .collect();
+    geom::NurbsSurface::new(ku, kv, control, vec![1.0; 12]).unwrap()
+}
+
+/// The unit cube with its top on `top`, a net whose boundary rows lie on
+/// the cube's top edges, minted, and the top face.
+#[cfg(test)]
+pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>, crate::FaceKey) {
     let cube = crate::test_support_fixtures::prism::<f64>(
         &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
         1.0,
@@ -2837,7 +2893,7 @@ pub(crate) fn domed_cube() -> (crate::Body<f64>, crate::FaceKey) {
     body.lifting_rechart_refusals_for_tests(|b| {
         b.set_face_surfaces_describing(
             vec![crate::construction::Rechart::new(
-                geom::Surface::Nurbs(std::sync::Arc::new(dome())),
+                geom::Surface::Nurbs(std::sync::Arc::new(top)),
                 cube.top_face,
                 true,
             )],

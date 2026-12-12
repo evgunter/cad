@@ -770,8 +770,14 @@ fn an_angle_to_a_turned_copys_edge_reads_the_turn() {
 
 /// The one node of `doc` whose refusal every refusal reports (a node
 /// reading a refused one reports that node's refusal), and its refusal:
-/// the session box's finding alone.
-fn the_one_box_refusal(doc: &ProfileDoc, ev: &Evaluation<f64>) -> RecipeNodeId {
+/// the session box's finding alone, a point of the body shown past it,
+/// naming the door `stood` says stood the body there, given the
+/// refusing node.
+fn the_one_box_refusal(
+    doc: &ProfileDoc,
+    ev: &Evaluation<f64>,
+    stood: impl Fn(RecipeNodeId) -> editor_core::StoodBy,
+) -> RecipeNodeId {
     let mut refusals: Vec<_> = doc
         .ids()
         .into_iter()
@@ -784,12 +790,20 @@ fn the_one_box_refusal(doc: &ProfileDoc, ev: &Evaluation<f64>) -> RecipeNodeId {
     assert!(
         matches!(
             &refused.kind,
-            editor_core::NodeErrorKind::NotFinished { findings }
-                if matches!(&findings[..], [topo::ValidationError::OutsideSessionBox { .. }])
+            editor_core::NodeErrorKind::PastSessionBox {
+                stood: by,
+                found: topo::BoxFinding::Outside(_),
+            } if *by == stood(refused.node)
         ),
-        "with the session box's finding alone: {refused:?}"
+        "with the session box's finding alone, naming {:?}: {refused:?}",
+        stood(refused.node)
     );
     refused.node
+}
+
+/// Its own placement stood the copy there.
+fn its_placement(node: RecipeNodeId) -> editor_core::StoodBy {
+    editor_core::StoodBy::Placement { placement: node }
 }
 
 /// **A copy placed past the session box refuses at its placement**
@@ -826,7 +840,7 @@ fn a_copy_placed_past_the_box_refuses_at_its_placement() {
     for doc in [doc.clone(), fixture::assemble_world_copies(doc)] {
         let ev = run(&doc, None);
         assert_eq!(
-            the_one_box_refusal(&doc, &ev),
+            the_one_box_refusal(&doc, &ev, its_placement),
             far,
             "the far placement refuses"
         );
@@ -837,13 +851,96 @@ fn a_copy_placed_past_the_box_refuses_at_its_placement() {
     }
 }
 
+/// **A copy whose faces' bound alone reaches past the box refuses at its
+/// placement as a limit, the body maybe inside** (`BoxFinding::Unshown`
+/// at a door that moves a body). The loft prism (`sweep::test_support`'s
+/// `loft_prism`: a square, a trapezoid flared to `x = ±1.375`, a square,
+/// at `z = 0, 1, 2`, interpolated at degree 2) has a spline `+x` wall
+/// whose points reach `x = 1.375` and whose control net, its cover,
+/// reaches `x = 1.75`. Placed 998.5 m along `x`, the wall stands at
+/// 999.875 m, inside the box, and its cover at 1000.25 m, past it: the
+/// placement refuses naming itself, the `+x` face and 0.25 m, and its
+/// sentence says the copy may stand past the box, never that it does.
+/// *Breaks if* the door's box finding is read as a point past the box
+/// (`Outside`), or the limit is said as a body past it.
+#[test]
+fn a_copy_whose_cover_alone_is_past_the_box_refuses_at_its_placement_as_a_limit() {
+    let tol = Tol::witness();
+    let doc = ProfileDoc::empty(DocumentId::derive("e-cover-past-the-box"), tol);
+    let mut profiles = Vec::new();
+    let mut doc = doc;
+    for corners in [
+        fixture::square(0.0, 0.0, 1.0),
+        vec![(-1.375, -1.0), (1.375, -1.0), (1.0, 1.0), (-1.0, 1.0)],
+        fixture::square(0.0, 0.0, 1.0),
+    ] {
+        let (d, p) = fixture::insert(doc, Node::Profile(fixture::desc(vec![corners])));
+        doc = d;
+        profiles.push(p);
+    }
+    let up = |profile: RecipeNodeId, z: f64| editor_core::LoftSection {
+        id: None,
+        profile: profile.into(),
+        station: vec![editor_core::StationMove::Slide {
+            along: editor_core::Axis3::Z,
+            by: len(z),
+        }],
+    };
+    let (doc, loft) = fixture::insert(
+        doc,
+        Node::Loft {
+            first: profiles[0].into(),
+            first_id: None,
+            then: vec![up(profiles[1], 1.0), up(profiles[2], 2.0)],
+            v_degree: editor_core::Formula::count(2),
+        },
+    );
+    let (doc, copy) = in_world(
+        doc,
+        loft,
+        &editor_core::Frame::translation([998.5, 0.0, 0.0]),
+    );
+    let ev = run(&doc, None);
+    assert!(ev.value(loft).is_some(), "the loft stands inside the box");
+    let refused = ev.node_error(copy).expect("the copy refuses");
+    let editor_core::NodeErrorKind::PastSessionBox {
+        stood: editor_core::StoodBy::Placement { placement },
+        found: topo::BoxFinding::Unshown(walls),
+    } = &refused.kind
+    else {
+        panic!("the copy's placement refuses as a limit: {refused:?}")
+    };
+    assert_eq!(*placement, copy, "naming its own placement");
+    let read: Vec<_> = walls
+        .iter()
+        .map(|p| (p.wall, p.margin.readable_below_zero().to_string()))
+        .collect();
+    assert!(
+        matches!(&read[..], [(wall, by)] if *wall == topo::BoxWall::ALL[0]
+            && by.parse::<f64>().is_ok_and(|m| (m - 0.25).abs() < 1e-6)),
+        "the cover past the +x face by 0.25 m: {read:?}"
+    );
+    let said = refused.kind.to_string();
+    assert!(
+        said.contains("may stand its copy past the session box")
+            && said.contains("may lie inside")
+            && !said.contains(" stands its copy"),
+        "the sentence says the copy may stand past the box: {said}"
+    );
+}
+
 /// **A mirror of a placed copy that stands past the box refuses at the
 /// mirror** (`[placement.frame]`; the one-input operations whose result
 /// can stand past their operand ask where it stands, as a placement
 /// does). A block's copy at 998.5 m along `x` stands inside the box;
 /// mirrored across its own `+x` wall it reaches 1000.5 m. The mirror
-/// refuses with the session box's finding alone, and a measure from a
-/// block at the origin to the image reads nothing.
+/// refuses with the session box's finding alone, naming its reflection,
+/// and a measure from a block at the origin to the image reads nothing.
+/// The image stands at `x ∈ [1, 2]` in the copy's own coordinates, inside
+/// the box, so this is the mirror's second ask, of where its result
+/// stands in the copy's frame; its first, of the reflected body in its
+/// own coordinates, is
+/// `a_mirror_is_a_construction::a_mirror_standing_its_image_past_the_box_refuses_naming_the_reflection`.
 ///
 /// *Breaks if* the mirror keeps the copy's frame without asking: the
 /// image then builds, and the measure reads it about 999 m off.
@@ -878,7 +975,11 @@ fn a_mirror_past_the_box_refuses_at_the_mirror() {
     );
     let ev = run(&doc, None);
     assert!(ev.value(copy).is_some(), "the copy stands inside the box");
-    assert_eq!(the_one_box_refusal(&doc, &ev), mirror, "the mirror refuses");
+    assert_eq!(
+        the_one_box_refusal(&doc, &ev, |_| editor_core::StoodBy::Reflection),
+        mirror,
+        "the mirror refuses"
+    );
     assert!(
         ev.value(measure).is_none(),
         "the measure reads nothing past a refused mirror"
@@ -920,9 +1021,11 @@ fn two_far_copies_refuse_each_at_its_placement() {
         assert!(
             matches!(
                 ev.node_error(copy).map(|e| (e.node, &e.kind)),
-                Some((node, editor_core::NodeErrorKind::NotFinished { findings }))
-                    if node == copy
-                        && matches!(&findings[..], [topo::ValidationError::OutsideSessionBox { .. }])
+                Some((node, editor_core::NodeErrorKind::PastSessionBox {
+                    stood: editor_core::StoodBy::Placement { placement },
+                    found: topo::BoxFinding::Outside(_),
+                }))
+                    if node == copy && *placement == copy
             ),
             "the copy refuses at its own placement: {:?}",
             ev.node_error(copy)
@@ -979,7 +1082,7 @@ fn a_copy_whose_rim_reaches_past_the_box_refuses_at_its_placement() {
     let (past, far) = in_world(doc, disc, &at(995.0));
     let ev = run(&past, None);
     assert_eq!(
-        the_one_box_refusal(&past, &ev),
+        the_one_box_refusal(&past, &ev, its_placement),
         far,
         "the placement refuses"
     );
@@ -1040,7 +1143,11 @@ fn a_copy_whose_bulge_alone_is_past_the_box_refuses_at_its_placement() {
         );
         let ev = run(&doc, None);
         if past {
-            assert_eq!(the_one_box_refusal(&doc, &ev), copy, "the copy refuses");
+            assert_eq!(
+                the_one_box_refusal(&doc, &ev, its_placement),
+                copy,
+                "the copy refuses"
+            );
         } else {
             assert!(
                 ev.value(copy).is_some(),

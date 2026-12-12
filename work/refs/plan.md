@@ -45,8 +45,9 @@ Opened 2026-10-17 by WIRE's priority-seam cut. Nothing dispatched.
 | P4 | `sentence-labels-is-a-second-meaning-of-label` | E |
 | P4 | `the-seated-tools-label-nouns-are-not-pinned-to-the-nodes-they-mint` | E |
 
-Parked: `a-verdicts-other-nodes-are-said-by-tag-once-deleted` (P3), on
-DOCTAIL's `no-docedit-splices-a-deleted-node`, which is itself deferred.
+`a-verdicts-other-nodes-are-said-by-tag-once-deleted` (P3) opened on
+2026-12-12: the viewer's delete splices by continuation, so its case is
+reachable.
 Deferred: `S40` (the witness stubs; its body cites the ratification,
 and its prose half is done).
 

@@ -11,6 +11,8 @@
 //!   compile there;
 //! - a field whose type does not name `T` holds no scalar and is cloned.
 //!
+//! The impl is bounded `T: Real` whatever the type asks of `T`.
+//!
 //! So a field added to a derived type is mapped the day it is added, and
 //! one the map cannot cross fails to compile until its record is written
 //! by hand, with every field mapped or dropped by name.
@@ -38,7 +40,16 @@ fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
     let scalar = scalar_param(input)?;
     let name = &input.ident;
     let target = Ident::new("__MapScalarTarget", Span::call_site());
-    let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
+    // The impl is bounded on the scalar's `Real`, which the map needs,
+    // whatever the type itself asks of it: a type bounded only on what
+    // its own methods read (`T: Copy`) derives with no bound added to it.
+    let mut generics = input.generics.clone();
+    generics
+        .make_where_clause()
+        .predicates
+        .push(syn::parse_quote!(#scalar: ::geom_core::Real));
+    let (impl_generics, _, where_clause) = generics.split_for_impl();
+    let (_, ty_generics, _) = input.generics.split_for_impl();
     let at_args = substituted_args(&input.generics, &scalar, &target);
     let body = match &input.data {
         Data::Struct(data) => {

@@ -1,9 +1,9 @@
 //! **A turn onto a direction, and a direction across one**: what the
-//! viewer's snap reads beside the value chart ([`super::value`]), whose
+//! seat reads beside the value chart ([`super::seat`], [`super::value`]), whose
 //! least turn, and this one, are geom-core's one decided mint
 //! ([`RigidMotion::least_turn`]). Outside the mint's band the turn a
 //! gesture writes and the turn the chart reads it back by are the same
-//! arithmetic. Inside it the chart refuses and the snap does not: it
+//! arithmetic. Inside it the chart refuses and the seat does not: it
 //! turns by a half turn and then a second least turn ([`turn_onto`]),
 //! an arithmetic of its own.
 
@@ -55,12 +55,40 @@ pub fn turn_onto(from: Vec3<f64>, to: Vec3<f64>, band: Band, tol: Tol) -> Option
             .ok()
         })
     };
-    unit(from).zip(unit(to))?;
-    if let Some(turn) = least(from, to) {
-        return Some(turn.linear());
+    if let Some(turn) = least_turn_onto(from, to, band, tol)? {
+        return Some(turn);
     }
     let half = half_turn(across(from).normalize());
     least(half * from, to).map(|rest| rest.linear() * half)
+}
+
+/// **The least turn carrying the unit `from` onto the unit `to`**
+/// ([`RigidMotion::least_turn`], over the session box's lever), the
+/// first arm of [`turn_onto`]: `Some(None)` where it is undetermined, in
+/// the band about its pole (`from` within the band of `−to`); `None`
+/// where `from` or `to` is not a direction the band can mint.
+#[must_use]
+pub fn least_turn_onto(
+    from: Vec3<f64>,
+    to: Vec3<f64>,
+    band: Band,
+    tol: Tol,
+) -> Option<Option<Mat3<f64>>> {
+    let unit = |v: Vec3<f64>| UnitVec3::new(v, SNAP_TURN, band).ok();
+    let (f, t) = unit(from).zip(unit(to))?;
+    Some(
+        RigidMotion::least_turn(
+            f,
+            t,
+            Point3::origin(),
+            Lever::session_box(),
+            SNAP_TURN,
+            band,
+            tol,
+        )
+        .ok()
+        .map(|turn| turn.linear()),
+    )
 }
 
 /// A half turn about the unit `a`: `2 a aᵀ − I`.

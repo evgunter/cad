@@ -224,11 +224,11 @@ fn r1_split_seam_donut_mesh_measured() {
 ///
 /// **Inverted: the premise is enforced at the fold.** The shifted
 /// child's interval no longer meets its sibling's (`a.t1 == b.t0`
-/// fails by a period), so the fold's consumers refuse
-/// `props_meridian_pieces_meet` — `tessellate`
-/// (`UnsupportedCurvedShape`) and the door — where the merge base
-/// refused `props_rim_level` and the first fold answered twice the
-/// volume. The flux lane and the side fold nothing: the torus's chart
+/// fails by a period), so the door refuses
+/// `props_meridian_pieces_meet`, where the merge base refused
+/// `props_rim_level` and the first fold answered twice the volume.
+/// `tessellate` asks no door: the chart lane reads each piece's stored
+/// image, which the shift leaves, and meshes the body closed. The flux lane and the side fold nothing: the torus's chart
 /// Green form reads each piece's own span, so the shifted child — the
 /// identical arc — reads its flux and encodes its side. The split body
 /// is construction state (its split vertex a station, tier 3's check
@@ -279,13 +279,9 @@ fn r1_a_reparametrised_split_child_refuses_at_the_fold() {
             let meet = geom_brep::props::PropsError::SpanUncertified {
                 what: "props_meridian_pieces_meet",
             };
-            assert!(
-                matches!(
-                    mesh::tessellate(&body, 0.1, tol),
-                    Err(mesh::TessellateError::UnsupportedCurvedShape { source, .. }) if source == meet
-                ),
-                "tessellate refuses at the door"
-            );
+            let mesh = mesh::tessellate(&body, 0.1, tol)
+                .expect("the chart lane reads the stored lift, which the shift leaves");
+            mesh::validate::check_mesh(&mesh).expect("a closed manifold");
             let split_face = receipts(&body)
                 .into_iter()
                 .filter(|r| r.1 != Ok(()))
